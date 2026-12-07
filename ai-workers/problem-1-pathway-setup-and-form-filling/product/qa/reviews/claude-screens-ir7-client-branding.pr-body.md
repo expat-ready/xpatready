@@ -29,13 +29,13 @@ What could break: the door's answer gains `brand` (every state) and `summary` (w
 | m7 | The footer copy is a dead end | §4 footer, §5 | Footer "Reply to <firm>'s email." only when there is a firm |
 
 ## Done when; stop after 3 tries on any step
-* `tests/check_ir7_client_brand_browser.ts` shows the logo, the brand colour on the rule and "Send me a code", and the summary above it at 375, 1024 and 1440 px; no licence before the code, the licence after it; expired keeps the brand, unknown shows none; neutral colour with no brand; axe clean, no sideways scroll, keyboard reaches "Send me a code" → 30/30.
-* `tests/check_ir7_door_brand.ts` green, a pass and a fail per BR-1 … BR-10 → 21/21.
+* `tests/check_ir7_client_brand_browser.ts` shows the logo, the brand colour on the rule and "Send me a code", and the summary above it at 375, 1024 and 1440 px; no licence before the code, the licence after it; expired keeps the brand, unknown shows none; neutral colour with no brand; axe clean, no sideways scroll, keyboard reaches "Send me a code"; the dates in the browser's own zone (CB-6); a firm on payment hold shows no broken image (CB-7); a 64-letter unbroken name scrolls nothing at 320 px (CB-8) → 35/35.
+* `tests/check_ir7_door_brand.ts` green, a pass and a fail per BR-1 … BR-10 → 22/22.
 Mutation: the `liveSession` gate on `licenceNumber` removed in `api/src/front-office/signing/door.ts` -> `tests/check_ir7_door_brand.ts` fails (run here: 18/21, the three BR-6 fail lines "code on, no session cookie", "a made-up session cookie", "code off, before consent" red); restored.
 
 ## Checks and results
-* `check_ir7_door_brand.ts 4617 xr_studio_screens_ir7` (isolated copy, `PLATFORM_IDENTITY=local`): 21/21. `check_ir7_client_brand_browser.ts`: 30/30.
-* Neighbours on the same copy: `check_fo6cs_signing_page_browser.ts` 86/86, `check_fo6_door.ts` 42/42, `check_pf13c_booking_brand_browser.ts` 28/28.
+* `check_ir7_door_brand.ts 4617 xr_studio_screens_ir7` (isolated copy, `PLATFORM_IDENTITY=local`): 22/22. `check_ir7_client_brand_browser.ts`: 35/35, twice in a row (after the CB-5 keyboard walk waits for the step to draw).
+* Neighbours on the same copy: `check_fo6cs_signing_page_browser.ts` 86/86 (again after round 1's fixes), `check_fo6_door.ts` 42/42, `check_pf13c_booking_brand_browser.ts` 28/28.
 * `typecheck.mjs`: no new type errors (15 known on main). `eslint` on the changed files: clean (two errors in `signing/service.ts`, unchanged from main, not this PR's). `graph.mjs --check`: exit 0. `count-any.mjs`: 413 (baseline 433).
 * Module cards: rows `api/src/front-office/MODULE.rows/IR-7.md`, `api/src/platform/MODULE.rows/IR-7.md`, `web/src/MODULE.rows/IR-7.md`. (`module-cards.py` also reports `api/src/MODULE.cases.md` at 41 lines: on main already, not this PR's.)
 * Walk at 1440 px (P-352): a sent retainer link → the branded page with the summary → Send me a code → the code → consent shows the licence number; screenshots in `product/screens/IR-7/screenshots/` (local).
@@ -50,4 +50,10 @@ Cost: US$0 (no model call, no vendor call, no live mail).
 What may the signing page show before the client enters the emailed code? Built: firm, document, version, dates, the representative's name and licensing body, and the fees before the code; the licence number only after the code (or after consent when the code is off). If the founder rules otherwise, it is a one-field change in `door.ts` `summary()`.
 
 ## Reviews
-Pending: fresh reviewer (Opus, `product/screens/IR-7/review.md`) and breaker (`product/screens/IR-7/break-report.md`).
+Round 1 at ef4ae7e229 (`product/screens/IR-7/review.md`, fresh reviewer on Opus; `break-report.md`, breaker at 4ba8ebd77b, the same code): reviewer Changes (2 Important, 2 Nit, 1 Pre-existing; journey 9.5/10), breaker no Blocker or Major (3 Minor). Answered in e2f3fcdfae:
+* I1 (reviewer) and m2 (breaker): "Sent" and "Open until" were UTC dates, a day late in the evening west of UTC. The door now answers `sentAt` and `expiresAt` as full times; the page shows them in the browser's own zone ("7 Dec 2026"). CB-6 opens the page in UTC+14 and UTC-11: each shows its own day, and the two never match.
+* I2: three named states had no test. Added: BR-1 fail (a waiting consultation link answers `summary: null`, with the brand) and CB-7 (BR-7: the firm on payment hold, its logo link 404, no broken image). Known gap: no fault-injection line for a failed brand read (the `catch` in `brand()` answering the neutral brand); the breaker's corrupt stored settings answered the neutral colour, never a 500.
+* N1 (no "From" line in the summary): not added; the firm's name is in the header and the heading. N2 ("Dec 7, 2026" for "7 Dec 2026"): fixed with I1.
+* P1 (pre-existing on main): `resume` asks `/session` before any session exists, so a first open logs 401s in the console. Not this row's; for a later row.
+* m1 (breaker): the footer scrolled sideways at 320 px with a 64-letter unbroken firm name: it wraps now (CB-8). m3: a large amount squeezed the fee columns at 320 px: amounts and the total wrap below `sm` (no line; visual).
+Round 2 (diff-only, the same reviewer): pending.
