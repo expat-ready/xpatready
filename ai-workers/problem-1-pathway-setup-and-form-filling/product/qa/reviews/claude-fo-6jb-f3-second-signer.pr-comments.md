@@ -1,3 +1,3 @@
 Reviewer: Approve eaa36ec3f4565ad8f33c58e48c9939889207332d
 
-Question for the tech lead: I recommend dispatching walks-boldsign on this branch: `gh workflow run walks-boldsign.yml --ref claude/fo-6jb-f3-second-signer`. Note that the workflow self-check says "the job runs on main only", so it may refuse a branch. If it does, merge this PR on green ci, which is safe because it is test-only, and dispatch on main.
+Question for the tech lead: I recommend merging this PR on green ci (it is test-only) and then dispatching walks-boldsign on main: `gh workflow run walks-boldsign.yml --ref main`. walks-boldsign cannot run on this branch: its job has `if: github.ref == 'refs/heads/main'` (walks-boldsign.yml:31), and the environment boldsign-test allows deployments from main only. A dispatch on the branch would skip the job and prove nothing. The alternative, allowing this branch in boldsign-test, is a settings change for the founder and not worth it for one run.
