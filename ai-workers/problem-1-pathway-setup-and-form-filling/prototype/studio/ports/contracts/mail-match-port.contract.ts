@@ -70,6 +70,15 @@ export const mailMatchPortContract = defineContract("MailMatchPort", (make: Mail
     },
   },
   {
+    name: "visible: never for a record that is not its own or does not exist (PF-19mi-2b)",
+    async run() {
+      const m = make.matcher(["fo-lead"], { "a@sample.example": [LEAD] });
+      const v = { firmId: FIRM, staffId: "00000000-0000-4000-8000-0000000000a1", keys: [] as string[] };
+      expect(!(await m.visible(v, CASE)), "a record of another module's kind is not visible here");
+      expect(!(await m.visible(v, { kind: "fo-lead", id: "00000000-0000-4000-8000-0000000000ff" })), "a lead that does not exist is not visible");
+    },
+  },
+  {
     name: "decide: one record found by two rules files; two records never file",
     async run() {
       const one = decide([{ record: LEAD, rule: "fo-lead" }, { record: { ...LEAD, id: LEAD.id.toUpperCase() }, rule: "thread" }]);

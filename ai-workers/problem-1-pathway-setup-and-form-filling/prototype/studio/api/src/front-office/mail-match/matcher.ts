@@ -4,7 +4,8 @@
 // and the prospect sits in an ACTIVE stage. Whole addresses, lower case; never a domain or a name (AG-10-10 rules 6, 13);
 // a merged-away person never matches (its survivor does). Read-only, inside the caller's firm (firmScope), nothing logged.
 // Clients: the front office has no client record yet ("not known"; the case side's matcher covers people on cases).
-import type { MailCandidate, MailMatcher, MailMatchQuery, MailRecord } from "../../../../ports/mail-match.ts";
+import type { MailCandidate, MailMatcher, MailMatchQuery, MailRecord, MailViewer } from "../../../../ports/mail-match.ts";
+import { sees, visibilityOf } from "../sales/common.ts";
 import type { Db } from "../../core.ts";
 import { firmScope, withFirm } from "../../platform/firm-scope.ts";
 
@@ -46,6 +47,25 @@ export class FrontOfficeMailMatcher implements MailMatcher {
       ]);
       const live = new Set([...leads.map((l) => `${FO_LEAD}:${l.id}`), ...prospects.map((p) => `${FO_PROSPECT}:${p.id}`)]);
       return records.filter((r) => live.has(`${r.kind}:${r.id}`));
+    });
+  }
+
+  /** PF-19mi-2b: the front office's own-versus-all rule (sales/common.ts visibilityOf, AG-2-64), as each record's read
+   *  applies it: a lead by `sees` with an owner who is no longer active counted as none (Leads.visible); a prospect to all
+   *  with view.all and "everyone sees all", else to its owner (Prospects.seer). */
+  async visible(v: MailViewer, r: MailRecord): Promise<boolean> {
+    if (r.kind !== FO_LEAD && r.kind !== FO_PROSPECT) return false;
+    return withFirm(v.firmId, async () => {
+      const ctx = { firmId: v.firmId, staffId: v.staffId, keys: [...v.keys] };
+      const vis = await visibilityOf(this.db, ctx);
+      if (r.kind === FO_PROSPECT) {
+        const p = await this.db.foProspect.findFirst({ where: firmScope(v.firmId, { id: r.id }), select: { ownerStaffId: true } });
+        return !!p && (vis.seesAll || p.ownerStaffId === v.staffId);
+      }
+      const l = await this.db.foLead.findFirst({ where: firmScope(v.firmId, { id: r.id }), select: { ownerStaffId: true } });
+      if (!l) return false;
+      const owner = l.ownerStaffId ? await this.db.platformStaff.findFirst({ where: firmScope(v.firmId, { id: l.ownerStaffId }), select: { status: true } }) : null;
+      return sees(vis, ctx, owner?.status === "ACTIVE" ? l.ownerStaffId : null);
     });
   }
 

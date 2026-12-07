@@ -37,6 +37,9 @@ export type MailMatchQuery = { firmId: string; addresses: readonly string[]; sub
 export const MailCandidate = z.strictObject({ record: MailRecord, rule: MailRuleName });
 export type MailCandidate = z.infer<typeof MailCandidate>;
 
+/** PF-19mi-2b: who asks to see a record (a staff member of the firm and the keys their roles give). */
+export type MailViewer = { firmId: string; staffId: string; keys: readonly string[] };
+
 export interface MailMatcher {
   /** The record kinds this module owns (a link from Unmatched to one of them asks this matcher whether it exists). */
   readonly kinds: readonly string[];
@@ -47,6 +50,10 @@ export interface MailMatcher {
   /** Which of these records of its own kinds are still open, so an address learned for one files to it only while it is
    *  (AG-10-10 rule 3 "exactly one open case"; edge case "an address linked to a closed case only → Unmatched"). */
   open(firmId: string, records: readonly MailRecord[]): Promise<MailRecord[]>;
+  /** PF-19mi-2b (Lead 48 on #5612, question 2): whether this person may see the record by the module's own rule for it
+   *  (the same as its read), so an email filed to a record they cannot see is not answered or shown by its id. False for
+   *  a record that does not exist or is not of its kinds. */
+  visible(viewer: MailViewer, record: MailRecord): Promise<boolean>;
 }
 
 export interface MailMatchPort {
@@ -92,11 +99,14 @@ export class MailMatchRegistry implements MailMatchPort {
 }
 
 /** A matcher for tests: answers from a fixed address book. */
-export function fakeMailMatcher(kinds: readonly string[], book: Record<string, MailRecord[]>, rule = "fake-address"): MailMatcher {
+export function fakeMailMatcher(kinds: readonly string[], book: Record<string, MailRecord[]>, rule = "fake-address", hidden: readonly string[] = []): MailMatcher {
+  const known = (r: MailRecord) => kinds.includes(r.kind) && Object.values(book).some((rs) => rs.some((x) => x.kind === r.kind && x.id === r.id));
   return {
     kinds,
     async match(q) { return q.addresses.flatMap((a) => (book[a] ?? []).map((record) => ({ record, rule }))); },
     async exists(_f, r) { return Object.values(book).some((rs) => rs.some((x) => x.kind === r.kind && x.id === r.id)); },
     async open(_f, rs) { return rs.filter((r) => Object.values(book).some((xs) => xs.some((x) => x.kind === r.kind && x.id === r.id))); },
+    /** Every known record is visible but those named in `hidden` (record ids). */
+    async visible(_v, r) { return known(r) && !hidden.includes(r.id); },
   };
 }
