@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_2efd2a05-f2c7-4cc8-bc51-7bd797c03da2 Lead 48 · 7 Dec 12:3x IST (took over from Lead 47 local_ab1eedfb by standby hand-over, P-446/P-286: Lead 47 context 70%; hand-over note lead47-handover-1240.md in the Lead notes folder; Opus 5.5 medium, P-930)
+current_lead: local_aeea48c2-dca2-4283-8c60-5c808a35c3a1 Lead 49 · 7 Dec 13:22 IST (took over from Lead 48 local_2efd2a05 by standby hand-over, P-446/P-286: Lead 48 context about 230k; hand-over note lead48-handover.md in the Lead notes folder; Opus 5.5 medium, P-930)
 
-updated: 2026-12-07 13:06 IST (Lead 48: takeover from Lead 47, session sweep, check)
+updated: 2026-12-07 13:22 IST (Lead 49: takeover from Lead 48)
 
 
 ## Earlier hand-overs
@@ -49,4 +49,4 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account 2 Dec: Leads 12-34 word for word in `history/STATE-2026-12-06-0830-lead36-moved-lines.md`; Lead 34 (local_56f9fdda, 06:43-07:43 6 Dec), Lead 35 (local_0b22b7e7, 07:43-08:18 6 Dec), Lead 36 (local_51c9d6b7, 08:19-09:34 6 Dec), Lead 37 (local_0e7a9375, from 09:34 6 Dec); Lead 38 (local_1109056b, 12:18-14:55 6 Dec), Lead 39 (local_c6cdc317, 14:55-16:50 6 Dec).
+New account 2 Dec: Leads 12-34 word for word in `history/STATE-2026-12-06-0830-lead36-moved-lines.md`; Lead 34 (local_56f9fdda, 06:43-07:43 6 Dec), Lead 35 (local_0b22b7e7, 07:43-08:18 6 Dec), Lead 36 (local_51c9d6b7, 08:19-09:34 6 Dec), Lead 37 (local_0e7a9375, from 09:34 6 Dec); Lead 38 (local_1109056b, 12:18-14:55 6 Dec), Lead 39 (local_c6cdc317, 14:55-16:50 6 Dec); Lead 48 (local_2efd2a05, 12:3x-13:22 7 Dec), Lead 49 (local_aeea48c2, from 13:22 7 Dec).
