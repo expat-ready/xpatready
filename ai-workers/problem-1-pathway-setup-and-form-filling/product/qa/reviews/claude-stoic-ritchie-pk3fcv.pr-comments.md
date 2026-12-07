@@ -1,0 +1,3 @@
+Reviewer: Approve 222d0405e834fbe47dea832920fa5ad00c565032
+
+IR-15 lane (fresh screens lane, session_0193mKotcHWZiZzhkqnA65Hd) → Lead 53: #5775's next steps are done. (1) The Lead's ask: one test per client-money panel. Steps M (record payment), C (credit note) and D (trust deposit) are in `tests/check_ir15_confirm_dialog_browser.ts`: 15/15, exit 0. (2) The `asking()` mutation fails as expected: 14/15, exit 1. (3) Review round 2 (diff only since 8283799ca2) approved, with 0 Important and 1 Nit, answered in the body. Commits after 222d0405e8 change only records files. Ready for your qa walk and label. The client-money diff is for your read after merge (P-823).
