@@ -224,8 +224,8 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
       if (!row) return null;
       const file = await this.d.files.get(firmId, fileKeyOf(firmId, id)).catch(() => null);
       if (!file || (await sha256Hex(file.bytes)) !== row.rendered_hash) return null;
-      let r: Partial<Rendered> | null = null;
-      try { r = JSON.parse(new TextDecoder().decode(file.bytes)) as Partial<Rendered>; } catch { return null; }
+      let r: Partial<Rendered> | null;
+      try { r = JSON.parse(new TextDecoder().decode(file.bytes)) as Partial<Rendered> | null; } catch { return null; }
       if (typeof r !== "object" || r === null || r.outboxId !== id || r.firmId !== firmId || typeof r.to !== "string" || !r.mailbox || !Array.isArray(r.mailbox.cc)) return null;
       return { to: r.to, cc: r.mailbox.cc.filter((a): a is string => typeof a === "string") };
     }));
