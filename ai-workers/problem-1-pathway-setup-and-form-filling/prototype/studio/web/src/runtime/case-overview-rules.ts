@@ -2,7 +2,7 @@
 // and the unit check read the same words. The Overview only re-shows what the server already says: the readiness figure
 // and its filing states (C7.10), the client card's state (QA-427, client-card.ts), the stage deadline (CS-DL1) and the
 // open government steps' due dates with the server's own days left (CS-DL3). Nothing here works a figure or a date out.
-import type { ClientCardState } from "./client-card";
+import type { ClientCardState } from "./client-card.ts";
 
 type Person = { role: string; label: string };
 
