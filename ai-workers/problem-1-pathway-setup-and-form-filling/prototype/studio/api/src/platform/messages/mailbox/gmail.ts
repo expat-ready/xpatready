@@ -216,7 +216,7 @@ export class GmailMailbox implements MailboxPort {
     // References, then the parent's Message-ID), Cc as given, and is sent in the provider's thread (threadId).
     const refs = [...new Set([...(m.references ?? []), ...(m.in_reply_to ? [m.in_reply_to] : [])])];
     const lines = [`To: ${m.to.join(", ")}`, ...(m.cc?.length ? [`Cc: ${m.cc.join(", ")}`] : []), `Subject: ${header(m.subject)}`,
-      ...(m.in_reply_to ? [`In-Reply-To: ${m.in_reply_to}`] : []), ...(refs.length ? [`References: ${refs.join(" ")}`] : []),
+      ...(m.in_reply_to ? [`In-Reply-To: ${m.in_reply_to}`] : []), ...(refs.length ? [`References: ${refs.join("\r\n ")}`] : []),   // folded, one id a line (RFC 5322 §2.2.3: lines of at most 998; break m6)
       "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", Buffer.from(m.text, "utf8").toString("base64")];
     const { json } = await this.call(conn, "POST", "messages/send", { raw: Buffer.from(lines.join("\r\n"), "utf8").toString("base64url"), ...(m.thread_key ? { threadId: m.thread_key } : {}) });
     if (typeof json.id !== "string" || !json.id) throw new MailboxRefused("PROVIDER_ERROR", "The mailbox did not confirm the message.");

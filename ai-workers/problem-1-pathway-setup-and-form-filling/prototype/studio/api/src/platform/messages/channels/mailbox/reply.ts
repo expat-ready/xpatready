@@ -8,8 +8,9 @@
 //    TRANSACTIONAL: it answers the person's own email and names no person record (an address can be anyone's), so the
 //    gate checks the suppression list for the To and every Cc (a SERVICE email needs no consent either, AG-2-83 rule 3;
 //    the reading is Unconfirmed: no counsel).
-//  * compose(ctx, mailboxId, {to, person, class, subject, text, idempotencyKey}): a new email from a mailbox; the gate
-//    judges its class (MARKETING needs the person's express consent, so without it the message is SUPPRESSED, never sent).
+//  * compose(ctx, mailboxId, {to, class, subject, text, idempotencyKey}): a new email from a mailbox, TRANSACTIONAL only
+//    for now: a SERVICE or MARKETING email owes a one-click unsubscribe (PF-19b's List-Unsubscribe headers), which the
+//    mailbox path does not write yet, so `mailboxRefusal` refuses those classes before anything is written (review 1).
 // Who may send: a personal mailbox only its owner (Lead 44 on #5482, answer 3: "This email came to a colleague's own
 // mailbox.", never sent from the firm's address instead); a firm mailbox needs agent/communication:send-email. An email
 // the person may not see at all (another firm's, an unfiled one in a colleague's own mailbox, an unfiled firm one without
@@ -36,17 +37,24 @@ export const MAIL_SENT = "mail.sent";
 /** The concept's words (PF-19ms BR-9, Lead 44 on #5482 answer 3). */
 export const COLLEAGUE_MAILBOX = "This email came to a colleague's own mailbox.";
 export const NO_SEND_KEY = "Your role can't send emails — ask a colleague.";
+export const NOT_CONNECTED = "The mailbox this goes out from is not connected. Connect it again (Settings → Connections for a firm mailbox, My account → Email for your own), then send.";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const Key = z.string().trim().min(1).max(100);
 const Address = z.string().min(3).max(320);
-export const ReplyBody = z.strictObject({ text: z.string().min(1).max(100_000), removeCc: z.array(Address).max(50).default([]), idempotencyKey: Key });
-export const ComposeBody = z.strictObject({ to: Address, person: Subject.optional(), class: MessageClass, subject: z.string().trim().min(1).max(200), text: z.string().min(1).max(100_000), idempotencyKey: Key })
-  .refine((b) => b.person !== undefined || b.class === "TRANSACTIONAL", { path: ["person"], message: "a service or marketing email names the person it is to (consent is theirs)" });
+/** Words with something in them: a reply of spaces only is not sent (break m7). */
+const Text = z.string().max(100_000).refine((t) => t.trim().length > 0, "write something to send");
+export const ReplyBody = z.strictObject({ text: Text, removeCc: z.array(Address).max(500).default([]), idempotencyKey: Key });
+/** At most this many people on Cc (MessageSend.mailbox's limit): more is refused in words, never a 500 (break M1). */
+export const MAX_CC = 50;
+export const ComposeBody = z.strictObject({ to: Address, person: Subject.optional(), class: MessageClass, subject: z.string().trim().min(1).max(200), text: Text, idempotencyKey: Key });
 export type SentAsMailbox = SendResult & { to: string; cc: string[] };
 
 const notFound = (): never => problem(404, "Not found", "No such email.", { code: "NOT_FOUND" });
 const mailboxNotFound = (): never => problem(404, "Not found", "No such mailbox.", { code: "NOT_FOUND" });
-const kept = (a: string): string | null => { try { return normaliseAddress("EMAIL", a); } catch { return null; } };
+/** An address in the kept form, from a bare address or one with a display name ("Keep <keep@x.example>", break m2). */
+const kept = (a: string): string | null => { try { return normaliseAddress("EMAIL", mailAddress(a) ?? a); } catch { return null; } };
+/** At most `n` UTF-16 units, never splitting a character in two (break m8). */
+const cut = (t: string, n: number): string => { let out = ""; for (const ch of t) { if (out.length + ch.length > n) break; out += ch; } return out; };
 
 type Box = { id: string; ownerStaffId: string | null; status: string };
 
@@ -57,7 +65,7 @@ export class MailboxReplies {
   private mayUse(ctx: StaffContext, m: Box): void {
     if (m.ownerStaffId !== null && m.ownerStaffId !== ctx.staffId) problem(403, "Not your mailbox", COLLEAGUE_MAILBOX, { code: "COLLEAGUE_MAILBOX" });
     if (m.ownerStaffId === null && !ctx.keys.includes(SEND_EMAIL_KEY)) problem(403, "Not allowed", NO_SEND_KEY, { code: "FORBIDDEN" });
-    if (m.status !== "CONNECTED") problem(409, "Mailbox not connected", "This mailbox is not connected. Connect it again, then send.", { code: "MAILBOX_NOT_CONNECTED" });
+    if (m.status !== "CONNECTED") problem(409, "Mailbox not connected", NOT_CONNECTED, { code: "MAILBOX_NOT_CONNECTED" });
   }
 
   async reply(ctx: StaffContext, emailId: string, body: unknown): Promise<SentAsMailbox> {
@@ -66,26 +74,36 @@ export class MailboxReplies {
     return withFirm(ctx.firmId, async () => {
       const e = await this.d.db.msgEmail.findFirst({ where: firmScope(ctx.firmId, { id: emailId.toLowerCase() }),
         select: { id: true, direction: true, rfcMessageId: true, references: true, threadKey: true, fromAddress: true, toAddresses: true, ccAddresses: true, subject: true, filedId: true,
-          mailbox: { select: { id: true, ownerStaffId: true, status: true } } } });
+          mailbox: { select: { id: true, ownerStaffId: true, status: true, address: true } } } });
       if (!e) return notFound();
       // What the person may not see is not found (AG-10-69: unfiled personal mail is never shown to anyone else).
       const colleagues = e.mailbox.ownerStaffId !== null && e.mailbox.ownerStaffId !== ctx.staffId;
       if (e.filedId === null && (colleagues || (e.mailbox.ownerStaffId === null && !ctx.keys.includes(RESOLVE_UNMATCHED_KEY)))) return notFound();
-      this.mayUse(ctx, e.mailbox);
+      // AG-10-62 rule 3: from the address it arrived at. A disconnect is final and a reconnect is a new row (connections.ts),
+      // so when the email's own row is no longer connected, the live one of the same address and owner sends (break M2).
+      const box = e.mailbox.status === "CONNECTED" ? e.mailbox
+        : (await this.d.db.msgMailbox.findFirst({ where: firmScope(ctx.firmId, { address: e.mailbox.address, ownerStaffId: e.mailbox.ownerStaffId, status: "CONNECTED" as const }), orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: { id: true, ownerStaffId: true, status: true } })) ?? e.mailbox;
+      this.mayUse(ctx, box);
       const own = await firmAddresses(this.d.db, ctx.firmId);
       const outside = (a: string) => { const k = kept(mailAddress(a) ?? ""); return k && !isFirmAddress(own, k) ? k : null; };
-      const to = outside(e.direction === "INBOUND" ? e.fromAddress : (e.toAddresses[0] ?? ""));
+      // An email we sent is answered to its first outside recipient (a colleague first on To is skipped, break m3).
+      const to = e.direction === "INBOUND" ? outside(e.fromAddress) : (e.toAddresses.map(outside).find((a) => !!a) ?? null);
       if (!to) problem(422, "No one to reply to", "This email has no outside address to reply to.", { code: "NO_RECIPIENT" });
-      const removed = new Set(b.removeCc.map((a) => kept(a)).filter((a): a is string => !!a));
+      const unreadable = b.removeCc.filter((a) => !kept(a));
+      if (unreadable.length) problem(422, "Check the details", `This is not an email address to remove from Cc: ${unreadable[0]}`, { code: "INVALID" });
+      const removed = new Set(b.removeCc.map((a) => kept(a)!));
       const cc = [...new Set([...e.toAddresses, ...e.ccAddresses].map(outside).filter((a): a is string => !!a))].filter((a) => a !== to && !removed.has(a));
+      if (cc.length > MAX_CC) problem(422, "Too many people on Cc", `This reply would copy ${cc.length} people; at most ${MAX_CC} can be on Cc. Remove ${cc.length - MAX_CC} or more, then send.`, { code: "TOO_MANY_CC", cc: cc.length, max: MAX_CC });
       const rfc = e.rfcMessageId && MessageIdHeader.safeParse(e.rfcMessageId).success ? e.rfcMessageId : null;
-      const references = [...new Set([...e.references, ...(rfc ? [rfc] : [])].filter((r) => MessageIdHeader.safeParse(r).success))].slice(-50);
+      // RFC 5322 §3.6.4: the chain, then the parent; past 50, the first and the newest 49 are kept (review nit 3).
+      const chain = [...new Set([...e.references, ...(rfc ? [rfc] : [])].filter((r) => MessageIdHeader.safeParse(r).success))];
+      const references = chain.length > 50 ? [chain[0]!, ...chain.slice(-49)] : chain;
       // eslint-disable-next-line no-control-regex -- control characters are what this removes (a subject goes on one line)
       const base = (e.subject ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").trim();
-      const subject = (/^re:/i.test(base) ? base : `Re: ${base}`).trim().slice(0, 200);
-      const via: ViaIn = { mailboxId: e.mailbox.id, cc, references,
+      const subject = cut((/^re:/i.test(base) ? base : `Re: ${base}`).trim(), 200);
+      const via: ViaIn = { mailboxId: box.id, cc, references,
         ...(rfc ? { inReplyTo: rfc } : {}), ...(ProviderId.safeParse(e.threadKey).success ? { threadKey: e.threadKey } : {}) };
-      return this.sendAs(ctx, { address: to!, class: "TRANSACTIONAL", subject, text: b.text, idempotencyKey: `mailbox-reply:${ctx.staffId}:${b.idempotencyKey}`, via, replyTo: e.id });
+      return this.sendAs(ctx, { address: to!, class: "TRANSACTIONAL", subject, text: b.text, idempotencyKey: `mailbox-reply:${ctx.staffId}:${e.id}:${b.idempotencyKey}`, via, replyTo: e.id });
     });
   }
 

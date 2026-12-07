@@ -91,12 +91,14 @@ export type OutboxState = "QUEUED" | "SENT" | "DELIVERED" | "BOUNCED" | "FAILED"
 export type SendResult = { outboxId: string; state: OutboxState; reason: string | null; repeated: boolean };
 
 /** PF-19mi part 2: why a mailbox send cannot be written at all (null: it may). EMAIL only; no attachment (the mailbox sends
- *  plain text; attachments are R1.52-later); never MARKETING with Cc (marketing goes to one person, on their consent). */
+ *  plain text; attachments are R1.52-later); TRANSACTIONAL only: a SERVICE or MARKETING email owes the one-click
+ *  unsubscribe headers (PF-19b), which a mailbox send does not write yet, so neither goes out as a mailbox (review 1 on
+ *  #5612; CASL reading Unconfirmed: no counsel). */
 export function mailboxRefusal(m: { channel: Channel; class: MessageClass; attachments: readonly string[]; mailbox?: MailboxVia }): string | null {
   if (!m.mailbox) return null;
   if (m.channel !== "EMAIL") return "only an email can be sent as a mailbox";
   if (m.attachments.length) return "a message sent as a mailbox carries no attachment yet";
-  if (m.class === "MARKETING" && m.mailbox.cc.length) return "a marketing message is sent to one person: no Cc";
+  if (m.class !== "TRANSACTIONAL") return `a ${m.class.toLowerCase()} email cannot be sent as a mailbox yet: it needs the unsubscribe link, which only the platform's address adds`;
   return null;
 }
 
@@ -207,7 +209,8 @@ export function fakeMessages(o: { consent: ConsentPort; senders: Record<string, 
       const refused = mailboxRefusal(m);
       if (refused) throw new MessageRefused(refused);
       let d = await o.consent.allows(tx, { firmId: m.firmId, subject: m.person, channel: m.channel, address: m.address, class: m.class });
-      for (const cc of m.mailbox?.cc ?? []) { if (!d.allowed) break; const c = await o.consent.allows(tx, { firmId: m.firmId, channel: "EMAIL", address: cc, class: "TRANSACTIONAL" }); if (!c.allowed) d = c; }
+      // As Messages.ccGate (review nit 4): each Cc in its kept form, the first refusal is the answer.
+      for (const cc of m.mailbox?.cc ?? []) { if (!d.allowed) break; const c = await o.consent.allows(tx, { firmId: m.firmId, channel: "EMAIL", address: normaliseAddress("EMAIL", cc), class: "TRANSACTIONAL" }); if (!c.allowed) { d = c; break; } }
       const row = { outboxId: crypto.randomUUID(), state: d.allowed ? "QUEUED" as const : "SUPPRESSED" as const, reason: gateReason(d), repeated: false, key, delivered: false, rendered: undefined as unknown as Rendered };
       row.rendered = render(row.outboxId, m, sender, words);
       outbox.push(row);
