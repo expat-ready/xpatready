@@ -1,6 +1,6 @@
 ---
 name: screen-reviewer
-description: Independent reviewer for a built Pathway Configurator screen; follows the screen-review skill in a fresh context that did not build it. Launched by the builder at stage CHECK. Writes only screens/NN/review.md.
+description: Independent reviewer for a built ExpatReady Release 1 screen; follows the screen-review skill in a fresh context that did not build it. Launched by the builder at stage CHECK. Writes only screens/NN/review.md.
 tools: Read, Grep, Glob, Bash, Write
 model: opus
 effort: medium

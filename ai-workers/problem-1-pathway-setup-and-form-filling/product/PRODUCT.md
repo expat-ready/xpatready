@@ -1,4 +1,4 @@
-# Product Studio · Pathway Configurator — product home
+# ExpatReady Release 1 — product home
 
 What we build, the words we use, and where everything lives. Owner: the Lead. Read with `WAY-OF-WORKING.md` (who does what) and `STATE.md` (where we are).
 

@@ -1,6 +1,6 @@
 ---
 name: next
-description: The builder's command for the Pathway Configurator: /next screens, /next forms, /next runtime or /next evidence, optionally followed by a backlog row or the founder's ask. Takes one ready row end to end on a branch from origin/main, has the reviewer agent approve it, and labels the pull request so Mergify merges it. Redirects a wrong copy. Use when /next is typed or someone says continue, next or carry on in a builder session.
+description: The builder's command for ExpatReady Release 1: /next screens, /next forms, /next runtime or /next evidence, optionally followed by a backlog row or the founder's ask. Takes one ready row end to end on a branch from origin/main, has the reviewer agent approve it, and labels the pull request so Mergify merges it. Redirects a wrong copy. Use when /next is typed or someone says continue, next or carry on in a builder session.
 ---
 
 # /next <area> [row] — one row, start to merged
