@@ -1261,7 +1261,8 @@ const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 
 const NO_ENTRY = /onModuleInit|onApplicationBootstrap|setInterval\(|asJob\(|registerJob|void this\.\w+\(|process\.argv\[1\]|import\.meta\.url ===/;
 // CS-W4 part 3c (Lead 49 on #5606): health left ALLOW; its fill probe asks fill_queue_probe() and reads no case table.
 // CS-W4 part 3b (Lead 56): the last three left. search/party-search is PROVEN (DW11 below); form-library and where-used
-// count open cases through config_open_cases_by_release() and query no case table. ALLOW is empty: every case table is walled.
+// count cases through config_case_counts() and query no case table. ALLOW is empty: every case table but party is walled
+// (party waits on BACKLOG row CS-W3-r1).
 const ALLOW = ``.split(/\s+/).filter(Boolean).map((f) => `api/src/${f}.ts`);
 const path = (f: string) => `api/src/${f}.ts`;
 const proven = Object.keys(PROVEN).map(path), setsFirm = Object.keys(SETS_FIRM).map(path);

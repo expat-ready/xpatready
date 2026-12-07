@@ -144,6 +144,19 @@ function theList() {
     JSON.stringify(Object.fromEntries(Object.keys(elseHits).sort().map((k) => [k, elseHits[k]]))) === JSON.stringify(Object.fromEntries(Object.keys(wantElse).sort().map((k) => [k, wantElse[k]]))), { elseHits, wantElse });
   const plantedCount = relationHits([...unscoped, ["api/src/zz-planted-count.ts", "export const x = (db: any) => db.combination.findMany({ select: { _count: { select: { cases: true } } } });"] as const], fields3b);
   ok("CS-W4 list fail (part 3b, Lead 56): a configuration file counting Combination.cases by _count (planted, structure.ts's old read) is named", JSON.stringify(plantedCount["zz-planted-count"]) === JSON.stringify(["cases"]), plantedCount);
+  // CS-W4 part 3b (fresh review Important 1): the command-line tools (tools/*.ts) run with no firm too, and neither census
+  // scanned them. A tool that queries a forced table must set its firm (withFirm); today the three that read the Sample case.
+  const toolFiles = execFileSync("git", ["-C", STUDIO, "ls-files", "tools"], { encoding: "utf8" }).split("\n").filter((f) => f.endsWith(".ts")).map((f) => [f, read(f)] as const);
+  const toolReaders = (all: (readonly [string, string])[]) => all.filter(([, x]) => FORCED.some((t) => queries(x, t, map.get(t))));
+  // Pre-existing, named and asked of the Lead on part 3b's PR: csd1-move-documents (CS-D1 part 1's one-off move of every
+  // firm's stored documents into FilesPort) reads case_document, walled by part 2, with no firm: behind that wall it finds
+  // no row. Not one of part 3b's four tables; its fix (per firm, or a declared bypass use) is the Lead's call.
+  const TOOLS_PRE_EXISTING = ["tools/csd1-move-documents.ts"];
+  const unsetTools = toolReaders(toolFiles).filter(([f, x]) => !/\bwithFirm\(/.test(x) && !TOOLS_PRE_EXISTING.includes(f)).map(([f]) => f);
+  ok("CS-W4 list pass (part 3b, fresh review Important 1): every command-line tool that queries a forced table sets its firm (withFirm): the three Sample-case tools; one pre-existing named (csd1-move-documents, part 2's case_document)",
+    unsetTools.length === 0 && toolReaders(toolFiles).map(([f]) => f).sort().join() === "tools/csd1-move-documents.ts,tools/finished-story-paper-copy.ts,tools/record-validated-samples.ts,tools/xfa-writer-trial.ts", { unsetTools, readers: toolReaders(toolFiles).map(([f]) => f) });
+  const plantedTool = toolReaders([["tools/zz-planted.ts", "const c = await db.case.findFirst({});"] as const]).filter(([, x]) => !/\bwithFirm\(/.test(x)).map(([f]) => f);
+  ok("CS-W4 list fail (part 3b): a tool reading runtime_case with no withFirm (planted) is named", plantedTool.join() === "tools/zz-planted.ts", plantedTool);
   const plantedRel = relationHits([["api/src/zz-planted.ts", "export const x = (db: any) => db.filing.findMany({ include: { signSteps: true } });"] as const], fields);
   ok("CS-W4 list fail (review r1 Important 2): an ALLOW file that includes a forced table's relation (filing's signSteps, planted) is named", JSON.stringify(plantedRel) === JSON.stringify({ "zz-planted": ["signSteps"] }), plantedRel);
 }
@@ -362,8 +375,8 @@ function walls(db: string, round: number) {
     const byNone = sqlIn(db, `begin; ${setup} set local role xr_app; ${counts}; rollback;`).split("\n").pop();
     const byA = sqlIn(db, `begin; ${setup} set local role xr_app; select set_config('app.firm_id', '${FA}', true); ${counts}; rollback;`).split("\n").pop();
     const WANT = `${C}:${R1}:true:1,${C}:${R2}:true:1`;
-    ok("CS-W4 part 3b pass (Lead 56): as xr_app with no firm set (a configuration person), and in firm A, config_case_counts() counts both firms' open cases, each on its newest pin's release (A's on R2, not R1), for the configuration screens (form library, where-used, structure, lifecycle)",
-      byNone === WANT && byA === WANT, { byNone, byA, WANT });
+    ok("CS-W4 part 3b pass (Lead 56): as xr_app with no firm set (a configuration person), config_case_counts() counts both firms' open cases, each on its newest pin's release (A's on R2, not R1), for the configuration screens (form library, where-used, structure, lifecycle); in firm A it counts only firm A's own (breaker m1: never another firm's numbers)",
+      byNone === WANT && byA === `${C}:${R2}:true:1`, { byNone, byA, WANT });
     const closed = sqlIn(db, `begin; ${setup} update runtime_case set status = 'CLOSED' where firm_id = '${FB}'; set local role xr_app; ${counts}; rollback;`).split("\n").pop();
     const directNone = sqlIn(db, `begin; ${setup} set local role xr_app; select count(*) || '/' || (select count(*) from pack_work_pin) from runtime_case where combination_id = '${C}'; rollback;`).split("\n").pop();
     const directA = sqlIn(db, `begin; ${setup} set local role xr_app; select set_config('app.firm_id', '${FA}', true); select count(*) from runtime_case where combination_id = '${C}' and status = 'OPEN'; rollback;`).split("\n").pop();

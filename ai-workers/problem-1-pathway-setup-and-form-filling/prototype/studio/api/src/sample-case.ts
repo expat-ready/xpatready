@@ -53,12 +53,16 @@ const emptySampleCase = (): SampleCase => ({ caseId: null, release: null, people
  *  none yet), one at a time: a case holds at most 5 copies waiting or running (review M1), so the next is asked for only
  *  when the last has finished. Each refusal is kept in words; nothing is forced. Loading twice opens the same case (each
  *  step's idempotency key starts with the reference). `cases`: the data (a test passes a changed copy). */
+/** The Sample case's firm: the case officer's firm's platform id (null until the Sample firm is seeded). CS-W4 part 3b: the
+ *  command-line tools that read the Sample case (tools/record-validated-samples.ts, finished-story-paper-copy.ts,
+ *  xfa-writer-trial.ts) run with no firm, and runtime_case is walled, so they find the case inside this firm (withFirm). */
+export const sampleFirmId = (db: Db) => firmIdOfActor(db, RUNTIME_ACTORS.find((a) => a.id === "user-O")!);
 export async function openSampleCase(db: Db, runtime: Runtime, forms: CaseForms, combinationId: string, cases: SampleCases = SAMPLE_CASES): Promise<SampleCase> {
   // CS-W3 part 3 (contract v0.1 §8 step 6, P-575): the Sample case is the case officer's firm's (the Sample firm), so every
   // step runs in that firm's scope (withFirm), from a demo route or the checkpoint load alike, which carry no firm of their
   // own; with the case side walled, a step with no firm would read no case. No firm found: refused in words, nothing opened.
   const officer = RUNTIME_ACTORS.find((a) => a.id === "user-O")!;
-  const firmId = await firmIdOfActor(db, officer);
+  const firmId = await sampleFirmId(db);
   if (!firmId) return { ...emptySampleCase(), refused: ["the case: the Sample firm is not set up (no platform firm for the case officer's firm)."] };
   return withFirm(firmId, () => openSampleCaseInFirm(db, runtime, forms, combinationId, cases, officer));
 }

@@ -68,7 +68,8 @@ $readers$;
 -- The configuration screens' case counts: on these combinations, every firm's cases, counted per current combination,
 -- the release of the case's newest pin on it (NULL: no pin yet) and whether the case is OPEN. It reads runtime_case and
 -- pack_work_pin past the walls as its owner (the reader, BYPASSRLS) and returns only the two configuration ids, a flag and
--- a count, never a case's id or any other column; it builds no SQL at run time.
+-- a count, never a case's id or any other column; it builds no SQL at run time. With a firm set (a firm's session, not a
+-- configuration person) it counts only that firm's cases, as the walls would: never another firm's numbers (breaker m1).
 CREATE FUNCTION config_case_counts(combinations uuid[]) RETURNS TABLE (combination_id uuid, config_release_id uuid, open boolean, cases bigint)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
   AS $fn$
@@ -76,7 +77,7 @@ CREATE FUNCTION config_case_counts(combinations uuid[]) RETURNS TABLE (combinati
       FROM public.runtime_case k
       LEFT JOIN LATERAL (SELECT p.config_release_id FROM public.pack_work_pin p
                           WHERE p.case_id = k.id AND p.combination_id = k.combination_id ORDER BY p.revision DESC LIMIT 1) n ON true
-     WHERE k.combination_id = ANY ($1)
+     WHERE k.combination_id = ANY ($1) AND (public.platform_session_firm() IS NULL OR k.firm_id = public.platform_session_firm())
      GROUP BY k.combination_id, n.config_release_id, k.status = 'OPEN';
   $fn$;
 ALTER FUNCTION config_case_counts(uuid[]) OWNER TO xr_wall_reader;
