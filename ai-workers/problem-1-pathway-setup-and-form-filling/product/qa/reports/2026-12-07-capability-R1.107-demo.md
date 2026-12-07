@@ -24,3 +24,9 @@ The demo's Assess lists the five streams in a browser check; the walk passes twi
 
 ## Questions for the Lead
 1. Where should the demo-data step live: a checkpoint step (then every CI copy on the checkpoint carries the streams too, and suites that count combinations may move), or a step after `start.sh`'s restart on the demo only (idempotent, data kept)? My suggestion: the start.sh step, narrowest. *Needed for the proof · Capability.*
+
+## Step 2 — the demo-data step (runtime PR, branch `claude/nifty-newton-gwtc0g-demo-streams`, head 4d48ad218)
+`studio/tools/demo-provincial-streams.ts`, run by `start.sh` on the demo database only (port 4400, no DATABASE_URL). The browser check is `studio/tests/qa/check_qa908_demo_streams.ts`: read-only on the demo, and `--setup` on a fresh copy. Runs on fresh isolated copies (outputs in `2026-12-07-capability-R1.107-demo/`):
+* `check_run1.txt` and `check_run2.txt`: 10/10 each. Assess offers all five as "release 1 Assessment only".
+* `check_mutation.txt`: the step loads nothing → 4/10. The check fails as it does on the demo today.
+* `startsh_run1.txt`: start.sh on this cloud's empty :4400 → exit 0, the five refusals printed (failure path). The success path on :4400 was not run (resetting :4400 is refused, even in the cloud).
