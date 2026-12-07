@@ -5,7 +5,7 @@
 // answers any staff member whether they are saved. Each rule a pass and a fail. A scratch database (every migration, the
 // Sample firms with no settings row), a Nest app of PF-4's guard, PF-12's walls and the settings and trust controllers, local
 // sign-in stand-in. No network, no model call, no mail (US$0). Legal reading (trust): Unconfirmed: no counsel.
-//   tsx --tsconfig api/tsconfig.json tests/check_l60_payment_settings.ts
+//   tsx studio/tests/check_l60_payment_settings.ts
 import "reflect-metadata";
 import { Module } from "@nestjs/common";
 import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from "@nestjs/core";

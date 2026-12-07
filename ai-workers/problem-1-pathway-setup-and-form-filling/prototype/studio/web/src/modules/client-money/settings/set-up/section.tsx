@@ -44,7 +44,7 @@ export function PaymentsSetUpSection() {
   };
   // Back from "Confirm it's you": the kept set-up is sent once more under the new sign-in, only on this page.
   React.useEffect(() => {
-    if (takeWaiting(WAIT_ID) && owner && !cancelled && window.location.pathname === GETTING_PAID_HOME) void setUp();
+    if (takeWaiting(WAIT_ID) && owner && !cancelled && window.location.pathname === GETTING_PAID_HOME) queueMicrotask(() => void setUp());
     return () => { if (window.location.pathname !== GETTING_PAID_HOME) { cancelled = true; takeWaiting(WAIT_ID); } };
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- once, on opening
   const closeAsk = () => { cancelled = true; takeWaiting(WAIT_ID); setAsk(null); requestAnimationFrame(() => button.current?.focus()); };
