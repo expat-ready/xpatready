@@ -133,6 +133,16 @@ try {
   ok("CS-98a DW11 pass: the (firm_id, current_step) index exists", sql(`select count(*) from pg_indexes where tablename = 'corp_job' and indexdef like '%(firm_id, current_step)%'`) === "1");
   ok("CS-98a DW11: the steps are AG-17-14's nine, in order, then CLOSED", sql(`select string_agg(enumlabel, ',' order by enumsortorder) from pg_enum where enumtypid = 'corp_step'::regtype`) === "SET_UP,EMPLOYER_ONBOARDING,EMPLOYER_DOCUMENTS,ADVERTISING_RECRUITMENT,PREPARATION_QUALITY_CHECK,SUBMITTED,DECISION,WORKERS_PERMITS,COMPLIANCE,CLOSED");
 
+  // Breaker round 2, N1: the demo reset's one-statement delete of a firm's cases in a workspace (demo.ts, case.deleteMany
+  // { workspaceId, firmId }) passes while a position on one of those files names another of them as its permit case.
+  const a3 = crypto.randomUUID();
+  seed(`insert into runtime_case (id, workspace_id, combination_id, case_number, reference, client_actor_id, created_by, firm_key, firm_id, client_id) values ('${a3}', '${W}', '${COMB}', 'C-2026-${String(++n).padStart(5, "0")}', 'ref ${n}', 'user-P', 'seed:cs98a', 'cs98a-a', '${FIRM_A}', '${A.client}')`);
+  const named = asApp(FIRM_A, `update corp_position set linked_case_id = '${a3}' where id = '${posA.out}'`);
+  ok("CS-98a pass (breaker N1): the key is deferred to commit", sql(`select condeferrable and condeferred from pg_constraint where conname = 'corp_position_linked_case_id_firm_id_fkey'`) === "t", named.err);
+  const reset = psql(DB, `delete from runtime_case where workspace_id = '${W}' and firm_id = '${FIRM_A}'`);
+  ok("CS-98a pass (breaker N1): one statement deletes the firm's cases in the workspace, a permit case named among them, and its LMIA rows go too",
+    named.ok && reset.status === 0 && sql(`select (select count(*) from corp_position where firm_id = '${FIRM_A}') + (select count(*) from corp_job where firm_id = '${FIRM_A}')`) === "0", [named.err, reset.stderr]);
+
   // DW6: re-stamp. Every other migration first, this one last, as a later stamp would place it.
   migrate(DB2, [...all.filter((d) => d !== NEW), NEW]);
   const shape = (db: string) => sql(`select string_agg(x, E'\\n' order by x) from (

@@ -19,7 +19,6 @@
 -- Stamp: to be re-stamped after 20261207110000 (CS-W4 part 3) once #5534 and #5606 merge (Lead 46).
 
 -- CreateEnum
--- CreateEnum
 CREATE TYPE "corp_step" AS ENUM ('SET_UP', 'EMPLOYER_ONBOARDING', 'EMPLOYER_DOCUMENTS', 'ADVERTISING_RECRUITMENT', 'PREPARATION_QUALITY_CHECK', 'SUBMITTED', 'DECISION', 'WORKERS_PERMITS', 'COMPLIANCE', 'CLOSED');
 
 -- CreateEnum
@@ -249,6 +248,12 @@ ALTER TABLE "corp_candidate" ADD CONSTRAINT "corp_candidate_facts" CHECK (btrim(
 ALTER TABLE "corp_officer_contact" ADD CONSTRAINT "corp_officer_contact_facts" CHECK (
   btrim("by") <> '' AND btrim("channel") <> '' AND btrim("summary") <> '' AND btrim("created_by") <> '');
 ALTER TABLE "corp_case_link" ADD CONSTRAINT "corp_case_link_facts" CHECK ("from_case_id" <> "to_case_id" AND btrim("created_by") <> '');
+
+-- A permit case's key is checked at commit (breaker round 2, N1): the demo reset deletes a workspace's cases in one
+-- statement, and runtime_case -> corp_job -> corp_position cascades after an immediate check on another deleted case
+-- would run, so that check would still see the position naming it. Deferred, a case still named by a surviving position
+-- is refused at commit, and nothing dangles.
+ALTER TABLE "corp_position" ALTER CONSTRAINT "corp_position_linked_case_id_firm_id_fkey" DEFERRABLE INITIALLY DEFERRED;
 
 -- A permit case is never the LMIA file's own case (breaker m2).
 ALTER TABLE "corp_position" ADD CONSTRAINT "corp_position_permit_case" CHECK ("linked_case_id" IS NULL OR "linked_case_id" <> "case_id");

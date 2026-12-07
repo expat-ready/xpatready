@@ -146,8 +146,8 @@ model CorpPosition {
 
   job    CorpJob @relation(fields: [caseId, firmId], references: [caseId, firmId], onDelete: Cascade, onUpdate: Restrict)
   worker Party?  @relation("CorpPositionWorker", fields: [workerPartyId, firmId], references: [id, firmId], onDelete: Restrict, onUpdate: Restrict)
-  /// Breaker M1: a key, so the permit case is the firm's own and cannot vanish while named (NO ACTION: a cascade in the
-  /// same statement, as a firm's whole removal, still passes).
+  /// Breaker M1: a key, so the permit case is the firm's own and cannot vanish while named. The migration makes it
+  /// DEFERRABLE INITIALLY DEFERRED (breaker round 2, N1), so a reset deleting a workspace's cases in one statement passes.
   linkedCase Case? @relation("CorpPositionLinkedCase", fields: [linkedCaseId, firmId], references: [id, firmId], onDelete: NoAction, onUpdate: Restrict)
 
   @@unique([firmId, caseId, sequence])
