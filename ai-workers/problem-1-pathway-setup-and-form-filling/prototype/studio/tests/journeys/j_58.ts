@@ -312,7 +312,7 @@ try {
     await ctx.route(/stripe\.com/, (r) => r.abort());
     const p = await ctx.newPage();
     await p.goto(`${BASE}/account`);
-    await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(emailA); await p.getByRole("button", { name: "Sign in" }).click();
+    await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(emailA); await p.getByRole("button", { name: "Sign in", exact: true }).click();
     await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
     await p.goto(`${BASE}/money/trust`); await p.waitForLoadState("networkidle").catch(() => undefined);
     const nameTag = `ClientR${run}`;

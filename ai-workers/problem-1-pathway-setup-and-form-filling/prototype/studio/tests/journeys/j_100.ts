@@ -78,7 +78,7 @@ try {
     !!sKey && sql(`select count(*) from platform_terms_acceptance a join platform_firm f on f.id = a.firm_id where f.key = '${sKey}' and f.owner_email = '${se}'`) === "3", sKey);
   await shot(sp, "w0-confirmed-1440");
   await sp.locator("[data-signup-sign-in]").click();
-  await sp.getByLabel("Firm key").fill(sKey); await sp.getByLabel("Work email").fill(se); await sp.getByRole("button", { name: "Sign in" }).click();
+  await sp.getByLabel("Firm key").fill(sKey); await sp.getByLabel("Work email").fill(se); await sp.getByRole("button", { name: "Sign in", exact: true }).click();
   await sp.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
   ok("R1.100 W0 (screen): the Owner signs in and is not asked to accept again", (await sp.locator("[data-account]").count()) === 1 && (await sp.locator("[data-terms-page]").count()) === 0);
   await sctx.close();
@@ -131,7 +131,7 @@ try {
   const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e)));
   const signIn = async () => {
     await p.goto(`${BASE}/account`);
-    await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+    await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
     await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
   };
   await signIn();

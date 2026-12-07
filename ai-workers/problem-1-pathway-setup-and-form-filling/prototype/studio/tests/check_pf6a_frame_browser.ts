@@ -68,7 +68,7 @@ const header = (p: Page) => p.locator("header").innerText();
 async function signInByCard(p: Page, email: string) {
   await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 });
   await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email);
-  await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 const profileShown = (p: Page, name: string) => p.locator("[data-account]", { hasText: name }).waitFor({ timeout: 20_000 });
 const clickProfile = (p: Page) => p.locator('nav[aria-label="My account"] [data-account-section="/account"]').click();
@@ -79,7 +79,7 @@ await p1.goto(`${BASE}/account`); await p1.getByRole("heading", { name: "Sign in
 await p1.waitForTimeout(500);
 const before = seen.filter((s) => s.page === p1 && /^\/api\/(platform|front-office)\//.test(s.path));
 ok("PF-6a DW1 pass: with no session the frame shows the sign-in card and makes no platform or front-office call except /me's refusal", before.every((s) => s.path === "/api/platform/me" && s.status === 401), before.map((s) => `${s.method} ${s.path} ${s.status}`));
-await p1.getByLabel("Firm key").fill("sample-firm"); await p1.getByLabel("Work email").fill(`nobody-${run}@sample-firm.example.com`); await p1.getByRole("button", { name: "Sign in" }).click();
+await p1.getByLabel("Firm key").fill("sample-firm"); await p1.getByLabel("Work email").fill(`nobody-${run}@sample-firm.example.com`); await p1.getByRole("button", { name: "Sign in", exact: true }).click();
 await p1.getByText("Not signed in").waitFor({ timeout: 15_000 });
 ok("PF-6a DW1 fail: an unknown email stays on the sign-in card with the server's refusal and no name in the header", !(await header(p1)).includes(R.name) && (await p1.locator("[data-sign-in-card]").count()) === 1);
 await signInByCard(p1, R.email); await profileShown(p1, R.email);

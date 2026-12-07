@@ -119,7 +119,7 @@ try {
   const c1 = await ctx(), p1 = await pageIn(c1);
   await p1.goto(`${BASE}/system/privacy/breaches`);
   ok("PF-21rs A1-1 fail: signed out, the Breaches page shows the console's sign-in card and no register row", await seen(p1, "[data-system-sign-in]") && (await p1.locator("[data-breach-row]").count()) === 0);
-  await p1.getByLabel("Work email").fill(OWNER); await p1.getByRole("button", { name: "Sign in" }).click();
+  await p1.getByLabel("Work email").fill(OWNER); await p1.getByRole("button", { name: "Sign in", exact: true }).click();
   const inPage = await heading(p1).waitFor({ timeout: 15_000 }).then(() => true, () => false);
   await p1.locator(`[data-breach-row="${two.body?.id}"]`).waitFor({ timeout: 10_000 }).catch(() => undefined);
   const menu = p1.getByRole("navigation", { name: "Console" });
@@ -531,7 +531,7 @@ try {
   const c5 = await ctx(); await c5.addInitScript((x) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })), tFirm);
   const p5 = await pageIn(c5); await p5.goto(`${BASE}/system/privacy/breaches`);
   const cardShown = await seen(p5, "[data-system-sign-in]");
-  await p5.getByLabel("Work email").fill(firmEmail); await p5.getByRole("button", { name: "Sign in" }).click();
+  await p5.getByLabel("Work email").fill(firmEmail); await p5.getByRole("button", { name: "Sign in", exact: true }).click();
   const firmRefused = await p5.locator("[data-system-sign-in-error]").innerText({ timeout: 10_000 }).catch(() => "");
   ok("PF-21rs W5 fail (b): a firm Owner's browser on Breaches sees the console's sign-in card and no register data; the card refuses their email and keeps no session",
     cardShown && (await p5.locator("[data-breach-row]").count()) === 0 && !(await p5.locator("body").innerText()).includes(String(two.body?.description ?? "-")) && firmRefused.length > 0
