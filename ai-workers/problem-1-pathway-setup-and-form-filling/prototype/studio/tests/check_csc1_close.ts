@@ -134,6 +134,7 @@ try {
     const filings = Array.from({ length: o.filings ?? 1 }, () => randomUUID());
     sql(`set session_replication_role = replica;
       insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, firm_key) values ('${id}', '${W}', '${cmb.id}', 'user-P', 'user-O', 'C-2026-${String(++n).padStart(5, "0")}', '${firmKey}');
+      select set_config('app.firm_id', firm_id::text, false) from runtime_case where id = '${id}';   -- CS-W4 part 2: the case's firm, so each child row's firm_id default takes it (the replica role skips the fill triggers; the tables are walled)
       insert into case_stage (id, workspace_id, case_id, firm_key, ord, stage_key, staff_name, client_name, combination_id, state, application_subject_id, started_from) values ('${stage}', '${W}', '${id}', '${firmKey}', 1, 'only', 'Application', 'Application', '${cmb.id}', 'CURRENT', '${randomUUID()}', 'BEGIN');
       insert into submission_group (id, workspace_id, case_id, kind, stage_id, firm_id) select '${group}', '${W}', '${id}', 'FAMILY', '${stage}', firm_id from runtime_case where id = '${id}';
       ${filings.map((f) => `insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id) values ('${f}', '${W}', '${id}', '${group}', '${randomUUID()}', '${cmb.key}', 'files_own', '${stage}');`).join("\n")}`);

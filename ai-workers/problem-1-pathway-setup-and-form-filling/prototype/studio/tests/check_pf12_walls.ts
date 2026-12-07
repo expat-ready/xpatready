@@ -48,43 +48,31 @@ const FIRM_FILL_INVOKER: Record<string, string> = {
   case_review_same_case: "CS-W2 review", case_review_case_fixed: "CS-W2 review", case_review_firm_keep: "CS-W2 review",
   case_submission_same_case: "CS-W2 submission", case_submission_case_fixed: "CS-W2 submission", case_submission_firm_keep: "CS-W2 submission",
   case_cases_firm_fixed: "CS-W2 cases 3b", case_cases_party_firm_fill: "CS-W2 cases 3b", case_answers_firm_fill: "CS-W2 answers",
+  // CS-W4 part 2: the same families on the 21 tables it walls. A follow writes a parent's firm onto its children whose firm
+  // is still empty, inside the caller's walls; a keep refuses a firm change; the party index is written in the caller's firm.
+  case_links_firm_keep: "CS-W2 links", case_links_firm_follow: "CS-W2 links", case_filings_firm_follow: "CS-W2 filings",
+  case_review_firm_follow: "CS-W2 review", case_submission_firm_follow: "CS-W2 submission",
+  case_party_index_on_answer: "CS-S1: the party index in the caller's firm", case_party_index_on_participant: "CS-S1: the party index in the caller's firm",
+  // CS-W2 part evidence (#5488) on case_document, walled by CS-W4 part 2: each reads one row it names and refuses when that
+  // row is not found, so behind the walls another firm's row is refused (fails closed), never taken.
+  case_evidence_document_firm_fill: "CS-W2 evidence: a document's firm from its person (not found: refused)", case_evidence_firm_match: "CS-W2 evidence: a document's checklist line of its firm (not found: refused)",
 };
 const OWN_DEFINER: Record<string, string> = { case_review_mark_fill: "CS-W2 review: writes case_review_fill_mark, owner only" };
 const FIRM_ID_ELSEWHERE: Record<string, string> = {
   audit_event: "the one trail: append-only at the database (AUD-1a); written with no platform firm by the case side too; a firm reads its own lines through AUD-4's own firm filter (audit/firm-read/service.ts)",
   module_event: "the event bus: written in each change's transaction and read across firms, and by the case side with no platform firm (case-count.ts, prospect-won.ts); its wall has no owner row yet (the tech lead's)",
-  // CS-W4 part 1 (Lead 32 on #5094) walled 23 case tables whose every query is in a file on CS-W3's PROVEN or SETS_FIRM
-  // list (20261206094900_shared__csw4_case_walls; tests/check_csw4_walls.ts). Each table below is still read or written by a
-  // file on CS-W3's ALLOW list (tests/check_csw3_firm_scope.ts), named after it; it leaves this list, with its forced policy,
-  // in the CS-W4 part that follows the CS-W3 part 4 area that moves its last ALLOW file (BACKLOG rows CS-W3, CS-W4).
-  runtime_case: "case side (CS-W4): ALLOW files case-access, case-count, case-reports, case-export/exporter, documents/keep-period and others",
-  case_client: "case side (CS-W4): ALLOW files case-access, case-clients/*, case-export/exporter, client-money/*, documents/keep-period, search/party-search",
-  case_decision: "case side (CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part", case_stage: "case side (CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part",
+  // CS-W4 parts 1 and 2 (Lead 32 on #5094; Lead 43 on #5094, 7 Dec) walled 44 case tables whose every query is in a file on
+  // CS-W3's PROVEN or SETS_FIRM list (20261206094900_shared__csw4_case_walls, 20261207100000_shared__csw4_case_walls_2;
+  // tests/check_csw4_walls.ts). Each table below is still read or written by a file on CS-W3's ALLOW list
+  // (tests/check_csw3_firm_scope.ts: search/party-search, form-library, health, where-used), named after it; it leaves this
+  // list, with its forced policy, in the CS-W4 part that follows the move of its last ALLOW file (BACKLOG rows CS-W3, CS-W4).
+  runtime_case: "case side (CS-W4): still read by a file on CS-W3's ALLOW list (check_csw4_walls checks one does)",
+  case_client: "case side (CS-W4): still read by a file on CS-W3's ALLOW list (check_csw4_walls checks one does)",
   case_party_index: "case side (CS-W4): ALLOW file search/party-search",
   case_client_counter: "case side: a firm's client numbers, by firm_key, no firm_id (CS-W4)",
-  case_note: "case side: notes on a case (CS-NT1 part 1); the firm is checked on insert by its trigger (CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part",
-  // CS-W2 part filings (#3811): the firm column on the filings tables, filled from the parent and kept once set
-  filing: "case side (CS-W2 filings; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part", filing_applicant: "case side (CS-W2 filings; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part",
-  assessment: "case side (CS-W2 filings; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part", filing_change: "case side (CS-W2 filings; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part",
-  // CS-W2 part links (#3823)
-  person_link: "case side (CS-W2 links; CS-W4): no ALLOW file since #5284; person-link.ts (PROVEN) reads it; walling waits on the tech lead's person-link question",
-  person_link_session: "case side (CS-W2 links; CS-W4): no ALLOW file, but person-link.ts sends the code and opens sessions with no firm set (check_csw3_firm_scope DW2, DW9, W1 fail with it walled)",
-  demo_message: "case side (CS-W2 links; CS-W4): no ALLOW file, but person-link.ts writes the code email and reads the demo inbox with no firm set (as person_link_session)",
-  // CS-W2 part review (#3831)
-  review_finding: "case side (CS-W2 review; CS-W4): no ALLOW file since CS-W3 part 4 (clients and access); walled in a later CS-W4 part",
-  // CS-W2 part submission
-  filing_person_record: "case side (CS-W2 submission; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part", filing_record_correction: "case side (CS-W2 submission; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part",
-  // CS-W2 part cases 3a and 3b
-  case_team_member: "case side (CS-W2 cases; CS-W4): no ALLOW file since CS-W3 part 4 (clients and access); walled in a later CS-W4 part", pack_work_pin: "case side (CS-W2 cases; CS-W4): ALLOW files form-library, where-used",
-  case_participant: "case side (CS-W2 cases; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part",
-  case_task: "case side (CS-W2 cases; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part",
-  party: "case side (CS-W2 cases 3b; CS-W4): ALLOW files case-clients/client-link, client-money/*, search/party-search", party_relationship: "case side (CS-W2 cases 3b; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part",
-  // CS-D1 part 1 (R1.64): its files are read through FilesPort under that firm (documents/store.ts)
-  case_document: "case side (CS-D1 part 1; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part",
-  // CS-W2 part answers (R1.3)
+  pack_work_pin: "case side (CS-W2 cases; CS-W4): ALLOW files form-library, where-used",
+  party: "case side (CS-W2 cases 3b; CS-W4): no ALLOW file reads it (CS-W4 part 2 found the last one was a word match); walled in a later CS-W4 part",
   form_instance: "case side (CS-W2 answers; CS-W4): ALLOW files health, sample-validated",
-  client_canonical_answer: "case side (CS-W2 answers; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part", client_fact_record: "case side (CS-W2 answers; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part",
-  client_group_answer: "case side (CS-W2 answers; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part",
   // CS-W2 part evidence (R1.3, QA-897; Lead 40 on #5429: CS-W4's sweep forces their walls)
   checklist_line: "case side (CS-W2 evidence; CS-W4): walled by CS-W4's sweep (Lead 40 on #5429)", document_review: "case side (CS-W2 evidence; CS-W4): walled by CS-W4's sweep (Lead 40 on #5429)",
   read_value: "case side (CS-W2 evidence; CS-W4): walled by CS-W4's sweep (Lead 40 on #5429)", answer_check: "case side (CS-W2 evidence; CS-W4): walled by CS-W4's sweep (Lead 40 on #5429)",
@@ -182,9 +170,10 @@ try {
   const fid = firmIdTables(EMPTY), elsewhereList = Object.keys(FIRM_ID_ELSEWHERE);
   const listHolds = () => elsewhereList.every((t) => fid.has(t) && !FAMILIES.test(t)) && sql(EMPTY, `select count(*) from pg_class where relnamespace = 'public'::regnamespace and relname = any('{${elsewhereList.join(",")}}') and relforcerowsecurity`) === "0" && [...fid].filter((t) => !FAMILIES.test(t) && !EXCEPTIONS.includes(t) && !elsewhereList.includes(t)).every((t) => !unwalled(EMPTY).includes(t));
   ok("PF-12b5 guard: the firm tables kept outside the platform policy are exactly the named list, each still a firm table, none a family table, and none walled yet (a table walled later must leave the list; review m2)", listHolds(), { missing: elsewhereList.filter((t) => !fid.has(t)) });
-  sql(EMPTY, "alter table case_stage enable row level security, force row level security");
-  ok("PF-12b5 guard fail (review r1): a listed table that gets walled (case_stage forced here) fails the list check until it leaves the list", !listHolds());
-  sql(EMPTY, "alter table case_stage no force row level security, disable row level security");
+  // (CS-W4 part 2 walled case_stage; the probe forces pack_work_pin, still on the list.)
+  sql(EMPTY, "alter table pack_work_pin enable row level security, force row level security");
+  ok("PF-12b5 guard fail (review r1): a listed table that gets walled (pack_work_pin forced here) fails the list check until it leaves the list", !listHolds());
+  sql(EMPTY, "alter table pack_work_pin no force row level security, disable row level security");
   ok("PF-12b5 guard pass (break M1, M2): no view reads past the walls (both views on main are security_invoker), no materialized view, nothing outside the public schema", sideDoors(EMPTY).length === 0, sideDoors(EMPTY));
   ok("PF-12b5 pass (QA-703): webhook_receipt has its forced firm policy (platform_session_firm()) and the first gate", sql(EMPTY, `select c.relrowsecurity and c.relforcerowsecurity and exists (select 1 from pg_policy p where p.polrelid = c.oid and pg_get_expr(p.polqual, p.polrelid) ~ 'platform_session_firm') and exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = '0_pf12_firm_first') from pg_class c where c.relname = 'webhook_receipt'`) === "t");
   ok("PF-12 guard pass: every firm table's policy for the app names the session's firm, and every trigger function on a firm table runs as xr_wall_reader or is on the named allow-list (firm-fill INVOKER with search_path pinned, or the one owner's definer)", unguarded(EMPTY).length === 0, unguarded(EMPTY));

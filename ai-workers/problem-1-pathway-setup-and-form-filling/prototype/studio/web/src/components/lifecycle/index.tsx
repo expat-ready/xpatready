@@ -92,7 +92,7 @@ export function ImpactPanel({ kind, name, goes, kept, withCombination, immediate
   const needsReason = !immediate;
   const title = again && kind !== "WITHDRAW" ? SAY.sendAgainTitle(kind, name) : SAY.confirmTitle(kind, name, goes?.length ?? 0);
   return (
-    <aside aria-label={title} className="fixed bottom-4 right-0 top-14 z-40 flex w-full max-w-[440px] flex-col border-l border-border bg-surface-raised shadow-xl xl:sticky xl:top-20 xl:z-auto xl:max-h-[calc(100vh-6rem)] xl:max-w-none xl:rounded-xl xl:border xl:shadow-sm" data-impact-panel={kind}>
+    <aside aria-label={title} className="fixed bottom-4 right-0 top-[calc(3.5rem+var(--sample-ribbon-h,0px))] z-40 flex w-full max-w-[440px] flex-col border-l border-border bg-surface-raised shadow-xl xl:sticky xl:top-20 xl:z-auto xl:max-h-[calc(100vh-6rem)] xl:max-w-none xl:rounded-xl xl:border xl:shadow-sm" data-impact-panel={kind}>
       <div className="border-b border-border px-5 py-3"><h2 className="break-words text-lg font-semibold">{title}</h2></div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4 text-sm">
         {again ? <p data-send-again-body>{SAY.sendAgainBody}</p> : null}

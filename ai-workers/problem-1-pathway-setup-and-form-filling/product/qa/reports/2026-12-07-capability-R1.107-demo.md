@@ -30,3 +30,6 @@ The demo's Assess lists the five streams in a browser check; the walk passes twi
 * `check_run1.txt` and `check_run2.txt`: 10/10 each. Assess offers all five as "release 1 Assessment only".
 * `check_mutation.txt`: the step loads nothing → 4/10. The check fails as it does on the demo today.
 * `startsh_run1.txt`: start.sh on this cloud's empty :4400 → exit 0, the five refusals printed (failure path). The success path on :4400 was not run (resetting :4400 is refused, even in the cloud).
+
+## Re-score, 7 Dec ~20:3x IST (Q-107b, requeue of #5763 for Lead 54)
+Main 1001bdda5 merged into this branch (P-270); every other row kept as main has it. #5766 (QA-908, the demo loads the five provincial streams) is open, not merged; no change on main since 9441afefe to start.sh, tests/runtime/setup_provincial_streams.ts or samples/provincial-streams. Verdict: **Partial (unchanged)**, clause 1 not, clause 2 confirmed; waiting part #5766. No walk (nothing changed to walk). Live AI off, US$0.
