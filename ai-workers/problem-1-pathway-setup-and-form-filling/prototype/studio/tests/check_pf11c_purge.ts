@@ -345,8 +345,14 @@ try {
         const prodApp = new FirmPurge({ ...deps, db: appDb, keptTables: PURGE_KEPT_TABLES });
         const Z = randomUUID();
         sql(`insert into platform_firm (id, key, operating_name, country_code, status, contact_email, updated_at) values ('${Z}', 'pf11cp-${Z.slice(0, 8)}', 'Purge check firm (Sample)', 'CA', 'DELETED', 'pf11cp-${Z.slice(0, 8)}@example.test', now())`);
+        // Round 5 (Lead 48 on #5609): a firm table whose name needs quoting is read and named (the function quotes names
+        // with %I; the mutation that drops it makes this line fail).
+        sql(`create table "Pf11c quoted ledger" (id uuid primary key, firm_id uuid not null); insert into "Pf11c quoted ledger" values (gen_random_uuid(), '${D}')`);
         let thrown = "";
         const left = await prodApp.leftRows(appDb, [D, Z, B]).catch((e) => { thrown = String(e); return new Map<string, string[]>(); });
+        sql(`drop table "Pf11c quoted ledger"`);
+        ok("fail (round 5, Lead 48 on #5609): a closed firm's row in a table whose name needs quoting is found and the table named", (left.get(D.toLowerCase()) ?? []).includes("Pf11c quoted ledger"),
+          Object.fromEntries([...left].map(([k, v]) => [k.slice(0, 8), v.slice(0, 8)])));
         ok("fail (review r4 I1, break r4 B1): with the production kept list and the app's own role, the 'no rows left' read never throws; a closed firm with rows names its tables, an empty closed firm has none, a live firm counts as unread (blocked alone)",
           !thrown && (left.get(D.toLowerCase()) ?? []).includes(TEST_TABLE) && !left.has(Z.toLowerCase()) && (left.get(B.toLowerCase()) ?? []).join() === "(the firm's rows could not be read)" && ![...left.values()].flat().includes("audit_event"),
           { thrown: thrown.slice(0, 200), left: Object.fromEntries([...left].map(([k, v]) => [k.slice(0, 8), v.slice(0, 6)])) });
