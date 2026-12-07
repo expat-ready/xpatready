@@ -13,8 +13,8 @@
 //    Each also needs `aud` = `sts.amazonaws.com`. No pull request, other branch, fork or other repository is trusted.
 //  * What each may do (grantsFor): read and update its stage's stack (the deploy changes only the image digest
 //    parameter, with the previous template), run the migration from a copy of the stack's own migration task
-//    definition, and the ECR calls the deploy makes. Every resource is in ca-central-1 in this account; "*" only where
-//    AWS takes no resource.
+//    definition, and the ECR calls the deploy makes; staging's also reads the smoke test's staff user (PF-8cs). Every
+//    resource is in ca-central-1 in this account; "*" only where AWS takes no resource.
 // Known limit (PR body, RUNBOOK-deploy.md §5): CloudFormation runs an update with the stack's own execution role (CDK's,
 // an administrator), so a token can change its stage's stack, not only the image. The trust is what keeps that to
 // reviewed code (staging) and to the founder's approval (production).
@@ -46,6 +46,8 @@ export const DEPLOY_SUBJECTS: Record<Stage, readonly string[]> = {
 };
 export const OIDC_PROVIDER_ARN = /^arn:aws:iam::[0-9]{12}:oidc-provider\/token\.actions\.githubusercontent\.com$/;
 export const SESSION_SECONDS = 3600;
+/** PF-8cs: the smoke test's staff user on staging (tools/deploy-smoke.sh reads it by this name). */
+export const SMOKE_STAFF_SECRET_ID = "xr/staging/SMOKE_STAFF_TOTP";
 
 // ---- the grants: one table, read by the stack and by the checks ----
 const ARN = (service: string, path: string) => `arn:\${AWS::Partition}:${service}:${HOME_REGION}:\${AWS::AccountId}:${path}`;
@@ -75,6 +77,10 @@ export function grantsFor(s: Stage): Record<string, Grant> {
     // RunTask on the copy's family only, in the stage's own cluster (CloudFormation names it `xr-<stage>-…`)
     MigrationRun: { actions: ["ecs:DescribeTasks", "ecs:RunTask"], resources: [ARN("ecs", `task-definition/${migrationFamily(s)}:*`), ARN("ecs", `task/${stackName(s)}-*/*`)], conditions: { ArnLike: { "ecs:cluster": ARN("ecs", `cluster/${stackName(s)}-*`) } } },
     MigrationRoles: { actions: ["iam:PassRole"], resources: [IAM_ROLE(`${stackName(s)}-*`)], conditions: { StringEquals: { "iam:PassedToService": "ecs-tasks.amazonaws.com" } } },
+    // PF-8cs: the smoke test's signed-in step reads its test staff user (email, password, authenticator key) from this one
+    // secret, made by hand on staging (RUNBOOK-deploy.md §2); `-??????` is the six characters Secrets Manager appends.
+    // Staging only: production has no smoke staff user.
+    ...(s === "staging" ? { SmokeStaffRead: { actions: ["secretsmanager:GetSecretValue"], resources: [ARN("secretsmanager", `secret:${SMOKE_STAFF_SECRET_ID}-??????`)] } } : {}),
   };
 }
 

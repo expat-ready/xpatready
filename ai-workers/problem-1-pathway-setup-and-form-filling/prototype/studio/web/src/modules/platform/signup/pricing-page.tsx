@@ -15,7 +15,7 @@ function Place() { useWhere([{ label: "Pricing" }], null); return null; }
 export function PricingPage() {
   const [period, setPeriod] = React.useState<Period>("MONTHLY");
   const q = useQuery({ queryKey: ["public", "plans"], retry: false, gcTime: 0, refetchOnWindowFocus: false, queryFn: async () => Plans.parse(await call("plans")) });
-  React.useEffect(() => { document.title = "Pricing · Expat Ready"; }, []);
+  React.useEffect(() => { document.title = "Pricing · ExpatReady"; }, []);
   const plans = q.data?.plans ?? [];
   const middle = Math.floor((plans.length - 1) / 2);
   return (

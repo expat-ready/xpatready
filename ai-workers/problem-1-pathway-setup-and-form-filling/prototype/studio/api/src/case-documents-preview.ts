@@ -4,26 +4,39 @@
 //   AG-9-53: only those who can see the case, on every read path (the link and the bytes each reach the case again).
 //   AG-9-32: every read leaves a record: one "previewed" line per opening, and the token is single use, so no read
 //   goes unrecorded (concept M2). AG-09 line 426: "today 300s".
-// The scan gate (AG-9-20, AG-9-55: 409 "Checking for viruses…", 410 "Removed — infected file") is R1.66's and joins
-// when PF-F3 lands (Lead 10's ruling on #3188): case files have no scan state yet, so the answer says NOT_SCANNED and
-// never claims CLEAN. Files are read as they are stored today, through the download's own read path.
+// The scan gate (PF-F3, R1.66; AG-9-20, AG-9-55) runs on this route: the file's read refuses a file still being checked
+// (409) or held (410) with the gate's own problem types (scan/words.ts). FILE-PROBLEMS (QA-893 follow-up): a link
+// answers the gate's state of the file, CLEAN when the gate has a clean scan for it, and NOT_SCANNED for a file the
+// scan never saw (no plat_file row: a file staff stored themselves); never a CLEAN the gate did not say. Files are read
+// as they are stored today, through the download's own read path.
 // The signer is `case-preview-links.ts` (pure).
 import { Controller, Get, Head, Headers, HttpCode, HttpStatus, Inject, Injectable, Param, Post, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { CaseDocuments } from "./case-documents.ts";
+import { CaseFiles } from "./documents/store.ts";
+import type { FilesPort } from "../../ports/files.ts";
+import type { ScanGate } from "./platform/files/scan/gate.ts";
 import { PREVIEW_PATH, PreviewLinks } from "./case-preview-links.ts";
 import { actorOf, Audit, CaseRead, fail, type Actor } from "./core.ts";
 import { PlatformClock } from "./platform/identity/port.ts";
 import { detect } from "./platform/files/file-type.ts";
 
-/** What the answer says of a file's virus scan: case files have none until PF-F3 (R1.66). */
-export const SCAN_STATE = "NOT_SCANNED" as const;
+/** What the answer says of a file's virus scan: the gate's CLEAN, or NOT_SCANNED for a file the scan never saw. A file
+ *  the gate holds (SCANNING, SCAN_PENDING, QUARANTINED) never gets this far: its read was refused with 409 or 410. */
+export type PreviewScan = "CLEAN" | "NOT_SCANNED";
 const GONE = "No such document.";   // the download's 404 words, for every refusal of a link (leaks nothing)
 
 @Injectable()
 export class DocumentPreviews {
   constructor(@Inject(CaseDocuments) private readonly docs: CaseDocuments, @Inject(Audit) private readonly audit: Audit,
-    @Inject(PreviewLinks) private readonly links: PreviewLinks, @Inject(PlatformClock) private readonly clock: PlatformClock) {}
+    @Inject(PreviewLinks) private readonly links: PreviewLinks, @Inject(PlatformClock) private readonly clock: PlatformClock,
+    @Inject(CaseFiles) private readonly files: FilesPort & ScanGate) {}   // caseFilesProvider: always gatedFiles(...)
+
+  /** The gate's state of the document's stored key (after its read passed the gate), said as the answer says it. */
+  private async scanOf(d: { firmId: string; storageKey: string | null }): Promise<PreviewScan> {
+    if (!d.storageKey) return "NOT_SCANNED";
+    return (await this.files.scanState(d.firmId, d.storageKey)) === "CLEAN" ? "CLEAN" : "NOT_SCANNED";
+  }
 
   /** POST /runtime/documents/:id/preview-link: the case reached as the download reaches it, then one "previewed" line
    *  and a link for this asker. */
@@ -34,7 +47,7 @@ export class DocumentPreviews {
     const { token, expiresAt } = this.links.sign(x.workspaceId, actor.id, x.document.id, this.clock.now());
     await this.audit.log(x.workspaceId, actor.id, "previewed", "case document", x.document.id, `${actor.name} previewed ${x.typeName} on case ${x.caseId.slice(0, 8)}`);
     return { url: `${PREVIEW_PATH}${token}`, expires_at: expiresAt, media_type: x.document.mediaType, file_name: x.document.fileName, size_bytes: x.document.sizeBytes,
-      uploaded_at: x.document.uploadedAt.toISOString(), scan: SCAN_STATE, contains_scripts: found.ok ? found.activeContent.length > 0 : false };
+      uploaded_at: x.document.uploadedAt.toISOString(), scan: await this.scanOf(x.document), contains_scripts: found.ok ? found.activeContent.length > 0 : false };
   }
 
   /** GET /runtime/document-previews/:token: the token unaltered, unexpired and unused (checked first, before any
