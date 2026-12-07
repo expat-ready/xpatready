@@ -23,10 +23,10 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import type { AlertPort } from "../../../../../ports/alert.ts";
 import { systemClock, type ClockPort } from "../../../../../ports/clock.ts";
-import { normaliseAddress, type Channel, type ConsentPort } from "../../../../../ports/consent.ts";
+import { normaliseAddress, type Channel, type ConsentDecision, type ConsentPort } from "../../../../../ports/consent.ts";
 import { sha256Hex, type FilesPort } from "../../../../../ports/files.ts";
 import type { JobPort } from "../../../../../ports/jobs.ts";
-import { DAILY_CAP, HELD_DAILY_LIMIT, AnyMessageSend, MessageRefused, MessageRepeated, fillFields, gateReason, isPlatformAccount, PLATFORM_ACCOUNT_NAME, render, type MessageSend, type MessagePort, type MessageWordsPort, type PlatformAccountSend, type PlatformAccountSendInput, type Rendered, type SendResult } from "../../../../../ports/messages.ts";
+import { DAILY_CAP, HELD_DAILY_LIMIT, AnyMessageSend, mailboxRefusal, MessageRefused, MessageRepeated, fillFields, gateReason, isPlatformAccount, PLATFORM_ACCOUNT_NAME, render, type MessageSend, type MessagePort, type MessageWordsPort, type PlatformAccountSend, type PlatformAccountSendInput, type Rendered, type SendResult } from "../../../../../ports/messages.ts";
 import type { z } from "zod";
 import { BypassNotRecorded, firmScope, touchEachFirm, touchPlatform, withFirm } from "../../firm-scope.ts";
 import { ACCOUNT_MAIL_FROM, readSetting, TIME_ZONE } from "../../settings.ts";
@@ -107,6 +107,8 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
     if (isPlatformAccount(m)) return this.sendPlatform(tx, m);
     const { firmId } = firmScope(m.firmId);
     const address = normaliseAddress(m.channel, m.address);
+    const refused = mailboxRefusal(m);
+    if (refused) throw new MessageRefused(refused);
     const firm = await tx.platformFirm.findUnique({ where: { id: firmId }, select: { operatingName: true, contactEmail: true, key: true } });
     if (!firm) throw new MessageRefused(`firm ${firmId} is not a platform firm`);
     await ensureMessagesFirm(tx, firmId);
@@ -130,7 +132,10 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
     // an upload still being checked (409) or removed as unsafe (410) is refused here, before anything is queued; the
     // email adapter reads only attachments that passed this.
     await checkAttachments(this.d.files, firmId, m.attachments);
-    const decision = await this.d.consent.allows(tx, { firmId, subject: m.person, channel: m.channel, address, class: m.class });
+    let decision = await this.d.consent.allows(tx, { firmId, subject: m.person, channel: m.channel, address, class: m.class });
+    // PF-19mi part 2: a mailbox send's Cc goes through the same gate (suppression; SERVICE email needs no consent): the
+    // first refusal holds the whole message, so nobody on it is written to against the gate.
+    decision = await this.ccGate(tx, firmId, m.mailbox?.cc ?? [], m.class, decision);
     // PF-13: the firm's branding (sender name, colour, footer; the logo from part 1b) drawn by the one react-email layout.
     const brand = await emailBrandOf(tx, firmId, firm.operatingName, { base: this.d.publicBase ?? publicBaseUrl(), firmKey: firm.key }), id = randomUUID();
     const rendered = { ...render(id, { ...m, firmId }, { name: brand.name, replyTo: firm.contactEmail, brand }, words), html: await emailLayout(brand, words) };
@@ -158,6 +163,13 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
     const [{ ahead }] = await tx.$queryRaw<{ ahead: number }[]>`SELECT count(*)::int AS ahead FROM "msg_outbox" o, "msg_outbox" me
       WHERE me."firm_id" = ${firmId}::uuid AND me."id" = ${outboxId}::uuid AND o."firm_id" = me."firm_id" AND o."state" = 'QUEUED' AND (o."created_at", o."id") <= (me."created_at", me."id")`;
     return sent + ahead > cap;
+  }
+
+  /** PF-19mi part 2: the gate asked for each Cc address of a mailbox send after the To; the first refusal is the answer, else the To's own decision. */
+  private async ccGate(tx: Tx, firmId: string, cc: readonly string[], cls: "TRANSACTIONAL" | "SERVICE" | "MARKETING", first: ConsentDecision): Promise<ConsentDecision> {
+    if (!first.allowed) return first;
+    for (const a of cc) { const d = await this.d.consent.allows(tx, { firmId, channel: "EMAIL", address: normaliseAddress("EMAIL", a), class: cls }); if (!d.allowed) return d; }
+    return first;   // the To's decision (its consent id) when every Cc may be written to
   }
 
   /** PF-19p: a platform account message, through the same outbox, file and idempotency (no firm, no gate). Under PF-12's
@@ -261,7 +273,8 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
       const rendered = JSON.parse(new TextDecoder().decode(file.bytes)) as Rendered;
       if (rendered.outboxId !== outboxId || rendered.firmId !== firmId || rendered.to !== row.address) { await end("FAILED", "content changed"); return "failed" as const; }
       const decision = await this.d.consent.allows(tx, { firmId, subject: row.subject_kind && row.subject_id ? { kind: row.subject_kind, id: row.subject_id } : undefined, channel: row.channel, address: row.address, class: row.class });
-      if (!decision.allowed) { await end("SUPPRESSED", gateReason(decision)!); return "suppressed" as const; }
+      const gated = await this.ccGate(tx, firmId, rendered.mailbox?.cc ?? [], row.class, decision);
+      if (!gated.allowed) { await end("SUPPRESSED", gateReason(gated)!); return "suppressed" as const; }
       const adapter = this.d.channels.get(row.channel);
       if (!adapter) { await end("FAILED", `no ${row.channel.toLowerCase()} channel registered`); return "failed" as const; }
       // The firm's day, counted under a row lock so two workers never both take the last place.

@@ -18,7 +18,7 @@
 // refresh and revoke): no second PKCE or state implementation (Amendment A). This file adds Gmail's scopes and calls.
 // A 401 from Gmail refreshes the token once and retries (the caller re-seals through onTokens); a refused refresh is
 // MailboxRefused "REVOKED". No token, code or Google error text reaches a message or a log line.
-import { MailboxAuthState, MailboxChanges, MailboxGrant, MailboxMessage, MailboxProbe, MailboxRefused, MAILBOX_SCOPES, FORBIDDEN_SCOPE, type MailboxConn, type MailboxKind, type MailboxOutgoing, type MailboxPort, type MailboxTokens } from "../../../../../ports/mailbox.ts";
+import { MailboxAuthState, MailboxChanges, MailboxGrant, MailboxMessage, MailboxProbe, MailboxRefused, MAILBOX_SCOPES, FORBIDDEN_SCOPE, type MailboxConn, type MailboxKind, MailboxOutgoing, type MailboxPort, type MailboxTokens } from "../../../../../ports/mailbox.ts";
 import type { SecretBoxPort } from "../../../../../ports/secret-box.ts";
 import type { Secret } from "../../config/secret.ts";
 import { consentUrl, exchangeCode, oauthState, OAuthRefused, pkcePair, refreshTokens, revokeToken, type FetchLike, type OAuthClient, type UsedNonces } from "../../oauth/oauth.ts";
@@ -209,10 +209,16 @@ export class GmailMailbox implements MailboxPort {
     return r.data;
   }
 
-  async send(conn: MailboxConn, m: MailboxOutgoing): Promise<{ provider_message_id: string }> {
-    const lines = [`To: ${m.to.join(", ")}`, `Subject: ${header(m.subject)}`, ...(m.in_reply_to ? [`In-Reply-To: ${m.in_reply_to}`, `References: ${m.in_reply_to}`] : []),
+  async send(conn: MailboxConn, input: MailboxOutgoing): Promise<{ provider_message_id: string }> {
+    // Checked here too (PF-19mi part 2): every header value is one line, so nothing can add a header of its own.
+    const m = MailboxOutgoing.parse(input);
+    // PF-19mi part 2 (AG-10-9): a reply keeps In-Reply-To and the whole References chain (RFC 5322 §3.6.4: the parent's
+    // References, then the parent's Message-ID), Cc as given, and is sent in the provider's thread (threadId).
+    const refs = [...new Set([...(m.references ?? []), ...(m.in_reply_to ? [m.in_reply_to] : [])])];
+    const lines = [`To: ${m.to.join(", ")}`, ...(m.cc?.length ? [`Cc: ${m.cc.join(", ")}`] : []), `Subject: ${header(m.subject)}`,
+      ...(m.in_reply_to ? [`In-Reply-To: ${m.in_reply_to}`] : []), ...(refs.length ? [`References: ${refs.join(" ")}`] : []),
       "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", Buffer.from(m.text, "utf8").toString("base64")];
-    const { json } = await this.call(conn, "POST", "messages/send", { raw: Buffer.from(lines.join("\r\n"), "utf8").toString("base64url") });
+    const { json } = await this.call(conn, "POST", "messages/send", { raw: Buffer.from(lines.join("\r\n"), "utf8").toString("base64url"), ...(m.thread_key ? { threadId: m.thread_key } : {}) });
     if (typeof json.id !== "string" || !json.id) throw new MailboxRefused("PROVIDER_ERROR", "The mailbox did not confirm the message.");
     return { provider_message_id: json.id };
   }
