@@ -108,3 +108,57 @@ Reviewer: Changes c783e3e9ddf68cace9be82a8c1e186f80281caa0
 Journey score at this head: 9½/10, pass (next step obvious and error recovery now 1 each; accessibility stays ½ for R2-1).
 
 Reviewer: Approve 9be752bc8de9d48568f3be46bf1c0cfa778ffee0
+
+## Round 3 (fresh, whole head): `origin/main...93761559dab3166d58b55059da3bf1f674af533e`
+Fresh reviewer (REVIEW.md §6, round limit reached; no earlier round on this PR) · 7 Dec 2026 · copy :4442 (`xr_studio_screens_pk2`,
+PLATFORM_IDENTITY=local; not restarted, not :4400) · US$0, no model call. Risky PR (sign-in, §5).
+
+**0 Important, 2 Nit, 0 Pre-existing.**
+
+### What I ran
+* Builder's test at this head: **39/39, exit 0** (`tests/check_pf4bp_passkey_page_browser.ts 4442 xr_studio_screens_pk2`).
+* My own keyboard walk at 1024 and 512 px, an unknown non-English email, and an API probe of a person with three passkeys
+  (journey report below). `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0 (G3, G6 standing counts).
+* Read in full: `passkey-door.ts`, the `routes.ts` / `sign-in.ts` / `service.ts` / `platform-staff-read.ts` hunks, `passkey.ts`
+  (web), `password-sign-in.tsx`, `account-page.tsx`, `step-up.tsx`, and the test.
+
+### What held
+* **Done when, pass:** register → sign out → sign in with the passkey alone (test "row's pass 1/3–3/3"; my keyboard walk the
+  same, 796 ms, one start on a double Enter, still signed in after reload). **Fail:** evil.example refused in our words at the
+  door (own key over evil.example rpIdHash → 401 PASSKEY_REFUSED, no token, one refusal line) and in the browser.
+* **Server authorisation:** start/finish `@StaffSignIn`; add `@AnyStaff` acting only on `staffOf(r)`; `requireStepUp` in
+  `addStart` and `add` before the port is asked (`passkey-door.ts:166,173`; in-process test). The local finish ties the
+  credential to the sealed staff id; Cognito's runs `samePerson` then `authenticate`. Firm lock / inactive staff are refused by
+  `localSessionAfterCode` as on the password door.
+* **One try per attempt, no race:** nonce check, address take and nonce set are synchronous (`passkey-door.ts:139-141`, no
+  `await` between), so two parallel finishes on one attempt cannot both reach the port.
+* **Break r2 fixes (93761559), root cause:** decoy ids now from HMAC(email) only (`:93-104`), stable across real starts
+  (test, and my probe); every attempt expires at start + CEREMONY_MS before the port, floored at 250 ms (`:138-139`, `:146`);
+  the dialog's `after` words (`step-up.tsx:29,41`, default unchanged for the other three callers); focus back on Add a passkey
+  after Escape/Cancel (`account-page.tsx:61`). Earlier rounds' findings 1-5 and R2-1 stay fixed.
+* Words exactly concept §6 and pinned by the test; P-934 one "Passkeys" row under "Two-step sign-in", nothing else moved.
+
+### Findings
+**R3-1 Nit — residual decoy distinguisher (BR-5, "enumeration by shape").** `passkey-door.ts:97`: a decoy lists 1 or 2 ids,
+a real person lists all of theirs, so 3 or more ids still mark a real staff member (my probe: a person with three passkeys
+lists 3; 20 unknown emails listed `[1,1,1,1,2,2,…]`, never 3). Within the concept's own bar (BR-5 asks for "one stable fake
+id"), so not blocking. Fix: draw the decoy count over 1-4 (or cap the real list sent at the same maximum and let the browser
+use the resident credential), and name the remaining limit in the door's header.
+
+**R3-2 Nit — Cognito refusal time not proved (BR-5).** `passkey-door.ts:144-149`: a real attempt's refusal waits for
+Cognito's AdminRespondToAuthChallenge, a decoy's does not; the 250 ms floor hides it only while Cognito answers in under
+250 ms. Cannot be measured here (the Cognito doors answer 503 until the Passkey client's secret is supplied). Fix: add it to
+part 4's staging proof (concept §8): time real and decoy refusals on the real pool.
+
+### Questions (left-out work, unchanged from round 1, for the Lead)
+* Part 4: the Profile list and Remove, BR-4 MFA on/off and reset clean-up, the Cognito refresh through the Passkey client (M2),
+  the real-pool half of QA-643.
+* Deviation from concept BR-2 (one per-address counter, no per email+address counter) is stated in the PR body, not silent;
+  on this risky PR it still needs the Lead's one-line acceptance or a concept amendment before merge.
+
+### Not checked
+A real screen reader, a real platform authenticator, Cognito, the founder's unaided walk (D17, D20). BIC: N/A (staff side).
+
+Journey score (journey-test, reviewer role): **10/10, pass** (`journey-test-reviewer-part3-2026-12-07.md`, round 3 section).
+
+Fresh reviewer: Approve 93761559dab3166d58b55059da3bf1f674af533e

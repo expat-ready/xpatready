@@ -49,3 +49,30 @@ To raise it: fix finding 1 (next step, recovery → 1 each), then finding 3 (acc
 ## Not tested
 A real screen reader, a real platform authenticator, Cognito (503 until the Passkey client secret is supplied), an intended
 user's unaided walk (D17, D20 stay with the founder). JOURNEY_STRICT LCP/CLS not measured (my walk was a scratch script).
+
+## Round 3 (fresh reviewer, whole head `93761559dab3166d58b55059da3bf1f674af533e`), copy :4442, 7 Dec 2026
+Journeys walked again in a scratch Playwright script (not committed; Chrome's virtual authenticator, UV on), keyboard only:
+1. New staff member at 1024 px: Tab ×3 to Email, password, Enter, set-up code, Enter → signed in. Profile: 31 Tabs to "Add a
+   passkey", Enter → "Passkey added." in 36 ms, focus back on the button, one credential, axe clean.
+2. Sign out (keyboard) → Email → 3 Tabs to "Sign in with a passkey" → Enter pressed twice → signed in in 796 ms, one start sent;
+   reload keeps the session.
+3. 512 px (1024 at 200 %): Profile and the sign-in card, no sideways scroll; axe clean on the sign-in card.
+4. Unknown non-English email (`niemand-ü-…@exämple.de`) on an empty device: §6's no-passkey words in 328 ms, focus back on the button.
+5. BR-3 step-up dialog, Escape, Sign in again: covered by the builder's test at this head (39/39, my run), not re-walked.
+6. Data: three passkeys added for one person by the API: start lists 3 ids; 20 unknown emails list 1 or 2 (round-3 Nit R3-1).
+No page error in any run.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | journeys 1-2 |
+| Next step obvious | 1 | step-up dialog's `after` words; "You signed in again. Choose Add a passkey…" |
+| Plain words | 1 | concept §6 words, pinned by the test |
+| Feedback and state | 1 | busy buttons, live region, one start on double Enter |
+| Correct data | 1 | one added / sign-in line each, older session ended (test) |
+| Error recovery | 1 | step-up, refusals all leave a next step |
+| Accessibility and screen sizes | 1 | focus kept after add, refusal and Escape; axe clean 375/1024/1440; 512 no scroll |
+| Speed | 1 | add 36 ms, passkey sign-in 796 ms (250 ms floor included) |
+| Visual quality | 1 | unchanged from round 1 |
+| Trust and sources | 1 | no AI; Sample numbers labelled |
+
+**Score 10/10, pass.** Not tested: as above (screen reader, real authenticator, Cognito, the founder's walk D17/D20).
