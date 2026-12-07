@@ -53,6 +53,9 @@ ok("IR-9 fail (review r1 N5): \"caseID\" reads \"Case ID\", never \"Case i d\"; 
   renderLine(row({ detail: { caseID_from: "a", caseID_to: "b" } }), new Map()).changes[0]?.field === "Case ID"
   && renderLine(row({ detail: { at_from: "2026-12-06T18:17:01Z", at_to: "2026-12-06T18:17:59.999Z" } }), new Map()).changes[0]?.words === "at: 6 Dec 2026, 18:17:01 UTC → 6 Dec 2026, 18:17:59 UTC",
   renderLine(row({ detail: { caseID_from: "a", caseID_to: "b" } }), new Map()).changes);
+const longCaps = `a${"A".repeat(50_000)}!`, t0 = Date.now(), longOut = renderLine(row({ detail: { [longCaps + "_from"]: 1, [longCaps + "_to"]: 2 } }), new Map()).changes[0]?.field;
+ok("IR-9 fail (CodeQL #170): a field name of \"a\" and 50,000 capitals is read in well under a second (no runaway regular expression) and, not being a word, kept as it is",
+  Date.now() - t0 < 1000 && longOut === longCaps, { ms: Date.now() - t0 });
 ok("IR-9 fail (review r1 I3): a line whose case could not be read (no case_id) keeps its words, so the case is never lost; \"Case a85ee27a\" and \"case-a85ee27a\" are read too",
   renderLine(row({ summary: "Officer took case a85ee27a" }), new Map()).summary === "Officer took case a85ee27a"
   && renderLine(row({ summary: "Case a85ee27a: officer took case-a85ee27a", case_id: ID }), new Map()).summary === "A case: officer took a case");

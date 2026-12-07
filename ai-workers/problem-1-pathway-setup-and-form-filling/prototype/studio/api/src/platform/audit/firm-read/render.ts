@@ -36,7 +36,7 @@ export function changesOf(detail: unknown): Change[] {
  *  Field names already in words ("role", "firm.time_zone") are kept as they are. */
 const FIELD_WORDS: Record<string, string> = { lastSignInAt: "Last sign-in" };
 const fieldWords = (f: string) => FIELD_WORDS[f]
-  ?? (/^[a-z]+(?:[A-Z]+[a-z0-9]*)+$/.test(f) ? (f.charAt(0).toUpperCase() + f.slice(1).replace(/[A-Z]+(?![a-z])|[A-Z]/g, (c) => ` ${c.length > 1 ? c : c.toLowerCase()}`)) : f);
+  ?? (/^[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*$/.test(f) ? (f.charAt(0).toUpperCase() + f.slice(1).replace(/[A-Z]+(?![a-z])|[A-Z]/g, (c) => ` ${c.length > 1 ? c : c.toLowerCase()}`)) : f);
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z$/;
 const valueWords = (v: string) => {
   if (!ISO.test(v) || Number.isNaN(Date.parse(v))) return v;
