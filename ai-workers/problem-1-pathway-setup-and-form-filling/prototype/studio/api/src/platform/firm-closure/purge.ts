@@ -170,20 +170,19 @@ export class FirmPurge {
   }
 
   /** Per firm, the firm tables (kept ones aside) that still hold a row of it: read from the data, which no firm-scoped
-   *  writer can fake (review r3 I1). One query per table for all the firms asked. */
-  async leftRows(q: Pick<Tx, "$queryRaw" | "$queryRawUnsafe">, firmIds: string[]): Promise<Map<string, string[]>> {
+   *  writer can fake (review r3 I1), through plat_firm_rows_left, which reads every firm table as xr_wall_reader (review r4
+   *  I1, break r4 B1: the purge's own roles cannot read them all). A firm whose read fails (not closed, another firm's
+   *  scope, the database refusing) counts as holding rows: that firm stays blocked, never the others. */
+  async leftRows(q: Pick<Tx, "$queryRawUnsafe">, firmIds: string[]): Promise<Map<string, string[]>> {
     const out = new Map<string, string[]>();
-    if (!firmIds.length) return out;
-    const firms = await q.$queryRawUnsafe<{ id: string; key: string }[]>(`select id::text as id, key from platform_firm where id = any($1::uuid[])`, firmIds);
-    const ids = firms.map((f) => f.id.toLowerCase()), keys = firms.map((f) => f.key), idOfKey = new Map(firms.map((f) => [f.key, f.id.toLowerCase()]));
-    for (const t of await this.firmTables(q)) {
-      if (this.d.keptTables.includes(t.name)) continue;
-      const params: string[][] = [], arg = (v: string[]) => "$" + params.push(v) + "::text[]";
-      const where = [t.byId ? `firm_id::text = any(${arg(ids)})` : "", t.byKey ? `firm_key = any(${arg(keys)})` : ""].filter(Boolean).join(" or ");
-      const sel = `${t.byId ? "firm_id::text" : "null::text"} as id, ${t.byKey ? "firm_key" : "null::text"} as key`;
-      for (const r of await q.$queryRawUnsafe<{ id: string | null; key: string | null }[]>(`select distinct ${sel} from ${t.sql} where ${where}`, ...params)) {
-        const f = r.id?.toLowerCase() ?? (r.key ? idOfKey.get(r.key) : undefined);
-        if (f && ids.includes(f)) out.set(f, [...(out.get(f) ?? []), t.name]);
+    for (const raw of firmIds) {
+      const id = raw.toLowerCase();
+      try {
+        const [r] = await q.$queryRawUnsafe<{ left: string[] | null }[]>(`select plat_firm_rows_left($1::uuid, $2::text[]) as "left"`, id, [...this.d.keptTables]);
+        if (r?.left?.length) out.set(id, r.left);
+      } catch (e) {
+        logPort.error("firm_purge_rows_unread", e, { firmId: id });
+        out.set(id, ["(the firm's rows could not be read)"]);
       }
     }
     return out;

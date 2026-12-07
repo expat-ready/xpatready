@@ -335,6 +335,38 @@ try {
     sql(`insert into plat_firm_deletion (id, firm_id, deleted_at, archive_keys, modules_purged, purged, backup_expires_at) values (gen_random_uuid(), '${E}', now(), '{firms/${E}/closure-x.jsonl}', '{}', '{}', now() + interval '840 hours')`);
     ok("record fail (review r3 nit 2): a recorded firm's own platform_firm row cannot be deleted, nor re-inserted live", asFirmFails(E, `delete from platform_firm where id = '${E}'`, /stays DELETED/)
       && sqlFails(`begin; alter table platform_firm disable trigger pf11c_firm_stays_deleted; delete from platform_firm where id = '${E}'; alter table platform_firm enable trigger pf11c_firm_stays_deleted; insert into platform_firm (id, key, operating_name, country_code, status, contact_email, updated_at) values ('${E}', 'pf11cp-${E.slice(0, 8)}', 'x (Sample)', 'CA', 'ACTIVE', 'x@example.test', now()); rollback`, /stays DELETED/) && sql(`select status from platform_firm where id = '${E}'`) === "DELETED");
+    ok("record fail (review r4 nit 2): a recorded firm's row cannot take another id (which would free it from its record)",
+      sqlFails(`update platform_firm set id = gen_random_uuid(), status = 'ACTIVE' where id = '${E}'`, /its id is kept/) && sql(`select status from platform_firm where id = '${E}'`) === "DELETED");
+    {
+      // Review r4 I1 / break r4 B1: the "no rows left" read with the production kept list, as the app's own role (xr_app,
+      // no superuser): it reads every firm table (plat_data_request and plat_support_session included) and never throws.
+      const appDb = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_app@127.0.0.1:54329/${DB}`, options: "-c TimeZone=UTC" }) });
+      try {
+        const prodApp = new FirmPurge({ ...deps, db: appDb, keptTables: PURGE_KEPT_TABLES });
+        const Z = randomUUID();
+        sql(`insert into platform_firm (id, key, operating_name, country_code, status, contact_email, updated_at) values ('${Z}', 'pf11cp-${Z.slice(0, 8)}', 'Purge check firm (Sample)', 'CA', 'DELETED', 'pf11cp-${Z.slice(0, 8)}@example.test', now())`);
+        let thrown = "";
+        const left = await prodApp.leftRows(appDb, [D, Z, B]).catch((e) => { thrown = String(e); return new Map<string, string[]>(); });
+        ok("fail (review r4 I1, break r4 B1): with the production kept list and the app's own role, the 'no rows left' read never throws; a closed firm with rows names its tables, an empty closed firm has none, a live firm counts as unread (blocked alone)",
+          !thrown && (left.get(D.toLowerCase()) ?? []).includes(TEST_TABLE) && !left.has(Z.toLowerCase()) && (left.get(B.toLowerCase()) ?? []).join() === "(the firm's rows could not be read)" && ![...left.values()].flat().includes("audit_event"),
+          { thrown: thrown.slice(0, 200), left: Object.fromEntries([...left].map(([k, v]) => [k.slice(0, 8), v.slice(0, 6)])) });
+        const direct = await appDb.$queryRawUnsafe(`select 1 from plat_data_request limit 1`).then(() => "read", (e) => String(e));
+        ok("fail (review r4 I1): the app's own role still cannot read plat_data_request itself (the read above goes through plat_firm_rows_left, not the role's rights)", /permission denied/.test(direct), direct.slice(0, 120));
+      } finally { await appDb.$disconnect().catch(() => undefined); }
+    }
+    for (const [label, write] of [["switch it to ACTIVE", (R: string) => `update platform_firm set status = 'ACTIVE' where id = '${R}'`], ["delete its row", (R: string) => `delete from platform_firm where id = '${R}'`]] as const) {
+      // Break r4 M1: the other order and isolation level: a REPEATABLE READ session takes its snapshot, a record is written and
+      // committed meanwhile, then that session acts on the firm's row from its old snapshot: refused (the record's write gave
+      // the row a new version, so the session cannot serialize), never a live or missing firm with a record.
+      const R = randomUUID();
+      sql(`insert into platform_firm (id, key, operating_name, country_code, status, contact_email, updated_at) values ('${R}', 'pf11cp-${R.slice(0, 8)}', 'Purge check firm (Sample)', 'CA', 'DELETED', 'pf11cp-${R.slice(0, 8)}@example.test', now())`);
+      const stale = new Promise<{ code: number; err: string }>((res) => { const p = spawn(bin("psql"), [urlOf(DB), "-v", "ON_ERROR_STOP=1", "-q", "-Atc", `begin isolation level repeatable read; select status from platform_firm where id = '${R}'; select pg_sleep(2); ${write(R)}; commit;`], { stdio: ["ignore", "ignore", "pipe"] }); let err = ""; p.stderr.on("data", (d) => { err += String(d); }); p.on("exit", (c) => res({ code: c ?? 1, err })); });
+      await new Promise((res) => setTimeout(res, 700));
+      sql(`insert into plat_firm_deletion (id, firm_id, deleted_at, archive_keys, modules_purged, purged, backup_expires_at) values (gen_random_uuid(), '${R}', now(), '{firms/${R}/closure-x.jsonl}', '{}', '{}', now() + interval '840 hours')`);
+      const r = await stale;
+      ok(`record fail (break r4 M1): a REPEATABLE READ session whose snapshot predates a committed record cannot ${label}: the firm stays DELETED with its record`,
+        r.code !== 0 && /could not serialize|stays DELETED/.test(r.err) && records(R) === 1 && sql(`select status from platform_firm where id = '${R}'`) === "DELETED", { code: r.code, err: r.err.slice(0, 200) });
+    }
   }
 } catch (e) {
   fail++; console.log(`FAIL  the check stopped: ${e instanceof Error ? e.stack : String(e)}`);

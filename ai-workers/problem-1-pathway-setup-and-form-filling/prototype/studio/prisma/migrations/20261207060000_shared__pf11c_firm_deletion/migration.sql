@@ -38,9 +38,11 @@ CREATE TRIGGER "0_pf12_firm_first" BEFORE INSERT OR UPDATE ON "plat_firm_deletio
 CREATE FUNCTION plat_firm_deletion_final() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    -- Locked (break r3 M2a): a concurrent switch of the firm back to live waits for this transaction, and a pending one
-    -- makes this read wait and see its result, so a live firm never ends up with a record.
-    PERFORM 1 FROM platform_firm f WHERE f.id = NEW.firm_id AND f.status = 'DELETED' FOR SHARE;
+    -- Written, not only locked (break r3 M2a; break r4 M1): the firm's row gets a new version in this transaction, so a
+    -- concurrent switch back to live waits for it and then, in READ COMMITTED, sees the record and is refused, and in
+    -- REPEATABLE READ or SERIALIZABLE fails to serialize (a row only locked FOR SHARE did not stop it); a pending switch
+    -- makes this write wait and see its result, so a live firm never ends up with a record.
+    UPDATE platform_firm f SET updated_at = f.updated_at WHERE f.id = NEW.firm_id AND f.status = 'DELETED';
     IF NOT FOUND THEN
       RAISE EXCEPTION 'plat_firm_deletion: a deletion record is written only for a closed (DELETED) firm' USING ERRCODE = 'check_violation';
     END IF;
@@ -62,9 +64,51 @@ BEGIN
   IF NEW.status IS DISTINCT FROM 'DELETED' AND EXISTS (SELECT 1 FROM plat_firm_deletion d WHERE d.firm_id = NEW.id) THEN
     RAISE EXCEPTION 'platform_firm: a firm with a deletion record stays DELETED' USING ERRCODE = 'check_violation';
   END IF;
+  -- Review r4 nit 2: a recorded firm's row never takes another id (which would free it from its record).
+  IF TG_OP = 'UPDATE' AND NEW.id IS DISTINCT FROM OLD.id AND EXISTS (SELECT 1 FROM plat_firm_deletion d WHERE d.firm_id = OLD.id) THEN
+    RAISE EXCEPTION 'platform_firm: a firm with a deletion record stays DELETED (its id is kept)' USING ERRCODE = 'check_violation';
+  END IF;
   RETURN NEW;
 END $$;
+-- Review r4 I1 / break r4 B1: the firm tables (kept ones aside) that still hold a row of a closed firm, read from the data
+-- as xr_wall_reader (BYPASSRLS, SELECT on every table in public): the purge's own roles cannot read every firm table
+-- (plat_data_request, plat_support_session). Only for a DELETED firm, and only the session's own firm or none (the sweep);
+-- firm_id compared in its own type (its indexes), firm_key as text; a table it still cannot read counts as holding rows,
+-- so that one firm stays blocked and no other.
+CREATE FUNCTION plat_firm_rows_left(p_firm UUID, p_kept TEXT[]) RETURNS TEXT[] LANGUAGE plpgsql STABLE AS $fn$
+DECLARE r record; fkey text; tname text; has boolean; out_ text[] := '{}';
+BEGIN
+  IF p_firm IS NULL OR (platform_session_firm() IS NOT NULL AND platform_session_firm() <> p_firm) THEN
+    RAISE EXCEPTION 'plat_firm_rows_left: only the session''s own firm' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  SELECT f.key INTO fkey FROM platform_firm f WHERE f.id = p_firm AND f.status = 'DELETED';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'plat_firm_rows_left: only a closed (DELETED) firm' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  FOR r IN SELECT ns.nspname AS sch, c.relname AS tbl, bool_or(a.attname = 'firm_id') AS by_id,
+      bool_or(a.attname = 'firm_id' AND a.atttypid = 'uuid'::regtype) AS id_uuid, bool_or(a.attname = 'firm_key') AS by_key
+    FROM pg_class c JOIN pg_namespace ns ON ns.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid
+    WHERE ns.nspname NOT IN ('pg_catalog', 'information_schema') AND ns.nspname !~ '^pg_' AND c.relkind IN ('r', 'p')
+      AND NOT c.relispartition AND a.attname IN ('firm_id', 'firm_key') AND NOT a.attisdropped AND a.attnum > 0
+    GROUP BY 1, 2 ORDER BY 1, 2
+  LOOP
+    tname := CASE WHEN r.sch = 'public' THEN r.tbl ELSE r.sch || '.' || r.tbl END;
+    CONTINUE WHEN tname = ANY (p_kept);
+    BEGIN
+      EXECUTE format('SELECT EXISTS (SELECT 1 FROM %I.%I WHERE %s)', r.sch, r.tbl, concat_ws(' OR ',
+        CASE WHEN r.by_id AND r.id_uuid THEN 'firm_id = $1' WHEN r.by_id THEN 'firm_id = $1::text' END,
+        CASE WHEN r.by_key THEN 'firm_key = $2' END)) INTO has USING p_firm, fkey;
+    EXCEPTION WHEN insufficient_privilege THEN has := true;
+    END;
+    IF has THEN out_ := out_ || tname; END IF;
+  END LOOP;
+  RETURN out_;
+END $fn$;
 GRANT CREATE ON SCHEMA public TO xr_wall_reader;
+ALTER FUNCTION plat_firm_rows_left(UUID, TEXT[]) SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+ALTER FUNCTION plat_firm_rows_left(UUID, TEXT[]) OWNER TO xr_wall_reader;
+REVOKE ALL ON FUNCTION plat_firm_rows_left(UUID, TEXT[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION plat_firm_rows_left(UUID, TEXT[]) TO xr_data;
 ALTER FUNCTION platform_firm_stays_deleted() SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 ALTER FUNCTION platform_firm_stays_deleted() OWNER TO xr_wall_reader;
 REVOKE ALL ON FUNCTION platform_firm_stays_deleted() FROM PUBLIC;
