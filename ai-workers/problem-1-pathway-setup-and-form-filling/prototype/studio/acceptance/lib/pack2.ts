@@ -12,6 +12,7 @@ import { client, recorder, type Res } from "../../tests/runtime/api.ts";
 import { OWN_YES_NO, OWN_YES_NO_NEAR } from "../../api/src/own-yes-no.ts"; // B52: the application form's Yes/No form fields, in its words
 import { sourceEveryNumber } from "../../tests/fixtures/source-every-number.cjs"; // G1 (C5.4, P-279): a release needs every number sourced
 import { FAMILY_FORM_BY_CHANNEL, FORM_SETUP } from "../../api/src/form-setup.ts"; // B71: the one table of IRCC's words per combination (P-319)
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 export const AUTHOR = "user-A", APPROVER = "user-B", REVIEWER = "user-C";
 /** The official checklist and instructions the Visitor visa sample carries (official-sources/ircc, committed, P-83). */
@@ -97,7 +98,7 @@ export function pack2(id: string) {
     // gets its official file through the form intake's sample door (the same intake an upload takes, as the configured
     // checkpoint does; no screen calls this door) and its saved field-map answer replayed (US$0); never a live run: with
     // no saved answer it is said and left.
-    const manifest = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "..", "official-sources", "ircc", "manifest.json"), "utf8")).items as { file: string; edition?: string; path?: string }[];
+    const manifest = JSON.parse(readFileSync(repoPath("official", "ircc", "manifest.json"), "utf8")).items as { file: string; edition?: string; path?: string }[];
     for (const ed of ids(`select distinct e.edition_label from combination_form f join gov_form_def g on g.id = f.gov_form_def_id join form_edition e on e.gov_form_def_id = g.id and e.channel = 'PDF' where f.combination_id = '${comboId}' and f.status <> 'RETIRED' and f.version = (select max(v.version) from combination_form v where v.combination_id = f.combination_id and v.lineage_key = f.lineage_key) and g.form_kind = 'data_form' and not exists (select 1 from form_field_map m join form_edition x on x.id = m.form_edition_id where x.gov_form_def_id = g.id) and not exists (select 1 from source_attachment a where a.combination_id = '${comboId}' and (a.edition = e.edition_label or a.edition like g.form_key || ' (%')) order by 1`)) {
       const item = manifest.find((i) => i.edition === ed && (i.path ?? "").startsWith("forms/"));
       if (!item) { out.refused.push(`attach ${ed}: no official file of that edition`); continue; }

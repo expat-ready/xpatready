@@ -20,12 +20,13 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { proseRecorded, recordedDerivation } from "../../p5/transforms.ts";
 import { CLIENT, OFFICER, call, expectedFor, fillEverything, itemsOf, main, needVisitorVisa, ok, openCase, prepare, sql, yearsAgo, answer, confirmAll, generateCopy, agent, copyBytes } from "./lib/m3.ts";
+import { repoPath, ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 type Sheet = { order_basis: string; form?: string; sections: { key: string; title: string; entered: { at: string; by: string } | null; out_of_date?: boolean; answers: { label: string; fact: string; value: unknown; copy_text: string; source: string; subject?: string }[]; waiting?: { fact: string }[] }[] };
 /** QA-396: what a PDF copy itself writes (its XFA data leaves, data path → text), read by p1/e5_roundtrip.py as the
  *  QA-165 checks read it; null when the reader is not on this machine (the step then says so, never a pass). */
 function writtenByPdf(pdf: Buffer): Record<string, string> | null {
-  const SOL = join(import.meta.dirname, "..", "..", ".."), PY = join(SOL, "..", "..", ".tools", "solution-1-prototype", ".venv", "bin", "python");
+  const SOL = repoPath("solution"), PY = join(ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");
   const code = `
 import sys, json, xml.etree.ElementTree as ET
 sys.path.insert(0, ${JSON.stringify(join(SOL, "prototype", "p1"))})
@@ -45,7 +46,7 @@ function ownParts(caseId: string, form: string): { title: string; facts: boolean
   const rel = JSON.parse(sql(`select json_build_object('snap', r.snapshot, 'at', r.released_at)::text from config_release r join pack_work_pin w on w.config_release_id = r.id where w.case_id = '${caseId}'`) ?? "{}") as { at?: string; snap?: { field_maps?: { form_number: string; form_edition?: string; inventory_file?: string; entries?: { data_path: string; fact?: string | null }[] }[]; sections?: { id: string; title: string }[]; section_titles?: { id: string; title: string }[] } };
   const m = rel.snap?.field_maps?.find((x) => x.form_number === form);
   if (!m?.form_edition || !rel.at) return [];
-  const list = m.inventory_file ? (JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", m.inventory_file), "utf8")) as { fields: { data_path?: string | null }[] }).fields.map((f) => f.data_path).filter((x): x is string => !!x) : [];
+  const list = m.inventory_file ? (JSON.parse(readFileSync(repoPath("solution", m.inventory_file), "utf8")) as { fields: { data_path?: string | null }[] }).fields.map((f) => f.data_path).filter((x): x is string => !!x) : [];
   const at = new Map(list.map((k, n) => [k, n] as const));
   const withFact = new Set((m.entries ?? []).filter((e) => e.fact).map((e) => e.data_path.slice(0, 120)));
   const titles = new Map([...(rel.snap?.section_titles ?? []), ...(rel.snap?.sections ?? [])].map((x) => [x.id, x.title] as const));

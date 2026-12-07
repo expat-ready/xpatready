@@ -31,6 +31,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkCopy, guard, needCombo, sqlFor, stop } from "./lib/pack1.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4562), DB = process.argv[3] ?? "xr_studio_acc_a2";
 guard(PORT, DB); // before anything reads the database or calls the copy (never the demo)
 let pass = 0, fail = 0;
@@ -69,7 +70,7 @@ function letterPdf(): Buffer {
   out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
   return Buffer.from(out, "latin1");
 }
-const IRCC = join(import.meta.dirname, "..", "..", "..", "official-sources", "ircc", "forms");
+const IRCC = repoPath("official", "ircc", "forms");
 const upload = async (name: string, bytes: Buffer, extra: Record<string, string>, actor = "user-A"): Promise<Res> => {
   const fd = new FormData(); fd.append("files", new Blob([new Uint8Array(bytes)], { type: "application/pdf" }), name);
   for (const [k, v] of Object.entries(extra)) fd.append(k, v);

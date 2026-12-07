@@ -33,10 +33,11 @@ import type { Page } from "playwright";
 import { LEDGER_DIR } from "../../p2/policy.ts";
 import { walker } from "./lib/browser.ts";
 import { checkCopy, RUNS, sqlFor, stop } from "./lib/pack1.ts";
+import { LAYOUT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4452), DB = process.argv[3] ?? "xr_studio_accept_c118", NAME = DB.replace(/^xr_studio_/, "");
-const STUDIO = join(import.meta.dirname, ".."), SOLUTION = join(STUDIO, "..", "..");
-const FAKE = "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/fixtures/fake-launch.mjs";
+const STUDIO = join(import.meta.dirname, ".."), SOLUTION = repoPath("solution");
+const FAKE = `${LAYOUT.studio}/tests/fixtures/fake-launch.mjs`;
 const VAR = join(STUDIO, "var", `isolated-${NAME}`), FAKE_LOG = join(VAR, "fake-launch.log");
 const SHOTS = process.env.SHOTS ?? "";
 let pass = 0, fail = 0;

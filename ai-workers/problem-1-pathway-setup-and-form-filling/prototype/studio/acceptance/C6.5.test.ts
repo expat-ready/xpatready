@@ -22,7 +22,7 @@ import { LETTER_READ_CARD, runCardUsd } from "../../p2/ledger.ts";
 import { documentFacts } from "../engine/sources.ts";
 import type { Snapshot } from "../engine/snapshot.ts";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 type Proposal = { id: string; fact: string; value: unknown; source: { document: string; page: number; reader: string }; confidence: number; state: string; review?: "collapsed" | "expanded"; replayed?: boolean };
 type Review = { document: string; confirm: string; collapsed: string[]; expanded: string[] };
@@ -195,7 +195,7 @@ await main("C6.5", "Documents read into proposed facts (Visitor visa, replayed, 
   {
     // P-294 ruling on #1444: the real saved read (p2/runs, never edited) gives the funds as the text "14200.00"; it is
     // stored and used in the fact's own type, so the application's answer is the number 14200, VERIFIED.
-    const sha = sql(`select sha256 from case_document where id='${funds}'`) ?? "", file = join(import.meta.dirname, "..", "..", "p2", "runs", `studio-document-read-${sha}.json`);
+    const sha = sql(`select sha256 from case_document where id='${funds}'`) ?? "", file = repoPath("prototype", "p2", "runs", `studio-document-read-${sha}.json`);
     const saved = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as { proposals: { fact: string; value: unknown }[] }).proposals.find((x) => x.fact === "case.funds_available_cad")?.value : undefined;
     const row = sql(`select value_json::text || '|' || status from client_canonical_answer where subject_id='${c.caseSubject}' and canonical_field_key='case.funds_available_cad' and superseded_by_id is null`);
     const read = sql(`select value_json::text || '|' || state || '|' || coalesce(note, '') from read_value where document_id='${funds}' and fact='case.funds_available_cad'`) ?? "";

@@ -9,13 +9,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { APPROVER, AUTHOR, pack2, REVIEWER, run } from "./lib/pack2.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const T = pack2("C4.5");
 const { call, sql, ok, words } = T;
 const PASSPORT = "passport_information_page_copy";
 const sample = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "document-supplies.json"), "utf8")).document_types.find((t: any) => t.documentType === PASSPORT);
 /** The committed official words (prototype/expected/source-text): every quote is checked against them. */
-const official = ["imm5484e", "imm5257e"].map((f) => readFileSync(join(import.meta.dirname, "..", "..", "expected", "source-text", `${f}.xfa-template.txt`), "utf8").replace(/\s+/g, " ")).join(" ");
+const official = ["imm5484e", "imm5257e"].map((f) => readFileSync(repoPath("prototype", "expected", "source-text", `${f}.xfa-template.txt`), "utf8").replace(/\s+/g, " ")).join(" ");
 
 run(async () => {
   await T.ready();

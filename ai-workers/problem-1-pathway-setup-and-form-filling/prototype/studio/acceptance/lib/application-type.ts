@@ -9,9 +9,10 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { answer, AUTHOR, call, confirmAll, copyBytes, DB, FAMILY, fillEverything, generateCopy, needVisitorVisa, openCase, PORT, sql, yearsAgo, type Case, type Person } from "./m3.ts";
+import { ROOT } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const STUDIO = join(import.meta.dirname, "..", "..");
-const PY = join(STUDIO, "..", "..", "..", "..", ".tools", "solution-1-prototype", ".venv", "bin", "python"), READER = join(STUDIO, "tests/fixtures/read_choice_values.py"); // one string: names the reader alone, not its folder (select-suites)
+const PY = join(ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python"), READER = join(STUDIO, "tests/fixtures/read_choice_values.py"); // one string: names the reader alone, not its folder (select-suites)
 const dir = mkdtempSync(join(tmpdir(), "qa415-"));
 
 export const STUDY_FAMILY: Person[] = [

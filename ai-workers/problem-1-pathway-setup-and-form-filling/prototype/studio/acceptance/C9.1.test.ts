@@ -14,11 +14,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LEDGER_DIR } from "../../p2/policy.ts";
 import { client, recorder } from "../tests/runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4448), DB = process.argv[3] ?? "xr_studio_accept";
 const { call, sql } = client(PORT, DB);
 const { ok, summary } = recorder();
-const OFFICIAL = join(import.meta.dirname, "..", "..", "..", "official-sources", "ircc");
+const OFFICIAL = repoPath("official", "ircc");
 const n = (q: string) => Number(sql(q) || 0);
 const words = (r: { body: any }) => String(r.body?.detail ?? r.body?.message ?? ""); // eslint-disable-line @typescript-eslint/no-explicit-any
 const intake = async (dir: string, name: string, actor = "user-A") => {

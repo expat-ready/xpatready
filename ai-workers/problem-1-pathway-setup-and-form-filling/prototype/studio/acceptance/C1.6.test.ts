@@ -25,6 +25,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkCopy, guard, needCombo, PLANT_MARK, plantRun, RUNS, sqlFor, stop } from "./lib/pack1.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4567), DB = process.argv[3] ?? "xr_studio_acc_b4";
 guard(PORT, DB); // before anything reads the database or calls the copy (never the demo)
@@ -131,7 +132,7 @@ const cardFiling = async (label: string) => { let f: string | null | undefined; 
   // Test input (Sample, see the header): a two-round finder answer for Visitor visa with today's prompts and a channel per form.
   const vvKey = sql(`select combination_key from combination where id='${vv}'`); // the key a saved finder answer is replayed for
   if (!vvKey) stop("Visitor visa has no combination key");
-  const PROMPTS = join(RUNS, "..", "prompts"), shaOf = (f: string) => createHash("sha256").update(readFileSync(join(PROMPTS, f))).digest("hex");
+  const PROMPTS = repoPath("prototype", "p2", "prompts"), shaOf = (f: string) => createHash("sha256").update(readFileSync(join(PROMPTS, f))).digest("hex");
   const QUOTE = "Most people must apply online.";
   const SAVED = ["studio-finder-forms-individual-visitors-visitor-visa-live-20261027t072426546z-4d8a0d.json", "studio-finder-forms-check-individual-visitors-visitor-visa-live-20261027t072500006z-a569fb.json"];
   SAVED.forEach((f, i) => {

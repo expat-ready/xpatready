@@ -18,6 +18,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 export const PSQL = process.env.PSQL || "/opt/homebrew/opt/postgresql@18/bin/psql";
 export const DEMO_PORT = 4400;
@@ -80,7 +81,7 @@ export async function needCombo(port: number, db: string, name: ComboName): Prom
   return id;
 }
 
-export const RUNS = join(import.meta.dirname, "..", "..", "..", "p2", "runs");
+export const RUNS = repoPath("prototype", "p2", "runs");
 const planted: string[] = [];
 export const PLANT_MARK = `pk1${process.pid}`;
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };

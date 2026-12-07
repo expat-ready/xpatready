@@ -11,12 +11,12 @@
 // the replay is refused and this stays red.
 //   zsh studio/tools/isolated.sh accept 4440 start && tsx studio/acceptance/C2.6.test.ts 4440 xr_studio_accept
 import { execFileSync } from "node:child_process";
-import { join } from "node:path";
 import { APPROVER, AUTHOR, pack2, run, VV_CHECKLIST } from "./lib/pack2.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const T = pack2("C2.6");
 const { call, sql, ok, words } = T;
-const OFFICIAL = join(import.meta.dirname, "..", "..", "..", "official-sources", "ircc", "checklists", VV_CHECKLIST);
+const OFFICIAL = repoPath("official", "ircc", "checklists", VV_CHECKLIST);
 /** IMM 5484's page-1 document list, matched on the quote only (the words a proposal must rest on). required: the checklist
  *  asks it of everyone; conditional: the checklist itself says when; office: "Refer to the responsible visa office for your
  *  region" — the checklist does not settle it, so a person decides (band Decide), never Ready. Page 2 is the Super visa's. */

@@ -4,9 +4,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AUTHOR, call, generateCopy, ok, sql } from "./m3.ts";
+import { ROOT } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 /** The repository root: a copy's path is kept relative to it (api/src/core.ts ROOT). */
-const REPO = join(import.meta.dirname, "..", "..", "..", "..", "..", "..");
+const REPO = ROOT;
 
 /** Visitors › Visitor visa on the configured checkpoint (P-322). The checkpoint is known by a combination only it releases
  *  (With an LMIA – inside Canada, as acceptance/C1.3.test.ts reads it): a copy holding only the release-1 fixture (gate B

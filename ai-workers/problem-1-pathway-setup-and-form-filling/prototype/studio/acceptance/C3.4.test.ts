@@ -12,8 +12,8 @@
 // QA-196 (P-149 (1)): an accepted form check and guide check land as DRAFT checks of Visitor visa (Library › Checks).
 //   zsh studio/tools/isolated.sh accept 4440 start && tsx studio/acceptance/C3.4.test.ts 4440 xr_studio_accept
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { AUTHOR, pack2, run } from "./lib/pack2.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const T = pack2("C3.4");
 const { call, sql, ok, words } = T;
@@ -87,7 +87,7 @@ run(async () => {
   // Setup: IMM 5257's field map maps those form fields to the facts (and the yes/no transform) its saved field-map answer
   // gives them, as applying that draft on the form-field page leaves them; deciding its 84 items is C3.2's journey, not
   // this one. A row already there is kept (review m5).
-  const fieldMap = JSON.parse(JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "p2", "runs", "studio-fieldmap-imm5257e-live-20261021t060247723z.json"), "utf8")).raw_output) as { entries: { data_path: string; outcome: string; fact: string | null; transform: string | null }[] };
+  const fieldMap = JSON.parse(JSON.parse(readFileSync(repoPath("prototype", "p2", "runs", "studio-fieldmap-imm5257e-live-20261021t060247723z.json"), "utf8")).raw_output) as { entries: { data_path: string; outcome: string; fact: string | null; transform: string | null }[] };
   const reads: string[] = fc?.readings?.draft?.payload?.reads ?? [];
   const mapped = reads.map((p) => fieldMap.entries.find((e) => e.data_path === p && e.outcome === "mapped") ?? null);
   const facts = mapped.map((e) => e?.fact ?? null);
