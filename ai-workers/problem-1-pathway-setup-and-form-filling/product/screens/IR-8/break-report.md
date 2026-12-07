@@ -110,3 +110,32 @@ Re-attacked only the diff, on :4498 running 3a5140e436. As before, I planted two
 * **Wait text matches the button:** after a reload, the page said "You can check again in 44 seconds" and the button re-enabled 44.1 s later. The last answer was shown with its time (R2-1 fixed).
 * **RUNNING instead of an old answer:** while the firm's own run is going, the page shows "being checked now" with no previous answer (R2-2 fixed on the server).
 * **R2-3 fixed:** a failed walls read affects only the walls box. Region, sign-in and Verify's state still answer.
+
+## Round 4 (diff 2bb879d2c1..fe56ee12dd)
+Re-attacked only the diff (`trust-page.tsx:78-85`: re-read live every 3 s while `verify.running`), on :4498 serving fe56ee12dd (the served bundle carries the `refetchInterval`). I planted one firm of my own (`brk-b`, an Owner and a Case Officer) and took three superuser locks on `audit_event` (6 s, 6 s and 8 s), so each run took about 5 s and ended "stopped". **All of it is removed.** I checked that 0 rows of the firm remain in any firm table, that no `pg_sleep` session, `audit_event` lock or idle-in-transaction connection is left, and that `git status` is clean. Script: `studio/var/brk/b5.ts` (git-ignored), modes a, b and c.
+
+**R4-1 Minor. One failed re-read during a run blanks three boxes for 3 s.**
+* **Steps:** the Case Officer's page is open while the Owner's run is going. One of the automatic re-reads fails (I answered it 500 through a Playwright route, standing in for a network blip or a restart). The next re-read succeeds.
+* **Actual:** for those 3 s the Live check, "This service runs in" and "Your firm" boxes all switch to "We couldn't run the live check just now". Then they switch back. The answer already on screen was good, and the person asked for nothing. The Live check text has `role="status"`, so a screen reader announces the failure too.
+* **Cause:** `failed = q.isError` (`trust-page.tsx:86`) wins over data the page still holds (`:27`, `:103`, `:116`). Before this diff, only a person pressing Check again could cause this. Now an unattended background re-read can.
+* **Expected:** a failed background re-read keeps the last good answer and retries on the next tick. Show the failed state only when there is no data, or when the person pressed Check again.
+* **Held within this:** re-reading carried on after the error (`running` came from the data still held), and the page cleared normally on the next good read.
+
+**Note (not from this diff).** When a firm already has an earlier answer, the page shows that earlier answer, with its own time, next to "Your firm's chain is being checked now" for the whole run. The live read returns `last` together with `running: true` (`service.ts:81`). The time stops it from passing as the new answer, so R2-2 is not reopened. The round-3 "held" line was observed only with `last: null`.
+
+**Held in round 4**
+* **Stuck state clears (R3-1 fixed):** the Case Officer opened the page 0.5 s into the Owner's run and saw "being checked now" with the button disabled. The run answered after 5.4 s. The page cleared **1.5 s** after the lock ended. It showed "Stopped after 0 lines … (02:47 a.m.)" and "You can check again in 53 seconds", with the button disabled to match. Screenshot: `/tmp/claude-0/s/181918391897/scratchpad/r4-cleared.png`.
+* **Re-reading stops:**
+  * In run a, the page made 3 live reads in all (on open, then at +3 s and +6 s). Over the **30 s after clearing** it made **0 live reads**.
+  * In run b, it made 0 trust reads in the 30 s after (one unrelated notifications count).
+  * The 1 s clock kept ticking the wait down with no requests.
+* **429 RUNNING press:**
+  * The Case Officer pressed Verify now with the keyboard (focus + Enter) during the Owner's run. The server answered 429, the page re-read live and showed "being checked now".
+  * Re-reads followed every 3 s (27.6, 30.6, 33.6 s). The page cleared **0.9 s** after the run ended, with the new answer (02:48) and "check again in 54 seconds". Screenshot: `/tmp/claude-0/s/181918391897/scratchpad/r4-press-cleared.png`.
+* **No storm and no flicker:** I sampled the Verify box every 50 ms. It went straight from "being checked now" to the answer, with no empty or loading frame in between and no page errors. Re-reads stayed at one every 3 s per open page, and only while the run lasted.
+* **Leaving and coming back:**
+  * The Owner's tab reloaded mid-run and showed "being checked now", then went to /platform. It made 0 trust reads while away (the query is dropped on unmount, `gcTime: 0`).
+  * Back on the trust page, it showed the new answer and the remaining wait (38 s).
+  * A reload mid-run on the Case Officer's tab resumed re-reading and cleared normally.
+* **Firm without a run:** with `running: false`, no re-read starts (`refetchInterval` returns `false`). Another firm's run shows as BUSY, never as `running`, so another firm's page never re-reads because of it (m-1, unchanged).
+* Not tested: a hidden browser tab (TanStack pauses intervals in the background by default, and `refetchOnWindowFocus` is off). Next tick after the tab is shown again, the re-read should start.
