@@ -162,3 +162,67 @@ A real screen reader, a real platform authenticator, Cognito, the founder's unai
 Journey score (journey-test, reviewer role): **10/10, pass** (`journey-test-reviewer-part3-2026-12-07.md`, round 3 section).
 
 Fresh reviewer: Approve 93761559dab3166d58b55059da3bf1f674af533e
+
+---
+
+## Round 4 (fresh, diff since 93761559)
+
+Scope: only `git diff 93761559..de17e553`, the code commit answering break round 3 (R3-M1, R3-m1): `passkey-door.ts`
+(decoy key injected, 1-3 ids), `platform-staff-read.ts` (`passkeyDecoyKey`), the row's test. The records commits are not reviewed.
+Tested on http://localhost:4442 (db xr_studio_screens_pk2, serves de17e553, not restarted), live AI off, US$0.
+
+**Summary: 1 Important, 1 Nit, 0 Pre-existing.** Risky PR (sign-in, LR-133 risky-PR rule).
+
+### What the diff fixes (root cause, for the key)
+* **R3-M1, first half (the decoy key was random on each server task): fixed at the root.** The key is now one injected
+  provider (`platform-staff-read.ts:43-48`): HKDF-SHA256 over the key ring's oldest held version, with its own label, so
+  every task and every deploy with the same ring gives the same key; adding a new ring version does not change it. Only
+  retiring the oldest version changes every decoy at once (named in the comment; rare and the engineer's own act).
+  Without a ring: the local secret, else random. That is acceptable, because the door answers 503 with no sealing box
+  (`sealer()`), and production always has a ring (`deploy/cdk/lib/service.ts`). The HKDF output is never used as an AES
+  key, so the sealing key is not reused for a second purpose.
+* `@Optional() @Inject(PASSKEY_DECOY_KEY) … = randomBytes(32)`: Nest injects the provider when it is registered (it is,
+  in the same feature) and the default only covers direct construction in tests. Correct.
+* **R3-m1: partly fixed.** `count = 1 + pick[0] % 3` (`passkey-door.ts:102`); `pick[1+i]` stays inside the 32-byte HMAC.
+  Four or more ids still mark a real person. This is the remaining part of my earlier R3-1 Nit and is not raised again.
+* Live probe (one X-Forwarded-For per call): two unknown emails, each asked twice, gave the same ids and lengths each time
+  (`[22,43]` / `[43,22]` chars), with the real key order `challenge, rpId, timeout, userVerification, allowCredentials`.
+  Thirty unknown emails gave counts of 1, 2 and 3 (1:9, 2:10, 3:11).
+* Row test: **40/40** on 3 of 4 runs. The first run ended 39/40. Its failing line was not captured because the output
+  was cut. I could not reproduce it in three more runs, and it is not raised as a finding (see Not checked).
+
+### Findings
+**R4-1 Important: the second half of R3-M1 is not fixed (decoy shape is still per task, BR-5 "same shape for every email").**
+Bug class: account enumeration through per-process state behind the load balancer. Root cause, unfixed:
+`passkey-door.ts:106` builds a decoy from `this.shape`, which is set only by a real start on *that* task (`:123`). Before
+that, the decoy uses the default shape. That shape includes `rpId` only when the port has one (`"rpId" in this.port`), and
+`CognitoPasskeys` has none (`cognito-passkey.ts:66`). So on Cognito, after every deploy and on each of the 2 tasks
+until a person starts a real passkey sign-in there, an unknown email's options lack `rpId` (and may not follow Cognito's
+field order, which `cognito-passkey.ts:9-10` marks NOT verified), while a real person's options carry Cognito's. The
+breaker named this in R3-M1 ("`shape` is per task as well … on Cognito has no rpId"). The diff answers only the key. It
+cannot be seen on this local copy, because `LocalPasskeys` has `rpId`.
+Fix (either): (a) build the default from what every task already knows. Give `CognitoPasskeys` the pool's relying-party
+id (config) and send the default in the same field order as Cognito's answer, so no real start is needed. Or (b) send a
+real-shaped answer for every email by building the decoy from a fixed template that the real answer is also normalised
+to (re-keyed in one order, `rpId` always present). (c) If the Lead accepts it for this PR, write a one-line reason (for
+example: Cognito options are unverified until part 4's staging proof; add the per-task shape check to that proof,
+concept §8). Under LR-133 that also clears it.
+
+**R4-2 Nit: the new test does not test the fix.** `tests/check_pf4bp_passkey_page_browser.ts:211-216` gives two doors
+the *same* `randomBytes(32)` and checks that they agree, which holds by construction. Nothing checks that
+`passkeyDecoyKey` (`platform-staff-read.ts:43`) gives the same non-random key on two loads with one ring, or that it
+differs from the ring key itself. Bug class: test that cannot fail. Fix: export the factory (or move it next to
+`PASSKEY_DECOY_KEY`) and assert that two calls with one `PLATFORM_SECRET_BOX_KEYS` give equal keys, that a ring with a
+newer version added gives the same key, and that the key is not the ring key.
+
+### Not checked
+Cognito (the doors answer 503 here without the Passkey client secret), so R4-1 is shown from the code, not measured. I
+could not restart, so I did not see two real processes or a restart; key equality across loads rests on the code (HKDF
+is deterministic). The one-off 39/40 first run. A real screen reader, a real authenticator, the founder's walk (D17, D20).
+
+Journey score (journey-test, reviewer role): **10/10, pass**. The diff changes no page. The scripted journeys pass 40/40,
+the live decoy probe holds, and the criteria are as in round 3 (`journey-test-reviewer-part3-2026-12-07.md`, round 4 section).
+
+Verdict: Block. To fix: R4-1 (or the Lead's one-line reason under LR-133).
+
+Fresh reviewer: Block de17e5537c8922b4df0c6306a05d0ffe9e885a8a

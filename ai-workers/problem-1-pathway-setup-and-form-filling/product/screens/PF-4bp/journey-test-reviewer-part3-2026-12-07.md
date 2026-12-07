@@ -76,3 +76,12 @@ No page error in any run.
 | Trust and sources | 1 | no AI; Sample numbers labelled |
 
 **Score 10/10, pass.** Not tested: as above (screen reader, real authenticator, Cognito, the founder's walk D17/D20).
+
+## Round 4 (fresh, diff since 93761559, head de17e553)
+Server-only diff (shared decoy key, 1-3 decoy ids); no page changed, so the round 3 journeys and scores stand.
+* Scripted journeys: row test 40/40 (3 of 4 runs; the first ended 39/40, the failing line was not captured or reproduced).
+* Break pass (live :4442, US$0): an unknown email asked twice from two addresses gave the same decoy ids and lengths; the real key
+  order holds; 30 unknown emails gave 1-3 ids. From the code, not measured: on Cognito a task's decoys lack `rpId` until
+  its first real start (review-part3.md R4-1, Important).
+* Score unchanged: **10/10, pass** (this table scores the staff's journey; R4-1 is a security finding carried in the review).
+Not tested: Cognito, two real processes, a screen reader, a real authenticator, the founder's walk (D17, D20).
