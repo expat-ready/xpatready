@@ -126,7 +126,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     step(`BK-3 Back target ${to}: a real page with its line (${x.crumbs.join(" › ")})`, !x.notFound && x.lines === 1, x);
   }
   // Back clicked like a person, on three screens.
-  for (const [url, actor, to] of [[`/c/${vv}/forms`, S, "/"], [`/library/fields/${encodeURIComponent(field)}`, S, "/library/fields"], [`/cases/${caseId}/review`, O, `/cases/${caseId}`]]) {
+  for (const [url, actor, to] of [[`/c/${vv}/forms`, S, "/content"], [`/library/fields/${encodeURIComponent(field)}`, S, "/library/fields"], [`/cases/${caseId}/review`, O, `/cases/${caseId}`]]) {
     await open(url, actor); await p.locator("[data-where-back]").click(); await p.waitForURL((u) => u.pathname === to, { timeout: 15000 }).catch(() => {});
     step(`BK-3 Back clicked on ${url} lands on ${to}`, new URL(p.url()).pathname === to, p.url());
   }

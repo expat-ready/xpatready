@@ -61,7 +61,7 @@ function placeOf(d: CombinationView): { crumbs: Crumb[]; back: { to: string; lab
   const backTo = (() => { try { return sessionStorage.getItem(CATALOGUE_URL_KEY) ?? "/content"; } catch { return "/content"; } })();
   const pw = d.pathway?.client_type === "CORPORATE" ? "pw=CORPORATE&" : "";
   const leafKey = d.path?.[d.path.length - 1]?.key;
-  const levelLink = (n: CombinationView["path"][number]) => n.level === "Pathway" ? `/?${pw}f=all` : n.level === "Program" ? `/?${pw}prog=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}` : `/?${pw}under=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}`;
+  const levelLink = (n: CombinationView["path"][number]) => n.level === "Pathway" ? `/content?${pw}f=all` : n.level === "Program" ? `/content?${pw}prog=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}` : `/content?${pw}under=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}`;
   return { crumbs: [{ label: "Immigration programs", to: backTo }, ...(d.path ?? []).map((n) => ({ label: n.label, to: levelLink(n), title: `${n.level}: show the list for ${n.label}`, className: PLACE_TEXT[n.level], place: n.level }))], back: { to: backTo, label: "Immigration programs" } };
 }
 

@@ -13,13 +13,13 @@ const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++
 const SRC = new URL("../web/src", import.meta.url).pathname;
 const files = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(n) ? [p] : []; });
 
-const FORMS: RegExp[] = [/to="\/"/, /to: ?"\/"/, /\bnav\("\/"\)/, /\bnavTo\("\/"\)/, /home="\/"/, /=== ?"\/"/, /\? "\/"/, /\?\? "\/"/, /leave\("\/"\)/, /<Navigate to="\/"/];
+const FORMS: RegExp[] = [/to="\/"/, /to: ?"\/"/, /\bnav\("\/"\)/, /\bnavTo\("\/"\)/, /home="\/"/, /=== ?"\/"/, /\? "\/"/, /\?\? "\/"/, /leave\("\/"\)/, /<Navigate to="\/"/, /[`"']\/\?/, /[`"']\/#/];   // and `/?…` or `/#…`: Content's list with a query
 export const rootLinks = (text: string) => FORMS.filter((r) => r.test(text)).map(String);
 
 const all = files(SRC).filter((p) => !p.includes("/modules/front-door/"));
 const found = all.flatMap((p) => rootLinks(readFileSync(p, "utf8")).map((f) => `${p.slice(SRC.length)}: ${f}`));
 ok("IR-12 BR-4 pass: no screen of web/src links to `/` meaning Content (outside front-door/)", all.length > 100 && found.length === 0, found);
-for (const planted of ['<Link to="/">x</Link>', '{ to: "/", label: "x" }', 'nav("/")', 'navTo("/")', '<Frame home="/">', 'p === "/"', 'a ? "/" : b', 'x ?? "/"']) {
+for (const planted of ['<Link to="/">x</Link>', '{ to: "/", label: "x" }', 'nav("/")', 'navTo("/")', '<Frame home="/">', 'p === "/"', 'a ? "/" : b', 'x ?? "/"', '`/?${pw}f=all`', '"/?prog=a"']) {
   ok(`IR-12 BR-4 fail: a planted ${planted} is found`, rootLinks(planted).length > 0);
 }
 ok("IR-12 BR-4: `/content` and other addresses are never flagged", rootLinks('<Link to="/content">x</Link> nav("/cases") to: "/home"').length === 0);
