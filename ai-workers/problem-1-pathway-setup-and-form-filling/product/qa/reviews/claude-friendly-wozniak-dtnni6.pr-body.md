@@ -1,0 +1,77 @@
+<!-- The draft PR's title and body for branch claude/friendly-wozniak-dtnni6 (L-60, R1.60), kept here because GitHub GraphQL is refused from cloud sessions (403): the PR opener bot opens it from this file. -->
+
+Title: screens: R1.60 L-60 — the Owner sets up the firm's payment settings (route and Getting paid screen)
+
+**What and why.** Backlog item L-60, from Lead 47 via Founder desk 3. On 7 Dec a person tried it and R1.60 (a deposit request prepared when a retainer is signed) failed. Nothing in the app created a firm's `money_payment_settings` row. There was only an update in `client-money/trust/service.ts:116`. So a new firm could never answer the trust question (`PUT …/trust/answer` refused it with `PAYMENTS_NOT_SET_UP`) and could never connect card payments. The Lead moved R1.60 back to Partial (P-488). This PR adds the missing create route and the screen that calls it.
+
+**What changes**
+* API, new `api/src/client-money/settings/` and `features/client-money-settings.ts`:
+  * `POST /api/front-office/money/payment-settings` creates the firm's payment settings with the schema's defaults: trust Unanswered, CAD, due in 14 days, not registered for tax, payments to Operating.
+    * Only the firm's Owner can call it (403 `OWNER_ONLY`), the same rule as the trust answer (AG-6-59 r8).
+    * It asks for step-up, as connecting card payments does: a sign-in in the last 5 minutes, else 401 `STEP_UP_REQUIRED`.
+    * The firm comes from the session only. A body naming a firm or any field is refused (400/422).
+    * Calling it again is safe: `insert … on conflict do nothing`. A repeat or two calls at once change nothing, never reset a saved value and write no second audit line.
+    * The first call writes one audit line, `payment_settings.created`.
+    * It answers `{ saved, created, savedAt }`.
+  * `GET` on the same path tells any staff member whether the settings are saved, `{ saved, savedAt }`, and nothing else.
+* Screen: Money › Getting paid (`web/src/modules/client-money/settings/`):
+  * While the settings are not saved, a new **Set up payments** section shows first (`set-up/section.tsx`).
+    * The Owner sees one button. It uses the shared "Confirm it's you" dialog on step-up, the same way Card payments does.
+    * Other staff read "Your firm's Owner has not set up payments yet."
+  * Once the settings are saved, the **Trust** section (the Owner's trust question, concept-settings "Trust" row) shows on Getting paid.
+* The trust question on Invoices and Payments: if a firm without settings answers it, the refusal now carries a link, "Set up payments in Getting paid" (`trust/question.tsx`).
+* `tests/journeys/j_60.ts` now starts from firms with **no settings row**. Firm A's Owner sets up payments and answers Yes on Getting paid, by screen. Firm B's Owner sets up on the route and stays Unanswered for W11. Tax and trust details are still written by SQL: they have no write route yet (concept gap G1).
+
+**Plan** (as built): service and route → feature wiring → Getting paid section and trust question link → API check → j_60 from no row → card rows → suites → reviewer and breaker.
+
+**Done when**
+* "a fresh firm can turn on trust from the screen": `tests/journeys/j_60.ts` setup step "J-60 setup (screen, L-60)" passes. Getting paid shows Set up payments, then the trust question, then "Saved" with trust YES, on firms that start with 0 settings rows.
+* "j_60 runs 23/23 from a firm with no settings row": `tests/journeys/j_60.ts` 23/23 on an isolated copy (:4440, started and stopped in the same command, web built from this branch). Its first step asserts 0 settings rows.
+* each rule has a pass and a fail in `tests/check_l60_payment_settings.ts` (12/12): Owner only, step-up, the firm wall, created once, idempotent, the audit line, the read, and trust turned on after set-up.
+* "the reviewer approves": pending (see Reviews).
+
+Stop after 3 tries on the same test, then ask the tech lead.
+
+Mutation: the Owner check removed -> check_l60_payment_settings fails "L-60 Owner fail" (see Checks for the run)
+Mutation: the step-up removed -> check_l60_payment_settings fails "L-60 step-up fail"
+Mutation: skipDuplicates removed -> check_l60_payment_settings fails "L-60 idempotent pass" (a second call is a 500)
+Mutation: the audit line written on every call -> check_l60_payment_settings fails "L-60 idempotent pass"
+
+**Checks** (exit 0 unless said; `run-suites.sh --changed` chose every suite because of the new feature file, so only the suites of the touched files ran here; the PR's own check runs the rest):
+* `run-suites.sh --only`, exit 0: `check_l60_payment_settings.ts` 12/0 · `check_fo7s2_card_browser.ts` 53/53 · `check_fo7s3a_p2_trust_browser.ts` 34/34 · `check_fo7s3a_payments_trust_browser.ts` 45/45 · `check_fo7c_card_payments.ts` 57/0 · `check_r160_deposit_prepare.ts` 52/0.
+* `j_60.ts` 23/23 on isolated :4440.
+* `typecheck.mjs`: no new type errors (api 15 known, web 0).
+* `graph.mjs --check` exit 0.
+* `count-any.mjs`: 413 = base.
+* eslint clean on the changed files.
+* `module-cards.py`: `tree` fails only on main's own `MODULE.cases.md` (41 lines on main too).
+
+**Reviews:** not yet run (screen-reviewer and screen-breaker next, on the head commit).
+
+**On the demo:** after merge, use a firm with no payment settings (the Sample firms have none until someone sets them up). Go to http://localhost:4400/money/settings/getting-paid as the Owner, click **Set up payments**, then answer the trust question **Yes**. Trust shows in the Money menu.
+
+**Cost:** US$0 (no model call, live AI off). **Context share:** this session ~45%.
+
+Duplicate check: searched BACKLOG*.md (no L-60 row, no other row creates `money_payment_settings`), open PRs (titles and the words "payment settings", "getting paid", PAYMENTS_NOT_SET_UP, L-60: none), main's code (`grep` for `moneyPaymentSettings.create|upsert|insert into money_payment_settings` in `api/src`: none; only tests and journeys insert it), qa/BUGS.md (none); none.
+
+Docs read: none (no new library API: Prisma `createMany({ skipDuplicates })`, NestJS controllers, zod and react-query are already used in this code base).
+
+Card: `client-money/MODULE.rows/L-60.md` and `features/MODULE.rows/L-60.md` add the entry points, tables and tests (P-712); no frozen line touched.
+
+Completes: R1.60
+
+**Questions** (for the tech lead; recommendation first):
+1. The FO-7s0 concept does not cover a firm with no settings row, so I wrote these words: section "Set up payments"; Owner: "Your firm's payment settings are not saved yet. Set them up first: then you can answer the trust question and connect card payments."; others: "Your firm's Owner has not set up payments yet."; saved: "Payment settings saved. You can now answer the trust question." Recommendation: keep them. They follow the API's own refusal, "Set up payments first". Please confirm or give the words.
+2. Step-up on the set-up: the brief says "as the trust set-up already requires", but on main `PUT …/trust/answer` asks for no step-up; only connecting card payments does. I added step-up to the set-up as the brief asked. Recommendation: keep it (Owner-only money settings); whether the trust answer itself should ask for step-up is a separate row.
+3. Should a new firm get its settings row at sign-up instead (the platform's firm creation)? Recommendation: no for now. The Owner's set-up keeps "who set it up" in the audit trail, and it is one button.
+
+Unconfirmed: no counsel (holding client money in trust).
+
+**Explainer**
+What changed: a firm's Owner can now set up the firm's payment settings with one button on Money › Getting paid, and then answer "Do you hold client money in a trust account?" there.
+Why: a new firm had no payment settings and nothing could create them, so the trust question and card payments were refused for every new firm (R1.60 failed the 7 Dec check by a person).
+What could break: nothing existing changes. Firms that already have settings see no new section. The trust question's refusal gains a link.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKotH678FM6Xfau1bv4R
