@@ -32,9 +32,12 @@ ALTER TABLE "plat_firm_deletion" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECU
 CREATE POLICY "pf12_firm" ON "plat_firm_deletion" USING ("firm_id" = platform_session_firm()) WITH CHECK ("firm_id" = platform_session_firm());
 CREATE TRIGGER "0_pf12_firm_first" BEFORE INSERT OR UPDATE ON "plat_firm_deletion" FOR EACH ROW EXECUTE FUNCTION platform_firm_first('firm_id');
 
--- Written once: no change and no delete, by any role (SA-2-21: the record is kept).
-CREATE FUNCTION plat_firm_deletion_final() RETURNS trigger LANGUAGE plpgsql AS $$
+-- Written once: no change, no delete and no truncate, by any role (SA-2-21: the record is kept).
+-- PF-12 (break B1's rule): the trigger function runs as xr_wall_reader (owns no table), search_path pinned.
+CREATE FUNCTION plat_firm_deletion_final() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   RAISE EXCEPTION 'plat_firm_deletion: a deletion record is written once and never changed or deleted';
 END $$;
+ALTER FUNCTION plat_firm_deletion_final() OWNER TO xr_wall_reader;
 CREATE TRIGGER "1_plat_firm_deletion_final" BEFORE UPDATE OR DELETE ON "plat_firm_deletion" FOR EACH ROW EXECUTE FUNCTION plat_firm_deletion_final();
+CREATE TRIGGER "2_plat_firm_deletion_no_truncate" BEFORE TRUNCATE ON "plat_firm_deletion" FOR EACH STATEMENT EXECUTE FUNCTION plat_firm_deletion_final();

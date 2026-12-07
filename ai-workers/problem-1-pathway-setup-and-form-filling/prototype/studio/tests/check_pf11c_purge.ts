@@ -233,8 +233,8 @@ try {
     ok("purge fail: no table gains a row of the firm (beyond its audit lines, the record and the hold this test placed)", grown.length === 0, grown);
     const afterB = countsOf(B);
     ok("firm B pass: firm B is untouched (live, no row fewer, its ledger whole, no record)", statusOf(B) !== "DELETED" && Object.keys(beforeB).every((t) => (afterB[t] ?? 0) >= beforeB[t]) && count(TEST_TABLE, B) === 3 && records(B) === 0);
-    ok("record fail: the deletion record cannot be changed or deleted (written once)",
-      sqlFails(`update plat_firm_deletion set backup_expires_at = backup_expires_at + interval '1 day', deleted_at = deleted_at + interval '1 day' where firm_id = '${A}'`, /written once/) && sqlFails(`delete from plat_firm_deletion where firm_id = '${A}'`, /written once/) && records(A) === 1);
+    ok("record fail: the deletion record cannot be changed, deleted or truncated (written once)",
+      sqlFails(`update plat_firm_deletion set backup_expires_at = backup_expires_at + interval '1 day', deleted_at = deleted_at + interval '1 day' where firm_id = '${A}'`, /written once/) && sqlFails(`delete from plat_firm_deletion where firm_id = '${A}'`, /written once/) && sqlFails(`truncate plat_firm_deletion`, /written once/) && records(A) === 1);
     ok("record fail: a record whose backup expiry is not deleted at + 35 days, or whose key is another firm's, is refused by the database",
       sqlFails(`insert into plat_firm_deletion (id, firm_id, deleted_at, archive_keys, modules_purged, purged, backup_expires_at) values (gen_random_uuid(), '${B}', now(), '{firms/${B}/closure-x.jsonl}', '{}', '{}', now() + interval '30 days')`, /plat_firm_deletion_facts/)
       && sqlFails(`insert into plat_firm_deletion (id, firm_id, deleted_at, archive_keys, modules_purged, purged, backup_expires_at) values (gen_random_uuid(), '${B}', now(), '{firms/${A}/closure-x.jsonl}', '{}', '{}', now() + interval '35 days')`, /plat_firm_deletion_facts/) && records(B) === 0);
