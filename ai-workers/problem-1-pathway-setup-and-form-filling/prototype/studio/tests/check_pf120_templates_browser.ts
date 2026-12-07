@@ -361,6 +361,10 @@ try {
 
   // ── K: keyboard only, and 1024 ──
   const pk = await fresh(1024, 800);
+  // PF120-K-FLAKE: CI's headless shell can draw a frame late; the old arrow-key handler moved focus on the next frame and
+  // took it back from the message mid-typing (merge batches 47711202618, 47720057278 saved "Hello {{ client_na"). Every
+  // frame here is 30 ms late, so focus work left to a frame fails this walk every time, on any machine.
+  await pk.addInitScript(() => { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (cb) => { setTimeout(() => raf(cb), 30); return 0; }; });
   await signIn(pk, PUB);
   await pk.goto(`${BASE}/system/templates?q=${RUN}`);
   await row(pk, K2).waitFor({ timeout: 30_000 });
@@ -388,7 +392,7 @@ try {
   const kSaved = await done(pk, new RegExp(C.saved.slice(0, 20)));
   const wa = (await open1(K1)).drafts.find((d) => d.channel === "WHATSAPP" && d.language === "en");
   ok("K pass: keyboard only: Tab to a template and Enter, the arrow key moves to the WhatsApp tab, type the message, Tab to Save draft and Enter: the WhatsApp draft is saved",
-    toLink && toTab && onWa && toBody && toSave && kSaved && wa?.body === "Hello {{ client_name }}, your booking is confirmed.", { toLink, toTab, onWa, toBody, toSave, kSaved, atSave });
+    toLink && toTab && onWa && toBody && toSave && kSaved && wa?.body === "Hello {{ client_name }}, your booking is confirmed.", { toLink, toTab, onWa, toBody, toSave, kSaved, atSave, waBody: wa?.body ?? null });
   await axe(pk, "the workspace at 1024");
   await shot(pk, "workspace-1024");
   await pk.context().close();
