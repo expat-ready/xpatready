@@ -37,6 +37,11 @@ export type MailMatchQuery = { firmId: string; addresses: readonly string[]; sub
 export const MailCandidate = z.strictObject({ record: MailRecord, rule: MailRuleName });
 export type MailCandidate = z.infer<typeof MailCandidate>;
 
+/** PF-19ms (challenge M3): who is asking to see records: the firm, the person and their permission keys. */
+export type MailViewer = { firmId: string; staffId: string; keys: readonly string[] };
+/** A record the viewer may open, with the words a screen shows for it ("Prospect · Client A (P-0001)"). */
+export type MailRecordLabel = { record: MailRecord; label: string };
+
 export interface MailMatcher {
   /** The record kinds this module owns (a link from Unmatched to one of them asks this matcher whether it exists). */
   readonly kinds: readonly string[];
@@ -47,6 +52,10 @@ export interface MailMatcher {
   /** Which of these records of its own kinds are still open, so an address learned for one files to it only while it is
    *  (AG-10-10 rule 3 "exactly one open case"; edge case "an address linked to a closed case only → Unmatched"). */
   open(firmId: string, records: readonly MailRecord[]): Promise<MailRecord[]>;
+  /** PF-19ms (challenge M3): which of these records of its own kinds the viewer may open, by the module's own read rule
+   *  (its show key and own-versus-all), each with its label, in the order given; any other is left out. Unmatched's
+   *  suggestions, its link and a record's email thread all ask this one call. */
+  visible(viewer: MailViewer, records: readonly MailRecord[]): Promise<MailRecordLabel[]>;
 }
 
 export interface MailMatchPort {
@@ -89,6 +98,16 @@ export class MailMatchRegistry implements MailMatchPort {
   }
   matchers(): MailMatcher[] { return [...this.byModule.values()]; }
   ownerOf(kind: string): MailMatcher | null { return [...this.byModule.values()].find((m) => m.kinds.includes(kind)) ?? null; }
+  /** PF-19ms: the records the viewer may open, each asked of the module that owns its kind, in the order given (a kind
+   *  no module owns is left out). */
+  async visible(viewer: MailViewer, records: readonly MailRecord[]): Promise<MailRecordLabel[]> {
+    const out = new Map<string, MailRecordLabel>();
+    for (const m of this.byModule.values()) {
+      const mine = records.filter((r) => m.kinds.includes(r.kind));
+      if (mine.length) for (const v of await m.visible(viewer, mine)) out.set(`${v.record.kind}:${v.record.id}`, v);
+    }
+    return records.map((r) => out.get(`${r.kind}:${r.id}`)).filter((v): v is MailRecordLabel => !!v);
+  }
 }
 
 /** A matcher for tests: answers from a fixed address book. */
@@ -98,5 +117,6 @@ export function fakeMailMatcher(kinds: readonly string[], book: Record<string, M
     async match(q) { return q.addresses.flatMap((a) => (book[a] ?? []).map((record) => ({ record, rule }))); },
     async exists(_f, r) { return Object.values(book).some((rs) => rs.some((x) => x.kind === r.kind && x.id === r.id)); },
     async open(_f, rs) { return rs.filter((r) => Object.values(book).some((xs) => xs.some((x) => x.kind === r.kind && x.id === r.id))); },
+    async visible(_v, rs) { return rs.filter((r) => Object.values(book).some((xs) => xs.some((x) => x.kind === r.kind && x.id === r.id))).map((record) => ({ record, label: `${record.kind} ${record.id.slice(0, 8)}` })); },
   };
 }
