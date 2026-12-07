@@ -5,14 +5,14 @@
 //   FP2 the gate's own refusals (FileStillChecking, FileRemovedUnsafe) carry the same two types, so both paths agree
 //   FP3 the preview link (POST /runtime/documents/:id/preview-link) of a file being checked answers 409 with the gate's
 //       type; once the scan job marks it CLEAN the link answers scan "CLEAN" (was always "NOT_SCANNED")
-//   FP4 a file the scan never saw (staff stored it on the case: no plat_file row) still answers "NOT_SCANNED", never a
+//   FP4 a file the scan never saw (stored by the multipart route: no plat_file row) still answers "NOT_SCANNED", never a
 //       CLEAN the gate did not say; a held file (the EICAR test string) answers 410 with the gate's held type
 // Synthetic Sample documents only; the local stand-in scanner (EICAR = infected). No model call, US$0, live AI off.
 //   zsh studio/tools/isolated.sh fileprob 4471 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh fileprob 4471 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_file_problems.ts 4471 xr_studio_fileprob
 import "reflect-metadata";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { EICAR } from "../../ports/scan.ts";
+import { EICAR } from "../ports/scan.ts";
 import { textPdf, upload } from "../acceptance/lib/fixtures.ts";
 import { FAMILY, OFFICER, call, main, ok, openCase, sql, untilClean } from "../acceptance/lib/m3.ts";
 import { S3FileLinks } from "../api/src/platform/files/s3-files.ts";
@@ -48,21 +48,29 @@ await main("FILE-PROBLEMS", "the scan gate's problem types on every path, and th
     catch { /* the setups exit 1 on their own known gaps; what this check needs is asked below */ }
   ok("FILE-PROBLEMS setup: the Visitor visa is released on this copy", !!vvOf());
   const c = await openCase(vvOf()!, FAMILY);
-  const A = c.subjects["Sample Client A"];
-  type Line = { id: string; state: string; version: number; documents: { id: string; current: boolean }[] };
-  const lines = async () => ((await call("GET", `/runtime/cases/${c.id}/checklist`, undefined, OFFICER)).body?.people as { subject: string; lines: Line[] }[]).find((p) => p.subject === A)!.lines;
-  const free = (await lines()).filter((l) => l.state === "not_requested");
-  ok("FILE-PROBLEMS setup: Client A has two document lines not yet requested", free.length >= 2, free.length);
-  const put = async (l: Line, file: Buffer, name: string) => {
-    const version = (await lines()).find((x) => x.id === l.id)!.version;
-    const r = await upload(PORT, `/runtime/checklist-lines/${l.id}/documents`, file, name, OFFICER, { version: String(version) });
-    const id = (await lines()).find((x) => x.id === l.id)!.documents.find((d) => d.current)?.id ?? "";
-    ok(`FILE-PROBLEMS setup: ${name} is stored on its line (the upload rail, so the scan sees it)`, !!id, r.status); return id;
+  // The scanned path is the platform's upload rail (tus, door STAFF; CS-D1u), behind the local staff sign-in.
+  const email = sql(`select email from platform_staff where actor_id = '${OFFICER}' limit 1`);
+  const signed = await fetch(`http://127.0.0.1:${PORT}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", email, secondStep: true }) });
+  const token = ((await signed.json().catch(() => ({}))) as { token?: string }).token ?? "";
+  ok("FILE-PROBLEMS setup: the case officer signs in to the upload rail (the copy runs PLATFORM_IDENTITY=local)", !!token, signed.status);
+  const UPLOADS = `http://127.0.0.1:${PORT}/api/platform/files/uploads`;
+  const b64 = (x: string) => Buffer.from(x).toString("base64");
+  const tus = (method: string, url: string, headers: Record<string, string>, body?: Buffer) =>
+    fetch(url, { method, headers: { authorization: `Bearer ${token}`, "tus-resumable": "1.0.0", ...headers }, ...(body ? { body } : {}) });
+  /** One file through the rail (create, then one PATCH), answering the case document it became. */
+  const put = async (file: Buffer, name: string, documentType: string) => {
+    const meta = { door: "STAFF", caseId: c.id, subjectId: c.caseSubject, documentType, filename: name, filetype: "application/pdf" };
+    const created = await tus("POST", UPLOADS, { "upload-length": String(file.length), "upload-metadata": Object.entries(meta).map(([k, v]) => `${k} ${b64(v)}`).join(",") });
+    const id = (created.headers.get("location") ?? "").split("/").pop() ?? "";
+    const done = created.status === 201 ? await tus("PATCH", `${UPLOADS}/${id}`, { "upload-offset": "0", "content-type": "application/offset+octet-stream" }, file) : null;
+    const doc = sql(`select id from case_document where file_name = '${name}' order by uploaded_at desc limit 1`);
+    ok(`FILE-PROBLEMS setup: ${name} goes up on the upload rail (201, 204) and is a case document`, created.status === 201 && done?.status === 204 && !!doc, { create: created.status, patch: done?.status, text: await done?.text() });
+    return doc;
   };
   const link = (doc: string) => call("POST", `/runtime/documents/${doc}/preview-link`, {}, OFFICER);
   const run = Date.now().toString(36);
 
-  const d1 = await put(free[0]!, Buffer.from(textPdf(["SYNTHETIC SPECIMEN - FILE-PROBLEMS clean file", run])), `fp-clean-${run}.pdf`);
+  const d1 = await put(Buffer.from(textPdf(["SYNTHETIC SPECIMEN - FILE-PROBLEMS clean file", run])), `fp-clean-${run}.pdf`, "letter_of_invitation");
   const r1 = await link(d1), state1 = sql(`select f.scan_state from plat_file f join case_document d on d.storage_key = f.key where d.id = '${d1}'`);
   // The scan job sweeps every minute: a file already CLEAN by now cannot show the 409 (said, not failed), as j_66 W1.
   ok("FILE-PROBLEMS FP3 pass: the preview link of a file being checked answers 409 with the gate's type file-still-checking", (r1.status === 409 && typeOf(r1.body) === CHECKING) || (state1 === "CLEAN" && r1.status === 200), { state1, status: r1.status, body: r1.body });
@@ -72,12 +80,12 @@ await main("FILE-PROBLEMS", "the scan gate's problem types on every path, and th
 
   const staff = await upload(PORT, `/runtime/cases/${c.id}/documents`, Buffer.from(textPdf(["SYNTHETIC SPECIMEN - FILE-PROBLEMS staff-stored file", run])), `fp-staff-${run}.pdf`, OFFICER, { subjectId: c.caseSubject, documentType: "letter_of_invitation" });
   const d2 = staff.body?.document?.id as string;
-  ok("FILE-PROBLEMS setup: a staff-stored file is on the case, with no scan record (no plat_file row)", staff.status === 201 && !!d2 && !sql(`select f.scan_state from plat_file f join case_document d on d.storage_key = f.key where d.id = '${d2}'`), staff.status);
+  ok("FILE-PROBLEMS setup: a file stored by the multipart route is on the case, with no scan record (no plat_file row)", staff.status === 201 && !!d2 && !sql(`select f.scan_state from plat_file f join case_document d on d.storage_key = f.key where d.id = '${d2}'`), staff.status);
   const r2 = await link(d2);
   ok("FILE-PROBLEMS FP4 fail: a file the scan never saw answers scan \"NOT_SCANNED\", never a CLEAN the gate did not say", r2.status === 200 && r2.body?.scan === "NOT_SCANNED", { status: r2.status, scan: r2.body?.scan });
 
   const eicar = Buffer.concat([Buffer.from(textPdf(["SYNTHETIC SPECIMEN - FILE-PROBLEMS infected test file", run])), Buffer.from(`\n%${EICAR}\n`)]);
-  const d3 = await put(free[1]!, eicar, `fp-held-${run}.pdf`);
+  const d3 = await put(eicar, `fp-held-${run}.pdf`, "letter_of_invitation");
   ok("FILE-PROBLEMS setup: the scan job holds the EICAR test file (QUARANTINED)", (await untilClean(d3, 150_000)) === "QUARANTINED");
   const r3 = await link(d3);
   ok("FILE-PROBLEMS FP4 pass: the preview link of a held file answers 410 with the gate's type file-removed-unsafe", r3.status === 410 && typeOf(r3.body) === HELD, { status: r3.status, body: r3.body });
