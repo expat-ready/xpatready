@@ -1,0 +1,30 @@
+{
+  "item": "R1.120",
+  "name": "120 Our global templates and system emails: catalogue, publish, 7-day notice, send test",
+  "pr": 5565,
+  "sha": "bc0cb3d2a28367c65b8eb1312487ea7985521479",
+  "run_id": "47726101903",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/47726101903",
+  "at": "2026-12-07T01:03:59.929Z",
+  "overall": "PASS",
+  "why": [],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_120.ts",
+      "result": "pass",
+      "exit": 0
+    },
+    {
+      "kind": "scan",
+      "name": "no key or secret value in the recording",
+      "result": "pass",
+      "exit": 0
+    }
+  ],
+  "video": "https://github.com/expat-ready/xpatready/actions/runs/47726101903/artifacts/16019039626",
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.120-bc0cb3d2a28367c65b8eb1312487ea7985521479.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
