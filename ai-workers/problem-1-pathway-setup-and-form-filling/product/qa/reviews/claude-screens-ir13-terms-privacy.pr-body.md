@@ -18,12 +18,13 @@ What could break: nothing reads the new pages; Pricing and Sign up gain one foot
 * Every legal sentence marked and Sample → L2 (every section of each page carries "Unconfirmed: no counsel"; the Sample notice says so).
 * `/terms` and `/privacy` → L3 (land on `/legal/terms`, `/legal/privacy`; not App.tsx routes; an unknown `/legal/x` shows no legal page).
 * A real footer linking them → L4 (on Pricing, Sign up and a legal page, its four links in order, each lands; a signed-in staff page has none).
+* A version recorded at another url, or a newer version whose text is not on the page → the page says so and names no version of its own (break F1) → the two `L1 fail (break F1)` lines.
 * L5: axe-core WCAG 2.2 A/AA no serious or critical on the three pages; no sideways scroll at 1440 and 375 px; no page error.
-Mutation: the `/legal/terms` route removed from `modules/platform/routes.tsx` -> `tests/check_ir13_legal_browser.ts` fails (run here on a rebuilt copy: exit 1, "the run stopped: locator.waitFor: Timeout" at the `/terms` landing; restored: 39/39).
+Mutation: the `/legal/terms` route removed from `modules/platform/routes.tsx` -> `tests/check_ir13_legal_browser.ts` fails (run here on a rebuilt copy: exit 1, "the run stopped: locator.waitFor: Timeout" at the `/terms` landing; restored: 39/39, 40/40 after round 1).
 
 ## Checks and results
-* `tsx studio/tests/check_ir13_legal_browser.ts 4613 xr_studio_screens_ir13` on an isolated copy (`isolated.sh screens_ir13 4613 start`): 39/39, exit 0.
-* `run-suites.sh --changed origin/main..HEAD` selects ALL (new files that `select-suites.mjs` cannot route: it reads `App.tsx`'s routes, not modules'); per `/next` §4 I ran the suites of the files I touched, each on its own isolated copy: `check_pf1_module_routes.ts` 28/28 (the module routes seam), `check_pf5s1_signup_browser.ts` 54/54 (Pricing and Sign up, `PLATFORM_IDENTITY=local`), each exit 0. The PR's GitHub check runs the rest.
+* `tsx studio/tests/check_ir13_legal_browser.ts 4613 xr_studio_screens_ir13` on an isolated copy (`isolated.sh screens_ir13 4613 start PLATFORM_IDENTITY=local`) at 91ec01da: 40/40, exit 0.
+* `run-suites.sh --changed origin/main..HEAD` selects ALL (new files that `select-suites.mjs` cannot route: it reads `App.tsx`'s routes, not modules'); per `/next` §4 I ran the suites of the files I touched, each on its own isolated copy: `check_pf1_module_routes.ts` 28/28 (the module routes seam), `check_pf5s1_signup_browser.ts` 54/54 (Pricing and Sign up, `PLATFORM_IDENTITY=local`; re-run at 91ec01da: 54/54), each exit 0. The PR's GitHub check runs the rest.
 * `npx tsc -p web --noEmit`: exit 0. `npx eslint` on the changed files: exit 0. `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = 413, exit 0. `module-cards.py pr`: exit 0.
 * Module cards: row in `web/src/components/MODULE.rows/IR-13.md` (the footer and the test). Card unchanged: web-shell (`web/src/MODULE.md`): the pages are added through the module seam its invariants describe.
 * Walk at 1440 px (P-352): Pricing → Start free trial → Sign up → each terms link (new tab) → the document → its footer → Pricing; the test walks the same path.
@@ -35,10 +36,22 @@ On the demo: http://localhost:4400/sign-up → any terms link; or http://localho
 Cost: US$0 (no model call, no Stripe call).
 
 ## Reviews
-Reviewer: pending (screen-reviewer on Opus and screen-breaker at the pushed head).
+Round 1 at 08280c263cbe7a55f8d9822df69d1562950cfa1f (`product/screens/IR-13/review.md`, `break-report.md`): reviewer Changes, breaker Changes.
+* I1 (a sentence said invited staff accept the terms; only the Owner does, PF-5t): fixed in ca3e2e91.
+* I2 (staff confidentiality and "written terms" claims nothing backs): fixed in ca3e2e91 (now "not settled yet").
+* N1 (the sign-up email's words), N2 (a footer check named for more than it proves): fixed in ca3e2e91.
+* F1 Major (a page named the current version without checking its recorded url, and put the old words under a new version's name): fixed in 91ec01da with the two `L1 fail (break F1)` test lines.
+* F3 (version line not announced), F4 (a long version name scrolled sideways), F8 (no footer on Check your email): fixed in 91ec01da.
+* F2 (the footer sits inside `<main>`, no footer landmark): reason, the footer may not enter `components/frame.tsx` now (IR-3 #5593); question 1.
+* F5 (tab says "ExpatReady" here, "Expat Ready" on Pricing): reason, `APP_NAME` is "ExpatReady"; Pricing's tab is IR-9 #5590's plain-words fix.
+* F6 (the row says the marks go "in Details"): reason, each section carries its own mark, which covers every sentence; question 2.
+* F7 (`/legal/x` shows the app's staff "No such page"): Pre-existing, the app's catch-all.
+Round 2 (diff-only from 08280c26) at 91ec01da: pending.
 
 ## Questions (also as 'Question for the tech lead' PR comments)
-1. **Question for the tech lead: once IR-3 and IR-1 merge, should the footer move into `Frame` (every public page, including Sign in and the invitation pages) instead of each page placing it?** Recommendation: yes, as a small follow-up after the shell order (IR-3, IR-1, IR-2a), so this PR touches neither `frame.tsx` nor `App.tsx` now.
+1. **Question for the tech lead: once IR-3 and IR-1 merge, should the footer move into `Frame` (every public page, including Sign in and the invitation pages) instead of each page placing it?** Recommendation: yes, as a small follow-up after the shell order (IR-3, IR-1, IR-2a), so this PR touches neither `frame.tsx` nor `App.tsx` now. It would also add the footer to Sign in, `/sign-up/verify`, `/sign-up/invited` and `/invitation` (reviewer's question 1) and give it the footer landmark (breaker F2).
+2. **Question for the tech lead: the row says every legal sentence is marked "in Details"; the build marks each section (and the intro) with "Unconfirmed: no counsel" in the text and puts a "Sample wording" notice at the top. Is that what was meant?** Recommendation: keep it; each mark sits beside the sentences it covers.
+3. **Question for the tech lead: only a version's name and url are stored, not its text; the page's words are tied to version `sample-2026-11-15` in code (`writtenFor`), and a newer version says its text is not here yet. Should a later row store the text with each version?** Recommendation: yes, before any real (counsel-reviewed) terms are published; it needs a migration, so not in an IR row.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
