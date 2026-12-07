@@ -185,6 +185,11 @@ try {
     const r = await fetch(`http://localhost:${PORT}/api${path}`, { method, headers: { "x-actor": actor, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: r.status, body: await r.json().catch(() => null) };
   };
+  // IR-2c (Lead 44 on #5580): a firm's first reset also writes the Sample firm's demo front office through the front
+  // office's own services, once, with their usual lines (as its Owner; tests/check_ir2c_demo_front_office.ts). A reset
+  // here first writes it, so DW3 below holds for every reset after that one: nothing but the reset's own bypass lines.
+  const first = await call("POST", "/demo/reset", { confirm: "RESET" });
+  if (first.status >= 300) { ok("AUD-1a setup: a first reset writes the demo front office (IR-2c)", false, first.body); throw new Error("setup"); }
   const L = await call("POST", "/demo/load", {});
   if (L.status >= 300) { ok("AUD-1a setup: the sample loads on the copy", false, L.body); throw new Error("setup"); }
   const P_WS = sql(COPY, `insert into workspace (id, key, label) values (gen_random_uuid(), 'platform-audit', 'Platform audit lines (firm staff, roles, settings; never reset)') on conflict (key) do update set label = excluded.label returning id`);

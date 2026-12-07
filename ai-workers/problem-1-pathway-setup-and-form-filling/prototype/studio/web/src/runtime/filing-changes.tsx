@@ -27,6 +27,8 @@ type Change = { kind: string; subject: string; other: string | null; reason: str
 const cad = (c: number) => `CAD ${(c / 100).toFixed(c % 100 ? 2 : 0)}`;
 const day = (at: string) => new Date(at).toLocaleDateString("en-CA", { day: "numeric", month: "short" });
 const STATUS: Record<string, string> = { not_started: "Not started", ready_to_file: "Ready to file", submitted: "Submitted" };
+/** IR-5: said once for the whole table (it was repeated on every row with the principal's number). */
+const RECORDED_NOTE = "This case has an application recorded as submitted to IRCC, so its people and filings are not changed here. Taking back a submitted application is done in the case's lifecycle.";
 const ROLE_TIP = "The principal applicant carries the family's capped fees and signs for a minor child. Change it with Make principal.";
 /** A24-3 (P-492, design case-structure-a24 §5.1, CS-4, CS-10): IRCC's principal applicant is per application (S12). */
 const APPLICANT_TIP = "Each application has its own principal applicant: the person it is filed for. A family member on someone else's application is not its principal applicant.";
@@ -57,8 +59,9 @@ export function PeopleAndFilings({ caseId, people, canAdd, onAdd, roleOf, nameOf
     f.applicants.length ? { f, notApplicant: false } : { f: filings.find((x) => x !== f && x.group === f.group && x.applicants.length > 0), notApplicant: true };
   /** On someone else's filing (C11.12: on the principal's application, applying or declared only). */
   const onFiling = (s: string) => { const f = filings.find((x) => ownerOf(x) !== s && x.applicants.some((a) => a.subject === s)); return f ? { f, mode: f.applicants.find((a) => a.subject === s)!.mode, owner: applicantOf(f) ?? "the principal" } : null; };
-  const recordedFiling = filings.find((f) => f.status.toLowerCase() === "submitted" || !!f.record), recorded = !!recordedFiling;
-  const recordedWords = recordedFiling?.record?.submitted_on ? `Recorded as submitted to IRCC on ${recordedFiling.record.submitted_on}${recordedFiling.record.application_number ? ` (${recordedFiling.record.application_number})` : ""}: no person or filing of this case changes here. Taking back a submitted application is done in the case's lifecycle (not built here).` : "Recorded as submitted: no person or filing of this case changes here. Taking back a submitted application is done in the case's lifecycle (not built here)."; 
+  // IR-5 (investor-ready audit fix 5; QA-430): once any filing of the case is recorded, nothing on this table changes (the
+  // server's BR-7). That is said once, above the table; each row shows its own filing's status and record.
+  const recorded = filings.some((f) => f.status.toLowerCase() === "submitted" || !!f.record);
   const lastRemoval = (s: string) => hist.data?.changes.find((c) => c.subject === s && (c.kind === "remove_filing" || c.kind === "travelling_flag"));
   const lastSwap = hist.data?.changes.find((c) => c.kind === "make_principal");
   const shown = people.filter((p) => p.role !== "case");
@@ -72,6 +75,7 @@ export function PeopleAndFilings({ caseId, people, canAdd, onAdd, roleOf, nameOf
       </header>
       {last ? <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2 text-sm" role="status" data-change-done>{last.words}
         <Button size="sm" variant="ghost" onClick={() => setOpen({ ...last.undo, reason: `Undo: ${last.reason}`.slice(0, 500) })} data-undo><Undo2 aria-hidden />Undo</Button></div> : null}
+      {recorded ? <p className="border-b border-border px-4 py-2 text-xs text-text-muted" data-recorded-note>{RECORDED_NOTE}</p> : null}
       {prep.isLoading ? <div className="space-y-2 p-4"><Skeleton className="h-6 w-full" /><Skeleton className="h-6 w-full" /></div> : (
         // A24-3 (375 px): `relative` keeps the sr-only "Actions" heading (absolutely placed) inside this scroll box, so a
         // wider table scrolls here and never widens the page.
@@ -93,9 +97,8 @@ export function PeopleAndFilings({ caseId, people, canAdd, onAdd, roleOf, nameOf
                       {removal ? <div className="text-xs text-text-muted [overflow-wrap:anywhere]" data-change-reason>{removal.reason ? `Removed ${day(removal.at)} by ${nameOf(removal.by)}: “${removal.reason}”` : `Marked not travelling ${day(removal.at)} by ${nameOf(removal.by)}`}</div> : null}</td>
                     <td className="px-2 py-2 [overflow-wrap:anywhere]" data-filing-principal={pa?.f ? ownerOf(pa.f) ?? "" : ""}>{pa?.f ? applicantOf(pa.f) ?? "—" : <span className="text-text-muted">—</span>}
                       {pa?.notApplicant ? <div className="text-xs text-text-muted" data-not-applicant>{p.label} is not an applicant</div> : null}</td>
-                    <td className="px-2 py-2">{(f ?? on?.f) ? <Pill>{(({ status }) => STATUS[status.toLowerCase()] ?? status.toLowerCase().replace(/_/g, " "))((f ?? on?.f)!)}</Pill> : "—"}</td>
-                    <td className="px-4 py-2 text-right">{recorded ? <span className="block max-w-xs text-left text-xs text-text-muted" data-recorded-note>{recordedWords}</span>
-                      : p.co_files ? null : <RowMenu p={p} onPick={(kind) => setOpen({ kind, subject: p.subject_id })} />}</td>
+                    <td className="px-2 py-2" data-person-status>{(f ?? on?.f) ? <FilingStatus f={(f ?? on?.f)!} /> : "—"}</td>
+                    <td className="px-4 py-2 text-right">{recorded || p.co_files ? null : <RowMenu p={p} onPick={(kind) => setOpen({ kind, subject: p.subject_id })} />}</td>
                   </tr>);
               })}
             </tbody>
@@ -104,6 +107,18 @@ export function PeopleAndFilings({ caseId, people, canAdd, onAdd, roleOf, nameOf
       {open ? <ChangeDialog caseId={caseId} kind={open.kind} subject={open.subject} initialReason={open.reason} close={() => { const s = open.subject; setOpen(null); focusRow(s); }} done={(r, reason) => { const s = open.subject; setLast({ words: r.words, undo: r.undo, reason }); setOpen(null); focusRow(s); }} /> : null}
     </section>
   );
+}
+
+/** IR-5 (QA-430): a person's own filing (or the application they are on): its status, and once recorded, its own date and
+ *  IRCC number, never another filing's. */
+export const filingStatusOf = (f: Pick<Filing, "status" | "record">): { label: string; record: string | null } => ({
+  label: f.record ? STATUS.submitted : STATUS[f.status.toLowerCase()] ?? f.status.toLowerCase().replace(/_/g, " "),
+  record: f.record?.submitted_on ? `To IRCC on ${f.record.submitted_on}${f.record.application_number ? ` · ${f.record.application_number}` : ""}` : null,
+});
+
+function FilingStatus({ f }: { f: Filing }) {
+  const s = filingStatusOf(f);
+  return <><Pill>{s.label}</Pill>{s.record ? <div className="mt-0.5 whitespace-nowrap text-xs text-text-muted" data-filing-record>{s.record}</div> : null}</>;
 }
 
 function RowMenu({ p, onPick }: { p: CasePerson; onPick: (k: Kind) => void }) {

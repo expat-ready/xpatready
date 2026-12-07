@@ -168,7 +168,13 @@ try {
   ok("PF-11 DW5 fail: with a small cap the job stops FAILED \"too large for one download\" before storing anything", sql(`select state || '|' || failed_reason from platform_firm_export where id = '${op2}'`) === "FAILED|too large for one download" && await files.get(FIRM_A, `firm-export/${op2}/1.zip`) === null);
 
   // ------------------------------------------------------------------------------------------ DW6: no other firm, the read
-  const firmCols = names.filter((n) => n.endsWith(".csv")).map((n) => { const [head, ...body] = csv(n).split("\r\n").filter(Boolean); const i = head.split(",").indexOf("firm_id"); return { n, ids: i < 0 ? [] : body.map((l) => l.split(",")[i]) }; });
+  // A quote-aware read (PF-11x-p2: the audit trail's JSON cells hold commas, quotes and line breaks).
+  const rowsOf = (t: string) => { const out: string[][] = []; let row: string[] = [], cell = "", q = false;
+    for (let i = 0; i < t.length; i++) { const ch = t[i];
+      if (q) { if (ch === '"' && t[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch; }
+      else if (ch === '"') q = true; else if (ch === ",") { row.push(cell); cell = ""; } else if (ch === "\r" && t[i + 1] === "\n") { row.push(cell); out.push(row); row = []; cell = ""; i++; } else cell += ch; }
+    return out; };
+  const firmCols = names.filter((n) => n.endsWith(".csv")).map((n) => { const [head, ...body] = rowsOf(csv(n)); const i = head.indexOf("firm_id"); return { n, ids: i < 0 ? [] : body.map((r) => r[i]) }; });
   ok("PF-11 DW6 pass: every section with a firm_id holds firm A's only, and firm B's staff and email are absent", firmCols.filter((c) => c.ids.length).length >= 4 && firmCols.every((c) => c.ids.every((id) => id === FIRM_A)) && !Object.values(zip.files).some((f) => !f.dir && /sample-solo\.example\.com/.test(f.asText())), firmCols);
   const pg = new PgFirmExport(nestDb());
   pg.register("peek", async () => ({ module: "peek", sections: [{ key: "staff", title: "Staff", columns: [{ key: "firm_id", kind: "text" }], rows: (await withFirm(FIRM_B, () => (nestDb() as any).platformStaff.findMany())).map((s: any) => [s.firmId]) }] }));
@@ -265,7 +271,7 @@ try {
   ok("PF-11 DW9 fail: an exporter call run as firm B for firm A reads none of A's rows (the walls and the firm filter)", direct.sections.every((x) => x.rows.length === 0) && (direct.files ?? []).every((f) => f.key !== fA.key), direct.sections.filter((x) => x.rows.length).map((x) => x.key));
   const { Prisma: P } = await import("@prisma/client");
   const schemaFo = (P.dmmf.datamodel.models as readonly { name: string; dbName: string | null }[]).filter((m) => (m.dbName ?? "").startsWith("fo_")).map((m) => m.name).sort();
-  const covered = [...FO_TABLES.map((t) => t[2]), ...FO_LEFT_OUT].sort();
+  const covered = [...FO_TABLES.map((t) => t[2]), ...Object.keys(FO_LEFT_OUT)].sort();
   ok("PF-11 DW9 fail (review Major 3): every fo_ table in the schema is a section or named as left out (a new fo_ table fails this until it is placed)", JSON.stringify(schemaFo) === JSON.stringify(covered), schemaFo.filter((m) => !covered.includes(m)));
   const signerHead = foCsv("front-office/signers.csv").split("\r\n")[0].split(",");
   ok("PF-11 DW9 fail (review Major 2): a signer's one-time code and session sha256 are not in the zip; the stored files' sha256 are", !signerHead.includes("code_sha256") && !signerHead.includes("session_sha256") && foCsv("front-office/signing-documents.csv").split("\r\n")[0].split(",").includes("sha256"), signerHead);
