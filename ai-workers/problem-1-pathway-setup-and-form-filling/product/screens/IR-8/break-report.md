@@ -47,3 +47,38 @@ Scope: what concept §6 and the tech lead's conditions list (the two routes, `pr
 * **Keyboard:** Tab reaches Check again, See which, Verify now, the activity log link and the export link, in that order. Enter runs Verify and opens See which. After a 429 the button is disabled and the reason is shown.
 * **Links:** a Case Officer gets no links and no "See which". Signed out, `/platform/trust` shows the sign-in page.
 * **Claims check:** a planted Proven on a Partial row (R1.1) fails it; the real file passes 10/10.
+
+## Round 2 (diff 1893cca43a..b9755af281)
+Re-attacked only the diff, on :4498 restarted on b9755af281. As in round 1, I planted two firms of my own (`brk-a`, `brk-b`) with an Owner and a Case Officer each, and took short superuser locks on the copy: `plat_task` for 4-6 s and `audit_event` for 3-6.5 s. **All of it is removed.** I checked that 0 firm rows remain in any firm table, that no lock is held and that no `xr_app` connection is left idle in a transaction. Scripts: `/tmp/claude-0/s/181918391897/scratchpad/r2.mjs`, `r3.mjs`, `r4.mjs`, and `studio/var/brk/b3.ts`.
+
+**R2-1 Minor. The m-2 fix does nothing in the browser: the page never receives `last`.**
+* **Steps:** brk-b's Owner presses Verify (no-break, 2 lines). Within 60 s, brk-b's Case Officer opens /platform/trust and clicks Verify now.
+* **API:** answers 429 TOO_SOON with `"last":{"result":"no-break","linesRead":2,…}`.
+* **Page:** still shows "Re-check your firm's own chain from its first line." No result appears (screenshot `/tmp/claude-0/s/181918391897/scratchpad/r2-toosoon-last.png`).
+* **Cause:** `staffApi` builds `e.problem` with `problemOf` (`web/src/modules/front-office/sales/contract.ts:6-13`), which copies only fields it knows by name. It drops `last`, and also `retryAfter`. So `trust-page.tsx:54` always reads `p.last === undefined`.
+* **Also:** `trust-page.tsx:56` always falls back to 60 s. The button stays disabled for 60 s while the text says "You can check again in 31 seconds".
+* **Expected:** the firm's last answer is shown, and the button waits only as long as the server says.
+* **Why no test caught it:** `check_ir8_trust.ts` checks `last` only at the API, and the browser check never covers it.
+
+**R2-2 Minor. `last` can be an old answer presented as the new one.**
+* **Steps:** more than 60 s after brk-b's last run, brk-b's Owner presses Verify while `audit_event` is locked, so the run is in progress. 0.5 s later the Case Officer presses Verify.
+* **Actual:** 429 "Your firm's chain was checked 0 seconds ago" together with `last.checkedAt` 02:23:11, from the run before, 76 s earlier. The run in progress finished at 02:24:27, and nobody but the Owner saw it.
+* **Cause:** `service.ts:89-96`. `lastVerify` is written only when a run finishes, and the TOO_SOON answer returns whatever it holds, even if that answer is from an earlier window.
+* **Expected:** return `last` only when it belongs to the current window, or say "a check is running".
+* **Why Minor:** the answer carries its own time. The page shows only the time of day, not the date (`contract.ts` `time()`), and today R2-1 hides it entirely.
+
+**R2-3 Minor (rest of m-4, not fixed).** When only the probe fails (a 2 s lock on `plat_task`), the whole of `/live` answers 500. The Region and Sign-in boxes then say "We couldn't run the live check just now" too, although neither depends on the probe (`service.ts:56` and `:67`). The new words themselves are honest.
+
+**Held in round 2**
+* **I-1 single-flight:**
+  * 30 parallel live reads after the cache expired gave 1 answer with `cached:false` and 1 `readAt`; the rest shared it.
+  * Under a 6 s `plat_task` lock, 20 parallel reads used **one** `xr_app` connection (`active:Lock`). All answered 500 at about 2.1 s.
+  * The in-flight map cleared after the failure: a retry during the lock ran a new probe and failed at 2.0 s. The first read after the lock was released answered 200, `probe.ok: true`.
+  * No connection was left idle in a transaction or locked. A failed shared read did not poison later reads.
+* **Verify:**
+  * With `audit_event` locked, Verify answered 200 "stopped", 0 lines, after 5.08 s, with no connection left open.
+  * While it ran, the same firm got TOO_SOON and another firm got BUSY (m-1, unchanged as stated).
+* **`last` stays within its firm:** brk-a's answers carried brk-a's `last` ("stopped") and brk-b's carried brk-b's ("no-break"). Neither firm ever received the other's.
+* **Failed state on the page:** shows the new words, and "Check again" recovers to "Wall holds".
+* **Probe transaction:** each probe read runs in a read-only transaction with `set local statement_timeout`, and its scope is still opened with no firm id taken from outside.
+* **Comments:** the `/pricing` and `/trust` route comments are back in their right places.

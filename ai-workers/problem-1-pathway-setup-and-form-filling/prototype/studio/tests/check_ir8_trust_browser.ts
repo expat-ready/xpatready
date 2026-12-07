@@ -103,6 +103,26 @@ try {
   ok("C: the live read failing says the check did not answer (claiming nothing about the walls, break m-4) and shows no number", (await s.locator("[data-trust-live-failed]").textContent())?.includes("couldn't run the live check") && !((await s.locator("[data-trust-live-failed]").textContent()) ?? "").includes("still on") && (await s.locator("[data-trust-walled]").count()) === 0);
   await shot(s, "C-live-failed");
   await s.unroute("**/api/platform/trust/live");
+  // Break R2-3: only the walls read failing (walls: null) fails only the walls box; region and sign-in still answer.
+  const real = (await api(tR, "GET", "/platform/trust/live")).body;
+  /** Stands in the live answer: `first` for the first read after this call, `then` (default: the same) for every later one. */
+  const liveAs = async (first: unknown, then: unknown = first) => { let n = 0; await s.unroute("**/api/platform/trust/live").catch(() => undefined); await s.route("**/api/platform/trust/live", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(n++ === 0 ? first : then) })); };
+  await liveAs({ ...real, walls: null }); await s.reload(); await s.locator("[data-trust-live-failed]").waitFor();
+  ok("C (break R2-3): the walls read alone failing fails the walls box only; the region and sign-in boxes still answer",
+    (await s.locator("[data-trust-live-failed]").count()) === 1 && (await s.locator("[data-trust-region]").count()) === 1 && (await s.locator("[data-trust-signed-in]").count()) === 1);
+  // Break m-2, R2-1: Verify's last answer and wait come with the live read, so a reload shows them.
+  const lastAt = new Date(Date.now() - 40_000).toISOString();
+  await liveAs({ ...real, verify: { last: { result: "no-break", linesRead: 3738, checkedAt: lastAt }, retryAfter: 20, running: false } }); await s.reload();
+  await s.locator('[data-trust-verify-result="no-break"]').waitFor();
+  ok("C (break m-2, R2-1): after a reload the firm's last answer shows, and the button waits the server's seconds with its reason",
+    ((await s.locator('[data-trust-verify-result="no-break"]').textContent()) ?? "").includes("No break found in 3,738 lines read") && await s.locator("[data-trust-verify]").isDisabled()
+      && /check again in (19|20) seconds/.test((await s.locator("[data-trust-verify-wait]").textContent()) ?? ""));
+  await shot(s, "C-too-soon");
+  await liveAs({ ...real, verify: { last: null, retryAfter: 55, running: true } }); await s.reload();
+  await s.locator("[data-trust-verify-wait]").waitFor();
+  ok("C (break R2-2): while the firm's own run is going the page says so, with no older answer shown as this one",
+    ((await s.locator("[data-trust-verify-wait]").textContent()) ?? "").includes("being checked now") && (await s.locator('[data-trust-verify-result=""]').count()) === 1);
+  await liveAs(real);
   const verifyAs = async (body: unknown, status = 200) => {
     await s.unroute("**/api/platform/trust/verify-chain").catch(() => undefined);
     await s.route("**/api/platform/trust/verify-chain", (r) => r.fulfill({ status, contentType: status === 200 ? "application/json" : "application/problem+json", body: JSON.stringify(body) }));
@@ -116,10 +136,11 @@ try {
   await verifyAs({ result: "stopped", linesRead: 50000, checkedAt: new Date().toISOString() });
   await s.locator('[data-trust-verify-result="stopped"]').waitFor();
   ok("C: stopped at the deadline says how many lines and that the platform's check covers the rest", ((await s.locator('[data-trust-verify-result="stopped"]').textContent()) ?? "").includes("Stopped after 50,000 lines"));
+  // A press refused 429 re-reads the live state (the live answer, stood in, says 20 s and the last answer).
+  await liveAs(real, { ...real, verify: { last: { result: "stopped", linesRead: 50000, checkedAt: lastAt }, retryAfter: 20, running: false } });
   await verifyAs({ title: "Checked a moment ago", status: 429, code: "TOO_SOON", retryAfter: 20, detail: "Your firm's chain was checked 40 seconds ago. You can check again in 20 seconds." }, 429);
-  await s.locator("[data-trust-verify-wait]").waitFor();
-  ok("C: too soon shows the server's words and disables the button", ((await s.locator("[data-trust-verify-wait]").textContent()) ?? "").includes("check again in 20 seconds") && await s.locator("[data-trust-verify]").isDisabled());
-  await shot(s, "C-too-soon");
+  await s.waitForFunction(() => document.querySelector("[data-trust-verify-wait]")?.textContent?.includes("seconds"));
+  ok("C: a press refused as too soon re-reads the state: the wait in seconds, the button disabled", /check again in (19|20) seconds/.test((await s.locator("[data-trust-verify-wait]").textContent()) ?? "") && await s.locator("[data-trust-verify]").isDisabled());
 
   // ------------------------------------------------------------------------------------ B: public /trust
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: "reduce" });

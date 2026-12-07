@@ -143,6 +143,15 @@ try {
   ok("BR-4 / break I-1 fail: with a sampled table locked, the probe is stopped by its statement time-out well before the lock ends (no connection held for long)", stoppedProbe && probeMs < 2000, { stoppedProbe, probeMs });
   await released;
   ok("BR-4 / break I-1 pass: with the lock gone the same probe reads and holds", (await probeWalls(db, 200)).ok === true);
+  // Break R2-3: the walls read failing (the probe stopped by its time-out) fails the walls box only.
+  later(PROBE_EVERY_MS + 1);
+  const { released: again } = await lockFor("plat_task", 3500);
+  const partial = await call(base, "/api/platform/trust/live", tR);
+  await again;
+  ok("break R2-3 fail side: with the probe stopped, the walls answer is null (not cached) while region, sign-in and Verify's state still answer (200)",
+    partial.status === 200 && partial.body.walls === null && partial.body.region?.service === "ca-central-1" && typeof partial.body.signIn?.signedInLast7Days === "number" && partial.body.verify?.retryAfter === 0, partial.body);
+  const after = await call(base, "/api/platform/trust/live", tR);
+  ok("break R2-3 pass: the next read, lock gone, reads the walls again (a failure is never cached)", after.status === 200 && after.body.walls?.probe?.ok === true && after.body.walls.cached === false, after.body?.walls);
   await db.$disconnect();
 
   // Break I-1: one live read per firm at a time; 30 requests at once share it.
@@ -186,12 +195,21 @@ try {
   const v1 = await call(base, "/api/platform/trust/verify-chain", tF, "POST");
   ok("BR-6 pass: Verify now on an untouched chain → no-break, every line read", v1.status === 200 && v1.body.result === "no-break" && v1.body.linesRead === lines, { v1, lines });
   const v2 = await call(base, "/api/platform/trust/verify-chain", tFr, "POST");
-ok("BR-6 fail (bound): a second Verify for the same firm within 60 s → 429 TOO_SOON with retryAfter, and the firm's last answer again (break m-2)", v2.status === 429 && v2.body.code === "TOO_SOON" && v2.body.retryAfter > 0 && v2.body.retryAfter <= 60 && v2.body.last?.result === "no-break" && v2.body.last?.linesRead === lines, v2);
+ok("BR-6 fail (bound): a second Verify for the same firm within 60 s → 429 TOO_SOON with retryAfter", v2.status === 429 && v2.body.code === "TOO_SOON" && v2.body.retryAfter > 0 && v2.body.retryAfter <= 60, v2);
+  const st = (await call(base, "/api/platform/trust/live", tFr)).body?.verify, other = (await call(base, "/api/platform/trust/live", tS)).body?.verify;
+  ok("break m-2, R2-1 pass: the live read carries the firm's last Verify answer and the seconds to wait, for any of its staff (a reload or a colleague sees it)",
+    st?.last?.result === "no-break" && st.last.linesRead === lines && st.retryAfter > 0 && st.retryAfter <= 60 && st.running === false, st);
+  ok("break m-2 fail side: another firm's live read never carries this firm's answer", other?.last === null && other?.retryAfter === 0, other);
   later(VERIFY_EVERY_MS + 1);
-  (svc as unknown as { verifying: boolean }).verifying = true;
+  const seam = svc as unknown as { verifyingFirm: string | null };
+  seam.verifyingFirm = S.firmId;
   const busy = await call(base, "/api/platform/trust/verify-chain", tF, "POST");
-  (svc as unknown as { verifying: boolean }).verifying = false;
-  ok("BR-6 fail (bound): while another Verify runs on this task → 429 BUSY", busy.status === 429 && busy.body.code === "BUSY", busy);
+  seam.verifyingFirm = F;
+  const running = await call(base, "/api/platform/trust/verify-chain", tFr, "POST"), runningState = (await call(base, "/api/platform/trust/live", tF)).body?.verify;
+  seam.verifyingFirm = null;
+  ok("BR-6 fail (bound): while another firm's Verify runs on this task → 429 BUSY", busy.status === 429 && busy.body.code === "BUSY", busy);
+  ok("break R2-2: while the firm's own Verify runs → 429 RUNNING (never an older answer as this one), and the live read says running",
+    running.status === 429 && running.body.code === "RUNNING" && !("last" in running.body) && runningState?.running === true, { running, runningState });
   const seq2 = sql(`select id from audit_event where chain_key = '${F}' and seq = 2`);
   sql(`set session_replication_role = replica; update audit_event set summary = 'IR-8 altered line' where id = '${seq2}'`);
   const v3 = await call(base, "/api/platform/trust/verify-chain", tF, "POST");
@@ -211,9 +229,9 @@ ok("BR-6 fail (bound): a second Verify for the same firm within 60 s → 429 TOO
   const v6 = await call(base, "/api/platform/trust/verify-chain", tF, "POST");
   ok("BR-6 pass (statement time-out): unlocked, the same short time-out reads the whole chain", v6.status === 200 && v6.body.result === "mismatch" && v6.body.fromSeq === 2, v6);
   const vs = await call(base, "/api/platform/trust/verify-chain", tR, "POST");
-  const chainSql = readFileSync(join(MIG, readdirSync(MIG).find((d) => d.endsWith("_audit__aud1c_hash_chain"))!, "migration.sql"), "utf8");
-  const inMigration = /f\."key" IN \(([^)]*)\)/.exec(chainSql.slice(chainSql.indexOf("CREATE FUNCTION aud_event_chain_key")))?.[1].match(/'([^']+)'/g)?.map((k) => k.slice(1, -1)).sort();
-  ok("BR-6 (reviewer N2): the Sample firms the page names are exactly those the chain-key migration puts on the demo's chain", JSON.stringify(inMigration) === JSON.stringify([...SAMPLE_CHAIN_FIRMS].sort()), { inMigration, SAMPLE_CHAIN_FIRMS });
+  const chainFn = sql(`select pg_get_functiondef('aud_event_chain_key(uuid, uuid, jsonb)'::regprocedure)`);   // the function the database runs (reviewer R2-N1)
+  const inMigration = /f\."key" IN \(([^)]*)\)/i.exec(chainFn)?.[1].match(/'([^']+)'/g)?.map((k) => k.slice(1, -1)).sort();
+  ok("BR-6 (reviewer N2, R2-N1): the Sample firms the page names are exactly those the database's chain-key function puts on the demo's chain", JSON.stringify(inMigration) === JSON.stringify([...SAMPLE_CHAIN_FIRMS].sort()), { inMigration, SAMPLE_CHAIN_FIRMS });
   ok("BR-6 (Sample): a Sample firm gets the Sample-chain answer, nothing read", vs.status === 200 && vs.body.result === "sample" && vs.body.linesRead === 0, vs);
   const writes = Number(sql(`select count(*) from audit_event where chain_key = '${F}'`));
   ok("BR-6: Verify writes nothing (the chain keeps its length)", writes === lines, { writes, lines });

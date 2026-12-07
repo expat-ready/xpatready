@@ -24,9 +24,9 @@ function Evidence({ card, link }: { card: ClaimCard; link?: React.ReactNode }) {
 function WallsProof({ live, failed, onAgain, busy }: { live?: Live; failed: boolean; onAgain: () => void; busy: boolean }) {
   const [open, setOpen] = React.useState(false);
   const again = <Button variant="outline" size="sm" busy={busy} onClick={onAgain} data-trust-walls-again>Check again</Button>;
-  if (failed) return <Proof label="Live check"><p role="status" data-trust-live-failed>{WORDS.liveFailed}</p><div className="mt-2">{again}</div></Proof>;
+  if (failed || live?.walls === null) return <Proof label="Live check"><p role="status" data-trust-live-failed>{WORDS.liveFailed}</p><div className="mt-2">{again}</div></Proof>;
   if (!live) return <Proof label="Live check"><Skeleton /></Proof>;
-  const w = live.walls, total = w.stillToWall.reduce((a, p) => a + p.count, 0);
+  const w = live.walls!, total = w.stillToWall.reduce((a, p) => a + p.count, 0);
   return (
     <Proof label="Live check">
       <p><b>Live check</b> (read {w.cached ? "a moment ago" : "just now"}, <time dateTime={w.probe.readAt}>{time(w.probe.readAt)}</time>): <span data-trust-walled>{WORDS.walledLine(w)}</span></p>
@@ -41,21 +41,22 @@ function WallsProof({ live, failed, onAgain, busy }: { live?: Live; failed: bool
   );
 }
 
-function VerifyProof() {
-  const [result, setResult] = React.useState<Verify | null>(null);
-  const [wait, setWait] = React.useState<{ text: string; until: number } | null>(null);
-  const [, tick] = React.useState(0);
-  React.useEffect(() => { if (!wait) return; const t = setInterval(() => { if (Date.now() >= wait.until) setWait(null); else tick((x) => x + 1); }, 1000); return () => clearInterval(t); }, [wait]);
+/** Verify now. Its last answer and the wait come from the live read (break m-2, R2-1: a reload or a colleague sees
+ *  them too); a press's own answer shows at once, and a refusal (429) re-reads the live state. */
+function VerifyProof({ state, readAt, refresh }: { state?: Live["verify"]; readAt: number; refresh: () => void }) {
+  const [own, setOwn] = React.useState<{ r: Verify; at: number } | null>(null);
+  const [now, setNow] = React.useState(() => Date.now());
   const m = useMutation({
     mutationFn: async () => Verify.parse(await staffApi("/platform/trust/verify-chain", { method: "POST", json: {} })),
-    onSuccess: (r) => { setResult(r); setWait({ text: "Checked just now. You can check again in a minute.", until: Date.now() + 60_000 }); },
-    onError: (e) => {
-      if (!(e instanceof StaffApiError && e.status === 429)) return;
-      const p = e.problem as { retryAfter?: number; last?: unknown }, last = Verify.safeParse(p.last);
-      if (last.success) setResult(last.data);   // break m-2: the firm's last answer, shown again
-      setWait({ text: e.message, until: Date.now() + Number(p.retryAfter ?? 60) * 1000 });
-    },
+    onSuccess: (r) => setOwn({ r, at: Date.now() }),
+    onError: (e) => { if (e instanceof StaffApiError && e.status === 429) refresh(); },
   });
+  const fromLive = state && (!own || readAt > own.at) ? { r: state.last, until: state.retryAfter > 0 ? readAt + state.retryAfter * 1000 : 0, running: state.running } : null;
+  const result = fromLive ? fromLive.r : own?.r ?? null;
+  const until = fromLive ? fromLive.until : own ? own.at + 60_000 : 0, running = !!fromLive?.running && !m.isPending;
+  const waitS = Math.max(0, Math.ceil((until - Math.max(now, readAt, own?.at ?? 0)) / 1000));   // the clock ticks only while waiting: never earlier than the last answer
+  React.useEffect(() => { if (waitS <= 0 && !running) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [waitS, running]);
+  const wait = running ? WORDS.running : waitS > 0 ? WORDS.waitFor(waitS) : null;
   const words = !result ? null : result.result === "no-break" ? WORDS.noBreak(result.linesRead) : result.result === "mismatch" ? WORDS.mismatch(result.fromSeq ?? 0) : result.result === "stopped" ? WORDS.stopped(result.linesRead) : WORDS.sample;
   return (
     <Proof label="Verify now">
@@ -67,7 +68,7 @@ function VerifyProof() {
       {m.isError && !(m.error instanceof StaffApiError && m.error.status === 429) ? <p className="mt-1 text-text-danger" role="alert" data-trust-verify-failed>We couldn't run the check just now. Try again.</p> : null}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" busy={m.isPending} disabled={!!wait} onClick={() => m.mutate()} aria-describedby={wait ? "trust-verify-wait" : undefined} data-trust-verify>Verify now</Button>
-        {wait ? <span id="trust-verify-wait" className="text-xs text-text-muted" data-trust-verify-wait>{wait.text}</span> : null}
+        {wait ? <span id="trust-verify-wait" className="text-xs text-text-muted" data-trust-verify-wait>{wait}</span> : null}
       </div>
       <p className="mt-2 text-xs text-text-muted">{WORDS.platformCheck}</p>
     </Proof>
@@ -102,7 +103,7 @@ function TrustBody() {
         </CardShell>
         <CardShell card={card("chain")} sentence={card("chain").sentence} id="trust-chain">
           <Lines card={card("chain")} />
-          <VerifyProof />
+          <VerifyProof state={live?.verify} readAt={q.dataUpdatedAt} refresh={() => void q.refetch()} />
           <Evidence card={card("chain")} link={canLog ? <Link className="text-text-link underline" to="/platform/activity-log" data-trust-link="activity-log">Open the activity log</Link> : null} />
         </CardShell>
         <CardShell card={card("signin")} sentence={card("signin").sentence} id="trust-signin">
