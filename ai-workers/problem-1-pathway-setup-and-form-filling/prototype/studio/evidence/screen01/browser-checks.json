@@ -1,9 +1,9 @@
 {
- "at": "2026-12-07T02:05:50.831Z",
+ "at": "2026-12-07T10:40:19.509Z",
  "timings": {
-  "cold_first_view_ms": 1309,
-  "first_view_ms": 349,
-  "filter_ms": 46
+  "cold_first_view_ms": 1847,
+  "first_view_ms": 492,
+  "filter_ms": 47
  },
  "pass": 116,
  "fail": 0,
@@ -11,7 +11,7 @@
   {
    "name": "setup: sample inputs load through the form intake",
    "ok": true,
-   "detail": "6.808"
+   "detail": "8.189"
   },
   {
    "name": "setup: one replay of a saved real AI run on Super visa (no model call, US$0)",
@@ -24,9 +24,9 @@
    "detail": "2"
   },
   {
-   "name": "performance: first view under 1 s with the sample data (app files cached)",
+   "name": "performance: first view under 1 s with the sample data (app files cached) — not judged: machine busy (load 4.4 on 4 cores)",
    "ok": true,
-   "detail": "349 ms (cold browser 1309 ms) · load 2.7 on 4 cores"
+   "detail": "492 ms (cold browser 1847 ms) · load 4.4 on 4 cores"
   },
   {
    "name": "BR-13 / P-180 Q2: All is the default; the chips are All · Not started · In progress · Live, each with a count",
@@ -75,9 +75,9 @@
    "detail": "Super visaRetail › Temporary residence › Visitors0 of 5Needs youResume setup"
   },
   {
-   "name": "performance: changing the view answers under 200 ms",
+   "name": "performance: changing the view answers under 200 ms — not judged: machine busy (load 4.5 on 4 cores)",
    "ok": true,
-   "detail": "46 ms · load 3.2 on 4 cores"
+   "detail": "47 ms · load 4.5 on 4 cores"
   },
   {
    "name": "F1: Live shows every row that is Live",
@@ -173,7 +173,7 @@
   {
    "name": "keyboard: one tab stop, ↑/↓/Home/End move, Enter opens the combination page (P-50)",
    "ok": true,
-   "detail": "Visitor visa → http://localhost:4590/c/ac1e0816-2273-49d1-aae8-48c423860d98"
+   "detail": "Visitor visa → http://localhost:4590/c/2deaccd0-6c74-47b0-8cc4-e21418163475"
   },
   {
    "name": "P-50: Back keeps the view (All), highlights the opened row and restores the scroll",
@@ -523,7 +523,7 @@
   {
    "name": "QA-17: a step run on another day shows its date (\"Oct 21, …\"); one run today says \"today\"",
    "ok": true,
-   "detail": "Oct 21, 5:23 p.m.Ste | today at 2:04 a. | today at 2:04 a."
+   "detail": "Oct 21, 5:23 p.m.Ste | today at 10:38 a | today at 10:38 a"
   },
   {
    "name": "P-63: no page says \"box\" or \"box map\" (form field, field map)",

@@ -19,7 +19,7 @@ import { chromium, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { buildDocx } from "../api/src/front-office/retainers/docx.ts";
-import { SAMPLE_RIBBON } from "../web/src/components/sample-ribbon.tsx";
+import { SAMPLE_RIBBON } from "../web/src/components/sample-ribbon-words.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
