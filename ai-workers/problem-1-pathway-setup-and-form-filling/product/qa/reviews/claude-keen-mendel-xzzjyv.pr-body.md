@@ -1,22 +1,22 @@
-Title: qa: capability R1.98 — Partial 1/2 on P-916's narrowed text: corporate prospect on screen confirmed (j_98 9/9 ×2), QA-604 closed; employer and contacts do not reach a case (QA-905)
+Title: qa: capability R1.97 — Works 3/3: clause 3 confirmed on the staging archive read (3 anchors under COMPLIANCE, 0 anchor-off); c1-c2 green in nightly 47732223162
 
-**What and why.** `/qa capability R1.98` for Lead 43 (brief typed in by Founder desk 2, 6 Dec ~23:5x IST), after FO-4c (#5331, the Corporate screens) merged. Scored against the narrowed Done when of **P-916** (founder, 5 Dec): "corporate prospect created and won on screen, employer and contacts carry onto the case"; LMIA casework R1.98a-f stays in Release 1 after 7 Dec and is not scored. Isolated copies of main bf5a63b105 only, live AI off, US$0. Records and one qa check only, no app code.
+**What and why.** `/qa capability R1.97` for Lead 45. Clause 3 is "the daily export lands in S3 Object Lock in ca-central-1". It is scored on the founder's CloudShell read of 7 Dec 02:18:52 UTC, taken after AWS step 3. Records only, no app code. Live AI off, US$0; qa made no AWS call.
 
 **Results.**
-* `tests/journeys/j_98.ts` on two fresh isolated copies: **9/9, 9/9** (30 Nov: 6/9; W1-W3 now pass on screen).
-* `tests/check_fo4c_corporate_browser.ts` twice: **24/24, 24/24**.
-* GitHub: walks.yml run [47610375601](https://github.com/expat-ready/xpatready/actions/runs/47610375601) on main d590cf4877 (FO-4c's merge): walk j_98 9 PASS 0 FAIL (P-339). Item-proof 47610375600: detect only (no Completes:).
-* Clause 1 **confirmed**. Clause 2 **not**: the won company's client page shows no contacts, and no case can be opened from it (no program on a corporate prospect; the company is pre-filled as "Principal applicant"). New `studio/tests/qa/check_qa905_corporate_case_carry.ts`: 1/4 today, fails until fixed.
+* New `qa/evidence/2026-12-07-R1.97-staging-archive-proof.md`. It records three things:
+  * the three chain-head anchors in xr-staging-auditarchivebucketdb93ad31-omj9vfprnk96, written 02:15:21;
+  * COMPLIANCE retention until 2026-12-08T02:15:20Z, staging's 1 day;
+  * 0 `audit_chain_anchor_off` events since 01:57 UTC.
 
-**Records.**
-* `qa/CAPABILITIES.md` R1.98: Done when narrowed (P-916), Partial, tested bf5a63b1 6 Dec.
-* `qa/clauses.tsv`: R1.98 re-split to 2 clauses (1 confirmed, 2 not); `clauses.py check` 0 problems.
-* `qa/BUGS.md`: QA-604 closed (→ `history/qa-bugs-closed-2026-12-06-r198.md`); **QA-905** new (Gap · Major, owner runtime, the Lead assigns).
-* Report: `qa/reports/2026-12-06-capability-R1.98.md` (+ run logs).
+  It is read against `anchor.ts`: the key shape matches, the byte sizes match, and the off-log means the archive is bound. The stack is pinned to ca-central-1.
+* P-339: nightly [47732223162](https://github.com/expat-ready/xpatready/actions/runs/47732223162) on main e7b743b480. `check_aud1c_chain` 43/0, `check_aud1c_checker` 44/0, `check_qa844_chain_anchor` 65/0. The audit chain code is unchanged up to main a09207351e.
+* `qa/CAPABILITIES.md` R1.97: **Partial → Works**. `qa/clauses.tsv`: 3 of 3 confirmed; `clauses.py check` reports 0 problems. Report: `qa/reports/2026-12-07-capability-R1.97.md`.
 
-**Bugs:** 0 Blocker · 0 Critical · 1 Major (QA-905, new) · 0 Minor. QA-604 closed.
+**Bugs:** 0 Blocker · 0 Critical · 0 Major · 0 Minor.
 
-**Questions for the tech lead** (also as a PR comment): (1) Is clause 2's "case" the LMIA file (CS-98b, after 7 Dec) or any case opened for the won company now (a small runtime row: contacts on the COMPANY client page, a program for a corporate win, a person as principal)? Recommended: the small row now. (2) Was W5 (COMPANY client with its contact by id, API-side) meant to satisfy clause 2 in Lead 23's table?
+**Questions for the tech lead** (in the report):
+1. R1.97 has no `j_97`, so the nightly walks will list it as "no journey" (P-405). Recommended: qa writes an API/database `j_97` next round.
+2. Does "the daily export" mean the chain-head anchor, as scored here, or a full daily dump of the audit lines?
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

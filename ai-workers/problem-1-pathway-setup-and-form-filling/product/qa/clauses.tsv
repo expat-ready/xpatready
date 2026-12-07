@@ -242,9 +242,9 @@ R1.96	1	A refund or credit note never exceeds what was paid	confirmed	qa/reports
 R1.96	2	instalments sum exactly to the invoice	confirmed	qa/reports/2026-11-26-qa1b.md	83024178	2026-11-26
 R1.96	3	a write-off needs a reason and the key	confirmed	qa/reports/2026-11-26-qa1b.md	83024178	2026-11-26
 R1.96	4	the ledger stays balanced each time	confirmed	qa/reports/2026-11-26-qa1b.md	83024178	2026-11-26
-R1.97	1	Each line holds the hash of the one before	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
-R1.97	2	a changed or removed line is detected by the check	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
-R1.97	3	the daily export lands in S3 Object Lock in ca-central-1	not	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
+R1.97	1	Each line holds the hash of the one before	confirmed	qa/reports/2026-12-07-capability-R1.97.md	a09207351e	2026-12-07
+R1.97	2	a changed or removed line is detected by the check	confirmed	qa/reports/2026-12-07-capability-R1.97.md	a09207351e	2026-12-07
+R1.97	3	the daily export lands in S3 Object Lock in ca-central-1	confirmed	qa/reports/2026-12-07-capability-R1.97.md	a09207351e	2026-12-07
 R1.98	1	A corporate prospect with company and contacts is created and won on screen	confirmed	qa/reports/2026-12-06-capability-R1.98.md	bf5a63b105	2026-12-06
 R1.98	2	employer and contacts carry onto the case	not	qa/reports/2026-12-06-capability-R1.98.md	bf5a63b105	2026-12-06
 R1.99	1	Proposed values and document reading run on the guardrails on any pathway's forms (BK-14), C3.1, C6.5 and C7.5 Works on main's head	confirmed	qa/reports/2026-11-16-capability-R1-eight.md	90ea6cfe	2026-11-16
