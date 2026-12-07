@@ -14,7 +14,7 @@
 #        rewritten, P-82). Conflicts in generated files are rebuilt, in settings/tools/app code main's side is taken, in a
 #        record the merge is aborted and refused. Over 5 commits of its own: a WARN. On branch main: a fast-forward.
 #     4. it checks the copy is 0 behind origin/main, else refuses
-#     E1-SB (7 Dec): before 1, a merge left in progress is aborted (changes saved as a patch), then the start goes on;
+#     SB-1 (7 Dec): before 1, a merge left in progress is aborted (changes saved as a patch), then the start goes on;
 #     after 1, a copy on lead/<today> with nothing beyond origin/lead/<today> is fast-forwarded to it first; every
 #     merge is worked out in merge-tree before it starts (a records conflict refuses with no merge in progress);
 #     CURRENT-LEAD.md conflicts take the Lead branch's side; nothing that would write a path this process cannot
@@ -36,7 +36,7 @@ MARK=""   # .git/lead-sync-refused: while it exists, lead-sync-gate.sh blocks ev
 refuse() { local m="REFUSED (E1, Lead copy not on main): $1"
   if [ -n "$MARK" ] && [ "$({ tr -d '0-9' < "$MARK"; } 2>/dev/null)" != "$(printf '%s\n' "$m" | tr -d '0-9')" ]; then printf '%s\n' "$m" > "$MARK" 2>/dev/null; fi
   echo "$m"; exit 1; }
-# E1-SB (founder order, 7 Dec, P-214; Lead 47's ruling): a sync can never freeze the main copy. On 7 Dec 12:19 IST a
+# SB-1 (founder order, 7 Dec, P-214; Lead 47's ruling): a sync can never freeze the main copy. On 7 Dec 12:19 IST a
 # start hit a CURRENT-LEAD.md conflict, left the merge in progress, and the next start could not stash unmerged paths;
 # a sandboxed `git merge` / `git merge --abort` stopped half-way ("unable to unlink" under .claude/skills, read-only
 # in the sandbox). So: (1) a merge is worked out first with `git merge-tree --write-tree` (writes nothing in the copy):
@@ -95,10 +95,10 @@ case "$mode" in
     case "$br" in lead/*) ;; *) echo "ACT   Mac copy $n behind $M on ${br:-a detached HEAD}, not a lead/* branch: not merged automatically (A572); bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh start"; exit 1;; esac
     g rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 && { echo "ACT   Mac copy $n behind $M with a merge in progress: finish or abort it; the next check merges main in (A572)"; exit 1; }
     [ -n "$(g status --porcelain --untracked-files=no 2>/dev/null)" ] && { echo "ACT   Mac copy $n behind $M with changed tracked files: commit them; the next check merges main in (A572)"; exit 1; }
-    # E1-SB: worked out first in merge-tree (nothing written); a conflict, or a path this process cannot write (the
+    # SB-1: worked out first in merge-tree (nothing written); a conflict, or a path this process cannot write (the
     # sandbox and .claude/skills), is an ACT before any merge starts, so no merge is ever left half-way.
     mt=$(g merge-tree --write-tree --no-messages "HEAD" "$M" 2>/dev/null) || { echo "ACT   Mac copy $n behind $M: merging it into $br conflicts (nothing started, nothing changed; A572): bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh start at the next session (it resolves CURRENT-LEAD.md and tool files), or merge in a terminal"; exit 1; }
-    moves_ok "$(printf '%s\n' "$mt" | head -1)" || { echo "ACT   Mac copy $n behind $M: the merge would write files this process cannot ($BAD; a sandboxed shell, E1-SB): nothing started; in a terminal run: git -C \"$ROOTW\" merge --no-edit $M"; exit 1; }
+    moves_ok "$(printf '%s\n' "$mt" | head -1)" || { echo "ACT   Mac copy $n behind $M: the merge would write files this process cannot ($BAD; a sandboxed shell, SB-1): nothing started; in a terminal run: git -C \"$ROOTW\" merge --no-edit $M"; exit 1; }
     if g merge -q --no-edit "$M" >/dev/null 2>&1; then echo "copy   merged $M ($n commit(s)) into $br automatically (A572); push it with the next records commit"; exit 0; fi
     safe_abort || { echo "ACT   Mac copy $n behind $M: the merge into $br failed and its abort left files this process cannot write ($STUCK): in a terminal run: git -C \"$ROOTW\" checkout HEAD -- $STUCK"; exit 1; }
     echo "ACT   Mac copy $n behind $M: merging it into $br failed (aborted, nothing changed, no merge in progress; A572): merge by hand"; exit 1;;
@@ -108,7 +108,7 @@ esac
 gd=$(g rev-parse --absolute-git-dir 2>/dev/null) || refuse "$D is not a git copy"
 MARK="$gd/lead-sync-refused"
 did=""
-# 0. E1-SB: a merge, cherry-pick or revert left in progress (an earlier refusal, a hand merge, a sandboxed merge that
+# 0. SB-1: a merge, cherry-pick or revert left in progress (an earlier refusal, a hand merge, a sandboxed merge that
 #    stopped half-way) is aborted, then the start goes on: never "could not be stashed". Its changes are saved first,
 #    never lost, as a patch under .git/lead-sync-kept/.
 if [ -e "$gd/MERGE_HEAD" ] || [ -e "$gd/CHERRY_PICK_HEAD" ] || [ -e "$gd/REVERT_HEAD" ] || [ -n "$(g diff --name-only --diff-filter=U 2>/dev/null)" ]; then
@@ -131,7 +131,7 @@ g rev-parse -q --verify "$M^{commit}" >/dev/null || refuse "$M is not readable a
 br=$(g branch --show-current 2>/dev/null)
 new="lead/$(today)"; OL="refs/remotes/origin/$new"
 up=$(g rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null)
-# 1b. E1-SB (a): today's Lead branch on GitHub too, when this copy is on it (it may already hold the resolved merge);
+# 1b. SB-1 (a): today's Lead branch on GitHub too, when this copy is on it (it may already hold the resolved merge);
 #     bounded at half the main fetch; its failure (no such branch yet) is ignored.
 ff_ok=""; { [ "$br" = "$new" ] || [ "$up" = "origin/$new" ]; } && ff_ok=1
 if [ -n "$ff_ok" ]; then hs=$(( ${SYNC_FETCH_S:-60} / 2 )); [ "$hs" -lt 5 ] && hs=5
@@ -140,9 +140,9 @@ if [ -n "$ff_ok" ]; then hs=$(( ${SYNC_FETCH_S:-60} / 2 )); [ "$hs" -lt 5 ] && h
 # 2. a named stash for changed tracked files (untracked files stay where they are; a switch never touches them)
 if [ -n "$(g status --porcelain --untracked-files=no 2>/dev/null)" ]; then
   name="lead-sync $(today '%Y-%m-%d %H:%M') IST ${br:-detached}"
-  # E1-SB: a stash rewrites every changed file; one this process cannot write would stop it half-way, so it refuses first
+  # SB-1: a stash rewrites every changed file; one this process cannot write would stop it half-way, so it refuses first
   bad=$(g diff --no-renames --name-only HEAD 2>/dev/null | unwritable | head -5 | tr '\n' ' ')
-  [ -z "$bad" ] || refuse "tracked files this process cannot write are changed (${bad% }; a sandboxed shell, E1-SB): in a terminal run: git -C \"$ROOTW\" stash push -m \"$name\", then lead-sync.sh start"
+  [ -z "$bad" ] || refuse "tracked files this process cannot write are changed (${bad% }; a sandboxed shell, SB-1): in a terminal run: git -C \"$ROOTW\" stash push -m \"$name\", then lead-sync.sh start"
   g stash push -q -m "$name" >/dev/null 2>&1 || refuse "tracked files are changed and could not be stashed: commit or stash them (git stash push -m \"$name\")"
   did="${did}changed files stashed as \"$name\" (git stash list); "
 fi
@@ -182,7 +182,7 @@ gen_rebuild() {  # $1 file, $2 tool: 3-way merge of the hand-written parts, then
   case "$tool" in *.py) (cd "$ROOTW" && python3 -I "$tool" gen) ;; *) (cd "$ROOTW" && bash "$tool" gen) ;; esac >/dev/null 2>&1 || return 1
   ! grep -qE '^(<<<<<<<|>>>>>>>) ' "$ROOTW/$f" && g add -- "$f"
 }
-# E1-SB (c), Lead 47's ruling: CURRENT-LEAD.md resolves to the Lead branch's side (it holds the newest hand-over);
+# SB-1 (c), Lead 47's ruling: CURRENT-LEAD.md resolves to the Lead branch's side (it holds the newest hand-over);
 # main's `current_desk:` line is kept only when the branch side has none. A hand-over can never freeze a copy.
 leadline() {  # $1 file, $2 main side
   local ms bs b m d; ms=$(stage_of "$2"); [ "$ms" = 3 ] && bs=2 || bs=3
@@ -210,7 +210,7 @@ resolve_conflicts() {
   [ -z "$rec" ] || { CONF="$rec (generated file could not be rebuilt)"; return 1; }
   did="${did}conflicts resolved without a person:$(printf ' %s' $u); "; return 0
 }
-# precheck_merge: E1-SB (1)+(2). The merge is worked out in merge-tree first (nothing written in the copy). 0: go
+# precheck_merge: SB-1 (1)+(2). The merge is worked out in merge-tree first (nothing written in the copy). 0: go
 # ahead. 1: refuse before any merge starts; WHY says why (a conflict no rule resolves, or paths this process cannot write).
 precheck_merge() {
   local out rc tree f rec="" k n
@@ -227,7 +227,7 @@ precheck_merge() {
     done < <(printf '%s\n' "$out" | sed -n '2,$p' | sort -u)
     [ -z "$rec" ] || { CONF="$rec"; WHY="conflicts in a record (${rec# }; nothing started, no merge in progress)"; return 1; }
   fi
-  moves_ok "$tree" || { WHY="would write files this process cannot ($BAD; a sandboxed shell, E1-SB; nothing started): in a terminal run: git -C \"$ROOTW\" merge --no-edit $M"; return 1; }
+  moves_ok "$tree" || { WHY="would write files this process cannot ($BAD; a sandboxed shell, SB-1; nothing started): in a terminal run: git -C \"$ROOTW\" merge --no-edit $M"; return 1; }
   return 0
 }
 mergeup() {  # merge main in; 0 merged, 1 refused (nothing in progress: WHY and CONF name the cause)
@@ -289,7 +289,7 @@ recut_merged() {
   if [ "$br" = "$tgt" ] || g rev-parse -q --verify "refs/remotes/origin/$tgt" >/dev/null || g rev-parse -q --verify "refs/heads/$tgt" >/dev/null; then
     tgt="$new-r$(today '%H%M')"; while g rev-parse -q --verify "refs/heads/$tgt" >/dev/null; do tgt="$tgt-x"; done
   fi
-  moves_ok "$M" || return 1                                  # E1-SB: the merge below refuses with the command
+  moves_ok "$M" || return 1                                  # SB-1: the merge below refuses with the command
   bk="refs/lead-sync-backup/$(today '%Y%m%d-%H%M%S')"; g update-ref "$bk" HEAD || return 1
   g switch -q -c "$tgt" "$M" 2>/dev/null || return 1
   g config "branch.$tgt.remote" origin; g config "branch.$tgt.merge" "refs/heads/$tgt"
@@ -309,11 +309,11 @@ restore_from() {
   fi
   g branch -q -D "$2" >/dev/null 2>&1; g config --remove-section "branch.$2" >/dev/null 2>&1; return 0
 }
-# 2c. E1-SB (a): fast-forward first. A copy on today's Lead branch with no commit of its own beyond origin/lead/<today>
+# 2c. SB-1 (a): fast-forward first. A copy on today's Lead branch with no commit of its own beyond origin/lead/<today>
 #     (which may already hold the resolved merge of main) is fast-forwarded to it before any merge of main.
 if [ -n "$ff_ok" ] && g rev-parse -q --verify "$OL^{commit}" >/dev/null && [ -z "$(g rev-list -n1 "$OL..HEAD")" ] \
    && [ -n "$(g rev-list -n1 "HEAD..$OL")" ]; then
-  moves_ok "$OL" || refuse "${did}the fast-forward to origin/$new would write files this process cannot ($BAD; a sandboxed shell, E1-SB): nothing started; in a terminal run: git -C \"$ROOTW\" merge --ff-only origin/$new, then lead-sync.sh start"
+  moves_ok "$OL" || refuse "${did}the fast-forward to origin/$new would write files this process cannot ($BAD; a sandboxed shell, SB-1): nothing started; in a terminal run: git -C \"$ROOTW\" merge --ff-only origin/$new, then lead-sync.sh start"
   nf=$(g rev-list --count "HEAD..$OL")
   if g merge -q --ff-only "$OL" >/dev/null 2>&1; then did="${did}fast-forwarded to origin/$new ($nf commit(s); nothing of its own); "
   else safe_abort; refuse "${did}the fast-forward to origin/$new failed (nothing in progress): in a terminal run: git -C \"$ROOTW\" merge --ff-only origin/$new, then lead-sync.sh start"; fi
@@ -323,18 +323,18 @@ own=$(g rev-list --count "$M..HEAD")
 if [ "$(g rev-list --count "HEAD..$M")" = 0 ] && ! { [ "$own" -gt 0 ] && [ "$br" != main ] && [ -n "$br" ] && onmain "$(g rev-list --first-parent --no-merges --reverse "$M..HEAD" | sed -n 1p)"; }; then
   how="already on $M (${br:-detached})"
 elif [ "$br" = main ]; then
-  moves_ok "$M" || refuse "${did}the fast-forward of main would write files this process cannot ($BAD; a sandboxed shell, E1-SB): nothing started; in a terminal run: git -C \"$ROOTW\" merge --ff-only $M, then lead-sync.sh start"
+  moves_ok "$M" || refuse "${did}the fast-forward of main would write files this process cannot ($BAD; a sandboxed shell, SB-1): nothing started; in a terminal run: git -C \"$ROOTW\" merge --ff-only $M, then lead-sync.sh start"
   g merge -q --ff-only "$M" >/dev/null 2>&1 || refuse "${did}local main has commits not on origin/main and cannot fast-forward: push them on a lead/<date> branch, then start again"
   how="main fast-forwarded"
 elif [ "$own" = 0 ]; then
   extra=0; [ "$br" != "$new" ] && g rev-parse -q --verify "refs/heads/$new" >/dev/null && extra=$(g rev-list --count "$new" --not "$M")
   if [ "$extra" != 0 ]; then
-    moves_ok "$new" || refuse "${did}the switch to $new would write files this process cannot ($BAD; a sandboxed shell, E1-SB): nothing started; in a terminal run: git -C \"$ROOTW\" switch $new, then lead-sync.sh start"
+    moves_ok "$new" || refuse "${did}the switch to $new would write files this process cannot ($BAD; a sandboxed shell, SB-1): nothing started; in a terminal run: git -C \"$ROOTW\" switch $new, then lead-sync.sh start"
     g switch -q "$new" 2>/dev/null || refuse "${did}could not switch to $new (it holds $extra commit(s) not on main)"
     mergeup || refuse "${did}merging $M into $new $WHY: merge it by hand, then start again"
     how="switched to $new (its $extra commit(s) kept) and merged $M"
   else
-    moves_ok "$M" || refuse "${did}the recut to $new would write files this process cannot ($BAD; a sandboxed shell, E1-SB): nothing started; in a terminal run: git -C \"$ROOTW\" switch -C $new $M, then lead-sync.sh start"
+    moves_ok "$M" || refuse "${did}the recut to $new would write files this process cannot ($BAD; a sandboxed shell, SB-1): nothing started; in a terminal run: git -C \"$ROOTW\" switch -C $new $M, then lead-sync.sh start"
     g switch -q -C "$new" "$M" 2>/dev/null || refuse "${did}the recut to $new failed: git switch -C $new $M"
     g config "branch.$new.remote" origin; g config "branch.$new.merge" "refs/heads/$new"
     how="recut ${br:-detached} → $new"

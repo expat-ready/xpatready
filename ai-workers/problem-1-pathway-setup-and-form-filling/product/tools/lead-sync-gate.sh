@@ -4,7 +4,7 @@
 # when it refuses, and this UserPromptSubmit hook blocks every prompt in that copy while the file exists, with its reason
 # and the way out. A later `lead-sync.sh start` that succeeds (a new session, or the command in a terminal) removes it.
 # Any copy without the file (every builder, qa and cloud copy) is never blocked. Test: check-lead-sync.sh.
-# E1-SB (founder order 7 Dec, P-214): also a PreToolUse (Bash) hook. In the main copy (lane.sh whoami: lead), a
+# SB-1 (founder order 7 Dec, P-214): also a PreToolUse (Bash) hook. In the main copy (lane.sh whoami: lead), a
 # sandboxed Bash may not run git merge (any, --abort included), git pull, git reset --hard/--merge/--keep, or a git
 # checkout/switch other than of named paths outside .claude: the sandbox cannot write .claude/skills, so they stop
 # half-way and freeze the copy (7 Dec 12:1x IST). lead-sync.sh does merges there; outside the sandbox they pass.
@@ -29,7 +29,7 @@ if [ "$(printf '%s' "$input" | jq -r '.hook_event_name // empty' 2>/dev/null)" =
   ROOT=$(git -C "${cwd:-.}" rev-parse --show-toplevel 2>/dev/null) || exit 0
   LANE=$(cd "$ROOT" && bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane.sh whoami 2>/dev/null)
   case "$LANE" in lead|lead-stale) ;; *) exit 0;; esac
-  jq -n --arg h "$hit" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:("Rule E1-SB: no git merge, merge --abort, pull, reset --hard/--merge or checkout that can touch .claude/skills from a sandboxed Bash in the main copy (the sandbox cannot write there; the command stops half-way and freezes the copy). Refused: `" + $h + "`. Fix: run `bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh start` (it merges safely and prints any command a terminal must run), or run the command yourself in a terminal.")}}'
+  jq -n --arg h "$hit" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:("Rule SB-1: no git merge, merge --abort, pull, reset --hard/--merge or checkout that can touch .claude/skills from a sandboxed Bash in the main copy (the sandbox cannot write there; the command stops half-way and freezes the copy). Refused: `" + $h + "`. Fix: run `bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh start` (it merges safely and prints any command a terminal must run), or run the command yourself in a terminal.")}}'
   exit 0
 fi
 gd=$(git -C "${cwd:-.}" rev-parse --absolute-git-dir 2>/dev/null) || exit 0

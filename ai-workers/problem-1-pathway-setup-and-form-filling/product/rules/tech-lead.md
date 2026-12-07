@@ -339,3 +339,5 @@ Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
 | P-686 | Records PRs skip the 800-line limit; tooling rows exempt; IDX-moved rules count (#2086). | script: pr-size.sh, decision-impact.sh, check-docs.sh | 17 Nov |
 | P-699 | Agents build, review, test and label; when a tool path is stuck, the Lead does the step in the signed-in browser (safety rules still apply). | prose | 18 Nov |
 | IDX-21 | 20 Nov P-757 to P-765 stand: row word for word in `rules/tech-lead.md` › IDX-21. | script: lead-watch.sh (part), check-docs.sh lock; hook: founder-click-guard | 20 Nov |
+
+* **SB-1** (founder order 7 Dec, P-214; Lead 47's ruling): No git merge, merge --abort, reset --hard or checkout that touches `.claude/skills` from a sandboxed Bash in the main copy; lead-sync.sh does merges there. CURRENT-LEAD.md conflicts take the Lead branch's side (main's `current_desk:` line kept only when the branch has none). Enforced by `tools/lead-sync-gate.sh` (PreToolUse Bash) and `tools/lead-sync.sh` (merge-tree precheck, safe abort); test `tools/check-lead-sync.sh`.
