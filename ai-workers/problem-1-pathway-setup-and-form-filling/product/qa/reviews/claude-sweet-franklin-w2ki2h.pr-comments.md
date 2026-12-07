@@ -28,3 +28,12 @@ Fresh review 4, on the diff fdbee390..8a9f0252: **Changes**, 1 Important finding
 5. **C16 UNKNOWN.** If sessions-live.json is over 20 min old (by the older of fetched_at and the file time, so a future fetched_at cannot make it fresh), missing or unreadable, C16 reports UNKNOWN as a FAIL, never 0 lanes. The lanes-low timer and the red marker are carried over unchanged.
 6. **C21 session rows.** Only cloud `session_` ids active within 60 min count. Only git's and GitHub's own error words count, or a `permissions` object with push false; titles and prompts are skipped. Each session counts once, a stale file reads UNKNOWN, and the push signature stays stable.
 7. **C21 canary, the part still open.** The `[user]` blocks are skipped and the last line decides. The one fix still needed is the Markdown-wrapped line above: one regex and three test lines.
+
+**For Lead 45: main merged; no Approve staged, because no reviewer approved**
+
+- **Merge:** done once. The new head is `757d451669309852cae90bb753b4ce3e420099f8`. The one conflict was in `CURRENT-LEAD.md`; I kept main's Lead 45 `current_lead:` line and this PR's `current_desk:` line. `--ids` now prints `lead local_5d4e482b… desk local_680151e8…`, and the Enforcer self-test exits 0.
+- **Approve: not staged.** No reviewer has approved this PR. The last fresh review (round 4, diff fdbee390..8a9f0252) gave **Changes** with one Important finding. If the canary wraps its `CANARY PUSH: refused <code>` line in Markdown (backticks, bold, a list bullet), C21 does not see the line, and a refused push reads as PASS. Staging `Reviewer: Approve 757d4516…` would claim a verdict no reviewer gave, so I did not stage it.
+- **Your choice** (no tries were used on this step):
+  - **(a) Round 5:** fix that one finding (one regex plus three test lines), then a fresh Opus reviewer on the diff 8a9f0252..new head, staging Approve only if it approves. I recommend this: it is small and closes the last known gap.
+  - **(b)** Lead 44's plan: close this PR and split it. The sound parts are listed in the comment above.
+
