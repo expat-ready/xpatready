@@ -82,3 +82,29 @@ A real screen reader; a real platform authenticator (Touch ID, Windows Hello); C
 client's secret is supplied); the founder's unaided walk (D17, D20 stay with the founder). BIC scorecard: N/A (staff-side screen).
 
 Reviewer: Changes c783e3e9ddf68cace9be82a8c1e186f80281caa0
+
+## Round 2 (diff only, P-277): `git diff c783e3e9dd..9be752bc8d`, head `9be752bc8de9d48568f3be46bf1c0cfa778ffee0`
+**0 Important, 1 Nit, 0 Pre-existing.** Copy :4442 (`xr_studio_screens_pk2`, local stand-in; not restarted, not :4400).
+* Builder's test, my run at this head: **36/36, exit 0**. My keyboard walk again at 1024 (stubbed STEP_UP_REQUIRED once): the
+  dialog opens with focus inside it; after Add, focus is back on "Add a passkey"; passkey sign-in 854 ms, one start on double
+  click, one sign-in line; axe clean; no sideways scroll at 512.
+* **Finding 1 (BR-3): fixed, root cause.** `account-page.tsx` opens `ConfirmItsYou` on STEP_UP_REQUIRED and, after the new sign-in
+  (`takeWaiting` on ADD_START), says "You signed in again. Choose Add a passkey to add it now." with focus on the button, not
+  replayed. Tests "R1.5 BR-3 fail (page)" (dialog, server words, nothing added) and "pass (page)" pass.
+* **Finding 2 (BR-2 limit): fixed.** "R1.5 BR-2 fail (m1)": 25 tries from one fresh address, then the 26th start and a finish → 429
+  TOO_MANY_TRIES in PF-4bs's words; another address still 200.
+* Findings 3 and 4 fixed (focus back on both buttons, `password-sign-in.tsx` guarded by `isConnected`; the 250 ms floor asserted at
+  start and at a refused finish). Finding 5 kept with a reason I accept (AG-1-42 checks the change itself; the orphan passkey signs
+  nobody in). The Cognito wording question corrected in the door's header, PR body and `qa/built/PF-4bp.md`.
+* In the diff, the breaker's M1 fix (`passkey-door.ts`): attempts padded to one length (both 3,247 characters, under ATTEMPT_MAX
+  3,400; a Cognito Session of 2,048 still fits the 2,400 pad), decoy keeps the real field order and id length, refused finishes
+  floored at 250 ms; the test pins all three. The test-file edits (`exact: true` on "Sign in", the reviewed door list, the
+  controller count 4 → 5) only follow the new button and controller.
+* **R2-1 Nit, focus after Cancel.** `account-page.tsx` (`Passkeys`, the `finally` focus and `ConfirmItsYou`'s `onClose`): closing
+  "Confirm it's you" with Escape or Cancel leaves focus on the page frame, not on "Add a passkey" (my walk: the active element
+  after Escape is the page wrapper), because the button was disabled when the dialog opened. Fix: in `onClose`, focus the button.
+* Still open for the Lead (Questions above, unchanged): part 4 row; the per-email counter deviation needs the Lead's one line.
+
+Journey score at this head: 9½/10, pass (next step obvious and error recovery now 1 each; accessibility stays ½ for R2-1).
+
+Reviewer: Approve 9be752bc8de9d48568f3be46bf1c0cfa778ffee0
