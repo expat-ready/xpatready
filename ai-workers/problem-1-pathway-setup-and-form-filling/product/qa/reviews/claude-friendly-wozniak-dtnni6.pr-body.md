@@ -45,6 +45,15 @@ Mutation: the audit line written on every call -> check_l60_payment_settings fai
 * `count-any.mjs`: 413 = base.
 * eslint clean on the changed files.
 * `module-cards.py`: `tree` fails only on main's own `MODULE.cases.md` (41 lines on main too).
+* **Walk at 1440 px** (P-352), like a person, keyboard first, on isolated :4441 (web built from this branch, started and stopped in the same command; walk script kept in the lane's scratch, git-ignored): 12/12, exit 0.
+  * A Case Officer reads "Your firm's Owner has not set up payments yet." and sees no button.
+  * Firm B's Owner answers Yes on Invoices before set-up. The answer is refused with "Set up payments first", and the link opens Getting paid.
+  * Firm A's Owner tabs to Set up payments and presses Enter. "Saved" takes the focus and the trust question appears.
+  * The Owner answers Yes by keyboard and Trust shows in the Money menu.
+  * Money › Trust opens: the next capability's first step.
+  * Opened again, Getting paid shows neither section.
+  * axe: 0 serious or critical in each state. No sideways scroll.
+  * Screenshots stay on the lane's copy for the reviewer.
 
 **Reviews:** not yet run (screen-reviewer and screen-breaker next, on the head commit).
 
@@ -63,7 +72,8 @@ Completes: R1.60
 **Questions** (for the tech lead; recommendation first):
 1. The FO-7s0 concept does not cover a firm with no settings row, so I wrote these words: section "Set up payments"; Owner: "Your firm's payment settings are not saved yet. Set them up first: then you can answer the trust question and connect card payments."; others: "Your firm's Owner has not set up payments yet."; saved: "Payment settings saved. You can now answer the trust question." Recommendation: keep them. They follow the API's own refusal, "Set up payments first". Please confirm or give the words.
 2. Step-up on the set-up: the brief says "as the trust set-up already requires", but on main `PUT …/trust/answer` asks for no step-up; only connecting card payments does. I added step-up to the set-up as the brief asked. Recommendation: keep it (Owner-only money settings); whether the trust answer itself should ask for step-up is a separate row.
-3. Should a new firm get its settings row at sign-up instead (the platform's firm creation)? Recommendation: no for now. The Owner's set-up keeps "who set it up" in the audit trail, and it is one button.
+3. Card payments still offers "Connect with Stripe" before the set-up, and the API refuses it with 409 `PAYMENTS_NOT_SET_UP` (FO-7s2's section, unchanged here; seen on the walk). Recommendation: a small follow-up that hides the button until the settings are saved, reusing `usePaymentSettings`.
+4. Should a new firm get its settings row at sign-up instead (the platform's firm creation)? Recommendation: no for now. The Owner's set-up keeps "who set it up" in the audit trail, and it is one button.
 
 Unconfirmed: no counsel (holding client money in trust).
 
