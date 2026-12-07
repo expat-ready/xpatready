@@ -49,8 +49,10 @@ Cost: US$0 (live AI off; no priced button pressed: the sign-up is the free trial
 * Types fix (b318e6c5a6, one import line with `.ts`): the Lead read the diff and posted Approve on b318e6c5a6 (no round 3).
 * Merge-queue batch run 47737137531 (shard 2): `check_pf21s_complaints_browser.ts` refused the frame's new read (`["GET /api/platform/branding/header"]`). Fixed in eee6ea5119: the exact read added to that check's allowed frame reads (line 469); the check 120/120 on a fresh isolated copy built from eee6ea5119. Only pf21s keeps such a list (builder's and reviewer's searches). Diff-only round (Opus, b318e6c5..eee6ea51): **Approve**, 0 Important, 1 Nit (the check's failure label does not name the new read; left, no push for a Nit).
 * The commit after eee6ea5119 is records only (this body file and `screens/IR-3/review.md`).
+* Merge-queue batch run 47749634357 (#5593 with #5530, PF-4br part 2) failed `types`: `web/src/modules/platform/frame.tsx(127): TS2304: Cannot find name 'staffApi'`. #5530 replaces `staffApi` with `signOutStaff` on frame.tsx's shared `./session` import line; IR-3's header read used `staffApi` there. Each compiles alone, merged they do not; the batch's IR-3 and shard failures followed from the broken build. Fixed in 458e4b53ec: the header read moved to `web/src/modules/platform/header-firm.ts` (`useHeaderFirm`, its own `staffApi` import; same query). On a local merge of 458e4b53ec with #5530's head (no conflict): `typecheck.mjs` PASS (no new type errors); `check_ir3_header_browser.ts` 19/19 on an isolated copy; `check_pf30s_find_box_browser.ts` 95/98, only F12's known container clip (P3), F10 passes. Diff-only round (Opus, 70be03dd..458e4b53): **Approve**, 0 Important, 0 Nit.
+* The commit after 458e4b53ec is records only (this body file and `screens/IR-3/review.md`).
 
-Reviewer: Approve eee6ea5119e883e40eba47a217ee579f033a9be7
+Reviewer: Approve 458e4b53ec0bd8ffe9737e8c3bd46b213bd858c9
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

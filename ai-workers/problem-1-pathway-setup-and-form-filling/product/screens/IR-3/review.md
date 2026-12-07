@@ -135,3 +135,34 @@ Earlier Importants: none were open at b318e6c5 (round 2 Approve on 23b2c7af, the
 stays 8.5/10. This diff changes only a test, not a journey step.
 
 Reviewer: Approve eee6ea5119e883e40eba47a217ee579f033a9be7
+
+## Round: header hook (#5530 clash) (IR-3 diff-only, `70be03dd..458e4b53`)
+
+0 Important, 0 Nit, 0 Pre-existing
+
+Scope: `git diff 70be03dd41836e32d50d3dc1246d6fae82f2be40 458e4b53ec0bd8ffe9737e8c3bd46b213bd858c9`: `web/src/modules/platform/frame.tsx`
+(imports and line 126) and the new `web/src/modules/platform/header-firm.ts`. I read the diff and #5530's diff to `frame.tsx` and
+`session.ts`. I ran no server. I take the builder's runs on the local merge with #5530 as the run of record: typecheck PASS,
+`check_ir3_header_browser.ts` 19/19, and pf30s 95/98 with only F12's known container clip failing.
+
+* **Root cause, not symptom.** The batch broke because two PRs edited the same `./session` import line in `frame.tsx`. Each was
+  right alone. The IR-3 read now has its own `staffApi` import in `header-firm.ts:5`. `frame.tsx:14` no longer needs `staffApi` for
+  IR-3, so #5530's version of that line (`signOutStaff`, no `staffApi`) compiles with it. #5530's `session.ts` still exports
+  `staffApi` (line 235 there), so the new file's import holds after the merge.
+* **Behaviour is identical.** Same query key (`["pf","header-firm",token,firmId]`), same `retry: false`, same `staleTime: 60_000`,
+  same `HeaderFirm.parse` of `GET /platform/branding/header`. The enabled condition changes from `!!who` to `!!who?.firmId`.
+  `Me.firmId` is a required `z.string()` (`front-office/sales/contract.ts:17`), so the two are the same for every parsed `Me`. The
+  only exception would be an empty firm id, which the server never issues. The consumers in `frame.tsx:129` still gate on `who`.
+* **Placement is right.** The hook sits beside `header-identity.ts`, which keeps the pure words and logo helpers, and the hook is
+  the I/O. `frame.tsx` keeps `firmWords` and `logoPath` and drops the unused `useQuery` and `HeaderFirm` imports. No other file
+  imports either of them from `frame.tsx`.
+* **Other #5530 clashes checked.** #5530's `frame.tsx` hunks are the import line (now disjoint from IR-3), `SignInCard`'s `again`,
+  `useRestoringSession` and the sign-out body. None touches lines 123–129 that IR-3 changes, and git merges it without conflict.
+  #5530 makes `useStaffToken()` return a session *handle* that stays the same through refreshes (`session.ts:192` there). The
+  header query's `token` key part therefore does not change on each token refresh, so the header does not refetch or flicker
+  back to "Your firm" every refresh. `password-sign-in.tsx` and `sales-frame.tsx` in #5530 do not touch the header.
+
+Earlier Importants: none open (Approve on eee6ea51; 70be03dd adds only records). Journey score stays 8.5/10. No journey step
+changes.
+
+Verdict: Approve 458e4b53ec0bd8ffe9737e8c3bd46b213bd858c9
