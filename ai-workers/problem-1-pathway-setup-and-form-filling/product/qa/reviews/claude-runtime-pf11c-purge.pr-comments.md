@@ -33,3 +33,10 @@ Staged for the Lead to post (round 5, allowed by Lead 48: diff-only 20a5a17..0a1
 Reviewer: Approve 0a1a132d26edba14f6f034627cc841a9fd892301
 
 Notes for the Lead: 0a1a132 is the last code commit; later commits hold only review records and the PR body. Still owed before #5609 leaves draft (Lead 48): your migration/P-600 read and the W5 (AUD-2c) result. Breaker m1 bears on your reason 4 (see the PR comment).
+
+---
+Staged for the Lead to post (round 6 by Lead 49's rulings; round 6 Changes/Block fixed in 471d985; round 7 diff-only 1b9543b..471d985: reviewer Approve, breaker Approve). Not to be posted before the Lead's migration/P-600 read (Lead 49):
+
+Reviewer: Approve 471d985b491842e32b2ca455d2ed9492d4eeb412
+
+Notes for the Lead: 471d985 is the last code commit; later commits hold only review records and the PR body. The migration to read: prisma/migrations/20261207060000_shared__pf11c_firm_deletion/migration.sql (plat_writer_xid, plat_firm_rows_left's committed-state refusal). Open question: break r6 m2 (commit DELETED, ask, set ACTIVE).
