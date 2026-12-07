@@ -138,14 +138,14 @@ try: rows, fa = load(f)
 except Exception as e: print("ERR", type(e).__name__, str(e)[:60]); sys.exit()
 fa = int(fa if fa is not None else os.path.getmtime(f))
 n = sum(1 for r in rows if not archived(r) and (r.get("title") or "") and not nl.search(r.get("title") or "") and (running(r) or last(r) > now - 1200))
-print(int((now - fa) // 60), n)'
+print(int(now - fa), n)'
   if [ ! -s "$1" ]; then out="ERR missing"; else out=$(python3 -I -c "$py" "$1" "$2" "$NOTLANE" 2>&1); fi
-  age=${out%% *}; n=${out##* }
-  if [ "$age" = ERR ] || ! [[ "$n" =~ ^[0-9]+$ ]] || [ "$age" -gt 20 ]; then
+  age=${out%% *}; n=${out##* }; secs=$age; [[ "$secs" =~ ^-?[0-9]+$ ]] && age=$(( secs / 60 ))   # stale above 1200 s, not after rounding down (fresh review)
+  if [ "$age" = ERR ] || ! [[ "$n" =~ ^[0-9]+$ ]] || [ "$secs" -gt 1200 ]; then
     since=$(sed -nE 's/.*(lanes-low [0-9]{10}).*/\1/p' <<<"$3" | head -1); LOW=$since   # carried unchanged: neither started nor dropped
     LDESK=$(sed -nE 's/.*(lanes-desk [0-9]{10}).*/\1/p' <<<"$3" | head -1)
     if [ "$age" = ERR ]; then fail C16 lanes-low "UNKNOWN building lanes: sessions-live.json unreadable (${out#ERR }), never counted as 0 -> Lead: ask the Founder desk to rewrite sessions-live.json; count lanes in claude.ai"
-    else fail C16 lanes-low "UNKNOWN building lanes: sessions-live.json is $age min old (over 20), never counted as 0 -> Lead: ask the Founder desk to refresh sessions-live.json; count lanes in claude.ai"; fi
+    else fail C16 lanes-low "UNKNOWN building lanes: sessions-live.json is $age min old (over 20 min), never counted as 0 -> Lead: ask the Founder desk to refresh sessions-live.json; count lanes in claude.ai"; fi
     return; fi
   if [ "$n" -ge 5 ]; then pass C16 lanes-low "$n building lanes (5 or more; sessions-live.json $age min old)"; return; fi
   since=$(sed -nE 's/.*lanes-low ([0-9]{10}).*/\1/p' <<<"$3" | head -1)
@@ -172,15 +172,17 @@ c21() {   # $1 canary transcript ("" = none read), $2 now epoch, $3... session J
   local canary=$1 now=$2 out py hit; shift 2
   py="$PYROWS"$'\n''import sys
 canary, now, files = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
-# The words GitHub and git print for a refused push (machine text: no negation filter), and permissions.push false.
-LIT = re.compile(r"The requested URL returned error: 403|Permission to \S+ denied to|Write access to repository not granted"
-                 r"|permissions\.push\W{0,4}false|\"push\"\s*:\s*false", re.I)
+# The words GitHub and git print for a refused push (machine text: no negation filter). Session rows match only these and a
+# permissions object with push false; the plain phrase "permissions.push false" (the alarm wording) counts only in the
+# canary lines (fresh review: a lane summary describing this alarm, or notifications.push false, is no report).
+LIT = re.compile(r"The requested URL returned error: 403|Permission to \S+ denied to|Write access to repository not granted", re.I)
+PHRASE = re.compile(r"permissions\.push\W{0,4}false|\"push\"\s*:\s*false", re.I)
 # The canary writing it in its own words ("push 403", "403 on push"): a report, unless a negation or "if" comes before it on its line
 # ("no 403", "if GitHub answers 403"); words after it ("push 403, not fixed yet") do not cancel it (review round 1).
 LOOSE = re.compile(r"\bpush(?:es|ed|ing)?\b[^.\n]{0,40}\b403\b|\b403\b[^.\n]{0,30}\bpush", re.I)
 NEG = re.compile(r"\b(no|not|if|without|whether|unless|never)\b", re.I)
 def hits(text, loose):   # session rows: GitHub literal words only (a lane writing about this alarm is no report)
-    m = LIT.search(text)
+    m = LIT.search(text) or (PHRASE.search(text) if loose else None)
     if m: return " ".join(m.group(0).split())[:60]
     for m in (LOOSE.finditer(text) if loose else ()):
         before = text[max(0, text.rfind("\n", 0, m.start()) + 1, m.start() - 25):m.start()]
@@ -188,23 +190,25 @@ def hits(text, loose):   # session rows: GitHub literal words only (a lane writi
         if not NEG.search(before) and not NEG.search(inner): return " ".join(m.group(0).split())[:60]
     return None
 out, bad, seen = [], [], 0
+stale = []
 for f in files:
-    try: rows, _ = load(f)
+    try: rows, fa = load(f)
     except Exception as e: bad.append(os.path.basename(f)); continue
+    if fa is not None and now - fa > 1200: stale.append(os.path.basename(f)); continue   # an old list keeps no red after the fix (fresh review)
     for r in rows:
         i = sid(r)
         if not i.startswith("session_") or archived(r) or not (running(r) or last(r) > now - 3600): continue
         seen += 1
-        texts = []
+        texts, perm = [], []
         def walk(v, k=""):
             if isinstance(v, str):
                 if k not in ("title", "name", "prompt", "initial_prompt", "append_system_prompt"): texts.append(v)
             elif isinstance(v, dict):
-                if v.get("push") is False: texts.append("permissions.push false")
+                if k == "permissions" and v.get("push") is False: perm.append(1)
                 [walk(x, y) for y, x in v.items()]
             elif isinstance(v, list): [walk(x, k) for x in v]
         walk(r)
-        h = hits("\n".join(texts), False)
+        h = "permissions push false" if perm else hits("\n".join(texts), False)
         if h: out.append("%s (%s)" % (i, h))
 if canary:
     try: t = open(canary, encoding="utf-8").read()
@@ -217,7 +221,7 @@ if canary:
             if own: keep.append(line)
         h = hits("\n".join(keep), True)
         if h: out.insert(0, "the newest canary (%s)" % h)
-print("BAD " + " ".join(bad) if bad else "OK %d" % seen)
+print("BAD " + " ".join(bad) if bad else "OK %d%s" % (seen, "; skipped over 20 min old: " + " ".join(stale) if stale else ""))
 for x in sorted(set(out), key=out.index): print("HIT " + x)'
   if [ $# -eq 0 ]; then fail C21 cloud-push "unreadable: no sessions file -> Lead: check the Enforcer's inputs"; return; fi
   out=$(python3 -I -c "$py" "$canary" "$now" "$@" 2>&1) || { fail C21 cloud-push "unreadable: $(tail -1 <<<"$out" | cut -c1-100) -> Lead: check the Enforcer's inputs"; return; }
@@ -227,7 +231,7 @@ for x in sorted(set(out), key=out.index): print("HIT " + x)'
     # sessions is the same finding, pushed again only after 60 min (review round 1).
     red C21 cloud-push "cloud push refused (403 or permissions.push false) -> founder: claude.ai, Settings, Connectors, GitHub: disconnect and connect again with your GitHub account, then the desk starts a canary that pushes (seen: $hit)"
   elif grep -q '^BAD' <<<"$out"; then fail C21 cloud-push "unreadable: $(sed -n 's/^BAD //p' <<<"$out") -> Lead: check the Enforcer's inputs"
-  else pass C21 cloud-push "no push 403 reported ($(sed -nE 's/^OK ([0-9]+).*/\1/p' <<<"$out") cloud sessions active in 60 min; canary: $([ -n "$canary" ] && echo read || echo none given))"; fi
+  else pass C21 cloud-push "no push 403 reported ($(sed -nE 's/^OK (.*)/\1/p' <<<"$out") cloud sessions active in 60 min; canary: $([ -n "$canary" ] && echo read || echo none given))"; fi
 }
 
 # C17 the "start lanes" reminder at 08:00 and 20:00 IST: the first run in 07:50-08:19 (19:50-20:19) sends it once (PUSH and
@@ -373,12 +377,14 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   echo 'not json' > "$d/bad.json"; c "FAIL C16 lanes-low: UNKNOWN building lanes: sessions-live.json unreadable" "C16: unreadable sessions-live.json: UNKNOWN, never a silent PASS" c16 "$d/bad.json" "$E" ""
   # sessions-live.json (founder 6 Dec night): over 20 min old or missing is UNKNOWN, never "0 building lanes".
   printf '[]' > "$d/s0.json"; wrap 1500 "$d/s0.json" "$d/L0old.json"; wrap 1200 "$d/s5.json" "$d/L5at20.json"
-  c "FAIL C16 lanes-low: UNKNOWN building lanes: sessions-live.json is 25 min old (over 20), never counted as 0" "C16: a 25-min-old file with no lanes: UNKNOWN, not 0" c16 "$d/L0old.json" "$E" ""
+  c "FAIL C16 lanes-low: UNKNOWN building lanes: sessions-live.json is 25 min old (over 20 min), never counted as 0" "C16: a 25-min-old file with no lanes: UNKNOWN, not 0" c16 "$d/L0old.json" "$E" ""
   case "$(cat "$d/o")" in *" 0 building"*) echo "FAILED  C16: a stale file said 0 building lanes"; bad=1;; *) echo "ok      C16: a stale file never says 0 building lanes";; esac
   is "$LOW|$LDESK" "|" "C16: UNKNOWN starts no lanes-low timer"
   c "FAIL C16 lanes-low: UNKNOWN" "C16: UNKNOWN while low: FAIL, not red" c16 "$d/L0old.json" "$E" "lanes-low $((E - 3600)) lanes-desk $((E - 600))"
   is "$LOW|$LDESK|$DESKTXT" "lanes-low $((E - 3600))|lanes-desk $((E - 600))|" "C16: UNKNOWN carries lanes-low and lanes-desk unchanged, no DESK line"
   c "PASS C16 lanes-low: 5 building lanes (5 or more; sessions-live.json 20 min old)" "C16: exactly 20 min old still counts" c16 "$d/L5at20.json" "$E" ""
+  wrap 1259 "$d/s5.json" "$d/L5at2059.json"
+  c "FAIL C16 lanes-low: UNKNOWN building lanes: sessions-live.json is 20 min old (over 20 min)" "C16: 20 min 59 s old is stale (seconds, not rounded minutes; fresh review)" c16 "$d/L5at2059.json" "$E" ""
   c "FAIL C16 lanes-low: UNKNOWN building lanes: sessions-live.json unreadable (missing)" "C16: no sessions-live.json: UNKNOWN" c16 "$d/none.json" "$E" ""
   printf '{"fetched_at":"%s","data":[%s]}' "$(TZ=Asia/Kolkata python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone(d.timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d %H:%M IST"))' $((E - 300)))" \
     "$(for i in 1 2 3 4 5; do printf '%s{"id":"session_fake%s","title":"lane %s","status":"idle","updated_at":"%s"}' "$([ "$i" -gt 1 ] && echo ,)" "$i" "$i" "$(iso $((E - 60)))"; done)" > "$d/Lapi.json"
@@ -422,6 +428,12 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "FAIL C21 cloud-push: unreadable: none.json" "C21: a missing sessions-live.json: FAIL, never a silent PASS (Copilot, #5506)" c21 "" "$E" "$d/ctitle.json" "$d/none.json"
   printf '{"data":[{"id":"session_fakeB2","title":"x","status":"idle","last_event_at":"%s","permissions":{"push":false}}]}' "$(iso $((E - 600)))" > "$d/clev.json"
   c "FAIL C21 red cloud-push" "C21: a cloud session active by last_event_at is scanned" c21 "" "$E" "$d/clev.json"
+  cs "enforcer fix" false 300 "Added C21: red when the canary reports permissions.push false" ',"notifications":{"push":false}' > "$d/cphr.json"
+  c "PASS C21 cloud-push: no push 403 reported (1" "C21: the alarm phrase in a lane summary and notifications.push false: PASS (fresh review)" c21 "" "$E" "$d/cphr.json"
+  printf '[assistant] repo read: permissions.push false\n' > "$d/can-perm.txt"
+  c "FAIL C21 red cloud-push" "C21: the canary reporting permissions.push false: red" c21 "$d/can-perm.txt" "$E" "$d/ctitle.json"
+  printf '{"fetched_at":"%s","data":[{"id":"session_fakeC3","title":"x","status":"idle","last_event_at":"%s","post_turn_summary":"The requested URL returned error: 403"}]}' "$(iso $((E - 1500)))" "$(iso $((E - 600)))" > "$d/cstale.json"
+  c "PASS C21 cloud-push: no push 403 reported (0; skipped over 20 min old: cstale.json" "C21: a sessions-live.json over 20 min old keeps no red (fresh review)" c21 "" "$E" "$d/cstale.json"
   bash "$0" --clone "$d/elsewhere" >/dev/null 2>&1; is "$?|$([ -e "$d/elsewhere" ] && echo made)" "2|" "own folder: --clone is refused (the clone is always under \$ENFORCER_DIR)"
 
   # Whom it reports to (founder 6 Dec night): read from CURRENT-LEAD.md, never a hard-coded id.
@@ -443,6 +455,8 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   sk2="$(dirname "$0")/SKILL.md"
   if [ -f "$sk2" ]; then of=$(grep -oE '\$TMPDIR/[A-Za-z0-9_./-]*' "$sk2" | grep -v '^\$TMPDIR/enforcer/' | head -1)
     [ -z "$of" ] && echo "ok      own folder: every SKILL.md path is under \$TMPDIR/enforcer/" || { echo "FAILED  own folder: SKILL.md writes $of"; bad=1; }
+    gl=$(grep -nE '`[^`]*(/\*|\*\.)[^`]*`' "$sk2" | grep -vE '^[0-9]+:\|' | head -1)   # zsh stops on a glob that matches nothing (fresh review)
+    [ -z "$gl" ] && echo "ok      SKILL.md commands use no file glob (zsh: no matches found)" || { echo "FAILED  SKILL.md command with a glob: $gl"; bad=1; }
     ad=$(grep -c 'allowed_domains' "$sk2"); an=$(grep 'allowed_domains' "$sk2" | grep -c 'github.com.*api.github.com\|api.github.com.*[^.]github.com')
     [ "$ad" -ge 1 ] && [ "$ad" = "$an" ] && echo "ok      GitHub hosts: every allowed_domains in SKILL.md names github.com and api.github.com" || { echo "FAILED  GitHub hosts: $an of $ad allowed_domains lines name both hosts"; bad=1; }
   else echo "skip    SKILL.md paths and hosts: no SKILL.md beside $0"; fi

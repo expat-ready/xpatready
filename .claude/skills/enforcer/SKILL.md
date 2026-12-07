@@ -12,7 +12,7 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 ## Steps
 1. `get_usage`: note the "Weekly · all models" percentUsed.
 2. Download the script (no git in the main copy; `allowed_domains` ["github.com", "api.github.com"]):
-   `mkdir -p $TMPDIR/enforcer/in && rm -f $TMPDIR/enforcer/enforcer.sh $TMPDIR/enforcer/in/* && curl -sSf -H "Authorization: Bearer $(gh auth token)" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/expat-ready/xpatready/contents/.claude/skills/enforcer/enforcer.sh?ref=main" -o $TMPDIR/enforcer/enforcer.sh`
+   `rm -rf $TMPDIR/enforcer/in $TMPDIR/enforcer/enforcer.sh && mkdir -p $TMPDIR/enforcer/in && curl -sSf -H "Authorization: Bearer $(gh auth token)" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/expat-ready/xpatready/contents/.claude/skills/enforcer/enforcer.sh?ref=main" -o $TMPDIR/enforcer/enforcer.sh`
 3. Whom you report to, from the records (never an id from memory or this file): `bash $TMPDIR/enforcer/enforcer.sh --ids` prints `lead <id>` and `desk <id>` (`current_lead:` and `current_desk:` in `ai-workers/problem-1-pathway-setup-and-form-filling/product/CURRENT-LEAD.md`).
 4. `list_sessions` with limit 100 (A553: up to 96 Enforcer sessions a day must not push lanes, the Lead or the desk off the list). Write its JSON answer, unchanged, to `$TMPDIR/enforcer/in/sessions.json`.
 5. `list_events` session_id = the `desk` id from step 3, limit 2. Write its text answer, unchanged, to `$TMPDIR/enforcer/in/desk.txt`. (`desk UNKNOWN`: skip; the script reports it.)
