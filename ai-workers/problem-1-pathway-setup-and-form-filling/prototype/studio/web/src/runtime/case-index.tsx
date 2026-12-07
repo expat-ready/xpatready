@@ -17,7 +17,8 @@ const focusTarget = (el: HTMLElement) => {
 /** The address's section once the page has drawn: re-placed while panels above it still load, for at most 6 s. */
 export function useJumpOnLoad(ready: boolean, hash: string) {
   React.useEffect(() => {
-    const id = decodeURIComponent(hash.replace(/^#/, ""));
+    // Break round 1, I1: a malformed address (#%) is ignored, never thrown (the questionnaire guards the same read).
+    let id = ""; try { id = decodeURIComponent(hash.replace(/^#/, "")); } catch { id = ""; }
     if (!ready || !id) return;
     let stopped = false, last = -1, still = 0;
     const stop = () => { stopped = true; };
@@ -37,6 +38,7 @@ export function useJumpOnLoad(ready: boolean, hash: string) {
 export function CaseIndex() {
   const bar = React.useRef<HTMLElement>(null);
   const [current, setCurrent] = React.useState<string>("overview");
+  const picked = React.useRef<string | null>(null);
   // BR-6: the jump offset on this page only: the frame's bar (3.5rem) + the index + a little room.
   React.useLayoutEffect(() => {
     const root = document.documentElement, set = () => root.style.setProperty("--case-jump", `${56 + (bar.current?.offsetHeight ?? 44) + 16}px`);
@@ -47,22 +49,33 @@ export function CaseIndex() {
   React.useEffect(() => {
     let raf = 0;
     const read = () => {
-      raf = 0; const line = 56 + (bar.current?.offsetHeight ?? 44) + 24; let now: string = CASE_SECTIONS[0].key;
-      for (const s of CASE_SECTIONS) { const el = document.querySelector<HTMLElement>(`[data-case-section="${s.key}"]`); if (el && el.getBoundingClientRect().top <= line) now = s.key; }
+      raf = 0;
+      // Review round 1, I3: a jump lands a section's target at the jump offset plus its own scroll margin (Notes has one),
+      // so the line is that offset plus room; a link just clicked stays current until the reader scrolls on their own.
+      if (picked.current) { setCurrent(picked.current); return; }
+      const line = 56 + (bar.current?.offsetHeight ?? 44) + 16 + 32; let now: string = CASE_SECTIONS[0].key;
+      for (const s of CASE_SECTIONS) {
+        const el = document.querySelector<HTMLElement>(`[data-case-section="${s.key}"]`), t = document.getElementById(s.target);
+        const margin = t ? parseFloat(getComputedStyle(t).scrollMarginTop) || 0 : 0;
+        if (el && el.getBoundingClientRect().top - margin <= line) now = s.key;
+      }
       if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) now = CASE_SECTIONS.at(-1)!.key;
       setCurrent(now);
     };
     const on = () => { if (!raf) raf = requestAnimationFrame(read); };
+    const own = () => { picked.current = null; };
+    const mine = ["wheel", "touchstart", "keydown"] as const;
     window.addEventListener("scroll", on, { passive: true }); window.addEventListener("resize", on); on();
-    return () => { window.removeEventListener("scroll", on); window.removeEventListener("resize", on); if (raf) cancelAnimationFrame(raf); };
+    for (const e of mine) window.addEventListener(e, own, { passive: true });
+    return () => { window.removeEventListener("scroll", on); window.removeEventListener("resize", on); for (const e of mine) window.removeEventListener(e, own); if (raf) cancelAnimationFrame(raf); };
   }, []);
-  const go = (target: string) => () => { requestAnimationFrame(() => { const el = document.getElementById(target); if (el) focusTarget(el); }); };
+  const go = (key: string, target: string) => () => { picked.current = key; setCurrent(key); requestAnimationFrame(() => { const el = document.getElementById(target); if (el) focusTarget(el); }); };
   return (
     <nav aria-label="On this page" ref={bar} className="sticky top-14 z-20 -mx-4 border-b border-border bg-surface/95 px-4 backdrop-blur md:-mx-6 md:px-6" data-case-index>
       <ul className="flex gap-1 overflow-x-auto py-1.5 [scrollbar-width:thin]">
         {CASE_SECTIONS.map((s) => (
           <li key={s.key} className="shrink-0">
-            <a href={`#${s.target}`} onClick={go(s.target)} aria-current={current === s.key ? "location" : undefined} data-case-index-link={s.key}
+            <a href={`#${s.target}`} onClick={go(s.key, s.target)} aria-current={current === s.key ? "location" : undefined} data-case-index-link={s.key}
               className={cn("inline-flex min-h-8 items-center whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-primary/40",
                 current === s.key ? "bg-primary/10 text-primary" : "text-text-muted")}>{s.label}</a>
           </li>

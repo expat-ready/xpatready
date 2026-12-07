@@ -40,7 +40,7 @@ const STATE_WORDS: Record<FigureLite["state"], string> = { ready: "ready", atten
 export function figureCounts(figures: FigureLite[]): string {
   const sub = figures.filter((f) => f.submitted).length;
   const parts = [sub ? `${sub} submitted` : ""];
-  for (const s of STATE_ORDER) { const n = figures.filter((f) => !f.submitted && f.state === s).length; if (n) parts.push(`${n} ${STATE_WORDS[s]}`); }
+  for (const s of STATE_ORDER) { const n = figures.filter((f) => !f.submitted && f.state === s).length; if (n) parts.push(`${n} ${s === "attention" && n === 1 ? "needs attention" : STATE_WORDS[s]}`); }
   return parts.filter(Boolean).join(" · ");
 }
 
@@ -56,14 +56,23 @@ export function nearestDue(stage: { label: string; due: string | null; shown?: s
   return all.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : a.kind === "step" ? -1 : 1))[0] ?? null;
 }
 
+/** BR-3 (review round 1, I2): the government step the Next step names: the earliest open step that is overdue or due
+ *  today, read from the steps themselves, never from the nearest date overall (a missed stage deadline that falls earlier
+ *  must not hide an overdue government letter). None → null. */
+export function urgentStep(steps: { words: string; due: string; shown: string | null; missed: boolean; daysLeft: number }[]): Due | null {
+  const hot = steps.filter((s) => s.missed || s.daysLeft <= 0).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0))[0];
+  return hot ? { label: hot.words, due: hot.due, shown: hot.shown, missed: hot.missed, daysLeft: hot.daysLeft, kind: "step" } : null;
+}
+
 export type NextStep = { key: "closed" | "step-due" | ClientCardState | "nothing"; words: string; button: { label: string; href: string } | null };
-/** BR-3: the case's one next step, in this order: the case closed; a government step due today or overdue; then the
+/** BR-3: the case's one next step, in this order: the case closed (`closed` is the sentence, "The case is withdrawn."); a government step due today or overdue; then the
  *  client card's state (client-card.ts), each with the section it is done in; "Nothing to do on this case now" only
  *  when none applies. The rule is the case's, never the viewer's. */
-export function nextStepOf(i: { closed: string | null; due: Due | null; card: ClientCardState; client: string | null; toConfirm: number; round: number | null }): NextStep {
-  if (i.closed) return { key: "closed", words: `Case closed: ${i.closed}.`, button: { label: "Open Decision and closing", href: "#case-decision-h" } };
-  if (i.due?.kind === "step" && (i.due.missed || (i.due.daysLeft !== null && i.due.daysLeft <= 0)))
-    return { key: "step-due", words: `Answer the ${i.due.label}: ${i.due.missed || (i.due.daysLeft ?? 0) < 0 ? "overdue" : "due today"}.`, button: { label: "Open Government steps", href: "#gov-steps-h" } };
+export function nextStepOf(i: { closed: string | null; stepDue: Due | null; card: ClientCardState; client: string | null; toConfirm: number; round: number | null }): NextStep {
+  if (i.closed) return { key: "closed", words: i.closed, button: { label: "Open Decision and closing", href: "#case-decision-h" } };
+  const d = i.stepDue;
+  if (d?.kind === "step" && (d.missed || (d.daysLeft !== null && d.daysLeft <= 0)))
+    return { key: "step-due", words: `Answer the ${d.label}: ${d.missed || (d.daysLeft ?? 0) < 0 ? "overdue" : "due today"}.`, button: { label: "Open Government steps", href: "#gov-steps-h" } };
   const who = i.client ?? "The client";
   switch (i.card) {
     case "loading": case "failed": return { key: i.card, words: "", button: null };

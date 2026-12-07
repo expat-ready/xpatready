@@ -38,7 +38,7 @@ import { HandOff, handedFrom } from "./hand-off"; // BK-4c
 import { clientCardState } from "./client-card"; // QA-427
 import { CaseOverview } from "./case-overview"; // IR-6
 import { CaseIndex, useJumpOnLoad } from "./case-index"; // IR-6
-import { caseTitle, nearestDue, nextStepOf, peopleLine } from "./case-overview-rules"; // IR-6
+import { caseTitle, nearestDue, nextStepOf, urgentStep, peopleLine } from "./case-overview-rules"; // IR-6
 import { useStages } from "./stages"; // IR-6: the program name and the dates of the Overview
 import { useCaseDecisions } from "./case-decision"; // IR-6: a closed case's next step
 import type { MilestoneDeadline } from "../../../contracts/milestones";
@@ -386,6 +386,11 @@ function ClientCasesPage() {
 
 // ------------------------------------------------------------------ officer: one case
 
+// IR-6 (S1, review round 1 nit): the client questionnaire card's state in the Overview's line, in words.
+const QUESTIONNAIRE_WORDS: Record<string, string> = { "client-answers": "Questionnaire: the client still owes answers", confirm: "Questionnaire: answered, to confirm",
+  prepare: "Questionnaire: answered and confirmed", "in-review": "Questionnaire: answered", approved: "Questionnaire: answered", submitted: "Questionnaire: closed (submitted)",
+  loading: "Questionnaire: loading", failed: "Questionnaire: could not be read" };
+
 function CasePage() {
   const { id } = useParams();
   const actor = useActorId();
@@ -427,13 +432,16 @@ function CasePage() {
   const clientName = c.client_record?.display_kind === "COMPANY" ? c.client_record.display_name : clientOf(c.people)?.label ?? client?.name ?? null;
   const stageNow = stages.data?.stages.find((s) => s.id === stages.data?.current);
   const title = caseTitle({ client: clientName, people: c.people, personClient: c.client_record?.display_kind !== "COMPANY", program: stageNow?.combination ?? null });
-  const due = nearestDue(stageNow?.deadline, (stages.data as { milestones?: MilestoneDeadline[] } | undefined)?.milestones ?? []);
+  const govSteps = (stages.data as { milestones?: MilestoneDeadline[] } | undefined)?.milestones ?? [];
+  const due = nearestDue(stageNow?.deadline, govSteps);
   const closeOutcome = decisions.data?.case.closeOutcome;
-  const step = nextStepOf({ closed: c.status === "OPEN" ? null : closeOutcome === "WITHDRAWN" ? "withdrawn" : "closed", due, card: cardState, client: client?.name ?? clientName, toConfirm, round: inReview?.number ?? null });
+  // Review round 1, nit: the closed case's sentence in words (the outcome itself is in the header's end line).
+  const step = nextStepOf({ closed: c.status === "OPEN" ? null : closeOutcome === "WITHDRAWN" ? "The case is withdrawn." : "The case is closed.", stepDue: urgentStep(govSteps), card: cardState, client: client?.name ?? clientName, toConfirm, round: inReview?.number ?? null });
   return (
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1">
+        {/* Review round 1, I4 (BIC-20): the title's column keeps a reading width, so at 200 % zoom the card wraps under it. */}
+        <div className="min-w-[min(100%,26rem)] flex-1">
           <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xl font-semibold [overflow-wrap:anywhere]"><span data-case-title>{title}</span><span data-case-number-h className="text-base font-normal tabular-nums text-text-muted">{c.case_number}</span>{c.reference ? <span className="text-base font-normal text-text-muted" data-case-own-reference>{c.reference}</span> : null}<CaseStatusPill caseId={c.id} status={c.status} /><CaseAtRiskPill caseId={c.id} open={c.status === "OPEN"} /><ReleasePill c={c} /></h1>
           <CaseEndLine caseId={c.id} />
           {/* BK-3 PR 3 (P-447 (2)): the case names its client and opens their page; the person acting stays the same.
@@ -471,8 +479,8 @@ function CasePage() {
           and hooks (BR-5) and only moves into the index's order. The client card's "Next:" line is the Overview's Next step
           now (one "Next" on the page, BR-3). */}
       <CaseOverview caseId={c.id} people={peopleLine(c.people)} step={step} onRetry={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}
-        due={due} dueLoading={stages.isLoading} dueFailed={stages.isError}
-        questionnaire={<a href="#agent-view" className="inline-flex min-h-6 items-center text-text-link hover:underline">Agent view</a>} />
+        due={due} dueLoading={stages.isLoading} dueFailed={stages.isError} onDueRetry={() => void stages.refetch()}
+        questionnaire={<span data-overview-questionnaire={cardState}>{QUESTIONNAIRE_WORDS[cardState] ?? ""}</span>} />
       <CaseIndex />
       <ReleaseNotice caseId={c.id} />
       {/* C6.13 (B135): people with their filings, Make principal, Remove filing and Add filing back. C6.19: a returning

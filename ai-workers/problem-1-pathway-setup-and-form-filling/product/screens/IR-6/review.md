@@ -1,0 +1,61 @@
+# IR-6 review, round 1: the case page, Overview first
+
+Fresh reviewer (did not build it), 7 Dec 2026. Branch `claude/screens-ir6-build`, head **c716f70906ea2429738c318a65ec59182cb7a75a**, base origin/main d0d35fde45. I read `git diff origin/main...HEAD` against `concept.md`, `challenge.md` and `design/second-track-IR-rows-2026-12-07.md`, and walked the change on an isolated copy (`rev_ir6`, :4448, AI_LIVE=off, US$0, no priced button, copy stopped afterwards).
+
+**4 Important, 3 Nit, 1 Pre-existing.**
+**Verdict: Ship after fixes (Changes).** The shape matches the concept: Overview first, then a sticky index, then the panels in index order with every hook kept. Four Important findings block approval: two existing browser tests now fail, the Next step can miss an overdue government step, the index marks the wrong section after a jump to Notes, and the title collapses at 200 % zoom.
+
+## Evidence run
+* `tests/check_ir6_case_overview_browser.ts 4448 xr_studio_rev_ir6`: **40/40 passed**. Static checks `check_bk4c.ts` 16/16, `check_bk4a.ts` and `check_qa427_client_card.ts` pass.
+* `node tests/check_bk4c_browser.cjs 4448`: **45 passed, 1 failed** (see I-1).
+* My own walk (Playwright, headless) at 1440, 1024, 720 (1440 at 200 %) and 375 px, plus the keyboard and each index link. Screenshots are in my scratch folder and are not committed.
+* The graph tool (`graph.mjs`) ran with G1 0, G2 0, G4 0 and G5 0. GRAPH.md has no IR-6 entry, so it raised nothing for this screen.
+
+## Findings
+**I-1 Important: two existing tests are broken (bug class: a pinned test was not updated; BR-5 and §8 say the tests that pin the card are updated in this PR).** `web/src/runtime/cases.tsx:468` changes the card's hand-off from `next=` to `line=`, so the card no longer reads "Next: Client A answers…". These tests still expect that text:
+* `tests/check_bk4c_browser.cjs:62` FAILS on this head ("BR-2: the case page names who takes over…"; the text read was "Client A answers on their phone, for everyone travelling.").
+* `tests/qa/check_qa427_client_card.cjs:69,77,82,101` read the card for "Next: Client … answers", "Next: confirm the answers" and "Next: prepare the forms". Those words now appear only in the Overview, so steps 1–3 fail. This is from reading the code; I did not run it because it needs the finished story loaded.
+
+Fix: point both tests at `[data-overview-next]`, as `check_qa427_client_card_browser.cjs` already does. Rerun both.
+
+**I-2 Important: the Next step can miss an overdue government step (bug class: the rule gets the wrong input; BR-3, challenge M3).** `cases.tsx:432` passes `due`, the *nearest* of the stage deadline and the steps, into `nextStepOf`. `case-overview-rules.ts:65` only fires when that nearest date is a step. On a submitted case whose missed stage deadline ("Apply by", 1 Oct) is earlier than an overdue biometrics letter (due 1 Dec), the rule returns `submitted`: "Waiting for IRCC: every application is submitted." The overdue step is never named. This is exactly the case the challenge raised in M3. I reproduced it with tsx: `nearestDue(...)` gives `kind:"stage"` and `nextStepOf(...)` gives `key:"submitted"`.
+
+Fix: pick the earliest open step that is missed or has `daysLeft <= 0` directly from `milestones`, independently of the Deadline card's pick. Add a pass/fail pair with a stage date earlier than an overdue step.
+
+**I-3 Important: after a jump to Notes, the index marks "Steps" (bug class: offset mismatch; BR-6 and S2, "the index marks it current").** `case-index.tsx:50` treats a section as current once its top is at or above 56 + index height + 24 = 125 px. The Notes section carries `scroll-mt-4` (`case-notes.tsx:74`), so a jump lands its top at 133 px, below that line. The page does not reach the bottom either, because People who answer and the Agent view follow. Walk result: the jump to notes gave `{top:133, active:"notes", cur:"Steps", hash:"#notes"}`. The other seven links mark correctly. The test only checks Documents.
+
+Fix: set the current section to the clicked target on click, or allow for the target's `scroll-margin-top` in the line. Then make the S2 assertion loop over all 8 links.
+
+**I-4 Important: at 200 % zoom the new title collapses into a 78 px column (bug class: reflow; BIC-20 and EXPERIENCE §6 ask for 1024 px and 200 % zoom; the change makes it worse).** The header column is `min-w-0 flex-1` (`cases.tsx:436`) beside the Client questionnaire card. With the longer title from `cases.tsx:437`, a 720 px viewport (1440 at 200 %) measures `h1w:78`, `h1h:374`, and the Overview starts at 1382 px, below the first two screens. At 1024 and 375 px it reads well.
+
+Fix: give the header column a sensible minimum (for example `basis-[24rem]`) so the card wraps under it. Add a 720 px or zoomed assertion that the Overview top is within the first screen or two.
+
+**N-1 Nit: "Case closed: closed." (wording; BR-3 asks for "Case closed: <decision>").** `cases.tsx:432` passes the literal "closed" for any outcome other than withdrawn. Name the decision (from `decisions.data.case.decisions`) or say "Case closed." alone.
+
+**N-2 Nit: the Overview's line shows an "Agent view" link where §4 asks for "the client questionnaire card's state"** (`cases.tsx:475`). Show the card's state words, for example "Client answering" or "3 to confirm".
+
+**N-3 Nit: at 375 px the index scrolls with no visible cue** (`case-index.tsx:62`, challenge m5 asks for "a fade or arrows").
+
+**P-1 Pre-existing: the Forms panel's "Validated in Adobe…" tag scrolls the page sideways at 375 px** (`forms.tsx`, not touched here). This is the known item and belongs in a later row.
+
+## Judged, not raised
+* Questions 1–3 were not answered by the Lead (Definition of ready). The builder took the recommended answer for Q1 and Q3.
+* For Q2 the builder used a third source: the current stage's `combination` from the stages read, rather than the API field or the case-list search. This keeps the change inside case-page files, works on a direct link or reload (the challenge's M1 worry), and needs no API change. **Lead to confirm.**
+* "Record <step>" became "Answer the <step>: overdue / due today.". This reads plainly and §5 never listed "Record". **Lead to confirm** the words.
+* BR-7: due dates come from the stages read, which needs no staff sign-in, so "Sign in to see due dates" is not needed. Notes behave correctly signed in and signed out.
+* No new per-row requests: the Overview shares the cache keys for prepare, stages, notes and decisions. No API, schema or migration change, so this is not a risky PR (REVIEW.md §5).
+
+## D1–D20 (1–5)
+D1 4 (all 8 BRs built; I-2) · D2 5 (read only) · D3 5 (reuses server reads) · D4 3 (I-2) · D5 4 (hash on load, Back and Retry hold) · D6 N/A · D7 N/A (no AI) · D8 4 (title in words, index; I-3) · D9 4 (one Next, one button; I-2) · D10 4 (N-1, N-2) · D11 5 (skeleton, error and empty per card) · D12 4 (1440 and 1024 shots clean; I-4) · D13 3 (axe clean at 375/1024/1440 and keyboard path works; I-4, I-3) · D14 4 (team components) · D15 4 (Overview drawn about 1.1 s after a cold navigation) · D16 3 (I-1; S2 tests one link only) · D17 simulated only · D18 5 (server figure, Sample marks) · D19 4 · D20 simulated only.
+
+## BIC scorecard (EXPERIENCE §6)
+BIC-01–07, 09, 12, 13, 15–17: N/A (those panels moved unchanged, per concept §4c) · BIC-08 Partly (people line plus unchanged People rows; IR-5 is a later row) · BIC-10 Met (sections, no numbers) · BIC-11 Met (one primary button in Overview, walk at 1440) · BIC-14 Partly (deadline `title`; the ring has an aria-label but no visible tip) · BIC-18 Met (loading, error and empty per card in code and walk) · BIC-19 Met (one heading per card) · BIC-20 Partly (keyboard and 1024 px pass; 200 % fails, I-4).
+
+## Journey score
+**7.5 / 10: below the pass line.** Details in `journey-test-reviewer-2026-12-07.md`.
+
+## Could not check
+A real screen reader. An intended user's unaided walk (D17 and D20 stay with the founder). `tests/qa/check_qa427_client_card.cjs` was not run (I-1 is from reading its code). A closed case was not walked (N-1 is from the code). CLS from the title changing once the stages read arrives was not measured (no JOURNEY_STRICT run).
+
+**Verdict: Block** until I-1 to I-4 are fixed (REVIEW.md: Changes).
+Reviewer: Changes c716f70906ea2429738c318a65ec59182cb7a75a

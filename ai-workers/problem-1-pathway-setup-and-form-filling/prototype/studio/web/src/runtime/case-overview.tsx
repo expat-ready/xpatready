@@ -36,7 +36,7 @@ function ReadinessCard({ caseId }: { caseId: string }) {
       <div className="flex items-center gap-3" data-overview-readiness={c.state}>
         <svg viewBox="0 0 64 64" className="size-16 shrink-0" role="img" aria-label={`Readiness ${c.score}%, ${s.words}: lowest of the filings not yet submitted, ${label}`} data-overview-ring={c.score}>
           <circle cx="32" cy="32" r={r} fill="none" stroke="currentColor" strokeWidth="6" className="text-border" />
-          <circle cx="32" cy="32" r={r} fill="none" stroke={stroke} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(len * c.score) / 100} ${len}`} transform="rotate(-90 32 32)" />
+          {c.score > 0 ? <circle cx="32" cy="32" r={r} fill="none" stroke={stroke} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(len * c.score) / 100} ${len}`} transform="rotate(-90 32 32)" /> : null}
           <text x="32" y="36" textAnchor="middle" className="fill-current text-[13px] font-semibold tabular-nums" aria-hidden>{c.score}%</text>
         </svg>
         <div className="min-w-0 text-[13px]">
@@ -66,13 +66,13 @@ function NextStepCard({ step, onRetry }: { step: NextStep; onRetry: () => void }
 }
 
 /** BR-4: the nearest date with what it is; overdue in words and colour (never colour alone); none → "No deadline set". */
-function DeadlineCard({ due, loading, failed }: { due: Due | null; loading: boolean; failed: boolean }) {
+function DeadlineCard({ due, loading, failed, onRetry }: { due: Due | null; loading: boolean; failed: boolean; onRetry: () => void }) {
   const overdue = !!due && (due.missed || (due.daysLeft !== null && due.daysLeft < 0));
   return (
     <section aria-labelledby="overview-deadline-h" className={CARD} data-overview-deadline={loading ? "loading" : failed ? "error" : due ? (overdue ? "overdue" : "set") : "none"}>
       <h3 id="overview-deadline-h" className="text-sm font-semibold">Deadline</h3>
       {loading ? <Skeleton className="h-8 w-48" />
-        : failed ? <p className="text-[13px] text-text-muted">The deadline could not be read.</p>
+        : failed ? <div className="text-[13px]"><p className="text-text-muted">The deadline could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={onRetry}>Retry</Button></div>
         : !due ? <p className="text-[13px] text-text-muted">No deadline set</p>
         : <div className="text-[13px]">
             <p className="font-medium" title={due.kind === "stage" ? "The current stage's deadline (Sample)" : "The due date on the government's letter"}>{due.shown ?? day(due.due)}
@@ -94,8 +94,8 @@ function NotesLine({ caseId }: { caseId: string }) {
 }
 
 /** The Overview: three cards, then the people, notes and questionnaire line. `id="overview"` is the index's first stop. */
-export function CaseOverview({ caseId, people, step, onRetry, due, dueLoading, dueFailed, questionnaire }: {
-  caseId: string; people: string; step: NextStep; onRetry: () => void; due: Due | null; dueLoading: boolean; dueFailed: boolean; questionnaire: React.ReactNode;
+export function CaseOverview({ caseId, people, step, onRetry, due, dueLoading, dueFailed, onDueRetry, questionnaire }: {
+  caseId: string; people: string; step: NextStep; onRetry: () => void; due: Due | null; dueLoading: boolean; dueFailed: boolean; onDueRetry: () => void; questionnaire: React.ReactNode;
 }) {
   return (
     <section id="overview" aria-labelledby="overview-h" tabIndex={-1} className="space-y-2 outline-none" data-case-section="overview">
@@ -103,7 +103,7 @@ export function CaseOverview({ caseId, people, step, onRetry, due, dueLoading, d
       <div className="grid gap-3 md:grid-cols-3">
         <ReadinessCard caseId={caseId} />
         <NextStepCard step={step} onRetry={onRetry} />
-        <DeadlineCard due={due} loading={dueLoading} failed={dueFailed} />
+        <DeadlineCard due={due} loading={dueLoading} failed={dueFailed} onRetry={onDueRetry} />
       </div>
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-text-muted" data-overview-line>
         <span data-overview-people className="[overflow-wrap:anywhere]">{people}</span><span aria-hidden>·</span>

@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import { chromium, type Page } from "playwright";
 import { PORT, call, sql } from "../acceptance/lib/m3.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
-import { caseTitle, figureCounts, nearestDue, nextStepOf, peopleLine } from "../web/src/runtime/case-overview-rules.ts";
+import { caseTitle, figureCounts, nearestDue, nextStepOf, peopleLine, urgentStep } from "../web/src/runtime/case-overview-rules.ts";
 
 const BASE = `http://localhost:${PORT}`;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -31,21 +31,25 @@ ok("IR-6 BR-1 fail: one person, or a company client, never says \"family\"; no p
 ok("IR-6 BR-8 pass: the people in one line by role (\"Client A, Partner, 2 children\"); fail: none → \"No people on this case yet\"",
   peopleLine(fam) === "Client A, Partner, 2 children" && peopleLine([{ role: "case", label: "Application" }]) === "No people on this case yet", peopleLine(fam));
 ok("IR-6 BR-2 pass: the filings counted by the server's states (\"1 submitted · 2 ready · 1 not ready\"); fail: none → nothing (never 0 %)",
-  figureCounts([{ state: "ready", submitted: true }, { state: "ready" }, { state: "ready" }, { state: "not_ready" }]) === "1 submitted · 2 ready · 1 not ready" && figureCounts([]) === "");
+  figureCounts([{ state: "ready", submitted: true }, { state: "ready" }, { state: "ready" }, { state: "not_ready" }]) === "1 submitted · 2 ready · 1 not ready" && figureCounts([]) === "" && figureCounts([{ state: "attention" }]) === "1 needs attention" && figureCounts([{ state: "attention" }, { state: "attention" }]) === "2 need attention");
 const step = (due: string, daysLeft: number, missed = false) => ({ words: "Biometrics instruction letter", due, shown: null, missed, daysLeft });
 const near = nearestDue({ label: "Apply by", due: "2027-03-01" }, [step("2027-02-01", 30), step("2027-01-05", 3)]);
 ok("IR-6 BR-4 pass: the nearest of the stage deadline and the steps' due dates; an equal date keeps the government step",
   near?.due === "2027-01-05" && near.kind === "step" && nearestDue({ label: "Apply by", due: "2027-01-05" }, [step("2027-01-05", 3)])?.kind === "step" && nearestDue({ label: "Apply by", due: "2026-12-01" }, [step("2027-01-05", 3)])?.kind === "stage", near);
 ok("IR-6 BR-4 fail: no stage date and no step → none (\"No deadline set\"); a stage with no due date is never a deadline", nearestDue(null, []) === null && nearestDue({ label: "Apply by", due: null }, []) === null);
-const base = { closed: null, due: null, card: "prepare" as const, client: "Client A", toConfirm: 0, round: null };
+const base = { closed: null, stepDue: null, card: "prepare" as const, client: "Client A", toConfirm: 0, round: null };
 ok("IR-6 BR-3 pass: in order: a closed case, then a government step due or overdue, then the client card's state",
-  nextStepOf({ ...base, closed: "closed", due: nearestDue(null, [step("2026-01-01", -2, true)]) }).key === "closed"
-  && nextStepOf({ ...base, due: nearestDue(null, [step("2026-01-01", -2, true)]) }).words === "Answer the Biometrics instruction letter: overdue."
-  && nextStepOf({ ...base, due: nearestDue(null, [step("2026-01-01", 0)]) }).words === "Answer the Biometrics instruction letter: due today."
+  nextStepOf({ ...base, closed: "The case is closed.", stepDue: urgentStep([step("2026-01-01", -2, true)]) }).words === "The case is closed."
+  && nextStepOf({ ...base, stepDue: urgentStep([step("2026-01-01", -2, true)]) }).words === "Answer the Biometrics instruction letter: overdue."
+  && nextStepOf({ ...base, stepDue: urgentStep([step("2026-01-01", 0)]) }).words === "Answer the Biometrics instruction letter: due today."
   && nextStepOf({ ...base, card: "confirm", toConfirm: 3 }).words === "Confirm the answers (3 to confirm, in the Agent view)." && nextStepOf({ ...base, card: "approved" }).button?.href === "#readiness-h");
 ok("IR-6 BR-3 fail: a step due later never takes the Next step; a stage deadline never does; the client's turn has no button (the hand-off is in the card)",
-  nextStepOf({ ...base, due: nearestDue(null, [step("2027-01-05", 3)]) }).key === "prepare" && nextStepOf({ ...base, due: nearestDue({ label: "Apply by", due: "2020-01-01", missed: true }, []) }).key === "prepare"
+  nextStepOf({ ...base, stepDue: urgentStep([step("2027-01-05", 3)]) }).key === "prepare" && urgentStep([step("2027-01-05", 3)]) === null
   && nextStepOf({ ...base, card: "client-answers" }).button === null);
+// Review round 1, I2 (break I3): a missed stage deadline that falls earlier than an overdue government letter must not hide it.
+const mixed = [step("2027-02-01", 30), step("2026-11-20", -5, true)];
+ok("IR-6 BR-3 pass (review I2): a missed stage deadline earlier than an overdue letter: the Next step is still the letter",
+  nearestDue({ label: "Apply by", due: "2026-10-01", missed: true }, mixed)?.kind === "stage" && nextStepOf({ ...base, card: "submitted", stepDue: urgentStep(mixed) }).key === "step-due", urgentStep(mixed));
 
 // ---------------------------------------------------------------- the walk
 const post = (path: string, body: unknown) => new Promise<{ status: number }>((done) => {
@@ -116,6 +120,13 @@ const docsTop = await topOf(p, "#documents"), bottom = await barsBottom(p);
 ok("IR-6 S2 BR-6: Documents in the index: the address gains #documents, the index marks it current, the focus is on the section, and it is never under the bars",
   new URL(p.url()).hash === "#documents" && (await p.locator("[data-case-index] [aria-current=location]").innerText()).trim() === "Documents" && (await p.evaluate(() => document.activeElement?.id)) === "documents" && docsTop >= bottom - 1 && docsTop < bottom + 60, { url: p.url(), docsTop, bottom });
 ok("IR-6 S2: the index stays in view under the frame's bar after the jump (sticky)", Math.round(await topOf(p, "[data-case-index]")) === 56);
+// Review round 1, I3 (break I2): every link marks its own section current after its jump (Notes was marked "Steps").
+const marks: Record<string, string> = {};
+for (const k of ["overview", "people", "documents", "forms", "review", "submission", "steps", "notes"]) {
+  await p.locator(`[data-case-index-link=${k}]`).click(); await p.waitForTimeout(500);
+  marks[k] = (await p.locator("[data-case-index] [aria-current=location]").getAttribute("data-case-index-link")) ?? "";
+}
+ok("IR-6 S2 BR-6 (review I3): each of the 8 links marks its own section current after its jump", Object.entries(marks).every(([k, v]) => k === v), marks);
 
 // S3: a section's address on load; Back.
 await p.goto(`${BASE}/cases/${id}#forms`); await settle(p); await p.waitForTimeout(1500);
@@ -167,6 +178,13 @@ const fits = await p.evaluate(() => { const W = window.innerWidth; const ov = do
   const cards = [...document.querySelectorAll("#overview section")].map((x) => Math.round(x.getBoundingClientRect().left)); return { ov: ov.right <= W + 1, nav: nav.right <= W + 1, scrolls: ul.scrollWidth > ul.clientWidth, stacked: new Set(cards).size === 1 }; });
 ok("IR-6 S6: 375 px: the Overview's cards stack inside the screen and the index scrolls on its own row", fits.ov && fits.nav && fits.scrolls && fits.stacked, fits);
 await axe(p, "375 px");
+// Review round 1, I4 (break I4): 200 % zoom at 1440 px is a 720 px wide window: the title keeps a reading width.
+await p.setViewportSize({ width: 720, height: 450 }); await p.goto(`${BASE}/cases/${id}`); await settle(p);
+const zoom = await p.evaluate(() => ({ title: Math.round(document.querySelector("[data-case-title]")!.getBoundingClientRect().width), h1: Math.round(document.querySelector("h1")!.getBoundingClientRect().height) }));
+ok("IR-6 S6 (review I4): at 200 % zoom (720 px) the title keeps its width (never a letter-by-letter column)", zoom.title >= 250 && zoom.h1 < 140, zoom);
+// Break round 1, I1: a malformed address (#%) never breaks the page.
+await p.goto(`${BASE}/cases/${id}#%E0%A4%A`); await settle(p); await p.waitForTimeout(800);
+ok("IR-6 S3 (break I1): a malformed address (#%E0%A4%A) opens the case page as usual", (await p.locator("[data-case-section=overview]").count()) === 1 && !(await p.getByText("This page could not be shown").count()));
 ok("IR-6: no page error or console error during the walk", errs.length === 0, errs.slice(0, 3));
 
 await b.close();
