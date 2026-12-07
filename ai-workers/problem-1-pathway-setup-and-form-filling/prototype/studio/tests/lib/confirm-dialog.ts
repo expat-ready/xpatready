@@ -29,38 +29,35 @@ export async function answerConfirm(page: Page, yes: boolean, timeout = 5_000): 
   return asked;
 }
 
-/** Runs in the page: watches for the confirm dialog and answers it with the page's current choice. */
-function watchConfirms(first: boolean | null) {
-  const w = window as unknown as { __ir15Auto?: boolean | null; __ir15Asked?: string[]; __ir15On?: boolean };
+/** Runs in the page: watches for the confirm dialog and answers it with the page's current choice. Kept as plain script
+ *  text: tsx would wrap a named function passed to the page with a `__name` helper the page does not have. */
+const WATCH = (first: boolean | null) => `(() => {
+  const w = window, first = ${JSON.stringify(first)};
   if (w.__ir15On) return;
   w.__ir15On = true;
   w.__ir15Asked = [];
-  try { const s = sessionStorage.getItem("__ir15Auto"); w.__ir15Auto = s === null ? first : s === "null" ? null : s === "true"; } catch { w.__ir15Auto = first; }
-  const look = () => {
-    const d = document.querySelector<HTMLElement>("[data-confirm-dialog]");
+  try { const s = sessionStorage.getItem("__ir15Auto"); w.__ir15Auto = s === null ? first : s === "null" ? null : s === "true"; } catch (e) { w.__ir15Auto = first; }
+  const look = function () {
+    const d = document.querySelector("[data-confirm-dialog]");
     if (!d || d.dataset.ir15Seen || w.__ir15Auto == null) return;
     d.dataset.ir15Seen = "1";
-    w.__ir15Asked!.push((d.querySelector("h2")?.textContent ?? "").trim());
+    w.__ir15Asked.push(((d.querySelector("h2") || {}).textContent || "").trim());
     const yes = w.__ir15Auto;
-    setTimeout(() => d.querySelector<HTMLButtonElement>(yes ? "[data-confirm-yes]" : "[data-confirm-no]")?.click(), 0);
+    setTimeout(function () { const b = d.querySelector(yes ? "[data-confirm-yes]" : "[data-confirm-no]"); if (b) b.click(); }, 0);
   };
-  const start = () => { new MutationObserver(look).observe(document.documentElement, { childList: true, subtree: true }); look(); };
+  const start = function () { new MutationObserver(look).observe(document.documentElement, { childList: true, subtree: true }); look(); };
   if (document.documentElement) start(); else document.addEventListener("readystatechange", start, { once: true });
-}
+})();`;
 
 const installed = new WeakSet<Page>();
 /** Answers every confirm question on `page` with yes (true) or no (false); null stops answering. */
 export async function autoConfirm(page: Page, yes: boolean | null): Promise<void> {
-  if (!installed.has(page)) { installed.add(page); await page.addInitScript(watchConfirms, yes); }
-  await page.evaluate(watchConfirms, yes).catch(() => undefined);   // the page already open (none before the first navigation)
-  await page.evaluate((v) => {
-    const w = window as unknown as { __ir15Auto?: boolean | null };
-    w.__ir15Auto = v;
-    try { sessionStorage.setItem("__ir15Auto", String(v)); } catch { /* about:blank */ }
-  }, yes).catch(() => undefined);
+  if (!installed.has(page)) { installed.add(page); await page.addInitScript({ content: WATCH(yes) }); }
+  await page.evaluate(WATCH(yes)).catch(() => undefined);   // the page already open (none before the first navigation)
+  await page.evaluate(`(() => { window.__ir15Auto = ${JSON.stringify(yes)}; try { sessionStorage.setItem("__ir15Auto", ${JSON.stringify(String(yes))}); } catch (e) { /* about:blank */ } })()`).catch(() => undefined);
 }
 
 /** The questions answered on `page` by autoConfirm since the last call (and clears the list). */
 export async function confirmsAsked(page: Page): Promise<string[]> {
-  return page.evaluate(() => { const w = window as unknown as { __ir15Asked?: string[] }; const a = w.__ir15Asked ?? []; w.__ir15Asked = []; return a; });
+  return page.evaluate("(() => { const a = window.__ir15Asked || []; window.__ir15Asked = []; return a; })()") as Promise<string[]>;
 }
