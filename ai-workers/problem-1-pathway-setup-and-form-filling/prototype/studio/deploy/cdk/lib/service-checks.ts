@@ -295,7 +295,7 @@ function passkeyFindings(t: Template, id: string, p: Res, domain: string): strin
   // PF-4br part 2 (AG-1-56, AG1-D20 (2)): the firm staff client's refresh token lasts the longest Cognito allows, in
   // minutes, so Cognito never ends a session that our 28-day idle rule keeps (a shorter one would be a maximum session length)
   if (/-staff$/.test(String(P.UserPoolName)) && !/-own-staff$/.test(String(P.UserPoolName)) && (client?.Properties?.RefreshTokenValidity !== STAFF_REFRESH_MINUTES || g(client, "Properties", "TokenValidityUnits", "RefreshToken") !== "minutes"))
-    out.push(`${id}: its app client's refresh token lasts ${json(client?.Properties?.RefreshTokenValidity)} ${json(g(client, "Properties", "TokenValidityUnits", "RefreshToken") ?? "days")}, not ${STAFF_REFRESH_MINUTES} minutes (PF-4br: no maximum session length)`);
+    out.push(`${id}: its app client's refresh token lasts ${json(client?.Properties?.RefreshTokenValidity)} ${json(g(client, "Properties", "TokenValidityUnits", "RefreshToken") ?? "days")}, not ${STAFF_REFRESH_MINUTES} minutes (PF-4br: 28 days, AG1-D20 (2))`);
   if (client?.Properties?.PreventUserExistenceErrors !== "ENABLED") out.push(`${id}: its app client tells whether a person exists (PreventUserExistenceErrors ${json(client?.Properties?.PreventUserExistenceErrors)})`);
   if (domain === NO_DOMAIN) {
     if (first.length && json(first) !== json(["PASSWORD"])) out.push(`${id}: first sign-in factors ${json(first)}, not a password only (no domain)`);
