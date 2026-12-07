@@ -117,3 +117,17 @@ Re-run on 65e04a4376: `tests/check_fo98c_company_case_browser.ts` **38/38** on a
 **Journey score after round 2: 9.5/10, pass.** "Correct data" is back to 1. "Plain words" stays at ½ (challenge m8, Not built).
 
 Reviewer: Approve 65e04a43768db069761a07749edd871fd398b475
+
+## Round 3 (diff only: `65e04a43768db069761a07749edd871fd398b475..1fc5ad45371b14e1d35889aa62d8c183aa3a7382`)
+Fresh reviewer agent, 7 Dec 2026. Scope: the one new code-tree commit after the round 2 Approve. The other commits in the range (3a94ae34b8, 9357f12971) touch records only.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+* `git diff 65e04a4376 1fc5ad4537 -- prototype/` shows one file and one line: the usage comment at `studio/tests/check_fo98c_company_case_browser.ts:19`. No code changed.
+* The new line is `isolated.sh fo98c 4562 start PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=500 && tsx studio/tests/check_fo98c_company_case_browser.ts 4562 xr_studio_fo98c`. It matches the parser in `product/tools/run-suites.sh:407`, so the name is fo98c, the port is 4562, the two settings pass as KEY=VALUE, the tool is tsx and the arguments are `4562 xr_studio_fo98c`. It is also the first line that `grep -m1` finds (`run-suites.sh:394`). The old line held `--ttl 30`, which is not KEY=VALUE, and `npx tsx --tsconfig`, which is not `&& tsx`. That form is the one `run-suites.sh:418-421` refuses (LR-110).
+* Dropping `--ttl 30` and the `trap … stop` costs nothing in CI, because the runner stops its own copy (`run-suites.sh:417`). Someone who pastes the line by hand now has to stop the copy themselves. Every other suite's usage line has the same limit, and the parser allows nothing else, so this is not a finding.
+* I re-ran `bash product/tools/run-suites.sh --only "check_fo98c_company_case_browser.ts"` on 1fc5ad4537 and it passed **38/38** in 123 s, on a runner copy (screens_*, port +11000).
+
+The journey score stays at 9.5/10 (unchanged: no behaviour changed).
+
+Reviewer: Approve 1fc5ad45371b14e1d35889aa62d8c183aa3a7382
