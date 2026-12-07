@@ -18,7 +18,7 @@ export type ConfirmAsk = {
   danger?: boolean;
 };
 
-type Waiting = ConfirmAsk & { answer: (yes: boolean) => void };
+type Waiting = ConfirmAsk & { answer: (yes: boolean) => void; from: Element | null };
 
 let queue: Waiting[] = [];
 const listeners = new Set<() => void>();
@@ -30,7 +30,7 @@ const changed = () => { for (const l of listeners) l(); };
 export function askConfirm(ask: string | ConfirmAsk): Promise<boolean> {
   const a = typeof ask === "string" ? { message: ask } : ask;
   if (listeners.size === 0) return Promise.resolve(false);
-  return new Promise<boolean>((resolve) => { queue = [...queue, { ...a, answer: resolve }]; changed(); });
+  return new Promise<boolean>((resolve) => { queue = [...queue, { ...a, answer: resolve, from: document.activeElement }]; changed(); });
 }
 
 /** For a guard that may be answered at once: `true` passes without asking, otherwise the question is asked. */
@@ -54,8 +54,11 @@ export function ConfirmHost() {
   React.useEffect(() => { listeners.add(render); return () => { listeners.delete(render); }; }, []);
   const current = queue[0];
   const noRef = React.useRef<HTMLButtonElement>(null);
+  // The question has no trigger button, so focus goes back by hand to where it was when it was asked (WCAG 2.4.3).
+  const back = React.useRef<Element | null>(null);
   const settle = (yes: boolean) => {
     if (!current) return;
+    back.current = current.from;
     queue = queue.slice(1);
     current.answer(yes);
     changed();
@@ -68,12 +71,13 @@ export function ConfirmHost() {
           <DialogPrimitive.Content role="alertdialog" data-confirm-dialog
             // The safe answer has the focus first, so Enter never throws work away by accident (WAI-ARIA alertdialog).
             onOpenAutoFocus={(e) => { e.preventDefault(); noRef.current?.focus(); }}
+            onCloseAutoFocus={(e) => { e.preventDefault(); const el = back.current; back.current = null; if (el instanceof HTMLElement && el.isConnected) el.focus(); }}
+            // With no second line there is nothing to describe it (Radix's own way to say so: aria-describedby undefined).
+            {...(current.detail ? {} : { "aria-describedby": undefined })}
             className="fixed left-1/2 top-1/2 z-[60] flex w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-border bg-surface-raised shadow-xl outline-none">
             <div className="px-6 pt-5">
               <DialogPrimitive.Title className="text-base font-semibold [overflow-wrap:anywhere]">{current.message}</DialogPrimitive.Title>
-              {current.detail
-                ? <DialogPrimitive.Description className="mt-1 text-sm text-text-muted [overflow-wrap:anywhere]">{current.detail}</DialogPrimitive.Description>
-                : <DialogPrimitive.Description className="sr-only">{current.message}</DialogPrimitive.Description>}
+              {current.detail ? <DialogPrimitive.Description className="mt-1 text-sm text-text-muted [overflow-wrap:anywhere]">{current.detail}</DialogPrimitive.Description> : null}
             </div>
             <div className="flex flex-wrap justify-end gap-2 px-6 py-4">
               <Button ref={noRef} type="button" variant="ghost" data-confirm-no onClick={() => settle(false)}>{current.no ?? "Keep editing"}</Button>
