@@ -13,11 +13,12 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { DB, FAMILY, PORT, call, needVisitorVisa, openCase, sql } from "../acceptance/lib/m3.ts";
 import { recorder } from "./runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
 const releases = () => { try { return Number(sql(`select coalesce(max(r.version), 0) from config_release r join combination c on c.id = r.combination_id where c.combination_key = 'vv.single'`)); } catch { return 0; } };
 const studio = join(import.meta.dirname, ".."), tsx = join(studio, "node_modules", ".bin", "tsx");
-const setup = (file: string) => spawnSync(tsx, ["--tsconfig", join(studio, "api", "tsconfig.json"), join(studio, file), String(PORT), DB], { cwd: join(studio, ".."), stdio: "ignore", timeout: 900_000 });
+const setup = (file: string) => spawnSync(tsx, ["--tsconfig", join(studio, "api", "tsconfig.json"), join(studio, file), String(PORT), DB], { cwd: repoPath("prototype"), stdio: "ignore", timeout: 900_000 });
 if (releases() < 1) setup("tests/runtime/setup_visitor_visa.ts");
 if (releases() < 2) setup("acceptance/lib/setup_vv_m3.ts");
 ok("setup: the copy has Visitor visa release 2 (the pack's setup)", releases() >= 2, releases());

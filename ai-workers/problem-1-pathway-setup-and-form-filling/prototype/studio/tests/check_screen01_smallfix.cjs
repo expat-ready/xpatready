@@ -15,11 +15,12 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { ROOT: REPO_ROOT } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4445), DB = process.argv[3] ?? "xr_studio_screens_sf";
 const BASE = `http://localhost:${PORT}`;
 // QA-270: a filled PDF is a configuration read (the author's header); a stored source file stays an open link.
 const AUTHOR_READ = { headers: { "x-actor": "user-A" } };
-const ROOT = path.resolve(__dirname, "..", "..", "..", "..", "..");
+const ROOT = REPO_ROOT;
 const sql = (q) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
 let fail = 0;
 const step = (name, ok, detail) => { if (!ok) fail++; console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${String(detail).slice(0, 220)}` : ""}`); };

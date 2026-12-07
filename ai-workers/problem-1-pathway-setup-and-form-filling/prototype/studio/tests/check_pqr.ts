@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { countryPqr, factSources, pqrPicksByRules, prequalification } from "../engine/sources.ts";
 import { ProposalItem } from "../contracts/proposal-item.ts";
 import { sourceEveryNumber } from "./fixtures/source-every-number.cjs"; // G1 (C5.4): a release needs every number sourced
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4436), DB = process.argv[3] ?? "xr_studio_runtime_pqr";
 const log: any[] = []; let pass = 0, fail = 0;
@@ -160,7 +161,7 @@ const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
   r = await call("GET", `/combinations/${wp}/pqr/country`, undefined, "nobody");
   ok("C4.2 roles fail: an unknown person cannot read it", r.status === 401 || r.status === 403, r.status);
 
-  const out = join(import.meta.dirname, "..", "..", "..", "product", "screens", "W1-questions-and-documents", "tests");
+  const out = repoPath("product", "screens", "W1-questions-and-documents", "tests");
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "check_pqr.json"), JSON.stringify({ at: new Date().toISOString(), port: PORT, pass, fail, log }, null, 2));
   console.log(`\n${pass} passed, ${fail} failed`);

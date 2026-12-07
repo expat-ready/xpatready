@@ -8,6 +8,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import lib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const STUDIO = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 let pass = 0, fail = 0;
@@ -52,7 +53,7 @@ ok("R1: tests/journeys/record.ts takes its launch options and its video decision
 ok("R2: record.ts adds recordVideo only when there is no video gap", /noVideo \? opts : \{ \.\.\.opts, recordVideo:/.test(record));
 ok("R3: acceptance/lib/browser.ts launches with launchOptions", /chromium\.launch\(launchOptions\(/.test(readFileSync(join(STUDIO, "acceptance/lib/browser.ts"), "utf8")));
 ok("R4: no revision is linked to another in cloud-setup.sh (the chrome channel link is the only browser link)",
-  !/ln -s[f]* [^\n]*chromium[-_][^\n]*chromium[-_]\d/.test(readFileSync(join(STUDIO, "..", "..", "product", "tools", "cloud-setup.sh"), "utf8")));
+  !/ln -s[f]* [^\n]*chromium[-_][^\n]*chromium[-_]\d/.test(readFileSync(repoPath("product", "tools", "cloud-setup.sh"), "utf8")));
 
 // The sweep, turned round (review of #4099, Important 1): every chromium.launch( call is read with its arguments (up to the
 // call's closing parenthesis, across lines) and passes only when they name the shared options, a channel or an

@@ -7,9 +7,10 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { ROOT: REPO_ROOT, repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4457), DB = process.argv[3] ?? "xr_studio_forms_s4b";
 const BASE = `http://localhost:${PORT}`;
-const ROOT = path.resolve(__dirname, "..", "..", "..");
+const ROOT = repoPath("solution");
 const VAR = path.join(__dirname, "..", "var", `isolated-${DB.replace(/^xr_studio_/, "")}`); // the copy's own folder, whatever its name
 const SHOTS = path.join(ROOT, "product", "screens", "W1-form-library", "screenshots", "slice2"); fs.mkdirSync(SHOTS, { recursive: true });
 const PDF = path.join(ROOT, "official-sources", "ircc", "forms", "imm5604e.pdf");
@@ -43,7 +44,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await axe("upload run, done"); await shot("01-upload-done");
     await p.reload(); await p.getByRole("button", { name: "Upload PDF" }).waitFor();
     step("C11.11 (Lead fix 4): the Forms page has one way in (no second \"Choose files\" box)", (await p.getByText("Add forms to the library").count()) === 0 && (await p.getByRole("button", { name: "Upload PDF" }).count()) === 1);
-    execFileSync(path.join(ROOT, "..", "..", ".tools", "solution-1-prototype", ".venv", "bin", "python"), ["-I", "-c", "import pypdf,sys; w=pypdf.PdfWriter(); w.add_blank_page(200,200); w.write(sys.argv[1])", path.join(require("node:os").tmpdir(), "s4-scan.pdf")]); // a real PDF with no form on it
+    execFileSync(path.join(REPO_ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python"), ["-I", "-c", "import pypdf,sys; w=pypdf.PdfWriter(); w.add_blank_page(200,200); w.write(sys.argv[1])", path.join(require("node:os").tmpdir(), "s4-scan.pdf")]); // a real PDF with no form on it
     await p.setInputFiles('input[aria-label="Choose PDFs to upload"]', path.join(require("node:os").tmpdir(), "s4-scan.pdf"));
     await p.locator('section[data-run-status="needs_person"]').waitFor({ timeout: 60_000 });
     const waitText = await p.locator('section[data-run-status="needs_person"]').first().textContent();

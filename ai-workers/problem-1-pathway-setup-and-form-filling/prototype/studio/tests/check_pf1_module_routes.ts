@@ -22,11 +22,12 @@ import { extname, join } from "node:path";
 import { chromium, type Browser } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
 const PORT = Number(process.argv[2] ?? 4517), BASE = `http://localhost:${PORT}`;
 const STUDIO = join(import.meta.dirname, ".."), WEB = join(STUDIO, "web"), MODS = join(WEB, "src", "modules");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "PF-1", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "PF-1", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const TMP = mkdtempSync(join(tmpdir(), "pf1-"));
 const VITE = join(STUDIO, "node_modules", ".bin", "vite");
 

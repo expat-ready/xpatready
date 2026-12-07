@@ -19,9 +19,10 @@ import { namesOf } from "../engine/fact-words.ts";
 import { questionList } from "../api/src/pqr-drafts.ts";
 import { admitInput } from "../../p2/guard.ts";
 import { buildRequest } from "../../p2/prompt.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4452), DB = process.argv[3] ?? "xr_studio_forms_qa162";
-const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = join(STUDIO, ".."), SOLUTION = join(PROTOTYPE, "..");
+const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = repoPath("prototype"), SOLUTION = repoPath("solution");
 const RUNS = join(PROTOTYPE, "p2", "runs");
 /** The saved real runs (#530, #531; Visitor visa, Guide 5256), by name: this check is about these results. */
 const SAVED = {

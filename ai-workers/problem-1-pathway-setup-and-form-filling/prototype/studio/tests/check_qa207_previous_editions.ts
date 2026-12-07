@@ -7,10 +7,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { convertFieldMap } from "../../p2/convert.ts";
 import { officialKind } from "../api/src/sources.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
-const SOLUTION = join(import.meta.dirname, "..", "..", "..");
+const SOLUTION = repoPath("solution");
 const PRINTED = /^(IMM|IRM) [0-9A-Z ]+ \([0-9]{2}-[0-9]{4}\)$/;
 // A real recorded answer (IRM 0002's saved draft, #840): its output is converted again under each inventory below.
 const parsed = JSON.parse(JSON.parse(readFileSync(join(SOLUTION, "prototype/p2/runs/studio-fieldmap-irm0002e-live-20261104t053531343z-0a39c9.json"), "utf8")).raw_output);

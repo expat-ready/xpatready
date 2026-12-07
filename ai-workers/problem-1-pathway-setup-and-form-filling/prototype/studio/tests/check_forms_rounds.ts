@@ -14,11 +14,12 @@ import { paidRetryAllowed, paidRunAllowed, paidRunsOf, RUNS, sizedBudgetUsd, Ste
 import { EXPERIMENT_CAP_USD, MAX_ATTEMPTS, MAX_PAID_ATTEMPTS_PER_FORM, MAX_REQUEST_BYTES, RUN_CAP_USD, WAVE1_CAP_USD } from "../../p2/policy.ts";
 import { BudgetExceeded, SpendLedger } from "../../p2/ledger.ts";
 import { knownOk } from "../../p2/launch.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
 const STUDIO = join(import.meta.dirname, "..");
-const JOBS = join(STUDIO, "..", "p2", "jobs");
+const JOBS = repoPath("prototype", "p2", "jobs");
 
 (async () => {
   // --- pure: which saved run may stand in for a round
@@ -208,7 +209,7 @@ const JOBS = join(STUDIO, "..", "p2", "jobs");
   // is its own record's, and a form new to the library takes the one a person gives. That IMM 5257 SCH1's record carries
   // its official title (the saved canada.ca page, read 29 Oct 2026), never IMM 5669's wording, is checked on the loaded
   // data in check_bk10_form_titles.ts.
-  const sch1Page = readFileSync(join(STUDIO, "..", "..", "official-sources", "ircc", "canada", "pages", "imm5257-sch1.html"), "utf8");
+  const sch1Page = readFileSync(repoPath("official", "ircc", "canada", "pages", "imm5257-sch1.html"), "utf8");
   const official = /<h1[^>]*>([^<]+)<span[^>]*>\(IMM 5257 SCH1\)/.exec(sch1Page)?.[1].trim();
   const srcText = readFileSync(join(STUDIO, "api", "src", "sources.ts"), "utf8");
   ok("P-171 (a) pass: no form title is kept in code (api/src/sources.ts holds no title list); the schedule's official page still names it", !!official && !/\bTITLES\b|"IMM 5257 SCH1"\s*:/.test(srcText), { official });

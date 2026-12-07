@@ -13,9 +13,10 @@ import { crc32 } from "node:zlib";
 import {
   ALL_KINDS, KINDS, MAX_BYTES, MAX_IMAGE_PIXELS, NOTHING_STORED, SCRIPTS_FLAG, checkDeclared, checkFile, correctedName, detect, type FileKind, type Refused,
 } from "../api/src/platform/files/file-type.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const FIX = join(import.meta.dirname, "fixtures", "file-types");
-const IRCC = join(import.meta.dirname, "..", "..", "..", "official-sources", "ircc", "forms");
+const IRCC = repoPath("official", "ircc", "forms");
 const fx = (n: string) => new Uint8Array(readFileSync(join(FIX, n)));
 const MB = 1024 * 1024;
 

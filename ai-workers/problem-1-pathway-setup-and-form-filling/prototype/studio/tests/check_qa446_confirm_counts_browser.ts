@@ -29,10 +29,11 @@ import { chromium, type Page } from "playwright";
 import { agent, call, confirmAll, FAMILY, firms, openCase, PORT, sql } from "../acceptance/lib/m3.ts";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
-const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "QA-446", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const BASE = `http://localhost:${PORT}`;
+const SHOTS = repoPath("product", "screens", "QA-446", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const AUTHOR = "user-A", CLIENT = "user-P";
 type A = { id: string; value: unknown; confirmed: boolean; mark: string; by: string; channel: string; status: string; awaits_client?: boolean };
 type Q = { fact: string; group: unknown; answer: A | null; rows: { answer: A | null }[] };

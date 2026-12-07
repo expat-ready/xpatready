@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { agentRefusal, CASE_OFFICER_NEEDS_REASON } from "../engine/sources.ts";
 import { sourceEveryNumber } from "./fixtures/source-every-number.cjs"; // G1 (C5.4): a release needs every number sourced
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4436), DB = process.argv[3] ?? "xr_studio_runtime_w115b";
 const log: any[] = []; let pass = 0, fail = 0;
@@ -141,7 +142,7 @@ const CODES = /\bP-\d+\b/;
   ok("bulk fail: a retired combination's sources are not changed (409, restore it first)", r.status === 409 && /is retired/.test(words(r)), words(r));
   sql(`update combination set retired_at=null where id='${wp}'`);
 
-  const out = join(import.meta.dirname, "..", "..", "..", "product", "screens", "W1-questions-and-documents", "tests");
+  const out = repoPath("product", "screens", "W1-questions-and-documents", "tests");
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "check_w115_slice2.json"), JSON.stringify({ at: new Date().toISOString(), port: PORT, pass, fail, log }, null, 2));
   console.log(`\n${pass} passed, ${fail} failed`);

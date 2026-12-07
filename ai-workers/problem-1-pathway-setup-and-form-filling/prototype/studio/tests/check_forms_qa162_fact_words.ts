@@ -12,8 +12,9 @@ import type { FactSourceView } from "../engine/sources.ts";
 import { admitInput, PolicyRefusal } from "../../p2/guard.ts";
 import { buildRequest } from "../../p2/prompt.ts";
 import { StepRunner, type AiStep } from "../api/src/rounds.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = join(STUDIO, ".."), LISTS = join(PROTOTYPE, "p2", "question-lists"), RUNS = join(PROTOTYPE, "p2", "runs"), PROMPTS = join(PROTOTYPE, "p2", "prompts");
+const PROTOTYPE = repoPath("prototype"), LISTS = join(PROTOTYPE, "p2", "question-lists"), RUNS = join(PROTOTYPE, "p2", "runs"), PROMPTS = join(PROTOTYPE, "p2", "prompts");
 let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
@@ -95,7 +96,7 @@ try {
   ok("G fail: a question list outside p2/question-lists (or not named *.questions.json) is not on the allowlist", refused(list("vv.single-test.json", good), /not on the drafting allowlist/) === "refused");
 
   // ---- R: a step on v2 (guide + question list) still replays its v1 saved answer (guide only), and only that one
-  const inv = "prototype/p1/inventory/guide-5256.text.inventory.json", invSha = sha(readFileSync(join(PROTOTYPE, "..", inv)));
+  const inv = "prototype/p1/inventory/guide-5256.text.inventory.json", invSha = sha(readFileSync(repoPath("solution", inv)));
   const step: AiStep = { kind: "pqr_picks", jobBase: "studio-qa162-test", configurationVersion: "test", template: "pqr-picks.v2.md", check: "pqr-picks-check.v2.md", schema: "pqr-picks-output.v2.schema.json", effort: "low", max_output_tokens: 4000,
     replays: [{ template: "pqr-picks.v1.md", check: "pqr-picks-check.v1.md", label: "Saved before the question list", inputs: 1 }], shapeOk: (o) => !!o && Array.isArray((o as { picks?: unknown }).picks), words: { noSaved: "none saved", badSaved: "bad", nothingUsed: "nothing" } };
   const run = (name: string, template: string, inputs: { file: string; sha256: string }[]) => { const p = join(RUNS, name); writeFileSync(p, JSON.stringify({ caller: "live", contract_valid: true, launch_evidence: { template_sha256: sha(readFileSync(join(PROMPTS, template))) }, drafting_run: { status: "completed", inputs: { official_files: inputs, combination: "vv.single" } }, raw_output: JSON.stringify({ picks: [{ role: "principal", asks: template, quote: "q", why: "w" }], unresolved: [] }) })); written.push(p); };

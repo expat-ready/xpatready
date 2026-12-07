@@ -15,10 +15,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, 
 import { join, relative } from "node:path";
 import { admitInput, isolatedNodeArgs, PolicyRefusal } from "../../p2/guard.ts";
 import { LEDGER_DIR } from "../../p2/policy.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4452), DB = process.argv[3] ?? "xr_studio_forms_p80";
 const NAME = DB.replace(/^xr_studio_/, "");
-const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = join(STUDIO, ".."), SOLUTION = join(PROTOTYPE, "..");
+const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = repoPath("prototype"), SOLUTION = repoPath("solution");
 const OFFICIAL = join(SOLUTION, "official-sources", "ircc");
 const APPROVED = join(STUDIO, "var", `isolated-${NAME}`, "workspaces", "demo", "approved-sources");
 const SANDBOX = join(STUDIO, "var", `isolated-${NAME}x`, "workspaces", "demo", "approved-sources"); // tampered copies, never the copy's own
@@ -158,7 +159,7 @@ const made: string[] = []; // generated drafting files this run leaves in shared
 
     // ─────────────────────────────── the held file, at every step, including a job written by hand
     ok("C2.3 fail: the held file has no attachment, so it cannot be read or planned", sql(`select count(*) from source_attachment where sha256='${H}'`) === "0");
-    const py = join(SOLUTION, "..", "..", ".tools", "solution-1-prototype", ".venv", "bin", "python");
+    const py = join(REPO_ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");
     const readHeld = JSON.parse(execFileSync(py, ["-I", join(STUDIO, "tools", "read_form.py"), "--approved", APPROVED, H], { encoding: "utf8" }).trim());
     ok("C2.3 fail: the reader refuses the held file (no approval recorded for its checksum)", readHeld.ok === false && /no approval is recorded/.test(readHeld.error), readHeld);
     const readOther = JSON.parse(execFileSync(py, ["-I", join(STUDIO, "tools", "read_form.py"), "--approved", join(STUDIO, "var"), A], { encoding: "utf8" }).trim());

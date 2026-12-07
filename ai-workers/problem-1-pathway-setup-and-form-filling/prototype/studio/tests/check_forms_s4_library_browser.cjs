@@ -11,9 +11,10 @@ const path = require("node:path"); const fs = require("node:fs"); const os = req
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
 const { speed } = require("./speed_budget.cjs"); // P-184: speed budgets judged only when the Mac is not busy
+const { repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4458), DB = process.argv[3] ?? "xr_studio_forms_s4l";
 const BASE = `http://localhost:${PORT}`;
-const ROOT = path.resolve(__dirname, "..", "..", "..");
+const ROOT = repoPath("solution");
 const SHOTS = path.join(ROOT, "product", "screens", "W1-form-library", "screenshots", "slice3"); fs.mkdirSync(SHOTS, { recursive: true });
 const PDF = path.join(ROOT, "official-sources", "ircc", "forms", "imm5604e.pdf"), PDF2 = path.join(ROOT, "official-sources", "ircc", "forms", "imm1344e.pdf");
 const sql = (q) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();

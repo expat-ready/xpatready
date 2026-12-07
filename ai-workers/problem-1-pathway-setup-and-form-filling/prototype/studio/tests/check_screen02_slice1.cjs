@@ -9,9 +9,10 @@ const path = require("node:path"); const fs = require("node:fs"); const { execFi
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
 const { speed } = require("./speed_budget.cjs"); // P-184: speed budgets judged only when the Mac is not busy
+const { repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4441), DB = process.argv[3] ?? "xr_studio_screens_s02";
 const BASE = `http://localhost:${PORT}`;
-const ROOT = path.resolve(__dirname, "..", "..", "..");
+const ROOT = repoPath("solution");
 const SHOTS = path.join(ROOT, "product", "screens", "02-ai-work", "screenshots", "slice1"); fs.mkdirSync(SHOTS, { recursive: true });
 const sql = (q) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
 let fail = 0, lastStep = "(before the first step)";

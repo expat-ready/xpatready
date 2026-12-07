@@ -22,9 +22,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IS_PRINCIPAL, knownOf, principalOf, type Participant } from "../engine/runtime/case.ts";
 import { scopeRefusal, SCOPE_WORDS_REFUSED } from "../engine/field-scope.ts";
+import { ROOT as REPO_ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4481);
-const STUDIO = join(import.meta.dirname, ".."), ROOT = join(STUDIO, "..", "..", "..", "..");
+const STUDIO = join(import.meta.dirname, ".."), ROOT = REPO_ROOT;
 const PY = join(ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python"), READER = join(STUDIO, "tests", "fixtures", "read_choice_values.py");
 const BOX = "Schedule1[0].PrincipalApplicant[0]", SCH1 = "IMM 5257 SCH1", OLD = "case.subject_is_principal_applicant";
 let pass = 0, fail = 0;

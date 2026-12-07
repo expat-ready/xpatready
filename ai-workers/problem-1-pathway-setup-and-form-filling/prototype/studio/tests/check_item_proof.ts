@@ -12,9 +12,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { detect, plan, verdict, comment, qaNote, page, scan, scanText, packLine, readVerdicts, journeyOf } from "../tools/item-proof.mjs";
 import { videoSize } from "./journeys/video-size.ts";
+import { ROOT as REPO_ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const F = join(import.meta.dirname, "fixtures", "item-proof"), TOOL = join(import.meta.dirname, "..", "tools", "item-proof.mjs");
-const ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
+const ROOT = REPO_ROOT;
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 const body = (f: string) => readFileSync(join(F, f), "utf8");

@@ -10,11 +10,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { byAPerson, isOathBox, isSignatureBox, oathBoxes, personSteps } from "../engine/form-steps.ts";
 import { planDraft, type Prior } from "../engine/parts.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4452), DB = process.argv[3] ?? "xr_studio_forms_s2b";
 const STUDIO = join(import.meta.dirname, "..");
-const PROTOTYPE = join(STUDIO, "..");
-const ROOT = join(PROTOTYPE, "..", "..", "..");
+const PROTOTYPE = repoPath("prototype");
+const ROOT = REPO_ROOT;
 const PY = join(ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");
 const log: { name: string; ok: boolean; detail?: unknown }[] = []; let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; log.push({ name, ok: !!c, detail }); console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 240)}` : ""}`); };

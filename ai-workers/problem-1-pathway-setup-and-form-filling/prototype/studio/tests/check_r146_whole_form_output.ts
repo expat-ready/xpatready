@@ -6,8 +6,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LARGE_FORM_FIELDS, partOutputTokens, wholeFormOutput } from "../engine/parts.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const PROTOTYPE = join(import.meta.dirname, "..", "..");
+const PROTOTYPE = repoPath("prototype");
 let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
 const inv = (n: number, extra = 0) => ({ fields: [...Array.from({ length: n }, (_, i) => ({ data_path: `F[0].f${i}[0]` })), ...Array.from({ length: extra }, () => ({ data_path: null, caption: "a label" }))] });
@@ -26,7 +27,7 @@ ok("R-146: parts keep their own limit (at most 64k), whatever the whole form get
 // copy by a suite such as check_forms_demo.ts, pointing into its isolated copy) out of git, so they are not read here.
 const JOBS = join(PROTOTYPE, "p2", "jobs");
 const jobs = readdirSync(JOBS).filter((f) => /^studio-fieldmap-[a-z0-9-]+\.json$/.test(f) && !/-p\d+of\d+-/.test(f) && !f.startsWith("studio-fieldmap-approved-")).map((f) => ({ f, j: JSON.parse(readFileSync(join(JOBS, f), "utf8")) })).filter(({ j }) => j.template === "field-map.v2.md");
-const wrong = jobs.filter(({ j }) => { const r = wholeFormOutput(JSON.parse(readFileSync(join(PROTOTYPE, "..", j.inputs[0].file), "utf8"))); return j.settings.max_output_tokens !== r.max_output_tokens || j.settings.timeout_ms !== r.timeout_ms; }).map(({ f }) => f);
+const wrong = jobs.filter(({ j }) => { const r = wholeFormOutput(JSON.parse(readFileSync(repoPath("solution", j.inputs[0].file), "utf8"))); return j.settings.max_output_tokens !== r.max_output_tokens || j.settings.timeout_ms !== r.timeout_ms; }).map(({ f }) => f);
 ok("R-146: every committed v2 whole-form job file carries the rule's output limit and timeout for its inventory", jobs.length >= 10 && wrong.length === 0, { jobs: jobs.length, wrong });
 const big = jobs.filter(({ j }) => j.settings.max_output_tokens === 128_000).map(({ f }) => f.replace(/^studio-fieldmap-|\.json$/g, "")).sort();
 // C11.7: IMM 5669's job (its edition now read, so the six's load writes it) is a 128k job by the same rule. BK-16 PR 2

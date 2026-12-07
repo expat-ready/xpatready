@@ -16,6 +16,7 @@ import type { Snapshot } from "../engine/snapshot.ts";
 import type { BoxRow } from "../engine/render.ts";
 import { accountAccepts } from "../api/src/filing.ts";
 import { recorder } from "./runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
 const STUDIO = join(import.meta.dirname, "..");
@@ -63,7 +64,7 @@ const release = (account: string | null, online: string[], pdf: string[]) => ({
   const f = JSON.parse(readFileSync(join(STUDIO, "samples", "form-library-sample.json"), "utf8")) as { account_accepts?: { records?: { form: string; account: string; channels: string[]; quote: string; url: string; read: string }[] } };
   const recs = f.account_accepts?.records ?? [];
   ok("M3-S5 (P-170): each shipped account record has IRCC's line, its canada.ca page and the date it was read", recs.length === 4 && recs.every((r) => r.quote === LINE && /^https:\/\/www\.canada\.ca\/.*guide-5289/.test(r.url) && /^\d{4}-\d{2}-\d{2}$/.test(r.read)), recs.map((r) => r.form));
-  const page = readFileSync(join(STUDIO, "..", "..", "official-sources", "ircc", "instructions", "guide-5289.html"), "utf8").replace(/<[^>]+>/g, " ").replace(/&#39;|&rsquo;/g, "'").replace(/\s+/g, " ");
+  const page = readFileSync(repoPath("official", "ircc", "instructions", "guide-5289.html"), "utf8").replace(/<[^>]+>/g, " ").replace(/&#39;|&rsquo;/g, "'").replace(/\s+/g, " ");
   ok("M3-S5 (P-170): the line is on the recorded Guide 5289 page, under its \"digital forms\" list naming those forms", page.includes("You must fill out these forms within the portal. Do not fill out the PDF form") && ["IMM 0008", "IMM 5669", "IMM 5406", "IMM 5562"].every((x) => page.includes(`(${x})`)));
 }
 
@@ -71,7 +72,7 @@ const release = (account: string | null, online: string[], pdf: string[]) => ({
 {
   const f = JSON.parse(readFileSync(join(STUDIO, "samples", "form-library-sample.json"), "utf8")) as { account_accepts?: { records?: Record<string, unknown>[] } };
   const recs = f.account_accepts?.records ?? [];
-  const html = readFileSync(join(STUDIO, "..", "..", "official-sources", "ircc", "instructions", "guide-5289.html"), "utf8");
+  const html = readFileSync(repoPath("official", "ircc", "instructions", "guide-5289.html"), "utf8");
   const page = async (url: string) => (/guide-5289/.test(url) ? html : null);
   const shipped = await accountAccepts(recs, page);
   ok("M3-S5 (review m2) pass: the shipped records load, each with IRCC's line found on its recorded page", shipped.ok.length === 4 && !shipped.problems.length && shipped.ok.every((r) => r.account === "PR_PORTAL" && r.channels.join() === "ONLINE"), shipped.problems);

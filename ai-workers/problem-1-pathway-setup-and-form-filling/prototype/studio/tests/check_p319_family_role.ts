@@ -15,6 +15,7 @@ import { Ajv } from "ajv";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { client, recorder } from "./runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4612), DB = process.argv[3] ?? "xr_studio_forms_p319";
 const { call, sql } = client(PORT, DB);
@@ -25,7 +26,7 @@ const said = (r: { body: any }) => String(r.body?.detail ?? r.body?.message ?? "
 
 (async () => {
   // ── the released configuration contract: a form's role is released with it, and only a role the library knows
-  const schema = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "contracts", "released-configuration.v0.schema.json"), "utf8"));
+  const schema = JSON.parse(readFileSync(repoPath("prototype", "contracts", "released-configuration.v0.schema.json"), "utf8"));
   const formRole = new Ajv({ strict: false }).compile(schema.properties.forms.items.allOf[2]);
   ok("P-319 contract: a released form may carry form_role family_information, or none; any other role is refused", formRole({ item_version: 1, form_role: "family_information" }) && formRole({ item_version: 1 }) && !formRole({ item_version: 1, form_role: "other" }));
 

@@ -14,9 +14,10 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { walkPlan, CAP, APP, importsOf, worksRows, NO_JOURNEY_YET } from "../tools/walk-plan.mjs";
 import { journeyOf } from "../tools/item-proof.mjs";
+import { LAYOUT, ROOT as REPO_ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
-const J = "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys";
+const ROOT = REPO_ROOT;
+const J = `${LAYOUT.studio}/tests/journeys`;
 const TOOL = join(import.meta.dirname, "..", "tools", "walk-plan.mjs");
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
@@ -42,7 +43,7 @@ ok("W7 an empty matrix skips the walk job (the check passes) and the reason goes
   /needs: plan\s*\n\s*if: \$\{\{ needs\.plan\.outputs\.matrix != '\[\]' \}\}/.test(walk) && /reason[\s\S]*GITHUB_STEP_SUMMARY/.test(plan));
 
 // Review round 1 (Major): the trigger must start walks for every file a journey reads, or the import rule never runs.
-const STUDIO = "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/";
+const STUDIO = `${LAYOUT.studio}/`;
 const paths = [...y.slice(y.indexOf("    paths:"), y.indexOf("permissions:")).matchAll(/^\s*- (\S+)$/gm)].map((m) => m[1]);
 const covers = (f: string) => paths.some((g) => g === f || (g.endsWith("/**") && f.startsWith(g.slice(0, -2))));
 const read = [...new Set(real.flatMap((f) => [...importsOf(`${J}/${f}`, ROOT)]))], missed = read.filter((f) => !covers(f));

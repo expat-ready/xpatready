@@ -11,8 +11,9 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4437), BASE = `http://localhost:${PORT}`, DB = process.argv[3] ?? "xr_studio_screens_s3b";
-const SHOTS = path.join(__dirname, "..", "..", "..", "product", "screens", "W1-start-setup", "screenshots"); fs.mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "W1-start-setup", "screenshots"); fs.mkdirSync(SHOTS, { recursive: true });
 const sql = (q) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
 // Fix pass (S3 early look): the stand-in launcher's answer, in this copy's own folder: the raw text a real launcher failure
 // prints (an error code, a server path, a stack line), which the page must never show (fix 1).
@@ -22,7 +23,7 @@ const TECH = /ENOENT|errno|syscall|\/Users\/|node:fs|Node\.js v/;
 const COST = /(about US\$\d+\.\d\d · )?at most US\$\d+\.\d\d/;
 // Scaffolding (P-33, said here): the only saved finder answer is the sample's Visitor visa; to show a saved answer loading
 // by itself, the check copies it under its own combination's key, then removes the copies.
-const RUNS = path.join(__dirname, "..", "..", "p2", "runs");
+const RUNS = repoPath("prototype", "p2", "runs");
 const SAVED = ["studio-finder-forms-individual-visitors-visitor-visa-live-20261027t072426546z-4d8a0d.json", "studio-finder-forms-check-individual-visitors-visitor-visa-live-20261027t072500006z-a569fb.json"];
 const copies = [];
 const saveFor = (key) => SAVED.forEach((f, i) => {

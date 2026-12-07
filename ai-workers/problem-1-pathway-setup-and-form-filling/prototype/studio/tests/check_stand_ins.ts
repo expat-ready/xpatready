@@ -4,11 +4,12 @@
 //   tsx studio/tests/check_stand_ins.ts
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
 const STUDIO = join(import.meta.dirname, "..");
-const REGISTER = join(STUDIO, "..", "..", "product", "STAND-INS.md");
+const REGISTER = repoPath("product", "STAND-INS.md");
 
 /** Stand-in rows with no chip yet, each with why: its screen is not built, or another lane owns the page and adds the
  *  chip there. A row leaves this list in the change that adds its chip; the check fails while a listed row has a chip,

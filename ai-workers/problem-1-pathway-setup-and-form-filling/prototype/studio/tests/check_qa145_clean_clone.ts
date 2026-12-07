@@ -10,11 +10,11 @@
 //   zsh studio/tools/isolated.sh runtime_qa145 4433 start && tsx studio/tests/check_qa145_clean_clone.ts 4433
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4433);
-const PROTOTYPE = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const PROTOTYPE = repoPath("prototype");
 const WATCHED = [join(PROTOTYPE, "p1", "inventory"), join(PROTOTYPE, "p2", "jobs")];
 let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };

@@ -14,10 +14,11 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LEDGER_DIR } from "../../p2/policy.ts";
 import { checkCopy, RUNS, sqlFor, stop } from "../acceptance/lib/pack1.ts";
+import { LAYOUT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4462), DB = process.argv[3] ?? "xr_studio_forms_parts", NAME = DB.replace(/^xr_studio_/, "");
 const STUDIO = join(import.meta.dirname, "..");
-const FAKE = "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/fixtures/fake-launch.mjs";
+const FAKE = `${LAYOUT.studio}/tests/fixtures/fake-launch.mjs`;
 const VAR = join(STUDIO, "var", `isolated-${NAME}`), FAKE_LOG = join(VAR, "fake-launch.log");
 const FORM = "IMM 5645 (01-2021)", HIDE = "imm5645e-p3of4";
 let pass = 0, fail = 0;

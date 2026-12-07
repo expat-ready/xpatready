@@ -13,12 +13,13 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4431), DB = process.argv[3] ?? "xr_studio_runtime_openable", BASE = `http://localhost:${PORT}`;
 const { call, sql } = client(PORT, DB);
 const { ok, summary } = recorder();
 const studio = join(import.meta.dirname, "..");
-const SHOTS = join(studio, "..", "..", "product", "screens", "C6.1-open-case", "screenshots", "v3b1-openable"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "C6.1-open-case", "screenshots", "v3b1-openable"); mkdirSync(SHOTS, { recursive: true });
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const OFFICER = "user-O", CLIENT = "user-P", AUTHOR = "user-A";
 const FIELD = "case.funds_available_cad"; // read by the release's form fields and its check VV_FUNDS_ABOVE_ZERO (as S4)

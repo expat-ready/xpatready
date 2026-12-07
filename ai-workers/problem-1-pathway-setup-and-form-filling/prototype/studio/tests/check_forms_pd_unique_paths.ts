@@ -11,10 +11,11 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const STUDIO = join(import.meta.dirname, ".."), SOLUTION = join(STUDIO, "..", "..");
+const SOLUTION = repoPath("solution");
 const P1 = join(SOLUTION, "prototype", "p1"), INV = join(P1, "inventory");
-const PY = join(SOLUTION, "..", "..", ".tools", "solution-1-prototype", ".venv", "bin", "python");
+const PY = join(REPO_ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
 if (!existsSync(PY)) { console.error(`STOP  the prototype venv is missing (${PY}): run lane.sh setup`); process.exit(2); }

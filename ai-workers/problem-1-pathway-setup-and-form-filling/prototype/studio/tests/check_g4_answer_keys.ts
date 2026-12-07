@@ -19,6 +19,7 @@ import type { Inventory } from "../engine/form-values.ts";
 import { writesParts } from "../engine/field-format.ts";
 import { client, recorder } from "./runtime/api.ts";
 import { AMENDED, e1Keys, P, sample } from "./g4_e1_key.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4450), DB = process.argv[3] ?? "xr_studio_forms_g4";
 const { call: call0, sql } = client(PORT, DB);
@@ -41,7 +42,7 @@ const ws = sql(`select workspace_id from combination where id = '${vv}'`);
 const snap = async () => (await buildSnapshot(db as never, ws, vv, "draft")).snapshot;
 let s: Snapshot = await snap();
 const map = (s.field_maps as { form_number: string; form_edition: string; inventory_file: string; entries: { data_path: string; fact?: string | null; person?: string | null; caption?: string | null }[] }[]).find((m) => m.form_number === FORM)!;
-const inv = JSON.parse(readFileSync(join(STUDIO, "..", "..", map.inventory_file), "utf8")) as Inventory;
+const inv = JSON.parse(readFileSync(repoPath("solution", map.inventory_file), "utf8")) as Inventory;
 const fields = new Set((s.canonical_fields as { id: string }[]).map((f) => f.id)), roles = new Set(["principal", "spouse_or_partner", "child"]);
 
 const { e1Key, key } = e1Keys(map.form_edition);

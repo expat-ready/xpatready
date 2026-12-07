@@ -19,7 +19,7 @@ import { join } from "node:path";
 
 const PORT = Number(process.argv[2] ?? 4612), DB = process.argv[3] ?? "xr_studio_forms_qa196";
 process.env.DATABASE_URL = `postgresql://xr_studio@127.0.0.1:54329/${DB}`;
-const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = join(STUDIO, ".."), ROOT = join(PROTOTYPE, "..", "..", "..");
+const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = repoPath("prototype"), ROOT = REPO_ROOT;
 const P2 = join(PROTOTYPE, "p2"), RUNS = join(P2, "runs");
 let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
@@ -51,6 +51,7 @@ const cleanUp = () => { for (const f of written) rmSync(f, { force: true }); for
 for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) process.on(sig, () => { cleanUp(); process.exit(code); });
 
 import { CHOICE, DETAILS, FORM_ANSWER, guideCheck } from "./fixtures/c34-answers.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 // A second check of the same guide sentence over two answers: a cross-answer check (only warns, even when the AI says block).
 const crossCheck = { ...guideCheck, sentence: "The passport number and the passport's expiry date are both given", reads: ["Passport number", "Passport expiry date"],
   tree_json: JSON.stringify({ op: "and", args: [{ op: "exists", field: "passport_number" }, { op: "exists", field: "passport_expiry_date" }] }),

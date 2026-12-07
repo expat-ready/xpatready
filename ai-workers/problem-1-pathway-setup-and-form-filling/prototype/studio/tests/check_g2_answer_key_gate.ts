@@ -21,6 +21,7 @@ import { isDemoSnapshot, sampleContentProblems } from "../engine/validate.ts";
 import { client, recorder } from "./runtime/api.ts";
 import { sourceEveryNumber } from "./fixtures/source-every-number.cjs"; // G1 (#587): numbers without a source refuse first, so each submit answers them
 import { e1Keys, P, sample } from "./g4_e1_key.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4449), DB = process.argv[3] ?? "xr_studio_screens_g2";
 const { call, sql } = client(PORT, DB);
@@ -44,7 +45,7 @@ const { snapshot: s, sha256 } = await draftOf(vv);
 const rel = releasedOf(vv)!;
 const wpDraft = (await draftOf(wp)).snapshot;
 const all = () => true;
-const inv5257 = JSON.parse(readFileSync(join(STUDIO, "..", "..", (s.field_maps as { form_number: string; inventory_file: string }[]).find((x) => x.form_number === "IMM 5257")!.inventory_file), "utf8")) as Inventory;
+const inv5257 = JSON.parse(readFileSync(repoPath("solution", (s.field_maps as { form_number: string; inventory_file: string }[]).find((x) => x.form_number === "IMM 5257")!.inventory_file), "utf8")) as Inventory;
 const famE1 = checkFamily(sample, new Set((s.canonical_fields as { id: string }[]).map((f) => f.id)), new Set(["principal", "spouse_or_partner", "child"])).family;
 
 // BR-1 what is tested
@@ -137,7 +138,7 @@ ok("C5.5 BR-3: a Sample check makes the draft Sample content (G3, from the snaps
 
 // BR-6 (challenge m5): the gate's fingerprints from the hashes it holds are the runner's
 const m = (s.field_maps as { form_number: string; inventory_file: string }[]).find((x) => x.form_number === "IMM 5257")!;
-const inv = JSON.parse(readFileSync(join(STUDIO, "..", "..", m.inventory_file), "utf8")) as Inventory;
+const inv = JSON.parse(readFileSync(repoPath("solution", m.inventory_file), "utf8")) as Inventory;
 ok("C5.5 BR-6: the draft's sha256 is its snapshot hash, so a stored run's inputs fingerprint matches without hashing again", snapshotHash(s) === sha256);
 const fpA = fingerprintOf(s, "field_map", "IMM 5257", inv), fpB = fingerprintOf(s, "field_map", "IMM 5257", inv, { snapshot: sha256, inventory: inventoryHash(inv) });
 ok("C5.5 BR-6: a fingerprint from known hashes equals the one worked out", fpA.item === fpB.item && fpA.inputs === fpB.inputs);

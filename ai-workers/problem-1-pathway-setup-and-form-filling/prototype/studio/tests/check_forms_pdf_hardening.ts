@@ -14,13 +14,14 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { validate } from "../engine/validate.ts";
 import { acceptCleanOneByOne } from "./lib/accept-draft.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4450), DB = process.argv[3] ?? "xr_studio_forms_pdf";
 const NAME = DB.replace(/^xr_studio_/, "");
-const STUDIO = join(import.meta.dirname, ".."), SOLUTION = join(STUDIO, "..", "..");
+const STUDIO = join(import.meta.dirname, ".."), SOLUTION = repoPath("solution");
 const OFFICIAL = join(SOLUTION, "official-sources", "ircc");
 const WORK = join(STUDIO, "var", `isolated-${NAME}`, "hostile"); // the copy's own working folder: removed by its next start
-const PY = join(SOLUTION, "..", "..", ".tools", "solution-1-prototype", ".venv", "bin", "python");
+const PY = join(REPO_ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");
 let pass = 0, fail = 0, last = "(before the first step)";
 const ok = (name: string, c: unknown, detail?: unknown) => { last = name; c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 240)}` : ""}`); };
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");

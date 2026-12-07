@@ -9,7 +9,6 @@
 // Pure: no database, no server, no model call (US$0).
 //   tsx studio/tests/check_qa392_nothing_recorded_sheet.ts
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { markNothingRecorded } from "../engine/runtime/forms.ts";
 import { sheetOf } from "../engine/runtime/answer-sheet.ts";
 import { formValues, recordedYesNo, type Inventory } from "../engine/form-values.ts";
@@ -18,10 +17,11 @@ import type { BoxRow } from "../engine/render.ts";
 import type { QuestionnaireView } from "../contracts/runtime.ts";
 import { factChanges } from "../engine/runtime/out-of-date.ts";
 import { recorder } from "./runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
 const P = "11111111-1111-4111-8111-111111111111";
-const inv = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "p1", "inventory", "imm5257e.inventory.json"), "utf8")) as Inventory & { fields: { data_path?: string; caption?: string }[] };
+const inv = JSON.parse(readFileSync(repoPath("prototype", "p1", "inventory", "imm5257e.inventory.json"), "utf8")) as Inventory & { fields: { data_path?: string; caption?: string }[] };
 const caption = (path: string) => inv.fields.find((f) => f.data_path === path)?.caption ?? "";
 const PCR = "form1[0].Page1[0].PersonalDetails[0].PCRIndicator[0]", EDU = "form1[0].Page3[0].Education[0].EducationIndicator[0]";
 const MAP = [

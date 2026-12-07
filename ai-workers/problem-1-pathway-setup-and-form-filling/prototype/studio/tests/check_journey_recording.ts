@@ -11,8 +11,9 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { ROOT as REPO_ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const J = join(import.meta.dirname, "journeys"), ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
+const J = join(import.meta.dirname, "journeys"), ROOT = REPO_ROOT;
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 

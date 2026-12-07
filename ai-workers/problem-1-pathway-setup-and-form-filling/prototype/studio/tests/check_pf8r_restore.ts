@@ -7,9 +7,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { recorder } from "./runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
-const studio = join(import.meta.dirname, ".."), product = join(studio, "..", "..", "product");
+const studio = join(import.meta.dirname, ".."), product = repoPath("product");
 const out = join(studio, "var", "restore-drill"); mkdirSync(out, { recursive: true });
 type Evidence = { restore_seconds: number; main_sha: string; result: string; checks: { check: string; result: string; saw: string }[]; tables: { table: string; source_rows: number; restored_rows: number | null; ids_match: boolean }[] };
 

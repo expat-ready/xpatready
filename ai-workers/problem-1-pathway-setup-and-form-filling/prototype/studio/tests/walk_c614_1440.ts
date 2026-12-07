@@ -9,13 +9,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- a walk reads responses loosely */
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { answer, call as API0, openCase, sql as sql0, yearsAgo } from "../acceptance/lib/m3.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { chromium } = createRequire(import.meta.url)("playwright");
 const PORT = Number(process.argv[2] ?? 4432);
-const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "product", "screens", "B136", "walk");
+const OUT = repoPath("product", "screens", "B136", "walk");
 const sql = (q: string) => sql0(q) ?? "";
 const API = (path: string, method = "GET", body?: unknown, actor = "user-A") => API0(method, path, body, actor);
 let pass = 0, fail = 0;

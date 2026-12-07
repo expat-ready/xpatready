@@ -19,12 +19,13 @@ import { createRequire } from "node:module";
 import type { Res } from "./runtime/api.ts";
 import { e1Keys, sample } from "./g4_e1_key.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4459), DB = process.argv[3] ?? "xr_studio_forms_g4t";
 const BASE = `http://localhost:${PORT}`;
 const STUDIO = path.resolve(__dirname, "..");
-const ROOT = path.resolve(STUDIO, "..", "..");
+const ROOT = repoPath("solution");
 const SHOTS = path.join(ROOT, "product", "screens", "G4-answer-keys", "screenshots"); fs.mkdirSync(SHOTS, { recursive: true });
 const sql = (q: string) => execFileSync("psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
 let fail = 0, pass = 0;

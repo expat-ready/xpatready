@@ -7,6 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4466), DB = process.argv[3] ?? "xr_studio_runtime_wsfirst", NAME = DB.replace(/^xr_studio_/, "");
 const STUDIO = join(dirname(fileURLToPath(import.meta.url)), ".."), BASE = `http://localhost:${PORT}/api`;
@@ -16,7 +17,7 @@ const H = { "x-actor": "user-A", "content-type": "application/json", connection:
 let pass = 0, fail = 0;
 const ok = (name: string, good: boolean, detail?: unknown) => { good ? pass++ : fail++; console.log(`${good ? "PASS" : "FAIL"}  ${name}${detail === undefined ? "" : ` — ${JSON.stringify(detail).slice(0, 400)}`}`); };
 const sql = (q: string) => execFileSync("psql", ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio", "-d", DB, "-tAc", q], { encoding: "utf8" }).trim();
-const fresh = () => execFileSync("zsh", [join(STUDIO, "tools", "isolated.sh"), NAME, String(PORT), "start"], { encoding: "utf8", cwd: join(STUDIO, ".."), stdio: "pipe" });
+const fresh = () => execFileSync("zsh", [join(STUDIO, "tools", "isolated.sh"), NAME, String(PORT), "start"], { encoding: "utf8", cwd: repoPath("prototype"), stdio: "pipe" });
 const FIRST = ["/demo/status", "/session", "/library/sections", "/library/fields", "/catalogue", "/structure"];
 
 const ROUNDS = 3;

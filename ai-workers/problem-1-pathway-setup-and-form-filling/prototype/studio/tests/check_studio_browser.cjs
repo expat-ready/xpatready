@@ -15,9 +15,9 @@ const path = require("node:path"); const fs = require("node:fs");
 const { chromium } = require("playwright");
 const { setFilingModes } = require("./fixtures/steps-before-forms.cjs");
 const { sourceEveryNumber } = require("./fixtures/source-every-number.cjs"); // G1 (C5.4): a release needs every number sourced
+const { repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const URL = process.env.STUDIO_URL ?? "http://localhost:4400"; // an isolated copy: STUDIO_URL=http://localhost:<port>
-const ROOT = path.resolve(__dirname, "..", "..", "..", "..", "..");
-const OFFICIAL = path.join(ROOT, "ai-workers/problem-1-pathway-setup-and-form-filling/official-sources/ircc");
+const OFFICIAL = repoPath("official", "ircc");
 const runN = Number(process.env.RUN ?? 1);
 const OUT = path.join(__dirname, "..", "evidence", `browser-run-${runN}`); fs.mkdirSync(OUT, { recursive: true });
 const LIVE = process.env.STUDIO_LIVE === "1";

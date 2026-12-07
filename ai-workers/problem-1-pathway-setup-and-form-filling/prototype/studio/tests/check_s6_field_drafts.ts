@@ -15,11 +15,12 @@ import { RUNS, StepRunner } from "../api/src/rounds.ts";
 import { jobIdFor } from "../engine/rounds.ts";
 import { RUN_CAP_USD } from "../../p2/policy.ts";
 import { plan as recordPlan, recordPass } from "../tools/record-field-drafts.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
 const STUDIO = join(import.meta.dirname, "..");
-const PROTOTYPE = join(STUDIO, "..");
+const PROTOTYPE = repoPath("prototype");
 const JOBS = join(PROTOTYPE, "p2", "jobs");
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 const answer = (edition: string) => ({ form_edition: edition, canonical_fields: [{ id: "person.family_name", meaning: "The person's family name", value_type: "text" }],
@@ -141,7 +142,7 @@ const answer = (edition: string) => ({ form_edition: edition, canonical_fields: 
     inputs: [{ file: i5475.inventory, sha256: i5475.inventorySha256 }], settings: { provider_route: "anthropic-api/aiw-d261-prototype-exception-aiw-d260", model: "claude-opus-5-5", effort: "high", timeout_ms: 300_000, max_attempts: 2, budget_usd: 1, max_output_tokens: stepFor(i5475).max_output_tokens }, known: { form_edition: i5475.printed } };
   mkdirSync(JOBS, { recursive: true }); writeFileSync(join(JOBS, `${jobId}.json`), JSON.stringify(job, null, 1) + "\n");
   const before = new Set(readdirSync(RUNS));
-  const stub = spawnSync(process.execPath, [join(PROTOTYPE, "p2", "launch.ts"), "--job", jobId, "--stub"], { cwd: join(PROTOTYPE, "..", "..", ".."), encoding: "utf8", timeout: 120_000 });
+  const stub = spawnSync(process.execPath, [join(PROTOTYPE, "p2", "launch.ts"), "--job", jobId, "--stub"], { cwd: REPO_ROOT, encoding: "utf8", timeout: 120_000 });
   rmSync(join(JOBS, `${jobId}.json`), { force: true });
   const made = readdirSync(RUNS).filter((f) => !before.has(f));
   let stubRec: { caller?: string; contract_valid?: boolean; drafting_run?: { status?: string; usage?: { cost_usd?: number } } } = {};

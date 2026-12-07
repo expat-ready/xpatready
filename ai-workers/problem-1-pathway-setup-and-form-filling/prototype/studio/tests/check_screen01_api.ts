@@ -9,10 +9,11 @@ import { join } from "node:path";
 import { rowCounts } from "../engine/programs.ts";
 import { questionCounts } from "../engine/runtime/questionnaires.ts";
 import { createRequire } from "node:module";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { speed } = createRequire(import.meta.url)("./speed_budget.cjs") as typeof import("./speed_budget.cjs"); // P-184
 
 const PORT = Number(process.argv[2] ?? 4403), DB = process.argv[3] ?? "xr_studio_s01api";
-const OFFICIAL = join(import.meta.dirname, "..", "..", "..", "official-sources", "ircc");
+const OFFICIAL = repoPath("official", "ircc");
 const log: any[] = []; let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; log.push({ name, ok: !!c, detail }); console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 200)}` : ""}`); };
 const call = async (method: string, path: string, body?: unknown, actor = "user-A") => {

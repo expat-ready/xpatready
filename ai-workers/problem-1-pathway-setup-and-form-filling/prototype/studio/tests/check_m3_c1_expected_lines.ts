@@ -22,6 +22,7 @@ import { request } from "node:http";
 import { join } from "node:path";
 import * as m3 from "../acceptance/lib/m3.ts";
 import { recorder } from "./runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
 const { AUTHOR, DB, FAMILY, PORT, fillEverything, needVisitorVisa, openCase, prepare, sql } = m3;
@@ -118,7 +119,7 @@ if (expectedLines && releaseLines) {
 // ---- Part 2: each data set live on this copy, through a case the helper opens. ----
 const studio = join(import.meta.dirname, ".."), tsx = join(studio, "node_modules", ".bin", "tsx");
 const releases = () => { try { return Number(sql(`select coalesce(max(r.version), 0) from config_release r join combination c on c.id = r.combination_id where c.combination_key = 'vv.single'`)); } catch { return 0; } };
-const setup = (file: string) => spawnSync(tsx, ["--tsconfig", join(studio, "api", "tsconfig.json"), join(studio, file), String(PORT), DB], { cwd: join(studio, ".."), stdio: "ignore", timeout: 900_000 });
+const setup = (file: string) => spawnSync(tsx, ["--tsconfig", join(studio, "api", "tsconfig.json"), join(studio, file), String(PORT), DB], { cwd: repoPath("prototype"), stdio: "ignore", timeout: 900_000 });
 /** Demo › Reset and Demo › Load (node:http: the load can outlast fetch's header wait), as the author. */
 const post = (path: string, body: unknown) => new Promise<number>((done) => {
   const data = JSON.stringify(body);

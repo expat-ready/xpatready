@@ -4,9 +4,9 @@
 // replayed, stub steps). Not a suite: check_forms_c212_queue_forms.ts calls fillAllKinds(port, db).
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { acceptCleanOneByOne } from "./lib/accept-draft.ts";
-const OFFICIAL = join(import.meta.dirname, "..", "..", "..", "official-sources", "ircc");
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
+const OFFICIAL = repoPath("official", "ircc");
 let PORT = 0, DB = "";
 const call = async (method: string, path: string, body?: unknown, actor = "user-A") => {
   const r = await fetch(`http://localhost:${PORT}/api${path}`, { method, headers: { "x-actor": actor, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });

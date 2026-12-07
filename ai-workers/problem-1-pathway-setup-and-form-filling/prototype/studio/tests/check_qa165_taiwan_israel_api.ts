@@ -15,14 +15,13 @@
 //   zsh studio/tools/isolated.sh qa165_tw 4452 start && tsx studio/tests/check_qa165_taiwan_israel_api.ts 4452 xr_studio_qa165_tw
 import { readFileSync } from "node:fs";
 import { request } from "node:http";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { CLIENT, OFFICER, PORT, agent, answer, call, confirmAll, fillEverything, needVisitorVisa, ok, openCase, rec, sql, yearsAgo } from "../acceptance/lib/m3.ts";
 import { OWN_YES_NO } from "../api/src/own-yes-no.ts";
+import { ROOT as REPO_ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PASSPORT = "form1[0].Page2[0].MaritalStatus[0].SectionA[0].Passport[0]";
 const TAIWAN = `${PASSPORT}.TaiwanPIN[0]`, ISRAEL = `${PASSPORT}.IsraelPassportIndicator[0]`;
-const STUDIO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const meaningOf = (box: string) => OWN_YES_NO["vv.single"].boxes.find((b) => b.dataPath === box)!.meaning;
 /** Demo › Load the configured checkpoint, as the author (node:http: the load outlasts fetch's header wait). */
 const post = (path: string, body: unknown, ms: number) => new Promise<number>((done) => {
@@ -55,7 +54,7 @@ type FormRow = { form: string; subject_id: string; readiness: { ready: boolean; 
     const copy = String(g.body?.copy?.id ?? g.body?.id ?? "");
     for (let i = 0; i < 120; i++) { const st = (await call("GET", `/runtime/form-copies/${copy}`, undefined, OFFICER)).body?.status; if (st === "GENERATED" || st === "FAILED") break; await new Promise((x) => setTimeout(x, 1000)); }
     const path = sql(`select path from form_instance where id = '${copy}'`);
-    return path ? (JSON.parse(readFileSync(join(STUDIO, "..", "..", "..", "..", path.replace(/\.pdf$/, ".request.json")), "utf8")).values as Record<string, string>) : {};
+    return path ? (JSON.parse(readFileSync(join(REPO_ROOT, path.replace(/\.pdf$/, ".request.json")), "utf8")).values as Record<string, string>) : {};
   };
 
   // T1: an Indian passport.

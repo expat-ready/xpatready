@@ -8,9 +8,10 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { recorder } from "./runtime/api.ts";
+import { ROOT as REPO_ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
-const root = join(import.meta.dirname, "..", "..", "..", "..", "..");
+const root = REPO_ROOT;
 const nightly = readFileSync(join(root, ".github", "workflows", "nightly.yml"), "utf8");
 const runSuites = join(root, "ai-workers", "problem-1-pathway-setup-and-form-filling", "product", "tools", "run-suites.sh");
 

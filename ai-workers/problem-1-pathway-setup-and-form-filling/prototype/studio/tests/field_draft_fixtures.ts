@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { editionKey, FIELD_MAP_EDITION, type EditionSource, type FieldMapOutput } from "../api/src/field-drafts.ts";
 import { RUNS } from "../api/src/rounds.ts";
 import { jobIdFor } from "../engine/rounds.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const PROMPTS = join(import.meta.dirname, "..", "..", "p2", "prompts");
+const PROMPTS = repoPath("prototype", "p2", "prompts");
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 type F = FieldMapOutput["canonical_fields"][number];
 

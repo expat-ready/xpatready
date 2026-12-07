@@ -14,10 +14,11 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Ajv } from "ajv";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4453), DB = process.argv[3] ?? "xr_studio_forms_pa";
 process.env.DATABASE_URL = `postgresql://xr_studio@127.0.0.1:54329/${DB}`; // before the app's modules are loaded (core.ts reads it once)
-const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = join(STUDIO, ".."), ROOT = join(PROTOTYPE, "..", "..", "..");
+const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = repoPath("prototype"), ROOT = REPO_ROOT;
 const P2 = join(PROTOTYPE, "p2"), RUNS = join(P2, "runs"), JOBS = join(P2, "jobs");
 const log: unknown[] = []; let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; log.push({ name, ok: !!c, detail }); console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 260)}` : ""}`); };
@@ -32,7 +33,7 @@ const written: string[] = [];
 // older than any real run and never outranks one; the tag is gitignored, so one is never committed; and a leftover from
 // an earlier killed run is removed when the check starts. Each run's own files are also removed on Ctrl-C or a stop.
 const FAKE = "-live-20000101t000000000z-pacheck", MINE = `${FAKE}${process.pid}x`;
-const cleanUp = () => { for (const f of written) rmSync(f.startsWith("/") ? f : join(PROTOTYPE, "..", f), { force: true }); for (const [f, b] of kept) { if (b === null) rmSync(f, { force: true }); else writeFileSync(f, b); } };
+const cleanUp = () => { for (const f of written) rmSync(f.startsWith("/") ? f : repoPath("solution", f), { force: true }); for (const [f, b] of kept) { if (b === null) rmSync(f, { force: true }); else writeFileSync(f, b); } };
 for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) process.on(sig, () => { cleanUp(); process.exit(code); });
 const kept = new Map<string, Buffer | null>(); // committed files a stub pass rewrites, restored after
 const keep = (f: string) => { if (!kept.has(f)) kept.set(f, existsSync(f) ? readFileSync(f) : null); };
@@ -134,7 +135,7 @@ const keep = (f: string) => { if (!kept.has(f)) kept.set(f, existsSync(f) ? read
   ok("PA R fail: C4.7 Replay never uses a recorded run of another combination, even the newest (US$0)", r.status === 201 && r.body.usd === 0 && !r.body.run_files.some((f: string) => wrong.includes(f)), { files: r.body?.run_files, note: r.body?.note });
   let q = await condRounds();
   ok("PA R fail: C4.11 step 5 Replay never uses a recorded run of another combination, even the newest", !q.some((x) => x !== null && wrong.includes(x)), q);
-  for (const f of wrong) { rmSync(join(PROTOTYPE, "..", f), { force: true }); }
+  for (const f of wrong) { rmSync(repoPath("solution", f), { force: true }); }
 
   const good = [saveLive(pd), saveLive(pk), saveLive(cd), saveLive(ck)];
   // Break M1: once the Mac's real runs of these jobs are committed, Replay takes the newest of them (the check's runs are

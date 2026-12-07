@@ -14,9 +14,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BudgetExceeded, SpendLedger } from "../../p2/ledger.ts";
 import { WAVE1_CAP_USD } from "../../p2/policy.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4456), DB = process.argv[3] ?? "xr_studio_forms_s4r";
-const STUDIO = join(import.meta.dirname, ".."), OFFICIAL = join(STUDIO, "..", "..", "official-sources", "ircc"), P2 = join(STUDIO, "..", "p2");
+const STUDIO = join(import.meta.dirname, ".."), OFFICIAL = repoPath("official", "ircc"), P2 = repoPath("prototype", "p2");
 const VAR = join(STUDIO, "var", `isolated-${DB.replace(/^xr_studio_/, "")}`); // the copy's own folder, whatever its name (run-suites prefixes it)
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
@@ -27,7 +28,7 @@ const call = async (method: string, path: string, body?: unknown, actor = "user-
   return { status: r.status, body: j };
 };
 const sql = (q: string) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
-const blankPdf = (): Buffer => { const out = join(tmpdir(), `s4-blank-${process.pid}.pdf`); execFileSync(join(STUDIO, "..", "..", "..", "..", ".tools", "solution-1-prototype", ".venv", "bin", "python"), ["-I", "-c", "import pypdf,sys; w=pypdf.PdfWriter(); w.add_blank_page(200,200); w.write(sys.argv[1])", out]); return readFileSync(out); };
+const blankPdf = (): Buffer => { const out = join(tmpdir(), `s4-blank-${process.pid}.pdf`); execFileSync(join(REPO_ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python"), ["-I", "-c", "import pypdf,sys; w=pypdf.PdfWriter(); w.add_blank_page(200,200); w.write(sys.argv[1])", out]); return readFileSync(out); };
 /** A real one-page PDF with no form on it: it opens, but the rules find no form number (made with pypdf at run time). */
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const upload = async (name: string, bytes: Buffer, actor = "user-A") => {

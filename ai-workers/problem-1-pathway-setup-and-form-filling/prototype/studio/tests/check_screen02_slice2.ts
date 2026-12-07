@@ -12,9 +12,10 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { acceptCleanOneByOne } from "./lib/accept-draft.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4442), DB = process.argv[3] ?? "xr_studio_screens_s02b";
-const OFFICIAL = join(import.meta.dirname, "..", "..", "..", "official-sources", "ircc");
+const OFFICIAL = repoPath("official", "ircc");
 let pass = 0, fail = 0, last = "(before the first step)";
 const ok = (name: string, c: unknown, detail?: unknown) => { last = name; c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 220)}` : ""}`); };
 const call = async (method: string, path: string, body?: unknown, actor = "user-A") => {

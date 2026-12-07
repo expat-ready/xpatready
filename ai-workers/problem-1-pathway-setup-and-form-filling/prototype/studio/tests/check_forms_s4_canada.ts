@@ -13,9 +13,10 @@ import { join } from "node:path";
 import { guideLinks, mentionsOf, officialUrl, pageLinks, pageText, parseFormPage, parseFormsIndex, textFingerprint } from "../engine/canada.ts";
 import { CanadaError, canadaSource, FixtureCanada, LiveCanada, MAX_BYTES, type CanadaCode } from "../api/src/canada.ts";
 import { channelProposal, channelsFrom, channelsRead, filingWhy, recordedCopy, sampleFixtures } from "../api/src/filing.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const STUDIO = join(import.meta.dirname, ".."), SOLUTION = join(STUDIO, "..", "..");
-const OFFICIAL = join(SOLUTION, "official-sources", "ircc"), INVENTORY = join(STUDIO, "..", "p1", "inventory");
+const SOLUTION = repoPath("solution");
+const OFFICIAL = join(SOLUTION, "official-sources", "ircc"), INVENTORY = repoPath("prototype", "p1", "inventory");
 let pass = 0, fail = 0, last = "(before the first step)";
 const ok = (name: string, c: unknown, detail?: unknown) => { last = name; c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 240)}` : ""}`); };
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");

@@ -6,10 +6,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { MapExpected } from "../engine/answer-keys.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 export const P = "form1[0].";
 const STUDIO = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const e1 = JSON.parse(readFileSync(join(STUDIO, "..", "evidence-lane", "E1", "imm5257", "values.complete.json"), "utf8")).values as Record<string, string>;
+export const e1 = JSON.parse(readFileSync(repoPath("prototype", "evidence-lane", "E1", "imm5257", "values.complete.json"), "utf8")).values as Record<string, string>;
 export const sample = JSON.parse(readFileSync(join(STUDIO, "samples", "answer-key-families.json"), "utf8")).families[0];
 
 /** Where today's IMM 5257 map gives something other than E1's checked fill. B99 (C10.1 row 12b, #1123): the applying-from

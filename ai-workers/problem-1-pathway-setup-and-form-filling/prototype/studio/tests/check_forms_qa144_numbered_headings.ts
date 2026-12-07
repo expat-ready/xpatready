@@ -11,8 +11,9 @@ import { join } from "node:path";
 import { draftFromInventory, headingsFor, type PartHeadings } from "../api/src/form-masters.ts";
 import { problemWords } from "../contracts/programs.ts";
 import { channelProblems } from "../engine/channels.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const SOLUTION = join(import.meta.dirname, "..", "..", "..");
+const SOLUTION = repoPath("solution");
 let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
 type Field = { data_path: string; section: string; caption?: string; kind?: string; ui?: string; presence?: string };

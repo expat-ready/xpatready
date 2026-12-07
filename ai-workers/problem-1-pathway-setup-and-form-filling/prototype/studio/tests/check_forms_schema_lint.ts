@@ -11,10 +11,11 @@
 // (by hand: tsx --tsconfig studio/api/tsconfig.json …, as run-suites.sh does)
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
-const PROMPTS = join(import.meta.dirname, "..", "..", "p2", "prompts");
+const PROMPTS = repoPath("prototype", "p2", "prompts");
 
 /** Keywords structured outputs refuse. minItems is accepted only as 0 or 1. */
 const REFUSED = ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength", "maxItems", "uniqueItems", "contains", "minContains", "maxContains",
@@ -110,7 +111,7 @@ ok("pass: 24 optional properties are accepted", lintSchema({ type: "object", add
 ok("fail (qa part A): more than 16 union-type properties are refused", lintSchema({ type: "object", additionalProperties: false, required: Array.from({ length: 17 }, (_, i) => `p${i}`), properties: Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`p${i}`, { type: ["string", "null"] }])) }).some((p) => /17 properties with union/.test(p)));
 
 // --- QA-85 (qa part B): each job kind the Studio launches has the stub answer its stub pass reads (p2/stubs/<kind>.json)
-const STUBS = join(PROMPTS, "..", "stubs");
+const STUBS = repoPath("prototype", "p2", "stubs");
 const kinds = ["find_guide", "find_forms", "who_can_be", "field_map", "pqr_picks", "qd_conditions", "masters_form", "masters_guide"];
 const missing = kinds.filter((k) => { try { JSON.parse(readFileSync(join(STUBS, `${k}.json`), "utf8")); return false; } catch { return true; } });
 ok("QA-85 pass: every launched kind's stub answer exists and is JSON (who_can_be included: before, its stub pass ended in a missing file)", missing.length === 0, missing);

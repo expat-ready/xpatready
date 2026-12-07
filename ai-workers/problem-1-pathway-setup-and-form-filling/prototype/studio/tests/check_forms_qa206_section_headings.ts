@@ -10,8 +10,9 @@ import { join } from "node:path";
 import { AUTHOR, pack2, run } from "../acceptance/lib/pack2.ts";
 import { draftFromInventory, headingsFor, words as partWords } from "../api/src/form-masters.ts";
 import { UNNAMED_WHY } from "../api/src/proposals.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const SOLUTION = join(import.meta.dirname, "..", "..", "..");
+const SOLUTION = repoPath("solution");
 const T = pack2("QA-206");
 const { call, ok, words, sql } = T;
 const NONE = "00000000-0000-4000-8000-000000000000";

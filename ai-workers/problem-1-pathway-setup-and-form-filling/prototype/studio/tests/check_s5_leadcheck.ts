@@ -9,6 +9,7 @@ import { allowedChannels } from "../engine/channels.ts";
 import { ourWords, irccWords } from "../contracts/workspace.ts";
 import { checkPeople } from "../engine/people.ts";
 import { sourceEveryNumber } from "./fixtures/source-every-number.cjs"; // G1 (C5.4): a release needs every number sourced
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4434), DB = process.argv[3] ?? "xr_studio_runtime_fix";
 const log: any[] = []; let pass = 0, fail = 0;
@@ -215,7 +216,7 @@ const P = (extra: any[] = []) => [{ role: "principal", min: 1, max: 1, applies: 
   ok("C11.6 QA-69 fail: Undo of a forms change made before the release is refused (409 Released since)", r.status === 409 && /Released since|released meanwhile/.test(`${r.body?.title} ${words(r)}`), `${r.status} ${words(r)}`);
 
   // ---------------------------------------------------------------- the record
-  const out = join(import.meta.dirname, "..", "..", "..", "product", "screens", "W1-combination-workspace", "tests");
+  const out = repoPath("product", "screens", "W1-combination-workspace", "tests");
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "check_s5_leadcheck.json"), JSON.stringify({ at: new Date().toISOString(), port: PORT, pass, fail, log }, null, 2));
   console.log(`\n${pass} passed, ${fail} failed`);

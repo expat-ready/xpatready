@@ -15,10 +15,11 @@ import { FEE_TABLE } from "../engine/runtime/filings.ts";
 import { isDemoSnapshot } from "../engine/validate.ts";
 import { WHERE_STEP } from "../engine/setup-checklist.ts";
 import { recorder } from "./runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
 const STUDIO = join(import.meta.dirname, "..");
-const PROTO = join(STUDIO, "..");
+const PROTO = repoPath("prototype");
 
 // ---------------------------------------------------------------- the real work-permit release as Release 1 holds it
 // The same shaping as engine/import.ts (rule keys R-01…, document lineage `<slug>:<who>`, form-native checks left with

@@ -10,8 +10,9 @@ const { chromium } = require("playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
 const { speed } = require("./speed_budget.cjs"); // P-184: speed budgets judged only when the Mac is not busy
 const { sourceEveryNumber } = require("./fixtures/source-every-number.cjs"); // G1 (C5.4): a release needs every number sourced
+const { repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4404), BASE = `http://localhost:${PORT}`;
-const ROOT = path.resolve(__dirname, "..", "..", "..");
+const ROOT = repoPath("solution");
 const OFFICIAL = path.join(ROOT, "official-sources", "ircc");
 const SHOTS = path.join(ROOT, "product", "screens", "01-programs-catalogue", "screenshots"); fs.mkdirSync(SHOTS, { recursive: true });
 const EVID = path.join(__dirname, "..", "evidence", "screen01"); fs.mkdirSync(EVID, { recursive: true });

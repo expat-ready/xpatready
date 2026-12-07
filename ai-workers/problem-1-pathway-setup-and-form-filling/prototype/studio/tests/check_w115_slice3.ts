@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { effective } from "../engine/snapshot.ts";
 import { sourceEveryNumber } from "./fixtures/source-every-number.cjs"; // G1 (C5.4): a release needs every number sourced
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4438), DB = process.argv[3] ?? "xr_studio_runtime_w115d";
 const log: any[] = []; let pass = 0, fail = 0;
@@ -150,7 +151,7 @@ const PASSPORT = "passport_or_travel_document_information_page_photocopy";
   r = await call("GET", `/combinations/not-a-combination/checklist`);
   ok("fail: an unknown combination is 404 in words (never a 500)", r.status === 404, r.status);
 
-  const out = join(import.meta.dirname, "..", "..", "..", "product", "screens", "W1-questions-and-documents", "tests");
+  const out = repoPath("product", "screens", "W1-questions-and-documents", "tests");
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "check_w115_slice3.json"), JSON.stringify({ at: new Date().toISOString(), port: PORT, pass, fail, log }, null, 2));
   console.log(`\n${pass} passed, ${fail} failed`);

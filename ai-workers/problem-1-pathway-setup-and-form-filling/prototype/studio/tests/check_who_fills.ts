@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sourceEveryNumber } from "./fixtures/source-every-number.cjs"; // G1 (C5.4): a release needs every number sourced
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4438), DB = process.argv[3] ?? "xr_studio_runtime_fills";
 const log: any[] = []; let pass = 0, fail = 0;
@@ -122,7 +123,7 @@ const words = (r: { body: any }) => String(r.body?.detail ?? r.body?.message ?? 
   r = await call("POST", `/library/changes/${hId}/approve`, {}, "user-B");
   ok("C4.9 fail: approval checks again: who fills it changed meanwhile, so nothing is applied and it waits again (409)", r.status === 409 && /changed after it was proposed/.test(words(r)) && sql(`select status from library_change where id='${hId}'`) === "WAITING", `${r.status} ${words(r)}`);
 
-  const out = join(import.meta.dirname, "..", "..", "..", "product", "screens", "W1-questions-and-documents", "tests");
+  const out = repoPath("product", "screens", "W1-questions-and-documents", "tests");
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "check_who_fills.json"), JSON.stringify({ at: new Date().toISOString(), port: PORT, pass, fail, log }, null, 2));
   console.log(`\n${pass} passed, ${fail} failed`);

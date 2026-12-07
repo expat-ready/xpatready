@@ -25,6 +25,7 @@ import { OWN_YES_NO, askedWhenGround, equalsGate, followUpGround, scriptRulesOf,
 import type { BoxRow } from "../engine/render.ts";
 import type { Snapshot } from "../engine/snapshot.ts";
 import { recorder } from "./runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
 const GATE = "person.has_national_id", NUM = "person.national_id_number", FORM = "Sample form 5257";
@@ -130,7 +131,7 @@ const forms = (s: Snapshot, answers: Answer[], byHand = false) => {
   const COUNTRY = "form1[0].Page2[0].MaritalStatus[0].SectionA[0].Passport[0].CountryofIssue[0].CountryofIssue[0]";
   const data = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "form-script-requirements.json"), "utf8")) as { basis: string; editions: { inventory: string; fields: { box: string; requiredWhen: { box: string; equals: string[] } }[] }[] };
   const rw = new Map(data.editions.find((e) => e.inventory === "imm5257e.inventory.json")!.fields.map((x) => [x.box, x.requiredWhen]));
-  const script = readFileSync(join(import.meta.dirname, "..", "..", "expected", "source-text", "imm5257e.xfa-template.txt"), "utf8");
+  const script = readFileSync(repoPath("prototype", "expected", "source-text", "imm5257e.xfa-template.txt"), "utf8");
   const own = (code: string, req: string, unreq: string) => new RegExp(`rawValue == "${code}"\\)[^]*?markRequired\\(${req}\\.No\\)[^]*?markUnRequired\\(${unreq}\\.No\\)`).test(script);
   ok("C7.2 R4 (grounding, P-170): the data is the form's own script: code 203 requires the Taiwan PIN box and not the Israel one, 206 the other way round, any other code neither", rw.get(TAIWAN)?.box === COUNTRY && rw.get(TAIWAN)?.equals.join() === "203" && rw.get(ISRAEL)?.equals.join() === "206" && own("203", "TaiwanPIN", "IsraelPassportIndicator") && own("206", "IsraelPassportIndicator", "TaiwanPIN") && /CR 330212/.test(data.basis), { taiwan: rw.get(TAIWAN), israel: rw.get(ISRAEL) });
   const fields = { fields: [TAIWAN, ISRAEL].map((p) => ({ data_path: p, required: true, ui: "exclGroup", options: yn })) } as never;
@@ -148,7 +149,7 @@ const forms = (s: Snapshot, answers: Answer[], byHand = false) => {
 // ---------------------------------------------------------------- R7 (QA-165's last two): asked only for the passport the form's script names
 {
   const COUNTRY = "form1[0].Page2[0].MaritalStatus[0].SectionA[0].Passport[0].CountryofIssue[0].CountryofIssue[0]";
-  const inv = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "p1", "inventory", "imm5257e.inventory.json"), "utf8")) as { fields: { data_path?: string; options_resolved?: [string, string][] }[] };
+  const inv = JSON.parse(readFileSync(repoPath("prototype", "p1", "inventory", "imm5257e.inventory.json"), "utf8")) as { fields: { data_path?: string; options_resolved?: [string, string][] }[] };
   const choices = inv.fields.find((f) => f.data_path === COUNTRY)!.options_resolved!;
   const rules = scriptRulesOf("inventory/imm5257e.inventory.json");
   const entries = [{ data_path: COUNTRY, fact: "person.passport_country_of_issue" }, { data_path: TAIWAN, fact: "person.taiwan_pin" }, { data_path: ISRAEL, fact: "person.israel_passport" }];

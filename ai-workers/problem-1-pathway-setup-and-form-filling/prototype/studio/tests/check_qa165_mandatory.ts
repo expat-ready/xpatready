@@ -12,9 +12,10 @@ import { openLines } from "../engine/runtime/open-lines.ts";
 import { solutionFile } from "../api/src/fill.ts";
 import type { BoxResult, Inventory } from "../engine/form-values.ts";
 import { recorder } from "./runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
-const inv = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "p1", "inventory", "imm5257e.inventory.json"), "utf8")) as Inventory;
+const inv = JSON.parse(readFileSync(repoPath("prototype", "p1", "inventory", "imm5257e.inventory.json"), "utf8")) as Inventory;
 const mandatory = inv.fields.filter((f) => f.required && f.data_path).map((f) => f.data_path!);
 const box = (path: string, over: Partial<BoxResult> = {}) => ({ box: path, caption: "", fact: "person.x", meaning: null, about: "principal", about_label: "Client A", row: null, coverage: "client question", detail: "Personal details", result: "not written", ...over }) as BoxResult;
 const all = Object.fromEntries(mandatory.map((p) => [p, "x"]));
@@ -79,7 +80,7 @@ ok("fail: an inventory_file that climbs out of the solution folder, or is not .j
 { // Break m-5 on #592: a link inside the solution folder that points out is not followed out; node_modules is never read.
   const { symlinkSync, writeFileSync, rmSync, mkdtempSync } = await import("node:fs"); const { tmpdir } = await import("node:os");
   const out = join(mkdtempSync(join(tmpdir(), "xr-out-")), "outside.json"); writeFileSync(out, JSON.stringify({ fields: [] }));
-  const link = join(import.meta.dirname, "..", "..", "p1", "inventory", `zz-link-${process.pid}.json`); symlinkSync(out, link);
+  const link = repoPath("prototype", "p1", "inventory", `zz-link-${process.pid}.json`); symlinkSync(out, link);
   try { ok("fail (break m-5 on #592): a link inside the solution folder pointing outside it is never read", solutionFile(`prototype/p1/inventory/zz-link-${process.pid}.json`) === null); }
   finally { rmSync(link, { force: true }); rmSync(out, { force: true }); }
   ok("fail (break m-5 on #592): a file under node_modules is never read as a field list", solutionFile("prototype/studio/node_modules/typescript/package.json") === null);

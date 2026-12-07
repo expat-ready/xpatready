@@ -6,9 +6,10 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { ROOT: REPO_ROOT, repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4434), DB = process.argv[3] ?? "xr_studio_runtime_qa91b";
 const BASE = `http://localhost:${PORT}`;
-const ROOT = path.resolve(__dirname, "..", "..", "..");
+const ROOT = repoPath("solution");
 const VAR = path.join(__dirname, "..", "var", `isolated-${DB.replace(/^xr_studio_/, "")}`);
 const SHOTS = path.join(ROOT, "product", "screens", "W1-combination-workspace", "screenshots", "qa91"); fs.mkdirSync(SHOTS, { recursive: true });
 const sql = (q) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
@@ -21,7 +22,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // The server's environment: /proc/<pid>/environ on Linux (GitHub's machines; `ps -E` is macOS-only), `ps -E` on the Mac.
   const env = !pid ? "" : process.platform === "linux" ? fs.readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").join(" ") : execFileSync("ps", ["-E", "-ww", "-p", pid, "-o", "command="], { encoding: "utf8" });
   const fake = env.match(/STUDIO_FAKE_LAUNCHER=(\S+)/)?.[1];
-  const real = path.join(ROOT, "..", "..", ""), fixture = path.join(__dirname, "fixtures", "fake-launch.mjs");
+  const real = REPO_ROOT, fixture = path.join(__dirname, "fixtures", "fake-launch.mjs");
   const otherLive = [...env.matchAll(/\b(\w+_LIVE)=approved\b/g)].map((m) => m[1]).filter((k) => k !== "STUDIO_AI_LIVE");
   if (!fake || otherLive.length || !/\bSTUDIO_AI_LIVE=approved\b/.test(env) || fs.realpathSync(path.resolve(real, fake)) !== fs.realpathSync(fixture)) { console.error(`STOP  the server on :${PORT} must run the fake launcher with STUDIO_AI_LIVE and no other live switch (P-192): otherwise this check would make paid AI calls or test nothing.`); process.exit(2); }
   step("spend guard: the server runs the fake launcher, STUDIO_AI_LIVE paired with it and no other live switch", true, fake);

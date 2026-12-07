@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { ROOT as REPO_ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2]), DB = process.argv[3];
 if (!PORT || !/^xr_studio_(?!demo)/.test(DB ?? "")) { console.error("usage: <port> <isolated database>"); process.exit(2); }
@@ -24,7 +25,7 @@ const download = async (id: string) => { const r = await fetch(`http://localhost
 const sql = (q: string) => execFileSync("psql", ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio", "-d", DB, "-Atc", q], { encoding: "utf8" }).trim();
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 // The copy's root (isolated.sh: var/isolated-<name>); an artifact's path is relative to the repository root.
-const ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
+const ROOT = REPO_ROOT;
 
 const load = await call("POST", "/demo/load");
 if (load.status >= 300) { console.error("STOP  the fixture did not load", load.body); process.exit(2); }

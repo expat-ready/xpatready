@@ -9,6 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4436), DB = process.argv[3] ?? "xr_studio_screens_s3";
 let pass = 0, fail = 0;
@@ -24,7 +25,7 @@ const ended = async (runId: string) => { for (let i = 0; i < 120; i++) { const v
 const nodes = async () => (await call("GET", "/structure?pathwayType=INDIVIDUAL")).body.nodes as any[];
 // Scaffolding (P-33, said here): the only saved finder answer is the sample's Visitor visa (key vv.single). To prove that
 // Start setup loads a saved answer by itself, the check copies it under its own combination's key, then removes the copies.
-const RUNS = join(import.meta.dirname, "..", "..", "p2", "runs");
+const RUNS = repoPath("prototype", "p2", "runs");
 // Fix pass (S3 early look 1): the stand-in launcher's answer, written to this copy's own folder; it answers with the kind
 // of raw text a real launcher failure prints (an error code, a server path, a stack line), which must never be shown.
 const VAR = join(import.meta.dirname, "..", "var", `isolated-${DB.replace(/^xr_studio_/, "")}`);

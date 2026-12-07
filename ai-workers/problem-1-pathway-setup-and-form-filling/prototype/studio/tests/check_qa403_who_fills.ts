@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { runTransform, wordsInSteps } from "../../p5/transforms.ts";
 import { whoFillsFrom, WHO_FILLS_FILE } from "../api/src/features/checkpoint/097-who-fills.ts";
 import { client, recorder } from "./runtime/api.ts";
+import { ROOT as REPO_ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4459), DB = process.argv[3] ?? "xr_studio_forms_qa403";
 const { call, sql } = client(PORT, DB);
@@ -112,7 +113,7 @@ ok("QA-403 pass: the checkpoint step's code names no fact, form or combination (
   const dl = async (id: string) => { const f = join(dir, `${id}.pdf`); const res = await fetch(`http://127.0.0.1:${PORT}/api/runtime/form-copies/${id}/file`, { headers: { "x-actor": "user-R" } }); writeFileSync(f, Buffer.from(await res.arrayBuffer())); return f; };
   // Read back with the project's own XFA reader (tests/fixtures/read_choice_values.py, p1's xfa_inventory and e5_roundtrip,
   // run by the project's Python as the other copy checks do): every non-empty value of the copy's data, by data path.
-  const PY = join(STUDIO, "..", "..", "..", "..", ".tools", "solution-1-prototype", ".venv", "bin", "python"), READER = join(STUDIO, "tests", "fixtures", "read_choice_values.py");
+  const PY = join(REPO_ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python"), READER = join(STUDIO, "tests", "fixtures", "read_choice_values.py");
   const readBack = (file: string) => (JSON.parse(execFileSync(PY, ["-I", READER, file], { encoding: "utf8", maxBuffer: 50 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }).trim().split("\n").pop()!) as { values: Record<string, string> }).values;
   const v5476 = readBack(await dl(c5476!.id)), v5475 = readBack(await dl(c5475!.id));
   const at = (vals: Record<string, string>, tail: string) => Object.entries(vals).find(([k]) => k.endsWith(tail))?.[1];
