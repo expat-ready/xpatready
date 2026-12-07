@@ -2,7 +2,7 @@
   "name": "solution-1-studio-node",
   "private": true,
   "type": "module",
-  "description": "Product Studio prototype toolchain (founder yes 21 Oct 2026 under AIW-D258/D276): exact team-pinned versions; lockfile carries integrity hashes.",
+  "description": "ExpatReady reference application for Canadian immigration firms (API, web app and engine); runs on sample and test data only. Exact pinned versions; the lockfile carries integrity hashes.",
   "engines": {
     "node": "24.21.0"
   },
