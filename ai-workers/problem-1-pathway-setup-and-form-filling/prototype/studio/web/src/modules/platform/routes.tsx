@@ -32,6 +32,8 @@ import { ImportPage, NewImportPage } from "./import/import-flow";
 import { CustomFieldsPage } from "./custom-fields/settings-page";
 import { AutomaticMessagesPage } from "./automation/automatic-messages-page";
 import { AutomationTimingsPage } from "./automation/timings-page";
+import { ConnectionsPage, EmailPage } from "./mailbox/mailboxes-page";
+import { UnmatchedPage } from "./mailbox/unmatched-page";
 
 export const routes: ModuleRoute[] = [
   { path: "/sign-in/callback", element: <CallbackPage /> },
@@ -71,4 +73,7 @@ export const routes: ModuleRoute[] = [
   { path: "/platform/import/new", element: <NewImportPage /> },   // PF-10s: New import, step 1 (agent/import:run)
   { path: "/platform/import/:id", element: <ImportPage /> },   // PF-10s: one import at its step (columns, preview, running, result)
   { path: "/platform/custom-fields", element: <CustomFieldsPage /> },   // PF-22s part 4 (R1.95): Custom fields (agent/custom-field:manage)
+  { path: "/platform/connections", element: <ConnectionsPage /> },   // PF-19ms (R1.52): Settings › Connections, firm mailboxes
+  { path: "/account/email", element: <EmailPage /> },   // PF-19ms (R1.52): My account › Email, own mailbox
+  { path: "/platform/unmatched", element: <UnmatchedPage /> },   // PF-19ms (R1.52): the Unmatched inbox
 ];
