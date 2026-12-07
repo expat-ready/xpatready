@@ -37,3 +37,19 @@ None.
 Approve. Every score and closure is backed by the committed evidence or the named GitHub runs. Clause 2 and QA-896's closure are justified. The check edit tests #5518's real door and does not hide a regression. The nits are wording and evidence-labelling fixes for a follow-up records commit or the next R1.3 pass.
 
 Reviewer: Approve f54dbf001909cafa2692d365317b85e0257d5f9c
+
+## Round 2: delta f54dbf0019..2c1fad6537 (diff only)
+
+9 files changed. Every change is one of the nit fixes or the round-1 review file, committed exactly as I wrote it.
+* **Nit 1 (counts), fixed.** The report, the PR body's question 2 and QA-897's row now read: 11 case entries on `FIRM_ID_ELSEWHERE`. 5 are still read by an ALLOW file (runtime_case, case_client, case_party_index, pack_work_pin, form_instance). 5 are on NEXT (party and the four evidence tables). 1 is `case_client_counter`. This matches `check_pf12_walls.ts:61-79` and `check_csw4_walls.ts:107`. QA-897's row keeps 7 columns.
+* **Nit 2 (copy names), fixed.** The stale qar13a-c start files are removed. The report names qar13d and qar13e and says their start logs were not kept.
+* **Nit 3 (screenshots), fixed.** The PR body says they are local only and git-ignored.
+* **Nit 4 (check), fixed.** The change is comment and log text only (the stale line-115 comment, and the INFO text now points to `check_qa896_staff_session_door`). No assertion or control flow changed.
+* **Nit 6 (basis), fixed.** Lead 43's condition, met in 5574043da9, is cited beside Lead 44 in the report, the history file and the PR body.
+* **Nit 7 (heading), fixed.** The PR body says the walk ran on 38064eb3 and the suites on 209d13f294 (the same app tree).
+* **Nit 5 is left open.** That is acceptable: the leak test still guards the risk.
+* `clauses.py check`: 0 problems. Nothing else changed.
+
+Verdict: Approve.
+
+Reviewer: Approve 2c1fad65379e37591763af49fd0a24353b530c38
