@@ -65,6 +65,8 @@ function Mailboxes({ kind }: { kind: Kind }) {
   const [confirm, setConfirm] = React.useState<MailboxView | null>(null);
   const [offer, setOffer] = React.useState(false);
   const buttons = React.useRef(new Map<string, HTMLButtonElement>());
+  /** The card whose Disconnect opened the confirmation (kept after it closes, so the focus goes back to that button). */
+  const asked = React.useRef<string | null>(null);
   const keepBtn = React.useRef<HTMLButtonElement>(null);
   const connectBtn = React.useRef<HTMLButtonElement>(null);
   // BR-4: Cancel takes the focus when the confirmation opens (the safe choice first).
@@ -93,7 +95,7 @@ function Mailboxes({ kind }: { kind: Kind }) {
       {list.length ? (
         <ul className="flex flex-col gap-3" aria-label={kind === "FIRM" ? "Firm mailboxes" : "Your mailbox"}>
           {list.map((m) => <Card key={m.id} m={m} busy={busy} btnRef={(el) => { if (el) buttons.current.set(m.id, el); }}
-            onCheck={() => void run(() => staffApi(`/platform/mailboxes/${m.id}/check`, { method: "POST" }), "Checked.")} onDisconnect={() => setConfirm(m)} />)}
+            onCheck={() => void run(() => staffApi(`/platform/mailboxes/${m.id}/check`, { method: "POST" }), "Checked.")} onDisconnect={() => { asked.current = m.id; setConfirm(m); }} />)}
         </ul>
       ) : <p className="text-sm text-text-muted" data-mailbox-none>{WORDS.none(kind === "FIRM")}</p>}
       <section aria-labelledby="mb-connect" className="flex flex-col gap-2">
@@ -114,7 +116,7 @@ function Mailboxes({ kind }: { kind: Kind }) {
         )}
       </section>
       <Dialog open={!!confirm} onOpenChange={(o) => { if (!o) setConfirm(null); }} title={confirm ? WORDS.confirmTitle(confirm.address) : ""} description={WORDS.confirmBody}
-        returnFocus={() => (confirm ? buttons.current.get(confirm.id) : null) ?? connectBtn.current}
+        returnFocus={() => (asked.current ? buttons.current.get(asked.current) : null) ?? connectBtn.current}
         footer={<><Button ref={keepBtn} variant="outline" onClick={() => setConfirm(null)} data-mailbox-keep>{WORDS.keep}</Button><Button busy={busy} onClick={() => confirm && void disconnect(confirm)} data-mailbox-confirm-disconnect>{WORDS.disconnect}</Button></>} />
     </div>
   );

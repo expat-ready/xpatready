@@ -19,7 +19,7 @@ const when = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeri
 
 function LinkPanel({ row, onClose, onDone, returnTo }: { row: UnmatchedView | null; onClose: () => void; onDone: (text: string) => void; returnTo: () => HTMLElement | null }) {
   const me = useMe();
-  // Keyed by the row (the caller's `key`): a new row starts fresh, one suggestion chosen for the person.
+  // Keyed by the opening (the caller's `key`): each opening starts fresh, one suggestion chosen for the person.
   const [choice, setChoice] = React.useState<RecordLabel | null>(() => (row?.suggestions.length === 1 ? row.suggestions[0]! : null));
   const [learn, setLearn] = React.useState(false);
   const [text, setText] = React.useState("");
@@ -92,6 +92,9 @@ function Unmatched() {
     queryFn: async ({ pageParam }) => Page.parse(await staffApi(`/platform/unmatched${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ""}`)),
     getNextPageParam: (last) => last.next });
   const [open, setOpen] = React.useState<UnmatchedView | null>(null);
+  // Each opening is a fresh panel (its own choice and search); closing keeps the same one, so it closes as itself and
+  // gives the focus back (a key change on close would unmount it, and the focus would fall to the page).
+  const [opening, setOpening] = React.useState(0);
   const linkButtons = React.useRef(new Map<string, HTMLButtonElement>());
   const heading = React.useRef<HTMLHeadingElement>(null);
   const [left, setLeft] = React.useState<string | null>(null);
@@ -127,7 +130,7 @@ function Unmatched() {
               </div>
               <div className="shrink-0">
                 <Button ref={(el) => { if (el) linkButtons.current.set(r.id, el); else linkButtons.current.delete(r.id); }} variant="outline" disabled={!canLink}
-                  aria-describedby={canLink ? undefined : "unmatched-why"} onClick={() => { setLeft(null); setOpen(r); }} data-unmatched-link={r.id}>{WORDS.link}</Button>
+                  aria-describedby={canLink ? undefined : "unmatched-why"} onClick={() => { setLeft(null); setOpening((n) => n + 1); setOpen(r); }} data-unmatched-link={r.id}>{WORDS.link}</Button>
               </div>
             </li>
           ))}
@@ -135,7 +138,7 @@ function Unmatched() {
       ) : <p className="text-sm text-text-muted" data-unmatched-empty>{WORDS.unmatchedEmpty}</p>}
       {!canLink ? <span id="unmatched-why" className="sr-only">{WORDS.cannotFile}</span> : null}
       {q.hasNextPage ? <div><Button variant="outline" busy={q.isFetchingNextPage} disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()} data-unmatched-more>Show more ({rows.length} of {first.total} shown)</Button></div> : null}
-      <LinkPanel key={open?.id ?? "none"} row={open} onClose={() => setOpen(null)} onDone={(t) => void done(t)}
+      <LinkPanel key={opening} row={open} onClose={() => setOpen(null)} onDone={(t) => void done(t)}
         returnTo={() => (left ? linkButtons.current.get(left) : open ? linkButtons.current.get(open.id) : null) ?? heading.current} />
     </div>
   );

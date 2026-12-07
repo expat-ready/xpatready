@@ -4,7 +4,8 @@
 //    and own-versus-all). A record the person may not open, another firm's, or an unknown kind is the one not-found;
 //  * what: the firm's msg_email rows filed to that record, newest first, grouped by (mailbox, thread_key) (challenge M5);
 //    each message's sender, recipients, time, subject, the plain-text body from FilesPort (none kept → "no text") and the
-//    mailbox it came through, masked ("via ••••@firm.example", challenge m5); never a token, a file key or a provider id;
+//    mailbox it came through, masked ("via ••••@firm.example", challenge m5: masked everywhere, as the cards; the
+//    mailbox's own address in a From, To or Cc line is masked too); never a token, a file key or a provider id;
 //  * at most MAX_MESSAGES are read, newest first, and the answer says how many there are in all (never a silent cap);
 //  * each thread says whether it came through a firm mailbox or the reader's own, for PR 2's Reply (M5): a colleague's
 //    own mailbox's thread is never offered for reply.
@@ -58,7 +59,8 @@ export class RecordEmails {
           threads.set(key, (t = { key: String(threads.size + 1), subject: r.subject, via: maskMailbox(r.mailbox.address), mailbox, count: 0, lastAt: r.sentAt.toISOString(), messages: [] }));
         }
         t.count++;
-        t.messages.push({ id: r.id, direction: r.direction, from: r.fromAddress, to: r.toAddresses, cc: r.ccAddresses, subject: r.subject, sentAt: r.sentAt.toISOString(), text: await this.text(ctx.firmId, r.bodyFileKey) });
+        const own = r.mailbox.address.toLowerCase(), shown = (a: string) => (a.toLowerCase().includes(own) ? maskMailbox(r.mailbox.address) : a);
+        t.messages.push({ id: r.id, direction: r.direction, from: shown(r.fromAddress), to: r.toAddresses.map(shown), cc: r.ccAddresses.map(shown), subject: r.subject, sentAt: r.sentAt.toISOString(), text: await this.text(ctx.firmId, r.bodyFileKey) });
       }
       // Each thread oldest first inside (a conversation reads down); threads newest first (rows came newest first).
       for (const t of threads.values()) t.messages.reverse();
