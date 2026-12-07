@@ -24,13 +24,24 @@ let queue: Waiting[] = [];
 let justAnswered = false;   // true until the event that answered a question has finished (see `asking`)
 const listeners = new Set<() => void>();
 const changed = () => { for (const l of listeners) l(); };
+let held = false;   // PF-113: true while the maintenance page shows (see `holdConfirms`)
+
+/** PF-113 (#5775, Lead 57): while the maintenance page shows, no question is asked. An open one is answered no and a new one
+ *  is answered no at once, so the work underneath is kept and no dialog takes the focus from the page or hides it from a
+ *  screen reader. The panel below may ask when the page takes the focus (a focus outside reads as a close). */
+export function holdConfirms(on: boolean): void {
+  held = on;
+  if (!on || queue.length === 0) return;
+  const open = queue; queue = []; changed();
+  for (const q of open) q.answer(false);
+}
 
 /** Ask the person a yes-or-no question in the app's own dialog. Resolves true for the yes button, false for the no
  *  button, Escape or a click outside. Questions asked while one is open wait their turn. With no host mounted (a test
  *  render without main.tsx) it answers false, which keeps the person's work. */
 export function askConfirm(ask: string | ConfirmAsk): Promise<boolean> {
   const a = typeof ask === "string" ? { message: ask } : ask;
-  if (listeners.size === 0) return Promise.resolve(false);
+  if (listeners.size === 0 || held) return Promise.resolve(false);
   return new Promise<boolean>((resolve) => { queue = [...queue, { ...a, answer: resolve, from: document.activeElement }]; changed(); });
 }
 
