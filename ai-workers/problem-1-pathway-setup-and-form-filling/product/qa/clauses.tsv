@@ -15,7 +15,7 @@ R1.4	3	the bypass role is used only by named platform jobs and every use writes 
 R1.4	4	journey j_4	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.5	1	Sign-in only with the second step	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
 R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
-R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
+R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-07-capability-R1.5.md	735c64b6d	2026-12-07
 R1.5	4	a removed or deactivated member is signed out of every device at the next request	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
 R1.5	5	walked by screens once a sign-in screen exists	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
 R1.6	1	A route with no permission key is refused (403)	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
@@ -245,8 +245,8 @@ R1.96	4	the ledger stays balanced each time	confirmed	qa/reports/2026-11-26-qa1b
 R1.97	1	Each line holds the hash of the one before	confirmed	qa/reports/2026-12-07-capability-R1.97.md	a09207351e	2026-12-07
 R1.97	2	a changed or removed line is detected by the check	confirmed	qa/reports/2026-12-07-capability-R1.97.md	a09207351e	2026-12-07
 R1.97	3	the daily export lands in S3 Object Lock in ca-central-1	confirmed	qa/reports/2026-12-07-capability-R1.97.md	a09207351e	2026-12-07
-R1.98	1	A corporate prospect with company and contacts is created and won on screen	confirmed	qa/reports/2026-12-06-capability-R1.98.md	bf5a63b105	2026-12-06
-R1.98	2	employer and contacts carry onto the case	not	qa/reports/2026-12-06-capability-R1.98.md	bf5a63b105	2026-12-06
+R1.98	1	A corporate prospect with company and contacts is created and won on screen	confirmed	qa/reports/2026-12-07-capability-R1.98.md	b996ab6920	2026-12-07
+R1.98	2	employer and contacts carry onto the case	confirmed	qa/reports/2026-12-07-capability-R1.98.md	b996ab6920	2026-12-07
 R1.99	1	Proposed values and document reading run on the guardrails on any pathway's forms (BK-14), C3.1, C6.5 and C7.5 Works on main's head	confirmed	qa/reports/2026-11-16-capability-R1-eight.md	90ea6cfe	2026-11-16
 R1.99	2	judged on the checklist row's words	confirmed	qa/reports/2026-11-16-capability-R1-eight.md	90ea6cfe	2026-11-16
 R1.100	1	Sign-up cannot finish without accepting the current versions	confirmed	qa/reports/2026-11-21-capability-r1100-screen.md	3abfe81c	2026-11-21
@@ -260,8 +260,8 @@ R1.104	3	the signed copy is on the person. Unconfirmed: no counsel	confirmed	qa/
 R1.105	1	Each record kind has a keep period	confirmed	qa/reports/2026-12-07-capability-R1.105-A601.md	bc0cb3d2a	2026-12-07
 R1.105	2	deleting inside it refused	confirmed	qa/reports/2026-12-07-capability-R1.105-A601.md	bc0cb3d2a	2026-12-07
 R1.105	3	a leaving firm is read-only, exported, never deleted early (P-916, A601: the close at 90 days is R1.22-later)	confirmed	qa/reports/2026-12-07-capability-R1.105-A601.md	bc0cb3d2a	2026-12-07
-R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	confirmed	qa/reports/2026-12-07-capability-R1.106.md	00a09e699	2026-12-07
-R1.106	2	a missing answer says what is needed	not	qa/reports/2026-12-07-capability-R1.106.md	00a09e699	2026-12-07
+R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	confirmed	qa/reports/2026-12-07-capability-R1.106-qa906.md	735c64b6d	2026-12-07
+R1.106	2	a missing answer says what is needed	confirmed	qa/reports/2026-12-07-capability-R1.106-qa906.md	735c64b6d	2026-12-07
 R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-07-capability-R1.107-narrowed.md	bf5a63b10	2026-12-07
 R1.107	2	the reviewed client copy is stored and attached under the person's Documents (Lead 43's narrowing for 7 Dec, #5494 comment 7462524100; Send by email R1.107-later, after PF-19s)	confirmed	qa/reports/2026-12-07-capability-R1.107-narrowed.md	bf5a63b10	2026-12-07
 R1.108	1	Before a person becomes a client, a search over past and current clients, prospects and company contacts is recorded with who	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21

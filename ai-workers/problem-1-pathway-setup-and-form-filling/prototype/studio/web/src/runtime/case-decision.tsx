@@ -190,7 +190,7 @@ function FilingRow({ f, canDecide, open }: { f: Row; canDecide: boolean; open: (
     </li>
   );
 }
-const HistoryLine = ({ d }: { d: Decision }) => <li className="[overflow-wrap:anywhere]">{words(d.outcome)} (Sample) · decided {day(d.decidedOn)} · recorded by {d.recordedBy.name ?? "a staff member"} on {dayOf(d.recordedAt)}{d.note ? <> · “<bdi>{d.note}</bdi>”</> : null}</li>;
+const HistoryLine = ({ d }: { d: Decision }) => <li className="[overflow-wrap:anywhere]">{words(d.outcome)} · decided {day(d.decidedOn)} · recorded by {d.recordedBy.name ?? "a staff member"} on {dayOf(d.recordedAt)}{d.note ? <> · “<bdi>{d.note}</bdi>”</> : null}</li>;
 
 const actTitle = (act: Act) => act.kind === "decide" ? `${act.filing.latest ? "Correct the decision" : "Record a decision"}: ${act.filing.person ?? "A person"} · ${act.filing.stage.label}`
   : act.kind === "withdraw" ? "Withdraw the case" : act.kind === "close" ? "Close the case" : "Reopen the case";
