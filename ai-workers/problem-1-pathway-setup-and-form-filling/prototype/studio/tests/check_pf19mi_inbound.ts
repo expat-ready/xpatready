@@ -15,6 +15,18 @@
 //      it in B; a link from A to B's record → not found);
 //   I9 the job: one firm's run per slot, the next queued 5 minutes on; MailMatchPort's registry refuses a second owner
 //      of a kind; PF-0c: MailMatchPort's contract (ports/contracts/mail-match-port.contract.ts), run by MailMatchRegistry and fakeMailMatcher
+// Part 2 (sending as the mailbox, AG-10-9, AG-10-62 rule 3, AG-10-69; Lead 44 on #5482 answer 3), the same file:
+//   S1 a reply as the mailbox carries In-Reply-To (the parent's Message-ID) and References (its chain, then it), keeps
+//      the outside To and Cc as Cc (never a firm address), stays in the provider thread, and the sync files the sent
+//      copy to the parent's record; a Cc the person removes is not sent; a header with a line break is refused;
+//   S2 the consent gate: a reply (TRANSACTIONAL: no person record, suppression only) passes it; MARKETING without the person's consent → SUPPRESSED, nothing sent;
+//      with consent → sent; a suppressed Cc stops the whole message, at write and again in the worker; MARKETING with Cc
+//      is refused; the same key twice → one message;
+//   S3 who may send: a colleague's own mailbox → 403 in the concept's words, its unfiled mail → 404; a firm mailbox
+//      without agent/communication:send-email → 403; another firm → 404; a mailbox no longer connected → 409, and a
+//      queued message whose mailbox went → a counted try, nothing sent;
+//   S4 the Gmail adapter writes In-Reply-To, the whole References chain, Cc and threadId (a stub fetch reads the raw
+//      message); the platform address path is unchanged (a message with no mailbox goes by the email adapter).
 // A scratch database (every migration), the real AES-GCM secret box with a random key, fakeMailbox, fakeFiles,
 // fakeAudit, fakeJobs. No Google, no model call (US$0). Dropped at the end.
 //   tsx studio/tests/check_pf19mi_inbound.ts
@@ -58,6 +70,16 @@ const { FrontOfficeMailMatcher, FO_PROSPECT, FO_LEAD } = await import("../api/sr
 const { MailboxSync, SYNC_JOB, SYNC_EVERY_MS } = await import("../api/src/platform/messages/mailbox/sync/sync.ts");
 const { UnmatchedInbox, RESOLVE_UNMATCHED_KEY, REFILED } = await import("../api/src/platform/messages/mailbox/sync/unmatched.ts");
 const { logPort } = await import("../api/src/platform/observability/log.ts");
+const { Messages } = await import("../api/src/platform/messages/send/messages.ts");
+const { channelsOf } = await import("../api/src/platform/messages/send/channels.ts");
+const { ConsentStore } = await import("../api/src/platform/messages/consent/consent-store.ts");
+const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
+const { withMailbox } = await import("../api/src/platform/messages/channels/mailbox/adapter.ts");
+const { MailboxReplies, SEND_EMAIL_KEY, COLLEAGUE_MAILBOX, MAIL_SENT } = await import("../api/src/platform/messages/channels/mailbox/reply.ts");
+const { GmailMailbox } = await import("../api/src/platform/messages/mailbox/gmail.ts");
+const { MailboxVia } = await import("../ports/messages.ts");
+const { fakeAlerts } = await import("../ports/alert.ts");
+const { MailboxOutgoing } = await import("../ports/mailbox.ts");
 
 // Every byte the process writes (console, Nest's logger and logPort all end there) is kept for I7.
 const said: string[] = [];
@@ -341,6 +363,159 @@ try {
     ok("PF-19mi B1 M3 pass: while the lead is open, the learned address files to it", (await row(INFO_A, whileOpen.id))?.filedId === LEAD_REL.id);
     const eAfter = await row(INFO_A, afterClose.id);
     ok("PF-19mi B1 M3 fail: once the lead is closed, the learned address no longer files: Unmatched", !eAfter?.filedId && eAfter?.unmatched?.state === "OPEN", eAfter);
+  }
+
+  // =========================================================================================== part 2: sending as the mailbox
+  {
+    const clock = new FakeClock(new Date()), jobs = fakeJobs(clock), consent = new ConsentStore(auditEvent, clock);
+    const platformSent: string[] = [];
+    const platformEmail = { provider: "pf19mi-platform", deliver: async (_tx: unknown, r: { outboxId: string }) => { platformSent.push(r.outboxId); return { providerId: `p-${r.outboxId}` }; } };
+    const messages = new Messages({ db: new Db() as never, consent, files, jobs, alerts: () => fakeAlerts(), channels: channelsOf([["EMAIL", withMailbox(platformEmail as never, { port: () => fake, box: () => box })]]), clock });
+    await messages.register();
+    const replies = new MailboxReplies({ db: new Db(), messages: messages as never, audit: audit as never });
+    const sendCtx = ctx(A.id, AGENT2, [SEND_EMAIL_KEY]), ownerCtx = ctx(A.id, AGENT, []), noKeyCtx = ctx(A.id, AGENT2, []), bCtx = ctx(B.id, ADMIN, [SEND_EMAIL_KEY, RESOLVE_UNMATCHED_KEY]);
+    const outbox = (id: string) => db.msgOutbox.findUniqueOrThrow({ where: { id } });
+    const words = () => { const t = `Reply text kept private ${randomBytes(6).toString("hex")}`; SECRET_WORDS.push(t); return t; };
+    const status = async (f: () => Promise<unknown>) => { try { await f(); return "200"; } catch (e) { const x = e as { getStatus?: () => number; getResponse?: () => { code?: string; detail?: string } }; return `${x.getStatus?.() ?? String(e)} ${x.getResponse?.()?.code ?? ""} ${x.getResponse?.()?.detail ?? ""}`.trim(); } };
+
+    // The parent: a client's email to info@ with an earlier chain, another outside person on To, a cousin and a colleague on Cc.
+    const subject = `Biometrics - Client Test - W0${100000 + ++n}`; SECRET_WORDS.push(subject);
+    const parentId = fake.deliver({ rfc_message_id: "<p2@sample.example>", in_reply_to: "<p1@sample.example>", from: "Client A <client-a@sample.example>", to: ["info@firm-a.example", "other@sample.example"],
+      cc: ["Cousin <cousin@sample.example>", "a-agent@staff.example", "agent@firm-a.example"], subject, sent_at: new Date(Date.UTC(2026, 11, 6, 12, 0)).toISOString(), text: words(), thread_key: "thread-p" });
+    await sync.syncMailbox(A.id, INFO_A);
+    const parent = (await row(INFO_A, parentId))!;
+    const sentBefore = fake.sent().length;
+    const r1 = await replies.reply(sendCtx, parent.id, { text: words(), idempotencyKey: "s1" });
+    await jobs.runDue();
+    const out1 = fake.sent().at(-1)!, ob1 = await outbox(r1.outboxId);
+    ok("PF-19mi S1 pass: a reply goes out as the mailbox with In-Reply-To the parent's Message-ID and References its chain then it, in the provider thread",
+      fake.sent().length === sentBefore + 1 && out1.in_reply_to === "<p2@sample.example>" && JSON.stringify(out1.references) === JSON.stringify(["<p1@sample.example>", "<p2@sample.example>"]) && out1.thread_key === "thread-p" && ob1.state === "SENT" && platformSent.length === 0, { out1, ob1 });
+    ok("PF-19mi S1 pass: to the sender, Cc the outside To and Cc kept (reply-all for outside addresses), never a firm or staff address; subject Re:",
+      JSON.stringify(out1.to) === JSON.stringify(["client-a@sample.example"]) && JSON.stringify([...(out1.cc ?? [])].sort()) === JSON.stringify(["cousin@sample.example", "other@sample.example"]) && out1.subject === `Re: ${subject}` && r1.cc.length === 2, out1);
+    await sync.syncMailbox(A.id, INFO_A);
+    const sentRow = await db.msgEmail.findFirst({ where: { mailboxId: INFO_A, direction: "OUTBOUND", inReplyTo: "<p2@sample.example>" } });
+    ok("PF-19mi S1 pass: the sent reply comes back through the sync and is filed to the parent's record (thread)", sentRow?.filedId === PROS_A.id && sentRow.filedRule === "thread", sentRow);
+    const r1b = await replies.reply(sendCtx, parent.id, { text: words(), removeCc: ["Cousin@Sample.example"], idempotencyKey: "s1b" });
+    await jobs.runDue();
+    ok("PF-19mi S1 fail: a Cc the person removes is not sent", JSON.stringify(fake.sent().at(-1)!.cc) === JSON.stringify(["other@sample.example"]) && r1b.state === "QUEUED", fake.sent().at(-1));
+    ok("PF-19mi S1 fail: a threading header with a line break (an added header) is refused by the outbox and by the port",
+      !MailboxVia.safeParse({ mailboxId: INFO_A, inReplyTo: "<a@b>\r\nBcc: x@evil.example" }).success && !MailboxOutgoing.safeParse({ to: ["a@b.example"], subject: "s", text: "t", references: ["<a@b>\nBcc: x@evil.example"] }).success);
+
+    // ---------------------------------------------------------------------------------------------- S2: the gate
+    ok("PF-19mi S2 pass: the reply (TRANSACTIONAL) passed the consent gate at write and in the worker", r1.state === "QUEUED" && ob1.class === "TRANSACTIONAL" && ob1.state === "SENT");
+    const n2 = fake.sent().length;
+    const mk = await status(() => replies.compose(ownerCtx, MINE_A, { to: "client-a@sample.example", person: { kind: "FO_PERSON", id: pA.id }, class: "MARKETING", subject: "Sample news", text: words(), idempotencyKey: "m1" }));
+    ok("PF-19mi S2 fail: MARKETING as the mailbox without the person's consent → blocked (422, nothing written, nothing sent)", mk.startsWith("422 REFUSED") && fake.sent().length === n2 && (await db.msgOutbox.count({ where: { idempotencyKey: { contains: ":m1" } } })) === 0, mk);
+    const w = await db.$transaction((t) => consent.publishWording(t, { firmId: A.id, channel: "EMAIL", purpose: "MARKETING", locale: "en", text: "Sample: yes, send me news.", by: "seed:pf19mi" }));
+    await db.$transaction((t) => consent.record(t, { firmId: A.id, subject: { kind: "FO_PERSON", id: pA.id }, channel: "EMAIL", purpose: "MARKETING", wordingId: w.id, source: "WEB_FORM", locale: "en", recordedKind: "SELF_SERVICE", recordedBy: "system:web-form" }));
+    const mk2 = await status(() => replies.compose(ownerCtx, MINE_A, { to: "victim@other.example", person: { kind: "FO_PERSON", id: pA.id }, class: "MARKETING", subject: "Sample news", text: words(), idempotencyKey: "m2" }));
+    const sv = await status(() => replies.compose(ownerCtx, MINE_A, { to: "client-a@sample.example", person: { kind: "FO_PERSON", id: pA.id }, class: "SERVICE", subject: "Sample", text: words(), idempotencyKey: "m3" }));
+    ok("PF-19mi S2 fail (review 1, break m4): MARKETING with consent, or SERVICE, as the mailbox is refused: no unsubscribe link on that path yet", mk2.includes("cannot be sent as a mailbox") && sv.includes("cannot be sent as a mailbox") && fake.sent().length === n2, { mk2, sv });
+    const tx1 = await replies.compose(ownerCtx, MINE_A, { to: "client-a@sample.example", class: "TRANSACTIONAL", subject: "Your appointment", text: words(), idempotencyKey: "t1" });
+    await jobs.runDue();
+    ok("PF-19mi S2 pass: a TRANSACTIONAL email from one's own mailbox passes the gate and is sent", tx1.state === "QUEUED" && fake.sent().length === n2 + 1 && (await outbox(tx1.outboxId)).state === "SENT", tx1);
+    const again = await replies.compose(ownerCtx, MINE_A, { to: "client-a@sample.example", class: "TRANSACTIONAL", subject: "Your appointment", text: "other words", idempotencyKey: "t1" });
+    await jobs.runDue();
+    ok("PF-19mi S2 pass: the same key twice → one message (the first row answered)", again.repeated && again.outboxId === tx1.outboxId && fake.sent().length === n2 + 1);
+    await db.msgSuppression.create({ data: { firmId: A.id, channel: "EMAIL", address: "cousin@sample.example", reason: "HARD_BOUNCE", createdBy: "seed:pf19mi" } });
+    const n3 = fake.sent().length;
+    const sup = await replies.reply(sendCtx, parent.id, { text: words(), idempotencyKey: "s2-sup" });
+    await jobs.runDue();
+    ok("PF-19mi S2 fail: a suppressed address on Cc stops the whole reply at write (SUPPRESSED: HARD_BOUNCE), nothing sent", sup.state === "SUPPRESSED" && sup.reason === "SUPPRESSED: HARD_BOUNCE" && fake.sent().length === n3, sup);
+    await db.msgSuppression.deleteMany({ where: { firmId: A.id, address: "cousin@sample.example" } });
+    const late = await replies.reply(sendCtx, parent.id, { text: words(), idempotencyKey: "s2-late" });
+    await db.msgSuppression.create({ data: { firmId: A.id, channel: "EMAIL", address: "other@sample.example", reason: "COMPLAINT", createdBy: "seed:pf19mi" } });
+    await jobs.runDue();
+    const lateRow = await outbox(late.outboxId);
+    ok("PF-19mi S2 fail: a Cc suppressed after the write is stopped again by the worker's gate, nothing sent", late.state === "QUEUED" && lateRow.state === "SUPPRESSED" && lateRow.stateReason === "SUPPRESSED: COMPLAINT" && fake.sent().length === n3, lateRow);
+    await db.msgSuppression.deleteMany({ where: { firmId: A.id, address: "other@sample.example" } });
+    const mkCc = await status(() => db.$transaction((t) => messages.send(t, { firmId: A.id, person: { kind: "FO_PERSON", id: pA.id }, channel: "EMAIL", class: "MARKETING", address: "client-a@sample.example", content: { subject: "News", text: "x" }, idempotencyKey: "mk-cc", mailbox: { mailboxId: INFO_A, cc: ["other@sample.example"] } })));
+    const mkAtt = await status(() => db.$transaction((t) => messages.send(t, { firmId: A.id, channel: "EMAIL", class: "TRANSACTIONAL", address: "client-a@sample.example", content: { subject: "Doc", text: "x" }, attachments: ["x/y.pdf"], idempotencyKey: "mk-att", mailbox: { mailboxId: INFO_A } })));
+    ok("PF-19mi S2 fail: MARKETING with Cc, or an attachment, as the mailbox is refused before anything is written", mkCc.includes("cannot be sent as a mailbox") && mkAtt.includes("no attachment") && (await db.msgOutbox.count({ where: { idempotencyKey: { in: ["mk-cc", "mk-att"] } } })) === 0, { mkCc, mkAtt });
+
+    // ---------------------------------------------------------------------------------------------- S3: who may send
+    const mineId = mail("client-a@sample.example", "agent@firm-a.example").id;
+    const strangerId = fake.deliver({ rfc_message_id: "<st@sample.example>", in_reply_to: null, from: "two@sample.example", to: ["agent@firm-a.example"], cc: [], subject: "s", sent_at: new Date(Date.UTC(2026, 11, 6, 12, 5)).toISOString(), text: "x" });
+    await sync.syncMailbox(A.id, MINE_A);
+    const mine = (await row(MINE_A, mineId))!, minesUnfiled = (await row(MINE_A, strangerId))!;
+    const n4 = fake.sent().length;
+    const own = await replies.reply(ownerCtx, mine.id, { text: words(), idempotencyKey: "s3-own" });
+    await jobs.runDue();
+    ok("PF-19mi S3 pass: the owner replies from their own mailbox (no key needed), sent as that mailbox", own.state === "QUEUED" && fake.sent().length === n4 + 1 && (await outbox(own.outboxId)).state === "SENT");
+    const colleague = await status(() => replies.reply(sendCtx, mine.id, { text: "x", idempotencyKey: "s3-col" }));
+    const colleagueUnfiled = await status(() => replies.reply(ctx(A.id, ADMIN, [SEND_EMAIL_KEY, RESOLVE_UNMATCHED_KEY]), minesUnfiled.id, { text: "x", idempotencyKey: "s3-colu" }));
+    ok("PF-19mi S3 fail: a colleague's own mailbox → 403 in the concept's words; its unfiled mail → 404, even to an Admin", colleague.startsWith("403 COLLEAGUE_MAILBOX") && colleague.includes(COLLEAGUE_MAILBOX) && colleagueUnfiled.startsWith("404"), { colleague, colleagueUnfiled });
+    const noKey = await status(() => replies.reply(noKeyCtx, parent.id, { text: "x", idempotencyKey: "s3-nokey" }));
+    const otherFirm = await status(() => replies.reply(bCtx, parent.id, { text: "x", idempotencyKey: "s3-b" }));
+    const bCompose = await status(() => replies.compose(bCtx, INFO_A, { to: "client-a@sample.example", class: "TRANSACTIONAL", subject: "s", text: "x", idempotencyKey: "s3-bc" }));
+    ok("PF-19mi S3 fail: a firm mailbox without agent/communication:send-email → 403; firm B replying to or sending as firm A's → 404", noKey.startsWith("403 FORBIDDEN") && otherFirm.startsWith("404") && bCompose.startsWith("404") && fake.sent().length === n4 + 1, { noKey, otherFirm, bCompose });
+    const queued = await replies.reply(sendCtx, parent.id, { text: words(), idempotencyKey: "s3-gone" });
+    await db.msgMailbox.update({ where: { id: INFO_A }, data: { status: "FAILED" } });
+    await jobs.runDue();
+    const goneRow = await outbox(queued.outboxId);
+    const refusedNow = await status(() => replies.reply(sendCtx, parent.id, { text: "x", idempotencyKey: "s3-gone2" }));
+    ok("PF-19mi S3 fail: a mailbox no longer connected → 409 for a new reply; a queued one is a counted try, never sent another way", refusedNow.startsWith("409 MAILBOX_NOT_CONNECTED") && goneRow.state === "QUEUED" && /^send failed: try 1 of \d+$/.test(goneRow.stateReason ?? "") && fake.sent().length === n4 + 1 && platformSent.length === 0, { refusedNow, goneRow });
+    await db.msgMailbox.update({ where: { id: INFO_A }, data: { status: "CONNECTED" } });
+    ok("PF-19mi S3 pass: each send writes one mail.sent audit line of ids only", audit.entries.filter((e: { action: string }) => e.action === MAIL_SENT).length >= 6 && !JSON.stringify(audit.entries.filter((e: { action: string }) => e.action === MAIL_SENT)).includes("@"));
+
+    // ---------------------------------------------------------------------------------------------- round 1 (review, break)
+    // Review 2: an unfiled email in a firm mailbox is seen (and answered) only with the Unmatched key.
+    const lone = fake.deliver({ rfc_message_id: "<lone@sample.example>", in_reply_to: null, from: "stranger@other.example", to: ["info@firm-a.example"], cc: [], subject: "s", sent_at: new Date(Date.UTC(2026, 11, 6, 13, 0)).toISOString(), text: "x" });
+    await sync.syncMailbox(A.id, INFO_A);
+    const loneRow = (await row(INFO_A, lone))!;
+    const n5 = fake.sent().length;
+    const sendOnly = await status(() => replies.reply(sendCtx, loneRow.id, { text: "x", idempotencyKey: "r2" }));
+    const both = await replies.reply(ctx(A.id, AGENT2, [SEND_EMAIL_KEY, RESOLVE_UNMATCHED_KEY]), loneRow.id, { text: words(), idempotencyKey: "r2b" });
+    await jobs.runDue();
+    ok("PF-19mi R1 review 2 fail/pass: an unfiled firm email → 404 with the send key alone (nothing sent); with the Unmatched key too it is answered", !loneRow.filedId && sendOnly.startsWith("404") && both.state === "QUEUED" && fake.sent().length === n5 + 1 && JSON.stringify(fake.sent().at(-1)!.to) === JSON.stringify(["stranger@other.example"]), { sendOnly, both });
+    // Break M1: more than 50 outside people → 422 in words, never a 500; removing enough lets it go.
+    const many = Array.from({ length: 60 }, (_, i) => `p${i}@many.example`);
+    const crowd = fake.deliver({ rfc_message_id: "<crowd@sample.example>", in_reply_to: null, from: "client-a@sample.example", to: ["info@firm-a.example"], cc: many, subject: "s", sent_at: new Date(Date.UTC(2026, 11, 6, 13, 1)).toISOString(), text: "x" });
+    await sync.syncMailbox(A.id, INFO_A);
+    const crowdRow = (await row(INFO_A, crowd))!;
+    const tooMany = await status(() => replies.reply(sendCtx, crowdRow.id, { text: "x", idempotencyKey: "m1-60" }));
+    const trimmed = await replies.reply(sendCtx, crowdRow.id, { text: words(), removeCc: many.slice(0, 10), idempotencyKey: "m1-50" });
+    ok("PF-19mi R1 break M1 fail/pass: 60 outside people on Cc → 422 TOO_MANY_CC in words (no 500); with 10 removed the reply is written", tooMany.startsWith("422 TOO_MANY_CC") && tooMany.includes("Remove 10") && trimmed.state === "QUEUED" && trimmed.cc.length === 50, { tooMany, trimmed: trimmed.cc.length });
+    // Break m1, m2, m7: the key is the email's; a display-name removeCc is read; an unreadable one, or blank words, is refused.
+    const sameKeyOther = await replies.reply(sendCtx, crowdRow.id, { text: words(), removeCc: many.slice(0, 10), idempotencyKey: "s1" });
+    const named = await replies.reply(sendCtx, parent.id, { text: words(), removeCc: ["Cousin <Cousin@Sample.example>"], idempotencyKey: "m2-named" });
+    const badRemove = await status(() => replies.reply(sendCtx, parent.id, { text: "x", removeCc: ["not an address"], idempotencyKey: "m2-bad" }));
+    const blank = await status(() => replies.reply(sendCtx, parent.id, { text: "   ", idempotencyKey: "m7" }));
+    ok("PF-19mi R1 break m1/m2/m7: a key reused on another email is a new message; \"Cousin <cousin@…>\" is removed; an unreadable removeCc or blank words → 422",
+      !sameKeyOther.repeated && sameKeyOther.outboxId !== r1.outboxId && JSON.stringify(named.cc) === JSON.stringify(["other@sample.example"]) && badRemove.startsWith("422") && blank.startsWith("422"), { sameKeyOther: sameKeyOther.repeated, named: named.cc, badRemove, blank });
+    // Break m3, m8: an email we sent with a colleague first on To is answered to the outside recipient; a long subject is cut whole.
+    const sentByUs = await db.msgEmail.create({ data: { firmId: A.id, mailboxId: INFO_A, direction: "OUTBOUND", providerMessageId: "manual-out-1", rfcMessageId: "<out1@sample.example>", threadKey: "thread-out1", fromAddress: "info@firm-a.example",
+      toAddresses: ["a-agent@staff.example", "client-a@sample.example"], subject: `${"x".repeat(195)}\u{1F600}`, sentAt: new Date(), filedKind: FO_PROSPECT, filedId: PROS_A.id, filedBy: "RULE", filedRule: "prospect-address", filedAt: new Date() } });
+    const toOutside = await replies.reply(sendCtx, sentByUs.id, { text: words(), idempotencyKey: "m3" });
+    await jobs.runDue();
+    const outM3 = fake.sent().at(-1)!;
+    ok("PF-19mi R1 break m3/m8: a reply to our own email goes to its first outside recipient; the subject is cut without splitting a character", toOutside.to === "client-a@sample.example" && outM3.subject === `Re: ${"x".repeat(195)}` && !/[\uD800-\uDFFF]/.test(outM3.subject), { to: toOutside.to, len: outM3.subject.length });
+    // Break M2: a disconnect is final and a reconnect is a new row; a reply to an earlier email goes out from the new row.
+    await db.msgMailbox.update({ where: { id: INFO_A }, data: { status: "DISCONNECTED", credential: null, isMain: false } });
+    const stale = await status(() => replies.reply(sendCtx, parent.id, { text: "x", idempotencyKey: "m2-stale" }));
+    const INFO_A2 = await connect(A.id, "info@firm-a.example", null);
+    const n6 = fake.sent().length;
+    const afterReconnect = await replies.reply(sendCtx, parent.id, { text: words(), idempotencyKey: "m2-again" });
+    await jobs.runDue();
+    const via2 = JSON.parse(new TextDecoder().decode((await files.get(A.id, `msg/${A.id}/outbox/${afterReconnect.outboxId}.json`))!.bytes)) as { mailbox?: { mailboxId: string } };
+    ok("PF-19mi R1 break M2 fail/pass: disconnected with no live row → 409 that says where to connect; after a reconnect the reply goes out from the new row of the same address",
+      stale.startsWith("409 MAILBOX_NOT_CONNECTED") && stale.includes("Settings → Connections") && afterReconnect.state === "QUEUED" && via2.mailbox?.mailboxId === INFO_A2 && fake.sent().length === n6 + 1, { stale, via: via2.mailbox?.mailboxId });
+
+    // ---------------------------------------------------------------------------------------------- S4: Gmail's raw message
+    let raw = "", sentBody: Record<string, unknown> = {};
+    const stub = (async (_url: string, init?: { body?: string }) => { sentBody = JSON.parse(init?.body ?? "{}"); raw = Buffer.from(String(sentBody.raw), "base64url").toString("utf8"); return new Response(JSON.stringify({ id: "g1", threadId: "t1" }), { status: 200 }); }) as never;
+    const gmail = new GmailMailbox({ clientId: "c", clientSecret: new Secret("c", "s"), redirectUri: "https://x.example/cb", box, fetch: stub });
+    const tokens = { access_token: "a", refresh_token: "r", expires_at: new Date(Date.now() + 3600_000).toISOString() };
+    await gmail.send({ tokens }, { to: ["client-a@sample.example"], cc: ["cousin@sample.example"], subject: "Re: x", text: "t", in_reply_to: "<p2@sample.example>", references: ["<p1@sample.example>", "<p2@sample.example>"], thread_key: "thread-p" });
+    ok("PF-19mi S4 pass: Gmail's raw message carries In-Reply-To, the whole References chain and Cc, sent in the thread",
+      /\r\nIn-Reply-To: <p2@sample\.example>\r\n/.test(raw) && /\r\nReferences: <p1@sample\.example>\r\n <p2@sample\.example>\r\n/.test(raw) && raw.split("\r\n").every((l) => l.length <= 998) && /\r\nCc: cousin@sample\.example\r\n/.test(raw) && sentBody.threadId === "thread-p", raw.split("\r\n\r\n")[0]);
+    await gmail.send({ tokens }, { to: ["client-a@sample.example"], subject: "New", text: "t" });
+    const bad = await status(() => gmail.send({ tokens }, { to: ["client-a@sample.example"], subject: "s", text: "t", in_reply_to: "<a@b>\r\nBcc: x@evil.example" }));
+    ok("PF-19mi S4 fail: a new email has no In-Reply-To, References, Cc or thread; a header with a line break never reaches Gmail", !/In-Reply-To|References|\r\nCc:/.test(raw) && sentBody.threadId === undefined && bad !== "200" && !raw.includes("evil"), { head: raw.split("\r\n\r\n")[0], bad });
+    const n7 = fake.sent().length;
+    const plain = await db.$transaction((t) => messages.send(t, { firmId: A.id, channel: "EMAIL", class: "TRANSACTIONAL", address: "client-a@sample.example", content: { subject: "Hello", text: "x" }, idempotencyKey: "plain" }));
+    await messages.dispatch(A.id, [plain.outboxId]); await jobs.runDue();
+    ok("PF-19mi S4 pass: a message that names no mailbox still goes by the platform's email adapter, not the mailbox", platformSent.includes(plain.outboxId) && fake.sent().length === n7);
   }
 
   // ------------------------------------------------------------------------------------------- I7: no content in logs
