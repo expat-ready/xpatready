@@ -9,7 +9,7 @@ import { Module } from "@nestjs/common";
 import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fakeMail } from "../ports/mail.ts";
@@ -51,7 +51,7 @@ const { PlatformSessionController } = await import("../api/src/platform/identity
 const { requestMiddleware } = await import("../api/src/platform/observability/hook.ts");
 const { FirmWallsInterceptor } = await import("../api/src/features/platform-firm-walls.ts");
 const trustFeature = (await import("../api/src/features/trust.ts")).default;   // the row's own registration
-const { TrustService, VERIFY_EVERY_MS, PROBE_EVERY_MS } = await import("../api/src/platform/trust/service.ts");
+const { TrustService, VERIFY_EVERY_MS, PROBE_EVERY_MS, SAMPLE_CHAIN_FIRMS } = await import("../api/src/platform/trust/service.ts");
 const { PLATFORM_WIDE } = await import("../api/src/platform/trust/walls.ts");
 const { probeWalls, PROBE_TABLES } = await import("../api/src/platform/firm-scope.ts");
 const { loadPlatformConfig } = await import("../api/src/platform/config/settings.ts");
@@ -66,6 +66,13 @@ const suiteStill = () => { const notWalled = new Set(sql(`select c.relname from 
   const fid = new Set(sql(`select distinct c.relname from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname in ('firm_id', 'firm_key') and not a.attisdropped where c.relnamespace = 'public'::regnamespace and c.relkind in ('r','p')`).split("\n").filter(Boolean));
   const caseSide = Object.keys(FIRM_ID_ELSEWHERE).filter((t) => !PLATFORM_WIDE.includes(t) && fid.has(t) && notWalled.has(t));
   return [...new Set([...unwalled(suiteSql), ...caseSide])].filter((t) => !t.includes(" (")).sort() as string[]; };
+
+/** Holds a table locked (ACCESS EXCLUSIVE) for `ms` from a session of its own; resolves once the lock is held. */
+async function lockFor(table: string, ms: number): Promise<{ released: Promise<void> }> {
+  const held = new Promise<void>((done) => { spawn(join(BIN, "psql"), [urlOf(DB), "-X", "-q", "-c", `begin; lock table ${table} in access exclusive mode; select pg_sleep(${ms / 1000}); commit;`], { stdio: "ignore" }).on("exit", () => done()); });
+  for (let i = 0; i < 100; i++) { if (sql(`select count(*) from pg_locks l join pg_class c on c.oid = l.relation where c.relname = '${table}' and l.mode = 'AccessExclusiveLock' and l.granted`) !== "0") break; await new Promise((r) => setTimeout(r, 50)); }
+  return { released: held };   // an object: an async function returning the promise itself would wait for the release
+}
 
 let app: { close(): Promise<void> } | null = null;
 try {
@@ -129,7 +136,24 @@ try {
   const unforced = await probeWalls(db);
   ok("BR-4 fail: a sampled table no longer forced: the probe says its sample changed (not ok)", unforced.ok === false && unforced.reason === "sample-changed", unforced);
   sql(`alter table plat_task force row level security`);
+  // Break I-1: the probe's own statement time-out; a locked sampled table stops the read instead of holding a connection.
+  const { released } = await lockFor("plat_task", 3000), t0 = Date.now();
+  let stoppedProbe = false; try { await probeWalls(db, 200); } catch (e) { stoppedProbe = /57014|statement timeout/i.test(String((e as Error).message ?? e)); }
+  const probeMs = Date.now() - t0;
+  ok("BR-4 / break I-1 fail: with a sampled table locked, the probe is stopped by its statement time-out well before the lock ends (no connection held for long)", stoppedProbe && probeMs < 2000, { stoppedProbe, probeMs });
+  await released;
+  ok("BR-4 / break I-1 pass: with the lock gone the same probe reads and holds", (await probeWalls(db, 200)).ok === true);
   await db.$disconnect();
+
+  // Break I-1: one live read per firm at a time; 30 requests at once share it.
+  later(PROBE_EVERY_MS + 1);
+  const readsBefore = svc.liveReads;
+  const stampede = await Promise.all(Array.from({ length: 30 }, () => call(base, "/api/platform/trust/live", tO)));
+  ok("break I-1 pass: 30 parallel live reads by one firm after the cache ends run one read (the others share it), all 200",
+    svc.liveReads - readsBefore === 1 && stampede.every((r) => r.status === 200) && stampede.filter((r) => r.body.walls.cached === false).length === 1, { reads: svc.liveReads - readsBefore, uncached: stampede.filter((r) => r.body?.walls?.cached === false).length });
+  later(PROBE_EVERY_MS + 1);
+  const two = await Promise.all([call(base, "/api/platform/trust/live", tO), call(base, "/api/platform/trust/live", tS)]);
+  ok("break I-1 fail side: two firms at once each get their own read (sharing is per firm, never across firms)", svc.liveReads - readsBefore === 3 && two.every((r) => r.status === 200), svc.liveReads - readsBefore);
 
   // ------------------------------------------------------------------------- the cache and the names (n3, Lead 44 answer 2)
   later(PROBE_EVERY_MS + 1);
@@ -162,7 +186,7 @@ try {
   const v1 = await call(base, "/api/platform/trust/verify-chain", tF, "POST");
   ok("BR-6 pass: Verify now on an untouched chain → no-break, every line read", v1.status === 200 && v1.body.result === "no-break" && v1.body.linesRead === lines, { v1, lines });
   const v2 = await call(base, "/api/platform/trust/verify-chain", tFr, "POST");
-  ok("BR-6 fail (bound): a second Verify for the same firm within 60 s → 429 TOO_SOON with retryAfter", v2.status === 429 && v2.body.code === "TOO_SOON" && v2.body.retryAfter > 0 && v2.body.retryAfter <= 60, v2);
+ok("BR-6 fail (bound): a second Verify for the same firm within 60 s → 429 TOO_SOON with retryAfter, and the firm's last answer again (break m-2)", v2.status === 429 && v2.body.code === "TOO_SOON" && v2.body.retryAfter > 0 && v2.body.retryAfter <= 60 && v2.body.last?.result === "no-break" && v2.body.last?.linesRead === lines, v2);
   later(VERIFY_EVERY_MS + 1);
   (svc as unknown as { verifying: boolean }).verifying = true;
   const busy = await call(base, "/api/platform/trust/verify-chain", tF, "POST");
@@ -177,7 +201,19 @@ try {
   const v4 = await call(base, "/api/platform/trust/verify-chain", tF, "POST");
   svc.deadlineMs = 15_000;
   ok("BR-6 (deadline): with a deadline already passed, Verify stops between pages → stopped", v4.status === 200 && v4.body.result === "stopped", v4);
+  // Reviewer I1: the per-page statement time-out (P-937's bound). A page read that waits past it answers "stopped".
+  later(VERIFY_EVERY_MS + 1); svc.statementTimeoutMs = 200;
+  const { released: auditLock } = await lockFor("audit_event", 3000), tv = Date.now();
+  const v5 = await call(base, "/api/platform/trust/verify-chain", tF, "POST"); const verifyMs = Date.now() - tv;
+  await auditLock; svc.statementTimeoutMs = 5000;
+  ok("BR-6 fail (statement time-out): with the trail locked, a page read is stopped by its time-out → stopped, well before the lock ends", v5.status === 200 && v5.body.result === "stopped" && v5.body.linesRead === 0 && verifyMs < 2000, { v5, verifyMs });
+  later(VERIFY_EVERY_MS + 1);
+  const v6 = await call(base, "/api/platform/trust/verify-chain", tF, "POST");
+  ok("BR-6 pass (statement time-out): unlocked, the same short time-out reads the whole chain", v6.status === 200 && v6.body.result === "mismatch" && v6.body.fromSeq === 2, v6);
   const vs = await call(base, "/api/platform/trust/verify-chain", tR, "POST");
+  const chainSql = readFileSync(join(MIG, readdirSync(MIG).find((d) => d.endsWith("_audit__aud1c_hash_chain"))!, "migration.sql"), "utf8");
+  const inMigration = /f\."key" IN \(([^)]*)\)/.exec(chainSql.slice(chainSql.indexOf("CREATE FUNCTION aud_event_chain_key")))?.[1].match(/'([^']+)'/g)?.map((k) => k.slice(1, -1)).sort();
+  ok("BR-6 (reviewer N2): the Sample firms the page names are exactly those the chain-key migration puts on the demo's chain", JSON.stringify(inMigration) === JSON.stringify([...SAMPLE_CHAIN_FIRMS].sort()), { inMigration, SAMPLE_CHAIN_FIRMS });
   ok("BR-6 (Sample): a Sample firm gets the Sample-chain answer, nothing read", vs.status === 200 && vs.body.result === "sample" && vs.body.linesRead === 0, vs);
   const writes = Number(sql(`select count(*) from audit_event where chain_key = '${F}'`));
   ok("BR-6: Verify writes nothing (the chain keeps its length)", writes === lines, { writes, lines });

@@ -661,22 +661,29 @@ export async function appRoleProblems(query: (sql: string) => Promise<{ rows: Re
 export const PROBE_TABLES = Object.freeze(["platform_staff", "platform_role_grant", "platform_firm_setting", "platform_invitation", "platform_office",
   "fo_prospect", "fo_person", "fo_booking", "money_invoice", "money_payment", "msg_outbox", "msg_email", "plat_complaint", "plat_file", "plat_task"] as const);
 export type WallProbe = { ok: boolean; asApp: boolean; checked: number; seen: string[]; reason?: "not-app-role" | "sample-changed" };
-type RawReader = { $queryRawUnsafe<T = unknown>(q: string, ...v: unknown[]): Promise<T> };
+type RawReader = { $queryRawUnsafe<T = unknown>(q: string, ...v: unknown[]): Promise<T>; $executeRawUnsafe(q: string, ...v: unknown[]): Promise<number> };
+type ProbeDb = { $transaction<T>(fn: (tx: RawReader) => Promise<T>): Promise<T> };
+/** IR-8 (break I-1): how long one probe read may run before the database stops it (a locked table never holds a
+ *  connection for long; the read then fails, and the page says the check did not answer). */
+export const PROBE_STATEMENT_TIMEOUT_MS = 2000;
 /** IR-8 BR-4: does the wall hold right now? Takes no firm id, so it is never a second way to set a firm: it reads
  *  PROBE_TABLES (each first checked in the catalogue: present, forced, with a policy naming the session's firm) (a) with
- *  no firm set and (b) as a fresh random firm that exists nowhere, each one read-only SELECT of EXISTS per table, on the
+ *  no firm set and (b) as a fresh random firm that exists nowhere, each one read-only transaction (a statement time-out,
+ *  then one SELECT of EXISTS per table), on the
  *  app role only (never the bypass: a scope of its own is always opened, so a suite process never runs it "direct"). Any
  *  row seen, a connection that is not xr_app, or a sample table no longer walled: not ok. Never writes, never logs a row. */
-export async function probeWalls(db: RawReader): Promise<WallProbe> {
+export async function probeWalls(db: ProbeDb, statementTimeoutMs = PROBE_STATEMENT_TIMEOUT_MS): Promise<WallProbe> {
   const route = scope.getStore()?.route;
   const listed = `'{${PROBE_TABLES.join(",")}}'::text[]`;
-  const read = (firmId: string | undefined) => scope.run({ route, firmId }, async () => {
-    const [row] = await db.$queryRawUnsafe<Record<string, unknown>[]>(`select current_user::text as who,
+  const read = (firmId: string | undefined) => scope.run({ route, firmId }, async () => await db.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe("set transaction read only");
+    await tx.$executeRawUnsafe(`set local statement_timeout = ${Math.max(1, Math.floor(statementTimeoutMs))}`);
+    const [row] = await tx.$queryRawUnsafe<Record<string, unknown>[]>(`select current_user::text as who,
       (select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relname = any(${listed}) and c.relrowsecurity and c.relforcerowsecurity
         and exists (select 1 from pg_policy p where p.polrelid = c.oid and pg_get_expr(p.polqual, p.polrelid) like '%platform_session_firm()%')) as walled,
       ${PROBE_TABLES.map((t) => `exists (select 1 from "${t}") as "${t}"`).join(", ")}`);
     return row;
-  });
+  }));
   const seen = new Set<string>(); let asApp = true, walled = true;
   for (const row of [await read(undefined), await read(randomUUID())]) {
     if (row.who !== APP_ROLE) asApp = false;

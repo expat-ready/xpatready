@@ -49,7 +49,12 @@ function VerifyProof() {
   const m = useMutation({
     mutationFn: async () => Verify.parse(await staffApi("/platform/trust/verify-chain", { method: "POST", json: {} })),
     onSuccess: (r) => { setResult(r); setWait({ text: "Checked just now. You can check again in a minute.", until: Date.now() + 60_000 }); },
-    onError: (e) => { if (e instanceof StaffApiError && e.status === 429) { const s = Number((e.problem as { retryAfter?: number }).retryAfter ?? 60); setWait({ text: e.message, until: Date.now() + s * 1000 }); } },
+    onError: (e) => {
+      if (!(e instanceof StaffApiError && e.status === 429)) return;
+      const p = e.problem as { retryAfter?: number; last?: unknown }, last = Verify.safeParse(p.last);
+      if (last.success) setResult(last.data);   // break m-2: the firm's last answer, shown again
+      setWait({ text: e.message, until: Date.now() + Number(p.retryAfter ?? 60) * 1000 });
+    },
   });
   const words = !result ? null : result.result === "no-break" ? WORDS.noBreak(result.linesRead) : result.result === "mismatch" ? WORDS.mismatch(result.fromSeq ?? 0) : result.result === "stopped" ? WORDS.stopped(result.linesRead) : WORDS.sample;
   return (

@@ -26,7 +26,7 @@ export const WORDS = {
   title: "Trust",
   subtitle: "How your firm's data is protected, and the proof you can check yourself.",
   publicSubtitle: "How ExpatReady protects an immigration firm's data. Each promise names its proof.",
-  liveFailed: "We couldn't run the check just now. The walls are still on; this only means the check didn't answer. Try again.",
+  liveFailed: "We couldn't run the live check just now, so this box shows no result. Try again in a moment.",
   wallHolds: "Wall holds: with no firm set, and as an unknown firm, no walled record was visible.",
   wallNeeds: "Needs attention: the check saw a record it should not have, or could not run as the app. Our team is told by the walls suites; contact support.",
   notHosted: "Local copy: not hosted",

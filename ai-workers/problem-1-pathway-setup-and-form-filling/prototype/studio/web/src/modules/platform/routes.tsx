@@ -48,9 +48,9 @@ export const routes: ModuleRoute[] = [
   { path: "/platform/security", element: <SecurityPage /> },   // PF-6 part 2b
   { path: "/invitation", element: <AcceptPage /> },   // PF-6 part 2b (public: the invitation email's link)
   { path: "/platform/terms", element: <TermsAcceptancesPage /> },   // PF-5t part 2
-  { path: "/pricing", element: <PricingPage /> },
+  { path: "/pricing", element: <PricingPage /> },   // PF-5s part 1 (public)
   { path: "/platform/trust", element: <TrustPage /> },   // IR-8: My account › Trust (every staff member)
-  { path: "/trust", element: <PublicTrustPage /> },   // IR-8 (public, BR-8): no sign-in, no route called   // PF-5s part 1 (public)
+  { path: "/trust", element: <PublicTrustPage /> },   // IR-8 (public, BR-8): no sign-in, no route called
   { path: "/sign-up", element: <SignUpPage /> },   // PF-5s part 1 (public): Sign up, then Check your email
   { path: "/sign-up/verify", element: <VerifyPage /> },   // PF-5s part 1 (public): the email's link (PF-5's door writes it)
   { path: "/sign-up/invited", element: <InvitedSignUpPage /> },   // PF-5s S8 (public): a private sign-up link (R1.90; PF-5's GET|POST /api/public/signup/:token)

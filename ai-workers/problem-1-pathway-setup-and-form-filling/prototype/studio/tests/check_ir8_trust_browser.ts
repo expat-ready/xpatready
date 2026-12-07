@@ -100,7 +100,7 @@ try {
   const s = await staffPage(tR, "user-R");
   await s.route("**/api/platform/trust/live", (r) => r.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ title: "Stood in", status: 500 }) }));
   await s.goto(`${BASE}/platform/trust`); await s.locator("[data-trust-live-failed]").waitFor({ timeout: 20_000 });
-  ok("C: the live read failing says the walls are still on and shows no number", (await s.locator("[data-trust-live-failed]").textContent())?.includes("The walls are still on") && (await s.locator("[data-trust-walled]").count()) === 0);
+  ok("C: the live read failing says the check did not answer (claiming nothing about the walls, break m-4) and shows no number", (await s.locator("[data-trust-live-failed]").textContent())?.includes("couldn't run the live check") && !((await s.locator("[data-trust-live-failed]").textContent()) ?? "").includes("still on") && (await s.locator("[data-trust-walled]").count()) === 0);
   await shot(s, "C-live-failed");
   await s.unroute("**/api/platform/trust/live");
   const verifyAs = async (body: unknown, status = 200) => {
