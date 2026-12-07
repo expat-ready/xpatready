@@ -1327,6 +1327,8 @@ Source: capability map draft 5.2 §0 (CAPABILITY-SOURCING-MAP.md, private notes;
 | IR-13 | screens | Public `/terms` and `/privacy` and a footer (Unconfirmed: no counsel) | sign-up links land there; the version matches the recorded one |
 | IR-14 | screens | Coverage page generated from the published release | compared with the configuration API row by row |
 | IR-15 | screens | The app's own confirm dialog in place of 36 browser confirms (skipping files the 13 touch) | a scan finds `confirm(` only in the skipped files |
+| SCAN-MULTIPART | runtime (R1.66 risk; Lead 45, 7 Dec) | Files stored by the multipart upload route go through the same scan as every other upload: queued, never served until clean, quarantined if infected, never left at "Not scanned yet" (found by the QA-893 lane) | a check uploads through the multipart route with the fake scanner: served after clean, refused and quarantined when infected, never served before the scan; a mutation line |
+| PF-11x-p2 | runtime (R1.22; #5600) | The exit data download holds every firm table (or a stated reason) plus form, scan and receipt files (A601) | qa's R1.22 walk; follow-up permission row for firm-scoped read-only definers on plat_data_request and plat_support_session needs the breaker and the founder's yes |
 
 ## Follow-ups of P-916 (5 Dec, the founder's bucket-5 cuts): kept in Release 1 scope after 7 Dec unless the founder says otherwise
 Each row is shaped (dup check, touch list, Done when) when a lane picks it. Source table: `history/lead23-2026-12-05-b5-minimal-done-when.md`.
