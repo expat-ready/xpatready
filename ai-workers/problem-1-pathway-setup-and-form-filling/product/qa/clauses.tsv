@@ -174,15 +174,15 @@ R1.60	2	the same signature event again makes none	confirmed	qa/reports/2026-12-0
 R1.61	1	One link opens the document to sign, then the invoice to pay	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	3fb87f34e	2026-12-03
 R1.61	2	it works once and expires	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	3fb87f34e	2026-12-03
 R1.61	3	a used or forwarded-after-use link refused in words	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	3fb87f34e	2026-12-03
-R1.62	1	A client signs in and sees only their own cases and the progress stream with "last update"	not	qa/reports/2026-12-06-capability-R1.62.md	17da947d	2026-12-06
-R1.62	2	another client's case by URL refused	not	qa/reports/2026-12-06-capability-R1.62.md	17da947d	2026-12-06
+R1.62	1	A client signs in and sees only their own cases and the progress stream with "last update"	confirmed	qa/reports/2026-12-07-capability-R1.62.md	00a09e69	2026-12-07
+R1.62	2	another client's case by URL refused	confirmed	qa/reports/2026-12-07-capability-R1.62.md	00a09e69	2026-12-07
 R1.63	1	As C6.4	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
 R1.64	1	A dropped upload resumes where it stopped (tus)	confirmed	qa/reports/2026-12-05-capability-R1.64.md	aa36a1bca	2026-12-05
 R1.64	2	a finished file is stored once	confirmed	qa/reports/2026-12-05-capability-R1.64.md	aa36a1bca	2026-12-05
 R1.65	1	Files stored in ca-central-1 under the firm's prefix, versioned and encrypted	confirmed	qa/reports/2026-11-24-qa11-r165/reader-verdict.md	9b5a93fc	2026-11-25
 R1.65	2	another firm's key refused	confirmed	qa/reports/2026-11-24-qa11-r165/reader-verdict.md	9b5a93fc	2026-11-25
-R1.66	1	A file is not served until its scan is clean	confirmed	qa/reports/2026-12-07-capability-R1.66.md	44dc581107	2026-12-07
-R1.66	2	an infected test file is held and named	confirmed	qa/reports/2026-12-07-capability-R1.66.md	44dc581107	2026-12-07
+R1.66	1	A file is not served until its scan is clean	confirmed	qa/reports/2026-12-07-capability-R1.66-after-5540.md	00a09e6994	2026-12-07
+R1.66	2	an infected test file is held and named	confirmed	qa/reports/2026-12-07-capability-R1.66-after-5540.md	00a09e6994	2026-12-07
 R1.67	1	A file whose content does not match its type is refused in words	confirmed	qa/reports/2026-11-19-r167-gate-a.md	09b3893d	2026-11-23
 R1.67	2	a damaged PDF is refused	confirmed	qa/reports/2026-11-19-r167-gate-a.md	09b3893d	2026-11-23
 R1.68	1	Staff preview an uploaded document without downloading it	confirmed	qa/reports/2026-11-25-qa10-works-r168-r169.md	e397c7dc	2026-11-25
@@ -297,9 +297,8 @@ R1.118	1	About eight numbers counted nightly against last month (firms by status
 R1.118	2	the CSV export is audited	confirmed	qa/reports/2026-12-06-capability-R1.118-part3.md	ba0cc0e36	2026-12-06
 R1.119	1	Each outside service shows its state and last error, and each red item has a what-to-do line	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9d202b4d4	2026-12-05
 R1.119	2	nothing on the page changes a setting	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9d202b4d4	2026-12-05
-R1.120	1	Our staff draft and publish a template	not			
-R1.120	2	firms get a 7-day notice with 'Keep my current wording'	not			
-R1.120	3	a test send reaches the sender only	not			
+R1.120	1	Our staff draft and publish a template with refusals and versions (P-916; the 7-day notice with 'Keep my current wording' is R1.120-later)	confirmed	qa/reports/2026-12-07-capability-R1.120.md	00a09e699	2026-12-07
+R1.120	2	a test send reaches the sender only	confirmed	qa/reports/2026-12-07-capability-R1.120.md	00a09e699	2026-12-07
 R1.121	1	A firm Owner or Admin turns Escalation and at-risk marks on or off	confirmed	qa/reports/2026-12-05-capability-R1.121-qa-depth.md	da038ba40	2026-12-05
 R1.121	2	with a switch off the feature is hidden and refused by the API	confirmed	qa/reports/2026-12-05-capability-R1.121-qa-depth.md	da038ba40	2026-12-05
 R1.121	3	other roles cannot change it	confirmed	qa/reports/2026-12-05-capability-R1.121-qa-depth.md	da038ba40	2026-12-05
