@@ -60,7 +60,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-685 | Old drafts with a matching Approve are made ready by the Lead, never the founder (its pr-ready script went with the switch, #4684, 3 Dec). | prose | 17 Nov; E3 7 Dec |
 | P-731 | Word for word in `rules/tech-lead.md` › P-731 line (moved 29 Nov, size wall). | prose (the owed label guard went with the labels, #4684, 3 Dec; full row `rules/tech-lead.md` › P-731 line) | 19 Nov; E3 7 Dec |
 | P-822 | `pr-suites` green before a merge (a Mergify condition since the switch, #4684, 3 Dec; was: before the label; partly reverses P-651 (2)). | CI: .mergify.yml (check-success = pr-suites; was: queue gate, owed, OS-3) | 25 Nov; E3 7 Dec |
-| P-734 | Daily number Proven; focus-list brief guard: `rules/tech-lead.md` › P-734. | prose (the focus-list check, #2254, went with the switch, #4684, 3 Dec) | 19 Nov; E3 7 Dec |
+| P-734 | Daily number Proven; focus-list brief guard: `rules/tech-lead.md` › P-734. | hook: lane-preflight.sh (focus-check.py; only its test check-focus-list went with the switch, #4684, 3 Dec) | 19 Nov; E3 7 Dec |
 | IDX-17 | Word for word in `rules/tech-lead.md` › IDX-17 (moved 2 Dec, size wall). | script: records-only.sh (the queue gate's FULL_FROM went with the switch, #4684, 3 Dec) | 2 Dec; E3 7 Dec |
 
 ## Tokens, money, account (detail: `rules/tokens-money-account.md`)
