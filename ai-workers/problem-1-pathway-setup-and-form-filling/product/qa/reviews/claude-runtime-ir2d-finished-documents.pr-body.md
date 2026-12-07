@@ -1,0 +1,47 @@
+runtime: IR-2d — the finished story receives most of the family's documents and uploads a Sample fee receipt page on each recorded filing
+
+**IR-2d (Lead 44 on #5580; investor-ready audit #5503 screens 8 and 10, split from IR-2), runtime lane, second track.** No schema, no migration, no shared contract changed, no new route. Live AI off, US$0. The PR stays unlabelled; the Lead labels it (second track).
+
+## Explainer
+What changed: after Demo › Reset and Demo › Load the finished story, the Sample family case reads as a finished journey. Its Documents section shows 12 of 13 lines Received (each person's passport page, proof of financial support and fee payment receipt, and the partner's marriage certificate requested but still awaited), instead of 4 received and 9 "Not requested". Each of the three recorded filings' submission card shows "Transaction Approved page: transaction-approved-sample.pdf" instead of "No Transaction Approved page uploaded".
+Why: the investor-ready audit (#5503 screen 8 point 5, screen 10 point 3) found "Not requested" on most document lines and no fee receipt page on the submission card in the demo.
+What could break: (1) the story's load does about 20 more route calls (13 requests, 8 more uploads, 3 receipt uploads; a few seconds). (2) A check that expected the documents stage's old words ("passports received", "the rest stay Not requested") or 4 received lines would now see the new ones; the reviewer and I searched tests/, acceptance/, tools/ and web/ (results below). (3) With most documents received, fewer "documents not collected" warnings are passed at Ready to file; the story's other stages read the same (run below).
+
+## What and why
+* `api/src/finished-story.ts`, stage "documents": as before, each passport page is requested and received; now every other line still open (Not requested, Requested or Rejected) is requested and then received as a synthetic one-page PDF that says what it stands for, through the same product doors (`POST /runtime/checklist-lines/:id/request`, then `…/documents`). Lines of a type named in `documents.leave_requested` are requested only. A line a person marked not applicable or waived is left as it is.
+* `api/src/finished-story.ts`, stage "record": after "Record the submission", the case officer uploads IRCC's Transaction Approved page (a synthetic PDF, Sample) on each recorded filing through the product's own door (B149, `POST /runtime/filings/:id/record/fee-receipt`). The stage's words say how many were uploaded.
+* `samples/finished-story.json`: `documents` (specimen words, `leave_requested: ["marriage_certificate_copy"]`) and `fee_receipt_page` (words, file name), each with its basis; all Sample.
+* Why not `api/src/demo.ts`: the brief said "Sample files and api/src/demo.ts only", but the story's documents and record stages are in `finished-story.ts` (the work `demo.ts finishedStory` runs). `demo.ts` is untouched, so no line of #5608 (IR-2c) is touched.
+* Module card: `api/src/MODULE.demo.rows/IR-2d.md` (test, tables); frozen lines untouched.
+
+## Plan
+1. Read the row, the IR-2 challenge (#5580) and the finished story (done). 2. Change the two stages, data in the sample file (done). 3. Check after a reset, mutation (done). 4. Nearest suites on isolated copies. 5. Opus reviewer on the exact head.
+
+## Done when; stop after 3 tries on any step
+* **IR-2d pass:** after a reset (`POST /demo/reset`), Demo › Load the finished story; then, read as the case officer: the family case's checklist has most lines Received (at least three quarters; 12 of 13), none Not requested, and every line still open is Requested and of a type the sample file leaves out; every recorded filing's record (`GET /runtime/cases/:id/prepare`, `record.fee_receipt_files`, what the submission card shows) carries the Sample Transaction Approved page as a PDF. Test: `tests/check_ir2d_finished_documents.ts`, checks IR-2d-1 to IR-2d-10.
+* **IR-2d fail:** the same test fails when the fee receipt upload is removed (below) or when fewer than three quarters of the lines are received (IR-2d-5).
+
+Mutation: finished-story.ts the fee receipt upload loop removed (`for (const id of [] as string[])`) -> check_ir2d_finished_documents.ts "IR-2d-9 pass: every recorded filing shows its fee receipt page" fails (9 passed, 1 failed, exit 1); restored, `git diff` empty.
+
+## Checks and results
+* `tests/check_ir2d_finished_documents.ts` on an isolated copy (ir2d, :4471): 10 passed, 0 failed, exit 0 (12 of 13 received; 3 recorded filings, each `transaction-approved-sample.pdf`).
+* Nearest suites by their usage lines (`run-suites.sh --only`, isolated copies, live AI off): RESULTS
+* `run-suites.sh --changed origin/main..HEAD --list` selects in effect ALL (`finished-story.ts` is read widely); per `/next` §4 only the nearest suites ran here; the PR's check runs the rest.
+* `node product/tools/graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 at base 413 (no rise). eslint clean on the changed code files; `tsc -p api/tsconfig.check.json`: no error in them.
+* `module-cards.py pr`: FAIL only on `MODULE.cases.md: 41 lines, over 40`, the same on origin/main; this PR does not touch that card. Pre-existing.
+* Walk: no screen changed; the demo's case page reads the same data the test reads. WALK
+
+Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("IR-2d", "fee receipt", "Transaction Approved", "finished story"), open PRs (#5608 IR-2c front office and #5613 IR-2a ribbon are sibling rows; neither touches `finished-story.ts`), main's code (the story received only passport pages and uploaded no receipt page) and qa/BUGS.md; none. Row IR-2d is not yet in main's BACKLOG.md; built from Lead 44's answer on #5580.
+Docs read: none (no new library API)
+Card unchanged: no; `MODULE.demo.rows/IR-2d.md` adds the test and tables (frozen lines untouched).
+REVIEWER
+
+On the demo: on :4400, Demo › Load the finished story (type RESET), then Cases › the Visitor visa family case: Documents shows 12 of 13 received (the partner's marriage certificate Requested); Submission shows each recorded filing's "Transaction Approved page: transaction-approved-sample.pdf".
+Cost: US$0.
+
+## Questions
+None.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKovbGo3VT9oqkJ6JQhG
