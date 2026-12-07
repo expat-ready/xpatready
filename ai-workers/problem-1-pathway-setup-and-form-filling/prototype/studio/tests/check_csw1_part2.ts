@@ -95,11 +95,13 @@ try {
   // ---------------------------------------------------------------- DW6: the firm never changes
   const moves = [
     A.err(`update runtime_case set firm_id = '${F2}' where id = '${u(11)}'`), A.err(`update runtime_case set firm_key = 'sample-solo' where id = '${u(11)}'`),
-    A.err(`update firm_case_counter set firm_key = 'sample-solo', firm_id = '${F2}' where firm_key = 'sample-firm'`), A.err(`update case_stage set firm_id = '${F2}' where id = '${u(21)}'`),
-    A.err(`update case_stage set firm_key = 'ghost-firm' where id = '${u(21)}'`, "xr_app"),
+    A.err(`update firm_case_counter set firm_key = 'sample-solo', firm_id = '${F2}' where firm_key = 'sample-firm'`), A.err(`select set_config('app.firm_id', '${F1}', false); update case_stage set firm_id = '${F2}' where id = '${u(21)}'`),
+    A.err(`select set_config('app.firm_id', '${F1}', false); update case_stage set firm_key = 'ghost-firm' where id = '${u(21)}'`, "xr_app"),
   ];
+  // CS-W4 part 2 walls case_stage: the stage moves run in the stage's firm (sample-firm, F1), else the row reads as none and
+  // nothing is updated. Moving its firm_id is then refused by the walls' firm-first gate before case_firm_fixed; either names it.
   ok("CS-W1 DW6 fail: a case's, a counter row's or a stage's firm_id or firm_key cannot change (as owner and as xr_app)",
-    moves.every((e) => /case_firm_fixed: a \w+ row keeps its firm/.test(e)), moves.map((e) => e.slice(0, 90)));
+    moves.every((e, i) => /case_firm_fixed: a \w+ row keeps its firm/.test(e) || (i === 3 && /new row violates row-level security policy for table "case_stage"/.test(e))), moves.map((e) => e.slice(0, 90)));
   const replicaMove = A.err(`set session_replication_role = replica; update runtime_case set firm_id = '${F2}' where id = '${u(11)}'`);
   ok("CS-W1 DW6 fail (review m2): a replica-mode writer cannot change a case's firm either (the guard fires ALWAYS)", /case_firm_fixed: a runtime_case row keeps its firm/.test(replicaMove), replicaMove.slice(0, 120));
   ok("CS-W1 DW6 pass: an update naming the columns with the same values, or other columns, goes through",
