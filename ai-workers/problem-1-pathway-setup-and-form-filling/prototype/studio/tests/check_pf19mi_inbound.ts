@@ -613,6 +613,23 @@ try {
     const viaThrow = mail("owned@sample.example", "info@firm-a.example");
     const tr = await syncThrow.syncMailbox(A.id, INFO_L);
     ok("PF-19mi N1 fail (break r1 m2): an owner lookup that throws at once tells nobody and never stops the filing", tr.error === null && (await row(INFO_L, viaThrow.id))?.filedId === PROS_OWNED.id && notesThrow.sent().length === 0, { tr });
+    // Review r2 I1: the app's MailboxSync (features/platform-mailbox.ts) is built with the NotificationPort, so the notice
+    // runs in the app, not only in this suite (without it the sync's designed fallback tells nobody, silently).
+    const { mailboxFeatureFor, MAILBOX_BINDING } = await import("../api/src/features/platform-mailbox.ts");
+    const { NOTIFICATION_PORT } = await import("../api/src/platform/notifications/store.ts");
+    type Prov = { provide?: unknown; useFactory?: (...a: unknown[]) => unknown; inject?: unknown[] };
+    const prov = (mailboxFeatureFor("test").providers as unknown as Prov[]).find((p) => p.provide === MailboxSync);
+    const notesApp = fakeNotifications();
+    const given = (t: unknown): unknown => {
+      const k = (t as { token?: unknown })?.token ?? t;
+      return k === NOTIFICATION_PORT ? notesApp : k === MAILBOX_BINDING ? { port: fake, fake: null, box: () => box } : k === MailMatchRegistry ? registry : (k as { name?: string })?.name === "Db" ? new Db() : files;
+    };
+    const appSync = prov?.useFactory?.(...(prov.inject ?? []).map(given)) as InstanceType<typeof MailboxSync> | undefined;
+    const viaApp = mail("owned@sample.example", "info@firm-a.example");
+    if (appSync) await appSync.syncMailbox(A.id, INFO_L);
+    ok("PF-19mi N1 pass (review r2 I1): the app's MailboxSync provider injects NOTIFICATION_PORT and the sync it builds tells the prospect's owner",
+      !!prov?.inject?.includes(NOTIFICATION_PORT) && (await row(INFO_L, viaApp.id))?.filedId === PROS_OWNED.id
+      && notesApp.sent().some((n) => n.staffId === AGENT2 && n.kind === "lead-replied" && n.item.kind === "prospect" && n.item.id === PROS_OWNED.id), { inject: prov?.inject?.length, sent: notesApp.sent() });
     // Review r1 I1 (AG-10-69 rule 7 and its test "a one-user firm … no alert"): in a one-user firm every mailbox is that user's.
     const C = await firm("pf19mi-c"), SOLO = await staff(C.id, "c-solo", "OWNER");
     const pC = await person(C.id, "client-c@sample.example"), PROS_C = await prospect(C.id, pC.id);

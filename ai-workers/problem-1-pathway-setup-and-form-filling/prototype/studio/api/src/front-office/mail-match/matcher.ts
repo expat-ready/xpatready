@@ -69,7 +69,6 @@ export class FrontOfficeMailMatcher implements MailMatcher {
     });
   }
 
-
   async exists(firmId: string, r: MailRecord): Promise<boolean> {
     return withFirm(firmId, async () => {
       if (r.kind === FO_LEAD) return (await this.db.foLead.count({ where: firmScope(firmId, { id: r.id }) })) === 1;
