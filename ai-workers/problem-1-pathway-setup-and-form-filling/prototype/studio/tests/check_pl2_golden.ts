@@ -21,8 +21,11 @@ if (PORT === 4400) { console.log("refused: this check resets the demo; run it on
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DB}`, options: "-c TimeZone=UTC" }) });
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 500)}` : ""}`); };
+// One retry on a connection error only (never on an HTTP answer): a keep-alive socket left idle while the command runs
+// for minutes can be closed by the server, and the next write then fails with EPIPE.
+const fetchOnce = (url: string, init: RequestInit) => fetch(url, init).catch(() => fetch(url, init));
 const demo = async (method: string, path: string, body?: unknown, type = "application/json") => {
-  const r = await fetch(`${BASE}/api/demo/${path}`, { method, headers: { "x-actor": "user-A", "content-type": type }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const r = await fetchOnce(`${BASE}/api/demo/${path}`, { method, headers: { "x-actor": "user-A", "content-type": type }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: r.status, body: await r.json().catch(() => null) as Record<string, any> | null }; // eslint-disable-line @typescript-eslint/no-explicit-any -- route answers read loosely, as the other API checks do
 };
 const golden = (port = PORT) => spawnSync("bash", [join(STUDIO, "tools", "demo-golden.sh"), String(port)], { encoding: "utf8", timeout: 1_200_000 });
@@ -47,7 +50,7 @@ try {
   const tok = ((await signIn.json()) as { token?: string }).token;
   if (!tok) { console.error("STOP  local sign-in refused (start the copy with PLATFORM_IDENTITY=local)"); process.exit(2); }
   const fo = async <T>(method: string, path: string, body?: unknown) => {
-    const r = await fetch(`${BASE}/api/front-office/${path}`, { method, headers: { authorization: `Bearer ${tok}`, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetchOnce(`${BASE}/api/front-office/${path}`, { method, headers: { authorization: `Bearer ${tok}`, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
     return { status: r.status, body: (await r.json().catch(() => null)) as T };
   };
   const walk = await fo<{ id: string }>("POST", "leads", { requestId: "0f2e7a10-9c1b-4d2e-8a3f-5b6c7d8e9f01", givenNames: "Rae", familyName: "Walk (Sample)", email: "rae.walk@example.invalid", phone: "+1 416 555 0191", source: "Walk", confirmedNew: true });
