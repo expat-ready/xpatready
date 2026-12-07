@@ -186,7 +186,9 @@ test("PF-4bs fail (review M2, break B2): an app client whose UserPoolId is not a
 const STUDIO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const SDK = "@aws-sdk/client-cognito-identity-provider";
 /** Read from AWS's API model text in the SDK (dist-types/commands/*.d.ts), 24 Nov 2026: no IAM policy is evaluated. */
-const NO_IAM = ["AssociateSoftwareToken", "VerifySoftwareToken", "RespondToAuthChallenge", "InitiateAuth"];
+// PF-4bp part 2: StartWebAuthnRegistration and CompleteWebAuthnRegistration, as AssociateSoftwareToken: "Authorize this action
+// with a signed-in user's access token. It must include the scope aws.cognito.signin.user.admin" (their *Command.d.ts, 3.1161.0, read 7 Dec).
+const NO_IAM = ["AssociateSoftwareToken", "VerifySoftwareToken", "RespondToAuthChallenge", "InitiateAuth", "StartWebAuthnRegistration", "CompleteWebAuthnRegistration"];
 /** Rows not on main yet, each named; an entry stays harmless once its row merges (its commands are then imported too). */
 const PENDING: Record<string, string[]> = {
   "PF-4bc, #3217 (provider.ts, CognitoIdentityAdmin)": ["AdminCreateUser", "AdminGetUser", "AdminGetUserAuthFactors", "AdminSetUserMFAPreference", "AdminUserGlobalSignOut"],
