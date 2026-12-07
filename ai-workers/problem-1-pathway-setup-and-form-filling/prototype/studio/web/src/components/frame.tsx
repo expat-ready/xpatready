@@ -124,7 +124,8 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
         {home ? <Link to={home} className="flex shrink-0 items-center gap-3" aria-label={`${title} home`}>{brand}</Link> : <span className="flex shrink-0 items-center">{brand}</span>}
         <span className="hidden h-6 w-px bg-border sm:block" />
         {logo ? <FirmLogo key={logo} src={logo} /> : null}
-        <div className="hidden min-w-0 shrink-0 leading-tight sm:block"><p className="truncate text-sm font-semibold" data-area-name>{title}</p>{subtitle ? <p className="text-[11px] text-text-muted">{subtitle}</p> : null}</div>
+        {/* IR-3: a firm's name can be long; below 1280 px it gives way (cut, whole in its tip) so Find and its placeholder stay whole (PF-30s F12). */}
+        <div className="hidden min-w-0 max-w-28 shrink-0 leading-tight sm:block xl:max-w-xs"><p className="truncate text-sm font-semibold" title={title} data-area-name>{title}</p>{subtitle ? <p className="text-[11px] text-text-muted">{subtitle}</p> : null}</div>
         {badge}
         <div className="ml-auto flex min-w-0 items-center gap-2">{controls}</div>
       </header>
