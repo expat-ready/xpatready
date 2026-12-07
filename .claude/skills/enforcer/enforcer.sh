@@ -179,7 +179,8 @@ LIT = re.compile(r"github\.com[^\n]{0,160}returned error: 403|RPC failed; HTTP 4
 # The canary brief ends with one fixed line: CANARY PUSH: ok, or CANARY PUSH: refused <code>. The last such line decides;
 # without one, only the git and GitHub words above count. Its prose is not read (fresh review 3: "the 403 is fixed" read
 # as red, "The push failed. GitHub returned HTTP 403." was missed).
-CANARY = re.compile(r"^(?:\[[a-z_ ]+\])?\s*CANARY PUSH:\s*(ok|refused)\b[ \t]*([^\n]*)", re.I | re.M)
+# Markdown around the line (backticks, bold, a list bullet, a quote) is allowed and stripped (fresh review 4).
+CANARY = re.compile(r"^(?:\[[a-z_ ]+\])?[ \t>*_`#-]*CANARY PUSH:[ \t*_`]*(ok|refused)\b[ \t]*([^\n]*)", re.I | re.M)
 def hits(text):
     m = LIT.search(text)
     return " ".join(m.group(0).split())[:60] if m else None
@@ -215,7 +216,7 @@ if canary:
             if m: own = m.group(1).strip() != "user"
             if own: keep.append(line)
         lines = CANARY.findall("\n".join(keep))
-        if lines: h = ("CANARY PUSH: refused " + lines[-1][1]).strip()[:60] if lines[-1][0].lower() == "refused" else None
+        if lines: h = ("CANARY PUSH: refused " + lines[-1][1].rstrip("*_` \t")).strip()[:60] if lines[-1][0].lower() == "refused" else None
         else: h = hits("\n".join(keep))
         if h: out.insert(0, "the newest canary (%s)" % h)
 print("BAD " + " ".join(bad) if bad else "OK %d%s" % (len(seen), "; skipped over 20 min old: " + " ".join(stale) if stale else ""))
@@ -416,9 +417,9 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   cs "enforcer fix" false 300 "Added C21: red when a cloud lane reports a push 403" ',"branch":"claude/c21-push-403-alarm"' > "$d/ctalk.json"
   c "PASS C21 cloud-push: no push 403 reported (1 cloud" "C21: a lane writing about the alarm (summary, branch name): PASS" c21 "" "$E" "$d/ctalk.json"
   # Fresh review 3: the canary is read from its fixed last line, CANARY PUSH: ok or refused <code>; its prose never decides.
-  for w in "CANARY PUSH: refused 403" "CANARY PUSH: refused permissions.push false" "Push works now.\n[assistant] CANARY PUSH: refused 403 (after the retry)" "CANARY PUSH: ok\n[assistant] CANARY PUSH: refused 403" "The push failed. GitHub returned HTTP 403.\n[assistant] CANARY PUSH: refused 403" "fatal: unable to access https://github.com/expat-ready/xpatready.git/: The requested URL returned error: 403" "error: RPC failed; HTTP 403 curl 22"; do printf "[assistant] $w\n" > "$d/can-w.txt"
+  for w in "CANARY PUSH: refused 403" "CANARY PUSH: refused permissions.push false" "Push works now.\n[assistant] CANARY PUSH: refused 403 (after the retry)" "CANARY PUSH: ok\n[assistant] CANARY PUSH: refused 403" "The push failed. GitHub returned HTTP 403.\n[assistant] CANARY PUSH: refused 403" "fatal: unable to access https://github.com/expat-ready/xpatready.git/: The requested URL returned error: 403" "error: RPC failed; HTTP 403 curl 22" "The push failed. GitHub returned HTTP 403.\n\`CANARY PUSH: refused 403\`" "The push failed. GitHub returned HTTP 403.\n**CANARY PUSH: refused 403**" "The push was refused. HTTP 403.\n- CANARY PUSH: refused 403"; do printf "[assistant] $w\n" > "$d/can-w.txt"
     c "FAIL C21 red cloud-push" "C21: the canary says \"$w\": red" c21 "$d/can-w.txt" "$E" "$d/ctitle.json"; done
-  for w in "CANARY PUSH: ok" "Push works now: the 403 is fixed.\n[assistant] CANARY PUSH: ok" "403 fixed: push works." "Push OK (it was 403 before the re-link)." "Push succeeded, so the 403 is resolved." "push 403, not fixed yet" "repo read: permissions.push false" "CANARY PUSH: refused 403\n[assistant] Retried after the re-link.\n[assistant] CANARY PUSH: ok" "I will end with CANARY PUSH: ok or CANARY PUSH: refused <code>."; do printf "[assistant] $w\n" > "$d/can-w.txt"
+  for w in "CANARY PUSH: ok" "Push works now: the 403 is fixed.\n[assistant] CANARY PUSH: ok" "403 fixed: push works." "Push OK (it was 403 before the re-link)." "Push succeeded, so the 403 is resolved." "push 403, not fixed yet" "repo read: permissions.push false" "CANARY PUSH: refused 403\n[assistant] Retried after the re-link.\n[assistant] CANARY PUSH: ok" "I will end with CANARY PUSH: ok or CANARY PUSH: refused <code>." "CANARY PUSH: refused 403\n[assistant] \`CANARY PUSH: ok\`"; do printf "[assistant] $w\n" > "$d/can-w.txt"
     c "PASS C21 cloud-push" "C21: the canary says \"$w\": PASS" c21 "$d/can-w.txt" "$E" "$d/ctitle.json"; done
   s1=$(c21 "" "$E" "$d/c403.json"); s2=$(c21 "" "$E" "$d/cwa.json" "$d/c403.json")   # one push per 60 min, whatever sessions fail
   is "${s1%% -> *}" "${s2%% -> *}" "C21: a changed or reordered set of failing sessions keeps one push signature"
