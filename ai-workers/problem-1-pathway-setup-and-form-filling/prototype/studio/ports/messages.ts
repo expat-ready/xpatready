@@ -207,7 +207,7 @@ export function fakeMessages(o: { consent: ConsentPort; senders: Record<string, 
       const refused = mailboxRefusal(m);
       if (refused) throw new MessageRefused(refused);
       let d = await o.consent.allows(tx, { firmId: m.firmId, subject: m.person, channel: m.channel, address: m.address, class: m.class });
-      for (const cc of m.mailbox?.cc ?? []) { if (!d.allowed) break; const c = await o.consent.allows(tx, { firmId: m.firmId, channel: "EMAIL", address: cc, class: m.class }); if (!c.allowed) d = c; }
+      for (const cc of m.mailbox?.cc ?? []) { if (!d.allowed) break; const c = await o.consent.allows(tx, { firmId: m.firmId, channel: "EMAIL", address: cc, class: "TRANSACTIONAL" }); if (!c.allowed) d = c; }
       const row = { outboxId: crypto.randomUUID(), state: d.allowed ? "QUEUED" as const : "SUPPRESSED" as const, reason: gateReason(d), repeated: false, key, delivered: false, rendered: undefined as unknown as Rendered };
       row.rendered = render(row.outboxId, m, sender, words);
       outbox.push(row);

@@ -135,7 +135,7 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
     let decision = await this.d.consent.allows(tx, { firmId, subject: m.person, channel: m.channel, address, class: m.class });
     // PF-19mi part 2: a mailbox send's Cc goes through the same gate (suppression; SERVICE email needs no consent): the
     // first refusal holds the whole message, so nobody on it is written to against the gate.
-    decision = await this.ccGate(tx, firmId, m.mailbox?.cc ?? [], m.class, decision);
+    decision = await this.ccGate(tx, firmId, m.mailbox?.cc ?? [], decision);
     // PF-13: the firm's branding (sender name, colour, footer; the logo from part 1b) drawn by the one react-email layout.
     const brand = await emailBrandOf(tx, firmId, firm.operatingName, { base: this.d.publicBase ?? publicBaseUrl(), firmKey: firm.key }), id = randomUUID();
     const rendered = { ...render(id, { ...m, firmId }, { name: brand.name, replyTo: firm.contactEmail, brand }, words), html: await emailLayout(brand, words) };
@@ -166,9 +166,11 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
   }
 
   /** PF-19mi part 2: the gate asked for each Cc address of a mailbox send after the To; the first refusal is the answer, else the To's own decision. */
-  private async ccGate(tx: Tx, firmId: string, cc: readonly string[], cls: "TRANSACTIONAL" | "SERVICE" | "MARKETING", first: ConsentDecision): Promise<ConsentDecision> {
+  private async ccGate(tx: Tx, firmId: string, cc: readonly string[], first: ConsentDecision): Promise<ConsentDecision> {
     if (!first.allowed) return first;
-    for (const a of cc) { const d = await this.d.consent.allows(tx, { firmId, channel: "EMAIL", address: normaliseAddress("EMAIL", a), class: cls }); if (!d.allowed) return d; }
+    // A Cc names no person (MARKETING never has one, mailboxRefusal): its address is judged as TRANSACTIONAL, the
+    // suppression list only, which is all a SERVICE email needs too (AG-2-83 rule 3).
+    for (const a of cc) { const d = await this.d.consent.allows(tx, { firmId, channel: "EMAIL", address: normaliseAddress("EMAIL", a), class: "TRANSACTIONAL" }); if (!d.allowed) return d; }
     return first;   // the To's decision (its consent id) when every Cc may be written to
   }
 
@@ -273,7 +275,7 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
       const rendered = JSON.parse(new TextDecoder().decode(file.bytes)) as Rendered;
       if (rendered.outboxId !== outboxId || rendered.firmId !== firmId || rendered.to !== row.address) { await end("FAILED", "content changed"); return "failed" as const; }
       const decision = await this.d.consent.allows(tx, { firmId, subject: row.subject_kind && row.subject_id ? { kind: row.subject_kind, id: row.subject_id } : undefined, channel: row.channel, address: row.address, class: row.class });
-      const gated = await this.ccGate(tx, firmId, rendered.mailbox?.cc ?? [], row.class, decision);
+      const gated = await this.ccGate(tx, firmId, rendered.mailbox?.cc ?? [], decision);
       if (!gated.allowed) { await end("SUPPRESSED", gateReason(gated)!); return "suppressed" as const; }
       const adapter = this.d.channels.get(row.channel);
       if (!adapter) { await end("FAILED", `no ${row.channel.toLowerCase()} channel registered`); return "failed" as const; }

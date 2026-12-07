@@ -4,8 +4,10 @@
 //    reply goes out from the address the original arrived at"), to its sender (for one we sent: its first recipient),
 //    Cc every other outside address on it, To and Cc, less any the person removes (AG-10-9: "reply-all for external
 //    addresses; staff MAY remove any of them"); the firm's own addresses (its mailboxes, its staff) never. In-Reply-To
-//    is its Message-ID; References its own chain, then its Message-ID; the provider's thread is kept. Class SERVICE (a
-//    reply to a person who wrote: no consent needed, AG-2-83 rule 3; a suppressed address still stops it).
+//    is its Message-ID; References its own chain, then its Message-ID; the provider's thread is kept. Class
+//    TRANSACTIONAL: it answers the person's own email and names no person record (an address can be anyone's), so the
+//    gate checks the suppression list for the To and every Cc (a SERVICE email needs no consent either, AG-2-83 rule 3;
+//    the reading is Unconfirmed: no counsel).
 //  * compose(ctx, mailboxId, {to, person, class, subject, text, idempotencyKey}): a new email from a mailbox; the gate
 //    judges its class (MARKETING needs the person's express consent, so without it the message is SUPPRESSED, never sent).
 // Who may send: a personal mailbox only its owner (Lead 44 on #5482, answer 3: "This email came to a colleague's own
@@ -38,7 +40,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const Key = z.string().trim().min(1).max(100);
 const Address = z.string().min(3).max(320);
 export const ReplyBody = z.strictObject({ text: z.string().min(1).max(100_000), removeCc: z.array(Address).max(50).default([]), idempotencyKey: Key });
-export const ComposeBody = z.strictObject({ to: Address, person: Subject.optional(), class: MessageClass, subject: z.string().trim().min(1).max(200), text: z.string().min(1).max(100_000), idempotencyKey: Key });
+export const ComposeBody = z.strictObject({ to: Address, person: Subject.optional(), class: MessageClass, subject: z.string().trim().min(1).max(200), text: z.string().min(1).max(100_000), idempotencyKey: Key })
+  .refine((b) => b.person !== undefined || b.class === "TRANSACTIONAL", { path: ["person"], message: "a service or marketing email names the person it is to (consent is theirs)" });
 export type SentAsMailbox = SendResult & { to: string; cc: string[] };
 
 const notFound = (): never => problem(404, "Not found", "No such email.", { code: "NOT_FOUND" });
@@ -82,7 +85,7 @@ export class MailboxReplies {
       const subject = (/^re:/i.test(base) ? base : `Re: ${base}`).trim().slice(0, 200);
       const via: ViaIn = { mailboxId: e.mailbox.id, cc, references,
         ...(rfc ? { inReplyTo: rfc } : {}), ...(ProviderId.safeParse(e.threadKey).success ? { threadKey: e.threadKey } : {}) };
-      return this.sendAs(ctx, { address: to!, class: "SERVICE", subject, text: b.text, idempotencyKey: `mailbox-reply:${ctx.staffId}:${b.idempotencyKey}`, via, replyTo: e.id });
+      return this.sendAs(ctx, { address: to!, class: "TRANSACTIONAL", subject, text: b.text, idempotencyKey: `mailbox-reply:${ctx.staffId}:${b.idempotencyKey}`, via, replyTo: e.id });
     });
   }
 
