@@ -53,6 +53,9 @@ const RETRY_MS = 30_000;
 // token), so a tab of another person never signs out, clears or revokes with it.
 const setMark = (v: string | null) => { try { if (v) localStorage.setItem(MARK, v); else localStorage.removeItem(MARK); } catch { /* storage refused: no new-tab restore */ } };
 const markValue = () => { try { return localStorage.getItem(MARK) || null; } catch { return null; } };
+/** IR-12 BR-1 (M1): this browser signed in on the sign-in page and keeps its refresh cookie, so `/` hands over to `/home`
+ *  before the token is back from its refresh. Reads only the mark ("1"-like hash, never a token). */
+export const signedInMarkHeld = () => !!markValue();
 /** The browser's cookie is this session's person's (by the mark). */
 const cookieIsOf = (s: Session | null) => !!s?.remembered && markValue() === scopeOf(s.token);
 const live = (s: Session | null) => !!s && s.expiresAt > Date.now();
