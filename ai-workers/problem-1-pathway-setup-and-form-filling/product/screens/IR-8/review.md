@@ -309,3 +309,40 @@ Diff only (REVIEW.md §6). The diff has three parts: my round-1 record (bd3b2c56
 Nothing. The PR body's records quote the superseded staged lines and match round 1.
 
 Fresh reviewer: Approve 0c3c74bec640268da83a194cdb1a04d3d9d7958b
+
+## Fresh reviewer 2, round 3 (diff-only to df49ff69f9, Lead 57)
+**Round rule.** Lead 57 asked for this round (relayed by the coordinator through Founder desk 7). The records hold no literal `Lead allows round 3:` line, so the Lead posts one for review-rounds.py to count this round.
+
+**Scope.** Only IR-8's own changes since my round-2 Approve on 0c3c74bec6:
+* 162da58b4b, the CI fixes.
+* The merges 0d17be6809 (clean) and df49ff69f9, read with `git show --remerge-diff`.
+* Records-only commits, which I skip (REVIEW.md §2).
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.**
+
+### Checks
+* **FIRM_ID_ELSEWHERE moved unchanged: yes.**
+  * The object in `tests/lib/walls-classes.ts` at df49ff69f9 is byte-for-byte equal to main's in `check_pf12_walls.ts` at df49ff69f9^2: same 1,929 characters and the same 8 keys (#5534's CS-W4 part 2 shortened it).
+  * Main changed nothing else in the classes region (FAMILIES, CATALOGUES, OWN, EXCEPTIONS, unwalled, walledScope, firmIdTables).
+  * Merged `check_pf12_walls.ts` differs from main's only by IR-8's import and wrappers.
+* **check_csw4_walls.ts.** It differs from main's only in reading the allow list from `walls-classes.ts`. Main's migration-list reader is kept, and IR-8's older `FORCED` line is dropped.
+* **routes.tsx loses nothing from main.** Against main it adds only IR-8's two imports and two routes. Against IR-8's parent it adds main's IR-13 legal pages, the redirects and PF-19ms's three mailbox routes.
+* **Pinned statuses equal qa's list on main today.** I compared all 15 rows (R1.1, R1.3 and R1.5 Partial; the other 12 Works) with `origin/main` `qa/CAPABILITIES.md` (last change 7d90be4248, 16:46 UTC): every one matches.
+  * The Walls card stays In progress after #5534, which is right: R1.3 is still Partial.
+* **Small app changes are as described.**
+  * `liveFailed` no longer says "box" (QA-182).
+  * "See which" keeps its button and `aria-expanded`, and adds `<FoldArrow open={open} />` (BK-2).
+  * Both `document.title` values read "Trust · ExpatReady" (IR-9).
+  * check_ir4 takes main's bound, which counts the page's Tab stops.
+* **Re-run on df49ff69f9:** `check_ir8_trust.ts` 41/0 and `check_ir8_trust_claims.ts` 10/0. I relied on the coordinator's full run for the rest: browser 30/30, ir9 19/0, pf12 111/0, csw4 53/0, queue rules 107/0.
+
+### Findings
+* **R3-N1 (Nit). Bug class: pinned copy can drift (weakened check).** `tests/check_ir8_trust_claims.ts`, `PINNED`.
+  * BR-1 says the claims check reads qa's list. The check now reads a copy fixed on 7 Dec.
+  * If qa later moves R1.4 or another cited row from Works to Partial, the page keeps "Proven" and no check fails.
+  * The builder disclosed this departure. It is forced by the queue rule (a suite that reads `CAPABILITIES.md` turns every qa verdict into code, B119), and the copy is exact today, so it does not block.
+  * **Fix, the Lead's call (pipeline):** a check that runs no suite and fails when `CAPABILITIES.md` and `PINNED` disagree, so a qa verdict that moves a cited row has to update the claims too. Or record the gap as an X-row.
+
+Carried, unchanged: N-1 and P-1 from round 1.
+
+Fresh reviewer: Approve df49ff69f9aa5e3495627337d11b94862feb7496
