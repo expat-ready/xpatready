@@ -177,7 +177,9 @@ function TemplateBody() {
   const tabs = t.channels;
   const onTabKey = (e: React.KeyboardEvent) => {
     const i = tabs.indexOf(channel), n = e.key === "ArrowRight" ? (i + 1) % tabs.length : e.key === "ArrowLeft" ? (i - 1 + tabs.length) % tabs.length : -1;
-    if (n < 0) return; e.preventDefault(); go("channel", tabs[n]); requestAnimationFrame(() => document.getElementById(`tpl-tab-${tabs[n]}`)?.focus());
+    // PF120-K-FLAKE: focus moves now, not on the next frame: every tab is always drawn, and a late frame took focus back to
+    // the tab while the person was already typing in the message (CI saved "Hello {{ client_na").
+    if (n < 0) return; e.preventDefault(); go("channel", tabs[n]); e.currentTarget.querySelector<HTMLElement>(`#tpl-tab-${tabs[n]}`)?.focus();
   };
   const factLine = [`Recipient: ${t.recipient}`, `Module: ${t.owningModule}`, `Priority: ${PRIORITY_WORDS[t.priority] ?? t.priority}${t.priorityFeature ? ` (with ${t.priorityFeature})` : ""}`, `Release: ${t.release}`,
     `Purpose: ${PURPOSE_WORDS[t.defaultPurpose] ?? t.defaultPurpose}`, ...(t.firingClass ? [`Firing class ${t.firingClass}`] : []), t.featureOnly ? `Offered only to firms with ${t.featureOnly}` : "Offered to every firm"];

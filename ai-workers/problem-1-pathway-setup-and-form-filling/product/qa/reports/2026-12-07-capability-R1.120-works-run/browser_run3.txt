@@ -1,0 +1,4 @@
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_pf120_templates_browser.ts | PASS | 15 s | 40/40 passed |
+commit d980a5a2ab · only the chosen suites ran (--changed ) · logs in ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/var/suites · copies named qa_*, ports +16000

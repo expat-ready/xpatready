@@ -21,7 +21,7 @@ export const ROLE_WORDS: Record<Role, string> = { principal: "Principal applican
 export const Releases = z.object({ releases: z.array(z.object({ combination_id: z.string(), name: z.string(), release_id: z.string(), version: z.number(), assessment_only: z.boolean() })) });
 export type Release = z.infer<typeof Releases>["releases"][number];
 
-export const Fact = z.object({ role: Role, key: z.string(), wording: z.string(), value_type: z.string().nullable(), allowed_values: z.array(z.string()).nullable(), value: z.unknown(), answered: z.boolean(), from_merged_record: z.boolean() });
+export const Fact = z.object({ role: Role, key: z.string(), wording: z.string(), value_type: z.string().nullable(), allowed_values: z.array(z.string()).nullable(), checked: z.boolean().optional(), whole: z.boolean().optional(), min: z.number().optional(), max: z.number().optional(), value: z.unknown(), answered: z.boolean(), from_merged_record: z.boolean() });
 export type Fact = z.infer<typeof Fact>;
 export const Facts = z.object({ release_id: z.string(), facts: z.array(Fact) });
 
@@ -67,3 +67,26 @@ export const totalWords = (g: Grid) => {
 };
 /** A day in words (the run's time, in the browser's zone). */
 export const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { dateStyle: "medium" }).format(new Date(iso));
+
+export const NOT_A_NUMBER = "Enter a number, for example 3, or leave it empty.";
+/** QA-906: what a number field takes, in words (a whole number, in its range), when its fact says. */
+export function numberWords(f: { whole?: boolean; min?: number; max?: number }): string {
+  if (!f.whole && f.min === undefined && f.max === undefined) return NOT_A_NUMBER;
+  const range = f.min !== undefined && f.max !== undefined ? ` from ${f.min} to ${f.max}` : f.min !== undefined ? ` of ${f.min} or more` : f.max !== undefined ? ` of ${f.max} or less` : "";
+  return `Enter ${f.whole ? "a whole number" : "a number"}${range}, or leave it empty.`;
+}
+/** QA-906: a list's code in words ("never_married" → "Never married"); the code stays the value kept. */
+export const choiceWords = (code: string) => code.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+/** QA-906 review round 1 (Important 1): whether a stored answer is of the kind its grid-typed fact takes (as the server's
+ *  check at input and the scoring read it). An answer stored before the check ("abc" as age) is not: the scoring reads it
+ *  as missing, so the sheet says so at the field instead of "Answered.". */
+export function storedReadable(f: { checked?: boolean; value_type: string | null; allowed_values: string[] | null; whole?: boolean; min?: number; max?: number; value: unknown }): boolean {
+  const v = f.value;
+  if (!f.checked || v === null || v === undefined || v === "") return true;
+  if (f.value_type === "yes_no") return typeof v === "boolean";
+  if (f.value_type === "single_choice" && f.allowed_values?.length) return typeof v === "string" && f.allowed_values.includes(v);
+  if (f.value_type !== "number") return true;
+  return typeof v === "number" && Number.isFinite(v) && (!f.whole || Number.isInteger(v)) && (f.min === undefined || v >= f.min) && (f.max === undefined || v <= f.max);
+}
+/** The note under a field whose stored answer cannot be read. */
+export const unreadableWords = (v: unknown) => `The stored answer “${String(typeof v === "string" ? v : JSON.stringify(v)).slice(0, 60)}” cannot be read: answer again. Until then it is shown as missing.`;
