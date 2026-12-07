@@ -40,3 +40,17 @@ BIC-01 to BIC-20 (EXPERIENCE.md §6, the case-side checks): N/A. These are publi
 A real screen reader. An unaided walk by an intended user (D17 and D20 stay with the founder). 1024 px with 200 % zoom: I checked only a 720 px viewport (no sideways scroll). I did not re-run the mutation (one run per database). Screenshots are in my scratchpad and git-ignored.
 
 Fresh reviewer: Changes 94b97670ec689bbae90dd9fa3b7f0bc03cf9ce6c
+
+## Fresh round 2 (diff only: `git diff 94b97670..000976848ea038d1f8407b1f9d4e107696b4aff5`)
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing new.** No new finding in the diff.
+* Finding 1 (cancel claim): **fixed** at `legal-text.ts:24`, now "How a firm ends its plan is not settled yet." Root cause fixed: there is no claim left for R1.91 or R1.22 to back. The PR body's item 3 is now true.
+* Finding 2 (Owner-only accounts): **fixed** at `legal-text.ts:21`, now "The firm decides who in the firm has an account; its Owners and Admins invite people." This matches `firm_admin`'s `agent/staff:manage`.
+* Nit 3 (one footer link clicked): **fixed** at `check_ir13_legal_browser.ts:106-110`. On Sign up the test clicks all four footer links, and each waits for its page's own mark (`[data-pricing]` exists at `pricing-page.tsx:25`, and `[data-legal=…]` per kind).
+* Nit 4 (unclear payment line): **fixed**, now "How and when payment is taken is not settled yet." This removes a claim rather than adding one.
+* Nit 5 (`APP_NAME`): **fixed** at `legal-page.tsx:9,20`.
+* Findings 6 and 7 (Pre-existing) and the two questions: left as listed.
+* Checked on :4616 (copy rebuilt from 00097684), without running the test again, since it has already run there: `/legal/terms` shows all three new sentences, the cancel sentence is gone, and the tab title reads "Terms of Service · ExpatReady". The builder's run, 43/43 (40 + 3 new L4 click lines), matches the test diff. I did not re-run it (one run per database).
+* The commit after 00097684 (3b81bcaf) changes only the PR body (records). I read it and it claims nothing the code and checks do not show.
+
+Fresh reviewer: Approve 000976848ea038d1f8407b1f9d4e107696b4aff5

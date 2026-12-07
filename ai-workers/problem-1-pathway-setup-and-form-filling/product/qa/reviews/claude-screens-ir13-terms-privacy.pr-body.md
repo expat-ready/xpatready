@@ -62,7 +62,11 @@ Round 3 (diff-only from 91ec01da, asked by Lead 45 on #5628) at 6332c05fb6aa6b03
 * Important 2 ("The firm's Owner decides who has an account": Admins hold `agent/staff:manage` too): fixed in 00097684 ("its Owners and Admins invite people").
 * Nits (an unclear payment sentence; the tab title typed "ExpatReady" instead of `APP_NAME`; the test clicked one footer link of four): fixed in 00097684.
 * Pre-existing: `graph.mjs`/`GRAPH.md` do not see routes added through modules; the outside frame has no skip link. Left as they are.
-Fresh reviewer round 2 (diff-only from 94b97670) at 00097684: pending.
+Fresh reviewer round 2 (diff-only from 94b97670) at 000976848ea038d1f8407b1f9d4e107696b4aff5: **Approve**, 0 Important, 0 Nit; both Importants and all three Nits fixed at the root.
+
+Fresh reviewer: Approve 000976848ea038d1f8407b1f9d4e107696b4aff5
+Reviewer: Approve 000976848ea038d1f8407b1f9d4e107696b4aff5
+(Both staged for the Lead to check and post, P-911: the fresh reviewer's line for review-rounds, REVIEW.md §6, and the label guard's line. The commits after 00097684 change only records: this body file and `product/screens/IR-13/review-fresh.md`. The Lead posts the lines on the head the Lead reads.)
 
 ## Questions (also as 'Question for the tech lead' PR comments)
 1. **Question for the tech lead: once IR-3 and IR-1 merge, should the footer move into `Frame` (every public page, including Sign in and the invitation pages) instead of each page placing it?** Recommendation: yes, as a small follow-up after the shell order (IR-3, IR-1, IR-2a), so this PR touches neither `frame.tsx` nor `App.tsx` now. It would also add the footer to Sign in, `/sign-up/verify`, `/sign-up/invited` and `/invitation` (reviewer's question 1) and give it the footer landmark (breaker F2).
