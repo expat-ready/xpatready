@@ -9,11 +9,12 @@
 // The sent message comes back into the mailbox's own changes and the sync files it like any other (thread first).
 // Nothing here logs a subject, a body, an address or a token (SA-11-37).
 import type { Prisma } from "@prisma/client";
-import { mailboxTokensFromPlain, mailboxTokensToPlain, type MailboxConn, type MailboxPort } from "../../../../../../ports/mailbox.ts";
+import type { ImapSettings, MailboxIo, MailboxPort } from "../../../../../../ports/mailbox.ts";
 import type { Rendered } from "../../../../../../ports/messages.ts";
 import type { SecretBoxPort, SecretOwner } from "../../../../../../ports/secret-box.ts";
 import { firmScope } from "../../../firm-scope.ts";
 import type { ChannelAdapter } from "../../send/messages.ts";
+import { openMailbox } from "../../mailbox/open.ts";
 
 type Tx = Prisma.TransactionClient;
 const ownerOf = (firmId: string, mailboxId: string): SecretOwner => ({ firmId, personId: mailboxId, purpose: "mailbox" });
@@ -23,7 +24,8 @@ export class MailboxSendRefused extends Error {
   constructor(readonly code: "NOT_SET_UP" | "NOT_CONNECTED" | "NO_FIRM") { super(`mailbox send refused: ${code}`); this.name = "MailboxSendRefused"; }
 }
 
-export type MailboxChannelDeps = { port: () => MailboxPort | null; box: () => SecretBoxPort };
+/** PF-19mx: `imap` sends as a mailbox whose provider is IMAP (SMTP, then a copy in its Sent folder). */
+export type MailboxChannelDeps = { port: () => MailboxPort | null; imap?: () => MailboxIo<ImapSettings> | null; box: () => SecretBoxPort };
 
 /** The EMAIL adapter with mailbox sending: `email` for a platform-address message, the mailbox for one that names one. */
 export function withMailbox(email: ChannelAdapter, d: MailboxChannelDeps): ChannelAdapter {
@@ -32,16 +34,15 @@ export function withMailbox(email: ChannelAdapter, d: MailboxChannelDeps): Chann
     async deliver(tx: Tx, r: Rendered): Promise<{ providerId: string }> {
       if (!r.mailbox) return email.deliver(tx, r);
       if (!r.firmId) throw new MailboxSendRefused("NO_FIRM");
-      const port = d.port();
-      if (!port) throw new MailboxSendRefused("NOT_SET_UP");
+      const port = d.port(), imap = d.imap?.() ?? null;
+      if (!port && !imap) throw new MailboxSendRefused("NOT_SET_UP");
       const firmId = r.firmId, via = r.mailbox;
-      const m = await tx.msgMailbox.findFirst({ where: firmScope(firmId, { id: via.mailboxId, status: "CONNECTED" as const }), select: { id: true, credential: true } });
+      const m = await tx.msgMailbox.findFirst({ where: firmScope(firmId, { id: via.mailboxId, status: "CONNECTED" as const }), select: { id: true, credential: true, provider: true } });
       if (!m || !m.credential) throw new MailboxSendRefused("NOT_CONNECTED");
-      const conn: MailboxConn = {
-        tokens: mailboxTokensFromPlain(d.box().open(ownerOf(firmId, m.id), m.credential)),
-        onTokens: async (t) => { await tx.msgMailbox.updateMany({ where: firmScope(firmId, { id: m.id, status: "CONNECTED" as const }), data: { credential: d.box().seal(ownerOf(firmId, m.id), mailboxTokensToPlain(t)) } }); },
-      };
-      const sent = await port.send(conn, {
+      const conn = openMailbox({ oauth: port, imap }, m.provider, d.box().open(ownerOf(firmId, m.id), m.credential),
+        async (plain) => { await tx.msgMailbox.updateMany({ where: firmScope(firmId, { id: m.id, status: "CONNECTED" as const }), data: { credential: d.box().seal(ownerOf(firmId, m.id), plain) } }); });
+      if (!conn) throw new MailboxSendRefused("NOT_SET_UP");
+      const sent = await conn.send({
         to: [r.to], ...(via.cc.length ? { cc: via.cc } : {}), subject: r.subject, text: r.text,
         ...(via.inReplyTo ? { in_reply_to: via.inReplyTo } : {}), ...(via.references.length ? { references: via.references } : {}), ...(via.threadKey ? { thread_key: via.threadKey } : {}),
       });

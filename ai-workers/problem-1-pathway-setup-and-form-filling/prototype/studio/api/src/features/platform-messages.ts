@@ -27,7 +27,7 @@ import { MailboxReplies } from "../platform/messages/channels/mailbox/reply.ts";
 import { MailboxReplyController } from "../platform/messages/channels/mailbox/routes.ts";
 import { auditEvent } from "../platform/audit/audit-event.ts";
 import { PlatformConfigService } from "../platform/config/service.ts";
-import { gmailFor } from "./platform-mailbox.ts";
+import { gmailFor, imapFor } from "./platform-mailbox.ts";
 import { currentAlerts } from "../platform/observability/alerts.ts";
 import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 
@@ -45,8 +45,8 @@ export default {
   controllers: [PlatformInboxController, MessagesPublicController, StaffMessagesController, MailboxReplyController],
   providers: [
     { provide: MESSAGE_PORT, useFactory: (db: Db, jobs: PlatformJobs, cfg: PlatformConfigService) => {
-      const gmail = gmailFor(cfg);
-      return new Messages({ db, consent: consentStore, files: gatedFiles(db, files), jobs, alerts: currentAlerts, channels: appChannels(withMailbox(email, { port: () => gmail, box: () => cfg.secretBox() })), log: (l) => console.warn(l) });
+      const gmail = gmailFor(cfg), imap = imapFor(cfg);
+      return new Messages({ db, consent: consentStore, files: gatedFiles(db, files), jobs, alerts: currentAlerts, channels: appChannels(withMailbox(email, { port: () => gmail, imap: () => imap, box: () => cfg.secretBox() })), log: (l) => console.warn(l) });
     }, inject: [Db, PlatformJobs, PlatformConfigService] },
     { provide: MailboxReplies, useFactory: (db: Db, messages: Messages) => new MailboxReplies({ db, messages, audit: auditEvent }), inject: [Db, MESSAGE_PORT] },
     { provide: MESSAGES_MAIL, useFactory: (db: Db, messages: Messages) => new MessagesMail({ db, messages, files: gatedFiles(db, files), log: (l) => console.warn(l) }), inject: [Db, MESSAGE_PORT] },

@@ -72,7 +72,9 @@ function inSet(set: string, uid: number, max: number): boolean {
 
 export type MailServer = {
   imapPort: number; smtpPort: number; plainImapPort: number; ca: string;
-  addAccount(user: string, password: string): void;
+  /** An account with an INBOX and, unless `sent` is false, a Sent folder (special use \Sent). */
+  addAccount(user: string, password: string, opts?: { sent?: boolean }): void;
+  setPassword(user: string, password: string): void;
   /** A message arrives in a folder (INBOX by default); its UID. */
   deliver(user: string, raw: string, folder?: string): number;
   folder(user: string, name: string): Msg[];
@@ -228,7 +230,8 @@ export async function startMailServer(): Promise<MailServer> {
   const acct = (u: string) => { const a = accounts.get(u); if (!a) throw new Error(`no account ${u}`); return a; };
   return {
     imapPort: port(servers[0]!), smtpPort: port(servers[1]!), plainImapPort: port(servers[2]!), ca: cert,
-    addAccount(u, p) { accounts.set(u, { password: p, folders: new Map([["INBOX", newFolder()], ["Sent", newFolder()]]) }); },
+    addAccount(u, p, opts = {}) { accounts.set(u, { password: p, folders: new Map([["INBOX", newFolder()], ...(opts.sent === false ? [] : [["Sent", newFolder()] as [string, Folder]])]) }); },
+    setPassword(u, p) { acct(u).password = p; },
     deliver(u, raw, name = "INBOX") { const f = folder(acct(u), name)!, uid = f.uidNext++; f.msgs.push({ uid, raw: raw.replace(/\r?\n/g, "\r\n"), at: new Date() }); return uid; },
     folder: (u, name) => [...(folder(acct(u), name)?.msgs ?? [])],
     resetUidValidity(u, name = "INBOX") { const f = folder(acct(u), name)!; f.uidValidity = ++validitySeed; f.uidNext = 1; for (const m of f.msgs) m.uid = f.uidNext++; },
