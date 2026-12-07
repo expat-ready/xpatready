@@ -16,7 +16,7 @@
 //      offer read gives a company no principal name and no Corporate program;
 //   C6 axe clean (WCAG 2.2 A/AA) on the client page and the case page; no sideways scroll at 375 and 1440 px.
 // Sample rows only; US$0, no model call; live AI off. Run from prototype/ (HEADED=1 opens a visible browser):
-//   zsh studio/tools/isolated.sh fo98c 4562 start --ttl 30 PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=500 && trap 'zsh studio/tools/isolated.sh fo98c 4562 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_fo98c_company_case_browser.ts 4562 xr_studio_fo98c
+//   zsh studio/tools/isolated.sh fo98c 4562 start PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=500 && tsx studio/tests/check_fo98c_company_case_browser.ts 4562 xr_studio_fo98c
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
