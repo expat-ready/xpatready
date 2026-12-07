@@ -1,4 +1,4 @@
-docs: lab rows D4 and E3 — RULES.md and WAY-OF-WORKING.md toward one page (rows moved word for word), rules rewritten to the 3 Dec gate
+Title: docs: lab rows D4 and E3 — RULES.md and WAY-OF-WORKING.md toward one page (rows moved word for word), rules rewritten to the 3 Dec gate
 
 **What.** Records and rules only, no paths changed, no records or `history/` edited. Track C (founder "Go on C2, C3 and D6", 7 Dec 11:5x IST, via Founder desk 3 for Lead 47); second track, P-936.
 
