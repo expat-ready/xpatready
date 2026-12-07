@@ -1,0 +1,80 @@
+# Journey test: R1.52 (connected mailbox), PF-19ms part 1 (email connection screens), reviewer role, 7 Dec 2026
+
+Commit 90b0a7c3f9df93d691cb0116ffc35e9db4ee241c. The code is the same at 227546b34c, which changes records only.
+Test copy on screens port :4446 (`isolated.sh pf19msrv`, fresh database each run, AI off, local sign-in, fake mailbox). Never :4400.
+The :4471 copy could not be used: it already held 4 mailboxes from another session, and the test refuses a copy that has any.
+Sample data only, US$0.
+
+## Journeys (persona · goal · result)
+1. **Owner, main path (W1-W4).** "Connect our info@ mailbox, file the stranger's email, then see their next email on the
+   prospect."
+   Steps: Connections → Connect your email → Gmail → test consent → back with "Connected." → Unmatched shows the email
+   "via ••••@firm.example" → Link → search "Client A" → tick "Add this address…" → Link → the next email files itself →
+   the prospect's Email section shows both threads.
+   Result: **held**, by keyboard only, in `check_pf19ms_browser.ts` runs 1-8.
+2. **Alternate: a colleague linked it first.** The Owner opens Link while the Case manager links the same email.
+   Result: "Already linked by a colleague." and the row leaves at about 200 ms (probe). The test's own check of this is
+   flaky (review Important 1).
+3. **Empty.** A Read-only person opens Unmatched with nothing of their own.
+   Result: "Nothing to file. Every email has found its record."
+4. **Error.** A cancel at the provider gives "Not connected: the sign-in was cancelled." A reason word that is not one of
+   the app's own gives the plain "could not be read" line. A bad cursor gives a named 422.
+5. **Wrong role.**
+   * Read-only person: no Connections entry, the page says the API's words, a firm connect is 403, and Link is greyed with the reason.
+   * Billing / Finance: reading a record's email is 403.
+   * Another firm's Owner: 404 everywhere, checked by API on :4446.
+6. **Own versus all.** With "everyone sees all" off:
+   * a prospect the person does not own gives 404 on the read and on Link;
+   * a lead the person does not own gives 404 and becomes readable once its owner is deactivated, the same as the lead's own page (by hand on :4446).
+7. **Recovery.** A reload after the provider's return does not show the line again, because the query was dropped. Escape on Disconnect keeps the
+   mailbox and returns the focus. A Failed card offers Disconnect, then connect again.
+8. **Across the screen boundary.** Unmatched → Link → the prospect's page Email section (W4). Reply is PR 2.
+
+## Automated replay
+* `tests/check_pf19ms_browser.ts` (42 checks; axe WCAG 2.2 A/AA on each state at 1440 and 1024; keyboard-only W1, W3, W4,
+  BR-4; 201 rows with no sideways scroll):
+  * run 1 (`JOURNEY_STRICT=1`): 41/42;
+  * run 2: 42/42;
+  * run 3: 41/42;
+  * a copy with extra logging: 5 of 5 at 42/42.
+  * The one failure is always the 409 step (review Important 1).
+* My own walk at 1440, 1024 and 720 px (200 % zoom) on Connections, Email, Unmatched (501 rows) and a prospect:
+  no console or page error, no sideways scroll, every page under 0.9 s to network idle.
+
+## Data underneath
+* W1: one firm mailbox, CONNECTED, main, its credential sealed.
+* W3: the email filed `fo-prospect` by STAFF; one `msg_address_link` row.
+* W4: filed by RULE.
+* 409 case: the colleague's link stands, no address learned.
+* Disconnect: DISCONNECTED, and the filed email stays on the record (2 rows).
+* No address, code or token in api.log.
+
+## Break it (15 minutes)
+* **Paging with tied timestamps.** 300 rows sharing one microsecond `created_at` → paging returned 251 of 501.
+  Not reachable from the app's own writes today, which are whole milliseconds (review Nit 2). Minor.
+* **Another firm's ids** on emails, link and deliver → 404.
+* **Extra query or body fields** → named 422.
+* **A malformed id** → 404 before the body is read.
+* **An Unmatched entry suggesting a lead id that does not exist** → hidden, nothing shown.
+* **Two people linking the same email** → one 200 and one 409.
+
+## Score (each 0, ½ or 1)
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | W1-W4 end to end on the product's own screens (the fake provider stands in only for Google) |
+| Next step obvious | ½ | Link opens on the suggestions, but search finds only prospects: an OPEN lead that is not suggested cannot be chosen (review Questions) |
+| Plain words | 1 | "Nothing to file. Every email has found its record.", "Your role can't file emails — ask a colleague." |
+| Feedback and state | 1 | "Connected." status line, toasts, "501 emails to file", "Show more (50 of 501 shown)" |
+| Correct data | 1 | Database checked after each journey; the lead and prospect rules match FO-2's reads |
+| Error recovery | 1 | 409 handled, cancel and unknown reasons in words, Failed card's way out, Escape safe |
+| Accessibility and screen sizes | 1 | axe clean at 1440 and 1024; 720 px with no sideways scroll; keyboard walks; focus returns |
+| Speed | 1 | Pages 0.66-0.88 s; the list about 0.1 s for 50 rows with suggestions |
+| Visual quality | 1 | Team cards, pills and panel; one primary button per panel (screenshots on :4446) |
+| Trust and sources | 1 | "via ••••@…" on each row and thread; the full mailbox address is never shown; no AI |
+
+**9.5 / 10, pass** (8 or more, and no criterion at 0).
+To raise "Next step obvious": add leads to the Link search through `GET /front-office/leads`.
+
+## Not tested
+A real screen reader. An intended user's unaided walk (D17 first-use intuitiveness and D20 user pain solved stay with the founder). A real Gmail
+account. Two browser tabs saving the same mailbox (there is no editable record on these screens apart from Link, which is covered by the 409 case).

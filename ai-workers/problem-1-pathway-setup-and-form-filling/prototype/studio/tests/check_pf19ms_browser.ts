@@ -228,6 +228,18 @@ try {
   ok("PF-19ms BR-8/BR-7 fail (M3): with \"everyone sees all\" off, the Case manager cannot read the Owner's prospect's email (404) or link to it (404), but reads their own (200)",
     notMine.status === 404 && mineToo.status === 200 && d3.body?.outcome === "unmatched" && cmLink.status === 404 && cmLink.body?.code === "RECORD_NOT_FOUND" && sql(`select state from msg_unmatched where id = '${U3}'`) === "OPEN",
     { notMine: notMine.status, mineToo: mineToo.status, cmLink: cmLink.body });
+  // Review I2: the lead half of MailMatcher.visible follows the leads' own read rule (own, all, Unassigned; an inactive owner is none).
+  const leadOf = async (t: string, given: string) => (await api(t, "POST", "/front-office/leads", { requestId: crypto.randomUUID(), givenNames: given, familyName: "Sample", email: `${given.toLowerCase().replace(/ /g, "-")}@sample.example`, source: "Referral" })).body as { id: string };
+  const LO = await leadOf(O, "Lead O"), LC = await leadOf(CM, "Lead C");
+  sql(`update fo_lead set owner_staff_id = (select id from platform_staff where firm_id = '${A}' and lower(email) = lower('${ownerEmail}')) where id = '${LO.id}'`);
+  sql(`update fo_lead set owner_staff_id = (select id from platform_staff where firm_id = '${A}' and lower(email) = lower('${managerEmail}')) where id = '${LC.id}'`);
+  const leadRead = async (id: string) => ({ email: (await api(CM, "GET", `/platform/emails?kind=fo-lead&id=${id}`)).status, page: (await api(CM, "GET", `/front-office/leads/${id}`)).status });
+  const lo = await leadRead(LO.id), lc = await leadRead(LC.id);
+  ok("PF-19ms BR-8 (M3, leads) pass and fail: with \"everyone sees all\" off, the Case manager reads their own lead's email (200) and not the Owner's (404), as the lead's own page answers",
+    lo.email === 404 && lo.page === 404 && lc.email === 200 && lc.page === 200, { lo, lc });
+  sql(`update fo_lead set owner_staff_id = null where id = '${LO.id}'`);
+  const lu = await leadRead(LO.id);
+  ok("PF-19ms BR-8 (M3, leads): an unassigned lead's email follows the lead's own page for the Case manager", lu.email === lu.page && [200, 404].includes(lu.email), lu);
   sql(`update platform_firm_setting set value = 'true' where firm_id = '${A}' and key = 'platform.everyone_sees_all'`);
   const other = await api(O, "GET", `/platform/emails?kind=fo-prospect&id=00000000-0000-4000-8000-0000000000ff`), badKind = await api(O, "GET", `/platform/emails?kind=case&id=${PA.id}`);
   ok("PF-19ms BR-8 fail: an unknown record, or a kind no module owns, is the one not-found", other.status === 404 && badKind.status === 404);
@@ -238,7 +250,9 @@ try {
   await p.locator("[data-link-search]").fill("Client B"); await p.locator(`[data-link-option="${PB.id}"]`).check();
   const first = await api(CM, "POST", `/platform/unmatched/${U3}/link`, { record: { kind: "fo-prospect", id: PB.id } });
   await p.locator("[data-link-submit]").click();
-  await p.getByText("Already linked by a colleague.").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
+  await p.getByText("Already linked by a colleague.").first().waitFor({ timeout: 20_000 });
+  // Review I1: the message shows before the list refreshes; wait for the row to leave before counting.
+  await p.locator(`[data-unmatched-row="${U3}"]`).waitFor({ state: "detached", timeout: 20_000 });
   ok("PF-19ms BR-7 fail: a row a colleague linked first says \"Already linked by a colleague.\" and leaves the list; the colleague's link stands, no address learned without the tick",
     first.status === 200 && first.body?.learned === false && (await p.getByText("Already linked by a colleague.").count()) >= 1 && (await p.locator(`[data-unmatched-row="${U3}"]`).count()) === 0
     && sql(`select filed_id from msg_email e join msg_unmatched u on u.email_id = e.id where u.id = '${U3}'`) === PB.id && sql(`select count(*) from msg_address_link where address = 'someone@sample.example'`) === "0");

@@ -59,7 +59,8 @@ export class RecordEmails {
           threads.set(key, (t = { key: String(threads.size + 1), subject: r.subject, via: maskMailbox(r.mailbox.address), mailbox, count: 0, lastAt: r.sentAt.toISOString(), messages: [] }));
         }
         t.count++;
-        const own = r.mailbox.address.toLowerCase(), shown = (a: string) => (a.toLowerCase().includes(own) ? maskMailbox(r.mailbox.address) : a);
+        // The mailbox's own address, alone or as "Name <address>", is masked; another address that merely contains it is not (review Nit 3).
+        const own = r.mailbox.address.toLowerCase(), shown = (a: string) => ((/<([^>]+)>/.exec(a)?.[1] ?? a).trim().toLowerCase() === own ? maskMailbox(r.mailbox.address) : a);
         t.messages.push({ id: r.id, direction: r.direction, from: shown(r.fromAddress), to: r.toAddresses.map(shown), cc: r.ccAddresses.map(shown), subject: r.subject, sentAt: r.sentAt.toISOString(), text: await this.text(ctx.firmId, r.bodyFileKey) });
       }
       // Each thread oldest first inside (a conversation reads down); threads newest first (rows came newest first).
