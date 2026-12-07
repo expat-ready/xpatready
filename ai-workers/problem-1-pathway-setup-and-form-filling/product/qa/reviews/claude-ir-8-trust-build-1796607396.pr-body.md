@@ -85,6 +85,7 @@ Duplicate check: no other open PR touches `api/src/platform/trust/`, `web/src/mo
 
 Fresh reviewer: Approve fe56ee12dd18f24096d88f8f3acfc1cc80d59b61
 Reviewer: Approve fe56ee12dd18f24096d88f8f3acfc1cc80d59b61 (staged for the Lead: the fresh reviewer's verdict on the whole diff, REVIEW.md §6)
+Reviewer: Approve 5211d95bc4b52db573986b06c235d01ccc3ad196 (staged for the Lead, Lead 46: diff-only; the Owner/Admin names gate already exists, `service.ts:24`, `:73`, tests `check_ir8_trust.ts:170`, `:173`, browser `:96`, mutation M2; commits after 5211d95bc4 are records only. Posting it on the PR was refused by the safety check, raised to the founder, P-892)
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
