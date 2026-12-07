@@ -1,0 +1,22 @@
+PASS  J-62 setup: the Sample firm, its front office, a released Visitor visa and a service on it are on the copy — []
+PASS  J-62 setup: Clients A and B are won prospects made clients by the app, each with a case opened on screen ("Open the case") — [{"id":"ba404139-b810-40f1-89ed-fa589eecf649","number":"C-2026-00002"},{"id":"26a92334-d5a3-4240-9b4f-d499cfabaf3a","number":"C-2026-00003"}]
+PASS  J-62 W1: the Owner invites Client A from Portal access on the client's record: "Invited, waiting for the client"
+PASS  J-62 W1: the invitation lands in the demo inbox with "Open your link" to /portal/sample-firm/activate/<token> — "/portal/sample-firm/activate/mbMP5BqgLkygR9YWTkLQXbS09HrklHAQBqTiPNq4PIY"
+PASS  J-62 W2: the client opens the link: "Set up your portal" with one password field
+PASS  J-62 W2: Home: the firm's name, Client A's own case (its number) and only it — {"cards":["C-2026-00002"],"caseA":{"id":"ba404139-b810-40f1-89ed-fa589eecf649","number":"C-2026-00002"}}
+PASS  J-62 W2: the case card shows the stage's client name (or "not shown yet" when the case has no current stage) — {"stage":"Visitor visa"}
+PASS  J-62 W2: "Updates from <firm>" says "No updates from <firm> yet.", with no "Last update" line
+PASS  J-62 DW2: a sign-in does not give a "Last update"
+PASS  J-62 W3: the Case Manager tells the client; on reload the line is first on Home and "Last update: <today>" — {"sent":{"id":"5f455f3b-ffb4-4f74-988e-dac28616e7e6","state":"ACCEPTED","reason":null,"lastUpdate":null},"last":"Last update: 6 Dec 2026","today":"6 Dec 2026"}
+PASS  J-62 DW2: a refused "Tell the client" (a suppressed address) does not move "Last update" nor show — {"id":"50203d0f-998c-47ba-ad33-e371ffefde69","state":"NOT_SENT","reason":"SUPPRESSED: HARD_BOUNCE","lastUpdate":"2026-12-06T23:05:46.145Z"}
+PASS  J-62 W4: Client B's case address draws "We can't find that case"; the API answered 404
+PASS  J-62 W4: Client B's case number appears in no answer the client's browser received and on no page
+PASS  J-62 W4: their own case opens from Home (the Case page: its program and number)
+PASS  J-62 W5: the Case Manager suspends with a reason; the client's next load shows "Your access is paused"
+PASS  J-62 W5: Restore; the client's next load shows Sign in with "Please sign in again."
+PASS  J-62 W5: the client signs in again and reaches Home with their case and the update
+PASS  J-62 DW1: a staff session on /portal/sample-firm sees the portal's Sign in, not a client's Home
+PASS  J-62 DW1: the client's session on /clients sees the staff sign-in, not the firm's clients
+PASS  J-62 DW1: a staff token on /api/portal/me and the client's token on /api/platform/me are 401 — [401,401]
+PASS  J-62: no page error in any walk — []
+21/21 passed
