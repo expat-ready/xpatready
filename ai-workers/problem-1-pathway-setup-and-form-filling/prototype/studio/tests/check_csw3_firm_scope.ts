@@ -1236,13 +1236,14 @@ const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 
   "sample-validated": "part 4 export and Studio (the finished story's validated file: read in its case's firm, found by case_firm_of_case, since the demo's background run carries no firm; review I1)" };
 // CS-W3 part 4 (review r1 I1 on clients and access): a command-line main block is an entry outside a request too.
 const NO_ENTRY = /onModuleInit|onApplicationBootstrap|setInterval\(|asJob\(|registerJob|void this\.\w+\(|process\.argv\[1\]|import\.meta\.url ===/;
-const ALLOW = `search/party-search form-library health where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
+// CS-W4 part 3c (Lead 49 on #5606): health left ALLOW; its fill probe asks fill_queue_probe() and reads no case table.
+const ALLOW = `search/party-search form-library where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
 const path = (f: string) => `api/src/${f}.ts`;
 const proven = Object.keys(PROVEN).map(path), setsFirm = Object.keys(SETS_FIRM).map(path);
 function census() {
   const listed = () => execFileSync("bash", [join(STUDIO, "tests", "fixtures", "csw3", "csw3-spike.sh"), "census"], { encoding: "utf8" }).split("\n").slice(2).filter(Boolean).map((l) => l.split("\t")[0]);
   const known = [...ALLOW, ...proven, ...setsFirm], now = listed(), extra = now.filter((f) => !known.includes(f)), stale = known.filter((f) => !now.includes(f));
-  ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1, 70 with PF-11x's firm-sections)", extra.length === 0 && stale.length === 0 && now.length === 70, { extra, stale, n: now.length });
+  ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1, 70 with PF-11x's firm-sections, 69 since CS-W4 part 3c's health probe)", extra.length === 0 && stale.length === 0 && now.length === 69, { extra, stale, n: now.length });
   ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 20 after its trust money and money reports, 15 after its documents, 9 after clients and access, 4 after export and Studio (54 PROVEN, 11 SETS_FIRM), 55 PROVEN with PF-11x's firm-sections; no file is on two lists",
     ALLOW.length === 4 && proven.length === 55 && setsFirm.length === 11 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
   const read = (f: string) => readFileSync(join(STUDIO, f), "utf8");

@@ -20,7 +20,7 @@ import { join } from "node:path";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 /** CS-W4's walls migrations: part 1's 23 tables, then part 2's 21 (CS-W4-pl, Lead 43 on #5094). */
-const WALLS = ["20261206094900_shared__csw4_case_walls", "20261207100000_shared__csw4_case_walls_2"];
+const WALLS = ["20261206094900_shared__csw4_case_walls", "20261207100000_shared__csw4_case_walls_2", "20261207120000_shared__csw4_form_instance_wall"];
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const urlOf = (db: string, user = "xr_studio") => `postgresql://${user}@127.0.0.1:54329/${db}`;
@@ -92,7 +92,7 @@ function theList() {
   const map = models(), allowText = ALLOW.map((f) => [f, read(f)] as const);
   const readers = (t: string, files = allowText) => files.filter(([, x]) => queries(x, t, map.get(t))).map(([f]) => f.slice(8, -3));
   const offending = FORCED.map((t) => [t, readers(t)] as const).filter(([, r]) => r.length);
-  ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 44 && new Set(FORCED).size === 44 && offending.length === 0, offending);
+  ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 45 && new Set(FORCED).size === 45 && offending.length === 0, offending);
   const overlap = FORCED.filter((t) => ELSEWHERE.includes(t));
   ok("CS-W4 list pass: no forced table is still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), and the allow file keeps the other case-side tables", overlap.length === 0 && ELSEWHERE.includes("runtime_case") && ELSEWHERE.includes("case_client"), overlap);
   // Not on ALLOW's account: the trail, the bus, a firm_key-only table, and the two link tables person-link.ts still reads
@@ -247,7 +247,7 @@ function walls(db: string, round: number) {
     const clean = errIn(db, guard);
     // The first of the 21 tables whose seeded row, copied with no firm, can be written (some seeded values break a check
     // constraint when copied); the guard must then refuse, naming that table and 1.
-    const PART2 = FORCED.slice(FORCED.length - 21);
+    const PART2 = FORCED.slice(23, 23 + 21);   // part 2's 21, after part 1's 23 (part 3c's form_instance comes after)
     let used = "", refused = "";
     for (const t of PART2) {
       refused = errIn(db, `begin; set local session_replication_role = replica;
@@ -258,6 +258,27 @@ function walls(db: string, round: number) {
     ok("CS-W4 part 2 fail (Lead 44): the migration's guard refuses a walled table holding a row with no firm, naming the table and its count; it passes when there is none",
       guard !== "" && clean === "" && used !== "" && new RegExp(`rows with no firm[\\s\\S]*\\b${used}: 1\\b`).test(refused) && PART2.every((t) => sqlIn(db, `select count(*) from ${t} where firm_id is null`) === "0"),
       { used, clean: clean.slice(0, 200), refused: refused.slice(0, 300) });
+    // CS-W4 part 3c (Lead 49 on #5606, option 1): form_instance is walled, and health.ts's fill probe (no firm set) asks
+    // fill_queue_probe(), the reader's narrow definer function: every firm's waiting copies as a count and the oldest
+    // time, never a row. Firm A's seeded copy is made QUEUED, firm B's RUNNING and older (as the owner, triggers off).
+    sqlIn(db, `begin; alter table form_instance disable trigger user;
+      select set_config('app.firm_id', '${FA}', true); update form_instance set status = 'QUEUED', created_at = '2026-03-01T00:00:00Z' where firm_id = '${FA}';
+      select set_config('app.firm_id', '${FB}', true); update form_instance set status = 'RUNNING', created_at = '2025-06-01T00:00:00Z' where firm_id = '${FB}';
+      alter table form_instance enable trigger user; commit;`);
+    const probeA = asApp(db, FA, "select waiting || '|' || extract(epoch from oldest)::bigint from fill_queue_probe()");
+    const probeNone = asApp(db, null, "select waiting || '|' || extract(epoch from oldest)::bigint from fill_queue_probe()");
+    const B_OLDEST = String(Date.parse("2025-06-01T00:00:00Z") / 1000);
+    ok("CS-W4 part 3c pass (Lead 49): as xr_app in firm A, and with no firm set (health.ts), fill_queue_probe() counts both firms' waiting copies and gives firm B's older time",
+      probeA.out === `2|${B_OLDEST}` && probeNone.out === `2|${B_OLDEST}`, { probeA, probeNone });
+    const direct = asApp(db, FA, "select count(*) from form_instance where status in ('QUEUED', 'RUNNING')");
+    const shape = sqlIn(db, "select pg_get_function_result('fill_queue_probe()'::regprocedure)");
+    ok("CS-W4 part 3c fail (Lead 49): as firm A a direct read of form_instance sees only its own waiting copy, and the probe returns only the count and the oldest time (no column of a row)",
+      direct.out === "1" && shape === "TABLE(waiting bigint, oldest timestamp with time zone)", { direct, shape });
+    const rights = sqlIn(db, `select p.prosecdef || '|' || pg_get_userbyid(p.proowner) || '|' || coalesce(array_to_string(p.proconfig, ';'), '') || '|' ||
+      (select string_agg(a.grantee::regrole::text, ',' order by a.grantee::regrole::text) from aclexplode(p.proacl) a where a.privilege_type = 'EXECUTE')
+      || '|' || has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE') from pg_proc p where p.oid = 'fill_queue_probe()'::regprocedure`);
+    ok("CS-W4 part 3c fail (Lead 49): fill_queue_probe runs as the wall reader with its search_path pinned (pg_temp last), and only xr_app (and its owner) may run it: not PUBLIC, not xr_staff_bypass",
+      rights === "true|xr_wall_reader|search_path=pg_catalog, public, pg_temp|xr_app,xr_wall_reader|false", rights);
     sqlIn(db, "grant execute on function fo_dup_live_party() to public");
     const again = sqlIn(db, `select coalesce(string_agg(p.proname, ','), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and regexp_replace(p.prosrc, 'execute\\s+(function|procedure)', '', 'gi') ~* '\\mexecute\\M' and has_function_privilege('xr_app', p.oid, 'EXECUTE')`);
     ok("CS-W4 fail (planted, breaker run 2 M2): with fo_dup_live_party open to PUBLIC again, the line above names it", again === "fo_dup_live_party", again);
