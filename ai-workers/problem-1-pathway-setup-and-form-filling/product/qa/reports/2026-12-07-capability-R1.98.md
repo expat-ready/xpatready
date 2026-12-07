@@ -16,6 +16,8 @@
 | `tests/check_fo98c_company_case_browser.ts` (FO-98c's own C1-C6) | qa_r98c :4478 | **38/38** (`fo98c-run1.txt`) |
 | GitHub: walks.yml run [47753619776](https://github.com/expat-ready/xpatready/actions/runs/47753619776), job 146412004174 (push on main c9c5bcc603, FO-98c's merge) | GitHub runner | **walk j_98: 12 PASS, 0 FAIL** (1 video, 1 trace, 11 step shots; artifact `walk-j_98-c9c5bcc603…`) |
 
+| After review nit 3 (C2 read from `[data-client-contacts]` only): j_98 run 3 + `check_qa905` run 3, 1440 px | qa_r98d :4479 | **12/12** and **5/5** (`j98-run3.txt`, `qa905-run3.txt`) |
+
 No step failed anywhere, so the 3-tries stop rule was not reached. Same results twice: not flaky.
 
 ### j_98 steps (all runs)

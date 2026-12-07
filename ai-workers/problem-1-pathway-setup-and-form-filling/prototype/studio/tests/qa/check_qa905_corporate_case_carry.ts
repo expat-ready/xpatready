@@ -31,9 +31,11 @@ try {
   await p.goto(`${BASE}/clients/${id}`);
   await p.locator(`[data-client-case]`).first().waitFor({ timeout: 15_000 }).catch(() => undefined);
   const text = (await p.locator("main").innerText().catch(() => "")).replace(/\s+/g, " ");
-  const shown = contacts.filter((n) => text.includes(n));
-  ok("QA-905 C2 (P-916 clause 2): the won company's client page names the company and all its contacts, with roles",
-    text.includes(company) && shown.length === contacts.length && text.includes("Primary contact"), { company, contacts, shown, page: text.slice(0, 400) });
+  // Contacts read from the Contacts section only (the "Open a case?" card's principal list also names contacts).
+  const sect = (await p.locator("[data-client-contacts]").innerText().catch(() => "")).replace(/\s+/g, " ");
+  const shown = contacts.filter((n) => sect.includes(n));
+  ok("QA-905 C2 (P-916 clause 2): the won company's client page names the company and, in its Contacts section, all its contacts with roles",
+    text.includes(company) && shown.length === contacts.length && sect.includes("Primary contact"), { company, contacts, shown, contacts_section: sect.slice(0, 400) });
   const link = p.locator(`[data-client-case="${caseNo}"]`);
   const listed = (await link.count()) > 0;
   if (listed) { await link.click(); await p.waitForURL(/\/cases\/[0-9a-f-]{36}/, { timeout: 15_000 }).catch(() => undefined); }
