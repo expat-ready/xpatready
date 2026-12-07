@@ -35,8 +35,12 @@ Reviewer: Approve <full head SHA>
 
 Comment 3 (body refresh): the PR body on GitHub is the first version; please refresh it from `product/qa/reviews/claude-screens-passkey-page.pr-body.md` (the lane's `gh api -X PATCH` was refused by hook P-911).
 
-Comment 4 (after ci's types job went red on a7cb49860, Lead 53 on #5767): the 17 null-narrowing errors in tests/check_pf4bp_passkey_page_browser.ts are fixed (tests only), and Lead 53's read is folded in (passkey-door.ts: the stand-in finish refuses an answer for another person than the attempt named, with a fail test; 2 lines). Row test 41/41, typecheck.mjs PASS. A fresh reviewer checks the diff from a7cb49860 to the new head without writing a file; the lane gives that head's full SHA and the verdict in its PR comment (a file cannot carry its own commit's id). Post it as:
+Comment 4 (after ci's types job went red on a7cb49860, Lead 53 on #5767): the 17 null-narrowing errors in tests/check_pf4bp_passkey_page_browser.ts are fixed (tests only), and Lead 53's read is folded in (passkey-door.ts: the stand-in finish refuses an answer for another person than the attempt named, with a fail test; 2 lines). Row test 41/41 then (42/42 at 640446c49, after the decoy-count test fix below), typecheck.mjs PASS. A fresh reviewer checks the diff from a7cb49860 to the new head without writing a file; the lane gives that head's full SHA and the verdict in its PR comment (a file cannot carry its own commit's id). Post it as:
 
 Reviewer: Approve <full head SHA from the lane's PR comment>
 
 Then the Lead read, ready and the label "review: approved", as before.
+
+Comment 5 (Lead 54's ruling, 20:2x IST: push the decoy-count test fix, then a fresh reviewer reads only a7cb49860..<new head>). A fresh Opus reviewer, its own context, no file written, diff-only a7cb49860c78d440a1fb2c8a69c1a76cd8d64585..640446c49cfb5c888b817fbf841c5711191ac808: 0 Important, 2 Nit. The Nits: (1) the in-process decoy-count check draws a random key and stops at the third count seen, so it is not fully reproducible (about 3e-7 failure chance) — for L-4bp4, a fixed key and all 40 emails; (2) this file's comment 4 still said 41/41 — fixed here. Row test 42/42 twice on :4445, typecheck.mjs PASS (15 known, web 0). The commit holding this file changes this file only. Post alone on its line:
+
+Reviewer: Approve 640446c49cfb5c888b817fbf841c5711191ac808
