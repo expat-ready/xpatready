@@ -145,3 +145,52 @@ scores it there.
   secret. Is that intended now (concept §5 speaks of "the staff pool"), or should it wait for the system console's row?
 
 Verdict: Changes 0cc640a9e2e4d251744b17cba3610dc7e3e95576
+
+## Round 2 (diff only)
+
+0 Important, 1 Nit, 0 Pre-existing
+
+* **Reviewed:** `git diff 0cc640a9e2..1c3cd0b7e4907248c4ba7e7a73d89d2a7943d84a` only (commits `a616bec183`, `42d6445718`,
+  `3db6ca7d46`, `1c3cd0b7e4`; 13 files). Nothing outside that diff is raised (P-277).
+* **Ran** (from `studio/`, no AWS, no network, no paid call, live AI off):
+  * `(cd deploy/cdk && npm test)`: 250 of 250 pass.
+  * `tsx --tsconfig api/tsconfig.json tests/check_pf4bp_passkey_port.ts`: 38 passed, 0 failed.
+  * `tsx --tsconfig api/tsconfig.json tests/check_pf24_secrets.ts`: 84 passed, 0 failed.
+* **Fails without the fix:** I undid each fix in the working tree, ran its test, then restored the file with `git checkout`.
+  The tree is clean afterwards.
+
+| Finding | Fixed at the root? | Test fails without the fix? |
+|---|---|---|
+| **I1** (round 1 Important; NO_IAM is the list of commands that need no IAM grant) | Yes. `sign-in-task.test.ts:189-191`: both commands join `NO_IAM` and cite the SDK's "Authorize this action with a signed-in user's access token". The grant is not widened. | Yes. Taking them out of `NO_IAM` turns `sign-in-task.test.ts` "the grant equals the admin commands the app imports" red. |
+| **I2** (round 1 Important) | Yes. `check_pf24_secrets.ts:34-35,136`: valid `…PASSKEY_CLIENT_ID` and `…_SECRET` join the generated set, and the id is set as the secret's pair, as R1.43 did. | Yes. Deleting the three lines brings back `ConfigRefused … PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET is set but not valid`. |
+| **N1** (round 1 Nit) | Yes. `edge.test.ts:195` now says "execution-role read". | n/a (comment) |
+| **N2** (round 1 Nit) | Yes. `RUNBOOK-secrets.md:17`: rotation uses `AddUserPoolClientSecret`, marked Unconfirmed until the staging proof, and is a founder's step. | n/a (doc) |
+| **N3** (round 1 Nit) | Accepted as a comment. `service.ts:162-163` names the exception and keeps the description text, so no stack re-stamps (round 1 allowed this). | n/a |
+| **M1** (breaker Major) | Yes for every path the stack can take. `service-checks.ts:283-293` walks all of `Resources` and `Outputs`, and any `Fn::GetAtt` on a `UserPoolClient` for anything but `ClientId` is a finding. CDK's own route, `userPoolClientSecret`, is not a `UserPoolClient` GetAtt: in aws-cdk-lib 2.278.0 it adds a `Custom::DescribeCognitoUserPoolClient` resource, and `typeFindings`' estate allow-list (`checks.ts:568`) already refuses that type. The real template passes. One remaining route is N4 below. | Yes. Disabling the walk turns `passkey-client.test.ts` "fail (break M1)" red. It plants the secret in the setting, in another variable, in an Output, and nested in `Fn::Join`. |
+| **m1** (breaker Minor) | Yes. `webauthn.ts:93` `asKey` turns node's throw into `no("public key invalid")`, for both EC and RSA. | Yes. With plain `createPublicKey` in the EC branch: `threw TypeError: Invalid JWK EC key`. |
+| **m2** (breaker Minor) | Yes. `webauthn.ts:106-107` takes the exponent 65537 (`01 00 01`) only, so e = 1, 3, even, empty or oversized exponents are all refused. The modulus check still applies. | Yes. Removing the line gives `["accepted","accepted"]` for e = 1 and e = 3. |
+| **m3** (breaker Minor) | Yes. `cognito-passkey.ts:50-51` moves `PasswordResetRequiredException` and `UserNotConfirmedException` from KNOWN (a 502) to REFUSED (`{ok:false}`), the same answer as an unknown email. The fake gets `failNext` for this. | Yes. Moving them back gives `threw 502` twice. |
+| **m4** (breaker Minor) | Yes. `service-checks.ts:278-281` requires `PLATFORM_COGNITO_CLIENT_ID` to be exactly `{Ref: <staff pool's App client>}`, the client with no secret. | Yes. Disabling the rule turns "fail (break m4)" red. |
+
+The breaker's nits n1–n9 were "no action needed". They are untouched and not raised.
+
+**Nothing new broken.**
+* The `KNOWN` set lost only the two names that moved to `REFUSED`. `KNOWN` spreads `REFUSED`, so the two names are still known
+  and their warn line is unchanged.
+* `asKey` wraps only `createPublicKey`, so the RSA length check still runs.
+* `failNext` is a test-fixture hook only.
+* The M1 walk passes on every real template in the 250-test run.
+* No template text changed, so no hash moved: `edge.test.ts` has only the comment edit.
+
+### Nit
+**N4. The M1 walk does not read `Fn::Sub`.** Bug class: *check incomplete* (a symptom fix of M1's general shape, not of its
+named cases). `deploy/cdk/lib/service-checks.ts:288-291` only inspects `Fn::GetAtt`. So
+`{"Fn::Sub": "${<Passkey client>.ClientSecret}"}` in an environment value or an Output would pass `poolFindings`. Nothing
+writes that today, and CDK's own secret route is caught by `typeFindings`, so this is not a blocker. Fix: when a `Fn::Sub`
+string (or the first item of its array form) holds `${<client id>.<attr>}` with `attr` other than `ClientId`, it is a
+finding, with one more planted case in the M1 test.
+
+### Journey score
+Not applicable (n/a, not scored), as in round 1. This PR has no person-facing page or route.
+
+Verdict: Approve 1c3cd0b7e4907248c4ba7e7a73d89d2a7943d84a
