@@ -73,6 +73,8 @@ That covers Nit N2: csw3 and csw2_cases* now ran on the four-table head.
 
 Not the item's last PR: QA-897 also needs part 3b and `party`, so no Completes line.
 
+**Batch run 47856209445 (7 Dec, with #5690): shard 10 failed, cause in this part.** `check_c64_storage_api` "a configuration person cannot request (403)" read 404: the configuration person has no firm, so behind this part's wall on `checklist_line` the line reads as absent before the role check. Fixed in the test with the reason (Lead 50's rule for #5534's C7.8-12: a person outside the case's firm), and it now also checks the line stays `not_requested`. Re-run: 48/48. No product change.
+
 https://claude.ai/code/session_0193mKov7yE2Ux49C8iwCSCn
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
