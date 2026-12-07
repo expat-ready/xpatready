@@ -8,9 +8,9 @@
       "defaultRepresentative": "user-R",
       "office": { "unit": "200", "street_number": "100", "street_name": "Example Street", "city": "Toronto", "province_state": "ON", "postal_code": "M5V 1A1", "country": "canada", "phone": { "country_code": "1", "number": "4165550100" } },
       "users": [
-        { "id": "user-R", "family_name": "Representative", "given_names": "Sample", "email": "representative@sample-firm.example.com", "name": "Representative (Sample)", "duties": ["case", "represent", "firm_admin"], "licence": { "body": "CICC", "category": "rcic", "number": "R000000" } },
-        { "id": "user-O", "name": "Case officer (Sample)", "duties": ["case"], "licence": null },
-        { "id": "user-T", "family_name": "Representative", "given_names": "Second Sample", "email": "second.representative@sample-firm.example.com", "name": "Second representative (Sample)", "duties": ["case", "represent"], "licence": { "body": "CICC", "category": "rcic", "number": "R000002" } }
+        { "id": "user-R", "family_name": "Representative", "given_names": "Sample", "email": "representative@sample-firm.example.com", "name": "Elena Marchetti", "duties": ["case", "represent", "firm_admin"], "licence": { "body": "CICC", "category": "rcic", "number": "R000000" } },
+        { "id": "user-O", "name": "Jordan Reyes", "duties": ["case"], "licence": null },
+        { "id": "user-T", "family_name": "Representative", "given_names": "Second Sample", "email": "second.representative@sample-firm.example.com", "name": "Daniel Osei", "duties": ["case", "represent"], "licence": { "body": "CICC", "category": "rcic", "number": "R000002" } }
       ]
     },
     {
@@ -19,7 +19,7 @@
       "solo": true,
       "office": { "unit": null, "street_number": "1", "street_name": "Sample Road", "city": "Ottawa", "province_state": "ON", "postal_code": "K1A 0A1", "country": "canada", "phone": { "country_code": "1", "number": "6135550100" } },
       "users": [
-        { "id": "user-S", "family_name": "Representative", "given_names": "Solo Sample", "email": "representative@sample-solo.example.com", "name": "Solo representative (Sample)", "duties": ["case", "represent", "firm_admin"], "licence": { "body": "CICC", "category": "rcic", "number": "R000001" } }
+        { "id": "user-S", "family_name": "Representative", "given_names": "Solo Sample", "email": "representative@sample-solo.example.com", "name": "Hannah Lindqvist", "duties": ["case", "represent", "firm_admin"], "licence": { "body": "CICC", "category": "rcic", "number": "R000001" } }
       ]
     }
   ]

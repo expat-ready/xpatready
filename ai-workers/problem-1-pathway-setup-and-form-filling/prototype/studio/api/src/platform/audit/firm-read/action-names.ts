@@ -51,6 +51,7 @@ AuditActionNames.register("platform", {
   "platform.staff.roles_changed": "Changed a person's roles",
   "platform.staff.deactivated": "Deactivated a person",
   "platform.staff.reactivated": "Reactivated a person",
+  "platform.staff.renamed": "Renamed a Sample person (demo reset)",
   "platform.staff.credential_saved": "Saved a licence record",
   "platform.staff.sign_in": "Signed in",
   "platform.staff.signed_out": "Signed out",
