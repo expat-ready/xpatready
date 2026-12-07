@@ -19,7 +19,7 @@ Shared contract: `ports/mail-match.ts` gains an optional `MailMatcher.owner` and
   * **Move** files a filed email to another real record of the firm, by STAFF. It writes one `mail.refiled` line with `action: move`, the from and to records, and the rule it was filed by (`by-hand` when a person filed it). Refused: the same record (409 SAME_RECORD), another firm's record (404 RECORD_NOT_FOUND), an email that is not filed (409 NOT_FILED), a filing changed meanwhile (409 CHANGED).
   * **Un-file** clears the filing and puts the email back in Unmatched as an OPEN entry with the suggestions it had (SA-11-39 rule 3). It writes one `mail.refiled` line with `action: unfile`, to none, and the rule. A second un-file → 409 NOT_FILED, still one line.
   * The migration's trigger never re-opens a resolved entry, so un-file deletes the resolved row and creates an OPEN one in the same transaction. Who linked it before stays in its own audit line.
-  * **Who may** do either: the linking rule. A firm mailbox's email needs agent/communication:resolve-unmatched; a personal mailbox's email is its owner's only. Anyone else, or another firm, gets the one 404 (question 4).
+  * **Who may** do either (**Lead ruling, Lead 48, 7 Dec 13:0x IST**): a firm mailbox's email needs agent/communication:resolve-unmatched; a personal mailbox's email is its owner's only (no key needed); anyone else, or another firm, gets the one 404. Each refusal has its own fail line (P1–P3 below).
   * Audit lines hold ids and rule names only, never a subject, body or address (SA-11-37; I7 searches every byte the process writes).
 * `api/src/platform/messages/mailbox/sync/sync.ts`: `SyncDeps.notifications`.
   * An **inbound** email filed **by rule** (thread, address or learned address) tells the record's owner, in the same transaction: `notify(tx, owner, new-inbound-message, { kind: lead|prospect, id })`.
@@ -33,18 +33,22 @@ Shared contract: `ports/mail-match.ts` gains an optional `MailMatcher.owner` and
 
 **Plan (as built).** Service methods and the notice first, each with its pass and fail case in the row's own suite. Then the shared-contract additions, then the labeller. The routes for Move and Un-file go into #5621's `inbox-routes.ts` once #5621 merges, together with one line that gives #5621's `MailboxSync` provider the NotificationPort. Until then, Move, Un-file and the notice are service-level only, proved by the suite.
 
-**Done when** (`tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf19mi_inbound.ts`, 101/101 on the branch):
+**Done when** (`tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf19mi_inbound.ts`, 105/105 on the branch):
 * N1 pass: an email filed by rule in the firm mailbox tells the prospect's owner (new-inbound-message, item: the prospect). N1 fail: in the owner's own mailbox, for an Unassigned record, for a deactivated owner and for an email we sent, nobody is told. Without NotificationPort the email still files.
 * M1 pass: a filed email moves by STAFF; one mail.refiled line (move, from, to, rule). M1 fail: same record, another firm's record, an unfiled email, no key, another firm → refused, nothing written.
 * U1 pass: un-filing an email filed by hand returns it to Unmatched (OPEN, the Admin sees it, it links again); one line, rule by-hand. A rule-filed email names its rule. U1 fail: a second un-file → NOT_FILED with one line; a colleague's personal mail → not found for the Admin, while its owner may un-file it and only the owner then sees it; an unknown id, a non-uuid, or another firm → not found.
 * L1: the prospect labeller names only a prospect the reader may open, and none without the read key.
+* **Lead ruling (who may), one fail line per refusal:**
+  * P1 fail: a firm mailbox's email, person without agent/communication:resolve-unmatched → NOT_FOUND for Move and for Un-file; the email stays filed where it was.
+  * P2 fail: a colleague's personal mailbox email → NOT_FOUND for Move and Un-file, both for an Admin holding the key and for another agent; still filed. P2 pass: the owner may move it, no key needed (and U1: the owner may un-file it).
+  * P3 fail: another firm, even with the key → NOT_FOUND for Move and Un-file, for a firm mailbox's email and for a personal one's.
 * I1–I9 and S1–S4 (parts 1 and 2) still pass.
 * Stop after 3 tries on the same test.
 
 Mutation: `ownerToTell` without the "owner's own mailbox" test (`if (!o) return null;`) -> tests/check_pf19mi_inbound.ts fails (exit 1, 104/105 then; N1 fail red: AGENT2 told for mail to their own mailbox). Un-file's audit line written with `action: "move"` -> the same file fails (U1 pass red). Both restored.
 
 **Checks and results** (scratch databases, never :4400; live AI off; US$0):
-* `check_pf19mi_inbound.ts` 101/101.
+* `check_pf19mi_inbound.ts` 105/105.
 * Neighbours, each exit 0: check_bypass_uses 52/52, check_features_registry 27/27, check_pf18np_port 11/11, check_pf18n_notifications 34/34, check_pf18n2_lead_notices 32/32, check_pf19mc_connect 83/83.
 * check_pf28_inputs 18/19 here: its only red is "a copy answers on :4487". It needs an isolated copy, which this shell had not started. It will be re-run on one before the label.
 * `run-suites.sh --changed` selected every suite (the new feature file has no caller), so per /next §4 I ran the suites of the touched files and the PR check runs the rest.
@@ -54,12 +58,12 @@ Mutation: `ownerToTell` without the "owner's own mailbox" test (`if (!o) return 
 
 **On the demo:** nothing visible yet. Move and Un-file need their routes and PF-19ms's thread panel buttons (#5621's follow-up). The bell's "New email on a record you own" appears once #5621 binds the sync with NotificationPort.
 
-**Questions for the tech lead.**
-1. Attachments (G6): a next PR, after #5690 merges, adding `attachments` to `MailboxMessage` and having both adapters read them. The sync then stores each through FilesPort (the gate scans) into `attachment_file_keys`. Recommendation: yes, as PF-19mi part 4, waiting on #5690.
-2. Clients (G3): the front office has no client record, so its matcher stays leads and prospects. The case side's matcher (case people, subject reference) is the release holder's. Recommendation: keep "not known" and close the row's client clause on the case side's row.
-3. Timeline (G7): the front office timeline (`front-office/sales/timeline.ts`) reading `msg_email` for a lead or prospect is front-office work. Recommendation: a small front office row after #5621.
-4. Who may Move or Un-file: the sources leave it to AG-10 and SA-06, and no key exists. I used the linking rule (resolve-unmatched for a firm mailbox, the owner for a personal one). Recommendation: keep it until a key is named.
-5. Baton: #5621 also changes `ports/mail-match.ts`, `matcher.ts`, `unmatched.ts` and `check_pf19mi_inbound.ts`. Mine only adds to them. I will merge main after #5621 lands and settle any conflict there; until then this PR stays a draft.
+**Questions for the tech lead: answered by Lead 48 (7 Dec 13:0x IST).**
+1. Attachments (G6): **decided, the recommended option**: PF-19mi part 4, after #5690 merges. It adds `attachments` to `MailboxMessage`, both adapters read them, and the sync stores each through FilesPort (the gate scans) into `attachment_file_keys`. No migration (the column exists).
+2. Clients (G3): **decided, the recommended option**: the front office matcher stays leads and prospects ("not known": no front office client record). The row's client clause closes on the case side's matcher row.
+3. Timeline (G7): **decided, the recommended option**: a small front office row after #5621, so the front office timeline reads `msg_email` for a lead or prospect.
+4. Who may Move or Un-file: **Lead ruling**, as built (above, P1–P3).
+5. Baton: **Lead ruling**: this PR waits for #5621 and stays a DRAFT. Main is merged in only after #5621 merges. Then come the two routes (Move and Un-file in `inbox-routes.ts`) and the NotificationPort line in #5621's `MailboxSync` provider, then a diff-only review round.
 
 Duplicate check: searched BACKLOG.md (PF-19mi, PF-19ms, PF-19mc rows), open PR titles for PF-19mi, Unmatched, mailbox sync and un-file (found #5621 PF-19ms and #5690 PF-19mc: wiring and the Unmatched routes are #5621's, so this PR dropped its own; #5690 changes ports/mailbox.ts, so attachments wait), main's code (no move or unfile anywhere; `mail.refiled` only for link), qa/BUGS.md (no PF-19mi row). Fresh origin/main 7f07ae66f6.
 Docs read: none (no new library API).

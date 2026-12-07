@@ -597,6 +597,22 @@ try {
       twice === "NOT_FILED" && rLines.length === 1 && (rLines[0]!.detail as { rule?: string }).rule === "prospect-address" && (await row(INFO_L, toInfo.id))?.unmatched?.state === "OPEN", { twice, rLines });
     const ePers = await row(MINE2, toOwn.id);
     const adminTry = await throwsCode(() => inbox.unfile(adminCtx, ePers!.id));
+    // Lead 48's ruling on #5692 (who may move or un-file): a firm mailbox's email needs agent/communication:resolve-unmatched; a
+    // personal mailbox's email is its owner's only; anyone else, or another firm, gets the one 404. One fail line per refusal.
+    const r1 = [await throwsCode(() => inbox.unfile(agent2Ctx, eM!.id)), await throwsCode(() => inbox.move(agent2Ctx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } }))];
+    ok("PF-19mi P1 fail (Lead ruling): a firm mailbox's email without agent/communication:resolve-unmatched → NOT_FOUND for Move and for Un-file; still filed where it was",
+      JSON.stringify(r1) === JSON.stringify(["NOT_FOUND", "NOT_FOUND"]) && (await row(INFO_L, toFree.id))?.filedId === PROS_OWNED.id, r1);
+    const r2 = [adminTry, await throwsCode(() => inbox.move(adminCtx, ePers!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } })),
+      await throwsCode(() => inbox.unfile(agentCtx, ePers!.id)), await throwsCode(() => inbox.move(agentCtx, ePers!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } }))];
+    ok("PF-19mi P2 fail (Lead ruling): a colleague's personal mailbox email → NOT_FOUND for Move and Un-file, for an Admin holding the key and for another agent; still filed",
+      JSON.stringify(r2) === JSON.stringify(["NOT_FOUND", "NOT_FOUND", "NOT_FOUND", "NOT_FOUND"]) && (await row(MINE2, toOwn.id))?.filedId === PROS_OWNED.id, r2);
+    const B_ADMIN = ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]);
+    const r3 = [await throwsCode(() => inbox.unfile(B_ADMIN, ePers!.id)), await throwsCode(() => inbox.move(B_ADMIN, ePers!.id, { record: { kind: FO_PROSPECT, id: PROS_B.id } })),
+      await throwsCode(() => inbox.unfile(B_ADMIN, eM!.id)), await throwsCode(() => inbox.move(B_ADMIN, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_B.id } }))];
+    ok("PF-19mi P3 fail (Lead ruling): another firm, even with the key, → NOT_FOUND for Move and Un-file of a firm or a personal mailbox's email",
+      JSON.stringify(r3) === JSON.stringify(["NOT_FOUND", "NOT_FOUND", "NOT_FOUND", "NOT_FOUND"]), r3);
+    const ownMove = await inbox.move(agent2Ctx, ePers!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } });
+    ok("PF-19mi P2 pass (Lead ruling): the personal mailbox's owner may move its email (no key needed)", ownMove.moved && (await row(MINE2, toOwn.id))?.filedId === PROS_A.id);
     await inbox.unfile(agent2Ctx, ePers!.id);
     ok("PF-19mi U1 fail: a colleague's personal mail cannot be un-filed by an Admin (not found); its owner may, and only the owner then sees it in Unmatched",
       adminTry === "NOT_FOUND" && (await inbox.list(agent2Ctx)).some((x) => x.emailId === ePers!.id) && !(await inbox.list(adminCtx)).some((x) => x.emailId === ePers!.id), { adminTry });
