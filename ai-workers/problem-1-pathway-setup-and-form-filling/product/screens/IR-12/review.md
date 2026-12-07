@@ -30,3 +30,21 @@ Fix: reword within the rows (e.g. "your notes sit on one timeline with everythin
 * Already named as Not built in §6b: real HTTP 404 status, client error reports, product picture, IR-14 link, full `/content/…` move. Nothing else left out found.
 
 Reviewer: Changes 59ac87d48b8ab0d9ef550a9a76e0551f60a7ebe2
+
+## Round 2 on b94b3a2d3ccd0876ca9d089c159ebfa3e7c716d9 (diff only, `git diff 59ac87d4..b94b3a2d` on `concept.md` and `design/layout.html`)
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff)
+
+* **I1 — fixed.** Each new sentence checked against its row in `qa/CAPABILITIES.md`:
+  * H1 "…from first enquiry to IRCC forms": no "filed"; R1.80 fills forms. The H1 and hero line are now under BR-2 (`concept.md:21`, "the H1 and the hero line included") with rows R1.26, R1.37, R1.53, R1.58, R1.80 (`concept.md:30`).
+  * "…where you require one, a consultation agreement signed before the first meeting": R1.104 ("a booking whose type needs it").
+  * "Retainers that show which of the regulator's 26 items are in place before you send": R1.53 (the Code's items shown present or missing; row title "the regulator's 26 items"); the footnote keeps "Unconfirmed: no counsel".
+  * "signed and paid by a single-use link": R1.61's own title; "secure" removed.
+  * "your notes sit on one timeline per record": R1.76 (notes; each case, person and prospect has its own timeline); "messages" removed.
+  * `layout.html:30,34,35,37` carry the same words.
+* **N1 — fixed.** `layout.html:53` now reads "TabBoundary's body, on every route".
+* **N2 — fixed.** `concept.md:55`: the not-found and error pages reach `/` only through `front-door/`'s `homePageHref()`, so the scan's `front-door/` allowance holds.
+* **N3 — fixed.** `concept.md:68` names the grep and the full browser-suite run before review. The suite runner is `product/tools/run-suites.sh` (it has `--changed`, as the line says). The bare name `run-suites.sh` is clear enough: no finding.
+* Concept still 73 lines. Nothing else in the diff.
+
+Reviewer: Approve b94b3a2d3ccd0876ca9d089c159ebfa3e7c716d9
