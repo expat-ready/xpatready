@@ -1,22 +1,19 @@
-Title: qa: capability R1.97 — Works 3/3: clause 3 confirmed on the staging archive read (3 anchors under COMPLIANCE, 0 anchor-off); c1-c2 green in nightly 47732223162
+Title: qa: capability R1.91 — Works 4/4 after #5574: keyed j_91 26/26 on main (walks-stripe 47736754554, 47754590346); QA-878 closed
 
-**What and why.** `/qa capability R1.97` for Lead 45. Clause 3 is "the daily export lands in S3 Object Lock in ca-central-1". It is scored on the founder's CloudShell read of 7 Dec 02:18:52 UTC, taken after AWS step 3. Records only, no app code. Live AI off, US$0; qa made no AWS call.
+**What and why.** `/qa capability R1.91` for Lead 46, run after #5574 (R1.91-4: the keyed j_91 walks the Owner to a cancel in Stripe's hosted portal) merged as 08fb6763d3. Scored on P-916's narrowed Done when, on main aa8cca580d. Records only, no app code. Live AI off, US$0: Stripe test mode runs on GitHub only, and no priced button was pressed.
 
 **Results.**
-* New `qa/evidence/2026-12-07-R1.97-staging-archive-proof.md`. It records three things:
-  * the three chain-head anchors in xr-staging-auditarchivebucketdb93ad31-omj9vfprnk96, written 02:15:21;
-  * COMPLIANCE retention until 2026-12-08T02:15:20Z, staging's 1 day;
-  * 0 `audit_chain_anchor_off` events since 01:57 UTC.
+* P-339: walks-stripe on main. [47736754554](https://github.com/expat-ready/xpatready/actions/runs/47736754554) (08fb6763d3, #5574's merge) and [47754590346](https://github.com/expat-ready/xpatready/actions/runs/47754590346) (ef63608029): keyed j_91 **26 PASS, 0 FAIL** in each. That covers plan change and yearly with "What happens" first (W7-W8), one email per change (W9), the hosted portal from Plan and billing (W10), cancel with Stripe's own controls, followed by one cancel line, one email and "Cancels on" on screen (W12), and the non-Owner refused (W11).
+* Locally on head aa8cca580d (it differs from ef63608029 only in mailbox/messages files), on fresh isolated copies: j_91 unkeyed 3/3 twice; `check_pf16_billing_emails` 47/0 twice.
+* Clause 2's card and invoice halves: W3's set-up exits 0 and writes the prices only when Stripe reads the portal configuration back with card update, invoice history and cancel on (`stripe-setup.ts:130-133`, `:190`).
 
-  It is read against `anchor.ts`: the key shape matches, the byte sizes match, and the off-log means the archive is bound. The stack is pinned to ca-central-1.
-* P-339: nightly [47732223162](https://github.com/expat-ready/xpatready/actions/runs/47732223162) on main e7b743b480. `check_aud1c_chain` 43/0, `check_aud1c_checker` 44/0, `check_qa844_chain_anchor` 65/0. The audit chain code is unchanged up to main a09207351e.
-* `qa/CAPABILITIES.md` R1.97: **Partial → Works**. `qa/clauses.tsv`: 3 of 3 confirmed; `clauses.py check` reports 0 problems. Report: `qa/reports/2026-12-07-capability-R1.97.md`.
+**Records.** `qa/CAPABILITIES.md` R1.91: **Partial → Works**, with both run ids. `qa/clauses.tsv`: 4 of 4 confirmed, and `clauses.py check` finds 0 problems. QA-878 closed and moved to `history/qa-bugs-closed-2026-12-07-r191.md`. Report: `qa/reports/2026-12-07-capability-R1.91.md`, with the run logs.
 
-**Bugs:** 0 Blocker · 0 Critical · 0 Major · 0 Minor.
+**Bugs:** 0 Blocker · 0 Critical · 0 Major · 0 Minor. **Questions for the tech lead:** none.
 
-**Questions for the tech lead** (in the report):
-1. R1.97 has no `j_97`, so the nightly walks will list it as "no journey" (P-405). Recommended: qa writes an API/database `j_97` next round.
-2. Does "the daily export" mean the chain-head anchor, as scored here, or a full daily dump of the audit lines?
+**Review.** Records only (qa reports, CAPABILITIES, clauses.tsv, BUGS, history). qa read the records commit below against both GitHub runs and the local logs. The only commit after it adds this body file, which is records only.
+
+Reviewer: Approve bdf5d51696448a4b7e8b10466fe5b3a60a535f55
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
