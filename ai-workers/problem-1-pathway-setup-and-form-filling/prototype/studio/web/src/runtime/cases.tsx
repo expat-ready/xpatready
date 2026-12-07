@@ -387,9 +387,9 @@ function ClientCasesPage() {
 // ------------------------------------------------------------------ officer: one case
 
 // IR-6 (S1, review round 1 nit): the client questionnaire card's state in the Overview's line, in words.
-const QUESTIONNAIRE_WORDS: Record<string, string> = { "client-answers": "Questionnaire: the client still owes answers", confirm: "Questionnaire: answered, to confirm",
-  prepare: "Questionnaire: answered and confirmed", "in-review": "Questionnaire: answered", approved: "Questionnaire: answered", submitted: "Questionnaire: closed (submitted)",
-  loading: "Questionnaire: loading", failed: "Questionnaire: could not be read" };
+const QUESTIONNAIRE_WORDS: Record<string, string> = { "client-answers": "Client questionnaire: the client still owes answers", confirm: "Client questionnaire: answered, to confirm",
+  prepare: "Client questionnaire: answered and confirmed", "in-review": "Client questionnaire: answered", approved: "Client questionnaire: answered", submitted: "Client questionnaire: closed (submitted)",
+  loading: "Client questionnaire: loading", failed: "Client questionnaire: could not be read" };
 
 function CasePage() {
   const { id } = useParams();
