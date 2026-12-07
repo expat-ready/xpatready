@@ -2,6 +2,8 @@ Title: clean-up stage 5 (runtime): api/src and engine read outside paths through
 
 **Held (Lead ruling 7 Dec): stage 5 waits until 110 lands. Pushed only after the Lead's "hold lifted".** No `.github/`, hook, tool, settings or `.claude/` file is touched. `studio/Dockerfile` and its ignore list change (two lines): read them first.
 
+**Depends on `claude/nice-archimedes-fnd6pg-s5-walks-paths` (gate: `walks.yml` and `studio/tools/walk-plan.mjs`, the founder merges), which must merge first.** The journeys now read `packages/repo-paths` through `engine/repo-paths.ts`. Without that PR, `tests/check_walk_plan.ts` W8 fails (18/19): `walks.yml`'s pull_request paths miss `packages/repo-paths/index.ts`. With it, 19/19.
+
 ## What and why
 Track C3, repository clean-up plan stage 5, area 1 of 4 (`product/design/repo-cleanup-plan-2026-11-27.md` phase 5; P-674 to P-677): the app's runtime code stops counting `..` folder levels or naming the long folder, so the folder move (stage 6) changes `packages/repo-paths` `LAYOUT` and one import line, not the app. Behaviour is unchanged.
 
