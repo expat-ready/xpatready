@@ -48,3 +48,11 @@ A real screen reader; an unaided walk by an intended client (D17, D20 stay with 
 
 Reviewer: Changes ef4ae7e229f03d812dcea5b219126530b1df7bed
 Verdict: Changes ef4ae7e229f03d812dcea5b219126530b1df7bed
+
+## Round 2 (diff only: `git diff b634398bd9 e2f3fcdfae -- …/prototype`, REVIEW.md §6)
+**0 Important, 0 Nit, 0 Pre-existing new.** I reran both checks on my own isolated copy ir7rev (:4631, stopped afterwards): `check_ir7_door_brand` 22/22 and `check_ir7_client_brand_browser` 35/35 with JOURNEY_STRICT=1.
+* **#1 time-zone date shift: fixed at the root cause.** The door now answers the full ISO times (`door.ts:250`) and the contract checks them with `z.string().datetime()`. The page's `when()` prints them in the browser's own zone, as "7 Dec 2026". The fee's `dueOn` is a plain date, so it keeps the UTC `day()`. CB-6 shows the same moments as Kiritimati "Sent 7 Dec · Open until 21 Dec" and Pago Pago "Sent 6 Dec · Open until 20 Dec". Round 1's UTC string would have printed the same day in both zones and failed the fail line.
+* **#2 missing named test: fixed.** There is now a BR-1 fail line for a consultation link: it answers `summary: null` and keeps the brand. CB-7 puts the firm on payment hold: the logo answers 404, the page shows 0 broken images and the header keeps the firm's colour. The failed-brand-read `catch` has no fault injection; it is named as a known gap in the PR, and I accept that reason under REVIEW.md §5.
+* **#3 (Nit, no "From" line):** left as is, as allowed. **#4 (Nit, date wording):** fixed with #1, now "7 Dec 2026". **Breaker extras inside this diff:** the footer and fee amounts now wrap (`frame.tsx:42`, `sign-page.tsx:436-440`). CB-8 passes at 320 px with a 64-letter name. Nothing new found.
+
+Reviewer: Approve e2f3fcdfae0513e9cde414b663f747dd6649430b

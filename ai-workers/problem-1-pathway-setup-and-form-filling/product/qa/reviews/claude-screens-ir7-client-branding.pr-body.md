@@ -56,4 +56,6 @@ Round 1 at ef4ae7e229 (`product/screens/IR-7/review.md`, fresh reviewer on Opus;
 * N1 (no "From" line in the summary): not added; the firm's name is in the header and the heading. N2 ("Dec 7, 2026" for "7 Dec 2026"): fixed with I1.
 * P1 (pre-existing on main): `resume` asks `/session` before any session exists, so a first open logs 401s in the console. Not this row's; for a later row.
 * m1 (breaker): the footer scrolled sideways at 320 px with a 64-letter unbroken firm name: it wraps now (CB-8). m3: a large amount squeezed the fee columns at 320 px: amounts and the total wrap below `sm` (no line; visual).
-Round 2 (diff-only, the same reviewer): pending.
+Round 2 at e2f3fcdfae (diff-only, the same reviewer; `review.md` "Round 2"): Approve. Both Important fixed at the root; door 22/22 and browser 35/35 re-run on the reviewer's own copy. The tail after e2f3fcdfae is records only (this body and the review file).
+
+Reviewer: Approve e2f3fcdfae0513e9cde414b663f747dd6649430b
