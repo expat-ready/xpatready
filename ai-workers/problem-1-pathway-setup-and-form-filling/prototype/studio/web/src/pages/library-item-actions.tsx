@@ -76,7 +76,7 @@ export function useItemLifecycle(list: ItemList, refetch: () => Promise<unknown>
     {open ? (
       <div className="xl:fixed xl:right-6 xl:top-20 xl:z-40 xl:w-[440px]" data-item-panel={open.key}>
         {viewing ? (
-          <aside aria-label={`Where "${open.name}" is used and its history`} className="fixed bottom-4 right-0 top-14 z-40 flex w-full max-w-[440px] flex-col border-l border-border bg-surface-raised shadow-xl xl:static xl:max-h-[calc(100vh-6rem)] xl:max-w-none xl:rounded-xl xl:border xl:shadow-sm" data-item-view>
+          <aside aria-label={`Where "${open.name}" is used and its history`} className="fixed bottom-4 right-0 top-[calc(3.5rem+var(--sample-ribbon-h,0px))] z-40 flex w-full max-w-[440px] flex-col border-l border-border bg-surface-raised shadow-xl xl:static xl:max-h-[calc(100vh-6rem)] xl:max-w-none xl:rounded-xl xl:border xl:shadow-sm" data-item-view>
             <div className="border-b border-border px-5 py-3"><h2 className="break-words text-lg font-semibold">{open.name}</h2><p className="text-xs text-text-muted">Where it is used, and its history</p></div>
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4 text-sm">
               <WherePanel uses={uses.data} loading={uses.loading} error={uses.error} onRetry={() => void load(open)} />
@@ -85,7 +85,7 @@ export function useItemLifecycle(list: ItemList, refetch: () => Promise<unknown>
             <div className="flex justify-end border-t border-border px-5 py-3"><Button variant="ghost" autoFocus onClick={close}>Close</Button></div>
           </aside>
         ) : uses.loading || uses.error || refusal ? (
-          <aside aria-label={`Where "${open.name}" is used`} className="fixed bottom-4 right-0 top-14 z-40 flex w-full max-w-[440px] flex-col border-l border-border bg-surface-raised shadow-xl xl:static xl:max-h-[calc(100vh-6rem)] xl:max-w-none xl:rounded-xl xl:border xl:shadow-sm">
+          <aside aria-label={`Where "${open.name}" is used`} className="fixed bottom-4 right-0 top-[calc(3.5rem+var(--sample-ribbon-h,0px))] z-40 flex w-full max-w-[440px] flex-col border-l border-border bg-surface-raised shadow-xl xl:static xl:max-h-[calc(100vh-6rem)] xl:max-w-none xl:rounded-xl xl:border xl:shadow-sm">
             <div className="border-b border-border px-5 py-3"><h2 className="break-words text-lg font-semibold">{SAY.confirmTitle(kind!, open.name, 0)}</h2></div>
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4 text-sm">
               {refusal ? <BlockedLine id={domId(open.key)} text={refusal} /> : null}
