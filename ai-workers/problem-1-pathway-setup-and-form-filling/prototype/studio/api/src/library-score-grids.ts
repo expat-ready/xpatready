@@ -50,6 +50,18 @@ const Factor = z.strictObject({ key: z.string().regex(KEY).max(120), role: z.enu
 /** AS-1x: a cap group (its factors' lines together give at most `maximum`; `with_spouse_maximum` when "with spouse"). */
 const CapGroup = z.strictObject({ key: z.string().regex(KEY).max(120), maximum: INT, with_spouse_maximum: INT.optional(), source_ref: SourceRef });
 const Conversion = z.strictObject({ test: z.string().regex(/^[A-Z][A-Z0-9_]{1,39}$/), skill: z.enum(["READING", "WRITING", "LISTENING", "SPEAKING"]), score_min: SCORE, score_max: SCORE, clb: z.number().int().min(1).max(12), source_ref: SourceRef });
+/** QA-906 (Lead 43's ruling on #5556): what kind of answer a fact the grid reads takes, so the Assess sheet asks for it in
+ *  that form and the server refuses any other before it is stored: a number (whole, in a range), yes or no, or one of
+ *  the grid's own list. A sanity range or a list the grid's bands do not cite is labelled Sample. */
+const CODE = z.string().regex(/^[a-z][a-z0-9_]{0,59}$/, "a value is a lowercase code");
+export const FactType = z.strictObject({
+  value_type: z.enum(["number", "yes_no", "single_choice"]), whole: z.literal(true).optional(),
+  min: z.number().min(-1_000_000).max(1_000_000).optional(), max: z.number().min(-1_000_000).max(1_000_000).optional(),
+  allowed_values: z.array(CODE).min(1).max(50).refine((x) => new Set(x).size === x.length, "a value is listed twice").optional(), source_ref: SourceRef,
+}).refine((t) => (t.value_type === "single_choice") === !!t.allowed_values, "a single_choice fact lists its allowed_values, and only it does")
+  .refine((t) => t.value_type === "number" || (t.whole === undefined && t.min === undefined && t.max === undefined), "whole, min and max are for a number fact")
+  .refine((t) => t.min === undefined || t.max === undefined || t.min <= t.max, "min is above max");
+export type FactType = z.infer<typeof FactType>;
 export const GridFile = z.strictObject({
   key: z.string().regex(KEY).max(120), label: said("label", 200), selection_model: z.enum(["FIXED_PASS_MARK", "DRAW_RANKING"]),
   pass_mark: INT.nullable(), maximum: INT.min(1), combinations: z.array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/, "a combination key")).min(1).max(50).refine((x) => new Set(x).size === x.length, "a combination is named twice"),
@@ -58,6 +70,8 @@ export const GridFile = z.strictObject({
   /** R1.106 QA-901: what each fact the grid reads asks for, in words, by fact key (a missing answer is named by them when
    *  the release's library field gives no meaning). Labels, not immigration values: Sample wording is labelled so. */
   fact_words: z.record(z.string().regex(/^[a-z][a-z0-9_.]{0,119}$/), said("fact words", 500)).refine((x) => Object.keys(x).length >= 1 && Object.keys(x).length <= 200, "fact_words names 1 to 200 facts").optional(),
+  /** QA-906: each fact's kind of answer, by fact key (above). */
+  fact_types: z.record(z.string().regex(/^[a-z][a-z0-9_.]{0,119}$/), FactType).refine((x) => Object.keys(x).length >= 1 && Object.keys(x).length <= 200, "fact_types names 1 to 200 facts").optional(),
 }).transform((g) => ({ ...g, factors: g.factors.map(({ combine, ...f }): typeof f & { combine?: "SUM" } => (combine === "SUM" ? { ...f, combine } : f)), // AS-1x: ONE_OF is the default, never stored in the hash (typed so readers see combine?: "SUM")
   ...(g.cap_groups ? { cap_groups: [...g.cap_groups].sort((a, b) => a.key.localeCompare(b.key)) } : {}), // breaker minor 6: one order, one hash
   // breaker m4: language rows in one order, so the file's hash is the snapshot's whatever order they came in
@@ -164,16 +178,20 @@ export function gridProblems(g: Grid): string[] {
   });
   // R1.106 QA-901: fact_words names only facts the grid reads (as a person answers them: a lowest-CLB input's four
   // abilities, "with spouse"'s three facts), so no words wait for a fact nothing asks.
-  if (g.fact_words) {
-    const read = new Set<string>();
-    for (const f of g.factors) for (const x of f.facts) {
-      if (x === "grid.with_spouse") for (const k of [WITH_SPOUSE.maritalStatus, WITH_SPOUSE.accompanying, WITH_SPOUSE.spouseStatus]) read.add(k);
-      else if (x.startsWith("grid.lowest_clb.")) for (const k of SKILLS) read.add(`${x.slice("grid.lowest_clb.".length)}.${k}`);
-      else read.add(x);
-    }
-    if (g.factors.some((f) => f.role === "SPOUSE") || (g.cap_groups ?? []).some((c) => c.with_spouse_maximum !== undefined)) for (const k of [WITH_SPOUSE.maritalStatus, WITH_SPOUSE.accompanying, WITH_SPOUSE.spouseStatus]) read.add(k);
-    for (const k of Object.keys(g.fact_words)) if (!read.has(k)) out.push(`fact_words names "${k}", which no factor of the grid reads`);
+  const read = new Set<string>();
+  for (const f of g.factors) for (const x of f.facts) {
+    if (x === "grid.with_spouse") for (const k of [WITH_SPOUSE.maritalStatus, WITH_SPOUSE.accompanying, WITH_SPOUSE.spouseStatus]) read.add(k);
+    else if (x.startsWith("grid.lowest_clb.")) for (const k of SKILLS) read.add(`${x.slice("grid.lowest_clb.".length)}.${k}`);
+    else read.add(x);
   }
+  if (g.factors.some((f) => f.role === "SPOUSE") || (g.cap_groups ?? []).some((c) => c.with_spouse_maximum !== undefined)) for (const k of [WITH_SPOUSE.maritalStatus, WITH_SPOUSE.accompanying, WITH_SPOUSE.spouseStatus]) read.add(k);
+  for (const k of Object.keys(g.fact_words ?? {})) if (!read.has(k)) out.push(`fact_words names "${k}", which no factor of the grid reads`);
+  // QA-906: a fact type names a fact the grid reads, is cited or Sample, and admits every value the grid itself reads.
+  for (const [k, t] of Object.entries(g.fact_types ?? {})) {
+    if (!read.has(k)) out.push(`fact_types names "${k}", which no factor of the grid reads`);
+    cited(`fact_types "${k}"`, t.source_ref);
+  }
+  for (const msg of factTypeProblems(g)) out.push(msg);
   g.language_conversion.forEach((c, i) => {
     const name = `Language conversion row ${i + 1} (${c.test} ${c.skill.toLowerCase()})`;
     cited(name, c.source_ref);
@@ -181,6 +199,24 @@ export function gridProblems(g: Grid): string[] {
     const j = g.language_conversion.findIndex((d, k) => k < i && d.test === c.test && d.skill === c.skill && d.score_min <= c.score_max && c.score_min <= d.score_max);
     if (j >= 0) out.push(`${name} overlaps row ${j + 1} (one score would give two CLB levels)`);
   });
+  return out;
+}
+/** QA-906: a fact type that would refuse a value the grid reads (a band's value, or "with spouse"'s codes) is wrong. */
+function factTypeProblems(g: Grid): string[] {
+  const out: string[] = [], types = g.fact_types ?? {};
+  const fits = (t: FactType, v: unknown) => t.value_type === "yes_no" ? typeof v === "boolean" : t.value_type === "single_choice" ? typeof v === "string" && t.allowed_values!.includes(v) : typeof v === "number";
+  for (const f of g.factors) f.bands.forEach((b, i) => {
+    const s = spansOf(b.when, f.facts);
+    if (typeof s === "string") return;
+    for (const [fact, x] of s) {
+      const t = types[fact]; if (!t) continue;
+      if (x.kind === "range") { if (t.value_type !== "number") out.push(`fact_types "${fact}" is ${t.value_type}, but factor "${f.key}", band ${i + 1} compares it as a number`); continue; }
+      for (const v of x.values) if (!fits(t, v)) out.push(`fact_types "${fact}" does not admit ${JSON.stringify(v)}, which factor "${f.key}", band ${i + 1} reads`);
+    }
+  });
+  const W = WITH_SPOUSE, need: [string, readonly unknown[]][] = [[W.maritalStatus, W.partnered], [W.spouseStatus, W.notCounted]];
+  for (const [fact, codes] of need) { const t = types[fact]; if (t) for (const c of codes) if (!fits(t, c)) out.push(`fact_types "${fact}" does not admit "${String(c)}", which "with spouse" reads`); }
+  if (types[W.accompanying] && types[W.accompanying].value_type !== "yes_no") out.push(`fact_types "${W.accompanying}" is yes_no ("with spouse" reads yes or no)`);
   return out;
 }
 /** The file's content hash (canonical JSON), the same however its keys are ordered. */
@@ -206,6 +242,7 @@ async function writeGrid(tx: Tx, g: Grid, sha: string, by: string) {
   await tx.scoreRuleset.deleteMany({ where: { key: g.key } });
   await tx.scoreRuleset.create({ data: { key: g.key, label: g.label, selectionModel: g.selection_model, passMark: g.pass_mark, maximum: g.maximum, combinationKeys: g.combinations, ...ref(g.source_ref), importSha256: sha, importedBy: by, ...(g.cap_groups ? { capGroups: g.cap_groups as unknown as Prisma.InputJsonValue } : {}),
     ...(g.fact_words ? { factWords: g.fact_words as unknown as Prisma.InputJsonValue } : {}),
+    ...(g.fact_types ? { factTypes: g.fact_types as unknown as Prisma.InputJsonValue } : {}),
     factors: { create: g.factors.map((f, i) => ({ factorKey: f.key, role: f.role, factKeys: f.facts, maximum: f.maximum, position: i, ...ref(f.source_ref), combine: f.combine ?? "ONE_OF", capGroup: f.cap_group ?? null, label: f.label ?? null, bands: { create: f.bands.map((b, j) => ({ condition: b.when as Prisma.InputJsonValue, points: b.points, position: j, ...ref(b.source_ref) })) } })) },
     conversions: { create: g.language_conversion.map((c) => ({ test: c.test, skill: c.skill, scoreMin: c.score_min, scoreMax: c.score_max, clb: c.clb, ...ref(c.source_ref) })) } } });
 }
