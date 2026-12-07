@@ -1391,3 +1391,10 @@ Picked up after the 101. Each item: read the newest Drive requirement snapshot f
 * **L-60-u (runtime, money; Lead to judge):** whether `PUT …/trust/answer` asks for step-up like the set-up. Source: #5693 Q2.
 * **CSW4-hash (runtime, schema check):** CS-W4's M2 exception for `plat_firm_rows_left` also pins a hash of the function body, so a later `CREATE OR REPLACE` is named. Source: #5609 breaker m2.
 
+## Follow-ups named 7 Dec by Lead 50 (to shape: dup check, touch list and Done when before a lane takes one)
+* **R1.54-BSDLG (qa walk, e-signature):** walks-boldsign run 47772380258 stops at BoldSign's signature dialog: `j_54.ts` types the name and clicks Use, and the dialog never closes. First save the dialog's HTML and a screenshot when Use does not close it, read why (P-502), fix that one cause, and fail with the reason if the dialog is still open 5 s after Use. Done when walks-boldsign is green with the run id. Owner: the FO-6ds lane. Source: Lead 49 hand-over, desk 3.
+* **D6-54 (deps):** take Dependabot's aws-cdk-lib bump when a release bundles minimatch 11.0.10 or later (alert #54), and remove the global `glob`/`minimatch` overrides in `studio/package.json` once test-exclude and react-email widen their ranges (`npm ls glob minimatch` no longer shows `overridden`). Source: #5723.
+* **PF11C-DEL (runtime, R1.105):** a firm reaches DELETED only through the closure path, never by a direct update. Source: #5609 review round 6 m2.
+* **L-60-n (screens, money):** a committed browser test of the step-up Cancel and resend on Getting paid, and `trust/question.tsx` uses `GETTING_PAID_HOME` instead of a hard-coded path. Source: #5693 review Nits.
+* **D6-nit (records):** #5723's PR body table: the #45 row's "Was" cell says 10.2.6 only. Source: #5723 fresh review Nit.
+
