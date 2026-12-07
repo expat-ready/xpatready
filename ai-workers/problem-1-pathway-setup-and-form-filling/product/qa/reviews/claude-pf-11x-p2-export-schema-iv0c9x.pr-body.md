@@ -38,7 +38,7 @@ Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (PF-11x, "ev
 Docs read: none (no new library API; node:fs/promises `realpath` and `readFile` are standard library)
 Card unchanged: no; row files added beside the platform and cases cards.
 
-Reviewer: round 1 on 5c3aa5c7fb, the Opus reviewer **Changes 5c3aa5c7fb47d046acdc56c7503cf990f249478e**: 1 Important, 1 Nit, 1 Pre-existing.
+Review round 1 on 5c3aa5c7fb (the Opus reviewer): Changes, on 5c3aa5c7fb47d046acdc56c7503cf990f249478e: 1 Important, 1 Nit, 1 Pre-existing.
 * I1 (a link email's stand-in copy carries the live link token and code): fixed in bea07bb7a3. DemoMessage is left out with its reason, and a fail test seeds one.
 * N1 (a validated copy not held to its case folder): fixed in bea07bb7a3, with a fail test. A filled form lives in `VAR("demo")/outputs` (`fill.ts:85`), not a case folder, so for forms the guard stays the working-files root plus the sha256 match.
 * P1 (with `STUDIO_VAR` outside the repository, a form's stored path stays absolute: `fill-case.ts:422`, `:569`): pre-existing. Such forms are named missing in the README. Follow-up row recommended: `relative(ROOT, r.out)`.
