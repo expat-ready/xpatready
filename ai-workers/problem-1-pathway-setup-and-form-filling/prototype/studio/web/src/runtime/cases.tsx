@@ -34,9 +34,14 @@ import { useQuery } from "@tanstack/react-query";
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { OfficerPeoplePanel } from "./privacy"; // C6.16
 import { RepresentativeReviewLatest, RepresentativeReviewPage } from "./representative-review"; // C8.3
-import { CaseReadinessPill } from "./readiness-figure"; // C7.10
 import { HandOff, handedFrom } from "./hand-off"; // BK-4c
 import { clientCardState } from "./client-card"; // QA-427
+import { CaseOverview } from "./case-overview"; // IR-6
+import { CaseIndex, useJumpOnLoad } from "./case-index"; // IR-6
+import { caseTitle, nearestDue, nextStepOf, urgentStep, peopleLine } from "./case-overview-rules"; // IR-6
+import { useStages } from "./stages"; // IR-6: the program name and the dates of the Overview
+import { useCaseDecisions } from "./case-decision"; // IR-6: a closed case's next step
+import type { MilestoneDeadline } from "../../../contracts/milestones";
 import { CaseAreaNav } from "./clients"; // CS-K1s
 import type { CaseListRow, OpenableRelease } from "../../../contracts/runtime";
 
@@ -381,6 +386,11 @@ function ClientCasesPage() {
 
 // ------------------------------------------------------------------ officer: one case
 
+// IR-6 (S1, review round 1 nit): the client questionnaire card's state in the Overview's line, in words.
+const QUESTIONNAIRE_WORDS: Record<string, string> = { "client-answers": "Questionnaire: the client still owes answers", confirm: "Questionnaire: answered, to confirm",
+  prepare: "Questionnaire: answered and confirmed", "in-review": "Questionnaire: answered", approved: "Questionnaire: answered", submitted: "Questionnaire: closed (submitted)",
+  loading: "Questionnaire: loading", failed: "Questionnaire: could not be read" };
+
 function CasePage() {
   const { id } = useParams();
   const actor = useActorId();
@@ -397,10 +407,13 @@ function CasePage() {
   // same read as Submission to IRCC (one request, shared).
   const clientView = useCaseView(id!, "sqr");
   const prep = useApi<{ filings: { id: string; status: string }[] }>(["runtime", "view", id, "prepare"], isOfficer(actor) ? `/runtime/cases/${id}/prepare` : null, { retry: noRetryOnRefusal });
-  // K13 (break m7): "Answer in the Agent view" (eligibility) lands on the Agent view, not the top of the case page.
+  // K13 (break m7): "Answer in the Agent view" (eligibility) lands on the Agent view, not the top of the case page. IR-6
+  // (BR-6): any section's address (#forms, #agent-view …) lands there once the panels above it have drawn.
   const { hash } = useLocation(), loaded = !!view.data;
   useWhere(view.data ? [{ label: "Cases", to: "/cases" }, { label: caseWords(view.data.case) }] : null); // BK-3: the frame's line names the case
-  React.useEffect(() => { if (loaded && hash === "#agent-view") document.getElementById("agent-view")?.scrollIntoView({ block: "start" }); }, [loaded, hash]);
+  useJumpOnLoad(loaded, hash);
+  // IR-6: the Overview's reads (each already read by a panel lower down: one request each).
+  const stages = useStages(id!), decisions = useCaseDecisions(id!);
   // Review m4: a client who pressed Back after a hand-off returns to their questionnaire with its hand back.
   if (!isOfficer(actor)) { const from = handedFrom(id!); return <Notice title="This page is for the case officer">As a client, open <Link className="text-text-link underline" to={`/cases/${id}/questionnaire${from ? `?from=${encodeURIComponent(from)}` : ""}`}>your Client questionnaire</Link>.</Notice>; }
   if (view.isLoading) return <div className="space-y-3"><Skeleton className="h-8 w-1/3" /><Skeleton className="h-24 w-full" /></div>;
@@ -415,13 +428,22 @@ function CasePage() {
   // QA-417 (P-497; P-72 and P-78 kept): the household's "to confirm" names the people's tabs it sits in, each a link.
   // Re-review m3: each "·" stays with its link (nowrap), and the line breaks at the space between them.
   const confirmTabs = toConfirmByTab(v).filter((t) => t.n > 0);
+  // IR-6 (BR-1, BR-3, BR-4, BR-8): the title in words, the one next step and the nearest date, from the reads above.
+  const clientName = c.client_record?.display_kind === "COMPANY" ? c.client_record.display_name : clientOf(c.people)?.label ?? client?.name ?? null;
+  const stageNow = stages.data?.stages.find((s) => s.id === stages.data?.current);
+  const title = caseTitle({ client: clientName, people: c.people, personClient: c.client_record?.display_kind !== "COMPANY", program: stageNow?.combination ?? null });
+  const govSteps = (stages.data as { milestones?: MilestoneDeadline[] } | undefined)?.milestones ?? [];
+  const due = nearestDue(stageNow?.deadline, govSteps);
+  const closeOutcome = decisions.data?.case.closeOutcome;
+  // Review round 1, nit: the closed case's sentence in words (the outcome itself is in the header's end line).
+  const step = nextStepOf({ closed: c.status === "OPEN" ? null : closeOutcome === "WITHDRAWN" ? "The case is withdrawn." : "The case is closed.", stepDue: urgentStep(govSteps), card: cardState, client: client?.name ?? clientName, toConfirm, round: inReview?.number ?? null });
   return (
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold [overflow-wrap:anywhere]"><span data-case-number-h className="tabular-nums">{c.case_number}</span>{c.reference ? <span className="text-lg font-normal text-text-muted" data-case-own-reference>{c.reference}</span> : null}<CaseStatusPill caseId={c.id} status={c.status} /><CaseAtRiskPill caseId={c.id} open={c.status === "OPEN"} /><ReleasePill c={c} /></h1>
+        {/* Review round 1, I4 (BIC-20): the title's column keeps a reading width, so at 200 % zoom the card wraps under it. */}
+        <div className="min-w-[min(100%,26rem)] flex-1">
+          <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xl font-semibold [overflow-wrap:anywhere]"><span data-case-title>{title}</span><span data-case-number-h className="text-base font-normal tabular-nums text-text-muted">{c.case_number}</span>{c.reference ? <span className="text-base font-normal text-text-muted" data-case-own-reference>{c.reference}</span> : null}<CaseStatusPill caseId={c.id} status={c.status} /><CaseAtRiskPill caseId={c.id} open={c.status === "OPEN"} /><ReleasePill c={c} /></h1>
           <CaseEndLine caseId={c.id} />
-          <div className="mt-1 empty:hidden"><CaseReadinessPill caseId={c.id} /></div>
           {/* BK-3 PR 3 (P-447 (2)): the case names its client and opens their page; the person acting stays the same.
               A24-3 (P-492, CS-8): by the client person's name (one client per case), then a link to the simulated login's cases
               (review m2: it says where it goes; the person acting stays the same). */}
@@ -447,31 +469,45 @@ function CasePage() {
             : cardState === "failed" ? <div className="mt-1.5 text-[13px]" data-client-card="failed"><p className="text-text-muted">Where the case stands for {client.name} could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}>Try again</Button></div>
             : cardState === "submitted" ? <p className="mt-1.5 text-[13px] text-text-muted" data-client-card="submitted">Submitted to IRCC. Nothing more is asked of {client.name} on this case.</p>
             : cardState === "in-review" && inReview ? <p className="mt-1.5 text-[13px] text-text-muted" data-client-card="in-review">{client.name} answers on their phone, for everyone travelling. Round {inReview.number} is with the representative of record now.</p>
-            : cardState === "client-answers" ? <div data-client-card="client-answers"><HandOff className="mt-1.5" {...handToClient} next={<>{client.name} answers on their phone, for everyone travelling.</>} /></div>
+            : cardState === "client-answers" ? <div data-client-card="client-answers"><HandOff className="mt-1.5" {...handToClient} line={<>{client.name} answers on their phone, for everyone travelling.</>} /></div>
             : <div data-client-card={cardState}>
                 <HandOff className="mt-1.5" {...handToClient} line={<>{client.name} has answered every part and can still check the answers.</>} />
-                <p className="mt-1.5 text-[13px]" data-client-card-next>Next: {cardState === "approved" ? <><a href="#readiness-h" className="font-medium text-text-link underline">Ready to file</a>, then Record the submission</> : cardState === "confirm" ? <><a href="#agent-view" className="font-medium text-text-link underline">confirm the answers</a> ({toConfirm} to confirm, in the Agent view)</> : "prepare the forms and send them for review"}.</p>
               </div>}
         </div>
       </div>
-      {/* CS-NT1 part 4 (R1.76): notes and the case timeline, directly under the case header (ruling 3 on #3694). */}
-      <CaseNotesPanel caseId={c.id} />
-      <StageStrip caseId={c.id} />
-      {/* CS-DL3 part 2 (R1.74, QA-591): IRCC's steps with the due date on its letter, under the stage deadline. */}
-      <GovernmentSteps caseId={c.id} />
+      {/* IR-6 (S1, BR-2 to BR-4, BR-7, BR-8): the Overview first, then the sticky index; every panel below keeps its ids
+          and hooks (BR-5) and only moves into the index's order. The client card's "Next:" line is the Overview's Next step
+          now (one "Next" on the page, BR-3). */}
+      <CaseOverview caseId={c.id} people={peopleLine(c.people)} step={step} onRetry={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}
+        due={due} dueLoading={stages.isLoading} dueFailed={stages.isError} onDueRetry={() => void stages.refetch()}
+        questionnaire={<span data-overview-questionnaire={cardState}>{QUESTIONNAIRE_WORDS[cardState] ?? ""}</span>} />
+      <CaseIndex />
       <ReleaseNotice caseId={c.id} />
-      {/* C6.13 (B135): people with their filings, Make principal, Remove filing and Add filing back. */}
-      <PeopleAndFilings caseId={c.id} people={c.people} canAdd={c.can_add ?? []} onAdd={setAdding} roleOf={roleOf} nameOf={nameOf} />
-      {/* C6.19: a returning client's confirmed facts from an earlier case, re-confirmed before use. */}
-      <EarlierFactsCard caseId={c.id} />
-      <DocumentsPanel caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} nameOf={nameOf} />
-      <EligibilityCard caseId={c.id} people={c.people} />
-      <ItemChannels caseId={c.id} />
-      <FormsPanel caseId={c.id} />
-      <FindingsPanel caseId={c.id} people={c.people} openLink={`/cases/${c.id}/review`} />
-      <SubmissionPanel caseId={c.id} />
-      <TasksPanel record={{ type: "case", id: c.id }} />{/* PF-29f part p5 (BR-9) */}
-      <CaseDecisionPanel caseId={c.id} />
+      {/* C6.13 (B135): people with their filings, Make principal, Remove filing and Add filing back. C6.19: a returning
+          client's confirmed facts from an earlier case, re-confirmed before use. */}
+      <div className="space-y-5" data-case-section="people">
+        <PeopleAndFilings caseId={c.id} people={c.people} canAdd={c.can_add ?? []} onAdd={setAdding} roleOf={roleOf} nameOf={nameOf} />
+        <EarlierFactsCard caseId={c.id} />
+      </div>
+      <div id="documents" tabIndex={-1} className="space-y-5 outline-none" data-case-section="documents">
+        <DocumentsPanel caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} nameOf={nameOf} />
+        <ItemChannels caseId={c.id} />
+        <EligibilityCard caseId={c.id} people={c.people} />
+      </div>
+      <div id="forms" tabIndex={-1} className="space-y-5 outline-none" data-case-section="forms"><FormsPanel caseId={c.id} /></div>
+      <div id="review" tabIndex={-1} className="space-y-5 outline-none" data-case-section="review"><FindingsPanel caseId={c.id} people={c.people} openLink={`/cases/${c.id}/review`} /></div>
+      <div id="submission" tabIndex={-1} className="space-y-5 outline-none" data-case-section="submission">
+        <SubmissionPanel caseId={c.id} />
+        <TasksPanel record={{ type: "case", id: c.id }} />{/* PF-29f part p5 (BR-9) */}
+        <CaseDecisionPanel caseId={c.id} />
+      </div>
+      {/* C6.17 stages; CS-DL3 part 2 (R1.74, QA-591): IRCC's steps with the due date on its letter, under the stage deadline. */}
+      <div id="steps" tabIndex={-1} className="space-y-5 outline-none" data-case-section="steps">
+        <StageStrip caseId={c.id} />
+        <GovernmentSteps caseId={c.id} />
+      </div>
+      {/* CS-NT1 part 4 (R1.76): notes and the case timeline; IR-6 (BR-7): behind the index's Notes, summarised in Overview. */}
+      <div data-case-section="notes"><CaseNotesPanel caseId={c.id} /></div>
       {/* C6.16: who answers for each person and their own links, next to the Agent view where their answers are (placed
           below the case panels so its late load never moves them: check_c69_page_browser's focus check). */}
       <OfficerPeoplePanel caseId={c.id} />

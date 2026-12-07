@@ -249,8 +249,12 @@ const putBack = () => { for (const [role, key] of removed.splice(0)) sql(`insert
       const p = await ctx.newPage();
       await p.goto(BASE); await p.evaluate(() => localStorage.setItem("xr-actor", "user-O"));
       await p.goto(`${BASE}/cases/${A}`);
+      await p.locator("[data-applicant-tip]").first().waitFor({ timeout: 60000 });
+      // IR-6 moved the notes panel to the page's end, so at 900 px high the tips may be above the fold: shorten the window
+      // until the first one is below it (the scroll on focus is what this round tests).
       const tip = p.locator("[data-applicant-tip]").first();
-      await tip.waitFor({ timeout: 60000 });
+      const top = await tip.evaluate((e) => e.getBoundingClientRect().top);
+      if (top <= 900) await p.setViewportSize({ width: 1440, height: Math.max(320, Math.floor(top) - 80) });
       const below = await tip.evaluate((e) => e.getBoundingClientRect().top > window.innerHeight);
       await tip.focus();
       const shown = await p.getByRole("tooltip").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
