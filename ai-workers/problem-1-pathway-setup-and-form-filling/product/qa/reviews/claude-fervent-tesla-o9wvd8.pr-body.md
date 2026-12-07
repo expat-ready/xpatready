@@ -22,8 +22,11 @@ What could break: focus after an action chosen from a line's own menu still retu
 Mutation: QA-866 guard removed from the upload's hand-back (follow: backIfHere → back in checklist.tsx) -> tests/check_qa866_upload_menu_focus.ts F1 fails
 
 ## Checks and results
-* `check_qa866_upload_menu_focus.ts` on fresh isolated copies: without the fix 4/6 (F1 FAIL `{"open":false,"expanded":"false","active":"Actions for Passport or travel document for Sample Client A"}`); with the fix 6/6, exit 0.
-* j_70 recorded walks locally, without the fix: 29/29, then 21/29 (CS-D7 W2 "the line's menu has no \"Document flags…\" (menu: )"). With the fix: RESULTS_PENDING.
+* `check_qa866_upload_menu_focus.ts` on fresh isolated copies, head 066e5633f: with the fix 6/6, exit 0; with the upload's guard removed 4/6, exit 1 (F1 FAIL `{"open":false,"expanded":"false","active":"Actions for Passport or travel document for Sample Client A"}`). Same on ae55956fd.
+* j_70 recorded walks locally, without the fix: 29/29, then 21/29 (CS-D7 W2 "the line's menu has no \"Document flags…\" (menu: )"). With the fix (ae55956fd): 29/29, 29/29, 29/29, each exit 0. On the head 066e5633f: HEAD_WALKS.
+* The Documents panel's own browser suites on fresh copies: `check_csd5_preview_browser.ts` 54/54 exit 0, `check_csd6_reads_browser.ts` 19/19 exit 0. `run-suites.sh --changed` selects every browser suite (`checklist.tsx` is in the shell around every page), so the rest is left to the PR's GitHub check, as `/next` §4 says.
+* `node product/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main` exit 0 (413 = 413).
+* j_70 on walks (GitHub): not run from this lane. A cloud lane cannot start a workflow (403). Request on the PR: `/run` the walks for j_70 once it is open, or the next nightly.
 * `tsc -p web/tsconfig.json --noEmit`: exit 0. eslint on `checklist.tsx`: the same 4 findings as on main (report-only, pre-existing); the new check: none.
 
 Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md (QA-866, j_70, "line menu", backIfHere), open PRs (none on j_70 or the Documents panel), main's code (`checklist.tsx` hand-back) and qa/BUGS.md (QA-866 only); none.
@@ -34,12 +37,21 @@ On the demo: Cases › a case › Documents. Upload a file on one line, then at 
 Cost: US$0 (live AI off, no paid call, no priced button). Context share: about 45%.
 
 ## The 401 in QA-866's first report
-qa's local run on 5 Dec also saw a second upload's PATCH refused 401 after a `session/local` sign-in. In none of my runs did the second upload fail: 3 runs of the check plus RUNS_PENDING j_70 walks. The only `session/local` call in j_70 after the start is W6's own Owner sign-in, at the end. Recommendation: close the 401 part as not reproduced, and reopen it if a walk shows it again.
+qa's local run on 5 Dec also saw a second upload's PATCH refused 401 after a `session/local` sign-in. In none of my runs did the second upload fail: the check's runs (4) plus 8 recorded j_70 walks. The only `session/local` call in j_70 after the start is W6's own Owner sign-in, at the end. Recommendation: close the 401 part as not reproduced, and reopen it if a walk shows it again.
+
+## Reviews
+* Round 1 (Opus, fresh context, `claude-fervent-tesla-o9wvd8.review-r1.md`) on ae55956fd: Changes. I1 (the check's waits could hang or swallow a failure) was fixed in 066e5633f: each wait now has a named 30 s limit and the `.catch` after the click is gone. N1: the mutation line now names only the upload's hand-back, and the check's header says no step holds a request. N2: the dead `isConnected` clause was dropped in 066e5633f.
+* Round 2 (diff only since ae55956fd, `review-r2.md`) on 066e5633f: Approve, 0 Important.
+* Later commits on this branch change only this body file and the review files.
 
 ## Questions for the tech lead
-None.
+1. Round 1 found the same kind of focus move in three places this row does not touch (Pre-existing). Recommendation: one runtime row for all three, Minor.
+   * P1: after a 401 in the middle of an upload, the sign-in card takes focus out of another line's open menu (`checklist.tsx` `focusCard`).
+   * P2: the sign-in hand-back runs in every line that asked.
+   * P3: the fee receipt upload's hand-back (`submission.tsx:166`).
+2. j_70 on walks: please start the walks run (or let the nightly count) once this PR is open; this lane cannot start a workflow.
 
-Reviewer: REVIEW_PENDING
+Reviewer: Approve 066e5633f66560395cb8a3f2f7f567d9a58bcba3
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
