@@ -5490,13 +5490,14 @@
   "person.marital_status": {
    "value_type": "single_choice",
    "allowed_values": [
-    "never_married",
+    "single",
     "married",
     "common_law",
-    "separated",
+    "legally_separated",
     "divorced",
     "widowed",
-    "annulled"
+    "annulled_marriage",
+    "unknown"
    ],
    "source_ref": "Sample"
   },

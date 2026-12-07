@@ -8,7 +8,7 @@ import { Button, Field, Input, Notice, Panel, Pill, Select, Textarea } from "@/c
 import { useToast } from "@/lib/api";
 import { staffApi, StaffApiError } from "@/modules/platform/session";
 import { useLock } from "../sales/prospect-actions";
-import { base, choiceWords, Fact, factFieldId, Facts, isSample, numberWords, Releases, ROLE_WORDS, type Role } from "./contract";
+import { base, choiceWords, Fact, factFieldId, Facts, isSample, numberWords, Releases, ROLE_WORDS, storedReadable, unreadableWords, type Role } from "./contract";
 
 export const NO_PROGRAM = "Choose at least one program.";
 const keyOf = (f: { role: string; key: string }) => `${f.role}|${f.key}`;
@@ -152,13 +152,15 @@ export function RunSheet({ personId, prospectId, name, opening, onOpenChange, ra
 }
 
 function FactField({ f, askedBy, value, typed, error, onChange }: { f: Fact; askedBy: string[]; value: string; typed: boolean; error: string | null; onChange: (v: string, unreadable?: boolean) => void }) {
-  const bad = !!error;
+  // Review round 1 (Important 1): a stored answer the scoring cannot read is named at its field until it is answered again.
+  const unreadable = !typed && f.answered && !storedReadable(f);
+  const bad = !!error || unreadable;
   const id = factFieldId(f.role, f.key), note = `${id}-note`;
   const sample = isSample(f.wording);
   const control = f.value_type === "yes_no" ? (
-    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={note}><option value="">Not answered</option><option value="yes">Yes</option><option value="no">No</option>{value && value !== "yes" && value !== "no" ? <option value={value}>{value} (as stored)</option> : null}</Select>
+    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={bad || undefined} aria-describedby={note}><option value="">Not answered</option><option value="yes">Yes</option><option value="no">No</option>{value && value !== "yes" && value !== "no" ? <option value={value}>{value} (as stored)</option> : null}</Select>
   ) : f.value_type === "single_choice" && f.allowed_values?.length ? (
-    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={note}><option value="">Not answered</option>{f.allowed_values.map((v) => <option key={v} value={v}>{choiceWords(v)}</option>)}{value && !f.allowed_values.includes(value) ? <option value={value}>{value} (as stored)</option> : null}</Select>
+    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={bad || undefined} aria-describedby={note}><option value="">Not answered</option>{f.allowed_values.map((v) => <option key={v} value={v}>{choiceWords(v)}</option>)}{value && !f.allowed_values.includes(value) ? <option value={value}>{value} (as stored)</option> : null}</Select>
   ) : (
     <Input id={id} type={f.value_type === "number" ? "number" : "text"} inputMode={f.value_type === "number" ? (f.whole ? "numeric" : "decimal") : undefined} maxLength={500} value={value}
       {...(f.value_type === "number" ? { step: f.whole ? 1 : "any", min: f.min, max: f.max } : {})} onChange={(e) => onChange(e.target.value, e.target.validity.badInput)} onInput={(e) => { if (!e.currentTarget.validity.badInput && bad) onChange(e.currentTarget.value, false); }} aria-invalid={bad || undefined} aria-describedby={note} className="max-w-xs" />
@@ -167,7 +169,8 @@ function FactField({ f, askedBy, value, typed, error, onChange }: { f: Fact; ask
     <div className="flex flex-col gap-1.5" data-fact={f.key}>
       <label htmlFor={id} className="text-xs font-medium text-text [overflow-wrap:anywhere]">{f.wording}{sample ? <> <Pill>Sample</Pill></> : null}</label>
       {control}
-      {bad ? <p id={note} role="alert" className="text-xs text-text-danger" data-fact-error>{error}</p>
+      {error ? <p id={note} role="alert" className="text-xs text-text-danger" data-fact-error>{error}</p>
+        : unreadable ? <p id={note} className="text-xs text-text-danger" data-fact-error data-fact-unreadable>{unreadableWords(f.value)}</p>
         : <p id={note} className="text-xs text-text-muted">{typed ? (value.trim() ? "Saved when you run." : f.answered ? "Cleared when you run: shown as missing, never as no." : "Not answered: shown as missing, never as no.")
           : f.answered ? (f.from_merged_record ? "Answered on a record merged into this one." : "Answered.") : "Not answered yet: an empty answer is shown as missing, never as no."}{askedBy.length ? ` Asked for: ${askedBy.join("; ")}.` : ""}</p>}
     </div>

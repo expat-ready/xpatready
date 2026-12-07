@@ -78,7 +78,8 @@ for (const name of ["express-entry-fsw.json", "express-entry-crs.json"]) {
   ok(`T2 ${name}: no import problem`, gridProblems(g).length === 0, gridProblems(g));
   const age = g.fact_types?.["person.age_years"], ms = g.fact_types?.["person.marital_status"];
   ok(`T2 ${name}: age is a whole number from 0 to 120`, age?.value_type === "number" && age.whole === true && age.min === 0 && age.max === 120, age);
-  ok(`T2 ${name}: marital status is one of the grid's list, "with spouse"'s codes among them`, ms?.value_type === "single_choice" && WITH_SPOUSE.partnered.every((c) => ms.allowed_values?.includes(c)) && !!ms.allowed_values?.includes("never_married"), ms);
+  ok(`T2 ${name}: marital status is one of the grid's list, "with spouse"'s codes among them`, ms?.value_type === "single_choice" && WITH_SPOUSE.partnered.every((c) => ms.allowed_values?.includes(c)) && !!ms.allowed_values?.includes("single"), ms);
+  ok(`T2 ${name}: marital status uses the library's own codes (the IMM form's list; review round 1 Important 2)`, JSON.stringify(ms?.allowed_values) === JSON.stringify(["single", "married", "common_law", "legally_separated", "divorced", "widowed", "annulled_marriage", "unknown"]), ms?.allowed_values);
   const notSample = Object.entries(g.fact_types ?? {}).filter(([, t]) => t.source_ref !== "Sample").map(([k]) => k);
   ok(`T2 ${name}: every fact type is labelled Sample (a sanity range or the grid's own codes, not an official value)`, notSample.length === 0, notSample);
 }

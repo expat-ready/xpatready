@@ -394,7 +394,10 @@ FACT_TYPES = {
     **{f"person.{k}_years": WHOLE(0, 60) for k in ("skilled_work", "canadian_work", "foreign_work", "canadian_study")},
     **{f"person.{k}": YES_NO for k in ("accompanying", "arranged_employment", "certificate_of_qualification", "french_nclc_7_all_four", "provincial_nomination",
                                        "relative_in_canada", "sibling_in_canada", "studied_in_canada_2_years", "worked_in_canada_1_year")},
-    "person.marital_status": CHOICE("never_married", "married", "common_law", "separated", "divorced", "widowed", "annulled"),
+    # Review round 1 (Important 2): the library's own codes for this fact (the IMM form's list, linked to every
+    # combination by api/src/features/checkpoint/combination/110-marital-list.ts), so the Assess sheet and the forms
+    # keep one code per answer; "with spouse" reads married and common_law.
+    "person.marital_status": CHOICE("single", "married", "common_law", "legally_separated", "divorced", "widowed", "annulled_marriage", "unknown"),
     "person.canadian_status": CHOICE("foreign_national", "temporary_resident", "permanent_resident", "citizen"),
     "person.education_level": CHOICE("less_than_secondary", "secondary", "one_year", "two_year", "bachelors", "two_or_more", "masters", "professional", "doctoral"),
     "person.high_wage_experience_tier": CHOICE("none", "x1_3", "x1_5", "x2"),

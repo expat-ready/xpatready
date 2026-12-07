@@ -77,3 +77,16 @@ export function numberWords(f: { whole?: boolean; min?: number; max?: number }):
 }
 /** QA-906: a list's code in words ("never_married" → "Never married"); the code stays the value kept. */
 export const choiceWords = (code: string) => code.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+/** QA-906 review round 1 (Important 1): whether a stored answer is of the kind its grid-typed fact takes (as the server's
+ *  check at input and the scoring read it). An answer stored before the check ("abc" as age) is not: the scoring reads it
+ *  as missing, so the sheet says so at the field instead of "Answered.". */
+export function storedReadable(f: { checked?: boolean; value_type: string | null; allowed_values: string[] | null; whole?: boolean; min?: number; max?: number; value: unknown }): boolean {
+  const v = f.value;
+  if (!f.checked || v === null || v === undefined || v === "") return true;
+  if (f.value_type === "yes_no") return typeof v === "boolean";
+  if (f.value_type === "single_choice" && f.allowed_values?.length) return typeof v === "string" && f.allowed_values.includes(v);
+  if (f.value_type !== "number") return true;
+  return typeof v === "number" && Number.isFinite(v) && (!f.whole || Number.isInteger(v)) && (f.min === undefined || v >= f.min) && (f.max === undefined || v <= f.max);
+}
+/** The note under a field whose stored answer cannot be read. */
+export const unreadableWords = (v: unknown) => `The stored answer “${String(typeof v === "string" ? v : JSON.stringify(v)).slice(0, 60)}” cannot be read: answer again. Until then it is shown as missing.`;
