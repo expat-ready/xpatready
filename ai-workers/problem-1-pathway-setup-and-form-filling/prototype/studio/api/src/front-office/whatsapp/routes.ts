@@ -11,7 +11,8 @@ import { firmScope, notInFirm, withFirm } from "../../platform/firm-scope.ts";
 import { PermissionKeys, staffOf, type StaffContext } from "../../platform/identity/keys.ts";
 import { treeOf } from "../activity/adapter.ts";
 import { livePersonId } from "../duplicates/merge/follow.ts";
-import { WHATSAPP_HOOK_PATH, WhatsAppHook } from "./webhook.ts";
+import { parseInput } from "../../platform/http/input.ts";
+import { WaHandshakeQuery, WHATSAPP_HOOK_PATH, WhatsAppHook } from "./webhook.ts";
 
 export const WHATSAPP_MESSAGES_SHOWN = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -24,7 +25,7 @@ export class WhatsAppHookController {
   constructor(@Inject(WhatsAppHook) private readonly hook: WhatsAppHook) {}
 
   @OpenRead("Meta's subscription check: answers its challenge only for our verify token") @Get() @HttpCode(200)
-  handshake(@Query() q: Record<string, unknown>) { return this.hook.handshake(q ?? {}); }
+  handshake(@Query() q: unknown) { return this.hook.handshake(parseInput(WaHandshakeQuery, q ?? {})); }   // PF-28: strict, an unknown field 422 (review I1)
 
   @Post() @HttpCode(200)
   receive(@Req() r: { body?: unknown }, @Headers("x-hub-signature-256") signature?: string) { return this.hook.receive(r.body, signature); }

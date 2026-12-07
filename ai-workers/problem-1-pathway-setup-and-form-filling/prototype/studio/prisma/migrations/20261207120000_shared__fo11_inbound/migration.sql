@@ -8,7 +8,8 @@
 --   * Insert-only (a trigger refuses update, delete and truncate; the app's data role loses those grants), with the one
 --     narrow exception every front-office message table has: the person's claimed erasure turns body into 'Erased.'
 --     (fo_compliance_erasure_names asks the claim, its time and the firm); from_e164 stays, as msg_outbox keeps the address
---     a message went to.
+--     a message went to. An unmatched row (no person) is opened the same way by the claimed erasure of a person of the
+--     firm who has that number now (breaker M1 on d93f32f4): the eraser clears it before it clears the person's phone.
 --   * PF-12's wall: a forced policy naming the session's firm and the firm-first gate; trigger functions run as
 --     xr_wall_reader (tests/check_pf12_walls.ts).
 -- New, empty table: no data statement runs. Rollback: rollback.sql in this folder.
@@ -38,10 +39,11 @@ CREATE INDEX "fo_wa_message_firm_id_from_e164_idx" ON "fo_wa_message"("firm_id",
 -- CreateIndex
 CREATE UNIQUE INDEX "fo_wa_message_firm_id_wamid_key" ON "fo_wa_message"("firm_id", "wamid");
 
--- Rules Prisma cannot say. Meta's ids are printable ASCII without spaces; a WhatsApp text is at most 4096 characters.
+-- Rules Prisma cannot say. Meta's ids are printable ASCII without spaces; a received text is kept up to 65536 characters
+-- (a bound, not Meta's send limit: a person's message is never refused for its length, breaker M2 on d93f32f4).
 ALTER TABLE "fo_wa_message" ADD CONSTRAINT "fo_wa_message_shape" CHECK (
   "wamid" ~ '^[\x21-\x7e]{1,200}$' AND "phone_number_id" ~ '^[0-9]{1,30}$' AND "from_e164" ~ '^\+[1-9][0-9]{6,14}$'
-  AND "kind" ~ '^[a-z_]{1,30}$' AND ("body" IS NULL OR char_length("body") BETWEEN 1 AND 4096));
+  AND "kind" ~ '^[a-z_]{1,30}$' AND ("body" IS NULL OR char_length("body") BETWEEN 1 AND 65536));
 
 -- The person, when named, is the firm's own fo_person, not merged away; the time is the database's. Only for the real
 -- table, in the session's own firm.
@@ -61,11 +63,15 @@ BEGIN
 END $fn$;
 CREATE TRIGGER "fo_wa_message_person" BEFORE INSERT ON "fo_wa_message" FOR EACH ROW EXECUTE FUNCTION fo_wa_message_ok();
 
--- Insert-only, but for the claimed erasure's one change: body becomes 'Erased.', nothing else.
+-- Insert-only, but for the claimed erasure's one change: body becomes 'Erased.', nothing else (a matched row: its person's
+-- claim; an unmatched row: the claim of a person of the firm with that number).
 CREATE FUNCTION fo_wa_message_kept() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
   IF TG_OP = 'UPDATE' THEN
-    IF NEW."body" = 'Erased.' AND OLD."person_id" IS NOT NULL AND fo_compliance_erasure_names(OLD."firm_id", OLD."person_id")
+    IF NEW."body" = 'Erased.' AND (
+         (OLD."person_id" IS NOT NULL AND fo_compliance_erasure_names(OLD."firm_id", OLD."person_id"))
+         OR (OLD."person_id" IS NULL AND EXISTS (SELECT 1 FROM "fo_person" p WHERE p."firm_id" = OLD."firm_id" AND p."phone_e164" = OLD."from_e164"
+                                                  AND fo_compliance_erasure_names(OLD."firm_id", p."id"))))
        AND (NEW."id", NEW."firm_id", NEW."person_id", NEW."wamid", NEW."phone_number_id", NEW."from_e164", NEW."kind", NEW."sent_at", NEW."created_at")
            IS NOT DISTINCT FROM (OLD."id", OLD."firm_id", OLD."person_id", OLD."wamid", OLD."phone_number_id", OLD."from_e164", OLD."kind", OLD."sent_at", OLD."created_at") THEN
       RETURN NEW;

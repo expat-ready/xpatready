@@ -19,7 +19,7 @@
 // A failure rolls its change back and answers 500, so Meta retries; what was stored stays stored once. CASL reading of the
 // STOP word: Unconfirmed, no counsel.
 import { HttpException } from "@nestjs/common";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import type { AuditPort } from "../../../../ports/audit.ts";
@@ -44,22 +44,26 @@ export function fixedConnections(entries: Record<string, string> = {}): WaConnec
 }
 
 export class WaSignatureError extends Error { constructor() { super("the X-Hub-Signature-256 header does not match this body"); this.name = "WaSignatureError"; } }
-/** Meta's webhook signature: `sha256=` and the hex HMAC-SHA256 of the exact raw body under the app secret. Throws
- *  WaSignatureError unless it matches (compared in constant time). */
-export function verifyMetaSignature(rawBody: string, header: string | undefined, appSecret: string): void {
+/** Meta's webhook signature: `sha256=` and the hex HMAC-SHA256 of the exact raw bytes under the app secret (a string is
+ *  its UTF-8 bytes; the door passes the bytes it received, never a decoded copy: breaker m5). Throws WaSignatureError
+ *  unless it matches (compared in constant time). */
+export function verifyMetaSignature(rawBody: Buffer | string, header: string | undefined, appSecret: string): void {
   const m = /^sha256=([0-9a-f]{64})$/i.exec(typeof header === "string" ? header.trim() : "");
   if (!m || !appSecret) throw new WaSignatureError();
-  const want = createHmac("sha256", appSecret).update(rawBody, "utf8").digest();
+  const want = createHmac("sha256", appSecret).update(typeof rawBody === "string" ? Buffer.from(rawBody, "utf8") : rawBody).digest();
   const got = Buffer.from(m[1].toLowerCase(), "hex");
   if (got.length !== want.length || !timingSafeEqual(got, want)) throw new WaSignatureError();
 }
 /** The header Meta would send for this body (suites sign recorded payloads with it). */
-export const signMeta = (rawBody: string, appSecret: string) => `sha256=${createHmac("sha256", appSecret).update(rawBody, "utf8").digest("hex")}`;
+export const signMeta = (rawBody: Buffer | string, appSecret: string) => `sha256=${createHmac("sha256", appSecret).update(typeof rawBody === "string" ? Buffer.from(rawBody, "utf8") : rawBody).digest("hex")}`;
 
 const Digits = z.string().regex(/^[0-9]{1,30}$/);
-const Seconds = z.string().regex(/^[0-9]{1,12}$/).transform((s) => new Date(Number(s) * 1000));
-const Wamid = z.string().regex(/^[\x21-\x7e]{1,200}$/);
-const Words = z.string().max(4096);
+// Breaker M2 on d93f32f4: Meta's time as text or a number; a received text up to 65536 characters (never Meta's send
+// limit), its NUL characters dropped (PostgreSQL stores none: breaker M3); a wamid up to 180, so `<wamid>:<status>` is
+// never cut (breaker m6).
+const Seconds = z.union([z.string().regex(/^[0-9]{1,12}$/), z.number().int().min(0).max(999_999_999_999)]).transform((s) => new Date(Number(s) * 1000));
+const Wamid = z.string().regex(/^[\x21-\x7e]{1,180}$/);
+const Words = z.string().max(65536).transform((t) => t.split("\u0000").join(""));
 /** One inbound message (Meta's `messages[]` item). Not strict: Meta adds fields and types; the signature proves who sent it. */
 const InMessage = z.object({
   from: Digits, id: Wamid, timestamp: Seconds, type: z.string().regex(/^[a-z_]{1,30}$/),
@@ -69,15 +73,16 @@ const InMessage = z.object({
 });
 const InStatus = z.object({
   id: Wamid, status: z.string().max(30), timestamp: Seconds,
-  errors: z.array(z.object({ code: z.union([z.number(), z.string()]).optional() })).max(10).optional(),
+  errors: z.array(z.object({ code: z.unknown().optional() })).max(10).optional(),
 });
 const Change = z.object({
   field: z.string().max(60),
   value: z.object({
     messaging_product: z.string().max(30).optional(),
     metadata: z.object({ phone_number_id: Digits }).optional(),
-    messages: z.array(InMessage).max(100).optional(),
-    statuses: z.array(InStatus).max(100).optional(),
+    // Each item is read on its own (below): one item our schema refuses is skipped, never the whole delivery (breaker M2).
+    messages: z.array(z.unknown()).max(100).optional(),
+    statuses: z.array(z.unknown()).max(100).optional(),
   }),
 });
 /** Meta's envelope: `{ object: "whatsapp_business_account", entry: [{ id, changes: [...] }] }`. */
@@ -101,17 +106,28 @@ export type WhatsAppHookPorts = {
   /** The subscription handshake's verify token (PLATFORM_WHATSAPP_VERIFY_TOKEN); null: the handshake is refused. */
   verifyToken: string | null;
 };
-export type HookAnswer = { received: true; messages: number; repeated: number; stops: number; statuses: Partial<Record<WaStatusResult, number>>; unmatchedNumbers: number };
+export type HookAnswer = { received: true; messages: number; repeated: number; stops: number; statuses: Partial<Record<WaStatusResult, number>>; unmatchedNumbers: number; skipped: number };
+/** The handshake's query (PF-28, review I1): strict, so an unknown field is 422; each field optional, so a missing one
+ *  is the handshake's own 403, never a schema error. */
+export const WaHandshakeQuery = z.object({
+  "hub.mode": z.string().max(40).optional(), "hub.verify_token": z.string().max(256).optional(), "hub.challenge": z.string().max(200).optional(),
+}).strict();
+export type WaHandshake = z.infer<typeof WaHandshakeQuery>;
+
+/** A status's error code as text: a number or a short code only, anything else none. */
+const codeOf = (c: unknown) => (typeof c === "number" || typeof c === "string" ? String(c).slice(0, 40) : null);
 
 export class WhatsAppHook {
   constructor(private readonly db: PrismaClient, private readonly ports: WhatsAppHookPorts) {}
 
   /** GET /api/hooks/whatsapp?hub.mode=subscribe&hub.verify_token=…&hub.challenge=…: Meta's subscription check. Answers
    *  the challenge only for our verify token; anything else is 403. */
-  handshake(q: Record<string, unknown>): string {
-    const expected = this.ports.verifyToken, given = typeof q["hub.verify_token"] === "string" ? q["hub.verify_token"] : "";
-    const challenge = typeof q["hub.challenge"] === "string" && /^[A-Za-z0-9_-]{1,200}$/.test(q["hub.challenge"]) ? q["hub.challenge"] : null;
-    const same = !!expected && given.length === expected.length && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+  handshake(q: WaHandshake): string {
+    const expected = this.ports.verifyToken, given = q["hub.verify_token"] ?? "";
+    const challenge = q["hub.challenge"] !== undefined && /^[A-Za-z0-9_-]{1,200}$/.test(q["hub.challenge"]) ? q["hub.challenge"] : null;
+    // Compared as SHA-256 digests (always 32 bytes): no length reached, no RangeError on a multi-byte token (breaker m4).
+    const digest = (t: string) => createHash("sha256").update(t, "utf8").digest();
+    const same = !!expected && timingSafeEqual(digest(given), digest(expected));
     if (q["hub.mode"] !== "subscribe" || !same || !challenge) throw problem(403, "NOT_SUBSCRIBED", "Not subscribed", "This is not our webhook's verify token.");
     return challenge;
   }
@@ -119,27 +135,34 @@ export class WhatsAppHook {
   /** POST /api/hooks/whatsapp: the raw body and its X-Hub-Signature-256 header. */
   async receive(raw: unknown, signature: string | undefined): Promise<HookAnswer> {
     if (!this.ports.appSecret) { logPort.warn("whatsapp_webhook_not_set_up", {}); throw problem(503, "WHATSAPP_NOT_SET_UP", "WhatsApp is not set up here", "This server does not take WhatsApp events."); }
-    const body = Buffer.isBuffer(raw) ? raw.toString("utf8") : typeof raw === "string" ? raw : null;
-    if (body === null || body.length === 0) throw problem(400, "SIGNATURE", "Not signed", "A WhatsApp event needs its raw body and its X-Hub-Signature-256 header.");
-    try { verifyMetaSignature(body, signature, this.ports.appSecret); } catch { throw problem(400, "SIGNATURE", "Not signed", "The X-Hub-Signature-256 header does not match this body."); }
+    const bytes = Buffer.isBuffer(raw) ? raw : typeof raw === "string" ? Buffer.from(raw, "utf8") : null;
+    if (bytes === null || bytes.length === 0) throw problem(400, "SIGNATURE", "Not signed", "A WhatsApp event needs its raw body and its X-Hub-Signature-256 header.");
+    try { verifyMetaSignature(bytes, signature, this.ports.appSecret); } catch { throw problem(400, "SIGNATURE", "Not signed", "The X-Hub-Signature-256 header does not match this body."); }
     let json: unknown;
-    try { json = JSON.parse(body); } catch { throw problem(400, "NOT_AN_EVENT", "Not an event", "The body is not a WhatsApp event."); }
+    try { json = JSON.parse(bytes.toString("utf8")); } catch { throw problem(400, "NOT_AN_EVENT", "Not an event", "The body is not a WhatsApp event."); }
     const env = parseInput(WaEnvelope, json);   // after the signature: nothing is read as ours before Meta signed it
-    const out: HookAnswer = { received: true, messages: 0, repeated: 0, stops: 0, statuses: {}, unmatchedNumbers: 0 };
+    const out: HookAnswer = { received: true, messages: 0, repeated: 0, stops: 0, statuses: {}, unmatchedNumbers: 0, skipped: 0 };
     for (const e of env.entry) for (const c of e.changes) {
       const v = c.value, number = v.metadata?.phone_number_id;
       if (c.field !== "messages" || !number || (!v.messages?.length && !v.statuses?.length)) continue;
       const firmId = await this.ports.connections.firmOfPhoneNumber(number);
       if (!firmId) { out.unmatchedNumbers++; logPort.info("whatsapp_event_unmatched_number", {}); continue; }
       await withFirm(firmId, () => this.db.$transaction(async (tx) => {
-        for (const m of v.messages ?? []) {
+        for (const item of v.messages ?? []) {
+          const p = InMessage.safeParse(item);
+          if (!p.success) { out.skipped++; logPort.warn("whatsapp_event_item_skipped", { part: "message", field: String(p.error.issues[0]?.path?.join(".") ?? "").slice(0, 60) }); continue; }
+          const m = p.data;
           const r = await this.store(tx, firmId, { wamid: m.id, phoneNumberId: number, fromE164: `+${m.from}`, kind: m.type, sentAt: m.timestamp,
             body: m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? null });
-          if (r === "repeated") out.repeated++; else { out.messages++; if (r === "stop") out.stops++; }
+          if (r === "skipped") { out.skipped++; logPort.warn("whatsapp_event_item_skipped", { part: "message", field: "from" }); }
+          else if (r === "repeated") out.repeated++; else { out.messages++; if (r === "stop") out.stops++; }
         }
-        for (const s of v.statuses ?? []) {
+        for (const item of v.statuses ?? []) {
+          const p = InStatus.safeParse(item);
+          if (!p.success) { out.skipped++; logPort.warn("whatsapp_event_item_skipped", { part: "status", field: String(p.error.issues[0]?.path?.join(".") ?? "").slice(0, 60) }); continue; }
+          const s = p.data;
           if (!STATUSES.has(s.status)) continue;
-          const u: WaStatusUpdate = { wamid: s.id, status: s.status as WaStatusUpdate["status"], at: s.timestamp, errorCode: s.errors?.[0]?.code !== undefined ? String(s.errors[0].code) : null };
+          const u: WaStatusUpdate = { wamid: s.id, status: s.status as WaStatusUpdate["status"], at: s.timestamp, errorCode: codeOf(s.errors?.[0]?.code) };
           const r = await applyWhatsAppStatus(tx, firmId, u);
           out.statuses[r] = (out.statuses[r] ?? 0) + 1;
         }
@@ -149,8 +172,8 @@ export class WhatsAppHook {
   }
 
   /** Stores one message once, on its person when exactly one has the number; STOP acts on its first delivery only. */
-  private async store(tx: Tx, firmId: string, m: WaInboundMessage): Promise<"stored" | "stop" | "repeated"> {
-    if (!/^\+[1-9][0-9]{6,14}$/.test(m.fromE164)) return "repeated";   // not a phone number Meta would send: nothing to store
+  private async store(tx: Tx, firmId: string, m: WaInboundMessage): Promise<"stored" | "stop" | "repeated" | "skipped"> {
+    if (!/^\+[1-9][0-9]{6,14}$/.test(m.fromE164)) return "skipped";   // not a phone number Meta would send: nothing stored, counted as skipped (review N2)
     const people = await tx.$queryRaw<{ id: string }[]>`SELECT "id"::text AS id FROM "fo_person" WHERE "firm_id" = ${firmId}::uuid AND "phone_e164" = ${m.fromE164} AND "merged_into_id" IS NULL LIMIT 2`;
     const personId = people.length === 1 ? people[0].id : null;
     const body = m.body && m.body.trim() ? m.body : null;

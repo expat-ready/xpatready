@@ -9,6 +9,10 @@
 //   WA6 Meta's subscription check: our verify token only; no app secret → 503
 //   WA7 GET people/:id/whatsapp: the firm's staff reads them; another firm's person 404; no token 401
 //   WA8 the person's words and the app secret never reach an audit line or a log; WA9 the table is insert-only
+//   Breaker round 1 on d93f32f4: WA10 one item the schema refuses is skipped, never the whole delivery (M2), a long text
+//   is kept, a NUL is dropped (M3); WA11 the signature is over the raw bytes (m5); WA12 a multi-byte verify token is a
+//   403, never a 500 (m4); WA13 a wamid over 180 is skipped and `<wamid>:<status>` is never cut (m6); WA14 an unmatched
+//   message is erased under the claimed erasure of a person with that number, and only then (M1)
 // Payloads: recorded in the shape of Meta's Cloud API webhook (object whatsapp_business_account, entry[].changes[].value
 // with metadata.phone_number_id, messages[], statuses[]). Unconfirmed against Meta's own pages: developers.facebook.com
 // does not resolve from a cloud lane (7 Dec); the row's Mac check on a Meta test number confirms them. Signed here with a
@@ -55,8 +59,13 @@ const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
 const { ConsentStore } = await import("../api/src/platform/messages/consent/consent-store.ts");
 const { withFirm } = await import("../api/src/platform/firm-scope.ts");
 const { WhatsAppHook, fixedConnections, signMeta, isStop, verifyMetaSignature, WaSignatureError } = await import("../api/src/front-office/whatsapp/webhook.ts");
+const { ERASE_SQL } = await import("../api/src/front-office/erase/eraser.ts");
 const { WhatsAppHookController, WhatsAppMessages, WhatsAppMessagesController, whatsappRawBody } = await import("../api/src/front-office/whatsapp/routes.ts");
 const feature = (await import("../api/src/features/front-office-whatsapp.ts")).default;
+// Review I2: the structured log (logPort) captured too, so WA8 reads every line the webhook writes, not only the console.
+const { JsonLog, useLog } = await import("../api/src/platform/observability/log.ts");
+const logged: string[] = [];
+useLog(new JsonLog((l) => { logged.push(l); }));
 
 const SECRET = randomBytes(16).toString("hex"), VERIFY = `verify-${randomBytes(12).toString("hex")}`;
 const NUM_A = "106540352242922", NUM_B = "209876543210123", NUM_X = "300000000000001";   // the firms' WhatsApp numbers (phone_number_id), Sample
@@ -198,6 +207,8 @@ try {
   ok("FO-11 WA6 pass: Meta's subscription check with our verify token answers the challenge", await (await fetch(`${base}/api/hooks/whatsapp?hub.mode=subscribe&hub.verify_token=${VERIFY}&hub.challenge=1158201444`)).text() === "1158201444");
   const bad = await fetch(`${base}/api/hooks/whatsapp?hub.mode=subscribe&hub.verify_token=${VERIFY}x&hub.challenge=1158201444`);
   ok("FO-11 WA6 fail: another verify token → 403, the challenge not echoed", bad.status === 403 && !(await bad.text()).includes("1158201444"));
+  const extra = await fetch(`${base}/api/hooks/whatsapp?hub.mode=subscribe&hub.verify_token=${VERIFY}&hub.challenge=1158201444&other=1`);
+  ok("FO-11 WA6 fail (review I1, PF-28): the handshake's query is strict: an unknown field is 422, the challenge not echoed", extra.status === 422 && !(await extra.text()).includes("1158201444"), extra.status);
   const noSecret = new WhatsAppHook(db as never, { ...ports, appSecret: null, verifyToken: null });
   const raw = JSON.stringify(textIn(NUM_A, PHONE, "no secret here"));
   ok("FO-11 WA6 fail: a server with no app secret answers 503 and stores nothing; no verify token refuses the check",
@@ -214,12 +225,85 @@ try {
   // WA8
   const auditText = sql(`select coalesce(string_agg(summary || ' ' || coalesce(detail::text, ''), ' | '), '') from audit_event where entity = 'fo_wa_message' or action like 'consent.%' or action = 'message.address.suppressed'`);
   ok("FO-11 WA8 pass: each stored message has one audit line of ids only", audits() === count() && audits() > 0, [audits(), count()]);
-  ok("FO-11 WA8 fail: the person's words never reach an audit line or the printed log; the app secret never printed", !auditText.includes(WORDS) && !auditText.includes("second message") && !printed.some((l) => l.includes(WORDS) || l.includes(SECRET)), auditText.slice(0, 300));
+  ok("FO-11 WA8 fail: the person's words never reach an audit line, the printed log or the structured log; the app secret never printed", !auditText.includes(WORDS) && !auditText.includes("second message") && ![...printed, ...logged].some((l) => l.includes(WORDS) || l.includes(SECRET)), auditText.slice(0, 300));
+
+  // WA10 (breaker M2, M3)
+  const long = "L".repeat(5000), nul = "before\u0000after";
+  const mixed = { object: "whatsapp_business_account", entry: [
+    { id: "1", changes: [{ field: "messages", value: { messaging_product: "whatsapp", metadata: { phone_number_id: NUM_A }, messages: [
+      { from: PHONE.slice(1), id: wamid(), timestamp: { bad: true }, type: "text", text: { body: "bad time" } },
+      { from: PHONE.slice(1), id: wamid(), timestamp: Number(now()), type: "text", text: { body: long } },
+      { from: PHONE.slice(1), id: wamid(), timestamp: now(), type: "text", text: { body: nul } }] } }] },
+    { id: "2", changes: [{ field: "messages", value: { messaging_product: "whatsapp", metadata: { phone_number_id: NUM_B }, messages: [{ from: PHONE.slice(1), id: wamid(), timestamp: now(), type: "text", text: { body: "firm B in the same delivery" } }] } }] }] };
+  const mx = await send(mixed);
+  ok("FO-11 WA10 pass (breaker M2): a delivery with one item our schema refuses stores every other item, in both firms (a 5000-character text and a numeric time kept)",
+    mx.skipped === 1 && mx.messages === 3 && count(`firm_id = '${FB}' and body = 'firm B in the same delivery'`) === 1 && count(`char_length(body) = 5000`) === 1, mx);
+  ok("FO-11 WA10 fail (breaker M2): the refused item itself is not stored", count(`body = 'bad time'`) === 0);
+  ok("FO-11 WA10 pass (breaker M3): a NUL in a text is dropped, the rest kept (never a 500)", count(`body = 'beforeafter'`) === 1);
+
+  // WA11 (breaker m5): the bytes signed are the bytes checked, never their decoded text.
+  const tpl = JSON.stringify(textIn(NUM_A, PHONE, "raw XY bytes")), [pre, post2] = tpl.split("XY");
+  const bytesA = Buffer.concat([Buffer.from(pre), Buffer.from([0xff, 0xfe]), Buffer.from(post2)]), bytesB = Buffer.concat([Buffer.from(pre), Buffer.from([0xc0, 0x80]), Buffer.from(post2)]);
+  ok("FO-11 WA11 fail (breaker m5): a signature over some bytes never passes for other bytes that decode to the same text", await status(hook.receive(bytesB, signMeta(bytesA, SECRET))) === 400);
+  ok("FO-11 WA11 pass (breaker m5): the bytes it was made for pass", await status(hook.receive(bytesA, signMeta(bytesA, SECRET))) === 200);
+
+  // WA12 (breaker m4)
+  const multi = "é".repeat(VERIFY.length);
+  const mb = await fetch(`${base}/api/hooks/whatsapp?hub.mode=subscribe&hub.verify_token=${encodeURIComponent(multi)}&hub.challenge=42`);
+  ok("FO-11 WA12 fail (breaker m4): a multi-byte verify token of our token's length is a 403, never a 500", mb.status === 403, mb.status);
+
+  // WA13 (breaker m6)
+  const longId = `wamid.${"A".repeat(174)}`, tooLong = `${longId}B`;
+  ok("FO-11 WA13 fail (breaker m6): a message id over 180 characters is skipped", (await send(textIn(NUM_A, PHONE, "too long an id", tooLong))).skipped === 1 && count(`body = 'too long an id'`) === 0);
+  const odd = await send(textIn(NUM_A, "+0123", "not a number Meta sends"));
+  ok("FO-11 WA13 fail (review N2): a sender that is not an E.164 number is counted as skipped, never as repeated, and not stored", odd.skipped === 1 && odd.repeated === 0 && count(`body = 'not a number Meta sends'`) === 0, odd);
+  ok("FO-11 WA8 pass (review I2): each skipped item is logged by part and field only, in the structured log", logged.some((l) => l.includes("whatsapp_event_item_skipped") && l.includes("from")) && !logged.some((l) => l.includes("too long an id") || l.includes("not a number Meta sends")), logged.filter((l) => l.includes("skipped")).slice(0, 3));
+  const o4 = outbox(FA, "SENT", longId);
+  const dl = await send(statusIn(NUM_A, longId, "delivered")), rl = await send(statusIn(NUM_A, longId, "read"));
+  ok("FO-11 WA13 pass (breaker m6): on a 180-character id, read is not taken for a repeat of delivered", dl.statuses.applied === 1 && rl.statuses.applied === 1 && events(o4) === "DELIVERED,OPENED", [dl, rl, events(o4)]);
+
+  // WA14 (breaker M1): an unmatched message (two people share the number) under the claimed erasure of one of them.
+  const request = (p: string) => {
+    const id = sql(`insert into plat_data_request (id, type, received_on, target_date, firm_id, person_id, requester_name, requester_email, recorded_by)
+      values (gen_random_uuid(), 'DELETION', current_date - 10, current_date + 20, '${FA}', '${p}', 'Sample Requester', 'requester.fo11i@example.com', 'staff:seed') returning id`).split("\n")[0];
+    if (sql(`select plat_data_request_erasure_approve('${id}', current_date - 3, 'staff:seed')`) !== "APPROVED") throw new Error("approve");
+    sql(`update plat_data_request set erasing_since = date_trunc('milliseconds', now()) where id = '${id}'`);
+    return id;
+  };
+  const claimOf = (r: string) => sql(`select to_char(erasing_since at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') from plat_data_request where id = '${r}'`);
+  const flags = (r: string) => `select set_config('pf21d.erasing', '${r}', true), set_config('pf21d.claim', '${claimOf(r)}', true);`;
+  const asApp = (set: string, q: string) => { try { sql(`begin; set local role xr_app; select set_config('app.firm_id', '${FA}', true); ${set} ${q}; commit`); return "changed"; } catch (e) { return String((e as { stderr?: string }).stderr ?? e).split("\n")[0]; } };
+  const [, unmatchedSql] = ERASE_SQL.find(([w]) => w === "unmatched WhatsApp messages")!;
+  const stepFor = (p: string) => unmatchedSql.replace(/\$1::uuid/g, `'${FA}'::uuid`).replace(/\$2::uuid/g, `'${p}'::uuid`);
+  const rTwo = request(TWO1), rPa = request(PA);
+  const shared = `from_e164 = '${PHONE_TWO}' and person_id is null`;
+  ok("FO-11 WA14 fail (breaker M1): outside a claimed erasure the eraser's step clears nothing", asApp("", stepFor(TWO1)) === "changed" && count(`${shared} and body = 'Erased.'`) === 0);
+  ok("FO-11 WA14 fail (breaker M1): another person's claim (no such number) never opens the unmatched row", /UPDATE refused/.test(asApp(flags(rPa), `update fo_wa_message set body = 'Erased.' where ${shared}`)) && count(`${shared} and body = 'Erased.'`) === 0);
+  ok("FO-11 WA14 pass (breaker M1): the claimed erasure of a person with that number clears the unmatched message's words, nothing else", asApp(flags(rTwo), stepFor(TWO1)) === "changed"
+    && count(`${shared} and body = 'Erased.'`) === 1 && count(`${shared} and from_e164 = '${PHONE_TWO}'`) === 1, asApp(flags(rTwo), stepFor(TWO1)));
+  { const other = asApp(flags(rTwo), `update fo_wa_message set body = 'Erased.', kind = 'image' where ${shared}`); ok("FO-11 WA14 fail (breaker M1): even under that claim, another column cannot change (the column grant or the trigger refuses it)", /UPDATE refused|permission denied for table fo_wa_message/.test(other), other); }
+  // Review I2: a matched row's exception, the same refusal set check_pf21d_fo_eraser.ts keeps for FO-14's messages.
+  const paSql = `update fo_wa_message set body = 'Erased.' where person_id = '${PA}'`, paBodies = () => sql(`select string_agg(body, '|' order by sent_at) from fo_wa_message where person_id = '${PA}'`), before = paBodies();
+  const asOwner = (q: string) => { try { sql(`begin; select set_config('app.firm_id', '${FA}', true); ${flags(rPa)} ${q}; commit`); return "changed"; } catch (e) { return String((e as { stderr?: string }).stderr ?? e).split("\n")[0]; } };
+  const matched: Record<string, string> = {
+    none: asApp("", paSql), forged: asApp(`select set_config('pf21d.erasing', '${randomUUID()}', true), set_config('pf21d.claim', '${claimOf(rPa)}', true);`, paSql),
+    wrongClaim: asApp(`select set_config('pf21d.erasing', '${rPa}', true), set_config('pf21d.claim', '2026-01-01T00:00:00.000Z', true);`, paSql),
+    otherPerson: asApp(flags(rTwo), paSql), duringMerge: asApp(`${flags(rPa)} select set_config('fo_dup.merging', 'on', true);`, paSql),
+    otherColumn: asApp(flags(rPa), `update fo_wa_message set body = 'Erased.', kind = 'image' where person_id = '${PA}'`),
+    otherWords: asApp(flags(rPa), `update fo_wa_message set body = 'Something else' where person_id = '${PA}'`),
+    delete: asApp(flags(rPa), `delete from fo_wa_message where person_id = '${PA}'`),
+    ownerColumn: asOwner(`update fo_wa_message set body = 'Erased.', kind = 'image' where person_id = '${PA}'`),   // the owner passes the column grant: only the trigger refuses
+    ownerPerson: asOwner(`update fo_wa_message set body = 'Erased.', person_id = null where person_id = '${PA}'`),
+  };
+  ok("FO-11 WA14 fail (review I2): a matched message refuses the eraser's update without a claim, with a forged request, a wrong claim time, another person's claim, during a merge, another column (as the app and as the owner), other words, and a delete; nothing changed",
+    Object.values(matched).every((r) => r !== "changed") && paBodies() === before, matched);
+  ok("FO-11 WA14 pass (review I2): with the person's own claim, their matched messages' words alone become \"Erased.\" (rolled back here)",
+    asApp(flags(rPa), `${paSql}; rollback; begin`) === "changed" && paBodies() === before);
 
   // WA9
   ok("FO-11 WA9 fail: an update, a delete and a truncate are refused (insert-only)", refusedBySql(`update fo_wa_message set body = 'changed'`, /UPDATE refused/) && refusedBySql(`delete from fo_wa_message`, /DELETE refused/) && refusedBySql(`truncate fo_wa_message`, /TRUNCATE refused/));
   ok("FO-11 WA9 fail: a row naming another firm's person is refused", refusedBySql(`insert into fo_wa_message (firm_id, person_id, wamid, phone_number_id, from_e164, kind, body, sent_at) values ('${FA}', '${PB}', 'wamid.x', '1', '${PHONE}', 'text', 'x', now())`, /not one of the firm's people/));
-  ok("FO-11 WA9 pass: every message is still there", count() === 7, count());
+  ok("FO-11 WA9 pass: every message is still there", count() === 11, count());
 
   ok("FO-11 pass: the feature registers the webhook and the read routes", feature.controllers.length === 2 && feature.providers.length === 2);
 } catch (e) {

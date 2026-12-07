@@ -28,7 +28,7 @@ export async function applyWhatsAppStatus(tx: Tx, firmIdIn: string, s: WaStatusU
     SELECT "id"::text AS id, "state"::text AS state FROM "msg_outbox"
     WHERE "firm_id" = ${firmId}::uuid AND "channel" = 'WHATSAPP'::"MsgChannel" AND "provider_id" = ${providerId} FOR UPDATE`;
   if (!row) return "ignored";
-  const eventId = `${s.wamid}:${s.status}`.slice(0, 200);
+  const eventId = `${s.wamid}:${s.status}`;   // a wamid is at most 180 characters (the webhook's schema): never cut (breaker m6)
   if (await tx.msgEvent.findFirst({ where: firmScope(firmId, { outboxId: row.id, providerEventId: eventId }), select: { id: true } })) return "repeated";
   const where = { firmId_id: { firmId, id: row.id } };
   const event = (kind: "DELIVERED" | "OPENED" | "FAILED", detail: Record<string, string | null>) =>
