@@ -30,6 +30,16 @@ function MyCalendar() {
   const disconnectBtn = React.useRef<HTMLButtonElement>(null);
   // Break m1 (round 1): only the words the callback sends (WORDS.back) are read (an own key: "__proto__" is nothing).
   const backWord = params.get("calendar"), back = backWord && Object.hasOwn(WORDS.back, backWord) ? backWord : null;
+  // FO-3s6-FOCUS (QA-907): Dismiss's focus move runs in the same commit that takes the notice away (a layout effect,
+  // before the browser paints), never a frame later: in between, the focus sat on the page body (CI, a slow runner).
+  const refocus = React.useRef(false);
+  React.useLayoutEffect(() => {
+    if (!refocus.current || back) return;
+    const to = document.querySelector<HTMLElement>("[data-calendar-connect], [data-calendar-reconnect]") ?? document.getElementById("cal-state") ?? document.getElementById("cal-root");
+    if (!to) return;   // still loading: the next commit tries again
+    refocus.current = false;
+    to.focus();
+  });
 
   if (q.isError) return <Notice tone="danger" title="Could not load your calendar settings" action={<Button variant="outline" onClick={() => void q.refetch()}>Try again</Button>}>{q.error instanceof StaffApiError ? q.error.message : "Please try again."}</Notice>;
   if (!q.data) return <p role="status" className="text-sm text-text-muted" data-loading>{WORDS.loading}</p>;
@@ -68,10 +78,7 @@ function MyCalendar() {
 
   // FO-3s6: Dismiss takes the notice away and puts the focus on the next action (Connect or Reconnect), else the section's
   // heading, else the section itself (calendar not available; break r1 m2), never on nothing (WCAG 2.4.3).
-  const dismissBack = () => {
-    params.delete("calendar"); setParams(params, { replace: true });
-    requestAnimationFrame(() => (document.querySelector<HTMLElement>("[data-calendar-connect], [data-calendar-reconnect]") ?? document.getElementById("cal-state") ?? document.getElementById("cal-root"))?.focus());
-  };
+  const dismissBack = () => { refocus.current = true; params.delete("calendar"); setParams(params, { replace: true }); };
 
   return (
     <div id="cal-root" tabIndex={-1} className="flex max-w-2xl flex-col gap-6 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
