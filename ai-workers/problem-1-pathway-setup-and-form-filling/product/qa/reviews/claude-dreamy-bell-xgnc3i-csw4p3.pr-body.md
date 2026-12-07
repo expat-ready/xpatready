@@ -51,14 +51,20 @@ Stop after 3 tries on the same test and ask the tech lead.
   * **N2:** `check_csw3_firm_scope` and `check_csw2_cases*` ran on the earlier five-table head. They are re-run after main is merged (Next, above).
   * **N3:** the migration comment at lines 6-9 should also name `runtime_stage_row_current` and why it is safe.
 
-**Re-dated (Lead 45 on #5534 and #5606):** #5534 was re-dated to `20261207100000_shared__csw4_case_walls_2`, after main's `20261207020000_library-score-grids__qa906_fact_types`, which shared this part's old timestamp. Its new head is merged in; the one conflict was the walls suite's WALLS line, resolved with both new stamps. This part's folder is renamed `20261207020000_…` → `20261207110000_shared__csw4_case_walls_3`, with references updated (rollback.sql, `check_csw4_walls`, `check_pf12_walls`, this file). The SQL is unchanged apart from a header line naming the re-date. On the re-dated tree:
+**Re-dated (Lead 45 on #5534 and #5606):** #5534 was re-dated to `20261207100000_shared__csw4_case_walls_2`, after main's `20261207020000_library-score-grids__qa906_fact_types`, which shared this part's old timestamp. Its new head is merged in; the one conflict was the walls suite's WALLS line, resolved with both new stamps. This part's folder is renamed `20261207020000_…` → `20261207110000_shared__csw4_case_walls_3`, with references updated (rollback.sql, `check_csw4_walls`, `check_pf12_walls`, this file). The SQL is unchanged apart from two header comment lines naming the re-date. On the re-dated tree:
 * `check_csw4_walls` 41/41, `check_pf12_walls` 111/111.
 * `check_csw1_part2` 17/17, `check_csw2_cases` 21/21, `check_csw2_cases_3b` 27/27, `check_csw2_evidence` 32/32, `check_csw2_review` 27/27, `check_csw2_submission` 24/24.
 * `check_csw3_firm_scope` 162/162, `check_prisma_schema` 8/8.
 
 That covers Nit N2: csw3 and csw2_cases* now ran on the four-table head.
 
-**Staged for the Lead:** `Reviewer: Approve 71abe4081d7259e0eece952c3d4ad3b6946dd8e4` (superseded by the re-date: a new diff-only review follows).
+**Review round 2 (Lead 45: the re-date): fresh Opus reviewer, diff-only 71abe4081d..6e3e36aef2: Approve, no findings.**
+* The reviewer normalised the stamps and compared the two diffs. Part 3a's own diff against #5534 equals the approved one, apart from the stamps, two migration header comment lines and record files.
+* The merge resolution keeps all of part 2's changes.
+* No old stamp is left in tracked code. 20261207110000 sorts after main's newest and after part 2.
+* The reviewer's own runs: `check_csw4_walls` 41/41, `check_pf12_walls` 111/111.
+
+**Staged for the Lead:** `Reviewer: Approve 6e3e36aef2f90f4b67b16c6c276673b83b6d15cd`. It replaces the round-1 line on 71abe4081d. The commit that adds this section changes only record files.
 
 **Questions for the tech lead**
 1. **`party` waits on CS-W3-r1.** Recommendation: wall `party` in the same PR as CS-W3-r1's repair, or right after it, with this guard. Until then, a person who sits on two firms' cases keeps no firm, and walling would hide them from both firms.
