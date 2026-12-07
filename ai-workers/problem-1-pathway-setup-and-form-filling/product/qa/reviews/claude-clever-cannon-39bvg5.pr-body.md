@@ -1,4 +1,4 @@
-docs: Track C2 — product name "ExpatReady Release 1" in instruction titles (gate files: founder merges)
+Title: docs: Track C2 — product name "ExpatReady Release 1" in instruction titles (gate files: founder merges)
 
 **What.** Words only, Track C2 (founder "Go on C2, C3 and D6", 7 Dec 11:5x IST, via Founder desk 3 for Lead 47). Second track (P-936): no lane, batch slot or reviewer taken from the 110 Works.
 * `PRODUCT.md` title: "Product Studio · Pathway Configurator — product home" → "ExpatReady Release 1 — product home".
