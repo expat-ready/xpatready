@@ -310,7 +310,7 @@ export class CaseDocuments {
    *  the rail's finish, with the stored file's bytes): one current per person and type, the earlier kept as history, and
    *  the audit line. `by` is the audit actor (a signed-in staff member's `staff:<id>`, J-72), else the simulated person.
    *  CS-D1 part 1: `stored` is the file's key, already in FilesPort: the rail's own when it came through an upload door
-   *  (with its plat_file row, so PF-F3's gate judges every read), else the one withStoredCaseFile put (with its id). */
+   *  (with its plat_file row, so PF-F3's gate judges every read), else the one withScannedCaseFile put (with its id and its plat_file row, SCAN-MULTIPART). */
   async storeVersion(tx: Prisma.TransactionClient, t: Awaited<ReturnType<CaseDocuments["caseUploadTarget"]>>, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, actor: Actor, by: string = actor.id, stored: { key: string; docId?: string }) {
     const { c, who, documentType } = t;
     const docId = stored.docId ?? randomUUID(), key = stored.key, sha256 = createHash("sha256").update(bytes).digest("hex");

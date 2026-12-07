@@ -8,8 +8,8 @@
 // 2. Keys carry no firm (the port puts each firm in its own folder). A file the case side writes itself (the multipart
 //    routes kept until part 3; the move tool) goes under `case-files/<subject id>/<document id>.<ext>`. Not under the
 //    rail's `case-documents/` folder: PF-F3's gate reads bytes there with no plat_file row as an upload still being
-//    finished (409 for ever), and these writes have no row until part 2 registers every write for the scan. A file that
-//    came through the rail's doors keeps the rail's own key (it has its plat_file row), so the gate judges it: 409 while
+//    finished (409 for ever). The multipart routes' files get their plat_file row in the document row's transaction and are
+//    scanned like every upload (SCAN-MULTIPART, withScannedCaseFile); the move tool's have none yet. A file that came through the rail's doors keeps the rail's own key (it has its plat_file row), so the gate judges it: 409 while
 //    SCANNING or SCAN_PENDING, 410 once QUARANTINED (QA-819).
 // 3. The bytes are put BEFORE the row is written and OUTSIDE its transaction (withStoredCaseFile): a slow store (S3, a
 //    large file) never outlasts the transaction's time limit. A write that then fails (a refusal, a conflict, the commit)

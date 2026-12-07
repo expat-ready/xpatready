@@ -9,6 +9,7 @@
 //       bytes and its preview link answer 409 with the gate's type; no document stored here is ever without a scan record
 //   SM4 a PDF holding the EICAR test string is stored (201) and QUARANTINED at once, with one file.quarantined event; its
 //       bytes and its preview link answer 410 with the gate's held type, never the bytes
+//   SM5 the same EICAR file stored on a checklist line is QUARANTINED at once and answers 410
 // Synthetic Sample documents only. No model call, US$0, live AI off.
 //   zsh studio/tools/isolated.sh scanmp 4473 start PLATFORM_IDENTITY=local && tsx studio/tests/check_scan_multipart.ts 4473 xr_studio_scanmp
 import "reflect-metadata";
@@ -84,4 +85,14 @@ await main("SCAN-MULTIPART", "a file stored by the multipart routes is scanned l
   const h1 = await bytesOf(e.id), h2 = await link(e.id);
   ok("SCAN-MULTIPART SM4 fail: its bytes answer 410 with the gate's held type, never the file", h1.status === 410 && h1.type === HELD, h1);
   ok("SCAN-MULTIPART SM4 fail: its preview link answers 410 with the gate's held type", h2.status === 410 && typeOf(h2.body) === HELD, { status: h2.status, body: h2.body });
+
+  // ---- SM5: an infected file on a checklist line (the second route)
+  const again = line ? (await lines()).find((l) => l.id === line.id) : undefined;
+  ok("SCAN-MULTIPART setup: the line from SM2 is still there", !!again);
+  if (again) {
+    const r = await upload(PORT, `/runtime/checklist-lines/${again.id}/documents`, eicar, `smp-line-held-${run}.pdf`, OFFICER, { version: String(again.version) });
+    const held = (await lines()).find((l) => l.id === again.id)?.documents.find((d) => d.current)?.id ?? "";
+    ok("SCAN-MULTIPART SM5 pass: the EICAR test file stored on a checklist line is QUARANTINED when the route answers", r.status < 300 && !!held && scanOf(held) === "STAFF|QUARANTINED", { status: r.status, scan: held && scanOf(held) });
+    ok("SCAN-MULTIPART SM5 fail: its bytes answer 410 with the gate's held type, never the file", held !== "" && (await bytesOf(held)).status === 410);
+  }
 });

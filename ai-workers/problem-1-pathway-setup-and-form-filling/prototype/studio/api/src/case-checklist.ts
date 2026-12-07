@@ -428,7 +428,7 @@ export class CaseChecklists {
    *  meets is worked out again (recount), and the audit lines, all or nothing. `by` is who did it: `id` is kept as the
    *  uploader, `audit` (a signed-in staff member's `staff:<id>`) on the audit lines, else `id`. CS-D1 part 1: `stored` is
    *  the file's key, already in FilesPort: the rail's own for an upload door (PF-F3's gate judges its reads), else the one
-   *  withStoredCaseFile put (with its id). */
+   *  withScannedCaseFile put (with its id and its plat_file row, SCAN-MULTIPART). */
   async storeOnLine(tx: Prisma.TransactionClient, t: LineTarget, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, by: { id: string; name: string; audit?: string }, stored: { key: string; docId?: string }) {
     const { c, row, shown, person, id, member } = t;
     const docId = stored.docId ?? randomUUID(), key = stored.key, sha256 = createHash("sha256").update(bytes).digest("hex");

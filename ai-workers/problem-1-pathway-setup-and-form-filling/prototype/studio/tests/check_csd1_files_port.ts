@@ -92,9 +92,10 @@ ok("CS-D1 DW6 fail: an unknown document id is 404 in the same words", (await rea
 
 // ---- QA-819: a read goes through PF-F3's gate: 409 while SCANNING, 410 once QUARANTINED ----------------------------------
 const u3 = await up(caseA, A, "scan.pdf", pdf("QA-819")), d3 = u3.body?.document?.id as string, k3 = sql(`select storage_key from case_document where id = '${d3}'`);
-const bytes3 = readFileSync(fileOf(firmA, k3));
+// SCAN-MULTIPART: the route writes the file's scan record itself (and scans it at once); set back to SCANNING, as before
+// its scanner answered (only the scan columns may change, plat_file_write).
 const reg = psql(`select set_config('app.firm_id', '${firmA}', false);
-insert into plat_file (id, firm_id, key, door, sha256, size_bytes, media_type) values ('${randomUUID()}', '${firmA}', '${k3}', 'STAFF', '${sha(bytes3)}', ${bytes3.length}, 'application/pdf');`);
+update plat_file set scan_state = 'SCANNING', scanned_at = null, signature_name = null where firm_id = '${firmA}' and key = '${k3}' and door = 'STAFF';`);
 const scanning = await fetch(`http://127.0.0.1:${PORT}/api/runtime/documents/${d3}/file`, { headers: { "x-actor": OFFICER } }), sw = await scanning.text();
 ok("QA-819 pass: a case document whose file is SCANNING answers 409 \"Still being checked\" (the gate inside FilesPort)", reg.code === 0 && scanning.status === 409 && /Still being checked/.test(sw), { reg: reg.err.slice(0, 200), status: scanning.status });
 const q = psql(`select set_config('app.firm_id', '${firmA}', false);
