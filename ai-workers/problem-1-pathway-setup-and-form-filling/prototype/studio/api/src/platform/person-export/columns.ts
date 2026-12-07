@@ -27,6 +27,7 @@ export const EXPORT_COLUMNS: Readonly<Record<string, ExportPlace>> = {
   "fo_signer.person_id": ["SECTION", "front-office.services", "signing"],
   "fo_portal_activity_event.person_id": ["SECTION", "front-office.services", "portal-activity"],
   "fo_client_update.person_id": ["SECTION", "front-office.services", "client-updates"],
+  "fo_wa_message.person_id": ["LATER", "FO-11's panel part (the person's WhatsApp messages section, with the timeline read); the staff read GET people/:id/whatsapp already returns them"],
   "fo_assessment.person_id": ["SECTION", "front-office.services", "assessments"],
   "fo_assessment_fact.person_id": ["SECTION", "front-office.services", "assessment-answers"],
   "msg_consent.subject_id": ["SECTION", "platform.messages", "consents"],

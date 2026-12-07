@@ -60,6 +60,7 @@ export const INSERT_ONLY_SQL: ReadonlyArray<readonly [string, string]> = [
   ["merge records", `UPDATE fo_dup_merge SET loser_snapshot = '{"erased": true}'::jsonb, survivor_before = '{"erased": true}'::jsonb
      WHERE firm_id = $1::uuid AND kind = 'PERSON' AND (loser_id = ANY($2::uuid[]) OR survivor_id = ANY($2::uuid[])) AND loser_snapshot <> '{"erased": true}'::jsonb`],
   ["client updates", `UPDATE fo_client_update SET body = 'Erased.' WHERE firm_id = $1::uuid AND person_id = ANY($2::uuid[]) AND body <> 'Erased.'`],   // FO-14 (Lead 11's ruling on #3701)
+  ["WhatsApp messages", `UPDATE fo_wa_message SET body = 'Erased.' WHERE firm_id = $1::uuid AND person_id = ANY($2::uuid[]) AND body IS DISTINCT FROM 'Erased.'`],   // FO-11 (d): the same narrow exception
   // FO-15b (the tech lead's answer 1 on FO-15a): the answers are deleted; a frozen assessment's result is replaced, and the
   // words of a re-run's reason, an override and a review cleared (migration 20261205130010's exception). Overrides and
   // reviews first: their trigger finds the person through the assessment.
@@ -98,6 +99,7 @@ export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
           AND num_nonnulls(a.click_id, a.landing_page, a.referrer_url, a.platform_lead_id, a.utm_source, a.utm_medium, a.utm_campaign, a.utm_term, a.utm_content) > 0)
      + (SELECT count(*) FROM fo_dup_merge WHERE firm_id = $1::uuid AND kind = 'PERSON' AND (loser_id = $2::uuid OR survivor_id = $2::uuid) AND loser_snapshot <> '{"erased": true}'::jsonb)
      + (SELECT count(*) FROM fo_client_update WHERE firm_id = $1::uuid AND person_id = $2::uuid AND body <> 'Erased.')
+     + (SELECT count(*) FROM fo_wa_message WHERE firm_id = $1::uuid AND person_id = $2::uuid AND body IS DISTINCT FROM 'Erased.')
      + (SELECT count(*) FROM fo_assessment_fact WHERE firm_id = $1::uuid AND person_id = $2::uuid)
      + (SELECT count(*) FROM fo_assessment WHERE firm_id = $1::uuid AND person_id = $2::uuid AND result <> '{"erased": true}'::jsonb)
      + (SELECT count(*) FROM msg_event e JOIN msg_outbox o ON o.id = e.outbox_id WHERE e.firm_id = $1::uuid AND o.firm_id = $1::uuid AND o.subject_kind = 'FO_PERSON' AND o.subject_id = $2::uuid AND e.detail IS NOT NULL) END AS n`],
