@@ -1,0 +1,26 @@
+# qa capability R1.107 — reopened as Partial: the five provincial streams are not on the demo
+
+Run: qa capability R1.107, 7 Dec ~16:xx IST (cloud qa, Opus 5.5 medium; lane Q-107, started by Founder desk 3 for Lead 51). Main 9441afefe. Live AI off, US$0, no priced button. No walk on :4400 from this cloud copy (the demo runs on the founder's Mac); the verdict rests on the founder's sample below.
+
+## Verdict
+**Partial (was Works).** The logic stays proven: qa's walk by screens 32/32 at 1440, 1024 and 400 px and j_107 23/23 on GitHub (walks 47685170207), on isolated copies (`2026-12-07-capability-R1.107-narrowed.md`). But a person cannot see the capability on the demo:
+
+* **The founder's human sample, 7 Dec 11:49 IST** (Founder desk 3, journey-test on :4400): not aligned. On a lead's Assessment panel, Assess offers only "Visitor visa · release 2". None of the five provincial streams (Ontario OINP Workforce Priority, BC Skills Immigration Skilled Worker, Saskatchewan Occupation In-Demand, Alberta AAIP Opportunity Stream, Manitoba MPNP Skilled Worker Overseas) is offered.
+* **Why (code read on 9441afefe):** the streams are loaded only by `prototype/studio/tests/runtime/setup_provincial_streams.ts`, a test-setup script run on isolated copies (j_107, check_as2d1_pnp_cited, the qa walk). It refuses :4400 by design (`PORT === 4400` → "refused: never the demo on :4400"). The demo's data is the checkpoint (`api/src/features/checkpoint/`, Demo › Reset to six), which releases the six and the Visitor visa, no provincial stream. `start.sh` (run by `.github/workflows/demo-update.yml` after each merge) loads no stream either.
+
+P-782 (1): a capability a person cannot reach on the demo is not Works. Clause 1 ("Each stream says eligible or not with its cited rule") moves to `not` until the demo offers the streams; clause 2 (the client copy stored under Documents) stays confirmed (it is reached through clause 1's streams on the copies where they exist; it is re-walked with clause 1).
+
+## Bug
+**QA-908** · Gap · Major · R1.107 clause 1 · P-782 (1): the five provincial streams are not in the demo data. Owning lane: runtime (a demo-data step).
+
+## The fix asked (separate PR, runtime lane)
+A demo-data step that loads the five streams into the demo (the same data `setup_provincial_streams.ts` loads, through the same product endpoints and the same people: author, content reviewer, a different approver), so Assess on :4400 offers them; idempotent (a stream already released is skipped, as `loadStream` already does). Then qa re-walks on the demo (read-only) and on main's walks, and sets Works back with the run links.
+
+## Done when (Lane Q-107)
+The demo's Assess lists the five streams in a browser check; the walk passes twice; the reviewer approves.
+
+## What I could not test
+:4400 itself (on the founder's Mac; cloud lanes cannot reach it).
+
+## Questions for the Lead
+1. Where should the demo-data step live: a checkpoint step (then every CI copy on the checkpoint carries the streams too, and suites that count combinations may move), or a step after `start.sh`'s restart on the demo only (idempotent, data kept)? My suggestion: the start.sh step, narrowest. *Needed for the proof · Capability.*
