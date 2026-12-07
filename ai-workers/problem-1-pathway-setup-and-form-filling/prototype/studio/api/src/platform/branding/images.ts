@@ -67,6 +67,13 @@ export class BrandingImages {
   }
 
   /** The staff read's image part: each kind's link and size, or null. */
+  /** IR-3: GET /api/platform/branding/header: the firm's name and logo link for its own staff's header, whatever the firm's
+   *  status (a new firm is still setting up, and the open door answers only an active or trial firm). Never the key. */
+  async header(s: StaffContext) {
+    const firm = await this.d.db.platformFirm.findUniqueOrThrow({ where: { id: s.firmId }, select: { key: true, operatingName: true } });
+    return { name: firm.operatingName, logo: imageLink(this.d.publicBase, firm.key, "logo", await readImage(this.d.db, s.firmId, "logo")) };
+  }
+
   async links(s: StaffContext) {
     const firm = await this.d.db.platformFirm.findUniqueOrThrow({ where: { id: s.firmId }, select: { key: true } });
     return Object.fromEntries(await Promise.all(IMAGE_KINDS.map(async (k) => {
