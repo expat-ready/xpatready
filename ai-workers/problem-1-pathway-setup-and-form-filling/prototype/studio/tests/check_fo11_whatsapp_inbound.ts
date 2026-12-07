@@ -126,7 +126,7 @@ try {
   @Module({ controllers: [PlatformIdentityController, WhatsAppHookController, WhatsAppMessagesController] as never[], providers: providers as never[] }) class TestApp {}
   const app = await NestFactory.create(TestApp, { logger: false, bodyParser: false }); apps.push(app);
   whatsappRawBody(app);
-  app.useBodyParser("json");
+  (app as unknown as { useBodyParser: (t: string) => void }).useBodyParser("json");
   await app.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${(app.getHttpServer().address() as { port: number }).port}`;
   const post = (raw: string, header?: string) => fetch(`${base}/api/hooks/whatsapp`, { method: "POST", headers: { "content-type": "application/json", ...(header ? { "x-hub-signature-256": header } : {}) }, body: raw });

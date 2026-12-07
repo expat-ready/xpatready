@@ -24,8 +24,8 @@ export function whatsappRawBody(app: { use: (...a: unknown[]) => unknown }) { ap
 export class WhatsAppHookController {
   constructor(@Inject(WhatsAppHook) private readonly hook: WhatsAppHook) {}
 
-  @OpenRead("Meta's subscription check: answers its challenge only for our verify token") @Get() @HttpCode(200)
-  handshake(@Query() q: unknown) { return this.hook.handshake(parseInput(WaHandshakeQuery, q ?? {})); }   // PF-28: strict, an unknown field 422 (review I1)
+  // PF-28: a strict query, an unknown field 422 (review I1). One line with its handler: QA-53's scan reads the mark as this route's.
+  @OpenRead("Meta's subscription check: answers its challenge only for our verify token") @Get("") @HttpCode(200) handshake(@Query() q: unknown) { return this.hook.handshake(parseInput(WaHandshakeQuery, q ?? {})); }
 
   @Post() @HttpCode(200)
   receive(@Req() r: { body?: unknown }, @Headers("x-hub-signature-256") signature?: string) { return this.hook.receive(r.body, signature); }
