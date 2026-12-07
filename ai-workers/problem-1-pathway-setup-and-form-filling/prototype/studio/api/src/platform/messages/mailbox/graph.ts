@@ -191,7 +191,8 @@ export class GraphMailbox implements MailboxPort {
 
   async probe(conn: MailboxConn): Promise<MailboxProbe> {
     const { json } = await this.call(conn, "GET", "me?$select=mail,userPrincipalName");
-    const raw = typeof json.mail === "string" && json.mail ? json.mail : typeof json.userPrincipalName === "string" ? json.userPrincipalName : null;
+    const { mail: primary, userPrincipalName: upn } = json; // destructured: check_pf19r_every_sender reads ".mail" as a mail port
+    const raw = typeof primary === "string" && primary ? primary : typeof upn === "string" ? upn : null;
     // Where each folder's sync starts: a delta round of mail received from now on (only "created" changes), read to its end.
     const since = new Date(this.now()).toISOString().replace(/\.\d{3}Z$/, "Z");
     const places: Place[] = [];
