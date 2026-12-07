@@ -201,7 +201,8 @@ try {
       const svc = new CaseClose(db as never), ctx = { staffId: "csk1-manager", firmId: F1, firmKey: "sample-firm", roles: [], keys: [], duties: [], authTime: 0, via: "local" } as never;
       const stage = (c: string) => `insert into case_stage (id, workspace_id, case_id, firm_key, ord, stage_key, staff_name, client_name, combination_id, state, application_subject_id, started_from) values (gen_random_uuid(), '${W}', '${c}', 'sample-firm', 1, 'only', 'Application', 'Application', '${IND}', 'CURRENT', gen_random_uuid(), 'BEGIN')`;
       const [kw, kc, f] = [u(701), u(702), u(703)];
-      sql(`set session_replication_role = replica; ${oldCase(DB, { id: kw, key: "sample-firm", cmb: IND, no: 701, at: "2026-03-01T00:00:00Z", name: "Sample Withdraw" })} ${stage(kw)}; ${oldCase(DB, { id: kc, key: "sample-firm", cmb: IND, no: 702, at: "2026-03-02T00:00:00Z", name: "Sample Close" })} ${stage(kc)};
+      sql(`set session_replication_role = replica; select set_config('app.firm_id', '${F1}', false);   -- CS-W4 part 2: both cases are the Sample firm's; their stage, filing and participants take it (walled)
+        ${oldCase(DB, { id: kw, key: "sample-firm", cmb: IND, no: 701, at: "2026-03-01T00:00:00Z", name: "Sample Withdraw" })} ${stage(kw)}; ${oldCase(DB, { id: kc, key: "sample-firm", cmb: IND, no: 702, at: "2026-03-02T00:00:00Z", name: "Sample Close" })} ${stage(kc)};
         insert into submission_group (id, workspace_id, case_id, kind, stage_id) select '${u(704)}', '${W}', '${kc}', 'FAMILY', id from case_stage where case_id = '${kc}';
         insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id) select '${f}', '${W}', '${kc}', '${u(704)}', gen_random_uuid(), 'csk1.ind', 'files_own', id from case_stage where case_id = '${kc}';
         insert into filing_record (id, workspace_id, case_id, filing_id, submission_group_id, our_reference, submitted_on, application_number, prepared_by, recorded_by, filed_facts) values (gen_random_uuid(), '${W}', '${kc}', '${f}', '${u(704)}', 'SAMPLE-REF', current_date, 'V300012345', 'user-O', 'user-O', '[]');
@@ -370,7 +371,8 @@ try {
   const caseRead = await call(BASE, "GET", `/api/runtime/cases/${again.body?.id}`, { actor: "user-O", door: true });
   const noFirm = await call(BASE, "GET", `/api/runtime/cases/${again.body?.id}`, { actor: "user-O" });
   ok("CS-K1 fail (CS-W4): the same read with no firm set is refused in words (409, the case's people unreadable), never a bare 500 or the people",
-    noFirm.status === 409 && /not all recorded under the case's firm/.test(JSON.stringify(noFirm.body)) && !JSON.stringify(noFirm.body).includes("Sample Client K"), [noFirm.status, noFirm.body]);
+    // CS-W4 part 2 walls case_stage too: with no firm the stage reads as none, so the pin check refuses first (409, in words).
+    noFirm.status === 409 && /not all recorded under the case's firm|pin to its release does not match/.test(JSON.stringify(noFirm.body)) && !JSON.stringify(noFirm.body).includes("Sample Client K"), [noFirm.status, noFirm.body]);
   ok("CS-K1 pass: the case read gains client_record { id, number, display_name, display_kind }; client stays the login",
     caseRead.status === 200 && JSON.stringify(Object.keys(caseRead.body?.client_record ?? {})) === JSON.stringify(["id", "number", "display_name", "display_kind"]) && caseRead.body?.client === "user-P" && caseRead.body?.client_record?.id === aId, [caseRead.status, caseRead.body?.client_record]);
 

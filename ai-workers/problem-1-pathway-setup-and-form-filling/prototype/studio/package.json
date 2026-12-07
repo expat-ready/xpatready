@@ -2,7 +2,7 @@
   "name": "solution-1-studio-node",
   "private": true,
   "type": "module",
-  "description": "Product Studio prototype toolchain (founder yes 21 Oct 2026 under AIW-D258/D276): exact team-pinned versions; lockfile carries integrity hashes.",
+  "description": "ExpatReady reference application for Canadian immigration firms (API, web app and engine); runs on sample and test data only. Exact pinned versions; the lockfile carries integrity hashes.",
   "engines": {
     "node": "24.21.0"
   },
@@ -101,10 +101,12 @@
     "tailwindcss": "4.3.1",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.72.2",
+    "typescript-eslint": "8.74.0",
     "vite": "8.4.0"
   },
   "overrides": {
-    "effect": "3.22.5"
+    "effect": "3.22.5",
+    "glob": "14.0.8",
+    "minimatch": "11.0.10"
   }
 }
