@@ -1,4 +1,4 @@
-standards: FO-11 part (a) — technology gate: WhatsApp by Meta's Cloud API direct, no provider, no new library
+Title: standards: FO-11 part (a) — technology gate: WhatsApp by Meta's Cloud API direct, no provider, no new library
 
 ## Explainer
 What changed: one gate note, `product/design/tech-gate-whatsapp-2026-12-07.md`, the STANDARDS §1 entry FO-11 (a) asks for. It compares Meta's WhatsApp Cloud API called directly with a provider (Twilio, 360dialog and the like), an official SDK, the phone app and the on-premises API, on licence, data location, cost to the firm and template and webhook handling, and recommends the Cloud API direct with no new package (Node's own `fetch` and `node:crypto`; the firm's token sealed by `SecretBoxPort`).
