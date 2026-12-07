@@ -33,6 +33,11 @@
 //   (a lost device's passkey never comes back, M3). Removing needs a fresh step-up as adding does (BR-3). On Cognito the
 //   refresh cookie names the Passkey client and the pool username, so refresh.ts refreshes through that client with
 //   SECRET_HASH (M2). The Profile list with Remove is PR 2 (screens).
+//   Break r1 M1 (part 4): an add finishes under the person's row lock, the lock a two-step reset's endSessions takes, and
+//   checks inside it that this session has not been ended; so an add racing a reset either finishes first (then the
+//   reset's time is later, and the passkey counts as before it) or waits and is refused (401 SESSION_REVOKED). "Before the
+//   reset" is added at or before its time. Break r1 m1 (and review nit 2): once an add or a remove is done, a clean-up that
+//   fails after it is logged and left to the next list, never answered as a 5xx for a change that was made.
 // Sample: MIN_START_MS and the limits are Sample numbers, not the team's requirements. Unconfirmed: no counsel.
 import { HttpException, Inject, Injectable, Optional } from "@nestjs/common";
 import { createHmac, randomBytes } from "node:crypto";
@@ -46,6 +51,7 @@ import { problem, unauthorized, type StaffContext } from "../keys.ts";
 import { PlatformClock } from "../port.ts";
 import { PlatformIdentity, emailOf } from "../service.ts";
 import { CEREMONY_MS, PASSKEY_PORT, type PasskeyItem, type PasskeyJson, type PasskeyOwner, type PasskeyPort } from "./passkey.ts";
+import { busyOnLockTimeout, FIRM_LOCK_WAIT, FIRM_TX } from "./firm-lock.ts";
 import { ATTEMPT_MS, KEPT, LIMITS, SIGN_IN_BOX, SignInDoor, Tries, WINDOW_MS, type KeptSession, type Person } from "./sign-in.ts";
 import { requireStepUp } from "./step-up.ts";
 
@@ -189,7 +195,7 @@ export class PasskeyDoor {
    *  sign-in just used was one the clean-up removed. */
   private async settle(p: Pick<Person, "staffId" | "firmId" | "firmKey">, owner: PasskeyOwner, used?: unknown): Promise<{ left: PasskeyItem[]; usedStale: boolean }> {
     const all = await this.port.list(owner), reset = await this.lastReset(p);
-    const stale = reset === null ? [] : all.filter((k) => k.addedAt < reset);
+    const stale = reset === null ? [] : all.filter((k) => k.addedAt <= reset);   // break r1 M1: at its time counts
     for (const k of stale) {
       const r = await this.port.remove(owner, k.id);
       if (r.ok) await this.line(p, "platform.staff.passkey_removed", "a passkey added before the person's last two-step reset was removed", { why: "before-two-step-reset" });
@@ -203,6 +209,24 @@ export class PasskeyDoor {
   private async lastReset(p: Pick<Person, "staffId" | "firmId">): Promise<number | null> {
     const r = await withFirm(p.firmId, () => this.db.platformSessionRevocation.findFirst({ where: firmScope(p.firmId, { staffId: p.staffId, reason: TWO_STEP_RESET }), orderBy: { revokedAt: "desc" }, select: { revokedAt: true } }));
     return r ? r.revokedAt.getTime() : null;
+  }
+
+  /** Break r1 m1: BR-4 after a change that is already made; a provider failure here is logged, the next list repeats it. */
+  private async settleAfter(p: Pick<Person, "staffId" | "firmId" | "firmKey">, owner: PasskeyOwner) {
+    try { await this.settle(p, owner); }
+    catch (e) { if (!(e instanceof HttpException)) throw e; console.warn(`passkeys: the clean-up after a change did not finish (${e.getStatus()}); the next list repeats it`); }
+  }
+  /** Break r1 M1: `fn` runs under the person's row lock (endSessions' lock, bounded as the reset's own waits are), and only
+   *  while this session is live: a revocation at or after its sign-in (a two-step reset committed while this waited) is
+   *  401 SESSION_REVOKED, as the guard says it. */
+  private async whileLive<T>(actor: StaffContext, fn: () => Promise<T>): Promise<T> {
+    return withFirm(actor.firmId, () => this.db.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`set local lock_timeout = '${FIRM_LOCK_WAIT}'`);
+      await tx.$queryRaw`select id from platform_staff where id = ${actor.staffId}::uuid and firm_id = ${firmScope(actor.firmId).firmId}::uuid for update`;
+      const rev = await tx.platformSessionRevocation.findFirst({ where: firmScope(actor.firmId, { staffId: actor.staffId }), orderBy: { revokedAt: "desc" }, select: { revokedAt: true } });
+      if (rev && Math.round(actor.authTime * 1000) <= rev.revokedAt.getTime()) return unauthorized("This session was ended. Sign in again.", "SESSION_REVOKED");
+      return fn();
+    }, FIRM_TX)).catch((e) => busyOnLockTimeout(e, "Your account is busy right now. Try again in a moment."));
   }
 
   /** GET me/passkeys: the signed-in person's own passkeys (BR-4 runs first). No credential id leaves in a log or a line. */
@@ -219,9 +243,10 @@ export class PasskeyDoor {
     this.sealer();
     if (!CREDENTIAL_ID.test(id)) return problem(404, "Not found", PASSKEY_WORDS.notFound, { code: "PASSKEY_NOT_FOUND" });
     const owner = { staffId: actor.staffId, token }, r = await this.port.remove(owner, id);
-    if (!r.ok) return problem(404, "Not found", PASSKEY_WORDS.notFound, { code: "PASSKEY_NOT_FOUND" });
+    // break r1 m1: a retry after a remove whose clean-up failed finds nothing, and still puts passkey MFA right
+    if (!r.ok) { await this.settleAfter(actor, owner); return problem(404, "Not found", PASSKEY_WORDS.notFound, { code: "PASSKEY_NOT_FOUND" }); }
     await this.line(actor, "platform.staff.passkey_removed", "a staff member removed a passkey", { why: "by-the-person" });
-    await this.settle(actor, owner);
+    await this.settleAfter(actor, owner);
   }
 
   /** M3: BR-4 at a passkey sign-in; true (one refusal line written) when the passkey used was added before the person's
@@ -246,10 +271,10 @@ export class PasskeyDoor {
     requireStepUp(actor, this.clock.now(), "adding a passkey");
     this.sealer();
     const body = parseInput(PasskeyAddInput, input);
-    const r = await this.port.registerFinish({ staffId: actor.staffId, token }, body.credential);
+    const r = await this.whileLive(actor, () => this.port.registerFinish({ staffId: actor.staffId, token }, body.credential));
     if (r.ok) {
       await this.line(actor, "platform.staff.passkey_added", "a staff member added a passkey");
-      await this.settle(actor, { staffId: actor.staffId, token });   // BR-4: passkey MFA on (and any pre-reset passkey gone)
+      await this.settleAfter(actor, { staffId: actor.staffId, token });   // BR-4: passkey MFA on (and any pre-reset passkey gone)
       return { added: true };
     }
     await this.line(actor, "platform.staff.passkey_refused", `a passkey was not added (${r.why})`, { why: r.why });

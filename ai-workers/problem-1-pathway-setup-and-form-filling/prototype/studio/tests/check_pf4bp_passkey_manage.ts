@@ -101,8 +101,9 @@ try {
   const localAdmin = new LocalIdentityAdmin(() => clock.now());
   const passkeys = new PK.LocalPasskeys(ORIGIN, () => clock.now());
   // m5: the next MFA call fails once (the provider busy), when `failMfa` is set.
-  let failMfa = false;
-  const mfa = passkeys.mfa.bind(passkeys);
+  let failMfa = false, failList = false;
+  const mfa = passkeys.mfa.bind(passkeys), listOf = passkeys.list.bind(passkeys);
+  passkeys.list = async (o) => { if (failList) { failList = false; throw new HttpException({ code: "SIGN_IN_PROVIDER_BUSY" }, 503); } return listOf(o); };
   passkeys.mfa = async (o, on) => { if (failMfa) { failMfa = false; throw new HttpException({ code: "SIGN_IN_PROVIDER_BUSY" }, 503); } return mfa(o, on); };
   const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: localId }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
     { provide: IDENTITY_ADMIN_PORT, useValue: localAdmin }, { provide: MAIL_PORT, useValue: fakeMail() }, PlatformSession,
@@ -187,10 +188,51 @@ try {
     fa.r.status === 201 && !passkeys.mfaOf(F.id) && (await passkeySignIn(F.email, af)).status === 401 && !printed.includes(fa.id), fa.r.body);
   ok("R1.5 PF-4bp part 4 BR-4 (m5) pass: the next list turns passkey MFA on, and the passkey signs in", (await list(tf)).length === 1 && passkeys.mfaOf(F.id) && (await passkeySignIn(F.email, af)).status === 200);
 
+  // ---------------------------------------------------- break r1 m1: a clean-up failing after a done change is not a 5xx
+  const G = person("list-fails"), tg = await signIn(G.email), ag = softAuthenticator(ORIGIN);
+  failList = true;
+  const ga = await add(tg, ag);
+  ok("R1.5 PF-4bp part 4 (break r1 m1) fail: the provider's list failing right after an add still answers 201 (the passkey was added), MFA left for the next list",
+    ga.r.status === 201 && passkeys.count(G.id) === 1 && !passkeys.mfaOf(G.id), ga.r);
+  ok("R1.5 PF-4bp part 4 (break r1 m1) pass: the next list puts passkey MFA on", (await list(tg)).length === 1 && passkeys.mfaOf(G.id));
+  const tg2 = await signIn(G.email);
+  failList = true;
+  const gr = await call("DELETE", `/api/platform/me/passkeys/${ga.id}`, { token: tg2 });
+  ok("R1.5 PF-4bp part 4 (break r1 m1) fail: the list failing right after removing the last passkey still answers 204; MFA still on with none",
+    gr.status === 204 && passkeys.count(G.id) === 0 && passkeys.mfaOf(G.id), gr);
+  const retry = await call("DELETE", `/api/platform/me/passkeys/${ga.id}`, { token: tg2 });
+  ok("R1.5 PF-4bp part 4 (break r1 m1) pass: a retry answers 404 and puts passkey MFA off", retry.status === 404 && !passkeys.mfaOf(G.id), retry.body);
+
+  // ---------------------------------------------------- break r1 M1: an add racing a two-step reset
+  // (a) The reset holds the person's row (its endSessions) and has not committed: the add waits, then is refused.
+  const X = person("race"), tx0 = await signIn(X.email), ax = softAuthenticator(ORIGIN);
+  const opts = (await call("POST", "/api/platform/me/passkeys/start", { token: tx0 })).body.options!, cred = ax.create(opts);
+  let raced: Res | null = null, pendingWhileHeld = false;
+  clock.t += 1000;
+  await db.$transaction(async (tx) => {
+    await tx.$queryRawUnsafe(`select id from platform_staff where id = '${X.id}' for update`);
+    await tx.$executeRawUnsafe(`insert into platform_session_revocation (id, firm_id, staff_id, revoked_at, reason) values (gen_random_uuid(), '${firm}', '${X.id}', '${new Date(clock.now()).toISOString()}', 'two-step-reset')`);
+    const p = call("POST", "/api/platform/me/passkeys", { token: tx0, body: { credential: cred } }).then((r) => { raced = r; });
+    await new Promise((r) => setTimeout(r, 400));
+    pendingWhileHeld = raced === null;
+    void p;
+  });
+  for (let i = 0; i < 50 && !raced; i++) await new Promise((r) => setTimeout(r, 50));
+  const rr = raced as Res | null;
+  ok("R1.5 PF-4bp part 4 BR-4 (break r1 M1) fail: an add while a two-step reset holds the person waits for it, then is refused (401 SESSION_REVOKED); no passkey kept, no added line",
+    pendingWhileHeld && rr?.status === 401 && rr.body.code === "SESSION_REVOKED" && passkeys.count(X.id) === 0 && lines("platform.staff.passkey_added", X.id) === 0, { pendingWhileHeld, r: rr?.body });
+  // (b) The add finished first, in the same millisecond as the reset's time: it counts as before the reset.
+  const Y = person("same-ms"), ty = await signIn(Y.email), ay = softAuthenticator(ORIGIN), yk = await add(ty, ay), at = clock.now();
+  sql(`insert into platform_session_revocation (id, firm_id, staff_id, revoked_at, reason) values (gen_random_uuid(), '${firm}', '${Y.id}', '${new Date(at).toISOString()}', 'two-step-reset')`);
+  clock.t += 1000;
+  const ys = await passkeySignIn(Y.email, ay);
+  ok("R1.5 PF-4bp part 4 BR-4 (break r1 M1) fail: a passkey added in the reset's own millisecond is removed and does not sign in",
+    yk.r.status === 201 && ys.status === 401 && ys.body.code === "PASSKEY_REFUSED" && passkeys.count(Y.id) === 0, ys.body);
+
   // ---------------------------------------------------- BR-6: no credential id or email in any line
-  const ids = [first.id, second.id, theirs.id, before.id, after.id, old2.id, fa.id];
+  const ids = [first.id, second.id, theirs.id, before.id, after.id, old2.id, fa.id, ga.id, yk.id, String(cred.id)];
   const leak = sql(`select count(*) from audit_event where action like 'platform.staff.passkey%' and (${ids.map((i) => `detail::text like '%${i}%' or summary like '%${i}%'`).join(" or ")} or detail::text like '%@example.com%')`);
-  ok("R1.5 PF-4bp part 4 BR-6: no passkey line holds a credential id or an email", leak === "0" && Number(sql(`select count(*) from audit_event where action = 'platform.staff.passkey_removed'`)) === 4, leak);
+  ok("R1.5 PF-4bp part 4 BR-6: no passkey line holds a credential id or an email", leak === "0" && Number(sql(`select count(*) from audit_event where action = 'platform.staff.passkey_removed'`)) === 6, leak);
 
   // =================================================================================== Cognito, in process
   const fake = fakeCognitoPasskey(POOL, CLIENT, MADE_UP_KEY, RP, () => clock.now());
@@ -245,6 +287,23 @@ try {
     ok("R1.5 PF-4bp part 4 BR-4 (m5) fail (Cognito): the MFA call failing leaves the passkey added and MFA off", (r as { added?: boolean }).added === true && u.keys.length === 1 && !u.mfa);
     await d.list(actorOf(C.id), u.token);
     ok("R1.5 PF-4bp part 4 BR-4 (m5) pass (Cognito): the next list turns MFA on", u.mfa);
+  }
+
+  {
+    // Review nit 1: the Cognito branch of M3 at sign-in (the door's finish with the pool's token)
+    const C = person("cog-reset-sign-in"), u = fake.add(C.email);
+    const personRow = { staffId: C.id, firmId: firm, firmKey: "sample-firm", active: true, locked: false };
+    const refusals: string[] = [], signIns: string[] = [];
+    const signInStub = { person: async () => personRow, personOf: async () => personRow, samePerson: async () => true, refusedLine: async (_: unknown, why: string) => { refusals.push(why); } };
+    const d = door(signInStub, { authenticate: async () => { signIns.push(C.id); return actorOf(C.id); } }), a = softAuthenticator(COG_ORIGIN);
+    await cogAdd(d, C.id, u.token, a);
+    clock.t += 1000;
+    sql(`insert into platform_session_revocation (id, firm_id, staff_id, revoked_at, reason) values (gen_random_uuid(), '${firm}', '${C.id}', '${new Date(clock.now()).toISOString()}', 'two-step-reset')`);
+    clock.t += 1000;
+    const s = await d.start({ email: C.email }, "198.51.100.8");
+    const f = await d.finish({ attempt: s.attempt, credential: a.get(s.options) }, "198.51.100.8").then(() => "signed in", (e: HttpException) => ((e.getResponse() as { code?: string }).code));
+    ok("R1.5 PF-4bp part 4 BR-4 (M3) fail (Cognito, review nit 1): a passkey added before the reset signs no one in: PASSKEY_REFUSED, deleted at the pool with the token Cognito just gave, MFA off, one refusal line saying why",
+      f === "PASSKEY_REFUSED" && signIns.length === 0 && u.keys.length === 0 && !u.mfa && refusals.includes("passkey added before a two-step reset") && lines("platform.staff.passkey_removed", C.id, "before-two-step-reset") === 1, { f, refusals, keys: u.keys.length });
   }
 
   // =================================================================================== M2: the refresh cookie through the Passkey client
