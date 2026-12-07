@@ -18,3 +18,10 @@ export PLATFORM_IDENTITY="${PLATFORM_IDENTITY:-local}"     # CS-C1s (P-711 rulin
 export PLATFORM_SYSTEM_IDENTITY="${PLATFORM_SYSTEM_IDENTITY:-local}"   # PF-17 part 4 (Lead 26 on #3470): our own staff's sign-in stand-in on the demo, with two Sample staff (ops.sample@, support.sample@expatready.example.com); refused outside PLATFORM_ENVIRONMENT=local
 export PLATFORM_ENVIRONMENT="${PLATFORM_ENVIRONMENT:-local}"   # PF-24w: required, no default in the app; the Mac demo is local (an exported value wins, break m1)
 zsh tools/restart-api.sh >/dev/null && echo "Product Studio: http://localhost:${STUDIO_PORT:-4400}"
+# QA-908 (R1.107, P-782 (1)): the five provincial streams on the demo, so Assess offers them; the same files and routes as
+# tests/runtime/setup_provincial_streams.ts, skipped once released (data kept). Demo database only (a copy with its own
+# DATABASE_URL is isolated.sh's); a refusal is printed and the demo still starts (data, not the app).
+if [[ -z "$DATABASE_URL" && "${STUDIO_PORT:-4400}" == 4400 ]]; then
+  streams_rc=0; streams=$(./node_modules/.bin/tsx --tsconfig api/tsconfig.json tools/demo-provincial-streams.ts 4400 xr_studio_demo 2>&1) || streams_rc=$?
+  if (( streams_rc )); then print -r -- "$streams" | tail -8; else print -r -- "$streams" | tail -1; fi
+fi
