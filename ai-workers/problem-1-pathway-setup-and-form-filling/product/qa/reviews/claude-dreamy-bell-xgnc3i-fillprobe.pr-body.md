@@ -44,7 +44,7 @@ Stop after 3 tries on the same test and ask the tech lead.
 * Mutation: with `fill_queue_probe` made SECURITY INVOKER, both part 3c probe lines fail (the count reads 1, and the rights line names INVOKER); restored.
 * Rollback on a fresh copy: forced tables 206 → 205, `fill_queue_probe` gone (1 → 0), the two trigger functions back to INVOKER with no pinned search_path and EXECUTE for PUBLIC (as on main), and the migration row removed.
 * Round 1's head (fc8533ee38 + the missing-case line): `check_csw4_walls` **48/48**, `check_csw3_firm_scope` **162/162**, `check_pf12_walls` **111/111**, `check_m1_health` **22/22**.
-* The suites that touch `form_instance`: (to run on the round 2 head; the first batch was lost to a container restart)
+* The 27 suites that touch `form_instance`, plus `check_csw1_part2`, on 0ba2402708: **28/28 suites green**. b107 28/28, b155 33/33, bk13 45/45, bk19 10/10, bk24 29/29, c102_copy_values 19/19, c102_paper_readback 8/8, c10_1_browser 12/12, c10_1_configured 48/48, c116 16/16, c72 57/57, c81_sign_browser 58/58, c95_release_update_browser 36/36, csv1 100/100, csw1_part2 16/16, csw2_answers 27/27, csw3_firm_scope 162/162, forms_channels_migration 18/18, m1_health 22/22, m3s5 29/29, pf11x 18/18, qa144 26/26, qa165 11/11, qa285 15/15, qa318 19/19, qa391_kept_forms_browser all, qa392b 14/14, vv_prepare 42/42.
 
 **Status (P-557):** branch `claude/dreamy-bell-xgnc3i-fillprobe`, stacked on #5534's head 230302d955. Done: the migration, the probe, health.ts, the gate lists, the pass and fail lines, rollback proof. In flight: the form_instance suites, the reviewer and the breaker (permissions). Next: once #5534 merges, merge main, re-run, open the draft PR.
 
