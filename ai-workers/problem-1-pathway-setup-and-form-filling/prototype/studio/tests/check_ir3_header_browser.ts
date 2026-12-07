@@ -112,6 +112,15 @@ try {
   ok("IR-3 H3 pass: the firm's logo shows in the header beside its name", (await logo.count()) === 1 && (await logo.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)), await logo.count());
   await shot(l, "h3-logo-header-1440");
   await fetch(`${BASE}/api/platform/branding/logo`, { method: "DELETE", headers: { authorization: `Bearer ${tok}` } });
+  // Review r1 I1: a firm still setting up: the image door refuses it, so the header asks for no logo (no 404, no console error).
+  const newTok = await token(newKey, email);
+  const f2 = new FormData(); f2.append("file", new Blob([png], { type: "image/png" }), "logo.png");
+  const up2 = await fetch(`${BASE}/api/platform/branding/logo`, { method: "PUT", headers: { authorization: `Bearer ${newTok}` }, body: f2 });
+  const nl = await newPage(), bad: string[] = [];
+  nl.on("console", (c) => { if (c.type() === "error") bad.push(c.text()); });
+  nl.on("response", (r) => { if (r.url().includes("/branding/logo") && r.status() >= 400) bad.push(`${r.status()} ${r.url()}`); });
+  await signInOnCard(nl, newKey, email); await headerOf(nl, firmName); await nl.waitForTimeout(1000);
+  ok("IR-3 H3 fail (review r1 I1): a firm still setting up, with a logo stored, shows its name, no logo image and asks for none (no 404, no console error)", up2.ok && sql(`select status from platform_firm where key = '${newKey}'`) === "PROVISIONING" && (await nl.locator("header [data-firm-logo]").count()) === 0 && bad.length === 0, { up: up2.status, bad });
 
   // ------------------------------------------------------------------------------------- H5: any staff, own firm only
   const tEmail = sql("select email from platform_staff where actor_id = 'user-O'");
