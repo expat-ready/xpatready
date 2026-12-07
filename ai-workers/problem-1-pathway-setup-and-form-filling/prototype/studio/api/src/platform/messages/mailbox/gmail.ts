@@ -21,6 +21,7 @@
 import { MailboxAuthState, MailboxChanges, MailboxGrant, MailboxMessage, MailboxProbe, MailboxRefused, MAILBOX_SCOPES, FORBIDDEN_SCOPE, type MailboxConn, type MailboxKind, MailboxOutgoing, type MailboxPort, type MailboxTokens } from "../../../../../ports/mailbox.ts";
 import type { SecretBoxPort } from "../../../../../ports/secret-box.ts";
 import type { Secret } from "../../config/secret.ts";
+import { mimeText } from "./mime.ts";
 import { consentUrl, exchangeCode, oauthState, OAuthRefused, pkcePair, refreshTokens, revokeToken, type FetchLike, type OAuthClient, type UsedNonces } from "../../oauth/oauth.ts";
 
 export type GmailEndpoints = { auth: string; token: string; revoke: string; api: string };
@@ -80,11 +81,10 @@ function plainText(p: Part | undefined): string | null {
   for (const c of p.parts ?? []) { const t = plainText(c); if (t !== null) return t; }
   return null;
 }
-/** RFC 2047 for a header with any non-ASCII character. */
-const header = (v: string) => (/^[\x20-\x7e]*$/.test(v) ? v : `=?UTF-8?B?${Buffer.from(v, "utf8").toString("base64")}?=`);
 
 export class GmailMailbox implements MailboxPort {
   readonly provider = "GOOGLE" as const;
+  readonly canRevoke = true;
   private readonly client: OAuthClient;
   private readonly states: Record<MailboxKind, ReturnType<typeof oauthState>>;
   private readonly f: FetchLike;
@@ -175,6 +175,8 @@ export class GmailMailbox implements MailboxPort {
   }
 
   async listChanges(conn: MailboxConn, cursor: string): Promise<MailboxChanges> {
+    // A Gmail cursor is a history id; anything else (a Graph state, L-52m r1 nit 2) never reaches Google.
+    if (!/^[0-9]{1,30}$/.test(cursor)) throw new MailboxRefused("NOT_FOUND", "The mailbox's sync place is not one Google gave.");
     const q = new URLSearchParams({ startHistoryId: cursor, historyTypes: "messageAdded", maxResults: "100" });
     const { json } = await this.call(conn, "GET", `history?${q}`);
     const history = Array.isArray(json.history) ? json.history as { id?: string; messagesAdded?: { message?: { id?: string } }[] }[] : [];
@@ -210,15 +212,10 @@ export class GmailMailbox implements MailboxPort {
   }
 
   async send(conn: MailboxConn, input: MailboxOutgoing): Promise<{ provider_message_id: string }> {
-    // Checked here too (PF-19mi part 2): every header value is one line, so nothing can add a header of its own.
+    // Checked here too (PF-19mi part 2): every header value is one line, so nothing can add a header of its own. The
+    // message text is mime.ts's (shared with Graph); a reply is sent in the provider's thread (threadId).
     const m = MailboxOutgoing.parse(input);
-    // PF-19mi part 2 (AG-10-9): a reply keeps In-Reply-To and the whole References chain (RFC 5322 §3.6.4: the parent's
-    // References, then the parent's Message-ID), Cc as given, and is sent in the provider's thread (threadId).
-    const refs = [...new Set([...(m.references ?? []), ...(m.in_reply_to ? [m.in_reply_to] : [])])];
-    const lines = [`To: ${m.to.join(", ")}`, ...(m.cc?.length ? [`Cc: ${m.cc.join(", ")}`] : []), `Subject: ${header(m.subject)}`,
-      ...(m.in_reply_to ? [`In-Reply-To: ${m.in_reply_to}`] : []), ...(refs.length ? [`References: ${refs.join("\r\n ")}`] : []),   // folded, one id a line (RFC 5322 §2.2.3: lines of at most 998; break m6)
-      "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", Buffer.from(m.text, "utf8").toString("base64")];
-    const { json } = await this.call(conn, "POST", "messages/send", { raw: Buffer.from(lines.join("\r\n"), "utf8").toString("base64url"), ...(m.thread_key ? { threadId: m.thread_key } : {}) });
+    const { json } = await this.call(conn, "POST", "messages/send", { raw: Buffer.from(mimeText(m), "utf8").toString("base64url"), ...(m.thread_key ? { threadId: m.thread_key } : {}) });
     if (typeof json.id !== "string" || !json.id) throw new MailboxRefused("PROVIDER_ERROR", "The mailbox did not confirm the message.");
     return { provider_message_id: json.id };
   }
