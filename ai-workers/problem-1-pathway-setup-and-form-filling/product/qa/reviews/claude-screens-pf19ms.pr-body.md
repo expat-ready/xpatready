@@ -54,11 +54,16 @@ Cost: US$0 (live AI off, no priced button).
   * Breaker Minors m1-m5 left for a follow-up (words and long text; none blocks).
 * Round 2 on the diff 90b0a7c3f9..3932dba573: Approve, 0 Important, 2 Nit (the deactivated-owner lead branch untested: it can only hide a lead, never show one, checked by hand in round 1; a forged display name holding the mailbox address is now shown, the real address stays masked). Both left for the follow-up; reasons in review.md. The reviewer re-walked M1 and M2 by hand at 1440, 1024 and 400 px and ran the browser check on 3 fresh copies: 45/45 each.
 * Fresh pack on the approved head (P-312, P-317): `tests/check_pf19ms_browser.ts` on fresh isolated copies, 3 runs by the lane and 3 by the reviewer, exit 0, 45/45; it walks W1-W4 like a person at 1440 (keyboard), then 1024.
-* Every commit after 3932dba57389848e8a708026e336d8cfd0455cf2 is records only (this body file, review.md, the journey record).
+* The commits after 3932dba57389848e8a708026e336d8cfd0455cf2 up to 561edf8851 are records only (this body file, review.md, the journey record).
+
+* **Lead 46's red on 561edf8851 (fixed in 11b8903cad628366544db8c474b0f292902ac2bf):** (1) BK-2: FoldArrow on the two new disclosure buttons. (2) QA-779 J1-J6: the record's section was named "Email" (aria-labelledby), the same as the person's Email field; it is now "Emails", the test unchanged. (3) axe target-size at 375 px (pf10s, pf20s): this PR's three menu entries grew the small-screen menu to about 356 px, so focusing the page heading scrolled the Work links under the sticky header (probe: scroll 109 px); each small-screen menu row (`frame.tsx`) is now one line that scrolls sideways inside itself, the page itself never does, and the page no longer scrolls. Not run on main (the cause is this PR's entries, shown by the probe). After it, on fresh isolated copies: check_bk2_fold_outs 16/16, check_qa779_person_email_browser 15/15, check_pf10s_import_browser 21/21, check_pf20s_automatic_messages_browser 52/52, check_pf6a_frame_browser 52/52, check_fo4_sales_browser 47/47, check_pf19ms_browser 45/45, check_demo_link 10/10, each exit 0.
+* Round 3 (diff only, as Lead 46 asked) on 561edf8851..11b8903cad: Approve, 0 Important, 2 Nit (at phone width the current page's entry can start out of sight in its row; the row's only scroll cue is the cut word), 1 Pre-existing (no scroll padding for the sticky header, WCAG 2.4.11). **Question for the tech lead:** one follow-up row for the two Nits and one for the pre-existing scroll padding; and this round needs your `Lead allows round 3:` line for review-rounds (REVIEW.md §6).
+* Every commit after 11b8903cad628366544db8c474b0f292902ac2bf is records only.
 
 Staged for the Lead to post (P-911):
 Reviewer: Changes 90b0a7c3f9df93d691cb0116ffc35e9db4ee241c
 Reviewer: Approve 3932dba57389848e8a708026e336d8cfd0455cf2
+Reviewer: Approve 11b8903cad628366544db8c474b0f292902ac2bf
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

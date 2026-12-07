@@ -95,3 +95,17 @@ Fresh test copy on :4446 (`isolated.sh pf19msr2`, AI off, local sign-in), new da
 | The other 8 | 1 each | Unchanged; the diff does not touch them. |
 
 **Round 2: 9.5 / 10, pass.**
+
+## Round 3 (commit 11b8903cad628366544db8c474b0f292902ac2bf, diff from 561edf8851 only, Lead 46)
+Fresh test copy on :4446 (`isolated.sh pf19msr3`, AI off, local sign-in), stopped afterwards. Never :4400. The diff touches the small-screen menu (`frame.tsx`), the Email section heading and two fold-out arrows, so I walked only those parts.
+* **Journey 1 at phone width (320 and 375 px), as the Owner:** the page heading is on the first screen of every My account page I opened (top 255 px, no page scroll), and the page never scrolls sideways. Tab reaches every menu entry, and each focused entry scrolls into view inside its row. axe shows no violations on the three menus.
+* **What got worse:** on Email, Automatic messages, Import and Help & support, the current page's entry starts out of sight in the My account row, and the row shows it scrolls only by a cut-off word at the edge. The place line still says where you are (review.md Round 3, Nits 1 and 2).
+* **Fold-outs:** "Connect your email" and each thread now carry the turning arrow. The record page's section is called "Emails", so it is no longer confused with the Email field.
+
+| Criterion | Round 3 | Change |
+|---|---|---|
+| Accessibility and screen sizes | 1 | The heading is no longer pushed below the fold, and keyboard and axe are clean at 320 and 375 px. Nits 1 and 2 are polish and do not cost the point. |
+| Next step obvious | ½ | Unchanged. |
+| The other 8 | 1 each | Unchanged. |
+
+**Round 3: 9.5 / 10, pass.**

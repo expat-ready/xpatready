@@ -155,3 +155,43 @@ Journey test: `journey-test-reviewer-2026-12-07.md` §Round 2, score **9.5/10, p
 The two round-1 Importants are fixed, and so are the breaker's two Majors. Each is proven by a check, and I confirmed each by hand. The diff adds no Important. This is a risky PR (permissions). I2's last sub-case is resolved by the reason above.
 
 Reviewer: Approve 3932dba57389848e8a708026e336d8cfd0455cf2
+
+## Round 3 (diff only, Lead 46)
+Asked by the tech lead on #5621 (Lead 46: "Fix, run those suites, push, and stage a diff-only Approve"). Head 11b8903cad628366544db8c474b0f292902ac2bf.
+Read only `git diff 561edf8851..11b8903cad` (4 web files: `frame.tsx`, `mailbox/contract.ts`, `mailboxes-page.tsx`, `thread-panel.tsx`). The commits between 3932dba573 and 561edf8851 are records only. If review-rounds.py counts this as round 3, Lead 46 is the Lead's permission; the PR thread needs it as a `Lead allows round 3:` line (REVIEW §6).
+Probe: a fresh copy on :4446 (`isolated.sh pf19msr3`, AI off, local sign-in), signed in as the Sample Owner (25 My account entries). Playwright at 320 and 375 px on `/account`, `/account/email`, `/platform/automatic-messages`, `/platform/import` and `/platform/support`. The copy was stopped afterwards. Never :4400.
+Journey test: `journey-test-reviewer-2026-12-07.md` §Round 3, score **9.5/10, pass**.
+
+### Summary
+0 Important, 2 Nit, 1 Pre-existing.
+
+### The Lead's three reds
+1. **check_bk2_fold_outs: fixed, root cause.** `mailboxes-page.tsx:112` and `thread-panel.tsx:25` now show `<FoldArrow open={…} />`, the house rule for a fold-out opened by its own button (`components/fold-out.tsx` header). The arrow turns with `offer` and `open`, and it is `aria-hidden`, so the button's name does not change.
+2. **QA-779 duplicate "Email" name: fixed, root cause.** `contract.ts:74` renames the section heading to "Emails". The section is named by that heading (`thread-panel.tsx:53`, its only use). The test is not loosened. "Emails" is also the more accurate word for a list of threads.
+3. **axe target-size at 375 px: fixed at the cause in this PR, with one deeper cause left (Pre-existing 1).** `frame.tsx:85-87`: each small-screen row is one line that scrolls inside itself. The probe found:
+   * Height: each row is 36 px (the Demo row is 46 px with its box). The `h1` sits at 255 px on every page and the page does not move (`scrollY` 0). Before this change the rows had wrapped to about 356 px.
+   * Reflow: at 320 and 375 px the page's `scrollWidth` equals the viewport, so the page never scrolls sideways (BIC-20, UXL-10 first half). The My account row is 2534 px wide inside a 288 px box (320 px screen) or a 343 px box (375 px screen).
+   * Keyboard: focusing the last My account link scrolls the row to it (`scrollLeft` 2246 at 320 px, 2191 at 375 px) and the link sits fully inside the row. Tab reaches every entry. The focus ring is not clipped, because the ring is inset in a row 36 px high.
+   * axe on the three menus on all 5 pages, at both widths: no violations, `scrollable-region-focusable` included (each row holds links that take focus, so the rule is met without a `tabIndex`).
+   * Does anything rely on the wrapped rows? No. A search of `tests/` and `web/src` finds the "… sections" names only in `frame.tsx`, and `check_demo_link.ts` reads `account-sections.ts`, not the layout. The builder's runs of check_pf6a_frame_browser (52/52), check_fo4_sales_browser (47/47) and check_demo_link (10/10) cover the frame. The side column at 768 px and up is unchanged.
+
+### Nit (round 3)
+1. **The current page's entry is scrolled out of sight on most My account pages at phone width.** Bug class: active item outside scroll view. `frame.tsx:86`.
+   The probe found the current entry inside the visible row only on `/account` (Profile). It was out of sight on `/account/email`, `/platform/automatic-messages`, `/platform/import` and `/platform/support`, at both 320 and 375 px. The wrapped rows had always shown it. This is not Important: the place line ("My account › Import") and the page heading still say where the person is, so EXPERIENCE §2.1 [M] ("Know where you are") is met.
+   Fix: after each route change, scroll the row's `[aria-current="page"]` link into view: `scrollIntoView({ inline: "nearest", block: "nearest" })`, or set the nav's `scrollLeft` so the page itself does not move. Add one assert to check_pf6a_frame_browser at 375 px.
+2. **The rows do not show that they scroll the house way.** Bug class: missing scroll cue (UXL-10 second half, "tab strips and chip rows show they scroll"). `frame.tsx:85-87`.
+   The only cue is an entry cut off at the right edge ("Clients" in the Work row at 375 px). That cue goes away at any width where a gap happens to fall on the edge. The row label ("Work", "My account") also scrolls out of sight along with the row. Scored Partly, which counts as a Should under EXPERIENCE §5 (it breaks no [M] line). A Should is fixed or gets a follow-up row.
+   Fix: use the same right-edge fade as the task tabs, `[mask-image:linear-gradient(to_right,black_90%,transparent)]` (`tasks/tasks-page.tsx:238`). Move each label outside the scrolling part, for example as a `shrink-0` span beside an inner `overflow-x-auto` div, so the label stays in place.
+
+### Pre-existing
+1. **No scroll padding for the sticky header, so content scrolled into view by focus can sit under it.** Bug class: focus obscured by sticky header (WCAG 2.2 SC 2.4.11). The app's global CSS and every `.tsx` file have no `scroll-padding`, `scroll-pt-` or `scroll-mt-`. This was the deeper cause of red 3: focusing the heading scrolled the page 109 px and put the Work links under the 56 px header. This PR removes the trigger on these pages (the heading is now on the first screen), so the fix treats the symptom here, and any other page whose focus target starts below the fold can hit the same thing.
+   Fix (later row, not this PR): `html { scroll-padding-top: <header height + 8px> }` in the global stylesheet.
+
+### Questions (left-out work, REVIEW §1)
+* Nit 1 and Nit 2, if not fixed here, need one follow-up row: "small-screen menu rows: keep the current entry in view, fade the edge, keep the labels in place" (EXPERIENCE §5: a Should is fixed or listed).
+* Pre-existing 1 needs its own row (scroll padding for the sticky header, app-wide).
+
+### Verdict
+All three reds are fixed and the checks the Lead named pass. The frame change keeps every entry reachable by keyboard (focus scrolls each one into view), passes axe at 320 and 375 px, and never makes the page scroll sideways. Nothing else depended on the wrapped rows. The two Nits are wayfinding polish on phone widths and do not block. No Important is open.
+
+Reviewer: Approve 11b8903cad628366544db8c474b0f292902ac2bf
