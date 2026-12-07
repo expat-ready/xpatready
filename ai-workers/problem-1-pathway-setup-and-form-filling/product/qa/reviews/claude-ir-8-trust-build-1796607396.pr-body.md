@@ -96,9 +96,13 @@ Earlier staged lines, superseded by fresh reviewer 2 (quoted so no check reads t
 `Reviewer: Approve fe56ee12dd18f24096d88f8f3acfc1cc80d59b61 (staged for the Lead: the fresh reviewer's verdict on the whole diff, REVIEW.md §6)`
 `Reviewer: Approve 5211d95bc4b52db573986b06c235d01ccc3ad196 (staged for the Lead, Lead 46: diff-only; the Owner/Admin names gate already exists, `service.ts:24`, `:73`, tests `check_ir8_trust.ts:170`, `:173`, browser `:96`, mutation M2; commits after 5211d95bc4 are records only. Posting it on the PR was refused by the safety check, raised to the founder, P-892)`
 
-Fresh reviewer: Request changes e3299491ec084841270508a01e4bf4b9286121af
+`Fresh reviewer: Request changes e3299491ec084841270508a01e4bf4b9286121af` (superseded by round 2 below)
 
 **I-1 fix (local commit, held under P-936 until 'hold lifted'):** `tests/check_ir8_trust.ts` plants the any-firm policy and asserts the probe reports not ok naming platform_staff; 41 passed, 0 failed; the mutation above fails it (40/1). Test only, no app change. Needs a fresh reviewer's diff-only look after the push.
+
+**Fresh reviewer 2, round 2 (diff e3299491ec..0c3c74bec6): Approve, 0 Important, 0 Nit, 0 Pre-existing.** I-1 fixed at its root (test `check_ir8_trust.ts:133-138`, test only; 41/41; the probe that never sets its random firm fails it, 40/1). N-1 and P-1 stay open as written in round 1; neither blocks. Record: `product/screens/IR-8/review.md`. Commits after 0c3c74bec6 are records only.
+
+Fresh reviewer: Approve 0c3c74bec640268da83a194cdb1a04d3d9d7958b
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

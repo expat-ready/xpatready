@@ -292,3 +292,20 @@ A real screen reader; an intended user's unaided walk (D17, D20 stay with the fo
 * Carried: who holds the merge until #5534, and N1 (per task or across tasks).
 
 Fresh reviewer: Request changes e3299491ec084841270508a01e4bf4b9286121af
+
+## Fresh reviewer 2, round 2 (diff e3299491ec..0c3c74bec6)
+Diff only (REVIEW.md §6). The diff has three parts: my round-1 record (bd3b2c56e4, my section unchanged), the PR body file, and 6 test-only lines in `tests/check_ir8_trust.ts:133-138`. It changes no app code.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+### Round-1 findings
+* **I-1 (unknown-firm half of the probe untested): fixed.** This is a root-cause fix for the missing proof. The test now plants the any-firm policy (`coalesce(current_setting('app.firm_id', true), '') <> ''`) on `platform_staff` for `xr_app`. It asserts that `probeWalls` reports not ok and names `platform_staff`. The policy is dropped before the assertion, so a failure leaves the copy clean.
+  * On 0c3c74bec6, `check_ir8_trust.ts` passes 41/41.
+  * Mutation: `firm-scope.ts:688` set to `await read(undefined)` for both reads. The new check fails (`{"ok":true,"asApp":true,"checked":15,"seen":[]}`, 40 passed, 1 failed).
+  * I then restored the file with `git checkout`; the working tree is clean.
+* N-1 and P-1 stay as written in round 1 (a Nit and a Pre-existing finding, neither blocking).
+
+### New in this diff
+Nothing. The PR body's records quote the superseded staged lines and match round 1.
+
+Fresh reviewer: Approve 0c3c74bec640268da83a194cdb1a04d3d9d7958b
