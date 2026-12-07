@@ -166,3 +166,25 @@ Earlier Importants: none open (Approve on eee6ea51; 70be03dd adds only records).
 changes.
 
 Verdict: Approve 458e4b53ec0bd8ffe9737e8c3bd46b213bd858c9
+
+## Round (merge with #5530) (IR-3 diff-only, merge `851e41831c`, parents `0ff3dcc577` and `fe5f055399`)
+
+0 Important, 0 Nit, 0 Pre-existing
+
+Scope: `git show --remerge-diff 851e41831c` and `git diff 0ff3dcc577 851e41831c` restricted to IR-3's files. I ran no server. I
+take the builder's runs on fresh copies built from `851e41831c` as the run of record: typecheck PASS, `check_ir3_header_browser.ts`
+19/19, `check_pf21s_complaints_browser.ts` 120/120, and pf30s 95/98 with only F12's known container clip failing (pre-existing, P3).
+
+* **The one hand resolution is right.** The remerge diff touches only `tests/check_pf21s_complaints_browser.ts:469`. The `foreign`
+  filter keeps main's `GET /api/demo/status` (DEMO-MENU) and IR-3's `GET /api/platform/branding/header`, each once, and the comment
+  names both. The `ok(...)` message is main's version. IR-3's side never named the branding read there either, so nothing is lost.
+* **`frame.tsx` merged cleanly.** `git diff 0ff3dcc577 851e41831c` on IR-3's files changes only `web/src/modules/platform/frame.tsx`,
+  and every hunk is #5530's or DEMO-MENU's: the `./session` import (`signOutStaff`, `useRestoringSession`), `useDemoOn`,
+  `SignInCard`'s `again`, the restoring status and the sign-out body. IR-3's lines are intact: the imports at lines 27–28
+  (`firmWords`, `logoPath`, `personWords`, `useHeaderFirm`), `useHeaderFirm(token, who?.firmId)` at line 131, and the `title`, `logo`
+  and `data-staff-name` props at lines 134–135. `header-firm.ts`, `header-identity.ts`, `components/frame.tsx`,
+  `api/src/platform/branding/*` and `check_ir3_header_browser.ts` are byte-identical to `0ff3dcc577`.
+
+Earlier Importants: none open. Journey score stays 8.5/10. No journey step changes.
+
+Verdict: Approve 851e41831c0121ab7484ac67893cdd2a67f699aa

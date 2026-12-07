@@ -51,8 +51,10 @@ Cost: US$0 (live AI off; no priced button pressed: the sign-up is the free trial
 * The commit after eee6ea5119 is records only (this body file and `screens/IR-3/review.md`).
 * Merge-queue batch run 47749634357 (#5593 with #5530, PF-4br part 2) failed `types`: `web/src/modules/platform/frame.tsx(127): TS2304: Cannot find name 'staffApi'`. #5530 replaces `staffApi` with `signOutStaff` on frame.tsx's shared `./session` import line; IR-3's header read used `staffApi` there. Each compiles alone, merged they do not; the batch's IR-3 and shard failures followed from the broken build. Fixed in 458e4b53ec: the header read moved to `web/src/modules/platform/header-firm.ts` (`useHeaderFirm`, its own `staffApi` import; same query). On a local merge of 458e4b53ec with #5530's head (no conflict): `typecheck.mjs` PASS (no new type errors); `check_ir3_header_browser.ts` 19/19 on an isolated copy; `check_pf30s_find_box_browser.ts` 95/98, only F12's known container clip (P3), F10 passes. Diff-only round (Opus, 70be03dd..458e4b53): **Approve**, 0 Important, 0 Nit.
 * The commit after 458e4b53ec is records only (this body file and `screens/IR-3/review.md`).
+* Merge of main after #5530 landed (Lead 45 and Lead 46, on `claude/ir3-after-5530`): 851e41831c. One conflict, `tests/check_pf21s_complaints_browser.ts` line 469 (main added the frame's `GET /api/demo/status`, IR-3 `GET /api/platform/branding/header`): both kept. `frame.tsx` merged clean (#5530's `./session` import; IR-3's read stays in `header-firm.ts`, so `staffApi` is not needed on that line). On fresh isolated copies built from 851e41831c: `typecheck.mjs` PASS (no new type errors, after `prisma generate`); `check_ir3_header_browser.ts` 19/19; `check_pf21s_complaints_browser.ts` 120/120; `check_pf30s_find_box_browser.ts` 95/98, only F12's known container clip (30/30/6 px, P3), every F10 line passes including 768 px. Diff-only round (Opus, `--remerge-diff` of 851e41831c): **Approve**, 0 Important, 0 Nit.
+* The commit after 851e41831c is records only (this body file and `screens/IR-3/review.md`).
 
-Reviewer: Approve 458e4b53ec0bd8ffe9737e8c3bd46b213bd858c9
+Reviewer: Approve 851e41831c0121ab7484ac67893cdd2a67f699aa
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
