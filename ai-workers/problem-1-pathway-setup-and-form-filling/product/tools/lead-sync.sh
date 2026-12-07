@@ -49,6 +49,9 @@ unwritable() {  # stdin: repo paths → stdout: those whose folder this process 
   local f d p t ok=$'\n' no=$'\n'
   while IFS= read -r f; do [ -n "$f" ] || continue
     for p in $RO; do case "$f" in "$p"|"$p"/*) echo "$f"; continue 2;; esac; done
+    # a file the sandbox protects on its own (.claude/settings.json, P-387) inside a writable folder: an append-open
+    # that writes nothing (review of 0d800f7, M1)
+    if [ -f "$ROOTW/$f" ] && ! ( : >> "$ROOTW/$f" ) 2>/dev/null; then echo "$f"; continue; fi
     d=$f; while :; do case "$d" in */*) d=${d%/*};; *) d=.;; esac; [ "$d" = . ] || [ -d "$ROOTW/$d" ] && break; done
     case "$ok" in *$'\n'"$d"$'\n'*) continue;; esac
     case "$no" in *$'\n'"$d"$'\n'*) echo "$f"; continue;; esac
@@ -215,6 +218,9 @@ resolve_conflicts() {
 precheck_merge() {
   local out rc tree f rec="" k n
   out=$(g merge-tree --write-tree --name-only --no-messages HEAD "$M" 2>/dev/null); rc=$?
+  if [ "$rc" -gt 1 ]; then   # a git without --name-only: the full form, one "mode oid stage<TAB>path" line per conflict stage
+    out=$(g merge-tree --write-tree --no-messages HEAD "$M" 2>/dev/null); rc=$?
+    out=$(printf '%s\n' "$out" | awk -F'\t' 'NR == 1 {print; next} NF > 1 {print $2}'); fi
   tree=$(printf '%s\n' "$out" | head -1)
   [ "$rc" -le 1 ] && [ -n "$tree" ] || return 0            # merge-tree unusable here (old git): the merge itself decides
   if [ "$rc" = 1 ]; then
@@ -234,7 +240,8 @@ mergeup() {  # merge main in; 0 merged, 1 refused (nothing in progress: WHY and 
   WHY=""; precheck_merge || return 1
   g merge -q --no-edit "$M" >/dev/null 2>&1 && return 0
   if [ -e "$gd/MERGE_HEAD" ] && resolve_conflicts theirs && g commit -q --no-edit >/dev/null 2>&1; then return 0; fi
-  WHY="conflicts in a record or a commit hook refused it (${CONF# })"
+  if [ -n "${CONF# }" ]; then WHY="conflicts in a record or a commit hook refused it (${CONF# })"
+  else WHY="could not be made: git merge failed with no conflict (a file this process cannot write, or an untracked file in the way; nothing in progress): in a terminal run: git -C \"$ROOTW\" merge --no-edit $M"; fi
   safe_abort || refuse "${did}a merge of $M failed and its abort left files this process cannot write ($STUCK; no merge in progress): in a terminal run: git -C \"$ROOTW\" checkout HEAD -- $STUCK, then lead-sync.sh start"
   return 1
 }

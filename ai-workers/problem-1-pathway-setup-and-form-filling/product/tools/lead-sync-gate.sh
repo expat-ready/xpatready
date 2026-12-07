@@ -19,7 +19,8 @@ if [ "$(printf '%s' "$input" | jq -r '.hook_event_name // empty' 2>/dev/null)" =
       if (w[i] != "git") next; i++
       while (i <= n && w[i] ~ /^-/) { if (w[i] == "-C" || w[i] == "-c") i++; i++ }
       v = w[i]; rest = ""; for (j = i + 1; j <= n; j++) rest = rest " " w[j]
-      if (v == "merge" || v == "pull") { print; next }
+      if (v == "merge" || v == "pull" || v == "rebase" || v == "cherry-pick") { print; next }
+      if (v == "stash" && rest ~ /^ (pop|apply)( |$)/) { print; next }
       if (v == "reset" && rest ~ /(^| )--(hard|merge|keep)( |$)/) { print; next }
       if (v == "checkout" || v == "switch") {
         p = index(rest " ", " -- "); if (!p) { print; next }

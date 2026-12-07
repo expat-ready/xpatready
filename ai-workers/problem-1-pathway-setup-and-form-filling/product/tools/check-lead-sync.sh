@@ -284,6 +284,18 @@ ok "SB-1 (b): a merge that must write .claude/skills from a sandboxed shell refu
 gate sk; ok "... the gate prints that command" "$(jq -e '.decision == "block" and (.reason | test("merge --no-edit origin/main"))' <<<"$out" >/dev/null && echo 1)" "$out"
 rw sk; RO_ENV=""; sync_ sk; gate sk
 ok "... run where the path is writable (a terminal, the hook), the same start merges and the gate opens" "$([ $r = 0 ] && at_main sk && [ -z "$out" ] && grep -q 'skill v2' "$T/sk/$SK/SKILL.md" && echo 1)" "exit $r"
+# review of 0d800f7 (M1): a single file the sandbox protects (.claude/settings.json, P-387) in a writable folder. Not
+# root: the file is chmod 444, so the probe's append-open really fails; root ignores that, so chattr +i (also real),
+# and only where neither bites, LEAD_SYNC_RO names the file.
+(cd "$T/seed" && git pull -q origin main && mkdir -p .claude && echo '{"v":1}' > .claude/settings.json && git add -A && git commit -qm "settings v1" && git push -q origin main >/dev/null 2>&1)
+copy sf 2026-11-28; (cd "$T/sf" && echo own > sf-own.txt && git add sf-own.txt && git commit -qm "own record"); hsf=$(git -C "$T/sf" rev-parse HEAD)
+(cd "$T/seed" && echo '{"v":2}' > .claude/settings.json && echo z > z-new.txt && git add -A && git commit -qm "main: settings v2 + z" && git push -q origin main >/dev/null 2>&1)
+SF="$T/sf/.claude/settings.json"; chmod 444 "$SF"; RO_ENV=""
+( : >> "$SF" ) 2>/dev/null && { chattr +i "$SF" 2>/dev/null; ( : >> "$SF" ) 2>/dev/null && RO_ENV=.claude/settings.json; }; sync_ sf
+chattr -i "$SF" 2>/dev/null
+ok "M1: a merge that must rewrite one protected file in a writable folder refuses before starting, naming that file and the terminal command; no MERGE_HEAD, HEAD unchanged, nothing left untracked" "$([ $r = 1 ] && grep -q '.claude/settings.json' <<<"$out" && grep -q 'in a terminal run: git -C' <<<"$out" && ! grep -q '()' <<<"$out" && [ ! -e "$T/sf/.git/MERGE_HEAD" ] && [ "$(git -C "$T/sf" rev-parse HEAD)" = "$hsf" ] && [ ! -e "$T/sf/z-new.txt" ] && echo 1)" "exit $r: $out"
+chmod 644 "$SF"; RO_ENV=""; sync_ sf
+ok "... writable again, the same start merges (0 behind)" "$([ $r = 0 ] && at_main sf && grep -q '"v":2' "$T/sf/.claude/settings.json" && echo 1)" "exit $r: $out"
 # fail case: a real records conflict refuses cleanly, no merge is ever started
 copy rc2 2026-11-28; (cd "$T/rc2" && echo "lead state line" >> "$PRODREL/STATE.md" && git commit -qam "lead state"); h=$(git -C "$T/rc2" rev-parse HEAD)
 (cd "$T/seed" && echo "main state line" >> "$PRODREL/STATE.md" && git commit -qam "main state" && git push -q origin main >/dev/null 2>&1); sync_ rc2
@@ -294,9 +306,9 @@ mv -f "$T/rc2/.git/lead-sync-refused" "$T/rc2/.git/lead-sync-refused.old"; out=$
 ok "SB-1: auto mode (lead-watch) never starts a conflicting merge: ACT, no MERGE_HEAD, no marker" "$([ $r = 1 ] && grep -q '^ACT' <<<"$out" && [ ! -e "$T/rc2/.git/MERGE_HEAD" ] && [ ! -e "$T/rc2/.git/lead-sync-refused" ] && echo 1)" "$out"
 # rule SB-1 in the gate (PreToolUse, Bash): sandboxed git merge/abort/reset --hard/checkout refused in the main copy only
 pt() { out=$(jq -n --arg c "$T/$1" --arg k "$2" --argjson u "${3:-false}" '{hook_event_name:"PreToolUse", tool_name:"Bash", cwd:$c, tool_input:{command:$k, dangerouslyDisableSandbox:$u}}' | bash "$TOOLS/lead-sync-gate.sh"); }
-den=1; for k in "git merge origin/main" "cd x && git merge --abort" "git -C . reset --hard origin/main" "git checkout lead/x" "git pull" "git checkout HEAD -- .claude/skills/enforcer/SKILL.md" "git status; git switch main"; do
+den=1; for k in "git rebase origin/main" "git cherry-pick abc123" "git stash pop" "git merge origin/main" "cd x && git merge --abort" "git -C . reset --hard origin/main" "git checkout lead/x" "git pull" "git checkout HEAD -- .claude/skills/enforcer/SKILL.md" "git status; git switch main"; do
   pt inc "$k"; jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | test("SB-1"))' <<<"$out" >/dev/null || { den=0; echo "  not denied: $k"; }; done
-ok "SB-1 gate: in the main copy a sandboxed git merge, merge --abort, reset --hard, pull, checkout/switch of a branch or of .claude paths is denied" "$den" ""
+ok "SB-1 gate: in the main copy a sandboxed git rebase, cherry-pick, stash pop, merge, merge --abort, reset --hard, pull, checkout/switch of a branch or of .claude paths is denied" "$den" ""
 alw=1; for k in "git merge-base HEAD origin/main" "git merge-tree --write-tree HEAD origin/main" "git reset --mixed HEAD" "git checkout HEAD -- $CL" "bash $PRODREL/tools/lead-sync.sh start" "git status"; do
   pt inc "$k"; [ -z "$out" ] || { alw=0; echo "  denied: $k"; }; done
 pt inc "git merge origin/main" true; [ -z "$out" ] || alw=0
