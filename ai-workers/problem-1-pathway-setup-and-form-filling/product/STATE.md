@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_9bb23359-174e-4360-ad12-cec35958d92a Lead 73 · 8 Dec 21:53 IST (NEW account after the A605 switch at ~21:45 IST; takes over from Lead 72 local_e10a3308, which stayed on the old account; hand-over product/RESUME-ON-NEW-ACCOUNT.md, notes lead72-notes.md and lead71-handover.md in folder local_d4c43f33; Opus 5.5 medium, P-930)
+current_lead: local_407f5b08-1a29-43fd-a2f4-66c29c560817 Lead 74 · 8 Dec 22:13 IST (takes over from Lead 73 local_9bb23359 at its "take over now", P-446/P-286/P-565: Lead 73 at 53% context; hand-over note lead73-handover.md in folder local_15d92134; new account; Opus 5.5 medium, P-930)
 
-updated: 2026-12-08 22:08 IST (Lead 73 on the new account: current_lead, current_desk, owed rows)
+updated: 2026-12-08 22:13 IST (Lead 73 → Lead 74 hand-over)
 
 
 ## Earlier hand-overs
@@ -32,6 +32,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
+▶️ **Lead 74 (local_407f5b08), since 22:13 IST 8 Dec** (from Lead 73 at 53%; hand-over lead73-handover.md, folder local_15d92134; founder chat desk 14 local_15d92134; standby Lead 75 local_610a3e7a). First merge since 19:59: #5884 at 22:09 IST.
 ▶️ **Lead 73 (local_9bb23359), since 21:53 IST 8 Dec, NEW account** (account switch A605 ~21:45 IST: Lead 72, standby 73 local_fdaab554, desk 13 and all cloud lanes stayed on the old account; check job 36feb665 :17/:47; founder chat Founder desk 14 local_15d92134; standby Lead 74 local_407f5b08). Tonight's goal (founder ~21:50 IST): at least 20 rows merged on main by 9 Dec morning, proof rows first: R1.5 (#5948, #5884), R1.52 (#5692, then qa re-read without WhatsApp, P-960 (1)), R1.3 (CS-W3-r1 #6062, then CS-W4-party; Lead migration read P-601), R1.1 (#5684). Lane manifest: RESUME-ON-NEW-ACCOUNT.md. Still owed (next records PR): Lead 70's rows in lead70-handover.md (focus-list R1.98 + CS-98b..e, AG17-1, AG17-C, PIPE-C16-READER, AG7109-ER, RQ-01a..g, B170d-build, per-firm share, PIPE-CLEAN-REVERT rule row, P-965 (2) correction, 'Standby fix' decision word for word from desk11-notes.md).
 🗂 Lead 72's and Lead 68's ▶️ lines: word for word in `history/STATE-2026-12-08-2245-lead73-moved-lines.md`.
 🗂 Lead 65's ▶️ line: word for word in `history/STATE-2026-12-08-1650-lead69-moved-lines.md`.
@@ -48,5 +49,5 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account 8 Dec ~21:45 IST (A605): Lead 73 (local_9bb23359, from 21:53 8 Dec).
+New account 8 Dec ~21:45 IST (A605): Lead 73 (local_9bb23359, 21:53-22:13 8 Dec), Lead 74 (local_407f5b08, from 22:13 8 Dec).
 New account 2 Dec: Leads 12-34 word for word in `history/STATE-2026-12-06-0830-lead36-moved-lines.md`; Lead 34 (local_56f9fdda, 06:43-07:43 6 Dec), Lead 35 (local_0b22b7e7, 07:43-08:18 6 Dec), Lead 36 (local_51c9d6b7, 08:19-09:34 6 Dec), Lead 37 (local_0e7a9375, from 09:34 6 Dec); Lead 38 (local_1109056b, 12:18-14:55 6 Dec), Lead 39 (local_c6cdc317, 14:55-16:50 6 Dec); Lead 48 (local_2efd2a05, 12:3x-13:22 7 Dec), Lead 49 (local_aeea48c2, 13:22-14:44 7 Dec), Lead 50 (local_a1869e82, 14:44-15:33 7 Dec), Lead 51 (local_5d40c2b0, 15:33-16:12 7 Dec), Lead 52 (local_66275fa0, 16:12-18:2x 7 Dec), Lead 53 (local_d890daac, 18:2x-19:28 7 Dec), Lead 54 (local_03c6e1f5, 19:28-21:2x 7 Dec), Lead 55 (local_280efc97, 21:2x 7 Dec-03:3x 8 Dec), Lead 56 (local_e34e2839, 03:3x-04:0x 8 Dec), Lead 57 (local_19bc45fa, 04:0x-05:05 8 Dec), Lead 58 (local_c1d76e21, 05:05-06:0x 8 Dec), Lead 59 (local_542d2b0b, 06:0x-06:2x 8 Dec), Lead 60 (local_1be867a3, 06:2x-07:27 8 Dec), Lead 61 (local_e521db62, 07:27-08:1x 8 Dec), Lead 62 (local_ce82dff6, from 08:1x 8 Dec).
