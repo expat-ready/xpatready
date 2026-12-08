@@ -26,7 +26,7 @@ What could break: a test that opened `/` with no stored person and expected Cont
 Mutation: BR-1's firm-session branch removed (`if (f.staff || f.mark)` → `if (f.mark)` in `front-door/root.ts`) -> `tests/check_ir12_front_door_browser.ts` fails (run here, web rebuilt: 46/48, "a firm staff session at / lands on /home" and "m5: a firm session and a Content person: / opens /home"); `tests/check_ir12_root_links.ts` fails too (17/20).
 
 ## Checks and results
-* `check_ir12_front_door_browser.ts` 55/55 (exit 0, after review round 1; 48/48 before it) on an isolated copy at 1440, 1024 and 400 px (it is also the walk at 1440 px: landing → Start free trial and Sign in links, each signed-in hand-over, Content's addresses, not-found, the error page); `check_ir12_root_links.ts` 24/24; `check_ir12_claims.ts` 9/9; web `tsc --noEmit` exit 0; `graph.mjs --check` G1 0, G2 0, G4 0, G5 0; `count-any.mjs` 413, the same as the base.
+* `check_ir12_front_door_browser.ts` 55/55 (exit 0, after review round 1; 48/48 before it) on an isolated copy at 1440, 1024 and 400 px (it is also the walk at 1440 px: landing → Start free trial and Sign in links, each signed-in hand-over, Content's addresses, not-found, the error page); `check_ir12_root_links.ts` 27/27; `check_ir12_claims.ts` 9/9; web `tsc --noEmit` exit 0; `graph.mjs --check` G1 0, G2 0, G4 0, G5 0; `count-any.mjs` 413, the same as the base.
 * `run-suites.sh --changed` selects every suite (a touched test is used by the runner), so the touched files' 22 suites ran by their usage lines with `run-suites.sh --only` (exit 0 each, final runs): `check_bk3_frame.ts` 156/156, `check_bk3_frame_browser.cjs` 431/431, `check_bk4a_browser.cjs` 48/48, `check_bk4b_handoffs_browser.cjs` 45/45, `check_c10_1_browser.cjs` 12/12, `check_c1116_one_way_in_browser.cjs` 31/31, `check_d1_reset_to_six_browser.cjs` 25/25, `check_demo_menu_browser.ts` 9/9, `check_fo6cs_signing_page_browser.ts` 86/86, `check_forms_focus_landings_browser.cjs` 26/26, `check_ir2a_sample_ribbon_browser.ts` 39/39, `check_pf1_module_routes.ts` 28/28, `check_s7_dialogs_browser.cjs` 12/12, `check_screen01_browser.cjs` 116/116, `check_w1_programs_r3.cjs` 26/26, `check_w1_programs_s2.cjs` 90/90, `check_w1_s1s2_fix.cjs` 30/30, `check_w1_start_setup_browser.cjs` 43/43, and the three IR-12 checks. `check_catalogue_scale.cjs` is on the runner's skip list (not a regression suite); its two `/` addresses changed to `/content`. The `tests/qa/` scripts are qa's, run by qa.
 * First runs found four failures, each fixed with the test or the code: the combination page's path links still built `/?…` (now `/content?…`; the root-links scan now catches `/?` and `/#` links), two tests opened `/` meaning Content, BK-3 used `/no-such-page` as a Content address, and the outside not-found page said "Page not found" in both the line and the notice (the line now says "No such page", as Content's always did; BK-3's rule).
 * Merged origin/main (no conflict; no app file changed by it); the fast checks re-ran after it: root links 22/22, claims 9/9, bk3 frame 156/156, tsc exit 0.
@@ -66,7 +66,13 @@ Review and break (Opus, fresh contexts; `screens/IR-12/review.md`, `screens/IR-1
   * m7: `/content/` marks Immigration programs in the menu.
 * Pre-existing (reviewer): the error page replaces the whole frame, strip included (PF-31's one router per tab); Back reaches the other tab. A later row.
 
-Review round 2: pending (a fresh reviewer, diff since f219563e, on the exact head).
+* Round 2 (diff only) on d1f6b97d: reviewer **Block** (2 Important, 1 Nit; REVIEW.md §6.3). Every round-1 Important but I3(b) confirmed fixed; m6 and Nit 3's reasons accepted.
+  * I1 (I3(b) still proved nothing: the search box draws from the address): the check now marks the input element and requires the same element after the other tab's error page. Mutation: a remounting key on the tab boundary (`<TabBoundary key={tab.nav}>`) → `check_ir12_front_door_browser.ts` fails (run here: 54/55, that line).
+  * I2 (the portal activation token reached the reference): `referenceOf` reads one list of token addresses (`TOKEN_ADDRESSES`: signing, paying, the web form, portal activation) and also masks any other long segment that is not a record id; a check reads every `:token` route in `web/src` and fails on one the list misses. Mutation: the portal pattern removed → `check_ir12_root_links.ts` fails (25/27).
+  * Nit: the error page uses `APP_NAME`.
+  * After the fixes: `check_ir12_front_door_browser.ts` 55/55, `check_ir12_root_links.ts` 27/27, claims 9/9, web tsc exit 0.
+
+Review round 3: a fresh reviewer's whole-head review (REVIEW.md §6, after two rounds), on the exact head.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

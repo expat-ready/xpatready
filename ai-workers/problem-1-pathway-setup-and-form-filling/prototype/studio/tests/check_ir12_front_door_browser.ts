@@ -142,13 +142,17 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
   await box.waitFor({ timeout: 15_000 }); await box.fill("kept words ir12");
   await p.waitForURL((u) => u.searchParams.get("q") === "kept words ir12", { timeout: 15_000 }).catch(() => undefined);   // the list keeps its search in the address
   await p.evaluate(() => { (window as unknown as { __ir12?: number }).__ir12 = 1; });
+  // Round 2 I1: the box draws from the address's q, so its words alone prove nothing; mark the element itself: a remounted
+  // tab would draw a new element without the mark.
+  await box.evaluate((el) => { (el as unknown as { __ir12kept?: number }).__ir12kept = 1; });
   await p.locator('[data-ws-tab="irT"]').first().click();
   const failed = await p.locator("[data-error-page]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
   // The error page replaces the frame and its strip (pre-existing, PF-31's one router per tab): Back is the way to the other tab.
   await p.goBack(); await p.waitForURL((u) => u.pathname === "/content", { timeout: 15_000 }).catch(() => undefined);
   const same = await p.evaluate(() => (window as unknown as { __ir12?: number }).__ir12 === 1);   // no reload on the way
   await p.waitForTimeout(300);
-  ok("IR-12 BR-7 pass: the error page in one tab, and the other tab keeps its typing (no reload)", failed && same && await p.getByPlaceholder("Search names, forms, documents").inputValue() === "kept words ir12" && await p.locator("[data-error-page]").count() === 0);
+    const sameBox = await p.getByPlaceholder("Search names, forms, documents").evaluate((el) => (el as unknown as { __ir12kept?: number }).__ir12kept === 1).catch(() => false);
+  ok("IR-12 BR-7 pass: the error page in one tab, and the other tab keeps its typing (the same page, never remounted)", failed && same && sameBox && await p.getByPlaceholder("Search names, forms, documents").inputValue() === "kept words ir12" && await p.locator("[data-error-page]").count() === 0);
   await ctx.close();
 }
 

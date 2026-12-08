@@ -84,3 +84,35 @@ D1 requirement fit: Partly (Important 1). D2 data integrity: N/A (no data). D3 r
 A real screen reader; the 31 untouched root-opening suites were not run (only read); the hosted demo (not reachable from here); an intended user's unaided walk (D17, D20 stay with the founder).
 
 Reviewer: Changes f219563e9fbd3fc6fa0e3c85c47ad9dfc5b9e7cb
+
+## Build review round 2 on d1f6b97da34366fbea92d68e6c0a1ce7dc42a866 (diff since f219563e)
+
+**2 Important, 1 Nit, 0 Pre-existing.** Verdict: **Block** (REVIEW.md §6.3: an Important still open after round 2 is a Block; the tech lead decides). Not a risky PR. Both open items are small: one test line, one regex. Journey score: no new journey this round (round 2 is diff only, P-277); the round-1 reviewer score stands at **8.5/10, pass** (`journey-test-reviewer-2026-12-08.md`).
+
+Read: only `git diff f219563e9f..d1f6b97da3 -- prototype product/qa/reviews/claude-screens-ir12-build.pr-body.md` (13 files). Ran: `check_ir12_root_links` 24/24, `check_ir12_claims` 9/9, web `tsc --noEmit` exit 0; isolated copy `screens_ir12r` on :4442 (stopped after): `check_ir12_front_door_browser` 55/55, twice. Probed `referenceOf` with tsx (below).
+
+### Round-1 findings, each checked once
+* **I1 / break Major 2 (Cases and Clients not-found): fixed.** `runtime/cases.tsx:90`, `runtime/clients.tsx:78` use `NotFoundBody` with their own way back; the new browser line checks `/cases/nope/x/y` and `/clients/nope/x` for the body, the address and the back link. Without the fix the old Notice has no `[data-not-found]`, so the line fails.
+* **I2 / break m3 (stale browser-tab title): fixed.** Both effects now restore `APP_NAME` on leaving (`front-door-page.tsx:16`, `not-found-page.tsx:15`); the error page names the tab. The new line (landing → Sign in, not-found → Sign in) fails without the cleanup, as round 1 saw.
+* **I3(a) (no ghost tab at `/`): fixed.** The seeded `[/content, / shown]` list goes through `load()`'s `same` branch to `leave()`, which closes the `/` tab; with `Navigate replace` the `/` tab would move to `/content` and the kept list would hold two, so the line (`kept.length === 1`, no `irB`) fails without `useLeaveTab`.
+* **I3(b) (another tab keeps its typing): not fixed.** See Important 1.
+* **Break Major 1 / Nit 2 (token in the error reference): fixed for `/sign` and `/money/pay` and the query, not for every token address.** See Important 2.
+* **Nit 1 (import cycle): fixed.** `front-door/target.ts` imports no workspace; `workspace.tsx:27` and `not-found-page.tsx` import from it; `root-route.tsx` keeps only `useLeaveTab`.
+* **m4 (`/` kept as a tab): fixed.** `workspace.tsx:136-138` never stores `/`; `load()` (`workspace.tsx:111`) lets `/` take over the shown tab only when `rootTargetNow()` is not null, which is the case where `RootRoute` hands that tab over at once, so no `/` tab survives either way. The landing-with-a-kept-tab line checks `/structure` kept and `/` not kept. A signed-in `/` replaces the shown non-draft tab (Lead 13's typed-address rule); the PR names it.
+* **m5 (`/_throw` on a failing API): fixed.** `ThrowRoute` (`App.tsx:72-77`) throws only when `/api/demo/status` answers `ok`, draws nothing while pending, and a network error or 5xx leaves `data` not `true` → not-found. The 502 line fails without it (`useDemoOn` was "not 404").
+* **m7 (`/content/`): fixed** (`App.tsx:210`). m6 kept, Nit 3 left for IR-3: reasons accepted (BR-1b; the header is IR-3's).
+
+### Important
+1. **I3(b) is still a test that proves nothing** (round 1 Important 3(b), not repeated; class: test proves nothing). `tests/check_ir12_front_door_browser.ts:142-151` types into Immigration programs' search box and waits for `q` in the address (line 143); `pages/programs.tsx:144-145` draws that box from `q` (`useState(q)`, `setTyped(q)`). So the line passes even if the other tab were remounted (a boundary moved round the workspace and reset on a move, say): the text comes back from the address. The `__ir12` flag proves only "no full reload". Root cause not tested. Fix (one line each): before clicking `irT`, mark the input element itself (`await box.evaluate((el) => { (el as any).__kept = 1; })`) and after Back assert the shown input still carries the mark (the same element, never remounted); or type into a Studio draft field, as round 1 suggested. Check it fails by wrapping `WorkspaceRouter`'s children in a keyed boundary.
+2. **The error reference still prints a client portal activation token** (break Major 1's class, symptom fixed, not the cause; class: secret in visible text). `modules/front-door/root.ts:22` masks only `^/(sign|money/pay)/`; `/portal/:firmKey/activate/:token` (`modules/portal/routes.tsx:12`) also renders inside `TabBoundary` (module routes sit in `App.tsx:50`'s `WorkspaceRouter`). Probe: `referenceOf("/portal/acme/activate/SECRETTOKEN")` → `/portal/acme/activate/SECRETTOKEN`, so a crash on the activation page asks the client to send their single-use token to support. Fix: mask that path too (`.replace(/^(\/portal\/[^/]+\/activate)\/[^/]+/, "$1/…")`, or one exported list of token-address patterns that `referenceOf` reads), plus its fail-side case in `check_ir12_root_links.ts:42`.
+
+### Nit
+1. `components/error-page.tsx:11` restores the literal `"ExpatReady"` where the two sibling effects use `APP_NAME` (class: duplicated constant). Fix: import `APP_NAME` from `@/components/frame`.
+
+### Scores
+Unchanged from round 1 except D1 requirement fit: Met (I1 fixed); D11 feedback and state: Met (I2 fixed); D16 testability: Partly (Important 1).
+
+### Could not check
+A crash on the real portal activation page (no failing switch there; the probe is of `referenceOf` itself); the other suites the builder re-ran (not re-run here; the builder's numbers stand).
+
+Reviewer: Block d1f6b97da34366fbea92d68e6c0a1ce7dc42a866

@@ -40,7 +40,12 @@ ok("IR-12 BR-1 fail: nobody signed in never goes to a home", [none].every((f) =>
 
 // ------------------------------------------------------------------------------------------- BR-7: the error reference
 ok("IR-12 BR-7 pass (review Nit 2): the reference keeps an ordinary page's address", referenceOf("/c/abc/forms") === "/c/abc/forms");
-ok("IR-12 BR-7 fail side: a signing or pay link's token and any query never reach the reference", referenceOf("/sign/abc.def?x=1") === "/sign/…" && referenceOf("/money/pay/tok123#h") === "/money/pay/…" && referenceOf("/content?q=secret") === "/content");
+ok("IR-12 BR-7 fail side: a signing or pay link's token and any query never reach the reference", referenceOf("/sign/abc.def?x=1") === "/sign/…" && referenceOf("/money/pay/tok123#h") === "/money/pay/…" && referenceOf("/money/pay/tok123/done") === "/money/pay/…/done" && referenceOf("/content?q=secret") === "/content");
+ok("IR-12 BR-7 fail side (round 2 I2): the portal activation and web form tokens never reach the reference", referenceOf("/portal/acme/activate/SECRETTOKEN") === "/portal/acme/activate/…" && referenceOf("/front-office/web-form/SECRET") === "/front-office/web-form/…", [referenceOf("/portal/acme/activate/SECRETTOKEN"), referenceOf("/front-office/web-form/SECRET")]);
+ok("IR-12 BR-7 fail side: an unknown long token-like segment is masked; a record id (UUID) is kept", referenceOf("/x/abcdefghijklmnopqrstuvwxyz0123") === "/x/…" && referenceOf("/c/1db1c985-91ce-4534-8347-b15c1bd3110c/forms") === "/c/1db1c985-91ce-4534-8347-b15c1bd3110c/forms");
+// Every client route with :token in the web's route files is covered by TOKEN_ADDRESSES (a new one fails here).
+const tokenRoutes = files(SRC).flatMap((p) => [...readFileSync(p, "utf8").matchAll(/path[=:] ?"([^"]*:token[^"]*)"/g)].map((m) => m[1]));
+ok("IR-12 BR-7: every route with :token in its path is masked by referenceOf", tokenRoutes.length >= 4 && tokenRoutes.every((r) => !referenceOf(r.replace(/:token/, "TOK3NVALUE").replace(/:[a-zA-Z]+/g, "x1")).includes("TOK3NVALUE")), tokenRoutes);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
