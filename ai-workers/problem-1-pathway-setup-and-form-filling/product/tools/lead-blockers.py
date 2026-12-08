@@ -7,7 +7,8 @@
   (b) a staged "Reviewer: Approve <sha>" whose sha is not the PR's head: for each open PR, the last "Reviewer:" line of
       its branch's qa/reviews/<branch with / as ->.pr-comments.md (read at the PR head, else origin/<branch>) is an
       Approve of another commit. The gate refuses a head that differs from the Approve (REVIEW LAST, Lead 56, 8 Dec), so
-      the PR waits until a fresh reviewer approves its real head.
+      the PR waits until a fresh reviewer approves its real head. P-964: an Approve naming the head's parent is not
+      flagged when the head commit changes only that file (reviewer-gate.py staged_from_git, the gate's own rule).
   (c) ENF-943 (P-943): CURRENT-LEAD.md's current_lead id is not the one session titled "▶ CURRENT Lead…", or two
       sessions carry "▶ CURRENT" for one role. Titles come from the saved app view and, when the Lead saved it, a
       list_sessions TSV (<session id>\\t<title>); unreadable or absent: a warn line, never a pass.
@@ -54,6 +55,17 @@ def part_a(view, out):
     return n
 
 
+def _rg():
+    """reviewer-gate.py, the one reviewer rule (P-964), loaded by path (python3 -I leaves this folder off sys.path)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("reviewer_gate", os.path.join(os.path.dirname(os.path.abspath(__file__)), "reviewer-gate.py"))
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m
+
+
+RG = _rg()
+
+
 def git(repo, *a):
     r = subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True)
     return r.stdout if r.returncode == 0 else None
@@ -81,6 +93,11 @@ def part_b(pulls, repo, out):
         seen += 1
         verdict, at = lines[-1]
         if verdict.lower().startswith("approve") and not sha.startswith(at.lower()):
+            try:   # P-964: naming the head's parent is fine when the head commit stages only that file (reviewer-gate.py)
+                if RG.staged_from_git(repo, sha, ref)[0]:
+                    continue
+            except RG.Unread:
+                pass
             n += 1
             out.append(f"ACT   RED #{num} staged \"Reviewer: Approve {at[:12]}\" is not its head {sha[:12]} ({f.rsplit('/', 1)[-1]}): "
                        f"the gate refuses it; a fresh reviewer approves the real head, nothing pushed after (L-PIPE8 P6b)")
