@@ -59,7 +59,7 @@ ok("IR-2b setup: the family case SAMPLE-VV-FAMILY-1 exists", !!caseId);
 ok("IR-2b pass: the reset renames Sample staff still holding their old seeded name, with an audit line each", staffName("user-R") === "Elena Marchetti" && staffName("user-O") === "Jordan Reyes"
   && Number(sql(`select count(*) from audit_event where action = 'platform.staff.renamed'`)) >= 2, { R: staffName("user-R"), O: staffName("user-O") });
 ok("IR-2b fail: a name a person changed is kept by the reset", staffName("user-T") === "Dan O. (own name)", { T: staffName("user-T") });
-ok("IR-2b pass: the reset renames the Sample consultation type still holding its old seeded name, with an audit line", typeName() === "Free consultation"
+ok("IR-2b pass: the reset renames the Sample consultation type still holding its old seeded name, with an audit line", typeName() === "Introductory consultation"
   && Number(sql(`select count(*) from audit_event where action = 'booking_type.updated' and actor = 'system:demo-reset'`)) >= 1, { type: typeName() });
 sql(`update platform_staff set display_name = 'Daniel Osei' where actor_id = 'user-T' returning id`);
 // The finished story's own words: the release 1 copies and the Paper copy still match their saved read-backs.
@@ -146,5 +146,5 @@ await browser.close();
 sql(`update fo_consultation_type set name = 'First call (own name)' where slug = 'sample-free-consultation' returning id`);
 const reset2 = await fetch(`${BASE}/api/demo/reset`, { method: "POST", headers: hdr, body: JSON.stringify({ confirm: "RESET" }) });
 ok("IR-2b fail: a consultation type name a person changed is kept by the reset", reset2.status < 300 && typeName() === "First call (own name)", { status: reset2.status, type: typeName() });
-sql(`update fo_consultation_type set name = 'Free consultation' where slug = 'sample-free-consultation' returning id`);
+sql(`update fo_consultation_type set name = 'Introductory consultation' where slug = 'sample-free-consultation' returning id`);
 process.exit(summary() ? 1 : 0);

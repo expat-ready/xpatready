@@ -73,9 +73,11 @@ async function renameFormerSampleStaff(tx: Prisma.TransactionClient, firmId: str
 /** IR-2b: the Sample consultation type still named as the seed named it before IR-2b gets the seed's name now, audited. */
 async function renameFormerSampleType(tx: Prisma.TransactionClient, firmId: string, firmKey: string) {
   if (firmKey !== SAMPLE_TYPE.firmKey) return;
-  const t = await tx.foConsultationType.findFirst({ where: firmScope(firmId, { slug: SAMPLE_TYPE.slug, name: FORMER_SAMPLE_TYPE_NAME }), select: { id: true } });
+  // A type a person deleted (soft) is never touched again (booking-seed.ts's rule); the update holds only while the old name does.
+  const t = await tx.foConsultationType.findFirst({ where: firmScope(firmId, { slug: SAMPLE_TYPE.slug, name: FORMER_SAMPLE_TYPE_NAME, deletedAt: null }), select: { id: true } });
   if (!t) return;
-  await tx.foConsultationType.update({ where: { id: t.id }, data: { name: SAMPLE_TYPE.name, version: { increment: 1 } } });
+  const n = await tx.foConsultationType.updateMany({ where: firmScope(firmId, { id: t.id, name: FORMER_SAMPLE_TYPE_NAME, deletedAt: null }), data: { name: SAMPLE_TYPE.name, version: { increment: 1 } } });
+  if (n.count !== 1) return;
   await auditEvent.record(tx, { firmId, actor: "system:demo-reset", action: "booking_type.updated", entity: "fo_consultation_type", entityKey: t.id,
     summary: "the Sample consultation type's seeded name was replaced by the seed's realistic name (demo reset)", detail: { slug: SAMPLE_TYPE.slug, reason: RESET_REASON },
     before: { name: FORMER_SAMPLE_TYPE_NAME }, after: { name: SAMPLE_TYPE.name } });
