@@ -133,7 +133,7 @@ try {
   await p.keyboard.type("Thank you. Please send your passport and your job offer.");
   const sendNext = await tabTo(p, "[data-email-reply-send]", 1); await p.keyboard.press("Enter");
   const done = p.locator("[data-email-reply-done]");
-  await done.waitFor({ timeout: 20_000 });
+  await done.waitFor({ timeout: 20_000 }); await p.waitForTimeout(200);   // focus returns on the next frame
   const doneText = await done.innerText();
   const OB = sql(`select id from msg_outbox where idempotency_key like 'mailbox-reply:%' order by created_at desc limit 1`);
   const row = sql(`select channel || '|' || address || '|' || class from msg_outbox where id = '${OB}'`);
