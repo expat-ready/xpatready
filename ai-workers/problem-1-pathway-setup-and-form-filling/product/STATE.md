@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_4a3acdba-6cda-4023-bf26-d3bc17e2634d Lead 77 · 8 Dec 23:28 IST (takes over from Lead 76 local_477d8ed4 at its "take over now", P-446/P-286/P-565: Lead 76 at 54% context; hand-over note lead76-handover.md in folder local_15d92134; new account; Opus 5.5 medium, P-788)
+current_lead: local_f394bfa8-067e-4f69-b684-912a3c703383 Lead 78 · 9 Dec 04:15 IST (takes over from Lead 77 local_4a3acdba at its "take over now", P-446/P-286/P-565: Lead 77 at ~88% context; hand-over note lead77-handover.md in folder local_15d92134; Opus 5.5 medium, P-788)
 
-updated: 2026-12-08 23:3x IST (Lead 76 → Lead 77 hand-over)
+updated: 2026-12-09 04:16 IST (Lead 77 → Lead 78 hand-over)
 
 
 ## Earlier hand-overs
@@ -32,9 +32,9 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
+▶️ **Lead 78 (local_f394bfa8), since 04:15 IST 9 Dec** (from Lead 77 at ~88%; hand-over lead77-handover.md, folder local_15d92134; check job 6f2f2ff4 :17/:47; founder chat desk 16 local_be3b74d1). Started 04:2x by Lead 77 on the founder's "Yes, start them": cloud qa R1.5, FX5684 (R1.1), R1.52-F1, R1.52-F2; R1.52-F3 owed at the founder's next typed turn (LR-104 refused a 6th start). #5845 C12 migration stamp: watch (re-date only if dequeued).
 ▶️ **Lead 77 (local_4a3acdba), since 23:28 IST 8 Dec** (from Lead 76 at 54%; hand-over lead76-handover.md, folder local_15d92134; founder chat desk 16 local_be3b74d1).
-▶️ **Lead 76 (local_477d8ed4), since 22:54 IST 8 Dec** (from Lead 75 at 56%; hand-over lead75-handover.md, folder local_15d92134; check job 73340c99 :17/:47; founder chat desk 16 local_be3b74d1).
-▶️ **Lead 75 (local_610a3e7a), since 22:27 IST 8 Dec** (from Lead 74 at 47%; hand-over lead74-handover.md, notes lead75-notes.md, folder local_15d92134; check job 7961b50a :17/:47; founder chat desk 15 local_9cbfb16b). Founder merged #6060, #6061, #6020 at 22:23 IST. #6062 CS-W3-r1 migration read posted on 06d2cf6e9e.
+🗂 Lead 76's and Lead 75's ▶️ lines: word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`.
 🗂 Lead 73's, Lead 74's, 73's, 72's and 68's ▶️ lines: word for word in `history/STATE-2026-12-08-2245-lead73-moved-lines.md`.
 🗂 Lead 65's ▶️ line: word for word in `history/STATE-2026-12-08-1650-lead69-moved-lines.md`.
 🗂 The older 🗂 pointer lines (Leads 42-63, the 6-7 Dec night order, Lead 41-23 pointers): word for word in `history/STATE-2026-12-08-1650-lead69-moved-lines.md`.

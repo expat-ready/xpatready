@@ -1399,6 +1399,15 @@ Each row is shaped (dup check, touch list, Done when) when a lane picks it. Sour
 | R1.52-later | WhatsApp (FO-11, Meta verification) and IMAP/SMTP (PF-19mx) | R1.52 | P-916 · Meta verification is an outside clock |
 | R1.107-later | Send the reviewed client copy by email (after PF-19s's composer) | R1.107 | A601 (Lead 43, founder's night order; founder may overrule) · clause 2 narrowed to stored-and-attached for 7 Dec |
 
+## R1.52 follow-ups from qa's 8 Dec walk (Lead 77 drafted 03:5x IST, Lead 78 recorded 9 Dec; qa report `qa/reports/2026-12-08-capability-R1.52.md`, #6097: Partial 13/16)
+**R1.52 Done when, narrowed (P-960 (1)):** the email clauses ("A connected mailbox sends from the staff address and files replies on the record") and "no SMS anywhere". The WhatsApp clause moves to **R1.52-later** (FO-11, Meta verification; Release 2 per P-960 (1)). qa updates its CAPABILITIES row wording at its next R1.52 pass (P-314: qa alone edits that file).
+
+| Row | Area | What | Done when | Source and limits |
+|---|---|---|---|---|
+| R1.52-F1 | runtime (platform: mail) | **QA-925 (Major): a local stand-in for the Gmail send** (same port as the live sender, `PLATFORM_MAIL=local`), so an isolated copy proves "sends from the staff address" with no live call | a qa walk on an isolated copy sends from the staff member's connected address and shows it in the record's thread; test check_r152_send_from_staff passes; live AI off, US$0 | **Duplicate check:** PF-19m/mc/mi parts built the live adapter only · started 9 Dec 04:2x IST (cloud, task_4ef50e38) · stop after 3 tries |
+| R1.52-F2 | runtime + screens (mail) | **QA-926 (Major): Reply on a record's email thread**: the staff reply goes out from the connected mailbox and threads under the same record | reply sent, threaded, audited; browser check passes | **Duplicate check:** none (no reply control today) · started 9 Dec 04:2x IST (cloud, task_b23d01e4) · stop after 3 tries |
+| R1.52-F3 | screens + runtime (mail) | **QA-927 (Minor): Move / Un-file control on a filed email** (move to another record, or un-file back to the inbox), audited | browser check passes; the audit shows each move and un-file | **Duplicate check:** none · start at the founder's next typed turn (LR-104 refused a 6th start, 9 Dec 04:2x) · stop after 3 tries |
+
 ## Journey scorecard rows (P-919, 5 Dec; founder "Nightly walk now, fixes 2-3 after 7 Dec (Recommended)"; design: journey-scorecard-2026-12-05 (on PR #5058), PR #5058)
 Each row is shaped (dup check, touch list, Done when) when a lane picks it; QA-J1 now, QA-J2 and QA-J3 from 8 Dec.
 
