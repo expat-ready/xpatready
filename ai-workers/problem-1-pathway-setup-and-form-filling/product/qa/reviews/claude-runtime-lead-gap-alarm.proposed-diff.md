@@ -1,6 +1,6 @@
 # PIPE-247e proposed change (refused in a runtime copy by stop-check.sh, P-314/P-521/P-387)
 
-Apply in the tech lead's copy from the repository root: copy the block below into a file and run `git apply <file>`. Round 1 built and tested at 184d97cf31baf55ba1860370a9ea7f1bf1501a75; this version adds the round-1 review fixes (self-test 24/24, write-token.py 0 findings). `git apply --check` passes on main 61972a74c. The lead skill is then 10,296 bytes, 56 over the 10 KB check-docs limit (main is already 10,236): the tech lead trims it.
+Apply in the tech lead's copy from the repository root: copy the block below into a file and run `git apply <file>`. Round 1 built and tested at 184d97cf31baf55ba1860370a9ea7f1bf1501a75; this version adds the round-1 review fixes and the fresh reviewer's I1 fix (self-test 26/26, write-token.py 0 findings, check-workflow-security.sh 24/24). `git apply --check` passes on main 61972a74c. The lead skill is then 10,296 bytes, 56 over the 10 KB check-docs limit (main is already 10,236): the tech lead trims it.
 
 ```diff
 diff --git a/.claude/skills/enforcer/SKILL.md b/.claude/skills/enforcer/SKILL.md
@@ -30,10 +30,10 @@ index e63e72798c..12860b0e6f 100644
  Plain business words, short. All times in IST (P-302). Say what changed, merged and is visible on the demo, and at most three asks, each with a recommendation. Write unasked only for a decision, a risk or a spend. For a full report, run lead-watch in full mode.
 diff --git a/.github/workflows/lead-gap-test.yml b/.github/workflows/lead-gap-test.yml
 new file mode 100644
-index 0000000000..ac5acfca3b
+index 0000000000..f45c604d05
 --- /dev/null
 +++ b/.github/workflows/lead-gap-test.yml
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,42 @@
 +# PIPE-247e: the Lead-gap alarm's test on GitHub, with no Mac: on a PR that changes the alarm, its decision table
 +# (lead-gap.py --self-test: a 46-min Lead stamp, a 50-min Enforcer stamp, a missing and a future stamp and the 999-min
 +# test gap all page; a recovery closes; both stamp readers on fixtures), a dry run of the test gap (it prints the issue
@@ -66,6 +66,7 @@ index 0000000000..ac5acfca3b
 +          out=$(python3 -I ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-gap.py run --dry-run --test-gap)
 +          printf '%s\n' "$out"
 +          grep -qE '^verdict  GAP · action (open|wait|remind)' <<<"$out"
++          ! grep -q '/statuses/' <<<"$out"   # a drill never sets a status on main
 +      - name: both stamps readable from GitHub (real readers, dry run; passes whether or not the Mac is awake)
 +        env:
 +          GH_TOKEN: ${{ github.token }}
@@ -133,10 +134,10 @@ index 0000000000..c7985993d9
 +          python3 -I "$f" run $t || true
 diff --git a/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-gap.py b/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-gap.py
 new file mode 100644
-index 0000000000..271c134e53
+index 0000000000..05bd1ff2eb
 --- /dev/null
 +++ b/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-gap.py
-@@ -0,0 +1,280 @@
+@@ -0,0 +1,302 @@
 +#!/usr/bin/env python3
 +"""The off-Mac Lead-gap alarm (PIPE-247e, P-973 (e); LR-168, A455, A530 (4)): GitHub, not a Mac, pages the founder
 +when no Lead check (or no Enforcer run) has landed for a set time.
@@ -275,7 +276,8 @@ index 0000000000..271c134e53
 +
 +def open_issue(gh, now=None, repage=60):
 +    """The newest open lead-gap issue the workflow opened, with the time of its last page (its last bot comment)."""
-+    items = gh.call("GET", f"/issues?state=open&labels={LABEL}&per_page=30")
++    # Found by creator and title, never by the label alone: GitHub may drop a label a token cannot create (fresh review I1).
++    items = gh.call("GET", "/issues?state=open&creator=github-actions%5Bbot%5D&per_page=30")
 +    if not isinstance(items, list):
 +        return None, False
 +    items = [i for i in items if "pull_request" not in i and (i.get("user") or {}).get("login") == BOT
@@ -387,6 +389,27 @@ index 0000000000..271c134e53
 +        ok = page_line(login) == want
 +        bad += not ok
 +        print(f"{'PASS' if ok else 'FAIL'}  mention for {login!r}: {page_line(login)!r}")
++    class Stub:   # the create-then-find loop: the bot's open issue (label dropped) is found, so no second page
++        def __init__(self, issues):
++            self.issues = issues
++        def call(self, method, path, body=None, raw=False):
++            if not path.startswith("/issues?"):
++                return []
++            got = self.issues   # filtered as GitHub filters: a labels= query drops an issue whose label was dropped
++            if "labels=" in path:
++                got = [i for i in got if LABEL in [x.get("name") for x in i.get("labels", [])]]
++            if "creator=" in path:
++                got = [i for i in got if (i.get("user") or {}).get("login") == BOT]
++            return got
++    found, listed = open_issue(Stub([{"number": 7, "title": "Lead-gap alarm: Lead check: last 50 min ago", "labels": [],
++                                      "user": {"login": BOT}, "created_at": "2026-12-08T23:00:00Z"}]), now, 60)
++    other, _ = open_issue(Stub([{"number": 8, "title": "Something else", "user": {"login": BOT}, "created_at": "2026-12-08T23:00:00Z"},
++                                {"number": 9, "title": "Lead-gap alarm: x", "user": {"login": "someone"}, "created_at": "2026-12-08T23:00:00Z"}]), now, 60)
++    act = decide(now, now - 60 * m, now, found)[2] if found else "open"
++    for name, ok in (("open issue without its label is found (no second page)", listed and found and found["number"] == 7 and act in ("wait", "remind")),
++                     ("other bot issues and a person's look-alike are not the alarm's", other is None)):
++        bad += not ok
++        print(f"{'PASS' if ok else 'FAIL'}  {name}")
 +    readers = [
 +        ("Lead stamp as lead-stamp.sh writes it", parse_lead('{"epoch": 1796772379, "ist": "09 Dec 04:56 IST", "head": "ab", "behind": 0}'), 1796772379),
 +        ("Lead stamp unreadable", parse_lead("not json"), None),
@@ -400,7 +423,7 @@ index 0000000000..271c134e53
 +        ok = got == want
 +        bad += not ok
 +        print(f"{'PASS' if ok else 'FAIL'}  {name}: {got}" + ("" if ok else f" (want {want})"))
-+    print(f"lead-gap self-test: {len(cases) + 5 + len(readers) - bad} PASS, {bad} FAIL")
++    print(f"lead-gap self-test: {len(cases) + 7 + len(readers) - bad} PASS, {bad} FAIL")
 +    return 1 if bad else 0
 +
 +
