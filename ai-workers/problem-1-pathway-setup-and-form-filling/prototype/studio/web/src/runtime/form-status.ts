@@ -4,7 +4,7 @@
 // person acts on them, and the evidence behind each part sits in the row's Evidence drawer. The words are the ones the row
 // said before (tests and QA-229, QA-318 keep them): "Ready to file" is never a form's word, only the filing's.
 // Pure, no React: tests/check_ir10_form_status.ts runs it on plain data.
-import type { CaseForm } from "../../../contracts/runtime";
+import type { CaseForm } from "../../../contracts/runtime.ts";
 
 export type StatusTone = "ok" | "info" | "warn" | "neutral";
 export type FormStatus = { parts: string[]; tone: StatusTone };
