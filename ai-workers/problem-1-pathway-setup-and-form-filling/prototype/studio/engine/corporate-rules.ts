@@ -68,5 +68,6 @@ export function corporateRulesWords(s: SnapRules): string {
     ...s.validity.map((r) => `validity ${from(r)}: ${v(r.length, ` ${r.unit.toLowerCase()}`)}${r.reminder_days.length ? `, reminders ${r.reminder_days.join(", ")} days before` : ""} ${src(r)}`),
     ...s.reference_lists.map((r) => `${r.list.toLowerCase()} list: ${r.code} "${r.label}" ${src(r)}`),
   ];
-  return [`${s.label}:`, ...lines].join(" · ").slice(0, 4000);
+  // Copilot on #6003: never cut. Every row the expert signs off is in the words they read, however long the file.
+  return [`${s.label}:`, ...lines].join(" · ");
 }

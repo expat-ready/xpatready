@@ -11,7 +11,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { corporateRulesOf, ruleAt, type SnapRules } from "../engine/corporate-rules.ts";
+import { corporateRulesOf, corporateRulesWords, ruleAt, type SnapRules } from "../engine/corporate-rules.ts";
 import { sourceEveryNumber } from "./fixtures/source-every-number.cjs";
 
 const PORT = Number(process.argv[2] ?? 4436), DB = process.argv[3] ?? "xr_studio_runtime_cs98r";
@@ -287,6 +287,10 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
   const dated: SnapRules[] = [{ key: "t", label: "t", sha256: "t", wage_thresholds: [{ applies_to: [WP], effective_from: "2026-01-01", effective_to: "2026-07-01", region: "ON", hourly_cents: 1, currency: "CAD", source_ref: "Sample" }, { applies_to: [WP], effective_from: "2026-07-01", region: "ON", hourly_cents: 2, currency: "CAD", source_ref: "Sample" }], prevailing_wages: [], advertising: [], restrictions: [], validity: [], reference_lists: [] }];
   ok("CS-98r DW4 pass (BR-5): on a day inside each row's dates, ruleAt gives that row (1 before 1 July, 2 from it)", onTario(dated, "2026-03-01") === 1 && onTario(dated, "2026-07-01") === 2);
   ok("CS-98r DW4 fail (BR-5): before the first row's effective_from, or with no rules, ruleAt gives no row", ruleAt(dated, "wage_thresholds", () => true, "2025-12-31") === null && ruleAt(corporateRulesOf({}), "wage_thresholds", () => true, "2026-03-01") === null);
+  // Copilot on #6003: the Review words are never cut, so the expert's sign-off covers every row of a long file.
+  const long: SnapRules = { key: "l", label: "Long", sha256: "l", wage_thresholds: [], prevailing_wages: [], advertising: [], restrictions: [], validity: [], reference_lists: Array.from({ length: 200 }, (_, n) => ({ applies_to: [WP], effective_from: "2026-01-01", list: "REGION" as const, code: `R${n}`, label: `Sample region number ${n} with a long name`, flags: null, source_ref: "Sample" as const })) };
+  const longWords = corporateRulesWords(long);
+  ok("CS-98r fail/pass (sign-off words, long file): a 200-row file's Review words name its last row and every row (never cut at a length)", longWords.length > 4000 && /region list: R199 "Sample region number 199/.test(longWords) && (longWords.match(/region list: R\d+/g) ?? []).length === 200, longWords.length);
 
   sql(`delete from corp_rule_set where key like 'cs98r.%'`);   // the fixture's rows would make the Sample file's ON row a second current row (I-2)
   // The Sample file itself imports as it is: every row Sample, every value not known (no value guessed, AGENTS rule 4).
