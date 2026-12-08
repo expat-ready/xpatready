@@ -11,7 +11,7 @@ export type StoredRules = CorpRuleSet & { wageThresholds: CorpRuleWageThreshold[
 type Cited = { citationUrl: string | null; citationPage: string | null; citationQuote: string | null; citationDate: Date | null; nonePublished: boolean; nonePublishedReason: string | null; sample: boolean };
 type Dated = Cited & { appliesTo: string[]; effectiveFrom: Date; effectiveTo: Date | null };
 
-const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const ymd = (d: Date) => d.toISOString().slice(0, 10); // utc-day: a stored @db.Date column (midnight UTC) read back as the same YYYY-MM-DD, not today
 /** A row's citation columns back to the file's source_ref. */
 export const sourceRefOf = (r: Cited): NonNullable<SourceRef> =>
   r.sample ? "Sample" : r.nonePublished ? { none_published: r.nonePublishedReason ?? "" } : { url: r.citationUrl ?? "", ...(r.citationPage ? { page: r.citationPage } : {}), quote: r.citationQuote ?? "", date: r.citationDate ? ymd(r.citationDate) : "" };

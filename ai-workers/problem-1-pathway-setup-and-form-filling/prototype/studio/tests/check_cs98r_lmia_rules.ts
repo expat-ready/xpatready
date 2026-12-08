@@ -52,6 +52,12 @@ async function release(id: string) {
 }
 const latest = (id: string) => sql(`select coalesce(max(id::text || '|' || sha256), '|') from config_release where combination_id='${id}' and version = (select max(version) from config_release where combination_id='${id}')`).split("|");
 const rulesIn = (releaseId: string) => JSON.parse(sql(`select coalesce(snapshot->'corporate_rules', 'null') from config_release where id='${releaseId}'`)) as SnapRules[] | null;
+/** Advisory locks in this database: [held, waiting]. The race tests wait on these, never on a fixed time (LR-151). */
+const advisory = () => sql(`select count(*) filter (where granted) || '|' || count(*) filter (where not granted) from pg_locks where locktype = 'advisory' and database = (select oid from pg_database where datname = current_database())`).split("|").map(Number);
+async function until(what: string, ready: () => boolean, tries = 3000) {
+  for (let i = 0; i < tries; i++) { if (ready()) return; await new Promise((res) => setImmediate(res)); }
+  throw new Error(`Gave up waiting: ${what}`);
+}
 const stored = () => sql(`select import_sha256 from corp_rule_set where key='${KEY}'`);
 const storedOn = () => sql(`select w.hourly_cents from corp_rule_wage_threshold w join corp_rule_set s on s.id = w.set_id where s.key='${KEY}' and w.region='ON'`);
 const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage_thresholds", (r) => r.region === "ON", day)?.hourly_cents;
@@ -238,9 +244,9 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
     const go = () => (via === "combination" ? call("POST", `/combinations/${wp}/approve`, {}, "user-B") : call("POST", "/pack/release", { expectedChanges: changes }, "user-B"));
     const holder = spawn(join(BIN, "psql"), [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-X", "-q"], { stdio: ["pipe", "ignore", "ignore"] });
     holder.stdin.write(`select pg_advisory_lock(hashtext('corporate_rules:${KEY}'));\n`);
-    await new Promise((res) => setTimeout(res, 500));
+    await until("the holder has the key's lock", () => advisory()[0] >= 1);
     const pending = go();
-    await new Promise((res) => setTimeout(res, 4000));   // the release has built its snapshot and waits for the key's lock
+    await until("the release has built its snapshot and waits for the key's lock", () => advisory()[1] >= 1);
     sql(`update corp_rule_set set import_sha256 = 'changed-under-the-release' where key='${KEY}'`);
     holder.stdin.write("select pg_advisory_unlock_all();\n\\q\n"); holder.stdin.end();
     const raced = await pending;
