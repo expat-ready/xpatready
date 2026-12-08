@@ -248,7 +248,8 @@ function CopyLine({ c, use = "file", canLock, lockBlocked = null, locking, setLo
   const toast = useToast();
   // B170d-1: "View form" (read-only pages), offered only while the engine's viewForm switch is on.
   const viewOn = useViewFormOn(), [viewing, setViewing] = React.useState(false), viewButton = React.useRef<HTMLButtonElement>(null);
-  const closeView = () => { setViewing(false); requestAnimationFrame(() => viewButton.current?.focus()); };
+  // The button stays on the line, so the focus moves to it before the panel (and its Close) goes: never to the page.
+  const closeView = () => { viewButton.current?.focus(); setViewing(false); };
   const confirmRef = React.useRef<HTMLButtonElement>(null);
   const buttons = React.useRef<Partial<Record<keyof typeof LOCK_KINDS, HTMLButtonElement | null>>>({}), back = React.useRef<keyof typeof LOCK_KINDS | null>(null);
   // Keyboard (review M5, break m2): the confirmation takes the focus; Cancel gives it back to the button pressed (drawn

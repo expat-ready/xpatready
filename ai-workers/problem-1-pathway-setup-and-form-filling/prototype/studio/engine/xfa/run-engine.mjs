@@ -53,7 +53,9 @@ try {
 /** B170d-1: the engine's page is a debugging dump (page links, dashed field outlines, field names on hover); for a person
  *  reading the form, those are taken out here, in our adapter, never by a change to the engine (PATCHES.md). The page's
  *  own policy (default-src 'none', no script) stays as the engine wrote it. */
-const VIEW_CSS = 'html{background:transparent}body{padding:0}.page{margin:0 auto;box-shadow:0 0 0 1px #c8c8c8}.f{outline:none!important}.f:hover{background:none}.f .g{display:none!important}';
+// Break minor 4: the form's own buttons (Validate, Clear Form, Print) do nothing here; they are washed out so they never look
+// like live controls on a read-only page.
+const VIEW_CSS = 'html{background:transparent}body{padding:0}.page{margin:0 auto;box-shadow:0 0 0 1px #c8c8c8}.f{outline:none!important}.f:hover{background:none}.f .g{display:none!important}.f[data-widget="button"],.f[data-widget="button"]:hover{background:rgba(255,255,255,.8)}';
 function forViewing(html) {
   return html
     .replace(/<nav>[\s\S]*?<\/nav>/, '')
@@ -74,11 +76,16 @@ try {
   const tree = view === null ? runtime.layout() : X.renderTreeSchema.parse(runtime.layout());
   const pages = tree.pages.length;
   let answer;
-  if (view !== null) {
+  // Break Blocker 1: a part the engine could not lay out is drawn as a placeholder (an empty box with the feature's name):
+  // a form with one anywhere is never shown partly drawn (it would read as an empty copy); it is refused with the reason.
+  const notDrawn = view === null ? [] : [...new Set(tree.pages.flatMap((pg) => pg.items.filter((it) => it.kind === 'placeholder').map((it) => it.reason)))];
+  if (view !== null && notDrawn.length) {
+    answer = { kind: 'refused', code: 'NOT_DRAWN', message: `it cannot draw part of this form yet (${notDrawn.slice(0, 3).join(', ')}), so no page is shown rather than a page with parts missing` };
+  } else if (view !== null) {
     if (view < 1 || view > pages) answer = { kind: 'no_page', page: view, pages };
     else {
       const W = await import(pathToFileURL(join(request.engine, 'scripts', 'lib', 'render-html.mjs')).href);
-      answer = { kind: 'page', page: view, pages, html: forViewing(W.renderPageHtml(tree, view - 1, { dashArrayOf: X.dashArrayOf })) };
+      answer = { kind: 'page', page: view, pages, widthPt: tree.pages[view - 1].widthPt, heightPt: tree.pages[view - 1].heightPt, html: forViewing(W.renderPageHtml(tree, view - 1, { dashArrayOf: X.dashArrayOf })) };
     }
   } else if (!descriptor) {
     answer = { kind: 'reads', pages };

@@ -10,7 +10,8 @@
 // answers 404 "View form is off" and the screen shows no "View form" (today's behaviour). The page is static HTML with its
 // own policy (default-src 'none', no script); the screen puts it in a frame that runs no script (sandbox=""). It is sent
 // as JSON text, so the browser never navigates to it. Read-only: nothing is written, the copy is never changed. US$0.
-import { Controller, Get, Headers, HttpStatus, Inject, Param, Query } from "@nestjs/common";
+import { Controller, Get, Headers, HttpStatus, Inject, Param, Query, Res } from "@nestjs/common";
+import type { Response } from "express";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +20,27 @@ import { actorOf, CaseRead, fail } from "./core.ts";
 import { CaseForms } from "./fill-case.ts";
 
 type H = string | undefined;
+/** Break Major 2: each drawing is an engine process of about 300 MB for about 2 s. At most VIEW_RUNNING draw at once
+ *  across the server; up to VIEW_WAITING more wait their turn; any more are refused with why (503), never queued without
+ *  end. A slot passes straight to the next one waiting, so the count never goes over. A request that goes away while it
+ *  waits leaves the line; while it draws, its engine process is stopped (viewXfaPage's signal). */
+export const VIEW_RUNNING = 2, VIEW_WAITING = 6;
+let running = 0;
+const line: { go: () => void; signal: AbortSignal }[] = [];
+async function slot(signal: AbortSignal): Promise<() => void> {
+  if (running < VIEW_RUNNING) running++;
+  else {
+    if (line.length >= VIEW_WAITING) fail(`View form is busy: ${VIEW_RUNNING} pages are being drawn and ${line.length} wait their turn. Try again in a moment.`, HttpStatus.SERVICE_UNAVAILABLE);
+    await new Promise<void>((go, stop) => {
+      const me = { go, signal };
+      line.push(me);
+      signal.addEventListener("abort", () => { const i = line.indexOf(me); if (i >= 0) { line.splice(i, 1); stop(new Error("cancelled")); } }, { once: true });
+    });
+  }
+  let freed = false;
+  return () => { if (freed) return; freed = true; const next = line.shift(); if (next) next.go(); else running--; };
+}
+
 /** The highest page number asked for (the engine's own limit is far above any form's page count). */
 const MAX_PAGE = 999;
 
@@ -40,15 +62,19 @@ export class FormViewController {
     if (!xfaOn("viewForm")) fail("View form is off.", HttpStatus.NOT_FOUND);
     return { on: true };
   }
-  @Get("form-copies/:id/view") async view(@Headers("x-actor") a: H, @Param("id") id: string, @Query() q: unknown): Promise<XfaPage> {
+  @Get("form-copies/:id/view") async view(@Headers("x-actor") a: H, @Param("id") id: string, @Query() q: unknown, @Res({ passthrough: true }) res: Response): Promise<XfaPage> {
     if (!xfaOn("viewForm")) fail("View form is off.", HttpStatus.NOT_FOUND);
     const page = pageNumber(q);
     const { bytes } = await this.f.file(actorOf(a), id, {});
+    const gone = new AbortController();
+    res.on("close", () => { if (!res.writableFinished) gone.abort(); });
+    let free: () => void;
+    try { free = await slot(gone.signal); } catch (e) { if (gone.signal.aborted) return { status: "not_available", code: "ABORTED", reason: "the request was cancelled" }; throw e; }
     const dir = mkdtempSync(join(tmpdir(), "xr-view-"));
     try {
       const file = join(dir, "copy.pdf");
       writeFileSync(file, bytes);
-      return await viewXfaPage(file, page);
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+      return await viewXfaPage(file, page, { signal: gone.signal });
+    } finally { free(); rmSync(dir, { recursive: true, force: true }); }
   }
 }

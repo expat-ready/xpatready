@@ -35,7 +35,7 @@ Stop after 3 tries on any failing step.
 Mutation: `engine/xfa/index.ts` `viewForm: false`, copy restarted (`isolated.sh screens_view 4471 restart`): the check as committed → **exit 1** (6 FAIL: `/form-view` 404 "View form is off", the view route 404, no "View form" on the IMM 5257 line, then a time-out on the missing button); the same check with `B170D1_SWITCH=off` → **11 passed, 0 failed, exit 0** (both routes 404, no copy line offers View form, Download still there, no page error). Switch put back to `true`; restarted: `/api/runtime/form-view` → `{"on":true}`.
 
 ## Checks
-* `tests/check_b170d1_view_form_browser.ts` on an isolated copy (`isolated.sh screens_view 4471 start`, configured checkpoint loaded): **36 passed, 0 failed, exit 0**. Page 1 drawn and shown in 1.9 s (2.4 s on the first run; B170d's aim under 3 s, logged, not asserted).
+* `tests/check_b170d1_view_form_browser.ts` on an isolated copy (`isolated.sh screens_view 4471 start`, configured checkpoint loaded): after the round-1 fixes **45 passed, 0 failed, exit 0, twice in a row** (round 1's head: 36 passed). Page 1 drawn and shown in 1.9 s (2.4 s on the first run; B170d's aim under 3 s, logged, not asserted).
 * `tests/check_b170c_xfa_adapter.ts`: **44 passed, 0 failed** (switch rule updated, above).
 * ESLint on every changed file: exit 0. `tsc --noEmit` (api, web): no error in the changed files.
 * `node product/tools/graph.mjs --check`: exit 0 (G1 0 · G2 0 · G4 0 · G5 0).
@@ -44,13 +44,28 @@ Mutation: `engine/xfa/index.ts` `viewForm: false`, copy restarted (`isolated.sh 
 * `module-cards.py pr`: fails on `api/src/MODULE.cases.md` at 41 lines, already 41 on main (not touched here); this PR adds `web/src/runtime/MODULE.rows/B170d-1.md` and `api/src/features/MODULE.rows/B170d-1.md`.
 * Walk at 1440 px (P-352), as the case officer: case › Forms › IMM 5257 copy line › View form → page 1 (the case's family name VIEWCHECKFAMILY, date of birth 1986 12 08 in the form's boxes) › Next to page 2 › IMM 5476 › View form → "This form cannot be shown here: Our form engine cannot open it: … picture text pattern … "A9A 9A9" …", Download still on the line. Pictures (git-ignored): `product/screens/B170d-1/screenshots/1-copy-line-1440.png` … `4-refused-1440.png`. Not done here: the side-by-side with Acrobat (no Acrobat in a cloud lane; B170d's own Done when, not B170d-1's).
 
+## Review round 1 (on f26d762f1d): reviewer Changes, breaker not ready; each finding answered
+Files: `product/screens/B170d-1/review.md`, `journey-test-reviewer-2026-12-08.md`, `break-report.md`. Fixed in the next commit (named in the round-2 line):
+* **Reviewer Important 1 = breaker Major 3, focus lost on Next/Previous:** fixed. The page shown stays while the next draws (`keepPreviousData`), Previous and Next stay on screen and are never `disabled`: at an end they carry `aria-disabled` and say "this is the first/last page". Test: Next focused once, Enter pressed four times, the focus checked on Next after each page; Enter on the last page does nothing and keeps the focus; Previous the same.
+* **Reviewer Important 2, the page not reachable or scrollable by keyboard:** fixed. The page sits in a scroll box (`role="region"`, a label, `tabIndex=0`, the design system's focus ring), the frame is the page's own size (816 x 1056 px for Letter) so nothing scrolls inside the frame. Test: Tab after Close reaches the box; Page Down and End scroll it to its foot; the frame's size.
+* **Breaker Blocker 1, IMM 5645 and IRM 0002 drawn near-blank with no warning:** fixed. The engine leaves a part it cannot lay out as a placeholder item (`layout="lr-tb"` on both; IMM 5257 and IMM 1295 have none); a form with a placeholder on any page is now refused as a whole (`NOT_DRAWN`, "it cannot draw part of this form yet (layout="lr-tb"), so no page is shown rather than a page with parts missing"). Test: the IMM 5645 copy answers `not_available` NOT_DRAWN with no HTML.
+* **Breaker Major 2, no limit on engine processes; a closed request keeps its process:** fixed. At most 2 pages draw at once across the server and 6 wait; more are refused 503 "View form is busy: 2 pages are being drawn and 6 wait their turn. Try again in a moment."; a slot passes straight to the next one waiting. A request that goes away leaves the line, or its engine process is stopped (an abort signal into the adapter). Test: 12 at once → 8 drawn, 4 busy in words, and a page draws again after.
+* **Reviewer nit 3 = breaker minor 5, refusal wording:** fixed. "Our form engine cannot open this form yet, so it is not drawn here. Download the copy to read it in Adobe." then, smaller, "Why, in the engine's own words: …" (the engine's reason kept, its lead-in said once).
+* **Reviewer nit 4, page numbers on buttons at an end:** fixed (above).
+* **Reviewer nit 5, read-only note above a refusal:** fixed: the note shows only with a drawn page. Test.
+* **Breaker minor 4, the form's own Validate / Clear Form / Print drawn as solid buttons:** fixed: washed out (white at 80 % over the form's button field) in our clean-up. Test: the rule is on the page.
+* **Breaker minor 6, a full engine run per page:** not changed: about 2 s a page, within B170d's aim of 3 s; a cache would hold 0.3 to 1.7 MB per page per copy in the server's memory. Question for the tech lead below.
+* Reviewer's questions: (a) view runs strict with no known defects, so a form whose record names one (IMM 1295's BK-25 defect is reached only after a complete Validate, which view never runs) is refused rather than drawn past skipped script: fail closed, as intended; (b) process limit: now in this PR; (c) the Acrobat side-by-side stays with B170d.
+
 ## Notes for the reviewer
 * Two routes, not one: `GET /api/runtime/form-view` only says whether the switch is on (asked once per page load, as the Demo menu asks `/api/demo/status`), so with the switch off the screen shows nothing new without running the engine.
 * axe runs in legacy mode on the panel: axe's default mode opens a second tab to collect frame results and the sandboxed frame (no script) cannot take axe's script; the frame element itself (its title) is checked. The frame's document is the government form as drawn, not our UI.
 * The engine's page writer is a debugging dump; its page links, dashed field outlines and field-name tooltips are removed in our child process (`run-engine.mjs`, `forViewing`), never by an edit to the engine (`PATCHES.md` unchanged).
 * No cache: each page asks the engine again (about 2 s); a validated copy is shown when it is the current one, as Download gives it.
 
-Docs read: none (no new library API; the engine's `render-html.mjs`, `renderTreeSchema` and `createFormRuntime` are read from the repo's own source, `packages/xfa-engine` at a0119727).
+Questions for the tech lead: (1) a page cache for View form (memory against about 2 s a page) is a later row if you want one; my recommendation: not now, 2 s is within the aim. (2) The Acrobat side-by-side (B170d's own Done when) needs the Mac.
+
+Docs read: @tanstack/react-query@5.101.1 `placeholderData: keepPreviousData` and `isPlaceholderData` (used as in `web/src/modules/platform/audit/activity-log-page.tsx`; @tanstack/query-core type definitions in node_modules, `build/modern/_tsup-dts-rollup.d.ts`). Docs read: none for the engine (no new library API; the engine's `render-html.mjs`, `renderTreeSchema` and `createFormRuntime` are read from the repo's own source, `packages/xfa-engine` at a0119727).
 Breaker: yes (new screen part).
 Cost: US$0 (no model call; live AI off; no priced button).
 On the demo: a case › Prepare application › a generated IMM 5257 copy › View form.

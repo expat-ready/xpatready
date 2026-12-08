@@ -5,10 +5,14 @@
 // IMM 5257 (our form engine reads it) and IMM 5476 (the engine refuses it: its postal-code picture pattern) are made.
 // Then, as the case officer, keyboard only, under Prepare application:
 //   a filled IMM 5257 shows its pages read-only: "View form" on its copy line opens a panel, "Page 1 of 5", the case's
-//   family name and date of birth drawn on page 1 and its passport number on a later page (Next and Previous by keyboard);
+//   family name and date of birth drawn on page 1 and its passport number on a later page (Next and Previous by keyboard,
+//   the focus staying on the button pressed; review Important 1); the drawn page is reached by Tab and scrolled by Page
+//   Down and End, its frame the page's whole size (review Important 2);
 //   the frame runs no script and cannot navigate (sandbox=""), the page carries default-src 'none' and no script, no
 //   input, select, textarea or editable text; the copy's file is the same before and after (nothing written); Close gives
 //   the focus back to "View form";
+//   a form with a part the engine cannot lay out (IMM 5645) is refused with what it cannot draw, never shown partly drawn;
+//   at most 2 pages draw at once and 6 wait, the rest are refused as busy, in words (breaker round 1);
 //   an engine-refused form says why, never blank: IMM 5476's panel shows "This form cannot be shown here" with the engine's
 //   own reason, no frame, and Download is still on its line;
 //   the route's own refusals: a page that is not a whole number from 1 is refused (400), a copy that is not there is 404;
@@ -37,8 +41,9 @@ const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else
 const done = () => { console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0); };
 
 // ---- the adapter's page answer (pure): never a blank page ----
-ok("pass: a drawn page reads as a page", pageOf({ kind: "page", page: 2, pages: 5, html: "<!doctype html>" }).status === "page");
-ok("fail: a page answer without its HTML, or past the last page, is not available, never a blank page", pageOf({ kind: "page", page: 1, pages: 5, html: "" }).status === "not_available" && pageOf({ kind: "page", page: 6, pages: 5, html: "x" }).status === "not_available");
+ok("pass: a drawn page reads as a page, with its size in points", pageOf({ kind: "page", page: 2, pages: 5, widthPt: 612, heightPt: 792, html: "<!doctype html>" }).status === "page");
+ok("fail: a page answer without its size is not available (the frame is sized to the page)", pageOf({ kind: "page", page: 2, pages: 5, html: "<!doctype html>" }).status === "not_available" && pageOf({ kind: "page", page: 2, pages: 5, widthPt: -1, heightPt: 792, html: "x" }).status === "not_available");
+ok("fail: a page answer without its HTML, or past the last page, is not available, never a blank page", pageOf({ kind: "page", page: 1, pages: 5, widthPt: 612, heightPt: 792, html: "" }).status === "not_available" && pageOf({ kind: "page", page: 6, pages: 5, widthPt: 612, heightPt: 792, html: "x" }).status === "not_available");
 ok("fail: a refusal is not available with the engine's own reason", (() => { const a = pageOf({ kind: "refused", code: "UNSUPPORTED_FEATURE", message: "picture pattern" }); return a.status === "not_available" && a.code === "UNSUPPORTED_FEATURE" && a.reason.includes("picture pattern"); })());
 ok("fail: an unknown answer is not available", pageOf({ kind: "complete", pages: 5, barcodes: [], barcodesValidated: true }).status === "not_available" && pageOf(null).status === "not_available");
 
@@ -81,9 +86,9 @@ const facts = new Map<string, unknown>();
 for (const s of (await agent(c.id))?.sections ?? []) for (const q of s.questions ?? []) if (q.subjectId === P && q.answer) facts.set(q.fact, q.answer.value);
 const dob = String(facts.get("person.date_of_birth") ?? "");
 ok("setup: the case's family name, passport number and date of birth are its facts", fam.status < 300 && pp.status < 300 && facts.get("person.family_name") === FAMILY && facts.get("person.passport_number") === PASSPORT && /^\d{4}-\d{2}-\d{2}$/.test(dob), { fam: fam.status, pp: pp.status, facts: [...facts].filter(([k]) => /family|passport_number|birth/.test(k)) });
-const read = await generateCopy(c.id, "IMM 5257", P), refused = await generateCopy(c.id, "IMM 5476", P);
+const read = await generateCopy(c.id, "IMM 5257", P), refused = await generateCopy(c.id, "IMM 5476", P), partly = await generateCopy(c.id, "IMM 5645", P);
 const status = async (id: string | null) => (await call("GET", `/runtime/form-copies/${id}`, undefined, officer)).body?.status;
-ok("setup: a copy of IMM 5257 and of IMM 5476 are generated", (await status(read)) === "GENERATED" && (await status(refused)) === "GENERATED", { read, refused });
+ok("setup: a copy of IMM 5257, IMM 5476 and IMM 5645 are generated", (await status(read)) === "GENERATED" && (await status(refused)) === "GENERATED" && (await status(partly)) === "GENERATED", { read, refused, partly });
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 const before = sha(await copyBytes(read!, officer));
 
@@ -104,6 +109,16 @@ if (OFF) {
   ok("fail: a copy that is not there is 404", none.status === 404, none.status);
   const r = await call("GET", `/runtime/form-copies/${refused}/view?page=1`, undefined, officer);
   ok("fail: IMM 5476 (engine-refused) is not available with the engine's reason, never a blank page", r.status === 200 && r.body?.status === "not_available" && String(r.body.reason).length > 20 && !("html" in (r.body ?? {})), r.body);
+  // Break Blocker 1: IMM 5645's body uses a layout the engine leaves as a placeholder: never a page with parts missing.
+  const part = await call("GET", `/runtime/form-copies/${partly}/view?page=1`, undefined, officer);
+  ok("fail: IMM 5645 (a part the engine cannot lay out) is not available, with what it cannot draw, never a page with parts missing", part.status === 200 && part.body?.status === "not_available" && part.body.code === "NOT_DRAWN" && /cannot draw part of this form yet \(layout="lr-tb"/.test(String(part.body.reason)) && !("html" in (part.body ?? {})), part.body);
+  ok("pass: the form's own buttons are washed out on the drawn page (never look like live controls)", /\.f\[data-widget="button"\][^{]*\{background:rgba\(255,255,255,\.8\)\}/.test(String(view1.body?.html)));
+  // Break Major 2: at most 2 pages draw at once and 6 wait; 12 at once: the rest are refused with why (503), none lost.
+  const burst = await Promise.all(Array.from({ length: 12 }, () => call("GET", `/runtime/form-copies/${read}/view?page=2`, undefined, officer)));
+  const drawn = burst.filter((x) => x.status === 200 && x.body?.status === "page").length, busy = burst.filter((x) => x.status === 503 && /View form is busy: 2 pages are being drawn and 6 wait their turn/.test(String(x.body?.detail))).length;
+  ok("fail: 12 pages asked at once: 8 drawn (2 at a time, 6 waiting), 4 refused as busy, in words; nothing else", drawn === 8 && busy === 4, burst.map((x) => `${x.status} ${x.body?.status ?? x.body?.detail ?? ""}`.slice(0, 80)));
+  const after = await call("GET", `/runtime/form-copies/${read}/view?page=1`, undefined, officer);
+  ok("pass: after the burst, a page draws again (every slot was given back)", after.status === 200 && after.body?.status === "page", after.status);
 }
 
 // ---- by screens, keyboard only ----
@@ -158,22 +173,41 @@ ok("pass: read-only: no input, select, textarea, button, link or editable text o
 ok("pass: the page is the form drawn, without the engine's debugging chrome (no page links, no field names)", !/<nav|data-som="[^"]*" title=|index\.html/.test(html));
 await axe("the panel with page 1, 1440 px", "[data-form-view]"); await noSideways("panel open, 1440 px");
 
-// Next and Previous by keyboard; the passport number is on a later page.
-let found = 0;
-for (let n = 2; n <= 5 && !found; n++) {
-  await press(panel.locator("[data-view-next]"));
-  await p.waitForFunction((want) => document.querySelector("[data-view-page]")?.textContent?.trim() === want && !!document.querySelector("[data-view-frame]"), `Page ${n} of 5`, { timeout: 30_000 });
-  fr = await frameOf(); if ((await textOf(fr)).includes(PASSPORT)) found = n;
+// Review Important 2: the drawn page is reached by Tab (its scroll box) and scrolled by keyboard, no mouse.
+const box = panel.locator("[data-view-scroll]");
+await panel.getByRole("button", { name: /^Close the view of/ }).focus(); await p.keyboard.press("Tab");
+const boxFocused = await box.evaluate((el) => document.activeElement === el);
+const top0 = await box.evaluate((el) => el.scrollTop);
+await p.keyboard.press("PageDown"); await p.keyboard.press("End"); await p.waitForTimeout(300);
+const top1 = await box.evaluate((el) => el.scrollTop), room = await box.evaluate((el) => el.scrollHeight - el.clientHeight);
+ok("pass: Tab after Close reaches the drawn page, and Page Down and End scroll it to its foot (keyboard only)", boxFocused && room > 0 && top1 > top0 && top1 >= room - 2, { boxFocused, top0, top1, room });
+const frameBox = await panel.locator("[data-view-frame]").boundingBox();
+ok("pass: the frame is the page's whole size (816 x 1056 px for a Letter page), so nothing is cut inside it", !!frameBox && Math.abs(frameBox.width - 816) <= 2 && Math.abs(frameBox.height - 1056) <= 2, frameBox);
+
+// Next and Previous by keyboard. Review Important 1: Next is focused once and Enter pressed again and again: the focus
+// stays on Next while each page is drawn, and at the last page Next says so and does nothing.
+const nextB = panel.locator("[data-view-next]");
+await nextB.focus();
+let found = 0, kept = true;
+for (let n = 2; n <= 5; n++) {
+  await p.keyboard.press("Enter");
+  await p.waitForFunction((want) => document.querySelector("[data-view-page]")?.textContent?.trim() === want && !document.querySelector("[data-view-loading]") && !!document.querySelector("[data-view-frame]"), `Page ${n} of 5`, { timeout: 30_000 });
+  kept &&= await nextB.evaluate((el) => document.activeElement === el);
+  fr = await frameOf(); if (!found && (await textOf(fr)).includes(PASSPORT)) found = n;
 }
-ok("pass: Next pages through the copy by keyboard, and a later page shows the case's passport number (a fact)", found >= 2, found);
-await press(panel.locator("[data-view-prev]"));
-await p.waitForFunction((want) => document.querySelector("[data-view-page]")?.textContent?.trim() === want, `Page ${found - 1} of 5`, { timeout: 30_000 });
-ok("pass: Previous goes back one page", (await panel.locator("[data-view-page]").innerText()).trim() === `Page ${found - 1} of 5`);
+ok("pass: Next pages through the copy by keyboard, the focus staying on Next, and a later page shows the case's passport number (a fact)", found >= 2 && kept, { found, kept });
+await p.keyboard.press("Enter"); await p.waitForTimeout(500);
+ok("fail: Next on the last page says so and does nothing; the focus stays on it", (await panel.locator("[data-view-page]").innerText()).trim() === "Page 5 of 5" && (await nextB.getAttribute("aria-disabled")) === "true" && /last page/.test((await nextB.getAttribute("aria-label")) ?? "") && await nextB.evaluate((el) => document.activeElement === el));
+const prevB = panel.locator("[data-view-prev]");
+await prevB.focus(); await p.keyboard.press("Enter");
+await p.waitForFunction(() => document.querySelector("[data-view-page]")?.textContent?.trim() === "Page 4 of 5" && !document.querySelector("[data-view-loading]"), null, { timeout: 30_000 });
+ok("pass: Previous goes back one page, the focus staying on Previous", (await panel.locator("[data-view-page]").innerText()).trim() === "Page 4 of 5" && await prevB.evaluate((el) => document.activeElement === el));
 await p.setViewportSize({ width: 1024, height: 800 }); await settle();
 await axe("the panel with a page, 1024 px", "[data-form-view]"); await noSideways("panel open, 1024 px");
 await press(panel.getByRole("button", { name: /^Close the view of/ }));
 await p.waitForFunction(() => !document.querySelector("[data-form-view]"), null, { timeout: 10_000 });
-ok("pass: Close shuts the panel and gives the focus back to View form", await p.evaluate(() => document.activeElement?.hasAttribute("data-view-form-button") ?? false) && (await btn.getAttribute("aria-expanded")) === "false");
+const focusBack = await p.waitForFunction(() => document.activeElement?.hasAttribute("data-view-form-button") ?? false, null, { timeout: 2_000 }).then(() => true, () => false);
+ok("pass: Close shuts the panel and gives the focus back to View form", focusBack && (await btn.getAttribute("aria-expanded")) === "false");
 ok("pass: nothing was written: the copy's file is the same before and after viewing", sha(await copyBytes(read!, officer)) === before);
 
 // The engine-refused form says why, never blank.
@@ -182,7 +216,9 @@ await press(btn2);
 const why = r5476.locator("[data-form-view] [data-view-why]");
 await why.waitFor({ timeout: 30_000 });
 const whyText = await why.innerText();
-ok("fail: IMM 5476 (refused by the engine) says why in the engine's words: never blank, no frame", /This form cannot be shown here/.test(whyText) && /Our form engine cannot open it: the engine cannot read this form yet: .{10,}/.test(whyText) && (await r5476.locator("[data-view-frame]").count()) === 0, whyText);
+const reasonText = await why.locator("[data-view-reason]").innerText();
+ok("fail: IMM 5476 (refused by the engine) says why, plainly first and then in the engine's own words, once: never blank, no frame", /This form cannot be shown here/.test(whyText) && /Our form engine cannot open this form yet/.test(whyText) && /^Why, in the engine's own words: Unsupported XFA feature: .{10,}/.test(reasonText) && !/the engine cannot read this form yet/i.test(whyText) && (await r5476.locator("[data-view-frame]").count()) === 0, whyText);
+ok("pass: the refused panel does not say \"Read-only: the form as our form engine draws it\" (nothing is drawn)", !/as our form engine draws it/.test(await r5476.locator("[data-form-view]").innerText()));
 ok("pass: the refused form's line still offers Download", (await r5476.getByRole("button", { name: /^Download the copy of/ }).count()) >= 1);
 await axe("the panel of a refused form, 1024 px", "[data-form-view]"); await noSideways("refused, 1024 px");
 await p.setViewportSize({ width: 1440, height: 900 }); await settle();

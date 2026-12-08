@@ -172,12 +172,16 @@ export async function askXfaEngine(file: string, options: XfaAskOptions = {}): P
 
 /** One request to the engine's child process, with a time limit and an answer-size limit. Never throws: a time-out, no
  *  process, no answer or an answer that does not read is "not available" with the reason. */
-function runChild<T>(request: string, limit: number, maxBytes: number, read: (raw: unknown) => T | XfaUnavailable): Promise<T | XfaUnavailable> {
+function runChild<T>(request: string, limit: number, maxBytes: number, read: (raw: unknown) => T | XfaUnavailable, signal?: AbortSignal): Promise<T | XfaUnavailable> {
   return new Promise<T | XfaUnavailable>((done) => {
+    // Break Major 2: a request that goes away stops its engine process at once.
+    if (signal?.aborted) return done(unavailable("ABORTED", "the request was cancelled before the engine started"));
     let out = "", err = "", settled = false;
-    const finish = (a: T | XfaUnavailable) => { if (!settled) { settled = true; clearTimeout(timer); done(a); } };
+    const finish = (a: T | XfaUnavailable) => { if (!settled) { settled = true; clearTimeout(timer); signal?.removeEventListener("abort", onAbort); done(a); } };
     const child = spawn(process.execPath, [CHILD], { stdio: ["pipe", "pipe", "pipe"] });
     child.stdout.setEncoding("utf8"); child.stderr.setEncoding("utf8"); // review minor 7: a character split across chunks stays whole
+    const onAbort = () => { child.kill("SIGKILL"); finish(unavailable("ABORTED", "the request was cancelled, so the engine was stopped")); };
+    signal?.addEventListener("abort", onAbort, { once: true });
     const timer = setTimeout(() => { child.kill("SIGKILL"); finish(unavailable("TIME_LIMIT", `the engine took longer than ${Math.round(limit / 100) / 10} s on this form and was stopped`)); }, limit);
     child.stdout.on("data", (b: string) => { out += b; if (out.length > maxBytes) { child.kill("SIGKILL"); finish(unavailable("BAD_ANSWER", "the engine's answer was too long")); } });
     child.stderr.on("data", (b: string) => { err = (err + b).slice(-2000); });
@@ -195,7 +199,7 @@ function runChild<T>(request: string, limit: number, maxBytes: number, read: (ra
 
 /** B170d-1: one page of a form drawn by the engine, read-only: static HTML with its own policy (default-src 'none', no
  *  script), made by the engine's own writer (packages/xfa-engine/scripts/lib/render-html.mjs) in the child process. */
-export type XfaPage = { status: "page"; page: number; pages: number; html: string } | { status: "no_page"; page: number; pages: number } | XfaUnavailable;
+export type XfaPage = { status: "page"; page: number; pages: number; widthPt: number; heightPt: number; html: string } | { status: "no_page"; page: number; pages: number } | XfaUnavailable;
 type XfaUnavailable = Extract<XfaAnswer, { status: "not_available" }>;
 const unavailable = (code: string, reason: string): XfaUnavailable => ({ status: "not_available", code, reason });
 /** A page is 0.3 to 1.7 MB of HTML (analysis §4.1 row d: page 1 carries the form's fonts and images). */
@@ -206,7 +210,10 @@ export function pageOf(raw: unknown): XfaPage {
   const r = (raw ?? {}) as Record<string, unknown>;
   const n = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
   const page = n(r.page), pages = n(r.pages);
-  if (r.kind === "page") return page !== null && pages !== null && page >= 1 && page <= pages && typeof r.html === "string" && r.html.length > 0 ? { status: "page", page, pages, html: r.html } : unavailable("BAD_ANSWER", "the engine's answer could not be read");
+  // Review Important 2: the page's size in points, so the screen sizes its frame to the whole page (scrolled by keyboard).
+  const size = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v < 20_000 ? v : null);
+  const widthPt = size(r.widthPt), heightPt = size(r.heightPt);
+  if (r.kind === "page") return page !== null && pages !== null && page >= 1 && page <= pages && widthPt !== null && heightPt !== null && typeof r.html === "string" && r.html.length > 0 ? { status: "page", page, pages, widthPt, heightPt, html: r.html } : unavailable("BAD_ANSWER", "the engine's answer could not be read");
   if (r.kind === "no_page") return page !== null && pages !== null ? { status: "no_page", page, pages } : unavailable("BAD_ANSWER", "the engine's answer could not be read");
   // Every other kind (refused, no_engine, …) is the check's own wording: one place says why.
   const a = answerOf(raw);
@@ -214,10 +221,10 @@ export function pageOf(raw: unknown): XfaPage {
 }
 
 /** Asks the engine to draw one page (1-based) of a PDF, in a separate process with a time limit. Never throws. */
-export async function viewXfaPage(file: string, page: number, options: Pick<XfaAskOptions, "timeoutMs" | "clock" | "timezone" | "engineDir"> = {}): Promise<XfaPage> {
+export async function viewXfaPage(file: string, page: number, options: Pick<XfaAskOptions, "timeoutMs" | "clock" | "timezone" | "engineDir"> & { signal?: AbortSignal } = {}): Promise<XfaPage> {
   if (!Number.isInteger(page) || page < 1) return unavailable("BAD_PAGE", "the page number must be a whole number from 1");
   const engine = options.engineDir ?? engineDirectory();
   if (!existsSync(join(engine, "dist", "index.js"))) return pageOf({ kind: "no_engine", message: `${join(engine, "dist", "index.js")} is missing` });
   const request = JSON.stringify({ engine, file: resolve(file), descriptor: null, knownDefects: [], view: { page }, clock: options.clock ?? Date.now(), timezone: options.timezone ?? FIRM_ZONE });
-  return runChild(request, options.timeoutMs ?? DEFAULT_TIMEOUT_MS, MAX_PAGE_BYTES, pageOf);
+  return runChild(request, options.timeoutMs ?? DEFAULT_TIMEOUT_MS, MAX_PAGE_BYTES, pageOf, options.signal);
 }
