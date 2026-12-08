@@ -57,6 +57,8 @@ case("refused: (b) naming an older head", False, [], [review(HEAD)], line(OLD))
 case("refused: (b) a short SHA", False, [], [review(HEAD)], line(HEAD[:12]))
 case("refused: (b) a later Changes verdict", False, [], [review(HEAD)], line(HEAD) + "\nReviewer: Changes %s\n" % HEAD)
 case("refused: (b) only inside a code block", False, [], [review(HEAD)], "```\nReviewer: Approve %s\n```\n" % HEAD)
+case("refused: (b) only inside a ~~~ block left open", False, [], [review(HEAD)], "~~~\nReviewer: Approve %s\n" % HEAD)
+case("accepted: an inline ``` in prose does not hide a later line (round 3)", True, [], [review(HEAD)], "It strips ``` blocks first.\n\n" + line(HEAD))
 case("accepted: (b) names the parent, head commit changes only the staged file", True, [], [review(HEAD)], line(PARENT), files=only_staged)
 case("refused: (b) names the parent, staged together with other changes", False, [], [review(HEAD)], line(PARENT),
      files=only_staged + [{"status": "modified", "filename": "app/x.ts"}])
@@ -98,6 +100,10 @@ for name, want, h in (("git refused: staged with other changes (names its parent
                       ("git refused: names the grandparent", False, git("rev-parse", "HEAD"))):
     ok, why, _ = g.staged_from_git(r, h, BR); print("%-4s %s -> %s" % ("ok" if ok == want else "FAIL", name, why)); ok == want or fails.append(name)
 
+cli = subprocess.run([sys.executable, "-I", sys.argv[1], "--git", r, "--head", staged_head, "--branch", BR], capture_output=True, text=True)
+name = "CLI --git: OK and exit 0 on the staging-only commit (review round 2, nit 1)"
+good = cli.returncode == 0 and cli.stdout.startswith("OK ")
+print("%-4s %s -> %s" % ("ok" if good else "FAIL", name, (cli.stdout + cli.stderr).strip()[-120:])); good or fails.append(name)
 print("check-reviewer-gate: %s" % ("PASS" if not fails else "FAIL (%s)" % "; ".join(fails)))
 sys.exit(1 if fails else 0)
 PY

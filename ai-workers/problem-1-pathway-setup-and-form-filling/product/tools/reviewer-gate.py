@@ -21,8 +21,8 @@ Library (python3 -I callers load it with importlib from this folder):
   judge(head, branch, comments, get, repo, pr, who=None) -> {"ok", "how", "why", "at"}   get(path) -> parsed JSON
       of a REST path (404: FileNotFoundError); gh_get and curl_get(api) are two such readers
   comment_approve(comments, head, who=None) -> the approving comment or None   path 1 alone
-  staged(head, branch, files_of_head, parents, text) -> (ok, why)              the (b) rule alone, any source
-  staged_from_git(repo_dir, head, branch) -> (ok, why)                         (b) through git (lead-blockers.py)
+  staged(head, branch, files_of_head, parents, text) -> (ok, why, named)       the (b) rule alone, any source
+  staged_from_git(repo_dir, head, branch) -> (ok, why, named)                  (b) through git (lead-blockers.py)
 CLI (US$0, GET only, never prints the token; GH_TOKEN or `gh auth token`; API default https://api.github.com):
   reviewer-gate.py --repo OWNER/NAME --pr N [--head SHA] [--who "login login"] [--via gh]
                                                      -> "OK <how>" exit 0 | "NO <why>" exit 1   (--via gh: reads through gh api)
@@ -41,7 +41,9 @@ VERDICT = re.compile(r"^\s*(?:>\s*)?(?:fresh\s+)?reviewer:", re.I)
 APPROVE = re.compile(r"^\s*(?:>\s*)?(?:fresh\s+)?reviewer:\s*approve[sd]?\s+([0-9a-f]{40})\b", re.I)
 C_VERDICT = re.compile(r"^\s*reviewer:", re.I)   # the comment path: the line rule the readers had (no quote, no "fresh")
 C_APPROVE = re.compile(r"^\s*reviewer:\s*approve[sd]?\s+([0-9a-f]{40})\b", re.I)
-DROP = [re.compile(r"<!--[\s\S]*?(?:-->|\Z)"), re.compile(r"```[\s\S]*?(?:```|\Z)"), re.compile(r"~~~[\s\S]*?(?:~~~|\Z)")]
+# Fences count only at the start of a line (Markdown's rule): an inline ``` in prose never swallows the rest of the file.
+DROP = [re.compile(r"<!--[\s\S]*?(?:-->|\Z)"), re.compile(r"^[ \t]{0,3}```[\s\S]*?(?:^[ \t]{0,3}```[^\n]*$|\Z)", re.M),
+        re.compile(r"^[ \t]{0,3}~~~[\s\S]*?(?:^[ \t]{0,3}~~~[^\n]*$|\Z)", re.M)]
 
 
 class Unread(Exception):
@@ -265,7 +267,7 @@ def main(argv):
             print("NO usage: see the header of reviewer-gate.py"); return 2
     try:
         if "git" in a:
-            ok, why = staged_from_git(a["git"], a.get("head", ""), a.get("branch", ""))
+            ok, why, _ = staged_from_git(a["git"], a.get("head", ""), a.get("branch", ""))
             print(("OK " if ok else "NO ") + why); return 0 if ok else 1
         repo, pr = a.get("repo", ""), a.get("pr", "")
         if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo) or not re.fullmatch(r"[1-9][0-9]{0,8}", pr):
