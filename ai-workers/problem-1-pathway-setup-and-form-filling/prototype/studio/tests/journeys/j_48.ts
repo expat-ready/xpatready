@@ -234,7 +234,7 @@ try {
   const tokens = new UnsubscribeTokens({ current: 3, keys: new Map([[3, new Secret("PLATFORM_SECRET_BOX_KEYS v3", randomBytes(32).toString("base64"))]]) });
   const sesOptions = { files, tokens, publicBase: "https://app.expatready.example", sender: "messages@mail.expatready.example", requestHandler: recorded as never,
     credentials: { accessKeyId: new Secret("SES_ACCESS_KEY_ID", `AKIA${randomBytes(8).toString("hex").toUpperCase()}`), secretAccessKey: new Secret("SES_SECRET_ACCESS_KEY", randomBytes(30).toString("base64")) } };
-  const bySetting = (environment: "local" | "test", region: string | null) => emailAdapter({ environment, ses: { region } }, sesOptions);
+  const bySetting = (environment: "local" | "test", region: string | null) => emailAdapter({ environment, ses: { region, sender: null } }, sesOptions);
   connectLocalNotices(null);   // this process's own local sends give no test event
   type Wired = { m: Messages; jobs: ReturnType<typeof fakeJobs> };   // each wiring has its own job runner: one queue has one handler
   const wire = async (environment: "local" | "test", region: string | null): Promise<Wired> => { const jobs = fakeJobs(clock), m = new Messages({ db, consent, files, jobs, alerts: () => alerts, channels: channelsOf([["EMAIL", bySetting(environment, region)]]), clock }); await m.register(); return { m, jobs }; };
