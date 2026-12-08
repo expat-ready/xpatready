@@ -65,6 +65,13 @@ On the demo: nothing visible. A case's people read and work as before, now behin
 
 Context share: about 45% of this session.
 
+**Review rounds:**
+* Round 1 on 7bb8036422 ended in Changes: reviewer Important 1 and breaker M1 (the demo reset), Important 2 (this body), and two Nits. Reports: `qa/reviews/claude-ecstatic-mendel-ezylj0-party.{review,break}.md`.
+* Round 2 on 24bc371812: the reviewer Approves with 0 findings, and the breaker Approves with no Major. Reports: `.review-r2.md` and `.break-r2.md`.
+* The breaker's two Minors are left as they are, each with a reason:
+  * m1: the step's delete can cascade into another workspace's rows when a party with no firm in the demo workspace has a person record in another workspace. Only a hand-planted row makes that shape: the app writes a party and its person records in one workspace.
+  * m2: if the step fails, the cases are already gone. The step cannot run before `wipeCaseSide`, because a person left on two firms' cases is still referenced by the Sample cases' participants until those are deleted. That was the old line's order too, and no app-written data makes the step fail.
+
 **Lead read the diff (P-601):** a migration. The Lead's `Lead read the diff: <head>` line is owed before ready.
 
 **Questions for the tech lead:**
