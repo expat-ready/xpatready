@@ -1,0 +1,242 @@
+// case-corporate.prisma — the LMIA file's own tables (CS-98a, R1.98; AG-17-3, -7, -12, -14, -22, -26, -37, -43, -44). Owner: the runtime lane.
+// One LMIA file is a case with one corp_job; every other table of the file hangs off that job by (case_id, firm_id), so a
+// row can never name another firm's file; `Case` gains the job's slot line and two for a position's permit case and a
+// link's target case (breaker M1: keys, not a trigger). Every table is firm-owned: firm_id
+// fills itself from the session's firm (app.firm_id, P-588 (4)), PF-12's forced wall and firm-first gate guard it.
+// The rules Prisma cannot say (checks, a row's firm never changing, the walls) are in
+// migration <stamp>_shared__cs98a_lmia_file. Names carry the area prefix `corp_` (P-600 (c)). CS-98a only stores;
+// CS-98b-e write (CS-98b moves current_step). No immigration value is held here as a constant: stream, occupation,
+// channel kind, residence status, outcome and rejection reason are references (keys) to the pack's and the release's
+// tables (CS-98r), never lists in the schema (P-319).
+
+/// AG-17-14's nine corporate journey steps, in order, plus Closed (Lead 4's amendment on #3002, Q2).
+enum CorpStep {
+  SET_UP
+  EMPLOYER_ONBOARDING
+  EMPLOYER_DOCUMENTS
+  ADVERTISING_RECRUITMENT
+  PREPARATION_QUALITY_CHECK
+  SUBMITTED
+  DECISION
+  WORKERS_PERMITS
+  COMPLIANCE
+  CLOSED
+
+  @@map("corp_step")
+}
+
+/// A position's status (AG-17-12, §6.B).
+enum CorpPositionStatus {
+  REQUESTED
+  REQUESTED_WITH_WORKER
+  APPROVED
+  WORKER_ASSIGNED
+  CASE_LINKED
+  WORKING
+  ENDED
+  LAPSED
+  NOT_APPROVED
+
+  @@map("corp_position_status")
+}
+
+/// How two cases are linked (a stream change, a reapplication, a worker's own permit case).
+enum CorpCaseLinkKind {
+  STREAM_CHANGED
+  REAPPLICATION_OF
+  WORKER_PERMIT
+
+  @@map("corp_case_link_kind")
+}
+
+/// The job's wage against the prevailing wage (AG-17-10): not checked yet, meets it, or below it (a CRITICAL in CS-98b).
+enum CorpWageCheck {
+  NOT_CHECKED
+  MEETS
+  BELOW
+
+  @@map("corp_wage_check")
+}
+
+/// An employer's work location, stored once on the corporate client and reused by its files (AG-17-3).
+model CorpEmployerLocation {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId      String   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  clientId    String   @map("client_id") @db.Uuid
+  label       String
+  address     String
+  /// A province or territory code (a reference; the pack's list).
+  province    String
+  /// Region codes from the pack's region-code reference list (metropolitan area, economic region).
+  regionCodes String[] @default([]) @map("region_codes")
+  createdBy   String   @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  client CaseClient @relation("CorpLocationClient", fields: [clientId, firmId], references: [id, firmId], onDelete: Restrict, onUpdate: Restrict)
+  jobs   CorpJob[]
+
+  @@unique([firmId, id])
+  @@index([firmId, clientId])
+  @@map("corp_employer_location")
+}
+
+/// The LMIA file's job, one per case (AG-17-7): the single source of truth for the file's checks.
+model CorpJob {
+  id                  String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId              String        @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  caseId              String        @unique @map("case_id") @db.Uuid
+  locationId          String        @map("location_id") @db.Uuid
+  /// The occupation (a key of the pack's occupation reference table).
+  occupationRef       String        @map("occupation_ref")
+  /// Whole cents an hour, beside its own currency (AG-16-22: never converted).
+  hourlyWageMinor     Int           @map("hourly_wage_minor")
+  wageCurrency        String        @map("wage_currency") @db.Char(3)
+  hoursPerWeek        Decimal       @map("hours_per_week") @db.Decimal(5, 2)
+  overtimeRule        String        @map("overtime_rule")
+  duties              String
+  positionsRequested  Int           @map("positions_requested")
+  /// The positions the decision approved (CS-98d writes it); never more than requested.
+  positionsApproved   Int?          @map("positions_approved")
+  expectedStart       DateTime      @map("expected_start") @db.Date
+  durationMonths      Int           @map("duration_months")
+  /// The stream the system proposed from the wage-threshold row, and the one staff confirmed (keys of CS-98r's tables).
+  streamProposed      String?       @map("stream_proposed")
+  stream              String
+  /// The prevailing wage, whole cents an hour in wage_currency, where known.
+  prevailingWageMinor Int?          @map("prevailing_wage_minor")
+  wageCheck           CorpWageCheck @default(NOT_CHECKED) @map("wage_check")
+  /// The file's step on the LMIA board (CS-98b writes it; grouped, counted and paged in SQL by the index).
+  currentStep         CorpStep      @default(SET_UP) @map("current_step")
+  createdBy           String        @map("created_by")
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  case       Case                   @relation("CorpJobCase", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  location   CorpEmployerLocation   @relation(fields: [firmId, locationId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+  positions  CorpPosition[]
+  channels   CorpRecruitmentChannel[]
+  candidates CorpCandidate[]
+  contacts   CorpOfficerContact[]
+  links      CorpCaseLink[]
+
+  @@unique([caseId, firmId])
+  @@index([firmId, currentStep])
+  @@map("corp_job")
+}
+
+/// One position per requested worker (AG-17-12), its worker (AG-17-43) and dated milestones (AG-17-44).
+model CorpPosition {
+  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId            String             @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  caseId            String             @map("case_id") @db.Uuid
+  sequence          Int
+  status            CorpPositionStatus @default(REQUESTED)
+  /// The worker's person record, named before filing or matched after approval.
+  workerPartyId     String?            @map("worker_party_id") @db.Uuid
+  /// The worker's own permit case, of the same firm (the key), never the LMIA file's own case (the migration's check).
+  linkedCaseId      String?            @map("linked_case_id") @db.Uuid
+  permitAppliedOn   DateTime?          @map("permit_applied_on") @db.Date
+  permitApprovedOn  DateTime?          @map("permit_approved_on") @db.Date
+  arrivalOn         DateTime?          @map("arrival_on") @db.Date
+  startOn           DateTime?          @map("start_on") @db.Date
+  permitExpiresOn   DateTime?          @map("permit_expires_on") @db.Date
+  renewalDueOn      DateTime?          @map("renewal_due_on") @db.Date
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  job    CorpJob @relation(fields: [caseId, firmId], references: [caseId, firmId], onDelete: Cascade, onUpdate: Restrict)
+  worker Party?  @relation("CorpPositionWorker", fields: [workerPartyId, firmId], references: [id, firmId], onDelete: Restrict, onUpdate: Restrict)
+  /// Breaker M1: a key, so the permit case is the firm's own and cannot vanish while named. The migration makes it
+  /// DEFERRABLE INITIALLY DEFERRED (breaker round 2, N1), so a reset deleting a workspace's cases in one statement passes.
+  linkedCase Case? @relation("CorpPositionLinkedCase", fields: [linkedCaseId, firmId], references: [id, firmId], onDelete: NoAction, onUpdate: Restrict)
+
+  @@unique([firmId, caseId, sequence])
+  @@map("corp_position")
+}
+
+/// An advertising channel logged by staff (AG-17-22).
+model CorpRecruitmentChannel {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId            String    @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  caseId            String    @map("case_id") @db.Uuid
+  /// A key of the pack's channel-kind answer list.
+  kind              String
+  wherePosted       String    @map("where_posted")
+  link              String?
+  startOn           DateTime  @map("start_on") @db.Date
+  endOn             DateTime? @map("end_on") @db.Date
+  activeUntilDecision Boolean @default(false) @map("active_until_decision")
+  /// The case documents that prove it (case_document ids).
+  proofDocumentIds  String[]  @default([]) @map("proof_document_ids") @db.Uuid
+  createdBy         String    @map("created_by")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  job        CorpJob         @relation(fields: [caseId, firmId], references: [caseId, firmId], onDelete: Cascade, onUpdate: Restrict)
+  candidates CorpCandidate[]
+
+  @@unique([firmId, caseId, id])
+  @@map("corp_recruitment_channel")
+}
+
+/// One entry per applicant in the candidate log (AG-17-26).
+model CorpCandidate {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId             String   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  caseId             String   @map("case_id") @db.Uuid
+  name               String
+  receivedOn         DateTime @map("received_on") @db.Date
+  /// The channel it came through, on the same file.
+  channelId          String?  @map("channel_id") @db.Uuid
+  /// Keys of the pack's residence-status slot, outcomes slot and rejection-reason answer list.
+  residenceStatusRef String?  @map("residence_status_ref")
+  outcomeRef         String?  @map("outcome_ref")
+  rejectionReasonRef String?  @map("rejection_reason_ref")
+  note               String?
+  createdBy          String   @map("created_by")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  job     CorpJob                 @relation(fields: [caseId, firmId], references: [caseId, firmId], onDelete: Cascade, onUpdate: Restrict)
+  channel CorpRecruitmentChannel? @relation(fields: [firmId, caseId, channelId], references: [firmId, caseId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([firmId, caseId])
+  @@map("corp_candidate")
+}
+
+/// An officer's contact on the file (AG-17-37): a request for information or an interview.
+model CorpOfficerContact {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId    String    @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  caseId    String    @map("case_id") @db.Uuid
+  at        DateTime  @db.Timestamptz
+  by        String
+  channel   String
+  summary   String
+  /// The response deadline, where the officer set one.
+  respondBy DateTime? @map("respond_by") @db.Date
+  createdBy String    @map("created_by")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  job CorpJob @relation(fields: [caseId, firmId], references: [caseId, firmId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([firmId, caseId])
+  @@map("corp_officer_contact")
+}
+
+/// A link from an LMIA file to another case of the same firm.
+model CorpCaseLink {
+  id         String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId     String           @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  fromCaseId String           @map("from_case_id") @db.Uuid
+  toCaseId   String           @map("to_case_id") @db.Uuid
+  kind       CorpCaseLinkKind
+  createdBy  String           @map("created_by")
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz
+
+  job    CorpJob @relation(fields: [fromCaseId, firmId], references: [caseId, firmId], onDelete: Cascade, onUpdate: Restrict)
+  /// Breaker M1: the target is a case of the same firm (the key); the link goes with it.
+  toCase Case    @relation("CorpLinkToCase", fields: [toCaseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([fromCaseId, toCaseId, kind])
+  @@index([firmId, toCaseId])
+  @@map("corp_case_link")
+}
