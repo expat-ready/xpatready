@@ -95,5 +95,76 @@ words except I1. The other BIC checks are not touched by this diff (N/A).
 ## Could not check
 A real screen reader. An intended client's unaided walk (D17/D20, the founder's). The official PDFs themselves: I judged
 meaning against the library's cited labels, which the Agent view shows.
+Reviewer (round 1): Changes e91b06dff27c67c19b57ce122f3342fa79f7a6a0
 
-Reviewer: Changes e91b06dff27c67c19b57ce122f3342fa79f7a6a0
+## Round 2 (diff only, `git diff e91b06dff2..995bae4cca`)
+Head reviewed: `995bae4ccaee55a20826b86b6b8eadb0e01be056`. Isolated copy :4481, database `xr_studio_rv_pl16b` (stopped and
+removed afterwards), configured checkpoint, live AI off, US$0 (never :4400).
+
+**1 Important, 2 Nit, 0 Pre-existing.**
+
+### What I ran
+* `tests/check_pl16_client_words.ts 4481 xr_studio_rv_pl16b`: **48/48 passed, exit 0** (was 37; 11 new checks).
+* Filler suites that read `codeFor`: `check_forms_b81_not_on_form.ts` 41/41, `runtime/check_case_engine.ts` 86/86.
+* `TRAVEL_DOCUMENT_LINE` probe: 212 codes, one short code (`D`, Germany); no clash with sex, yes/no or province codes.
+  `GBR` and the other `GB*` lines do not match a name on the citizenship list, so `codeFor` falls through to the old path
+  (it returns only on a hit).
+* A scan of the client views on the 5 new `pl16-*` cases: 0 "waiting for", 0 fact keys in "Why we ask", 0 "for/by/to/
+  contact … they".
+* A browser walk (journey report `journey-test-reviewer-2026-12-08-r2.md`).
+
+### Round-1 findings
+| # | Status | Evidence |
+|---|---|---|
+| I1 (object pronoun "they") | Fixed, with a test | `client-words.ts:54-55` maps to "them" after a preposition or "contact"; `{them}` added to `fromDraft`. Pure test, plus a live scan with 0 hits. |
+| I2 (gender identifier) | Fixed, with a test | "…on {your} Canadian document or, without one, {your} passport?" keeps the official order: Canadian document first, then passport. 19 words. |
+| I3 (research consent) | Fixed, with a test | "research, performance measurement or evaluation" restored; reads "contact you about services you received" or "contact them about services they received". |
+| I4 (military scope) | Partly fixed, see R2-I1 | national service, reserves and volunteers restored; "security organization" lost. |
+| I5 (current residence) | Fixed, with a test | "outside {your} citizenship and current residence countries". |
+| N1 ("(as saved)" untested) | Fixed, with a test | browser check at 1440 and 375 px on a saved "Atlantis". See R2-N2. |
+| N2 (adult's link voice) | Fixed | `case.ts:436` makes the application's questions "you" in every view, matching the drafted `case.*` words. |
+| B1 (Israel and Taiwan follow-ups) | Fixed, with a test | issuer keys are IRCC travel-document codes with names as labels (`client-words.ts:27-30`). API test: ISR shows the question and India hides it. In the browser, picking "Israel" stores `"ISR"` and shows "For this trip, will you use a National Israeli passport?". |
+| B2 ("CHN" filled Hong Kong) | Fixed, with a test | `p5/transforms.ts:90-95` looks the code up in `TRAVEL_DOCUMENT_LINE` (the country's own line, `country-lists.mjs:27-32`) before the first-word match. "CHN" now fills 202, and the Hong Kong line is answered by its whole line. |
+| B3 | Same fix as I1 | |
+| B4 | Same fix as N2 | |
+| B5 (fact key in "Why we ask") | Fixed, with a test | single-key form, see R2-N1. |
+| B6 (off-list value not marked) | Fixed, with a test | "(as saved: not on the list, choose from it)". |
+
+Staff views still use IRCC's wording. The test "Agent view keeps the official words" found 0 mismatches over 1628 client
+questions, and its fail case still sees IRCC's long wording on the Agent view. The `codeFor` change only adds a lookup: a
+miss falls through to the old path unchanged.
+
+### New findings in this diff
+**R2-I1, Important: the drafted military wording drops "security organization" (bug class: wording changes meaning,
+P-170, same class as I4).** `studio/engine/runtime/client-words.ts:105`
+`person.has_military_or_security_service` now says "…civil defence unit, security or police force…". The form's own
+question (IMM 5257 schedule 1, 4 a) asks about service "in a security organization or police force", and the library's
+label says "security organization" too. A "security force" reads as armed or uniformed service. Someone who worked for
+an intelligence or state security agency, the case this background question exists to catch, can honestly answer No.
+The sister wording at `:104` (`person.military_service`) keeps "security organization", so the two questions now
+disagree. This came from my own round-1 suggested text, and I should have caught it then. The I2–I5 test at
+`tests/check_pl16_client_words.ts:44` checks "civil defence unit" but not "security organization", so it passes.
+Fix (20 words): "Have {you} served in any military, militia, civil defence, security organization or police force, including
+national service, reserves or volunteers?" In the test, change `/civil defence unit/` to `/security organization/`. Both
+the official label and the library's meaning say "civil defence", with no "unit".
+
+**R2-N1, Nit: the "waiting for" strip covers one key only (bug class: partial pattern).** `client-words.ts:157` matches
+`\(waiting for [\w.]+\)`, but `engine/render.ts:325` builds `waiting for ${c.missing.join(", ")}`. A condition that is
+waiting on two facts would still show both keys to the client. I found 0 on the 5 pathways today. Fix: `\(waiting for
+[^)]*\)`, and add a two-key case to the B5 test.
+
+**R2-N2, Nit: a passport-read citizenship code is shown as "not on the list, choose from it" (bug class: misleading
+message).** `web/src/runtime/questionnaire.tsx:327`. The passport read saves `person.citizenship` as the ICAO nationality
+code (`engine/runtime/mrz.ts:164`, for example "ISR" or "D"). The citizenship list is keyed by name, so the client is told
+to choose again, even though `codeFor` now fills "ISR" correctly (the new test at `check_pl16_client_words.ts:179`). At
+400 px the select also cuts the text to "Atlantis (as saved: not on the list, choose fro…". Fix: show a saved
+travel-document code by its list name (`TRAVEL_DOCUMENT_LINE` → inner name, when that name is on the citizenship list).
+Or keep "(as saved)" for codes the filler accepts, and shorten the off-list text to "(not on the list)".
+
+### Journey score (reviewer's, one per check): 9/10
+In `journey-test-reviewer-2026-12-08-r2.md` beside this file. "Plain words" is now 1. "Correct data" stays at ½ because
+of R2-I1.
+
+**Verdict: Block** (round 2; an open Important goes to the tech lead). To fix: R2-I1. R2-N1 and R2-N2 are optional.
+
+Reviewer: Block 995bae4ccaee55a20826b86b6b8eadb0e01be056

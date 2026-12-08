@@ -23,6 +23,13 @@ import type { ProgressOnly } from "../../../contracts/person-link";
 import { PrincipalPersonLine, PrivateProgress, usePeoplePrivacy } from "./privacy"; // C6.16
 import { HandOff, handName, handedFrom } from "./hand-off"; // BK-4c
 import { isFirmStaff } from "@/lib/simulated-people"; // BK-4c
+import { TRAVEL_DOCUMENT_LINE } from "../../../engine/runtime/country-lists"; // PL-16
+
+/** PL-16 (review round 2 N2): a saved answer not on the pick list. A passport read's code ("ISR") is shown by its country's name; anything else is named as off the list, short enough for a phone. */
+function savedLabel(saved: string): string {
+  const line = TRAVEL_DOCUMENT_LINE[saved.toUpperCase()];
+  return line ? `${line.replace(/^[A-Z]{1,3} \((.+)\)$/, "$1")} (as saved: ${saved})` : `${saved} (not on the list)`;
+}
 
 /** role: any role the case's release lists (B115: the sponsor too); role_label is that role in the release's own words. */
 export type CasePerson = { subject_id: string; role: string; role_label?: string | null; label: string; applies: boolean; co_files?: boolean;
@@ -324,7 +331,7 @@ export function QuestionField({ q, draft, onChange, errors, warnings = [], idBas
     <Select {...control} value={String(draft ?? "")} onChange={(e) => onChange(e.target.value)} className="h-11 text-base sm:h-9 sm:text-sm">
       <option value="">Choose…</option>
       {/* PL-16: an answer saved before its list (a passport read's "IND", a typed country) stays shown, never silently lost. */}
-      {typeof draft === "string" && draft && !q.options!.some((o) => o.key === draft) ? <option value={draft}>{draft} (as saved: not on the list, choose from it)</option> : null}
+      {typeof draft === "string" && draft && !q.options!.some((o) => o.key === draft) ? <option value={draft}>{savedLabel(draft)}</option> : null}
       {q.options!.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
     </Select>
   ) : k === "long" ? (

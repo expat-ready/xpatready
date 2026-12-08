@@ -58,3 +58,34 @@ Cases used: Visitor visa `6ff902a6…` (Sample Applicant A `a1103c72…`, Sample
 * Staff screens: the case page uses the sqr view for counts only. `review.tsx` and `eligibility.tsx` read `mode=agent`.
 
 Not tried: 100 programs / 400 combinations budgets, and two sessions on one record (the save path is unchanged by PL-16; `expectedId` 409 is untouched).
+
+## Round 2 (head 995bae4cca)
+Isolated copy `br_pl16b` on :4485 (`xr_studio_br_pl16b`, stopped after), configured checkpoint loaded by the PR's own suite (48/48), live AI off, US$0. Visitor visa case `1e760bc8…`, Sample Applicant A `6264ab4e…`. IMM 5257 copies generated per value; the written code read from each PDF's XFA data.
+
+### Round-1 breaks: all fixed
+* **B1 fixed.** As Client A, passport issuer `ISR` → "Israel" shown, Israeli question shown, IMM 5257 writes 206, readiness lists "national_israeli_passport: not answered". `TWN` → Taiwan question shown, 203. Keyboard only at 1024 px: Tab to the select, type "Israel", Enter on Save: stored `"ISR"`, the question appears on the part and after reload.
+* **B2 fixed.** `CHN` → 202 (China); `CHN (China (Hong Kong SAR))` → 200; `CHN (China (Macao SAR))` → 198; `D` → 024. Pure run of every pick-list key (issuer, citizenship, birth) against every country list in every inventory (IMM 5257, 5257 SCH1, 1294, 1295, 1344, 5710, 0008, 0008 DEP): **0 wrong codes**; misses go to a person ("EUE" off 5257/5710; 0008 DEP's own spellings, both under "Not in this row"). No box anywhere has a code or label that the new travel-code step steals (0 clashes).
+* **B3 fixed.** Every client label on the five pathways: no "for/by/of/contact they"; "custody arrangement for them", "held by them", "contact them about services they received".
+* **B4 fixed** (code read, `case.ts:435`; link flow not rerun): case questions are "you" on any link.
+* **B5 fixed for the reported text** (no "waiting for <key>" left on the five pathways). Remainder below (R2-m2).
+* **B6 fixed.** Off-list values read "<value> (as saved: not on the list, choose from it)"; 300 characters with Greek and Japanese: no sideways scroll at 1024 px or 512 px (200 % zoom).
+
+### Blocker
+None.
+
+### Major
+None.
+
+### Minor
+* **R2-m1: an issuer saved as a name or in lower case writes Israel but never asks the Israeli question, and nothing flags it.** PUT `person.passport_country_of_issue` = `Israel`, `isr` or ` ISR` (a value typed before the list, or sent through the API): IMM 5257 writes 206 (Israel), while `person.national_israeli_passport` is hidden and IMM 5257's readiness lists nothing missing (`missing=[]`). The copy then has `IsraelPassportIndicator` empty with no by-hand line. Same with `Taiwan` (203, Taiwan PIN hidden). `codeFor` matches without regard to case or spacing (`p5/transforms.ts:90`), but the condition compares `"ISR"` exactly. The client page does say "(as saved: not on the list, choose from it)", so this mostly affects older data and API writes (P1, which the PR body reports).
+* **R2-m2: the client "Why we ask" still carries engine tails.** `clientWhy` (`client-words.ts:157`) strips only `(waiting for <one key>)`. `render.ts:325` also writes `(false)` / `(true)`: live on 2 questions, e.g. "…issue is Israel, as IMM 5257 asks it only then (false)." It also writes `(waiting for a, b)` for two missing facts, and a pure run shows that passes through unchanged. Only hidden questions carry these tails, and the page does not show hidden questions (`questionnaire.tsx:552`), so today they are visible in the API only.
+* **R2-m3: a Hong Kong or Macao SAR passport read fills mainland China.** The reader saves the zone's issuing state, which is "CHN" for both (ICAO practice; Unconfirmed here, no sample passport). That value now maps to 202 and shows "China". The reader cannot tell them apart; the value is under "expanded" review (no check digit), so the client sees it. Suggest a note on that proposal: "Hong Kong or Macao passport: choose it".
+
+### Noted, not findings
+* A passport read's citizenship (`CHN`, `D`, `GBR`, `ISR`) shows "(as saved: not on the list, choose from it)" yet fills correctly by name. The PR body declares this.
+* `D<<`, `DEU`, `HKG`, `XXA`, `IND (Atlantis)` → by hand with the reason, never a wrong code (held).
+* A pure call shows "Relationship of the person to the applicant" → "Relationship of them to them", but no released label has that shape.
+
+### Held in round 2
+Two-session `expectedId` save path unchanged. Roles unchanged from round 1. Hostile and very long text escaped. No client label over 20 words. The PR suite passes 48/48 on my copy.
+Note: while I worked, someone else edited this checkout without committing (`client-words.ts`, `questionnaire.tsx`, the suite; 02:12). Everything above is about commit 995bae4 only. The uncommitted `[^)]*` change would remove the two-key tail in R2-m2 but not `(false)`.

@@ -41,10 +41,10 @@ ok("PL-16 words: drafted words win, read for you and for them", clientQuestion("
 const objects = ["If under 18: what is the custody arrangement for the person?", "Start date of one government position held by the person", "Activities carried out and/or positions held by the person within one organization"].map((x) => clientQuestion("x.o", x, them));
 ok("PL-16 words (review I1): after a preposition the person is \"them\", never \"for they\" / \"by they\"", objects.every((x) => /\b(?:for|by) them\b/.test(x) && !/\b(?:for|by) they\b/.test(x)) && clientQuestion("person.consents_to_research_contact", "x", them).includes("contact them"), objects);
 // Review I2-I5: drafted words that must keep what the official question covers (each word here is in the official question).
-const keeps: [string, RegExp[]][] = [["person.gender_identifier_differs_from_documents", [/Canadian document/, /without one, your passport/]], ["person.consents_to_research_contact", [/research/, /performance measurement/, /evaluation/]], ["person.has_military_or_security_service", [/national service/, /reserves/, /volunteers/, /civil defence unit/]], ["person.lived_elsewhere_past_5y", [/current residence/, /citizenship/]]];
+const keeps: [string, RegExp[]][] = [["person.gender_identifier_differs_from_documents", [/Canadian document/, /without one, your passport/]], ["person.consents_to_research_contact", [/research/, /performance measurement/, /evaluation/]], ["person.has_military_or_security_service", [/national service/, /reserves/, /volunteers/, /civil defence/, /security organization/, /police force/]], ["person.lived_elsewhere_past_5y", [/current residence/, /citizenship/]]];
 const lost = keeps.flatMap(([f, rs]) => rs.filter((r) => !r.test(clientQuestion(f, "x", you))).map((r) => `${f}: ${r}`));
 ok("PL-16 words (review I2-I5): the drafted words keep what the official question covers", lost.length === 0, lost);
-ok("PL-16 why (break B5): a fact key is never in the client's \"Why we ask\"", clientWhy('Asked only when "Do you have a national identity document?" is Yes (waiting for person.has_national_id)') === 'Asked only when "Do you have a national identity document?" is Yes.');
+ok("PL-16 why (break B5): a fact key is never in the client's \"Why we ask\"", clientWhy('Asked only when "Do you have a national identity document?" is Yes (waiting for person.has_national_id)') === 'Asked only when "Do you have a national identity document?" is Yes.' && clientWhy("Asked only when both are Yes (waiting for person.a_fact, person.b_fact)") === "Asked only when both are Yes." && clientWhy("Asked only when IMM 5257 asks it (false)") === "Asked only when IMM 5257 asks it." && clientWhy("Read by IMM 5257 (true form)") === "Read by IMM 5257 (true form).");
 const draftedLong = Object.entries(DRAFTED).flatMap(([f]) => [you, them].map((a) => clientQuestion(f, "x", a))).filter((q) => wordCount(q) > MAX_CLIENT_WORDS || /\{|\}/.test(q));
 ok(`PL-16 words: every drafted wording is ${MAX_CLIENT_WORDS} words or fewer, tokens filled (${Object.keys(DRAFTED).length} drafted)`, draftedLong.length === 0, draftedLong);
 ok("PL-16 words (fail case): a 21-word question counts as over the limit", wordCount("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty more?") > MAX_CLIENT_WORDS);
@@ -100,10 +100,12 @@ for (const key of keys) {
 }
 // Break B1: the release asks IMM 5257's Israeli-passport question only when the issuer is "ISR" (its condition); the pick
 // list's answer must meet it. Saved as Client A through the product's route on the Visitor visa case.
+let putFact: ((fact: string, value: string) => Promise<unknown>) | null = null;
 if (browserCase) {
   const view = async () => (await call("GET", `/runtime/cases/${browserCase}/questionnaire`, undefined, CLIENT)).body as View;
   const v0 = await view(), principal = v0.sections[0]?.subjectId.split("/")[0];
   const put = async (fact: string, value: string) => { const q = (await view()).sections.flatMap((x) => x.questions).find((x) => x.subjectId === principal && x.fact === fact) as Q & { answer?: { id: string } | null }; return call("PUT", `/runtime/cases/${browserCase}/answers/${principal}/${fact}`, { value, expectedId: q?.answer?.id ?? null }, CLIENT); };
+  putFact = put;
   const shownQ = async (fact: string) => (await view()).sections.flatMap((x) => x.questions).find((x) => x.subjectId === principal && x.fact === fact);
   const isr = pass?.find((o) => o.label === "Israel")?.key ?? "";
   const r1 = await put("person.passport_country_of_issue", isr), withIsr = await shownQ("person.national_israeli_passport");
@@ -124,6 +126,7 @@ if (!browserCase) { ok("PL-16 browser: a Visitor visa case to walk", false); pro
 const browser = await chromium.launch(launchLib.chromiumOptions());
 try {
   for (const width of [1440, 375]) {
+    await putFact?.("person.birth_country", "ISR"); // review round 2 N2: a passport read saves a code, not the list's name
     const ctx = await browser.newContext({ viewport: { width, height: width === 375 ? 812 : 900 } }), page = await ctx.newPage();
     await page.goto(BASE); await page.evaluate((a) => localStorage.setItem("xr-actor", a), CLIENT);
     // The part holding the principal's country of birth: walk parts until it shows (the questionnaire's own ?part=).
@@ -143,6 +146,8 @@ try {
     const citBox = page.getByLabel(/^Country of citizenship/).first();
     const saved = await citBox.locator("option:checked").innerText().catch(() => "");
     ok(`PL-16 browser ${width}px (review N1, break B6): an answer not on the list stays shown and says so`, (await citBox.inputValue()) === "Atlantis" && /not on the list/.test(saved), saved);
+    const asRead = await birthBox.locator("option:checked").innerText().catch(() => "");
+    ok(`PL-16 browser ${width}px (review round 2 N2): a passport read's code is shown by its country's name`, asRead === "Israel (as saved: ISR)", asRead);
     await birthBox.selectOption("India");
     ok(`PL-16 browser ${width}px: a country is picked, never typed`, (await birthBox.inputValue()) === "India");
     const whys = page.locator("[data-why-we-ask]");

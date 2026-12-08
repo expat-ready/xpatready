@@ -102,7 +102,7 @@ export const DRAFTED: Readonly<Record<string, string>> = {
   "person.overstayed_or_unauthorized_in_canada": "Have {you} ever stayed in Canada beyond {your} status, or studied or worked there without permission?",
   "person.previously_applied_to_canada": "Have {you} applied before to enter or stay in Canada?",
   "person.military_service": "Have {you} served in a military, militia, civil defence unit, security organization or police force?",
-  "person.has_military_or_security_service": "Have {you} served in any military, militia, civil defence unit, security or police force, including national service, reserves or volunteers?",
+  "person.has_military_or_security_service": "Have {you} served in any military, militia, civil defence, security organization or police force, including national service, reserves or volunteers?",
   "person.has_held_government_position": "Have {you} ever held a government position, such as civil servant, judge, police officer or mayor?",
   "person.lived_elsewhere_past_5y": "In the past five years, have {you} lived over 6 months outside {your} citizenship and current residence countries?",
   "person.minor_other_parent_not_sponsor": "Is this a child under 18 getting an immigrant visa, whose other legal parent is not the sponsor?",
@@ -153,7 +153,7 @@ export function clientWhy(why: string): string {
   if (decides) return `Your answer decides whether ${decides[1]} is needed.`;
   const docDecides = /^decides whether (.+?) is (?:needed|required|asked).*$/.exec(why);
   if (docDecides) return `Your answer decides whether ${docDecides[1]} is needed.`;
-  // Break B5: "(waiting for person.has_national_id)" names a fact key, which is not for the client.
-  const plain = why.replace(/\s*\(waiting for [\w.]+\)/g, "").replace(/\.$/, "");
+  // Break B5 (round 2: one key or several, render.ts joins them with ", "; and its "(true)"/"(false)" tail): "(waiting for person.has_national_id)" names a fact key, which is not for the client.
+  const plain = why.replace(/\s*\((?:waiting for [^)]*|true|false)\)$/, "").replace(/\.$/, "");
   return plain ? `${cap(plain)}.` : "";
 }
