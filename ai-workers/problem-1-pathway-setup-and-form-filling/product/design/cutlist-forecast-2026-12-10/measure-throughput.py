@@ -3,7 +3,8 @@
 # App code = the PR's merge changed prototype/studio/{api/src,web/src,engine,prisma,contracts,samples,packages}
 # (the same paths as product/tools/app-code-prs.sh), read from git, not the API: one merge commit per PR on main's
 # first-parent line. Lanes = average in-flight app-code branches over the window (Little's law: the sum of each PR's
-# first-commit-to-merge time inside the window, divided by the window). Also: qa Works on the R1 rows of
+# first-commit-to-merge time inside the window, divided by the window; it includes time waiting for review and the
+# merge queue, so a lane-day is an in-flight branch-day, not hands-on time). Also: qa Works on the R1 rows of
 # qa/CAPABILITIES.md at the window's two ends. Read-only. Needs main's history back past the window:
 #   git fetch --shallow-since=2026-11-13 origin main
 #   python3 -I <this file> [--from 2026-12-01] [--to 2026-12-08]      (IST midnights; --to is exclusive)
@@ -21,8 +22,8 @@ out = git("log", "--first-parent", "origin/main", f"--since={(lo - timedelta(day
 prs, cur = [], None
 for line in out.splitlines():
     if line.startswith("@@"):
-        h, d, s = line[2:].split("|", 2); m = re.search(r"#(\d+) from ", s)
-        cur = dict(h=h, t=datetime.fromisoformat(d).astimezone(IST), n=m and m.group(1), app=False); prs.append(cur)
+        h, d, s = line[2:].split("|", 2); m = re.search(r"#(\d+) from (\S+)", s)
+        cur = dict(h=h, t=datetime.fromisoformat(d).astimezone(IST), n=m and m.group(1), br=m and m.group(2), app=False); prs.append(cur)
     elif line and cur and APP.match(line):
         cur["app"] = True
 win = [p for p in prs if p["n"] and lo <= p["t"] < hi]
@@ -38,6 +39,13 @@ per = collections.Counter(p["t"].date().isoformat() for p in app)
 print(f"window {lo:%d %b %H:%M} - {hi:%d %b %H:%M} IST ({days:g} days)")
 print(f"merged PRs {len(win)}; app-code PRs {len(app)} ({len(app)/days:.1f}/day)")
 print("per day: " + ", ".join(f"{d[5:]} {n}" for d, n in sorted(per.items())))
+print(f"branches behind them {len(set(p['br'] for p in app))}")
+kind = collections.Counter()
+for p in app:   # the PR title is the merge commit's first body line
+    t = git("log", "-1", "--format=%b", p["h"]).strip().splitlines()[:1]
+    t = t[0] if t else ""
+    kind["defect or qa fix" if re.search(r"\bQA-\d+|flak|\bfix", t, re.I) else "titled records or qa" if re.match(r"(records|qa)\b", t) else "row work"] += 1
+print("by title: " + ", ".join(f"{k} {n}" for k, n in kind.most_common()) + f"; row-work share {kind['row work']/max(len(app),1):.0%}")
 print(f"average in-flight app-code branches (lanes) {lanes:.1f}; app-code PRs per lane-day {len(app)/days/lanes:.2f}")
 def works(t):
     h = git("rev-list", "-1", "--first-parent", f"--before={t.isoformat()}", "origin/main").strip()

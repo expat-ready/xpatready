@@ -2,10 +2,10 @@ row,module,ids,size,lane-days,proposal,reason,covered-by,journey
 AG1-PROFILE,AG-1,AG-1-4 AG-1-5 AG-1-28,0,0,Keep (R1),"covered, cite only: firm profile, offices and time zones built and tested; sign-up pre-fills name and Owner; Canada seeds zone and licence bodies",R1.92 R1.19,
 AG1-BRANDUP,AG-1,AG-1-8,0,0,Keep (R1),"covered, cite only: branding files uploaded with type and size refused on the field",R1.23,3
 AG1-RBAC,AG-1,AG-1-16 AG-1-21 AG-1-59 AG-1-61 AG-1-62 AG-1-63,0,0,Keep (R1),"covered, cite only: several roles per person; deny by default; own vs all keys; money and licence keys apart; six fixed starter roles; firm keys only",R1.6,
-AG1-STAFFEDIT,AG-1,AG-1-14,0,0,Keep (R1),"covered, cite only: Person panel changes roles and suspends; deactivates and reactivates with a reason and the seat check",R1.5 R1.20 (PF-6 Person panel),3 9
+AG1-STAFFEDIT,AG-1,AG-1-14,0,0,Keep (R1),"covered, cite only: Person panel changes roles and suspends; deactivates and reactivates with a reason and the seat check","R1.20 (PF-6 Person panel); sign-out of every session on deactivation is R1.5 (Partial), owed by its open rows outside this list",3 9
 AG1-AUDITVAL,AG-1,AG-1-44 AG-1-46,0,0,Keep (R1),"covered, cite only: every input checked against one schema; every sensitive change audited with who and before/after",R1.10 R1.8,
 AG1-PAYACCT,AG-1,AG-1-71,0,0,Keep (R1),"covered, cite only: the Owner connects the firm's own Stripe account from Getting paid",R1.57 (FO-7s2),3
-AG1-OWNLIC,AG-1,AG-1-64,0,0,Keep (R1),"covered, cite only: each licensed person enters and edits their own licence under My account",R1.92,
+AG1-OWNLIC,AG-1,AG-1-64,0,0,Keep (R1),"covered, cite only: each licensed person enters and edits their own licence under My account",R1.92 (PF-28 own-account licence route),
 AG1-SETUP,AG-1,AG-1-2 AG-1-35 AG-1-36 AG-1-37 AG-1-38,S,0.5,Later (R2),Home's Get your firm ready list already guides set-up and gates nothing; percent complete and Setup complete notice can follow,extends R1.19 (IR-4 firm-ready list),
 AG1-PACKREG,AG-1,AG-1-29,S,0.5,Later (R2),Canada only at launch so regulator and wording are fixed for now; moving them into the pack matters when a second country opens,,
 AG1-RECOVER,AG-1,AG-1-11 AG-1-77 AG-1-78,M,1.5,Keep (R1),With two-step mandatory a firm must recover a staff member who forgot a password or lost a phone without our help; admins never see passwords,extends R1.5,3 9
@@ -119,7 +119,8 @@ AG12-EDITOR-C,AG-12,AG-12-64,0,0,Keep (R1),"covered, cite only: the template edi
 AG12-GUARD,AG-12,AG-12-73 AG-12-76 AG-12-109 AG-12-110 AG-10-30,M,1.5,Keep (R1),"No blank reaches a client: missing values shown before a manual send, automatic messages held when a firm detail is missing, one dashboard notice",extends R1.45,4
 AG12-TEST,AG-12,AG-12-90 AG-12-91,S,0.5,Later (R2),Preview a firm template with a Sample record and 'Send me a test' to one's own address ; preview with a real record is built,extends R1.45; FO-5p for retainers,
 AG12-RETAINER,AG-12,AG-12-96 AG-12-129,S,0.5,Later (R2),"Retainer template signers, clause locks and Service link; the built retainer with its versions serves launch",extends R1.53; parked in X-15,
-AG13-REMIND,AG-13,AG-13-10 AG-13-16 AG-13-65 AG-13-70,M,1.5,Later (R2),"Personal reminders, tasks from dated items and deleting tasks; at launch tasks with due dates and deadline reminders cover follow-up",parked in X-Tasks,
+AG13-DATEDTASK,AG-13,AG-13-65,S,0.5,Keep (R1),A task is made from each dated case item so no deadline depends on memory; the triage ranks it a first ask (top 20 #10),extends R1.75 R1.74; parked in X-Tasks,5
+AG13-REMIND,AG-13,AG-13-10 AG-13-16 AG-13-70,M,1.5,Later (R2),Personal reminders and deleting tasks; at launch tasks with due dates and deadline reminders cover follow-up,parked in X-Tasks,
 AG13-NOTES-C,AG-13,AG-13-20 AG-13-24,0,0,Keep (R1),"covered, cite only: notes on any case or person, edits kept as versions, firm-scoped and audited (plain text)",R1.76 (CS-NT1 CS-NT1n),
 AG13-NOTESVC,AG-13,AG-13-25,0,0,Won't,Decided as two note tables of one shape (CS-NT1); the firm sees the same notes behaviour everywhere,X-Notes,
 AG13-PORTAL-C,AG-13,AG-13-33,0,0,Keep (R1),"covered, cite only: the portal shows only client-visible notes and the client's own progress stream",R1.62 R1.76,
@@ -132,11 +133,12 @@ AG17-CP9-SHAPED,AG-17,AG-17-53 AG-17-56 AG-17-62 AG-17-63 AG-17-64 AG-17-65 AG-1
 AG17-PLAN,AG-17,AG-17-1,S,0.5,Keep (R1),"Corporate work on every plan, held by the plan's limit on active LMIA files",extends R1.20,2 7
 AG17-LINK,AG-17,AG-17-48 AG-17-84,S,0.5,Keep (R1),Worker case badge 'linked to the employer's LMIA'; a new LMIA file reuses the employer's existing contacts,extends R1.98; in CS-98b CS-98e,7
 AG17-TRAIL,AG-17,AG-17-58 AG-17-59 AG-17-60 AG-17-61,M,1.5,Keep (R1),Every corporate action audited and firm-walled; recruitment and decision events on the timeline; LMIA deadline reminders,in CS-98a CS-98b CS-98d,7
-AG17-QNR,AG-17,AG-17-69,M,1.5,Later (R2),Employer onboarding questionnaire answered once per employer and a file questionnaire per LMIA file; set-up items cover launch,extends CS-98s3a,7
+AG17-QNR,AG-17,AG-17-69,M,1.5,Keep (R1),"The employer questionnaire feeds the LMIA filing summary (AG17-5, P-954) and the Keep row AG7-EMPQ; journey 7 needs its answers",extends CS-98s3a,7
 AG17-PACK,AG-17,AG-17-71 AG-17-72,S,0.5,Keep (R1),Corporate pack content read only through named slots; import and publish refuse an unmatched slot,extends CS-98r,1 7
 AG17-RETAINER,AG-17,AG-17-74 AG-17-75,S,0.5,Keep (R1),"A critical warning on an LMIA file without a signed file-level retainer, never blocking work",extends R1.53,7
-AG17-OFFER,AG-17,AG-17-81,M,1.5,Later (R2),"Job offer generated from a firm template pre-filled with the file's job details; at launch the offer PDF is sent for signature",extends R1.45 R1.54,7
-AG17-LATER,AG-17,AG-17-88 AG-17-91,S,0.5,Later (R2),Decision correction and government-mail rules on LMIA files; staff record decisions and mail on the case at launch,extends R1.77,
+AG17-OFFER,AG-17,AG-17-81,M,1.5,Keep (R1),Charter V2 lists the LMIA offer letter among launch templates; the offer is generated from the file and sent for signature,extends R1.45 R1.54,7
+AG17-DECFIX,AG-17,AG-17-88,S,0.5,Keep (R1),Correcting a recorded LMIA decision is already owed by the open CS-98d brief; counted here once,in CS-98d,7
+AG17-LATER,AG-17,AG-17-91,S,0.5,Later (R2),Government-mail rules on LMIA files follow the case rules; staff record mail and decisions on the case at launch,extends R1.77,
 AG15-PORTALSW,AG-15,AG-15-47,G,0,Keep (R1),Per-case portal switch so the firm controls when a client gets access,in CP9-1 (inside the 26 lane-days given for AG-17/CP-9),5
 AG15-VIS,AG-15,AG-15-14 AG-15-15 AG-15-17 AG-15-41 AG-15-53,M,1.5,Keep (R1),"Fixed portal visibility defaults enforced on the server: client words for stages, deleted documents leave the portal",extends R1.62,5
 AG15-WORK,AG-15,AG-15-18 AG-15-19 AG-15-25 AG-15-57,S,0.5,Keep (R1),Firm sees each open client ask and document request; completion updates the item; client-facing document status words,extends R1.63 R1.101,5
@@ -261,7 +263,7 @@ SA5-AUTO-GUARDS,SA-5,SA-5-93 SA-5-107,M,1.5,Keep (R1),Signing messages cannot be
 SA5-CASE-FIELDS,SA-5,SA-5-12 SA-5-20 SA-5-67 SA-5-112,M,1.5,Keep (R1),"Case messages fill dates in the firm's zone, amounts as money, every outstanding document, and the case number in the subject",extends R1.45,5
 SA5-OPEN-ITEMS,SA-5,SA-5-103,S,0.5,Keep (R1),"A covering email starter for a client's copy-of-file request, so a data export goes out with plain words",extends R1.85,8
 SA5-INTERAC,SA-5,SA-5-115,S,0.5,Keep (R1),Invoice emails and reminders show the Interac message line with the invoice number when the firm takes e-Transfer,extends R1.56,6
-SA6-CATALOGUE,SA-6,SA-6-2 SA-6-3 SA-6-22 SA-6-23 SA-6-26 SA-6-28 SA-6-30 SA-6-48 SA-6-49 SA-6-52 SA-6-57,0,0,Keep (R1),"covered, cite only: the key catalogue (case, sign-off, client, template, legal, invoice keys) is seeded; several roles per user add up",R1.6 (parked X-19 keys already seeded),
+SA6-CATALOGUE,SA-6,SA-6-2 SA-6-3 SA-6-22 SA-6-23 SA-6-26 SA-6-28 SA-6-48 SA-6-49 SA-6-52 SA-6-57,0,0,Keep (R1),"covered, cite only: the key catalogue (case, sign-off, client, template, legal, invoice keys) is seeded; several roles per user add up",R1.6 (parked X-19 keys already seeded),
 SA6-PLANES,SA-6,SA-6-4 SA-6-7 SA-6-11 SA-6-17 SA-6-20 SA-6-21,0,0,Keep (R1),"covered, cite only: our staff hold only system keys and firms only agent keys; six fixed staff roles; several roles per person",R1.93 R1.117,
 SA6-ENTITLE,SA-6,SA-6-16,0,0,Keep (R1),"covered, cite only: every gated action asks the permission and the one entitlement check together",R1.20 R1.6,
 SA6-OWN-CONNECT,SA-6,SA-6-53 SA-6-54,0,0,Keep (R1),"covered, cite only: any staff member connects their own calendar and mailbox with no key; firm mailboxes need the firm key",R1.43 (PF-19mc),
@@ -269,7 +271,7 @@ SA6-TEMPLATE-KEYS,SA-6,SA-6-50,0,0,Keep (R1),"covered, cite only: our template a
 SA6-COUNTRY,SA-6,SA-6-5,S,0.5,Later (R2),Canada is the only country at launch; country as a qualifier matters once a second country is sold,,
 SA6-ATTACHED,SA-6,SA-6-25,S,0.5,Keep (R1),"Documents, notes and tasks on a client or case are seen exactly by who can open it; a restricted parent shows as restricted",extends R1.6,5
 SA6-HIDE-ITEMS,SA-6,SA-6-51,S,0.5,Later (R2),Firms mark an item Not needed per case at launch; hiding standard checklist items firm-wide can follow,,
-SA6-STARTER-DATA,SA-6,SA-6-6 SA-6-34 SA-6-36 SA-6-41 SA-6-43,M,1.5,Later (R2),Fixed starter roles serve firms of 1-5 staff (P-572); starter roles as editable stored data follow launch,extends R1.6,
+SA6-STARTER-DATA,SA-6,SA-6-6 SA-6-34 SA-6-36 SA-6-41 SA-6-43 SA-6-30,M,1.5,Later (R2),Fixed starter roles serve firms of 1-5 staff (P-572); starter roles as editable stored data follow launch,extends R1.6,
 SA6-STARTER-EDITOR,SA-6,SA-6-32 SA-6-35 SA-6-37 SA-6-42 SA-6-46,M,1.5,Later (R2),A starter-role editor with second-person approval and custom roles follows launch; fixed roles serve small firms (P-572),parked in X-1,
 SA7-STAFF-ADMIN,SA-7,SA-7-7 SA-7-12 SA-7-24 SA-7-25 SA-7-28 SA-7-29 SA-7-31 SA-7-46 SA-7-47 SA-7-48,0,0,Keep (R1),"covered, cite only: two-step before any action; Owner rules; at least one Owner; Reset MFA; deactivation with handover; six roles",R1.117,9
 SA7-AUTOLOGOUT,SA-7,SA-7-18,0,0,Keep (R1),"covered, cite only: our staff are signed out after 60 minutes idle and 12 hours, always on",R1.116,
@@ -287,7 +289,7 @@ SA8-ZOOM,SA-8,SA-8-73,M,1.5,Later (R2),The host's own meeting link already works
 SA8-STRIPE,SA-8,SA-8-12 SA-8-15 SA-8-64 SA-8-67,0,0,Keep (R1),"covered, cite only: platform Stripe for our billing; each firm connects its own account for client payments, never a platform fallback",R1.57 R1.91 R1.15,2 4
 SA8-STRIPE-LIVE,SA-8,SA-8-13 SA-8-47,S,0.5,Keep (R1),"Switching Stripe from test to live needs the Platform Owner's confirmation, and a key in the wrong mode stops start-up",extends R1.15,2
 SA8-PRORATION,SA-8,SA-8-48,S,0.5,Won't,Stripe's own proration (to the second) already charges fairly; a daily setting adds nothing a firm would notice,R1.91,
-SA8-SIGNIN,SA-8,SA-8-18,0,0,Keep (R1),"covered, cite only: staff, firm users and clients sign in on our own pools; no Google sign-in at launch",R1.5 R1.93 R1.62,
+SA8-SIGNIN,SA-8,SA-8-18,0,0,Keep (R1),"covered, cite only: staff, firm users and clients sign in on our own pools; no Google sign-in at launch","R1.93 R1.62; the staff pool is R1.5 (Partial), owed by its open rows outside this list",
 SA8-ESIGN,SA-8,SA-8-20 SA-8-22 SA-8-54 SA-8-56 SA-5-76,0,0,Keep (R1),"covered, cite only: a default consent text is versioned per signer; signing records time, address and device; signed files never change. Unconfirmed: no counsel",R1.54 R1.56,4
 SA8-ESIGN-VENDOR,SA-8,SA-8-21,L,3,Won't,Signing runs through a contracted e-signature vendor behind our own door (P-561); paper upload stays (Signed offline). Unconfirmed: no counsel,R1.54 R1.55,
 SA8-ESIGN-CONSENT,SA-8,SA-8-53 SA-8-55 SA-5-106,M,1.5,Later (R2),Our fixed default consent text serves launch; publishing it as a starter and a firm's own replacement text follow. Unconfirmed: no counsel,extends R1.54,
@@ -322,7 +324,7 @@ CP1-PROFILE,CP-1,CP-1-73 CP-1-74,M,1.5,Later (R2),Clients can tell the firm abou
 CP1-SIGN-TODOS,CP-1,CP-1-54 CP-1-55 CP-1-56 CP-1-57,M,1.5,Later (R2),Signing works by the single-use link; signer counts and envelope states on portal to-dos can follow,extends R1.54 R1.55 R1.61,
 CP1-MONEY-DOOR,CP-1,CP-1-63 CP-1-66 CP-1-98 CP-1-102,M,1.5,Keep (R1),"Pay page shows offline instructions, hides Pay without a processor, takes full amount only; deposit requests arrive by pay link",extends R1.57 R1.60,6
 CP1-MONEY-PAGE,CP-1,CP-1-59 CP-1-64 CP-1-65 CP-1-99 CP-1-101,M,1.5,Later (R2),"Invoices, receipts and statements already reach the client by email; a portal money page and trust balance line can follow",extends R1.56 R1.111,
-CP1-MESSAGES,CP-1,CP-1-67 CP-1-68 CP-1-93,L,3,Later (R2),A secure message hub is a new channel; email with the firm's branding serves clients at launch,parked in X-13,
+CP1-MESSAGES,CP-1,CP-1-67 CP-1-68 CP-1-93,L,3,Keep (R1),Charter V2 puts portal messaging (CP-7) in Release 1; clients and staff exchange secure messages on the case instead of loose email,parked in X-13,
 CP1-REVIEW-SIGN,CP-1,CP-1-117 CP-1-118 CP-1-119 CP-1-120 CP-1-121 CP-1-122,L,3,Later (R2),Client Review & sign is a new flow and only a staff warning; officer-answer re-confirmation and signed scans exist. Unconfirmed: no counsel,extends C6.18 C8.1,
 CP1-EMPLOYER,CP-1,CP-1-16 CP-1-19 CP-1-21 CP-1-77 CP-1-78 CP-1-79 CP-1-80 CP-1-81 CP-1-82 CP-1-83 CP-1-95,G,0,Keep (R1),"Employer portal is read-only in Release 1 as shaped: primary contact sign-in, roster, items by step, counts after decision, no worker data",in CP9-2 CP9-3 CP9-4 CP9-6 AG17-9 (inside the 26 lane-days given for AG-17/CP-9),7
 CP1-EMPLOYER-ACT,CP-1,CP-1-52 CP-1-58,M,1.5,Later (R2),Employer filling questionnaires or signing in the portal waits on the read-only Release 1 recommendation,parked behind CP9-C question 1,
