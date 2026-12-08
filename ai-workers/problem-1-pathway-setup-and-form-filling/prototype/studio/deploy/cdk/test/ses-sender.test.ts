@@ -23,11 +23,11 @@ const F3 = { "xr:domain": NO_DOMAIN, "xr:sesSender": SENDER, "xr:certArn": ARN }
 const EDGE = { "xr:domain": NO_DOMAIN, "xr:sesSender": SENDER, "xr:edge": "cloudfront", "xr:cfPrefixList": PL };
 const tpl = (all: SynthStack[], name: string) => all.find((s) => s.name === name)!.template;
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
-type R = { Type: string; Properties?: Record<string, any> };
+type R = { Type: string; Properties?: { PolicyDocument: { Statement: Record<string, unknown>[] }; [k: string]: unknown } };
 const of = (t: Template, type: string) => Object.entries(t.Resources ?? {}).filter(([, r]) => r.Type === type) as [string, R][];
 const svcEnv = (t: Template) => (taskDefinitions(t).service![1].Properties!.ContainerDefinitions as { Environment: { Name: string; Value: unknown }[] }[])[0].Environment;
 const senderOf = (t: Template) => svcEnv(t).find((e) => e.Name === "PLATFORM_SES_SENDER")?.Value;
-const sesStatements = (t: Template) => of(t, "AWS::IAM::Policy").flatMap(([, p]) => p.Properties!.PolicyDocument.Statement as Record<string, any>[]).filter((st) => JSON.stringify(st.Action).includes('"ses:'));
+const sesStatements = (t: Template) => of(t, "AWS::IAM::Policy").flatMap(([, p]) => p.Properties!.PolicyDocument.Statement).filter((st) => JSON.stringify(st.Action).includes('"ses:'));
 const identity = (addr: string) => ({ "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, ":ses:ca-central-1:", { Ref: "AWS::AccountId" }, `:identity/${addr}`]] });
 
 const domain = allStacks(buildApp().app), f3 = allStacks(buildApp({ context: F3 }).app), edge = allStacks(buildApp({ context: EDGE }).app);
