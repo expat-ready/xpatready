@@ -60,3 +60,23 @@ A real screen reader; an intended client's unaided walk (D17, D20 stay with the 
 **Verdict: Block** (REVIEW.md "Changes": one open Important, I1, with clear fixes; Approve after I1 is fixed or the Lead records it as resolved.)
 
 Fresh reviewer: Changes cb330a5a7a3baa7399e71a63cd6fc67997c858d0
+
+## Round 2 (diff only: `cb330a5..a7d10c592104c693b58fad46d8d4cd74472b056a`)
+**0 new Important, 0 new Nit, 0 new Pre-existing.** I1 is still open, waiting for the Lead's acceptance.
+
+Evidence: I rebuilt `fr_pl16` on :4491 from a7d10c5. `check_pl16_client_words.ts` passed **54/54**, including the 4 new checks. I re-dumped the client views on the 5 pathways: every quoted question in "Why we ask" now reads as the client was asked it ("Do you hold a national identity document?", "Have they ever used another name …?"), and no label keeps "as stated by" or "personal history period". The copy is stopped.
+
+| Finding | Status | Evidence |
+|---|---|---|
+| I1 (c): drafted wording overrode an author's `question_text` | **Fixed**, root cause | `client-words.ts:142` (`DRAFTED[fact] && !a.authored`). `case.ts:485` passes `authored: q.asked`, which is true only when the placement has `question_text` (`render.ts:334`). The pure test and its fail case pass. The `case.ts` wiring is one token and no checkpoint fact exercises it end to end (no drafted fact has `question_text` today); I read it and it is correct. |
+| I1 (a), (b): wording and country lists are engine constants, not pinned to the case's release, with no accept step (STANDARDS §3.1, §3.7, §3.8 [M]) | **Not fixed; set out for the Lead** in `challenge.md` | The reason is sound: the lists come from IMM 5257, and 3 of the 5 pathways do not file it, so pinning by that edition would remove the lists where they are needed. Real pinning needs release content and the library (proposed row PL-16c). This is a deviation from three must-meet standards. **Accepting it is the Lead's call, not the reviewer's**, so I1 stays open until the Lead writes an acceptance line in `challenge.md` (or on the PR) and adds the PL-16c row. No more code is needed from the builder for this PR once that line exists. |
+| N1: "Why we ask" quoted the form's wording | Fixed | `case.ts:436-445` `gateWords`, `client-words.ts:155-157`. New scan check plus a mutation in the PR body; checked live (above). |
+| N2: staff phrasing | Fixed in part; reason accepted | "as stated by …" and "one personal history period" are gone (pure test, live scan). "Form subject" is left for the immigration expert's review of the Sample wording: accepted, it is a Nit. |
+| N3: the meaning test covers 4 of 43 | Not changed; reason accepted | All 43 were read by hand in round 1 and stay Sample until the expert's review. It is a Nit. |
+| P1: CAQ label has a file name | Logged for the library's wording owner | Not this PR. |
+
+New code in the diff, checked: `gateWords` is defined before `youAre` but is only called after it, so it is not read before it exists. It rewords only quoted text ending "?" when the condition reads exactly one fact; quoted document names and values stay as they are (live list above). `officialOf` takes the first question per fact. Its `label` and `asked` come from the placement and do not differ by person, so this is safe.
+
+**Round 2 verdict: Block.** This is REVIEW.md §6.3: an Important still open after round 2 is a Block, and the tech lead decides. The only thing left is the Lead's decision on `challenge.md`. If the Lead accepts it there with the PL-16c row, I1 is resolved and nothing else stands in the way of Approve. If the Lead rejects it, I1 needs the release-content fix in this PR.
+
+Fresh reviewer: Block a7d10c592104c693b58fad46d8d4cd74472b056a
