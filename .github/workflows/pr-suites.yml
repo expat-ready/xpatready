@@ -96,7 +96,7 @@ jobs:
             # PIPE-MAIN-SMOKE: the pushed commit itself (no test merge), from main's last green smoke (header above)
             anc() { [[ "$1" =~ ^[0-9a-f]{40}$ && "$1" != "$HEAD_SHA" ]] && git merge-base --is-ancestor "$1" "$HEAD_SHA" 2>/dev/null; }
             green=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pr-suites.yml/runs?event=push&status=success&per_page=30&branch=$GITHUB_REF_NAME" \
-              --jq '[.workflow_runs[] | select(.head_branch == env.GITHUB_REF_NAME)] | sort_by(.created_at) | last | .head_sha // ""') || { green=""; echo "::warning title=main-smoke::last green smoke unreadable: from the push's before"; }
+              --jq '[.workflow_runs[] | select(.head_branch == env.GITHUB_REF_NAME)] | sort_by(.created_at) | last | .head_sha // ""') || { echo "::warning title=main-smoke::last green smoke unreadable: red, never a narrower range (review round 3)"; echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; }
             if anc "$green"; then main=$green; elif anc "$BEFORE"; then main=$BEFORE; else main=$(git rev-parse "$HEAD_SHA^1") || { echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; }; fi
             range="$main..$HEAD_SHA"; echo "**main-smoke:** $GITHUB_REF_NAME, the suites of $range (PIPE-MAIN-SMOKE)" >> "$GITHUB_STEP_SUMMARY"
           else
@@ -128,8 +128,8 @@ jobs:
     permissions: { contents: read }
     strategy:
       fail-fast: false
-      # P-936 hold made standing (pipeline lane brief from Lead 47, 7 Dec 12:2x IST: the enterprise job cap was 180/180, ~60 of the running jobs second-track parts): a second-track PR runs at most 3 parts at once; every other run is unlimited (30, above the plan's part count). Second track = label "track: second", or a title containing "IR-" or "Track C" or "Track D6", or head branch claude/clever-cannon-39bvg5* (C2) or claude/nice-archimedes-fnd6pg (C3). Undo: delete the max-parallel line.
-      max-parallel: "${{ (contains(github.event.pull_request.labels.*.name, 'track: second') || contains(github.event.pull_request.title, 'IR-') || contains(github.event.pull_request.title, 'Track C') || contains(github.event.pull_request.title, 'Track D6') || startsWith(github.event.pull_request.head.ref, 'claude/clever-cannon-39bvg5') || startsWith(github.event.pull_request.head.ref, 'claude/nice-archimedes-fnd6pg')) && 3 || 30 }}"
+      # P-936 hold made standing (pipeline lane brief from Lead 47, 7 Dec 12:2x IST: the enterprise job cap was 180/180, ~60 of the running jobs second-track parts): a second-track PR runs at most 3 parts at once; a push run (PIPE-MAIN-SMOKE, review round 3: a red main re-tests from its last green on every push, so pushes must not stack 24-part runs) also runs at most 3; every other run is unlimited (30, above the plan's part count). Second track = label "track: second", or a title containing "IR-" or "Track C" or "Track D6", or head branch claude/clever-cannon-39bvg5* (C2) or claude/nice-archimedes-fnd6pg (C3). Undo: delete the max-parallel line.
+      max-parallel: "${{ (github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'track: second') || contains(github.event.pull_request.title, 'IR-') || contains(github.event.pull_request.title, 'Track C') || contains(github.event.pull_request.title, 'Track D6') || startsWith(github.event.pull_request.head.ref, 'claude/clever-cannon-39bvg5') || startsWith(github.event.pull_request.head.ref, 'claude/nice-archimedes-fnd6pg')) && 3 || 30 }}"
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     env:

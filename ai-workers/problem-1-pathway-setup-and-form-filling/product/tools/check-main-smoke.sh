@@ -4,7 +4,8 @@
 #   a green run created while the red one still ran (8 Dec: #5941 beside #5900) -> still ACT (review round 1 on #6016);
 #   a green run created after the red one finished -> no ACT, "not held"; none finished -> a note, not measured;
 #   cancelled skipped; enforcer.sh's own C09 lines turn the ACT into a red C09 with the revert action;
-#   QB_SMOKE_BRANCH reads a main-smoke/ replay branch (the dry run). Usage: bash product/tools/check-main-smoke.sh
+#   QB_SMOKE_BRANCH reads a main-smoke/ replay branch (the dry run); pr-suites.yml's push range, fail-closed lookup and
+#   max-parallel 3 for push runs (grep). Usage: bash product/tools/check-main-smoke.sh
 set -u
 T="$(cd "$(dirname "$0")" && pwd)"; W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; pass=0; fail=0
 ok() { if [ "$2" = 1 ]; then echo "PASS  $1"; pass=$((pass + 1)); else echo "FAIL  $1"; printf '%s\n' "$3" | sed 's/^/      /'; fail=$((fail + 1)); fi; }
@@ -51,4 +52,9 @@ o=$(c09run "ACT   queue blocked by checks: #1 (x) is a check-only fix"); ok "enf
 o=$(c09run "checks main's guards green, no failed merge batch or dequeue in 2 h: the queue is not held by checks"); ok "enforcer.sh C09: not held -> PASS" "$(grep -q '^PASS C09' <<<"$o" && echo 1)" "$o"
 printf 'nope' > "$W/smoke.json"
 o=$(run); ok "unreadable runs: a warn line, never a silent pass" "$(grep -q 'main smoke runs unreadable' <<<"$o" && ! grep -q 'not held' <<<"$o" && echo 1)" "$o"
+# pr-suites.yml's push wiring (review round 3 on #6016): grep checks, as check-full-suites-when.sh does for its lines
+Y="$T/../../../../.github/workflows/pr-suites.yml"
+ok "pr-suites.yml: a push range starts at main's last green smoke, then before, then ^1" "$(grep -q 'if anc "$green"; then main=$green; elif anc "$BEFORE"; then main=$BEFORE; else main=$(git rev-parse "$HEAD_SHA^1")' "$Y" && grep -q 'event=push&status=success' "$Y" && echo 1)" ""
+ok "pr-suites.yml: an unreadable last-green lookup is red (verdict fail), never a narrower range" "$(grep 'last green smoke unreadable' "$Y" | grep -q 'echo verdict=fail' && echo 1)" ""
+ok "pr-suites.yml: a push run runs at most 3 parts at once" "$(grep -q "max-parallel: \"\${{ (github.event_name == 'push' || " "$Y" && grep -q ')) && 3 || 30 }}"' "$Y" && echo 1)" ""
 echo "$pass passed, $fail failed"; [ "$fail" = 0 ]
