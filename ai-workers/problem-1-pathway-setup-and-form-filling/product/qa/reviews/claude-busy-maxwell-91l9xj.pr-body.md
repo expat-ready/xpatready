@@ -40,8 +40,16 @@ Migration: none.
 Cost: US$0 (no model call; live AI off; the checkpoint's saved AI answers only).
 On the demo: once merged, http://localhost:4400 → a Visitor visa case → as Client A, the questionnaire's Personal details. The questions read "you", "Why we ask" shows the form's own words, and the three countries are pick lists. Pick India and it stays India.
 
+
+## Fresh review (Opus, whole head 4dc4b10fb61e85264697c93559a7b07331e80275): answers
+Fresh reviewer: Approve (0 Important, 2 Nit, 1 Pre-existing; `screens/PL-16-client-words/review-reland.md`, journey test 9/10 in `journey-test-reviewer-2026-12-08-reland.md`). It confirmed the root cause: no app path falls back to a list's first entry, and every country on the three lists fills its own line on 7 form boxes. It reproduced the mutation (57/58, exit 1) and re-ran the four checks on its own copies: 58/58, 9/9, 11/11 and 9/9, with r1c 140/141 (the same budget line, 1192 ms at load 2.1).
+* **N1 (Nit), `type Q` repeats SampleQ's fields:** left as is. Types only, no behaviour; changing it would need a new review round for no gain at run time.
+* **N2 (Nit), a fail case's name says more than it shows:** left as is for the same reason. The behaviour it names ("never the first entry") is proved by the mutation above.
+* **P1 (Pre-existing), r1c's 1 s budget on a busy machine:** origin/main fails the same line here (1288 ms). CI on the head decides.
+
 ## Questions
-* None new. #5900's two questions for the tech lead (Sample drafted wordings; `p5/transforms.ts` touched from the screens lane) stand as answered on #5900. PL-16c (lists and wordings as release content) is still the follow-up row.
+* Question for the tech lead (from the fresh review): five suites keep their own copy of `sample` with `options[0]`, so they now put Afghanistan on country facts: `runtime/check_runtime_r1d.ts:170`, `runtime/check_runtime_r1c.cjs:406`, `qa/check_qa_golden_2.cjs:186`, `qa/check_qa_r1d_walk.cjs:32` and `runtime/check_case_engine.ts:162`. None checks for India, so all pass. Recommendation: a small follow-up row that points them at `m3.picked()`, rather than widening this PR.
+* #5900's two questions for the tech lead (Sample drafted wordings; `p5/transforms.ts` touched from the screens lane) stand as answered on #5900. PL-16c (lists and wordings as release content) is still the follow-up row.
 
 Touched files beyond #5900's (under `prototype/studio/`): `acceptance/lib/m3.ts`, `tests/check_pl16_client_words.ts`, `tests/runtime/check_runtime_r1c.cjs`; and this body file.
 
