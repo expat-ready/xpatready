@@ -1,0 +1,68 @@
+Title: screens: R1.52-F2 (QA-926) — Reply on a record's email thread (PF-19ms PR 2)
+
+No migration, no shared contract changed (the screen calls PF-19mi part 2's existing `POST /api/platform/emails/:id/reply`; no API file changed).
+
+## What and why
+QA-926 (Major, qa capability R1.52, 8 Dec): a person could read a lead's or prospect's email threads but not answer them ("Reply is PR 2"). Row R1.52-F2 (Lead 77's draft, Lead 78's BACKLOG; the founder's "Yes, start it", 9 Dec). Concept `screens/R1.52/concept.md` BR-8 and BR-9, walk W5; Lead 42 on #5482: Reply only, Forward and attachments later.
+
+On an open thread in a record's Emails section:
+* **Reply** opens a form on the reply box. The From line ("From ••••@firm.example", the mailbox the thread came through, AG-10-62 rule 3) shows before Send.
+* **Send** posts to the reply route, answering the thread's newest message, with one idempotency key per reply written (a second click or a retry after a lost answer sends once). The page then says, as a status line, "Reply on its way from ••••@firm.example to client-r@sample.example. It joins this thread once the mailbox has sent it." It never claims "sent" before the mailbox has sent it. Focus goes back to Reply and the thread is read again.
+* A blank reply is refused on the page ("Write something to send.", an alert, focus in the box). Escape or Cancel closes the form and nothing is sent.
+* **Greyed, with words (BR-9, challenge M4, M5):** on a colleague's own mailbox's thread, "This email came to a colleague's own mailbox."; on a firm mailbox's thread for a role without `agent/communication:send-email`, "Your role can't send emails — ask a colleague." The button stays focusable (aria-disabled with the reason as its description) and opens nothing. The server refuses both too (403).
+* The server's own words are shown on any refusal (for example 409 "The mailbox this goes out from is not connected…").
+* React keys for threads are now the thread's first message id, not its position, so an open thread and its reply status stay on the same thread when a reply reorders the list.
+
+Threading and audit are the server's (PF-19mi part 2): the outbox row carries the original's thread, In-Reply-To and References; `mail.sent` is written with ids only; the mailbox's sync brings the sent copy back, filed OUTBOUND on the same record under the same thread.
+
+Files: `web/src/modules/platform/mailbox/thread-panel.tsx` (ReplyBox), `web/src/modules/platform/mailbox/contract.ts` (words, `ReplyAnswer`, `KEY.sendEmail`), new `tests/check_pf19ms_reply_browser.ts`, `web/src/MODULE.rows/R1.52-F2.md`.
+
+## Plan
+One S PR, screens only. Use the reply route as it is. Do not touch the mail port's local stand-in or the send channel (R1.52-F1), and add no Move or Un-file (R1.52-F3).
+
+## Done when
+- `zsh studio/tools/isolated.sh pf19msr 4472 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_pf19ms_reply_browser.ts 4472 xr_studio_pf19msr` exits 0, and these steps pass:
+  - R1: by keyboard, Reply → From line → Send. The page names the To. Underneath, one outbox row (EMAIL to the lead, TRANSACTIONAL) and one `mail.sent` audit line naming that row, the person, the email replied to and the mailbox, with ids only.
+  - R2: the reply is SENT and filed OUTBOUND on the same lead under the original's thread key, and it shows inside that thread.
+  - BR-9 fails, each with the API's 403: a Read-only role and a colleague's own mailbox.
+  - A blank reply and Escape send nothing.
+  - axe is clean at 1440 and 1024, with no sideways scroll.
+- The mutation below fails the check.
+- ci, pr-rules and pr-suites are green, and a fresh reviewer's `Reviewer: Approve <full sha>` names the head.
+- Stop after 3 tries on any failing step.
+
+## Checks and results (this copy, exit codes)
+- `check_pf19ms_reply_browser.ts` on this head: **14/16, exit 1**. The two failures are R2 (the reply joining the thread). The outbox row stays QUEUED, "send failed: try n of 5": this is **QA-925**, where the local send channel is not given the fake mailbox that connect and sync use. R1.52-F1 owns that fix.
+- With QA-925's fix applied locally and **not committed**, the same check was **16/16, exit 0**. That fix gave `withMailbox` the binding's fake port and secret box on local. The reply was SENT, and the sync filed it OUTBOUND as `fo-lead:<id>` under thread `fake-msg-1001`, the original's. Simulation tries: 3 (the third passed).
+- `check_pf19ms_browser.ts` (PR 1's suite, on the panel this PR changes): see the PR comment for its result.
+- run-suites.sh --changed selected every browser suite ("thread-panel.tsx: no route found"). Per /next §4, only the touched files' suites ran here; CI runs the rest.
+- graph.mjs --check: exit 0. count-any.mjs --against origin/main: 413 = base. tsc and eslint on web: exit 0.
+
+## Mutation
+Mutation: in `thread-panel.tsx` `replyBlocked`, drop the COLLEAGUE case (`t.mailbox === "COLLEAGUE" ? WORDS.colleagueMailbox :`). The check's "BR-9/M5 fail" step then fails (Reply is offered on a colleague's own mailbox's thread). Result: see the PR comment.
+
+## Explainer
+Staff could read a client's emails on the client's record but had to leave the app to answer. Now they press Reply under the email, see which address it goes out from, write, and press Send. The reply goes from the firm's connected mailbox, is recorded on the audit trail, and appears in the same conversation on the record once the mailbox has sent it. People who may not send see why, instead of a missing button.
+
+## Duplicate check
+Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md ("Reply", "QA-926", "PF-19ms PR 2"), open PRs (only #6104, the records PR that adds this row), main's code (`grep -rn "emails/.*reply\|data-email-reply" web/src`: no match) and qa/BUGS.md (QA-926 is this row); none.
+
+## On the demo
+:4400 → a lead whose email was filed (Settings → Connections → connect the test mailbox first) → Emails → open the thread → Reply → write → Send. On a copy without Gmail the reply stays on its way until R1.52-F1 (QA-925) merges.
+
+## Cost and context
+US$0: no model call, live AI off. Context: about 40% of this lane's window.
+
+## Review
+Round 1: pending (fresh screen-reviewer and screen-breaker on 2ff7b8d907ca0bcf1613f1bb11f94125e3ef6ab3).
+
+## Questions
+- Question for the tech lead: R2, the reply joining the thread on a local copy, needs QA-925's fix from R1.52-F1. My recommendation is that this PR waits for R1.52-F1 to merge, then merges main in and re-runs (expected 16/16, as in the local simulation). Marking R2 as known-failing would hide the Done when. If F1 is far off, the other option is to split R2 into F1's PR as its walk.
+
+Card unchanged: web/src/MODULE.md, with the row's items in `web/src/MODULE.rows/R1.52-F2.md`.
+
+Docs read: none (no new library API)
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_018BSQJpd26vBQYKYMxV1tiA
