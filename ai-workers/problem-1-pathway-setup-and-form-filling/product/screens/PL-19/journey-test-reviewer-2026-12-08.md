@@ -97,3 +97,24 @@ Own copy `rev4_pl19` on :4438 (runtime range), Reset to the six, headless Chromi
 | Visual quality | 1 | team look kept |
 | Trust and sources | 1 | Sample marks kept; no AI output |
 | **Total** | **9 / 10** | **Pass** (finding 1 still blocks the review) |
+
+## Fresh reviewer (whole head f214cdf0f5), same day
+Own copy `rev5_pl19` on :4436 (runtime range), Reset to the six, headless Chromium at 1440 and 1024 px (scripted). Builder's browser check 14/14, checklist suite 87/87 on my copy.
+1. **Count on the six, author:** 7, 0, 0, 1, 0, 0 in badge, step 5, tile, card and list (with boxes); To review's row "7 problems to fix before release" for Visitor visa.
+2. **Empty draft (Study permit, Outside Canada) on Review and release:** card "0 draft changes; nothing to release yet"; warn box "This combination cannot be released yet" with Find forms; list header "1 warning" above the one warning row only; no "The draft passes validation"; axe clean, no sideways scroll at 1440 and 1024 px; no console or page error.
+3. **Keyboard:** Tab reaches the box's Find forms; Enter opens the Forms tab, whose button reads "Find again" and is not focused (review Nit 1).
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | one count in all five places on the six |
+| Next step obvious | 1 | box says why and offers Find forms; header "Confirm who can apply" |
+| Plain words | ½ | "Find forms" lands on "Find again" (Nit 1); fresh-1fcde81 Nit 1 stands |
+| Feedback and state | 1 | list header counts only the rows under it |
+| Correct data | 1 | API parity 87/87; submit API refuses with the same line |
+| Error recovery | 1 | unchanged (failed count said, with Retry) |
+| Accessibility and screen sizes | 1 | axe clean at 1440 and 1024 px; keyboard path works |
+| Speed | 1 | no wait over 1 s on the walk |
+| Visual quality | 1 | box matches the no-form-line and no-document-line boxes |
+| Trust and sources | 1 | Sample marks kept; no AI output |
+| **Total** | **9.5 / 10** | **Pass** |
+Not tested: a real screen reader, 200 % zoom, an intended user's unaided walk (D17/D20).

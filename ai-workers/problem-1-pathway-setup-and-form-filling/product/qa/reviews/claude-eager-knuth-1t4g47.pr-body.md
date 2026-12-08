@@ -8,8 +8,9 @@ Title: runtime: PL-19 — one count of what blocks release on every place of a p
 ## Explainer
 What changed: on a pathway, one count of the problems that block release, in the same words everywhere, and a next step a person can take.
 * **Before:** on Reset to the six, Visitor visa read "Review and release 7 to fix" on the tab, "6 problems block release" on step 5 of the setup strip, "13 problems to fix" on the Overview's Rules and checks tile, and "14 problems to fix" (and "13 other errors") on Review and release.
-* **One count:** the API works it out once, `setup.counts.blocking` (`engine/setup-checklist.ts`). It counts draft errors other than a form's missing field map, plus "Nothing to release yet" and a missing form or document line.
-  * It is the list To review's row already counted (`blockers.n`) and the one Submit refuses on. `api/src/programs.ts` now builds it as `studio.problems` does, a reader of a withdrawn field included.
+* **One count:** the API works it out once, `setup.counts.blocking` (`engine/setup-checklist.ts`). It counts draft errors other than a form's missing field map, plus a missing form or document line.
+  * "Nothing to release yet" (an empty draft, code `NOTHING_TO_RELEASE`) is not counted: it is the Forms step's work, as F8 and UX-A1 review m2 decided (the tile says "no rule or check problems"). Review and release says it in its own box with Find forms, and its card reads "nothing to release yet". Submit still refuses it.
+  * To review's row counts the same number (`blockers.n`); its empty state still counts the empty drafts apart (review M3, `notSetUp` is now `n === 0 && empty`). `api/src/programs.ts` now builds it as `studio.problems` does, a reader of a withdrawn field included.
   * The tab badge, step 5, the tile ("7 problems block release: see them") and Review and release's card all read it.
   * Review's list header says "6 other problems block release · 7 forms to map · 1 warning", which adds up with the "No document line" box above it.
   * A retired pathway shows no count.
@@ -23,7 +24,10 @@ What changed: on a pathway, one count of the problems that block release, in the
 Why: the audit (§2 fix 9, P8) and QA-240. On the pathway page a firm's content person opens first, the numbers disagreed and the next step led nowhere.
 
 What could break:
-* Checks that pinned the old words or the next step. Updated: `check_setup_checklist.ts` (the expert's filled pages button, the "Waiting for … (3 pages match)" line), and the tab-tip words in `check_x1_tabs_focus_browser.cjs` and `check_uxa1_counts_browser.cjs` ("n problems block release").
+* Checks that pinned the old words or the next step. Updated:
+  * `check_setup_checklist.ts` (the expert's filled pages button, the "Waiting for … (3 pages match)" line);
+  * the tab-tip words in `check_x1_tabs_focus_browser.cjs` and `check_uxa1_counts_browser.cjs` ("n problems block release"); `check_x1_tabs_focus_browser.cjs` now makes a real blocker on Visitor visa when the sample as loaded has none;
+  * the next step in `check_qa119_next_step_browser.cjs` (Super visa: the author's "Confirm who can apply", the expert waits for the author), `check_x1_overview_strip_browser.cjs` (items no page offers are unlinked; P-176 on the people step) and `check_screen01_browser.cjs` item 1.
 * Every combination save now sends one more summary request (about 24 ms on a warm cache).
 
 ## Plan
@@ -35,6 +39,7 @@ All six steps are done.
 * **The pathway page shows one count in all three places (test):** `tests/check_pl19_numbers_browser.cjs` rule 1.
   * On each of the six, the badge, step 5, the tile, Review's card and Review's list (with its boxes) equal `setup.counts.blocking`; Visitor visa shows 7.
   * Fail case: forms with no field map are not counted again.
+  * An empty draft's Review and release says "nothing to release yet" in its card and its own box, never "no problem blocks release"; every error row is in the header's count.
   * After Remove on a rule, with no reload, the header's draft changes and the badge follow the API.
 * **No next step names a missing page (test):** `tests/check_pl19_numbers_browser.cjs` rule 2.
   * As the author, the approver and the expert, no header names the checklist page or waits on the expert for who can apply.
@@ -51,14 +56,14 @@ Mutations, run here, with the file restored after each:
 * I3's old code put back (reviewer's run) → `check_b83_undo_withdraw.ts` fails 5 (178/183).
 
 ## Checks and results
-* Fresh reviewer's run at 1fcde81ee2, own isolated copy:
-  * `tests/check_pl19_numbers_browser.cjs`: 13/13 (exit 0).
+* Fresh reviewer's run at f214cdf0f5, own isolated copy:
+  * `tests/check_pl19_numbers_browser.cjs`: 14/14 (exit 0).
   * `tests/check_setup_checklist.ts` with the API: 87/87 (exit 0).
 * Round-2 reviewer's run at 054cfaabf2: `check_b83_undo_withdraw.ts` 183/183.
 * `typecheck.mjs`: api 15 known errors, 0 new; web 0 (PASS).
 * `graph.mjs --check`: exit 0.
 * `count-any.mjs --against origin/main`: 413, the same as the base.
-* `run-suites.sh --changed` selects every suite (a shared contract), so per `/next` §4 the suites of the touched files ran by their usage lines (`--only`, 31 suites): SUITES_RESULT
+* `run-suites.sh --changed` selects 883 suites (a shared contract and the engine). On 1fcde81ee2 the 31 suites of the touched files ran (`--only`): 28 passed; the 3 failures were checks pinning the old next step and screen01 item 3 (F8). Those led to the changes in f214cdf. A `--changed` run on f214cdf was stopped after 74 suites, all passing, to save time. On f214cdf the 11 suites of the changed lines ran (`--only`): SUITES_RESULT
 * Walk at 1440 px:
   * The fresh reviewer walked Visitor visa on the six as user-A, user-B and user-C: one count of 7 in every place, and a next step each person can take.
   * The browser check walked all six as the three people.
@@ -74,7 +79,7 @@ On the demo: Demo › Reset to the six, then open Visitor visa.
 * Review and release reads "…; 7 problems block release · 7 forms to map".
 * As the author, the header's next step is "Confirm who can apply", which opens Forms with Show and edit. It never reads "Waiting for the immigration expert: Choose the checklist page (No page matches)".
 
-Cost: US$0 (live AI off, no paid call). Context share: about 70%.
+Cost: US$0 (live AI off, no paid call). Context share: about 85%.
 
 ## Review rounds
 * **Round 1, reviewer, Changes on 67f96a4f69.** 3 Important, all fixed in 7518d273ac with checks:
@@ -90,21 +95,24 @@ Cost: US$0 (live AI off, no paid call). Context share: about 70%.
 * **Fresh reviewer, whole head 1fcde81ee2: Approve, 0 Important.**
   * Nit, not taken, so the head stays the approved one: Review's card says "no problem blocks release · N forms to map" when only unmapped forms remain.
   * Pre-existing: the Rules and checks tile turns red on any blocker; the strip's "Confirm who can apply" link is shown to people who cannot edit.
-* Commits after 1fcde81ee2 are records only.
+* **Suites on 1fcde81ee2 (try 1):** 3 failed. Two pinned the old next step (tests updated). One was screen01 item 3: an empty draft says "no rule or check problems" (F8, UX-A1 m2). "Nothing to release yet" is now left out of the one count (8479430, with To review's row in 644331f).
+* **Fresh reviewer, whole head 644331f: Request changes, 1 Important.** I1: an empty draft's Review tab said "no problem blocks release" beside a red error row. Fixed in f214cdf: it has its own box, the card says "nothing to release yet", and there is a check. The nits are fixed too: one constant, and the review-queue comment.
+* **Fresh reviewer, whole head f214cdf0f5: Approve, 0 Important, journey 9.5/10.** Nit, not taken: the box's "Find forms" opens Forms but does not focus Find (follow-up).
+* Commits after f214cdf0f5 are records only.
 
 ## Questions for the tech lead
-1. **"Nothing to release yet" counts as 1.** On five of the six, the one count is 1: "Nothing to release yet" or "No document line yet". The badge and To review already counted it. Recommended: keep it; the release really is refused, and it is one number everywhere.
+1. **"Nothing to release yet" is not counted.** To keep F8 and UX-A1 review m2, the four empty drafts on the six read 0 everywhere. Before, the tab badge and To review's row read 1 while the tile said "no rule or check problems". Review and release says the empty draft in its own box, and Submit still refuses. Recommended: keep this.
 2. **Who confirms who can apply.** The page header now treats "Confirm who can apply" as the author's step: only the author has a control for it (P-176 Q1 open). To review still never names it (N8). Recommended: a later row for the expert's own confirmation screen; at that point `actsOn` and `NO_SCREEN_YET` change back.
 3. **PR not opened from this lane.** Creating the pull request was refused in this session, so this body is staged on the branch `claude/eager-knuth-1t4g47`. A push of `claude/runtime-numbers-agree` was refused too, so the row lives on that branch. Recommended: the tech lead opens the draft PR from this body, or allows this lane to.
 4. **Baton:** https://github.com/expat-ready/xpatready/pull/5855 touches `web/src/pages/combination.tsx` in other lines. Recommended: both proceed.
 5. **Follow-ups (new rows, not in this PR):**
    * To review's words "problems to fix before release" → "problems block release" (pinned by C11 checks).
-   * The fresh reviewer's nit and two pre-existing findings above.
+   * The fresh reviewers' nits (Find forms landing; "no problem blocks release · N forms to map") and the two pre-existing findings above.
    * "Next release: 1 of 5 step to do" grammar (`nextReleaseWords`).
 
-Fresh reviewer: Approve 1fcde81ee2984e12ee9f155cd6b1b0a918707b95
+Fresh reviewer: Approve f214cdf0f5a7f1f3d30798b82cf0476cf8b0c37b
 
-Reviewer: Approve 1fcde81ee2984e12ee9f155cd6b1b0a918707b95
+Reviewer: Approve f214cdf0f5a7f1f3d30798b82cf0476cf8b0c37b
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
