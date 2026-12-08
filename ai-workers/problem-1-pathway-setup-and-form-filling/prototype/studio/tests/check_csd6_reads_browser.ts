@@ -54,7 +54,41 @@ try {
   const page = await ctx.newPage();
   const row = page.locator(`[data-line="${first!.id}"]`), dialog = page.getByRole("dialog");
   const open = async () => { await page.goto(`/cases/${c.id}`); await row.waitFor({ timeout: 30_000 }); };
-  const details = async () => { await row.locator("[data-line-menu]").click(); await page.locator('[data-action="file-details"]').click(); await dialog.locator("[data-document-reads]").first().waitFor({ timeout: 15_000 }); };
+  // FLAKY-CSD6 (merge batch run 47936422700, part 12: the item's click timed out, "element is outside of the viewport", 58
+  // retries). The ⋯ menu is a Radix popper drawn with position: fixed against the ⋯ (react-popper strategy "fixed"), so a
+  // click on its item cannot scroll it into view: it is on screen only while the ⋯ is. The ⋯ was pressed as soon as the line
+  // showed, while the case page still loaded the sections above it (the earlier-case facts card, cases.tsx:490,
+  // earlier-facts.tsx:43, +78 px here); at scroll position 0 Chromium does not anchor the scroll, so that late content pushed
+  // the ⋯, and its open menu with it, below the fold. So the menu is opened as a person opens it: once the page has stopped
+  // moving (no loading placeholder, the ⋯ still for 10 frames), with the ⋯ in the middle of the screen (room on both sides),
+  // and its item is pressed once it is on screen.
+  const details = async () => {
+    const menu = row.locator("[data-line-menu]"), item = page.locator('[data-action="file-details"]');
+    await page.waitForFunction((id) => {
+      const t = document.querySelector(`[data-line="${id}"] [data-line-menu]`);
+      if (!t || document.querySelector('main [data-slot="skeleton"]')) return false;
+      const w = window as unknown as { csd6Ys?: number[] }, ys = (w.csd6Ys ??= []), y = Math.round(t.getBoundingClientRect().top + scrollY);
+      ys.push(y);
+      return ys.length >= 10 && ys.slice(-10).every((v) => v === y);
+    }, first!.id, { polling: "raf", timeout: 30_000 });
+    await menu.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await menu.click();
+    // The item is pressed once the menu has stopped moving (5 frames) on screen. A menu still carried off screen by its ⋯
+    // is brought back as a person brings it back: the window (the ⋯'s scroll container) scrolls the ⋯ to the middle again.
+    await page.evaluate(() => { (window as unknown as { csd6Item?: number[] }).csd6Item = []; });
+    await page.waitForFunction((id) => {
+      const r = document.querySelector('[data-action="file-details"]')?.getBoundingClientRect();
+      if (!r) return false;
+      const ys = (window as unknown as { csd6Item: number[] }).csd6Item, y = Math.round(r.top);
+      ys.push(y);
+      if (ys.length < 5 || !ys.slice(-5).every((v) => v === y)) return false;
+      if (r.top >= 0 && r.bottom <= innerHeight) return true;
+      document.querySelector(`[data-line="${id}"] [data-line-menu]`)?.scrollIntoView({ block: "center" }); ys.length = 0;
+      return false;
+    }, first!.id, { polling: "raf", timeout: 15_000 });
+    await item.click();
+    await dialog.locator("[data-document-reads]").first().waitFor({ timeout: 15_000 });
+  };
   const signIn = async (p: Page, email: string) => {
     await dialog.getByLabel("Firm key").fill("sample-firm"); await dialog.getByLabel("Work email").fill(email);
     await dialog.getByRole("button", { name: "Sign in", exact: true }).click();

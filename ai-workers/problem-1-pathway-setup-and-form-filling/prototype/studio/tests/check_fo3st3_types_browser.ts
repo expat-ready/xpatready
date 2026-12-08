@@ -203,8 +203,11 @@ try {
   ok(`FO-3st3 J-T3 fail: Preview on ${XMAS} shows no times and "Closed day"; nothing is written (bookings and audit lines unchanged)`,
     xmasText.includes("Closed day") && !/\d\d:\d\d/.test(xmasText) && JSON.stringify(writesBefore) === JSON.stringify(writesAfter), { xmasText, writesBefore, writesAfter });
   await dlg.getByLabel("Time zone").selectOption("Asia/Dubai"); await dlg.getByLabel("Date").fill(MON);
-  await dlg.locator(`[data-preview-day="${MON}"]`).waitFor({ timeout: 20_000 });
-  ok("FO-3st3 J-T3 pass: in Asia/Dubai the same Monday starts at 18:00 (09:00 Toronto)", (await dlg.locator(`[data-preview-day="${MON}"]`).innerText()).includes("18:00"));
+  // Wait for the Dubai reload itself: reading the day at once raced it and sometimes saw Toronto's times (#5971, #5948, 8 Dec).
+  // The expected hour is computed, not fixed: 09:00 Toronto is 18:00 Dubai in winter, 17:00 under daylight time.
+  const dubaiStart = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dubai", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at(MON, "09:00"));
+  const dubaiShown = await dlg.locator(`[data-preview-day="${MON}"]`, { hasText: dubaiStart }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  ok(`FO-3st3 J-T3 pass: in Asia/Dubai the same Monday starts at ${dubaiStart} (09:00 Toronto)`, dubaiShown, await dlg.locator(`[data-preview-day="${MON}"]`).innerText().catch(() => ""));
   await shot(pa, "preview-closed-day-1440");
   await dlg.getByLabel("Date").fill("9999-12-31"); await pa.waitForTimeout(500);
   ok("FO-3st3 break M4 fail: the date 9999-12-31 is not taken (the preview stays, no page error)", (await dlg.count()) === 1 && (await dlg.getByLabel("Date").inputValue()) !== "" && errors.length === 0, errors.slice(0, 2));

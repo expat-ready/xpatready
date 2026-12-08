@@ -76,11 +76,11 @@ const { channelsOf } = await import("../api/src/platform/messages/send/channels.
 const { ConsentStore } = await import("../api/src/platform/messages/consent/consent-store.ts");
 const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
 const { withMailbox } = await import("../api/src/platform/messages/channels/mailbox/adapter.ts");
-const { MailboxReplies, SEND_EMAIL_KEY, COLLEAGUE_MAILBOX, MAIL_SENT } = await import("../api/src/platform/messages/channels/mailbox/reply.ts");
+const { MailboxReplies, SEND_EMAIL_KEY, COLLEAGUE_MAILBOX, MAIL_SENT, ReplyBody, ADDRESS_ELSEWHERE } = await import("../api/src/platform/messages/channels/mailbox/reply.ts");
 const { GmailMailbox } = await import("../api/src/platform/messages/mailbox/gmail.ts");
-const { MailboxVia } = await import("../ports/messages.ts");
+const { MailboxVia, mailboxGateAddresses, untaggedAddress } = await import("../ports/messages.ts");
 const { fakeAlerts } = await import("../ports/alert.ts");
-const { MailboxOutgoing } = await import("../ports/mailbox.ts");
+const { MailboxOutgoing, MessageIdHeader } = await import("../ports/mailbox.ts");
 
 // Every byte the process writes (console, Nest's logger and logPort all end there) is kept for I7.
 const said: string[] = [];
@@ -392,8 +392,10 @@ try {
     const platformEmail = { provider: "pf19mi-platform", deliver: async (_tx: unknown, r: { outboxId: string }) => { platformSent.push(r.outboxId); return { providerId: `p-${r.outboxId}` }; } };
     const messages = new Messages({ db: new Db() as never, consent, files, jobs, alerts: () => fakeAlerts(), channels: channelsOf([["EMAIL", withMailbox(platformEmail as never, { port: () => noIdPort ?? fake, box: () => box })]]), clock });
     await messages.register();
-    const replies = new MailboxReplies({ db: new Db(), messages: messages as never, audit: audit as never });
-    const sendCtx = ctx(A.id, AGENT2, [SEND_EMAIL_KEY]), ownerCtx = ctx(A.id, AGENT, []), noKeyCtx = ctx(A.id, AGENT2, []), bCtx = ctx(B.id, ADMIN, [SEND_EMAIL_KEY, RESOLVE_UNMATCHED_KEY]);
+    const replies = new MailboxReplies({ db: new Db(), messages: messages as never, audit: audit as never, match: registry });
+    // PF-19mi-2b: the parent's record (PROS_A) is the sending agent's own, so they may see it (the front office's rule).
+    await db.foProspect.update({ where: { id: PROS_A.id }, data: { ownerStaffId: AGENT2 } });
+    const SHOW = "agent/prospect:show", sendCtx = ctx(A.id, AGENT2, [SEND_EMAIL_KEY, SHOW]), ownerCtx = ctx(A.id, AGENT, []), noKeyCtx = ctx(A.id, AGENT2, [SHOW]), bCtx = ctx(B.id, ADMIN, [SEND_EMAIL_KEY, RESOLVE_UNMATCHED_KEY]);
     const outbox = (id: string) => db.msgOutbox.findUniqueOrThrow({ where: { id } });
     const words = () => { const t = `Reply text kept private ${randomBytes(6).toString("hex")}`; SECRET_WORDS.push(t); return t; };
     const status = async (f: () => Promise<unknown>) => { try { await f(); return "200"; } catch (e) { const x = e as { getStatus?: () => number; getResponse?: () => { code?: string; detail?: string } }; return `${x.getStatus?.() ?? String(e)} ${x.getResponse?.()?.code ?? ""} ${x.getResponse?.()?.detail ?? ""}`.trim(); } };
@@ -530,6 +532,98 @@ try {
     ok("PF-19mi R1 break M2 fail/pass: disconnected with no live row → 409 that says where to connect; after a reconnect the reply goes out from the new row of the same address",
       stale.startsWith("409 MAILBOX_NOT_CONNECTED") && stale.includes("Settings → Connections") && afterReconnect.state === "QUEUED" && via2.mailbox?.mailboxId === INFO_A2 && fake.sent().length === n6 + 1, { stale, via: via2.mailbox?.mailboxId });
 
+    // ---------------------------------------------------------------------------------------------- PF-19mi-2b (Lead 48 on #5612)
+    // Question 2: a filed email is answered only by someone who may see its record (the front office's own-versus-all rule).
+    const nV = fake.sent().length, nVrows = await db.msgOutbox.count();
+    const notMine = await status(() => replies.reply(ctx(A.id, AGENT, [SEND_EMAIL_KEY, SHOW]), parent.id, { text: "x", idempotencyKey: "v-1" }));
+    const rowsAfterRefusal = await db.msgOutbox.count();
+    const viewAll = await replies.reply(ctx(A.id, AGENT, [SEND_EMAIL_KEY, SHOW, "agent/prospect:view.all"]), parent.id, { text: words(), idempotencyKey: "v-2" });
+    ok("PF-19mi-2b V1 fail/pass: the send key without sight of the email's prospect → 404, nothing written; with agent/prospect:view.all (everyone sees all on) it is answered",
+      notMine.startsWith("404") && rowsAfterRefusal === nVrows && viewAll.state === "QUEUED" && fake.sent().length === nV, { notMine, viewAll: viewAll.state });
+    const orphan = await db.msgEmail.create({ data: { firmId: A.id, mailboxId: INFO_A2, direction: "INBOUND", providerMessageId: "manual-case-1", rfcMessageId: "<case1@sample.example>", threadKey: "thread-case1", fromAddress: "client-a@sample.example",
+      toAddresses: ["info@firm-a.example"], subject: "s", sentAt: new Date(), filedKind: "case", filedId: crypto.randomUUID(), filedBy: "RULE", filedRule: "case-reference", filedAt: new Date() } });
+    const noOwner = await status(() => replies.reply(ctx(A.id, ADMIN, [SEND_EMAIL_KEY, SHOW, RESOLVE_UNMATCHED_KEY, "agent/prospect:view.all"]), orphan.id, { text: "x", idempotencyKey: "v-3" }));
+    ok("PF-19mi-2b V2 fail: an email filed to a record kind no module answers for (a case, before the case side registers) → 404 even to an Admin; the owner's own mailbox is not asked (S3 own passed on a prospect they do not own)",
+      noOwner.startsWith("404") && own.state === "QUEUED", noOwner);
+    // Question 3: a +tag form of a suppressed address is refused, on Cc and on To, at write and in the worker.
+    await db.msgSuppression.create({ data: { firmId: A.id, channel: "EMAIL", address: "supp@sample.example", reason: "COMPLAINT", createdBy: "seed:pf19mi" } });
+    const tagged = fake.deliver({ rfc_message_id: "<tag@sample.example>", in_reply_to: null, from: "client-a@sample.example", to: ["info@firm-a.example"], cc: ["supp+1@sample.example"], subject: "s", sent_at: new Date(Date.UTC(2026, 11, 6, 13, 2)).toISOString(), text: "x" });
+    const taggedTo = fake.deliver({ rfc_message_id: "<tag2@sample.example>", in_reply_to: null, from: "Supp <SUPP+news@sample.example>", to: ["info@firm-a.example"], cc: [], subject: "s", sent_at: new Date(Date.UTC(2026, 11, 6, 13, 3)).toISOString(), text: "x" });
+    const plainCc = fake.deliver({ rfc_message_id: "<tag3@sample.example>", in_reply_to: null, from: "client-a@sample.example", to: ["info@firm-a.example"], cc: ["supply+1@sample.example"], subject: "s", sent_at: new Date(Date.UTC(2026, 11, 6, 13, 4)).toISOString(), text: "x" });
+    await jobs.runDue();   // V1's reply goes first, so the counts below are this test's alone
+    await sync.syncMailbox(A.id, INFO_A2);
+    const rowsT = await Promise.all([tagged, taggedTo, plainCc].map((x) => row(INFO_A2, x)));
+    const nT = fake.sent().length;
+    const supCc = await replies.reply(sendCtx, rowsT[0]!.id, { text: words(), idempotencyKey: "t-cc" });
+    const supTo = await replies.reply(ctx(A.id, AGENT2, [SEND_EMAIL_KEY, RESOLVE_UNMATCHED_KEY]), rowsT[1]!.id, { text: words(), idempotencyKey: "t-to" });
+    const other = await replies.reply(sendCtx, rowsT[2]!.id, { text: words(), idempotencyKey: "t-ok" });
+    await jobs.runDue();
+    ok("PF-19mi-2b T1 fail/pass: supp+1@ on Cc, or SUPP+news@ as the To, of a suppressed supp@ → SUPPRESSED: COMPLAINT, nothing sent; supply+1@ (another address) is sent",
+      supCc.state === "SUPPRESSED" && supCc.reason === "SUPPRESSED: COMPLAINT" && supTo.state === "SUPPRESSED" && other.state === "QUEUED" && fake.sent().length === nT + 1, { supCc, supTo, other: other.state });
+    const lateTag = await replies.reply(sendCtx, rowsT[2]!.id, { text: words(), idempotencyKey: "t-late" });
+    await db.msgSuppression.create({ data: { firmId: A.id, channel: "EMAIL", address: "supply@sample.example", reason: "HARD_BOUNCE", createdBy: "seed:pf19mi" } });
+    const nT2 = fake.sent().length;
+    await jobs.runDue();
+    const lateTagRow = await outbox(lateTag.outboxId);
+    ok("PF-19mi-2b T2 fail: a +tag Cc whose plain address is suppressed after the write is stopped by the worker's gate",
+      lateTag.state === "QUEUED" && lateTagRow.state === "SUPPRESSED" && lateTagRow.stateReason === "SUPPRESSED: HARD_BOUNCE" && fake.sent().length === nT2, lateTagRow);
+    ok("PF-19mi-2b T3 pass/fail: the +tag-free form is asked for the To and each Cc; an address with no tag, or a + in the domain, adds nothing",
+      JSON.stringify(mailboxGateAddresses("A+x@s.example", ["b+y@s.example", "c@s.example"])) === JSON.stringify(["b+y@s.example", "c@s.example", "a@s.example", "b@s.example"]) && untaggedAddress("plain@s.example") === null && untaggedAddress("+x@s.example") === null);
+    await db.msgSuppression.deleteMany({ where: { firmId: A.id, address: { in: ["supp@sample.example", "supply@sample.example"] } } });
+    // Review nit B: a repeat answers whom the first send was written to, not the repeat's own request.
+    const firstSend = await replies.reply(sendCtx, parent.id, { text: words(), idempotencyKey: "b-1" });
+    const repeat = await replies.reply(sendCtx, parent.id, { text: "x", removeCc: ["other@sample.example"], idempotencyKey: "b-1" });
+    ok("PF-19mi-2b B1 fail/pass: the same key again with a Cc removed answers the stored Cc (both people), repeated, one row",
+      repeat.repeated && repeat.outboxId === firstSend.outboxId && JSON.stringify([...repeat.cc].sort()) === JSON.stringify(["cousin@sample.example", "other@sample.example"]) && repeat.to === "client-a@sample.example", { repeat });
+    await jobs.runDue();
+    // Break m10: a reply queued before a disconnect and reconnect is sent from the new row.
+    const queuedM10 = await replies.reply(sendCtx, parent.id, { text: words(), idempotencyKey: "m10" });
+    await db.msgMailbox.update({ where: { id: INFO_A2 }, data: { status: "DISCONNECTED", credential: null, isMain: false } });
+    const INFO_A3 = await connect(A.id, "info@firm-a.example", null);
+    const n10 = fake.sent().length;
+    await jobs.runDue();
+    ok("PF-19mi-2b M10 fail/pass: queued, then disconnected and reconnected → sent once from the live row of the same address (not a counted failure)",
+      (await outbox(queuedM10.outboxId)).state === "SENT" && fake.sent().length === n10 + 1 && platformSent.length === 0, await outbox(queuedM10.outboxId));
+    // Break m11: removeCc reaches every outside address a synced email can hold (1,000).
+    ok("PF-19mi-2b M11 pass/fail: removeCc takes 1,000 addresses and refuses 1,001",
+      ReplyBody.safeParse({ text: "x", removeCc: Array.from({ length: 1000 }, (_, i) => `r${i}@s.example`), idempotencyKey: "k" }).success && !ReplyBody.safeParse({ text: "x", removeCc: Array.from({ length: 1001 }, (_, i) => `r${i}@s.example`), idempotencyKey: "k" }).success);
+    // Break m12: the address is now a colleague's own mailbox: the 409 says so instead of "Connect it again".
+    await db.msgMailbox.update({ where: { id: INFO_A3 }, data: { status: "DISCONNECTED", credential: null, isMain: false } });
+    const elsewhere = await status(() => replies.reply(sendCtx, parent.id, { text: "x", idempotencyKey: "m12" }));
+    const INFO_PERSONAL = await connect(A.id, "info@firm-a.example", AGENT);
+    const taken = await status(() => replies.reply(sendCtx, parent.id, { text: "x", idempotencyKey: "m12b" }));
+    const takenCompose = await status(() => replies.compose(sendCtx, INFO_A3, { to: "client-a@sample.example", class: "TRANSACTIONAL", subject: "s", text: "x", idempotencyKey: "m12c" }));
+    ok("PF-19mi-2b M12 fail/pass: no live row → \"Connect it again\"; the address now another mailbox's → 409 MAILBOX_ADDRESS_ELSEWHERE that names no one and does not promise a reconnect",
+      elsewhere.startsWith("409 MAILBOX_NOT_CONNECTED") && taken.startsWith("409 MAILBOX_ADDRESS_ELSEWHERE") && taken.includes(ADDRESS_ELSEWHERE) && !taken.includes("Connect it again") && !taken.includes("agent") && takenCompose.startsWith("409 MAILBOX_ADDRESS_ELSEWHERE"), { elsewhere, taken, takenCompose });
+    await db.msgMailbox.update({ where: { id: INFO_PERSONAL }, data: { status: "DISCONNECTED", credential: null } });
+    const INFO_A4 = await connect(A.id, "info@firm-a.example", null);
+    // Review 2b Important: the lead half of the rule (Leads.visible: own, all, or unassigned with view.all or assign; an
+    // owner no longer active counts as none), on an email filed to a lead by the real front-office matcher.
+    const pLx = await person(A.id, "lead-x@sample.example"), LEAD_X = await lead(A.id, pLx.id);
+    await db.foLead.update({ where: { id: LEAD_X.id }, data: { ownerStaffId: ADMIN } });
+    const lx = mail("lead-x@sample.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A4);
+    const leadMail = (await row(INFO_A4, lx.id))!;
+    const nL = await db.msgOutbox.count();
+    const notOwner = await status(() => replies.reply(ctx(A.id, AGENT2, [SEND_EMAIL_KEY, SHOW, "agent/prospect:assign"]), leadMail.id, { text: "x", idempotencyKey: "l-1" }));
+    const noShow = await status(() => replies.reply(ctx(A.id, ADMIN, [SEND_EMAIL_KEY, "agent/prospect:view.all"]), leadMail.id, { text: "x", idempotencyKey: "l-2" }));
+    const nL2 = await db.msgOutbox.count();
+    const byOwner = await replies.reply(ctx(A.id, ADMIN, [SEND_EMAIL_KEY, SHOW]), leadMail.id, { text: words(), idempotencyKey: "l-3" });
+    await db.platformStaff.update({ where: { id: ADMIN }, data: { status: "DEACTIVATED" } });
+    const assignAfter = await replies.reply(ctx(A.id, AGENT2, [SEND_EMAIL_KEY, SHOW, "agent/prospect:assign"]), leadMail.id, { text: words(), idempotencyKey: "l-4" });
+    const plainAfter = await status(() => replies.reply(ctx(A.id, AGENT, [SEND_EMAIL_KEY, SHOW]), leadMail.id, { text: "x", idempotencyKey: "l-5" }));
+    await db.platformStaff.update({ where: { id: ADMIN }, data: { status: "ACTIVE" } });
+    ok("PF-19mi-2b V3 fail/pass: an email filed to a lead owned by someone else → 404 even with assign, and without agent/prospect:show → 404 even to its owner, nothing written; the owner answers it",
+      leadMail.filedKind === FO_LEAD && leadMail.filedId === LEAD_X.id && notOwner.startsWith("404") && noShow.startsWith("404") && nL2 === nL && byOwner.state === "QUEUED", { notOwner, noShow, byOwner: byOwner.state });
+    ok("PF-19mi-2b V3 pass/fail: once its owner is deactivated the lead is unassigned: answered with agent/prospect:assign, still 404 without assign or view.all",
+      assignAfter.state === "QUEUED" && plainAfter.startsWith("404"), { assignAfter: assignAfter.state, plainAfter });
+    const PROS_A_REC = { kind: FO_PROSPECT, id: PROS_A.id };
+    const fom = new FrontOfficeMailMatcher(new Db()), seer = { firmId: A.id, staffId: ADMIN, keys: [SHOW, "agent/prospect:view.all"] };
+    ok("PF-19mi-2b V4 pass/fail: the real matcher sees an existing lead and prospect with view.all; a lead or prospect that does not exist, or another firm's, is not visible",
+      (await fom.visible(seer, [{ kind: FO_LEAD, id: LEAD_X.id }])).length === 1 && (await fom.visible(seer, [PROS_A_REC])).length === 1 && (await fom.visible(seer, [{ kind: FO_LEAD, id: crypto.randomUUID() }])).length === 0
+      && (await fom.visible(seer, [{ kind: FO_PROSPECT, id: crypto.randomUUID() }])).length === 0 && (await fom.visible(seer, [{ kind: FO_PROSPECT, id: PROS_B.id }])).length === 0);
+    await jobs.runDue();
+
     // ---------------------------------------------------------------------------------------------- S4: Gmail's raw message
     let raw = "", sentBody: Record<string, unknown> = {};
     const stub = (async (_url: string, init?: { body?: string }) => { sentBody = JSON.parse(init?.body ?? "{}"); raw = Buffer.from(String(sentBody.raw), "base64url").toString("utf8"); return new Response(JSON.stringify({ id: "g1", threadId: "t1" }), { status: 200 }); }) as never;
@@ -541,6 +635,10 @@ try {
     await gmail.send({ tokens }, { to: ["client-a@sample.example"], subject: "New", text: "t" });
     const bad = await status(() => gmail.send({ tokens }, { to: ["client-a@sample.example"], subject: "s", text: "t", in_reply_to: "<a@b>\r\nBcc: x@evil.example" }));
     ok("PF-19mi S4 fail: a new email has no In-Reply-To, References, Cc or thread; a header with a line break never reaches Gmail", !/In-Reply-To|References|\r\nCc:/.test(raw) && sentBody.threadId === undefined && bad !== "200" && !raw.includes("evil"), { head: raw.split("\r\n\r\n")[0], bad });
+    const longCc = Array.from({ length: 50 }, (_, i) => `${"c".repeat(60)}${i}@sample.example`);
+    await gmail.send({ tokens }, { to: ["client-a@sample.example"], cc: longCc, subject: "Re: x", text: "t", in_reply_to: `<${"i".repeat(981)}@x>` });
+    ok("PF-19mi-2b N1 pass/fail: a Cc of 50 long addresses is folded one a line, every header line at most 998; a 985-character Message-ID is taken, 986 refused",
+      raw.split("\r\n").every((l) => l.length <= 998) && raw.includes(`Cc: ${longCc[0]},\r\n ${longCc[1]}`) && MessageIdHeader.safeParse(`<${"i".repeat(981)}@x>`).success && !MessageIdHeader.safeParse(`<${"i".repeat(982)}@x>`).success);
     const n7 = fake.sent().length;
     const plain = await db.$transaction((t) => messages.send(t, { firmId: A.id, channel: "EMAIL", class: "TRANSACTIONAL", address: "client-a@sample.example", content: { subject: "Hello", text: "x" }, idempotencyKey: "plain" }));
     await messages.dispatch(A.id, [plain.outboxId]); await jobs.runDue();
