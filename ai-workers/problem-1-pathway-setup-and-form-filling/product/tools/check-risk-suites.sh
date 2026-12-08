@@ -33,4 +33,6 @@ printf 'tenant\t/x/\tcheck_not_a_real_suite.ts\n' > "$T/missing.tsv"
 ok "R9 a map naming a suite that does not exist fails --check" "$(RISK_SUITES_MAP="$T/missing.tsv" python3 -I "$TOOLS/risk-suites.py" --check > "$T/c" 2>&1; y $? 1)" "$(cat "$T/c")"
 ok "R10 the full set stays: the nightly runs run-suites.sh with no --changed, and a merge-queue batch runs every suite" "$(grep -q 'run-suites.sh" --demo --shard' "$WF/nightly.yml" && ! grep 'bash .*run-suites.sh' "$WF/nightly.yml" | grep -q -- '--changed' && grep -q 'run-suites.sh" --demo --retry --skip-quarantined --shard' "$WF/ci.yml" && echo 1 || echo 0)"
 ok "R11 a change to the map or this tool runs every suite (select-suites.mjs: it decides how the suites run)" "$(printf '%s\n' "$A/product/tools/risk-suites.tsv" "$A/product/tools/risk-suites.py" | node "$TOOLS/select-suites.mjs" | head -1 | grep -q '^ALL' && echo 1 || echo 0)"
+printf 'tenant\tfirm-lock/\tcheck_csw4_walls.ts\tsometimes\n' > "$T/col4.tsv"
+ok "R12 a 4th column other than \"full\" is refused (exit 2); \"full\" parses (R1)" "$(RISK_SUITES_MAP="$T/col4.tsv" python3 -I "$TOOLS/risk-suites.py" --check > "$T/c" 2>&1; y $? 2)" "$(cat "$T/c")"
 finish

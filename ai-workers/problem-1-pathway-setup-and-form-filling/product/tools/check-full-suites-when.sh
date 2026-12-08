@@ -12,7 +12,7 @@ ok() { if [ "$2" = 1 ]; then pass=$((pass + 1)); echo "PASS  $1"; else fail=$((f
 T=$(mktemp -d "${TMPDIR:-/tmp}/fsw.XXXXXXXX") && [ -d "$T" ] || { echo "no temp dir: nothing was checked"; exit 2; }; trap 'rm -rf "$T"' EXIT
 S=ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio; R=ai-workers/problem-1-pathway-setup-and-form-filling/product
 G="$T/repo"; mkdir -p "$G" && cd "$G" && git init -q -b main && git config user.email t@t && git config user.name t
-cp "$ROOTD/.mergify.yml" .mergify.yml; mkdir -p "$S/api/src" "$S/prisma/migrations/20261207100000_cases__first"; echo x > "$S/api/src/demo.ts"
+cp "$ROOTD/.mergify.yml" .mergify.yml; mkdir -p "$R/tools"; cp "$TOOLS/risk-suites.tsv" "$R/tools/risk-suites.tsv"; mkdir -p "$S/api/src" "$S/prisma/migrations/20261207100000_cases__first"; echo x > "$S/api/src/demo.ts"
 echo 'SELECT 1;' > "$S/prisma/migrations/20261207100000_cases__first/migration.sql"; git add -A && git commit -qm main
 pr() {  # pr <branch> <path>...: a PR from main changing these paths
   local b="$1"; shift; git checkout -q -B "$b" main; for f in "$@"; do mkdir -p "$(dirname "$f")"; echo "$b" >> "$f"; done
@@ -36,6 +36,18 @@ pr record "$R/screens/FO-7/money-notes.md"
 want "a record named for money" record false "routine"
 pr tool "$R/tools/stripe-check.sh"
 want "a pipeline tool named for stripe" tool false "routine"
+# L-PIPE9 P10: risk-suites.tsv's "full" lines are the risky class too (walls core, schema); its unmarked lines are not
+pr lock "$S/api/src/platform/firm-lock/lock.ts"
+want "a tenant walls path (risk-suites.tsv full)" lock true "risk-suites.tsv full.*firm-lock/lock.ts \\(tenant\\)"
+pr door "$S/api/src/features/case-firm-door.ts"
+want "the case firm door (risk-suites.tsv full)" door true "risk-suites.tsv full"
+pr schema "$S/prisma/schema/cases.prisma"
+want "a schema file (risk-suites.tsv full)" schema true "migration\\)"
+pr routes "$S/api/src/runtime/runtime.routes.ts"
+want "a routes file (risk-suites.tsv line not marked full): its suites only" routes false "routine"
+pr loosen "$S/api/src/platform/firm-lock/lock.ts" "$R/tools/risk-suites.tsv"
+git checkout -q loosen && sed -i 's/\tfull$//' "$R/tools/risk-suites.tsv" && git commit -qam "drop full" && git checkout -q main
+want "a PR that drops "full" from its own map: main's map still rules" loosen true "risk-suites.tsv full"
 
 # main gains a migration after "routine" branched: routine's next run takes the whole set
 git checkout -q main; mkdir -p "$S/prisma/migrations/20261207120000_cases__theirs"; echo 'SELECT 2;' > "$S/prisma/migrations/20261207120000_cases__theirs/migration.sql"
@@ -48,6 +60,9 @@ pr routine2 "$S/api/src/demo2.ts"; git checkout -q main; echo z >> "$S/api/src/d
 want "main moved without a migration since the base" routine2 false "routine"
 
 # fails closed
+git checkout -q -B badmap main; printf 'tenant\t(unclosed\tcheck_x.ts\tfull\n' >> "$R/tools/risk-suites.tsv"; git commit -qam badmap; git checkout -q main
+out=$(cd "$G" && python3 -I "$TOOLS/full-suites-when.py" --main badmap --head badmap 2>&1); r=$?
+ok "a bad regex on a full line of main's map: exit 2" "$([ $r = 2 ] && echo 1)" "exit $r: $out"
 out=$(fsw 0123456789abcdef0123456789abcdef01234567); r=$?
 ok "a head that is not here: exit 2" "$([ $r = 2 ] && echo 1)" "exit $r: $out"
 git checkout -q -B nopat main; python3 -I - <<'PY'

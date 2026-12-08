@@ -47,6 +47,7 @@ export const ALLOW: Record<string, string> = {
   "POST /api/hooks/stripe-connect": "a provider's webhook: no person; trust is the provider's signature, checked in the handler",
   "POST /api/hooks/stripe": "a provider's webhook: no person; trust is the provider's signature, checked in the handler",
   "POST /api/hooks/signing/:provider": "a provider's webhook: no person; trust is the provider's signature, checked in the handler",
+  "POST /api/hooks/whatsapp": "a provider's webhook (FO-11): no person; trust is Meta's X-Hub-Signature-256, checked first in WhatsAppHook.receive (webhook.ts)",
   "POST /api/public/messages/ses-notices": "a provider's webhook: no person; trust is the provider's signature, checked in the handler",
   "POST /api/public/consultation-agreements/open": "a stranger with a one-time token in the path or body: the token is the only key",
   "POST /api/public/firms/:firmKey/book/:slug/bookings": "a public booking page: anyone may ask for a consultation",

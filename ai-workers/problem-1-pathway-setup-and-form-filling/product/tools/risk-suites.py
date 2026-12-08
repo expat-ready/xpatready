@@ -4,6 +4,7 @@
    python3 -I product/tools/risk-suites.py --check                         every line parses, every suite exists
 run-suites.sh --changed adds these to its pick (never to "every suite", which already holds them). Exit 2 when the map
 cannot be read or a line is wrong (run-suites.sh then runs no suite and says so: fails closed). Reads files only, US$0.
+A 4th column "full" marks a line whose paths also take the full set on a PR (full-suites-when.py reads it).
 Test: check-risk-suites.sh."""
 import os, re, sys
 
@@ -18,8 +19,8 @@ def load(path=None):
         if not line.strip() or line.startswith("#"):
             continue
         parts = line.split("\t")
-        if len(parts) != 3 or not parts[0] or not parts[2].strip():
-            raise ValueError(f"line {n}: not '<class>\\t<regex>\\t<suites>'")
+        if len(parts) not in (3, 4) or not parts[0] or not parts[2].strip() or parts[3:] not in ([], ["full"]):
+            raise ValueError(f"line {n}: not '<class>\\t<regex>\\t<suites>[\\tfull]'")
         try:
             rx = re.compile(parts[1], re.I)
         except re.error as e:
