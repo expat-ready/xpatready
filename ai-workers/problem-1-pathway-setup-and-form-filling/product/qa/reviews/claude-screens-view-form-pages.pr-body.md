@@ -32,10 +32,23 @@ Duplicate check: searched `BACKLOG*.md` and `history/BACKLOG-done-*.md` (B170, B
 
 Stop after 3 tries on any failing step.
 
-Mutation: to be filled with the run (switch off → the check's "on" steps fail and its "off" steps pass).
+Mutation: `engine/xfa/index.ts` `viewForm: false`, copy restarted (`isolated.sh screens_view 4471 restart`): the check as committed → **exit 1** (6 FAIL: `/form-view` 404 "View form is off", the view route 404, no "View form" on the IMM 5257 line, then a time-out on the missing button); the same check with `B170D1_SWITCH=off` → **11 passed, 0 failed, exit 0** (both routes 404, no copy line offers View form, Download still there, no page error). Switch put back to `true`; restarted: `/api/runtime/form-view` → `{"on":true}`.
 
 ## Checks
-To be filled.
+* `tests/check_b170d1_view_form_browser.ts` on an isolated copy (`isolated.sh screens_view 4471 start`, configured checkpoint loaded): **36 passed, 0 failed, exit 0**. Page 1 drawn and shown in 1.9 s (2.4 s on the first run; B170d's aim under 3 s, logged, not asserted).
+* `tests/check_b170c_xfa_adapter.ts`: **44 passed, 0 failed** (switch rule updated, above).
+* ESLint on every changed file: exit 0. `tsc --noEmit` (api, web): no error in the changed files.
+* `node product/tools/graph.mjs --check`: exit 0 (G1 0 · G2 0 · G4 0 · G5 0).
+* `count-any.mjs --against origin/main`: 413 = base.
+* `run-suites.sh --changed origin/main..HEAD --list`: selects ALL (978 units; `web/src/runtime/forms.tsx` is shared), so only the suites of the files touched were run here (the two above); the PR's check runs the rest.
+* `module-cards.py pr`: fails on `api/src/MODULE.cases.md` at 41 lines, already 41 on main (not touched here); this PR adds `web/src/runtime/MODULE.rows/B170d-1.md` and `api/src/features/MODULE.rows/B170d-1.md`.
+* Walk at 1440 px (P-352), as the case officer: case › Forms › IMM 5257 copy line › View form → page 1 (the case's family name VIEWCHECKFAMILY, date of birth 1986 12 08 in the form's boxes) › Next to page 2 › IMM 5476 › View form → "This form cannot be shown here: Our form engine cannot open it: … picture text pattern … "A9A 9A9" …", Download still on the line. Pictures (git-ignored): `product/screens/B170d-1/screenshots/1-copy-line-1440.png` … `4-refused-1440.png`. Not done here: the side-by-side with Acrobat (no Acrobat in a cloud lane; B170d's own Done when, not B170d-1's).
+
+## Notes for the reviewer
+* Two routes, not one: `GET /api/runtime/form-view` only says whether the switch is on (asked once per page load, as the Demo menu asks `/api/demo/status`), so with the switch off the screen shows nothing new without running the engine.
+* axe runs in legacy mode on the panel: axe's default mode opens a second tab to collect frame results and the sandboxed frame (no script) cannot take axe's script; the frame element itself (its title) is checked. The frame's document is the government form as drawn, not our UI.
+* The engine's page writer is a debugging dump; its page links, dashed field outlines and field-name tooltips are removed in our child process (`run-engine.mjs`, `forViewing`), never by an edit to the engine (`PATCHES.md` unchanged).
+* No cache: each page asks the engine again (about 2 s); a validated copy is shown when it is the current one, as Download gives it.
 
 Docs read: none (no new library API; the engine's `render-html.mjs`, `renderTreeSchema` and `createFormRuntime` are read from the repo's own source, `packages/xfa-engine` at a0119727).
 Breaker: yes (new screen part).
