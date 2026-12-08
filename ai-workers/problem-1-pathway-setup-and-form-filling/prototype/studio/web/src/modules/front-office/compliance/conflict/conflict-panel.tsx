@@ -19,6 +19,7 @@ import { useStaff } from "../../sales/sales-frame";
 import { Loading } from "../../sales/loading";
 import { arrivedLabel } from "../../sales/time";
 import { COMPANY_TERMS, CONFLICT_KEY, conflictKey, ConflictList, conflictPath, CHOOSE_RESULT, FIXED_BY_A_CHECK, MATCHED_ON, POTENTIAL_STATUS, Preview, RESULT_TIP, RESULTS, resultLabel, RUN_REASON, type ConflictCheck, type ConflictMatch } from "./contract";
+import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 /** The prospect's checks and the gate's verdict (one query, shared with the Convert dialog). */
 export function useConflictList(prospectId: string, fresh = false) {
@@ -127,8 +128,8 @@ function RunPanel({ open, onOpenChange, prospectId, corporate, run }: { open: bo
   const dirty = !!result || !!disclosure.trim();
   const s = preview.data?.searched;
   return (
-    <Panel open={open} onOpenChange={(o) => { if (!save.isPending) onOpenChange(o); }} confirmClose={() => !dirty || window.confirm("Discard the result you chose?")} title="Run a conflict check" description="Searches past and current clients, prospects, leads and company contacts for this client."
-      footer={<><Button variant="ghost" disabled={save.isPending} onClick={() => { if (!dirty || window.confirm("Discard the result you chose?")) onOpenChange(false); }}>Cancel</Button>
+    <Panel open={open} onOpenChange={(o) => { if (!save.isPending) onOpenChange(o); }} confirmClose={() => sureOr(!dirty, "Discard the result you chose?")} title="Run a conflict check" description="Searches past and current clients, prospects, leads and company contacts for this client."
+      footer={<><Button variant="ghost" disabled={save.isPending} onClick={() => whenSure(!dirty, "Discard the result you chose?", () => onOpenChange(false))}>Cancel</Button>
         <Button busy={save.isPending} disabled={searching} type="submit" form="fo-conflict-form" data-save-check>{hidden ? "Record for confirmation" : "Save check"}</Button></>}>
       <form id="fo-conflict-form" ref={body} onSubmit={submit} noValidate className="flex flex-col gap-4">
         {general || Object.keys(errors).length ? <div ref={summary} tabIndex={-1} data-refusal className="flex flex-col gap-2 outline-none">
