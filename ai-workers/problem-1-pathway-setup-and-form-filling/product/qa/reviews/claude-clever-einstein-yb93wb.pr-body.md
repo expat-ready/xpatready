@@ -1,3 +1,5 @@
+Title: runtime: QA-flaky r1d — check_runtime_r1d holds its session lock, 20/20
+
 ## Explainer
 What changed: the runtime check `check_runtime_r1d.ts` now holds its "six simultaneous presses" burst still, so it tests the per-case limit on copies being made (at most 5 waiting or running) the same way on every runner.
 Why: QA-flaky r1d (Lead 30, 5 Dec). On #4951's pr-suites part 2 (run 47517712118) all six presses were accepted ([202×6]) on code #4951 does not touch.
