@@ -92,3 +92,29 @@ None.
 4. **A human CHANGES_REQUESTED pull-request review is not a veto.** Only issue-comment "Reviewer:" lines are read (`judge()` uses `comments`). This is the same as the readers before this PR, so it is out of scope for part 1. Part 2 could add it.
 
 Reviewer: Approve bb98a7fbc358b7a5a425285986a927b0b31e6eac
+
+## Round 3 on 5071bebc5751a24446949565e868a6419d9e27da
+
+Reviewed by: a fresh, independent Claude Code reviewer (did not write the change). Scope: the diff from bb98a7fbc to 5071bebc5 (fe05b746e only stages this comments file; checked with git show --stat).
+
+### Tests run locally
+- check-reviewer-gate.sh: PASS (including the two new fence cases and the new CLI --git case).
+- check-ready-opener.sh: 59 passed, 0 failed.
+- check-lead-blockers.sh: 16 passed, 0 failed.
+- A probe script loaded both versions of reviewer-gate.py and ran staged_line() on crafted texts. Here "fence" means a line of three backticks (or three tildes).
+
+### Checked and found sound
+- The --git CLI now unpacks the three values staged_from_git returns (`reviewer-gate.py:270`). The new CLI test runs the real script with -I on the staging-only commit and expects "OK" and exit 0. This closes round 2 nit 1.
+- The docstring lines for staged() and staged_from_git() now give the three-value return (`reviewer-gate.py:24-25`).
+- An inline fence in prose no longer swallows the rest of the file. The probe confirms it, and the new test covers it. A plain fenced Approve is still dropped. An unclosed tilde block is still dropped to the end of the file, so an Approve inside it fails closed.
+- A tilde fence inside a backtick block is handled correctly: the backtick pass runs first.
+
+### Findings
+1. **Important: an Approve inside a real fenced block now counts when the fence is inside a blockquote or a list item** (`reviewer-gate.py:45-46`). The new anchor accepts only 0-3 spaces or tabs before the fence. A fence written as "> " plus a fence, or "- " plus a fence, therefore no longer opens a block. Markdown still renders that as a code block. VERDICT (`:40`) accepts a leading "> " or any indentation, so the quoted or indented "Reviewer: Approve <head>" inside it becomes a verdict line. The probe shows this with "Reviewer: Changes H" followed by a blockquoted or list-item fenced block holding "Reviewer: Approve H". On 5071bebc5, staged_line() returns H, which is an accept. On bb98a7fbc it returned "", which is a refusal. This is a new way to accept a head that should be refused. The case matches this round's brief: "can an Approve line hidden inside a real fenced block now count?" Fix: let the fence anchor allow the container prefixes VERDICT allows, at least any run of whitespace and ">" plus an optional list marker. For example, start the opener and closer with "^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?". Over-dropping fails closed. Add the two probe cases to check-reviewer-gate.sh.
+2. **Nit (existing before this round, not a regression): a closing fence is any fence-start line, even one with an info string or a shorter run than the opener** (`reviewer-gate.py:45-46`, "[^\n]*$" after the closer). In Markdown, a line of three backticks plus "text" inside a block is content, not a closer. Take a fence line, then that line, then "Reviewer: Approve H", then a fence line, then "Reviewer: Changes H". Markdown shows Changes as the last real verdict. The gate closes the block early, exposes the Approve, and the final fence then opens a new block that swallows Changes to the end of the file. The result is an accept. bb98a7fbc behaves the same, so this round adds nothing here. A line-based fence tracker would fix it: the closer uses the same character, a run at least as long as the opener, and only whitespace after the run. The two reviewer formatting rules (no fences in review text, the verdict alone on the last line) make this unlikely in practice.
+3. **Nit:** the new test names mention a literal triple-backtick inside Python strings (`check-reviewer-gate.sh:60-61`). That is fine in code. Reviewers writing into this comments file must still describe fences in words, as the brief says.
+
+### Verdict
+Changes. Finding 1 lets an Approve hidden in a real fenced block count again, and it did not count at round 2.
+
+Reviewer: Changes 5071bebc5751a24446949565e868a6419d9e27da

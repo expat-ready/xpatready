@@ -58,6 +58,16 @@ case("refused: (b) a short SHA", False, [], [review(HEAD)], line(HEAD[:12]))
 case("refused: (b) a later Changes verdict", False, [], [review(HEAD)], line(HEAD) + "\nReviewer: Changes %s\n" % HEAD)
 case("refused: (b) only inside a code block", False, [], [review(HEAD)], "```\nReviewer: Approve %s\n```\n" % HEAD)
 case("refused: (b) only inside a ~~~ block left open", False, [], [review(HEAD)], "~~~\nReviewer: Approve %s\n" % HEAD)
+F3 = "`" * 3
+case("refused (round 3 I1): an Approve in a blockquoted fence after a Changes", False, [], [review(HEAD)],
+     "Reviewer: Changes %s\n\n> %s\n> Reviewer: Approve %s\n> %s\n" % (HEAD, F3, HEAD, F3))
+case("refused (round 3 I1): an Approve in a list-item fence after a Changes", False, [], [review(HEAD)],
+     "Reviewer: Changes %s\n\n- %s\n  Reviewer: Approve %s\n  %s\n" % (HEAD, F3, HEAD, F3))
+case("refused: an indented or quoted Approve line does not count", False, [], [review(HEAD)], "  Reviewer: Approve %s\n> Reviewer: Approve %s\n" % (HEAD, HEAD))
+case("refused (round 3 nit 2): a fence line with text after it does not close the block", False, [], [review(HEAD)],
+     "%s\n%stext\nReviewer: Approve %s\n%s\nReviewer: Changes %s\n" % (F3, F3, HEAD, F3, HEAD))
+case("refused: a shorter fence does not close a longer one", False, [], [review(HEAD)], "````\n%s\nReviewer: Approve %s\n" % (F3, HEAD))
+case("accepted: an Approve after a closed fence counts", True, [], [review(HEAD)], "%s\nReviewer: Changes %s\n%s\n%s" % (F3, HEAD, F3, line(HEAD)))
 case("accepted: an inline ``` in prose does not hide a later line (round 3)", True, [], [review(HEAD)], "It strips ``` blocks first.\n\n" + line(HEAD))
 case("accepted: (b) names the parent, head commit changes only the staged file", True, [], [review(HEAD)], line(PARENT), files=only_staged)
 case("refused: (b) names the parent, staged together with other changes", False, [], [review(HEAD)], line(PARENT),

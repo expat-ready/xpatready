@@ -41,9 +41,7 @@ VERDICT = re.compile(r"^\s*(?:>\s*)?(?:fresh\s+)?reviewer:", re.I)
 APPROVE = re.compile(r"^\s*(?:>\s*)?(?:fresh\s+)?reviewer:\s*approve[sd]?\s+([0-9a-f]{40})\b", re.I)
 C_VERDICT = re.compile(r"^\s*reviewer:", re.I)   # the comment path: the line rule the readers had (no quote, no "fresh")
 C_APPROVE = re.compile(r"^\s*reviewer:\s*approve[sd]?\s+([0-9a-f]{40})\b", re.I)
-# Fences count only at the start of a line (Markdown's rule): an inline ``` in prose never swallows the rest of the file.
-DROP = [re.compile(r"<!--[\s\S]*?(?:-->|\Z)"), re.compile(r"^[ \t]{0,3}```[\s\S]*?(?:^[ \t]{0,3}```[^\n]*$|\Z)", re.M),
-        re.compile(r"^[ \t]{0,3}~~~[\s\S]*?(?:^[ \t]{0,3}~~~[^\n]*$|\Z)", re.M)]
+DROP = [re.compile(r"<!--[\s\S]*?(?:-->|\Z)")]   # HTML comments; fences: staged_line() tracks them line by line
 
 
 class Unread(Exception):
@@ -93,20 +91,33 @@ def bot_approve(reviews, head):
     return r if r.get("state") == "APPROVED" else None
 
 
+S_VERDICT = re.compile(r"^(?:fresh\s+)?reviewer:", re.I)   # the staged file: a verdict line starts at column 0
+S_APPROVE = re.compile(r"^(?:fresh\s+)?reviewer:\s*approve[sd]?\s+([0-9a-f]{40})\b", re.I)
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+
+
 def staged_line(text):
     """The SHA of the last verdict line when it is a full-head Approve; '' when the last verdict is anything else;
-    None when there is no verdict line."""
-    for d in DROP:
-        text = d.sub("", text)
-    last = None
-    for line in re.sub(r"[*_`\r]", "", text).split("\n"):
-        if line.startswith("    ") or line.startswith("\t"):
+    None when there is no verdict line. Only a line starting at column 0 is a verdict (so nothing quoted, indented or
+    in a list item counts); HTML comments are dropped; fenced blocks are tracked line by line as Markdown does (a closer
+    is the opener's character, at least as long, nothing after it; a fence left open drops the rest: fails closed)."""
+    text = DROP[0].sub("", text)
+    last, fence = None, None
+    for raw in text.replace("\r", "").split("\n"):
+        m = FENCE.match(raw)
+        if fence:
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not m.group(2).strip():
+                fence = None
             continue
-        if VERDICT.match(line):
+        if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+            fence = m.group(1)
+            continue
+        line = re.sub(r"[*_`]", "", raw)
+        if S_VERDICT.match(line):
             last = line
     if last is None:
         return None
-    m = APPROVE.match(last)
+    m = S_APPROVE.match(last)
     return m.group(1).lower() if m else ""
 
 
