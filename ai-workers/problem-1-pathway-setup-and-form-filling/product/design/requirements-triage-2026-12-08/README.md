@@ -28,7 +28,7 @@ Asked by the founder after the 8 Dec missed-work audit (`design/missed-work-audi
 | Bin | Ids | Share |
 |---|---|---|
 | Must | 1,668 | 65% |
-| of which no row or capability cites it | 1,108 | |
+| of which no row or capability cites it | 1,106 | |
 | Later | 422 (R2 392, R3+ 30) | 16% |
 | Replaced by AI | 15 | 1% |
 | Won't | 458 | 18% |
@@ -77,7 +77,7 @@ Asked by the founder after the 8 Dec missed-work audit (`design/missed-work-audi
 - **The Must list is far larger than the R1 rows cover.** The team wrote most of its modules as Release 1, and the Charter and P-954 to P-956 put the heavy parts in (LMIA, the client portal, AG-7-109, several applications per case). 1,106 Must ids have no row or capability citing them. Even allowing for the lower-bound effect in §2 step 2, this is more than fits by 28 Feb at the current pace. Under P-958 the Lead should size it against the forecast and bring the founder a cut list early, not at the 7 Feb deadline.
 - **Most Won't ids are not cuts of real features.** Of the 458, 51 are the retired AG-8, and most of the rest are ids the team itself withdrew or merged, or pointer and index rows that only point at another id (SA-1-8..43, much of SA-1B and AG-12). The real cuts are AG-19 PDF Studio (16 ids; Adobe covers it, and Combine/Compress for upload limits stay Later R2), the WhatsApp parts of AG-16, and over-specified settings.
 - **Replaced by AI is small (15 ids) and all of it is after launch** (R2/R3+), because the Charter keeps AI out of R1. The features named:
-  - **AI letter reader** (classifies government mail and drafts the client note; 8 ids, replacing the hand-curated letter-pattern queue): AG-9-60, AG-10-71, AG-10-74, SA-1-71, SA-1-72, SA-5-111, SA-5-114
+  - **AI letter reader** (classifies government mail and drafts the client note; 7 ids, replacing the hand-curated letter-pattern queue): AG-9-60, AG-10-71, AG-10-74, SA-1-71, SA-1-72, SA-5-111, SA-5-114
   - **AI payment-notice reader:** AG-6-50
   - **AI next-step suggester:** AG-2-37
   - **AI rule writer** (replaces the AG-11 visual builder, trigger list and rule preview): AG-11-9, -12, -23
