@@ -203,8 +203,8 @@ try {
   await panel.locator("[data-latest-decision='REFUSED']").waitFor({ timeout: 30_000 });
   await panel.locator("[data-decision-history-toggle]").click();
   const hist = await panel.locator("[data-decision-history]").innerText();
-  ok("J-77 W3 pass: Refused (Sample) is the latest; 1 earlier decision opens the history in place, with who recorded each",
-    one(`select count(*) from case_decision where filing_id = '${fA}' and kind = 'DECISION'`) === "2" && /Approved \(Sample\)/.test(hist) && /Refused \(Sample\)/.test(hist) && /recorded by Elena Marchetti/.test(hist), hist);
+  ok("J-77 W3 pass: Refused is the latest (no \"(Sample)\" suffix since IR-2a; the ribbon labels Sample); 1 earlier decision opens the history in place, with who recorded each",
+    one(`select count(*) from case_decision where filing_id = '${fA}' and kind = 'DECISION'`) === "2" && /Approved · decided/.test(hist) && /Refused · decided/.test(hist) && /recorded by Elena Marchetti/.test(hist), hist);
   await look("the panel with the decision history open", "[data-case-decision]");
 
   // ---- W4: Withdraw refused once a filing is decided, in the screen's words -----------------------------------------------
