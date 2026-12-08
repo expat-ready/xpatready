@@ -370,9 +370,10 @@ try {
   // CS-W4 part 1: the case's people are walled, so the read runs in the actor's firm, as the real door gives it (XActorDoor).
   const caseRead = await call(BASE, "GET", `/api/runtime/cases/${again.body?.id}`, { actor: "user-O", door: true });
   const noFirm = await call(BASE, "GET", `/api/runtime/cases/${again.body?.id}`, { actor: "user-O" });
-  ok("CS-K1 fail (CS-W4): the same read with no firm set is refused in words (409, the case's people unreadable), never a bare 500 or the people",
-    // CS-W4 part 2 walls case_stage too: with no firm the stage reads as none, so the pin check refuses first (409, in words).
-    noFirm.status === 409 && /not all recorded under the case's firm|pin to its release does not match/.test(JSON.stringify(noFirm.body)) && !JSON.stringify(noFirm.body).includes("Sample Client K"), [noFirm.status, noFirm.body]);
+  ok("CS-K1 fail (CS-W4): the same read with no firm set is refused in words (404, the case unreadable), never a bare 500 or the people",
+    // CS-W4 part 2 walled case_stage (then a 409 from the pin check); part 3b walls runtime_case itself, so with no firm the
+    // case reads as none and the read answers 404 "No such case." before any person is read (as another firm's would).
+    noFirm.status === 404 && /No such case/.test(JSON.stringify(noFirm.body)) && !JSON.stringify(noFirm.body).includes("Sample Client K"), [noFirm.status, noFirm.body]);
   ok("CS-K1 pass: the case read gains client_record { id, number, display_name, display_kind }; client stays the login",
     caseRead.status === 200 && JSON.stringify(Object.keys(caseRead.body?.client_record ?? {})) === JSON.stringify(["id", "number", "display_name", "display_kind"]) && caseRead.body?.client === "user-P" && caseRead.body?.client_record?.id === aId, [caseRead.status, caseRead.body?.client_record]);
 
