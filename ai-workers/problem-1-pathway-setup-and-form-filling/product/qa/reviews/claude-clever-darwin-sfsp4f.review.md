@@ -35,3 +35,28 @@
 * The rest of R1.52 is with sister lanes: QA-926 (the Reply button on the thread, F2) and QA-927 (Move/Un-file on screen, F3). R1.52 stays not Works until they land.
 
 Verdict: Approve 717dfff0fd405ab352ac110fa5cb0033bce2732e
+
+## Round 2
+
+0 Important, 0 Nit, 0 Pre-existing
+
+* Head reviewed: `2a3243423c30f1f3ac2087ed057602da0afe904d`. Diff only (P-277): `git diff 717dfff0fd..2a3243423c`, 3 files. They are `tests/check_r152_send_from_staff.ts` (+9/-5), the PR body and this review file. Nothing outside that diff is raised.
+* Journey score: still not applicable (no screen or journey changed).
+
+### Round-1 findings
+* **Nit 1 (SF5 tested the helper, not the provider): fixed (root cause).** `tests/check_r152_send_from_staff.ts:35-40` now imports the feature module and finds the provider whose `provide === MESSAGE_PORT` in `default.providers`. It sets `wired` only when that provider's `inject` contains `MAILBOX_BINDING` and `mailboxSendDeps` is a function. Then it short-circuits:
+  * `refused` becomes `"not wired"` without calling the helper;
+  * the assertion begins `wired && …`.
+  So on main (no `mailboxSendDeps`, inject without the binding), SF5 now prints a FAIL line instead of throwing an uncaught TypeError. The token match is by identity, against the same `MAILBOX_BINDING` export that `platform-messages.ts:33` imports, so it cannot pass on a look-alike symbol.
+
+### Evidence run by the reviewer
+* No-server run, from `prototype/` with a dummy port: `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_r152_send_from_staff.ts 4999 nodb`.
+  * Result: `PASS R1.52-F1 SF5 … {"wired":true,"refused":"NOT_SET_UP"}`, then it stops at psql (no database), as expected.
+  * Node was 22.23.5: `.tools/node-v24.21.0` is not present in this copy.
+* Mutation: I removed `MAILBOX_BINDING` from `MESSAGE_PORT`'s `inject` at `features/platform-messages.ts:54` and reran.
+  * Result: `FAIL R1.52-F1 SF5 … {"wired":false,"refused":"not wired"}`. That is a real failing case, and `summary()` turns a FAIL into exit 1 (`:100`).
+  * Reverted from a backup copy. The working tree is clean (`git status` empty).
+* PR body: it adds the second mutation line and answers Nit 1 once. Both match what I observed.
+* Residual (not a finding, recorded for completeness): a factory that keeps `MAILBOX_BINDING` in `inject` but ignores its argument would still pass SF5 statically. That case is left to SF3 on the server walk, which is the split the round-1 fix asked for.
+
+Verdict: Approve 2a3243423c30f1f3ac2087ed057602da0afe904d
