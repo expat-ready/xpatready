@@ -42,7 +42,7 @@ export function startToday(now: Date, minutes: number, zone: string): Date | nul
   return dateIn(at, zone) === dateIn(now, zone) ? at : null;
 }
 /** `date` moved by `n` days ("2026-12-08", -1 → "2026-12-07"). */
-export const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+export const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);   // utc-day: arithmetic on a plain date string, no clock or zone involved
 
 /** The host's staff context, built as the platform guard builds it (platform/identity/service.ts authenticateIn), as
  *  IR-2c's ownerContext does (demo-front-office.ts; not exported, and that file is PL-2's while #5873 is open): the
@@ -64,7 +64,7 @@ export async function seedDemoBookings(db: PrismaClient, firmId: string, svc: { 
     if (!type || !type.hostStaffIds.includes(ctx.staffId)) return { ...out, why: `no active consultation type ${file.typeSlug} hosted by ${file.hostActorId}` };
 
     // The host's own feed of today (a day either side in UTC, as the Calendar asks), for the office zone and what is booked.
-    const day = now.toISOString().slice(0, 10);
+    const day = now.toISOString().slice(0, 10);   // utc-day: only the UTC feed window (a day before, three after) covering any office zone; today is dateIn(now, zone) below
     const feed = await svc.feed.list(ctx, { view: "mine", from: `${addDays(day, -1)}T00:00:00Z`, to: `${addDays(day, 3)}T00:00:00Z` }) as { officeTimeZone: string; items: { status: string; startsAt: string; person: { id: string } | null }[] };
     const zone = feed.officeTimeZone, today = dateIn(now, zone);
     const bookedToday = new Set(feed.items.filter((b) => b.status !== "CANCELLED" && b.status !== "EXPIRED" && dateIn(new Date(b.startsAt), zone) === today && b.person).map((b) => b.person!.id));
