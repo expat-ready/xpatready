@@ -93,6 +93,7 @@ try {
   // ------------------------------------------------------------------- the card: email and password first, stand-in below
   const p = await newPage(); await p.goto(`${BASE}/account`);
   await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
+  await p.locator("[data-stand-in-sign-in]").waitFor({ timeout: 15_000 }).catch(() => undefined);   // IR-1: the stand-in shows once the copy answers it is local
   ok("PF-4bs 3a: the card asks for email and password first, says to install an authenticator app first, and keeps the local stand-in below",
     (await p.getByLabel("Password", { exact: true }).count()) === 1 && (await p.getByText("Install an authenticator app on your phone first").count()) === 1
       && (await p.locator("[data-stand-in-sign-in]").getByLabel("Firm key").count()) === 1);
