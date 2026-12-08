@@ -16,7 +16,7 @@
 // stands in for the processor's hosted page; the processor's own page is never opened (the browser refuses stripe.com).
 // Stand-ins, said: the firm's payment settings and an ACTIVE connected account are written by SQL (as J-61); the prospect,
 // lead and conflict check by SQL (as FO-6cs). Sample values; US$0, live AI off, no model call, no vendor or processor call.
-//   zsh studio/tools/isolated.sh qa_pl13 4471 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh qa_pl13 4471 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pl13_pay_sign_mobile_browser.ts 4471 xr_studio_qa_pl13
+//   zsh studio/tools/isolated.sh qa_pl13 4471 start PLATFORM_IDENTITY=local && tsx studio/tests/check_pl13_pay_sign_mobile_browser.ts 4471 xr_studio_qa_pl13
 // SHOTS=<a folder outside the repository> writes one 375 px screenshot per state there (to look at; never committed).
 import "reflect-metadata";
 import { mkdirSync } from "node:fs";
