@@ -45,6 +45,14 @@ const keeps: [string, RegExp[]][] = [["person.gender_identifier_differs_from_doc
 const lost = keeps.flatMap(([f, rs]) => rs.filter((r) => !r.test(clientQuestion(f, "x", you))).map((r) => `${f}: ${r}`));
 ok("PL-16 words (review I2-I5): the drafted words keep what the official question covers", lost.length === 0, lost);
 ok("PL-16 why (break B5): a fact key is never in the client's \"Why we ask\"", clientWhy('Asked only when "Do you have a national identity document?" is Yes (waiting for person.has_national_id)') === 'Asked only when "Do you have a national identity document?" is Yes.' && clientWhy("Asked only when both are Yes (waiting for person.a_fact, person.b_fact)") === "Asked only when both are Yes." && clientWhy("Asked only when IMM 5257 asks it (false)") === "Asked only when IMM 5257 asks it." && clientWhy("Read by IMM 5257 (true form)") === "Read by IMM 5257 (true form).");
+// Fresh review I1: an author's own wording, published in the release, wins over the drafted table (fail case: the
+// same fact without it takes the drafted line).
+ok("PL-16 words (fresh review I1): an author's question wording wins over the drafted table", clientQuestion("person.present_at_marriage_ceremony", "Were you at your own wedding?", { self: true, authored: true }) === "Were you at your own wedding?" && clientQuestion("person.present_at_marriage_ceremony", "Were you at your own wedding?", you) !== "Were you at your own wedding?");
+// Fresh review N2: staff phrasing out of the client's words.
+const n2 = [clientQuestion("person.trip_length_of_stay", "Length of stay of one trip, as stated by the person", them), clientQuestion("person.activity_description", "What the person was doing during one personal history period (e.g. working, studying, unemployed)", them), clientQuestion("person.activity_location", "City or town and country where one personal history period took place", you)];
+ok("PL-16 words (fresh review N2): no \"as stated by\" or \"personal history period\" in client words", n2[0] === "Length of stay of one trip" && n2[1] === "What they were doing in this period (e.g. working, studying, unemployed)" && n2[2] === "City or town and country for this period", n2);
+// Fresh review N1: a reason quoting a question quotes it as the client was asked it; other quoted words stay.
+ok("PL-16 why (fresh review N1): a quoted question is reworded, a quoted value is not", clientWhy('Asked only when "Whether the person has a national ID" is "Yes"', (t) => (t === "Whether the person has a national ID" ? "Do you hold a national ID?" : t)) === 'Asked only when "Do you hold a national ID?" is "Yes".');
 const draftedLong = Object.entries(DRAFTED).flatMap(([f]) => [you, them].map((a) => clientQuestion(f, "x", a))).filter((q) => wordCount(q) > MAX_CLIENT_WORDS || /\{|\}/.test(q));
 ok(`PL-16 words: every drafted wording is ${MAX_CLIENT_WORDS} words or fewer, tokens filled (${Object.keys(DRAFTED).length} drafted)`, draftedLong.length === 0, draftedLong);
 ok("PL-16 words (fail case): a 21-word question counts as over the limit", wordCount("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty more?") > MAX_CLIENT_WORDS);
@@ -77,7 +85,7 @@ const has = sql(`select count(*) from config_release r join combination c on c.i
 const loaded = has ? { status: 200 } : await call("POST", "/demo/load", { sample: "configured" }, AUTHOR);
 if (loaded.status >= 300) { ok("the configured checkpoint loads", false, loaded); process.exit(summary() ? 1 : 0); }
 const keys = sql(`select distinct c.combination_key from config_release r join combination c on c.id=r.combination_id order by 1`).split("\n").filter(Boolean);
-const over: string[] = [], whether: string[] = [], typed: string[] = [], staffChanged: string[] = [], staffLong: string[] = [];
+const over: string[] = [], quotesOfficial: string[] = [], whether: string[] = [], typed: string[] = [], staffChanged: string[] = [], staffLong: string[] = [];
 let asked = 0, countryFields = 0, browserCase: string | null = null;
 for (const key of keys) {
   const combo = sql(`select id from combination where combination_key='${key}'`);
@@ -88,8 +96,12 @@ for (const key of keys) {
   const sqr = (await call("GET", `/runtime/cases/${id}/questionnaire`, undefined, CLIENT)).body as View;
   const agent = (await call("GET", `/runtime/cases/${id}/questionnaire?mode=agent`, undefined, OFFICER)).body as View;
   const staff = new Map(agent.sections.flatMap((s) => s.questions.map((q) => [`${q.subjectId}|${q.fact}`, q.label] as const)));
+  // Fresh review N1: a "Why we ask" quotes a question only in the words the client was asked it.
+  // (A quoted question, ending "?", is one the client sees on the page in the same words.)
+  const clientLabels = new Set(sqr.sections.flatMap((s) => s.questions.map((q) => q.label)));
   for (const s of sqr.sections) for (const q of s.questions) {
     asked++;
+    for (const [, t] of (q.why ?? "").matchAll(/"([^"]+\?)"/g)) if (!clientLabels.has(t)) quotesOfficial.push(`${key} ${q.fact}: "${t}"`);
     if (wordCount(q.label) > MAX_CLIENT_WORDS) over.push(`${key} ${q.fact}: ${q.label}`);
     if (/^Whether\b/i.test(q.label)) whether.push(`${key} ${q.fact}`);
     if (COUNTRIES.includes(q.fact)) { countryFields++; if (!q.options || q.options.length < 200) typed.push(`${key} ${q.fact}`); else if (!browserCase && key === "vv.single") browserCase = id; }
@@ -116,6 +128,7 @@ if (browserCase) {
   ok("PL-16 countries: an answer not on the list can still be saved by the API (checked on the page below)", r3.status < 300, r3.status);
 }
 ok(`PL-16 scan: no client question over ${MAX_CLIENT_WORDS} words (${asked} questions on ${keys.length} pathways, family of three)`, asked > 300 && over.length === 0, over.slice(0, 8));
+ok("PL-16 scan (fresh review N1): no client \"Why we ask\" quotes the form's wording of a question the client was asked in other words", quotesOfficial.length === 0, quotesOfficial.slice(0, 8));
 ok("PL-16 scan: no client question starts \"Whether\" (IRCC's own phrasing stays with staff)", whether.length === 0, whether.slice(0, 8));
 ok(`PL-16 countries: citizenship, birth and passport issuer are pick lists in every client view (${countryFields} fields)`, countryFields >= keys.length && typed.length === 0, typed.slice(0, 8));
 ok("PL-16 staff: the Agent view keeps the official words, the same the client is offered as \"the form's own words\"", staffChanged.length === 0 && asked > 0, staffChanged.slice(0, 5));

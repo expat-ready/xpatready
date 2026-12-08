@@ -8,7 +8,10 @@ import { COUNTRY_LISTS, TRAVEL_DOCUMENT_LINE } from "./country-lists.ts";
 
 /** Who a question is put to: the client's own parts ("you"), or someone the client answers for ("they": the page says
  *  "Answering for <name>" above, and "they" takes the same verbs as "you", so one wording reads right for both). */
-export type Asked = { self: boolean };
+/** `self`: the question is put to the client ("you"), else to the person they answer for ("they").
+ *  `authored` (fresh review I1): the release's placement carries an author's own question wording; it wins over the
+ *  drafted table, so a wording a person wrote and the release published always reaches the client. */
+export type Asked = { self: boolean; authored?: boolean };
 export const MAX_CLIENT_WORDS = 20;
 export const wordCount = (x: string) => x.trim().split(/\s+/).filter(Boolean).length;
 
@@ -136,8 +139,11 @@ function fromDraft(t: string, a: Asked): string {
  *  closing citation; a yes/no "Whether …" becomes a question; over 20 words, asides in brackets go (they stay in the
  *  official wording). Never more than the official words say. */
 export function clientQuestion(fact: string, official: string, a: Asked): string {
-  if (DRAFTED[fact]) return fromDraft(DRAFTED[fact], a);
-  const plain = official.replace(CITATION, "").trim().replace(/\.$/, "").replace(/^Free-text /, "");
+  if (DRAFTED[fact] && !a.authored) return fromDraft(DRAFTED[fact], a);
+  const plain = official.replace(CITATION, "").trim().replace(/\.$/, "").replace(/^Free-text /, "")
+    // Fresh review N2: staff phrasing a client does not use. The answer is the client's own statement anyway, and the
+    // repeating section ("Personal history") already says which period a row is.
+    .replace(/,? as stated by (?:the person|the applicant|you)$/i, "").replace(/\b(?:during|for) one personal history period\b/g, "in this period").replace(/\bwhere one personal history period took place\b/g, "for this period");
   const asked = yesNoQuestion(plain, a) ?? cap(toWhom(plain, a));
   if (wordCount(asked) <= MAX_CLIENT_WORDS) return asked;
   const short = asked.replace(ASIDE, "").replace(/\s+([?,.])/g, "$1").trim();
@@ -146,7 +152,9 @@ export function clientQuestion(fact: string, official: string, a: Asked): string
 
 /** "Why we ask", in the client's words, from the release's reason (engine/render.ts): which forms read the answer, or
  *  what it decides; a condition ("Asked only when …") is already in words. */
-export function clientWhy(why: string): string {
+export function clientWhy(why: string, reword?: (quoted: string) => string): string {
+  // Fresh review N1: a question the reason quotes ("Asked only when "…" is Yes") is quoted as the client was asked it.
+  if (reword) why = why.replace(/"([^"]+)"/g, (_m, t: string) => `"${reword(t)}"`);
   const read = /^read by (.+?) \(\d+ form fields?\)$/.exec(why);
   if (read) { const forms = read[1].split(", "); return forms.length === 1 ? `Form ${forms[0]} asks for it.` : `Forms ${forms.slice(0, -1).join(", ")} and ${forms.at(-1)} ask for it.`; }
   const decides = /^decides whether (.+?) applies to .+$/.exec(why);

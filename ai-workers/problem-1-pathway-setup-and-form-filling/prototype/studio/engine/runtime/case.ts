@@ -433,6 +433,16 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
   const derivedYes = hasChildrenOf(people), derivedPrincipal = principalOf(people);
   const clientId = opts.youAre ?? (people.find((p) => p.client) ?? people.find((p) => p.role === "principal"))?.subjectId;
   // Review N2: the application's own questions read "you" on an adult's link too (the drafted ones always do).
+  // Fresh review N1: a condition's reason quotes the question it reads in the condition's own words ("Asked only when
+  // "Do you have a national identity document?" is Yes"); the client was asked that question in client words. When the
+  // condition reads one fact, the quoted question is put as the client's question for that fact.
+  const officialOf = new Map<string, { label: string; asked: boolean }>();
+  for (const q of r.questions) if (!officialOf.has(q.fact)) officialOf.set(q.fact, { label: q.label, asked: q.asked });
+  const gateWords = (fact: string, subjectId: string) => (t: string) => {
+    const read = [...new Set([...JSON.stringify(placementOf(s, fact)?.condition ?? null).matchAll(/"field":"([^"]+)"/g)].map((m) => m[1]))];
+    const o = read.length === 1 ? officialOf.get(read[0]) : undefined;
+    return o && t.endsWith("?") ? clientQuestion(read[0], o.label, { self: youAre(subjectId), authored: o.asked }) : t;
+  };
   const youAre = (subjectId: string) => subjectId === clientId || people.find((p) => p.subjectId === subjectId)?.role === "case";
   const needed = r.questions.filter((q) => asked(q) && !(q.fact === HAS_CHILDREN && derivedYes.has(q.about)) && !(q.fact === IS_PRINCIPAL && derivedPrincipal.has(q.about)) && q.fact !== APPLICATION_TYPE /* QA-415: never asked */ && (fills.has(`${q.about}|${q.fact}`) || q.decides.length > 0))
     .sort((a, b) => firstOf(a) - firstOf(b) || orderIn(a) - orderIn(b));
@@ -472,8 +482,8 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
       // PL-16 (UX-10, P-170): the client reads the question in their own words (engine/runtime/client-words.ts) and why
       // it is asked; the official words stay as they are for staff (the Agent view, the representative's review) and
       // are offered to the client beside it. Staff views never change.
-      ...(mode === "sqr" ? { label: clientQuestion(q.fact, q.label, { self: youAre(subjectId) }), official: q.label } : { label: q.label }), value_type: q.value_type, shape: shapeOf(s, q.fact), section: list ?? q.section, section_title: list ? listWords(list).title : q.section_title,
-      collected_from: q.collected_from, required, hidden, why: mode === "sqr" ? clientWhy(q.why) : q.why, group, capacity: (list ? listRows.get(q.about) : q.rows.length) || null,
+      ...(mode === "sqr" ? { label: clientQuestion(q.fact, q.label, { self: youAre(subjectId), authored: q.asked }), official: q.label } : { label: q.label }), value_type: q.value_type, shape: shapeOf(s, q.fact), section: list ?? q.section, section_title: list ? listWords(list).title : q.section_title,
+      collected_from: q.collected_from, required, hidden, why: mode === "sqr" ? clientWhy(q.why, gateWords(q.fact, subjectId)) : q.why, group, capacity: (list ? listRows.get(q.about) : q.rows.length) || null,
       answer: group ? null : one(current.find((a) => !a.rowKey)),
       rows: group ? live.map((x, i) => ({ row: x.rowKey, index: i, fits: fitsRow(i), answer: one(current.find((a) => a.rowKey === x.rowKey)) })) : [],
       options,
