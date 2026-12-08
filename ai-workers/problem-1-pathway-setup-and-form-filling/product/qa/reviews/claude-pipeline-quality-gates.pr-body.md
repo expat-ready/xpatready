@@ -5,7 +5,7 @@ pipeline: L-PIPE9 P7-P10 — four quality gates block in ci: lint, audit, migrat
 ## Explainer
 What changed: four checks that only reported now stop a merge. (1) Job `gates` in ci.yml runs lint, npm audit, the migration check, the own-migration guard and the route sweep, and `ci` needs it. Today's findings are baselined, so main stays green and only a new finding fails. (2) A new suite proves firm A's staff, simulated people and client link never read firm B's rows on any of 345 firm-scoped GET routes. (3) A new suite signs in through the real two-step doors with codes made by the otplib library, and proves the Owner/Admin recovery path. (4) A PR that touches the walls, sign-in, migrations or money always runs the suites that prove that risk. The tenant walls core and the schema also count as #5859's risky class, so they get the full set on the PR.
 Why: P-946. Failures are caught before merge instead of after.
-What could break: (1) a PR that adds an eslint finding, a high/critical npm advisory, an unsafe migration, a test that creates its own migration, or an unguarded write route now fails `ci`. Each failure names the file, route or package and the fix. (2) A new firm-scoped GET route that leaks another firm's id fails check_pipe9_cross_tenant.ts. (3) More suites run on PRs touching risky paths, and the full set runs for the walls core and schema, so those PRs take longer.
+What could break: (1) a PR that adds an eslint finding, a new or more severe npm advisory of any severity, an unsafe migration, a test that creates its own migration, or an unguarded write route now fails `ci`. Each failure names the file, route or package and the fix. (2) A new firm-scoped GET route that leaks another firm's id fails check_pipe9_cross_tenant.ts. (3) More suites run on PRs touching risky paths, and the full set runs for the walls core and schema, so those PRs take longer.
 
 ## P7 — lint, dependency audit, migration and route safety block in ci (commit 1bb0057b, plus the FO-11 ALLOW line in c534adec)
 * `.github/workflows/ci.yml` gains job **gates**, which needs kind and is skipped for notes, the docs route and mode same. It does a full-history checkout, the pr-base test merge and `npm ci --ignore-scripts`, then:
@@ -23,7 +23,7 @@ What could break: (1) a PR that adds an eslint finding, a high/critical npm advi
   * npm audit: 0 findings today, so nothing is baselined.
   * Migration check: 0 reported, so nothing is baselined.
 * **Test:** `product/tools/check-quality-gates.sh`, 14/14 passed, exit 0. Its mutations: G13, one held route dropped from BASELINE, fails the sweep and names it; G14, a planted open write, fails the sweep. `check-npm-audit-report.sh` 9/9, exit 0 (N1-N9, the `--block` cases).
-* **Expected effect:** `ci` goes red on a new lint finding, a new or more severe high/critical advisory, an unsafe migration, a test that creates its own migration, or an unguarded write. Today's findings stay held until fixed.
+* **Expected effect:** `ci` goes red on a new lint finding, a new or more severe npm advisory of any severity, an unsafe migration, a test that creates its own migration, or an unguarded write. Today's findings stay held until fixed.
 
 ## P8 — blocking cross-tenant denial suite (commit 35f12ccb)
 * `prototype/studio/tests/check_pipe9_cross_tenant.ts` builds on the R1.3 walls suites' doors and samples, with no new harness. It runs under run-suites like every suite, so it blocks in the merge-queue batch and on PRs whose paths pick it (P10).
@@ -76,7 +76,18 @@ STANDARDS §1: gap — no TOTP implementation independent of the app's own `totp
   * `check-full-suites-when.sh`, 24/24, exit 0. Six cases are new: a walls path, the case firm door and a schema file are full; a routes file is not; a PR dropping `full` from its own map is still full; a bad regex on main's full line is exit 2. Mutation: the new clause removed ⇒ 4 failures, exit 1.
 * **Expected effect:** a PR touching walls, sign-in, migrations or money runs those suites even when the import graph misses them. The walls core and schema run the full set on the PR.
 
-## Main stays green with the gates (head 8dc21ae1 = this branch + main 78f27604)
+## #5888's first run (head 0694d11e, 11:00 IST): what failed and what was done
+| Failed | Cause | Done |
+|---|---|---|
+| gates (exit 2) | the eslint step runs `cd "$S"` and then called `"$P/tools/eslint-report.py"` by a relative path: no such file | absolute path (`$GITHUB_WORKSPACE/$P/...`); new guard case G15 (passes on the fix, fails on the old line) |
+| fast: check-risk-suites.sh R2-R5 | the probe commits (`git commit-tree`) need an author; a runner has no git user | the probe sets its own identity; 12/12 with no git config at all |
+| fast: flaky guard | four bounded waits in the two new suites had no reason | `Flaky-reason:` on each line (condition polls for a mail or a notice row, and RFC 6238's 30-second step); flaky-guard exit 0 |
+| fast: the "lr138-no-such-ref" error line | not a failure: utc-day-check.py's self-test prints it on purpose | none |
+| gates on today's main (found re-running locally) | main gained `tests/qa/check_qa920_922_clock_words.ts` with one eslint finding (`cond ? pass++ : fail++`) | if/else, the same fix as P8; that check's result unchanged (0/2 before and after: a failing-first qa check) |
+| pr-suites parts 12, 14, 17, 18: check_qa165_taiwan_israel_api, check_qa165_readiness_paths_api, check_runtime_r1c, check_qa395_q8a_counts | **already on main**: the merge-queue batch of main 07e5123 (run 47987821860, checking #5856) fails the same four suites, shards 12/14/17/18, same lines (an Indian passport now reads "Afghanistan" after PL-16's country names) | none on this branch; for the Lead |
+| pr-suites part 4: check_fo3st3_types_browser J-T3 (Asia/Dubai 18:00) | **already on main**: main 20bffd06 alone fails it here, 55/56, the same line; it passed in the 04:36Z batch, so the cause looks like the time of day | none on this branch; for the Lead |
+
+## Main stays green with the gates (first shown on 8dc21ae1 = this branch + main 78f27604; re-run after run 1 on this branch + main 20bffd06: the same exits, eslint after the qa920 fix)
 | Gate | Exit | Result |
 |---|---|---|
 | migration-check.py --self-test / --base origin/main | 0 / 0 | 0 reported |
@@ -235,7 +246,8 @@ Cost: US$0.
 3. **PIPE9-K (two-step reset, KNOWN):** on the local identity stand-in, an Owner/Admin reset does not invalidate the old authenticator. The key is derived from the staff id, and set-up is not asked again. Check whether the real pool (Cognito) behaves the same; if so, a reset must force a new key.
 4. **PIPE9-W (database walls):** lifting all 213 forced database walls was not caught by the cross-tenant walk, because the app checks hold. A suite that proves the walls alone (the app's check removed) belongs with check_csw4_walls/pf12_walls. runtime_case has no wall yet (#5865).
 5. **PIPE9-G (own-migration test):** own-migration-guard.py names a test, check-own-migration-guard.sh, that does not exist. Add it, or fix the name.
-6. **PIPE9-X (API keys):** when API keys (row X-5) arrive, check_pipe9_cross_tenant.ts X3 fails on purpose. Add firm A's key reading firm B's rows to the walk then.
+6. **Main's red suites (found on #5888):** check_qa165_taiwan_israel_api, check_qa165_readiness_paths_api, check_qa395_q8a_counts and check_runtime_r1c fail in main's own merge-queue batch since PL-16. check_fo3st3_types_browser J-T3 (Asia/Dubai) fails on main alone, depending on the time of day.
+7. **PIPE9-X (API keys):** when API keys (row X-5) arrive, check_pipe9_cross_tenant.ts X3 fails on purpose. Add firm A's key reading firm B's rows to the walk then.
 
 ## Questions (for the Lead; the lane cannot message across sessions, desk 7 relays)
 1. **Recovery code (P-946 P9 says "plus a recovery code"):** Release 1 has no recovery codes; question 3 decided recovery by an Owner/Admin reset. P9 tests that reset path, not a code. Recommendation: accept the reset as the recovery for Release 1, and add a code test when recovery codes are built. Founder's call if not.
