@@ -65,7 +65,6 @@ async function newStaff(ownerToken: string, email: string) {
 }
 const lines = (action: string, staffId: string) => Number(sql(`select count(*) from audit_event where action = '${action}' and entity_key = '${staffId}'`));
 const staffIdOf = (email: string) => sql(`select id from platform_staff where email = '${email}'`);
-const b64u = (b64: string) => Buffer.from(b64, "base64").toString("base64url");
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const errors: string[] = [];
@@ -83,7 +82,6 @@ async function device(p: Page) {
     gone: () => cdp.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId }) };
 }
 const axe = async (p: Page) => (await new AxeBuilder({ page: p }).withTags(TAGS).analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
-const errorText = async (p: Page) => ((await p.locator("[data-sign-in-error]").count()) ? (await p.locator("[data-sign-in-error]").innerText()).trim() : "");
 const signedInAs = (p: Page, email: string) => p.locator("[data-account]", { hasText: email }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
 const said = async (p: Page) => (await p.locator("[data-passkey-result]").innerText()).trim();
 const items = (p: Page) => p.locator("[data-passkey-item]");
@@ -93,10 +91,6 @@ async function passwordAndCode(p: Page, email: string) {
   await p.locator('[data-step="set-up"]').waitFor({ timeout: 15_000 });
   const key = unbase32((await p.locator("[data-set-up-key] [aria-hidden]").innerText()).replace(/\s/g, ""));
   await p.locator("[data-code-field]").fill(totp(key, Math.floor(Date.now() / 30_000))); await p.getByRole("button", { name: "Finish set-up" }).click();
-}
-async function addOne(p: Page) {
-  await p.locator("[data-passkeys]").getByRole("button", { name: "Add a passkey" }).click();
-  await p.locator('[data-passkey-said="added"]').waitFor({ timeout: 20_000 });
 }
 
 
