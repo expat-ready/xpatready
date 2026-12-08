@@ -75,3 +75,21 @@ on the screen (staleTime Infinity), but each person who opens the view pays agai
   with the reason.
 
 Verdict: not ready to merge. Finding 1 (a blank-looking form with no warning) breaks the row's "never blank"; findings 2 and 3 need fixing first.
+
+## Round 2 (head 7c9169eb4b, same copy :4471, 8 Dec 2026; US$0, no priced button, nothing changed in app code)
+**Held.** B1: the IMM 5645 and IRM 0002 copies answer `not_available` NOT_DRAWN in the API and the panel. The engine run on all 23 official forms in `official-sources/ircc/forms/`: only IMM 5257 and IMM 1295 draw (0 placeholders; their `issues` are only overflow, line-height and justify notes), every other form is refused, so no form is shown partly drawn.
+M2: 12 at once gave 8 pages and 4 × 503 in words; at most 2 engine processes and 2 `xr-view-*` folders (sampled every 50 ms); 8 aborted at 0.6 s stopped their processes at once and the next page drew in 1.6 s; 403/404/400 lookups take no slot; each burst after aborts and 4xx still gave 8 of 8 pages; 0 processes and 0 folders left.
+M3: focus stays on Next and Previous through pages 1→5→1; at the ends `aria-disabled` and "this is the first/last page", and Enter or Space does nothing. Minor 4 (buttons washed out) and minor 5 ("Why, in the engine's own words:", said once) held.
+Scroll box: Tab after Close reaches it, the focus ring shows, the arrow keys and Page Down scroll it at 1440, 1024 and 720 px (200 %), ArrowRight scrolls sideways at 720 px, and the page itself never scrolls sideways.
+
+**R2-1. Major: a busy or refused page while paging drops the focus to `<body>` and removes Previous/Next, and "Try again" offers no way to try again.** Steps: open View form on IMM 5257 (case 3bb9964a…), go to page 2, fill the line (8 requests from another person), Tab to Next, press Enter. Expected: the shown page stays, with the busy words, Previous/Next (or "Try again") and the focus kept. Actual: only "The form could not be shown · View form is busy … Try again in a moment.", no Previous or Next, the focus on BODY; Enter does nothing; when the line clears the error stays. Only Close and View form again works, back at page 1 (`web/src/runtime/form-view.tsx:46,59,67`: `pages` is null on an error or `not_available`, so the buttons go). A later page that answers TIME_LIMIT does the same. The 503 is the new limit's normal answer, so the round-1 M3 focus loss comes back on this path.
+
+**R2-2. Minor: a request that goes away during the copy lookup is not noticed: it still takes a slot and draws for nobody.** Steps: 8 requests to `…/87e0ef3b…/view?page=1`, cut by the client at 0.1 s (the lookup takes about 0.3 s). Actual: 0.5 s later 2 engine processes ran and the line held the rest; for about 8 s another person (`user-R`) got 503 "View form is busy". The `close` listener is added after `await this.f.file(…)` (`api/src/form-view.ts:68-70`), so a close before then is missed. A script that sends 8 and hangs up at once keeps View form busy for every firm without holding a connection.
+
+**R2-3. Minor: Close (or leaving the case) mid-draw does not cancel the page.** The screen's query passes no abort signal (`web/src/lib/api.ts:65`), so the engine run finishes for a closed panel (seen: `200 page=3` after Close) and holds a slot for about 2 s. Only a reload or a closed tab reaches the new server-side abort.
+
+**R2-4. Minor: a slot is lost if the temp folder cannot be made.** `mkdtempSync` (`api/src/form-view.ts:73`) is outside `try … finally { free() }`, so a throw there (full or read-only `/tmp`) never frees the slot; after 2 such errors View form stays busy until a restart. Found by reading the code, not reproduced (that needs the disk changed).
+
+**R2-5. Minor: the next page opens at the last page's scroll position.** Scroll the box to 380 px on page 1 and press Next: page 2 shows from 380 px (its middle), not from its top, because the box is kept between pages.
+
+Verdict: not ready to merge. Blocker 1 is fixed and Major 2's limit holds, but R2-1 brings back the lost focus, and a dead end, on the limit's own busy answer.
