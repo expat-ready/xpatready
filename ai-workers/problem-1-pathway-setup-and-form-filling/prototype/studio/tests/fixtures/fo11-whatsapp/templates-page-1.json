@@ -1,0 +1,9 @@
+{
+  "data": [
+    { "name": "consultation_reminder", "language": "en", "status": "APPROVED", "category": "UTILITY", "id": "300000000000001",
+      "components": [ { "type": "BODY", "text": "Reminder (Sample): your consultation is on {{1}} at {{2}}." } ] },
+    { "name": "payment_reminder", "language": "en", "status": "PENDING", "category": "UTILITY", "id": "300000000000002",
+      "components": [ { "type": "HEADER", "format": "TEXT", "text": "Invoice" }, { "type": "BODY", "text": "Reminder (Sample): invoice {{1}} is due." } ] }
+  ],
+  "paging": { "cursors": { "before": "QVFIUjAx", "after": "QVFIUjAy" }, "next": "https://graph.facebook.com/v24.0/100000000000001/message_templates?fields=name%2Clanguage%2Cstatus%2Ccategory%2Ccomponents&limit=100&access_token=EAAGsample&after=QVFIUjAy" }
+}

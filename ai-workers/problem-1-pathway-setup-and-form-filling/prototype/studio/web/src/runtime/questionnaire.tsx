@@ -911,7 +911,9 @@ function AgentView({ view }: { view: View }) {
         </TabsList>
     <TabsContent value={who} className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
       <nav aria-label="Sections" className="hidden lg:block">
-        <div className="sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto pr-1 text-[13px]">
+        {/* IR-6 (batch #5777, axe target-size): on the case page the sections list sticks below the frame's bar and the
+            sticky "On this page" index (--case-jump, set by case-index.tsx), never under them; elsewhere 1rem as before. */}
+        <div className="sticky top-[var(--case-jump,1rem)] max-h-[calc(100vh_-_var(--case-jump,1rem)_-_1rem)] overflow-y-auto pr-1 text-[13px]">
           {mine.map((s) => (
             <a key={s.section} href={`#s-${who}-${s.section}`} className="flex items-center justify-between gap-2 rounded-md px-2 py-1 hover:bg-text/5">
               <span className="truncate" title={s.title}>{s.title}</span>

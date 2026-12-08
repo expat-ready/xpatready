@@ -90,6 +90,19 @@ export type OutboxState = "QUEUED" | "SENT" | "DELIVERED" | "BOUNCED" | "FAILED"
 /** `repeated`: the idempotency key was used before, and this is that first row as it is now. */
 export type SendResult = { outboxId: string; state: OutboxState; reason: string | null; repeated: boolean };
 
+/** PF-19mi-2b (Lead 48, 7 Dec, question 3 on #5612: "must be refused"): the addresses a mailbox send also asks the
+ *  suppression list about, each as TRANSACTIONAL: every Cc in its kept form, and the To's and each Cc's form without a
+ *  `+tag` ("supp+1@x" is checked as "supp@x" too), so a suppressed person is not reached by a tag on their own address.
+ *  Deduplicated, in order; the To itself is the main decision's. Unconfirmed: no counsel. */
+export function untaggedAddress(kept: string): string | null {
+  const at = kept.lastIndexOf("@"), plus = kept.indexOf("+");
+  return plus > 0 && plus < at ? kept.slice(0, plus) + kept.slice(at) : null;
+}
+export function mailboxGateAddresses(to: string, cc: readonly string[]): string[] {
+  const keptCc = cc.map((a) => normaliseAddress("EMAIL", a)), keptTo = normaliseAddress("EMAIL", to);
+  const out = [...keptCc, ...[keptTo, ...keptCc].map(untaggedAddress).filter((a): a is string => !!a)];
+  return [...new Set(out)].filter((a) => a !== keptTo);
+}
 /** PF-19mi part 2: why a mailbox send cannot be written at all (null: it may). EMAIL only; no attachment (the mailbox sends
  *  plain text; attachments are R1.52-later); TRANSACTIONAL only: a SERVICE or MARKETING email owes the one-click
  *  unsubscribe headers (PF-19b), which a mailbox send does not write yet, so neither goes out as a mailbox (review 1 on
@@ -209,8 +222,8 @@ export function fakeMessages(o: { consent: ConsentPort; senders: Record<string, 
       const refused = mailboxRefusal(m);
       if (refused) throw new MessageRefused(refused);
       let d = await o.consent.allows(tx, { firmId: m.firmId, subject: m.person, channel: m.channel, address: m.address, class: m.class });
-      // As Messages.ccGate (review nit 4): each Cc in its kept form, the first refusal is the answer.
-      for (const cc of m.mailbox?.cc ?? []) { if (!d.allowed) break; const c = await o.consent.allows(tx, { firmId: m.firmId, channel: "EMAIL", address: normaliseAddress("EMAIL", cc), class: "TRANSACTIONAL" }); if (!c.allowed) { d = c; break; } }
+      // As Messages.ccGate (review nit 4; PF-19mi-2b: the +tag forms too): the first refusal is the answer.
+      for (const a of m.mailbox ? mailboxGateAddresses(m.address, m.mailbox.cc) : []) { if (!d.allowed) break; const c = await o.consent.allows(tx, { firmId: m.firmId, channel: "EMAIL", address: a, class: "TRANSACTIONAL" }); if (!c.allowed) { d = c; break; } }
       const row = { outboxId: crypto.randomUUID(), state: d.allowed ? "QUEUED" as const : "SUPPRESSED" as const, reason: gateReason(d), repeated: false, key, delivered: false, rendered: undefined as unknown as Rendered };
       row.rendered = render(row.outboxId, m, sender, words);
       outbox.push(row);

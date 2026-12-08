@@ -9,7 +9,8 @@ A line whose source lead-watch or sle-watch already prints (test reuse:<regex>) 
 printed again as a second ACT (`seen  known <id>: covered above …`); when that source did not run it is a `warn` line.
 Read-only, no network, ~0.1 s. Exit code = number of ACT lines.
 Usage: python3 tools/known-failures.py --facts facts.json [--table tools/known-failures.tsv]
-Test:  bash tools/check-known-failures.sh (one pass and one fail case per table line).
+Test:  bash tools/check-known-failures.sh (one pass and one fail case per table line; not on main since the switch);
+       the quarantine line: bash tools/check-known-failures-quarantine.sh (L-PIPE8 P5).
 """
 import argparse, json, os, re, sys
 from datetime import datetime, timezone
@@ -156,6 +157,16 @@ def t_reuse(F, row, arg):
     return len(hits), (hits[0][6:90] if hits else "none")
 
 
+def t_quarantine(F, row, arg, now):
+    """L-PIPE8 P5 (Lead 56, 8 Dec): a suite part quarantined in its own code (its lines print QUARANTINED with this id and
+    the fix row; they run, but do not fail the suite) has a fix-by date, the threshold (yyyy-mm-dd, UTC). Before it: ok,
+    named every check, so a quarantine is never forgotten; after it: ACT until the fix row ends the quarantine and this
+    line is removed in the same PR."""
+    due = datetime.strptime(row["threshold"], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    over = now.date() > due.date()
+    return (1 if over else 0), f"{arg} quarantined, fix by {row['threshold']}" + (f": {(now.date() - due.date()).days} day(s) overdue" if over else "")
+
+
 def check(F, rows, now=None):
     now = now or (ts(F["now"]) if F.get("now") else datetime.now(timezone.utc))
     out, acts = [], 0
@@ -174,6 +185,8 @@ def check(F, rows, now=None):
                 n, item = t_feeding(F, r, arg)
             elif kind == "reuse":
                 n, item = t_reuse(F, r, arg)
+            elif kind == "quarantine":
+                n, item = t_quarantine(F, r, arg, now)
             else:
                 raise NotRead(f"unknown test {r['test']!r}")
             why = None
