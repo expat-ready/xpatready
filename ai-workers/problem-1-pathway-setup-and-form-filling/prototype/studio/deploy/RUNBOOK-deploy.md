@@ -85,3 +85,30 @@ The workflow stops at the migration step: **nothing is deployed** and the servic
 * A deploy that runs past an hour after its last credential fetch (a slow migration plus a slow service rollout) cannot run the smoke test's way back: run `tools/rollback.sh` by hand (§3).
 * The deploy changes the image only (the stack's previous template). A change to the estate itself (`deploy/cdk/`) is deployed by hand with `cdk deploy` (README), which keeps the running digest (CDK reuses a parameter's previous value).
 * The circuit-breaker rollback and the 10-minute hand rollback are proven only in the founder's account (PF-8c's Done when, shown once).
+
+## 6. Staging gets its domain `staging.expatready.com` (STAGING-DOMAIN, P-977; the founder's AWS session, CloudShell, ca-central-1)
+**Unconfirmed** (no AWS in the build lane, P-821): no step below has been run in AWS. `npx cdk synth xr-staging` (no context, 9 Dec) shows the zone, the certificate, the `*.staging.expatready.com` record and both staff pools with relying party `staging.expatready.com`. The deploy workflow (§2) cannot do this: it changes the image only, and the staging role has no Route 53 grant.
+
+What the code does (no code change needed): with no `xr:domain` context, staging builds `staging.expatready.com` (`service.ts:151-152`). One `cdk deploy` makes the hosted zone **and** the wildcard certificate `*.staging.expatready.com` (DNS-validated in that zone), the `*.staging.expatready.com` alias to the load balancer, the SES identity, and each staff pool's passkey settings and `Passkey` client. The zone cannot come alone without a code change: CloudFormation waits on the certificate until the zone is delegated.
+* **No apex host:** only `*.staging.expatready.com` has a record and a certificate. `https://staging.expatready.com` itself serves nothing; the app answers at `https://<firm>.staging.expatready.com`.
+* **The load balancer is replaced:** no-domain mode names it `xr-staging-app` (`service.ts:361`); domain mode lets CDK name it. The old `LoadBalancerHost` stops answering.
+* **The passkey client's secret** starts as a placeholder: the app starts and only the passkey door answers 503 until step 5 (`RUNBOOK-secrets.md`, `PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET`).
+
+Order:
+1. In a clone of `main`, folder `deploy/cdk`: `npm ci --ignore-scripts`, then
+   ```bash
+   npx cdk deploy xr-staging -c xr:serviceTasks=1 --no-rollback
+   ```
+   No `xr:domain` and no `xr:certArn`. `--no-rollback` keeps the zone if a later resource fails, so its name servers stay the same.
+2. While CloudFormation waits on the certificate, in a second CloudShell tab, read the zone's four name servers:
+   ```bash
+   aws route53 list-hosted-zones-by-name --dns-name staging.expatready.com --query 'HostedZones[0].Id' --output text
+   ```
+   ```bash
+   aws route53 get-hosted-zone --id <that id> --query 'DelegationSet.NameServers' --output text
+   ```
+3. In Cloudflare (zone `expatready.com`): four `NS` records named `staging`, one per name server. Check: `dig +short NS staging.expatready.com @1.1.1.1` lists the four.
+4. The certificate validates and the deploy finishes. Its outputs list `NameServers` (the same four).
+5. Fill `xr/staging/PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET` with the client secret of `xr-staging-staff-passkey` (`RUNBOOK-secrets.md`).
+6. Repository variables (§1 step 2): `STAGING_URL=https://<firm>.staging.expatready.com`, `STAGING_FIRM_URL` the same, `STAGING_SELF_SIGNED` removed. Then a §2 deploy (the tasks read the secret); its smoke test is the proof.
+7. From then on, every hand `cdk deploy` of staging carries no `xr:domain=none` and no `xr:certArn`: either one rebuilds no-domain staging and deletes the zone.
