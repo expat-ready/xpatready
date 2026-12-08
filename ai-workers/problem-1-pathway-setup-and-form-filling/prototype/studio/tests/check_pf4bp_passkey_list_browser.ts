@@ -93,7 +93,6 @@ const errorText = async (p: Page) => ((await p.locator("[data-sign-in-error]").c
 const signedInAs = (p: Page, email: string) => p.locator("[data-account]", { hasText: email }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
 const said = async (p: Page) => (await p.locator("[data-passkey-result]").innerText()).trim();
 const items = (p: Page) => p.locator("[data-passkey-item]");
-const focusIn = (p: Page, attr: string) => p.evaluate((a) => (document.activeElement as HTMLElement | null)?.hasAttribute(a) ?? false, attr);
 async function passwordAndCode(p: Page, email: string) {
   await p.getByLabel("Email", { exact: true }).fill(email); await p.getByLabel("Password", { exact: true }).fill(LOCAL_SAMPLE_PASSWORD);
   await p.getByRole("button", { name: "Next", exact: true }).click();
