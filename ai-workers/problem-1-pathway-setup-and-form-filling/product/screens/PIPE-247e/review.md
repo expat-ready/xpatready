@@ -86,3 +86,76 @@ Bug class: **pagination truncation**.
 * `Analyze (actions)` (CodeQL) failed in run 48187702048 and passed in 48187694950 at this head. Re-run it alone to confirm it is not an alert on the new workflow.
 
 Reviewer: Changes 184d97cf31baf55ba1860370a9ea7f1bf1501a75
+
+---
+
+# Round 2 (diff only, REVIEW.md §6, P-277)
+
+Head reviewed: `1ba538f533b3754de09bebbeeff66397b2140696`. Scope: only what changed between round 1's diff (184d97cf31, `p.diff`) and the proposed diff the branch now carries (`product/qa/reviews/claude-runtime-lead-gap-alarm.proposed-diff.md`, one ```diff block; I checked it is byte-identical to `p2.diff`). Also in scope: the PR body's account of the refusal.
+The branch itself now adds only three Markdown files against `origin/main` (the PR body, the proposed diff, this review). The tech lead's files are back to main's state, as the stop check (P-314, the runtime copy may not change the tech lead's files) required.
+Journey score: n/a (a pipeline item, no screen).
+
+**0 Important, 1 Nit, 0 Pre-existing** (new in this round; round 1's Nit 4 stays open, see below)
+
+## What I ran
+* `python3 -I wt/p/.../lead-gap.py --self-test`: exit 0, **24 PASS, 0 FAIL**. This adds the 30 s / 6 min / 10 min skew cases and 7 reader fixtures.
+* `GH_TOKEN=… REPO=expat-ready/xpatready python3 -I wt/p/.../lead-gap.py run --dry-run` (read-only GETs): exit 0.
+  * `verdict  ok · action none`, Lead 22 min, Enforcer 10 min.
+  * Both real readers returned an epoch, and the would-POST status is well formed.
+* `git apply --check p2.diff` on today's `origin/main` (af402256ae): passes.
+* Lead skill after apply: 10296 bytes, against main's 10236. It is over the 10 KB limit (P-756), and the PR body discloses this.
+* Probe of `open_issue()` with a fake client:
+  * It requests `/issues/7/comments?since=<now − 2 × REPAGE>&per_page=100`.
+  * A bot "still no" comment 40 min old gives `wait`.
+  * `judge()` at +299 s gives fresh, and at +301 s gives "5 min in the future" (a gap).
+
+## Round 1 findings
+* **1 (Important, clock skew): fixed.**
+  * `judge()` treats a stamp as future only beyond `SKEW = 300` s, the same allowance as `enforcer.sh`.
+  * `age = max(0, now - epoch) // 60` makes a slightly-ahead stamp age 0.
+  * The self-test covers 30 s ahead (fresh), and 6 and 10 min ahead (page).
+* **2 (Important, the test never ran the readers): fixed.**
+  * The readers are split into pure `parse_lead()` and `parse_enforcer()` functions. Fixture cases cover lead-stamp.sh's JSON, enforcer.sh's message, the commit-date fallback, a string epoch, non-JSON and a failed fetch.
+  * `lead-gap-test.yml` gains a dry run without `--test-gap` that asserts `^verdict ` and no "no stamp could be read". That `! grep` is the last line of its `run:`, so it does fail the step. It does not depend on freshness.
+  * The test-gap step's name and the header comment no longer claim "real stamps".
+  * This new step has not yet run on a GitHub runner, because the branch carries no workflow file. It first runs on the PR that applies the diff (the tech lead's step).
+* **3 (Important, comment pagination): fixed.**
+  * The comments call now reads only the last two reminder windows (`since=`), so the newest reminder is always inside the page.
+  * No self-test covers the helper. The filtering happens on GitHub's side, and the probe above confirms the URL and the `last_page` logic, so I accept it.
+* **4 (Nit, label-dependent duplicate guard): not addressed.** The new title match narrows a listing that is still filtered by `labels=lead-gap`. If GitHub dropped the label, the listing would still return nothing and each run would open a new issue. The PR body's mitigation (the `[TEST]` dispatch after merge shows the label exists) is the check round 1 asked for. Left as a Nit, and the founder's post-merge step covers it.
+* **5 (Nit, stale comments in lead-stamp.sh / lead-watch.sh):** left. These are the tech lead's files, and the PR body says so.
+* **6 (Nit, the body blamed the Lead): addressed.** The issue body now says "A check stamp is late (the Lead's check, the Enforcer's run, or both)". It is not built from `late`, but it no longer blames the wrong side, and the title names the late stamp.
+
+## Lead skill line (new wording)
+"At ~70% context or 200k past your start read, whichever is first (P-973 (e), P-446; leaner checks: `lead-watch.sh lite`), refresh `RULES.md` …"
+* It keeps main's P-446 trigger and adds P-973 (e) (the founder's ~70%) as the earlier of the two. Main's "at the first check after 200k" is the same trigger in practice, because a Lead only measures at a check.
+* It drops the round-1 "(founder's words; …)", which resolves round 1's question that the lite mapping read as the founder's words.
+* "Leaner checks: `lead-watch.sh lite`" (LR-175, the lite check) is still the lane's reading. It stays an open "Question for the tech lead" in the PR body. No new rule is invented.
+
+## Refusal in the PR body
+It is stated honestly.
+* It quotes the stop check's P-314 message word for word, with the five files it named, plus the size (P-756) and missing-`PIPE-` glossary (LR-090) notes.
+* It says the branch now holds only the proposal and asks the tech lead to apply it.
+* Nothing goes around the refusal: no tech lead file is changed on the branch.
+
+## Findings
+
+### 7. Nit: the PR body still describes round 1's diff in four places (claim mismatch, symptom of editing only the Review section)
+In `product/qa/reviews/claude-runtime-lead-gap-alarm.pr-body.md`:
+* **Line 11:** says the proposal "was built and tested at 184d97cf31". The diff carries the round-2 fixes, which were never at that commit.
+* **"What and why", Lead skill bullet:** quotes the round-1 line ("Hand over at ~70% … (founder's words; …)"), not the line in the diff.
+* **"What and why", lead-gap-test bullet:** still says "plus a dry run of the test gap against the real repository", and does not mention the new real-reader step.
+* **Done when:** "`lead-gap-test.yml` on this PR (GitHub runner) passes" cannot happen on this PR, which has no workflow file.
+
+**Fix:**
+* Line 11: "built at 184d97cf31, round-2 fixes tested locally at 1ba538f53 (24 PASS)".
+* Lead skill bullet: quote the new line.
+* lead-gap-test bullet: name the second dry run.
+* Done when: say the test runs on the PR that applies the diff.
+
+## Verdict
+No open Important. Round 1's three Importants are fixed in the proposed diff, and the fixes add no new Important. This is a risky change (CI workflows, REVIEW.md §5), and each Important is resolved by a fix, as listed above. Nits 4 and 7 are left to the builder or the tech lead and do not block.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+Reviewer: Approve 1ba538f533b3754de09bebbeeff66397b2140696
