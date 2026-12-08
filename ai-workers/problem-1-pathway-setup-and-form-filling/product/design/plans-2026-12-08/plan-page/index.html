@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>8 Dec plan and scorecard</title>
+<meta name="claude:search" content="A one-page plan and due-diligence scorecard for a B2B immigration practice product: an industry-framework landscape, a 14-dimension readiness scorecard with targets, research turned into rows, an honest forecast, and a 6, 12 and 24-hour plan with approvals. Reads like an audit report: figures first, then tables.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: audit report for a founder and an investor; plain, exact, no hype.
+   IDEA: a due-diligence scorecard as an auditor would hand it over.
+   PICTURE: the 14-dimension score bars (now vs 24 h target vs series-A bar) at the top.
+   COLOUR and TYPE: white, ink #101418, slate, one warm yellow slab behind the key figure; Manrope.
+   LAYOUT: figure first, finding beneath, then tables by section with a link row. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mut:light-dark(#4a5560,#a7b0ba);--line:light-dark(#dfe3e8,#2a313a);--soft:light-dark(#f4f6f8,#171c22);--y:#ffd84a;--now:light-dark(#3d4a57,#9fb0c2);--tgt:light-dark(#101418,#eef1f4);--red:light-dark(#b3261e,#ff8a80);--ok:light-dark(#1e6b3a,#7fd39b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.4vw,46px);line-height:1.05;margin:0 0 10px;text-wrap:balance;font-weight:800}
+h2{font-size:26px;line-height:1.15;margin:0 0 6px;font-weight:800}
+h3{font-size:17px;margin:22px 0 6px}
+p{max-width:72ch;margin:0 0 12px}
+.mut{color:var(--mut);font-size:14px}
+.scroll{overflow-x:auto;display:flex;gap:18px;padding:12px max(5vw,16px);border-block:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+.scroll a{flex:none;color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
+.scroll a:hover,.scroll a:focus-visible{text-decoration:underline}
+html{scroll-padding-top:60px}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start}
+.key{background:var(--y);color:#101418;padding:18px 20px;border-radius:4px}
+.key b{display:block;font-size:clamp(34px,5vw,52px);line-height:1;font-weight:800}
+.key span{font-size:15px}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.figs div{background:var(--soft);padding:12px;border-radius:4px}
+.figs b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.figs span{font-size:13px;color:var(--mut)}
+.bars{display:grid;gap:7px}
+.bar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 5.2em;gap:10px;align-items:center;font-size:14px}
+.track{position:relative;height:16px;background:var(--soft);border-radius:3px}
+.track i{position:absolute;inset:0 auto 0 0;border-radius:3px}
+.track .t{background:transparent;border:2px solid var(--tgt)}
+.track .n{background:var(--now);top:3px;bottom:3px;left:3px}
+.track .a{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--red)}
+.bar em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mut);margin-top:8px}
+.legend i{display:inline-block;width:14px;height:10px;margin-right:5px;vertical-align:middle}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin:8px 0 16px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:700;background:var(--soft)}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:10px;background:var(--soft);white-space:nowrap}
+.tag.r{color:var(--red)}.tag.g{color:var(--ok)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{border:1px solid var(--line);border-radius:4px;padding:14px 16px}
+.card h3{margin-top:0}
+ul{margin:0 0 10px;padding-left:20px}li{margin:3px 0}
+a{color:inherit}
+@media(max-width:860px){.hero,.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.figs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.bar{grid-template-columns:minmax(0,8em) minmax(0,1fr) 4.6em;font-size:13px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+<p class="mut">Founder desk 7 · written 04:4x IST, Tue 8 Dec 2026 · clock from the Mac · sources: the 7 Dec due-diligence audits, 15 research items, GitHub measured 04:30 IST, official framework pages read 8 Dec</p>
+<h1>Not a toy, not yet production: 110 today is unlikely, a credible baseline by 05:00 IST 9 Dec is reachable</h1>
+<div class="hero">
+<div>
+<div class="key"><b>~5.5 / 10</b><span>overall due-diligence score now (desk estimate over 14 industry dimensions; 7 Dec audits: engineering 6, product 5.5). Target in 24 h: <strong>7</strong> on 10 of 14 dimensions, using free, standard tools only.</span></div>
+<div class="figs">
+<div><b>106/110</b><span>Release 1 Works (flat since 22:04 IST)</span></div>
+<div><b>3.3/h</b><span>merges last 12 h (was 7.1/h)</span></div>
+<div><b>23</b><span>research takeaways with no row yet</span></div>
+</div>
+<p class="mut" style="margin-top:12px">Honest call: Release 1 reaches <strong>108 by end of 8 Dec</strong>; 110 needs your two steps (production sign-up, passkey staging walk) and stops in failed merge batches. The production-look track (19 rows) is 2–3 days of work, not hours.</p>
+</div>
+<div>
+<div class="bars" id="bars"></div>
+<div class="legend"><span><i style="background:var(--now)"></i>now (estimate)</span><span><i style="border:2px solid var(--tgt)"></i>target in 24 h</span><span><i style="background:var(--red);width:2px"></i>Series-A bar (9)</span></div>
+</div>
+</div>
+</header>
+<nav class="scroll" aria-label="Sections">
+<a href="#asks">Your 12 asks</a><a href="#landscape">Landscape</a><a href="#scorecard">Scorecard</a><a href="#actions">Research to rows</a><a href="#speed">Speed</a><a href="#e2e">End-to-end plan</a><a href="#forecast">Forecast</a><a href="#plan">6/12/24 h plan</a><a href="#approvals">Your approvals</a><a href="#verdict">Verdict</a>
+</nav>
+
+<section class="band" id="asks">
+<h2>Your 12 asks: answer or owner</h2>
+<table class="stack"><thead><tr><th>#</th><th>Ask</th><th>Status</th><th>Owner</th></tr></thead><tbody id="asksT"></tbody></table>
+</section>
+
+<section class="band" id="landscape">
+<h2>The industry frameworks we score against, and nothing we invent</h2>
+<p>Each framework is the checklist; a standard tool is the evidence machine. Every "7/10" below can be produced with free, GitHub-native tools in days. Three things need weeks or money and go on a dated plan, not today: a SOC 2 Type I, an outside penetration test and a manual accessibility audit.</p>
+<table class="stack"><thead><tr><th>Framework</th><th>What it checks</th><th>Evidence in days</th><th>Proven tool</th><th>Over-engineering now</th></tr></thead><tbody id="fwT"></tbody></table>
+<p class="mut">Sources read 8 Dec: dora.dev/guides/dora-metrics; sre.google launch checklist; docs.aws.amazon.com SaaS Lens; w3.org/TR/WCAG22; github.com/OWASP/ASVS (5.0, May 2025); priv.gc.ca breach guidance; legisquebec P-39.1; madewithlove and TechCrunch due-diligence checklists. Unverified: 2025 DORA archetype list, ASVS 5.0 level wording, vendor and pentest prices. Legal points: Unconfirmed, no counsel.</p>
+</section>
+
+<section class="band" id="scorecard">
+<h2>Due-diligence scorecard: 14 dimensions, score now, target, and the rows that get there</h2>
+<p>Scores "now" are the desk's estimate from the 7 Dec audits moved only where a merged change answers a finding; they are not a new audit. A fresh independent re-score runs at the 05:00 IST 9 Dec baseline.</p>
+<table class="stack"><thead><tr><th>Dimension</th><th>Now</th><th>24 h</th><th>What an investor sees today</th><th>Rows that move it</th></tr></thead><tbody id="scT"></tbody></table>
+</section>
+
+<section class="band" id="actions">
+<h2>Research to action: 23 takeaways had no row; seven new rows cover them</h2>
+<p>From the 15 research items (1–8 Dec), every takeaway was matched to a row. Most are already rows (IR-1…15, PL-1…19, P-946 gates, QA-J2/J3). The 23 without one are bundled into seven proposed rows below, each using a standard tool. Proposed to Lead 57, who shapes, numbers and starts them.</p>
+<table class="stack"><thead><tr><th>Proposed row</th><th>Takeaways it closes</th><th>Standard tool</th><th>Size</th><th>Lane</th></tr></thead><tbody id="newT"></tbody></table>
+<h3>Founder decisions in the same list (can wait to 9 Dec)</h3>
+<ul id="decL"></ul>
+</section>
+
+<section class="band" id="speed">
+<h2>Speed: the slowdown is in building, then review; machines are fine</h2>
+<table class="stack"><thead><tr><th>Stage</th><th>Last 12 h</th><th>12 h before</th><th>Reading</th></tr></thead><tbody id="spT"></tbody></table>
+<p><strong>Fixes the Lead owns now:</strong> finish or close the 9 green drafts idle 13–30 h and the 4 red ready PRs idle 4–12 h (#5631, #5772, #5716, #5775); cancel the 29 orphan queued runs; keep 8–10 lanes building; one diff-only review pass per head. Measured by a read-only agent, 04:30 IST, about 45 GitHub calls.</p>
+</section>
+
+<section class="band" id="e2e">
+<h2>End-to-end plan, every track, by row (Lead 57, 05:3x IST)</h2>
+<p class="mut">Added by Founder desk 8 at 05:0x IST by the Mac clock (the Lead's labels run about 30 min ahead). ETAs are Lead estimates; "?" means not read yet.</p>
+<p>These ETAs are Lead estimates, not tool numbers. &quot;?&quot; means not checked this turn; the next check reads it. Baseline: tag main at 05:00 IST 9 Dec, then an independent re-score.</p>
+<h3>Release 1 (106/110 Works)</h3>
+<table class="stack"><thead><tr><th>Row</th><th>Owner lane</th><th>State</th><th>ETA IST</th><th>Blocks</th></tr></thead><tbody><tr><td><strong>R1.3 walls between firms</strong></td><td>R1.3 build …iwCSCn (83% context)</td><td>CS-W4 part 3b building</td><td>qa re-walk 14:00-17:00</td><td>the lane must be replaced by a fresh one before the walls re-walk (desk 7 starts it)</td></tr><tr><td><strong>R1.5 passkeys</strong></td><td><a href="https://github.com/expat-ready/xpatready/pull/5842">#5842</a> (in queue) → L-4bp5 PR 2 → lane staging proof (P-948 virtual authenticator)</td><td>PR 1 in the queue</td><td>PR 2 ~11:00; proof ~13:00</td><td><a href="https://github.com/expat-ready/xpatready/pull/5842">#5842</a> merging; L-4bp5 not started yet</td></tr><tr><td><strong>R1.52 email filing</strong></td><td><a href="https://github.com/expat-ready/xpatready/pull/5715">#5715</a> (in queue), <a href="https://github.com/expat-ready/xpatready/pull/5716">#5716</a> (part re-run), <a href="https://github.com/expat-ready/xpatready/pull/5692">#5692</a> (CI running), <a href="https://github.com/expat-ready/xpatready/pull/5775">#5775</a> (L-11u-2 fixing) → L-11u panel → qa walk</td><td>4 PRs in flight</td><td>merges ~09:00-11:00; qa ~14:00</td><td><a href="https://github.com/expat-ready/xpatready/pull/5775">#5775</a>&#x27;s 3 failures; <a href="https://github.com/expat-ready/xpatready/pull/5715">#5715</a> lane at 90% context</td></tr><tr><td><strong>R1.1 production sender</strong></td><td><a href="https://github.com/expat-ready/xpatready/pull/5684">#5684</a> SES-SENDER (draft, conflicts with main) → staging deploy → founder sign-up</td><td>draft</td><td><a href="https://github.com/expat-ready/xpatready/pull/5684">#5684</a> ~10:00 if its lane resumes now; sign-up ~11:00</td><td>lane [2bb593] idle: needs &quot;continue: merge main&quot;; founder steps 2-4 (password, TOTP, AWS secret)</td></tr></tbody></table>
+<h3>Second track: IR (investor-ready)</h3>
+<table class="stack"><thead><tr><th>Row</th><th>Owner</th><th>State</th><th>ETA</th><th>Blocks</th></tr></thead><tbody><tr><td><strong>IR-1 demo-recording mode</strong></td><td>L-IR1 …cnLy</td><td>building</td><td>12:00</td><td>—</td></tr><tr><td><strong>IR-2b realistic names</strong></td><td>L-IR2b …Fmm19Q</td><td>building</td><td>12:00</td><td>coordinate with PL-2</td></tr><tr><td><strong>IR-3 firm header</strong></td><td><a href="https://github.com/expat-ready/xpatready/pull/5772">#5772</a>, IR-3 …LtTD9</td><td>pushing 26e6eae040 on the founder&#x27;s yes</td><td>09:00</td><td>its re-run + exact-head Approve</td></tr><tr><td><strong>IR-7 licence</strong></td><td><a href="https://github.com/expat-ready/xpatready/pull/5736">#5736</a> records draft</td><td>?</td><td>?</td><td>read at the next check</td></tr><tr><td><strong>IR-8 trust page</strong></td><td><a href="https://github.com/expat-ready/xpatready/pull/5631">#5631</a>, …YxcL5oF</td><td>merging main + IR-9 word fix</td><td>10:00</td><td>round-3 review</td></tr><tr><td><strong>IR-10 one status per form</strong></td><td><a href="https://github.com/expat-ready/xpatready/pull/5852">#5852</a> (Approve posted 05:2x)</td><td>ready-opener → queue</td><td>08:00</td><td>green checks</td></tr><tr><td><strong>IR-12 front door</strong></td><td><a href="https://github.com/expat-ready/xpatready/pull/5855">#5855</a>, …N8bJRr</td><td>draft</td><td>12:00</td><td>waits for IR-1&#x27;s App.tsx lines</td></tr><tr><td><strong>IR-14 module cards</strong></td><td><a href="https://github.com/expat-ready/xpatready/pull/5635">#5635</a> draft</td><td>idle</td><td>?</td><td>finish or close (idle-drafts sweep)</td></tr><tr><td><strong>IR-15 confirm dialog</strong></td><td><a href="https://github.com/expat-ready/xpatready/pull/5775">#5775</a>, L-11u-2 …nA65Hd</td><td>fixing (types green locally)</td><td>10:00</td><td>PF-113 B3, j_20, re-review</td></tr><tr><td><strong>IR-4, IR-5, IR-11</strong></td><td>?</td><td>?</td><td>?</td><td>read at the next check</td></tr><tr><td><strong>IR-2a/2c/2d, IR-6, IR-9, IR-13</strong></td><td>merged</td><td>done</td><td>—</td><td>—</td></tr></tbody></table>
+<h3>Third track: PL (production look)</h3>
+<table class="stack"><thead><tr><th>Row</th><th>Owner</th><th>State</th><th>ETA</th><th>Blocks</th></tr></thead><tbody><tr><td><strong>PL-1 case page under 2 s</strong></td><td>L-PL1 …Wytf (78%)</td><td>building</td><td>13:00</td><td>—</td></tr><tr><td><strong>PL-2 golden demo copy</strong></td><td>L-PL2 …ZuAd</td><td>building</td><td>12:00</td><td>IR-2b seed</td></tr><tr><td><strong>PL-3 pricing proof</strong></td><td><a href="https://github.com/expat-ready/xpatready/pull/5856">#5856</a> (Lead read + Approve 05:3x)</td><td>ready-opener → queue</td><td>08:00</td><td>green checks</td></tr><tr><td><strong>PL-15 one name, PL-18 Home today</strong></td><td>not started</td><td>shaped</td><td>15:00</td><td>a free lane (desk 7 starts)</td></tr><tr><td><strong>PL-4, PL-8</strong></td><td>after R1.1</td><td>waiting</td><td>9 Dec</td><td>R1.1</td></tr><tr><td><strong>PL-5</strong></td><td>after IR-8</td><td>waiting</td><td>9 Dec</td><td><a href="https://github.com/expat-ready/xpatready/pull/5631">#5631</a></td></tr><tr><td><strong>PL-6</strong></td><td>after IR-1 + PL-2</td><td>waiting</td><td>9 Dec</td><td>—</td></tr><tr><td><strong>PL-7, PL-9..PL-14, PL-16, PL-17, PL-19</strong></td><td>not started</td><td>shaped</td><td>9-10 Dec</td><td>lanes</td></tr></tbody></table>
+<h3>Fourth track: DD (due diligence, P-947)</h3>
+<table class="stack"><thead><tr><th>Row</th><th>Owner</th><th>State</th><th>ETA</th><th>Blocks</th></tr></thead><tbody><tr><td><strong>DD-4 data-room pack</strong></td><td>…tyCym36K</td><td>working</td><td>16:00</td><td>—</td></tr><tr><td><strong>DD-1 security evidence</strong></td><td>not started</td><td>shaped</td><td>9 Dec</td><td>after L-PIPE8 P7-P10</td></tr><tr><td><strong>DD-2 standard ci + OpenAPI</strong></td><td>not started</td><td>shaped</td><td>9 Dec</td><td>after DD-1</td></tr><tr><td><strong>DD-3 production image</strong></td><td>not started</td><td>shaped</td><td>with R1.1</td><td><a href="https://github.com/expat-ready/xpatready/pull/5684">#5684</a></td></tr><tr><td><strong>DD-5 load + restore</strong></td><td>not started</td><td>shaped</td><td>9 Dec</td><td>staging</td></tr><tr><td><strong>DD-6 pipeline trims</strong></td><td>not started</td><td>shaped</td><td>9 Dec</td><td>after L-PIPE8</td></tr><tr><td><strong>DD-7 after-R1 gaps</strong></td><td>not started</td><td>to shape</td><td>after 110</td><td>—</td></tr></tbody></table>
+<h3>Pipeline: L-PIPE8 P1-P10 (…SmJTXrn2, head 1f2e373)</h3>
+<p>P1-P6 under review; P7-P10 typed. It is blocked on two things: the app&#x27;s &quot;use your computers&quot; card (the founder&#x27;s; recommend Deny) and the P-314 binding clash (ruled in P-948: drop the BACKLOG edit, continue unbound). It needs a fresh lane for P7-P10 if context runs out. The founder merges. ETA P1-P6 ~10:00, P7-P10 ~18:00.</p>
+<h3>qa per row and production</h3>
+<ul><li>qa: one qa lane per Partial row (R1.3, R1.5, R1.52, R1.1) once its build merges. R1.105 qa proof was asked of [073289] at 04:3x.</li><li>Production deploy: after R1.1 and the founder&#x27;s sign-up. The production order is the founder&#x27;s (P-938).</li><li>Baseline 05:00 IST 9 Dec: tag main, then an independent re-score on the 14-dimension scorecard (target 7 on 10 of 14).</li></ul>
+</section>
+
+<section class="band" id="forecast">
+<h2>Forecast: what lands when (IST)</h2>
+<table class="stack"><thead><tr><th>Item</th><th>What is left</th><th>Likely</th><th>Risk</th></tr></thead><tbody id="fcT"></tbody></table>
+</section>
+
+<section class="band" id="plan">
+<h2>The next 6, 12 and 24 hours</h2>
+<div class="cols" id="planC"></div>
+<h3>Lanes, standbys, automation</h3>
+<ul>
+<li><strong>Building target:</strong> 8–10 lanes at once (WIP cap), plus one qa lane per Partial row. Today about 7 build lanes started 04:1x–04:5x; the Lead fills free slots from the order above.</li>
+<li><strong>Standbys at all times:</strong> Lead 57 is current (since 04:0x), a Lead 58 standby starts when Lead 57 reaches about 60% context; desk 5 checks, desk 6 standby, desk 7 is your chat.</li>
+<li><strong>Automation:</strong> the app lists no scheduled tasks; the Enforcer last ran about 11:37 IST 7 Dec. It needs your yes to come back (asked separately).</li>
+<li><strong>Account:</strong> weekly use 45%, resets Thu 10 Dec 14:30 IST. At 04:12 IST three agents were refused with "payment past due" and the plan label changed Ultra → Max; work resumed at 04:30.</li>
+</ul>
+</section>
+
+<section class="band" id="approvals">
+<h2>Your approvals, in one batch</h2>
+<table class="stack"><thead><tr><th>#</th><th>What</th><th>Why only you</th><th>When</th></tr></thead><tbody id="apT"></tbody></table>
+</section>
+
+<section class="band" id="verdict">
+<h2>How I feel about the product</h2>
+<p><strong>It is a real product with a prototype's packaging and an unproven operation.</strong> The firm side is deep: 106 of 110 capabilities proven by walks, IRCC values cited from official pages, row-level security forced on most tables, and a test suite larger than most seed companies have. That is rare and worth money.</p>
+<p>What an investor's engineer will hit in the first hour: it is not in production; the case side still trusts a simulated person header; the case page takes 10.4 s; the code lives under a folder called <code>prototype</code>; and process records outweigh code. None of these is hard, all are visible.</p>
+<p><strong>What else to take care of:</strong> (1) one real firm on production as a pilot beats any amount of polish; (2) counsel on terms, privacy and the processor agreement, and IP assignment including AI-tool terms; (3) the account: a lapsed or past-due payment stopped work twice (3 Dec night, 04:12 today); (4) bus factor: investors will ask who runs this if the agent setup stops; (5) cost per merged row, so the agent machine has unit economics too.</p>
+</section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PR=n=>`<a href="https://github.com/expat-ready/xpatready/pull/${n}">#${n}</a>`;
+const row=a=>'<tr>'+a.map(x=>`<td>${x}</td>`).join('')+'</tr>';
+const SC=[
+["Architecture and scale",5.5,7,"Two architectures; case side trusts a simulated person header (QA-622); no load test","IJ-1..3 identity join (start); DD-5 load test at 10x"],
+["Security and tenant isolation",6,7,"RLS forced on 184/287 tables; QA-897 W4 gap open; lint and audit checks report-only","R1.3 CS-W4 3b; P-946 gates P7-P8; DD-1 secret scan, ZAP, headers"],
+["Code quality and tests",6.5,7,"1,145 suites, strict TypeScript; no npm test, no coverage figure, 53/74 journeys skip the unhappy day","DD-2 npm test + coverage; QA-J3 unhappy days"],
+["Delivery (DORA)",7,7.5,"~80 merges/day baseline, 3 h lead time; 25% of merge batches failed in 12 h","L-PIPE8 P1-P6; DORA snapshot refresh"],
+["Reliability and operations",4,6.5,"Staging green, production not deployed; no restore drill log, no uptime probe, no on-call","R1.1; DD-4 readiness page; DD-5 restore drill; PL-8 status"],
+["Data protection and privacy",5,7,"Canada region on staging, terms and privacy merged; no data map, impact assessment or breach register","DD-4 privacy pack (Unconfirmed: no counsel)"],
+["Compliance readiness (SOC 2)",3,5,"No policy set or criteria gap list","DD-4 SOC 2 gap list; tool choice is yours"],
+["Accessibility (WCAG 2.2 AA)",6,7,"axe in 346 tests; no conformance statement; 2.2-specific checks unverified","PL-11"],
+["Product polish and UX",5.5,7,"Round-2 journey 6.1; case page 10.4 s; stand-in sign-in card; prototype words","IR-1, 2b, 3, 7, 12, 15; PL-1, 2, 15, 18"],
+["Documentation and onboarding",5,7,"Root README merged; no API reference for 965 routes; stale readiness checklist","DD-2 OpenAPI; DD-4 checklist refresh"],
+["IP, licences, open source",5,7,"Not audited yet: no SBOM or licence report","DD-4 SBOM + licence scan; your IP assignment"],
+["Team, process, bus factor",4,5,"One founder plus agents; everything in the repo, but Lead and desk hand-overs every few hours","Private records repo; hand-over test"],
+["Infrastructure cost",4,6,"Staging cap US$25/week; no cost per firm","DD-4 cost per firm estimate"],
+["AI-specific risk",6,7,"Independent reviewer gate and Claude Approvals; live AI off; no AI-change failure measure","DORA snapshot split by AI; AI use policy"]
+];
+document.getElementById('bars').innerHTML=SC.map(s=>`<div class="bar"><span>${esc(s[0])}</span><div class="track" role="img" aria-label="${esc(s[0])}: now ${s[1]}, target ${s[2]}"><i class="t" style="width:${s[2]*10}%"></i><i class="n" style="width:calc(${s[1]*10}% - 6px)"></i><b class="a" style="left:90%"></b></div><em>${s[1]} → ${s[2]}</em></div>`).join('');
+document.getElementById('scT').innerHTML=SC.map(s=>row([`<strong>${esc(s[0])}</strong>`,`<span class="tag">${s[1]}</span>`,`<span class="tag g">${s[2]}</span>`,esc(s[3]),esc(s[4])])).join('');
+const FW=[
+["DORA","Lead time, deploy frequency, failed-deploy recovery, change fail rate, rework rate","30–90-day snapshot from GitHub","GitHub API script (cto-review skill)","Per-person metrics, a metrics platform"],
+["SPACE","Satisfaction, performance, activity, collaboration, flow","Map existing metrics; never report PR counts alone","Same script","Surveys"],
+["Google SRE PRR","Architecture, capacity, failover and restore, monitoring, security, rollout, 10x headroom","One-page review, SLOs for 3 journeys, a restore drill log, a rollback note","k6, managed Postgres restore, Sentry or OpenTelemetry, uptime probe","Multi-region, chaos testing"],
+["AWS SaaS Lens","Tenant isolation at every layer, identity bound to tenant, onboarding, per-tenant metrics and cost","Cross-tenant denial suite in CI; one-command firm onboarding","Postgres RLS tests, NestJS throttler","Database per firm"],
+["SOC 2 (TSC)","Access, change management, vulnerabilities, logging, incidents, vendors, backup","Policy set, risk register, gap list with an audit date","Spreadsheet now; Vanta or Drata later","Type II before revenue"],
+["WCAG 2.2 AA","Contrast, keyboard, focus, labels, 24 px targets, accessible sign-in","axe in CI on every screen, keyboard pass, conformance statement","@axe-core/playwright, Lighthouse CI","AAA, paid audit now"],
+["OWASP ASVS 5.0 L2","Auth, sessions, object-level access, crypto, uploads, API, logging","L2 sheet marked met/partial; scans green","CodeQL, ZAP baseline, gitleaks, Dependabot, OpenSSF Scorecard","Full L3, bug bounty"],
+["Technical due diligence","Team and key person, process, code health, security, IP and licences, roadmap fit, cost","A data-room folder: C4 diagram, readiness page, DORA, coverage, SBOM, IP, cost per firm","GitHub SBOM export, licence scan, Structurizr","Custom dashboards"],
+["PIPEDA and Quebec Law 25","Consent, safeguards, breach record 24 months, impact assessment, person in charge, portability","Data map, impact assessment, processor agreement template, breach register, export and delete tested","Markdown templates","Consent platform, DPO hire"]
+];
+document.getElementById('fwT').innerHTML=FW.map(f=>row([`<strong>${esc(f[0])}</strong>`,...f.slice(1).map(esc)])).join('');
+const NEW=[
+["DD-1 Security evidence","Secret scan, web scan, security headers (CSP, frame options), read the 84 raw SQL calls","gitleaks, ZAP baseline, helmet, OpenSSF Scorecard","M","pipeline lane after P7–P10; runtime for headers"],
+["DD-2 Standard scripts and API reference","npm test/lint/typecheck, coverage % in CI, OpenAPI from existing zod contracts","Vitest coverage, zod-to-openapi","M","tooling lane"],
+["DD-3 Production image","Compiled build, no dev dependencies or tsx, no tests in the image","Multi-stage Docker build","M","deploy lane with R1.1"],
+["DD-4 Readiness and data-room pack (docs only)","Readiness page (PRR), refresh MVP checklist and PRODUCT §1, C4 diagram, SBOM and licences, DORA snapshot, data map, impact assessment, processor template, breach register, SOC 2 gap list, cost per firm","GitHub SBOM export, license-checker, Structurizr, templates","M","one docs lane today"],
+["DD-5 Load and restore proof","k6 at 10x firms on staging; timestamped restore drill","k6, RDS point-in-time restore","M","deploy lane"],
+["DD-6 Pipeline trims","Process self-tests take 359 s of a 587 s job; chained PRs","Mergify Depends-On; suite selection","S","pipeline lane"],
+["DD-7 After-R1 product gaps","Staff forgot-password, staff phone menu, report charts, one client door","Existing components","L","after Release 1"]
+];
+document.getElementById('newT').innerHTML=NEW.map(n=>row([`<strong>${esc(n[0])}</strong>`,esc(n[1]),esc(n[2]),`<span class="tag">${n[3]}</span>`,esc(n[4])])).join('');
+document.getElementById('decL').innerHTML=["Move the app out of the prototype folder and rename the repository (Track C1 stage 6): needs a quiet window and your merge.","One live AI moment in the demo, or keep the replay panel: any live switch needs your Go.","One domain (.com or .ca) and the brand kit.","Outside bookings: penetration test, counsel read, a SOC 2 tool. Best dated for after the first pilot firm."].map(x=>`<li>${esc(x)}</li>`).join('');
+const SP=[["Merges per hour","3.3 (40)","7.1 (85)","Halved; about 2/h since 21:30"],["App-code merges","23","40","Building is the limit"],["Build PRs opened","10","38","4 of the 10 in the last hour"],["Open to merge, app code (median)","7.3 h","3.4 h","Review rounds about 1.9 h per PR"],["Merge batches failed","15 of 64 (25%)","about 50% overnight","L-PIPE8 P1–P6 fixes the known causes"],["New backlog rows","PL-1..19 (at 03:47)","about 25","Nothing shaped for about 11 h"],["Machines","CI 4 min, suites 2.4 min","—","Not the limit; 29 orphan runs to cancel"]];
+document.getElementById('spT').innerHTML=SP.map(s=>row([`<strong>${esc(s[0])}</strong>`,`<span class="n">${esc(s[1])}</span>`,esc(s[2]),esc(s[3])])).join('');
+const FC=[
+["R1.3 Walls between firms","CS-W4 part 3b, then a qa re-walk","8 Dec 14:00–17:00","Medium"],
+["R1.52 Mailbox, WhatsApp",PR(5715)+", "+PR(5716)+", "+PR(5692)+", "+PR(5775)+", then the panel and a qa walk","8 Dec night","High: four PRs, two idle for hours"],
+["R1.5 Staff sign-in, passkeys",PR(5842)+" → PR 2 → your staging walk","8 Dec evening if you walk it","High: needs you"],
+["R1.1 Hosting in Canada",PR(5684)+" sender fix → your production sign-up","8 Dec after ~10:00","High: needs you"],
+["Second track IR (15 rows)","9 merged, 6 in review, 4 building since 04:1x","Most by 9 Dec noon","Medium"],
+["Production-look PL (19 rows)","PL-1, 2, 3 building; 16 not started; French and WCAG are large","PL-1..3 today; the rest 9–10 Dec","Medium"],
+["Seven new DD rows","Proposed now; docs pack and scans are fast","DD-1, 4, 6 by 9 Dec 05:00; rest 9 Dec","Low to medium"],
+["Baseline","Tag main, re-score the 14 dimensions independently, list what is open","9 Dec 05:00 IST","Low"]
+];
+document.getElementById('fcT').innerHTML=FC.map(f=>row([`<strong>${esc(f[0])}</strong>`,f[1],esc(f[2]),esc(f[3])])).join('');
+const PL=[
+["Next 6 h (to ~10:45)",["Lead 57: unstick "+PR(5631)+", "+PR(5772)+", "+PR(5716)+", "+PR(5775)+", "+PR(5842)+", "+PR(5715)+", "+PR(5692),"Lead 57: cancel 29 orphan runs; clear or close the 9 idle green drafts","Start: CS-W4 3b (R1.3), DD-4 docs pack, DD-1 scans","Pipeline lane: P1–P6, then your four gates P7–P10","You: merge "+PR(5853)+", say yes to the Enforcer, fix billing if flagged","Target: Works 107; 3 IR rows merged"]],
+["Next 12 h (to ~16:45)",["R1.3 re-walk → Works 108","R1.52 PRs merge, panel built; R1.5 PR 2 built","PL-1 (case page under 2 s), PL-2, PL-3 merge; IR-3, IR-9 part 2, IR-15 merge","Start DD-2, DD-5, PL-15, PL-18 as slots free","You: production sign-up after "+PR(5684)+"; passkey staging walk"]],
+["Next 24 h (to ~05:00, 9 Dec)",["R1.52 qa walk → 109; R1.5 → 110 if walked","IR-1, IR-2b, IR-10, IR-12 merge","DD-1, DD-4, DD-6 merged: scans green, data-room pack","05:00 baseline: tag main, independent 14-dimension re-score, open list","Standby Lead 58 ready; Enforcer running every 15 min"]]
+];
+document.getElementById('planC').innerHTML=PL.map(p=>`<div class="card"><h3>${esc(p[0])}</h3><ul>${p[1].map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('');
+const AP=[
+["1","Merge "+PR(5853)+" (lead-sync never freezes your chat): open it, press <em>Merge pull request</em>","It changes Claude Code's own hook settings; never done for you","Now"],
+["2","Yes to re-create the Enforcer schedule","Scheduled tasks need your yes","Now (asked in chat)"],
+["3","Check billing at claude.ai/settings/billing","Three agents were refused with \"payment past due\" at 04:12","Now"],
+["4","Sign Claude in Chrome in (or restart the app's browser) so desks can type into cloud lanes","Sign-in is yours","Now"],
+["5","Production sign-up for R1.1 after "+PR(5684),"Accounts, passwords and codes are yours","~10:00"],
+["6","Passkey staging walk for R1.5","The proof list stays for your walk","Evening"],
+["7","Merge the pipeline lane PR when it opens (P1–P10)","Pipeline and policy files","When it opens"],
+["8","Decisions: folder move, live AI moment, domain, outside bookings","Business choices","By 9 Dec"]
+];
+document.getElementById('apT').innerHTML=AP.map(a=>row([`<span class="tag">${a[0]}</span>`,a[1],esc(a[2]),esc(a[3])])).join('');
+const AS=[
+["1","“Yes all four” gates","Recorded as P-946 (on the Lead branch, out when "+PR(5854)+" merges); sent to the pipeline lane after P1–P6, not yet typed in its box (no browser)","Lead 57"],
+["2","Merge the leads and checks",PR(5853)+" is your click (approval 1)","You"],
+["3","Research to action, landscape first","This page: landscape, 23 takeaways, 7 proposed rows","Desk 7 → Lead 57"],
+["4","Due-diligence scorecard","This page: 14 dimensions with targets","Desk 7; re-score 9 Dec 05:00"],
+["5","Honest forecast","108 today; 110 needs your two steps","Desk 7"],
+["6","Speed","Measured: building and review are the limits","Lead 57"],
+["7","Automation gone","Confirmed: no scheduled tasks; Enforcer back on your yes","You, then desk 7"],
+["8","Standbys and approvals","Plan and approval list above","Lead 57 and desk 5"],
+["9","Clean up","Sessions to archive listed in chat; disk 31 GB free; stashes after "+PR(5853),"Desk 7 on your yes"],
+["10","Flow Check refresh and its cost","Refreshed with this page; token cost reported in chat","Desk 7"],
+["11","\"Coding signs in the print\"","Asked you where you see them","You"],
+["12","How I feel about the product","Verdict at the end","Desk 7"]
+];
+document.getElementById('asksT').innerHTML=AS.map(a=>row([`<span class="tag">${a[0]}</span>`,`<strong>${esc(a[1])}</strong>`,a[2],esc(a[3])])).join('');
+}
+</script>
+</body>
+</html>
