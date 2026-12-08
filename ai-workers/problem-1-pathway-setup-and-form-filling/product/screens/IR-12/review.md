@@ -116,3 +116,34 @@ Unchanged from round 1 except D1 requirement fit: Met (I1 fixed); D11 feedback a
 A crash on the real portal activation page (no failing switch there; the probe is of `referenceOf` itself); the other suites the builder re-ran (not re-run here; the builder's numbers stand).
 
 Reviewer: Block d1f6b97da34366fbea92d68e6c0a1ce7dc42a866
+
+## Build review round 3, fresh reviewer, whole head a4b018223582d8fb333815e5f6433393d43496f7
+
+**0 Important, 2 Nit, 1 Pre-existing.** Verdict: **Ship** (Approve). Not a risky PR (no money, permissions, schema, CI or merge rules). Journey score (reviewer role, the one score for this check): **9.5/10, pass** (`journey-test-reviewer-fresh-2026-12-08.md`).
+
+Read (own view first, earlier rounds after): concept round 2, Lead 52 Q1-Q3, Lead 56 / P-942, the PR body, the whole `git diff b46c0adbe3...a4b0182235 -- prototype` (50 files). Ran: `check_ir12_root_links` 27/27, `check_ir12_claims` 9/9, `check_bk3_frame` 156/156, web `tsc --noEmit` exit 0, `graph.mjs --check` G1/G2/G4/G5 0; isolated copy `screens_ir12f` on :4442 (stopped after): `check_ir12_front_door_browser` 55/55; my own walk at 1440 px (and 1024 px dark).
+
+### Checked and holding
+* **BR-1** (`front-door/root.ts:8-14`) in the concept's order; walk: fresh `/` → landing; Start free trial → `/sign-up` ("Start your free trial"); Back → `/`; Sign in → `/home` ("Sign in to your firm"); Configuration author at `/` → `/content` (Immigration programs).
+* **BR-2** `claims.ts` matches §5 word for word; all 15 rows Works; both "Unconfirmed: no counsel" lines shown. **BR-3** no `/api/` call on the landing (the check's watch sees Content's). One filled button in view (BIC-11, one filled button per view).
+* **BR-4** `CONTENT_ADDRESS` (`App.tsx:62`) covers every Shell inner route (`/content`, `/start`, `/review…`, `/structure`, `/c/…`, `/library/…`, `/release`, `/releases`, `/ai…`, `/activity`); no root link meaning Content left in `web/src` (wider grep: `"/"`, `/?`, `location.*`, `?? "/"`); `api/src` has no redirect or mail link to the root.
+* **BR-6** `/no-such-page` signed out (address, sentence, Go to the home page + Sign in, footer) and signed in ("Go to your home"); `/content/whatever` inside Content with "Back to Immigration programs". `/cases/nope` matches `/cases/:id`, so it is the case page's own "This case could not be opened" (not an unknown address; unchanged, correct).
+* **BR-7** `/_throw` signed out and as the author: the card, Reload (stays on the error, as a throw should), the way home (→ landing / → `/content`), reference with no stack; axe clean in the check.
+* **Rounds 1-2 all closed:** round-2 I1 (the check now marks the input element itself, `check_ir12_front_door_browser.ts:147,157`) and I2 (`TOKEN_ADDRESSES` covers portal activation and the web form; a scan fails on any new `:token` route, `check_ir12_root_links.ts:44-48`) fixed; Nit (APP_NAME) fixed. Breaker items as answered in the PR body; m6 and Nit 3 reasons stand.
+* Scope kept (Lead 56): no `main.tsx`, `api/**`, `prisma/**`; App.tsx's pill and footer lines and `frame.tsx` 89+ untouched; `workspace.tsx`'s `PUBLIC` line untouched.
+
+### Nit
+1. **`/_throw` treats a refused person as "not local"** (class: environment gate mixed with authorisation; arises from the m5 fix). `App.tsx:74` throws only when `/api/demo/status` answers `ok`, but that route answers 403 to case people (probe: actor `user-O` → 403), so on a local copy a Case officer (or a signed-out browser that once opened `/cases/…`, which picks the Case officer) gets the not-found page at `/_throw`. Scaffolding only, fails safe. Fix: local = `status !== 404 && status < 500` (useDemoOn's rule plus m5), with a 403 line in the check.
+2. **The pages module card still lists `/` as Programs' route** (class: doc drift). `web/src/pages/MODULE.md:10` "routes in `App.tsx`: `/`, `/start`, …". Fix: `/content` (and `/` is the front door, `modules/front-door`).
+
+### Pre-existing
+1. **Opening any `/cases/…` link with no person chosen silently makes the browser the Case officer** (`xr-actor` = `user-O` after `/cases/nope`), so afterwards that browser's `/` goes to `/cases`, never the landing (BR-1 (4) applied faithfully). BK-4a's case-area default, not this diff; for IJ-6 / FD-3's sign-in rework.
+* Round 1's Pre-existing 1 (the error page replaces the whole frame, strip included) still stands (screenshot throw-content: no header, no strip).
+
+### Scores (D1-D20; BIC-01-BIC-20 N/A, not case-side, concept §4c)
+D1 requirement fit Met (every BR walked or checked). D2 data N/A. D3 reuse Met (one body, one claims file, one helper). D4 rule integrity N/A. D5 stability and recovery Met (Reload, Back, kept tabs). D6 freshness N/A. D7 AI trust N/A. D8 orientation Met (no crumb at `/`, "No such page" line). D9 flow Met. D10 language Met (plain, sentence case, ExpatReady one word). D11 feedback and state Met (titles restored). D12 accessibility Met (axe A/AA on three pages, keyboard order Pricing → Sign in → Start free trial → hero). D13 responsive Met (400/1024/1440, no sideways scroll). D14 speed Met (landing settled in 0.9 s incl. network idle). D15 visual Partly (header "ExpatReady | ExpatReady" over an empty where-bar, round-1 Nit 3, IR-3's). D16 testability Met (each BR a pass and a fail line; mutation run). D17, D20 simulated only. D18 security Met (no token or query in the reference). D19 scope Met.
+
+### Could not check
+A real screen reader; the builder's 22 other suites (not re-run; its numbers stand); a real production copy's `/_throw` (stood in by the check's 404 and 502 lines); an intended user's unaided walk (D17, D20 with the founder).
+
+Reviewer: Approve a4b018223582d8fb333815e5f6433393d43496f7

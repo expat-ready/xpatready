@@ -72,7 +72,12 @@ Review and break (Opus, fresh contexts; `screens/IR-12/review.md`, `screens/IR-1
   * Nit: the error page uses `APP_NAME`.
   * After the fixes: `check_ir12_front_door_browser.ts` 55/55, `check_ir12_root_links.ts` 27/27, claims 9/9, web tsc exit 0.
 
-Review round 3: a fresh reviewer's whole-head review (REVIEW.md §6, after two rounds), on the exact head.
+* Round 3 (a fresh reviewer, whole head) on a4b01822: **Approve**, 0 Important, 2 Nit, 1 Pre-existing (journey score 9.5/10; `check_ir12_front_door_browser.ts` 55/55 on its own copy; root links 27/27, claims 9/9, bk3 frame 156/156, tsc exit 0). Nits left open: (1) on a local copy `/_throw` shows not-found to a case person, because the demo status answers them 403 (fix: local when the status is below 500 and not 404, plus a 403 line); (2) `web/src/pages/MODULE.md:10` still names `/` for Programs (should be `/content`). Pre-existing: opening a `/cases/…` link with no person chosen makes the browser the Case officer (BK-4a), so its `/` then goes to `/cases`.
+
+## Hand-over (Lead 60, 8 Dec)
+* **State:** the build is complete on `claude/screens-ir12-build`. The fresh reviewer's approval names a4b018223582d8fb333815e5f6433393d43496f7; the commit after it is records only (`screens/IR-12/review.md` round 3, `screens/IR-12/journey-test-reviewer-fresh-2026-12-08.md`, this hand-over). No PR is open yet: this body is staged for the qa PR opener. No Approve line is staged in `qa/reviews/claude-screens-ir12-build.pr-comments.md`.
+* **Next step (a fresh lane, after IR-1 merges, Lead 60):** merge origin/main (expect `App.tsx` and possibly `frame.tsx`, `workspace.tsx` from IR-1, IR-3 #5772, IR-8 #5631: keep both sides; IR-8's `PUBLIC` line was left alone here). Then add BR-8's demo link from IR-1's switch (one constant, `DEMO_DOOR`, in `front-door/root.ts`, and the link in `front-door-page.tsx`), and point `/_throw`'s local test at IR-1's switch if it has one (this also closes Nit 1). Fix Nit 2 in `pages/MODULE.md` through a row file, not by hand-editing the frozen line (P-712). Re-run `check_ir12_front_door_browser.ts`, `check_ir12_root_links.ts`, `check_ir12_claims.ts`, `check_bk3_frame_browser.cjs`, `check_bk4a_browser.cjs` and `check_pf1_module_routes.ts` by their usage lines; a reviewer round on the diff since a4b01822; stage `Reviewer: Approve <head>` in the pr-comments file.
+* **Open questions for the tech lead:** Questions 1-5 above (each with a recommendation). Plus: (6) should the Approve on a4b01822 count for the records-only commit after it, or does the next lane's review replace it? Recommended: the next lane's review, since IR-1's merge changes the code anyway.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
