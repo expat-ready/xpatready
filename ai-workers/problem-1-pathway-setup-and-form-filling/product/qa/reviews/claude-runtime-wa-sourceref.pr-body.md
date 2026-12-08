@@ -1,6 +1,6 @@
 Title: runtime: ConsentPort withdrawal sourceRef — a WhatsApp STOP names its inbound message; WA15/WA16 nits
 
-Migration: `20261208003000_shared__consent_withdrawal_source_ref` adds one nullable column, `msg_consent_withdrawal.source_ref` (TEXT, no default). Additive (P-823): one ADD COLUMN; existing rows keep NULL; the table's write-once trigger is unchanged. It ships a `rollback.sql`. Shared contract touched: `ports/consent.ts` (`WithdrawInput` gains an optional `sourceRef`, additive), so the Lead reads the diff before merge (P-423).
+Migration: `20261208170000_shared__consent_withdrawal_source_ref` adds one nullable column, `msg_consent_withdrawal.source_ref` (TEXT, no default). Additive (P-823): one ADD COLUMN; existing rows keep NULL; the table's write-once trigger is unchanged. It ships a `rollback.sql`. Shared contract touched: `ports/consent.ts` (`WithdrawInput` gains an optional `sourceRef`, additive), so the Lead reads the diff before merge (P-423).
 
 ## Explainer
 What changed: when a person replies STOP on WhatsApp, the consent withdrawal it writes now names the message that caused it (`fo_wa_message:<id>`). The withdrawal row and its audit line keep that reference, so an opt-out can be traced to the message that made it. Any other withdrawal (a staff opt-out, an unsubscribe link) is stored exactly as before, with no reference.
