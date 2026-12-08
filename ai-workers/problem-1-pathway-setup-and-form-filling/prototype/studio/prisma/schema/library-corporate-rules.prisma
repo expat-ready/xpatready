@@ -1,0 +1,218 @@
+// library-corporate-rules.prisma — the corporate (LMIA) rule tables as cited data on a release (CS-98r). Owner: the configurator (the runtime lane builds it).
+// Requirements: AG-17-6, AG-17-8, AG-17-10, AG-17-11, AG-17-23, AG-17-40, AG-17 BR-4, BR-5; AGENTS rule 4, P-170, P-541, P-585 (3).
+// Platform-wide tables: no workspace, no firm column (AS-1g's pattern). The app role reads
+// them and cannot write them; the configurator's guarded change writes them on its named bypass use
+// (api/src/library-corporate-rules.bypass.ts). Every row carries source_entry's seven citation columns (same names) and is
+// exactly one of: cited (citation_url, citation_quote, citation_date), none published (with its reason), or Sample (a check
+// in SQL, corp_rule_cited). A value column is empty only on a Sample or none-published row ("not known"). Names are neutral
+// (AG-17-6: no stream or program in a table name); which combination a row serves is data (applies_to, combination keys).
+
+enum CorpRuleChannelRequirement {
+  REQUIRED
+  ONE_OF
+
+  @@map("corp_rule_channel_requirement")
+}
+
+enum CorpRuleRestrictionKind {
+  REFUSAL_TO_PROCESS
+  LOW_WAGE_CAP
+
+  @@map("corp_rule_restriction_kind")
+}
+
+enum CorpRuleLengthUnit {
+  DAYS
+  MONTHS
+
+  @@map("corp_rule_length_unit")
+}
+
+enum CorpRuleListKind {
+  OCCUPATION
+  REGION
+  CHANNEL_KIND
+  RESIDENCE_STATUS
+  CANDIDATE_OUTCOME
+  REJECTION_REASON
+  REFUSAL_ROOT_CAUSE
+  SHAREABLE_DOCUMENT_TYPE
+
+  @@map("corp_rule_list_kind")
+}
+
+/// One imported rule file (samples/lmia-rules.json): its key, label, and the canonical hash of its content. Its rows are
+/// replaced whole by the next approved import of the same key.
+model CorpRuleSet {
+  id           String   @id @default(uuid()) @db.Uuid
+  key          String   @unique
+  label        String
+  importSha256 String   @map("import_sha256")
+  importedBy   String   @map("imported_by")
+  importedAt   DateTime @default(now()) @map("imported_at") @db.Timestamptz
+
+  wageThresholds  CorpRuleWageThreshold[]
+  prevailingWages CorpRulePrevailingWage[]
+  advertising     CorpRuleAdvertising[]
+  restrictions    CorpRuleRestriction[]
+  validity        CorpRuleValidity[]
+  referenceLists  CorpRuleReferenceList[]
+
+  @@map("corp_rule_set")
+}
+
+/// AG-17-8: the hourly wage that splits high- from low-wage, by province or territory (region code), in cents.
+model CorpRuleWageThreshold {
+  id                  String    @id @default(uuid()) @db.Uuid
+  setId               String    @map("set_id") @db.Uuid
+  position            Int
+  appliesTo           String[]  @map("applies_to")
+  effectiveFrom       DateTime  @map("effective_from") @db.Date
+  effectiveTo         DateTime? @map("effective_to") @db.Date
+  region              String
+  hourlyCents         Int?      @map("hourly_cents")
+  currency            String
+  citationUrl         String?   @map("citation_url")
+  citationPage        String?   @map("citation_page")
+  citationQuote       String?   @map("citation_quote")
+  citationDate        DateTime? @map("citation_date") @db.Date
+  nonePublished       Boolean   @default(false) @map("none_published")
+  nonePublishedReason String?   @map("none_published_reason")
+  sample              Boolean   @default(false)
+
+  set CorpRuleSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+
+  @@index([setId])
+  @@map("corp_rule_wage_threshold")
+}
+
+/// AG-17-10: the prevailing hourly wage for an occupation in a region, in cents (none: staff record it).
+model CorpRulePrevailingWage {
+  id                  String    @id @default(uuid()) @db.Uuid
+  setId               String    @map("set_id") @db.Uuid
+  position            Int
+  appliesTo           String[]  @map("applies_to")
+  effectiveFrom       DateTime  @map("effective_from") @db.Date
+  effectiveTo         DateTime? @map("effective_to") @db.Date
+  occupation          String
+  region              String
+  hourlyCents         Int?      @map("hourly_cents")
+  citationUrl         String?   @map("citation_url")
+  citationPage        String?   @map("citation_page")
+  citationQuote       String?   @map("citation_quote")
+  citationDate        DateTime? @map("citation_date") @db.Date
+  nonePublished       Boolean   @default(false) @map("none_published")
+  nonePublishedReason String?   @map("none_published_reason")
+  sample              Boolean   @default(false)
+
+  set CorpRuleSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+
+  @@index([setId])
+  @@map("corp_rule_prevailing_wage")
+}
+
+/// AG-17-23: a channel the combination's recruitment needs (REQUIRED, or ONE_OF a kind), its minimum consecutive days inside the window before submission, and whether it stays active until the decision.
+model CorpRuleAdvertising {
+  id                       String                     @id @default(uuid()) @db.Uuid
+  setId                    String                     @map("set_id") @db.Uuid
+  position                 Int
+  appliesTo                String[]                   @map("applies_to")
+  effectiveFrom            DateTime                   @map("effective_from") @db.Date
+  effectiveTo              DateTime?                  @map("effective_to") @db.Date
+  channelRequirement       CorpRuleChannelRequirement @map("channel_requirement")
+  channelKind              String?                    @map("channel_kind")
+  minConsecutiveDays       Int?                       @map("min_consecutive_days")
+  windowDays               Int?                       @map("window_days")
+  staysActiveUntilDecision Boolean                    @default(false) @map("stays_active_until_decision")
+  citationUrl              String?                    @map("citation_url")
+  citationPage             String?                    @map("citation_page")
+  citationQuote            String?                    @map("citation_quote")
+  citationDate             DateTime?                  @map("citation_date") @db.Date
+  nonePublished            Boolean                    @default(false) @map("none_published")
+  nonePublishedReason      String?                    @map("none_published_reason")
+  sample                   Boolean                    @default(false)
+
+  set CorpRuleSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+
+  @@index([setId])
+  @@map("corp_rule_advertising")
+}
+
+/// AG-17-11: a refusal-to-process entry (region and occupation or sector) or a low-wage cap (a sector's share, the small-employer threshold); exemptions as flags.
+model CorpRuleRestriction {
+  id                     String                  @id @default(uuid()) @db.Uuid
+  setId                  String                  @map("set_id") @db.Uuid
+  position               Int
+  appliesTo              String[]                @map("applies_to")
+  effectiveFrom          DateTime                @map("effective_from") @db.Date
+  effectiveTo            DateTime?               @map("effective_to") @db.Date
+  kind                   CorpRuleRestrictionKind
+  region                 String?
+  occupationOrSector     String?                 @map("occupation_or_sector")
+  exemptions             Json?
+  capSharePercent        Decimal?                @map("cap_share_percent") @db.Decimal(5, 2)
+  smallEmployerThreshold Int?                    @map("small_employer_threshold")
+  citationUrl            String?                 @map("citation_url")
+  citationPage           String?                 @map("citation_page")
+  citationQuote          String?                 @map("citation_quote")
+  citationDate           DateTime?               @map("citation_date") @db.Date
+  nonePublished          Boolean                 @default(false) @map("none_published")
+  nonePublishedReason    String?                 @map("none_published_reason")
+  sample                 Boolean                 @default(false)
+
+  set CorpRuleSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+
+  @@index([setId])
+  @@map("corp_rule_restriction")
+}
+
+/// AG-17-40: how long a positive decision stays valid (one unit), and the reminder lead times in days.
+model CorpRuleValidity {
+  id                  String             @id @default(uuid()) @db.Uuid
+  setId               String             @map("set_id") @db.Uuid
+  position            Int
+  appliesTo           String[]           @map("applies_to")
+  effectiveFrom       DateTime           @map("effective_from") @db.Date
+  effectiveTo         DateTime?          @map("effective_to") @db.Date
+  length              Int?
+  unit                CorpRuleLengthUnit
+  reminderDays        Int[]              @map("reminder_days")
+  citationUrl         String?            @map("citation_url")
+  citationPage        String?            @map("citation_page")
+  citationQuote       String?            @map("citation_quote")
+  citationDate        DateTime?          @map("citation_date") @db.Date
+  nonePublished       Boolean            @default(false) @map("none_published")
+  nonePublishedReason String?            @map("none_published_reason")
+  sample              Boolean            @default(false)
+
+  set CorpRuleSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+
+  @@index([setId])
+  @@map("corp_rule_validity")
+}
+
+/// AG-17-3, AG-17-7, AG-17-46 (Lead 61 on #1882): the reference lists the corporate rows read (occupations, regions, channel kinds, outcomes, reasons, shareable document types), each code with its label and flags.
+model CorpRuleReferenceList {
+  id                  String           @id @default(uuid()) @db.Uuid
+  setId               String           @map("set_id") @db.Uuid
+  position            Int
+  appliesTo           String[]         @map("applies_to")
+  effectiveFrom       DateTime         @map("effective_from") @db.Date
+  effectiveTo         DateTime?        @map("effective_to") @db.Date
+  list                CorpRuleListKind
+  code                String
+  label               String
+  flags               Json?
+  citationUrl         String?          @map("citation_url")
+  citationPage        String?          @map("citation_page")
+  citationQuote       String?          @map("citation_quote")
+  citationDate        DateTime?        @map("citation_date") @db.Date
+  nonePublished       Boolean          @default(false) @map("none_published")
+  nonePublishedReason String?          @map("none_published_reason")
+  sample              Boolean          @default(false)
+
+  set CorpRuleSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+
+  @@index([setId])
+  @@map("corp_rule_reference_list")
+}
