@@ -27,3 +27,18 @@ Branch `claude/youthful-brown-ok51dm`. Started on ee7ffd5057f085b4d3755796794d05
 * **The demo reset leaves rows behind.** Seats, roster files and switches survive it (seats by design). The builder's Question proposes that the first writer adds deletes for the roster and switch tables to `wipeCaseSide`. I agree, and the leftover rows I saw (4, 4, 4) show it is needed.
 
 Reviewer: Changes 78796a78b6323d7d93cc5d019847a265b804cebe
+
+# Round 2 (diff only, P-277): `git diff 78796a78..2d5ce8df`, then `2d5ce8df..5f472501`
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff). Both round 1 Important findings are fixed. Nit 3 is answered.
+
+* **Important 1 is fixed, at the root cause.** `migration.sql` now has the partial index `platform_client_seat_one_live_per_account_key (firm_id, fo_company_id, account_id) WHERE status <> 'REVOKED'`, and the Prisma `@@unique` is dropped. I re-ran `tests/check_prisma_schema.ts`: 8 passed, 0 failed, with the migrate diff empty, so the SQL-only partial index holds as in the precedent. The test now has a pass ("(break F1) a REVOKED seat frees its account": the same account gets a new seat at that company) and a fail (a second live seat for the same account is refused on the new index name).
+* **Important 2 is fixed.** DW6's setup now counts only this run's rows: `account_id = U`, `fo_company_id = C` and `case_id = kase`. `U` and `C` are new per run. `kase` is new per load: the copy held 4 separate switch rows after 4 runs, which a fixed case id would have refused.
+  - Part B could not be re-run cleanly here. My first double run hit the builder's runs on the same copy (409s, which also left a case without a fresh load). After those ended, the copy on :4691 was stopped (`fetch failed`).
+  - Part A passed 47 of 47 on each of two back-to-back runs at 2d5ce8df.
+  - For Part B I rely on the code reading above and on the builder's record in the PR body Checks: two runs on one copy, 53/53 each.
+* **Nit 3 is answered.** The line is reworded, and EXCLUDED is kept because PF-26's test pins the exact LATER list. I accept that.
+* **Breaker F2 to F4 and F6, new trigger lines in this diff.** I read and accept them: a live contact link (`valid_to IS NULL`), a PRIMARY seat only on a PRIMARY contact, no seat on a REVOKED account or a merged-away company, and an author that is not blank (no tabs or newlines only). Each has a fail test. These checks run on insert only, which is right because those columns are fixed on update. F5 is listed under Questions rather than fixed. My round 1 Questions on the ended contact and the PRIMARY role are now answered in the trigger. The LISTED-files table is named as a Question for CP9-3.
+* **5f472501** only adds one line (the two-run proof) to `qa/reviews/claude-youthful-brown-ok51dm.pr-body.md`: a records-only change on top of 2d5ce8df, so this verdict covers the current head.
+
+Reviewer: Approve 5f4725018bb928655f758d2f67e9582cb7d4a275

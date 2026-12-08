@@ -45,6 +45,11 @@ Mutation: employer_items_on DEFAULT true -> DW4 "the switch defaults off" fails 
 * Breaker F2 (ended contact link), F3 (PRIMARY seat on a non-PRIMARY contact), F4 (REVOKED account, merged company), F6 (author of tabs or newlines): fixed in the trigger and the checks, each with a fail test.
 * Breaker F5 (Minor, listed, not fixed): company, contact and case are checked when a row is written, not when the contact, company or case later changes (a trigger on those tables is their owners'). CP9-2's reads check the live link and the case; see Questions.
 
+## Round 2 findings (breaker Approve 2d5ce8df9, 3 Minors; listed, not fixed: a fix would open a third round)
+* G1 (Minor): a SUSPENDED seat can go back to ACTIVE after its account is revoked, its link ended or its company merged: the trigger checks links at insert only (F5's gap). Follow-up for CP9-2, the first writer: its resume repeats the insert checks; or a trigger line in CP9-2's own migration.
+* G2 (Minor): a seat insert racing a company merge or a link ending is not serialised (no `FOR KEY SHARE` on the company and contact rows). Follow-up for CP9-2's grant path (lock them in its transaction).
+* G3 (Minor): an author of only no-break or zero-width spaces passes the check. Authors are written by code (`staff:<id>`), never typed; listed.
+
 ## Deviations (said, not silent)
 * **Three registry lines outside the touch list.** FO-9b's merge inventory (`duplicates/merge/columns.ts`), PF-21d's eraser (`erase/columns.ts`) and PF-26's person export (`person-export/columns.ts`) each read the live schema and fail on any new `*_company_id` column not classified, so `fo_company_id` on the seat and the roster needed one line each: merge STAYS (fixed by its trigger; a reader follows `merged_into_id`), eraser and export NOT-PERSON / EXCLUDED ("names a company"). Data only, no code.
 * **One line in PF-4p's test** (`check_pf4p_client_identity.ts`): its rollback check rolls back the later migrations that point at `platform_client_account` first, newest first; it named PF-4pa's only, now PF-4pa's and CP9-1's (the seat's key points at the account, so PF-4p's rollback alone is refused, as with PF-4pa's credential).

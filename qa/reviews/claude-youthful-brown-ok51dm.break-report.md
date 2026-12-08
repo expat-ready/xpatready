@@ -76,3 +76,45 @@ Reproduction: insert a seat with `created_by = E'\t\n'`. It is accepted.
 * **Demo reset:** DW6 passes on the isolated copy. The reset does not touch these tables.
 
 Verdict: Changes 78796a78b6323d7d93cc5d019847a265b804cebe
+
+## Round 2: head 2d5ce8df9e9fca0f5ce12ceb2ad12cbfd078e170 (read: `git diff 78796a78..2d5ce8df`)
+Setup: a scratch database `xr_studio_cp91_break2_722` (every migration applied in order, CP9-1's taken from 2d5ce8df; the round 1 seed). It was dropped at the end.
+
+Round 1 reproductions:
+* **F1, fixed.** Revoking a seat and then granting the same account a seat again passes.
+* **F2, fixed.** A seat on an ended link is refused with `platform_client_seat_contact_fkey ... live contact`.
+* **F3, fixed.** A PRIMARY seat on an HR contact is refused with `platform_client_seat_primary_contact`. An ADDITIONAL seat on the same contact still passes.
+* **F4, fixed.** A merged-away company is refused with `platform_client_seat_company_merged`. A REVOKED account is refused with `platform_client_seat_account_revoked`.
+* **F6, fixed.** `E'\t\n'` is refused by `*_created_by_ok`.
+* **F5:** listed in the migration header, not fixed. Accepted as listed.
+
+**G1, Minor: the new checks run only on INSERT, so a SUSPENDED seat can be made ACTIVE again when the same checks would now refuse it.**
+The UPDATE branch of `cp91_client_seat_ok` (`M` lines 64-74) checks only the fixed columns and the rule that REVOKED is final. This is the same cause as F5, but SUSPENDED to ACTIVE is a write to this row's own table, so the trigger could repeat the F2-F4 checks there at little cost.
+Reproduction:
+1. As xr_data, insert a PRIMARY seat for UA1/CA/KA1, then set it to SUSPENDED.
+2. As the owner, set account UA1 to REVOKED, end link KA1 (`valid_to=now()`) and merge CA into CA2.
+3. As xr_data, `update platform_client_seat set status='ACTIVE'`. It is accepted.
+
+**G2, Minor: a seat insert that races a company merge or a link ending commits a seat that the F2/F4 checks were meant to refuse.**
+The trigger reads the company and the contact without locking them. Under READ COMMITTED it does not wait for a merge or a link ending that is still in progress. FO-9b's merge locks `fo_company` `FOR UPDATE NOWAIT` (`merge/service.ts:87`). A `FOR KEY SHARE` on the company and contact rows in the trigger would make the two serialise, or fail fast.
+Reproduction, two sessions:
+* Session 1: `begin; select ... from fo_company where id=:CA for update`, then set `merged_into_id=:CA2`, `pg_sleep(2)`, commit.
+* Session 2, 0.7 s later: insert a PRIMARY seat at CA as xr_data, and commit. It succeeds at once.
+* Afterwards, the committed seat's company has `merged_into_id` set.
+
+The same happens with session 1 running `update fo_company_contact set valid_to=now() where id=:KA1`: the committed seat's link has ended.
+
+**G3, Minor: an author made only of non-breaking or zero-width spaces is accepted.**
+`created_by = U&'\00A0\200B\FEFF'` passes `~ '[^[:space:]]'`. PF-4p's email check already lists these characters.
+
+Held in round 2:
+* **Race between two live seats for one account:** an ADDITIONAL insert held open for 2 s and a PRIMARY insert for the same account. One row is committed; the other gets a duplicate-key error on `platform_client_seat_one_live_per_account_key`.
+* **No way back to two live seats for an account:** with one seat REVOKED and a new ADDITIONAL seat live, setting the revoked seat back to ACTIVE is refused (`platform_client_seat_revoked`).
+* **Merged-company bypass through UPDATE:** company and kind are still fixed. The only way left is G1.
+* **Rollback:** in one transaction it leaves 0 of the CP9-1 relations, and the migration then re-applies with both partial indexes in place.
+* **Prisma drift:** with 2d5ce8df's schema folder, `prisma migrate diff` gives an empty migration.
+* **Not run:** the row test at 2d5ce8df (needs a checkout with installed packages); CI runs it.
+
+G1-G3 are Minor. Each is the same insert-only kind of gap as F5, which is already listed, or a rare edge case, and nothing writes seats until CP9-2. CP9-2 should repeat the live checks when it grants or resumes a seat.
+
+Verdict: Approve 2d5ce8df9e9fca0f5ce12ceb2ad12cbfd078e170
