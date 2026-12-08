@@ -1,0 +1,44 @@
+copy j105 on :4475 start --ttl 30 PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local: exit 0
+record: no video: Playwright's ffmpeg-1013 is not installed (/opt/pw-browsers/ffmpeg-1013/ffmpeg-linux); trace and step screenshots are still kept
+PASS  R1.105 W1: every record kind has its keep period (years and at least one source) in the firm's keep periods — {"status":200,"classes":["activity_log","our_staff_audit","our_billing","breach_record","client_financial","closed_client_file","college_client_file"],"got":["activity_log:7","our_staff_audit:7","our_billing:6","breach_record:7","client_financial:7","closed_cl
+PASS  R1.105 W1: the College's rule is cited (document, section, page, quote, url, read date) and says 'Unconfirmed: no counsel' — {"words":"The College's rule: at least 6 years after closing (Client File Management Regulation s. 7.2)","years":6,"document":"College of Immigration and Citizenship Consultants, Client File Management Regulation","version":"2021-001 (approved by the Board of 
+PASS  R1.105 W1: the activity log's period is a floor (7 years) and the closed client files' one a reminder, said in words — {"years":6,"source":"firm setting","canChange":true,"words":"Your firm keeps closed client files for 6 years after closing. This is a reminder, not a lock: nothing is deleted automatically.","warning":null}
+PASS  R1.105 W1 fail: the keep periods are refused with no session (401) — 401
+PASS  R1.105 W1 fail: 4 years (below the College's 6) with no reason is refused on the reason field, in words; nothing saved — {"type":"https://expatready.local/problems/reason-needed","title":"A reason is needed","status":422,"detail":"This is less than the College's rule of at least 6 years after a file is closed (Client File Management Regulation s. 7.2). Give a reason to save it."
+PASS  R1.105 W1 fail: a Case Officer (no agent/legal-settings:manage) cannot change it (403) — 403
+PASS  R1.105 W1: the Owner saves 8 years; the read says it in words and the row's period is 8 — {"saved":{"years":8,"source":"firm setting","canChange":true,"words":"Your firm keeps closed client files for 8 years after closing. This is a reminder, not a lock: nothing is deleted automatically.","warning":null,"saved":true},"read":{"years":8,"source":"fir
+PASS  R1.105 W1: the save writes one audit line (platform.setting.change)
+PASS  R1.105 W2: underneath, an activity-log line cannot be deleted, even by the app's database role (the audit table's insert-only rule, AUD-1; not the keep-period check itself) — "ERROR:  audit lines are never changed or deleted (DELETE refused): only the demo reset removes the demo workspace's Sample lines\nCONTEXT:  PL/pgSQL function aud_event_no_change() line 23 at RAISE\n"
+{"time":"2026-12-08T04:02:21.737Z","level":"info","event":"platform_bypass","use":"direct-process","method":"none"}
+PASS  R1.105 W2: deleting a person inside the keep period through the app's deleter (PF-21d: approved, the daily job on day 7) keeps their activity-log lines (7-year floor): the step says so in words, the request ends HELD (never COMPLETED) and every line stays — {"lead":201,"kept":true,"lines0":1,"linesAfter":1,"approved":200,"runErr":"","held":[],"status":"HELD","steps":"|  | Erasing on 2026-12-14 | front-office: KEPT — Kept (kept by a floor): activity log lines (7 years) 1. Cleared: person 1. |"}
+PASS  R1.105 W3: the leaving firm's Owner signs in on screen and Plan and billing (200) says the firm is on hold and its data is kept until day 90 — {"holdWords":"On hold since 8 Nov 2026 (payment needed). Your firm's data is kept until 6 Feb 2027.","deletionDate":"2027-02-06T04:02:22.160Z","day90":["February 6, 2027","Feb 6, 2027","2027-02-06"]}
+PASS  R1.105 W3 fail: a write by the leaving firm is refused (402) in plain words; nothing is stored — {"status":402,"detail":"Your firm's subscription is on hold. Only billing and your data download are open: add a card or pay the open invoice to continue."}
+PASS  R1.105 W3 fail: a read outside the payment screens (the Leads list) is refused (402) with the on-hold words (SA-02 SA-2-6; Lead 1 ruling on #4616 and #2992, 2 Dec) — {"status":402,"detail":"Your firm's subscription is on hold. Only billing and your data download are open: add a card or pay the open invoice to continue."}
+PASS  R1.105 W4: the leaving firm's Owner requests the firm's data while on hold (201), it becomes READY and downloads as a zip (PF-11 part 1, @HoldOpen) — {"request":201,"state":"READY","zipBytes":46725}
+PASS  R1.105 W4 (PF-11s): Plan and billing on hold offers the firm's data download on screen — {"downloadOffered":1}
+PASS  R1.105 W5: never deleted early: on day 30 of the hold the firm is not deleted and keeps every row — {"rows30":1}
+PASS  R1.105 W5: on day 91 Plan and billing's deletion date has passed (the 90-day clock ran out) — {"reason":"payment needed","since":"2026-09-08T03:02:48.626Z","deletionDate":"2026-12-07T03:02:48.626Z"}
+PASS  R1.105 W5: never deleted early: past day 90 the firm is still not deleted while its close is not built (it is on hold, rows kept) — {"status":"PAYMENT_HOLD"}
+HELD  R1.105 W5: the close at 90 days (archived first, then the purge: PF-11c part 2, AUD-2c) is R1.22-later for R1.105 (P-916; Lead 44's ruling A601, 7 Dec): not walked, not scored
+PASS  R1.105 W6: Plan and billing on hold at 400 px: no sideways scroll, axe clean — {"wide":0,"axe":[]}
+record: no screenshot for step 16: page.screenshot: Timeout 30000ms exceeded.
+Call log:
+[2m  - taking page screenshot[22m
+[2m  - waiting for fonts to load...[22m
+[2m  - fonts loaded[22m
+
+PASS  R1.105 W6: Plan and billing on hold at 1024 px: no sideways scroll, axe clean — {"wide":0,"axe":[]}
+PASS  R1.105 W6: Plan and billing on hold at 1440 px: no sideways scroll, axe clean — {"wide":0,"axe":[]}
+PASS  R1.105: no page error in the browser, and no request reached stripe.com — {"errors":[],"stripe":[]}
+record: no screenshot for step 17: page.screenshot: Timeout 30000ms exceeded.
+Call log:
+[2m  - taking page screenshot[22m
+[2m  - waiting for fonts to load...[22m
+[2m  - fonts loaded[22m
+
+
+22/22 passed
+journey j_105: exit 0
+copy j105 stop: exit 0
+walk j_105: 22 PASS, 0 FAIL; 0 video, 1 trace, 11 step screenshots → /tmp/claude-0/s/144034647900/scratchpad/w3
+exit 0

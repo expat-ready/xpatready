@@ -136,20 +136,41 @@ def lead_read(comments, head, author="", leads=()):
     return False
 
 
-def approved_by_comment(comments, head, who):
-    """The last "Reviewer:" verdict that can be about this head (it names the head or a prefix of it, or no SHA) from
-    someone with write access must be an Approve naming the full head (queue-gate.sh's rule)."""
-    last = ""
-    for c in comments:
-        if c.get("author_association") not in TRUSTED or (c.get("user") or {}).get("login") not in who:
-            continue
-        for line in re.sub(r"[*_`]", "", c.get("body") or "").splitlines():
-            if not re.match(r"\s*reviewer:", line, re.I):
-                continue
-            shas = [x.lower() for x in SHA.findall(line) if re.search(r"\d", x) and re.search(r"[a-f]", x, re.I)]
-            if not shas or any(head.startswith(x) for x in shas):
-                last = line
-    return bool(re.match(r"\s*reviewer:\s*approve[sd]?\s+%s\b" % re.escape(head), last, re.I))
+def _rg():
+    """reviewer-gate.py, the one reviewer rule (P-964), loaded by path (python3 -I leaves this folder off sys.path)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("reviewer_gate", os.path.join(TOOLS, "reviewer-gate.py"))
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m
+
+
+RG = _rg()
+
+
+def gate_get(path):
+    try:
+        return json.loads(gh("api", path))
+    except ValueError:
+        raise Unread("not JSON")
+    except Unread as e:
+        if e.notfound:
+            raise FileNotFoundError(path)
+        raise
+
+
+def approved_by_comment(comments, head, who, repo=None, pr=None):
+    """reviewer-gate.py's rule (P-964): the last "Reviewer:" verdict about this head by a listed writer is an Approve
+    naming the full head (queue-gate.sh's rule), or, given the PR, claude[bot]'s APPROVED review on this head together
+    with the fresh reviewer's line staged at this head."""
+    if RG.comment_approve(comments, head, who) is not None:
+        return True
+    if not pr:
+        return False
+    try:
+        return RG.judge(head, (pr.get("head") or {}).get("ref") or "", comments, gate_get, repo, pr.get("number"), who,
+                        ((pr.get("head") or {}).get("repo") or {}).get("full_name"))["ok"]
+    except (RG.Unread, FileNotFoundError) as e:
+        raise Unread("reviewer gate: %s" % str(e)[:120])
 
 
 def ci_green(runs):
@@ -261,7 +282,7 @@ def main(argv):
             comments = None
             if "review: approved" not in labels:
                 comments = pages("repos/%s/issues/%s/comments?per_page=100" % (repo, n), PAGES["comments"])
-                if not approved_by_comment(comments, head, who):
+                if not approved_by_comment(comments, head, who, repo, p):
                     continue
             if not ci_green(api("repos/%s/commits/%s/check-runs?check_name=ci&filter=latest&per_page=100" % (repo, head), dict).get("check_runs") or []):
                 continue

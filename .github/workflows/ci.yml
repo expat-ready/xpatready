@@ -151,11 +151,12 @@ jobs:
             [[ "$FULL_PR" =~ ^[1-9][0-9]{0,6}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::full run: pr and head must be a number and a 40-hex commit id"; exit 1; }
             now=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$FULL_PR" --jq '"\(.head.sha) \(.head.repo.full_name // "")"') || exit 1
             [ "$now" = "$HEAD_SHA $GITHUB_REPOSITORY" ] || { echo "::error::full run: that commit is not the head of this repository's PR #$FULL_PR now"; exit 1; }
-            # Only a reviewed head runs in a run of main, however the run was started: "Reviewer: Approve <this head>" by the owner's account or a known reviewer.
-            export WHO="${GITHUB_REPOSITORY%%/*} $REVIEWERS"
-            ok=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$FULL_PR/comments?per_page=100" --jq '[.[] | select(.user.login as $l | (env.WHO | split(" ")) | index($l)) | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")
-              | select((.body // "") | gsub("[*_`]"; "") | test("(^|\n)\\s*reviewer:\\s*approve[sd]?\\s+" + env.HEAD_SHA + "\\b"; "i"))] | length') || exit 1
-            grep -qx '[1-9][0-9]*' <<< "$ok" || { echo "::error::full run: no \"Reviewer: Approve <this head>\" line by the owner's account or a known reviewer on PR #$FULL_PR"; exit 1; }
+            # Only a reviewed head runs in a run of main, however the run was started: "Reviewer: Approve <this head>" by the
+            # owner's account or a known reviewer, or (P-964) claude[bot]'s APPROVED review on this head together with the
+            # fresh reviewer's line staged at this head (product/tools/reviewer-gate.py, main's copy: the one rule).
+            v=$(python3 -I "$P/tools/reviewer-gate.py" --repo "$GITHUB_REPOSITORY" --pr "$FULL_PR" --head "$HEAD_SHA" --who "${GITHUB_REPOSITORY%%/*} $REVIEWERS") \
+              || { echo "::error::full run: PR #$FULL_PR is not reviewed on this head: $v"; exit 1; }
+            echo "full run: $v"
           fi
           # A batch only when Mergify opened it (gate B break M2): a builder's branch named mergify/* stays a pull request.
           if [[ "$HEAD_REF" == mergify/* && "$PR_AUTHOR" == "mergify[bot]" ]]; then range=$(bash "$P/tools/pr-base.sh" queue)
@@ -333,6 +334,13 @@ jobs:
             fi
           fi
           zsh --version
+      - name: plain words on the PR merged onto main, K13 and IR-9 (plain-words-merged.mjs; L-PIPE8 P3)
+        # Lead 56, 8 Dec: 3 of 9 failed batches on 7 Dec were a K13 plain-words clash that only the batch held (one PR
+        # added a word, another the scan forbidding it). K13's code scan lived only inside its browser suite, so no PR
+        # check ran it; this runs it (its list read from the suite) and IR-9's suite on the test merge, every PR and
+        # batch, in seconds. Fails closed (exit 2 when a scan cannot run). A scan failing on main too (HEAD^1) is a warning
+        # (review I1: a red main never turns every PR red). Test: check-plain-words-merged.sh.
+        run: node "$P/tools/plain-words-merged.mjs" --base "$(git rev-parse HEAD^1)"
       - name: static sweeps on the PR merged onto main, before the label (static-sweeps.mjs; ENF-782a part 2, P-782 (2))
         # Measured 20-21 Nov (merge-queue-causes.py): check_aud_values.ts, a sweep of every audit write that starts nothing,
         # broke 4 merge batches by a member's own code (#1959's was the 10:55 IST wave) and 7 more by cascade, because a
@@ -342,14 +350,9 @@ jobs:
         # Test: static-sweeps.mjs --self-test (in the tools' checks below).
         if: env.KIND == 'code'
         run: node "$P/tools/static-sweeps.mjs" --base "$(git rev-parse HEAD^1)"
-      - name: own-migration guard, report-only (Lead 5 on #2915 and #3035; P-717 (b); own-migration-guard.py)
-        # A migration-reading suite never compares a catalogue snapshot taken before its own migration with a read after
-        # the later ones: with one migration slot per area (SPD-2), another area's migration would land in that read on
-        # main (adcf9c105, 2cd4d9cd1, 7109eb3ae). Seconds, no database. Report-only for its first 24 h or 10 PR runs:
-        # a later PR drops continue-on-error.
-        if: env.KIND == 'code'
-        continue-on-error: true
-        run: python3 -I "$P/tools/own-migration-guard.py"
+      # The own-migration guard (Lead 5 on #2915 and #3035; own-migration-guard.py) moved to job "gates", blocking
+      # (L-PIPE9 P7): a migration-reading suite never compares a catalogue snapshot taken before its own migration with
+      # a read after the later ones (adcf9c105, 2cd4d9cd1, 7109eb3ae).
       - name: flaky-test guard, report-only (flaky-guard.sh; LR-151)
         # A wait, retry or skip added to a test needs a "Flaky-reason:" line in the PR body (or on the line). Report-only
         # (P-717 (2)): measured 27 Nov, it would have stopped 11 of the last 60 merged PRs, several of them deliberate
@@ -386,12 +389,16 @@ jobs:
           bash "$P/tools/check-workflow-security.sh"   # A9 (LR-059, LR-057): actions SHA-pinned; Mac runners only in demo-update
           bash "$P/tools/check-new-machine.sh"   # B168: the any-Mac setup script's own logic
           bash "$P/tools/check-lead-sync.sh"   # SB-1 (founder order 7 Dec): lead-sync can never freeze the main copy
+          bash "$P/tools/check-npm-audit-report.sh"   # L-PIPE9 P7: npm audit --block fails a new finding, fails closed
+          bash "$P/tools/check-quality-gates.sh"   # L-PIPE9 P7: job gates is blocking, eslint-report.py, the route-sweep baseline
+          bash "$P/tools/check-risk-suites.sh"   # L-PIPE9 P10: run-suites.sh --changed adds each risk class's suites (risk-suites.tsv)
           node "$P/tools/ci-and-lists.mjs"
           node "$P/tools/ci-and-lists.mjs" --self-test
           node "$P/tools/suite-exit.mjs" --self-test   # B160: a suite whose last step is a bare summary() can never fail
           node "$P/tools/suite-exit.mjs"
           node "$P/tools/static-sweeps.mjs" --self-test   # ENF-782a part 2: the sweep rule and the base comparison
           bash "$P/tools/check-flaky.sh"
+          bash "$P/tools/check-reviewer-gate.sh"   # P-964 (PIPE-READER-ID): the reviewer gate, comment line or claude[bot] + staged line on the head
           bash "$P/tools/check-approvals-policy.sh"   # LR-144 (P-849): approvals.yml observe, catch-all, no people seat, Code Review only on risky rules
           bash "$P/tools/check-write-token.sh"
           bash "$P/tools/live-ai-off.sh"   # OS-33 (P-175): no STUDIO_*_LIVE switch on by default
@@ -401,6 +408,7 @@ jobs:
           bash "$P/tools/check-deps-line.sh"   # pr-rules: a new package needs a "STANDARDS §1:" line
           bash "$P/tools/check-records-keep-facts.sh"   # pr-rules: a removed STATE or RULES row is moved word for word
           bash "$P/tools/check-pr-rules-closed.sh"   # pr-rules-read.sh fails closed
+          bash "$P/tools/check-revert-clean.sh"   # pr-rules: a "Revert" PR holds only the inverse of the merge it names
           bash "$P/tools/check-push-guard-fixtures.sh"
           bash "$P/tools/check-push-guard-images.sh"
           bash "$P/tools/test-enf-803.sh"   # bulk-delete-guard.sh through the real hooks and push-guard.sh
@@ -619,6 +627,82 @@ jobs:
         # 24 Nov: 8192 was too little for main with #3235 (10.5 GB used); 12288 passes on the 16 GB runner, 4.9 GB left.
         env: { NODE_OPTIONS: "--max-old-space-size=12288" }
         run: node "$P/tools/typecheck.mjs" | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
+  gates:
+    # L-PIPE9 P7 (P-946, the founder: "yes all four"): the quality gates that only reported become blocking here, in the
+    # check Mergify reads (job "ci" needs this job green on routes full and tooling; docs: skipped on purpose). Each was
+    # its own report-only workflow until now: studio-lint.yml (eslint, LR-083), studio-audit.yml (npm audit, P-776) and
+    # safety.yml job "safety" (migration check LR-045, route sweep LR-074), plus job "fast"'s own-migration guard; those
+    # copies are gone with this job (safety.yml keeps its live walk, report-only). Today's findings were baselined first
+    # so main stays green: eslint's in the studio's eslint-suppressions.json, the open writes in route-sweep.ts BASELINE
+    # (unreviewed, rows for the Lead); npm audit, the migration check and the own-migration guard had none.
+    # Beside job "fast" (no added wall time; eslint is the long step, about 2 min). Read-only token, no secrets, package
+    # scripts off (--ignore-scripts). US$0. Tests: check-npm-audit-report.sh, check-quality-gates.sh (the tools' list).
+    needs: kind
+    if: ${{ needs.kind.outputs.kind != 'notes' && needs.kind.outputs.route != 'docs' && needs.kind.outputs.mode != 'same' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: { contents: read }
+    defaults: { run: { shell: bash } }
+    env:
+      P: ai-workers/problem-1-pathway-setup-and-form-filling/product
+      S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: the test merge on main (D6, tools/pr-base.sh; as job fast)
+        env: { HEAD_SHA: "${{ github.event.pull_request.head.sha || inputs.head }}", QUEUE: "${{ needs.kind.outputs.queue }}", KBASE: "${{ needs.kind.outputs.base }}", KATTEMPT: "${{ needs.kind.outputs.battempt }}" }
+        run: |
+          if [ "$QUEUE" = true ]; then range=$(bash "$P/tools/pr-base.sh" queue)
+          else pin=""; [ "$KATTEMPT" = "$GITHUB_RUN_ATTEMPT" ] && pin="$KBASE"; range=$(bash "$P/tools/pr-base.sh" merge "$HEAD_SHA" $pin); fi || exit 1
+          echo "BASE=${range%%..*}" >> "$GITHUB_ENV"; echo "tested: $range"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: ${{ github.event_name != 'workflow_dispatch' && 'npm' || '' }}
+          cache-dependency-path: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/package-lock.json
+      - name: npm ci (package scripts off)
+        run: cd "$S" && npm ci --ignore-scripts --no-audit --no-fund
+      - name: migration check (LR-045; a migration the change adds is additive, stamped after the base's, and no old one edited)
+        run: |
+          python3 -I "$S/tools/safety/migration-check.py" --self-test > "$RUNNER_TEMP/mig-self.txt" || { cat "$RUNNER_TEMP/mig-self.txt"; exit 1; }
+          rc=0; python3 -I "$S/tools/safety/migration-check.py" --base "$BASE" > "$RUNNER_TEMP/mig.txt" || rc=$?
+          sed 's/^::warning::/::error::/' "$RUNNER_TEMP/mig.txt"
+          { echo "### Migration check (LR-045, blocking)"; sed 's/^::warning::/- /' "$RUNNER_TEMP/mig.txt"; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+      - name: own-migration guard (Lead 5 on #2915 and #3035; own-migration-guard.py; blocking since P7)
+        run: python3 -I "$P/tools/own-migration-guard.py"
+      - name: route sweep (LR-074; every write is guarded, on the reviewed ALLOW list, or held by the P7 baseline)
+        run: |
+          cd "$S"
+          ./node_modules/.bin/tsx tools/safety/route-sweep.ts --self-test > "$RUNNER_TEMP/rs-self.txt" || { cat "$RUNNER_TEMP/rs-self.txt"; exit 1; }
+          rc=0; ./node_modules/.bin/tsx tools/safety/route-sweep.ts > "$RUNNER_TEMP/routes.txt" || rc=$?
+          sed 's/^::warning::/::error::/' "$RUNNER_TEMP/routes.txt"
+          { echo "### Route sweep (LR-074, blocking)"; sed 's/^::warning::/- /' "$RUNNER_TEMP/routes.txt"; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+      - name: npm audit, the change against its base (P-776; a package with a finding the base does not have fails)
+        run: |
+          # Both sides in folders of their own: a committed .npmrc (offline, omit, another registry) must not change the count.
+          for v in head base; do mkdir -p "$RUNNER_TEMP/$v"; done
+          for f in package.json package-lock.json; do
+            cp "$S/$f" "$RUNNER_TEMP/head/$f"
+            git show "$BASE:$S/$f" > "$RUNNER_TEMP/base/$f"
+          done
+          for v in head base; do
+            for t in 1 2 3; do   # the registry's answer, three tries; no answer is exit 2 below (fails closed), never "0 findings"
+              npm audit --prefix "$RUNNER_TEMP/$v" --package-lock-only --json --registry=https://registry.npmjs.org/ --offline=false --include=prod --include=dev --include=optional --include=peer > "$RUNNER_TEMP/$v.json" || true
+              if grep -q '"metadata"' "$RUNNER_TEMP/$v.json"; then break; fi
+              sleep $((t * 10))
+            done
+          done
+          python3 -I "$P/tools/npm-audit-report.py" --head "$RUNNER_TEMP/head.json" --base "$RUNNER_TEMP/base.json" --summary "$GITHUB_STEP_SUMMARY" --block
+      - name: eslint (LR-083; a finding beyond eslint-suppressions.json fails)
+        run: |
+          cd "$S"
+          # --pass-on-unpruned-suppressions (LR-083 M1): a held finding a change fixes leaves a stale suppression; that is
+          # never a failure. To shrink the baseline: npx eslint . --prune-suppressions, then commit eslint-suppressions.json.
+          rc=0; npx eslint . --pass-on-unpruned-suppressions --format json --output-file "$RUNNER_TEMP/eslint.json" || rc=$?
+          # After cd "$S" the tool's path is absolute (#5888's first run: a relative $P found no file, exit 2).
+          python3 -I "$GITHUB_WORKSPACE/$P/tools/eslint-report.py" "$RUNNER_TEMP/eslint.json" "$rc" "$GITHUB_STEP_SUMMARY"
   regression-plan:
     # P-320 (b): a merge-queue batch re-runs every Works capability's acceptance pack (qa/CAPABILITIES.md at the base).
     # D3 + D4 (P-416, founder 8 Nov): every milestone's Works rows (was --milestone M2), each on its scoring data, pooled
@@ -686,7 +770,7 @@ jobs:
     # The one check Mergify reads. Notes: the two notes checks here, on a GitHub machine. Records and code: only reports
     # the jobs' results (the Mac path is gone, D1). P-651 (2): a PR's head is green on fast + types with the parts and
     # packs skipped on purpose; a batch of code needs the parts, its packs by diff and the protected set as well.
-    needs: [kind, fast, shard, packs, types, regression-plan, regression]
+    needs: [kind, fast, gates, shard, packs, types, regression-plan, regression]
     if: "${{ !cancelled() && (!github.event.pull_request.draft || startsWith(github.event.pull_request.head.ref, 'mergify/')) }}"
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -756,6 +840,12 @@ jobs:
         run: |
           echo "fast: ${{ needs.fast.result }} · route: $ROUTE"
           if [ "$ROUTE" = docs ]; then [ "${{ needs.fast.result }}" = skipped ]; else [ "${{ needs.fast.result }}" = success ]; fi
+      # ---- routes full and tooling: the quality gates' result (L-PIPE9 P7, job "gates"); docs: skipped on purpose
+      - name: the quality gates' result (eslint, npm audit, migration check, own-migration guard, route sweep)
+        if: env.MODE != 'same'
+        run: |
+          echo "gates: ${{ needs.gates.result }} · route: $ROUTE"
+          if [ "$ROUTE" = docs ]; then [ "${{ needs.gates.result }}" = skipped ]; else [ "${{ needs.gates.result }}" = success ]; fi
       # ---- the parts' result: a batch of code needs them green; elsewhere none was planned, so the job is skipped
       - name: the parts' result
         if: env.MODE != 'same'

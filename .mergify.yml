@@ -9,7 +9,7 @@
 # Founder 1 Nov night (reverses P-210's limit of one): the repository is public, so batches run free on GitHub's
 # machines, not the one Mac; up to 6 batches are checked at once, each assuming the ones ahead of it pass.
 merge_queue:
-  max_parallel_checks: 6   # Lead 26, 5 Dec 14:3x IST (P-214 queue rule): 7 of 21 batches failed in 6 h (35% over the last 20: a red suite on main, check_pf22s_views_browser, plus flaky browser suites), so fewer speculative batches are thrown away; undo: 12 once under 10% for 20 batches.
+  max_parallel_checks: 4   # Lead 72, 8 Dec 21:0x IST: GitHub shows 180/180 Linux jobs in use; 6 batches x ~33 jobs asked for more than the cap and starved PR-level checks (run 48081998425: 6 jobs queued). undo: 6 when the 500 limit lands (ticket 5023043). Before: # Lead 26, 5 Dec 14:3x IST (P-214 queue rule): 7 of 21 batches failed in 6 h (35% over the last 20: a red suite on main, check_pf22s_views_browser, plus flaky browser suites), so fewer speculative batches are thrown away; undo: 12 once under 10% for 20 batches.
   # Enterprise Cloud runners since 18 Nov). Before: 4, by Lead 4, 22 Nov 15:47 IST (pipeline fix, P-214): 12 to 4. At 15:44 IST 10 batches ran at once, each with
   # 17-27 jobs waiting for a machine: 113 jobs running, 163 workflow runs queued, nothing merged since 14:35 IST. Fewer
   # batches at a time let the front batches finish instead of all starving. 12 was CI-SPEED-1 (founder A253, 21 Nov),
@@ -453,7 +453,7 @@ scopes:
 # History of the queues (git has the full notes; tag history/lab-2026-12): one product queue since 8 Nov (D1, P-416);
 # records never block code and merge only through their own queue, listed last (B119, P-376 (1), 6 Nov); a qa verdict
 # on qa/CAPABILITIES.md with a "qa:" title goes first (P-664, 17 Nov); the order verdicts, product, pipeline, records
-# (P-861, 28 Nov). No allow_checks_interruption anywhere: nothing restarts a running batch.
+# (P-861, 28 Nov; L-PIPE8 P2 adds product-alone after product). No allow_checks_interruption anywhere: nothing restarts a running batch.
 # The switch (founder, 3 Dec 2026; product/history/lab-2026-12-06/lab-audit-2026-12-03.md): the merge gate is built-ins. A PR joins a
 # queue when it is not a draft, its head is a branch of this repository (head-repo-full-name: a fork's PR never queues
 # by itself; a member takes it through review), and four checks are green: "ci", "pr-suites" (the suites the change
@@ -504,9 +504,14 @@ queue_rules:
       - check-success = ci
       - check-success = pr-rules
       - check-success = pr-suites
+      # Lead 72, 8 Dec: gates (L-PIPE9 P7) is checked inside ci only on heads pushed after P7 (about 11:35 IST); 17 older
+      # heads queued with no PR-level lint and failed it inside batches (batch run 48081066024). Never docs route here.
+      - check-success = gates
       # P-717 (a), P-861: a PR whose every file is pipeline work or a record goes to the queues below, never a product
       # batch: this clause (at least one file outside those paths) keeps it out.
       - files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
+      # L-PIPE8 P2: a PR with a risky path (permissions, money, a migration) goes to product-alone, never a product batch.
+      - -files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/.*([Pp]ermission|platform/identity/|/api/src/platform/(firm-scope|terms/gate)\.ts$|/api/src/features/platform-terms\.ts$|/samples/notification-groups\.json$|[Mm]oney|(^|[^A-Za-z0-9])[Ff]ees?([^A-Za-z0-9]|$)|[Pp]ric|[Bb]illing|[Pp]ayment|[Ss]tripe|[Ii]nvoice|[Ll]edger|/api/src/(ai|rounds|review-runs|review-run-shapes|finder-cost|people-ai)\.ts$|/prisma/migrations/)
       # B170a (#1545): a PR that changes the XFA engine (the paths that start .github/workflows/xfa-engine.yml) also
       # needs that workflow's own check green; ci does not run the engine's tests.
       - or:
@@ -516,6 +521,41 @@ queue_rules:
       - check-success = ci
       # QA-449 part 2 (R1.16): a red container proof blocks a product batch. Guarded: a batch that touches none of
       # skeleton.yml's `paths` gets no skeleton run and is not held. Keep this regex in step with skeleton.yml's `paths`.
+      - or:
+          - check-success = skeleton
+          - -files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/(studio/(api|web|engine|contracts|prisma|samples|deploy)/|studio/(package\.json|package-lock\.json|prisma\.config\.ts|Dockerfile|Dockerfile\.dockerignore|tools/skeleton-smoke\.sh)$|contracts/|p2/[^/]+\.ts$|p5/.*\.ts$|env/node/)
+    merge_method: merge
+  # L-PIPE8 P2 (Lead 56, 8 Dec; 7 Dec 15:36Z-19:11Z: 3 of 9 failed batches were migration stamps and 2 a C6.4 auth and
+  # permission clash, each two PRs fine alone that broke together): a product PR whose changed paths hit
+  # tools/lead-read-paths.txt's permission or money lines, or prisma/migrations, is checked in a batch of its own
+  # (batch_size 1). Only paths under prototype/ count, so a record named for money (product/...md) never routes here.
+  # Listed after product (review N1): product refuses these paths, so routing does not depend on the order, and a queue
+  # listed later has the lower priority, so a risky PR entering never interrupts a running product batch.
+  # The pattern's one list: product/tools/check-mergify-scopes.sh checks every lead-read line of those sections has a
+  # sample path that routes here (L-PIPE8 P2), and product/screens/B119/check-queue-rules.py routes fixed PRs.
+  # pr-suites.yml runs the full set on head+main for the same class (full-suites-when.py reads this pattern, P4).
+  # Undo: delete this queue and product's "-files ~=" L-PIPE8 line.
+  - name: product-alone
+    batch_size: 1
+    batch_max_failure_resolution_attempts: 2
+    batch_max_wait_time: 2 min
+    queue_conditions:
+      - base = main
+      - -draft
+      - head-repo-full-name = expat-ready/xpatready
+      - check-success = Claude Approvals
+      - check-success = ci
+      - check-success = pr-rules
+      - check-success = pr-suites
+      # Lead 72, 8 Dec: gates (L-PIPE9 P7) is checked inside ci only on heads pushed after P7 (about 11:35 IST); 17 older
+      # heads queued with no PR-level lint and failed it inside batches (batch run 48081066024). Never docs route here.
+      - check-success = gates
+      - files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/.*([Pp]ermission|platform/identity/|/api/src/platform/(firm-scope|terms/gate)\.ts$|/api/src/features/platform-terms\.ts$|/samples/notification-groups\.json$|[Mm]oney|(^|[^A-Za-z0-9])[Ff]ees?([^A-Za-z0-9]|$)|[Pp]ric|[Bb]illing|[Pp]ayment|[Ss]tripe|[Ii]nvoice|[Ll]edger|/api/src/(ai|rounds|review-runs|review-run-shapes|finder-cost|people-ai)\.ts$|/prisma/migrations/)
+      - or:
+          - check-success = xfa-engine
+          - -files ~= ^(packages/xfa-engine/|tsconfig\.base\.json$|\.nvmrc$|\.github/workflows/xfa-engine\.yml$)
+    merge_conditions:
+      - check-success = ci
       - or:
           - check-success = skeleton
           - -files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/(studio/(api|web|engine|contracts|prisma|samples|deploy)/|studio/(package\.json|package-lock\.json|prisma\.config\.ts|Dockerfile|Dockerfile\.dockerignore|tools/skeleton-smoke\.sh)$|contracts/|p2/[^/]+\.ts$|p5/.*\.ts$|env/node/)

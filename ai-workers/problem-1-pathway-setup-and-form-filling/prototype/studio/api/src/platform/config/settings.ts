@@ -57,6 +57,9 @@ export const SETTINGS: readonly Setting[] = Object.freeze([
   s("stripe", "PLATFORM_STRIPE_SECRET_KEY", true, z.string().regex(/^(sk|rk)_(test|live)_[A-Za-z0-9]{8,255}$/), "a Stripe secret or restricted key (sk_… or rk_…)"),
   s("stripe", "PLATFORM_STRIPE_WEBHOOK_SECRET", true, z.string().regex(/^whsec_[A-Za-z0-9+/=]{8,255}$/), "a Stripe webhook signing secret (whsec_…)"),
   opt("stripe", "PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET", true, z.string().regex(/^whsec_[A-Za-z0-9+/=]{8,255}$/), "the signing secret of Stripe's connected-accounts webhook endpoint (whsec_…; FO-7c; unset: card payments are not set up on this server)"),
+  // IR-8 (BR-5): the region this server runs in, as the hosting sets it (ECS gives every task AWS_REGION); shown on the
+  // Trust page only. Unset: "Local copy: not hosted".
+  opt("hosting", "AWS_REGION", false, z.string().regex(/^[a-z]{2}-[a-z]+-[0-9]$/), "an AWS region such as ca-central-1 (unset: this copy is not hosted; the Trust page says so)"),
   s("ses", "PLATFORM_SES_REGION", false, z.string().regex(/^[a-z]{2}-[a-z]+-[0-9]$/), "an AWS region such as ca-central-1 (SES signs with the task's role: no key)"),
   // SES-SENDER (R1.1): the address SES sends every email from, an identity verified in SES in PLATFORM_SES_REGION (the
   // firm's name stays the display name, ses.ts). Required in test and production: without it the SES adapter refuses every
@@ -69,6 +72,12 @@ export const SETTINGS: readonly Setting[] = Object.freeze([
   // stays on the stand-in (front-office/signing/choose.ts says so at start). Its shape is not known from the vendor's docs
   // (not reachable from a cloud lane): printable characters with no space, 16 to 512 (Sample rule).
   opt("boldsign", "PLATFORM_BOLDSIGN_WEBHOOK_SECRET", true, z.string().regex(/^[\x21-\x7e]{16,512}$/), "the BoldSign webhook's signing secret: 16 to 512 printable characters, no spaces (unset: BoldSign is not bound on this server; signing stays on the stand-in)"),
+  // FO-11 part (d) (L-11i): the platform's one Meta app secret, which Meta signs every WhatsApp webhook call with
+  // (X-Hub-Signature-256), and the verify token Meta's subscription check sends back. Optional: unset, the WhatsApp webhook
+  // door answers 503 and the handshake 403 (front-office/whatsapp/webhook.ts). Shapes only: the app secret as Meta's app
+  // dashboard shows it (32 hex characters, Sample rule: not read from Meta's docs in a cloud lane); the verify token is ours.
+  opt("whatsapp", "PLATFORM_WHATSAPP_APP_SECRET", true, z.string().regex(/^[0-9a-f]{32}$/), "the Meta app's secret as its dashboard shows it, 32 lower-case hex characters (unset: the WhatsApp webhook answers 503)"),
+  opt("whatsapp", "PLATFORM_WHATSAPP_VERIFY_TOKEN", true, z.string().regex(/^[A-Za-z0-9_-]{16,128}$/), "the verify token typed in Meta's webhook settings: 16 to 128 letters, digits, _ or - (unset: Meta's subscription check is refused)"),
   s("zoom", "PLATFORM_ZOOM_CLIENT_ID", false, z.string().regex(/^[A-Za-z0-9_-]{8,128}$/), "the Zoom app's client id"),
   s("zoom", "PLATFORM_ZOOM_CLIENT_SECRET", true, z.string().regex(/^[A-Za-z0-9_-]{16,256}$/), "the Zoom app's client secret (16 or more characters)"),
   s("zoom", "PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN", true, z.string().regex(/^[A-Za-z0-9_-]{16,256}$/), "the Zoom app's webhook secret token (16 or more characters)"),
@@ -123,8 +132,12 @@ export type PlatformConfig = Readonly<{
   stripe: Readonly<{ secretKey: Secret | null; webhookSecret: Secret | null; connectWebhookSecret?: Secret | null }>;
   /** SES-SENDER: sender, the SES-verified From address (null only on a local server, where SES is never chosen). */
   ses: Readonly<{ region: string | null; sender: string | null }>;
+  /** IR-8 (BR-5): the region this server runs in (AWS_REGION; null: not hosted). */
+  hosting?: Readonly<{ region: string | null }>;
   boldsign: Readonly<{ apiKey: Secret | null; webhookSecret: Secret | null }>;
   zoom: Readonly<{ clientId: string | null; clientSecret: Secret | null; webhookSecretToken: Secret | null }>;
+  /** FO-11 (d): the Meta app secret and the webhook verify token; null when WhatsApp events are off on this server. */
+  whatsapp?: Readonly<{ appSecret: Secret | null; verifyToken: Secret | null }>;
   /** R1.43 part 0: the Google OAuth web client; both null when Google connections are off on this server. */
   google: Readonly<{ clientId: string | null; clientSecret: Secret | null }>;
   /** FO-11 (b): our Meta app for WhatsApp's Embedded Signup; both null when WhatsApp connections are off on this server. */
@@ -261,8 +274,10 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
       passkeyClientId: plain("PLATFORM_COGNITO_PASSKEY_CLIENT_ID"), passkeyClientSecret: secret("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET") }),
     stripe: Object.freeze({ secretKey: secret("PLATFORM_STRIPE_SECRET_KEY"), webhookSecret: secret("PLATFORM_STRIPE_WEBHOOK_SECRET"), connectWebhookSecret: secret("PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET") }),
     ses: Object.freeze({ region: plain("PLATFORM_SES_REGION"), sender: plain("PLATFORM_SES_SENDER") }),
+    hosting: Object.freeze({ region: plain("AWS_REGION") }),
     boldsign: Object.freeze({ apiKey: secret("PLATFORM_BOLDSIGN_API_KEY"), webhookSecret: secret("PLATFORM_BOLDSIGN_WEBHOOK_SECRET") }),
     zoom: Object.freeze({ clientId: plain("PLATFORM_ZOOM_CLIENT_ID"), clientSecret: secret("PLATFORM_ZOOM_CLIENT_SECRET"), webhookSecretToken: secret("PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN") }),
+    whatsapp: Object.freeze({ appSecret: secret("PLATFORM_WHATSAPP_APP_SECRET"), verifyToken: secret("PLATFORM_WHATSAPP_VERIFY_TOKEN") }),
     google: Object.freeze({ clientId: plain("PLATFORM_GOOGLE_CLIENT_ID"), clientSecret: secret("PLATFORM_GOOGLE_CLIENT_SECRET") }),
     meta: Object.freeze({ appId: plain("PLATFORM_META_APP_ID"), appSecret: secret("PLATFORM_META_APP_SECRET") }),
     secretBox,

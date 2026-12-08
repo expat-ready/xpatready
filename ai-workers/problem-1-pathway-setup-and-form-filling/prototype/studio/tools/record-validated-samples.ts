@@ -15,7 +15,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Db, STUDIO } from "../api/src/core.ts";
 import { withFirm } from "../api/src/platform/firm-scope.ts";
-import { SAMPLE_CASE } from "../api/src/sample-case.ts";
+import { SAMPLE_CASE, sampleFirmId } from "../api/src/sample-case.ts";
 import { isAbsolute } from "node:path";
 import { copiesWithHash, paperFile, VALIDATED_FILE, validatedDir, type SavedReadBack } from "../api/src/sample-validated.ts";
 
@@ -23,12 +23,13 @@ const paper = process.argv.includes("--paper"), by = process.argv.filter((a) => 
 const paperPerson: string = JSON.parse(readFileSync(join(STUDIO, "samples", "finished-story.json"), "utf8")).paper_line.person;
 if (!by) { console.error("Name who ran Validate, by role (for example: the tech lead, Adobe Acrobat on the Mac)."); process.exit(2); }
 const db = new Db();
-const c = await db.case.findFirst({ where: { reference: SAMPLE_CASE.reference }, select: { id: true, firmId: true } });
+// CS-W4 (parts 1, 2 and 3b; Lead 39 on #5286, Lead 56): the case, its copies, their read-backs and its people are all
+// walled, so everything runs as the Sample case's own firm (the case officer's, sampleFirmId), the case found inside it.
+const firmId = await sampleFirmId(db);
+if (!firmId) { console.error("The Sample firm is not set up in this database (no platform firm for the case officer's firm)."); process.exit(1); }
+const c = await withFirm(firmId, () => db.case.findFirst({ where: { reference: SAMPLE_CASE.reference }, select: { id: true } }));
 if (!c) { console.error(`No case ${SAMPLE_CASE.reference} in this database.`); process.exit(1); }
-if (!c.firmId) { console.error(`Case ${SAMPLE_CASE.reference} has no firm, so its walled rows cannot be read.`); process.exit(1); }
-// CS-W4 (parts 1 and 2; Lead 39 on #5286): the copies, their read-backs and the case's people are walled, so the rest runs
-// as the Sample case's own firm (runtime_case itself is still read with no firm: it is on the gate's allow file).
-await withFirm(c.firmId, async () => {
+await withFirm(firmId, async () => {
 const out: SavedReadBack[] = [], missing: string[] = [], dir = validatedDir();
 const local = new Map<string, string>();
 if (existsSync(dir)) for (const f of readdirSync(dir).filter((x) => x.toLowerCase().endsWith(".pdf"))) local.set(createHash("sha256").update(readFileSync(`${dir}/${f}`)).digest("hex"), f);

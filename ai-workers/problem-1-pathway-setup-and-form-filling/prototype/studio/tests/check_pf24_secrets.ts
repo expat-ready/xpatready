@@ -39,6 +39,8 @@ const generated = () => ({
   PLATFORM_SES_REGION: "ca-central-1", PLATFORM_SES_SENDER: "no-reply@sample.example",
   PLATFORM_BOLDSIGN_API_KEY: rand(40),
   PLATFORM_BOLDSIGN_WEBHOOK_SECRET: rand(40),   // FO-6v part 2: optional, a secret setting (redacted and scrubbed like the rest)
+  PLATFORM_WHATSAPP_APP_SECRET: rand(32),   // FO-11 (d): optional, a secret setting (redacted and scrubbed like the rest)
+  PLATFORM_WHATSAPP_VERIFY_TOKEN: rand(32),   // FO-11 (d): optional, a secret setting
   PLATFORM_ZOOM_CLIENT_ID: rand(22),
   PLATFORM_ZOOM_CLIENT_SECRET: rand(32),
   PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN: rand(22),

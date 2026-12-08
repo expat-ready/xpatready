@@ -2,8 +2,8 @@
 // so a message the outbox stored with `mailbox` (MessageSend.mailbox) goes out as that connected mailbox through
 // MailboxPort.send, and every other message by the platform's email adapter exactly as before. The worker (send/messages.ts)
 // has already locked the row, checked the stored file and asked the gate for the To and every Cc; this only sends:
-//  * the mailbox must be the same firm's and CONNECTED (a disconnected or failed one throws: a counted try, then FAILED
-//    "send failed" as any provider refusal, QA-601);
+//  * the mailbox must be the same firm's and CONNECTED, or (once it is not) its live successor of the same address and
+//    owner (liveMailbox, PF-19mi-2b); none throws: a counted try, then FAILED "send failed" as any provider refusal, QA-601;
 //  * its tokens are opened through the secret box for this call only and re-sealed when the provider refreshes them;
 //  * plain text, the To, the Cc, In-Reply-To, the References chain and the provider's thread, as stored.
 // The sent message comes back into the mailbox's own changes and the sync files it like any other (thread first).
@@ -23,6 +23,17 @@ export class MailboxSendRefused extends Error {
   constructor(readonly code: "NOT_SET_UP" | "NOT_CONNECTED" | "NO_FIRM") { super(`mailbox send refused: ${code}`); this.name = "MailboxSendRefused"; }
 }
 
+/** The mailbox a message stored for `mailboxId` goes out from (AG-10-62 rule 3, "from the address the original arrived
+ *  at"): that row while CONNECTED; once it is not (a disconnect is final and a reconnect is a new row, connections.ts), the
+ *  firm's newest CONNECTED row of the same address and owner; else the row itself, not connected (PF-19mi-2b, break m10:
+ *  a reply queued before a reconnect is sent; the reply route asks the same, break M2). null: no such row. */
+export async function liveMailbox(db: Pick<Tx, "msgMailbox">, firmId: string, mailboxId: string) {
+  const select = { id: true, ownerStaffId: true, status: true, address: true, credential: true } as const;
+  const m = await db.msgMailbox.findFirst({ where: firmScope(firmId, { id: mailboxId }), select });
+  if (!m || m.status === "CONNECTED") return m;
+  return (await db.msgMailbox.findFirst({ where: firmScope(firmId, { address: m.address, ownerStaffId: m.ownerStaffId, status: "CONNECTED" as const }), orderBy: [{ createdAt: "desc" }, { id: "asc" }], select })) ?? m;
+}
+
 export type MailboxChannelDeps = { port: () => MailboxPort | null; box: () => SecretBoxPort };
 
 /** The EMAIL adapter with mailbox sending: `email` for a platform-address message, the mailbox for one that names one. */
@@ -35,8 +46,8 @@ export function withMailbox(email: ChannelAdapter, d: MailboxChannelDeps): Chann
       const port = d.port();
       if (!port) throw new MailboxSendRefused("NOT_SET_UP");
       const firmId = r.firmId, via = r.mailbox;
-      const m = await tx.msgMailbox.findFirst({ where: firmScope(firmId, { id: via.mailboxId, status: "CONNECTED" as const }), select: { id: true, credential: true } });
-      if (!m || !m.credential) throw new MailboxSendRefused("NOT_CONNECTED");
+      const m = await liveMailbox(tx, firmId, via.mailboxId);
+      if (!m || m.status !== "CONNECTED" || !m.credential) throw new MailboxSendRefused("NOT_CONNECTED");
       const conn: MailboxConn = {
         tokens: mailboxTokensFromPlain(d.box().open(ownerOf(firmId, m.id), m.credential)),
         onTokens: async (t) => { await tx.msgMailbox.updateMany({ where: firmScope(firmId, { id: m.id, status: "CONNECTED" as const }), data: { credential: d.box().seal(ownerOf(firmId, m.id), mailboxTokensToPlain(t)) } }); },
