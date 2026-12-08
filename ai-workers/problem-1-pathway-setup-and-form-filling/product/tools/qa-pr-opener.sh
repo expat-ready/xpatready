@@ -20,7 +20,7 @@
 # does not hold (any other subject, app code, tools), the same run opens a DRAFT PR, when and only when the commit holds
 # the branch's own body file, product/qa/reviews/<branch, "/" -> "-">.pr-body.md (claude/runtime-x ->
 # claude-runtime-x.pr-body.md): a regular text file, not empty, under 60 KB. No such file: no PR, said why (nothing is
-# built from commit messages here). Rules 3 and 4 hold as for qa. Title = the first "Title: <words>" line of the
+# built from commit messages here; one at the repo-root qa/reviews/ instead is named in the skip line, never used). Rules 3 and 4 hold as for qa. Title = the first "Title: <words>" line of the
 # file's header, where the header is blank lines, one-line HTML comments (<!-- ... --> on one line) and at most one
 # "# " heading; the search stops at the first other line (a comment left open on its line is such a line). Found: the
 # body is everything after the Title line, less one blank line; the header lines above it are dropped. Not found:
@@ -80,7 +80,10 @@ if [ -n "$notqa" ]; then   # the builder rule
   bfile="$P/product/qa/reviews/${BRANCH//\//-}.pr-body.md"
   case "$(git ls-tree "$SHA" -- "$bfile" 2>/dev/null)" in
     "100644 blob "*|"100755 blob "*) ;;
-    *) skip "$notqa; and not a builder draft: no body file $bfile at the commit";;
+    *) # OPENER-ROOT-BODY (8 Dec): three lanes wrote it at the repo-root qa/reviews/; say where it belongs, open nothing
+       rfile="qa/reviews/${BRANCH//\//-}.pr-body.md"
+       git cat-file -e "$SHA:$rfile" 2>/dev/null && skip "body file is at $rfile; move it to $bfile"
+       skip "$notqa; and not a builder draft: no body file $bfile at the commit";;
   esac
   git show "$SHA:$bfile" > "$TMP/qa-pr-bfile" || { echo "qa-pr-opener: $bfile could not be read (blob fetch)"; exit 1; }
   tr -d '\000' < "$TMP/qa-pr-bfile" | cmp -s - "$TMP/qa-pr-bfile" || skip "$notqa; and not a builder draft: $bfile is not text"

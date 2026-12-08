@@ -7,6 +7,7 @@ import { Info, Lock, Mail, RotateCcw, Send, Undo2 } from "lucide-react";
 import { api, ApiError, useAction, useApi } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill, Table, Textarea } from "@/components/ui/controls";
 import { Tip, TipProvider } from "@/components/status";
+import { useRecording } from "@/lib/demo-chrome";   // IR-1
 import { LINK_WORDS, resendWords, type PeoplePrivacy, type PersonPrivacy, type ProgressOnly } from "../../../contracts/person-link";
 
 export const usePeoplePrivacy = (caseId: string | null) => useApi<PeoplePrivacy>(["runtime", "privacy", caseId], caseId ? `/runtime/cases/${caseId}/people/privacy` : null);
@@ -208,6 +209,7 @@ function ResendButton({ caseId, person }: { caseId: string; person: PersonPrivac
 /** C6.16: the stand-in chip's look for a stand-in the tech lead has not yet added to product/STAND-INS.md (proposed on
  *  PR #1257 as SI-20 and SI-21). It carries no data-stand-in until its row exists; then it becomes <StandIn id="SI-n">. */
 export function ProposedStandIn({ today, later }: { today: string; later: string }) {
+  if (useRecording()) return null;   // IR-1: recording mode hides the chip, as StandIn
   return (
     <TipProvider><Tip focusable tip={<>Today: {today}<br />Later: {later}<br /><span className="text-text-muted">Proposed for the stand-ins register</span></>}>
       <span className="inline-flex h-5 items-center whitespace-nowrap rounded-full border border-dashed border-border-strong px-2 text-[11px] font-medium text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">Stand-in</span>

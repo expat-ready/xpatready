@@ -277,8 +277,10 @@ try {
   const loneNote = await call(BASE, "POST", CN(lone.client), { token: T.OWNER, body: { text: "Firm A's words about this person." } });
   sql(`update case_client set firm_key = 'sample-solo' where id = '${lone.client}'`);
   const bRead = await call(BASE, "GET", CN(lone.client), { token: TB });
-  ok("break F5 fail: a client moved to another firm in the database: that firm's list never shows the first firm's note (reads filter by the note's firm too)",
-    loneNote.status === 201 && bRead.status === 200 && bRead.body.notes.length === 0 && !JSON.stringify(bRead.body).includes("Firm A's words"), [loneNote.status, bRead.status, bRead.body]);
+  // CS-W4 part 3b walls case_client by firm_id: the client moved by its firm key keeps firm A's firm_id, so firm B is now
+  // refused the client itself (404, as for any other firm's client), before the notes' own firm filter is reached.
+  ok("break F5 fail: a client moved to another firm in the database: that firm's list never shows the first firm's note (reads filter by the note's firm too; since CS-W4 part 3b the client's wall refuses it first, 404)",
+    loneNote.status === 201 && bRead.status === 404 && !JSON.stringify(bRead.body).includes("Firm A's words"), [loneNote.status, bRead.status, bRead.body]);
   sql(`update case_client set firm_key = 'sample-firm' where id = '${lone.client}'`);
   const aRead = await call(BASE, "GET", CN(lone.client), { token: T.OWNER });
   ok("break F5 pass: moved back, its own firm reads the note again", aRead.status === 200 && aRead.body.notes.length === 1, aRead.body);

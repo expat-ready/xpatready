@@ -65,4 +65,6 @@ export const EXPORT_COLUMNS: Readonly<Record<string, ExportPlace>> = {
   // ---- data about the person no exporter reads yet: named follow-ups
   "plat_complaint.subject_id": ["LATER", "the platform's complaints about the person: a platform section, follow-up row for the Lead (PF-26 complaints)"],
   "platform_client_account.person_id": ["LATER", "the person's portal account (PF-4p): a platform section once PF-4p part 2 writes accounts, follow-up row for the Lead"],
+  "platform_client_seat.fo_company_id": ["EXCLUDED", "names a company; the seat itself is the person's portal access, reached through its account (platform_client_account.person_id, LATER) when PF-4p's platform section is built"],
+  "platform_client_roster_file.fo_company_id": ["EXCLUDED", "names a company"],
 };
