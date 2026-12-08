@@ -1,0 +1,35 @@
+{
+ "about": "RQ-02 (P-952): the case rule as data. engine/runtime/case-rule.ts answers JOIN or NEW_CASE for one more application beside a case's open applications, reading only this file: a later decision changes this file, not code (P-319). Levels: Pathway (Individual or Corporate, P-493 (1)), Program (the basket: Temporary residence, Permanent residence, Citizenship, P-493 (1)), Category, Sub-category. In the sample tree (samples/programs.json, samples/wave1.json) the basket sits on the nodes still named \"pathways\" (P-112 names), so programBasket maps those node keys to their basket. The answer is advice for the screens (RQ-06 shows it): no Release 1 row refuses on NEW_CASE except RQ-04's kind check (P-952 (7), P-492 \"a warning, never a block\").",
+ "status": "Sample, Unconfirmed: expert. The rule is the founder's (P-952); the pairs and keys below are Sample until the immigration expert confirms (CS-5, CS-6, P-541).",
+ "cites": [
+  { "row": "P-952", "date": "2026-12-08", "quote": "Same basket", "read": "P-814's \"program level is the same\" means the Program BASKET of P-493: Temporary residence / Permanent residence / Citizenship. Applications in the same basket may share a case; any other application gets a linked case. A spouse's open work permit is linked to the PR sponsorship case (link kind RELATED, RQ-07) and is never blocked." },
+  { "row": "P-814", "date": "2026-11-23", "quote": "case may hold more than one combination, but ... if it is a high level, when the program level is the same, right?" },
+  { "row": "P-493", "date": "2026-11-12", "quote": "one case never holds two permanent residence applications with different principal applicants" },
+  { "row": "P-492", "date": "2026-11-12", "quote": "one client and one pathway per case; any mix of that pathway's applications inside; a new engagement such as permanent residence = a new linked case, with a warning, never a block" }
+ ],
+ "clientKindOfPathway": { "INDIVIDUAL": "PERSON", "CORPORATE": "COMPANY" },
+ "sameCaseWhenSame": ["pathway", "program"],
+ "programBasket": {
+  "retail.temporary_residence": "TEMPORARY_RESIDENCE",
+  "retail.permanent_residence": "PERMANENT_RESIDENCE",
+  "retail.citizenship": "CITIZENSHIP",
+  "corporate.temporary_residence": "TEMPORARY_RESIDENCE",
+  "corporate.permanent_residence": "PERMANENT_RESIDENCE"
+ },
+ "onePrincipalPerCase": ["PERMANENT_RESIDENCE"],
+ "relatedPairs": [
+  { "inCase": "fs.spouse", "adding": "owp.spousal_sponsorship_inside", "linkKind": "RELATED", "why": "P-952: the sponsored spouse's open work permit is linked to the PR sponsorship case, never blocked. The adding key is Sample: no such combination is set up yet." }
+ ],
+ "words": {
+  "JOIN": "Can go in this case.",
+  "KIND_MISMATCH": "This client's kind does not match this application's pathway. Open it for the right client.",
+  "PATHWAY_NOT_KNOWN": "This application's pathway is not in the case rule. Open a linked case.",
+  "OTHER_PATHWAY": "This application is in another pathway. Open a linked case.",
+  "RELATED": "This application usually has its own case, linked to this one as related. Open a linked case.",
+  "PROGRAM_NOT_KNOWN": "This application's program is not in the case rule. Open a linked case.",
+  "OTHER_PROGRAM": "This application is in another program. Open a linked case.",
+  "OTHER_LEVEL": "This application differs at a level the case rule keeps apart. Open a linked case.",
+  "OTHER_PRINCIPAL": "This case already has a permanent residence application with another principal applicant. Open a linked case.",
+  "PRINCIPAL_NOT_KNOWN": "The principal applicant of this application or of the case's is not known yet, and this case holds one principal applicant. Open a linked case, or name the principal applicant first."
+ }
+}
