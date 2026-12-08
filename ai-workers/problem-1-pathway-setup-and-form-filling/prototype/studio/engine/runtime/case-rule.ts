@@ -20,7 +20,7 @@ export type CaseRule = {
   words: Record<string, string>;
 };
 export type CaseRuleReason = "JOIN" | "KIND_MISMATCH" | "PATHWAY_NOT_KNOWN" | "OTHER_PATHWAY" | "RELATED" | "PROGRAM_NOT_KNOWN"
-  | "OTHER_PROGRAM" | "OTHER_LEVEL" | "OTHER_PRINCIPAL";
+  | "OTHER_PROGRAM" | "OTHER_LEVEL" | "OTHER_PRINCIPAL" | "PRINCIPAL_NOT_KNOWN";
 export type CaseRuleAnswer = {
   verdict: "JOIN" | "NEW_CASE";
   reason: CaseRuleReason;
@@ -36,46 +36,66 @@ export type CaseRuleAnswer = {
 };
 
 const own = <T>(m: Record<string, T>, k: string | null | undefined): T | undefined => (k != null && Object.hasOwn(m, k) ? m[k] : undefined);
+const REASONS: CaseRuleReason[] = ["JOIN", "KIND_MISMATCH", "PATHWAY_NOT_KNOWN", "OTHER_PATHWAY", "RELATED", "PROGRAM_NOT_KNOWN", "OTHER_PROGRAM", "OTHER_LEVEL",
+  "OTHER_PRINCIPAL", "PRINCIPAL_NOT_KNOWN"];
+const text = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
+const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** The rule from raw data, checked: broken data is refused in words, never read as a guess. */
+/** The rule from raw data, checked: broken data is refused in words, never read as a guess (review #1 I2). */
 export function ruleFrom(raw: unknown): CaseRule {
-  const r = raw as Partial<CaseRule> | null;
-  const isMap = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
-  if (!r || !isMap(r.clientKindOfPathway) || !isMap(r.programBasket) || !isMap(r.words) || !Array.isArray(r.onePrincipalPerCase) || !Array.isArray(r.relatedPairs)
-    || !Array.isArray(r.sameCaseWhenSame) || !r.sameCaseWhenSame.every((l) => (LEVELS as readonly string[]).includes(l))
-    || !r.sameCaseWhenSame.includes("pathway") || !r.sameCaseWhenSame.includes("program"))
-    throw new Error("The case rule data is broken: it needs clientKindOfPathway, programBasket, words, onePrincipalPerCase, relatedPairs, and sameCaseWhenSame naming pathway and program.");
-  if (!Object.values(r.clientKindOfPathway as Record<string, string>).every((k) => k === "PERSON" || k === "COMPANY"))
-    throw new Error("The case rule data is broken: a pathway serves PERSON or COMPANY clients only.");
-  return r as CaseRule;
+  const broken = (why: string): never => { throw new Error(`The case rule data is broken: ${why}`); };
+  const r = (isMap(raw) ? raw : broken("it is not an object.")) as Record<string, unknown>;
+  const kinds = isMap(r.clientKindOfPathway) ? r.clientKindOfPathway : broken("clientKindOfPathway is missing.");
+  if (!Object.values(kinds).every((k) => k === "PERSON" || k === "COMPANY")) broken("a pathway serves PERSON or COMPANY clients only.");
+  const baskets = isMap(r.programBasket) ? r.programBasket : broken("programBasket is missing.");
+  if (!Object.values(baskets).every(text)) broken("every program's basket is a name.");
+  const levels = Array.isArray(r.sameCaseWhenSame) ? r.sameCaseWhenSame : broken("sameCaseWhenSame is missing.");
+  if (!levels.every((l) => (LEVELS as readonly unknown[]).includes(l)) || !levels.includes("pathway") || !levels.includes("program"))
+    broken(`sameCaseWhenSame names only ${LEVELS.join(", ")}, and always pathway and program.`);
+  const one = Array.isArray(r.onePrincipalPerCase) ? r.onePrincipalPerCase : broken("onePrincipalPerCase is missing.");
+  const basketNames = new Set(Object.values(baskets));
+  if (!one.every((b) => basketNames.has(b as string))) broken("onePrincipalPerCase names only baskets programBasket uses.");
+  const pairs = Array.isArray(r.relatedPairs) ? r.relatedPairs : broken("relatedPairs is missing.");
+  if (!pairs.every((p) => isMap(p) && text(p.inCase) && text(p.adding) && text(p.linkKind))) broken("each related pair names inCase, adding and linkKind.");
+  const words = isMap(r.words) ? r.words : broken("words is missing.");
+  const unworded = REASONS.filter((k) => !text(words[k]));
+  if (unworded.length) broken(`words has no text for ${unworded.join(", ")}.`);
+  return r as unknown as CaseRule;
 }
 
 export const CASE_RULE: CaseRule = ruleFrom(RULE_JSON);
 
 /** JOIN or NEW_CASE for `adding` beside the case's open applications (`existing`), for a client of `clientKind`.
- *  Checked in this order: the client's kind against the Pathway; then against each open application in turn: another
- *  Pathway, a related pair, the Program's basket, any further level the data keeps apart, and one principal applicant
- *  per basket that says so. The first NEW_CASE found is the answer; none → JOIN. */
+ *  Checked in this order, so the answer never depends on the order of the open applications (review #1 I1): the
+ *  client's kind against the Pathway; the Pathway and the Program's basket of `adding` known to the rule; a related pair
+ *  with ANY open application (RELATED, with its link kind); then each open application for another Pathway, an unknown
+ *  or other basket, any further level the data keeps apart, and one principal applicant per basket that says so (a
+ *  principal not given is never taken as the same one). The first NEW_CASE found is the answer; none → JOIN. */
 export function caseRule(input: { clientKind: ClientKind; existing: Application[]; adding: Application }, rule: CaseRule = CASE_RULE): CaseRuleAnswer {
   const { clientKind, existing, adding } = input;
   const say = (reason: CaseRuleReason, extra: Partial<CaseRuleAnswer> = {}): CaseRuleAnswer =>
-    ({ verdict: reason === "JOIN" ? "JOIN" : "NEW_CASE", reason, words: own(rule.words, reason) ?? reason, advisory: reason !== "KIND_MISMATCH", ...extra });
+    ({ verdict: reason === "JOIN" ? "JOIN" : "NEW_CASE", reason, words: rule.words[reason], advisory: reason !== "KIND_MISMATCH", ...extra });
   const kind = own(rule.clientKindOfPathway, adding.path.pathway);
   if (!kind) return say("PATHWAY_NOT_KNOWN");
   if (kind !== clientKind) return say("KIND_MISMATCH");
   const basket = own(rule.programBasket, adding.path.program);
+  if (!basket) return say("PROGRAM_NOT_KNOWN");
+  for (const e of existing) {
+    const pair = rule.relatedPairs.find((p) => p.inCase === e.combinationKey && p.adding === adding.combinationKey);
+    if (pair) return say("RELATED", { against: e.combinationKey, linkKind: pair.linkKind });
+  }
   for (const e of existing) {
     const against = e.combinationKey;
     if (e.path.pathway !== adding.path.pathway) return say("OTHER_PATHWAY", { against });
-    const pair = rule.relatedPairs.find((p) => p.inCase === e.combinationKey && p.adding === adding.combinationKey);
-    if (pair) return say("RELATED", { against, linkKind: pair.linkKind });
     const theirs = own(rule.programBasket, e.path.program);
-    if (!basket || !theirs) return say("PROGRAM_NOT_KNOWN", { against });
+    if (!theirs) return say("PROGRAM_NOT_KNOWN", { against });
     if (theirs !== basket) return say("OTHER_PROGRAM", { against });
     const level = rule.sameCaseWhenSame.find((l) => l !== "pathway" && l !== "program" && (e.path[l] ?? null) !== (adding.path[l] ?? null));
     if (level) return say("OTHER_LEVEL", { against, level });
-    if (rule.onePrincipalPerCase.includes(basket) && (e.principalPartyId ?? null) !== (adding.principalPartyId ?? null))
-      return say("OTHER_PRINCIPAL", { against });
+    if (rule.onePrincipalPerCase.includes(basket)) {
+      if (!e.principalPartyId || !adding.principalPartyId) return say("PRINCIPAL_NOT_KNOWN", { against });
+      if (e.principalPartyId !== adding.principalPartyId) return say("OTHER_PRINCIPAL", { against });
+    }
   }
   return say("JOIN");
 }

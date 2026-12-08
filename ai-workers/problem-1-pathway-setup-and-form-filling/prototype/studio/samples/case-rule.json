@@ -29,6 +29,7 @@
   "PROGRAM_NOT_KNOWN": "This application's program is not in the case rule. Open a linked case.",
   "OTHER_PROGRAM": "This application is in another program. Open a linked case.",
   "OTHER_LEVEL": "This application differs at a level the case rule keeps apart. Open a linked case.",
-  "OTHER_PRINCIPAL": "This case already has a permanent residence application with another principal applicant. Open a linked case."
+  "OTHER_PRINCIPAL": "This case already has a permanent residence application with another principal applicant. Open a linked case.",
+  "PRINCIPAL_NOT_KNOWN": "The principal applicant of this application or of the case's is not known yet, and this case holds one principal applicant. Open a linked case, or name the principal applicant first."
  }
 }

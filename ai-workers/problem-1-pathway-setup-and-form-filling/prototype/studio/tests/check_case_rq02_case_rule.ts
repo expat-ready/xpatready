@@ -3,7 +3,11 @@
 // per level (Pathway, Program basket, Category, Sub-category) and per client kind; same basket → JOIN; another basket →
 // NEW_CASE "Open a linked case", advisory; the spouse's open work permit beside a PR sponsorship case → NEW_CASE with
 // RELATED; two PR applications, different principal → NEW_CASE, same principal → JOIN; the data, not code, decides.
-// Paths are the sample tree's (samples/wave1.json, samples/programs.json). No database, no server, no model call (US$0).
+// Paths are shaped like the sample tree's (samples/wave1.json, samples/programs.json): the Pathway type, the basket node
+// keys and the shipped combination keys (vv.single, sp.outside, wp.lmia_inside, fs.spouse, pnp.express_entry,
+// lm.high_wage) are the tree's; the category and sub-category keys and sp.inside, lm.low_wage, cd.atlantic and
+// owp.spousal_sponsorship_inside are made up for the rule (it reads them only as text). No database, no server, no
+// model call (US$0).
 //   tsx studio/tests/check_case_rq02_case_rule.ts
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -52,8 +56,8 @@ ok("RQ-02 Program basket fail: a Permanent residence application in a Temporary 
   a.verdict === "NEW_CASE" && a.reason === "OTHER_PROGRAM" && a.advisory && /Open a linked case/.test(a.words) && !a.linkKind, a);
 a = caseRule({ clientKind: "PERSON", existing: [FS], adding: WP });
 ok("RQ-02 Program basket fail (the other way): a Temporary residence application in a Permanent residence case → NEW_CASE, advisory", a.verdict === "NEW_CASE" && a.reason === "OTHER_PROGRAM" && a.advisory, a);
-a = caseRule({ clientKind: "PERSON", existing: [WP], adding: VV });
-ok("RQ-02 Category pass (shipped data): another category in the same basket → JOIN", a.verdict === "JOIN", a);
+a = caseRule({ clientKind: "PERSON", existing: [SP], adding: { ...WP, path: { ...WP.path, subCategory: SP.path.subCategory } } });
+ok("RQ-02 Category pass (shipped data): another category, the same sub-category key → JOIN (categories are not kept apart)", a.verdict === "JOIN", a);
 const byCategory = edited((r) => { r.sameCaseWhenSame = ["pathway", "program", "category"]; });
 a = caseRule({ clientKind: "PERSON", existing: [WP], adding: VV }, byCategory);
 ok("RQ-02 Category fail (data keeps categories apart): another category → NEW_CASE OTHER_LEVEL at category", a.verdict === "NEW_CASE" && a.reason === "OTHER_LEVEL" && a.level === "category" && a.advisory, a);
@@ -82,11 +86,18 @@ a = caseRule({ clientKind: "PERSON", existing: [], adding: { ...WP, path: { ...W
 ok("RQ-02 fail: a pathway the rule does not know → NEW_CASE, advisory, never a JOIN by guess", a.verdict === "NEW_CASE" && a.reason === "PATHWAY_NOT_KNOWN" && a.advisory, a);
 a = caseRule({ clientKind: "PERSON", existing: [WP], adding: { ...SP, path: { ...SP.path, program: "retail.not_a_basket" } } });
 ok("RQ-02 fail: a program the rule gives no basket → NEW_CASE PROGRAM_NOT_KNOWN, advisory", a.verdict === "NEW_CASE" && a.reason === "PROGRAM_NOT_KNOWN" && a.advisory, a);
+a = caseRule({ clientKind: "PERSON", existing: [], adding: { ...SP, path: { ...SP.path, program: "retail.not_a_basket" } } });
+ok("RQ-02 fail (review #1 I3): the same unknown program as a case's first application → PROGRAM_NOT_KNOWN, never a JOIN", a.verdict === "NEW_CASE" && a.reason === "PROGRAM_NOT_KNOWN", a);
+a = caseRule({ clientKind: "PERSON", existing: [{ ...WP, path: { ...WP.path, program: "retail.not_a_basket" } }], adding: SP });
+ok("RQ-02 fail: an open application whose program the rule gives no basket → PROGRAM_NOT_KNOWN against it", a.reason === "PROGRAM_NOT_KNOWN" && a.against === "wp.lmia_inside", a);
 
 // (3) The spouse's open work permit beside a PR sponsorship case → NEW_CASE with RELATED, never refused (P-952).
 a = caseRule({ clientKind: "PERSON", existing: [FS], adding: OWP });
 ok("RQ-02 pass: the spouse's open work permit beside the PR sponsorship case → NEW_CASE with link kind RELATED, advisory",
   a.verdict === "NEW_CASE" && a.reason === "RELATED" && a.linkKind === "RELATED" && a.advisory && a.against === "fs.spouse", a);
+const both = [caseRule({ clientKind: "PERSON", existing: [FS, PNP], adding: OWP }), caseRule({ clientKind: "PERSON", existing: [PNP, FS], adding: OWP })];
+ok("RQ-02 pass (review #1 I1): with the sponsorship and another PR application open, either order → RELATED with its link kind",
+  both.every((x) => x.reason === "RELATED" && x.linkKind === "RELATED" && x.against === "fs.spouse"), both);
 a = caseRule({ clientKind: "PERSON", existing: [PNP], adding: OWP });
 ok("RQ-02 fail: the same open work permit beside a PR case it is not paired with → plain OTHER_PROGRAM, no RELATED link", a.reason === "OTHER_PROGRAM" && !a.linkKind, a);
 
@@ -98,6 +109,12 @@ a = caseRule({ clientKind: "PERSON", existing: [FS], adding: PNP });
 ok("RQ-02 pass: two PR applications with the same principal applicant → JOIN", a.verdict === "JOIN", a);
 a = caseRule({ clientKind: "PERSON", existing: [WP], adding: { ...SP, principalPartyId: "party-2" } });
 ok("RQ-02 pass: two Temporary residence applications with different principals → JOIN (one principal per case is a PR rule only)", a.verdict === "JOIN", a);
+const noPrincipal = [caseRule({ clientKind: "PERSON", existing: [{ ...FS, principalPartyId: null }], adding: { ...PNP, principalPartyId: null } }),
+  caseRule({ clientKind: "PERSON", existing: [FS], adding: { ...PNP, principalPartyId: undefined } }), caseRule({ clientKind: "PERSON", existing: [{ ...FS, principalPartyId: "" }], adding: PNP })];
+ok("RQ-02 fail (review #1 I3): two PR applications with a principal applicant not given (null, missing or empty) → NEW_CASE PRINCIPAL_NOT_KNOWN, advisory, never a JOIN",
+  noPrincipal.every((x) => x.verdict === "NEW_CASE" && x.reason === "PRINCIPAL_NOT_KNOWN" && x.advisory), noPrincipal);
+a = caseRule({ clientKind: "PERSON", existing: [{ ...WP, principalPartyId: null }], adding: { ...SP, principalPartyId: null } });
+ok("RQ-02 pass: a principal not given in a Temporary residence case → JOIN (no one-principal rule there)", a.verdict === "JOIN", a);
 a = caseRule({ clientKind: "PERSON", existing: [WP, FS], adding: VV });
 ok("RQ-02 fail: every open application is checked, not only the first → NEW_CASE against the PR one", a.verdict === "NEW_CASE" && a.against === "fs.spouse", a);
 
@@ -117,5 +134,14 @@ const refused = (f: (r: Record<string, unknown>) => void) => { try { const r = J
 ok("RQ-02 fail: data without the Program level in sameCaseWhenSame, an unknown level, a bad client kind or no baskets is refused",
   refused((r) => { r.sameCaseWhenSame = ["pathway"]; }) && refused((r) => { r.sameCaseWhenSame = ["pathway", "program", "stream"]; })
   && refused((r) => { (r.clientKindOfPathway as Record<string, string>).INDIVIDUAL = "HOUSEHOLD"; }) && refused((r) => { delete r.programBasket; }));
+const bask = (r: Record<string, unknown>) => r.programBasket as Record<string, unknown>;
+ok("RQ-02 fail (review #1 I2): a basket that is not a name (a number, empty) is refused", refused((r) => { bask(r)[PR] = 7; }) && refused((r) => { bask(r)[PR] = " "; }));
+ok("RQ-02 fail (review #1 I2): a one-principal basket no program uses (a typo: PERMANENT_RESIDENT) is refused, never a silent JOIN", refused((r) => { r.onePrincipalPerCase = ["PERMANENT_RESIDENT"]; }));
+ok("RQ-02 fail (review #1 I2): a related pair without linkKind, inCase or adding is refused",
+  refused((r) => { delete (r.relatedPairs as Record<string, unknown>[])[0].linkKind; }) && refused((r) => { delete (r.relatedPairs as Record<string, unknown>[])[0].inCase; })
+  && refused((r) => { (r.relatedPairs as Record<string, unknown>[])[0].adding = ""; }));
+ok("RQ-02 fail (review #1 I2): words without text for a reason the rule answers is refused, so no raw code reaches a screen",
+  refused((r) => { delete (r.words as Record<string, unknown>).OTHER_PROGRAM; }) && refused((r) => { delete (r.words as Record<string, unknown>).PRINCIPAL_NOT_KNOWN; }));
+ok("RQ-02 pass: the shipped data passes the same checks", (() => { try { ruleFrom(JSON.parse(RAW)); return true; } catch { return false; } })());
 
 process.exit(summary() ? 1 : 0);
