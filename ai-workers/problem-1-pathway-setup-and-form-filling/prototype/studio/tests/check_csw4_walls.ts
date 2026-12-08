@@ -3,7 +3,7 @@
 //   1. the list: the tables 20261206094900_shared__csw4_case_walls forces are case tables with firm_id that no file on
 //      CS-W3's ALLOW list (tests/check_csw3_firm_scope.ts) queries by model or raw SQL; a relation read (include, select)
 //      from an ALLOW file is allowed only on the named list RELATION_READERS, each in a run that sets its firm; every other case-side firm table is
-//      still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), each with its reason. A forced table
+//      still on the gate's allow file (FIRM_ID_ELSEWHERE, tests/lib/walls-classes.ts), each with its reason. A forced table
 //      that an ALLOW file starts to read fails here (planted probe).
 //   2. the walls, twice, each time on a fresh scratch database built from every migration: one row of firm A and one of
 //      firm B on every forced table (written as the owner); then as xr_app (the API's role): with no firm, nothing is read
@@ -39,11 +39,12 @@ const listIn = (w: string, block: string) => [...((read(`prisma/migrations/${w}/
 const WALLED = WALLS.map((w) => listIn(w, "walls"));
 /** The tables the migrations force. */
 const FORCED = WALLED.flat();
-/** The gate's allow file: tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE, its keys. */
+/** The gate's allow file: FIRM_ID_ELSEWHERE (tests/lib/walls-classes.ts since IR-8), its keys. */
 const pf12 = read("tests/check_pf12_walls.ts");
 /** PF-12's allow-list of firm-fill functions that stay SECURITY INVOKER (tests/check_pf12_walls.ts FIRM_FILL_INVOKER), its keys. */
 const FILL_INVOKER = [...pf12.slice(pf12.indexOf("const FIRM_FILL_INVOKER"), pf12.indexOf("const OWN_DEFINER")).matchAll(/(?:^|[{,])\s*(\w+): "/gm)].map((m) => m[1]);
-const ELSEWHERE = [...pf12.slice(pf12.indexOf("const FIRM_ID_ELSEWHERE"), pf12.indexOf("const elsewhere")).matchAll(/(?:^|[{,])\s*(\w+): "/gm)].map((m) => m[1]);
+const classes = read("tests/lib/walls-classes.ts");   // IR-8 moved the list there (BR-3)
+const ELSEWHERE = [...classes.slice(classes.indexOf("const FIRM_ID_ELSEWHERE"), classes.indexOf("const elsewhere")).matchAll(/(?:^|[{,])\s*(\w+): "/gm)].map((m) => m[1]);
 /** CS-W3's ALLOW list: the case-side files not yet proven to run with the firm set. */
 const csw3 = read("tests/check_csw3_firm_scope.ts");
 const ALLOW = csw3.split("const ALLOW = `")[1].split("`")[0].split(/\s+/).filter(Boolean).map((f) => `api/src/${f}.ts`);

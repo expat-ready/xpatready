@@ -210,7 +210,7 @@ export class WhatsAppHook {
     if (!stop) return "stored";
     await this.ports.consent.suppress(tx, { firmId, channel: "WHATSAPP", address: m.fromE164, reason: "STOP", by: STOP_ACTOR });
     if (personId) for (const purpose of ["SERVICE", "MARKETING"] as const) {
-      await this.ports.consent.withdraw(tx, { firmId, subject: { kind: "FO_PERSON", id: personId }, channel: "WHATSAPP", purpose, via: "STOP", by: STOP_ACTOR, at: m.sentAt <= new Date() ? m.sentAt : undefined });
+      await this.ports.consent.withdraw(tx, { firmId, subject: { kind: "FO_PERSON", id: personId }, channel: "WHATSAPP", purpose, via: "STOP", by: STOP_ACTOR, at: m.sentAt <= new Date() ? m.sentAt : undefined, sourceRef: `fo_wa_message:${rows[0].id}` });
     }
     return "stop";
   }

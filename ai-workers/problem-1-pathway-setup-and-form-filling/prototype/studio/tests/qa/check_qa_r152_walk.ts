@@ -3,13 +3,14 @@
 // (never :4400), on MailboxPort's fake and the copy's stand-in consent page, with the API and the database read underneath:
 //   P1 the Owner connects the firm mailbox from Settings → Connections (Gmail → Allow), card masked, Connected;
 //   P2 a lead's own email comes in → filed on the lead by rule; the lead's page shows it under Emails;
-//   P3 the lead's owner is told (the new-inbound-message notice, PF-19mi part 3: #5692, open on 8 Dec);
+//   P3 the lead's owner is told: the lead-replied notice in their bell (PF-19mi part 3, #5692, merged 8 Dec);
 //   P4 a stranger's email → Unmatched → Link to the prospect with "Add this address" → the next one files itself;
 //   P5 a reply to the lead's email: from the record's page (a person) and through the API (the send underneath):
 //      sent as the firm mailbox, To the lead, its threading kept, the outbox row and one audit line of ids;
 //   P6 a reply is on the record's timeline (filed under the lead);
 //   P7 no SMS: the channel enum has no SMS, no screen offers SMS;
-//   P8 WhatsApp: a page a person can reach (FO-11u screens);
+//   P8 WhatsApp is Release 2 (P-960 (1)): no WhatsApp page reaches a person (built code stays switched off);
+//   P13 Move and Un-file a filed email (PF-19mi part 3): one audit type mail.refiled; a screen for them (none: API only);
 //   P9 wrong role by URL: a Case officer opening Connections is refused in words, the API 403;
 //   P10 reload Unmatched after Link: the row stays gone; back keeps the page whole;
 //   P11 at 400, 1024 and 1440 px no sideways scroll on Connections, Unmatched and the lead page;
@@ -81,8 +82,9 @@ try {
     d1.body?.outcome === "filed" && filed === `fo-lead:${lead.id}:RULE` && seen && (await p.locator("[data-email-section]").innerText()).includes("My documents for the work permit"), { d1: d1.body, filed });
 
   // P3 the owner is told
-  const told = sql(`select count(*) from msg_notification where staff_id = '${ownerId}' and kind ilike '%inbound%'`);
-  ok("R1.52 P3: the lead's owner gets a new-inbound-message notice (PF-19mi part 3, #5692)", told !== "" && told !== "0", { told });
+  const told = sql(`select count(*) from msg_notification where staff_id = '${ownerId}' and kind = 'lead-replied' and item_id = '${lead.id}'`);
+  const bell = await api(O, "GET", "/platform/me/notifications/unread-count");
+  ok("R1.52 P3: the lead's owner gets one lead-replied notice for the lead, and their bell counts it (PF-19mi part 3, #5692)", told === "1" && Number(bell.body?.count ?? bell.body?.unread ?? 0) >= 1, { told, bell: bell.body });
 
   // P4 Unmatched → Link → learn → the next files itself
   const pr = (await api(O, "POST", `/front-office/leads/${(await api(O, "POST", "/front-office/leads", { requestId: crypto.randomUUID(), givenNames: "Client D", familyName: "Sample", email: "client-d@sample.example", source: "Referral" })).body.id}/engage`)).body as { id: string; number: string };
@@ -132,7 +134,19 @@ try {
 
   // P8 WhatsApp page
   const wa = await p.goto(`${BASE}/front-office/whatsapp`).then(async () => (await p.locator("main").innerText()).toLowerCase().includes("whatsapp"), () => false);
-  ok("R1.52 P8: WhatsApp has a page a person can reach (FO-11u screens)", wa);
+  ok("R1.52 P8: WhatsApp stays switched off for a person (Release 2, P-960 (1)): no WhatsApp page", !wa);
+
+  // P13 Move and Un-file (API; a person has no screen for them)
+  const E2 = sql(`select id from msg_email where subject = 'For Client D again'`);
+  const mv = await api(O, "POST", `/platform/emails/${E2}/move`, { record: { kind: "fo-lead", id: lead.id } });
+  const movedTo = sql(`select filed_kind || ':' || filed_id from msg_email where id = '${E2}'`);
+  const uf = await api(O, "POST", `/platform/emails/${E2}/unfile`);
+  const unfiled = sql(`select coalesce(filed_id::text, '-') || '|' || (select state from msg_unmatched where email_id = '${E2}' order by created_at desc limit 1) from msg_email where id = '${E2}'`);
+  const refiled = sql(`select count(*) from audit_event where firm_id = '${A}' and action = 'mail.refiled'`);
+  ok("R1.52 P13a: Move files the email to the lead; Un-file sends it back to Unmatched; one mail.refiled audit line each (with Link's)",
+    mv.status < 300 && movedTo === `fo-lead:${lead.id}` && uf.status < 300 && unfiled.startsWith("-|OPEN") && Number(refiled) >= 3, { mv: mv.status, movedTo, uf: uf.status, unfiled, refiled });
+  await p.goto(`${BASE}/front-office/leads/${lead.id}`); await p.locator("[data-email-section]").waitFor({ timeout: 20_000 });
+  ok("R1.52 P13b: a person can Move or Un-file from the record's email (a screen control)", (await p.getByRole("button", { name: /Move|Un-?file/ }).count()) >= 1);
 
   // P9 wrong role by URL
   const po = await page(officerEmail!);

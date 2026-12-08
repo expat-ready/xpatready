@@ -23,7 +23,7 @@ import { Module } from "@nestjs/common";
 import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { format } from "node:util";
 
@@ -173,7 +173,8 @@ try {
   await send(textIn(NUM_A, PHONE, "Please stop sending me so many reminders"));
   ok("FO-11 WA4 fail: a message that only contains the word stop is not STOP (still allowed, no suppression)", await allows("SERVICE") && Number(sql(`select count(*) from msg_suppression where firm_id = '${FA}' and channel = 'WHATSAPP'`)) === 0);
   ok("FO-11 WA4 pass: isStop reads STOP in any case with an ending . or !; never a longer message", ["STOP", "stop", " Stop! ", "STOP."].every(isStop) && !["stop it", "STOPP", "", "don't stop"].some(isStop));
-  const stop = textIn(NUM_A, PHONE, "Stop");
+  const stopWamid = wamid();
+  const stop = textIn(NUM_A, PHONE, "Stop", stopWamid);
   const stopAns = await send(stop);
   const sup = sql(`select reason || ':' || address from msg_suppression where firm_id = '${FA}' and channel = 'WHATSAPP'`);
   ok("FO-11 WA4 pass: STOP suppresses the number for WhatsApp and withdraws both WhatsApp consents (via STOP)", stopAns.stops === 1 && sup === `STOP:${PHONE}`
@@ -181,6 +182,12 @@ try {
   ok("FO-11 WA4 fail: after STOP nothing goes to the person by WhatsApp (service, marketing, transactional all refused by the gate)", !(await allows("SERVICE")) && !(await allows("MARKETING")) && !(await allows("TRANSACTIONAL")));
   await send(stop);
   ok("FO-11 WA4 fail: the same STOP delivered again writes no second withdrawal", Number(sql(`select count(*) from msg_consent_withdrawal where firm_id = '${FA}' and via = 'STOP'`)) === 2);
+  // WA17 (Lead 58, Q2 on #5715): each STOP withdrawal names the inbound message that made it (sourceRef fo_wa_message:<id>).
+  ok("FO-11 WA17 pass (Lead 58 Q2): both STOP withdrawals store the STOP message's id in source_ref (fo_wa_message:<id>), and their audit lines say so",
+    Number(sql(`select count(*) from msg_consent_withdrawal w join fo_wa_message m on w.source_ref = 'fo_wa_message:' || m.id::text where m.wamid = '${stopWamid}' and w.firm_id = '${FA}' and w.via = 'STOP'`)) === 2
+    && Number(sql(`select count(*) from audit_event a join fo_wa_message m on a.detail->>'sourceRef' = 'fo_wa_message:' || m.id::text where m.wamid = '${stopWamid}' and a.action = 'consent.withdrawn'`)) === 2);
+  ok("FO-11 WA17 fail: no STOP withdrawal is left without its message (no NULL source_ref via STOP)",
+    Number(sql(`select count(*) from msg_consent_withdrawal where via = 'STOP' and source_ref is null`)) === 0);
   ok("FO-11 WA4 fail: firm A's STOP changes nothing in firm B (its person with the same phone keeps no suppression)", Number(sql(`select count(*) from msg_suppression where firm_id = '${FB}'`)) === 0);
 
   // WA5
@@ -316,9 +323,10 @@ try {
   ok("FO-11 WA15 pass (Lead 56 Q2): after STOP, L-11a's WhatsApp contact panel shows the person opted out by STOP (no live opt-in)", pa.optIn === null && pa.stopped?.via === "STOP", pa);
   const pb = await panelOf(FB, "sample-solo", PB);
   ok("FO-11 WA15 fail: firm B's person with the same phone, who sent no STOP, is not shown as stopped", pb.stopped === null, pb);
-  ok("FO-11 WA15 pass (Lead 56 Q2): STOP's rows are ConsentPort's own (msg_consent_withdrawal, the SERVICE row the panel and a staff opt-out share); the migration makes no consent table",
+  ok("FO-11 WA15 pass (Lead 56 Q2): STOP's rows are ConsentPort's own (msg_consent_withdrawal, the SERVICE row the panel and a staff opt-out share); no consent table but the platform's exists",
     Number(sql(`select count(*) from msg_consent_withdrawal where firm_id = '${FA}' and subject_id = '${PA}' and channel = 'WHATSAPP' and purpose = 'SERVICE' and via = 'STOP'`)) === 1
-    && !/CREATE TABLE "(?!fo_wa_message")/.test(readFileSync(join(MIG, readdirSync(MIG).find((d) => d.endsWith("_shared__fo11_inbound"))!, "migration.sql"), "utf8")));
+    // Nit 1 of 166b0ac11: read from the catalog after every migration, not from one migration's text.
+    && sql(`select relname from pg_class where relkind in ('r', 'p') and relnamespace = 'public'::regnamespace and relname ~ 'consent|opt_?out|optout|suppress'`).split("\n").sort().join(",") === "msg_consent,msg_consent_withdrawal,msg_consent_wording,msg_suppression");
 
   // WA16 (Lead 56, Q1 on #5715): the server finds the firm by the payload's phone_number_id in L-11a's fo_whatsapp_account
   // (unique), through the definer fo_whatsapp_number_firm, as the app role (PF-12's wall on the account table).
@@ -326,6 +334,15 @@ try {
   const lookup = accountConnections(db as never);
   ok("FO-11 WA16 pass (Lead 56 Q1): the server's lookup finds a connected number's firm in fo_whatsapp_account, as the app role", await lookup.firmOfPhoneNumber(NUM_A) === FA);
   ok("FO-11 WA16 fail: a number no firm has connected → no firm", await lookup.firmOfPhoneNumber(NUM_X) === null && await lookup.firmOfPhoneNumber(NUM_B) === null);
+  // Nit 2 of 166b0ac11: the definer is PF-12b's door, checked in the catalog (as fo_whatsapp_number_taken's pattern).
+  const door = sql(`select pg_get_userbyid(p.proowner) || '|' || p.prosecdef || '|' || coalesce(array_to_string(p.proconfig, ';'), '') || '|' || p.provolatile::text
+    || '|' || has_function_privilege('xr_app', p.oid, 'EXECUTE') || '|' || has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE')
+    || '|' || coalesce((select bool_or(a.grantee = 0) from aclexplode(p.proacl) a), true)
+    from pg_proc p where p.proname = 'fo_whatsapp_number_firm' and p.pronamespace = 'public'::regnamespace`);
+  ok("FO-11 WA16 pass (Nit 2): fo_whatsapp_number_firm is owned by xr_wall_reader, SECURITY DEFINER, search_path pinned, STABLE; EXECUTE for xr_app and xr_staff_bypass, not PUBLIC (a NULL ACL, Postgres's default, counts as PUBLIC)",
+    door === "xr_wall_reader|true|search_path=pg_catalog, public, pg_temp|s|true|true|false", door);
+  ok("FO-11 WA16 fail (Nit 2): the migration's own CREATE grant to xr_wall_reader on public is revoked again (no such entry in the schema's ACL)",
+    sql(`select count(*) from pg_namespace n, aclexplode(n.nspacl) a where n.nspname = 'public' and a.grantee = 'xr_wall_reader'::regrole and a.privilege_type = 'CREATE'`) === "0");
   ok("FO-11 WA16 fail: the app role reads no account row directly (the wall holds; only the lookup's firm id comes out)", await db.foWhatsAppAccount.count().catch(() => -1) === 0);
   const real = new WhatsAppHook(db as never, { ...ports, connections: lookup });
   const before16 = count(), logs16 = logged.length;

@@ -18,6 +18,7 @@
 #   5. the head, re-read right before the call, still equals the head judged (a push in between: no change; the next
 #      Approve comment judges the new head). GitHub's answer to the call names the head again: if it moved anyway,
 #      the PR goes back to draft.
+# Author rule: GitHub lets the App mark ready only drafts it authored; a draft by a person (user.type not Bot) that passes 1-5 gets one ::warning (the desk marks it Ready) and no call.
 # Only comments by OWNER, MEMBER or COLLABORATOR count (author_association). It never labels, approves or merges: the
 # merge still needs ci, pr-suites and Claude Approvals (.mergify.yml), unchanged; this only turns draft into ready.
 # Run by .github/workflows/ready-opener.yml (issue_comment, so MAIN's copy of that file and of this script) with the
@@ -33,8 +34,8 @@ skip() { echo "ready-opener: #$PR stays as it is — $*"; exit 0; }
 [[ "$PR" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "ready-opener: PR is not a number"; exit 1; }
 
 gh api "repos/$REPO/pulls/$PR" > "$T/pr.json" || { echo "ready-opener: could not read #$PR"; exit 1; }
-IFS=$'\t' read -r state draft hrepo href head node nfiles < <(jq -r '[.state, (.draft|tostring), (.head.repo.full_name // "-"),
-  .head.ref, .head.sha, .node_id, (.changed_files|tostring)] | @tsv' "$T/pr.json") || { echo "ready-opener: #$PR unreadable"; exit 1; }
+IFS=$'\t' read -r state draft hrepo href head node nfiles alogin atype < <(jq -r '[.state, (.draft|tostring), (.head.repo.full_name // "-"),
+  .head.ref, .head.sha, .node_id, (.changed_files|tostring), (.user.login // "-"), (.user.type // "-")] | @tsv' "$T/pr.json") || { echo "ready-opener: #$PR unreadable"; exit 1; }
 [ "$state" = open ] || skip "it is $state"
 [ "$draft" = true ] || skip "it is not a draft"
 [ "$hrepo" = "$REPO" ] || skip "its head is in another repository ($hrepo)"
@@ -131,11 +132,17 @@ esac
 now=$(gh api "repos/$REPO/pulls/$PR" --jq '[.head.sha, .state, (.draft|tostring)] | join(" ")') || { echo "ready-opener: could not re-read #$PR"; exit 1; }
 [ "$now" = "$head open true" ] || skip "it changed while judged (now: $now; judged: $head open draft); the next Approve judges it again"
 
+# Author rule: GitHub refuses the App's mark-ready on a draft the App did not author, so a person's draft is not tried.
+if [ "$atype" != Bot ]; then
+  echo "::warning title=ready-opener::#$PR is authored by $alogin, not the qa PR opener App; GitHub lets the App mark only its own drafts ready. Approve is on the head ($head): the desk marks it Ready in the browser."
+  exit 0
+fi
+
 Q='mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { isDraft headRefOid } } }'
 if ! out=$(gh api graphql -f query="$Q" -f id="$node" --jq '.data.markPullRequestReadyForReview.pullRequest | "\(.isDraft) \(.headRefOid)"' 2>&1); then
   case "$out" in
     *"Resource not accessible by integration"*|*"HTTP 401"*|*"HTTP 403"*|*FORBIDDEN*)
-      echo "::error title=ready-opener::GitHub refused the qa PR opener App (pull requests: write; key QA_PR_APP_PRIVATE_KEY, id QA_PR_APP_ID): #$PR stays a draft; mark it ready by hand until the App is fixed."; exit 1;;
+      echo "::error title=ready-opener::GitHub refused the qa PR opener App: #$PR (author $alogin) stays a draft; mark it ready by hand. Two possible causes: the draft's author is not the App (GitHub lets the App mark only its own drafts ready), or the App's permission or key (pull requests: write; key QA_PR_APP_PRIVATE_KEY, id QA_PR_APP_ID)."; exit 1;;
   esac
   echo "ready-opener: mark ready failed for #$PR: ${out:0:300}"; exit 1
 fi
