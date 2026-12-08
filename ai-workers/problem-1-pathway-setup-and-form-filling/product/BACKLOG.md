@@ -1408,6 +1408,11 @@ Each row is shaped (dup check, touch list, Done when) when a lane picks it. Sour
 | R1.52-F2 | runtime + screens (mail) | **QA-926 (Major): Reply on a record's email thread**: the staff reply goes out from the connected mailbox and threads under the same record | reply sent, threaded, audited; browser check passes | **Duplicate check:** none (no reply control today) · started 9 Dec 04:0x IST by desk 16 (cloud, session_018BSQJpd26vBQYKYMxV1tiA) · stop after 3 tries |
 | R1.52-F3 | screens + runtime (mail) | **QA-927 (Minor): Move / Un-file control on a filed email** (move to another record, or un-file back to the inbox), audited | browser check passes; the audit shows each move and un-file | **Duplicate check:** none · started 9 Dec 04:0x IST by desk 16 (cloud, session_018BSQJrtScgrzBXm79L6zK3) · stop after 3 tries |
 
+## R1 re-sort by the founder's rule (P-967, 9 Dec)
+| Row | Area | What | Done when | Source and limits |
+|---|---|---|---|---|
+| R1-RESORT | records (Lead helper) | **Re-sort the 8 Dec triage and the 10 Dec cut list by P-967: R1 = everything except the AI-workers layer**; every Later/Won't re-checked with one line of why | `design/r1-resort-2026-12-09/` holds resort.csv (id, module, old, new, reason, Decided by, Team status) covering all 880 triage Later/Won't and the cut list's 307, plus summary.md (per module in/out, lane-day sizing on both models vs 285-427 to 15 Jan, 28 Feb meaning, stay-out list for the founder's yes/no); numbers re-counted by a script | **Source:** P-967 · **Duplicate check:** replaces the cut list's basis, not its file · started 9 Dec 04:4x IST by Lead 78 (helper agent) |
+
 ## Journey scorecard rows (P-919, 5 Dec; founder "Nightly walk now, fixes 2-3 after 7 Dec (Recommended)"; design: journey-scorecard-2026-12-05 (on PR #5058), PR #5058)
 Each row is shaped (dup check, touch list, Done when) when a lane picks it; QA-J1 now, QA-J2 and QA-J3 from 8 Dec.
 
