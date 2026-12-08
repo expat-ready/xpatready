@@ -14,6 +14,8 @@ import { randomUUID } from "node:crypto";
 import { chromium, type Page } from "playwright";
 import { PORT, call, sql } from "../acceptance/lib/m3.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { localDate } from "../api/src/platform/calendar/working-days.ts";
+import { TIME_ZONE } from "../api/src/platform/settings.ts";
 import { caseTitle, figureCounts, nearestDue, nextStepOf, peopleLine, urgentStep } from "../web/src/runtime/case-overview-rules.ts";
 
 const BASE = `http://localhost:${PORT}`;
@@ -154,7 +156,13 @@ const av = await topOf(p, "#agent-view");
 ok("IR-6 S3 (K13 kept): #agent-view still lands on the Agent view", av >= 0 && av < 300, av);
 
 // S4 with BR-3 and BR-4: a government step due yesterday takes the Next step and the deadline.
-const ymd = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
+// QA-IR6-TZ: "yesterday" is the firm's yesterday, counted as the API counts it (case-stages.ts deadlineDay: today =
+// localDate(the case's firm's zone, now), read through platform_firm_calendar(firm key); an unset zone is TIME_ZONE's
+// default). The UTC date (toISOString) is a day ahead of the firm's after 00:00 UTC in a zone behind UTC, so "due
+// yesterday" became "due today" in batches run after 00:00 UTC (runs 47943734815, 47951427517).
+const zone = sql(`select time_zone #>> '{}' from platform_firm_calendar((select firm_key from runtime_case where id = '${id}'))`) || TIME_ZONE.default;
+const firmToday = localDate(zone, new Date());
+const ymd = (d: number) => new Date(Date.parse(`${firmToday}T00:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10);
 const rec = await staff("POST", `/runtime/cases/${id}/milestones`, { idempotencyKey: randomUUID(), milestoneKey: "biometrics", occurredOn: ymd(-10), dueOn: ymd(-1), reference: null, note: null });
 ok("setup: a Biometrics instruction letter due yesterday is recorded (CS-DL3's route)", rec.status === 201 || rec.status === 200, rec);
 await p.goto(`${BASE}/cases/${id}`); await settle(p);
