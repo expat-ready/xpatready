@@ -63,4 +63,18 @@ export const PASSKEY_PAGE_WORDS = {
   afterSignIn: "After you sign in, choose Add a passkey again.",
   noBrowser: "This browser can't use passkeys. Try a current version of Chrome, Edge, Safari or Firefox.",
   about: "A passkey signs you in with your fingerprint, face or device PIN, without your password or code.",
+  // Part 4 PR 2 (concept §4): the list and Remove.
+  empty: "No passkeys yet.",
+  unnamed: "Passkey",
+  removeTitle: "Remove this passkey?",
+  removeOne: "It will no longer sign you in. Your other passkeys stay.",
+  removeLast: "You'll sign in with your password and authenticator code again.",
+  removed: "Passkey removed.",
+  afterSignInRemove: "After you sign in, the passkey is removed for you.",
+  listFailed: "Could not load your passkeys. Try again later.",
 } as const;
+/** "Added 8 Dec 2026, 10:12" in the person's own time (two passkeys added the same day stay told apart). */
+export const addedOn = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : `Added ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(d)}, ${new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false }).format(d)}`;
+};
