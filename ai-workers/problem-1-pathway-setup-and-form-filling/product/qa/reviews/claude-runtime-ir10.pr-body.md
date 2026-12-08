@@ -1,5 +1,7 @@
 Title: runtime: IR-10 — one status per form under Prepare application (evidence in a drawer); the Sample starter retainer marks all 26 Code items, shown as 26 ticked lines
 
+**R1.53 check extended, nothing removed** (Lead 60 on this PR): FO-5s2 BR-17 keeps every proof it had on c786232 and adds one, a version 2 without the starter's (k) line showing "25 of 26" with (k) and its "How we check:".
+
 **IR-10 (Lead 44's brief, `design/second-track-IR-rows-2026-12-07.md` "IR-10"; second track, investor-ready audit 7 Dec §5 row 10, draft PR https://github.com/expat-ready/xpatready/pull/5503).** No migration. No shared contract file changed (`contracts/` untouched); one additive API field: `draftChecklist` items carry `text` (the Code's own words), parsed by the retainer page's own contract. Runtime and screens parts in one PR: together about 250 changed lines, so not split.
 
 ## Explainer
@@ -46,11 +48,16 @@ Review rounds (Opus, `screens/IR-10/review.md`, journey score in `screens/IR-10/
 Round 2 (Lead 57): a fresh reviewer on c78623257bd8949093a482d1ff1f978f6ea7042d, records only since 9ffa97d, **Approve**, nothing new.
 
 **Round 3: two reds on c78623257b (Lead 60), root cause first (P-502).**
-* `types` (run 47943380670): `web/src/runtime/form-status.ts` imported `../../../contracts/runtime` without its extension. The api type check reaches the file through `tests/check_ir10_form_status.ts` (node16 resolution, TS2835). Fixed in 2be51a89fe (`runtime.ts`, as `eligibility-fails.ts` does). `node tools/typecheck.mjs` at dc9c1a5: PASS, no new type errors (15 known, 0 fixed).
+* `types` (run 47943380670): `web/src/runtime/form-status.ts` imported `../../../contracts/runtime` without its extension. The api type check reaches the file through `tests/check_ir10_form_status.ts` (node16 resolution, TS2835). Fixed in 9866ed70e3, kept in 2be51a89fe (`runtime.ts`, as `eligibility-fails.ts` does). `node tools/typecheck.mjs` at dc9c1a5: PASS, no new type errors (15 known, 0 fixed).
 * pr-suites part 7, `check_fo5s2_templates_browser.ts` BR-17 (R1.53, a Works row), failed twice. The cause is this PR's `samples/fo5-starter-retainer.txt` lines 14-40: the starter now marks all 26 Code items, so the uploaded starter's panel correctly says "26 of 26 items marked" with no unmarked item. The check also required "How we check:", which the panel prints only inside an unmarked item (`templates-page.tsx:119`). The panel, the API and the page are unchanged; 26 of 26 is right by the template's stored placeholders (FO-5b's rule; proved by `check_fo5b_retainer_checklist.ts`). Question for the tech lead posted at https://github.com/expat-ready/xpatready/pull/5852#issuecomment-7501752976. **Lead 60 ruled option A** (keep every R1.53 proof, add one), applied in dc9c1a5a53: the starter's panel says "26 of 26 items marked in this template" with 0 unmarked items and "never stops a send"; then version 2, the starter without its (k) clause line (built in the test from the same committed text), says "25 of 26" and lists (k) unmarked with its section and "How we check:", never blocking. No proof is removed or weakened.
 * `run-suites.sh --only "check_fo5s2_templates_browser.ts check_ir10_form_status.ts"` at dc9c1a5: exit 0 (24/24; 9/9), both BR-17 lines PASS.
+* Round 3's diff-only review (a fresh reviewer, 5f466ae7cdd55d6dd7b9e2210feb10ad699c93a4): Approve, 0 Important, 2 Nit (the version-2 count is a fixed "25 of 26", not the API's own numbers; this body credited the import fix to 2be51a89fe, now corrected).
 
-Final review: a fresh reviewer on this branch's exact head after these records are pushed (diff since c786232: the import fix, the BR-17 test per Lead 60's ruling, and this body); its verdict line is staged in the lane's answer to the Lead, not committed.
+**Round 4: the queue's `gates` lint (Lead 72, 8 Dec).** On this head merged with main e865cd8ef3, eslint found `tests/check_ir10_form_status.ts:8 @typescript-eslint/no-unused-expressions` (the `ok` helper's `c ? pass++ : fail++;`). Fixed: `if (c) pass++; else fail++;`. The gates lint, run as ci.yml's job does (`npx eslint . --pass-on-unpruned-suppressions --format json`, then main's `tools/eslint-report.py`) on 3ab9dbf92d merged with origin/main e865cd8ef3 in a throwaway checkout (this copy's node_modules; nothing pushed from it): "0 finding(s) … PASS  eslint: no finding beyond the baseline", exit 0. The old line fails the same eslint (`8:62 error … @typescript-eslint/no-unused-expressions`); the fix does not. `check_ir10_form_status.ts`: 9 passed, 0 failed (exit 0).
+
+Final review: a fresh reviewer, diff-only since 5f466ae7cdd55d6dd7b9e2210feb10ad699c93a4, on this branch's code head after these records are pushed. It writes `qa/reviews/claude-runtime-ir10.approve` (the one line `Reviewer: Approve <code head>`) and its prose in `qa/reviews/claude-runtime-ir10.pr-comments.md`, added by one staging-only commit (reviewer-gate.py's staged path).
+
+Round 3's review ran on 5f466ae (diff since c786232: the import fix, the BR-17 test per Lead 60's ruling, and this body).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
