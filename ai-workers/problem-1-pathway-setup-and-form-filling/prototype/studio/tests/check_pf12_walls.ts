@@ -48,6 +48,12 @@ const FIRM_FILL_INVOKER: Record<string, string> = {
   // CS-W4 part 3a (QA-897) walls the evidence tables these guard: each that reads another row refuses when it reads as none.
   case_evidence_subject_match: "CS-W2 evidence: a row's person of its firm (not found: refused)", c65_check_guard: "C65: a check's read value and answer (not found: refused)",
   c65_read_value_guard: "C65: a read value's read (not found: refused)", c65_review_guard: "C65: a read keeps its case, person, document and reader (reads no other row)",
+  // CS-W4 part 3b (Lead 56, QA-897) walls runtime_case and case_client: CS-K1's client functions, each with search_path pinned
+  // (pg_temp last), run as the caller. Two read no other row; the two that write case_client do it in the caller's firm,
+  // inside the walls (the walls' gate refuses a client of another firm).
+  case_client_firm_from_key: "CS-K1: a client's firm from its key (CS-W1's lookup; reads no other row)", case_client_pending_guard: "CS-K1: a client's front-office link guard (reads no other row)",
+  case_client_for_case: "CS-K1: a new case's client, made in the caller's firm (the walls' gate checks it)",
+  case_client_follow_firm: "CS-K1: a case's firm onto its client while still empty, inside the caller's walls (case_firm_fixed refuses a firm change)",
 };
 const OWN_DEFINER: Record<string, string> = { case_review_mark_fill: "CS-W2 review: writes case_review_fill_mark, owner only" };
 const firmIdTables = (db: string) => firmIdTablesOf((q) => sql(db, q));
@@ -130,10 +136,10 @@ try {
   const fid = firmIdTables(EMPTY), elsewhereList = Object.keys(FIRM_ID_ELSEWHERE);
   const listHolds = () => elsewhereList.every((t) => fid.has(t) && !FAMILIES.test(t)) && sql(EMPTY, `select count(*) from pg_class where relnamespace = 'public'::regnamespace and relname = any('{${elsewhereList.join(",")}}') and relforcerowsecurity`) === "0" && [...fid].filter((t) => !FAMILIES.test(t) && !EXCEPTIONS.includes(t) && !elsewhereList.includes(t)).every((t) => !unwalled(EMPTY).includes(t));
   ok("PF-12b5 guard: the firm tables kept outside the platform policy are exactly the named list, each still a firm table, none a family table, and none walled yet (a table walled later must leave the list; review m2)", listHolds(), { missing: elsewhereList.filter((t) => !fid.has(t)) });
-  // (CS-W4 part 2 walled case_stage; the probe forces pack_work_pin, still on the list.)
-  sql(EMPTY, "alter table pack_work_pin enable row level security, force row level security");
-  ok("PF-12b5 guard fail (review r1): a listed table that gets walled (pack_work_pin forced here) fails the list check until it leaves the list", !listHolds());
-  sql(EMPTY, "alter table pack_work_pin no force row level security, disable row level security");
+  // (CS-W4 part 2 walled case_stage, part 3b pack_work_pin; the probe forces party, still on the list.)
+  sql(EMPTY, "alter table party enable row level security, force row level security");
+  ok("PF-12b5 guard fail (review r1): a listed table that gets walled (party forced here) fails the list check until it leaves the list", !listHolds());
+  sql(EMPTY, "alter table party no force row level security, disable row level security");
   ok("PF-12b5 guard pass (break M1, M2): no view reads past the walls (both views on main are security_invoker), no materialized view, nothing outside the public schema", sideDoors(EMPTY).length === 0, sideDoors(EMPTY));
   ok("PF-12b5 pass (QA-703): webhook_receipt has its forced firm policy (platform_session_firm()) and the first gate", sql(EMPTY, `select c.relrowsecurity and c.relforcerowsecurity and exists (select 1 from pg_policy p where p.polrelid = c.oid and pg_get_expr(p.polqual, p.polrelid) ~ 'platform_session_firm') and exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = '0_pf12_firm_first') from pg_class c where c.relname = 'webhook_receipt'`) === "t");
   ok("PF-12 guard pass: every firm table's policy for the app names the session's firm, and every trigger function on a firm table runs as xr_wall_reader or is on the named allow-list (firm-fill INVOKER with search_path pinned, or the one owner's definer)", unguarded(EMPTY).length === 0, unguarded(EMPTY));

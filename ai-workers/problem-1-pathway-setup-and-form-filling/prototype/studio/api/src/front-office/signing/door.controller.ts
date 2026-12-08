@@ -79,10 +79,10 @@ export class SigningDoorController {
     return a.body;
   }
 
-  @OpenRead("the client's signing link: its state, the firm's name and the consent text, never personal data, FO-6 part 4b") @Get(":token")   // QA-53 REVIEWED
+  @OpenRead("the client's signing link: its state, the firm's name, brand and what was sent (IR-7), and the consent text, never the client's personal data, FO-6 part 4b") @Get(":token")   // QA-53 REVIEWED
   state(@Param("token") token: string, @Req() r: Rq, @Res({ passthrough: true }) res: Rs) {
     this.begin(r, res, token);
-    return counted(ipOf(r), () => this.door.state(token));
+    return counted(ipOf(r), () => this.door.state(token, sessionCookies(r.headers.cookie)));   // IR-7 BR-6: the licence number with a live session only
   }
 
   @Post(":token/code") @HttpCode(200)

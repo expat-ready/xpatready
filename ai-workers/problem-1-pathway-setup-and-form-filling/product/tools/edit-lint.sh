@@ -27,7 +27,7 @@ CAP="$(command -v timeout || command -v gtimeout || true)"
 out=$(cd "$STUDIO" && ${CAP:+"$CAP" 15} node_modules/.bin/eslint -c eslint.edit.config.js --pass-on-unpruned-suppressions --no-warn-ignored -- "$rel" 2>&1)
 rc=$?
 [ "$rc" = 1 ] || exit 0
-{ echo "edit-lint (LR-181): eslint found new problems in $rel. Fix them now; CI's studio-lint job reports them too."
+{ echo "edit-lint (LR-181): eslint found new problems in $rel. Fix them now; CI's job gates (ci.yml) fails on them too."
   echo "To accept one on purpose: npx eslint $rel --suppress-rule <rule> in prototype/studio."
   printf '%s\n' "$out"; } >&2
 exit 2
