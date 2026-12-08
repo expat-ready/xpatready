@@ -263,6 +263,6 @@ export async function openCasesByRelease(db: Client, combinationIds: string[]): 
   const ids = [...new Set(rows.flatMap((r) => (r.releaseId ? [r.releaseId] : [])))];
   const versions = new Map((ids.length ? await db.configRelease.findMany({ where: { id: { in: ids } }, select: { id: true, version: true } }) : []).map((r) => [r.id, r.version]));
   const counts = new Map<string, { combinationId: string; release: number | null; cases: number }>();
-  for (const r of rows) { const release = (r.releaseId && versions.get(r.releaseId)) ?? null, k = `${r.combinationId}|${release}`; const row = counts.get(k) ?? { combinationId: r.combinationId, release, cases: 0 }; row.cases += r.cases; counts.set(k, row); }
+  for (const r of rows) { const release = r.releaseId ? versions.get(r.releaseId) ?? null : null, k = `${r.combinationId}|${release}`; const row = counts.get(k) ?? { combinationId: r.combinationId, release, cases: 0 }; row.cases += r.cases; counts.set(k, row); }
   return [...counts.values()].sort((a, b) => a.combinationId.localeCompare(b.combinationId) || (a.release ?? 0) - (b.release ?? 0));
 }

@@ -48,15 +48,16 @@ export const NO_SAMPLE_CASE = (label: string) => `No Sample case is set for ${la
 
 const emptySampleCase = (): SampleCase => ({ caseId: null, release: null, people: 0, copies: [], refused: [], copiesRefused: [], combination: null, reference: null, applicationForm: null, fromRecord: 0, madeUp: 0, notTaken: 0, births: 0, applicants: 0, applicationCopies: 0, sampleAnswers: 0, rows: 0, noneApply: 0, confirmed: 0, answerRefused: [], reconfirmed: 0, validated: 0, validatedWhy: [], validatedKeptOnMac: 0 });
 
+/** The Sample case's firm: the case officer's firm's platform id (null until the Sample firm is seeded). CS-W4 part 3b: the
+ *  command-line tools that read the Sample case (tools/record-validated-samples.ts, finished-story-paper-copy.ts,
+ *  xfa-writer-trial.ts) run with no firm, and runtime_case is walled, so they find the case inside this firm (withFirm). */
+export const sampleFirmId = (db: Db) => firmIdOfActor(db, RUNTIME_ACTORS.find((a) => a.id === "user-O")!);
+
 /** Opens the combination's Sample case as its data gives it (samples/sample-cases.json, by its key), adds its people,
  *  and asks for a copy of every form the release files for each person (each copy is filled from the case's answers,
  *  none yet), one at a time: a case holds at most 5 copies waiting or running (review M1), so the next is asked for only
  *  when the last has finished. Each refusal is kept in words; nothing is forced. Loading twice opens the same case (each
  *  step's idempotency key starts with the reference). `cases`: the data (a test passes a changed copy). */
-/** The Sample case's firm: the case officer's firm's platform id (null until the Sample firm is seeded). CS-W4 part 3b: the
- *  command-line tools that read the Sample case (tools/record-validated-samples.ts, finished-story-paper-copy.ts,
- *  xfa-writer-trial.ts) run with no firm, and runtime_case is walled, so they find the case inside this firm (withFirm). */
-export const sampleFirmId = (db: Db) => firmIdOfActor(db, RUNTIME_ACTORS.find((a) => a.id === "user-O")!);
 export async function openSampleCase(db: Db, runtime: Runtime, forms: CaseForms, combinationId: string, cases: SampleCases = SAMPLE_CASES): Promise<SampleCase> {
   // CS-W3 part 3 (contract v0.1 §8 step 6, P-575): the Sample case is the case officer's firm's (the Sample firm), so every
   // step runs in that firm's scope (withFirm), from a demo route or the checkpoint load alike, which carry no firm of their
