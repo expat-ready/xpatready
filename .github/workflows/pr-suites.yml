@@ -100,9 +100,12 @@ jobs:
             green=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pr-suites.yml/runs?event=push&status=success&per_page=30&branch=$GITHUB_REF_NAME" \
               --jq '[.workflow_runs[] | select(.head_branch == env.GITHUB_REF_NAME)] | sort_by(.created_at) | last | .head_sha // ""') || { echo "::warning title=main-smoke::last green smoke unreadable: red, never a narrower range (review round 3)"; echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; }
             if anc "$green"; then main=$green; elif anc "$BEFORE"; then main=$BEFORE; else main=$(git rev-parse "$HEAD_SHA^1") || { echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; }; fi
-            # review round 4: full width when the range is this push's own (a first red is named in ~40 min); 3 at once only
-            # for a re-test that reaches back past before to an earlier red or unfinished push (its verdict is already coming)
-            if [ "$main" != "$BEFORE" ] && anc "$BEFORE"; then width=3; else width=30; fi
+            # review rounds 4-5: full width unless main is known red (its newest finished push run, cancelled and skipped left
+            # out, failed: queue-blocked.py's rule) and this range reaches back past before to re-test it: then 3 at once.
+            # An unfinished run is not red, so a busy main's first red is named in ~40 min; an unreadable list is full width.
+            known=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pr-suites.yml/runs?event=push&status=completed&per_page=30&branch=$GITHUB_REF_NAME" \
+              --jq '[.workflow_runs[] | select(.head_branch == env.GITHUB_REF_NAME and .conclusion != "cancelled" and .conclusion != "skipped")] | sort_by(.created_at) | last | .conclusion // ""') || known=""
+            if [ "$main" != "$BEFORE" ] && anc "$BEFORE" && [[ "$known" =~ ^(failure|timed_out|startup_failure|action_required)$ ]]; then width=3; else width=30; fi
             range="$main..$HEAD_SHA"; echo "**main-smoke:** $GITHUB_REF_NAME, the suites of $range (PIPE-MAIN-SMOKE)" >> "$GITHUB_STEP_SUMMARY"
           else
           # OS-87: a dispatched run's inputs are a number and 40 hex characters, or nothing runs (red: verdict fail)
@@ -133,7 +136,7 @@ jobs:
     permissions: { contents: read }
     strategy:
       fail-fast: false
-      # P-936 hold made standing (pipeline lane brief from Lead 47, 7 Dec 12:2x IST: the enterprise job cap was 180/180, ~60 of the running jobs second-track parts): a second-track PR runs at most 3 parts at once; a push run (PIPE-MAIN-SMOKE, review rounds 3-4) takes the plan's width: 30 for its own range, 3 for a re-test reaching back past before (a red main must not stack 24-part runs); every other run is unlimited (30, above the plan's part count). Second track = label "track: second", or a title containing "IR-" or "Track C" or "Track D6", or head branch claude/clever-cannon-39bvg5* (C2) or claude/nice-archimedes-fnd6pg (C3). Undo: delete the max-parallel line.
+      # P-936 hold made standing (pipeline lane brief from Lead 47, 7 Dec 12:2x IST: the enterprise job cap was 180/180, ~60 of the running jobs second-track parts): a second-track PR runs at most 3 parts at once; a push run (PIPE-MAIN-SMOKE, review rounds 3-4) takes the plan's width: 3 only for a re-test past before while main's newest finished push run is red, else 30 (a red main must not stack 24-part runs); every other run is unlimited (30, above the plan's part count). Second track = label "track: second", or a title containing "IR-" or "Track C" or "Track D6", or head branch claude/clever-cannon-39bvg5* (C2) or claude/nice-archimedes-fnd6pg (C3). Undo: delete the max-parallel line.
       max-parallel: "${{ github.event_name == 'push' && fromJSON(needs.plan.outputs.width || '3') || (contains(github.event.pull_request.labels.*.name, 'track: second') || contains(github.event.pull_request.title, 'IR-') || contains(github.event.pull_request.title, 'Track C') || contains(github.event.pull_request.title, 'Track D6') || startsWith(github.event.pull_request.head.ref, 'claude/clever-cannon-39bvg5') || startsWith(github.event.pull_request.head.ref, 'claude/nice-archimedes-fnd6pg')) && 3 || 30 }}"
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
