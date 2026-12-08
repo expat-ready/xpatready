@@ -79,7 +79,9 @@ export function ReviewTab({ d, changesCount, blocking, countFailed, onRetryCount
   // PL-19 (UX-6): the API's one count of what blocks release (setup counts.blocking), the tab badge's, step 5's and the
   // Overview tile's number; a form with no field map is its own step ("Map N forms"), said apart so the list below adds up.
   const toMap = errors.filter((p: { code?: string }) => p.code === "no_field_map").length;
-  const otherBlocks = others.length - others.filter((p: { code?: string }) => p.code === "no_field_map").length;
+  // The list's other problems that block release: not the forms to map, not "Nothing to release yet" (the Forms step's work,
+  // left out of the one count, F8; its line stays in the list).
+  const otherBlocks = others.filter((p: { code?: string }) => p.code !== "no_field_map" && p.code !== "nothing_to_release").length;
   const blockLine = blocking === undefined ? (countFailed ? "the problem count could not be loaded" : "counting problems") : [blocking ? blockWords(blocking) : "no problem blocks release", toMap ? `${toMap} form${toMap === 1 ? "" : "s"} to map` : ""].filter(Boolean).join(" · ");
   const needSme = changes.filter((c) => c.needs_sme), unsignedSme = needSme.filter((c) => !signed.has(ref(c)));
   const can = (duty: string) => me.duties.includes(duty);

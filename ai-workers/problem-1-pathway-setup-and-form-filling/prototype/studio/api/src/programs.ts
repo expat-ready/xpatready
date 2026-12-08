@@ -276,10 +276,11 @@ export class Programs {
         changes,
         review: { stage: reviewStage(gates.get(c.id)), submittedBy: submittedBy.get(c.id) ?? null, authors: [] },
       };
-      // PL-19 (UX-6): the one count of what blocks release (counts.blocking) holds the empty draft and a missing form or
-      // document line too, as `blockers` below and the Release page do.
+      // PL-19 (UX-6): the one count of what blocks release (counts.blocking) holds a missing form or document line too, as
+      // the Release page does. "Nothing to release yet" is not counted (F8, UX-A1 review m2: it is the Forms step's work,
+      // "no rule or check problems" on an empty draft); To review keeps it in `blockers` for its own empty state (review M3).
       const empty = emptyProblem(snapshot), noFormLine = releaseLineProblems(snapshot);
-      input.releaseHolds = [...empty, ...noFormLine];
+      input.releaseHolds = noFormLine;
       const checklist = setupChecklistOf(input, `${c.id}|${key}`);
       // G1 §4: a row held back only by numbers without a source says so with its count (the Release page's held reason);
       // otherwise its first own problem (G2: a test line names its key's label).
@@ -294,7 +295,7 @@ export class Programs {
       const unmappedHolds = holding.filter((x) => waitsForMap(x)).map((x) => x.item);
       const firstHold = noFormLine.length ? noFormLine[0].message : errors.length ? firstError : unmappedHolds.length ? `No form fields mapped yet for ${unmappedHolds.join(", ")}: map ${unmappedHolds.length === 1 ? "its" : "their"} form fields (Draft setup), or remove ${unmappedHolds.length === 1 ? "it" : "them"} from this combination.` : null;
       // UX-A part 2: what blocks the release, with "nothing to release yet" when the draft is empty (To review reads it).
-      const blocking = [...errors, ...empty, ...noFormLine]; // its length is checklist.counts.blocking (PL-19)
+      const blocking = [...errors, ...empty, ...noFormLine]; // checklist.counts.blocking is its length less `empty` (PL-19)
       const said = (p: { item: string; message: string }) => `${p.item ? `${p.item}: ` : ""}${p.message.split(":")[0]}`;
       rows.push({ pathway, changes, errors: errors.length, firstError, holds: holding.length, firstHold, hasContent, docNames, blockers: { n: blocking.length, first: blocking[0] ? said(blocking[0]) : null, empty: empty.length > 0 },
         setup: checklist,

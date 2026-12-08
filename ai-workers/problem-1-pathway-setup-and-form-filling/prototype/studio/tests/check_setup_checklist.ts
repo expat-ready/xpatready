@@ -263,7 +263,7 @@ step(`C1.4: parity on every started sample combination (${started.length}; ${com
 const pl19: string[] = [];
 for (const r of started) {
   const [sum, view] = await Promise.all([api(`/combinations/${r.combinationId}/summary`, "user-A"), api(`/combinations/${r.combinationId}`, "user-A")]);
-  const own = (view.body.draft.problems as { level: string; code?: string }[]).filter((p) => p.level === "error" && p.code !== "no_field_map").length;
+  const own = (view.body.draft.problems as { level: string; code?: string }[]).filter((p) => p.level === "error" && p.code !== "no_field_map" && p.code !== "nothing_to_release").length;
   const st = sum.body.setup;
   if (st.counts.blocking !== own) pl19.push(`${r.label}: blocking ${st.counts.blocking} vs its list ${own}`);
   if (own && !st.steps[4].summary.endsWith(`${own} problem${own === 1 ? "" : "s"} block${own === 1 ? "s" : ""} release`)) pl19.push(`${r.label}: step 5 "${st.steps[4].summary}"`);
@@ -283,7 +283,7 @@ step(`PL-19: on ${started.length} sample combinations, counts.blocking is the co
   const mid = (await api(`/combinations/${cid}/summary`)).body;
   const gone = await api(`/combinations/${cid}/rules/${added.body?.predicateKey}`, "user-A", "PATCH", { retire: true });
   const after = (await api(`/combinations/${cid}/summary`)).body;
-  const own = ((await api(`/combinations/${cid}`)).body.draft.problems as { level: string; code?: string }[]).filter((p) => p.level === "error" && p.code !== "no_field_map").length;
+  const own = ((await api(`/combinations/${cid}`)).body.draft.problems as { level: string; code?: string }[]).filter((p) => p.level === "error" && p.code !== "no_field_map" && p.code !== "nothing_to_release").length;
   step("PL-19 (breaker M2): a rule added moves the summary's changes; removed, the changes and the one count are back (the combination's own list)", !!yn && added.status < 300 && gone.status < 300 && mid.changes > before.changes && after.changes === before.changes && after.setup.counts.blocking === own, { yn, before: before.changes, mid: mid.changes, after: after.changes, blocking: after.setup.counts.blocking, own });
   step("PL-19 (breaker M2): the removal is in the history, in words", /removed rule "PL-19 check rule"/.test(sql(`select summary from audit_event where entity = 'rule' order by at desc limit 1`)));
 }

@@ -222,9 +222,10 @@ const step = (name, ok, detail) => { lastStep = name; log.push({ name, ok: !!ok,
   await p.locator('[data-step-row="forms"] [data-open-item="forms:sources"]').waitFor();
   const vvHeadStep = (await p.locator("main [data-next-step]").first().textContent()).trim();
   const vvForms = (await p.locator('[data-step-row="forms"]').innerText()).replace(/\s+/g, " ");
-  // QA-119: the header's step is the checklist's next item, the strip's ● Next row (Official pages first on Visitor visa).
+  // QA-119: the header's step is the checklist's next item, the strip's ● Next row (PL-19: people first on Visitor visa,
+  // since no page offers Confirm the checklist page yet).
   const vvNextRow = (await p.locator('[data-step-row][data-mark="next"]').first().innerText()).replace(/\s+/g, " ");
-  step("item 1 P-180 (X1 C3, QA-119): Visitor visa — the row says Resume setup; the header's step is the strip's ● Next item; the Forms row names the one form found; no missing list", vvRowStep === "Resume setup" && vvHeadStep === "Confirm the checklist page" && vvNextRow.includes(vvHeadStep) && /Add 1 form found/.test(vvForms) && await p.getByRole("region", { name: /Missing before firms can use it/ }).count() === 0, `${vvRowStep} | ${vvHeadStep} | ${vvNextRow} | ${vvForms}`);
+  step("item 1 P-180 (X1 C3, QA-119): Visitor visa — the row says Resume setup; the header's step is the strip's ● Next item; the Forms row names the one form found; no missing list", vvRowStep === "Resume setup" && vvHeadStep === "Confirm who can apply" /* PL-19: no page offers the checklist page's confirm yet, so people is next */ && vvNextRow.includes(vvHeadStep) && /Add 1 form found/.test(vvForms) && await p.getByRole("region", { name: /Missing before firms can use it/ }).count() === 0, `${vvRowStep} | ${vvHeadStep} | ${vvNextRow} | ${vvForms}`);
   // Lead check items 3 and 5: no warnings on a combination with no setup; the Questions tile says what it counts.
   const vvTiles = await p.locator("main").textContent();
   step("item 3: a combination with no setup shows no warnings (\"no rule or check problems\", UX-A1 review m2)", !/\d+ warnings?/.test(vvTiles) && /no rule or check problems/.test(vvTiles));

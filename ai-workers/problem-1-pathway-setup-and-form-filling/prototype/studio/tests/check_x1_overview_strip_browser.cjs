@@ -7,7 +7,7 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
-const { itemHref, tabCounts, STEP_KEYS } = require("../contracts/setup-checklist.ts");
+const { itemHref, tabCounts, STEP_KEYS, NO_CONTROL_YET } = require("../contracts/setup-checklist.ts");
 const PORT = Number(process.argv[2] ?? 4441), DB = process.argv[3] ?? "xr_studio_screens_x1c";
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.resolve(__dirname, "..", "..", "..");
@@ -47,10 +47,13 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   step("C11.12 X1 C3 fail (P-161 (2)): no people card on the Overview; people are changed on Forms only", await p.getByRole("heading", { name: "Who can be in this application", level: 2 }).count() === 0 && await p.locator("[data-overview-people]").count() === 0);
   // Every open item is a link, to exactly where the engine's own next.href would send it.
   const links = await p.locator("[data-open-item]").evaluateAll((els) => els.map((e) => ({ focus: e.getAttribute("data-open-item"), count: Number(e.getAttribute("data-count")), tab: e.getAttribute("data-tab"), href: e.getAttribute("href") })));
-  const wantItems = vvSum.setup.steps.flatMap((s) => s.open.map((i) => ({ focus: i.focus, href: itemHref(vv, s.key, s.tab, i) })));
-  step("C11.10 X1 C3: every open item of every step is listed once, linked where it is done", links.length === wantItems.length && wantItems.every((w, i) => links[i].focus === w.focus && links[i].href === w.href), links.map((l) => l.href));
-  step("C11.10 X1 C3: the first item's link is the engine's next.href (one definition)", links[0]?.href === vvSum.setup.next.href, `${links[0]?.href} vs ${vvSum.setup.next.href}`);
-  step("C11.10 X1 C3: a step after the current one says what it waits for ('After …')", /After Official pages/.test(vvRows[1].open) && /After Forms/.test(vvRows[3].open));
+  // PL-19 (UX-20): an item no page offers yet (NO_CONTROL_YET) is listed, said, and never a link.
+  const wantItems = vvSum.setup.steps.flatMap((s) => s.open.map((i) => ({ focus: i.focus, href: NO_CONTROL_YET.includes(i.kind) ? null : itemHref(vv, s.key, s.tab, i) })));
+  step("C11.10 X1 C3: every open item of every step is listed once, linked where it is done (PL-19: unlinked where no page offers it)", links.length === wantItems.length && wantItems.every((w, i) => links[i].focus === w.focus && links[i].href === w.href), links.map((l) => l.href));
+  const firstLink = links.find((l) => l.href);
+  step("C11.10 X1 C3: the first linked item is the engine's next.href (one definition)", firstLink?.href === vvSum.setup.next.href, `${firstLink?.href} vs ${vvSum.setup.next.href}`);
+  const ni = vvRows.findIndex((r) => r.mark === "next");
+  step("C11.10 X1 C3: a step after the current one says what it waits for ('After …'); the ● next step does not (PL-19)", ni >= 0 && !/After /.test(vvRows[ni].open) && vvRows.slice(ni + 1).filter((r) => r.mark !== "done").every((r) => /After /.test(r.open)) && vvRows.slice(ni + 1).some((r) => r.mark !== "done"), vvRows.map((r) => `${r.key}:${r.mark}:${r.open.slice(-40)}`));
   // The tab badges equal the strip (handover of #206): per tab, the strip's counts sum to the badge.
   const badges = await p.getByRole("tablist", { name: "Combination" }).getByRole("tab").evaluateAll((els) => Object.fromEntries(els.map((e) => [e.getAttribute("href").split("/").pop(), Number(e.querySelector("[data-step-badge]")?.getAttribute("data-step-badge") ?? 0)])));
   const fromStrip = { forms: 0, documents: 0, questionnaires: 0 }; for (const l of links) if (l.tab in fromStrip) fromStrip[l.tab] += l.count;
@@ -59,9 +62,9 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // Review minors 1, 2, 5 (c0ccd2f6).
   step("C11.10 X1 C3 (review m2): the marks' legend is a visible line, not a hover-only tooltip", /✓ done · ● next · ◐ AI at work · ⧗ waiting for someone else/.test(await p.locator("[data-strip-legend]").innerText()));
   step("C11.12 X1 C3 (review m5): people counts the immigration expert has not confirmed carry the Sample label", (await p.locator('[data-step-row="people"] [data-step-summary]').innerText()).includes("Sample"));
-  const shadow = () => p.locator('[data-open-item="pages:record"]').evaluate((e) => getComputedStyle(e).boxShadow);
+  const shadow = () => p.locator('[data-open-item="people:card"]').evaluate((e) => getComputedStyle(e).boxShadow);
   const unfocused = await shadow();
-  await p.locator('[data-open-item="pages:record"]').focus();
+  await p.locator('[data-open-item="people:card"]').focus();
   const ring = await shadow();
   step("C11.10 X1 C3 (review m1): a strip link shows a focus ring from the keyboard (the page resets outlines); none when not focused", ring !== unfocused && /rgb\((?!255, 255, 255|0, 0, 0)/.test(ring) && !/rgb\((?!255, 255, 255|0, 0, 0)/.test(unfocused), `${unfocused} → ${ring}`);
   await p.screenshot({ path: path.join(SHOTS, "01-overview-strip-author-1440.png"), fullPage: true });
@@ -81,15 +84,17 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.waitForFunction(() => document.activeElement?.hasAttribute("data-setup-strip"), null, { timeout: 5000 });
   step("C11.10 X1 C3: an old ?show=missing address lands on the strip with focus", true);
 
-  // ---------------------------------------------------------------- Super visa: the first item is the immigration expert's
+  // ---------------------------------------------------------------- Super visa: the people step is the author's
+  // PL-19 (UX-20): the pages step's item is no page's yet, so it is never ● next; the people step is the author's own.
   const sv = sql("select id from combination where combination_key='sv.super_visa'");
   await openOverview(sv);
-  const svA = (await rows())[0];
-  step("C11.10 X1 C3 (P-176): to the configuration author, a step whose first item is the expert's reads ⧗ waiting, and says for whom", svA.mark === "waiting" && /Waiting for the immigration expert/.test(svA.summary), svA);
+  const [svPagesA, svA] = (await rows());
+  step("C11.10 X1 C3 (PL-19): the pages step says its item no page offers yet, is not ● next and is not a link", svPagesA.mark !== "next" && /no page offers this yet/.test(svPagesA.open) && await p.locator('[data-step-row="pages"] a[data-open-item]').count() === 0, svPagesA);
+  step("C11.10 X1 C3 (P-176): to the configuration author, the people step is ● next, theirs to do (no 'Waiting')", svA.mark === "next" && !/Waiting for/.test(svA.summary), svA);
   await p.screenshot({ path: path.join(SHOTS, "02-overview-waiting-author-1440.png"), fullPage: true });
   await actAs("user-C"); await openOverview(sv);
-  const svC = (await rows())[0];
-  step("C11.10 X1 C3 fail (P-176): to the immigration expert the same step is ● next, theirs to do (no 'Waiting')", svC.mark === "next" && !/Waiting for/.test(svC.summary), svC);
+  const svC = (await rows())[1];
+  step("C11.10 X1 C3 fail (P-176): to the immigration expert the same step reads ⧗ waiting, and says for whom", svC.mark === "waiting" && /Waiting for the configuration author/.test(svC.summary), svC);
   await axe("Overview with the strip (immigration expert)");
   await actAs("user-A");
 

@@ -76,7 +76,7 @@ export const Counts = z.object({
   forms: z.number().int().min(0), formsSetUp: z.number().int().min(0), people: z.number().int().min(0), applicants: z.number().int().min(0), documents: z.number().int().min(0), questions: z.number().int().min(0),
   proposals: z.record(z.enum(STEP_KEYS), z.number().int().min(0)), problems: z.record(z.enum(STEP_KEYS), z.number().int().min(0)), held: z.number().int().min(0),
   /** PL-19 (UX-6): the one count of problems that block release (draft errors other than a form's missing field map, plus
-   *  "Nothing to release yet" and a missing form or document line). The tab badge, step 5, the Overview tile, Review and
+   *  a missing form or document line; never "Nothing to release yet", the Forms step's work, F8). The tab badge, step 5, the Overview tile, Review and
    *  release and To review's row all show this number. */
   blocking: z.number().int().min(0),
 });

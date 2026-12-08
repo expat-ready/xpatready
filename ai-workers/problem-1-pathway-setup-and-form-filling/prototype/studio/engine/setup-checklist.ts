@@ -105,8 +105,8 @@ export type SetupInput = {
   proposals: Partial<Record<ProposalKind, number>>;
   /** Draft errors (structure and validator). */
   problems: ProblemIn[];
-  /** PL-19 (UX-6): what holds the release beyond `problems`: "Nothing to release yet" and a missing form or document line
-   *  (api/src/studio.ts contentProblems). Counted in `counts.blocking` only; their own steps (Forms, Questions and
+  /** PL-19 (UX-6): what holds the release beyond `problems`: a missing form or document line (engine/programs.ts
+   *  releaseLineProblems; "Nothing to release yet" is the Forms step's work and is left out, F8). Counted in `counts.blocking` only; their own steps (Forms, Questions and
    *  documents) already list the work. */
   releaseHolds?: ProblemIn[];
   documents: { lines: number; rolesWithout: number };

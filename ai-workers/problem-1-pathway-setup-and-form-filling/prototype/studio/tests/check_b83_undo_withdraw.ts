@@ -219,7 +219,7 @@ const WHY = "The form asks this Yes/No itself (B83 check)", MEANS = (n: string) 
       // PL-19 (review I3): the pathway's one count (setup counts.blocking: tab badge, step 5, Overview tile) holds the named
       // line too, the same number as the combination's own list that Submit refused on.
       const [sumNow, viewNow] = await Promise.all([call("GET", `/combinations/${vv}/summary`, undefined), call("GET", `/combinations/${vv}`, undefined)]);
-      const own = ((viewNow.body?.draft?.problems ?? []) as { level: string; code?: string }[]).filter((p) => p.level === "error" && p.code !== "no_field_map").length;
+      const own = ((viewNow.body?.draft?.problems ?? []) as { level: string; code?: string }[]).filter((p) => p.level === "error" && p.code !== "no_field_map" && p.code !== "nothing_to_release").length;
       ok(`PL-19: while ${r.id} reads the withdrawn field, the one count is the combination's own list (${own}), named line included`, own > 0 && sumNow.body?.setup?.counts?.blocking === own, { blocking: sumNow.body?.setup?.counts?.blocking, own });
       off();
       const after = await errors();
