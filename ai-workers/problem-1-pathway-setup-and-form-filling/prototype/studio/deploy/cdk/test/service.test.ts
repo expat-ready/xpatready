@@ -318,7 +318,7 @@ test("PF-8b F2b fail: the suffix missing, the production domain on staging, or a
 // --- PF-8b F3: no-domain mode (-c xr:domain=none -c xr:certArn=<arn>): staging with no zone, DNS certificate or SES;
 // production unchanged. The ARN is context written into the template, never a deploy parameter.
 const ARN = "arn:aws:acm:ca-central-1:123456789012:certificate/0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b";
-const ndApp = (extra: Record<string, unknown> = {}) => allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:certArn": ARN, ...extra } }).app);
+const ndApp = (extra: Record<string, unknown> = {}) => allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:certArn": ARN, ...extra } }).app);
 const nd = ndApp();
 const ndStaging = nd.find((x) => x.name === "xr-staging")!.template, ndProduction = nd.find((x) => x.name === "xr-production")!.template;
 const count = (t: Template, type: string) => of(t, type).length;
@@ -369,8 +369,9 @@ test("PF-8b F3 fail: a zone left in, a listener on another or a non-ACM certific
   t.Resources!.StrayGrant = { Type: "AWS::IAM::Policy", Properties: { PolicyDocument: { Statement: [{ Effect: "Allow", Action: "ses:SendEmail", Resource: "*" }] } } };
   for (const [id, l] of of(t, "AWS::ElasticLoadBalancingV2::Listener")) if (l.Properties?.Port === 80) delete t.Resources![id];
   const f = noDomainFindings(t);
-  assert.equal(f.length, 6, f.join("\n"));
-  for (const w of ["StrayZone: AWS::Route53::HostedZone", "not one imported ACM certificate", "not the load balancer's AWS name", "is not fixed lower case", "StrayGrant: an SES grant", "port 80 does not redirect"]) assert.ok(f.some((l) => l.includes(w)), w);
+  // SES-SENDER: the stray SES grant is now named four ways (a second SES statement, its action, its resource, no task role)
+  assert.equal(f.length, 9, f.join("\n"));
+  for (const w of ["StrayZone: AWS::Route53::HostedZone", "not one imported ACM certificate", "not the load balancer's AWS name", "is not fixed lower case", "StrayGrant: an SES grant on \"*\"", "2 SES statements in no-domain mode", "port 80 does not redirect"]) assert.ok(f.some((l) => l.includes(w)), w);
   const t3 = clone(ndStaging); // an ARN with something before it (break 6: the pattern is anchored)
   of(t3, "AWS::ElasticLoadBalancingV2::Listener").find(([, l]) => l.Properties?.Protocol === "HTTPS")![1].Properties!.Certificates = [{ CertificateArn: `x${ARN}` }];
   assert.deepEqual(noDomainFindings(t3).filter((l) => l.includes("not one imported ACM certificate")).length, 1);
