@@ -11,7 +11,7 @@
 //       Sample case, and POST /api/demo/reset answers 2xx with the three tables in place
 //   plus: fixed columns, REVOKED is final, a seat is never deleted, PF-12's wall on all three.
 // Part A: one scratch database, no app. Part B: the isolated copy. No browser, no model call (US$0).
-//   zsh studio/tools/isolated.sh runtime_cp91 4691 start && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_cp9_1_seat_schema.ts 4691 xr_studio_runtime_cp91
+//   zsh studio/tools/isolated.sh runtime_cp91 4691 start && tsx studio/tests/check_cp9_1_seat_schema.ts 4691 xr_studio_runtime_cp91
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";

@@ -32,10 +32,14 @@ Mutation: cp91_client_roster_ok without its case check -> DW3 "a roster file of 
 Mutation: employer_items_on DEFAULT true -> DW4 "the switch defaults off" fails (exit 1)
 
 ## Checks
-(filled in at each step)
+* `run-suites.sh --changed origin/main..HEAD` selects ALL (a schema change), so the touched files' suites ran by their usage lines (`run-suites.sh --only`): `check_cp9_1_seat_schema.ts` PASS 49/49 (isolated copy, demo reset included), `check_pf4p_client_identity.ts` PASS 67/67, `check_pf4pa_activation.ts` PASS 82, `check_pf11c_purge.ts` PASS 73, `check_pf12_walls.ts` PASS 111, `check_prisma_schema.ts` PASS 8 (migrate diff empty), `check_pf0p_ports.ts` PASS 127; plus `check_fo9b_merge.ts`, `check_pf21d_fo_eraser.ts`, `check_pf26_services_money_export.ts` exit 0. The rest: the PR's GitHub check.
+* `node P/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = 413.
+* Mutations, each run and restored: no partial index → DW1 fails; no roster case check → DW3 fails; default true → DW4 fails (each exit 1).
+* First run caught two of mine, fixed: the usage line's form (the runner reads `tsx studio/tests/…`), and PF-4p's rollback test (below).
 
 ## Deviations (said, not silent)
 * **Three registry lines outside the touch list.** FO-9b's merge inventory (`duplicates/merge/columns.ts`), PF-21d's eraser (`erase/columns.ts`) and PF-26's person export (`person-export/columns.ts`) each read the live schema and fail on any new `*_company_id` column not classified, so `fo_company_id` on the seat and the roster needed one line each: merge STAYS (fixed by its trigger; a reader follows `merged_into_id`), eraser and export NOT-PERSON / EXCLUDED ("names a company"). Data only, no code.
+* **One line in PF-4p's test** (`check_pf4p_client_identity.ts`): its rollback check rolls back the later migrations that point at `platform_client_account` first, newest first; it named PF-4pa's only, now PF-4pa's and CP9-1's (the seat's key points at the account, so PF-4p's rollback alone is refused, as with PF-4pa's credential).
 * **Rules the row does not spell out**, taken as the plain reading of "seat" and named here: the contact's person must be the account's person; seat columns other than status and scope never change; REVOKED is final; a seat is never deleted (as its account, AG-15-6); SUSPENDED counts as live for the one-PRIMARY rule.
 
 ## Questions
