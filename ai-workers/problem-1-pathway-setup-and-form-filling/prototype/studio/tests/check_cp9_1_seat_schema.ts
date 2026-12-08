@@ -50,10 +50,10 @@ try {
   // Two firms, each with a company, its contacts and portal accounts, and a case. Rows of other areas are written as the
   // owner with triggers and keys off (replica): they are not this row's; this row's own rows are written with every rule on.
   const [FA, FB] = [randomUUID(), randomUUID()];
-  const [PA1, PA2, PA3, PB1] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];   // people: three of firm A, one of firm B
-  const [CA, CA2, CB] = [randomUUID(), randomUUID(), randomUUID()];                       // companies: two of firm A, one of firm B
-  const [KA1, KA2, KA3, KA2b, KA1b, KB1] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];   // contacts
-  const [UA1, UA2, UA3, UB1] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];   // portal accounts
+  const [PA1, PA2, PA3, PA4, PB1] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];   // people: four of firm A, one of firm B
+  const [CA, CA2, CA3, CB] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];     // companies: three of firm A (CA3 merged into CA), one of firm B
+  const [KA1, KA2, KA3, KA2b, KA1b, KA1o, KA3p, KA4, KA5, KB1] = Array.from({ length: 10 }, () => randomUUID());   // contacts
+  const [UA1, UA2, UA3, UA4, UB1] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];   // portal accounts (UA4 REVOKED)
   const [RA, RB, W, CMB] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];       // cases
   sql(`set session_replication_role = replica;
     insert into platform_firm (id, key, operating_name, country_code, status, contact_email, updated_at) values
@@ -61,18 +61,20 @@ try {
     insert into fo_sales_setup (firm_id) values ('${FA}'), ('${FB}');
     insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values
       ('${PA1}', '${FA}', 'Contact', 'One', 'one@example.test', 'seed:cp91', now()), ('${PA2}', '${FA}', 'Contact', 'Two', 'two@example.test', 'seed:cp91', now()),
-      ('${PA3}', '${FA}', 'Contact', 'Three', 'three@example.test', 'seed:cp91', now()), ('${PB1}', '${FB}', 'Contact', 'Bee', 'bee@example.test', 'seed:cp91', now());
+      ('${PA3}', '${FA}', 'Contact', 'Three', 'three@example.test', 'seed:cp91', now()), ('${PA4}', '${FA}', 'Contact', 'Four', 'four@example.test', 'seed:cp91', now()), ('${PB1}', '${FB}', 'Contact', 'Bee', 'bee@example.test', 'seed:cp91', now());
     insert into fo_company (id, firm_id, operating_name, normalised_name, created_by, updated_at) values
       ('${CA}', '${FA}', 'Sample Employer A', 'sample employer a', 'seed:cp91', now()), ('${CA2}', '${FA}', 'Sample Employer A2', 'sample employer a2', 'seed:cp91', now()),
       ('${CB}', '${FB}', 'Sample Employer B', 'sample employer b', 'seed:cp91', now());
+    insert into fo_company (id, firm_id, operating_name, normalised_name, created_by, updated_at, merged_into_id, merged_at) values ('${CA3}', '${FA}', 'Sample Employer A3', 'sample employer a3', 'seed:cp91', now(), '${CA}', now());
     insert into fo_company_contact (id, firm_id, company_id, person_id, role, created_by) values
       ('${KA1}', '${FA}', '${CA}', '${PA1}', 'PRIMARY', 'seed:cp91'), ('${KA2}', '${FA}', '${CA}', '${PA2}', 'HR', 'seed:cp91'),
       ('${KA3}', '${FA}', '${CA}', '${PA3}', 'BILLING', 'seed:cp91'), ('${KA2b}', '${FA}', '${CA2}', '${PA2}', 'PRIMARY', 'seed:cp91'),
-      ('${KA1b}', '${FA}', '${CA2}', '${PA1}', 'OTHER', 'seed:cp91'),
+      ('${KA1b}', '${FA}', '${CA2}', '${PA1}', 'OTHER', 'seed:cp91'), ('${KA1o}', '${FA}', '${CA}', '${PA1}', 'OTHER', 'seed:cp91'),
+      ('${KA4}', '${FA}', '${CA}', '${PA4}', 'OTHER', 'seed:cp91'), ('${KA5}', '${FA}', '${CA3}', '${PA1}', 'PRIMARY', 'seed:cp91'),
       ('${KB1}', '${FB}', '${CB}', '${PB1}', 'PRIMARY', 'seed:cp91');
     insert into platform_client_account (id, firm_id, person_id, email, status) values
       ('${UA1}', '${FA}', '${PA1}', 'one@example.test', 'ACTIVE'), ('${UA2}', '${FA}', '${PA2}', 'two@example.test', 'ACTIVE'),
-      ('${UA3}', '${FA}', '${PA3}', 'three@example.test', 'ACTIVE'), ('${UB1}', '${FB}', '${PB1}', 'bee@example.test', 'ACTIVE');
+      ('${UA3}', '${FA}', '${PA3}', 'three@example.test', 'ACTIVE'), ('${UA4}', '${FA}', '${PA4}', 'four@example.test', 'REVOKED'), ('${UB1}', '${FB}', '${PB1}', 'bee@example.test', 'ACTIVE');
     insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, firm_key, firm_id, status) values
       ('${RA}', '${W}', '${CMB}', 'user-P', 'seed:cp91', 'C-2026-00001', 'cp91-a', '${FA}', 'OPEN'), ('${RB}', '${W}', '${CMB}', 'user-P', 'seed:cp91', 'C-2026-00001', 'cp91-b', '${FB}', 'OPEN');`);
 
@@ -85,19 +87,28 @@ try {
   const S1 = sql(seat(FA, UA1, CA, KA1, "PRIMARY"));
   ok("CP9-1 DW1 pass: the company's primary contact gets a PRIMARY seat, ACTIVE and ALL_ROSTER by default",
     sql(`select status || ' ' || scope from platform_client_seat where id = '${S1}'`) === "ACTIVE ALL_ROSTER");
-  ok("CP9-1 DW1 fail: a second live PRIMARY seat for the same company is refused (the partial unique index)",
-    refusedBySql(seat(FA, UA2, CA, KA2, "PRIMARY"), /platform_client_seat_one_primary_key/));
   ok("CP9-1 DW1 pass: an ADDITIONAL seat at the same company sits beside it", !!sql(seat(FA, UA2, CA, KA2, "ADDITIONAL")));
+  // The company's primary contact changes (the front office ends one PRIMARY link and makes another; one live PRIMARY
+  // contact per company is its own rule) while the old contact's PRIMARY seat is still live.
+  sql(`set session_replication_role = replica; update fo_company_contact set valid_to = now() where id = '${KA1}';
+    insert into fo_company_contact (id, firm_id, company_id, person_id, role, created_by) values ('${KA3p}', '${FA}', '${CA}', '${PA3}', 'PRIMARY', 'seed:cp91')`);
+  ok("CP9-1 DW1 fail: a second live PRIMARY seat for the same company is refused (the partial unique index), even for the new primary contact",
+    refusedBySql(seat(FA, UA3, CA, KA3p, "PRIMARY"), /platform_client_seat_one_primary_key/));
   sql(`update platform_client_seat set status = 'SUSPENDED' where id = '${S1}'`);
-  ok("CP9-1 DW1 fail: a SUSPENDED PRIMARY is still live: another PRIMARY is refused", refusedBySql(seat(FA, UA3, CA, KA3, "PRIMARY"), /platform_client_seat_one_primary_key/));
+  ok("CP9-1 DW1 fail: a SUSPENDED PRIMARY is still live: another PRIMARY is refused", refusedBySql(seat(FA, UA3, CA, KA3p, "PRIMARY"), /platform_client_seat_one_primary_key/));
   ok("CP9-1 DW1 fail: two PRIMARY seats written in one statement are refused too",
-    refusedBySql(`update platform_client_seat set status = 'ACTIVE' where id = '${S1}'; ${seat(FA, UA3, CA, KA3, "PRIMARY", "SUSPENDED")}`, /platform_client_seat_one_primary_key/));
+    refusedBySql(`update platform_client_seat set status = 'ACTIVE' where id = '${S1}'; ${seat(FA, UA3, CA, KA3p, "PRIMARY", "SUSPENDED")}`, /platform_client_seat_one_primary_key/));
   sql(`update platform_client_seat set status = 'REVOKED' where id = '${S1}'`);
-  const S3 = sql(seat(FA, UA3, CA, KA3, "PRIMARY"));
-  ok("CP9-1 DW1 pass: once the PRIMARY seat is REVOKED, another contact's PRIMARY seat is accepted (the revoked one is kept)",
+  const S3 = sql(seat(FA, UA3, CA, KA3p, "PRIMARY"));
+  ok("CP9-1 DW1 pass: once the PRIMARY seat is REVOKED, the new primary contact's PRIMARY seat is accepted (the revoked one is kept)",
     !!S3 && sql(`select count(*) from platform_client_seat where fo_company_id = '${CA}' and kind = 'PRIMARY'`) === "2");
   ok("CP9-1 DW1 pass: another company of the firm has its own PRIMARY seat", !!sql(seat(FA, UA2, CA2, KA2b, "PRIMARY")));
-  ok("CP9-1 fail: a second seat for the same account at the same company is refused", refusedBySql(seat(FA, UA2, CA, KA2, "ADDITIONAL"), /platform_client_seat_firm_id_fo_company_id_account_id_key/));
+  ok("CP9-1 fail: a second live seat for the same account at the same company is refused", refusedBySql(seat(FA, UA2, CA, KA2, "ADDITIONAL"), /platform_client_seat_one_live_per_account_key/));
+  ok("CP9-1 fail (break F2): a seat on an ended contact link (valid_to set) is refused", refusedBySql(seat(FA, UA1, CA, KA1, "ADDITIONAL"), /platform_client_seat_contact_fkey/));
+  ok("CP9-1 pass (break F1): a REVOKED seat frees its account: the same account gets a new seat at that company (on its live link)", !!sql(seat(FA, UA1, CA, KA1o, "ADDITIONAL")));
+  ok("CP9-1 fail (break F3): a PRIMARY seat on a contact whose role is not PRIMARY is refused", refusedBySql(seat(FA, UA1, CA2, KA1b, "PRIMARY"), /platform_client_seat_primary_contact/));
+  ok("CP9-1 fail (break F4): a seat on a REVOKED portal account, or at a merged-away company, is refused",
+    refusedBySql(seat(FA, UA4, CA, KA4, "ADDITIONAL"), /platform_client_seat_account_revoked/) && refusedBySql(seat(FA, UA1, CA3, KA5, "PRIMARY"), /platform_client_seat_company_merged/));
 
   // ---------------------------------------------------------------------------------------------------------- DW2
   ok("CP9-1 DW2 fail: a seat on another firm's account is refused (the seat trigger names it; the composite key backs it)", refusedBySql(seat(FA, UB1, CA, KA1, "ADDITIONAL"), /platform_client_seat_account_fkey/)
@@ -119,7 +130,8 @@ try {
   ok("CP9-1 fail: a seat is never deleted or truncated", refusedBySql(`delete from platform_client_seat where id = '${S1}'`, /platform_client_seat_kept/) && refusedBySql(`truncate platform_client_seat`, /platform_client_seat_kept/));
   ok("CP9-1 fail: an unknown kind, status or scope, or a blank author, is refused",
     refusedBySql(seat(FA, UA1, CA, KA1, "OWNER"), /invalid input value for enum/) && refusedBySql(`update platform_client_seat set scope = 'SOME' where id = '${S3}'`, /invalid input value for enum/)
-    && refusedBySql(seat(FA, UA1, CA, KA1, "ADDITIONAL").replace("'staff:cp91'", "'  '"), /platform_client_seat_created_by_ok/));
+    && refusedBySql(seat(FA, UA1, CA2, KA1b, "ADDITIONAL").replace("'staff:cp91'", "'  '"), /platform_client_seat_created_by_ok/)
+    && refusedBySql(seat(FA, UA1, CA2, KA1b, "ADDITIONAL").replace("'staff:cp91'", "E'\\t\\n'"), /platform_client_seat_created_by_ok/));
 
   // ---------------------------------------------------------------------------------------------------------- DW3
   const R1 = sql(roster(FA, CA, RA));
@@ -148,7 +160,7 @@ try {
   const wallName = sql(`select pg_get_functiondef('platform_session_firm'::regproc)`).match(/current_setting\('([^']+)'/)?.[1] ?? "app.firm_id";
   const seen = (f: string | null, t: string) => sql(`begin; set local role xr_data; ${f ? `select set_config('${wallName}', '${f}', true);` : ""} select count(*) from ${t}; commit`).split("\n").filter((l) => /^\d+$/.test(l)).at(-1);
   const counts = (f: string | null) => TABLES.split(",").map((t) => seen(f, t)).join(",");
-  ok("CP9-1 pass (PF-12): firm A's session sees its own rows only (visibility 1, roster 1, seats 4); firm B's its own (1, 1, 1)", counts(FA) === "1,1,4" && counts(FB) === "1,1,1", { A: counts(FA), B: counts(FB) });
+  ok("CP9-1 pass (PF-12): firm A's session sees its own rows only (visibility 1, roster 1, seats 5); firm B's its own (1, 1, 1)", counts(FA) === "1,1,5" && counts(FB) === "1,1,1", { A: counts(FA), B: counts(FB) });
   ok("CP9-1 fail (PF-12): with no firm the app's data role reads nothing", counts(null) === "0,0,0", counts(null));
   ok("CP9-1 fail (PF-12): under firm B, writing a firm A seat or roster file is refused by the wall",
     refusedBySql(`begin; set local role xr_data; select set_config('${wallName}', '${FB}', true); ${seat(FA, UA1, CA, KA1, "ADDITIONAL")}; commit`, /row-level security|firm/i)
@@ -165,7 +177,7 @@ try {
   const rolled = psqlFile(RBK, true);
   const left = sql(`select (select count(*) from pg_class where relname in ('platform_client_seat', 'platform_client_roster_file', 'platform_client_case_visibility')) + (select count(*) from pg_proc where proname like 'cp91_%') + (select count(*) from pg_type where typname like 'PlatClientSeat%')`);
   ok("CP9-1 DW5 pass: the rollback runs in one transaction, drops the three tables, the four functions and the three types, and clears its own row; PF-4p's tables stay",
-    rolled && left === "0" && sql(`select count(*) from "_prisma_migrations" where migration_name = '${OWN}'`) === "0" && sql(`select count(*) from platform_client_account`) === "4", { rolled, left });
+    rolled && left === "0" && sql(`select count(*) from "_prisma_migrations" where migration_name = '${OWN}'`) === "0" && sql(`select count(*) from platform_client_account`) === "5", { rolled, left });
   ok("CP9-1 DW5 pass: after the rollback the migration applies again", psqlFile(join(MIG, OWN, "migration.sql")) && tablesIn(DB) === TABLES);
   ok("CP9-1 DW5 fail: applied twice it is refused (it is not silently re-run)", !psqlFile(join(MIG, OWN, "migration.sql"), true));
   const later = ALL.slice(own + 1);
@@ -204,7 +216,7 @@ try {
     insert into platform_client_seat (id, firm_id, account_id, fo_company_id, fo_company_contact_id, kind, created_by) values (gen_random_uuid(), '${firm}', '${U}', '${C}', '${K}', 'PRIMARY', 'staff:cp91');
     insert into platform_client_roster_file (id, firm_id, fo_company_id, case_id, created_by) values (gen_random_uuid(), '${firm}', '${C}', '${kase}', 'staff:cp91');
     insert into platform_client_case_visibility (id, firm_id, case_id, updated_by) values (gen_random_uuid(), '${firm}', '${kase}', 'staff:cp91'); commit`);
-  ok("CP9-1 DW6 setup: a seat, a roster file and a switch on a Sample case are written as the Sample firm", !!kase && sqlIn(COPY, `select (select count(*) from platform_client_seat) || ',' || (select count(*) from platform_client_roster_file) || ',' || (select count(*) from platform_client_case_visibility)`) === "1,1,1");
+  ok("CP9-1 DW6 setup: a seat, a roster file and a switch on a Sample case are written as the Sample firm", !!kase && sqlIn(COPY, `select (select count(*) from platform_client_seat where account_id = '${U}') || ',' || (select count(*) from platform_client_roster_file where fo_company_id = '${C}') || ',' || (select count(*) from platform_client_case_visibility where case_id = '${kase}')`) === "1,1,1");
   const R = await call("POST", "/demo/reset", { confirm: "RESET" });
   ok("CP9-1 DW6 pass: demo reset passes (2xx) with the new tables holding rows; the tables stay and the seat is kept (seats are never deleted)",
     R.status < 300 && tablesIn(COPY) === TABLES && sqlIn(COPY, `select count(*) from platform_client_seat where account_id = '${U}'`) === "1", { status: R.status, body: R.body });

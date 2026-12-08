@@ -100,7 +100,7 @@ enum PlatClientSeatScope {
 }
 
 /// One portal account seated at one company (fo_company) as one of its contacts (fo_company_contact). One live
-/// (not REVOKED) PRIMARY seat per company (a partial unique index); one seat per account per company.
+/// (not REVOKED) PRIMARY seat per company and one live seat per account per company (partial unique indexes, SQL only).
 model PlatClientSeat {
   id                 String               @id @default(uuid()) @db.Uuid
   firmId             String               @map("firm_id") @db.Uuid
@@ -118,7 +118,6 @@ model PlatClientSeat {
   account PlatClientAccount @relation(fields: [firmId, accountId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([firmId, id])
-  @@unique([firmId, foCompanyId, accountId])
   @@index([firmId, accountId])
   @@map("platform_client_seat")
 }

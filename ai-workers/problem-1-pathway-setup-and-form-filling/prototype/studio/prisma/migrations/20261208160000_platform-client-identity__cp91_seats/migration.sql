@@ -6,8 +6,11 @@
 --     contact are the firm's own, the contact is that company's and names the account's person (trigger cp91_client_seat_ok;
 --     a trigger, not a key: fo_company and fo_company_contact are another owner's file, as PF-4p's person rule). Firm,
 --     account, company, contact and kind never change; REVOKED is final. One live (not REVOKED) PRIMARY seat per company
---     (partial unique index platform_client_seat_one_primary_key); one seat per account per company. Never deleted: a
---     revoked seat is kept (as its account, AG-15-6).
+--     (partial unique index platform_client_seat_one_primary_key); one live seat per account per company (a REVOKED one
+--     frees the account for a new grant). Never deleted: a
+--     revoked seat is kept (as its account, AG-15-6). Checked at insert: the account is not REVOKED, the company is not
+--     merged away, the contact link is live, a PRIMARY seat names a PRIMARY contact (break F2-F4). These links are
+--     checked when the seat is written, not again when the contact or company later changes (break F5, listed).
 --   * platform_client_roster_file: (company, case) the firm put on the company's roster; both the firm's own (trigger
 --     cp91_client_roster_ok); once per company and case.
 --   * platform_client_case_visibility: one row per case, the firm's own (trigger cp91_client_case_ok); employer_items_on
@@ -28,7 +31,7 @@ CREATE TABLE "platform_client_seat" (
     "created_by" TEXT NOT NULL,
     "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "platform_client_seat_pkey" PRIMARY KEY ("id"),
-    CONSTRAINT "platform_client_seat_created_by_ok" CHECK (length(btrim("created_by")) > 0)
+    CONSTRAINT "platform_client_seat_created_by_ok" CHECK ("created_by" ~ '[^[:space:]]')
 );
 CREATE TABLE "platform_client_roster_file" (
     "id" UUID NOT NULL,
@@ -38,7 +41,7 @@ CREATE TABLE "platform_client_roster_file" (
     "created_by" TEXT NOT NULL,
     "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "platform_client_roster_file_pkey" PRIMARY KEY ("id"),
-    CONSTRAINT "platform_client_roster_file_created_by_ok" CHECK (length(btrim("created_by")) > 0)
+    CONSTRAINT "platform_client_roster_file_created_by_ok" CHECK ("created_by" ~ '[^[:space:]]')
 );
 CREATE TABLE "platform_client_case_visibility" (
     "id" UUID NOT NULL,
@@ -48,11 +51,12 @@ CREATE TABLE "platform_client_case_visibility" (
     "updated_by" TEXT NOT NULL,
     "updated_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "platform_client_case_visibility_pkey" PRIMARY KEY ("id"),
-    CONSTRAINT "platform_client_case_visibility_updated_by_ok" CHECK (length(btrim("updated_by")) > 0)
+    CONSTRAINT "platform_client_case_visibility_updated_by_ok" CHECK ("updated_by" ~ '[^[:space:]]')
 );
 CREATE INDEX "platform_client_seat_firm_id_account_id_idx" ON "platform_client_seat"("firm_id", "account_id");
 CREATE UNIQUE INDEX "platform_client_seat_firm_id_id_key" ON "platform_client_seat"("firm_id", "id");
-CREATE UNIQUE INDEX "platform_client_seat_firm_id_fo_company_id_account_id_key" ON "platform_client_seat"("firm_id", "fo_company_id", "account_id");
+-- One live seat per account per company (break F1): a REVOKED seat is kept and frees the account for a new grant.
+CREATE UNIQUE INDEX "platform_client_seat_one_live_per_account_key" ON "platform_client_seat"("firm_id", "fo_company_id", "account_id") WHERE "status" <> 'REVOKED';
 -- AG-15-10: one live PRIMARY seat per company (SUSPENDED is still live; a REVOKED one frees the place). SQL only: Prisma
 -- has no partial index (as fo_company_contact_one_primary_key).
 CREATE UNIQUE INDEX "platform_client_seat_one_primary_key" ON "platform_client_seat"("firm_id", "fo_company_id") WHERE "kind" = 'PRIMARY' AND "status" <> 'REVOKED';
@@ -78,12 +82,22 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM platform_client_account a WHERE a.id = NEW.account_id AND a.firm_id = NEW.firm_id) THEN
     RAISE EXCEPTION 'platform_client_seat_account_fkey: the account is not one of this firm''s portal accounts' USING ERRCODE = 'foreign_key_violation';
   END IF;
+  IF EXISTS (SELECT 1 FROM platform_client_account a WHERE a.id = NEW.account_id AND a.status = 'REVOKED') THEN
+    RAISE EXCEPTION 'platform_client_seat_account_revoked: a revoked portal account gets no seat' USING ERRCODE = 'check_violation';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM fo_company c WHERE c.id = NEW.fo_company_id AND c.firm_id = NEW.firm_id) THEN
     RAISE EXCEPTION 'platform_client_seat_company_fkey: the company is not one of this firm''s companies' USING ERRCODE = 'foreign_key_violation';
   END IF;
+  IF EXISTS (SELECT 1 FROM fo_company c WHERE c.id = NEW.fo_company_id AND c.merged_into_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'platform_client_seat_company_merged: the company was merged into another; seat its survivor' USING ERRCODE = 'check_violation';
+  END IF;
+  -- The company's live contact link (valid_to empty) for the account's person; a PRIMARY seat only on a PRIMARY contact.
   IF NOT EXISTS (SELECT 1 FROM fo_company_contact k JOIN platform_client_account a ON a.firm_id = k.firm_id AND a.person_id = k.person_id
-                 WHERE k.id = NEW.fo_company_contact_id AND k.firm_id = NEW.firm_id AND k.company_id = NEW.fo_company_id AND a.id = NEW.account_id) THEN
-    RAISE EXCEPTION 'platform_client_seat_contact_fkey: the contact is not this company''s contact for the account''s person' USING ERRCODE = 'foreign_key_violation';
+                 WHERE k.id = NEW.fo_company_contact_id AND k.firm_id = NEW.firm_id AND k.company_id = NEW.fo_company_id AND a.id = NEW.account_id AND k.valid_to IS NULL) THEN
+    RAISE EXCEPTION 'platform_client_seat_contact_fkey: the contact is not this company''s live contact for the account''s person' USING ERRCODE = 'foreign_key_violation';
+  END IF;
+  IF NEW.kind = 'PRIMARY' AND NOT EXISTS (SELECT 1 FROM fo_company_contact k WHERE k.id = NEW.fo_company_contact_id AND k.role = 'PRIMARY') THEN
+    RAISE EXCEPTION 'platform_client_seat_primary_contact: a PRIMARY seat is the company''s PRIMARY contact''s (AG-15-10)' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
 END $fn$;
