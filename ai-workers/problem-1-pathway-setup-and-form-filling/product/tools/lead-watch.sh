@@ -497,7 +497,7 @@ grep -qE '^(lanes running: |ACT   lane start: )' <<<"$lsw" || lsw="ACT   lane st
 echo "$lsw"; act=$((act + $(grep -c '^ACT' <<<"$lsw"))); seen "$lsw"
 fresh "lane-start-watch.py: STATE.md in $RECS, the saved app view, origin/* as the last fetch saw it"
 # 13a2. L-PIPE8 P6 (Lead 56, 8 Dec): RED lines for (a) a lane in need_input idle over 30 min (the saved app view), (b) an
-# open PR whose branch stages "Reviewer: Approve <sha>" in qa/reviews/<branch>.pr-comments.md for a sha that is not its
+# open PR whose branch stages "Reviewer: Approve <sha>" in qa/reviews/<branch>.approve for a sha that is not its
 # head (the gate refuses it), (c) ENF-943 (P-943): CURRENT-LEAD.md's id is not the one "▶ CURRENT Lead" session, or two
 # sessions carry CURRENT for one role (the app view's titles and the Lead's saved list_sessions TSV, LEAD_SESSIONS_TSV;
 # unreadable: a warn). Files and git only. Test: check-lead-blockers.sh.

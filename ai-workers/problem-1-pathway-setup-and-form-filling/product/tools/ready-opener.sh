@@ -3,9 +3,10 @@
 # app-code PR opens as a DRAFT (qa-pr-opener.sh's builder rule), and until now waited for someone to press "Ready for
 # review". This marks such a draft ready by itself when ALL hold, else says why not and exits 0:
 #   1. the PR is open and a draft, its head is a branch of this repository and the branch is claude/**;
-#   2. the last "Reviewer:" verdict that can be about the head is an Approve naming the FULL current head
-#      ("Reviewer: Approve <40-hex head>" starting its line; queue-blocked.py approved_by_comment() and
-#      proof-read-watch.py read_wait(), the rule queue-gate.sh had);
+#   2. the head is reviewed by reviewer-gate.py's one rule (P-964): the last "Reviewer:" verdict that can be about the
+#      head is an Approve naming the FULL current head ("Reviewer: Approve <40-hex head>" starting its line), OR
+#      claude[bot]'s APPROVED review on that head together with the fresh reviewer's "Reviewer: Approve" line staged
+#      as the whole of qa/reviews/<branch>.approve at that head (or naming its parent from a staging-only commit);
 #   3. no changed file (either side of a rename) is a gate file: .github/, .githooks/, any .claude/ folder, product/tools/,
 #      .mergify.yml, CODEOWNERS, CLAUDE.md/AGENTS.md/REVIEW.md, a settings*.json, studio/tools/, and every path
 #      .claude/approvals.yml blocks (check-ready-opener.sh proves each blocked path is caught here). Gate files need the
@@ -47,9 +48,9 @@ gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" --jq '.[]' > "$
 jq -s . "$T/files.raw" > "$T/files.json" && jq -s . "$T/comments.raw" > "$T/comments.json" \
   || { echo "ready-opener: #$PR's files or comments are not JSON"; exit 1; }
 
-verdict=$(python3 -I - "$head" "$nfiles" "$T/files.json" "$T/comments.json" "$HERE/lead-read-paths.txt" <<'PY'
+verdict=$(python3 -I - "$head" "$nfiles" "$T/files.json" "$T/comments.json" "$HERE/lead-read-paths.txt" "$HERE" "$REPO" "$PR" "$href" <<'PY'
 import json, re, sys
-head, nfiles, ff, cf, pf = sys.argv[1].lower(), sys.argv[2], *sys.argv[3:]
+head, nfiles, ff, cf, pf, here, repo, pr, branch = sys.argv[1].lower(), sys.argv[2], *sys.argv[3:]
 P = "ai-workers/problem-1-pathway-setup-and-form-filling/"
 WRITER = ("OWNER", "MEMBER", "COLLABORATOR")
 files = json.load(open(ff)); comments = [c for c in json.load(open(cf)) if c.get("author_association") in WRITER]
@@ -76,19 +77,18 @@ for l in open(pf):
     if l.strip() and not l.lstrip().startswith("#"):
         paths.append(re.compile(l.strip(), re.I))
 
-# queue-blocked.py approved_by_comment() (every writer counts: no reviewer login list here)
-SHA = re.compile(r"\b[0-9a-f]{7,40}\b", re.I)
-last = ""
-for c in comments:
-    for line in re.sub(r"[*_`]", "", c.get("body") or "").splitlines():
-        if not re.match(r"\s*reviewer:", line, re.I):
-            continue
-        shas = [x.lower() for x in SHA.findall(line) if re.search(r"\d", x) and re.search(r"[a-f]", x, re.I)]
-        if not shas or any(head.startswith(x) for x in shas):
-            last = line
-if not re.match(r"\s*reviewer:\s*approve[sd]?\s+%s\b" % re.escape(head), last, re.I):
-    print("NO no 'Reviewer: Approve %s' is the last verdict on this head%s" % (head, (" (last: %s)" % last.strip()[:80]) if last else ""))
-    sys.exit()
+# The reviewer gate (reviewer-gate.py, P-964: one rule for every reader): the last "Reviewer:" verdict on this head by a
+# writer is an Approve naming the full head (every writer counts: no reviewer login list here), OR claude[bot]'s
+# APPROVED review on this head together with the fresh reviewer's line staged at this head.
+import importlib.util
+spec = importlib.util.spec_from_file_location("reviewer_gate", here + "/reviewer-gate.py")
+rg = importlib.util.module_from_spec(spec); spec.loader.exec_module(rg)
+try:
+    v = rg.judge(head, branch, comments, rg.gh_get, repo, pr)
+except (rg.Unread, FileNotFoundError) as e:
+    print("ERR the reviewer gate could not read GitHub (%s)" % str(e)[:160]); sys.exit()
+if not v["ok"]:
+    print("NO %s" % v["why"]); sys.exit()
 
 # queue-blocked.py lead_read() (no LEAD_LOGINS)
 LEAD_READ = re.compile(r"^[ \t\v\f]*lead read(?:: *ok| the diff:?)[ \t\v\f]+([0-9a-f]{40})[ \t\v\f]*\.?[ \t\v\f]*$", re.I | re.A)
@@ -117,12 +117,13 @@ def lead_read():
 hit = [n for n in names if any(r.search(n) for r in paths)]
 if hit and not lead_read():
     print("NO it touches a Lead-read path (%s) and has no 'Lead read the diff: %s'" % (", ".join(hit[:3]), head)); sys.exit()
-print("OK approved on %s%s" % (head, (", Lead read (%s)" % ", ".join(hit[:3])) if hit else ""))
+print("OK approved on %s by %s%s" % (head, v["how"], (", Lead read (%s)" % ", ".join(hit[:3])) if hit else ""))
 PY
 ) || { echo "ready-opener: the judge failed"; exit 1; }
 case "$verdict" in
   "OK "*) ;;
   "NO "*) skip "${verdict#NO }";;
+  "ERR "*) echo "ready-opener: #$PR: ${verdict#ERR }"; exit 1;;
   *) echo "ready-opener: the judge said nothing usable ($verdict)"; exit 1;;
 esac
 

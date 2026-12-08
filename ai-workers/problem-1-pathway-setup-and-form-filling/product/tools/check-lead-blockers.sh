@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Test of lead-blockers.py and its lead-watch.sh step (L-PIPE8 P6): a pass and a fail case for each part.
 #   (a) a lane in need_input idle 31 min is one RED line, idle 25 min or ended is none;
-#   (b) a PR whose branch stages "Reviewer: Approve <older sha>" is RED, one approving its head or ending on Changes is not;
+#   (b) a PR whose branch's .approve file is "Reviewer: Approve <older sha>" is RED; a .approve that is not one exact line,
+#       a line only in pr-comments.md, or one naming the head's parent from a staging-only commit is not (P-964, reviewer-gate.py);
 #   (c) ENF-943: CURRENT-LEAD.md's id matches the one "▶ CURRENT Lead" session: none; another id, two CURRENT Leads, no
 #       CURRENT Lead: RED; unreadable titles: a warn, never a pass and never a RED.
 # Then lead-watch.sh runs it with the saved app view, the open PRs and CURRENT-LEAD.md and counts its ACT lines.
@@ -22,16 +23,19 @@ LEAD='{"title": "▶ CURRENT Lead 56 · Opus", "where": "mac", "state": "idle", 
 G="$T/repo"; mkdir -p "$G" && cd "$G" && git init -q -b main && git config user.email t@t && git config user.name t
 echo x > a && git add -A && git commit -qm main
 git checkout -q -b claude/one; echo 1 > a; git commit -qam one; s1=$(git rev-parse HEAD)
-mkdir -p "$R/qa/reviews"; printf 'Reviewer: Changes %s\nReviewer: Approve %s\n' "$s1" "$s1" > "$R/qa/reviews/claude-one.pr-comments.md"
-git add -A && git commit -qm "records: stage the Approve"; h1=$(git rev-parse HEAD)
-git checkout -q -b claude/two main; mkdir -p "$R/qa/reviews"; printf 'Reviewer: Approve 1111111111111111111111111111111111111111\nReviewer: Changes 2222222222222222222222222222222222222222\n' > "$R/qa/reviews/claude-two.pr-comments.md"
+mkdir -p "$R/qa/reviews"; printf 'Reviewer: Approve %s\n' "$s1" > "$R/qa/reviews/claude-one.approve"
+echo 1b > a; git add -A && git commit -qm "stage the Approve and change code"; h1=$(git rev-parse HEAD)   # P-964: staged together with other changes
+git checkout -q -b claude/five main; echo 5 > a; git commit -qam five; s5=$(git rev-parse HEAD)
+mkdir -p "$R/qa/reviews"; printf 'Reviewer: Approve %s\n' "$s5" > "$R/qa/reviews/claude-five.approve"; printf 'Round 1: approved.\n' > "$R/qa/reviews/claude-five.pr-comments.md"
+git add -A && git commit -qm "records: stage the Approve"; h5=$(git rev-parse HEAD)   # P-964: names the parent, stages only the file
+git checkout -q -b claude/two main; mkdir -p "$R/qa/reviews"; printf 'Reviewer: Approve 1111111111111111111111111111111111111111\nReviewer: Changes 2222222222222222222222222222222222222222\n' > "$R/qa/reviews/claude-two.approve"
 git add -A && git commit -qm two; h2=$(git rev-parse HEAD)
-git checkout -q -b claude/four main; mkdir -p "$R/qa/reviews"; printf 'Reviewer: Approve 3333333333333333333333333333333333333333\nFresh reviewer: Changes 4444444444444444444444444444444444444444\n' > "$R/qa/reviews/claude-four.pr-comments.md"
+git checkout -q -b claude/four main; mkdir -p "$R/qa/reviews"; printf 'Reviewer: Approve 3333333333333333333333333333333333333333\n' > "$R/qa/reviews/claude-four.pr-comments.md"   # only in the prose file: the gate does not read it
 git add -A && git commit -qm four; h4=$(git rev-parse HEAD)
 git checkout -q -b claude/three main; echo 3 > a; git commit -qam three; h3=$(git rev-parse HEAD)
 mkdir -p "$R/qa/reviews"; printf 'Reviewer: Approve %s\n' "$h3" > "$T/three.md"   # the Approve given in the box answer: never committed
 git checkout -q main
-printf '[{"number": 1, "head": {"ref": "claude/one", "sha": "%s"}}, {"number": 2, "head": {"ref": "claude/two", "sha": "%s"}}, {"number": 3, "head": {"ref": "claude/three", "sha": "%s"}}, {"number": 4, "head": {"ref": "claude/four", "sha": "%s"}}]\n' "$h1" "$h2" "$h3" "$h4" > "$T/pulls.json"
+printf '[{"number": 1, "head": {"ref": "claude/one", "sha": "%s"}}, {"number": 2, "head": {"ref": "claude/two", "sha": "%s"}}, {"number": 3, "head": {"ref": "claude/three", "sha": "%s"}}, {"number": 4, "head": {"ref": "claude/four", "sha": "%s"}}, {"number": 5, "head": {"ref": "claude/five", "sha": "%s"}}]\n' "$h1" "$h2" "$h3" "$h4" "$h5" > "$T/pulls.json"
 
 # (a)
 view "$T/v1.json" "[$LEAD, {\"title\": \"runtime lane L-X\", \"where\": \"cloud\", \"state\": \"need_input\", \"waits_for\": \"Lead\", \"idle_min\": 31, \"session_id\": \"session_01abc\"}]"
@@ -42,8 +46,8 @@ out=$(LB --view "$T/v2.json" --pulls "$T/pulls.json"); r=$?
 ok "(a) pass: idle 25 min, an ended lane and a running lane are no RED line" "$(! grep -q 'lane blocked on the Lead' <<< "$out" && echo 1)" "$out"
 
 # (b)
-ok "(b) fail: #1 staged an Approve of the commit before its head: RED, naming both" "$(grep -q "^ACT   RED #1 staged \"Reviewer: Approve ${s1:0:12}\" is not its head ${h1:0:12}" <<< "$out" && echo 1)" "$out"
-ok "(b) pass: #2 ends on Changes, #3 stages nothing, #4 ends on a \"Fresh reviewer: Changes\" line (REVIEW §6): no RED for them" "$(! grep -qE '^ACT   RED #(2|3|4) ' <<< "$out" && grep -q 'staged Approve(s) not the head (of 3 PR(s) with a review file)' <<< "$out" && echo 1)" "$out"
+ok "(b) fail: #1 staged an Approve of the commit before its head, in a commit that changes code too: RED, naming both" "$(grep -q "^ACT   RED #1 staged \"Reviewer: Approve ${s1:0:12}\" is not its head ${h1:0:12}" <<< "$out" && echo 1)" "$out"
+ok "(b) pass: #2's .approve is not one exact line, #3 stages nothing, #4 has its line only in pr-comments.md (not read), #5 names its parent from a commit that stages only the review files (P-964): no RED for them" "$(! grep -qE '^ACT   RED #(2|3|4|5) ' <<< "$out" && grep -q 'staged Approve(s) not the head (of 3 PR(s) with a .approve file)' <<< "$out" && echo 1)" "$out"
 ok "exit = the number of ACT lines (here 1 staged Approve)" "$([ "$r" = "$(grep -c '^ACT' <<< "$out")" ] && [ "$r" = 1 ] && echo 1)" "exit $r: $out"
 out=$(LB --view "$T/v2.json"); r=$?
 ok "(b) the open PRs not read: a warn, no RED" "$(grep -q '^warn  (b) staged Approves: the open PRs were not read' <<< "$out" && [ $r = 0 ] && echo 1)" "exit $r: $out"
