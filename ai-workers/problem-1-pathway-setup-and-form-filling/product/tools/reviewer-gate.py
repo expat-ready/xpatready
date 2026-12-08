@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""The reviewer gate, one rule for every reader (PIPE-READER-ID part 1, P-964: founder 8 Dec, "You have my approval to
+stop needing my approval lines. You can do it yourself or find a way").
+
+A PR head counts as reviewed when EITHER holds:
+  1. comment path (unchanged, the founder's own line still counts): the last "Reviewer:" verdict that can be about the
+     head (it names the head, a prefix of it, or no SHA), in a comment by a writer (OWNER, MEMBER, COLLABORATOR; never
+     a [bot] login; only logins in `who` when given), is "Reviewer: Approve <the full 40-hex head>";
+  2. staged path (new, BOTH together, on the EXACT head of a PR whose head is in this repository):
+     (a) the newest pull-request review by claude[bot] (the Claude Approvals app, .claude/approvals.yml; user type Bot)
+         whose commit_id is the head is APPROVED;
+     (b) product/qa/reviews/<branch, "/" -> "-">.approve, read from the tree AT THE HEAD, is, byte for byte, the whole
+         line "Reviewer: Approve <40 lowercase hex>" and at most one "\n" (Lead 69's ruling, 8 Dec: no Markdown is read;
+         anything else, any other byte, a BOM, CRLF, a second line: refused), naming the head, or naming the head's only
+         parent when the head commit adds or modifies only that file and/or <branch>.pr-comments.md (no rename, nothing
+         else: the commit that stages the line moves the head). <branch>.pr-comments.md stays the reviewer's prose for
+         people; the gate does not read it. A review round that ends on Changes deletes <branch>.approve in the commit
+         that stages its review (a stale file names an older commit and is refused anyway).
+The fresh reviewer agent writes (b); this gate cannot see who typed it, so (a) on the same head is the second key.
+Kept elsewhere, unchanged: the Lead's reads for money and migration paths (P-823, ready-opener.sh, lead-read-paths.txt),
+Claude Code Review on risky paths (.claude/approvals.yml), the PR-author exclusion for after-reads (after-read-owed.sh).
+
+Library (python3 -I callers load it with importlib from this folder):
+  judge(head, branch, comments, get, repo, pr, who=None, head_repo=None) -> {"ok", "how", "why", "at"}   get(path) ->
+      parsed JSON of a REST path (404: FileNotFoundError); gh_get and curl_get(api) are two such readers; the staged
+      path refuses a head whose repository (head_repo, else read from the PR) is not `repo`
+  comment_approve(comments, head, who=None) -> the approving comment or None   path 1 alone
+  staged_line(data) -> the SHA, or None                                       the .approve file's one accepted form
+  staged(head, branch, files_of_head, parents, data) -> (ok, why, named)       the (b) rule alone, any source
+  staged_from_git(repo_dir, head, branch) -> (ok, why, named)                  (b) through git (lead-blockers.py)
+CLI (US$0, GET only, never prints the token; GH_TOKEN or `gh auth token`; API default https://api.github.com):
+  reviewer-gate.py --repo OWNER/NAME --pr N [--head SHA] [--who "login login"] [--via gh]
+                                                     -> "OK <how>" exit 0 | "NO <why>" exit 1   (--via gh: reads through gh api)
+  reviewer-gate.py --git DIR --head SHA --branch REF                             -> (b) only, same output
+  exit 2: GitHub or git could not be read (callers fail closed).
+Test: check-reviewer-gate.sh (CI, job ci's tools list).
+"""
+import base64, json, os, re, subprocess, sys, tempfile, urllib.parse
+
+P = "ai-workers/problem-1-pathway-setup-and-form-filling/product"
+BOT = "claude[bot]"
+WRITER = ("OWNER", "MEMBER", "COLLABORATOR")
+HEX40 = re.compile(r"^[0-9a-f]{40}$")
+SHA = re.compile(r"\b[0-9a-f]{7,40}\b", re.I)
+C_VERDICT = re.compile(r"^\s*reviewer:", re.I)   # the comment path: the line rule the readers had (no quote, no "fresh")
+C_APPROVE = re.compile(r"^\s*reviewer:\s*approve[sd]?\s+([0-9a-f]{40})\b", re.I)
+
+
+class Unread(Exception):
+    pass
+
+
+def staged_path(branch):
+    return "%s/qa/reviews/%s.approve" % (P, branch.replace("/", "-"))
+
+
+def comment_approve(comments, head, who=None):
+    """Path 1. Returns the first comment whose Approve names the head when the last verdict about the head is that
+    Approve, else None (queue-gate.sh's rule, as queue-blocked.py and proof-read-watch.py read it)."""
+    return comment_verdict(comments, head, who)[0]
+
+
+def comment_verdict(comments, head, who=None):
+    """(first approving comment or None, the last verdict line about the head or None)."""
+    head = head.lower()
+    allow = None if not who else {w.lower() for w in who}
+    last, first = None, None
+    for c in comments or []:
+        login = str((c.get("user") or {}).get("login") or "")
+        if c.get("author_association") not in WRITER or login.endswith("[bot]") or (allow is not None and login.lower() not in allow):
+            continue
+        for line in re.sub(r"[*_`]", "", c.get("body") or "").splitlines():
+            if not C_VERDICT.match(line):
+                continue
+            shas = [x.lower() for x in SHA.findall(line) if re.search(r"\d", x) and re.search(r"[a-f]", x, re.I)]
+            if shas and not any(head.startswith(x) for x in shas):
+                continue
+            last = line
+            m = C_APPROVE.match(line)
+            if m and m.group(1).lower() == head and first is None:
+                first = c
+    m = C_APPROVE.match(last or "")
+    return (first if m and m.group(1).lower() == head else None), last
+
+
+def bot_approve(reviews, head):
+    """(a): the newest claude[bot] review on exactly this head is APPROVED. Returns it, else None."""
+    mine = [r for r in reviews or [] if (r.get("user") or {}).get("login") == BOT and (r.get("user") or {}).get("type") == "Bot"
+            and str(r.get("commit_id") or "").lower() == head.lower()]
+    if not mine:
+        return None
+    r = max(enumerate(mine), key=lambda t: (t[1].get("submitted_at") or "", t[0]))[1]
+    return r if r.get("state") == "APPROVED" else None
+
+
+S_LINE = re.compile(rb"Reviewer: Approve ([0-9a-f]{40})\n?")   # the whole .approve file (fullmatch, bytes)
+
+
+def comments_path(branch):
+    return "%s/qa/reviews/%s.pr-comments.md" % (P, branch.replace("/", "-"))
+
+
+def staged_line(data):
+    """The SHA the .approve file approves when the WHOLE content is exactly "Reviewer: Approve <40 lowercase hex>" and
+    at most one "\n"; None for anything else (str is read as UTF-8 bytes, so a BOM or any other character refuses)."""
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    m = S_LINE.fullmatch(data) if isinstance(data, bytes) else None
+    return m.group(1).decode("ascii") if m else None
+
+
+def staged(head, branch, files_of_head, parents, data):
+    """(b) -> (ok, why, the commit the staged Approve names or None). files_of_head: [(status, path, previous_path or
+    None)] the head commit changes against its parent; parents: the head commit's parent SHAs; data: the .approve file
+    at the head (bytes or str), or None when absent."""
+    head, path = head.lower(), staged_path(branch)
+    name = path.rsplit("/", 1)[-1]
+    if data is None:
+        return False, "no staged file %s at the head" % name, None
+    sha = staged_line(data)
+    if sha is None:
+        return False, "%s is not exactly one line 'Reviewer: Approve <40 lowercase hex>'" % name, None
+    if sha == head:
+        return True, "staged Approve names the head", head
+    parents = [p.lower() for p in parents or []]
+    if len(parents) != 1 or sha != parents[0]:
+        return False, "staged Approve names %s, not the head %s or its parent" % (sha[:12], head[:12]), None
+    review = (path, comments_path(branch))
+    other = [f for f in files_of_head or [] if f[1] not in review or f[2] or f[0] not in ("A", "M", "added", "modified")]
+    if other or not files_of_head:
+        return False, "staged Approve names the parent %s but the head commit changes more than the review files (%s)" % (
+            sha[:12], ", ".join(f[1] for f in other[:3]) or "nothing"), None
+    return True, "staged Approve names the parent; the head commit changes only the review files", sha
+
+
+def get_pages(get, path, cap=10):
+    out = []
+    for n in range(1, cap + 1):
+        page = get("%s%sper_page=100&page=%d" % (path, "&" if "?" in path else "?", n))
+        if not isinstance(page, list):
+            raise Unread("%s: not a list" % path)
+        out += page
+        if len(page) < 100:
+            return out
+    raise Unread("%s: more than %d pages" % (path, cap))
+
+
+def staged_from_api(get, repo, head, branch):
+    c = get("repos/%s/commits/%s" % (repo, head))
+    if not isinstance(c, dict) or not isinstance(c.get("files"), list):
+        raise Unread("commit %s unreadable" % head[:12])
+    files = [(f.get("status"), f.get("filename"), f.get("previous_filename")) for f in c["files"]]
+    parents = [p.get("sha", "") for p in c.get("parents") or []]
+    try:
+        doc = get("repos/%s/contents/%s?ref=%s" % (repo, urllib.parse.quote(staged_path(branch)), head))
+    except FileNotFoundError:
+        doc = None
+    data = None
+    if isinstance(doc, dict) and doc.get("encoding") == "base64":
+        data = base64.b64decode(doc.get("content") or "")
+    elif doc is not None:
+        raise Unread("%s unreadable" % staged_path(branch).rsplit("/", 1)[-1])
+    return staged(head, branch, files, parents, data)
+
+
+def judge(head, branch, comments, get, repo, pr, who=None, head_repo=None):
+    """Path 1, else path 2 (a)+(b). get(path) returns parsed JSON or raises FileNotFoundError (404) / Unread.
+    head_repo: the PR's head.repo.full_name when the caller has it, else read here; the staged path needs it to be
+    this repository (a fork author could stage the line in the fork; Lead 69 round 5)."""
+    head = (head or "").lower()
+    if not HEX40.match(head):
+        return {"ok": False, "how": "", "why": "the head is not a 40-hex commit id", "at": None}
+    c, last = comment_verdict(comments, head, who)
+    tail = (" (last: %s)" % last.strip()[:80]) if last else ""
+    if c is not None:
+        return {"ok": True, "how": "comment 'Reviewer: Approve %s' by %s" % (head, (c.get("user") or {}).get("login")),
+                "why": "", "at": c.get("created_at")}
+    if last:   # a writer's own later verdict on the head that is not an Approve is a veto: the staged path never overrides it
+        return {"ok": False, "how": "", "at": None, "why": "a writer's last verdict on this head is not an Approve%s" % tail}
+    r = bot_approve(get_pages(get, "repos/%s/pulls/%s/reviews" % (repo, pr)), head)
+    if r is None:
+        return {"ok": False, "how": "", "at": None,
+                "why": "no 'Reviewer: Approve %s' comment%s, and no APPROVED claude[bot] review on this head" % (head, tail)}
+    if head_repo is None:
+        p = get("repos/%s/pulls/%s" % (repo, pr))
+        head_repo = ((p.get("head") or {}).get("repo") or {}).get("full_name") if isinstance(p, dict) else None
+    if str(head_repo or "").lower() != repo.lower():
+        return {"ok": False, "how": "", "at": None, "why": "the head is in another repository (%s): the staged path needs this one" % (head_repo or "none")}
+    ok, why, named = staged_from_api(get, repo, head, branch)
+    if not ok:
+        return {"ok": False, "how": "", "why": "claude[bot] approved this head but " + why, "at": None}
+    if named != head:
+        c2, last2 = comment_verdict(comments, named, who)
+        if last2 and c2 is None:
+            return {"ok": False, "how": "", "at": None, "why": "the staged Approve names %s, where a writer's last verdict is not an Approve (last: %s)" % (named[:12], last2.strip()[:80])}
+    return {"ok": True, "how": "claude[bot] APPROVED on %s and %s (P-964)" % (head, why), "why": "", "at": r.get("submitted_at")}
+
+
+def staged_from_git(repo_dir, head, branch):
+    """(b) through git -> (ok, why, the commit named or None)."""
+    def git(*a, raw=False):
+        r = subprocess.run(["git", "-C", repo_dir, *a], capture_output=True)
+        return (r.stdout if raw else r.stdout.decode("utf-8", "replace")) if r.returncode == 0 else None
+    line = git("rev-list", "--parents", "-n", "1", head)
+    if line is None:
+        raise Unread("git cannot read %s" % head[:12])
+    parents = line.split()[1:]
+    files = []
+    if len(parents) == 1:
+        out = git("diff-tree", "--no-commit-id", "-r", "-M", "--name-status", head)
+        if out is None:
+            raise Unread("git cannot diff %s" % head[:12])
+        for l in out.splitlines():
+            parts = l.split("\t")
+            st = parts[0][:1]
+            files.append((st, parts[-1], parts[1] if len(parts) == 3 else None))
+    return staged(head, branch, files, parents, git("show", "%s:%s" % (head, staged_path(branch)), raw=True))
+
+
+def gh_get(path):
+    """get() through `gh api` (GitHub Actions, and the tests' stand-in gh)."""
+    try:
+        r = subprocess.run(["gh", "api", path], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise Unread(str(e)[:120])
+    if r.returncode != 0:
+        err = (r.stderr or r.stdout or "").strip()
+        if re.search(r"HTTP 404|Not Found", err):
+            raise FileNotFoundError(path)
+        raise Unread("gh api %s: %s" % (path.split("?")[0], (err.splitlines() or ["exit %d" % r.returncode])[-1][:120]))
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        raise Unread("not JSON: %s" % path.split("?")[0])
+
+
+gh_get.cleanup = lambda: None
+
+
+def curl_get(api):
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if not token:
+        r = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True)
+        token = r.stdout.strip() if r.returncode == 0 else ""
+    if not token:
+        raise Unread("no GH_TOKEN and no gh auth token")
+    fd, hdr = tempfile.mkstemp()
+    with os.fdopen(fd, "w") as f:   # the token in a file, never on curl's command line (seen by ps)
+        f.write("Authorization: Bearer %s\nAccept: application/vnd.github+json\n" % token)
+
+    def get(path):
+        r = subprocess.run(["curl", "-sS", "-H", "@" + hdr, "-w", "\n%{http_code}", "%s/%s" % (api, path)],
+                           capture_output=True, text=True, timeout=60)
+        body, _, code = r.stdout.rpartition("\n")
+        if r.returncode != 0:
+            raise Unread("curl %s exit %d" % (path.split("?")[0], r.returncode))
+        if code == "404":
+            raise FileNotFoundError(path)
+        if not code.startswith("2"):
+            raise Unread("HTTP %s on %s" % (code, path.split("?")[0]))
+        try:
+            return json.loads(body)
+        except ValueError:
+            raise Unread("not JSON: %s" % path.split("?")[0])
+    get.cleanup = lambda: os.path.exists(hdr) and os.remove(hdr)
+    return get
+
+
+def main(argv):
+    a = {}
+    i = 0
+    while i < len(argv):
+        if argv[i] in ("--repo", "--pr", "--head", "--who", "--git", "--branch", "--via") and i + 1 < len(argv):
+            a[argv[i][2:]] = argv[i + 1]; i += 2
+        else:
+            print("NO usage: see the header of reviewer-gate.py"); return 2
+    try:
+        if "git" in a:
+            ok, why, _ = staged_from_git(a["git"], a.get("head", ""), a.get("branch", ""))
+            print(("OK " if ok else "NO ") + why); return 0 if ok else 1
+        repo, pr = a.get("repo", ""), a.get("pr", "")
+        if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo) or not re.fullmatch(r"[1-9][0-9]{0,8}", pr):
+            print("NO --repo OWNER/NAME and --pr N are needed"); return 2
+        get = gh_get if a.get("via") == "gh" else curl_get(os.environ.get("API", "https://api.github.com"))
+        try:
+            p = get("repos/%s/pulls/%s" % (repo, pr))
+            head = (a.get("head") or p["head"]["sha"]).lower()
+            if (p.get("head") or {}).get("sha", "").lower() != head:
+                print("NO %s is not the head of #%s now" % (head[:12], pr)); return 1
+            comments = get_pages(get, "repos/%s/issues/%s/comments" % (repo, pr), 20)
+            who = [w for w in re.split(r"[\s,]+", a.get("who", "")) if w] or None
+            v = judge(head, p["head"]["ref"], comments, get, repo, pr, who, ((p["head"].get("repo") or {}).get("full_name") or ""))
+        finally:
+            get.cleanup()
+        print(("OK " + v["how"]) if v["ok"] else ("NO " + v["why"])); return 0 if v["ok"] else 1
+    except (Unread, FileNotFoundError, KeyError, TypeError, subprocess.TimeoutExpired) as e:
+        print("NO GitHub or git could not be read (%s)" % str(e)[:160]); return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

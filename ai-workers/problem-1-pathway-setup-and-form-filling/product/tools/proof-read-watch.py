@@ -93,6 +93,25 @@ class Source:
             raise RuntimeError("gh api %s: not a list" % path)
         return data
 
+    def one(self, path):
+        """One REST read for reviewer-gate.py (P-964): a fixture file gate_<path, non-word characters as _>.json, or
+        gh.sh live. A missing fixture or a 404 is FileNotFoundError."""
+        if self.fixture:
+            f = os.path.join(self.fixture, "gate_%s.json" % re.sub(r"\W", "_", path))
+            if not os.path.exists(f):
+                raise FileNotFoundError(path)
+            with open(f) as fh:
+                return json.load(fh)
+        r = subprocess.run(["bash", os.path.join(HERE, "gh.sh"), "api", path], capture_output=True, text=True)
+        if r.returncode != 0:
+            if re.search(r"HTTP 404|Not Found", r.stderr or ""):
+                raise FileNotFoundError(path)
+            raise RuntimeError("gh api %s: exit %d" % (path.split("?")[0], r.returncode))
+        try:
+            return json.loads(r.stdout)
+        except ValueError:
+            raise RuntimeError("gh api %s: not JSON" % path.split("?")[0])
+
     def get(self, name, path, stop=None):
         """Every page (review M1: one page of closed PRs covered ~8.5 h of the 24 h window). stop(page) ends early once
         the rest is outside the window; running out of pages is an error, never a silent cut."""
@@ -105,6 +124,17 @@ class Source:
             if len(pg) < PER_PAGE or (stop and stop(pg)):
                 return out
         raise RuntimeError("%s: more than %d pages, the read is incomplete" % (path, MAX_PAGES))
+
+
+def _rg():
+    """reviewer-gate.py, the one reviewer rule (P-964), loaded by path (python3 -I leaves this folder off sys.path)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("reviewer_gate", os.path.join(HERE, "reviewer-gate.py"))
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m
+
+
+RG = _rg()
 
 
 def read_paths():
@@ -160,21 +190,18 @@ def read_wait(src, openp, now, paths):
         n, head = p["number"], p["head"]["sha"].lower()
         comments = [c for c in src.get("comments_%d" % n, "repos/%s/issues/%d/comments" % (REPO, n))
                     if c.get("author_association") in WRITER]
-        # queue-gate.sh's rule: the last "Reviewer:" verdict that can be about this head decides (a line naming the head
-        # or a prefix of it, or naming no SHA); it must be an Approve naming the full head.
-        last, first_ok = None, None
-        for c in comments:
-            for line in (c.get("body") or "").replace("*", "").replace("_", "").replace("`", "").splitlines():
-                if not VERDICT.match(line):
-                    continue
-                shas = [x.lower() for x in SHA.findall(line) if re.search(r"\d", x) and re.search(r"[a-fA-F]", x)]
-                if shas and not any(head.startswith(x) for x in shas):
-                    continue
-                last = (c, line)
-                if re.match(r"(?i)^\s*reviewer:\s*approve[sd]?\s+%s\b" % head, line) and first_ok is None:
-                    first_ok = c
-        if not last or not re.match(r"(?i)^\s*reviewer:\s*approve[sd]?\s+%s\b" % head, last[1]):
-            continue
+        # reviewer-gate.py's rule (P-964): the last "Reviewer:" verdict that can be about this head is an Approve naming
+        # the full head, or claude[bot]'s APPROVED review on this head together with the line staged at this head.
+        first_ok = RG.comment_approve(comments, head)
+        since = first_ok.get("created_at") if first_ok else None
+        if first_ok is None:
+            try:
+                v = RG.judge(head, p["head"]["ref"], comments, src.one, REPO, n, None, (p["head"].get("repo") or {}).get("full_name"))
+            except (RG.Unread, FileNotFoundError, RuntimeError):
+                continue   # unreadable: not counted as approved (the gate itself fails closed too)
+            if not v["ok"] or not v["at"]:
+                continue
+            since = v["at"]
         if any(head.startswith(m.lower()) for c in comments for m in LEAD_READ.findall(c.get("body") or "")):
             continue
         files = src.get("files_%d" % n, "repos/%s/pulls/%d/files" % (REPO, n))
@@ -183,7 +210,7 @@ def read_wait(src, openp, now, paths):
         hit = [x for x in names if any(r.search(x) for r in paths)]
         if not hit:
             continue
-        age = int((now - ts(first_ok["created_at"])).total_seconds() // 60)   # the first Approve on the head: the true wait
+        age = int((now - ts(since)).total_seconds() // 60)   # the first Approve on the head (or claude[bot]'s): the true wait
         if age >= STALE_MIN:
             stale.append("#%d (%d h)" % (n, age // 60))
             continue

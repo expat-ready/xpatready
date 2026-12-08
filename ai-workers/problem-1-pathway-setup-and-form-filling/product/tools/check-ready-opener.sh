@@ -28,6 +28,10 @@ case "$m $p" in
     else jq -r "$q" "$FX/pr.json"; fi;;
   "GET repos/o/r/pulls/7/files?per_page=100") jq -c "$q" "$FX/files.json";;
   "GET repos/o/r/issues/7/comments?per_page=100") jq -c "$q" "$FX/comments.json";;
+  "GET repos/o/r/pulls/7/reviews?per_page=100&page=1") if [ -s "$FX/reviews.json" ]; then cat "$FX/reviews.json"; else echo '[]'; fi;;   # reviewer-gate.py (P-964)
+  "GET repos/o/r/commits/"*) cat "$FX/commit.json";;
+  "GET repos/o/r/contents/"*) [ -s "$FX/staged.md" ] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }
+    jq -n --arg c "$(base64 -w0 < "$FX/staged.md")" '{encoding: "base64", content: $c}';;
   "GET graphql")   # gh api graphql with -f defaults to POST; the stand-in reads it here
     [ -n "${REFUSE:-}" ] && { echo 'gh: Resource not accessible by integration (HTTP 403)' >&2; exit 1; }
     case "$query" in
@@ -143,6 +147,24 @@ ok "a Lead read by a non-member -> stays a draft" "$(none && echo 1)" "$out"
 comments "$(cm "Lead read the diff: $H")"; run
 ok "a Lead read with no Approve -> stays a draft" "$(none && echo 1)" "$out"
 
+# P-964 (reviewer-gate.py): no comment line; claude[bot]'s APPROVED review on the head + the line staged at the head.
+SP="$P/product/qa/reviews/claude-runtime-x.approve"
+rv() { jq -n --arg h "$1" --arg s "${2:-APPROVED}" '[{user: {login: "claude[bot]", type: "Bot"}, state: $s, commit_id: $h, submitted_at: "2026-12-08T10:00:00Z"}]' > "$FX/reviews.json"; }
+cmt() { jq -n --arg f "${1:-x.ts}" --arg p "$OLD" '{parents: [{sha: $p}], files: [{status: "modified", filename: $f}]}' > "$FX/commit.json"; }
+pr; files "$APP"; comments; rv "$H"; cmt; printf 'Reviewer: Approve %s\n' "$H" > "$FX/staged.md"; run
+ok "P-964: claude[bot] APPROVED on the head + staged Approve of the head -> marked ready" "$(ready && said 'claude.bot. APPROVED' && echo 1)" "rc=$rc $out"
+rv "$OLD"; run
+ok "P-964: claude[bot]'s approval on an older commit -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
+rv "$H"; rm -f "$FX/staged.md"; run
+ok "P-964: no staged line -> stays a draft" "$(none && said 'no staged file' && echo 1)" "rc=$rc $out"
+printf 'Fresh review done.\n\nReviewer: Approve %s\n' "$H" > "$FX/staged.md"; run
+ok "P-964: the .approve file holds more than the one line -> stays a draft" "$(none && said 'not exactly one line' && echo 1)" "rc=$rc $out"
+printf 'Reviewer: Approve %s\n' "$OLD" > "$FX/staged.md"; run
+ok "P-964: staged line names the parent, head commit changes more -> stays a draft" "$(none && said 'changes more than' && echo 1)" "rc=$rc $out"
+cmt "$SP"; run
+ok "P-964: staged line names the parent, head commit stages only that file -> marked ready" "$(ready && echo 1)" "rc=$rc $out"
+rm -f "$FX/reviews.json" "$FX/staged.md" "$FX/commit.json"
+
 pr; files "$APP"; comments "$(cm "Reviewer: Approve $H")"
 : > "$FX/log"; rm -f "$FX/reads"; out=$(MOVE_TO="$NEW" RUNNER_TEMP="$T" REPO=o/r PR=7 bash "$TOOLS/ready-opener.sh" 2>&1); rc=$?
 ok "head moved before the mark-ready call -> no change" "$(none && said 'changed while judged' && echo 1)" "rc=$rc $out $(cat "$FX/log")"
@@ -167,11 +189,13 @@ ok "a PR value that is not a number -> red, nothing read" "$( [ $rc = 1 ] && ech
 
 # The workflow's shape: main's copy (issue_comment), no PR code, the App token scoped, the PR number through env:.
 W="$TOOLS/../../../../.github/workflows/ready-opener.yml"
-ok "ready-opener.yml: issue_comment created + workflow_dispatch, permissions {}, environment, scoped App token, no PR text in run:" "$(python3 -I - "$W" <<'PY' && echo 1
+ok "ready-opener.yml: issue_comment created + ci's workflow_run + the 20-min sweep + workflow_dispatch, permissions {}, environment, scoped App token, no PR text in run:" "$(python3 -I - "$W" <<'PY' && echo 1
 import re, sys, yaml
 w = yaml.safe_load(open(sys.argv[1])); t = open(sys.argv[1]).read()
 on = w[True] if True in w else w["on"]
-assert set(on) == {"issue_comment", "workflow_dispatch"} and on["issue_comment"]["types"] == ["created"], on
+assert set(on) == {"issue_comment", "workflow_dispatch", "workflow_run", "schedule"} and on["issue_comment"]["types"] == ["created"], on
+assert on["workflow_run"] == {"workflows": ["ci"], "types": ["completed"]}, on   # P-964: main's copy, after a PR's ci
+assert "github.event.workflow_run.event == 'pull_request'" in w["jobs"]["ready"]["if"], w["jobs"]["ready"]["if"]
 assert w["permissions"] == {} and w["concurrency"]["cancel-in-progress"] is False, w
 (name, j), = w["jobs"].items()
 assert j["environment"] == "qa-pr-opener" and j["permissions"] == {"contents": "read"}, j
@@ -180,7 +204,7 @@ for k in ("github.event.issue.pull_request", "author_association", "Reviewer: Ap
 co, app, step = j["steps"]
 assert re.match(r"actions/checkout@[0-9a-f]{40} # v", t.split("uses: ", 1)[1]) and "ref" not in co["with"] and co["with"]["persist-credentials"] is False, co
 assert app["uses"].startswith("actions/create-github-app-token@") and app["with"]["permission-pull-requests"] == "write" and app["with"]["permission-contents"] == "read", app
-assert "${{" not in step["run"] and step["env"]["PR"] == "${{ github.event.issue.number || inputs.pr }}", step
+assert "${{" not in step["run"] and step["env"]["PR"] == "${{ github.event.issue.number || inputs.pr || github.event.workflow_run.pull_requests[0].number }}", step
 assert not re.search(r"comment\.body|issue\.(title|body)", step["run"] + str(step["env"])), step
 PY
 )" "see the python error above"

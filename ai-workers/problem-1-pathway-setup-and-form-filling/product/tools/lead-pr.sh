@@ -6,8 +6,9 @@
 #                         Refused unless records-only.sh says every changed file is a record, the PR's branch is a
 #                         lead/* branch, and its CI checks are not red. A PR touching code or tools never passes here.
 #   label <n>             add `review: approved` (ENF-783a, P-783 (1); P-385, P-318): refused unless the PR is open and
-#                         ready, a comment by someone with write access (OWNER, MEMBER, COLLABORATOR; never a bot) has
-#                         a line "Reviewer: Approve <the head's full 40-character SHA>", no check on the head is red,
+#                         ready, reviewer-gate.py passes on the head (a comment by someone with write access, never a
+#                         bot, with "Reviewer: Approve <the head's full SHA>", or claude[bot]'s APPROVED review on the
+#                         head with the fresh reviewer's line staged at it, P-964), no check on the head is red,
 #                         and review-rounds.py says the PR is within its review-round limit (P-293).
 #   requeue <n>           post a bare "@mergifyio requeue" (ENF-783a; unblock playbook 1-2): refused unless the PR is
 #                         open, carries `review: approved`, is not `queued` (never into a running batch), and a
@@ -73,14 +74,16 @@ case "${1:-}" in
     [ "$(echo "$j" | field "str(d.get('draft', False))")" = False ] || die "#$n is a draft: mark it ready first (the full check runs then, P-371)"
     [[ "$head" =~ ^[0-9a-f]{40}$ ]] || die "#$n head unreadable"
     comments "$n"
-    who=$(team_line "^\s*(?:>\s*)?reviewer:\s*approve[sd]?\s+$head\b")
-    [ -n "$who" ] || die "#$n has no \"Reviewer: Approve $head\" line from a reviewer (write access, not a bot) for the current head ${head:0:9}: re-review first (P-385, P-318)"
+    # reviewer-gate.py, the one rule (P-964): the comment line by a writer (not a bot), or claude[bot]'s APPROVED review
+    # on this head together with the fresh reviewer's line staged at this head.
+    who=$(GH_TOKEN="$T" python3 -I "$HERE/reviewer-gate.py" --repo "$REPO" --pr "$n" --head "$head") \
+      || die "#$n is not reviewed on the current head ${head:0:9}: ${who#NO } — re-review first (P-385, P-318, P-964)"
     red=$(curl "${H[@]}" "$API/commits/$head/check-runs?per_page=100" | field "' '.join(c['name'] for c in d['check_runs'] if c['conclusion'] in ('failure','timed_out'))")
     [ -z "$red" ] || die "#$n has red checks on $head: $red"
     rc=0; rr=$(python3 -I "$HERE/review-rounds.py" --comments "$W/comments.json") || rc=$?
     [ "$rc" = 0 ] || die "#$n: $rr"
     curl "${H[@]}" -X POST "$API/issues/$n/labels" -d '{"labels":["review: approved"]}' >/dev/null
-    echo "lead-pr: #$n labelled on ${head:0:9} (Approve by $who; $rr)" ;;
+    echo "lead-pr: #$n labelled on ${head:0:9} (${who#OK }; $rr)" ;;
   requeue)
     j=$(pr "$n")
     [ "$(echo "$j" | field "d['state']")" = open ] || die "#$n is not open"
