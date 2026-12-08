@@ -1,7 +1,13 @@
 // FO-6cs (concept §4): the signing page's own small frame, no Studio shell and no staff session. It names the firm the
 // door gave (never on the not-found page, BR-7). While it is open the page sends no Referer anywhere and asks not to be
 // indexed (BR-8: the link's token is in the address; FO-6 note rule 10, 4a review m6).
+// IR-7 (concept product/screens/IR-7/concept.md §4): the firm's brand from the door's answer: banner, logo beside the name,
+// tagline, the brand colour on the header's rule and as the page's primary colour, the favicon; the images load from this
+// page's own address (`samePath`) and simply go away if they stop answering. No brand (not found, no answer): the plain
+// header, as before. Reuses the booking pages' brand helpers, read only.
 import * as React from "react";
+import { BrandImage, brandStyle, samePath, useFavicon } from "../booking-public/brand";
+import type { Brand } from "./contract";
 
 function useHeadMeta(name: string, content: string) {
   React.useEffect(() => {
@@ -12,18 +18,28 @@ function useHeadMeta(name: string, content: string) {
   }, [name, content]);
 }
 
-export function SignFrame({ firm, title, children }: { firm?: string; title: string; children: React.ReactNode }) {
+export function SignFrame({ firm, brand, title, children }: { firm?: string; brand?: Brand | null; title: string; children: React.ReactNode }) {
   useHeadMeta("referrer", "no-referrer");
   useHeadMeta("robots", "noindex, nofollow");
   React.useEffect(() => { document.title = title; }, [title]);
+  const b = firm !== undefined && brand ? brand : null;   // BR-10: no firm, no brand
+  const logo = samePath(b?.logo ?? null), banner = samePath(b?.banner ?? null);
+  useFavicon(samePath(b?.favicon ?? null));
+  const style = b ? brandStyle({ name: firm ?? "", colour: b.colour, tagline: b.tagline, logo: b.logo, favicon: b.favicon, banner: b.banner }) : undefined;
   return (
-    <div className="min-h-full bg-surface" data-sign-page>
-      <header className="border-b border-border bg-surface-raised py-3">
-        <div className="mx-auto w-full max-w-2xl px-4">
-          <p dir="auto" className="min-h-6 text-base font-semibold [overflow-wrap:anywhere]" data-firm-name>{firm ?? ""}</p>
+    <div className="flex min-h-full flex-col bg-surface" style={style} data-sign-page data-brand-colour={b?.colour}>
+      {banner ? <BrandImage src={banner} alt="" className="block max-h-40 w-full object-cover" data-brand-banner /> : null}
+      <header className={b ? "border-b-[3px] border-[var(--brand-rule)] bg-surface-raised py-3" : "border-b border-border bg-surface-raised py-3"} data-brand-rule={b ? "" : undefined}>
+        <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-4">
+          {logo ? <BrandImage src={logo} alt={`${firm} logo`} className="h-10 w-auto max-w-40 shrink-0 object-contain" data-brand-logo /> : null}
+          <div className="min-w-0">
+            <p dir="auto" className="min-h-6 text-base font-semibold [overflow-wrap:anywhere]" data-firm-name>{firm ?? ""}</p>
+            {b?.tagline ? <p dir="auto" className="text-sm text-text-muted [overflow-wrap:anywhere]" data-brand-tagline>{b.tagline}</p> : null}
+          </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-2xl px-4 py-6 sm:py-8">{children}</main>
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-6 sm:py-8">{children}</main>
+      {firm ? <footer className="mx-auto w-full max-w-2xl px-4 pb-6 text-sm text-text-muted [overflow-wrap:anywhere]" data-sign-footer>Reply to <bdi>{firm}</bdi>&apos;s email.</footer> : null}
     </div>
   );
 }

@@ -1,0 +1,45 @@
+Title: screens: B170d-1 — View form: the filled form drawn as pages, read-only (viewForm on)
+
+**B170d-1 (AG-7-109, P-955 "View form first"; P-466 approved; P-464..P-476 engine switches, fail closed, say why; P-319/P-425 forms are data).** Source: B170d in `product/design/xfa-reuse-analysis-2026-11-11.md` §4.1 row d, §4.2. Brief: Lead 67, 8 Dec. The row is not yet in `BACKLOG.md` on main (`task-spec.py B170d-1`: "no Release 1 row"), so the brief's Done when is used word for word.
+
+## What and why
+A case officer can look at a filled form copy in the app, page by page, read-only, without downloading it and opening Acrobat. The pages are drawn by our XFA engine (`packages/xfa-engine`, B170a) through the one adapter `engine/xfa/index.ts` (§4.2 (2): only that folder reaches the engine). A form the engine cannot open shows the engine's reason, never a blank panel. The `viewForm` switch turns on in this PR; with it off the app is as before.
+
+## Touch list (written before code, P-526)
+* `studio/engine/xfa/index.ts`: the `viewForm` switch line (off → on), and one new function `viewXfaPage` (the child process's page answer in our words; same time limit and fail-closed rules as `askXfaEngine`).
+* `studio/engine/xfa/run-engine.mjs`: a `view` request: lay the form out and write one page with the engine's own static HTML writer (`packages/xfa-engine/scripts/lib/render-html.mjs`, already in the repo: **no new library, no new renderer**), its debugging chrome (page links, field outlines, field-name tooltips) taken out by our adapter, never by a patch to the engine (`PATCHES.md` stays empty).
+* One API route: `GET /api/runtime/form-copies/:id/view?page=N` in a new `studio/api/src/form-view.ts`, registered in `studio/api/src/features/form-view.ts` (P-214: never in `main.ts`). It reads the copy through the existing `CaseForms.file` (same access check and same file as Download); `api/src/fill-case.ts` and `api/src/case-prepare.ts` (held by #5893, P-438b) are not touched.
+* The view component under the Prepare application screen: `studio/web/src/runtime/form-view.tsx` (new), and one "View form" button on a copy's line in `studio/web/src/runtime/forms.tsx`.
+* `studio/tests/check_b170d1_view_form_browser.ts` (new), and `studio/tests/check_b170c_xfa_adapter.ts` updated: its "every switch is off and no app file uses the adapter" rule now reads "only viewForm is on and only `api/src/form-view.ts` uses the adapter" (B170c's own comment: "The row that turns a switch on and calls the adapter changes this check in its own PR").
+
+Duplicate check: searched `BACKLOG*.md` and `history/BACKLOG-done-*.md` (B170, B170d, AG7109, AG-7-109, "View form"), open PRs (#5902 the AG7109-0 in-browser editing spike: records only, under `product/design/ag7109-spike-2026-12-08/`, editing not viewing; no app code), main's `web/src` and `api/src` ("view form", viewForm, xfa: only `web/src/runtime/document-preview.tsx`, pdf.js preview of uploaded documents with XFA off) and `qa/BUGS.md` (no B170d, xfa or view-form bug); none.
+
+## Plan
+1. Child process: `view: { page }` → layout → `renderTreeSchema` → the engine's `renderPageHtml` → our clean-up → one JSON line `{ kind: "page", page, pages, html }`; a page out of range is `no_page`; a refusal stays a refusal (strict run, same as B170c).
+2. Adapter: `viewXfaPage(file, page)` → `{ status: "page", page, pages, html }` or `not_available` with code and reason; never throws.
+3. Route: off → 404 "View form is off"; bad page → 400; access and file through `CaseForms.file`; the HTML returned as JSON text, so the browser never navigates to it.
+4. Screen: "View form" on a generated copy's line opens a panel under it: "Page 1 of N", Previous and Next, the page in a frame with `sandbox=""` (no script, no navigation) and the page's own `default-src 'none'` policy; a refused form shows "This form cannot be shown here: <the engine's reason>" and keeps Download.
+5. Browser check, keyboard only, axe at 1024 and 1440; breaker; reviewer.
+
+## Done when (row, word for word)
+* browser check: a filled IMM 5257 shows its pages read-only — `tests/check_b170d1_view_form_browser.ts`
+* an engine-refused form says why (never blank) — same check
+* switch off → today's behaviour (mutation) — same check's off run, plus the mutation below
+* keyboard-only and axe-core clean at 1024 and 1440 — same check
+* breaker: yes (new screen part); ci green; a fresh Opus reviewer's `Reviewer: Approve <full head sha>` on the PR
+
+Stop after 3 tries on any failing step.
+
+Mutation: to be filled with the run (switch off → the check's "on" steps fail and its "off" steps pass).
+
+## Checks
+To be filled.
+
+Docs read: none (no new library API; the engine's `render-html.mjs`, `renderTreeSchema` and `createFormRuntime` are read from the repo's own source, `packages/xfa-engine` at a0119727).
+Breaker: yes (new screen part).
+Cost: US$0 (no model call; live AI off; no priced button).
+On the demo: a case › Prepare application › a generated IMM 5257 copy › View form.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKoxWfJ8rG7zxsFXQAf6
