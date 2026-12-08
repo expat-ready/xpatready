@@ -2,6 +2,8 @@
 # Test of reviewer-gate.py (PIPE-READER-ID part 1, P-964): the cases the brief names, on fixtures and on a real git
 # history. Run by job ci's tools list. US$0, no network.
 # Mutation (LR-138): drop the commit_id comparison in bot_approve() and case "(a) on an older commit" fails.
+# Mutation (round 5): in staged_line(), keep the last column-0 Approve instead of the last verdict-looking line (rule 2's
+#   "last" test) and case "refused (round 5): an indented Reviewer: Changes after a column-0 Approve" fails.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 T=$(mktemp -d "${TMPDIR:-/tmp}/check-reviewer-gate.XXXXXX"); trap 'rm -rf "$T"' EXIT
@@ -21,10 +23,12 @@ def review(sha, state="APPROVED", login="claude[bot]", typ="Bot", at="2026-12-08
 def comment(body, login="someone", assoc="MEMBER"):
     return {"user": {"login": login, "type": "User"}, "author_association": assoc, "body": body, "created_at": "2026-12-08T09:00:00Z"}
 
-def getter(reviews, staged_text, files=None, parents=(PARENT,)):
+def getter(reviews, staged_text, files=None, parents=(PARENT,), head_repo=REPO):
     files = files if files is not None else [{"status": "modified", "filename": "app/x.ts"}]
     def get(path):
         base = path.split("?")[0]
+        if base == "repos/%s/pulls/%s" % (REPO, PR):
+            return {"head": {"sha": HEAD, "ref": BR, "repo": {"full_name": head_repo}}}
         if base == "repos/%s/pulls/%s/reviews" % (REPO, PR):
             return reviews if "page=1" in path else []
         if base == "repos/%s/commits/%s" % (REPO, HEAD):
@@ -37,8 +41,8 @@ def getter(reviews, staged_text, files=None, parents=(PARENT,)):
         raise AssertionError("unexpected read " + path)
     return get
 
-def case(name, want, comments, reviews, text, who=None, **kw):
-    v = g.judge(HEAD, BR, comments, getter(reviews, text, **kw), REPO, PR, who)
+def case(name, want, comments, reviews, text, who=None, given_repo=None, **kw):
+    v = g.judge(HEAD, BR, comments, getter(reviews, text, **kw), REPO, PR, who, given_repo)
     ok = "ok" if v["ok"] == want else "FAIL"
     print("%-4s %s -> %s" % (ok, name, v["how"] or v["why"]))
     if v["ok"] != want:
@@ -69,6 +73,34 @@ case("refused (round 3 nit 2): a fence line with text after it does not close th
 case("refused: a shorter fence does not close a longer one", False, [], [review(HEAD)], "````\n%s\nReviewer: Approve %s\n" % (F3, HEAD))
 case("accepted: an Approve after a closed fence counts", True, [], [review(HEAD)], "%s\nReviewer: Changes %s\n%s\n%s" % (F3, HEAD, F3, line(HEAD)))
 case("accepted: an inline ``` in prose does not hide a later line (round 3)", True, [], [review(HEAD)], "It strips ``` blocks first.\n\n" + line(HEAD))
+# Round 5 (Lead 69's fail-closed rule): the last verdict-looking line anywhere must be the column-0 Approve.
+A = "Reviewer: Approve %s\n\n" % HEAD
+CH = "Reviewer: Changes %s" % HEAD
+for name, text in (("an indented Reviewer: Changes after a column-0 Approve", A + "  " + CH + "\n"),
+                   ("a quoted Reviewer: Changes after a column-0 Approve", A + "> " + CH + "\n"),
+                   ("a list-item Reviewer: Changes after a column-0 Approve", A + "- " + CH + "\n"),
+                   ("a numbered, bold, nested-quote Changes after the Approve", A + "> > 1. **" + CH + "**\n"),
+                   ("a Changes inside a fence opened in a list item", A + "- a\n  %s\n%s\n%s\n" % (F3, CH, F3)),
+                   ("a Changes after a fence inside an HTML block", A + "<div>\n%s\n</div>\n\n%s\n\n%s\n" % (F3, CH, F3)),
+                   ("a Changes inside an HTML comment after the Approve", A + "<!--\n" + CH + "\n-->\n"),
+                   ("an Approve inside <style> after a Changes", CH + "\n\n<style>\n" + A + "</style>\n"),
+                   ("an Approve with a <script> anywhere in the file", "<script>x</script>\n\n" + A),
+                   ("a <textarea> anywhere in the file", "<TEXTAREA>\n</textarea>\n\n" + A),
+                   ("Reviewer\\: Changes after the Approve", A + "Reviewer\\: Changes %s\n" % HEAD),
+                   ("a heading Changes after the Approve", A + "## " + CH + "\n"),
+                   ("a 'Fresh reviewer: Changes' after the Approve", A + "Fresh reviewer: Changes %s\n" % HEAD),
+                   ("the last Approve inside an HTML comment", "<!-- \n" + A + "-->\n"),
+                   ("the last Approve on a line that opens an HTML comment", "Reviewer: Approve %s <!-- x -->\n" % HEAD),
+                   ("an Approve with words after the SHA", "Reviewer: Approve %s but see below\n" % HEAD),
+                   ("an Approve inside a fence opened in a list item", "- a\n  %s\n%s%s\n" % (F3, A, F3))):
+    case("refused (round 5): " + name, False, [], [review(HEAD)], text)
+case("accepted (round 5): Changes rounds earlier, the Approve last, a closed fence and a comment before it", True, [], [review(HEAD)],
+     "## Round 1\n\n  > - " + CH + "\n\n%s\nReviewer: Changes x\n%s\n<!-- Reviewer: Changes -->\n\n**Reviewer: Approve %s**\n\nThanks.\n" % (F3, F3, HEAD))
+case("accepted (round 5): the Approve with a trailing full stop", True, [], [review(HEAD)], "Reviewer: Approve %s.\n" % HEAD)
+case("refused (Lead 69 round 5): the head is in a fork (read from the PR)", False, [], [review(HEAD)], line(HEAD), head_repo="fork/r")
+case("refused (Lead 69 round 5): the head is in a fork (given by the caller)", False, [], [review(HEAD)], line(HEAD), given_repo="fork/r")
+case("refused (Lead 69 round 5): the PR has no head repository (deleted fork)", False, [], [review(HEAD)], line(HEAD), head_repo=None)
+case("accepted: the caller gives this repository as the head's", True, [], [review(HEAD)], line(HEAD), given_repo=REPO)
 case("accepted: (b) names the parent, head commit changes only the staged file", True, [], [review(HEAD)], line(PARENT), files=only_staged)
 case("refused: (b) names the parent, staged together with other changes", False, [], [review(HEAD)], line(PARENT),
      files=only_staged + [{"status": "modified", "filename": "app/x.ts"}])

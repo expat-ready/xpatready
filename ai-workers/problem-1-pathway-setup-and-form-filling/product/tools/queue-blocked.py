@@ -167,7 +167,8 @@ def approved_by_comment(comments, head, who, repo=None, pr=None):
     if not pr:
         return False
     try:
-        return RG.judge(head, (pr.get("head") or {}).get("ref") or "", comments, gate_get, repo, pr.get("number"), who)["ok"]
+        return RG.judge(head, (pr.get("head") or {}).get("ref") or "", comments, gate_get, repo, pr.get("number"), who,
+                        ((pr.get("head") or {}).get("repo") or {}).get("full_name"))["ok"]
     except (RG.Unread, FileNotFoundError) as e:
         raise Unread("reviewer gate: %s" % str(e)[:120])
 

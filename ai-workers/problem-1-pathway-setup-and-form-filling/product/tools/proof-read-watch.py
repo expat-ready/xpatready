@@ -196,7 +196,7 @@ def read_wait(src, openp, now, paths):
         since = first_ok.get("created_at") if first_ok else None
         if first_ok is None:
             try:
-                v = RG.judge(head, p["head"]["ref"], comments, src.one, REPO, n)
+                v = RG.judge(head, p["head"]["ref"], comments, src.one, REPO, n, None, (p["head"].get("repo") or {}).get("full_name"))
             except (RG.Unread, FileNotFoundError, RuntimeError):
                 continue   # unreadable: not counted as approved (the gate itself fails closed too)
             if not v["ok"] or not v["at"]:

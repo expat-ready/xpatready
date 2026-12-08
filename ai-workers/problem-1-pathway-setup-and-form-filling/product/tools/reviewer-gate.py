@@ -6,11 +6,12 @@ A PR head counts as reviewed when EITHER holds:
   1. comment path (unchanged, the founder's own line still counts): the last "Reviewer:" verdict that can be about the
      head (it names the head, a prefix of it, or no SHA), in a comment by a writer (OWNER, MEMBER, COLLABORATOR; never
      a [bot] login; only logins in `who` when given), is "Reviewer: Approve <the full 40-hex head>";
-  2. staged path (new, BOTH together, on the EXACT head):
+  2. staged path (new, BOTH together, on the EXACT head of a PR whose head is in this repository):
      (a) the newest pull-request review by claude[bot] (the Claude Approvals app, .claude/approvals.yml; user type Bot)
          whose commit_id is the head is APPROVED;
      (b) product/qa/reviews/<branch, "/" -> "-">.pr-comments.md, read from the tree AT THE HEAD, has as its last
-         "Reviewer:" verdict line (outside code fences and HTML comments) "Reviewer: Approve <full 40-hex>", naming the
+         verdict-looking line (staged_line(): anywhere, also indented, quoted, listed, fenced or in a comment) a column-0
+         "Reviewer: Approve <full 40-hex>" outside fences and HTML comments, no <style/<script/<textarea, naming the
          head, or naming the head's only parent when the head commit changes that file and nothing else (the commit
          that stages the line moves the head). Anything else in that commit: refused.
 The fresh reviewer agent writes (b); this gate cannot see who typed it, so (a) on the same head is the second key.
@@ -18,8 +19,9 @@ Kept elsewhere, unchanged: the Lead's reads for money and migration paths (P-823
 Claude Code Review on risky paths (.claude/approvals.yml), the PR-author exclusion for after-reads (after-read-owed.sh).
 
 Library (python3 -I callers load it with importlib from this folder):
-  judge(head, branch, comments, get, repo, pr, who=None) -> {"ok", "how", "why", "at"}   get(path) -> parsed JSON
-      of a REST path (404: FileNotFoundError); gh_get and curl_get(api) are two such readers
+  judge(head, branch, comments, get, repo, pr, who=None, head_repo=None) -> {"ok", "how", "why", "at"}   get(path) ->
+      parsed JSON of a REST path (404: FileNotFoundError); gh_get and curl_get(api) are two such readers; the staged
+      path refuses a head whose repository (head_repo, else read from the PR) is not `repo`
   comment_approve(comments, head, who=None) -> the approving comment or None   path 1 alone
   staged(head, branch, files_of_head, parents, text) -> (ok, why, named)       the (b) rule alone, any source
   staged_from_git(repo_dir, head, branch) -> (ok, why, named)                  (b) through git (lead-blockers.py)
@@ -37,11 +39,8 @@ BOT = "claude[bot]"
 WRITER = ("OWNER", "MEMBER", "COLLABORATOR")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 SHA = re.compile(r"\b[0-9a-f]{7,40}\b", re.I)
-VERDICT = re.compile(r"^\s*(?:>\s*)?(?:fresh\s+)?reviewer:", re.I)
-APPROVE = re.compile(r"^\s*(?:>\s*)?(?:fresh\s+)?reviewer:\s*approve[sd]?\s+([0-9a-f]{40})\b", re.I)
 C_VERDICT = re.compile(r"^\s*reviewer:", re.I)   # the comment path: the line rule the readers had (no quote, no "fresh")
 C_APPROVE = re.compile(r"^\s*reviewer:\s*approve[sd]?\s+([0-9a-f]{40})\b", re.I)
-DROP = [re.compile(r"<!--[\s\S]*?(?:-->|\Z)")]   # HTML comments; fences: staged_line() tracks them line by line
 
 
 class Unread(Exception):
@@ -91,34 +90,48 @@ def bot_approve(reviews, head):
     return r if r.get("state") == "APPROVED" else None
 
 
-S_VERDICT = re.compile(r"^(?:fresh\s+)?reviewer:", re.I)   # the staged file: a verdict line starts at column 0
-S_APPROVE = re.compile(r"^(?:fresh\s+)?reviewer:\s*approve[sd]?\s+([0-9a-f]{40})\b", re.I)
+LOOKS = re.compile(r"^(?:fresh\s+)?reviewer\s*:", re.I)   # a verdict-looking line, once norm() has stripped it
+S_APPROVE = re.compile(r"^reviewer:\s*approve[sd]?\s+([0-9a-f]{40})\s*\.?\s*$", re.I)   # the one accepted line, column 0
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+HIDE = re.compile(r"<(?:style|script|textarea)", re.I)   # elements GitHub strips or shows as raw text: the file refuses
+
+
+def norm(raw):
+    """A line as a reader may see it: backslashes and * _ ` dropped, then leading whitespace, '>' markers, list markers,
+    heading marks, HTML tags and comment openers removed (the rule names one list marker; more only refuses more)."""
+    s, prev = re.sub(r"[\\*_`]", "", raw), None
+    while s != prev:
+        prev = s
+        s = re.sub(r"^(?:\s|>|#{1,6}|<!--|</?[A-Za-z][^<>]*>)+", "", s)
+        s = re.sub(r"^(?:[-+]|\d{1,9}[.)])(?=\s|$)", "", s)
+    return s
 
 
 def staged_line(text):
-    """The SHA of the last verdict line when it is a full-head Approve; '' when the last verdict is anything else;
-    None when there is no verdict line. Only a line starting at column 0 is a verdict (so nothing quoted, indented or
-    in a list item counts); HTML comments are dropped; fenced blocks are tracked line by line as Markdown does (a closer
-    is the opener's character, at least as long, nothing after it; a fence left open drops the rest: fails closed)."""
-    text = DROP[0].sub("", text)
-    last, fence = None, None
+    """The Lead's fail-closed rule for the staged file (Lead 69, 8 Dec). Returns the SHA when the LAST verdict-looking
+    line of the file (norm() of it starts with "reviewer:" or "fresh reviewer:", wherever it sits: indented, quoted, in
+    a list, inside a fence or an HTML comment) is a column-0 "Reviewer: Approve <full 40-hex>" line outside every fenced
+    block and HTML comment; '' when the last verdict-looking line is anything else, or the file holds <style, <script
+    or <textarea; None when there is no verdict-looking line. Fences are tracked line by line (a closer is the opener's
+    character, at least as long, nothing after it; a fence left open hides the rest): a tracker out of step with
+    Markdown can only hide an Approve, never a Changes, because hidden lines still count as verdicts."""
+    last, fence, comment = None, None, False
     for raw in text.replace("\r", "").split("\n"):
+        hidden = bool(fence) or comment or "<!--" in raw or "-->" in raw
+        for m in re.finditer(r"<!--|-->", raw):
+            comment = m.group(0) == "<!--"
         m = FENCE.match(raw)
         if fence:
             if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not m.group(2).strip():
                 fence = None
-            continue
-        if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
-            fence = m.group(1)
-            continue
-        line = re.sub(r"[*_`]", "", raw)
-        if S_VERDICT.match(line):
-            last = line
+        elif m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+            fence, hidden = m.group(1), True
+        if LOOKS.match(norm(raw)):
+            last = (raw, hidden)
     if last is None:
         return None
-    m = S_APPROVE.match(last)
-    return m.group(1).lower() if m else ""
+    m = S_APPROVE.match(re.sub(r"[*_`]", "", last[0]))
+    return m.group(1).lower() if m and not last[1] and not HIDE.search(text) else ""
 
 
 def staged(head, branch, files_of_head, parents, text):
@@ -131,7 +144,7 @@ def staged(head, branch, files_of_head, parents, text):
     if sha is None:
         return False, "no 'Reviewer:' line in %s at the head" % path.rsplit("/", 1)[-1], None
     if sha == "":
-        return False, "the last 'Reviewer:' line in %s is not 'Reviewer: Approve <40-hex>'" % path.rsplit("/", 1)[-1], None
+        return False, "the last verdict-looking line in %s is not a column-0 'Reviewer: Approve <40-hex>' outside fences and comments (or the file holds <style, <script or <textarea)" % path.rsplit("/", 1)[-1], None
     if sha == head:
         return True, "staged Approve names the head", head
     parents = [p.lower() for p in parents or []]
@@ -172,8 +185,10 @@ def staged_from_api(get, repo, head, branch):
     return staged(head, branch, files, parents, text)
 
 
-def judge(head, branch, comments, get, repo, pr, who=None):
-    """Path 1, else path 2 (a)+(b). get(path) returns parsed JSON or raises FileNotFoundError (404) / Unread."""
+def judge(head, branch, comments, get, repo, pr, who=None, head_repo=None):
+    """Path 1, else path 2 (a)+(b). get(path) returns parsed JSON or raises FileNotFoundError (404) / Unread.
+    head_repo: the PR's head.repo.full_name when the caller has it, else read here; the staged path needs it to be
+    this repository (a fork author could stage the line in the fork; Lead 69 round 5)."""
     head = (head or "").lower()
     if not HEX40.match(head):
         return {"ok": False, "how": "", "why": "the head is not a 40-hex commit id", "at": None}
@@ -188,6 +203,11 @@ def judge(head, branch, comments, get, repo, pr, who=None):
     if r is None:
         return {"ok": False, "how": "", "at": None,
                 "why": "no 'Reviewer: Approve %s' comment%s, and no APPROVED claude[bot] review on this head" % (head, tail)}
+    if head_repo is None:
+        p = get("repos/%s/pulls/%s" % (repo, pr))
+        head_repo = ((p.get("head") or {}).get("repo") or {}).get("full_name") if isinstance(p, dict) else None
+    if str(head_repo or "").lower() != repo.lower():
+        return {"ok": False, "how": "", "at": None, "why": "the head is in another repository (%s): the staged path needs this one" % (head_repo or "none")}
     ok, why, named = staged_from_api(get, repo, head, branch)
     if not ok:
         return {"ok": False, "how": "", "why": "claude[bot] approved this head but " + why, "at": None}
@@ -291,7 +311,7 @@ def main(argv):
                 print("NO %s is not the head of #%s now" % (head[:12], pr)); return 1
             comments = get_pages(get, "repos/%s/issues/%s/comments" % (repo, pr), 20)
             who = [w for w in re.split(r"[\s,]+", a.get("who", "")) if w] or None
-            v = judge(head, p["head"]["ref"], comments, get, repo, pr, who)
+            v = judge(head, p["head"]["ref"], comments, get, repo, pr, who, ((p["head"].get("repo") or {}).get("full_name") or ""))
         finally:
             get.cleanup()
         print(("OK " + v["how"]) if v["ok"] else ("NO " + v["why"])); return 0 if v["ok"] else 1
