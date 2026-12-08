@@ -45,7 +45,7 @@ Title: pipeline: PIPE-MAIN-SMOKE — pr-suites on every push to main; a red one 
 US$0, GitHub's machines, no model call, live AI off. Each code push to main adds one pr-suites run with the parts its change picks (ceil(units/25), most often 1 to 3 parts, the full 24 only for the risky class), a push's own range at full width. Worst case: while main is red, every later push re-tests from the last green, so 5-7 pushes in a 30-60 min red each run that pick again, at most 3 jobs each at a time. Records pushes add only the plan job. Nothing is cancelled (P-371).
 
 Duplicate check: `grep -rn "push: { branches: \[main\]"` in .github/workflows finds only demo-update.yml (deploy, no suites). nightly.yml tests main once a day. queue-blocked.py read guards.yml on main (PR-only since 20 Nov, so "not measured").
-Breaker: no (pipeline). Reviewer: a fresh Opus reviewer posts `Reviewer: Approve <head>`.
+Breaker: no (pipeline). Reviewer: a fresh Opus reviewer (new account, rounds 3-5) approved 0e4513f2; its line is staged in `qa/reviews/claude-ecstatic-knuth-4q3qx7.approve`. The commit on top holds only that file and this body (records).
 On the demo: nothing changes.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
