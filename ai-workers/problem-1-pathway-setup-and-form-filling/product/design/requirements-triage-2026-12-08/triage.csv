@@ -476,7 +476,7 @@ AG-7-18,AG-7,The client uploads against a Needed line,Must,R1,,No,no backlog row
 AG-7-19,AG-7,Checklist completeness,Must,R1,,No,no backlog row or capability cites it,"document checklist, request/upload/accept/Needs replacing: golden journey documents/forms/filing"
 AG-7-20,AG-7,Reuse a document the client already gave,Must,R1,,No,no backlog row or capability cites it,"document checklist, request/upload/accept/Needs replacing: golden journey documents/forms/filing"
 AG-7-21,AG-7,The form set and its status,Must,R1,,No,no backlog row or capability cites it,"form set, fill from answers, correct and review, edition currency: golden journey forms"
-AG-7-22,AG-7,Fill a form from the answers,Must,R1,,Partial,"CAPABILITIES C7.1 Works (our writer, IMM 5257 proven in Adobe; other forms not yet, missed-work audit 8 Dec); no backlog row or capability cites it","form set, fill from answers, correct and review, edition currency: golden journey forms"
+AG-7-22,AG-7,Fill a form from the answers,Must,R1,,Partial,"CAPABILITIES C7.1 Works (our writer, IMM 5257 proven in Adobe; other forms not yet, missed-work audit 8 Dec)","form set, fill from answers, correct and review, edition currency: golden journey forms"
 AG-7-23,AG-7,Correct a value on a form and review the draft,Must,R1,,No,no backlog row or capability cites it,"form set, fill from answers, correct and review, edition currency: golden journey forms"
 AG-7-23a,AG-7,Form edition currency,Must,R1,,No,no backlog row or capability cites it,"form set, fill from answers, correct and review, edition currency: golden journey forms"
 AG-7-24,AG-7,Form readiness,Must,R1,,No,no backlog row or capability cites it,"form set, fill from answers, correct and review, edition currency: golden journey forms"
@@ -1861,7 +1861,7 @@ SA-1B-204,SA-1B,Calculate score on an Express Entry or provincial filing (staff 
 SA-1B-205,SA-1B,The employer's quick LMIA Check: what the pack supplies,Must,R1,,No,no backlog row or capability cites it,CONFLICT: team marks the employer quick LMIA check R2; P-954 puts AG-17-77/-78 quick LMIA check IN R1
 SA-1B-210,SA-1B,Named line sets,Must,R1,,No,no backlog row or capability cites it,Named line sets; part of one row per full combination (SA-1B-55)
 SA-1B-211,SA-1B,Filing method and portal on a row,Must,R1,,No,no backlog row or capability cites it,"Filing method and portal on a row; officer's ""Prepare application"" view"
-SA-1B-212,SA-1B,Start at any stage; 'done before we started',Must,R1,,Yes,"CAPABILITIES C6.17 Works (open a case at a later stage, earlier stages done before we started); no backlog row or capability cites it","Start at any stage, ""done before we started""; firms bring in-flight cases at launch"
+SA-1B-212,SA-1B,Start at any stage; 'done before we started',Must,R1,,Yes,"CAPABILITIES C6.17 Works (open a case at a later stage, earlier stages done before we started)","Start at any stage, ""done before we started""; firms bring in-flight cases at launch"
 SA-1B-213,SA-1B,The case relationship record and 'whose fact',Must,R1,,No,no backlog row or capability cites it,"Case relationship record and ""whose fact""; family and employer cases"
 SA-1B-214,SA-1B,Shared documents with providers,Must,R1,,Yes,CAPABILITIES C6.14:Works,Built; shared documents with providers
 SA-1B-215,SA-1B,The resolver: one engine per person or organisation on each filing,Must,R1,,No,no backlog row or capability cites it,"The resolver works out questions, documents, forms and steps per person; heart of the product"

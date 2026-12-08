@@ -10,7 +10,7 @@ Read-only copy of the team's requirement snapshot drive-snapshot-2026-12-08-0719
 Team member names → roles: 4011 replacements.
 Sample names → Client A–BM: 14712 replacements (same name, same letter, in every file; a full name "first last" becomes the first name's letter; a surname used alone has its own letter).
 Personal email addresses → client-<letter>@<same domain>: 211 replacements.
-Names inside paths and context-specific lines (folder names, a team member named next to their role): 186 replacements.
+Names inside paths and context-specific lines (folder names, a team member named next to their role): 199 replacements.
 
 | Who | Written as | Replacements |
 |---|---|---|
