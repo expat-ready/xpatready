@@ -40,3 +40,15 @@ A fresh reviewer in its own context. GitHub was read with `gh api` (REST only). 
    * The previous review.md was deleted by the commit; its approval stays in git history.
 
 Verdict: Approve
+
+## Round 2 (commit 9da60085)
+1. **Minor fixed.** BUGS.md QA-925, the report's clause 1 row and the check's header now name `case_client_counter` (keyed by `firm_key`, unwalled) beside `party`. The "last" claim is narrowed to tables with a `firm_id` column, which is now accurate.
+2. **History file unchanged, and still accurate.** It lists only the unforced tables with firm_id or case_id, so it needed no change.
+3. **Nit (no change needed).**
+   * The report says case_client_counter is "a named exception … not scored here".
+   * It sits on the same allow file as party, with no ruling that it is an exception for good.
+   * Clause 1's words cover it once it has a row, so the Lead may want it scored with party when that wall lands.
+   * The verdict (Partial) is unaffected, and the table is now visible to the Lead.
+4. **Clean.** The commit touches only those three files and the review file. No names, no model ids, nothing under sources/, code/ or archive/. `clauses.py check`: 0 problems.
+
+Verdict: Approve
