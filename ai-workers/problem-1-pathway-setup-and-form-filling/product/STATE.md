@@ -32,7 +32,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ **Lead 78 (local_f394bfa8), since 04:15 IST 9 Dec** (from Lead 77 at ~88%; hand-over lead77-handover.md, folder local_15d92134; check job 6f2f2ff4 :17/:47; founder chat desk 17 local_facab1e5 since 04:19 IST, desk 16 ended). Started 04:2x by Lead 77 on the founder's "Yes, start them": cloud qa R1.5, FX5684 (R1.1), R1.52-F1, R1.52-F2; R1.52-F3 owed at the founder's next typed turn (LR-104 refused a 6th start). #5845 C12 migration stamp: watch (re-date only if dequeued).
+▶️ **Lead 78 (local_f394bfa8), since 04:15 IST 9 Dec** (from Lead 77 at ~88%; hand-over lead77-handover.md, folder local_15d92134; check job 6f2f2ff4 :17/:47; founder chat desk 17 local_facab1e5 since 04:19 IST, desk 16 ended). Started 04:2x by Lead 77 on the founder's "Yes, start them": cloud qa R1.5, FX5684 (R1.1), R1.52-F1, R1.52-F2; R1.52-F3 running too (app view 04:19 IST). Standby Lead 79 exists. #5845 C12 migration stamp: watch (re-date only if dequeued).
 ▶️ **Lead 77 (local_4a3acdba), since 23:28 IST 8 Dec** (from Lead 76 at 54%; hand-over lead76-handover.md, folder local_15d92134; founder chat desk 16 local_be3b74d1).
 🗂 Lead 76's and Lead 75's ▶️ lines: word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`.
 🗂 Lead 73's, Lead 74's, 73's, 72's and 68's ▶️ lines: word for word in `history/STATE-2026-12-08-2245-lead73-moved-lines.md`.
