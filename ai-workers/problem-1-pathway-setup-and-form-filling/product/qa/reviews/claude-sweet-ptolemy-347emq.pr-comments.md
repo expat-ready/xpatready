@@ -21,3 +21,7 @@ Fresh reviewer: Approve c79499a9f32c7710430162ce5d7aa0996567d892
 Comment 5 (its three Minors fixed in 354c35e: the QA-923 count, S5 waits past the return page's loading state, the spacing pass case asserts it measured; run-suites.sh --only 49/49 twice; a second fresh reviewer read the whole head and the fix). This is the line for the gate; the commit after it adds only this file:
 
 Fresh reviewer: Approve 354c35e9419b5041a0d5c16dd4d0d1cdc39ef9ab
+
+Comment 6 (after Lead 70's answers, comment 7518692022: QA-924 logged with screen and selector, its check fails today, no screens code; 18b8c12. A fresh whole-head reviewer: no Blocker or Important; three wording Minors left as they are: the report's question 2 keeps its pre-answer sentence "Not logged as a bug", and the body's Done-when and duplicate-check lines name QA-923 only). This is the line for the gate; the commit after it adds only this file:
+
+Fresh reviewer: Approve 18b8c124cf4fa2fbfd2b2347ce596e07e3fbe812
