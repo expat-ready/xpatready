@@ -20,7 +20,7 @@ export function OverviewTab({ d, sum, show, failed, onRetry }: { d: CombinationV
   const warnings = ruleProblems.filter((p) => p.level === "warning").length;
   // PL-19 (UX-6): the problems that block release are the API's one count (setup.counts.blocking), the same number and
   // words as step 5 of the strip and the Review and release tab; warnings stay this tile's own.
-  const errors = sum?.setup?.counts.blocking ?? 0;
+  const errors = row?.retired ? 0 : sum?.setup?.counts.blocking ?? 0; // breaker m1: a retired one releases nothing
   const stripRef = React.useRef<HTMLElement>(null);
   React.useEffect(() => { if (show === "missing") { stripRef.current?.scrollIntoView({ block: "center" }); stripRef.current?.focus({ preventScroll: true }); } }, [show, !!sum?.setup]);
   // C3 follow-up (review m2): after Retry, focus moves to the strip once it is back, not to the page's body.

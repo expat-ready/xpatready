@@ -1,7 +1,7 @@
 // W1 setup checklist (P-157, P-161, P-176, P-180; concept v4 §4–§8), pure (no I/O): one checklist per combination,
 // worked out from data on every read, never stored. setupChecklistOf is the same for every viewer (the API caches it per
 // combination); forViewer adds who must act (the duty and tier table of §5), which the server's 403s read too.
-import { itemHref, NO_CONTROL_YET, STEP_KEYS, STEP_LABEL, STEP_TAB, type ChipStatus, type Counts, type ItemKind, type OpenItem, type SetupChecklist, type Step, type StepKey, type Tier, type ViewerOverlay } from "../contracts/setup-checklist.ts";
+import { itemHref, NO_SCREEN_YET, STEP_KEYS, STEP_LABEL, STEP_TAB, type ChipStatus, type Counts, type ItemKind, type OpenItem, type SetupChecklist, type Step, type StepKey, type Tier, type ViewerOverlay } from "../contracts/setup-checklist.ts";
 import { PROPOSAL_KINDS, type ProposalKind } from "../contracts/proposal-item.ts";
 import { blockWords, formsWords, questionsWords } from "../contracts/counts.ts";
 import { nextReleaseWords } from "../contracts/status-words.ts";
@@ -216,9 +216,10 @@ export function setupChecklistOf(s: SetupInput, key = ""): SetupChecklist {
   };
   const firstOpen = STEP_KEYS.find((k) => !doneOf[k]) ?? null;
   const releaseFirst = STEP_KEYS.find((k) => open[k].some((i) => i.fromRelease));
-  // PL-19 (UX-3, QA-240): a next step is something a person can do where it opens, so an item with no control yet is
-  // never the next step (it stays open on its own step); a step holding only such items is passed over.
-  const doable = (k: StepKey) => open[k].filter((i) => !NO_CONTROL_YET.includes(i.kind));
+  // PL-19 (UX-3, QA-240; breaker M3): a next step is something a person can do where it opens, so an item no screen
+  // offers its person yet (the checklist page; who can apply, the expert's tier with no expert control) is never the next
+  // step, as on To review (it stays open on its own step); a step holding only such items is passed over.
+  const doable = (k: StepKey) => open[k].filter((i) => !NO_SCREEN_YET.includes(i.kind));
   const nextStep = releaseFirst ?? STEP_KEYS.find((k) => !doneOf[k] && doable(k).length) ?? null;
   // PL-19 (review I2): the strip's current step is the first open step with something a person can do, so the step marked
   // Next never reads "After Official pages" while step 1 holds only what no page offers (or no record at all).

@@ -38,7 +38,7 @@ const err = (where: string) => ({ level: "error" as const, where, item: "x", mes
   const one = setupChecklistOf(draft({ pages: { state: "proposed", matches: 1 } }));
   step("PL-19 (fail case): nor \"Confirm the checklist page\"; the next step is the first a page offers", one.next?.item.kind !== "confirm_pages" && one.next?.item.kind === "submit", one.next?.line);
   const people = setupChecklistOf(draft({ pages: { state: "proposed", matches: 0 }, people: { roles: 3, applicants: 2, saved: false, confirmed: null, tier: "author" } }));
-  step("PL-19: \"Confirm who can apply\" (Edit and Save on Forms) is still a next step", people.next?.item.kind === "confirm_people", people.next?.line);
+  step("PL-19 (breaker M3): \"Confirm who can apply\" is not a next step (no control for the expert it waits for), but stays open on step 2", people.next?.item.kind !== "confirm_people" && people.steps[1].open.some((i) => i.kind === "confirm_people") && !/Confirm who can apply/.test(forViewer(people, AUTHOR).nextLine ?? ""), people.next?.line);
   step("PL-19 (review I2): the strip's current step is the next step's, never step 1 when it holds only what no page offers", none.current === none.next?.step && none.current !== "pages", { current: none.current, next: none.next?.step });
   const noRecord = setupChecklistOf(draft({ pages: { state: "no_record" } }));
   step("PL-19 (review I2, fail case): no official-pages record → the current step is the next step's too (not \"pages\")", noRecord.current === noRecord.next?.step && noRecord.current !== "pages" && noRecord.steps[0].state !== "done", { current: noRecord.current, next: noRecord.next?.step });
@@ -270,6 +270,20 @@ for (const r of started) {
   }
 }
 step(`PL-19: on ${started.length} sample combinations, counts.blocking is the combination's own blocking list, step 5 says it, and no next step names the checklist page`, started.length > 0 && !pl19.length, pl19.length ? pl19 : "same");
+// PL-19 (breaker M2): removing a rule is in the history, so the catalogue's cached rows read the draft again: the summary's
+// changes and one count go back to what they were before the rule was added (before: they kept the removed rule).
+{
+  const cid = started[0]!.combinationId!;
+  const yn = sql(`select canonical_field_key from canonical_field where value_type = 'yes_no' and status <> 'RETIRED' order by canonical_field_key limit 1`);
+  const before = (await api(`/combinations/${cid}/summary`)).body;
+  const added = await api(`/combinations/${cid}/rules`, "user-A", "POST", { condition: { subjectKind: "EACH_APPLICANT", op: "eq", field: yn, value: true }, thenPlain: "PL-19 check rule", forWhom: "each_applicant" });
+  const mid = (await api(`/combinations/${cid}/summary`)).body;
+  const gone = await api(`/combinations/${cid}/rules/${added.body?.predicateKey}`, "user-A", "PATCH", { retire: true });
+  const after = (await api(`/combinations/${cid}/summary`)).body;
+  const own = ((await api(`/combinations/${cid}`)).body.draft.problems as { level: string; code?: string }[]).filter((p) => p.level === "error" && p.code !== "no_field_map").length;
+  step("PL-19 (breaker M2): a rule added moves the summary's changes; removed, the changes and the one count are back (the combination's own list)", !!yn && added.status < 300 && gone.status < 300 && mid.changes > before.changes && after.changes === before.changes && after.setup.counts.blocking === own, { yn, before: before.changes, mid: mid.changes, after: after.changes, blocking: after.setup.counts.blocking, own });
+  step("PL-19 (breaker M2): the removal is in the history, in words", /removed rule "PL-19 check rule"/.test(sql(`select summary from audit_event where entity = 'rule' order by at desc limit 1`)));
+}
 const plain = await api(`/combinations/${started[0]?.combinationId}/summary`, null);
 step("C11.10 (fail case): the summary without a person is refused (401), so every checklist answer carries a viewer", plain.status === 401, plain.status);
 const smeSummary = (await api(`/combinations/${started[0]?.combinationId}/summary`, "user-C")).body;

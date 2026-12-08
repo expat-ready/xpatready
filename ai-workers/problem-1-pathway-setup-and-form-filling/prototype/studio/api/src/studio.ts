@@ -921,7 +921,11 @@ export class Studio {
   async saveRule(actor: Actor, combinationId: string, key: string | null, b: { condition: any; whenPlain?: string; thenPlain: string; forWhom: string; sourceQuote?: string; retire?: boolean; baseRevision?: string }) {
     need(actor, "author"); // draft edits are the author duty, enforced here for every screen and direct call
     const c = await this.db.combination.findUniqueOrThrow({ where: { id: combinationId } });
-    if (b.retire && key) { const { row } = await revise(this.db.predicate, await this.db.predicate.findMany({ where: { combinationId, predicateKey: key } }), { status: "RETIRED" }, actor.id, strip); await this.db.predicate.update({ where: { id: row.id }, data: { status: "RETIRED" } }); return row; }
+    if (b.retire && key) { const { row } = await revise(this.db.predicate, await this.db.predicate.findMany({ where: { combinationId, predicateKey: key } }), { status: "RETIRED" }, actor.id, strip); await this.db.predicate.update({ where: { id: row.id }, data: { status: "RETIRED" } });
+      // PL-19 (breaker M2): a removal is in the history like an add or a change, and moves the catalogue's revision
+      // (programs.ts rows() keys its cache on the audit count), so every count reads the draft without the rule.
+      await this.audit.log(c.workspaceId, actor.id, "updated", "rule", key, `${actor.name} removed rule "${String(row.thenPlain ?? key).slice(0, 80)}" from "${c.label}" (draft v${row.version})`, { status: "RETIRED" }, combinationId);
+      return row; }
     if (!b.thenPlain?.trim()) fail("Say what the rule does, in plain words.");
     if (!WHO.includes(b.forWhom)) fail("Choose whom the rule is evaluated for.");
     const t = await this.libraryTypes(c.workspaceId);

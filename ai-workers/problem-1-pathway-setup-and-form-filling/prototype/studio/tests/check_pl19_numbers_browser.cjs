@@ -86,7 +86,7 @@ const BLOCK = /(\d+) problems? blocks? release/;
     const head = p.locator("[data-header-next]");
     if (!(await head.count())) continue; // retired: no next step
     const words = await head.innerText();
-    if (/No page matches|checklist page/i.test(words)) bad.push(`${c.label} (${who}): ${words.replace(/\s+/g, " ")}`);
+    if (/No page matches|checklist page|Confirm who can apply/i.test(words)) bad.push(`${c.label} (${who}): ${words.replace(/\s+/g, " ")}`);
     if (who === "user-A" && /checklist page/i.test(await p.locator('[data-step-row="pages"]').innerText().catch(() => ""))) stillOpen++;
     // Review I2: the strip agrees with the header: the step marked next is the next step's, says no "After …", and the
     // checklist page's item is words, not a link to a line that cannot take it.
@@ -113,6 +113,38 @@ const BLOCK = /(\d+) problems? blocks? release/;
     await as("user-A"); await p.goto(`${BASE}/c/${c.id}/overview`); await p.locator("[data-setup-strip]").waitFor();
     await axe("Overview at 1440 px", "main");
   }
+  // Breaker M1 and M2: a rule removed on the page updates every place without a reload (the save refreshes the summary,
+  // and the removal moves the server's cached rows). The six have no shared fields to write a rule on, so this part runs
+  // on the configured checkpoint: a rule is added through the API, then removed with the page's own Remove.
+  await api("/demo/reset", { method: "POST", data: { confirm: "RESET" } });
+  const conf = await api("/demo/load", { method: "POST", data: { sample: "configured" } });
+  const target = (conf.body?.combinations ?? []).find((x) => /visitor visa/i.test(x.label)) ?? (conf.body?.combinations ?? [])[0];
+  const yn = ((await api("/library/fields")).body ?? []).find?.((f) => (f.valueType ?? f.value_type) === "yes_no" && f.status !== "RETIRED");
+  const ynKey = yn?.key ?? yn?.canonicalFieldKey ?? yn?.canonical_field_key;
+  const changesOf = async () => (await api(`/combinations/${target.id}/summary`)).body?.changes ?? 0;
+  const draftWords = (n) => (n ? `${n} draft change${n === 1 ? "" : "s"}` : "draft matches the release");
+  const c0 = target ? await changesOf() : 0;
+  const added = target && ynKey ? await api(`/combinations/${target.id}/rules`, { method: "POST", data: { condition: { subjectKind: "EACH_APPLICANT", op: "eq", field: ynKey, value: true }, thenPlain: "PL-19 page rule", forWhom: "each_applicant" } }) : { status: 0 };
+  step("setup: the configured checkpoint, and a rule added to one of its pathways through the API", conf.status < 300 && added.status < 300, { conf: conf.status, added: added.status, ynKey });
+  if (added.status < 300) {
+    await as("user-A"); await p.goto(`${BASE}/c/${target.id}/questionnaires`);
+    const ruleRow = p.locator("[data-rules] tr", { hasText: "PL-19 page rule" });
+    await p.locator("[data-rules]").getByText(/Rules used here/).first().click(); // the fold opens like a person opens it
+    await ruleRow.waitFor({ timeout: 30000 });
+    const facts = p.locator("h1").first().locator("xpath=../following-sibling::p[1]");
+    const c1 = await changesOf();
+    const sawAdded = await facts.filter({ hasText: draftWords(c1) }).waitFor({ timeout: 20000 }).then(() => true, () => false);
+    await ruleRow.getByRole("button", { name: /Edit/ }).click();
+    await p.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
+    await ruleRow.waitFor({ state: "detached", timeout: 30000 });
+    const want = (await api(`/combinations/${target.id}/summary`)).body?.setup?.counts?.blocking;
+    const c2 = await changesOf();
+    const settled = await facts.filter({ hasText: draftWords(c2) }).waitFor({ timeout: 15000 }).then(() => true, () => false);
+    const badgeEl = p.locator('[data-tab="review"] [data-badge-tone="danger"]');
+    const badge = (await badgeEl.count()) ? Number(await badgeEl.getAttribute("data-step-badge")) : 0;
+    step("PL-19 (breaker M1, M2): after Remove, with no reload, the header's draft changes go back (API before, with and after the rule) and the badge is the API's count", c1 > c0 && c2 === c0 && sawAdded && settled && badge === want, { c0, c1, c2, sawAdded, settled, badge, want, facts: await facts.innerText() });
+  }
+
   step("no page error on the walk", !errs.length, errs.slice(0, 3));
   await b.close();
   console.log(`${pass}/${pass + fail} passed`);
