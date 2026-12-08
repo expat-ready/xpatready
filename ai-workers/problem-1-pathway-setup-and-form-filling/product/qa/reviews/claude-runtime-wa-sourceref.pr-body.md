@@ -11,6 +11,7 @@ What could break: nothing that runs today. The field is optional; every existing
 Follow-up to #5715 (L-11i, FO-11 part (d)), from Lead 58:
 * `ports/consent.ts`: `WithdrawInput.sourceRef` (optional, at most 200 characters, as `ConsentRecordInput.sourceRef`); the fake keeps it on its withdrawal rows.
 * `platform/messages/consent/consent-store.ts`: stored on `msg_consent_withdrawal.source_ref` and in the `consent.withdrawn` audit detail and after-image.
+* `front-office/duplicates/merge/service.ts`: a merge's copy of the loser's withdrawals keeps their `sourceRef` (review Nit A).
 * `front-office/whatsapp/webhook.ts`: STOP's two withdrawals (SERVICE, MARKETING) pass `sourceRef: fo_wa_message:<the stored message's id>`, the `<table>:<id>` form `sales/arrival.ts` already uses for consent records.
 * Nit 1 (WA15): the "no consent table of the webhook's own" guard reads the catalog after every migration (the consent-like tables are exactly the platform's four) instead of one migration's text.
 * Nit 2 (WA16): a catalog test of `fo_whatsapp_number_firm`: owner `xr_wall_reader`, SECURITY DEFINER, `search_path=pg_catalog, public, pg_temp`, STABLE, EXECUTE for `xr_app` and `xr_staff_bypass`, none for PUBLIC, and the migration's temporary CREATE grant on `public` revoked again.
@@ -37,6 +38,11 @@ Mutation: ports/consent.ts sourceRef unbounded (z.string()) -> the contract case
 * `migration-slots.py check origin/main..HEAD`: PASS. `migration-additive.py` on the migration: yes. `check-migration-additive.sh`: 59 passed, 0 failed.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base. `module-cards.py pr`: exit 0.
 * Not run here: the walk at 1440 px (no screen changes).
+
+## Review findings, each answered once (round 1, fresh Opus reviewer, diff only, on f716c73dd1b639c5376cd08834e8ea54ca2c2e08: Approve, 0 Important, 2 Nit)
+* Nit A (merge copy dropped the evidence): `merge/service.ts` `copyConsent` re-wrote the loser's withdrawals for the survivor without `sourceRef`. Fixed in the next commit: the copy passes it on; **FO-9b DW3 pass** "the survivor's copied withdrawal keeps what made it (sourceRef), as the loser's does". Mutation: merge/service.ts copy without sourceRef -> that line fails (exit 1). `check_fo9b_merge` 89/0, `check_fo9b_auto_merge` 39/0, `check_fo9b_review` 82/0, `check_fo9b_pairs_model` 24/0.
+* Nit B (WA16's "not PUBLIC" read a NULL ACL as not PUBLIC): fixed in the next commit: a NULL ACL (Postgres's default, PUBLIC may execute) now counts as PUBLIC. `check_fo11_whatsapp_inbound` 65/0, `check_fo11_whatsapp` 95/0, `check_fo11_contact` 34/0.
+* Reviewer's question (P-582), for the Lead: `source_ref` is free text with no foreign key, so after a person's erasure it can name a message that is gone while the withdrawal stays (KEEP). Recommendation: accept as evidence text; a row only if the Lead wants the reference to show "message erased".
 
 Duplicate check: searched BACKLOG*.md (FO-11, PF-19a: no sourceRef on withdrawals), open PRs (none touching `ports/consent.ts` or `msg_consent_withdrawal`), main's code at b2c26c428 (`WithdrawInput` has no sourceRef; `msg_consent_withdrawal` has no source_ref) and qa/BUGS.md (none); none.
 Docs read: none (no new library API: zod `optional()` and Prisma as across `ports/` and `api/src`).

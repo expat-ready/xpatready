@@ -187,7 +187,7 @@ async function copyConsent(tx: Tx, ports: MergePorts, firmId: string, s: string,
   }
   const withdrawals = await tx.msgConsentWithdrawal.findMany({ where: firmScope(firmId, { subjectKind: "FO_PERSON" as const, subjectId: l }), orderBy: [{ withdrawnAt: "asc" }, { id: "asc" }] });
   for (const w of withdrawals) {
-    const out = await ports.consent.withdraw(tx, { firmId, subject: { kind: "FO_PERSON", id: s }, channel: w.channel, purpose: w.purpose, via: w.via, by: actor, at: w.withdrawnAt });
+    const out = await ports.consent.withdraw(tx, { firmId, subject: { kind: "FO_PERSON", id: s }, channel: w.channel, purpose: w.purpose, via: w.via, by: actor, at: w.withdrawnAt, ...(w.sourceRef ? { sourceRef: w.sourceRef } : {}) });
     copied.withdrawals.push(out.withdrawalId);
   }
   return copied;

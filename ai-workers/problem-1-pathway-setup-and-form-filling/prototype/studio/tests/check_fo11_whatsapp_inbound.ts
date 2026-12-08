@@ -337,9 +337,9 @@ try {
   // Nit 2 of 166b0ac11: the definer is PF-12b's door, checked in the catalog (as fo_whatsapp_number_taken's pattern).
   const door = sql(`select pg_get_userbyid(p.proowner) || '|' || p.prosecdef || '|' || coalesce(array_to_string(p.proconfig, ';'), '') || '|' || p.provolatile::text
     || '|' || has_function_privilege('xr_app', p.oid, 'EXECUTE') || '|' || has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE')
-    || '|' || coalesce((select bool_or(a.grantee = 0) from aclexplode(p.proacl) a), false)
+    || '|' || coalesce((select bool_or(a.grantee = 0) from aclexplode(p.proacl) a), true)
     from pg_proc p where p.proname = 'fo_whatsapp_number_firm' and p.pronamespace = 'public'::regnamespace`);
-  ok("FO-11 WA16 pass (Nit 2): fo_whatsapp_number_firm is owned by xr_wall_reader, SECURITY DEFINER, search_path pinned, STABLE; EXECUTE for xr_app and xr_staff_bypass, not PUBLIC",
+  ok("FO-11 WA16 pass (Nit 2): fo_whatsapp_number_firm is owned by xr_wall_reader, SECURITY DEFINER, search_path pinned, STABLE; EXECUTE for xr_app and xr_staff_bypass, not PUBLIC (a NULL ACL, Postgres's default, counts as PUBLIC)",
     door === "xr_wall_reader|true|search_path=pg_catalog, public, pg_temp|s|true|true|false", door);
   ok("FO-11 WA16 fail (Nit 2): the migration's own CREATE grant to xr_wall_reader on public is revoked again (no such entry in the schema's ACL)",
     sql(`select count(*) from pg_namespace n, aclexplode(n.nspacl) a where n.nspname = 'public' and a.grantee = 'xr_wall_reader'::regrole and a.privilege_type = 'CREATE'`) === "0");
