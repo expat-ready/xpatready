@@ -1,90 +1,46 @@
-# PL-19 NUMBERS-AGREE: Fresh reviewer (whole head f214cdf0f5)
+# PL-19 NUMBERS-AGREE: Fresh reviewer (whole head 61d795dd31)
 
-**0 Important, 1 Nit, 0 Pre-existing.** Journey score **9.5 / 10** (passes). **Verdict: Approve** (Ship).
+**0 Important, 1 Nit, 0 Pre-existing.** Journey score **9.5 / 10** (passes; `journey-test-reviewer-2026-12-08.md`). **Verdict: Approve** (Ship).
 
-I had no earlier round on this PR (REVIEW.md §6, fresh reviewer). I read the whole change (`git diff 8dcbd81389 f214cdf0f5`) and the fix commit (`git diff 644331f3b0 f214cdf0f5`) closely. The later commit 2140b51869 only changes records (`review.md`, the journey report), so I reviewed the code at f214cdf.
-My own isolated copy `rev5_pl19` ran on :4436 (runtime range, never :4400). Live AI was off, US$0. The copy is stopped.
-* `tests/check_pl19_numbers_browser.cjs 4436`: **14/14**, including the new review-I1 step. The six give 7, 0, 0, 1, 0, 0, and all four empty drafts read `card:true, box:true, rowsCounted:true`.
-* `npx tsx tests/check_setup_checklist.ts 4436 xr_studio_rev5_pl19`: **87/87**.
-* `tsc --noEmit -p web`: clean. The web bundle was rebuilt from this code (`web-fresh.sh`, QA-181).
-* My own walk of an empty draft (Study permit, Outside Canada) at 1440 and 1024 px: axe found no violations on Review and release, there was no sideways scroll, and no page or console error. Keyboard only, Tab reaches the box's Find forms, and Enter opens the Forms tab.
-* `graph.mjs`: G1 0, G2 0, G4 0, G5 0. G3 415 and G6 23 are workspace-wide; nothing new comes from PL-19.
+I had no earlier round on this PR (REVIEW.md §6, fresh reviewer). I read the whole change, `git diff 8dcbd81389 f214cdf0f5` (api, contracts, engine, web, tests). `git diff --stat f214cdf0f5..61d795dd31` touches only three records files (the PR body, `review.md`, the journey report): the code at the head is f214cdf0f5's. Not a risky PR (§5): no money, permissions, schema, migration, CI or merge rules.
 
-This is not a risky PR (§5): it touches no money, permissions, schema, CI or merge rules. The fix treats the **root cause**. "Nothing to release yet" was left out of the count but was still drawn as a counted row. Now it has its own place (the box). The list leaves it out through the same constant the count uses (`engine/setup-checklist.ts:92`, imported by `api/src/studio.ts:6`, `web/src/pages/review.tsx:9` and `tests/check_setup_checklist.ts:9`).
+## What I ran (own isolated copy `rev6_pl19` on :4437, runtime range; live AI off, `STUDIO_AI_LIVE` unset, US$0; copy stopped)
+* `tests/check_pl19_numbers_browser.cjs 4437`: **14/14**. The six give 7, 0, 0, 1, 0, 0; 18 next-step links followed.
+* `tests/check_setup_checklist.ts 4437 xr_studio_rev6_pl19`: **87/87**.
+* `check_uxa2_to_review_browser.cjs` **56/56**, `check_qa119_next_step_browser.cjs` **29 passed, 0 failed**, `check_uxa1_counts_browser.cjs` **47/47**, `check_x1_overview_strip_browser.cjs` **29/29**, `check_x1_tabs_focus_browser.cjs` **47/47**. The two X1 checks timed out when run after other checks on the same copy (they expect the default sample); on a fresh copy, run first, both pass. A test-order matter, not this PR.
+* `graph.mjs --check`: exit 0 (G1 0, G2 0, G4 0, G5 0; G3 415 and G6 23 are workspace-wide).
+* My own walk (script in my scratchpad), Visitor visa on the six, as the configuration author (user-A), approver (user-B) and expert (user-C).
 
 ## Done-when, checked
-1. **One count of what blocks release in every place, with a test.** The definition is `counts.blocking` = draft errors (no field map left out) + `releaseLineProblems` (`engine/setup-checklist.ts`, `api/src/programs.ts`). The badge, step 5, the tile, the card, the list (plus its boxes and the unsourced numbers) and To review's row all read it. The test is `check_pl19_numbers_browser.cjs` rule 1 on the six. The parity across 6 combinations × 3 people is in `check_setup_checklist.ts`. Remove the fix and the review-I1 step fails: the card would read "no problem blocks release" and there would be no `[data-nothing-to-release]`.
-2. **No next step names a page or control that does not exist, with a test.** Rule 2 of the same check follows 18 next-step links as author, approver and expert, and none names the checklist page. The strip and the header agree.
+1. **One count everywhere.** The definition is one: `counts.blocking` = draft errors other than a missing field map + a missing form or document line (`engine/setup-checklist.ts:163`). The tab badge (`combination.tsx:89`), step 5 (`summaryOf`), the Overview tile (`overview.tsx`), and Review's card and list (`review.tsx`) read it. To review's row is `blockers.n` = the same two lists (`api/src/programs.ts:300`). Live, all read 7 on Visitor visa: tab "Review and release 7 to fix", step 5 "Not released yet · 7 problems block release", card "7 draft changes; 7 problems block release · 7 forms to map", list "6 other problems block release · 7 forms to map · 1 warning" plus one "No document line" box, To review "7 problems to fix before release". Proved by `check_pl19_numbers_browser.cjs` rule 1 (six combinations). The engine-to-list parity on every started sample is in `check_setup_checklist.ts`. To review's number = the badge is proved by `check_uxa2_to_review_browser.cjs:86` (see Nit 1).
+2. **No next step names a page or control that does not exist.** `doable()` drops `NO_CONTROL_YET` (the checklist page) from the next step and from the strip's current step. The strip prints those items as words with no link. Rule 2 of the browser check, plus five engine checks (the mutation in the PR body fails 5).
 
-## Empty-draft wording across the places (asked)
-| Place | Empty draft (Study permit, Outside Canada) |
-|---|---|
-| Tab badge | none (0) |
-| Setup strip step 5 | "Not released yet · After Questions and documents" |
-| Overview tile | "0 rules · 0 checks · no rule or check problems" (true for its scope; it is not red) |
-| Review and release card | "0 draft changes; nothing to release yet" (`review.tsx:87`) |
-| Review box | "This combination cannot be released yet". It quotes the empty line, then "Submit and release are refused until then", with **Find forms** (`review.tsx:106`) |
-| Review list header | "1 warning (shown and recorded)": only the warning row is under it, and there is no error row |
-| "The draft passes validation" | never shown (`lineBox` includes the box, `review.tsx:76`) |
-| To review empty state | "… N combinations have nothing to release yet" (`to-review.tsx:100`) |
-| Submit API | 400 "Fix 1 problem before submitting: Nothing to release yet", which matches the box's "refused" |
-No two places contradict each other. Review and To review use the same words ("nothing to release yet"). The Overview tile speaks only for rules and checks, so it does not repeat those words; that is consistent with F8 and with UX-A1 review m2. I did not raise it as a finding.
+## The tech lead's three answers, checked against the code
+1. "Nothing to release yet" is not counted. `emptyProblem` is never added to `releaseHolds` or `blockers`. Review shows it in its own box (`data-nothing-to-release`), and the card reads "nothing to release yet". Submit still refuses it (`contentProblems` in `studio.problems`). Matches.
+2. "Confirm who can apply" is the author's step: `actsOn` returns `author` whatever the tier, and `NO_SCREEN_YET` still keeps it off To review. Live: the author gets the button, which opens Forms on `people:card` (keyboard Tab and Enter). The approver and the expert read "Waiting for the configuration author: Confirm who can apply". The approver saving the people list by API gets 403. Matches.
+3. The follow-ups are later rows. No code in this PR starts them. Matches.
 
 ## Findings
-1. **Nit: the box's Find forms opens the Forms tab, but not on a control called Find forms.** Bug class: action label and landing differ.
-   * On a draft whose find has already run (every sample), the Forms tab's button reads "Find again". The box's link (`web/src/pages/review.tsx:106`) does not focus it.
-   * The header's own "Find forms" step does focus it (`web/src/components/next-step.tsx:39`, `focusFindForms`).
-   * The control exists and the page holds it, so Done-when 2 holds.
-   * Fix: land the same way as the next step (focus `[data-find-forms]`), or name the link "Open Forms".
-* The earlier Nits are resolved or still stand:
-  * Round 644331f Nit 2 (hand-typed code) is resolved: the API, the web and the TS test import `NOTHING_TO_RELEASE`. `check_pl19_numbers_browser.cjs:67` still spells it out, but it is a CommonJS browser check that cannot import the TS engine, which is accepted.
-  * Round 644331f Nit 3 (the comment) is fixed (`contracts/review-queue.ts:60-62`).
-  * Fresh-1fcde81 Nit 1 ("no problem blocks release · N forms to map") stands. I refer to it and do not raise it again.
-
-## Earlier Important findings (all rounds), checked on this head
-* Round 1 I1 (two counts on Review): fixed. The card and the list add up on all six.
-* Round 1 I2 (the strip contradicted the next step): fixed.
-* Round 1 I3 (the count came from another list): fixed.
-* Round 2 finding 1 (Live read "Nothing to do"): fixed (`engine/setup-checklist.ts`, `programs.ts`).
-* Round 644331f I1 (empty draft "no problem blocks release" beside an error row): **fixed in f214cdf.** The row is gone, the card says "nothing to release yet", the box says it once with a way forward, and a test fails without the fix.
+1. **Nit: Done-when 1 leans on a test the PR does not name.** Bug class: proof not named. The PR's Done-when lists five places, but the row's Done-when also names To review's row. That row's number is proved only by the older `tests/check_uxa2_to_review_browser.cjs:86` ("the row's number is the Review and release tab's to fix", Visitor visa). `blockers.n` (`api/src/programs.ts:300`) and `counts.blocking` (`engine/setup-checklist.ts:163`) are built twice from the same lists. Fix: name that check under Done-when 1 in the PR body, or read `checklist.counts.blocking` in `programs.ts:300` so there is one sum.
+* Earlier Nits stand; I refer to them and do not raise them again: fresh-1fcde81 Nit 1 ("no problem blocks release · N forms to map") and fresh-f214cdf Nit 1 (the box's Find forms does not focus the Find control). The PR records both as follow-ups (answer 3).
 
 ## Scorecard (screen-review)
-* D1 requirement fit: Met (one count in the five places, tested).
-* D2 data integrity: Met (API parity 87/87).
-* D5 stability: Met (no page error on either walk).
-* D8 orientation: Met.
-* D9 flow: Met (box to Forms; header to Confirm who can apply).
-* D10 words: Met (Nit 1 only).
-* D11 feedback: Met (the header counts only what is under it).
-* D12 visual: Met (warn box in the same form as the no-form-line and no-document-line boxes).
-* D13 accessibility: Met (axe clean on the empty Review at 1440 and 1024 px; keyboard reaches Find forms).
-* D14 team look: Met.
-* D15 speed: Met (no wait over 1 s on the walk).
-* D16 testability: Met (the new step fails without the fix).
-* D19 closure: Met.
-* D3, D4, D6, D7, D18: N/A.
-* D17, D20: simulated only.
-
-BIC-01 to BIC-20 (EXPERIENCE §6): N/A. This is a Studio (content) screen, not a case-side one.
+D1 requirement fit Met (one count in six places, tested) · D2 data integrity Met (87/87 API parity) · D5 stability Met (no page or console error) · D8 orientation Met · D9 flow Met (header to Forms `people:card`) · D10 words Met (To review's "to fix before release" is an agreed later row) · D11 feedback Met (rule removal refreshes without reload, tested) · D12 visual Met · D13 accessibility Met (axe clean on Review at 1440/1024/400 px and on the empty draft; keyboard reaches the next step) · D14 team look Met · D15 speed Met (summary 21 ms) · D16 testability Met (the mutations in the PR body fail the checks) · D19 closure Met · D3, D4, D6, D7, D18 N/A · D17, D20 simulated only.
+BIC-01 to BIC-20 (EXPERIENCE §6): N/A. This is a Studio content screen, not a case-side one.
 
 ## Questions (left-out work, P-582)
-* The question from the fresh review of 1fcde81 still stands: the expert's own "Confirm who can apply" (P-176 Q1) needs its own row.
+* The expert's own "Confirm who can apply" screen (P-176 Q1) still needs its own row (answer 2 keeps it open).
 
 ## Could not check
-* I used scripted headless Chromium, not a visible browser.
-* I did not check a real screen reader, 200 % zoom, or an intended user's unaided walk (D17/D20 belong to the founder).
-* I did not reach To review's "Needs you" empty state live, because Visitor visa's 7 problems keep a row there. I checked its words in code (`to-review.tsx:100`), and the earlier fresh reviewer saw them live.
-* I did not re-run B83, screen01, x1 or qa119 (the builder reports them green on this head).
+* Scripted headless Chromium only; no real screen reader, 200 % zoom or intended-user walk (D17/D20 stay with the founder).
+* I did not run mutations myself (no code edits allowed); I rely on the PR body's mutation list plus my reading of the tests.
+* `studio.problems` (the Review list) and the summary's rows build draft problems in two places. They agree on every sample (tested), but I did not build an edge case such as a Live, unchanged pathway whose answer-key gate fails.
+* Not re-run: `check_b83_undo_withdraw.ts`, `check_screen01_browser.cjs`, `check_f8*`, the full `run-suites.sh --changed`.
 
-## Earlier rounds (history)
-* Round 1, 67f96a4f69: Changes (I1, I2, I3). All were fixed in 7518d273ac.
-* Round 2, 054cfaabf2: Block (Live read "Nothing to do"). Fixed in 1fcde81ee2.
-* Fresh reviewer, 1fcde81ee2: **Approve** (0 Important; Nit "no problem blocks release · N forms to map").
-* Fresh reviewer, 644331f3b0: **Request changes**.
-  * I1: the empty-draft Review tab said "no problem blocks release" beside an error row.
-  * Nits: the hand-typed `nothing_to_release` code, and the stale `contracts/review-queue.ts` comment.
-  * All were addressed in f214cdf0f5.
+## Earlier rounds
+* Round 1, 67f96a4f69: reviewer Changes (I1-I3), breaker Changes (M1-M3, m1); all fixed in 7518d273ac and 054cfaabf2.
+* Round 2, 054cfaabf2: Block (Live read "Nothing to do"); fixed in 1fcde81ee2.
+* Fresh 1fcde81ee2: Approve. Fresh 644331f3b0: Request changes (empty draft I1), fixed in f214cdf0f5. Fresh f214cdf0f5: Approve, 9.5/10.
+* This fresh review, whole head 61d795dd31 (code = f214cdf0f5): Approve, 0 Important.
 
-**Verdict: Approve**
-
-Reviewer: Approve f214cdf0f5a7f1f3d30798b82cf0476cf8b0c37b
+Reviewer: Approve 61d795dd31339e01c2a7c216e1f317af775f204d

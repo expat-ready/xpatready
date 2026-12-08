@@ -1,120 +1,46 @@
-# PL-19 journey test: reviewer, 8 Dec 2026 (head 67f96a4f69)
+# PL-19 journey test: reviewer, 8 Dec 2026 (fresh review of head 61d795dd31; code = f214cdf0f5)
 
-Isolated copy `rev_pl19` on :4497, Demo › Reset to the six, live AI off (US$0). Headless Chromium, so this is a scripted walk; no person walked it in a visible browser. Scripts: scratchpad `walk.cjs` and `fail.cjs`, plus the builder's `tests/check_pl19_numbers_browser.cjs` (10/10, run once; not run a second time to catch flakiness).
+Own isolated copy `rev6_pl19` on :4437 (runtime range); live AI off, US$0; copy stopped afterwards. Demo › Reset to the six through the API, then walked in headless Chromium (scripted, like a person: read, Tab, Enter, click). This replaces the earlier reviewer's same-day report (git history keeps it).
 
 ## Journeys
-1. **Main (configuration author):** "How much blocks Visitor visa's release?" Overview → tab badge, step 5, Rules and checks tile → Review and release. Expected: one number. Got 7 / 7 / 7 / 7 on the card, but the list header on the same tab says "13 other errors (block submission)" (review finding 1).
-2. **Empty draft (Outside Canada):** the badge, step 5, the tile and the card all say 1, and the list shows "Nothing to release yet". Consistent.
-3. **Next step, as the author, the approver and the expert** (the builder's check, 18 links followed). None names the checklist page, and every link lands. The strip, though, marks step 2 Next and also says "After Official pages", with step 1's "Choose the checklist page" as the only full-colour link (finding 2).
-4. **Keyboard:** Tab from the page to "Review and release 7 to fix" and press Enter: Review opens.
-5. **Slow summary (2.5 s):** the card says "Counting draft changes; counting problems" and the badge is hidden until the count arrives. Fine.
-6. **Failed summary (500):** the tile stays "…" and the card stays "counting problems", with no Try again beside them (finding 5).
-7. **Screen sizes:** 400, 1024 and 1440 px, no sideways scroll. axe finds no A/AA violation on Review at 1024 px or on the Overview at 1440 px.
+1. **Author, main path:** "What blocks Visitor visa, and what do I do next?" Open Visitor visa, read the tab, step 5, the tile and the header, press the next step, then open Review and release.
+2. **Approver and expert, wrong role:** the same page; the next step must say who it waits for, never a control they lack. The approver also saves the people list by API.
+3. **Empty draft:** Study permit › Outside Canada; Review and release must say "nothing to release yet", with a way forward.
+4. **Cross-screen:** To review's row for Visitor visa shows the same number.
+5. **Recovery:** remove a rule with no reload; the counts follow (the builder's browser check, rerun here).
+6. **Screen sizes:** Review at 1440, 1024 and 400 px; Overview at 1024 and 400 px.
 
-## Data underneath
-For each of the six, `GET /combinations/:id/summary` `counts.blocking` equals the draft's errors other than `no_field_map`: 7, 1, 1, 1, 1, 1. To review's row: "7 problems to fix before release". Not covered by data: a draft that reads a withdrawn field (finding 3, from the code).
+## What held
+* Every place reads 7 on Visitor visa: tab "Review and release 7 to fix" (aria-label the same), step 5 "Not released yet · 7 problems block release", tile "7 problems block release: see them" (browser check), card "7 draft changes; 7 problems block release · 7 forms to map", list "6 other problems block release · 7 forms to map · 1 warning" plus one "No document line" box, To review "7 problems to fix before release (first: …)".
+* Author's header: "Next step · Who can be in this application [Confirm who can apply]". Keyboard: Tab reaches it, and Enter opens `/forms` with focus on `people:card`.
+* Approver and expert: "Waiting for the configuration author: Confirm who can apply (Not confirmed yet) · See it on Forms". The approver's API save of the people list gets 403.
+* Step 1 says "Choose the checklist page: no page offers this yet" as text, not a link, and it is never the next step.
+* Empty draft: the card reads "0 draft changes; nothing to release yet". A warn box "This combination cannot be released yet" has Find forms. The list has only the warning, with no error row.
+* After Remove on a rule (no reload), the draft changes went 0 → 3 → 0 and the badge equals the API count (0).
+* axe WCAG 2.2 A/AA: no violations on Review at 1440, 1024 and 400 px, or on the empty draft at 1024 px. No sideways scroll at any width. No page or console error.
+* The summary answers in 21 ms.
 
-## Break it
-Failing `/summary`, slowing `/summary`, and three people on the same six. No duplicates or writes are in scope; this PR is read-only.
+## Findings
+* None blocking. One Nit is in `review.md`: the To review half of Done-when 1 is proved by the older `check_uxa2_to_review_browser.cjs:86`, which the PR does not name.
+* Words: To review says "problems to fix before release" where the pathway says "problems block release". Same number, and the tech lead agreed it as a later row, so it is not raised.
 
-## Score (0, ½ or 1)
+## Score (QUALITY.md journey score)
 | Criterion | Score | Evidence |
 |---|---|---|
-| Task completed | 1 | the four named places agree on all six |
-| Next step obvious | ½ | the strip says "After Official pages" on the Next step (`pl19-1-overview@1440.png`) |
-| Plain words | ½ | "13 other errors (block submission)" beside "7 problems block release" |
-| Feedback and state | ½ | "counting problems" and "…" never end when the summary fails |
-| Correct data | ½ | the withdrawn-field lines are left out of the count (`programs.ts:213` vs `studio.ts:490`) |
-| Error recovery | ½ | no Retry beside the count |
-| Accessibility and screen sizes | 1 | axe clean; 3 widths; keyboard |
-| Speed | 1 | Overview 0.4–1.1 s |
-| Visual quality | 1 | team look, tile and card unchanged in form |
-| Trust and sources | 1 | Sample marks kept; no AI output here |
-| **Total** | **7.5 / 10** | **Fail** (needs 8 and no 0) |
+| Task completed | 1 | One count of 7 in six places; next step pressed and landed |
+| Next step obvious | 1 | Author button; others told whom it waits for |
+| Plain words | 1 | "7 problems block release"; To review's wording is an agreed later row |
+| Feedback and state | 1 | Rule removal updates the badge and header without reload |
+| Correct data | 1 | API parity 87/87; 403 for the wrong role |
+| Error recovery | ½ | The "count not loaded: Retry above" state is in code, but I did not force a failed summary |
+| Accessibility and screen sizes | 1 | axe clean; keyboard path; 400/1024/1440 with no sideways scroll |
+| Speed | 1 | Summary 21 ms; no wait over 1 s |
+| Visual quality | 1 | Screenshots at 1440 (Overview) and 1024 (empty Review) in my scratchpad; the box matches the other line boxes |
+| Trust and sources | 1 | Sample labels kept; "Proposed by the rules, not confirmed" on step 1 |
+| **Total** | **9.5 / 10** | **Pass** (8 or more, no 0) |
 
-Most valuable fixes: review findings 1, 2, 3, then 5.
-Not tested: a real screen reader, 200 % zoom, an intended user's unaided walk (D17/D20, the founder's).
+To raise error recovery: walk the failed-summary state (the tile's "count not loaded: Retry above", the card's "the problem count could not be loaded") in a browser check.
 
-## Round 2 (head 054cfaabf2), same day
-My own worktree and copy `rev2_pl19` on :4497, Reset to the six, headless Chromium (scripted, not a visible browser). Scripts and screenshots: `/tmp/claude-0/s/797782446183/scratchpad/probe/` (`walk.cjs`, `card.cjs`, `m3.ts`, `shots/r2-*.png`). Builder's browser check 13/13 on my copy.
-1. **Main (author, Visitor visa):** the badge, step 5, the tile and the card all say 7. Review's list header says "6 other problems block release · 7 forms to map · 1 warning", plus 1 box: 7. Fixed.
-2. **Next step, three people:** the author sees "Next step · Forms: Map 7 forms". The approver and the expert see "Waiting for the configuration author: Map 7 forms · See it on Forms". The strip marks Forms next, has no "After …" on it, and step 1 is words with no link.
-3. **Failed summary (500):** the strip shows "could not be loaded · Retry", the tile "count not loaded: Retry above" and the card "the problem count could not be loaded". The only console errors are the forced 500s.
-4. **Screen sizes and accessibility:** no sideways scroll at 400, 1024 or 1440 px on Overview and Review. axe finds no A/AA violation on Review or Overview at 1024 px. Overview loaded with its count in 1.0 s.
-5. **Data:** the B83 suite (183/183) shows the one count holds a withdrawn-field reader. With the fix removed, 5 checks fail.
-6. **Break: Live, only "Who can be in this application" open.** From the engine (`m3.ts`) and the configured checkpoint's data: the header reads "Nothing to do" while the bar says "1 of 5 step to do" and the strip links "Confirm who can apply" (review round 2, finding 1).
-
-| Criterion | Score | Evidence |
-|---|---|---|
-| Task completed | 1 | every place agrees on all six, the list too |
-| Next step obvious | ½ | the Live state in journey 6 hides the open step |
-| Plain words | 1 | the card's words on the list; "no page offers this yet" |
-| Feedback and state | 1 | failed count is said, not "…" forever |
-| Correct data | 1 | withdrawn-field reader counted (mutation-proved) |
-| Error recovery | 1 | Retry on the strip; the tile points to it |
-| Accessibility and screen sizes | 1 | axe clean, 3 widths |
-| Speed | 1 | Overview 1.0 s |
-| Visual quality | 1 | unchanged team look (`r2-overview@1440.png`) |
-| Trust and sources | 1 | Sample marks kept; no AI output |
-| **Total** | **9.5 / 10** | **Pass** |
-Fix that raises it: review round 2 finding 1.
-
-## Fresh reviewer (whole head 1fcde81ee2), same day
-Own worktree and copy `rev3_pl19` on :4497, Reset to the six, headless Chromium at 1440 px (scripted). Builder's browser check 13/13, checklist suite 87/87 on my copy.
-1. **Count, three people (Visitor visa):** the badge "7 to fix" (name "Review and release 7 to fix"), step 5 "7 problems block release", the tile "7 problems block release: see them", the card "7 draft changes; 7 problems block release · 7 forms to map", the list "6 other problems block release · 7 forms to map · 1 warning" + 1 box. To review: "7 problems to fix before release". The other five: 1. All match `counts.blocking`.
-2. **Next step:** the author gets "Next step · Who can be in this application · Confirm who can apply", which lands on Forms `people:card` (Show and edit). The approver and the expert get "Waiting for the configuration author: Confirm who can apply (Not confirmed yet) · See it on Forms", which lands too. Step 1 reads "Choose the checklist page: no page offers this yet" (no link). No "No page matches", no "After …" on the Next step, no page errors.
-
-| Criterion | Score | Evidence |
-|---|---|---|
-| Task completed | 1 | one number in every place, three people |
-| Next step obvious | 1 | header and strip agree; the link lands |
-| Plain words | ½ | "no problem blocks release · N forms to map" (review Nit 1); red "0 rules · 0 checks" (P3) |
-| Feedback and state | 1 | unchanged since round 2 (failed count is said) |
-| Correct data | 1 | API parity on 6 × 3 people; rule add/remove round trip |
-| Error recovery | 1 | unchanged since round 2 |
-| Accessibility and screen sizes | 1 | axe clean on Overview at 1440 px (builder's check, run by me) |
-| Speed | 1 | catalogue cold 557 ms on 150 combinations |
-| Visual quality | 1 | team look kept |
-| Trust and sources | 1 | Sample marks kept; no AI output |
-| **Total** | **9.5 / 10** | **Pass** |
-Not tested: a real screen reader, 200 % zoom, an intended user's unaided walk (D17/D20).
-
-## Fresh reviewer (whole head 644331f3b0), same day
-Own copy `rev4_pl19` on :4438 (runtime range), Reset to the six, headless Chromium at 1440 and 1024 px (scripted). Builder's browser check 13/13, checklist suite 87/87 on my copy.
-1. **Count on the six, author:** Visitor visa 7 in every place (badge, step 5, card, list 6 + 1 box, To review "7 problems to fix before release"). Express Entry stream 1 everywhere (the no-document-line box). The four empty drafts read 0 everywhere: no badge, step 5 "Not released yet", the tile "no rule or check problems", To review counts them in "4 combinations have nothing to release yet". No place shows 1 beside a 0.
-2. **Empty draft on Review and release (Spouse, Study permit, LMIA inside Canada, High-wage):** the card says "0 draft changes; no problem blocks release"; the list header says "1 warning (shown and recorded)" right above a red **error** row "Nothing to release yet …"; Submit is disabled with "Fix the problems first", and the submit API answers 400 "Fix 1 problem before submitting: Nothing to release yet" (review finding 1). Shot (not committed): `/tmp/claude-0/s/797782446183/scratchpad/empty-review-568b48.png`.
-
-| Criterion | Score | Evidence |
-|---|---|---|
-| Task completed | 1 | the count agrees in all five places on the six |
-| Next step obvious | 1 | "Confirm who can apply" on all six for the author; header and strip agree; no page error |
-| Plain words | ½ | "no problem blocks release" beside an error row and "Fix the problems first" (finding 1) |
-| Feedback and state | ½ | list header counts 1 warning above 2 rows, one an error (finding 1) |
-| Correct data | 1 | API parity 87/87; server and rows read the same lists |
-| Error recovery | 1 | unchanged (failed count said, with Retry) |
-| Accessibility and screen sizes | 1 | axe clean on the empty Review at 1024 px; no sideways scroll |
-| Speed | 1 | catalogue cold 867 ms on 150 combinations |
-| Visual quality | 1 | team look kept |
-| Trust and sources | 1 | Sample marks kept; no AI output |
-| **Total** | **9 / 10** | **Pass** (finding 1 still blocks the review) |
-
-## Fresh reviewer (whole head f214cdf0f5), same day
-Own copy `rev5_pl19` on :4436 (runtime range), Reset to the six, headless Chromium at 1440 and 1024 px (scripted). Builder's browser check 14/14, checklist suite 87/87 on my copy.
-1. **Count on the six, author:** 7, 0, 0, 1, 0, 0 in badge, step 5, tile, card and list (with boxes); To review's row "7 problems to fix before release" for Visitor visa.
-2. **Empty draft (Study permit, Outside Canada) on Review and release:** card "0 draft changes; nothing to release yet"; warn box "This combination cannot be released yet" with Find forms; list header "1 warning" above the one warning row only; no "The draft passes validation"; axe clean, no sideways scroll at 1440 and 1024 px; no console or page error.
-3. **Keyboard:** Tab reaches the box's Find forms; Enter opens the Forms tab, whose button reads "Find again" and is not focused (review Nit 1).
-
-| Criterion | Score | Evidence |
-|---|---|---|
-| Task completed | 1 | one count in all five places on the six |
-| Next step obvious | 1 | box says why and offers Find forms; header "Confirm who can apply" |
-| Plain words | ½ | "Find forms" lands on "Find again" (Nit 1); fresh-1fcde81 Nit 1 stands |
-| Feedback and state | 1 | list header counts only the rows under it |
-| Correct data | 1 | API parity 87/87; submit API refuses with the same line |
-| Error recovery | 1 | unchanged (failed count said, with Retry) |
-| Accessibility and screen sizes | 1 | axe clean at 1440 and 1024 px; keyboard path works |
-| Speed | 1 | no wait over 1 s on the walk |
-| Visual quality | 1 | box matches the no-form-line and no-document-line boxes |
-| Trust and sources | 1 | Sample marks kept; no AI output |
-| **Total** | **9.5 / 10** | **Pass** |
-Not tested: a real screen reader, 200 % zoom, an intended user's unaided walk (D17/D20).
+## Could not test
+* A real screen reader, 200 % zoom, and an intended user's unaided walk (D17/D20 stay with the founder).
+* A visible (headed) browser: the walk was scripted headless.
