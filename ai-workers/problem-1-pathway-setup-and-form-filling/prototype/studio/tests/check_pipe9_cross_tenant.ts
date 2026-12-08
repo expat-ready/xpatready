@@ -49,7 +49,7 @@ const call = async (method: string, path: string, json?: unknown, o: Who = {}): 
 };
 const signIn = async (firmKey: string, email: string) => (await call("POST", "/platform/session/local", { firmKey, email, secondStep: true })).body?.token as string | undefined;
 const run = Date.now().toString(36), MARK_B = `P9B${run}`;
-const until = async (f: () => Promise<boolean>, ms = 30_000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return true; await new Promise((r) => setTimeout(r, 500)); } return false; };
+const until = async (f: () => Promise<boolean>, ms = 30_000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return true; await new Promise((r) => setTimeout(r, 500)); } return false; };   // Flaky-reason: a bounded poll for a condition (the demo inbox's mail is sent after the answer), returns at once when it holds, never a retry of a check
 const inbox = async (address: string) => ((await call("GET", `/demo/inbox?address=${encodeURIComponent(address)}`)).body?.messages ?? []) as { kind: string; link?: string; body?: string }[];
 const tokenIn = (m: { kind: string; link?: string }[]) => /#t=([A-Za-z0-9_-]{43})/.exec(m.find((x) => x.kind === "link")?.link ?? "")?.[1] ?? "";
 const codeIn = (m: { kind: string; body?: string }[]) => (/code is (\d{3}) (\d{3})/.exec(m.find((x) => x.kind === "code")?.body ?? "") ?? []).slice(1).join("");

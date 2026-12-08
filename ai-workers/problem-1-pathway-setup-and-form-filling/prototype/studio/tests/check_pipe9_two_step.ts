@@ -44,7 +44,7 @@ const code = (key: string, epoch = now()) => generate({ secret: key, epoch });
 const password = (email: string) => call("POST", "/platform/session/sign-in", { email, password: LOCAL_SAMPLE_PASSWORD });
 const answer = (attempt: string, c: string) => call("POST", "/platform/session/sign-in/code", { attempt, code: c });
 /** Waits until at least `s` seconds are left in the current 30-second step, so a code made now is still good on arrival. */
-const roomInStep = async (s = 8) => { const left = 30 - (now() % 30); if (left < s) await new Promise((r) => setTimeout(r, (left + 1) * 1000)); };
+const roomInStep = async (s = 8) => { const left = 30 - (now() % 30); if (left < s) await new Promise((r) => setTimeout(r, (left + 1) * 1000)); };   // Flaky-reason: TOTP codes live in 30-second steps: wait out the end of a step so a code is not read in one step and sent in the next (RFC 6238)
 
 async function rfc(): Promise<void> {
   // T3: RFC 6238 Appendix B (SHA-1, seed "12345678901234567890"), 8 digits there; 6 digits are its last 6.
@@ -117,12 +117,12 @@ async function main(): Promise<number> {
   ok("T4 pass: the person's session ends at once (their token is refused)", after.status === 401, after.status);
   ok("T4 pass: one audit line platform.staff.two_step_reset for the person", audits() === before + 1, { before, after: audits() });
   const mails = () => Number(sql(`select count(*) from msg_outbox where subject_kind = 'STAFF' and subject_id = '${staffId}' and class = 'TRANSACTIONAL' and lower(address) = lower('${email}') and created_at >= '${resetAt}'`));
-  let mailed = 0; for (let i = 0; i < 20 && !(mailed = mails()); i++) await new Promise((r) => setTimeout(r, 500));
+  let mailed = 0; for (let i = 0; i < 20 && !(mailed = mails()); i++) await new Promise((r) => setTimeout(r, 500));   // Flaky-reason: a bounded poll for a condition (the reset notice row is written after the answer), stops as soon as it is there
   ok("T4 pass: the person is mailed (one transactional email to their address in the outbox, sent after the commit)", mailed === 1, mailed);
   const staff = await call("GET", `/platform/staff/${staffId}`, undefined, ownerToken);
   ok("T4 pass: the person's record reads no two-step method until they set it up again", staff.status === 200 && JSON.stringify(staff.body).includes('"twoStep":{"method":null'), { status: staff.status, twoStep: staff.body?.twoStep });
   // The stand-in refuses a step at or before the last it accepted (T2 used the next step): wait for a fresh one first.
-  while (Math.floor(now() / 30) <= usedStep) await new Promise((r) => setTimeout(r, 1000));
+  while (Math.floor(now() / 30) <= usedStep) await new Promise((r) => setTimeout(r, 1000));   // Flaky-reason: the next step's code needs the next 30-second step (RFC 6238): waits for the clock, not for a retry
   await roomInStep();
   const p3 = await password(email);
   const oldStillWorks = p3.body?.step === "code" && (await answer(p3.body?.attempt, await code(key))).status < 300;
