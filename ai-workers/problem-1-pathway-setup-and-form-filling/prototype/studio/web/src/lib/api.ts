@@ -68,9 +68,21 @@ export function useApi<T = any>(key: unknown[], path: string | null, opts: Parti
  *  /api/demo/* route is a bare 404, so the Demo menus and their buttons would only fail: they show only once
  *  GET /api/demo/status has answered (any answer but 404). While it is still asking, or when the request fails, they stay
  *  hidden, so a production page never flashes them. Asked once per page load. */
+// IR-1 (CI on #5863): kept outside the query cache. The answer is the server's, not the person's, and setActor's
+// resetQueries (QA-401) dropped it on every change of person, so the picker and the stand-in sign-in it now gates
+// vanished until it was asked again (a page that read them at once saw none).
+let demoOnAnswer: boolean | undefined;
+let demoOnAsking = false;
+const demoOnSubs = new Set<() => void>();
+const demoOnSubscribe = (f: () => void) => { demoOnSubs.add(f); return () => { demoOnSubs.delete(f); }; };
 export function useDemoOn(): boolean {
-  const q = useQuery({ queryKey: ["demo-on"], queryFn: async () => (await fetch("/api/demo/status", { headers: { "x-actor": actor } })).status !== 404, staleTime: Infinity, gcTime: Infinity, retry: 0 });
-  return q.data === true;
+  React.useEffect(() => {
+    if (demoOnAnswer !== undefined || demoOnAsking) return;
+    demoOnAsking = true;
+    void fetch("/api/demo/status", { headers: { "x-actor": actor } }).then((r) => r.status !== 404, () => false)
+      .then((on) => { demoOnAnswer = on; demoOnSubs.forEach((f) => f()); });
+  }, []);
+  return React.useSyncExternalStore(demoOnSubscribe, () => demoOnAnswer === true, () => false);
 }
 /** Who the simulated person is, for pages that show author-only things (QA-22; break m1, m3): `known` once the session
  *  answered or failed, or after 4 s without an answer, so a hung request never hides the page; `failed` when it is known
