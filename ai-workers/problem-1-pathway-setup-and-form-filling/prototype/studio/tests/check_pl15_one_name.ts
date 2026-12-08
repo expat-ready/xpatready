@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 let pass = 0, fail = 0;
-const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 2000)}` : ""}`); };
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 2000)}` : ""}`); };
 const ROOT = new URL("..", import.meta.url).pathname;
 
 const TAB = /<title>ExpatReady<\/title>/, HEADER = /export const APP_NAME = "ExpatReady";/, SIGN_IN = 'document.title = "Sign in · ExpatReady"';
