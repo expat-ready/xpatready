@@ -17,6 +17,7 @@ lane "Lead 80 · standby; idle till take over now" > "$T/briefs/n-4.md"
 list() {  # $@ = table rows; writes $T/L.md with Night: ${NIGHT:-2026-12-09}
   { printf '# Night list\n<!-- | 9 | comment | rows | are | ignored | -->\nNight: %s\nGo given: \n\n| # | Kind | Target | Brief | Started |\n|---|---|---|---|---|\n' "${NIGHT:-2026-12-09}"
     for r in "$@"; do printf '%s\n' "$r"; done; } > "$T/L.md"; }
+S1=session_01AbCdEfGhIjKlMnOpQrStUv; L1=local_4a3acdba-6cda-4023-bf26-d3bc17e2634d; L2=local_5b4bcdba-7dda-4023-bf26-d3bc17e2634e
 R1='| 1 | fix | /next runtime | briefs/n-1.md | |'
 R2='| 2 | qa-poll | PR #6105 | briefs/n-2.md | |'
 R3='| 3 | standby-lead | Lead 79 | briefs/n-3.md | |'
@@ -59,15 +60,15 @@ ok "a qa-poll brief that names its PR but never says it polls it is refused" "$(
 
 list "$R1" "$R2" "$R3" "$R4"; run started
 ok "started: no session anywhere names every row as missed" "$([ $code = 1 ] && [ "$(grep -c '^MISSED START' <<<"$out")" = 4 ] && has "0 of 4 rows started" && echo 1)" "$out"
-printf '1\tsession_01AbC\t05:40 IST\n2\tsession_02DeF\t05:41 IST\n3\tlocal_4a3acdba-6cda\t05:42 IST\n' > "$T/S.tsv"
+printf '1\tsession_01AbCdEfGhIjKlMnOpQrStUv\t05:40 IST\n2\tsession_01BcDeFgHiJkLmNoPqRsTuVw\t05:41 IST\n3\tlocal_4a3acdba-6cda-4023-bf26-d3bc17e2634d\t05:42 IST\n' > "$T/S.tsv"
 run started --started "$T/S.tsv"
 ok "started: one row with no session fails and is named" "$([ $code = 1 ] && has "MISSED START: row 4 (standby-lead Lead 80)" && ! has "row 3 (" && echo 1)" "$out"
-printf '4\tlocal_5b4bcdba-7dda\t05:43 IST\n' >> "$T/S.tsv"; run started --started "$T/S.tsv"
+printf '4\tlocal_5b4bcdba-7dda-4023-bf26-d3bc17e2634e\t05:43 IST\n' >> "$T/S.tsv"; run started --started "$T/S.tsv"
 ok "started: every row in the desk's started file passes" "$([ $code = 0 ] && has "4 of 4 rows started" && echo 1)" "$out"
-printf '1\tsession_01AbC\t05:40 IST\n2\trefused: no slot\t05:41 IST\n3\tlocal_4a3acdba-6cda\t\n4\tlocal_5b4bcdba-7dda\t\n' > "$T/S.tsv"
+printf '1\tsession_01AbCdEfGhIjKlMnOpQrStUv\t05:40 IST\n2\trefused: no slot\t05:41 IST\n3\tlocal_4a3acdba-6cda-4023-bf26-d3bc17e2634d\t\n4\tlocal_5b4bcdba-7dda-4023-bf26-d3bc17e2634e\t\n' > "$T/S.tsv"
 run started --started "$T/S.tsv"
 ok "started: a refusal text is not a session (a missed start)" "$([ $code = 1 ] && has "MISSED START: row 2 (qa-poll" && echo 1)" "$out"
-list "$R1" "$R2" '| 3 | standby-lead | Lead 79 | briefs/n-3.md | local_4a3acdba-6cda 05:42 IST |' "$R4"
+list "$R1" "$R2" '| 3 | standby-lead | Lead 79 | briefs/n-3.md | local_4a3acdba-6cda-4023-bf26-d3bc17e2634d 05:42 IST |' "$R4"
 run started --started "$T/S.tsv"
 ok "started: a session written in the list's Started column counts" "$(has "MISSED START: row 2" && ! has "row 3 (" && echo 1)" "$out"
 list "$R1" "$R2" "$R3" '| 4 | standby-lead | Lead 80 | briefs/n-4.md | refused: limit 05:43 IST |'; run started
@@ -82,6 +83,28 @@ out=$(cd "$G" && python3 -I "$NL" check --ref HEAD 2>&1); code=$?
 ok "--ref reads the list and its briefs through git at that ref" "$([ $code = 0 ] && has "4 rows, ready" && echo 1)" "$code $out"
 out=$(cd "$G" && python3 -I "$NL" check --ref no-such-ref 2>&1); code=$?
 ok "--ref at a ref with no list says so and fails" "$([ $code = 1 ] && has "no night list" && echo 1)" "$out"
+out=$(cd "$G" && python3 -I "$NL" plan --ref HEAD 2>&1); code=$?; b4=$(awk -F'\t' '$1==4{print $4}' <<<"$out")
+ok "plan --ref names each brief as <ref>:<path>, read through git, not the working copy (R1-I4)" "$([ $code = 0 ] && [ "$b4" = "HEAD:$PRODREL/night/briefs/n-4.md" ] && (cd "$G" && git show "$b4" | grep -q "Lead 80") && echo 1)" "$out"
+
+# Review round 1 (Changes, c39780a7fe): each Important and Nit has its failing case
+list "$R1" '| 1 | qa-poll | PR #6105 | briefs/n-2.md | |' "$R3" "$R4"; run check
+ok "two rows with one number are refused (R1-I1)" "$([ $code = 1 ] && has 'row "1": every row has its own number' && echo 1)" "$out"
+printf '1\t%s\t05:40 IST\n3\t%s\t\n4\t%s\t\n' "$S1" "$L1" "$L2" > "$T/S1.tsv"; run started --started "$T/S1.tsv"
+ok "started refuses a list whose row numbers repeat (R1-I1)" "$([ $code = 1 ] && has "nothing counted" && echo 1)" "$out"
+list "$R1" "$R2" "$R3" "$R4" '| 5 | fix | /next forms | briefs/n-5.md |'; run check
+ok "a table line of 4 cells is refused, not dropped (R1-I2)" "$([ $code = 1 ] && has "5 cells): | 5 | fix" && echo 1)" "$out"
+list "$R1" "$R2" "$R3" "$R4" '5 | fix | /next forms | briefs/n-5.md | |'; run check
+ok "a table line with no leading | is refused, not dropped (R1-I2)" "$([ $code = 1 ] && has "5 cells): 5 | fix" && echo 1)" "$out"
+list "$R1" "$R2" "$R3" '| 4 | standby-lead | Lead 80 | briefs/n-4.md | refused session_limit |'; run started
+ok "a Started cell not starting with a real session id is a missed start (R1-I3)" "$([ $code = 1 ] && has "MISSED START: row 4" && echo 1)" "$out"
+printf '1\tsession_limit\t\n2\tsession_01x\t\n3\t%sx9\t\n4\t%s\t\n' "$L1" "$L2" > "$T/S2.tsv"; list "$R1" "$R2" "$R3" "$R4"; run started --started "$T/S2.tsv"
+ok "ids not of a real session's shape are missed starts (R1-I3)" "$([ $code = 1 ] && has "MISSED START: row 1" && has "MISSED START: row 2" && has "MISSED START: row 3" && ! has "row 4 (" && echo 1)" "$out"
+printf '1\t%s\t\n2\t%s\t\n3\t%s\t\n4\t%s\t\n' "$S1" "$S1" "$L1" "$L2" > "$T/S3.tsv"; run started --started "$T/S3.tsv"
+ok "one session id for two rows fails (R1-I3)" "$([ $code = 1 ] && has "rows 1, 2 share one session" && echo 1)" "$out"
+NIGHT=none list "$R1" "$R2" "$R3" "$R4"; run check
+ok "rows under Night: none are refused (R1-N1)" "$([ $code = 1 ] && has '"Night: none" with 4 rows' && echo 1)" "$out"
+list "$R1" "$R2" "$R3" "$R4" '| 5 | fix | /next forms | ./briefs/n-1.md | |'; run check
+ok "./briefs/x and briefs/x are one brief (R1-N2)" "$([ $code = 1 ] && has "row 5: same brief as row 1" && echo 1)" "$out"
 
 for f in NIGHT-LIST.md TEMPLATE.md; do
   out=$(python3 -I "$NL" check --list "$PROD/night/$f" 2>&1); code=$?

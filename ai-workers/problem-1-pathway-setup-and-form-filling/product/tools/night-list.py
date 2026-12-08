@@ -5,17 +5,19 @@ File: product/night/NIGHT-LIST.md (blank form: night/TEMPLATE.md); briefs: produ
 
   night-list.py check   [--list F] [--ref R]                 the list is ready to start (exit 0) or says why not (exit 1)
   night-list.py plan    [--list F] [--ref R]                 one line per row for the desk: "#<TAB>kind<TAB>target<TAB>brief path"
+                                                              (with --ref, "<ref>:<path>": read it with git show)
   night-list.py started [--list F] [--ref R] [--started S]   exit 0 only when every row has a session; else one
                                                               "MISSED START: row <#> (<kind> <target>)" line per row, exit 1
 --ref reads the list and its briefs through git at that ref (the Lead's lead/<date> branch, before its records PR merges).
 --started: the desk's own record, lines "<#><TAB><session id><TAB>HH:MM IST" (no repository edit by the desk, desk rule 6).
 
-check refuses (one line each): "Night:" not "none" and not a YYYY-MM-DD date; a night with no rows; a row whose kind is not
+check refuses (one line each): a table line that is not 5 cells; a row number that is not a number or repeats; rows
+under "Night: none"; "Night:" not "none" and not a YYYY-MM-DD date; a night with no rows; a row whose kind is not
 fix, qa-poll or standby-lead; a fix row whose target is not "/next <screens|forms|runtime|evidence> ..."; a qa-poll row
 whose target names no "PR #<n>", or whose brief does not name that PR and the word "poll"; fewer than two standby-lead
 rows; a row with no brief, a missing or empty brief file, or two rows sharing one brief or one target; a brief that
 brief-check.sh --brief refuses (its MISSING line is quoted). "Night: none" passes check and started with nothing to start.
-A session id is "session_<id>" (cloud) or "local_<id>" (Mac). No network, no model call, US$0. Test: check-night-list.sh.
+A session id, at the start of its cell, is "session_01<20+ letters and digits>" (cloud) or "local_<uuid>" (Mac); one per row. No network, no model call, US$0. Test: check-night-list.sh.
 """
 import os, re, subprocess, sys
 
@@ -23,7 +25,7 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 PROD = os.path.dirname(TOOLS)
 REL = "ai-workers/problem-1-pathway-setup-and-form-filling/product/night/NIGHT-LIST.md"
 KINDS = ("fix", "qa-poll", "standby-lead")
-SID = re.compile(r"\b(session_[A-Za-z0-9]+|local_[0-9a-f][0-9a-f-]{7,})\b")
+SID = re.compile(r"^(session_01[A-Za-z0-9]{20,}|local_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![A-Za-z0-9-])")
 
 
 def args():
@@ -73,13 +75,19 @@ def parse(text):
     t = strip_comments(text)
     m = re.search(r"^Night:[ \t]*(.*)$", t, re.M)
     night = m.group(1).strip() if m else ""
-    rows = []
+    rows, broken, table = [], [], False
     for line in t.splitlines():
-        c = [x.strip() for x in line.strip().strip("|").split("|")] if line.strip().startswith("|") else None
-        if not c or len(c) < 5 or c[0] in ("#", "") or set(c[0]) <= set("-: "):
+        if "|" not in line:
             continue
+        c = [x.strip() for x in line.strip().strip("|").split("|")]
+        if c[:2] == ["#", "Kind"]:
+            table = True; continue
+        if not table or all(x and set(x) <= set("-: ") for x in c):
+            continue
+        if len(c) != 5 or not line.strip().startswith("|"):
+            broken.append(line.strip()); continue
         rows.append({"n": c[0], "kind": c[1], "target": c[2], "brief": c[3], "started": c[4]})
-    return night, rows
+    return night, rows, broken
 
 
 def brief_refusal(text):
@@ -91,17 +99,20 @@ def brief_refusal(text):
     return out.splitlines()[0] if out else "brief-check.sh exit %d" % p.returncode
 
 
-def check(src, night, rows):
-    bad = []
+def check(src, night, rows, broken=()):
+    bad = ["a table line that is not \"| # | Kind | Target | Brief | Started |\" (5 cells): %s" % b for b in broken]
     if night == "none":
-        return bad
+        return bad + (["\"Night: none\" with %d rows: write the night's date, or empty the table" % len(rows)] if rows else [])
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", night):
         bad.append('"Night:" is "%s": write the IST date the night starts (YYYY-MM-DD), or "none"' % night)
     if not rows:
         bad.append("night %s has no rows to start" % night)
-    seen_b, seen_t = {}, {}
+    seen_b, seen_t, seen_n = {}, {}, set()
     for r in rows:
-        n, k, tg, b = r["n"], r["kind"], r["target"], r["brief"]
+        n, k, tg, b = r["n"], r["kind"], r["target"], os.path.normpath(r["brief"]) if r["brief"] else ""
+        if not re.fullmatch(r"\d+", n) or n in seen_n:
+            bad.append("row \"%s\": every row has its own number (1, 2, 3 ...)" % n)
+        seen_n.add(n)
         if k not in KINDS:
             bad.append("row %s: kind \"%s\" is not one of %s" % (n, k, ", ".join(KINDS)))
         if k == "fix" and not re.match(r"^/next (screens|forms|runtime|evidence)\b", tg):
@@ -136,8 +147,9 @@ def started_ids(path):
         with open(path, encoding="utf-8") as f:
             for line in f:
                 p = line.rstrip("\n").split("\t")
-                if len(p) >= 2 and SID.search(p[1]):
-                    got[p[0].strip()] = p[1].strip()
+                m = SID.match(p[1].strip()) if len(p) >= 2 else None
+                if m:
+                    got[p[0].strip()] = m.group(1)
     except OSError:
         sys.exit("no started file %s: nothing was checked" % path)
     return got
@@ -149,24 +161,37 @@ def main():
     text = src.read(src.path)
     if text is None:
         print("no night list at %s%s" % (src.path, " (ref %s)" % o["ref"] if o["ref"] else "")); return 1
-    night, rows = parse(text)
+    night, rows, broken = parse(text)
     if o["cmd"] == "check":
-        bad = check(src, night, rows)
+        bad = check(src, night, rows, broken)
         for b in bad:
             print("NOT READY: " + b)
         print("night %s: %d rows, %s" % (night or "?", len(rows), "ready" if not bad else "%d problems" % len(bad)))
         return 1 if bad else 0
     if o["cmd"] == "plan":
         for r in rows if night != "none" else []:
-            print("\t".join((r["n"], r["kind"], r["target"], os.path.join(src.dir, r["brief"]))))
+            path = os.path.normpath(os.path.join(src.dir, r["brief"]))
+            print("\t".join((r["n"], r["kind"], r["target"], "%s:%s" % (o["ref"], path) if o["ref"] else path)))
         return 0
     got = started_ids(o["started"])
-    missed = [r for r in rows if night != "none" and not (SID.search(r["started"]) or r["n"] in got)]
+    if broken or len({r["n"] for r in rows}) != len(rows):
+        print("NOT READY: the list does not pass check (a broken table line or a repeated row number): nothing counted")
+        return 1
+    ids, missed = {}, []
+    for r in rows if night != "none" else []:
+        m = SID.match(r["started"])
+        sid = m.group(1) if m else got.get(r["n"])
+        if not sid:
+            missed.append(r); continue
+        ids.setdefault(sid, []).append(r["n"])
     for r in missed:
         print("MISSED START: row %s (%s %s)" % (r["n"], r["kind"], r["target"]))
-    print("night %s: %d of %d rows started" % (night or "?", len(rows) - len(missed) if night != "none" else 0,
-                                               len(rows) if night != "none" else 0))
-    return 1 if missed else 0
+    shared = {sid: ns for sid, ns in ids.items() if len(ns) > 1}
+    for sid, ns in shared.items():
+        print("MISSED START: rows %s share one session %s (one session per row)" % (", ".join(ns), sid))
+    total = len(rows) if night != "none" else 0
+    print("night %s: %d of %d rows started" % (night or "?", total - len(missed), total))
+    return 1 if missed or shared else 0
 
 
 if __name__ == "__main__":

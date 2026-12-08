@@ -21,7 +21,7 @@ Every agreed fix (gate, hook, check, skill, setting) gets one PR, a "live by" ti
 ## Night go (PIPE-247a, P-973 (a))
 The Lead keeps `night/NIGHT-LIST.md` (in product/) and its briefs (`night/briefs/`; read from the Lead's newest `lead/*` branch with `--ref origin/lead/<date>`, else main). At the founder's last typed turn of the day ("night go", "good night", or the list's own Go line):
 1. `python3 -I P/tools/night-list.py check --ref <ref>`: exit 1 → its NOT READY lines to the Lead and the founder; start nothing.
-2. `python3 -I P/tools/night-list.py plan --ref <ref>`: start every row in claude.ai, each brief's text as the session's first message (fix lanes; qa lanes that poll their PR; two standby Leads, "Lead N · standby"). A refusal is quoted to the Lead, never routed around (rule 3).
+2. `python3 -I P/tools/night-list.py plan --ref <ref>`: start every row in claude.ai, each brief's text (`git show` of the plan's last column, `<ref>:<path>`) as the session's first message (fix lanes; qa lanes that poll their PR; two standby Leads, "Lead N · standby"). A refusal is quoted to the Lead, never routed around (rule 3).
 3. Each start as one line `<#><TAB><session id><TAB>HH:MM IST` in `side-session-notes/night-started-<night>.tsv`; then `night-list.py started --ref <ref> --started <that file>` must exit 0. A MISSED START line is your red: start it, or tell the founder why not. The Lead copies the file into the list's Started column in the morning records PR.
 
 ## Every 15 minutes (light; about 3k tokens; one-off CronCreate, chained)
