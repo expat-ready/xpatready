@@ -51,3 +51,48 @@ None.
 - **Published view and pinned case.** Proven by the PR's DW3; not re-run here.
 
 Breaker: Changes bc8583ab952b620dc0f6c2ca78b83ed5e80c38b7
+
+## Round 2 (head f6fcd51c5576c37170b6b59d9d13bf4cee612634)
+Read only `git diff bc8583ab..f6fcd51c`. Fresh copy `brk_cs98r` on :4439, started and stopped in one command, demo reset + load. Script: `/tmp/claude-0/s/896067043790/scratchpad/probe4.mjs`, log `run4.log`.
+
+**Major**
+- **R2-M1. Withdrawing an approved import puts back the rules it replaced without the cross-file check, so BR-5's clash returns, gets released, and `ruleAt` throws on that release.**
+  - Code: `withdrawApprovedCorporateRules` (`api/src/library-corporate-rules.ts`, the new function) calls `writeRules(tx, m.before, …)` and never runs `otherSetProblems`.
+  - Step 1: `brk.k` v1 (QC 500 from 2026-01-01, open-ended, wp.family) is approved and released.
+  - Step 2: `brk.k` v2 (QC 500 until 2026-03-01) is approved.
+  - Step 3: `brk.l` (QC 600 from 2026-03-01) is proposed and approved, 201 each. It only touches v2's range, so that is right.
+  - Step 4: user-A withdraws v2 with `POST /api/library/changes/<v2>/withdraw {note}`, which answers 201. The stored rows are now `brk.k` QC 500 from 2026-01-01 open-ended and `brk.l` QC 600 from 2026-03-01: two current rows for 2026-06-01.
+  - Result: `ruleAt(draft.corporate_rules, "wage_thresholds", r => r.region==="QC", "2026-06-01")` throws "Two wage_thresholds rows are current…". The next wp.family release was still approved (201, carrying `brk.k` and `brk.l`). A case then opened on it (201) is pinned to a release whose wage check can only throw. Nothing at release time (`rulesUnchanged`) checks across files.
+
+**Minor**
+- **R2-m1. Two approvals at the same moment of two clashing files both write.**
+  - Steps: propose `brk.race_a` (YT 1 cent) and `brk.race_b` (YT 2 cents), both for wp.family from 2026-01-01; both get 201. Then approve both at once with `Promise.all`.
+  - Result: both return 201 and both sets are stored and APPROVED. Each approval locks only its own key (`lockKey(f.key)`), so neither sees the other's uncommitted rows.
+  - Done one after the other, the second approval is refused (409, "no longer passes the rule checks"; the change stays WAITING), which is right.
+  - It is Minor only because it needs exact timing. The effect is R2-M1's: a release that carries both rows and a `ruleAt` that throws.
+  - A cross-file check under one lock for all rule files, at approval, withdraw and release, would close both R2-M1 and R2-m1.
+
+**Held (round 2)**
+- **M1 re-run.** These are refused with 400 RULES_INVALID, naming "brk.old"'s row:
+  - a second file with ON on the same day for wp.family;
+  - the same file with region `on` (only the letter case differs);
+  - a range overlapping by one day (from 2026-06-30 against a row ending 2026-07-01).
+
+  These are accepted, as they should be:
+  - a range that only touches (from 2026-07-01 against a row ending 2026-07-01), where `ruleAt` gives 1000 on 06-30 and 3000 on 07-01;
+  - `On` for lm.high_wage (another combination).
+- **Same key.** A file replacing its own key is not compared with itself. Before a release, it is held with 409 RULES_AWAIT_RELEASE, whose message now names the withdraw.
+- **M2 re-run.** The proposer withdraws an approved import (201); a new import of the key then gets 201.
+  - A first import that is withdrawn removes its set (0 rows).
+  - user-B withdrawing is refused (403), and a zero-width-only reason is refused (400).
+  - Another author cannot withdraw because of `proposedBy` (`library-changes.ts:296`); user-A is the demo's only author.
+- **Withdraw after a release.** A RELEASED import gets 409. Forcing its status back to APPROVED in SQL still gets 409 "wp.family's release already carries these rules".
+- **Withdraw after the stored set changed.** With `import_sha256` tampered in SQL, the withdraw gets 409 "changed in the library after this import was approved".
+- **Release and withdraw racing.**
+  - A release approve racing two withdraws: the release is refused (409 RULES_CHANGED) and one withdraw succeeds (201). The other withdraw gets 409 "already withdrawn".
+  - The set is removed, and the release published before it is untouched.
+- **Restored fingerprint.** After withdrawing `brk.n` v2, the set's sha256 equals v1's. wp.family's draft sha256 equals both its released sha256 and the draft before v2 (true, true, true). Re-proposing v1 then gets 409 "already in the library exactly". There is one `withdrawn` audit line per withdraw.
+- **URLs (m2).** `https://canada.ca@evil.example/x`, `:443`, `a..ca` and a URL with a space get 400. `https://www.canada.ca/en/x.html` and `https://canada.ca` get 201. (`https://-a.ca/x` is accepted; trivial.)
+- **m3 and m7.** Answered in the PR body; not re-attacked.
+
+Breaker: Changes f6fcd51c5576c37170b6b59d9d13bf4cee612634

@@ -125,3 +125,51 @@ Journey test: does not apply. There is no screen and nothing a person sees chang
 2. The PR's own questions 1 to 4 (the schema baton, the brief's design with the guarded change, G1 listing as a follow-up, `ReleasePort.pinnedSnapshot`) are for the tech lead. Nothing here contradicts them.
 
 Reviewer: Changes bc8583ab952b620dc0f6c2ca78b83ed5e80c38b7
+
+## Round 2 (diff since bc8583ab)
+
+Diff only, as REVIEW.md §6 requires: `git diff bc8583ab952b620dc0f6c2ca78b83ed5e80c38b7 f6fcd51c5576c37170b6b59d9d13bf4cee612634`. Head reviewed: `f6fcd51c5576c37170b6b59d9d13bf4cee612634`.
+
+**1 Important, 0 Nit, 0 Pre-existing** (new in this round)
+
+### Evidence run
+* I ran the suite on my own copy on :4438, starting and stopping the copy in one command: **59 passed, 0 failed**.
+  * One earlier run had 8 failures, but my own probe had caused them: it left rule sets named `probe.*` in the platform-wide tables, and the suite clears only `cs98r.*`. After I deleted those rows, the suite passed in full.
+* One probe on a fresh copy on :4438 reproduced R2-I-1, quoted below. Ports :4400 and :4436 were not touched, and nothing was spent.
+
+### The round-1 findings
+* **I-1 (an approved import could never be withdrawn): fixed at the root cause.**
+  * Added: `withdrawApprovedCorporateRules` (`api/src/library-corporate-rules.ts:146-166`), the `before` copy stored in `matches` (`:109`), the branch in `withdrawChange` (`api/src/library-changes.ts:332-337`), and `withdraw` on the bypass route.
+  * Tested: another person's withdraw gets 403, the proposer's withdraw brings the replaced rules back, and the next import is no longer locked out.
+* **I-2 (BR-5 across rule sets): fixed on the proposal and approval paths, but not on the withdraw path** this diff adds. See R2-I-1.
+  * `crossSetProblems` runs at proposal and again at the approval recheck, and `ruleAt` now throws instead of picking one row. Both are tested.
+  * So the fix is incomplete: the root cause is only partly closed.
+* **I-3 (the release-race guard and the recheck had no test): fixed.**
+  * The release race is tested on the combination's release and on the shared release (409 `RULES_CHANGED`, then the release passes once the rules are put back).
+  * The recheck's "Changed since" and the held key's `RULES_AWAIT_RELEASE` are tested too.
+* **N-1:** the reason given is accepted. **N-2:** the guard was widened, and leaving out window days and validity months is explained; accepted. **N-3:** the note is reworded; fixed.
+* **Left out, `rulesView`:** now asked as the tech lead's question 5; accepted.
+
+### Important
+
+**R2-I-1. Withdrawing an approved import writes the old rule set back without the cross-set check, which brings back I-2. A release then carries two current rows for one rule, and that release is frozen for good.** Bug class: invariant skipped on one write path.
+* Where:
+  * `api/src/library-corporate-rules.ts:160` (`writeRules(tx, m.before, …)` in `withdrawApprovedCorporateRules`) never calls `otherSetProblems`.
+  * `rulesUnchanged` (`:170`) compares only hashes, so a release does not catch the conflict either.
+* Failure, reproduced on :4438 (scratchpad probe `probe3.mts`):
+  1. Set `probe.a` v1 has Ontario 1111 for wp.family from 2026-01-01 to 2026-07-01. It is approved and released.
+  2. `probe.a` v2 moves Ontario to start on 2027-01-01. It is approved but not released.
+  3. Set `probe.b` has Ontario 2222 from 2026-03-01 to 2026-05-01. It passes the cross-set check against v2 and is approved.
+  4. The proposer withdraws v2 (201), which writes v1 back.
+  5. The draft now carries `["probe.a",[["ON",1111,"2026-01-01","2026-07-01"]]],["probe.b",[["ON",2222,"2026-03-01","2026-05-01"]]]`, and `ruleAt` on 2026-04-01 throws "Two wage_thresholds rows are current".
+  6. **Release 2 goes through with 201** and carries both sets. Every case pinned to that release fails when it reads its wage threshold, and a release snapshot cannot be corrected.
+* The same gap allows a narrower race. Two approvals of different keys at the same moment each take only their own key's lock, so neither sees the other's rows in its recheck.
+* Fix:
+  * Before `writeRules` in the withdraw, run `otherSetProblems(tx, m.before)`. If it finds a clash, refuse with 409, saying which set conflicts.
+  * As the backstop for both write paths and the race, run `crossSetProblems` over each snapshot's `corporate_rules` inside `rulesUnchanged`, and refuse the release with 409. A release is the point where a conflict becomes permanent.
+  * Tests: a withdraw that would restore an overlap is refused (fail); a release whose snapshot holds two current rows is refused (fail); the existing withdraw test still passes (pass).
+
+### Verdict
+This is round 2, and R2-I-1 is an open Important on a risky PR (schema, migration, permissions). REVIEW.md §6 says an Important still open after round 2 is a Block, and the tech lead decides what happens next. The fix is small and clear (two calls and two tests). A round 3 needs the tech lead's `Lead allows round 3:` line, or a fresh reviewer.
+
+Reviewer: Block f6fcd51c5576c37170b6b59d9d13bf4cee612634

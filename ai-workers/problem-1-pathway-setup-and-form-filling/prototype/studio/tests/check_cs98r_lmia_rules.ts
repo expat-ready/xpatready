@@ -250,6 +250,39 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
     ok(`CS-98r I-3 pass (release race, ${via} release): with the rules as the snapshot saw them, the release goes through and carries ${cents}`, again.status < 300 && onTario(rulesIn(latest(wp)[0])) === cents && sql(`select status from library_change where id='${id}'`) === "RELEASED", [again.status, words(again)]);
   }
 
+  // Breaker R2-M1: a withdraw puts back the rules it replaced only when they clash with no file approved since (BR-5 across
+  // files); R2-m1: two clashing files approved at the same moment never both apply (one lock for every rule write).
+  {
+    const pe = (key: string, cents: number, from: string, to?: string) => ({ key, label: `CS-98r ${key}`, wage_thresholds: [{ applies_to: [WP], effective_from: from, ...(to ? { effective_to: to } : {}), region: "PE", hourly_cents: cents, currency: "CAD", source_ref: "Sample" }] });
+    let now: SnapRules[] | undefined;
+    const draft = async () => { now = (await call("GET", `/combinations/${wp}/config?mode=draft`)).body?.snapshot?.corporate_rules; };
+    const peOn = (day: string) => ruleAt(corporateRulesOf({ corporate_rules: now }), "wage_thresholds", (r) => r.region === "PE", day)?.hourly_cents;
+    let x = await propose(pe("cs98r.r2a", 500, "2026-01-01")); await approve(x.body?.id);
+    const relA = await release(wp);
+    x = await propose(pe("cs98r.r2a", 500, "2026-01-01", "2026-03-01")); const v2 = x.body?.id; const a2 = await approve(v2);
+    x = await propose(pe("cs98r.r2b", 600, "2026-03-01")); const b = x.body?.id; const b1 = await approve(b);
+    let wd = await call("POST", `/library/changes/${v2}/withdraw`, { note: "Test: v2 was wrong (CS-98r R2)." });
+    await draft();
+    ok("CS-98r R2-M1 fail (withdraw restores a clash): withdrawing r2a v2 would bring back its open-ended PE row over r2b's from 1 March: refused (409), nothing restored, one PE row current on 1 June", relA.status < 300 && a2.status < 300 && b1.status < 300 && wd.status === 409 && /clash with another file approved since/.test(words(wd)) && sql(`select status from library_change where id='${v2}'`) === "APPROVED" && peOn("2026-06-01") === 600, [relA.status, a2.status, b1.status, wd.status, words(wd)]);
+    wd = await call("POST", `/library/changes/${b}/withdraw`, { note: "Test: r2b out first (CS-98r R2)." });
+    const wd2 = await call("POST", `/library/changes/${v2}/withdraw`, { note: "Test: v2 was wrong (CS-98r R2)." });
+    await draft();
+    ok("CS-98r R2-M1 pass (withdraw restores): with r2b withdrawn first, withdrawing r2a v2 brings back its open-ended 500", wd.status < 300 && wd2.status < 300 && peOn("2026-06-01") === 500, [wd.status, wd2.status, words(wd2)]);
+    const yt = (key: string, cents: number) => ({ key, label: `CS-98r ${key}`, wage_thresholds: [{ applies_to: [WP], effective_from: "2026-01-01", region: "YT", hourly_cents: cents, currency: "CAD", source_ref: "Sample" }] });
+    const ra = (await propose(yt("cs98r.race_a", 700))).body?.id, rb = (await propose(yt("cs98r.race_b", 800))).body?.id;
+    const both = await Promise.all([approve(ra), approve(rb)]);
+    const applied = Number(sql(`select count(*) from corp_rule_set where key in ('cs98r.race_a','cs98r.race_b')`));
+    ok("CS-98r R2-m1 fail/pass (approvals at the same moment): of two clashing files approved together, one applies (201) and the other is refused (409) and still waits", both.map((y) => y.status).sort().join(",") === "201,409" && applied === 1, [both.map((y) => [y.status, words(y)]), applied]);
+    for (const id of [ra, rb]) await call("POST", `/library/changes/${id}/withdraw`, { note: "Test: withdrawn (CS-98r R2)." });
+    // Reviewer R2-I-1: the release is the last door: two current rows for one rule written underneath every check (here by
+    // SQL) refuse the release, so no pinned case ever reads a release that ruleAt cannot answer.
+    const [relBefore] = latest(wp);
+    sql(`insert into corp_rule_wage_threshold (id, set_id, position, applies_to, effective_from, region, currency, sample) select gen_random_uuid(), set_id, 99, applies_to, effective_from, region, currency, true from corp_rule_wage_threshold w join corp_rule_set s on s.id = w.set_id where s.key = 'cs98r.r2a' limit 1`);
+    const clashRel = await release(wp);
+    ok("CS-98r R2-I-1 fail (release with two current rows): a release whose rules hold two current PE rows for wp.family on one day is refused (409 RULES_INVALID), nothing released", clashRel.status === 409 && /same rule/.test(words(clashRel)) && latest(wp)[0] === relBefore, [clashRel.status, words(clashRel)]);
+    sql(`delete from corp_rule_wage_threshold where position = 99 and set_id = (select id from corp_rule_set where key = 'cs98r.r2a')`);
+  }
+
   // DW4. ruleAt never reads a row outside its dates (BR-5).
   const dated: SnapRules[] = [{ key: "t", label: "t", sha256: "t", wage_thresholds: [{ applies_to: [WP], effective_from: "2026-01-01", effective_to: "2026-07-01", region: "ON", hourly_cents: 1, currency: "CAD", source_ref: "Sample" }, { applies_to: [WP], effective_from: "2026-07-01", region: "ON", hourly_cents: 2, currency: "CAD", source_ref: "Sample" }], prevailing_wages: [], advertising: [], restrictions: [], validity: [], reference_lists: [] }];
   ok("CS-98r DW4 pass (BR-5): on a day inside each row's dates, ruleAt gives that row (1 before 1 July, 2 from it)", onTario(dated, "2026-03-01") === 1 && onTario(dated, "2026-07-01") === 2);

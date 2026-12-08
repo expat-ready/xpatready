@@ -25,6 +25,9 @@ const problem = (status: number, title: string, detail: string, extra: Record<st
   new HttpException({ type: `https://expatready.local/problems/${title.toLowerCase().replace(/[^a-z]+/g, "-")}`, title, status, detail, ...extra }, status);
 const Body_ = z.strictObject({ rules: z.unknown(), reason: said("the reason (say why, 3 to 300 characters)", 300).pipe(z.string().min(3, "Say why (3 to 300 characters).")) });
 const lockKey = (key: string) => `${RULES_KIND}:${key}`;
+/** Breaker R2-M1, R2-m1: every write of any rule set (propose, approve, withdraw) first takes this one lock, so the
+ *  cross-file check (BR-5) always reads the other sets as they are; then the key's own lock, which a release takes. */
+const lockAll = (tx: Tx) => tx.$executeRawUnsafe(`select pg_advisory_xact_lock(hashtext($1))`, `${RULES_KIND}:*`);
 /** The file's content hash (canonical JSON), the same however its keys are ordered. */
 export const rulesSha = (f: RuleFile) => sha256(canonical(f as never));
 const words = (f: RuleFile) => { const n = rowCounts(f); return `${f.label}: ${f.wage_thresholds.length} wage thresholds, ${f.prevailing_wages.length} prevailing wages, ${f.advertising.length} advertising rules, ${f.restrictions.length} restrictions, ${f.validity.length} validity rules, ${f.reference_lists.length} list entries (${n.sample ? `${n.sample} of ${n.rows} rows Sample` : "every row cited or none published"}); for ${combinationsOf(f).join(", ")}`; };
@@ -83,6 +86,7 @@ export class CorporateRules implements OnModuleInit {
     if (issues.length) throw problem(400, "The rule file cannot be imported", `${issues[0]}${issues.length > 1 ? ` (and ${issues.length - 1} more)` : ""}. Nothing was proposed.`, { code: issues.some((x) => /neither a source_ref/.test(x)) ? "RULES_UNCITED" : "RULES_INVALID", problems: issues.slice(0, 20) });
     const workspaceId = await this.ws.id(), sha = rulesSha(f), combos = combinationsOf(f);
     const c = await this.db.$transaction(async (tx) => {
+      await lockAll(tx);
       await tx.$executeRawUnsafe(`select pg_advisory_xact_lock(hashtext($1))`, lockKey(f.key));
       const found = await liveCombinations(tx, workspaceId, combos);
       const missing = combos.filter((k) => !found.some((x) => x.combinationKey === k));
@@ -123,6 +127,7 @@ export class CorporateRules implements OnModuleInit {
   private async apply(actor: Actor, seen: LibraryChange) {
     const f = await asBypass(CORPORATE_RULES_APPLY, () => this.db.$transaction(async (tx) => {
       await touchPlatform(tx);   // the use's one firm-less platform.bypass line (no firm's rows)
+      await lockAll(tx);
       await tx.$executeRawUnsafe(`select pg_advisory_xact_lock(hashtext($1))`, lockKey(seen.key));
       const c = await tx.libraryChange.findUnique({ where: { id: seen.id } });
       if (c?.status !== "APPROVED") return null;
@@ -142,12 +147,16 @@ export async function withdrawApprovedCorporateRules(db: Db, actor: Actor, c: Li
   const m = c.matches as { rules?: RuleFile; sha256?: string; before_sha256?: string | null; before?: RuleFile | null };
   await asBypass(CORPORATE_RULES_APPLY, () => db.$transaction(async (tx) => {
     await touchPlatform(tx);
+    await lockAll(tx);
     await tx.$executeRawUnsafe(`select pg_advisory_xact_lock(hashtext($1))`, lockKey(c.key));
     const now = await tx.libraryChange.findUnique({ where: { id: c.id } });
     if (now?.status !== "APPROVED") throw problem(409, "Already decided", `This import is already ${String(now?.status ?? "gone").toLowerCase()}. Refresh to see it.`);
     if ((await readRules(tx, c.key))?.importSha256 !== m.sha256) throw problem(409, "Changed since", "These rules changed in the library after this import was approved, so nothing was withdrawn. Refresh to see it.");
     for (const k of await liveCombinations(tx, c.workspaceId, m.rules ? combinationsOf(m.rules) : [])) if (await carried(tx, k.id, c.key, m.sha256 ?? "")) throw problem(409, "Already released", `${k.combinationKey}'s release already carries these rules, so they are not withdrawn; import a corrected file.`);
     if (m.before_sha256 && !m.before) throw problem(409, "Cannot restore", "The rules this import replaced were not recorded with it, so nothing was withdrawn.");
+    // Breaker R2-M1: the rules that come back must not clash with a file approved since (BR-5 across files).
+    const clash = m.before ? await otherSetProblems(tx, m.before) : [];
+    if (clash.length) throw problem(409, "Cannot restore", `The rules this import replaced would clash with another file approved since: ${clash[0]}. Nothing was withdrawn; withdraw or replace that file first, or import a corrected file.`, { code: "RULES_INVALID", problems: clash.slice(0, 20) });
     if (m.before && m.before_sha256) await writeRules(tx, m.before, m.before_sha256, actor.id);
     else await tx.corpRuleSet.deleteMany({ where: { key: c.key } });
     const done = await tx.libraryChange.updateMany({ where: { id: c.id, status: "APPROVED" }, data: { status: "WITHDRAWN", decisionNote: `Withdrawn by ${actor.name}: ${why}`.slice(0, 300) } });
@@ -165,6 +174,11 @@ export async function rulesUnchanged(tx: Tx, snapshots: { corporate_rules?: Snap
     await tx.$executeRawUnsafe(`select pg_advisory_xact_lock(hashtext($1))`, lockKey(key));
     const stored = (await tx.corpRuleSet.findUnique({ where: { key }, select: { importSha256: true } }))?.importSha256;
     if (seen.get(key)!.size !== 1 || !seen.get(key)!.has(stored ?? "")) throw problem(409, "Release refused", `Release refused: the corporate rules "${key}" changed while "${label}" was being released, so nothing was released. Review the change, submit it again, then release.`, { code: "RULES_CHANGED" });
+  }
+  // Reviewer R2-I-1: the last door. Two current rows for one rule across a snapshot's sets are never released (BR-5).
+  for (const s of snapshots) for (const r of s.corporate_rules ?? []) {
+    const clash = [...ruleProblems(r).filter((x) => /same rule/.test(x)), ...crossSetProblems(r, (s.corporate_rules ?? []).filter((o) => o.key !== r.key))];
+    if (clash.length) throw problem(409, "Release refused", `Release refused: "${label}" would carry two current rows for one rule: ${clash[0]}. Withdraw or correct one of the rule files, then release.`, { code: "RULES_INVALID", problems: clash.slice(0, 20) });
   }
 }
 
