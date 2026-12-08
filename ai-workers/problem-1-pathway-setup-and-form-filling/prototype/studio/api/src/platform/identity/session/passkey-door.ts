@@ -75,8 +75,16 @@ export const PASSKEY_DECOY_KEY = Symbol("PASSKEY_DECOY_KEY");
 const OWNER = { firmId: "00000000-0000-0000-0000-000000000000", purpose: "passkey-attempt" } as const;
 /** Cognito's Session (up to 2,048) with the username, staff id, expiry and nonce, sealed: under 3,400 as the password door's. */
 const ATTEMPT_MAX = 3400;
-/** A browser's credential JSON is a few kilobytes; the JSON body limit (256 KB) bounds it, its fields are the port's to check. */
-const Credential = z.record(z.string().max(64), z.unknown());
+/** A browser's credential JSON is a few kilobytes; the JSON body limit (256 KB) bounds it, its signature is the port's to
+ *  check. J-10 W2 (R1.5): its shape (W3C PublicKeyCredential JSON: type "public-key", id and rawId text, response an
+ *  object) is checked here, so a wrong value is a field error naming `credential` (422) before the provider is asked, never
+ *  the provider's 409 "Start again". One check, one plain sentence for every wrong value (not an object, a list, a key over
+ *  64 characters, a missing part), never zod's "record" words (breaker, round 1). */
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isPasskeyShape = (c: unknown): c is Record<string, unknown> => isObject(c) && Object.keys(c).every((k) => k.length <= 64)
+  && c.type === "public-key" && typeof c.id === "string" && typeof c.rawId === "string" && isObject(c.response);
+const CREDENTIAL_WORDS = "This must be the passkey your browser made.";
+const Credential = z.custom<Record<string, unknown>>(isPasskeyShape, { message: CREDENTIAL_WORDS });
 export const PasskeyStartInput = strict({ email: z.string().max(320) });
 export const PasskeyFinishInput = strict({ attempt: z.string().max(ATTEMPT_MAX), credential: Credential });
 export const PasskeyAddInput = strict({ credential: Credential });

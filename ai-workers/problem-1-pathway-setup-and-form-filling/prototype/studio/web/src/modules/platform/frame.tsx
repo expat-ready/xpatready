@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { ACCOUNT_SECTIONS, visibleSections } from "./account-sections";
 import { DEMO_MENU, WORK_MENU } from "./home/release-one-menu";   // BK-384: the Release 1 screens, in the left menu
 import { useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo group only where /api/demo is served
+import { useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1
 import { signOutStaff, staffApi, StaffApiError, useLocalSignIn, useMe, useRestoringSession, useSessionEnd, useStaffToken } from "./session";
 import { PasswordSignIn } from "./password-sign-in";
 import { SignedInElsewhere } from "./signed-in-elsewhere";
@@ -34,6 +35,7 @@ export function SignInCard({ failed, focus, embedded, again }: { failed?: string
   /** PF-4br part 2: the session ended with 401 SIGN_IN_AGAIN (unused for 28 days, or ended elsewhere): "Please sign in again". */ again?: boolean;
   /** CS-C1s: inside a page's panel (the case page's Decision and closing): an h3 heading and no card frame, the same words. */ embedded?: boolean }) {
   const signIn = useLocalSignIn();
+  const demoChrome = useDemoChrome();
   const qc = useQueryClient();
   const [firmKey, setFirmKey] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -54,7 +56,8 @@ export function SignInCard({ failed, focus, embedded, again }: { failed?: string
       {again && !failed ? <Notice tone="warn" title="Please sign in again" className="mt-3"><span data-sign-in-again>Your sign-in here has ended. Sign in with your password and code to carry on.</span></Notice> : null}
       {failed ? <Notice tone="danger" title="Not signed in" className="mt-3"><span data-sign-in-card-failed>{failed}</span></Notice> : null}
       <div className="mt-4"><PasswordSignIn headingLevel={embedded ? 4 : 2} onSignedIn={() => qc.invalidateQueries({ queryKey: ["fo"] })} /></div>
-      <div className="mt-6 border-t border-border pt-4" data-stand-in-sign-in>
+      {/* IR-1 widened: the stand-in only on a local copy (its server refuses it anywhere else), never while recording. */}
+      {demoChrome ? <div className="mt-6 border-t border-border pt-4" data-stand-in-sign-in>
       {embedded ? <h4 className="text-sm font-semibold">Local stand-in (Sample data only)</h4> : <h2 className="text-sm font-semibold">Local stand-in (Sample data only)</h2>}
       <p className="mt-1 text-xs text-text-muted">For the local demo: signs in by firm key and email, with no password. Servers with real sign-in refuse it.</p>
       <form className="mt-3 flex flex-col gap-3" onSubmit={send}>
@@ -63,7 +66,7 @@ export function SignInCard({ failed, focus, embedded, again }: { failed?: string
         {error ? <Notice tone="danger" title="Not signed in">{error}</Notice> : null}
         <Button type="submit" variant="secondary" busy={busy} className="self-start">Sign in</Button>
       </form>
-      </div>
+      </div> : null}
     </section>
   );
 }
@@ -82,7 +85,8 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   const head = (t: string) => <p className="px-3 pb-2 text-xs font-medium text-text-muted">{t}</p>;
   const demoBox = "rounded-lg border border-dashed border-border";
   // DEMO-MENU: off a local copy /api/demo is a 404 and the Sample firm's pages are not there: no Demo group.
-  const demoOn = useDemoOn();
+  const local = useDemoOn(), recording = useRecording();
+  const demoOn = local && !recording;   // IR-1: and never while recording
   // Below 768 px the side column is hidden (as every area's menu): the same entries show as rows above the page, each named.
   // PF-19ms (Lead 46 on #5621): each row is one line that scrolls sideways inside itself (the page never does), so the menu
   // stays three lines however many entries a role sees and the page's heading shows on the first screen; wrapped rows had
