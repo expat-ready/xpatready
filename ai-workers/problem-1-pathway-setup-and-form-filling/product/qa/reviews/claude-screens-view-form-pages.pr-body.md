@@ -57,6 +57,20 @@ Files: `product/screens/B170d-1/review.md`, `journey-test-reviewer-2026-12-08.md
 * **Breaker minor 6, a full engine run per page:** not changed: about 2 s a page, within B170d's aim of 3 s; a cache would hold 0.3 to 1.7 MB per page per copy in the server's memory. Question for the tech lead below.
 * Reviewer's questions: (a) view runs strict with no known defects, so a form whose record names one (IMM 1295's BK-25 defect is reached only after a complete Validate, which view never runs) is refused rather than drawn past skipped script: fail closed, as intended; (b) process limit: now in this PR; (c) the Acrobat side-by-side stays with B170d.
 
+## Review round 2 (on 7c9169eb4b): reviewer Block (3 Important, 2 Nit), breaker not ready (1 Major, 4 Minor); each answered
+Fixed in the next commit (named in the fresh reviewer's line):
+* **Reviewer Important 6, a slot lost if the temporary folder cannot be made:** fixed. The slots are their own small file, `api/src/form-view-slots.ts`; `withViewSlot(signal, work)` gives the slot back however the work ends, and the folder is made inside the work. Test (pure): work that throws three times leaves 0 slots in use.
+* **Reviewer Important 7, the abort claim untested:** fixed. Pure test: a request that goes away while it waits leaves the line, the others draw, every slot comes back. Server test: 6 requests (2 drawing, 4 waiting) go away at 0.6 s; the next page draws in under 4 s (without the abort it waits about 6 s behind them). Engine processes are logged as a note (2 while open, 0 after; a CI runner may run other copies' engines, so it is not asserted).
+* **Reviewer Important 8 = breaker R2-1 Major, busy or failed page while paging is a dead end:** fixed. The page on screen and the bar stay; "Page N could not be drawn" with the reason and "Try again" shows above it; Next or Previous to that page asks again; the focus stays on the button pressed. Browser test: every slot and the line taken, Next → the failure with Try again, page 1 and the bar still there, focus on Next; Try again by keyboard → page 2 drawn.
+* **Review question, a shown barcode is a placeholder:** fixed. The child reports every undrawn part; `pageOf` (pure) draws a page whose only undrawn parts are barcodes (grey, "Adobe draws the barcodes") and refuses a form with any other undrawn part. Tests (pure). A real Adobe-validated copy is not in this lane (Mac, B170d).
+* **Reviewer nit 9, an end button looks live:** fixed: the secondary buttons take the default button's aria-disabled grey.
+* **Reviewer nit 10 = breaker R2-2, a request gone during the copy lookup still drew:** fixed: the close listener is added before the first wait; a request gone by then returns without a slot.
+* **Breaker R2-3, Close mid-draw does not cancel:** fixed: the page request carries React Query's abort signal (cancelled when the panel goes), and the server stops the engine process.
+* **Breaker R2-4 = reviewer 6:** fixed (above).
+* **Breaker R2-5, the next page opens where the last was scrolled:** fixed: each page opens at its top. Browser test.
+* Check after the fixes: **55 passed, 0 failed, twice in a row**; B170c 44/0; tsc (web, api) clean; ESLint clean. Page 1 was shown in 3.0 and 3.5 s on these two runs, measured right after the burst and abort tests on the same copy (1.9 to 2.4 s before them): B170d's aim of 3 s is logged, not asserted.
+* Mutation (switch off): run on f26d762f1d (above); the switch-off path (`xfaOn` first in both routes, `useViewFormOn`) is unchanged since.
+
 ## Notes for the reviewer
 * Two routes, not one: `GET /api/runtime/form-view` only says whether the switch is on (asked once per page load, as the Demo menu asks `/api/demo/status`), so with the switch off the screen shows nothing new without running the engine.
 * axe runs in legacy mode on the panel: axe's default mode opens a second tab to collect frame results and the sandboxed frame (no script) cannot take axe's script; the frame element itself (its title) is checked. The frame's document is the government form as drawn, not our UI.
@@ -65,7 +79,7 @@ Files: `product/screens/B170d-1/review.md`, `journey-test-reviewer-2026-12-08.md
 
 Questions for the tech lead: (1) a page cache for View form (memory against about 2 s a page) is a later row if you want one; my recommendation: not now, 2 s is within the aim. (2) The Acrobat side-by-side (B170d's own Done when) needs the Mac.
 
-Docs read: @tanstack/react-query@5.101.1 `placeholderData: keepPreviousData` and `isPlaceholderData` (used as in `web/src/modules/platform/audit/activity-log-page.tsx`; @tanstack/query-core type definitions in node_modules, `build/modern/_tsup-dts-rollup.d.ts`). Docs read: none for the engine (no new library API; the engine's `render-html.mjs`, `renderTreeSchema` and `createFormRuntime` are read from the repo's own source, `packages/xfa-engine` at a0119727).
+Docs read: @tanstack/react-query@5.101.1 `placeholderData: keepPreviousData`, `isPlaceholderData`, the queryFn's `signal` and `getQueryData` (used as in `web/src/modules/platform/audit/activity-log-page.tsx`; @tanstack/query-core type definitions in node_modules, `build/modern/_tsup-dts-rollup.d.ts`). Docs read: none for the engine (no new library API; the engine's `render-html.mjs`, `renderTreeSchema` and `createFormRuntime` are read from the repo's own source, `packages/xfa-engine` at a0119727).
 Breaker: yes (new screen part).
 Cost: US$0 (no model call; live AI off; no priced button).
 On the demo: a case › Prepare application › a generated IMM 5257 copy › View form.

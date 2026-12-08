@@ -202,6 +202,8 @@ function runChild<T>(request: string, limit: number, maxBytes: number, read: (ra
 export type XfaPage = { status: "page"; page: number; pages: number; widthPt: number; heightPt: number; html: string } | { status: "no_page"; page: number; pages: number } | XfaUnavailable;
 type XfaUnavailable = Extract<XfaAnswer, { status: "not_available" }>;
 const unavailable = (code: string, reason: string): XfaUnavailable => ({ status: "not_available", code, reason });
+/** The placeholder reason of a shown barcode (packages/xfa-engine/src/layout/graphics/box-graphics.ts): Adobe draws it. */
+export const DRAWN_BY_ADOBE = "barcode";
 /** A page is 0.3 to 1.7 MB of HTML (analysis §4.1 row d: page 1 carries the form's fonts and images). */
 const MAX_PAGE_BYTES = 12 << 20;
 
@@ -213,6 +215,12 @@ export function pageOf(raw: unknown): XfaPage {
   // Review Important 2: the page's size in points, so the screen sizes its frame to the whole page (scrolled by keyboard).
   const size = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v < 20_000 ? v : null);
   const widthPt = size(r.widthPt), heightPt = size(r.heightPt);
+  // Break Blocker 1, review round 2 (question): every part of the form the engine could not lay out (its placeholders, on
+  // any page). A shown barcode is one by design (the engine does not draw barcodes; Adobe does): drawn grey. Any other
+  // part refuses the whole form, so a page with parts missing is never shown. A list that does not read is no page.
+  if (r.kind === "page" && r.notDrawn !== undefined && !(Array.isArray(r.notDrawn) && r.notDrawn.every((x) => typeof x === "string"))) return unavailable("BAD_ANSWER", "the engine's answer could not be read");
+  const missing = r.kind === "page" && Array.isArray(r.notDrawn) ? (r.notDrawn as string[]).filter((x) => x !== DRAWN_BY_ADOBE) : [];
+  if (missing.length) return unavailable("NOT_DRAWN", `the engine cannot draw part of this form yet (${missing.slice(0, 3).join(", ")}), so no page is shown rather than a page with parts missing`);
   if (r.kind === "page") return page !== null && pages !== null && page >= 1 && page <= pages && widthPt !== null && heightPt !== null && typeof r.html === "string" && r.html.length > 0 ? { status: "page", page, pages, widthPt, heightPt, html: r.html } : unavailable("BAD_ANSWER", "the engine's answer could not be read");
   if (r.kind === "no_page") return page !== null && pages !== null ? { status: "no_page", page, pages } : unavailable("BAD_ANSWER", "the engine's answer could not be read");
   // Every other kind (refused, no_engine, …) is the check's own wording: one place says why.

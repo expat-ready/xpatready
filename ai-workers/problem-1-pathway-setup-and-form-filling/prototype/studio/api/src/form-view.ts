@@ -17,30 +17,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { viewXfaPage, xfaOn, type XfaPage } from "../../engine/xfa/index.ts";
 import { actorOf, CaseRead, fail } from "./core.ts";
+import { withViewSlot, ViewBusy } from "./form-view-slots.ts";
 import { CaseForms } from "./fill-case.ts";
 
 type H = string | undefined;
-/** Break Major 2: each drawing is an engine process of about 300 MB for about 2 s. At most VIEW_RUNNING draw at once
- *  across the server; up to VIEW_WAITING more wait their turn; any more are refused with why (503), never queued without
- *  end. A slot passes straight to the next one waiting, so the count never goes over. A request that goes away while it
- *  waits leaves the line; while it draws, its engine process is stopped (viewXfaPage's signal). */
-export const VIEW_RUNNING = 2, VIEW_WAITING = 6;
-let running = 0;
-const line: { go: () => void; signal: AbortSignal }[] = [];
-async function slot(signal: AbortSignal): Promise<() => void> {
-  if (running < VIEW_RUNNING) running++;
-  else {
-    if (line.length >= VIEW_WAITING) fail(`View form is busy: ${VIEW_RUNNING} pages are being drawn and ${line.length} wait their turn. Try again in a moment.`, HttpStatus.SERVICE_UNAVAILABLE);
-    await new Promise<void>((go, stop) => {
-      const me = { go, signal };
-      line.push(me);
-      signal.addEventListener("abort", () => { const i = line.indexOf(me); if (i >= 0) { line.splice(i, 1); stop(new Error("cancelled")); } }, { once: true });
-    });
-  }
-  let freed = false;
-  return () => { if (freed) return; freed = true; const next = line.shift(); if (next) next.go(); else running--; };
-}
-
 /** The highest page number asked for (the engine's own limit is far above any form's page count). */
 const MAX_PAGE = 999;
 
@@ -65,16 +45,27 @@ export class FormViewController {
   @Get("form-copies/:id/view") async view(@Headers("x-actor") a: H, @Param("id") id: string, @Query() q: unknown, @Res({ passthrough: true }) res: Response): Promise<XfaPage> {
     if (!xfaOn("viewForm")) fail("View form is off.", HttpStatus.NOT_FOUND);
     const page = pageNumber(q);
-    const { bytes } = await this.f.file(actorOf(a), id, {});
+    // Review round 2 nit 10: listen for the request going away before the first wait, so a request that leaves while its
+    // copy is read never takes a slot.
     const gone = new AbortController();
     res.on("close", () => { if (!res.writableFinished) gone.abort(); });
-    let free: () => void;
-    try { free = await slot(gone.signal); } catch (e) { if (gone.signal.aborted) return { status: "not_available", code: "ABORTED", reason: "the request was cancelled" }; throw e; }
-    const dir = mkdtempSync(join(tmpdir(), "xr-view-"));
+    const cancelled: XfaPage = { status: "not_available", code: "ABORTED", reason: "the request was cancelled" };
+    const { bytes } = await this.f.file(actorOf(a), id, {});
+    if (gone.signal.aborted) return cancelled;
     try {
-      const file = join(dir, "copy.pdf");
-      writeFileSync(file, bytes);
-      return await viewXfaPage(file, page, { signal: gone.signal });
-    } finally { free(); rmSync(dir, { recursive: true, force: true }); }
+      // Review round 2 Important 6: the folder is made inside the work the slot wraps, so the slot comes back on every path.
+      return await withViewSlot(gone.signal, async () => {
+        const dir = mkdtempSync(join(tmpdir(), "xr-view-"));
+        try {
+          const file = join(dir, "copy.pdf");
+          writeFileSync(file, bytes);
+          return await viewXfaPage(file, page, { signal: gone.signal });
+        } finally { rmSync(dir, { recursive: true, force: true }); }
+      });
+    } catch (e) {
+      if (e instanceof ViewBusy) fail(e.message, HttpStatus.SERVICE_UNAVAILABLE);
+      if (gone.signal.aborted) return cancelled;
+      throw e;
+    }
   }
 }

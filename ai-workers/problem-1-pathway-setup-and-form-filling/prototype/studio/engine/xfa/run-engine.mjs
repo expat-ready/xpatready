@@ -76,16 +76,15 @@ try {
   const tree = view === null ? runtime.layout() : X.renderTreeSchema.parse(runtime.layout());
   const pages = tree.pages.length;
   let answer;
-  // Break Blocker 1: a part the engine could not lay out is drawn as a placeholder (an empty box with the feature's name):
-  // a form with one anywhere is never shown partly drawn (it would read as an empty copy); it is refused with the reason.
+  // Break Blocker 1: a part the engine could not lay out is drawn as a placeholder (an empty box with the feature's name).
+  // Every placeholder of the whole form goes with the page; ./index.ts (pageOf) decides: a shown barcode (reason
+  // "barcode") is drawn grey, any other part refuses the whole form (never a page with parts missing).
   const notDrawn = view === null ? [] : [...new Set(tree.pages.flatMap((pg) => pg.items.filter((it) => it.kind === 'placeholder').map((it) => it.reason)))];
-  if (view !== null && notDrawn.length) {
-    answer = { kind: 'refused', code: 'NOT_DRAWN', message: `it cannot draw part of this form yet (${notDrawn.slice(0, 3).join(', ')}), so no page is shown rather than a page with parts missing` };
-  } else if (view !== null) {
+  if (view !== null) {
     if (view < 1 || view > pages) answer = { kind: 'no_page', page: view, pages };
     else {
       const W = await import(pathToFileURL(join(request.engine, 'scripts', 'lib', 'render-html.mjs')).href);
-      answer = { kind: 'page', page: view, pages, widthPt: tree.pages[view - 1].widthPt, heightPt: tree.pages[view - 1].heightPt, html: forViewing(W.renderPageHtml(tree, view - 1, { dashArrayOf: X.dashArrayOf })) };
+      answer = { kind: 'page', page: view, pages, notDrawn, widthPt: tree.pages[view - 1].widthPt, heightPt: tree.pages[view - 1].heightPt, html: forViewing(W.renderPageHtml(tree, view - 1, { dashArrayOf: X.dashArrayOf })) };
     }
   } else if (!descriptor) {
     answer = { kind: 'reads', pages };

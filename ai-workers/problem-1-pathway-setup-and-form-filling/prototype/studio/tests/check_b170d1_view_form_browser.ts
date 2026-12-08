@@ -24,13 +24,15 @@
 //   zsh studio/tools/isolated.sh scr_b170d1 4519 start && tsx studio/tests/check_b170d1_view_form_browser.ts 4519 xr_studio_scr_b170d1
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { request } from "node:http";
 import { join } from "node:path";
 import { chromium, type Frame, type Page } from "playwright";
 import { CLIENT, PORT, agent, answer, call, confirmAll, copyBytes, fillEverything, firms, generateCopy, needVisitorVisa, openCase, yearsAgo } from "../acceptance/lib/m3.ts";
 import { engineDirectory, pageOf } from "../engine/xfa/index.ts";
+import { VIEW_RUNNING, VIEW_WAITING, ViewBusy, viewSlots, withViewSlot } from "../api/src/form-view-slots.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`;
@@ -49,6 +51,32 @@ ok("fail: an unknown answer is not available", pageOf({ kind: "complete", pages:
 
 // The server's engine process reads packages/xfa-engine/dist on each request: built here when this copy has none (as
 // check_b170c_xfa_adapter.ts and the engine's own CI job do).
+// Review round 2 (question): a shown barcode is a placeholder by design (Adobe draws it): drawn grey; any other part the
+// engine cannot lay out refuses the whole form.
+const pg = { kind: "page", page: 1, pages: 5, widthPt: 612, heightPt: 792, html: "x" };
+ok("pass: a page whose only undrawn parts are barcodes is drawn (Adobe draws the barcodes)", pageOf({ ...pg, notDrawn: ["barcode"] }).status === "page" && pageOf({ ...pg, notDrawn: [] }).status === "page");
+ok("fail: any other undrawn part refuses the whole form with what it is, never a page with parts missing", (() => { const a = pageOf({ ...pg, notDrawn: ["barcode", 'layout="lr-tb"'] }); return a.status === "not_available" && a.code === "NOT_DRAWN" && a.reason.includes('layout="lr-tb"') && !a.reason.includes("barcode"); })());
+ok("fail: an undrawn-parts list that does not read is not available", pageOf({ ...pg, notDrawn: "barcode" }).status === "not_available" && pageOf({ ...pg, notDrawn: [3] }).status === "not_available");
+
+// Review round 2 Important 6 and 7 (pure): the drawing slots. Work that throws gives its slot back; 2 draw and 6 wait,
+// the next is refused as busy; a request that goes away while it waits leaves the line and never holds a slot.
+{
+  const none = new AbortController().signal;
+  for (let i = 0; i < 3; i++) await withViewSlot(none, async () => { throw new Error("no temporary folder"); }).catch(() => null);
+  ok("fail: work that throws (a temporary folder that cannot be made) gives its slot back, every time", viewSlots().running === 0 && viewSlots().waiting === 0, viewSlots());
+  let release!: () => void; const hold = new Promise<void>((r) => { release = r; });
+  const leaving = new AbortController();
+  const started = Array.from({ length: 8 }, (_, i) => withViewSlot(i === 5 ? leaving.signal : none, () => hold).then(() => "drawn", (e) => (e instanceof ViewBusy ? "busy" : "left")));
+  await new Promise((r) => setTimeout(r, 10));
+  const full = viewSlots();
+  const ninth = await withViewSlot(none, async () => "drawn").catch((e) => (e instanceof ViewBusy ? e.message : "other"));
+  leaving.abort(); await new Promise((r) => setTimeout(r, 10));
+  const afterLeave = viewSlots();
+  release(); const ends = await Promise.all(started); await new Promise((r) => setTimeout(r, 10));
+  ok("pass: 2 draw and 6 wait; the next is refused as busy, in words", full.running === VIEW_RUNNING && full.waiting === VIEW_WAITING && /^View form is busy: 2 pages are being drawn and 6 wait their turn/.test(String(ninth)), { full, ninth });
+  ok("fail: a request that goes away while it waits leaves the line; every slot comes back at the end", afterLeave.waiting === 5 && ends.filter((x) => x === "left").length === 1 && ends.filter((x) => x === "drawn").length === 7 && viewSlots().running === 0 && viewSlots().waiting === 0, { afterLeave, ends, now: viewSlots() });
+}
+
 const ENGINE = engineDirectory();
 if (!OFF && !existsSync(join(ENGINE, "dist", "index.js"))) {
   console.log("NOTE  B170d-1: building packages/xfa-engine (npm ci --legacy-peer-deps, npm run build)");
@@ -119,6 +147,21 @@ if (OFF) {
   ok("fail: 12 pages asked at once: 8 drawn (2 at a time, 6 waiting), 4 refused as busy, in words; nothing else", drawn === 8 && busy === 4, burst.map((x) => `${x.status} ${x.body?.status ?? x.body?.detail ?? ""}`.slice(0, 80)));
   const after = await call("GET", `/runtime/form-copies/${read}/view?page=1`, undefined, officer);
   ok("pass: after the burst, a page draws again (every slot was given back)", after.status === 200 && after.body?.status === "page", after.status);
+  // Review round 2 Important 7: requests that go away (2 drawing, 4 waiting) stop their engine processes and leave the
+  // line: no engine process or temporary folder is left, and the next page draws at once.
+  // Without the abort, the 2 drawing and 4 waiting would hold the line about 6 s more and the next page would wait behind
+  // them; with it, the next page draws at once (a draw takes about 2 s). Engine processes are counted as a note only (a CI
+  // runner may run other copies' engines at the same time); temporary folders likewise.
+  const engines = () => { try { return execFileSync("pgrep", ["-fc", "engine/xfa/run-engine.mjs"], { encoding: "utf8" }).trim(); } catch { return "0"; } };
+  const folders = () => readdirSync(tmpdir()).filter((n) => n.startsWith("xr-view-")).length;
+  const aborts = Array.from({ length: 6 }, () => new AbortController());
+  const gone = aborts.map((ac) => fetch(`${BASE}/api/runtime/form-copies/${read}/view?page=3`, { headers: { "x-actor": officer }, signal: ac.signal }).then(() => "answered", () => "went away"));
+  await new Promise((r) => setTimeout(r, 600));
+  const midway = engines();
+  aborts.forEach((ac) => ac.abort()); const ends = await Promise.all(gone); await new Promise((r) => setTimeout(r, 300));
+  const t = Date.now(), next = await call("GET", `/runtime/form-copies/${read}/view?page=4`, undefined, officer), nextMs = Date.now() - t;
+  console.log(`NOTE  B170d-1: engine processes while 6 requests were open: ${midway}; after they went away: ${engines()}; xr-view folders now: ${folders()}`);
+  ok("fail: 6 requests that go away (2 drawing, 4 waiting) free the line at once: the next page draws in under 4 s, not behind them", ends.every((x) => x === "went away") && next.status === 200 && next.body?.status === "page" && nextMs < 4_000, { ends, next: next.status, nextMs });
 }
 
 // ---- by screens, keyboard only ----
@@ -184,9 +227,27 @@ ok("pass: Tab after Close reaches the drawn page, and Page Down and End scroll i
 const frameBox = await panel.locator("[data-view-frame]").boundingBox();
 ok("pass: the frame is the page's whole size (816 x 1056 px for a Letter page), so nothing is cut inside it", !!frameBox && Math.abs(frameBox.width - 816) <= 2 && Math.abs(frameBox.height - 1056) <= 2, frameBox);
 
+// Review round 2 Important 8: a page that cannot be drawn while paging (here: busy, every slot and the line taken by
+// other requests) keeps the page on screen and the bar, says why with "Try again", and keeps the focus; then it draws.
+const nextB = panel.locator("[data-view-next]"), prevB = panel.locator("[data-view-prev]");
+const others = Array.from({ length: VIEW_RUNNING + VIEW_WAITING }, () => call("GET", `/runtime/form-copies/${read}/view?page=1`, undefined, officer));
+await new Promise((r) => setTimeout(r, 300));
+await nextB.focus(); await p.keyboard.press("Enter");
+const failedBox = panel.locator("[data-view-failed]");
+await failedBox.waitFor({ timeout: 20_000 });
+const failedText = await failedBox.innerText();
+ok("fail: busy while paging: the page on screen and the bar stay, the reason shows with Try again, the focus stays on Next", /Page 2 could not be drawn/.test(failedText) && /View form is busy/.test(failedText) && (await panel.locator("[data-view-frame]").count()) === 1 && (await panel.locator("[data-view-page]").innerText()).trim() === "Page 1 of 5" && (await prevB.count()) === 1 && (await panel.locator("[data-view-retry]").count()) === 1 && await nextB.evaluate((el) => document.activeElement === el), failedText);
+await Promise.all(others);
+await panel.locator("[data-view-retry]").focus(); await p.keyboard.press("Enter");
+await p.waitForFunction(() => document.querySelector("[data-view-page]")?.textContent?.trim() === "Page 2 of 5" && !document.querySelector("[data-view-failed]") && !document.querySelector("[data-view-loading]"), null, { timeout: 30_000 });
+ok("pass: Try again (by keyboard) draws the page once the line is free", (await panel.locator("[data-view-frame]").count()) === 1);
+const scrolled = await panel.locator("[data-view-scroll]").evaluate((el) => { el.scrollTop = 300; return el.scrollTop; });
+await prevB.focus(); await p.keyboard.press("Enter");
+await p.waitForFunction(() => document.querySelector("[data-view-page]")?.textContent?.trim() === "Page 1 of 5" && !document.querySelector("[data-view-loading]"), null, { timeout: 30_000 });
+ok("pass: each page opens at its top (breaker round 2)", scrolled > 0 && (await panel.locator("[data-view-scroll]").evaluate((el) => el.scrollTop)) === 0, scrolled);
+
 // Next and Previous by keyboard. Review Important 1: Next is focused once and Enter pressed again and again: the focus
 // stays on Next while each page is drawn, and at the last page Next says so and does nothing.
-const nextB = panel.locator("[data-view-next]");
 await nextB.focus();
 let found = 0, kept = true;
 for (let n = 2; n <= 5; n++) {
@@ -198,7 +259,6 @@ for (let n = 2; n <= 5; n++) {
 ok("pass: Next pages through the copy by keyboard, the focus staying on Next, and a later page shows the case's passport number (a fact)", found >= 2 && kept, { found, kept });
 await p.keyboard.press("Enter"); await p.waitForTimeout(500);
 ok("fail: Next on the last page says so and does nothing; the focus stays on it", (await panel.locator("[data-view-page]").innerText()).trim() === "Page 5 of 5" && (await nextB.getAttribute("aria-disabled")) === "true" && /last page/.test((await nextB.getAttribute("aria-label")) ?? "") && await nextB.evaluate((el) => document.activeElement === el));
-const prevB = panel.locator("[data-view-prev]");
 await prevB.focus(); await p.keyboard.press("Enter");
 await p.waitForFunction(() => document.querySelector("[data-view-page]")?.textContent?.trim() === "Page 4 of 5" && !document.querySelector("[data-view-loading]"), null, { timeout: 30_000 });
 ok("pass: Previous goes back one page, the focus staying on Previous", (await panel.locator("[data-view-page]").innerText()).trim() === "Page 4 of 5" && await prevB.evaluate((el) => document.activeElement === el));
