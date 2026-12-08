@@ -38,6 +38,7 @@ import { HandOff, handedFrom } from "./hand-off"; // BK-4c
 import { clientCardState } from "./client-card"; // QA-427
 import { CaseOverview } from "./case-overview"; // IR-6
 import { CaseIndex, useJumpOnLoad } from "./case-index"; // IR-6
+import { LazySection, useOpenSections } from "./case-lazy"; // PL-1
 import { caseTitle, nearestDue, nextStepOf, urgentStep, peopleLine } from "./case-overview-rules"; // IR-6
 import { useStages } from "./stages"; // IR-6: the program name and the dates of the Overview
 import { useCaseDecisions } from "./case-decision"; // IR-6: a closed case's next step
@@ -416,6 +417,8 @@ function CasePage() {
   useJumpOnLoad(loaded, hash);
   // IR-6: the Overview's reads (each already read by a panel lower down: one request each).
   const stages = useStages(id!), decisions = useCaseDecisions(id!);
+  // PL-1 (G1): the Overview's reads first; the sections below load once these answered, or when opened (case-lazy.tsx).
+  const open = useOpenSections(!!view.data && !clientView.isLoading && !prep.isLoading && !rounds.isLoading && !stages.isLoading, hash);
   // Review m4: a client who pressed Back after a hand-off returns to their questionnaire with its hand back.
   if (!isOfficer(actor)) { const from = handedFrom(id!); return <Notice title="This page is for the case officer">As a client, open <Link className="text-text-link underline" to={`/cases/${id}/questionnaire${from ? `?from=${encodeURIComponent(from)}` : ""}`}>your Client questionnaire</Link>.</Notice>; }
   if (view.isLoading) return <div className="space-y-3"><Skeleton className="h-8 w-1/3" /><Skeleton className="h-24 w-full" /></div>;
@@ -484,37 +487,37 @@ function CasePage() {
         due={due} dueLoading={stages.isLoading} dueFailed={stages.isError} onDueRetry={() => void stages.refetch()}
         questionnaire={<span data-overview-questionnaire={cardState}>{QUESTIONNAIRE_WORDS[cardState] ?? ""}</span>} />
       <CaseIndex />
-      <ReleaseNotice caseId={c.id} />
+      {open ? <ReleaseNotice caseId={c.id} /> : null}
       {/* C6.13 (B135): people with their filings, Make principal, Remove filing and Add filing back. C6.19: a returning
           client's confirmed facts from an earlier case, re-confirmed before use. */}
       <div className="space-y-5" data-case-section="people">
-        <PeopleAndFilings caseId={c.id} people={c.people} canAdd={c.can_add ?? []} onAdd={setAdding} roleOf={roleOf} nameOf={nameOf} />
-        <EarlierFactsCard caseId={c.id} />
+        <LazySection open={open} label="People and filings"><PeopleAndFilings caseId={c.id} people={c.people} canAdd={c.can_add ?? []} onAdd={setAdding} roleOf={roleOf} nameOf={nameOf} />
+        <EarlierFactsCard caseId={c.id} /></LazySection>
       </div>
       <div id="documents" tabIndex={-1} className="space-y-5 outline-none" data-case-section="documents">
-        <DocumentsPanel caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} nameOf={nameOf} />
+        <LazySection open={open} label="Documents"><DocumentsPanel caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} nameOf={nameOf} />
         <ItemChannels caseId={c.id} />
-        <EligibilityCard caseId={c.id} people={c.people} />
+        <EligibilityCard caseId={c.id} people={c.people} /></LazySection>
       </div>
-      <div id="forms" tabIndex={-1} className="space-y-5 outline-none" data-case-section="forms"><FormsPanel caseId={c.id} /></div>
-      <div id="review" tabIndex={-1} className="space-y-5 outline-none" data-case-section="review"><FindingsPanel caseId={c.id} people={c.people} openLink={`/cases/${c.id}/review`} /></div>
+      <div id="forms" tabIndex={-1} className="space-y-5 outline-none" data-case-section="forms"><LazySection open={open} label="Forms"><FormsPanel caseId={c.id} /></LazySection></div>
+      <div id="review" tabIndex={-1} className="space-y-5 outline-none" data-case-section="review"><LazySection open={open} label="Review"><FindingsPanel caseId={c.id} people={c.people} openLink={`/cases/${c.id}/review`} /></LazySection></div>
       <div id="submission" tabIndex={-1} className="space-y-5 outline-none" data-case-section="submission">
-        <SubmissionPanel caseId={c.id} />
+        <LazySection open={open} label="Submission"><SubmissionPanel caseId={c.id} />
         <TasksPanel record={{ type: "case", id: c.id }} />{/* PF-29f part p5 (BR-9) */}
-        <CaseDecisionPanel caseId={c.id} />
+        <CaseDecisionPanel caseId={c.id} /></LazySection>
       </div>
       {/* C6.17 stages; CS-DL3 part 2 (R1.74, QA-591): IRCC's steps with the due date on its letter, under the stage deadline. */}
       <div id="steps" tabIndex={-1} className="space-y-5 outline-none" data-case-section="steps">
-        <StageStrip caseId={c.id} />
-        <GovernmentSteps caseId={c.id} />
+        <LazySection open={open} label="Steps"><StageStrip caseId={c.id} />
+        <GovernmentSteps caseId={c.id} /></LazySection>
       </div>
       {/* CS-NT1 part 4 (R1.76): notes and the case timeline; IR-6 (BR-7): behind the index's Notes, summarised in Overview. */}
-      <div data-case-section="notes"><CaseNotesPanel caseId={c.id} /></div>
+      <div data-case-section="notes"><LazySection open={open} label="Notes" height="h-24"><CaseNotesPanel caseId={c.id} /></LazySection></div>
       {/* C6.16: who answers for each person and their own links, next to the Agent view where their answers are (placed
           below the case panels so its late load never moves them: check_c69_page_browser's focus check). */}
-      <OfficerPeoplePanel caseId={c.id} />
+      {open ? <OfficerPeoplePanel caseId={c.id} /> : null}
       <div id="agent-view" className="scroll-mt-4 space-y-3"><h2 id="agent-view-h" className="text-base font-semibold" data-agent-view-h>Agent view</h2>
-      <Questionnaire caseId={c.id} mode="agent" /></div>
+      <LazySection open={open} label="Agent view" height="h-96"><Questionnaire caseId={c.id} mode="agent" /></LazySection></div>
       {adding ? <AddPersonDialog caseId={c.id} line={adding} close={() => setAdding(null)} /> : null}
     </div>
   );
