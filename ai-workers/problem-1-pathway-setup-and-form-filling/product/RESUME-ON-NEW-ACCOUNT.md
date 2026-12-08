@@ -12,7 +12,7 @@ The founder typed "Switch now" (desk 11, 20:4x IST). Desk 12 owns the switch. Cl
 ## Lane manifest (restart = work left on the new account)
 | Title / area | Branch | PR | Next step | Restart |
 |---|---|---|---|---|
-| Party row wall enforcement (CS-W3-r1 → CS-W4-party, QA-925, R1.3) | lane's own (read its session's last push) | none yet | build CS-W3-r1, then CS-W4-party; Lead migration read P-601 | yes |
+| Party row wall enforcement (CS-W3-r1 → CS-W4-party, QA-925, R1.3) | claude/ecstatic-mendel-ezylj0 (session cse_0193mKouB1mEQL7FRrckM1Eu) | none yet (draft PR or Hand-over in its last commit) | build CS-W3-r1, then CS-W4-party; Lead migration read P-601 | yes |
 | R1.5 passkeys profile list | claude/charming-ride-gciq2r | https://github.com/expat-ready/xpatready/pull/5948 | lint fix pushed (761f42710): fresh diff-only Approve, queue | yes |
 | PF-19mi part 3 (R1.52) | claude/gracious-hamilton-atjh1d | https://github.com/expat-ready/xpatready/pull/5692 | lint fix pushed (380bb276a): fresh diff-only Approve; after merge qa re-reads R1.52 without WhatsApp (P-960 (1)) | yes |
 | IR-15 confirm dialog | claude/stoic-ritchie-pk3fcv | https://github.com/expat-ready/xpatready/pull/5775 | ed53703f5 lint clean (Lead): finish fresh diff-only review | yes |
