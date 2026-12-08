@@ -2,6 +2,8 @@ Title: screens: B170d-1 — View form: the filled form drawn as pages, read-only
 
 **B170d-1 (AG-7-109, P-955 "View form first"; P-466 approved; P-464..P-476 engine switches, fail closed, say why; P-319/P-425 forms are data).** Source: B170d in `product/design/xfa-reuse-analysis-2026-11-11.md` §4.1 row d, §4.2. Brief: Lead 67, 8 Dec. The row is not yet in `BACKLOG.md` on main (`task-spec.py B170d-1`: "no Release 1 row"), so the brief's Done when is used word for word.
 
+Branch note: the first branch, `claude/screens-view-form`, was opened as [expat-ready/xpatready#5993](https://github.com/expat-ready/xpatready/pull/5993) with only this body file, and merged as a records-only PR (no app code). The work continues here; the copy of this file under the old name is removed in this PR.
+
 ## What and why
 A case officer can look at a filled form copy in the app, page by page, read-only, without downloading it and opening Acrobat. The pages are drawn by our XFA engine (`packages/xfa-engine`, B170a) through the one adapter `engine/xfa/index.ts` (§4.2 (2): only that folder reaches the engine). A form the engine cannot open shows the engine's reason, never a blank panel. The `viewForm` switch turns on in this PR; with it off the app is as before.
 
