@@ -14,7 +14,7 @@ const day = (what: string) => z.string().refine((d) => { const t = Date.parse(`$
 const readOn = day("date").refine((d) => Date.parse(`${d}T00:00:00Z`) <= Date.now() + 86_400_000, "date is the day it was read, not after today");
 export const SourceRef = z.union([
   z.literal("Sample"),
-  z.strictObject({ url: z.string().max(500).regex(/^https:\/\/[^\s/]+\.[^\s]+$/, "url is the official page's https address"), page: said("page", 300).optional(), quote: said("quote", 2000), date: readOn }),
+  z.strictObject({ url: z.string().max(500).regex(/^https:\/\/([A-Za-z0-9-]+\.)+[A-Za-z]{2,}(\/[^\s]*)?$/, "url is the official page's https address (a host name, no user name or port)"), page: said("page", 300).optional(), quote: said("quote", 2000), date: readOn }),
   z.strictObject({ none_published: said("the reason none is published", 300) }),
 ]).optional();
 export type SourceRef = z.infer<typeof SourceRef>;
@@ -45,9 +45,10 @@ type Row = RuleFile[Table][number] & Partial<Record<string, unknown>>;
 type R = Record<string, unknown>;
 
 /** What makes two rows of one table the same rule: two of them current on one day for one combination are refused. */
+const lc = (x: unknown) => String(x ?? "").toLowerCase();   // breaker m1: ON, on and On are one code
 export const IDENTITY: Record<Table, (r: R) => string> = {
-  wage_thresholds: (r) => String(r.region), prevailing_wages: (r) => `${r.occupation}|${r.region}`, advertising: (r) => `${r.channel_requirement}|${r.channel_kind ?? ""}`,
-  restrictions: (r) => `${r.kind}|${r.region ?? ""}|${r.occupation_or_sector ?? ""}`, validity: () => "", reference_lists: (r) => `${r.list}|${r.code}`,
+  wage_thresholds: (r) => lc(r.region), prevailing_wages: (r) => `${lc(r.occupation)}|${lc(r.region)}`, advertising: (r) => `${r.channel_requirement}|${lc(r.channel_kind)}`,
+  restrictions: (r) => `${r.kind}|${lc(r.region)}|${lc(r.occupation_or_sector)}`, validity: () => "", reference_lists: (r) => `${r.list}|${lc(r.code)}`,
 };
 /** The value columns that are empty only when not known (Sample or none published). */
 const VALUES: Record<Table, (r: R) => unknown[]> = {
@@ -61,22 +62,41 @@ const overlaps = (a: Row, b: Row) => a.effective_from < (b.effective_to ?? "9999
 export function ruleProblems(f: RuleFile): string[] {
   const out: string[] = [];
   for (const t of TABLES) {
-    const rows = f[t] as Row[];
+    const rows = f[t] as Row[], seen = new Map<string, number[]>();
     rows.forEach((r, i) => {
       const name = `${t} row ${i + 1}`;
       if (r.source_ref === undefined) out.push(`${name} has neither a source_ref (url, quote, date) nor the label Sample`);
       if (r.effective_to !== undefined && r.effective_to <= r.effective_from) out.push(`${name}: effective_to is not after effective_from`);
       if (known(r) && VALUES[t](r).some((v) => v === null)) out.push(`${name} is cited but a value is empty (only a Sample or none-published row leaves a value not known)`);
-      const j = rows.findIndex((p, k) => k < i && IDENTITY[t](p) === IDENTITY[t](r) && p.applies_to.some((c) => r.applies_to.includes(c)) && overlaps(p, r));
+      const id = IDENTITY[t](r), same = seen.get(id) ?? [];   // breaker m6: only rows of one rule are compared
+      const j = same.find((k) => rows[k].applies_to.some((c) => r.applies_to.includes(c)) && overlaps(rows[k], r)) ?? -1;
+      seen.set(id, [...same, i]);
       if (j >= 0) out.push(`${name} and row ${j + 1} are the same rule for one combination on one day (BR-5: one row is current for a day)`);
     });
   }
   f.advertising.forEach((r, i) => { if (r.channel_requirement === "ONE_OF" && !r.channel_kind) out.push(`advertising row ${i + 1}: a ONE_OF channel names its channel kind`); });
+  f.advertising.forEach((r, i) => { if (r.min_consecutive_days !== null && r.window_days !== null && r.min_consecutive_days > r.window_days) out.push(`advertising row ${i + 1}: its minimum consecutive days do not fit inside its window`); });
+  f.validity.forEach((r, i) => { if (new Set(r.reminder_days).size !== r.reminder_days.length) out.push(`validity row ${i + 1} names a reminder day twice`); });
   f.restrictions.forEach((r, i) => {
     if (r.kind === "REFUSAL_TO_PROCESS" && (r.cap_share_percent !== null || r.small_employer_threshold !== null)) out.push(`restrictions row ${i + 1}: a refusal-to-process entry has no cap`);
     if (!r.region && !r.occupation_or_sector) out.push(`restrictions row ${i + 1} names neither a region nor an occupation or sector`);
   });
   if (!TABLES.some((t) => f[t].length)) out.push("The file has no rows");
+  return out;
+}
+
+/** BR-5 across files (review I-2): a row of this file current on a day for one combination where a row of another stored
+ *  set is current for the same rule (same table and identity) is refused, so ruleAt never has two rows to choose from. */
+export function crossSetProblems(f: RuleFile, others: RuleFile[]): string[] {
+  const out: string[] = [];
+  for (const t of TABLES) {
+    const index = new Map<string, { key: string; row: Row; n: number }[]>();   // breaker m6: rows of one rule only
+    for (const o of others) (o[t] as Row[]).forEach((row, n) => { const id = IDENTITY[t](row); index.set(id, [...(index.get(id) ?? []), { key: o.key, row, n }]); });
+    (f[t] as Row[]).forEach((r, i) => {
+      const hit = (index.get(IDENTITY[t](r)) ?? []).find((x) => x.row.applies_to.some((c) => r.applies_to.includes(c)) && overlaps(x.row, r));
+      if (hit) out.push(`${t} row ${i + 1} and "${hit.key}"'s ${t} row ${hit.n + 1} are the same rule for one combination on one day (BR-5: one row is current for a day)`);
+    });
+  }
   return out;
 }
 

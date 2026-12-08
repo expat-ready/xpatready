@@ -31,7 +31,7 @@ import { DEFAULTS_KIND, defaultsView, releaseDefaults, withdrawApprovedDefaults 
 import { MUST_VERIFY_KIND } from "../../contracts/must-verify.ts";
 import { UNSTORABLE } from "../../contracts/documents.ts"; // AS-1g (round 5 review I-1)
 import { GRID_KIND, gridView, HIDDEN, releaseScoreGrids, withdrawApprovedScoreGrid } from "./library-score-grids.ts"; // AS-1g
-import { releaseCorporateRules, RULES_KIND } from "./library-corporate-rules.ts"; // CS-98r
+import { releaseCorporateRules, RULES_KIND, withdrawApprovedCorporateRules } from "./library-corporate-rules.ts"; // CS-98r
 
 export const LIBRARY_KINDS = ["field", "section", "document_type", "check"] as const;
 export type LibraryKind = (typeof LIBRARY_KINDS)[number];
@@ -328,6 +328,12 @@ export async function withdrawChange(db: Db, actor: Actor, id: string, note?: st
     if (UNSTORABLE.test(why)) throw problem(400, "Say why", "The reason has a character that cannot be stored (a control character or half an emoji)."); // round 5 review I-1
     if (why.replace(HIDDEN, "").length < 3 || why.length > 300) throw problem(400, "Say why", "Say why it is withdrawn (3 to 300 characters).");
     await withdrawApprovedScoreGrid(db, actor, c, why); return changeView((await db.libraryChange.findUnique({ where: { id } }))!);
+  }
+  if (c.kind === RULES_KIND && c.status === "APPROVED") { // CS-98r (review I-1): as the score grids; the rules it replaced come back
+    const why = (note ?? "").trim();
+    if (UNSTORABLE.test(why)) throw problem(400, "Say why", "The reason has a character that cannot be stored (a control character or half an emoji).");
+    if (why.replace(HIDDEN, "").length < 3 || why.length > 300) throw problem(400, "Say why", "Say why it is withdrawn (3 to 300 characters).");
+    await withdrawApprovedCorporateRules(db, actor, c, why); return changeView((await db.libraryChange.findUnique({ where: { id } }))!);
   }
   if (c.kind === DEFAULTS_KIND && c.status === "APPROVED") { // CS-D7c: as the provider roles
     const why = (note ?? "").trim();

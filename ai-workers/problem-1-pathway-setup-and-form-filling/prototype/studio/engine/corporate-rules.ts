@@ -49,8 +49,10 @@ export const corporateRulesOf = (snapshot: { corporate_rules?: SnapRules[] } | n
 /** BR-5: the one row of a table current on a day for an identity (e.g. a region's wage threshold), or null. A row is never
  *  read outside its dates: before effective_from or on and after effective_to it is not current. */
 export function ruleAt<T extends Table>(rules: SnapRules[] | null, table: T, match: (row: RuleFile[T][number]) => boolean, onDate: string): RuleFile[T][number] | null {
-  for (const s of rules ?? []) for (const r of s[table] as RuleFile[T][number][]) if (match(r) && r.effective_from <= onDate && (r.effective_to === undefined || onDate < r.effective_to)) return r;
-  return null;
+  const found = (rules ?? []).flatMap((s) => (s[table] as RuleFile[T][number][]).filter((r) => match(r) && r.effective_from <= onDate && (r.effective_to === undefined || onDate < r.effective_to)));
+  // Review I-2: the import refuses two current rows for one rule; a snapshot that still holds two is never read by picking one.
+  if (found.length > 1) throw new Error(`Two ${table} rows are current on ${onDate} for one rule; the release must carry one (BR-5).`);
+  return found[0] ?? null;
 }
 
 /** The rows in words for the expert's sign-off on Review: each value (or "not known") with its source or "Sample". */

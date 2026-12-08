@@ -8,7 +8,7 @@
 // LMIA number in api/src or engine code (DW6, P-319's guard pattern). Every value here is a test fixture (1234 cents and
 // the like), never an ESDC value; samples/lmia-rules.json is Sample with every value not known. Rules only, no AI (US$0).
 //   zsh studio/tools/isolated.sh runtime_cs98r 4436 start && tsx studio/tests/check_cs98r_lmia_rules.ts 4436 xr_studio_runtime_cs98r
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { corporateRulesOf, ruleAt, type SnapRules } from "../engine/corporate-rules.ts";
@@ -52,6 +52,8 @@ async function release(id: string) {
 }
 const latest = (id: string) => sql(`select coalesce(max(id::text || '|' || sha256), '|') from config_release where combination_id='${id}' and version = (select max(version) from config_release where combination_id='${id}')`).split("|");
 const rulesIn = (releaseId: string) => JSON.parse(sql(`select coalesce(snapshot->'corporate_rules', 'null') from config_release where id='${releaseId}'`)) as SnapRules[] | null;
+const stored = () => sql(`select import_sha256 from corp_rule_set where key='${KEY}'`);
+const storedOn = () => sql(`select w.hourly_cents from corp_rule_wage_threshold w join corp_rule_set s on s.id = w.set_id where s.key='${KEY}' and w.region='ON'`);
 const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage_thresholds", (r) => r.region === "ON", day)?.hourly_cents;
 
 (async () => {
@@ -109,6 +111,14 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
   const twice = rules(); twice.wage_thresholds.push({ ...twice.wage_thresholds[0], effective_from: "2026-06-01", source_ref: "Sample" } as never);
   r = await propose(twice);
   ok("CS-98r DW1 fail (BR-5): two threshold rows for one province current on one day are refused", r.status === 400 && /same rule for one combination on one day/.test(words(r)), words(r));
+  const cased = rules(); cased.wage_thresholds[1] = { ...cased.wage_thresholds[1], region: "on" };
+  r = await propose(cased);
+  ok("CS-98r DW1 fail (BR-5, breaker m1): ON and on are one province: two current rows are refused", r.status === 400 && /same rule for one combination on one day/.test(words(r)), words(r));
+  const userinfo = await Promise.all(["https://canada.ca@evil.example/x", "https://localhost.:1/x"].map((url) => { const g = rules(); (g.wage_thresholds[0] as any).source_ref = { ...CITE, url }; return propose(g); }));
+  ok("CS-98r DW1 fail (citation, breaker m2): a URL with a user name before the host, or a bare host with a port, is refused (400 each)", userinfo.every((x) => x.status === 400), userinfo.map((x) => x.status));
+  const narrow = rules(); narrow.advertising[0] = { ...narrow.advertising[0], min_consecutive_days: 90, window_days: 10 };
+  r = await propose(narrow);
+  ok("CS-98r DW1 fail (shape, breaker m4): 90 consecutive days inside a 10-day window are refused", r.status === 400 && /do not fit inside its window/.test(words(r)), words(r));
   const nowhere = rules(1234, ["lm.nowhere"]);
   r = await propose(nowhere);
   ok("CS-98r DW1 fail (combination): rules naming a combination that does not exist are refused (400 RULES_COMBINATION)", r.status === 400 && r.body?.code === "RULES_COMBINATION", words(r));
@@ -182,11 +192,70 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
   sql(`update config_release set snapshot = jsonb_set(snapshot, '{corporate_rules,0,wage_thresholds,0,hourly_cents}', '1234') where id='${wp1}'`);
   ok("CS-98r DW3 pass/fail (pinned copy): the case prepares from release 1, and release 1's threshold edited underneath its fingerprint is refused (409)", prep1.status < 300 && prep2.status === 409 && /no longer matches its fingerprint/.test(words(prep2)), [prep1.status, prep2.status, words(prep2)]);
 
+  // Review I-1: an approved import holds its key until a release carries it; its proposer can withdraw it, and the rules it
+  // replaced come back, so a key is never locked for good (lm.high_wage cannot release on main today).
+  {
+    let x = await propose(rules(1240)); const held = x.body?.id; await approve(held);
+    x = await propose(rules(1241));
+    ok("CS-98r I-1 fail (held key): while an approved import waits for a release, the next import is refused (409 RULES_AWAIT_RELEASE) naming the release", x.status === 409 && x.body?.code === "RULES_AWAIT_RELEASE" && /proposer withdraws it/.test(words(x)), [x.status, words(x)]);
+    let wd = await call("POST", `/library/changes/${held}/withdraw`, { note: "Test: not mine (CS-98r)." }, "user-B");
+    ok("CS-98r I-1 fail (withdraw approved): another person cannot withdraw it (403); it stays applied", wd.status === 403 && sql(`select status from library_change where id='${held}'`) === "APPROVED" && storedOn() === "1240", [wd.status, words(wd)]);
+    wd = await call("POST", `/library/changes/${held}/withdraw`, { note: "Test: 1240 was a typo (CS-98r)." });
+    const back = (await call("GET", `/combinations/${wp}/config?mode=draft`)).body;
+    ok("CS-98r I-1 pass (withdraw approved): its proposer withdraws it; release 2's 1235 comes back, and the draft's fingerprint is release 2's again", wd.status < 300 && sql(`select status from library_change where id='${held}'`) === "WITHDRAWN" && storedOn() === "1235" && back?.sha256 === latest(wp)[1], [wd.status, words(wd), storedOn()]);
+    x = await propose(rules(1241));
+    ok("CS-98r I-1 pass (never locked): after the withdraw, the corrected import waits (201)", x.status === 201, [x.status, words(x)]);
+    // Review I-3: the approval checks again that the stored set is the one the proposal saw.
+    const was = stored(); sql(`update corp_rule_set set import_sha256 = 'changed-under-the-proposal' where key='${KEY}'`);
+    const late = await approve(x.body?.id);
+    sql(`update corp_rule_set set import_sha256 = '${was}' where key='${KEY}'`);
+    ok("CS-98r I-3 fail (recheck): rules changed in the library after the proposal are not applied at approval (409 Changed since); it still waits", late.status === 409 && /changed in the library after the import was proposed/.test(words(late)) && sql(`select status from library_change where id='${x.body?.id}'`) === "WAITING" && storedOn() === "1235", [late.status, words(late)]);
+    await call("POST", `/library/changes/${x.body?.id}/withdraw`, { note: "Test: withdrawn (CS-98r)." });
+  }
+
+  // Review I-2: BR-5 across files: another set cannot make a second row current for one rule on one day.
+  {
+    const otherSet = (region: string) => ({ ...rules(2222, [WP]), key: "cs98r.other_rules", label: "CS-98r other rules", wage_thresholds: [{ applies_to: [WP], effective_from: "2026-03-01", region, hourly_cents: 2222, currency: "CAD", source_ref: "Sample" }], advertising: [], restrictions: [], validity: [], reference_lists: [] });
+    let x = await propose(otherSet("ON"));
+    ok("CS-98r I-2 fail (BR-5 across files): a second set's ON threshold for wp.family current on a day the first set's is refused (400), naming the other set", x.status === 400 && /"cs98r\.test_rules"'s wage_thresholds row 1 are the same rule/.test(words(x)), [x.status, words(x)]);
+    x = await propose(otherSet("QC"));
+    ok("CS-98r I-2 pass (BR-5 across files): the same set for another province waits (201)", x.status === 201, [x.status, words(x)]);
+    if (x.body?.id) await call("POST", `/library/changes/${x.body.id}/withdraw`, { note: "Test: withdrawn (CS-98r)." });
+    const two: SnapRules[] = [{ key: "a", label: "a", sha256: "a", wage_thresholds: [{ applies_to: [WP], effective_from: "2026-01-01", region: "ON", hourly_cents: 1, currency: "CAD", source_ref: "Sample" }], prevailing_wages: [], advertising: [], restrictions: [], validity: [], reference_lists: [] }, { key: "b", label: "b", sha256: "b", wage_thresholds: [{ applies_to: [WP], effective_from: "2026-01-01", region: "ON", hourly_cents: 2, currency: "CAD", source_ref: "Sample" }], prevailing_wages: [], advertising: [], restrictions: [], validity: [], reference_lists: [] }];
+    ok("CS-98r I-2 fail (ruleAt): two current rows for one rule are never read by picking one (an error, not a silent first)", (() => { try { onTario(two); return false; } catch (e) { return /Two wage_thresholds rows are current/.test(String(e)); } })());
+  }
+
+  // Review I-3: a release built its snapshot before its transaction; the rules changing in that window (a withdraw or
+  // another apply, both under the key's lock) refuse the release, on the combination's release and on the shared release.
+  for (const via of ["combination", "shared"] as const) {
+    const cents = via === "combination" ? 1236 : 1237;
+    const x = await propose(rules(cents)); const id = x.body?.id; await approve(id);
+    await sourceEveryNumber(PORT, wp); await call("POST", `/combinations/${wp}/submit`, {});
+    const sme = (((await call("GET", `/combinations/${wp}/review`)).body?.submission?.changeSummary ?? []) as any[]).filter((y) => y.needs_sme).map((y) => `${y.kind}|${y.key}`);
+    if (sme.length) await call("POST", `/combinations/${wp}/signoff`, { items: sme, action: "signed" }, "user-C");
+    const was = stored(), [relBefore] = latest(wp);
+    const changes = via === "shared" ? (await call("GET", "/draft", undefined, "user-B")).body?.changes : undefined;
+    const go = () => (via === "combination" ? call("POST", `/combinations/${wp}/approve`, {}, "user-B") : call("POST", "/pack/release", { expectedChanges: changes }, "user-B"));
+    const holder = spawn(join(BIN, "psql"), [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-X", "-q"], { stdio: ["pipe", "ignore", "ignore"] });
+    holder.stdin.write(`select pg_advisory_lock(hashtext('corporate_rules:${KEY}'));\n`);
+    await new Promise((res) => setTimeout(res, 500));
+    const pending = go();
+    await new Promise((res) => setTimeout(res, 4000));   // the release has built its snapshot and waits for the key's lock
+    sql(`update corp_rule_set set import_sha256 = 'changed-under-the-release' where key='${KEY}'`);
+    holder.stdin.write("select pg_advisory_unlock_all();\n\\q\n"); holder.stdin.end();
+    const raced = await pending;
+    ok(`CS-98r I-3 fail (release race, ${via} release): rules changed after the release built its snapshot refuse it (409 RULES_CHANGED), nothing released`, raced.status === 409 && /corporate rules "cs98r\.test_rules" changed while/.test(words(raced)) && latest(wp)[0] === relBefore && sql(`select status from library_change where id='${id}'`) === "APPROVED", [raced.status, words(raced)]);
+    sql(`update corp_rule_set set import_sha256 = '${was}' where key='${KEY}'`);
+    const again = await go();
+    ok(`CS-98r I-3 pass (release race, ${via} release): with the rules as the snapshot saw them, the release goes through and carries ${cents}`, again.status < 300 && onTario(rulesIn(latest(wp)[0])) === cents && sql(`select status from library_change where id='${id}'`) === "RELEASED", [again.status, words(again)]);
+  }
+
   // DW4. ruleAt never reads a row outside its dates (BR-5).
   const dated: SnapRules[] = [{ key: "t", label: "t", sha256: "t", wage_thresholds: [{ applies_to: [WP], effective_from: "2026-01-01", effective_to: "2026-07-01", region: "ON", hourly_cents: 1, currency: "CAD", source_ref: "Sample" }, { applies_to: [WP], effective_from: "2026-07-01", region: "ON", hourly_cents: 2, currency: "CAD", source_ref: "Sample" }], prevailing_wages: [], advertising: [], restrictions: [], validity: [], reference_lists: [] }];
   ok("CS-98r DW4 pass (BR-5): on a day inside each row's dates, ruleAt gives that row (1 before 1 July, 2 from it)", onTario(dated, "2026-03-01") === 1 && onTario(dated, "2026-07-01") === 2);
   ok("CS-98r DW4 fail (BR-5): before the first row's effective_from, or with no rules, ruleAt gives no row", ruleAt(dated, "wage_thresholds", () => true, "2025-12-31") === null && ruleAt(corporateRulesOf({}), "wage_thresholds", () => true, "2026-03-01") === null);
 
+  sql(`delete from corp_rule_set where key like 'cs98r.%'`);   // the fixture's rows would make the Sample file's ON row a second current row (I-2)
   // The Sample file itself imports as it is: every row Sample, every value not known (no value guessed, AGENTS rule 4).
   const sampleFile = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "lmia-rules.json"), "utf8"));
   r = await propose(sampleFile);
@@ -197,12 +266,12 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
 
   // DW6. No LMIA number in api/src or engine code (P-319's guard pattern): the rules are data.
   const ROOT = join(import.meta.dirname, "..");
-  const LMIA = /\b\w*(hourly|wage|threshold|cap_?share|consecutive_?days|lmia|per_?position)\w*\s*(:|=|===?|!==?|>=?|<=?)\s*-?([2-9]|\d{2,})/i;
+  const LMIA = /\b\w*(hourly|wage|threshold|cap_?share|consecutive_?days|lmia|per_?position|small_?employer|reminder_?days|positive_?validity)\w*\s*(:|=|===?|!==?|>=?|<=?)\s*-?([2-9]|\d{2,})/i;
   const hits = (text: string) => text.split("\n").map((t, i) => [i + 1, t.replace(/\/\/.*$/, "")] as const).filter(([, t]) => LMIA.test(t)).map(([n]) => n);
   const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : p.endsWith(".ts") ? [p] : []; });
   const found = ["api/src", "engine"].flatMap((d) => walk(join(ROOT, d))).flatMap((p) => hits(readFileSync(p, "utf8")).map((n) => `${p.slice(ROOT.length + 1)}:${n}`));
   ok("CS-98r DW6 pass (guard): no wage, threshold, cap or advertising-day number is written in api/src or engine code", found.length === 0, found.slice(0, 5));
-  const stand = ["const rule = { hourlyCents: 3500 };", "if (wage >= 2850) high();", "const t = { threshold: 34 };", "if (minConsecutiveDays < 28) x();", "const c = { capShare: 20 };", "const f = { perPositionFee: 1000 };"];
+  const stand = ["const rule = { hourlyCents: 3500 };", "if (wage >= 2850) high();", "const t = { threshold: 34 };", "if (minConsecutiveDays < 28) x();", "const c = { capShare: 20 };", "const f = { perPositionFee: 1000 };", "const e = { smallEmployerThreshold: 10 };", "const r = { reminderDays: 30 };", "if (positiveValidityMonths > 18) x();"];
   ok("CS-98r DW6 fail (guard): the same check finds each planted stand-in in code; a comment is not code", stand.every((t) => hits(t).length === 1) && hits("// threshold: 34 in a comment").length === 0, stand.filter((t) => !hits(t).length));
 
   sql(`delete from corp_rule_set where key like 'cs98r.%'`);

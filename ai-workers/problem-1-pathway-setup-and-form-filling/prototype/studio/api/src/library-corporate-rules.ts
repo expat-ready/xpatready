@@ -11,7 +11,7 @@ import { Body, Controller, Get, Headers, HttpException, Inject, Injectable, Post
 import type { LibraryChange, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { canonical, sha256 } from "../../../contracts/rules.ts";
-import { combinationsOf, ruleProblems, RuleFile, rowCounts, said } from "../../contracts/library-corporate-rules.ts";
+import { combinationsOf, crossSetProblems, ruleProblems, RuleFile, rowCounts, said } from "../../contracts/library-corporate-rules.ts";
 import { citationOf, RULES_INCLUDE, rulesFileOf, type SnapRules } from "../../engine/corporate-rules.ts";
 import { actorOf, Audit, Db, need, readerOf, Workspace, type Actor } from "./core.ts";
 import { APPROVAL_HOOKS } from "./lifecycle.ts";
@@ -34,6 +34,11 @@ const liveCombinations = (tx: Tx, workspaceId: string, keys: string[]) => tx.com
 async function carried(tx: Tx, combinationId: string, key: string, sha: string) {
   const last = await tx.configRelease.findFirst({ where: { combinationId }, orderBy: { version: "desc" }, select: { snapshot: true } });
   return ((last?.snapshot as { corporate_rules?: SnapRules[] } | null)?.corporate_rules ?? []).some((x) => x.key === key && x.sha256 === sha);
+}
+
+/** Review I-2: the file's rows against every other stored set's (BR-5 across files). */
+async function otherSetProblems(tx: Pick<Db, "corpRuleSet"> | Tx, f: RuleFile) {
+  return crossSetProblems(f, (await tx.corpRuleSet.findMany({ where: { key: { not: f.key } }, include: RULES_INCLUDE })).map(rulesFileOf));
 }
 
 /** Writes one rule set in place of the stored one with its key (inside the caller's transaction, on the bypass use). */
@@ -87,25 +92,30 @@ export class CorporateRules implements OnModuleInit {
       const held = await tx.libraryChange.findFirst({ where: { workspaceId, kind: RULES_KIND, key: f.key, status: "APPROVED" } });
       if (held) {
         const live = await liveCombinations(tx, workspaceId, combinationsOf((held.matches as { rules: RuleFile }).rules));
-        if (live.length) throw problem(409, "Waits for a release", `The approved import of "${f.key}" is already applied and waits for a release of ${live.map((x) => x.combinationKey).join(", ")}. Release one of them, then import this file again.`, { code: "RULES_AWAIT_RELEASE" });
+        if (live.length) throw problem(409, "Waits for a release", `The approved import of "${f.key}" is already applied and waits for a release of ${live.map((x) => x.combinationKey).join(", ")}. Release one of them, or its proposer withdraws it (the rules it replaced come back), then import this file again.`, { code: "RULES_AWAIT_RELEASE" });
         await tx.libraryChange.update({ where: { id: held.id }, data: { status: "WITHDRAWN", decisionNote: `None of the combinations it names is left to release it; replaced by a later import, proposed by ${actor.name}.` } });
       }
       if (await tx.libraryChange.findFirst({ where: { kind: RULES_KIND, key: f.key, status: "WAITING" } })) throw problem(409, "Already waiting", `An import of "${f.key}" already waits on To review: its proposer withdraws it, or a second person returns it, before another.`);
       await tx.libraryChange.updateMany({ where: { kind: RULES_KIND, key: f.key, status: "RETURNED" }, data: { status: "WITHDRAWN", decisionNote: `Replaced by a later import of the same rules, proposed by ${actor.name}.` } });
+      const clash = await otherSetProblems(tx, f);
+      if (clash.length) throw problem(400, "The rule file cannot be imported", `${clash[0]}${clash.length > 1 ? ` (and ${clash.length - 1} more)` : ""}. Nothing was proposed.`, { code: "RULES_INVALID", problems: clash.slice(0, 20) });
       const now = await readRules(tx, f.key);
       if (now?.importSha256 === sha) throw problem(409, "Nothing changes", `"${f.label}" is already in the library exactly as in this file.`);
       return tx.libraryChange.create({ data: { workspaceId, kind: RULES_KIND, key: f.key, label: words(f).slice(0, 300), action: RULES_ACTION, reason: b.data.reason, status: "WAITING", proposedBy: actor.id,
-        matches: { rules: f, sha256: sha, before_sha256: now?.importSha256 ?? null } as unknown as Prisma.InputJsonValue } });
+        matches: { rules: f, sha256: sha, before_sha256: now?.importSha256 ?? null, before: now ? rulesFileOf(now) : null } as unknown as Prisma.InputJsonValue } });
     });
     await this.audit.log(workspaceId, actor.id, "proposed", "corporate rules", f.key, `${actor.name} proposed the corporate rules ${words(f)} (sha256 ${sha.slice(0, 12)}); waits for a second person. Why: ${b.data.reason}`.slice(0, 600));
     return { id: c.id, status: c.status, label: c.label, sha256: sha };
   }
 
   /** Checked again at approval: the file still passes, and the stored set is the one the proposal saw. */
-  private async recheck(db: Pick<Db, "corpRuleSet"> | Tx, c: LibraryChange) {
+  private async recheck(db: Db | Tx, c: LibraryChange) {
     const m = c.matches as { rules?: unknown; sha256?: string; before_sha256?: string | null };
     const p = RuleFile.safeParse(m.rules);
-    if (!p.success || ruleProblems(p.data).length || rulesSha(p.data) !== m.sha256) throw problem(409, "Check the rule file", "This import no longer passes the rule checks, so nothing was applied. Return it; the author imports the file again.");
+    if (!p.success || ruleProblems(p.data).length || (await otherSetProblems(db, p.data)).length || rulesSha(p.data) !== m.sha256) throw problem(409, "Check the rule file", "This import no longer passes the rule checks, so nothing was applied. Return it; the author imports the file again.");
+    // Breaker m5: a combination retired since the proposal is not written for.
+    const combos = combinationsOf(p.data), live = await db.combination.findMany({ where: { workspaceId: c.workspaceId, combinationKey: { in: combos }, retiredAt: null }, select: { combinationKey: true } });
+    if (live.length !== combos.length) throw problem(409, "Name existing combinations", `${combos.filter((k) => !live.some((x) => x.combinationKey === k)).join(", ")} is retired or gone since the import was proposed, so nothing was applied. Return it; the author imports the file again.`);
     if (((await readRules(db, p.data.key))?.importSha256 ?? null) !== (m.before_sha256 ?? null)) throw problem(409, "Changed since", "These rules changed in the library after the import was proposed, so nothing was applied. Return it; the author imports the file again.");
     return p.data;
   }
@@ -123,6 +133,27 @@ export class CorporateRules implements OnModuleInit {
     if (!f) throw problem(409, "Changed meanwhile", "This change was withdrawn at the same moment, so nothing was applied. Refresh to see it.");
     await this.audit.log(seen.workspaceId, actor.id, "approved", "corporate rules", f.key, `${actor.name} approved the corporate rules ${words(f)}. Each of its combinations carries them in its next release.`.slice(0, 600));
   }
+}
+
+/** Review I-1 (AS-1g's withdrawApprovedScoreGrid): the proposer withdraws an approved import no release has carried yet;
+ *  the rules it replaced come back (none before: the set is removed), on the bypass use under the key's lock. Refused when
+ *  the stored set changed since, or when a release already carries it. */
+export async function withdrawApprovedCorporateRules(db: Db, actor: Actor, c: LibraryChange, why: string) {
+  const m = c.matches as { rules?: RuleFile; sha256?: string; before_sha256?: string | null; before?: RuleFile | null };
+  await asBypass(CORPORATE_RULES_APPLY, () => db.$transaction(async (tx) => {
+    await touchPlatform(tx);
+    await tx.$executeRawUnsafe(`select pg_advisory_xact_lock(hashtext($1))`, lockKey(c.key));
+    const now = await tx.libraryChange.findUnique({ where: { id: c.id } });
+    if (now?.status !== "APPROVED") throw problem(409, "Already decided", `This import is already ${String(now?.status ?? "gone").toLowerCase()}. Refresh to see it.`);
+    if ((await readRules(tx, c.key))?.importSha256 !== m.sha256) throw problem(409, "Changed since", "These rules changed in the library after this import was approved, so nothing was withdrawn. Refresh to see it.");
+    for (const k of await liveCombinations(tx, c.workspaceId, m.rules ? combinationsOf(m.rules) : [])) if (await carried(tx, k.id, c.key, m.sha256 ?? "")) throw problem(409, "Already released", `${k.combinationKey}'s release already carries these rules, so they are not withdrawn; import a corrected file.`);
+    if (m.before_sha256 && !m.before) throw problem(409, "Cannot restore", "The rules this import replaced were not recorded with it, so nothing was withdrawn.");
+    if (m.before && m.before_sha256) await writeRules(tx, m.before, m.before_sha256, actor.id);
+    else await tx.corpRuleSet.deleteMany({ where: { key: c.key } });
+    const done = await tx.libraryChange.updateMany({ where: { id: c.id, status: "APPROVED" }, data: { status: "WITHDRAWN", decisionNote: `Withdrawn by ${actor.name}: ${why}`.slice(0, 300) } });
+    if (!done.count) throw problem(409, "Already decided", "Someone released or withdrew this at the same moment. Refresh to see it.");
+    await new Audit(tx as never).log(c.workspaceId, actor.id, "withdrawn", "corporate rules", c.key, `${actor.name} withdrew the approved corporate rules import "${c.label ?? c.key}"; ${m.before ? "the rules it replaced are back" : "the rules are removed"}. Why: ${why}`.slice(0, 600), { change: c.id });
+  }, { timeout: 30_000, maxWait: 10_000 }));
 }
 
 /** Inside a release's transaction, before anything is published (AS-1g's gridsUnchanged): each rule set the snapshots carry
