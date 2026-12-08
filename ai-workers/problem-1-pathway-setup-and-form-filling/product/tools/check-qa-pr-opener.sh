@@ -9,7 +9,7 @@
 # simulated push (filters, ifs, main's checkout, the run line), incl. a fork's run and a branch rewriting the script.
 # Builder lanes: a claude/ branch that is not a qa PR opens a DRAFT when it holds product/qa/reviews/<branch-dashed>
 # .pr-body.md (title from its "Title:" line, else the commit subject); no file, an unusable file, another prefix or an
-# existing PR opens none; a qa PR is never a draft; P-915: a builder branch of records and qa paths only opens ready. The Title line is found under a header of blank lines, one-line HTML
+# existing PR opens none; a body file only at the repo-root qa/reviews/ opens none and the run names the right path (OPENER-ROOT-BODY); a qa PR is never a draft; P-915: a builder branch of records and qa paths only opens ready. The Title line is found under a header of blank lines, one-line HTML
 # comments and one "# " heading only. A push between the tip check and the create call: the PR just opened is closed
 # with a marker, and a PR carrying that marker does not block the later push's run.
 #   bash product/tools/check-qa-pr-opener.sh
@@ -177,6 +177,17 @@ ok "builder draft: a 'Title:' first line is the title, and leaves the body; / in
 branch claude/runtime-two; commit "$P/prototype/studio/src/a.ts" "runtime: no body file"
 prs; run claude/runtime-two
 ok "builder branch without a body file -> no PR, and says which file is missing" "$( [ $rc = 0 ] && ! opened && grep -q 'no body file .*product/qa/reviews/claude-runtime-two.pr-body.md' <<< "$out" && echo 1)" "rc=$rc $out"
+
+# OPENER-ROOT-BODY (8 Dec): three lanes wrote their body file at the repo-root qa/reviews/; the opener names the right path
+branch claude/runtime-root; commit "$P/prototype/studio/src/a.ts" "runtime: body at the root"; bput "qa/reviews/claude-runtime-root.pr-body.md" "Title: runtime: at the root" "" "Body."
+prs; run claude/runtime-root
+ok "builder: body file only at the repo-root qa/reviews/ -> no PR, nothing posted, one line naming the right path" "$( [ $rc = 0 ] && ! opened && [ ! -s "$FX/log" ] && [ "$out" = "qa-pr-opener: no PR — body file is at qa/reviews/claude-runtime-root.pr-body.md; move it to $RV/claude-runtime-root.pr-body.md" ] && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+bput "$RV/claude-runtime-root.pr-body.md" "Title: runtime: at the right place" "" "Right body."
+prs; run claude/runtime-root
+ok "builder: body file at both paths -> the product path's file opens the draft; the root one is not named" "$( [ $rc = 0 ] && opened && [ "$(field .title)" = "runtime: at the right place" ] && [ "$(field .body | head -1)" = "Right body." ] && ! grep -q 'move it to' <<< "$out" && echo 1)" "rc=$rc $out"
+branch claude/runtime-root2; commit "$P/prototype/studio/src/a.ts" "runtime: other branch"; bput "qa/reviews/claude-runtime-else.pr-body.md" "Another branch's file at the root."
+prs; run claude/runtime-root2
+ok "builder: another branch's file at the repo root is not named -> the usual 'no body file' skip" "$( [ $rc = 0 ] && ! opened && grep -q 'no body file' <<< "$out" && ! grep -q 'move it to' <<< "$out" && echo 1)" "rc=$rc $out"
 
 branch claude/runtime-other; commit "$P/prototype/studio/src/a.ts" "runtime: wrong file"; bput "$RV/claude-runtime-else.pr-body.md" "Another branch's file."; bput "$P/product/screens/x/pr-body.md" "The other convention."
 prs; run claude/runtime-other
@@ -365,6 +376,9 @@ ok "WORKFLOW: a branch that rewrites the script still runs main's copy, which re
 branch claude/runtime-wf; commit "$P/prototype/studio/src/a.ts" "runtime: R1.5 — app change"; bput "$RV/claude-runtime-wf.pr-body.md" "From the builder's body file."
 prs; wf push refs/heads/claude/runtime-wf false o/r "$P/prototype/studio/src/a.ts" "$RV/claude-runtime-wf.pr-body.md"
 ok "WORKFLOW: a builder push carrying its body file runs the trigger, then the opener, which opens a draft" "$(opened && [ "$(field .draft)" = true ] && [ "$(field .head)" = claude/runtime-wf ] && [ "$(field .body | head -1)" = "From the builder's body file." ] && echo 1)" "$out"
+branch claude/root-wf; commit "$P/prototype/studio/src/a.ts" "runtime: app"; bput "qa/reviews/claude-root-wf.pr-body.md" "Body at the root."
+prs; wf push refs/heads/claude/root-wf false o/r "$P/prototype/studio/src/a.ts" "qa/reviews/claude-root-wf.pr-body.md"
+ok "WORKFLOW: a push touching the repo-root qa/reviews/ runs the trigger, then the opener, which opens nothing and names the right path" "$( ! opened && grep -q "move it to $RV/claude-root-wf.pr-body.md" <<< "$out" && echo 1)" "$out"
 branch lead/wf; commit "$P/prototype/studio/src/a.ts" "runtime: lead"; bput "$RV/lead-wf.pr-body.md" "Body."
 prs; wf push refs/heads/lead/wf false o/r "$RV/lead-wf.pr-body.md"
 ok "WORKFLOW: a lead/ branch with a body file does not trigger it" "$( ! opened && grep -q 'not triggered: branch' <<< "$out" && echo 1)" "$out"
