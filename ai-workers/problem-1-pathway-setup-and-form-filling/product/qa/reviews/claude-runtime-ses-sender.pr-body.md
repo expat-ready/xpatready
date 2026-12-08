@@ -87,11 +87,12 @@ Stop rule: stop after 3 tries on any one failing check, and report the exact err
 - After main was merged in (Lead 57), a **fresh reviewer read the whole head** e942e15c5a against main (REVIEW.md §6): Approve, with 0 Important and 1 Nit. The conflict resolution is correct, with both sides kept, and every fixture without a sender is safe. The grant and the guards are tight, and no check is blind.
 - The fresh reviewer's Nit F-1 is left open on purpose: `deploy/cdk/README.md:110` still says edge production deploys carry "the same three context values". It should say four, with `xr:sesSender`. Synth names the missing flag, so nothing breaks, and fixing it would void the approval for one doc line. It goes in the next PR that touches the README.
 - Breaker: not run. The change touches no screen, money, app permission or schema, and the IAM grant's planted fails are in `ses-sender.test.ts`.
-- Every commit after e942e15c5a is records only (`product/qa/reviews/claude-runtime-ses-sender.*`, `product/screens/SES-SENDER/`). The lines to post are staged in `product/qa/reviews/claude-runtime-ses-sender.pr-comments.md`.
+- Round 4, diff only, on 1748c1497f71520a62176a0bd0cbd6d2e139e265 (Lead 70's go, 8 Dec): batch #6027 left the queue on `gates`, because #5865's new eslint gate found 2 `no-explicit-any` in `deploy/cdk/test/ses-sender.test.ts` (lines 26 and 30). The fix is in the test file only. `R`'s `Properties` names `PolicyDocument.Statement` as `Record<string, unknown>[]`, so the cast with `any` is dropped. The reviewer found 0 Important and 0 Nits. eslint with main's baseline passes (the old file fails with 2), the CDK tests pass 260/260, and strict tsc on the file is clean.
+- Every commit after 1748c1497f71520a62176a0bd0cbd6d2e139e265 is records only (`product/qa/reviews/claude-runtime-ses-sender.*`, `product/screens/SES-SENDER/`). The lines to post are staged in `product/qa/reviews/claude-runtime-ses-sender.pr-comments.md`.
 
 Fresh reviewer: Approve e942e15c5a11ed2e1b64b69fa6b032eb131302e9
 
-Reviewer: Approve e942e15c5a11ed2e1b64b69fa6b032eb131302e9
+Reviewer: Approve 1748c1497f71520a62176a0bd0cbd6d2e139e265
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

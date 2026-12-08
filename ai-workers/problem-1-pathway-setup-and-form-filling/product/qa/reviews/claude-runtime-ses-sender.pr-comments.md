@@ -15,3 +15,7 @@ Fresh reviewer: Approve e942e15c5a11ed2e1b64b69fa6b032eb131302e9
 4. Every commit after e942e15c5a is records only (product/qa/reviews/claude-runtime-ses-sender.*, product/screens/SES-SENDER/). Check that `git diff e942e15c5a11ed2e1b64b69fa6b032eb131302e9..<PR head> --stat` shows only those files, then post this line with the PR's full head SHA (the label guard's line, P-318):
 
 Reviewer: Approve <the PR's full head SHA>
+
+5. Round 4 (lint fix, Lead 70): diff-only review of 1748c1497f71520a62176a0bd0cbd6d2e139e265: Approve, 0 Important, 0 Nit. Every commit after it is records only; post with the PR's full head:
+
+Reviewer: Approve 1748c1497f71520a62176a0bd0cbd6d2e139e265

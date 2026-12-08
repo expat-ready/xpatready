@@ -137,3 +137,11 @@ Head reviewed: `e942e15c5a11ed2e1b64b69fa6b032eb131302e9` (verified with `git re
 I agree that each needs a Lead row or answer, not a change to this PR.
 
 Fresh reviewer: Approve e942e15c5a11ed2e1b64b69fa6b032eb131302e9
+
+## Round 4: diff only, 1748c1497f71520a62176a0bd0cbd6d2e139e265 (8 Dec, Lead 70's go)
+
+The cause was batch #6027, which left the queue on `gates`: #5865's eslint gate found 2 `@typescript-eslint/no-explicit-any` in `deploy/cdk/test/ses-sender.test.ts` (lines 26 and 30). The change is in the test file only. R's `Properties` is typed `{ PolicyDocument: { Statement: Record<string, unknown>[] }; [k: string]: unknown }`, so line 30 drops its `any` cast.
+
+The reviewer (Opus, fresh, diff only) checked the scope (one file, two lines, no assertion weakened) and the type against every use in the file (lines 30, 92, 94 and 95). The reviewer's own runs: `npm test` 260 pass and 0 fail; strict tsc on the file clean; eslint with main's baseline clean (the file before the fix: 2 findings). Important: none. Nit: none.
+
+Verdict: Approve 1748c1497f71520a62176a0bd0cbd6d2e139e265
