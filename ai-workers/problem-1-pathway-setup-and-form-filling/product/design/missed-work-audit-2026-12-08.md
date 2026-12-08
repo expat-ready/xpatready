@@ -66,3 +66,21 @@ Also: J-97 (claude/runtime-j97), LR-098 parts 3-4, FO-7c part 3 (probably supers
 Idle drafts over 24 h: #5481 (R1.36 c2), #5568 (MIGRATION-SLOTS); near 24 h: #5635, #5685, #5694, #5681.
 Root cause (adds to §3): the qa PR opener misses pushes and nothing reds on "Approve staged, no PR". Prevention §4 item 6 covers it.
 Full classification: scratchpad class2.tsv, closedun.tsv (desk 6 session scratchpad).
+
+## Appendix A. Founder feedback trace (desk 6, 8 Dec ~07:10 IST, copied word for word)
+
+# Founder feedback trace (desk 6, 8 Dec 07:1x IST; read-only sweep of origin/main 8dcbd81389)
+## 1. Two or more applications in one case (P-814, 23 Nov; narrows P-492/P-493 of 12 Nov)
+- Recorded: DECISIONS.md:144 (P-814); BACKLOG.md:1404-1416 RQ-01..RQ-08 (DRAFT, not ready); design/rq-rows-shape-2026-11-24.md; old B7 (BACKLOG-requirements.md:14, unscheduled).
+- Status: NOT delivered. The schema ties a case to one combination (prisma/schema/cases.prisma:10-14). What works today: several filings per family member in one case on one combination (C6.12, C6.13); sequential stages (C6.17).
+- RQ-01 (two combinations in one case, 45-60 h) waits on: the founder confirming the P-814 reading (same Program = basket: TR / PR / Citizenship); the tech-lead questions 2-5; RQ-02..RQ-08 first. RQ-02..08: founder put them first (P-814 (2)), no code on main. RQ-02 and RQ-04 can start once a Lead writes them Ready.
+- Edge (section 4 of the shape note): the spouse's open work permit (TR) beside a PR sponsorship case. IRCC puts it on the sponsorship's own path (guide 5289), so a same-basket rule must not block it; the proposed RQ-07 RELATED link answers this.
+## 2. XFA (P-464, 465, 467, 469, 470, 474, 475, 531; 11-13 Nov)
+- Delivered: our filler C7.1, C7.2, C7.6 Works; the team engine's source is in packages/xfa-engine (B170a) with CI; the adapter B170c Works.
+- NOT delivered: every engine feature is switched off (prototype/studio/engine/xfa/index.ts:25-35: formCheck B170f, barcodeCheck B170e, viewForm B170d, validateInApp B170h, engineWriter B170i). Not found: the reuse report, the B170j sizing of 18 refused forms (P-474), the B186 decision record, the B188 nightly two-writer check (P-531), the P-475 Validate trial. B170's status "Not started" is stale.
+## 3. UX/UI (P-922, P-926, P-936, P-944, P-945)
+- Merged: IR-2, 2a, 2c, 2d, 4, 6, 9, 12 (#5636), 13. Not merged: IR-1, 3, 5, 7, 8, 10, 11, 14, 15; PL-1..19; BK-384.
+- P-926 "ExpatReady everywhere" is not yet on screen (web/src: "Product Studio" ×1, "Release 1 screens" ×5, "Acting as" ×5) → PL-15 started 07:0x. PL-18 removes "Release 1 screens".
+- The round-2 audit file is not on main: only on branch claude/serene-galileo-ev43xq (PR #5142 closed unmerged).
+## Other
+- "Beyond the 101" RQ-09..RQ-26: in private notes only (BACKLOG.md:1424).

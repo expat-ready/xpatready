@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_1be867a3-ab10-4f06-866d-ac7d27bb9fa0 Lead 60 · 8 Dec 06:2x IST (took over from Lead 59 local_542d2b0b at desk 6's "take over now", Lead 59 at 47%; hand-over lead59-handover.md in folder local_69879bd8; check job 5ecab368 at :17/:47; standby Lead 61 local_e521db62; Opus 5.5 medium, P-930)
+current_lead: local_e521db62-77cc-431b-8d79-e35c1772d7bd Lead 61 · 8 Dec 07:3x IST (took over from Lead 60 local_1be867a3 at 90% context; hand-over lead60-handover.md in folder local_69879bd8)
 
-updated: 2026-12-08 06:0x IST (Lead 58 → Lead 59 hand-over, written by hand: handover.sh refuses on 7 stale board/* and tools/* branches)
+updated: 2026-12-08 07:27 IST (Lead 60 → Lead 61 hand-over)
 
 
 ## Earlier hand-overs
@@ -32,8 +32,8 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 🗂 Lead 43's ▶️ line and the Lead 42 → Lead 43 hand-over line: word for word in `history/STATE-2026-12-07-0650-lead44-moved-lines.md`.
 🗂 Lead 44's ▶️ line, the Lead 43 → Lead 44 hand-over line and the 🔴 morning line: word for word in `history/STATE-2026-12-07-0800-lead45-moved-lines.md`.
 🗂 The Lead 46 pointer line and the ▶️ lines of Leads 49 and 50: word for word in `history/STATE-2026-12-07-1630-lead52-moved-lines.md`.
-▶️ **Lead 59 (local_542d2b0b), from 06:0x IST 8 Dec** (from Lead 58 at 63%). Start from lead58-handover.md (folder local_69879bd8): rulings (a)-(g) to record, owed list, queue state.
-▶️ **Lead 58 (local_c1d76e21), 05:05-06:0x IST 8 Dec** (from Lead 57 at 65%, its "take over now"; check job 7c3f16cf :17/:47). Founder chat desk 8 (local_951245e3); checks desk 5 (local_3fa768b1); standbys Lead 59 (local_542d2b0b), Lead 60 (local_1be867a3). Hand-over lead57-handover.md (folder local_b0770825); running notes lead58-notes.md (folder local_69879bd8). Merged 05:3x-05:4x: #5715, #5854, #5859 (L-PIPE8 P1-P6, founder's merge). Lead lines posted: #5865 R1.3 walls (67bff2f9c3, migration read), #5775 IR-15 (d3890536ad), #5845 CS-98a (ef26b363bd, migration read; merge before #5865 for stamp order), #5684 R1.1 SES sender (8c25ef642c, infra read). Lanes: passkey 422 fix (j_10 W2/W3 after #5767) session_0193mKoxfXM17ejdmpN7w5b3; L-PIPE9 P7-P10 session_0193mKowGbBJQjvJDbT7fKwZ. Constraint: qa proof (7 app-code merges overnight, Works flat 106/110). j_57 waits on a Stripe test account (outside dependency). Owed: R1.1 staging deploy + sitting (founder's AWS, ~10:00); fresh R1.3 lane + qa walls re-walk after #5865; L-4bp5 after #5842; PL-3 follow-up after #5856 + #5631; nightly 7 Dec red undiagnosed; #5576 qa round and #5809 dependabot quiet.
+▶️ **Lead 60 (local_1be867a3), from 06:2x IST 8 Dec** (from Lead 59 at desk 6's "take over now"; check job 5ecab368 :17/:47; founder chat desk 7 local_c5f9cc1a). **Plan from `design/work-register-2026-12-08.md`: every topic and piece of research of 8 Dec 01:00-07:15 IST, 119 items TRK-8D-01..119 in 8 buckets, "(check)" lines settled 07:2x IST;** research copied into design/ (list in its last section). Records P-950..P-958 merged (#5898, 07:2x). Running notes: lead60-notes.md (folder local_69879bd8).
+🗂 The ▶️ lines of Leads 58 and 59: word for word in `history/STATE-2026-12-08-0722-lead60-moved-lines.md`.
 🗂 The ▶️ lines of Leads 55 and 56: word for word in `history/STATE-2026-12-08-0600-lead58-moved-lines.md`.
 🗂 Lead 42's ▶️ line and the pointer to Lead 41's hand-over block: word for word in `history/STATE-2026-12-06-2342-lead42-moved-lines.md`.
 🗂 The founder's night order of 6-7 Dec (desk 2 is local_680151e8-5b1f-4691-8e77-3a0ab943d9d3): word for word in `history/STATE-2026-12-07-0800-lead45-moved-lines.md`.
