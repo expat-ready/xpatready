@@ -15,7 +15,7 @@ their bookings today, and tasks due today or overdue. Persona: case officer / re
 | "Cases that need me" | `NeedsYouSection` (PF-18h): my unread deadline reminders on cases, `GET /api/platform/me/needs-you` | kept as is ("Needs you"); no new code |
 | "Overdue tasks" | `MyTasksSection` (PF-29f p4): mine, due by end of today or overdue, `GET /api/platform/tasks/home`; hidden when none | kept as is |
 | "Bookings today" | none on Home; the Calendar (FO-3st1) reads `GET /api/front-office/bookings/feed?view=mine&from&to` | **new section** `TodayBookingsSection`, reading the same feed (no new endpoint) |
-| "Release 1 screens" box | already gone: BK-384 (P-926) moved it to the left menu's "Work" group; `grep` of web/src finds the words only in two code comments | a browser text check that proves it (FD-8's remove part); the two comments reworded so a scan finds nothing |
+| "Release 1 screens" box | already gone: BK-384 (P-926) moved it to the left menu's "Work" group; `grep` of web/src finds the words only in two code comments | a browser text check that proves it (FD-8's remove part); code comments left as they are (frame.tsx is IR-1 #5863's until it merges, Lead 60, 8 Dec; the row's check is the page text, not the source) |
 | Data on the finished-story firm | the load/reset (demo.ts, demo-front-office.ts IR-2c) seeds no booking, no task and no deadline reminder for the signed-in staff member | **seed needed** — see Q1 (runtime's files) |
 
 ## 3. Business rules (new section only)
@@ -66,6 +66,11 @@ services, labelled Sample; needed for the proof (the row's Done when).
 * **Q2 "Today" drifts.** Seeded bookings are today only on the day of the load. Recommended: seed relative to load time and
   rely on PL-2's reset (nightly / one command) to refresh; the browser check loads the story itself.
 * **Q3 Order.** Recommended: Needs you · Bookings today · My Tasks (the row's order). Alternative: bookings first (time-bound).
+
+## Touch list (Lead 60, 8 Dec)
+Touches only `web/src/modules/platform/home/` (home-page.tsx, a new today-bookings.ts and section), new tests, and, if Q1 is yes,
+a new `api/src/demo-home-today.ts`, its sample file and one line in `demo.ts`. Never App.tsx, frame.tsx, sign-in.tsx or `/`
+(IR-1 #5863, IR-12 #5855); a need there is asked first as a "Question for the tech lead" PR comment.
 
 ## Definition of ready
 Acceptance tests named (§6); row text above; open: Q1 (baton or split, and the Needs you fallback), Q2, Q3; fresh challenge done (challenge.md), Majors folded in above.
