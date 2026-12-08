@@ -12,7 +12,7 @@ import { join } from "node:path";
 
 const STUDIO = join(import.meta.dirname, "..", "..");
 let pass = 0, fail = 0;
-const ok = (label: string, cond: boolean, seen?: unknown) => { cond ? pass++ : fail++; console.log(`${cond ? "PASS" : "FAIL"}  ${label}${cond ? "" : ` — ${JSON.stringify(seen)}`}`); };
+const ok = (label: string, cond: boolean, seen?: unknown) => { if (cond) pass++; else fail++; console.log(`${cond ? "PASS" : "FAIL"}  ${label}${cond ? "" : ` — ${JSON.stringify(seen)}`}`); };
 
 const ir6 = readFileSync(join(STUDIO, "tests/check_ir6_case_overview_browser.ts"), "utf8");
 const ymd = ir6.split("\n").find((l) => /const ymd\s*=/.test(l)) ?? "";
