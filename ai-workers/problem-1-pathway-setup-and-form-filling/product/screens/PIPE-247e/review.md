@@ -1,0 +1,88 @@
+# Review: PIPE-247e, off-Mac Lead-gap alarm (PR #6112), round 1, fresh reviewer
+
+Head reviewed: `184d97cf31baf55ba1860370a9ea7f1bf1501a75` (branch `claude/runtime-lead-gap-alarm`), diff `origin/main...184d97cf31`.
+Risky PR (it adds CI workflows, REVIEW.md §5), so every Important must be fixed or resolved with a one-line reason before Approve.
+This is a pipeline item, not a screen: the journey test does not apply (no screen, nothing changes on the demo). Journey score: n/a.
+
+**3 Important, 3 Nit, 0 Pre-existing**
+
+## What I ran
+* `python3 -I product/tools/lead-gap.py --self-test`: exit 0, 15 PASS 0 FAIL.
+* `python3 -I product/tools/write-token.py`: exit 0, "22 workflows, 0 findings".
+* `lead-gap.py run --dry-run` against the real repository (read-only GETs): `verdict ok · action none`, Lead 19 min, Enforcer 7 min; the would-POST status is well formed. So both stamp readers parse today's live formats (`{"epoch": 1796771627, ...}` and `enforcer 09 Dec 04:57 IST epoch 1796772379: 9 FAIL (0 red)`).
+* A probe of `judge()` and `decide()` with a stamp 30 s and 1 s ahead of `now` (output under Important 1).
+* PR checks at this head: `self-test` (lead-gap-test) and `actionlint` passed. One of the two `Analyze (actions)` CodeQL runs failed and the other passed (see Questions).
+
+## Checked and fine
+* **Injection and token:** every `${{ }}` value reaches the shell only through `env:`. `test_gap` is a boolean input, and `LEAD_GAP_PAGE` goes through `PAGE_RE` before it is used in a mention. `persist-credentials: false` is set. The token is only sent as a header and is never printed (`call()` prints the exception, not the request).
+* **The write job is main's copy only:** it runs on schedule and dispatch, with `ref: main` and `permissions: {}` at the top. The PR test job is read-only (`contents: read, issues: read`).
+* **The scheduled run cannot fail red (A455, no email):**
+  * checkout has `continue-on-error`, and `[ -r "$f" ] || exit 0` follows it.
+  * The script runs under `|| true`, and the top-level `except Exception` exits 0.
+  * `HTTPError` is a `URLError`, so every API error is caught.
+  * At most 7 calls with a 20 s timeout fit inside the 5-min job timeout.
+  * What is left is a runner or checkout hang reaching the job timeout. The deleted file had the same risk, so I accept it.
+* **test_gap never turns main red:** `lead-gap.py:193-198` sets no status on a test gap.
+* **The API calls are right:**
+  * Issue listing (newest first by default, filtered on `github-actions[bot]`, PRs dropped).
+  * The comment, the close (`PATCH state closed, state_reason completed`) and the status (40-hex sha check).
+  * A failed listing turns `open` and `close` into `wait` (`lead-gap.py:166-167`), so a listing error never opens a duplicate.
+* **decide/judge** match the claimed table, and the mutation (`>` to `>=`) fails "both at the limit".
+* **Skill edits:** the lead skill's "~70%" is the founder's own number. "Whichever comes first" with P-446 (hand over after 200k beyond the start read) only keeps the existing rule alongside. Reading "leaner checks" as `lead-watch.sh lite` (LR-175, the lite check) is an interpretation, and the PR asks the tech lead about it openly. The Enforcer skill line only names the restored file. Neither edit invents a rule beyond the row.
+* **Judgement rules (REVIEW.md §9):**
+  * 12 (every file belongs to the row): yes.
+  * 80 (no new account, key or purchase): the `LEAD_GAP_PAGE` variable is a setting the founder adds, not an account or key.
+
+## Findings
+
+### 1. Important: a stamp a few seconds "in the future" pages the founder (clock skew, floor division on a negative age)
+`lead-gap.py:48-50`: `age = (now - epoch) // 60` floors, so a stamp 1-59 s ahead of the runner's clock gives `age = -1`. That counts as a gap, opens an issue, and the issue closes again on the next run (a false page that flaps). Probe:
+```
+judge("x", now+30, now, 45) -> (False, 'x: stamp 1 min in the future ...')
+decide(now, now+1, now-60, None) -> (True, [...], 'open')
+```
+This is a regression against both existing judges:
+* the deleted judge (`lead-stamp.sh judge`, `$(( (now - e) / 60 ))`) truncates toward zero, so a stamp under 60 s ahead counted as 0.
+* `enforcer.sh:581` (`ep()`) allows 300 s.
+
+A Mac clock slightly ahead of the runner, read soon after a push, is enough to trigger it. Bug class: **clock skew / floor-division off-by-one**.
+**Fix:** treat a stamp as "future" only beyond a tolerance, for example `if now - epoch < -300: future`, else `age = max(0, (now - epoch) // 60)`. Add self-test cases "stamp 30 s ahead: none" and "stamp 10 min ahead: open".
+
+### 2. Important: the Done when claims a dry run "against the real stamps", but nothing in CI reads a stamp (the test proves less than the claim)
+The PR body's Done when and the `lead-gap-test.yml:27` step name say the `--test-gap` dry run runs against the real stamps. With `--test-gap`, `lead-gap.py:157-158` sets both epochs to `now - 999 min`, and `lead_epoch()` / `enforcer_epoch()` are never called. The grep `GAP · action (open|wait|remind)` passes whatever the readers do.
+
+So these readers are exercised by no test, on the PR or anywhere else:
+* the raw Accept header and the `epoch` int check (`lead-gap.py:107-113`);
+* the `\bepoch (\d{9,11})\b` regex and the committer-date fallback (`lead-gap.py:116-127`).
+
+A regression there makes the real alarm page "no stamp could be read" with no PR check going red. I checked them by hand (they parse today's formats), but the claim is still unproved. Bug class: **test proves nothing (claim mismatch)**.
+**Fix (either):**
+* (a) Add a dry run without `--test-gap` to `lead-gap-test.yml` and assert neither line contains `no stamp could be read`. This does not depend on freshness, so it does not go red when the Mac sleeps.
+* (b) Add fixture cases to `--self-test` for both parsers (the JSON written by `lead-stamp.sh:32` and the commit message written by `enforcer.sh:836`, plus a message without "epoch" that falls back to the commit date).
+
+In both cases, reword the claim to say what the dry run proves (listing and printing).
+
+### 3. Important: after 100 reminders the alarm reminds every 10 minutes (pagination truncation)
+`lead-gap.py:141-145` reads only the first page of comments (`per_page=100`), and GitHub returns comments oldest first. Once an issue holds more than 100 bot reminders (about 100 h of continuous gap, for example the Mac off over a long weekend, the case this alarm exists for), `last_page` freezes at the 100th reminder. From then on every run returns `remind`: a page to the founder's phone every 10 min until someone closes the issue by hand.
+Bug class: **pagination truncation**.
+**Fix:** request only recent comments, `GET /issues/{n}/comments?since=<ISO of now - repage>&per_page=100`; any bot "still no" comment in that window means `wait`. Or read the issue's `comments` count and fetch the last page. Add a self-test case for the chosen helper.
+
+### 4. Nit: duplicate-page guard rests on GitHub creating the missing label (unverified external assumption)
+`GET /repos/.../labels/lead-gap` returns 404 today. `lead-gap.py:183` relies on `POST /issues` creating the `lead-gap` label. If the label were dropped instead (GitHub silently drops labels the token may not set), `open_issue()` (`lead-gap.py:132`) would never find the issue, and every 10-min run would open a new one.
+**Fix:** make the guard not depend on the label alone, either by also listing with `creator=github-actions[bot]` and matching the title "Lead-gap alarm", or by checking the label on the POST response. Ask the founder to run the `[TEST]` dispatch straight after merge, and confirm the issue carries the label before the first real gap.
+
+### 5. Nit: stale wording in the tools the diff restores (stale docs)
+`lead-stamp.sh:3,8` still says `lead-gap.yml` runs `lead-stamp.sh judge` with a 20-min limit, and `lead-watch.sh:538` says "over 20 min". The alarm now runs `lead-gap.py` with 45 min.
+**Fix:** one line each.
+
+### 6. Nit: the issue body blames the Lead when only the Enforcer is late (wording)
+`lead-gap.py:178` always opens with "No Lead check has landed...", even when the Lead line is fresh and only the Enforcer line is late. The title (`late`) is right.
+**Fix:** build the first sentence from `late`.
+
+## Questions (left-out work, REVIEW.md §1)
+* The Done when's "exactly one Enforcer task enabled" (remove the duplicate scheduled tasks) is owed by the desk as a Mac step. The Lead adds or keeps its row.
+* After merge: the founder sets the repository variable `LEAD_GAP_PAGE` and runs the `[TEST]` dispatch. Until then a real page mentions nobody. The Lead tracks this as a founder step.
+* "Leaner checks" read as `lead-watch.sh lite`: this needs the tech lead's confirmation (already a PR question). The lead skill's parenthesis "(founder's words; `lead-watch.sh lite` ...)" could read as if the lite mapping were the founder's words. Answer it in the same reply.
+* `Analyze (actions)` (CodeQL) failed in run 48187702048 and passed in 48187694950 at this head. Re-run it alone to confirm it is not an alert on the new workflow.
+
+Reviewer: Changes 184d97cf31baf55ba1860370a9ea7f1bf1501a75

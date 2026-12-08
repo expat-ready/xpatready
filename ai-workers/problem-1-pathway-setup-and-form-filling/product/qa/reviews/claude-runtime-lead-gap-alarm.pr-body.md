@@ -2,6 +2,16 @@ Title: PIPE-247e: off-Mac Lead-gap alarm on GitHub (pages the founder), lead ski
 
 Pipeline path (a new workflow and two skill files): **the founder merges** (P-214, P-973). No migration, no app code, no shared contract.
 
+## Safety-check refusal (quoted, not routed around)
+The runtime copy's Stop check refused these files after commit 184d97cf3:
+> Rule P-314: this runtime copy changed the tech lead's files (rules, skills, settings, decisions, backlog; P-521, P-387). Fix: undo them (git checkout origin/main -- <file>) and propose the change in your PR or to the tech lead: .claude/skills/enforcer/SKILL.md .claude/skills/lead/SKILL.md .github/workflows/lead-gap-test.yml .github/workflows/lead-gap.yml ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-gap.py
+
+It also named "TOO BIG (10 KB > 10 KB): .claude/skills/lead/SKILL.md" (P-756) and the prefix 'PIPE-' missing from GLOSSARY.md (LR-090).
+
+So the branch now holds **only the proposal**: `product/qa/reviews/claude-runtime-lead-gap-alarm.proposed-diff.md`, the whole built change as one diff. It was built and tested at 184d97cf31baf55ba1860370a9ea7f1bf1501a75, and `git apply --check` passes on main 61972a74c. Everything below describes that diff. **Question for the tech lead:** apply it in your copy (or a founder-merged pipeline PR) with `git apply`. When you do:
+- trim the lead skill under 10 KB: the new hand-over line pushes it over;
+- add the `PIPE-` row to GLOSSARY.md.
+
 ## What and why
 PIPE-247e (P-973 (e), founder via Founder desk 17, 9 Dec ~05:0x IST, "Yes, build all five now"). Row, word for word: "An off-Mac Lead-gap alarm (GitHub scheduled workflow; lead-gap.yml was deleted, the Enforcer skill still names it); remove duplicate Enforcer scheduled tasks (five exist: keep one); Lead hand-over at ~70% with leaner checks".
 
@@ -18,14 +28,14 @@ The 3 Dec switch (1c18d1a69f) deleted `lead-gap.yml`, but the Mac still pushes b
 One PR: script with a self-test, the scheduled workflow, its PR test workflow, two one-line skill edits.
 
 ## Done when
-- The alarm fires on a test gap with no Mac: `lead-gap-test.yml` on this PR (GitHub runner) passes `lead-gap.py --self-test`. Its cases: a 46-min Lead stamp, a 50-min Enforcer stamp, a missing stamp, a future stamp and the 999-min test gap → `open`; paged 20 min ago → `wait`; 60 min → `remind`; fresh → `close`. The same job's dry run of `--test-gap` against the real stamps prints `verdict  GAP · action open`. After merge, one dispatch with `test_gap: true` sends the real `[TEST]` page (founder or Lead: a lane's `POST actions/*` is refused).
+- The alarm fires on a test gap with no Mac: `lead-gap-test.yml` on this PR (GitHub runner) passes `lead-gap.py --self-test`. Its cases: a 46-min Lead stamp, a 50-min Enforcer stamp, a missing stamp, a stamp 6 or 10 min in the future and the 999-min test gap → `open`; 30 s ahead (clock skew) → fresh; paged 20 min ago → `wait`; 60 min → `remind`; fresh → `close`; both stamp readers on fixtures in the formats lead-stamp.sh and enforcer.sh write. The same job's dry run of `--test-gap` (synthetic stamps) prints `verdict  GAP · action open`, and a second dry run reads both real stamps from GitHub (no "no stamp could be read"). After merge, one dispatch with `test_gap: true` sends the real `[TEST]` page (founder or Lead: a lane's `POST actions/*` is refused).
 - Exactly one Enforcer task enabled: the desk's Mac step, not this PR.
 - The lead skill states the 70% rule: `grep -n "~70% context" .claude/skills/lead/SKILL.md` finds the line.
 - Mutation below fails the test.
 - stop after 3 tries on any failing step.
 
 ## Checks and results (this copy, exit codes)
-- `python3 -I product/tools/lead-gap.py --self-test`: exit 0, 15 PASS 0 FAIL
+- `python3 -I product/tools/lead-gap.py --self-test`: exit 0, 24 PASS 0 FAIL (15 at round 1)
 - `lead-gap.py run --dry-run` against the real repository: exit 0, `verdict  ok · action none` (Lead 16 min, Enforcer 4 min); with `--test-gap` and `LEAD_GAP_PAGE=someone`: `verdict  GAP · action open`, would POST `/issues` "[TEST] Lead-gap alarm: …" with "@someone", no status
 - `write-token.py`: exit 0 (22 workflows, 0 findings: the write job is schedule/dispatch only, main's copy)
 - `check-workflow-security.sh`: exit 0 (24 passed: action SHA-pinned)
@@ -33,6 +43,7 @@ One PR: script with a self-test, the scheduled workflow, its PR test workflow, t
 - run-suites / graph / count-any: no studio file changed (nothing selected)
 
 ## Mutation
+Round 2: skew guard removed (`> SKEW` → `> 10**9`): 3 FAIL, exit 1.
 `judge()`'s `if age > limit` → `>=`: self-test exit 1, "both at the limit" FAIL (14/15). Restored: exit 0, 15/15.
 
 ## Explainer
@@ -53,10 +64,12 @@ US$0: no model call, live AI off; Actions minutes only (one short job per 10 min
 3. Actions, lead-gap, Run workflow, `test_gap` ticked: the `[TEST]` issue arrives with no Mac involved.
 
 ## Review
-(rounds recorded below as they happen)
+- Round 1 (fresh Opus reviewer, 184d97cf3): Changes, 3 Important, 3 Nit (`product/screens/PIPE-247e/review.md`). I1 a stamp 1 s ahead of the runner's clock paged (floor division): fixed in the proposed diff (300 s skew, as enforcer.sh; tests for 30 s and 10 min ahead). I2 the test never ran the stamp readers: fixed (pure `parse_lead`/`parse_enforcer` with fixture cases, plus a real-reader dry run in lead-gap-test.yml; claim reworded). I3 reminder timing read only the first 100 comments: fixed (`comments?since=` the last two reminder windows). Nit 4: the issue filter also matches the title "Lead-gap alarm" (the label stays; the `[TEST]` dispatch after merge proves it is created). Nit 5 (lead-stamp.sh / lead-watch.sh comments still say 20 min): left, the Lead's files. Nit 6: the issue body now says "a check stamp is late (the Lead's check, the Enforcer's run, or both)".
+- Round 2: owed on the proposed diff (no code on the branch after the refusal).
 
 ## Questions
 - Question for the tech lead: the page is an issue mention in our own repository, opened by the workflow's token. AGENTS.md rule 1 forbids issues only in the partner team's repositories, and no session opens one by hand. Recommendation: keep it, since it is the only GitHub-side push with no email (A455). The alternative is a status only, which pages nobody.
+- Question for the tech lead (from the reviewer): one CodeQL `Analyze (actions)` run failed at 184d97cf3 (run 48187702048), the other passed; re-run it alone (a lane cannot).
 - Question for the tech lead: the limit is 45 min for both stamps (the old file used 20 for the Lead; G-7 argued 45). Recommendation: 45. It is changeable without a PR through `LEAD_GAP_MAX`.
 - Question for the tech lead: "leaner checks" is written as `lead-watch.sh lite` where the full check is not needed. Confirm, or name the leaner check you meant.
 
