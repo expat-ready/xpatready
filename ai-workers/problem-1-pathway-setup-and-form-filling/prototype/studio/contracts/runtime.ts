@@ -219,9 +219,6 @@ export type ViewAnswer = { id: string; value: unknown; status: "DECLARED" | "VER
   officer?: { by: string; at: string } | null; awaits_client?: boolean };
 export type ViewQuestion = {
   subjectId: string; about_label: string; fact: string; label: string; meaning: string; value_type: string;
-  /** PL-16 (UX-10): in the client's view only, the question's official words when `label` is the client's wording; `why`
-   *  is then in the client's words too. Staff views carry the official words as `label` and no `official`. */
-  official?: string;
   shape: { maxLength: number; datePrecision: "day" | "month"; phone: boolean; money: boolean; choices: string[] | null };
   section: string; section_title: string; collected_from: string; required: boolean; hidden: boolean; why: string;
   /** The repeating group (its section) when the question is asked per row; capacity is the rows the forms hold. */

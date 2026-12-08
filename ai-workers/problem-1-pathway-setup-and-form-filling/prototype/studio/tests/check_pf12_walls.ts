@@ -17,6 +17,7 @@ import { join } from "node:path";
 import pg from "pg";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
+import { CATALOGUES, EXCEPTIONS, FAMILIES, FIRM_ID_ELSEWHERE, firmIdTables as firmIdTablesOf, unwalled as unwalledOf, walledScope as walledScopeOf } from "./lib/walls-classes.ts";
 import { appDatabaseUrl, appRoleProblems, asBypass, BypassRefused, currentFirm, enterFirm, inRequest, onBypassLine, oneQueryPerCaller, unscopedMode, setRequestFirm, WalledPool, withFirm } from "../api/src/platform/firm-scope.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
@@ -25,18 +26,6 @@ const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const EMPTY = `xr_studio_pf12_empty_${process.pid}`, DEMO = `xr_studio_pf12_demo_${process.pid}`, BARE = `xr_studio_pf12_bare_${process.pid}`;
 const urlOf = (db: string, user = "xr_studio") => `postgresql://${user}@127.0.0.1:54329/${db}`;
-/** The families the walls cover (contracts §9) and the named exceptions (brief): catalogues with no firm_id, and our own
- *  registers that only the bypass role reaches. Nothing else may go without a forced policy. */
-const FAMILIES = /^(platform_|fo_|money_|msg_|auto_|plat_complaint)/;
-const CATALOGUES = ["platform_plan", "platform_role_permission", "platform_setting_definition", "platform_permission_key", "platform_terms_version"];
-/** Our own registers: row-level security forced and no policy at all, so only the bypass role reaches them. */
-const OWN = ["platform_signup_pending", "plat_breach", "plat_breach_event", "plat_breach_notice", "plat_data_request", "plat_legal_hold", "plat_support_session"];
-/** Catalogues made after PF-12 (no firm_id; read by every firm and the case side): PF-15's plan limits. */
-const LATER_CATALOGUES = ["platform_plan_limit", "platform_limit_change"];
-const EXCEPTIONS = [...CATALOGUES, ...LATER_CATALOGUES, ...OWN];
-/** PF-12b part 5 (QA-703): beyond the families, every table with a firm_id column is walled too, unless it is named here
- *  with why it is not under the platform firm's policy. A new firm_id table therefore fails the guard until it ships its
- *  forced policy or is added here on purpose (the next webhook_receipt cannot slip). */
 /** CS-W4 part 1 (Lead 34 on #5286): the trigger functions a walled firm table may carry that do not run as xr_wall_reader,
  *  each with its reason. Firm-fill functions take a firm from a parent row the caller writes against: SECURITY INVOKER,
  *  search_path pinned with pg_temp last, so with the wall on a caller never takes another firm's parent (least privilege;
@@ -59,31 +48,16 @@ const FIRM_FILL_INVOKER: Record<string, string> = {
   // CS-W4 part 3a (QA-897) walls the evidence tables these guard: each that reads another row refuses when it reads as none.
   case_evidence_subject_match: "CS-W2 evidence: a row's person of its firm (not found: refused)", c65_check_guard: "C65: a check's read value and answer (not found: refused)",
   c65_read_value_guard: "C65: a read value's read (not found: refused)", c65_review_guard: "C65: a read keeps its case, person, document and reader (reads no other row)",
+  // CS-W4 part 3b (Lead 56, QA-897) walls runtime_case and case_client: CS-K1's client functions, each with search_path pinned
+  // (pg_temp last), run as the caller. Two read no other row; the two that write case_client do it in the caller's firm,
+  // inside the walls (the walls' gate refuses a client of another firm).
+  case_client_firm_from_key: "CS-K1: a client's firm from its key (CS-W1's lookup; reads no other row)", case_client_pending_guard: "CS-K1: a client's front-office link guard (reads no other row)",
+  case_client_for_case: "CS-K1: a new case's client, made in the caller's firm (the walls' gate checks it)",
+  case_client_follow_firm: "CS-K1: a case's firm onto its client while still empty, inside the caller's walls (case_firm_fixed refuses a firm change)",
 };
 const OWN_DEFINER: Record<string, string> = { case_review_mark_fill: "CS-W2 review: writes case_review_fill_mark, owner only" };
-const FIRM_ID_ELSEWHERE: Record<string, string> = {
-  audit_event: "the one trail: append-only at the database (AUD-1a); written with no platform firm by the case side too; a firm reads its own lines through AUD-4's own firm filter (audit/firm-read/service.ts)",
-  module_event: "the event bus: written in each change's transaction and read across firms, and by the case side with no platform firm (case-count.ts, prospect-won.ts); its wall has no owner row yet (the tech lead's)",
-  // CS-W4 parts 1 and 2 (Lead 32 on #5094; Lead 43 on #5094, 7 Dec) walled 44 case tables whose every query is in a file on
-  // CS-W3's PROVEN or SETS_FIRM list (20261206094900_shared__csw4_case_walls, 20261207100000_shared__csw4_case_walls_2;
-  // tests/check_csw4_walls.ts). Each table below is still read or written by a file on CS-W3's ALLOW list
-  // (tests/check_csw3_firm_scope.ts: search/party-search, form-library, health, where-used), named after it; it leaves this
-  // list, with its forced policy, in the CS-W4 part that follows the move of its last ALLOW file (BACKLOG rows CS-W3, CS-W4).
-  runtime_case: "case side (CS-W4): still read by a file on CS-W3's ALLOW list (check_csw4_walls checks one does)",
-  case_client: "case side (CS-W4): still read by a file on CS-W3's ALLOW list (check_csw4_walls checks one does)",
-  case_party_index: "case side (CS-W4): ALLOW file search/party-search",
-  case_client_counter: "case side: a firm's client numbers, by firm_key, no firm_id (CS-W4)",
-  pack_work_pin: "case side (CS-W2 cases; CS-W4): ALLOW files form-library, where-used",
-  party: "case side (CS-W2 cases 3b; CS-W4): no ALLOW file reads it; walled after BACKLOG row CS-W3-r1 repairs people with no firm (CS-W4 part 3a)",
-  // CS-W2 evidence's four tables: walled by CS-W4 part 3a (20261207181100_shared__csw4_case_walls_3, QA-897).
-  // form_instance: walled by CS-W4 part 3c (20261207120000_shared__csw4_form_instance_wall, QA-897).
-};
-const elsewhere = (t: string) => Object.hasOwn(FIRM_ID_ELSEWHERE, t);   // never a prototype name (break m1)
-/** The tables with a firm column: firm_id, or the case side's firm_key (break M2). */
-const firmIdTables = (db: string) => new Set(sql(db, `select distinct c.relname from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname in ('firm_id', 'firm_key') and not a.attisdropped
-  where c.relnamespace = 'public'::regnamespace and c.relkind in ('r','p')`).split("\n").filter(Boolean));
-/** In the walls' scope: a family table, or any table with a firm_id column, less the named exceptions. */
-const walledScope = (db: string) => { const f = firmIdTables(db); return (t: string) => (FAMILIES.test(t) || f.has(t)) && !EXCEPTIONS.includes(t) && !elsewhere(t); };
+const firmIdTables = (db: string) => firmIdTablesOf((q) => sql(db, q));
+const walledScope = (db: string) => walledScopeOf((q) => sql(db, q));
 /** The policy shapes that wall (break M2: a policy that only mentions the session's firm does not): all commands on the
  *  firm column (platform_firm: its id), or the platform templates' read of firm-less rows by a firm session. */
 const WALLING: Record<string, readonly string[] | "any"> = {
@@ -109,16 +83,7 @@ const sql = (db: string, q: string, user = "xr_studio") => psql(urlOf(db, user),
 const asApp = (db: string, firm: string | null, q: string) => sql(db, `begin; ${firm ? `select set_config('app.firm_id', '${firm}', true);` : ""} ${q}; commit;`, "xr_app").split("\n").filter((l) => l !== "" && l !== firm).join("\n");
 const refused = (fn: () => unknown, re: RegExp) => { try { fn(); return false; } catch (e) { return re.test(String((e as { stderr?: string }).stderr ?? (e as Error).message ?? e)); } };
 
-/** The tables of the families with no forced firm policy, not on the exception list: the guard every later row runs. */
-function unwalled(db: string, families = false): string[] {
-  const rows = sql(db, `select c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r','p')
-    and (not c.relrowsecurity or not c.relforcerowsecurity or not exists (select 1 from pg_policy p where p.polrelid = c.oid))
-    order by 1`).split("\n").filter(Boolean);
-  const own = sql(db, `select c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r','p')
-    and c.relname = any('{${OWN.join(",")}}') and (not c.relrowsecurity or not c.relforcerowsecurity or exists (select 1 from pg_policy p where p.polrelid = c.oid))`).split("\n").filter(Boolean);
-  const scoped = families ? (t: string) => FAMILIES.test(t) && !EXCEPTIONS.includes(t) : walledScope(db);   // families: PF-12's own scope, measured right after its migration
-  return [...rows.filter(scoped), ...own.map((t) => `${t} (own register: must be forced with no policy)`)];
-}
+const unwalled = (db: string, families = false) => unwalledOf((q) => sql(db, q), families);
 /** The rest of the guard (breaker m5, M1): every policy a firm table gives the app's roles names the session's firm (a
  *  policy only for xr_case_lookup, CS-W1's, is its own), and every trigger function on a firm table runs as xr_wall_reader
  *  (SECURITY DEFINER, search_path pinned with pg_temp last), so its cross-table rule sees every firm's rows. */
@@ -171,10 +136,10 @@ try {
   const fid = firmIdTables(EMPTY), elsewhereList = Object.keys(FIRM_ID_ELSEWHERE);
   const listHolds = () => elsewhereList.every((t) => fid.has(t) && !FAMILIES.test(t)) && sql(EMPTY, `select count(*) from pg_class where relnamespace = 'public'::regnamespace and relname = any('{${elsewhereList.join(",")}}') and relforcerowsecurity`) === "0" && [...fid].filter((t) => !FAMILIES.test(t) && !EXCEPTIONS.includes(t) && !elsewhereList.includes(t)).every((t) => !unwalled(EMPTY).includes(t));
   ok("PF-12b5 guard: the firm tables kept outside the platform policy are exactly the named list, each still a firm table, none a family table, and none walled yet (a table walled later must leave the list; review m2)", listHolds(), { missing: elsewhereList.filter((t) => !fid.has(t)) });
-  // (CS-W4 part 2 walled case_stage; the probe forces pack_work_pin, still on the list.)
-  sql(EMPTY, "alter table pack_work_pin enable row level security, force row level security");
-  ok("PF-12b5 guard fail (review r1): a listed table that gets walled (pack_work_pin forced here) fails the list check until it leaves the list", !listHolds());
-  sql(EMPTY, "alter table pack_work_pin no force row level security, disable row level security");
+  // (CS-W4 part 2 walled case_stage, part 3b pack_work_pin; the probe forces party, still on the list.)
+  sql(EMPTY, "alter table party enable row level security, force row level security");
+  ok("PF-12b5 guard fail (review r1): a listed table that gets walled (party forced here) fails the list check until it leaves the list", !listHolds());
+  sql(EMPTY, "alter table party no force row level security, disable row level security");
   ok("PF-12b5 guard pass (break M1, M2): no view reads past the walls (both views on main are security_invoker), no materialized view, nothing outside the public schema", sideDoors(EMPTY).length === 0, sideDoors(EMPTY));
   ok("PF-12b5 pass (QA-703): webhook_receipt has its forced firm policy (platform_session_firm()) and the first gate", sql(EMPTY, `select c.relrowsecurity and c.relforcerowsecurity and exists (select 1 from pg_policy p where p.polrelid = c.oid and pg_get_expr(p.polqual, p.polrelid) ~ 'platform_session_firm') and exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = '0_pf12_firm_first') from pg_class c where c.relname = 'webhook_receipt'`) === "t");
   ok("PF-12 guard pass: every firm table's policy for the app names the session's firm, and every trigger function on a firm table runs as xr_wall_reader or is on the named allow-list (firm-fill INVOKER with search_path pinned, or the one owner's definer)", unguarded(EMPTY).length === 0, unguarded(EMPTY));

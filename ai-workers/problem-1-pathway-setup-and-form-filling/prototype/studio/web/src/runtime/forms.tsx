@@ -79,8 +79,7 @@ function byFiling(forms: CaseForm[], p: PrepareFilings | undefined) {
  *  person's Online item opens its answer sheet (the item ids come from the case's Prepare view, as "How each form is filed"
  *  reads them); its PDF copy, if any, is among the forms listed above this line. */
 function OnlineRow({ caseId, f }: { caseId: string; f: CaseOnlineForm }) {
-  const actor = useActorId();
-  const prep = useApi<{ derived: boolean; items: { id: string; kind: string; form?: string; channel?: string; person: string; state: string }[] }>(["runtime", "view", caseId, "prepare", actor], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
+  const prep = useApi<{ derived: boolean; items: { id: string; kind: string; form?: string; channel?: string; person: string; state: string }[] }>(["runtime", "view", caseId, "prepare"], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
   // Review m1: in the order the line names the people.
   const at = (person: string) => { const n = f.people.indexOf(person); return n < 0 ? f.people.length : n; };
   const items = (prep.data?.items ?? []).filter((i) => i.kind === "form" && i.form === f.form && i.channel === "ONLINE").sort((a, b) => at(a.person) - at(b.person));

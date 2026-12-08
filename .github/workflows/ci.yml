@@ -151,11 +151,12 @@ jobs:
             [[ "$FULL_PR" =~ ^[1-9][0-9]{0,6}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::full run: pr and head must be a number and a 40-hex commit id"; exit 1; }
             now=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$FULL_PR" --jq '"\(.head.sha) \(.head.repo.full_name // "")"') || exit 1
             [ "$now" = "$HEAD_SHA $GITHUB_REPOSITORY" ] || { echo "::error::full run: that commit is not the head of this repository's PR #$FULL_PR now"; exit 1; }
-            # Only a reviewed head runs in a run of main, however the run was started: "Reviewer: Approve <this head>" by the owner's account or a known reviewer.
-            export WHO="${GITHUB_REPOSITORY%%/*} $REVIEWERS"
-            ok=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$FULL_PR/comments?per_page=100" --jq '[.[] | select(.user.login as $l | (env.WHO | split(" ")) | index($l)) | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")
-              | select((.body // "") | gsub("[*_`]"; "") | test("(^|\n)\\s*reviewer:\\s*approve[sd]?\\s+" + env.HEAD_SHA + "\\b"; "i"))] | length') || exit 1
-            grep -qx '[1-9][0-9]*' <<< "$ok" || { echo "::error::full run: no \"Reviewer: Approve <this head>\" line by the owner's account or a known reviewer on PR #$FULL_PR"; exit 1; }
+            # Only a reviewed head runs in a run of main, however the run was started: "Reviewer: Approve <this head>" by the
+            # owner's account or a known reviewer, or (P-964) claude[bot]'s APPROVED review on this head together with the
+            # fresh reviewer's line staged at this head (product/tools/reviewer-gate.py, main's copy: the one rule).
+            v=$(python3 -I "$P/tools/reviewer-gate.py" --repo "$GITHUB_REPOSITORY" --pr "$FULL_PR" --head "$HEAD_SHA" --who "${GITHUB_REPOSITORY%%/*} $REVIEWERS") \
+              || { echo "::error::full run: PR #$FULL_PR is not reviewed on this head: $v"; exit 1; }
+            echo "full run: $v"
           fi
           # A batch only when Mergify opened it (gate B break M2): a builder's branch named mergify/* stays a pull request.
           if [[ "$HEAD_REF" == mergify/* && "$PR_AUTHOR" == "mergify[bot]" ]]; then range=$(bash "$P/tools/pr-base.sh" queue)
@@ -397,6 +398,7 @@ jobs:
           node "$P/tools/suite-exit.mjs"
           node "$P/tools/static-sweeps.mjs" --self-test   # ENF-782a part 2: the sweep rule and the base comparison
           bash "$P/tools/check-flaky.sh"
+          bash "$P/tools/check-reviewer-gate.sh"   # P-964 (PIPE-READER-ID): the reviewer gate, comment line or claude[bot] + staged line on the head
           bash "$P/tools/check-approvals-policy.sh"   # LR-144 (P-849): approvals.yml observe, catch-all, no people seat, Code Review only on risky rules
           bash "$P/tools/check-write-token.sh"
           bash "$P/tools/live-ai-off.sh"   # OS-33 (P-175): no STUDIO_*_LIVE switch on by default
@@ -406,6 +408,7 @@ jobs:
           bash "$P/tools/check-deps-line.sh"   # pr-rules: a new package needs a "STANDARDS §1:" line
           bash "$P/tools/check-records-keep-facts.sh"   # pr-rules: a removed STATE or RULES row is moved word for word
           bash "$P/tools/check-pr-rules-closed.sh"   # pr-rules-read.sh fails closed
+          bash "$P/tools/check-revert-clean.sh"   # pr-rules: a "Revert" PR holds only the inverse of the merge it names
           bash "$P/tools/check-push-guard-fixtures.sh"
           bash "$P/tools/check-push-guard-images.sh"
           bash "$P/tools/test-enf-803.sh"   # bulk-delete-guard.sh through the real hooks and push-guard.sh

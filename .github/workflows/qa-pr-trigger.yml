@@ -11,6 +11,7 @@ on:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/**"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/state/**"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/**"
+      - "qa/reviews/**"   # OPENER-ROOT-BODY: a body file at the wrong place; the opener names the right one and opens nothing
   pull_request:   # the test job only
     paths:
       - ".github/workflows/qa-pr-trigger.yml"
@@ -20,6 +21,7 @@ on:
       - ".github/workflows/ready-opener.yml"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-opener.sh"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-ready-opener.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/reviewer-gate.py"   # P-964: ready-opener.sh judges with it
 permissions: {}
 jobs:
   noted:

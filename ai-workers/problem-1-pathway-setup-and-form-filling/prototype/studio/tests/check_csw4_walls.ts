@@ -3,7 +3,7 @@
 //   1. the list: the tables 20261206094900_shared__csw4_case_walls forces are case tables with firm_id that no file on
 //      CS-W3's ALLOW list (tests/check_csw3_firm_scope.ts) queries by model or raw SQL; a relation read (include, select)
 //      from an ALLOW file is allowed only on the named list RELATION_READERS, each in a run that sets its firm; every other case-side firm table is
-//      still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), each with its reason. A forced table
+//      still on the gate's allow file (FIRM_ID_ELSEWHERE, tests/lib/walls-classes.ts), each with its reason. A forced table
 //      that an ALLOW file starts to read fails here (planted probe).
 //   2. the walls, twice, each time on a fresh scratch database built from every migration: one row of firm A and one of
 //      firm B on every forced table (written as the owner); then as xr_app (the API's role): with no firm, nothing is read
@@ -19,8 +19,9 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
-/** CS-W4's walls migrations: part 1's 23 tables, part 2's 21 (CS-W4-pl, Lead 43 on #5094), part 3a's 4, part 3c's form_instance. */
-const WALLS = ["20261206094900_shared__csw4_case_walls", "20261207100000_shared__csw4_case_walls_2", "20261207181100_shared__csw4_case_walls_3", "20261207120000_shared__csw4_form_instance_wall"];
+/** CS-W4's walls migrations: part 1's 23 tables, part 2's 21 (CS-W4-pl, Lead 43 on #5094), part 3a's 4, part 3c's form_instance,
+ *  part 3b's 4 (runtime_case, case_client, case_party_index, pack_work_pin; Lead 56). */
+const WALLS = ["20261206094900_shared__csw4_case_walls", "20261207100000_shared__csw4_case_walls_2", "20261207181100_shared__csw4_case_walls_3", "20261207120000_shared__csw4_form_instance_wall", "20261207223000_shared__csw4_case_walls_4"];
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const urlOf = (db: string, user = "xr_studio") => `postgresql://${user}@127.0.0.1:54329/${db}`;
@@ -38,11 +39,12 @@ const listIn = (w: string, block: string) => [...((read(`prisma/migrations/${w}/
 const WALLED = WALLS.map((w) => listIn(w, "walls"));
 /** The tables the migrations force. */
 const FORCED = WALLED.flat();
-/** The gate's allow file: tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE, its keys. */
+/** The gate's allow file: FIRM_ID_ELSEWHERE (tests/lib/walls-classes.ts since IR-8), its keys. */
 const pf12 = read("tests/check_pf12_walls.ts");
 /** PF-12's allow-list of firm-fill functions that stay SECURITY INVOKER (tests/check_pf12_walls.ts FIRM_FILL_INVOKER), its keys. */
 const FILL_INVOKER = [...pf12.slice(pf12.indexOf("const FIRM_FILL_INVOKER"), pf12.indexOf("const OWN_DEFINER")).matchAll(/(?:^|[{,])\s*(\w+): "/gm)].map((m) => m[1]);
-const ELSEWHERE = [...pf12.slice(pf12.indexOf("const FIRM_ID_ELSEWHERE"), pf12.indexOf("const elsewhere")).matchAll(/(?:^|[{,])\s*(\w+): "/gm)].map((m) => m[1]);
+const classes = read("tests/lib/walls-classes.ts");   // IR-8 moved the list there (BR-3)
+const ELSEWHERE = [...classes.slice(classes.indexOf("const FIRM_ID_ELSEWHERE"), classes.indexOf("const elsewhere")).matchAll(/(?:^|[{,])\s*(\w+): "/gm)].map((m) => m[1]);
 /** CS-W3's ALLOW list: the case-side files not yet proven to run with the firm set. */
 const csw3 = read("tests/check_csw3_firm_scope.ts");
 const ALLOW = csw3.split("const ALLOW = `")[1].split("`")[0].split(/\s+/).filter(Boolean).map((f) => `api/src/${f}.ts`);
@@ -63,8 +65,8 @@ const queries = (text: string, table: string, model?: string) => (model !== unde
   || (new RegExp(`\\b(from|join|into|update|table|references|using)\\s+(only\\s+)?("?public"?\\.)?"?${table}\\b"?`, "i").test(text) && /\$(queryRaw|executeRaw)/.test(text));
 /** Prisma relation fields whose type is a forced table's model (`milestones CaseMilestone[]`): an `include` or `select`
  *  of one reads the forced table without naming its model (review r1 Important 2). */
-function relationFields(map: Map<string, string>): Set<string> {
-  const forcedModels = new Set(FORCED.map((t) => map.get(t)).filter(Boolean) as string[]), out = new Set<string>(), dir = join(STUDIO, "prisma", "schema");
+function relationFields(map: Map<string, string>, tables: string[] = FORCED): Set<string> {
+  const forcedModels = new Set(tables.map((t) => map.get(t)).filter(Boolean) as string[]), out = new Set<string>(), dir = join(STUDIO, "prisma", "schema");
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".prisma")))
     for (const b of readFileSync(join(dir, f), "utf8").matchAll(/model \w+ \{([\s\S]*?)\n\}/g))
       for (const l of b[1].matchAll(/^\s+(\w+)\s+(\w+)(\[\])?\??\s/gm)) if (forcedModels.has(l[2])) out.add(l[1]);
@@ -72,14 +74,18 @@ function relationFields(map: Map<string, string>): Set<string> {
 }
 /** ALLOW files that name a forced table's relation field as `field: true` or `field: {`, each named with why it is safe.
  *  Any other such hit fails the list check: a new relation read from an ALLOW file must be proven or its table unwalled. */
-const RELATION_READERS: Record<string, { fields: string[]; why: string }> = {
-  "form-library": { fields: ["records"], why: "not a Prisma read: acceptsRow's parameter named records" },
-};
+const RELATION_READERS: Record<string, { fields: string[]; why: string }> = {};   // CS-W4 part 3b: ALLOW is empty (form-library's "records" entry left with it)
 function relationHits(files: (readonly [string, string])[], fields: Set<string>) {
   const hits: Record<string, string[]> = {};
   for (const [f, x] of files) { const h = [...fields].filter((n) => new RegExp(`\\b${n}\\s*:\\s*(true|\\{)`).test(x)).sort(); if (h.length) hits[f.slice(8, -3)] = h; }
   return hits;
 }
+/** CS-W4 part 3b (Lead 56): case-side files on no CS-W3 list that name a forced table's relation field as `field: true` or
+ *  `field: {` (a Prisma include, select or _count), each named with why it is safe. structure.ts and lifecycle.ts counted
+ *  Combination.cases by _count, which neither census matched; behind the walls it read 0 for a configuration person. */
+const RELATION_ELSEWHERE: Record<string, { fields: string[]; why: string }> = {
+  "sample-cases": { fields: ["cases"], why: "not a Prisma read: the ternary `d.cases : {}`" },
+};
 /** CS-W3's PROVEN and SETS_FIRM files (the keys of the two lists). */
 const csw3Keys = (name: string) => { const at = csw3.indexOf(`const ${name}`); return [...csw3.slice(at, csw3.indexOf("};", at)).matchAll(/(?:^|[{,])\s*"?([\w/-]+)"?: "/gm)].map((m) => `api/src/${m[1]}.ts`); };
 const SCOPED = [...csw3Keys("PROVEN"), ...csw3Keys("SETS_FIRM")];
@@ -95,9 +101,9 @@ function theList() {
   const map = models(), allowText = ALLOW.map((f) => [f, read(f)] as const);
   const readers = (t: string, files = allowText) => files.filter(([, x]) => queries(x, t, map.get(t))).map(([f]) => f.slice(8, -3));
   const offending = FORCED.map((t) => [t, readers(t)] as const).filter(([, r]) => r.length);
-  ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 49 && new Set(FORCED).size === 49 && offending.length === 0, offending);
+  ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 53 && new Set(FORCED).size === 53 && offending.length === 0, offending);
   const overlap = FORCED.filter((t) => ELSEWHERE.includes(t));
-  ok("CS-W4 list pass: no forced table is still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), and the allow file keeps the other case-side tables", overlap.length === 0 && ELSEWHERE.includes("runtime_case") && ELSEWHERE.includes("case_client"), overlap);
+  ok("CS-W4 list pass: no forced table is still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), and the allow file keeps the other case-side tables", overlap.length === 0 && ELSEWHERE.includes("party") && ELSEWHERE.includes("case_client_counter"), overlap);
   // Not on ALLOW's account: the trail, the bus, a firm_key-only table, and the two link tables person-link.ts still reads
   // with no firm set (their entries say so). NEXT: tables no ALLOW file reads any more, to wall in a later CS-W4 part
   // (person_link since #5284, row CS-W4-pl; review_finding and case_team_member since CS-W3 part 4 clients and access,
@@ -109,7 +115,8 @@ function theList() {
   // CS-W4's sweep forces their walls; not in part 2's migration (asked on part 2's PR).
   // CS-W4 part 3a (QA-897) walled the four evidence tables (20261207181100_shared__csw4_case_walls_3, after part 3c). party waits on
   // BACKLOG row CS-W3-r1 (a person on two firms' cases keeps no firm after CS-W2 cases 3b; walled, it would vanish).
-  // Part 3b: runtime_case, case_client, case_party_index, pack_work_pin, once their ALLOW readers move (part 3c walled form_instance).
+  // CS-W4 part 3b (Lead 56) walled runtime_case, case_client, case_party_index and pack_work_pin (20261207223000_shared__csw4_case_walls_4):
+  // CS-W3's ALLOW list is empty (party-search PROVEN; form-library and where-used count through config_case_counts()).
   const NEXT: string[] = ["party"];
   const stillAllowed = ELSEWHERE.filter((t) => !["audit_event", "module_event", "case_client_counter", ...NEXT].includes(t)).filter((t) => readers(t).length === 0);
   ok("CS-W4 list pass: each case table left on the allow file is still read or written by an ALLOW file (when the last one moves, it is walled next)", stillAllowed.length === 0, stillAllowed);
@@ -132,6 +139,25 @@ function theList() {
   const want = Object.fromEntries(Object.entries(RELATION_READERS).map(([f, r]) => [f, [...r.fields].sort()]));
   ok("CS-W4 list pass (review r1 Important 2): the only ALLOW files that read a forced table through a relation (include or select) are the named ones, each in a run that sets its firm (or not a Prisma read at all)",
     JSON.stringify(hits) === JSON.stringify(Object.fromEntries(Object.keys(hits).sort().map((k) => [k, want[k]]))) && Object.keys(hits).sort().join() === Object.keys(want).sort().join(), { hits, want });
+  const unscoped = files.filter(([f]) => !SCOPED.includes(f) && !helperPaths.includes(f)), fields3b = relationFields(map, WALLED[4]), elseHits = relationHits(unscoped, fields3b);
+  const wantElse = Object.fromEntries(Object.entries(RELATION_ELSEWHERE).map(([f, r]) => [f, [...r.fields].sort()]));
+  ok("CS-W4 list pass (part 3b, Lead 56): no case-side file outside CS-W3's PROVEN and SETS_FIRM lists reads part 3b's four tables through a relation (include, select or _count), but the named non-reads",
+    JSON.stringify(Object.fromEntries(Object.keys(elseHits).sort().map((k) => [k, elseHits[k]]))) === JSON.stringify(Object.fromEntries(Object.keys(wantElse).sort().map((k) => [k, wantElse[k]]))), { elseHits, wantElse });
+  const plantedCount = relationHits([...unscoped, ["api/src/zz-planted-count.ts", "export const x = (db: any) => db.combination.findMany({ select: { _count: { select: { cases: true } } } });"] as const], fields3b);
+  ok("CS-W4 list fail (part 3b, Lead 56): a configuration file counting Combination.cases by _count (planted, structure.ts's old read) is named", JSON.stringify(plantedCount["zz-planted-count"]) === JSON.stringify(["cases"]), plantedCount);
+  // CS-W4 part 3b (fresh review Important 1): the command-line tools (tools/*.ts) run with no firm too, and neither census
+  // scanned them. A tool that queries a forced table must set its firm (withFirm); today the three that read the Sample case.
+  const toolFiles = execFileSync("git", ["-C", STUDIO, "ls-files", "tools"], { encoding: "utf8" }).split("\n").filter((f) => f.endsWith(".ts")).map((f) => [f, read(f)] as const);
+  const toolReaders = (all: (readonly [string, string])[]) => all.filter(([, x]) => FORCED.some((t) => queries(x, t, map.get(t))));
+  // Pre-existing, named and asked of the Lead on part 3b's PR: csd1-move-documents (CS-D1 part 1's one-off move of every
+  // firm's stored documents into FilesPort) reads case_document, walled by part 2, with no firm: behind that wall it finds
+  // no row. Not one of part 3b's four tables; its fix (per firm, or a declared bypass use) is the Lead's call.
+  const TOOLS_PRE_EXISTING = ["tools/csd1-move-documents.ts"];
+  const unsetTools = toolReaders(toolFiles).filter(([f, x]) => !/\bwithFirm\(/.test(x) && !TOOLS_PRE_EXISTING.includes(f)).map(([f]) => f);
+  ok("CS-W4 list pass (part 3b, fresh review Important 1): every command-line tool that queries a forced table sets its firm (withFirm): the three Sample-case tools; one pre-existing named (csd1-move-documents, part 2's case_document)",
+    unsetTools.length === 0 && toolReaders(toolFiles).map(([f]) => f).sort().join() === "tools/csd1-move-documents.ts,tools/finished-story-paper-copy.ts,tools/record-validated-samples.ts,tools/xfa-writer-trial.ts", { unsetTools, readers: toolReaders(toolFiles).map(([f]) => f) });
+  const plantedTool = toolReaders([["tools/zz-planted.ts", "const c = await db.case.findFirst({});"] as const]).filter(([, x]) => !/\bwithFirm\(/.test(x)).map(([f]) => f);
+  ok("CS-W4 list fail (part 3b): a tool reading runtime_case with no withFirm (planted) is named", plantedTool.join() === "tools/zz-planted.ts", plantedTool);
   const plantedRel = relationHits([["api/src/zz-planted.ts", "export const x = (db: any) => db.filing.findMany({ include: { signSteps: true } });"] as const], fields);
   ok("CS-W4 list fail (review r1 Important 2): an ALLOW file that includes a forced table's relation (filing's signSteps, planted) is named", JSON.stringify(plantedRel) === JSON.stringify({ "zz-planted": ["signSteps"] }), plantedRel);
 }
@@ -229,7 +255,7 @@ function walls(db: string, round: number) {
   const invoker = sqlIn(db, `select coalesce(string_agg(distinct p.proname, ',' order by p.proname), '') from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid
     where not t.tgisinternal and c.relname = any('{${FORCED.join(",")}}') and p.proname = any('{${FILL_INVOKER.join(",")}}') and (p.prosecdef or p.proowner = 'xr_wall_reader'::regrole)`);
   ok(`CS-W4 round ${round} fail (breaker M1): no reader-run trigger function of a forced table is runnable by xr_app or xr_staff_bypass; CS-W2's firm functions still run as the caller; and as firm A, case_firm_fill attached to a temporary table never reads firm B's row`,
-    open === "" && FILL_INVOKER.length === 27 && invoker === "" && !tried.out.includes(FB) && !tried.err.includes(FB), { open, invoker, fills: FILL_INVOKER.length, tried });
+    open === "" && FILL_INVOKER.length === 31 && invoker === "" && !tried.out.includes(FB) && !tried.err.includes(FB), { open, invoker, fills: FILL_INVOKER.length, tried });
   // CS-W4 part 2: CS-W2's match checks read the other row past the walls, so firm A cannot point its row at firm B's
   // through a single-column key (as the caller they read B's row as none, and the check passed).
   const bFiling = sqlIn(db, `select id from filing where firm_id = '${FB}'`), bLink = sqlIn(db, `select id from person_link where firm_id = '${FB}'`);
@@ -253,17 +279,18 @@ function walls(db: string, round: number) {
     // triggers dropped inside the rolled-back transaction. The guard must refuse, naming that table and 1. Round 2 Nit 1:
     // the guard counts exactly the tables its walls loop forces. Part 3c's form_instance: its firm_id_present CHECK is dropped
     // inside the same rolled-back transaction, so the guard is shown to fire (its migration says the CHECK keeps it from firing);
-    // the copy takes a new snapshot_id too (form_instance's snapshot_id is unique).
+    // the copy takes a new snapshot_id too (form_instance's snapshot_id is unique), and a new revision (part 3b: pack_work_pin's
+    // case, combination and revision are unique).
     for (const [i, w] of WALLS.entries()) {
       if (i === 0) continue;   // part 1 has no guard
-      const part = ["1", "2", "3a", "3c"][i], tables = WALLED[i];
+      const part = ["1", "2", "3a", "3c", "3b"][i], tables = WALLED[i];
       const guard = /DO \$nullfirm\$[\s\S]*?\$nullfirm\$;/.exec(readFileSync(join(MIG, w, "migration.sql"), "utf8"))?.[0] ?? "";
       const clean = errIn(db, guard);
       let used = "", refused = "";
       for (const t of tables) {
         if (sqlIn(db, `select count(*) from ${t}`) === "0") continue;
         refused = errIn(db, `begin; alter table ${t} drop constraint if exists ${t}_firm_id_present; set local session_replication_role = replica;
-          insert into ${t} select * from jsonb_populate_record(null::${t}, (select to_jsonb(r) || jsonb_build_object('firm_id', null) || case when to_jsonb(r) ? 'id' then jsonb_build_object('id', '${u(990001)}') else '{}' end || case when to_jsonb(r) ? 'snapshot_id' then jsonb_build_object('snapshot_id', '${u(990006)}') else '{}' end from ${t} r limit 1));
+          insert into ${t} select * from jsonb_populate_record(null::${t}, (select to_jsonb(r) || jsonb_build_object('firm_id', null) || case when to_jsonb(r) ? 'id' then jsonb_build_object('id', '${u(990001)}') else '{}' end || case when to_jsonb(r) ? 'revision' then jsonb_build_object('revision', 99) else '{}' end || case when to_jsonb(r) ? 'snapshot_id' then jsonb_build_object('snapshot_id', '${u(990006)}') else '{}' end from ${t} r limit 1));
           ${guard} rollback;`);
         if (/rows with no firm/.test(refused)) { used = t; break; }
       }
@@ -332,6 +359,55 @@ function walls(db: string, round: number) {
       || '|' || has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE') || '|' || pg_get_function_result(p.oid), ' ; ' order by p.proname) from pg_proc p where p.proname in ('fill_queue_restart', 'fill_copy_no_case_firm')`);
     ok("CS-W4 part 3c fail (review I2): fill_queue_restart and fill_copy_no_case_firm run as the wall reader with search_path pinned, only xr_app (and the owner) may run them, and they return only ids and cases, or a count",
       rights2 === "fill_copy_no_case_firm|true|xr_wall_reader|search_path=pg_catalog, public, pg_temp|xr_app,xr_wall_reader|false|integer ; fill_queue_restart|true|xr_wall_reader|search_path=pg_catalog, public, pg_temp|xr_app,xr_wall_reader|false|TABLE(id uuid, case_id uuid)", rights2);
+    // CS-W4 part 3b (Lead 56; the part 3c shape, Lead 49 on #5606): runtime_case and pack_work_pin are walled, and the
+    // configuration screens' open-case counts (form-library's kept-by, where-used's openCases and openCasesByRelease; no
+    // firm: a configuration person has none) ask config_case_counts(), counts per combination and release only.
+    // Both firms' seeded cases are made OPEN on one combination, each with a pin on that combination (A's two revisions,
+    // its newest on release R2; B's one, on R1). As the owner, triggers off, in a transaction that is rolled back.
+    const [C, R1, R2] = [u(991001), u(991002), u(991003)];
+    const pinCols = columns(db, "pack_work_pin").filter((x) => !x.generated && (["id", "firm_id", "case_id", "combination_id", "config_release_id", "revision"].includes(x.name) || (!x.nullable && x.dflt === null)));
+    const pinOf = (firm: string, rev: number, rel: string, n: number) => `insert into pack_work_pin (${pinCols.map((x) => `"${x.name}"`).join(", ")}) select ${pinCols.map((x, i) =>
+      x.name === "id" ? `'${u(991100 + n)}'` : x.name === "firm_id" ? `'${firm}'` : x.name === "case_id" ? `(select id from runtime_case where firm_id = '${firm}')` : x.name === "combination_id" ? `'${C}'`
+        : x.name === "config_release_id" ? `'${rel}'` : x.name === "revision" ? String(rev) : sample(x, 991200 + n * 50 + i)).join(", ")};`;
+    const setup = `alter table runtime_case disable trigger user; alter table pack_work_pin disable trigger user; set local session_replication_role = replica; ${caseDrops}
+      update runtime_case set status = 'OPEN', combination_id = '${C}' where firm_id in ('${FA}', '${FB}'); delete from pack_work_pin where firm_id in ('${FA}', '${FB}');
+      ${pinOf(FA, 1, R1, 1)} ${pinOf(FA, 2, R2, 2)} ${pinOf(FB, 1, R1, 3)}`;   // replica kept: the Sample ids name no combination or release (keys off)
+    const counts = `select coalesce(string_agg(combination_id || ':' || coalesce(config_release_id::text, '-') || ':' || open || ':' || cases, ',' order by config_release_id, open), '') from config_case_counts('{${C}}')`;
+    const byNone = sqlIn(db, `begin; ${setup} set local role xr_app; ${counts}; rollback;`).split("\n").pop();
+    const byA = sqlIn(db, `begin; ${setup} set local role xr_app; select set_config('app.firm_id', '${FA}', true); ${counts}; rollback;`).split("\n").pop();
+    const WANT = `${C}:${R1}:true:1,${C}:${R2}:true:1`;
+    ok("CS-W4 part 3b pass (Lead 56): as xr_app with no firm set (a configuration person), config_case_counts() counts both firms' open cases, each on its newest pin's release (A's on R2, not R1), for the configuration screens (form library, where-used, structure, lifecycle); in firm A it counts only firm A's own (breaker m1: never another firm's numbers)",
+      byNone === WANT && byA === `${C}:${R2}:true:1`, { byNone, byA, WANT });
+    const closed = sqlIn(db, `begin; ${setup} update runtime_case set status = 'CLOSED' where firm_id = '${FB}'; set local role xr_app; ${counts}; rollback;`).split("\n").pop();
+    const directNone = sqlIn(db, `begin; ${setup} set local role xr_app; select count(*) || '/' || (select count(*) from pack_work_pin) from runtime_case where combination_id = '${C}'; rollback;`).split("\n").pop();
+    const directA = sqlIn(db, `begin; ${setup} set local role xr_app; select set_config('app.firm_id', '${FA}', true); select count(*) from runtime_case where combination_id = '${C}' and status = 'OPEN'; rollback;`).split("\n").pop();
+    ok("CS-W4 part 3b fail (Lead 56): a closed case is counted apart (open false), never as open; and the old direct reads behind the walls count none with no firm and only firm A's own in firm A (why the screens need the function)",
+      closed === `${C}:${R1}:false:1,${C}:${R2}:true:1` && directNone === "0/0" && directA === "1", { closed, directNone, directA });
+    const rights3 = sqlIn(db, `select p.prosecdef || '|' || pg_get_userbyid(p.proowner) || '|' || coalesce(array_to_string(p.proconfig, ';'), '') || '|' ||
+      (select string_agg(a.grantee::regrole::text, ',' order by a.grantee::regrole::text) from aclexplode(p.proacl) a where a.privilege_type = 'EXECUTE')
+      || '|' || has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE') || '|' || pg_get_function_result(p.oid) from pg_proc p where p.oid = 'config_case_counts(uuid[])'::regprocedure`);
+    ok("CS-W4 part 3b fail (Lead 56): config_case_counts runs as the wall reader with search_path pinned (pg_temp last), only xr_app (and its owner) may run it, and it returns only the two configuration ids, an open flag and a count (no case id)",
+      rights3 === "true|xr_wall_reader|search_path=pg_catalog, public, pg_temp|xr_app,xr_wall_reader|false|TABLE(combination_id uuid, config_release_id uuid, open boolean, cases bigint)", rights3);
+    // The six older trigger functions of the four tables (no search_path, or none with pg_temp) run as the wall reader,
+    // runnable by no one but the owner and the migration role.
+    const moved = sqlIn(db, `select string_agg(p.proname || '|' || p.prosecdef || '|' || pg_get_userbyid(p.proowner) || '|' || coalesce(array_to_string(p.proconfig, ';'), '') || '|' ||
+      has_function_privilege('xr_app', p.oid, 'EXECUTE') || has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE'), ' ; ' order by p.proname) from pg_proc p
+      where p.proname in ('runtime_case_number_fixed', 'runtime_pin_chain', 'runtime_pin_frozen', 'runtime_pin_no_delete', 'case_client_lead_assessment_once', 'case_note_follow_case')`);
+    const MOVED = ["case_client_lead_assessment_once", "case_note_follow_case", "runtime_case_number_fixed", "runtime_pin_chain", "runtime_pin_frozen", "runtime_pin_no_delete"]
+      .map((f) => `${f}|true|xr_wall_reader|search_path=pg_catalog, public, pg_temp|falsefalse`).join(" ; ");
+    ok("CS-W4 part 3b fail (Lead 56): the four tables' six older trigger functions run as the wall reader with search_path pinned, and neither app role may run them",
+      moved === MOVED, { moved });
+    // CS-W4 part 3b: an audit line naming a case finds the case's firm (platform/audit/audit-event.ts caseFirmOf) through
+    // case_lookup.case_firm_of_case, never a direct read: behind the wall, with no firm set (a job, a configuration person)
+    // or in another firm's scope, a direct read finds no case and the line would be refused as naming no case.
+    const kB = sqlIn(db, `select id from runtime_case where firm_id = '${FB}'`);
+    const viaLookup = [asApp(db, null, `select case_lookup.case_firm_of_case('${kB}')`).out, asApp(db, FA, `select case_lookup.case_firm_of_case('${kB}')`).out];
+    const viaDirect = [asApp(db, null, `select count(*) from runtime_case where id = '${kB}'`).out, asApp(db, FA, `select count(*) from runtime_case where id = '${kB}'`).out];
+    const auditSrc = read("api/src/platform/audit/audit-event.ts");
+    ok("CS-W4 part 3b pass: as xr_app with no firm set, and in firm A, case_lookup.case_firm_of_case names firm B's case's firm (the audit line's case lookup), and audit-event.ts reads runtime_case only through it",
+      viaLookup.every((x) => x === FB) && /case_lookup\.case_firm_of_case\(/.test(auditSrc) && !/from\s+runtime_case/i.test(auditSrc), { viaLookup });
+    ok("CS-W4 part 3b fail: the old direct read of firm B's case, with no firm set and in firm A, finds none behind the wall (the audit line would be refused)",
+      viaDirect.join("|") === "0|0", viaDirect);
     sqlIn(db, "grant execute on function fo_dup_live_party() to public");
     const again = sqlIn(db, DYNAMIC_OPEN(`and not ${DYNAMIC_EXCEPTION}`));
     ok("CS-W4 fail (planted, breaker run 2 M2): with fo_dup_live_party open to PUBLIC again, the line above names it", again === "fo_dup_live_party", again);
