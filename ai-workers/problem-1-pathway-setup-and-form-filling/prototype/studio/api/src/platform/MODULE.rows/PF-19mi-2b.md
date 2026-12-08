@@ -1,0 +1,3 @@
+Entry points: PF-19mi-2b (R1.52): `POST /api/platform/emails/:id/reply` answers a filed email only to someone who may see its record (`MailMatcher.visible` (PF-19ms part 1's list form), else 404; not asked in the person's own mailbox) and 409 MAILBOX_ADDRESS_ELSEWHERE when the address is now another live mailbox's; `mailboxGateAddresses`, `untaggedAddress` (`ports/messages.ts`: a mailbox send also asks the suppression list about the To's and each Cc's +tag-free form); `liveMailbox` (`channels/mailbox/adapter.ts`: the worker and the route send from the live row of the same address and owner); `Messages.storedRecipients` (a repeat answers the stored To and Cc).
+Tables: msgOutbox, msgMailbox (read only; no schema change)
+Tests: tests/check_pf19mi_inbound.ts
