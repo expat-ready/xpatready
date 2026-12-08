@@ -5,7 +5,7 @@
 import { formStatus } from "../web/src/runtime/form-status.ts";
 
 let pass = 0, fail = 0;
-const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
 type V = { current: boolean; words: string; barcodes?: { matched: boolean | null } | null };
 const copy = (v: V | null = null, elsewhere: string | null = null) => ({ status: "GENERATED", validated: v, validated_elsewhere: elsewhere }) as never;
 const form = (o: Partial<{ applies: boolean; for_filing: boolean; trial_passed: boolean; needs_validate: boolean; copies: never[] }> = {}) =>
