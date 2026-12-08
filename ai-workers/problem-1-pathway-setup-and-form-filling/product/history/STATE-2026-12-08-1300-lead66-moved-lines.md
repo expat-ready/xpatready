@@ -1,0 +1,3 @@
+# STATE lines moved word for word at the Lead 65 → Lead 66 hand-over, 8 Dec 13:0x IST (STATE under 12 KB; P-188, nothing cut)
+
+▶️ **Lead 64 (local_0302dc12), 10:53-11:5x IST 8 Dec** (from Lead 63; check job 32f35b53 :17/:47; founder chat desk 7 local_c5f9cc1a). Hand-over and owed list: lead64-handover.md, running notes lead64-notes.md (folder local_c5f9cc1a). Found main's red: #5900 (PL-16) reads India back as Afghanistan → revert #5971 (needs independent Approve, then label; then requeue #5684, reopen #5692 #5884). deploy-synth red since #5842 (3 cognito-idp grants ahead of #5948). Corrected desk 7: #5684 #5692 #5948 were not merged. Cut-list lane CUTLIST-MUST started (due to the founder Wed 10 Dec 18:00 IST). #5775 #5893 reopened (P-961).
