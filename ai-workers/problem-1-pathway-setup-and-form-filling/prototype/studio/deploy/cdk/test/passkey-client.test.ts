@@ -34,7 +34,7 @@ const secretOf = (t: Template, n: string) => (svc(t).Secrets as { Name: string; 
 const stagingDomain = allStacks(buildApp({ context: STAGING_CONTEXT }).app).find((s) => s.name === "xr-staging")!.template;
 const homes = allStacks(buildApp().app).filter((s) => /^xr-(staging|production)$/.test(s.name));
 const domainOf = (name: string) => (name === "xr-production" ? DEFAULT_DOMAIN : `staging.${DEFAULT_DOMAIN}`);
-const noDomain = allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:certArn": ARN } }).app).find((s) => s.name === "xr-staging")!.template;
+const noDomain = allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:certArn": ARN } }).app).find((s) => s.name === "xr-staging")!.template;
 
 test("PF-4bp part 2 pass: on staging's deploy context each staff pool has one Passkey client: a secret, USER_AUTH and refresh only, 15 minutes, no existence errors, no OAuth; the pool still requires user verification (QA-643)", () => {
   for (const name of ["staff", "own-staff"]) {
