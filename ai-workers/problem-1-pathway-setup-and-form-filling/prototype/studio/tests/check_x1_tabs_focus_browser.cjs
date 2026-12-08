@@ -62,9 +62,21 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     const t = p.locator('[data-tab="review"]');
     if (await t.locator('[data-badge-tone="danger"]').count()) { reviewTab = { key, name: await t.getAttribute("aria-label"), tip: await t.getAttribute("title"), text: (await t.innerText()).trim(), cls: await t.locator('[data-badge-tone="danger"]').getAttribute("class"), warnCls: await p.locator('[data-badge-tone="warn"]').first().getAttribute("class").catch(() => null) }; break; }
   }
+  // PL-19 (UX-6): "Nothing to release yet" is not counted (F8), so the sample as loaded may have no red count: give Visitor
+  // visa a release-blocking error (its spouse with no filing set, as check_uxa2_to_review_browser does) and read it there.
+  if (!reviewTab) {
+    const vvId = sql("select id from combination where combination_key='vv.single'");
+    const people = (await api(`/combinations/${vvId}/workspace?tab=forms`)).body.people;
+    const broken = people.lines.map((l) => ({ role: l.role, label: l.label, min: l.min, max: l.max, applies: l.applies, filing: l.role === "spouse_or_partner" ? null : l.filing ?? null, ...(l.role === "spouse_or_partner" ? { filingMode: null } : {}) }));
+    await api(`/combinations/${vvId}/people`, { method: "PATCH", data: { participants: broken, version: people.version, confirmRemove: true } });
+    await p.goto(`${BASE}/c/${vvId}/overview`); await p.getByRole("tablist", { name: "Combination" }).waitFor();
+    const t = p.locator('[data-tab="review"]');
+    await t.locator('[data-badge-tone="danger"]').waitFor({ timeout: 15000 }).catch(() => undefined);
+    if (await t.locator('[data-badge-tone="danger"]').count()) reviewTab = { key: "vv.single", name: await t.getAttribute("aria-label"), tip: await t.getAttribute("title"), text: (await t.innerText()).trim(), cls: await t.locator('[data-badge-tone="danger"]').getAttribute("class"), warnCls: await p.locator('[data-badge-tone="warn"]').first().getAttribute("class").catch(() => null) };
+  }
   step("QA-120 setup: a sample combination has a problem to fix on Review and release", !!reviewTab, reviewTab);
   if (reviewTab) {
-    step("QA-120 pass (UX-A part 1): Review and release reads \"Review and release 1 to fix\" (never \"Review and release1\"), its tip says it in full", /^Review and release \d+ to fix$/.test(reviewTab.name ?? "") && /^\d+ problems? to fix before release$/.test(reviewTab.tip ?? ""), reviewTab);
+    step("QA-120 pass (UX-A part 1): Review and release reads \"Review and release 1 to fix\" (never \"Review and release1\"), its tip says it in full", /^Review and release \d+ to fix$/.test(reviewTab.name ?? "") && /^\d+ problems? blocks? release$/.test(reviewTab.tip ?? "") /* PL-19: the tip says step 5's words */, reviewTab);
     step("QA-120 pass: its visible text has a space before the count", /^Review and release \d+ to fix$/.test(reviewTab.text) && !/release\d/.test(reviewTab.text), reviewTab.text);
     step("QA-120 pass: one badge shape for both counts (rounded-full px-1.5 text-xs), danger in colour only", !!reviewTab.warnCls ? reviewTab.cls.replace(/bg-\S+|text-text-\S+/g, "").trim() === reviewTab.warnCls.replace(/bg-\S+|text-text-\S+/g, "").trim() : /rounded-full px-1\.5 text-xs/.test(reviewTab.cls), reviewTab);
   }
