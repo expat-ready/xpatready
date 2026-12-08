@@ -398,7 +398,7 @@ async function main() {
   held.stdin.on("error", () => undefined);
   const holding = await new Promise<boolean>((resolve) => { held.stdout.on("data", (d: Buffer) => { if (/held/.test(String(d))) resolve(true); }); held.on("exit", () => resolve(false)); held.stdin.write("set lock_timeout = '10s'; begin; lock table audit_event in share mode; select 'held';\n"); });
   const refused = { n: 0 };
-  let counted = false, stillHeld = false, pressing: Promise<{ status: number; body: { id?: string; detail?: string } }[]> = Promise.resolve([]);
+  let counted: boolean, stillHeld: boolean, pressing: Promise<{ status: number; body: { id?: string; detail?: string } }[]>;
   try {
     pressing = Promise.all([0, 1, 2, 3, 4, 5].map((i) => call("POST", `/runtime/cases/${caseId}/forms/IMM%205257/${P}/generate`, { idempotencyKey: `gen-${run}-burst-${i}` }, OFFICER).then((x) => { if (x.status !== 202) refused.n++; return x; })));
     counted = await until(async () => refused.n + Number(sql(`select count(*) from form_instance where case_id='${caseId}' and idempotency_key like 'gen-${run}-burst-%'`)) >= 6, 30_000);
