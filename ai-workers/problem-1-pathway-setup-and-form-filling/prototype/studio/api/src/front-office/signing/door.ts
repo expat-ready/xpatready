@@ -22,6 +22,10 @@
 //     signedStep and signedLink, wired by the feature): the door never reads money_*. The pay link's token is derived from
 //     this link's token (`payTokenOf`), the same every time; client money binds the invoice to this signer once. A signed
 //     link with no invoice to pay (or no PayStep, or a firm that takes no payment) stays SIGNED.
+//   * IR-7 (concept product/screens/IR-7/concept.md, Lead 49 P-939): every state answer carries the token's firm's `brand`
+//     (colours, tagline, image links; never an id), and a waiting retainer link its `summary` (what was sent: dates,
+//     representative, fees, as held with the sent version). The representative's licence number only to a browser holding
+//     a live door session (BR-6: AG-1-31), so the link alone never shows it.
 // The words are Sample. Legal points (e-signature identity and consent): Unconfirmed: no counsel.
 import { createHash, randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -35,6 +39,8 @@ import { applyDecline } from "./decline.ts";
 import { signingNotifications, signingPort } from "./handlers.ts";
 import { sendSigningCode } from "./link-mail.ts";
 import { SigningEnded, SigningNotFound } from "./port.ts";
+import { NEUTRAL_BRAND, publicBrandOf } from "../../platform/branding/images.ts";
+import { publicBaseUrl } from "../../platform/branding/image-setting.ts";
 
 type Tx = Prisma.TransactionClient;
 export const NOT_WORK = "This link does not work.";
@@ -64,16 +70,16 @@ export const payTokenOf = (firmHex: string, token: string) => `${firmHex}.${crea
 export const USED_WORDS = "This link has been used: the agreement is signed and nothing is left to pay on its invoice.";
 
 type Found = {
-  firmId: string; firm: string; payToken: string;
+  firmId: string; firm: string; firmKey: string | null; payToken: string;
   signer: { id: string; requestId: string; personId: string | null; viewedAt: Date | null; consentedAt: Date | null; signedAt: Date | null; declinedAt: Date | null; codeVerifiedAt: Date | null; sessionSha256: string | null; sessionExpiresAt: Date | null };
-  request: { id: string; status: string; cancelReason: string | null; expiresAt: Date; documentKind: keyof typeof WHAT; documentId: string; documentVersion: number; providerDocumentId: string };
+  request: { id: string; status: string; cancelReason: string | null; sentAt: Date; expiresAt: Date; documentKind: keyof typeof WHAT; documentId: string; documentVersionId: string; documentVersion: number; providerDocumentId: string };
 };
 export type Ended = { state: "UPDATED" | "WITHDRAWN" | "DECLINED" | "SIGNED" | "EXPIRED"; message: string };
 /** What a write answers besides its body: a session cookie to set (its plain token), or none. */
 export type DoorAnswer<T> = { body: T; session?: string };
 
 export class SigningDoor {
-  constructor(private readonly db: PrismaClient, private readonly o: { audit?: AuditPort<Tx>; now?: () => Date; pay?: PayStep } = {}) {}
+  constructor(private readonly db: PrismaClient, private readonly o: { audit?: AuditPort<Tx>; now?: () => Date; pay?: PayStep; publicBase?: string } = {}) {}
   private get audit() { return this.o.audit ?? auditEvent; }
   private now() { return this.o.now?.() ?? new Date(); }
 
@@ -85,9 +91,9 @@ export class SigningDoor {
     return withFirm(firmId, async () => {
       const s = await this.db.foSigner.findFirst({ where: { firmId, linkTokenSha256: sha(token as string), role: "CLIENT" }, include: { request: true } });
       if (!s) return notWork();
-      const firm = await this.db.platformFirm.findFirst({ where: { id: firmId }, select: { operatingName: true } });
+      const firm = await this.db.platformFirm.findFirst({ where: { id: firmId }, select: { operatingName: true, key: true } });
       const { request: r, ...signer } = s;
-      return fn({ firmId, firm: firm?.operatingName ?? "your firm", payToken: payTokenOf(m.slice(1, 6).join(""), token as string), signer, request: { ...r, documentKind: r.documentKind as keyof typeof WHAT } });
+      return fn({ firmId, firm: firm?.operatingName ?? "your firm", firmKey: firm?.key ?? null, payToken: payTokenOf(m.slice(1, 6).join(""), token as string), signer, request: { ...r, documentKind: r.documentKind as keyof typeof WHAT } });
     });
   }
 
@@ -207,15 +213,44 @@ export class SigningDoor {
 
   /** GET: the link's state. Live: the firm, the document, whether a code is asked, the consent text. Writes nothing, but
    *  for QA-816's one binding of a signed link's invoice on its first TO_PAY answer (payStep). */
-  state(token: unknown) {
+  state(token: unknown, cookies: string[] = []) {
     return this.open(token, async (f) => {
+      const brand = await this.brand(f);
       const e = this.ended(f);
-      if (e?.state === "SIGNED") { const p = await this.payStep(f); if (p) return p; }
-      if (e) return { ...e, firm: f.firm };
-      const what = WHAT[f.request.documentKind];
+      if (e?.state === "SIGNED") { const p = await this.payStep(f); if (p) return { ...p, brand }; }
+      if (e) return { ...e, firm: f.firm, brand };
+      const what = WHAT[f.request.documentKind], codeRequired = await emailCodeOn(this.db, f.firmId);
       return { state: "WAITING", message: `${f.firm} has sent you a ${what} to sign.`, firm: f.firm, document: what, version: f.request.documentVersion,
-        codeRequired: await emailCodeOn(this.db, f.firmId), consentText: CONSENT_TEXT, consentTextVersion: CONSENT_TEXT_VERSION };
+        codeRequired, consentText: CONSENT_TEXT, consentTextVersion: CONSENT_TEXT_VERSION, brand,
+        summary: await this.summary(f, this.liveSession(f, cookies, codeRequired)) };
     });
+  }
+
+  /** IR-7 BR-7, BR-8: the token's firm's brand (never a key from the address); a failed read is the neutral brand. */
+  private async brand(f: Found) {
+    if (!f.firmKey) return NEUTRAL_BRAND;
+    try { return await publicBrandOf(this.db, this.o.publicBase ?? publicBaseUrl(), { id: f.firmId, key: f.firmKey }); }
+    catch { return NEUTRAL_BRAND; }
+  }
+
+  /** IR-7 BR-1 to BR-6: what a waiting retainer link was sent with, from the sent version's own merge values (frozen at
+   *  send; never the live staff record). No client or signer data (BR-5); the licence number only with a live door session
+   *  (BR-6); fees and total in the version's words, one source (BR-3); the page count is not stored, so not answered (BR-4).
+   *  A consultation or other document, or a version not found, answers null. */
+  private async summary(f: Found, live: boolean) {
+    if (f.request.documentKind !== "RETAINER") return null;
+    const v = await this.db.foRetainerVersion.findFirst({ where: { firmId: f.firmId, id: f.request.documentVersionId }, select: { mergeValues: true } });
+    if (!v || typeof v.mergeValues !== "object" || v.mergeValues === null || Array.isArray(v.mergeValues)) return null;
+    const m = v.mergeValues as Record<string, unknown>;
+    const str = (x: unknown) => (typeof x === "string" && x.trim() ? x : null);
+    const name = str(m["representative.name"]);
+    const rows = Array.isArray(m.fees) ? m.fees.filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
+      .map((x) => ({ label: str(x.label) ?? "Fee", amount: str(x.amount), when: str(x.when), dueOn: str(x.due_on) })) : [];
+    return {
+      sentAt: f.request.sentAt.toISOString(), expiresAt: f.request.expiresAt.toISOString(),   // full times: the page shows them in its own zone (review I1)
+      representative: name ? { name, licensingBody: str(m["representative.licensing_body"]), licenceNumber: live ? str(m["representative.licence_number"]) : null } : null,
+      fees: { rows, total: str(m["fees.total"]) },
+    };
   }
 
   /** POST …/code: emails a one-time code (code on only). */
