@@ -2,7 +2,7 @@
 
 current_lead: local_0302dc12-7eef-4903-a111-0d483dc5b4a1 Lead 64 · 8 Dec 10:52 IST (takes over from Lead 63 local_b510b3fd at its "take over now", P-446/P-286: Lead 63 near 200k past its start read; hand-over note lead63-handover.md in folder local_c5f9cc1a; Opus 5.5 medium, P-930)
 
-updated: 2026-12-08 10:02 IST (Lead 62 → Lead 63 hand-over)
+updated: 2026-12-08 10:53 IST (Lead 63 → Lead 64 hand-over)
 
 
 ## Earlier hand-overs
