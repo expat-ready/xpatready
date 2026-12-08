@@ -38,3 +38,15 @@ The spike says AG7109-0 was shaped on `lead/2026-12-08`. I searched every remote
 Changes: two Important findings, both with one-paragraph text fixes in the AD row. The rest (sizes, dup check, touch paths, form-viewer and case-prepare rules, P-470/P-475 handling, test names) checks out.
 
 Reviewer: Changes 7150fae7fff58a72bf8c2708d2f0f78bdcd97cd8
+
+## Round 2
+
+Diff only: `git diff 7150fae7..494cc3a5` (rows file, PR body; my round-1 file is unchanged in the head). **0 Important, 0 Nit, 0 Pre-existing.**
+
+* **I-1 fixed.** "Rests on" names P-469 (`engineWriter` stays off; it means generation). AD saves edited copies behind a new switch `approveDownload` (added off, turned on in AD's PR; mutation case "`approveDownload` off gives today's behaviour" in the API test). `engine/xfa/index.ts` is in AD's touch list for that switch only. Question 3 puts engine bytes vs our writer re-filling (+2 lane-days) to the Lead. Root cause fixed: the conflict is named, not just hidden behind a switch.
+* **I-2 fixed.** AD no longer adds a `FormInstance` row. The version goes in a new insert-only table in E1's area file `prisma/schema/form-copy-edits.prisma`, with an additive migration. `answers.prisma` is struck from the touch list, and the row states the `snapshotId @unique` reason. Re-checked against `prototype/studio`: `fill-case.ts` already sets `ValidatedCopy.factsHash` to `inputHash(cov?.facts ?? [])` (line 571) and compares it with today's `inputHash` for out of date (lines 297, 492, 612). So "reuse `inputHash` and the out-of-date check" is accurate. The area file is created by E1, and AD waits on E4 → E3 → E2 → E1, so it exists before AD starts. The size note (+0.5 if question 1 goes the other way) is fair.
+* **N-1 fixed:** the "Same files in parallel" line names `form-viewer/` and `engine/xfa/index.ts` and the rule (one at a time, or merge main before push). It correctly adds AD to the `index.ts` list.
+* **N-2 fixed:** the open-branch search is recorded, and it matches my own search.
+* The PR body's "What and why" now describes both departures and questions 1 and 3. Sizes are unchanged (13 lane-days). No new touch of `form-viewer/` before B170d-1, none of `case-prepare.ts`, and no engine patch. Rules held: no personal names, "Unconfirmed: no counsel" kept.
+
+Reviewer: Approve 494cc3a500b04c94a62a77f1b469eb144c4ee3e4
