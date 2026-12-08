@@ -15,11 +15,17 @@
 // Matching compares whole addresses (never a domain) and leaves out the firm's own connected mailboxes. Nothing here puts
 // a subject, a body, an address or a record id in a log line (SA-11-37; PF-23): the run logs counts and codes only.
 // The run works as the job's firm only (withFirm, firmScope): firm A's run never reads or files into firm B.
+// Part 3 (AG-10-11, AG-10-69): an inbound email filed by rule tells the record's owner (the owning module's matcher says
+// who and which notification its rung sends, MailMatcher.owner: lead-replied for a lead or prospect, AG-10-69 rule 9) in
+// the same transaction, only when it came to a mailbox that is not that owner's own (rule 7: a firm mailbox is nobody's
+// own, except in a one-user firm, where every mailbox is that user's); an email we sent, an Unmatched one or an
+// Unassigned record tells nobody.
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import type { AuditPort } from "../../../../../../ports/audit.ts";
 import type { FilesPort } from "../../../../../../ports/files.ts";
 import type { JobPort, JobRun } from "../../../../../../ports/jobs.ts";
+import { NotificationItem, NotificationKindSchema, type NotificationKind, type NotificationPort } from "../../../../../../ports/notifications.ts";
 import { decide, mailAddress, MailRecord, type MailCandidate, type MailDecision, type MailMatcher, type MailMatchRegistry } from "../../../../../../ports/mail-match.ts";
 import { MailboxRefused, mailboxTokensFromPlain, mailboxTokensToPlain, type MailboxConn, type MailboxMessage, type MailboxPort } from "../../../../../../ports/mailbox.ts";
 import { SecretRefused, type SecretBoxPort, type SecretOwner } from "../../../../../../ports/secret-box.ts";
@@ -67,6 +73,8 @@ export type SyncDeps = {
   match: MailMatchRegistry;
   /** Where bodies go (AG-10-28: media live in the files store, never in this table); none → no body kept. */
   files?: FilesPort;
+  /** Part 3 (AG-10-11): the record owner's notice; none → nobody is told. */
+  notifications?: NotificationPort<Tx>;
   log?: LogPort;
   now?: () => Date;
 };
@@ -201,6 +209,7 @@ export class MailboxSync {
     let bodyFileKey: string | null = null;
     if (this.d.files && msg.text.length) bodyFileKey = (await this.d.files.put(firmId, `mail/${m.id}/${emailId}/body.txt`, new TextEncoder().encode(msg.text), "text/plain; charset=utf-8")).key;
     const filed = decision.outcome === "filed" ? decision : null;
+    const tell = filed && direction === "INBOUND" ? await this.ownerToTell(firmId, m.ownerStaffId, filed.record) : null;
     try {
       await db.$transaction(async (tx) => {
         await tx.msgEmail.create({ data: {
@@ -210,6 +219,7 @@ export class MailboxSync {
           ...(filed ? { filedKind: filed.record.kind, filedId: filed.record.id, filedBy: "RULE" as const, filedRule: filed.rule, filedAt: at } : {}),
         } });
         if (decision.outcome === "unmatched") await tx.msgUnmatched.create({ data: { firmId, emailId, suggestions: decision.suggestions } });
+        if (tell) await this.d.notifications!.notify(tx, { staffId: tell.staffId }, tell.kind, tell.item);
         await this.d.audit.record(tx, { firmId, actor: "system:mailbox-sync", action: filed ? "mail.filed" : "mail.unmatched", entity: "msg_email", entityKey: emailId,
           summary: filed ? `An email was filed by rule (${filed.rule}).` : `An email could not be filed by a rule; it is in Unmatched with ${decision.outcome === "unmatched" ? decision.suggestions.length : 0} suggested.`,
           detail: filed ? { mailboxId: m.id, rule: filed.rule, recordKind: filed.record.kind, recordId: filed.record.id } : { mailboxId: m.id, suggested: decision.outcome === "unmatched" ? decision.suggestions.length : 0 },
@@ -218,11 +228,26 @@ export class MailboxSync {
     } catch (e) {
       // No row names the body now: it goes (review r1 nit 1), so no personal data is left that the purge cannot reach.
       if (bodyFileKey && this.d.files) await this.d.files.delete(firmId, bodyFileKey).catch(() => undefined);
-      // Two runs at once: the unique index keeps one row; the other is a duplicate.
-      if ((e as { code?: string }).code === "P2002") { r.duplicate++; return; }
+      // Two runs at once: the unique index keeps one row; the other is a duplicate. Only when that row is really there
+      // (break r1 m1): a P2002 from anything else in the transaction (a notice) never passes the email by as a duplicate.
+      if ((e as { code?: string }).code === "P2002" && (await db.msgEmail.count({ where: firmScope(firmId, { mailboxId: m.id, providerMessageId: msg.provider_message_id }) }))) { r.duplicate++; return; }
       throw e;
     }
     if (filed) r.filed++; else r.unmatched++;
+  }
+
+  /** Part 3 (AG-10-11, AG-10-69): the record's owner to tell, asked of the module that owns its kind; nobody when no
+   *  notifications are bound, the module names no owner, the kind or item is not a notification one, or the email came
+   *  to the owner's own mailbox ("otherwise filing is silent"): their personal mailbox, or any mailbox of a one-user firm
+   *  (AG-10-69 rule 7, test "a one-user firm … no alert"). A failing lookup tells nobody and never stops the filing. */
+  private async ownerToTell(firmId: string, mailboxOwner: string | null, record: MailRecord): Promise<{ staffId: string; kind: NotificationKind; item: NotificationItem } | null> {
+    if (!this.d.notifications) return null;
+    // A lookup that throws at once, not only one that rejects, tells nobody (break r1 m2).
+    const o = await Promise.resolve().then(() => this.d.match.ownerOf(record.kind)?.owner?.(firmId, record) ?? null).catch(() => null);
+    if (!o || o.staffId === mailboxOwner) return null;
+    if (mailboxOwner === null && (await this.d.db.platformStaff.count({ where: firmScope(firmId, { status: "ACTIVE" as const }) })) <= 1) return null;
+    const kind = NotificationKindSchema.safeParse(o.notice), item = NotificationItem.safeParse({ kind: o.itemKind, id: record.id });
+    return kind.success && item.success ? { staffId: o.staffId, kind: kind.data, item: item.data } : null;
   }
 
   /** Thread first, then every module's candidates and the learned addresses. */
