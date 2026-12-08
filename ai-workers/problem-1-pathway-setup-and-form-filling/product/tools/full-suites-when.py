@@ -24,6 +24,15 @@ MIGS = "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/pri
 RISK_MAP = "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/risk-suites.tsv"
 
 
+
+def strings(x):
+    """Every string condition, nested and/or included."""
+    if isinstance(x, str): yield x
+    elif isinstance(x, dict):
+        for v in x.values(): yield from strings(v)
+    elif isinstance(x, list):
+        for v in x: yield from strings(v)
+
 def git(*a):
     r = subprocess.run(["git", "-c", "core.quotePath=false", *a], capture_output=True, text=True)
     if r.returncode != 0:
@@ -38,8 +47,9 @@ def pattern(rev):
     except RuntimeError:
         return None
     q = next((q for q in cfg.get("queue_rules") or [] if q.get("name") == "product-alone"), None)
-    pats = [c.split("~=", 1)[1].strip() for c in (q or {}).get("queue_conditions") or []
-            if isinstance(c, str) and c.replace(" ", "").startswith("files~=")]
+    # PIPE-247d: the risky pattern sits in an "or" beside the R1 proof title; it is the one files ~= ^ai-workers/ string.
+    pats = [c.split("~=", 1)[1].strip() for c in strings((q or {}).get("queue_conditions") or [])
+            if c.replace(" ", "").startswith("files~=^ai-workers/")]
     return re.compile(pats[0]) if len(pats) == 1 else None
 
 

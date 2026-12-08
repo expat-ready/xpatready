@@ -291,12 +291,31 @@ try {
   const focusedRow = () => p3.evaluate(() => { const a = document.activeElement; return a?.matches("[data-notification-mark]") ? "mark" : a?.matches("[data-notifications-empty]") ? "empty" : a?.closest("[data-notification]")?.getAttribute("data-notification") ?? a?.tagName ?? null; });
   sql(`delete from msg_notification where staff_id = '${O}'`);
   for (let i = 0; i < 3; i++) sql(`insert into msg_notification (id, firm_id, staff_id, kind, "group", item_kind, item_id, created_at) values (gen_random_uuid(), '${A}', '${O}', 'lead-assigned', 'WORK_HANDED_TO_ME', 'lead', gen_random_uuid(), date_trunc('milliseconds', now()) - interval '${i + 1} minutes')`);
-  await go(p3, "/account/notifications/all"); await p3.locator('[data-notifications-filter="unread"]').click();
+  // PIPE-247d (QA-932, run 48081166783 line 299): the Unread filter's first answer is read on the server before the mark
+  // and handed to the page only after the mark is done, so the mark is made while the All list is still shown as the
+  // filter's placeholder. Before the fix, the refresh after the mark joined that stale answer and the marked row stayed
+  // listed as unread (the 1-in-25 CI flake, made certain here).
+  let heldMark: () => void = () => undefined; const markDone = new Promise<void>((z) => { heldMark = z; });
+  p3.on("requestfinished", (r) => { if (r.method() === "POST" && /\/notifications\/[^/]+\/read/.test(r.url())) heldMark(); });
+  let held = 0;
+  await p3.route("**/api/platform/me/notifications/items?*unread=1*", async (r) => {
+    if (held++) return r.continue();
+    const res = await r.fetch();   // the server reads the rows now, before the mark
+    await Promise.race([markDone, new Promise((z) => setTimeout(z, 15_000))]);
+    await r.fulfill({ response: res }).catch(() => undefined);   // a cancelled read is gone: nothing to answer
+  });
   const unreadList = p3.locator("section[aria-label='Notifications'] [data-notification]");
-  await unreadList.nth(2).waitFor();
+  await go(p3, "/account/notifications/all"); await unreadList.nth(2).waitFor();   // the All list first: the filter's placeholder
+  await p3.locator('[data-notifications-filter="unread"]').click();
+  // The mark below must land while the list is the filter's placeholder (the race this proves); asserted, never skipped.
+  const placeholder = await p3.locator("section[aria-label='Notifications'] ul[aria-busy='true']").waitFor({ timeout: 5_000 }).then(() => true, () => false);
   const ids3 = await unreadList.evaluateAll((els) => els.map((e) => e.getAttribute("data-notification")));
   await unreadList.first().locator("[data-notification-mark]").focus(); await p3.keyboard.press("Enter");
-  await p3.waitForFunction((gone) => !document.querySelector(`[data-notification="${gone}"]`), ids3[0], { timeout: 10_000 }); await p3.waitForTimeout(300);
+  const leftList = await p3.waitForFunction((gone) => !document.querySelector(`[data-notification="${gone}"]`), ids3[0], { timeout: 20_000 }).then(() => true, () => false);
+  await p3.waitForTimeout(300);
+  ok("PF-18ns DW6 (PIPE-247d): a Mark read made while the Unread answer is still on its way (the list shown as its placeholder) removes the row; the answer read before the mark is never shown",
+    placeholder && leftList && held >= 2, { placeholder, leftList, held });
+  await p3.unroute("**/api/platform/me/notifications/items?*unread=1*");
   const afterOne = await focusedRow();
   ok("PF-18ns DW6 (round 3): in the Unread filter, keyboard Mark read on row 1 removes it and puts focus on the new row 1 (never the page body)", afterOne === ids3[1], { afterOne, ids3 });
   // a failed mark returns focus to that row's Mark read (review m3)
