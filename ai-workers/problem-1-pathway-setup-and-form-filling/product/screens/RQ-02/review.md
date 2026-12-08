@@ -95,3 +95,45 @@ Add a test for each.
 Changes: three open Important findings, each with a clear fix and a test to add. The approach is right. The rule is data, the engine is free of keys, the Done-when lines are proved for the simple cases, and the mutation fails as claimed.
 
 Reviewer: Changes c421e38f5107ae9d0f1c390eaf11fa40550bfa1c
+
+## Round 2
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Diff only (REVIEW.md §6, P-277): `git diff c421e38f5107ae9d0f1c390eaf11fa40550bfa1c..8cbedb077fad112ad09b79496f8b261edfaacc76 -- …/prototype/studio`. Three files changed: `engine/runtime/case-rule.ts`, `samples/case-rule.json` (one new word, `PRINCIPAL_NOT_KNOWN`), and `tests/check_case_rq02_case_rule.ts`. The PR is still not risky (REVIEW.md §5). There is no screen, so there is no UI walk and no journey score.
+
+### What I ran (exit codes)
+* `npx tsx tests/check_case_rq02_case_rule.ts` at head: **42/42 passed, exit 0.**
+* The new checks against the round-1 engine. I wrote `git show c421e38…:./engine/runtime/case-rule.ts` into the working file and ran the test with the head test file and data: **35/42, exit 1.** The seven checks that failed are exactly the new ones that name review #1: I1 (either order gives RELATED), I3 (an unknown program as a case's first application), I3 (a principal not given: null, missing or empty), and the four I2 refusals (a basket that is not a name, a one-principal typo, a related pair missing a field, words missing). I then ran `git checkout -- engine/runtime/case-rule.ts`, and `git status --short` was clean.
+* A probe in the scratchpad, outside the repository (`/tmp/claude-0/s/392486260920/scratchpad/probe2.ts`). Its output is quoted below.
+
+### Round-1 findings
+| # | Finding | Fixed at the root? | A test that fails without the fix? |
+|---|---|---|---|
+| I1 | Order-dependent RELATED | **Yes.** `case-rule.ts:83-86` looks for a related pair across all of `existing` before any per-application NEW_CASE. Probe: `[FS,PNP]+OWP` and `[PNP,FS]+OWP` both give `RELATED fs.spouse`, and `[VV,FS]+OWP` also gives `RELATED fs.spouse`. | Yes: "either order → RELATED", which fails on the round-1 engine |
+| I2 | `ruleFrom` accepts broken data | **Yes.** `case-rule.ts:45-63` refuses, with words, each of these: a basket that is not a non-empty string; a `onePrincipalPerCase` entry that is not a basket in use; a pair without text `inCase`, `adding` or `linkKind`; and words without text for any of the `REASONS`. The `?? reason` fallback is gone (`:77`). The shipped data passes (a new check). | Yes: four refusal checks, all failing on the round-1 engine |
+| I3 | Missing principal / unknown program read as a match | **Yes.** The adding application's basket is checked once, before the loops (`:81-82`). A principal not given on either side in a one-principal basket now gives `PRINCIPAL_NOT_KNOWN`, advisory (`:95-97`), and that reason has words in the data. A Temporary residence case still gives JOIN without principals (a new check). A first PR application in an empty case still gives JOIN (probe `[]+FS null JOIN JOIN`). That is right, because there is no other principal to compare against. | Yes: both I3 checks fail on the round-1 engine |
+| Nit 1 | Test header claimed invented keys were the tree's | Yes. `tests/…:6-10` now lists which keys are the tree's and which are made up. | n/a |
+| Nit 2 | Duplicate Category pass | Yes. `tests/…:59-60` now runs a different input: another category with the same sub-category key gives JOIN. | n/a |
+
+Nothing new is broken. I checked three things:
+* Moving the RELATED check ahead of the per-application OTHER_PATHWAY and PROGRAM_NOT_KNOWN checks matches P-952: the related pair is linked as RELATED, never anything else.
+* An empty `programBasket` or an empty `onePrincipalPerCase` is still accepted. That fails safe, because every program then answers PROGRAM_NOT_KNOWN. An empty one-principal list is the founder's data choice, not a data error, so it is not a finding.
+* The P-319 check (0) still passes: the engine names no key.
+
+### Nit 1 (round 2): the new doc comment claims more order-independence than the code gives
+`engine/runtime/case-rule.ts:69` ("so the answer never depends on the order of the open applications"). **Bug class:** misleading comment.
+
+The fix makes the **verdict** and the **RELATED link** independent of order. The *reason*, *words* and `against` can still change with order when two different non-RELATED NEW_CASE reasons apply. The probe shows this:
+```
+[VV,FS]+PNP2 NEW_CASE OTHER_PROGRAM vv.single
+[FS,VV]+PNP2 NEW_CASE OTHER_PRINCIPAL fs.spouse
+```
+Both answers are NEW_CASE and advisory, and both sets of words say "Open a linked case", so nothing a caller acts on changes. This is why it is a Nit and not an Important.
+
+**Fix:** narrow the comment to "the verdict and the RELATED link never depend on the order". Alternatively, pick among the NEW_CASE reasons by a fixed reason order. The comment is in this diff, so this is in scope.
+
+### Verdict
+Approve. All three round-1 Important findings are fixed at the root. Each has a check that fails on the round-1 engine (35/42) and passes at head (42/42). Both round-1 Nits are fixed. The one new Nit is a comment wording, and it does not block.
+
+Reviewer: Approve 8cbedb077fad112ad09b79496f8b261edfaacc76
