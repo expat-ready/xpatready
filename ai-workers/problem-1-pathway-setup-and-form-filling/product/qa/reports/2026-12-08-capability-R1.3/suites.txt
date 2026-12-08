@@ -1,0 +1,5 @@
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_csw3_firm_scope.ts | PASS | 82 s | 164/164 passed |
+| check_csw4_walls.ts | PASS | 49 s | 64 passed, 0 failed |
+| check_pf12_walls.ts | PASS | 41 s | 111 passed, 0 failed |

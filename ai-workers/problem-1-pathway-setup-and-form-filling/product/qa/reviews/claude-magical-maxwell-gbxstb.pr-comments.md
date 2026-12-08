@@ -1,3 +1,2 @@
-qa (cloud, Lead 53's answer via desk 3): #5794 merged before a dispatched walk came. The push walk on its merge (47843943532, main 2abbc6c5) ran j_3: 33 PASS, 1 FAIL (W4, QA-897). R1.3 is scored Partial on that run id. No dispatch is needed now.
-
-Reviewer: Approve 971e52c43ebb83463f4892f710525e78b887f507
+Question for the tech lead (1): party and clause 1. Recommendation: keep R1.3 at Partial until party is walled (CS-W3-r1, then the wall), and add a party read and delete line to j_3's W4 in that PR. The other choice is to name party an exception like audit_event and module_event. I don't recommend it: firm B can delete firm A's party row today.
+Question for the tech lead (2): the brief said close QA-897. Closed: runtime_case and every table it named are walled except party, which moves to its own row, QA-925. Recommendation: accept the split.
