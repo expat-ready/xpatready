@@ -83,7 +83,7 @@ def _is_records(files):
     return r.stdout.strip() == "yes"
 
 
-ALL = ("ci", "pr-rules", "pr-suites", APPROVALS)
+ALL = ("ci", "pr-rules", "pr-suites", "gates", APPROVALS)  # gates: product queues need it since #6060 (Lead 72/73, 8 Dec)
 
 
 def case(what, files, record, want, title="evidence: something", checks=ALL, draft=False, base="main",
@@ -115,6 +115,7 @@ CASES = [  # what, files, a record by records-only.sh's definition?, the queue i
     case("app code with no pr-suites run on its head: no queue (P-822)", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", APPROVALS)),
     case("records with no pr-suites run: no queue (its job is green when no suite is picked)", [f"{R}/STATE.md"], True, None, checks=("ci", "pr-rules", APPROVALS)),
     case("a pipeline PR with pr-suites red: no queue", [".mergify.yml"], False, None, checks=("ci", "pr-rules", APPROVALS), failed=("pr-suites",)),
+    case("app code with no gates run on its head: no queue (#6060, L-PIPE9 P7)", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", "pr-suites", APPROVALS)),
     case("app code with ci not green: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("pr-rules", "pr-suites", APPROVALS)),
     case("app code with Claude Approvals red (a risky path, Code Review not passed): no queue", [f"{A}/prisma/schema/platform.prisma"], False, None, checks=("ci", "pr-rules", "pr-suites"), failed=(APPROVALS,)),
     case("the label review: approved without Claude Approvals: no queue (no label queues a PR)", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", "pr-suites"), labels=("review: approved",)),
