@@ -80,7 +80,7 @@ ok("PL-18 D1 fail: a second reset adds no booking and no task", Number(sql(`sele
 // runs IR-2c's and this row's seed again, and walks the family case to a recorded submission): Home on the story's firm.
 let story = await api(null, "POST", "/demo/checkpoints/finished-story", { confirm: "RESET" }, "user-A"), loaded = false;
 for (const until = Date.now() + 900_000; story.status === 202 && Date.now() < until && !loaded;) {
-  await new Promise((res) => setTimeout(res, 3000));
+  await new Promise((res) => setTimeout(res, 3000));   // Flaky-reason: the pause between reads of the finished story job's status (a job of minutes, read until done or failed, 15 min cap), as check_c102_copy_values.ts polls it; never a wait for a result
   const st = (await api(null, "GET", "/demo/status", undefined, "user-A")).body;
   loaded = st?.story?.state === "done" && st?.checkpoint === "finished_story";
   if (st?.story?.state === "failed") break;

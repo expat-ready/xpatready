@@ -39,6 +39,7 @@ Mutation: in `today-bookings.ts` the CANCELLED/EXPIRED filter removed → `check
 * Round 2 (diff 86505f969..af64da1f3): **Approve af64da1f3b095f036dbf7801c38a1edf2dd0095b**, 0 Important, journey score 9/10; checks re-run there: 20/20 and 18/18. Gate lines staged in `qa/reviews/claude-screens-pl18-home-today.pr-comments.md` (P-911). Commits after af64da1f3 are records only (review files, this body, the comments file).
 
 Duplicate check: searched `product/BACKLOG.md` (PL-18 the only row; FD-8's remove part named in it, BK-384 already moved the box), `product/history/BACKLOG-done-*.md`, `qa/BUGS.md`, open PRs (none touch `modules/platform/home/` or `tasks/home-section.tsx`; #5864, #5873, #5863, #5855 files left alone, Lead 60) and main's code ("Bookings today", "todayBookings": none); none.
+Flaky-reason: check_pl18_home_today_browser.ts pauses 3 s between reads of the finished story job's status (a job of minutes, read until done or failed, 15 min cap), as check_c102_copy_values.ts does; it never waits for a result (fast's flaky guard, LR-151, on 1325b0eac7).
 Docs read: none (no new library API; React Query, React Router and Playwright calls as already used in these files).
 Card: `web/src/MODULE.rows/PL-18.md`, `api/src/MODULE.demo.rows/PL-18.md`.
 Migration: none.
