@@ -18,6 +18,18 @@ const files = (d: string): string[] => readdirSync(d).flatMap((n) => { const p =
 const web = files(join(ROOT, "web/src")).concat(join(ROOT, "web/index.html")).filter((p) => { try { statSync(p); return true; } catch { return false; } });
 const twoWords = web.filter((p) => readFileSync(p, "utf8").includes("Expat Ready"));
 ok("IR-9 pass: no screen of the web app says \"Expat Ready\" in two words (the brand is ExpatReady)", web.length > 50 && twoWords.length === 0, twoWords.map((p) => p.slice(ROOT.length)));
+// PL-15 NAME-ONE (P-945): the same folder scan, widened to every old name, any case, comments too. It lives here, in the
+// web/src scanner that already runs for every web file, so PL-15 adds no scanner to the selection (check-select-suites:
+// a page chooses fewer than 30 suites); check_pl15_one_name.ts keeps the tab, header and sign-in rules.
+const OLD_NAMES = /Product Studio|Pathway Configurator|Expat Ready/i;
+const oldHits = (texts: [string, string][]) => texts.flatMap(([p, t]) => t.split("\n").flatMap((line, i) => OLD_NAMES.test(line) ? [`${p}:${i + 1}: ${line.match(OLD_NAMES)?.[0]}`] : []));
+const allWeb = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? allWeb(p) : /\.(tsx?|jsx?|html|css|json|md)$/.test(n) ? [p] : []; });
+const webAll = allWeb(join(ROOT, "web/src")).concat(join(ROOT, "web/index.html"));
+const oldFound = oldHits(webAll.map((p) => [p.slice(ROOT.length), readFileSync(p, "utf8")]));
+ok(`PL-15 pass: a text scan of web/src and web/index.html (${webAll.length} files: code, styles, data and notes) finds no "Product Studio", "Pathway Configurator" or "Expat Ready"`, webAll.length > 100 && oldFound.length === 0, oldFound);
+const caughtOld = oldHits([["a.tsx", "<p>Welcome to the Product Studio</p>"], ["b.ts", "ok\nconst t = \"pathway configurator\";"], ["c.html", "<title>Expat Ready</title>"], ["d.tsx", "<p>ExpatReady · Content</p>"]]);
+ok("PL-15 fail: the scan catches \"Product Studio\", \"pathway configurator\" (lower case) and \"Expat Ready\", each on its own line; \"ExpatReady\" passes",
+  caughtOld.length === 3 && caughtOld.includes("b.ts:2: pathway configurator") && !caughtOld.some((h) => h.startsWith("d.tsx")), caughtOld);
 const signup = readFileSync(join(ROOT, "web/src/modules/platform/signup/signup-page.tsx"), "utf8");
 ok("IR-9 pass: sign up's Country line says \"ExpatReady is for Canadian immigration work\"", signup.includes("ExpatReady is for Canadian immigration work"));
 
