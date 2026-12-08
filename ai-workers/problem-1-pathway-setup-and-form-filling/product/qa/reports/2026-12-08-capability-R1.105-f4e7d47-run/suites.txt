@@ -1,0 +1,7 @@
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_aud5_keep_periods.ts | PASS | 14 s | 57 passed, 0 failed |
+| check_pf11_firm_export.ts | PASS | 17 s | 82 passed, 0 failed |
+| check_pf11c_close.ts | PASS | 23 s | 48 passed, 0 failed |
+| check_pf21d_fo_eraser.ts | PASS | 29 s | 85 passed, 0 failed |
+commit f4e7d47579 · only the chosen suites ran (--changed ) · logs in ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/var/suites · copies named qa_*, ports +16000
