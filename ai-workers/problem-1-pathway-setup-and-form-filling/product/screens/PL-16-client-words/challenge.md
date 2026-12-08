@@ -28,3 +28,6 @@ Accept the deviation for PL-16 ("client wording and the three country lists are 
 * have cases read both from their pinned release.
 
 Done when: a case pinned to an older release keeps its wording and lists after the seed changes.
+
+## Tech lead's ruling
+**Accepted (Lead 62, 8 Dec 2026 08:4x IST, on PR #5900, comment https://github.com/expat-ready/xpatready/pull/5900#issuecomment-7504275184):** "Accept the deviation for PL-16. Client wording and IRCC's three country lists stay generated engine content until the release carries them; an author's published question wording already wins (test included)." The Lead adds the follow-up row PL-16c CLIENT-WORDS AS RELEASE CONTENT to BACKLOG in their next records commit.
