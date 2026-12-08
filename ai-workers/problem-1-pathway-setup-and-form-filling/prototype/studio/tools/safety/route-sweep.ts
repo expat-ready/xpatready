@@ -14,7 +14,7 @@
 // of a helper on RUNS, which always runs it), the right side of && || ??, or after a branch that can return early. Known
 // limits: a check placed after the write on the same path, a check of a fixed person (need(actorOf("user-R"), ...)), inherited routes and aliased decorators are not
 // seen; the live signed-out and wrong-role walk (LR-074's other half) proves the rest. A listed route that is guarded now,
-// or gone, is reported too (the list only shrinks). Report-only in safety.yml at first.
+// or gone, is reported too (the list only shrinks). Blocking in ci.yml job gates since L-PIPE9 P7 (was report-only in safety.yml).
 //   tsx studio/tools/safety/route-sweep.ts [api-src-dir]     exit 1 when anything is reported
 //   tsx studio/tools/safety/route-sweep.ts --self-test       planted good and bad routes; exit 0 when each is judged right
 import { readFileSync } from "node:fs";
@@ -47,6 +47,7 @@ export const ALLOW: Record<string, string> = {
   "POST /api/hooks/stripe-connect": "a provider's webhook: no person; trust is the provider's signature, checked in the handler",
   "POST /api/hooks/stripe": "a provider's webhook: no person; trust is the provider's signature, checked in the handler",
   "POST /api/hooks/signing/:provider": "a provider's webhook: no person; trust is the provider's signature, checked in the handler",
+  "POST /api/hooks/whatsapp": "a provider's webhook (FO-11): no person; trust is Meta's X-Hub-Signature-256, checked first in WhatsAppHook.receive (webhook.ts)",
   "POST /api/public/messages/ses-notices": "a provider's webhook: no person; trust is the provider's signature, checked in the handler",
   "POST /api/public/consultation-agreements/open": "a stranger with a one-time token in the path or body: the token is the only key",
   "POST /api/public/firms/:firmKey/book/:slug/bookings": "a public booking page: anyone may ask for a consultation",
@@ -71,6 +72,37 @@ export const ALLOW: Record<string, string> = {
   "POST /api/public/invitations/:token/accept": "a stranger with a one-time token in the path or body: the token is the only key",
   "POST /api/public/unsubscribe/:token": "a stranger with a one-time token in the path or body: the token is the only key",
   "POST /api/system/session/local": "sign-in itself: no session exists yet",
+};
+
+/** L-PIPE9 P7 (P-946): the open writes on main (62b05777) when this sweep became blocking in ci, held so main stays green.
+ *  NOT reviewed: each is named in the PR's "Rows for the Lead" for a review that moves it to ALLOW with the reason, or
+ *  guards it. The text below is only what the route looks like from its name and handler. Like ALLOW, the list only
+ *  shrinks: a held route that is guarded now, or gone, is reported. A new open write is never added here. */
+export const BASELINE: Record<string, string> = {
+  "ALL /api/runtime/cases/:id/lead-assessment": "unreviewed (P7 baseline): a read-only answer on an ALL route (AssessmentsController.readOnly)",
+  "POST /api/public/pay/:token/session": "unreviewed (P7 baseline): a public pay page: a one-time token in the path",
+  "ALL /api/link/files/uploads": "unreviewed (P7 baseline): a client link's upload door (LinkUploadsController.upload)",
+  "POST /api/public/fake-calendar/consent/allow": "unreviewed (P7 baseline): the fake calendar provider's page (local copies)",
+  "POST /api/public/fake-calendar/consent/cancel": "unreviewed (P7 baseline): the fake calendar provider's page (local copies)",
+  "POST /api/public/fake-calendar/calendar/busy": "unreviewed (P7 baseline): the fake calendar provider's page (local copies)",
+  "POST /api/public/fake-calendar/calendar/clear": "unreviewed (P7 baseline): the fake calendar provider's page (local copies)",
+  "POST /api/public/fake-calendar/calendar/revoke": "unreviewed (P7 baseline): the fake calendar provider's page (local copies)",
+  "POST /api/public/fake-calendar/calendar/restore": "unreviewed (P7 baseline): the fake calendar provider's page (local copies)",
+  "POST /api/public/sign/:token/pay": "unreviewed (P7 baseline): a signer pays: a one-time token in the path",
+  "POST /api/portal/session/local": "unreviewed (P7 baseline): portal sign-in itself (local stand-in)",
+  "POST /api/portal/session/end": "unreviewed (P7 baseline): portal sign-out",
+  "POST /api/portal/invitations/:firmKey/:token/activate": "unreviewed (P7 baseline): a portal invitation: a one-time token in the path",
+  "POST /api/portal/session/sign-in": "unreviewed (P7 baseline): portal sign-in itself",
+  "POST /api/platform/session/sign-in": "unreviewed (P7 baseline): staff sign-in itself (StaffSignIn)",
+  "POST /api/platform/session/sign-in/code": "unreviewed (P7 baseline): staff sign-in, the two-step code (StaffSignIn)",
+  "POST /api/platform/session/refresh": "unreviewed (P7 baseline): staff session refresh (StaffSignIn)",
+  "POST /api/platform/session/end": "unreviewed (P7 baseline): staff sign-out (StaffSignIn)",
+  "POST /api/platform/session/passkey/start": "unreviewed (P7 baseline): staff passkey sign-in, start (StaffSignIn)",
+  "POST /api/platform/session/passkey": "unreviewed (P7 baseline): staff passkey sign-in, finish (StaffSignIn)",
+  "POST /api/public/fake-mailbox/consent/allow": "unreviewed (P7 baseline): the fake mailbox provider's page (local copies)",
+  "POST /api/public/fake-mailbox/consent/cancel": "unreviewed (P7 baseline): the fake mailbox provider's page (local copies)",
+  "POST /api/system/invites/look": "unreviewed (P7 baseline): a system invitation: a token in the body (SystemSignIn)",
+  "POST /api/system/invites/accept": "unreviewed (P7 baseline): a system invitation: a token in the body (SystemSignIn)",
 };
 
 const HINT = "guard it (a permission declaration, or need/actorOf on the handler's straight path), or add it to ALLOW in route-sweep.ts with the reason";
@@ -283,6 +315,7 @@ import { oneAtATime } from "${up}form-uses.ts";\n`;
   ok("RS4 a GET is not a write", !v.some((x) => x.route.verb === "GET"));
   ok("RS5 an allow-listed bad write is not reported", report(dir, Object.fromEntries(want.map((k) => [k, "t"]))).length === 0);
   ok("RS6 a stale allow-list line is reported (guarded now, and gone)", report(dir, { ...Object.fromEntries(want.map((k) => [k, "t"])), "POST /api/studio/x": "t", "POST /api/gone": "t" }).length === 2);
+  ok("RS8 the P7 baseline holds no route ALLOW already lists, and only open writes of the real app", (() => { const r = sweep(join(import.meta.dirname, "..", "..", "api", "src")); return Object.keys(BASELINE).every((k) => !(k in ALLOW) && r.some((x) => x.key === k && !x.how)); })());
   ok("RS7 the real app is swept (writes found)", sweep(join(import.meta.dirname, "..", "..", "api", "src")).length > 50);
   console.log(fail ? `route-sweep self-test: ${fail} failed` : "route-sweep self-test: all passed");
   return fail ? 1 : 0;
@@ -291,8 +324,8 @@ import { oneAtATime } from "${up}form-uses.ts";\n`;
 const arg = process.argv[2];
 if (arg === "--self-test") process.exit(selfTest());
 const dir = arg ?? join(import.meta.dirname, "..", "..", "api", "src");
-const v = sweep(dir), out = report(dir, ALLOW);
+const v = sweep(dir), out = report(dir, { ...ALLOW, ...BASELINE });
 const by = (l: Level) => v.filter((x) => x.level === l).length;
-console.log(`route-sweep: ${v.length} writes; ${v.filter((x) => x.how).length} guarded (${by("role")} by a role check in the handler, ${by("identity")} by identity only: a wrong role is refused there only if the service checks it), ${v.filter((x) => !x.how).length} open (${Object.keys(ALLOW).length} on the reviewed list)`);
+console.log(`route-sweep: ${v.length} writes; ${v.filter((x) => x.how).length} guarded (${by("role")} by a role check in the handler, ${by("identity")} by identity only: a wrong role is refused there only if the service checks it), ${v.filter((x) => !x.how).length} open (${Object.keys(ALLOW).length} on the reviewed list, ${Object.keys(BASELINE).length} held unreviewed by the P7 baseline)`);
 for (const l of out) console.log(`::warning::${l}`);
 process.exit(out.length ? 1 : 0);

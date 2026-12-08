@@ -97,6 +97,7 @@
     "eslint": "10.15.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.14.0",
+    "otplib": "13.6.0",
     "prisma": "7.10.1",
     "tailwindcss": "4.3.1",
     "tsx": "4.23.15",

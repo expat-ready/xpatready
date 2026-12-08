@@ -1,0 +1,15 @@
+# L-PIPE9 P10 (P-946): suites chosen by risk. run-suites.sh --changed adds, to whatever select-suites.mjs or
+# module-suites.py picked, every suite of each risk class a changed path falls in, so a change to the walls, sign-in,
+# migrations or money always runs the suites that prove that risk, on a PR (pr-suites, --modules) as in a batch.
+# The full set still runs nightly (nightly.yml, every suite) and in every merge-queue batch (ci.yml); the risky class
+# runs the full set on a PR too (L-PIPE8 P4, full-suites-when.py).
+# Columns, tab-separated: class, one extended regex matched against each changed path (case-insensitive), the suites
+# (studio/tests/check_* file names, space-separated), and optionally "full": a changed path on that line also makes
+# full-suites-when.py run the full set on the PR (the risky class beyond .mergify.yml's product-alone pattern; read from
+# main's copy, so a PR cannot loosen its own). risk-suites.py --check proves each suite exists and each line parses.
+tenant	/prototype/studio/api/src/platform/(firm-scope\.ts|identity/|client-identity/|firm-lock/|staff-read/)	check_pipe9_cross_tenant.ts check_csw3_firm_scope.ts check_csw4_walls.ts check_pf12_walls.ts check_pf12b_doors.ts	full
+tenant	/prototype/studio/api/src/(features/case-firm-door\.ts|core\.ts|main\.ts)	check_pipe9_cross_tenant.ts check_csw3_firm_scope.ts check_pf12b_doors.ts	full
+tenant	/prototype/studio/api/src/.*(routes|controller|door)[^/]*\.ts$	check_pipe9_cross_tenant.ts
+two-step	/prototype/studio/api/src/platform/identity/session/	check_pipe9_two_step.ts check_pf4bs_sign_in.ts check_pf4br_refresh.ts check_pf4b_session_reads.ts
+migration	/prototype/studio/prisma/(migrations|schema)/	check_csw4_walls.ts check_pf12_walls.ts check_pf8b_f7_data_walls.ts check_prisma_schema.ts	full
+money	/prototype/studio/api/src/(client-money|platform/billing)/	check_fo7t_trust.ts check_fo7t_money_out.ts check_fo7b_invoices.ts check_csmv1_money_visibility.ts check_pf16_billing_rules.ts
