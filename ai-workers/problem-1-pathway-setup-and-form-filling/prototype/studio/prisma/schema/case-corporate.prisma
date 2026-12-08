@@ -4,7 +4,7 @@
 // link's target case (breaker M1: keys, not a trigger). Every table is firm-owned: firm_id
 // fills itself from the session's firm (app.firm_id, P-588 (4)), PF-12's forced wall and firm-first gate guard it.
 // The rules Prisma cannot say (checks, a row's firm never changing, the walls) are in
-// migration <stamp>_case-corporate__cs98a_lmia_file. Names carry the area prefix `corp_` (P-600 (c)). CS-98a only stores;
+// migration <stamp>_shared__cs98a_lmia_file. Names carry the area prefix `corp_` (P-600 (c)). CS-98a only stores;
 // CS-98b-e write (CS-98b moves current_step). No immigration value is held here as a constant: stream, occupation,
 // channel kind, residence status, outcome and rejection reason are references (keys) to the pack's and the release's
 // tables (CS-98r), never lists in the schema (P-319).

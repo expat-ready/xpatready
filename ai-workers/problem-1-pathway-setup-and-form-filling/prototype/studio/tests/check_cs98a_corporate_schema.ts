@@ -1,5 +1,5 @@
 // CS-98a (BACKLOG row CS-98a, R1.98 LMIA case side, P-916; AG-17-3, -7, -12, -14, -22, -26, -37, -43, -44): the LMIA
-// file's own tables, migration <stamp>_case-corporate__cs98a_lmia_file. On a scratch database built with every migration up
+// file's own tables, migration <stamp>_shared__cs98a_lmia_file. On a scratch database built with every migration up
 // to and including that one (measured right after its own migration, never assuming it is the newest: rows rev 16.7),
 // written as the app (SET ROLE xr_app, app.firm_id = the firm), as CS-98b-e will. Each Done-when line a pass and a fail:
 // * DW1 one corp_job per case: the first is stored, a second for the same case is refused;
@@ -22,8 +22,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
-const NEW = readdirSync(MIG).find((d) => /^\d{14}_case-corporate__cs98a_lmia_file$/.test(d));
-if (!NEW) throw new Error("CS-98a: no migration folder <stamp>_case-corporate__cs98a_lmia_file");
+const NEW = readdirSync(MIG).find((d) => /^\d{14}_shared__cs98a_lmia_file$/.test(d));
+if (!NEW) throw new Error("CS-98a: no migration folder <stamp>_shared__cs98a_lmia_file");
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const DB = `xr_studio_cs98a_${process.pid}`, DB2 = `xr_studio_cs98a_late_${process.pid}`;
