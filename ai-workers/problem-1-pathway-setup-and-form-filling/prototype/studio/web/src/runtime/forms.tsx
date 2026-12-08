@@ -20,6 +20,7 @@ import { AddedTag, AddFormButton, BlankRow } from "./add-form"; // C7.8 (B141): 
 import { Link } from "react-router-dom";
 import { FoldOut } from "@/components/fold-out";
 import { sheetPath, STATE_WORDS } from "./answer-sheet"; // C7.3 (QA-317): the Online line opens its answer sheet
+import { FormView, useViewFormOn, ViewFormButton } from "./form-view"; // B170d-1: the copy's pages, read-only
 
 const when = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const busy = (c: FormCopy) => c.status === "QUEUED" || c.status === "RUNNING";
@@ -245,6 +246,10 @@ function Few({ items }: { items: string[] }) {
 
 function CopyLine({ c, use = "file", canLock, lockBlocked = null, locking, setLocking, lock, working, compact }: { c: FormCopy; use?: CopyUse; canLock: boolean; lockBlocked?: string | null; locking: keyof typeof LOCK_KINDS | null; setLocking: (k: keyof typeof LOCK_KINDS | null) => void; lock: (id: string, k: keyof typeof LOCK_KINDS) => Promise<void>; working: boolean; compact?: boolean }) {
   const toast = useToast();
+  // B170d-1: "View form" (read-only pages), offered only while the engine's viewForm switch is on.
+  const viewOn = useViewFormOn(), [viewing, setViewing] = React.useState(false), viewButton = React.useRef<HTMLButtonElement>(null);
+  // The button stays on the line, so the focus moves to it before the panel (and its Close) goes: never to the page.
+  const closeView = () => { viewButton.current?.focus(); setViewing(false); };
   const confirmRef = React.useRef<HTMLButtonElement>(null);
   const buttons = React.useRef<Partial<Record<keyof typeof LOCK_KINDS, HTMLButtonElement | null>>>({}), back = React.useRef<keyof typeof LOCK_KINDS | null>(null);
   // Keyboard (review M5, break m2): the confirmation takes the focus; Cancel gives it back to the button pressed (drawn
@@ -269,6 +274,7 @@ function CopyLine({ c, use = "file", canLock, lockBlocked = null, locking, setLo
         <CopyState c={c} use={use} />
         <span className="text-text-muted">Copy of {when(c.created_at)}{c.counts ? ` · ${c.counts.written} form fields written${c.counts.by_hand ? `, ${c.counts.by_hand} by hand` : ""}${c.counts.not_on_form ? `, ${c.counts.not_on_form} not on this form` : ""}` : ""}{c.intact ? " · read back and checked" : ""}</span>
         {c.status === "GENERATED" && c.file_ok ? <Button size="sm" variant="ghost" onClick={() => void download()} aria-label={`Download the copy of ${when(c.created_at)}`}><Download aria-hidden />Download</Button> : null}
+        {viewOn && c.status === "GENERATED" && c.file_ok ? <ViewFormButton ref={viewButton} open={viewing} controls={`view-${c.id}`} label={`the copy of ${when(c.created_at)}`} onToggle={() => (viewing ? closeView() : setViewing(true))} /> : null}
         {c.status === "GENERATED" && !c.file_ok ? <Pill tone="danger" title="The file is missing from the working files">File missing</Pill> : null}
         {lockBlocked ? <>
           <Button size="sm" variant="secondary" disabled aria-describedby={`lock-why-${c.id}`}><Lock aria-hidden />Validated copy uploaded back</Button>
@@ -279,6 +285,7 @@ function CopyLine({ c, use = "file", canLock, lockBlocked = null, locking, setLo
           <Button ref={(b) => { buttons.current.filed = b; }} size="sm" variant="secondary" onClick={ask("filed")}><Lock aria-hidden />Filed</Button>
         </> : null}
       </div>
+      {viewOn && viewing && c.status === "GENERATED" && c.file_ok ? <FormView id={`view-${c.id}`} copyId={c.id} label={`Copy of ${when(c.created_at)}`} onClose={closeView} /> : null}
       {lockBlocked ? <p id={`lock-why-${c.id}`} className="text-[13px] text-text-muted">Not yet: {lockBlocked}</p> : null}
       {!compact && locking ? (
         <div role="group" aria-label="Lock this copy" className="flex flex-wrap items-center gap-2 text-[13px]">
