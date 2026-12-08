@@ -145,38 +145,3 @@ checked: F2's tick live across midnight; a mutation run of the D3b line against 
 **Verdict: Approve.** No Important is open.
 
 Reviewer: Approve af64da1f3b095f036dbf7801c38a1edf2dd0095b
-
----
-
-# Round 3 (fresh reviewer, diff only: af64da1f3..2f852fe50)
-
-**0 Important, 0 Nit, 0 Pre-existing.** HEAD is `2f852fe50846599f94596fa1cbbef75125e986df` (checked).
-
-Scope: the diff holds two code files and the records. F1 (the window to date+3), F2 (the minute tick) and F3/N2 (the per-item
-catch) are **not** in this diff: they were already in af64da1f3 and approved in round 2. The builder's list mixes them in, but
-no `today-bookings.ts` or `today-section.tsx` line changed after af64da1f3.
-
-## Code changes checked
-* `api/src/demo-bookings.ts:45` and `:67`: these two lines change only by an added `// utc-day:` comment; the behaviour is unchanged.
-  Both reasons are true. `addDays` does calendar arithmetic on a plain `YYYY-MM-DD` string, with no clock and no zone. On `:67`,
-  the UTC `day` only builds the feed window [day−1, day+3) UTC, which covers the office day in any zone from UTC−12 to UTC+14.
-  The firm's "today" still comes from the office zone: `today = dateIn(now, zone)` on `:69`, with `zone = feed.officeTimeZone`,
-  and `startToday` compares `dateIn(…, zone)`. LR-138 (the firm's "today" is never the UTC day): `utc-day-check.py --self-test`
-  gives 18/18, and the check over `merge-base(origin/main)..HEAD` is ok.
-* `tests/check_pl18_home_today_browser.ts:81-82`: `let story` becomes `const story` plus `let loaded`. `story` is never
-  reassigned, so this is the same behaviour. eslint exits 0 on both files.
-* `:84`: the comment gives the reason for the 3 s pause, and it is true. The pause only spaces out the polls of the job's
-  status. The loop ends when the job is done, failed or 15 minutes have passed, and the outcome is asserted at `:89`.
-* `:189`: `process.exitCode = summary() ? 1 : 0`. `recorder().summary` returns the count of failures (`tests/runtime/api.ts:31`),
-  so any failed check now exits 1 (suite-exit B160). It sits after the `finally` closes the browser and the database, so no
-  cleanup is skipped. Other checks use the same pattern (for example `check_c75_review_runs_api.ts:174`).
-* No file outside the row's touch list. The records changed are `pr-body.md`, `pr-comments.md`, the journey report and this review.
-
-## Run
-`tsx --tsconfig api/tsconfig.json tests/check_pl18_home_today.ts`: 20 passed, 0 failed. I did not run the browser check
-(the builder ran it 18/18; CI runs it). Nothing ran on :4400, and nothing was spent.
-
-## Journey score
-9/10, unchanged from round 2. No user-facing code changed in this diff, so the round-2 journey report stands.
-
-**Verdict: Approve.** No Important is open.
