@@ -63,7 +63,7 @@ Mutations, run here, with the file restored after each:
 * `typecheck.mjs`: api 15 known errors, 0 new; web 0 (PASS).
 * `graph.mjs --check`: exit 0.
 * `count-any.mjs --against origin/main`: 413, the same as the base.
-* `run-suites.sh --changed` selects 883 suites (a shared contract and the engine). On 1fcde81ee2 the 31 suites of the touched files ran (`--only`): 28 passed; the 3 failures were checks pinning the old next step and screen01 item 3 (F8). Those led to the changes in f214cdf. A `--changed` run on f214cdf was stopped after 74 suites, all passing, to save time. On f214cdf the 11 suites of the changed lines ran (`--only`): SUITES_RESULT
+* `run-suites.sh --changed` selects 883 suites (a shared contract and the engine). On 1fcde81ee2 the 31 suites of the touched files ran (`--only`): 28 passed; the 3 failures were checks pinning the old next step and screen01 item 3 (F8). Those led to the changes in f214cdf. A `--changed` run on f214cdf was stopped after 74 suites, all passing, to save time. On f214cdf the 11 suites of the changed lines ran (`--only`): all 11 passed: b83 183/183, f8 16/16, setup_checklist 87/87, uxa2 row words 5/5, pl19 browser 14/14, qa119 30/30, screen01 116/116, uxa1 47/47, uxa2 To review 56/56, x1 strip 29/29, x1 tabs 48/48 (run on 881a3dcd4c, whose code is f214cdf0f5)
 * Walk at 1440 px:
   * The fresh reviewer walked Visitor visa on the six as user-A, user-B and user-C: one count of 7 in every place, and a next step each person can take.
   * The browser check walked all six as the three people.
