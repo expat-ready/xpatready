@@ -33,6 +33,7 @@ Mutation: employer_items_on DEFAULT true -> DW4 "the switch defaults off" fails 
 
 ## Checks
 * `run-suites.sh --changed origin/main..HEAD` selects ALL (a schema change), so the touched files' suites ran by their usage lines (`run-suites.sh --only`): `check_cp9_1_seat_schema.ts` PASS 49/49 (isolated copy, demo reset included), `check_pf4p_client_identity.ts` PASS 67/67, `check_pf4pa_activation.ts` PASS 82, `check_pf11c_purge.ts` PASS 73, `check_pf12_walls.ts` PASS 111, `check_prisma_schema.ts` PASS 8 (migrate diff empty), `check_pf0p_ports.ts` PASS 127; plus `check_fo9b_merge.ts`, `check_pf21d_fo_eraser.ts`, `check_pf26_services_money_export.ts` exit 0. The rest: the PR's GitHub check.
+* Round 1 fixes (2d5ce8df): `run-suites.sh --only` cp9_1 PASS 53/53, pf4p PASS 67, pf12_walls PASS 111, prisma_schema PASS 8, fo9b_merge PASS 88 (exit 0); the CP9-1 test run twice on one isolated copy, 53/53 each, exit 0 (re-runnable); pf26 export 19/19.
 * `node P/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = 413.
 * Mutations, each run and restored: no partial index → DW1 fails; no roster case check → DW3 fails; default true → DW4 fails (each exit 1).
 * First run caught two of mine, fixed: the usage line's form (the runner reads `tsx studio/tests/…`), and PF-4p's rollback test (below).
