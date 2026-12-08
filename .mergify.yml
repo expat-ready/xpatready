@@ -504,6 +504,9 @@ queue_rules:
       - check-success = ci
       - check-success = pr-rules
       - check-success = pr-suites
+      # Lead 72, 8 Dec: gates (L-PIPE9 P7) is checked inside ci only on heads pushed after P7 (about 11:35 IST); 17 older
+      # heads queued with no PR-level lint and failed it inside batches (batch run 48081066024). Never docs route here.
+      - check-success = gates
       # P-717 (a), P-861: a PR whose every file is pipeline work or a record goes to the queues below, never a product
       # batch: this clause (at least one file outside those paths) keeps it out.
       - files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
@@ -544,6 +547,9 @@ queue_rules:
       - check-success = ci
       - check-success = pr-rules
       - check-success = pr-suites
+      # Lead 72, 8 Dec: gates (L-PIPE9 P7) is checked inside ci only on heads pushed after P7 (about 11:35 IST); 17 older
+      # heads queued with no PR-level lint and failed it inside batches (batch run 48081066024). Never docs route here.
+      - check-success = gates
       - files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/.*([Pp]ermission|platform/identity/|/api/src/platform/(firm-scope|terms/gate)\.ts$|/api/src/features/platform-terms\.ts$|/samples/notification-groups\.json$|[Mm]oney|(^|[^A-Za-z0-9])[Ff]ees?([^A-Za-z0-9]|$)|[Pp]ric|[Bb]illing|[Pp]ayment|[Ss]tripe|[Ii]nvoice|[Ll]edger|/api/src/(ai|rounds|review-runs|review-run-shapes|finder-cost|people-ai)\.ts$|/prisma/migrations/)
       - or:
           - check-success = xfa-engine
