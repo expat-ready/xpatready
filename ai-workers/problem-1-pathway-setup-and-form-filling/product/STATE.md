@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_f394bfa8-067e-4f69-b684-912a3c703383 Lead 78 · 9 Dec 04:15 IST (takes over from Lead 77 local_4a3acdba at its "take over now", P-446/P-286/P-565: Lead 77 at ~88% context; hand-over note lead77-handover.md in folder local_15d92134; Opus 5.5 medium, P-788)
+current_lead: local_23b16c3a-7248-4623-887a-c330c19fc741 Lead 79 · 9 Dec 04:49 IST (takes over from Lead 78 local_f394bfa8 at its "take over now", P-446/P-286/P-565: Lead 78 at ~63% context; hand-over note lead78-handover.md in folder local_15d92134; Opus 5.5 medium, P-788)
 
-updated: 2026-12-09 04:16 IST (Lead 77 → Lead 78 hand-over)
+updated: 2026-12-09 04:49 IST (Lead 78 → Lead 79 hand-over)
 
 
 ## Earlier hand-overs
@@ -32,6 +32,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
+▶️ **Lead 79 (local_23b16c3a), since 04:49 IST 9 Dec** (from Lead 78 at ~63%; hand-over lead78-handover.md, folder local_15d92134; founder chat desk 17 local_facab1e5). Owed: PIPE-247a..e lane starts by desk 17 (briefs lead78-briefs-pipe247.md); records PR #6104 to merge; R1-RESORT final (plan of record).
 ▶️ **Lead 78 (local_f394bfa8), since 04:15 IST 9 Dec** (from Lead 77 at ~88%; hand-over lead77-handover.md, folder local_15d92134; check job 6f2f2ff4 :17/:47; founder chat desk 17 local_facab1e5 since 04:19 IST, desk 16 ended). Started 04:0x by desk 16 on the founder's "Yes, start them" (one each, no duplicates, app view 04:2x): cloud FX5684 (R1.1) session_018BSQJpnAGy, qa R1.5 session_018BSQJptw4t, R1.52-F1 session_018BSQJnpTtA, F2 session_018BSQJpd26v, F3 session_018BSQJrtScg. Standby Lead 79 local_23b16c3a. 🔴 **P-968 finish first: no new row starts until R1.1, R1.3, R1.5, R1.52 are Works; free builders to those and open PRs.** FX6000 (#6000) started by desk 17 04:4x, session_018BSQJp6EgYgQjokKsFsQyH. R1-RESORT helper running (P-967/P-969/P-970), founder summary ETA 08:30 IST. #5845 C12 migration stamp: watch (re-date only if dequeued).
 🗂 Lead 77's, 76's and 75's ▶️ lines: word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`.
 🗂 Lead 73's, Lead 74's, 73's, 72's and 68's ▶️ lines: word for word in `history/STATE-2026-12-08-2245-lead73-moved-lines.md`.
@@ -50,4 +51,4 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 
 ## Leads, in order
 New account 8 Dec ~21:45 IST (A605): Lead 73 (local_9bb23359, 21:53-22:13 8 Dec), Lead 74 (local_407f5b08, 22:13-22:27 8 Dec), Lead 75 (local_610a3e7a, 22:27-22:54 8 Dec), Lead 76 (local_477d8ed4, 22:54-23:3x 8 Dec), Lead 77 (local_4a3acdba, from 23:3x 8 Dec).
-Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`; Lead 77 (local_4a3acdba, 23:28 8 Dec-04:15 9 Dec), Lead 78 (local_f394bfa8, from 04:15 9 Dec).
+Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`; Lead 77 (local_4a3acdba, 23:28 8 Dec-04:15 9 Dec), Lead 78 (local_f394bfa8, 04:15-04:49 9 Dec), Lead 79 (local_23b16c3a, from 04:49 9 Dec).
