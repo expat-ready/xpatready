@@ -10,7 +10,7 @@
 //   P4 no plan name on the page carries "(Sample)" (the page's Sample data ribbon labels them, IR-2a).
 //   P5 1440 and 375 px: no sideways scroll, axe (WCAG 2.2 A/AA) no serious or critical; no page error.
 // Every change to the plan table is put back. Values Sample. US$0, no model call, no Stripe call, no priced button.
-//   zsh studio/tools/isolated.sh screens_pl3 4597 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh screens_pl3 4597 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pl3_pricing_browser.ts screens_pl3 4597
+//   zsh studio/tools/isolated.sh screens_pl3 4597 start PLATFORM_IDENTITY=local && tsx studio/tests/check_pl3_pricing_browser.ts screens_pl3 4597
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
