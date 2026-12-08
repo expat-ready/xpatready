@@ -71,6 +71,12 @@ Fixed in the next commit (named in the fresh reviewer's line):
 * Check after the fixes: **55 passed, 0 failed, twice in a row**; B170c 44/0; tsc (web, api) clean; ESLint clean. Page 1 was shown in 3.0 and 3.5 s on these two runs, measured right after the burst and abort tests on the same copy (1.9 to 2.4 s before them): B170d's aim of 3 s is logged, not asserted.
 * Mutation (switch off): run on f26d762f1d (above); the switch-off path (`xfaOn` first in both routes, `useViewFormOn`) is unchanged since.
 
+## Fresh review (on d6a1af3882): fresh reviewer Changes (1 Important, 1 Nit, 1 Pre-existing); each answered
+* **Important 1 (switch on, engine not built on the demo or image): fixed in a0ccd25538.** `xfaEngineReady()` (`engine/xfa/index.ts`) checks that the engine's build exists. Without it, `GET /api/runtime/form-view` and the page route answer 404 "View form is off: the form engine is not built on this server.", so View form is offered nowhere, as when the switch is off. No server path or npm command reaches a case officer. Pure tests: a folder with no build is not ready, and the engine built here is ready.
+* **Nit 2 (a brief failure read as permanent): fixed in a0ccd25538.** TIME_LIMIT, NO_PROCESS, NO_ANSWER and ABORTED are short-lived. They are not cached (staleTime 0), and they show "Page N could not be drawn this time" with Try again.
+* **Pre-existing 3 (Chrome OTS rejects the engine's CFF fonts, so fallback fonts are used):** this comes from the vendored engine's output (`packages/xfa-engine`, PATCHES.md empty). It is left for B170d's Acrobat side-by-side; the text stays right and readable.
+* **Question for the tech lead:** should the engine be built in `start.sh` and the Dockerfile, so the demo shows View form? Those are pipeline files, which the founder merges, so this PR does not touch them. Until then, the demo offers no View form (fail closed, P-466).
+
 ## Notes for the reviewer
 * Two routes, not one: `GET /api/runtime/form-view` only says whether the switch is on (asked once per page load, as the Demo menu asks `/api/demo/status`), so with the switch off the screen shows nothing new without running the engine.
 * axe runs in legacy mode on the panel: axe's default mode opens a second tab to collect frame results and the sandboxed frame (no script) cannot take axe's script; the frame element itself (its title) is checked. The frame's document is the government form as drawn, not our UI.
