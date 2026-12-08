@@ -78,6 +78,24 @@ export const consentPortContract = defineContract("ConsentPort", (make: () => Pr
     },
   },
   {
+    // Lead 58 on #5715: sourceRef is optional and additive; a withdrawal with or without it ends the consent alike.
+    name: "a withdrawal may name what made it (sourceRef, at most 200 characters); one without it still withdraws",
+    async run() {
+      const h = await make(), p = person(), q = person(), to = mailbox(), w = await wording(h, h.firmA, "EMAIL", "MARKETING");
+      await h.tx((t) => h.consent.record(t, given(h, p, w.id, { givenAt: ago(h, 10) })));
+      await h.tx((t) => h.consent.record(t, given(h, q, w.id, { givenAt: ago(h, 10) })));
+      const key = { firmId: h.firmA, channel: "EMAIL", purpose: "MARKETING", via: "UNSUBSCRIBE", by: "system:unsubscribe" } as const;
+      await expectRefused(() => h.tx((t) => h.consent.withdraw(t, { ...key, subject: p, sourceRef: "x".repeat(201) })), "a sourceRef of 201 characters");
+      const named = await h.tx((t) => h.consent.withdraw(t, { ...key, subject: p, sourceRef: `msg_event:${uuid()}` }));
+      const bare = await h.tx((t) => h.consent.withdraw(t, { ...key, subject: q }));
+      expect(named.withdrawn === 1 && bare.withdrawn === 1, "both withdrawals end their consent", { named, bare });
+      for (const s of [p, q]) {
+        const d = await h.consent.allows(h.reader, { firmId: h.firmA, subject: s, channel: "EMAIL", address: to, class: "MARKETING" });
+        expect(!d.allowed && d.reason === "WITHDRAWN", "refused as withdrawn", d);
+      }
+    },
+  },
+  {
     name: "service and transactional email need no consent; a WhatsApp service message needs the opt-in",
     async run() {
       const h = await make(), p = person();
