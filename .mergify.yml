@@ -9,7 +9,7 @@
 # Founder 1 Nov night (reverses P-210's limit of one): the repository is public, so batches run free on GitHub's
 # machines, not the one Mac; up to 6 batches are checked at once, each assuming the ones ahead of it pass.
 merge_queue:
-  max_parallel_checks: 6   # Lead 26, 5 Dec 14:3x IST (P-214 queue rule): 7 of 21 batches failed in 6 h (35% over the last 20: a red suite on main, check_pf22s_views_browser, plus flaky browser suites), so fewer speculative batches are thrown away; undo: 12 once under 10% for 20 batches.
+  max_parallel_checks: 4   # Lead 72, 8 Dec 21:0x IST: GitHub shows 180/180 Linux jobs in use; 6 batches x ~33 jobs asked for more than the cap and starved PR-level checks (run 48081998425: 6 jobs queued). undo: 6 when the 500 limit lands (ticket 5023043). Before: # Lead 26, 5 Dec 14:3x IST (P-214 queue rule): 7 of 21 batches failed in 6 h (35% over the last 20: a red suite on main, check_pf22s_views_browser, plus flaky browser suites), so fewer speculative batches are thrown away; undo: 12 once under 10% for 20 batches.
   # Enterprise Cloud runners since 18 Nov). Before: 4, by Lead 4, 22 Nov 15:47 IST (pipeline fix, P-214): 12 to 4. At 15:44 IST 10 batches ran at once, each with
   # 17-27 jobs waiting for a machine: 113 jobs running, 163 workflow runs queued, nothing merged since 14:35 IST. Fewer
   # batches at a time let the front batches finish instead of all starving. 12 was CI-SPEED-1 (founder A253, 21 Nov),
