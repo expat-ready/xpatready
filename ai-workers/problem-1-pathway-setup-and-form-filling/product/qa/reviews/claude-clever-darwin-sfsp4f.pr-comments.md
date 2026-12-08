@@ -4,11 +4,13 @@
 
 Reviewer: Approve <the PR's full head SHA>
 
-2. Then mark it ready (`gh pr ready 6106`) and add the label `review: approved`. Not risky (REVIEW.md §5): no screen, schema, money, sign-in, CI or contract change.
+2. Lead 78 on PR 6106 (04:5x IST 9 Dec): no label is needed since 3 Dec, and under P-964 the staged line above counts, together with claude[bot]'s approving review. Restage it on the current full head (records-only commits move the head). The PR is already ready (the qa opener). Not risky (REVIEW.md §5): no screen, schema, money, sign-in, CI or contract change.
 
-3. Question for the tech lead (the row, P-582): the row suggested a new setting `PLATFORM_MAIL=local`, and I did not add it. The stand-in sits behind the gate connect and sync already use (PLATFORM_ENVIRONMENT=local and no Gmail client), on the same port and the same fake instance, so a second setting could disagree with that gate. The reviewer agrees. Recommendation: record this on row R1.52-F1 when it is committed to BACKLOG.
+3. Answered by Lead 78: "No PLATFORM_MAIL setting: agreed." (Was: question for the tech lead (the row, P-582)): the row suggested a new setting `PLATFORM_MAIL=local`, and I did not add it. The stand-in sits behind the gate connect and sync already use (PLATFORM_ENVIRONMENT=local and no Gmail client), on the same port and the same fake instance, so a second setting could disagree with that gate. The reviewer agrees. Recommendation: record this on row R1.52-F1 when it is committed to BACKLOG.
 
 4. FYI, already on main and not from this PR: `module-cards.py tree` fails on `api/src/MODULE.cases.md` (41 lines, over 40) and on `web/src/runtime/MODULE.rows/IR-6.md` (names a missing styles/index.css).
+
+CI on d6119ca8d8: types, gates, skeleton, walk, pr-rules and Claude Approvals green; pr-suites parts running. `Analyze (python|actions|javascript-typescript)` fail with "CodeQL analyses from advanced configurations cannot be processed when the default setup is enabled", the same as main 61972a74c8: a repository setting, not this PR (comment on the PR).
 
 Results on 2a3243423c:
 * check_r152_send_from_staff 6/6, on two fresh isolated copies.
