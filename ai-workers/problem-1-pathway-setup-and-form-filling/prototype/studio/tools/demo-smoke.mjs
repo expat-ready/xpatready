@@ -22,7 +22,7 @@ const STORY_REF = "SAMPLE-VV-FAMILY-1";
 // IR-2b: the seed names it "Introductory consultation"; a demo seeded before keeps "Free consultation (Sample)" until its
 // next Demo › Reset renames it (demo-reset.ts renameFormerSampleType), and the deploy does not reset, so either name counts.
 const SAMPLE_TYPE = "Introductory consultation", FORMER_SAMPLE_TYPE = "Free consultation (Sample)", BOOK = "/book/sample-firm";   // DEMO-LINK (booking-seed.ts SAMPLE_TYPE)
-const SAMPLE_TYPE_TEXT = new RegExp(`${SAMPLE_TYPE}|${FORMER_SAMPLE_TYPE.replace(/[()]/g, "\\$&")}`);
+const SAMPLE_TYPE_TEXT = /Introductory consultation|Free consultation \(Sample\)/;   // the two names above, either one
 const AUTHOR = "user-A", OFFICER = "user-O";
 const t0 = Date.now(), lines = [], writes = [];
 const say = (l) => { lines.push(l); console.log(l); };
