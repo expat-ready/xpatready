@@ -5,7 +5,7 @@
 #   a green run created after the red one finished -> no ACT, "not held"; none finished -> a note, not measured;
 #   cancelled skipped; enforcer.sh's own C09 lines turn the ACT into a red C09 with the revert action;
 #   QB_SMOKE_BRANCH reads a main-smoke/ replay branch (the dry run); pr-suites.yml's push range, fail-closed lookup and
-#   max-parallel 3 for push runs (grep). Usage: bash product/tools/check-main-smoke.sh
+#   the push width (grep). Usage: bash product/tools/check-main-smoke.sh
 set -u
 T="$(cd "$(dirname "$0")" && pwd)"; W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; pass=0; fail=0
 ok() { if [ "$2" = 1 ]; then echo "PASS  $1"; pass=$((pass + 1)); else echo "FAIL  $1"; printf '%s\n' "$3" | sed 's/^/      /'; fail=$((fail + 1)); fi; }
@@ -56,5 +56,5 @@ o=$(run); ok "unreadable runs: a warn line, never a silent pass" "$(grep -q 'mai
 Y="$T/../../../../.github/workflows/pr-suites.yml"
 ok "pr-suites.yml: a push range starts at main's last green smoke, then before, then ^1" "$(grep -q 'if anc "$green"; then main=$green; elif anc "$BEFORE"; then main=$BEFORE; else main=$(git rev-parse "$HEAD_SHA^1")' "$Y" && grep -q 'event=push&status=success' "$Y" && echo 1)" ""
 ok "pr-suites.yml: an unreadable last-green lookup is red (verdict fail), never a narrower range" "$(grep 'last green smoke unreadable' "$Y" | grep -q 'echo verdict=fail' && echo 1)" ""
-ok "pr-suites.yml: a push run runs at most 3 parts at once" "$(grep -q "max-parallel: \"\${{ (github.event_name == 'push' || " "$Y" && grep -q ')) && 3 || 30 }}"' "$Y" && echo 1)" ""
+ok "pr-suites.yml: a push run takes the plan's width (30 for its own range, 3 for a re-test past before)" "$(grep -q "max-parallel: \"\${{ github.event_name == 'push' \&\& fromJSON(needs.plan.outputs.width || '3') || (" "$Y" && grep -q 'if \[ "$main" != "$BEFORE" \] && anc "$BEFORE"; then width=3; else width=30; fi' "$Y" && grep -q 'width: \${{ steps.p.outputs.width }}' "$Y" && grep -q 'verdict=%s\\nwidth=%s' "$Y" && echo 1)" ""
 echo "$pass passed, $fail failed"; [ "$fail" = 0 ]
