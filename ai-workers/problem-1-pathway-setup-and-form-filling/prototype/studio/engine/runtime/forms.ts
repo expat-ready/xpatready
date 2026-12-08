@@ -34,7 +34,7 @@ type Rendered = { s: Snapshot; people: Participant[]; rows: Row[]; count: number
 const renders = new WeakMap<object, Map<string, Rendered>>();
 export const renderCount = { n: 0 }; // read by tests/runtime/check_pl1_shared_render.ts: how many whole-case renders ran
 function caseRender(s: Snapshot, people: Participant[], answers: Answer[], rows: Row[], today: Date, naming: boolean, editions?: Map<string, string>) {
-  const key = `${today.toISOString().slice(0, 10)}|${today.toDateString()}|${naming}|${editions ? JSON.stringify([...editions]) : ""}`;
+  const key = `${today.toISOString().slice(0, 10)}|${today.toDateString()}|${naming}|${editions ? JSON.stringify([...editions]) : ""}`; // utc-day: a memo key, not the firm's day: it misses when the UTC or the local day changes, and render gets `today` itself
   let mine = renders.get(answers);
   if (!mine) { mine = new Map(); renders.set(answers, mine); }
   const got = mine.get(key);
