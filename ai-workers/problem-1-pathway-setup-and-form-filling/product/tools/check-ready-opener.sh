@@ -30,7 +30,9 @@ case "$m $p" in
   "GET repos/o/r/pulls/7/files?per_page=100") jq -c "$q" "$FX/files.json";;
   "GET repos/o/r/issues/7/comments?per_page=100") jq -c "$q" "$FX/comments.json";;
   "GET repos/o/r/pulls/7/reviews?per_page=100&page=1") if [ -s "$FX/reviews.json" ]; then cat "$FX/reviews.json"; else echo '[]'; fi;;   # reviewer-gate.py (P-964)
-  "GET repos/o/r/commits/"*) cat "$FX/commit.json";;
+  "GET repos/o/r/commits/"*) c="$FX/commit-${p#repos/o/r/commits/}.json"   # PIPE-247c: a commit of its own, else the shared one, else one parent
+    if [ -s "$c" ]; then cat "$c"; elif [ -s "$FX/commit.json" ]; then cat "$FX/commit.json"; else echo '{"parents": [{"sha": "0000000000000000000000000000000000000001"}], "files": []}'; fi;;
+  "GET repos/o/r/compare/"*) c="$FX/cmp-${p#repos/o/r/compare/}.json"; [ -s "$c" ] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }; cat "$c";;
   "GET repos/o/r/contents/"*) [ -s "$FX/staged.md" ] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }
     jq -n --arg c "$(base64 -w0 < "$FX/staged.md")" '{encoding: "base64", content: $c}';;
   "GET graphql")   # gh api graphql with -f defaults to POST; the stand-in reads it here
@@ -55,7 +57,7 @@ APP="$P/prototype/studio/web/src/features/x/page.tsx"
 # pr [draft] [state] [head repo] [branch] [changed_files]
 pr() { jq -n --argjson d "${1:-true}" --arg s "${2:-open}" --arg r "${3:-o/r}" --arg b "${4:-claude/runtime-x}" --arg h "$H" --arg n "${5:-}" \
   --arg al "${AUTHOR:-qa-pr-opener[bot]}" --arg at "${AUTHOR_TYPE:-Bot}" \
-  '{state: $s, draft: $d, node_id: "PR_node7", user: {login: $al, type: $at}, head: {sha: $h, ref: $b, repo: {full_name: $r}}, changed_files: 0} | .changed_files = (if $n == "" then null else ($n|tonumber) end)' > "$FX/pr.json"; }
+  '{state: $s, draft: $d, node_id: "PR_node7", base: {ref: "main"}, user: {login: $al, type: $at}, head: {sha: $h, ref: $b, repo: {full_name: $r}}, changed_files: 0} | .changed_files = (if $n == "" then null else ($n|tonumber) end)' > "$FX/pr.json"; }
 files() { printf '%s\n' "$@" | jq -R . | jq -s 'map({filename: .})' > "$FX/files.json"; fixn; }
 fixn() { [ "$(jq -r .changed_files "$FX/pr.json")" = null ] && jq --argjson n "$(jq length "$FX/files.json")" '.changed_files = $n' "$FX/pr.json" > "$FX/pr.tmp" && mv "$FX/pr.tmp" "$FX/pr.json"; return 0; }
 : > "$FX/comments.json.list"
@@ -166,6 +168,50 @@ ok "P-964: staged line names the parent, head commit changes more -> stays a dra
 cmt "$SP"; run
 ok "P-964: staged line names the parent, head commit stages only that file -> marked ready" "$(ready && echo 1)" "rc=$rc $out"
 rm -f "$FX/reviews.json" "$FX/staged.md" "$FX/commit.json"
+
+# PIPE-247c (P-973 (c)): a head that only merges main into the approved parent keeps the parent's Approve.
+PAR=$(printf 'd4%.0s' {1..20}); MC=$(printf 'e5%.0s' {1..20}); MB=$(printf 'f6%.0s' {1..20})
+fl() { if [ $# = 0 ]; then echo '[]'; else printf '%s\n' "$@" | jq -R 'split(":") | {filename: .[0], status: "modified", sha: .[1]}' | jq -s .; fi; }
+merge() {   # merge <pr files> <main files> <merge files> [parents order: pm|mp] [main status]
+  local a=$PAR b=$MC; [ "${4:-pm}" = mp ] && { a=$MC; b=$PAR; }
+  jq -n --arg a "$a" --arg b "$b" '{parents: [{sha: $a}, {sha: $b}], files: []}' > "$FX/commit-$H.json"
+  for x in "$PAR" "$MC"; do jq -n --arg s "${5:-ahead}" '{status: (if $x == "on" then $s else "diverged" end)}' --arg x "$( [ "$x" = "$MC" ] && echo on)" > "$FX/cmp-$x...main.json"; done
+  jq -n --arg m "$MB" '{merge_base_commit: {sha: $m}, files: []}' > "$FX/cmp-$a...$b.json"
+  jq -n --argjson f "$1" '{status: "ahead", files: $f}' > "$FX/cmp-$MB...$PAR.json"
+  jq -n --argjson f "$2" '{status: "ahead", files: $f}' > "$FX/cmp-$MB...$MC.json"
+  jq -n --argjson f "$3" '{status: "ahead", files: $f}' > "$FX/cmp-$PAR...$H.json"; }
+M1=docs/main-change.md:aaa1
+pr; files "$APP"; comments "$(cm "Reviewer: Approve $PAR")"; merge "$(fl "$APP:bbb1")" "$(fl $M1)" "$(fl $M1)"; run
+ok "PIPE-247c: Approve on the parent, head only merges main -> marked ready, the parent's Approve kept" "$(ready && said 'kept because the head merges main' && said "approved on $PAR" && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+merge "$(fl "$APP:bbb1")" "$(fl $M1)" "$(fl $M1 "$APP:bbb2")"; run
+ok "PIPE-247c: the merge commit also changes a PR file -> stays a draft" "$(none && said 'not main.s change alone' && echo 1)" "rc=$rc $out"
+merge "$(fl "$APP:bbb1")" "$(fl $M1)" "$(fl docs/main-change.md:aaa9)"; run
+ok "PIPE-247c: the merge commit's copy of main's file differs from main's -> stays a draft" "$(none && said 'not main.s change alone' && echo 1)" "rc=$rc $out"
+merge "$(fl "$APP:bbb1")" "$(fl $M1)" "$(fl)"; run
+ok "PIPE-247c: the merge drops main's change -> stays a draft" "$(none && said 'not main.s change alone' && echo 1)" "rc=$rc $out"
+merge "$(fl "$APP:bbb1")" "$(fl $M1 "$APP:ccc1")" "$(fl $M1 "$APP:ccc1")"; run
+ok "PIPE-247c: the PR and main both change a file (a resolution nobody reviewed) -> stays a draft" "$(none && said 'both change' && echo 1)" "rc=$rc $out"
+merge "$(fl "$APP:bbb1")" "$(fl $M1)" "$(fl $M1)" pm diverged; run
+ok "PIPE-247c: the second parent is not on main -> stays a draft" "$(none && said 'is not on main' && echo 1)" "rc=$rc $out"
+merge "$(fl "$APP:bbb1")" "$(fl $M1)" "$(fl $M1)" mp; run
+ok "PIPE-247c: parents the other way round (main first) -> stays a draft" "$(none && said 'not on main' && echo 1)" "rc=$rc $out"
+merge "$(fl "$APP:bbb1")" "$(fl $M1)" "$(fl $M1)"; comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Reviewer: Changes $H")"; run
+ok "PIPE-247c: a writer's Changes on the merge head itself -> stays a draft, the parent's Approve not used" "$(none && said 'last verdict on this head is not an Approve' && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Reviewer: Request changes $PAR")"; run
+ok "PIPE-247c: the parent's last verdict is not an Approve -> stays a draft" "$(none && said 'parent .* is not approved either' && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve $OLD")"; run
+ok "PIPE-247c: an Approve on neither the head nor its parent -> stays a draft" "$(none && said 'not approved either' && echo 1)" "rc=$rc $out"
+big=$(for i in $(seq 1 300); do echo "docs/m$i.md:a$i"; done | jq -R 'split(":") | {filename: .[0], status: "modified", sha: .[1]}' | jq -s .)
+comments "$(cm "Reviewer: Approve $PAR")"; merge "$(fl "$APP:bbb1")" "$big" "$big"; run
+ok "PIPE-247c: a compare listing 300 files (maybe cut) -> stays a draft" "$(none && said 'too many to prove' && echo 1)" "rc=$rc $out"
+pr; files "$APP" "$MIG"; merge "$(fl "$APP:bbb1" "$MIG:ddd1")" "$(fl $M1)" "$(fl $M1)"; comments "$(cm "Reviewer: Approve $PAR")"; run
+ok "PIPE-247c: a Lead-read path with no Lead read -> stays a draft" "$(none && said 'Lead-read path' && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Lead read the diff: $PAR")"; run
+ok "PIPE-247c: ... the Lead read of the approved parent is kept with it -> marked ready" "$(ready && echo 1)" "rc=$rc $out"
+rm -f "$FX"/commit-*.json "$FX"/cmp-*.json
+pr; files "$APP"; comments "$(cm "Reviewer: Approve $PAR")"; jq -n --arg p "$PAR" '{parents: [{sha: $p}], files: []}' > "$FX/commit-$H.json"; run
+ok "PIPE-247c: a one-parent head with an Approve on its parent -> stays a draft (not a merge)" "$(none && said 'not a merge commit' && echo 1)" "rc=$rc $out"
+rm -f "$FX"/commit-*.json
 
 pr; files "$APP"; comments "$(cm "Reviewer: Approve $H")"
 : > "$FX/log"; rm -f "$FX/reads"; out=$(MOVE_TO="$NEW" RUNNER_TEMP="$T" REPO=o/r PR=7 bash "$TOOLS/ready-opener.sh" 2>&1); rc=$?
