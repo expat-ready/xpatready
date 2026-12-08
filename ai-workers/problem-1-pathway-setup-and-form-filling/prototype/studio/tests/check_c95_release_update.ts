@@ -92,18 +92,19 @@ ok("C9.5 BR-7 pass: the first reason is named (recorded before a running fill)",
 const chain = pinChain([{ revision: 1, version: 1, id: "old" }, { revision: 2, version: 6, id: "new" }]), reversed = pinChain([{ revision: 2, version: 6, id: "new" }, { revision: 1, version: 1, id: "old" }]);
 ok("C9.5 BR-1 pass: revisions read in either order give the newest (revision 2), and the chain holds", chain.current?.id === "new" && reversed.current?.id === "new" && chain.ok && reversed.ok);
 ok("C9.5 BR-1 fail: a gap in the revisions or a move backwards breaks the chain (refused, never read)", !pinChain([{ revision: 3, version: 6 }, { revision: 1, version: 1 }]).ok && !pinChain([{ revision: 2, version: 1 }, { revision: 1, version: 6 }]).ok && !pinChain([]).ok);
-// Challenge M1: where-used keeps one row per case, its newest revision. A stand-in for the database answers the query as
-// asked (its orderBy honoured), with the pins stored in reverse order of revision.
-// C6.17 (BR-9): a pin names its combination (every stored pin does); where-used counts only the case's current one's.
-const pinsStored = [{ caseId: "k1", configReleaseId: "rel6", revision: 2, combinationId: "vv" }, { caseId: "k1", configReleaseId: "rel1", revision: 1, combinationId: "vv" }, { caseId: "k2", configReleaseId: "rel1", revision: 1, combinationId: "vv" }];
+// Challenge M1: where-used keeps one row per case, its newest revision. CS-W4 part 3b (QA-897): the cases and pins are
+// behind the firms' walls, so where-used counts through the database's config_case_counts(), which picks each case's
+// newest pin on its current combination (C6.17, BR-9) in SQL: proved on the real database, both firms' cases and a moved
+// case, by tests/check_csw4_walls.ts ("CS-W4 part 3b pass"). Here a stand-in answers that function's rows (k1 moved to
+// rel6, k2 on rel1, and a closed case on rel1), and where-used turns them into versions and counts open cases only.
+const fnRows = [{ combination_id: "vv", config_release_id: "rel6", open: true, cases: 1n }, { combination_id: "vv", config_release_id: "rel1", open: true, cases: 1n }, { combination_id: "vv", config_release_id: "rel1", open: false, cases: 1n }];
 const fakeDb = {
-  case: { findMany: async () => [{ id: "k1", combinationId: "vv" }, { id: "k2", combinationId: "vv" }] },
-  packWorkPin: { findMany: async (q: { orderBy?: { caseId?: string; revision?: string }[] }) => [...pinsStored].sort((a, b) => (q.orderBy?.length ? a.caseId.localeCompare(b.caseId) || a.revision - b.revision : 0)) },
+  $queryRaw: async (sql: TemplateStringsArray) => (/config_case_counts\(/.test(sql.join("?")) ? fnRows : []),
   configRelease: { findMany: async () => [{ id: "rel1", version: 1 }, { id: "rel6", version: 2 }] },
 };
 const byRelease = await openCasesByRelease(fakeDb as never, ["vv"]);
-ok("C9.5 BR-1 pass (where-used, challenge M1): a moved case is counted once, on its newest release, whatever order its pins are stored in", JSON.stringify(byRelease) === JSON.stringify([{ combinationId: "vv", release: 1, cases: 1 }, { combinationId: "vv", release: 2, cases: 1 }]), byRelease);
-ok("C9.5 BR-1 fail (where-used): an unmoved case stays counted on its release (never on the newer one)", byRelease.find((r) => r.release === 1)?.cases === 1);
+ok("C9.5 BR-1 pass (where-used, challenge M1): a moved case is counted once, on its newest release (the function's row), each release by its version", JSON.stringify(byRelease) === JSON.stringify([{ combinationId: "vv", release: 1, cases: 1 }, { combinationId: "vv", release: 2, cases: 1 }]), byRelease);
+ok("C9.5 BR-1 fail (where-used): an unmoved case stays counted on its release (never on the newer one), and a closed case is never counted", byRelease.find((r) => r.release === 1)?.cases === 1);
 ok("C9.5 BR-2 pass: the target is the newest release with a higher version", targetOf([{ version: 1 }, { version: 3 }, { version: 2 }], 1)?.version === 3);
 ok("C9.5 BR-2 fail: on the newest release there is no target (forward only)", targetOf([{ version: 1 }, { version: 2 }], 2) === null && targetOf([{ version: 1 }], 3) === null);
 
