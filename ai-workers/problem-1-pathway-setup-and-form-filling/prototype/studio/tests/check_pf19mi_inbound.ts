@@ -692,7 +692,7 @@ try {
     const filedAll = [await row(MINE2, toOwn.id), await row(INFO_L, toFree.id), await row(INFO_L, toGone.id), await row(INFO_L, weSent.id)];
     ok("PF-19mi N1 fail: in the owner's own mailbox, for an Unassigned record, for a deactivated owner and for an email we sent, filing is silent",
       filedAll.every((e) => !!e?.filedId) && filedAll[3]!.direction === "OUTBOUND" && notes2.sent().length === 0, { sent: notes2.sent(), filed: filedAll.map((e) => e?.filedId ?? null) });
-    const syncOffLater = async (_id: string) => { await new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files }).syncMailbox(A.id, INFO_L); };
+    const syncOffLater = async () => { await new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files }).syncMailbox(A.id, INFO_L); };
     // Review r1 I3: a lead rung (item: the lead) and a closed lead (no owner answered, nothing told).
     const pLead = await person(A.id, "lead-owned@sample.example"), LEAD_OWNED = await lead(A.id, pLead.id);
     await db.foLead.update({ where: { id: LEAD_OWNED.id }, data: { ownerStaffId: AGENT2 } });
@@ -729,7 +729,7 @@ try {
     const syncD = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files, notifications: dupNotes as never });
     const viaDup = mail("owned@sample.example", "info@firm-a.example");
     const d1 = await syncD.syncMailbox(A.id, INFO_L), d1row = await row(INFO_L, viaDup.id);
-    await syncOffLater(viaDup.id);
+    await syncOffLater();
     ok("PF-19mi N1 fail (break r1 m1): a notice failing with a unique clash is no duplicate: the run stops (sync_failed), nothing passed by, and a later run files the email",
       d1.duplicate === 0 && d1.error === "sync_failed" && d1row === null && (await row(INFO_L, viaDup.id))?.filedId === PROS_OWNED.id, { d1 });
     const throwing = new MailMatchRegistry();
@@ -863,7 +863,7 @@ try {
     await db.foProspect.update({ where: { id: PROS_A.id }, data: { ownerStaffId: null } });
     const LIM = ctx(A.id, AGENT2, [RESOLVE_UNMATCHED_KEY, SHOW]), BARE = ctx(A.id, AGENT2, [RESOLVE_UNMATCHED_KEY]);   // BARE: the key, no read key
     const toOthers = mail("client-a@sample.example", "info@firm-a.example"), toMine = mail("owned@sample.example", "info@firm-a.example"), toMine2 = mail("owned@sample.example", "agent2@firm-a.example");
-    await syncOffLater(toOthers.id); await new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files }).syncMailbox(A.id, MINE2);
+    await syncOffLater(); await new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files }).syncMailbox(A.id, MINE2);
     const eOthers = await row(INFO_L, toOthers.id), eMine = await row(INFO_L, toMine.id), eMine2 = await row(MINE2, toMine2.id);
     const a1 = [await throwsCode(() => inbox.unfile(LIM, eOthers!.id)), await throwsCode(() => inbox.move(LIM, eOthers!.id, { record: { kind: FO_PROSPECT, id: PROS_OWNED.id } }))];
     ok("PF-19mi A1 fail (breaker r1 M1): a keyholder who cannot open the prospect an email is filed to can neither un-file nor move it (the email's 404); it stays filed and is never listed to them",
