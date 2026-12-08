@@ -27,7 +27,7 @@ Mutation: in `today-bookings.ts` the CANCELLED/EXPIRED filter removed → `check
 * Each on its own fresh isolated copy (`isolated.sh <name> <port> start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local`, stopped after), live AI off, US$0:
   * `check_pl18_home_today_browser.ts`: 17/17 (exit 0). In the check, Needs you's item is a real reminder: CaseDeadlines' own milestone job on a FakeClock through PF-18n's adapter, as PF-18h's check does.
   * `check_ir2c_demo_front_office.ts`: 16/16 (exit 0) (it failed 4 before the seed booked only people at or past Consult: booking an earlier prospect moves it to Consult).
-  * `check_pf18h_home_browser.ts`: 25/25 (exit 0). `check_tk6_tasks_browser.ts`: 19/19 (exit 0, after TK6-2's fail half learned the empty line). `journeys/j_75.ts`: 12/12 (exit 0). `journeys/j_74.ts`: see below.
+  * `check_pf18h_home_browser.ts`: 25/25 (exit 0). `check_tk6_tasks_browser.ts`: 19/19 (exit 0, after TK6-2's fail half learned the empty line). `journeys/j_75.ts`: 12/12 (exit 0). `journeys/j_74.ts`: 25/25 (exit 0).
 * `check_pl18_home_today.ts`: 17/17 (exit 0).
 * `run-suites.sh --changed origin/main..HEAD` chose every suite (`samples/demo-bookings.json` is read by start.sh's chain): stopped, as the skill says for ALL; the suites of the touched files were run by their usage lines instead (above).
 * `product/tools/typecheck.mjs` (api and web, 11 GB heap): no new type errors (exit 0). `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the base's (exit 0).
