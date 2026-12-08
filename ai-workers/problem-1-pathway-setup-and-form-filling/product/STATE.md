@@ -2,7 +2,7 @@
 
 current_lead: local_9bb23359-174e-4360-ad12-cec35958d92a Lead 73 · 8 Dec 21:53 IST (NEW account after the A605 switch at ~21:45 IST; takes over from Lead 72 local_e10a3308, which stayed on the old account; hand-over product/RESUME-ON-NEW-ACCOUNT.md, notes lead72-notes.md and lead71-handover.md in folder local_d4c43f33; Opus 5.5 medium, P-930)
 
-updated: 2026-12-08 21:55 IST (Lead 73 on the new account: current_lead, current_desk, owed rows)
+updated: 2026-12-08 22:08 IST (Lead 73 on the new account: current_lead, current_desk, owed rows)
 
 
 ## Earlier hand-overs
@@ -33,8 +33,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 
 ## Start here (next Lead)
 ▶️ **Lead 73 (local_9bb23359), since 21:53 IST 8 Dec, NEW account** (account switch A605 ~21:45 IST: Lead 72, standby 73 local_fdaab554, desk 13 and all cloud lanes stayed on the old account; check job 36feb665 :17/:47; founder chat Founder desk 14 local_15d92134; standby Lead 74 local_407f5b08). Tonight's goal (founder ~21:50 IST): at least 20 rows merged on main by 9 Dec morning, proof rows first: R1.5 (#5948, #5884), R1.52 (#5692, then qa re-read without WhatsApp, P-960 (1)), R1.3 (CS-W3-r1 #6062, then CS-W4-party; Lead migration read P-601), R1.1 (#5684). Lane manifest: RESUME-ON-NEW-ACCOUNT.md. Still owed (next records PR): Lead 70's rows in lead70-handover.md (focus-list R1.98 + CS-98b..e, AG17-1, AG17-C, PIPE-C16-READER, AG7109-ER, RQ-01a..g, B170d-build, per-firm share, PIPE-CLEAN-REVERT rule row, P-965 (2) correction, 'Standby fix' decision word for word from desk11-notes.md).
-▶️ **Lead 72 (local_e10a3308), since 20:32 IST 8 Dec** (from Lead 71 at 50%; check job 04a916c9 :17/:47; founder chat desk 13 local_536c8764 (desk 12 local_b33491c0 until 21:18); standby Lead 73 local_fdaab554). ACCOUNT SWITCH (A605): read product/RESUME-ON-NEW-ACCOUNT.md first. Root cause of Works 106 today: gates lint never ran on heads pushed before P7, and Actions at 180/180; founder merges #6060 (gates in queue rules; max_parallel_checks 4), then #6061 (CodeQL skips records-only PRs). Notes: lead72-notes.md, lead71-handover.md (folder local_d4c43f33).
-▶️ **Lead 68 (local_d05dc8a5), 16:07-16:5x IST 8 Dec** (from Lead 67 at 54%; check job 2f1379a0 :17/:47; founder chat desk 7 local_c5f9cc1a). Hand-over and owed list: lead68-handover.md (folder local_c5f9cc1a). Broke the #5989/#5971 deadlock: #5971 now carries the FO-3st3 test fix, head 164fec08. P-964 (founder: his approval lines no longer needed) in #6005; PIPE-READER-ID part 1 lane running (#6012). CP9-C §7 answered (#6006 merged). Night plan of 40 rows: lead68-night-plan-2026-12-08.md (Lead 69 reviews and sends to desk 7).
+🗂 Lead 72's and Lead 68's ▶️ lines: word for word in `history/STATE-2026-12-08-2245-lead73-moved-lines.md`.
 🗂 Lead 65's ▶️ line: word for word in `history/STATE-2026-12-08-1650-lead69-moved-lines.md`.
 🗂 The older 🗂 pointer lines (Leads 42-63, the 6-7 Dec night order, Lead 41-23 pointers): word for word in `history/STATE-2026-12-08-1650-lead69-moved-lines.md`.
 🔴 **Lane PRs (Lead 26, 12:5x IST 5 Dec): lanes never open a PR themselves; they push the branch with qa/reviews/<branch>.pr-body.md and the qa PR opener App opens it. ready-opener can mark only App-authored drafts ready (GraphQL refuses user-authored ones); user-authored drafts need the founder's Ready click. Every brief carries this line.**
