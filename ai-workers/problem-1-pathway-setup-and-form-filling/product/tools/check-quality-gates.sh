@@ -26,6 +26,14 @@ ok "G6 ci.yml has job gates with the five checks" "$(for k in migration-check.py
 ok "G7 job gates holds no continue-on-error (nothing in it only reports)" "$(grep -q 'continue-on-error' "$T/gates" && echo 0 || echo 1)"
 ok "G8 job ci needs gates and requires success off the docs route" "$(grep -q 'needs: \[.*gates' "$T/ci" && grep -q 'needs.gates.result }}" = success' "$T/ci" && echo 1 || echo 0)"
 ok "G9 job gates runs the self-tests before the checks (a broken checker never passes)" "$(grep -q 'migration-check.py" --self-test' "$T/gates" && grep -q 'route-sweep.ts --self-test' "$T/gates" && echo 1 || echo 0)"
+ok "G15 a gates step that runs cd \"\$S\" names no relative \"\$P/...\" after it (#5888's first run: eslint-report.py not found, exit 2)" "$(ROOTD="$ROOTD" python3 -I - <<'PY2'
+import os, re, yaml
+steps = yaml.safe_load(open(os.path.join(os.environ["ROOTD"], ".github/workflows/ci.yml")))["jobs"]["gates"]["steps"]
+bad = [s.get("name") for s in steps if isinstance(s.get("run"), str) and re.search(r'^\s*cd "\$S"', s["run"], re.M)
+       and re.search(r'(?<!/)"\$P/', s["run"].split('cd "$S"', 1)[1])]
+print(0 if bad else 1)
+PY2
+)"
 ok "G10 the report-only copies are gone (studio-lint.yml, studio-audit.yml, safety.yml job safety)" "$([ ! -e "$ROOTD/.github/workflows/studio-lint.yml" ] && [ ! -e "$ROOTD/.github/workflows/studio-audit.yml" ] && ! grep -q '^  safety:$' "$ROOTD/.github/workflows/safety.yml" && echo 1 || echo 0)"
 ok "G11 the own-migration guard is no longer report-only in job fast" "$(job fast | grep -q 'own-migration-guard.py"$' && echo 0 || echo 1)"
 # ---- the route sweep's baseline, on a copy of the real app (mutation: a held route dropped, a new open write)

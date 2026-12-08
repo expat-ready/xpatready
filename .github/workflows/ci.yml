@@ -698,7 +698,8 @@ jobs:
           # --pass-on-unpruned-suppressions (LR-083 M1): a held finding a change fixes leaves a stale suppression; that is
           # never a failure. To shrink the baseline: npx eslint . --prune-suppressions, then commit eslint-suppressions.json.
           rc=0; npx eslint . --pass-on-unpruned-suppressions --format json --output-file "$RUNNER_TEMP/eslint.json" || rc=$?
-          python3 -I "$P/tools/eslint-report.py" "$RUNNER_TEMP/eslint.json" "$rc" "$GITHUB_STEP_SUMMARY"
+          # After cd "$S" the tool's path is absolute (#5888's first run: a relative $P found no file, exit 2).
+          python3 -I "$GITHUB_WORKSPACE/$P/tools/eslint-report.py" "$RUNNER_TEMP/eslint.json" "$rc" "$GITHUB_STEP_SUMMARY"
   regression-plan:
     # P-320 (b): a merge-queue batch re-runs every Works capability's acceptance pack (qa/CAPABILITIES.md at the base).
     # D3 + D4 (P-416, founder 8 Nov): every milestone's Works rows (was --milestone M2), each on its scoring data, pooled

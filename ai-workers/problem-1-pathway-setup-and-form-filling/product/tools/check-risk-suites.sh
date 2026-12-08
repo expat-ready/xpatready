@@ -14,7 +14,7 @@ commit_with() {  # $1 path (repository-relative): a commit on HEAD that changes 
   local idx="$T/index.$RANDOM" blob tree
   blob=$(printf 'L-PIPE9 P10 probe %s\n' "$RANDOM" | git -C "$ROOTD" hash-object -w --stdin)
   GIT_INDEX_FILE="$idx" git -C "$ROOTD" read-tree "$base" && GIT_INDEX_FILE="$idx" git -C "$ROOTD" update-index --add --cacheinfo "100644,$blob,$1" \
-    && tree=$(GIT_INDEX_FILE="$idx" git -C "$ROOTD" write-tree) && git -C "$ROOTD" commit-tree "$tree" -p "$base" -m "P10 probe" </dev/null
+    && tree=$(GIT_INDEX_FILE="$idx" git -C "$ROOTD" write-tree) && GIT_AUTHOR_NAME=p10 GIT_AUTHOR_EMAIL=p10@probe GIT_COMMITTER_NAME=p10 GIT_COMMITTER_EMAIL=p10@probe git -C "$ROOTD" commit-tree "$tree" -p "$base" -m "P10 probe" </dev/null
 }
 list() { bash "$TOOLS/run-suites.sh" --changed "$base..$(commit_with "$1")" --modules --list > "$T/out" 2>&1; echo $?; }
 has() { grep -qx "$1" "$T/out"; }
