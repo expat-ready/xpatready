@@ -844,6 +844,11 @@
       "count": 1
     }
   },
+  "contracts/library-corporate-rules.ts": {
+    "no-misleading-character-class": {
+      "count": 3
+    }
+  },
   "contracts/milestones.ts": {
     "no-control-regex": {
       "count": 1
@@ -1960,6 +1965,11 @@
     },
     "no-redeclare": {
       "count": 1
+    }
+  },
+  "tests/check_cs98r_lmia_rules.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 9
     }
   },
   "tests/check_csc1_close.ts": {
