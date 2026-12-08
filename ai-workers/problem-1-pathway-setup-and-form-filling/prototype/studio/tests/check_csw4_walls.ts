@@ -102,7 +102,7 @@ function theList() {
   const offending = FORCED.map((t) => [t, readers(t)] as const).filter(([, r]) => r.length);
   ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 54 && new Set(FORCED).size === 54 && offending.length === 0, offending);
   const overlap = FORCED.filter((t) => ELSEWHERE.includes(t));
-  ok("CS-W4 list pass: no forced table is still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), and the allow file keeps the other case-side tables", overlap.length === 0 && ELSEWHERE.includes("party") && ELSEWHERE.includes("case_client_counter"), overlap);
+  ok("CS-W4 list pass: no forced table is still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE; party left it with part party), and the allow file keeps the other case-side tables", overlap.length === 0 && !ELSEWHERE.includes("party") && ELSEWHERE.includes("case_client_counter"), overlap);
   // Not on ALLOW's account: the trail, the bus, a firm_key-only table, and the two link tables person-link.ts still reads
   // with no firm set (their entries say so). NEXT: tables no ALLOW file reads any more, to wall in a later CS-W4 part
   // (person_link since #5284, row CS-W4-pl; review_finding and case_team_member since CS-W3 part 4 clients and access,
