@@ -54,7 +54,8 @@ export function AnswerSheetPage() {
   const officer = STAFF.has(actor);
   // Break F4: the officer comes back from the portal's tab to this one; a form moved off Online meanwhile shows at once.
   const sheet = useApi<Sheet>(["runtime", "view", id!, "sheet", itemId!, actor], officer ? `/runtime/items/${itemId}/answer-sheet` : null, { retry: noRetryOnRefusal, refetchOnWindowFocus: true });
-  const prep = useApi<Prep>(["runtime", "view", id!, "prepare", actor], officer ? `/runtime/cases/${id}/prepare` : null, { retry: noRetryOnRefusal, refetchOnWindowFocus: true });
+  // PL-1: the case page's one Prepare read (no user in the key; setActor clears the cache), so the person is known at once.
+  const prep = useApi<Prep>(["runtime", "view", id!, "prepare"], officer ? `/runtime/cases/${id}/prepare` : null, { retry: noRetryOnRefusal, refetchOnWindowFocus: true });
   const firm = useFirm();
   const nameOf = (u: string) => firm.data?.users.find((x) => x.id === u)?.name ?? "the case team";
   useWhere(!sheet.isLoading && !prep.isLoading ? [{ label: "Cases", to: "/cases" }, { label: prep.data?.reference ?? "Case", to: `/cases/${id}` }, { label: sheet.data ? `${sheet.data.form} answer sheet` : "Answer sheet" }] : null); // BK-3
