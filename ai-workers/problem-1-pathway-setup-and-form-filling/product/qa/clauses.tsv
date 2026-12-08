@@ -13,11 +13,11 @@ R1.4	1	A request's firm is set for its database session from the signed-in perso
 R1.4	2	a query with no firm set returns nothing (fail case)	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	3	the bypass role is used only by named platform jobs and every use writes an audit line Pack: check_pf12_walls.ts, check_pf12b_bypass_audit.ts, check_pf12b_doors.ts, check_pf4_identity.ts	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	4	journey j_4	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
-R1.5	1	Sign-in only with the second step	confirmed	qa/reports/2026-12-07-capability-R1.5-gh-walk.md	38064eb3a	2026-12-07
-R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
-R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-07-capability-R1.5.md	735c64b6d	2026-12-07
-R1.5	4	a removed or deactivated member is signed out of every device at the next request	confirmed	qa/reports/2026-12-07-capability-R1.5-gh-walk.md	38064eb3a	2026-12-07
-R1.5	5	walked by screens once a sign-in screen exists	confirmed	qa/reports/2026-12-07-capability-R1.5-gh-walk.md	38064eb3a	2026-12-07
+R1.5	1	Sign-in only with the second step	confirmed	qa/reports/2026-12-09-capability-R1.5.md	116570148	2026-12-09
+R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	confirmed	qa/reports/2026-12-09-capability-R1.5.md	116570148	2026-12-09
+R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-09-capability-R1.5.md	61972a74c	2026-12-09
+R1.5	4	a removed or deactivated member is signed out of every device at the next request	confirmed	qa/reports/2026-12-09-capability-R1.5.md	116570148	2026-12-09
+R1.5	5	walked by screens once a sign-in screen exists	confirmed	qa/reports/2026-12-09-capability-R1.5.md	116570148	2026-12-09
 R1.6	1	A route with no permission key is refused (403)	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
 R1.6	2	"own" keys return only the person's own records, "all" the firm's	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
 R1.6	3	money and licence keys never come with another key	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
