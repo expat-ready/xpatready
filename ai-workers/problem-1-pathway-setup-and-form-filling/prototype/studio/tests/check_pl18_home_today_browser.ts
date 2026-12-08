@@ -186,4 +186,4 @@ try {
   await browser.close();
   await db.$disconnect();
 }
-summary();
+process.exitCode = summary() ? 1 : 0;
