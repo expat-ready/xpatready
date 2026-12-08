@@ -257,9 +257,9 @@ R1.102	1	A search by name, email or file number finds the firm's people and case
 R1.104	1	A booking whose type needs it cannot start until signed	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
 R1.104	2	the reminder goes	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
 R1.104	3	the signed copy is on the person. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
-R1.105	1	Each record kind has a keep period	confirmed	qa/reports/2026-12-08-capability-R1.105-after5861.md	aca33ad88f	2026-12-08
-R1.105	2	deleting inside it refused	confirmed	qa/reports/2026-12-08-capability-R1.105-after5861.md	aca33ad88f	2026-12-08
-R1.105	3	a leaving firm is read-only, exported, never deleted early (P-916, A601: the close at 90 days is R1.22-later)	confirmed	qa/reports/2026-12-08-capability-R1.105-after5861.md	aca33ad88f	2026-12-08
+R1.105	1	Each record kind has a keep period	confirmed	qa/reports/2026-12-08-capability-R1.105-f4e7d47.md	f4e7d47579	2026-12-08
+R1.105	2	deleting inside it refused	confirmed	qa/reports/2026-12-08-capability-R1.105-f4e7d47.md	f4e7d47579	2026-12-08
+R1.105	3	a leaving firm is read-only, exported, never deleted early (P-916, A601: the close at 90 days is R1.22-later)	confirmed	qa/reports/2026-12-08-capability-R1.105-f4e7d47.md	f4e7d47579	2026-12-08
 R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	confirmed	qa/reports/2026-12-07-capability-R1.106-works.md	38064eb3a	2026-12-07
 R1.106	2	a missing answer says what is needed	confirmed	qa/reports/2026-12-07-capability-R1.106-works.md	38064eb3a	2026-12-07
 R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-07-capability-R1.107-demo.md	dc658188a	2026-12-07
