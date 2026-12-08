@@ -21,6 +21,7 @@ import { checkCondition, diff, ordinal, validate, isDemoSnapshot, sampleContentP
 import { ACTORS, actorWordOf, Audit, Db, fail, isDemoWorkspace, need, revise, RUNTIME_ACTORS, strip, Workspace, WORKSPACE_KEY, type Actor } from "./core.ts";
 import { itemsOf, mergeItems, publishLibraryChanges, unapprovedWhy, unapprovedOf } from "./library-changes.ts";
 import { gridsUnchanged } from "./library-score-grids.ts"; // AS-1g (round 3 review I-1)
+import { rulesUnchanged } from "./library-corporate-rules.ts"; // CS-98r
 import { recordAction, snapshotLines } from "./form-uses.ts";
 import { acceptsOf } from "../../engine/channels.ts";
 import { cleanLabel, normalizeLabel, problemFromZod, problemWords } from "../../contracts/programs.ts";
@@ -1130,6 +1131,7 @@ export class Studio {
     const changes = sub.changeSummary as any[];
     const release = await this.db.$transaction(async (tx) => {
       await gridsUnchanged(tx, [snapshot], c.label); // AS-1g (round 3 review I-1): no grid withdrawn or replaced since the snapshot
+      await rulesUnchanged(tx, [snapshot], c.label); // CS-98r: as the grids
       if (!(await keysUnchanged(tx, id, keyGate.keys))) staleKeys(c.label); // G2 BR-6 (challenge m8)
       const pack = await this.newPackVersion(tx, c.workspaceId, authors, actor.id, { rows: 1, via: "combination review" });
       const out = await this.publishRow(tx, c, snapshot, sha256, { packVersionId: pack.id, authors, submitter: sub.submittedBy, approver: actor.id, summary: { changes: changes.length, sme_signed: changes.filter((x) => x.needs_sme).length, counts: this.counts(snapshot), ...keyEvidence(keyGate) } });
@@ -1195,6 +1197,7 @@ export class Studio {
     }
     const out = await this.db.$transaction(async (tx) => {
       await gridsUnchanged(tx, prepared.map((p) => p.snapshot), prepared.map((p) => p.c.label).join(", ")); // AS-1g (round 3 review I-1)
+      await rulesUnchanged(tx, prepared.map((p) => p.snapshot), prepared.map((p) => p.c.label).join(", ")); // CS-98r
       const pack = await this.newPackVersion(tx, workspaceId, authors, actor.id, { rows: prepared.length, via: "shared draft" });
       const rows = [];
       for (const p of prepared) {
