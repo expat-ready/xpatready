@@ -65,7 +65,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     }
     await p.setViewportSize({ width: 1440, height: 1000 }); await review(wp);
     const vt = await p.locator("main").innerText();
-    step("C5.4 BR-7: the validation block no longer repeats the numbers (it counts \"other\" errors)", /0 other errors/.test(vt) && !/Validation of the draft[\s\S]*has no source entry/.test(vt));
+    step("C5.4 BR-7: the validation block no longer repeats the numbers (no \"other … block release\" count is left over; PL-19)", !/\d+ other (errors?|problems?)( block release)?/.test(vt) && !/Validation of the draft[\s\S]*has no source entry/.test(vt));
     step("C5.4 BR-8: Submit stays greyed with \"Fix the problems first\"", await p.getByRole("button", { name: /Submit for review/ }).isDisabled() && (await p.getByRole("button", { name: /Submit for review/ }).getAttribute("title")) === "Fix the problems first");
 
     // ------------------------------------------------------------------ board 2: cite a number, field errors first (keyboard in)
