@@ -10,10 +10,12 @@
 // answers 404 "View form is off" and the screen shows no "View form" (today's behaviour). The page is static HTML with its
 // own policy (default-src 'none', no script); the screen puts it in a frame that runs no script (sandbox=""). It is sent
 // as JSON text, so the browser never navigates to it. Read-only: nothing is written, the copy is never changed. US$0.
-import { Controller, Get, Headers, HttpStatus, Inject, Param, Query, Res } from "@nestjs/common";
+import { Controller, Get, Headers, HttpException, HttpStatus, Inject, Param, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { z } from "zod";
+import { problemFromZod } from "../../contracts/programs.ts";
 import { join } from "node:path";
 import { viewXfaPage, xfaEngineReady, xfaOn, type XfaPage } from "../../engine/xfa/index.ts";
 import { actorOf, CaseRead, fail } from "./core.ts";
@@ -24,15 +26,13 @@ type H = string | undefined;
 /** The highest page number asked for (the engine's own limit is far above any form's page count). */
 const MAX_PAGE = 999;
 
-/** The page number from the query: a whole number from 1, given once; anything else is refused with why. */
-export function pageNumber(q: unknown): number {
-  const v = (q ?? {}) as Record<string, unknown>;
-  const extra = Object.keys(v).filter((k) => k !== "page");
-  if (extra.length) fail(`Unknown query field: ${extra.join(", ")}. Only "page" is read.`);
-  const raw = v.page ?? "1";
-  if (typeof raw !== "string" || !/^[1-9]\d{0,2}$/.test(raw) || Number(raw) > MAX_PAGE) fail(`"page" must be a whole number from 1 to ${MAX_PAGE}.`);
-  return Number(raw);
-}
+const PAGE_WORDS = `"page" must be a whole number from 1 to ${MAX_PAGE}.`;
+/** CS-V1 (STANDARDS §6, CI part 3 on 43e459579e): the query through a zod schema, as every case-side input. Only "page",
+ *  given once (a value given twice is a list, so not text), a whole number from 1; anything else is refused with why. */
+const ViewPageQuery = z.strictObject(
+  { page: z.string({ message: PAGE_WORDS }).regex(/^[1-9]\d{0,2}$/, PAGE_WORDS).optional() },
+  { error: (i: { code: string; keys?: string[] }) => (i.code === "unrecognized_keys" ? `Unknown query field: ${(i.keys ?? []).join(", ")}. Only "page" is read.` : "Give the page as a query.") },
+);
 
 @CaseRead()
 @Controller("api/runtime")
@@ -49,7 +49,9 @@ export class FormViewController {
   @Get("form-copies/:id/view") async view(@Headers("x-actor") a: H, @Param("id") id: string, @Query() q: unknown, @Res({ passthrough: true }) res: Response): Promise<XfaPage> {
     if (!xfaOn("viewForm")) fail("View form is off.", HttpStatus.NOT_FOUND);
     if (!xfaEngineReady()) fail("View form is off: the form engine is not built on this server.", HttpStatus.NOT_FOUND);
-    const page = pageNumber(q);
+    const one = ViewPageQuery.safeParse(q ?? {});
+    if (!one.success) throw new HttpException(problemFromZod(one.error), HttpStatus.BAD_REQUEST);
+    const page = Number(one.data.page ?? "1");
     // Review round 2 nit 10: listen for the request going away before the first wait, so a request that leaves while its
     // copy is read never takes a slot.
     const gone = new AbortController();

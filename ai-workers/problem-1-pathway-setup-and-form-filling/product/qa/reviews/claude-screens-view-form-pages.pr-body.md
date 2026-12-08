@@ -100,6 +100,11 @@ Fixed in the next commit (named in the fresh reviewer's line):
 * Fix: that question now answers 200 `{ on: false, reason }` when the switch is off or the engine is not built. The page route still answers 404 when off. Its off mode now fails on any failed load on the case page.
 * Evidence: the CI log of part 2 shows the failure. The mutation (switch off, copy rebuilt) passes the off mode 22/0, including the two new assertions. The on mode passes 61/0. B170c is 44/0, and eslint and web tsc are clean. Before the mutation, the demo database had stopped (the container restarted) and was started again with `pg_ctl`, as `start.sh` does.
 
+## CI on 43e459579e: part 3 red, `check_csv1_inputs.ts` (CS-V1: every case-side input through zod); fixed. Fresh reviewer round 4: Changes on 29a6712f90 for the same cause
+* Cause (this PR): the view route read its `page` query by hand (`pageNumber`), not through a zod schema (STANDARDS §6).
+* Fix: `ViewPageQuery`, a `z.strictObject` with only `page`, a whole number from 1 to 999, given once. It is parsed in `view()`, and a 400 comes from `problemFromZod`, the repository's pattern (`contracts/runtime.ts` `CopyFileQuery`). The words are unchanged: `"page" must be a whole number from 1 to 999.` and `Unknown query field: … Only "page" is read.`
+* Evidence: CI's part 3 log shows the failure. Locally, the static parts of `check_csv1_inputs.ts` passed after the fix (3, DW2 and DW5; only DW3 needs a copy). Against the rebuilt copy :4519 it gives 100 passed, 0 failed, and the browser check 61/0. eslint is clean. `Docs read: none (no new library API; zod 4.6.7's strictObject and safeParse, as used in contracts/runtime.ts)`.
+
 ## Follow-up rows (ready row text for the Lead to adopt, P-949; not in this PR)
 **B170d-build: build the form engine on the demo and the staging image** (pipeline; the founder merges; after B170d-1 merges; Lead 69, 8 Dec)
 * What: `start.sh` and `Dockerfile` (studio) build `packages/xfa-engine` (its own `npm run build`, `tsc -p tsconfig.build.json`, which writes `dist/index.js`) before the API starts, so `xfaEngineReady()` is true and View form is offered there. No new package or tool is expected: tsc is already in the engine's devDependencies. If the image needs one, it names its STANDARDS §1 line.

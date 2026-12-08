@@ -99,3 +99,22 @@ The earlier fresh review's Pre-existing 3 (Chrome rejects the engine's CFF fonts
 * An intended user's own walk (D17/D20 stay with the founder).
 
 Fresh reviewer: Approve 85b8ae775e2af50cfbf278393b7c4c43783ce19a
+
+## Round 4 (diff since 43e4595)
+**1 Important, 0 Nit, 0 Pre-existing (new).** I read only `git diff 43e459579e..29a6712f90`: 4 files, 19 lines added and 9 removed. This is a further round after the limit. The coordinator says the Lead's last line allowed a diff-only review by me and that it will ask the Lead to extend it; I have not seen that extension, so this verdict counts only once the Lead gives it.
+
+* **The fix is at the root cause.** The cause was in this PR: on a runner without the form engine built, `GET /api/runtime/form-view` answered 404, every case page logged that as a failed load, and `check_runtime_r1c` counts a failed load as a page error. Now `on()` answers 200 `{ on: false, reason }` both when the switch is off and when the engine is not built (`api/src/form-view.ts:43-48`). The page route still answers 404 when off (`:50-51`).
+* **The screen still hides View form when it is off.** `useViewFormOn` reads `!!…on`, so `{ on: false }` means nothing is offered, as a 404 did before. The ApiError catch stays for real failures. No other caller of this route depends on the 404: I searched the app and the tests.
+* **The test now catches it.** The check's off mode expects 200 `{ on: false }` with the reason, and it fails on any failed load on the case page. Failed loads are kept in their own list (`failedLoads`) and are no longer dropped.
+  * In on mode that list is collected but not asserted. That is right, because the busy test makes 503s on purpose.
+  * The engine-not-built case (CI's own failure) is proved by `check_runtime_r1c` on an engine-less CI runner, which failed before this fix, plus the pure `xfaEngineReady` test. No check in this PR calls `on()` with no engine built; I note this, not as a finding.
+* **The 404 still described in the module note is the page route's** (`api/src/features/MODULE.rows/B170d-1.md:1`, "404 off"), so the note is still true.
+* **Re-run on :4519, switch on:** **60 passed, 0 failed** with `KEEP_DATA` (the builder's 61 includes the Reset/Load step). `/api/runtime/form-view` answers `{"on":true}`. ESLint is clean on the 3 changed code files. I took the builder's off-mode result (22/0) as recorded, because I may not restart the copy.
+* **The PR body's new section** matches the diff, and it names the masking 4xx filter as part of the cause.
+* **Important (my own miss in round 1, raised now because CI found it): the view route reads its query by hand, not through zod.** Bug class: input not schema-checked (CS-V1, the rule that every case-side input is parsed by zod).
+  * Where: `api/src/form-view.ts`, `pageNumber()`, called from `view()`.
+  * Evidence: CI part 3 on 43e459579e failed `check_csv1_inputs.ts`. The same code is unchanged at 29a6712f90, so that head cannot go green.
+  * Fix (the coordinator says it is under way): a `z.strictObject` `ViewPageQuery`, parsed in `view()`, with the 400 from `problemFromZod`, as the rest of the repository does.
+  * Not reviewed yet: the commit with that fix, which is not pushed. Round 4 is to be extended to that head, with `check_csv1_inputs.ts` and the browser check re-run.
+
+Fresh reviewer: Changes 29a6712f90899a82069342d19e3d5c6b554ea82d
