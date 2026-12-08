@@ -13,6 +13,11 @@
 // the door around it (PR 2, concept BR-5) answers decoy options so every email looks the same. Not here yet, and named
 // as this PR's outstanding part in its body: the HTTP doors (limits, the sealed attempt, one session, the audit lines,
 // step-up before adding, the passkey MFA switch, BR-2 to BR-6).
+// PF-4bp part 4 (PR 1; Lead 52's rulings on #5767): list, remove and mfa, on both adapters and the same contract:
+//   list(owner) → the person's own passkeys {id, name, addedAt}; remove(owner, id) → removed, or not-found (an id that is
+//   not one of the person's own: never another person's, never told apart); mfa(owner, on) → passkey MFA on or off for
+//   the person (Cognito: SetUserMFAPreference WebAuthnMfaSettings on their own token; the stand-in: a passkey signs in
+//   only while it is on, as Cognito's "passkey sign-in is available when MFA is required" only when activated).
 // Never logged: a credential, a challenge, a session, a token, an email.
 import { createHash, randomBytes } from "node:crypto";
 import type { Person } from "./sign-in.ts";
@@ -27,6 +32,10 @@ export type PasskeyStart = { ok: true; session: string; username: string; option
 export type PasskeySignedIn = { ok: true; username: string; token?: string; expiresIn?: number; refreshToken?: string };
 export type PasskeyFinish = PasskeySignedIn | { ok: false; why: "refused" | "expired" };
 export type PasskeyAdded = { ok: true } | { ok: false; why: "refused" | "expired" };
+/** One of the person's passkeys: its credential id, the provider's name for it (Cognito's FriendlyCredentialName; the
+ *  stand-in has none) and when it was added (ms since the epoch). */
+export type PasskeyItem = { id: string; name: string | null; addedAt: number };
+export type PasskeyRemoved = { ok: true } | { ok: false; why: "not-found" };
 
 export interface PasskeyPort {
   readonly via: "local" | "cognito";
@@ -37,6 +46,12 @@ export interface PasskeyPort {
   /** `person`: the staff member the email names here, or null (then refused, after the provider was asked). */
   start(email: string, person: Person | null): Promise<PasskeyStart>;
   finish(a: { session: string; username: string }, credential: unknown): Promise<PasskeyFinish>;
+  /** The signed-in person's own passkeys, oldest first. */
+  list(owner: PasskeyOwner): Promise<PasskeyItem[]>;
+  /** Removes one of the person's own passkeys; any other id (unknown, another person's) is not-found, nothing changed. */
+  remove(owner: PasskeyOwner, id: string): Promise<PasskeyRemoved>;
+  /** Passkey MFA on or off for the person (idempotent): the door's BR-4 sets it on while a passkey exists, off when none. */
+  mfa(owner: PasskeyOwner, on: boolean): Promise<void>;
 }
 
 /** A WebAuthn ceremony's life (Sample: WebAuthn's own recommended timeout range is minutes; the door's attempt is 15). */
@@ -49,7 +64,8 @@ export const RP_NAME = "ExpatReady";
 export class LocalPasskeys implements PasskeyPort {
   readonly via = "local" as const;
   readonly ready = true;
-  private readonly keys = new Map<string, Stored[]>();                                   // staff id → their passkeys
+  private readonly keys = new Map<string, (Stored & { addedAt: number })[]>();           // staff id → their passkeys
+  private readonly mfaOn = new Set<string>();                                            // staff ids with passkey MFA on
   private readonly adding = new Map<string, { challenge: string; until: number }>();     // staff id → the open registration
   private readonly sessions = new Map<string, { staffId: string; challenge: string; until: number }>();
   readonly rpId: string;
@@ -63,6 +79,8 @@ export class LocalPasskeys implements PasskeyPort {
   private sweep() { const t = this.now(); for (const m of [this.adding, this.sessions] as Map<string, { until: number }>[]) for (const [k, v] of m) if (v.until <= t) m.delete(k); }
   /** How many passkeys a person has (the door's later list reads it; the contract's harness too). */
   count(staffId: string) { return this.keys.get(staffId)?.length ?? 0; }
+  /** Whether passkey MFA is on for a person (the contract's harness reads it). */
+  mfaOf(staffId: string) { return this.mfaOn.has(staffId); }
 
   async registerStart(owner: PasskeyOwner) {
     this.sweep();
@@ -84,7 +102,7 @@ export class LocalPasskeys implements PasskeyPort {
     try {
       const k = verifyRegistration(credential, { rpId: this.rpId, origin: this.origin, challenge: open.challenge });
       if ([...this.keys.values()].some((l) => l.some((x) => x.id === k.id))) return { ok: false, why: "refused" };   // already registered (to anyone)
-      this.keys.set(owner.staffId, [...(this.keys.get(owner.staffId) ?? []), { ...k, userHandle: this.handle(owner.staffId) }]);
+      this.keys.set(owner.staffId, [...(this.keys.get(owner.staffId) ?? []), { ...k, userHandle: this.handle(owner.staffId), addedAt: this.now() }]);
       return { ok: true };
     } catch (e) { if (e instanceof WebAuthnRefused) return { ok: false, why: "refused" }; throw e; }
   }
@@ -92,7 +110,8 @@ export class LocalPasskeys implements PasskeyPort {
   async start(_email: string, person: Person | null): Promise<PasskeyStart> {
     this.sweep();
     const mine = person ? this.keys.get(person.staffId) ?? [] : [];
-    if (!person || !mine.length) return { ok: false };
+    // As Cognito: passkey sign-in counts as both steps only while the person's passkey MFA is on (BR-4, the door sets it).
+    if (!person || !mine.length || !this.mfaOn.has(person.staffId)) return { ok: false };
     const challenge = randomBytes(32).toString("base64url"), session = randomBytes(24).toString("base64url");
     this.sessions.set(session, { staffId: person.staffId, challenge, until: this.now() + CEREMONY_MS });
     return { ok: true, session, username: person.staffId, options: {
@@ -114,4 +133,15 @@ export class LocalPasskeys implements PasskeyPort {
       return { ok: true, username: s.staffId };
     } catch (e) { if (e instanceof WebAuthnRefused) return { ok: false, why: "refused" }; throw e; }
   }
+
+  async list(owner: PasskeyOwner): Promise<PasskeyItem[]> {
+    return (this.keys.get(owner.staffId) ?? []).map((k) => ({ id: k.id, name: null, addedAt: k.addedAt }));
+  }
+  async remove(owner: PasskeyOwner, id: string): Promise<PasskeyRemoved> {
+    const mine = this.keys.get(owner.staffId) ?? [], left = mine.filter((k) => k.id !== id);
+    if (left.length === mine.length) return { ok: false, why: "not-found" };
+    this.keys.set(owner.staffId, left);
+    return { ok: true };
+  }
+  async mfa(owner: PasskeyOwner, on: boolean) { if (on) this.mfaOn.add(owner.staffId); else this.mfaOn.delete(owner.staffId); }
 }
