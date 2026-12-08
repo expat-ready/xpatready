@@ -55,10 +55,17 @@ const BLOCK = /(\d+) problems? blocks? release/;
     const card = p.locator("text=/draft changes?;|Counting draft changes|Submitted by/").first();
     await p.waitForFunction(() => !/counting problems/.test(document.body.innerText), null, { timeout: 30000 });
     const review = num(BLOCK, await card.innerText());
-    seen.push({ label: c.label, want, badge, strip, tile, review, tabName });
+    // The list under the card: its other problems, plus the boxes above it (no form or document line, numbers without a
+    // source), add up to the card's number (review I1: before, "13 other errors (block submission)" beside 7).
+    const listText = (await p.locator("[data-validation-count]").count()) ? await p.locator("[data-validation-count]").innerText() : "";
+    const boxes = await p.locator("[data-no-form-line], [data-no-document-line]").count();
+    const unsourced = ((await api(`/combinations/${c.id}`)).body?.draft?.problems ?? []).filter((x) => x.level === "error" && x.gate === "no-source").length;
+    const list = num(/(\d+)(?: other)? problems? blocks? release/, listText) + boxes + unsourced;
+    const listOld = /error.*block submission/.test(listText);
+    seen.push({ label: c.label, want, badge, strip, tile, review, list, listOld, tabName });
     if (SHOTS && want) { await p.goto(`${BASE}/c/${c.id}/overview`); await p.locator("[data-setup-strip]").waitFor(); await p.screenshot({ path: `${SHOTS}/pl19-${seen.length}-overview@1440.png`, fullPage: false }); }
   }
-  const agree = seen.filter((s) => typeof s.want === "number" && s.badge === s.want && s.strip === s.want && s.tile === s.want && s.review === s.want);
+  const agree = seen.filter((s) => typeof s.want === "number" && s.badge === s.want && s.strip === s.want && s.tile === s.want && s.review === s.want && s.list === s.want && !s.listOld);
   step("PL-19 rule 1 (UX-6): on each of the six, the badge, step 5, the tile and Review and release show the API's one count", agree.length === seen.length && seen.length === 6, seen.filter((s) => !agree.includes(s)).length ? seen.filter((s) => !agree.includes(s)) : seen.map((s) => `${s.label}: ${s.want}`));
   step("PL-19 rule 1: at least one of the six has problems that block release (the count is shown, not only zeros)", seen.some((s) => s.want > 0), seen.map((s) => s.want));
   const blocked = seen.find((s) => s.want > 0);
@@ -71,7 +78,7 @@ const BLOCK = /(\d+) problems? blocks? release/;
   step("PL-19 rule 1 (fail case): forms with no field map are not counted again (all errors minus the maps, shown as forms to map)", !!blocked && maps > 0 && blocked.want === errsOf.length - maps && blocked.tile !== errsOf.length - errsOf.filter((x) => x.where === "Release").length, { want: blocked?.want, errors: errsOf.length, maps });
 
   // Rule 2: a next step a person can take, for each of the three people.
-  const bad = [], followed = [];
+  const bad = [], followed = [], strip2 = [];
   let stillOpen = 0;
   for (const c of combos) for (const who of ["user-A", "user-B", "user-C"]) {
     await as(who); await p.goto(`${BASE}/c/${c.id}/overview`);
@@ -81,6 +88,11 @@ const BLOCK = /(\d+) problems? blocks? release/;
     const words = await head.innerText();
     if (/No page matches|checklist page/i.test(words)) bad.push(`${c.label} (${who}): ${words.replace(/\s+/g, " ")}`);
     if (who === "user-A" && /checklist page/i.test(await p.locator('[data-step-row="pages"]').innerText().catch(() => ""))) stillOpen++;
+    // Review I2: the strip agrees with the header: the step marked next is the next step's, says no "After …", and the
+    // checklist page's item is words, not a link to a line that cannot take it.
+    const nextRow = p.locator('[data-step-row][data-mark="next"], [data-step-row][data-mark="waiting"], [data-step-row][data-mark="ai"]').first();
+    if (await nextRow.count() && /^After /m.test(await nextRow.innerText())) strip2.push(`${c.label} (${who}): the step marked next says "After …"`);
+    if (await p.locator('[data-step-row="pages"] a', { hasText: /checklist page/i }).count()) strip2.push(`${c.label} (${who}): step 1 links the checklist page`);
     const link = head.locator("a").first();
     if (!(await link.count())) continue;
     const href = await link.getAttribute("href");
@@ -93,6 +105,7 @@ const BLOCK = /(\d+) problems? blocks? release/;
   }
   step("PL-19 rule 2 (UX-3, QA-240): no next step names the checklist page, as the author, the approver or the expert", !bad.length, bad.length ? bad : "none");
   step("PL-19 rule 2: each next step's link opens a page holding the place it points at", followed.length > 0 && followed.every((f) => f.endsWith("landed")), followed.filter((f) => !f.endsWith("landed")).length ? followed.filter((f) => !f.endsWith("landed")) : `${followed.length} followed`);
+  step("PL-19 rule 2 (review I2): the strip's next step matches the header (no \"After …\" on it) and step 1 has no link to the checklist page", !strip2.length, strip2.length ? strip2 : "none");
   step("PL-19 rule 2 (fail case): the checklist page's choice is still listed on step 1 of the strip (kept, never the next step)", stillOpen > 0, stillOpen);
 
   if (blocked) {

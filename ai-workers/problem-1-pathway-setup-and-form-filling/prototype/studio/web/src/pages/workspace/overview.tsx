@@ -14,8 +14,8 @@ export function OverviewTab({ d, sum, show, failed, onRetry }: { d: CombinationV
   const id = d.combination.id;
   const row = sum?.row;
   const k = d.draft.counts;
-  // F8: "Nothing to release yet" is a release problem the setup strip already says (step 3, Forms); the Rules and
-  // checks tile counts rule and check problems only (Lead check item 3: no setup shows "no problems").
+  // F8, PL-19: the tile's warnings are rule and check warnings only (answer-key tests and release lines are not); its
+  // problems are the one count of what blocks release, below (Lead check item 3: no setup shows "no problems").
   const ruleProblems = d.draft.problems.filter((p) => p.where !== "Release" && p.where !== "Tests"); // G2: answer-key tests are a release gate, not a rule or check problem
   const warnings = ruleProblems.filter((p) => p.level === "warning").length;
   // PL-19 (UX-6): the problems that block release are the API's one count (setup.counts.blocking), the same number and
@@ -45,7 +45,7 @@ export function OverviewTab({ d, sum, show, failed, onRetry }: { d: CombinationV
         <Stat label="Documents" value={k.document_requirements} sub="asked always or only if" />
         {/* Only this combination's own problems (Lead check item 3), each listed on Review and release. */}
         <Stat label="Rules and checks" value={`${k.rules} rule${k.rules === 1 ? "" : "s"} · ${k.checks} check${k.checks === 1 ? "" : "s"}`} tone={errors ? "danger" : undefined}
-          sub={!sum?.setup ? "…" : errors || warnings ? <Link className="text-text-link underline" to={`/c/${id}/review`}>{errors ? blockWords(errors) : `${warnings} warning${warnings === 1 ? "" : "s"}`}: see them</Link> : "no rule or check problems"} />
+          sub={!sum?.setup ? (failed ? "count not loaded: Retry above" : "…") : errors || warnings ? <Link className="text-text-link underline" to={`/c/${id}/review`}>{errors ? blockWords(errors) : `${warnings} warning${warnings === 1 ? "" : "s"}`}: see them</Link> : "no rule or check problems"} />
       </div>
       <p className="text-sm text-text-muted" data-releases>{last ? <>Released versions: <b className="font-semibold text-text">Release {last.release}</b>, {fmtWhen(last.released_at)}, approved by {last.approver}{d.releases.length > 1 ? ` · ${d.releases.length - 1} earlier` : ""} · <Link className="text-text-link underline" to={`/c/${id}/review`}>Review and release</Link></> : "Nothing released yet. Case work only ever uses a released version; drafts are previews."}</p>
     </div>

@@ -220,6 +220,9 @@ export function setupChecklistOf(s: SetupInput, key = ""): SetupChecklist {
   // never the next step (it stays open on its own step); a step holding only such items is passed over.
   const doable = (k: StepKey) => open[k].filter((i) => !NO_CONTROL_YET.includes(i.kind));
   const nextStep = releaseFirst ?? STEP_KEYS.find((k) => !doneOf[k] && doable(k).length) ?? null;
+  // PL-19 (review I2): the strip's current step is the first open step with something a person can do, so the step marked
+  // Next never reads "After Official pages" while step 1 holds only what no page offers (or no record at all).
+  const current = STEP_KEYS.find((k) => !doneOf[k] && doable(k).length) ?? firstOpen;
   const steps: Step[] = STEP_KEYS.map((k) => {
     const items = open[k];
     const state = doneOf[k] ? "done" : k === nextStep && items[0]?.kind === "view_ai" ? "ai" : k === nextStep ? "next" : items.some((i) => i.kind === "view_ai") ? "ai" : "todo";
@@ -238,7 +241,7 @@ export function setupChecklistOf(s: SetupInput, key = ""): SetupChecklist {
     combinationId: s.combinationId,
     chip: { status: chipStatus, release: s.release?.number ?? null },
     steps,
-    current: firstOpen,
+    current,
     next: !s.combinationId ? null : first && nextStep ? { item: first, step: nextStep, href: hrefOf(nextStep, first), line: `${STEP_LABEL[nextStep]}: ${first.text}` } : null,
     bar: { done, of: 5, text: chipStatus === "RETIRED" ? `Retired at Release ${s.release?.number ?? 1}` : chipStatus === "LIVE" ? "✓ Live" : `${done} of 5 steps`, next: chipStatus === "LIVE" ? nextReleaseWords(5 - done) : null },
     counts,

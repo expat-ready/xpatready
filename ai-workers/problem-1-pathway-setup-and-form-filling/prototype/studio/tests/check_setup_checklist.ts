@@ -39,6 +39,9 @@ const err = (where: string) => ({ level: "error" as const, where, item: "x", mes
   step("PL-19 (fail case): nor \"Confirm the checklist page\"; the next step is the first a page offers", one.next?.item.kind !== "confirm_pages" && one.next?.item.kind === "submit", one.next?.line);
   const people = setupChecklistOf(draft({ pages: { state: "proposed", matches: 0 }, people: { roles: 3, applicants: 2, saved: false, confirmed: null, tier: "author" } }));
   step("PL-19: \"Confirm who can apply\" (Edit and Save on Forms) is still a next step", people.next?.item.kind === "confirm_people", people.next?.line);
+  step("PL-19 (review I2): the strip's current step is the next step's, never step 1 when it holds only what no page offers", none.current === none.next?.step && none.current !== "pages", { current: none.current, next: none.next?.step });
+  const noRecord = setupChecklistOf(draft({ pages: { state: "no_record" } }));
+  step("PL-19 (review I2, fail case): no official-pages record → the current step is the next step's too (not \"pages\")", noRecord.current === noRecord.next?.step && noRecord.current !== "pages" && noRecord.steps[0].state !== "done", { current: noRecord.current, next: noRecord.next?.step });
   const liveOnly = setupChecklistOf(live({ pages: { state: "proposed", matches: 0 } }));
   step("PL-19: Live with only the checklist page open → no next step (nothing a person can do), chip Live", liveOnly.next === null && liveOnly.chip.status === "LIVE", liveOnly.next);
 }

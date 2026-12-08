@@ -64,7 +64,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   }
   step("QA-120 setup: a sample combination has a problem to fix on Review and release", !!reviewTab, reviewTab);
   if (reviewTab) {
-    step("QA-120 pass (UX-A part 1): Review and release reads \"Review and release 1 to fix\" (never \"Review and release1\"), its tip says it in full", /^Review and release \d+ to fix$/.test(reviewTab.name ?? "") && /^\d+ problems? to fix before release$/.test(reviewTab.tip ?? ""), reviewTab);
+    step("QA-120 pass (UX-A part 1): Review and release reads \"Review and release 1 to fix\" (never \"Review and release1\"), its tip says it in full", /^Review and release \d+ to fix$/.test(reviewTab.name ?? "") && /^\d+ problems? blocks? release$/.test(reviewTab.tip ?? "") /* PL-19: the tip says step 5's words */, reviewTab);
     step("QA-120 pass: its visible text has a space before the count", /^Review and release \d+ to fix$/.test(reviewTab.text) && !/release\d/.test(reviewTab.text), reviewTab.text);
     step("QA-120 pass: one badge shape for both counts (rounded-full px-1.5 text-xs), danger in colour only", !!reviewTab.warnCls ? reviewTab.cls.replace(/bg-\S+|text-text-\S+/g, "").trim() === reviewTab.warnCls.replace(/bg-\S+|text-text-\S+/g, "").trim() : /rounded-full px-1\.5 text-xs/.test(reviewTab.cls), reviewTab);
   }

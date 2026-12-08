@@ -79,7 +79,8 @@ export function ReviewTab({ d, changesCount, blocking, countFailed, onRetryCount
   // PL-19 (UX-6): the API's one count of what blocks release (setup counts.blocking), the tab badge's, step 5's and the
   // Overview tile's number; a form with no field map is its own step ("Map N forms"), said apart so the list below adds up.
   const toMap = errors.filter((p: { code?: string }) => p.code === "no_field_map").length;
-  const blockLine = blocking === undefined ? "counting problems" : [blocking ? blockWords(blocking) : "no problem blocks release", toMap ? `${toMap} form${toMap === 1 ? "" : "s"} to map` : ""].filter(Boolean).join(" · ");
+  const otherBlocks = others.length - others.filter((p: { code?: string }) => p.code === "no_field_map").length;
+  const blockLine = blocking === undefined ? (countFailed ? "the problem count could not be loaded" : "counting problems") : [blocking ? blockWords(blocking) : "no problem blocks release", toMap ? `${toMap} form${toMap === 1 ? "" : "s"} to map` : ""].filter(Boolean).join(" · ");
   const needSme = changes.filter((c) => c.needs_sme), unsignedSme = needSme.filter((c) => !signed.has(ref(c)));
   const can = (duty: string) => me.duties.includes(duty);
   return (
@@ -102,7 +103,9 @@ export function ReviewTab({ d, changesCount, blocking, countFailed, onRetryCount
       {others.length || warnings.length ? (
         <div className="rounded-xl border border-border bg-surface-raised p-4">
           <p className="font-medium">Validation of the draft</p>
-          <p className="mt-1 text-xs text-text-muted">{others.length}{unsourced || lineBox ? " other" : ""} error{others.length === 1 ? "" : "s"} (block submission) · {warnings.length} warning{warnings.length === 1 ? "" : "s"} (shown and recorded)</p>
+          {/* PL-19 (review I1): the list says the card's count in the card's words, apart from the forms to map; with the boxes
+              above (no form or document line, numbers without a source) it adds up to the card's number. */}
+          <p className="mt-1 text-xs text-text-muted" data-validation-count>{[otherBlocks ? `${otherBlocks}${unsourced || lineBox ? " other" : ""} ${blockWords(otherBlocks).replace(/^\d+ /, "")}` : "", toMap ? `${toMap} form${toMap === 1 ? "" : "s"} to map` : "", `${warnings.length} warning${warnings.length === 1 ? "" : "s"} (shown and recorded)`].filter(Boolean).join(" · ")}</p>
           <ul className="mt-2 space-y-1 text-sm">{[...others, ...warnings].slice(0, allProblems ? undefined : 8).map((p: any, i: number) => <li key={i} className="flex gap-2"><Pill tone={p.level === "error" ? "danger" : "warn"}>{p.level}</Pill><span data-problem className="min-w-0 [overflow-wrap:anywhere]"><b>{KIND_WORD[p.where] ?? p.where}</b> · {problemLine(p)}{can("author") && choicesAt(p) ? <> <Link data-choices-link className="text-text-link underline" to={`/c/${id}/forms?${choicesAt(p)}`}>Set this form's choices</Link></> : null}</span>{p.where === "Tests" && p.item ? <> <Link className="text-text-link hover:underline" to={fixOnTests(id, p.item === "eligibility" ? "rule_set" : "field_map", p.item)} aria-label={`Fix on Tests: ${p.label ?? p.item}`} data-fix-tests>Fix on Tests</Link></> : null}</li>)}</ul>
           {underProblem.size ? <div className="mt-3 space-y-3 border-t border-border pt-3" data-hiding-way-out>{formFieldsView.isLoading ? <Spinner label="Loading the form fields that read these answers" /> : formFieldsView.isError ? <div data-hiding-way-out-failed><Notice tone="warn" title="The form fields that read these answers could not be read" action={<Button size="sm" variant="secondary" onClick={() => void formFieldsView.refetch()}>Try again</Button>}>Nothing has changed. The way to confirm them shows here when they can be read.</Notice></div> : formFields.filter((q) => underProblem.has(q.fact)).map((q) => <FormFieldsPanel key={q.fact} combinationId={id} view={q} />)}</div> : null}
           {others.length + warnings.length > 8 ? <Button size="sm" variant="ghost" className="mt-1" onClick={() => setAllProblems(!allProblems)}>{allProblems ? "Show fewer" : `Show all ${others.length + warnings.length}`}</Button> : null}
