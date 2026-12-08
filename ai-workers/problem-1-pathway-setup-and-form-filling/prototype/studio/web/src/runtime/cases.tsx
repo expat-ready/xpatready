@@ -43,6 +43,7 @@ import { useStages } from "./stages"; // IR-6: the program name and the dates of
 import { useCaseDecisions } from "./case-decision"; // IR-6: a closed case's next step
 import type { MilestoneDeadline } from "../../../contracts/milestones";
 import { CaseAreaNav } from "./clients"; // CS-K1s
+import { useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
 import type { CaseListRow, OpenableRelease } from "../../../contracts/runtime";
 
 /** Simulated case people (the firm and the clients of lib/simulated-people.ts, BK-4a); the picker is demo chrome. */
@@ -319,6 +320,7 @@ const personLine = (p: { label: string; role: string }) => { const r = ROLE[p.ro
  *  each case. A client is the simulated login that answers a case (no client record yet: M4). One read per page view
  *  (`?client=`, challenge B1); links here never change the simulated person; the one next step opens a case for them. */
 function ClientCasesPage() {
+  const recording = useRecording();   // IR-1
   const { clientKey = "" } = useParams();
   const actor = useActorId();
   const who = PEOPLE.find((p) => p.id === clientKey && isClient(p.id));
@@ -355,7 +357,7 @@ function ClientCasesPage() {
     <div className="mx-auto max-w-5xl space-y-4" data-client-page={clientKey}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0"><h1 className="text-2xl font-semibold">{who.name}</h1>
-          <p className="text-sm text-text-muted" data-client-line>Simulated client login: the prototype has no client records yet{cases.data && !badBody ? ` · ${rows.length} case${rows.length === 1 ? "" : "s"} shown at ${firmName}` : ""}</p></div>
+          <p className="text-sm text-text-muted" data-client-line>{recording ? "Client login" : "Simulated client login: the prototype has no client records yet"}{cases.data && !badBody ? ` · ${rows.length} case${rows.length === 1 ? "" : "s"} shown at ${firmName}` : ""}</p></div>
         <Button onClick={() => setOpen(true)} data-client-open-case><Plus aria-hidden />Open a case for {who.name}</Button>
       </div>
       {cases.isLoading ? <Skeleton className="h-40 w-full" /> : cases.isError || badBody ? <Notice tone="danger" title="This client's cases could not be loaded" action={<Button size="sm" variant="secondary" busy={cases.isFetching} onClick={() => void cases.refetch()}>Try again</Button>}>{badBody ? "The answer was not a list of cases. Reload to try again." : (cases.error as Error).message}</Notice>
@@ -532,11 +534,12 @@ function CaseAtRiskPill({ caseId, open }: { caseId: string; open: boolean }) {
 function ReleasePill({ c }: { c: CaseInfo }) {
   const when = new Date(c.pin.pinned_at).toLocaleString("en-CA");
   const label = c.release?.label ?? `Release ${c.pin.release_version}`;
+  const recording = useRecording();   // IR-1: no "(as …)" while recording
   const frozen = c.pin.revision > 1 ? `Moved to this release on ${when}; a later release never changes this case until someone moves it` : `Frozen when the case opened (${when}); a later release never changes this case until someone moves it`;
   return (
     // BK-4a (review M2, BR-1): the pill says on screen who you become in the Studio, and its name starts with those words.
-    <Link to={`/c/${c.combination_id}`} onClick={leaveCasesAsStudio} data-case-release aria-label={`${label} (as ${personOf(STUDIO_AUTHOR)!.name}): open its set-up in Content`} title={`${frozen}. Opens its set-up in Content as the ${personOf(STUDIO_AUTHOR)!.name} (simulated).`}
-      className="inline-flex min-h-6 items-center rounded-md outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><Pill tone="info">{label}<span className="font-normal" data-case-release-person> (as {personOf(STUDIO_AUTHOR)!.name})</span><ArrowRight className="size-3" aria-hidden /></Pill></Link>
+    <Link to={`/c/${c.combination_id}`} onClick={leaveCasesAsStudio} data-case-release aria-label={recording ? `${label}: open its set-up in Content` : `${label} (as ${personOf(STUDIO_AUTHOR)!.name}): open its set-up in Content`} title={recording ? `${frozen}. Opens its set-up in Content.` : `${frozen}. Opens its set-up in Content as the ${personOf(STUDIO_AUTHOR)!.name} (simulated).`}
+      className="inline-flex min-h-6 items-center rounded-md outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><Pill tone="info">{label}{recording ? null : <span className="font-normal" data-case-release-person> (as {personOf(STUDIO_AUTHOR)!.name})</span>}<ArrowRight className="size-3" aria-hidden /></Pill></Link>
   );
 }
 
