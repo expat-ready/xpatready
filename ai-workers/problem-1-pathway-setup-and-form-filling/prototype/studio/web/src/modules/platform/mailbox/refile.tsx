@@ -29,7 +29,8 @@ export const REFILE_WORDS = {
   pick: "Choose a record first.",
   moved: (label: string) => `Moved to ${label}.`,
   unfiled: "Un-filed. It is back in Unmatched.",
-  failed: "Something went wrong. Nothing was changed. Please try again.",
+  // Review r1 Nit 1: an error without the server's answer (a dropped connection) may come after the change was made.
+  failed: "Something went wrong, and we could not tell whether it was done. Reload the page to see where the email is.",
   gone: "A colleague moved or un-filed this email meanwhile. Nothing was changed; the list is up to date.",
   actions: (subject: string | null) => `Actions for the email ${subject ?? "(no subject)"}`,
 };

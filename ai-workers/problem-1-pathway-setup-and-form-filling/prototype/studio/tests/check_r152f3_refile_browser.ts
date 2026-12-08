@@ -7,7 +7,8 @@
 //       the prospect's page shows it;
 //   M2  fail: Move with nothing chosen says "Choose a record first." and changes nothing; the record the email is on is
 //       never offered; an email a colleague moved meanwhile is not moved again from the stale screen, and the panel says so;
-//   U1  fail: Un-file → Cancel changes nothing and gives the focus back to the Un-file button;
+//   U1  fail: Un-file → Cancel changes nothing and gives the focus back to the Un-file button; U3 fail: the stale-screen
+//       guard on Un-file too;
 //   U2  pass: Un-file → confirm: the message leaves the record, "Un-filed. It is back in Unmatched.", one mail.refiled line
 //       (action unfile), an OPEN Unmatched entry, and Unmatched lists it;
 //   R1  fail: a Read-only person (agent/communication:view, no agent/communication:resolve-unmatched) reads the thread but
@@ -75,10 +76,10 @@ try {
   const lead = await newLead("Client E", "client-e@sample.example");
   const pf = (await api(O, "POST", `/front-office/leads/${(await newLead("Client F", "client-f@sample.example")).id}/engage`)).body as { id: string; number: string };
   const other = await newLead("Client G", "client-g@sample.example");
-  for (const subject of ["Passport scan", "Bank letter", "Job offer"]) await api(O, "POST", "/platform/fake-mailbox/deliver", { mailboxId: MB, from: "client-e@sample.example", subject, text: `About my ${subject.toLowerCase()}.` });
+  for (const subject of ["Passport scan", "Bank letter", "Job offer", "Study plan"]) await api(O, "POST", "/platform/fake-mailbox/deliver", { mailboxId: MB, from: "client-e@sample.example", subject, text: `About my ${subject.toLowerCase()}.` });
   const E = (s: string) => sql(`select id from msg_email where subject = '${s}'`);
-  const [E1, E2, E3] = [E("Passport scan"), E("Bank letter"), E("Job offer")];
-  if (!MB || !lead?.id || !pf?.id || !other?.id || ![E1, E2, E3].every((e) => sql(`select filed_id from msg_email where id = '${e}'`) === lead.id)) { console.error("STOP  set-up failed", { MB, lead, pf, other }); process.exit(2); }
+  const [E1, E2, E3, E4] = [E("Passport scan"), E("Bank letter"), E("Job offer"), E("Study plan")];
+  if (!MB || !lead?.id || !pf?.id || !other?.id || ![E1, E2, E3, E4].every((e) => sql(`select filed_id from msg_email where id = '${e}'`) === lead.id)) { console.error("STOP  set-up failed", { MB, lead, pf, other }); process.exit(2); }
 
   // ---------------------------------------------------------------------------------------------------- M1 Move (pass)
   const openThread = async (q: Page, subject: string) => {
@@ -130,6 +131,16 @@ try {
   const staleWords = await p.locator("[data-move-problem]").innerText({ timeout: 20_000 }).catch(() => "");
   ok("R1.52-F3 M2 fail: an email a colleague moved elsewhere meanwhile is not moved again from the stale screen; the panel says so",
     meanwhile.status === 200 && staleWords.startsWith("A colleague moved or un-filed this email meanwhile.") && sql(`select filed_id from msg_email where id = '${E2}'`) === other.id && refiled(E2) === "1|move", { staleWords, s: meanwhile.status, r: refiled(E2) });
+  await p.keyboard.press("Escape"); await p.getByRole("dialog").waitFor({ state: "detached", timeout: 20_000 });
+
+  // U3 fail (review r1 Nit 2): the same guard on Un-file: moved by a colleague meanwhile → not un-filed, the dialog says so
+  await p.reload(); await p.locator("[data-email-section]").waitFor({ timeout: 20_000 }); await openThread(p, "Study plan");
+  await p.locator(`[data-email-unfile="${E4}"]`).click(); await p.getByRole("dialog").waitFor({ timeout: 20_000 });
+  const meanwhile4 = await api(O, "POST", `/platform/emails/${E4}/move`, { record: { kind: "fo-lead", id: other.id } });
+  await p.locator("[data-unfile-confirm]").click();
+  const staleUnfile = await p.locator("[data-unfile-problem]").innerText({ timeout: 20_000 }).catch(() => "");
+  ok("R1.52-F3 U3 fail: an email a colleague moved meanwhile is not un-filed from the stale screen; the confirmation says so",
+    meanwhile4.status === 200 && staleUnfile.startsWith("A colleague moved or un-filed this email meanwhile.") && sql(`select filed_id from msg_email where id = '${E4}'`) === other.id && refiled(E4) === "1|move", { staleUnfile, r: refiled(E4) });
   await p.keyboard.press("Escape"); await p.getByRole("dialog").waitFor({ state: "detached", timeout: 20_000 });
 
   // ------------------------------------------------------------------------------------------------- U1, U2 Un-file
