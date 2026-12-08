@@ -18,7 +18,7 @@ export const WORK_MENU: MenuLink[] = [
 ];
 /** Review I2 (EXPERIENCE §1 [M] "Demo chrome visually separate"): the two public pages the box listed, which a visitor sees
  *  (the Sample firm's booking page, ExpatReady's pricing), in their own marked Demo group, apart from the staff's work. The
- *  box's "Product Studio" link is not here: firm staff are refused there ("This page is for the configuration people"). */
+ *  box's link to Content (the configuration area) is not here: firm staff are refused there ("This page is for the configuration people"). */
 export const DEMO_MENU: MenuLink[] = [
   { label: "Public booking page", to: "/book/sample-firm", hint: "What a visitor sees, for the Sample firm" },
   { label: "Pricing", to: "/pricing", hint: "What a visitor sees before signing up" },
