@@ -13,8 +13,8 @@ echo "work dir $W"
 # Our Python writer and reader call OpenSSL at the Mac's Homebrew path; elsewhere link the one on PATH (container only).
 [ -x /opt/homebrew/bin/openssl ] || { mkdir -p /opt/homebrew/bin 2>/dev/null && ln -sf "$(command -v openssl)" /opt/homebrew/bin/openssl; } || echo "note: /opt/homebrew/bin/openssl missing; signature checks will fail"
 # 0. the engine, built from its own lockfile (unchanged)
-if [ ! -f "$ROOT/packages/xfa-engine/dist/index.js" ]; then (cd "$ROOT/packages/xfa-engine" && npm ci --legacy-peer-deps --no-audit --no-fund >/dev/null && npm run build >/dev/null); fi
-echo "step 0 engine built: exit $?"
+BUILT=0; if [ ! -f "$ROOT/packages/xfa-engine/dist/index.js" ]; then (cd "$ROOT/packages/xfa-engine" && npm ci --legacy-peer-deps --no-audit --no-fund >/dev/null && npm run build >/dev/null); BUILT=$?; fi
+echo "step 0 engine built: exit $BUILT"; [ "$BUILT" = 0 ] || exit 1
 # 1. a filled IMM 5257 by our own writer (p5/fill.py), 67 Sample values; and the request the edited copy must match
 python3 - "$P1/evidence-lane/E1/imm5257/values.complete.json" "$W" <<'PY'
 import json, sys
@@ -30,7 +30,8 @@ for f in imm0008e imm0008depe imm1294e imm1295e imm1344e imm5257e imm5257_1e imm
 cp "$HERE"/{index.html,main.ts,worker.ts,vite.config.mjs,roundtrip.mjs,table.mjs} "$W/"; ln -sfn "$ROOT/packages/xfa-engine/node_modules" "$W/node_modules"
 cd "$W" || exit 1
 ./node_modules/.bin/vite --config vite.config.mjs > out/vite.log 2>&1 & VITE=$!; trap 'kill $VITE 2>/dev/null' EXIT
-for _ in $(seq 1 30); do curl -s -o /dev/null "http://localhost:${SPIKE_PORT:-5199}/" && break; sleep 1; done
+UP=1; for _ in $(seq 1 30); do curl -s -o /dev/null "http://localhost:${SPIKE_PORT:-5199}/" && { UP=0; break; }; sleep 1; done
+[ "$UP" = 0 ] || { echo "vite did not start on port ${SPIKE_PORT:-5199} (out/vite.log): stop"; exit 1; }
 # 2. the browser round trip: open, edit 3 boxes (autosave), Check form, Save copy, re-open the saved copy
 node roundtrip.mjs form.pdf rt > out/rt-stdout.json; echo "step 2 browser round trip (3 edits survive a re-open): exit $?"
 # 3. the saved copy read by our own reader (every value, the form's own Validate flag, barcodes against the data)
@@ -40,7 +41,7 @@ echo "step 3 our reader: every value equal, form's Validate passed, barcodes mat
 # 4. signatures and the earlier file's bytes
 python3 -I "$HERE/sigcheck.py" "$P1/p1" out/rt-edited.pdf public/form.pdf > out/rt-sig.json 2>/dev/null; echo "step 4 signatures verify, earlier bytes kept: exit $?"
 # 5. the app's own adapter (engine/xfa askXfaEngine, switches untouched) on the filled and the edited copy
-node --experimental-strip-types --no-warnings "$HERE/ask.ts" "$STUDIO" "$W/public/form.pdf" "$W/out/rt-edited.pdf" > out/rt-adapter.json 2>&1; echo "step 5 app adapter passes both copies: exit $?"
+node --experimental-strip-types --no-warnings "$HERE/ask.ts" "$STUDIO" "$W/public/form.pdf" "$W/out/rt-edited.pdf" > out/rt-adapter.json 2> out/rt-adapter.err; echo "step 5 app adapter passes both copies: exit $?"
 # 6. the 18 Paper editions through the browser worker
 node table.mjs imm5257e.pdf imm1295e.pdf imm5645e.pdf irm0002e.pdf imm0008e.pdf imm0008depe.pdf imm1294e.pdf imm1344e.pdf imm5257_1e.pdf imm5409e.pdf imm5475e.pdf imm5476e.pdf imm5532e.pdf imm5562e.pdf imm5604e.pdf imm5646e.pdf imm5707e.pdf imm5710e.pdf > out/table-stdout.json
 echo "step 6 18-edition table: exit $? ($(grep -c '"kind":"opened"' out/table-stdout.json) of 18 open; editable boxes in out/table.json)"

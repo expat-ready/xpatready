@@ -1,3 +1,5 @@
+# AG7109-0 spike only (not app code): signatures of a saved copy (our E5 reader, p1/e5_roundtrip.py) and whether it keeps the earlier file byte for byte.
+# python3 -I sigcheck.py <p1 dir> <saved.pdf> <earlier.pdf>   exit 0 when every signature verifies and the earlier bytes are kept
 import sys, json, tempfile, hashlib
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
