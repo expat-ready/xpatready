@@ -3,7 +3,7 @@
 // api/src/form-view.ts), one at a time, "Page 1 of N" with Previous and Next. Read-only: no typing, no Validate, Download
 // unchanged. The page is static HTML with its own policy (default-src 'none'); its frame runs no script and cannot
 // navigate (sandbox=""). A form the engine cannot open says why, in the engine's words; never a blank panel. While the
-// engine's viewForm switch is off, GET /api/runtime/form-view answers 404 and no "View form" is offered (today's page).
+// engine's viewForm switch is off, GET /api/runtime/form-view answers { on: false } and no "View form" is offered (today's page).
 import * as React from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
@@ -14,7 +14,7 @@ import { FoldArrow } from "@/components/fold-out";
 
 type Page = { status: "page"; page: number; pages: number; widthPt: number; heightPt: number; html: string } | { status: "no_page"; page: number; pages: number } | { status: "not_available"; code: string; reason: string };
 
-/** Whether "View form" is offered: asked once per page load; hidden while asking, on a 404 (switch off) or a failure. */
+/** Whether "View form" is offered: asked once per page load; hidden while asking, when off ({ on: false }) or on a failure. */
 export function useViewFormOn(): boolean {
   const q = useQuery({ queryKey: ["form-view-on"], queryFn: async () => { try { return !!(await api<{ on?: boolean }>("/runtime/form-view")).on; } catch (e) { if (e instanceof ApiError) return false; throw e; } }, staleTime: Infinity, gcTime: Infinity, retry: 0 });
   return q.data === true;

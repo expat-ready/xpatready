@@ -19,7 +19,8 @@
 //   the adapter's rules (pure): an unreadable or unexpected engine answer is "not available", never a blank page;
 //   keyboard only and axe-core (WCAG 2.2 A/AA) clean on the panel, page and refused, at 1440 and 1024 px, no sideways scroll.
 // Switch off (B170D1_SWITCH=off, with engine/xfa/index.ts's viewForm set to false and the copy restarted): today's
-// behaviour: GET /api/runtime/form-view and the view route answer 404 and no copy line offers "View form"; Download stays.
+// behaviour: GET /api/runtime/form-view answers { on: false }, the view route 404, and no copy line offers "View form";
+// Download stays, and the case page loads nothing that fails (CI part 2 on 43e459579e: check_runtime_r1c).
 // Sample data only; no model call (US$0); no priced button.
 //   zsh studio/tools/isolated.sh scr_b170d1 4519 start && tsx studio/tests/check_b170d1_view_form_browser.ts 4519 xr_studio_scr_b170d1
 import { createHash } from "node:crypto";
@@ -128,7 +129,7 @@ const before = sha(await copyBytes(read!, officer));
 const on = await call("GET", "/runtime/form-view", undefined, officer);
 const view1 = await call("GET", `/runtime/form-copies/${read}/view?page=1`, undefined, officer);
 if (OFF) {
-  ok("switch off: GET /api/runtime/form-view answers 404 (View form is off)", on.status === 404, on);
+  ok("switch off: GET /api/runtime/form-view answers 200 { on: false } with the reason (never a 404 every case page would log)", on.status === 200 && on.body?.on === false && /^View form is off/.test(String(on.body?.reason)), on);
   ok("switch off: the view route answers 404, the engine is not asked", view1.status === 404 && /View form is off/.test(String(view1.body?.detail ?? "")), view1);
 } else {
   ok("pass: GET /api/runtime/form-view says View form is on", on.status === 200 && on.body?.on === true, on);
@@ -174,7 +175,8 @@ if (OFF) {
 const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
 const p = await ctx.newPage(); const errs: string[] = [];
-p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); });
+const failedLoads: string[] = [];
+p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() !== "error") return; if (/Failed to load resource|status of [45]\d\d/.test(m.text())) failedLoads.push(m.text()); else errs.push(m.text()); });
 await p.goto(BASE); await p.evaluate((a) => localStorage.setItem("xr-actor", a), officer);
 const settle = async () => { await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]') && !document.querySelector(".animate-spin"), null, { timeout: 90_000 }); await p.waitForTimeout(200); };
 const rowOf = (form: string) => p.locator("li", { has: p.getByRole("heading", { name: `${form} for ${PERSON}`, exact: true }) });
@@ -192,6 +194,7 @@ if (OFF) {
   ok("switch off: no copy line offers View form (today's page)", (await p.locator("[data-view-form-button]").count()) === 0 && (await p.locator("[data-form-view]").count()) === 0);
   ok("switch off: Download is still on the IMM 5257 copy line", (await rowOf("IMM 5257").getByRole("button", { name: /^Download the copy of/ }).count()) >= 1);
   ok("no page error", errs.length === 0, errs);
+  ok("switch off: the case page loads nothing that fails (no 404 for View form: check_runtime_r1c counts it as a page error)", failedLoads.length === 0, failedLoads);
   await b.close(); done();
 }
 

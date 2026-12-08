@@ -3,7 +3,7 @@
 //   GET /api/runtime/form-copies/:id/view?page=N → { status: "page", page, pages, html }
 //                                               | { status: "no_page", page, pages }
 //                                               | { status: "not_available", code, reason }   (the engine's reason: never blank)
-//   GET /api/runtime/form-view → { on: true }, or 404 while the switch is off or the engine is not built here: the screen asks once per page load whether to
+//   GET /api/runtime/form-view → { on: true }, or { on: false, reason } while the switch is off or the engine is not built here: the screen asks once per page load whether to
 //   offer "View form" at all (as the Demo menu asks /api/demo/status), so with the switch off nothing new is shown.
 // The copy is read through CaseForms.file: the same access check and the same file as Download (the validated copy when it
 // is the current one). Only engine/xfa/index.ts reaches the engine (§4.2 (2)); with its viewForm switch off this route
@@ -38,10 +38,12 @@ export function pageNumber(q: unknown): number {
 @Controller("api/runtime")
 export class FormViewController {
   constructor(@Inject(CaseForms) private readonly f: CaseForms) {}
-  @Get("form-view") on(): { on: true } {
-    if (!xfaOn("viewForm")) fail("View form is off.", HttpStatus.NOT_FOUND);
+  // CI part 2 on 43e459579e: this question is asked on every case page, so "off" is an answer (200), never a 404 that
+  // every page would log as a failed load (check_runtime_r1c counts it as a page error). The page route stays 404 when off.
+  @Get("form-view") on(): { on: boolean; reason?: string } {
+    if (!xfaOn("viewForm")) return { on: false, reason: "View form is off." };
     // Fresh review Important 1: no engine built on this server (xfaEngineReady, in the adapter) → offered nowhere, as when off.
-    if (!xfaEngineReady()) fail("View form is off: the form engine is not built on this server.", HttpStatus.NOT_FOUND);
+    if (!xfaEngineReady()) return { on: false, reason: "View form is off: the form engine is not built on this server." };
     return { on: true };
   }
   @Get("form-copies/:id/view") async view(@Headers("x-actor") a: H, @Param("id") id: string, @Query() q: unknown, @Res({ passthrough: true }) res: Response): Promise<XfaPage> {

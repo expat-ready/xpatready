@@ -95,6 +95,11 @@ Fixed in the next commit (named in the fresh reviewer's line):
 ## CI on 7b469ab91a: `fast` red, BK-2 fold-out sweep; fixed
 * `check_bk2_fold_outs.ts` failed: the View form button carries aria-expanded, since it opens the panel below, but showed no FoldArrow. It is a fold-out, so it now shows the app's one fold-out arrow (`FoldArrow`, right when closed and down when open) in place of the eye icon. The sweep was 15/16 before and is 16/16 after. eslint and web tsc are clean. The browser check on a rebuilt copy gave 61 passed, 0 failed.
 
+## CI on 43e459579e: part 2 red, `check_runtime_r1c.cjs` "no page errors"; fixed
+* Cause (this PR): the runner has no form engine built, so `GET /api/runtime/form-view` answered 404 "off". Every case page asks it, and the browser logged the 404 as a failed load, which r1c counts as a page error. My check filtered out 4xx console lines, which hid it.
+* Fix: that question now answers 200 `{ on: false, reason }` when the switch is off or the engine is not built. The page route still answers 404 when off. Its off mode now fails on any failed load on the case page.
+* Evidence: the CI log of part 2 shows the failure. The mutation (switch off, copy rebuilt) passes the off mode 22/0, including the two new assertions. The on mode passes 61/0. B170c is 44/0, and eslint and web tsc are clean. Before the mutation, the demo database had stopped (the container restarted) and was started again with `pg_ctl`, as `start.sh` does.
+
 ## Follow-up rows (ready row text for the Lead to adopt, P-949; not in this PR)
 **B170d-build: build the form engine on the demo and the staging image** (pipeline; the founder merges; after B170d-1 merges; Lead 69, 8 Dec)
 * What: `start.sh` and `Dockerfile` (studio) build `packages/xfa-engine` (its own `npm run build`, `tsc -p tsconfig.build.json`, which writes `dist/index.js`) before the API starts, so `xfaEngineReady()` is true and View form is offered there. No new package or tool is expected: tsc is already in the engine's devDependencies. If the image needs one, it names its STANDARDS §1 line.
