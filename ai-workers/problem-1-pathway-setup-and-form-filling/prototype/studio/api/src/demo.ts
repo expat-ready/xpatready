@@ -628,6 +628,7 @@ export class Demo implements OnModuleInit {
     const [leads, prospects, edit, identity] = [get(Leads), get(Prospects), get(ProspectEdit), get(IdentityChecks)];
     const firmId = await firmIdByKey(this.db, readDemoFrontOffice().firmKey).catch(() => null);
     await seedDemoFrontOfficeSafely(this.db, firmId, leads && prospects && edit && identity ? { leads, prospects, edit, identity } : null, `demo ${where}`);
+    await (await import("./demo-bookings.ts")).seedDemoBookingsSafely(this.db, firmId, get, `demo ${where}`);   // PL-18: the Owner's bookings today and tasks, after IR-2c's leads (samples/demo-bookings.json)
   }
 
   /** CS-W3 part 3 (contract v0.1 §8 step 6, spike cause 2; P-575, AG-1-45): the demo workspace's case side, deleted once per
