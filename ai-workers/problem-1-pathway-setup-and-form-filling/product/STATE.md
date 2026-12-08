@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_ce82dff6-1dc8-444f-9214-5a3046f7e7e1 Lead 62 · 8 Dec 08:1x IST (took over from Lead 61 local_e521db62 at its "take over now", P-446/P-286: Lead 61 at 61% context; hand-over note lead61-handover.md in folder local_d1077582; Opus 5.5 medium, P-930)
+current_lead: local_b510b3fd-923e-4b7c-add2-671b9988183a Lead 63 · 8 Dec 10:01 IST (takes over from Lead 62 local_ce82dff6 at its "take over now", P-446/P-286: Lead 62 at 200k past its start read; hand-over note lead62-handover.md in folder local_c5f9cc1a; Opus 5.5 medium, P-930)
 
 updated: 2026-12-08 08:1x IST (Lead 61 → Lead 62 hand-over)
 
@@ -32,6 +32,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 🗂 Lead 43's ▶️ line and the Lead 42 → Lead 43 hand-over line: word for word in `history/STATE-2026-12-07-0650-lead44-moved-lines.md`.
 🗂 Lead 44's ▶️ line, the Lead 43 → Lead 44 hand-over line and the 🔴 morning line: word for word in `history/STATE-2026-12-07-0800-lead45-moved-lines.md`.
 🗂 The Lead 46 pointer line and the ▶️ lines of Leads 49 and 50: word for word in `history/STATE-2026-12-07-1630-lead52-moved-lines.md`.
+▶️ **Lead 62 (local_ce82dff6), 08:05-10:01 IST 8 Dec** (from Lead 61 at 61%; check job 399c1ee1 :17/:47; founder chat desk 7 local_c5f9cc1a). Hand-over and owed list: lead62-handover.md, running notes lead62-notes.md (folder local_c5f9cc1a). Recorded P-959 (Lead 61's founder rulings), P-960 (10 triage conflicts; English-only + translation-ready), P-961 (Lead reopens a PR red solely on a check fixed on main); rows I18N-1, PL-16c; outside deps rows 1, 8 fallbacks, row 3 started. First app code since 05:30 merged 09:08 (#5716); #5894 and #5924 (flake fixes) merged. Pipeline red: the qa PR opener App is refused by GitHub, drafts need a hand Ready (desk 7).
 ▶️ **Lead 61 (local_e521db62), 07:27-08:1x IST 8 Dec** (from Lead 60 at 90%; check job d5046633 :17/:47; founder chat desk 7 local_c5f9cc1a). Hand-over and owed list: lead61-handover.md, running notes lead61-notes.md (folder local_d1077582). Founder rulings: #5905 plan page HTML dropped (merged); lanes' refused Approve lines are pasted by the founder from his account ("I paste it myself"), the Lead never posts Reviewer lines; Google CASA + Microsoft publisher verification start today (SA-8-68/70; prep #5914 and domain check #5913 merged; submit by ~20 Dec). Labelled #5736, #5865, #5907. Owed first: requeue #5842 after #5894 merges; 8 Dec scheduled nightly not seen at 08:03.
 ▶️ **Lead 60 (local_1be867a3), from 06:2x IST 8 Dec** (from Lead 59 at desk 6's "take over now"; check job 5ecab368 :17/:47; founder chat desk 7 local_c5f9cc1a). **Plan from `design/work-register-2026-12-08.md`: every topic and piece of research of 8 Dec 01:00-07:15 IST, 119 items TRK-8D-01..119 in 8 buckets, "(check)" lines settled 07:2x IST;** research copied into design/ (list in its last section). Records P-950..P-958 merged (#5898, 07:2x). Running notes: lead60-notes.md (folder local_69879bd8).
 🗂 The ▶️ lines of Leads 58 and 59: word for word in `history/STATE-2026-12-08-0722-lead60-moved-lines.md`.
