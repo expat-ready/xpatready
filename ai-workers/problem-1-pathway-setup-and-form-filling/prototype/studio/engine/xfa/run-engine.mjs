@@ -7,6 +7,8 @@
 //   descriptor  the form's own Validate button, validated flag, first-missing-field variable and barcode container, as
 //               data from the form's record (samples/xfa-forms.json); null asks only whether the engine reads the form
 //   clock       the wall clock the form's scripts see (ms since 1970); timezone: the form's local zone
+//   view        B170d-1: { page } asks for one page drawn as static HTML (the engine's own writer,
+//               packages/xfa-engine/scripts/lib/render-html.mjs), read-only, in place of a check; the descriptor is not used
 // Writes one line to stdout, as JSON: the engine's answer in the engine's own terms (raw); ./index.ts turns it into ours.
 // The engine runs strict: a member it does not model stops the run, and is reported as a refusal, never skipped.
 // BK-25: unless the form's record names a defect of the form's own script (knownDefects: [{ class, member }], ./index.ts);
@@ -48,6 +50,18 @@ try {
   process.exit(0);
 }
 
+/** B170d-1: the engine's page is a debugging dump (page links, dashed field outlines, field names on hover); for a person
+ *  reading the form, those are taken out here, in our adapter, never by a change to the engine (PATCHES.md). The page's
+ *  own policy (default-src 'none', no script) stays as the engine wrote it. */
+const VIEW_CSS = 'html{background:transparent}body{padding:0}.page{margin:0 auto;box-shadow:0 0 0 1px #c8c8c8}.f{outline:none!important}.f:hover{background:none}.f .g{display:none!important}';
+function forViewing(html) {
+  return html
+    .replace(/<nav>[\s\S]*?<\/nav>/, '')
+    .replace(/<input type="checkbox" id="(outlines|clip)"[^>]*>/g, '')
+    .replace(/ title="[^"]*"/g, '')
+    .replace('</style>', `${VIEW_CSS}</style>`);
+}
+
 let runtime;
 try {
   const pdf = await X.openXfaPdf(new Uint8Array(readFileSync(request.file)));
@@ -56,9 +70,17 @@ try {
   const known = (Array.isArray(request.knownDefects) ? request.knownDefects : []).filter((d) => typeof d?.class === 'string' && typeof d?.member === 'string');
   runtime = await X.createFormRuntime(pdf, { host: HOST, clock: { now: () => request.clock }, timezone: request.timezone, strict: known.length === 0 });
   runtime.load();
-  const pages = runtime.layout().pages.length;
+  const view = request.view && Number.isInteger(request.view.page) ? request.view.page : null;
+  const tree = view === null ? runtime.layout() : X.renderTreeSchema.parse(runtime.layout());
+  const pages = tree.pages.length;
   let answer;
-  if (!descriptor) {
+  if (view !== null) {
+    if (view < 1 || view > pages) answer = { kind: 'no_page', page: view, pages };
+    else {
+      const W = await import(pathToFileURL(join(request.engine, 'scripts', 'lib', 'render-html.mjs')).href);
+      answer = { kind: 'page', page: view, pages, html: forViewing(W.renderPageHtml(tree, view - 1, { dashArrayOf: X.dashArrayOf })) };
+    }
+  } else if (!descriptor) {
     answer = { kind: 'reads', pages };
   } else {
     const v = runtime.validate(descriptor);
