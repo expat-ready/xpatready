@@ -17,7 +17,7 @@ import { parse } from "../invoices/drafts.ts";
 type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
 /** The set-up says so (`{ "setUp": true }`): an empty or missing body changes nothing (PF-28: "an empty body may pass only
  *  when it changes nothing"); any other field, a firm named in it included, is refused (never another firm's settings). */
-const SetUpIn = z.object({ setUp: z.literal(true) }).strict();
+const SetUpIn = z.strictObject({ setUp: z.literal(true) });   // strictObject, not .strict(): J-10 W3 reads its fields
 export const OWNER_ONLY_WORDS = "Only the firm's Owner sets up payments.";
 
 export class PaymentSettingsSetUp {
