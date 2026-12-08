@@ -33,8 +33,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 
 ## Start here (next Lead)
 ▶️ **Lead 78 (local_f394bfa8), since 04:15 IST 9 Dec** (from Lead 77 at ~88%; hand-over lead77-handover.md, folder local_15d92134; check job 6f2f2ff4 :17/:47; founder chat desk 17 local_facab1e5 since 04:19 IST, desk 16 ended). Started 04:0x by desk 16 on the founder's "Yes, start them" (one each, no duplicates, app view 04:2x): cloud FX5684 (R1.1) session_018BSQJpnAGy, qa R1.5 session_018BSQJptw4t, R1.52-F1 session_018BSQJnpTtA, F2 session_018BSQJpd26v, F3 session_018BSQJrtScg. Standby Lead 79 local_23b16c3a. 🔴 **P-968 finish first: no new row starts until R1.1, R1.3, R1.5, R1.52 are Works; free builders to those and open PRs.** FX6000 (#6000) started by desk 17 04:4x, session_018BSQJp6EgYgQjokKsFsQyH. R1-RESORT helper running (P-967/P-969/P-970), founder summary ETA 08:30 IST. #5845 C12 migration stamp: watch (re-date only if dequeued).
-▶️ **Lead 77 (local_4a3acdba), since 23:28 IST 8 Dec** (from Lead 76 at 54%; hand-over lead76-handover.md, folder local_15d92134; founder chat desk 16 local_be3b74d1).
-🗂 Lead 76's and Lead 75's ▶️ lines: word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`.
+🗂 Lead 77's, 76's and 75's ▶️ lines: word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`.
 🗂 Lead 73's, Lead 74's, 73's, 72's and 68's ▶️ lines: word for word in `history/STATE-2026-12-08-2245-lead73-moved-lines.md`.
 🗂 Lead 65's ▶️ line: word for word in `history/STATE-2026-12-08-1650-lead69-moved-lines.md`.
 🗂 The older 🗂 pointer lines (Leads 42-63, the 6-7 Dec night order, Lead 41-23 pointers): word for word in `history/STATE-2026-12-08-1650-lead69-moved-lines.md`.
