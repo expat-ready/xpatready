@@ -68,7 +68,20 @@ jobs:
         env: { CAPS: "${{ github.event.inputs.capabilities }}" }
         run: |
           caps=$(printf '%s' "$CAPS" | tr ',;' '  ' | xargs -n1 2>/dev/null | sort -u | tr '\n' ' ')
-          for c in $caps; do [[ "$c" =~ ^C[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "not a capability id: \"$c\" (want e.g. C11.10)"; exit 1; }; done
+          # Nightly fix (8 Dec): dispatches 44912302675 (21 Nov, R1.4) and 47824721531 (7 Dec, R1.5) failed here on an R1 row.
+          # Packs are keyed C<n.n> (gate-b.mjs PACK); an R1 row's re-test is its journey walk, so name that command.
+          bad=0
+          for c in $caps; do
+            [[ "$c" =~ ^C[0-9]{1,2}\.[0-9]{1,2}$ ]] && continue
+            bad=1
+            if [[ "$c" =~ ^[Rr]1\.([1-9][0-9]{0,2})$ ]]; then
+              msg="$c is a Release 1 row: its re-test is its journey, not a pack. Run: gh workflow run walks.yml -f journeys=j_${BASH_REMATCH[1]} (nightly's capabilities take C<n.n> pack ids, e.g. C11.10)"
+            else
+              msg="not a capability id: \"$c\" (want e.g. C11.10)"
+            fi
+            echo "::error title=nightly plan::$msg"; echo "- $msg" >> "$GITHUB_STEP_SUMMARY"
+          done
+          [ "$bad" = 0 ] || exit 1
           json="[]"; [ -n "$caps" ] && json="[$(for c in $caps; do printf '"%s",' "$c"; done | sed 's/,$//')]"
           echo "caps=$json" >> "$GITHUB_OUTPUT"
           [ "$json" = "[]" ] && echo "**Full nightly set** on 24 parts, and every Works row's pack pooled on up to 5 machines (D5)" >> "$GITHUB_STEP_SUMMARY" || echo "**Re-test** of $caps (one machine each)" >> "$GITHUB_STEP_SUMMARY"
