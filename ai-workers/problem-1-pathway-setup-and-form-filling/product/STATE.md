@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_0302dc12-7eef-4903-a111-0d483dc5b4a1 Lead 64 · 8 Dec 10:52 IST (takes over from Lead 63 local_b510b3fd at its "take over now", P-446/P-286: Lead 63 near 200k past its start read; hand-over note lead63-handover.md in folder local_c5f9cc1a; Opus 5.5 medium, P-930)
+current_lead: local_b6a3c0a5-0e9a-4908-969f-df4732816b8a Lead 65 · 8 Dec 11:5x IST (takes over from Lead 64 local_0302dc12 at its "take over now", P-446/P-286: Lead 64 at 50% context; hand-over note lead64-handover.md in folder local_c5f9cc1a; Opus 5.5 medium, P-930)
 
-updated: 2026-12-08 10:53 IST (Lead 63 → Lead 64 hand-over)
+updated: 2026-12-08 11:5x IST (Lead 64 → Lead 65 hand-over)
 
 
 ## Earlier hand-overs
@@ -29,11 +29,11 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ **Lead 63 (local_b510b3fd), 10:03-11:0x IST 8 Dec** (from Lead 62 at 200k; check job 86152b56 :17/:47; founder chat desk 7 local_c5f9cc1a). Hand-over and owed list: lead63-handover.md, running notes lead63-notes.md (folder local_c5f9cc1a). Did: CURRENT-LEAD.md fix (#5945); register owners and dates TRK-8D-30/31/33/40/73/09/52 in BACKLOG (#5947); cycle plan 8 Dec (#5950, under re-review); #5888 Lead read; #5692 reopened (P-961); ready-opener is author-limited, not broken (fix lane #5946); nightly red since 6 Dec (NIGHTLY-FIX lane). Draft cut list and forecast for the 1,106 uncovered Must: by Wed 10 Dec 18:00 IST (founder, via desk 7).
+▶️ **Lead 64 (local_0302dc12), 10:53-11:5x IST 8 Dec** (from Lead 63; check job 32f35b53 :17/:47; founder chat desk 7 local_c5f9cc1a). Hand-over and owed list: lead64-handover.md, running notes lead64-notes.md (folder local_c5f9cc1a). Found main's red: #5900 (PL-16) reads India back as Afghanistan → revert #5971 (needs independent Approve, then label; then requeue #5684, reopen #5692 #5884). deploy-synth red since #5842 (3 cognito-idp grants ahead of #5948). Corrected desk 7: #5684 #5692 #5948 were not merged. Cut-list lane CUTLIST-MUST started (due to the founder Wed 10 Dec 18:00 IST). #5775 #5893 reopened (P-961).
+🗂 The ▶️ lines of Leads 62 and 63: word for word in `history/STATE-2026-12-08-1215-lead65-moved-lines.md`.
 🗂 Lead 43's ▶️ line and the Lead 42 → Lead 43 hand-over line: word for word in `history/STATE-2026-12-07-0650-lead44-moved-lines.md`.
 🗂 Lead 44's ▶️ line, the Lead 43 → Lead 44 hand-over line and the 🔴 morning line: word for word in `history/STATE-2026-12-07-0800-lead45-moved-lines.md`.
 🗂 The Lead 46 pointer line and the ▶️ lines of Leads 49 and 50: word for word in `history/STATE-2026-12-07-1630-lead52-moved-lines.md`.
-▶️ **Lead 62 (local_ce82dff6), 08:05-10:01 IST 8 Dec** (from Lead 61 at 61%; check job 399c1ee1 :17/:47; founder chat desk 7 local_c5f9cc1a). Hand-over and owed list: lead62-handover.md, running notes lead62-notes.md (folder local_c5f9cc1a). Recorded P-959 (Lead 61's founder rulings), P-960 (10 triage conflicts; English-only + translation-ready), P-961 (Lead reopens a PR red solely on a check fixed on main); rows I18N-1, PL-16c; outside deps rows 1, 8 fallbacks, row 3 started. First app code since 05:30 merged 09:08 (#5716); #5894 and #5924 (flake fixes) merged. Pipeline red: the qa PR opener App is refused by GitHub, drafts need a hand Ready (desk 7). Earlier Lead lines (Lead 60, Lead 61): history/STATE-2026-12-08-1005-lead62.md.
 🗂 The ▶️ lines of Leads 58 and 59: word for word in `history/STATE-2026-12-08-0722-lead60-moved-lines.md`.
 🗂 The ▶️ lines of Leads 55 and 56: word for word in `history/STATE-2026-12-08-0600-lead58-moved-lines.md`.
 🗂 Lead 42's ▶️ line and the pointer to Lead 41's hand-over block: word for word in `history/STATE-2026-12-06-2342-lead42-moved-lines.md`.
