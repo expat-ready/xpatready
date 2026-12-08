@@ -147,6 +147,15 @@ try {
   const v1440 = await axe(p);
   ok("PL-18 D5 pass: axe finds no WCAG 2.2 A/AA violation at 1440 px", v1440.length === 0, v1440.map((v) => `${v.id}: ${v.nodes[0]?.target}`));
 
+  // D3b (review I1): a host without the Bookings menu (the list key; every Sample role has it, so the page's own /me answer
+  // is read without it) still opens each row's booking; only "Open the calendar" goes.
+  const nk = await tab(TR);
+  await nk.route("**/api/platform/me", async (r) => { const res = await r.fetch(); const j = await res.json(); j.keys = (j.keys ?? []).filter((k: string) => k !== "agent/booking:list"); await r.fulfill({ response: res, json: j }); });
+  await settled(nk);
+  ok("PL-18 D3b pass: without the list key every row still opens its booking; fail: no \"Open the calendar\"",
+    (await nk.locator("[data-home-booking-open]").count()) === n.bookings && (await nk.locator("[data-home-bookings-calendar]").count()) === 0, { links: await nk.locator("[data-home-booking-open]").count(), n: n.bookings });
+  await nk.close();
+
   // D3: a row opens the Calendar's Day view, Mine, with that booking open.
   const first = p.locator("[data-home-booking-open]").first(), id = await p.locator("[data-home-booking]").first().getAttribute("data-home-booking");
   await first.click();

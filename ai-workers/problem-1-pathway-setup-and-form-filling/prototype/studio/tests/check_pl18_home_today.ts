@@ -7,9 +7,10 @@
 //        "Ended".
 //   BR-4 order by start time; the count in words ("1 booking today", "3 bookings today"); "Showing 8 of 9".
 //   BR-5 words with a person and with none ("No name", the Calendar's); the link is the Day view, Mine, with the booking.
+//   BR-6 "Attendance to record" only where the feed says attendanceDue (fail: none otherwise).
 //   M3   the seed's start: the next quarter hour plus its minutes, today; null when that falls on tomorrow (fail).
 //   tsx studio/tests/check_pl18_home_today.ts
-import { bookingLink, calendarLink, ended, feedWindow, rowWords, timeWords, TODAY_COPY, todayOf, todays } from "../web/src/modules/platform/home/today-bookings.ts";
+import { bookingLink, calendarLink, ended, noteOf, feedWindow, rowWords, timeWords, TODAY_COPY, todayOf, todays } from "../web/src/modules/platform/home/today-bookings.ts";
 import { FeedItem } from "../web/src/modules/front-office/booking/calendar/contract.ts";
 import { addDays, dateIn, startToday } from "../api/src/demo-bookings.ts";
 
@@ -52,6 +53,10 @@ ok("BR-4 pass: more than shown says so", TODAY_COPY.more(8, 9) === "Showing 8 of
 ok("BR-5 pass: time, person, type and way to meet", timeWords(b, z) === "09:00–09:30" && rowWords(b) === "Amara Okafor · Free consultation · Video call", [timeWords(b, z), rowWords(b)]);
 ok("BR-5 fail: a booking with no person says the Calendar's No name", rowWords(item("2026-12-08T14:00:00Z", 30, { person: null, mode: "PHONE" })) === "No name · Free consultation · Phone call");
 ok("BR-5 pass: the row opens the Day view, Mine, with the booking (M4)", bookingLink(b, d) === `/front-office/bookings/${b.id}?view=day&whose=mine&date=2026-12-08` && calendarLink(d) === "/front-office/bookings?view=day&whose=mine&date=2026-12-08");
+
+// BR-6 (review I2)
+ok("BR-6 pass: a booking whose attendance the viewer owes says \"Attendance to record\"", noteOf(item("2026-12-08T14:00:00Z", 30, { attendanceDue: true })) === "Attendance to record");
+ok("BR-6 fail: a booking with no attendance owed says nothing", noteOf(b) === null);
 
 // M3 (the seed)
 const at = startToday(new Date("2026-12-08T15:07:00Z"), 60, "America/Toronto");

@@ -92,7 +92,7 @@ export const COPY = {
   changed: "This task changed. Reload to see it.", nothingChanged: "Nothing changed",
   homeHeading: "My Tasks", seeAll: "see all",
   /** PL-18 (Lead 60, Q2): Home shows My Tasks with nothing due too, in words (was: not drawn). */
-  homeEmpty: "Nothing due today or overdue.",
+  homeEmpty: "Nothing due today or overdue.", homeOpen: "Open My Tasks",
 } as const;
 
 // ------------------------------------------------------------------ part p5 (BR-9): the Tasks panel on a record and Add a task

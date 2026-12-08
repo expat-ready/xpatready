@@ -25,6 +25,9 @@ export function todays(items: FeedItem[], zone: string, today: string): FeedItem
 /** BR-3: a booking that ended before `now` stays, marked "Ended" (words, never colour alone). */
 export const ended = (b: FeedItem, now: number) => Date.parse(b.endsAt) <= now;
 
+/** BR-6 (review I2): "Attendance to record" where the feed says the viewer owes the answer (`attendanceDue`), else null. */
+export const noteOf = (b: FeedItem): string | null => (b.attendanceDue ? TODAY_COPY.attendance : null);
+
 /** BR-5: "09:30–10:00" in the office zone. */
 export const timeWords = (b: FeedItem, zone: string) => `${hhmm(b.startsAt, zone)}–${hhmm(b.endsAt, zone)}`;
 /** BR-5: "Amara Okafor · Free consultation · Video call" (the Calendar's "No name" for a booking with no person yet). */

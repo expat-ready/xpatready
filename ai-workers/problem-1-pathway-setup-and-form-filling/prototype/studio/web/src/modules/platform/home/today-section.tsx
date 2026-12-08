@@ -1,8 +1,8 @@
 // PL-18 HOME-TODAY (concept screens/pl-18-home-today r2, Lead 60 on 8 Dec): Home's "Bookings today", between "Needs you"
 // and "My Tasks" (Q3). My bookings as host (`view=mine`, no key, AG-4-67 rule 2) on today's office date, from the
 // Calendar's own feed; the rules are today-bookings.ts's. Always drawn (Q2): an honest "No bookings today." when there are
-// none. A held firm (402) draws nothing, as My Tasks. "Open the calendar" only for a person with the Bookings menu (the
-// list key; without it the Calendar has nothing to show them). Hooks for the check: data-home-bookings / -item / -count / -empty.
+// none. A held firm (402) draws nothing, as My Tasks. Every row opens its booking (a host always opens their own by its
+// link, AG-4-67 rule 2; review I1); "Open the calendar" only for a person with the Bookings menu (the list key). Hooks for the check: data-home-bookings / -item / -count / -empty.
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Notice } from "@/components/ui/controls";
@@ -11,7 +11,7 @@ import { Feed, LIST_KEY } from "@/modules/front-office/booking/calendar/contract
 import { staffApi } from "../session";
 import { isHoldError, noRetryOnHold, useHoldSeen } from "../trial-banner";
 import { zoneName } from "./contract";
-import { bookingLink, calendarLink, ended, feedWindow, rowWords, timeWords, TODAY_COPY as C, TODAY_SHOWN, todayOf, todays } from "./today-bookings";
+import { bookingLink, calendarLink, ended, noteOf, feedWindow, rowWords, timeWords, TODAY_COPY as C, TODAY_SHOWN, todayOf, todays } from "./today-bookings";
 
 export function TodayBookingsSection({ keys }: { keys: readonly string[] }) {
   // The browser's date picks the window (a day either side); the office's date then picks the rows (M5).
@@ -39,8 +39,8 @@ export function TodayBookingsSection({ keys }: { keys: readonly string[] }) {
                     <li key={b.id} data-home-booking={b.id} className="flex flex-col gap-0.5 border-t border-border py-2 first:border-t-0 sm:flex-row sm:items-baseline sm:gap-3">
                       <span className={past ? "whitespace-nowrap text-sm text-text-muted tabular-nums" : "whitespace-nowrap text-sm font-medium tabular-nums"}>{timeWords(b, zone)}{past ? ` · ${C.ended}` : ""}</span>
                       <span className="min-w-0 [overflow-wrap:anywhere]">
-                        {lists ? <Link to={bookingLink(b, today)} className="text-text-link underline-offset-2 hover:underline" data-home-booking-open>{rowWords(b)}</Link> : <span>{rowWords(b)}</span>}
-                        {b.attendanceDue ? <span className="ml-2 text-sm font-medium text-text" data-home-booking-attendance>{C.attendance}</span> : null}
+                        <Link to={bookingLink(b, today)} className="text-text-link underline-offset-2 hover:underline" data-home-booking-open>{rowWords(b)}</Link>
+                        {noteOf(b) ? <span className="ml-2 text-sm font-medium text-text" data-home-booking-attendance>{noteOf(b)}</span> : null}
                       </span>
                     </li>);
                 })}

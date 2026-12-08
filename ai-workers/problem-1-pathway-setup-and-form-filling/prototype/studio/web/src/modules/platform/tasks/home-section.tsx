@@ -21,7 +21,7 @@ export function MyTasksSection({ keys }: { keys: readonly string[] }) {
   return (
     <section aria-labelledby="home-tasks-h" className="rounded-xl border border-border bg-surface-raised p-4" data-home-tasks>
       <h2 id="home-tasks-h" className="text-base font-semibold">{COPY.homeHeading}</h2>
-      {!d.total ? <p className="mt-2 text-sm text-text" data-home-tasks-empty>{COPY.homeEmpty} <Link to="/tasks" className="text-text-link underline">{COPY.seeAll}</Link></p> : <>
+      {!d.total ? <p className="mt-2 text-sm text-text" data-home-tasks-empty>{COPY.homeEmpty} <Link to="/tasks" className="text-text-link underline">{COPY.homeOpen}</Link></p> : <>
       <p className="mt-0.5 text-sm text-text-muted"><span data-home-tasks-count>{homeCount(d.total)}</span> · <Link to="/tasks?due=today" className="text-text-link underline" data-home-tasks-all>{COPY.seeAll}</Link></p>
       <ul className="mt-2" aria-label="Tasks due today or overdue">
         {tasks.map((t) => (

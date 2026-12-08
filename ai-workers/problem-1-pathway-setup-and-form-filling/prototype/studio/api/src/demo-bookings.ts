@@ -74,14 +74,18 @@ export async function seedDemoBookings(db: PrismaClient, firmId: string, svc: { 
       const lead = receipt?.leadId ? await db.foLead.findFirst({ where: firmScope(firmId, { id: receipt.leadId }), select: { personId: true } }) : null;
       const startsAt = startToday(now, b.minutesFromNow, zone);
       if (!lead || !startsAt || bookedToday.has(lead.personId)) { out.skipped++; continue; }
-      await svc.booking.staffCreate(ctx, { typeId: type.id, personId: lead.personId, mode: b.mode, startsAt: startsAt.toISOString(), timeZone: zone, hostStaffId: ctx.staffId, bookAnyway: true, acceptedWarnings: ACCEPTED });
+      // Review N2: a refused booking (an overlap, a busy calendar) is logged and skipped; the rest are still written.
+      try { await svc.booking.staffCreate(ctx, { typeId: type.id, personId: lead.personId, mode: b.mode, startsAt: startsAt.toISOString(), timeZone: zone, hostStaffId: ctx.staffId, bookAnyway: true, acceptedWarnings: ACCEPTED }); }
+      catch (e) { logPort.error("demo_booking_refused", e, { at: "PL-18 seed" }); out.skipped++; continue; }
       bookedToday.add(lead.personId); out.bookings++;
     }
 
     for (const t of file.tasks) {
       if (await db.platTask.findFirst({ where: firmScope(firmId, { requestKey: t.requestKey }), select: { id: true } })) { out.skipped++; continue; }
-      await svc.tasks.create(ctx, { host: { type: "firm" }, title: t.title, priority: t.priority, assigneeStaffId: ctx.staffId,
-        due: { date: addDays(today, t.dueInDays), ...(t.time ? { time: t.time } : {}), zone } }, t.requestKey);
+      try {
+        await svc.tasks.create(ctx, { host: { type: "firm" }, title: t.title, priority: t.priority, assigneeStaffId: ctx.staffId,
+          due: { date: addDays(today, t.dueInDays), ...(t.time ? { time: t.time } : {}), zone } }, t.requestKey);
+      } catch (e) { logPort.error("demo_task_refused", e, { at: "PL-18 seed" }); out.skipped++; continue; }
       out.tasks++;
     }
     return out;
