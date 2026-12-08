@@ -24,6 +24,7 @@ import { gatedFiles } from "../platform/files/scan/gate.ts";
 import { Messages } from "../platform/messages/send/messages.ts";
 import { withMailbox } from "../platform/messages/channels/mailbox/adapter.ts";
 import { MailboxReplies } from "../platform/messages/channels/mailbox/reply.ts";
+import { MailMatchRegistry } from "../../../ports/mail-match.ts";
 import { MailboxReplyController } from "../platform/messages/channels/mailbox/routes.ts";
 import { auditEvent } from "../platform/audit/audit-event.ts";
 import { PlatformConfigService } from "../platform/config/service.ts";
@@ -48,7 +49,9 @@ export default {
       const gmail = gmailFor(cfg);
       return new Messages({ db, consent: consentStore, files: gatedFiles(db, files), jobs, alerts: currentAlerts, channels: appChannels(withMailbox(email, { port: () => gmail, box: () => cfg.secretBox() })), log: (l) => console.warn(l) });
     }, inject: [Db, PlatformJobs, PlatformConfigService] },
-    { provide: MailboxReplies, useFactory: (db: Db, messages: Messages) => new MailboxReplies({ db, messages, audit: auditEvent }), inject: [Db, MESSAGE_PORT] },
+    // PF-19mi-2b: the reply asks each record's module whether the person may see it, through the one MailMatchRegistry
+    // (features/platform-mailbox.ts; a record kind no module answers for is seen by no one).
+    { provide: MailboxReplies, useFactory: (db: Db, messages: Messages, match: MailMatchRegistry) => new MailboxReplies({ db, messages, audit: auditEvent, match }), inject: [Db, MESSAGE_PORT, MailMatchRegistry] },
     { provide: MESSAGES_MAIL, useFactory: (db: Db, messages: Messages) => new MessagesMail({ db, messages, files: gatedFiles(db, files), log: (l) => console.warn(l) }), inject: [Db, MESSAGE_PORT] },
     { provide: PlatformInbox, useFactory: (db: Db) => new PlatformInbox(db, gatedFiles(db, files), undefined, { tokens, publicBase }), inject: [Db] },
     { provide: Unsubscribe, useFactory: (db: Db) => new Unsubscribe({ db, consent: consentStore, tokens }), inject: [Db] },
