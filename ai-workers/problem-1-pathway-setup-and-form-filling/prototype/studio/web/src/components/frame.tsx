@@ -89,8 +89,8 @@ function WhereLine({ area, where, staff }: { area: Area; where: Where; staff: bo
 
 /** The frame: header (brand, the area's name, the area's controls), an optional band under it, an optional menu column,
  *  and the main column that starts with the "where am I" line. */
-export function Frame({ area, title, subtitle, home, badge, controls, band, menu, staff = false, workspace = false, children }: {
-  area: Area; title: string; subtitle?: string; home?: string; badge?: React.ReactNode; controls?: React.ReactNode; band?: React.ReactNode; menu?: React.ReactNode; staff?: boolean;
+export function Frame({ area, title, logo, subtitle, home, badge, controls, band, menu, staff = false, workspace = false, children }: {
+  area: Area; title: string; /** IR-3: the firm's logo beside its name (a link on this address; hidden if it does not load). */ logo?: string | null; subtitle?: string; home?: string; badge?: React.ReactNode; controls?: React.ReactNode; band?: React.ReactNode; menu?: React.ReactNode; staff?: boolean;
   /** PF-31 (EXPERIENCE §2.13): a staff area's pages open in workspace tabs; the strip sits under the header and the menu's links open or focus a tab. */
   workspace?: boolean; children: React.ReactNode;
 }) {
@@ -123,7 +123,9 @@ export function Frame({ area, title, subtitle, home, badge, controls, band, menu
         {/* Team BrandLogo convention: the "-dark" artwork is brand blue for light surfaces; the plain one is white. */}
         {home ? <Link to={home} className="flex shrink-0 items-center gap-3" aria-label={`${title} home`}>{brand}</Link> : <span className="flex shrink-0 items-center">{brand}</span>}
         <span className="hidden h-6 w-px bg-border sm:block" />
-        <div className="hidden min-w-0 shrink-0 leading-tight sm:block"><p className="truncate text-sm font-semibold" data-area-name>{title}</p>{subtitle ? <p className="text-[11px] text-text-muted">{subtitle}</p> : null}</div>
+        {logo ? <FirmLogo key={logo} src={logo} /> : null}
+        {/* IR-3: a firm's name can be long; below 1280 px it gives way (cut, whole in its tip) so Find and its placeholder stay whole (PF-30s F12). */}
+        <div className="hidden min-w-0 max-w-28 shrink-0 leading-tight sm:block xl:max-w-xs"><p className="truncate text-sm font-semibold" title={title} data-area-name>{title}</p>{subtitle ? <p className="text-[11px] text-text-muted">{subtitle}</p> : null}</div>
         {badge}
         <div className="ml-auto flex min-w-0 items-center gap-2">{controls}</div>
       </header>
@@ -141,6 +143,12 @@ export function Frame({ area, title, subtitle, home, badge, controls, band, menu
       <Toaster />
     </div>
   );
+}
+
+/** IR-3: the firm's logo in the header, decorative (the firm's name is written beside it); gone if the image does not load. */
+function FirmLogo({ src }: { src: string }) {
+  const [failed, setFailed] = React.useState(false);
+  return failed ? null : <img src={src} alt="" className="hidden h-7 max-w-24 shrink-0 object-contain sm:block" onError={() => setFailed(true)} data-firm-logo />;
 }
 
 /** One toast stack for every screen (was one in each shell). */

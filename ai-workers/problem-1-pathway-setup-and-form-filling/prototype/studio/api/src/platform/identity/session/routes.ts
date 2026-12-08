@@ -1,6 +1,6 @@
 // PF-4b routes: the session (platform guard; each declares its access, keys.ts) and the public invitation door (open
 // on core.ts's read guard; a 256-bit token is the only key; never cached, never sent on as a referrer).
-import { Body, Controller, Get, Header, HttpCode, Inject, Optional, Param, Post, Req, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Optional, Param, Post, Req, Res } from "@nestjs/common";
 import { z } from "zod";
 import { OpenRead } from "../../../core.ts";
 import { ConfigRefused, platformConfig, type PlatformEdge } from "../../config/settings.ts";
@@ -90,6 +90,11 @@ export class PlatformPasskeyController {
   addStart(@Req() r: R & Rq) { return this.door.addStart(staffOf(r), bearerOf(r)); }
   @Post("me/passkeys") @HttpCode(201) @Header("Cache-Control", "no-store") @AnyStaff("a person adds a passkey to their own account (step-up inside)")
   add(@Body() b: unknown, @Req() r: R & Rq) { return this.door.add(staffOf(r), bearerOf(r), b); }
+  /** PF-4bp part 4 (PR 1): the person's own passkeys (BR-4 runs first), and removing one (step-up inside, BR-3). */
+  @Get("me/passkeys") @Header("Cache-Control", "no-store") @AnyStaff("a person lists their own passkeys")
+  list(@Req() r: R & Rq) { return this.door.list(staffOf(r), bearerOf(r)); }
+  @Delete("me/passkeys/:id") @HttpCode(204) @Header("Cache-Control", "no-store") @AnyStaff("a person removes one of their own passkeys (step-up inside)")
+  async remove(@Req() r: R & Rq, @Param("id") id: string) { await this.door.remove(staffOf(r), bearerOf(r), id); }
 }
 /** The request's own bearer token (Cognito registers a passkey with the person's access token, concept F1). */
 const bearerOf = (r: Rq) => { const h = r.headers?.authorization, v = Array.isArray(h) ? h[0] : h; return /^Bearer\s+(\S+)$/i.exec(v ?? "")?.[1] ?? ""; };
