@@ -82,8 +82,9 @@ export class ReviewQueueService {
     const items = found.filter((i) => filter === "all" || i.state === filter).sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.at.localeCompare(b.at));
     // UX-A part 2: combinations whose release is blocked, whoever fixes it (none under ?form=: those rows belong to no form).
     const blocked = code ? 0 : all.filter((i) => i.kind === "setup" && i.id.endsWith(":blocked")).length;
-    // Review M3: combinations whose only red "to fix" is "Nothing to release yet" are counted for the empty state.
-    const notSetUp = code ? 0 : (await this.programs.setupStates()).filter((s) => s.blockers.n === 1 && s.blockers.empty).length;
+    // Review M3: combinations with nothing to release yet and nothing else to fix are counted for the empty state (PL-19:
+    // "Nothing to release yet" is not in blockers.n, the one count).
+    const notSetUp = code ? 0 : (await this.programs.setupStates()).filter((s) => s.blockers.n === 0 && s.blockers.empty).length;
     return { items, counts, kinds, blocked, notSetUp };
   }
 

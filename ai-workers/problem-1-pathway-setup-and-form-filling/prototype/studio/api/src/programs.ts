@@ -278,7 +278,7 @@ export class Programs {
       };
       // PL-19 (UX-6): the one count of what blocks release (counts.blocking) holds a missing form or document line too, as
       // the Release page does. "Nothing to release yet" is not counted (F8, UX-A1 review m2: it is the Forms step's work,
-      // "no rule or check problems" on an empty draft); To review keeps it in `blockers` for its own empty state (review M3).
+      // "no rule or check problems" on an empty draft); To review reads it as `blockers.empty` for its own empty state (review M3).
       const empty = emptyProblem(snapshot), noFormLine = releaseLineProblems(snapshot);
       input.releaseHolds = noFormLine;
       const checklist = setupChecklistOf(input, `${c.id}|${key}`);
@@ -295,7 +295,9 @@ export class Programs {
       const unmappedHolds = holding.filter((x) => waitsForMap(x)).map((x) => x.item);
       const firstHold = noFormLine.length ? noFormLine[0].message : errors.length ? firstError : unmappedHolds.length ? `No form fields mapped yet for ${unmappedHolds.join(", ")}: map ${unmappedHolds.length === 1 ? "its" : "their"} form fields (Draft setup), or remove ${unmappedHolds.length === 1 ? "it" : "them"} from this combination.` : null;
       // UX-A part 2: what blocks the release, with "nothing to release yet" when the draft is empty (To review reads it).
-      const blocking = [...errors, ...empty, ...noFormLine]; // checklist.counts.blocking is its length less `empty` (PL-19)
+      // PL-19 (UX-6): To review's "n problems to fix" is the one count (checklist.counts.blocking); "Nothing to release
+      // yet" is not in it (F8), and `empty` says it apart for To review's own empty state (review M3).
+      const blocking = [...errors, ...noFormLine];
       const said = (p: { item: string; message: string }) => `${p.item ? `${p.item}: ` : ""}${p.message.split(":")[0]}`;
       rows.push({ pathway, changes, errors: errors.length, firstError, holds: holding.length, firstHold, hasContent, docNames, blockers: { n: blocking.length, first: blocking[0] ? said(blocking[0]) : null, empty: empty.length > 0 },
         setup: checklist,

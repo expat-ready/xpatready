@@ -139,11 +139,13 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   step("X1 follow-up (review m2): after Retry, focus is on the strip, not lost to the page", await p.evaluate(() => document.activeElement?.hasAttribute("data-setup-strip")));
   await p.unroute(/\/api\/combinations\/[^/]+\/summary/);
 
-  // Review m1: the header's "See it on …" link and the strip's Retry draw a focus ring when tabbed to.
-  await actAs("user-A"); await openOverview(sv.combinationId);
+  // Review m1: the header's "See it on …" link and the strip's Retry draw a focus ring when tabbed to (PL-19: on Super visa
+  // the link is the immigration expert's, who waits for the author).
+  await actAs("user-C"); await openOverview(sv.combinationId);
   const see = header().getByRole("link", { name: /See it on/ });
   await see.focus(); await p.keyboard.press("Shift+Tab"); await p.keyboard.press("Tab"); await p.waitForTimeout(250);
   step("C11.10 QA-119 (review m1): the header's 'See it on Forms' link shows a focus ring", await see.evaluate((e) => e === document.activeElement && /\dpx/.test(getComputedStyle(e).boxShadow) && getComputedStyle(e).boxShadow !== "none"));
+  await actAs("user-A");
   // Review m3: the header's Find forms runs the finder (focus on its one button), as the Programs list's step does.
   const hw = combos.find((r) => r.label === "High-wage position");
   await stepsBeforeForms((pth, init = {}) => api(pth, "user-A", init), hw.combinationId);
