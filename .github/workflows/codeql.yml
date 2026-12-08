@@ -1,0 +1,49 @@
+name: CodeQL
+# PIPE-CODEQL-RECORDS (Lead 72, 8 Dec; founder "Yes, tonight" via desk 12, 21:0x IST): the repository's CodeQL, moved from
+# GitHub's default setup (which runs on every pull request and cannot be path-filtered) to this file, so a records-only
+# pull request (product/ notes and pictures, never product/tools/) starts no CodeQL jobs. GitHub shows 180/180 Linux jobs
+# in use; default setup took 3 jobs on every push of every PR. Pipeline PRs keep it: the actions analysis is their
+# security check. Same three languages as the default setup. Needs: default setup switched off when this merges
+# (Settings > Code security > CodeQL analysis), or the uploads are refused. Undo: delete this file, switch default back on.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - "**"
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/product/**/*.md"
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/product/**/*.png"
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/product/**/*.jpg"
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/product/**/*.jpeg"
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/product/**/*.gif"
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/product/**/*.webp"
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/product/**/*.svg"
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/product/**/*.txt"
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/product/**/*.html"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/**"
+  schedule:
+    - cron: "23 21 * * 0"   # weekly, Monday 02:53 IST
+permissions: { contents: read }
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: "/language:${{ matrix.language }}"
