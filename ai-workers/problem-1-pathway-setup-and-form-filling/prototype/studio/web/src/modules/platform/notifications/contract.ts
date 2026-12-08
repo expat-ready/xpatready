@@ -40,6 +40,7 @@ const WHAT: Record<string, string> = {
   "files-scanner-down": "New files are waiting: the virus check is not answering",   // PF-F3 part 5 (SA-8-36): the scanner has not answered for 10 minutes; the firm's files wait, none is served
   "mailbox-failed": "A connected mailbox stopped working: check it in Connections",   // PF-19mc (R1.52, AG-16-16): a mailbox check found its access refused; it is not connected until it is reconnected
   "calendar-disconnected": "Your calendar needs reconnecting",   // FO-3s4 (R1.43, AG-4-43): my own calendar connection was refused; the row opens My account → Calendar
+  "lead-replied": "A lead or prospect you own emailed",   // PF-19mi part 3 (R1.52, AG-10-11, AG-10-69 rule 9): an email was filed by rule to my lead or prospect in a mailbox not my own; the record is the row's label
 };
 /** What happened, from the kind; a kind this screen does not know yet reads "Something needs you" (never a blank row). */
 export const whatOf = (kind: string) => WHAT[kind] ?? "Something needs you";
