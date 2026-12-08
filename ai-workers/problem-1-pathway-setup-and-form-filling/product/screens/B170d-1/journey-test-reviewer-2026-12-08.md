@@ -53,3 +53,26 @@ The route only reads. It writes a temporary file in a 0700 temp folder and remov
 
 ## Could not test
 A real screen reader; Safari and Firefox; an intended user's unaided walk (D17 and D20 stay with the founder); the switch-off state live.
+
+## Round 2 (head 7c9169eb4b, 8 Dec 2026, diff only)
+I walked these as the case officer on :4471, case 58f648a1…, by keyboard, at 1440 and 512 px. Scripts and screenshots are in `/tmp/claude-0/s/504950123331/scratchpad/r2/`.
+* **Main path:** Tab to Next once, then Enter ×5. The focus stayed on Next each time. "Drawing page N…" showed while page N+1 loaded, with page N still visible. On page 5, Enter did nothing and the button's name said "this is the last page". Shift+Tab, Enter on Previous went to page 4 and kept the focus.
+* **Reading the page:** Tab reaches the page box, with a visible ring. PageDown takes it to its foot. At 512 px the arrow keys scroll it both ways, and the page has no sideways scroll. No console or page error.
+* **Refused form:** IMM 5476 shows a plain first sentence, then the engine's reason once. IMM 5645 and IRM 0002 are refused as NOT_DRAWN, never drawn near-blank.
+* **Busy (error):** with 8 page requests running, Enter on Next drops the page, the bar and the focus (to `<body>`). The panel says "Try again in a moment", but Close is the only control left (review round 2, finding 8).
+* **Break:** 10 requests at once gave at most 2 engine processes and 2 answers of 503 that said why. 6 aborted requests left 0 processes and 0 temporary folders.
+
+| Criterion | R1 | R2 | Evidence |
+|---|---|---|---|
+| Task completed | 1 | 1 | Pages read by keyboard alone |
+| Next step obvious | 1 | 1 | Refusal says "Download the copy to read it in Adobe" |
+| Plain words | ½ | 1 | Plain first sentence; engine's words labelled and smaller |
+| Feedback and state | 1 | 1 | Kept page plus "Drawing page N…"; live page count |
+| Correct data | 1 | 1 | Unchanged; copy SHA check in the builder's run |
+| Error recovery | 1 | ½ | Busy on Next: page lost, no "Try again" (finding 8) |
+| Accessibility and screen sizes | 0 | ½ | Main path keyboard-complete; busy path loses focus (8); an end button looks live (Nit 9) |
+| Speed | ½ | ½ | About 2 s a page, unchanged |
+| Visual quality | 1 | 1 | Focus ring; form's own buttons washed out |
+| Trust and sources | 1 | 1 | As round 1 |
+
+**Round 2 score: 8.5/10, no 0 (a pass on the score).** The review's verdict still blocks on three open Important findings (6, 7 and 8). To raise the score: keep the page and add "Try again" on a failed page (recovery, accessibility), then grey the buttons at an end.

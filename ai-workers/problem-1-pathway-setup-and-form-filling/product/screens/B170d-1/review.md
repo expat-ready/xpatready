@@ -43,3 +43,56 @@ BIC-01 to BIC-10: N/A (no facts asked or edited) · BIC-11 one primary action: M
 A real screen reader. Safari and Firefox tab order into a sandboxed frame. An intended user's unaided walk (D17, D20: the founder's). I did not rerun the 10-minute browser check, to avoid load on the shared copy. My walks cover the same states.
 
 Reviewer: Changes f26d762f1d9de9a5eab620731b1ea66b07253958
+
+---
+
+# Round 2 (diff only: `f26d762f1d..7c9169eb4b`)
+
+Reviewer: the round-1 reviewer, in a fresh Opus context. I read only `git diff f26d762f1d9de9a5eab620731b1ea66b07253958..7c9169eb4b604e5375efc508aaa3906a76ce99da` and the code it calls (P-277 "round 2 is diff only"). Evidence: the diff; the running copy at :4471 (switch on, head 7c9169eb4b), with my own Playwright walks as the case officer (`user-O`) on case 58f648a1… at 1440 and 512 px wide; live bursts and aborted requests with `curl`, with the engine processes counted by `pgrep`; and a direct engine run on IMM 5257 (normal and with a simulated "validated" flag). I did not rerun the 10-minute check: the builder ran it 45/0 twice on this copy. Screenshots are in my scratchpad, `/tmp/claude-0/s/504950123331/scratchpad/r2/` (`1440-box-focused.png`, `bar-p5.png`, `busy.png`). Journey score: **8.5/10** (journey report, "Round 2" section).
+
+**3 Important, 2 Nit, 0 Pre-existing**
+
+## Round 1 items: each checked
+* **Round-1 Important 1 = breaker Major 3, focus lost on Next/Previous: fixed, and the fix removes the cause.** `form-view.tsx:44` keeps the shown page (`keepPreviousData`). `form-view.tsx:60-61`: the buttons are never `disabled`; they use `aria-disabled` and `go()` (`:49`) ignores a press at an end or while loading.
+  * Live, by keyboard: I tabbed to Next once and pressed Enter five times. After every press the focus was on Next, both straight away and once the page had drawn. Each name named the page it goes to. On page 5 the name was "Next page (this is the last page)", and Enter did nothing. Shift+Tab, Enter on Previous went to page 4 and kept the focus.
+  * The test at `check_b170d1…:191-205` no longer calls `focus()` before each Enter, so it would fail without the change.
+* **Round-1 Important 2, the drawn page not reachable by keyboard: fixed.** `form-view.tsx:74-75`: the scroll box has `role="region"`, a label and `tabIndex=0`, and the frame is the page's own size (`px()`).
+  * Live: Tab after Close reaches the box, and the focus ring shows (`1440-box-focused.png`). PageDown moved it from `scrollTop` 0 to 383, its foot.
+  * At 512 × 400 px (about 1024 at 200 % zoom), the arrow keys scroll it both ways (`scrollLeft` 80, `scrollTop` 40), and the page has no sideways scroll.
+  * The frame is 817 × 1056 px and its document is 817 × 1056, so nothing is cut inside it.
+  * Test: `check_b170d1…:176-185`.
+* **Breaker Blocker 1, IMM 5645 and IRM 0002 drawn near-blank: fixed.** `run-engine.mjs:81-83` refuses a form if any page holds a placeholder item. Page items are a flat list in the engine's schema (`packages/xfa-engine/src/layout/render-tree.ts:159`), so no placeholder is missed.
+  * Live: the breaker's two copies (`b0fbe956…`, `ede2212e…`) now answer `not_available NOT_DRAWN` with `layout="lr-tb"`, and IMM 5257 still draws 5 pages.
+  * Test: `check_b170d1…:113-114`.
+* **Breaker Major 2, engine processes without limit, and a closed request kept its process: fixed. I measured it.**
+  * The slot rules (`form-view.ts:27-42`) are correct: a freed slot passes to the next request in line without changing `running`, so the count never goes over 2. A request that is refused because the line is full takes no slot. A waiting request that is aborted leaves the line and never held a slot. An abort that lands after `go()` was called still gets the slot: `runChild` then sees `signal.aborted` at once and answers ABORTED (`index.ts:178`), and `finally` frees the slot. `free` can run only once.
+  * Live: 10 requests at once gave at most **2** engine processes (sampled every 100 ms), 8 answers of 200 at about 2, 4, 6 and 8 s, and 2 answers of 503 that said why.
+  * Live: 6 requests aborted at 0.4 s left **0** processes and 0 `xr-view-*` folders 0.3 s later, and a page drew straight afterwards.
+  * One path does not return its slot (finding 6 below), and the abort half has no test (finding 7).
+* **Round-1 Nit 3 (refusal wording), Nit 4 (button names at an end), Nit 5 (read-only note above a refusal): fixed.** Seen live: the plain first sentence, then "Why, in the engine's own words: Unsupported XFA feature: …" said once. No read-only note shows on the refused panel. **Breaker minor 4 (the form's own buttons):** the wash-out rule matches the two `data-widget="button"` boxes on IMM 5257 page 1.
+* **Synchronous focus return (`forms.tsx:252`): correct.** The focus moves to "View form" before the panel unmounts. Live: 50 ms after Close, `activeElement` is "View the copy of …". The test now waits for it (`check_b170d1…:208`).
+
+## Findings (new, all inside the diff)
+6. **Important: a slot is lost if the temporary folder cannot be made.** Bug class: resource leak on an error path. `api/src/form-view.ts:73`: `mkdtempSync` runs after `slot()` has handed out a slot but before the `try` whose `finally` calls `free()` (`:74-78`). If it throws (disk full, too many open files, permissions), the slot is never given back. After two such failures `running` stays at 2 for good: every later view waits in line and then gets 503 "busy" until the server restarts. Fix (root cause): move `mkdtempSync` inside the `try` (with `dir` possibly undefined in `finally`), or wrap everything after `slot()` in one `try { … } finally { free(); }`. Add a test that makes the step after the slot throw and then shows a page still draws.
+7. **Important: "a request that goes away leaves the line, or its engine process is stopped" is claimed but not tested.** Bug class: a claim the tests do not prove (REVIEW.md §1). The PR's round-1 answer to breaker Major 2 claims it. The only new concurrency test is the burst (`check_b170d1…:116-121`): 12 complete requests, none aborted. The abort code at `form-view.ts:70-72` and `index.ts:177-184` could be deleted and every check would still pass. It works today (I measured it above), so this is about proof, not behaviour. Fix: in the check, start 3 or more requests and abort them with `AbortController` (one drawing, one waiting). Assert that within about 1 s no `run-engine.mjs` child is left and no `xr-view-*` folder remains, and that a following request draws at once (so it did not queue behind dead ones). A pure test of `slot()` (exported) for "an aborted waiter leaves the line" would cover finding 6 as well.
+8. **Important: on "busy", Next loses the page, the paging bar and the keyboard focus, with no way to try again.** Bug class: focus loss and dead end on an error state (BIC-20 keyboard-complete; the same class as round-1 Important 1, on the new 503 path). `web/src/runtime/form-view.tsx:44,46,67`. When the page request fails, React Query drops the kept page: `keepPreviousData` covers only the pending state, so `d` is undefined and `pages` is null. The bar's Previous and Next unmount, the page and "Page N of M" go, and the Notice reads "View form is busy: … Try again in a moment." The only control left is Close, and reopening starts again at page 1.
+   * Reproduced live: with 8 page requests running, the focus was on Next on page 1, and Enter gave `data-view-state="error"`, focus on `<body>`, buttons in the panel `["Close"]` (`busy.png`).
+   * The 503 is new in this diff. It comes whenever more than 8 pages are asked for across the server, so on a shared demo it can come from someone else's use.
+   * Fix: on an error while paging, keep the last drawn page and the bar. Show the error as a Notice above the page, with a "Try again" button (`q.refetch()`) and the focus kept on the button pressed. Or retry a 503 a few times with a short wait (`retry: (n, e) => e.status === 503 && n < 3`, `retryDelay` 1 to 2 s) before showing it. Add a browser check: fill the slots and the line from the test, press Next, and assert the focus is still in the bar and a way to try again exists.
+9. **Nit: at an end, Previous or Next looks live.** Bug class: state not shown visually. `form-view.tsx:60-61` uses `variant="secondary"`, and only the `default` variant greys an `aria-disabled` button (`components/ui/controls.tsx:21` against `:24`). On page 5, Next looks exactly like an enabled button (`bar-p5.png`). "Page 5 of 5" beside it softens this. Fix: add the same `aria-disabled:` grey classes to the secondary variant, or to these two buttons.
+10. **Nit: a request closed while the copy is read still draws.** Bug class: listener registered too late. `form-view.ts:68-70`: `res.on("close")` is added after `await this.f.file(…)`. If the client leaves during that await, the close event has already fired, so the request takes a slot and runs a full 2-s draw for nobody. It wastes work but leaks nothing. Fix: make the `AbortController` and add the listener before the first `await`.
+
+## Questions (left-out work, P-582)
+* **Barcodes and the placeholder refusal.** The engine draws a *shown* barcode as a placeholder (`packages/xfa-engine/src/layout/graphics/box-graphics.ts:40`, reason `barcode`). Its own test says a Validate that passes shows 5 of them on IMM 5257 and IMM 1295 (`src/__tests__/corpus/graphics.test.ts:198`). The new rule (`run-engine.mjs:81`) would then refuse the whole form with "(barcode)", whereas the panel's note says "Adobe draws the barcodes". I could not make it happen: the forms have no `restoreState="auto"`, and a copy with the validated flag and barcode text written (`tools/simulate_validate.py … Yes x barcodes`) still loads with `Barcodes` hidden (0 placeholders). A real Adobe-validated file is not on this machine. Recommendation: when the Mac's Adobe-validated copy is checked (B170d), confirm that View still draws it; or leave `reason === 'barcode'` out of the rule. This is not a finding because it is not shown to happen.
+* Breaker minor 6 (a full engine run per page, no cache): the builder's answer (about 2 s, within B170d's 3-s aim) is reasonable. The Lead decides on a cache row.
+
+## D1–D20 and BIC changes since round 1
+D1 requirement fit: Met · D10 language: Met · D13 accessibility: Partly (main path met; busy path, finding 8) · D16 testability: Partly (finding 7) · BIC-20 keyboard-complete: Met on the main path, Not met on the busy path (8). Everything else is as in round 1.
+
+## Verdict
+Round 2 is the last round (REVIEW.md §6). Three Important findings are open (6, 7 and 8), so this is a Block; the tech lead decides. Each has a small, clear fix. Fix list:
+1. Move `mkdtempSync` inside the `try` that frees the slot (6).
+2. Add a check that aborted requests leave no engine process or folder and free their slots (7).
+3. Keep the page and the bar on a failed page request, with a way to try again and the focus kept, plus a browser check (8).
+
+Reviewer: Block 7c9169eb4b604e5375efc508aaa3906a76ce99da
