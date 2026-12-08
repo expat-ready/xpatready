@@ -32,20 +32,29 @@ function ReplyBox({ t, queryKey, maySend }: { t: EmailThread; queryKey: unknown[
   const qc = useQueryClient();
   const [writing, setWriting] = React.useState(false), [text, setText] = React.useState(""), [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null), [done, setDone] = React.useState<{ tone: "ok" | "warn"; text: string } | null>(null);
-  // One key and one email per reply until the server has answered it (break M1): a retry after a lost answer, or after
-  // the thread re-reads with a newer message, posts the same email with the same key, so the server sends it once.
+  // One key and one email per reply, fixed at its first Send and kept until the server has answered it (break M1): a
+  // retry after a lost answer, or after the thread re-reads with a newer message, posts the same email with the same key,
+  // so the server sends it once. Fixed at Send, not at Reply, so a draft reopened after a newer email answers that one
+  // (review 2, nit 7).
   const key = React.useRef(""), target = React.useRef(""), replyButton = React.useRef<HTMLButtonElement>(null), box = React.useRef<HTMLTextAreaElement>(null);
   const blocked = replyBlocked(t, maySend), why = `email-reply-why-${t.key}`, last = t.messages.at(-1)!;
-  React.useEffect(() => { if (writing) box.current?.focus(); }, [writing]);
-  // A draft closed by Escape or Cancel is kept for the next Reply (review nit 3), with its key and email.
-  const start = () => { if (!key.current) { key.current = crypto.randomUUID(); target.current = last.id; } setError(null); setDone(null); setWriting(true); };
-  const stop = () => { setWriting(false); setError(null); requestAnimationFrame(() => replyButton.current?.focus()); };
+  // Focus moves once the change is on screen: into the box when the form opens, back to Reply when it closes (a frame
+  // callback could run before React had put Reply back, leaving focus on the page).
+  const backToReply = React.useRef(false);
+  React.useEffect(() => {
+    if (writing) box.current?.focus();
+    else if (backToReply.current) { backToReply.current = false; replyButton.current?.focus(); }
+  }, [writing]);
+  // A draft closed by Escape or Cancel is kept for the next Reply (review nit 3).
+  const start = () => { setError(null); setDone(null); setWriting(true); };
+  const stop = () => { backToReply.current = true; setWriting(false); setError(null); };
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
     // Invisible characters alone are nothing to send (break m4); past the server's limit is said, never cut (m5).
     if (!text.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim()) { setError(WORDS.replyEmpty); box.current?.focus(); return; }
     if (text.length > MAX_TEXT) { setError(WORDS.replyTooLong); box.current?.focus(); return; }
+    if (!key.current) { key.current = crypto.randomUUID(); target.current = last.id; }
     setBusy(true); setError(null);
     try {
       const a = ReplyAnswer.parse(await staffApi(`/platform/emails/${encodeURIComponent(target.current)}/reply`, { method: "POST", json: { text, idempotencyKey: key.current } }));
@@ -54,8 +63,11 @@ function ReplyBox({ t, queryKey, maySend }: { t: EmailThread; queryKey: unknown[
         : a.state === "FAILED" || a.state === "BOUNCED" ? { tone: "warn", text: WORDS.replyFailed }
         : a.state === "SENT" || a.state === "DELIVERED" ? { tone: "ok", text: WORDS.replySent(t.via, a.to, a.cc) }
         : { tone: "ok", text: WORDS.replyQueued(t.via, a.to, a.cc) });
-      key.current = ""; target.current = ""; setWriting(false); setText("");
-      requestAnimationFrame(() => replyButton.current?.focus());
+      // Answered: the next Send is a new reply. Only one that is on its way or sent empties the box; a stopped or failed
+      // one keeps the words, so replying again does not mean typing it again (review 2, nit 6).
+      key.current = ""; target.current = "";
+      const gone = a.state === "QUEUED" || a.state === "SENT" || a.state === "DELIVERED";
+      backToReply.current = true; setWriting(false); if (gone) setText("");
       await qc.invalidateQueries({ queryKey });
     } catch (err) {
       setError(err instanceof StaffApiError ? err.message : "Could not send. Please try again.");

@@ -35,3 +35,60 @@ Fix: when blocked, give the button the greyed look, as `audit/activity-log-page.
 A real screen reader. An intended user's unaided walk (D17, D20 stay with the founder). `graph.mjs`, because it rewrites `qa/GRAPH.md` and this review may write only its own files. BIC-01 to BIC-20 are N/A (concept §4c: a front-office and platform screen).
 
 Reviewer: Changes 2ff7b8d907ca0bcf1613f1bb11f94125e3ef6ab3
+
+## Round 2
+
+Head: 35e94a03a7c162b69a08b11bb0d26feaada0b2ea · diff only, `git diff 2ff7b8d907..35e94a03a7` (REVIEW.md §6, P-277: diff-only round 2): `thread-panel.tsx`, `contract.ts`, `tests/check_pf19ms_reply_browser.ts`, plus records. Answers read from the PR body's "Review" section (`qa/reviews/claude-exciting-cray-od95n0.pr-body.md`).
+Ran: `tests/check_pf19ms_reply_browser.ts` on isolated copy `rvf2b` :4443 (AI off, PLATFORM_IDENTITY=local, US$0): **19/21**. The two failures are the R2 steps (outbox row stays QUEUED, no OUTBOUND copy filed): QA-925, owned by R1.52-F1, accepted by the brief and not a finding here. Plus my own probes (scratch, not committed: `/tmp/claude-0/s/251997037847/scratchpad/rv2/p.mts`, `/tmp/claude-0/s/251997037847/scratchpad/rv2/p2.mts`). Copy stopped after.
+Not a risky PR (no money, permissions model, schema, migration or CI change).
+
+**Summary: 1 Important, 2 Nit, 0 Pre-existing.**
+
+### Round-1 findings and breaker findings: status
+| Finding | Status | Evidence |
+|---|---|---|
+| 1 (Important) greyed Reply not greyed | **Fixed, root cause** | `thread-panel.tsx:83` adds `aria-disabled:opacity-60`, a not-allowed cursor and no hover fill. The check reads the computed opacity (`0.6`) on both BR-9 steps (Read-only, colleague's mailbox), and `< 0.9` would fail without the class. |
+| 2 (Nit) "on its way" for every state | Fixed | `:53-56`: SUPPRESSED, FAILED/BOUNCED, SENT/DELIVERED and QUEUED each have their own words (`contract.ts` `replySent`, `replyFailed`). Probe: a mocked FAILED answer shows "Not sent: the mailbox could not send this reply…" in the warn tone. |
+| 3 (Nit) Escape threw the draft away | Fixed | `:41` keeps text, key and email across Escape. Check step "a draft closed by Escape is still there on the next Reply" passes. |
+| 4 (Nit) Read-only step could pass on a fallback | Fixed | The `else` branch is gone. The set-up step now fails unless the Read-only person reads the lead's email (200 on this run). |
+| Breaker M1, retry to a newer email = second send | **Code fixed, root cause; test does not prove it**, see finding 5 | `:41`, `:51`: the email id and key are pinned at Reply and cleared only after the server answers (`:57`). My probe `p2.mts`: the first answer is lost after the row is written. A successful reply in a second open thread then re-reads the list, and I add a newer email (E2) to the first thread. The draft survives, and the retry posts to E1 with the same key, so it is answered from the first row (no second row for that reply). |
+| Breaker m1, m2 | Same as 1 and 3 | — |
+| Breaker m3, focus after a failed send | Fixed | `:62`. Check step "break m3" passes. |
+| Breaker m4, zero-width text sent | Fixed on the page | `:47`. Check step passes, and nothing is written. The server's own `Text` rule (`reply.ts:49`, unchanged) still accepts it through the API. That is outside this diff and the server decides again, so it is not raised. |
+| Breaker m5, silent cut past 100,000 | Fixed | `maxLength` removed, and `:48` says so on Send. Probe: 100,050 characters kept in the box, "This reply is longer than 100,000 characters. Shorten it, then send." as an alert, focus in the box, 0 rows. |
+| Breaker m6, status not announced; hint | Fixed | `:68`: the `role="status"` paragraph stays mounted (`sr-only` while empty). The hint now says "Goes to the client on this email…", which also answers my round-1 wording note. |
+
+### New findings (all in the diff)
+
+**5. Important: the "break M1" check step passes without the M1 fix.** Bug class: test proves nothing. `tests/check_pf19ms_reply_browser.ts:142-175`. The step loses the first answer and retries, but nothing re-reads the thread in between. QA-925 keeps the sent copy out, and no new email is delivered. So `t.messages.at(-1)` is still E1 on the retry. On 2ff7b8d the key already survived a retry (round 1 confirmed this), so `posts[0] === posts[1]` held there too. Put back `last.id` in place of `target.current` at `thread-panel.tsx:51` and the step still passes. The PR body states this step as the proof for M1, and M1 is a second email to a client. The fix itself is right (see the table), so this is about the proof only.
+Fix: before the retry, make the thread re-read with a newer email in it, then assert the retry still posts to E1 with the first key. My `p2.mts` does this in about 10 lines. It opens a second thread with a draft, routes `**/api/platform/emails?kind=*` to add a second real email id to the first thread's `messages`, and sends the second thread's draft, which calls `invalidateQueries` and re-reads the list. Then it retries. It checks that the newer message is on the page before the retry, and that only one row was written for that reply. With `last.id` back in place, that step fails.
+
+**6. Nit: a "Not sent" answer throws the draft away.** Bug class: typed work lost. `thread-panel.tsx:57` clears the text (`setText("")`) after every answer. That includes FAILED, BOUNCED and SUPPRESSED, whose words ask the person to "reply again". Probe: after a mocked FAILED answer, the next Reply opened an empty box. Fix: keep the text (and start a fresh key) when the answer is FAILED, BOUNCED or SUPPRESSED. Clear it only for QUEUED, SENT or DELIVERED.
+
+**7. Nit: a kept draft stays pinned to the email that was newest when Reply was first pressed.** Bug class: stale target. `thread-panel.tsx:41` sets `target` at `start()`, and Escape keeps it. Say a new client email joins the thread after Escape and before any Send. The person reopens the draft under the newer message, but it replies to (and picks its To from) the older one. Fix: pin `target` at the first Send attempt (`if (!target.current) target.current = last.id` in `send`), not at `start()`. M1's guarantee stays, because the pin still holds from the first post.
+
+### Journey test (reviewer, round 2: the changed behaviour only)
+I walked the changed parts with the check and my probes: the greyed look on both BR-9 cases (opacity 0.6), the draft kept across Escape, zero-width and over-long text refused with focus in the box, focus back in the box after a lost answer, the retry after a re-read going to the first email once, and the FAILED words. axe is clean at 1440 and 1024, with no sideways scroll at 1024 (check). Not rerun by me: 400 px and 200 % zoom, and a real screen reader for the mounted status line.
+
+| Criterion | R1 | R2 | Why |
+|---|---|---|---|
+| Task completed | ½ | ½ | The reply still does not join the thread on a local copy (QA-925, R1.52-F1) |
+| Next step obvious | 1 | 1 | — |
+| Plain words | 1 | 1 | New words are plain; the hint is fixed |
+| Feedback and state | ½ | 1 | Greyed looks greyed; each answer state has its own words |
+| Correct data | 1 | 1 | One row per reply, including the re-read retry |
+| Error recovery | 1 | 1 | The draft is kept on Escape and on errors. It is lost after a "Not sent" answer (Nit 6) |
+| Accessibility and screen sizes | ½ | 1 | Visible greyed state, focus kept after failure, status region mounted |
+| Speed | 1 | 1 | No wait over 1 s seen |
+| Visual quality | 1 | 1 | — |
+| Trust and sources | 1 | 1 | "Sent" only for SENT/DELIVERED |
+
+**Journey score: 9.5/10, no 0: pass.**
+
+### Questions (left-out work, P-582)
+* My round-1 questions (merge order with R1.52-F1; Cc removal) are answered in the PR body as questions for the tech lead. Nothing new.
+
+### Verdict
+Round 2 is the last round (REVIEW.md §6). Finding 5 is still open, so the verdict is Block, and the tech lead decides. To fix: one check step that re-reads the thread before the retry and fails with `last.id` put back. Nits 6 and 7 do not block.
+
+Reviewer: Block 35e94a03a7c162b69a08b11bb0d26feaada0b2ea

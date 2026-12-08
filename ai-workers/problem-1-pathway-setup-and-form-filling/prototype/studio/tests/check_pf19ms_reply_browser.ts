@@ -139,8 +139,8 @@ try {
   await p.locator("[data-email-reply-text]").fill("");
   await p.locator("[data-email-reply-text]").focus();
   await p.keyboard.type("Thank you. Please send your passport and your job offer.");
-  // break M1: the first answer is lost after the server wrote the row (503 to the page); the retry posts the same email
-  // with the same key, so the server answers the first row and nothing is sent twice. Focus stays in the box (m3).
+  // A lost answer: the server wrote the row, the page got a 503; the retry posts the same email with the same key, so the
+  // server answers the first row and nothing is sent twice. Focus stays in the box (m3). The re-read case is below (M1).
   const posts: string[] = [];
   await p.route("**/api/platform/emails/*/reply", async (r) => {
     posts.push(`${new URL(r.request().url()).pathname}|${(r.request().postDataJSON() as { idempotencyKey: string }).idempotencyKey}`);
@@ -170,7 +170,7 @@ try {
   ok("PF-19ms R1 underneath: the audit line holds ids only (no subject, no text, no address, SA-11-37)",
     !!auditText && !auditText.includes("client-r@") && !auditText.includes("passport") && !auditText.includes(SUBJ), auditText);
   await p.unroute("**/api/platform/emails/*/reply");
-  ok("PF-19ms R1 break M1: the retry after a lost answer posted the same email with the same key; one outbox row",
+  ok("PF-19ms R1: the retry after a lost answer posts the same email with the same key; one outbox row",
     posts.length === 2 && posts[0] === posts[1] && posts[0]!.includes(`/emails/${E1}/reply`), posts);
   ok("PF-19ms R1: the same reply is not sent twice (a second click after the answer opens a new reply, not a resend)",
     sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%'`) === String(Number(before) + 1));
@@ -190,6 +190,44 @@ try {
   ok("PF-19ms R2/BR-8 pass: the lead's thread now holds two emails, the client's then the reply (from ••••@firm.example), in one thread",
     msgs.length === 2 && msgs[0]!.includes("client-r@sample.example") && msgs[1]!.startsWith("••••@firm.example") && msgs[1]!.includes("passport")
     && (await p.locator("[data-email-thread]").filter({ hasText: SUBJ }).count()) === 1, msgs);
+
+  // ----------------------------------------------------------------------------- break M1: a re-read before the retry
+  // The first answer is lost after the server wrote the row; then the list is read again (a reply in another open thread
+  // on the page) and the thread now shows a newer message. The retry must still answer the email it first answered, with
+  // the same key: one row for this reply. Answering the newest message instead would be a new server key, a second email.
+  {
+    const leadM = (await api(O, "POST", "/front-office/leads", { requestId: crypto.randomUUID(), givenNames: "Client M", familyName: "Sample", email: "client-m@sample.example", source: "Referral" })).body as { id: string };
+    for (const subject of ["M1 first thread", "M1 other thread"]) await api(O, "POST", "/platform/fake-mailbox/deliver", { mailboxId: MB, from: "client-m@sample.example", subject, text: `Hello, ${subject}.` });
+    const EM1 = sql(`select id from msg_email where subject = 'M1 first thread'`), EM2 = sql(`select id from msg_email where subject = 'M1 other thread'`);
+    const tA = await openThread(p, leadM.id, "M1 first thread");
+    const tB = p.locator("[data-email-thread]").filter({ hasText: "M1 other thread" }).first();
+    await tB.locator("[data-email-thread-toggle]").click();
+    await tB.locator("[data-email-reply]").click(); await tB.locator("[data-email-reply-text]").fill("Reply in the other thread.");
+    await tA.locator("[data-email-reply]").click(); await tA.locator("[data-email-reply-text]").fill("Reply in the first thread.");
+    const mPosts: string[] = [];
+    await p.route("**/api/platform/emails/*/reply", async (r) => {
+      const at = `${new URL(r.request().url()).pathname}|${(r.request().postDataJSON() as { idempotencyKey: string }).idempotencyKey}`;
+      if (at.includes(`/emails/${EM1}/`)) mPosts.push(at);
+      if (mPosts.length === 1 && at.includes(`/emails/${EM1}/`)) { await r.fetch(); await r.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Try again", detail: "The answer was lost. Try again." }) }); }
+      else await r.continue();
+    });
+    // From now on the list shows a newer message in the first thread (a real email's id: answering it would be a new key).
+    await p.route("**/api/platform/emails?kind=*", async (r) => {
+      const res = await r.fetch(), j = await res.json() as { threads: { subject: string | null; count: number; messages: { id: string; text: string | null }[] }[] };
+      for (const th of j.threads) if (th.subject === "M1 first thread") { th.messages.push({ ...th.messages.at(-1)!, id: EM2, text: "A newer message." }); th.count++; }
+      await r.fulfill({ response: res, json: j });
+    });
+    await tA.locator("[data-email-reply-send]").click();
+    await tA.getByText("The answer was lost. Try again.").waitFor({ timeout: 20_000 });
+    await tB.locator("[data-email-reply-send]").click();   // its answer reads the list again
+    await tA.getByText("A newer message.").waitFor({ timeout: 20_000 });
+    await tA.locator("[data-email-reply-send]").click();
+    await tA.locator("[data-email-reply-done]").waitFor({ timeout: 20_000 });
+    await p.unroute("**/api/platform/emails/*/reply"); await p.unroute("**/api/platform/emails?kind=*");
+    const rowsForEM1 = sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%:${EM1}:%'`), rowsForEM2 = sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%:${EM2}:%'`);
+    ok("PF-19ms break M1 pass: after a lost answer and a re-read that shows a newer message, the retry answers the same email with the same key; one row for that reply, none for the newer message",
+      mPosts.length === 2 && mPosts[0] === mPosts[1] && rowsForEM1 === "1" && rowsForEM2 === "1", { mPosts, rowsForEM1, rowsForEM2 });
+  }
 
   // ----------------------------------------------------------------------------- BR-9 fail: a role that cannot send
   const ro = await page(officerEmail!);
