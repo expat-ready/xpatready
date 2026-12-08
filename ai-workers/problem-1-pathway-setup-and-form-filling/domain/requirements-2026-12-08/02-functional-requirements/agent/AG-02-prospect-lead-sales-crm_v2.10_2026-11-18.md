@@ -243,7 +243,7 @@ People and leads
 
 <!-- glossary: NEW -->
 <!-- term:company-record -->
-**Company record** (`Party`, kind ORGANISATION) — A company record holds an employer as one record. Engage as Corporate creates it, or links an existing one. It gets a client file record only when it becomes a client (AG07-D20(k), AG02-D10(2)). The one exception: after Undo convert the company keeps that record, with no number (AG-2-54). *Example:* Pine Bakery Ltd is a company record. Lena Park and Client T Reyes are linked to it. *Not the same as:* a person record, or a client. A company is a client only after its prospect is won.
+**Company record** (`Party`, kind ORGANISATION) — A company record holds an employer as one record. Engage as Corporate creates it, or links an existing one. It gets a client file record only when it becomes a client (AG07-D20(k), AG02-D10(2)). The one exception: after Undo convert the company keeps that record, with no number (AG-2-54). *Example:* Pine Bakery Ltd is a company record. Client AS and Client T are linked to it. *Not the same as:* a person record, or a client. A company is a client only after its prospect is won.
 <!-- /term -->
 
 <!-- glossary: NEW -->
@@ -253,7 +253,7 @@ People and leads
 
 <!-- glossary: NEW -->
 <!-- term:door -->
-**Door** (`door`) — The door is the technical path a lead arrived on, such as web form, lead API, booking, email rule or CSV import. *Example:* Lena's lead L-00032 came through the web form door. *Not the same as:* the source. One source, such as Website form, can arrive through more than one door.
+**Door** (`door`) — The door is the technical path a lead arrived on, such as web form, lead API, booking, email rule or CSV import. *Example:* Client AS's lead L-00032 came through the web form door. *Not the same as:* the source. One source, such as Website form, can arrive through more than one door.
 <!-- /term -->
 
 <!-- glossary: NEW -->
@@ -344,7 +344,7 @@ Owner and first answer
 
 <!-- glossary: NEW -->
 <!-- term:how-new-leads-are-shared -->
-**How new leads are shared** (firm setting) — One setting in Settings → Advanced, for a firm with 2 or more users. **Anyone takes it** (default: the lead waits in Unassigned leads), **Round robin** between the people the admin ticks, or **Always one person**. It has no conditions, no weighting and no workload limits. Facts come first: the person who typed or created a lead, a one-to-one booking's host, or a one-user firm's user owns it. Only the Owner or an Admin changes it (`agent/firm-capability:manage`). *Example:* Suppose Maple picks Round robin for Client C and Farah; a web-form lead goes to whoever was given one least recently. *Not the same as:* a routing rule. ExpatReady has none (AG02-D1).
+**How new leads are shared** (firm setting) — One setting in Settings → Advanced, for a firm with 2 or more users. **Anyone takes it** (default: the lead waits in Unassigned leads), **Round robin** between the people the admin ticks, or **Always one person**. It has no conditions, no weighting and no workload limits. Facts come first: the person who typed or created a lead, a one-to-one booking's host, or a one-user firm's user owns it. Only the Owner or an Admin changes it (`agent/firm-capability:manage`). *Example:* Suppose Maple picks Round robin for Client C and Client AY; a web-form lead goes to whoever was given one least recently. *Not the same as:* a routing rule. ExpatReady has none (AG02-D1).
 <!-- /term -->
 
 <!-- glossary: REDEFINE (the glossary term "take-it" means taking a case) -->
@@ -354,7 +354,7 @@ Owner and first answer
 
 <!-- glossary: NEW -->
 <!-- term:lead-owner -->
-**Lead owner** (`Lead.ownerUserId`) — The lead owner is the staff member who works one lead. Taking or assigning a lead changes only the lead owner, never the file owner of a person already on file. A brand-new person's file owner is set to the owner of their first lead (AG02-D7). *Example:* Suppose Client B, client CL-00001 with file owner Client C, asks again and Farah is assigned the new lead; Client C stays file owner. *Not the same as:* the file owner, who is set on the person.
+**Lead owner** (`Lead.ownerUserId`) — The lead owner is the staff member who works one lead. Taking or assigning a lead changes only the lead owner, never the file owner of a person already on file. A brand-new person's file owner is set to the owner of their first lead (AG02-D7). *Example:* Suppose Client B, client CL-00001 with file owner Client C, asks again and Client AY is assigned the new lead; Client C stays file owner. *Not the same as:* the file owner, who is set on the person.
 <!-- /term -->
 
 <!-- glossary: NEW -->
@@ -406,7 +406,7 @@ Engage and the sale
 
 <!-- glossary: NEW -->
 <!-- term:prospect-type -->
-**Prospect type** (`subjectPartyKind`) — The prospect type is Individual or Corporate. Staff choose it at Engage and can change it until the prospect is signed. Corporate means the sale is to an employer. *Example:* Client C engages Lena's inquiry as Corporate, so the sale is to Pine Bakery Ltd. *Not the same as:* client type on a case, which is worked out from the program. Changing the type after a retainer is sent asks staff to void the retainer first (AG02-D10).
+**Prospect type** (`subjectPartyKind`) — The prospect type is Individual or Corporate. Staff choose it at Engage and can change it until the prospect is signed. Corporate means the sale is to an employer. *Example:* Client C engages Client AS's inquiry as Corporate, so the sale is to Pine Bakery Ltd. *Not the same as:* client type on a case, which is worked out from the program. Changing the type after a retainer is sent asks staff to void the retainer first (AG02-D10).
 <!-- /term -->
 
 <!-- glossary: NEW -->
@@ -463,7 +463,7 @@ Engage and the sale
 
 <!-- glossary: NEW -->
 <!-- term:contact-role -->
-**Contact role** (`PartyRelationship`, role) — A contact role is the part a person plays at a company: PRIMARY, SIGNATORY, HR, BILLING or OTHER (AG02-D14(14)). It is stored once as a `PartyRelationship` of type `CLIENT_CONTACT` and linked, never copied (AG02-D10(1)). *Example:* Lena Park is PRIMARY and Client T Reyes is SIGNATORY at Pine Bakery Ltd. *Not the same as:* a family link, or a lead representative. Applicant and Spouse are family links, not company roles.
+**Contact role** (`PartyRelationship`, role) — A contact role is the part a person plays at a company: PRIMARY, SIGNATORY, HR, BILLING or OTHER (AG02-D14(14)). It is stored once as a `PartyRelationship` of type `CLIENT_CONTACT` and linked, never copied (AG02-D10(1)). *Example:* Client AS is PRIMARY and Client T is SIGNATORY at Pine Bakery Ltd. *Not the same as:* a family link, or a lead representative. Applicant and Spouse are family links, not company roles.
 <!-- /term -->
 
 <!-- glossary: NEW -->
@@ -574,7 +574,7 @@ Referral is a source, not a door. A referral can be typed by hand or sent throug
 
 ## A4 — How a lead moves: the Client E family
 
-One worked example runs through every chapter. The firm is Maple Immigration Services in Toronto. Its time zone is America/Toronto. It is open Monday to Friday, 09:00 to 17:00. Client B is the person who inquires and later signs. His wife is Client A, his daughter is Client D (8) and his brother is Client Q. The firm's people are Client C (Case Officer: intake and case work, no licence), Client F (Case Manager, licensed, lead representative), Farah (Case Officer), Client I (case reviewer) and Client H (who leaves later). Maple's Owner sets up the firm and runs imports. The same family appears in AG-07. Each moment below ends with where it is built.
+One worked example runs through every chapter. The firm is Maple Immigration Services in Toronto. Its time zone is America/Toronto. It is open Monday to Friday, 09:00 to 17:00. Client B is the person who inquires and later signs. His wife is Client A, his daughter is Client D (8) and his brother is Client Q. The firm's people are Client C (Case Officer: intake and case work, no licence), Client F (Case Manager, licensed, lead representative), Client AY (Case Officer), Client I (case reviewer) and Client H (who leaves later). Maple's Owner sets up the firm and runs imports. The same family appears in AG-07. Each moment below ends with where it is built.
 
 1. **A lead arrives (Mon 12 Oct 2026, 08:20).** Client B submits a Meta lead ad form, "Canada work permit — spouse and daughter". Maple's ready-made Zap sends it to the ExpatReady app on Zapier (AG02-D3). The arrival path writes one arrival receipt, creates a person record for Client B and creates lead L-00031 with the source Meta lead ad and the Meta lead, form and ad ids. Maple shares new leads as Anyone takes it, so the lead has no owner and shows in Unassigned leads. A "Call now" task with no assignee sits on its row. Zapier is an unattended door, so Client B gets the firm's automatic "thanks" email (AG02-D9). Unassigned leads shows how long the lead has waited; Maple has the reply reminder Off, its default (AG02-D7). If Maple has no Zap, the same ad reaches it as a form-notification email, and every later moment is the same. → Ch 2, AG-2-81, AG-2-84, AG-2-83; Ch 7, AG-2-85; Ch 8, AG-2-56.
 
@@ -592,9 +592,9 @@ One worked example runs through every chapter. The firm is Maple Immigration Ser
 
 **The employer variant.**
 
-8. **An employer asks (Tue 13 Oct 2026).** Lena Park, HR manager at Pine Bakery Ltd, fills the web form. She picks "LMIA" under Interested in and ticks "email me updates". Lead L-00032 is created with no type, and the tick is saved as one email consent row. → Ch 2, AG-2-5, AG-2-84.
+8. **An employer asks (Tue 13 Oct 2026).** Client AS, HR manager at Pine Bakery Ltd, fills the web form. She picks "LMIA" under Interested in and ticks "email me updates". Lead L-00032 is created with no type, and the tick is saved as one email consent row. → Ch 2, AG-2-5, AG-2-84.
 
-9. **Client C engages as Corporate (Wed 14 Oct).** Client C chooses Corporate in the Engage window. He types "Pine Bakery Ltd"; a company name is needed for Corporate (AG02-D12, D8.28). Company match offers nothing, because the company is new. The system creates the company record and makes Lena its PRIMARY contact. Client C adds Client T Reyes as SIGNATORY. Prospect P-00018 sits in the Corporate pipeline, and its subject is the company. Lena's lead is now Engaged and she stays labelled Lead. If Client T signs, the contacts stay linked and nothing is copied. A new LMIA (labour market impact assessment) file belongs to AG-17, which is revised last. The roles are stored once as `PartyRelationship` rows of type `CLIENT_CONTACT`, and the company gets its own client file record only when it becomes a client (AG02-D10). → Ch 3, AG-2-79; Ch 4, AG-2-75, AG-2-77; Ch 10, AG-2-54.
+9. **Client C engages as Corporate (Wed 14 Oct).** Client C chooses Corporate in the Engage window. He types "Pine Bakery Ltd"; a company name is needed for Corporate (AG02-D12, D8.28). Company match offers nothing, because the company is new. The system creates the company record and makes Client AS its PRIMARY contact. Client C adds Client T as SIGNATORY. Prospect P-00018 sits in the Corporate pipeline, and its subject is the company. Client AS's lead is now Engaged and she stays labelled Lead. If Client T signs, the contacts stay linked and nothing is copied. A new LMIA (labour market impact assessment) file belongs to AG-17, which is revised last. The roles are stored once as `PartyRelationship` rows of type `CLIENT_CONTACT`, and the company gets its own client file record only when it becomes a client (AG02-D10). → Ch 3, AG-2-79; Ch 4, AG-2-75, AG-2-77; Ch 10, AG-2-54.
 
 **The returning client.**
 
@@ -660,7 +660,7 @@ Client C takes it at 09:05: he becomes the lead owner and, because Client B is n
 
 A person who has no lead, no prospect and no client file record, such as Client D, a referrer or a company contact, is seen only as AG-2-1 rule 10 says.
 
-The employer variant: **Lena Park** fills the web form on Tue 13 Oct. She is a person with lead **L-00032**. The lead says nothing about a company. The company record for Pine Bakery Ltd is made later, when Client C engages as Corporate (Chapter 4).
+The employer variant: **Client AS** fills the web form on Tue 13 Oct. She is a person with lead **L-00032**. The lead says nothing about a company. The company record for Pine Bakery Ltd is made later, when Client C engages as Corporate (Chapter 4).
 
 ### Screens
 
@@ -714,7 +714,7 @@ AG-2-1, AG-2-72, AG-2-73, AG-2-80, AG-2-2. Pointer: AG-2-71.
     Duplicate beats a miss (AG16-60): when two records could be one person, both stay visible and Merge repairs it later (AG-2-16).
 - **11. Tests.**
     - Given Client C engages L-00031 as Individual, then one person record exists for Client B and P-00017 names it as its subject.
-    - Given Lena's lead L-00032 engaged as Corporate, then P-00018 names Pine Bakery Ltd (ORGANISATION) as subject and sits in the Corporate pipeline.
+    - Given Client AS's lead L-00032 engaged as Corporate, then P-00018 names Pine Bakery Ltd (ORGANISATION) as subject and sits in the Corporate pipeline.
     - Failure state: given a write that names a PERSON record with kind ORGANISATION, then the database refuses it and nothing is saved.
     - Given Client B has an open lead and is a client, then the list shows both labels on one row.
     - Given Maple and another firm each have a person with Client B's email, then they are two records and neither firm can see the other.
@@ -819,7 +819,7 @@ The label of a person comes from the stored stage, so nobody is without one. PAS
     - Given Client C adds Client D to a case, then a person record exists for her and no client file record exists; given she later becomes a lead, then one client file record is created for the same person.
     - Given marketing consent is withdrawn, then a new `ConsentRecord` row exists with the withdrawn status and the earlier row is unchanged.
     - Failure state: given client file record creation fails while a lead is created, then no lead and no orphan person record are saved, and the form shows "Could not save the lead. Try again."
-    - Given Client B is a brand-new person and Client C takes L-00031, then Client C is both lead owner and file owner. Given Client B is client CL-00001 with file owner Client C and Farah is assigned his new lead L-00040, then Client C stays file owner.
+    - Given Client B is a brand-new person and Client C takes L-00031, then Client C is both lead owner and file owner. Given Client B is client CL-00001 with file owner Client C and Client AY is assigned his new lead L-00040, then Client C stays file owner.
     - Given Client B was converted by mistake and has no case, invoice or signed retainer, when Client C clicks Undo convert with a reason, then Client B's stage is ACTIVE_PROSPECT, CL-00001 is in `previousClientCodes`, and the next new client gets CL-00002.
     - Given Client B's convert was undone, when his prospect is won again, then he gets CL-00001 back and no other client ever gets CL-00001 (AG02-D13(8)).
     - Given a person added by Add client, with no case, invoice or signed retainer, has a prospect won by Convert to client, when Client C clicks Undo convert, then the prospect returns to its stage before WON and the person stays CLIENT with the same number (AG02-D14(1)).
@@ -882,7 +882,7 @@ The label of a person comes from the stored stage, so nobody is without one. PAS
 - **4. Engine.** Rules. Doer: none. No AI step; identical with AI off.
 - **5. Rules.**
    Business rules this card applies (Part C1): BR-22.
-   Example: Client B's Meta ad makes L-00031 with source "Meta lead ad". Lena's web form makes L-00032 with source "Website form". Client C adds a walk-in by hand and picks "Walk-in" in the modal.
+   Example: Client B's Meta ad makes L-00031 with source "Meta lead ad". Client AS's web form makes L-00032 with source "Website form". Client C adds a walk-in by hand and picks "Walk-in" in the modal.
    1. **Source is required** on every lead, whichever door it used (BR-1). A path that does not supply one is rejected.
    2. **Each door has a default source.** A web form, a Lead API key and a form-notification rule each carry one source, set once by the firm (AG-2-5, AG-2-6, AG-2-67). A lead from the ready-made Meta Zap carries "Meta lead ad" (AG-2-81). The default for a form-notification rule is "Website form" (AG16-83 #22). A lead added by hand needs a choice in the modal. An import row takes the source column or "Import".
    3. **Seeded sources.** Manual, Website form, API, Import, Booking, Referral, Partner, Sub-agent, Education agent, Webinar, Event, Social, WhatsApp, Walk-in, and Meta lead ad (AG02-D3). Labels are in both languages. The firm adds its own sources in Release 1 (`agent/prospect:configure-source`, AG02-D14(8)).
@@ -900,7 +900,7 @@ The label of a person comes from the stored stage, so nobody is without one. PAS
     Duplicate beats a miss (AG16-60): every door has a default source from its setup, so a real inquiry is not dropped for lack of one.
 - **11. Tests.**
     - Given Maple uses the ready-made Meta Zap, when Client B submits the ad form, then L-00031 has the source "Meta lead ad".
-    - Given Lena picks "LMIA" under Interested in on the web form, then L-00032 lists LMIA and has no type.
+    - Given Client AS picks "LMIA" under Interested in on the web form, then L-00032 lists LMIA and has no type.
     - Given Client C adds a walk-in and leaves the source empty, when he saves, then the save is refused and the modal asks for a source.
     - Failure state: given a door with no source configured, when it creates a lead, then no lead is saved and the failure is logged.
     - Given a lead exists, then it has no destination country, stage or deal value.
@@ -938,7 +938,7 @@ Build state (checked 20 Oct 2026). The person record (`Party`, `PartyProfile`) e
 ### The Client E family here
 
 - **Mon 12 Oct 2026, 08:20.** Client B submits the Meta lead ad "Canada work permit — spouse and daughter". Maple's ready-made Zap sends it through the ExpatReady Zapier app. The arrival path makes lead **L-00031**, source `META_LEAD_AD`, with the Meta lead, form and ad ids stored once. Maple shares new leads as "Anyone takes it", so nobody owns it and it waits in Unassigned leads, which shows how long it has waited. This is the Meta door (AG-2-81).
-- **Tue 13 Oct 2026.** Lena Park, HR manager at Pine Bakery Ltd, fills the web form and picks "Interested in: LMIA". The arrival path makes lead **L-00032**. Nothing sets a type. This is the web-form door (AG-2-5).
+- **Tue 13 Oct 2026.** Client AS, HR manager at Pine Bakery Ltd, fills the web form and picks "Interested in: LMIA". The arrival path makes lead **L-00032**. Nothing sets a type. This is the web-form door (AG-2-5).
 - **Mon 14 Jun 2027.** Client B, now client CL-00001, fills the web form again with the same email. The arrival path makes lead **L-00040** on a new person record. It shows "Possible match: Client B (client CL-00001, file owner Client C)" to staff who may see Client B's record. Nothing links by itself. Chapter 3 shows what Client C does next.
 - **Illustrations used in the cards below.** Client C adds Client B's brother Client Q by hand after a phone call (AG-2-4). A lead names Client B as the person who referred it (AG-2-8).
 
@@ -1026,10 +1026,10 @@ AG-2-84, AG-2-83, AG-2-4, AG-2-5, AG-2-8, AG-2-8a, AG-2-6, AG-2-7, AG-2-10, AG-2
     Duplicate beats a miss (AG16-60): when the service is not sure, it saves the lead and flags the match. It never drops an inquiry, never blocks it, and never merges (AG16-44).
 - **11. Tests.**
     - Given the Meta lead for Client B at 08:20 and the setting Anyone takes it, when the service runs, then there is one person record, lead L-00031 with source `META_LEAD_AD`, no owner, one `lead.created` event and one receipt with outcome `CREATED`.
-    - Given the setting Round robin between Client C and Farah, when a new web-form lead with no match arrives, then `Lead.ownerUserId` is the person whose turn it is. Given the same lead is flagged as a possible match, then it has no owner, waits in Unassigned leads, and the matched person's owner is told.
+    - Given the setting Round robin between Client C and Client AY, when a new web-form lead with no match arrives, then `Lead.ownerUserId` is the person whose turn it is. Given the same lead is flagged as a possible match, then it has no owner, waits in Unassigned leads, and the matched person's owner is told.
     - Given Client C adds a lead by hand under Round robin, then Client C owns it (a fact beats the setting).
-    - Given Round robin gives a web-form lead to Farah, then `lead.assigned` (`SHARING_SETTING`) is raised and Farah is told. Given Client C adds a lead by hand, then `lead.assigned` (`FACT`) is raised and nobody is told *(new 28 Oct — BUILD-14)*.
-    - Given a new lead on a person who already has file owner Client C, when Farah becomes the lead owner, then the file owner is still Client C. Given a brand-new person, then the file owner is set to the first lead's owner.
+    - Given Round robin gives a web-form lead to Client AY, then `lead.assigned` (`SHARING_SETTING`) is raised and Client AY is told. Given Client C adds a lead by hand, then `lead.assigned` (`FACT`) is raised and nobody is told *(new 28 Oct — BUILD-14)*.
+    - Given a new lead on a person who already has file owner Client C, when Client AY becomes the lead owner, then the file owner is still Client C. Given a brand-new person, then the file owner is set to the first lead's owner.
     - Given the same key arrives again, then the service returns L-00031 and creates no second person, lead, consent row or event; the response value is `DUPLICATE_RECEIPT` and the receipt row still shows `CREATED`.
     - Given two posts with the same key arrive at the same moment, then one lead exists, the second post waits for the first outcome and returns L-00031.
     - Given a first attempt whose save fails, then no lead, person or event exists and the receipt is `FAILED`; given the same key again, then the retry runs, and one lead exists once it succeeds.
@@ -1055,7 +1055,7 @@ AG-2-84, AG-2-83, AG-2-4, AG-2-5, AG-2-8, AG-2-8a, AG-2-6, AG-2-7, AG-2-10, AG-2
 - **4. Engine.** Rules. Doer: none. No AI step; identical with AI off.
 - **5. Rules.**
    Business rules this card applies (Part C1): BR-29.
-   Example: Client B ticks "Email me updates" on the Meta form, and Maple's Zap maps that question. The row says: purpose `MARKETING_EMAIL`, status `GRANTED`, source `META_LEAD_AD`, wording version 3, language English, recorded by `system:meta-lead-ad`. Amina Yusuf only writes on WhatsApp → he gets no marketing consent row; the firm may answer him and may not market to him. Lena Park ticks the email box on the web form (AG-2-5) → she gets one row, source `WEB_FORM`.
+   Example: Client B ticks "Email me updates" on the Meta form, and Maple's Zap maps that question. The row says: purpose `MARKETING_EMAIL`, status `GRANTED`, source `META_LEAD_AD`, wording version 3, language English, recorded by `system:meta-lead-ad`. Client BA only writes on WhatsApp → he gets no marketing consent row; the firm may answer him and may not market to him. Client AS ticks the email box on the web form (AG-2-5) → she gets one row, source `WEB_FORM`.
    1. **A row only for an answer the person gave.** A consent row is written when a person ticked a box, answered a consent question, or replied to a WhatsApp opt-in. It is also written when the person told staff yes on a call or at the desk. Inquiring alone writes no row.
    2. **What each door means** (AG02-D8, AG02-D12, D8.8). Consent is express and counts for the named channel only.
 
@@ -1096,13 +1096,13 @@ AG-2-84, AG-2-83, AG-2-4, AG-2-5, AG-2-8, AG-2-8a, AG-2-6, AG-2-7, AG-2-10, AG-2
 - **11. Tests.**
     - Given Client B ticks the Meta consent question and the Zap maps it, when the lead arrives, then one row exists with source `META_LEAD_AD`, the wording id, the language and recorder `system:meta-lead-ad`.
     - Given a Zapier body whose consent block names no wording of this firm, then no consent row exists.
-    - Given Amina Yusuf's first contact is a WhatsApp message with no tick, then no consent row exists for him and a Message many send skips him.
-    - Given Lena Park ticks the email box on the web form, then one row exists for her with source `WEB_FORM` and recorder `system:web-form`.
+    - Given Client BA's first contact is a WhatsApp message with no tick, then no consent row exists for him and a Message many send skips him.
+    - Given Client AS ticks the email box on the web form, then one row exists for her with source `WEB_FORM` and recorder `system:web-form`.
     - Given the importer maps the column "Email OK" as email marketing and ticks the declaration, when a CSV batch is confirmed, then each person whose column says yes has one `MARKETING_EMAIL` row with source `IMPORT_DECLARED` reading "imported — declared by <user>, <date> (source column Email OK)", and the batch id as evidence; a person whose column is empty has none. Given the box is not ticked, or no consent column is mapped, then no row exists.
     - Given Client C records "yes, email me" on a call, then a row exists with source `STAFF_RECORDED`, recorder kind `USER`, his user id and the wording version.
     - Failure state: given a Lead API body whose `consent.wordingId` is not a wording of this firm, then the lead is created, the reply is 201, and no consent row exists (AG16-60: an inquiry is never refused over consent).
-    - Given Amina answers yes to a WhatsApp opt-in message, then her row has purpose `WHATSAPP_OPT_IN`, and a Message many WhatsApp send still skips her for no consent; given Client C records her yes to WhatsApp marketing on a call, then a `WHATSAPP_MARKETING` row exists and the next WhatsApp send reaches her.
-    - Given Lena ticks the web form, then her row has recorder kind `SELF_SERVICE`; given Link copies it to another record, then the copy has recorder kind `SYSTEM`.
+    - Given Client BA answers yes to a WhatsApp opt-in message, then her row has purpose `WHATSAPP_OPT_IN`, and a Message many WhatsApp send still skips her for no consent; given Client C records her yes to WhatsApp marketing on a call, then a `WHATSAPP_MARKETING` row exists and the next WhatsApp send reaches her.
+    - Given Client AS ticks the web form, then her row has recorder kind `SELF_SERVICE`; given Link copies it to another record, then the copy has recorder kind `SYSTEM`.
     - Given a person withdraws, then a new row with status `WITHDRAWN` exists, the old row is unchanged, and the next marketing send skips them.
     - Given Client F can edit Client B's record but does not hold `agent/consent:manage`, when she clicks Stop marketing, then a `WITHDRAWN` row with source `STAFF_RECORDED` and recorder kind `USER` exists, no marketing email or WhatsApp goes to Client B, and a case email still goes *(AG10-D11(2)(9))*.
     - Failure state: given Client F does not hold `agent/consent:manage`, when she tries to Restore marketing, then the button is not offered and the server refuses; given Client C (Admin) clicks it, then a new `GRANTED` row exists *(AG10-D11(9))*.
@@ -1169,7 +1169,7 @@ AG-2-84, AG-2-83, AG-2-4, AG-2-5, AG-2-8, AG-2-8a, AG-2-6, AG-2-7, AG-2-10, AG-2
 - **4. Engine.** Rules. Doer: none. No AI step; identical with AI off.
 - **5. Rules.**
    Business rules this card applies (Part C1): BR-1.
-   Example: Maple builds the form "Website — English". On Tue 13 Oct Lena Park opens it, types her name, email and phone, picks "Interested in: LMIA" and ticks the email box. The arrival path makes lead L-00032 with source `WEBSITE`, "Interested in" LMIA, one consent row and the page address, campaign and click id stored once. Lena sees the firm's thank-you text and gets the firm's thanks email.
+   Example: Maple builds the form "Website — English". On Tue 13 Oct Client AS opens it, types her name, email and phone, picks "Interested in: LMIA" and ticks the email box. The arrival path makes lead L-00032 with source `WEBSITE`, "Interested in" LMIA, one consent row and the page address, campaign and click id stored once. Client AS sees the firm's thank-you text and gets the firm's thanks email.
    1. **The builder** sets: a name; the language; the fields; whether to show the "Interested in" question; the consent wording and tick (AG-2-83); the thank-you text; the source (default `WEBSITE`, label "Website form"); the sites allowed to show the form; and on or off. The builder refuses to publish a form that has neither an email field nor a phone field.
    2. **Embed.** The builder gives one script or iframe snippet carrying the form's token. The embed script asks the server for a new `submissionId` and form-load stamp each time it draws the form. For the iframe form the server issues them when it serves the page. That id is the intake key (AG-2-84 rule 2).
    3. **More than one form.** A firm may publish several forms, one per language. Each form, its thank-you and the thanks email use that form's language. The language is stored on the person as their Language (`localePreference`) so later messages pick the right template. The thanks email is the firm's own template (AG16-90). ExpatReady ships no French text in Release 1 (AG16-88).
@@ -1194,11 +1194,11 @@ AG-2-84, AG-2-83, AG-2-4, AG-2-5, AG-2-8, AG-2-8a, AG-2-6, AG-2-7, AG-2-10, AG-2
     Person decides: whether to tick the consent box (the visitor); whether to answer the lead (the staff member).
     Duplicate beats a miss (AG16-60): a form post that looks like a known person still becomes a lead and is flagged. A repeated post with the same `submissionId` is one lead.
 - **11. Tests.**
-    - Given the English form, when Lena submits with "Interested in: LMIA", then lead L-00032 exists with source `WEBSITE`, "Interested in" LMIA, her language stored, and no type set.
+    - Given the English form, when Client AS submits with "Interested in: LMIA", then lead L-00032 exists with source `WEBSITE`, "Interested in" LMIA, her language stored, and no type set.
     - Given the firm added its service "OCI card" to the "Interested in" list, then the form offers it.
     - Given any form, then it has no "asking as" question and shows the inquirer no indicative result.
     - Given the French form is also published, when a visitor submits it, then the person's Language is the French value and the thanks email uses the firm's French template if the firm has one.
-    - Given the firm switched the thanks email off, when Lena submits, then no thanks email is sent.
+    - Given the firm switched the thanks email off, when Client AS submits, then no thanks email is sent.
     - Failure state: given a form with no email field and no phone field, then publishing is refused with "Add an email or a phone field".
     - Given the form is off, when someone posts to its token, then nothing is created and the page shows "This form is not available".
     - Given the same `submissionId` is posted twice, then one lead exists.
@@ -1259,7 +1259,7 @@ AG-2-84, AG-2-83, AG-2-4, AG-2-5, AG-2-8, AG-2-8a, AG-2-6, AG-2-7, AG-2-10, AG-2
 - **3. Where.** No screen of its own. The facts are shown on the lead screen (AG-2-94) and read by the dashboard (AG-14). Data: `LeadAttribution`. Existing code: the branch keeps UTM fields on `Prospect`, write-once by contract (`apps/api/prisma/models/crm-spine.prisma:238-245`; `packages/contracts/src/schemas/agent-prospects.ts:91-100`), with no Meta ids and no `LeadAttribution` table. Code must change: move the facts to `LeadAttribution` on the lead and add the Meta ids (AG02-D3(2)).
 - **4. Engine.** Rules. Doer: none. No AI step; identical with AI off.
 - **5. Rules.**
-   Example: Client B's Meta lead ad L-00031, sent through the Zapier app, stores platform `META`, the Meta lead id, form id and ad id, plus the page id, ad set id and campaign id when the Zap sends them. Lena's web-form lead L-00032 stores utm source `google`, utm medium `cpc`, the landing page and the referring page.
+   Example: Client B's Meta lead ad L-00031, sent through the Zapier app, stores platform `META`, the Meta lead id, form id and ad id, plus the page id, ad set id and campaign id when the Zap sends them. Client AS's web-form lead L-00032 stores utm source `google`, utm medium `cpc`, the landing page and the referring page.
    1. **One attribution row per lead,** written when the lead is created, in the same transaction (AG-2-84).
    2. **What is stored when supplied:** utm source, utm medium, utm campaign, utm term, utm content; one click id with its kind (Google, Meta, Microsoft, TikTok, other); landing page address; referring page address; platform (Meta or other); and for a Meta lead ad the Meta lead id, form id, page id, ad id, ad set id and campaign id.
    3. **Absence is allowed.** A lead by hand, a CSV file or a call has no campaign facts. The system never invents or guesses a value.
@@ -1275,7 +1275,7 @@ AG-2-84, AG-2-83, AG-2-4, AG-2-5, AG-2-8, AG-2-8a, AG-2-6, AG-2-7, AG-2-10, AG-2
     Person decides: nothing; this card records facts only.
     Duplicate beats a miss (AG16-60): if the same lead arrives twice, the second attempt creates no second row (same intake key, AG-2-84), so the first facts stay.
 - **11. Tests.**
-    - Given Lena's web form carries utm campaign "spring-pr", when the lead is created, then L-00032 has an attribution row with that campaign.
+    - Given Client AS's web form carries utm campaign "spring-pr", when the lead is created, then L-00032 has an attribution row with that campaign.
     - Given Client B's Meta lead ad through the Zapier app, then the row holds platform `META`, the Meta lead id, form id and ad id.
     - Given a lead added by hand, then no attribution row facts are invented (all empty).
     - Failure state: given any code path tries to update an attribution row, then the database refuses.
@@ -1295,7 +1295,7 @@ AG-2-84, AG-2-83, AG-2-4, AG-2-5, AG-2-8, AG-2-8a, AG-2-6, AG-2-7, AG-2-10, AG-2
 - **4. Engine.** Rules. Doer: none for creation; the "Call now" task and thanks email (AG-2-56; its template offers person and firm fields, AG02-D20, SA-05 SA-5-8) use Tasker and Mailer. No AI step; identical with AI off.
 - **5. Rules.**
    Business rules this card applies (Part C1): BR-30.
-   Example: Maple's landing-page builder posts Dev Malhotra's details with the key "Landing page builder". Lead L-00035 appears with source API. Maple shares new leads as Anyone takes it, so it waits in Unassigned leads.
+   Example: Maple's landing-page builder posts Client BH's details with the key "Landing page builder". Lead L-00035 appears with source API. Maple shares new leads as Anyone takes it, so it waits in Unassigned leads.
    1. **Make a key.** The Owner or Admin gives it a label, picks its kind and may set an expiry date. The kind is **General** (`API`, the default) or **Meta lead ads** (`ZAPIER_META`, for the ready-made Zap of AG-2-81). The kind is fixed when the key is made. The key is a firm-scoped, write-only secret. It is shown once, only its hash is stored, and the Owner or Admin can revoke it at once. Input: label and kind → output: key text shown once.
    2. **Choose the default source.** A General key carries a default lead source (the seeded source `API`), and the caller may send another source key from the firm's list instead. A Meta lead ads key always uses the source `META_LEAD_AD`: the key's kind decides the source (rule 7). A `sourceKey` sent with a Meta lead ads key is ignored, the lead is still created with source `META_LEAD_AD`, and the lead's audit entry notes "sourceKey ignored" with the value sent. A Meta lead is never refused for it, because an inquiry is never refused (AG16-60; AG02-D3(5) names only a lead with no email and no phone). Source is mandatory (BR-1).
    3. **The call.** One call creates one lead. The caller sends the key as `Authorization: Bearer <key>` and, optionally, a header `Idempotency-Key` of at most 128 characters (see rule 6). The backend lead sets the URL path and the exact field names; the shape below is fixed.
@@ -1325,7 +1325,7 @@ AG-2-84, AG-2-83, AG-2-4, AG-2-5, AG-2-8, AG-2-8a, AG-2-6, AG-2-7, AG-2-10, AG-2
     Duplicate beats a miss (AG16-60): a retry with the same `Idempotency-Key` returns the lead that exists and never makes a second one. A second post with a new key for the same person makes a lead and a possible-match flag, never a refusal.
     Request bodies hold names, emails and phones and are never copied to logs. The raw body is not stored; only a hash of the cleaned payload is kept on the receipt.
 - **11. Tests.**
-    - Given an active key and a body with Dev Malhotra's email, when the call arrives with `Idempotency-Key` "k-1" and the firm shares leads as Anyone takes it, then the reply is 201, one lead exists with source API and no owner, and `lead.created` is emitted.
+    - Given an active key and a body with Client BH's email, when the call arrives with `Idempotency-Key` "k-1" and the firm shares leads as Anyone takes it, then the reply is 201, one lead exists with source API and no owner, and `lead.created` is emitted.
     - Given a firm on the lowest plan without feature #21, then the Owner can still make a lead API key and use the Zapier app.
     - Given a Zapier "Create lead" run with neither email nor phone, then the reply is 422 "A lead needs an email or a phone" and Zapier shows the run as failed.
     - Given a body whose `consent` block names a valid `wordingId` of Maple for that purpose, then an express consent row for that channel exists with source `API`; given a missing or unknown `wordingId`, then the reply is 201, the lead exists and no consent row exists.
@@ -1432,7 +1432,7 @@ AG-2-84, AG-2-83, AG-2-4, AG-2-5, AG-2-8, AG-2-8a, AG-2-6, AG-2-7, AG-2-10, AG-2
     - Given Client B has two open prospects and books, then neither prospect moves.
     - Given the same event delivered twice, then still one lead.
     - Failure state: given the first attempt to handle the event fails, then the redelivered event makes the lead once and nothing is made from the email alone.
-    - Given `booking.scheduled` with `partyId` set to Client B (CL-00001) on a multi-host type under Round robin, and Client B has no open prospect, then a new lead exists on a new person record with the banner "Same email as Client B (client)", Client C gets one `possible-match` notice as file owner, the lead skips the rotation and has no owner, and nothing is linked. Given the same booking on Farah's one-to-one type, then Farah owns the lead (a fact, AG-2-84 rule 12b) and the banner and notice are the same.
+    - Given `booking.scheduled` with `partyId` set to Client B (CL-00001) on a multi-host type under Round robin, and Client B has no open prospect, then a new lead exists on a new person record with the banner "Same email as Client B (client)", Client C gets one `possible-match` notice as file owner, the lead skips the rotation and has no owner, and nothing is linked. Given the same booking on Client AY's one-to-one type, then Client AY owns the lead (a fact, AG-2-84 rule 12b) and the banner and notice are the same.
     - Given Client C books a consult for Client B while his lead L-00040 has no first response, then `firstResponseAt` is set with kind BOOKING and a pending reply reminder stops.
     - Given Client B has an open prospect at stage Engaged and books, then the prospect moves forward to Consult and the timeline says "consult booked". Given it is at Fees discussed, then it stays.
     - Given `booking.cancelled`, then a timeline entry and a suggested task exist and the lead stays OPEN.
@@ -1440,7 +1440,7 @@ AG-2-84, AG-2-83, AG-2-4, AG-2-5, AG-2-8, AG-2-8a, AG-2-6, AG-2-7, AG-2-10, AG-2
     - Given a booking with `caseId` set, then no lead, no banner and no "Call now" task exist *(new 21 Oct — AG04-D2)*.
     - Given Client A starts a paid booking, then a person record exists for her, with no lead and no client file record. Given her payment arrives and `booking.scheduled` comes, then the lead is on that same person record and her client file record at `LEAD` exists now; no second person record is made *(new 28 Oct — BUILD-17 A1)*.
     - Given Client A books Client C's one-to-one type, then Client C owns the lead and gets one `new-lead-assigned` notice *(new 28 Oct — BUILD-14)*.
-    - Given three new people book one group session, then three leads exist, each shown with source "Booking: <session name>", and no "Call now" task exists. Given the session is full and Lena leaves her details, then one lead exists, shown with source "Booking: session full", with no "Call now" task *(new 21 Oct — AG04-D9, AG04-D10)*.
+    - Given three new people book one group session, then three leads exist, each shown with source "Booking: <session name>", and no "Call now" task exists. Given the session is full and Client AS leaves her details, then one lead exists, shown with source "Booking: session full", with no "Call now" task *(new 21 Oct — AG04-D9, AG04-D10)*.
     - AI OFF: identical result.
 - **12. Edge cases.** A booker with a free-mail address still becomes a lead; free-mail only matters for company match (AG-2-79). Two bookings by the same new email in one hour give two events with two `bookingId` values: the first makes the lead; the second makes a second lead with the possible-match banner, and Link closes it as "Combined into" the first lead (AG-2-68 rule 4; BUILD-20). **Clicks:** adds 0; removes retyping every booker.
 - **13. Non-goals.** No thanks email and no reply reminder for this door. No host choice here (AG-04 owns First free person and Round robin for appointments). No change to the booking page (AG-04). No automatic stage move other than forward to Consult for a single open prospect. No automatic link of a known booker (AG02-D6).
@@ -1499,12 +1499,12 @@ AG-2-84, AG-2-83, AG-2-4, AG-2-5, AG-2-8, AG-2-8a, AG-2-6, AG-2-7, AG-2-10, AG-2
 - **4. Engine.** Rules + AI. Doers: Mailer (brings the notification in, AG-10; sends the thanks email), Tasker (the owner's "Call now" task, AG-2-56). AI: Sorter, optional. The Sorter is plan-gated (AG16-34) and locked until the provider is recorded (AG11-D13). **AI OFF:** only the four labels below are read; every other line goes into the lead's note; a notification with no readable email and no readable phone creates no lead and stays in Unmatched marked "Form notification — no contact details" (AG16-55; AG16-65 (4)).
 - **5. Rules.**
    Business rules this card applies (Part C1): BR-1.
-   Example: Maple's website sends "New enquiry 1042" from info@ to info@ with `Name: Client M`, `Email: kiran@example.com`, `Phone: +1 416 555 0100`, `Message: I want to apply for a work permit.` After the rule is on, lead L-00036 exists with the person Client M and phone `+14165550100`.
+   Example: Maple's website sends "New enquiry 1042" from info@ to info@ with `Name: Client M`, `Email: client-m@example.com`, `Phone: +1 416 555 0100`, `Message: I want to apply for a work permit.` After the rule is on, lead L-00036 exists with the person Client M and phone `+14165550100`.
    1. **Offer.** Group repeated Unmatched items by sender and subject line, digit runs ignored. Show the Owner and Admin exactly what the rule will match, with [Yes] [No]. Example: "From info@ with subject 'New enquiry from website' — 3 so far. Always create leads from these?" Subjects "New enquiry 1042" and "New enquiry 1043" are one group. No setup by the firm. The offer appears on the 3rd matching Unmatched item: with 2 matching items there is no offer; the 3rd makes it show (AG16-96). A person still clicks Yes.
    2. **Switch on.** [Yes] saves one rule per form: the sender address plus the subject pattern (AG16-65). Each form gets its own rule (contact form, assessment form and chat transcript differ by subject), so each lead gets the right source. Ordinary staff mail from the same address never matches. Anything that does not match stays in Unmatched, visible. If the website subject changes after a redesign, the items land in Unmatched and the offer reappears. The rule applies from the click onward; items already in Unmatched stay there.
    3. **Who may switch.** Switching a rule on or off needs `agent/integration-mail-receive:manage` (Owner, Admin); no new key (AG16-97). The offer is shown only to holders of that key.
    4. **Read fields by rule.** Lines starting `Name:`, `Email:`, `Phone:`, `Message:` fill the person's name, email, phone and the lead's first note. Every other line goes into the same note under "Other details". The phone is parsed to E.164 by the rule of AG-2-14 and BR-18; an unparseable phone is kept raw and flagged, and the lead is still created.
-      Example (FN-01): `Name: Client M` / `Email: kiran@example.com` / `Phone: +1 416 555 0100` / `Message: I want to apply for a work permit.` / `Source: floating button` → person Client M, email `kiran@example.com`, phone `+14165550100`; note "Enquiry message: I want to apply for a work permit. Other details: Source: floating button".
+      Example (FN-01): `Name: Client M` / `Email: client-m@example.com` / `Phone: +1 416 555 0100` / `Message: I want to apply for a work permit.` / `Source: floating button` → person Client M, email `client-m@example.com`, phone `+14165550100`; note "Enquiry message: I want to apply for a work permit. Other details: Source: floating button".
    5. **Create the lead** through the arrival path (AG-2-84): source = the rule's lead source (default "Website form", editable by the Owner or an Admin, AG16-83 #22); the owner set by the firm's "How new leads are shared" setting (AG-2-85, AG02-D1); the event `lead.created`; the "Call now" task and the thanks email (AG-2-56).
    6. **Reply reminder.** When the firm has switched the reply reminder on, it covers this door and counts from the notification's received time, in open hours only (AG02-D7, BR-12). Example: received Friday 17:40, hours Monday–Friday 09:00–17:00, reminder 1 hour → the late-reply notice is due Monday 10:00. With the reminder Off, the lead's row in Unassigned leads still shows how long it has waited, in open hours.
    7. **Consent and thanks email.** A notification carries no consent record. The consent flags stay empty, so marketing steps skip the lead (BR-9). The lead gets the firm's automatic thanks email (AG-2-56), unless the firm switched it off (AG02-D9). Its template offers person and firm fields (AG02-D20; SA-05 SA-5-8).
@@ -1585,7 +1585,7 @@ AG-2-84, AG-2-83, AG-2-4, AG-2-5, AG-2-8, AG-2-8a, AG-2-6, AG-2-7, AG-2-10, AG-2
 - **4. Engine.** Rules. Doers: Messenger (the message), Tasker (the owner's "Call now" task, AG-2-56). No AI step: the provider's ad marker is a fact, never a classification. **AI OFF:** identical result.
 - **5. Rules.**
    Business rules this card applies (Part C1): BR-30.
-   Example: Amina Yusuf taps Maple's WhatsApp ad and writes "Hi, I want a work permit." Her number is on no person record. The message waits in Unmatched marked "From an ad". Client C clicks "Create lead". Lead L-00034 exists with source WhatsApp, owner Client C, the ad kept, and the message on its timeline.
+   Example: Client BA taps Maple's WhatsApp ad and writes "Hi, I want a work permit." Her number is on no person record. The message waits in Unmatched marked "From an ad". Client C clicks "Create lead". Lead L-00034 exists with source WhatsApp, owner Client C, the ad kept, and the message on its timeline.
    1. **No automatic lead** (AG02-D4(3)). A first message from a number no person record holds goes to Unmatched, with or without the provider's ad marker. It waits for a person's "Create lead" click (AG-2-62, AG-10-58).
    2. **The ad is shown.** When the provider marks the message as coming from a click-to-WhatsApp ad, Unmatched and the "Who is this" panel show "From an ad" and the ad's name when sent. What the provider's ad marker contains is UNVERIFIED (market research of 19 Oct 2026, see D9).
    3. **The lead.** The click runs AG-2-62: the same-person check, then the arrival path. For an ad-marked conversation the door is `WHATSAPP` (any other unmatched WhatsApp message gets `UNMATCHED_WHATSAPP`, AG-2-62), source WhatsApp, arrival key `wa:` + the first message id. The number is saved as the person's WhatsApp channel. The name the provider sends, if any, fills the name.
@@ -1697,7 +1697,7 @@ On Mon 14 Jun 2027 Client B fills the web form again with the same email. ExpatR
 
 Had Client A written from Client B's address, the same banner would appear. Client C would click **Keep separate**. That is why nothing links by itself. Client A's next arrival from that address is flagged again, with "Kept separate before" (AG02-D6).
 
-Two enquiries from one person are a different question. On Mon 12 Oct 2026 Client B's Meta ad makes **L-00031** (Work permit). On Wed 14 Oct he also fills the web form, again for a work permit: **L-00033**, on a new person record. Both leads show "Possible duplicate enquiry". Client C clicks **Combine** and keeps L-00031. L-00033 closes as "Combined into L-00031", and reports count one enquiry. The possible-match banner on L-00033 still asks Client C to Link it to Client B. For Pine Bakery, Client T Reyes's later enquiry made a second prospect, **P-00026**; Client C combines it into **P-00018** (AG-2-96 to AG-2-98).
+Two enquiries from one person are a different question. On Mon 12 Oct 2026 Client B's Meta ad makes **L-00031** (Work permit). On Wed 14 Oct he also fills the web form, again for a work permit: **L-00033**, on a new person record. Both leads show "Possible duplicate enquiry". Client C clicks **Combine** and keeps L-00031. L-00033 closes as "Combined into L-00031", and reports count one enquiry. The possible-match banner on L-00033 still asks Client C to Link it to Client B. For Pine Bakery, Client T's later enquiry made a second prospect, **P-00026**; Client C combines it into **P-00018** (AG-2-96 to AG-2-98).
 
 ### Screens
 
@@ -1754,7 +1754,7 @@ AG-2-14, AG-2-68, AG-2-16, AG-2-78, AG-2-79, AG-2-96, AG-2-97, AG-2-98, AG-2-99.
       d. **Already on this file.** Only an email or phone match (rules 1 to 6) on the case's client, or on a person already linked to the client as family, is information only (as AG-2-68 rule 10, for example "shares an email with Client B"). It is never an offer to merge a spouse into the principal. A name and date-of-birth match on linked family stays a normal offer ("Client D, daughter, on file — use her?"). *(changed 24 Oct — fix pass G2)*
       e. **A record the viewer may not open** shows the nameless line of AG-2-68 rule 11.
       f. **Nowhere else.** Lead arrival, Add a lead, "Create lead", Add client, the case wizard "+ New client" and every import of leads keep rules 1 to 11 only. The duplicate enquiry chips (AG-2-96 rule 2) also use rule 12 a and b, to tell whether two enquiries belong to one family member; they write no flag and offer nothing *(changed 28 Oct — BUILD-4)*. Add client uses rules 1 to 11 and writes no flag: on a match, staff open the existing record, make that person a client, or click "Create anyway", which is audited (AG-7-73) *(changed 28 Oct — BUILD-2)*.
-  13. **A second address on the person** *(new v2.9 — AG10-D15(5))*. When staff file an email and AG-10 asks "Add this address to <client>'s record?" (AG-10-12, AG-10-86), the answer "<client>'s own address" adds the address to the person as a further channel: a `PartyChannel` row of kind `EMAIL`, not primary, status `VALID`. Later email from it matches the person by rule 1. The answer "someone else" adds a related contact with a relationship (AG-07 AG-7-97) and adds no channel to this person. When the email was filed to the client file only, with no case, the related contact is saved at client level (no case) under the person edit key *(changed 17 Nov — AG10-D20(7))*; their later emails go to Unmatched with the client suggested (AG10-D15(7)(a)). Filing alone adds nothing. Example: Client B's email comes from ravi.work@example.com, not his usual address. Client F files it and answers "Client B's own address". The next email from ravi.work@example.com files to Client B with no question.
+  13. **A second address on the person** *(new v2.9 — AG10-D15(5))*. When staff file an email and AG-10 asks "Add this address to <client>'s record?" (AG-10-12, AG-10-86), the answer "<client>'s own address" adds the address to the person as a further channel: a `PartyChannel` row of kind `EMAIL`, not primary, status `VALID`. Later email from it matches the person by rule 1. The answer "someone else" adds a related contact with a relationship (AG-07 AG-7-97) and adds no channel to this person. When the email was filed to the client file only, with no case, the related contact is saved at client level (no case) under the person edit key *(changed 17 Nov — AG10-D20(7))*; their later emails go to Unmatched with the client suggested (AG10-D15(7)(a)). Filing alone adds nothing. Example: Client B's email comes from client-b@example.com, not his usual address. Client F files it and answers "Client B's own address". The next email from client-b@example.com files to Client B with no question.
 - **6. States.** Channel row status: VALID, UNVERIFIED, UNPARSEABLE, BOUNCED. An unreadable phone shows as "Unverified phone" (`PartyProfile.phoneVerified = false` for the main phone; status `UNPARSEABLE` for a further channel) *(changed 28 Oct — BUILD-17 A5)*. Flag states: AG-2-68.
 - **7. Data.** Primary match keys, built on the branch: `PartyProfile.email` (normalised) and `PartyProfile.phone` (E.164 or raw), with `phoneVerified`, indexed `(firmId, email)` and `(firmId, phone)` (`client-spine.prisma:151-153`). Further channels: channel row (`PartyChannel`), built on `origin/dev` (`apps/api/prisma/models/client-spine.prisma:202`; the backend lead checks the fields below against the built model): id (`id`: id); firm (`firm_id`: id); person (`partyId`: id); kind (`kind`: `EMAIL`, `PHONE` or `WHATSAPP`); normalised value (`valueNormalised`: text); typed value (`valueRaw`: text); primary (`isPrimary`: bool); status (`status`: `VALID`, `UNVERIFIED`, `UNPARSEABLE` or `BOUNCED`); created at. Unique `(firm_id, partyId, kind, valueNormalised)`. Index `(firm_id, kind, valueNormalised)`. Firm-scoped, RLS. Exact placement (table or generated columns) is the backend lead's call. Nothing else is stored by the check.
 - **8. Access.** The check runs for anyone who can create a lead or a client, or add a family member or applicant (AG-2-14 rule 12; the calling card's key). The result is shown only if the viewer may see the matched record (AG-2-68, AG-2-64).
@@ -1768,7 +1768,7 @@ AG-2-14, AG-2-68, AG-2-16, AG-2-78, AG-2-79, AG-2-96, AG-2-97, AG-2-98, AG-2-99.
     - Failure state: given the phone "0000" cannot be read, then it is stored as typed with the flag "Unverified phone", the lead is created, phone matching is skipped and email matching still runs.
     - Given another firm has the same email, then it is never returned.
     - Given a matched record was merged into another, then the survivor is returned.
-    - Given Client D, born 3 Aug 2018, is on file as Client B's daughter from an earlier case, when Client F adds "ANYA SHARMA, daughter, born 3 Aug 2018" to a new case of Client A's, then Client D is offered; nothing is linked until Client F chooses. *(changed 24 Oct — DUP-8)* *(changed 25 Oct — date of birth was 3 Mar 2015; now 3 Aug 2018, so Client D is 8 throughout the examples, Oct 2026 to Jun 2027)*
+    - Given Client D, born 3 Aug 2018, is on file as Client B's daughter from an earlier case, when Client F adds "CLIENT D, daughter, born 3 Aug 2018" to a new case of Client A's, then Client D is offered; nothing is linked until Client F chooses. *(changed 24 Oct — DUP-8)* *(changed 25 Oct — date of birth was 3 Mar 2015; now 3 Aug 2018, so Client D is 8 throughout the examples, Oct 2026 to Jun 2027)*
     - Given the same Client D, when an import adds "Client E, Client D" with the same date of birth as a family member, then she is offered (swapped names match). *(changed 24 Oct — DUP-8)*
     - Given a lead arrives with the name Client D and no shared email or phone, then no match is returned (AG-2-14 rule 12 does not run at lead arrival). *(changed 24 Oct — DUP-8)*
     - Given the family member is added with no date of birth, then no name match is offered and the email and phone match still runs. *(changed 24 Oct — DUP-8)*
@@ -1818,7 +1818,7 @@ AG-2-14, AG-2-68, AG-2-16, AG-2-78, AG-2-79, AG-2-96, AG-2-97, AG-2-98, AG-2-99.
     Duplicate beats a miss (AG16-60): the lead is created even when it looks like a repeat, and a doubtful pair is shown, not hidden.
 - **11. Tests.**
     - Given CL-00001 has client-b@example.com, when L-00040 arrives with the same email, then both exist, L-00040 shows the banner naming CL-00001, and no person record is merged.
-    - Given Client B has no File owner and L-00040 is owned by Farah, when Client C clicks Link, then L-00040 keeps Farah as owner. Given Client B's File owner is Client C, then after Link the lead's owner is Client C, `lead.assigned` is raised with `assignedBy = FACT` and the "Call now" task is Client C's.
+    - Given Client B has no File owner and L-00040 is owned by Client AY, when Client C clicks Link, then L-00040 keeps Client AY as owner. Given Client B's File owner is Client C, then after Link the lead's owner is Client C, `lead.assigned` is raised with `assignedBy = FACT` and the "Call now" task is Client C's.
     - Given L-00040's new person record got a client file record at `LEAD` on arrival, when Client C clicks Link, then that record has `mergedAt` set, the `LEAD` count of the firm drops by one, and Client B's own client file record is unchanged at `CLIENT`.
     - Given a lead arrives with Client D's own email and Client D is on file only as Client B's daughter, with no client file record, when Client C clicks Link, then the lead is on Client D's record and Client D now has a client file record at `LEAD`.
     - Given Client B already has an OPEN lead, when Client C clicks Link on L-00040, then L-00040 is closed as "Combined into" that lead, no `lead.assigned` and no notice are raised, and its "Call now" task is closed *(changed 28 Oct — BUILD-20)*.
@@ -1948,15 +1948,15 @@ AG-2-14, AG-2-68, AG-2-16, AG-2-78, AG-2-79, AG-2-96, AG-2-97, AG-2-98, AG-2-99.
 - **4. Engine.** Rules. Doer: none. No AI step; identical with AI off.
 - **5. Rules.**
    Business rules this card applies (Part C1): BR-3, BR-23, BR-27.
-   Example: Client C engages L-00032 (Lena Park) as Corporate and types "Pine Bakery Ltd". Pine Bakery is new, so nothing is offered and Client C picks **New company**. Had it existed with an open prospect P-00012 owned by Client C, the picker would show "Same company? [Use Pine Bakery Ltd (open prospect P-00012, owner Client C)] [New company]".
+   Example: Client C engages L-00032 (Client AS) as Corporate and types "Pine Bakery Ltd". Pine Bakery is new, so nothing is offered and Client C picks **New company**. Had it existed with an open prospect P-00012 owned by Client C, the picker would show "Same company? [Use Pine Bakery Ltd (open prospect P-00012, owner Client C)] [New company]".
    1. **Keys, strongest first:** the business number; the normalised name; the website domain; the main phone (AG02-D12, D8.4 company keys).
    2. **Business number.** Letters and digits only, upper-case. Exact match.
    3. **Name.** Case-folded, punctuation removed, and the words ltd, limited, inc, incorporated, corp, corporation, co, llc dropped.
-   4. **Website domain.** The lower-case host with no scheme, worked out from the company's `website`. Lena's email domain `pinebakery.example` counts. A free-mail domain never matches.
+   4. **Website domain.** The lower-case host with no scheme, worked out from the company's `website`. Client AS's email domain `pinebakery.example` counts. A free-mail domain never matches.
    5. **Free-mail list.** Seed list: gmail.com, outlook.com, hotmail.com, live.com, msn.com, yahoo.com, icloud.com, aol.com, proton.me, protonmail.com, gmx.com, mail.com. It is a constant in code, not a setting (AG02-D12, D8.S Q-FREEMAIL). The backend lead owns the list. How the list is stored, how long it is, and how the stored `website_domain` is kept are the backend lead's call; this card fixes behaviour only: no firm setting, firms never edit the list, the domain is derived and never typed, and free-email domains never match a company *(changed v2.8 — BUILD-37)*.
    6. **Main phone.** The company record's phone channel.
    7. **Suggest only.** A hit is offered, never linked. Staff pick the company or **New company**. *(25 Oct — one exception:* an import row with an exact business-number match preselects "Use existing" in the dry run, which the importer can change; AG-18-97, as AG07-D20(l) does for an exact email.) The strongest hit is first.
-   8. **A company with an open prospect** (in an ACTIVE stage). The picker offers "Add Lena as a contact to P-00012 and close this lead (Added to a prospect)", pre-selected, or "Start a separate prospect". A person clicks (AG02-D12, D8.29).
+   8. **A company with an open prospect** (in an ACTIVE stage). The picker offers "Add Client AS as a contact to P-00012 and close this lead (Added to a prospect)", pre-selected, or "Start a separate prospect". A person clicks (AG02-D12, D8.29).
    9. **The choice is audited:** the company offered, the key it matched on (`ORG_BUSINESS_NUMBER`, `ORG_NAME`, `ORG_DOMAIN` or `ORG_PHONE`), the company chosen, the user. The pick in the modal is the decision. The company match writes no possible-match flag, whichever company is chosen; choosing **New company** despite a suggestion writes none either (AG02-D6).
    10. **One rule, one home.** This card owns the keys. AG-07 points to it.
 - **6. States.** None.
@@ -1968,7 +1968,7 @@ AG-2-14, AG-2-68, AG-2-16, AG-2-78, AG-2-79, AG-2-96, AG-2-97, AG-2-98, AG-2-99.
     Duplicate beats a miss (AG16-60): a second company record is allowed on purpose, and Merge repairs a wrong one.
 - **11. Tests.**
     - Given a company with business number "BN 123", when Client C types a name that differs but enters the same number, then that company is offered first.
-    - Given a lead writes from an address at gmail.com, then that email domain is not used as a company match. Given Lena writes from lena@pinebakery.example, then `pinebakery.example` is used as the website-domain key.
+    - Given a lead writes from an address at gmail.com, then that email domain is not used as a company match. Given Client AS writes from client-as@pinebakery.example, then `pinebakery.example` is used as the website-domain key.
     - Given "Pine Bakery Ltd" exists, when Client C types "pine bakery, ltd.", then it is offered.
     - Failure state: given the match cannot run, then Client C can still choose **New company** and engage.
     - Given a company with an open prospect, then the picker offers the second-contact choice and the separate-prospect choice.
@@ -2000,7 +2000,7 @@ AG-2-14, AG-2-68, AG-2-16, AG-2-78, AG-2-79, AG-2-96, AG-2-97, AG-2-98, AG-2-99.
    10. **Worked out when shown.** Chips are not stored. They are worked out each time a row or a screen is shown, from the enquiries, their "Interested in" lists, the match keys and the `EnquiryNotDuplicate` rows. The backend lead may keep a derived table for speed; the rules stay the same.
    11. **Never blocks, never notifies.** A chip never stops a lead or prospect being created. It never changes an owner, the rotation, a task, the reply reminder or the thanks email (its template offers person and firm fields, AG02-D20, SA-05 SA-5-8), and it sends no notice (AG16-42, AG16-60). The possible-match banner (AG-2-68) is separate and keeps its own rules.
    12. **Who sees what.** A chip names the other enquiry only to a viewer who may see it (AG-2-64). Any other viewer sees a nameless chip: "Possible duplicate enquiry with a record you cannot open — ask a manager". Matching runs across the whole firm, as AG-2-14 rule 11 says.
-   13. **Corporate.** The same rules apply to Corporate prospects. Input: Pine Bakery's P-00018 (LMIA, engaged Wed 14 Oct) and P-00026 (LMIA, engaged Mon 2 Nov, made when Client C chose "Start a separate prospect" for Client T Reyes) → both show "Possible duplicate enquiry".
+   13. **Corporate.** The same rules apply to Corporate prospects. Input: Pine Bakery's P-00018 (LMIA, engaged Wed 14 Oct) and P-00026 (LMIA, engaged Mon 2 Nov, made when Client C chose "Start a separate prospect" for Client T) → both show "Possible duplicate enquiry".
 - **6. States.** None of its own; chips are worked out when shown. Combine: AG-2-97 and AG-2-98. Not a duplicate: AG-2-99.
 - **7. Data.** No chip table. It reads: lead (`Lead.partyId`, `state`, `arrivedAt`, `closeReasonId`, `combinedIntoLeadId`); prospect (`Prospect.subjectPartyId`, `subjectPartyKind`, `pipelineStageId` and its kind, `engagedAt`, `lossReasonId`, `combinedIntoProspectId`); "Interested in" (`LeadInterest`, `ProspectProgramInterest`); person keys (`PartyProfile.email`, `PartyProfile.phone`, `PartyChannel`, and the date of birth from `personal.dateOfBirth`, AG-2-14 rule 12 b); company keys (AG-2-79); Not a duplicate (`EnquiryNotDuplicate`, AG-2-99). Firm timing on the Timings screen: duplicate enquiry window (`duplicateEnquiryWindowDays`: integer, default 60); AG-16 owns the field and its allowed range. Tenant key `firm_id`.
 - **8. Access.** Seeing a chip follows AG-2-64. Changing the window: Owner or Admin on the Timings screen, with the key AG-16 sets for it (AG02-P35). No new key.
@@ -2066,7 +2066,7 @@ AG-2-14, AG-2-68, AG-2-16, AG-2-78, AG-2-79, AG-2-96, AG-2-97, AG-2-98, AG-2-99.
     - Given L-00033 had a "Call now" task, then the task is closed and one `lead.closed` with `closeReasonKey = COMBINED_LEAD` is raised.
     - Given L-00033 sits on its own person record, then after Combine its possible-match banner still shows and both person records exist.
     - Given Client F clicks Undo combine on L-00033, then L-00033 is OPEN, its combine fields are empty, `lead.combine-undone` is raised, and "Leads added" counts it again.
-    - Failure state: given Farah closed L-00033 a moment before Client C confirms, then Combine stops with "L-00033 is no longer open" and nothing changes.
+    - Failure state: given Client AY closed L-00033 a moment before Client C confirms, then Combine stops with "L-00033 is no longer open" and nothing changes.
     - Given a user without `agent/prospect:lose`, then Combine and Undo combine are not offered and the server refuses.
     - Given a user who cannot see L-00031, then Combine is not offered on L-00033.
     - Given L-00033 is combined, then Engage and Reopen lead are not offered on it.
@@ -2087,7 +2087,7 @@ AG-2-14, AG-2-68, AG-2-16, AG-2-78, AG-2-79, AG-2-96, AG-2-97, AG-2-98, AG-2-99.
 - **4. Engine.** Rules. Doer: none. No AI step; identical with AI off.
 - **5. Rules.**
    Business rules this card applies (Part C1): BR-5, BR-8, BR-24, BR-31.
-   Example: Pine Bakery's P-00018 (LMIA, engaged Wed 14 Oct, owner Client C, stage Consult) and P-00026 (LMIA, engaged Mon 2 Nov when Client C chose "Start a separate prospect" for Client T Reyes, stage Engaged) both show "Possible duplicate enquiry". Client C clicks **Combine** and keeps P-00018. P-00026 moves to Lost as "Combined into P-00018". P-00018 shows "Also came from: Website form (L-00037, 2 Nov)" and both timelines. The Corporate pipeline counts one sale. On Tue 3 Nov Client F learns that Client T's enquiry is for a second bakery. She clicks Undo combine, and P-00026 is back in Engaged.
+   Example: Pine Bakery's P-00018 (LMIA, engaged Wed 14 Oct, owner Client C, stage Consult) and P-00026 (LMIA, engaged Mon 2 Nov when Client C chose "Start a separate prospect" for Client T, stage Engaged) both show "Possible duplicate enquiry". Client C clicks **Combine** and keeps P-00018. P-00026 moves to Lost as "Combined into P-00018". P-00018 shows "Also came from: Website form (L-00037, 2 Nov)" and both timelines. The Corporate pipeline counts one sale. On Tue 3 Nov Client F learns that Client T's enquiry is for a second bakery. She clicks Undo combine, and P-00026 is back in Engaged.
    1. **When it is offered.** On a "Possible duplicate enquiry" chip between two prospects in ACTIVE stages of the same person or company (AG-2-96 rules 2 and 4). The user must hold `agent/prospect:lose` and may see both prospects (AG-2-64). Two prospects made by two Engage clicks on one lead (AG-2-75 rule 11) show the chip too; Combine and the Lost reason "Duplicate of another prospect" both stay available.
    2. **The dialog.** It shows both prospects: number, type, stage, owner, deal value, "Interested in" and retainer status. The prospect engaged first is pre-selected as the one to keep, and staff may pick the other. No reason is asked. Nothing is saved until the person confirms.
    3. **A retainer out.** A prospect whose retainer is sent (`retainerStatus = SENT`) cannot be the one that closes. The dialog says "P-00026 has a retainer out. Keep P-00026, or void the retainer in Agreements first", as Change type does (BR-24).
@@ -2183,7 +2183,7 @@ Client B's Meta ad lead, L-00031, has been Client C's since Monday 12 Oct. On Th
 
 On Tuesday 20 Oct Client B books a consult, and P-00017 moves to Consult. On Wednesday 21 Oct the retainer goes out and the stage becomes Retainer Sent. Each move shows its cause on the timeline. On Sunday 1 Nov Client B signs and Client F countersigns the same evening. P-00017 becomes WON in stage "Won – client" (Chapter 5, Chapter 10).
 
-The employer variant: **Lena Park**'s lead L-00032 asks about hiring a foreign worker. On Wednesday 14 Oct Client C clicks **Engage** and chooses **Corporate**. He enters Pine Bakery Ltd. The company is new, so no match is offered. The company record is created, Lena is its PRIMARY contact, and prospect **P-00018** starts in the Corporate pipeline. Client C then adds **Client T Reyes** as SIGNATORY.
+The employer variant: **Client AS**'s lead L-00032 asks about hiring a foreign worker. On Wednesday 14 Oct Client C clicks **Engage** and chooses **Corporate**. He enters Pine Bakery Ltd. The company is new, so no match is offered. The company record is created, Client AS is its PRIMARY contact, and prospect **P-00018** starts in the Corporate pipeline. Client C then adds **Client T** as SIGNATORY.
 
 In June 2027 Client B writes in again. After Client C links the new lead L-00040 to Client B's record, he clicks **Engage** and keeps Individual. The result is a second prospect, **P-00031**, beside the old one.
 
@@ -2396,10 +2396,10 @@ The pipelines and stages (AG-2-52, AG-2-20) come first because Engage needs a fi
     Duplicate beats a miss (AG16-60): a second Engage on the same lead is always possible. Two people who click at the same moment leave two visible prospects, and staff close the extra one as "Duplicate of another prospect". Engage is never blocked because a prospect already exists.
 - **11. Tests.**
     - Given L-00031 owned by Client C, when Client C engages it as Individual, then P-00017 exists in stage Engaged of the Individual pipeline, the lead shows Engaged, the client file record shows Active prospect, and `prospect.created` is in the outbox.
-    - Given L-00032, when Client C opens Engage, chooses Corporate, enters Pine Bakery Ltd and confirms, then P-00018 is in the Corporate pipeline, Pine Bakery Ltd exists as a company record with no client file record, Lena stays at stage Lead, and Lena is its PRIMARY contact.
+    - Given L-00032, when Client C opens Engage, chooses Corporate, enters Pine Bakery Ltd and confirms, then P-00018 is in the Corporate pipeline, Pine Bakery Ltd exists as a company record with no client file record, Client AS stays at stage Lead, and Client AS is its PRIMARY contact.
     - Given L-00032 has no owner and Client C engages it, then Client C is the lead owner and the prospect owner, `lead.assigned` is raised, and Client C gets no notification.
     - Given L-00031 is owned by Client C, when Client F engages it, then P-00017 is owned by Client C and Client C is told once.
-    - Suppose Client B's new lead L-00040 was kept separate, so it is still on its own person record with no owner. Given Client B is client CL-00001 with file owner Client C, when Farah engages L-00040, then Farah owns the lead and the prospect, and Client C stays the file owner. (After Link the lead would go to Client B's File owner Client C instead, AG-2-68 rule 3.)
+    - Suppose Client B's new lead L-00040 was kept separate, so it is still on its own person record with no owner. Given Client B is client CL-00001 with file owner Client C, when Client AY engages L-00040, then Client AY owns the lead and the prospect, and Client C stays the file owner. (After Link the lead would go to Client B's File owner Client C instead, AG-2-68 rule 3.)
     - Given Client C clicks Prepare retainer on a lead, then the Engage box opens inline and nothing is created until he confirms.
     - Failure state: given Corporate is chosen and the company name is empty, when Client C confirms, then nothing is saved and the lead stays OPEN. Given any step of the transaction fails, then no prospect, no lead change and no event are saved.
     - Given Client B is client CL-00001 with no open lead, when Client C clicks **Start a new prospect**, then a lead (source `MANUAL`, created as ENGAGED) and a prospect are created, Client B stays a client, `lead.created` with `state = ENGAGED` and `prospect.created` are in the outbox, and no thanks email, "Call now" task or reply reminder starts.
@@ -2426,7 +2426,7 @@ The pipelines and stages (AG-2-52, AG-2-20) come first because Engage needs a fi
 - **4. Engine.** Rules. Doer: none. No AI step; identical with AI off.
 - **5. Rules.**
    Business rules this card applies (Part C1): BR-23, BR-27, BR-28.
-   Example: Client C engages Lena's lead as Corporate with Pine Bakery Ltd. The company is new, so Pine Bakery Ltd is created. Lena is linked to it as PRIMARY. Client C adds Client T Reyes as SIGNATORY.
+   Example: Client C engages Client AS's lead as Corporate with Pine Bakery Ltd. The company is new, so Pine Bakery Ltd is created. Client AS is linked to it as PRIMARY. Client C adds Client T as SIGNATORY.
    1. **Company record.** Engage as Corporate creates a company record (`Party` kind ORGANISATION), or links the one staff picked from the matches (AG-2-79). The company name (`organisationName`) is entered once, here. AG-7-72 owns the company field list (operating name, business number, website and the rest); those fields are read here for the match.
    2. **Company client file.** The company gets a client file record (`ClientFile`) when it becomes a client: WON, Add client or the client import (AG02-D10(2), AG07-D20(k)). Before that it has none, and its PROSPECT label is worked out from its open prospect. The record then holds the client number, file owner and office, exactly as for a person. The one exception: after Undo convert the company keeps the record, with no number (AG-2-54 rule 1). A kept record is known by its facts: `previousClientCodes` is not empty, because Undo convert moved the number there. So this card's checks allow a company record (not merged, `mergedAt` empty) at `LEAD` or `ACTIVE_PROSPECT` only when its `previousClientCodes` is not empty.
    3. **Contacts.** A contact is a link from the company to a person: relationship type `CLIENT_CONTACT`, with a role of PRIMARY, SIGNATORY, HR, BILLING or OTHER (AG02-D14(14)). Applicant and Spouse are family links, not company roles. Roles are stored once, on the `PartyRelationship` link, and are linked, never copied (AG02-D10(1)). One person may hold several roles at one company. The same person and role are never linked twice. A company has at most one active PRIMARY contact.
@@ -2435,7 +2435,7 @@ The pipelines and stages (AG-2-52, AG-2-20) come first because Engage needs a fi
    6. **Remove a contact** ends the link with an end date. The person record stays. The primary contact cannot be removed until another person is made primary.
    7. **Linked, not copied.** When the prospect is signed the contacts stay linked to the company. Nothing is copied to the client (AG-2-54).
    8. A retainer for a Corporate prospect is signed by the person with the SIGNATORY role (AG-5-50, `AG-05-retainer-and-agreements_v1.11_2026-10-18.md:466`). Staff add that contact before they send the retainer.
-   9. **A second person from a company that already has an open prospect.** When the company match finds a company with an open prospect (one in an ACTIVE stage), the window offers "Add Lena as a contact to P-00012 and close this lead (Added to a prospect)", pre-selected, or "Start a separate prospect". A person clicks (AG02-D12, D8.29).
+   9. **A second person from a company that already has an open prospect.** When the company match finds a company with an open prospect (one in an ACTIVE stage), the window offers "Add Client AS as a contact to P-00012 and close this lead (Added to a prospect)", pre-selected, or "Start a separate prospect". A person clicks (AG02-D12, D8.29).
    10. **One person, two roles.** A person who is both a worker and the owner of the business has one person record. Their role decides the type of each prospect; the person never gets a type.
    11. "Interested in" on a Corporate prospect is only a hint to the LMIA file (AG-2-92).
 - **6. States.** Contact link: active → ended (end date). Company client file: none → Client when the company becomes a client (AG-2-54). A company has a client file record at Lead or Active prospect only after Undo convert removed its client status (rule 2); a new Engage as Corporate moves a kept record at Lead to Active prospect (AG-2-75 rule 5e).
@@ -2446,13 +2446,13 @@ The pipelines and stages (AG-2-52, AG-2-20) come first because Engage needs a fi
     Person decides: which company, which roles, and whether to add a second person to an open prospect.
     Duplicate beats a miss (AG16-60): a company that may be the same is offered, never merged. A second company record is acceptable if staff choose "New company".
 - **11. Tests.**
-    - Given L-00032 and a company name that matches nothing, when Client C engages as Corporate, then Pine Bakery Ltd exists as a company record with no client file record, and Lena is linked as PRIMARY.
-    - Given P-00018, when Client C adds Client T Reyes as SIGNATORY, then one link of type `CLIENT_CONTACT` with role SIGNATORY exists from the company to Client T.
+    - Given L-00032 and a company name that matches nothing, when Client C engages as Corporate, then Pine Bakery Ltd exists as a company record with no client file record, and Client AS is linked as PRIMARY.
+    - Given P-00018, when Client C adds Client T as SIGNATORY, then one link of type `CLIENT_CONTACT` with role SIGNATORY exists from the company to Client T.
     - Given Client C tries to give Client T the role APPLICANT, then the server refuses; the roles are PRIMARY, SIGNATORY, HR, BILLING and OTHER.
     - Given P-00018 is won, then Pine Bakery Ltd gets its client file record at stage CLIENT in that step.
-    - Failure state: given Lena is the primary contact, when Client C tries to end her link, then it is refused until another person is made primary. Given Client C adds Client T with the same role twice, then only one link exists.
+    - Failure state: given Client AS is the primary contact, when Client C tries to end her link, then it is refused until another person is made primary. Given Client C adds Client T with the same role twice, then only one link exists.
     - Given the company match finds Pine Bakery Ltd with open prospect P-00012, then the window offers to add the enquirer to P-00012 and close the lead, and also "Start a separate prospect".
-    - Given P-00018 is signed, then Lena and Client T are still linked to the company and nothing was copied.
+    - Given P-00018 is signed, then Client AS and Client T are still linked to the company and nothing was copied.
     - AI-OFF: no AI is involved.
 - **12. Edge cases.** The enquirer's email is a free-mail address: it does not count as a company match (AG-2-79). A prospect with no SIGNATORY can exist; a retainer cannot be sent until one is added. A person added as a contact is also a client elsewhere: one record, shown with both labels. **Clicks:** removes retyping contacts at signing; adds 1 per extra contact.
 - **13. Non-goals.** No `ProspectContactRole` table. No copy of contacts to the client. No separate company file table. No company client file record before the company first becomes a client. No family roles (Applicant, Spouse) on a company link. No legal check of who may sign.
@@ -2469,7 +2469,7 @@ The pipelines and stages (AG-2-52, AG-2-20) come first because Engage needs a fi
 - **4. Engine.** Rules. Doer: none. No AI step; identical with AI off.
 - **5. Rules.**
    Business rules this card applies (Part C1): BR-23, BR-24.
-   Illustration only: suppose Client C had engaged Lena's lead as Individual on Wednesday 14 Oct. On Thursday 15 Oct he sees it is an employer matter. He clicks **Change type**, chooses Corporate and enters Pine Bakery Ltd. P-00018 keeps its number, owner and history and moves to the Corporate pipeline.
+   Illustration only: suppose Client C had engaged Client AS's lead as Individual on Wednesday 14 Oct. On Thursday 15 Oct he sees it is an employer matter. He clicks **Change type**, chooses Corporate and enters Pine Bakery Ltd. P-00018 keeps its number, owner and history and moves to the Corporate pipeline.
    1. Change type is offered when the prospect status is OPEN and the stage kind is ACTIVE or NURTURE, to users with `agent/prospect:edit` (AG02-D9(5)). It is not offered in WON or LOST. A lost prospect is reopened as a new prospect (BR-15, AG-2-29a).
    2. **After a retainer is sent,** Change type asks staff to void the retainer first (AG02-D10(5)). The change is blocked while the retainer status of this prospect is `SENT`, with the message "Void the retainer in Agreements first." After the retainer is voided, expires or is declined, the status is `VOIDED`, `EXPIRED` or `DECLINED` and the change is allowed.
    3. Individual → Corporate asks for a company the same way as Engage (AG-2-75, AG-2-77, AG-2-79). Corporate → Individual returns to the primary contact (staff may pick another contact).
@@ -3060,7 +3060,7 @@ AG-2-94, AG-2-37a, AG-2-30 (pointer), AG-2-36 (pointer)
    1. **Header.** The person's name, their stage label, and the firm's labels on the person. The stage label follows the client file stage (C2): **Client** at `CLIENT`, **Prospect** at `ACTIVE_PROSPECT`, **Lead** at `LEAD`. **Past client** shows for a client with no open case and no open prospect whose last case is closed. It is worked out when shown and never stored (AG02-D12, D8.75). There is no fifth stage label: a person whose every pursuit is parked, lost or closed reads **Lead**, and the chip shows the date or reason (AG02-D12, D8.88).
       a. `ACTIVE_PROSPECT` means the person is the subject of a prospect in an ACTIVE stage. A parked prospect does not count (AG-2-26 rule 12).
       b. A person with an OPEN lead also carries **Lead**, so a client can carry two labels.
-      c. Lena after a Corporate Engage stays **Lead**, because the company is the subject. Her chip reads "Lead L-00032 · Engaged → P-00018".
+      c. Client AS after a Corporate Engage stays **Lead**, because the company is the subject. Her chip reads "Lead L-00032 · Engaged → P-00018".
       d. A client shows the client number and the file owner.
       e. **Labels.** A "+ Label" control sits on the header only. It shows at most 2 label chips, then "+n". Typing suggests existing labels, case-insensitive; labels no longer used drop out of the suggestions. Labels follow the person as lead, prospect and client. They are for staff only (AG02-D9(2)).
       f. A client converted without a signed retainer shows "Retainer not signed" until a signature arrives (AG-2-28a rule 15).
@@ -3124,7 +3124,7 @@ Take it shows only once the firm has a second user (X-4).
     - Given a phone number that could not be parsed, then its Call button is disabled with "Fix number".
     - Given a user who cannot see P-00017, when they open its link, then they see "not found", the same page as for a number that does not exist, and no name or count.
     - Given L-00032 is ENGAGED into P-00018 and Client C clicks **Engage** again, then the window lists P-00018 first. Given an ownerless prospect, then **Take it** shows.
-    - Given Lena after the Corporate Engage, then the header shows the label Lead and the chip "Lead L-00032 · Engaged → P-00018".
+    - Given Client AS after the Corporate Engage, then the header shows the label Lead and the chip "Lead L-00032 · Engaged → P-00018".
     - Failure state: given the timeline fails to load, then the left and right rails still show and the timeline shows a retry.
     - Given the user has no `agent/prospect:edit`, then profile values are read-only.
     - Given the Writer is off, then the email composer works without it.
@@ -3182,7 +3182,7 @@ Take it shows only once the firm has a second user (X-4).
     - Given Client C saves the 09:20 call, then `call.logged` is written and the lead's `lastTouchAt` is 09:20.
     - Given the firm has the reply reminder on at 1 hour, when Client C logs the call at 09:20, then no late-reply notice is sent for L-00031.
     - Given Client C corrects the outcome of his call from No answer to Left voicemail, then the call shows the new outcome, the audit shows the old one, and the first response is unchanged.
-    - Given Farah, not an Admin, tries to correct Client C's call, then the server refuses.
+    - Given Client AY, not an Admin, tries to correct Client C's call, then the server refuses.
     - Given an OPEN lead with no first response, when Client B books a consult on the booking page himself, then the first response stays empty.
     - Given an OPEN lead with no first response and a staff-made booking, then `firstResponseKind` is `BOOKING`.
     - Given a No answer call, then a callback task is offered and none is created until Client C clicks it.
@@ -3229,15 +3229,15 @@ Build state: the feature branch `feat/ag02-step0-client-contracts` has `Prospect
 
 - **Mon 12 Oct 2026, 08:20.** Client B's Meta lead ad becomes lead **L-00031**. Maple shares new leads with **Anyone takes it**, so the lead has no owner. It shows in Unassigned leads, with an unassigned "Call now" task on its row (AG-2-85).
 - **Mon 12 Oct, 09:05.** Client C clicks **Take it**. Client C is now the lead's owner. Client B is a new person, so Client C also becomes his File owner. The "Call now" task is his (AG-2-86). At 09:20 Client C logs a call; the next-step "Call now" stops showing (AG-2-37).
-- **Tue 13 Oct (employer variant).** Lena Park's lead **L-00032** has no owner. If nobody owns it when Client C Engages it on Wed 14 Oct, Engage makes him the lead owner (AG-2-75).
+- **Tue 13 Oct (employer variant).** Client AS's lead **L-00032** has no owner. If nobody owns it when Client C Engages it on Wed 14 Oct, Engage makes him the lead owner (AG-2-75).
 - **Tue 20 Oct.** The consult with Client B is held. On Client C's work queue, prospect **P-00017** shows the next step "Prepare retainer" (AG-2-37, AG-2-38).
 - **Sun 1 Nov.** Client B signs and Client F countersigns that evening, so the retainer is EXECUTED. Client C, owner of P-00017, then gets the notification "Retainer signed" (AG-2-48a).
-- **Mon 14 Jun 2027 (returning client).** Client B's new web-form inquiry becomes **L-00040** on a new person record. It is a possible match, so it skips the sharing setting and waits in Unassigned leads. Client C, the File owner of CL-00001, is told of the possible match (AG-2-48a). When he clicks **Link**, the lead moves onto Client B's record and Client C is its owner (AG-2-85). If Client F then assigns L-00040 to Farah, Client C stays File owner (AG02-D7).
+- **Mon 14 Jun 2027 (returning client).** Client B's new web-form inquiry becomes **L-00040** on a new person record. It is a possible match, so it skips the sharing setting and waits in Unassigned leads. Client C, the File owner of CL-00001, is told of the possible match (AG-2-48a). When he clicks **Link**, the lead moves onto Client B's record and Client C is its owner (AG-2-85). If Client F then assigns L-00040 to Client AY, Client C stays File owner (AG02-D7).
 
 ### Screens
 
 - **Unassigned leads.** Open leads with no active lead owner, oldest arrival first (AG-2-13c rule 6). Each row shows name, source, arrival time, how long it has waited in open hours, and the "Call now" task. Buttons: **Take it**, **Assign to…** (AG-2-13c, AG-2-86).
-- **Unassigned leads extras** (2 or more users only, X-4): **Skip me for now** for people in the rotation, and "This week: Client C 5 · Farah 3" for Owner and Admin (AG-2-85).
+- **Unassigned leads extras** (2 or more users only, X-4): **Skip me for now** for people in the rotation, and "This week: Client C 5 · Client AY 3" for Owner and Admin (AG-2-85).
 - **How new leads are shared.** One setting in Settings → Advanced, for Owner or Admin, shown once the firm has 2 or more users (AG-2-85).
 - **Unassigned prospects.** A filter on the prospect list and board (filters: AG-2-23).
 - **Owner control** on the lead screen and prospect screen headers: shows the owner, **Take it** when empty, **Assign to…** (screens: AG-2-94). Hidden in a one-user firm (X-4).
@@ -3268,7 +3268,7 @@ AG-2-85, AG-2-86, AG-2-13c, AG-2-64, AG-2-37, AG-2-38, AG-2-48a, AG-2-69. Pointe
 - **4. Engine.** Rules. Doer: none. No AI step; identical with AI off. One shared "next person" helper serves this card and AG-04 multi-host bookings (AG02-D1(3)).
 - **5. Rules.**
    Business rules this card applies (Part C1): BR-11.
-   Example: Suppose Maple chose the setting **Round robin** between Client C and Farah. Client B's Meta form arrives Mon 12 Oct at 08:20 as L-00031. Farah got the last lead, so L-00031 goes to Client C. Client C is told "new lead assigned to me". (In A4 Maple keeps Anyone takes it.)
+   Example: Suppose Maple chose the setting **Round robin** between Client C and Client AY. Client B's Meta form arrives Mon 12 Oct at 08:20 as L-00031. Client AY got the last lead, so L-00031 goes to Client C. Client C is told "new lead assigned to me". (In A4 Maple keeps Anyone takes it.)
    1. **Facts come first.** The setting never overrides them (AG02-D1(4)). (a) In a one-user firm, the one user owns every new lead. (b) A lead born from a one-to-one booking is owned by the booking's host. (c) A lead a person types in or creates (AG-2-4, "Create lead" from a conversation, AG-2-62) is owned by that person. (d) A CSV row that names the e-mail of an active user is owned by that user, when the importer holds `agent/prospect:assign` (AG-2-7 rule 2) *(changed 28 Oct — BUILD-17 A3)*.
    2. **Use existing person and Link.** When staff choose **Use existing person** (AG-2-4, AG-2-62), which counts as Link (AG02-D14(3)), or click **Link** (AG-2-68), the existing owner wins: the lead takes the File owner of the existing person. If there is none, the new lead's owner carries over (AG02-D6(5)). Link raises `lead.assigned` with `assignedBy = FACT` and moves the "Call now" task to that owner (AG02-D12, D8.63). At "Use existing person" with no File owner on that person, the person who typed the lead owns it (fact (c)).
    3. **The setting "How new leads are shared".** It has three choices: **Anyone takes it** (default), **Round robin** between the people the admin ticks, and **Always one person**. Owner or Admin changes it (`agent/firm-capability:manage`). It applies only to a new lead that no fact in rule 1 owns.
@@ -3279,7 +3279,7 @@ AG-2-85, AG-2-86, AG-2-13c, AG-2-64, AG-2-37, AG-2-38, AG-2-48a, AG-2-69. Pointe
    8. **Skip me for now.** Each person in the rotation has a "Skip me for now" switch on the Unassigned leads screen. That person or the admin turns it on or off in 1 click. While it is on, the rotation passes them by (AG02-D1(6)).
    9. **People who leave.** A person who leaves or is deactivated drops out of every rotation. If the "one person" leaves, or the rotation has nobody left, the setting returns to **Anyone takes it** and the Owner gets the `lead-sharing-reset` notice (AG02-D1(7), AG-2-48a).
    10. **A possible match skips the rotation.** A lead flagged as a possible match is not shared by the setting. It waits in Unassigned leads with the banner, and the matched person's owner is told (AG02-D1(9), AG02-D6(9), AG-2-68).
-   11. **Weekly count.** Beside Unassigned leads, Owner and Admin see the new leads each person got this week, for example "This week: Client C 5 · Farah 3" (AG02-D1(10)).
+   11. **Weekly count.** Beside Unassigned leads, Owner and Admin see the new leads each person got this week, for example "This week: Client C 5 · Client AY 3" (AG02-D1(10)).
    12. **Take it and Assign always work.** In every mode, anyone allowed may still take or reassign a lead (AG-2-86, AG-2-13c; AG02-D1(5)).
    13. **The lead has its own owner.** The owner is `Lead.ownerUserId`. Two leads of the same person may have different owners. Setting a lead's owner never changes the File owner of a person who already has one (AG02-D7(1)).
    14. **A brand-new person's File owner.** When a new person's first lead first gets an owner, that user also becomes the person's File owner (`ClientFile.fileOwnerUserId`) (AG02-D7(1)).
@@ -3298,7 +3298,7 @@ AG-2-85, AG-2-86, AG-2-13c, AG-2-64, AG-2-37, AG-2-38, AG-2-48a, AG-2-69. Pointe
     Duplicate beats a miss (AG16-60): an ownerless lead is shown, not hidden; a lead that matches a known person is still created and flagged, never blocked. An empty rotation never leaves a lead unseen: it falls back to Anyone takes it.
 - **11. Tests.**
     - Given the setting is Anyone takes it and a web-form arrival for a new email, then the lead has no owner, is in Unassigned leads, and its "Call now" task has no assignee and shows on the lead's row. (US-2)
-    - Given Round robin between Client C and Farah, and Farah got the last lead, when L-00031 arrives, then Client C owns it and gets "new lead assigned to me".
+    - Given Round robin between Client C and Client AY, and Client AY got the last lead, when L-00031 arrives, then Client C owns it and gets "new lead assigned to me".
     - Given Client C has "Skip me for now" on, then the next lead goes to the next person and Client C's turn is kept.
     - Given Always one person is Client F and Client F is deactivated, then the setting returns to Anyone takes it and the Owner gets one `lead-sharing-reset` notice.
     - Given a lead flagged as a possible match, then it is not given by the rotation, waits in Unassigned leads, and the matched person's owner is told.
@@ -3308,7 +3308,7 @@ AG-2-85, AG-2-86, AG-2-13c, AG-2-64, AG-2-37, AG-2-38, AG-2-48a, AG-2-69. Pointe
     - Failure state: given a CSV row whose owner e-mail matches no active user, then the lead is created and the row is not rejected.
     - Given the importer lacks `agent/prospect:assign` and a CSV row names Client C, then the lead has no owner and waits in Unassigned leads (rule 1(d)) *(new 28 Oct — BUILD-17 A3)*.
     - Given Client C chooses **Use existing person** for Client B, whose File owner is Client C, then the new lead's owner is Client C and it is not in Unassigned leads.
-    - Given Client B is client CL-00001 with File owner Client C, when his new lead L-00040 is given to Farah, then Client C stays File owner.
+    - Given Client B is client CL-00001 with File owner Client C, when his new lead L-00040 is given to Client AY, then Client C stays File owner.
     - Given a brand-new person whose first lead Client C takes, then Client C is also the person's File owner.
     - Given Owner or Admin opens Unassigned leads, then the weekly count shows; given a Case Officer, then it does not.
     - Given the Owner imports 20 leads with no owner column under Round robin, then all 20 wait in Unassigned leads and nobody's turn moves (AG02-D13(4)). Given a one-user firm imports the same file, then its one user owns all 20 and Unassigned leads is not shown.
@@ -3380,7 +3380,7 @@ AG-2-85, AG-2-86, AG-2-13c, AG-2-64, AG-2-37, AG-2-38, AG-2-48a, AG-2-69. Pointe
    10. **The "From <name>" marker is stored.** A skipped handover empties the owner field and stores the previous owner in the from field: `Lead.ownerFromUserId`, `Prospect.ownerFromUserId` or `ClientFile.fileOwnerFromUserId` (AG1-D7). The screen shows "From <name>". Assigning a new owner clears the from field and ends the marker.
    11. The role filter of the handover applies to the handover only. The everyday picker lists active users of this firm, not filtered by role (AG1-D6).
    12. Bulk reassign, for example when a staff member leaves, is supported, audited, and needs `agent/prospect:bulk` (AG-2-22).
-   13. Assigning a lead never changes the File owner of a person who already has one. Example: Client B is client CL-00001 with File owner Client C; Client F assigns his new enquiry L-00040 to Farah; Client C stays File owner (AG02-D7(1)). A brand-new person with no File owner gets the new lead owner as File owner (AG-2-85 rule 14). The File owner is changed on the client screen (AG-07).
+   13. Assigning a lead never changes the File owner of a person who already has one. Example: Client B is client CL-00001 with File owner Client C; Client F assigns his new enquiry L-00040 to Client AY; Client C stays File owner (AG02-D7(1)). A brand-new person with no File owner gets the new lead owner as File owner (AG-2-85 rule 14). The File owner is changed on the client screen (AG-07).
    14. **Skip me for now.** A person in the rotation who is away clicks "Skip me for now" on the Unassigned leads screen; the admin may do it for them (AG02-D1(6), AG-2-85 rule 8). Leads already theirs stay theirs; Client F reassigns them here if needed.
    15. In a one-user firm, **Assign to…**, Unassigned leads and Unassigned prospects are not shown (X-4).
 - **6. States.** Owner: none or A → B. Lead state and prospect stage do not change.
@@ -3392,8 +3392,8 @@ AG-2-85, AG-2-86, AG-2-13c, AG-2-64, AG-2-37, AG-2-38, AG-2-48a, AG-2-69. Pointe
     Duplicate beats a miss (AG16-60): the Unassigned lists show an item instead of hiding it, including an item with a possible match. A reassignment never leaves an item with no owner.
 - **11. Tests.**
     - Given L-00031 has no owner and Client F holds `agent/prospect:assign`, when she assigns it to Client C, then Client C is the lead owner, the audit shows "assigned to Client C by Client F", Client C gets "new lead assigned to me", and the "Call now" task is his.
-    - Given Client B is client CL-00001 with File owner Client C, when Client F assigns his new lead L-00040 to Farah, then Farah owns the lead and Client C stays File owner.
-    - Given Client F moves P-00017 from Client C to Farah, then `prospect.assigned` is raised and Farah gets one `prospect-assigned` notice ("Prospect assigned to you"); Client F gets none *(changed 28 Oct — BUILD-14)*.
+    - Given Client B is client CL-00001 with File owner Client C, when Client F assigns his new lead L-00040 to Client AY, then Client AY owns the lead and Client C stays File owner.
+    - Given Client F moves P-00017 from Client C to Client AY, then `prospect.assigned` is raised and Client AY gets one `prospect-assigned` notice ("Prospect assigned to you"); Client F gets none *(changed 28 Oct — BUILD-14)*.
     - Given a one-user firm, then **Assign to…** and Unassigned leads are not shown.
     - Failure state: given a user id from another firm, when Client F assigns to it, then the server refuses and nothing changes.
     - Given a user without `assign`, then **Assign to…** is not offered and the server refuses; with `edit` only, the user can use **Take it** (AG-2-86).
@@ -3423,7 +3423,7 @@ AG-2-85, AG-2-86, AG-2-13c, AG-2-64, AG-2-37, AG-2-38, AG-2-48a, AG-2-69. Pointe
       b. They are its lead owner (`Lead.ownerUserId`).
       c. They own any prospect of that person.
       d. They are the File owner of the lead's person.
-      e. The lead has an open possible-match flag (state `FLAGGED`), and they are either the File owner of the matched person or the user the `possible-match` notice for that flag was sent to (`DuplicateFlag.notifiedUserId`, by the ladder of AG-2-78 rule 2), so the notice always opens. This lasts while the flag is `FLAGGED`. Example: Client C is told about L-00040 because it may be Client B, so Client C can open L-00040 before anyone clicks Link. If Client B had an open lead owned by Farah, Farah would be told instead, and she could open L-00040 in the same way.
+      e. The lead has an open possible-match flag (state `FLAGGED`), and they are either the File owner of the matched person or the user the `possible-match` notice for that flag was sent to (`DuplicateFlag.notifiedUserId`, by the ladder of AG-2-78 rule 2), so the notice always opens. This lasts while the flag is `FLAGGED`. Example: Client C is told about L-00040 because it may be Client B, so Client C can open L-00040 before anyone clicks Link. If Client B had an open lead owned by Client AY, Client AY would be told instead, and she could open L-00040 in the same way.
       A lead with no owner is also visible to `view.all` holders and `assign` holders. This card is the one home of the lead and prospect rule; AG-2-94 and C4.5 copy it.
    3. **Prospect.** A user with `agent/prospect:view.all` sees every prospect of the firm. A user with `agent/prospect:view.own` and without `view.all` sees prospects whose `ownerUserId` is theirs, and every prospect of a person whose File owner they are (AG02-D16(2)). A prospect with no active owner is visible to `view.all` holders and `assign` holders.
    4. The server applies this scope in five places:
@@ -3452,11 +3452,11 @@ AG-2-85, AG-2-86, AG-2-13c, AG-2-64, AG-2-37, AG-2-38, AG-2-48a, AG-2-69. Pointe
     - Given Client F holds `view.all`, then she sees every lead and prospect of the firm in every list and count.
     - Given an item is reassigned from Client C to Client F, then the next read by Client C no longer shows it (with `view.own` only) and Client F's shows it.
     - Given a possible match to a record the viewer cannot see, then the banner shows no name and reads "Possible match with a record you cannot open — ask a manager".
-    - Given Client C owns P-00017 and Farah owns P-00018 of the same person, with `view.own` only, then what each sees of the person's notes and documents is decided by AG-7-90's shared check.
-    - Given Client C holds `view.own` only and is Client B's File owner, and new lead L-00040 (owned by Farah) has an open possible-match flag with Client B, then Client C sees L-00040 in his lists and can open it; after Link, he still sees it as Client B's lead.
-    - Given Farah holds `view.own` only, owns Client B's open lead L-00039 and is not Client B's File owner, when L-00040 (no owner) is flagged against Client B and Farah gets the `possible-match` notice, then Farah can open L-00040 from the notice. Given Client C then clicks Keep separate, then Farah no longer sees L-00040 and opening it shows "not found".
-    - Given Client C holds `view.own` only and is Client B's File owner, and Farah owns P-00031 for Client B, then Client C sees P-00031 on the board and in counts.
-    - Failure state: given Client C holds `view.own` only and is not the File owner of Amina Yusuf, and Amina's lead is owned by Farah with no possible-match flag to any of Client C's people, then Client C does not see it and opening it by link shows "not found".
+    - Given Client C owns P-00017 and Client AY owns P-00018 of the same person, with `view.own` only, then what each sees of the person's notes and documents is decided by AG-7-90's shared check.
+    - Given Client C holds `view.own` only and is Client B's File owner, and new lead L-00040 (owned by Client AY) has an open possible-match flag with Client B, then Client C sees L-00040 in his lists and can open it; after Link, he still sees it as Client B's lead.
+    - Given Client AY holds `view.own` only, owns Client B's open lead L-00039 and is not Client B's File owner, when L-00040 (no owner) is flagged against Client B and Client AY gets the `possible-match` notice, then Client AY can open L-00040 from the notice. Given Client C then clicks Keep separate, then Client AY no longer sees L-00040 and opening it shows "not found".
+    - Given Client C holds `view.own` only and is Client B's File owner, and Client AY owns P-00031 for Client B, then Client C sees P-00031 on the board and in counts.
+    - Failure state: given Client C holds `view.own` only and is not the File owner of Client BA, and Client BA's lead is owned by Client AY with no possible-match flag to any of Client C's people, then Client C does not see it and opening it by link shows "not found".
 - **12. Edge cases.** Two prospects of one person with different owners: rule 6 (AG-7-90) decides what each sees of the person's history. A user who holds `assign` but not `view.all` sees only Unassigned items and their own. **Clicks:** adds 0.
 - **13. Non-goals.** No masking and no reveal of personal data inside what a user may see (AG7-D10). No new starter role; SA-06 v3.15 names "Sales / Intake" only as a role Super Admin may add later (Part C4.5, rule 6) *(changed 28 Oct — BUILD-17 A7)*.
 - **14. Mode.** HARDEN (tenancy, auth, personal data).
@@ -3596,13 +3596,13 @@ AG-2-85, AG-2-86, AG-2-13c, AG-2-64, AG-2-37, AG-2-38, AG-2-48a, AG-2-69. Pointe
     Duplicate beats a miss (AG16-60): where a miss could lose a lead, a second notice is accepted, for example `possible-match` and `new-lead-assigned` for one lead.
 - **11. Tests.**
     - Given Client F assigns L-00031 to Client C, then Client C gets `new-lead-assigned` once, and Client F gets none.
-    - Given Client F assigns P-00017 to Farah, then Farah gets `prospect-assigned` once. Given Farah takes an ownerless prospect herself, then nobody is told *(new 28 Oct — BUILD-14)*.
+    - Given Client F assigns P-00017 to Client AY, then Client AY gets `prospect-assigned` once. Given Client AY takes an ownerless prospect herself, then nobody is told *(new 28 Oct — BUILD-14)*.
     - Given Round robin gives a web-form lead to Client C, or Client C hosts a one-to-one booking that makes a lead, then Client C gets `new-lead-assigned` once. Given Client C adds a lead by hand, or Maple's Owner imports a lead whose row names Client C, then nobody is told *(new 28 Oct — BUILD-14)*.
     - Failure state: given Client C takes L-00031 himself, then he gets no notification.
     - Given Client C switched in-app off for "new lead assigned to me", then only his email setting applies.
     - Given Client B signs and the firm's signature is not yet on the retainer, then no one is told; when the retainer is EXECUTED, then Client C gets "Retainer signed" and no one else does.
     - Given the sharing setting is Always one person and that person is deactivated, then the Owner gets `lead-sharing-reset` once.
-    - Given Client C owns L-00032 and Farah engages it, then Client C gets `lead-engaged-by-other` once.
+    - Given Client C owns L-00032 and Client AY engages it, then Client C gets `lead-engaged-by-other` once.
     - Given the same Engage, then Client C gets no `prospect-assigned` notice *(new 28 Oct — BUILD-22)*.
     - Given the signature step for P-00017 fails three times, then Client C gets "Signed retainer not yet processed". Given the prospect has no owner, then Owner and Admin get it.
     - Given the reply reminder is on and Round robin gave L-00031 to Client C, when the reminder time passes with no reply, then Client C, the Owner and the Admin each get `lead-reply-late` once. Given Client C took the lead himself, then only Client C gets it.
@@ -3651,7 +3651,7 @@ AG-11 owns the engine (the Conductor, the Doers, the recipes). AG-12 owns the Au
 
 Mon 12 Oct 2026, 08:20: Client B's Meta lead ad becomes lead **L-00031** through the firm's Zapier app. Nobody owns it. The new-lead recipe creates a "Call now" task with no assignee. It shows on the lead's row in Unassigned leads, with "waiting 0 min". Maple left the reply reminder Off, so no timer runs. At 09:05 Client C clicks **Take it**; the task now has Client C as assignee. At 09:20 Client C logs an outbound call (Connected). The call is announced as the event `call.logged`. It sets the first response, completes the "Call now" task, and ends the run. Maple opens at 09:00, so the lead waited 20 open minutes. The lead screen says why the run ended.
 
-Tue 13 Oct 2026: Lena Park fills the web form and ticks "email me updates" (AG-2-5). Lead **L-00032** arrives. A web form is an unattended door, so Lena gets the firm's automatic "thanks" email (AG02-D9(4)). The message is a template message the firm has already approved once. Nobody approved this send.
+Tue 13 Oct 2026: Client AS fills the web form and ticks "email me updates" (AG-2-5). Lead **L-00032** arrives. A web form is an unattended door, so Client AS gets the firm's automatic "thanks" email (AG02-D9(4)). The message is a template message the firm has already approved once. Nobody approved this send.
 
 If Client B's brother Client Q were ever imported from a spreadsheet, he would arrive as a quiet lead with a "Not started" badge. He would get nothing until the Owner clicks **Start client automations** and confirms the preview.
 
@@ -3687,7 +3687,7 @@ AG-2-56, AG-2-59, AG-2-31, AG-2-33, AG-2-39
 - **3. Where.** The recipe `speed_to_lead` (the new-lead recipe) is seeded in AG-11 (AG-11:528) and switched on when the firm is set up. The lead screen shows the run ("Enrolled in") and how long the lead has waited (AG-2-94). The row for the thanks email is on the Automatic messages page (AG-12-52). The reply reminder is on the Timings screen (AG-16 Settings → Advanced → Timings, X-5). Existing code: no recipe and no lead service. The CRM events have no live sender yet (`ERv2-sanitized/packages/contracts/src/events/crm.events.ts:9`). The frontend has a mock response policy with a first-response target, a clock mode and an SLA deadline (`ERv2-frontend/src/features/pipeline/prospect-settings/prospect-settings-funnel-types.ts:143-153`; `prospect-settings/components/prospect-sla-policy-pane.tsx`; `crm/sla-settings-section.tsx`; `crm/lead/lead-next-best-action.tsx`). It must change to the optional reply reminder on the Timings screen (AG02-D7(2), AG02-D14(9)). Email templates live in AG-12; the sales settings link there (AG02-D14(10)). Data: `Lead`, `AutomationRun`.
 - **4. Engine.** Rules plus Doers. The Conductor runs the recipe. Tasker creates the task. Mailer sends the thanks email. AG-11's Notification Doer sends the late-reply notice once it is built (BUILD-27). No AI step. If a person asks the Writer for a one-off text, that text always needs approval (AG11-D1). AI OFF: identical.
 - **5. Rules.**
-   Example: Lena's lead L-00032 arrives from the web form. The recipe creates a "Call now" task for the lead's owner and sends Lena the firm's thanks email from the template the firm approved once. Client C calls her. The call completes the task, the run ends, and the lead screen says "Ended: first call logged by Client C".
+   Example: Client AS's lead L-00032 arrives from the web form. The recipe creates a "Call now" task for the lead's owner and sends Client AS the firm's thanks email from the template the firm approved once. Client C calls her. The call completes the task, the run ends, and the lead screen says "Ended: first call logged by Client C".
    1. **Start.** `lead.created` starts the `speed_to_lead` recipe once per lead. It does not start for a quiet lead or for a lead raised with `state = ENGAGED` ("Start a new prospect"). A repeated event does not start it twice (each action has its own idempotency key, AG-11:560; AG-11 owns the key).
    2. **The "Call now" task.** (a) The recipe creates the "Call now" task on the person, with context LEAD, for leads from the unattended doors, for leads made by "Create lead" from a conversation, and for booking-born leads (MAP:56). Leads from a group session or a full session's details get none (AG-2-10 rule 5a) *(changed 21 Oct — AG04-D9, AG04-D10)*. A lead added by hand, an imported lead and a lead made already ENGAGED by "Start a new prospect" get none (AG02-D12, D8.68). Its assignee is the lead's owner, or nobody if the lead has no owner. Its due time is the reply reminder time when the reminder is on and covers the lead (rule 15); otherwise it has no due time. (b) At assignment the task gets the new owner (`lead.assigned`). Link moves it to the existing person's File owner (AG-2-68 rule 3; AG02-D12, D8.63). The `new-lead-assigned` notice is raised by AG-2-13c, not here. A task with no assignee shows on the lead's row in Unassigned leads and not in AG-13's own Unassigned tasks list. (c) Any logged call, inbound or outbound, completes the task (AG02-D12, D8.41; AG02-D13(3)).
    3. **The thanks email is a template message.** It is a published firm template version with only its merge fields filled (AG11-D1; AG11-D12 as AG-12 now states it). It sends **Send automatically** from day one, with no approval per send, because the firm approved the template once. The firm may edit it, set the row to **Ask me first**, or switch it **Off** on the Automatic messages page (AG16-11, AG02-D9(4)). It cannot lower a message covered by the floor in rule 4.
@@ -3844,7 +3844,7 @@ AG-2-56, AG-2-59, AG-2-31, AG-2-33, AG-2-39
 - **4. Engine.** Rules. Doer: Mailer or Messenger, which call the gate. No AI step. AI OFF: identical.
 - **5. Rules.**
    Business rules this card applies (Part C1): BR-9.
-   Example: the going-cold follow-up is on. Client B ticked "email me updates" on the Meta form, and the firm's Zap sends that answer with a valid consent wording of the firm (`wordingId`), so the record shows express consent for marketing email, with the wording version. His step sends. Lena ticked "email me updates" on the web form (AG-2-5), so her step sends too. A walk-in that Client C added by hand (AG-2-2) has no consent row, so that step is skipped and logged "no consent".
+   Example: the going-cold follow-up is on. Client B ticked "email me updates" on the Meta form, and the firm's Zap sends that answer with a valid consent wording of the firm (`wordingId`), so the record shows express consent for marketing email, with the wording version. His step sends. Client AS ticked "email me updates" on the web form (AG-2-5), so her step sends too. A walk-in that Client C added by hand (AG-2-2) has no consent row, so that step is skipped and logged "no consent".
    1. **Per recipient, at send.** Each marketing or nurture step checks the person's consent for that channel and purpose when the step is about to send. It does not check at enrolment. A consent withdrawn after enrolment blocks the next step.
    2. **Service messages.** A message that only answers the person or serves a booking or signing is exempt (for example a booking confirmation or a retainer link). The classification is AG-10-22. The automatic "thanks" email (AG-2-56) is a service message (CASL regulations SOR/2013-221 s.3(b); AG12-D42(8)): it is sent without marketing consent and holds an acknowledgement and next steps only, no offers.
    3. **Which recipes are marketing.** The three recipes that are off by default pass the consent check as marketing (AG-2-31, AG-11:539-541).
@@ -3871,7 +3871,7 @@ AG-2-56, AG-2-59, AG-2-31, AG-2-33, AG-2-39
     - Failure state: given the consent record cannot be read, then the step is not sent and the failure is logged (no send without a check).
     - Given a booking confirmation, then it sends without marketing consent.
     - Given a new web-form lead with no marketing consent, then the thanks email sends, because it is a service message *(new 28 Oct — BUILD-15)*. Its template offers person and firm fields (AG02-D20; SA-05 SA-5-8).
-    - Given Lena ticked "email me updates" on the web form, when the going-cold follow-up runs for her, then her step sends. Given a walk-in with no consent row, then the step is skipped and logged "no consent".
+    - Given Client AS ticked "email me updates" on the web form, when the going-cold follow-up runs for her, then her step sends. Given a walk-in with no consent row, then the step is skipped and logged "no consent".
     - Given a person imported with a mapped email consent column that says yes and a ticked declaration (AG-2-59 rule 11), then the email step sends; given the person later clicks unsubscribe, then it does not.
     - Given a person whose only contact was an inbound WhatsApp message, then a marketing WhatsApp step is skipped "no consent". Given a person with only a `WHATSAPP_OPT_IN` row, then a marketing WhatsApp step is skipped "no consent" too.
     - Given a Zap that sends a consent answer with no valid `wordingId` of the firm, then no consent row is written.
@@ -3940,7 +3940,7 @@ Standing rules bind every card here. Nothing is sent to clients beyond the firm'
 
 Mon 12 Oct 2026, 08:20: Client B submits Maple's Facebook lead ad. Maple's ready-made Zap sends it to ExpatReady, and lead **L-00031** arrives with source "Meta lead ad" and the Meta lead, form and ad ids (AG-2-81). The form asked about email updates. Client B ticked it, and Maple's Zap sends that answer with a valid consent wording of the firm (`wordingId`). So his consent record shows express email consent, with the wording version (AG02-D12, D8.8e).
 
-Tue 13 Oct: Lena ticked "email me updates" on the web form (AG-2-5). Her consent record shows express email consent from the web form.
+Tue 13 Oct: Client AS ticked "email me updates" on the web form (AG-2-5). Her consent record shows express email consent from the web form.
 
 Later, Client F filters the lead list to "arrived in October 2026" and clicks **Message many**. She picks email and a template. The list also holds a walk-in that Client C added by hand (AG-2-2), who gave no consent. The preview says "2 will get it, 1 skipped (no consent)". Client F clicks **Send**. The worker checks each person again at send time.
 
@@ -3993,7 +3993,7 @@ AG-2-90, AG-2-91, AG-2-88 (pointer), AG-2-89 (pointer)
     **Person decides:** the list, the template, and the click that sends (AG16-76).
     **Duplicate beats a miss (AG16-60):** staff may see the same person in two previews. The frequency limit and the consent check stop the person getting extra messages.
 - **11. Tests.**
-    - Given Client B and Lena have email consent and a walk-in has none, when Client F sends, then 2 messages go out, 1 is skipped and logged, and the window shows both counts.
+    - Given Client B and Client AS have email consent and a walk-in has none, when Client F sends, then 2 messages go out, 1 is skipped and logged, and the window shows both counts.
     - Given a person replies "Stop", then they are opted out at once and the next Message many skips them.
     - Given a reply, then it is filed on the person's timeline, the owner is alerted, and no lead is created.
     - Given a send of 112 is under way, when Client F clicks **Cancel**, then queued recipients get nothing and sent messages stay sent.
@@ -4016,7 +4016,7 @@ AG-2-90, AG-2-91, AG-2-88 (pointer), AG-2-89 (pointer)
 - **4. Engine.** Rules. Doer: none for the preview; Mailer or Messenger send (AG-10). No AI step. AI OFF: identical.
 - **5. Rules.**
    Business rules this card applies (Part C1): BR-9.
-   Example: Client F filters "leads that arrived in October 2026" and picks email. The preview says: 2 will get it (Client B: express email consent from the Meta form, sent with the firm's wording; Lena: express email consent from the web form), 1 is skipped (a walk-in Client C added by hand: no consent). Client F sees all three names and the reasons before sending.
+   Example: Client F filters "leads that arrived in October 2026" and picks email. The preview says: 2 will get it (Client B: express email consent from the Meta form, sent with the firm's wording; Client AS: express email consent from the web form), 1 is skipped (a walk-in Client C added by hand: no consent). Client F sees all three names and the reasons before sending.
    1. **Who can be on a list.** People already in ExpatReady, chosen by a filter on a list of leads or clients. The filter language is the one used for saved views, including labels (AG-2-23, AG02-D9(2)). A list cannot be uploaded (AG02-D8(7)).
    2. **What the sender sees.** Only people the sender may see (Part C4.5, rules 1 to 3). Anyone outside that scope is not in the list and is not counted.
    3. **The channel value.** The system takes the person's email address or WhatsApp number from their channels. A hard-bounced or invalid address is on the firm-wide suppression list and receives nothing (AG-10-25).
@@ -4035,9 +4035,9 @@ AG-2-90, AG-2-91, AG-2-88 (pointer), AG-2-89 (pointer)
     **Person decides:** the filter, the channel, and whether to send after seeing the preview (AG16-76).
     **Duplicate beats a miss (AG16-60):** staff can see a person in two previews. A person never gets an extra marketing message to avoid a miss; the frequency limit protects them.
 - **11. Tests.**
-    - Given Client B and Lena have express email consent and a walk-in has none, when Client F previews an email send, then 2 will get it, 1 is skipped for no consent, and all three are listed by name.
+    - Given Client B and Client AS have express email consent and a walk-in has none, when Client F previews an email send, then 2 will get it, 1 is skipped for no consent, and all three are listed by name.
     - Given a person who only wrote in on WhatsApp, when Client F previews a WhatsApp send, then that person is skipped for no consent.
-    - Given Amina has a `WHATSAPP_OPT_IN` row and no `WHATSAPP_MARKETING` row, when Client F previews a WhatsApp send, then Amina is skipped for no consent; given Amina also has a `WHATSAPP_MARKETING` row, then she will get it.
+    - Given Client BA has a `WHATSAPP_OPT_IN` row and no `WHATSAPP_MARKETING` row, when Client F previews a WhatsApp send, then Client BA is skipped for no consent; given Client BA also has a `WHATSAPP_MARKETING` row, then she will get it.
     - Given a quiet person is in the filter, then they are skipped as quiet and counted.
     - Given a person with no consent and a hard-bounced address, then the reason shown is "no consent".
     - Given Client B withdraws consent after the preview, when the send runs, then Client B is skipped and the results show the difference from the preview.
@@ -4092,9 +4092,9 @@ On Sunday 1 Nov 2026 Client B signs the retainer for prospect P-00017, which sit
 
 On Thu 5 Nov Client C opens case C-2026-00012 from that prompt. The new case sends `case.created` with the source prospect P-00017. The case wizard pre-fills Client F as lead representative, by the rule of AG-7-104 (AG02-D14(7)).
 
-Employer variant: Client T Reyes signs for Pine Bakery Ltd on prospect P-00018. The company record becomes a client. Lena Park stays its PRIMARY contact and Client T stays its SIGNATORY. Both links are kept as they are. The card offers "New LMIA file". Lena herself does not become a client.
+Employer variant: Client T signs for Pine Bakery Ltd on prospect P-00018. The company record becomes a client. Client AS stays its PRIMARY contact and Client T stays its SIGNATORY. Both links are kept as they are. The card offers "New LMIA file". Client AS herself does not become a client.
 
-Manual variant: suppose Pine Bakery needs work to start before Client T signs. Client C clicks **Convert to client** on P-00018 and confirms "Retainer not signed. Work can start. Invoices will warn you, and the case will show a warning." Pine Bakery Ltd becomes a client with `wonVia` = `MANUAL`. When Client T signs a week later, the warnings clear. No second client is made. Lena stays a lead person at stage LEAD.
+Manual variant: suppose Pine Bakery needs work to start before Client T signs. Client C clicks **Convert to client** on P-00018 and confirms "Retainer not signed. Work can start. Invoices will warn you, and the case will show a warning." Pine Bakery Ltd becomes a client with `wonVia` = `MANUAL`. When Client T signs a week later, the warnings clear. No second client is made. Client AS stays a lead person at stage LEAD.
 
 Returning client: on Mon 14 Jun 2027 Client B starts a second Individual prospect, P-00031. When he signs it he is already CL-00001. P-00031 turns WON, he keeps his number, and no second `client.created` is sent.
 
@@ -4175,7 +4175,7 @@ AG-2-47, AG-2-54
     - Given two new clients are made at the same time, then they get two different client numbers.
     - Given Client B is CL-00001 and signs P-00031, then he keeps CL-00001 and `client.created` is not written.
     - Given P-00017 and P-00031 are both open and P-00017 is won, then P-00031 stays open and the banner names it.
-    - Given Client C clicks **Convert to client** on Pine Bakery's unsigned prospect P-00018 and confirms, then Pine Bakery Ltd is a client, `wonVia` is `MANUAL`, `signedAt` is empty, the client shows "Retainer not signed", and Lena stays at stage LEAD.
+    - Given Client C clicks **Convert to client** on Pine Bakery's unsigned prospect P-00018 and confirms, then Pine Bakery Ltd is a client, `wonVia` is `MANUAL`, `signedAt` is empty, the client shows "Retainer not signed", and Client AS stays at stage LEAD.
     - Given Client T then signs, then `signedAt` is set, the warning clears, and no second `prospect.won` or `client.created` is written.
     - Given Client C converted Client B by mistake and the client has no case, invoice or signed retainer, when Client C clicks **Undo convert** with a reason, then P-00017 returns to its earlier stage, WON is cleared, Client B's stage is back to ACTIVE_PROSPECT, CL-00001 is in `previousClientCodes`, and `prospect.convert-undone` is written with `clientStatusRemoved` yes.
     - Given that undo, when Client B later signs P-00017, then he gets CL-00001 back, a new `client.created` is written, and the next new client gets CL-00002.
@@ -4211,11 +4211,11 @@ AG-2-47, AG-2-54
 - **4. Engine.** Rules. Doer: none. No AI step; identical with AI off.
 - **5. Rules.**
    Business rules this card applies (Part C1): BR-25.
-   Example: Client T Reyes signs the retainer for P-00018. Pine Bakery Ltd becomes a client with the next client number. Lena Park (PRIMARY) and Client T (SIGNATORY) show on its contact panel. The card offers "New LMIA file". No file exists yet.
+   Example: Client T signs the retainer for P-00018. Pine Bakery Ltd becomes a client with the next client number. Client AS (PRIMARY) and Client T (SIGNATORY) show on its contact panel. The card offers "New LMIA file". No file exists yet.
    1. Every rule of AG-2-47 applies, with the company as the subject, including Convert to client and Undo convert. The company record exists since Engage as Corporate (AG-2-75, AG-2-77). It gets its client file record when it becomes a client, with stage CLIENT, a client number and a file owner (AG02-D10(2), AG07-D20(k)). Before that its label PROSPECT is worked out from its open prospect. **The one exception to "no client file record before it is a client":** after an Undo convert that removed its client status, the company's client file record stays, with no number, and the number goes to `previousClientCodes`, so the same company gets its earlier number back (AG02-D13(8)). The kept record takes the stage that matches where its prospect returns (C2.1): `ACTIVE_PROSPECT` when the prospect returns to an ACTIVE stage (or the company has another prospect in an ACTIVE stage), `LEAD` when it returns to NURTURE. From then on the kept record follows AG-2-76 rule 10: `ACTIVE_PROSPECT` while the company is the subject of a prospect in an ACTIVE stage, otherwise `LEAD` (when its prospects are lost or parked). A new Engage as Corporate on the company, or a change of type to Corporate, moves a kept record at `LEAD` to `ACTIVE_PROSPECT` (AG-2-75 rule 5e). Its label is still worked out from its prospects: PROSPECT while one is open, none otherwise; the stored stage is never shown as a company label. When the company becomes a client again, the kept record moves to CLIENT with its earlier number.
    2. A repeat employer is the same company record. Company match at Engage (AG-2-79) links the existing record, so becoming a client never creates a second company record. Input: Pine Bakery already has a record → output: no second record.
    3. Contacts are stored once, as `PartyRelationship` links from the company to each person (`CLIENT_CONTACT`, with a role). They are linked, never copied (AG02-D10(1)). The client screen reads the same links (AG-7-80). The roles are PRIMARY, SIGNATORY, HR, BILLING and OTHER (AG02-D14(14)). Applicant and spouse are family links, not company roles. A person can hold several roles. A company has one active PRIMARY.
-   4. A Corporate prospect becoming a client does not make the enquirer a client. Lena's own client file record stays at stage LEAD.
+   4. A Corporate prospect becoming a client does not make the enquirer a client. Client AS's own client file record stays at stage LEAD.
    5. **Hand-off to AG-17.** After the company becomes a client, the prospect screen and the client screen offer "New LMIA file". The file is never created automatically. A person with `agent/case:create` opens it (AG-7-1). It is a case with client type Corporate (AG-17:531) and sends `case.created` with `sourceProspectId`. Open — moved to AG-17 review: whether the sale's retainer is the first LMIA file's retainer (D8.20).
    6. "Interested in" is a hint. The prospect's "Interested in" rows pass to the new file as a suggestion only (AG02-D9(1)). They never bind the file to a stream or to a configurator row. AG-17 proposes the stream and staff confirm it at file set-up (AG-17:531).
    7. Values entered in the quick LMIA Check pre-fill the new file. AG-17 owns the pre-fill and must store the values until the company becomes a client, by any of the three ways (Part D3). AG-02 stores none of them (AG-2-55).
@@ -4233,13 +4233,13 @@ AG-2-47, AG-2-54
     **Person decides:** whether to open an LMIA file and which stream it uses (AG16-76).
     **Duplicate beats a miss (AG16-60):** a contact who matches an existing person is offered, not duplicated (AG-2-79).
 - **11. Tests.**
-    - Given P-00018 with Lena PRIMARY and Client T SIGNATORY, when Client T's signature arrives, then Pine Bakery Ltd is a client, both contacts show with their roles on the client screen, "New LMIA file" is offered, and no case exists.
+    - Given P-00018 with Client AS PRIMARY and Client T SIGNATORY, when Client T's signature arrives, then Pine Bakery Ltd is a client, both contacts show with their roles on the client screen, "New LMIA file" is offered, and no case exists.
     - Given Client C clicks **Convert to client** on an unsigned Corporate prospect, then the company is a client with `wonVia` `MANUAL` and its contacts stay linked.
     - Given Pine Bakery already has a company record, then becoming a client creates no second company record.
     - Given the prospect has an "Interested in" row, then the new file receives it as a hint and no stream is set.
     - Failure state: given a Corporate prospect with no contacts is signed on paper, then the company becomes a client with no contacts and nothing is invented.
-    - Given Lena was the enquirer, then her own client file record is still at stage LEAD.
-    - Given Client C converted P-00018 by mistake and Pine Bakery Ltd (CL-00005) has no case, invoice or signed retainer, when he clicks Undo convert with a reason, then P-00018 returns to its stage before WON, Pine Bakery's client file record stays at `ACTIVE_PROSPECT` with no `clientCode` and CL-00005 in `previousClientCodes`, its label reads PROSPECT, and Lena and Client T stay linked. Given P-00018 is then marked Lost, then the kept record moves to `LEAD` and the company shows no label. Given Client C then engages Lena's next lead as Corporate with Pine Bakery Ltd, then the kept record moves to `ACTIVE_PROSPECT`. Given a later prospect of Pine Bakery is won, then it is CL-00005 again.
+    - Given Client AS was the enquirer, then her own client file record is still at stage LEAD.
+    - Given Client C converted P-00018 by mistake and Pine Bakery Ltd (CL-00005) has no case, invoice or signed retainer, when he clicks Undo convert with a reason, then P-00018 returns to its stage before WON, Pine Bakery's client file record stays at `ACTIVE_PROSPECT` with no `clientCode` and CL-00005 in `previousClientCodes`, its label reads PROSPECT, and Client AS and Client T stay linked. Given P-00018 is then marked Lost, then the kept record moves to `LEAD` and the company shows no label. Given Client C then engages Client AS's next lead as Corporate with Pine Bakery Ltd, then the kept record moves to `ACTIVE_PROSPECT`. Given a later prospect of Pine Bakery is won, then it is CL-00005 again.
     - Given P-00018 was parked in NURTURE when Convert to client was clicked, and Pine Bakery has no other prospect, when Client C clicks Undo convert, then P-00018 returns to NURTURE and Pine Bakery's kept record is at `LEAD`, not `ACTIVE_PROSPECT`.
     - AI OFF: same results.
 - **12. Edge cases.** Repeat employer → same company record, contacts already linked. Person who is both an employer contact and a worker → one person record, one set of links (BR-28). Open — moved to AG-17 review: a sponsored worker who is also an open Individual prospect (D8.32). **Clicks:** removes the copying of contacts; adds 0.
@@ -4481,7 +4481,7 @@ There are 31 business rule numbers, BR-1 to BR-31. BR-10 and BR-14 have no text 
 No lead can be saved without a source (`leadSourceId`). Every capture path supplies one: the web form and the lead API key each carry their own default source, a lead from the ExpatReady Zapier app's Meta Zap carries "Meta lead ad", and a person adding a lead by hand picks one. A capture path that cannot supply a source is rejected.
 <!-- /br -->
 
-Example: Lena Park submits the Maple web form on Tue 13 Oct 2026. The form's default source is "Website form", so lead L-00032 is saved with source "Website form".
+Example: Client AS submits the Maple web form on Tue 13 Oct 2026. The form's default source is "Website form", so lead L-00032 is saved with source "Website form".
 Decisions: DEC A4 (referral), AG02-D3 (source "Meta lead ad" through Zapier).
 Used by: AG-2-2, AG-2-4, AG-2-5, AG-2-6, AG-2-7, AG-2-8, AG-2-10, AG-2-62, AG-2-67, AG-2-84.
 <!-- src: v1.14 967 -->
@@ -4591,12 +4591,12 @@ A person in the rotation can switch on "Skip me for now" on the Unassigned leads
 
 Take it and Assign always work, in every mode. A person with `agent/prospect:edit` who can see the lead or prospect takes it for themselves (Take it). Putting someone else on a lead or prospect needs `agent/prospect:assign`. An assignment checks that the new owner is in the same firm, is audited, and notifies the new owner. Changing a prospect's owner raises `prospect.assigned`.
 
-When the reply reminder is on (BR-12), the late-reply notice goes to the lead owner. If no person picked the lead (it was shared automatically, or it is still unowned), the notice also goes to the Owner and the Admins. On Unassigned leads, the Owner and Admins see this week's count per person, for example "This week: Client C 5 · Farah 3". In a one-user firm there is no owner line, no Take it, no Assign and no sharing setting (X-4).
+When the reply reminder is on (BR-12), the late-reply notice goes to the lead owner. If no person picked the lead (it was shared automatically, or it is still unowned), the notice also goes to the Owner and the Admins. On Unassigned leads, the Owner and Admins see this week's count per person, for example "This week: Client C 5 · Client AY 3". In a one-user firm there is no owner line, no Take it, no Assign and no sharing setting (X-4).
 
 When a fact or the setting gives a new lead an owner, `lead.assigned` is raised at arrival. The new owner is told when someone else or the system gave them a lead or a prospect: an assignment, Round robin, Always one person, a booking host, or Link to their client. Take it, a lead they added themselves and an imported lead tell nobody (BUILD-14). AG-02 raises the events; AG-11's Notification Doer sends the notices once built (BUILD-27).
 <!-- /br -->
 
-Example: Maple shares new leads as Anyone takes it, so L-00031 waits in Unassigned leads until Client C takes it, and Client C becomes Client B's file owner. Suppose instead Maple picks Round robin for Client C and Farah, and Farah had the last lead. Then a new web-form lead goes to Client C. In June 2027 Client B asks again as client CL-00001: his lead is a possible match, so it skips the rotation, and Client C stays his file owner whoever later owns the lead.
+Example: Maple shares new leads as Anyone takes it, so L-00031 waits in Unassigned leads until Client C takes it, and Client C becomes Client B's file owner. Suppose instead Maple picks Round robin for Client C and Client AY, and Client AY had the last lead. Then a new web-form lead goes to Client C. In June 2027 Client B asks again as client CL-00001: his lead is a possible match, so it skips the rotation, and Client C stays his file owner whoever later owns the lead.
 Decisions: AG16-89, 00-Overview rule 8 (as changed by AG02-D1), DEC A3, AG02-D1, AG02-D7(1), AG02-D12 (D8.64), AG02-D13(2), AG02-D13(4), X-4, BUILD-14.
 Used by: AG-2-13c, AG-2-31, AG-2-64, AG-2-85, AG-2-86.
 <!-- src: v1.14 977 -->
@@ -4719,7 +4719,7 @@ Used by: AG-2-47, AG-2-59.
 A lead is a person who showed interest. It has a source, an owner (`ownerUserId`, may be empty), "Interested in" and a state (OPEN, ENGAGED, CLOSED). It has no type, no pipeline, no stage, no deal value and no country. The lead's person is always a person record (kind PERSON). The web form asks no "asking as" question. A free-text interest note is stored but never sets a type. A CLOSED lead can be reopened as the same lead. A repeat inquiry always creates a new lead, even while the person has an open lead. `previousLeadId` is set when staff click Link, so a closure is never silently overturned.
 <!-- /br -->
 
-Example: Lena writes "for my bakery" in the note. L-00032 still has no type until Client C engages it.
+Example: Client AS writes "for my bakery" in the note. L-00032 still has no type until Client C engages it.
 Decisions: the product owner S1, AG02-D6(3), AG02-D6(10), AG02-D7(1), AG02-D9(1), AG02-D10(4), AG02-D12 (D8.27).
 Used by: AG-2-1, AG-2-2, AG-2-80, AG-2-94.
 <!-- src: new, the product owner 19 Oct 2026 -->
@@ -4741,7 +4741,7 @@ Used by: AG-2-75, AG-2-76, AG-2-77, AG-2-79.
 A prospect's type (Individual or Corporate) can be changed while its status is OPEN and its stage kind is ACTIVE or NURTURE. The change edits the same prospect: its id, code, owner, notes, calls, tasks, messages, documents and timeline stay. The subject, the pipeline and the stage change together. It is not allowed in a WON or LOST stage. It never starts the lead's follow-up again. While a retainer is sent, the change asks to void the retainer first ("Void the retainer in Agreements first"). A voided, expired or declined retainer does not block the change.
 <!-- /br -->
 
-Example: Client C engaged Lena's inquiry as Individual by mistake. Before any retainer, he changes P-00018 to Corporate. The code, owner and history stay.
+Example: Client C engaged Client AS's inquiry as Individual by mistake. Before any retainer, he changes P-00018 to Corporate. The code, owner and history stay.
 Decisions: the product owner S2, AG02-D10(5).
 Used by: AG-2-76.
 <!-- src: new, the product owner 19 Oct 2026 -->
@@ -4778,7 +4778,7 @@ Used by: AG-2-68, AG-2-78, AG-2-84.
 When a lead is engaged as Corporate, the system suggests existing companies. It matches on: business number (exact, letters and digits only, upper case), normalised name (case-folded, punctuation removed, suffix words such as Ltd, Inc, Corp dropped), website domain (the lower-case host with no scheme, worked out from `PartyProfile.website`), and main phone. A free-mail domain such as gmail.com never matches; the list is a seed list in code, not a setting. A match is only a suggestion; staff choose the company or "New company". Choosing "New company" despite a suggestion writes no flag.
 <!-- /br -->
 
-Example: Lena writes from pinebakery.example. No company named Pine Bakery exists, so nothing is suggested and Client C creates it. A person writing from gmail.com would not match any company by domain.
+Example: Client AS writes from pinebakery.example. No company named Pine Bakery exists, so nothing is suggested and Client C creates it. A person writing from gmail.com would not match any company by domain.
 Decisions: AG16-44, AG02-D6(7), AG02-D12 (D8.4 company keys, D8.S Q-FREEMAIL).
 Used by: AG-2-75, AG-2-77, AG-2-79.
 <!-- src: new -->
@@ -4789,7 +4789,7 @@ Used by: AG-2-75, AG-2-77, AG-2-79.
 A person's role at a company is stored once, on the link between the company and the person (`PartyRelationship`, `relationshipType = CLIENT_CONTACT`, `role` one of PRIMARY, SIGNATORY, HR, BILLING, OTHER). Applicant and spouse are family links, not company roles. There is no role table on the prospect. A company has at most one active PRIMARY contact. A person can hold several roles. Contacts are linked, not copied, when the company becomes a client. A prospect points to its main contact (`primaryContactPartyId`). A second person from a company with an open prospect is offered "Add as a contact to P-00012 and close this lead" (pre-selected) or "Start a separate prospect"; a person clicks.
 <!-- /br -->
 
-Example: Lena is PRIMARY at Pine Bakery Ltd. Client T Reyes is added as SIGNATORY. When Client T signs, both stay linked to the company. Nothing is copied.
+Example: Client AS is PRIMARY at Pine Bakery Ltd. Client T is added as SIGNATORY. When Client T signs, both stay linked to the company. Nothing is copied.
 Decisions: X-2, S3 (employers use the same path), AG02-D10(1), AG02-D12 (D8.29), AG02-D14(14).
 Used by: AG-2-54, AG-2-77.
 <!-- src: new -->
@@ -4800,7 +4800,7 @@ Used by: AG-2-54, AG-2-77.
 Every consent row records the person, the purpose (one channel), granted or withdrawn, the source (web form, Meta lead ad, WhatsApp opt-in reply, booking form, staff-recorded, import declaration, portal, API), the form or message reference, the exact wording version and its hash, the locale, the time, and who or what recorded it. Each door records express consent per channel only. An inquiry alone, an inbound WhatsApp message or a referral records no marketing consent. The marketing tick on a form is always optional; the lead is created without it. A consent field sent through the Lead API or Zapier counts as express consent for the named channel only when the call names a valid `wordingId` of this firm for that purpose; the row stores the wording version and evidence. A public door with no signed-in user records the reserved value `system:<door>`, with the strings listed in C3.3. Consent rows are never changed: a withdrawal is a new row. Consent given at intake (a call, the front desk) is recorded as part of creating or editing the lead.
 <!-- /br -->
 
-Example: Lena ticks "email me updates" on the web form, wording version 3, locale en. The row says source Web form, recorded by `system:web-form`.
+Example: Client AS ticks "email me updates" on the web form, wording version 3, locale en. The row says source Web form, recorded by `system:web-form`.
 Decisions: MAP:368, AG02-D8(2), AG02-D12 (D8.8, D8.8b, D8.8c, D8.8e).
 Used by: AG-2-33, AG-2-83, AG-2-90.
 <!-- src: new -->
@@ -5719,24 +5719,24 @@ Nothing in this list is built as a working feature; parts have schema on the fea
 
 ### C7 Acceptance tests
 
-These are Given / When / Then tests. They become the QA agent's test cases. Thirteen stories cross several cards, so they stay whole here (C7.1 to C7.12, and C7.15): US-1, US-3, US-6, US-7, US-8, US-12, US-13, US-14, US-15, US-16, US-20, US-23 and US-24. US-12, US-20 and US-23 together cover the employer path. Every other story is split into field 11 of the card that owns each line; the index in C7.14 says where each line goes. Examples use the facts of Part A (Maple Immigration Services, the Client E family, Pine Bakery Ltd). Client F is a Case Manager; she does the merge, delete, Message many and Signed offline steps (AG02-D6(11)). Maple's Owner runs imports (AG-18 keys). Farah is a Case Officer, used in the sharing examples.
+These are Given / When / Then tests. They become the QA agent's test cases. Thirteen stories cross several cards, so they stay whole here (C7.1 to C7.12, and C7.15): US-1, US-3, US-6, US-7, US-8, US-12, US-13, US-14, US-15, US-16, US-20, US-23 and US-24. US-12, US-20 and US-23 together cover the employer path. Every other story is split into field 11 of the card that owns each line; the index in C7.14 says where each line goes. Examples use the facts of Part A (Maple Immigration Services, the Client E family, Pine Bakery Ltd). Client F is a Case Manager; she does the merge, delete, Message many and Signed offline steps (AG02-D6(11)). Maple's Owner runs imports (AG-18 keys). Client AY is a Case Officer, used in the sharing examples.
 
 #### C7.1 US-1 — Intake rep: a web-form lead lands once, flagged, and waits in the queue
 
 As an intake rep, I want an inquiry to land at once, with its consent, and show in Unassigned leads, so that no lead is missed and nothing is linked without me.
 
-- **Given** the Maple web form (language English, default source "Website form") is embedded, **When** Lena Park submits it on Tue 13 Oct 2026 with an email, a phone and the box "email me updates" ticked, **Then** one arrival receipt (written first as `PENDING`, then `CREATED`) and lead L-00032 are saved on a new person record, with source "Website form", door `WEB_FORM`, state OPEN, no owner and no type. Any UTM values are saved once and never edited.
+- **Given** the Maple web form (language English, default source "Website form") is embedded, **When** Client AS submits it on Tue 13 Oct 2026 with an email, a phone and the box "email me updates" ticked, **Then** one arrival receipt (written first as `PENDING`, then `CREATED`) and lead L-00032 are saved on a new person record, with source "Website form", door `WEB_FORM`, state OPEN, no owner and no type. Any UTM values are saved once and never edited.
 - **Then** a consent row is saved with source `WEB_FORM`, the wording version and hash, the form's language, and `recordedByPrincipalId` = `system:web-form`. `lead.created` is raised once. The "Call now" task exists with nobody assigned and shows on L-00032's row in Unassigned leads. L-00032 does not show in AG-13's own "Unassigned tasks" list.
 - **Given** the same submission arrives twice (a double click), **When** the second call carries the same `submissionId`, **Then** it returns L-00032 and creates nothing (BR-30).
 - **Given** two posts with the same `submissionId` arrive at the same moment, **Then** the second waits for the first one's outcome and returns L-00032. **Given** two lead API calls with no retry-safety header, **Then** two leads exist and they flag each other as a possible match (AG02-D12, D8.50; AG02-D6(4)).
 - **Given** a submission with neither email nor phone, **Then** it is rejected, the receipt outcome is `REJECTED_NO_CONTACT` and no lead exists. **When** the same key is posted again, **Then** the same rejection is returned and nothing is created. **Given** a receipt is `FAILED`, **When** the same key is posted again, **Then** it is processed again.
-- **Given** Lena's email already belongs to a person record, **Then** L-00032 is still created at once on a new person record, a possible-match flag (matched on email, state FLAGGED) and a banner are added, and nothing is linked or merged (BR-26).
+- **Given** Client AS's email already belongs to a person record, **Then** L-00032 is still created at once on a new person record, a possible-match flag (matched on email, state FLAGGED) and a banner are added, and nothing is linked or merged (BR-26).
 - **Given** nobody is signed in at the public door, **Then** the lead's `createdBy` is `system:web-form`.
 - **Given** an unknown field or an oversized body is posted to the form or the lead API, **Then** it is rejected by the strict schema and nothing is saved.
 - **Given** the form posts more than 60 requests in 60 seconds from one form token across addresses, **Then** the 61st is refused. **Given** one address posts, **Then** its 31st request in 60 seconds is refused first (C5.3; AG02-D12, D8.S Q-WEBFORM-LIMITS).
 - **Given** the firm has one user, **Then** that user owns every new lead, and no owner line, Take it, Assign or sharing setting is shown (AG02-D1(4), X-4).
 - **Given** Maple has 3 users and "How new leads are shared" is Anyone takes it (the default), **Then** L-00032 has no owner and waits in Unassigned leads (AG02-D1(1)).
-- **Given** the setting is Round robin between Client C and Farah, and Client C was given a lead least recently, **When** L-00032 arrives, **Then** Client C owns it, `lead.assigned` carries `assignedBy = SHARING_SETTING`, and the next lead goes to Farah. **Given** Farah clicked "Skip me for now" on Unassigned leads, **Then** she is passed over until she switches it back (AG02-D1(3), (6)).
+- **Given** the setting is Round robin between Client C and Client AY, and Client C was given a lead least recently, **When** L-00032 arrives, **Then** Client C owns it, `lead.assigned` carries `assignedBy = SHARING_SETTING`, and the next lead goes to Client AY. **Given** Client AY clicked "Skip me for now" on Unassigned leads, **Then** she is passed over until she switches it back (AG02-D1(3), (6)).
 - **Given** Round robin, **When** Maple's Owner imports a lead with no owner, **Then** it waits in Unassigned leads, it does not go through the sharing setting, and nobody's turn is used (AG02-D13(4)).
 - **Given** three unowned leads arrived at 08:20, 08:40 and 09:10, **Then** Unassigned leads lists them oldest arrival first (AG02-D13(5)).
 - **Given** Round robin, **When** L-00032 is flagged as a possible match, **Then** it skips the rotation, waits in Unassigned leads with the banner, the matched person's owner is told once, and no one's turn is used (AG02-D1(9)).
@@ -5744,7 +5744,7 @@ As an intake rep, I want an inquiry to land at once, with its consent, and show 
 - **Given** the lead arrives and AI is switched off, **Then** the lead, the task and the thanks email are unchanged (BR-20).
 - **Given** the form is shown, **Then** the server issues the `submissionId` and the form-load stamp. **Given** a post arrives less than 2 seconds after the stamp, **Then** it is refused (AG02-D12, D8.84).
 
-Client E example: Lena's lead L-00032 is in Unassigned leads at 08:20 on Tue 13 Oct; Client C clicks Take it and the "Call now" task moves to him.
+Client E example: Client AS's lead L-00032 is in Unassigned leads at 08:20 on Tue 13 Oct; Client C clicks Take it and the "Call now" task moves to him.
 Cites: AG-2-5, AG-2-83, AG-2-84, AG-2-85, AG-2-13c, AG-2-86. Rules: BR-1, BR-11, BR-26, BR-29, BR-30.
 
 #### C7.2 US-3 — Rep: a call is the first response, and only a person's contact counts
@@ -5839,14 +5839,14 @@ Cites: AG-2-33, AG-2-83, AG-2-90, AG-2-91. Rules: BR-9, BR-19, BR-29.
 As corporate sales, I want an employer's inquiry to become a Corporate prospect with its people and roles in one place.
 
 - **Given** I am in the Corporate view, **When** I open the board, **Then** I see the Corporate pipeline. **When** I switch to the Individual view, **Then** I see the Individual pipeline. A global search (AG-20) for the employer still finds the prospect in either view, and leads show in both views (AG-2-53).
-- **Given** L-00032 (Lena Park), **When** Client C clicks Engage on Wed 14 Oct and picks Corporate, **Then** the Engage box asks for a company name. **When** he types Pine Bakery Ltd and no company matches, **Then** he creates it, Lena becomes its PRIMARY contact, and prospect P-00018 is created in the Corporate pipeline in Engaged, with Pine Bakery Ltd as the subject and Lena as the main contact. Lena's own client file record stays `LEAD`, and her chip reads "Lead L-00032 · Engaged → P-00018" (C2.1). The company has no client file record until it becomes a client (AG07-D20(k)).
-- **When** Client C adds Client T Reyes as SIGNATORY, **Then** one `PartyRelationship` link (company to Client T, `CLIENT_CONTACT`, SIGNATORY) is saved. Roles are stored only there (AG02-D10(1)).
+- **Given** L-00032 (Client AS), **When** Client C clicks Engage on Wed 14 Oct and picks Corporate, **Then** the Engage box asks for a company name. **When** he types Pine Bakery Ltd and no company matches, **Then** he creates it, Client AS becomes its PRIMARY contact, and prospect P-00018 is created in the Corporate pipeline in Engaged, with Pine Bakery Ltd as the subject and Client AS as the main contact. Client AS's own client file record stays `LEAD`, and her chip reads "Lead L-00032 · Engaged → P-00018" (C2.1). The company has no client file record until it becomes a client (AG07-D20(k)).
+- **When** Client C adds Client T as SIGNATORY, **Then** one `PartyRelationship` link (company to Client T, `CLIENT_CONTACT`, SIGNATORY) is saved. Roles are stored only there (AG02-D10(1)).
 - **Given** an organisation prospect, **When** Client C clicks **Check** and enters location, occupation, wage and positions, **Then** he sees the stream, refusal-area status, cap check and fee estimate as information only (AG-17). Running it never moves the stage, and the prospect can be moved or signed whatever the result.
-- **Given** Lena's inquiry is engaged as Individual by mistake, **Then** C7.9 applies.
+- **Given** Client AS's inquiry is engaged as Individual by mistake, **Then** C7.9 applies.
 - **Given** the web form, **Then** it has no "asking as" question; staff choose the type at Engage (AG02-D12, D8.27).
 - **Given** Client C picks Corporate and leaves the company name empty, **Then** the click is refused. **Given** he types a working name, **Then** it is accepted and can be edited later (AG02-D12, D8.28).
 
-Client E example: Pine Bakery Ltd, P-00018 in the Corporate pipeline, Lena PRIMARY, Client T SIGNATORY.
+Client E example: Pine Bakery Ltd, P-00018 in the Corporate pipeline, Client AS PRIMARY, Client T SIGNATORY.
 Cites: AG-2-52, AG-2-53, AG-2-75, AG-2-77, AG-2-55. Rules: BR-22, BR-23, BR-27, BR-28.
 
 #### C7.7 US-13 — A lead from an unattended door gets the firm's thanks email; an import stays silent
@@ -5865,7 +5865,7 @@ As a firm, I want a new web-form lead to get the firm's own thanks email at once
 - **Given** a quiet imported lead, **When** a later trigger or scan would message it, **Then** nothing is sent and the skip is logged with the reason. **When** Maple's Owner chooses Start client automations for the batch, sees the preview and confirms, **Then** the leads are switched on with the Owner's name and the time recorded, and they behave like any other lead, except they get no reply reminder and `lead.created` is not replayed. A message Client C sends by hand to a quiet lead does not switch it on.
 - **Given** a quiet imported lead is engaged and then signed, **Then** the client is created quiet and no welcome, portal invite or request goes until the firm switches it on. **Given** the lead is linked to an existing ACTIVE client, **Then** that client's state is unchanged.
 
-Client E example: Lena's web-form lead gets Maple's thanks email on Tue 13 Oct; the 500 imported leads receive nothing.
+Client E example: Client AS's web-form lead gets Maple's thanks email on Tue 13 Oct; the 500 imported leads receive nothing.
 Cites: AG-2-56, AG-2-59, AG-2-7, AG-2-31. Rules: BR-9, BR-19, BR-20, BR-21.
 
 #### C7.8 US-14 — Rep: Engage turns a lead into a prospect in one click
@@ -5874,7 +5874,7 @@ As a rep, I want one click to start working a lead as a deal, choosing Individua
 
 - **Given** L-00031 is mine and I hold `agent/prospect:edit`, **When** I click Engage on Thu 15 Oct and pick Individual, **Then** prospect P-00017 is created in Engaged, owned by me, with the country stamped and the lead set to ENGAGED. Client B's client file record is `ACTIVE_PROSPECT` (C2.1). `prospect.created` is in the outbox from the same transaction. No message is sent, no assessment runs and no task is created (AG02-D9(5)).
 - **Given** the lead has no owner, **When** I engage it, **Then** I become the lead's owner (`Lead.ownerUserId`), `lead.assigned` is raised, nobody is told about my own click, and the lead leaves Unassigned leads. **Given** Client B is a brand-new person, **Then** I also become his file owner (AG02-D7(1); AG02-D12, D8.46).
-- **Given** L-00031 is owned by Farah, **When** I engage it, **Then** Farah gets `lead-engaged-by-other` once (AG02-D12, D8.46).
+- **Given** L-00031 is owned by Client AY, **When** I engage it, **Then** Client AY gets `lead-engaged-by-other` once (AG02-D12, D8.46).
 - **Given** I do not hold `agent/prospect:edit`, **Then** Engage is not offered and the server refuses it.
 - **Given** a step of the Engage transaction fails, **Then** nothing is saved and the lead stays OPEN.
 - **Given** Client B is a client with no open lead, **When** Client C clicks "Start a new prospect" on his screen (a later work-permit deal), **Then** a lead (source Manual) is created already ENGAGED and prospect P-00025 is created from it. `lead.created` carries `state = ENGAGED`, so no thanks email, no reply reminder and no "Call now" task result. Client B's client file record stays `CLIENT`.
@@ -5892,14 +5892,14 @@ Cites: AG-2-75, AG-2-94, AG-2-85. Rules: BR-2, BR-21, BR-22, BR-23.
 
 As a rep, I want to correct Individual or Corporate before the deal is signed, without losing anything.
 
-- **Given** P-00018 is Individual in Consult with notes, calls and a task, and no retainer (`retainerStatus = NONE`), **When** Client C changes it to Corporate and picks Pine Bakery Ltd, **Then** the same prospect (same id, code P-00018, owner, notes, calls, tasks and timeline) now has the company as subject, the Corporate pipeline, the stage Consult (same key), Lena as PRIMARY contact, pack-programme interests whose root no longer fits cleared, firm-service interests kept (AG02-D13(7)), and `prospect.type.changed` is raised. No automatic message runs again. Lena's client file record goes back to `LEAD` if she has no other open prospect.
+- **Given** P-00018 is Individual in Consult with notes, calls and a task, and no retainer (`retainerStatus = NONE`), **When** Client C changes it to Corporate and picks Pine Bakery Ltd, **Then** the same prospect (same id, code P-00018, owner, notes, calls, tasks and timeline) now has the company as subject, the Corporate pipeline, the stage Consult (same key), Client AS as PRIMARY contact, pack-programme interests whose root no longer fits cleared, firm-service interests kept (AG02-D13(7)), and `prospect.type.changed` is raised. No automatic message runs again. Client AS's client file record goes back to `LEAD` if she has no other open prospect.
 - **Given** the other pipeline has no stage with that key, **Then** the prospect goes to the nearest earlier ACTIVE stage and the timeline says so.
 - **Given** a retainer is sent (`SENT`), **When** Client C asks to change the type, **Then** he is asked to void the retainer first: "Void the retainer in Agreements first" (AG02-D10(5)). **Given** the retainer was then voided (`VOIDED`) or has expired (`EXPIRED`), **Then** the change is allowed.
 - **Given** the prospect is WON or LOST, **Then** change type is not offered.
 - **Given** a user without `agent/prospect:edit`, **Then** change type is not offered and the server refuses it.
-- **When** Client C changes it back to Individual, **Then** the company record is kept, and Lena's client file record becomes `ACTIVE_PROSPECT` again.
+- **When** Client C changes it back to Individual, **Then** the company record is kept, and Client AS's client file record becomes `ACTIVE_PROSPECT` again.
 
-Client E example: Fri 16 Oct 2026, two days after an Engage as Individual by mistake, Client C corrects P-00018 to Corporate before any retainer. (In C7.6 Client C engages Lena as Corporate at once on Wed 14 Oct; this story is the case where he picked Individual first.)
+Client E example: Fri 16 Oct 2026, two days after an Engage as Individual by mistake, Client C corrects P-00018 to Corporate before any retainer. (In C7.6 Client C engages Client AS as Corporate at once on Wed 14 Oct; this story is the case where he picked Individual first.)
 Cites: AG-2-76, AG-2-75, AG-2-77. Rules: BR-24.
 
 #### C7.10 US-16 — Rep: a person we know writes in again
@@ -5909,7 +5909,7 @@ As a rep, I want a returning client's new inquiry to wait for me with a clear ba
 - **Given** Client B is client CL-00001 and Client C is file owner, **When** Client B submits the web form on Mon 14 Jun 2027 with client-b@example.com, **Then** lead L-00040 is created on a new person record, a possible-match flag (matched on email) is saved with no stored strength, and the banner reads "Same email as Client B (client) — [Link] [Merge…] [Keep separate]", with the client number CL-00001 and file owner Client C below it for viewers who may see them, and Link pre-selected (AG-2-68). Client C gets one `possible-match` notification. L-00040 skips the rotation and waits in Unassigned leads. No thanks email goes to Client B (AG02-D6(1), (2), (9); AG02-D9(4)).
 - **When** Client C clicks Link, **Then** L-00040 moves onto Client B's record, the empty new person record is marked merged and its own client file record is retired with `mergedAt` set (C3.2; Client B's stays at `CLIENT`), every consent row of the new record, withdrawals included, is copied to the surviving record, `wasClientAtArrival` becomes true, `previousLeadId` is set, and Client C can click Engage to create P-00031 (AG02-D6(6), (10)).
 - **Given** Client C is a Case Officer, **Then** he may Link and Keep separate with `agent/prospect:edit`; Merge needs `agent/prospect:merge` (AG02-D6(11)).
-- **Given** Client C is Client B's File owner, **When** Farah clicks Link on L-00040, **Then** the lead's owner becomes Client C and the "Call now" task moves to him; Client C is told, Farah is not. **Given** Client B's record has no File owner, **Then** L-00040's owner carries over (AG02-D6(5); AG02-D12, D8.63).
+- **Given** Client C is Client B's File owner, **When** Client AY clicks Link on L-00040, **Then** the lead's owner becomes Client C and the "Call now" task moves to him; Client C is told, Client AY is not. **Given** Client B's record has no File owner, **Then** L-00040's owner carries over (AG02-D6(5); AG02-D12, D8.63).
 - **Given** the new person record already holds more than its creation entry (Client C logged a call on it before clicking Link), **When** Client C clicks Link, **Then** the Merge wizard opens instead. Client C, who does not hold `agent/prospect:merge`, is told to ask a colleague such as Client F. Before Merge ships (AG02-ME3), the pair goes on "People to merge" instead (BUILD-5).
 - **Given** Link and Engage run at the same moment on the new person record, **Then** the row locks make one wait; no prospect is created on a merged-away person.
 - **Given** the merge completes, **Then** `Lead.partyId`, `Lead.referrerPartyId`, `Prospect.subjectPartyId`, `Prospect.primaryContactPartyId`, `DuplicateFlag.candidatePartyId`, `Call.partyId`, `IntakeReceipt.partyId`, channels, `PartyTag.partyId` (a label both records carry is kept once), `BulkSendRecipient.partyId` and `CaseCopy.partyId` (one active row per case and person; a duplicate row is ended) all point at the surviving person in the same transaction. *(changed 24 Oct — CC-5)*
@@ -5933,28 +5933,28 @@ Cites: AG-2-68, AG-2-78, AG-2-14, AG-2-16, AG-2-69. Rules: BR-3, BR-4, BR-26.
 As a rep, I want to see whether a company is already on file when I engage a lead as Corporate, so that I do not create it twice.
 
 - **Given** a company named Pine Bakery Ltd already exists with an open prospect P-00012 owned by Client C, **When** a lead is engaged as Corporate and the company field is typed, **Then** matches are shown with what matched (business number, name, website domain or main phone; AG02-D12, BR-27): "Same company? Use Pine Bakery Ltd (open prospect P-00012, owner Client C) / New company". It is always a suggestion. This is an illustration; in the Part A example Pine Bakery is new and nothing is offered.
-- **Given** Client C picks the existing company, **Then** he is offered, as the default, "Add Lena as a contact to P-00012 and close this lead (Added to a prospect)" (pre-selected), or "Start a separate prospect". Nothing happens until he clicks (AG02-D12, D8.29).
+- **Given** Client C picks the existing company, **Then** he is offered, as the default, "Add Client AS as a contact to P-00012 and close this lead (Added to a prospect)" (pre-selected), or "Start a separate prospect". Nothing happens until he clicks (AG02-D12, D8.29).
 - **Given** a business number equal to an existing company's, **Then** it is a match even if the names differ.
 - **Given** the enquirer's email is at gmail.com, **Then** the domain gives no match. **Given** the domain is pinebakery.example, **Then** it is a match key.
 - **Given** the names differ only by "Ltd" or punctuation, **Then** the normalised names match.
 - **Given** Client C picks "New company", **Then** a new company record is made, no flag is written, and nothing is linked or merged by itself (BR-26; AG02-D6(7)).
 - **Given** the company has a main phone equal to an existing company's, **Then** it is a match key (AG02-D12, BR-27).
 
-Client E example: if Lena's inquiry came after Pine Bakery was already a prospect, Client C adds Lena to P-00012.
+Client E example: if Client AS's inquiry came after Pine Bakery was already a prospect, Client C adds Client AS to P-00012.
 Cites: AG-2-79, AG-2-77, AG-2-75. Rules: BR-3, BR-26, BR-27, BR-28.
 
 #### C7.12 US-23 — Employer signs: the company becomes a client and the people stay linked
 
 As corporate sales, I want the signed employer to become a client with its contacts in place and no file opened for me.
 
-- **Given** P-00018 is Corporate with Lena PRIMARY and Client T Reyes SIGNATORY, and the retainer is sent, **When** Client T signs and Maple countersigns, **Then** P-00018 is WON (`wonVia = E_SIGNED`), Pine Bakery Ltd gets its own `ClientFile` at CLIENT with a client number, and the `PartyRelationship` links to Lena and Client T are unchanged (not copied) (AG02-D2, AG02-D10(1), (2)). The card offers "New LMIA file".
+- **Given** P-00018 is Corporate with Client AS PRIMARY and Client T SIGNATORY, and the retainer is sent, **When** Client T signs and Maple countersigns, **Then** P-00018 is WON (`wonVia = E_SIGNED`), Pine Bakery Ltd gets its own `ClientFile` at CLIENT with a client number, and the `PartyRelationship` links to Client AS and Client T are unchanged (not copied) (AG02-D2, AG02-D10(1), (2)). The card offers "New LMIA file".
 - **Then** no LMIA file and no case exists until a person opens one (AG-17). "Interested in" on the prospect is a hint only for that file.
 - **Given** the prospect has no SIGNATORY when the retainer is prepared, **Then** AG-05 handles the block; AG-02 adds no rule (AG-5-50).
 - **Given** a returning employer, **Then** its next LMIA file is opened directly as a new file, not through the pipeline (AG17-D75).
 - **Given** a person is both a contact at an employer and a worker with an Individual prospect, **Then** there is one person record; the role decides the type of each prospect. Open — moved to AG-17 review: a sponsored worker who is also an open Individual prospect (D8.32).
 - **Given** the signing step fails, **Then** C7.4 applies.
 
-Client E example: Client T Reyes signs for Pine Bakery Ltd; Client C sees "New LMIA file".
+Client E example: Client T signs for Pine Bakery Ltd; Client C sees "New LMIA file".
 Cites: AG-2-54, AG-2-47, AG-2-77, AG-2-28a. Rules: BR-25, BR-28.
 
 #### C7.13 Stories with no test in Release 1
@@ -5997,7 +5997,7 @@ Each line is a test that field 11 of the card named must hold, tagged with its s
 | US-22 Take it from Unassigned leads | A user with `agent/prospect:edit` takes a lead for themselves; a second person clicking at once sees who took it | AG-2-86 |
 | US-22 | A user without `agent/prospect:assign` cannot put a colleague on it | AG-2-13c |
 | US-22 | The new owner is notified; the "Call now" task moves to them | AG-2-13c |
-| US-22 | Assigning a returning client's new lead to Farah changes only `Lead.ownerUserId`; Client C stays file owner (AG02-D7(1)) | AG-2-13c |
+| US-22 | Assigning a returning client's new lead to Client AY changes only `Lead.ownerUserId`; Client C stays file owner (AG02-D7(1)) | AG-2-13c |
 | US-22 | In a one-user firm, Take it, Assign and the owner line are not shown (X-4) | AG-2-86, AG-2-13c |
 
 #### C7.15 US-24 — Rep: one person's two enquiries are combined and counted once
@@ -6911,7 +6911,7 @@ v1.14 IDs placed above: AG-2-n **89** of 89 · BR **21** of 21 · US **13** of 1
 
 ## D8 DECISIONS NEEDED FROM the product owner
 
-*History: the cards once said "Open — see D8 Q-NAME". **"Apply and close"** on a row means a rule already decides it, named in the row; you can approve it in one go and the Open line comes off the card. It is not settled until you approve. Every D8 question is now answered by the product owner's rulings of 19 and 20 Oct (D8.0); the decision log holds them (MAP, "AG-02 review — decisions"). Four points stay open on their cards as "Open — needs the product owner" (N1 to N4 in D8.0), and some rows are moved to another epic's review. Ranked by impact (what breaks or costs most if the answer is wrong). Each entry: the question in plain words, a Sharma-style example, the options, my recommendation with confidence (how sure I am the recommended option is right, not how sure the facts are), the evidence and the epics affected. The wording is SPEC-CORE section 8; where I could open a cited line and it did not say what is claimed, I fixed or removed the citation and marked it "(fixed in Part D)". Since 20 Oct each row carries its ruling directly under its heading (ANSWERED, Decided, Moved or Closed); the text below that line is history.*
+*History: the cards once said "Open — see D8 Q-NAME". **"Apply and close"** on a row means a rule already decides it, named in the row; you can approve it in one go and the Open line comes off the card. It is not settled until you approve. Every D8 question is now answered by the product owner's rulings of 19 and 20 Oct (D8.0); the decision log holds them (MAP, "AG-02 review — decisions"). Four points stay open on their cards as "Open — needs the product owner" (N1 to N4 in D8.0), and some rows are moved to another epic's review. Ranked by impact (what breaks or costs most if the answer is wrong). Each entry: the question in plain words, a client-style example, the options, my recommendation with confidence (how sure I am the recommended option is right, not how sure the facts are), the evidence and the epics affected. The wording is SPEC-CORE section 8; where I could open a cited line and it did not say what is claimed, I fixed or removed the citation and marked it "(fixed in Part D)". Since 20 Oct each row carries its ruling directly under its heading (ANSWERED, Decided, Moved or Closed); the text below that line is history.*
 
 ### D8.0 Answered
 
@@ -7326,7 +7326,7 @@ These two sub-points are the same question as D8.7 (options A, B, C). No new dec
 **Decided 20 Oct — AG02-D12:** A for the other arrivals (web tick, Meta question, WhatsApp inbound, booking tick, staff-recorded, referral): express per channel only; inbound WhatsApp is reply only, no marketing consent; referral gives none. The legal check before Message many launches stays a go-live item (SA-11).
 
 **Question.** When does a lead count as having agreed to marketing email or WhatsApp?
-**Example.** Client B ticks "email me updates" on a Meta form: agreed. Amina Yusuf only messages us on WhatsApp: we may answer her, but we may not market to her.
+**Example.** Client B ticks "email me updates" on a Meta form: agreed. Client BA only messages us on WhatsApp: we may answer her, but we may not market to her.
 **Decided, not asked: imported consent.** MAP:368 (decision 14, "DECIDED 11 Oct") says: when a consent column is mapped, the importer ticks "I confirm these people agreed to receive marketing from [firm], and I can show how and when". Consent is recorded as "imported — declared by <user>, <date> (source column …)" and counts as marketing consent. It ends "Replaces AG18-D10(i)". The cards follow it (AG-2-7, AG-2-59, AG-2-83, BR-9, BR-19). AG-18 v1.7:345, :436, :591 and :946 still say "never written until legal decides". Those lines are stale, a knock-on for AG-18 (D3).
 **Decided 20 Oct — AG02-D8(2): A, not reversed (history below).** **A (recommended).** Keep MAP:368. **B.** Reverse it: an import never writes consent, as AG18-D10(i) said. *Pros of B:* no consent claim the firm cannot back. *Cons of B:* undoes your logged decision, and a firm moving from another CRM loses its opt-in history. **Confidence 85% in A**, because it is logged; the legal check before campaigns (below) still applies.
 **Other arrivals (open).**
@@ -7364,7 +7364,7 @@ These two sub-points are the same question as D8.7 (options A, B, C). No new dec
 **Decided 20 Oct — AG02-D12:** A: the marketing tick is always optional and the lead is still created. Express consent cannot be a condition of asking (AG16-60).
 
 **Question.** Is the marketing tick always optional?
-**Example.** Lena submits without ticking.
+**Example.** Client AS submits without ticking.
 **A (recommended).** Optional; no row; lead still created. **B.** A form may require the tick; the submission is refused.
 **Recommendation:** A. **Confidence 85%.** B loses an inquiry (AG16-60). I did not verify the legal position.
 **Cards.** AG-2-83, AG-2-5, AG-2-49.
@@ -7440,8 +7440,8 @@ These two sub-points are the same question as D8.7 (options A, B, C). No new dec
 
 **ANSWERED 20 Oct — AG02-D10:** Company contact roles are stored once as `PartyRelationship` and linked, not copied; `ProspectContactRole` is retired (AG02-D10(1)).
 
-**Question.** Pine Bakery's HR contact Lena and signatory Client T: one stored place or three?
-**Example.** Client C engages Lena's inquiry as Corporate for Pine Bakery (prospect P-00018). Client T Reyes later signs. Is "Lena = HR contact, Client T = signatory" written once on the company, or again on the prospect and again on the client?
+**Question.** Pine Bakery's HR contact Client AS and signatory Client T: one stored place or three?
+**Example.** Client C engages Client AS's inquiry as Corporate for Pine Bakery (prospect P-00018). Client T later signs. Is "Client AS = HR contact, Client T = signatory" written once on the company, or again on the prospect and again on the client?
 **A (recommended).** `PartyRelationship` (company → person, `EMPLOYER_CONTACT`, `role`), **linked** at signing, nothing copied; `ProspectContactRole` is retired.
 **B.** Keep `ProspectContactRole` on the prospect and copy to the client at WON (v1.14).
 **C.** One table `ProspectContactRole` with nullable `prospectId`.
@@ -7483,7 +7483,7 @@ These two sub-points are the same question as D8.7 (options A, B, C). No new dec
 
 **ANSWERED 20 Oct — AG02-D10:** Changing Individual / Corporate after a retainer is sent asks to void the retainer first (AG02-D10(5)).
 
-**Example.** Client C engaged Lena as Individual by mistake and already sent a retainer.
+**Example.** Client C engaged Client AS as Individual by mistake and already sent a retainer.
 **A (recommended).** Block while a retainer is SENT; message "Void the retainer in Agreements first". **B.** Allow; the retainer is voided and re-sent automatically (new client-facing message: needs your approval, AG16-76). **C.** Allow; leave the retainer as is.
 **Recommendation:** A. **Confidence 70%.** An Individual retainer has no SIGNATORY and a Corporate one does (AG05:466). Since the card now derives retainer status from the latest agreement (SENT, SIGNED, VOIDED, EXPIRED, DECLINED), a voided or expired retainer unblocks Change type; that part follows the cards, not a decision.
 **Evidence.** AG-05 v1.11:466 (AG-5-50, "signs for the organisation" role) · AG-05 v1.11:100-104 (agreement states VOIDED and DECLINED) · AG-2-76 rules 1-2 in Chapter 4. **Epics.** AG-05.
@@ -7694,7 +7694,7 @@ SME items carried from DEC:73-78 ("Open for the Immigration-SME"): (1) is the ac
 
 **Decided 20 Oct — AG02-D12:** B: drop the "asking as" hint. Staff choose the type at Engage (S2); no source asked for it; one less question on every public form.
 
-**Example.** Lena at Pine Bakery ticks "I'm asking as: a business" on Maple's web form. When Client C clicks Engage, the window opens on Corporate. He can still pick Individual.
+**Example.** Client AS at Pine Bakery ticks "I'm asking as: a business" on Maple's web form. When Client C clicks Engage, the window opens on Corporate. He can still pick Individual.
 **A (recommended).** Optional field on the web form and Meta form mapping; stored as `Lead.askingAs`; Engage opens on Corporate when it says business; it **never** sets the type. **B.** Omit. **Recommendation:** A. **Confidence 75%.**
 **Evidence.** Card AG-2-5 rule 8 and AG-2-81 rule 4 in Chapter 2 (the hint is a hint only) · AG-02 decisions: S1, S2 in D8.0 (type chosen at the Engage click) · no existing source names this field (searched v1.14 and DEC for "asking as": no hit), so it is my proposal.
 **Epics.** AG-02 (AG-2-5, AG-2-75, AG-2-81), AG-16 (form settings), AG-17 (Corporate Engage).
@@ -7712,8 +7712,8 @@ SME items carried from DEC:73-78 ("Open for the Immigration-SME"): (1) is the ac
 
 **Decided 20 Oct — AG02-D12:** A: offer "Add as a contact to P-00012 and close this lead" (pre-selected) or "Start a separate prospect"; a person clicks. Same pattern as AG02-D6 (Link pre-selected) and AG02-D10(1) (roles linked once).
 
-**A (recommended).** Company match finds an open prospect → offer "Add Lena as a contact to P-00012 and close this lead (Added to a prospect)" (default) or "Start a separate prospect". **B.** Always a separate prospect. **Confidence 70%.** (W1-AG17 §4.4.)
-**Example.** Pine Bakery already has open prospect P-00012 with Lena. Client T Reyes, its owner, now writes in. Does Client C add Client T as a second contact on P-00012 and close Client T's lead, or start a separate prospect for Client T?
+**A (recommended).** Company match finds an open prospect → offer "Add Client AS as a contact to P-00012 and close this lead (Added to a prospect)" (default) or "Start a separate prospect". **B.** Always a separate prospect. **Confidence 70%.** (W1-AG17 §4.4.)
+**Example.** Pine Bakery already has open prospect P-00012 with Client AS. Client T, its owner, now writes in. Does Client C add Client T as a second contact on P-00012 and close Client T's lead, or start a separate prospect for Client T?
 **Evidence.** W1-AG17-employer.md §4.4 and §6 question 7 · card AG-2-79 rule 8 and AG-2-77 rule 9 in Chapters 3 and 4 · AG16-44 (MAP:895, nothing is merged quietly).
 **Epics.** AG-02 (AG-2-77, AG-2-79), AG-17.
 
@@ -8229,7 +8229,7 @@ The chapter writers found open points that the first 32 decisions do not cover. 
 **A (recommended).** The prospect decides who becomes the client: its own subject. The event's `partyId` is not used to pick the client. The alert fires only if the signer is not someone known on that prospect (the subject, the primary contact, or a SIGNATORY of the company). *Pros:* correct for Individual and Corporate; no false alerts. *Cons:* needs AG-05 to say what `partyId` means and to send the signers as person ids, not only names.
 **B.** AG-05 sends the subject and the signers as two fields. A mismatch between the event's subject and the prospect's subject holds the signing for staff. *Pros:* the event is checkable. *Cons:* holds a signature, which AG16-60 argues against; more work for AG-05.
 **Recommendation:** A, plus AG-05 names the field. **Confidence 70%.** What lowers it: AG-05 does not state the meaning, so this rests on the built event shape and my reading of Corporate deals. To raise it: AG-05's owner states what `partyId` is and adds signer ids.
-**Evidence.** `packages/contracts/src/events/agreements.events.ts:33-48` (`partyId` single uuid, `signerNames` names only, no meaning stated) · AG-05:342 (payload described as "signer names, client/firm ids") · Draft :4139 (C2.5 step 2) · SPEC-CORE:187 (Corporate: company is the subject, Client T Reyes the SIGNATORY), :500.
+**Evidence.** `packages/contracts/src/events/agreements.events.ts:33-48` (`partyId` single uuid, `signerNames` names only, no meaning stated) · AG-05:342 (payload described as "signer names, client/firm ids") · Draft :4139 (C2.5 step 2) · SPEC-CORE:187 (Corporate: company is the subject, Client T the SIGNATORY), :500.
 **Epics.** AG-05 (event payload), AG-02, AG-17 (Corporate deals).
 **Cards.** C2.5 step 2 (Draft :4139).
 
@@ -8485,7 +8485,7 @@ The chapter writers found open points that the first 32 decisions do not cover. 
 **ANSWERED 20 Oct — AG02-D10:** One alert when a WhatsApp chat starts, nothing more until the owner opens it (AG02-D10(9)).
 
 **Question.** For WhatsApp and Meta conversations, does each reply alert the owner, or one alert per conversation per 24 hours?
-**Example.** Amina Yusuf sends six short WhatsApp messages in ten minutes to a lead Client C owns.
+**Example.** Client BA sends six short WhatsApp messages in ten minutes to a lead Client C owns.
 **A (recommended).** One alert per conversation per 24 hours. *Pros:* quiet by default (AG16-42); chats arrive in bursts. *Cons:* a second, urgent message hours later is not announced; the conversation stays in "Waiting on us".
 **B.** One alert per reply, as for email. *Pros:* nothing missed. *Cons:* six buzzes for one chat.
 **Recommendation:** A. **Confidence 70%.** What lowers it: the 24-hour window is my choice; it matches the WhatsApp service window but I found no logged number.
@@ -8610,7 +8610,7 @@ The chapter writers found open points that the first 32 decisions do not cover. 
 **Decided 20 Oct — AG02-D12:** A: no blocking challenge; honeypot, 2 s minimum fill time and rate limits (AG16-60, Rule 7). The provider choice for go-live goes to SA-08.
 
 **Question.** Does the web form ask visitors to solve a puzzle to submit?
-**Example.** Lena Park fills the Pine Bakery form on Tue 13 Oct. Would she meet a puzzle?
+**Example.** Client AS fills the Pine Bakery form on Tue 13 Oct. Would she meet a puzzle?
 **A (recommended).** No blocking challenge. A hidden field, a two-second minimum fill time, size limits and rate limits stop most bots. The production challenge provider is chosen at go-live. *Pros:* no lost inquiries; zero friction. *Cons:* some spam gets through; deletion of empty leads (D8.82) is the clean-up.
 **B.** A challenge on every submission. *Pros:* stops most bots. *Cons:* a real inquiry can be lost (AG16-60); needs a provider and an account.
 **Recommendation:** A. **Confidence 70%.** What lowers it: I have no spam rate for these forms. The built setting `BOT_CHALLENGE_PROVIDER` is `none` or `dev` only, and the built bot-challenge threshold of 5 is for sign-in failures, not for forms.
@@ -8628,7 +8628,7 @@ The chapter writers found open points that the first 32 decisions do not cover. 
 **Decided 20 Oct — AG02-D12:** it is made with `agent/prospect:configure-source` (Owner, Admin, SA-06:1032), not gated by #21; Developer API keys keep `developer-api:manage`.
 
 **Question.** AG-2-6 says `agent/prospect:configure-source`. AG-16-61 says Owner and Admin with `agent/developer-api:manage`. Both papers say the lead keys share one screen with the Developer API (MAP:859).
-**Example.** Maple's web designer needs a key to post Lena's inquiries. Who makes it, and on which screen?
+**Example.** Maple's web designer needs a key to post Client AS's inquiries. Who makes it, and on which screen?
 **A.** All keys, including lead keys, use `agent/developer-api:manage` on the Developer API screen, shown when the plan includes feature #21. *Pros:* one screen, one permission, one place (AG16-11). *Cons:* #21 is priced as a higher-tier extra (code tier `enterprise`, AG16-101), so small firms may lose lead capture.
 **B (recommended).** One screen. A lead-only key is made with `agent/prospect:configure-source` and is not gated by #21. A key for read search or webhooks still needs `developer-api:manage` and #21. *Pros:* small firms keep lead capture. *Cons:* two permissions on one screen; the built `ApiKey` has a `scopes` list, so the key needs a lead scope that I have not verified in code.
 **Recommendation:** B. **Confidence 55%.** What lowers it: pricing is the product owner's decision (D8.17a); both permissions go to Owner and Admin only, so the people are the same.
@@ -8643,7 +8643,7 @@ The chapter writers found open points that the first 32 decisions do not cover. 
 **ANSWERED 20 Oct — AG02-D9:** No: the indicative result is staff only (DEC:28); SA-01B to be corrected at SA1B-D21, SA1B-X5, SA-1B-80 and SA1B-Q1 (AG02-D9(3), AG02-P43).
 
 **Question.** SA-01B still says the short lead form ends with an "indicative" result for the inquirer. AG-02 and DEC:28 say results are staff-only. Which is right?
-**Example.** Lena Park submits the Pine Bakery form. Does she see a verdict on screen?
+**Example.** Client AS submits the Pine Bakery form. Does she see a verdict on screen?
 **A (recommended).** Staff only. SA-01B lines are corrected to match. *Pros:* decided already; avoids a promise to the inquirer and the "no-guarantee" wording problem (rule 7). *Cons:* no instant feedback to the visitor.
 **B.** Show an indicative result to the inquirer. *Pros:* faster engagement. *Cons:* reverses DEC:28; needs disclaimer wording that no one has written (SA1B-Q1).
 **The rules already decide this:** DEC:28 ("staff only in R1; never shown to the inquirer"), and `SA-01B-REDESIGN-DECISIONS` line 113 lists the lead-form indicative result as superseded (results staff-only). SA1B-D21, SA1B-X5 and SA-1B-80 were not updated.
@@ -8716,8 +8716,8 @@ The chapter writers found open points that the first 32 decisions do not cover. 
 
 **ANSWERED 28 Oct — BUILD-22 (A, "One notice"):** `lead-engaged-by-other` only. Applied in AG-2-75 rule 12 and AG-2-48a. The text below is history.
 
-**Question.** When Farah engages Client C's lead, Client C becomes the prospect owner and gets `lead-engaged-by-other` (AG-2-75 rule 12). BUILD-14 says the new owner is told when someone else gives them a prospect. Should Client C also get "Prospect assigned to you"?
-**Example.** Farah engages L-00031, owned by Client C. Today Client C gets one notice.
+**Question.** When Client AY engages Client C's lead, Client C becomes the prospect owner and gets `lead-engaged-by-other` (AG-2-75 rule 12). BUILD-14 says the new owner is told when someone else gives them a prospect. Should Client C also get "Prospect assigned to you"?
+**Example.** Client AY engages L-00031, owned by Client C. Today Client C gets one notice.
 **A (recommended).** One notice. `lead-engaged-by-other` already tells Client C that he owns the new prospect. *Pros:* quiet by default (AG16-42). *Cons:* none known.
 **B.** Two notices. *Pros:* every owner change has the same notice. *Cons:* two alerts for one click.
 **Recommendation:** A. **Confidence 80%.**

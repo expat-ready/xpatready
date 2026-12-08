@@ -692,7 +692,7 @@ Not built: payment plans (MS-D21(19)) and saved-card automatic charging (MS-D22)
 <!-- /term -->
 
 <!-- term:company-record -->
-**Company record** (`Party`, kind ORGANISATION) — A company record holds an employer as one record. Engage as Corporate creates it, or links an existing one. It gets a client file record only when it becomes a client (AG07-D20(k), AG02-D10(2)). The one exception: after Undo convert the company keeps that record, with no number (AG-2-54). *Example:* Pine Bakery Ltd is a company record. Lena Park and Client T Reyes are linked to it. *Not the same as:* a person record, or a client. A company is a client only after its prospect is won.
+**Company record** (`Party`, kind ORGANISATION) — A company record holds an employer as one record. Engage as Corporate creates it, or links an existing one. It gets a client file record only when it becomes a client (AG07-D20(k), AG02-D10(2)). The one exception: after Undo convert the company keeps that record, with no number (AG-2-54). *Example:* Pine Bakery Ltd is a company record. Client AS and Client T are linked to it. *Not the same as:* a person record, or a client. A company is a client only after its prospect is won.
 <!-- /term -->
 
 <!-- term:source -->
@@ -700,7 +700,7 @@ Not built: payment plans (MS-D21(19)) and saved-card automatic charging (MS-D22)
 <!-- /term -->
 
 <!-- term:door -->
-**Door** (`door`) — The door is the technical path a lead arrived on, such as web form, lead API, booking, email rule or CSV import. *Example:* Lena's lead L-00032 came through the web form door. *Not the same as:* the source. One source, such as Website form, can arrive through more than one door.
+**Door** (`door`) — The door is the technical path a lead arrived on, such as web form, lead API, booking, email rule or CSV import. *Example:* Client AS's lead L-00032 came through the web form door. *Not the same as:* the source. One source, such as Website form, can arrive through more than one door.
 <!-- /term -->
 
 <!-- term:arrival-path -->
@@ -748,7 +748,7 @@ Not built: payment plans (MS-D21(19)) and saved-card automatic charging (MS-D22)
 <!-- /term -->
 
 <!-- term:how-new-leads-are-shared -->
-**How new leads are shared** (firm setting) — One setting in Settings → Advanced, for a firm with 2 or more users. **Anyone takes it** (default: the lead waits in Unassigned leads), **Round robin** between the people the admin ticks, or **Always one person**. It has no conditions, no weighting and no workload limits. Facts come first: the person who typed or created a lead, a one-to-one booking's host, or a one-user firm's user owns it. Only the Owner or an Admin changes it (`agent/firm-capability:manage`). *Example:* Suppose Maple picks Round robin for Client C and Farah; a web-form lead goes to whoever was given one least recently. *Not the same as:* a routing rule. ExpatReady has none (AG02-D1).
+**How new leads are shared** (firm setting) — One setting in Settings → Advanced, for a firm with 2 or more users. **Anyone takes it** (default: the lead waits in Unassigned leads), **Round robin** between the people the admin ticks, or **Always one person**. It has no conditions, no weighting and no workload limits. Facts come first: the person who typed or created a lead, a one-to-one booking's host, or a one-user firm's user owns it. Only the Owner or an Admin changes it (`agent/firm-capability:manage`). *Example:* Suppose Maple picks Round robin for Client C and Client AY; a web-form lead goes to whoever was given one least recently. *Not the same as:* a routing rule. ExpatReady has none (AG02-D1).
 <!-- /term -->
 
 <!-- term:take-it-lead -->
@@ -756,7 +756,7 @@ Not built: payment plans (MS-D21(19)) and saved-card automatic charging (MS-D22)
 <!-- /term -->
 
 <!-- term:lead-owner -->
-**Lead owner** (`Lead.ownerUserId`) — The lead owner is the staff member who works one lead. Taking or assigning a lead changes only the lead owner, never the file owner of a person already on file. A brand-new person's file owner is set to the owner of their first lead (AG02-D7). *Example:* Suppose Client B, client CL-00001 with file owner Client C, asks again and Farah is assigned the new lead; Client C stays file owner. *Not the same as:* the file owner, who is set on the person.
+**Lead owner** (`Lead.ownerUserId`) — The lead owner is the staff member who works one lead. Taking or assigning a lead changes only the lead owner, never the file owner of a person already on file. A brand-new person's file owner is set to the owner of their first lead (AG02-D7). *Example:* Suppose Client B, client CL-00001 with file owner Client C, asks again and Client AY is assigned the new lead; Client C stays file owner. *Not the same as:* the file owner, who is set on the person.
 <!-- /term -->
 
 <!-- term:prospect-owner -->
@@ -798,7 +798,7 @@ Not built: payment plans (MS-D21(19)) and saved-card automatic charging (MS-D22)
 <!-- /term -->
 
 <!-- term:prospect-type -->
-**Prospect type** (`subjectPartyKind`) — The prospect type is Individual or Corporate. Staff choose it at Engage and can change it until the prospect is signed. Corporate means the sale is to an employer. *Example:* Client C engages Lena's inquiry as Corporate, so the sale is to Pine Bakery Ltd. *Not the same as:* client type on a case, which is worked out from the program. Changing the type after a retainer is sent asks staff to void the retainer first (AG02-D10).
+**Prospect type** (`subjectPartyKind`) — The prospect type is Individual or Corporate. Staff choose it at Engage and can change it until the prospect is signed. Corporate means the sale is to an employer. *Example:* Client C engages Client AS's inquiry as Corporate, so the sale is to Pine Bakery Ltd. *Not the same as:* client type on a case, which is worked out from the program. Changing the type after a retainer is sent asks staff to void the retainer first (AG02-D10).
 <!-- /term -->
 
 <!-- term:pipeline -->
@@ -842,7 +842,7 @@ Not built: payment plans (MS-D21(19)) and saved-card automatic charging (MS-D22)
 <!-- /term -->
 
 <!-- term:contact-role -->
-**Contact role** (`PartyRelationship`, role) — A contact role is the part a person plays at a company: PRIMARY, SIGNATORY, HR, BILLING or OTHER (AG02-D14(14)). It is stored once as a `PartyRelationship` of type `CLIENT_CONTACT` and linked, never copied (AG02-D10(1)). *Example:* Lena Park is PRIMARY and Client T Reyes is SIGNATORY at Pine Bakery Ltd. *Not the same as:* a family link, or a lead representative. Applicant and Spouse are family links, not company roles.
+**Contact role** (`PartyRelationship`, role) — A contact role is the part a person plays at a company: PRIMARY, SIGNATORY, HR, BILLING or OTHER (AG02-D14(14)). It is stored once as a `PartyRelationship` of type `CLIENT_CONTACT` and linked, never copied (AG02-D10(1)). *Example:* Client AS is PRIMARY and Client T is SIGNATORY at Pine Bakery Ltd. *Not the same as:* a family link, or a lead representative. Applicant and Spouse are family links, not company roles.
 <!-- /term -->
 
 <!-- term:label -->
@@ -887,7 +887,7 @@ Not built: payment plans (MS-D21(19)) and saved-card automatic charging (MS-D22)
 <!-- /term -->
 
 <!-- term:prepare-for-upload -->
-**Prepare for upload** (no code name) — Studio's top tool. One click combines, converts, compresses to the size limit and names the file. Staff preview, then click Save (AG19-D13). *Example:* One click turns 4 pay stubs into one named PDF under 4 MB. *Not the same as:* Compress, a single tool on its own. A file name is built from the document type, the person's name, the case number and a date, for example `Pay-stubs_Ravi-Sharma_2026-11-12.pdf`; with no pattern in the pack, the name is `<document type>_<person>.pdf`. 1 MB = 1,000,000 bytes (AG19-D38). The size limits and naming rules per document type are pack content: SA-01B, SA-1B-106 (Not built). Home: AG-19 card AG-19-17.
+**Prepare for upload** (no code name) — Studio's top tool. One click combines, converts, compresses to the size limit and names the file. Staff preview, then click Save (AG19-D13). *Example:* One click turns 4 pay stubs into one named PDF under 4 MB. *Not the same as:* Compress, a single tool on its own. A file name is built from the document type, the person's name, the case number and a date, for example `Pay-stubs_Client-B_2026-11-12.pdf`; with no pattern in the pack, the name is `<document type>_<person>.pdf`. 1 MB = 1,000,000 bytes (AG19-D38). The size limits and naming rules per document type are pack content: SA-01B, SA-1B-106 (Not built). Home: AG-19 card AG-19-17.
 <!-- /term -->
 
 <!-- term:password-protected -->

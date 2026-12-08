@@ -78,7 +78,7 @@ flowchart LR
 
 ## A4 — Worked example: the Client E family
 
-Maple Immigration has three staff: Client L (Owner), Client I (Case Manager) and Client C (Case Officer). Client B is a client; his note "Client B called about the biometrics letter" sits on his record; his passport scan `ravi-passport.pdf` is on case C-2026-00012.
+Maple Immigration has three staff: Client L (Owner), Client I (Case Manager) and Client C (Case Officer). Client B is a client; his note "Client B called about the biometrics letter" sits on his record; his passport scan `client-b-passport.pdf` is on case C-2026-00012.
 
 1. Client I presses Cmd+K and types "Client E". After 300 ms the box shows "Client B" (person) and the note (AG-20-1).
 2. She types "biometrics". The note matches; the box shows its first words (AG-20-3).
@@ -162,7 +162,7 @@ Placement: the build plan's F9 package (shared screen parts) carries the open AG
 - **2. Why.** On a call, staff know a name, a file name, a phrase from a note, a client, case or invoice number the client quotes, or the caller's phone number or email.
 - **3. Where.** `packages/contracts/src/schemas/entity-type.ts:364-392` (`finderProjectable`); index columns in migration `20260712140000_s8a_search_document`; projection `apps/worker/src/consumers/search-projection.consumer.ts:154-181`.
 - **4. Engine.** Rules. No AI step.
-- **5. Rules.** Example: Client I types "biometrics" and finds Client B's note; she types "ravi-passport" and finds the scan.
+- **5. Rules.** Example: Client I types "biometrics" and finds Client B's note; she types "client-b-passport" and finds the scan.
   1. **People and companies:** the display name, or the company name (`search-projection.consumer.ts:154-164`).
   2. **Documents:** the file name, the document type label and the owner person's name (AG09-D12); the status shown is the virus-scan state (`apps/worker/src/jobs/search-reindex.job.ts:41-45,65`). No document content, number or amount goes into the index. e.g. Client B's `scan0003.pdf`, typed Marriage certificate on Client A → "marriage Client A" finds it. *Not built: only the file name is indexed today; the type label and owner name arrive with `document.created` and `document.updated` (AG-20-4 rule 2; AG-9-75 rule 9).*
   3. **Notes:** the first 280 characters of the note (`search-projection.consumer.ts:171-181`).
@@ -181,7 +181,7 @@ Placement: the build plan's F9 package (shared screen parts) carries the open AG
 - **10. Safety.** Only these short fields are copied into the index; no document content, no passport numbers, no amounts.
 - **11. Tests.**
   - Given a note "Client B called about the biometrics letter", when Client I searches "biometric", then the note is found.
-  - Given the file `ravi-passport.pdf`, when Client I searches "passport", then the document is found.
+  - Given the file `client-b-passport.pdf`, when Client I searches "passport", then the document is found.
   - Given `scan0003.pdf` typed Marriage certificate on Client A, when Client I searches "marriage Client A", then the document is found (AG09-D12). Given a number or an amount that appears only inside the file, then searching it finds nothing.
   - Given a note longer than 280 characters, when Client I searches a word after character 280, then the note is not found (known limit).
   - Given case C-2026-00012, when Client I searches "C-2026-00012", then the case is found and opens (AG20-D3).
@@ -214,7 +214,7 @@ Placement: the build plan's F9 package (shared screen parts) carries the open AG
 - **10. Safety.** The worker takes the firm from the stored event, never from the job (`search-projection.consumer.ts:248`). Row-level security on `search_document` (`apps/api/infra/02-rls-policies.sql:1593-1600`).
 - **11. Tests.**
   - Given Client I adds a note, when she searches its words 10 seconds later, then it is found.
-  - Given Client I uploads `ravi-passport.pdf`, when she searches "passport" 10 seconds later, then it is found (not built today).
+  - Given Client I uploads `client-b-passport.pdf`, when she searches "passport" 10 seconds later, then it is found (not built today).
   - Given Client I deletes the note, when she searches its words, then it is not found.
   - Given Client B is disposed of, then his person row, notes and documents no longer appear.
 - **12. Edge cases.** The same event delivered twice → one update (advisory lock and ordering key). Clicks: none.

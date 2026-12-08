@@ -245,11 +245,11 @@ Every card has 14 fields: 1 Outcome, 2 Why, 3 Where, 4 Engine, 5 Rules, 6 States
 
 **Host** (`Booking.assignedHostUserId`) — The staff member who holds the meeting. *Example:* Client F hosts Client B's consultation. *Not the same as:* the lead owner, which AG-02 sets.
 
-**Hosting choice** (`AppointmentType.hostingModel`) — How hosts are set for a type: One host (`ONE_ON_ONE`), Any available host (`ANY_AVAILABLE`), Group session (`GROUP`) or All hosts together (`COLLECTIVE`). *Example:* "Free consultation" at a firm with Client F and Farah is Any available host. *Not the same as:* the pick rule.
+**Hosting choice** (`AppointmentType.hostingModel`) — How hosts are set for a type: One host (`ONE_ON_ONE`), Any available host (`ANY_AVAILABLE`), Group session (`GROUP`) or All hosts together (`COLLECTIVE`). *Example:* "Free consultation" at a firm with Client F and Client AY is Any available host. *Not the same as:* the pick rule.
 
-**Pick rule** (`AppointmentType.pickRule`) — For "Any available host" only: **First free person** (`FIRST_FREE`) or **Round robin** (`ROUND_ROBIN`). *Example:* under Round robin, Client F and Farah are both free at 10:00 and Client F had the last booking, so Farah gets it. *Not the same as:* "How new leads are shared", which is AG-02's setting for leads.
+**Pick rule** (`AppointmentType.pickRule`) — For "Any available host" only: **First free person** (`FIRST_FREE`) or **Round robin** (`ROUND_ROBIN`). *Example:* under Round robin, Client F and Client AY are both free at 10:00 and Client F had the last booking, so Client AY gets it. *Not the same as:* "How new leads are shared", which is AG-02's setting for leads.
 
-**Host list** (`AppointmentTypeHost`) — The staff who may host a type. One word, "host list", is used for every type. *Example:* the host list of "Free consultation" is Client F and Farah.
+**Host list** (`AppointmentTypeHost`) — The staff who may host a type. One word, "host list", is used for every type. *Example:* the host list of "Free consultation" is Client F and Client AY.
 
 **Person's hours** (`AvailabilitySchedule`) *(changed 22 Oct — AG04-D17, AG04-D21, AG04-D22)* — The weekly hours a staff member can take bookings, set in My account → Availability. A person has one or more named sets of hours, and exactly one is the default. The first set is called "Normal hours" and starts as a copy of the firm's business hours. After that the person decides their own hours, on any day and at any time. Each set has its own time zone, pre-filled with the person's office zone. Each appointment type says which of the host's sets it uses. *Example:* Client C has "Normal hours" (Mon–Fri 09:00–17:00, the default) and "Evening calls" (Tue and Thu 18:00–20:00). *Not the same as:* type windows.
 
@@ -325,15 +325,15 @@ flowchart LR
 
 ## A4 — Worked example: Maple Immigration and Client B
 
-Maple Immigration Services is in Toronto (America/Toronto). Business hours are Monday to Friday, 09:00–17:00. The firm has Client F (Case Manager, licensed), Client C (Case Officer) and Farah (Case Officer). Client B, his wife Client A and Maple's Owner appear below. The firm's web address is `maple.expatready.com`.
+Maple Immigration Services is in Toronto (America/Toronto). Business hours are Monday to Friday, 09:00–17:00. The firm has Client F (Case Manager, licensed), Client C (Case Officer) and Client AY (Case Officer). Client B, his wife Client A and Maple's Owner appear below. The firm's web address is `maple.expatready.com`.
 
-1. **Setup (one short form).** Maple's Owner opens Bookings → Appointment types and adds "Free consultation": 30 minutes, video, purpose Free consultation. Every other field keeps its default. Client F's hours start as 09:00–17:00, Monday to Friday. Client F narrows them to Monday–Thursday in My account → Availability. The Owner adds Farah to the host list and picks Round robin. That choice appears only because Maple has more than one user (X-4). → Ch 1, Ch 2.
-2. **Client B books (Mon 19 Oct 2026, 21:10 Dubai time).** Client B opens `https://maple.expatready.com/book/free-consultation` from Dubai. The page shows times in Dubai time, labelled "Times shown in Asia/Dubai". He picks Tue 20 Oct, 22:00 Dubai time (14:00 Toronto). He types his name and email and leaves the marketing tick empty. The booking write re-checks the slot, picks Farah by Round robin (Client F had the last booking), saves the booking and emits `booking.scheduled`. → Ch 1, Ch 3, Ch 5.
+1. **Setup (one short form).** Maple's Owner opens Bookings → Appointment types and adds "Free consultation": 30 minutes, video, purpose Free consultation. Every other field keeps its default. Client F's hours start as 09:00–17:00, Monday to Friday. Client F narrows them to Monday–Thursday in My account → Availability. The Owner adds Client AY to the host list and picks Round robin. That choice appears only because Maple has more than one user (X-4). → Ch 1, Ch 2.
+2. **Client B books (Mon 19 Oct 2026, 21:10 Dubai time).** Client B opens `https://maple.expatready.com/book/free-consultation` from Dubai. The page shows times in Dubai time, labelled "Times shown in Asia/Dubai". He picks Tue 20 Oct, 22:00 Dubai time (14:00 Toronto). He types his name and email and leaves the marketing tick empty. The booking write re-checks the slot, picks Client AY by Round robin (Client F had the last booking), saves the booking and emits `booking.scheduled`. → Ch 1, Ch 3, Ch 5.
 3. **AG-02 makes the lead.** Client B's email is new. AG-02's arrival path makes lead L-00031 with source Booking, and calls `BookingService.link` to put Client B's person record and the lead on the booking. The lead owner follows Maple's "How new leads are shared" setting. The owner gets a "Call now" task. Client B gets no thanks email (AG02-D9(4)). → Ch 4.
-4. **Messages.** Client B gets "Booking confirmed" by email with a calendar invite, the Meet link from Farah's Google calendar and a "Reschedule or cancel" link. Reminders go 24 hours and 1 hour before, at the exact time in Dubai. Farah's own calendar shows "Free consultation — Client B" with the link and "Open in ExpatReady". → Ch 6, Ch 9, Ch 10.
+4. **Messages.** Client B gets "Booking confirmed" by email with a calendar invite, the Meet link from Client AY's Google calendar and a "Reschedule or cancel" link. Reminders go 24 hours and 1 hour before, at the exact time in Dubai. Client AY's own calendar shows "Free consultation — Client B" with the link and "Open in ExpatReady". → Ch 6, Ch 9, Ch 10.
 5. **Client B reschedules (Mon 19 Oct, 23:00 Dubai time).** He uses the email link and moves to Wed 21 Oct, 14:00 Toronto. The old link stops working. He gets "Booking updated" with a new link and an updated invite that replaces the old entry. → Ch 7.
-6. **The meeting is held.** At 14:30 Toronto the meeting ends. At 15:00 Farah sees "Did Client B attend? Attended · No-show" on the booking and in My Tasks. She clicks Attended. `booking.completed` is emitted. The consult record opens with time spent pre-filled to 30 minutes. (Client B's free consultation bills nothing. Had it been a paid session, the button would read "Attended (bill CAD 150 from trust)".) → Ch 7, Ch 11.
-7. **Outcome.** Farah picks "Work permit" from Client B's "Interested in", adds a quoted fee of CAD 3,500 and clicks "Engage and prepare retainer". The Engage box opens, then AG-05's retainer opens pre-filled, with the quoted fee in its Fees panel. → Ch 11.
+6. **The meeting is held.** At 14:30 Toronto the meeting ends. At 15:00 Client AY sees "Did Client B attend? Attended · No-show" on the booking and in My Tasks. She clicks Attended. `booking.completed` is emitted. The consult record opens with time spent pre-filled to 30 minutes. (Client B's free consultation bills nothing. Had it been a paid session, the button would read "Attended (bill CAD 150 from trust)".) → Ch 7, Ch 11.
+7. **Outcome.** Client AY picks "Work permit" from Client B's "Interested in", adds a quoted fee of CAD 3,500 and clicks "Engage and prepare retainer". The Engage box opens, then AG-05's retainer opens pre-filled, with the quoted fee in its Fees panel. → Ch 11.
 8. **A paid session by Client A.** Client A books the paid "Strategy session, CAD 150" on Thu 22 Oct. The type is set to "Client pays: When booking". The slot is held for 30 minutes. She accepts the consultation agreement on the same page and gets a trust payment request. At 10 minutes she gets "Complete your payment" with a no-login pay link. She does not pay. At 30 minutes the booking becomes EXPIRED, the slot frees, she gets "Payment expired — time released", and AG-02 makes a lead with the note "Payment not completed" (D1). → Ch 8.
 9. **A case call.** Client B is now a client with case C-2026-00012. Client C clicks "Send booking link" on the case. Client B books a "Document review call" from the email. The booking carries the case, lands on the case timeline, and makes no lead (D2). → Ch 3.
 10. **Staff book for a hot lead.** Client C is on the phone with a lead on Saturday. He books Client F for Sunday 11:00. ExpatReady warns: "Sunday is outside Client F's hours — book anyway?" Client C clicks Book anyway. The lead still gets the confirmation, the invite and the no-login link (D6, AG16-92). → Ch 3.
@@ -373,7 +373,7 @@ The slot engine. It answers one question: "Which start times can this appointmen
 **The bookable set (BR-2).** *(changed 22 Oct — AG04-D22)* Bookable = the host's hours, in the set the type names (AG-4-62) ∩ the type's windows, if any (AG-4-1) − closed days (AG-4-7) − time off (AG-4-62) − existing bookings with their gaps (AG-4-4, AG-4-27) − busy times on the host's own calendar (AG-4-41) − times inside the shortest notice or past the booking window (AG-4-5) − hosts at a cap (AG-4-6).
 
 ### Maple here
-Client F's hours are Monday–Thursday, 09:00–16:00. "Free consultation" has no type window. On Tue 20 Oct, Client F has a booking 10:00–10:30, so 10:00 and 10:30 are not offered (the 10-minute gap blocks 10:30). Farah is free at 10:00, so under "Any available host" 10:00 is still offered.
+Client F's hours are Monday–Thursday, 09:00–16:00. "Free consultation" has no type window. On Tue 20 Oct, Client F has a booking 10:00–10:30, so 10:00 and 10:30 are not offered (the 10-minute gap blocks 10:30). Client AY is free at 10:00, so under "Any available host" 10:00 is still offered.
 
 ### Screens
 My account → Availability and → Out-of-office (each person; out-of-office is AG-16's). Appointment type → Availability tab (type windows) and → Advanced (timings, caps). Settings → Advanced → Timings (AG-16). Frontend mocks: `src/features/scheduler/availability-schedules-page.tsx`, `components/appointment-types/tabs/*`.
@@ -403,7 +403,7 @@ Slot request (type, date, viewer's zone) → load the type, its host list, each 
    5. **Time off.** The person's out-of-office dates (AG-16 My account), whole days or part days. A period removes every slot that overlaps it.
    6. **Only bookable time.** These hours limit public slots and the default slots staff see. Staff may still book outside them with a warning (AG-4-63).
    7. **Existing bookings stay.** Changing hours, changing which set a type uses, or adding time off never moves or cancels a booking. The booking detail shows "Outside Client F's hours" as information.
-   8. **A colleague's time off.** *(new 22 Oct — AG04-D19)* An Owner or Admin may enter a colleague's out-of-office dates, on the same screen as that colleague's hours. Entering them never cancels or moves a booking; staff move any booking in those dates themselves (AG16-76). e.g. Farah is ill; the Owner enters Farah's out-of-office for Mon–Wed, and Farah's existing bookings stay until staff move them.
+   8. **A colleague's time off.** *(new 22 Oct — AG04-D19)* An Owner or Admin may enter a colleague's out-of-office dates, on the same screen as that colleague's hours. Entering them never cancels or moves a booking; staff move any booking in those dates themselves (AG16-76). e.g. Client AY is ill; the Owner enters Client AY's out-of-office for Mon–Wed, and Client AY's existing bookings stay until staff move them.
 - **6. States.** None.
 - **7. Data.** *(changed 22 Oct — AG04-D17)* A set of hours (`AvailabilitySchedule`: `id` uuid, `firm_id` uuid, `userId` uuid, `name` text, `isDefault` bool; exactly one default per person; `timezone` IANA text, pre-filled with the office zone *(changed 22 Oct — AG04-D21)*) with its weekly rows (`dayOfWeek` int 0–6, `startMinute` int, `endMinute` int). The type's host row holds `scheduleId` (C4). Tenant key `firm_id`, RLS forced. Time off: read from the person's out-of-office dates (AG-16 My account); no AG-04 table.
 - **8. Access.** The person edits their own hours with no key, like AG16-52; own out-of-office dates need no key (AG-16 My account). Another person's hours, and another person's out-of-office dates *(changed 22 Oct — AG04-D19)*: `agent/booking-event-type:configure-availability` (Owner, Admin), so an Owner can set up a colleague. Which set a type uses is changed with the type's host row (`agent/booking-event-type:edit`). The API checks "own record, or holds the key" on the server.
@@ -498,7 +498,7 @@ Slot request (type, date, viewer's zone) → load the type, its host list, each 
 - **3. Where.** `SlotService` and the booking write (AG-4-25). Type → Advanced. Frontend fields `maxPerDay`, `maxPerWeek`, `maxPerMonth` (`appointment-type-types.ts:77-79`).
 - **4. Engine.** Rules. Doer: Scheduler. No AI.
 - **5. Rules.**
-   Example: "Free consultation" has a cap of 4 per day per host. Client F has 4 on Tue 20 Oct; Farah has 2. On 20 Oct only Farah's free slots are offered.
+   Example: "Free consultation" has a cap of 4 per day per host. Client F has 4 on Tue 20 Oct; Client AY has 2. On 20 Oct only Client AY's free slots are offered.
    1. **Count.** Active bookings (PENDING_PAYMENT, SCHEDULED, RESCHEDULED) of this type for this host, by the host's local day, Monday-start week and calendar month. Cancelled and expired do not count.
    2. **At cap → skipped.** A host at a cap for that day, week or month offers no slot of this type then and is never assigned.
    3. **Re-check in the write.** The booking write counts again inside the transaction (AG-4-26), so the last place cannot be sold twice.
@@ -607,7 +607,7 @@ Slot request (type, date, viewer's zone) → load the type, its host list, each 
 The appointment type: the template every booking is made from. It holds the name, purpose, length, ways to meet, hosts and pick rule, price, "Client pays" (paid types), intake questions, the consultation agreement tick and the Advanced options. A later edit never changes bookings already made (BR-19).
 
 ### Maple here
-Maple has three types: "Free consultation" (30 minutes, video, Any available host: Client F and Farah, Round robin), "Strategy session" (60 minutes, CAD 150, Client pays: When booking, Client F only, agreement tick on) and "Document review call" (purpose Case review, 20 minutes, phone). Only the first two appear on the public page.
+Maple has three types: "Free consultation" (30 minutes, video, Any available host: Client F and Client AY, Round robin), "Strategy session" (60 minutes, CAD 150, Client pays: When booking, Client F only, agreement tick on) and "Document review call" (purpose Case review, 20 minutes, phone). Only the first two appear on the public page.
 
 ### Screens
 Bookings → Appointment types (list with active switch and "Duplicate"). Type editor tabs: Details · Availability · Hosts · Questions · Payment · Reminders · Advanced. Frontend mocks: `appointment-types-list-page.tsx`, `components/appointment-types/tabs/*`.
@@ -624,7 +624,7 @@ Save type → Zod validation → persist the type and its child rows (windows, h
 - **3. Where.** NEW `AppointmentTypeService` and routes; frontend mock `appointment-types-list-page.tsx`, `appointment-type-types.ts:56-87`.
 - **4. Engine.** Rules. Doer: none (settings). No AI.
 - **5. Rules.**
-   Example: the Owner duplicates "Free consultation" as "Free consultation — Punjabi speakers", changes the host list to Farah and saves. The copy gets slug `free-consultation-punjabi-speakers`.
+   Example: the Owner duplicates "Free consultation" as "Free consultation — Punjabi speakers", changes the host list to Client AY and saves. The copy gets slug `free-consultation-punjabi-speakers`.
    1. **Fields.** Name (1–80 characters), description (up to 1,000), colour from the closed palette of eight (`appointment-type-types.ts:101-110`), purpose (AG-4-10), length 5–480 minutes, active on or off.
    2. **Slug.** Made from the name, lower case, words joined by `-`, unique in the firm. A clash adds `-2`, `-3`. The Owner may edit it; a used slug is refused.
    3. **Duplicate** copies every field and child row except bookings, and adds "(copy)" to the name.
@@ -705,11 +705,11 @@ Save type → Zod validation → persist the type and its child rows (windows, h
 - **3. Where.** Type → Hosts tab; `SlotService`; the booking write (AG-4-26). The shared helper `NextPersonService` is built once with AG-02 (AG-2-85) and used here with this type's own list and turn. Frontend `appointment-type-types.ts:41-52` (drift: see field 13).
 - **4. Engine.** Rules. Doer: Scheduler. No AI.
 - **5. Rules.**
-   Example: "Free consultation", Any available host, Round robin, list Client F and Farah. At 10:00 both are free and Client F had the last booking of this type, so Farah gets it. At 11:00 only Client F is free, so Client F gets it.
+   Example: "Free consultation", Any available host, Round robin, list Client F and Client AY. At 10:00 both are free and Client F had the last booking of this type, so Client AY gets it. At 11:00 only Client F is free, so Client F gets it.
    1. **One host** (`ONE_ON_ONE`). One person on the list. The only choice for a one-user firm (X-4: the Hosts tab shows no choice then).
    2. **Any available host** (`ANY_AVAILABLE`). Two or more people. A slot is offered if **at least one** listed host is free at that instant (fixes bug 1).
-   3. **First free person** (`pickRule = FIRST_FREE`, the default). Among hosts free at the slot, the first in list order. e.g. list Client F, Farah; both free → Client F.
-   4. **Round robin** (`pickRule = ROUND_ROBIN`). Among hosts free at the slot, the one least recently given a booking of this type; a host never given one goes first; ties follow list order (AG02-D1(3)). The helper reads and moves the turn inside the booking transaction (AG-4-26). e.g. Client F last given 19 Oct, Farah 18 Oct, both free → Farah.
+   3. **First free person** (`pickRule = FIRST_FREE`, the default). Among hosts free at the slot, the first in list order. e.g. list Client F, Client AY; both free → Client F.
+   4. **Round robin** (`pickRule = ROUND_ROBIN`). Among hosts free at the slot, the one least recently given a booking of this type; a host never given one goes first; ties follow list order (AG02-D1(3)). The helper reads and moves the turn inside the booking transaction (AG-4-26). e.g. Client F last given 19 Oct, Client AY 18 Oct, both free → Client AY.
    5. **The host given is free at that slot** (fixes bug 2), and is not at a cap (AG-4-6).
    6. **Group session** (`GROUP`). One host, `groupCapacity` N places, many bookers in one slot. Each booker has their own booking row in the same session. AG-4-65 says what each booker becomes in AG-02.
    7. **All hosts together** (`COLLECTIVE`). Every listed host must be free at the slot; the booking holds all of them. The first host on the list is the main host (`assignedHostUserId`): their video source and calendar make the meeting link. Every host gets the event on their own calendar. For AG-02 it counts as multi-host (AG-2-10 rule 6).
@@ -719,14 +719,14 @@ Save type → Zod validation → persist the type and its child rows (windows, h
 - **6. States.** None (the turn is data, rule 4).
 - **7. Data.** `AppointmentType.hostingModel` enum `ONE_ON_ONE | ANY_AVAILABLE | GROUP | COLLECTIVE`; `pickRule` enum `FIRST_FREE | ROUND_ROBIN` (only for `ANY_AVAILABLE`); `groupCapacity` int?. Host list (`AppointmentTypeHost`: `appointmentTypeId`, `userId`, `position` int, `lastAssignedAt` timestamptz?). `Booking.assignedHostUserId`; `BookingHost` rows (C4).
 - **8. Access.** `agent/booking-event-type:edit`.
-- **9. Events.** None. Audit "host given: Farah (round robin)" on the booking.
+- **9. Events.** None. Audit "host given: Client AY (round robin)" on the booking.
 - **10. Safety.** The turn moves only when a booking commits; a rolled-back booking leaves it unchanged.
     Person decides: the hosting choice, the list and the pick rule. ExpatReady only applies them.
 - **11. Tests.**
-    - **V1.5 bug 1:** given Client F busy and Farah free at 10:00 on an Any available type, when a visitor views slots, then 10:00 is offered.
-    - **V1.5 bug 2:** given Client F has fewer bookings that day but is busy at 10:00 and Farah is free, when a visitor books 10:00, then Farah is given and there is no 409.
-    - Given Round robin with Client F last given 19 Oct and Farah 18 Oct, both free, then Farah is given and her `lastAssignedAt` moves.
-    - Given All hosts together with Client F and Farah, when Farah is busy at 10:00, then 10:00 is not offered.
+    - **V1.5 bug 1:** given Client F busy and Client AY free at 10:00 on an Any available type, when a visitor views slots, then 10:00 is offered.
+    - **V1.5 bug 2:** given Client F has fewer bookings that day but is busy at 10:00 and Client AY is free, when a visitor books 10:00, then Client AY is given and there is no 409.
+    - Given Round robin with Client F last given 19 Oct and Client AY 18 Oct, both free, then Client AY is given and her `lastAssignedAt` moves.
+    - Given All hosts together with Client F and Client AY, when Client AY is busy at 10:00, then 10:00 is not offered.
     - Given a one-user firm, when the Owner opens the Hosts tab, then no hosting choice is shown.
     - Failure: given a stored host ID from another firm, then it is skipped and, if none remain, the type shows "Needs a new host".
 - **12. Edge cases.** A host deactivated → removed from every list at once (AG-4-53). A collective host leaves → the type needs a new host. Two bookings at the same moment under Round robin → the transaction order decides; each gets a free host. **Clicks:** removes choosing a host by hand for each booking.
@@ -817,7 +817,7 @@ Request → Zod → resolve the type → recompute the slot (AG-4-2) → open a 
 - **3. Where.** NEW `BookingService.create()` and `.reschedule()` in the `scheduling` module. Built precedent for advisory locks: `apps/api/src/spine/pack-tenant-extension.service.ts:723`; every new lock family is registered for `apps/api/tools/check-advisory-lock-registry.ts`. Outbox: `apps/api/src/events/domain-event-outbox.service.ts`.
 - **4. Engine.** Rules. Doer: Scheduler. No AI.
 - **5. Rules.**
-   Example: Client B and Lena both submit Client F at 14:00. Transaction A takes Client F's lock first and commits. Transaction B waits, re-checks, finds A's booking and rolls back. Lena gets 409 "This time was just booked" and the new slot list.
+   Example: Client B and Client AS both submit Client F at 14:00. Transaction A takes Client F's lock first and commits. Transaction B waits, re-checks, finds A's booking and rolls back. Client AS gets 409 "This time was just booked" and the new slot list.
    1. **Re-check (AG-4-25).** Recompute the requested slot with every layer of Chapter 1 inside the write. The slot the booker saw may be gone.
    2. **One rule in the database (AG-4-26).** Write one `BookingHost` row per host of a booking, with `firm_id`, `hostUserId`, `blockRange` (start − gap before, end + gap after) and `sessionKey`. Enforce `EXCLUDE USING gist (firm_id WITH =, host_user_id WITH =, block_range WITH &&, session_key WITH <>) WHERE (status IN ('PENDING_PAYMENT','SCHEDULED','RESCHEDULED') AND overlap_confirmed_by_user_id IS NULL)` (needs the `btree_gist` extension). `sessionKey` is the booking ID, except in a group session, where all bookers share the session's key, so they may overlap each other and nobody else.
    3. **Lock too.** Before the re-check, take `pg_advisory_xact_lock` per candidate host, in sorted host-ID order (no deadlock), and per group session for its capacity count. The constraint is the guarantee; the lock gives a clean, early "just booked" answer and protects caps and the Round robin turn (AG-4-6, AG-4-51). If the constraint is not used, the lock alone must cover every write path; the live test below must pass either way.
@@ -851,14 +851,14 @@ Request → Zod → resolve the type → recompute the slot (AG-4-2) → open a 
 - **3. Where.** "New booking" on the Bookings calendar; "Book a meeting" on the lead, prospect and client screens. Same `BookingService.create()` with `source = STAFF`.
 - **4. Engine.** Rules. Doer: Scheduler, Mailer. No AI.
 - **5. Rules.**
-   Example: Client C, on the phone with lead Lena on Saturday, books Client F for Sunday 11:00. ExpatReady shows "Sunday is outside Client F's hours. Book anyway?" Client C clicks "Book anyway". Lena gets the confirmation, the invite and the reschedule link.
+   Example: Client C, on the phone with lead Client AS on Saturday, books Client F for Sunday 11:00. ExpatReady shows "Sunday is outside Client F's hours. Book anyway?" Client C clicks "Book anyway". Client AS gets the confirmation, the invite and the reschedule link.
    1. Staff pick the type, the host (pre-filled by the pick rule; changeable), the date and time and the way to meet. The person is already known from the screen they came from, so `partyId` and `leadId` or `prospectId` are set at insert.
    2. Free slots are shown first. "Pick another time" allows any time.
    3. **Warnings** (one dialog, every reason listed): closed day; outside the host's hours or in time off; inside the shortest notice; past a cap; overlaps the host's booking "Client B 11:00–11:30"; busy on the host's own calendar.
    4. "Book anyway" saves. An overlap with another booking is saved with `overlapConfirmedByUserId` = the staff member on the new booking's host row (audited), so the database rule (AG-4-26) skips that row (O4). "Cancel" saves nothing. Public and self-service bookings never set it.
    5. **Messages are the same as a public booking:** confirmation by email with the invite and the no-login link, reminders, and the rest (Chapter 6). A staff booking of a paid type set to When booking starts the same hold (Chapter 8). When the type's consultation agreement tick is on, the confirmation email also carries the accept link (AG-4-15).
    6. **The reply to a lead.** `booking.scheduled` carries `createdByUserId`; AG-02 counts it as the lead's first response (AG02-D14(2)).
-   7. A staff booking needs a booker email or phone. Without email, messages go by WhatsApp if the person has it as their channel; otherwise the screen says "No email: Lena will get no confirmation".
+   7. A staff booking needs a booker email or phone. Without email, messages go by WhatsApp if the person has it as their channel; otherwise the screen says "No email: Client AS will get no confirmation".
 - **6. States.** As AG-4-26.
 - **7. Data.** `Booking.source` enum `PUBLIC | STAFF | CASE_LINK`; `Booking.createdByUserId` uuid?; `BookingHost.overlapConfirmedByUserId` uuid?. The reasons shown are kept in the audit entry only (field 9), not on the booking.
 - **8. Access.** `agent/booking:create` (Owner, Admin, Case Manager, Case Officer). The staff member must be able to see the person (AG-4-67).
@@ -868,7 +868,7 @@ Request → Zod → resolve the type → recompute the slot (AG-4-2) → open a 
 - **11. Tests.**
     - Given a closed day, when Client C books it, then the warning lists "Closed day" and "Book anyway" saves the booking and the audit entry records that reason.
     - Given an overlap with Client F's booking, when Client C clicks "Book anyway", then both bookings exist, the second's host row has `overlapConfirmedByUserId` = Client C, and the audit shows it.
-    - Given a staff booking for Lena, then Lena gets the confirmation with the invite and a working self-service link, and the accept link when the type's agreement tick is on.
+    - Given a staff booking for Client AS, then Client AS gets the confirmation with the invite and a working self-service link, and the accept link when the type's agreement tick is on.
     - Failure: given Client C clicks "Cancel" on the warning, then nothing is saved.
     - Given a public visitor requests the same Sunday time, then it is not offered.
 - **12. Edge cases.** Staff book a host who is deactivated → not offered (AG-4-53). Staff book for a person with no email and no WhatsApp → the booking saves with the "no confirmation" note. **Clicks:** adds 1 click per warning; removes sending a hot lead to the public page.
@@ -967,7 +967,7 @@ Change → outbox row in the same transaction → event bus → consumers (each 
 - **3. Where.** The rules for the lead are **AG-2-10** (pointer): new lead, possible-match banner, open prospect's timeline, owner, "Call now", no thanks email, no reply reminder. AG-04 builds the emit (AG-4-47) and NEW `BookingService.link()`.
 - **4. Engine.** Rules. Doer: Scheduler. No AI.
 - **5. Rules.**
-   Example: Client B (new email) books. `booking.scheduled` has `partyId` empty. AG-02 makes lead L-00031 and calls `link(b-123, partyId = P-Ravi, leadId = L-00031)`.
+   Example: Client B (new email) books. `booking.scheduled` has `partyId` empty. AG-02 makes lead L-00031 and calls `link(b-123, partyId = P-B, leadId = L-00031)`.
    1. **AG-4-22 — no lead here.** AG-04 emits the event; AG-2-10 decides what AG-02 does. AG-04 never creates a person, a lead or a prospect, and never links a booker to a person by email.
    2. **AG-4-23 — retry-safe.** AG-02 keys its arrival on `booking:` + `bookingId` (AG-2-10). `booking.scheduled` and `booking.expired` share that key, so a paid booking that expires and then a later payment on the same booking never makes two leads (D1).
    3. **AG-4-24 — owner.** The owner of a booking-born lead is AG-2-10 rule 6 and AG-2-85: the host of a One host type (a fact), otherwise the firm's "How new leads are shared". All hosts together counts as multi-host. AG-04 only supplies the host.
@@ -1194,7 +1194,7 @@ Booking change → schedule or cancel Reminder jobs keyed `(bookingId, messageKe
 - **3. Where.** NEW `BookingMessageService`; templates SA-05 A.2 #1–#4, #7, #8; rows on the Automatic messages page (AG-12).
 - **4. Engine.** Rules. Doers: Reminder, Mailer, Messenger. No AI.
 - **5. Rules.**
-   Example: Lena's booking is moved by Client C from 10:00 to 11:00. She gets "Booking updated" with the new time, a new invite that replaces the old entry, and a new self-service link.
+   Example: Client AS's booking is moved by Client C from 10:00 to 11:00. She gets "Booking updated" with the new time, a new invite that replaces the old entry, and a new self-service link.
    1. **The six messages** (SA-05 A.2):
       - "Booking confirmed" (#1): at once when the booking becomes SCHEDULED. Carries the time in the booker's zone, the host, the way to meet (address, number, link, or "Your join link will follow" — D5(2)), the invite, and the self-service link.
       - "Appointment reminder" (#2): at each reminder offset before the start (default 24 h and 1 h, AG-4-66). Carries the join details and the current self-service link.
@@ -1338,7 +1338,7 @@ Booking change → schedule or cancel Reminder jobs keyed `(bookingId, messageKe
 The no-login reschedule and cancel pages, the safe link behind them, and the attendance prompt that replaces any automatic no-show.
 
 ### Maple here
-Client B moves his consultation from his email. The next day Farah answers "Attended" 30 minutes after the call.
+Client B moves his consultation from his email. The next day Client AY answers "Attended" 30 minutes after the call.
 
 ### Screens
 Public: "Your booking" page from the email link (Reschedule · Cancel). Staff: booking detail with Reschedule, Cancel, change host, paste video link, and the attendance question; My Tasks item "Did Client B attend?".
@@ -1355,7 +1355,7 @@ Link → hash lookup → checks → reschedule (re-check under lock, AG-4-26) or
 - **3. Where.** NEW public routes under `/book/manage/:token` with the `capability-token` control (`public.decorator.ts`). NEW `BookingAccessToken`.
 - **4. Engine.** Rules. Doer: Scheduler, Mailer. No AI.
 - **5. Rules.**
-   Example: Client B's reminder link opens "Your booking: Tue 20 Oct, 22:00 Dubai time, with Farah. Reschedule · Cancel". He reschedules. The old links stop working, and "Booking updated" brings a new one.
+   Example: Client B's reminder link opens "Your booking: Tue 20 Oct, 22:00 Dubai time, with Client AY. Reschedule · Cancel". He reschedules. The old links stop working, and "Booking updated" brings a new one.
    1. **Token (AG-4-36).** Each booking email carries a fresh random token (at least 128 bits). Only its hash is stored. Several tokens of one booking may be live at once (one per email).
    2. **Expiry.** Every token expires when the meeting ends.
    3. **Voided** on cancel, on payment expiry, and on reschedule (AG-4-38): a reschedule voids all old tokens, and "Booking updated" carries a new one.
@@ -1389,7 +1389,7 @@ Link → hash lookup → checks → reschedule (re-check under lock, AG-4-26) or
 - **3. Where.** Booking detail; host's home screen, My Tasks (AG-11 home-screen home; AG-04 supplies the item). Reminder job at end + 30 minutes.
 - **4. Engine.** Rules. Doer: Reminder (creates the item). No AI.
 - **5. Rules.**
-   Example: Farah's call with Client B ends 14:30. At 15:00 the booking and Farah's My Tasks show "Did Client B attend? Attended · No-show". She clicks Attended. `booking.completed` goes out and the consult record opens.
+   Example: Client AY's call with Client B ends 14:30. At 15:00 the booking and Client AY's My Tasks show "Did Client B attend? Attended · No-show". She clicks Attended. `booking.completed` goes out and the consult record opens.
    1. **When.** 30 minutes after the meeting ends (fixed, not shown on Timings).
    2. **Where.** On the booking and as one home-screen item for the host (collective: the main host). Shown, not pushed (no email, no alert).
    3. **One click** records it. `Attended` emits `booking.completed`; `No-show` emits `booking.no_show`. Status becomes COMPLETED or NO_SHOW.
@@ -1411,7 +1411,7 @@ Link → hash lookup → checks → reschedule (re-check under lock, AG-4-26) or
     - Given Attended, then status COMPLETED and one `booking.completed`.
     - Given no answer for a week, then status unchanged, no event, no message.
     - Given Attended then changed to No-show, then status NO_SHOW and a `booking.no_show` with a new key.
-    - Given Farah clicked Attended on a booking billed from trust and then changes it to No-show, then "Undo Attended and return CAD 150 to trust?" is offered and nothing is credited until she clicks it.
+    - Given Client AY clicked Attended on a booking billed from trust and then changes it to No-show, then "Undo Attended and return CAD 150 to trust?" is offered and nothing is credited until she clicks it.
     - Given a booking paid When booking (CAD 150 in trust on Client A's person record), when the host clicks Attended, then the prompt read "Attended (bill CAD 150 from trust)", invoice INV-0042 exists and is paid from trust, and `Booking.invoiceId` = INV-0042.
     - Given a booking paid After the consult, when the host clicks Attended, then an invoice with a pay link exists and `Booking.invoiceId` is set; given No-show, then no invoice exists.
     - Given No-show on a booking paid When booking, then the host sees "Keep the fee (bill it from trust) · Refund" and nothing is billed or refunded until a person chooses.
@@ -1427,7 +1427,7 @@ Link → hash lookup → checks → reschedule (re-check under lock, AG-4-26) or
 A paid type has one choice, "Client pays: When booking · After the consult" (MS-D15). When booking, the slot is held while the booker pays a trust payment request, and the payment confirms the booking. After the consult, the booking confirms at once and the consult invoice is made when the host clicks Attended. A booking that is not paid in time releases the slot and still hands the person to AG-02. A cancel in time offers a refund from trust to staff, who confirm it.
 
 ### Maple here
-Client A books "Strategy session, CAD 150", set to When booking. The slot is held 30 minutes. She accepts the consultation agreement, then pays at minute 6: the booking becomes SCHEDULED, she gets "Booking confirmed" and a numbered trust receipt, and CAD 150 is held on her person record. Had she not paid, at minute 30 the booking would be EXPIRED, nothing would be numbered, and AG-02 would make her a lead with "Payment not completed". After the meeting Farah clicks "Attended (bill CAD 150 from trust)", and the consult invoice is made and paid from that money.
+Client A books "Strategy session, CAD 150", set to When booking. The slot is held 30 minutes. She accepts the consultation agreement, then pays at minute 6: the booking becomes SCHEDULED, she gets "Booking confirmed" and a numbered trust receipt, and CAD 150 is held on her person record. Had she not paid, at minute 30 the booking would be EXPIRED, nothing would be numbered, and AG-02 would make her a lead with "Payment not completed". After the meeting Client AY clicks "Attended (bill CAD 150 from trust)", and the consult invoice is made and paid from that money.
 
 ### Screens
 Public page: agreement and pay step on one page (AG-06's hosted pay page). Staff booking detail shows "Waiting for payment until 10:30" and the trust payment request link, then the invoice link once it exists. The appointment type's Payment tab holds the price, "Client pays", the cancel rule and the agreement tick.
@@ -1444,7 +1444,7 @@ Book a paid type set to When booking → PENDING_PAYMENT (slot held) → AG-06 m
 - **3. Where.** `BookingService`; AG-06 trust payment request, hosted pay link and trust receipt (MS-D6); AG-06's consult invoice at Attended. The type's Payment tab (frontend mock, disabled today).
 - **4. Engine.** Rules. Doers: Scheduler, Biller (AG-06). No AI.
 - **5. Rules.**
-   Example: Client A books at 10:00. The type is set to When booking. The booking is PENDING_PAYMENT with hold end 10:30. AG-06 makes a trust payment request for CAD 150 on Client A's person record; `Booking.trustRequestId` is set. She accepts the consultation agreement and pays at 10:06. AG-06 records the payment, emails trust receipt TR-0007, and tells AG-04; the booking becomes SCHEDULED and `booking.scheduled` goes out. After the meeting Farah clicks "Attended (bill CAD 150 from trust)": invoice INV-0042 is issued and paid from trust, and `Booking.invoiceId` = INV-0042.
+   Example: Client A books at 10:00. The type is set to When booking. The booking is PENDING_PAYMENT with hold end 10:30. AG-06 makes a trust payment request for CAD 150 on Client A's person record; `Booking.trustRequestId` is set. She accepts the consultation agreement and pays at 10:06. AG-06 records the payment, emails trust receipt TR-0007, and tells AG-04; the booking becomes SCHEDULED and `booking.scheduled` goes out. After the meeting Client AY clicks "Attended (bill CAD 150 from trust)": invoice INV-0042 is issued and paid from trust, and `Booking.invoiceId` = INV-0042.
    1. **Price.** "Charge [amount] [currency] to book" on the type. The currency is the firm default unless staff change it on the type; only CAD or USD is offered (X-6). Shown only when the firm has connected its payment account (AG-16); otherwise "Connect your payment account to charge for bookings". The price stays on the type, never on a Service (MS-D18(9)).
    2. **Client pays.** Each paid type has one choice, "Client pays: When booking · After the consult" (MS-D15(1)). The starting choice of a new paid type follows the firm's trust setup *(changed 16 Nov — AG04-D23)*: with a trust card account connected, the type starts with **When booking**; with none connected, it starts with **After the consult**, the only choice that works, with the nudge of rule 3. Staff change the choice per type. An existing type never changes by itself when the firm connects or disconnects trust. Example: a firm that has connected its trust card account adds a new paid type "Initial consultation" and it starts with When booking.
    3. **When booking needs trust.** The choice works only when trust is on and a trust card account is connected (MS-D1, MS-D10). The first time an Owner sets a type to When booking, AG-06 asks "Do you hold client money in a trust account? Yes · No" (MS-D20(17); the rule is AG-06's). Otherwise the type uses After the consult and the screen shows the nudge "Connect your trust payment account to take card payment when booking".
@@ -1539,7 +1539,7 @@ Book a paid type set to When booking → PENDING_PAYMENT (slot held) → AG-06 m
 Each video booking gets its join link from its host's own tools. There is no firm video account and no in-house video room in Release 1 (AG16-53).
 
 ### Maple here
-Farah has a Google calendar connected, so Client B's booking gets a Meet link. Client F uses Zoom but Zoom has not yet approved ExpatReady's app, so she saved her personal room as "My meeting link" and picked it under "Use for my video bookings".
+Client AY has a Google calendar connected, so Client B's booking gets a Meet link. Client F uses Zoom but Zoom has not yet approved ExpatReady's app, so she saved her personal room as "My meeting link" and picked it under "Use for my video bookings".
 
 ### Screens
 My account → Video (placement AG-16 §3.19, AG-16-73): "Connect Zoom" (hidden until Zoom approves the app), "My meeting link", "Use for my video bookings". Booking detail: the link, and "Paste a link".
@@ -1643,7 +1643,7 @@ Booking SCHEDULED → after commit, a worker makes the link from the host's chos
 Each person may connect their own Google or Microsoft calendar in My account → Calendar. ExpatReady reads busy times from the calendars they choose and writes their bookings to the calendar they choose. Everything works without it (AG16-18).
 
 ### Maple here
-Farah connects Google. She checks "Farah (work)" and "Family" for busy times and adds bookings to the shared "Maple Consultations" calendar. Her dentist visit on Thu 22 Oct 14:00 blocks that slot.
+Client AY connects Google. She checks "Client AY (work)" and "Family" for busy times and adds bookings to the shared "Maple Consultations" calendar. Her dentist visit on Thu 22 Oct 14:00 blocks that slot.
 
 ### Screens
 My account → Calendar (AG-16 §3.19): Connect Google · Connect Microsoft; "Check these calendars for busy times"; "Add my bookings to"; status and last sync. Team screen shows "Calendar: connected" per person.
@@ -1761,7 +1761,7 @@ Connect → OAuth → encrypted tokens → slot computation reads free/busy (cac
 A short panel on an attended booking: time spent, notes, recommended programmes and services, an optional quoted fee, and the buttons that are the next step (D7). Nothing is typed twice. A paid consult has already been billed by the Attended click (AG-4-39).
 
 ### Maple here
-After Farah answers Attended, the panel shows Attended (from her answer), time spent 30 minutes, an empty notes box, Client B's "Interested in" items to pick from, and an optional fee. She picks "Work permit", types CAD 3,500 and clicks "Engage and prepare retainer".
+After Client AY answers Attended, the panel shows Attended (from her answer), time spent 30 minutes, an empty notes box, Client B's "Interested in" items to pick from, and an optional fee. She picks "Work permit", types CAD 3,500 and clicks "Engage and prepare retainer".
 
 ### Screens
 Booking detail → Consult record panel. The same record shows on the lead's, prospect's or case's timeline.
@@ -1778,7 +1778,7 @@ Booking detail → Consult record panel. The same record shows on the lead's, pr
 - **3. Where.** NEW `ConsultRecordService`; booking detail panel.
 - **4. Engine.** Rules. Doer: none. No AI.
 - **5. Rules.**
-   Example: Farah's record for Client B: time spent 35 minutes (changed from 30), notes "Has a job offer in Calgary; needs LMIA check", recommended "Work permit" and "Translation", quoted CAD 3,500.
+   Example: Client AY's record for Client B: time spent 35 minutes (changed from 30), notes "Has a job offer in Calgary; needs LMIA check", recommended "Work permit" and "Translation", quoted CAD 3,500.
    1. **Opens** when the host answers Attended (AG-4-39). It is not offered for No-show.
    2. **Attended** is shown from the answer; it is not stored again.
    3. **Time spent** (minutes) is pre-filled with the booked length; the host may change it.
@@ -1811,7 +1811,7 @@ Booking detail → Consult record panel. The same record shows on the lead's, pr
 - **3. Where.** Buttons on the consult record panel. Engage box: AG-02. Retainer: AG-05. Document request: AG-09. Close lead: AG-02.
 - **4. Engine.** Rules. Doer: none here. No AI.
 - **5. Rules.**
-   Example: on Client B's lead, Farah clicks "Engage and prepare retainer". The Engage box opens; she picks Individual; AG-05's retainer opens with "Work permit, Translation, CAD 3,500" in its Fees panel.
+   Example: on Client B's lead, Client AY clicks "Engage and prepare retainer". The Engage box opens; she picks Individual; AG-05's retainer opens with "Work permit, Translation, CAD 3,500" in its Fees panel.
    1. **On a lead:** "Engage and prepare retainer" (Engage box first; then AG-05's retainer pre-filled), "Request documents", "Close lead" (with a reason).
    2. **On a prospect:** "Prepare retainer", "Request documents".
    3. **On a case:** "Request documents" only. Prepare retainer on a case is AG-07's button.
@@ -1872,7 +1872,7 @@ What happens to bookings and types when a host is deactivated or suspended. The 
 - **3. Where.** AG-01 handover prompt (AG-1-48); AG-04 supplies the list and the check. The frontend uses `agent/note:write` for appointments (`handover-rules.ts:24,33`), which becomes `agent/booking:edit` (D8).
 - **4. Engine.** Rules. Doer: Scheduler. No AI.
 - **5. Rules.**
-   Example: Client H leaves with 3 future bookings. The admin picks Farah. Two move; Farah is busy at the third, so it shows "Needs a new host" on the "Needs attention" card (AG01-21).
+   Example: Client H leaves with 3 future bookings. The admin picks Client AY. Two move; Client AY is busy at the third, so it shows "Needs a new host" on the "Needs attention" card (AG01-21).
    1. **AG-4-54.** Future bookings of a deactivated host are listed; one new host is chosen per prompt (eligible staff only, AG1-D6).
    2. A booking moves only if the new host is free: ExpatReady bookings plus the calendars they check (AG-4-27, AG-4-41). Otherwise "Needs a new host". Never cancelled silently.
    3. A moved booking gets the new host's video link (D5(2)), the new host's calendar event, and "Booking updated" to the booker. No other client email (AG1-D10).
@@ -1885,8 +1885,8 @@ What happens to bookings and types when a host is deactivated or suspended. The 
 - **10. Safety.** Busy new host → no move.
     Person decides: the new host, or cancel.
 - **11. Tests.**
-    - Given Farah busy at one of three bookings, then two move and one shows "Needs a new host".
-    - Given a moved video booking, then the link is Farah's and the booker gets "Booking updated".
+    - Given Client AY busy at one of three bookings, then two move and one shows "Needs a new host".
+    - Given a moved video booking, then the link is Client AY's and the booker gets "Booking updated".
     - Given a sole-host type, then it shows "Only host — choose new host" and offers no slots.
 - **12. Edge cases.** No eligible staff → all show "Needs a new host". **Clicks:** none beyond AG-01's prompt.
 - **13. Non-goals.** No separate clash screen (AG1-D14).
@@ -1947,7 +1947,7 @@ What happens to bookings and types when a host is deactivated or suspended. The 
     Person decides: nothing.
 - **11. Tests.**
     - Given a Case Officer with "own only" and a booking on someone else's lead, then they do not see it unless they host it.
-    - Given Farah hosts it, then she sees it.
+    - Given Client AY hosts it, then she sees it.
 - **12. Edge cases.** Host changed → the old host no longer sees it unless the record rule allows. **Clicks:** none.
 - **13. Non-goals.** No booking-level sharing.
 - **14. Mode.** HARDEN (access).
@@ -2139,9 +2139,9 @@ Given / When / Then. Card tests are in each card; these cross cards.
 
 **US-3 No double booking.** Given one free slot, when two bookers submit together, then one booking exists and the other gets 409. Given a slot held by a paid booking, then nobody else can book it until payment or expiry.
 
-**US-4 Paid session.** Given Strategy session at CAD 150 set to When booking, when Client A books, then PENDING_PAYMENT, the agreement and a trust payment request on one page, and a no-login pay link; on payment → SCHEDULED, confirmation and a trust receipt; when Farah clicks Attended, then the consult invoice is made and paid from trust and `Booking.invoiceId` is set. Given she does not pay, then at 30 minutes EXPIRED, slot free, nothing numbered, "Payment expired" and a lead with "Payment not completed" (D1).
+**US-4 Paid session.** Given Strategy session at CAD 150 set to When booking, when Client A books, then PENDING_PAYMENT, the agreement and a trust payment request on one page, and a no-login pay link; on payment → SCHEDULED, confirmation and a trust receipt; when Client AY clicks Attended, then the consult invoice is made and paid from trust and `Booking.invoiceId` is set. Given she does not pay, then at 30 minutes EXPIRED, slot free, nothing numbered, "Payment expired" and a lead with "Payment not completed" (D1).
 
-**US-5 Host records the outcome.** Given an attended consultation on a lead, when Farah clicks Attended and fills the record, then `booking.completed` goes out and "Engage and prepare retainer" opens Engage then AG-05's retainer pre-filled.
+**US-5 Host records the outcome.** Given an attended consultation on a lead, when Client AY clicks Attended and fills the record, then `booking.completed` goes out and "Engage and prepare retainer" opens Engage then AG-05's retainer pre-filled.
 
 **US-6 No-show is a person's answer.** Given a meeting ended 30 minutes ago, then the host sees "Did Client B attend?". Given No-show, then `booking.no_show` goes out; AG-04 sends nothing; the No-show recovery recipe sends only if the firm switched it on. Given no answer, then nothing happens.
 
@@ -2153,7 +2153,7 @@ Given / When / Then. Card tests are in each card; these cross cards.
 
 **US-10 Hardened public page.** Given a raw UUID as the firm, then the identical not-found. Given a flood, then throttled and nothing saved. Given a foreign `questionId`, then refused.
 
-**US-11 Staff book a hot lead.** Given Client C books Lena on a Sunday, then a warning, then the booking saves, Lena gets the confirmation, invite and link, and AG-02 counts it as the first response.
+**US-11 Staff book a hot lead.** Given Client C books Client AS on a Sunday, then a warning, then the booking saves, Client AS gets the confirmation, invite and link, and AG-02 counts it as the first response.
 
 **US-12 A host leaves.** Given Client C is suspended, then he is not offered anywhere and his bookings stay. Given Client H (sole host of one type, shared host of another) is deactivated, then she is removed from both, the shared type works, the sole-host type offers nothing, and her future bookings are in the handover; each moves only to a free host, otherwise "Needs a new host".
 

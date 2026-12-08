@@ -2385,7 +2385,7 @@ Code baseline: `ERv2-sanitized`, `origin/dev` at `dc1f0214d`. "Opened" means thi
 - No send record with `languageSent` or `languageFellBack`. No language fallback for firm templates. Reported by the 17 Nov gap check and DEFERRALS-REGISTER:1128, not re-opened.
 - The `agent/template:*` keys are not in the permission catalogue. Reported, not re-opened (DEFERRALS-REGISTER:653-654).
 
-**Frontend (mock).** The firm Templates screen is in memory. Its preview uses two sample values, `client_name` "Alex Tremblay" and `firm_name` "Your firm", wrapped in a sample layout (`ERv2-frontend/src/features/firm-templates/firm-template-samples.ts:4-12`, opened). Publish needs an English subject and body. A French pair is checked only when it is filled in, and a blank French pair is left out (`firm-template-validation.ts:5-37`, opened). The mock shows no count notice; that part follows AG-12, not the mock.
+**Frontend (mock).** The firm Templates screen is in memory. Its preview uses two sample values, `client_name` "Client BI" and `firm_name` "Your firm", wrapped in a sample layout (`ERv2-frontend/src/features/firm-templates/firm-template-samples.ts:4-12`, opened). Publish needs an English subject and body. A French pair is checked only when it is filled in, and a blank French pair is left out (`firm-template-validation.ts:5-37`, opened). The mock shows no count notice; that part follows AG-12, not the mock.
 
 ### Cards in build order
 
@@ -2630,7 +2630,7 @@ Pointer. An automatic send follows SA-5-70 (SA-05 §3.6.4; AG-10-30 rules 2 to 5
 
 - **1. Outcome.** Client M sees a template filled with sample values when Client M picks no record.
 - **2. Why.** A new template or a user with no matching record still needs a preview. Real client data stays out of the screen (SA-05 §3.6.9).
-- **3. Where.** The same preview as AG-12-89. Built: the ExpatReady-side preview fills each field with a sample value, or shows `[argName]` where none is given (`system-template-preview.ts:13-14`, opened). Mock: `client_name` "Alex Tremblay" and `firm_name` "Your firm" in a sample layout (`firm-template-samples.ts:4-12`, opened). Firm preview: NEW.
+- **3. Where.** The same preview as AG-12-89. Built: the ExpatReady-side preview fills each field with a sample value, or shows `[argName]` where none is given (`system-template-preview.ts:13-14`, opened). Mock: `client_name` "Client BI" and `firm_name` "Your firm" in a sample layout (`firm-template-samples.ts:4-12`, opened). Firm preview: NEW.
 - **4. Engine.** Rules (no AI). Doer: none. AI: none, so no AI-off case.
 - **5. Rules.** Example: Client M opens "Documents needed" and picks no record.
   1. With no record chosen, the preview uses the sample record. Client M opens Preview → the message shows with sample values.
@@ -7016,7 +7016,7 @@ Answered. Every item of D7.1 is answered by AG12-D39 (items 1 – 7, 9 – 11, 1
 77. **Does an author-placed case number in a subject get a second ending?** Ch 5 q14. Owner: AG-10 (AG10-D15(3)). Known: AG12-D30 Q15 says the system never adds the ending twice on a reply; it does not say what happens when the author types the number. Default: the system adds the ending only when the subject does not already end with the case number. Holds up: AG-12-64, AG-12-89.
 78. **What the picker offers when a template names no recipient kind.** Ch 5 q3. Owner: SA-05. The common-fields rule (AG02-D20(2)) needs a recipient list. Holds up: AG-12-70.
 79. **What happens if ExpatReady drops a condition kind that a firm version uses.** Ch 5 q7. Owner: SA-05. Holds up: AG-12-77.
-80. **What the sample record holds.** Ch 5 q10. Owner: SA-05. Known: no document lists the sample values; the mock uses "Alex Tremblay" and "Your firm". Holds up: AG-12-90.
+80. **What the sample record holds.** Ch 5 q10. Owner: SA-05. Known: no document lists the sample values; the mock uses "Client BI" and "Your firm". Holds up: AG-12-90.
 81. **A must-fill tick when the field is removed from the wording.** Ch 5 q5. Owner: the AG-12 writer. Default: the tick goes with the field. Holds up: AG-12-74.
 82. **What the preview shows in a free-text slot.** Ch 5 q9. Owner: the AG-12 writer. Default: an empty slot with the label "Written by the sender". Holds up: AG-12-76, AG-12-89.
 83. **The key of the Timings screen.** Ch 7 q6, Ch 8 q3. Owner: AG-16 (§13 AG02-P35). Known: Waiting times use `agent/firm-capability:manage`; the page shows timings read-only to everyone, so nothing here waits on it. Holds up: AG-12-114 field 8.

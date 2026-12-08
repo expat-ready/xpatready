@@ -712,7 +712,7 @@ Consult record services + quoted fee → Services defaults (closest programme le
 Every retainer and amendment carries the firm's signature. The representative's stored signature is applied at send; without one, the representative countersigns after the clients (AG05-D3). The organisation signatory for a corporate client.
 
 ### Maple here
-Client F has a stored signature. Client C sends Client B's retainer; Client F's signature is applied at once and Client B's retainer is Signed when Client B and Client A have signed. For Pine Bakery, Client G (no stored signature) is the representative: when Lena Park signs, Client G gets one notice "Countersign Pine Bakery's retainer" and signs from his Needs you.
+Client F has a stored signature. Client C sends Client B's retainer; Client F's signature is applied at once and Client B's retainer is Signed when Client B and Client A have signed. For Pine Bakery, Client G (no stored signature) is the representative: when Client AS signs, Client G gets one notice "Countersign Pine Bakery's retainer" and signs from his Needs you.
 
 ### Screens
 Send screen (signature status line). Countersign step on the agreement and in Needs you. Frontend: `src/features/esign/governance/countersign-dialog.tsx`, `countersign-panel.tsx` (keep, D7).
@@ -736,7 +736,7 @@ Send → stored signature? yes: apply, firm signer marked signed → clients sig
      - when someone else is sending: "Client G hasn't added a signature. Send anyway — Client G will be asked to e-sign after the client signs."
      The retainer goes out at once. Nothing waits.
   4. **Countersign** (AG-5-27). After every client has signed, the representative gets one notification "Countersign <client>'s retainer" (AG01-23(b)) and an item on their Needs you (AG05-D4(6)). The representative may countersign without holding `agent/retainer:countersign` (AG05-D4(1)).
-  5. **Someone else signs instead** (AG07-D20(c), AG05-D4(2)). Any active holder of `agent/retainer:countersign` sees the request on the retainer and the signing list, is not notified, and may sign instead. No reason is typed. The record says "countersigned by Client H instead of Client G Mehta (representative)". The licence on the retainer stays the representative's.
+  5. **Someone else signs instead** (AG07-D20(c), AG05-D4(2)). Any active holder of `agent/retainer:countersign` sees the request on the retainer and the signing list, is not notified, and may sign instead. No reason is typed. The record says "countersigned by Client H instead of Client G (representative)". The licence on the retainer stays the representative's.
   6. **Signatures stay personal.** A stored signature is applied only for its owner. A person signing instead signs as themselves.
   7. **One request.** The first countersignature closes it; others see who signed and when. Two clicks at once: the second sees "Already countersigned by Client H."
   8. **No holder and no representative.** If the representative is deactivated and no active user holds the key, the Owner sees the request and may countersign, recorded "countersigned by Owner — no active holder of the countersign permission" (SA6-D9).
@@ -750,8 +750,8 @@ Send → stored signature? yes: apply, firm signer marked signed → clients sig
 - **10. Safety.** Only a person's click sends or countersigns (AG16-31). Quiet: one notification, to the representative only (AG07-D20(f)). A stored signature is never logged. Person decides: whether to countersign, and who signs instead. Duplicate beats a miss: the request stays visible to every key holder until someone signs.
 - **11. Tests.**
   - Given Client F has a stored signature with consent, when Client C sends and both clients sign, then the retainer is Signed with no countersign step and the certificate reads "Client F's signature applied, sent by Client C, 5 Nov".
-  - Given Client G has no stored signature and is not a key holder, when Lena signs, then Client G gets one notification and can countersign; Client H (key holder) is not notified but sees the request.
-  - Given Client G is away, when Client H countersigns, then the record reads "countersigned by Client H instead of Client G Mehta (representative)".
+  - Given Client G has no stored signature and is not a key holder, when Client AS signs, then Client G gets one notification and can countersign; Client H (key holder) is not notified but sees the request.
+  - Given Client G is away, when Client H countersigns, then the record reads "countersigned by Client H instead of Client G (representative)".
   - Failure: given a user who is neither the representative nor a key holder, when they try to countersign, then it is refused.
   - Given Client F is deactivated, when a retainer naming her is edited, then her signature is not applied and the draft asks for another representative.
 - **12. Edge cases.** The representative is also the sender with no stored signature and saves one at send → applied at once. A key holder's countersign while the representative is drawing theirs → first wins.
@@ -774,7 +774,7 @@ Send → stored signature? yes: apply, firm signer marked signed → clients sig
 - **8. Access.** As AG-5-55.
 - **9. Events.** Audit "sent with no organisation signatory on file" when rule 3 applied.
 - **10. Safety.** Warn, never block. Person decides: who signs for the company.
-- **11. Tests.** Given Pine Bakery has Lena Park as signatory, then Lena is pre-picked. Given none, then the warning shows and Client C can pick Client T (office manager) and send.
+- **11. Tests.** Given Pine Bakery has Client AS as signatory, then Client AS is pre-picked. Given none, then the warning shows and Client C can pick Client T (office manager) and send.
 - **12. Edge cases.** Two signatories → both offered; staff pick one or both. Clicks: 0 when a signatory exists.
 - **13. Non-goals.** No master agreement (AG-5-52). No check of signing authority.
 - **14. Mode.** THIN SLICE.
@@ -945,7 +945,7 @@ Edit → new version → new signing request → old request ended → "Updated 
 "Signed offline" for a paper signature, its correction "Marked signed by mistake", and "Prepare amendment" on a signed retainer.
 
 ### Maple here
-Pine Bakery signs on paper; Client C uploads the scan and marks it signed offline. A week later Client C sees he uploaded Lena's unsigned copy; nothing is billed yet, so he clicks **Marked signed by mistake** with the reason "Uploaded the unsigned copy". In January Client F prepares an amendment for Client A's open work permit.
+Pine Bakery signs on paper; Client C uploads the scan and marks it signed offline. A week later Client C sees he uploaded Client AS's unsigned copy; nothing is billed yet, so he clicks **Marked signed by mistake** with the reason "Uploaded the unsigned copy". In January Client F prepares an amendment for Client A's open work permit.
 
 ### Screens
 Agreement detail: Signed offline (upload + reason), Marked signed by mistake, Prepare amendment. Amendment draft with the Fees panel in change mode. Frontend `src/features/esign/governance/offline-sign-dialog.tsx` (keep, D7).
