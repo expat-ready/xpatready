@@ -71,7 +71,10 @@ US$0: no model call, live AI off; Actions minutes only (one short job per 10 min
 
 - Second fresh reviewer (whole head 4cc31ce84): Changes, 1 Important, 2 Nit. I1 (the hourly-reminder timing had no test; two mutants passed): fixed, the stub now answers the comments call, with two cases, and both mutants fail. Nit 2: the Enforcer line no longer says "restored 9 Dec" (it is restored when applied). Nit 3: the self-test counts are consistent (28). Its note: the creator listing now reads 100 per page, not 30.
 
+- Third fresh reviewer (whole head 786a86d6e): **Approve**, 0 Important, 2 Nit, left for the tech lead to fold in when applying (a code change now would reopen review): the `since=` reminder window is untested; lead-gap.yml:9 should say a dispatch from another ref runs that ref's file (the script stays main's). Staged as `Fresh reviewer: Approve 786a86d6e64517bd6aa55945dda75ce90bdb0532` in claude-runtime-lead-gap-alarm.pr-comments.md.
+
 ## Questions
+- Question for the tech lead: also `lead-watch-lite.sh:82` names lead-gap.yml as the stamp's judge (with lead-stamp.sh and lead-watch.sh:538 below); and keep a row for the desk's "exactly one Enforcer task enabled".
 - Question for the tech lead (fresh reviewer, left-out work): once applied, `lead-stamp.sh judge` (20 min) is a second judge nothing runs, though its header says lead-gap.yml runs it, and `lead-watch.sh:538` says the same: delete it or point both comments at lead-gap.py (an X-row; the Lead's files).
 - Question for the tech lead: the page is an issue mention in our own repository, opened by the workflow's token. AGENTS.md rule 1 forbids issues only in the partner team's repositories, and no session opens one by hand. Recommendation: keep it, since it is the only GitHub-side push with no email (A455). The alternative is a status only, which pages nobody.
 - Question for the tech lead (from the reviewer): one CodeQL `Analyze (actions)` run failed at 184d97cf3 (run 48187702048), the other passed; re-run it alone (a lane cannot).

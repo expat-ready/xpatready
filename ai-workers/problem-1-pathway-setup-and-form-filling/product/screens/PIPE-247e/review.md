@@ -159,3 +159,13 @@ No open Important. Round 1's three Importants are fixed in the proposed diff, an
 **0 Important, 1 Nit, 0 Pre-existing**
 
 Reviewer: Approve 1ba538f533b3754de09bebbeeff66397b2140696
+
+## Second fresh reviewer, whole head 4cc31ce84 — Changes (1 Important, 2 Nit)
+I1 the hourly reminder timing had no test (mutants `"still no"`→`"zzz"` and `last = max(...)`→`pass` passed): fixed at 786a86d6e (stub comments, two cases; both mutants fail). Nit: "restored 9 Dec" in the Enforcer line: fixed. Nit: self-test counts inconsistent in the PR body: fixed. Note: creator listing per_page 30 → 100.
+
+## Third fresh reviewer, whole head 786a86d6e — Approve (0 Important, 2 Nit)
+Ran: apply exit 0; self-test 28/28 exit 0; dry run ok/none and test-gap GAP/open with no `/statuses/`; write-token.py 0 findings; check-workflow-security.sh 24/24; all five claimed mutants fail, plus three extra.
+- Nit 1 (test proves nothing for one line): the `since=` window is untested (mutant `- 2 * repage * 60` → `- 0` passes). Fix when applying: the stub drops comments older than `since`; add "bot reminder 50 min ago, issue 3 h old: wait".
+- Nit 2 (security claim wording): lead-gap.yml:9 says no branch can change the job, but a `workflow_dispatch --ref <branch>` runs that branch's file (the script stays main's, `ref: main`). Reword when applying.
+- Questions: keep a row for the desk's "exactly one Enforcer task"; lead-watch-lite.sh:82 also names lead-gap.yml as the stamp's judge (with lead-stamp.sh and lead-watch.sh:538).
+Fresh reviewer: Approve 786a86d6e64517bd6aa55945dda75ce90bdb0532
