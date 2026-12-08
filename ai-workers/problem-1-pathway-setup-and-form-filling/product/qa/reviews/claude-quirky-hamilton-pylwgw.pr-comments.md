@@ -46,3 +46,49 @@ Reviewer: a fresh, independent Opus session that did not write the change. Scope
 8. **The staged path is self-attested; noted, not counted** (design, P-964). The catch-all means (a) is automatic for routine paths. Anyone who can push to the branch can therefore write (b) and get the head accepted, so (a) is not an independent second key. The PR body's Risks section says this and the founder's decision accepts it. Part 2 could tie (b) to the reviewer agent, for example a signed line or a review posted by a separate identity.
 
 Reviewer: Changes 54766cdb604300217f3f2d30a96826ce3e2406d3
+
+## Round 2 on bb98a7fbc358b7a5a425285986a927b0b31e6eac
+
+Reviewer: a fresh, independent Opus session that did not write the change. Scope: the round-2 diff `54766cdb6..bb98a7fbc` in full, and a skim of `origin/main...bb98a7fbc` (15 files) for Blocker or Important bugs. I wrote nothing to the network, pushed nothing and posted nothing.
+
+### Tests run locally (tools folder)
+
+- `check-reviewer-gate.sh`: PASS (28 cases, plus the 3 real-git cases)
+- `check-ready-opener.sh`: 59 passed, 0 failed
+- `check-lead-blockers.sh`: 16 passed, 0 failed
+- `check-write-token.sh`: 37 passed, 0 failed
+- `check-workflow-security.sh`: 24 passed, 0 failed
+
+### Round-1 findings: what changed
+
+- **Important 1: fixed.** `reviewer-gate.py:172-173`: if a writer's last verdict on the head is anything other than an Approve, `judge()` now refuses before it reads the staged path. `reviewer-gate.py:181-184`: when the staged Approve names the parent, a writer's last non-Approve verdict on that parent also refuses. `staged()` now returns the commit it names (`reviewer-gate.py:111-131`), so the parent check uses the exact commit the rule accepted. New tests cover both failing cases from round 1 and one control case, a Changes on an older commit that does not veto (`check-reviewer-gate.sh:71-76`). Order of checks: the head veto comes first, and a later writer Approve on the parent clears the parent veto (`c2` is not None). Both are right.
+- **Nit 2: fixed.** The comment path now uses `C_VERDICT` and `C_APPROVE` (`reviewer-gate.py:42-43`): the line must start with `reviewer:`, with no quote and no `fresh`. This is the rule the old readers had. The staged file keeps the looser `VERDICT`. A test covers it (`check-reviewer-gate.sh:77`).
+- **Nit 3: fixed.** `queue-blocked.py:171` now catches `FileNotFoundError` too and turns it into `Unread`, which `main()` already reports.
+- **Nit 4: fixed.** `proof-read-watch.py:110-113`: a non-JSON answer now raises `RuntimeError`, which `read_wait` catches.
+- **Nit 5: fixed.** `ready-opener.yml:67` now uses `gh api --paginate`. With `--jq`, each page prints its own numbers, so the list is complete.
+- Nits 6-8 are unchanged. They are design notes and do not block.
+
+### Whole-PR skim
+
+I found no gate that accepts a head it should refuse, and no caller that fails open:
+- ci, pr-suites and `lead-pr.sh label` treat any nonzero exit from the CLI as a refusal. ready-opener's `ERR` exits 1.
+- Every workflow change keeps the PR number and head in `env:`. No `${{ }}` sits inside `run:`. Permissions stay as they were.
+
+### Findings
+
+#### Blocker
+
+None.
+
+#### Important
+
+None.
+
+#### Nit
+
+1. **The round-2 change breaks the documented `--git` CLI mode** (`reviewer-gate.py:268`). `staged_from_git` now returns `(ok, why, named)`, but `main()` still unpacks two values: `ok, why = staged_from_git(...)`. Reproduced: `reviewer-gate.py --git . --head <sha> --branch <ref>` stops with `ValueError: too many values to unpack` and exits 1. That is not the documented exit 2. No workflow or script calls `--git` (git grep), and the crash refuses rather than accepts, so no gate is affected. Fix: `ok, why, _ = staged_from_git(...)`, and add one CLI case to `check-reviewer-gate.sh`. The header docstring at `reviewer-gate.py:24-25` also still says `staged(...)` and `staged_from_git(...)` return `(ok, why)`.
+2. **The veto reads only `who`-listed writers in ci and pr-suites** (`reviewer-gate.py:64-68`, called with `--who "owner REVIEWERS"`). A Changes line from a writer who is not on that list does not block the staged path in those two workflows. ready-opener and lead-pr pass no list, so any writer's Changes vetoes there. Before this PR there was no veto at all, so this is not a regression. Noting it for consistency.
+3. **A writer's verdict line with no SHA vetoes the staged path on every head** (`reviewer-gate.py:73-76`, `172`). Examples: a bare "Reviewer: Changes", or a "Reviewer: Approve" with a short SHA. Such a line counts as "about" every head, so the staged path stays shut until a writer posts a full-head Approve. This errs on the safe side. It may surprise someone waiting on the PR, and the refusal message does show the offending line.
+4. **A human CHANGES_REQUESTED pull-request review is not a veto.** Only issue-comment "Reviewer:" lines are read (`judge()` uses `comments`). This is the same as the readers before this PR, so it is out of scope for part 1. Part 2 could add it.
+
+Reviewer: Approve bb98a7fbc358b7a5a425285986a927b0b31e6eac
