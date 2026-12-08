@@ -10,6 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, useActorId, useApi, useToast } from "@/lib/api";
 import { Button, Dialog, Input, Notice, Pill, Select, Textarea } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FoldOut } from "@/components/fold-out"; // PL-16
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { useWhere } from "@/components/frame"; // BK-3
@@ -157,6 +158,14 @@ export function QuestionField({ q, draft, onChange, errors, warnings = [], idBas
   const hint = [q.required ? null : "Optional", note].filter(Boolean).join(" · ");
   const control = { id: idBase, "aria-invalid": invalid || undefined, "aria-describedby": invalid || warnings.length || hint ? noteId : undefined };
   const label = <>{q.label}{q.required || /\(optional\)\s*$/i.test(q.label) ? null : <span className="font-normal text-text-muted"> (optional)</span>}<ScopeTag q={q} /></>;
+  // PL-16 (UX-10, P-170): the client's view carries the official words (`official`) beside its own wording: "Why we ask"
+  // says why, and shows the form's words whenever the client's wording differs, so nothing the form asks is hidden.
+  const why = !officer && q.official !== undefined && (q.why || q.official !== q.label) ? (
+    <FoldOut summary="Why we ask" className="text-xs text-text-muted" summaryClassName="inline-flex min-h-6 items-center rounded-sm text-text-link outline-none focus-visible:ring-2 focus-visible:ring-primary" data-why-we-ask>
+      {q.why ? <p className="mt-1">{q.why}</p> : null}
+      {q.official !== q.label ? <p className="mt-1" data-official-words>The form's own words: "{q.official}"</p> : null}
+    </FoldOut>
+  ) : null;
   const listId = q.countries ? `${idBase}-countries` : undefined;
   const countryList = q.countries ? <datalist id={listId}>{q.countries.map((c) => <option key={c} value={c} />)}</datalist> : null;
   const notes = (
@@ -164,6 +173,7 @@ export function QuestionField({ q, draft, onChange, errors, warnings = [], idBas
       {errors.map((e, i) => <p key={i} id={i === 0 ? noteId : undefined} className="flex items-start gap-1 text-[13px] font-medium text-text-danger"><AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />{e}</p>)}
       {warnings.map((w, i) => <p key={`w${i}`} id={!invalid && i === 0 ? noteId : undefined} className="flex items-start gap-1 text-[13px] font-medium text-text-warn"><AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />{w}</p>)}
       {!invalid && !warnings.length && note ? <p id={noteId} className="text-xs text-text-muted">{note}</p> : null}
+      {why}
     </>
   );
   const box = cn("flex flex-col gap-1.5", invalid ? "border-l-4 border-danger pl-3" : warnings.length ? "border-l-4 border-warn pl-3" : null, !compact && "py-1");
