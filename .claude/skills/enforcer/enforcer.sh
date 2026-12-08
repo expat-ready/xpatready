@@ -93,7 +93,10 @@ c02() {   # $1 the Lead's copy, $2 the previous stamp's message
 istf() { python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone(d.timedelta(hours=5, minutes=30))).strftime(sys.argv[2]))' "$1" "$2"; }
 LOW=""; LDESK=""; REMIND=""; REMTXT=""; DEPS=""; FINISHED=""; PENDING=""; DESKTXT=""
 # Sessions that are not building lanes: the Lead and standbys, the Founder and strategy desks, the Enforcer, qa, CTO review.
-NOTLANE='^(Lead\b|Founder desk|Strategy desk|Enforcer\b|qa\b|CTO\b|canary\b)'   # a canary is no building lane (fresh review 2)
+NOTLANE='^(Lead\b|Founder (desk|chat)\b|Desk\b|Strategy desk|Enforcer\b|qa\b|CTO\b|canary\b)'   # a canary is no building lane (fresh review 2)
+# A title may start with a status mark and word ("▶ CURRENT Lead ·", "⏸ STANDBY", "✓ ENDED"; PIPE-C16-READER): both are
+# stripped before the NOTLANE match; a STANDBY or ENDED (or DONE, PAUSED) session is not building, so never a lane.
+STATUSMARK='^[^\w]*\s*(?:(CURRENT|LIVE|ACTIVE|STANDBY|ENDED|DONE|PAUSED)\b)?[\s·:|-]*'
 jqt='def t: try ((. // "") | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) catch 0;'
 
 # C16 at least 5 building lanes, counted from the Founder desk's sessions-live.json (every session, all pages; the desk
@@ -119,10 +122,12 @@ def ts(v):   # epoch seconds from an epoch (s or ms) or an ISO time ("IST" or no
     try: t = d.datetime.fromisoformat(s)
     except ValueError: return None
     return (t if t.tzinfo else t.replace(tzinfo=IST)).timestamp()
-def load(f):   # (rows, fetched epoch or None); raises when unreadable
+def load(f, strict=False):   # (rows, fetched epoch or None); raises when unreadable; strict (C16): any row not an object raises
     j = json.load(open(f, encoding="utf-8"))
     rows = j if isinstance(j, list) else next((j[k] for k in ("sessions", "data", "items") if isinstance(j, dict) and isinstance(j.get(k), list)), None)
     if rows is None: raise ValueError("no session list")
+    bad = sum(1 for r in rows if not isinstance(r, dict))
+    if strict and bad: raise ValueError("%d of %d rows are not objects" % (bad, len(rows)))   # array rows were 0 lanes (PIPE-C16-READER)
     return [r for r in rows if isinstance(r, dict)], (ts(j.get("fetched_at")) if isinstance(j, dict) else None)
 def sid(r): return str(r.get("sessionId") or r.get("session_id") or r.get("id") or "")
 def status(r): return str(r.get("status") or r.get("session_status") or "").lower()
@@ -133,13 +138,16 @@ PY
 c16() {   # $1 sessions-live.json, $2 now epoch, $3 previous stamp message
   local n since m out age py
   py="$PYROWS"$'\n''import sys
-f, now, nl = sys.argv[1], int(sys.argv[2]), re.compile(sys.argv[3], re.I)
-try: rows, fa = load(f)
+f, now, nl, sm = sys.argv[1], int(sys.argv[2]), re.compile(sys.argv[3], re.I), re.compile(sys.argv[4])
+try: rows, fa = load(f, strict=True)
 except Exception as e: print("ERR", type(e).__name__, str(e)[:60]); sys.exit()
+def lane(t):   # a title, its leading status mark and word stripped, that is no desk/Lead/Enforcer/qa; STANDBY/ENDED never
+    m = sm.match(t); rest = t[m.end():].strip()
+    return bool(rest) and m.group(1) not in ("STANDBY", "ENDED", "DONE", "PAUSED") and not nl.search(rest)
 fa = int(min(fa, os.path.getmtime(f)) if fa is not None else os.path.getmtime(f))   # the older of label and file time: a label ahead of the clock never makes an old file fresh (fresh review 3)
-n = sum(1 for r in rows if not archived(r) and (r.get("title") or "") and not nl.search(r.get("title") or "") and (running(r) or last(r) > now - 1200))
+n = sum(1 for r in rows if not archived(r) and lane(str(r.get("title") or "")) and (running(r) or last(r) > now - 1200))
 print(int(now - fa), n)'
-  if [ ! -s "$1" ]; then out="ERR missing"; else out=$(python3 -I -c "$py" "$1" "$2" "$NOTLANE" 2>&1); fi
+  if [ ! -s "$1" ]; then out="ERR missing"; else out=$(python3 -I -c "$py" "$1" "$2" "$NOTLANE" "$STATUSMARK" 2>&1); fi
   age=${out%% *}; n=${out##* }; secs=$age; [[ "$secs" =~ ^-?[0-9]+$ ]] && age=$(( secs / 60 ))   # stale above 1200 s, not after rounding down (fresh review)
   if [ "$age" = ERR ] || ! [[ "$n" =~ ^[0-9]+$ ]] || [ "$secs" -gt 1200 ]; then
     since=$(sed -nE 's/.*(lanes-low [0-9]{10}).*/\1/p' <<<"$3" | head -1); LOW=$since   # carried unchanged: neither started nor dropped
@@ -374,6 +382,18 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "FAIL C16 lanes-low: 4 building lanes" "C16: Leaderboard/CTOR titles are lanes, an untitled session and Lead 4 are not" c16 "$d/Lw.json" "$E" ""
   c "PASS C16 lanes-low: 5 building" "C16: back to 5: PASS, the low mark dropped" c16 "$d/L5.json" "$E" "lanes-low $((E - 1800))"; is "$LOW" "" "C16: no lanes-low in the stamp once 5 build"
   echo 'not json' > "$d/bad.json"; c "FAIL C16 lanes-low: UNKNOWN building lanes: sessions-live.json unreadable" "C16: unreadable sessions-live.json: UNKNOWN, never a silent PASS" c16 "$d/bad.json" "$E" ""
+  # PIPE-C16-READER (Lead 68 hand-over: real 7, counted 10): rows written as arrays are UNKNOWN, never 0; titles with a
+  # leading status mark and word are stripped before the not-a-lane match.
+  printf '{"fetched_at":"%s","sessions":[["l1","screens A",true],["l2","forms B",true]]}' "$(iso $((E - 60)))" > "$d/Larr.json"
+  c "FAIL C16 lanes-low: UNKNOWN building lanes: sessions-live.json unreadable (ValueError 2 of 2 rows are not objects)" "C16: rows written as arrays: UNKNOWN, never 0" c16 "$d/Larr.json" "$E" ""
+  case "$(cat "$d/o")" in *" 0 building"*) echo "FAILED  C16: array rows said 0 building lanes"; bad=1;; *) echo "ok      C16: array rows never say 0 building lanes";; esac
+  ses "x1|▶ CURRENT Lead · 69 · 8 Dec|true|false|0" "x2|▶ FOUNDER CHAT · 8 Dec|true|false|0" "x3|▶ CURRENT Desk · 8 Dec|true|false|0" \
+      "x4|⏸ STANDBY|true|false|0" "x5|✓ ENDED|true|false|0" "l1|screens PF-12 lane|true|false|0" "l2|PIPE-C16-READER enforcer|true|false|0" > "$d/sm.json"
+  wrap 60 "$d/sm.json" "$d/Lm.json"
+  c "FAIL C16 lanes-low: 2 building lanes" "C16: the five status-marked titles are not lanes, two real lane titles are 2" c16 "$d/Lm.json" "$E" ""
+  ses "x4|⏸ STANDBY screens PF-3|true|false|0" "x5|✓ ENDED forms PF-4|true|false|0" "l1|▶ CURRENT runtime PF-5|true|false|0" > "$d/sm2.json"
+  wrap 60 "$d/sm2.json" "$d/Lm2.json"
+  c "FAIL C16 lanes-low: 1 building lanes" "C16: a STANDBY or ENDED lane is not building, a CURRENT lane is" c16 "$d/Lm2.json" "$E" ""
   # sessions-live.json (founder 6 Dec night): over 20 min old or missing is UNKNOWN, never "0 building lanes".
   printf '[]' > "$d/s0.json"; wrap 1500 "$d/s0.json" "$d/L0old.json"; wrap 1200 "$d/s5.json" "$d/L5at20.json"
   c "FAIL C16 lanes-low: UNKNOWN building lanes: sessions-live.json is 25 min old (over 20 min), never counted as 0" "C16: a 25-min-old file with no lanes: UNKNOWN, not 0" c16 "$d/L0old.json" "$E" ""
