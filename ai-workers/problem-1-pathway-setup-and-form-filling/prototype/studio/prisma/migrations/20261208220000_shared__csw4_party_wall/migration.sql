@@ -16,11 +16,19 @@
 -- Such a person would vanish behind the wall and their case would be refused (409); run
 -- SELECT * FROM case_party_firm_census(true) first. Nothing is deleted and no firm is guessed. A party with no firm that
 -- no case links to (CS-W2 cases 3b left those too) is not refused: behind the wall it is no firm's, which it already was;
--- the NOTICE counts them.
+-- the NOTICE counts them. Nor is a person the census leaves on cases of two firms (CS-W3-r1: never guessed, a decision
+-- for a person): behind the walls already in place such a person reads as nobody and their cases are refused (409)
+-- today, so the wall on party changes nothing for them; the NOTICE names them (CS-W2 cases 3b's seeded shared child,
+-- replayed by check_csw2_cases and check_csw2_cases_3b, is one). Refused: any link the repair should have fixed ("one
+-- firm"), so the wall never goes up over a person who could have been given their firm.
 DO $nofirmlinks$
-DECLARE n bigint; outcomes text; loose bigint;
+DECLARE n bigint; outcomes text; loose bigint; left_n bigint;
 BEGIN
-  SELECT count(*), string_agg(DISTINCT c.outcome, ', ') INTO n, outcomes FROM case_party_firm_census() c;
+  SELECT count(*), string_agg(DISTINCT c.outcome, ', ') INTO n, outcomes FROM public.case_party_firm_census() c WHERE c.outcome = 'one firm';
+  SELECT count(*) INTO left_n FROM public.case_party_firm_census() c WHERE c.outcome <> 'one firm';
+  IF left_n > 0 THEN
+    RAISE NOTICE 'csw4_party_wall: % links to people on cases of two firms keep no firm (CS-W3-r1, a decision for a person): SELECT * FROM case_party_firm_census()', left_n;
+  END IF;
   IF n > 0 THEN
     RAISE EXCEPTION 'csw4_party_wall: % links from cases to people with no firm (%) would vanish behind the wall; give each its firm first: SELECT * FROM case_party_firm_census(true)', n, outcomes
       USING ERRCODE = '23502';

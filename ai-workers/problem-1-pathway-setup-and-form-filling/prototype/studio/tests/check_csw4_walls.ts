@@ -297,9 +297,16 @@ function walls(db: string, round: number) {
           insert into answer_subject (id, workspace_id, party_id, subject_kind, label, firm_id) values ('${u(990012)}', '${wsA}', '${u(990011)}', 'child', 'Sample', null);
           insert into case_participant (id, workspace_id, case_id, subject_id, role, "order", firm_id) values ('${u(990013)}', '${wsA}', '${kA}', '${u(990012)}', 'child', 99, '${FA}');
           ${g} rollback;`);
-        ok("CS-W4 part party pass and fail (QA-925, after CS-W3-r1): the guard passes a clean copy and a party with no firm on no case, and refuses a person with no firm on a case, naming the census",
-          g !== "" && clean === "" && lone === "" && /csw4_party_wall: 1 links from cases to people with no firm \(one firm\)/.test(linked)
-            && JSON.stringify(tables) === JSON.stringify(["party"]), { clean: clean.slice(0, 200), lone: lone.slice(0, 200), linked: linked.slice(0, 300), tables });
+        // A person on cases of two firms (the census's "left", CS-W3-r1: never guessed) is let through with a NOTICE: the
+        // same person on firm A's case and, by a second person record, on another firm's case.
+        const kB = sqlIn(db, `select id from runtime_case where firm_id <> '${FA}' and firm_id is not null limit 1`), fB = sqlIn(db, `select firm_id from runtime_case where id = '${kB}'`);
+        const two = errIn(db, `begin; alter table case_participant disable trigger user; alter table answer_subject disable trigger user; set local session_replication_role = replica; ${loneParty}
+          insert into answer_subject (id, workspace_id, party_id, subject_kind, label, firm_id) values ('${u(990012)}', '${wsA}', '${u(990011)}', 'child', 'Sample', null), ('${u(990014)}', '${wsA}', '${u(990011)}', 'child', 'Sample B', null);
+          insert into case_participant (id, workspace_id, case_id, subject_id, role, "order", firm_id) values ('${u(990013)}', '${wsA}', '${kA}', '${u(990012)}', 'child', 99, '${FA}'), ('${u(990015)}', '${wsA}', '${kB}', '${u(990014)}', 'child', 99, '${fB}');
+          ${g} rollback;`);
+        ok("CS-W4 part party pass and fail (QA-925, after CS-W3-r1): the guard passes a clean copy, a party with no firm on no case and a person the census leaves on cases of two firms, and refuses a person with no firm on one firm's case, naming the census",
+          g !== "" && clean === "" && lone === "" && kB !== "" && two === "" && /csw4_party_wall: 1 links from cases to people with no firm \(one firm\)/.test(linked)
+            && JSON.stringify(tables) === JSON.stringify(["party"]), { clean: clean.slice(0, 200), lone: lone.slice(0, 200), two: two.slice(0, 300), linked: linked.slice(0, 300), tables });
         continue;
       }
       const guard = /DO \$nullfirm\$[\s\S]*?\$nullfirm\$;/.exec(readFileSync(join(MIG, w, "migration.sql"), "utf8"))?.[0] ?? "";
