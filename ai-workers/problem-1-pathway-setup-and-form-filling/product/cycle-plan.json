@@ -9,15 +9,15 @@
       "prs": [
         5865
       ],
-      "wait": "#5865 fresh run after the P-961 reopen (csc1s fixed by #5924); then the qa R1.3 lane"
+      "step": "#5865 fresh run after the P-961 reopen (csc1s fixed by #5924); then the qa R1.3 lane"
     },
     {
       "r1": "R1.5",
       "by": "19:00",
       "prs": [
-        5842
+        5948
       ],
-      "wait": "#5842 merged 09:53; qa R1.5 lane from lead62-brief-qa-r15-1010.md once L-4bp5's PR merges"
+      "step": "#5842 merged 09:53; #5948 (PF-4bp part 4, passkey list with Remove, L-4bp5) to merge; then the qa R1.5 lane from lead62-brief-qa-r15-1010.md"
     },
     {
       "r1": "R1.52",
@@ -25,7 +25,7 @@
       "prs": [
         5692
       ],
-      "wait": "#5692 reopened 10:1x (P-961); qa R1.52 lane from lead62-brief-qa-r152-1010.md on its merge"
+      "step": "#5692 reopened 10:1x (P-961); qa R1.52 lane from lead62-brief-qa-r152-1010.md on its merge"
     },
     {
       "r1": "R1.1",
@@ -33,13 +33,16 @@
       "prs": [
         5684
       ],
-      "wait": "#5684 (SES sender) queued; then the qa R1.1 walk; the production deploy order is an outside step"
+      "step": "#5684 (SES sender) queued; then the qa R1.1 walk; the production deploy order is an outside step"
     }
   ],
   "reserve": [],
   "outside": [
     {
-      "what": "Founder: decide production deploy order (P-938); merge #5330 and type xr/staging/SMOKE_STAFF_TOTP (R1.1)"
+      "what": "Founder: decide the production deploy order (P-938); after #5684 (SES sender) merges, type xr/staging/SMOKE_STAFF_TOTP (R1.1)",
+      "prs": [
+        5684
+      ]
     }
   ]
 }
