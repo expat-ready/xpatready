@@ -12,7 +12,8 @@ const header = (v: string) => (/^[\x20-\x7e]*$/.test(v) ? v : `=?UTF-8?B?${Buffe
 export function mimeText(input: MailboxOutgoing): string {
   const m = MailboxOutgoing.parse(input);
   const refs = [...new Set([...(m.references ?? []), ...(m.in_reply_to ? [m.in_reply_to] : [])])];
-  const lines = [`To: ${m.to.join(", ")}`, ...(m.cc?.length ? [`Cc: ${m.cc.join(", ")}`] : []), `Subject: ${header(m.subject)}`,
+  // To and Cc folded one address a line, as References (PF-19mi-2b, review nit A: 50 long addresses exceed 998 on one line).
+  const lines = [`To: ${m.to.join(",\r\n ")}`, ...(m.cc?.length ? [`Cc: ${m.cc.join(",\r\n ")}`] : []), `Subject: ${header(m.subject)}`,
     ...(m.in_reply_to ? [`In-Reply-To: ${m.in_reply_to}`] : []), ...(refs.length ? [`References: ${refs.join("\r\n ")}`] : []),
     "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", Buffer.from(m.text, "utf8").toString("base64")];
   return lines.join("\r\n");
