@@ -346,3 +346,36 @@ Fresh reviewer: Approve 0c3c74bec640268da83a194cdb1a04d3d9d7958b
 Carried, unchanged: N-1 and P-1 from round 1.
 
 Fresh reviewer: Approve df49ff69f9aa5e3495627337d11b94862feb7496
+
+## Fresh reviewer 3 (diff-only: merge 40c1ab47fe, Lead 70)
+
+**0 Important, 0 Nit, 0 Pre-existing.** Scope: only the conflict resolution in merge 40c1ab47fe (parents: IR-8 594b9cd752 and main 9f0d8ae9c6; merge base 471857333f). I read `git show --remerge-diff 40c1ab47fe` and nothing outside the merge (P-270: resolve the conflict only).
+
+### Checks
+1. **FIRM_ID_ELSEWHERE carried exactly.** The object in `tests/lib/walls-classes.ts` at 40c1ab47fe (lines 19-30) matches main's in `tests/check_pf12_walls.ts` at 9f0d8ae9c6 line for line (12 of 12 lines identical, ignoring only the `export` keyword). It has 5 keys: audit_event, module_event, case_client_counter, party, and the comment lines. runtime_case, case_client, case_party_index and pack_work_pin are gone, as CS-W4 part 3b removed them.
+2. **Nothing main changed was dropped.** Main changed three parts of pf12 since the merge base, and the result keeps all three:
+   * the FIRM_ID_ELSEWHERE change, now in the lib file;
+   * the four CS-K1 entries added to `FIRM_FILL_INVOKER` (case_client_firm_from_key, case_client_pending_guard, case_client_for_case, case_client_follow_firm);
+   * the PF-12b5 guard-fail probe, which now forces `party` instead of `pack_work_pin`.
+
+   Main did not touch the other moved definitions (FAMILIES, CATALOGUES, OWN, LATER_CATALOGUES, EXCEPTIONS, firmIdTables, walledScope, unwalled), and it did not touch `tests/lib/` except to add its own `ir7-signing.ts`.
+3. **pf12 differs from main only by IR-8's side.** `git diff 9f0d8ae9c6 40c1ab47fe -- tests/check_pf12_walls.ts` shows only:
+   * the `./lib/walls-classes.ts` import line;
+   * the removal of the moved definitions;
+   * the three wrappers (`firmIdTables`, `walledScope`, `unwalled`).
+4. **Every reader still finds the list.**
+   * `tests/check_csw4_walls.ts:46-47` reads the lib file's text from `const FIRM_ID_ELSEWHERE` to `const elsewhere`. Both markers are still present (walls-classes.ts:19 and :31).
+   * The key regex does not pick up the new comment line about part 3b, because that line has no `name: "` pair.
+   * `tests/check_ir8_trust.ts:16` imports the object.
+5. **No change beyond the parents'.** Only four files differ from both parents:
+   * `check_pf12_walls.ts` and `walls-classes.ts`, which are the resolution covered above;
+   * `api/src/platform/config/settings.ts` and `tests/check_csw4_walls.ts`, which both sides changed. Each is byte-identical to a clean `git merge-file` of base, IR-8 and main, and remerge-diff shows nothing for them.
+
+### Re-run on 40c1ab47fe
+`run-suites.sh --only` on `check_pf12_walls.ts` 111/0, `check_csw4_walls.ts` 64/0 and `check_ir8_trust.ts` 41/0, exit 0, using Postgres :54329 (never :4400). For the other suites I relied on the builder's run.
+
+**Journey test:** not run. This is a diff-only review of a test-file merge with no screen change, so the journey score stands as given in the earlier rounds.
+
+Earlier findings carry over unchanged: N-1, P-1 and R3-N1.
+
+Fresh reviewer: Approve 40c1ab47fe611fdd1765511fa28ab502e3f1a200

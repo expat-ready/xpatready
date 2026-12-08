@@ -102,7 +102,7 @@ Earlier staged lines, superseded by fresh reviewer 2 (quoted so no check reads t
 
 **Fresh reviewer 2, round 2 (diff e3299491ec..0c3c74bec6): Approve, 0 Important, 0 Nit, 0 Pre-existing.** I-1 fixed at its root (test `check_ir8_trust.ts:133-138`, test only; 41/41; the probe that never sets its random firm fails it, 40/1). N-1 and P-1 stay open as written in round 1; neither blocks. Record: `product/screens/IR-8/review.md`. Commits after 0c3c74bec6 are records only.
 
-Fresh reviewer: Approve 0c3c74bec640268da83a194cdb1a04d3d9d7958b
+`Fresh reviewer: Approve 0c3c74bec640268da83a194cdb1a04d3d9d7958b` (superseded below)
 
 **CI fixes after merging origin/main (Founder desk 3 for Lead 51, 16:2x IST; a4dfaa305c was red):**
 * fast, queue rules (B119 `check-queue-rules.py`, 6 failed): `check_ir8_trust_claims.ts` read qa's capability list, so `select-suites.mjs` tied that file to a suite and every qa verdict counted as code. The test now carries qa's statuses for the 15 rows the claims cite, pinned as of 7 Dec (a deviation from the concept's live read; the follow-up that flips R1.3 updates the pin in the same PR). Queue rules 107/0; `check-select-suites.sh` 101/0.
@@ -111,6 +111,12 @@ Fresh reviewer: Approve 0c3c74bec640268da83a194cdb1a04d3d9d7958b
 * pr-suites part 12, IR-4 browser (keyboard walk timed out): My account's new Trust link is one more Tab stop before Home's content, past the test's 40 presses (proved: without the link it passes 22/22). The bound is now 60 in `check_ir4_firm_ready_browser.ts`; the check still asserts Set your hours is reached. 22/22.
 * Re-run on the merged tree with `run-suites.sh --only`: ir4 browser 22/22, qa182 8/8, bk2 16/16, ir8_trust 41/0, ir8 browser 30/30, ir8 claims 10/0, pf11s 32/32, pf12 111/0, csw4 37/0; typecheck no new errors; eslint clean.
 * These change app code after fresh reviewer 2's Approve on 0c3c74bec6 (round 2), so they need a diff-only look; a third round needs the Lead's `Lead allows round 3:` line, else a fresh reviewer (REVIEW.md §6).
+
+**Merges of origin/main after the CI fixes:** df49ff69f9 (Lead 57; fresh reviewer 2 round 3, diff-only: Approve df49ff69f9aa5e3495627337d11b94862feb7496, 1 Nit R3-N1: the claims test's pinned copy of qa's statuses can drift) and 40c1ab47fe (Lead 70, P-270: main 9f0d8ae9c6; only `check_pf12_walls.ts` conflicted: IR-8's side kept, main's FIRM_ID_ELSEWHERE change carried unchanged into `tests/lib/walls-classes.ts`; no other change). On 40c1ab47fe: run-suites exit 0 (pf12 111/0, csw4 64/0, ir8_trust 41/0, ir8 browser 30/30, ir8 claims 10/0, ir9 plain words 19/0), B119 queue rules 137/0, typecheck no new errors.
+
+**Fresh reviewer 3 (Opus, diff-only: merge 40c1ab47fe, Lead 70): Approve, 0 Important, 0 Nit, 0 Pre-existing.** The list equals main's byte for byte; main's three pf12 changes are all kept; pf12 differs from main only by IR-8's import and wrappers; csw4 still finds the list; no change beyond either parent. Re-ran pf12 111/0, csw4 64/0, ir8_trust 41/0. Record: `product/screens/IR-8/review.md`. The commit after 40c1ab47fe is records only (this file and review.md).
+
+Reviewer: Approve 40c1ab47fe611fdd1765511fa28ab502e3f1a200
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
