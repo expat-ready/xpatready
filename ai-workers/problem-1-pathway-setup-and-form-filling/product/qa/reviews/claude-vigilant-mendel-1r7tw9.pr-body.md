@@ -10,7 +10,7 @@ What could break: nothing runs. The risk is in the row texts. A row that touched
 ## What and why
 * Each row has a duplicate check (checked on `origin/main` at `61c5ced2`: there are no Edit, Edit record, Approve & download or B170f rows, and no `editForm` switch), a touch list, a waits-on line, the named test file and its size in lane-days.
 * The rows rest on P-955, P-464..P-476 (each engine feature behind its own switch, failing closed and saying why), P-470 (no widening of the engine: IMM 5257 and IMM 1295 only) and P-475 (B170h is not shaped).
-* AD departs from the spike in one place. The approved copy becomes a new `FormInstance` row, not a `ValidatedCopy`, so that an engine-made copy does not count as Adobe-validated. That would be B170h. This is question 1 on the PR.
+* AD departs from the spike in two places (review round 1, I-1 and I-2). (1) The approved edited copy is a new version in an insert-only table in E1's area file, with its own `factsHash` for out of date. It is not a `ValidatedCopy`, because an engine-made copy counted as Adobe-validated would be B170h. It is not a new `FormInstance` either, because `snapshotId` is `@unique`. (2) The engine's save of edited copies sits behind a new switch `approveDownload`. P-469 (our writer, `engineWriter` off) is named. Questions 1 and 3 are on the PR.
 
 ## Done when; stop after 3 tries on any step
 * The file is merged with one row per build part, each naming its test file and lane-days.
