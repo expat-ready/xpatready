@@ -83,11 +83,13 @@ export const WORDS = {
   send: "Send",
   replyLabel: "Your reply",
   replyFrom: (via: string) => `From ${via}`,
-  replyHint: "Goes to the sender, with every other outside address on this email on copy.",
+  replyHint: "Goes to the client on this email, with every other outside address on it on copy.",
   replyEmpty: "Write something to send.",
   colleagueMailbox: "This email came to a colleague's own mailbox.",
   cannotSend: "Your role can't send emails — ask a colleague.",
   // The answer is the outbox's (QUEUED: on its way; the worker sends it). "Sent" is never claimed before the mailbox has sent it.
   replyQueued: (via: string, to: string, cc: string[]) => `Reply on its way from ${via} to ${to}${cc.length ? `, copy ${cc.join(", ")}` : ""}. It joins this thread once the mailbox has sent it.`,
+  replySent: (via: string, to: string, cc: string[]) => `Reply sent from ${via} to ${to}${cc.length ? `, copy ${cc.join(", ")}` : ""}.`,
+  replyFailed: "Not sent: the mailbox could not send this reply. Check the mailbox in Connections, then reply again.",
   replyStopped: "Not sent: an address on this reply is on the do-not-email list.",
 };

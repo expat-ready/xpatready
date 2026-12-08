@@ -127,13 +127,16 @@ try {
   ok("PF-19ms R1 fail: Escape closes the form, focus back on Reply, nothing sent",
     (await p.locator("[data-email-reply-form]").count()) === 0 && await focused(p, "[data-email-reply]") && sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%'`) === before, afterEsc);
 
-  // pass: send
+  // pass: the draft closed by Escape is kept for the next Reply (review nit 3); then send
   await p.keyboard.press("Enter");
   await p.locator("[data-email-reply-text]").waitFor({ timeout: 10_000 });
+  ok("PF-19ms R1: a draft closed by Escape is still there on the next Reply", (await p.locator("[data-email-reply-text]").inputValue()) === "Not this one.");
+  await p.locator("[data-email-reply-text]").fill("");
   await p.keyboard.type("Thank you. Please send your passport and your job offer.");
   const sendNext = await tabTo(p, "[data-email-reply-send]", 1); await p.keyboard.press("Enter");
   const done = p.locator("[data-email-reply-done]");
-  await done.waitFor({ timeout: 20_000 }); await p.waitForTimeout(200);   // focus returns on the next frame
+  await done.waitFor({ timeout: 20_000 });
+  await p.waitForFunction(() => !!document.activeElement?.matches("[data-email-reply]"), null, { timeout: 5_000 }).catch(() => undefined);   // focus returns on the next frame; checked below
   const doneText = await done.innerText();
   const OB = sql(`select id from msg_outbox where idempotency_key like 'mailbox-reply:%' order by created_at desc limit 1`);
   const row = sql(`select channel || '|' || address || '|' || class from msg_outbox where id = '${OB}'`);
@@ -142,7 +145,7 @@ try {
   await shot(p, "r1-reply-sent-1440");
   ok("PF-19ms R1/BR-8 pass: Send → the page says it is on its way from ••••@firm.example to the lead (role status), focus back on Reply, the form closed",
     sendNext && doneText === "Reply on its way from ••••@firm.example to client-r@sample.example. It joins this thread once the mailbox has sent it." && (await done.getAttribute("role")) === "status"
-    && await focused(p, "[data-email-reply]") && (await p.locator("[data-email-reply-form]").count()) === 0, doneText);
+    && await focused(p, "[data-email-reply]") && (await p.locator("[data-email-reply-form]").count()) === 0, { sendNext, doneText, role: await done.getAttribute("role"), focusOnReply: await focused(p, "[data-email-reply]") });
   ok("PF-19ms R1 underneath: one outbox row, EMAIL To the lead, TRANSACTIONAL; one mail.sent audit line naming that row, the Owner, the email replied to and the firm mailbox",
     !!OB && row === "EMAIL|client-r@sample.example|TRANSACTIONAL" && audit.startsWith(`1|${OB}|staff:`) && audit.endsWith(`|${E1}|${MB}`), { row, audit });
   ok("PF-19ms R1 underneath: the audit line holds ids only (no subject, no text, no address, SA-11-37)",
@@ -170,16 +173,16 @@ try {
   const ro = await page(officerEmail!);
   const RO = await tokenOf(ro);
   const roLead = await api(RO, "GET", `/platform/emails?kind=fo-lead&id=${lead.id}`);
-  if (roLead.status === 200) {
+  ok("PF-19ms BR-9 set-up: the Read-only person may read the lead's email (so the greyed Reply is what is tested)", roLead.status === 200, roLead.status);
+  {
     const tr = await openThread(ro, lead.id, SUBJ);
     const rb = tr.locator("[data-email-reply]");
+    const roLook = await rb.evaluate((el) => Number(getComputedStyle(el).opacity));   // greyed to the eye, not only to a screen reader
     await rb.focus(); await ro.keyboard.press("Enter"); await ro.waitForTimeout(200);   // greyed (aria-disabled) is still focusable: pressing it opens nothing
     const roReply = await api(RO, "POST", `/platform/emails/${E1}/reply`, { text: "From read-only.", idempotencyKey: crypto.randomUUID() });
     ok("PF-19ms BR-9 fail: a Read-only person sees Reply greyed with \"Your role can't send emails — ask a colleague.\"; pressing it opens nothing; the API refuses 403",
-      (await rb.getAttribute("aria-disabled")) === "true" && (await tr.locator("[data-email-reply-why]").innerText()) === "Your role can't send emails — ask a colleague."
-      && (await tr.locator("[data-email-reply-form]").count()) === 0 && roReply.status === 403, { s: roReply.status });
-  } else {
-    ok("PF-19ms BR-9 fail: a Read-only person who may not open the lead's email gets no thread (and so no Reply)", roLead.status === 403 || roLead.status === 404, roLead.status);
+      (await tr.locator("[data-email-reply-form]").count()) === 0 && (await rb.getAttribute("aria-disabled")) === "true" && roLook < 0.9 && (await tr.locator("[data-email-reply-why]").innerText()) === "Your role can't send emails — ask a colleague."
+      && (await tr.locator("[data-email-reply-form]").count()) === 0 && roReply.status === 403, { s: roReply.status, opacity: roLook });
   }
 
   // ----------------------------------------------------------------------------- BR-9/M5 fail: a colleague's own mailbox
@@ -192,12 +195,13 @@ try {
   const E2 = sql(`select id from msg_email where subject = '${SUBJ2}'`);
   const tc = await openThread(p, lead.id, SUBJ2);
   const cb = tc.locator("[data-email-reply]");
+  const cLook = await cb.evaluate((el) => Number(getComputedStyle(el).opacity));
   await cb.focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(200);
   const cReply = await api(O, "POST", `/platform/emails/${E2}/reply`, { text: "From the Owner.", idempotencyKey: crypto.randomUUID() });
   await shot(p, "r3-colleague-greyed-1440");
   ok("PF-19ms BR-9/M5 fail: on a thread from a colleague's own mailbox, Reply is greyed with \"This email came to a colleague's own mailbox.\"; pressing it opens nothing; the API refuses 403",
-    d2.body?.outcome === "filed" && (await cb.getAttribute("aria-disabled")) === "true" && (await tc.locator("[data-email-reply-why]").innerText()) === "This email came to a colleague's own mailbox."
-    && (await tc.locator("[data-email-reply-form]").count()) === 0 && cReply.status === 403 && cReply.body?.code === "COLLEAGUE_MAILBOX", { d2: d2.body, s: cReply.status });
+    d2.body?.outcome === "filed" && (await tc.locator("[data-email-reply-form]").count()) === 0 && (await cb.getAttribute("aria-disabled")) === "true" && cLook < 0.9 && (await tc.locator("[data-email-reply-why]").innerText()) === "This email came to a colleague's own mailbox."
+    && (await tc.locator("[data-email-reply-form]").count()) === 0 && cReply.status === 403 && cReply.body?.code === "COLLEAGUE_MAILBOX", { d2: d2.body, s: cReply.status, opacity: cLook });
   // pass: the colleague themself may reply from their own mailbox's thread
   const own = await openThread(cm, lead.id, SUBJ2);
   ok("PF-19ms BR-9 pass: the mailbox's owner sees Reply offered on their own mailbox's thread",

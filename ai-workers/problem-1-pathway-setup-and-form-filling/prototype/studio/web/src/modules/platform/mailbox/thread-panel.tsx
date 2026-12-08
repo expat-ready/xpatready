@@ -32,7 +32,8 @@ function ReplyBox({ t, queryKey, maySend }: { t: EmailThread; queryKey: unknown[
   const key = React.useRef(""), replyButton = React.useRef<HTMLButtonElement>(null), box = React.useRef<HTMLTextAreaElement>(null);
   const blocked = replyBlocked(t, maySend), why = `email-reply-why-${t.key}`, last = t.messages.at(-1)!;
   React.useEffect(() => { if (writing) box.current?.focus(); }, [writing]);
-  const start = () => { key.current = crypto.randomUUID(); setText(""); setError(null); setDone(null); setWriting(true); };
+  // A draft closed by Escape or Cancel is kept for the next Reply (review nit 3); nothing was sent, so a new key is safe.
+  const start = () => { key.current = crypto.randomUUID(); setError(null); setDone(null); setWriting(true); };
   const stop = () => { setWriting(false); setError(null); requestAnimationFrame(() => replyButton.current?.focus()); };
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,7 +42,11 @@ function ReplyBox({ t, queryKey, maySend }: { t: EmailThread; queryKey: unknown[
     setBusy(true); setError(null);
     try {
       const a = ReplyAnswer.parse(await staffApi(`/platform/emails/${encodeURIComponent(last.id)}/reply`, { method: "POST", json: { text, idempotencyKey: key.current } }));
-      setDone(a.state === "SUPPRESSED" ? { tone: "warn", text: WORDS.replyStopped } : { tone: "ok", text: WORDS.replyQueued(t.via, a.to, a.cc) });
+      // Each outbox state in its own words (review nit 2: a repeat can answer SENT, FAILED or BOUNCED).
+      setDone(a.state === "SUPPRESSED" ? { tone: "warn", text: WORDS.replyStopped }
+        : a.state === "FAILED" || a.state === "BOUNCED" ? { tone: "warn", text: WORDS.replyFailed }
+        : a.state === "SENT" || a.state === "DELIVERED" ? { tone: "ok", text: WORDS.replySent(t.via, a.to, a.cc) }
+        : { tone: "ok", text: WORDS.replyQueued(t.via, a.to, a.cc) });
       setWriting(false); setText("");
       requestAnimationFrame(() => replyButton.current?.focus());
       await qc.invalidateQueries({ queryKey });
@@ -66,7 +71,7 @@ function ReplyBox({ t, queryKey, maySend }: { t: EmailThread; queryKey: unknown[
         </form>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <Button ref={replyButton} type="button" variant="outline" aria-disabled={blocked ? true : undefined} aria-describedby={blocked ? why : undefined}
+          <Button ref={replyButton} type="button" variant="outline" className="aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-transparent" aria-disabled={blocked ? true : undefined} aria-describedby={blocked ? why : undefined}
             onClick={() => { if (!blocked) start(); }} data-email-reply>{WORDS.reply}</Button>
           {blocked ? <span id={why} className="text-xs text-text-muted" data-email-reply-why>{blocked}</span> : null}
         </div>

@@ -32,9 +32,9 @@ One S PR, screens only. Use the reply route as it is. Do not touch the mail port
 - Stop after 3 tries on any failing step.
 
 ## Checks and results (this copy, exit codes)
-- `check_pf19ms_reply_browser.ts` on this head: **14/16, exit 1**. The two failures are R2 (the reply joining the thread). The outbox row stays QUEUED, "send failed: try n of 5": this is **QA-925**, where the local send channel is not given the fake mailbox that connect and sync use. R1.52-F1 owns that fix.
+- `check_pf19ms_reply_browser.ts` on this head: **16/18, exit 1** (14/16 at 2ff7b8d). The two failures are R2 (the reply joining the thread). The outbox row stays QUEUED, "send failed: try n of 5": this is **QA-925**, where the local send channel is not given the fake mailbox that connect and sync use. R1.52-F1 owns that fix.
 - With QA-925's fix applied locally and **not committed**, the same check was **16/16, exit 0**. That fix gave `withMailbox` the binding's fake port and secret box on local. The reply was SENT, and the sync filed it OUTBOUND as `fo-lead:<id>` under thread `fake-msg-1001`, the original's. Simulation tries: 3 (the third passed).
-- `check_pf19ms_browser.ts` (PR 1's suite, on the panel this PR changes): see the PR comment for its result.
+- `check_pf19ms_browser.ts` (PR 1's suite, on the panel this PR changes): 45/45, exit 0 (at 2ff7b8d).
 - run-suites.sh --changed selected every browser suite ("thread-panel.tsx: no route found"). Per /next §4, only the touched files' suites ran here; CI runs the rest.
 - graph.mjs --check: exit 0. count-any.mjs --against origin/main: 413 = base. tsc and eslint on web: exit 0.
 
@@ -54,9 +54,16 @@ Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md ("Reply", "QA
 US$0: no model call, live AI off. Context: about 40% of this lane's window.
 
 ## Review
-Round 1: pending (fresh screen-reviewer and screen-breaker on 2ff7b8d907ca0bcf1613f1bb11f94125e3ef6ab3).
+- Round 1 (fresh screen-reviewer, 2ff7b8d907ca0bcf1613f1bb11f94125e3ef6ab3): Changes, 1 Important, 3 Nit (`screens/R1.52/review-f2.md`); journey score 8/10.
+  - I1: the greyed Reply did not look greyed (the outline variant has no aria-disabled style). Fixed: `aria-disabled:opacity-60` and a not-allowed cursor. The check now reads the computed opacity and fails without it.
+  - Nit 2: a repeat that answers FAILED, BOUNCED or SENT was called "on its way". Fixed: each state has its own words.
+  - Nit 3: Escape or Cancel threw the draft away. Fixed: the draft stays for the next Reply, and a check covers it.
+  - Nit 4: the Read-only step could pass on a fallback branch. Fixed: it fails unless the person can read the thread.
+  - The hint now says "the client on this email" (the reviewer's note on the wording).
+  - Breaker on 2ff7b8d: pending.
 
 ## Questions
+- Question for the tech lead (from the reviewer): the server accepts `removeCc` (AG-10-9 lets staff remove any Cc), but no screen offers it yet. BR-8 does not ask for it. My recommendation is a follow-up row with Forward.
 - Question for the tech lead: R2, the reply joining the thread on a local copy, needs QA-925's fix from R1.52-F1. My recommendation is that this PR waits for R1.52-F1 to merge, then merges main in and re-runs (expected 16/16, as in the local simulation). Marking R2 as known-failing would hide the Done when. If F1 is far off, the other option is to split R2 into F1's PR as its walk.
 
 Card unchanged: web/src/MODULE.md, with the row's items in `web/src/MODULE.rows/R1.52-F2.md`.
