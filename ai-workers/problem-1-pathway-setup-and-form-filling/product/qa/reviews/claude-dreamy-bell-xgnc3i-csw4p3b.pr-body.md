@@ -93,6 +93,12 @@ Stop after 3 tries on the same test and ask the tech lead.
   * `check_csw4_walls` 64/64, `check_csw3_firm_scope` 164/164, `check_csnt1_timeline` 36/36, `check_c10_1_configured` 48/48.
   * `check_sh2_where_used` 24/24, `check_w1_structure` 81/81, `check_forms_x5_library` 78/78.
 
+**Review round 2 (on 67bff2f9c3, diff since f3619e8089): fresh Opus reviewer Approve, 0 Important, 1 Nit.** The Nit: `sampleFirmId` sat between `openSampleCase`'s doc comment and its function. It is moved above in 9f97e888d0.
+
+**ci `types` red on 67bff2f9c3 (Lead 61 via the founder desk, 8 Dec).** TS2345 at `where-used.ts:266`: `(r.releaseId && versions.get(r.releaseId)) ?? null` can be `""`. It is now `r.releaseId ? versions.get(r.releaseId) ?? null : null`, fixed in 9f97e888d0. `ci` was red only through its `types` roll-up.
+* `typecheck.mjs` (CI's own check, 12 GB heap): PASS, no new type errors (15 known, 0 fixed).
+* `check_sh2_where_used` 24/24, `check_c95_release_update` 34/34, `check_c91_impact_ai` 29/29, `check_w1_structure` 81/81.
+
 **Questions for the tech lead**
 1. **`case_client_validate_link_check()`** is SECURITY DEFINER owned by the migration role. Locally that role is a superuser, so it reads past the walls. If a deployment's migration role is not BYPASSRLS, its `EXISTS` sees only the session firm's clients, and `case-clients/live.ts:104` calls it with no firm, so it may raise from `VALIDATE` instead of returning false. Recommendation: leave it for this part (no change in behaviour where the owner bypasses), and note it on CS-W3-r1's row.
 2. **Pre-existing, unchanged here:** `demo.ts`'s status counts (`t.case.count` and others, with no firm) already read walled tables as 0 since parts 1 and 2. `seed-sample-firms.ts unmatchedCaseFirmKeys` reads `runtime_case` with no firm (empty behind the wall: it finds no unmatched key; firm_id is NOT NULL). Recommendation: a small follow-up row if the demo's status counts matter.
