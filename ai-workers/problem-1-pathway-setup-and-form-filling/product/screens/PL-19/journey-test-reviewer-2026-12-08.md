@@ -78,3 +78,22 @@ Own worktree and copy `rev3_pl19` on :4497, Reset to the six, headless Chromium 
 | Trust and sources | 1 | Sample marks kept; no AI output |
 | **Total** | **9.5 / 10** | **Pass** |
 Not tested: a real screen reader, 200 % zoom, an intended user's unaided walk (D17/D20).
+
+## Fresh reviewer (whole head 644331f3b0), same day
+Own copy `rev4_pl19` on :4438 (runtime range), Reset to the six, headless Chromium at 1440 and 1024 px (scripted). Builder's browser check 13/13, checklist suite 87/87 on my copy.
+1. **Count on the six, author:** Visitor visa 7 in every place (badge, step 5, card, list 6 + 1 box, To review "7 problems to fix before release"). Express Entry stream 1 everywhere (the no-document-line box). The four empty drafts read 0 everywhere: no badge, step 5 "Not released yet", the tile "no rule or check problems", To review counts them in "4 combinations have nothing to release yet". No place shows 1 beside a 0.
+2. **Empty draft on Review and release (Spouse, Study permit, LMIA inside Canada, High-wage):** the card says "0 draft changes; no problem blocks release"; the list header says "1 warning (shown and recorded)" right above a red **error** row "Nothing to release yet …"; Submit is disabled with "Fix the problems first", and the submit API answers 400 "Fix 1 problem before submitting: Nothing to release yet" (review finding 1). Shot (not committed): `/tmp/claude-0/s/797782446183/scratchpad/empty-review-568b48.png`.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | the count agrees in all five places on the six |
+| Next step obvious | 1 | "Confirm who can apply" on all six for the author; header and strip agree; no page error |
+| Plain words | ½ | "no problem blocks release" beside an error row and "Fix the problems first" (finding 1) |
+| Feedback and state | ½ | list header counts 1 warning above 2 rows, one an error (finding 1) |
+| Correct data | 1 | API parity 87/87; server and rows read the same lists |
+| Error recovery | 1 | unchanged (failed count said, with Retry) |
+| Accessibility and screen sizes | 1 | axe clean on the empty Review at 1024 px; no sideways scroll |
+| Speed | 1 | catalogue cold 867 ms on 150 combinations |
+| Visual quality | 1 | team look kept |
+| Trust and sources | 1 | Sample marks kept; no AI output |
+| **Total** | **9 / 10** | **Pass** (finding 1 still blocks the review) |
