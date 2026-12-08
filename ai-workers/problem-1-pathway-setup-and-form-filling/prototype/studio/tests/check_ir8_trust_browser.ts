@@ -156,8 +156,10 @@ try {
   const q = await ctx.newPage(); q.on("pageerror", (e) => errs.push(e.message));
   const calls: string[] = []; q.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) calls.push(r.url()); });
   await q.goto(`${BASE}/pricing`);
-  const link = q.locator("[data-pricing-trust]"); await link.waitFor({ timeout: 20_000 });
-  ok("B: Pricing links to the Trust page (\"How we protect your data\")", (await link.textContent()) === "How we protect your data" && (await link.getAttribute("href")) === "/trust");
+  // PL-3b (Lead 58): one door to /trust from Pricing, the trust strip's link; IR-8's repeat link is gone.
+  const link = q.locator("[data-trust-link]").first(); await link.waitFor({ timeout: 20_000 });
+  const all = await q.locator('a[href="/trust"]').count(), inStrip = await q.locator('[data-trust-strip] a[href="/trust"]').count(), repeat = await q.locator("[data-pricing-trust]").count();
+  ok("B: Pricing links to the Trust page only from the trust strip (no repeat link)", (await link.getAttribute("href")) === "/trust" && inStrip > 0 && all === inStrip && repeat === 0, { all, inStrip, repeat });
   await link.click(); await q.waitForURL(/\/trust$/); await q.locator("[data-public-trust]").waitFor();
   calls.length = 0; await q.reload(); await q.locator("[data-public-trust]").waitFor(); await q.waitForTimeout(800);
   const pubCards = await q.locator("[data-trust-card]").count();

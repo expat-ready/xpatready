@@ -16,6 +16,7 @@ import { Frame, useWhere } from "@/components/frame";
 import { Button, Field, Input, Notice, Select } from "@/components/ui/controls";
 import { byField, call, PASSWORD_RULE, periodWord, Plans, TERMS_REQUIRED, type Period, type Problem } from "./api";
 import { Resend, Terms } from "./signup-page";
+import { plainPlanName } from "./pricing-included";   // PL-3b: one plain name per plan
 
 const Invite = z.object({
   email: z.string(), countryCode: z.string(), period: z.enum(["MONTHLY", "YEARLY"]), expiresAt: z.string(),
@@ -188,11 +189,11 @@ function Invited() {
                   <p className="text-xs font-medium">Plan</p>
                   {changing && pick ? (
                     <div className="mt-1 flex flex-wrap items-end gap-2">
-                      <Field label="Choose a plan" className="min-w-40 flex-1" error={errors.planCode}><Select value={pick.plan} onChange={(e) => setPick({ ...pick, plan: e.target.value })} data-invited-plan-select>{choices.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</Select></Field>
+                      <Field label="Choose a plan" className="min-w-40 flex-1" error={errors.planCode}><Select value={pick.plan} onChange={(e) => setPick({ ...pick, plan: e.target.value })} data-invited-plan-select>{choices.map((c) => <option key={c.code} value={c.code}>{plainPlanName(c.name)}</option>)}</Select></Field>
                       <Field label="Billing" className="min-w-32"><Select value={pick.period} onChange={(e) => setPick({ ...pick, period: e.target.value as Period })}><option value="MONTHLY">Monthly</option><option value="YEARLY">Yearly</option></Select></Field>
                       <Button type="button" variant="outline" onClick={() => setChanging(false)}>Done</Button>
                     </div>
-                  ) : <p><span data-invited-plan>{chosen?.name ?? invite.plan.name}, {periodWord(pick?.period ?? (invite.period as Period))}</span>{choices.length ? <> <Button type="button" variant="link" className="h-auto px-1 py-0" onClick={() => setChanging(true)} data-invited-plan-change>Change</Button></> : null}</p>}
+                  ) : <p><span data-invited-plan>{plainPlanName(chosen?.name ?? invite.plan.name)}, {periodWord(pick?.period ?? (invite.period as Period))}</span>{choices.length ? <> <Button type="button" variant="link" className="h-auto px-1 py-0" onClick={() => setChanging(true)} data-invited-plan-change>Change</Button></> : null}</p>}
                   {!changing ? <p className="text-xs text-text-muted">{pick && (pick.plan !== invite.plan.code || pick.period !== invite.period) ? "Changed from your invitation's plan." : "From your invitation."} You can also change it later in Plan and billing.</p> : null}
                   {errors.planCode && !changing ? <p role="alert" className="text-xs text-text-danger">{errors.planCode}</p> : null}
                 </div>

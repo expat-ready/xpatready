@@ -26,6 +26,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { plainPlanName } from "../web/src/modules/platform/signup/pricing-included.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4611), DBNAME = process.argv[3] ?? "xr_studio_screens_pf5si";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -77,8 +78,8 @@ try {
   sql(`insert into plat_system_role_grant (id, staff_id, role_code) values (gen_random_uuid(), '${staffId}', 'platform-owner') returning id`);
   const session = await j("POST", "/api/system/session/local", { email: staffEmail, secondStep: true });
   if (session.status !== 200 || !session.body?.token) throw new Error(`STOP  our staff's local sign-in refused (start the copy with PLATFORM_SYSTEM_IDENTITY=local): ${JSON.stringify(session.body).slice(0, 200)}`);
-  const PLAN = sql("select code from platform_plan where active and trial_days > 0 order by code limit 1"), PLAN_NAME = sql(`select name from platform_plan where code = '${PLAN}'`);
-  const PLAN2 = sql(`select code from platform_plan where active and trial_days > 0 and code <> '${PLAN}' order by code limit 1`), PLAN2_NAME = sql(`select name from platform_plan where code = '${PLAN2}'`);
+  const PLAN = sql("select code from platform_plan where active and trial_days > 0 order by code limit 1"), PLAN_NAME = plainPlanName(sql(`select name from platform_plan where code = '${PLAN}'`));   // PL-3b: the page shows the plain name
+  const PLAN2 = sql(`select code from platform_plan where active and trial_days > 0 and code <> '${PLAN}' order by code limit 1`), PLAN2_NAME = plainPlanName(sql(`select name from platform_plan where code = '${PLAN2}'`));
   if (!PLAN2) throw new Error("STOP  the copy needs two active plans with trial days");
   const makeLink = async (email: string) => {
     const r = await j("POST", "/api/system/signup-links", { email, countryCode: "CA", planCode: PLAN, period: "YEARLY", reason: "Sales-led firm (Sample)" }, session.body.token);
@@ -108,7 +109,7 @@ try {
   await p.goto(`${BASE}${l1.path}`); await form(p);
   ok("PF-5s S8 IV1: the token leaves the address before anything is sent (no #token in the page's address)", !p.url().includes("token="), p.url());
   await p.locator("[data-invited-plan-change]").waitFor({ timeout: 10_000 });
-  ok("PF-5s S8 IV1 (BR-13, §7b M4): the link's email and Canada are fixed (no email input); the link's plan and period are the default, with Change",
+  ok("PF-5s S8 IV1 (BR-13, §7b M4): the link's email and Canada are fixed (no email input); the link's plan (its plain name, PL-3b) and period are the default, with Change",
     (await p.locator("[data-invited-email]").innerText()) === e1 && (await p.locator("[data-signup-country]").innerText()) === "Canada" && (await p.locator("[data-invited-plan]").innerText()) === `${PLAN_NAME}, yearly`
       && (await p.getByLabel("Work email").count()) === 0 && (await p.locator("select").count()) === 0, { plan: await p.locator("[data-invited-plan]").innerText() });
   ok("PF-5s S8 IV1 fail: opening the link made nothing (no pending sign-up, no firm, the link unused)", pending(e1) === "0" && firms(e1) === "0" && sql(`select used_at is null from platform_signup_link where id = '${l1.id}'`) === "t");

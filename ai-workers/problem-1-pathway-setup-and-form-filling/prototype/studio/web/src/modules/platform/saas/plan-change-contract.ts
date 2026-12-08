@@ -4,6 +4,7 @@
 // readings Unconfirmed: no counsel.
 import { z } from "zod";
 import { day, money, type Billing } from "./billing-contract.ts";
+import { plainPlanName } from "../signup/pricing-included.ts";   // PL-3b: one plain name per plan
 
 export type Period = "month" | "year";
 const Price = z.object({ amountCents: z.number(), currency: z.string(), interval: z.enum(["month", "year"]) }).nullable();
@@ -28,8 +29,9 @@ export const Withdrawn = z.object({ withdrawn: z.boolean() });
 export const CHANGE_KEY = "agent/subscription:upgrade";
 export const per = (p: Period) => (p === "month" ? "month" : "year");
 export const periodWord = (p: Period) => (p === "month" ? "monthly" : "yearly");
-/** Plan names carry "(Sample)" on the Sample catalogue; the sentences use the plain name. */
-export const plainName = (name: string) => name.replace(/\s*\(Sample\)\s*$/, "");
+/** Plan names carry "(Sample)" on the Sample catalogue; every screen shows the plain name (PL-3b: one name per plan, the
+ *  Sample data ribbon labels it). The one helper is pricing-included.ts's plainPlanName. */
+export const plainName = plainPlanName;
 const date = (iso: string | null | undefined) => (iso ? day(iso) : "the next renewal");
 
 /** BR-2: a plan's price for a period, or why it cannot be picked. */

@@ -26,6 +26,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { client, recorder } from "./runtime/api.ts";
 import { COPY, endedWords, failedJobsText, planState, SESSION_KEY, usageText } from "../web/src/modules/system/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { plainPlanName } from "../web/src/modules/platform/signup/pricing-included.ts";   // PL-3b
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4447), process.argv[3] ?? "xr_studio_pf17c"];
@@ -115,7 +116,7 @@ try {
   const rowText = async (p: Page, name: string) => { const r = p.getByRole("row").filter({ hasText: name }); return (await r.count()) === 1 ? (await r.innerText()).replace(/\s+/g, " ") : ""; };
   const matches = async (p: Page, id: string, name: string) => {
     const f = list.firms.find((x: { id: string }) => x.id === id), t = await rowText(p, name);
-    return !!f && !!t && t.includes(f.plan?.name ?? "No live plan") && t.includes(planState(f.subscription)) && t.includes(failedJobsText(f.failedJobs, list.failedJobsComplete))
+    return !!f && !!t && t.includes(f.plan ? plainPlanName(f.plan.name) : "No live plan") && !t.includes("(Sample)") && t.includes(planState(f.subscription)) && t.includes(failedJobsText(f.failedJobs, list.failedJobsComplete))
       && t.includes({ HELD: "Held", ATTENTION: "Needs attention", OK: "OK", NOT_LIVE: "Not live" }[f.health as string]!) && f.reasons.every((r: string) => t.includes(r));
   };
   ok("PF-17 B2 pass (j_93 W2): firm A's and firm B's rows each show their own plan, plan state, failed jobs, health and reasons as the API answers them",
