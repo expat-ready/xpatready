@@ -3,8 +3,9 @@
 // open (OPEN; an ENGAGED lead lives on as its prospect, AG-2-75, so the prospect is the record), and a prospect when its address is the prospect's primary contact's or subject person's email
 // and the prospect sits in an ACTIVE stage. Whole addresses, lower case; never a domain or a name (AG-10-10 rules 6, 13);
 // a merged-away person never matches (its survivor does). Read-only, inside the caller's firm (firmScope), nothing logged.
+// PF-19mi part 3: `owner` answers the record's owner for the lead-replied notification (AG-10-11, AG-10-69 rule 9).
 // Clients: the front office has no client record yet ("not known"; the case side's matcher covers people on cases).
-import type { MailCandidate, MailMatcher, MailMatchQuery, MailRecord, MailRecordLabel, MailViewer } from "../../../../ports/mail-match.ts";
+import type { MailCandidate, MailMatcher, MailMatchQuery, MailOwner, MailRecord, MailRecordLabel, MailViewer } from "../../../../ports/mail-match.ts";
 import type { Db } from "../../core.ts";
 import { firmScope, withFirm } from "../../platform/firm-scope.ts";
 import type { StaffContext } from "../../platform/identity/keys.ts";
@@ -52,6 +53,19 @@ export class FrontOfficeMailMatcher implements MailMatcher {
       ]);
       const live = new Set([...leads.map((l) => `${FO_LEAD}:${l.id}`), ...prospects.map((p) => `${FO_PROSPECT}:${p.id}`)]);
       return records.filter((r) => live.has(`${r.kind}:${r.id}`));
+    });
+  }
+
+  /** PF-19mi part 3 (AG-10-11, AG-10-69's ladder: the open lead's owner, else the open prospect's): the record's owner
+   *  while it is open and owned by an ACTIVE staff member of the firm; else nobody (an Unassigned or closed record, or a
+   *  deactivated owner, tells no one). The item kind names the record on the person's notification list. */
+  async owner(firmId: string, r: MailRecord): Promise<MailOwner | null> {
+    return withFirm(firmId, async () => {
+      const row = r.kind === FO_LEAD ? await this.db.foLead.findFirst({ where: firmScope(firmId, { id: r.id, state: { in: [...OPEN_LEAD] } }), select: { ownerStaffId: true } })
+        : r.kind === FO_PROSPECT ? await this.db.foProspect.findFirst({ where: firmScope(firmId, { id: r.id, stage: { kind: "ACTIVE" as const } }), select: { ownerStaffId: true } }) : null;
+      if (!row?.ownerStaffId) return null;
+      const active = await this.db.platformStaff.count({ where: firmScope(firmId, { id: row.ownerStaffId, status: "ACTIVE" as const }) });
+      return active === 1 ? { staffId: row.ownerStaffId, notice: "lead-replied", itemKind: r.kind === FO_LEAD ? "lead" : "prospect" } : null;
     });
   }
 

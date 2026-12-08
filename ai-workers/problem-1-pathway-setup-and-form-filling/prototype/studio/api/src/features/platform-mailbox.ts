@@ -87,8 +87,9 @@ export function mailboxFeatureFor(env: string | undefined) {
       { provide: "MAILBOX_APP_URL", useFactory: publicBase },
       { provide: MAILBOX_BINDING, useFactory: (cfg: PlatformConfigService) => makeMailboxBinding({ environment: env, gmail: gmailFor(cfg), box: () => cfg.secretBox(), ring: !!cfg.config.secretBox, appUrl: publicBase() }), inject: [PlatformConfigService] },
       { provide: MailMatchRegistry, useFactory: matchRegistry, inject: [Db] },
-      { provide: MailboxSync, useFactory: (db: Db, b: MailboxBinding, match: MailMatchRegistry, files?: FilesPort) =>
-        new MailboxSync({ db, port: b.port, box: b.box, audit: auditEvent, match, files }), inject: [Db, MAILBOX_BINDING, MailMatchRegistry, { token: LocalFiles, optional: true }] },
+      // PF-19mi part 3 (AG-10-11, AG-10-69 rule 9): a filed inbound email tells its record's owner, in the filing's transaction.
+      { provide: MailboxSync, useFactory: (db: Db, b: MailboxBinding, match: MailMatchRegistry, notifications: NotificationPort<never>, files?: FilesPort) =>
+        new MailboxSync({ db, port: b.port, box: b.box, audit: auditEvent, match, files, notifications }), inject: [Db, MAILBOX_BINDING, MailMatchRegistry, NOTIFICATION_PORT, { token: LocalFiles, optional: true }] },
       { provide: MailboxConnections, useFactory: (db: Db, b: MailboxBinding, notifications: NotificationPort<never>, sync: MailboxSync, jobs?: JobPort) =>
         new MailboxConnections({ db, port: b.port, box: b.box, audit: auditEvent, notifications, onConnected: jobs ? (firmId) => sync.queue(jobs, firmId) : undefined }),
       inject: [Db, MAILBOX_BINDING, NOTIFICATION_PORT, MailboxSync, { token: PlatformJobs, optional: true }] },
