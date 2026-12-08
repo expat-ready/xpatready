@@ -131,8 +131,27 @@ try {
   await p.keyboard.press("Enter");
   await p.locator("[data-email-reply-text]").waitFor({ timeout: 10_000 });
   ok("PF-19ms R1: a draft closed by Escape is still there on the next Reply", (await p.locator("[data-email-reply-text]").inputValue()) === "Not this one.");
+  // fail: zero-width characters alone are nothing to send (break m4)
+  await p.locator("[data-email-reply-text]").fill("\u200B\u200B\uFEFF");
+  await p.locator("[data-email-reply-send]").click();
+  await p.getByText("Write something to send.").waitFor({ timeout: 10_000 });
+  ok("PF-19ms R1 fail: a reply of zero-width characters only is refused on the page, nothing sent", sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%'`) === before);
   await p.locator("[data-email-reply-text]").fill("");
+  await p.locator("[data-email-reply-text]").focus();
   await p.keyboard.type("Thank you. Please send your passport and your job offer.");
+  // break M1: the first answer is lost after the server wrote the row (503 to the page); the retry posts the same email
+  // with the same key, so the server answers the first row and nothing is sent twice. Focus stays in the box (m3).
+  const posts: string[] = [];
+  await p.route("**/api/platform/emails/*/reply", async (r) => {
+    posts.push(`${new URL(r.request().url()).pathname}|${(r.request().postDataJSON() as { idempotencyKey: string }).idempotencyKey}`);
+    if (posts.length === 1) { await r.fetch(); await r.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Try again", detail: "The answer was lost. Try again." }) }); }
+    else await r.continue();
+  });
+  await p.locator("[data-email-reply-send]").click();
+  await p.getByText("The answer was lost. Try again.").waitFor({ timeout: 20_000 });
+  await p.waitForFunction(() => !!document.activeElement?.matches("[data-email-reply-text]"), null, { timeout: 5_000 }).catch(() => undefined);
+  ok("PF-19ms R1 break m3: after a failed send the focus is back in the reply box, the words shown", await focused(p, "[data-email-reply-text]"));
+  await p.locator("[data-email-reply-text]").focus();
   const sendNext = await tabTo(p, "[data-email-reply-send]", 1); await p.keyboard.press("Enter");
   const done = p.locator("[data-email-reply-done]");
   await done.waitFor({ timeout: 20_000 });
@@ -150,6 +169,9 @@ try {
     !!OB && row === "EMAIL|client-r@sample.example|TRANSACTIONAL" && audit.startsWith(`1|${OB}|staff:`) && audit.endsWith(`|${E1}|${MB}`), { row, audit });
   ok("PF-19ms R1 underneath: the audit line holds ids only (no subject, no text, no address, SA-11-37)",
     !!auditText && !auditText.includes("client-r@") && !auditText.includes("passport") && !auditText.includes(SUBJ), auditText);
+  await p.unroute("**/api/platform/emails/*/reply");
+  ok("PF-19ms R1 break M1: the retry after a lost answer posted the same email with the same key; one outbox row",
+    posts.length === 2 && posts[0] === posts[1] && posts[0]!.includes(`/emails/${E1}/reply`), posts);
   ok("PF-19ms R1: the same reply is not sent twice (a second click after the answer opens a new reply, not a resend)",
     sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%'`) === String(Number(before) + 1));
 

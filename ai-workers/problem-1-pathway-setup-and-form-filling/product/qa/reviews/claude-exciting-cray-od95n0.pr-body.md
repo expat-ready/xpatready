@@ -32,7 +32,7 @@ One S PR, screens only. Use the reply route as it is. Do not touch the mail port
 - Stop after 3 tries on any failing step.
 
 ## Checks and results (this copy, exit codes)
-- `check_pf19ms_reply_browser.ts` on this head: **16/18, exit 1** (14/16 at 2ff7b8d). The two failures are R2 (the reply joining the thread). The outbox row stays QUEUED, "send failed: try n of 5": this is **QA-925**, where the local send channel is not given the fake mailbox that connect and sync use. R1.52-F1 owns that fix.
+- `check_pf19ms_reply_browser.ts` on this head: **19/21, exit 1** (14/16 at 2ff7b8d). The two failures are R2 (the reply joining the thread). The outbox row stays QUEUED, "send failed: try n of 5": this is **QA-925**, where the local send channel is not given the fake mailbox that connect and sync use. R1.52-F1 owns that fix.
 - With QA-925's fix applied locally and **not committed**, the same check was **16/16, exit 0**. That fix gave `withMailbox` the binding's fake port and secret box on local. The reply was SENT, and the sync filed it OUTBOUND as `fo-lead:<id>` under thread `fake-msg-1001`, the original's. Simulation tries: 3 (the third passed).
 - `check_pf19ms_browser.ts` (PR 1's suite, on the panel this PR changes): 45/45, exit 0 (at 2ff7b8d).
 - run-suites.sh --changed selected every browser suite ("thread-panel.tsx: no route found"). Per /next §4, only the touched files' suites ran here; CI runs the rest.
@@ -60,7 +60,13 @@ US$0: no model call, live AI off. Context: about 40% of this lane's window.
   - Nit 3: Escape or Cancel threw the draft away. Fixed: the draft stays for the next Reply, and a check covers it.
   - Nit 4: the Read-only step could pass on a fallback branch. Fixed: it fails unless the person can read the thread.
   - The hint now says "the client on this email" (the reviewer's note on the wording).
-  - Breaker on 2ff7b8d: pending.
+- Breaker (screen-breaker, 2ff7b8d): 1 Major, 6 Minor, no Blocker (`screens/R1.52/break-report-f2.md`).
+  - M1: a retry could post to a newer email in the thread, which means a new server key, so a second send. Fixed: the email and the key are pinned when the reply is started and kept until the server has answered it. Check step "break M1": the first answer is lost after the server wrote the row, and the retry posts the same email and key, giving one row.
+  - m1 and m2: the same as review I1 and nit 3, already fixed.
+  - m3: focus is back in the box after a failed send (check step).
+  - m4: zero-width characters alone are refused on the page (check step).
+  - m5: past 100,000 characters the page says so, never cuts silently.
+  - m6: the status line stays mounted, so its words are announced; the hint wording is fixed.
 
 ## Questions
 - Question for the tech lead (from the reviewer): the server accepts `removeCc` (AG-10-9 lets staff remove any Cc), but no screen offers it yet. BR-8 does not ask for it. My recommendation is a follow-up row with Forward.

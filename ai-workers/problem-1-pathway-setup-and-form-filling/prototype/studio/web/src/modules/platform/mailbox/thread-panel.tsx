@@ -21,6 +21,9 @@ import { KEY, RecordEmail, ReplyAnswer, WORDS, type EmailThread } from "./contra
 
 const when = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
+/** The reply route's limit (ReplyBody's Text, reply.ts). */
+const MAX_TEXT = 100_000;
+
 /** Why Reply is greyed on this thread, or null when the person may reply (BR-9; the server decides again on Send). */
 const replyBlocked = (t: EmailThread, maySend: boolean): string | null =>
   t.mailbox === "COLLEAGUE" ? WORDS.colleagueMailbox : t.mailbox === "FIRM" && !maySend ? WORDS.cannotSend : null;
@@ -29,39 +32,45 @@ function ReplyBox({ t, queryKey, maySend }: { t: EmailThread; queryKey: unknown[
   const qc = useQueryClient();
   const [writing, setWriting] = React.useState(false), [text, setText] = React.useState(""), [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null), [done, setDone] = React.useState<{ tone: "ok" | "warn"; text: string } | null>(null);
-  const key = React.useRef(""), replyButton = React.useRef<HTMLButtonElement>(null), box = React.useRef<HTMLTextAreaElement>(null);
+  // One key and one email per reply until the server has answered it (break M1): a retry after a lost answer, or after
+  // the thread re-reads with a newer message, posts the same email with the same key, so the server sends it once.
+  const key = React.useRef(""), target = React.useRef(""), replyButton = React.useRef<HTMLButtonElement>(null), box = React.useRef<HTMLTextAreaElement>(null);
   const blocked = replyBlocked(t, maySend), why = `email-reply-why-${t.key}`, last = t.messages.at(-1)!;
   React.useEffect(() => { if (writing) box.current?.focus(); }, [writing]);
-  // A draft closed by Escape or Cancel is kept for the next Reply (review nit 3); nothing was sent, so a new key is safe.
-  const start = () => { key.current = crypto.randomUUID(); setError(null); setDone(null); setWriting(true); };
+  // A draft closed by Escape or Cancel is kept for the next Reply (review nit 3), with its key and email.
+  const start = () => { if (!key.current) { key.current = crypto.randomUUID(); target.current = last.id; } setError(null); setDone(null); setWriting(true); };
   const stop = () => { setWriting(false); setError(null); requestAnimationFrame(() => replyButton.current?.focus()); };
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    if (!text.trim()) { setError(WORDS.replyEmpty); box.current?.focus(); return; }
+    // Invisible characters alone are nothing to send (break m4); past the server's limit is said, never cut (m5).
+    if (!text.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim()) { setError(WORDS.replyEmpty); box.current?.focus(); return; }
+    if (text.length > MAX_TEXT) { setError(WORDS.replyTooLong); box.current?.focus(); return; }
     setBusy(true); setError(null);
     try {
-      const a = ReplyAnswer.parse(await staffApi(`/platform/emails/${encodeURIComponent(last.id)}/reply`, { method: "POST", json: { text, idempotencyKey: key.current } }));
+      const a = ReplyAnswer.parse(await staffApi(`/platform/emails/${encodeURIComponent(target.current)}/reply`, { method: "POST", json: { text, idempotencyKey: key.current } }));
       // Each outbox state in its own words (review nit 2: a repeat can answer SENT, FAILED or BOUNCED).
       setDone(a.state === "SUPPRESSED" ? { tone: "warn", text: WORDS.replyStopped }
         : a.state === "FAILED" || a.state === "BOUNCED" ? { tone: "warn", text: WORDS.replyFailed }
         : a.state === "SENT" || a.state === "DELIVERED" ? { tone: "ok", text: WORDS.replySent(t.via, a.to, a.cc) }
         : { tone: "ok", text: WORDS.replyQueued(t.via, a.to, a.cc) });
-      setWriting(false); setText("");
+      key.current = ""; target.current = ""; setWriting(false); setText("");
       requestAnimationFrame(() => replyButton.current?.focus());
       await qc.invalidateQueries({ queryKey });
     } catch (err) {
       setError(err instanceof StaffApiError ? err.message : "Could not send. Please try again.");
+      requestAnimationFrame(() => box.current?.focus());   // focus back in the box, not on the page (break m3)
     } finally { setBusy(false); }
   };
   return (
     <div className="flex flex-col gap-2 border-t border-border px-4 py-3" data-email-reply-area>
-      {done ? <p role="status" className={done.tone === "ok" ? "text-sm text-text" : "text-sm text-text-danger"} data-email-reply-done={done.tone}>{done.text}</p> : null}
+      {/* kept mounted, so the words are announced when they arrive (break m6) */}
+      <p role="status" className={done ? (done.tone === "ok" ? "text-sm text-text" : "text-sm text-text-danger") : "sr-only"} data-email-reply-done={done?.tone}>{done?.text ?? ""}</p>
       {writing ? (
         <form onSubmit={(e) => void send(e)} className="flex flex-col gap-2" aria-label={`${WORDS.reply}: ${t.subject ?? "(no subject)"}`} data-email-reply-form>
           <p className="text-xs text-text-muted" data-email-reply-from>{WORDS.replyFrom(t.via)}</p>
           <Field label={WORDS.replyLabel} hint={error ? undefined : WORDS.replyHint} error={error}>
-            <Textarea ref={box} value={text} rows={5} maxLength={100_000} onChange={(e) => { setText(e.target.value); if (error) setError(null); }}
+            <Textarea ref={box} value={text} rows={5} onChange={(e) => { setText(e.target.value); if (error) setError(null); }}
               onKeyDown={(e) => { if (e.key === "Escape" && !busy) { e.preventDefault(); stop(); } }} data-email-reply-text />
           </Field>
           <div className="flex flex-wrap gap-2">

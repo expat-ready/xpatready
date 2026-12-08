@@ -85,6 +85,7 @@ export const WORDS = {
   replyFrom: (via: string) => `From ${via}`,
   replyHint: "Goes to the client on this email, with every other outside address on it on copy.",
   replyEmpty: "Write something to send.",
+  replyTooLong: "This reply is longer than 100,000 characters. Shorten it, then send.",
   colleagueMailbox: "This email came to a colleague's own mailbox.",
   cannotSend: "Your role can't send emails — ask a colleague.",
   // The answer is the outbox's (QUEUED: on its way; the worker sends it). "Sent" is never claimed before the mailbox has sent it.
