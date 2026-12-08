@@ -11,8 +11,11 @@
 //      and relationships carry the case's firm; the census then lists only the two-firm person (never guessed).
 //   R3 the guards: case_cases_firm_fixed is back ENABLE ALWAYS on the seven tables, FORCE is still on, and an empty-to-firm
 //      update outside the repair is still refused.
+//   R5 a party of firm B with a person record of no firm on a firm A case: two firms, left, and the repair still runs
+//      (review round 1 Important 1).
 //   R4 a role that is not superuser and has no BYPASSRLS (owner by membership, as an RDS owner): the census still sees the
-//      rows the walls hide, the repair works for it, and FORCE is back afterwards; the app role cannot call either.
+//      rows the walls hide, the repair works for it on a person with a name answer (breaker r1 M1: the case party index's
+//      triggers are set aside and put back as they were), and FORCE is back afterwards; the app role cannot call either.
 // Releases Visitor visa on the copy when missing (as check_csw2_cases_3b.ts). No model call (US$0). Every value is Sample.
 //   zsh studio/tools/isolated.sh rt_csw3r1 4434 start && tsx studio/tests/check_csw3r1_party_repair.ts 4434 xr_studio_rt_csw3r1
 import { execFileSync, spawnSync } from "node:child_process";
@@ -118,14 +121,46 @@ try {
     asOwner.length > 0 && asOwner.every((l) => l === `${P2}|cases of 2 firms: left`) && forced() === "answer_subject,case_participant,party_profile", { asOwner, forced: forced() });
   const blind = psql(`select count(*) from answer_subject where party_id = '${P2}'`, ROLE);
   ok("CS-W3-r1 R4 fail: the same role reading answer_subject itself (no census) sees no row of the no-firm person: the walls hide it", blind === "0", blind);
+  // Breaker r1 M1: the solo principal carries a current name answer (person.given_names) before it is emptied, so the
+  // repair's firm fill on it would fire the case party index's deferred trigger (case_party_index_firm_of, not xr_studio's).
+  const soloSubject = of(`select p.subject_id from case_participant p where p.case_id = '${solo.id}' and p.role = 'principal'`);
+  const named = err(`begin; set local session_replication_role = replica;
+    insert into client_canonical_answer (id, workspace_id, party_id, subject_id, firm_id, canonical_field_id, canonical_field_key, value_json, status, source_json)
+    select gen_random_uuid(), s.workspace_id, s.party_id, s.id, s.firm_id, f.id, 'person.given_names', '"Sample Given R4"', 'DECLARED', '{"channel":"agent_view","actor":"csw3r1"}'
+      from answer_subject s, (select id from canonical_field where canonical_field_key = 'person.given_names' order by version desc limit 1) f where s.id = '${soloSubject}'
+      and not exists (select 1 from client_canonical_answer a where a.subject_id = s.id and a.canonical_field_key = 'person.given_names' and a.superseded_by_id is null); commit;`);
+  const hasName = of(`select count(*) from client_canonical_answer where subject_id = '${soloSubject}' and canonical_field_key = 'person.given_names' and superseded_by_id is null`);
+  const idxBefore = of(`select string_agg(c.relname || '.' || t.tgname || '=' || t.tgenabled::text, ',' order by t.tgname) from pg_trigger t join pg_class c on c.oid = t.tgrelid where t.tgname like 'case_party_index_%' and c.relname in ('client_canonical_answer', 'party_profile')`);
   const again = empty(of(`select s.party_id from case_participant p join answer_subject s on s.id = p.subject_id where p.case_id = '${solo.id}' and p.role = 'principal'`));
   const fixed = psql(`select count(*) from case_party_firm_census(true) where outcome = 'one firm'`, ROLE);
   const soloFirm = of(`select firm_id from party where id = '${principalOf(solo.id)}'`);
-  ok("CS-W3-r1 R4 pass: as that role the repair gives an emptied solo principal its firm, under platform_firm_first's rule, and FORCE is back",
-    again === "" && fixed === "0" && soloFirm === FB && forced() === "answer_subject,case_participant,party_profile", { again: again.slice(0, 200), fixed, soloFirm, FB });
+  ok("CS-W3-r1 R4 pass: as that role the repair gives an emptied solo principal (with a name answer, breaker r1 M1) its firm, under platform_firm_first's rule, and FORCE is back",
+    named === "" && hasName === "1" && again === "" && fixed === "0" && soloFirm === FB && forced() === "answer_subject,case_participant,party_profile", { named: named.slice(0, 200), hasName, again: again.slice(0, 200), fixed, soloFirm, FB });
+  const idxAfter = of(`select string_agg(c.relname || '.' || t.tgname || '=' || t.tgenabled::text, ',' order by t.tgname) from pg_trigger t join pg_class c on c.oid = t.tgrelid where t.tgname like 'case_party_index_%' and c.relname in ('client_canonical_answer', 'party_profile')`);
+  const nameFirm = of(`select coalesce(string_agg(distinct coalesce(firm_id::text, '-'), ','), 'none') from client_canonical_answer where subject_id = '${soloSubject}'`);
+  ok("CS-W3-r1 R4 fail (breaker r1 M1): the case party index's three triggers are back as they were (enabled), and the name answer took the firm too",
+    idxBefore.split(",").length === 3 && idxAfter === idxBefore && !idxAfter.includes("=D") && nameFirm === FB, { idxBefore, idxAfter, nameFirm });
   const app = [err(`select * from case_party_firm_census()`, "xr_app"), err(`select * from case_party_firm_census(true)`, "xr_app"), err(`select * from case_party_firm_links()`, "xr_app")];
   ok("CS-W3-r1 R4 fail: the app role (xr_app) can call neither the census, the repair nor the links (EXECUTE revoked from PUBLIC)",
     app.every((e) => /permission denied for function case_party_firm_(census|links)/.test(e)), app.map((e) => e.slice(0, 120)));
 } finally { err(`drop owned by ${ROLE}; drop role ${ROLE};`); }
+
+// ---------------------------------------------------------------------------------------------- R5: a party that already has a firm
+// Review round 1 Important 1: the party is the solo practice's (firm B), but a person record of it with no firm sits on
+// the Sample firm's case (firm A). Its firms are B (its own) and A (the case): never "one firm", never given A (the
+// composite key answer_subject -> party would refuse it and stop the whole repair, so the migration too).
+const soloParty = principalOf(solo.id);
+const cross = err(`begin; alter table answer_subject disable trigger user; alter table case_participant disable trigger user; set local session_replication_role = replica;
+  insert into answer_subject (id, workspace_id, party_id, subject_kind, label, firm_id) select gen_random_uuid(), workspace_id, '${soloParty}', 'child', 'Sample Cross R1', null from runtime_case where id = '${one.id}';
+  insert into case_participant (id, workspace_id, case_id, subject_id, role, "order", firm_id) select gen_random_uuid(), k.workspace_id, k.id, s.id, 'child', 19, k.firm_id
+    from runtime_case k, answer_subject s where k.id = '${one.id}' and s.party_id = '${soloParty}' and s.label = 'Sample Cross R1';
+  alter table answer_subject enable trigger user; alter table case_participant enable trigger user; commit;`);
+const crossCensus = lines(soloParty, census());
+const crossRepair = err(`select count(*) from case_party_firm_census(true)`);
+const crossLeft = lines(soloParty, census());
+ok("CS-W3-r1 R5 pass (review r1 Important 1): a person record with no firm, of a party of firm B, on a firm A case is listed as on cases of 2 firms, and the repair runs without error",
+  cross === "" && crossCensus.length > 0 && crossCensus.every((l) => l.endsWith("|cases of 2 firms: left")) && crossRepair === "", { cross: cross.slice(0, 200), crossCensus, crossRepair: crossRepair.slice(0, 300) });
+ok("CS-W3-r1 R5 fail (review r1 Important 1): that person record is left with no firm (never given firm A) and stays on the census",
+  of(`select count(*) from answer_subject where party_id = '${soloParty}' and label = 'Sample Cross R1' and firm_id is null`) === "1" && crossLeft.length > 0, crossLeft);
 
 process.exit(summary() ? 1 : 0);
