@@ -20,9 +20,10 @@ export function useViewFormOn(): boolean {
   return q.data === true;
 }
 
-/** The "View form" toggle on a copy's line: it opens the panel below, so it shows the app's one fold-out arrow (BK-2). */
+/** The "View form" toggle on a copy's line: it opens the panel below, so it shows the app's one fold-out arrow (BK-2).
+ *  Its name starts with the words it shows ("View form, the copy of …"), WCAG 2.5.3 label in name (merge batch #6053, C9.2 axe). */
 export const ViewFormButton = React.forwardRef<HTMLButtonElement, { open: boolean; controls: string; label: string; onToggle: () => void }>(({ open, controls, label, onToggle }, ref) => (
-  <Button ref={ref} size="sm" variant="ghost" aria-expanded={open} aria-controls={controls} aria-label={`${open ? "Close the view of" : "View"} ${label}`} onClick={onToggle} data-view-form-button>
+  <Button ref={ref} size="sm" variant="ghost" aria-expanded={open} aria-controls={controls} aria-label={`${open ? "Close view" : "View form"}, ${label}`} onClick={onToggle} data-view-form-button>
     <FoldArrow open={open} />{open ? "Close view" : "View form"}
   </Button>
 ));

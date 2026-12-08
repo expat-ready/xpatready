@@ -183,9 +183,10 @@ const rowOf = (form: string) => p.locator("li", { has: p.getByRole("heading", { 
 await p.goto(`${BASE}/cases/${c.id}`); await p.locator("#forms-h").waitFor({ timeout: 60_000 }); await rowOf("IMM 5257").waitFor({ timeout: 60_000 }); await settle();
 const press = async (sel: ReturnType<Page["locator"]>) => { await sel.focus(); await p.keyboard.press("Enter"); };
 const axe = async (label: string, include: string) => {
+  // WCAG 2.5.3 label in name is turned on too (off by default in axe; C9.2 and B88 turn it on, merge batch #6053).
   // Legacy mode: axe runs in the page itself and opens no second tab. The frame's own document (the drawn form, which runs
   // no script by design) is not entered; the frame element (its title, its place) is checked with the rest of the panel.
-  const r = await new AxeBuilder({ page: p }).setLegacyMode(true).include(include).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const r = await new AxeBuilder({ page: p }).setLegacyMode(true).include(include).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).options({ rules: { "label-content-name-mismatch": { enabled: true } } }).analyze();
   ok(`axe (WCAG 2.2 A/AA): ${label}`, r.violations.length === 0, r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`));
 };
 const noSideways = async (label: string) => ok(`no sideways scroll: ${label}`, await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
@@ -199,6 +200,10 @@ if (OFF) {
 }
 
 const r5257 = rowOf("IMM 5257"), btn = r5257.locator("[data-view-form-button]").first();
+await btn.waitFor({ timeout: 30_000 }).catch(() => undefined); // "is View form on?" is asked once per page load
+// Merge batch #6053 (C9.2 axe, label in name): the toggle sits on the copy line, outside the panel, so the line is checked too.
+await r5257.evaluate((el) => el.setAttribute("data-b170d1-line", ""));
+await axe("the IMM 5257 copy line with View form, closed, 1440 px", "[data-b170d1-line]");
 ok("pass: the IMM 5257 copy line offers View form beside Download", (await btn.count()) === 1 && (await r5257.getByRole("button", { name: /^Download the copy of/ }).count()) >= 1);
 const t0 = Date.now();
 await press(btn);
@@ -206,6 +211,8 @@ const panel = r5257.locator("[data-form-view]");
 await panel.locator("[data-view-frame]").waitFor({ timeout: 30_000 });
 const firstMs = Date.now() - t0;
 ok("pass: View form opens the panel, its heading takes the focus, and the button says it is open", await p.evaluate(() => document.activeElement?.tagName === "H4") && (await btn.getAttribute("aria-expanded")) === "true");
+await axe("the IMM 5257 copy line, View form open (Close view), 1440 px", "[data-b170d1-line]");
+ok("pass: the toggle's name starts with the words it shows (\"View form, …\" / \"Close view, …\")", /^Close view, /.test((await btn.getAttribute("aria-label")) ?? ""), await btn.getAttribute("aria-label"));
 ok("pass: the panel says Page 1 of 5", (await panel.locator("[data-view-page]").innerText()).trim() === "Page 1 of 5");
 console.log(`NOTE  B170d-1: page 1 drawn and shown in ${firstMs} ms (B170d's aim: under 3 s)`);
 const frameOf = async (): Promise<Frame> => { const h = await panel.locator("[data-view-frame]").elementHandle(); const fr = await h?.contentFrame(); if (!fr) throw new Error("the page frame has no document"); await fr.waitForSelector(".page", { timeout: 20_000 }); return fr; };
