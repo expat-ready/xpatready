@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CP-9 employer portal and staff Portal access: layout</title>
+<!-- Concept boards for row CP9-C (screens/CP-9-employer-portal/concept.md). Self-contained: no fonts or scripts loaded. The builder
+     uses the app's own components (the portal's PortalFrame and PageHeading; staff: Panel, Dialog, Pill, Table, Notice, Skeleton, Tip).
+     Every company, person, occupation, place and count is Sample. No immigration value is shown (none is needed: the step names
+     are AG-17-14's, the counts are the file's own). Read-only employer portal in Release 1 (founder question 1, as recommended). -->
+<style>
+:root{--blue:#0862C5;--ink:#1d2433;--muted:#5b6475;--line:#d9dee7;--raised:#f6f8fb;--bg:#fff;--red:#b42318;--red-bg:#fdecea;--green:#1b7a3d;--green-bg:#e8f5ec;--orange:#b4540a;--orange-bg:#fff3e6}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 Inter,system-ui,sans-serif;color:var(--ink);background:#eef1f5}
+h1{font-size:28px;margin:0 0 8px}h2{font-size:20px;margin:0 0 8px}h3{font-size:16px;margin:12px 0 6px}.s{font-size:14px;color:var(--muted)}
+.note{max-width:1440px;margin:24px auto 8px;padding:0 16px;font-size:13px;color:var(--muted)}
+.frame{max-width:1440px;margin:0 auto 40px;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.brand{height:6px;background:#2b6e5a}.ph{display:flex;justify-content:space-between;align-items:center;padding:12px 24px;border-bottom:1px solid var(--line)}
+.ph b{font-size:18px}.col{max-width:640px;margin:24px auto;padding:0 16px}
+.foot{border-top:1px solid var(--line);padding:12px 24px;font-size:14px;color:var(--muted);text-align:center}
+.card{display:block;border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:10px 0;background:var(--raised);color:inherit;text-decoration:none}
+.card .t{color:var(--blue);font-weight:600;text-decoration:underline}
+.pill{display:inline-block;border-radius:999px;padding:1px 10px;font-size:14px;border:1px solid var(--line);background:#fff}
+.ok{background:var(--green-bg);color:var(--green);border-color:#b6dec3}.need{background:var(--orange-bg);color:var(--orange);border-color:#f0c9a3}.wait{background:#f0f1f4}
+.danger{background:var(--red-bg);color:var(--red);border-color:#f3b8b2}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:8px 0}dt{color:var(--muted)}dd{margin:0}
+.box{border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:14px 0}
+.counts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.counts div{border:1px solid var(--line);border-radius:8px;padding:10px;text-align:center}.counts b{display:block;font-size:24px}
+ul.items{list-style:none;padding:0;margin:0}ul.items li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.btn{display:inline-block;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 14px;font:inherit;font-size:14px;color:var(--ink)}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}.btn.dangerb{color:var(--red);border-color:#f3b8b2}.lnk{color:var(--blue);text-decoration:underline}
+.staff{display:grid;grid-template-columns:220px 1fr;min-height:560px}.nav{border-right:1px solid var(--line);padding:16px;font-size:14px;color:var(--muted)}
+.main{padding:20px 24px;max-width:1000px}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);font-size:14px;vertical-align:top}th{font-size:13px;color:var(--muted)}
+.drawer{width:520px;border-left:1px solid var(--line);padding:16px;background:#fff}.split{display:flex}.split>.main{flex:1}
+.f{margin:10px 0}.f label{display:block;font-size:14px;font-weight:600}.in{border:1px solid var(--line);border-radius:6px;padding:8px;min-height:38px;font-size:14px}
+.err .in{border-color:var(--red)}.err .msg{color:var(--red);font-size:14px}
+.sw{display:inline-flex;align-items:center;gap:8px}.sw i{display:inline-block;width:36px;height:20px;border-radius:10px;background:var(--blue);position:relative}.sw i:after{content:"";position:absolute;right:2px;top:2px;width:16px;height:16px;border-radius:8px;background:#fff}
+.sw.off i{background:#c5cbd6}.sw.off i:after{left:2px;right:auto}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px}
+</style>
+</head>
+<body>
+
+<p class="note"><b>Board 1 · Employer portal · the company's roster (1440 px; one column, 640 px, as every portal page).</b> Route <code>/portal/:firmKey/employer</code>. Reached from Home: a person who holds only a seat goes straight here (replace); a person who is also an individual client sees their own cases on Home and a card "Your company's LMIA files (2)" linking here. One <code>h1</code>. Each card is one link (44 px+). Open files first, then "Closed files". Card: occupation · location, file number, "Step: …" (AG-17-14's names), status text badge, and either "3 items still needed" (switch on) or "Your firm is handling this file" (switch off), or after the decision the counts line. Nothing else (BR-3).</p>
+<div class="frame"><div class="brand"></div><div class="ph"><b>Maple Route Immigration</b><span class="s">Signed in as Contact A · <span class="lnk">Sign out</span></span></div>
+<div class="col">
+<h1>Harbour Care Homes Ltd: LMIA files</h1>
+<p class="s">The LMIA files Maple Route Immigration handles for your company. This page is for reading; your case officer does the work on the file.</p>
+<a class="card"><span class="t">Personal support worker · Halifax, NS</span> <span class="pill wait">Open</span><br><span class="s">L-0039 · Step: Employer documents</span><br><span class="pill need">3 items still needed</span></a>
+<a class="card"><span class="t">Cook · Dartmouth, NS</span> <span class="pill ok">Decided</span><br><span class="s">L-0031 · Step: Workers &amp; permits</span><br><span>Positions: 4 requested · 3 approved · 1 not approved</span></a>
+<a class="card"><span class="t">Housekeeping supervisor · Truro, NS</span> <span class="pill wait">Open</span><br><span class="s">L-0044 · Step: Submitted</span><br><span class="s">Your firm is handling this file.</span></a>
+<h3>Closed files</h3>
+<a class="card"><span class="t">Dietary aide · Halifax, NS</span> <span class="pill wait">Withdrawn</span><br><span class="s">L-0012 · Closed 3 Sep 2026</span></a>
+</div><div class="foot">Questions? Contact Maple Route Immigration.</div></div>
+
+<p class="note"><b>Board 2 · Employer portal · one file, before the decision, the portal switch on (BR-4, BR-5).</b> Route <code>/portal/:firmKey/employer/files/:caseId</code>. Back link, heading (occupation · location), facts (company, file number, step, opened), "Still needed from your company": the employer's open items grouped by step (only steps with an employer item), each its name and due date when it has one; then "Received": items staff completed on the company's behalf say "Received by your case officer on 2 Dec 2026" (AG17-D40), items the company sent through other channels the same. No upload, no button, no form (read-only, founder question 1): the line under the heading says how to send them. Position counts: "Shown once ESDC decides." (AG-17-90).</p>
+<div class="frame"><div class="brand"></div><div class="ph"><b>Maple Route Immigration</b><span class="s">Signed in as Contact A · <span class="lnk">Sign out</span></span></div>
+<div class="col">
+<span class="lnk">← Your company's LMIA files</span>
+<h1>Personal support worker · Halifax, NS</h1>
+<dl><dt>Company</dt><dd>Harbour Care Homes Ltd</dd><dt>File number</dt><dd>L-0039</dd><dt>Step</dt><dd>Employer documents</dd><dt>Opened</dt><dd>14 Nov 2026</dd></dl>
+<div class="box"><h2>Still needed from your company</h2>
+<p class="s">Send these to your case officer by email or at your next meeting. They add them to the file, and this list updates.</p>
+<h3>Employer onboarding</h3><ul class="items"><li><span>Signed service agreement</span><span class="s">Due 12 Dec 2026</span></li></ul>
+<h3>Employer documents</h3><ul class="items"><li><span>Business licence</span><span class="s">Due 15 Dec 2026</span></li><li><span>Last two years' payroll summary</span><span class="s">No due date</span></li></ul>
+</div>
+<div class="box"><h2>Received</h2><ul class="items"><li><span>Company details form</span><span class="pill ok">Received by your case officer on 2 Dec 2026</span></li><li><span>Business number confirmation</span><span class="pill ok">Received by your case officer on 28 Nov 2026</span></li></ul></div>
+<div class="box"><h2>Positions</h2><p>Position counts are shown once ESDC decides.</p></div>
+</div><div class="foot">Questions? Contact Maple Route Immigration.</div></div>
+
+<p class="note"><b>Board 3 · Employer portal · one file, after the decision, the portal switch off (BR-4, BR-6).</b> Counts only: requested, approved, not approved, and the decision day. No position rows, no worker names, no permit status, no milestones, no candidates, no change requests (CP1-D10, CP1-D7, AG17-D49). With the switch off there is no items section; one line says the firm handles the items. A refused file: "4 requested · 0 approved · 4 not approved". A withdrawn file before a decision: no counts, "This file was withdrawn on <day>."</p>
+<div class="frame"><div class="brand"></div><div class="ph"><b>Maple Route Immigration</b><span class="s">Signed in as Contact A · <span class="lnk">Sign out</span></span></div>
+<div class="col">
+<span class="lnk">← Your company's LMIA files</span>
+<h1>Cook · Dartmouth, NS</h1>
+<dl><dt>Company</dt><dd>Harbour Care Homes Ltd</dd><dt>File number</dt><dd>L-0031</dd><dt>Step</dt><dd>Workers &amp; permits</dd><dt>Decided</dt><dd>20 Nov 2026</dd></dl>
+<div class="box"><h2>Positions</h2><div class="counts"><div><b>4</b>requested</div><div><b>3</b>approved</div><div><b>1</b>not approved</div></div>
+<p class="s">Your case officer keeps you informed about the workers for these positions.</p></div>
+<div class="box"><h2>Items</h2><p class="s">Your firm is handling the items for this file. Contact your case officer if you have a question.</p></div>
+</div><div class="foot">Questions? Contact Maple Route Immigration.</div></div>
+
+<p class="note"><b>Board 4 · Employer portal · states (BR-7, BR-8; the portal's own state pages reused).</b> Loading: skeletons, never "No files" before data. Empty roster. Read failed: "We couldn't load this. Try again." + Try again. A file not on the roster, another company's, another firm's, a worker's case id, an unknown id or "abc": one page "We can't find that file", built from no part of the address. Seat paused: "Your access to Harbour Care Homes Ltd's files is paused. Contact Maple Route Immigration." Seat or company revoked: a seat-only person is signed out ("Please sign in again."), and signing in again shows "Your access to Harbour Care Homes Ltd's files has ended."; a person who is also a client sees that page in place on the employer pages and keeps their own cases (BR-7, Q2). Switch on with nothing owed, and two companies, drawn below. Long names wrap.</p>
+<div class="frame"><div class="grid2">
+<div class="box"><h2>Empty</h2><h1 style="font-size:22px">Harbour Care Homes Ltd: LMIA files</h1><p>Maple Route Immigration hasn't shared an LMIA file with you yet. When they do, it shows here with its step.</p></div>
+<div class="box"><h2>Not found</h2><h1 style="font-size:22px">We can't find that file</h1><p>Check the link, or go to your company's LMIA files.</p><span class="lnk">Go to your company's LMIA files</span></div>
+<div class="box"><h2>Paused</h2><h1 style="font-size:22px">Your access is paused</h1><p>Your access to Harbour Care Homes Ltd's files is paused. Contact Maple Route Immigration.</p></div>
+<div class="box"><h2>Ended</h2><h1 style="font-size:22px">Your access has ended</h1><p>Your access to Harbour Care Homes Ltd's files has ended. Contact Maple Route Immigration if you think this is a mistake.</p></div>
+<div class="box"><h2>Switch on, nothing owed</h2><h3>Still needed from your company</h3><p>Nothing is needed from your company right now.</p><p class="s">Before employer items exist on the file (CS-98s3a), the card reads "Your firm is handling this file." and no items section is drawn.</p></div>
+<div class="box"><h2>Two companies</h2><h1 style="font-size:22px">Your companies' LMIA files</h1><h3>Harbour Care Homes Ltd</h3><p class="s">(its cards)</p><h3>Prairie Grain Co-op</h3><p class="s">(its cards)</p></div>
+<div class="box"><h2>Read failed</h2><p>We couldn't load this. Try again.</p><span class="btn">Try again</span></div>
+<div class="box"><h2>Home, person with own cases and a seat</h2><h1 style="font-size:22px">Welcome, Contact A</h1><h3>Your cases</h3><p class="s">(own cases as today)</p><a class="card"><span class="t">Your company's LMIA files</span><br><span class="s">Harbour Care Homes Ltd · 3 open files</span></a></div>
+</div></div>
+
+<p class="note"><b>Board 5 · Staff · company client page <code>/clients/:id</code>, section "Portal access" (BR-9..BR-12).</b> Drawn for a company client only (an individual keeps PF-4ps's panel), under Contacts, needs <code>agent/portal:list</code>. Three parts, one heading each: "Who has access" (one row per seat: contact, Primary or Additional, status text pill, sees, last sign-in, the state's actions), "Files on the company's portal" (each LMIA file of this company with its step and an "On the portal" switch, and whether its items show), and "Revoke the company's access" (danger, at the end). One primary button in the panel: the state's main step (here "Add a seat"; with no seat yet "Invite the primary contact"). The additional-seats extra off: the hint is visible; pressing Add a seat shows the server's words in place.</p>
+<div class="frame"><div class="split"><div class="nav">Clients<br>Cases<br>LMIA files</div><div class="main">
+<h1 style="font-size:24px">Harbour Care Homes Ltd</h1><p class="s">C-0108 · Company · File owner: Case officer A</p>
+<div class="box"><h2>Contacts</h2><p class="s">Contact A <span class="pill">Primary contact</span> · Contact B <span class="pill">Contact</span> · Contact C <span class="pill">Billing</span></p></div>
+<div class="box"><h2>Portal access</h2>
+<p class="s">The company's contacts see the files you put on the portal: each file's step, what is still needed and, after the decision, the position counts. Never workers or candidates.</p>
+<h3>Who has access</h3>
+<table><tr><th>Contact</th><th>Seat</th><th>Status</th><th>Sees</th><th>Last sign-in</th><th></th></tr>
+<tr><td>Contact A</td><td>Primary</td><td><span class="pill ok">Active</span></td><td>All files on the portal</td><td>6 Dec 2026, 10:14</td><td><span class="btn">Suspend</span> <span class="btn">End sessions</span> <span class="btn dangerb">Revoke</span></td></tr>
+<tr><td>Contact B</td><td>Additional</td><td><span class="pill wait">Invited, waiting</span></td><td>L-0039 only</td><td>never</td><td><span class="btn">Resend</span> <span class="btn">Change what they see</span> <span class="btn dangerb">Revoke</span></td></tr>
+</table>
+<p><span class="btn primary">Add a seat</span> <span class="s">Additional seats are a plan extra. Your firm's owner switches it on in Settings.</span></p>
+<h3>Files on the company's portal</h3>
+<table><tr><th>LMIA file</th><th>Step</th><th>On the portal</th><th>Items</th></tr>
+<tr><td><span class="lnk">L-0039</span> Personal support worker</td><td>Employer documents</td><td><span class="sw"><i></i>On</span></td><td>Shown (set on the file)</td></tr>
+<tr><td><span class="lnk">L-0031</span> Cook</td><td>Workers &amp; permits</td><td><span class="sw"><i></i>On</span></td><td>Not shown</td></tr>
+<tr><td><span class="lnk">L-0047</span> Cook</td><td>Set-up</td><td><span class="sw off"><i></i>Off</span></td><td>Not shown</td></tr></table>
+<h3>Revoke the company's access</h3><p class="s">Ends every seat at once. The files stay; you can invite again later.</p><span class="btn dangerb">Revoke the company's access</span>
+</div></div></div></div>
+
+<p class="note"><b>Board 6 · Staff · the drawers and dialogs (Side panel 520 px; Cancel left, primary right; the server's words on refusal).</b> Add a seat: a contact of this company (only contacts with no live seat and an email; none → "Add a contact on the prospect page first"), what they see (all files on the portal, or chosen files). Revoke the company: a dialog naming the company and the number of seats. Left: the extra-off refusal shown in place, the typed choice kept.</p>
+<div class="frame"><div class="split"><div class="main">
+<div class="box danger"><b>Additional seats are switched off for your firm.</b> Ask your firm's owner to switch on "Additional company seats" in Settings. <span class="s">(the server's 403 words, shown in the drawer)</span></div>
+<div class="box"><h2>Revoke Harbour Care Homes Ltd's portal access?</h2><p>All 2 seats end now. People with only this access are signed out; anyone who is also your client keeps their own cases. The files and the record stay. You can invite the primary contact again later.</p><div class="f"><label>Reason (optional)</label><div class="in"></div></div><span class="btn">Cancel</span> <span class="btn primary" style="background:var(--red);border-color:var(--red)">Revoke access</span></div>
+</div><div class="drawer"><h2>Add a seat</h2>
+<div class="f"><label>Contact</label><div class="in">Contact C (billing@sample.example)</div></div>
+<div class="f"><label>What they see</label><div class="in">◉ All files on the company's portal<br>○ Only these files: ☐ L-0039 ☐ L-0031</div></div>
+<p class="s">They get an email to set up their portal. The link works for 7 days.</p>
+<div style="display:flex;justify-content:space-between"><span class="btn">Cancel</span><span class="btn primary">Send the invitation</span></div></div></div></div>
+
+<p class="note"><b>Board 7 · Staff · the portal switch on the LMIA file header (CS-98s2's file page; BR-13).</b> One line under the header facts: "Employer items: in the portal" or "Employer items: firm only", and a switch labelled "Show the employer's items in the portal". When the file is not on the company's portal the line says so, with a link to the company's Portal access panel. Turning it on never sends anything; the employer sees the items on their next visit. Staff still complete every item themselves (AG-17-21). Without <code>agent/portal:manage</code> the line shows and the switch does not.</p>
+<div class="frame"><div class="split"><div class="nav">LMIA files</div><div class="main">
+<h1 style="font-size:24px">Harbour Care Homes Ltd · Personal support worker</h1><p class="s">LMIA file L-0039 · Halifax, NS · 4 positions requested · Owner: Case officer A · Current step: Employer documents</p>
+<p><span class="pill ok">Employer items: in the portal</span> <span class="sw"><i></i>Show the employer's items in the portal</span> <span class="btn" style="float:right">Withdraw the file</span></p>
+<hr style="border:0;border-top:1px solid var(--line)">
+<p class="s">Variant, file not on the company's portal:</p>
+<p><span class="pill wait">Employer items: firm only</span> <span class="sw off"><i></i>Show the employer's items in the portal</span><br><span class="s">This file is not on Harbour Care Homes Ltd's portal yet, so the company can't see it. <span class="lnk">Open Portal access</span></span></p>
+<p class="s">Variant, switch on but the file not on the portal:</p>
+<p><span class="pill need">Employer items: on, but the file is not on the portal</span> <span class="sw"><i></i>Show the employer's items in the portal</span><br><span class="s">This file is not on Harbour Care Homes Ltd's portal yet, so the company can't see it. <span class="lnk">Open Portal access</span></span></p>
+</div></div></div>
+
+<p class="note"><b>Board 8 · What the employer never sees (BR-3; one strict schema; the test parses every answer with it).</b></p>
+<div class="frame"><div class="grid2">
+<div class="box"><h2>Shown</h2><ul><li>company name; occupation; work location; file number</li><li>step (AG-17-14's names); open, decided, withdrawn or closed; opened, decided or closed day</li><li>with the switch on: the employer's own items by step, open or received, due day</li><li>after the decision: requested, approved, not approved (numbers only)</li></ul></div>
+<div class="box"><h2>Never</h2><ul><li>worker names, worker cases, milestones, permit status, consent</li><li>position rows (wages, which position was refused)</li><li>recruitment candidates: no list, no count, no notes</li><li>change requests (after-approval), filing summary, inspection pack</li><li>staff notes, warnings, passes, the stream's reasons, other companies' files</li></ul></div>
+</div></div>
+</body>
+</html>

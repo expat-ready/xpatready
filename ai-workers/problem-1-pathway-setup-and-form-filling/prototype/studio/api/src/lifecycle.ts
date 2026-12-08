@@ -32,6 +32,7 @@ import { newestEdition } from "../../engine/programs.ts";
 import { acceptsOf, allowedChannels, lineOf, notAcceptedWords, notNeededWords, type AcceptRecord } from "../../engine/channels.ts";
 import { buildSnapshot } from "../../engine/snapshot.ts";
 import type { Channel } from "../../contracts/forms.ts";
+import { casesPerCombination } from "./where-used.ts";
 
 // S4 (m2): "library_form" is a Shared library › Forms entry, keyed by its form number (api/src/form-library.ts formUses).
 export const LIFECYCLE_KINDS = ["structure_node", "combination", "library_form"] as const;
@@ -173,7 +174,10 @@ export class Lifecycle {
     if (!node) throw problem(404, "Not found", "That name is not in the Structure (it may have been removed or reset).");
     const below = (k: string): ProgramDef[] => g.kids(k).flatMap((c) => [c, ...below(c.programNodeKey)]);
     const subtree = [node, ...below(key)];
-    const combos = await this.db.combination.findMany({ where: { workspaceId, programDefId: { in: subtree.map((n) => n.id) } }, select: { id: true, label: true, programDefId: true, retiredAt: true, releases: { select: { version: true }, orderBy: { version: "desc" }, take: 1 }, _count: { select: { cases: true } } } });
+    const combos = await this.db.combination.findMany({ where: { workspaceId, programDefId: { in: subtree.map((n) => n.id) } }, select: { id: true, label: true, programDefId: true, retiredAt: true, releases: { select: { version: true }, orderBy: { version: "desc" }, take: 1 } } });
+    // CS-W4 part 3b: the cases are behind the firms' walls (a configuration person has no firm): counted by the database's
+    // narrow config_case_counts(), never by a _count of Combination.cases (it would read 0).
+    const casesOn = await casesPerCombination(this.db, combos.map((c) => c.id), false);
     // The decision is nodeCan's (shared with the row); this list says, line by line, what is under it and what uses it.
     const f = await this.facts(workspaceId, g, key);
     const { withCombination, ...can } = nodeCan(f);
@@ -186,7 +190,8 @@ export class Lifecycle {
       const mine = c.id === withCombination;
       uses.push({ kind: "combination", label: trail, href: `/c/${c.id}`, blocks: !c.retiredAt && !mine, why: c.retiredAt ? "Combination, retired" : mine ? `Its combination: ${node.retiredAt ? "restored" : "retired"} with it` : c.releases.length ? "Combination released to firms: retire it first" : "Combination with a setup draft: it can't be deleted" });
       if (c.releases.length) uses.push({ kind: "release", label: `${trail} · Release ${c.releases[0].version}`, href: `/c/${c.id}`, blocks: false, why: "Kept by earlier releases (never changed)" });
-      if (c._count.cases) uses.push({ kind: "case", label: `${trail} · ${c._count.cases} case${c._count.cases === 1 ? "" : "s"}`, href: null, blocks: false, why: "Open cases keep their release" });
+      const nCases = casesOn.get(c.id) ?? 0;
+      if (nCases) uses.push({ kind: "case", label: `${trail} · ${nCases} case${nCases === 1 ? "" : "s"}`, href: null, blocks: false, why: "Open cases keep their release" });
     }
     const p = await this.pending(workspaceId, "structure_node", key);
     if (p) uses.push({ kind: "draft_change", label: `${p.action[0]}${p.action.slice(1).toLowerCase()} waiting (${p.status.toLowerCase()})`, href: `/review/change/${p.id}`, blocks: true, why: "A change to it is already open: approve, return or withdraw it first" });
@@ -198,18 +203,21 @@ export class Lifecycle {
    *  can be retired; the release that carries the retire stops new cases, open cases keep their pin. */
   async combinationUses(id: string): Promise<UsesView> {
     const workspaceId = await this.ws.id();
-    const c = await this.db.combination.findFirst({ where: { id, workspaceId }, include: { program: true, releases: { select: { version: true }, orderBy: { version: "desc" } }, _count: { select: { cases: true } } } });
+    const c = await this.db.combination.findFirst({ where: { id, workspaceId }, include: { program: true, releases: { select: { version: true }, orderBy: { version: "desc" } } } });
     if (!c) throw problem(404, "Not found", "That combination does not exist (it may have been removed or reset).");
     const g = await graph(this.db, workspaceId);
     const trail = trailOf(g, c.program.programNodeKey);
+    // CS-W4 part 3b: every firm's cases on it, through config_case_counts() (a _count behind the walls reads 0 and would
+    // offer Delete on a combination with cases).
+    const nCases = (await casesPerCombination(this.db, [c.id], false)).get(c.id) ?? 0;
     const uses: Use[] = [];
     if (c.releases.length) uses.push({ kind: "release", label: `Release ${c.releases.map((r) => r.version).join(", ")}`, href: `/c/${c.id}`, blocks: false, why: "Kept by earlier releases (never changed)" });
-    if (c._count.cases) uses.push({ kind: "case", label: `${c._count.cases} case${c._count.cases === 1 ? "" : "s"}`, href: null, blocks: false, why: "Open cases keep their release" });
+    if (nCases) uses.push({ kind: "case", label: `${nCases} case${nCases === 1 ? "" : "s"}`, href: null, blocks: false, why: "Open cases keep their release" });
     const p = await this.pending(workspaceId, "combination", id);
     if (p) uses.push({ kind: "draft_change", label: `${p.action[0]}${p.action.slice(1).toLowerCase()} waiting (${p.status.toLowerCase()})`, href: `/review/change/${p.id}`, blocks: true, why: "A change to it is already open: approve, return or withdraw it first" });
     const released = c.releases.length > 0;
     const can = {
-      delete: p ? WHY.waiting : released ? WHY.released : c._count.cases ? WHY.hasCases : c.retiredAt ? WHY.retiredNoDelete : null,
+      delete: p ? WHY.waiting : released ? WHY.released : nCases ? WHY.hasCases : c.retiredAt ? WHY.retiredNoDelete : null,
       retire: p ? WHY.waiting : c.retiredAt ? WHY.alreadyRetired : !released ? WHY.neverReleased : null,
       restore: p ? WHY.waiting : !c.retiredAt ? WHY.notRetired : c.program.retiredAt ? `"${c.program.label}" is retired: restore it on the Structure first.` : null,
     };

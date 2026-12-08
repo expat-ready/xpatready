@@ -69,9 +69,18 @@ Lead 50 allowed round 3 and kept questions 1 to 4 as recommended (https://github
 * Merge batch #5777 (run 47816092502) shard 17 failed `tests/runtime/check_runtime_r1c.cjs`: "axe: case-view-section-check … target-size (1)". **A real failure, not a flake:** alone on 8650012 it failed the same way (139/141). The cause: the Agent view's sticky sections list (`questionnaire.tsx`, `sticky top-4`) scrolled under IR-6's sticky "On this page" index, which covered part of one link (220 × 18 px). Fix c31ffe7: the list sticks at `var(--case-jump, 1rem)`, below the index on the case page and 1rem elsewhere as before. `check_runtime_r1c.cjs` alone with the fix: **141/141 (exit 0)**. (The first run's speed-budget line failed at machine load 1.6; it passes in CI and in the second run.)
 * Round 5 (a fresh reviewer, diff only) on c31ffe7: **Approve**, 0 Important. Commits after c31ffe7 are records only.
 
-Fresh reviewer: Approve c31ffe7e179b6743a1b94f138e41afa20bb1519b
+* Merge batch #5829 (run 47862339977) failed three suites, read one by one:
+  * shard 7 `check_k13_names_browser.cjs`: **this PR.** The Overview's line said "Questionnaire: …", which K13 counts as an old name. Fixed in f700cfb: "Client questionnaire: …". `check_k13_names_browser.cjs` alone on f700cfb: 125/125; `check_ir6_case_overview_browser.ts` 46/46.
+  * shard 16 `check_c64_storage_api.ts` (C6.4 "a configuration person cannot request (403)"): **not this PR.** It is an API permission check, and IR-6 changes no API. Alone on this PR's head: 48/48.
+  * shard 12 `check_csd6_reads_browser.ts` (a menu item outside the viewport; W3 on the 1st try, W1 on the 2nd): **not reproduced on this PR's head.** Alone: 19/19, and 19/19 again with the browser CPU slowed 4×; the row does not move after load. On the new head's CI it passes 19/19 (pr-suites run 47888181323).
+* Full run on 1694ca5 (f700cfb, then records only): `ci` run 47888181387 green; pr-suites run 47888181323 green: 124 suites selected for the changed module, 124 PASS, 0 FAIL.
+* Round 6 (a fresh reviewer, diff only) on f700cfb: **Approve**, 0 Important. Commits after f700cfb are records only.
 
-Reviewer: Approve c31ffe7e179b6743a1b94f138e41afa20bb1519b
+Batch failures covered: run 47862339977: check_k13_names_browser.cjs (fixed, f700cfb), check_c64_storage_api.ts (not this PR, 48/48 alone), check_csd6_reads_browser.ts (not reproduced, 19/19 alone and in pr-suites run 47888181323)
+
+Fresh reviewer: Approve f700cfbced86bc01a310b070951fe2cecb8349bd
+
+Reviewer: Approve f700cfbced86bc01a310b070951fe2cecb8349bd
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

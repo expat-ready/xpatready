@@ -128,11 +128,15 @@ export class AuditEventAdapter implements AuditPort<Tx> {
 /** R1.8 (QA-595): a case's own platform firm, read in the caller's transaction: runtime_case.firm_id, else its firm key's
  *  platform firm through CS-W1's one narrow lookup (it reads past PF-12's wall and returns only the id). A case id with no
  *  case is refused: a line about a case nobody can find never takes a firm by guess. A case whose firm key has no platform
- *  firm yet (a Sample firm before its seed) gives undefined: the request's or job's firm applies, as before. */
+ *  firm yet (a Sample firm before its seed) gives undefined: the request's or job's firm applies, as before.
+ *  CS-W4 part 3b (QA-897): runtime_case is walled, so the case is read through CS-W3's narrow case_lookup.case_firm_of_case
+ *  (it reads past the walls and returns only the firm id), never directly: a line written with no firm set, or in another
+ *  firm's scope, still finds its case's firm, as before the wall. runtime_case.firm_id is NOT NULL, so a NULL answer means
+ *  no such case. */
 async function caseFirmOf(tx: Tx, caseId: string): Promise<string | undefined> {
-  const rows = await tx.$queryRaw<{ firm: string | null }[]>`select coalesce(c.firm_id, case_lookup.case_firm_id_of_key(c.firm_key))::text as firm from runtime_case c where c.id = ${caseId}::uuid`;
-  if (!rows.length) throw new AuditRefused(`audit line refused: the line names case ${caseId}, which does not exist`);
-  return rows[0].firm?.toLowerCase() ?? undefined;
+  const rows = await tx.$queryRaw<{ firm: string | null }[]>`select case_lookup.case_firm_of_case(${caseId}::uuid)::text as firm`;
+  if (!rows[0]?.firm) throw new AuditRefused(`audit line refused: the line names case ${caseId}, which does not exist`);
+  return rows[0].firm.toLowerCase();
 }
 
 /** The one instance modules use (`auditEvent.record(tx, …)`). */

@@ -140,6 +140,9 @@ model PlatformFirm {
   platCustomValues PlatCustomValue[]
   platSavedViews   PlatSavedView[]
 
+  // back-relation slot: whatsapp (FO-11)
+  foWhatsAppAccount FoWhatsAppAccount? // front-office-whatsapp.prisma (FO-11 part (b))
+
   // back-relation slot: automation (PF-20, R1.36)
   autoRecipes AutoRecipe[] // platform-automation.prisma
 

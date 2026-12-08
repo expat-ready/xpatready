@@ -1,0 +1,11 @@
+{
+  "data": [
+    { "name": "news_update", "language": "fr_CA", "status": "REJECTED", "category": "MARKETING", "id": "300000000000003",
+      "components": [ { "type": "BODY", "text": "Nouvelles (Sample)." } ] },
+    { "name": "welcome_named", "language": "en", "status": "APPROVED", "category": "UTILITY", "id": "300000000000005", "parameter_format": "NAMED",
+      "components": [ { "type": "BODY", "text": "Hello {{first_name}}, your file {{file_number}} is open, {{first_name}} (Sample)." } ] },
+    { "name": "intake_followup", "language": "en_US", "status": "LIMIT_EXCEEDED", "category": "UTILITY", "id": "300000000000004",
+      "components": [ { "type": "BODY", "text": "Hello {{1}} (Sample)." } ] }
+  ],
+  "paging": { "cursors": { "before": "QVFIUjAy", "after": "QVFIUjAy" } }
+}

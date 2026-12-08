@@ -15,6 +15,7 @@ export type SealedStore = { table: string; column: string; id: string; row: stri
 export const STORES: readonly SealedStore[] = Object.freeze([
   { table: "msg_mailbox", column: "credential", id: "id", row: "PF-19m" },
   { table: "fo_calendar_connection", column: "token_credential", id: "id", row: "FO-3s1" },
+  { table: "fo_whatsapp_account", column: "credential", id: "id", row: "FO-11" },
 ]);
 
 /** Secret-shaped settings the code reads outside the loader (config/settings.ts) and not injected by service.ts, each with

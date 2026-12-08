@@ -117,31 +117,35 @@ function parse(body: Record<string, unknown>) {
   return { method, methodDetail, documentType, issuingCountry, documentExpiry, documentNumberLast4, details: details as (typeof DETAILS)[number][] };
 }
 
+/** The person, if the reader may see them (firm, then the leads' own-versus-all rule); 404 otherwise. Shared by FO-11's
+ *  WhatsApp contact routes (one rule for who sees a person). */
+export async function seenPerson(db: PrismaClient, ctx: StaffContext, personId: string): Promise<{ id: string }> {
+  if (typeof personId !== "string" || !UUID.test(personId)) return notFound();
+  const p = await db.foPerson.findFirst({ where: firmScope(ctx.firmId, { id: personId.toLowerCase() }), select: { id: true } });
+  if (!p) return notFound();
+  const vis = await visibilityOf(db, ctx);
+  if (vis.seesAll) return p;
+  const active = new Set((await db.platformStaff.findMany({ where: firmScope(ctx.firmId, { status: "ACTIVE" as const }), select: { id: true } })).map((s) => s.id));
+  const leads = await db.foLead.findMany({ where: firmScope(ctx.firmId, { personId: p.id }), select: { ownerStaffId: true } });
+  if (leads.some((l) => sees(vis, ctx, l.ownerStaffId && active.has(l.ownerStaffId) ? l.ownerStaffId : null))) return p;
+  const own = await db.foProspect.count({ where: firmScope(ctx.firmId, { ownerStaffId: ctx.staffId, OR: [{ subjectPersonId: p.id }, { primaryContactPersonId: p.id }] }) });
+  if (own) return p;
+  // A current contact of a company whose prospect the reader owns, and a retainer's signer the reader sends (its
+  // representative, or the prospect's owner): Send warns about them, so the same person can record the check (break B-3).
+  const mine = (await db.foProspect.findMany({ where: firmScope(ctx.firmId, { ownerStaffId: ctx.staffId, subjectCompanyId: { not: null } }), select: { subjectCompanyId: true } })).map((x) => x.subjectCompanyId!);
+  if (mine.length && (await db.foCompanyContact.count({ where: firmScope(ctx.firmId, { personId: p.id, validTo: null, companyId: { in: mine } }) }))) return p;
+  const signs = await db.foRetainer.findMany({ where: firmScope(ctx.firmId, { signerPersonId: p.id }), select: { representativeStaffId: true, prospectId: true } });
+  if (signs.some((r) => r.representativeStaffId === ctx.staffId)) return p;
+  const pids = signs.map((r) => r.prospectId).filter((x): x is string => !!x);
+  if (pids.length && (await db.foProspect.count({ where: firmScope(ctx.firmId, { id: { in: pids }, ownerStaffId: ctx.staffId }) }))) return p;
+  return notFound();
+}
+
 export class IdentityChecks {
   constructor(private readonly db: PrismaClient, private readonly files: FilesPort, private readonly clock: Clock, private readonly audit: AuditPort<Tx> = auditEvent) {}
 
   /** The person, if the reader may see them (firm, then the leads' own-versus-all rule); 404 otherwise. */
-  async person(ctx: StaffContext, personId: string) {
-    if (typeof personId !== "string" || !UUID.test(personId)) return notFound();
-    const p = await this.db.foPerson.findFirst({ where: firmScope(ctx.firmId, { id: personId.toLowerCase() }), select: { id: true } });
-    if (!p) return notFound();
-    const vis = await visibilityOf(this.db, ctx);
-    if (vis.seesAll) return p;
-    const active = new Set((await this.db.platformStaff.findMany({ where: firmScope(ctx.firmId, { status: "ACTIVE" as const }), select: { id: true } })).map((s) => s.id));
-    const leads = await this.db.foLead.findMany({ where: firmScope(ctx.firmId, { personId: p.id }), select: { ownerStaffId: true } });
-    if (leads.some((l) => sees(vis, ctx, l.ownerStaffId && active.has(l.ownerStaffId) ? l.ownerStaffId : null))) return p;
-    const own = await this.db.foProspect.count({ where: firmScope(ctx.firmId, { ownerStaffId: ctx.staffId, OR: [{ subjectPersonId: p.id }, { primaryContactPersonId: p.id }] }) });
-    if (own) return p;
-    // A current contact of a company whose prospect the reader owns, and a retainer's signer the reader sends (its
-    // representative, or the prospect's owner): Send warns about them, so the same person can record the check (break B-3).
-    const mine = (await this.db.foProspect.findMany({ where: firmScope(ctx.firmId, { ownerStaffId: ctx.staffId, subjectCompanyId: { not: null } }), select: { subjectCompanyId: true } })).map((x) => x.subjectCompanyId!);
-    if (mine.length && (await this.db.foCompanyContact.count({ where: firmScope(ctx.firmId, { personId: p.id, validTo: null, companyId: { in: mine } }) }))) return p;
-    const signs = await this.db.foRetainer.findMany({ where: firmScope(ctx.firmId, { signerPersonId: p.id }), select: { representativeStaffId: true, prospectId: true } });
-    if (signs.some((r) => r.representativeStaffId === ctx.staffId)) return p;
-    const pids = signs.map((r) => r.prospectId).filter((x): x is string => !!x);
-    if (pids.length && (await this.db.foProspect.count({ where: firmScope(ctx.firmId, { id: { in: pids }, ownerStaffId: ctx.staffId }) }))) return p;
-    return notFound();
-  }
+  async person(ctx: StaffContext, personId: string) { return seenPerson(this.db, ctx, personId); }
 
   /** Records one check (201), with its optional copy in the same insert. Idempotent (STANDARDS §4 [M]; Devin on #2011):
    *  the screen makes one `requestId` (a uuid) per Save and it becomes the check's id and its copy's key, so a replay after
