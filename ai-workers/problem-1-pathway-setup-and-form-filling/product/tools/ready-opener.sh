@@ -6,7 +6,7 @@
 #   2. the head is reviewed by reviewer-gate.py's one rule (P-964): the last "Reviewer:" verdict that can be about the
 #      head is an Approve naming the FULL current head ("Reviewer: Approve <40-hex head>" starting its line), OR
 #      claude[bot]'s APPROVED review on that head together with the fresh reviewer's "Reviewer: Approve" line staged
-#      in qa/reviews/<branch>.pr-comments.md at that head (or naming its parent when the head commit stages only it);
+#      as the whole of qa/reviews/<branch>.approve at that head (or naming its parent from a staging-only commit);
 #   3. no changed file (either side of a rename) is a gate file: .github/, .githooks/, any .claude/ folder, product/tools/,
 #      .mergify.yml, CODEOWNERS, CLAUDE.md/AGENTS.md/REVIEW.md, a settings*.json, studio/tools/, and every path
 #      .claude/approvals.yml blocks (check-ready-opener.sh proves each blocked path is caught here). Gate files need the

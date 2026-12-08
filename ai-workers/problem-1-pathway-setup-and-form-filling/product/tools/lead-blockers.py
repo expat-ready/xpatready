@@ -4,9 +4,9 @@
   (a) a lane blocked on the Lead over 30 min: in the saved app view (state/app-view.json, app-view-json.py), a session
       not "(ended)" with state need_input and idle over 30 min. app-view-check.sh already flags it at any age; this is
       the RED escalation.
-  (b) a staged "Reviewer: Approve <sha>" whose sha is not the PR's head: for each open PR, the last "Reviewer:" line of
-      its branch's qa/reviews/<branch with / as ->.pr-comments.md (read at the PR head, else origin/<branch>) is an
-      Approve of another commit. The gate refuses a head that differs from the Approve (REVIEW LAST, Lead 56, 8 Dec), so
+  (b) a staged "Reviewer: Approve <sha>" whose sha is not the PR's head: for each open PR, its branch's
+      qa/reviews/<branch with / as ->.approve (read at the PR head, else origin/<branch>; reviewer-gate.py staged_line(),
+      the gate's own reader: the whole file is that one line, Lead 69's ruling) approves another commit. The gate refuses a head that differs from the Approve (REVIEW LAST, Lead 56, 8 Dec), so
       the PR waits until a fresh reviewer approves its real head. P-964: an Approve naming the head's parent is not
       flagged when the head commit changes only that file (reviewer-gate.py staged_from_git, the gate's own rule).
   (c) ENF-943 (P-943): CURRENT-LEAD.md's current_lead id is not the one session titled "▶ CURRENT Lead…", or two
@@ -23,7 +23,6 @@ import argparse, json, os, re, subprocess, sys
 from datetime import datetime, timezone
 
 P = "ai-workers/problem-1-pathway-setup-and-form-filling/product"
-APPROVE = re.compile(r"^\s*(?:fresh\s+)?reviewer:\s*(approve[sd]?|changes|block)\s+([0-9a-f]{7,40})\b", re.I | re.M)
 BLOCK_MIN = 30
 
 
@@ -66,9 +65,10 @@ def _rg():
 RG = _rg()
 
 
-def git(repo, *a):
-    r = subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True)
+def git_raw(repo, *a):
+    r = subprocess.run(["git", "-C", repo, *a], capture_output=True)
     return r.stdout if r.returncode == 0 else None
+
 
 
 def part_b(pulls, repo, out):
@@ -81,18 +81,15 @@ def part_b(pulls, repo, out):
             ref, sha, num = p["head"]["ref"], p["head"]["sha"], p["number"]
         except (KeyError, TypeError):
             continue
-        f = f"{P}/qa/reviews/{ref.replace('/', '-')}.pr-comments.md"
-        text = git(repo, "show", f"{sha}:{f}")
+        f = RG.staged_path(ref)
+        text = git_raw(repo, "show", f"{sha}:{f}")
         if text is None:
-            text = git(repo, "show", f"origin/{ref}:{f}")
-        if not text:
-            continue
-        lines = APPROVE.findall(text)
-        if not lines:
+            text = git_raw(repo, "show", f"origin/{ref}:{f}")
+        if text is None:
             continue
         seen += 1
-        verdict, at = lines[-1]
-        if verdict.lower().startswith("approve") and not sha.startswith(at.lower()):
+        at = RG.staged_line(text)
+        if at and at != sha.lower():
             try:   # P-964: naming the head's parent is fine when the head commit stages only that file (reviewer-gate.py)
                 if RG.staged_from_git(repo, sha, ref)[0]:   # (ok, why, named)
                     continue
@@ -179,7 +176,7 @@ def main(argv):
     nb, seen = part_b(pulls, a.repo, out)
     nc = part_c(view, a.sessions, a.current, out)
     print("\n".join(out + [f"lead blockers: {na} lane(s) blocked on the Lead over {BLOCK_MIN} min, {nb} staged Approve(s) not the head "
-                           f"(of {seen} PR(s) with a review file), ENF-943 {'red' if nc else 'ok'} (L-PIPE8 P6)"]))
+                           f"(of {seen} PR(s) with a .approve file), ENF-943 {'red' if nc else 'ok'} (L-PIPE8 P6)"]))
     return sum(1 for l in out if l.startswith("ACT"))
 
 

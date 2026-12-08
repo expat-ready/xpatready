@@ -9,12 +9,13 @@ A PR head counts as reviewed when EITHER holds:
   2. staged path (new, BOTH together, on the EXACT head of a PR whose head is in this repository):
      (a) the newest pull-request review by claude[bot] (the Claude Approvals app, .claude/approvals.yml; user type Bot)
          whose commit_id is the head is APPROVED;
-     (b) product/qa/reviews/<branch, "/" -> "-">.pr-comments.md, read from the tree AT THE HEAD, has as its last
-         verdict-looking line (staged_line(): anywhere, also indented, quoted, listed, fenced or in a comment) a column-0
-         "Reviewer: Approve <full 40-hex>" outside fences and HTML comments, after a blank line and last in the file, no
-         <style/<script/<textarea/<details/<?/<! block or footnote, naming the
-         head, or naming the head's only parent when the head commit changes that file and nothing else (the commit
-         that stages the line moves the head). Anything else in that commit: refused.
+     (b) product/qa/reviews/<branch, "/" -> "-">.approve, read from the tree AT THE HEAD, is, byte for byte, the whole
+         line "Reviewer: Approve <40 lowercase hex>" and at most one "\n" (Lead 69's ruling, 8 Dec: no Markdown is read;
+         anything else, any other byte, a BOM, CRLF, a second line: refused), naming the head, or naming the head's only
+         parent when the head commit adds or modifies only that file and/or <branch>.pr-comments.md (no rename, nothing
+         else: the commit that stages the line moves the head). <branch>.pr-comments.md stays the reviewer's prose for
+         people; the gate does not read it. A review round that ends on Changes deletes <branch>.approve in the commit
+         that stages its review (a stale file names an older commit and is refused anyway).
 The fresh reviewer agent writes (b); this gate cannot see who typed it, so (a) on the same head is the second key.
 Kept elsewhere, unchanged: the Lead's reads for money and migration paths (P-823, ready-opener.sh, lead-read-paths.txt),
 Claude Code Review on risky paths (.claude/approvals.yml), the PR-author exclusion for after-reads (after-read-owed.sh).
@@ -24,7 +25,8 @@ Library (python3 -I callers load it with importlib from this folder):
       parsed JSON of a REST path (404: FileNotFoundError); gh_get and curl_get(api) are two such readers; the staged
       path refuses a head whose repository (head_repo, else read from the PR) is not `repo`
   comment_approve(comments, head, who=None) -> the approving comment or None   path 1 alone
-  staged(head, branch, files_of_head, parents, text) -> (ok, why, named)       the (b) rule alone, any source
+  staged_line(data) -> the SHA, or None                                       the .approve file's one accepted form
+  staged(head, branch, files_of_head, parents, data) -> (ok, why, named)       the (b) rule alone, any source
   staged_from_git(repo_dir, head, branch) -> (ok, why, named)                  (b) through git (lead-blockers.py)
 CLI (US$0, GET only, never prints the token; GH_TOKEN or `gh auth token`; API default https://api.github.com):
   reviewer-gate.py --repo OWNER/NAME --pr N [--head SHA] [--who "login login"] [--via gh]
@@ -49,7 +51,7 @@ class Unread(Exception):
 
 
 def staged_path(branch):
-    return "%s/qa/reviews/%s.pr-comments.md" % (P, branch.replace("/", "-"))
+    return "%s/qa/reviews/%s.approve" % (P, branch.replace("/", "-"))
 
 
 def comment_approve(comments, head, who=None):
@@ -91,78 +93,44 @@ def bot_approve(reviews, head):
     return r if r.get("state") == "APPROVED" else None
 
 
-LOOKS = re.compile(r"^(?:fresh\s+)?reviewer\s*:", re.I)   # a verdict-looking line, once norm() has stripped it
-S_APPROVE = re.compile(r"^reviewer:\s*approve[sd]?\s+([0-9a-f]{40})\s*\.?\s*$", re.I)   # the one accepted line, column 0
-FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-# The file refuses: elements GitHub strips, collapses or shows as raw text (style, script, textarea, details), HTML
-# blocks that run across blank lines (<? ... ?>, <![CDATA[, <!DECL), footnotes (shown at the end, out of file order).
-HIDE = re.compile(r"<(?:style|script|textarea|details|\?|!\[|![A-Za-z])|\[\^", re.I)
+S_LINE = re.compile(rb"Reviewer: Approve ([0-9a-f]{40})\n?")   # the whole .approve file (fullmatch, bytes)
 
 
-def norm(raw):
-    """A line as a reader may see it: backslashes and * _ ` dropped, then leading whitespace, '>' markers, list markers,
-    heading marks, HTML tags and comment openers removed (the rule names one list marker; more only refuses more)."""
-    s, prev = re.sub(r"[\\*_`]", "", raw), None
-    while s != prev:
-        prev = s
-        s = re.sub(r"^(?:\s|>|#{1,6}|<!--|</?[A-Za-z][^<>]*>)+", "", s)
-        s = re.sub(r"^(?:[-+]|\d{1,9}[.)])(?=\s|$)", "", s)
-    return s
+def comments_path(branch):
+    return "%s/qa/reviews/%s.pr-comments.md" % (P, branch.replace("/", "-"))
 
 
-def staged_line(text):
-    """The Lead's fail-closed rule for the staged file (Lead 69, 8 Dec). Returns the SHA when the LAST verdict-looking
-    line of the file (norm() of it starts with "reviewer:" or "fresh reviewer:", wherever it sits: indented, quoted, in
-    a list, inside a fence or an HTML comment) is a column-0 "Reviewer: Approve <full 40-hex>" line outside every fenced
-    block and HTML comment; '' when the last verdict-looking line is anything else, or the file holds <style, <script
-    or <textarea; None when there is no verdict-looking line. Fences are tracked line by line (a closer is the opener's
-    character, at least as long, nothing after it; a fence left open hides the rest): a tracker out of step with
-    Markdown can only hide an Approve, never a Changes, because hidden lines still count as verdicts.
-    Round 5 review (fail closed): the Approve must also be the file's last non-blank line (nothing renders after it)
-    and follow a blank line or start the file (no paragraph, link title, alt text or tag attribute can hold it)."""
-    last, fence, comment = None, None, False
-    lines = text.replace("\r", "").split("\n")
-    for n, raw in enumerate(lines):
-        hidden = bool(fence) or comment or "<!--" in raw or "-->" in raw
-        for m in re.finditer(r"<!--|-->", raw):
-            comment = m.group(0) == "<!--"
-        m = FENCE.match(raw)
-        if fence:
-            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not m.group(2).strip():
-                fence = None
-        elif m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
-            fence, hidden = m.group(1), True
-        if LOOKS.match(norm(raw)):
-            last = (raw, hidden, n)
-    if last is None:
-        return None
-    n = last[2]
-    alone = not any(l.strip() for l in lines[n + 1:]) and (n == 0 or not lines[n - 1].strip())
-    m = S_APPROVE.match(re.sub(r"[*_`]", "", last[0]))
-    return m.group(1).lower() if m and alone and not last[1] and not HIDE.search(text) else ""
+def staged_line(data):
+    """The SHA the .approve file approves when the WHOLE content is exactly "Reviewer: Approve <40 lowercase hex>" and
+    at most one "\n"; None for anything else (str is read as UTF-8 bytes, so a BOM or any other character refuses)."""
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    m = S_LINE.fullmatch(data) if isinstance(data, bytes) else None
+    return m.group(1).decode("ascii") if m else None
 
 
-def staged(head, branch, files_of_head, parents, text):
-    """(b) -> (ok, why, the commit the staged Approve names or None). files_of_head: [(status, path, previous_path or None)] the head commit changes against its parent;
-    parents: the head commit's parent SHAs; text: the staged file at the head, or None when absent."""
+def staged(head, branch, files_of_head, parents, data):
+    """(b) -> (ok, why, the commit the staged Approve names or None). files_of_head: [(status, path, previous_path or
+    None)] the head commit changes against its parent; parents: the head commit's parent SHAs; data: the .approve file
+    at the head (bytes or str), or None when absent."""
     head, path = head.lower(), staged_path(branch)
-    if text is None:
-        return False, "no staged file %s at the head" % path.rsplit("/", 1)[-1], None
-    sha = staged_line(text)
+    name = path.rsplit("/", 1)[-1]
+    if data is None:
+        return False, "no staged file %s at the head" % name, None
+    sha = staged_line(data)
     if sha is None:
-        return False, "no 'Reviewer:' line in %s at the head" % path.rsplit("/", 1)[-1], None
-    if sha == "":
-        return False, "the last verdict-looking line in %s is not a column-0 'Reviewer: Approve <40-hex>', alone after a blank line, last in the file, outside fences and comments (or the file holds a refused element or footnote)" % path.rsplit("/", 1)[-1], None
+        return False, "%s is not exactly one line 'Reviewer: Approve <40 lowercase hex>'" % name, None
     if sha == head:
         return True, "staged Approve names the head", head
     parents = [p.lower() for p in parents or []]
     if len(parents) != 1 or sha != parents[0]:
         return False, "staged Approve names %s, not the head %s or its parent" % (sha[:12], head[:12]), None
-    other = [f for f in files_of_head or [] if f[1] != path or f[2] or f[0] not in ("A", "M", "added", "modified")]
+    review = (path, comments_path(branch))
+    other = [f for f in files_of_head or [] if f[1] not in review or f[2] or f[0] not in ("A", "M", "added", "modified")]
     if other or not files_of_head:
-        return False, "staged Approve names the parent %s but the head commit changes more than %s (%s)" % (
-            sha[:12], path.rsplit("/", 1)[-1], ", ".join(f[1] for f in other[:3]) or "nothing"), None
-    return True, "staged Approve names the parent; the head commit changes only the staged file", sha
+        return False, "staged Approve names the parent %s but the head commit changes more than the review files (%s)" % (
+            sha[:12], ", ".join(f[1] for f in other[:3]) or "nothing"), None
+    return True, "staged Approve names the parent; the head commit changes only the review files", sha
 
 
 def get_pages(get, path, cap=10):
@@ -187,10 +155,12 @@ def staged_from_api(get, repo, head, branch):
         doc = get("repos/%s/contents/%s?ref=%s" % (repo, urllib.parse.quote(staged_path(branch)), head))
     except FileNotFoundError:
         doc = None
-    text = None
+    data = None
     if isinstance(doc, dict) and doc.get("encoding") == "base64":
-        text = base64.b64decode(doc.get("content") or "").decode("utf-8", "replace")
-    return staged(head, branch, files, parents, text)
+        data = base64.b64decode(doc.get("content") or "")
+    elif doc is not None:
+        raise Unread("%s unreadable" % staged_path(branch).rsplit("/", 1)[-1])
+    return staged(head, branch, files, parents, data)
 
 
 def judge(head, branch, comments, get, repo, pr, who=None, head_repo=None):
@@ -228,9 +198,9 @@ def judge(head, branch, comments, get, repo, pr, who=None, head_repo=None):
 
 def staged_from_git(repo_dir, head, branch):
     """(b) through git -> (ok, why, the commit named or None)."""
-    def git(*a):
-        r = subprocess.run(["git", "-C", repo_dir, *a], capture_output=True, text=True)
-        return r.stdout if r.returncode == 0 else None
+    def git(*a, raw=False):
+        r = subprocess.run(["git", "-C", repo_dir, *a], capture_output=True)
+        return (r.stdout if raw else r.stdout.decode("utf-8", "replace")) if r.returncode == 0 else None
     line = git("rev-list", "--parents", "-n", "1", head)
     if line is None:
         raise Unread("git cannot read %s" % head[:12])
@@ -244,7 +214,7 @@ def staged_from_git(repo_dir, head, branch):
             parts = l.split("\t")
             st = parts[0][:1]
             files.append((st, parts[-1], parts[1] if len(parts) == 3 else None))
-    return staged(head, branch, files, parents, git("show", "%s:%s" % (head, staged_path(branch))))
+    return staged(head, branch, files, parents, git("show", "%s:%s" % (head, staged_path(branch)), raw=True))
 
 
 def gh_get(path):
