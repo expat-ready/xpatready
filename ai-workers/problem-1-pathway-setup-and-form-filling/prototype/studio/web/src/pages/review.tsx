@@ -5,6 +5,7 @@ import { api, useAction, useActorId, useApi } from "@/lib/api";
 import { Button, Notice, Pill, Table, Textarea } from "@/components/ui/controls";
 import { Spinner } from "@/components/ui/spinner";
 import { irccWords } from "../../../contracts/workspace";
+import { blockWords } from "../../../contracts/counts";
 import { problemWords } from "../../../contracts/programs";
 import { roleKeysInWords } from "@/pages/job";
 import { fieldName } from "@/pages/library";
@@ -33,7 +34,7 @@ const choicesAt = (p: { where?: unknown; message?: unknown }): string | null => 
 // B86, QA-237, QA-239, QA-402: the problems that get "Form fields that read this answer" under them (lib/form-fields-way-out.ts).
 /** changesCount: the combination's draft changes as the summary counts them (the shared draft bar's and the header's one
  *  count, UX-A part 3); undefined while it loads. */
-export function ReviewTab({ d, changesCount, countFailed, onRetryCount, retired }: { d: any; changesCount?: number; countFailed?: boolean; onRetryCount?: () => void; retired?: boolean }) {
+export function ReviewTab({ d, changesCount, blocking, countFailed, onRetryCount, retired }: { d: any; changesCount?: number; blocking?: number; countFailed?: boolean; onRetryCount?: () => void; retired?: boolean }) {
   const id = d.combination.id;
   const actorId = useActorId();
   const r = useApi<any>(["review", id, actorId], `/combinations/${id}/review`);
@@ -75,6 +76,10 @@ export function ReviewTab({ d, changesCount, countFailed, onRetryCount, retired 
   const formFields = formFieldsView.data?.questions ?? [];
   const underProblem = new Set<string>([...others, ...warnings].filter((p: { message?: string; item?: string }) => wayOut(p.message) && p.item).map((p: { item?: string }) => p.item as string));
   const ref = (c: any) => `${c.kind}|${c.key}`;
+  // PL-19 (UX-6): the API's one count of what blocks release (setup counts.blocking), the tab badge's, step 5's and the
+  // Overview tile's number; a form with no field map is its own step ("Map N forms"), said apart so the list below adds up.
+  const toMap = errors.filter((p: { code?: string }) => p.code === "no_field_map").length;
+  const blockLine = blocking === undefined ? "counting problems" : [blocking ? blockWords(blocking) : "no problem blocks release", toMap ? `${toMap} form${toMap === 1 ? "" : "s"} to map` : ""].filter(Boolean).join(" · ");
   const needSme = changes.filter((c) => c.needs_sme), unsignedSme = needSme.filter((c) => !signed.has(ref(c)));
   const can = (duty: string) => me.duties.includes(duty);
   return (
@@ -86,7 +91,7 @@ export function ReviewTab({ d, changesCount, countFailed, onRetryCount, retired 
         </Notice>
       ) : null}
       <div className="grid gap-3 md:grid-cols-3">
-        <StepCard n={1} title="Author submits" done={!!sub} who="Configuration author (only the author submits)" text={sub ? `Submitted by ${nameOf(session.data.actors, sub.submittedBy)}, ${fmtWhen(sub.submittedAt)}${sub.stale ? ": the draft changed afterwards, submit again" : ""}` : `${counting ? "Counting draft changes" : `${draftChanges.length} draft change${draftChanges.length === 1 ? "" : "s"}`}; ${errors.length} problem${errors.length === 1 ? "" : "s"} to fix`} />
+        <StepCard n={1} title="Author submits" done={!!sub} who="Configuration author (only the author submits)" text={sub ? `Submitted by ${nameOf(session.data.actors, sub.submittedBy)}, ${fmtWhen(sub.submittedAt)}${sub.stale ? ": the draft changed afterwards, submit again" : ""}` : `${counting ? "Counting draft changes" : `${draftChanges.length} draft change${draftChanges.length === 1 ? "" : "s"}`}; ${blockLine}`} />
         <StepCard n={2} title="The immigration expert signs the content" done={!!sub && !unsignedSme.length} who="Content reviewer (the immigration expert's sign-off)" text={sub ? `${needSme.length - unsignedSme.length} of ${needSme.length} rule, document, check or AI-proposed changes signed` : "Rules, document requirements, checks and AI proposals need the immigration expert's sign-off"} />
         <StepCard n={3} title="A second person releases" done={false} who="Approver (never the author or submitter)" text={v.releases[0] ? `Last released: version ${v.releases[0].version}, in Release ${v.releases[0].release}, by ${v.releases[0].approver}` : "Nothing released yet"} />
       </div>

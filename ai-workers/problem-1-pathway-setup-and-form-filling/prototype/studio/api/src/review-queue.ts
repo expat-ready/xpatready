@@ -32,7 +32,7 @@ import { normaliseCode } from "../../contracts/form-library.ts";
 import { Programs } from "./programs.ts";
 import { formCombinations } from "./where-used.ts";
 import { needsYouItems } from "../../engine/setup-checklist.ts";
-import { nextStepHref, STEP_LABEL, type ItemKind } from "../../contracts/setup-checklist.ts";
+import { NO_SCREEN_YET, nextStepHref, STEP_LABEL, type ItemKind } from "../../contracts/setup-checklist.ts";
 
 /** UX-A part 2: next steps that already have their own row here (AI proposals, AI work running, a new edition held,
  *  a submission to sign or release), so a combination's setup row never repeats them. */
@@ -52,8 +52,6 @@ export function setupRowWords(s: { live: boolean; blockers: { n: number; first: 
   ].filter(Boolean);
   return parts.length ? `${parts.join(". ")}.` : "Open its setup to see what is left.";
 }
-/** Steps no screen offers yet (N8: the checklist page's confirmation, who can apply): never named as a row's next step. */
-const NO_SCREEN_YET: readonly ItemKind[] = ["confirm_pages", "choose_pages", "confirm_people"];
 
 const nameOf = (id: string | null | undefined) => (id ? ACTORS.find((a) => a.id === id)?.name ?? "A person" : null);
 const holds = (a: Actor, duty: string) => (a.duties as readonly string[]).includes(duty);
