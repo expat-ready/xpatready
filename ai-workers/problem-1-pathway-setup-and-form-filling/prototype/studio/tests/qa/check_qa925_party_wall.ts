@@ -1,4 +1,4 @@
-// QA-925 (R1.3 clause 1, written by the qa lane 8 Dec): `party` is the last case-side table with a firm and no forced wall
+// QA-925 (R1.3 clause 1, written by the qa lane 8 Dec): `party` is the last case-side table with a `firm_id` column and no forced wall (`case_client_counter`, keyed by `firm_key`, is also unwalled: a named exception on check_pf12_walls' allow file)
 // after CS-W4 part 3b (#5865). It fails today and passes when party is walled (check_csw4_walls NEXT, after BACKLOG CS-W3-r1).
 // Two firms each get one bare party row (no profile, no case link). As the app role with firm B set:
 //   read  firm A's party row -> expected 0 rows (today 1)
