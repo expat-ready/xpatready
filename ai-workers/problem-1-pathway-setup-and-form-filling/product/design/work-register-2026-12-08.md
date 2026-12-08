@@ -226,7 +226,7 @@ All paths under `ai-workers/problem-1-pathway-setup-and-form-filling/product/des
 8. Founder feedback trace: appendix A of `missed-work-audit-2026-12-08.md` (from `[D4]desk6-founder-feedback-trace-0710.md`)
 9. Desk 6 orphan tables class2.tsv / closedun.tsv: **not recovered** (not in any notes folder; desk 6's session scratchpad is not readable from the Lead's copy). The audit's §orphan text keeps the counts.
 10. `lead-sync-stash-audit-2026-12-08.txt` (from `[D4]lead-sync-stash-audit.txt`)
-11. The day's plans: `plans-2026-12-08/` (plan-8-dec-finish.md, e2e-plan-lead57-0530.md, desk6-plan-8dec-0640.md, lead60-plan-commit-0650.md, and `plan-page/index.html`, the plan page's source)
+11. The day's plans: `plans-2026-12-08/` (plan-8-dec-finish.md, e2e-plan-lead57-0530.md, desk6-plan-8dec-0640.md, lead60-plan-commit-0650.md; the plan page source stays in notes folder `[D4]plan-page/index.html`, dropped from the repository on the founder's choice A, 8 Dec 07:3x IST, because its scripts make the records PR code)
 12. `production-look-shots-2026-12-08/` (10 screenshots; the report is `production-look-research-2026-12-08.md`)
 13. The 6 Dec gates comparison: **open**, it exists only in a transcript; the desk that held it writes a short record (owner: desk 7).
 
