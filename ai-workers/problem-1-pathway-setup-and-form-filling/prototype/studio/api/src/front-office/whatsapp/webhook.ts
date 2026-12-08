@@ -115,9 +115,9 @@ export type WhatsAppHookPorts = {
 export type HookAnswer = { received: true; messages: number; repeated: number; stops: number; statuses: Partial<Record<WaStatusResult, number>>; unmatchedNumbers: number; skipped: number };
 /** The handshake's query (PF-28, review I1): strict, so an unknown field is 422; each field optional, so a missing one
  *  is the handshake's own 403, never a schema error. */
-export const WaHandshakeQuery = z.object({
+export const WaHandshakeQuery = z.strictObject({   // strictObject, not .strict(): J-10 W3 reads its fields
   "hub.mode": z.string().max(40).optional(), "hub.verify_token": z.string().max(256).optional(), "hub.challenge": z.string().max(200).optional(),
-}).strict();
+});
 export type WaHandshake = z.infer<typeof WaHandshakeQuery>;
 
 /** Where a skipped item broke our schema, for the log (PF-23m: never the error's own text): the schema's keys and list

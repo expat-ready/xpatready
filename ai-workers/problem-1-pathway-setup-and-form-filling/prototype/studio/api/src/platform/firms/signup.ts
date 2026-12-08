@@ -131,7 +131,8 @@ export class FirmSignUp {
   }
 
   async plans() {
-    const plans = await this.db.platformPlan.findMany({ where: { active: true }, orderBy: { seatsLimit: "asc" } });
+    // PL-3 (G12): each plan's limits rows ride along, so Pricing's "What's included" is read from the plan table, never typed.
+    const plans = await this.db.platformPlan.findMany({ where: { active: true }, orderBy: { seatsLimit: "asc" }, include: { limits: { orderBy: { metric: "asc" } } } });
     // QA-741 (the tech lead's ruling on #2912): a plan's price is Stripe's when a key is present and the plan carries a
     // price id; otherwise the plan table's own cents (monthly_price_cents / yearly_price_cents, in the plan's currency);
     // neither → no price (never an invented one). Stripe is never asked on a server with no key.
@@ -146,7 +147,8 @@ export class FirmSignUp {
     };
     return {
       plans: plans.map((p) => ({ code: p.code, name: p.name, seatsLimit: p.seatsLimit, trialDays: p.trialDays,
-        monthly: price(p.stripeMonthlyPrice, p.monthlyPriceCents, p.currency, "month"), yearly: price(p.stripeYearlyPrice, p.yearlyPriceCents, p.currency, "year") })),
+        monthly: price(p.stripeMonthlyPrice, p.monthlyPriceCents, p.currency, "month"), yearly: price(p.stripeYearlyPrice, p.yearlyPriceCents, p.currency, "year"),
+        limits: p.limits.map((l) => ({ metric: l.metric, limit: l.limitValue })) })),
       pricesAvailable: got !== null, taxNote: TAX_NOTE, defaultPlan: "team", defaultPeriod: "MONTHLY",
       terms: (await this.currentTerms()).map((t) => ({ id: t.id, kind: t.kind, version: t.version, url: t.url })),
       formStamp: this.stamp(this.ports.clock.now()),

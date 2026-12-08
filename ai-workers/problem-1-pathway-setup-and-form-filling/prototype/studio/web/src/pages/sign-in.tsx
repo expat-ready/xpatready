@@ -11,6 +11,7 @@ import { Frame } from "@/components/frame";
 import { FoldOut } from "@/components/fold-out";
 import { Notice, Pill } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
+import { useDemoChrome } from "@/lib/demo-chrome";   // IR-1: the pill only on a local copy, never while recording
 
 export function SignInPage() {
   const id = useActorId();
@@ -18,6 +19,7 @@ export function SignInPage() {
   const known = !!personOf(id);
   const current = personChosen() && known ? id : null;
   React.useEffect(() => { document.title = "Sign in · ExpatReady"; }, []);
+  const demoChrome = useDemoChrome();   // IR-1
   // BK-5 PR 2 (concept §9, challenge m4): a person with the author duty starts a walk on Demo › Starting points; everyone
   // else lands where they work (the Studio's programs, or the case list), never on doors they cannot open (BR-3). Break
   // m1 (PR 2): outside the demo workspace every door is off for the author too, so the author lands on the programs.
@@ -28,7 +30,7 @@ export function SignInPage() {
   const more = PEOPLE.filter((p) => !FIRST_FOUR.includes(p.id as (typeof FIRST_FOUR)[number]));
   const groups: Group[] = ["staff", "firm", "client"];
   return (
-    <Frame area="outside" title="Sign in" badge={<Pill tone="warn" className="ml-1 hidden lg:inline-flex" title="Working prototype on a local demo database: simulated people, no passwords, not production">Prototype · demo workspace</Pill>}>
+    <Frame area="outside" title="Sign in" badge={demoChrome ? <Pill tone="warn" className="ml-1 hidden lg:inline-flex" title="Working prototype on a local demo database: simulated people, no passwords, not production">Prototype · demo workspace</Pill> : undefined}>
       <div className="mx-auto max-w-5xl space-y-5" data-sign-in>
         <div>
           <h1 className="text-2xl font-semibold">Who are you today?</h1>

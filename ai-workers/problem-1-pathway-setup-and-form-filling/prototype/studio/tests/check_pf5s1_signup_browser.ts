@@ -23,6 +23,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { versionWords } from "../web/src/modules/platform/terms/contract.ts";
+import { included } from "../web/src/modules/platform/signup/pricing-included.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4593), DBNAME = process.argv[3] ?? "xr_studio_screens_pf5s1";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -97,7 +98,9 @@ try {
       const soloY = await card("solo"), teamY = await card("team");
       ok(`R1.89 QA-741 pass: a plan with cents in the plan table shows that price (solo: ${cad(m)} per month, ${cad(y)} per year, CAD, "+ applicable taxes"; Sample)`,
         Number(m) > 0 && soloM.price === cad(m) && /per month, CAD/.test(soloM.text) && soloM.text.includes("+ applicable taxes") && soloY.price === cad(y) && /per year, CAD/.test(soloY.text) && await q.locator("[data-prices-unavailable]").count() === 0, { soloM, soloY });
-      const digits = (t: string) => (t.match(/\d+/g) ?? []).filter((d) => !["5", "14"].includes(d));   // team's own seats and trial days
+      // team's own seats and trial days, and (PL-3) its stored limits as "What's included" writes them (pricing-included.ts)
+      const teamLimits = included({ seatsLimit: null, limits: JSON.parse(sql("select coalesce(json_agg(json_build_object('metric', l.metric::text, 'limit', l.limit_value)), '[]') from platform_plan_limit l join platform_plan p on p.id = l.plan_id where p.code = 'team'")) }).flatMap((i) => i.words.match(/\d+/g) ?? []);
+      const digits = (t: string) => (t.match(/\d+/g) ?? []).filter((d) => !["5", "14", ...teamLimits].includes(d));
       ok("R1.89 QA-741 fail: a plan with no cents shows no price and no other digit, Monthly or Yearly (team: \"Price not shown\")",
         teamM.price === null && teamY.price === null && teamM.text.includes("Price not shown") && digits(teamM.text).length === 0 && digits(teamY.text).length === 0, { teamM, teamY });
       ok("R1.89 QA-742 fail: a plan with 0 trial days is not offered as a free trial (no trial line, the button reads \"Sign up\", the page's lead does not say every plan has one)",
