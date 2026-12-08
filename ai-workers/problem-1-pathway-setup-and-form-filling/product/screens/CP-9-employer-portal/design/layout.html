@@ -78,12 +78,14 @@ ul.items{list-style:none;padding:0;margin:0}ul.items li{display:flex;justify-con
 <div class="box"><h2>Items</h2><p class="s">Your firm is handling the items for this file. Contact your case officer if you have a question.</p></div>
 </div><div class="foot">Questions? Contact Maple Route Immigration.</div></div>
 
-<p class="note"><b>Board 4 · Employer portal · states (BR-7, BR-8; the portal's own state pages reused).</b> Loading: skeletons, never "No files" before data. Empty roster. Read failed: "We couldn't load this. Try again." + Try again. A file not on the roster, another company's, another firm's, a worker's case id, an unknown id or "abc": one page "We can't find that file", built from no part of the address. Seat paused: "Your access to Harbour Care Homes Ltd's files is paused. Contact Maple Route Immigration." Seat or company revoked: "Your access to Harbour Care Homes Ltd's files has ended." (the person's own cases, if any, stay reachable, Q2). Long names wrap.</p>
+<p class="note"><b>Board 4 · Employer portal · states (BR-7, BR-8; the portal's own state pages reused).</b> Loading: skeletons, never "No files" before data. Empty roster. Read failed: "We couldn't load this. Try again." + Try again. A file not on the roster, another company's, another firm's, a worker's case id, an unknown id or "abc": one page "We can't find that file", built from no part of the address. Seat paused: "Your access to Harbour Care Homes Ltd's files is paused. Contact Maple Route Immigration." Seat or company revoked: a seat-only person is signed out ("Please sign in again."), and signing in again shows "Your access to Harbour Care Homes Ltd's files has ended."; a person who is also a client sees that page in place on the employer pages and keeps their own cases (BR-7, Q2). Switch on with nothing owed, and two companies, drawn below. Long names wrap.</p>
 <div class="frame"><div class="grid2">
 <div class="box"><h2>Empty</h2><h1 style="font-size:22px">Harbour Care Homes Ltd: LMIA files</h1><p>Maple Route Immigration hasn't shared an LMIA file with you yet. When they do, it shows here with its step.</p></div>
 <div class="box"><h2>Not found</h2><h1 style="font-size:22px">We can't find that file</h1><p>Check the link, or go to your company's LMIA files.</p><span class="lnk">Go to your company's LMIA files</span></div>
 <div class="box"><h2>Paused</h2><h1 style="font-size:22px">Your access is paused</h1><p>Your access to Harbour Care Homes Ltd's files is paused. Contact Maple Route Immigration.</p></div>
 <div class="box"><h2>Ended</h2><h1 style="font-size:22px">Your access has ended</h1><p>Your access to Harbour Care Homes Ltd's files has ended. Contact Maple Route Immigration if you think this is a mistake.</p></div>
+<div class="box"><h2>Switch on, nothing owed</h2><h3>Still needed from your company</h3><p>Nothing is needed from your company right now.</p><p class="s">Before employer items exist on the file (CS-98s3a), the card reads "Your firm is handling this file." and no items section is drawn.</p></div>
+<div class="box"><h2>Two companies</h2><h1 style="font-size:22px">Your companies' LMIA files</h1><h3>Harbour Care Homes Ltd</h3><p class="s">(its cards)</p><h3>Prairie Grain Co-op</h3><p class="s">(its cards)</p></div>
 <div class="box"><h2>Read failed</h2><p>We couldn't load this. Try again.</p><span class="btn">Try again</span></div>
 <div class="box"><h2>Home, person with own cases and a seat</h2><h1 style="font-size:22px">Welcome, Contact A</h1><h3>Your cases</h3><p class="s">(own cases as today)</p><a class="card"><span class="t">Your company's LMIA files</span><br><span class="s">Harbour Care Homes Ltd · 3 open files</span></a></div>
 </div></div>
@@ -96,7 +98,7 @@ ul.items{list-style:none;padding:0;margin:0}ul.items li{display:flex;justify-con
 <p class="s">The company's contacts see the files you put on the portal: each file's step, what is still needed and, after the decision, the position counts. Never workers or candidates.</p>
 <h3>Who has access</h3>
 <table><tr><th>Contact</th><th>Seat</th><th>Status</th><th>Sees</th><th>Last sign-in</th><th></th></tr>
-<tr><td>Contact A</td><td>Primary</td><td><span class="pill ok">Active</span></td><td>All files on the portal</td><td>6 Dec 2026, 10:14</td><td><span class="btn">Suspend</span> <span class="btn">End sessions</span></td></tr>
+<tr><td>Contact A</td><td>Primary</td><td><span class="pill ok">Active</span></td><td>All files on the portal</td><td>6 Dec 2026, 10:14</td><td><span class="btn">Suspend</span> <span class="btn">End sessions</span> <span class="btn dangerb">Revoke</span></td></tr>
 <tr><td>Contact B</td><td>Additional</td><td><span class="pill wait">Invited, waiting</span></td><td>L-0039 only</td><td>never</td><td><span class="btn">Resend</span> <span class="btn">Change what they see</span> <span class="btn dangerb">Revoke</span></td></tr>
 </table>
 <p><span class="btn primary">Add a seat</span> <span class="s">Additional seats are a plan extra. Your firm's owner switches it on in Settings.</span></p>
@@ -111,7 +113,7 @@ ul.items{list-style:none;padding:0;margin:0}ul.items li{display:flex;justify-con
 <p class="note"><b>Board 6 · Staff · the drawers and dialogs (Side panel 520 px; Cancel left, primary right; the server's words on refusal).</b> Add a seat: a contact of this company (only contacts with no live seat and an email; none → "Add a contact on the prospect page first"), what they see (all files on the portal, or chosen files). Revoke the company: a dialog naming the company and the number of seats. Left: the extra-off refusal shown in place, the typed choice kept.</p>
 <div class="frame"><div class="split"><div class="main">
 <div class="box danger"><b>Additional seats are switched off for your firm.</b> Ask your firm's owner to switch on "Additional company seats" in Settings. <span class="s">(the server's 403 words, shown in the drawer)</span></div>
-<div class="box"><h2>Revoke Harbour Care Homes Ltd's portal access?</h2><p>All 2 seats end now and their sessions close. The files and the record stay. You can invite the primary contact again later.</p><div class="f"><label>Reason (optional)</label><div class="in"></div></div><span class="btn">Cancel</span> <span class="btn primary" style="background:var(--red);border-color:var(--red)">Revoke access</span></div>
+<div class="box"><h2>Revoke Harbour Care Homes Ltd's portal access?</h2><p>All 2 seats end now. People with only this access are signed out; anyone who is also your client keeps their own cases. The files and the record stay. You can invite the primary contact again later.</p><div class="f"><label>Reason (optional)</label><div class="in"></div></div><span class="btn">Cancel</span> <span class="btn primary" style="background:var(--red);border-color:var(--red)">Revoke access</span></div>
 </div><div class="drawer"><h2>Add a seat</h2>
 <div class="f"><label>Contact</label><div class="in">Contact C (billing@sample.example)</div></div>
 <div class="f"><label>What they see</label><div class="in">◉ All files on the company's portal<br>○ Only these files: ☐ L-0039 ☐ L-0031</div></div>
@@ -125,6 +127,8 @@ ul.items{list-style:none;padding:0;margin:0}ul.items li{display:flex;justify-con
 <hr style="border:0;border-top:1px solid var(--line)">
 <p class="s">Variant, file not on the company's portal:</p>
 <p><span class="pill wait">Employer items: firm only</span> <span class="sw off"><i></i>Show the employer's items in the portal</span><br><span class="s">This file is not on Harbour Care Homes Ltd's portal yet, so the company can't see it. <span class="lnk">Open Portal access</span></span></p>
+<p class="s">Variant, switch on but the file not on the portal:</p>
+<p><span class="pill need">Employer items: on, but the file is not on the portal</span> <span class="sw"><i></i>Show the employer's items in the portal</span><br><span class="s">This file is not on Harbour Care Homes Ltd's portal yet, so the company can't see it. <span class="lnk">Open Portal access</span></span></p>
 </div></div></div>
 
 <p class="note"><b>Board 8 · What the employer never sees (BR-3; one strict schema; the test parses every answer with it).</b></p>
