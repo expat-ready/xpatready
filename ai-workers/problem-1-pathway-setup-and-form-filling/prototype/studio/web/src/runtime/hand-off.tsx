@@ -16,6 +16,7 @@ import { plainClick } from "@/components/frame";
 import { Button } from "@/components/ui/controls";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { unSimulated, useRecording } from "@/lib/demo-chrome";
 
 /** The person's name as a hand-off says it: "Client A", "the Case officer" (a role name reads with "the"). */
 export function handName(id: string) {
@@ -36,11 +37,12 @@ function rememberFrom(caseId: string, who: string) { try { sessionStorage.setIte
  *  hand-off gives a case's questionnaire to its client from `from` (remembered for the hand back). */
 export function HandOff({ to, go, done, next, line, label, className, data, handsCase }: { to: string | null | undefined; go: string; done?: React.ReactNode; next?: React.ReactNode; line?: React.ReactNode; label?: string; className?: string; data?: string; handsCase?: { caseId: string; from: string } }) {
   const nav = useNavigate();
+  const recording = useRecording();   // IR-1: plain words while recording (the button still hands the page on)
   const p = to ? personOf(to) : undefined;
   if (!p) return null;
   const who = handName(p.id)!;
-  const words = label ?? `Hand to ${who} (simulated)`;
-  const tip = `You act as ${p.name} (simulated) in this tab. Use the person picker to come back.`;
+  const words = unSimulated(label ?? `Hand to ${who} (simulated)`, recording);
+  const tip = recording ? `${p.name} takes over in this tab.` : `You act as ${p.name} (simulated) in this tab. Use the person picker to come back.`;
   return (
     <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]", className)} data-handoff={data ?? ""} data-handoff-to={p.id}>
       {/* The words keep a readable width; on a narrow screen the button wraps under them (400 px check). */}
