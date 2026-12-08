@@ -1,0 +1,14 @@
+{
+  "about": "PL-18 HOME-TODAY (concept screens/pl-18-home-today r2; Lead 60, 8 Dec, Q1): what the demo's Home person, the Sample firm's Owner (the only host of the Sample consultation type), has today, written by the demo reset and the configured load (api/src/demo-bookings.ts) through the product's own services, after IR-2c's leads. The people booked are IR-2c's leads already at or past Consultation booked, so a booking never moves IR-2c's board (a staff booking moves an earlier prospect to Consult; never backward). Bookings start later today in the Owner's office zone, minutesFromNow after the next quarter hour; one that would fall on tomorrow is not written (never a made-up past booking). A booking is written once per person per office day; a task once per firm (its requestKey). Status: Sample (AGENTS rule 4): the people are IR-2c's made-up leads; the task titles are made up. Legal: Unconfirmed: no counsel.",
+  "firmKey": "sample-firm",
+  "hostActorId": "user-R",
+  "typeSlug": "sample-free-consultation",
+  "bookings": [
+    { "leadRequestId": "1c2d0e01-5a3b-4c11-9e01-1d2c3b4a0003", "mode": "VIDEO", "minutesFromNow": 60 },
+    { "leadRequestId": "1c2d0e01-5a3b-4c11-9e01-1d2c3b4a0004", "mode": "PHONE", "minutesFromNow": 150 }
+  ],
+  "tasks": [
+    { "requestKey": "demo-pl18-task-overdue", "title": "Send the retainer to the Okafor family", "dueInDays": -1, "time": "17:00", "priority": "HIGH" },
+    { "requestKey": "demo-pl18-task-today", "title": "Check the study permit document list with Lucas Moreau", "dueInDays": 0, "time": null, "priority": "MEDIUM" }
+  ]
+}
