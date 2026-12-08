@@ -37,9 +37,13 @@ The pool half is in CDK (`deploy/cdk/lib/service.ts:202-228`: `allowedFirstAuthF
 * Shared demo :4400: **not walked** — not running in a cloud lane.
 
 ## Open findings for R1.5
-QA-1059 (new, Gap · Major, c3) · QA-643 (Major, stale text, see above) · QA-623, QA-832, QA-840 (Minor, unchanged).
+QA-1059 (new, Gap · Major, c3; QA-643 closed into it) · QA-623, QA-832, QA-840 (Minor, unchanged).
 
-## Questions for the Lead
+## Answers from the tech lead (Lead 78 on #6109, 04:5x IST 9 Dec)
+1. c3's real-pool proof runs on staging with its domain, in one recorded run; giving staging a domain goes to the founder via the desk (P-957). R1.5 stays Partial until then.
+2. QA-643 closed into QA-1059 (`history/qa-bugs-closed-2026-12-09-r15.md`).
+
+## Questions for the Lead (as asked)
 1. Where is c3's real-pool proof to be made: staging with its domain (passkeys on), or is the founder's walk on a domain stack the plan? Recommendation: give staging its domain for one proof run; the no-domain stack can never pass c3.
 2. Close QA-643 into QA-1059 (same clause; the pool setting now exists on domain stacks)? Recommendation: yes.
 
