@@ -17,7 +17,8 @@ So part 1 needs no code: the done-when line "turns an App-authored draft ready o
 - no path is changed by both the PR and main, either side of a rename (that needed a resolution nobody reviewed);
 - the merge's own diff (parent → head) is exactly main's diff (merge base → base commit): same paths, statuses and blob ids, nothing more, nothing dropped;
 - any compare listing 300 files (GitHub's cut-off) refuses; one level only (a parent that is itself an unapproved merge needs its own Approve);
-- a writer's verdict naming the merge head itself still wins (a Changes on the head is never overridden);
+- a writer's verdict naming the merge head itself still wins (a Changes on the head is never overridden), and so does claude[bot]'s newest review on the head when it requests changes;
+- only for a PR whose base is `main`, compared against `main` itself (a PR's base can be retargeted, so it is never the trust anchor);
 - a Lead-read path (money, migration, permissions) may then carry the Lead's read of that same parent.
 `judge()` and every other reader of reviewer-gate.py are unchanged; only ready-opener uses the new function.
 
@@ -27,14 +28,14 @@ Files: `product/tools/reviewer-gate.py` (new function `main_merge_parent`, heade
 One S PR, three tool files. Read through the API only (GET commits, GET compare), as data; no checkout of PR code; no new permission for the App.
 
 ## Done when
-- `bash product/tools/check-ready-opener.sh` exits 0, including: an Approve on the parent with a head that only merges main → marked ready; the merge also changing a PR file, a different blob of main's file, main's change dropped, a path changed by both sides, a second parent not on main, parents reversed, a writer's Changes on the merge head, the parent not approved, an Approve on neither, a 300-file compare, a one-parent head → each stays a draft; a Lead-read path keeps the Lead read of the approved parent.
+- `bash product/tools/check-ready-opener.sh` exits 0, including: an Approve on the parent with a head that only merges main → marked ready; the merge also changing a PR file, a different blob of main's file, main's change dropped, a path changed by both sides, a second parent not on main, parents reversed, a writer's Changes on the merge head, the parent not approved, an Approve on neither, a 300-file compare, a one-parent head, a base other than main, claude[bot]'s Changes on the merge head → each stays a draft; a Lead-read path keeps the Lead read of the approved parent.
 - ready-opener turns an App-authored draft ready on its own: shown on #6106 (run 48182290268), no code change needed (see part 1).
 - `bash product/tools/check-reviewer-gate.sh` still passes (judge() unchanged).
 - Mutation below fails the test.
 - stop after 3 tries on any step.
 
 ## Checks and results (this copy, exit codes)
-- `bash product/tools/check-ready-opener.sh`: exit 0, 77 passed, 0 failed (62 before + 15 new)
+- `bash product/tools/check-ready-opener.sh`: exit 0, 81 passed, 0 failed (62 before + 19 new)
 - `bash product/tools/check-reviewer-gate.sh`: exit 0 (PASS)
 
 ## Mutation
@@ -53,9 +54,14 @@ Nothing changes on :4400 (pipeline tool only).
 US$0: no model call, live AI off.
 
 ## Review
-- Round 1 (fresh reviewer, whole diff): pending.
+- Round 1 (fresh reviewer, whole diff at 332c0ab): Changes, 1 Important, 2 Nit, each fixed in the next commit with a test that fails on 332c0ab (4 FAIL there, 81/81 now):
+  - I1 the rule trusted the PR's own base branch (an author can retarget the base to an unreviewed branch, merge it in, then retarget back): fixed: the fallback runs only when the base is `main` and compares against `main`, never the PR's base ref.
+  - Nit 1 a newer claude[bot] CHANGES_REQUESTED review on the merge head did not stop the fallback: fixed (its newest review on the head counts).
+  - Nit 2 an odd base branch name turned every PR red: fixed (no name check needed now; any base other than main simply gets no fallback).
+- Round 2: pending.
 
 ## Questions
+- For the tech lead (Rule P-314): the stop check (stop-check.sh) flags this runtime copy for editing `product/tools/`. This row is itself a `product/tools/` change (the founder's P-973 (c)); it is a proposal the founder merges, so I kept it rather than undoing it. Recommendation: none needed; note it for pipeline rows run in builder copies.
 - None for the founder's settings: no GitHub click is needed (part 1 evidence above).
 
 Docs read: GitHub REST "Compare two commits" (files list capped at 300; `status` identical/ahead/behind/diverged; `merge_base_commit`) — https://docs.github.com/en/rest/commits/commits#compare-two-commits

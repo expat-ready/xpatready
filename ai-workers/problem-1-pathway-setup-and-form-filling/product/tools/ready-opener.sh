@@ -17,7 +17,8 @@
 #      outside code blocks and HTML comments, in a comment never edited; "Lead read: OK <head>" counts too);
 #      PIPE-247c (P-973 (c)): a head that ONLY merges the base branch into a parent that passes 2 keeps that Approve
 #      (reviewer-gate.py main_merge_parent: no path changed by both sides, the merge's diff exactly main's; one level;
-#      never when a writer's verdict names the head itself); rule 4's Lead read may then name that parent too;
+#      only for a PR whose base is main; never when a writer's verdict names the head itself or claude[bot]'s newest
+#      review on the head requests changes); rule 4's Lead read may then name that parent too;
 #   5. the head, re-read right before the call, still equals the head judged (a push in between: no change; the next
 #      Approve comment judges the new head). GitHub's answer to the call names the head again: if it moved anyway,
 #      the PR goes back to draft.
@@ -44,7 +45,6 @@ IFS=$'\t' read -r state draft hrepo href head node nfiles alogin atype bref < <(
 [ "$hrepo" = "$REPO" ] || skip "its head is in another repository ($hrepo)"
 case "$href" in claude/*) ;; *) skip "branch $href is not claude/**";; esac
 [[ "$head" =~ ^[0-9a-f]{40}$ ]] || { echo "ready-opener: #$PR head is not a full commit id"; exit 1; }
-[[ "$bref" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || { echo "ready-opener: #$PR base branch unreadable"; exit 1; }
 
 gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[]' > "$T/files.raw" \
   || { echo "ready-opener: could not read #$PR's files"; exit 1; }
@@ -91,13 +91,25 @@ rg = importlib.util.module_from_spec(spec); spec.loader.exec_module(rg)
 # PIPE-247c (P-973 (c)): a head that ONLY merges the base branch into the reviewed parent keeps the parent's Approve
 # (reviewer-gate.py main_merge_parent: two parents [parent, base commit], the base commit on the base branch, no path
 # changed by both sides, the merge's diff exactly main's). Not when a writer gave a verdict about the head itself
-# (its last one is then the head's, and judge() already refused it), and one level only: the parent itself is judged
+# (its last one is then the head's, and judge() already refused it), nor when claude[bot]'s newest review on the head
+# requests changes, and only for a PR whose base is main (pinned: a PR's base can be retargeted to any branch, so its
+# own base ref is never the trust anchor; review round 1, Important 1), and one level only: the parent itself is judged
 # by judge(), so a parent that is again a merge needs its own Approve.
 approved = head
 try:
     v = rg.judge(head, branch, comments, rg.gh_get, repo, pr, head_repo=repo)
-    if not v["ok"] and rg.comment_verdict(comments, head)[1] is None:
-        par, mwhy = rg.main_merge_parent(rg.gh_get, repo, head, bref)
+    bot_veto = False
+    if not v["ok"] and rg.comment_verdict(comments, head)[1] is None and bref == "main":
+        # claude[bot]'s newest review on the merge head, if any, must not be a Changes (review round 1, Nit 1)
+        mine = [r for r in rg.get_pages(rg.gh_get, "repos/%s/pulls/%s/reviews" % (repo, pr)) if (r.get("user") or {}).get("login") == rg.BOT
+                and str(r.get("commit_id") or "").lower() == head]
+        bot_veto = bool(mine) and max(enumerate(mine), key=lambda t: (t[1].get("submitted_at") or "", t[0]))[1].get("state") == "CHANGES_REQUESTED"
+    if not v["ok"] and rg.comment_verdict(comments, head)[1] is None and bref != "main":
+        v["why"] += "; not kept from the parent: the PR's base is %s, not main (PIPE-247c pins main)" % bref[:80]
+    elif not v["ok"] and rg.comment_verdict(comments, head)[1] is None and bot_veto:
+        v["why"] += "; not kept from the parent: claude[bot] requested changes on this head"
+    elif not v["ok"] and rg.comment_verdict(comments, head)[1] is None:
+        par, mwhy = rg.main_merge_parent(rg.gh_get, repo, head, "main")
         if par is None:
             v["why"] += "; not kept from the parent: %s" % mwhy
         else:

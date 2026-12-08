@@ -208,6 +208,16 @@ pr; files "$APP" "$MIG"; merge "$(fl "$APP:bbb1" "$MIG:ddd1")" "$(fl $M1)" "$(fl
 ok "PIPE-247c: a Lead-read path with no Lead read -> stays a draft" "$(none && said 'Lead-read path' && echo 1)" "rc=$rc $out"
 comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Lead read the diff: $PAR")"; run
 ok "PIPE-247c: ... the Lead read of the approved parent is kept with it -> marked ready" "$(ready && echo 1)" "rc=$rc $out"
+pr; files "$APP"; jq '.base.ref = "claude/other"' "$FX/pr.json" > "$FX/pr.tmp" && mv "$FX/pr.tmp" "$FX/pr.json"
+merge "$(fl "$APP:bbb1")" "$(fl $M1)" "$(fl $M1)"; jq -n '{status: "identical"}' > "$FX/cmp-$MC...claude%2Fother.json"; comments "$(cm "Reviewer: Approve $PAR")"; run
+ok "PIPE-247c: a PR whose base is another branch (retargeted) -> stays a draft, main is pinned" "$(none && said 'base is claude/other, not main' && echo 1)" "rc=$rc $out"
+jq '.base.ref = "we+ird@{x}"' "$FX/pr.json" > "$FX/pr.tmp" && mv "$FX/pr.tmp" "$FX/pr.json"; comments "$(cm "Reviewer: Approve $H")"; run
+ok "PIPE-247c: an odd base branch name does not turn an approved head red -> marked ready" "$(ready && echo 1)" "rc=$rc $out"
+pr; files "$APP"; comments "$(cm "Reviewer: Approve $PAR")"; rv "$H" CHANGES_REQUESTED; run
+ok "PIPE-247c: claude[bot] requested changes on the merge head -> stays a draft" "$(none && said 'claude.bot. requested changes' && echo 1)" "rc=$rc $out"
+rv "$H" APPROVED; jq '.[0].submitted_at = "2026-12-08T09:00:00Z"' "$FX/reviews.json" > "$FX/r1"; rv "$H" CHANGES_REQUESTED; jq -s '.[0] + .[1]' "$FX/r1" "$FX/reviews.json" > "$FX/r2"; mv "$FX/r2" "$FX/reviews.json"; run
+ok "PIPE-247c: ... its newest review on the head counts (an older APPROVED, newer Changes) -> stays a draft" "$(none && said 'requested changes' && echo 1)" "rc=$rc $out"
+rm -f "$FX/reviews.json" "$FX/r1"
 rm -f "$FX"/commit-*.json "$FX"/cmp-*.json
 pr; files "$APP"; comments "$(cm "Reviewer: Approve $PAR")"; jq -n --arg p "$PAR" '{parents: [{sha: $p}], files: []}' > "$FX/commit-$H.json"; run
 ok "PIPE-247c: a one-parent head with an Approve on its parent -> stays a draft (not a merge)" "$(none && said 'not a merge commit' && echo 1)" "rc=$rc $out"
