@@ -7,3 +7,5 @@
 Reviewer: Approve <the PR's full head SHA>
 
 Results on a3dbd8db3a: `run-suites.sh --only check_cp9_1_seat_schema.ts` 53/53, exit 0 (fresh isolated copy, demo reset included); DW5 passes with a probe `20261208160000_shared__…` folder beside its own and without one. Earlier rounds' suites are in the PR body ("Checks"). Claude Approvals passes on a3dbd8db3a.
+
+2. CI re-run (not a comment, an action): `gh api -X POST repos/expat-ready/xpatready/actions/runs/48054499260/rerun-failed-jobs`. Hook P-911 refused it from the lane, word for word: "Rule P-911 (lane REST): `repos/expat-ready/xpatready/actions/runs/48054499260/rerun-failed-jobs` is not one of the two allowed paths". The failing suites are outside CP9-1: `parts (12)` qa165 and `parts (18)` qa395 both fail because the sample family reads Afghanistan where the tests expect India. qa165 fails the same way on base c1b39cf4e. `parts (10)` fo3st3 fails one Dubai-time line, and `parts (17)` r1c timed out. See PR comments 7516994280 and 7517008310. A re-run probably clears only r1c; the two Afghanistan-for-India failures need a fix on main or a quarantine decision.
