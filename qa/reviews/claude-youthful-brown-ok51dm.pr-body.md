@@ -1,0 +1,49 @@
+Title: runtime: CP9-1 (AG-15-10, -11, -12, AG-17-21) — migration: a company's portal seats, its roster of files and a file's portal switch (schema only)
+
+Migration: `20261208160000_platform-client-identity__cp91_seats` adds three enums, three new tables (`platform_client_seat`, `platform_client_roster_file`, `platform_client_case_visibility`), their keys, checks, four trigger functions and PF-12's wall on each. No existing table, row or function changes. It ships a `rollback.sql`. Area `platform-client-identity` (PF-4p's area file, platform baton, P-438b). The Lead reads the migration before the label (P-600, P-601). No changed shared contract; three registry lines each in FO-9b's merge inventory, PF-21d's eraser and PF-26's person export (below, "Deviations").
+
+## Explainer
+What changed: the database can now hold an employer's portal seats. A seat ties one client portal account to one company and to that company's contact, as the PRIMARY seat or an ADDITIONAL one, with a status (ACTIVE, SUSPENDED, REVOKED) and a scope (every file on the roster, or listed ones). Each company has a roster of the firm's files, and each file has one switch, "the employer does their items in the portal", which starts off.
+Why: P-954 puts AG-17 and CP-9 in Release 1; CP9-1 is the first row (AG-15-10, -11, -12, AG-17-21). Nothing writes these tables yet: CP9-2 (company seats) and the later rows do.
+What could break: nothing that runs today (no code reads or writes the tables). The rules are in the database: a company has at most one live PRIMARY seat (SUSPENDED counts as live; a REVOKED one frees the place), a seat, roster file or switch can only name the firm's own account, company, contact and case, and a seat is never deleted (revoke it). A later row that wants a different rule changes this migration's rules in its own migration.
+
+## What and why
+CP9-1, word for word from BACKLOG "AG-17 and CP-9 in Release 1 (P-954)": in `platform-client-identity.prisma` (PF-4p's area), one migration:
+* **`platform_client_seat`**: firm, account (composite key to the firm's own `platform_client_account`), `fo_company_id`, `fo_company_contact_id`, kind PRIMARY/ADDITIONAL, status ACTIVE/SUSPENDED/REVOKED (default ACTIVE), scope ALL_ROSTER/LISTED (default ALL_ROSTER), created by/at. **One live PRIMARY seat per company**: partial unique index `platform_client_seat_one_primary_key` on (firm, company) where kind PRIMARY and status not REVOKED. One seat per account per company. Trigger `cp91_client_seat_ok`: the account, the company and the contact are the firm's own, the contact is that company's, and its person is the account's person; firm, account, company, contact, kind and author never change; REVOKED is final. Trigger `cp91_client_seat_kept`: never deleted or truncated (as its account, AG-15-6).
+* **`platform_client_roster_file`**: firm, company, case id, created by/at; once per company and case. Trigger `cp91_client_roster_ok`: the firm's own company and case (`runtime_case`); fixed once written (a file leaves the roster by delete).
+* **`platform_client_case_visibility`**: firm, case, `employer_items_on` boolean NOT NULL default false, updated by/at; one per case. Trigger `cp91_client_case_ok`: the firm's own case; the case never changes.
+* All three: PF-12's forced policy and firm-first gate; trigger functions definer, owned by `xr_wall_reader` (PF-12's rule).
+* Company, contact and case are checked by trigger, not by a key, as PF-4p's person rule: those tables are other owners' files, and a key needs a Prisma relation and a back-relation line there (a key in SQL only is dropped by `prisma migrate diff`). So **no slot line in `platform.prisma` was needed** (no relation to `PlatformFirm` or `PlatformStaff`; `created_by` is text, as PF-4p's invitation).
+
+## Plan
+1. Schema and migration with rollback (done). 2. `tests/check_cp9_1_seat_schema.ts`, a pass and a fail per Done-when line (done). 3. The three column registries (done). 4. Mutation (below). 5. Reviewer and breaker (schema) on the exact head.
+
+## Done when (the row, word for word); stop after 3 tries on any failing step
+`tests/check_cp9_1_seat_schema.ts`: two live PRIMARY seats for one company refused; a seat on another firm's account refused; a roster file of another firm refused; the switch defaults off; migration measures right after itself (rev 16.7); demo reset passes. Plus: breaker: yes (schema); ci green; a fresh Opus reviewer's `Reviewer: Approve <full head sha>` on the PR.
+* DW1: a second live PRIMARY seat refused (also while the first is SUSPENDED, and two in one statement); after REVOKED another PRIMARY passes; ADDITIONAL beside it passes.
+* DW2: another firm's account refused (the trigger names it, the composite key backs it); another firm's company, another company's contact, a contact who is not the account's person refused; firm B's own seat passes.
+* DW3: a roster file of another firm's case, or at another firm's company, refused; the firm's own passes.
+* DW4: the switch reads false when not named (column default `false`), NULL refused, switched on passes.
+* DW5: measured right after its own migration on a scratch database (every migration up to its own, none after); stamp later than all before; rollback in one transaction leaves nothing of it and keeps PF-4p's tables; applies again; applied twice refused; the later migrations apply on top.
+* DW6: on an isolated copy, reset, the configured checkpoint loads, a seat, a roster file and a switch are written on the Sample family case as the Sample firm, `POST /api/demo/reset` answers 2xx with the tables in place (the seat kept), and the checkpoint loads again.
+
+Mutation: migration.sql without the partial unique index platform_client_seat_one_primary_key -> DW1 "a second live PRIMARY seat for the same company is refused", "a SUSPENDED PRIMARY is still live" and "two PRIMARY seats written in one statement" fail (exit 1)
+Mutation: cp91_client_roster_ok without its case check -> DW3 "a roster file of another firm's case is refused" and "an unknown case is refused" fail (exit 1)
+Mutation: employer_items_on DEFAULT true -> DW4 "the switch defaults off" fails (exit 1)
+
+## Checks
+(filled in at each step)
+
+## Deviations (said, not silent)
+* **Three registry lines outside the touch list.** FO-9b's merge inventory (`duplicates/merge/columns.ts`), PF-21d's eraser (`erase/columns.ts`) and PF-26's person export (`person-export/columns.ts`) each read the live schema and fail on any new `*_company_id` column not classified, so `fo_company_id` on the seat and the roster needed one line each: merge STAYS (fixed by its trigger; a reader follows `merged_into_id`), eraser and export NOT-PERSON / EXCLUDED ("names a company"). Data only, no code.
+* **Rules the row does not spell out**, taken as the plain reading of "seat" and named here: the contact's person must be the account's person; seat columns other than status and scope never change; REVOKED is final; a seat is never deleted (as its account, AG-15-6); SUSPENDED counts as live for the one-PRIMARY rule.
+
+## Questions
+* Question for the tech lead: roster files and switches name a case by trigger (no key), so the demo reset, which deletes the Sample cases, leaves their roster and switch rows naming a case that is gone (the reset still passes; DW6). Nothing writes them until CP9-3/CP9-5. My recommendation: the first writer (CP9-5) adds their delete to `demo.ts` `wipeCaseSide` beside the cases; the alternative, a key, needs a back-relation line in `cases.prisma` (another owner's file).
+* Question for the tech lead: a company merge (FO-9b) keeps seats and roster rows on the merged-away company (STAYS). My recommendation: CP9-2's reads follow `merged_into_id`, as the portal account does; re-seating on merge is a later row if the founder wants it.
+
+Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (only the CP9 rows), open PRs (none on CP9, seats or `platform-client-identity.prisma`, 8 Dec), main's code at c1b39cf4e (`grep -rn "CORPORATE_SEAT\|seat" prisma/schema/platform-client-identity.prisma`: none; `platform_client_seat|client_roster|employer_items_on|case_visibility` in prisma, api/src, tests: none; entitlement "seats" are staff seats), qa/BUGS.md (none); none
+Docs read: none (no new library API: plain SQL and Prisma schema as PF-4p's migration)
+Cost: US$0 (no model call; live AI off). Context share: about 45% of this session.
+On the demo: nothing to see (schema only; nothing writes the tables until CP9-2).
+Card unchanged: the row's items are in `api/src/platform/MODULE.rows/CP9-1.md`.
