@@ -1,0 +1,56 @@
+Title: screens: R1.52-F3 (QA-927) — Move and Un-file a filed email from the record's Emails section
+
+No migration. No changed shared contract (one new web file, one edited web file, one new check; no API change).
+
+## Explainer
+What changed: on a lead's or a prospect's page, each message in an open email thread now has two buttons, **Move…** and **Un-file**. Move opens a side panel where the person searches the prospects and open leads they may see, picks one and moves the email there. Un-file asks first, then sends the email back to the Unmatched inbox. The server already did both and writes one `mail.refiled` audit line per action (PF-19mi part 3, #5692); this PR adds the controls that call it.
+Why: QA-927 (qa capability R1.52, 8 Dec): the API could move and un-file, but a person had no way to do it on the screen (walk step P13b failed).
+What could break: (1) Only people with the "resolve unmatched" permission see the buttons, and never on a colleague's own mailbox's mail (the server refuses both); a Read-only person sees the thread without them. (2) Just before either action, the screen re-reads the record's emails. If a colleague moved or un-filed the email in the meantime, nothing is sent and the panel says so; without this, the route would move the email again from the colleague's record.
+
+## What and why
+Row R1.52-F3 (QA-927, Minor), item R1.52 (Connected mailbox). The founder's "Yes, start it" (9 Dec, via Founder desk 16); row drafted by Lead 77.
+* `web/src/modules/platform/mailbox/refile.tsx` (new): `useRefile(record, heading)` gives each message an actions group (Move…, Un-file) and one Move panel and one Un-file confirmation for the section. `mayRefile` shows the actions only with `agent/communication:resolve-unmatched` and not on a COLLEAGUE thread. Move searches FO-2's own lists (`/front-office/prospects`, `/front-office/leads?view=all`), leaves out the record the email is on, and needs a choice ("Choose a record first."). Un-file opens a Dialog with Cancel focused. After either: the toast says what happened ("Moved to Client F Sample." / "Un-filed. It is back in Unmatched."), the record's emails and Unmatched refresh, and the focus goes to the Emails heading (the message has left). Cancel or Escape gives the focus back to the button that opened it.
+* `thread-panel.tsx`: the heading takes focus (`tabIndex=-1`); each open message shows the actions; the section renders the panel and dialog.
+* The routes, the audit line and the permission rules are unchanged (runtime's, #5692).
+
+## Plan
+One S PR: the control (screens only), its browser check, then reviewer and breaker.
+
+## Done when
+- Move and Un-file work from the screen and are audited: `tsx studio/tests/check_r152f3_refile_browser.ts <port> <db>` exits 0 on a fresh isolated copy (M1 move by screen → `fo-prospect:<id>:STAFF` and one `mail.refiled` move line; U2 un-file by screen → OPEN in Unmatched and one `mail.refiled` unfile line; plus the fails: nothing chosen, the own record not offered, a stale screen after a colleague's move, Cancel, a Read-only person with no controls and a 403).
+- a browser check passes (the same check, with axe-core WCAG 2.2 A/AA on the section, the panel and the confirmation, and 400 px with no sideways scroll).
+- ci, pr-rules and pr-suites green.
+- a fresh reviewer's `Reviewer: Approve <full sha>` names the head.
+- stop after 3 tries on any failing step.
+
+## Checks and results (this copy, exit codes)
+- `check_r152f3_refile_browser.ts 4441 xr_studio_r152f3` on a fresh isolated copy (live AI off, PLATFORM_IDENTITY=local): exit 0, 14/14.
+- run-suites.sh --changed origin/main..HEAD: running (result added before review)
+- graph.mjs --check: running
+- count-any.mjs --against origin/main: running
+- tsc (web): exit 0; eslint (mailbox folder and the check): exit 0.
+
+## Mutation
+Without the re-read before Move (the first build of this PR), the check fails: exit 1, 12/14. The stale screen moved the email a second time, from the colleague's record (`mail.refiled` 2 lines, `move,move`), with no words shown.
+
+## Duplicate check
+Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md ("un-file", "unfile", "Move"), open PRs (R1.52, mail, 19m, move, unfile, reply: only #5694, PF-19mx records), main's `web/src` (no Move or Un-file control) and qa/BUGS.md (QA-927 itself); none.
+
+## On the demo
+:4400 → sign in as the Owner → a lead with a filed email (connect the firm mailbox first: Settings → Connections) → Emails → open a thread → Move… or Un-file.
+
+## Cost and context
+US$0: no model call, live AI off. Context: about 30% of this lane's window.
+
+## Review
+- Round 1 (fresh screen-reviewer and screen-breaker on 5a9a1c7488): running.
+
+## Questions
+- Question for qa (and the tech lead): the walk's P13b (`tests/qa/check_qa_r152_walk.ts:149`) looks for a Move/Un-file button on the lead page without opening a thread. The controls are on each message, inside an opened thread (a thread can hold emails a person moves one by one). Recommendation: P13b opens the lead's thread first (`[data-email-thread-toggle]`), then looks for `[data-email-move]`/`[data-email-unfile]`.
+- Question for the tech lead: the move route moves an email from wherever it is now; it takes no "expected from" record. This screen re-reads before sending, which leaves a gap of one request. Recommendation: a runtime follow-up adds an optional `from` record to `MoveBody` and the unfile body (409 CHANGED when it differs), and this screen sends it then; not needed for QA-927.
+
+Docs read: none (no new library API; the app's own Panel, Dialog and react-query as used in unmatched-page.tsx)
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_018BSQJrtScgrzBXm79L6zK3
