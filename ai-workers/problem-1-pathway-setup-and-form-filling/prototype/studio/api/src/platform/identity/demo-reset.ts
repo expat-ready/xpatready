@@ -8,11 +8,15 @@
 // existing staff row, so on a database seeded before, the reset also gives a Sample staff member the seed's name, only
 // while their name is still the one the seed gave before IR-2b (FORMER_SAMPLE_NAMES; a name a person changed is kept),
 // through one audited update (platform.staff.renamed, actor "system:demo-reset", reason "demo reset").
+// The Sample consultation type (DEMO-LINK, slug sample-free-consultation) likewise: renamed to SAMPLE_TYPE's name only
+// while it is still named FORMER_SAMPLE_TYPE_NAME, with one audit line (booking_type.updated, the same actor and reason).
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { asBypass, firmScope, touchFirm } from "../firm-scope.ts";
 import { SAMPLE_SETTING_VALUES, readSampleFirms } from "../seed-sample-firms.ts";
 import { registeredSettings, writeSetting } from "../settings.ts";
 import { auditStaff, platformAuditWorkspaceId } from "./audit.ts";
+import { auditEvent } from "../audit/audit-event.ts";
+import { FORMER_SAMPLE_TYPE_NAME, SAMPLE_TYPE } from "../../front-office/booking-seed.ts";
 
 export const RESET_ACTOR = "system";
 export const RESET_REASON = "demo reset";
@@ -44,6 +48,7 @@ async function resetSettings(db: PrismaClient, firmKeys: string[]): Promise<{ ch
         mine.push({ firmKey, key: row.key });
       }
       await renameFormerSampleStaff(tx, firm.id, firmKey);
+      await renameFormerSampleType(tx, firm.id, firmKey);
       return { mine, skipped };
     });
     if (done) { changed.push(...done.mine); unregistered.push(...done.skipped); }
@@ -63,4 +68,15 @@ async function renameFormerSampleStaff(tx: Prisma.TransactionClient, firmId: str
     await auditStaff(tx, { firmId, firmKey, actor: "system:demo-reset", action: "platform.staff.renamed", entityKey: s.id, summary: "a Sample staff member's seeded name was replaced by the seed's realistic name (demo reset)",
       detail: { actorId: u.id, reason: RESET_REASON }, before: { displayName: former }, after: { displayName: u.name } });
   }
+}
+
+/** IR-2b: the Sample consultation type still named as the seed named it before IR-2b gets the seed's name now, audited. */
+async function renameFormerSampleType(tx: Prisma.TransactionClient, firmId: string, firmKey: string) {
+  if (firmKey !== SAMPLE_TYPE.firmKey) return;
+  const t = await tx.foConsultationType.findFirst({ where: firmScope(firmId, { slug: SAMPLE_TYPE.slug, name: FORMER_SAMPLE_TYPE_NAME }), select: { id: true } });
+  if (!t) return;
+  await tx.foConsultationType.update({ where: { id: t.id }, data: { name: SAMPLE_TYPE.name, version: { increment: 1 } } });
+  await auditEvent.record(tx, { firmId, actor: "system:demo-reset", action: "booking_type.updated", entity: "fo_consultation_type", entityKey: t.id,
+    summary: "the Sample consultation type's seeded name was replaced by the seed's realistic name (demo reset)", detail: { slug: SAMPLE_TYPE.slug, reason: RESET_REASON },
+    before: { name: FORMER_SAMPLE_TYPE_NAME }, after: { name: SAMPLE_TYPE.name } });
 }
