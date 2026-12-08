@@ -11,6 +11,8 @@
 //      and relationships carry the case's firm; the census then lists only the two-firm person (never guessed).
 //   R3 the guards: case_cases_firm_fixed is back ENABLE ALWAYS on the seven tables, FORCE is still on, and an empty-to-firm
 //      update outside the repair is still refused.
+//   R5 a party of firm B with a person record of no firm on a firm A case: two firms, left, and the repair still runs
+//      (review round 1 Important 1).
 //   R4 a role that is not superuser and has no BYPASSRLS (owner by membership, as an RDS owner): the census still sees the
 //      rows the walls hide, the repair works for it, and FORCE is back afterwards; the app role cannot call either.
 // Releases Visitor visa on the copy when missing (as check_csw2_cases_3b.ts). No model call (US$0). Every value is Sample.
@@ -127,5 +129,23 @@ try {
   ok("CS-W3-r1 R4 fail: the app role (xr_app) can call neither the census, the repair nor the links (EXECUTE revoked from PUBLIC)",
     app.every((e) => /permission denied for function case_party_firm_(census|links)/.test(e)), app.map((e) => e.slice(0, 120)));
 } finally { err(`drop owned by ${ROLE}; drop role ${ROLE};`); }
+
+// ---------------------------------------------------------------------------------------------- R5: a party that already has a firm
+// Review round 1 Important 1: the party is the solo practice's (firm B), but a person record of it with no firm sits on
+// the Sample firm's case (firm A). Its firms are B (its own) and A (the case): never "one firm", never given A (the
+// composite key answer_subject -> party would refuse it and stop the whole repair, so the migration too).
+const soloParty = principalOf(solo.id);
+const cross = err(`begin; alter table answer_subject disable trigger user; alter table case_participant disable trigger user; set local session_replication_role = replica;
+  insert into answer_subject (id, workspace_id, party_id, subject_kind, label, firm_id) select gen_random_uuid(), workspace_id, '${soloParty}', 'child', 'Sample Cross R1', null from runtime_case where id = '${one.id}';
+  insert into case_participant (id, workspace_id, case_id, subject_id, role, "order", firm_id) select gen_random_uuid(), k.workspace_id, k.id, s.id, 'child', 19, k.firm_id
+    from runtime_case k, answer_subject s where k.id = '${one.id}' and s.party_id = '${soloParty}' and s.label = 'Sample Cross R1';
+  alter table answer_subject enable trigger user; alter table case_participant enable trigger user; commit;`);
+const crossCensus = lines(soloParty, census());
+const crossRepair = err(`select count(*) from case_party_firm_census(true)`);
+const crossLeft = lines(soloParty, census());
+ok("CS-W3-r1 R5 pass (review r1 Important 1): a person record with no firm, of a party of firm B, on a firm A case is listed as on cases of 2 firms, and the repair runs without error",
+  cross === "" && crossCensus.length > 0 && crossCensus.every((l) => l.endsWith("|cases of 2 firms: left")) && crossRepair === "", { cross: cross.slice(0, 200), crossCensus, crossRepair: crossRepair.slice(0, 300) });
+ok("CS-W3-r1 R5 fail (review r1 Important 1): that person record is left with no firm (never given firm A) and stays on the census",
+  of(`select count(*) from answer_subject where party_id = '${soloParty}' and label = 'Sample Cross R1' and firm_id is null`) === "1" && crossLeft.length > 0, crossLeft);
 
 process.exit(summary() ? 1 : 0);
