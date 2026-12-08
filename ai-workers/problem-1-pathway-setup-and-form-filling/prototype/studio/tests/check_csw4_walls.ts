@@ -20,8 +20,8 @@ import { join } from "node:path";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 /** CS-W4's walls migrations: part 1's 23 tables, part 2's 21 (CS-W4-pl, Lead 43 on #5094), part 3a's 4, part 3c's form_instance,
- *  part 3b's 4 (runtime_case, case_client, case_party_index, pack_work_pin; Lead 56). */
-const WALLS = ["20261206094900_shared__csw4_case_walls", "20261207100000_shared__csw4_case_walls_2", "20261207181100_shared__csw4_case_walls_3", "20261207120000_shared__csw4_form_instance_wall", "20261207223000_shared__csw4_case_walls_4"];
+ *  part 3b's 4 (runtime_case, case_client, case_party_index, pack_work_pin; Lead 56), part party's 1 (QA-925, after CS-W3-r1). */
+const WALLS = ["20261206094900_shared__csw4_case_walls", "20261207100000_shared__csw4_case_walls_2", "20261207181100_shared__csw4_case_walls_3", "20261207120000_shared__csw4_form_instance_wall", "20261207223000_shared__csw4_case_walls_4", "20261208220000_shared__csw4_party_wall"];
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const urlOf = (db: string, user = "xr_studio") => `postgresql://${user}@127.0.0.1:54329/${db}`;
@@ -100,7 +100,7 @@ function theList() {
   const map = models(), allowText = ALLOW.map((f) => [f, read(f)] as const);
   const readers = (t: string, files = allowText) => files.filter(([, x]) => queries(x, t, map.get(t))).map(([f]) => f.slice(8, -3));
   const offending = FORCED.map((t) => [t, readers(t)] as const).filter(([, r]) => r.length);
-  ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 53 && new Set(FORCED).size === 53 && offending.length === 0, offending);
+  ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 54 && new Set(FORCED).size === 54 && offending.length === 0, offending);
   const overlap = FORCED.filter((t) => ELSEWHERE.includes(t));
   ok("CS-W4 list pass: no forced table is still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), and the allow file keeps the other case-side tables", overlap.length === 0 && ELSEWHERE.includes("party") && ELSEWHERE.includes("case_client_counter"), overlap);
   // Not on ALLOW's account: the trail, the bus, a firm_key-only table, and the two link tables person-link.ts still reads
@@ -116,7 +116,8 @@ function theList() {
   // BACKLOG row CS-W3-r1 (a person on two firms' cases keeps no firm after CS-W2 cases 3b; walled, it would vanish).
   // CS-W4 part 3b (Lead 56) walled runtime_case, case_client, case_party_index and pack_work_pin (20261207223000_shared__csw4_case_walls_4):
   // CS-W3's ALLOW list is empty (party-search PROVEN; form-library and where-used count through config_case_counts()).
-  const NEXT: string[] = ["party"];
+  // Part party (QA-925) walled party after CS-W3-r1's repair (20261208220000_shared__csw4_party_wall): NEXT is empty.
+  const NEXT: string[] = [];
   const stillAllowed = ELSEWHERE.filter((t) => !["audit_event", "module_event", "case_client_counter", ...NEXT].includes(t)).filter((t) => readers(t).length === 0);
   ok("CS-W4 list pass: each case table left on the allow file is still read or written by an ALLOW file (when the last one moves, it is walled next)", stillAllowed.length === 0, stillAllowed);
   const planted = [["api/src/zz-planted.ts", "export const x = (db: any) => db.signStep.findMany({});"] as const, ...allowText];
@@ -282,7 +283,25 @@ function walls(db: string, round: number) {
     // case, combination and revision are unique).
     for (const [i, w] of WALLS.entries()) {
       if (i === 0) continue;   // part 1 has no guard
-      const part = ["1", "2", "3a", "3c", "3b"][i], tables = WALLED[i];
+      const part = ["1", "2", "3a", "3c", "3b", "party"][i], tables = WALLED[i];
+      if (part === "party") {
+        // Part party (QA-925): its guard counts CS-W3-r1's census (people with no firm that a case links to), not every row
+        // with no firm: a party on no case is no firm's behind the wall, as it already was. Pass: clean, and a lone party
+        // with no firm is let through. Fail: a person with no firm on firm A's case (a participant row, written with the
+        // replica role and the table's triggers off inside a rolled-back transaction) is refused, named by the census.
+        const g = /DO \$nofirmlinks\$[\s\S]*?\$nofirmlinks\$;/.exec(readFileSync(join(MIG, w, "migration.sql"), "utf8"))?.[0] ?? "";
+        const kA = sqlIn(db, `select id from runtime_case where firm_id = '${FA}' limit 1`), wsA = sqlIn(db, `select workspace_id from runtime_case where id = '${kA}'`);
+        const loneParty = `insert into party (id, workspace_id, firm_id) values ('${u(990011)}', '${wsA}', null);`;
+        const clean = errIn(db, g), lone = errIn(db, `begin; set local session_replication_role = replica; ${loneParty} ${g} rollback;`);
+        const linked = errIn(db, `begin; alter table case_participant disable trigger user; alter table answer_subject disable trigger user; set local session_replication_role = replica; ${loneParty}
+          insert into answer_subject (id, workspace_id, party_id, subject_kind, label, firm_id) values ('${u(990012)}', '${wsA}', '${u(990011)}', 'child', 'Sample', null);
+          insert into case_participant (id, workspace_id, case_id, subject_id, role, "order", firm_id) values ('${u(990013)}', '${wsA}', '${kA}', '${u(990012)}', 'child', 99, '${FA}');
+          ${g} rollback;`);
+        ok("CS-W4 part party pass and fail (QA-925, after CS-W3-r1): the guard passes a clean copy and a party with no firm on no case, and refuses a person with no firm on a case, naming the census",
+          g !== "" && clean === "" && lone === "" && /csw4_party_wall: 1 links from cases to people with no firm \(one firm\)/.test(linked)
+            && JSON.stringify(tables) === JSON.stringify(["party"]), { clean: clean.slice(0, 200), lone: lone.slice(0, 200), linked: linked.slice(0, 300), tables });
+        continue;
+      }
       const guard = /DO \$nullfirm\$[\s\S]*?\$nullfirm\$;/.exec(readFileSync(join(MIG, w, "migration.sql"), "utf8"))?.[0] ?? "";
       const clean = errIn(db, guard);
       let used = "", refused = "";
