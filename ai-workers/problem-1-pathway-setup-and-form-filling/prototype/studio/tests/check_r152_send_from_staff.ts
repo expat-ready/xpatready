@@ -32,18 +32,22 @@ const api = (t: string | null, method: string, path: string, body?: unknown) => 
 // SF5 first: no server needed, and it must hold whatever the copy does.
 process.env.PLATFORM_ENVIRONMENT ??= "local";   // features/platform-messages.ts reads the loader at import (PF-24w)
 {
-  const { makeMailboxBinding } = await import("../api/src/features/platform-mailbox.ts");
-  const { mailboxSendDeps } = await import("../api/src/features/platform-messages.ts");
+  const { makeMailboxBinding, MAILBOX_BINDING } = await import("../api/src/features/platform-mailbox.ts");
+  const messagesFeature = await import("../api/src/features/platform-messages.ts");
+  const { mailboxSendDeps, MESSAGE_PORT } = messagesFeature;
+  // The provider itself, not only the helper (review r1 Nit 1): MESSAGE_PORT is built from the one mailbox binding.
+  const provider = (messagesFeature.default.providers as { provide?: unknown; inject?: unknown[] }[]).find((p) => p?.provide === MESSAGE_PORT);
+  const wired = !!provider?.inject?.includes(MAILBOX_BINDING) && typeof mailboxSendDeps === "function";
   const { withMailbox, MailboxSendRefused } = await import("../api/src/platform/messages/channels/mailbox/adapter.ts");
   const { fakeSecretBox } = await import("../ports/secret-box.ts");
   const at = (environment: string) => makeMailboxBinding({ environment, gmail: null, box: () => fakeSecretBox(), ring: false, appUrl: BASE });
   const local = at("local"), prod = at("production"), test = at("test");
-  const refused = await withMailbox({ provider: "x", deliver: async () => ({ providerId: "platform" }) }, mailboxSendDeps(prod))
+  const refused = !wired ? "not wired" : await withMailbox({ provider: "x", deliver: async () => ({ providerId: "platform" }) }, mailboxSendDeps(prod))
     .deliver({} as never, { firmId: "00000000-0000-0000-0000-000000000001", mailbox: { mailboxId: "00000000-0000-0000-0000-000000000002", cc: [], references: [] } } as never)
     .then(() => "sent", (e) => (e instanceof MailboxSendRefused ? e.code : String(e)));
   ok("R1.52-F1 SF5: the send uses the one mailbox binding: the fake on local; none on test or production without Google (a mailbox send refused NOT_SET_UP)",
-    mailboxSendDeps(local).port() === local.port && local.port !== null && mailboxSendDeps(local).box === local.box
-    && mailboxSendDeps(prod).port() === null && mailboxSendDeps(test).port() === null && refused === "NOT_SET_UP", { refused });
+    wired && mailboxSendDeps(local).port() === local.port && local.port !== null && mailboxSendDeps(local).box === local.box
+    && mailboxSendDeps(prod).port() === null && mailboxSendDeps(test).port() === null && refused === "NOT_SET_UP", { wired, refused });
 }
 
 const A = sql(`select id from platform_firm where key = 'sample-firm'`);

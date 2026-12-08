@@ -27,6 +27,7 @@ Done when: a qa walk on an isolated copy sends from the staff member's connected
 * ci, pr-rules, pr-suites, Reviewer line: on this PR.
 
 Mutation: platform-messages.ts mailboxSendDeps gives no port when the binding is the local fake (the pre-fix behaviour) -> SF5 "the send uses the one mailbox binding" fails (exit 1)
+Mutation: platform-messages.ts MESSAGE_PORT's inject without MAILBOX_BINDING -> SF5 "the send uses the one mailbox binding" fails (exit 1)
 
 ## Checks
 * Run on ccc76bedb1 with `run-suites.sh --only`. `--changed` selects ALL because a feature file is shared, so I ran the suites of the touched files and of every test that imports `features/platform-messages.ts` or the mailbox send; the PR's check runs the rest. Results: `check_r152_send_from_staff` 6/6, `check_pf19mi_inbound` 144/0, `check_pf19mc_connect` 85/0, `check_pf19r_senders` 27/0, `check_pf19r_every_sender` 23/0, `check_pf19b2_ses` 46/0, `check_pff3_gate` 57/0, `check_pff1b_bind` 33/0, `check_pf113_maintenance` 40/0. Each exited 0.
@@ -35,6 +36,10 @@ Mutation: platform-messages.ts mailboxSendDeps gives no port when the binding is
 * `eslint` on both changed code files: clean. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
 * `module-cards.py pr`: the api-features card has its fragment `MODULE.rows/R152-F1.md`. The one remaining FAIL, `api/src/MODULE.cases.md: 41 lines, over 40`, is already on main (`module-cards.py tree` on origin/main fails on it too) and is outside this row.
 * Not run here: the walk at 1440 px, because no screen changed. The UI Reply belongs to F2 (QA-926).
+
+## Review findings, each answered once (round 1: a fresh screen-reviewer on 717dfff0fd405ab352ac110fa5cb0033bce2732e, whole diff. Verdict Approve: 0 Important, 1 Nit. Review in `qa/reviews/claude-clever-darwin-sfsp4f.review.md`)
+* Nit 1 (SF5 tested the helper, not the provider): fixed in the next commit. SF5 now finds MESSAGE_PORT's provider in the feature's `default.providers` and requires `MAILBOX_BINDING` in its `inject` list, so on main it is a FAIL line rather than a TypeError. The second mutation above checks this. Re-run on a fresh isolated copy (r152b :4476): 6/6, exit 0.
+* The reviewer's question for the Lead: record on row R1.52-F1 that the suggested `PLATFORM_MAIL=local` setting was not added, and why (see "What and why"). The reviewer agrees with leaving it out.
 
 Duplicate check: searched BACKLOG*.md (R1.52-F1 is drafted by Lead 77, not yet committed; nothing else on the mailbox send binding), open PRs (sister lanes F2 Reply on thread and F3 Move/Un-file touch the thread screen, not the send binding), main's code at 61972a74c (`platform-messages.ts` binds `gmailFor` only) and qa/BUGS.md (QA-925 is this row); none.
 Docs read: none (no new library API: a NestJS `inject` token, as the other feature files use).
