@@ -83,6 +83,10 @@ ok("PL-16-RELAND sample: the Sample family's citizenship, birth and passport iss
   [picked({ fact: "person.citizenship", value_type: "country", options: cit }), picked({ fact: "person.passport_country_of_issue", value_type: "country", options: pass })]);
 ok("PL-16-RELAND sample (fail case): an answer the list does not hold is sent as it is, never swapped for the first entry",
   picked({ fact: "person.citizenship", value_type: "country", options: [{ key: "Afghanistan", label: "Afghanistan" }, { key: "Kenya", label: "Kenya" }] }) === "India");
+ok("PL-16-RELAND sample (fresh review 2, I1): a release's own country list for another fact keeps its first entry (a residence list holding only Canada gives \"Canada\", never \"India\")",
+  sample({ fact: "person.current_residence_country", value_type: "country", shape: { datePrecision: "day", phone: false }, options: [{ key: "Canada", label: "Canada" }] }) === "Canada"
+    && sample({ fact: "person.citizenship", value_type: "country", shape: { datePrecision: "day", phone: false }, options: cit }) === "India",
+  sample({ fact: "person.current_residence_country", value_type: "country", shape: { datePrecision: "day", phone: false }, options: [{ key: "Canada", label: "Canada" }] }));
 ok("PL-16 lists (fail case): a country fact with no IRCC list here has none", countryOptions("person.travel_country") === null);
 const gen = (() => { try { return { code: 0, out: execFileSync("node", [join(import.meta.dirname, "..", "tools", "country-lists.mjs"), "--check"], { encoding: "utf8" }) }; } catch (e) { return { code: (e as { status?: number }).status ?? 1, out: String((e as { stdout?: string }).stdout ?? "") }; } })();
 ok("PL-16 lists: the committed lists are the form's own (generator --check)", gen.code === 0, gen.out.trim());

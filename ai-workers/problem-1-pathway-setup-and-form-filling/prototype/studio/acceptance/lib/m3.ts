@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { client, recorder, type Res } from "../../tests/runtime/api.ts";
+import { COUNTRY_LIST_OF } from "../../engine/runtime/client-words.ts";
 
 export const PORT = Number(process.argv[2] ?? 4440), DB = process.argv[3] ?? "xr_studio_accept";
 const base = client(PORT, DB);
@@ -150,7 +151,7 @@ export async function confirmAll(caseId: string, subject: string) {
  *  (PUT …/answers/representative/… is 404 "That person is not on this case" for the client, the officer, the officer on
  *  the person's behalf and the representative; measured on the checkpoint, 6 Nov), so no represented case could ever be
  *  complete. Once A2 is in, the question is no longer asked: the case team answers it, as the ruling says. */
-export const sample = (q: SampleQ) => q.options?.length ? (q.value_type === "country" ? picked(q) : q.options[0].key) : q.shape.phone ? { country_code: "1", number: "5550100" }
+export const sample = (q: SampleQ) => q.options?.length ? (Object.hasOwn(COUNTRY_LIST_OF, q.fact) ? picked(q) : q.options[0].key) : q.shape.phone ? { country_code: "1", number: "5550100" }
   : q.value_type === "yes_no" ? false : /expiry/.test(q.fact) ? FIXED.expiry : q.value_type === "date" ? (q.shape.datePrecision === "month" ? "2015-01" : "2015-01-01") : q.value_type === "number" ? "5000"
   : q.value_type === "address" ? { street_name: "Sample Road", city: "Sample City", country: "Canada" } : /email/.test(q.fact) ? "client.a@example.com"
   : q.value_type === "country" || q.value_type === "code" ? listed(q) : "SAMPLE";
@@ -168,7 +169,9 @@ const listed = (q: SampleQ) => q.countries?.length ? (q.countries.includes("Indi
  *  country facts IRCC's lists, sorted A to Z, that entry is Afghanistan, and every India check read Afghanistan back.
  *  An answer the list does not hold is sent as it is (the API keeps it, the page shows it "not on the list"), never
  *  swapped for another country. A country fact the family has no answer for takes the residence country, as `listed` does.
- *  Other pick lists (a marital status, a code) keep their first entry: unchanged, as every suite expects. */
+ *  Only the facts that carry one of those IRCC lists (COUNTRY_LIST_OF) are picked this way; every other pick list keeps its
+ *  first entry, unchanged, as every suite expects: a marital status, a code, and a release's own country list such as
+ *  "With an LMIA – inside Canada"'s residence list, which holds only Canada (fresh review 2, I1). */
 export function picked(q: Pick<SampleQ, "fact" | "options" | "value_type">): string {
   const opts = q.options ?? [], own = FAMILY_ANSWERS[q.fact], family = typeof own === "string" ? own : FAMILY_ANSWERS["person.current_residence_country"];
   if (typeof family !== "string") return "SAMPLE";
