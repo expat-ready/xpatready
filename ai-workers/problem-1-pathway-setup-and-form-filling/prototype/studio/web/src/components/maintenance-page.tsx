@@ -8,6 +8,7 @@ import * as React from "react";
 import { queryClient } from "@/lib/api";
 import { localClock, localMoment, MAINTENANCE_COPY as C, maintenanceOf, maintenanceState, onMaintenance, PROBE_PATH, PROBE_TIMEOUT_S, probeOutcome, setMaintenance, STARTING_UP_MAX_S, takeFocusBefore, waitSeconds, type MaintenanceAnswer } from "@/lib/maintenance";
 import { Button } from "@/components/ui/controls";
+import { holdConfirms } from "@/components/ui/confirm-dialog";   // IR-15: no question over the maintenance page
 
 const useMaintenance = () => React.useSyncExternalStore(onMaintenance, maintenanceState, maintenanceState);
 /** When the page asks again: the wait counted from when the answer came. */
@@ -108,6 +109,8 @@ export function MaintenanceGate({ children }: { children: React.ReactNode }) {
   // shows, and the page is never hidden by a dialog's aria-hidden on its siblings (break I1). Before the page's own focus
   // effect runs (a layout effect), so a dialog's focus trap cannot pull the focus back.
   const mine = React.useRef<HTMLDivElement>(null);
+  // IR-15's own confirm dialog asks nothing while the page shows (an open question is answered no: the work is kept).
+  React.useLayoutEffect(() => { holdConfirms(shown); return () => holdConfirms(false); }, [shown]);
   React.useLayoutEffect(() => {
     const own = mine.current?.closest("body > *");
     if (!shown || !own) return;

@@ -16,6 +16,7 @@ import { nextDay, wallIso } from "../availability/contract";
 import { BOOKINGS_AREA, TYPES_HOME } from "../area";
 import { TypeTimingsSection } from "./type-timings";
 import { caseType, CONFIGURE, dayWords, embedCode, HostSets, MODES, Preview, publicUrl, PURPOSES, STAFF_MANAGE, todayIn, TypeDetail, TypeList, TYPES_EDIT, TYPES_LIST, type BookingType } from "./contract";
+import { sureOr, onceSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 const why = (e: unknown) => (e instanceof StaffApiError ? e.message : "Something went wrong. Please try again.");
 const REFUSED = "You do not have permission to do this. Ask an Owner or Admin.";
@@ -141,8 +142,8 @@ function TypePanel({ id, edits, firmName, people, onClose }: { id: string | null
   const title = id ? t?.name ?? "Booking type" : "New booking type";
   const ro = !edits;
   const dirty = !ro && (JSON.stringify(draft) !== JSON.stringify(t ? draftOf(t) : EMPTY) || Object.entries(sets).some(([h, v]) => v !== (t?.hostSets.find((x) => x.staffId === h)?.setId ?? "")));
-  const mayClose = () => !dirty || window.confirm("Discard your unsaved changes?");
-  const leave = () => { if (mayClose()) onClose(); };
+  const mayClose = () => sureOr(!dirty, "Discard your unsaved changes?");
+  const leave = () => onceSure(mayClose(), onClose);
   return (
     <Panel open onOpenChange={(o) => { if (!o) onClose(); }} confirmClose={mayClose} title={title} badge={t && !t.active ? <Pill>Retired</Pill> : undefined}
       returnFocus={() => document.querySelector<HTMLElement>(id ? `[data-type-row="${CSS.escape(t?.name ?? "")}"] button` : "[data-new-type]")}
