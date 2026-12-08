@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_1be867a3-ab10-4f06-866d-ac7d27bb9fa0 Lead 60 · 8 Dec 06:2x IST (took over from Lead 59 local_542d2b0b at desk 6's "take over now", Lead 59 at 47%; hand-over lead59-handover.md in folder local_69879bd8; check job 5ecab368 at :17/:47; standby Lead 61 local_e521db62; Opus 5.5 medium, P-930)
+current_lead: local_e521db62-77cc-431b-8d79-e35c1772d7bd Lead 61 · 8 Dec 07:3x IST (took over from Lead 60 local_1be867a3 at 90% context; hand-over lead60-handover.md in folder local_69879bd8)
 
-updated: 2026-12-08 07:22 IST (Lead 60: work register committed, Start here points at it)
+updated: 2026-12-08 07:27 IST (Lead 60 → Lead 61 hand-over)
 
 
 ## Earlier hand-overs
