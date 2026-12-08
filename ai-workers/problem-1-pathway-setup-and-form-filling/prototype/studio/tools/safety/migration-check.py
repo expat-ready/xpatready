@@ -15,7 +15,7 @@ A statement may carry a reviewed waiver: `-- destructive-ok: <reason of 3+ words
 the same line. It covers that whole statement (split an ALTER TABLE to waive one clause); one inside a statement waives
 nothing. A DO block runs during the migration, so its statements are read like any other (a function or trigger body runs
 later and is not). Known limits: dynamic SQL (EXECUTE '...'), DROP FUNCTION / TRIGGER / POLICY, and UPDATE ... SET x = NULL
-are not read. Report-only in safety.yml at first (LR-045: warning before it refuses).
+are not read. Blocking in ci.yml job gates since L-PIPE9 P7 (P-946); was report-only in safety.yml (LR-045).
   python3 studio/tools/safety/migration-check.py [--base origin/main]   exit 1 when anything is reported
   python3 studio/tools/safety/migration-check.py --files a.sql b.sql    the statement rules only, on given files
   python3 studio/tools/safety/migration-check.py --self-test            planted good and bad migrations
