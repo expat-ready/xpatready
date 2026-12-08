@@ -1,7 +1,7 @@
 // W1 setup checklist (P-157, P-161, P-176, P-180; concept v4 §4–§8), pure (no I/O): one checklist per combination,
 // worked out from data on every read, never stored. setupChecklistOf is the same for every viewer (the API caches it per
 // combination); forViewer adds who must act (the duty and tier table of §5), which the server's 403s read too.
-import { itemHref, NO_SCREEN_YET, STEP_KEYS, STEP_LABEL, STEP_TAB, type ChipStatus, type Counts, type ItemKind, type OpenItem, type SetupChecklist, type Step, type StepKey, type Tier, type ViewerOverlay } from "../contracts/setup-checklist.ts";
+import { itemHref, NO_CONTROL_YET, STEP_KEYS, STEP_LABEL, STEP_TAB, type ChipStatus, type Counts, type ItemKind, type OpenItem, type SetupChecklist, type Step, type StepKey, type Tier, type ViewerOverlay } from "../contracts/setup-checklist.ts";
 import { PROPOSAL_KINDS, type ProposalKind } from "../contracts/proposal-item.ts";
 import { blockWords, formsWords, questionsWords } from "../contracts/counts.ts";
 import { nextReleaseWords } from "../contracts/status-words.ts";
@@ -48,7 +48,11 @@ export function actsOn(kind: ItemKind, tier?: Tier): { duties: ("author" | "sme"
   // Lead 5 on #616 Question 0 (2 Nov): AI and people proposals are decided by a holder of the review duty (To review, the
   // P-121 review screen), so Programs' Needs you and To review's agree for every person (C11.10, qa 2 Nov).
   if (kind === "review_proposals" || kind === "review_people") return { duties: ["review"], filledFor: "review" };
-  if (kind === "confirm_pages" || kind === "choose_pages" || kind === "confirm_people") return tier === "author" ? { duties: ["author", "sme"], filledFor: "author" } : { duties: ["sme"], filledFor: "sme" };
+  // PL-19 (review round 2): who can apply is confirmed by saving the people list on Forms, the author's Edit and Save; no
+  // screen offers the expert a confirmation yet (P-176 Q1 open), so the item is the author's whatever its tier, never a
+  // wait on someone who has no control for it.
+  if (kind === "confirm_people") return { duties: ["author"], filledFor: "author" };
+  if (kind === "confirm_pages" || kind === "choose_pages") return tier === "author" ? { duties: ["author", "sme"], filledFor: "author" } : { duties: ["sme"], filledFor: "sme" };
   if (kind === "sign") return { duties: ["sme"], filledFor: "sme" };
   if (kind === "release") return { duties: ["approve"], filledFor: "approve" };
   if (kind === "view_ai") return { duties: [], filledFor: null };
@@ -216,10 +220,10 @@ export function setupChecklistOf(s: SetupInput, key = ""): SetupChecklist {
   };
   const firstOpen = STEP_KEYS.find((k) => !doneOf[k]) ?? null;
   const releaseFirst = STEP_KEYS.find((k) => open[k].some((i) => i.fromRelease));
-  // PL-19 (UX-3, QA-240; breaker M3): a next step is something a person can do where it opens, so an item no screen
-  // offers its person yet (the checklist page; who can apply, the expert's tier with no expert control) is never the next
-  // step, as on To review (it stays open on its own step); a step holding only such items is passed over.
-  const doable = (k: StepKey) => open[k].filter((i) => !NO_SCREEN_YET.includes(i.kind));
+  // PL-19 (UX-3, QA-240; breaker M3, review round 2): a next step is something a person can do where it opens, so an
+  // item with no control on any page (the checklist page) is never the next step; "Confirm who can apply" is the author's
+  // (actsOn), with Edit and Save on Forms (it stays open on its own step); a step holding only such items is passed over.
+  const doable = (k: StepKey) => open[k].filter((i) => !NO_CONTROL_YET.includes(i.kind));
   const nextStep = releaseFirst ?? STEP_KEYS.find((k) => !doneOf[k] && doable(k).length) ?? null;
   // PL-19 (review I2): the strip's current step is the first open step with something a person can do, so the step marked
   // Next never reads "After Official pages" while step 1 holds only what no page offers (or no record at all).

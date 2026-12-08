@@ -29,9 +29,9 @@ export type ItemKind = (typeof ITEM_KINDS)[number];
 /** PL-19 (UX-3, QA-240): the official-pages items have no control on any page yet (the record's confirm endpoint has no
  *  screen): the setup strip says them in words, never as a link. Take a kind out when its control lands. */
 export const NO_CONTROL_YET: readonly ItemKind[] = ["confirm_pages", "choose_pages"];
-/** Steps never named as a next step, on the page header, the setup strip's current step and To review's row (N8; PL-19
- *  breaker M3): the above, and "Confirm who can apply", which offers the expert no control yet (the author confirms by
- *  saving the people list on Forms, where the strip's link still leads). */
+/** Steps To review never names as a row's next step (N8, review M1): the above, and "Confirm who can apply", which is
+ *  not Needs you until a screen offers the expert's confirmation (P-176 Q1). The page header still names it: it is the
+ *  author's (engine actsOn), done by saving the people list on Forms. */
 export const NO_SCREEN_YET: readonly ItemKind[] = [...NO_CONTROL_YET, "confirm_people"];
 
 export const OpenItem = z.object({

@@ -34,3 +34,27 @@ Failing `/summary`, slowing `/summary`, and three people on the same six. No dup
 
 Most valuable fixes: review findings 1, 2, 3, then 5.
 Not tested: a real screen reader, 200 % zoom, an intended user's unaided walk (D17/D20, the founder's).
+
+## Round 2 (head 054cfaabf2), same day
+My own worktree and copy `rev2_pl19` on :4497, Reset to the six, headless Chromium (scripted, not a visible browser). Scripts and screenshots: `/tmp/claude-0/s/797782446183/scratchpad/probe/` (`walk.cjs`, `card.cjs`, `m3.ts`, `shots/r2-*.png`). Builder's browser check 13/13 on my copy.
+1. **Main (author, Visitor visa):** the badge, step 5, the tile and the card all say 7. Review's list header says "6 other problems block release · 7 forms to map · 1 warning", plus 1 box: 7. Fixed.
+2. **Next step, three people:** the author sees "Next step · Forms: Map 7 forms". The approver and the expert see "Waiting for the configuration author: Map 7 forms · See it on Forms". The strip marks Forms next, has no "After …" on it, and step 1 is words with no link.
+3. **Failed summary (500):** the strip shows "could not be loaded · Retry", the tile "count not loaded: Retry above" and the card "the problem count could not be loaded". The only console errors are the forced 500s.
+4. **Screen sizes and accessibility:** no sideways scroll at 400, 1024 or 1440 px on Overview and Review. axe finds no A/AA violation on Review or Overview at 1024 px. Overview loaded with its count in 1.0 s.
+5. **Data:** the B83 suite (183/183) shows the one count holds a withdrawn-field reader. With the fix removed, 5 checks fail.
+6. **Break: Live, only "Who can be in this application" open.** From the engine (`m3.ts`) and the configured checkpoint's data: the header reads "Nothing to do" while the bar says "1 of 5 step to do" and the strip links "Confirm who can apply" (review round 2, finding 1).
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | every place agrees on all six, the list too |
+| Next step obvious | ½ | the Live state in journey 6 hides the open step |
+| Plain words | 1 | the card's words on the list; "no page offers this yet" |
+| Feedback and state | 1 | failed count is said, not "…" forever |
+| Correct data | 1 | withdrawn-field reader counted (mutation-proved) |
+| Error recovery | 1 | Retry on the strip; the tile points to it |
+| Accessibility and screen sizes | 1 | axe clean, 3 widths |
+| Speed | 1 | Overview 1.0 s |
+| Visual quality | 1 | unchanged team look (`r2-overview@1440.png`) |
+| Trust and sources | 1 | Sample marks kept; no AI output |
+| **Total** | **9.5 / 10** | **Pass** |
+Fix that raises it: review round 2 finding 1.

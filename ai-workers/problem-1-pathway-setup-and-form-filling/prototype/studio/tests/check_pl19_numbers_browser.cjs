@@ -86,7 +86,7 @@ const BLOCK = /(\d+) problems? blocks? release/;
     const head = p.locator("[data-header-next]");
     if (!(await head.count())) continue; // retired: no next step
     const words = await head.innerText();
-    if (/No page matches|checklist page|Confirm who can apply/i.test(words)) bad.push(`${c.label} (${who}): ${words.replace(/\s+/g, " ")}`);
+    if (/No page matches|checklist page|Waiting for the immigration expert: Confirm who can apply/i.test(words)) bad.push(`${c.label} (${who}): ${words.replace(/\s+/g, " ")}`);
     if (who === "user-A" && /checklist page/i.test(await p.locator('[data-step-row="pages"]').innerText().catch(() => ""))) stillOpen++;
     // Review I2: the strip agrees with the header: the step marked next is the next step's, says no "After …", and the
     // checklist page's item is words, not a link to a line that cannot take it.

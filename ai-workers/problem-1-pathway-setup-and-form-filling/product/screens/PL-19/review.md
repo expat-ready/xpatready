@@ -37,3 +37,49 @@ A real screen reader, 200 % zoom, and an intended user's unaided walk (D17/D20 s
 **Verdict: Block** (fix 1–3).
 
 Reviewer: Changes 67f96a4f696522d37f077cee836d1f6fae750982
+
+---
+
+# PL-19 NUMBERS-AGREE: review round 2 (head 054cfaabf2)
+
+**1 Important, 1 Nit, 1 Pre-existing.** Journey score **9.5 / 10** (passes). **Verdict: Block** (REVIEW.md §6: an Important still open after round 2 is a Block, and the tech lead decides). The fix is small.
+
+Read only `git diff 67f96a4f69 054cfaabf2` (P-277), 2 code commits: 7518d273ac (my round-1 findings) and 054cfaabf2 (breaker M1–M3, m1). I used my own worktree and an isolated copy `rev2_pl19` on :4497, never the shared checkout. Live AI off, US$0.
+Ran on my copy: `tests/check_setup_checklist.ts 4497 xr_studio_rev2_pl19` 85/85; `tests/check_pl19_numbers_browser.cjs 4497` 13/13; `tests/check_b83_undo_withdraw.ts` 183/183. Mutation: I put the round-1 I3 code back the way it was (programs.ts draftProblems without `withdrawnFieldLines`/`withoutWithdrawnKeys`), restarted, and B83 dropped to 178/183 (5 PL-19 count checks fail). Then I restored it. My own walk: `journey-test-reviewer-2026-12-08.md`, round 2 section.
+Not a risky PR (REVIEW.md §5).
+
+## Round-1 Important findings
+* **I1 (Review and release showed two counts): fixed, root cause.** On Visitor visa the card says "7 problems block release · 7 forms to map". The list header (`review.tsx:108`, `data-validation-count`) says "6 other problems block release · 7 forms to map · 1 warning". That plus the one "no document line" box is 7. The browser check now reads the header and fails on the old "error … block submission" words.
+* **I2 (strip contradicted the next step): fixed, root cause.** `current` is now the first open step with a doable item (`engine/setup-checklist.ts:226`). Step 1's checklist-page item is plain words ("Choose the checklist page: no page offers this yet", `setup-strip.tsx:67`), with 0 links in step 1. No "After …" shows on the Next step for the author, approver or expert on the six. There are engine checks for the no-record case too.
+* **I3 (count built from another list): fixed, root cause.** `programs.ts:217-218` builds the rows' draft list with the same withdrawn-field helpers as `studio.problems`. The B83 checks compare `counts.blocking` with the combination's own list across 7 kinds of reader, and they fail without the fix (my mutation above).
+* Round-1 Nits 4 and 5: fixed. "count not loaded: Retry above" shows on the tile, and the card says "the problem count could not be loaded". Nit 6 is answered (kept, a later row).
+
+## Breaker fixes (the three questions asked)
+* **M1, `useAction` in shared `web/src/lib/api.ts:94`: safe for every lane.** It only adds an `invalidateQueries(["combination-summary", id])` when an action already invalidates `["combination", id]` or `["config", id]`. Every `useApi` with those prefixes holds a combination id (11 call sites checked), so no other lane's key is touched. The cost is one more summary GET after a draft write (server cache warm 24 ms). No mutation result, toast or error path changes.
+* **M2, other draft-changing writes without an audit line:** none found among the removals I checked: the requirement removal (`studio.ts:838`), field retire (`:666`), form remove (`:1002`), bulk line add and remove (`lines-bulk.ts:243-244`), and the bulk undo (`:402`). The search was not exhaustive (other API files). `rows()` also keys on drafting jobs, proposals, intake and source entries (`programs.ts:119-126`).
+* **M3: yes, one state says "Nothing to do" while a person can act.** Finding 1 below.
+
+## Findings
+1. **Important: a Live pathway whose "Who can be in this application" is unconfirmed now has no next step, and the header says "Nothing to do".** Bug class: hidden open step. This fixes the symptom of M3, not the cause.
+   * **What changed:** `engine/setup-checklist.ts:222-223` now skips `confirm_people` (`contracts/setup-checklist.ts:35`) as a next step for every viewer. But the item is still open. The strip still links it for the author, and the contract comment says the author confirms it by Edit and Save on Forms.
+   * **The result:** take a Live pathway (no draft changes) where only step 2 is open, because the people list was never saved or there is no applicant role. Then `next` is `null`, and `combination.tsx:195` reads "Nothing to do: firms can open cases on it". On the same page, the bar says "Next release: 1 of 5 step to do" and the strip shows step 2 open with the "Confirm who can apply" link. Before this commit the header named it (with the wrong "Waiting for the immigration expert" words, which is what M3 was about).
+   * **Evidence:** an engine probe with `setupChecklistOf` (`live`, `people.saved: false`) gives `{"next":null,"current":"people","bar":{"next":"Next release: 1 of 5 step to do"},"steps":[…["people","todo",["Confirm who can apply"]]…]}`.
+   * **Is it reachable:** yes. On the configured checkpoint, 4 of 5 Live pathways have `confirm_people` open (Visitor visa, LMIA inside Canada, Express Entry stream, Spouse). Release is not gated on people (`engine/setup-checklist.ts:201`). Their other open items are proposals and editions, and once those are rejected or dismissed, nothing is left but step 2. On the six, `participantsBy` is unset, so any of them reaches this state after its first release.
+   * **Why the tests miss it:** `tests/check_setup_checklist.ts:41` tests only a draft, where Submit is next anyway.
+   * **Fix:** fix the cause. `confirm_people` is open with `tier: "expert"` (`api/src/programs.ts:268`), but the person who can close it is the author. Give it the author's tier (the approver and the expert then read "Waiting for the configuration author: Confirm who can apply" with "See it on Forms") and take it back out of the header's skip list. Alternatively, while `next` is null and an open item remains, have the header name the open step in words instead of "Nothing to do". Add an engine check: a Live pathway with only `confirm_people` open never reads "Nothing to do".
+2. **Nit: string surgery for the list words.** `review.tsx:108` builds "N other problems block release" with `blockWords(otherBlocks).replace(/^\d+ /, "")`. A change to `blockWords` would quietly break it. A `blockWords(n, { other: true })` or a small shared helper would hold.
+
+**Pre-existing P2:** `nextReleaseWords(1)` says "Next release: 1 of 5 step to do" (singular "step" after "of 5"), in `contracts/status-words.ts`, not in this diff.
+
+## Scorecard (screen-review, what changed since round 1)
+D1 requirement fit: Met (every place agrees, the list too) · D2 data integrity: Met (I3 with a mutation-proved test) · D5 stability: Met (failed count says so, with Retry) · D9 flow: Partly (finding 1) · D10 words: Met · D11 feedback: Met · D13 accessibility: Met (axe clean on Overview and Review at 1024 px; no sideways scroll at 400, 1024 or 1440 px; step 1 has no dead link to tab to) · D16 testability: Partly (no Live case for finding 1) · D19 closure: Partly (finding 1). The rest are unchanged from round 1.
+
+## Questions (left-out work, P-582)
+* The round-1 question stands: "Confirm who can apply" has no expert control. Finding 1's fix gives it the author's tier, but the expert's own confirmation is still a later row.
+
+## Could not check
+A real screen reader, 200 % zoom, and an intended user's unaided walk (D17/D20, the founder's). Finding 1 is from the engine and the checkpoint's data. I did not walk a pathway to that state in the browser (I did not reject every proposal and dismiss every edition).
+
+**Verdict: Block** (fix 1; the tech lead decides per REVIEW.md §6).
+
+Reviewer: Block 054cfaabf2
