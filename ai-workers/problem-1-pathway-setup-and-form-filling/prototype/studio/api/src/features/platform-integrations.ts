@@ -24,8 +24,9 @@ export function notReadyOf(config: ReturnType<typeof platformConfig>, aiLive: bo
   };
   const { secretKey: key, connectWebhookSecret: hook } = config.stripe;
   return {
-    // channels.ts emailAdapter builds SES with no sender, and ses.ts refuses every send without one (named in the PR).
-    email: config.environment !== "local" && config.ses.region ? "No verified sender is set, so Amazon SES refuses every email from this server." : null,
+    // ses.ts refuses every send without a sender; SES-SENDER: the loader requires PLATFORM_SES_SENDER outside local, so this
+    // is a guard for a config built without the loader.
+    email: config.environment !== "local" && config.ses.region && !config.ses.sender ? "No verified sender is set, so Amazon SES refuses every email from this server." : null,
     firmSignIn: config.identity.via === "cognito" ? pool(config.cognito, config.identity.poolMfaRequired) : null,
     // The staff pool's adapter (system-identity/service.ts) is the same CognitoIdentity; its pool's two-step rule is its own.
     staffSignIn: config.systemIdentity.via === "cognito" ? (new CognitoIdentity({ userPoolId: config.systemIdentity.userPoolId, clientId: config.systemIdentity.clientId, mfaRequired: true }).ready ? null : "no Cognito pool and app client in ca-central-1 are configured") : null,
