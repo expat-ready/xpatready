@@ -309,7 +309,7 @@ await r5645.locator("[data-view-retry]").focus(); await p.keyboard.press("Enter"
 await r5645.locator('[data-form-view] [data-view-why="NOT_DRAWN"]').waitFor({ timeout: 60_000 });
 const inPanel = await r5645.locator("[data-form-view]").evaluate((el) => el.contains(document.activeElement));
 ok("fail: a time limit on page 1 says \"could not be drawn this time\" with Try again (not \"cannot open\"); Try again asks again, the focus staying in the panel", /Page 1 could not be drawn this time/.test(shortText) && !/cannot open this form/.test(shortText) && asked1 === 1 && inPanel, { shortText, asked1, inPanel });
-await press(r5645.getByRole("button", { name: /^Close the view of/ }));
+await press(r5645.locator("[data-form-view]").getByRole("button", { name: /^Close the view of/ }));
 
 // The engine-refused form says why, never blank.
 const r5476 = rowOf("IMM 5476"), btn2 = r5476.locator("[data-view-form-button]").first();
