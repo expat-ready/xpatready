@@ -2,8 +2,10 @@
 # Test of reviewer-gate.py (PIPE-READER-ID part 1, P-964): the cases the brief names, on fixtures and on a real git
 # history. Run by job ci's tools list. US$0, no network.
 # Mutation (LR-138): drop the commit_id comparison in bot_approve() and case "(a) on an older commit" fails.
-# Mutation (round 5): in staged_line(), keep the last column-0 Approve instead of the last verdict-looking line (rule 2's
-#   "last" test) and case "refused (round 5): an indented Reviewer: Changes after a column-0 Approve" fails.
+# Mutation (round 5): remove rule (2)'s "last" test in staged_line() (keep the last column-0 Approve instead of the last
+#   verdict-looking line, and drop the "alone, last non-blank line" test) and case "refused (round 5): an indented
+#   Reviewer: Changes after a column-0 Approve" fails (20 cases fail). Dropping only the verdict tracking is masked by
+#   the "alone" test; dropping only "alone" fails "refused (round 5 review): an Approve in a multi-line image alt".
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 T=$(mktemp -d "${TMPDIR:-/tmp}/check-reviewer-gate.XXXXXX"); trap 'rm -rf "$T"' EXIT
@@ -95,7 +97,23 @@ for name, text in (("an indented Reviewer: Changes after a column-0 Approve", A 
                    ("an Approve inside a fence opened in a list item", "- a\n  %s\n%s%s\n" % (F3, A, F3))):
     case("refused (round 5): " + name, False, [], [review(HEAD)], text)
 case("accepted (round 5): Changes rounds earlier, the Approve last, a closed fence and a comment before it", True, [], [review(HEAD)],
-     "## Round 1\n\n  > - " + CH + "\n\n%s\nReviewer: Changes x\n%s\n<!-- Reviewer: Changes -->\n\n**Reviewer: Approve %s**\n\nThanks.\n" % (F3, F3, HEAD))
+     "## Round 1\n\n  > - " + CH + "\n\n%s\nReviewer: Changes x\n%s\n<!-- Reviewer: Changes -->\n\n**Reviewer: Approve %s**\n\n" % (F3, F3, HEAD))
+# Round 5 review (fresh reviewer): an Approve a reader cannot see, footnotes out of file order, a later Changes norm() misses.
+for name, text in (("prose after the Approve line", A + "Thanks.\n"),
+                   ("an Approve in a multi-line link reference title", CH + "\n\n[x]: https://x \"t\n" + A.rstrip() + "\n\"\n"),
+                   ("an Approve in a multi-line image alt", CH + "\n\n![\n" + A.rstrip() + "\n](x.png)\n"),
+                   ("an Approve in a multi-line tag attribute", CH + "\n\n<span title=\"\n" + A.rstrip() + "\n\">ok</span>\n"),
+                   ("an Approve in a processing-instruction block", CH + "\n\n<?x\n\n" + A + "?>\n"),
+                   ("an Approve in a CDATA block", CH + "\n\n<![CDATA[\n\n" + A + "]]>\n"),
+                   ("an Approve in a collapsed details element", CH + "\n\n<details>\n\n" + A + "</details>\n"),
+                   ("a footnote before the Approve holding a Changes", "[^1]: note\n    " + CH + "\n\n" + A),
+                   ("a Changes as link text after the Approve", A + "[" + CH + "](https://x)\n"),
+                   ("a table-row Changes after the Approve", A + "| " + CH + " |\n"),
+                   ("an entity-spelled Changes after the Approve", A + "&#82;eviewer&#58; Changes %s\n" % HEAD),
+                   ("a Changes split by an empty tag after the Approve", A + "Re<span></span>viewer: Changes %s\n" % HEAD),
+                   ("a zero-width space in a Changes after the Approve", A + "Reviewer\u200b: Changes %s\n" % HEAD),
+                   ("a homoglyph Changes after the Approve", A + "Revi\u0435wer: Changes %s\n" % HEAD)):
+    case("refused (round 5 review): " + name, False, [], [review(HEAD)], text)
 case("accepted (round 5): the Approve with a trailing full stop", True, [], [review(HEAD)], "Reviewer: Approve %s.\n" % HEAD)
 case("refused (Lead 69 round 5): the head is in a fork (read from the PR)", False, [], [review(HEAD)], line(HEAD), head_repo="fork/r")
 case("refused (Lead 69 round 5): the head is in a fork (given by the caller)", False, [], [review(HEAD)], line(HEAD), given_repo="fork/r")

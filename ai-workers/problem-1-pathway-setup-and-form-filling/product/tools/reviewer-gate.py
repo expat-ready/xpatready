@@ -11,7 +11,8 @@ A PR head counts as reviewed when EITHER holds:
          whose commit_id is the head is APPROVED;
      (b) product/qa/reviews/<branch, "/" -> "-">.pr-comments.md, read from the tree AT THE HEAD, has as its last
          verdict-looking line (staged_line(): anywhere, also indented, quoted, listed, fenced or in a comment) a column-0
-         "Reviewer: Approve <full 40-hex>" outside fences and HTML comments, no <style/<script/<textarea, naming the
+         "Reviewer: Approve <full 40-hex>" outside fences and HTML comments, after a blank line and last in the file, no
+         <style/<script/<textarea/<details/<?/<! block or footnote, naming the
          head, or naming the head's only parent when the head commit changes that file and nothing else (the commit
          that stages the line moves the head). Anything else in that commit: refused.
 The fresh reviewer agent writes (b); this gate cannot see who typed it, so (a) on the same head is the second key.
@@ -93,7 +94,9 @@ def bot_approve(reviews, head):
 LOOKS = re.compile(r"^(?:fresh\s+)?reviewer\s*:", re.I)   # a verdict-looking line, once norm() has stripped it
 S_APPROVE = re.compile(r"^reviewer:\s*approve[sd]?\s+([0-9a-f]{40})\s*\.?\s*$", re.I)   # the one accepted line, column 0
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-HIDE = re.compile(r"<(?:style|script|textarea)", re.I)   # elements GitHub strips or shows as raw text: the file refuses
+# The file refuses: elements GitHub strips, collapses or shows as raw text (style, script, textarea, details), HTML
+# blocks that run across blank lines (<? ... ?>, <![CDATA[, <!DECL), footnotes (shown at the end, out of file order).
+HIDE = re.compile(r"<(?:style|script|textarea|details|\?|!\[|![A-Za-z])|\[\^", re.I)
 
 
 def norm(raw):
@@ -114,9 +117,12 @@ def staged_line(text):
     block and HTML comment; '' when the last verdict-looking line is anything else, or the file holds <style, <script
     or <textarea; None when there is no verdict-looking line. Fences are tracked line by line (a closer is the opener's
     character, at least as long, nothing after it; a fence left open hides the rest): a tracker out of step with
-    Markdown can only hide an Approve, never a Changes, because hidden lines still count as verdicts."""
+    Markdown can only hide an Approve, never a Changes, because hidden lines still count as verdicts.
+    Round 5 review (fail closed): the Approve must also be the file's last non-blank line (nothing renders after it)
+    and follow a blank line or start the file (no paragraph, link title, alt text or tag attribute can hold it)."""
     last, fence, comment = None, None, False
-    for raw in text.replace("\r", "").split("\n"):
+    lines = text.replace("\r", "").split("\n")
+    for n, raw in enumerate(lines):
         hidden = bool(fence) or comment or "<!--" in raw or "-->" in raw
         for m in re.finditer(r"<!--|-->", raw):
             comment = m.group(0) == "<!--"
@@ -127,11 +133,13 @@ def staged_line(text):
         elif m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
             fence, hidden = m.group(1), True
         if LOOKS.match(norm(raw)):
-            last = (raw, hidden)
+            last = (raw, hidden, n)
     if last is None:
         return None
+    n = last[2]
+    alone = not any(l.strip() for l in lines[n + 1:]) and (n == 0 or not lines[n - 1].strip())
     m = S_APPROVE.match(re.sub(r"[*_`]", "", last[0]))
-    return m.group(1).lower() if m and not last[1] and not HIDE.search(text) else ""
+    return m.group(1).lower() if m and alone and not last[1] and not HIDE.search(text) else ""
 
 
 def staged(head, branch, files_of_head, parents, text):
@@ -144,7 +152,7 @@ def staged(head, branch, files_of_head, parents, text):
     if sha is None:
         return False, "no 'Reviewer:' line in %s at the head" % path.rsplit("/", 1)[-1], None
     if sha == "":
-        return False, "the last verdict-looking line in %s is not a column-0 'Reviewer: Approve <40-hex>' outside fences and comments (or the file holds <style, <script or <textarea)" % path.rsplit("/", 1)[-1], None
+        return False, "the last verdict-looking line in %s is not a column-0 'Reviewer: Approve <40-hex>', alone after a blank line, last in the file, outside fences and comments (or the file holds a refused element or footnote)" % path.rsplit("/", 1)[-1], None
     if sha == head:
         return True, "staged Approve names the head", head
     parents = [p.lower() for p in parents or []]
