@@ -5,6 +5,7 @@
 //       Move: the message leaves the lead, a toast names the prospect, the focus is on the Emails heading; underneath the
 //       email is filed to the prospect by STAFF and one mail.refiled line (action move, from the lead, to the prospect);
 //       the prospect's page shows it;
+//   M3  pass: a company's prospect is offered (accent- and space-free search) and the email moves to it;
 //   M2  fail: Move with nothing chosen says "Choose a record first." and changes nothing; the record the email is on is
 //       never offered; an email a colleague moved meanwhile is not moved again from the stale screen, and the panel says so;
 //   U1  fail: Un-file → Cancel changes nothing and gives the focus back to the Un-file button; U3 fail: the stale-screen
@@ -76,10 +77,13 @@ try {
   const lead = await newLead("Client E", "client-e@sample.example");
   const pf = (await api(O, "POST", `/front-office/leads/${(await newLead("Client F", "client-f@sample.example")).id}/engage`)).body as { id: string; number: string };
   const other = await newLead("Client G", "client-g@sample.example");
-  for (const subject of ["Passport scan", "Bank letter", "Job offer", "Study plan"]) await api(O, "POST", "/platform/fake-mailbox/deliver", { mailboxId: MB, from: "client-e@sample.example", subject, text: `About my ${subject.toLowerCase()}.` });
+  // A company's prospect (break r1 M1): engaged as CORPORATE, named by its company.
+  await api(O, "POST", `/front-office/leads/${(await newLead("Client H", "client-h@sample.example")).id}/engage/corporate`, { companyName: "Zoë Sample Works Ltd", newCompany: true });
+  const CO = sql(`select p.id from fo_prospect p join fo_company c on c.id = p.subject_company_id where c.operating_name = 'Zoë Sample Works Ltd'`);
+  for (const subject of ["Passport scan", "Bank letter", "Job offer", "Study plan", "Contract draft"]) await api(O, "POST", "/platform/fake-mailbox/deliver", { mailboxId: MB, from: "client-e@sample.example", subject, text: `About my ${subject.toLowerCase()}.` });
   const E = (s: string) => sql(`select id from msg_email where subject = '${s}'`);
-  const [E1, E2, E3, E4] = [E("Passport scan"), E("Bank letter"), E("Job offer"), E("Study plan")];
-  if (!MB || !lead?.id || !pf?.id || !other?.id || ![E1, E2, E3, E4].every((e) => sql(`select filed_id from msg_email where id = '${e}'`) === lead.id)) { console.error("STOP  set-up failed", { MB, lead, pf, other }); process.exit(2); }
+  const [E1, E2, E3, E4, E5] = [E("Passport scan"), E("Bank letter"), E("Job offer"), E("Study plan"), E("Contract draft")];
+  if (!CO || !MB || !lead?.id || !pf?.id || !other?.id || ![E1, E2, E3, E4, E5].every((e) => sql(`select filed_id from msg_email where id = '${e}'`) === lead.id)) { console.error("STOP  set-up failed", { MB, lead, pf, other }); process.exit(2); }
 
   // ---------------------------------------------------------------------------------------------------- M1 Move (pass)
   const openThread = async (q: Page, subject: string) => {
@@ -130,7 +134,7 @@ try {
   await p.locator("[data-move-submit]").click();
   const staleWords = await p.locator("[data-move-problem]").innerText({ timeout: 20_000 }).catch(() => "");
   ok("R1.52-F3 M2 fail: an email a colleague moved elsewhere meanwhile is not moved again from the stale screen; the panel says so",
-    meanwhile.status === 200 && staleWords.startsWith("A colleague moved or un-filed this email meanwhile.") && sql(`select filed_id from msg_email where id = '${E2}'`) === other.id && refiled(E2) === "1|move", { staleWords, s: meanwhile.status, r: refiled(E2) });
+    meanwhile.status === 200 && staleWords.startsWith("This email was moved or un-filed after this page was opened.") && sql(`select filed_id from msg_email where id = '${E2}'`) === other.id && refiled(E2) === "1|move", { staleWords, s: meanwhile.status, r: refiled(E2) });
   await p.keyboard.press("Escape"); await p.getByRole("dialog").waitFor({ state: "detached", timeout: 20_000 });
 
   // U3 fail (review r1 Nit 2): the same guard on Un-file: moved by a colleague meanwhile → not un-filed, the dialog says so
@@ -140,13 +144,24 @@ try {
   await p.locator("[data-unfile-confirm]").click();
   const staleUnfile = await p.locator("[data-unfile-problem]").innerText({ timeout: 20_000 }).catch(() => "");
   ok("R1.52-F3 U3 fail: an email a colleague moved meanwhile is not un-filed from the stale screen; the confirmation says so",
-    meanwhile4.status === 200 && staleUnfile.startsWith("A colleague moved or un-filed this email meanwhile.") && sql(`select filed_id from msg_email where id = '${E4}'`) === other.id && refiled(E4) === "1|move", { staleUnfile, r: refiled(E4) });
+    meanwhile4.status === 200 && staleUnfile.startsWith("This email was moved or un-filed after this page was opened.") && sql(`select filed_id from msg_email where id = '${E4}'`) === other.id && refiled(E4) === "1|move", { staleUnfile, r: refiled(E4) });
   await p.keyboard.press("Escape"); await p.getByRole("dialog").waitFor({ state: "detached", timeout: 20_000 });
+
+  // M3 (break r1 M1, m6): a company's prospect is found (by an accent-free, spaced-out search) and the email moves there
+  await p.reload(); await p.locator("[data-email-section]").waitFor({ timeout: 20_000 }); await openThread(p, "Contract draft");
+  await p.locator(`[data-email-move="${E5}"]`).click(); await p.getByRole("dialog").waitFor({ timeout: 20_000 });
+  await p.locator("[data-move-search]").fill("  zoe   sample ");
+  const coOption = await p.locator(`[data-move-option="${CO}"]`).waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  const coLabel = coOption ? await p.locator("label", { has: p.locator(`[data-move-option="${CO}"]`) }).innerText() : "";
+  if (coOption) { await p.locator(`[data-move-option="${CO}"]`).check(); await p.locator("[data-move-submit]").click(); await p.getByRole("dialog").waitFor({ state: "detached", timeout: 20_000 }); }
+  ok("R1.52-F3 M3 pass: a company's prospect is offered (\"zoe\" finds \"Zoë\", extra spaces ignored) and Move files the email to it, audited",
+    coOption && coLabel.startsWith("Company prospect · Zoë Sample Works Ltd") && sql(`select filed_kind || ':' || filed_id from msg_email where id = '${E5}'`) === `fo-prospect:${CO}` && refiled(E5) === "1|move", { coOption, coLabel, r: refiled(E5) });
 
   // ------------------------------------------------------------------------------------------------- U1, U2 Un-file
   await p.reload(); await p.locator("[data-email-section]").waitFor({ timeout: 20_000 }); await openThread(p, "Job offer");
   await p.locator(`[data-email-unfile="${E3}"]`).click(); await p.getByRole("dialog").waitFor({ timeout: 20_000 });
-  const cancelFirst = await focused(p, "[data-unfile-keep]");
+  // Cancel takes the focus one frame after the dialog shows (requestAnimationFrame): wait for it (a miss is a FAIL below).
+  const cancelFirst = await p.waitForFunction(() => !!document.activeElement?.matches("[data-unfile-keep]"), undefined, { timeout: 5_000 }).then(() => true, () => false);
   const vU = await axe(p, "[role=dialog]"); await shot(p, "f3-04-unfile-confirm-1440");
   await p.keyboard.press("Enter");   // Cancel has the focus
   await p.getByRole("dialog").waitFor({ state: "detached", timeout: 20_000 });

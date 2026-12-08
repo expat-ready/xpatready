@@ -31,7 +31,9 @@ export const REFILE_WORDS = {
   unfiled: "Un-filed. It is back in Unmatched.",
   // Review r1 Nit 1: an error without the server's answer (a dropped connection) may come after the change was made.
   failed: "Something went wrong, and we could not tell whether it was done. Reload the page to see where the email is.",
-  gone: "A colleague moved or un-filed this email meanwhile. Nothing was changed; the list is up to date.",
+  // Break r1 m3: not "a colleague": the person may have done it themselves (a lost answer, another tab).
+  gone: "This email was moved or un-filed after this page was opened. Nothing was changed; the list is up to date.",
+  more: (n: number) => `Showing the first ${n} matches. Type more of the name or number to narrow.`,
   actions: (subject: string | null) => `Actions for the email ${subject ?? "(no subject)"}`,
 };
 
@@ -39,6 +41,12 @@ export const REFILE_WORDS = {
 export const mayRefile = (keys: readonly string[] | undefined, t: EmailThread) => !!keys?.includes(KEY.resolve) && t.mailbox !== "COLLEAGUE";
 
 const LeadItem = z.object({ id: z.string(), number: z.string(), name: z.string() });
+/** Search words: lower case, accents dropped, spaces collapsed (break r1 m6: "zoe" finds "Zoë", "  client   f " finds "Client F"). */
+const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+const SHOWN = 20;
+/** An answer from the server that the email is not where this page thought (404 no such email, 409 changed or not filed):
+ *  the list is stale, so it refreshes (break r1 m1). */
+const stale = (x: unknown) => x instanceof StaffApiError && (x.status === 404 || x.status === 409);
 type Rec = { kind: string; id: string };
 type Msg = { id: string; subject: string | null; from: string };
 
@@ -58,20 +66,25 @@ function MovePanel({ msg, record, onClose, onDone, onGone, returnTo }: { msg: Ms
   const [busy, setBusy] = React.useState(false);
   const [problem, setProblem] = React.useState<string | null>(null);
   const maySearch = !!me.data?.keys.includes(KEY.prospectShow);
-  const needle = text.trim().toLowerCase(), on = !!msg && maySearch && needle.length > 0;
+  const needle = plain(text), on = !!msg && maySearch && needle.length > 0;
   const prospects = useQuery({ queryKey: ["fo", "prospects", "for-link"], enabled: on, retry: false, staleTime: 60_000,
     queryFn: async () => z.array(ProspectItem).parse(await staffApi("/front-office/prospects")) });
+  // Break r1 M1: the list answers Individual prospects by default; a company's prospect is asked for by its type.
+  const companies = useQuery({ queryKey: ["fo", "prospects", "corporate", "for-move"], enabled: on, retry: false, staleTime: 60_000,
+    queryFn: async () => z.array(ProspectItem).parse(await staffApi("/front-office/prospects?type=CORPORATE")) });
   const leads = useQuery({ queryKey: ["fo", "leads", "for-move"], enabled: on, retry: false, staleTime: 60_000,
     queryFn: async () => z.array(LeadItem).parse(await staffApi("/front-office/leads?view=all")) });
-  const hit = (p: { name: string; number: string }) => p.name.toLowerCase().includes(needle) || p.number.toLowerCase().includes(needle);
+  const hit = (p: { name: string; number: string }) => plain(p.name).includes(needle) || plain(p.number).includes(needle);
   const here = (r: RecordLabel) => r.record.kind === record.kind && r.record.id === record.id;
-  const found: RecordLabel[] = needle ? [
+  const all: RecordLabel[] = needle ? [
     ...(leads.data ?? []).filter(hit).map((l): RecordLabel => ({ record: { kind: "fo-lead", id: l.id }, label: `Lead · ${l.name} (${l.number})` })),
     ...(prospects.data ?? []).filter(hit).map((p): RecordLabel => ({ record: { kind: "fo-prospect", id: p.id }, label: `Prospect · ${p.name} (${p.number})` })),
-  ].filter((r) => !here(r)).slice(0, 20) : [];
+    ...(companies.data ?? []).filter(hit).map((p): RecordLabel => ({ record: { kind: "fo-prospect", id: p.id }, label: `Company prospect · ${p.name} (${p.number})` })),
+  ].filter((r) => !here(r)) : [];
+  const found = all.slice(0, SHOWN);
   const same = (a: RecordLabel | null, b: RecordLabel) => !!a && a.record.kind === b.record.kind && a.record.id === b.record.id;
-  const searching = prospects.isLoading || leads.isLoading;
-  const loadFailed = prospects.isError || leads.isError;
+  const searching = prospects.isLoading || leads.isLoading || companies.isLoading;
+  const loadFailed = prospects.isError || leads.isError || companies.isError;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,15 +94,16 @@ function MovePanel({ msg, record, onClose, onDone, onGone, returnTo }: { msg: Ms
     try {
       if (!(await stillOn(record, msg.id))) throw new Gone();
       await staffApi(`/platform/emails/${msg.id}/move`, { method: "POST", json: { record: choice.record } });
-      onDone(REFILE_WORDS.moved(choice.label.replace(/^(Prospect|Lead) · /, "")));
+      onDone(REFILE_WORDS.moved(choice.label.replace(/^(Company prospect|Prospect|Lead) · /, "")));
     } catch (x) {
-      if (x instanceof Gone) onGone();
+      if (x instanceof Gone || stale(x)) onGone();
       setProblem(x instanceof Gone ? REFILE_WORDS.gone : x instanceof StaffApiError ? x.message : REFILE_WORDS.failed);
     } finally { setBusy(false); }
   };
   return (
-    <Panel open={!!msg} onOpenChange={(o) => { if (!o) onClose(); }} title={REFILE_WORDS.moveTitle} description={msg ? `${msg.subject ?? "(no subject)"} · from ${msg.from}` : undefined} returnFocus={returnTo}
-      footer={<><Button variant="outline" onClick={onClose}>Close</Button><Button type="submit" form="move-form" busy={busy} disabled={busy} data-move-submit>{REFILE_WORDS.moveSubmit}</Button></>}>
+    // Break r1 m4: while a move is being sent the panel stays open (as Un-file's confirmation does), so its answer is seen.
+    <Panel open={!!msg} onOpenChange={(o) => { if (!o && !busy) onClose(); }} title={REFILE_WORDS.moveTitle} description={msg ? `${msg.subject ?? "(no subject)"} · from ${msg.from}` : undefined} returnFocus={returnTo}
+      footer={<><Button variant="outline" onClick={onClose} disabled={busy}>Close</Button><Button type="submit" form="move-form" busy={busy} disabled={busy} data-move-submit>{REFILE_WORDS.moveSubmit}</Button></>}>
       <form id="move-form" onSubmit={submit} noValidate className="flex flex-col gap-4">
         {problem ? <Notice tone="danger"><span data-move-problem>{problem}</span></Notice> : null}
         {maySearch ? (
@@ -107,6 +121,7 @@ function MovePanel({ msg, record, onClose, onDone, onGone, returnTo }: { msg: Ms
                       <span className="[overflow-wrap:anywhere]">{r.label}</span>
                     </label>
                   )) : <p className="text-sm text-text-muted" data-move-none>{REFILE_WORDS.noResults}</p>}
+                {!loadFailed && !searching && all.length > SHOWN ? <p className="mt-1 text-xs text-text-muted" data-move-more>{REFILE_WORDS.more(SHOWN)}</p> : null}
               </fieldset>
             ) : <p className="mt-2 text-sm text-text-muted">{REFILE_WORDS.typeFirst}</p>}
           </div>
@@ -149,7 +164,7 @@ export function useRefile(record: Rec, heading: () => HTMLElement | null) {
       await staffApi(`/platform/emails/${unfiling.id}/unfile`, { method: "POST" });
       await done(REFILE_WORDS.unfiled);
     } catch (x) {
-      if (x instanceof Gone) left();
+      if (x instanceof Gone || stale(x)) left();
       setProblem(x instanceof Gone ? REFILE_WORDS.gone : x instanceof StaffApiError ? x.message : REFILE_WORDS.failed);
     } finally { setBusy(false); }
   };

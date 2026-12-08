@@ -5,6 +5,8 @@
 // each thread collapsed to its subject, last message and count, a disclosure button (aria-expanded) that opens its
 // messages oldest first (from, to, time, text, "via ••••@…"). A person who may not read emails sees nothing here.
 // Reply is PR 2 (PF-19mi part 2's send). R1.52-F3 (QA-927): each open message carries Move and Un-file (refile.tsx).
+// A thread is keyed by its first message, not the server's key (a position): a thread that leaves the list never hands its
+// open state to the next one (R1.52-F3 break r1 m5).
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { FoldArrow } from "@/components/fold-out";
@@ -61,7 +63,7 @@ export function EmailSection({ kind, id }: { kind: string; id: string }) {
         : (
           <>
             {q.data.shown < q.data.total ? <p className="text-xs text-text-muted">{WORDS.shownOf(q.data.shown, q.data.total)}</p> : null}
-            <ul className="flex flex-col gap-2" aria-label="Email threads">{q.data.threads.map((t) => <Thread key={t.key} t={t} actions={mayRefile(me.data?.keys, t) ? refile.actions : undefined} />)}</ul>
+            <ul className="flex flex-col gap-2" aria-label="Email threads">{q.data.threads.map((t) => <Thread key={t.messages[0]?.id ?? t.key} t={t} actions={mayRefile(me.data?.keys, t) ? refile.actions : undefined} />)}</ul>
           </>
         )}
       {refile.overlays}
