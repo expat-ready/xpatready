@@ -5,9 +5,12 @@
 # product/tools/flaky-rerun.py (main's copy) whether every one of them is on the list; only then does it ask GitHub to
 # re-run the failed jobs (rerun-failed-jobs), which makes attempt 2. Attempt 2 is never re-run again (the script's rule
 # 2), a merge-queue batch is never re-run (rule 3), and one failed job off the list stops it (rule 4).
-# Why workflow_run: GitHub runs the DEFAULT BRANCH's copy of this file, so no PR can change the list, the script or this
-# job. Nothing of the PR is checked out or run: the only checkout is main's list and script, and the job names reach the
+# Why workflow_run: GitHub runs the DEFAULT BRANCH's copy of this file, so a PR's own change to the list, the script or
+# this job takes effect only once the founder merges it (all three are pipeline paths). Nothing of the PR is checked out or run: the only checkout is main's list and script, and the job names reach the
 # script as a file (data), never through ${{ }} in a run: script.
+# Only the newest run: ci and pr-suites cancel an older run of the same PR when a newer one starts, so re-running a run
+# after its PR moved on would cancel the new head's run (review of PIPE-247b, Important). The step re-runs only when the
+# newest run of this workflow on this branch is this run, on this head.
 # Token: GITHUB_TOKEN with actions: write (to re-run) and contents: read (main's two files); nothing else. Nobody cancels
 # a run (P-371): no concurrency group, since one finished run gives one workflow_run event.
 # Test: product/tools/check-flaky-rerun.sh (ci.yml job fast). US$0 beyond the re-run's own minutes.
@@ -44,6 +47,8 @@ jobs:
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           [[ "$RUN_ID" =~ ^[0-9]+$ && "$ATTEMPT" =~ ^[0-9]+$ ]] || { echo "::error::no run id or attempt"; exit 1; }
           j="$RUNNER_TEMP/jobs.json"
@@ -59,7 +64,13 @@ jobs:
           echo "$verdict"
           echo "**flaky-rerun (PIPE-247b):** $RUN_URL: $verdict" >> "$GITHUB_STEP_SUMMARY"
           case "$verdict" in
-            rerun:*) gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs" >/dev/null || { echo "::error::GitHub refused the re-run"; exit 1; }
+            rerun:*)
+                     [[ "$WORKFLOW_ID" =~ ^[0-9]+$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::no workflow id or head"; exit 1; }
+                     newest=$(gh api "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs?event=pull_request&per_page=1&branch=$(jq -rn --arg b "$BRANCH" '$b|@uri')" --jq '.workflow_runs[0] | "\(.id) \(.head_sha)"') || { echo "::error::could not read the newest run"; exit 1; }
+                     if [ "$newest" != "$RUN_ID $HEAD_SHA" ]; then
+                       echo "no: the PR moved on (newest run: ${newest:-none}); a re-run would cancel the newer run (P-371)" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
+                     fi
+                     gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs" >/dev/null || { echo "::error::GitHub refused the re-run"; exit 1; }
                      echo "re-running the failed jobs of $RUN_URL once (attempt 2)";;
             *) ;;
           esac

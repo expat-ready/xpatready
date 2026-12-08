@@ -27,6 +27,7 @@ JOBS.json: the jobs API's answer for that attempt ({"jobs": [...]} or a list of 
 import argparse
 import fnmatch
 import json
+import re
 import sys
 
 
@@ -48,12 +49,21 @@ def read_jobs(path):
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
     pages = data if isinstance(data, list) else [data]
-    jobs = []
+    jobs, total = [], 0
     for p in pages:
         if not isinstance(p, dict) or not isinstance(p.get("jobs"), list):
             raise ValueError(f"{path}: not the jobs API's answer")
         jobs.extend(p["jobs"])
+        total = max(total, int(p.get("total_count") or 0))
+    if total > len(jobs):   # a job not read could be a failure off the list (review of PIPE-247b, Nit 2)
+        raise ValueError(f"{path}: {total} jobs, only {len(jobs)} read")
     return jobs
+
+
+def clean(name):
+    """A job name as printed: letters, digits, spaces and plain marks only, at most 120 characters. A fork's own ci.yml
+    names its jobs, so a newline or "::" must never reach the log as a workflow command (review of PIPE-247b, Nit 1)."""
+    return re.sub(r"[^A-Za-z0-9 ()._,/-]", "?", name)[:120]
 
 
 def kind_of(rules, workflow, job):
@@ -77,10 +87,10 @@ def decide(rules, jobs, workflow, attempt, event, branch, conclusion):
         return "no: no failed job found"
     off = [j for j in failed if kind_of(rules, workflow, j) is None]
     if off:
-        return "no: off the list: " + ", ".join(sorted(set(off)))
+        return "no: off the list: " + ", ".join(sorted(set(clean(j) for j in off)))
     if not any(kind_of(rules, workflow, j) == "rerun" for j in failed):
         return "no: only report jobs failed (nothing on the rerun list)"
-    return "rerun: " + ", ".join(sorted(set(failed)))
+    return "rerun: " + ", ".join(sorted(set(clean(j) for j in failed)))
 
 
 def main():

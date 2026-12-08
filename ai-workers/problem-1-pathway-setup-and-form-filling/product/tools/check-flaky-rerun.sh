@@ -117,12 +117,13 @@ echo "\$*" >> "$c/log"
 case "\$*" in
   *"jobs?per_page=100&page=1"*) cat "$c/page1.json";;
   *"jobs?per_page=100&page="*) echo '{"total_count":0,"jobs":[]}';;
+  *"actions/workflows/7/runs?event=pull_request&per_page=1&branch=claude%2Fx"*) echo "\${NEWEST-42 0123456789abcdef0123456789abcdef01234567}";;
   *) ;;
 esac
 EOF
   chmod +x "$c/bin/gh"; : > "$c/log"
   ( cd "$c" && PATH="$c/bin:$PATH" GH_TOKEN=x REPO=o/r RUN_ID=42 ATTEMPT="$a" WORKFLOW=ci EVENT=pull_request BRANCH=claude/x \
-      CONCLUSION=failure RUN_URL=https://github.com/o/r/actions/runs/42 RUNNER_TEMP="$c" GITHUB_STEP_SUMMARY="$c/summary" \
+      CONCLUSION=failure RUN_URL=https://github.com/o/r/actions/runs/42 WORKFLOW_ID=7 HEAD_SHA=0123456789abcdef0123456789abcdef01234567 RUNNER_TEMP="$c" GITHUB_STEP_SUMMARY="$c/summary" \
       bash -e "$W/step.sh" > "$c/out" 2>&1 ); echo "rc=$?"; cat "$c/log"; }
 out=$(step 1 "shard (2):failure" "ci:failure")
 ok "step: a listed failure → exactly one rerun-failed-jobs call, for that run" "$(grep -q '^rc=0' <<< "$out" && [ "$(grep -c 'rerun-failed-jobs' <<< "$out")" = 1 ] && grep -qxF 'api -X POST repos/o/r/actions/runs/42/rerun-failed-jobs' <<< "$out" && echo 1 || echo 0)" "$out"
@@ -130,4 +131,17 @@ out=$(step 2 "shard (2):failure" "ci:failure")
 ok "step: attempt 2 of it → no re-run call (never twice)" "$(grep -q '^rc=0' <<< "$out" && ! grep -q 'rerun-failed-jobs' <<< "$out" && echo 1 || echo 0)" "$out"
 out=$(step 1 "gates:failure" "ci:failure")
 ok "step: a failure off the list → no re-run call" "$(grep -q '^rc=0' <<< "$out" && ! grep -q 'rerun-failed-jobs' <<< "$out" && echo 1 || echo 0)" "$out"
+out=$(NEWEST="43 fedcba9876543210fedcba9876543210fedcba98" step 1 "shard (2):failure" "ci:failure")
+ok "step: the PR moved on (a newer run exists) → no re-run call, it would cancel the newer run (review Important)" "$(grep -q '^rc=0' <<< "$out" && ! grep -q 'rerun-failed-jobs' <<< "$out" && grep -q 'actions/workflows/7/runs' <<< "$out" && echo 1 || echo 0)" "$out"
+out=$(NEWEST="42 fedcba9876543210fedcba9876543210fedcba98" step 1 "shard (2):failure" "ci:failure")
+ok "step: same run id, another head → no re-run call" "$(grep -q '^rc=0' <<< "$out" && ! grep -q 'rerun-failed-jobs' <<< "$out" && echo 1 || echo 0)" "$out"
+out=$(NEWEST="" step 1 "shard (2):failure" "ci:failure")
+ok "step: no newest run found → no re-run call" "$(grep -q '^rc=0' <<< "$out" && ! grep -q 'rerun-failed-jobs' <<< "$out" && echo 1 || echo 0)" "$out"
+# review Nits: a page that says more jobs exist than were read → exit 2; a job name never reaches the log raw
+echo '[{"total_count": 301, "jobs": [{"name": "shard (2)", "conclusion": "failure"}]}]' > "$W/short.json"
+out=$(python3 -I "$PY" --list "$W/list.txt" --jobs "$W/short.json" --workflow ci --attempt 1 --event pull_request --branch claude/x --conclusion failure 2>/dev/null); rc=$?
+ok "more jobs than were read (total_count 301, 1 read) → exit 2, no verdict (review Nit 2)" "$([ $rc = 2 ] && [ -z "$out" ] && echo 1 || echo 0)" "rc $rc: $out"
+python3 -c 'import json; print(json.dumps({"total_count": 1, "jobs": [{"name": "x\n::error::boom", "conclusion": "failure"}]}))' > "$W/inj.json"
+out=$(python3 -I "$PY" --list "$W/list.txt" --jobs "$W/inj.json" --workflow ci --attempt 1 --event pull_request --branch claude/x --conclusion failure)
+ok "a job name with a newline and :: is printed cleaned, one line, no workflow command (review Nit 1)" "$([ "$(wc -l <<< "$out")" = 1 ] && ! grep -q '::' <<< "$out" && grep -q '^no: off the list: x?' <<< "$out" && echo 1 || echo 0)" "$out"
 finish
