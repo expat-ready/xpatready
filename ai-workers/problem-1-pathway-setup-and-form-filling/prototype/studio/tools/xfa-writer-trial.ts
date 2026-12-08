@@ -22,7 +22,8 @@ import { parseArgs } from "node:util";
 import { performance } from "node:perf_hooks";
 import { Db, PROTOTYPE, PY, ROOT, SOLUTION, STUDIO } from "../api/src/core.ts";
 import { solutionFile, writeForm } from "../api/src/fill.ts";
-import { SAMPLE_CASE } from "../api/src/sample-case.ts";
+import { SAMPLE_CASE, sampleFirmId } from "../api/src/sample-case.ts";
+import { withFirm } from "../api/src/platform/firm-scope.ts";
 import { copiesWithHash } from "../api/src/sample-validated.ts";
 import { formValues } from "../engine/form-values.ts";
 import { personSteps } from "../engine/form-steps.ts";
@@ -126,8 +127,12 @@ const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.len
 // ---- the finished story's Paper IMM 5257 (C10.2): an engine-written copy of the same data ----
 async function story() {
   const person: string = JSON.parse(readFileSync(join(STUDIO, "samples", "finished-story.json"), "utf8")).paper_line.person;
-  const c = await db.case.findFirst({ where: { reference: SAMPLE_CASE.reference }, select: { id: true } });
-  const copy = c ? (await copiesWithHash(db, c.id)).find((x) => x.person === person) : undefined;
+  // CS-W4 part 3b: the case and its copies are walled, so they are read as the Sample case's own firm (sampleFirmId).
+  const firmId = await sampleFirmId(db);
+  const copy = firmId ? await withFirm(firmId, async () => {
+    const c = await db.case.findFirst({ where: { reference: SAMPLE_CASE.reference }, select: { id: true } });
+    return c ? (await copiesWithHash(db, c.id)).find((x) => x.person === person) : undefined;
+  }) : undefined;
   if (!copy?.path) return { error: `No Paper IMM 5257 copy for ${person}: load the finished story first.` };
   const ours = copy.path.startsWith("/") ? copy.path : join(ROOT, copy.path);
   const req = JSON.parse(readFileSync(ours.replace(/\.pdf$/, ".request.json"), "utf8"));
