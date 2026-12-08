@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_46334ba8-a6ad-469d-942c-a8d671e15bd3 Lead 70 · 8 Dec 18:5x IST (takes over from Lead 69 local_edd72d1b at its "take over now", P-446/P-286/P-565: Lead 69 auto-compacted at 18:4x IST; hand-over note lead69-handover.md in folder local_d4c43f33; Opus 5.5 medium, P-930)
+current_lead: local_e10a3308-ff6a-4c01-a802-5152b38f850b Lead 72 · 8 Dec 20:32 IST (took over from Lead 71 local_1c70149f at its "take over now", P-446/P-286/P-565: Lead 71 at 50% context; hand-over note lead71-handover.md in folder local_d4c43f33; Opus 5.5 medium, P-930)
 
 updated: 2026-12-08 19:14 IST (Lead 69 → Lead 70 hand-over)
 
