@@ -179,7 +179,8 @@ try {
     ["pl13-a", "pl13-b"].every((id) => planted.small.some((s) => s.what.includes(`#${id}`) && s.w === 20 && s.h === 20)), planted.small);
   await p.evaluate(() => { document.getElementById("pl13-plant")!.innerHTML = `<button id="pl13-c" style="all:unset;display:inline-block;width:20px;height:20px">c</button>`; });
   const alone = await measure(p);
-  ok("PL-13 pass (the spacing exception, SC 2.5.8): one 20 px button with clear space round it is not counted", !alone.small.some((s) => s.what.includes("#pl13-c")), alone.small);
+  ok("PL-13 pass (the spacing exception, SC 2.5.8): one 20 px button with clear space round it is measured, not counted as too small, and listed as passed by spacing",
+    !alone.small.some((s) => s.what.includes("#pl13-c")) && alone.excepted.some((e) => e.what.includes("#pl13-c") && e.w === 20 && e.h === 20 && e.why.startsWith("spacing")), { small: alone.small, excepted: alone.excepted });
   await p.evaluate(() => { document.getElementById("pl13-plant")!.innerHTML = `<div style="width:600px;height:4px"></div>`; });
   ok("PL-13 fail (the measure is real): a planted 600 px wide box makes the page scroll sideways at 375", (await measure(p)).sideways);
   await p.reload(); await p.locator("[data-sign-state]").first().waitFor({ timeout: 30_000 });
@@ -251,6 +252,7 @@ try {
   // The test page answers 303 to the pay link's return page (/money/pay/<token>/done), as the processor returns there.
   await p.waitForURL(/\/money\/pay\/[^/]+\/done$/, { timeout: 20_000 }).catch(() => undefined);
   ok("PL-13 S5 pass: the test payment page returns the client to the pay link's return page on this copy (/money/pay/<token>/done), as the processor's success address", new URL(p.url()).origin === BASE && /\/money\/pay\/[^/]+\/done$/.test(new URL(p.url()).pathname), p.url().replace(/\/pay\/[^/]+\//, "/pay/<token>/"));
+  await p.locator("[data-pay-state]:not([data-pay-state=loading])").first().waitFor({ timeout: 20_000 }).catch(() => undefined);   // past "Checking the invoice…"
   const w5 = await words();
   ok("PL-13 S5 pass: back from the test payment page the client is told the link closed and the receipt comes by email", w5.includes("receipt comes by email"), w5.slice(0, 300));
   // QA-923 (UX Minor, open): paid from the signing link, the return page shows the neutral "no longer shows an invoice"
