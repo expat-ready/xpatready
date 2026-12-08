@@ -1,7 +1,8 @@
 # Known failures (B202, founder A119 16 Nov, P-639): one line per failure we have already met; lead-watch.sh step 12 checks every line every time.
 # Columns (tab-separated): id · test · threshold · ACT text · the incident that taught it. A new failure is one new line; tests are the
 # functions in tools/known-failures.py (size:<file> bytes · records-pr-lines · records-pr-age (hours) · proving · feeding · reuse:<regex of the ACT lines it
-# reuses>, whose threshold is the regex of a line proving that source ran: reused lines are counted, never printed again).
+# reuses>, whose threshold is the regex of a line proving that source ran: reused lines are counted, never printed again ·
+# quarantine:<fix row>, whose threshold is the fix-by date yyyy-mm-dd: ok and named before it, ACT after it; L-PIPE8 P5).
 id	test	threshold	act	incident
 size-rules	size:RULES.md	24576	RULES.md is near its 25 KB wall: move long text word for word to product/rules/<topic>.md before the next records PR	16 Nov: records batches #1930 and #1939 failed on the size walls
 size-state	size:STATE.md	11776	STATE.md is near its 12 KB wall: move the earlier page to history/ beside it (the private copy since the split) before the next records commit	16 Nov: records batches #1930 and #1939 failed on the size walls
@@ -15,3 +16,4 @@ proving-pipe	proving	5	the proving pipe is short: Built capabilities wait for qa
 feeding-pipe	feeding	2	the feeding pipe is short: fewer than 2 ready rows per running builder, or a builder idle with no next row: the feeding Lead shapes or hands a row now	A119 (16 Nov): "feeding agent"
 lane-silent	reuse:^ACT   (SLE L |stuck: [0-9]+ lanes idle|local lane .* idle)	^(sle |ACT   SLE |board  )	a lane silent 30 min with work left (P-798): wake it or close it	A117 (16 Nov): idle lanes the board showed waited for the founder
 same-cause	reuse:^ACT   same cause: [0-9]+ failure	^same cause 	a second failed batch has the same failure (A351 B1): read it once, find the pull request in every run, fix or dequeue before the next batch	24 Nov: one check of csdl3 failed seven merge batches, 01:00 to 02:36 IST
+csd6-w3-keyboard	quarantine:BACKLOG CS-D6-W3K (check_csd6_reads_browser.ts, W3's keyboard path)	2026-12-14	the CS-D6 W3 keyboard path is still quarantined past its fix-by date: fix it (BACKLOG CS-D6-W3K), turn its `known` lines back into `ok` and remove this line in the same PR	7 Dec 15:36Z-19:11Z: 1 of 9 failed merge batches was CS-D6 W3's keyboard path at random (L-PIPE8 P5, Lead 56)

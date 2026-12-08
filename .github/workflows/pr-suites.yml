@@ -16,7 +16,9 @@
 #     the summary; the merge queue and the nightly full set still run them.
 # The pick: change-kind.sh says code, else nothing runs; select-suites.mjs, or --direct when it would pick every suite
 # (the importers and namers of the changed files plus the smoke set: the whole set is the queue's job, P-651); split
-# over ceil(units / 25) parts, at most 12, each a fresh copy (as ci.yml's job "shard"). product/tools/pr-suites-plan.sh.
+# over ceil(units / 25) parts, at most 24, each a fresh copy (as ci.yml's job "shard"). L-PIPE8 P4 (Lead 56, 8 Dec): the
+# whole set instead, only for the risky class (.mergify.yml's product-alone paths) or when main gained a migration since
+# the PR's base (full-suites-when.py; test check-full-suites-when.sh). product/tools/pr-suites-plan.sh.
 # Drafts and Mergify's batch PRs run nothing. A newer push cancels the PR's older run (SPD-2 item 5; was: waited, P-371).
 # Read-only token: it runs the PR's code. US$0 (GitHub's machines), no model call.
 name: pr-suites
@@ -51,6 +53,7 @@ jobs:
       shards: ${{ steps.p.outputs.shards }}
       n: ${{ steps.p.outputs.n }}
       direct: ${{ steps.p.outputs.direct }}
+      full: ${{ steps.p.outputs.full }}
       base: ${{ steps.p.outputs.main }}
       verdict: ${{ steps.p.outputs.verdict }}
     env:
@@ -58,17 +61,18 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0, filter: "blob:none", persist-credentials: false }
-      - name: a dispatched run (OS-87) tests only a reviewed head of this repository's PR (as ci.yml's full run; fails the run)
+      - name: a dispatched run (OS-87) tests only a reviewed head of this repository's PR (as ci.yml's full run; reviewer-gate.py, P-964; fails the run)
         if: github.event_name == 'workflow_dispatch'
         env: { HEAD_SHA: "${{ inputs.head }}", PRN: "${{ inputs.pr }}", GH_TOKEN: "${{ github.token }}", REVIEWERS: "${{ vars.REVIEWERS }}" }
         run: |
           [[ "$PRN" =~ ^[1-9][0-9]{0,6}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::pr-suites: pr and head must be a number and a 40-hex commit id"; exit 1; }
           now=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PRN" --jq '"\(.head.sha) \(.head.repo.full_name // "")"') || exit 1
           [ "$now" = "$HEAD_SHA $GITHUB_REPOSITORY" ] || { echo "::error::pr-suites: that commit is not the head of this repository's PR #$PRN now"; exit 1; }
-          export WHO="${GITHUB_REPOSITORY%%/*} $REVIEWERS"
-          ok=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PRN/comments?per_page=100" --jq '[.[] | select(.user.login as $l | (env.WHO | split(" ")) | index($l)) | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")
-            | select((.body // "") | gsub("[*_`]"; "") | test("(^|\n)\\s*reviewer:\\s*approve[sd]?\\s+" + env.HEAD_SHA + "\\b"; "i"))] | length') || exit 1
-          grep -qx '[1-9][0-9]*' <<< "$ok" || { echo "::error::pr-suites: no \"Reviewer: Approve <this head>\" line by the owner's account or a known reviewer on PR #$PRN"; exit 1; }
+          # P-964 (PIPE-READER-ID part 1): the owner's/reviewers' comment line, or claude[bot]'s APPROVED review on this head
+          # together with the fresh reviewer's line staged at this head (product/tools/reviewer-gate.py, the one rule).
+          v=$(python3 -I "$P/tools/reviewer-gate.py" --repo "$GITHUB_REPOSITORY" --pr "$PRN" --head "$HEAD_SHA" --who "${GITHUB_REPOSITORY%%/*} $REVIEWERS") \
+            || { echo "::error::pr-suites: PR #$PRN is not reviewed on this head: $v"; exit 1; }
+          echo "pr-suites: $v"
       - id: p
         name: which suites can this change affect? (pr-suites-plan.sh; a failed plan runs nothing, says so, and turns job pr-suites red, P-822)
         continue-on-error: true
@@ -83,7 +87,12 @@ jobs:
           st=0; kind=$(bash "$P/tools/change-kind.sh" "$range") || st=$?
           if [ "$st" != 0 ]; then echo "::warning title=pr-suites::change-kind.sh exit $st: no suite ran"; echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; fi   # breaker M2: a crash is red, never "nothing to run"
           if [ "$kind" != code ]; then echo "**pr-suites:** change kind \"$kind\": no suite to run." >> "$GITHUB_STEP_SUMMARY"; echo verdict=none >> "$GITHUB_OUTPUT"; exit 0; fi
-          st=0; plan=$(bash "$P/tools/pr-suites-plan.sh" "$range") || st=$?
+          # L-PIPE8 P4 (Lead 56, 8 Dec): the whole set on head+main only for the risky class (.mergify.yml product-alone's
+          # paths) or when main gained a migration since the PR's base; every other PR its affected suites (fails closed).
+          st=0; fw=$(python3 -I "$P/tools/full-suites-when.py" --main "$main" --head "$HEAD_SHA") || st=$?
+          if [ "$st" != 0 ]; then echo "::warning title=pr-suites::full-suites-when.py exit $st: no suite ran"; echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; fi
+          full=$(sed -n 's/^full=//p' <<< "$fw"); echo "**pr-suites:** $(sed -n 's/^why=//p' <<< "$fw")" >> "$GITHUB_STEP_SUMMARY"
+          st=0; plan=$(PR_SUITES_FULL="$full" bash "$P/tools/pr-suites-plan.sh" "$range") || st=$?
           if [ "$st" != 0 ]; then echo "::warning title=pr-suites::pr-suites-plan.sh exit $st: no suite ran ($plan)"; echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; fi
           v=run
           if grep -qx 'shards=\[\]' <<< "$plan"; then v=none; fi   # no unit: nothing to run, green (P-822)
@@ -105,6 +114,7 @@ jobs:
       S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
       N: ${{ needs.plan.outputs.n }}
       DIRECT: ${{ needs.plan.outputs.direct }}
+      FULL: ${{ needs.plan.outputs.full }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0, persist-credentials: false }
@@ -133,14 +143,16 @@ jobs:
           # SPD-2 item 2 (P-802): the suites of the modules the change touches plus the always-run set (--modules)
           # P-822: the quarantined suites, each with its owner and date; each keeps a "quarantined" row in the summary
           SUITES_QUARANTINE_AUTO=$(grep -vE '^[[:space:]]*(#|$)' "$P/tools/pr-suites-quarantine.txt" | xargs); export SUITES_QUARANTINE_AUTO
-          bash "$P/tools/run-suites.sh" --demo --retry --changed "$RANGE" --modules --shard "${{ matrix.shard }}/$N" | tee suites.md
+          # L-PIPE8 P4: FULL (the plan's full=true) runs the whole set as the merge queue does; else the change's suites
+          if [ "$FULL" = true ]; then pick=(--skip-quarantined); else pick=(--changed "$RANGE" --modules); fi
+          bash "$P/tools/run-suites.sh" --demo --retry "${pick[@]}" --shard "${{ matrix.shard }}/$N" | tee suites.md
           exit ${PIPESTATUS[0]}
       - name: summary
         if: always()
         continue-on-error: true
         env: { SETUP: "${{ steps.setup.outcome }}", OUTCOME: "${{ steps.s.outcome }}" }
         run: |
-          { echo "**pr-suites (P-822):** part ${{ matrix.shard }} of $N$([ "$DIRECT" = true ] && echo ', --direct (the change would pick every suite; the queue runs them)'). Set-up: $SETUP. Suites: ${OUTCOME:-not run}. The merge queue needs job pr-suites green on this head (.mergify.yml)."; echo
+          { echo "**pr-suites (P-822):** part ${{ matrix.shard }} of $N$([ "$FULL" = true ] && echo ', the whole set (L-PIPE8 P4: risky class or a new migration on main)')$([ "$DIRECT" = true ] && echo ', --direct (the change would pick every suite; the queue runs them)'). Set-up: $SETUP. Suites: ${OUTCOME:-not run}. The merge queue needs job pr-suites green on this head (.mergify.yml)."; echo
             [ -f suites.md ] && cat suites.md; } >> "$GITHUB_STEP_SUMMARY"
           [ "$SETUP" = success ] && [ "$OUTCOME" = success ] || echo "::warning title=pr-suites::part ${{ matrix.shard }} of $N: set-up $SETUP, suites ${OUTCOME:-not run}; read the summary"
       - name: logs (only when a suite failed)

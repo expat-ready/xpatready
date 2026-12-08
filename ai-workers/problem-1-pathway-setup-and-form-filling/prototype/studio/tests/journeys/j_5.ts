@@ -133,7 +133,9 @@ try {
   newId = sql(`select coalesce((select id::text from platform_staff where email = '${NEW}'), '')`);
   await shot(dev1, "W1-invitee-signed-in-1440");
   const shownName = (await dev1.locator("[data-staff-name]").innerText()).trim(), storedName = sql(`select coalesce(display_name, '') from platform_staff where id = '${newId}'`);
-  ok("J-5 W1 step 4: the invitee accepts in a second browser and is signed in: they land on Home, My account shows them, the header shows their name as stored", !!newId && landedHome && !!shownName && shownName === storedName, { landedHome, shownName, storedName });
+  // IR-3: a name stored as the email's prefix (no name typed at invite) is never shown; the header reads the person's role.
+  const expected = storedName && storedName !== NEW.split("@")[0] ? storedName : "Case Officer";
+  ok("J-5 W1 step 4: the invitee accepts in a second browser and is signed in: they land on Home, My account shows them, the header shows their name as stored (or their role, never an email prefix)", !!newId && landedHome && !!shownName && shownName === expected, { landedHome, shownName, storedName });
 
   // ------------------------------------------------------------------- W2: one session; sign out everywhere
   const dev2 = await fresh();

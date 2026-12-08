@@ -11,6 +11,8 @@ import { makeWhatsAppBinding, type WhatsAppBinding } from "../front-office/whats
 import { WhatsAppContacts } from "../front-office/whatsapp/contact.ts";
 import { WHATSAPP_SOURCE, WhatsAppContactController, WhatsAppController, WhatsAppSettings, WhatsAppWordingController } from "../front-office/whatsapp/routes.ts";
 import { consentStore } from "../platform/messages/consent/index.ts";
+import { WhatsAppHookController, WhatsAppMessages, WhatsAppMessagesController } from "../front-office/whatsapp/routes.ts";
+import { accountConnections, WhatsAppHook } from "../front-office/whatsapp/webhook.ts";
 import { auditEvent } from "../platform/audit/audit-event.ts";
 import { ConfigRefused, platformConfig } from "../platform/config/settings.ts";
 
@@ -37,12 +39,22 @@ function pinKey(): Buffer | null {
   return k ? createHmac("sha256", Buffer.from(k.reveal(), "base64")).update("expatready whatsapp pin v1").digest() : null;
 }
 
+// FO-11 part (d) (L-11i): the webhook takes the platform's Meta app secret and verify token (PF-24's Secret, revealed
+// only here, for the door that checks the signature); unset, the door answers 503 and the handshake 403. The connection
+// lookup is L-11a's fo_whatsapp_account by its unique phone_number_id (Lead 56, Q1): a number no firm has connected is
+// answered 200 with nothing stored and one log line.
 export default {
-  controllers: [WhatsAppController, WhatsAppWordingController, WhatsAppContactController],
+  controllers: [WhatsAppController, WhatsAppWordingController, WhatsAppContactController, WhatsAppHookController, WhatsAppMessagesController],
   providers: [
     { provide: WHATSAPP_ACCOUNTS, useFactory: (db: Db) => { const b = whatsAppBinding(); return b.port && b.box ? new WhatsAppAccounts({ db, port: b.port, box: b.box, clock: systemClock, audit: auditEvent, ...(pinKey() ? { pinFor: pinDeriver(pinKey()!) } : {}) }) : null; }, inject: [Db] },
     { provide: WHATSAPP_SOURCE, useFactory: (a: WhatsAppAccounts | null) => () => { const b = whatsAppBinding(); return { accounts: a, appId: b.appId, clock: systemClock, notReady: b.notReady }; }, inject: [WHATSAPP_ACCOUNTS] },
     WhatsAppSettings,
     { provide: WhatsAppContacts, useFactory: (db: Db) => new WhatsAppContacts({ db, consent: consentStore }), inject: [Db] },
+    { provide: WhatsAppHook, inject: [Db], useFactory: (db: Db) => {
+      let w: ReturnType<typeof platformConfig>["whatsapp"];
+      try { w = platformConfig().whatsapp; } catch { w = undefined; }   // settings not readable: as unset (503, handshake 403)
+      return new WhatsAppHook(db, { connections: accountConnections(db), consent: consentStore, audit: auditEvent, appSecret: w?.appSecret?.reveal() ?? null, verifyToken: w?.verifyToken?.reveal() ?? null });
+    } },
+    WhatsAppMessages,
   ],
 } satisfies Feature;
