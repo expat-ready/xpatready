@@ -6,7 +6,7 @@
 //   TK6-1   BR-1   a task the Owner gave the Case Officer is in the officer's My Tasks and under the Owner's "Assigned by me",
 //                  not the Owner's "Assigned to me";
 //   TK6-2   BR-11  Home's "My Tasks" count equals My Tasks with "Due today or overdue" on, and "see all" opens that list;
-//                  fail: a person with nothing due has no section;
+//                  fail: a person with nothing due sees no task row, only the empty line (PL-18, Lead 60 Q2: was no section);
 //   TK6-3   BR-5   two browsers on Unassigned tasks: the first Take it wins, the second reads "<name> already has this task";
 //   TK6-4   BR-6   bulk: 3 ticked → Assign → all 3 moved in the database; fail: a refusal (stood in) → "Nothing changed", none moved;
 //   TK6-5   BR-7   Unassigned cases: a case with no officer is listed, Take it makes me its officer, a second Take it names me;
@@ -123,9 +123,9 @@ try {
   const listN = (await api(tO, "GET", "/platform/tasks/mine?window=OVERDUE,TODAY")).body?.total;
   await po.locator("[data-home-tasks-all]").click(); await po.locator(SETTLED).first().waitFor();
   const shownN = Number(await po.locator("[data-tasks-matching]").getAttribute("data-tasks-matching"));
-  const pro = await tab(tRO); await pro.goto(`${BASE}/home`); await pro.locator("[data-needs-you]").waitFor({ timeout: 60_000 }); await pro.waitForTimeout(800);
-  ok("TK6-2 BR-11: Home's count equals My Tasks with \"Due today or overdue\" on, and \"see all\" opens that list with the same number; fail: nothing due → no section",
-    homeN >= 1 && homeN === listN && shownN === homeN && po.url().endsWith("/tasks?due=today") && (await po.locator("[data-tasks-due-today]").isChecked()) && (await pro.locator("[data-home-tasks]").count()) === 0,
+  const pro = await tab(tRO); await pro.goto(`${BASE}/home`); await pro.locator("[data-needs-you]").waitFor({ timeout: 60_000 }); await pro.locator("[data-home-tasks-empty], [data-home-tasks-count]").first().waitFor({ timeout: 60_000 });
+  ok("TK6-2 BR-11: Home's count equals My Tasks with \"Due today or overdue\" on, and \"see all\" opens that list with the same number; fail: nothing due → no task row, the empty line (PL-18, Lead 60 Q2)",
+    homeN >= 1 && homeN === listN && shownN === homeN && po.url().endsWith("/tasks?due=today") && (await po.locator("[data-tasks-due-today]").isChecked()) && (await pro.locator("[data-home-task]").count()) === 0 && (await pro.locator("[data-home-tasks-empty]").count()) === 1,
     { homeN, listN, shownN, url: po.url() });
 
   // TK6-3 BR-5
