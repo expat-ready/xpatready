@@ -3,7 +3,7 @@
 // contract), so a Node test reads them. No new endpoint and no rule of its own: the window, the filter and the words are
 // the Calendar's (calendar-page.tsx), so the count matches the Calendar's Day view of "Mine". No imports but the calendar's
 // contract (zod only).
-import { addDays, dayOf, hhmm, MODE_WORDS, personOf, type FeedItem } from "../../front-office/booking/calendar/contract";
+import { addDays, dayOf, hhmm, MODE_WORDS, personOf, type FeedItem } from "../../front-office/booking/calendar/contract.ts";
 
 /** At most this many rows (BR-4); the rest are a click away in the Calendar. */
 export const TODAY_SHOWN = 8;
