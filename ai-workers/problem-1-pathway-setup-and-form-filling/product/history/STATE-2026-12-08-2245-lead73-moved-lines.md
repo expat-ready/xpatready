@@ -5,3 +5,6 @@
 
 Moved by Lead 75, 22:3x IST 8 Dec (STATE under 12 KB):
 ▶️ **Lead 73 (local_9bb23359), since 21:53 IST 8 Dec, NEW account** (account switch A605 ~21:45 IST: Lead 72, standby 73 local_fdaab554, desk 13 and all cloud lanes stayed on the old account; check job 36feb665 :17/:47; founder chat Founder desk 14 local_15d92134; standby Lead 74 local_407f5b08). Tonight's goal (founder ~21:50 IST): at least 20 rows merged on main by 9 Dec morning, proof rows first: R1.5 (#5948, #5884), R1.52 (#5692, then qa re-read without WhatsApp, P-960 (1)), R1.3 (CS-W3-r1 #6062, then CS-W4-party; Lead migration read P-601), R1.1 (#5684). Lane manifest: RESUME-ON-NEW-ACCOUNT.md. Still owed (next records PR): Lead 70's rows in lead70-handover.md (focus-list R1.98 + CS-98b..e, AG17-1, AG17-C, PIPE-C16-READER, AG7109-ER, RQ-01a..g, B170d-build, per-firm share, PIPE-CLEAN-REVERT rule row, P-965 (2) correction, 'Standby fix' decision word for word from desk11-notes.md).
+
+Moved by Lead 77, 23:4x IST 8 Dec (STATE over 12 KB, ci check-docs on #6076):
+▶️ **Lead 74 (local_407f5b08), since 22:13 IST 8 Dec** (from Lead 73 at 53%; hand-over lead73-handover.md, folder local_15d92134; founder chat desk 14 local_15d92134; standby Lead 75 local_610a3e7a). First merge since 19:59: #5884 at 22:09 IST.
