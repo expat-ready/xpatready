@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_f90e7e43-c73f-4866-b9e5-ff2d58880418 Lead 66 · 8 Dec 13:0x IST (takes over from Lead 65 local_b6a3c0a5 at its "take over now", P-446/P-286: Lead 65 near 200k past its start read; hand-over note lead65-handover.md in folder local_c5f9cc1a; Opus 5.5 medium, P-930)
+current_lead: local_e7fc1f03-a89b-4b6e-b9be-34512a52b3b4 Lead 67 · 8 Dec 15:4x IST (takes over from Lead 66 local_f90e7e43 at its "take over now", P-446/P-286: Lead 66 near 200k context; hand-over note lead66-handover.md in folder local_c5f9cc1a; Opus 5.5 medium, P-930)
 
-updated: 2026-12-08 13:0x IST (Lead 65 → Lead 66 hand-over)
+updated: 2026-12-08 15:5x IST (Lead 67: founder asks A603, A604; recovery plan)
 
 
 ## Earlier hand-overs
@@ -15,6 +15,8 @@ Earlier-blocks list (Lead 19 → 18 hand-over and older): word for word in `hist
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A604 | 8 Dec ~15:5x IST (founder via desk 7) | "focus and increase the proven number … recover everything": recovery plan. (1) #5971 revert merges (founder re-run + Approve); (2) the four proof PRs first: #5684 (R1.1), #5865 (R1.3), #5692 (R1.52), #5948 (R1.5; blocker: the FO-3st3 flake, founder re-run of run 48001060732); (3) desk 7 starts each qa lane as its PR merges; target 110/110 tonight if all four merge by 18:30 IST; (4) at least 5 build lanes (briefs: lead67-lane-briefs-2026-12-08.md, folder local_c5f9cc1a); (5) pipeline rows PIPE-FLAKE-FO3ST3 (#5989), PIPE-MAIN-SMOKE, PIPE-READER-ID, PIPE-CLEAN-REVERT. | in progress |
+| A603 | 8 Dec ~15:3x IST (founder via desk 7) | "For all the decisions, right, I will follow your recommendations.": C13 "after-read: money" labels stay, known-red until a separate reader identity (P-962, row PIPE-READER-ID); "start lanes" yes (desk 7 starts PL-16-RELAND, qa R1.3, qa R1.1 as their PRs merge). | in force |
 | A602 | 7 Dec 07:58-08:00 IST (founder via desk 2) | "Yes, deploy production" + "if it makes sense … keep it simple … without compromising on any best in class practices": P-938 (order back to him: blocker B1, cost, founder-only inputs). | to confirm on return |
 | A601 | 7 Dec 00:0x IST (Lead 43 on the founder's night order "never block", recommended options taken; founder may overrule in the morning) | R1.107 clause 2 narrowed for 7 Dec to stored-and-attached under Documents, Send by email → R1.107-later (after PF-19s). R1.22: full data = every firm table or a stated reason plus form, scan and receipt files (new runtime row PF-11x-p2); clause 3 does not wait for PF-11x-f2; R1.105 90-day close follows P-916 to later. | in force, to confirm |
 | A600 | 6 Dec 14:1x-14:2x IST (founder via desk) | Account switch postponed: "keep playing without any compromise on this account … switch around 97-98%"; chose "Around 17:30 IST (Recommended)". At 95% (~16:30-17:00) the desk tells every lane to push and hand over; switch ~17:30 IST (~97%). This account starts only ladder fixes (QA-882..884 now); Track T and Track C wait for the new account unless the meter allows. Lead 38 resumed at 14:2x. | in force |
