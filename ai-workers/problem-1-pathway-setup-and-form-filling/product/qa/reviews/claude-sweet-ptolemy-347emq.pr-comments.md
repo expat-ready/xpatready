@@ -13,3 +13,11 @@ Comment 3 (a lane may post this one itself once the PR is open):
 Question for the tech lead (1): is PL-13's "payment provider's test mode" met by the copy's fake card rail (FO-7c2b part 2), or should a run with a Stripe test key (CI or the Mac) also walk Stripe's hosted Checkout at 375? This copy has no key and asks for none. Recommendation: the fake rail is enough.
 
 Question for the tech lead (2): the consent checkbox is 20 × 20 px and meets WCAG 2.2 AA only by SC 2.5.8's spacing exception. Enough for PL-13's "targets ≥ 24 px", or 24 px outright (`size-6` at `sign-page.tsx:235`, a screens item)? Recommendation: 24 px outright.
+
+Comment 4 (after the PR opened, pr-suites part 1 refused the check's usage line; fixed in c79499a, then a fresh whole-head reviewer, REVIEW §6, since rounds 1-2 were used):
+
+Fresh reviewer: Approve c79499a9f32c7710430162ce5d7aa0996567d892
+
+Comment 5 (its three Minors fixed in 354c35e: the QA-923 count, S5 waits past the return page's loading state, the spacing pass case asserts it measured; run-suites.sh --only 49/49 twice; a second fresh reviewer read the whole head and the fix). This is the line for the gate; the commit after it adds only this file:
+
+Fresh reviewer: Approve 354c35e9419b5041a0d5c16dd4d0d1cdc39ef9ab
