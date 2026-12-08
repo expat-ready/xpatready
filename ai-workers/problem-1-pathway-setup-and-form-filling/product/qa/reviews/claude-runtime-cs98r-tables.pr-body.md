@@ -51,6 +51,7 @@ Mutation: api/src/library-corporate-rules.ts the one lock for all rule writes re
 * `migration-slots.py check origin/main..HEAD`: PASS. `check-migration-additive.sh`: 59/0. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base. `eslint` on every changed file: clean (two accepted suppressions as AS-1g's: the shared invisible-character class, and `any` in the test). `tsc --noEmit` on the changed files: exit 0 (the whole `api` project runs out of memory in this container on main too; CI's job has the larger heap).
 * Not run here: `check_pf8b_f5_pg18_grants` (needs `initdb`, which this container's PostgreSQL lacks; CI runs it). No screen in this row, so no 1440 px walk.
 * Size: about 1,100 changed lines: the generated migration SQL and the Prisma models ~480, code ~330, the test 211, the Sample file 43. Over P-610's 800 (prose since #4684); a split into tables-and-import and release-and-read is possible if you want it.
+* CI `fast` on 22697803 (sweep `check_case_feed.ts`): the audit entity "corporate rules" was on no list. Fixed by one line in `api/src/case-feed.ts`'s CONFIG_ENTITIES, beside AS-1g's "score grid" (platform-wide configuration data, never a case line). `tsx tests/check_case_feed.ts`: 41/42 before (that FAIL), 42/42 after (exit 0).
 * Card: `MODULE.library.rows/CS-98r.md` (entry points, tables, test).
 
 ## Deviations (said, not silent)
