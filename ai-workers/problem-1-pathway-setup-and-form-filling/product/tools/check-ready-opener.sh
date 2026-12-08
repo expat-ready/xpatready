@@ -7,7 +7,8 @@
 # and says the founder is needed; a Lead-read path (migration, money, permission) needs "Lead read the diff: <full
 # head>" by a member, never edited, outside code; a head that moved before the call changes nothing, and one that moved
 # during it goes back to draft; not a draft, closed, a fork, another branch, an incomplete file list: no change; a
-# refused App fails red naming it, never printing the token. Then ready-opener.yml's shape.
+# refused App fails red naming both causes, never printing the token; an approved draft authored by a person (not a
+# Bot) gets a warning and no call, a Bot's is marked ready. Then ready-opener.yml's shape.
 #   bash product/tools/check-ready-opener.sh
 # US$0, no network.
 set -u
@@ -53,7 +54,8 @@ APP="$P/prototype/studio/web/src/features/x/page.tsx"
 
 # pr [draft] [state] [head repo] [branch] [changed_files]
 pr() { jq -n --argjson d "${1:-true}" --arg s "${2:-open}" --arg r "${3:-o/r}" --arg b "${4:-claude/runtime-x}" --arg h "$H" --arg n "${5:-}" \
-  '{state: $s, draft: $d, node_id: "PR_node7", head: {sha: $h, ref: $b, repo: {full_name: $r}}, changed_files: 0} | .changed_files = (if $n == "" then null else ($n|tonumber) end)' > "$FX/pr.json"; }
+  --arg al "${AUTHOR:-qa-pr-opener[bot]}" --arg at "${AUTHOR_TYPE:-Bot}" \
+  '{state: $s, draft: $d, node_id: "PR_node7", user: {login: $al, type: $at}, head: {sha: $h, ref: $b, repo: {full_name: $r}}, changed_files: 0} | .changed_files = (if $n == "" then null else ($n|tonumber) end)' > "$FX/pr.json"; }
 files() { printf '%s\n' "$@" | jq -R . | jq -s 'map({filename: .})' > "$FX/files.json"; fixn; }
 fixn() { [ "$(jq -r .changed_files "$FX/pr.json")" = null ] && jq --argjson n "$(jq length "$FX/files.json")" '.changed_files = $n' "$FX/pr.json" > "$FX/pr.tmp" && mv "$FX/pr.tmp" "$FX/pr.json"; return 0; }
 : > "$FX/comments.json.list"
@@ -182,8 +184,14 @@ ok "branch outside claude/ -> no change" "$(none && said 'not claude/' && echo 1
 pr true open o/r claude/runtime-x 5; files "$APP"; run
 ok "fewer files listed than the PR changes -> no change" "$(none && said 'files could be read' && echo 1)" "$out"
 pr; files "$APP"; : > "$FX/log"; rm -f "$FX/reads"; out=$(REFUSE=1 GH_TOKEN=ghs_SECRETVALUE RUNNER_TEMP="$T" REPO=o/r PR=7 bash "$TOOLS/ready-opener.sh" 2>&1); rc=$?
-ok "the App refused -> red, naming the App and its key" "$( [ $rc = 1 ] && said 'qa PR opener App' && said QA_PR_APP_PRIVATE_KEY && echo 1)" "rc=$rc $out"
+ok "the App refused -> red, naming the App, its key and the author cause" "$( [ $rc = 1 ] && said 'qa PR opener App' && said QA_PR_APP_PRIVATE_KEY && said 'author is not the App' && echo 1)" "rc=$rc $out"
 ok "the token is never printed" "$( ! said ghs_SECRETVALUE && echo 1)" "$out"
+AUTHOR=founder-acct AUTHOR_TYPE=User pr; files "$APP"; comments "$(cm "Reviewer: Approve $H")"; run
+ok "a person's approved draft -> no mark-ready call, one warning naming the author, rc 0" "$(none && said '::warning title=ready-opener::#7 is authored by founder-acct, not the qa PR opener App' && [ "$(grep -c '::warning' <<< "$out")" = 1 ] && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+AUTHOR=founder-acct AUTHOR_TYPE=User pr; files "$APP"; comments "$(cm "Reviewer: Approve $OLD")"; run
+ok "a person's draft not approved on the head -> no warning, the usual reason" "$(none && ! said '::warning' && said 'no .Reviewer: Approve' && echo 1)" "rc=$rc $out"
+AUTHOR='qa-pr-opener[bot]' AUTHOR_TYPE=Bot pr; files "$APP"; comments "$(cm "Reviewer: Approve $H")"; run
+ok "a Bot's approved draft -> marked ready as before" "$(ready && said 'marked ready' && ! said '::warning' && echo 1)" "rc=$rc $out $(cat "$FX/log")"
 out=$(RUNNER_TEMP="$T" REPO=o/r PR='7;x' bash "$TOOLS/ready-opener.sh" 2>&1); rc=$?
 ok "a PR value that is not a number -> red, nothing read" "$( [ $rc = 1 ] && echo 1)" "rc=$rc $out"
 
