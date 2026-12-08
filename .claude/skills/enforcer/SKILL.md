@@ -1,6 +1,6 @@
 ---
 name: enforcer
-description: The Enforcer for the Pathway Configurator (founder A529/P-881, A530, A531, A553) - a fixed checklist a fresh session follows every 15 min (Mac scheduled task enforcer-30min, at :14, :29, :44, :59; P-788 exception named to the founder - Sonnet, because a read-only scripted run needs no judgement and costs less) - 21 read-only checks, each a command printing PASS or FAIL, no judgement; reports every run to the current Lead and pushes the founder for red lines, at 09:00, 13:00, 17:00 and 21:00 IST and with the start-lanes reminder at 08:00 and 20:00 IST. Changes nothing but its stamp. Use when the prompt is "run enforcer".
+description: The Enforcer for ExpatReady Release 1 (founder A529/P-881, A530, A531, A553) - a fixed checklist a fresh session follows every 15 min (Mac scheduled task enforcer-30min, at :14, :29, :44, :59; P-788 exception named to the founder - Sonnet, because a read-only scripted run needs no judgement and costs less) - 21 read-only checks, each a command printing PASS or FAIL, no judgement; reports every run to the current Lead and pushes the founder for red lines, at 09:00, 13:00, 17:00 and 21:00 IST and with the start-lanes reminder at 08:00 and 20:00 IST. Changes nothing but its stamp. Use when the prompt is "run enforcer".
 ---
 
 # Enforcer (A529, A530, A531, A553)
