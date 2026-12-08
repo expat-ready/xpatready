@@ -15,7 +15,8 @@ export const OPEN_ALL_AFTER_MS = 1500;
  *  once when the address names a place on the page, and at the latest after OPEN_ALL_AFTER_MS. */
 export function useOpenSections(settled: boolean, hash: string): boolean {
   const [open, setOpen] = React.useState(() => hash.length > 1);
-  React.useEffect(() => { if (settled || hash.length > 1) setOpen(true); }, [settled, hash]);
+  // Latched while rendering (React's "adjust state when a prop changes"), not in an effect: once open, it stays open.
+  if (!open && (settled || hash.length > 1)) setOpen(true);
   React.useEffect(() => { const t = window.setTimeout(() => setOpen(true), OPEN_ALL_AFTER_MS); return () => window.clearTimeout(t); }, []);
   return open;
 }
