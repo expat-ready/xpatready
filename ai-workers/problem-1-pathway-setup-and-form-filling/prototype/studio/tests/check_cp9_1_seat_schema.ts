@@ -170,7 +170,11 @@ try {
 
   // ---------------------------------------------------------------------------------------------------------- DW5
   const stamp = OWN.slice(0, 14), before = ALL.slice(0, own);
-  ok("CP9-1 DW5 pass: the stamp is later than every migration before it and unique", before.every((x) => x.slice(0, 14) < stamp) && ALL.filter((x) => x.slice(0, 14) === stamp).length === 1, { OWN, prev: before.at(-1) });
+  // Lead 68 on #6013: CS-98r's folder shares this stamp under another area (20261208160000_shared__…); the order is by
+  // folder name and the two are independent, so a stamp shared with another area's folder is allowed; never renamed.
+  const sameStamp = ALL.filter((x) => x.slice(0, 14) === stamp);
+  ok("CP9-1 DW5 pass: the stamp is no earlier than every migration before it, and the folder is the only one of its area at that stamp",
+    before.every((x) => x.slice(0, 14) <= stamp) && before.filter((x) => x.slice(0, 14) === stamp).every((x) => x !== OWN) && sameStamp.filter((x) => x.split("__")[0] === OWN.split("__")[0]).length === 1, { OWN, prev: before.at(-1), sameStamp });
   const RBK = join(MIG, OWN, "rollback.sql");
   ok("CP9-1 DW5 pass: the rollback names its own folder as found on disk (a re-stamp that leaves the old name fails here)", existsSync(RBK) && readFileSync(RBK, "utf8").includes(`'${OWN}'`));
   sql(`create table if not exists "_prisma_migrations" (migration_name text); insert into "_prisma_migrations" (migration_name) values ('${OWN}')`);
