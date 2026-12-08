@@ -37,4 +37,14 @@ Two "(Sample)" words stay on screens 3-10; the check names them and skips only t
 Also not changed: the firm names ("Sample immigration firm", "Sample solo practice") carry no suffix; the firm name and logo are IR-2's wider scope (IR-3 header), not this row.
 
 ## Checks
-(filled in below with exit codes before the review)
+Suites by their usage lines on isolated copies, live AI off, US$0, no priced button pressed (`run-suites.sh --only`, SUITES_OUT in the lane's scratchpad):
+* `check_ir2b_realistic_names_browser.ts` 32/32, exit 0 (on the merged branch, in the run-suites pass); earlier on the copy before the hashes were recomputed: 30/32 (the two validated-copy steps), then 32/32 after `ir2b-recompute-validated-hashes.ts --write`, whose second check run printed "already hold the new names", exit 0.
+* PASS, exit 0: `check_aud3_access.ts` 68, `check_aud4_firm_log.ts` 33, `check_b104_checkpoint.ts` all, `check_c102_story_validated_match.ts` 15, `check_c69_runs.ts` 98, `check_c82_record_browser.ts` 40, `check_csd6_reads_browser.ts` 19, `check_csd6_reads_keep.ts` 51, `check_csw1_firm_id.ts` 47, `check_fo2_leads_prospects.ts` 119, `check_forms_b116_own_unmapped.ts` 18, `check_forms_b99_family_hash.ts` 8, `check_ir6_case_overview_browser.ts` 46, `check_qa285_validated_files.ts` 15, `check_csc1s_decision_browser.cjs` 52; after their fix: `check_bk12_sample_case.ts` 34/34 and `check_c69_page_browser.cjs` 55/55 (exit 0).
+* `check_pf4_identity.ts` 120/120, exit 0, by its own usage line (copy `pf4`; inside run-suites the copy is renamed `runtime_*` and its hard-coded `xr_studio_pf4` is missing: a harness naming matter, not this PR).
+* `tests/runtime/check_c611_team_browser.cjs` 22/22, exit 0; `tests/qa/check_qa447_self_review_record.cjs` all passed, exit 0.
+* Pre-existing, same on main: `tests/runtime/check_c611_team.ts` 69/70 (exit 1; the IMM 5475 designated-individual keys step; main at 4712d2f: the same 69/70); `tests/qa/check_qa231_walk.cjs` 11/13 (exit 1; the two "Components touched" steps; main: the same 11/13); its family-names step passes with the new names.
+* Pre-existing from IR-2a: `tests/journeys/j_77.ts` 76/77 (exit 1): W3 expects "Approved (Sample)" / "Refused (Sample)" in the decision history, the suffix IR-2a took out of `case-decision.tsx`; "recorded by Elena Marchetti" reads right.
+* Not run: `tests/runtime/check_c611_ja2_browser.cjs` (its usage needs Demo › Reset and Load the configured checkpoint by hand first); its two regexes now read the new staff names. CI runs the rest.
+* `graph.mjs --check` exit 0 (G1 0, G2 0, G4 0, G5 0); `count-any.mjs --against origin/main` 413 (base 413), exit 0.
+* Mutations above: each run on a copy and caught (exit 1), then reverted.
+* Walk at 1440 px: the browser check walks screens 3-10 as the Owner and the client (Playwright, 1440 x 900).

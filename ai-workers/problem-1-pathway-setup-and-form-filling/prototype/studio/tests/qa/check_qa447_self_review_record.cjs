@@ -35,7 +35,7 @@ let failed = 0; const ok = (name, pass, detail) => { if (!pass) failed++; consol
     const go = p.getByRole("dialog").getByRole("button", { name: /^(Send|Review) \d+ filings? (for review|now)$/ }); await go.click(); await p.waitForTimeout(2500);
     const open = p.getByRole("link", { name: "Open the review" }); if (await open.count()) { await open.first().click(); await p.waitForTimeout(2500); }
     const sentBy = (await p.locator("main").innerText()).match(/Sent by [^,]+/)?.[0];
-    ok(`${tag} setup: the review says it was sent by the Representative`, /Representative/.test(sentBy ?? ""), sentBy);
+    ok(`${tag} setup: the review says it was sent by the Representative`, /Elena Marchetti/.test(sentBy ?? ""), sentBy);
     await p.getByRole("button", { name: "Approve", exact: true }).click(); await p.waitForTimeout(900);
     let selfBox = false; const d = p.getByRole("dialog");
     // A firm that is not solo shows the self-review box only after the server asks for it (400 on "self"); a person then
