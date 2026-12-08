@@ -1,6 +1,6 @@
-// library-corporate-rules.prisma — the corporate (LMIA) rule tables as cited data on a release (CS-98r; AG-17-6, AG-17-8,
-// AG-17-10, AG-17-11, AG-17-23, AG-17-40, AG-17 BR-4, BR-5; AGENTS rule 4, P-170, P-541, P-585 (3)). Owner: the configurator
-// (the runtime lane builds it). Platform-wide tables: no workspace, no firm column (AS-1g's pattern). The app role reads
+// library-corporate-rules.prisma — the corporate (LMIA) rule tables as cited data on a release (CS-98r). Owner: the configurator (the runtime lane builds it).
+// Requirements: AG-17-6, AG-17-8, AG-17-10, AG-17-11, AG-17-23, AG-17-40, AG-17 BR-4, BR-5; AGENTS rule 4, P-170, P-541, P-585 (3).
+// Platform-wide tables: no workspace, no firm column (AS-1g's pattern). The app role reads
 // them and cannot write them; the configurator's guarded change writes them on its named bypass use
 // (api/src/library-corporate-rules.bypass.ts). Every row carries source_entry's seven citation columns (same names) and is
 // exactly one of: cited (citation_url, citation_quote, citation_date), none published (with its reason), or Sample (a check

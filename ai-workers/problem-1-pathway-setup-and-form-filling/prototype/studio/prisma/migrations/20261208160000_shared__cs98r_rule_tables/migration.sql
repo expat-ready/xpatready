@@ -1,7 +1,7 @@
 -- migration · CS-98r part 1a (AG-17-6, AG-17-8, AG-17-10, AG-17-11, AG-17-23, AG-17-40, AG-17 BR-4, BR-5; AGENTS rule 4,
 -- P-170, P-541, P-585 (3)). Schema: prisma/schema/library-corporate-rules.prisma. Additive only: four enums, seven new
 -- platform-wide tables, one function; no existing table, row or function changes. Stamp 20261208160000, later than main's
--- newest (P-600); area library-corporate-rules.
+-- newest (P-600); a shared__ migration (no merge slot for a new area yet: migration-slots.py).
 --   * corp_rule_set and its six rule tables (wage threshold, prevailing wage, advertising, restriction, validity,
 --     reference list): cited data with no workspace and no firm id (outside PF-12's firm walls, as score_ruleset). Every
 --     rule row is exactly one of: cited (citation_url, citation_quote, citation_date), none published (with a reason), or
