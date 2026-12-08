@@ -2,6 +2,7 @@
 // submission, warnings are shown and recorded. Conditions are checked against the portable copy of the team's
 // closed predicate contract (contracts/predicate.v0.schema.json) and against the library's field types.
 import { gridWords, type SnapGrid } from "./score-grids.ts"; // AS-1g
+import { corporateRulesWords, type SnapRules } from "./corporate-rules.ts"; // CS-98r
 import { assessmentOnlyRelease, isAssessmentOnly, ASSESSMENT_ONLY_WORDS, type SnapshotEligibility } from "./eligibility/gates.ts";
 import { lineSet, setWords, type SnapSet } from "./document-sets.ts";
 import { Ajv } from "ajv";
@@ -440,6 +441,12 @@ export function diff(prev: Snapshot | null, next: Snapshot): Change[] {
     const a = new Map(((prev?.score_grids ?? []) as { key: string; sha256: string; label: string }[]).map((x) => [x.key, x])), b = new Map(((next.score_grids ?? []) as SnapGrid[]).map((x) => [x.key, x]));
     for (const [key, x] of b) if (!a.has(key) || a.get(key)!.sha256 !== x.sha256) out.push({ kind: "Score grid", key, change: a.has(key) ? "changed" : "added", needs_sme: true, label: changedGrid(a.get(key) as SnapGrid | undefined, x) });
     for (const [key, x] of a) if (!b.has(key)) out.push({ kind: "Score grid", key, change: "removed", needs_sme: true, label: `${x.label}: no longer carried` });
+  }
+  // CS-98r (AGENTS rule 4): the corporate rule rows a release carries are named once per set, for the expert's sign-off.
+  {
+    const a = new Map(((prev?.corporate_rules ?? []) as SnapRules[]).map((x) => [x.key, x])), b = new Map(((next.corporate_rules ?? []) as SnapRules[]).map((x) => [x.key, x]));
+    for (const [key, x] of b) if (!a.has(key) || canonical(a.get(key) as never) !== canonical(x as never)) out.push({ kind: "Corporate rules", key, change: a.has(key) ? "changed" : "added", needs_sme: true, label: corporateRulesWords(x) });
+    for (const [key, x] of a) if (!b.has(key)) out.push({ kind: "Corporate rules", key, change: "removed", needs_sme: true, label: `${x.label}: no longer carried` });
   }
   // W1-15 slice 1 (challenge M5): each choice over the rules' source and each Pre-qualification tick is named on Review,
   // and needs the immigration expert's sign-off (P-76: PQR picks are approved in the combination's one review).

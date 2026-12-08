@@ -31,6 +31,7 @@ import { DEFAULTS_KIND, defaultsView, releaseDefaults, withdrawApprovedDefaults 
 import { MUST_VERIFY_KIND } from "../../contracts/must-verify.ts";
 import { UNSTORABLE } from "../../contracts/documents.ts"; // AS-1g (round 5 review I-1)
 import { GRID_KIND, gridView, HIDDEN, releaseScoreGrids, withdrawApprovedScoreGrid } from "./library-score-grids.ts"; // AS-1g
+import { releaseCorporateRules, RULES_KIND } from "./library-corporate-rules.ts"; // CS-98r
 
 export const LIBRARY_KINDS = ["field", "section", "document_type", "check"] as const;
 export type LibraryKind = (typeof LIBRARY_KINDS)[number];
@@ -334,7 +335,7 @@ export async function withdrawChange(db: Db, actor: Actor, id: string, note?: st
     return db.$transaction(async (tx) => { await withdrawApprovedDefaults(tx, actor, c, why); return changeView((await tx.libraryChange.findUnique({ where: { id } }))!); });
   }
   // P-319 (review of #833, M2): a waiting or returned role change is withdrawn like a rename: nothing was applied.
-  const renaming = (c.action === "RENAME" || c.kind === "form_role" || c.kind === SUPPLIES_KIND || c.kind === SETS_KIND || c.kind === MUST_VERIFY_KIND || c.kind === PROVIDERS_KIND || c.kind === DEFAULTS_KIND || c.kind === GRID_KIND /* AS-1g: nothing written before approval */ || c.kind === FORM_FIELD_KIND || c.kind === BACKGROUND_KIND) && ["WAITING", "RETURNED"].includes(c.status); // C4.5: nothing applied before approval
+  const renaming = (c.action === "RENAME" || c.kind === "form_role" || c.kind === SUPPLIES_KIND || c.kind === SETS_KIND || c.kind === MUST_VERIFY_KIND || c.kind === PROVIDERS_KIND || c.kind === DEFAULTS_KIND || c.kind === GRID_KIND /* AS-1g: nothing written before approval */ || c.kind === RULES_KIND /* CS-98r: as the grids */ || c.kind === FORM_FIELD_KIND || c.kind === BACKGROUND_KIND) && ["WAITING", "RETURNED"].includes(c.status); // C4.5: nothing applied before approval
   if (!renaming && (c.kind !== "field" || c.action !== "ADD" || !["WAITING", "RETURNED"].includes(c.status))) throw problem(409, "Cannot withdraw", "Only a new shared field, a rename or a form's role change that is waiting or returned, or a change of the facts a document supplies that is not released yet, is withdrawn.");
   const why = (note ?? "").trim();
   if (why.length < 3 || why.length > 300) throw problem(400, "Say why", "Say why it is withdrawn (3 to 300 characters).");
@@ -425,6 +426,7 @@ export async function publishLibraryChanges(tx: Prisma.TransactionClient, worksp
   out.push(...(await releaseProviders(tx, workspaceId, pack))); // C6.14
   out.push(...(await releaseDefaults(tx, workspaceId, pack))); // CS-D7c
   out.push(...(await releaseScoreGrids(tx, workspaceId, pack))); // AS-1g: once each of its combinations carries it
+  out.push(...(await releaseCorporateRules(tx, workspaceId, pack))); // CS-98r: once a combination it names carries it
   return out;
 }
 type Status = "DRAFT" | "PUBLISHED" | "SUPERSEDED" | "RETIRED";

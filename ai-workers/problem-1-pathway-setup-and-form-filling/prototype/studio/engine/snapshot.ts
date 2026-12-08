@@ -13,6 +13,7 @@ import { frozenSources, publishedNumbers, type FrozenSource, type SourceEntry } 
 import { snapSets } from "./document-sets.ts";
 import { conditionsToHold } from "./held-conditions.ts"; // QA-237, QA-239
 import { GRID_INCLUDE, snapGrid, type SnapGrid } from "./score-grids.ts"; // AS-1g
+import { RULES_INCLUDE, rulesFor, type SnapRules } from "./corporate-rules.ts"; // CS-98r
 
 export type Mode = "draft" | "published";
 type Versioned = { status: string; version: number; id?: string; supersedesId?: string | null };
@@ -82,6 +83,10 @@ export type Snapshot = {
    *  grid tables; the published view, the latest release's copy). Present only when there are any, so other
    *  configurations keep their fingerprint. */
   score_grids?: SnapGrid[];
+  /** CS-98r (AG-17 BR-4, BR-5): the corporate rule rows whose applies_to names this combination, frozen with the release
+   *  (a draft reads the rule tables; the published view, the latest release's copy). Present only when there are any, so
+   *  other configurations keep their fingerprint; read by the case side through corporateRulesOf (engine/corporate-rules.ts). */
+  corporate_rules?: SnapRules[];
   row_versions: Record<string, string>;
 };
 
@@ -123,6 +128,9 @@ export async function buildSnapshots(db: PrismaClient, workspaceId: string, comb
   ]);
   if (comps.length !== new Set(combinationIds).size) throw new Error("Combination not found");
   const gridRows = mode === "draft" ? await db.scoreRuleset.findMany({ where: { combinationKeys: { hasSome: comps.map((c) => c.combinationKey) } }, include: GRID_INCLUDE }) : [];
+  const ruleSets = mode === "draft" ? await db.corpRuleSet.findMany({ orderBy: { key: "asc" }, include: RULES_INCLUDE }) : [];
+  const releasedRules = new Map<string, SnapRules[]>();
+  if (mode === "published") for (const r of await db.$queryRaw<{ id: string; rules: SnapRules[] | null }[]>`select distinct on (combination_id) combination_id::text as id, snapshot->'corporate_rules' as rules from config_release where combination_id::text = any(${combinationIds}) and status = 'RELEASED' order by combination_id, version desc`) releasedRules.set(r.id, r.rules ?? []);
   const released = new Map<string, SnapGrid[]>();
   // Review m7: only the grids of each combination's current release, never its whole snapshot.
   if (mode === "published") for (const r of await db.$queryRaw<{ id: string; grids: SnapGrid[] | null }[]>`select distinct on (combination_id) combination_id::text as id, snapshot->'score_grids' as grids from config_release where combination_id::text = any(${combinationIds}) and status = 'RELEASED' order by combination_id, version desc`) released.set(r.id, r.grids ?? []);
@@ -158,6 +166,9 @@ export async function buildSnapshots(db: PrismaClient, workspaceId: string, comb
     // AS-1g: the grids are platform-wide data, not draft rows, so the published view keeps what its release carried.
     const grids = mode === "draft" ? gridRows.filter((g) => g.combinationKeys.includes(comp.combinationKey)).map(snapGrid) : (released.get(comp.id) ?? []);
     if (grids.length) { built.snapshot.score_grids = grids.sort((a, b) => a.key.localeCompare(b.key)); built.sha256 = snapshotHash(built.snapshot); }
+    // CS-98r: the rule tables are platform-wide data, as the grids: the published view keeps what its release carried.
+    const rules = mode === "draft" ? ruleSets.map((x) => rulesFor(x, comp.combinationKey)).filter((x): x is SnapRules => !!x) : (releasedRules.get(comp.id) ?? []);
+    if (rules.length) { built.snapshot.corporate_rules = rules; built.sha256 = snapshotHash(built.snapshot); }
     out.set(comp.id, built);
   }
   return out;
