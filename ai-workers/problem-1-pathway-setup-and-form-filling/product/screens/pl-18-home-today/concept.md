@@ -1,4 +1,4 @@
-# PL-18 HOME-TODAY — concept r1 (screens lane, 8 Dec)
+# PL-18 HOME-TODAY — concept r2 (screens lane, 8 Dec; r1 challenged in challenge.md: 0 Blocker, 5 Major, 5 Minor)
 
 Row (BACKLOG.md, third track): "A real Home: cases that need me, bookings today, overdue tasks; the 'Release 1 screens'
 box gone (audit fix 7; FD-8 remove part)". Done when: browser check on the finished-story firm shows the three lists
@@ -19,14 +19,14 @@ their bookings today, and tasks due today or overdue. Persona: case officer / re
 | Data on the finished-story firm | the load/reset (demo.ts, demo-front-office.ts IR-2c) seeds no booking, no task and no deadline reminder for the signed-in staff member | **seed needed** — see Q1 (runtime's files) |
 
 ## 3. Business rules (new section only)
-* BR-1 Mine only: `view=mine` (I am the host; AG-4-67 rule 2), no key needed; a person without bookings sees the empty line.
-* BR-2 Today = 00:00 to 24:00 of today in my office zone (the feed's `officeTimeZone`, the calendar's `dayOf`); times shown in that zone, named once under the list (as Needs you does).
+* BR-1 Mine only: `view=mine` (I am the host; AG-4-67 rule 2), no key needed; a person without bookings sees the empty line. The demo's Home person is the Sample firm's Owner, user-R, the only host of the Sample booking type (challenge M1).
+* BR-2 Today = today's date in my office zone. As the Calendar does (M5): ask the feed for yesterday to tomorrow in UTC, then keep bookings whose start falls on today's office date (`dayOf(startsAt, officeTimeZone)`); times shown in that zone, named once under the list.
 * BR-3 CANCELLED and EXPIRED are not shown (the Calendar's own filter, calendar-page.tsx:78); a booking that has ended today stays, its time in muted text with "Ended".
 * BR-4 Order by start time; at most 8 rows, then "Showing 8 of N · Open the calendar".
-* BR-5 Each row: "09:30–10:00 · <person name or 'No name yet'> · <booking type> · <mode words (MODE_WORDS)>"; the row opens the Calendar's Day view on today with that booking open (the address the Calendar already keeps; checked at build).
+* BR-5 Each row: "09:30–10:00 · <person name or the Calendar's own 'No name'> · <booking type> · <mode words (MODE_WORDS)>"; the row opens the Calendar's Day view on today with that booking open and `whose=mine` (M4: else list-key holders land on Team and the counts differ).
 * BR-6 `attendanceDue` shows "Attendance to record" as words (never colour alone); the answer itself stays on the Calendar (no new action on Home).
 * BR-7 A held firm (402 PAYMENT_HOLD): nothing drawn (as My Tasks). A load failure: one danger notice with "Try again".
-* BR-8 Empty: "No bookings today." with "Open the calendar" — the section always shows (unlike My Tasks), so Home's three parts are stable.
+* BR-8 Empty: "No bookings today." — the section always shows, so a person learns where bookings appear. "Open the calendar" (with `whose=mine`) only for a person who has the Bookings menu (challenge minor).
 
 ## 4. Layout
 Home's single column (max-w-3xl), sections in the row's order: Firm ready (IR-4, unchanged) · Needs you · **Bookings today** ·
@@ -53,15 +53,19 @@ Bookings today: capability (real feed, real rule). The seed rows (Q1): Sample de
 services, labelled Sample; needed for the proof (the row's Done when).
 
 ## 7. Questions for the tech lead (recommendation first)
-* **Q1 Seed (cross-area).** The three lists are empty on the finished-story firm today. Recommended: this PR adds a small new
+* **Q1 Seed (cross-area; r2 after M1-M3).** The three lists are empty on the finished-story firm today. Recommended: this PR adds a small new
   runtime-side step `api/src/demo-home-today.ts` + `samples/demo-home-today.json` (Sample), called once from the finished-story
   load after IR-2c's step (one line in `demo.ts`), writing through the product's own services as the signed-in demo staff member:
-  2 bookings today (one at load time + 1 h, one + 3 h, office zone), 2 tasks (one overdue, one due today), 1 deadline reminder
-  on the finished-story case. Touches a runtime file (`demo.ts`) and overlaps #5864 (IR-2b, demo seed) and PL-2 (reset): needs
+  for user-R: 2 bookings starting later today in the office zone ("Book anyway" for short notice or out of hours; a load late in the
+  evening books what still fits today, and the browser check books its own row so it never depends on the clock; "Ended" is
+  proved in the Node test only, since past starts are refused, M3), 2 tasks through the task service (one overdue, one due today),
+  and a Needs you reminder only the honest way (M2): record a government step on the finished-story case whose reminder day is
+  today and run that planned reminder job (`case-deadlines/reminders.ts`); never a notice written directly. If that cannot be
+  done honestly at load time, Needs you shows its empty state and the Done when reads "two lists with data" (founder question). Touches a runtime file (`demo.ts`) and overlaps #5864 (IR-2b, demo seed) and PL-2 (reset): needs
   your baton or a split (runtime adds the seed as its own row; this row then waits).
 * **Q2 "Today" drifts.** Seeded bookings are today only on the day of the load. Recommended: seed relative to load time and
   rely on PL-2's reset (nightly / one command) to refresh; the browser check loads the story itself.
 * **Q3 Order.** Recommended: Needs you · Bookings today · My Tasks (the row's order). Alternative: bookings first (time-bound).
 
 ## Definition of ready
-Acceptance tests named (§6); row text above; open: Q1 (baton or split), Q2, Q3; fresh challenge pending.
+Acceptance tests named (§6); row text above; open: Q1 (baton or split, and the Needs you fallback), Q2, Q3; fresh challenge done (challenge.md), Majors folded in above.
