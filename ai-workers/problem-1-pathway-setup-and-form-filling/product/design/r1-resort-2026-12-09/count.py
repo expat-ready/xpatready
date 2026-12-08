@@ -169,6 +169,66 @@ for x in res:
         groups[(x['module'], x['new'], x['reason'].split(': ', 1)[-1] if x['source'] == 'cutlist' else x['reason'])].append(x['id'])
 lines.append(f'Stay-out groups for a yes/no: {len(groups)}; ids {sum(len(v) for v in groups.values())}')
 
+# ---------- 7. build order (P-971): core first, by golden journey, 7-day waves at pace A ----------
+import datetime as _dt
+JMOD = {'SA-1': 1, 'SA-1B': 1, 'SA-5': 1, 'SA-2': 2, 'SA-3': 2, 'SA-4': 2, 'SA-9': 2, 'SA-12': 2,
+        'AG-1': 3, 'AG-16': 3, 'AG-18': 3, 'SA-6': 3, 'SA-7': 3, 'SA-8': 3, 'SA-10': 3, 'AG-20': 3,
+        'AG-2': 4, 'AG-3': 4, 'AG-4': 4, 'AG-5': 4, 'AG-12': 4,
+        'AG-7': 5, 'AG-9': 5, 'AG-10': 5, 'AG-13': 5, 'AG-15': 5, 'CP-1': 5, 'AG-19': 5,
+        'AG-6': 6, 'AG-17': 7, 'SA-11': 8, 'AG-11': 9, 'AG-14': 10}
+SIZEKIND = {'S': 'easy', 'M': 'core', 'L': 'complex', 'G': 'complex'}
+KRANK = {'core': 0, 'complex': 1, 'easy': 2}
+def jof(tag, module):
+    return int(tag.split()[0]) if tag.strip() else JMOD.get(module, 10)
+items = []   # (kind, journey, label, n_ids, size_ld, works_ld, triage_id_or_None)
+for r in keep:
+    if r['size'] in SIZEKIND:
+        works = float(r['lane-days']) if r['size'] == 'G' else WORKS_LD
+        items.append((SIZEKIND[r['size']], jof(r['journey'], r['module']), r['row'], len(r['ids'].split()), float(r['lane-days']), works, None))
+crow = {r['row']: r for r in cut}
+mv_rows = defaultdict(list)
+for x in moved:
+    if x['source'] == 'cutlist':
+        mv_rows[x['cut_row']].append(x['id'])
+for code, ids in mv_rows.items():
+    r = crow[code]
+    if r['size'] in SIZEKIND:
+        items.append((SIZEKIND[r['size']], jof(r['journey'], r['module']), code, len(ids),
+                      float(r['lane-days']) * len(ids) / len(r['ids'].split()), WORKS_LD, None))
+for x in moved:
+    if x['source'] == 'triage' and x['kind'] in KIND_SIZE:
+        s = KIND_SIZE[x['kind']]
+        items.append((x['kind'], JMOD.get(x['module'], 10), x['id'], 1, SIZE_LD[s] / IPR[s], WORKS_LD / IPR[s], x['id']))
+items.sort(key=lambda it: (KRANK[it[0]], it[1], modkey(it[2]) if re.match(r'^(AG|SA|CP)-', it[2]) else ('~', 0, it[2])))
+START = _dt.date(2026, 12, 10)
+def d(x):
+    return x.strftime('%d %b %Y')
+def day(n):
+    return START + _dt.timedelta(days=max(math.ceil(n) - 1, 0))
+ph = {k: [i for i in items if i[0] == k] for k in ('core', 'complex', 'easy')}
+tot = {k: (sum(i[4] for i in v), sum(i[5] for i in v), sum(i[3] for i in v), sum(1 for i in v if i[6] is None), sum(1 for i in v if i[6] is not None)) for k, v in ph.items()}
+# phases 1 and 2 run side by side from day one; complex lanes are sized so both end together; easy then fills every lane
+t12 = {m: (tot['core'][m] + tot['complex'][m]) / pace for m in (0, 1)}
+t3 = {m: t12[m] + tot['easy'][m] / pace for m in (0, 1)}
+lanes_cx = {m: LANES * tot['complex'][m] / (tot['core'][m] + tot['complex'][m]) for m in (0, 1)}
+lines.append('| Phase | What | Ids | Rows + triage ids | Size model | Works model | Lanes (size / Works) | Dates, size model (IST) | Dates, Works model (IST) |')
+lines.append(f'| 1 | core, by golden journey | {tot["core"][2]} | {tot["core"][3]} + {tot["core"][4]} | {f1(tot["core"][0])} | {f1(tot["core"][1])} | {LANES - lanes_cx[0]:.1f} / {LANES - lanes_cx[1]:.1f} | {d(day(1))} to {d(day(t12[0]))} | {d(day(1))} to {d(day(t12[1]))} |')
+lines.append(f'| 2 | complex blocks, own lanes from day one | {tot["complex"][2]} | {tot["complex"][3]} + {tot["complex"][4]} | {f1(tot["complex"][0])} | {f1(tot["complex"][1])} | {lanes_cx[0]:.1f} / {lanes_cx[1]:.1f} | {d(day(1))} to {d(day(t12[0]))} | {d(day(1))} to {d(day(t12[1]))} |')
+lines.append(f'| 3 | easy rows, fill idle lanes | {tot["easy"][2]} | {tot["easy"][3]} + {tot["easy"][4]} | {f1(tot["easy"][0])} | {f1(tot["easy"][1])} | {LANES:.1f} / {LANES:.1f} | {d(day(t12[0] + 1))} to {d(day(t3[0]))} | {d(day(t12[1] + 1))} to {d(day(t3[1]))} |')
+lines.append(f'Build order total: {sum(i[3] for i in items)} ids, size model {f1(sum(tot[k][0] for k in tot))}, Works model {f1(sum(tot[k][1] for k in tot))}')
+# phase 1 detail: journey by journey at the core lanes' share of pace
+cl = {m: pace * (1 - lanes_cx[m] / LANES) for m in (0, 1)}
+lines.append('| Core step | Golden journey | Ids | Size model | Works model | Ends, size model | Ends, Works model |')
+JN = {1: 'Launch Canada', 2: 'Sell and bill a firm', 3: 'Firm ready to work', 4: 'Enquiry to paid engagement', 5: 'Family case to decision', 6: 'Money and trust', 7: 'Employer and LMIA', 8: 'Privacy and rights', 9: 'Change and recovery', 10: 'No golden journey (reports)'}
+c0 = c1 = 0.0
+for j in sorted({i[1] for i in ph['core']}):
+    its = [i for i in ph['core'] if i[1] == j]
+    s0 = sum(i[4] for i in its); s1 = sum(i[5] for i in its); c0 += s0; c1 += s1
+    lines.append(f'| 1.{j} | J{j} {JN[j]} | {sum(i[3] for i in its)} | {f1(s0)} | {f1(s1)} | {d(day(c0 / cl[0]))} | {d(day(c1 / cl[1]))} |')
+for k, lab in (('core', '1'), ('complex', '2'), ('easy', '3')):
+    for j in sorted({i[1] for i in ph[k]}):
+        its = [i for i in ph[k] if i[1] == j]
+        lines.append(f'- **Phase {lab}, J{j}:** ' + ' '.join(i[2] for i in its))
 if '--print' in sys.argv:
     print('\n'.join(lines))
     for k, v in sorted(groups.items(), key=lambda kv: (modkey(kv[0][0]), kv[0][1])):
