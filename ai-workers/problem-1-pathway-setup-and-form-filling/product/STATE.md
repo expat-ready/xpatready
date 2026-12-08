@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_b510b3fd-923e-4b7c-add2-671b9988183a Lead 63 · 8 Dec 10:01 IST (takes over from Lead 62 local_ce82dff6 at its "take over now", P-446/P-286: Lead 62 at 200k past its start read; hand-over note lead62-handover.md in folder local_c5f9cc1a; Opus 5.5 medium, P-930)
+current_lead: local_46334ba8-a6ad-469d-942c-a8d671e15bd3 Lead 70 · 8 Dec 18:5x IST (takes over from Lead 69 local_edd72d1b at its "take over now", P-446/P-286/P-565: Lead 69 auto-compacted at 18:4x IST; hand-over note lead69-handover.md in folder local_d4c43f33; Opus 5.5 medium, P-930)
 
-updated: 2026-12-08 10:02 IST (Lead 62 → Lead 63 hand-over)
+updated: 2026-12-08 19:14 IST (Lead 69 → Lead 70 hand-over)
 
 
 ## Earlier hand-overs
@@ -15,6 +15,8 @@ Earlier-blocks list (Lead 19 → 18 hand-over and older): word for word in `hist
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A604 | 8 Dec ~15:5x IST (founder via desk 7) | "focus and increase the proven number … recover everything": recovery plan. (1) #5971 revert merges (founder re-run + Approve); (2) the four proof PRs first: #5684 (R1.1), #5865 (R1.3), #5692 (R1.52), #5948 (R1.5; blocker: the FO-3st3 flake, founder re-run of run 48001060732); (3) desk 7 starts each qa lane as its PR merges; target 110/110 tonight if all four merge by 18:30 IST; (4) at least 5 build lanes (briefs: lead67-lane-briefs-2026-12-08.md, folder local_c5f9cc1a); (5) pipeline rows PIPE-FLAKE-FO3ST3 (#5989), PIPE-MAIN-SMOKE, PIPE-READER-ID, PIPE-CLEAN-REVERT. | in progress |
+| A603 | 8 Dec ~15:3x IST (founder via desk 7) | "For all the decisions, right, I will follow your recommendations.": C13 "after-read: money" labels stay, known-red until a separate reader identity (P-962, row PIPE-READER-ID); "start lanes" yes (desk 7 starts PL-16-RELAND, qa R1.3, qa R1.1 as their PRs merge). | in force |
 | A602 | 7 Dec 07:58-08:00 IST (founder via desk 2) | "Yes, deploy production" + "if it makes sense … keep it simple … without compromising on any best in class practices": P-938 (order back to him: blocker B1, cost, founder-only inputs). | to confirm on return |
 | A601 | 7 Dec 00:0x IST (Lead 43 on the founder's night order "never block", recommended options taken; founder may overrule in the morning) | R1.107 clause 2 narrowed for 7 Dec to stored-and-attached under Documents, Send by email → R1.107-later (after PF-19s). R1.22: full data = every firm table or a stated reason plus form, scan and receipt files (new runtime row PF-11x-p2); clause 3 does not wait for PF-11x-f2; R1.105 90-day close follows P-916 to later. | in force, to confirm |
 | A600 | 6 Dec 14:1x-14:2x IST (founder via desk) | Account switch postponed: "keep playing without any compromise on this account … switch around 97-98%"; chose "Around 17:30 IST (Recommended)". At 95% (~16:30-17:00) the desk tells every lane to push and hand over; switch ~17:30 IST (~97%). This account starts only ladder fixes (QA-882..884 now); Track T and Track C wait for the new account unless the meter allows. Lead 38 resumed at 14:2x. | in force |
@@ -29,15 +31,9 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-🗂 Lead 43's ▶️ line and the Lead 42 → Lead 43 hand-over line: word for word in `history/STATE-2026-12-07-0650-lead44-moved-lines.md`.
-🗂 Lead 44's ▶️ line, the Lead 43 → Lead 44 hand-over line and the 🔴 morning line: word for word in `history/STATE-2026-12-07-0800-lead45-moved-lines.md`.
-🗂 The Lead 46 pointer line and the ▶️ lines of Leads 49 and 50: word for word in `history/STATE-2026-12-07-1630-lead52-moved-lines.md`.
-▶️ **Lead 62 (local_ce82dff6), 08:05-10:01 IST 8 Dec** (from Lead 61 at 61%; check job 399c1ee1 :17/:47; founder chat desk 7 local_c5f9cc1a). Hand-over and owed list: lead62-handover.md, running notes lead62-notes.md (folder local_c5f9cc1a). Recorded P-959 (Lead 61's founder rulings), P-960 (10 triage conflicts; English-only + translation-ready), P-961 (Lead reopens a PR red solely on a check fixed on main); rows I18N-1, PL-16c; outside deps rows 1, 8 fallbacks, row 3 started. First app code since 05:30 merged 09:08 (#5716); #5894 and #5924 (flake fixes) merged. Pipeline red: the qa PR opener App is refused by GitHub, drafts need a hand Ready (desk 7). Earlier Lead lines (Lead 60, Lead 61): history/STATE-2026-12-08-1005-lead62.md.
-🗂 The ▶️ lines of Leads 58 and 59: word for word in `history/STATE-2026-12-08-0722-lead60-moved-lines.md`.
-🗂 The ▶️ lines of Leads 55 and 56: word for word in `history/STATE-2026-12-08-0600-lead58-moved-lines.md`.
-🗂 Lead 42's ▶️ line and the pointer to Lead 41's hand-over block: word for word in `history/STATE-2026-12-06-2342-lead42-moved-lines.md`.
-🗂 The founder's night order of 6-7 Dec (desk 2 is local_680151e8-5b1f-4691-8e77-3a0ab943d9d3): word for word in `history/STATE-2026-12-07-0800-lead45-moved-lines.md`.
-🗂 The cloud-push-fixed line (22:5x), Lead 41's lane/concept/ladder lines and older 🗂 pointer lines (Leads 23-40), and the still-in-force Night objective, Code Review on request only and A520/A401 lines: word for word in `history/STATE-2026-12-06-2342-lead42-moved-lines.md` and the files they name.
+▶️ **Lead 68 (local_d05dc8a5), 16:07-16:5x IST 8 Dec** (from Lead 67 at 54%; check job 2f1379a0 :17/:47; founder chat desk 7 local_c5f9cc1a). Hand-over and owed list: lead68-handover.md (folder local_c5f9cc1a). Broke the #5989/#5971 deadlock: #5971 now carries the FO-3st3 test fix, head 164fec08. P-964 (founder: his approval lines no longer needed) in #6005; PIPE-READER-ID part 1 lane running (#6012). CP9-C §7 answered (#6006 merged). Night plan of 40 rows: lead68-night-plan-2026-12-08.md (Lead 69 reviews and sends to desk 7).
+🗂 Lead 65's ▶️ line: word for word in `history/STATE-2026-12-08-1650-lead69-moved-lines.md`.
+🗂 The older 🗂 pointer lines (Leads 42-63, the 6-7 Dec night order, Lead 41-23 pointers): word for word in `history/STATE-2026-12-08-1650-lead69-moved-lines.md`.
 🔴 **Lane PRs (Lead 26, 12:5x IST 5 Dec): lanes never open a PR themselves; they push the branch with qa/reviews/<branch>.pr-body.md and the qa PR opener App opens it. ready-opener can mark only App-authored drafts ready (GraphQL refuses user-authored ones); user-authored drafts need the founder's Ready click. Every brief carries this line.**
 🎯🔴 **A517 (founder, 30 Nov 17:18, supersedes A440's order): EVERY founder report STARTS with the product line: `Release 1 Works N/110 (target 78 by 1 Dec 20:00 IST; gap G; +X today)` counted from qa/CAPABILITIES.md on origin/main, then the recovery or pipeline lines; the lab line comes after, never first.** 📊 The A440/A427 lab line is retired (P-928, founder 6 Dec): reports carry the product line and the stretch line `today N of 15 by midnight (P-929)`. Anything that needs the founder is a separate line starting 🔴.
 **P-788 (founder, 12:0x IST 22 Nov): everything on Opus 5.5 medium; any other model or higher effort only when needed, named to him with reason and place when used, never silently. After every cloud start read the model label in claude.ai/code and fix it; each check lists sessions not on Opus 5.5 medium.**

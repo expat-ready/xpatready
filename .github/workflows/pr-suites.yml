@@ -61,17 +61,18 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0, filter: "blob:none", persist-credentials: false }
-      - name: a dispatched run (OS-87) tests only a reviewed head of this repository's PR (as ci.yml's full run; fails the run)
+      - name: a dispatched run (OS-87) tests only a reviewed head of this repository's PR (as ci.yml's full run; reviewer-gate.py, P-964; fails the run)
         if: github.event_name == 'workflow_dispatch'
         env: { HEAD_SHA: "${{ inputs.head }}", PRN: "${{ inputs.pr }}", GH_TOKEN: "${{ github.token }}", REVIEWERS: "${{ vars.REVIEWERS }}" }
         run: |
           [[ "$PRN" =~ ^[1-9][0-9]{0,6}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::pr-suites: pr and head must be a number and a 40-hex commit id"; exit 1; }
           now=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PRN" --jq '"\(.head.sha) \(.head.repo.full_name // "")"') || exit 1
           [ "$now" = "$HEAD_SHA $GITHUB_REPOSITORY" ] || { echo "::error::pr-suites: that commit is not the head of this repository's PR #$PRN now"; exit 1; }
-          export WHO="${GITHUB_REPOSITORY%%/*} $REVIEWERS"
-          ok=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PRN/comments?per_page=100" --jq '[.[] | select(.user.login as $l | (env.WHO | split(" ")) | index($l)) | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")
-            | select((.body // "") | gsub("[*_`]"; "") | test("(^|\n)\\s*reviewer:\\s*approve[sd]?\\s+" + env.HEAD_SHA + "\\b"; "i"))] | length') || exit 1
-          grep -qx '[1-9][0-9]*' <<< "$ok" || { echo "::error::pr-suites: no \"Reviewer: Approve <this head>\" line by the owner's account or a known reviewer on PR #$PRN"; exit 1; }
+          # P-964 (PIPE-READER-ID part 1): the owner's/reviewers' comment line, or claude[bot]'s APPROVED review on this head
+          # together with the fresh reviewer's line staged at this head (product/tools/reviewer-gate.py, the one rule).
+          v=$(python3 -I "$P/tools/reviewer-gate.py" --repo "$GITHUB_REPOSITORY" --pr "$PRN" --head "$HEAD_SHA" --who "${GITHUB_REPOSITORY%%/*} $REVIEWERS") \
+            || { echo "::error::pr-suites: PR #$PRN is not reviewed on this head: $v"; exit 1; }
+          echo "pr-suites: $v"
       - id: p
         name: which suites can this change affect? (pr-suites-plan.sh; a failed plan runs nothing, says so, and turns job pr-suites red, P-822)
         continue-on-error: true

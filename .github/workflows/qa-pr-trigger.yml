@@ -20,6 +20,7 @@ on:
       - ".github/workflows/ready-opener.yml"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-opener.sh"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-ready-opener.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/reviewer-gate.py"   # P-964: ready-opener.sh judges with it
 permissions: {}
 jobs:
   noted:

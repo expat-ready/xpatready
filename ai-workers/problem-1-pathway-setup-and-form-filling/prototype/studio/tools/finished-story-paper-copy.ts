@@ -6,13 +6,18 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Db, ROOT, STUDIO } from "../api/src/core.ts";
-import { SAMPLE_CASE } from "../api/src/sample-case.ts";
+import { SAMPLE_CASE, sampleFirmId } from "../api/src/sample-case.ts";
+import { withFirm } from "../api/src/platform/firm-scope.ts";
 import { copiesWithHash, paperFile, validatedDir } from "../api/src/sample-validated.ts";
 
 const person: string = JSON.parse(readFileSync(join(STUDIO, "samples", "finished-story.json"), "utf8")).paper_line.person;
 const db = new Db();
-const c = await db.case.findFirst({ where: { reference: SAMPLE_CASE.reference }, select: { id: true } });
-const copy = c ? (await copiesWithHash(db, c.id)).find((x) => x.person === person) : undefined;
+// CS-W4 part 3b: the case and its copies are walled, so they are read as the Sample case's own firm (sampleFirmId).
+const firmId = await sampleFirmId(db);
+const { c, copy } = firmId ? await withFirm(firmId, async () => {
+  const c = await db.case.findFirst({ where: { reference: SAMPLE_CASE.reference }, select: { id: true } });
+  return { c, copy: c ? (await copiesWithHash(db, c.id)).find((x) => x.person === person) : undefined };
+}) : { c: null, copy: undefined };
 await db.$disconnect();
 if (!copy?.path) { console.error(`No IMM 5257 copy for ${person} on ${SAMPLE_CASE.reference}: load the finished story first (Demo › Load the finished story).`); process.exit(1); }
 const abs = copy.path.startsWith("/") ? copy.path : join(ROOT, copy.path);
