@@ -323,6 +323,8 @@ export function QuestionField({ q, draft, onChange, errors, warnings = [], idBas
   const input = k === "select" ? (
     <Select {...control} value={String(draft ?? "")} onChange={(e) => onChange(e.target.value)} className="h-11 text-base sm:h-9 sm:text-sm">
       <option value="">Choose…</option>
+      {/* PL-16: an answer saved before its list (a passport read's "IND", a typed country) stays shown, never silently lost. */}
+      {typeof draft === "string" && draft && !q.options!.some((o) => o.key === draft) ? <option value={draft}>{draft} (as saved)</option> : null}
       {q.options!.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
     </Select>
   ) : k === "long" ? (

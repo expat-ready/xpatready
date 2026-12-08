@@ -86,7 +86,9 @@ export function codeFor(value: string, box: Box, inline?: Record<string, string>
   const norm = (s: string) => s.replace(/^\*/, "").trim().toLowerCase();
   const cands = [v, SEX[v.toUpperCase()], ISO3[v.toUpperCase()], PROVINCES[v.toUpperCase()]].filter(Boolean) as string[];
   for (const c of cands) {
-    const hit = opts.find(([l, code]) => code === c || norm(l) === norm(c) || norm(l).split(/\s+/)[0] === norm(c) || norm(l).replace(/-/g, " ") === norm(c).replace(/[_-]/g, " "));
+    // PL-16: a country's name finds the line a travel-document list prints as "AFG (Afghanistan)" (IMM 5257, 1294, 1295,
+    // 5710), so one answer fills those boxes and the lists that print the name alone (IMM 0008).
+    const hit = opts.find(([l, code]) => code === c || norm(l) === norm(c) || norm(l).split(/\s+/)[0] === norm(c) || norm(l).replace(/-/g, " ") === norm(c).replace(/[_-]/g, " ") || norm(l).replace(/^[a-z]{1,3} \((.+)\)$/, "$1") === norm(c));
     if (hit) return hit[1];
   }
   return null;

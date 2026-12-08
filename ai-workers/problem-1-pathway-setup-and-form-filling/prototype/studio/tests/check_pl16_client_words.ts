@@ -10,11 +10,13 @@
 // Loads the configured checkpoint (saved AI answers only, about 2 minutes, US$0, live AI off). Never the demo.
 //   zsh studio/tools/isolated.sh screens_pl16 4462 start && tsx studio/tests/check_pl16_client_words.ts 4462 xr_studio_screens_pl16
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { clientQuestion, clientWhy, COUNTRY_LIST_OF, countryOptions, DRAFTED, MAX_CLIENT_WORDS, wordCount } from "../engine/runtime/client-words.ts";
 import { COUNTRY_LISTS } from "../engine/runtime/country-lists.ts";
+import { codeFor } from "../../p5/transforms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -42,9 +44,17 @@ ok("PL-16 words (fail case): a 21-word question counts as over the limit", wordC
 ok("PL-16 why: 'read by' becomes the forms that ask", clientWhy("read by IMM 1294, IMM 5646 (3 form fields)") === "Forms IMM 1294 and IMM 5646 ask for it." && clientWhy("read by IMM 1294 (1 form field)") === "Form IMM 1294 asks for it.");
 ok("PL-16 why: 'decides whether' says what the answer decides", clientWhy("decides whether IMM 5409 applies to Sample Applicant A") === "Your answer decides whether IMM 5409 is needed.");
 const birth = countryOptions("person.birth_country"), cit = countryOptions("person.citizenship"), pass = countryOptions("person.passport_country_of_issue");
-ok("PL-16 lists: birth, citizenship and passport issuer each have IRCC's list (form's own names)", birth?.length === COUNTRY_LISTS.birth.names.length && cit?.length === COUNTRY_LISTS.citizenship.names.length && pass?.length === COUNTRY_LISTS.travel_document.names.length && birth.some((o) => o.key === "India" && o.label === "India") && cit.some((o) => o.key === "Stateless"), [birth?.length, cit?.length, pass?.length]);
-ok("PL-16 lists: a passport issuer's answer is the three-letter code (as passport reads hold it), read as the country's name", pass?.find((o) => o.key === "IND")?.label === "India" && pass?.find((o) => o.key === "ISR")?.label === "Israel" && pass?.find((o) => o.key === "D")?.label === "Germany, Federal Republic Of", pass?.filter((o) => /\(/.test(o.label)).slice(0, 3));
-ok("PL-16 lists: one code on two lines keeps the printed line as the answer (never two answers alike)", new Set(pass?.map((o) => o.key)).size === pass?.length && !!pass?.find((o) => o.key === "CHN (China (Hong Kong SAR))"));
+ok("PL-16 lists: birth, citizenship and passport issuer each have IRCC's list (form's own names)", birth?.length === COUNTRY_LISTS.birth.names.length && cit?.length === COUNTRY_LISTS.citizenship.names.length && pass?.length === COUNTRY_LISTS.travel_document.names.length && birth.some((o) => o.key === "India") && cit.some((o) => o.key === "Stateless"), [birth?.length, cit?.length, pass?.length]);
+ok("PL-16 lists: a passport issuer's answer is the country's name inside the form's \"IND (India)\" line (Germany's \"D (…)\" too)", pass?.some((o) => o.key === "India") && pass?.some((o) => o.key === "Germany, Federal Republic Of") && !pass?.some((o) => /^[A-Z]{1,3} \(/.test(o.key)), pass?.filter((o) => /\(/.test(o.key)).slice(0, 3));
+ok("PL-16 lists: no two answers alike on a list", [birth, cit, pass].every((l) => new Set(l?.map((o) => o.key)).size === l?.length));
+// The filler finds every picked name in the form's own list for the box (p5 codeFor): IMM 5257's travel-document line
+// "IND (India)" from "India", IMM 0008's name-only list from the same answer. Read from the official forms' field lists.
+const inv = (f: string) => JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "p1", "inventory", `${f}.inventory.json`), "utf8")) as { fields: { options_from?: string; options_resolved?: [string, string][] }[] };
+const boxOf = (f: string, lov: string) => inv(f).fields.find((b) => String(b.options_from ?? "").includes(`LOV.${lov}.`))!;
+const misses = (fact: string, f: string, lov: string) => countryOptions(fact)!.filter((o) => codeFor(o.key, boxOf(f, lov) as never) === null).map((o) => o.key);
+const fits = [["person.passport_country_of_issue", "imm5257e", "CountryTravelDocumentList"], ["person.passport_country_of_issue", "imm1294e", "CountryTravelDocumentList"], ["person.passport_country_of_issue", "imm0008e", "CountryOfIssueList"], ["person.birth_country", "imm1294e", "CountryOfBirthList"], ["person.citizenship", "imm5710e", "CountryOfCitizenshipList"], ["person.birth_country", "imm0008e", "CountryOfBirthList"]].map(([fact, f, lov]) => [`${f} ${lov}`, misses(fact, f, lov).filter((m) => m !== "European Union")] as const);
+ok("PL-16 fill: every picked country fills the form's own list (5257, 1294, 0008, 5710; \"European Union\" passports only 5257 prints)", fits.every(([, m]) => m.length === 0), fits.filter(([, m]) => m.length).map(([k, m]) => `${k}: ${m.slice(0, 4).join(", ")}`));
+ok("PL-16 fill (fail case): a name no list prints is not filled", codeFor("Atlantis", boxOf("imm5257e", "CountryTravelDocumentList") as never) === null);
 ok("PL-16 lists (fail case): a country fact with no IRCC list here has none", countryOptions("person.travel_country") === null);
 const gen = (() => { try { return { code: 0, out: execFileSync("node", [join(import.meta.dirname, "..", "tools", "country-lists.mjs"), "--check"], { encoding: "utf8" }) }; } catch (e) { return { code: (e as { status?: number }).status ?? 1, out: String((e as { stdout?: string }).stdout ?? "") }; } })();
 ok("PL-16 lists: the committed lists are the form's own (generator --check)", gen.code === 0, gen.out.trim());

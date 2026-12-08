@@ -18,18 +18,13 @@ export const COUNTRY_LIST_OF: Readonly<Record<string, keyof typeof COUNTRY_LISTS
   "person.citizenship": "citizenship",
   "person.passport_country_of_issue": "travel_document",
 };
-/** A pick list for a country fact, or null. A travel-document list prints "IND (India)": the answer stays the travel-document
- *  code answers and passport reads already hold (the form finds "IND" in its own list), unless two lines share one code
- *  ("CHN (China (Hong Kong SAR))"), where the printed line is the answer; the person reads the country's name. */
+/** A pick list for a country fact, or null. The answer is the country's name as the form prints it; a travel-document
+ *  list prints "IND (India)" or, for Germany, "D (Germany, Federal Republic Of)": the name inside is the answer, which the
+ *  filler finds in those boxes and in the lists that print the name alone (p5/transforms.ts codeFor). */
 export function countryOptions(fact: string): { key: string; label: string }[] | null {
   const which = COUNTRY_LIST_OF[fact];
   if (!which) return null;
-  const names = COUNTRY_LISTS[which].names;
-  const coded = names.map((n) => /^([A-Z]{1,3}) \((.+)\)$/.exec(n)); // Germany prints its one-letter code, "D (Germany, …)"
-  if (!coded.every(Boolean)) return names.map((n) => ({ key: n, label: n }));
-  const seen = new Map<string, number>();
-  for (const m of coded) seen.set(m![1], (seen.get(m![1]) ?? 0) + 1);
-  return coded.map((m, i) => ({ key: seen.get(m![1])! > 1 ? names[i] : m![1], label: m![2] })).sort((a, b) => a.label.localeCompare(b.label));
+  return COUNTRY_LISTS[which].names.map((n) => /^[A-Z]{1,3} \((.+)\)$/.exec(n)?.[1] ?? n).map((n) => ({ key: n, label: n })).sort((a, b) => a.label.localeCompare(b.label));
 }
 
 // ------------------------------------------------------------------ the question in client words
