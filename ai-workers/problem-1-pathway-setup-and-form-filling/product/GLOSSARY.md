@@ -33,6 +33,7 @@ Rulings sit beside the levels: founder decisions (`P-n`), the founder's asks (`A
 | `IR-` | Investor-ready row, the second track: the demo and first impression an investor sees (seed, header, branding, trust page, plain words, front door) (P-936, P-942) | task | `BACKLOG.md` "Second track", `design/second-track-IR-rows-2026-12-07.md` |
 | `OS-` | Operating-system backlog row: the factory's tooling and pipeline (P-828) | task | `design/os-backlog.md` |
 | `PF-` | Platform backlog row: firms, staff, sign-in, audit, templates, shared services | task | `BACKLOG.md` |
+| `PIPE-` | Pipeline row: CI, merge queue, gates, alarms and the night go (PIPE-247a..e, P-973); pipeline paths, so the founder merges them (P-214) | task | `BACKLOG.md` "24/7 fixes and QA automation" |
 | `FO-` | Front-office backlog row: leads, consults, retainers, money, the client portal | task | `BACKLOG.md` |
 | `CS-` | Case-side backlog row: cases, documents, tasks, notes on a case | task | `BACKLOG.md` |
 | `AS-` | Assessment backlog row: eligibility and scoring in the configurator | task | `BACKLOG.md` |

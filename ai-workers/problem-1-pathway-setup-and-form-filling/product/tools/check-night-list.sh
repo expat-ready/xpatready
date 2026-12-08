@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Test of night-list.py (PIPE-247a, P-973 (a)): a ready night list passes check; each refusal fires once; plan lists every
+# row; started exits 0 only when every row has a session (in the list or the desk's started file) and names each missed
+# row; the repository's own NIGHT-LIST.md and TEMPLATE.md pass check; the desk skill reads the list. Throwaway files,
+# no network, US$0.   bash product/tools/check-night-list.sh
+set -u
+. "$(dirname "$0")/guard-test-lib.sh"
+NL="$TOOLS/night-list.py"; PROD="$(dirname "$TOOLS")"; ROOT="$(cd "$PROD/../../.." && pwd)"
+T=$(mktemp -d "${TMPDIR:-/tmp}/nightlist.XXXXXXXX") && [ -d "$T" ] || { echo "no temp dir: nothing was checked"; exit 2; }
+trap 'rm -rf "$T" "$SWITCH_DIR"' EXIT
+mkdir -p "$T/briefs"
+lane() { printf '%s\nModel: Opus 5.5, effort: medium\nDone when: check-x.sh exits 0; stop after 3 tries.\nDo it yourself: git, gh, Read/Edit.\n%s\n' "$1" "${2:-}"; }
+lane "/next runtime" > "$T/briefs/n-1.md"
+lane "qa lane: poll PR #6105 every 10 minutes and prove its row" > "$T/briefs/n-2.md"
+lane "Lead 79 · standby; idle till take over now" > "$T/briefs/n-3.md"
+lane "Lead 80 · standby; idle till take over now" > "$T/briefs/n-4.md"
+list() {  # $@ = table rows; writes $T/L.md with Night: ${NIGHT:-2026-12-09}
+  { printf '# Night list\n<!-- | 9 | comment | rows | are | ignored | -->\nNight: %s\nGo given: \n\n| # | Kind | Target | Brief | Started |\n|---|---|---|---|---|\n' "${NIGHT:-2026-12-09}"
+    for r in "$@"; do printf '%s\n' "$r"; done; } > "$T/L.md"; }
+R1='| 1 | fix | /next runtime | briefs/n-1.md | |'
+R2='| 2 | qa-poll | PR #6105 | briefs/n-2.md | |'
+R3='| 3 | standby-lead | Lead 79 | briefs/n-3.md | |'
+R4='| 4 | standby-lead | Lead 80 | briefs/n-4.md | |'
+run() { out=$(python3 -I "$NL" "$@" --list "$T/L.md" 2>&1); code=$?; }
+has() { grep -qF -- "$1" <<<"$out"; }
+
+list "$R1" "$R2" "$R3" "$R4"; run check
+ok "a ready night of fix, qa-poll and two standby Leads passes check" "$([ $code = 0 ] && has "4 rows, ready" && echo 1)" "$code $out"
+run plan
+ok "plan prints one line per row with the brief's path" "$([ $code = 0 ] && [ "$(wc -l <<<"$out")" = 4 ] && has "$(printf '2\tqa-poll\tPR #6105\t%s/briefs/n-2.md' "$T")" && echo 1)" "$out"
+NIGHT=none list; run check
+ok "Night: none passes check with nothing to start" "$([ $code = 0 ] && echo 1)" "$out"
+NIGHT=tonight list "$R1" "$R2" "$R3" "$R4"; run check
+ok "a Night line that is not a date is refused" "$([ $code = 1 ] && has '"Night:" is "tonight"' && echo 1)" "$out"
+list; run check
+ok "a dated night with no rows is refused" "$([ $code = 1 ] && has "has no rows" && echo 1)" "$out"
+list "$R1" "$R2" "$R3"; run check
+ok "one standby Lead is refused (two every night)" "$([ $code = 1 ] && has "fewer than two standby-lead" && echo 1)" "$out"
+list "$R1" "$R2" "$R3" "$R4" '| 5 | builder | /next forms | briefs/n-1.md | |'; run check
+ok "an unknown kind is refused" "$([ $code = 1 ] && has 'row 5: kind "builder"' && echo 1)" "$out"
+ok "two rows sharing one brief are refused" "$(has "row 5: same brief as row 1" && echo 1)" "$out"
+list '| 1 | fix | runtime PIPE-1 | briefs/n-1.md | |' "$R2" "$R3" "$R4"; run check
+ok "a fix row whose target is not /next <area> is refused" "$([ $code = 1 ] && has "row 1: a fix row's target" && echo 1)" "$out"
+list "$R1" '| 2 | qa-poll | the R1.3 PR | briefs/n-2.md | |' "$R3" "$R4"; run check
+ok "a qa-poll row naming no PR is refused" "$([ $code = 1 ] && has 'names the PR it polls' && echo 1)" "$out"
+list "$R1" '| 2 | qa-poll | PR #7000 | briefs/n-2.md | |' "$R3" "$R4"; run check
+ok "a qa-poll brief that does not name its PR is refused" "$([ $code = 1 ] && has "names its PR #7000" && echo 1)" "$out"
+list "$R1" "$R2" "$R3" '| 4 | standby-lead | Lead 80 | briefs/gone.md | |'; run check
+ok "a missing brief file is refused" "$([ $code = 1 ] && has "row 4: brief briefs/gone.md is missing" && echo 1)" "$out"
+list "$R1" "$R2" "$R3" '| 4 | standby-lead | Lead 80 | | |'; run check
+ok "a row with no brief is refused" "$([ $code = 1 ] && has "row 4: no brief" && echo 1)" "$out"
+printf '/next runtime\nDone when: x exits 0; stop after 3 tries.\n' > "$T/briefs/n-5.md"
+list '| 1 | fix | /next runtime | briefs/n-5.md | |' "$R2" "$R3" "$R4"; run check
+ok "a brief brief-check.sh --brief refuses (no model line) is refused" "$([ $code = 1 ] && has "row 1: brief-check.sh --brief refuses" && echo 1)" "$out"
+
+lane "qa lane: prove PR #6105's row once" > "$T/briefs/n-6.md"
+list "$R1" '| 2 | qa-poll | PR #6105 | briefs/n-6.md | |' "$R3" "$R4"; run check
+ok "a qa-poll brief that names its PR but never says it polls it is refused" "$([ $code = 1 ] && has "names its PR #6105 and says it polls" && echo 1)" "$out"
+
+list "$R1" "$R2" "$R3" "$R4"; run started
+ok "started: no session anywhere names every row as missed" "$([ $code = 1 ] && [ "$(grep -c '^MISSED START' <<<"$out")" = 4 ] && has "0 of 4 rows started" && echo 1)" "$out"
+printf '1\tsession_01AbC\t05:40 IST\n2\tsession_02DeF\t05:41 IST\n3\tlocal_4a3acdba-6cda\t05:42 IST\n' > "$T/S.tsv"
+run started --started "$T/S.tsv"
+ok "started: one row with no session fails and is named" "$([ $code = 1 ] && has "MISSED START: row 4 (standby-lead Lead 80)" && ! has "row 3 (" && echo 1)" "$out"
+printf '4\tlocal_5b4bcdba-7dda\t05:43 IST\n' >> "$T/S.tsv"; run started --started "$T/S.tsv"
+ok "started: every row in the desk's started file passes" "$([ $code = 0 ] && has "4 of 4 rows started" && echo 1)" "$out"
+printf '1\tsession_01AbC\t05:40 IST\n2\trefused: no slot\t05:41 IST\n3\tlocal_4a3acdba-6cda\t\n4\tlocal_5b4bcdba-7dda\t\n' > "$T/S.tsv"
+run started --started "$T/S.tsv"
+ok "started: a refusal text is not a session (a missed start)" "$([ $code = 1 ] && has "MISSED START: row 2 (qa-poll" && echo 1)" "$out"
+list "$R1" "$R2" '| 3 | standby-lead | Lead 79 | briefs/n-3.md | local_4a3acdba-6cda 05:42 IST |' "$R4"
+run started --started "$T/S.tsv"
+ok "started: a session written in the list's Started column counts" "$(has "MISSED START: row 2" && ! has "row 3 (" && echo 1)" "$out"
+list "$R1" "$R2" "$R3" '| 4 | standby-lead | Lead 80 | briefs/n-4.md | refused: limit 05:43 IST |'; run started
+ok "started: text in the Started column that is no session id is a missed start" "$([ $code = 1 ] && has "MISSED START: row 4" && echo 1)" "$out"
+NIGHT=none list; run started
+ok "started: Night: none has nothing to miss" "$([ $code = 0 ] && echo 1)" "$out"
+
+list "$R1" "$R2" "$R3" "$R4"; G="$T/repo"; D="$G/$PRODREL/night"; mkdir -p "$D"; cp -R "$T/briefs" "$T/L.md" "$D/"; mv "$D/L.md" "$D/NIGHT-LIST.md"
+git -C "$G" init -q && git -C "$G" add -A && git -C "$G" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm n
+rm "$D/briefs/n-4.md"   # gone from disk, still in the commit: --ref reads git, not the working files
+out=$(cd "$G" && python3 -I "$NL" check --ref HEAD 2>&1); code=$?
+ok "--ref reads the list and its briefs through git at that ref" "$([ $code = 0 ] && has "4 rows, ready" && echo 1)" "$code $out"
+out=$(cd "$G" && python3 -I "$NL" check --ref no-such-ref 2>&1); code=$?
+ok "--ref at a ref with no list says so and fails" "$([ $code = 1 ] && has "no night list" && echo 1)" "$out"
+
+for f in NIGHT-LIST.md TEMPLATE.md; do
+  out=$(python3 -I "$NL" check --list "$PROD/night/$f" 2>&1); code=$?
+  ok "the repository's night/$f passes check" "$([ $code = 0 ] && echo 1)" "$out"
+done
+ok "the desk skill runs night-list.py check, plan and started on night/NIGHT-LIST.md" "$(f="$ROOT/.claude/skills/desk/SKILL.md"; grep -q 'night/NIGHT-LIST.md' "$f" && grep -q 'night-list.py check' "$f" && grep -q 'night-list.py plan' "$f" && grep -q 'night-list.py started' "$f" && echo 1)" "desk SKILL.md"
+ok "the Lead's rules (rules/tech-lead.md) write the night list" "$(grep -q 'night/NIGHT-LIST.md' "$PROD/rules/tech-lead.md" && echo 1)" "rules/tech-lead.md"
+finish
