@@ -1,7 +1,7 @@
 // PF-8b's checks over a synthesized template: pure functions returning plain-words findings (empty = pass), run on the
 // real stacks (must pass) and on broken copies (must fail) by test/service.test.ts, as PF-8a's checks.ts does.
 import type { Template } from "./checks.ts";
-import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, importedSecretName, templateStage } from "./service.ts";
+import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, importedSecretName, templateStage } from "./service.ts";
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
 import { edgeLogBuckets, lockedBuckets, scanRolesOf } from "./checks.ts";
 import { MALWARE_SCAN_SERVICE, MANAGED_RULE, VALIDATION_OBJECT } from "./malware-scan.ts";
@@ -400,15 +400,50 @@ export function addressSuffixFindings(t: Template, domain: string): string[] {
 }
 
 /** PF-8b F3, no-domain mode (`-c xr:domain=none`, staging only): no hosted zone, DNS record, ACM-issued certificate or SES
- *  identity, and no SES grant; every HTTPS listener serves the one imported certificate (xr:certArn, an ACM ARN in
+ *  identity, and no SES grant but the sender's (SES-SENDER); every HTTPS listener serves the one imported certificate (xr:certArn, an ACM ARN in
  *  ca-central-1, written into the template; no parameter); the app's PLATFORM_ADDRESS_SUFFIX is the load balancer's AWS name, and the load
  *  balancer's fixed name is lower case (the loader refuses capitals). */
-/** No domain (F3 and PF-8cf's edge mode): no hosted zone, DNS record, ACM-issued certificate, SES identity or SES grant. */
+/** No domain (F3 and PF-8cf's edge mode): no hosted zone, DNS record, ACM-issued certificate or SES identity, and no SES
+ *  grant but the sender's own (SES-SENDER: senderFindings). */
 function domainlessFindings(t: Template): string[] {
   const out: string[] = [];
   for (const type of ["AWS::Route53::HostedZone", "AWS::Route53::RecordSet", "AWS::CertificateManager::Certificate", "AWS::SES::EmailIdentity"])
     for (const [id] of all(t, type)) out.push(`${id}: ${type} in no-domain mode`);
-  for (const [id, r] of all(t, "AWS::IAM::Policy")) if (json(g(r, "Properties", "PolicyDocument")).includes('"ses:')) out.push(`${id}: an SES grant in no-domain mode`);
+  out.push(...senderFindings(t, NO_DOMAIN));
+  return out;
+}
+
+/** SES-SENDER (R1.1, Lead 46): the service's task sets PLATFORM_SES_SENDER (PF-24's loader refuses test or production
+ *  without it, so no email would leave) to one bare address, once. A domain stack: an address of its own domain (the SES
+ *  identity it verifies; mailFindings). No domain: the stack verifies nothing, so the task may send only as that address:
+ *  exactly one SES statement, SES's two send actions on this account's ca-central-1 identity of that address, on the
+ *  service's task role; no other SES action, identity or role. */
+export function senderFindings(t: Template, domain: string): string[] {
+  const out: string[] = [];
+  const { service } = taskDefinitions(t);
+  if (!service) return ["no task definition run by the service"];
+  const vals = containers(service[1]).flatMap((c) => (c.Environment ?? []).filter((e) => e.Name === "PLATFORM_SES_SENDER").map((e) => e.Value));
+  const v = vals[0];
+  if (vals.length !== 1) out.push(`PLATFORM_SES_SENDER is set ${vals.length} times on the service's task, not once (PF-24's loader refuses test or production without it)`);
+  if (vals.length && (typeof v !== "string" || !SES_SENDER_PATTERN.test(v))) out.push(`PLATFORM_SES_SENDER is ${json(v)}, not one bare email address`);
+  const sender = typeof v === "string" ? v : "";
+  const statements: [string, Record<string, unknown>, string[]][] = [];   // [policy, statement, roles]
+  for (const [id, r] of all(t, "AWS::IAM::Policy")) for (const st of arr(g(r, "Properties", "PolicyDocument", "Statement")) as Record<string, unknown>[])
+    if (json(st.Action).includes('"ses:')) statements.push([id, st, arr(r.Properties?.Roles).map((x) => refId(x) ?? json(x))]);
+  for (const [, r] of all(t, "AWS::IAM::Role")) for (const ip of arr(r.Properties?.Policies)) if (json(g(ip, "PolicyDocument")).includes('"ses:')) out.push("an SES grant inline on a role (only the task role's policy may hold the sender's)");
+  if (domain !== NO_DOMAIN) {
+    if (sender && !sender.toLowerCase().endsWith(`@${domain}`)) out.push(`PLATFORM_SES_SENDER ${json(sender)} is not an address @${domain}, the SES identity this stack verifies`);
+    return out;
+  }
+  const role = refId(service[1].Properties?.TaskRoleArn) ?? "";
+  const identity = json({ "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, ":ses:ca-central-1:", { Ref: "AWS::AccountId" }, `:identity/${sender}`]] });
+  if (statements.length !== 1) out.push(`${statements.length} SES statements in no-domain mode, not one: the task's send grant on the sender's identity`);
+  for (const [id, st, roles] of statements) {
+    if (st.Effect !== "Allow" || st.Condition !== undefined || st.NotAction !== undefined || st.NotResource !== undefined) out.push(`${id}: an SES statement that is not a plain Allow`);
+    if (json([...arr(Array.isArray(st.Action) ? st.Action : [st.Action])].sort()) !== json([...SES_SEND_ACTIONS].sort())) out.push(`${id}: allows ${json(st.Action)}, not exactly ${SES_SEND_ACTIONS.join(" and ")}`);
+    if (json(st.Resource) !== identity) out.push(`${id}: an SES grant on ${json(st.Resource)}, not only the sender's identity (PLATFORM_SES_SENDER) in ca-central-1`);
+    if (json(roles) !== json([role])) out.push(`${id}: the SES grant is on ${json(roles)}, not only the service's task role`);
+  }
   return out;
 }
 
