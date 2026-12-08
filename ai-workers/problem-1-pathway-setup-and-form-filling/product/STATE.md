@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_610a3e7a-5ea4-420f-9770-3ad073acdb4d Lead 75 · 8 Dec 22:27 IST (takes over from Lead 74 local_407f5b08 at its "take over now", P-446/P-286/P-565: Lead 74 at 47% context; hand-over note lead74-handover.md in folder local_15d92134; new account; Opus 5.5 medium, P-788)
+current_lead: local_477d8ed4-112f-40c9-b9f9-7b7a68008c2f Lead 76 · 8 Dec 22:54 IST (takes over from Lead 75 local_610a3e7a at its "take over now", P-446/P-286/P-565: Lead 75 at 56% context; hand-over note lead75-handover.md in folder local_15d92134; new account; Opus 5.5 medium, P-788)
 
-updated: 2026-12-08 22:3x IST (Lead 74 → Lead 75 hand-over)
+updated: 2026-12-08 22:5x IST (Lead 75 → Lead 76 hand-over)
 
 
 ## Earlier hand-overs
@@ -32,6 +32,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
+▶️ **Lead 76 (local_477d8ed4), since 22:54 IST 8 Dec** (from Lead 75 at 56%; hand-over lead75-handover.md, folder local_15d92134; check job 73340c99 :17/:47; founder chat desk 16 local_be3b74d1).
 ▶️ **Lead 75 (local_610a3e7a), since 22:27 IST 8 Dec** (from Lead 74 at 47%; hand-over lead74-handover.md, notes lead75-notes.md, folder local_15d92134; check job 7961b50a :17/:47; founder chat desk 15 local_9cbfb16b). Founder merged #6060, #6061, #6020 at 22:23 IST. #6062 CS-W3-r1 migration read posted on 06d2cf6e9e.
 ▶️ **Lead 74 (local_407f5b08), since 22:13 IST 8 Dec** (from Lead 73 at 53%; hand-over lead73-handover.md, folder local_15d92134; founder chat desk 14 local_15d92134; standby Lead 75 local_610a3e7a). First merge since 19:59: #5884 at 22:09 IST.
 🗂 Lead 73's, Lead 72's and Lead 68's ▶️ lines: word for word in `history/STATE-2026-12-08-2245-lead73-moved-lines.md`.
@@ -49,5 +50,5 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account 8 Dec ~21:45 IST (A605): Lead 73 (local_9bb23359, 21:53-22:13 8 Dec), Lead 74 (local_407f5b08, 22:13-22:27 8 Dec), Lead 75 (local_610a3e7a, from 22:27 8 Dec).
+New account 8 Dec ~21:45 IST (A605): Lead 73 (local_9bb23359, 21:53-22:13 8 Dec), Lead 74 (local_407f5b08, 22:13-22:27 8 Dec), Lead 75 (local_610a3e7a, 22:27-22:54 8 Dec), Lead 76 (local_477d8ed4, from 22:54 8 Dec).
 New account 2 Dec: Leads 12-34 word for word in `history/STATE-2026-12-06-0830-lead36-moved-lines.md`; Lead 34 (local_56f9fdda, 06:43-07:43 6 Dec), Lead 35 (local_0b22b7e7, 07:43-08:18 6 Dec), Lead 36 (local_51c9d6b7, 08:19-09:34 6 Dec), Lead 37 (local_0e7a9375, from 09:34 6 Dec); Lead 38 (local_1109056b, 12:18-14:55 6 Dec), Lead 39 (local_c6cdc317, 14:55-16:50 6 Dec); Lead 48 (local_2efd2a05, 12:3x-13:22 7 Dec), Lead 49 (local_aeea48c2, 13:22-14:44 7 Dec), Lead 50 (local_a1869e82, 14:44-15:33 7 Dec), Lead 51 (local_5d40c2b0, 15:33-16:12 7 Dec), Lead 52 (local_66275fa0, 16:12-18:2x 7 Dec), Lead 53 (local_d890daac, 18:2x-19:28 7 Dec), Lead 54 (local_03c6e1f5, 19:28-21:2x 7 Dec), Lead 55 (local_280efc97, 21:2x 7 Dec-03:3x 8 Dec), Lead 56 (local_e34e2839, 03:3x-04:0x 8 Dec), Lead 57 (local_19bc45fa, 04:0x-05:05 8 Dec), Lead 58 (local_c1d76e21, 05:05-06:0x 8 Dec), Lead 59 (local_542d2b0b, 06:0x-06:2x 8 Dec), Lead 60 (local_1be867a3, 06:2x-07:27 8 Dec), Lead 61 (local_e521db62, 07:27-08:1x 8 Dec), Lead 62 (local_ce82dff6, from 08:1x 8 Dec).
