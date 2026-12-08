@@ -3,6 +3,7 @@
 import { assessmentOnlyRelease } from "../../engine/eligibility/gates.ts";
 import { itemState, libraryFilter, lockItem, openItemChanges, originWords, refuseRetired, retiredFieldKeys } from "./library-items.ts";
 import { current } from "../../engine/where-used.ts";
+import { NOTHING_TO_RELEASE } from "../../engine/setup-checklist.ts";
 import { FILLS_LOCK } from "./who-fills.ts";
 import { openBackgroundChanges } from "./section-background.ts";
 import { HttpException, HttpStatus, Inject, Injectable } from "@nestjs/common";
@@ -120,7 +121,7 @@ function retiredPeople(c: { label: string; retiredAt: Date | null }) {
 // combination ("2 forms · 0 set up"), so this never says "no forms" beside a count that says 2.
 export const EMPTY_WORDS = "Nothing to release yet: no form is set up on this combination and it has no documents. Set up the forms it files (Find forms, add one from the Form library, or finish one attached) before sending it for review.";
 export const emptyProblem = (s: Pick<Snapshot, "forms" | "document_requirements"> & { eligibility?: unknown }) =>
-  s.forms.length || (s.document_requirements ?? []).length || assessmentOnlyRelease(s) ? [] : [{ level: "error" as const, where: "Release", item: "", message: EMPTY_WORDS }];
+  s.forms.length || (s.document_requirements ?? []).length || assessmentOnlyRelease(s) ? [] : [{ level: "error" as const, where: "Release", item: "", message: EMPTY_WORDS, code: NOTHING_TO_RELEASE }];
 /** What a release needs on it before anything else is judged: F8 (something), then G5 (P-248: a form line and a document line). */
 export const contentProblems = (s: Pick<Snapshot, "forms" | "document_requirements"> & { eligibility?: unknown }) => [...emptyProblem(s), ...releaseLineProblems(s)];
 export { FORM_LINE_WORDS, formLineProblem, isFormLine }; // G5: the rule itself is engine/programs.ts (pure, for the C5.1 pack)
@@ -921,7 +922,11 @@ export class Studio {
   async saveRule(actor: Actor, combinationId: string, key: string | null, b: { condition: any; whenPlain?: string; thenPlain: string; forWhom: string; sourceQuote?: string; retire?: boolean; baseRevision?: string }) {
     need(actor, "author"); // draft edits are the author duty, enforced here for every screen and direct call
     const c = await this.db.combination.findUniqueOrThrow({ where: { id: combinationId } });
-    if (b.retire && key) { const { row } = await revise(this.db.predicate, await this.db.predicate.findMany({ where: { combinationId, predicateKey: key } }), { status: "RETIRED" }, actor.id, strip); await this.db.predicate.update({ where: { id: row.id }, data: { status: "RETIRED" } }); return row; }
+    if (b.retire && key) { const { row } = await revise(this.db.predicate, await this.db.predicate.findMany({ where: { combinationId, predicateKey: key } }), { status: "RETIRED" }, actor.id, strip); await this.db.predicate.update({ where: { id: row.id }, data: { status: "RETIRED" } });
+      // PL-19 (breaker M2): a removal is in the history like an add or a change, and moves the catalogue's revision
+      // (programs.ts rows() keys its cache on the audit count), so every count reads the draft without the rule.
+      await this.audit.log(c.workspaceId, actor.id, "updated", "rule", key, `${actor.name} removed rule "${String(row.thenPlain ?? key).slice(0, 80)}" from "${c.label}" (draft v${row.version})`, { status: "RETIRED" }, combinationId);
+      return row; }
     if (!b.thenPlain?.trim()) fail("Say what the rule does, in plain words.");
     if (!WHO.includes(b.forWhom)) fail("Choose whom the rule is evaluated for.");
     const t = await this.libraryTypes(c.workspaceId);
