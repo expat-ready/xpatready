@@ -92,6 +92,9 @@ Fixed in the next commit (named in the fresh reviewer's line):
 * **Pre-existing 4 (Download's label has no form name):** left, with Nit 1.
 * **Questions for the tech lead, from this review:** (a) build the engine in `start.sh` and the image (above); (b) once CI builds the engine, later suites on the same runner see View form on copy lines. No test depends on those buttons today, but the suite order is a hidden input; (c) a per-firm share of the drawing line, and caching drawn pages.
 
+## CI on 7b469ab91a: `fast` red, BK-2 fold-out sweep; fixed
+* `check_bk2_fold_outs.ts` failed: the View form button carries aria-expanded, since it opens the panel below, but showed no FoldArrow. It is a fold-out, so it now shows the app's one fold-out arrow (`FoldArrow`, right when closed and down when open) in place of the eye icon. The sweep was 15/16 before and is 16/16 after. eslint and web tsc are clean. The browser check on a rebuilt copy gave 61 passed, 0 failed.
+
 ## Notes for the reviewer
 * Two routes, not one: `GET /api/runtime/form-view` only says whether the switch is on (asked once per page load, as the Demo menu asks `/api/demo/status`), so with the switch off the screen shows nothing new without running the engine.
 * axe runs in legacy mode on the panel: axe's default mode opens a second tab to collect frame results and the sandboxed frame (no script) cannot take axe's script; the frame element itself (its title) is checked. The frame's document is the government form as drawn, not our UI.

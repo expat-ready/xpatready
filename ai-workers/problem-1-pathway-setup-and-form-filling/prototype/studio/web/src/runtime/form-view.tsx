@@ -6,10 +6,11 @@
 // engine's viewForm switch is off, GET /api/runtime/form-view answers 404 and no "View form" is offered (today's page).
 import * as React from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, X } from "lucide-react";
+import { X } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { Button, Notice } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FoldArrow } from "@/components/fold-out";
 
 type Page = { status: "page"; page: number; pages: number; widthPt: number; heightPt: number; html: string } | { status: "no_page"; page: number; pages: number } | { status: "not_available"; code: string; reason: string };
 
@@ -19,10 +20,10 @@ export function useViewFormOn(): boolean {
   return q.data === true;
 }
 
-/** The "View form" toggle on a copy's line. */
+/** The "View form" toggle on a copy's line: it opens the panel below, so it shows the app's one fold-out arrow (BK-2). */
 export const ViewFormButton = React.forwardRef<HTMLButtonElement, { open: boolean; controls: string; label: string; onToggle: () => void }>(({ open, controls, label, onToggle }, ref) => (
   <Button ref={ref} size="sm" variant="ghost" aria-expanded={open} aria-controls={controls} aria-label={`${open ? "Close the view of" : "View"} ${label}`} onClick={onToggle} data-view-form-button>
-    <Eye aria-hidden />{open ? "Close view" : "View form"}
+    <FoldArrow open={open} />{open ? "Close view" : "View form"}
   </Button>
 ));
 ViewFormButton.displayName = "ViewFormButton";
