@@ -406,6 +406,7 @@ jobs:
           bash "$P/tools/check-deps-line.sh"   # pr-rules: a new package needs a "STANDARDS §1:" line
           bash "$P/tools/check-records-keep-facts.sh"   # pr-rules: a removed STATE or RULES row is moved word for word
           bash "$P/tools/check-pr-rules-closed.sh"   # pr-rules-read.sh fails closed
+          bash "$P/tools/check-revert-clean.sh"   # pr-rules: a "Revert" PR holds only the inverse of the merge it names
           bash "$P/tools/check-push-guard-fixtures.sh"
           bash "$P/tools/check-push-guard-images.sh"
           bash "$P/tools/test-enf-803.sh"   # bulk-delete-guard.sh through the real hooks and push-guard.sh
