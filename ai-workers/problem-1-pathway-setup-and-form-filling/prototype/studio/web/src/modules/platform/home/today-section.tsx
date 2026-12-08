@@ -3,6 +3,7 @@
 // Calendar's own feed; the rules are today-bookings.ts's. Always drawn (Q2): an honest "No bookings today." when there are
 // none. A held firm (402) draws nothing, as My Tasks. Every row opens its booking (a host always opens their own by its
 // link, AG-4-67 rule 2; review I1); "Open the calendar" only for a person with the Bookings menu (the list key). Hooks for the check: data-home-bookings / -item / -count / -empty.
+import * as React from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Notice } from "@/components/ui/controls";
@@ -15,12 +16,15 @@ import { bookingLink, calendarLink, ended, noteOf, feedWindow, rowWords, timeWor
 
 export function TodayBookingsSection({ keys }: { keys: readonly string[] }) {
   // The browser's date picks the window (a day either side); the office's date then picks the rows (M5).
-  const w = feedWindow(todayOf(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone));
+  // Breaker F2: a minute's tick, so the day moves on at the office's midnight and a booking turns "Ended" while Home is open.
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t); }, []);
+  const w = feedWindow(todayOf(now, Intl.DateTimeFormat().resolvedOptions().timeZone));
   const q = useQuery({ queryKey: ["fo", "bookings", "feed", "mine", w.from, w.to], refetchOnWindowFocus: true, retry: noRetryOnHold,
     queryFn: async () => Feed.parse(await staffApi(`/front-office/bookings/feed?view=mine&from=${encodeURIComponent(w.from)}&to=${encodeURIComponent(w.to)}`)) });
   useHoldSeen(q.error);
   if (q.isError && isHoldError(q.error)) return null;
-  const lists = keys.includes(LIST_KEY), now = Date.now();
+  const lists = keys.includes(LIST_KEY);
   const zone = q.data?.officeTimeZone ?? "", today = zone ? todayOf(now, zone) : "";
   const rows = q.data ? todays(q.data.items, zone, today) : [];
   const open = lists && today ? <Link to={calendarLink(today)} className="text-text-link underline" data-home-bookings-calendar>{C.open}</Link> : null;

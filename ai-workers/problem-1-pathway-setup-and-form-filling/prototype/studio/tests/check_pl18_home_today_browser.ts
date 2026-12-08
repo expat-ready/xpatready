@@ -63,7 +63,7 @@ ok("PL-18 D1 setup: the demo reset answers 201", (await reset()) === 201);
 const A = sql(`select id from platform_firm where key = '${file.firmKey}'`), R = sql(`select id from platform_staff where actor_id = '${file.hostActorId}' and firm_id = '${A}'`);
 const TR = await signIn(file.firmKey, { actorId: file.hostActorId });
 const day = new Date().toISOString().slice(0, 10);
-const feed = async (t: string) => (await api(t, "GET", `/front-office/bookings/feed?view=mine&from=${plus(day, -1)}T00:00:00Z&to=${plus(day, 2)}T00:00:00Z`)).body as { officeTimeZone: string; items: { id: string; status: string; startsAt: string; person: { id: string; name: string } | null }[] };
+const feed = async (t: string) => (await api(t, "GET", `/front-office/bookings/feed?view=mine&from=${plus(day, -1)}T00:00:00Z&to=${plus(day, 3)}T00:00:00Z`)).body as { officeTimeZone: string; items: { id: string; status: string; startsAt: string; person: { id: string; name: string } | null }[] };
 const f1 = await feed(TR), ZONE = f1.officeTimeZone;
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const todays = (f: typeof f1) => f.items.filter((b) => b.status !== "CANCELLED" && b.status !== "EXPIRED" && new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(b.startsAt)) === today);

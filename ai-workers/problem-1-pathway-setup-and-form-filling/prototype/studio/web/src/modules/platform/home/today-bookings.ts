@@ -10,7 +10,9 @@ export const TODAY_SHOWN = 8;
 
 /** BR-2 (M5): the office zone is only in the feed's answer, so ask a day either side in UTC, as the Calendar does, and
  *  keep the bookings whose start is on today's office date (`todayOf`). `date` is today in the browser's zone at first. */
-export const feedWindow = (date: string) => ({ from: `${addDays(date, -1)}T00:00:00Z`, to: `${addDays(date, 2)}T00:00:00Z` });
+// Breaker F1: to the end of the day after tomorrow, so an office east of the browser (already on tomorrow) has its whole
+// evening in the answer, whatever the two zones (at most 26 hours apart).
+export const feedWindow = (date: string) => ({ from: `${addDays(date, -1)}T00:00:00Z`, to: `${addDays(date, 3)}T00:00:00Z` });
 
 /** Today's date in the office zone (the Calendar's `today`). */
 export const todayOf = (now: number, zone: string) => dayOf(now, zone);

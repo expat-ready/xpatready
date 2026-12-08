@@ -65,7 +65,7 @@ export async function seedDemoBookings(db: PrismaClient, firmId: string, svc: { 
 
     // The host's own feed of today (a day either side in UTC, as the Calendar asks), for the office zone and what is booked.
     const day = now.toISOString().slice(0, 10);
-    const feed = await svc.feed.list(ctx, { view: "mine", from: `${addDays(day, -1)}T00:00:00Z`, to: `${addDays(day, 2)}T00:00:00Z` }) as { officeTimeZone: string; items: { status: string; startsAt: string; person: { id: string } | null }[] };
+    const feed = await svc.feed.list(ctx, { view: "mine", from: `${addDays(day, -1)}T00:00:00Z`, to: `${addDays(day, 3)}T00:00:00Z` }) as { officeTimeZone: string; items: { status: string; startsAt: string; person: { id: string } | null }[] };
     const zone = feed.officeTimeZone, today = dateIn(now, zone);
     const bookedToday = new Set(feed.items.filter((b) => b.status !== "CANCELLED" && b.status !== "EXPIRED" && dateIn(new Date(b.startsAt), zone) === today && b.person).map((b) => b.person!.id));
 

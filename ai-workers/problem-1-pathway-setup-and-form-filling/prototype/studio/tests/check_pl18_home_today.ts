@@ -31,7 +31,10 @@ ok("BR-2 pass: a 23:30 Toronto booking is today (8 Dec) in Toronto", todays([lat
 ok("BR-2 fail: the same booking is not on 8 Dec in Kolkata (it is 9 Dec there)", todays([late], "Asia/Kolkata", "2026-12-08").length === 0);
 ok("BR-2 pass: today is the office date (03:00 UTC on 9 Dec is 8 Dec in Toronto)", todayOf(Date.parse("2026-12-09T03:00:00Z"), "America/Toronto") === "2026-12-08");
 const w = feedWindow("2026-12-08");
-ok("BR-2 pass: the window asks a day either side in UTC", w.from === "2026-12-07T00:00:00Z" && w.to === "2026-12-10T00:00:00Z", w);
+ok("BR-2 pass: the window asks a day either side in UTC", w.from === "2026-12-07T00:00:00Z" && w.to === "2026-12-11T00:00:00Z", w);
+// Breaker F1: a browser in Vancouver still on 8 Dec while the Toronto office is on 9 Dec: its 19:30 booking is in the window.
+const vanDay = todayOf(Date.parse("2026-12-09T05:30:00Z"), "America/Vancouver"), eve = Date.parse("2026-12-10T00:30:00Z"), fw = feedWindow(vanDay);
+ok("BR-2 pass (breaker F1): the office's evening is inside the window asked from a browser west of it", vanDay === "2026-12-08" && eve >= Date.parse(fw.from) && eve < Date.parse(fw.to), fw);
 
 // BR-3
 const z = "America/Toronto", d = "2026-12-08";
