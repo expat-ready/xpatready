@@ -1,7 +1,8 @@
 // PL-16 CLIENT-WORDS (audit fix 5; UX-10, UX-11; P-473 (2), P-170): the client's questions in the client's words, and
 // countries picked from IRCC's own lists. Done when (BACKLOG PL-16): a scan of the client questionnaire finds no question
 // over 20 words; the three country fields (citizenship, birth, passport issuer) are pick lists; staff views keep IRCC's
-// wording. Three parts, a pass and a fail per rule:
+// wording. PL-16-RELAND: a country goes in and reads back as itself (India, never the list's first entry, Afghanistan;
+// Kenya from the middle of the list). Three parts, a pass and a fail per rule:
 //   1. pure: engine/runtime/client-words.ts (wording rules, drafted words, the lists' keys) and the generator's --check;
 //   2. API: the configured checkpoint (every released pathway, a family of three: principal, spouse, child): the client's
 //      view read as Client A is scanned; the Agent view of the same case keeps the official words;
@@ -18,6 +19,7 @@ import { clientQuestion, clientWhy, COUNTRY_LIST_OF, countryOptions, DRAFTED, MA
 import { COUNTRY_LISTS } from "../engine/runtime/country-lists.ts";
 import { codeFor } from "../../p5/transforms.ts";
 import { client, recorder } from "./runtime/api.ts";
+import { FAMILY_ANSWERS, picked, sample } from "../acceptance/lib/m3.ts"; // PL-16-RELAND: the Sample answers every pack puts
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
@@ -74,6 +76,13 @@ const lineCode = (f: string, lov: string, line: string) => boxOf(f, lov).options
 ok("PL-16 fill (break B2): \"CHN\" fills mainland China's line on IMM 5257, never Hong Kong's", codeFor("CHN", boxOf("imm5257e", "CountryTravelDocumentList") as never) === lineCode("imm5257e", "CountryTravelDocumentList", "CHN (China)") && codeFor("CHN (China (Hong Kong SAR))", boxOf("imm5257e", "CountryTravelDocumentList") as never) === lineCode("imm5257e", "CountryTravelDocumentList", "CHN (China (Hong Kong SAR))"));
 ok("PL-16 fill: a passport code fills a list that prints names only (IMM 0008), and a citizenship read as a code (\"ISR\") fills by name", codeFor("ISR", boxOf("imm0008e", "CountryOfIssueList") as never) === lineCode("imm0008e", "CountryOfIssueList", "Israel") && codeFor("ISR", boxOf("imm5710e", "CountryOfCitizenshipList") as never) === lineCode("imm5710e", "CountryOfCitizenshipList", "Israel"));
 ok("PL-16 fill (fail case): a name no list prints is not filled", codeFor("Atlantis", boxOf("imm5257e", "CountryTravelDocumentList") as never) === null);
+// PL-16-RELAND: the Sample answer for a country pick list is the family's own country found on the list, never its first entry.
+ok("PL-16-RELAND sample: the Sample family's citizenship, birth and passport issuer are picked as India / \"IND\", not the list's first entry",
+  picked({ fact: "person.citizenship", value_type: "country", options: cit }) === "India" && picked({ fact: "person.birth_country", value_type: "country", options: birth }) === "India"
+    && picked({ fact: "person.passport_country_of_issue", value_type: "country", options: pass }) === "IND" && FAMILY_ANSWERS["person.passport_country_of_issue"] === "IND",
+  [picked({ fact: "person.citizenship", value_type: "country", options: cit }), picked({ fact: "person.passport_country_of_issue", value_type: "country", options: pass })]);
+ok("PL-16-RELAND sample (fail case): an answer the list does not hold is sent as it is, never swapped for the first entry",
+  picked({ fact: "person.citizenship", value_type: "country", options: [{ key: "Afghanistan", label: "Afghanistan" }, { key: "Kenya", label: "Kenya" }] }) === "India");
 ok("PL-16 lists (fail case): a country fact with no IRCC list here has none", countryOptions("person.travel_country") === null);
 const gen = (() => { try { return { code: 0, out: execFileSync("node", [join(import.meta.dirname, "..", "tools", "country-lists.mjs"), "--check"], { encoding: "utf8" }) }; } catch (e) { return { code: (e as { status?: number }).status ?? 1, out: String((e as { stdout?: string }).stdout ?? "") }; } })();
 ok("PL-16 lists: the committed lists are the form's own (generator --check)", gen.code === 0, gen.out.trim());
@@ -124,6 +133,29 @@ if (browserCase) {
   const r2 = await put("person.passport_country_of_issue", pass?.find((o) => o.label === "India")?.key ?? ""), withInd = await shownQ("person.national_israeli_passport");
   ok("PL-16 countries (break B1): picking Israel as the passport's issuer asks IMM 5257's Israeli-passport question", r1.status < 300 && !!withIsr && !withIsr.hidden, { r1: r1.status, withIsr: withIsr?.hidden });
   ok("PL-16 countries (break B1, fail case): picking India does not", r2.status < 300 && (!withInd || withInd.hidden), { r2: r2.status, withInd: withInd?.hidden });
+  // PL-16-RELAND (#5900 reverted: "India answers read back as Afghanistan"). The shared Sample answers (acceptance/lib/m3.ts
+  // `sample`, which fillEverything puts on every pack's case) answered a pick list with its first entry; once the three
+  // country facts became IRCC's lists (A to Z) that was Afghanistan. India in, India back: each country question gets the
+  // value `sample` gives it, saved through the client's route and read back in the client's and the Agent views.
+  const agentQ = async (fact: string) => ((await call("GET", `/runtime/cases/${browserCase}/questionnaire?mode=agent`, undefined, OFFICER)).body as View).sections.flatMap((x) => x.questions).find((x) => x.subjectId === principal && x.fact === fact) as (Q & { answer?: { value: unknown } | null }) | undefined;
+  const backs: Record<string, unknown> = {};
+  for (const fact of COUNTRIES) {
+    const q = (await shownQ(fact)) as Q & { shape: { datePrecision: string; phone: boolean } }, value = sample(q) as string, r = await put(fact, value);
+    const mine = (await shownQ(fact)) as (Q & { answer?: { value: unknown } | null }) | undefined, theirs = await agentQ(fact);
+    backs[fact] = { put: value, status: r.status, client: mine?.answer?.value, shown: mine?.options?.find((o) => o.key === mine?.answer?.value)?.label, agent: theirs?.answer?.value };
+  }
+  const india = (fact: string, key: string) => { const b = backs[fact] as { put: string; status: number; client: unknown; shown?: string; agent: unknown }; return b.put === key && b.status < 300 && b.client === key && b.agent === key && b.shown === "India"; };
+  ok("PL-16-RELAND fail (#5900's bug): the Sample family's countries go in as India and read back as India, never Afghanistan (birth, citizenship; the passport's issuer as \"IND\", shown \"India\")",
+    india("person.birth_country", "India") && india("person.citizenship", "India") && india("person.passport_country_of_issue", "IND") && !JSON.stringify(backs).includes("Afghanistan") && !JSON.stringify(backs).includes("AFG"), backs);
+  // A country neither first nor last on its list: Kenya (the list's own name), and its passport code KEN, read back as put.
+  const at = (l: { key: string }[] | null, key: string) => (l ?? []).findIndex((o) => o.key === key);
+  const mid = [[cit, "Kenya"], [pass, "KEN"]].every(([l, k]) => { const i = at(l as { key: string }[], k as string); return i > 0 && i < (l as unknown[]).length - 1; });
+  const rk = await put("person.citizenship", "Kenya"), rp = await put("person.passport_country_of_issue", "KEN");
+  const kc = (await shownQ("person.citizenship")) as (Q & { answer?: { value: unknown } | null }) | undefined, kp = (await shownQ("person.passport_country_of_issue")) as (Q & { answer?: { value: unknown } | null }) | undefined;
+  const ka = await agentQ("person.citizenship");
+  ok("PL-16-RELAND pass: a country in the middle of the list (Kenya; passport \"KEN\") is saved and read back as itself, shown by its name, and fills IMM 5257's \"KEN (Kenya)\" line",
+    mid && rk.status < 300 && rp.status < 300 && kc?.answer?.value === "Kenya" && ka?.answer?.value === "Kenya" && kp?.answer?.value === "KEN" && kp?.options?.find((o) => o.key === "KEN")?.label === "Kenya"
+      && codeFor("KEN", boxOf("imm5257e", "CountryTravelDocumentList") as never) === lineCode("imm5257e", "CountryTravelDocumentList", "KEN (Kenya)"), { mid, rk: rk.status, rp: rp.status, cit: kc?.answer?.value, agent: ka?.answer?.value, pass: kp?.answer?.value });
   const r3 = await put("person.citizenship", "Atlantis"); // review N1, break B6: an answer saved before the list (not on it)
   ok("PL-16 countries: an answer not on the list can still be saved by the API (checked on the page below)", r3.status < 300, r3.status);
 }
