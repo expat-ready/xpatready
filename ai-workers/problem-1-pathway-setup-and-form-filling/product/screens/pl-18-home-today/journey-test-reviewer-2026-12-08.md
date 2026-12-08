@@ -59,3 +59,33 @@ sections (P2, frame/Firm ready owners).
 ## Not tested
 A real screen reader; an intended user's unaided walk (D17, D20 stay with the founder); "Ended" and "Attendance to record"
 in a live browser (a past start cannot be booked; Node test only for Ended); a held firm (402) live; the load-failure notice live.
+
+---
+
+## Round 2: head af64da1f3b095f036dbf7801c38a1edf2dd0095b (diff since 86505f969 only)
+
+Own isolated copy `pl18r2` on :4442 (`AI_LIVE=off PLATFORM_IDENTITY=local`), stopped and dropped afterwards. Live AI off, US$0.
+The screenshot is in the reviewer's scratchpad and is not committed.
+
+* J1, J4, J5, J6: `check_pl18_home_today_browser.ts` **18/18** and `check_pl18_home_today.ts` **20/20**, both exit 0.
+* J7, walked live. `/api/platform/me` was answered without `agent/booking:list`, at 1024 px. Home showed "1 booking today",
+  one row link and no "Open the calendar". Tab to the row and Enter opened the Day view, Mine, with that booking. The
+  Calendar's keyless branch showed "Your booking." with the panel ("Mei Zhang · Free consultation (Sample)", When, Who,
+  Consultation agreement). Back returned to Home. No page errors. I1 is closed.
+* N2 (the seed goes on past a refused item) is read in code, not walked.
+
+| Criterion | Round 1 | Round 2 | Evidence |
+|---|---|---|---|
+| Task completed | 1 | 1 | As round 1 |
+| Next step obvious | ½ | **1** | Every row opens its booking for every host (J7 live; D3b) |
+| Plain words | 1 | 1 | "Open My Tasks" replaces "see all" on the empty line (N3) |
+| Feedback and state | 1 | 1 | As round 1 |
+| Correct data | 1 | 1 | F1: an office day is inside the window from any browser zone (Node test) |
+| Error recovery | ½ | ½ | Seed now continues past a refused item (N2). "Try again" is still not walked live |
+| Accessibility and sizes | 1 | 1 | axe clean at 1440 and 375 (check); keyboard path to the keyless Day view |
+| Speed | ½ | ½ | CLS on Home unchanged (Pre-existing P2) |
+| Visual quality | 1 | 1 | As round 1 |
+| Trust and sources | 1 | 1 | As round 1 |
+| **Total** | 8.5 | **9 / 10** | Pass (8+, no 0) |
+
+To raise it: walk the load-failure "Try again" live, and reserve space for Home's late sections (P2, frame and Firm ready owners).

@@ -34,14 +34,16 @@ Mutation: in `today-bookings.ts` the CANCELLED/EXPIRED filter removed → `check
 * Walk at 1440 px as the Owner: Home → a booking row → the Calendar's Day view, Mine, with it open; and at 375 px; screenshots in `product/screens/pl-18-home-today/screenshots/` (git-ignored, on this copy).
 
 ## Review
-* Round 1: a fresh reviewer and the breaker on the head; verdict line on the PR.
+* Round 1 (86505f969): fresh reviewer **Changes** (I1 a host without the list key lost the row link; I2 "Attendance to record" untested; N1-N3), journey score 8.5/10; breaker **Approve** (F1-F6 Minor). `screens/pl-18-home-today/review.md`, `break-report.md`.
+* Fixed: I1 every row links, only "Open the calendar" needs the key (browser line D3b); I2 `noteOf` with BR-6 pass and fail; N2/F3 each seed item caught and logged; N3 "Open My Tasks"; F1 the window to the day after tomorrow (test); F2 a minute's tick.
+* Round 2 (diff 86505f969..af64da1f3): **Approve af64da1f3b095f036dbf7801c38a1edf2dd0095b**, 0 Important, journey score 9/10; checks re-run there: 20/20 and 18/18. Gate lines staged in `qa/reviews/claude-screens-pl18-home-today.pr-comments.md` (P-911). Commits after af64da1f3 are records only (review files, this body, the comments file).
 
 Duplicate check: searched `product/BACKLOG.md` (PL-18 the only row; FD-8's remove part named in it, BK-384 already moved the box), `product/history/BACKLOG-done-*.md`, `qa/BUGS.md`, open PRs (none touch `modules/platform/home/` or `tasks/home-section.tsx`; #5864, #5873, #5863, #5855 files left alone, Lead 60) and main's code ("Bookings today", "todayBookings": none); none.
 Docs read: none (no new library API; React Query, React Router and Playwright calls as already used in these files).
 Card: `web/src/MODULE.rows/PL-18.md`, `api/src/MODULE.demo.rows/PL-18.md`.
 Migration: none.
 Cost: US$0 (no model call).
-Questions: none open (Lead 60 answered Q1-Q3, recorded in the concept). Note: on the demo itself Needs you shows its empty line until a reminder job runs (no reminder is faked); the browser check proves the list with a real one.
+Questions for the tech lead (follow-up rows, recommendation first): (1) breaker F4: the seed writes for a firm on payment hold: skip a held firm (one line in `hostContext`). (2) F5: seeded tasks are once per firm (the "due today" one is overdue from day 2) and bookings pile up day by day: let PL-2's golden reset own refreshing them. (3) F6: "Times in America/Toronto." vs My Tasks' "Times in Toronto time." on one page: one wording. (4) The 8-row cap shows the earliest 8 even when they have all ended: show upcoming first. (5) N1: share IR-2c's `ownerContext` once #5873 merges. (6) The Approve line names af64da1f3, the last code commit; the head after it holds records only. Note: on the demo itself Needs you shows its empty line until a reminder job runs (no reminder is faked); the browser check proves the list with a real one.
 
 Touched files (under `prototype/studio/`): `web/src/modules/platform/home/home-page.tsx`, `today-section.tsx` (new), `today-bookings.ts` (new), `web/src/modules/platform/tasks/home-section.tsx`, `tasks/contract.ts`, `api/src/demo-bookings.ts` (new), `api/src/demo.ts` (one line), `samples/demo-bookings.json` (new), `tests/check_pl18_home_today.ts` (new), `tests/check_pl18_home_today_browser.ts` (new), `tests/check_tk6_tasks_browser.ts`, two module rows; and `product/screens/pl-18-home-today/` (concept, challenge).
 

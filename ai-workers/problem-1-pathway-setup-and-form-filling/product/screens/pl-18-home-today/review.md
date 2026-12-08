@@ -89,3 +89,59 @@ A real screen reader; an intended user's walk (D17, D20); "Ended" and "Attendanc
 I1 live (my hand-made host booking returned 500 on my copy, so I1 rests on reading the code); IR-2c's 16/16 not rerun.
 
 Reviewer: Changes 86505f96953705242f9a673eab1e8bfd8146c587
+
+---
+
+# Round 2 (diff only, REVIEW.md §6, P-277)
+
+**0 Important, 0 Nit, 0 Pre-existing.** Head af64da1f3b095f036dbf7801c38a1edf2dd0095b. Read only `git diff 86505f969..af64da1f3`
+(7 code files, plus the records). Nothing outside that diff is raised. Not a risky PR (§5): no money, schema, migration, CI or
+merge rules. The row link is a display gate; the server still decides who may open a booking.
+Journey score **9/10** (pass), up from 8.5: see the Round 2 section of `journey-test-reviewer-2026-12-08.md`.
+
+## Checks rerun on the exact head (own isolated copy `pl18r2` on :4442, `AI_LIVE=off PLATFORM_IDENTITY=local`, stopped and dropped after)
+* `tsx --tsconfig api/tsconfig.json tests/check_pl18_home_today.ts`: **20/20**, exit 0.
+* `check_pl18_home_today_browser.ts 4442 xr_studio_pl18r2`: **18/18**, exit 0. D3b: `{"links":1,"n":1}`; no page errors.
+* Hand walk J7 (Playwright, 1024 px, `/api/platform/me` answered without `agent/booking:list`). Home shows "1 booking today",
+  1 row link and no "Open the calendar". Keyboard Enter on the row opens `/front-office/bookings/<id>?view=day&whose=mine&date=<office date>`.
+  The Calendar's keyless branch shows "Your booking." with the booking panel open. Back returns to Home. No page errors.
+* Typecheck not rerun: CI enforces it (§2). The builder reports no new errors.
+
+## Round-1 findings
+| # | Status | Evidence | Root cause or symptom |
+|---|---|---|---|
+| I1 | **Fixed** | `web/src/modules/platform/home/today-section.tsx:46`: every row renders its `bookingLink`. Only `open` (line 30) keeps the `lists` gate. Proved by browser D3b (`tests/check_pl18_home_today_browser.ts:150-157`). That test fails on the round-1 code (0 links where 1 is expected). It also proves its own intercept: if the key were not removed, "Open the calendar" would still show, and the fail half would catch it. | Root cause |
+| I2 | **Fixed** | `noteOf` (`today-bookings.ts`) drives the render (`today-section.tsx:47`). Pass and fail lines are at `tests/check_pl18_home_today.ts:61-62`. The test checks the helper, not the span, which is the fix round 1 asked for. | Root cause |
+| N1 | Kept, accepted | It waits for #5873, as round 1 allowed. It is a follow-up for the tech lead. | — |
+| N2 | Fixed | `api/src/demo-bookings.ts:78-79, 85-88`: each item is caught, logged (`demo_booking_refused` / `demo_task_refused`) and counted as skipped. `withFirm` uses AsyncLocalStorage, not a database transaction (`platform/firm-scope.ts:82-85`), so the items after a failure still run on a sound connection. No test covers it, which is acceptable for a Nit. | Root cause |
+| N3 | Fixed | `tasks/contract.ts:95` `homeOpen: "Open My Tasks"`, used at `tasks/home-section.tsx:24`. | — |
+
+## Breaker items in this diff
+* **F1 (window to date+3).** The new end is correct for any two zones. The office date is at most one day either side of the
+  browser's date, and an office day spans UTC from −14 h to +12 h around its midnight. So [date−1, date+3) in UTC holds the whole
+  office day in every case. The new line `check_pl18_home_today.ts:37` (Vancouver browser, Toronto office, 19:30 booking at
+  00:30Z on 10 Dec) fails on the old `+2` end. The seed and the browser check moved the same way.
+  One side effect, which is not a finding: Home's query key no longer matches the Calendar Day view's (`calendar-page.tsx` still uses +2).
+  Round 1's "the cache is shared" no longer holds, so opening the Calendar makes one more request. Calendar changes still invalidate
+  the `["fo","bookings"]` prefix, so Home still refreshes.
+* **F2 (minute tick).** `today-section.tsx:20-21`: the hooks come before the hold's early return, and the interval is
+  cleared on unmount. The window changes only when the browser's date changes, so the tick causes no refetch storm.
+  No test covers the tick, so it rests on reading the code.
+* F4, F5, F6 and the 8-row cap go to the tech lead as follow-ups, per the builder's note. They are not in this diff.
+
+## Points judged sound (diff)
+* D3b uses `page.route` on `/api/platform/me`, which is the source of `usePlatformStaff().keys` (`frame.tsx:71` ← `useMe`, `session.ts:275`).
+  So it exercises the real client branch without making a new role.
+* `noteOf` is called twice per row. This is harmless (a pure function) and not worth a Nit.
+
+## D1–D20 changes from round 1
+D1 4→5 (I1 closed) · D5 4→5 (N2) · D9 4→5 (every row opens its booking; J7 walked) · D16 3→4 (BR-6, keyless host and F1 now
+tested pass and fail; F2 and the seed's catch are not tested). The rest are unchanged.
+
+## Not checked (round 2)
+A real keyless role on the server: D3b and J7 strip the key in the browser only, and no Sample role lacks it. Also not
+checked: F2's tick live across midnight; a mutation run of the D3b line against a rebuilt round-1 web (reasoned, not run).
+
+**Verdict: Approve.** No Important is open.
+
+Reviewer: Approve af64da1f3b095f036dbf7801c38a1edf2dd0095b
