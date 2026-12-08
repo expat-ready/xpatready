@@ -35,17 +35,19 @@ Also: `qa-pr-trigger.yml` runs `check-ready-opener.sh` when `reviewer-gate.py` c
 ## Step 3 — tests (`product/tools/check-reviewer-gate.sh`, in job ci's tools list; US$0, no network)
 
 Accepted: (a)+(b) on the head; (b) naming the parent from a commit that changes only the staged file (fixture and real git); the founder's line alone (listed login, and any writer).
-Refused: (a) missing; (a) by another login; a later CHANGES_REQUESTED by claude[bot] on the head; (b) missing (no file / no Reviewer line); **(a) on an older commit**; (b) naming an older head; (b) a short SHA; (b) a later Changes verdict; (b) only inside a code block; (b) naming the parent staged together with other changes (fixture and real git); the parent named on a merge commit; the staged file renamed in; a line by a non-writer login in a comment; a line by a bot; a writer not in the reviewer list; the founder's Approve followed by a later Changes. 24 cases, all pass.
+Refused: (a) missing; (a) by another login; a later CHANGES_REQUESTED by claude[bot] on the head; (b) missing (no file / no Reviewer line); **(a) on an older commit**; (b) naming an older head; (b) a short SHA; (b) a later Changes verdict; (b) only inside a code block; (b) naming the parent staged together with other changes (fixture and real git); the parent named on a merge commit; the staged file renamed in; a line by a non-writer login in a comment; a line by a bot; a writer not in the reviewer list; the founder's Approve followed by a later Changes. Round 2 (fresh review, Important 1): a writer's own non-Approve verdict on the head, or on the parent a staged Approve names, is a veto the staged path never overrides; a quoted `> Reviewer: Approve` comment line does not count (nit 2). 28 cases, all pass.
 
 ## Done when
 
 - [ ] this PR is open and ready; ci, pr-rules, pr-suites and Claude Approvals green on its head (Claude Approvals blocks gate paths by design: the founder merges);
+- [x] fresh Opus review round 1 on 54766cdb6: Changes (1 Important: a writer's Changes could be overridden; nits 2-5): fixed in the next commit with tests.
 - [ ] a fresh Opus reviewer's `Reviewer: Approve <head>` names that head (staged in `qa/reviews/claude-quirky-hamilton-pylwgw.pr-comments.md`);
 - [x] `check-reviewer-gate.sh`, `check-ready-opener.sh` (59), `check-lead-blockers.sh` (16), `check-write-token.sh` (37), `check-qa-pr-opener.sh` (79), `check-workflow-security.sh`, `check-approvals-policy.sh`, `write-token.py` (0 findings) pass locally;
 - [x] **Mutation (LR-138):** remove the `commit_id` comparison in `bot_approve()` → case "refused: (a) on an older commit" fails (run locally: `check-reviewer-gate: FAIL (refused: (a) on an older commit)`).
 
 ## Risks and notes
 
+- A writer's "Reviewer: Changes" on the head (or on the parent a staged line names) blocks the staged path (review round 1, Important 1).
 - The comment path in ci/pr-suites is now the last-verdict rule (a later "Reviewer: Changes <head>" by a listed login now cancels an earlier Approve); before, any Approve comment counted. Stricter, same as ready-opener and queue-blocked already were.
 - The staged path trusts that (b) was written by a fresh reviewer agent; the gate cannot see who typed it, so (a) claude[bot]'s approval on the same head is the second key. Claude Approvals approves routine changes without a review (approvals.yml catch-all), so (a) proves "the policy passed on this head", not a review.
 - ready-opener now also runs after every PR ci run and every 20 min (≈72 sweeps/day; each lists open PRs once and judges each claude/** draft: ~5 API calls a draft). Budget: well inside 5,000/h.

@@ -168,8 +168,8 @@ def approved_by_comment(comments, head, who, repo=None, pr=None):
         return False
     try:
         return RG.judge(head, (pr.get("head") or {}).get("ref") or "", comments, gate_get, repo, pr.get("number"), who)["ok"]
-    except RG.Unread as e:
-        raise Unread(str(e))
+    except (RG.Unread, FileNotFoundError) as e:
+        raise Unread("reviewer gate: %s" % str(e)[:120])
 
 
 def ci_green(runs):

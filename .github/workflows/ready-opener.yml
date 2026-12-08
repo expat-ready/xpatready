@@ -64,7 +64,7 @@ jobs:
         run: |
           if [ -n "$PR" ]; then exec bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-opener.sh; fi
           # The sweep (schedule): every open draft whose head is a claude/** branch of this repository, one judge each.
-          list=$(gh api "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | select(.draft and (.head.ref | startswith("claude/")) and .head.repo.full_name == env.REPO) | .number') \
+          list=$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | select(.draft and (.head.ref | startswith("claude/")) and .head.repo.full_name == env.REPO) | .number') \
             || { echo "ready-opener: the open PRs could not be read"; exit 1; }
           rc=0
           for n in $list; do PR=$n bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-opener.sh || rc=1; done

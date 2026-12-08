@@ -107,7 +107,10 @@ class Source:
             if re.search(r"HTTP 404|Not Found", r.stderr or ""):
                 raise FileNotFoundError(path)
             raise RuntimeError("gh api %s: exit %d" % (path.split("?")[0], r.returncode))
-        return json.loads(r.stdout)
+        try:
+            return json.loads(r.stdout)
+        except ValueError:
+            raise RuntimeError("gh api %s: not JSON" % path.split("?")[0])
 
     def get(self, name, path, stop=None):
         """Every page (review M1: one page of closed PRs covered ~8.5 h of the 24 h window). stop(page) ends early once

@@ -39,6 +39,8 @@ HEX40 = re.compile(r"^[0-9a-f]{40}$")
 SHA = re.compile(r"\b[0-9a-f]{7,40}\b", re.I)
 VERDICT = re.compile(r"^\s*(?:>\s*)?(?:fresh\s+)?reviewer:", re.I)
 APPROVE = re.compile(r"^\s*(?:>\s*)?(?:fresh\s+)?reviewer:\s*approve[sd]?\s+([0-9a-f]{40})\b", re.I)
+C_VERDICT = re.compile(r"^\s*reviewer:", re.I)   # the comment path: the line rule the readers had (no quote, no "fresh")
+C_APPROVE = re.compile(r"^\s*reviewer:\s*approve[sd]?\s+([0-9a-f]{40})\b", re.I)
 DROP = [re.compile(r"<!--[\s\S]*?(?:-->|\Z)"), re.compile(r"```[\s\S]*?(?:```|\Z)"), re.compile(r"~~~[\s\S]*?(?:~~~|\Z)")]
 
 
@@ -66,16 +68,16 @@ def comment_verdict(comments, head, who=None):
         if c.get("author_association") not in WRITER or login.endswith("[bot]") or (allow is not None and login.lower() not in allow):
             continue
         for line in re.sub(r"[*_`]", "", c.get("body") or "").splitlines():
-            if not VERDICT.match(line):
+            if not C_VERDICT.match(line):
                 continue
             shas = [x.lower() for x in SHA.findall(line) if re.search(r"\d", x) and re.search(r"[a-f]", x, re.I)]
             if shas and not any(head.startswith(x) for x in shas):
                 continue
             last = line
-            m = APPROVE.match(line)
+            m = C_APPROVE.match(line)
             if m and m.group(1).lower() == head and first is None:
                 first = c
-    m = APPROVE.match(last or "")
+    m = C_APPROVE.match(last or "")
     return (first if m and m.group(1).lower() == head else None), last
 
 
@@ -107,26 +109,26 @@ def staged_line(text):
 
 
 def staged(head, branch, files_of_head, parents, text):
-    """(b). files_of_head: [(status, path, previous_path or None)] the head commit changes against its parent;
+    """(b) -> (ok, why, the commit the staged Approve names or None). files_of_head: [(status, path, previous_path or None)] the head commit changes against its parent;
     parents: the head commit's parent SHAs; text: the staged file at the head, or None when absent."""
     head, path = head.lower(), staged_path(branch)
     if text is None:
-        return False, "no staged file %s at the head" % path.rsplit("/", 1)[-1]
+        return False, "no staged file %s at the head" % path.rsplit("/", 1)[-1], None
     sha = staged_line(text)
     if sha is None:
-        return False, "no 'Reviewer:' line in %s at the head" % path.rsplit("/", 1)[-1]
+        return False, "no 'Reviewer:' line in %s at the head" % path.rsplit("/", 1)[-1], None
     if sha == "":
-        return False, "the last 'Reviewer:' line in %s is not 'Reviewer: Approve <40-hex>'" % path.rsplit("/", 1)[-1]
+        return False, "the last 'Reviewer:' line in %s is not 'Reviewer: Approve <40-hex>'" % path.rsplit("/", 1)[-1], None
     if sha == head:
-        return True, "staged Approve names the head"
+        return True, "staged Approve names the head", head
     parents = [p.lower() for p in parents or []]
     if len(parents) != 1 or sha != parents[0]:
-        return False, "staged Approve names %s, not the head %s or its parent" % (sha[:12], head[:12])
+        return False, "staged Approve names %s, not the head %s or its parent" % (sha[:12], head[:12]), None
     other = [f for f in files_of_head or [] if f[1] != path or f[2] or f[0] not in ("A", "M", "added", "modified")]
     if other or not files_of_head:
         return False, "staged Approve names the parent %s but the head commit changes more than %s (%s)" % (
-            sha[:12], path.rsplit("/", 1)[-1], ", ".join(f[1] for f in other[:3]) or "nothing")
-    return True, "staged Approve names the parent; the head commit changes only the staged file"
+            sha[:12], path.rsplit("/", 1)[-1], ", ".join(f[1] for f in other[:3]) or "nothing"), None
+    return True, "staged Approve names the parent; the head commit changes only the staged file", sha
 
 
 def get_pages(get, path, cap=10):
@@ -167,17 +169,24 @@ def judge(head, branch, comments, get, repo, pr, who=None):
     if c is not None:
         return {"ok": True, "how": "comment 'Reviewer: Approve %s' by %s" % (head, (c.get("user") or {}).get("login")),
                 "why": "", "at": c.get("created_at")}
+    if last:   # a writer's own later verdict on the head that is not an Approve is a veto: the staged path never overrides it
+        return {"ok": False, "how": "", "at": None, "why": "a writer's last verdict on this head is not an Approve%s" % tail}
     r = bot_approve(get_pages(get, "repos/%s/pulls/%s/reviews" % (repo, pr)), head)
     if r is None:
         return {"ok": False, "how": "", "at": None,
                 "why": "no 'Reviewer: Approve %s' comment%s, and no APPROVED claude[bot] review on this head" % (head, tail)}
-    ok, why = staged_from_api(get, repo, head, branch)
+    ok, why, named = staged_from_api(get, repo, head, branch)
     if not ok:
         return {"ok": False, "how": "", "why": "claude[bot] approved this head but " + why, "at": None}
+    if named != head:
+        c2, last2 = comment_verdict(comments, named, who)
+        if last2 and c2 is None:
+            return {"ok": False, "how": "", "at": None, "why": "the staged Approve names %s, where a writer's last verdict is not an Approve (last: %s)" % (named[:12], last2.strip()[:80])}
     return {"ok": True, "how": "claude[bot] APPROVED on %s and %s (P-964)" % (head, why), "why": "", "at": r.get("submitted_at")}
 
 
 def staged_from_git(repo_dir, head, branch):
+    """(b) through git -> (ok, why, the commit named or None)."""
     def git(*a):
         r = subprocess.run(["git", "-C", repo_dir, *a], capture_output=True, text=True)
         return r.stdout if r.returncode == 0 else None

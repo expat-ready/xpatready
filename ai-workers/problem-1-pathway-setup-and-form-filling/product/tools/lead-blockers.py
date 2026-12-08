@@ -94,7 +94,7 @@ def part_b(pulls, repo, out):
         verdict, at = lines[-1]
         if verdict.lower().startswith("approve") and not sha.startswith(at.lower()):
             try:   # P-964: naming the head's parent is fine when the head commit stages only that file (reviewer-gate.py)
-                if RG.staged_from_git(repo, sha, ref)[0]:
+                if RG.staged_from_git(repo, sha, ref)[0]:   # (ok, why, named)
                     continue
             except RG.Unread:
                 pass

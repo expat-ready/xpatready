@@ -68,6 +68,13 @@ case("refused: a line by a bot in a comment", False, [comment("Reviewer: Approve
 case("refused: a line by a writer who is not a listed reviewer", False, [comment("Reviewer: Approve " + HEAD, "builder")], [], None, who=["owner-org", "lead"])
 case("accepted: the founder's line alone (listed)", True, [comment("Reviewer: Approve " + HEAD, "lead", "OWNER")], [], None, who=["owner-org", "lead"])
 case("accepted: the founder's line alone (any writer)", True, [comment("**Reviewer: Approve %s**" % HEAD, "lead", "OWNER")], [], None)
+case("refused (review I1): a writer's Changes on the head, though claude[bot] approved and the line is staged", False,
+     [comment("Reviewer: Changes " + HEAD, "lead", "OWNER")], [review(HEAD)], line(HEAD))
+case("refused (review I1): a writer's Changes on the parent the staged Approve names", False,
+     [comment("Reviewer: Changes " + PARENT, "lead", "OWNER")], [review(HEAD)], line(PARENT), files=only_staged)
+case("accepted: a writer's Changes on an older commit does not veto (a)+(b) on the head", True,
+     [comment("Reviewer: Changes " + OLD, "lead", "OWNER")], [review(HEAD)], line(HEAD))
+case("refused (review nit 2): a quoted '> Reviewer: Approve' comment line", False, [comment("> Reviewer: Approve " + HEAD, "lead", "OWNER")], [], None)
 case("refused: founder's Approve then a later Changes on the head", False,
      [comment("Reviewer: Approve " + HEAD, "lead"), comment("Reviewer: Changes " + HEAD[:9], "lead")], [], None)
 
@@ -82,14 +89,14 @@ code = git("rev-parse", "HEAD")
 open(os.path.join(r, PATH), "w").write(line(code)); git("add", "."); git("commit", "-qm", "records: stage")
 staged_head = git("rev-parse", "HEAD")
 for name, want, h in (("git accepted: staged commit names its parent", True, staged_head),):
-    ok, why = g.staged_from_git(r, h, BR); print("%-4s %s -> %s" % ("ok" if ok == want else "FAIL", name, why)); ok == want or fails.append(name)
+    ok, why, _ = g.staged_from_git(r, h, BR); print("%-4s %s -> %s" % ("ok" if ok == want else "FAIL", name, why)); ok == want or fails.append(name)
 open(os.path.join(r, PATH), "w").write(line(staged_head)); open(os.path.join(r, "app.txt"), "a").write("2\n"); git("add", "."); git("commit", "-qm", "both")
 mixed = git("rev-parse", "HEAD")
 open(os.path.join(r, PATH), "w").write(line(mixed)); git("add", "."); git("commit", "-qm", "re-stage")
 git("commit", "-q", "--allow-empty", "-m", "empty")
 for name, want, h in (("git refused: staged with other changes (names its parent)", False, mixed),
                       ("git refused: names the grandparent", False, git("rev-parse", "HEAD"))):
-    ok, why = g.staged_from_git(r, h, BR); print("%-4s %s -> %s" % ("ok" if ok == want else "FAIL", name, why)); ok == want or fails.append(name)
+    ok, why, _ = g.staged_from_git(r, h, BR); print("%-4s %s -> %s" % ("ok" if ok == want else "FAIL", name, why)); ok == want or fails.append(name)
 
 print("check-reviewer-gate: %s" % ("PASS" if not fails else "FAIL (%s)" % "; ".join(fails)))
 sys.exit(1 if fails else 0)
