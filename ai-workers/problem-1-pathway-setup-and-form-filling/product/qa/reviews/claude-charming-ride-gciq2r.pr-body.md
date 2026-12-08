@@ -18,12 +18,13 @@ Duplicate check: searched BACKLOG.md (PF-4bp, PF-4bp part 4: PR 2 is this row), 
 4. Walk, review, break, PR body. ✔
 
 ## Done when; stop after 3 tries on any one failing check
-Done when (brief L-4bp5): a browser check adds two passkeys, lists them, removes one after step-up, and the list shows one; a removed one cannot sign in; the staging-proof list in #5842's body stays for the founder's walk; the branch is pushed and the Approve line is handed. All in `tests/check_pf4bp_passkey_list_browser.ts` (19/19):
+Done when (brief L-4bp5): a browser check adds two passkeys, lists them, removes one after step-up, and the list shows one; a removed one cannot sign in; the staging-proof list in #5842's body stays for the founder's walk; the branch is pushed and the Approve line is handed. All in `tests/check_pf4bp_passkey_list_browser.ts` (22/22):
 * **List (pass):** "R1.5 row's pass, 1/4: two passkeys added (one per device), both listed"; "after Passkey added. the list shows it, with its date and Remove"; "with none, Profile › Passkeys says No passkeys yet …" (concept §4).
 * **Remove after step-up (BR-3):** fail "removing with an old sign-in opens Confirm it's you with the server's words and what happens next, nothing removed"; pass "R1.5 row's pass, 2/4 (BR-3 pass): after signing in again the removal is sent once more: Passkey removed., the list shows one (the other), one removed line"; "the server lists exactly one of the two passkeys, the other gone".
 * **A removed one cannot sign in (fail):** "R1.5 row's pass, 4/4 (fail): the removed passkey, offered to the server, is refused (401) in our words, nothing signed in, one refusal line" (a device holding only the removed passkey; the start's allowCredentials emptied so the browser offers it anyway). Pass beside it: "3/4: the kept passkey signs the person in, and Profile lists one passkey".
 * **Confirm:** "Remove asks first, naming the passkey; one of two says the others stay" (pass), "Cancel on the confirm removes nothing" (fail), "removing the last passkey says you'll sign in with password and code again".
 * **Not found (`PASSKEY_WORDS.notFound`):** page "removing a passkey already gone says the server's PASSKEY_NOT_FOUND words, nothing else removed, the list read again shows one" (fail); door "DELETE of the removed id → 404 PASSKEY_NOT_FOUND in the page's words, the list unchanged (one)" (fail).
+* **List not read (break m4):** fail "a list the server cannot read says its words in an alert, with Try again, no list"; pass "Try again reads the list again (one passkey)". **Same-minute passkeys (break m1):** "two passkeys added in the same minute have different Remove names (their place in the list)".
 * axe clean at 1440 (two passkeys, after removing) and 375 (the list), no sideways scroll at 375, no page error.
 
 Mutation: account-page.tsx the removal not sent again after "Confirm it's you" (the effect's DELETE replay dropped) -> "R1.5 row's pass, 2/4 (BR-3 pass) …" fails: its wait for "Passkey removed." times out (exit 1)
@@ -32,6 +33,7 @@ Mutation: account-page.tsx the confirm always says "Your other passkeys stay" ->
 
 ## Checks
 * `run-suites.sh --changed origin/main..HEAD` selects 312 suites (web/src is shared), so per `/next` §4 the touched files' suites ran by their usage lines, `run-suites.sh --only "…"`, exit 0 (commit 21301919ff): check_pf4bp_passkey_list_browser 19/19 (new), check_pf4bp_passkey_page_browser 42/42, check_pf4br_web_refresh 40/40, check_pf4bs_signin_page_browser 32/32, check_pf6_staff_browser 93/93, check_pf6a_frame_browser 52/52. The rest runs in the PR's own check.
+* After the breaker's Minors (fixed on the next commit), `run-suites.sh --only` again, exit 0 (base afa8d45e73 plus the fix, working tree): check_pf4bp_passkey_list_browser 22/22, check_pf4bp_passkey_page_browser 42/42, check_pf6_staff_browser 93/93; web tsc and eslint exit 0.
 * Walk at 1440 (P-352): the new suite is the walk: password and code → Profile › Passkeys (No passkeys yet) → add two → remove one through Confirm it's you → sign out → sign in with the kept passkey → Profile lists one; then the next capability's first step (sign-in card) with the removed passkey, refused. Screenshots (git-ignored, on this copy): screens/PF-4bp/screenshots/4-profile-two-1440.png, 4-profile-removed-1440.png, 4-profile-375.png.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base. `tsc --noEmit` (web) and eslint on both changed files: exit 0.
 * `module-cards.py pr`: 0 modules touched (web/src/modules/platform is in no card); its one FAIL is on main already and not touched here: `api/src/MODULE.cases.md` is 41 lines (as #5842 said). Card unchanged: no module card covers web/src/modules/platform.
@@ -44,5 +46,14 @@ Mutation: account-page.tsx the confirm always says "Your other passkeys stay" ->
 * Every Remove asks first (the concept names the confirm for the last one): the others say "It will no longer sign you in. Your other passkeys stay." Remove is not undoable, so a one-click remove felt wrong.
 * After "Confirm it's you", Remove is sent once more for the person (Add is not, part 3's break r2 m1): the dialog says "After you sign in, the passkey is removed for you."
 
+## Review and break
+* Breaker (screen-breaker, fresh) on afa8d45e73: **Approve**, no Blocker, no Major, six Minors (`screens/PF-4bp/break-part4-pr2.md`). Answered once each:
+  * m1 (two same-minute passkeys read alike to a screen reader): fixed: Remove's name and the confirm add the place in the list, "(1 of 2)"; test "break m1".
+  * m2 (Cancel/Escape focus went to Add a passkey): fixed: focus returns to the Remove that opened it; the Cancel test now checks it.
+  * m3 (no WebAuthn, last one removed: focus on body): fixed: focus falls back to the list, then the Passkeys row (tabIndex -1). No browser test (the no-WebAuthn page needs a session set up by hand); a one-line fallback.
+  * m4 (list error not announced, no retry): fixed: role="alert" and Try again; tests "break m4" (fail and pass).
+  * m5 (the replay itself refused for an old sign-in says "sign in again" with no way to): not fixed here: reachable only when the new sign-in is itself over 5 minutes old by the time the page sends it (a second step-up within seconds); Add has the same shape (part 3). Follow-up row suggested for the shared ConfirmItsYou.
+  * m6 (a 300-character unbroken name overflows the confirm at 375): not fixed here: the shared Dialog's description (`components/ui/controls.tsx`, another area's file) does not wrap; real names are short. Follow-up row suggested.
+
 ## Questions
-None open. Question for the tech lead (minor, no block): two passkeys with no name added in the same minute still read alike on the stand-in; a later row could let the person name a passkey (Cognito takes a `FriendlyCredentialName` at registration). Recommendation: leave it to the staging proof, where Cognito names them.
+None open. Question for the tech lead (minor, no block): two passkeys with no name added in the same minute still read alike on the stand-in; a later row could let the person name a passkey (Cognito takes a `FriendlyCredentialName` at registration). Recommendation: leave it to the staging proof, where Cognito names them (the list's "(1 of 2)" tells them apart meanwhile). Two follow-up rows suggested above (m5, m6).

@@ -43,12 +43,12 @@ function Passkeys({ staffId }: { staffId: string }) {
   const [can] = React.useState(passkeysWork);
   const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState<{ ok: boolean; words: string } | null>(null);
   const [ask, setAsk] = React.useState<React.ComponentProps<typeof ConfirmItsYou>["ask"]>(null);
-  const [removing, setRemoving] = React.useState<{ key: Passkey; last: boolean } | null>(null), [removeBusy, setRemoveBusy] = React.useState(false);
+  const [removing, setRemoving] = React.useState<{ key: Passkey; last: boolean; nth: string; from: HTMLElement | null } | null>(null), [removeBusy, setRemoveBusy] = React.useState(false);
   const button = React.useRef<HTMLButtonElement>(null);
   const token = useStaffToken(), qc = useQueryClient(), listKey = ["pf", "passkeys", token];
   const list = useQuery({ queryKey: listKey, enabled: !!token, retry: false, queryFn: async () => PasskeyList.parse(await staffApi(LIST)).passkeys });
   const reread = () => qc.invalidateQueries({ queryKey: ["pf", "passkeys"] });
-  const focusAfter = () => requestAnimationFrame(() => (button.current ?? document.querySelector<HTMLElement>("[data-passkey-list]"))?.focus());
+  const focusAfter = (to?: HTMLElement | null) => requestAnimationFrame(() => ((to?.isConnected ? to : null) ?? button.current ?? document.querySelector<HTMLElement>("[data-passkey-list]") ?? document.querySelector<HTMLElement>("[data-passkeys]"))?.focus());
   /** DELETE me/passkeys/:id; `again`: the replay after "Confirm it's you" (no second step-up ask). */
   const remove = async (id: string, again = false) => {
     setRemoveBusy(true); setSaid(null);
@@ -89,27 +89,28 @@ function Passkeys({ staffId }: { staffId: string }) {
   };
   const keys = list.data;
   return (
-    <div data-passkeys>
-      {list.isError ? <p className="text-text-danger" data-passkey-list-error>{list.error instanceof StaffApiError ? list.error.message : PASSKEY_PAGE_WORDS.listFailed}</p>
+    <div data-passkeys tabIndex={-1} className="outline-none">
+      {list.isError ? <div role="alert" data-passkey-list-error><p className="text-text-danger">{list.error instanceof StaffApiError ? list.error.message : PASSKEY_PAGE_WORDS.listFailed}</p>
+          <Button type="button" variant="secondary" size="sm" className="mt-1" busy={list.isFetching} onClick={() => void list.refetch()} data-passkey-list-again>Try again</Button></div>
         : !keys ? <p role="status" className="text-text-muted" data-passkey-list-loading>Loading your passkeys…</p>
         : keys.length === 0 ? <p className="text-text-muted" data-passkey-none>{PASSKEY_PAGE_WORDS.empty} {PASSKEY_PAGE_WORDS.about}</p>
         : <ul className="divide-y divide-border rounded-lg border border-border" aria-label="Your passkeys" tabIndex={-1} data-passkey-list>
-            {keys.map((k) => {
+            {keys.map((k, i) => {
               const name = k.name || PASSKEY_PAGE_WORDS.unnamed, when = addedOn(k.addedAt);
               return (
                 <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" data-passkey-item>
                   <span><span className="font-medium [overflow-wrap:anywhere]">{name}</span>{when ? <span className="block text-xs text-text-muted" data-passkey-added>{when}</span> : null}</span>
-                  <Button type="button" variant="ghost" size="sm" aria-label={`Remove ${named(k)}`} disabled={removeBusy}
-                    onClick={() => setRemoving({ key: k, last: keys.length === 1 })} data-remove-passkey>Remove</Button>
+                  <Button type="button" variant="ghost" size="sm" aria-label={`Remove ${named(k)} (${i + 1} of ${keys.length})`} disabled={removeBusy}
+                    onClick={(e) => setRemoving({ key: k, last: keys.length === 1, nth: `${i + 1} of ${keys.length}`, from: e.currentTarget })} data-remove-passkey>Remove</Button>
                 </li>
               );
             })}
           </ul>}
       {can ? <Button ref={button} type="button" variant="secondary" size="sm" className="mt-2" busy={busy} onClick={() => void add()} data-add-passkey>Add a passkey</Button>
         : <p className="mt-1" data-passkeys-unsupported>{PASSKEY_PAGE_WORDS.noBrowser}</p>}
-      <Dialog open={!!removing} onOpenChange={(o) => { if (!o && !removeBusy) { setRemoving(null); focusAfter(); } }} title={PASSKEY_PAGE_WORDS.removeTitle}
-        description={removing ? `${named(removing.key)}.` : undefined}
-        footer={<><Button variant="ghost" onClick={() => { setRemoving(null); focusAfter(); }} disabled={removeBusy}>Cancel</Button><Button variant="destructive" busy={removeBusy} onClick={() => removing && void remove(removing.key.id)} data-confirm-remove>Remove passkey</Button></>}>
+      <Dialog open={!!removing} onOpenChange={(o) => { if (!o && !removeBusy) { const from = removing?.from; setRemoving(null); focusAfter(from); } }} returnFocus={() => removing?.from} title={PASSKEY_PAGE_WORDS.removeTitle}
+        description={removing ? `${named(removing.key)} (${removing.nth}).` : undefined}
+        footer={<><Button variant="ghost" onClick={() => { const from = removing?.from; setRemoving(null); focusAfter(from); }} disabled={removeBusy}>Cancel</Button><Button variant="destructive" busy={removeBusy} onClick={() => removing && void remove(removing.key.id)} data-confirm-remove>Remove passkey</Button></>}>
         <p className="text-sm" data-remove-words>{removing?.last ? PASSKEY_PAGE_WORDS.removeLast : PASSKEY_PAGE_WORDS.removeOne}</p>
       </Dialog>
       <ConfirmItsYou ask={ask} after={ask?.method === "DELETE" ? PASSKEY_PAGE_WORDS.afterSignInRemove : PASSKEY_PAGE_WORDS.afterSignIn} onClose={() => { setAsk(null); focusAfter(); }} />

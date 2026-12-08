@@ -128,7 +128,7 @@ try {
   await addOne(p);
   await items(p).first().waitFor({ timeout: 15_000 });
   ok("R1.5 pass: after Passkey added. the list shows it, with its date and Remove", (await items(p).count()) === 1 && (await said(p)) === WORDS.added
-    && /^Added \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}$/.test((await items(p).first().locator("[data-passkey-added]").innerText()).trim()) && (await items(p).first().getByRole("button", { name: /^Remove Passkey, added / }).count()) === 1,
+    && /^Added \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}$/.test((await items(p).first().locator("[data-passkey-added]").innerText()).trim()) && (await items(p).first().getByRole("button", { name: /^Remove Passkey, added .* \(1 of 1\)$/ }).count()) === 1,
     await p.locator("[data-passkeys]").innerText());
   const c1 = (await first.credentials())[0];
   // A second device (this one gone from the browser, its key kept by the test): the second passkey.
@@ -146,10 +146,13 @@ try {
   const confirm = p.getByRole("dialog", { name: "Remove this passkey?" });
   await confirm.waitFor({ timeout: 10_000 });
   ok("R1.5 (concept §4): Remove asks first, naming the passkey; one of two says the others stay", (await p.locator("[data-remove-words]").innerText()).trim() === WORDS.removeOne
-    && (await confirm.innerText()).includes("Passkey, added "), await confirm.innerText());
+    && (await confirm.innerText()).includes("Passkey, added ") && (await confirm.innerText()).includes("(1 of 2)"), await confirm.innerText());
   await confirm.getByRole("button", { name: "Cancel" }).click(); await confirm.waitFor({ state: "hidden", timeout: 5_000 });
   await p.waitForTimeout(150);
-  ok("R1.5 fail: Cancel on the confirm removes nothing (two listed, no removed line), focus back on the row", (await items(p).count()) === 2 && lines("platform.staff.passkey_removed", whoId) === 0 && await focusIn(p, "data-add-passkey"));
+  ok("R1.5 fail: Cancel on the confirm removes nothing (two listed, no removed line); focus back on the Remove that opened it (break m2)", (await items(p).count()) === 2 && lines("platform.staff.passkey_removed", whoId) === 0
+    && await p.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("aria-label")?.endsWith("(1 of 2)") ?? false));
+  const labels = await p.evaluate(() => [...document.querySelectorAll("[data-remove-passkey]")].map((b) => b.getAttribute("aria-label")));
+  ok("R1.5 (break m1): two passkeys added in the same minute have different Remove names (their place in the list)", new Set(labels).size === 2, labels);
 
   // BR-3 on the page: an old sign-in's refusal (stubbed once: the copy's clock cannot move) opens "Confirm it's you"; after
   // signing in again the removal is sent once more by the page.
@@ -170,7 +173,7 @@ try {
   await p.waitForFunction(() => document.querySelectorAll("[data-passkey-item]").length === 1, undefined, { timeout: 15_000 });
   const after = await p.evaluate(() => [...document.querySelectorAll("[data-passkey-item] [data-remove-passkey]")].map((b) => b.getAttribute("aria-label")));
   ok("R1.5 row's pass, 2/4 (BR-3 pass): after signing in again the removal is sent once more: Passkey removed., the list shows one (the other), one removed line",
-    (await said(p)) === WORDS.removed && after.length === 1 && after[0] === before[1] && lines("platform.staff.passkey_removed", whoId) === 1, { before, after, said: await said(p) });
+    (await said(p)) === WORDS.removed && after.length === 1 && after[0]?.replace(/ \(\d+ of \d+\)$/, "") === before[1]?.replace(/ \(\d+ of \d+\)$/, "") && lines("platform.staff.passkey_removed", whoId) === 1, { before, after, said: await said(p) });
   await p.unroute("**/api/platform/me/passkeys/*");
   const kept = listed.at(-1) ?? [];
   const removed = [b64u(c1.credentialId), b64u(c2.credentialId)].find((id) => !kept.includes(id)), keptCred = [c1, c2].find((c) => b64u(c.credentialId) === kept[0]);
@@ -197,6 +200,18 @@ try {
   await p.waitForFunction(() => document.querySelectorAll("[data-passkey-item]").length === 1, undefined, { timeout: 15_000 });
   ok("R1.5 fail: removing a passkey already gone says the server's PASSKEY_NOT_FOUND words, nothing else removed, the list read again shows one",
     (await said(p)) === WORDS.notFound && (await items(p).count()) === 1 && lines("platform.staff.passkey_removed", whoId) === 1, await said(p));
+  await p.unroute("**/api/platform/me/passkeys");
+
+  // Break m4: the list cannot be read (503 once): the words are said (role alert) with Try again, which reads it again.
+  let down = 0;
+  await p.route("**/api/platform/me/passkeys", async (r) => { if (r.request().method() !== "GET" || down++ >= 1) return r.continue();
+    await r.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Busy", status: 503, code: "PROVIDER_UNAVAILABLE", detail: "The sign-in provider is not answering. Try again in a moment." }) }); });
+  await p.reload(); await p.locator("[data-passkey-list-error]").waitFor({ timeout: 20_000 });
+  ok("R1.5 fail (break m4): a list the server cannot read says its words in an alert, with Try again, no list",
+    (await p.locator('[data-passkey-list-error][role="alert"]').innerText()).includes("The sign-in provider is not answering. Try again in a moment.") && (await items(p).count()) === 0);
+  await p.locator("[data-passkey-list-again]").click();
+  await items(p).first().waitFor({ timeout: 15_000 });
+  ok("R1.5 pass (break m4): Try again reads the list again (one passkey)", (await items(p).count()) === 1 && (await p.locator("[data-passkey-list-error]").count()) === 0);
   await p.unroute("**/api/platform/me/passkeys");
 
   // Sign out; the kept passkey signs in (pass) and Profile lists it.
