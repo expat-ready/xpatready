@@ -3,7 +3,7 @@
 // so a check that cannot fail is caught. PF-8rc adds the backup checks (`backupFindings`, `vaultFindings`,
 // `bypassFindings`) and a whole-stack allowance for the ca-west-1 copy vault (`REGION_ALLOW`).
 import { BYPASS_ACTIONS, COPY_REGION, KEY_DESTROY_ACTIONS, RETENTION_DAYS } from "./backup.ts";
-import { SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
+import { SES_SEND_ACTIONS, SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
 import { MALWARE_SCAN_ACTIONS, MALWARE_SCAN_SERVICE } from "./malware-scan.ts";
 type Resource = { Type: string; Properties?: Record<string, unknown> };
 export type Template = { Resources?: Record<string, Resource>; Parameters?: unknown; Outputs?: unknown; Mappings?: unknown; Conditions?: unknown; Rules?: unknown };
@@ -98,6 +98,15 @@ const ownKey = (t: Template, ref: unknown) => {
   const id = r?.["Fn::GetAtt"]?.[0] ?? r?.Ref;
   return !!id && t.Resources?.[id]?.Type === "AWS::KMS::Key";
 };
+
+/** SES-SENDER: the plain PLATFORM_SES_SENDER values the stack's task definitions set (a string with no wildcard only). */
+export function sesSenders(t: Template): string[] {
+  const out: string[] = [];
+  for (const r of Object.values((t.Resources ?? {}) as Record<string, { Type: string; Properties?: Record<string, unknown> }>)) if (r.Type === "AWS::ECS::TaskDefinition")
+    for (const c of (Array.isArray(r.Properties?.ContainerDefinitions) ? r.Properties.ContainerDefinitions : []) as { Environment?: { Name: string; Value: unknown }[] }[])
+      for (const e of c.Environment ?? []) if (e.Name === "PLATFORM_SES_SENDER" && typeof e.Value === "string" && /^[^\s*?:]+@[^\s*?:@]+$/.test(e.Value)) out.push(e.Value);
+  return out;
+}
 
 /** Every stack's region is the home region, and nothing in a template (resources, parameters, outputs, mappings) names
  *  another region, except an allowed region inside an allowed resource type. An S3 replication rule must target a
@@ -532,7 +541,12 @@ export function bypassFindings(stacks: SynthStack[]): string[] {
           return json(x) === json({ "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, `:events:${HOME}:`, { Ref: "AWS::AccountId" }, ":rule/DO-NOT-DELETE-AmazonGuardDutyMalwareProtectionS3*"]] });
         };
         const tokenOnly = json(list(st.Action)) === json(["ecr:GetAuthorizationToken"]) && json(st.Resource) === json("*") && ACTIONS === ECS_EXEC_ACTIONS;
-        if (!tokenOnly && !res.every((x) => !!x && typeof x === "object" && (own(x) || scanOwn(x)))) out.push(`${at}: allows on ${json(st.Resource)}, not a resource this stack defines`);
+        // SES-SENDER (R1.1): with no domain, the task sends as the one SES identity it is told to send from (an address
+        // verified outside the stack, PF-4bv): only SES's two send actions, only on this account's and home region's
+        // identity of an address the stack's own task sets as PLATFORM_SES_SENDER (which address: service-checks.ts senderFindings)
+        const senderOwn = (x: unknown) => list(st.Action).length > 0 && list(st.Action).every((act) => (SES_SEND_ACTIONS as readonly string[]).includes(act))
+          && sesSenders(s.template).some((addr) => json(x) === json({ "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, `:ses:${HOME}:`, { Ref: "AWS::AccountId" }, `:identity/${addr}`]] }));
+        if (!tokenOnly && !res.every((x) => !!x && typeof x === "object" && (own(x) || scanOwn(x) || senderOwn(x)))) out.push(`${at}: allows on ${json(st.Resource)}, not a resource this stack defines`);
       }
     }
     // a policy is attached only to roles of this stack: never to users, groups or a role named from outside (review M4)

@@ -1,0 +1,2 @@
+Entry points: SES-SENDER (R1.1): `PLATFORM_SES_SENDER` (config/settings.ts, required in test and production; `config.ses.sender`), passed by `emailAdapter` (messages/send/channels.ts) to the SES adapter as its verified sender.
+Tests: `tests/check_pf5v_signup_mail.ts` (SES-SENDER S1-S3: a test or production config without the sender stops the start-up; the verify email leaves SES from it); `deploy/cdk/test/ses-sender.test.ts` (the task sets it; the no-domain send grant on that identity only).
