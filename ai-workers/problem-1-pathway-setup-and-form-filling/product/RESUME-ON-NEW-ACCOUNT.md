@@ -5,9 +5,9 @@ The founder typed "Switch now" (desk 11, 20:4x IST). Desk 12, then desk 13 (sinc
 ## Where we are
 - Release 1 Works 106/110, nothing merged since 19:59 IST. Main e865cd8ef3.
 - Cause of the slow day (desk 12, checked by Lead 72): (1) the gates lint never ran at PR level on heads pushed before L-PIPE9 P7 (~11:35 IST), so lint failed inside batches; (2) GitHub Actions at its cap, "All jobs usage 180/180 (Linux 180)". Ticket 5023043 followed up 21:0x IST (founder yes).
-- Founder merges, in this order: https://github.com/expat-ready/xpatready/pull/6060 (queue needs gates on the head; max_parallel_checks 6 → 4), then https://github.com/expat-ready/xpatready/pull/6061 (CodeQL in a workflow that skips records-only PRs; switch off CodeQL default setup in Settings at merge).
-- Records: https://github.com/expat-ready/xpatready/pull/6055 (current_lead Lead 72, desk 12) queues on green. Owed rows for the next records PR: RUNS-WAITING-QUEUED (runs-waiting.py misses jobs in runs listed "queued"), PIPE-CODEQL-RECORDS, CS-W4-party, IR8-PIN-CHECK, plus Lead 70/71's owed rows (lead71-handover.md).
-- Clean heads with no gates run (need a fresh push once #6060 merges): #5845 #5863 #5895 #5897.
+- Founder MERGED https://github.com/expat-ready/xpatready/pull/6060 (gates in queue rules; max_parallel_checks 4), https://github.com/expat-ready/xpatready/pull/6061 (CodeQL workflow skips records-only PRs) and https://github.com/expat-ready/xpatready/pull/6020 (Enforcer C16 reader) at 22:23 IST (Lead 75 refresh).
+- Records: #6055 closed unmerged; #6066 (Lead 73/desk 14) superseded by the Lead 75 records PR (current_lead Lead 75, desk 15, rows RUNS-WAITING-QUEUED, PIPE-CODEQL-RECORDS, CS-W4-party, IR8-PIN-CHECK, CS-W3-r1-links).
+- Fresh pushes after #6060: #5845 (CS-98a lane, desk 15), #5895; #5863 closed; #5897 already has gates green on e21a37f33 (its parts (1) PF-18ns timeout rerun by Lead 75 22:3x IST).
 
 ## Lane manifest (restart = work left on the new account)
 | Title / area | Branch | PR | Next step | Restart |
