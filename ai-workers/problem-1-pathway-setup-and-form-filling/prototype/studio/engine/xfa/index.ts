@@ -100,6 +100,12 @@ export function engineDirectory(from = HERE): string {
   }
 }
 
+/** Fresh review Important 1: whether the engine is built here (its dist/ is git-ignored and built by hand or by a check).
+ *  A feature that needs the engine is offered only when it is: never a button that can only answer "not built". */
+export function xfaEngineReady(engine = engineDirectory()): boolean {
+  return existsSync(join(engine, "dist", "index.js"));
+}
+
 /** One form record (an official file's edition) with the engine's descriptor for it. */
 export type XfaFormRecord = { form: string; edition: string; official_file: string; form_sha256: string; descriptor: XfaDescriptor; source: string; known_form_defects?: KnownFormDefect[] };
 /** The form records; a missing file is none, a file that does not read stops loudly (never every form silently bare). */

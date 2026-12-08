@@ -3,7 +3,7 @@
 //   GET /api/runtime/form-copies/:id/view?page=N → { status: "page", page, pages, html }
 //                                               | { status: "no_page", page, pages }
 //                                               | { status: "not_available", code, reason }   (the engine's reason: never blank)
-//   GET /api/runtime/form-view → { on: true }, or 404 while the switch is off: the screen asks once per page load whether to
+//   GET /api/runtime/form-view → { on: true }, or 404 while the switch is off or the engine is not built here: the screen asks once per page load whether to
 //   offer "View form" at all (as the Demo menu asks /api/demo/status), so with the switch off nothing new is shown.
 // The copy is read through CaseForms.file: the same access check and the same file as Download (the validated copy when it
 // is the current one). Only engine/xfa/index.ts reaches the engine (§4.2 (2)); with its viewForm switch off this route
@@ -15,7 +15,7 @@ import type { Response } from "express";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { viewXfaPage, xfaOn, type XfaPage } from "../../engine/xfa/index.ts";
+import { viewXfaPage, xfaEngineReady, xfaOn, type XfaPage } from "../../engine/xfa/index.ts";
 import { actorOf, CaseRead, fail } from "./core.ts";
 import { withViewSlot, ViewBusy } from "./form-view-slots.ts";
 import { CaseForms } from "./fill-case.ts";
@@ -40,10 +40,13 @@ export class FormViewController {
   constructor(@Inject(CaseForms) private readonly f: CaseForms) {}
   @Get("form-view") on(): { on: true } {
     if (!xfaOn("viewForm")) fail("View form is off.", HttpStatus.NOT_FOUND);
+    // Fresh review Important 1: no engine built on this server (packages/xfa-engine/dist) → offered nowhere, as when off.
+    if (!xfaEngineReady()) fail("View form is off: the form engine is not built on this server.", HttpStatus.NOT_FOUND);
     return { on: true };
   }
   @Get("form-copies/:id/view") async view(@Headers("x-actor") a: H, @Param("id") id: string, @Query() q: unknown, @Res({ passthrough: true }) res: Response): Promise<XfaPage> {
     if (!xfaOn("viewForm")) fail("View form is off.", HttpStatus.NOT_FOUND);
+    if (!xfaEngineReady()) fail("View form is off: the form engine is not built on this server.", HttpStatus.NOT_FOUND);
     const page = pageNumber(q);
     // Review round 2 nit 10: listen for the request going away before the first wait, so a request that leaves while its
     // copy is read never takes a slot.

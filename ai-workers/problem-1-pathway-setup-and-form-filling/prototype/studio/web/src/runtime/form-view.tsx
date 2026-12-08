@@ -33,6 +33,9 @@ const engineWords = (reason: string) => reason.replace(/^the engine cannot read 
 const px = (pt: number) => Math.ceil((pt * 4) / 3);
 
 type Drawn = Extract<Page, { status: "page" }>;
+/** Fresh review nit 2: answers that say the engine had a passing trouble (time limit, no process, no answer, cancelled),
+ *  not that the form cannot be drawn: never kept, and shown with "Try again". */
+const SHORT_LIVED = new Set(["TIME_LIMIT", "NO_PROCESS", "NO_ANSWER", "ABORTED"]);
 /** Review round 2 nit 9: the secondary button greyed at an end, as the default button is when aria-disabled. */
 const AT_END = "aria-disabled:bg-surface aria-disabled:hover:bg-surface aria-disabled:text-text-muted aria-disabled:shadow-none aria-disabled:cursor-default";
 
@@ -50,7 +53,7 @@ export function FormView({ id, copyId, label, onClose }: { id: string; copyId: s
   const heading = React.useRef<HTMLHeadingElement>(null), box = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => { heading.current?.focus(); }, []);
   const path = `/runtime/form-copies/${copyId}/view?page=${page}`;
-  const q = useQuery<Page>({ queryKey: ["runtime", "form-view", copyId, page], queryFn: ({ signal }) => api<Page>(path, { signal }), staleTime: Infinity, retry: 0, placeholderData: keepPreviousData });
+  const q = useQuery<Page>({ queryKey: ["runtime", "form-view", copyId, page], queryFn: ({ signal }) => api<Page>(path, { signal }), staleTime: (x) => (x.state.data?.status === "not_available" && SHORT_LIVED.has(x.state.data.code) ? 0 : Infinity), retry: 0, placeholderData: keepPreviousData });
   const d = q.isError ? undefined : q.data;
   // The page asked for when drawn (or, while it loads, the one before it: keepPreviousData); when it failed, the page
   // that was on screen, from the cache.
@@ -90,6 +93,10 @@ export function FormView({ id, copyId, label, onClose }: { id: string; copyId: s
           </div>)
         : q.isLoading ? <div aria-busy="true" aria-live="polite" className="space-y-1"><span className="text-[13px] text-text-muted">Drawing page {page}…</span><Skeleton className="h-64 w-full" /></div>
         : q.isError ? <Notice tone="danger" title="The form could not be shown"><p>{(q.error as Error).message}</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={again} data-view-retry>Try again</Button></Notice>
+        : d?.status === "not_available" && SHORT_LIVED.has(d.code) ? <div data-view-why={d.code}><Notice tone="warn" title={`Page ${page} could not be drawn this time`}>
+            <p className="[overflow-wrap:anywhere]">{engineWords(d.reason)}</p>
+            <Button size="sm" variant="secondary" className="mt-1.5" onClick={again} data-view-retry>Try again</Button>
+          </Notice></div>
         : d?.status === "not_available" ? <div data-view-why={d.code}><Notice tone="warn" title="This form cannot be shown here">
             <p>Our form engine cannot open this form yet, so it is not drawn here. Download the copy to read it in Adobe.</p>
             <p className="mt-1 text-[12px] text-text-muted [overflow-wrap:anywhere]" data-view-reason>Why, in the engine's own words: {engineWords(d.reason)}</p>

@@ -31,7 +31,7 @@ import { request } from "node:http";
 import { join } from "node:path";
 import { chromium, type Frame, type Page } from "playwright";
 import { CLIENT, PORT, agent, answer, call, confirmAll, copyBytes, fillEverything, firms, generateCopy, needVisitorVisa, openCase, yearsAgo } from "../acceptance/lib/m3.ts";
-import { engineDirectory, pageOf } from "../engine/xfa/index.ts";
+import { engineDirectory, pageOf, xfaEngineReady } from "../engine/xfa/index.ts";
 import { VIEW_RUNNING, VIEW_WAITING, ViewBusy, viewSlots, withViewSlot } from "../api/src/form-view-slots.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 
@@ -92,6 +92,10 @@ const post = (path: string, body: unknown) => new Promise<{ status: number; body
   });
   rq.on("timeout", () => rq.destroy(new Error("no answer in 20 minutes"))); rq.on("error", (e) => resolve({ status: 0, body: { detail: e.message } })); rq.end(data);
 });
+// Fresh review Important 1: "View form" is offered only where the engine is built (GET /api/runtime/form-view reads this).
+ok("fail: an engine folder with no build is not ready (View form is then offered nowhere, as when the switch is off)", !xfaEngineReady(join(tmpdir(), "no-xfa-engine-here")));
+ok("pass: the engine built here is ready", OFF || xfaEngineReady());
+
 if (process.env.B170D1_KEEP_DATA !== "1") {
   const reset = await post("/demo/reset", { confirm: "RESET" });
   const load = reset.status < 300 ? await post("/demo/load", { sample: "configured" }) : reset;
