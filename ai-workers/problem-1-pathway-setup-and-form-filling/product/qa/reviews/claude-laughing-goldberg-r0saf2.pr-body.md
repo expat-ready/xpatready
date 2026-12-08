@@ -24,7 +24,7 @@ One S PR: the control (screens only), its browser check, then reviewer and break
 - stop after 3 tries on any failing step.
 
 ## Checks and results (this copy, exit codes)
-- `check_r152f3_refile_browser.ts 4441 xr_studio_r152f3` on a fresh isolated copy (live AI off, PLATFORM_IDENTITY=local): exit 0, 16/16, twice on fresh copies at b7dda58893.
+- `check_r152f3_refile_browser.ts 4441 xr_studio_r152f3` on a fresh isolated copy (live AI off, PLATFORM_IDENTITY=local): exit 0, 16/16 twice at b7dda58893; 19/19 with checks M4-M6 at the head.
 - run-suites.sh --changed origin/main..HEAD selects ALL ("every browser suite: src/modules/platform/mailbox/refile.tsx: no route found"), so per /next §4 only the touched files' suites ran here and CI runs the rest: `check_r152f3_refile_browser.ts` (above) and `check_pf19ms_browser.ts` (thread-panel's suite), exit 0, 45/45 at b7dda58893.
 - graph.mjs --check: exit 0
 - count-any.mjs --against origin/main: exit 0 (413 = base)
@@ -49,11 +49,16 @@ US$0: no model call, live AI off. Context: about 30% of this lane's window.
   - M1 (company prospects never offered): fixed in b7dda58893, with check M3 (fails without the fix).
   - m1 (a 409 leaves the list stale), m3 ("a colleague" when it was you), m4 (Esc closes a busy Move), m5 (another thread opens by itself), m6 (accents and spaces) and m7 (results cut at 20 with no word): fixed in b7dda58893.
   - m2 (the re-read is skipped above 500 emails) and m8 (the lists are capped at 500 and searched in the browser): left as follow-ups; see Questions.
-- Round 2 (diff since 5a9a1c7488): running.
+- Round 2 (b7dda58893, diff since 5a9a1c7488): **Changes**. The reviewer approved with 1 Nit; the breaker found 1 Major and 6 Minors (`screens/R1.52/break-report-f3.md`, Round 2).
+  - Review Nit 5 (three fixes had no test): checks M4 (the 20-match line) and M5 (a server 409 reads the list again; fails without the refresh), in 6dab33de77.
+  - Break N1, Major (a colleague's move that lands between the screen's re-read and its POST is moved again): **resolved as Pre-existing, not fixed here** (LR-133 reason): the routes take no "expected from" record and move the email from wherever it is (`api/src/platform/messages/mailbox/sync/unmatched.ts:159-186`, PF-19mi part 3, #5692, runtime's). The screen cannot close a race the API leaves open; review round 1 filed the same gap as Pre-existing 3. A runtime follow-up is asked for below.
+  - N2 (a 409 shows the server's "Reload and try again" though the list is fresh), N3 (ł, ø, ß, full-width letters, curly apostrophes in search), N5 (a vanished chosen record taken for the email having left; now the server's words, the lists read again, check M6) and N6 (the 20-match line is announced): fixed at the head.
+  - N4 (moving a thread's first message collapses the rest of that thread) and N7 (a record made after the lists loaded shows after up to 60 s, the cache Unmatched's Link already uses): left, Minor.
+- Round 3: a fresh reviewer on the whole head (REVIEW.md §6).
 
 ## Questions
 - Question for qa (and the tech lead): the walk's P13b (`tests/qa/check_qa_r152_walk.ts:149`) looks for a Move/Un-file button on the lead page without opening a thread. The controls are on each message, inside an opened thread (a thread can hold emails a person moves one by one). Recommendation: P13b opens the lead's thread first (`[data-email-thread-toggle]`), then looks for `[data-email-move]`/`[data-email-unfile]`.
-- Question for the tech lead: the move route moves an email from wherever it is now; it takes no "expected from" record. This screen re-reads before sending, which leaves a gap of one request and does not help on a record with more than 500 emails (break m2). Recommendation: a runtime follow-up adds an optional `from` record to `MoveBody` and the unfile body (409 CHANGED when it differs), and this screen sends it then; not needed for QA-927.
+- Question for the tech lead (break r2 N1, Major, resolved here as Pre-existing): the move route moves an email from wherever it is now; it takes no "expected from" record. This screen re-reads before sending, which leaves a gap of one request and does not help on a record with more than 500 emails (break m2). Recommendation: a runtime follow-up adds an optional `from` record to `MoveBody` and the unfile body (409 CHANGED when it differs), and this screen sends it then; not needed for QA-927.
 - Question for the tech lead: the record picker (this panel and Unmatched's Link) searches the browser's copy of the leads and prospects lists, and each list stops at 500 rows (`leads.ts:61`, `prospects.ts:226`), so an older record cannot be found (break m8, review Pre-existing 4). Unmatched's Link also misses company prospects and accents (break M1 and m6 apply there too). Recommendation: one follow-up row adds a server-side record search (leads, individual and company prospects) and both pickers use it.
 
 Docs read: none (no new library API; the app's own Panel, Dialog and react-query as used in unmatched-page.tsx)

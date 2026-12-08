@@ -7,6 +7,7 @@
 //       the prospect's page shows it;
 //   M3  pass: a company's prospect is offered (accent- and space-free search) and the email moves to it;
 //   M4  more than 20 matches: 20 shown and a line says so; M5 fail: a server 409 shows its words and the list is read again;
+//   M6  fail: a chosen record that is gone (404 RECORD_NOT_FOUND) is not taken for the email having left;
 //   M2  fail: Move with nothing chosen says "Choose a record first." and changes nothing; the record the email is on is
 //       never offered; an email a colleague moved meanwhile is not moved again from the stale screen, and the panel says so;
 //   U1  fail: Un-file → Cancel changes nothing and gives the focus back to the Un-file button; U3 fail: the stale-screen
@@ -79,8 +80,8 @@ try {
   const pf = (await api(O, "POST", `/front-office/leads/${(await newLead("Client F", "client-f@sample.example")).id}/engage`)).body as { id: string; number: string };
   const other = await newLead("Client G", "client-g@sample.example");
   // A company's prospect (break r1 M1): engaged as CORPORATE, named by its company.
-  await api(O, "POST", `/front-office/leads/${(await newLead("Client H", "client-h@sample.example")).id}/engage/corporate`, { companyName: "Zoë Sample Works Ltd", newCompany: true });
-  const CO = sql(`select p.id from fo_prospect p join fo_company c on c.id = p.subject_company_id where c.operating_name = 'Zoë Sample Works Ltd'`);
+  await api(O, "POST", `/front-office/leads/${(await newLead("Client H", "client-h@sample.example")).id}/engage/corporate`, { companyName: "Zoë Øster-Straße Works Ltd", newCompany: true });
+  const CO = sql(`select p.id from fo_prospect p join fo_company c on c.id = p.subject_company_id where c.operating_name = 'Zoë Øster-Straße Works Ltd'`);
   for (const subject of ["Passport scan", "Bank letter", "Job offer", "Study plan", "Contract draft"]) await api(O, "POST", "/platform/fake-mailbox/deliver", { mailboxId: MB, from: "client-e@sample.example", subject, text: `About my ${subject.toLowerCase()}.` });
   const E = (s: string) => sql(`select id from msg_email where subject = '${s}'`);
   const [E1, E2, E3, E4, E5] = [E("Passport scan"), E("Bank letter"), E("Job offer"), E("Study plan"), E("Contract draft")];
@@ -155,9 +156,16 @@ try {
   await p.locator("[data-move-submit]").click();
   const raceWords = await p.locator("[data-move-problem]").innerText({ timeout: 20_000 }).catch(() => "");
   for (let i = 0; i < 50 && listReads < 2; i++) await p.waitForTimeout(100);   // the refresh follows the words; a miss is a FAIL below
-  ok("R1.52-F3 M5 fail: a 409 from the server shows its words and reads the list again (the re-read, then the refresh); nothing moved",
-    raceWords === "This email's filing changed meanwhile. Reload and try again." && listReads >= 2 && sql(`select filed_id from msg_email where id = '${E4}'`) === lead.id, { raceWords, listReads });
+  ok("R1.52-F3 M5 fail: a 409 from the server says the email moved (break r2 N2) and reads the list again (the re-read, then the refresh); nothing moved",
+    raceWords.startsWith("This email was moved or un-filed after this page was opened.") && listReads >= 2 && sql(`select filed_id from msg_email where id = '${E4}'`) === lead.id, { raceWords, listReads });
   await p.unroute("**/api/platform/emails/*/move");
+  // M6 fail (break r2 N5): the chosen record is gone (404 RECORD_NOT_FOUND) → the server's words; the email stays, its Move too
+  await p.route("**/api/platform/emails/*/move", (r) => r.fulfill({ status: 404, contentType: "application/problem+json", body: JSON.stringify({ title: "Not found", detail: "No such record in your firm.", code: "RECORD_NOT_FOUND" }) }));
+  await p.locator("[data-move-option]").first().check(); await p.locator("[data-move-submit]").click();
+  const goneRecord = await p.locator("[data-move-problem]").filter({ hasText: "No such record in your firm." }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  await p.unroute("**/api/platform/emails/*/move");
+  ok("R1.52-F3 M6 fail: a chosen record that is gone shows the server's words, not \"moved\"; the email stays on the lead with its Move",
+    goneRecord && (await p.locator(`[data-email-move="${E4}"]`).count()) === 1 && sql(`select filed_id from msg_email where id = '${E4}'`) === lead.id, { goneRecord });
   await p.keyboard.press("Escape"); await p.getByRole("dialog").waitFor({ state: "detached", timeout: 20_000 });
 
   // U3 fail (review r1 Nit 2): the same guard on Un-file: moved by a colleague meanwhile → not un-filed, the dialog says so
@@ -173,12 +181,12 @@ try {
   // M3 (break r1 M1, m6): a company's prospect is found (by an accent-free, spaced-out search) and the email moves there
   await p.reload(); await p.locator("[data-email-section]").waitFor({ timeout: 20_000 }); await openThread(p, "Contract draft");
   await p.locator(`[data-email-move="${E5}"]`).click(); await p.getByRole("dialog").waitFor({ timeout: 20_000 });
-  await p.locator("[data-move-search]").fill("  zoe   sample ");
+  await p.locator("[data-move-search]").fill("  zoe   oster-strasse ");
   const coOption = await p.locator(`[data-move-option="${CO}"]`).waitFor({ timeout: 20_000 }).then(() => true, () => false);
   const coLabel = coOption ? await p.locator("label", { has: p.locator(`[data-move-option="${CO}"]`) }).innerText() : "";
   if (coOption) { await p.locator(`[data-move-option="${CO}"]`).check(); await p.locator("[data-move-submit]").click(); await p.getByRole("dialog").waitFor({ state: "detached", timeout: 20_000 }); }
-  ok("R1.52-F3 M3 pass: a company's prospect is offered (\"zoe\" finds \"Zoë\", extra spaces ignored) and Move files the email to it, audited",
-    coOption && coLabel.startsWith("Company prospect · Zoë Sample Works Ltd") && sql(`select filed_kind || ':' || filed_id from msg_email where id = '${E5}'`) === `fo-prospect:${CO}` && refiled(E5) === "1|move", { coOption, coLabel, r: refiled(E5) });
+  ok("R1.52-F3 M3 pass: a company's prospect is offered (\"zoe oster-strasse\" finds \"Zoë Øster-Straße\", extra spaces ignored) and Move files the email to it, audited",
+    coOption && coLabel.startsWith("Company prospect · Zoë Øster-Straße Works Ltd") && sql(`select filed_kind || ':' || filed_id from msg_email where id = '${E5}'`) === `fo-prospect:${CO}` && refiled(E5) === "1|move", { coOption, coLabel, r: refiled(E5) });
 
   // ------------------------------------------------------------------------------------------------- U1, U2 Un-file
   await p.reload(); await p.locator("[data-email-section]").waitFor({ timeout: 20_000 }); await openThread(p, "Job offer");

@@ -42,11 +42,17 @@ export const mayRefile = (keys: readonly string[] | undefined, t: EmailThread) =
 
 const LeadItem = z.object({ id: z.string(), number: z.string(), name: z.string() });
 /** Search words: lower case, accents dropped, spaces collapsed (break r1 m6: "zoe" finds "Zoë", "  client   f " finds "Client F"). */
-const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+// Break r2 N3: compatibility forms too (full-width letters), the letters no accent mark makes (ł, ø, ß, æ, œ, đ) and curly
+// apostrophes ("o'brien" finds "O’Brien").
+const LETTERS: Record<string, string> = { ł: "l", ø: "o", ß: "ss", æ: "ae", œ: "oe", đ: "d", ı: "i", "’": "'", "‘": "'", "ʼ": "'" };
+const plain = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[łøßæœđı’‘ʼ]/g, (c) => LETTERS[c] ?? c).replace(/\s+/g, " ").trim();
 const SHOWN = 20;
 /** An answer from the server that the email is not where this page thought (404 no such email, 409 changed or not filed):
  *  the list is stale, so it refreshes (break r1 m1). */
-const stale = (x: unknown) => x instanceof StaffApiError && (x.status === 404 || x.status === 409);
+// Break r2 N5: "No such record" (RECORD_NOT_FOUND) is about the chosen record, not the email: not stale.
+const stale = (x: unknown) => x instanceof StaffApiError && ((x.status === 404 && x.problem.code !== "RECORD_NOT_FOUND") || (x.status === 409 && x.problem.code !== "SAME_RECORD"));
+/** The words after a failure: the email's own staleness in this page's words (break r2 N2: the list is already up to date). */
+const failWords = (x: unknown) => (x instanceof Gone || stale(x) ? REFILE_WORDS.gone : x instanceof StaffApiError ? x.message : REFILE_WORDS.failed);
 type Rec = { kind: string; id: string };
 type Msg = { id: string; subject: string | null; from: string };
 
@@ -60,7 +66,7 @@ async function stillOn(record: Rec, id: string): Promise<boolean> {
 class Gone extends Error {}
 
 function MovePanel({ msg, record, onClose, onDone, onGone, returnTo }: { msg: Msg | null; record: Rec; onClose: () => void; onDone: (text: string) => void; onGone: () => void; returnTo: () => HTMLElement | null }) {
-  const me = useMe();
+  const me = useMe(), qc = useQueryClient();
   const [text, setText] = React.useState("");
   const [choice, setChoice] = React.useState<RecordLabel | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -97,7 +103,9 @@ function MovePanel({ msg, record, onClose, onDone, onGone, returnTo }: { msg: Ms
       onDone(REFILE_WORDS.moved(choice.label.replace(/^(Company prospect|Prospect|Lead) · /, "")));
     } catch (x) {
       if (x instanceof Gone || stale(x)) onGone();
-      setProblem(x instanceof Gone ? REFILE_WORDS.gone : x instanceof StaffApiError ? x.message : REFILE_WORDS.failed);
+      // The chosen record is gone: the search lists are read again, so it is no longer offered (break r2 N5).
+      else if (x instanceof StaffApiError && x.problem.code === "RECORD_NOT_FOUND") { setChoice(null); void qc.invalidateQueries({ queryKey: ["fo"] }); }
+      setProblem(failWords(x));
     } finally { setBusy(false); }
   };
   return (
@@ -121,7 +129,7 @@ function MovePanel({ msg, record, onClose, onDone, onGone, returnTo }: { msg: Ms
                       <span className="[overflow-wrap:anywhere]">{r.label}</span>
                     </label>
                   )) : <p className="text-sm text-text-muted" data-move-none>{REFILE_WORDS.noResults}</p>}
-                {!loadFailed && !searching && all.length > SHOWN ? <p className="mt-1 text-xs text-text-muted" data-move-more>{REFILE_WORDS.more(SHOWN)}</p> : null}
+                {!loadFailed && !searching && all.length > SHOWN ? <p role="status" className="mt-1 text-xs text-text-muted" data-move-more>{REFILE_WORDS.more(SHOWN)}</p> : null}
               </fieldset>
             ) : <p className="mt-2 text-sm text-text-muted">{REFILE_WORDS.typeFirst}</p>}
           </div>
@@ -165,7 +173,7 @@ export function useRefile(record: Rec, heading: () => HTMLElement | null) {
       await done(REFILE_WORDS.unfiled);
     } catch (x) {
       if (x instanceof Gone || stale(x)) left();
-      setProblem(x instanceof Gone ? REFILE_WORDS.gone : x instanceof StaffApiError ? x.message : REFILE_WORDS.failed);
+      setProblem(failWords(x));
     } finally { setBusy(false); }
   };
   const ref = (key: string) => (el: HTMLButtonElement | null) => { if (el) buttons.current.set(key, el); else buttons.current.delete(key); };
