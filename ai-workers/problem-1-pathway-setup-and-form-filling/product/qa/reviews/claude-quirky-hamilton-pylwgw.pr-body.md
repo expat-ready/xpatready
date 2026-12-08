@@ -27,7 +27,7 @@ Kept, unchanged: the Lead's reads for money and migration paths (P-823: ready-op
 | 6 | `product/tools/queue-blocked.py` `approved_by_comment()` | same last-verdict rule, owner + REVIEWERS | `RG.comment_approve()`, then `RG.judge()` for the staged path | `check-reviewer-gate.sh` |
 | 7 | `product/tools/proof-read-watch.py` `read_wait()` | same rule, inline | `RG.comment_approve()`, then `RG.judge()` through a new `Source.one()` (fixture file `gate_<path>.json` or gh.sh); the wait is timed from claude[bot]'s review when the staged path approves | `check-reviewer-gate.sh` |
 | 8 | `product/tools/lead-blockers.py` part (b) | RED for any staged Approve not naming the head | not RED when `RG.staged_from_git()` accepts (head's parent named, head commit stages only that file) | `check-lead-blockers.sh`: #1 now stages together with a code change (still RED), new #5 names the parent from a staging-only commit (no RED); 16 passed |
-| 9 | `product/tools/after-read-owed.sh` | reads only "Lead read the diff" lines (P-823) with the PR-author exclusion, never "Reviewer:" lines | **not changed** (kept on purpose) | `check-after-read-owed.sh` unchanged |
+| 9 | `product/tools/after-read-owed.sh` | reads only "Lead read the diff" lines (P-823) with the PR-author exclusion, never "Reviewer:" lines | **not changed** (kept on purpose) | — (no change, no new test) |
 | — | reports, not gates: `sle-watch.py` (R latency), `cockpit-data.py` (reviewer_ok), `review-rounds.py` (round count) | grep for the Approve pattern | not changed in part 1: they may show a staged-path PR as "no reviewer Approve" until part 2 | — |
 
 Also: `qa-pr-trigger.yml` runs `check-ready-opener.sh` when `reviewer-gate.py` changes; `ci.yml`'s tools list runs `check-reviewer-gate.sh`.
