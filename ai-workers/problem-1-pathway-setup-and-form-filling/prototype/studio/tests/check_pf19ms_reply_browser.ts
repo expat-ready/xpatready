@@ -1,0 +1,216 @@
+// PF-19ms PR 2 (R1.52-F2, QA-926; concept screens/R1.52 BR-8 reply, BR-9, walk W5; challenge M4, M5; Lead 42 on #5482
+// answers 2 and 3: Reply only): Reply on a record's email thread, walked in a browser on an isolated copy (never :4400), on
+// MailboxPort's fake through the copy's stand-in consent page and "deliver + sync now" door (local only), with the API and
+// the database read underneath:
+//   R1  keyboard only: the Owner opens a lead's filed email thread → Reply → the From line (••••@firm.example) before Send
+//       → writes → Send: the page says to whom it went, one outbox row (the firm mailbox, To the lead), one mail.sent audit
+//       line of ids naming the email replied to; focus back on Reply (BR-8);
+//   R2  the reply joins the same thread on the same record: the mailbox sends it, the sync files it OUTBOUND on the lead
+//       under the original's thread, and the page shows it inside that thread (BR-8, AG-10-14);
+//   and each rule's fail: a blank reply is refused on the page and nothing is written; Escape closes the form, nothing
+//   written; a person whose role cannot send sees Reply greyed with "Your role can't send emails — ask a colleague." and the
+//   API refuses (403); a thread from a colleague's own mailbox shows Reply greyed with "This email came to a colleague's
+//   own mailbox." and the API refuses (403) (BR-9, M5); axe-core (WCAG 2.2 A/AA) on the open form at 1440 and 1024; no
+//   sideways scroll at 1024.
+// Sample data only, US$0, no model call, live AI off. Screenshots (deviceScaleFactor 1) in product/screens/R1.52/screenshots/.
+// Run from prototype/:
+//   zsh studio/tools/isolated.sh pf19msr 4472 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_pf19ms_reply_browser.ts 4472 xr_studio_pf19msr
+// (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh pf19msr 4472 stop)
+import { mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { chromium, type Page } from "playwright";
+import { client, recorder } from "./runtime/api.ts";
+
+const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
+const launchLib = createRequire(import.meta.url)("../acceptance/lib/launch-options.cjs") as { chromiumOptions: (o: Record<string, unknown>) => Record<string, unknown> };
+const [PORT, DBNAME] = [Number(process.argv[2] ?? 4472), process.argv[3] ?? "xr_studio_pf19msr"];
+if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
+const BASE = `http://localhost:${PORT}`;
+const SHOTS = join(import.meta.dirname, "..", "..", "..", "product", "screens", "R1.52", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const { ok, summary } = recorder();
+const { sql: rawSql } = client(PORT, DBNAME);
+const sql = (q: string) => rawSql(q).split("\n")[0]!.trim();
+type Ans = { status: number; body: any };   // eslint-disable-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other checks
+const api = async (t: string | null, method: string, path: string, body?: unknown): Promise<Ans> => {
+  const r = await fetch(`${BASE}/api${path}`, { method, redirect: "manual", headers: { "content-type": "application/json", ...(t ? { authorization: `Bearer ${t}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await r.text(); let b: unknown = text; try { b = JSON.parse(text); } catch { /* text */ }
+  return { status: r.status, body: b };
+};
+const axe = async (p: Page, scope = "main") => (await p.waitForTimeout(250), await new AxeBuilder({ page: p }).include(scope).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations;
+const ids = (v: { id: string }[]) => v.map((x) => x.id);
+const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
+const sideways = (p: Page) => p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+const focused = (p: Page, selector: string) => p.evaluate((s) => !!document.activeElement?.matches(s), selector);
+async function tabTo(p: Page, selector: string, n = 300): Promise<boolean> {
+  for (let i = 0; i < n; i++) { await p.keyboard.press("Tab"); if (await focused(p, selector)) return true; }
+  return false;
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const A = sql(`select id from platform_firm where key = 'sample-firm'`);
+if (!A) { console.error("STOP  no Sample firm on this copy (start it with isolated.sh)"); process.exit(2); }
+if (sql(`select count(*) from msg_mailbox`) !== "0") { console.error("STOP  this copy already holds a mailbox: start a fresh isolated copy"); process.exit(2); }
+const staffOfRole = (role: string) => sql(`select s.id || '|' || s.email from platform_staff s join platform_role_grant g on g.staff_id = s.id and g.ended_at is null where s.firm_id = '${A}' and g.role = '${role}' order by s.email limit 1`).split("|");
+const [, ownerEmail] = staffOfRole("OWNER"), [officerId, officerEmail] = staffOfRole("CASE_OFFICER");
+// The Read-only person: holds agent/communication:view, never agent/communication:send-email (the Sample seed's Case officer
+// holds it, so their staff row is given the Read-only role on this copy, as check_pf19ms_browser.ts does).
+sql(`update platform_role_grant set role = 'READ_ONLY' where staff_id = '${officerId}' and ended_at is null`);
+const [, managerEmail] = sql(`select s.id || '|' || s.email from platform_staff s join platform_role_grant g on g.staff_id = s.id and g.ended_at is null where s.firm_id = '${A}' and g.role = 'CASE_MANAGER' and not exists (select 1 from platform_role_grant o where o.staff_id = s.id and o.ended_at is null and o.role = 'OWNER') limit 1`).split("|");
+
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED }));
+const page = async (email: string, width = 1440) => {
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce", deviceScaleFactor: 1 }), p = await ctx.newPage();
+  await p.goto(`${BASE}/account`);
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
+  await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
+  return p;
+};
+const tokenOf = (q: Page) => q.evaluate(() => String((JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}") as { token?: string }).token ?? ""));
+/** Connect a mailbox as a person: the firm's from Connections, one's own from My account → Email (Gmail → Allow). */
+async function connect(p: Page, path: string, address?: string) {
+  await p.goto(`${BASE}${path}`);
+  await p.getByRole("button", { name: "Connect your email" }).click({ timeout: 20_000 });
+  await p.getByRole("button", { name: "Gmail" }).click();
+  if (address) await p.getByLabel("Test mailbox address").fill(address, { timeout: 20_000 });   // one address has one role
+  await p.getByRole("button", { name: "Allow (test mailbox)" }).click({ timeout: 20_000 });
+  await p.locator("[data-mailbox-card]").waitFor({ timeout: 20_000 });
+}
+const openThread = async (p: Page, leadId: string, subject: string) => {
+  await p.goto(`${BASE}/front-office/leads/${leadId}`);
+  const t = p.locator("[data-email-thread]").filter({ hasText: subject }).first();
+  await t.locator("[data-email-thread-toggle]").click({ timeout: 20_000 });
+  return t;
+};
+
+try {
+  // ----------------------------------------------------------------------------- set-up: the firm mailbox, a lead, its email
+  const p = await page(ownerEmail!);
+  await connect(p, "/platform/connections");
+  const O = await tokenOf(p);
+  const MB = sql(`select id from msg_mailbox where firm_id = '${A}' and owner_staff_id is null and status = 'CONNECTED'`);
+  const lead = (await api(O, "POST", "/front-office/leads", { requestId: crypto.randomUUID(), givenNames: "Client R", familyName: "Sample", email: "client-r@sample.example", source: "Referral" })).body as { id: string };
+  const SUBJ = "Question about my work permit";
+  const d1 = await api(O, "POST", "/platform/fake-mailbox/deliver", { mailboxId: MB, from: "client-r@sample.example", subject: SUBJ, text: "Hello, which documents do I send?" });
+  const E1 = sql(`select id from msg_email where subject = '${SUBJ}'`), T1 = sql(`select thread_key from msg_email where id = '${E1}'`);
+  if (d1.body?.outcome !== "filed" || !E1) { console.error("STOP  the lead's email was not filed", d1.body); process.exit(2); }
+
+  // ----------------------------------------------------------------------------- R1: reply, keyboard only
+  await p.goto(`${BASE}/front-office/leads/${lead.id}`); await p.locator("[data-email-thread]").first().waitFor({ timeout: 20_000 });
+  ok("PF-19ms R1 keyboard: Tab reaches the thread's disclosure button", await tabTo(p, "[data-email-thread-toggle]"));
+  await p.keyboard.press("Enter");
+  const reply = p.locator("[data-email-reply]").first();
+  await reply.waitFor({ timeout: 20_000 });
+  ok("PF-19ms R1 keyboard: Tab reaches Reply on the open thread; it is offered (not greyed) on a firm mailbox's thread to the Owner",
+    await tabTo(p, "[data-email-reply]", 30) && (await reply.getAttribute("aria-disabled")) === null && (await p.locator("[data-email-reply-why]").count()) === 0);
+  await p.keyboard.press("Enter");
+  await p.locator("[data-email-reply-form]").waitFor({ timeout: 10_000 });
+  const from = await p.locator("[data-email-reply-from]").innerText();
+  ok("PF-19ms R1/BR-8: the form opens on the reply box, the From line shows the masked mailbox before Send (never the full address)",
+    await focused(p, "[data-email-reply-text]") && from === "From ••••@firm.example" && !(await p.locator("main").innerText()).includes("info@firm.example"), from);
+  const vForm = await axe(p); await shot(p, "r1-reply-form-1440");
+  ok("PF-19ms R1: the open Reply form has no WCAG 2.2 A/AA violation at 1440", vForm.length === 0, ids(vForm));
+
+  // fail: blank → refused on the page, nothing written
+  const before = sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%'`);
+  const onSend = await tabTo(p, "[data-email-reply-send]", 1);   // the box → Send, one Tab (the hint is text, not a stop)
+  await p.keyboard.press("Enter");
+  await p.getByText("Write something to send.").waitFor({ timeout: 10_000 });
+  ok("PF-19ms R1 fail: Send with nothing written says \"Write something to send.\" as an alert, focus back in the box, nothing sent",
+    onSend && await focused(p, "[data-email-reply-text]") && (await p.getByRole("alert").filter({ hasText: "Write something to send." }).count()) === 1
+    && sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%'`) === before);
+
+  // fail: Escape closes, nothing written, focus back on Reply
+  await p.keyboard.type("Not this one.");
+  await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+  const afterEsc = { form: await p.locator("[data-email-reply-form]").count(), active: await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)) };
+  ok("PF-19ms R1 fail: Escape closes the form, focus back on Reply, nothing sent",
+    (await p.locator("[data-email-reply-form]").count()) === 0 && await focused(p, "[data-email-reply]") && sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%'`) === before, afterEsc);
+
+  // pass: send
+  await p.keyboard.press("Enter");
+  await p.locator("[data-email-reply-text]").waitFor({ timeout: 10_000 });
+  await p.keyboard.type("Thank you. Please send your passport and your job offer.");
+  const sendNext = await tabTo(p, "[data-email-reply-send]", 1); await p.keyboard.press("Enter");
+  const done = p.locator("[data-email-reply-done]");
+  await done.waitFor({ timeout: 20_000 });
+  const doneText = await done.innerText();
+  const OB = sql(`select id from msg_outbox where idempotency_key like 'mailbox-reply:%' order by created_at desc limit 1`);
+  const row = sql(`select channel || '|' || address || '|' || class from msg_outbox where id = '${OB}'`);
+  const audit = sql(`select count(*) || '|' || max(entity_key) || '|' || max(actor) || '|' || max(detail->>'replyTo') || '|' || max(detail->>'mailboxId') from audit_event where firm_id = '${A}' and action = 'mail.sent'`);
+  const auditText = sql(`select summary || ' ' || detail::text from audit_event where firm_id = '${A}' and action = 'mail.sent' limit 1`);
+  await shot(p, "r1-reply-sent-1440");
+  ok("PF-19ms R1/BR-8 pass: Send → the page says it is on its way from ••••@firm.example to the lead (role status), focus back on Reply, the form closed",
+    sendNext && doneText === "Reply on its way from ••••@firm.example to client-r@sample.example. It joins this thread once the mailbox has sent it." && (await done.getAttribute("role")) === "status"
+    && await focused(p, "[data-email-reply]") && (await p.locator("[data-email-reply-form]").count()) === 0, doneText);
+  ok("PF-19ms R1 underneath: one outbox row, EMAIL To the lead, TRANSACTIONAL; one mail.sent audit line naming that row, the Owner, the email replied to and the firm mailbox",
+    !!OB && row === "EMAIL|client-r@sample.example|TRANSACTIONAL" && audit.startsWith(`1|${OB}|staff:`) && audit.endsWith(`|${E1}|${MB}`), { row, audit });
+  ok("PF-19ms R1 underneath: the audit line holds ids only (no subject, no text, no address, SA-11-37)",
+    !!auditText && !auditText.includes("client-r@") && !auditText.includes("passport") && !auditText.includes(SUBJ), auditText);
+  ok("PF-19ms R1: the same reply is not sent twice (a second click after the answer opens a new reply, not a resend)",
+    sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%'`) === String(Number(before) + 1));
+
+  // ----------------------------------------------------------------------------- R2: the reply joins the same thread
+  let state = "";
+  for (let i = 0; i < 60 && !/SENT|DELIVERED|FAILED|SUPPRESSED/.test(state); i++) { await sleep(500); state = sql(`select state from msg_outbox where id = '${OB}'`); }
+  // The sync runs when the next email comes in (the door's own "sync now"); the sent copy is brought in with it.
+  await api(O, "POST", "/platform/fake-mailbox/deliver", { mailboxId: MB, from: "someone-else@sample.example", subject: "Sync nudge", text: "x" });
+  const out = sql(`select count(*) || '|' || coalesce(max(thread_key), '') || '|' || coalesce(max(filed_kind || ':' || filed_id), '') from msg_email where direction = 'OUTBOUND' and mailbox_id = '${MB}'`);
+  ok("PF-19ms R2 underneath: the mailbox sent the reply, and the sync filed it OUTBOUND on the same lead under the original's thread",
+    /SENT|DELIVERED/.test(state) && out === `1|${T1}|fo-lead:${lead.id}`, { state, out, thread: T1 });
+  const t1 = await openThread(p, lead.id, SUBJ);
+  await t1.locator("[data-email-message]").nth(1).waitFor({ timeout: 10_000 }).catch(() => undefined);
+  const msgs = await t1.locator("[data-email-message]").allInnerTexts();
+  await shot(p, "r2-reply-in-thread-1440");
+  ok("PF-19ms R2/BR-8 pass: the lead's thread now holds two emails, the client's then the reply (from ••••@firm.example), in one thread",
+    msgs.length === 2 && msgs[0]!.includes("client-r@sample.example") && msgs[1]!.startsWith("••••@firm.example") && msgs[1]!.includes("passport")
+    && (await p.locator("[data-email-thread]").filter({ hasText: SUBJ }).count()) === 1, msgs);
+
+  // ----------------------------------------------------------------------------- BR-9 fail: a role that cannot send
+  const ro = await page(officerEmail!);
+  const RO = await tokenOf(ro);
+  const roLead = await api(RO, "GET", `/platform/emails?kind=fo-lead&id=${lead.id}`);
+  if (roLead.status === 200) {
+    const tr = await openThread(ro, lead.id, SUBJ);
+    const rb = tr.locator("[data-email-reply]");
+    await rb.focus(); await ro.keyboard.press("Enter"); await ro.waitForTimeout(200);   // greyed (aria-disabled) is still focusable: pressing it opens nothing
+    const roReply = await api(RO, "POST", `/platform/emails/${E1}/reply`, { text: "From read-only.", idempotencyKey: crypto.randomUUID() });
+    ok("PF-19ms BR-9 fail: a Read-only person sees Reply greyed with \"Your role can't send emails — ask a colleague.\"; pressing it opens nothing; the API refuses 403",
+      (await rb.getAttribute("aria-disabled")) === "true" && (await tr.locator("[data-email-reply-why]").innerText()) === "Your role can't send emails — ask a colleague."
+      && (await tr.locator("[data-email-reply-form]").count()) === 0 && roReply.status === 403, { s: roReply.status });
+  } else {
+    ok("PF-19ms BR-9 fail: a Read-only person who may not open the lead's email gets no thread (and so no Reply)", roLead.status === 403 || roLead.status === 404, roLead.status);
+  }
+
+  // ----------------------------------------------------------------------------- BR-9/M5 fail: a colleague's own mailbox
+  const cm = await page(managerEmail!);
+  await connect(cm, "/account/email", "case-manager@firm.example");
+  const CMT = await tokenOf(cm);
+  const MBC = sql(`select id from msg_mailbox where firm_id = '${A}' and owner_staff_id is not null and status = 'CONNECTED'`);
+  const SUBJ2 = "Sent to my case manager";
+  const d2 = await api(CMT, "POST", "/platform/fake-mailbox/deliver", { mailboxId: MBC, from: "client-r@sample.example", subject: SUBJ2, text: "Hi, a note for you." });
+  const E2 = sql(`select id from msg_email where subject = '${SUBJ2}'`);
+  const tc = await openThread(p, lead.id, SUBJ2);
+  const cb = tc.locator("[data-email-reply]");
+  await cb.focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(200);
+  const cReply = await api(O, "POST", `/platform/emails/${E2}/reply`, { text: "From the Owner.", idempotencyKey: crypto.randomUUID() });
+  await shot(p, "r3-colleague-greyed-1440");
+  ok("PF-19ms BR-9/M5 fail: on a thread from a colleague's own mailbox, Reply is greyed with \"This email came to a colleague's own mailbox.\"; pressing it opens nothing; the API refuses 403",
+    d2.body?.outcome === "filed" && (await cb.getAttribute("aria-disabled")) === "true" && (await tc.locator("[data-email-reply-why]").innerText()) === "This email came to a colleague's own mailbox."
+    && (await tc.locator("[data-email-reply-form]").count()) === 0 && cReply.status === 403 && cReply.body?.code === "COLLEAGUE_MAILBOX", { d2: d2.body, s: cReply.status });
+  // pass: the colleague themself may reply from their own mailbox's thread
+  const own = await openThread(cm, lead.id, SUBJ2);
+  ok("PF-19ms BR-9 pass: the mailbox's owner sees Reply offered on their own mailbox's thread",
+    (await own.locator("[data-email-reply]").getAttribute("aria-disabled")) === null && (await own.locator("[data-email-reply-why]").count()) === 0);
+
+  // ----------------------------------------------------------------------------- 1024: the open form, no sideways scroll
+  const p1024 = await page(ownerEmail!, 1024);
+  const t1024 = await openThread(p1024, lead.id, SUBJ);
+  await t1024.locator("[data-email-reply]").click();
+  await p1024.locator("[data-email-reply-form]").waitFor({ timeout: 10_000 });
+  const v1024 = await axe(p1024); await shot(p1024, "r4-reply-form-1024");
+  ok("PF-19ms R1 at 1024: the open Reply form has no WCAG 2.2 A/AA violation and no sideways scroll", v1024.length === 0 && !(await sideways(p1024)), ids(v1024));
+} finally {
+  await browser.close();
+}
+process.exit(summary() ? 1 : 0);

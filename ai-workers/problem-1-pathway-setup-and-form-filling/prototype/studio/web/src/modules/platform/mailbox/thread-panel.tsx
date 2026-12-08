@@ -4,17 +4,78 @@
 // threads, newest first, only to a person with agent/communication:view who may open the record; this section draws them:
 // each thread collapsed to its subject, last message and count, a disclosure button (aria-expanded) that opens its
 // messages oldest first (from, to, time, text, "via ••••@…"). A person who may not read emails sees nothing here.
-// Reply is PR 2 (PF-19mi part 2's send).
+// PR 2 (R1.52-F2, QA-926; concept BR-8, BR-9; challenge M4, M5; Lead 42 on #5482 answers 2 and 3): Reply on an open
+// thread, through PF-19mi part 2's POST /api/platform/emails/:id/reply, answering the thread's newest message. The From
+// line ("From ••••@firm.example", the mailbox the thread came through, AG-10-62 rule 3) shows before Send; the server picks
+// the To and Cc and answers them, and those are shown once it has. A colleague's own mailbox's thread, and a firm
+// mailbox's without agent/communication:send-email, show Reply greyed with the reason (BR-9); the server refuses them too.
+// One idempotency key per reply written, so a second click or a retry after a lost answer sends once. The sent copy joins
+// the thread when the mailbox sync brings it back (MailboxPort.send keeps the provider's thread); the thread is read again
+// at once. No Forward (Lead 42, answer 3: a follow-up row); no Move or Un-file here (R1.52-F3).
 import * as React from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FoldArrow } from "@/components/fold-out";
-import { Button, Notice, Pill } from "@/components/ui/controls";
+import { Button, Field, Notice, Pill, Textarea } from "@/components/ui/controls";
 import { staffApi, StaffApiError, useMe, useStaffToken } from "@/modules/platform/session";
-import { KEY, RecordEmail, WORDS, type EmailThread } from "./contract";
+import { KEY, RecordEmail, ReplyAnswer, WORDS, type EmailThread } from "./contract";
 
 const when = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-function Thread({ t }: { t: EmailThread }) {
+/** Why Reply is greyed on this thread, or null when the person may reply (BR-9; the server decides again on Send). */
+const replyBlocked = (t: EmailThread, maySend: boolean): string | null =>
+  t.mailbox === "COLLEAGUE" ? WORDS.colleagueMailbox : t.mailbox === "FIRM" && !maySend ? WORDS.cannotSend : null;
+
+function ReplyBox({ t, queryKey, maySend }: { t: EmailThread; queryKey: unknown[]; maySend: boolean }) {
+  const qc = useQueryClient();
+  const [writing, setWriting] = React.useState(false), [text, setText] = React.useState(""), [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null), [done, setDone] = React.useState<{ tone: "ok" | "warn"; text: string } | null>(null);
+  const key = React.useRef(""), replyButton = React.useRef<HTMLButtonElement>(null), box = React.useRef<HTMLTextAreaElement>(null);
+  const blocked = replyBlocked(t, maySend), why = `email-reply-why-${t.key}`, last = t.messages.at(-1)!;
+  React.useEffect(() => { if (writing) box.current?.focus(); }, [writing]);
+  const start = () => { key.current = crypto.randomUUID(); setText(""); setError(null); setDone(null); setWriting(true); };
+  const stop = () => { setWriting(false); setError(null); requestAnimationFrame(() => replyButton.current?.focus()); };
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (!text.trim()) { setError(WORDS.replyEmpty); box.current?.focus(); return; }
+    setBusy(true); setError(null);
+    try {
+      const a = ReplyAnswer.parse(await staffApi(`/platform/emails/${encodeURIComponent(last.id)}/reply`, { method: "POST", json: { text, idempotencyKey: key.current } }));
+      setDone(a.state === "SUPPRESSED" ? { tone: "warn", text: WORDS.replyStopped } : { tone: "ok", text: WORDS.replyQueued(t.via, a.to, a.cc) });
+      setWriting(false); setText("");
+      requestAnimationFrame(() => replyButton.current?.focus());
+      await qc.invalidateQueries({ queryKey });
+    } catch (err) {
+      setError(err instanceof StaffApiError ? err.message : "Could not send. Please try again.");
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="flex flex-col gap-2 border-t border-border px-4 py-3" data-email-reply-area>
+      {done ? <p role="status" className={done.tone === "ok" ? "text-sm text-text" : "text-sm text-text-danger"} data-email-reply-done={done.tone}>{done.text}</p> : null}
+      {writing ? (
+        <form onSubmit={(e) => void send(e)} className="flex flex-col gap-2" aria-label={`${WORDS.reply}: ${t.subject ?? "(no subject)"}`} data-email-reply-form>
+          <p className="text-xs text-text-muted" data-email-reply-from>{WORDS.replyFrom(t.via)}</p>
+          <Field label={WORDS.replyLabel} hint={error ? undefined : WORDS.replyHint} error={error}>
+            <Textarea ref={box} value={text} rows={5} maxLength={100_000} onChange={(e) => { setText(e.target.value); if (error) setError(null); }}
+              onKeyDown={(e) => { if (e.key === "Escape" && !busy) { e.preventDefault(); stop(); } }} data-email-reply-text />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" busy={busy} disabled={busy} data-email-reply-send>{WORDS.send}</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={stop} data-email-reply-cancel>{WORDS.keep}</Button>
+          </div>
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button ref={replyButton} type="button" variant="outline" aria-disabled={blocked ? true : undefined} aria-describedby={blocked ? why : undefined}
+            onClick={() => { if (!blocked) start(); }} data-email-reply>{WORDS.reply}</Button>
+          {blocked ? <span id={why} className="text-xs text-text-muted" data-email-reply-why>{blocked}</span> : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Thread({ t, queryKey, maySend }: { t: EmailThread; queryKey: unknown[]; maySend: boolean }) {
   const [open, setOpen] = React.useState(false);
   const last = t.messages.at(-1)!, id = `email-thread-${t.key}`;
   return (
@@ -28,7 +89,8 @@ function Thread({ t }: { t: EmailThread }) {
         <span className="text-xs text-text-muted [overflow-wrap:anywhere]">{last.direction === "OUTBOUND" ? "Sent" : `From ${last.from}`} · {when(t.lastAt)} · {WORDS.via(t.via)}</span>
       </button>
       {open ? (
-        <ol id={id} className="flex flex-col gap-3 border-t border-border px-4 py-3">
+        <div id={id}>
+        <ol className="flex flex-col gap-3 border-t border-border px-4 py-3" aria-label="Emails in this thread">
           {t.messages.map((m) => (
             <li key={m.id} className="flex flex-col gap-1" data-email-message={m.id}>
               <p className="text-xs text-text-muted [overflow-wrap:anywhere]"><span className="font-medium text-text">{m.from}</span> to {m.to.join(", ") || "(no one)"}{m.cc.length ? `, copy ${m.cc.join(", ")}` : ""} · {when(m.sentAt)}</p>
@@ -36,6 +98,8 @@ function Thread({ t }: { t: EmailThread }) {
             </li>
           ))}
         </ol>
+        <ReplyBox t={t} queryKey={queryKey} maySend={maySend} />
+        </div>
       ) : null}
     </li>
   );
@@ -44,8 +108,9 @@ function Thread({ t }: { t: EmailThread }) {
 /** The record's Email section; `kind` is the record kind msg_email files to (`fo-prospect`, `fo-lead`). */
 export function EmailSection({ kind, id }: { kind: string; id: string }) {
   const token = useStaffToken(), me = useMe();
-  const may = !!me.data?.keys.includes(KEY.view);
-  const q = useQuery({ queryKey: ["pf", "emails", kind, id, token], enabled: !!token && may, retry: false,
+  const may = !!me.data?.keys.includes(KEY.view), maySend = !!me.data?.keys.includes(KEY.sendEmail);
+  const queryKey = ["pf", "emails", kind, id, token];
+  const q = useQuery({ queryKey, enabled: !!token && may, retry: false,
     queryFn: async () => RecordEmail.parse(await staffApi(`/platform/emails?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`)) });
   if (!may) return null;
   return (
@@ -57,7 +122,7 @@ export function EmailSection({ kind, id }: { kind: string; id: string }) {
         : (
           <>
             {q.data.shown < q.data.total ? <p className="text-xs text-text-muted">{WORDS.shownOf(q.data.shown, q.data.total)}</p> : null}
-            <ul className="flex flex-col gap-2" aria-label="Email threads">{q.data.threads.map((t) => <Thread key={t.key} t={t} />)}</ul>
+            <ul className="flex flex-col gap-2" aria-label="Email threads">{q.data.threads.map((t) => <Thread key={t.messages[0]?.id ?? t.key} t={t} queryKey={queryKey} maySend={maySend} />)}</ul>
           </>
         )}
     </section>
