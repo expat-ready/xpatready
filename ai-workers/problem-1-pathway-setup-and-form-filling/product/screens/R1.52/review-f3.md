@@ -100,3 +100,65 @@ Error recovery goes from ½ to 1 (Nit 1 fixed; stale Move and Un-file both say s
 **Verdict: Approve** (no open Important)
 
 Reviewer: Approve b7dda58893d6c33ccf5d483b5178bb804600ff2d
+
+## Fresh reviewer (whole head)
+
+0 Important, 1 Nit, 3 Pre-existing
+
+* Reviewed: commit d3786350ba, the whole head, `git diff origin/main...d3786350ba` (refile.tsx, thread-panel.tsx, check_r152f3_refile_browser.ts; records read for claims, REVIEW.md §2). A fresh reviewer context with no earlier round on this PR (REVIEW.md §6). Not a fix PR. Not risky: no money, permissions, schema, migration or CI change; the routes in `api/src/platform/messages/mailbox/sync/unmatched.ts` are unchanged (PF-19mi part 3, the email-filing routes, runtime's).
+* Every file in the diff belongs to the row (judgement rule 12). No other §9 rule is touched.
+
+### Done when, checked
+| Line | Evidence | Held |
+|---|---|---|
+| Move and Un-file work from the screen and are audited | My run on isolated copy r152fr :4446 (AI_LIVE=off, PLATFORM_IDENTITY=local, US$0): `npx tsx studio/tests/check_r152f3_refile_browser.ts 4446 xr_studio_r152fr` **exit 0, 19/19**. M1, M3: filed `fo-prospect:<id>:STAFF`, one `mail.refiled` move line with a `staff:` actor; U2: OPEN in Unmatched, one unfile line. Copy stopped after. | Yes |
+| A browser check passes | Same run: axe WCAG 2.2 A/AA 0 on the section, the panel and the confirmation; 400 px no sideways scroll; Read-only sees no controls and gets 403. | Yes |
+| Tests fail without the change | Read: M5 needs the refresh after a 409 (`listReads >= 2`), M6 needs RECORD_NOT_FOUND kept apart from `stale`, U3 and M2 need the re-read, M3 needs the CORPORATE query, M4 needs the 20-line. Each guarded branch now has a step. | Yes |
+
+### My walk at 1440 px (scratch Playwright on the same copy, deleted after)
+* Keyboard only: Enter on the thread toggle, Enter on Move…; the focus is in the search box; type "client f", Tab lands on the radio, Space, Enter. Filed to the prospect, toast "Moved to Client F Sample (P-00001).", focus on the Emails h2, one more move line.
+* **Break N1 race, reproduced**: a colleague's move (to lead Bulk 01, 200) made inside the route handler, after the screen's re-read and before its POST: the screen's POST answers 200 and the email goes on from Bulk 01 to the prospect, with the success toast; `mail.refiled` gains 2 lines (`move,move,move` in all). So break N1 is real.
+* SAME_RECORD race: the colleague moves the email to the very record I chose. The panel shows "This email is already filed to that record." and, after Esc, the email is still listed on this record (Nit 6).
+* Console: only the browser's own "Failed to load resource: 409" line from that deliberate conflict; no page error.
+
+### On break round 2 N1: Pre-existing, rightly
+The race sits in the routes' contract: `MoveBody` (`unmatched.ts:45`) and the unfile route carry no "expected from" record, and `move`/`unfile` check only against their own read (`unmatched.ts:163-171`, `:183-188`). The screen cannot send what the API does not take, and the routes are runtime's and unchanged here (the row says so). The change does not make the route more racy than it was for any API caller; its re-read narrows the window to one request. STANDARDS §4 [M] (optimistic concurrency, stale save → 409) is therefore not met end to end on this screen, but the fix belongs to the API's next row, not this PR. I accept the builder's LR-133 reason (the risky-PR resolution rule, applied here by choice). Condition: the runtime follow-up (an optional `from` on MoveBody and on the unfile body, 409 CHANGED; this screen then sends it) must be logged as a row by the Lead; it is listed under Questions.
+
+### Findings
+6. **Nit: stale list after a SAME_RECORD conflict (stale list after conflict).** `web/src/modules/platform/mailbox/refile.tsx:53`. `stale()` leaves out 409 SAME_RECORD, but that answer can only come when the email left this record meanwhile (this record is never offered, `:89`), so the list is not refreshed and the email stays listed here. Fix: treat SAME_RECORD as stale too (refresh, the `gone` words); the server's own words may stay.
+7. **Pre-existing: no "expected from" on the refile routes (lost update race).** `api/src/platform/messages/mailbox/sync/unmatched.ts:45`, `:159-188`. Break r2 N1 and round-1 Pre-existing 3 (same cause; not a new entry, counted here once for this context). Fix: runtime row as above.
+8. **Pre-existing: picker capped at 500 rows, searched in the browser.** Round-1 Pre-existing 4 (`leads.ts:61`, `prospects.ts:226`); still open, not repeated.
+9. **Pre-existing: re-read guard skipped above 500 emails.** `refile.tsx:64` (`|| r.shown < r.total`) with `threads.ts:24` `MAX_MESSAGES = 500` (break m2). Closes with item 7's `from`.
+
+Break r2 N4 (moving a thread's first message collapses the rest of that thread, `thread-panel.tsx:66`) and N7 (60 s list cache) were left as Minor by the builder; I agree they block nothing and do not raise them again.
+
+### Screen-review notes (short)
+* Concept fit (R1.52, SA-11-39 rules 1 and 3): met; the current record is never offered; one audit line per action.
+* Code: the server authorises; the client only hides (`mayRefile`). No per-row requests (three lists, once, while searching). Busy guards on both overlays; focus returns to the opener on Cancel and to the h2 when the email has left (WCAG 2.4.3). The 409 and 404 branches are split correctly (`:53`, `:105-107`).
+* BIC scorecard (EXPERIENCE.md §6): N/A, a staff-side record section.
+
+### Journey score (fresh reviewer; the one score for this check)
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | Check M1, M3, U2; my keyboard Move |
+| Next step obvious | 1 | Buttons on each open message; "Type to find…" |
+| Plain words | 1 | REFILE_WORDS; the toast names the record |
+| Feedback and state | 1 | Searching…, busy buttons, toasts, the 20-match line announced |
+| Correct data | 1 | One audit line per action, STAFF, OPEN Unmatched (race: item 7, Pre-existing) |
+| Error recovery | ½ | Stale, 409, 404 handled; SAME_RECORD leaves the list stale (Nit 6) |
+| Accessibility and screen sizes | 1 | axe 0 on three states; keyboard path at 1440; 400 px |
+| Speed | 1 | No wait over 1 s seen (JOURNEY_STRICT not run) |
+| Visual quality | 1 | Team Panel and Dialog; my 1440 px screenshot |
+| Trust and sources | 1 | No AI; origin shown ("via ••••@…") |
+| **Total** | **9.5 / 10** | Pass |
+
+### Questions (left-out work, P-582)
+* Tech lead: log the runtime row for item 7 (and item 9 with it). Log the server-side record search (item 8).
+* qa: walk step P13b (`tests/qa/check_qa_r152_walk.ts:149`) must open the thread first (round 1, still open).
+
+### Could not check
+A real screen reader; an intended user's own walk (D17, D20 stay with the founder); 1024 px and 200 % zoom were walked by round 1 and the breaker, not again by me.
+
+**Verdict: Approve** (no open Important)
+
+Fresh reviewer: Approve d3786350ba5f7f98a591750916e26b00f4f56db9

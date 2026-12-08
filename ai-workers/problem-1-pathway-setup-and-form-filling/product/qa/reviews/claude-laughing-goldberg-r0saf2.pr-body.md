@@ -54,7 +54,10 @@ US$0: no model call, live AI off. Context: about 30% of this lane's window.
   - Break N1, Major (a colleague's move that lands between the screen's re-read and its POST is moved again): **resolved as Pre-existing, not fixed here** (LR-133 reason): the routes take no "expected from" record and move the email from wherever it is (`api/src/platform/messages/mailbox/sync/unmatched.ts:159-186`, PF-19mi part 3, #5692, runtime's). The screen cannot close a race the API leaves open; review round 1 filed the same gap as Pre-existing 3. A runtime follow-up is asked for below.
   - N2 (a 409 shows the server's "Reload and try again" though the list is fresh), N3 (ł, ø, ß, full-width letters, curly apostrophes in search), N5 (a vanished chosen record taken for the email having left; now the server's words, the lists read again, check M6) and N6 (the 20-match line is announced): fixed at the head.
   - N4 (moving a thread's first message collapses the rest of that thread) and N7 (a record made after the lists loaded shows after up to 60 s, the cache Unmatched's Link already uses): left, Minor.
-- Round 3: a fresh reviewer on the whole head (REVIEW.md §6).
+- Round 3, a fresh reviewer on the whole head d3786350ba (REVIEW.md §6): **Approve**, 0 Important, 1 Nit, 3 Pre-existing; check 19/19, exit 0; journey 9.5/10. It agrees N1 is Pre-existing (the API's contract), on condition that the Lead logs the runtime row asked for below.
+  - Nit 6 (a 409 SAME_RECORD, possible only after the email left this record, does not refresh the list): left. It is a Nit, and a code change would reopen review.
+  - Pre-existing 7 to 9 are the same as N1, m8 and m2 (see Questions).
+  - This commit adds only records (this body and the review file); the reviewer's Approve names the head that holds them.
 
 ## Questions
 - Question for qa (and the tech lead): the walk's P13b (`tests/qa/check_qa_r152_walk.ts:149`) looks for a Move/Un-file button on the lead page without opening a thread. The controls are on each message, inside an opened thread (a thread can hold emails a person moves one by one). Recommendation: P13b opens the lead's thread first (`[data-email-thread-toggle]`), then looks for `[data-email-move]`/`[data-email-unfile]`.
