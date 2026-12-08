@@ -85,6 +85,7 @@ and `MODULE.rows/DEMO-LINK.md`; none render. A page-text browser check proves FD
 2. Home's person in the demo is the Owner, user-R (Recommended), or the case officer user-O (who hosts no bookings today).
 
 ## Lead response
+Lead 60, 8 Dec: M1-M5 folded into concept r2 by the lane; Q1 seed in this PR (new samples/demo-bookings.json + one line in demo.ts), Q2 honest empty lines on all three lists, Q3 the row's order. Approved to build.
 
 ## Agreement
 

@@ -67,6 +67,13 @@ services, labelled Sample; needed for the proof (the row's Done when).
   rely on PL-2's reset (nightly / one command) to refresh; the browser check loads the story itself.
 * **Q3 Order.** Recommended: Needs you · Bookings today · My Tasks (the row's order). Alternative: bookings first (time-bound).
 
+## Lead answers (Lead 60, 8 Dec, in the lane's box) — approved to build (P-223 (4))
+* Q1 yes, in this PR: a NEW seed file `samples/demo-bookings.json` plus one line in `demo.ts`. Not `samples/sample-cases.json`
+  or `firms.json` (IR-2b #5864) nor `demo-front-office.ts` (PL-2 #5873).
+* Q2: all three lists always show; a list with nothing in it shows its honest empty line ("No bookings today"), never made-up
+  items. So My Tasks gets an empty line on Home instead of hiding (amends PF-29f p4's "not drawn when nothing is due").
+* Q3 yes: Needs you / Bookings today / My Tasks.
+
 ## Touch list (Lead 60, 8 Dec)
 Touches only `web/src/modules/platform/home/` (home-page.tsx, a new today-bookings.ts and section), new tests, and, if Q1 is yes,
 a new `api/src/demo-home-today.ts`, its sample file and one line in `demo.ts`. Never App.tsx, frame.tsx, sign-in.tsx or `/`
