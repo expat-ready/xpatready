@@ -16,6 +16,7 @@ import { useToast } from "@/lib/api";
 import { allZones } from "@/modules/front-office/booking-public/time";
 import { staffApi, StaffApiError } from "../session";
 import { Added, fieldErrors, Office, OfficeList, prefill, whereLine, type Province } from "./offices-contract";
+import { askConfirm, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 type Form = { name: string; inCanada: boolean; province: string; country: string; zone: string; zoneTouched: boolean };
 const blank: Form = { name: "", inCanada: true, province: "", country: "", zone: "", zoneTouched: false };
@@ -90,9 +91,9 @@ export function OfficePanel({ open, onOpenChange, office, provinces, returnFocus
   const pre = office ? null : prefill(provinces, f.inCanada, f.province);
   const fromProvince = !f.zoneTouched && !office && f.zone ? `Pre-filled from ${f.province}. Change it if this office keeps another time.` : null;
   return (
-    <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} confirmClose={() => { if (!dirty) return true; if (!window.confirm("Discard your changes to this office?")) return false; if (office) draft.discard(); return true; }}
+    <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} confirmClose={() => dirty ? askConfirm("Discard your changes to this office?").then((yes) => { if (yes && office) draft.discard(); return yes; }) : true}
       title={office ? "Edit office" : "Add an office"} description={office ? "Changes apply when you press Save." : "The office keeps its own time zone. Its hours start as the firm's."}
-      footer={<><Button variant="ghost" onClick={() => { if (office && dirty) { if (!window.confirm("Discard your changes to this office?")) return; draft.discard(); } onOpenChange(false); }} data-office-close>Close</Button><Button type="submit" form="office-form" busy={busy} disabled={!dirty} data-office-save>{office ? "Save" : "Add office"}</Button></>}>
+      footer={<><Button variant="ghost" onClick={() => whenSure(!(office && dirty), "Discard your changes to this office?", () => { if (office && dirty) draft.discard(); onOpenChange(false); })} data-office-close>Close</Button><Button type="submit" form="office-form" busy={busy} disabled={!dirty} data-office-save>{office ? "Save" : "Add office"}</Button></>}>
       <form id="office-form" className="flex flex-col gap-4" onSubmit={(e) => void save(e)} noValidate>
         {conflict ? <ConflictNotice message={conflict.message} onSaved={() => { draft.discard(); setConflict(null); }} onMine={() => { draft.rebase(fromOffice(conflict.latest), conflict.latest.version, WHERE_GROUP); setConflict(null); }}
           rows={[
