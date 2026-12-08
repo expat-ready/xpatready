@@ -157,9 +157,9 @@ try {
 
   // ------------------------------------------------------------------------------------------ SES1 the adapter by setting
   ok("SES1 setting: a local server keeps the local adapter; test with PLATFORM_SES_REGION picks SES; test without a region stays local",
-    emailAdapter({ environment: "local", ses: { region: "ca-central-1" } }, { files, tokens, publicBase: "x" }) === localEmail
-    && emailAdapter({ environment: "test", ses: { region: "ca-central-1" } }, { files, tokens, publicBase: "x" }).provider === SES_PROVIDER
-    && emailAdapter({ environment: "test", ses: { region: null } }, { files, tokens, publicBase: "x" }) === localEmail);
+    emailAdapter({ environment: "local", ses: { region: "ca-central-1", sender: "no-reply@sample.example" } }, { files, tokens, publicBase: "x" }) === localEmail
+    && emailAdapter({ environment: "test", ses: { region: "ca-central-1", sender: "no-reply@sample.example" } }, { files, tokens, publicBase: "x" }).provider === SES_PROVIDER
+    && emailAdapter({ environment: "test", ses: { region: null, sender: "no-reply@sample.example" } }, { files, tokens, publicBase: "x" }) === localEmail);
   const pS = person(), xS = box("ses1"); await give(pS, [["EMAIL", "MARKETING"]]);
   const s1 = await sendNow({ firmId: firmA, person: pS, channel: "EMAIL", class: "MARKETING", address: xS, content: words });
   const raw1 = rawOf(s1.sent), firmRow = await db.platformFirm.findUniqueOrThrow({ where: { id: firmA } });
