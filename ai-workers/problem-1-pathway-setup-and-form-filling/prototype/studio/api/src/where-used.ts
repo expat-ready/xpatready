@@ -231,27 +231,38 @@ export async function itemReleases(db: Client, workspaceId: string, kind: "field
   return rows.map((r) => ({ combinationId: r.combination_id, version: Number(r.version) }));
 }
 
+/** CS-W4 part 3b (R1.3 Walls between firms): the cases are behind the firms' walls and a configuration person has no firm,
+ *  so the configuration screens count them through the database's narrow config_case_counts(): every firm's cases on these
+ *  combinations, counted per current combination, the release of each case's newest pin on it (NULL: no pin yet) and
+ *  open or not. It returns counts only, never a case (migration 20261207223000_shared__csw4_case_walls_4). */
+export async function caseCounts(db: Client, combinationIds: string[]): Promise<{ combinationId: string; releaseId: string | null; open: boolean; cases: number }[]> {
+  if (!combinationIds.length) return [];
+  const rows = await db.$queryRaw<{ combination_id: string; config_release_id: string | null; open: boolean; cases: bigint }[]>`
+    SELECT combination_id, config_release_id, open, cases FROM config_case_counts(${combinationIds}::uuid[])`;
+  return rows.map((r) => ({ combinationId: r.combination_id, releaseId: r.config_release_id, open: r.open, cases: Number(r.cases) }));
+}
+const openCaseCounts = async (db: Client, combinationIds: string[]) => (await caseCounts(db, combinationIds)).filter((r) => r.open);
+/** Cases per combination, from caseCounts: open only (structure's "Used by") or all (the lifecycle's uses and delete guard). */
+export async function casesPerCombination(db: Client, combinationIds: string[], openOnly: boolean): Promise<Map<string, number>> {
+  const m = new Map<string, number>();
+  for (const r of await caseCounts(db, combinationIds)) if (r.open || !openOnly) m.set(r.combinationId, (m.get(r.combinationId) ?? 0) + r.cases);
+  return m;
+}
+
 /** The open cases on these combinations (each stays on the release it started on). */
 export async function openCases(db: Client, combinationIds: string[]): Promise<number> {
-  return combinationIds.length ? db.case.count({ where: { combinationId: { in: combinationIds }, status: "OPEN" } }) : 0;
+  return (await openCaseCounts(db, combinationIds)).reduce((n, r) => n + r.cases, 0);
 }
 
 /** The open cases on these combinations, per pinned release (each case stays on the release it was opened on until a person
- *  moves it, C9.5; every case pins at open, runtime.ts; a moved case counts once, on its newest revision). A case with no pin yet is counted with `release: null`. */
+ *  moves it, C9.5; every case pins at open, runtime.ts; a moved case counts once, on its newest revision). A case with no pin yet is counted with `release: null`.
+ *  C6.17 (BR-9, challenge B1): a case with several stages has pins on several combinations; only the pins of the case's
+ *  current combination say which release it is on (a case counts under its current combination only, as above). */
 export async function openCasesByRelease(db: Client, combinationIds: string[]): Promise<{ combinationId: string; release: number | null; cases: number }[]> {
-  if (!combinationIds.length) return [];
-  const [cases, pins] = await Promise.all([
-    db.case.findMany({ where: { combinationId: { in: combinationIds }, status: "OPEN" }, select: { id: true, combinationId: true } }),
-    // C9.5 (challenge M1): a moved case has several pin revisions; ascending, so the newest one is the one kept per case.
-    db.packWorkPin.findMany({ where: { combinationId: { in: combinationIds } }, select: { caseId: true, configReleaseId: true, combinationId: true }, orderBy: [{ caseId: "asc" }, { revision: "asc" }] }),
-  ]);
-  // C6.17 (BR-9, challenge B1): a case with several stages has pins on several combinations; only the pins of the case's
-  // current combination say which release it is on (a case counts under its current combination only, as above).
-  const current = new Map(cases.map((c) => [c.id, c.combinationId]));
-  pins.splice(0, pins.length, ...pins.filter((p) => current.get(p.caseId) === p.combinationId));
-  const versions = new Map((await db.configRelease.findMany({ where: { id: { in: [...new Set(pins.map((p) => p.configReleaseId))] } }, select: { id: true, version: true } })).map((r) => [r.id, r.version]));
-  const releaseOf = new Map(pins.map((p) => [p.caseId, versions.get(p.configReleaseId) ?? null]));
+  const rows = await openCaseCounts(db, combinationIds);
+  const ids = [...new Set(rows.flatMap((r) => (r.releaseId ? [r.releaseId] : [])))];
+  const versions = new Map((ids.length ? await db.configRelease.findMany({ where: { id: { in: ids } }, select: { id: true, version: true } }) : []).map((r) => [r.id, r.version]));
   const counts = new Map<string, { combinationId: string; release: number | null; cases: number }>();
-  for (const c of cases) { const release = releaseOf.get(c.id) ?? null, k = `${c.combinationId}|${release}`; const row = counts.get(k) ?? { combinationId: c.combinationId, release, cases: 0 }; row.cases++; counts.set(k, row); }
+  for (const r of rows) { const release = r.releaseId ? versions.get(r.releaseId) ?? null : null, k = `${r.combinationId}|${release}`; const row = counts.get(k) ?? { combinationId: r.combinationId, release, cases: 0 }; row.cases += r.cases; counts.set(k, row); }
   return [...counts.values()].sort((a, b) => a.combinationId.localeCompare(b.combinationId) || (a.release ?? 0) - (b.release ?? 0));
 }
