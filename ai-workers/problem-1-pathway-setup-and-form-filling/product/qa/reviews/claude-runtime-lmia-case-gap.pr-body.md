@@ -1,6 +1,6 @@
 migration: CS-98a — the LMIA file's own tables (R1.98 LMIA case side)
 
-**CS-98a (Lead 46, R1.98's LMIA case-side gap, P-916), runtime lane.** First line: **migration** (`20261207210000_case-corporate__cs98a_lmia_file`; new area file `prisma/schema/case-corporate.prisma`). Lead 46 held this PR until #5534 and #5606 merged (both on 7 Dec, 12:11 and 20:24 UTC). It was then re-stamped after main's newest (20261207181100, CS-W4 part 3); the earlier provisional 20261207120000 collided with main's `20261207120000_shared__csw4_form_instance_wall`. main was merged once, for a real conflict in `check_pf12_walls.ts` (P-270), with both sides kept. Additive: 7 new tables and 4 new enum types. The only change to existing models is Prisma back-relations: three lines on `Case` (the job's slot, plus a position's permit case and a link's target, breaker M1), one line each on `CaseClient` and `Party`. No existing table, column, row or function changes. The additive scanner says "read first" (a trigger function and the walls' `DO` block), so the Lead reads the migration before the label (P-823). Live AI off, US$0.
+**CS-98a (Lead 46, R1.98's LMIA case-side gap, P-916), runtime lane.** First line: **migration** (`20261208193000_case-corporate__cs98a_lmia_file`, re-dated on 8 Dec after main's newest, 20261207223000, CS-W4 part 4 (Lead 70); new area file `prisma/schema/case-corporate.prisma`). Lead 46 held this PR until #5534 and #5606 merged (both on 7 Dec, 12:11 and 20:24 UTC). It was then re-stamped after main's newest (20261207181100, CS-W4 part 3); the earlier provisional 20261207120000 collided with main's `20261207120000_shared__csw4_form_instance_wall`. main was merged once, for a real conflict in `check_pf12_walls.ts` (P-270), with both sides kept. Additive: 7 new tables and 4 new enum types. The only change to existing models is Prisma back-relations: three lines on `Case` (the job's slot, plus a position's permit case and a link's target, breaker M1), one line each on `CaseClient` and `Party`. No existing table, column, row or function changes. The additive scanner says "read first" (a trigger function and the walls' `DO` block), so the Lead reads the migration before the label (P-823). Live AI off, US$0.
 
 ## Explainer
 What changed: the database can now hold an LMIA file. That is the job (one per case), the employer's work locations, positions and their workers, advertising channels, the candidate log, officer contacts, and links to other cases. Nothing writes these tables yet; CS-98b-e do that. Every row belongs to one firm: the firm fills itself from the session, the database refuses any row that points at another firm's case, client, person or channel, and PF-12's wall hides each firm's rows from the others.
@@ -42,7 +42,7 @@ All in `tests/check_cs98a_corporate_schema.ts`, measured right after its own mig
 
 Mutation: migration.sql `"positions_approved" <= "positions_requested"` removed -> check_cs98a_corporate_schema.ts fails ("CS-98a DW3 …" lines fail, exit 1)
 
-## Checks and results (on ac5978b106: main merged, re-stamped)
+## Checks and results (on ac5978b106: main merged, re-stamped; re-dated 8 Dec: the three suites below re-run on the renamed folder, same counts, exit 0)
 * `tests/check_cs98a_corporate_schema.ts`: 33 passed, 0 failed, exit 0. Second mutation (on 8b56e82a47): the deferral line removed -> both breaker N1 lines fail (31 passed, 2 failed, exit 1).
 * `tests/check_prisma_schema.ts` (migrate diff: the migrations give exactly the schema): 8 passed, 0 failed, exit 0.
 * `tests/check_pf12_walls.ts`: 111 passed, 0 failed, exit 0.
@@ -78,9 +78,9 @@ Card unchanged: no; a row file beside the cases card.
     * The Nit is for the first runtime row that writes `linkedCaseId` (CS-98c): inside a Prisma `$transaction`, the key's error now comes at commit, so map it there too and test it.
   * Fresh reviewer, part 2 (the re-stamp diff 8b56e82a47..ac5978b106 and the merge's walls-list resolution): Approve, with 0 Important, 0 Nit. The CS-98a code is byte-identical to 8b56e82a47 apart from the folder name, the rollback's name line and the stamp comment. Both sides are kept in the merge.
 
-Fresh reviewer: Approve ac5978b10649bf0dac4134ca4340becb44cca561
-Reviewer: Approve ac5978b10649bf0dac4134ca4340becb44cca561
-(The commits after ac5978b106 change only this body file: the code the reviewers approved is ac5978b106.)
+Fresh reviewer: Approve ac5978b10649bf0dac4134ca4340becb44cca561 (the code; review nit: this restates the fresh reviewer's verdict, not a second approval)
+Reviewer: Approve ef26b363bd57a8e4c2683d13c44d55742c53cf08 (fresh reviewer, records-only diff from ac5978b106; posted by Lead 56)
+* 8 Dec re-date (Lead 70): the folder was renamed to 20261208193000 after main's newest (20261207223000). The SQL is unchanged; the stamp comment and the rollback's name line name the new folder. A fresh Opus diff-only review covers ef26b363bd to the new head; its Approve line names that full head and is given to the Lead in the lane's answer (it cannot sit in this file without moving the head again).
 
 On the demo: nothing changes on a screen yet; the tables are empty until CS-98b.
 Cost: US$0.
@@ -97,7 +97,7 @@ Cost: US$0.
 Done:
 * schema, migration, test and walls entry;
 * breaker and reviewer rounds 1-3 (breaker Pass and fresh reviewer Approve on 8b56e82a47);
-* #5534 and #5606 merged; main merged for the walls-list conflict; re-stamped to 20261207210000;
+* #5534 and #5606 merged; main merged for the walls-list conflict; re-stamped to 20261207210000, then re-dated to 20261208193000 (Lead 70);
 * every suite re-run with exit codes on ac5978b106.
 
 The fresh reviewer approved the re-stamp; the body is renamed to `.pr-body.md` for the qa PR opener. Questions 1-4 are for the Lead (Question 5 is answered).
