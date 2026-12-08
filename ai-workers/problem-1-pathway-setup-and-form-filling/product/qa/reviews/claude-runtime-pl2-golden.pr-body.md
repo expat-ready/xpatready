@@ -38,6 +38,11 @@ Mutation: demo-golden-check.ts goldenRefusal returns null always -> "PL-2 fail: 
 * `typecheck.mjs` (CI's step, 12 GB heap): PASS, no new type errors (api 15 known, web 0), exit 0. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base (exit 0).
 * No migration (none needed; no stamp taken).
 
+Flaky-reason: tests/check_pl2_golden.ts polls the finished-story job every 3 s until GET /api/demo/status leaves "running" (a 202 job, as check_ir2d_finished_documents.ts polls it), bounded at 15 minutes with a FAIL; the one retry in its fetch helper is on a connection error only (an idle keep-alive socket after the minutes-long command), never on an HTTP answer.
+
+## CS-W3 census (round 2, Lead 72's ruling on #5873)
+`api/src/demo-golden-check.ts` reads `filing` (a walled case table), so `tests/check_csw3_firm_scope.ts`'s census failed on the old head (pr-suites part 5: "extra": demo-golden-check.ts). It is now on SETS_FIRM (it reads only inside `withFirm`, the firm named in the filter, no start-up or timer entry), and the census counts move 67 → 68 files and 11 → 12 SETS_FIRM. One shared suite touched for this, its own lines only.
+
 ## Coordination
 IR-2b (realistic names, lane session_0193mKoxKaYEvM1EJbFmm19Q): this PR reuses the IR-2c seed file (`samples/demo-front-office.json`) and the finished story as they are; it forks no seed and writes no name. Whichever lands second merges main.
 
