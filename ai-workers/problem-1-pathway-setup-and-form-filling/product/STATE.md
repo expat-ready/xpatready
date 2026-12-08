@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_b6a3c0a5-0e9a-4908-969f-df4732816b8a Lead 65 · 8 Dec 11:5x IST (takes over from Lead 64 local_0302dc12 at its "take over now", P-446/P-286: Lead 64 at 50% context; hand-over note lead64-handover.md in folder local_c5f9cc1a; Opus 5.5 medium, P-930)
+current_lead: local_f90e7e43-c73f-4866-b9e5-ff2d58880418 Lead 66 · 8 Dec 13:0x IST (takes over from Lead 65 local_b6a3c0a5 at its "take over now", P-446/P-286: Lead 65 near 200k past its start read; hand-over note lead65-handover.md in folder local_c5f9cc1a; Opus 5.5 medium, P-930)
 
-updated: 2026-12-08 11:5x IST (Lead 64 → Lead 65 hand-over)
+updated: 2026-12-08 13:0x IST (Lead 65 → Lead 66 hand-over)
 
 
 ## Earlier hand-overs
@@ -29,7 +29,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ **Lead 64 (local_0302dc12), 10:53-11:5x IST 8 Dec** (from Lead 63; check job 32f35b53 :17/:47; founder chat desk 7 local_c5f9cc1a). Hand-over and owed list: lead64-handover.md, running notes lead64-notes.md (folder local_c5f9cc1a). Found main's red: #5900 (PL-16) reads India back as Afghanistan → revert #5971 (needs independent Approve, then label; then requeue #5684, reopen #5692 #5884). deploy-synth red since #5842 (3 cognito-idp grants ahead of #5948). Corrected desk 7: #5684 #5692 #5948 were not merged. Cut-list lane CUTLIST-MUST started (due to the founder Wed 10 Dec 18:00 IST). #5775 #5893 reopened (P-961).
+▶️ **Lead 65 (local_b6a3c0a5), 11:50-13:0x IST 8 Dec** (from Lead 64 at 50%; check job bd4da6d6 :17/:47; founder chat desk 7 local_c5f9cc1a). Hand-over and owed list: lead65-handover.md, notes lead65-notes.md (folder local_c5f9cc1a). Merged #5973, #5974 (deploy-synth NO_IAM). #5971 (revert of #5900) waits on the founder: re-run part 16 (re-run by API refused by the classifier) and his Approve. Lead 64's ▶️ line: `history/STATE-2026-12-08-1300-lead66-moved-lines.md`.
 🗂 The ▶️ lines of Leads 62 and 63: word for word in `history/STATE-2026-12-08-1215-lead65-moved-lines.md`.
 🗂 Lead 43's ▶️ line and the Lead 42 → Lead 43 hand-over line: word for word in `history/STATE-2026-12-07-0650-lead44-moved-lines.md`.
 🗂 Lead 44's ▶️ line, the Lead 43 → Lead 44 hand-over line and the 🔴 morning line: word for word in `history/STATE-2026-12-07-0800-lead45-moved-lines.md`.
