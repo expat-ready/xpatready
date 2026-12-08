@@ -28,6 +28,8 @@ const base = { applies_to: z.array(COMBO).min(1).max(50).refine((x) => new Set(x
 
 export const RuleFile = z.strictObject({
   key: z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/).max(120), label: said("label", 200),
+  /** What the file is and where its values come from, in words (shown to the second person). */
+  note: said("note", 2000).optional(),
   wage_thresholds: z.array(z.strictObject({ ...base, region: CODE, hourly_cents: CENTS, currency: z.string().regex(/^[A-Z]{3}$/, "a currency code") })).max(200).default([]),
   prevailing_wages: z.array(z.strictObject({ ...base, occupation: CODE, region: CODE, hourly_cents: CENTS })).max(5000).default([]),
   advertising: z.array(z.strictObject({ ...base, channel_requirement: z.enum(["REQUIRED", "ONE_OF"]), channel_kind: CODE.nullable(), min_consecutive_days: COUNT, window_days: COUNT, stays_active_until_decision: z.boolean() })).max(200).default([]),
