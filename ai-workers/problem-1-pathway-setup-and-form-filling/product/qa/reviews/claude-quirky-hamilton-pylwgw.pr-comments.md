@@ -226,3 +226,46 @@ Nit 2: norm()'s docstring says "the rule names one list marker; more only refuse
 Changes requested: Important 1 is a fail-open path (an Approve hidden by an open attribute or an open element in raw HTML before it is accepted). Everything else in the brief is met.
 
 Reviewer: Changes 130438a3554cd0d36cd962dd9a6aee23b012e9bc
+
+## Round 7 on bafafd5172134a6a892ae8c7581e16ee387edb8a
+Reviewed by: a fresh, independent Claude Code reviewer (did not write the change). Scope: `git diff 130438a35..bafafd517` (commit f32d7853, records only, which stages the round 5-6 prose in `qa/reviews/claude-quirky-hamilton-pylwgw.pr-comments.md`, and commit bafafd517, which changes `reviewer-gate.py`, `lead-blockers.py`, `ready-opener.sh` and `lead-watch.sh` (header comments only), the three check scripts and the PR body file). I checked the change against Lead 69's ruling, points 1 to 6. I did not edit, commit or push anything. US$0.
+
+### Tests run locally
+In `ai-workers/problem-1-pathway-setup-and-form-filling/product/tools`, at bafafd517, clean tree:
+- `bash check-reviewer-gate.sh`: PASS, 51 cases (the same as the PR body's count).
+- `bash check-ready-opener.sh`: 60 passed, 0 failed (includes the new case "the .approve file holds more than the one line -> stays a draft").
+- `bash check-lead-blockers.sh`: 16 passed, 0 failed.
+- Mutation, run on a scratch copy: `S_LINE.fullmatch(data)` changed to `S_LINE.search(data)`. `check-reviewer-gate: FAIL`, and 10 cases fail: a trailing space, a second line, a second blank line, a leading blank line, CRLF, 41 hex, a BOM, a trailing full stop, bold, prose before the line. This matches the script header and the PR body ("a trailing space" plus 9 others).
+- My own probes of `staged_line()` and `staged()`:
+  - `staged_line()` refuses `\n\n`, `\r\n`, a lone `\r`, a leading `\n`, a NUL, a trailing space, a U+2028 line separator, Cyrillic look-alike hex, a tab instead of a space, a BOM, None, an int, a bytearray and a memoryview. It accepts only the exact line, with or without one `\n`.
+  - The parent rule refuses a type change (`T`), a copy (`C` with a source), the API's `changed` status, an upper-case path, an empty file list, a second parent, and `added` together with any other file. It accepts `A` or `M` of `.approve` and/or `pr-comments.md`.
+
+### Checked and found sound
+- **Ruling 1:** `S_LINE = rb"Reviewer: Approve ([0-9a-f]{40})\n?"` is applied with `fullmatch` to bytes. A `str` is UTF-8 encoded first, so a BOM or any non-ASCII character can never match. Every fence, comment, HTML and Markdown rule is gone: no `norm`, `FENCE`, `HIDE`, `LOOKS` or `<!--` handling is left in `reviewer-gate.py`.
+- **Ruling 2:** `staged_path()` now names `<branch>.approve`. `comments_path()` is used only in the parent rule's list of allowed files. The gate never reads `pr-comments.md` (fixture test "(b) missing … the line only in pr-comments.md is not read").
+- **Ruling 3:** `staged()` checks that the head has exactly one parent and that every file in the head commit is one of the two review paths, with status `A`/`added` or `M`/`modified` and no previous path. An empty file list is refused, so are renames (git `-M`, three-column rows) and deletes. Both the fixture tests and the real-git tests prove it.
+- **Ruling 4:** the module header and the PR body say a round that ends on Changes deletes `<branch>.approve`. A stale file names an older commit and is refused by the "not the head or its parent" check.
+- **Ruling 5:**
+  - `judge()`, `comment_verdict()`, `bot_approve()`, the fork refusal and the writer's-Changes veto (on the head and on the parent named) are unchanged in the diff.
+  - The tests for each still pass.
+  - Fail closed on unread:
+    - `staged_from_api` maps a 404 to "no staged file" (refused). It now raises `Unread` (exit 2) for any other answer that is not a base64 file: a directory list, a symlink or submodule object, or a file over 1 MB with `encoding: none`. That is stricter than at 130438a35, which treated such an answer as absent.
+    - `staged_from_git` raises `Unread` when `rev-list` or `diff-tree` fails.
+- **Ruling 6:** `lead-blockers.py` part (b) reads `RG.staged_path(ref)` as raw bytes and judges it with `RG.staged_line()`, the gate's own reader. Its own `APPROVE` regexp is removed. `git grep` over every `*.py`, `*.sh` and `*.yml` file in the repository finds no other reader of the staged file:
+  - `ci.yml`, `pr-suites.yml`, `lead-pr.sh`, `ready-opener.sh`, `queue-blocked.py` and `proof-read-watch.py` all reach it through the `reviewer-gate.py` CLI or `RG.judge()`, so through `staged_from_api` and `staged_line`.
+  - `lane-rest-guard.py` names `pr-comments.md` only in advice text.
+- **PR body:** map row 8 (lead-blockers reads `.approve` through `RG.staged_line()`), the rule text in Step 1 (b), test count 51 (60 and 16 for the other two scripts), the mutation line, and Risks all match what I ran. Risks also covers the CodeQL regexp removal, lanes already running having to add the `.approve` file, and the founder's comment line still working.
+- **Commit f32d7853:** records only (one `.pr-comments.md` file).
+
+### Findings
+No Important findings.
+
+Nits:
+1. `staged_from_git` cannot tell "file absent" apart from "git failed" for the `git show <head>:<path>` read. Both come back as None and are reported as "no staged file". This is fail-closed (refused), and `rev-list` has already proved the head readable, so only the message can mislead. In `lead-blockers.py` part (b), an unreadable `git show` is skipped (no RED line), as at 130438a35. That is an advisory alarm, not a gate, so not a regression. Checking `git cat-file -e` first, or the exit code with stderr, would give a truer message.
+2. In the `lead-blockers.py` header, part (b) still says "when the head commit changes only that file". The rule now allows `.approve` and/or `pr-comments.md`. The new line 9 there is also longer than the file's usual width. `lead-blockers.py` has three blank lines before `def part_b` (PEP 8 wants two).
+3. `staged_line()` would raise `UnicodeEncodeError` on a `str` holding a lone surrogate. No caller passes a `str` (git, the API and lead-blockers all pass bytes), and an uncaught exception still exits non-zero. Noted only for completeness.
+4. The reviewer and builder instructions (`.claude/agents/*`, `.claude/skills/next`) do not yet say to write `<branch>.approve`, or to delete it on Changes. The PR body's Risks names this for lanes already running. The instruction files are gate files for the founder, and the work is outside this part-1 ruling, so it is a follow-up, not a blocker.
+
+### Verdict
+Approve. All six points of Lead 69's ruling are met, the required accepted and refused cases and the fullmatch-to-search mutation are present and pass, every reader of the staged file goes through `staged_line()`, and I found no fail-open path in the line check, the parent rule or the unread handling.
+Reviewer: Approve bafafd5172134a6a892ae8c7581e16ee387edb8a
