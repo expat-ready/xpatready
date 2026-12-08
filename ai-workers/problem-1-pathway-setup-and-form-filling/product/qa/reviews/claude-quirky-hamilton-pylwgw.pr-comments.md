@@ -111,7 +111,7 @@ Reviewed by: a fresh, independent Claude Code reviewer (did not write the change
 
 ### Findings
 1. **Important: an Approve inside a real fenced block now counts when the fence is inside a blockquote or a list item** (`reviewer-gate.py:45-46`). The new anchor accepts only 0-3 spaces or tabs before the fence. A fence written as "> " plus a fence, or "- " plus a fence, therefore no longer opens a block. Markdown still renders that as a code block. VERDICT (`:40`) accepts a leading "> " or any indentation, so the quoted or indented "Reviewer: Approve <head>" inside it becomes a verdict line. The probe shows this with "Reviewer: Changes H" followed by a blockquoted or list-item fenced block holding "Reviewer: Approve H". On 5071bebc5, staged_line() returns H, which is an accept. On bb98a7fbc it returned "", which is a refusal. This is a new way to accept a head that should be refused. The case matches this round's brief: "can an Approve line hidden inside a real fenced block now count?" Fix: let the fence anchor allow the container prefixes VERDICT allows, at least any run of whitespace and ">" plus an optional list marker. For example, start the opener and closer with "^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?". Over-dropping fails closed. Add the two probe cases to check-reviewer-gate.sh.
-2. **Nit (existing before this round, not a regression): a closing fence is any fence-start line, even one with an info string or a shorter run than the opener** (`reviewer-gate.py:45-46`, "[^\n]*$" after the closer). In Markdown, a line of three backticks plus "text" inside a block is content, not a closer. Take a fence line, then that line, then "Reviewer: Approve H", then a fence line, then "Reviewer: Changes H". Markdown shows Changes as the last real verdict. The gate closes the block early, exposes the Approve, and the final fence then opens a new block that swallows Changes to the end of the file. The result is an accept. bb98a7fbc behaves the same, so this round adds nothing here. A line-based fence tracker would fix it: the closer uses the same character, a run at least as long as the opener, and only whitespace after the run. The two reviewer formatting rules (no fences in review text, the verdict alone on the last line) make this unlikely in practice.
+2. **Nit (existing before this round, not a regression): a closing fence is any fence-start line, even one with an info string or a shorter run than the opener** (`reviewer-gate.py:45-46`, "&#91;^\n]*$" after the closer). In Markdown, a line of three backticks plus "text" inside a block is content, not a closer. Take a fence line, then that line, then "Reviewer: Approve H", then a fence line, then "Reviewer: Changes H". Markdown shows Changes as the last real verdict. The gate closes the block early, exposes the Approve, and the final fence then opens a new block that swallows Changes to the end of the file. The result is an accept. bb98a7fbc behaves the same, so this round adds nothing here. A line-based fence tracker would fix it: the closer uses the same character, a run at least as long as the opener, and only whitespace after the run. The two reviewer formatting rules (no fences in review text, the verdict alone on the last line) make this unlikely in practice.
 3. **Nit:** the new test names mention a literal triple-backtick inside Python strings (`check-reviewer-gate.sh:60-61`). That is fine in code. Reviewers writing into this comments file must still describe fences in words, as the brief says.
 
 ### Verdict
@@ -135,7 +135,7 @@ Reviewed by: a fresh, independent Claude Code reviewer (did not write the change
 ### Findings
 1. **Important (regression this round): a visible later Changes that is not at column 0 is now ignored** (`reviewer-gate.py:94`, S_VERDICT anchored at column 0). Markdown renders a line indented by 1 to 3 spaces as an ordinary paragraph, identical to column 0. The text "Reviewer: Approve H", a blank line, then two spaces plus "Reviewer: Changes H" renders as two plain paragraphs with Changes last. The gate now returns H (accept). At 5071bebc5 it returned "" (refuse). The same holds for a blockquoted "> Reviewer: Changes H" (refused at 5071bebc5, accepted now) and for a list item "- Reviewer: Changes H" (accepted at both). A human reads a later Changes in all three cases. The column-0 rule is right for what counts as an Approve, but it is applied to every verdict. Fix: keep the column-0 rule for the Approve, and treat any other line that looks like a verdict as a non-Approve. Strip leading whitespace, ">" markers and a list marker; if what is left starts with "reviewer:" or "fresh reviewer:", the line is a verdict. Only an exact column-0 Approve can then be the accepting last verdict. Over-counting fails closed. Add the three probe cases to check-reviewer-gate.sh.
 2. **Important (fence tracking out of step with Markdown, fails open): an indented fence that Markdown closes at a column-0 line stays open in the gate** (`reviewer-gate.py:96`, `:106-113`). FENCE accepts 1 to 3 leading spaces, so a fence inside a list item ("- a", then two spaces plus a fence) opens a block in the gate. In Markdown a fenced block in a list item does not take lazy lines, so the next column-0 line ends the list item and its block. Take "Reviewer: Approve H", a blank line, "- a", two spaces plus a fence, "Reviewer: Changes H", then a fence at column 0. pandoc shows the Changes as a visible paragraph and the last fence opening a new, empty block. The gate skips the Changes as fenced and accepts H. A fence line inside an HTML block (for example "<div>", a fence, "</div>", a blank line, then "Reviewer: Changes H", a blank line, a fence) does the same: in Markdown that fence is raw HTML text, but in the gate it opens a block. Both cases also accepted at 5071bebc5, so they are not new. They are in scope here because this round rewrote the fence tracker to match Markdown. Fix, failing closed: when a fence opener is indented, or appears while an HTML block is open, do not drop lines whose verdict could be visible. Simplest is to never skip a non-Approve verdict-looking line, even inside a fence or an HTML comment: a fence only ever hides a Changes that a human might see. Only the Approve then needs the fence and comment drop. With finding 1, the rule becomes: the last verdict-looking line anywhere is a column-0 Approve outside any fence or comment.
-3. **Nit (existed before, fails open): an Approve inside a raw HTML element that GitHub strips still counts** (`reviewer-gate.py:104`). "Reviewer: Changes H", a blank line, "<style>", "Reviewer: Approve H", "</style>". GitHub's sanitiser removes style and script elements, so a human sees only Changes. The gate accepts H. Also accepted at 5071bebc5. The fix for finding 2 does not cover this, because the hidden line is the Approve. Refusing when a "<style", "<script" or "<textarea" line appears before the Approve would close it.
+3. **Nit (existed before, fails open): an Approve inside a raw HTML element that GitHub strips still counts** (`reviewer-gate.py:104`). "Reviewer: Changes H", a blank line, "&lt;style>", "Reviewer: Approve H", "</style>". GitHub's sanitiser removes style and script elements, so a human sees only Changes. The gate accepts H. Also accepted at 5071bebc5. The fix for finding 2 does not cover this, because the hidden line is the Approve. Refusing when a "&lt;style", "&lt;script" or "&lt;textarea" line appears before the Approve would close it.
 4. **Nit (existed before, fails open): a backslash-escaped colon hides a Changes.** "Reviewer\: Changes H" renders as "Reviewer: Changes H", but S_VERDICT does not match it. Stripping backslashes along with the asterisk, underscore and backtick at `reviewer-gate.py:115` (or the loose match from finding 1) fixes it.
 5. **Nit: VERDICT and APPROVE (`reviewer-gate.py:40-41`) are now unused** in this file (git grep finds no other module that reads them from the loaded module). Remove them or mark them as kept for the docstring's history.
 6. **Nit: the test "refused: an indented or quoted Approve line does not count"** (`check-reviewer-gate.sh:66`) is right, but nothing tests the mirror case of finding 1: an indented or quoted Changes after a column-0 Approve. That case should be refused.
@@ -144,3 +144,85 @@ Reviewed by: a fresh, independent Claude Code reviewer (did not write the change
 Changes. Findings 1 and 2 let crafted staged text pass the gate while the rendered file shows a later Changes; finding 1 is a regression from 5071bebc5.
 
 Reviewer: Changes 11771758c58ce543e2eab13b88d26df12530a602
+
+## Round 5 on 552496271bcee611eb40622888097f339d574edf
+Reviewed by: a fresh, independent Claude Code reviewer (did not write the change). Scope: the diff 11771758c58c..552496271bce only: `product/tools/reviewer-gate.py` (`norm()`, `staged_line()`, `judge()` fork check, removed constants), the two callers `queue-blocked.py` and `proof-read-watch.py`, the new cases in `check-reviewer-gate.sh`, and the staged review/PR-body records. Nothing in the repository was edited. US$0: the only network use was installing the `cmarkgfm` package (GitHub's own cmark-gfm renderer) into a scratch virtualenv to see how GitHub would render each probe.
+
+### Tests run locally
+- `check-reviewer-gate.sh`: PASS (all cases, including the 17 new round 5 refusals, 2 round 5 accepts and 4 fork cases).
+- `check-ready-opener.sh`: 59 passed, 0 failed.
+- `check-lead-blockers.sh`: 16 passed, 0 failed.
+- A probe script loading `reviewer-gate.py` at 552496271 and calling `staged_line()` on 16 crafted texts, each also rendered with cmark-gfm (GFM, footnotes on). Results under Findings.
+
+### Checked and found sound
+- Rule (2) "last" test: the last verdict-looking line wins wherever it sits; lines inside fences and HTML comments still count as verdicts, they are only marked hidden, so a fence or comment tracker out of step with Markdown can only hide an Approve, never a Changes line. Fail-closed as designed.
+- Rule (1) normalisation: `norm()` strips backslashes, `* _` and backticks anywhere, then repeatedly leading whitespace, `>` markers, heading marks, comment openers, leading HTML tags and list markers. That is a superset of the ruled list, so it can only over-refuse. Quoted, nested-quote, listed, numbered, bold, heading, backslash-escaped and "Fresh" variants after an Approve all refuse (tested).
+- The accepted line: `S_APPROVE` needs column 0, a full 40-hex SHA and nothing after it but an optional full stop; a line carrying an HTML comment opener or closer is hidden, so an Approve that opens a comment refuses.
+- Rule (3): `HIDE` refuses `&lt;style`, `&lt;script`, `&lt;textarea` case-insensitively anywhere in the file.
+- `judge()` fork check: placed after the comment path and after the claude[bot] review is found, before any staged read; compares `head_repo` to `repo` case-insensitively; `None` falls back to reading the PR, and a missing or deleted head repository (None or "") refuses. Callers: `queue-blocked.py` and `proof-read-watch.py` pass `pr/p["head"]["repo"]["full_name"]` from the pulls listing (None when the fork is gone, which then re-reads and still refuses); the CLI in `main()` passes "" when absent, which refuses. `ready-opener.sh` (not in the diff) still calls `judge()` without `head_repo`, so it falls back to one extra PR read; behaviour is correct and it refuses forks itself already.
+- Removed `VERDICT`, `APPROVE`, `DROP`: no remaining user in the repository (git grep at 552496271).
+- Comment path: `comment_verdict`, `C_VERDICT`, `C_APPROVE`, the `[bot]` login exclusion, `bot_approve` (claude[bot], type Bot, exact commit_id) and the parent rule in `staged()` are byte-for-byte unchanged apart from the refusal message text.
+
+### Findings
+**Important 1: the Approve can be invisible to a reader while the gate accepts (fail-open).** Each of these texts puts a visible Changes line first and then a column-0 Approve line, outside every fence and comment, that GitHub does not show as text. `staged_line()` returns the SHA (ACCEPT) for all of them; cmark-gfm output confirms the Approve is not rendered as visible text:
+- inside a link reference definition title spanning lines: `[x]: https://x "t` then the Approve line then `"` (renders nothing at all);
+- inside a multi-line image alt: `![` then the Approve line then `](x.png)` (renders an image, the Approve only in `alt`);
+- inside a multi-line link title or an inline HTML attribute: `[ok](https://x "` / `<span title="` then the Approve line then `")` / `">ok</span>` (renders "ok");
+- inside a processing-instruction or CDATA HTML block (`&lt;?x` ... `?>`, `&lt;![CDATA[` ... `]]>`), which GitHub's sanitiser drops.
+A rendered reader sees only the Changes line; the gate accepts.
+
+**Important 2: source order is not render order (footnotes).** A footnote definition placed before the Approve, with an indented continuation line holding a Changes verdict (`&#91;^1]: note` then four spaces and a Changes line), is verdict-looking but not last, so the gate accepts; GitHub renders footnotes at the end of the document, so the reader sees the Changes after the Approve. This passes rule (1) to the letter and still breaks the stated defect criterion.
+
+**Important 3: a later Changes that a reader sees at the start of a rendered line but `norm()` does not recognise.** After a column-0 Approve, each of these is accepted and renders as a line reading "Reviewer: Changes &lt;sha&gt;": link text `[` + Changes line + `](https://x)`; a table-style line starting `| `; an HTML entity in the prefix (`&#58;` for the colon or `&#82;` for the R); an empty inline tag inside the word (`Re<span></span>viewer`); a `<br>` before it mid-line (`Done.<br>` + Changes line); a zero-width space before the colon; a Cyrillic `е` homoglyph. Some of these sit outside the ruled rule (1) list, but the brief counts accepting them as a defect. A fail-closed remedy that covers Important 1 to 3 together: refuse when the file holds any of `[`, `|`, `&`, `<` other than the comment markers, any non-ASCII character, or a footnote definition, after the last Approve (or anywhere, since over-refusing is acceptable); or, simpler, require the verdict-looking line count to be exactly one and the file to be ASCII with no `[`, `&`, `<` outside fences. The Lead should rule which.
+
+**Nit 1:** `ready-opener.sh` line 87 could pass the head repository it already holds, saving one API read; correct as is.
+
+**Nit 2:** the `staged()` refusal message is long; it still names the file and the rule, fine.
+
+### Verdict
+Changes requested: the comment path, the fork check, the callers, rule (3) and the in-text cases the tests name are sound, but `staged_line()` still accepts files where GitHub's rendering shows a later Changes line or hides the Approve (Important 1 to 3, reproduced with GitHub's own renderer). Over-refusing on link, table, entity, HTML and non-ASCII constructs would close all three.
+
+Reviewer: Changes 552496271bcee611eb40622888097f339d574edf
+
+## Round 6 on 130438a3554cd0d36cd962dd9a6aee23b012e9bc
+
+Reviewed by: a fresh, independent Claude Code reviewer (did not write the change). Scope: the diff 11771758c58c..130438a3554c only (reviewer-gate.py, check-reviewer-gate.sh, queue-blocked.py, proof-read-watch.py and the two staged qa files), read against the brief for staged_line(), judge()'s fork refusal and the unchanged comment path.
+
+### Tests run locally
+
+- check-reviewer-gate.sh: PASS (74 ok lines, none failing).
+- check-ready-opener.sh: 59 passed, 0 failed.
+- check-lead-blockers.sh: 16 passed, 0 failed.
+- check-queue-run-scope.sh: PASS (touches the queue tools).
+- python3 -m py_compile on reviewer-gate.py, queue-blocked.py, proof-read-watch.py: clean.
+- Probes: staged_line() loaded with importlib from the file at 130438a35; each crafted file rendered with cmark-gfm (cmarkgfm, GFM extensions, raw HTML kept, as GitHub does before sanitising) and the HTML parsed with html5lib (the WHATWG parser browsers and GitHub's sanitiser follow) to list the visible text. Scratch venv under the scratchpad; no network writes.
+
+### Checked and found sound
+
+- Rule (1): norm() drops backslashes and the characters * _ ` first, then repeatedly strips whitespace, quote markers, list markers, heading marks, HTML tags and comment openers. It recognises more than the brief requires, which only refuses more. Fenced and commented lines are still counted as verdicts, so a tracker out of step with Markdown can hide an Approve but not a Changes.
+- Rule (2): only the last verdict-looking line is judged; it must match S_APPROVE at column 0 (whole line, an optional full stop), be outside the fence/comment tracker, be the last non-blank line and follow a blank line or start the file.
+- Rule (3) and the extras: HIDE refuses &lt;style, &lt;script, &lt;textarea, &lt;details, &lt;?, &lt;! followed by a letter or "&#91;", and footnotes. HTML comments are not caught by HIDE, as intended (the accepted case with a comment before the Approve passes).
+- Lone CR characters: the tracker joins lines where Markdown splits them, which only refuses more (tried a Changes and a blank line made with CR around the Approve).
+- judge(): the fork test is placed after the claude[bot] review check and before the staged read, so only the staged path is affected. head_repo None reads the PR, an empty string (main's CLI when the PR has no head repository) refuses, and a case-insensitive comparison is used. queue-blocked.py and proof-read-watch.py pass head.repo.full_name; a missing value falls back to the PR read, and a 404 there is already caught as "not approved".
+- VERDICT, APPROVE and DROP are removed and nothing else references them. comment_verdict, C_VERDICT, C_APPROVE, bot_approve and the parent rule are untouched.
+
+### Findings
+
+Important 1 (fail open): raw HTML before the Approve can swallow the Approve paragraph. The "blank line before" test guards against Markdown containers, but raw HTML is passed through by cmark-gfm and parsed by the browser/sanitiser as one stream, so a quoted attribute left open in an HTML block keeps running across the blank line, over the Approve's paragraph, to the end of the file. The tag is then dropped and nothing after it shows. Reproduced (staged_line() returns the head SHA for each; the visible text is only the earlier Changes line):
+
+- a Changes line for the head; a blank line; a line holding only &lt;div title=" ; a blank line; the column-0 Approve line. cmark-gfm emits the div opener with the open quote, then the Approve paragraph; html5lib shows only the Changes as visible text.
+- the same with a line holding only &lt;a&gt; followed by a line &lt;span title=" (an HTML block of type 7), and with &lt;div&gt; then x &lt;b title=' (single quote).
+- the same with &lt;pre&gt; (an HTML block of type 1, which runs across blank lines) and an open attribute, upper or lower case.
+- likely also an unclosed &lt;rp&gt; (hidden by the browser's default style, and on GitHub's allow list as far as I know; not verifiable offline), with or without &lt;pre&gt;.
+
+So a file whose reader sees only a Changes verdict, with the Approve invisible, is accepted. Suggested fix, fail closed and over-refusing by ruling: refuse a file that holds any raw HTML tag, that is "&lt;" followed by a letter, "/", "!" or "?", except the HTML-comment opener and closer the tracker already handles; at least add pre, rp, rt and ruby to HIDE and refuse a file in which an HTML tag on a line leaves a quote open. Add the cases above to check-reviewer-gate.sh.
+
+Nit 1: the staged_line() docstring's '' list still names only the three elements of rule (3); the round 5 additions (details, processing instructions, declarations, CDATA, footnotes) are only in the module docstring and in the HIDE comment.
+
+Nit 2: norm()'s docstring says "the rule names one list marker; more only refuses more" while the regex loop strips any number of list markers. This is correct and intended, but a test with two nested list markers in front of a Changes would pin it.
+
+### Verdict
+
+Changes requested: Important 1 is a fail-open path (an Approve hidden by an open attribute or an open element in raw HTML before it is accepted). Everything else in the brief is met.
+
+Reviewer: Changes 130438a3554cd0d36cd962dd9a6aee23b012e9bc
