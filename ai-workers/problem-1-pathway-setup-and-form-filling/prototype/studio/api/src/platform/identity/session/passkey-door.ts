@@ -5,6 +5,8 @@
 //   POST /api/platform/session/passkey       {attempt, credential} → {token, tokenType, expiresIn} (+ the refresh cookie)
 //   POST /api/platform/me/passkeys/start     {}                    → {options}            (signed in, step-up, BR-3)
 //   POST /api/platform/me/passkeys           {credential}          → 201 {added: true}    (signed in, step-up, BR-3)
+//   GET  /api/platform/me/passkeys                                  → {passkeys: [{id, name, addedAt}]}  (signed in; part 4)
+//   DELETE /api/platform/me/passkeys/:id                            → 204                  (signed in, step-up, BR-3; part 4)
 // * BR-5 (M1): start answers the same shape for every email. An unknown email, a person with no passkey (or the provider
 //   offering another challenge) gets decoy options: a fresh challenge, one to three stable made-up credential ids per email
 //   (count and lengths from the HMAC of the email under a key every server task shares, break r3 M1) and the last real answer's other fields; the attempt is sealed as a decoy and
@@ -22,21 +24,34 @@
 //   the person to sign in again.
 // * BR-3: adding needs a sign-in in the last 5 minutes (requireStepUp), checked at both steps, before the browser dialog.
 // * BR-6: added, refused and a refused sign-in each write one audit line, never a credential id, a challenge or an email.
-// * Words (concept §6): PASSKEY_WORDS. Not here (part 4, named in the PR): the list and Remove in Profile, BR-4's passkey MFA
-//   switch and reset clean-up on Cognito, the refresh through the Passkey client (M2).
+// * Words (concept §6): PASSKEY_WORDS.
+// * Part 4 (PR 1; Lead 52's rulings on #5767): BR-4 (m5, M3) is one idempotent step, `settle`, run by the list, after an
+//   add and a remove, and at every passkey sign-in: the person's passkeys added before their last two-step reset (the
+//   newest platform_session_revocation row with reason "two-step-reset") are removed with their own token, one audit line
+//   each, then passkey MFA is turned on when a passkey is left and off when none. A failed MFA call is logged and left to
+//   the next run (m5). A passkey sign-in with a passkey added before the reset is refused in our words, after the clean-up
+//   (a lost device's passkey never comes back, M3). Removing needs a fresh step-up as adding does (BR-3). On Cognito the
+//   refresh cookie names the Passkey client and the pool username, so refresh.ts refreshes through that client with
+//   SECRET_HASH (M2). The Profile list with Remove is PR 2 (screens).
+//   Break r1 M1 (part 4): an add finishes under the person's row lock, the lock a two-step reset's endSessions takes, and
+//   checks inside it that this session has not been ended; so an add racing a reset either finishes first (then the
+//   reset's time is later, and the passkey counts as before it) or waits and is refused (401 SESSION_REVOKED). "Before the
+//   reset" is added at or before its time. Break r1 m1 (and review nit 2): once an add or a remove is done, a clean-up that
+//   fails after it is logged and left to the next list, never answered as a 5xx for a change that was made.
 // Sample: MIN_START_MS and the limits are Sample numbers, not the team's requirements. Unconfirmed: no counsel.
-import { Inject, Injectable, Optional } from "@nestjs/common";
+import { HttpException, Inject, Injectable, Optional } from "@nestjs/common";
 import { createHmac, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { SecretRefused, type SecretBoxPort } from "../../../../../ports/secret-box.ts";
 import { Db } from "../../../core.ts";
-import { withFirm } from "../../firm-scope.ts";
+import { firmScope, withFirm } from "../../firm-scope.ts";
 import { parseInput, strict } from "../../http/input.ts";
 import { actorWord, auditStaff } from "../audit.ts";
 import { problem, unauthorized, type StaffContext } from "../keys.ts";
 import { PlatformClock } from "../port.ts";
 import { PlatformIdentity, emailOf } from "../service.ts";
-import { CEREMONY_MS, PASSKEY_PORT, type PasskeyJson, type PasskeyPort } from "./passkey.ts";
+import { CEREMONY_MS, PASSKEY_PORT, type PasskeyItem, type PasskeyJson, type PasskeyOwner, type PasskeyPort } from "./passkey.ts";
+import { busyOnLockTimeout, FIRM_LOCK_WAIT, FIRM_TX } from "./firm-lock.ts";
 import { ATTEMPT_MS, KEPT, LIMITS, SIGN_IN_BOX, SignInDoor, Tries, WINDOW_MS, type KeptSession, type Person } from "./sign-in.ts";
 import { requireStepUp } from "./step-up.ts";
 
@@ -47,7 +62,12 @@ export const PASSKEY_WORDS = {
   addRefused: "That passkey could not be added. Nothing was changed. Try again, or use another device.",
   addExpired: "Adding the passkey took too long. Nothing was changed. Try again.",
   notSetUp: "Passkeys are not set up on this server yet. Sign in with your password.",
+  notFound: "That passkey is not on your account (it may have been removed already). Nothing was changed.",
 } as const;
+/** The reason a two-step reset writes on its revocation row (session/service.ts resetTwoStep). */
+export const TWO_STEP_RESET = "two-step-reset";
+/** A credential id as the browser and Cognito give it: base64url (Sample bound: WebAuthn ids are at most 1,023 bytes). */
+const CREDENTIAL_ID = /^[A-Za-z0-9_-]{1,1400}$/;
 /** The least time a start answers in (Sample), so a known email and an unknown one take the same time (BR-5). */
 export const MIN_START_MS = 250;
 /** The decoys' HMAC key (Buffer, 32 bytes), shared by every server task (break r3 M1). */
@@ -152,19 +172,91 @@ export class PasskeyDoor {
       if (who) await this.signIn.refusedLine(who, "passkey refused");
       return refused();
     }
-    this.byAddress.give(address);
+    // Lead 53's nit (part 3): the address's try is given back only once the same-person and reset checks pass.
     if (r.token) {
       const same = await this.signIn.samePerson(a.p, r.token);
       if (same !== true) { if (same) await this.signIn.refusedLine(same, "not the person the email named"); return refused(); }
+      if (await this.beforeReset(a.p, r.token, body.credential.id)) return refused();
+      this.byAddress.give(address);
       const s = await this.id.authenticate(r.token);
       await this.line(s, "platform.staff.passkey_sign_in", "a staff member signed in with a passkey");
-      // No refresh cookie on Cognito yet (concept M2, part 4): refreshToken null, so routes.ts sets none.
-      return kept({ token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 }, { staffId: a.p, refreshToken: null });
+      // Concept M2: the refresh cookie names the Passkey client and the pool username, so refresh.ts refreshes through it.
+      return kept({ token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 }, { staffId: a.p, refreshToken: r.refreshToken ?? null, client: "passkey", username: r.username });
     }
     // Lead 53's read: the stand-in signs in only the person the attempt named (as samePerson does for Cognito's token).
     if (r.username !== a.p) { const who = await this.signIn.personOf(a.p); if (who) await this.signIn.refusedLine(who, "not the person the email named"); return refused(); }
+    if (await this.beforeReset(a.p, "", body.credential.id)) return refused();
+    this.byAddress.give(address);
     const local = await this.id.localSessionAfterCode(r.username, "passkey, local stand-in");
     return kept(local, { staffId: r.username, refreshToken: null });
+  }
+
+  /** BR-4 (m5, M3): the person's passkeys after the clean-up, and passkey MFA set to match; `used`: whether the passkey a
+   *  sign-in just used was one the clean-up removed. */
+  private async settle(p: Pick<Person, "staffId" | "firmId" | "firmKey">, owner: PasskeyOwner, used?: unknown): Promise<{ left: PasskeyItem[]; usedStale: boolean }> {
+    const all = await this.port.list(owner), reset = await this.lastReset(p);
+    const stale = reset === null ? [] : all.filter((k) => k.addedAt <= reset);   // break r1 M1: at its time counts
+    for (const k of stale) {
+      const r = await this.port.remove(owner, k.id);
+      if (r.ok) await this.line(p, "platform.staff.passkey_removed", "a passkey added before the person's last two-step reset was removed", { why: "before-two-step-reset" });
+    }
+    const left = all.filter((k) => !stale.includes(k));
+    try { await this.port.mfa(owner, left.length > 0); }
+    catch (e) { if (!(e instanceof HttpException)) throw e; console.warn(`passkeys: passkey MFA not set (${e.getStatus()}); the next list sets it`); }
+    return { left, usedStale: typeof used === "string" && stale.some((k) => k.id === used) };
+  }
+  /** The person's last two-step reset (ms), or null: the newest revocation row with its reason, as the person's firm. */
+  private async lastReset(p: Pick<Person, "staffId" | "firmId">): Promise<number | null> {
+    const r = await withFirm(p.firmId, () => this.db.platformSessionRevocation.findFirst({ where: firmScope(p.firmId, { staffId: p.staffId, reason: TWO_STEP_RESET }), orderBy: { revokedAt: "desc" }, select: { revokedAt: true } }));
+    return r ? r.revokedAt.getTime() : null;
+  }
+
+  /** Break r1 m1: BR-4 after a change that is already made; a provider failure here is logged, the next list repeats it. */
+  private async settleAfter(p: Pick<Person, "staffId" | "firmId" | "firmKey">, owner: PasskeyOwner) {
+    try { await this.settle(p, owner); }
+    catch (e) { if (!(e instanceof HttpException)) throw e; console.warn(`passkeys: the clean-up after a change did not finish (${e.getStatus()}); the next list repeats it`); }
+  }
+  /** Break r1 M1: `fn` runs under the person's row lock (endSessions' lock, bounded as the reset's own waits are), and only
+   *  while this session is live: a revocation at or after its sign-in (a two-step reset committed while this waited) is
+   *  401 SESSION_REVOKED, as the guard says it. */
+  private async whileLive<T>(actor: StaffContext, fn: () => Promise<T>): Promise<T> {
+    return withFirm(actor.firmId, () => this.db.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`set local lock_timeout = '${FIRM_LOCK_WAIT}'`);
+      await tx.$queryRaw`select id from platform_staff where id = ${actor.staffId}::uuid and firm_id = ${firmScope(actor.firmId).firmId}::uuid for update`;
+      const rev = await tx.platformSessionRevocation.findFirst({ where: firmScope(actor.firmId, { staffId: actor.staffId }), orderBy: { revokedAt: "desc" }, select: { revokedAt: true } });
+      if (rev && Math.round(actor.authTime * 1000) <= rev.revokedAt.getTime()) return unauthorized("This session was ended. Sign in again.", "SESSION_REVOKED");
+      return fn();
+    }, FIRM_TX)).catch((e) => busyOnLockTimeout(e, "Your account is busy right now. Try again in a moment."));
+  }
+
+  /** GET me/passkeys: the signed-in person's own passkeys (BR-4 runs first). No credential id leaves in a log or a line. */
+  async list(actor: StaffContext, token: string) {
+    this.sealer();
+    const { left } = await this.settle(actor, { staffId: actor.staffId, token });
+    return { passkeys: left.map((k) => ({ id: k.id, name: k.name, addedAt: new Date(k.addedAt).toISOString() })) };
+  }
+
+  /** DELETE me/passkeys/:id: one of the person's own passkeys removed, after a fresh sign-in (BR-3); BR-4 after it. An id
+   *  that is not theirs (unknown, another person's) is 404 PASSKEY_NOT_FOUND, nothing changed, no line. */
+  async remove(actor: StaffContext, token: string, id: string) {
+    requireStepUp(actor, this.clock.now(), "removing a passkey");
+    this.sealer();
+    if (!CREDENTIAL_ID.test(id)) return problem(404, "Not found", PASSKEY_WORDS.notFound, { code: "PASSKEY_NOT_FOUND" });
+    const owner = { staffId: actor.staffId, token }, r = await this.port.remove(owner, id);
+    // break r1 m1: a retry after a remove whose clean-up failed finds nothing, and still puts passkey MFA right
+    if (!r.ok) { await this.settleAfter(actor, owner); return problem(404, "Not found", PASSKEY_WORDS.notFound, { code: "PASSKEY_NOT_FOUND" }); }
+    await this.line(actor, "platform.staff.passkey_removed", "a staff member removed a passkey", { why: "by-the-person" });
+    await this.settleAfter(actor, owner);
+  }
+
+  /** M3: BR-4 at a passkey sign-in; true (one refusal line written) when the passkey used was added before the person's
+   *  last two-step reset, so the caller refuses it. */
+  private async beforeReset(staffId: string, token: string, used: unknown) {
+    const who = await this.signIn.personOf(staffId);
+    if (!who) return true;
+    const { usedStale } = await this.settle(who, { staffId, token }, used);
+    if (usedStale) await this.signIn.refusedLine(who, "passkey added before a two-step reset");
+    return usedStale;
   }
 
   /** POST me/passkeys/start: the browser's creation options for the signed-in person, after a fresh sign-in (BR-3). */
@@ -179,8 +271,12 @@ export class PasskeyDoor {
     requireStepUp(actor, this.clock.now(), "adding a passkey");
     this.sealer();
     const body = parseInput(PasskeyAddInput, input);
-    const r = await this.port.registerFinish({ staffId: actor.staffId, token }, body.credential);
-    if (r.ok) { await this.line(actor, "platform.staff.passkey_added", "a staff member added a passkey"); return { added: true }; }
+    const r = await this.whileLive(actor, () => this.port.registerFinish({ staffId: actor.staffId, token }, body.credential));
+    if (r.ok) {
+      await this.line(actor, "platform.staff.passkey_added", "a staff member added a passkey");
+      await this.settleAfter(actor, { staffId: actor.staffId, token });   // BR-4: passkey MFA on (and any pre-reset passkey gone)
+      return { added: true };
+    }
     await this.line(actor, "platform.staff.passkey_refused", `a passkey was not added (${r.why})`, { why: r.why });
     return r.why === "expired" ? problem(409, "Start again", PASSKEY_WORDS.addExpired, { code: "PASSKEY_ADD_EXPIRED" })
       : problem(422, "Passkey not added", PASSKEY_WORDS.addRefused, { code: "PASSKEY_ADD_REFUSED" });

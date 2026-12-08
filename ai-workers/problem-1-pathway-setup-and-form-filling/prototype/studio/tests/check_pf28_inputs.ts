@@ -70,7 +70,13 @@ export function inputs(dir: string): CodeInput[] {
  *  "PF-28 HOOK" check below ties that exemption to its proof (review m1 on #3039). */
 const HOOK = new Set(["platform/billing/routes.ts POST /api/hooks/stripe body", "platform/messages/public-routes.ts POST /api/public/messages/ses-notices body",
   "client-money/card/routes.ts POST /api/hooks/stripe-connect body",   // FO-7c part 1 (Lead B on #2938): its signature and schema pairs over HTTP are in check_fo7c_card_payments.ts
-  "front-office/signing/hooks.ts POST /api/hooks/signing/:provider body"]);   // FO-6 part 3 (#3065): the signature first (unverified 400), then the port's strict schema; pairs in check_fo6_signing_api.ts W1 and B
+  "front-office/signing/hooks.ts POST /api/hooks/signing/:provider body",   // FO-6 part 3 (#3065): the signature first (unverified 400), then the port's strict schema; pairs in check_fo6_signing_api.ts W1 and B
+  "front-office/whatsapp/routes.ts POST /api/hooks/whatsapp body"]);   // FO-11 (d) (L-11i): Meta's signature first (400), then WaEnvelope through parseInput (422); proof tied below
+// FO-11 (d) (review I1 on L-11i): the WhatsApp exemption holds only while the door verifies before WaEnvelope's parse and
+// check_fo11_whatsapp_inbound keeps its 422-after-signature case.
+{ const w = readFileSync(join(API, "front-office/whatsapp/webhook.ts"), "utf8"), v = w.indexOf("verifyMetaSignature(bytes,"), p = w.indexOf("parseInput(WaEnvelope, json)");
+  const fo11 = readFileSync(join(import.meta.dirname, "check_fo11_whatsapp_inbound.ts"), "utf8");
+  ok("PF-28 HOOK pass: the WhatsApp door parses WaEnvelope after its signature, and check_fo11_whatsapp_inbound keeps the case that proves it", v > 0 && p > v && fo11.includes("FO-11 WA1 fail: a signed body that is not Meta's envelope is refused after the signature (422)"), { v, p }); }
 // Review m1 (#3039): the SNS exemption holds only while its proof does: the door parses SnsNotice after verify, and the
 // named case in check_pf19b2_ses.ts exists (a deleted or renamed case fails here).
 { const b = readFileSync(join(API, "platform/messages/channels/email/bounces.ts"), "utf8"), v = b.indexOf("await this.verify(n);"), p = b.indexOf("parseInput(SnsNotice, n)");

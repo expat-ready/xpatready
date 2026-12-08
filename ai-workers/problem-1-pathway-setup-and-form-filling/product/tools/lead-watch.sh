@@ -34,6 +34,13 @@ if [ "${1:-}" = gap ]; then
   # The gap exits 1, so the standby pushes the founder (skill lead, hand-over); the line says to send its own text.
   # The Enforcer's C02 (every 15 min) is the backup.
   ggd=${LEAD_SYNC_GITDIR:-$(git -C "$(dirname "$0")" rev-parse --absolute-git-dir 2>/dev/null)}; gx=0
+  # LS-H (e), Lead 55's ruling 8 Dec: with the marker on, the standby fast-forwards the copy to its local origin/main only
+  # when it is clean and HEAD has no commit main lacks (lead-sync.sh ff); a success clears the marker; otherwise one line,
+  # nothing changed.
+  if [ -n "$ggd" ] && [ -s "$ggd/lead-sync-refused" ]; then
+    gdir=${LEAD_SYNC_DIR:-$( [ -n "${LEAD_SYNC_GITDIR:-}" ] && dirname "$LEAD_SYNC_GITDIR" || git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null)}
+    bash "$(dirname "$0")/lead-sync.sh" ff "$gdir" 2>&1 | head -1
+  fi
   if [ -n "$ggd" ] && [ -s "$ggd/lead-sync-refused" ]; then
     trip=$(stat -c %Y "$ggd/lead-sync-refused" 2>/dev/null || stat -f %m "$ggd/lead-sync-refused" 2>/dev/null)
     if [ -n "$trip" ] && [ "$(cat "$ggd/lead-sync-pushed" 2>/dev/null)" != "$trip" ]; then
@@ -489,6 +496,15 @@ lsw=$(python3 -I "$TOOLS/lane-start-watch.py" --state "$RECS/STATE.md" --view "$
 grep -qE '^(lanes running: |ACT   lane start: )' <<<"$lsw" || lsw="ACT   lane start: lane-start-watch.py did not run ($(head -1 <<<"$lsw"))"
 echo "$lsw"; act=$((act + $(grep -c '^ACT' <<<"$lsw"))); seen "$lsw"
 fresh "lane-start-watch.py: STATE.md in $RECS, the saved app view, origin/* as the last fetch saw it"
+# 13a2. L-PIPE8 P6 (Lead 56, 8 Dec): RED lines for (a) a lane in need_input idle over 30 min (the saved app view), (b) an
+# open PR whose branch stages "Reviewer: Approve <sha>" in qa/reviews/<branch>.approve for a sha that is not its
+# head (the gate refuses it), (c) ENF-943 (P-943): CURRENT-LEAD.md's id is not the one "▶ CURRENT Lead" session, or two
+# sessions carry CURRENT for one role (the app view's titles and the Lead's saved list_sessions TSV, LEAD_SESSIONS_TSV;
+# unreadable: a warn). Files and git only. Test: check-lead-blockers.sh.
+lb=$(python3 -I "$TOOLS/lead-blockers.py" --view "${APP_VIEW_JSON:-$TOOLS/../state/app-view-latest.json}" --pulls "$STATE_DIR/open-pulls.json" --current "$TOOLS/../CURRENT-LEAD.md" --sessions "${LEAD_SESSIONS_TSV:-$STATE_DIR/sessions.tsv}" --repo "$ROOT" 2>&1)
+grep -q '^lead blockers: ' <<<"$lb" || lb="ACT   lead blockers: lead-blockers.py did not run ($(head -1 <<<"$lb"))"
+echo "$lb"; act=$((act + $(grep -c '^ACT' <<<"$lb"))); seen "$lb"
+fresh "lead-blockers.py: the saved app view, open-pulls.json (13a), CURRENT-LEAD.md, the saved session list, origin/* as fetched"
 # 13b. Ready rows per lane (E11, P-599 (1): at least two ready rows per lane at all times): the board's own count
 # (data.json › backlog.by_lane) for the four /next lanes; one ACT per lane under two, an unread count is an ACT too.
 lr=$(python3 -I "$TOOLS/owed-watch.py" lanes --board "$BOARD" 2>&1); echo "$lr"; act=$((act + $(grep -c '^ACT' <<<"$lr"))); seen "$lr"
