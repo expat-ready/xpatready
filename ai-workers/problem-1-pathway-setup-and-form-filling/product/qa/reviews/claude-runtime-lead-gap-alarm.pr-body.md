@@ -8,7 +8,7 @@ The runtime copy's Stop check refused these files after commit 184d97cf3:
 
 It also named "TOO BIG (10 KB > 10 KB): .claude/skills/lead/SKILL.md" (P-756) and the prefix 'PIPE-' missing from GLOSSARY.md (LR-090).
 
-So the branch now holds **only the proposal**: `product/qa/reviews/claude-runtime-lead-gap-alarm.proposed-diff.md`, the whole built change as one diff: first built and tested at 184d97cf31baf55ba1860370a9ea7f1bf1501a75, then with round 1's fixes in a scratch copy of main (self-test 24/24); and `git apply --check` passes on main 61972a74c. Everything below describes that diff. **Question for the tech lead:** apply it in your copy (or a founder-merged pipeline PR) with `git apply`. When you do:
+So the branch now holds **only the proposal**: `product/qa/reviews/claude-runtime-lead-gap-alarm.proposed-diff.md`, the whole built change as one diff: first built and tested at 184d97cf31baf55ba1860370a9ea7f1bf1501a75, then with every review round's fixes in a scratch copy of main (self-test 28/28 now; 24 at round 2); and `git apply --check` passes on main 61972a74c. Everything below describes that diff. **Question for the tech lead:** apply it in your copy (or a founder-merged pipeline PR) with `git apply`. When you do:
 - trim the lead skill under 10 KB: the new hand-over line pushes it over;
 - add the `PIPE-` row to GLOSSARY.md.
 
@@ -28,14 +28,14 @@ The 3 Dec switch (1c18d1a69f) deleted `lead-gap.yml`, but the Mac still pushes b
 One PR: script with a self-test, the scheduled workflow, its PR test workflow, two one-line skill edits.
 
 ## Done when
-- The alarm fires on a test gap with no Mac: `lead-gap-test.yml`, on the PR that applies the proposed diff (this branch carries no workflow file after the refusal), passes on a GitHub runner `lead-gap.py --self-test`. Its cases: a 46-min Lead stamp, a 50-min Enforcer stamp, a missing stamp, a stamp 6 or 10 min in the future and the 999-min test gap → `open`; 30 s ahead (clock skew) → fresh; paged 20 min ago → `wait`; 60 min → `remind`; fresh → `close`; both stamp readers on fixtures in the formats lead-stamp.sh and enforcer.sh write; the alarm's open issue is found by creator and title even when GitHub dropped its label (a stub listing), so a gap never opens a second issue. The same job's dry run of `--test-gap` (synthetic stamps) prints `verdict  GAP · action open`, and a second dry run reads both real stamps from GitHub (no "no stamp could be read"). After merge, one dispatch with `test_gap: true` sends the real `[TEST]` page (founder or Lead: a lane's `POST actions/*` is refused).
+- The alarm fires on a test gap with no Mac: `lead-gap-test.yml`, on the PR that applies the proposed diff (this branch carries no workflow file after the refusal), passes on a GitHub runner `lead-gap.py --self-test`. Its cases: a 46-min Lead stamp, a 50-min Enforcer stamp, a missing stamp, a stamp 6 or 10 min in the future and the 999-min test gap → `open`; 30 s ahead (clock skew) → fresh; paged 20 min ago → `wait`; 60 min → `remind`; fresh → `close`; both stamp readers on fixtures in the formats lead-stamp.sh and enforcer.sh write; the alarm's open issue is found by creator and title even when GitHub dropped its label (a stub listing), so a gap never opens a second issue; a bot reminder 20 min ago gives `wait` and only a person's "still no" comment gives `remind` (the hourly reminder, stub comments). The same job's dry run of `--test-gap` (synthetic stamps) prints `verdict  GAP · action open`, and a second dry run reads both real stamps from GitHub (no "no stamp could be read"). After merge, one dispatch with `test_gap: true` sends the real `[TEST]` page (founder or Lead: a lane's `POST actions/*` is refused).
 - Exactly one Enforcer task enabled: the desk's Mac step, not this PR.
 - The lead skill states the 70% rule: `grep -n "~70% context" .claude/skills/lead/SKILL.md` finds the line.
 - Mutation below fails the test.
 - stop after 3 tries on any failing step.
 
 ## Checks and results (this copy, exit codes)
-- `python3 -I product/tools/lead-gap.py --self-test`: exit 0, 26 PASS 0 FAIL (15 at round 1, 24 at round 2)
+- `python3 -I product/tools/lead-gap.py --self-test`: exit 0, 28 PASS 0 FAIL (15 at round 1, 24 at round 2, 26 at the first fresh review)
 - `lead-gap.py run --dry-run` against the real repository: exit 0, `verdict  ok · action none` (Lead 16 min, Enforcer 4 min); with `--test-gap` and `LEAD_GAP_PAGE=someone`: `verdict  GAP · action open`, would POST `/issues` "[TEST] Lead-gap alarm: …" with "@someone", no status
 - `write-token.py`: exit 0 (22 workflows, 0 findings: the write job is schedule/dispatch only, main's copy)
 - `check-workflow-security.sh`: exit 0 (24 passed: action SHA-pinned)
@@ -43,7 +43,7 @@ One PR: script with a self-test, the scheduled workflow, its PR test workflow, t
 - run-suites / graph / count-any: no studio file changed (nothing selected)
 
 ## Mutation
-Current proposal (26 cases): skew guard removed (`> SKEW` → `> 10**9`): 2 FAIL, exit 1. Issue listing back on the label (`creator=…` → `labels=lead-gap`): 1 FAIL ("open issue without its label is found"), exit 1. `>` → `>=` in `judge()`: 1 FAIL, exit 1.
+Current proposal (28 cases): reminder timing, `"still no" in` → `"zzz" in`: 1 FAIL, exit 1; `last = max(...)` → `pass`: 1 FAIL, exit 1. skew guard removed (`> SKEW` → `> 10**9`): 2 FAIL, exit 1. Issue listing back on the label (`creator=…` → `labels=lead-gap`): 1 FAIL ("open issue without its label is found"), exit 1. `>` → `>=` in `judge()`: 1 FAIL, exit 1.
 Round 1 (15 cases): `judge()`'s `if age > limit` → `>=`: self-test exit 1, "both at the limit" FAIL (14/15). Restored: exit 0, 15/15.
 
 ## Explainer
@@ -68,6 +68,8 @@ US$0: no model call, live AI off; Actions minutes only (one short job per 10 min
 - Round 2 (fresh Opus reviewer, diff-only p.diff → p2.diff, at 1ba538f53): Approve, 0 Important, 1 Nit (this body still described round 1 in four places: fixed in the next commit). I1-I3 fixed; Nit 4 left open (the `[TEST]` dispatch after merge shows the label exists); Nit 6 addressed.
 
 - Fresh reviewer (whole head f6c3792d7, REVIEW.md §6, after round 3's verdict could not be posted without a `Lead allows round 3:` line): Changes, 1 Important, 2 Nit. I1 (the duplicate-issue guard depended on the `lead-gap` label, which GitHub may drop: a mention every 10 min): fixed, the issue is listed by creator `github-actions[bot]` and the title, with a stub test that fails on the label listing. Nit 2 (nothing tested that a drill sets no status): fixed, the test-gap step now fails on any `/statuses/` write. Nit 3 (stale mutation counts): fixed above.
+
+- Second fresh reviewer (whole head 4cc31ce84): Changes, 1 Important, 2 Nit. I1 (the hourly-reminder timing had no test; two mutants passed): fixed, the stub now answers the comments call, with two cases, and both mutants fail. Nit 2: the Enforcer line no longer says "restored 9 Dec" (it is restored when applied). Nit 3: the self-test counts are consistent (28). Its note: the creator listing now reads 100 per page, not 30.
 
 ## Questions
 - Question for the tech lead (fresh reviewer, left-out work): once applied, `lead-stamp.sh judge` (20 min) is a second judge nothing runs, though its header says lead-gap.yml runs it, and `lead-watch.sh:538` says the same: delete it or point both comments at lead-gap.py (an X-row; the Lead's files).

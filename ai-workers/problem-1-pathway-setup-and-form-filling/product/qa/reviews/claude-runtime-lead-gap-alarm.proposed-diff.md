@@ -1,10 +1,10 @@
 # PIPE-247e proposed change (refused in a runtime copy by stop-check.sh, P-314/P-521/P-387)
 
-Apply in the tech lead's copy from the repository root: copy the block below into a file and run `git apply <file>`. Round 1 built and tested at 184d97cf31baf55ba1860370a9ea7f1bf1501a75; this version adds the round-1 review fixes and the fresh reviewer's I1 fix (self-test 26/26, write-token.py 0 findings, check-workflow-security.sh 24/24). `git apply --check` passes on main 61972a74c. The lead skill is then 10,296 bytes, 56 over the 10 KB check-docs limit (main is already 10,236): the tech lead trims it.
+Apply in the tech lead's copy from the repository root: copy the block below into a file and run `git apply <file>`. Round 1 built and tested at 184d97cf31baf55ba1860370a9ea7f1bf1501a75; this version adds the round-1 review fixes and both fresh reviewers' fixes (self-test 28/28, write-token.py 0 findings, check-workflow-security.sh 24/24). `git apply --check` passes on main 61972a74c. The lead skill is then 10,296 bytes, 56 over the 10 KB check-docs limit (main is already 10,236): the tech lead trims it.
 
 ```diff
 diff --git a/.claude/skills/enforcer/SKILL.md b/.claude/skills/enforcer/SKILL.md
-index 77bbac8351..b0028610b5 100644
+index 77bbac8351..bd8d04ed7d 100644
 --- a/.claude/skills/enforcer/SKILL.md
 +++ b/.claude/skills/enforcer/SKILL.md
 @@ -51,5 +51,5 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
@@ -14,7 +14,7 @@ index 77bbac8351..b0028610b5 100644
 -Each run pushes an empty-tree commit to `refs/heads/enforcer/stamp` (message: IST time, FAIL count), so a GitHub alarm can push the founder when no report came in 45 min.
 -Not checks, because something else enforces them already: the Lead's check stamp alarm (`lead-gap.yml` on GitHub) and the Lead copy's age (`lead-age.sh recut` in the session-start hook). A529: remove a check when GitHub or a hook enforces it; never more than 21 (A553 raised A529's 15 by its five; C21 added by the founder 6 Dec night). Test: `bash enforcer.sh --self-test` covers C02, C16-C21, the ids, the own folder and the GitHub hosts.
 +Each run pushes an empty-tree commit to `refs/heads/enforcer/stamp` (message: IST time, FAIL count), so the GitHub alarm `lead-gap.yml` (every 10 min, no Mac; `lead-gap.py`, PIPE-247e) pages the founder (an issue mentioning the repository variable LEAD_GAP_PAGE) when no report came in 45 min.
-+Not checks, because something else enforces them already: the Lead's check stamp alarm (`lead-gap.yml` on GitHub, restored 9 Dec by PIPE-247e after the 3 Dec switch deleted it) and the Lead copy's age (`lead-age.sh recut` in the session-start hook). A529: remove a check when GitHub or a hook enforces it; never more than 21 (A553 raised A529's 15 by its five; C21 added by the founder 6 Dec night). Test: `bash enforcer.sh --self-test` covers C02, C16-C21, the ids, the own folder and the GitHub hosts.
++Not checks, because something else enforces them already: the Lead's check stamp alarm (`lead-gap.yml` on GitHub, restored by PIPE-247e after the 3 Dec switch deleted it) and the Lead copy's age (`lead-age.sh recut` in the session-start hook). A529: remove a check when GitHub or a hook enforces it; never more than 21 (A553 raised A529's 15 by its five; C21 added by the founder 6 Dec night). Test: `bash enforcer.sh --self-test` covers C02, C16-C21, the ids, the own folder and the GitHub hosts.
 diff --git a/.claude/skills/lead/SKILL.md b/.claude/skills/lead/SKILL.md
 index e63e72798c..12860b0e6f 100644
 --- a/.claude/skills/lead/SKILL.md
@@ -134,10 +134,10 @@ index 0000000000..c7985993d9
 +          python3 -I "$f" run $t || true
 diff --git a/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-gap.py b/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-gap.py
 new file mode 100644
-index 0000000000..05bd1ff2eb
+index 0000000000..0dbb0b39b6
 --- /dev/null
 +++ b/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-gap.py
-@@ -0,0 +1,302 @@
+@@ -0,0 +1,314 @@
 +#!/usr/bin/env python3
 +"""The off-Mac Lead-gap alarm (PIPE-247e, P-973 (e); LR-168, A455, A530 (4)): GitHub, not a Mac, pages the founder
 +when no Lead check (or no Enforcer run) has landed for a set time.
@@ -277,7 +277,7 @@ index 0000000000..05bd1ff2eb
 +def open_issue(gh, now=None, repage=60):
 +    """The newest open lead-gap issue the workflow opened, with the time of its last page (its last bot comment)."""
 +    # Found by creator and title, never by the label alone: GitHub may drop a label a token cannot create (fresh review I1).
-+    items = gh.call("GET", "/issues?state=open&creator=github-actions%5Bbot%5D&per_page=30")
++    items = gh.call("GET", "/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100")
 +    if not isinstance(items, list):
 +        return None, False
 +    items = [i for i in items if "pull_request" not in i and (i.get("user") or {}).get("login") == BOT
@@ -390,9 +390,11 @@ index 0000000000..05bd1ff2eb
 +        bad += not ok
 +        print(f"{'PASS' if ok else 'FAIL'}  mention for {login!r}: {page_line(login)!r}")
 +    class Stub:   # the create-then-find loop: the bot's open issue (label dropped) is found, so no second page
-+        def __init__(self, issues):
-+            self.issues = issues
++        def __init__(self, issues, comments=()):
++            self.issues, self.comments = issues, list(comments)
 +        def call(self, method, path, body=None, raw=False):
++            if "/comments?since=" in path:
++                return self.comments
 +            if not path.startswith("/issues?"):
 +                return []
 +            got = self.issues   # filtered as GitHub filters: a labels= query drops an issue whose label was dropped
@@ -406,8 +408,18 @@ index 0000000000..05bd1ff2eb
 +    other, _ = open_issue(Stub([{"number": 8, "title": "Something else", "user": {"login": BOT}, "created_at": "2026-12-08T23:00:00Z"},
 +                                {"number": 9, "title": "Lead-gap alarm: x", "user": {"login": "someone"}, "created_at": "2026-12-08T23:00:00Z"}]), now, 60)
 +    act = decide(now, now - 60 * m, now, found)[2] if found else "open"
++    iso = lambda e: datetime.fromtimestamp(e, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
++    old = {"number": 7, "title": "Lead-gap alarm: x", "user": {"login": BOT}, "created_at": iso(now - 90 * m)}
++    botc = {"user": {"login": BOT}, "body": "Gap still open: still no fresh stamp.", "created_at": iso(now - 20 * m)}
++    manc = {"user": {"login": "someone"}, "body": "still no news?", "created_at": iso(now - 5 * m)}
++    r1, _ = open_issue(Stub([old], [botc, manc]), now, 60)
++    r2, _ = open_issue(Stub([old], [manc]), now, 60)
++    a1 = decide(now, now - 120 * m, now, r1)[2] if r1 else "?"
++    a2 = decide(now, now - 120 * m, now, r2)[2] if r2 else "?"
 +    for name, ok in (("open issue without its label is found (no second page)", listed and found and found["number"] == 7 and act in ("wait", "remind")),
-+                     ("other bot issues and a person's look-alike are not the alarm's", other is None)):
++                     ("other bot issues and a person's look-alike are not the alarm's", other is None),
++                     ("bot reminder 20 min ago, issue 90 min old: wait (no page every run)", a1 == "wait"),
++                     ("only a person's 'still no' comment, issue 90 min old: remind", a2 == "remind")):
 +        bad += not ok
 +        print(f"{'PASS' if ok else 'FAIL'}  {name}")
 +    readers = [
@@ -423,7 +435,7 @@ index 0000000000..05bd1ff2eb
 +        ok = got == want
 +        bad += not ok
 +        print(f"{'PASS' if ok else 'FAIL'}  {name}: {got}" + ("" if ok else f" (want {want})"))
-+    print(f"lead-gap self-test: {len(cases) + 7 + len(readers) - bad} PASS, {bad} FAIL")
++    print(f"lead-gap self-test: {len(cases) + 9 + len(readers) - bad} PASS, {bad} FAIL")
 +    return 1 if bad else 0
 +
 +
