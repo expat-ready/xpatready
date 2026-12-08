@@ -23,6 +23,11 @@ lead-read-gate.sh reads it; Lead 4, 23 Nov: never a browser merge without the Le
 Not held: one "checks" line, and no per-PR read. A reading that fails is said on a warn line, never a silent pass: the
 queue then counts as possibly held, so a waiting check-only fix is still shown.
 
+Main red (PIPE-MAIN-SMOKE, recovery b, 8 Dec: #5900 left main red 6+ hours with nobody told): pr-suites.yml also runs
+on every push to main. When its newest finished push run on main (cancelled and skipped left out) is red, an ACT line
+says so first, with the run and the commit, whatever else holds the queue: the Enforcer's C09 then goes red, so the
+current Lead gets it and the founder a push within 15 min. QB_SMOKE_BRANCH names another branch (main-smoke/<replay>)
+for the dry run only. No finished push run yet: a note line, not measured.
 GitHub is read through gh.sh (the helper lead-watch.sh uses; QB_GH replaces it in the test). Read-only, US$0.
   [REVIEWERS="login ..."] python3 product/tools/queue-blocked.py [--repo OWNER/NAME] [--now ISO]
 Test: check-queue-blocked.sh (fake GitHub answers, no network).
@@ -160,9 +165,31 @@ def ci_green(runs):
     return max(mine, key=lambda r: r.get("completed_at") or "").get("conclusion") == "success"
 
 
+def main_smoke(repo, branch):
+    """(act, note): the ACT line when the newest finished pr-suites push run on the branch is red (PIPE-MAIN-SMOKE)."""
+    runs = [r for r in api("repos/%s/actions/workflows/pr-suites.yml/runs?event=push&branch=%s&per_page=30" % (repo, branch), dict).get("workflow_runs") or []
+            if r.get("status") == "completed" and r.get("conclusion") not in ("cancelled", "skipped") and r.get("head_branch") == branch]
+    if not runs:
+        return None, "main smoke: no finished pr-suites push run on %s in the newest 30: not measured" % branch
+    last = max(runs, key=lambda r: r.get("created_at") or "")
+    sha = str(last.get("head_sha") or "")[:12]
+    if last.get("conclusion") in ("failure", "timed_out", "startup_failure", "action_required"):
+        return ("main red: pr-suites on %s %s failed (run %s, %s): open a plain git revert of the merge that broke it within 30 min (PIPE-CLEAN-REVERT), re-run only a flaky suite"
+                % (branch, sha, last.get("id"), last.get("html_url") or "")), None
+    return None, "main smoke: pr-suites on %s %s %s" % (branch, sha, last.get("conclusion"))
+
+
 def held(repo, now):
-    """(reasons, warnings): why checks hold the queue now."""
-    why, warn, note, since = [], [], [], now - timedelta(hours=WINDOW_H)
+    """(reasons, warnings, notes, acts): why checks hold the queue now."""
+    why, warn, note, act, since = [], [], [], [], now - timedelta(hours=WINDOW_H)
+    try:
+        a, n = main_smoke(repo, os.environ.get("QB_SMOKE_BRANCH") or "main")
+        if a:
+            act.append(a); why.append("main red (pr-suites on main)")
+        if n:
+            note.append(n)
+    except Unread as e:
+        warn.append("main smoke runs unreadable (%s)" % e)
     try:
         g = [r for r in api("repos/%s/actions/workflows/guards.yml/runs?per_page=100" % repo, dict).get("workflow_runs") or []
              if r.get("status") == "completed" and r.get("conclusion") not in ("cancelled", "skipped") and main_like(r.get("head_branch"))]
@@ -193,7 +220,7 @@ def held(repo, now):
             why.append("dequeued in %d h: %s" % (WINDOW_H, " ".join("#%s" % n for n in d)))
     except Unread as e:
         warn.append("dequeue events unreadable (%s)" % e)
-    return why, warn, note
+    return why, warn, note, act
 
 
 def main_like(branch):
@@ -209,7 +236,9 @@ def main(argv):
         repo = repo or gh("repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner").strip()
     except Unread as e:
         print("warn  queue blocked by checks: not measured (repository unreadable: %s)" % e); return 0
-    why, warn, note = held(repo, now)
+    why, warn, note, act = held(repo, now)
+    for a in act:
+        print("ACT   %s" % a)
     # REVIEWERS: the repository variable queue-gate.yml reads; on the Lead's Mac it is read through gh.sh (unreadable: owner only)
     rv = os.environ.get("REVIEWERS")
     if rv is None:

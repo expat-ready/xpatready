@@ -36,7 +36,7 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 | C06 | Release 1 Works today vs 15 a day, honest gap | qa/CAPABILITIES.md on main, now vs 00:00 IST | Lead |
 | C07 | A Lead is alive: `current_lead` matches a live session | CURRENT-LEAD.md (the Lead's copy, else main) + list_sessions | red, founder "no live Lead: say take over now to the standby" |
 | C08 | Founder desk alive: not archived, active in 60 min or idle with no unanswered founder message | `current_desk` in CURRENT-LEAD.md + list_sessions + list_events | Lead (no `current_desk` line: Lead adds it) |
-| C09 | Merge queue not held by checks, main not red | queue-blocked.py | red |
+| C09 | Merge queue not held by checks, main not red (incl. pr-suites on the newest push to main, PIPE-MAIN-SMOKE) | queue-blocked.py | red |
 | C10 | No "Question for the tech lead" over 20 min | sle-watch.py Q | Lead |
 | C11 | No lane PR with work left quiet 90 min to 3 days | sle-watch.py L | Lead |
 | C12 | No open PR adds a migration older than main's newest | PR files | Lead (re-date message) |
