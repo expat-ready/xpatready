@@ -244,11 +244,31 @@ ok("fail: busy while paging: the page on screen and the bar stay, the reason sho
 await Promise.all(others);
 await panel.locator("[data-view-retry]").focus(); await p.keyboard.press("Enter");
 await p.waitForFunction(() => document.querySelector("[data-view-page]")?.textContent?.trim() === "Page 2 of 5" && !document.querySelector("[data-view-failed]") && !document.querySelector("[data-view-loading]"), null, { timeout: 30_000 });
-ok("pass: Try again (by keyboard) draws the page once the line is free", (await panel.locator("[data-view-frame]").count()) === 1);
+ok("pass: Try again (by keyboard) draws the page once the line is free, the focus landing on the drawn page, never on the body (breaker round 3, R3-1)", (await panel.locator("[data-view-frame]").count()) === 1 && await panel.locator("[data-view-scroll]").evaluate((el) => document.activeElement === el), await p.evaluate(() => document.activeElement?.tagName));
 const scrolled = await panel.locator("[data-view-scroll]").evaluate((el) => { el.scrollTop = 300; return el.scrollTop; });
 await prevB.focus(); await p.keyboard.press("Enter");
 await p.waitForFunction(() => document.querySelector("[data-view-page]")?.textContent?.trim() === "Page 1 of 5" && !document.querySelector("[data-view-loading]"), null, { timeout: 30_000 });
 ok("pass: each page opens at its top (breaker round 2)", scrolled > 0 && (await panel.locator("[data-view-scroll]").evaluate((el) => el.scrollTop)) === 0, scrolled);
+
+// Fresh review nit 2 and breaker round 3 (R3-3): a passing trouble on a later page (here the server's answer for page 3
+// is replaced by a time limit) is said with Try again, is not kept: going back and returning to it asks again.
+const SHORT = JSON.stringify({ status: "not_available", code: "TIME_LIMIT", reason: "the form engine took longer than its time limit for this page" });
+let asked3 = 0;
+const page3 = `**/runtime/form-copies/${read}/view?page=3`;
+await p.route(page3, (r) => { asked3++; return r.fulfill({ status: 200, contentType: "application/json", body: SHORT }); });
+const showing = (want: string) => p.waitForFunction((w) => document.querySelector("[data-view-page]")?.textContent?.trim() === w && !document.querySelector("[data-view-loading]"), want, { timeout: 30_000 });
+await nextB.focus(); await p.keyboard.press("Enter"); await showing("Page 2 of 5");
+await p.keyboard.press("Enter"); await failedBox.waitFor({ timeout: 20_000 });
+const short1 = await failedBox.innerText();
+await prevB.focus(); await p.keyboard.press("Enter"); await showing("Page 1 of 5");
+await nextB.focus(); await p.keyboard.press("Enter"); await showing("Page 2 of 5");
+await p.keyboard.press("Enter"); await failedBox.waitFor({ timeout: 20_000 });
+ok("fail: a page that timed out says so with Try again, and is asked again when the person comes back to it (R3-3)", /Page 3 could not be drawn/.test(short1) && /time limit/.test(short1) && asked3 === 2 && (await panel.locator("[data-view-retry]").count()) === 1, { short1, asked3 });
+await p.unroute(page3);
+await panel.locator("[data-view-retry]").focus(); await p.keyboard.press("Enter"); await showing("Page 3 of 5");
+ok("pass: Try again then draws it, the focus on the drawn page", !(await failedBox.count()) && await panel.locator("[data-view-scroll]").evaluate((el) => document.activeElement === el));
+await prevB.focus(); await p.keyboard.press("Enter"); await showing("Page 2 of 5");
+await p.keyboard.press("Enter"); await showing("Page 1 of 5");
 
 // Next and Previous by keyboard. Review Important 1: Next is focused once and Enter pressed again and again: the focus
 // stays on Next while each page is drawn, and at the last page Next says so and does nothing.
@@ -273,6 +293,23 @@ await p.waitForFunction(() => !document.querySelector("[data-form-view]"), null,
 const focusBack = await p.waitForFunction(() => document.activeElement?.hasAttribute("data-view-form-button") ?? false, null, { timeout: 2_000 }).then(() => true, () => false);
 ok("pass: Close shuts the panel and gives the focus back to View form", focusBack && (await btn.getAttribute("aria-expanded")) === "false");
 ok("pass: nothing was written: the copy's file is the same before and after viewing", sha(await copyBytes(read!, officer)) === before);
+
+// R3-2 / nit 2 on the first page: a time limit on page 1 (the server's answer replaced) is not said as "cannot open",
+// offers Try again, and Try again by keyboard keeps the focus in the panel and asks the server again (here IMM 5645,
+// whose real answer is then the engine's refusal).
+const r5645 = rowOf("IMM 5645"), btn3 = r5645.locator("[data-view-form-button]").first(), first = `**/runtime/form-copies/${partly}/view?page=1`;
+let asked1 = 0;
+await p.route(first, (r) => { asked1++; return r.fulfill({ status: 200, contentType: "application/json", body: SHORT }); });
+await press(btn3);
+const shortWhy = r5645.locator('[data-form-view] [data-view-why="TIME_LIMIT"]');
+await shortWhy.waitFor({ timeout: 30_000 });
+const shortText = await shortWhy.innerText();
+await p.unroute(first);
+await r5645.locator("[data-view-retry]").focus(); await p.keyboard.press("Enter");
+await r5645.locator('[data-form-view] [data-view-why="NOT_DRAWN"]').waitFor({ timeout: 60_000 });
+const inPanel = await r5645.locator("[data-form-view]").evaluate((el) => el.contains(document.activeElement));
+ok("fail: a time limit on page 1 says \"could not be drawn this time\" with Try again (not \"cannot open\"); Try again asks again, the focus staying in the panel", /Page 1 could not be drawn this time/.test(shortText) && !/cannot open this form/.test(shortText) && asked1 === 1 && inPanel, { shortText, asked1, inPanel });
+await press(r5645.getByRole("button", { name: /^Close the view of/ }));
 
 // The engine-refused form says why, never blank.
 const r5476 = rowOf("IMM 5476"), btn2 = r5476.locator("[data-view-form-button]").first();

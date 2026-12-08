@@ -40,7 +40,7 @@ export class FormViewController {
   constructor(@Inject(CaseForms) private readonly f: CaseForms) {}
   @Get("form-view") on(): { on: true } {
     if (!xfaOn("viewForm")) fail("View form is off.", HttpStatus.NOT_FOUND);
-    // Fresh review Important 1: no engine built on this server (packages/xfa-engine/dist) → offered nowhere, as when off.
+    // Fresh review Important 1: no engine built on this server (xfaEngineReady, in the adapter) → offered nowhere, as when off.
     if (!xfaEngineReady()) fail("View form is off: the form engine is not built on this server.", HttpStatus.NOT_FOUND);
     return { on: true };
   }

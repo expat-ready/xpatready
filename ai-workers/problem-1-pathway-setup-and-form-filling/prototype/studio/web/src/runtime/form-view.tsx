@@ -65,7 +65,9 @@ export function FormView({ id, copyId, label, onClose }: { id: string; copyId: s
   const shown = drawn?.page ?? page;
   // A page asked for that could not be drawn, while another is on screen: said above it, with a way to ask again.
   const failed = drawn && page !== drawn.page && !loading ? (q.isError ? (q.error as Error).message : d?.status === "not_available" ? engineWords(d.reason) : null) : null;
-  const again = () => { void q.refetch(); };
+  // Breaker round 3 (R3-1): "Try again" leaves the screen while the page is asked again, so the focus first moves to what
+  // stays: the drawn page's box, or else the heading (never dropped to the page's body).
+  const again = () => { (box.current ?? heading.current)?.focus(); void q.refetch(); };
   const go = (to: number) => { if (!pages || loading || to < 1 || to > pages) return; if (to === page) again(); else { setFrom(shown); setPage(to); } };
   const atStart = shown <= 1, atEnd = !!pages && shown >= pages;
   return (
