@@ -1,6 +1,6 @@
 # Resume on the new account — 8 Dec 2026 (Lead 72, written 08 Dec 21:02 IST)
 
-The founder typed "Switch now" (desk 11, 20:4x IST). Desk 12 owns the switch. Cloud sessions stay with the old account; branches and PRs carry over (GitHub is the memory). Procedure and lessons: `history/account-switch-2026-12-02-desk-manifest.md` (restart in waves of 4-5, SAME title, SAME branch; brief: "continue from branch <b> and PR <n>; read the PR's last Hand-over line first").
+The founder typed "Switch now" (desk 11, 20:4x IST). Desk 12, then desk 13 (since 21:18 IST), owns the switch. Cloud sessions stay with the old account; branches and PRs carry over (GitHub is the memory). Procedure and lessons: `history/account-switch-2026-12-02-desk-manifest.md` (restart in waves of 4-5, SAME title, SAME branch; brief: "continue from branch <b> and PR <n>; read the PR's last Hand-over line first").
 
 ## Where we are
 - Release 1 Works 106/110, nothing merged since 19:59 IST. Main e865cd8ef3.
@@ -38,4 +38,4 @@ The founder typed "Switch now" (desk 11, 20:4x IST). Desk 12 owns the switch. Cl
 | qa R1.3 / R1.105 records | — | #6042 #6033 | queued | no |
 
 ## Mac sessions (continue on the new account)
-Lead 72 (local_e10a3308, check job 04a916c9 at 17,47), standby Lead 73 (local_fdaab554), desk 12 (local_b33491c0). Lead notes: side-session-notes/local_d4c43f33…/lead72-notes.md and lead71-handover.md.
+Lead 72 (local_e10a3308, check job 04a916c9 at 17,47), standby Lead 73 (local_fdaab554), desk 13 (local_536c8764, since 21:18 IST; desk 12 local_b33491c0 before). Lead notes: side-session-notes/local_d4c43f33…/lead72-notes.md and lead71-handover.md.

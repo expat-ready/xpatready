@@ -2,7 +2,7 @@
 
 current_lead: local_e10a3308-ff6a-4c01-a802-5152b38f850b Lead 72 · 8 Dec 20:32 IST (took over from Lead 71 local_1c70149f at its "take over now", P-446/P-286/P-565: Lead 71 at 50% context; hand-over note lead71-handover.md in folder local_d4c43f33; Opus 5.5 medium, P-930)
 
-updated: 2026-12-08 21:02 IST (Lead 72: account switch prepared)
+updated: 2026-12-08 21:23 IST (Lead 72: current_desk desk 13)
 
 
 ## Earlier hand-overs
@@ -32,7 +32,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ **Lead 72 (local_e10a3308), since 20:32 IST 8 Dec** (from Lead 71 at 50%; check job 04a916c9 :17/:47; founder chat desk 12 local_b33491c0; standby Lead 73 local_fdaab554). ACCOUNT SWITCH (A605): read product/RESUME-ON-NEW-ACCOUNT.md first. Root cause of Works 106 today: gates lint never ran on heads pushed before P7, and Actions at 180/180; founder merges #6060 (gates in queue rules; max_parallel_checks 4), then #6061 (CodeQL skips records-only PRs). Notes: lead72-notes.md, lead71-handover.md (folder local_d4c43f33).
+▶️ **Lead 72 (local_e10a3308), since 20:32 IST 8 Dec** (from Lead 71 at 50%; check job 04a916c9 :17/:47; founder chat desk 13 local_536c8764 (desk 12 local_b33491c0 until 21:18); standby Lead 73 local_fdaab554). ACCOUNT SWITCH (A605): read product/RESUME-ON-NEW-ACCOUNT.md first. Root cause of Works 106 today: gates lint never ran on heads pushed before P7, and Actions at 180/180; founder merges #6060 (gates in queue rules; max_parallel_checks 4), then #6061 (CodeQL skips records-only PRs). Notes: lead72-notes.md, lead71-handover.md (folder local_d4c43f33).
 ▶️ **Lead 68 (local_d05dc8a5), 16:07-16:5x IST 8 Dec** (from Lead 67 at 54%; check job 2f1379a0 :17/:47; founder chat desk 7 local_c5f9cc1a). Hand-over and owed list: lead68-handover.md (folder local_c5f9cc1a). Broke the #5989/#5971 deadlock: #5971 now carries the FO-3st3 test fix, head 164fec08. P-964 (founder: his approval lines no longer needed) in #6005; PIPE-READER-ID part 1 lane running (#6012). CP9-C §7 answered (#6006 merged). Night plan of 40 rows: lead68-night-plan-2026-12-08.md (Lead 69 reviews and sends to desk 7).
 🗂 Lead 65's ▶️ line: word for word in `history/STATE-2026-12-08-1650-lead69-moved-lines.md`.
 🗂 The older 🗂 pointer lines (Leads 42-63, the 6-7 Dec night order, Lead 41-23 pointers): word for word in `history/STATE-2026-12-08-1650-lead69-moved-lines.md`.
