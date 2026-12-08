@@ -54,6 +54,9 @@ export const SETTINGS: readonly Setting[] = Object.freeze([
   s("stripe", "PLATFORM_STRIPE_SECRET_KEY", true, z.string().regex(/^(sk|rk)_(test|live)_[A-Za-z0-9]{8,255}$/), "a Stripe secret or restricted key (sk_… or rk_…)"),
   s("stripe", "PLATFORM_STRIPE_WEBHOOK_SECRET", true, z.string().regex(/^whsec_[A-Za-z0-9+/=]{8,255}$/), "a Stripe webhook signing secret (whsec_…)"),
   opt("stripe", "PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET", true, z.string().regex(/^whsec_[A-Za-z0-9+/=]{8,255}$/), "the signing secret of Stripe's connected-accounts webhook endpoint (whsec_…; FO-7c; unset: card payments are not set up on this server)"),
+  // IR-8 (BR-5): the region this server runs in, as the hosting sets it (ECS gives every task AWS_REGION); shown on the
+  // Trust page only. Unset: "Local copy: not hosted".
+  opt("hosting", "AWS_REGION", false, z.string().regex(/^[a-z]{2}-[a-z]+-[0-9]$/), "an AWS region such as ca-central-1 (unset: this copy is not hosted; the Trust page says so)"),
   s("ses", "PLATFORM_SES_REGION", false, z.string().regex(/^[a-z]{2}-[a-z]+-[0-9]$/), "an AWS region such as ca-central-1 (SES signs with the task's role: no key)"),
   s("boldsign", "PLATFORM_BOLDSIGN_API_KEY", true, z.string().regex(/^[A-Za-z0-9+/=_-]{16,512}$/), "a BoldSign API key (16 or more characters)"),
   // FO-6v part 2 (R1.54): the secret BoldSign signs its webhook calls with (WebhookUtility's HMAC key). Optional so a server
@@ -120,6 +123,8 @@ export type PlatformConfig = Readonly<{
   cognito: Readonly<{ userPoolId: string | null; clientId: string | null; passkeyClientId?: string | null; passkeyClientSecret?: Secret | null }>;
   stripe: Readonly<{ secretKey: Secret | null; webhookSecret: Secret | null; connectWebhookSecret?: Secret | null }>;
   ses: Readonly<{ region: string | null }>;
+  /** IR-8 (BR-5): the region this server runs in (AWS_REGION; null: not hosted). */
+  hosting?: Readonly<{ region: string | null }>;
   boldsign: Readonly<{ apiKey: Secret | null; webhookSecret: Secret | null }>;
   zoom: Readonly<{ clientId: string | null; clientSecret: Secret | null; webhookSecretToken: Secret | null }>;
   /** FO-11 (d): the Meta app secret and the webhook verify token; null when WhatsApp events are off on this server. */
@@ -260,6 +265,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
       passkeyClientId: plain("PLATFORM_COGNITO_PASSKEY_CLIENT_ID"), passkeyClientSecret: secret("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET") }),
     stripe: Object.freeze({ secretKey: secret("PLATFORM_STRIPE_SECRET_KEY"), webhookSecret: secret("PLATFORM_STRIPE_WEBHOOK_SECRET"), connectWebhookSecret: secret("PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET") }),
     ses: Object.freeze({ region: plain("PLATFORM_SES_REGION") }),
+    hosting: Object.freeze({ region: plain("AWS_REGION") }),
     boldsign: Object.freeze({ apiKey: secret("PLATFORM_BOLDSIGN_API_KEY"), webhookSecret: secret("PLATFORM_BOLDSIGN_WEBHOOK_SECRET") }),
     zoom: Object.freeze({ clientId: plain("PLATFORM_ZOOM_CLIENT_ID"), clientSecret: secret("PLATFORM_ZOOM_CLIENT_SECRET"), webhookSecretToken: secret("PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN") }),
     whatsapp: Object.freeze({ appSecret: secret("PLATFORM_WHATSAPP_APP_SECRET"), verifyToken: secret("PLATFORM_WHATSAPP_VERIFY_TOKEN") }),
