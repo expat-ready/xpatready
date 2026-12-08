@@ -3,6 +3,7 @@
 import { assessmentOnlyRelease } from "../../engine/eligibility/gates.ts";
 import { itemState, libraryFilter, lockItem, openItemChanges, originWords, refuseRetired, retiredFieldKeys } from "./library-items.ts";
 import { current } from "../../engine/where-used.ts";
+import { NOTHING_TO_RELEASE } from "../../engine/setup-checklist.ts";
 import { FILLS_LOCK } from "./who-fills.ts";
 import { openBackgroundChanges } from "./section-background.ts";
 import { HttpException, HttpStatus, Inject, Injectable } from "@nestjs/common";
@@ -121,8 +122,6 @@ function retiredPeople(c: { label: string; retiredAt: Date | null }) {
 export const EMPTY_WORDS = "Nothing to release yet: no form is set up on this combination and it has no documents. Set up the forms it files (Find forms, add one from the Form library, or finish one attached) before sending it for review.";
 export const emptyProblem = (s: Pick<Snapshot, "forms" | "document_requirements"> & { eligibility?: unknown }) =>
   s.forms.length || (s.document_requirements ?? []).length || assessmentOnlyRelease(s) ? [] : [{ level: "error" as const, where: "Release", item: "", message: EMPTY_WORDS, code: NOTHING_TO_RELEASE }];
-/** PL-19: the empty draft's line is said apart from the one count of what blocks release (it is the Forms step's work). */
-export const NOTHING_TO_RELEASE = "nothing_to_release";
 /** What a release needs on it before anything else is judged: F8 (something), then G5 (P-248: a form line and a document line). */
 export const contentProblems = (s: Pick<Snapshot, "forms" | "document_requirements"> & { eligibility?: unknown }) => [...emptyProblem(s), ...releaseLineProblems(s)];
 export { FORM_LINE_WORDS, formLineProblem, isFormLine }; // G5: the rule itself is engine/programs.ts (pure, for the C5.1 pack)

@@ -62,11 +62,19 @@ const BLOCK = /(\d+) problems? blocks? release/;
     const unsourced = ((await api(`/combinations/${c.id}`)).body?.draft?.problems ?? []).filter((x) => x.level === "error" && x.gate === "no-source").length;
     const list = num(/(\d+)(?: other)? problems? blocks? release/, listText) + boxes + unsourced;
     const listOld = /error.*block submission/.test(listText);
-    seen.push({ label: c.label, want, badge, strip, tile, review, list, listOld, tabName });
+    // Review I1 (of 644331f): an empty draft is said, never "no problem blocks release" beside an error that does; every
+    // error row under the header is counted in it ("Nothing to release yet" is its own box, never a row).
+    const empty = ((await api(`/combinations/${c.id}`)).body?.draft?.problems ?? []).some((x) => x.code === "nothing_to_release");
+    const cardText = await card.innerText();
+    const errRows = await p.locator("[data-problem]").evaluateAll((els) => els.filter((e) => /error/.test(e.previousElementSibling?.textContent ?? "")).map((e) => e.textContent ?? ""));
+    const said = { empty, card: /nothing to release yet/.test(cardText) && !/no problem blocks release/.test(cardText), box: await p.locator("[data-nothing-to-release]").count() === 1, rowsCounted: errRows.length <= num(/(\d+)(?: other)? problems? blocks? release/, listText) + num(/(\d+) forms? to map/, listText) && !errRows.some((t) => /Nothing to release yet/.test(t)) };
+    seen.push({ label: c.label, want, badge, strip, tile, review, list, listOld, tabName, said });
     if (SHOTS && want) { await p.goto(`${BASE}/c/${c.id}/overview`); await p.locator("[data-setup-strip]").waitFor(); await p.screenshot({ path: `${SHOTS}/pl19-${seen.length}-overview@1440.png`, fullPage: false }); }
   }
   const agree = seen.filter((s) => typeof s.want === "number" && s.badge === s.want && s.strip === s.want && s.tile === s.want && s.review === s.want && s.list === s.want && !s.listOld);
   step("PL-19 rule 1 (UX-6): on each of the six, the badge, step 5, the tile and Review and release show the API's one count", agree.length === seen.length && seen.length === 6, seen.filter((s) => !agree.includes(s)).length ? seen.filter((s) => !agree.includes(s)) : seen.map((s) => `${s.label}: ${s.want}`));
+  const emptyOnes = seen.filter((s) => s.said.empty);
+  step("PL-19 rule 1 (review I1): an empty draft's Review and release says \"nothing to release yet\" in the card and its own box, never \"no problem blocks release\"; every error row is in the header's count", emptyOnes.length > 0 && emptyOnes.every((s) => s.said.card && s.said.box) && seen.every((s) => s.said.rowsCounted) && seen.filter((s) => !s.said.empty).every((s) => !s.said.box), seen.map((s) => `${s.label}: ${JSON.stringify(s.said)}`));
   step("PL-19 rule 1: at least one of the six has problems that block release (the count is shown, not only zeros)", seen.some((s) => s.want > 0), seen.map((s) => s.want));
   const blocked = seen.find((s) => s.want > 0);
   step("PL-19 rule 1: the tab's name says it in full words to a screen reader too", !!blocked && (blocked.tabName ?? "").includes(`${blocked.want} to fix`), blocked?.tabName);

@@ -87,6 +87,9 @@ export type ProblemIn = { level: "error" | "warning"; where: string; item: strin
  *  ("Map N forms", the missing line "No form fields mapped yet"), so the lists that count problems leave it out: one
  *  cause, one line, one count. */
 export const NO_FIELD_MAP = "no_field_map";
+/** PL-19: the empty draft's "Nothing to release yet" (api/src/studio.ts emptyProblem): the Forms step's work, said apart
+ *  from the one count of what blocks release (F8, UX-A1 review m2). */
+export const NOTHING_TO_RELEASE = "nothing_to_release";
 export const waitsForMap = (p: object) => (p as { code?: string }).code === NO_FIELD_MAP;
 
 /** Everything the checklist reads for one combination, already loaded by the API (rows()) or a check. */
