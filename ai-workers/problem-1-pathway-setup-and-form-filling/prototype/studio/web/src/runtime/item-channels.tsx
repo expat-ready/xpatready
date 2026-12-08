@@ -10,7 +10,7 @@
 import * as React from "react";
 import { Lock } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, useActorId, useApi, useToast } from "@/lib/api";
+import { api, ApiError, useApi, useToast } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CHANNEL_MEANS, CHANNEL_WORDS, CHANNELS, SIGNATURE_WORDS, type Channel, type Signature } from "../../../contracts/forms";
@@ -34,8 +34,7 @@ const paperNeedsReason = (to: Channel, portal: string | null) => to === "PAPER" 
 const formsOf = (v: View | undefined) => (v?.items ?? []).filter((i): i is ChannelItem => i.kind === "form" && !!i.form && !!i.channel);
 
 export function ItemChannels({ caseId }: { caseId: string }) {
-  const actor = useActorId();
-  const q = useApi<View>(["runtime", "view", caseId, "prepare", actor], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
+  const q = useApi<View>(["runtime", "view", caseId, "prepare"], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
   const firm = useFirm();
   const nameOf = (id: string | null) => firm.data?.users.find((u) => u.id === id)?.name ?? "the case team";
   const [editing, setEditing] = React.useState<string | null>(null);
