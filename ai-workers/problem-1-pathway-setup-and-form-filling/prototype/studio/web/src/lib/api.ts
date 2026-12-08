@@ -101,7 +101,9 @@ export function useAction<V = any, R = any>(fn: (v: V) => Promise<R>, opts: { su
   const toast = useToast();
   return useMutation<R, Error, V>({
     mutationFn: fn,
-    onSuccess: (r) => { for (const k of opts.invalidate ?? [[]]) void qc.invalidateQueries({ queryKey: k }); if (opts.success) toast.push({ tone: "ok", text: typeof opts.success === "function" ? opts.success(r) : opts.success }); opts.onDone?.(r); },
+    // PL-19 (breaker M1): a change to a combination's draft also refreshes its summary, which holds the one count of what
+    // blocks release (tab badge, setup strip, Overview tile, Review and release) and the next step.
+    onSuccess: (r) => { for (const k of opts.invalidate ?? [[]]) { void qc.invalidateQueries({ queryKey: k }); if ((k[0] === "combination" || k[0] === "config") && typeof k[1] === "string") void qc.invalidateQueries({ queryKey: ["combination-summary", k[1]] }); } if (opts.success) toast.push({ tone: "ok", text: typeof opts.success === "function" ? opts.success(r) : opts.success }); opts.onDone?.(r); },
     // PF-113 part 2 (BR-10, challenge m1): the maintenance page says it; no toast under it or after the return.
     onError: (e) => { if (isMaintenanceError(e)) return; toast.push({ tone: "danger", text: e.message }); },
   });
