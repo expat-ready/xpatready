@@ -48,7 +48,10 @@ Mutation: main's app files (no fix at all) -> PL1-S1 (1.44 s), PL1-S2 (3.66 s), 
 ## Checks
 * `tsx studio/tests/check_pl1_case_page_speed_browser.ts 4471` (isolated copy, finished story loaded by the check after a reset): 13 passed, 0 failed (exit 0).
 * `tsx studio/tests/runtime/check_pl1_shared_render.ts`: 15/15 (exit 0). `check_case_engine.ts` 86/86, `check_bk23_phone_and_compared.ts` 28/28, `check_qa289_rep_phone.ts` 17/17 (exit 0 each).
-* `run-suites.sh --only` the case page's and the touched files' suites: SUITES_RESULT
+* `run-suites.sh --only` 39 suites: the case page's browser suites and every suite of the files touched (IR-6, IR-2d, C6.9 page, C9.2 out of date, C11.6 channels, C6.13, QA-427, QA-417, CS-C1s, CS-NT1d, BK-4a/4b, A24-2, C7.6, C9.5, C6.5, C8.1, C8.3, M3-S4, QA-866, the form-fill suites, SH-3, AS-2d1/2d2, CS-W4, QA-165, PL-1): 37 PASS, 2 FAIL, both not from this change:
+  * `check_ir6_case_overview_browser.ts` 44/46: BR-3 and BR-4 read "due today" where they expect "overdue". The check records the step due "yesterday" in UTC (`ymd(-1)`), and the run crossed 00:00 UTC (log at 00:01 UTC) while the firm's day was still 7 Dec, so the server rightly said "due today". **Pre-existing:** the same two fail on main's app files at 00:34 UTC (`run-suites.sh --only check_ir6_case_overview_browser.ts`, exit 1, the same two lines). A time-zone window in the check (00:00 to about 05:00 UTC); the other 44 IR-6 checks pass with the lazy load. Question for the tech lead below.
+  * `check_fo7r_statement.ts` (client money; it matched my search only through a local name `factsOf`): S8's 300 ms route budget read 318 ms while 4 copies ran at once; run alone on this branch: 46/46 PASS (exit 0), and on main's files 46/46.
+* Module cards: `module-cards.py pr` reports `api/src/MODULE.cases.md: 41 lines, over 40`, the same on main (41 lines at 62b057775); this PR adds only the row files.
 * `typecheck.mjs` (CI's step, 12 GB heap): PASS, no new type errors (api 15 known, web 0).
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
 * `run-suites.sh --changed origin/main..HEAD` selects every suite (engine files are shared); I ran the suites of the files I touched (above) and the PR's check runs the rest.
@@ -59,10 +62,10 @@ Mutation: main's app files (no fix at all) -> PL1-S1 (1.44 s), PL1-S2 (3.66 s), 
 * Timings are this cloud machine's (4 cores), not the founder's Mac; the before row is the same check on main's app files on the same copy.
 
 ## Review findings, each answered once
-REVIEW_FINDINGS
+Round 1: the fresh reviewer agent on this branch's head after these records were pushed; its verdict and any finding are in the lane's answer to the Lead (Lead 56, 8 Dec: review last, nothing pushed after the Approve).
 
 ## Questions
-None.
+* Question for the tech lead: `check_ir6_case_overview_browser.ts` BR-3/BR-4 fail between 00:00 and about 05:00 UTC on main too (UTC "yesterday" is the firm's "today"). Recommendation: a small screens-lane fix row: date the step in the firm's zone (or two days back). Not touched here (IR-6's suite, another lane's).
 
 Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md (speed, performance, lazy, PERF-CASE, PL-1, "under 2 s": only the PL-1 row itself and FO-5f2's unrelated "under 2 s"), open PRs (perf, speed, lazy, case page, PL-1, prepare: none), main's code (`IntersectionObserver`, `lazy`, a render memo in `formCoverage`: none) and qa/BUGS.md (none); none.
 Docs read: none (no new library API: TanStack Query keys and `useApi` as across `web/src`; the browser's `IntersectionObserver`; Playwright's `page.route`, `waitForFunction` as in the other browser checks).
