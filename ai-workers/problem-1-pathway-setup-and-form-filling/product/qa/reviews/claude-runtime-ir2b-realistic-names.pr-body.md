@@ -43,8 +43,14 @@ Suites by their usage lines on isolated copies, live AI off, US$0, no priced but
 * `check_pf4_identity.ts` 120/120, exit 0, by its own usage line (copy `pf4`; inside run-suites the copy is renamed `runtime_*` and its hard-coded `xr_studio_pf4` is missing: a harness naming matter, not this PR).
 * `tests/runtime/check_c611_team_browser.cjs` 22/22, exit 0; `tests/qa/check_qa447_self_review_record.cjs` all passed, exit 0.
 * Pre-existing, same on main: `tests/runtime/check_c611_team.ts` 69/70 (exit 1; the IMM 5475 designated-individual keys step; main at 471857333f: the same 69/70); `tests/qa/check_qa231_walk.cjs` 11/13 (exit 1; the two "Components touched" steps; main at 471857333f: the same 11/13); its family-names step passes with the new names.
-* Pre-existing from IR-2a: `tests/journeys/j_77.ts` 76/77 (exit 1): W3 expects "Approved (Sample)" / "Refused (Sample)" in the decision history, the suffix IR-2a took out of `case-decision.tsx`; "recorded by Elena Marchetti" reads right.
+* `tests/journeys/j_77.ts`: W3 used to expect "Approved (Sample)" / "Refused (Sample)" in the decision history, the suffix IR-2a took out of `case-decision.tsx`; fixed in f601fe5b41 (now "Approved · decided" / "Refused · decided"); CI's walk j_77 passed on f601fe5b41.
 * Not run: `tests/runtime/check_c611_ja2_browser.cjs` (its usage needs Demo › Reset and Load the configured checkpoint by hand first); its two regexes now read the new staff names. CI runs the rest.
 * `graph.mjs --check` exit 0 (G1 0, G2 0, G4 0, G5 0); `count-any.mjs --against origin/main` 413 (base 413), exit 0.
 * Mutations above: each run on a copy and caught (exit 1), then reverted.
 * Walk at 1440 px: the browser check walks screens 3-10 as the Owner and the client (Playwright, 1440 x 900).
+
+## Merge of main and the fixes it needed (8267210b30, f601fe5b41)
+* 8267210b30 merges origin/main; it brings QA-IR6-TZ (760940b32e), main's own fix for `check_ir6_case_overview_browser.ts` "overdue / due today" (not this PR's code).
+* f601fe5b41: `check_c10_1_configured.ts` row 11 and `acceptance/C10.1.test.ts` R11b part B check for realistic names with no "(Sample)" suffix (they required "Sample" in each name); `tests/journeys/j_77.ts` W3 reads the suffix-free decision history.
+* At f601fe5b41 (`run-suites.sh --only`, exit 0): `check_c10_1_configured.ts` 48 passed, 0 failed; `check_bk12_sample_case.ts` 34/34; `check_ir2b_realistic_names_browser.ts` 32/32; `check_ir6_case_overview_browser.ts` 46/46. eslint through `eslint-report.py` PASS, 0 findings beyond the baseline, exit 0; `check-quality-gates.sh` 15 passed, 0 failed, exit 0.
+* CI on f601fe5b41: ci, pr-rules, walks j_8 and j_77 green.
