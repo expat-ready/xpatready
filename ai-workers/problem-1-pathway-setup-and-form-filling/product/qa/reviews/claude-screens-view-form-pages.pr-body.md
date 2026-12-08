@@ -85,6 +85,13 @@ Fixed in the next commit (named in the fresh reviewer's line):
 * All round 2 items hold, by the breaker's re-test.
 * **Checks on the new head (isolated copy :4519, rebuilt):** `check_b170d1_view_form_browser.ts` gave 61 passed, 0 failed on two runs in a row. `check_b170c_xfa_adapter.ts` gave 44/0, after a comment that named the engine's folder was reworded. eslint exit 0. `typecheck.mjs`: web 0 errors; api has no error in this PR's files (the 2 new ones are `tests/check_pipe9_two_step.ts`, whose `otplib` is not installed in this copy; that file is not touched here). The switch-off mutation is unchanged since f26d762f1d (the switch line has not moved).
 
+## Fresh review 2 (on 85b8ae775e): fresh reviewer Approve (0 Important, 3 Nit, 1 Pre-existing); each answered
+* **Nit 1 (View form, Close and the page region do not name the form): not changed here.** They take the copy's label, as Download already does (Pre-existing 4). Naming the form in all four belongs together, in a row on the copy line's labels, so this PR does not make Download and View form differ.
+* **Nit 2 (a fixed "under 4 s" in the abort check): fixed.** The check first times one draw on the same machine, then allows that time plus 2 s.
+* **Nit 3 (the "On the demo" line contradicts the body): fixed.** It now says the demo offers no View form until the engine is built there.
+* **Pre-existing 4 (Download's label has no form name):** left, with Nit 1.
+* **Questions for the tech lead, from this review:** (a) build the engine in `start.sh` and the image (above); (b) once CI builds the engine, later suites on the same runner see View form on copy lines. No test depends on those buttons today, but the suite order is a hidden input; (c) a per-firm share of the drawing line, and caching drawn pages.
+
 ## Notes for the reviewer
 * Two routes, not one: `GET /api/runtime/form-view` only says whether the switch is on (asked once per page load, as the Demo menu asks `/api/demo/status`), so with the switch off the screen shows nothing new without running the engine.
 * axe runs in legacy mode on the panel: axe's default mode opens a second tab to collect frame results and the sandboxed frame (no script) cannot take axe's script; the frame element itself (its title) is checked. The frame's document is the government form as drawn, not our UI.
@@ -96,7 +103,7 @@ Questions for the tech lead: (1) a page cache for View form (memory against abou
 Docs read: @tanstack/react-query@5.101.1 `placeholderData: keepPreviousData`, `isPlaceholderData`, the queryFn's `signal` and `getQueryData` (used as in `web/src/modules/platform/audit/activity-log-page.tsx`; @tanstack/query-core type definitions in node_modules, `build/modern/_tsup-dts-rollup.d.ts`). Docs read: none for the engine (no new library API; the engine's `render-html.mjs`, `renderTreeSchema` and `createFormRuntime` are read from the repo's own source, `packages/xfa-engine` at a0119727).
 Breaker: yes (new screen part).
 Cost: US$0 (no model call; live AI off; no priced button).
-On the demo: a case › Prepare application › a generated IMM 5257 copy › View form.
+On the demo: not yet. The demo does not build the form engine, so it offers no View form (fail closed; see the Question for the tech lead under "Fresh review"). On a copy with the engine built (`isolated.sh`, CI): a case › Prepare application › a generated IMM 5257 copy › View form.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

@@ -154,10 +154,12 @@ if (OFF) {
   // Review round 2 Important 7: requests that go away (2 drawing, 4 waiting) stop their engine processes and leave the
   // line: no engine process or temporary folder is left, and the next page draws at once.
   // Without the abort, the 2 drawing and 4 waiting would hold the line about 6 s more and the next page would wait behind
-  // them; with it, the next page draws at once (a draw takes about 2 s). Engine processes are counted as a note only (a CI
+  // them; with it, the next page draws at once (within one draw's time, measured first, plus 2 s). Engine processes are counted as a note only (a CI
   // runner may run other copies' engines at the same time); temporary folders likewise.
   const engines = () => { try { return execFileSync("pgrep", ["-fc", "engine/xfa/run-engine.mjs"], { encoding: "utf8" }).trim(); } catch { return "0"; } };
   const folders = () => readdirSync(tmpdir()).filter((n) => n.startsWith("xr-view-")).length;
+  // Fresh review 2, nit 2: the limit is this machine's own draw time plus 2 s, not a fixed 4 s (a slower runner).
+  const t0 = Date.now(); await call("GET", `/runtime/form-copies/${read}/view?page=5`, undefined, officer); const oneMs = Date.now() - t0, limitMs = oneMs + 2_000;
   const aborts = Array.from({ length: 6 }, () => new AbortController());
   const gone = aborts.map((ac) => fetch(`${BASE}/api/runtime/form-copies/${read}/view?page=3`, { headers: { "x-actor": officer }, signal: ac.signal }).then(() => "answered", () => "went away"));
   await new Promise((r) => setTimeout(r, 600));
@@ -165,7 +167,7 @@ if (OFF) {
   aborts.forEach((ac) => ac.abort()); const ends = await Promise.all(gone); await new Promise((r) => setTimeout(r, 300));
   const t = Date.now(), next = await call("GET", `/runtime/form-copies/${read}/view?page=4`, undefined, officer), nextMs = Date.now() - t;
   console.log(`NOTE  B170d-1: engine processes while 6 requests were open: ${midway}; after they went away: ${engines()}; xr-view folders now: ${folders()}`);
-  ok("fail: 6 requests that go away (2 drawing, 4 waiting) free the line at once: the next page draws in under 4 s, not behind them", ends.every((x) => x === "went away") && next.status === 200 && next.body?.status === "page" && nextMs < 4_000, { ends, next: next.status, nextMs });
+  ok("fail: 6 requests that go away (2 drawing, 4 waiting) free the line at once: the next page draws within one draw's time plus 2 s, not behind them", ends.every((x) => x === "went away") && next.status === 200 && next.body?.status === "page" && nextMs < limitMs, { ends, next: next.status, nextMs, oneMs });
 }
 
 // ---- by screens, keyboard only ----
