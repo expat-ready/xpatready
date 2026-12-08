@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_e521db62-77cc-431b-8d79-e35c1772d7bd Lead 61 · 8 Dec 07:3x IST (took over from Lead 60 local_1be867a3 at 90% context; hand-over lead60-handover.md in folder local_69879bd8)
+current_lead: local_ce82dff6-1dc8-444f-9214-5a3046f7e7e1 Lead 62 · 8 Dec 08:1x IST (took over from Lead 61 local_e521db62 at its "take over now", P-446/P-286: Lead 61 at 61% context; hand-over note lead61-handover.md in folder local_d1077582; Opus 5.5 medium, P-930)
 
-updated: 2026-12-08 07:27 IST (Lead 60 → Lead 61 hand-over)
+updated: 2026-12-08 08:1x IST (Lead 61 → Lead 62 hand-over)
 
 
 ## Earlier hand-overs
@@ -32,6 +32,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 🗂 Lead 43's ▶️ line and the Lead 42 → Lead 43 hand-over line: word for word in `history/STATE-2026-12-07-0650-lead44-moved-lines.md`.
 🗂 Lead 44's ▶️ line, the Lead 43 → Lead 44 hand-over line and the 🔴 morning line: word for word in `history/STATE-2026-12-07-0800-lead45-moved-lines.md`.
 🗂 The Lead 46 pointer line and the ▶️ lines of Leads 49 and 50: word for word in `history/STATE-2026-12-07-1630-lead52-moved-lines.md`.
+▶️ **Lead 61 (local_e521db62), 07:27-08:1x IST 8 Dec** (from Lead 60 at 90%; check job d5046633 :17/:47; founder chat desk 7 local_c5f9cc1a). Hand-over and owed list: `lead61-handover.md`, running notes `lead61-notes.md` (folder local_d1077582). Founder rulings: #5905 plan page HTML dropped (merged); lanes' refused Approve lines are pasted by the founder from his account ("I paste it myself"), the Lead never posts Reviewer lines; Google CASA + Microsoft publisher verification start today (SA-8-68/70; prep #5914 and domain check #5913 merged; submit by ~20 Dec). Labelled #5736, #5865, #5907. Owed first: requeue #5842 after #5894 merges; 8 Dec scheduled nightly not seen at 08:03.
 ▶️ **Lead 60 (local_1be867a3), from 06:2x IST 8 Dec** (from Lead 59 at desk 6's "take over now"; check job 5ecab368 :17/:47; founder chat desk 7 local_c5f9cc1a). **Plan from `design/work-register-2026-12-08.md`: every topic and piece of research of 8 Dec 01:00-07:15 IST, 119 items TRK-8D-01..119 in 8 buckets, "(check)" lines settled 07:2x IST;** research copied into design/ (list in its last section). Records P-950..P-958 merged (#5898, 07:2x). Running notes: lead60-notes.md (folder local_69879bd8).
 🗂 The ▶️ lines of Leads 58 and 59: word for word in `history/STATE-2026-12-08-0722-lead60-moved-lines.md`.
 🗂 The ▶️ lines of Leads 55 and 56: word for word in `history/STATE-2026-12-08-0600-lead58-moved-lines.md`.
@@ -50,4 +51,4 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account 2 Dec: Leads 12-34 word for word in `history/STATE-2026-12-06-0830-lead36-moved-lines.md`; Lead 34 (local_56f9fdda, 06:43-07:43 6 Dec), Lead 35 (local_0b22b7e7, 07:43-08:18 6 Dec), Lead 36 (local_51c9d6b7, 08:19-09:34 6 Dec), Lead 37 (local_0e7a9375, from 09:34 6 Dec); Lead 38 (local_1109056b, 12:18-14:55 6 Dec), Lead 39 (local_c6cdc317, 14:55-16:50 6 Dec); Lead 48 (local_2efd2a05, 12:3x-13:22 7 Dec), Lead 49 (local_aeea48c2, 13:22-14:44 7 Dec), Lead 50 (local_a1869e82, 14:44-15:33 7 Dec), Lead 51 (local_5d40c2b0, 15:33-16:12 7 Dec), Lead 52 (local_66275fa0, 16:12-18:2x 7 Dec), Lead 53 (local_d890daac, 18:2x-19:28 7 Dec), Lead 54 (local_03c6e1f5, 19:28-21:2x 7 Dec), Lead 55 (local_280efc97, 21:2x 7 Dec-03:3x 8 Dec), Lead 56 (local_e34e2839, 03:3x-04:0x 8 Dec), Lead 57 (local_19bc45fa, 04:0x-05:05 8 Dec), Lead 58 (local_c1d76e21, 05:05-06:0x 8 Dec), Lead 59 (local_542d2b0b, 06:0x-06:2x 8 Dec), Lead 60 (local_1be867a3, from 06:2x 8 Dec).
+New account 2 Dec: Leads 12-34 word for word in `history/STATE-2026-12-06-0830-lead36-moved-lines.md`; Lead 34 (local_56f9fdda, 06:43-07:43 6 Dec), Lead 35 (local_0b22b7e7, 07:43-08:18 6 Dec), Lead 36 (local_51c9d6b7, 08:19-09:34 6 Dec), Lead 37 (local_0e7a9375, from 09:34 6 Dec); Lead 38 (local_1109056b, 12:18-14:55 6 Dec), Lead 39 (local_c6cdc317, 14:55-16:50 6 Dec); Lead 48 (local_2efd2a05, 12:3x-13:22 7 Dec), Lead 49 (local_aeea48c2, 13:22-14:44 7 Dec), Lead 50 (local_a1869e82, 14:44-15:33 7 Dec), Lead 51 (local_5d40c2b0, 15:33-16:12 7 Dec), Lead 52 (local_66275fa0, 16:12-18:2x 7 Dec), Lead 53 (local_d890daac, 18:2x-19:28 7 Dec), Lead 54 (local_03c6e1f5, 19:28-21:2x 7 Dec), Lead 55 (local_280efc97, 21:2x 7 Dec-03:3x 8 Dec), Lead 56 (local_e34e2839, 03:3x-04:0x 8 Dec), Lead 57 (local_19bc45fa, 04:0x-05:05 8 Dec), Lead 58 (local_c1d76e21, 05:05-06:0x 8 Dec), Lead 59 (local_542d2b0b, 06:0x-06:2x 8 Dec), Lead 60 (local_1be867a3, 06:2x-07:27 8 Dec), Lead 61 (local_e521db62, 07:27-08:1x 8 Dec), Lead 62 (local_ce82dff6, from 08:1x 8 Dec).
