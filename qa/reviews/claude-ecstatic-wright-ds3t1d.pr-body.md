@@ -63,6 +63,7 @@ Mutation: main's app files (no fix at all) -> PL1-S1 (1.44 s), PL1-S2 (3.66 s), 
 
 ## Review findings, each answered once
 Round 1: the fresh reviewer agent on this branch's head after these records were pushed; its verdict and any finding are in the lane's answer to the Lead (Lead 56, 8 Dec: review last, nothing pushed after the Approve).
+Reviewer: Approve 54131fd2b4ba55e6f1316963bd2dae692c31a6d8
 
 ## Questions
 * Question for the tech lead: `check_ir6_case_overview_browser.ts` BR-3/BR-4 fail between 00:00 and about 05:00 UTC on main too (UTC "yesterday" is the firm's "today"). Recommendation: a small screens-lane fix row: date the step in the firm's zone (or two days back). Not touched here (IR-6's suite, another lane's).
