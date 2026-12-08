@@ -32,13 +32,13 @@ async function main() {
   const localOrigin = "http://localhost:4471";
   const local = (): PasskeyHarness => {
     const port = new LocalPasskeys(localOrigin, () => Date.now());
-    return { port, rpId: "localhost", authenticator: () => softAuthenticator(localOrigin),
+    return { port, rpId: "localhost", authenticator: () => softAuthenticator(localOrigin), mfaOn: (w) => port.mfaOf(w.person.staffId),
       async fresh() { const p = person(); return { email: `${p.staffId.slice(0, 8)}@example.test`, person: p, owner: { staffId: p.staffId, token: "local-token" } }; } };
   };
   const cognito = (): PasskeyHarness => {
     const fake = fakeCognitoPasskey(POOL, CLIENT, MADE_UP_KEY, RP);
     const port = new CognitoPasskeys({ userPoolId: POOL, passkeyClientId: CLIENT, passkeyClientSecret: new Secret("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET", MADE_UP_KEY) }, { requestHandler: fake.requestHandler as never, credentials: KEYS });
-    return { port, rpId: RP, authenticator: () => softAuthenticator(ORIGIN),
+    return { port, rpId: RP, authenticator: () => softAuthenticator(ORIGIN), mfaOn: (w) => !!fake.users.get(w.email.toLowerCase())?.mfa,
       async fresh() { const p = person(), email = `${p.staffId.slice(0, 8)}@example.test`, u = fake.add(email); return { email, person: p, owner: { staffId: p.staffId, token: u.token } }; } };
   };
   await runContract(passkeyPortContract, "LocalPasskeys", local, ok);
@@ -51,6 +51,7 @@ async function main() {
     const u = fake.add("pass@example.test"), a = softAuthenticator(ORIGIN), p = person();
     const { options } = await port.registerStart({ staffId: p.staffId, token: u.token });
     await port.registerFinish({ staffId: p.staffId, token: u.token }, a.create(options));
+    await port.mfa({ staffId: p.staffId, token: u.token }, true);
     const s = await port.start("pass@example.test", p);
     const init = fake.seen.find((x) => x.op === "AdminInitiateAuth")!.body;
     ok("PF-4bp pass: sign-in asks the Passkey client for USER_AUTH with PREFERRED_CHALLENGE WEB_AUTHN and a right SECRET_HASH (never a password)",
@@ -61,6 +62,38 @@ async function main() {
       ok("PF-4bp pass: the answer is ChallengeName WEB_AUTHN with USERNAME (the pool's, not the email), CREDENTIAL as JSON text and SECRET_HASH; tokens come back",
         f.ok && !!f.token && !!f.refreshToken && resp.ChallengeName === "WEB_AUTHN" && resp.ChallengeResponses?.USERNAME === u.sub && typeof resp.ChallengeResponses?.CREDENTIAL === "string"
         && resp.ChallengeResponses?.SECRET_HASH === createHmac("sha256", MADE_UP_KEY).update(`${u.sub}${CLIENT}`).digest("base64"), { f, resp: { ...resp, ChallengeResponses: { ...resp.ChallengeResponses, CREDENTIAL: "…" } } });
+    }
+    // ---------------------------------------------------------------- part 4: list paging, the calls' shapes, refresh, MFA off
+    {
+      const owner = { staffId: p.staffId, token: u.token };
+      for (let i = 0; i < 2; i++) { const { options: o2 } = await port.registerStart(owner); await port.registerFinish(owner, softAuthenticator(ORIGIN).create(o2)); }
+      const before = fake.seen.length, l = await port.list(owner), calls = fake.seen.slice(before);
+      ok("PF-4bp part 4 pass: a person with 3 passkeys (the fake's page is 2) lists all 3 across 2 pages, each with the pool's name and its time, on their own token",
+        l.length === 3 && calls.length === 2 && calls.every((c) => c.op === "ListWebAuthnCredentials" && c.body.AccessToken === u.token) && calls[1].body.NextToken !== undefined
+        && l.every((k) => /^Passkey \d$/.test(String(k.name)) && Math.abs(k.addedAt - Date.now()) < 60_000), { l, ops: calls.map((c) => c.op) });
+      const m0 = fake.seen.length; await port.mfa(owner, true); const m = fake.seen[m0];
+      ok("PF-4bp part 4 pass: passkey MFA is SetUserMFAPreference WebAuthnMfaSettings {Enabled} on the person's own token (no Admin call, no other setting)",
+        m.op === "SetUserMFAPreference" && m.body.AccessToken === u.token && JSON.stringify(m.body.WebAuthnMfaSettings) === '{"Enabled":true}' && Object.keys(m.body).sort().join() === "AccessToken,WebAuthnMfaSettings", m);
+      let status = 0, code = "";
+      const notIssued = ["access", "not-one-it-issued"].join(".");   // a token the fake never issued
+      try { await port.list({ staffId: p.staffId, token: notIssued }); } catch (e) { const r = e as { getStatus?: () => number; getResponse?: () => { code?: string } }; status = r.getStatus?.() ?? 0; code = r.getResponse?.()?.code ?? ""; }
+      ok("PF-4bp part 4 fail: a token the pool no longer takes lists nothing: 401 TOKEN_REFUSED (sign in again)", status === 401 && code === "TOKEN_REFUSED", { status, code });
+      // refresh through the Passkey client (concept M2)
+      const s2 = await port.start("pass@example.test", p);
+      const f2 = s2.ok ? await port.finish(s2, a.get(s2.options)) : null;
+      if (f2?.ok && f2.refreshToken) {
+        const r0 = fake.seen.length, rr = await port.refresh(f2.username, f2.refreshToken), req = fake.seen[r0].body;
+        ok("PF-4bp part 4 pass (M2): a passkey session's refresh token refreshes through the Passkey client, REFRESH_TOKEN_AUTH with SECRET_HASH of the pool username",
+          rr.ok && !!rr.token && req.ClientId === CLIENT && req.AuthFlow === "REFRESH_TOKEN_AUTH" && req.AuthParameters?.REFRESH_TOKEN === f2.refreshToken
+          && req.AuthParameters?.SECRET_HASH === createHmac("sha256", MADE_UP_KEY).update(`${u.sub}${CLIENT}`).digest("base64"), { ok: rr.ok, flow: req.AuthFlow });
+        ok("PF-4bp part 4 fail (M2): the same refresh token hashed for the email (not the pool username), or after the person's global sign-out, is refused (not ok, no error)",
+          !(await port.refresh("pass@example.test", f2.refreshToken)).ok && (fake.signOut("pass@example.test"), !(await port.refresh(f2.username, f2.refreshToken)).ok));
+      } else ok("PF-4bp part 4 (M2): setup signed in with a refresh token", false, f2);
+      await port.mfa(owner, false);
+      const s3 = await port.start("pass@example.test", p);
+      let f3: unknown; try { f3 = s3.ok ? await port.finish(s3, a.get(s3.options)) : "start not ok"; } catch (e) { f3 = `threw ${(e as { getStatus?: () => number }).getStatus?.() ?? e}`; }
+      ok("PF-4bp part 4 fail (BR-4): with passkey MFA off the pool asks for another step after the passkey; that is refused, never a 502 and never answered",
+        (f3 as { ok?: boolean; why?: string })?.ok === false && (f3 as { why?: string }).why === "refused" && fake.seen.filter((x) => x.op === "AdminRespondToAuthChallenge").length >= 1, f3);
     }
     // a wrong secret: Cognito refuses the hash, and the port answers { ok: false } (the door's decoy), never an error
     const wrong = new CognitoPasskeys({ userPoolId: POOL, passkeyClientId: CLIENT, passkeyClientSecret: new Secret("X", "another-made-up-secret-00000000000") }, { requestHandler: fake.requestHandler as never, credentials: KEYS });
