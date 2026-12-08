@@ -5,5 +5,5 @@ BEGIN;
 DROP TABLE IF EXISTS "corp_case_link", "corp_officer_contact", "corp_candidate", "corp_recruitment_channel", "corp_position", "corp_job", "corp_employer_location";
 DROP FUNCTION IF EXISTS corp_firm_fixed();
 DROP TYPE IF EXISTS "corp_step", "corp_position_status", "corp_case_link_kind", "corp_wage_check";
-DELETE FROM "_prisma_migrations" WHERE migration_name = '20261208193000_shared__cs98a_lmia_file';
+DELETE FROM "_prisma_migrations" WHERE migration_name = '20261208233000_shared__cs98a_lmia_file';
 COMMIT;

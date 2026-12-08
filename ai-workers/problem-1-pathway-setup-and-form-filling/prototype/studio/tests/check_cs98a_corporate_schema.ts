@@ -159,7 +159,10 @@ try {
   ok("CS-98a DW6 pass: the rollback names its own folder as found on disk (a re-stamp that leaves the old name fails here)", RB.includes(`'${NEW}'`));
   sql(`create table if not exists "_prisma_migrations" (migration_name text); insert into "_prisma_migrations" (migration_name) values ('${NEW}')`, DB2);
   sql(RB, DB2);
-  ok("CS-98a DW6 pass: its rollback leaves no corp_ table, type or function, and clears its own migration row (review nit 3)", sql(`select (select count(*) from pg_class where relname like 'corp\\_%') + (select count(*) from pg_type where typname like 'corp\\_%') + (select count(*) from pg_proc where proname like 'corp\\_%') + (select count(*) from "_prisma_migrations" where migration_name = '${NEW}')`, DB2) === "0");
+  // CS-98r's rule tables (corp_rule_*, migration 20261208230000) share the corp_ prefix and stay: they are not this file's.
+  const OWN = (col: string) => `${col} like 'corp\\_%' and ${col} not like 'corp\\_rule\\_%'`;
+  ok("CS-98a DW6 pass: its rollback leaves no corp_ table, type or function of its own (CS-98r's corp_rule_* stay), and clears its own migration row (review nit 3)", sql(`select (select count(*) from pg_class where ${OWN("relname")}) + (select count(*) from pg_type where ${OWN("typname")}) + (select count(*) from pg_proc where ${OWN("proname")}) + (select count(*) from "_prisma_migrations" where migration_name = '${NEW}')`, DB2) === "0"
+    && sql(`select count(*) from pg_class where relname = 'corp_rule_advertising'`, DB2) === "1");
 } finally {
   for (const d of [DB, DB2]) try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", d]); } catch { /* the next run's drop */ }
 }
