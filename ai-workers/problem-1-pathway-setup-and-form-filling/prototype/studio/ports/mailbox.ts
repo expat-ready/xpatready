@@ -89,7 +89,9 @@ export const MailboxMessage = z.strictObject({
 export type MailboxMessage = z.infer<typeof MailboxMessage>;
 
 /** A Message-ID as a header carries it: `<id@host>`, printable ASCII with no space (no line break can slip into a header). */
-export const MessageIdHeader = z.string().max(998).regex(/^<[!-;=?-~]+>$/, "a Message-ID: <id@host>, no spaces");
+/** At most 985 characters: "In-Reply-To: " (13) and the id stay within RFC 5322 §2.1.1's 998 on one line (PF-19mi-2b,
+ *  review nit A). */
+export const MessageIdHeader = z.string().max(985).regex(/^<[!-;=?-~]+>$/, "a Message-ID: <id@host>, no spaces");
 /** A message to send as the mailbox (plain text). A reply (PF-19mi part 2, AG-10-9) names the message it answers
  *  (`in_reply_to`), the whole chain before it and that message (`references`, oldest first), the provider's thread it
  *  belongs to (`thread_key`), and keeps the parent's outside Cc (`cc`). */
