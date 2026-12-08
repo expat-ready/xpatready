@@ -26,7 +26,7 @@ const generated = (): Record<string, string> => ({
   DATABASE_URL: `postgresql://pf24wuser:${rand(24)}@127.0.0.1:54329/pf24wdb`,
   PLATFORM_COGNITO_USER_POOL_ID: `ca-central-1_${rand(9)}`, PLATFORM_COGNITO_CLIENT_ID: rand(26),
   PLATFORM_STRIPE_SECRET_KEY: ["sk", "test", rand(32)].join("_"), PLATFORM_STRIPE_WEBHOOK_SECRET: ["whsec", rand(32)].join("_"),
-  PLATFORM_SES_REGION: "ca-central-1", PLATFORM_BOLDSIGN_API_KEY: rand(40),
+  PLATFORM_SES_REGION: "ca-central-1", PLATFORM_SES_SENDER: "no-reply@sample.example", PLATFORM_BOLDSIGN_API_KEY: rand(40),
   PLATFORM_ZOOM_CLIENT_ID: rand(22), PLATFORM_ZOOM_CLIENT_SECRET: rand(32), PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN: rand(22),
   PLATFORM_SECRET_BOX_KEYS: `2:${key32()},1:${key32()}`, PLATFORM_SECRET_BOX_KEY_VERSION: "2",
   PLATFORM_LOCAL_SECRET: rand(40),
