@@ -2,7 +2,7 @@
 
 current_lead: local_e10a3308-ff6a-4c01-a802-5152b38f850b Lead 72 · 8 Dec 20:32 IST (took over from Lead 71 local_1c70149f at its "take over now", P-446/P-286/P-565: Lead 71 at 50% context; hand-over note lead71-handover.md in folder local_d4c43f33; Opus 5.5 medium, P-930)
 
-updated: 2026-12-08 19:14 IST (Lead 69 → Lead 70 hand-over)
+updated: 2026-12-08 20:50 IST (Lead 71 → Lead 72 hand-over)
 
 
 ## Earlier hand-overs
