@@ -38,6 +38,13 @@ ok("PL-16 words: a noun label is put to you with the verb agreeing", clientQuest
 ok("PL-16 words: 'the person or institution to be visited' is someone else and stays", clientQuestion("x.d", "Name of the person or institution to be visited in Canada", you) === "Name of the person or institution to be visited in Canada");
 ok("PL-16 words: a non-person subject leads its own question", clientQuestion("x.e", "Whether the residential address is the same as the mailing address", you) === "Is the residential address the same as the mailing address?");
 ok("PL-16 words: drafted words win, read for you and for them", clientQuestion("person.present_at_marriage_ceremony", "Whether the person was physically present at their own marriage ceremony (IMM 5707 (01-2023), Section A).", you) === "Were you physically present at your own marriage ceremony?" && clientQuestion("person.present_at_marriage_ceremony", "x", them) === "Were they physically present at their own marriage ceremony?");
+const objects = ["If under 18: what is the custody arrangement for the person?", "Start date of one government position held by the person", "Activities carried out and/or positions held by the person within one organization"].map((x) => clientQuestion("x.o", x, them));
+ok("PL-16 words (review I1): after a preposition the person is \"them\", never \"for they\" / \"by they\"", objects.every((x) => /\b(?:for|by) them\b/.test(x) && !/\b(?:for|by) they\b/.test(x)) && clientQuestion("person.consents_to_research_contact", "x", them).includes("contact them"), objects);
+// Review I2-I5: drafted words that must keep what the official question covers (each word here is in the official question).
+const keeps: [string, RegExp[]][] = [["person.gender_identifier_differs_from_documents", [/Canadian document/, /without one, your passport/]], ["person.consents_to_research_contact", [/research/, /performance measurement/, /evaluation/]], ["person.has_military_or_security_service", [/national service/, /reserves/, /volunteers/, /civil defence unit/]], ["person.lived_elsewhere_past_5y", [/current residence/, /citizenship/]]];
+const lost = keeps.flatMap(([f, rs]) => rs.filter((r) => !r.test(clientQuestion(f, "x", you))).map((r) => `${f}: ${r}`));
+ok("PL-16 words (review I2-I5): the drafted words keep what the official question covers", lost.length === 0, lost);
+ok("PL-16 why (break B5): a fact key is never in the client's \"Why we ask\"", clientWhy('Asked only when "Do you have a national identity document?" is Yes (waiting for person.has_national_id)') === 'Asked only when "Do you have a national identity document?" is Yes.');
 const draftedLong = Object.entries(DRAFTED).flatMap(([f]) => [you, them].map((a) => clientQuestion(f, "x", a))).filter((q) => wordCount(q) > MAX_CLIENT_WORDS || /\{|\}/.test(q));
 ok(`PL-16 words: every drafted wording is ${MAX_CLIENT_WORDS} words or fewer, tokens filled (${Object.keys(DRAFTED).length} drafted)`, draftedLong.length === 0, draftedLong);
 ok("PL-16 words (fail case): a 21-word question counts as over the limit", wordCount("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty more?") > MAX_CLIENT_WORDS);
@@ -45,15 +52,19 @@ ok("PL-16 why: 'read by' becomes the forms that ask", clientWhy("read by IMM 129
 ok("PL-16 why: 'decides whether' says what the answer decides", clientWhy("decides whether IMM 5409 applies to Sample Applicant A") === "Your answer decides whether IMM 5409 is needed.");
 const birth = countryOptions("person.birth_country"), cit = countryOptions("person.citizenship"), pass = countryOptions("person.passport_country_of_issue");
 ok("PL-16 lists: birth, citizenship and passport issuer each have IRCC's list (form's own names)", birth?.length === COUNTRY_LISTS.birth.names.length && cit?.length === COUNTRY_LISTS.citizenship.names.length && pass?.length === COUNTRY_LISTS.travel_document.names.length && birth.some((o) => o.key === "India") && cit.some((o) => o.key === "Stateless"), [birth?.length, cit?.length, pass?.length]);
-ok("PL-16 lists: a passport issuer's answer is the country's name inside the form's \"IND (India)\" line (Germany's \"D (…)\" too)", pass?.some((o) => o.key === "India") && pass?.some((o) => o.key === "Germany, Federal Republic Of") && !pass?.some((o) => /^[A-Z]{1,3} \(/.test(o.key)), pass?.filter((o) => /\(/.test(o.key)).slice(0, 3));
+ok("PL-16 lists: a passport issuer's answer is the form's travel-document code (as passport reads and the release's conditions hold it), shown by name", pass?.find((o) => o.key === "ISR")?.label === "Israel" && pass?.find((o) => o.key === "TWN")?.label === "Taiwan" && pass?.find((o) => o.key === "D")?.label === "Germany, Federal Republic Of" && pass?.find((o) => o.key === "CHN")?.label === "China", pass?.slice(0, 3));
+ok("PL-16 lists: lines sharing a code are answered by their whole line (Hong Kong is never \"CHN\")", pass?.find((o) => o.label === "China (Hong Kong SAR)")?.key === "CHN (China (Hong Kong SAR))");
 ok("PL-16 lists: no two answers alike on a list", [birth, cit, pass].every((l) => new Set(l?.map((o) => o.key)).size === l?.length));
 // The filler finds every picked name in the form's own list for the box (p5 codeFor): IMM 5257's travel-document line
 // "IND (India)" from "India", IMM 0008's name-only list from the same answer. Read from the official forms' field lists.
 const inv = (f: string) => JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "p1", "inventory", `${f}.inventory.json`), "utf8")) as { fields: { options_from?: string; options_resolved?: [string, string][] }[] };
 const boxOf = (f: string, lov: string) => inv(f).fields.find((b) => String(b.options_from ?? "").includes(`LOV.${lov}.`))!;
 const misses = (fact: string, f: string, lov: string) => countryOptions(fact)!.filter((o) => codeFor(o.key, boxOf(f, lov) as never) === null).map((o) => o.key);
-const fits = [["person.passport_country_of_issue", "imm5257e", "CountryTravelDocumentList"], ["person.passport_country_of_issue", "imm1294e", "CountryTravelDocumentList"], ["person.passport_country_of_issue", "imm0008e", "CountryOfIssueList"], ["person.birth_country", "imm1294e", "CountryOfBirthList"], ["person.citizenship", "imm5710e", "CountryOfCitizenshipList"], ["person.birth_country", "imm0008e", "CountryOfBirthList"]].map(([fact, f, lov]) => [`${f} ${lov}`, misses(fact, f, lov).filter((m) => m !== "European Union")] as const);
+const fits = [["person.passport_country_of_issue", "imm5257e", "CountryTravelDocumentList"], ["person.passport_country_of_issue", "imm1294e", "CountryTravelDocumentList"], ["person.passport_country_of_issue", "imm0008e", "CountryOfIssueList"], ["person.passport_country_of_issue", "imm5710e", "CountryTravelDocumentList"], ["person.birth_country", "imm1294e", "CountryOfBirthList"], ["person.citizenship", "imm5710e", "CountryOfCitizenshipList"], ["person.birth_country", "imm0008e", "CountryOfBirthList"]].map(([fact, f, lov]) => [`${f} ${lov}`, misses(fact, f, lov).filter((m) => m !== "EUE")] as const);
 ok("PL-16 fill: every picked country fills the form's own list (5257, 1294, 0008, 5710; \"European Union\" passports only 5257 prints)", fits.every(([, m]) => m.length === 0), fits.filter(([, m]) => m.length).map(([k, m]) => `${k}: ${m.slice(0, 4).join(", ")}`));
+const lineCode = (f: string, lov: string, line: string) => boxOf(f, lov).options_resolved?.find(([l]) => l === line)?.[1];
+ok("PL-16 fill (break B2): \"CHN\" fills mainland China's line on IMM 5257, never Hong Kong's", codeFor("CHN", boxOf("imm5257e", "CountryTravelDocumentList") as never) === lineCode("imm5257e", "CountryTravelDocumentList", "CHN (China)") && codeFor("CHN (China (Hong Kong SAR))", boxOf("imm5257e", "CountryTravelDocumentList") as never) === lineCode("imm5257e", "CountryTravelDocumentList", "CHN (China (Hong Kong SAR))"));
+ok("PL-16 fill: a passport code fills a list that prints names only (IMM 0008), and a citizenship read as a code (\"ISR\") fills by name", codeFor("ISR", boxOf("imm0008e", "CountryOfIssueList") as never) === lineCode("imm0008e", "CountryOfIssueList", "Israel") && codeFor("ISR", boxOf("imm5710e", "CountryOfCitizenshipList") as never) === lineCode("imm5710e", "CountryOfCitizenshipList", "Israel"));
 ok("PL-16 fill (fail case): a name no list prints is not filled", codeFor("Atlantis", boxOf("imm5257e", "CountryTravelDocumentList") as never) === null);
 ok("PL-16 lists (fail case): a country fact with no IRCC list here has none", countryOptions("person.travel_country") === null);
 const gen = (() => { try { return { code: 0, out: execFileSync("node", [join(import.meta.dirname, "..", "tools", "country-lists.mjs"), "--check"], { encoding: "utf8" }) }; } catch (e) { return { code: (e as { status?: number }).status ?? 1, out: String((e as { stdout?: string }).stdout ?? "") }; } })();
@@ -87,6 +98,21 @@ for (const key of keys) {
     if (official !== undefined && wordCount(official) > MAX_CLIENT_WORDS) staffLong.push(q.fact);
   }
 }
+// Break B1: the release asks IMM 5257's Israeli-passport question only when the issuer is "ISR" (its condition); the pick
+// list's answer must meet it. Saved as Client A through the product's route on the Visitor visa case.
+if (browserCase) {
+  const view = async () => (await call("GET", `/runtime/cases/${browserCase}/questionnaire`, undefined, CLIENT)).body as View;
+  const v0 = await view(), principal = v0.sections[0]?.subjectId.split("/")[0];
+  const put = async (fact: string, value: string) => { const q = (await view()).sections.flatMap((x) => x.questions).find((x) => x.subjectId === principal && x.fact === fact) as Q & { answer?: { id: string } | null }; return call("PUT", `/runtime/cases/${browserCase}/answers/${principal}/${fact}`, { value, expectedId: q?.answer?.id ?? null }, CLIENT); };
+  const shownQ = async (fact: string) => (await view()).sections.flatMap((x) => x.questions).find((x) => x.subjectId === principal && x.fact === fact);
+  const isr = pass?.find((o) => o.label === "Israel")?.key ?? "";
+  const r1 = await put("person.passport_country_of_issue", isr), withIsr = await shownQ("person.national_israeli_passport");
+  const r2 = await put("person.passport_country_of_issue", pass?.find((o) => o.label === "India")?.key ?? ""), withInd = await shownQ("person.national_israeli_passport");
+  ok("PL-16 countries (break B1): picking Israel as the passport's issuer asks IMM 5257's Israeli-passport question", r1.status < 300 && !!withIsr && !withIsr.hidden, { r1: r1.status, withIsr: withIsr?.hidden });
+  ok("PL-16 countries (break B1, fail case): picking India does not", r2.status < 300 && (!withInd || withInd.hidden), { r2: r2.status, withInd: withInd?.hidden });
+  const r3 = await put("person.citizenship", "Atlantis"); // review N1, break B6: an answer saved before the list (not on it)
+  ok("PL-16 countries: an answer not on the list can still be saved by the API (checked on the page below)", r3.status < 300, r3.status);
+}
 ok(`PL-16 scan: no client question over ${MAX_CLIENT_WORDS} words (${asked} questions on ${keys.length} pathways, family of three)`, asked > 300 && over.length === 0, over.slice(0, 8));
 ok("PL-16 scan: no client question starts \"Whether\" (IRCC's own phrasing stays with staff)", whether.length === 0, whether.slice(0, 8));
 ok(`PL-16 countries: citizenship, birth and passport issuer are pick lists in every client view (${countryFields} fields)`, countryFields >= keys.length && typed.length === 0, typed.slice(0, 8));
@@ -114,6 +140,9 @@ try {
     const tag = await birthBox.evaluate((e) => e.tagName);
     const choices = await birthBox.locator("option").count();
     ok(`PL-16 browser ${width}px: the country of birth is a pick list of IRCC's names`, tag === "SELECT" && choices > 200, { tag, choices });
+    const citBox = page.getByLabel(/^Country of citizenship/).first();
+    const saved = await citBox.locator("option:checked").innerText().catch(() => "");
+    ok(`PL-16 browser ${width}px (review N1, break B6): an answer not on the list stays shown and says so`, (await citBox.inputValue()) === "Atlantis" && /not on the list/.test(saved), saved);
     await birthBox.selectOption("India");
     ok(`PL-16 browser ${width}px: a country is picked, never typed`, (await birthBox.inputValue()) === "India");
     const whys = page.locator("[data-why-we-ask]");

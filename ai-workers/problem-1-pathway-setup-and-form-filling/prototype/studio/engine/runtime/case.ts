@@ -377,7 +377,7 @@ export function sectionAnswers<A>(qs: { group: unknown; answer: A | null; rows: 
 
 export function caseView(s: Snapshot, people: Participant[], answers: Answer[], rows: Row[], mode: Mode, today = new Date(), groupAnswers: GroupAnswer[] = [], opts: { skipDocumentFacts?: (subjectId: string, fact: string) => string | null; background?: ReadonlySet<string>; partOrder?: false; decides?: Decides;
   /** PL-16: in the client's view, whose questions read "you" (an adult's own link: that adult); else the client who
-   *  answers (the principal until a swap), and the application's own questions. Everyone else's read "they". */
+   *  answers (the principal until a swap). The application's own questions always read "you"; everyone else's "they". */
   youAre?: string } = {}): QuestionnaireView {
   const renderPeople: Person[] = people.filter((p) => p.role !== "case").map((p) => ({ id: p.subjectId, role: p.role as Role, label: p.label, applies: p.applies }));
   const caseSubject = people.find((p) => p.role === "case")!;
@@ -432,7 +432,8 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
   const countries = (s.canonical_fields as FieldDef[]).find((f) => f.answer_list?.key === "country")?.answer_list?.values.map((v) => v.label) ?? null;
   const derivedYes = hasChildrenOf(people), derivedPrincipal = principalOf(people);
   const clientId = opts.youAre ?? (people.find((p) => p.client) ?? people.find((p) => p.role === "principal"))?.subjectId;
-  const youAre = (subjectId: string) => subjectId === clientId || (!opts.youAre && people.find((p) => p.subjectId === subjectId)?.role === "case");
+  // Review N2: the application's own questions read "you" on an adult's link too (the drafted ones always do).
+  const youAre = (subjectId: string) => subjectId === clientId || people.find((p) => p.subjectId === subjectId)?.role === "case";
   const needed = r.questions.filter((q) => asked(q) && !(q.fact === HAS_CHILDREN && derivedYes.has(q.about)) && !(q.fact === IS_PRINCIPAL && derivedPrincipal.has(q.about)) && q.fact !== APPLICATION_TYPE /* QA-415: never asked */ && (fills.has(`${q.about}|${q.fact}`) || q.decides.length > 0))
     .sort((a, b) => firstOf(a) - firstOf(b) || orderIn(a) - orderIn(b));
   const notAsked = r.questions.filter((q) => asked(q)).length - needed.length;

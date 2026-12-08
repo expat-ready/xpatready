@@ -4,7 +4,7 @@
 // and the client's "Why we ask" shows it, so a client wording can shorten a question but never change what it asks.
 // Countries of birth, citizenship and passport issue are picked from IRCC's own lists (country-lists.ts, cited there).
 // Pure: no database, no AI (US$0). Test: tests/check_pl16_client_words.ts.
-import { COUNTRY_LISTS } from "./country-lists.ts";
+import { COUNTRY_LISTS, TRAVEL_DOCUMENT_LINE } from "./country-lists.ts";
 
 /** Who a question is put to: the client's own parts ("you"), or someone the client answers for ("they": the page says
  *  "Answering for <name>" above, and "they" takes the same verbs as "you", so one wording reads right for both). */
@@ -18,13 +18,16 @@ export const COUNTRY_LIST_OF: Readonly<Record<string, keyof typeof COUNTRY_LISTS
   "person.citizenship": "citizenship",
   "person.passport_country_of_issue": "travel_document",
 };
-/** A pick list for a country fact, or null. The answer is the country's name as the form prints it; a travel-document
- *  list prints "IND (India)" or, for Germany, "D (Germany, Federal Republic Of)": the name inside is the answer, which the
- *  filler finds in those boxes and in the lists that print the name alone (p5/transforms.ts codeFor). */
+/** A pick list for a country fact, or null. Birth and citizenship: the country's name as the form prints it. The passport's
+ *  issuer: the form's own travel-document code ("ISR"), which passport reads save and the release's conditions compare
+ *  ("asked only when the passport's issuer is ISR"), shown by the country's name; where lines share a code, the other
+ *  lines are answered by their whole printed line (TRAVEL_DOCUMENT_LINE). The filler finds both (p5/transforms.ts codeFor). */
 export function countryOptions(fact: string): { key: string; label: string }[] | null {
   const which = COUNTRY_LIST_OF[fact];
   if (!which) return null;
-  return COUNTRY_LISTS[which].names.map((n) => /^[A-Z]{1,3} \((.+)\)$/.exec(n)?.[1] ?? n).map((n) => ({ key: n, label: n })).sort((a, b) => a.label.localeCompare(b.label));
+  const byLine = new Map(Object.entries(TRAVEL_DOCUMENT_LINE).map(([code, line]) => [line, code]));
+  return COUNTRY_LISTS[which].names.map((n) => { const m = /^[A-Z]{1,3} \((.+)\)$/.exec(n); return m ? { key: byLine.get(n) ?? n, label: m[1] } : { key: n, label: n }; })
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
 
 // ------------------------------------------------------------------ the question in client words
@@ -48,6 +51,8 @@ function toWhom(text: string, a: Asked): string {
     .replace(new RegExp(`^(.+) of ${P}$`, "i"), (_, what: string) => `${cap(your)} ${what[0].toLowerCase()}${what.slice(1)}`)
     .replace(new RegExp(`\\b${P}'s\\b`, "gi"), your)
     .replace(/^Person's\b/, cap(your))
+    // Review I1: after a preposition or "contact" the person is the object: "for them", "by them" (never "for they").
+    .replace(new RegExp(`\\b(for|by|to|with|from|about|of|contact) ${P}\\b`, "gi"), (_, w: string) => `${w} ${a.self ? "you" : "them"}`)
     .replace(new RegExp(`\\b(is|was|has|does) ${P}\\b`, "gi"), (_, v: string) => `${BE[v.toLowerCase()]} ${you}`)
     .replace(new RegExp(`\\b${P}((?: (?:currently|still|also|usually))?) (\\w+)\\b`, "gi"), (_, adv: string, v: string) => `${you}${adv} ${BE[v.toLowerCase()] ?? (/^\w{2,}[^aisu\W]s$/.test(v) && !/^(?:as|us|his|this|was)$/i.test(v) ? v.replace(/ies$/, "y").replace(/(?<=sh|ch|x|z)es$/, "").replace(/s$/, "") : v)}`)
     .replace(new RegExp(`\\b${P}\\b`, "gi"), you)
@@ -75,12 +80,12 @@ function yesNoQuestion(text: string, a: Asked): string | null {
 
 /** Drafted client wordings (Sample: drafted in PL-16, not yet confirmed by the immigration expert, P-170) for the
  *  questions the rule above cannot put plainly in 20 words. Each keeps the official question's meaning (a Yes still means
- *  what the form's Yes means); its full words stay in "Why we ask". {you} {your} {yourself} read "they" "their"
- *  "themselves" when the client answers for someone else. */
+ *  what the form's Yes means); its full words stay in "Why we ask". {you} {them} {your} {yourself} read "they" "them"
+ *  "their" "themselves" when the client answers for someone else. */
 export const DRAFTED: Readonly<Record<string, string>> = {
   "person.minor_studying_without_parent": "Are {you} 17 or younger and coming to study in Canada without a parent or legal guardian?",
   "person.present_at_marriage_ceremony": "Were {you} physically present at {your} own marriage ceremony?",
-  "person.consents_to_research_contact": "May IRCC, or an organization for it, contact {you} later for research about the services {you} received?",
+  "person.consents_to_research_contact": "May IRCC, or an organization for it, contact {them} about services {you} received, for research, performance measurement or evaluation?",
   "person.ill_treatment_of_prisoners_or_civilians": "Have {you} ever seen or taken part in ill treatment of prisoners or civilians, looting, or desecration of religious buildings?",
   "person.ill_treatment_witnessed_or_participated": "Have {you} ever seen or taken part in ill treatment of prisoners or civilians, looting, or desecration of religious buildings?",
   "person.bg_tb_contact": "In the past two years, have {you} or a family member had lung tuberculosis or close contact with it?",
@@ -97,11 +102,11 @@ export const DRAFTED: Readonly<Record<string, string>> = {
   "person.overstayed_or_unauthorized_in_canada": "Have {you} ever stayed in Canada beyond {your} status, or studied or worked there without permission?",
   "person.previously_applied_to_canada": "Have {you} applied before to enter or stay in Canada?",
   "person.military_service": "Have {you} served in a military, militia, civil defence unit, security organization or police force?",
-  "person.has_military_or_security_service": "Have {you} ever served in any military, militia, civil defence, security organization or police force, including voluntary service?",
+  "person.has_military_or_security_service": "Have {you} served in any military, militia, civil defence unit, security or police force, including national service, reserves or volunteers?",
   "person.has_held_government_position": "Have {you} ever held a government position, such as civil servant, judge, police officer or mayor?",
-  "person.lived_elsewhere_past_5y": "In the past five years, have {you} lived over 6 months outside {your} country of citizenship or residence?",
+  "person.lived_elsewhere_past_5y": "In the past five years, have {you} lived over 6 months outside {your} citizenship and current residence countries?",
   "person.minor_other_parent_not_sponsor": "Is this a child under 18 getting an immigrant visa, whose other legal parent is not the sponsor?",
-  "person.gender_identifier_differs_from_documents": "Do {you} choose a gender identifier different from the one on {your} passport or earlier Canadian document?",
+  "person.gender_identifier_differs_from_documents": "Is the gender identifier {you} choose different from the one on {your} Canadian document or, without one, {your} passport?",
   "person.national_israeli_passport": "For this trip, will {you} use a National Israeli passport?",
   "person.taiwan_passport_with_personal_id_number": "For this trip, will {you} use a Taiwan passport that shows {your} personal identification number?",
   "person.accompanies_subject": "Will {you} come to Canada with the principal applicant?",
@@ -123,7 +128,7 @@ export const DRAFTED: Readonly<Record<string, string>> = {
   "person.gender": "What is {your} gender?",
 };
 function fromDraft(t: string, a: Asked): string {
-  const words: Record<string, [string, string]> = { you: ["you", "they"], your: ["your", "their"], yourself: ["yourself", "themselves"] };
+  const words: Record<string, [string, string]> = { you: ["you", "they"], them: ["you", "them"], your: ["your", "their"], yourself: ["yourself", "themselves"] };
   return cap(t.replace(/\{(\w+)\}/g, (_, k: string) => { const w = words[k.toLowerCase()][a.self ? 0 : 1]; return k[0] === k[0].toUpperCase() ? cap(w) : w; }));
 }
 
@@ -148,5 +153,7 @@ export function clientWhy(why: string): string {
   if (decides) return `Your answer decides whether ${decides[1]} is needed.`;
   const docDecides = /^decides whether (.+?) is (?:needed|required|asked).*$/.exec(why);
   if (docDecides) return `Your answer decides whether ${docDecides[1]} is needed.`;
-  return why ? cap(why.replace(/\.$/, "")) + "." : "";
+  // Break B5: "(waiting for person.has_national_id)" names a fact key, which is not for the client.
+  const plain = why.replace(/\s*\(waiting for [\w.]+\)/g, "").replace(/\.$/, "");
+  return plain ? `${cap(plain)}.` : "";
 }
