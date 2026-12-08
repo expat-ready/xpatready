@@ -69,3 +69,34 @@ A real screen reader. An intended user's own walk without help (D17 and D20 stay
 **Verdict: Approve** (no open Important)
 
 Reviewer: Approve 5a9a1c74885be5728a6a0d2a64245db8d914219f
+
+## Round 2 (diff only, P-277)
+
+0 Important, 1 Nit, 0 Pre-existing
+
+* Reviewed: commit b7dda58893, only `git diff 5a9a1c7488..b7dda58893` (refile.tsx, thread-panel.tsx, check_r152f3_refile_browser.ts; records skipped, REVIEW.md §2). Not risky: no money, permissions, schema, migration or CI change; the server routes are unchanged.
+* Round 1 had no Important. Both round-1 Nits are fixed:
+  * Nit 1 (misleading error copy): `refile.tsx:33` no longer claims "Nothing was changed" for an error without the server's answer; it says the outcome is unknown and to reload. Root cause fixed (the words now match what the screen can know).
+  * Nit 2 (one guarded path untested): U3 (`check_r152f3_refile_browser.ts:140-148`) moves the email by API while the Un-file confirmation is open, confirms, and expects the stale words, the email still on the other lead and `refiled === "1|move"`. Removing the guard from `unfile` would now fail U3.
+* Breaker fixes checked in the diff:
+  * M1 (company prospects): a third query asks `/front-office/prospects?type=CORPORATE`; the API defaults to INDIVIDUAL and takes CORPORATE (`api/src/front-office/sales/prospects.ts:212`), so the two lists are disjoint and no option repeats. M3 proves it end to end (label "Company prospect · Zoë Sample Works Ltd (P-00002)", filed `fo-prospect`, one move line); the toast strips the new prefix too (`refile.tsx:97`).
+  * m3 (neutral "gone" words), m4 (Close disabled and outside-close ignored while busy, `refile.tsx:104-105`), m6 (`plain()`: NFD, marks dropped, spaces collapsed, applied to both needle and names; M3 searches "  zoe   sample "): read and sound.
+  * The Cancel focus wait (`waitForFunction`, 5 s, a miss is a FAIL) is a real wait, not a weakened check.
+* m2 and m8 (the 500 caps) left as follow-ups: same cause as round-1 Pre-existing 4; not raised again.
+
+### Findings
+5. **Nit: fixed branches with no test (test proves nothing).** `refile.tsx:49,99,167` (`stale(x)`: a server 404/409 refreshes the list, break m1), `refile.tsx:124` (`data-move-more`, m7) and `thread-panel.tsx:66` (key by first message, m5). Removing any of them fails no check: the 404/409 branch is reached only in the window after the pre-read (round-1 Pre-existing 3), and no step seeds more than 20 matches or watches an open thread when one above it leaves. Fix, when this file is next touched: one step that seeds 21 leads with a shared name and expects `[data-move-more]`; the 404/409 branch can be driven by routing the move POST to answer 409 (`page.route`) and expecting the list to refresh.
+
+### Check run (reviewer, isolated copy r152rv :4442, AI_LIVE=off, PLATFORM_IDENTITY=local, US$0)
+`npx tsx studio/tests/check_r152f3_refile_browser.ts 4442 xr_studio_r152rv`: **exit 0, 16/16 passed** (M1 ×5, M2 ×3, U3, M3, U1, U2 ×3, R1, 400 px). Axe 0 violations on the section, the panel and the confirmation. Copy stopped afterwards.
+
+### Journey score, round 2
+Error recovery goes from ½ to 1 (Nit 1 fixed; stale Move and Un-file both say so and refresh). Other criteria unchanged from round 1. **Total 10 / 10.** Pass.
+
+### Questions (left-out work, P-582)
+* m2 and m8 (the 500 caps): the follow-up row the builder names; same as round-1 Pre-existing 4.
+* The qa walk step P13b from round 1 is still open (not in this diff).
+
+**Verdict: Approve** (no open Important)
+
+Reviewer: Approve b7dda58893d6c33ccf5d483b5178bb804600ff2d

@@ -6,6 +6,7 @@
 //       email is filed to the prospect by STAFF and one mail.refiled line (action move, from the lead, to the prospect);
 //       the prospect's page shows it;
 //   M3  pass: a company's prospect is offered (accent- and space-free search) and the email moves to it;
+//   M4  more than 20 matches: 20 shown and a line says so; M5 fail: a server 409 shows its words and the list is read again;
 //   M2  fail: Move with nothing chosen says "Choose a record first." and changes nothing; the record the email is on is
 //       never offered; an email a colleague moved meanwhile is not moved again from the stale screen, and the panel says so;
 //   U1  fail: Un-file → Cancel changes nothing and gives the focus back to the Un-file button; U3 fail: the stale-screen
@@ -135,6 +136,28 @@ try {
   const staleWords = await p.locator("[data-move-problem]").innerText({ timeout: 20_000 }).catch(() => "");
   ok("R1.52-F3 M2 fail: an email a colleague moved elsewhere meanwhile is not moved again from the stale screen; the panel says so",
     meanwhile.status === 200 && staleWords.startsWith("This email was moved or un-filed after this page was opened.") && sql(`select filed_id from msg_email where id = '${E2}'`) === other.id && refiled(E2) === "1|move", { staleWords, s: meanwhile.status, r: refiled(E2) });
+  await p.keyboard.press("Escape"); await p.getByRole("dialog").waitFor({ state: "detached", timeout: 20_000 });
+
+  // M4 (review r2 Nit 5, break m7): more than 20 matches → 20 shown and a line that says so
+  for (let i = 1; i <= 21; i++) await newLead(`Bulk ${String(i).padStart(2, "0")}`, `bulk-${i}@sample.example`);
+  await p.reload(); await p.locator("[data-email-section]").waitFor({ timeout: 20_000 }); await openThread(p, "Study plan");
+  await p.locator(`[data-email-move="${E4}"]`).click(); await p.getByRole("dialog").waitFor({ timeout: 20_000 });
+  await p.locator("[data-move-search]").fill("bulk");
+  const moreLine = await p.locator("[data-move-more]").waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  const shownBulk = await p.locator("[data-move-option]").count();
+  ok("R1.52-F3 M4: 21 matches show the first 20 and say \"Showing the first 20 matches\"", moreLine && shownBulk === 20
+    && (await p.locator("[data-move-more]").innerText()).startsWith("Showing the first 20 matches."), { moreLine, shownBulk });
+  // M5 fail (review r2 Nit 5, break m1): the server answers 409 (a race the re-read cannot see) → its words, and the list is read again
+  let listReads = 0;
+  p.on("request", (r) => { if (r.method() === "GET" && /\/api\/platform\/emails\?/.test(r.url())) listReads++; });
+  await p.route("**/api/platform/emails/*/move", (r) => r.fulfill({ status: 409, contentType: "application/problem+json", body: JSON.stringify({ title: "Changed", detail: "This email's filing changed meanwhile. Reload and try again.", code: "CHANGED" }) }));
+  await p.locator("[data-move-option]").first().check(); listReads = 0;
+  await p.locator("[data-move-submit]").click();
+  const raceWords = await p.locator("[data-move-problem]").innerText({ timeout: 20_000 }).catch(() => "");
+  for (let i = 0; i < 50 && listReads < 2; i++) await p.waitForTimeout(100);   // the refresh follows the words; a miss is a FAIL below
+  ok("R1.52-F3 M5 fail: a 409 from the server shows its words and reads the list again (the re-read, then the refresh); nothing moved",
+    raceWords === "This email's filing changed meanwhile. Reload and try again." && listReads >= 2 && sql(`select filed_id from msg_email where id = '${E4}'`) === lead.id, { raceWords, listReads });
+  await p.unroute("**/api/platform/emails/*/move");
   await p.keyboard.press("Escape"); await p.getByRole("dialog").waitFor({ state: "detached", timeout: 20_000 });
 
   // U3 fail (review r1 Nit 2): the same guard on Un-file: moved by a colleague meanwhile → not un-filed, the dialog says so
