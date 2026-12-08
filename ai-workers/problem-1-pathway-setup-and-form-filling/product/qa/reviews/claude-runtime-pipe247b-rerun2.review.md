@@ -60,3 +60,37 @@ actionlint is not installed here, so I did not lint locally. The workflow-lint.y
 * **Re-runs started by `GITHUB_TOKEN` may not send a new `workflow_run` event.** If so, ready-opener.yml would not react when attempt 2 of ci passes. Its 20-minute schedule sweep covers that case. Worth one sentence in the PR, so nobody counts on the event.
 
 Verdict: Changes 73689dd490d043b57eb45fed8a581324f45d9ba8
+
+## Round 2
+Diff only: `git diff 73689dd490d043b57eb45fed8a581324f45d9ba8 03725c17de97ac590fb11a820e6097bb7e937a3e`, per REVIEW.md §6. The branch was moved to claude/runtime-pipe247b-rerun2 while I reviewed (the builder's note). I checked that the PR's six files (flaky-rerun.yml, comment-run.yml, flaky-jobs.txt, flaky-rerun.py, check-flaky-rerun.sh, check-comment-run.sh) are byte-identical between 03725c17de and that branch's head b2dbe25e7c (`git diff --stat` empty). So the checks below, run on that tree, hold for 03725c17de.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+### Checks run
+| Command | Exit | Result |
+|---|---|---|
+| `bash product/tools/check-flaky-rerun.sh` | 0 | 40 passed, 0 failed |
+| `bash product/tools/check-write-token.sh` | 0 | 42 passed, 0 failed |
+| `bash product/tools/check-workflow-security.sh` | 0 | 24 passed, 0 failed |
+| `bash product/tools/check-comment-run.sh` | 0 | 187 passed, 0 failed |
+
+### Round-1 findings
+* **1 (Important), fixed, root cause.** In `flaky-rerun.yml`, before the POST, the `rerun:*` branch now reads `actions/workflows/$WORKFLOW_ID/runs?event=pull_request&per_page=1&branch=<@uri>`. It re-runs only when the newest run is `"$RUN_ID $HEAD_SHA"`. `WORKFLOW_ID` and `HEAD_SHA` come through `env:` and are checked against `^[0-9]+$` and `^[0-9a-f]{40}$`, so no `${{ }}` sits in `run:`. Checked against the points below.
+  * **Ordering.** The list-runs endpoint returns the newest run first, so `per_page=1` gives the newest. Re-running a run makes a new attempt, not a new run, so an earlier re-run does not change which run is newest.
+  * **Event filter.** `event=pull_request` is the right filter. A full run started by hand (workflow_dispatch) is in another concurrency group in both ci.yml (`ci-full-<head>`) and pr-suites.yml (`pr-suites-dispatch-<head>`), and neither cancels it. So a newer dispatch run can never be cancelled by this re-run.
+  * **Fork PRs with the same branch name.** The `branch` filter matches `head_branch` only, so it can also return a run from another fork with the same branch name. That makes the candidate set larger, and the check needs this exact run id to be the newest of it. So the only possible mistake is a missed re-run (safe), never a re-run of a run that is not the newest.
+  * **The PR moves on during the step.** A push that lands between the GET and the POST still gets through. That gap is seconds, against the minutes-long gap in round 1. It is accepted as residual and is not a finding.
+  * **jq @uri.** `jq -rn --arg b "$BRANCH" '$b|@uri'` is valid. Run here, it gives `claude%2Fx` for `claude/x`, and `claude%2Fx%20y%26z%231` for `claude/x y&z#1`. The branch is passed as `--arg` data, never as filter code. jq is preinstalled on ubuntu-latest.
+  * **Empty answer.** With no runs, `--jq '.workflow_runs[0] | "\(.id) \(.head_sha)"'` prints `null null` (checked with jq). That does not match, so there is no re-run (safe). See Nit 5.
+  * **The test.** step.sh is the workflow's own `run:` text, so the real jq @uri expression runs. The stand-in gh's pattern `actions/workflows/7/runs?event=pull_request&per_page=1&branch=claude%2Fx` matches the real call string. The "moved on" case also checks that this GET was made. There are three cases (newer run id, same id with another head, nothing found), and the PR body reports that they fail when the check is removed (37/3).
+* **Nit 2 (raw job names), fixed.** `clean()` replaces everything outside `[A-Za-z0-9 ()._,/-]` with `?` and keeps at most 120 characters. It is applied to both the off-list and the rerun verdict. The test feeds a name holding a newline and `::` and gets one line with no `::`.
+* **Nit 3 (more than 300 jobs), fixed.** `read_jobs` takes the largest `total_count` of the pages and raises an error (exit 2, no verdict) when it is above the number of jobs read. Tested with total_count 301 and 1 job. A missing `total_count` counts as 0, so the check passes (fails open). Every real API page has the field, so I accept that.
+* **Nit 4 (header wording), fixed.** The header now says a PR's change to the list, the script or the job takes effect only once the founder merges it. That matches `.github/flaky-jobs.txt`.
+
+### New finding
+#### 5. Nit: the "no newest run found" case uses an answer the real call never gives (bug class: stand-in differs from real)
+* **Where:** `check-flaky-rerun.sh`, case `NEWEST=""`.
+* **Problem:** The real `gh api … --jq '.workflow_runs[0] | …'` prints `null null` for an empty list, not an empty string. Both values are refused, so the behaviour is right. But the case tests an answer that never happens, and the log line reads `newest run: null null`, not `none`.
+* **Fix:** use `NEWEST="null null"` in that case, or use `.workflow_runs[0] // empty | …` in the workflow so that `${newest:-none}` means what it says.
+
+Verdict: Approve 03725c17de97ac590fb11a820e6097bb7e937a3e

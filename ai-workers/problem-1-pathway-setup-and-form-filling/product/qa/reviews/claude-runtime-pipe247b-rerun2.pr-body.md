@@ -35,7 +35,9 @@ Docs read: none (no new library API). The GitHub Actions fields used (`workflow_
 
 ## Review
 Round 1 (fresh reviewer, 73689dd490): Changes, with 1 Important and 3 Nits. Important: a re-run after the PR moved on would cancel the newer run. Fixed in the round 2 commit (newest-run check, 3 fail cases). Nit 1 (raw job names in the log): fixed (`clean()`, 1 case). Nit 2 (more than 300 jobs not seen): fixed (`total_count` check, 1 case). Nit 3 (the header and the list file disagreed about who can change the list): fixed (the header now says a PR's change takes effect only when the founder merges it).
-A fresh reviewer's file is `product/qa/reviews/claude-runtime-pipe247b-rerun.review.md`. The staged line is in `claude-runtime-pipe247b-rerun.pr-comments.md`.
+Round 2 (diff only, 73689dd490..03725c17de): **Approve 03725c17de**, with 0 Important and 1 new Nit. Nit 5: the test's "no newest run" case fakes an empty answer, but the real `--jq` prints `null null`. Both are refused, so the behaviour is right. It is left as is, to keep the Approve on the reviewed code. It is a one-line follow-up (`// empty` in the filter, `NEWEST="null null"` in the test) for the Lead's list.
+The review file is `product/qa/reviews/claude-runtime-pipe247b-rerun2.review.md`, and the staged `Reviewer: Approve b2dbe25e7c…` line is in `claude-runtime-pipe247b-rerun2.pr-comments.md`. b2dbe25e7c is the cherry-pick of 03725c17de: its diff against main is identical outside product/qa/reviews/.
+**Branch history:** this PR replaces #6114. The qa PR opener closed #6114 itself, because a second push landed during its run ("closed by the opener, the branch moved on"). The push guard (P-611) then refused the old branch, so the same commits are here on a fresh branch from main. Lesson for lanes: wait for the opener's PR before a second push.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
