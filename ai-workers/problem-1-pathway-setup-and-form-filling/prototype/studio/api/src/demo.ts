@@ -30,7 +30,7 @@ import { Forms } from "./forms.ts";
 import { FormLibrary } from "./form-library.ts";
 import { releaseFillTrials } from "./fill-trials.ts"; // BK-11: each form's fill trial in the release
 import { FIRMS, fillCaseFirmIds, firmIdByKey, forgetFirmIds } from "./firms.ts";
-import { asBypass, withFirm } from "./platform/firm-scope.ts";
+import { asBypass, touchPlatform, withFirm } from "./platform/firm-scope.ts";
 import { sampleSeedDecision } from "./platform/identity/sample-seed.ts";
 import { seedSampleFirms } from "./platform/seed-sample-firms.ts";
 import { logPort } from "./platform/observability/log.ts";
@@ -574,12 +574,20 @@ export class Demo implements OnModuleInit {
     const t0 = Date.now();
     const ws = { workspaceId };
     await this.wipeCaseSide(workspaceId);
+    // CS-W4 part party (review r1 Important 1, breaker r1 M1): party is walled, so people with no firm (written before
+    // CS-W2 gave party a firm, or a person CS-W3-r1's census leaves on two firms' cases) read as nobody's to the app role:
+    // its delete deleted none, and the workspace delete then failed on their person records (500) after the cases were
+    // gone. They go here, in their own transaction, on the reset's named bypass use, with one firm-less trail line naming
+    // the step; the demo workspace only (isDemoWorkspace, above), and only rows with no firm, so never a firm's row.
+    await asBypass("platform.demo.reset", () => this.db.$transaction(async (tx) => {
+      await touchPlatform(tx, { step: "demo.reset.no-firm-people", key: workspaceId });
+      await tx.party.deleteMany({ where: { workspaceId, firmId: null } });
+    }));
     await this.db.$transaction(async (tx) => {
       await tx.$executeRaw`select set_config('app.audit_sample_reset', 'on', true)`; // AUD-1a: the one path that may delete audit lines (the demo workspace's Sample lines; local to this transaction)
       // Children first; every table is scoped to the demo workspace id.
       // CS-W3 part 3: the cases, their people, counters and clients went per Sample firm (wipeCaseSide, above); people
-      // written before CS-W2 gave party a firm (no firm_id) belong to no firm and go here.
-      await tx.party.deleteMany({ where: { workspaceId, firmId: null } });
+      // with no firm went on the bypass step above (CS-W4 part party).
       await tx.route.deleteMany({ where: ws }); // C6.17: the Sample routes (no foreign key to the workspace); a case's stages went with its case
       await tx.proposalItem.deleteMany({ where: ws }); await tx.draftingJob.deleteMany({ where: ws }); await tx.aiBatch.deleteMany({ where: ws });
       await tx.testFamily.deleteMany({ where: ws }); // G4 (forms lane): test families; their keys and runs go with them

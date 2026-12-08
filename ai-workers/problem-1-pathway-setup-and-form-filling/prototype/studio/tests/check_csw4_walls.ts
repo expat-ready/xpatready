@@ -303,8 +303,9 @@ function walls(db: string, round: number) {
         const two = errIn(db, `begin; alter table case_participant disable trigger user; alter table answer_subject disable trigger user; set local session_replication_role = replica; ${loneParty}
           insert into answer_subject (id, workspace_id, party_id, subject_kind, label, firm_id) values ('${u(990012)}', '${wsA}', '${u(990011)}', 'child', 'Sample', null), ('${u(990014)}', '${wsA}', '${u(990011)}', 'child', 'Sample B', null);
           insert into case_participant (id, workspace_id, case_id, subject_id, role, "order", firm_id) values ('${u(990013)}', '${wsA}', '${kA}', '${u(990012)}', 'child', 99, '${FA}'), ('${u(990015)}', '${wsA}', '${kB}', '${u(990014)}', 'child', 99, '${fB}');
+          select case when exists (select 1 from case_party_firm_census() c where c.party_id = '${u(990011)}' and c.outcome = 'cases of 2 firms: left') then 1 else 1/0 end;
           ${g} rollback;`);
-        ok("CS-W4 part party pass and fail (QA-925, after CS-W3-r1): the guard passes a clean copy, a party with no firm on no case and a person the census leaves on cases of two firms, and refuses a person with no firm on one firm's case, naming the census",
+        ok("CS-W4 part party pass and fail (QA-925, after CS-W3-r1): the guard passes a clean copy, a party with no firm on no case and a person the census leaves on cases of two firms (the census reads it as cases of 2 firms, left), and refuses a person with no firm on one firm's case, naming the census",
           g !== "" && clean === "" && lone === "" && kB !== "" && two === "" && /csw4_party_wall: 1 links from cases to people with no firm \(one firm\)/.test(linked)
             && JSON.stringify(tables) === JSON.stringify(["party"]), { clean: clean.slice(0, 200), lone: lone.slice(0, 200), two: two.slice(0, 300), linked: linked.slice(0, 300), tables });
         continue;
