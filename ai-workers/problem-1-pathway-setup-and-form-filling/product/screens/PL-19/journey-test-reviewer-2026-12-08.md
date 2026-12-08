@@ -58,3 +58,23 @@ My own worktree and copy `rev2_pl19` on :4497, Reset to the six, headless Chromi
 | Trust and sources | 1 | Sample marks kept; no AI output |
 | **Total** | **9.5 / 10** | **Pass** |
 Fix that raises it: review round 2 finding 1.
+
+## Fresh reviewer (whole head 1fcde81ee2), same day
+Own worktree and copy `rev3_pl19` on :4497, Reset to the six, headless Chromium at 1440 px (scripted). Builder's browser check 13/13, checklist suite 87/87 on my copy.
+1. **Count, three people (Visitor visa):** the badge "7 to fix" (name "Review and release 7 to fix"), step 5 "7 problems block release", the tile "7 problems block release: see them", the card "7 draft changes; 7 problems block release · 7 forms to map", the list "6 other problems block release · 7 forms to map · 1 warning" + 1 box. To review: "7 problems to fix before release". The other five: 1. All match `counts.blocking`.
+2. **Next step:** the author gets "Next step · Who can be in this application · Confirm who can apply", which lands on Forms `people:card` (Show and edit). The approver and the expert get "Waiting for the configuration author: Confirm who can apply (Not confirmed yet) · See it on Forms", which lands too. Step 1 reads "Choose the checklist page: no page offers this yet" (no link). No "No page matches", no "After …" on the Next step, no page errors.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | one number in every place, three people |
+| Next step obvious | 1 | header and strip agree; the link lands |
+| Plain words | ½ | "no problem blocks release · N forms to map" (review Nit 1); red "0 rules · 0 checks" (P3) |
+| Feedback and state | 1 | unchanged since round 2 (failed count is said) |
+| Correct data | 1 | API parity on 6 × 3 people; rule add/remove round trip |
+| Error recovery | 1 | unchanged since round 2 |
+| Accessibility and screen sizes | 1 | axe clean on Overview at 1440 px (builder's check, run by me) |
+| Speed | 1 | catalogue cold 557 ms on 150 combinations |
+| Visual quality | 1 | team look kept |
+| Trust and sources | 1 | Sample marks kept; no AI output |
+| **Total** | **9.5 / 10** | **Pass** |
+Not tested: a real screen reader, 200 % zoom, an intended user's unaided walk (D17/D20).

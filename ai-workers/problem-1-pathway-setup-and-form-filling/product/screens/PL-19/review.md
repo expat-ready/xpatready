@@ -83,3 +83,42 @@ A real screen reader, 200 % zoom, and an intended user's unaided walk (D17/D20, 
 **Verdict: Block** (fix 1; the tech lead decides per REVIEW.md §6).
 
 Reviewer: Block 054cfaabf2
+
+---
+
+# PL-19 NUMBERS-AGREE: Fresh reviewer (whole head 1fcde81ee2)
+
+**0 Important, 1 Nit, 2 Pre-existing.** Journey score **9.5 / 10** (passes). **Verdict: Approve.**
+
+I had no earlier round on this PR (REVIEW.md §6). I read the whole change, `git diff 8dcbd81389 1fcde81ee2` (studio code and tests), and formed my view before I read rounds 1 and 2 and the break report. I worked in my own worktree at 1fcde81ee2 with an isolated copy `rev3_pl19` on :4497, never the shared checkout. Live AI was off, US$0. The worktree and copy are removed.
+Ran on my copy: `tests/check_pl19_numbers_browser.cjs 4497` **13/13**; `npx tsx tests/check_setup_checklist.ts 4497 xr_studio_rev3_pl19` **87/87**. My own walk covered Visitor visa on Demo › Reset to the six at 1440 px as user-A, user-B and user-C (`journey-test-reviewer-2026-12-08.md`, fresh-reviewer section).
+Not a risky PR (§5). `actsOn` changes who a checklist item waits for, but the only server 403 that reads it is official-pages `mayAct` (`api/src/official-pages.ts:73`), and that is unchanged for `confirm_pages`/`choose_pages`.
+
+## What holds (my own view)
+* **One count (UX-6, Done-when 1).** `counts.blocking` (`engine/setup-checklist.ts:159-160`) and To review's `blockers.n` (`api/src/programs.ts:296`) add up the same lists: draft errors other than `no_field_map`, plus the empty draft and missing line problems. The badge (`combination.tsx:89,128`), step 5 (`summaryOf`), the tile (`overview.tsx:23`) and Review's card (`review.tsx:83`) all read that one number. Walk: Visitor visa reads 7 everywhere for all three people. Tab name "Review and release 7 to fix". The list header reads "6 other problems block release · 7 forms to map · 1 warning", plus 1 box, which makes 7. To review says 7 too. The other five read 1.
+* **A next step a person can take (UX-3, QA-240, Done-when 2).** `NO_CONTROL_YET` items are never `next` or `current`. The strip shows them as words ("Choose the checklist page: no page offers this yet"). "No page matches" appears nowhere a person reads. The author's header, "Confirm who can apply", lands on Forms `people:card`, where "Show and edit" is offered. The approver and the expert read "Waiting for the configuration author: Confirm who can apply (Not confirmed yet) · See it on Forms". No "After …" shows on the Next step, and there are no page errors.
+* **Tests prove the claims.** Engine fail cases cover a field map not counted, the checklist page never next, and no record or the Live state with only people open. The API parity check runs on 6 started samples × 3 people, plus the rule add/remove round trip. The browser check walks the 4 places, the list header, 18 next-step links and axe.
+
+## Earlier Important findings
+* Round 1 **I1** (two counts on Review): fixed, root cause. The list header uses `blockVerb`, `data-validation-count` (`review.tsx:108`), and adds up on my walk.
+* Round 1 **I2** (strip contradicted next): fixed, root cause. `current` is the first doable open step (`engine/setup-checklist.ts:230`), and step 1 has no link.
+* Round 1 **I3** (count from another list): fixed, root cause. `withdrawnFieldLines`/`withoutWithdrawnKeys` are in the rows' list (`programs.ts:217-218`), and round 2 proved it by mutation. I did not re-run B83.
+* Round 2 **finding 1** (Live with only people open read "Nothing to do"): fixed, root cause. `confirm_people` is the author's whatever its tier (`engine/setup-checklist.ts:54`) and is a next step again. The engine check "Live with only who can apply open" passes, and the walk shows the waiting words for B and C.
+* Breaker M1 (summary not refreshed: `web/src/lib/api.ts:94`), M2 (rule removal audited: `api/src/studio.ts:924-928`), M3 (covered by round 2 finding 1), m1 (retired shows no count: `overview.tsx:23`, `combination.tsx:139`) and m2 (failed count said): all fixed, and the browser check covers M1 and M2.
+
+## Findings
+1. **Nit: "no problem blocks release · 7 forms to map" says nothing blocks a release that is blocked.** Bug class: misleading empty state. `web/src/pages/review.tsx:83`: when only forms with no field map remain, the card says "no problem blocks release", yet a form with no field map holds the release (V3 B1, `engine/setup-checklist.ts:86-88`). **Fix:** when `blocking === 0 && toMap`, say "7 forms to map before release" alone.
+* Round 1 Nit 6 (To review says "problems to fix before release", not `blockWords`) still stands. I am only referring to it here, not raising it again.
+
+**Pre-existing P3:** on the Overview, the Rules and checks tile turns its value "0 rules · 0 checks" red whenever any problem blocks release. The problem can be a form or a document line (`overview.tsx:47`, `tone={errors ? "danger" : …}`). It was already red on main, where the tile counted Forms errors. Fix later: put the tone on the link only.
+**Pre-existing P4:** the strip links every open item for every viewer. So the approver and the expert get an underlined "Confirm who can apply" link on step 2 that they cannot act on (`web/src/components/setup-strip.tsx:68`). The header beside it already says it waits for the author.
+
+## Questions (left-out work, P-582)
+* `confirm_people` now ignores its expert tier (`engine/setup-checklist.ts:54`). The expert's own confirmation of who can apply (P-176 Q1, `participantsConfirmedAs`) needs its own row. When it lands, this line and `NO_SCREEN_YET` must change back.
+
+## Could not check
+I used scripted headless Chromium, not a visible browser. I did not check a real screen reader, 200 % zoom, or an intended user's unaided walk (D17/D20, the founder's). I did not repeat the 400/1024 px widths or the failed-summary run (round 2 did, and the code there is unchanged since).
+
+**Verdict: Approve** (no open Important).
+
+Fresh reviewer: Approve 1fcde81ee2
