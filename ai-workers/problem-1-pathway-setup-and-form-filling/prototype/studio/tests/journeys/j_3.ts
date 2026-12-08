@@ -159,9 +159,9 @@ ok("W4 data: as the app role with B's firm set, B's own lead reads", setFirm(`se
 const caseRead = setFirm(`select count(*) from runtime_case where id = '${cA}'`);
 console.log(`INFO  W4 data: as the app role with B's firm set, A's runtime_case row count = ${caseRead} (0 = walled at the database; 1 = not walled)`);
 const forced = sql(`select count(*) filter (where c.relforcerowsecurity), count(*) from pg_class c join information_schema.columns k on k.table_name = c.relname and k.column_name = 'case_id' where c.relkind = 'r' and k.table_schema = 'public'`);
-console.log(`INFO  W4 data: tables with case_id, forced/total = ${forced.replace("|", "/")}`);
+console.log(`INFO  W4 data: tables with case_id, forced/total = ${forced.replaceAll("|", "/")}`);
 const fid = sql(`select count(*) filter (where c.relforcerowsecurity), count(*) from pg_class c join information_schema.columns k on k.table_name = c.relname and k.column_name = 'firm_id' where c.relkind = 'r' and k.table_schema = 'public'`);
-console.log(`INFO  W4 data: tables with firm_id, forced/total = ${fid.replace("|", "/")}`);
+console.log(`INFO  W4 data: tables with firm_id, forced/total = ${fid.replaceAll("|", "/")}`);
 ok("W4 data (clause 1, case side): A's case row is refused at the database for B's firm (QA-897 until CS-W4 part 3)", caseRead === "0", { caseRead });
 
 // ---- W5: R1.4's first step: a query with no firm set returns nothing (the walk's own two leads)

@@ -127,7 +127,7 @@ function knownKeys(): Set<string> {
 // registry's module.name form for the front office's recipes): no program or combination (no structure key starts "fo").
 // "mail" heads PF-19mi's audit actions (mail.filed, mail.unmatched, mail.refiled: AuditPort's dotted form, SA-11-39): no program
 // (Lead 43 on #5432).
-const NOT_KEYS = new Set(["case", "person", "relationship", "expected", "holder", "exempt", "uci", "cited", "firm", "fees", "legal", "audit", "code", "video", "staff", "fo", "firms", "users", "grid", "mail"]);   // firms., users.: PF-118's metric codes (Lead 31 on #5200)
+const NOT_KEYS = new Set(["case", "person", "relationship", "expected", "holder", "exempt", "uci", "cited", "firm", "fees", "legal", "audit", "code", "video", "staff", "fo", "firms", "users", "grid", "mail", "hub"]);   // firms., users.: PF-118's metric codes (Lead 31 on #5200); hub.: Meta's webhook check query (hub.mode, hub.verify_token, hub.challenge), FO-11 (d)
 // "grid" heads the score-grid language's grid inputs (grid.with_spouse, grid.lowest_clb.<prefix>; samples/score-grids/README.md,
 // AS-1x): derived inputs any grid may read, never a program or combination (a structure key starting "grid" is still caught above).
 const FILE_ENDINGS = new Set(["json", "ts", "tsx", "js", "mjs", "cjs", "pdf", "md", "txt", "csv", "html", "py", "xml", "sql", "png"]);
