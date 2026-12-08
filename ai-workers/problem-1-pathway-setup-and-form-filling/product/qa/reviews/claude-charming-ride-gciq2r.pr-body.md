@@ -26,10 +26,13 @@ Done when (brief L-4bp5): a browser check adds two passkeys, lists them, removes
 * **Not found (`PASSKEY_WORDS.notFound`):** page "removing a passkey already gone says the server's PASSKEY_NOT_FOUND words, nothing else removed, the list read again shows one" (fail); door "DELETE of the removed id → 404 PASSKEY_NOT_FOUND in the page's words, the list unchanged (one)" (fail).
 * axe clean at 1440 (two passkeys, after removing) and 375 (the list), no sideways scroll at 375, no page error.
 
-Mutation: (running; filled in before review)
+Mutation: account-page.tsx the removal not sent again after "Confirm it's you" (the effect's DELETE replay dropped) -> "R1.5 row's pass, 2/4 (BR-3 pass) …" fails: its wait for "Passkey removed." times out (exit 1)
+Mutation: account-page.tsx the list not read again after a remove -> "R1.5 row's pass, 2/4 …" fails: its wait for one listed passkey times out (exit 1)
+Mutation: account-page.tsx the confirm always says "Your other passkeys stay" -> "removing the last passkey says you'll sign in with password and code again" fails (18/19, exit 1)
 
 ## Checks
-* Touched suites by their usage lines (run-suites.sh --only): running; exit codes filled in before review.
+* `run-suites.sh --changed origin/main..HEAD` selects 312 suites (web/src is shared), so per `/next` §4 the touched files' suites ran by their usage lines, `run-suites.sh --only "…"`, exit 0 (commit 21301919ff): check_pf4bp_passkey_list_browser 19/19 (new), check_pf4bp_passkey_page_browser 42/42, check_pf4br_web_refresh 40/40, check_pf4bs_signin_page_browser 32/32, check_pf6_staff_browser 93/93, check_pf6a_frame_browser 52/52. The rest runs in the PR's own check.
+* Walk at 1440 (P-352): the new suite is the walk: password and code → Profile › Passkeys (No passkeys yet) → add two → remove one through Confirm it's you → sign out → sign in with the kept passkey → Profile lists one; then the next capability's first step (sign-in card) with the removed passkey, refused. Screenshots (git-ignored, on this copy): screens/PF-4bp/screenshots/4-profile-two-1440.png, 4-profile-removed-1440.png, 4-profile-375.png.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base. `tsc --noEmit` (web) and eslint on both changed files: exit 0.
 * `module-cards.py pr`: 0 modules touched (web/src/modules/platform is in no card); its one FAIL is on main already and not touched here: `api/src/MODULE.cases.md` is 41 lines (as #5842 said). Card unchanged: no module card covers web/src/modules/platform.
 * Docs read: none (no new library API: Playwright `route.fetch`/`fulfill` and CDP `WebAuthn.*` are already used in tests/, e.g. check_pf4bp_passkey_page_browser.ts, check_aud4s_activity_log_browser.ts; `WebAuthn.removeVirtualAuthenticator` is the same CDP domain).
