@@ -368,9 +368,8 @@ const step = (name: string, ok: unknown, detail?: unknown) => { ok ? pass++ : fa
 
   // 4: removing a person removes their facts (and their relatives') and "none apply" groups, after saying how many.
   const nFather = (sample.facts as { about: string }[]).filter((f) => f.about === "father" || f.about.startsWith("father/")).length;
-  let asked = "";
   await dlg.locator('[data-person-row="1"]').getByRole("button", { name: "Remove" }).click();
-  asked = await confirmWords(p); await answerConfirm(p, true);   // IR-15: the app's own dialog
+  const asked = await confirmWords(p); await answerConfirm(p, true);   // IR-15: the app's own dialog
   await dlg.getByRole("button", { name: "Save the family" }).click();
   await savedOrRefused();
   const fam4 = (await api("/answer-keys/families")).body.families.find((f: { key: string }) => f.key === `e1u-${run}`);
