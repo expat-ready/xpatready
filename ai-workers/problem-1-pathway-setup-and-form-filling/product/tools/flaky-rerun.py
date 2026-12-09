@@ -18,8 +18,9 @@ Rules, every one must hold for "rerun":
 The list (.github/flaky-jobs.txt): one rule per line, tab-separated, # starts a comment, blank lines skipped:
     rerun<TAB><workflow name><TAB><job name or glob>      e.g.  rerun   ci   shard (*)
     report<TAB><workflow name><TAB><job name or glob>     e.g.  report  ci   ci
-A glob uses * and ? only (fnmatchcase: [ is a plain character here, so "shard (2)" matches itself). A line that is not
-one of these is an error (exit 2): a broken list must never re-run anything.
+A glob uses * and ? only. fnmatchcase would read [...] as a character class, so a pattern holding [ or ] is refused
+(Copilot on #6119): "shard (2)" matches itself, and ( ) are plain. A line that is not one of these is an error (exit 2):
+a broken list must never re-run anything.
     python3 -I flaky-rerun.py --list FILE --jobs JOBS.json --workflow ci --attempt 1 --event pull_request \
         --branch claude/x --conclusion failure
 JOBS.json: the jobs API's answer for that attempt ({"jobs": [...]} or a list of such pages). US$0, no network.
@@ -41,6 +42,8 @@ def read_list(path):
             parts = line.split("\t")
             if len(parts) != 3 or parts[0] not in ("rerun", "report") or not parts[1].strip() or not parts[2].strip():
                 raise ValueError(f"{path}:{n}: not 'rerun|report<TAB>workflow<TAB>job': {line!r}")
+            if "[" in parts[2] or "]" in parts[2]:
+                raise ValueError(f"{path}:{n}: only * and ? are globs here; [ or ] is refused: {line!r}")
             rules.append((parts[0], parts[1].strip(), parts[2].strip()))
     return rules
 

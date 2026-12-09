@@ -102,6 +102,9 @@ ok "a failed run with no failed job → no" "$([ "$out" = "no: no failed job fou
 printf 'rerun ci shard (*)\n' > "$W/bad.txt"; jobs_json "shard (2):failure" > "$W/j.json"
 out=$(python3 -I "$PY" --list "$W/bad.txt" --jobs "$W/j.json" --workflow ci --attempt 1 --event pull_request --branch claude/x --conclusion failure 2>/dev/null); rc=$?
 ok "a broken list line (spaces, not tabs) → exit 2, no verdict" "$([ $rc = 2 ] && [ -z "$out" ] && echo 1 || echo 0)" "rc $rc: $out"
+printf 'rerun\tci\tshard ([0-9])\n' > "$W/br.txt"
+out=$(python3 -I "$PY" --list "$W/br.txt" --jobs "$W/j.json" --workflow ci --attempt 1 --event pull_request --branch claude/x --conclusion failure 2>/dev/null); rc=$?
+ok "a pattern with [ ] (a character class to fnmatch) → exit 2, no verdict (Copilot on #6119)" "$([ $rc = 2 ] && [ -z "$out" ] && echo 1 || echo 0)" "rc $rc: $out"
 echo '{"message":"Not Found"}' > "$W/nf.json"
 out=$(python3 -I "$PY" --list "$W/list.txt" --jobs "$W/nf.json" --workflow ci --attempt 1 --event pull_request --branch claude/x --conclusion failure 2>/dev/null); rc=$?
 ok "an answer that is not the jobs API's → exit 2, no verdict" "$([ $rc = 2 ] && [ -z "$out" ] && echo 1 || echo 0)" "rc $rc: $out"
