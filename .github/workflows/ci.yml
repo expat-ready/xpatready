@@ -386,9 +386,11 @@ jobs:
           bash "$P/tools/check-select-suites.sh"
           bash "$P/tools/check-select-graph.sh"   # E3: the coverage graph narrows a covered app file, never anything it cannot speak for
           bash "$P/tools/test-spd-2.sh"   # SPD-2 (P-802): per-area migration slots, the re-stamp check, suites by module
+          bash "$P/tools/check-stamp-recheck.sh"   # PIPE-247d: a migration main overtook re-runs the PR's pr-rules before it queues
           bash "$P/tools/check-workflow-security.sh"   # A9 (LR-059, LR-057): actions SHA-pinned; Mac runners only in demo-update
           bash "$P/tools/check-new-machine.sh"   # B168: the any-Mac setup script's own logic
           bash "$P/tools/check-lead-sync.sh"   # SB-1 (founder order 7 Dec): lead-sync can never freeze the main copy
+          bash "$P/tools/check-night-list.sh"   # PIPE-247a (P-973 (a)): the night list, its briefs and the desk's no-missed-start check
           bash "$P/tools/check-npm-audit-report.sh"   # L-PIPE9 P7: npm audit --block fails a new finding, fails closed
           bash "$P/tools/check-quality-gates.sh"   # L-PIPE9 P7: job gates is blocking, eslint-report.py, the route-sweep baseline
           bash "$P/tools/check-risk-suites.sh"   # L-PIPE9 P10: run-suites.sh --changed adds each risk class's suites (risk-suites.tsv)
@@ -401,6 +403,8 @@ jobs:
           bash "$P/tools/check-reviewer-gate.sh"   # P-964 (PIPE-READER-ID): the reviewer gate, comment line or claude[bot] + staged line on the head
           bash "$P/tools/check-approvals-policy.sh"   # LR-144 (P-849): approvals.yml observe, catch-all, no people seat, Code Review only on risky rules
           bash "$P/tools/check-write-token.sh"
+          bash "$P/tools/check-comment-run.sh"   # PIPE-247b (P-973 (b)): comment-run.yml restored, members-only /run and /rerun
+          bash "$P/tools/check-flaky-rerun.sh"   # PIPE-247b (P-973 (b)): a listed job re-run once, never twice, never off the list
           bash "$P/tools/live-ai-off.sh"   # OS-33 (P-175): no STUDIO_*_LIVE switch on by default
           # The guards the merge gate calls keep their own tests, on every route (Code Review of the switch, 3 Dec 2026):
           bash "$P/tools/check-live-ai-off.sh"

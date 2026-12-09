@@ -14,6 +14,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { autoConfirm, confirmsAsked } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4571), DBNAME = process.argv[3] ?? "xr_studio_screens_pf6s";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -50,7 +51,8 @@ async function newPage(width = 1440, tok: string | null = null): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();
   if (tok) await ctx.addInitScript((t) => { if (!sessionStorage.getItem("xr-staff-session")) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, tok);
   p.on("pageerror", (e) => errors.push(String(e)));
-  p.on("dialog", (d) => void d.accept());   // "Discard the people you typed?" when a filled Invite people closes
+  p.on("dialog", (d) => void d.accept());
+  await autoConfirm(p, true);   // "Discard the people you typed?" when a filled Invite people closes (IR-15: the app's own dialog)
   p.on("request", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/")) seen.push({ page: p, method: r.method(), path: u.pathname }); });
   p.on("response", (res) => { const u = new URL(res.url()); const s = [...seen].reverse().find((x) => x.page === p && x.path === u.pathname && x.status === undefined); if (s) s.status = res.status(); });
   return p;
@@ -347,8 +349,9 @@ await rp.locator("[data-licence-type]").selectOption("College member (CICC)"); a
 await rp.locator(`[data-licence-row="${aId}"]`).waitFor({ timeout: 10_000 }); await rp.waitForTimeout(300);
 ok("PF-6 DW8 keyboard (review MJ-2): after Add licence and Save, focus is on that person's new Change button, not the page", await rp.evaluate((id) => !!document.activeElement?.closest(`[data-licence-row="${id}"]`) && document.activeElement?.hasAttribute("data-licence-change"), aId));
 await rp.locator(`[data-licence-row="${aId}"] [data-licence-change]`).click(); await rp.locator("[data-licence-number]").fill("typed, not saved");
-let asked = false; rp.once("dialog", (d) => { asked = d.message() === "Discard the licence you typed?"; });
+await confirmsAsked(rp);
 await rp.keyboard.press("Escape"); await rp.waitForTimeout(300);
+const asked = (await confirmsAsked(rp)).includes("Discard the licence you typed?");
 ok("PF-6 DW6 fail (break m6): closing the panel with typed changes asks first", asked);
 await axe("PF-6 DW8 Licences (1440)", rp); await shot(rp, "licences-1440");
 for (const w of [375, 1024]) { const v = await newPage(w, await apiSignIn(R.email)); await v.goto(`${BASE}/platform/licences`); await v.locator(`[data-licence-row="${O.id}"]`).waitFor({ timeout: 20_000 }); await axe(`PF-6 DW8 Licences (${w} px)`, v); await noSideways(`PF-6 DW8 Licences (${w} px)`, v); await shot(v, `licences-${w}`); }

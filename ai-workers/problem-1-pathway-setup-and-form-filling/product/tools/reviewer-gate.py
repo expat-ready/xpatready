@@ -28,6 +28,8 @@ Library (python3 -I callers load it with importlib from this folder):
   staged_line(data) -> the SHA, or None                                       the .approve file's one accepted form
   staged(head, branch, files_of_head, parents, data) -> (ok, why, named)       the (b) rule alone, any source
   staged_from_git(repo_dir, head, branch) -> (ok, why, named)                  (b) through git (lead-blockers.py)
+  main_merge_parent(get, repo, head, base_ref) -> (parent or None, why)       PIPE-247c: the head only merges the
+      base branch into its parent (ready-opener.sh then judges the parent; judge() itself is unchanged)
 CLI (US$0, GET only, never prints the token; GH_TOKEN or `gh auth token`; API default https://api.github.com):
   reviewer-gate.py --repo OWNER/NAME --pr N [--head SHA] [--who "login login"] [--via gh]
                                                      -> "OK <how>" exit 0 | "NO <why>" exit 1   (--via gh: reads through gh api)
@@ -194,6 +196,54 @@ def judge(head, branch, comments, get, repo, pr, who=None, head_repo=None):
         if last2 and c2 is None:
             return {"ok": False, "how": "", "at": None, "why": "the staged Approve names %s, where a writer's last verdict is not an Approve (last: %s)" % (named[:12], last2.strip()[:80])}
     return {"ok": True, "how": "claude[bot] APPROVED on %s and %s (P-964)" % (head, why), "why": "", "at": r.get("submitted_at")}
+
+
+CMP_CAP = 300   # GitHub's compare lists at most 300 files: a list that long may be cut, so it proves nothing
+
+
+def main_merge_parent(get, repo, head, base_ref):
+    """PIPE-247c (P-973 (c)): is the head ONLY a merge of the base branch into the reviewed parent? -> (parent or None,
+    why). Holds when all of these do (read through the API, as data; nothing is checked out):
+      1. the head commit has exactly two parents [A, M] in that order (what `git merge origin/main` and GitHub's
+         "Update branch" make): A is the PR's previous head, M the base branch's commit;
+      2. M is the base branch's tip or an ancestor of it (compare M...base_ref: identical or ahead);
+      3. no path is changed both by the PR (merge-base(A, M) -> A) and by main (merge-base -> M), either side of a
+         rename: such a path needed a resolution nobody reviewed;
+      4. the merge's own diff (A -> head) is exactly main's diff (merge-base -> M): same paths, statuses and blob ids,
+         nothing more and nothing dropped.
+    Any compare listing CMP_CAP files or more refuses (it may be cut). The caller then judges A with judge()."""
+    c = get("repos/%s/commits/%s" % (repo, head))
+    if not isinstance(c, dict):
+        raise Unread("commit %s unreadable" % head[:12])
+    parents = [str(p.get("sha") or "").lower() for p in c.get("parents") or []]
+    if len(parents) != 2 or not all(HEX40.match(p) for p in parents):
+        return None, "the head is not a merge commit (%d parent(s))" % len(parents)
+    a, m = parents
+
+    def cmp(x, y):
+        d = get("repos/%s/compare/%s...%s" % (repo, x, urllib.parse.quote(y, safe="")))
+        if not isinstance(d, dict) or not isinstance(d.get("files", []), list):
+            raise Unread("compare %s...%s unreadable" % (x[:12], y[:12]))
+        return d
+    on_main = cmp(m, base_ref)
+    if on_main.get("status") not in ("identical", "ahead"):
+        return None, "its second parent %s is not on %s (compare: %s)" % (m[:12], base_ref, on_main.get("status"))
+    mb = str((cmp(a, m).get("merge_base_commit") or {}).get("sha") or "").lower()
+    if not HEX40.match(mb):
+        raise Unread("no merge base of %s and %s" % (a[:12], m[:12]))
+    lists = {k: (cmp(x, y).get("files") or []) for k, (x, y) in {"pr": (mb, a), "main": (mb, m), "merge": (a, head)}.items()}
+    big = [k for k, v in lists.items() if len(v) >= CMP_CAP]
+    if big:
+        return None, "the %s diff lists %d+ files, too many to prove" % (big[0], CMP_CAP)
+    key = lambda f: (f.get("filename"), f.get("status"), f.get("sha"), f.get("previous_filename"))
+    pr_paths = {x for f in lists["pr"] for x in (f.get("filename"), f.get("previous_filename")) if x}
+    both = sorted({x for f in lists["main"] for x in (f.get("filename"), f.get("previous_filename")) if x} & pr_paths)
+    if both:
+        return None, "the PR and %s both change %s" % (base_ref, ", ".join(both[:3]))
+    extra = sorted({key(f) for f in lists["merge"]} ^ {key(f) for f in lists["main"]}, key=str)
+    if extra:
+        return None, "the merge commit is not main's change alone (%s)" % ", ".join(str(e[0]) for e in extra[:3])
+    return a, "the head merges %s (%s) into the parent %s and changes nothing else" % (base_ref, m[:12], a[:12])
 
 
 def staged_from_git(repo_dir, head, branch):
