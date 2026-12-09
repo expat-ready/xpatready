@@ -1,7 +1,7 @@
 # A389 clauses (tools/clauses.py). Status: confirmed / not, set only by qa (P-219, P-314) on a walk, with its
 # evidence (a qa/ report path), the commit it tested and the date. Clause text is the row's Done when, cut at ";".
 row	no	clause	status	evidence	commit	date
-R1.1	1	The app runs in ca-central-1 from PF-7's image	confirmed	qa/reports/2026-12-09-capability-R1.1.md	c084c48b8	2026-12-09
+R1.1	1	The app runs in ca-central-1 from PF-7's image	confirmed	qa/reports/2026-12-09-capability-R1.1.md	3d9036498	2026-12-09
 R1.1	2	database, files and logs in Canada, read from the cloud account	confirmed	qa/reports/2026-12-06-capability-R1.1-clause-c.md	d5cccb8e7	2026-12-06
 R1.1	3	the smoke passes against the cloud address	not			
 R1.2	1	PF-3's tables and rules exist by migration from empty and on top of demo data	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15

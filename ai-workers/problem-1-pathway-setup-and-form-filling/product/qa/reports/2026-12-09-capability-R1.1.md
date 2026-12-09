@@ -1,6 +1,6 @@
 # qa capability R1.1 — 9 Dec 2026 (cloud qa lane, for Lead 87)
 
-Run: `/qa capability R1.1`, started on the founder's "go" (9 Dec 21:3x IST, P-880). Main tested: **c084c48b8** (origin/main head). Opus 5.5, medium. No AWS call, no model call, US$0.
+Run: `/qa capability R1.1`, started on the founder's "go" (9 Dec 21:3x IST, P-880). Commits: the cloud clauses are read from deploy run 48197048709, which deployed **3d9036498** (staging trails main; clause 1 is recorded at 3d9036498). The local checks ran on **c084c48b8** (origin/main head). Opus 5.5, medium. No AWS call, no model call, US$0.
 
 ## Verdict
 **Partial — parts missing, no verdict (P-606).** R1.1 is **not** "waiting only on qa": one part is not merged and two outside steps are not done.
