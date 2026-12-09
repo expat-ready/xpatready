@@ -77,3 +77,6 @@ Mutation: demo-reset.ts without renameFormerSampleType -> "the reset renames the
 
 ### The walls check's list of command-line tools (csw4, CI part 12)
 CI part 12 failed `check_csw4_walls.ts` on 250170e7d7 (63 passed, 1 failed). Its list check pins the exact set of tools under `tools/` that query a firm-walled table, and IR-2b's `tools/ir2b-recompute-validated-hashes.ts` was not on it. That tool already sets its firm (`withFirm`), so `unsetTools` was empty; only the pinned list was out of date. The list now names it, and the comment says why. Local re-run: csw4 64/64. This merges with main without conflict, and main's copy of the line is the same as ours was.
+
+### The review page's "who typed it" (c83, CI part 20)
+After the billing lock was cleared, part 20 failed `check_c83_review_browser.cjs` walks 4 and 9 on f6a00aeca1 (22/24, the same two on its retry). Both checked for the literal "Case officer" as the name of who typed a change. The seeded user-O now has a realistic display name, so the page shows that name. The test now reads the officer's display name from `platform_staff` (by `actor_id`, in the case's firm), checks in a new set-up step that the name is not empty, and expects "changed by <that name>". Local run: c83 25/25. I also ran the CI suites that look for role words as people's names: c75 28/28, qa446 45/45, w1_qa51 21/21.
