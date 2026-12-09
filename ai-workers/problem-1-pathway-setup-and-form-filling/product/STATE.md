@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_86406f85-b080-4f20-b69d-64b7dd833972 Lead 89 · 9 Dec 22:50 IST (takes over from Lead 88 local_1c798014 at its "take over now", P-446/P-286/P-565: Lead 88 at ~66% context; hand-over note lead88-handover.md in folder local_44daa5a9)
+current_lead: local_5dde1e95-cb9a-4b6c-94fd-f15b368a245a Lead 90 · 9 Dec 23:46 IST (takes over from Lead 89 local_86406f85 at its "take over now", P-446/P-286/P-565: Lead 89 at ~65% context; hand-over note lead89-handover.md in folder local_44daa5a9)
 
-updated: 2026-12-09 23:30 IST (Lead 89: A613 rolling flow plan v1)
+updated: 2026-12-09 23:46 IST (Lead 89 → Lead 90 hand-over)
 
 
 ## Earlier hand-overs
@@ -28,7 +28,8 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ **Lead 88 (local_1c798014), 21:33-22:5x IST 9 Dec, handing to Lead 89 (local_86406f85)** (hand-over lead88-handover.md + lead88-notes.md, folder local_44daa5a9; desk = Desk 21 local_8207779c). Works 106/110. Queued: #5845 #6158 (R1.3 Works after its re-walk). Founder merge owed: #6171 (builder foreground). Owed by 10:00 IST: A613 rolling flow plan (bottleneck = shaping). No standby after Lead 89: start two at the founder's next typed turn.
+▶️ **Lead 89 (local_86406f85), 22:50-23:5x IST 9 Dec, handing to Lead 90 (local_5dde1e95)** (hand-over lead89-handover.md + lead89-notes.md, folder local_44daa5a9; desk = Desk 22 local_ccd638f4). Works 106/110; #6181 (R1.52 Works) and #6182 (A613 plan) queued; #6158 in the merge queue (then R1.3 re-walk); #5845 requeued once after a PF-121 W5 batch fail. Builders had no ready row: Next table lacks a Done when column (B174, PL-16b shaped into a new ready table) and the brief tool refused PL-/B- ids (fix #6184, fresh reviewer Approve; Lead's label refused "[Undermining Oversight]": founder's 08:00 step). Standby after Lead 90: Lead 91 local_46842114.
+🗂 Lead 88's ▶️ line: word for word in `history/STATE-2026-12-09-2350-lead89-moved-lines.md`.
 🗂 Lead 87's ▶️ line: word for word in `history/STATE-2026-12-09-2250-lead87-moved-lines.md`.
 🗂 Lead 86's ▶️ line: word for word in `history/STATE-2026-12-09-1959-lead86-moved-lines.md`.
 🗂 Lead 84's ▶️ line: word for word in `history/STATE-2026-12-09-1630-lead84-moved-lines.md`.
@@ -50,4 +51,4 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 
 ## Leads, in order
 New account 8 Dec ~21:45 IST (A605): Lead 73 (local_9bb23359, 21:53-22:13 8 Dec), Lead 74 (local_407f5b08, 22:13-22:27 8 Dec), Lead 75 (local_610a3e7a, 22:27-22:54 8 Dec), Lead 76 (local_477d8ed4, 22:54-23:3x 8 Dec), Lead 77 (local_4a3acdba, from 23:3x 8 Dec).
-Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`; Lead 77 (local_4a3acdba, 23:28 8 Dec-04:15 9 Dec), Lead 78 (local_f394bfa8, 04:15-04:49 9 Dec), Lead 79 (local_23b16c3a, 04:49-05:42 9 Dec), Lead 80 (local_a0426da0, 05:42-06:2x 9 Dec), Lead 81 (local_a6ca8ae7, 06:2x-06:50 9 Dec), Lead 82 (local_e7eed545, 06:50-11:14 9 Dec), Lead 83 (local_3d98891a, 11:14-12:59 9 Dec), Lead 84 (local_52c22c8b, from 12:59 9 Dec).
+Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`; Lead 77 (local_4a3acdba, 23:28 8 Dec-04:15 9 Dec), Lead 78 (local_f394bfa8, 04:15-04:49 9 Dec), Lead 79 (local_23b16c3a, 04:49-05:42 9 Dec), Lead 80 (local_a0426da0, 05:42-06:2x 9 Dec), Lead 81 (local_a6ca8ae7, 06:2x-06:50 9 Dec), Lead 82 (local_e7eed545, 06:50-11:14 9 Dec), Lead 83 (local_3d98891a, 11:14-12:59 9 Dec), Lead 84 (local_52c22c8b, from 12:59 9 Dec); Lead 88 (local_1c798014, 21:33-22:50 9 Dec), Lead 89 (local_86406f85, 22:50-23:5x 9 Dec), Lead 90 (local_5dde1e95, from 23:5x 9 Dec).
