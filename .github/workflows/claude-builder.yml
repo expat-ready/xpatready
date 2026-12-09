@@ -73,6 +73,7 @@ jobs:
             Open no pull request yourself: push the claude/** branch with its product/qa/reviews/<branch>.pr-body.md (Title: line in its header); the qa PR opener App opens it.
             Your comments post as claude[bot], which the reviewer gate never counts, so post no "Reviewer:" comment as the verdict of record. Stage it instead (reviewer-gate.py, path 2): when the fresh reviewer approves the exact head, commit product/qa/reviews/<branch, "/" as "-">.approve holding exactly the one line "Reviewer: Approve <full 40-hex head>" (that commit adds only this file), and push it. Stage .approve last: after merging origin/main and re-running step 4; if the head moves after that, the reviewer reviews the new head. A round that ends on Changes deletes the file. The ready opener marks the draft ready once Claude Approvals approves the same head.
             There is no PR subscription here (no subscribe_pr_activity); a later run, or the Lead, picks up CI results.
+            Nothing outlives this run: when it ends, every background task is killed. Run every subagent (reviewer, breaker), suite and test in the foreground (never run_in_background) and wait for each result before you end; never end on "waiting for results" (Lead 88, 9 Dec: run 48349768438 ended with its reviewer and breaker on #6103 still in the background, so no review was made).
           claude_args: >-
             --max-turns 120
             --disallowedTools "Bash(gh pr create*),Bash(gh pr ready*),Bash(gh pr merge*)"
