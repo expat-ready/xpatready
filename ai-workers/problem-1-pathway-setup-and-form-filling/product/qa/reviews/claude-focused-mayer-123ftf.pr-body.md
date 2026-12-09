@@ -1,21 +1,14 @@
-Title: qa: capability R1.3 — Works: party walled (#6158), QA-933 closed; j_3 gains W4b (party)
+Title: qa: R1.3 follow-up — rate the PF-121 retry pass in batch #6193 (QA-1063, Major, test race likely)
 
-**qa capability R1.3 (Walls between firms), main 14719ed0ad, for Lead 90 (answers of 10 Dec 00:3x IST).** Records, plus one test-only change to the recorded walk `studio/tests/journeys/j_3.ts`. No app code, no schema, no route. Live AI off, US$0.
+**qa records only.** The merge-queue batch #6193, which merged qa's R1.3 PR #6192, passed only on retry. `check_pf121_switches_browser.ts` failed its first try at "W5 pass: under the At-risk filter, a search by the client's name finds the at-risk case". As B122 F5 asks, qa rates it and gives it a number: **QA-1063** (Bug, in the test likely · Major, lane screens). No app code and no test code changed.
 
 ## Explainer
-What changed: R1.3 moves from Partial to **Works**. Both clauses are confirmed in `qa/clauses.tsv`. QA-933 is closed (moved to `qa/BUGS-CLOSED.md`). j_3 gets a new step, W4b: when the app's role has firm B set, firm A's case principal's `party` row reads nothing, a delete of it deletes nothing (rolled back), and B's own row still reads.
-Why: CS-W4-party (#6158) put the forced wall on `party`, the last case-side table that had none. Lead 90 asked for a party step in j_3, so the recorded walk now proves clause 1 for that table too.
-What could break: if a later change removes the party wall, j_3 W4b fails on GitHub.
-
-## Evidence
-* walks [48380000798](https://github.com/expat-ready/xpatready/actions/runs/48380000798) on main 14719ed0ad: j_3 34/34 (j_3 as on main)
-* merge batch ci [48371356510](https://github.com/expat-ready/xpatready/actions/runs/48371356510) (merged #6158): green; check_csw4_walls `NEXT` is empty
-* Local on 14719ed0ad: j_3 with W4b 39/39 twice; check_qa933_party_wall 4/4; check_csw4_walls 65/65; check_pf12_walls 111/111; check_csw3_firm_scope 165/165; check_csw3r1_party_repair 18/18
-* Report: `qa/reports/2026-12-10-capability-R1.3.md`
-* Bugs: 0 Blocker · 0 Critical · 0 Major · 0 Minor new; QA-933 closed
+What changed: one row in `qa/BUGS.md`.
+Why: the CI bot's comment on #6192 asks qa to rate each retry pass. The suite's wait at line 129 also accepts the "No at-risk case matches" state. A list drawn while the name is still being typed can end the wait before the full search answers. This is qa's reading from the code and the first try's log; it is not confirmed.
+What could break: nothing; records only.
 
 ## Questions for the tech lead
-1. Works is scored on main's GitHub walk and merge batch, with W4b proven locally twice. If W4b must also be green on GitHub's runners, please run walks.yml with `journeys=j_3` on this branch (the qa lane cannot start a workflow), or hold R1.3 until this PR's merge walk is green.
+1. QA-1063 goes to the screens lane (PF-121's suite). If its first fix (wait for the full query, or for the row) still shows the empty state, it is an app bug in search under the filter. In that case it would become a Bug on R1 rather than on the test.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
