@@ -1,14 +1,9 @@
 #!/bin/bash
-# Lanes (P-64, product/LANES.md): which lane this copy is, binding it, making it runnable, syncing it, and the status of all.
+# Lanes (P-64, product/LANES.md): which lane this copy is, binding it, making it runnable, and the Lead's two reads. LAB-AUT-6 L2 (9 Dec): sync, status, table, state and branch had no caller and were cut.
 #   lane.sh whoami            -> lead | lead-stale (LR-156: a lead/* copy over 24 h or 200 commits behind main) | screens | forms | evidence | runtime | m3 | qa | scout | unbound
 #   lane.sh bind <lane>       bind this lane copy (git worktree, or a cloud clone: checks out the lane's newest branch, or
 #                             stays on origin/main when that branch is merged, unrelated or older than 24 h: QA-181) once
-#   lane.sh branch <lane>     the lane's newest branch on origin (<lane>/* or claude/<lane>-*)
 #   lane.sh setup             make this copy runnable: link .tools when present, npm ci when node_modules is missing
-#   lane.sh sync              merge main into this lane copy; stops on a conflict
-#   lane.sh status            one line per lane copy (its own lane file, and who acts according to main)
-#   lane.sh table             the lanes table from each lane's newest copy (else main); STATE.md and the Lead's replies use it
-#   lane.sh state             rewrite the generated table in STATE.md (main copy only, on branch main)
 #   lane.sh leads             Lead commits on main in the last 30 minutes and on other claude/* branches not yet in main (one Lead at a time, P-87)
 #   lane.sh inbox             findings dropped for the Lead: files in product/inbox/ on main and unmerged devin/* branches (inbox/README.md)
 LANES="screens forms runtime m3 evidence qa"  # scout retired 29 Oct (P-146)
@@ -75,42 +70,6 @@ stale_() {
   git -C "$HERE" merge-base origin/main "$r" >/dev/null 2>&1 || { echo "unrelated to main (no common history$([ "$(git -C "$HERE" rev-parse --is-shallow-repository)" = true ] && echo " in main's last 1000+ commits"))"; return; }
   return 0
 }
-field() { grep -m1 "^$1:" "$2" 2>/dev/null | cut -d' ' -f2-; }
-table_() {
-  echo "| Lane | Item | Stage | Who acts | Next |"; echo "|---|---|---|---|---|"
-  for ln in $LANES; do
-    m="$RECS/lanes/$ln.md"; [ -f "$m" ] || m="$MAIN/$P/product/lanes/$ln.md"; [ -f "$m" ] || continue   # the records place first (PS-1b)
-    # Stage, owner and next action come from the lane's own newest copy: main's file is newer whenever the Lead edits
-    # its note, but its lane fields are only as fresh as the lane's last merged commit. A candidate (a worktree or a
-    # pushed branch) counts only when its newest lane commit on this file (not "lead:") is in neither this copy nor
-    # origin/main (ancestry), and is not older than the lane's last commit this copy has (an abandoned branch never rolls
-    # the table back); an equal time counts as newer. Among candidates the newest wins, ties by name. The Lead note
-    # itself is compared below.
-    f="$m"; rel="$P/product/lanes/$ln.md"; bestn=""
-    lanec() { git -C "$1" log --no-merges --format='%H %ct %s' "${2:-HEAD}" -- "$rel" 2>/dev/null | grep -v '^[0-9a-f]* [0-9]* lead' | head -1 | cut -d' ' -f1-2; }
-    best=$(lanec "$MAIN" | cut -d' ' -f2); best=${best:-0}
-    known() { git -C "$MAIN" merge-base --is-ancestor "$1" HEAD 2>/dev/null || git -C "$MAIN" merge-base --is-ancestor "$1" origin/main 2>/dev/null; }
-    pick() { set -- $1 "$2" "$3"; [ -n "$1" ] || return 1; known "$1" && return 1
-      { [ "$2" -gt "$best" ] || { [ "$2" -eq "$best" ] && [[ "$3" > "$bestn" ]]; }; } || return 1; best=$2; bestn=$3; }
-    for wt in $(git -C "$MAIN" worktree list --porcelain | awk '/^worktree /{print $2}'); do
-      [ "$(cat "$wt/.claude/lane" 2>/dev/null)" = "$ln" ] || continue
-      pick "$(lanec "$wt")" "$wt" && f="$wt/$rel"
-    done
-    # Cloud lane sessions (P-82) push origin/<lane>/* or origin/claude/<lane>-*.
-    for rb in $(git -C "$MAIN" for-each-ref --format='%(refname:short)' "refs/remotes/origin/$ln/" "refs/remotes/origin/claude/$ln-*"); do
-      pick "$(lanec "$MAIN" "$rb")" "$rb" || continue
-      tmpf=$(mktemp); tmps="$tmps $tmpf"; git -C "$MAIN" show "$rb:$rel" > "$tmpf" 2>/dev/null && f="$tmpf"
-    done
-    note() { awk '/^## From the Lead/{on=1; next} /^Command:/{on=0} on' "$1"; }
-    pending=""; [ "$f" != "$m" ] && [ "$(note "$m")" != "$(note "$f")" ] && pending="Lead note waiting for sync · "
-    item=$(field current_screen "$f"); [ -n "$item" ] || item=$(field current_item "$f")
-    sl=$(field current_slice "$f"); [ -n "$sl" ] && item="$item ($sl)"
-    nx=$(field next_action "$f" | tr -d '`' | tr '|' '/'); [ ${#nx} -gt 110 ] && nx="${nx:0:107}…"
-    bl=$(field blocked_by "$f"); [ -n "$bl" ] && [ "${bl%% *}" != none ] && nx="Blocked: ${bl:0:80}"
-    echo "| $ln | $item | $(field stage "$f") | $(field owner "$f") | $pending$nx |"
-  done
-  rm -f $tmps
-}
 case "$1" in
   whoami) whoami_ ;;
   bind)
@@ -151,35 +110,6 @@ case "$1" in
     SN="$P/prototype/studio"
     [ -d "$HERE/$SN/node_modules" ] || { echo "installing studio packages (npm ci)"; (cd "$HERE/$SN" && npm ci); }
     git config core.hooksPath .githooks && echo "hooks: core.hooksPath=.githooks" ;;
-  sync)
-    case "$(whoami_)" in lead|lead-stale) echo "main copy: nothing to sync"; exit 0;; esac
-    git -C "$HERE" diff --quiet && git -C "$HERE" diff --cached --quiet || { echo "Commit this lane's work before syncing."; exit 3; }
-    git -C "$HERE" fetch -q origin 2>/dev/null || true
-    ref=main; git -C "$HERE" rev-parse -q --verify refs/remotes/origin/main >/dev/null 2>&1 && ref=origin/main
-    git -C "$HERE" merge --no-edit "$ref" >/dev/null 2>&1 && echo "in sync with $ref ($(git -C "$HERE" rev-parse --short "$ref"))" || {
-      echo "CONFLICT merging $ref:"; git -C "$HERE" diff --name-only --diff-filter=U; exit 4; } ;;
-  status)
-    git -C "$MAIN" worktree list --porcelain | awk '/^worktree /{print $2}' | while read -r wt; do
-      [ "$wt" = "$MAIN" ] && continue
-      ln=$(cat "$wt/.claude/lane" 2>/dev/null || echo unbound); f="$wt/$P/product/lanes/$ln.md"
-      st=$(field stage "$f"); ow=$(field owner "$f"); mo=$(field owner "$RECS/lanes/$ln.md")
-      [ -n "$mo" ] && [ "$mo" != "$ow" ] && ow="$ow (main says: $mo)"
-      up=$(git -C "$wt" log -1 --format='%cd' --date=format:'%d %b %H:%M' 2>/dev/null)
-      dirty=$(git -C "$wt" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
-      # Commits not on GitHub: never remove a copy unless this is 0 (no upstream = "no upstream", treat as unpushed).
-      unp=$(git -C "$wt" rev-list --count '@{upstream}..HEAD' 2>/dev/null || echo "no upstream")
-      echo "$ln | stage: ${st:-?} | owner: ${ow:-?} | last commit: ${up:-none} | uncommitted: $dirty | unpushed: $unp | behind main: $(git -C "$wt" rev-list --count HEAD..origin/main 2>/dev/null || git -C "$wt" rev-list --count HEAD..main 2>/dev/null) | $wt"
-    done
-    # Lanes pushed from the cloud or another machine (P-82): their newest branch on origin.
-    for ln in $LANES; do lb=$(lane_branch "$ln"); [ -n "$lb" ] || continue
-      echo "$ln | origin/$lb | last commit: $(git -C "$HERE" log -1 --format='%cd' --date=format:'%d %b %H:%M' "origin/$lb") | behind main: $(git -C "$HERE" rev-list --count "origin/$lb..origin/main" 2>/dev/null)"
-    done ;;
-  table) table_ ;;
-  branch) lane_branch "$2" ;;
-  state)
-    [ "$HERE" = "$MAIN" ] || { echo "Only the Lead's main copy writes STATE.md."; exit 2; }
-    S="$RECS/STATE.md"; t=$(mktemp); tb=$(mktemp); table_ > "$tb"
-    awk -v tf="$tb" '/<!-- lanes:start -->/{print; while ((getline l < tf) > 0) print l; skip=1; next} /<!-- lanes:end -->/{skip=0} !skip' "$S" > "$t" && mv "$t" "$S" && rm -f "$tb" && echo "STATE.md table regenerated" ;;
   leads)
     git -C "$HERE" fetch -q origin 2>/dev/null; me=$(git -C "$HERE" branch --show-current)
     git -C "$HERE" log origin/main --since=30.minutes --format='main %h %cr %s' | grep ' lead:'
@@ -200,5 +130,5 @@ case "$1" in
       git -C "$HERE" merge-base --is-ancestor "$b" origin/main 2>/dev/null && continue
       echo "$b $(git -C "$HERE" log -1 --format='%h %cr' "$b") · $(git -C "$HERE" diff --name-only "origin/main...$b" | tr '\n' ' ')"
     done; true ;;
-  *) sed -n 2,12p "$0"; exit 2 ;;
+  *) sed -n 2,8p "$0"; exit 2 ;;
 esac
