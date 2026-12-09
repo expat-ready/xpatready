@@ -382,3 +382,44 @@ Nothing new. Cc removal (AG-10-9) and Forward (Lead 42, answer 3) are still left
 Two Important findings are open: 11 (lock the words while busy) and 12 (keep the key on a refusal after an unknown outcome). Each fix is a line or two plus one check step, so the verdict is Changes, not Block. Findings 1-8 and 10 hold, finding 9 holds for its named path, and the merge with R1.52-F3 holds.
 
 Fresh reviewer: Changes 474bb7e3e7513d0c7a24fd1a6a843e86957a619f
+
+## Round 6 (fresh reviewer, diff-only 474bb7e..92017d6, findings 11-12)
+
+Head: 92017d6b0c500047d52e5c0b6d50c128705be7f0. The tech lead asked for a diff-only review of `git diff 474bb7e 92017d6 -- …/prototype/studio`, limited to findings 11 and 12 (P-277, P-293). Everything else stays accepted at journey 9/10 from round 5. I read only the diff (`web/src/modules/platform/mailbox/thread-panel.tsx`, `tests/check_pf19ms_reply_browser.ts`). I also read the server's `reply.ts:124` to confirm what the key is made of: staff, email and client key.
+
+I ran with live AI off, at US$0, on ports 4444-4446 only. Each run used a fresh isolated copy (`rv64`, `rv65`, `rv66`), and all three were stopped afterwards.
+* `check_pf19ms_reply_browser.ts`: **26/26, 26/26, 26/26**, exit 0 each time. Both new steps passed in every run.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.**
+
+### Finding 11: fixed (root cause)
+* `thread-panel.tsx:109` is now `readOnly={unsure || busy}`. The words cannot change between the first click and the answer, so while a key is pinned, `text` always equals `sentText`. That closes the path from round 5: edit during the wait, unknown outcome, then a second row.
+* `:68` captures `sending` and posts it (`:71`). `:88` empties the box only if the words still equal `sending`. With the lock in place, that second guard is a backstop and cannot misfire.
+* No new path opens:
+  * Cancel and Escape are already disabled while busy (`:114`, `:110`).
+  * A first-Send 4xx still unlocks the box with a new key, which is correct because nothing was written.
+  * The `replyEditNotSent` branch (`:75`) is now effectively unreachable. It is harmless.
+* Check step "fresh review 11":
+  * It holds the first post for 1.5 s, then aborts it.
+  * It reads `readOnly` during the wait, types into the box and asserts the words did not change.
+  * It then retries and asserts the same key on both posts and one outbox row.
+  * On the old page `lockedWhileBusy` is false, so the step fails there. It proves the fix.
+
+### Finding 12: fixed (root cause)
+* `:96` clears the key on a 4xx only when `!wasUnsure`. `wasUnsure` is read before the post (`:68`), so it reflects the state that the refused request inherited. After an unknown outcome, every later answer keeps the key until a 2xx arrives. This matches the server's order: refusals come before the outbox's key lookup.
+* Check step "fresh review 12":
+  * The first post really reaches the server, through `r.fetch()`, and its answer is replaced with a 503.
+  * The second post gets a 409.
+  * The step asserts the box is still locked, then lets the third post through.
+  * It asserts one key across all three posts and one row. On the old page the third post would carry a new key, giving 2 keys and 2 rows, so the step fails there. It proves the fix.
+  * The 409 is made up in the browser route; the mailbox does not really lapse. That is enough for a rule that lives in the browser. My round-5 probe showed the real lapse path.
+
+### Can a person be stuck locked?
+Yes, on purpose, and I accept it. After an unknown outcome, a lasting refusal keeps the box locked: a 403 after a role change, or a 422 on recipients. Every further Send gets the same refusal. The draft survives Cancel and Escape (round 5 journey), and nothing is sent twice. A person who cannot send gets no reply out either way, so the lock costs them nothing except the right to edit words that may already have gone. That is the trade the tech lead chose. A 404 after a re-file moves the thread off this record, so the locked box goes with it.
+
+**N1. Nit: under a lasting refusal, the hint reads "Send again to check; it goes once."** This is in `contract.ts:89`, shown through `:108`, and the bug class is misleading recovery words. In the stuck case above, Send again only repeats the same refusal. The server's own message, shown first, already says what to fix, so this is a Nit and does not block. Possible fix: on a refusal while unsure, show the server's words plus "Your earlier Send may already have gone, so the words stay locked; fix this, then Send again." Leaving it as is would also be fine.
+
+### Journey
+Not re-scored. The round-5 score was 9/10, with ½ on "Correct data" and ½ on "Trust and sources" for findings 11 and 12. On this head those two paths now give one row and no false words, so nothing lowers the score.
+
+Fresh reviewer: Approve 92017d6b0c500047d52e5c0b6d50c128705be7f0
