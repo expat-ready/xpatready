@@ -14,8 +14,8 @@
 //   sideways scroll at 1024.
 // Sample data only, US$0, no model call, live AI off. Screenshots (deviceScaleFactor 1) in product/screens/R1.52/screenshots/.
 // Run from prototype/:
-//   zsh studio/tools/isolated.sh pf19msr 4472 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_pf19ms_reply_browser.ts 4472 xr_studio_pf19msr
-// (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh pf19msr 4472 stop)
+//   zsh studio/tools/isolated.sh pf19msr 4442 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_pf19ms_reply_browser.ts 4442 xr_studio_pf19msr
+// (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh pf19msr 4442 stop)
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -24,7 +24,7 @@ import { client, recorder } from "./runtime/api.ts";
 
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const launchLib = createRequire(import.meta.url)("../acceptance/lib/launch-options.cjs") as { chromiumOptions: (o: Record<string, unknown>) => Record<string, unknown> };
-const [PORT, DBNAME] = [Number(process.argv[2] ?? 4472), process.argv[3] ?? "xr_studio_pf19msr"];
+const [PORT, DBNAME] = [Number(process.argv[2] ?? 4442), process.argv[3] ?? "xr_studio_pf19msr"];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`;
 const SHOTS = join(import.meta.dirname, "..", "..", "..", "product", "screens", "R1.52", "screenshots"); mkdirSync(SHOTS, { recursive: true });
