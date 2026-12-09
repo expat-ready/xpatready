@@ -83,3 +83,19 @@ After the billing lock was cleared, part 20 failed `check_c83_review_browser.cjs
 
 ### The forms' person in the who-fills check (qa403, CI part 24)
 On 2f7a288bb6 every check passed except part 24: `check_qa403_who_fills.ts` C7.1 "IMM 5476 and IMM 5475 generated for Client A with nothing by hand" failed, twice, with detail `{}`. The test looked for the forms of the person whose name matches `/^Client A/`, but the Sample family's principal applicant is now "Priya Raman", so it found no copy. The test now reads the principal's name from `samples/sample-cases.json` (`cases["vv.single"].principal`, the file the seed reads) and matches the start of the person's name against it. A failure now names the principal and the people the forms list. Local run: qa403 37/37. The other old-name hits in CI suites (as2a, as2d1, as2d2, c72, b99, qa285, c102 and the rest) build their own people or fixtures and passed on 2f7a288bb6.
+
+### Hand-over (10 Dec, about 03:2x IST): the merge queue's regression packs C8.3 and C9.5
+**State.** On 81f3657a78, 56 of 56 PR checks were green, and Mergify queued the PR at 21:00:58Z. It left the queue at 21:40Z (run 48404311840) because two protected regression packs (`acceptance/`, run by `tools/works-set.mjs --pool`, not part of `pr-suites`) failed twice each. Both failures come from the rename:
+- **C9.5** (job 148665289016), `setup: the family's four people are on the case …`. `person(role, adult)` told the adult child apart by `/18 or over/` in its label, but the label is now "Kiran Raman".
+- **C8.3** (job 148665288926), `C8.3-10 pass …`. The check `changed by Case officer` expected the old role-word name, but the officer is now shown by display name.
+
+**Fix (test packs only; no app code changes).**
+- **C9.5:** the adult child now comes from the data the seed opens the case from: `samples/sample-cases.json` `cases["vv.single"]`, the child whose made-up date of birth is 18 or more years ago. The test still looks people up by role, and its failure detail now also prints the adult names.
+- **C8.3-10:** the test reads the officer's `display_name` from `platform_staff` (`actor_id`, in the case's firm) and expects `changed by <that name>`. It keeps the `^Approval withdrawn: .+ changed by ` shape.
+
+**Next steps.**
+1. Run `node tools/works-set.mjs --pool "C8.3,C9.5"` from the studio folder. It needs the demo database, so run `product/tools/cloud-setup.sh` first after a container restart. It must exit 0.
+2. Get a fresh reviewer to approve only the diff 81f3657a78..<new head>.
+3. Stage `Reviewer: Approve <that head>` in the `.approve` file, in a commit that changes only that file, and push. Mergify requeues on green.
+
+The limit is 3 tries; after that, ask on the PR with the log line. Try 1 of the 3 is this fix.
