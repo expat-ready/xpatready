@@ -274,3 +274,111 @@ Nothing new. Cc removal (AG-10-9) and Forward (Lead 42, answer 3) are still left
 Two Important findings are open (9 and 10). Each has a clear fix of a few lines plus one check change, so the verdict is Changes, not Block. The merge with R1.52-F3 and findings 1–8 hold.
 
 Fresh reviewer: Changes 1f901efedf8d9a86afe64df80108d0197efbf064
+
+## Round 5 (fresh reviewer, whole head 474bb7e)
+
+Head: 474bb7e3e7513d0c7a24fd1a6a843e86957a619f. I reviewed the whole change, `git diff origin/main...474bb7e`, as a new reviewer context under REVIEW.md §6 (Lead 86, 9 Dec). I had no earlier round on this PR, and I read earlier rounds only to confirm their findings stay fixed.
+* Code read: `thread-panel.tsx`, `contract.ts`, `tests/check_pf19ms_reply_browser.ts` and the module row.
+* Context read: the server's `reply.ts` (not changed), concept BR-8 and BR-9, and Lead 42 on #5482 (Reply only, no Forward).
+
+I ran everything with live AI off, at US$0, on ports 4444-4446 only. Each copy was stopped afterwards.
+* `check_pf19ms_reply_browser.ts` on `rvf5` :4444, three runs, each on a fresh copy: **24/24, 24/24, 24/24**, exit 0 each time. The check refuses to run on a copy that already holds a mailbox, so a second run on the same copy exits 2 by design.
+* `check_r152f3_refile_browser.ts` on `rvf5b` :4445: **19/19**, exit 0.
+* My own probe on `rvf5c` :4446 (scratch, not committed): `/tmp/claude-0/s/251997037847/scratchpad/rv5/probe.mts`.
+
+This is not a risky PR: it touches no money, permission model, schema, migration or CI, and the server still decides who may send.
+
+**Summary: 2 Important, 0 Nit, 0 Pre-existing.**
+
+### The merge with R1.52-F3 (Move/Un-file)
+Both sides are kept, and the merge breaks neither:
+* Each message still carries `actions?.(m)`.
+* `heading`, `useRefile` and `refile.overlays` are kept.
+* `ReplyBox` sits inside the disclosure's `aria-controls` target.
+* The Thread key is still `messages[0].id`.
+* F3's check passes 19/19 on this head.
+
+### Earlier findings on this head
+* Findings 1-8, breaker M1 and m3-m6 still hold. Their check steps pass in all three runs.
+* **Finding 10** (the flaky pass step) is fixed. `:166` now accepts "on its way" or "sent", and three runs in a row passed.
+* **Finding 9** is fixed for the path it named. The words lock after an unknown outcome (`thread-panel.tsx:91`, `:104`), so an edit after a failed Send is no longer possible, and the "break 9" steps prove it. Two neighbouring paths still send the same reply twice (findings 11 and 12). Finding 9's fix treats the symptom: it locks the words *after* a failure, but the key and words can still drift apart *during* a Send and *after* a refusal.
+
+### New findings
+
+**11. Important: an edit typed while a Send is in flight brings finding 9 back. The page says the reply did not go, and "Send again" sends it to the client a second time.**
+* Bug class: stale idempotent payload (the lock is missing while the request is in flight).
+* `thread-panel.tsx:104` sets `readOnly={unsure}`, and `unsure` is false during the first Send. While the spinner shows, the person can still type.
+* `:65` pins `sentText` to the words at the first click. A later post then carries the edited words under the same key, and `:72` compares those words against the wrong text.
+
+Probe on :4446, Owner, a lead's firm-mailbox thread:
+1. Write "Version A." and press Send. The request hangs for 2 s and then fails without reaching the server. During the wait I typed " B". Read-only during the wait: `false`.
+2. The page says "Could not send" and locks the box, now holding "Version A. B".
+3. Send again. The server writes "Version A. B" under the key, but the answer is lost (503).
+4. Send again. The answer is `repeated`, and the page says **"Your first Send had already gone, as first written. The changes after it were not sent. Send again to send this version as a new reply."** That is false: the changed words are what went.
+5. I followed the page's advice. Posts: `17787a|Version A.`, `17787a|Version A. B`, `17787a|Version A. B`, `de0fb1|Version A. B`. Result: **2 outbox rows, the same reply twice.**
+
+A second symptom from the same line: on a successful Send, `:85` `setText("")` wipes any words typed during the wait, and those words were never sent.
+
+Fix:
+* Lock the words while a Send is in flight as well: `readOnly={unsure || busy}` at `:104`. With that, `text` always equals `sentText` while a key is pinned.
+* Add a check step that types during a delayed, aborted Send. It should assert that the box did not change and that the end result is one row.
+
+**12. Important: a refusal (4xx) to a *retry* clears the key, though the earlier attempt under that key may already have been written. The next Send then writes the reply a second time.**
+* Bug class: idempotency key dropped on a misread error.
+* The claim at `thread-panel.tsx:88-91` ("A refusal (4xx) wrote nothing") holds for the request that was refused, not for the key. `reply.ts` checks `mayUse` (403 or 409), visibility (404) and recipients (422) *before* the outbox's idempotency lookup. So after an unknown outcome, a retry can be refused while the first attempt is already queued.
+
+Probe on :4446:
+1. Send "Only once." The row is written and the answer is lost (503). The words lock.
+2. The firm mailbox lapses (status FAILED).
+3. Retry. The server answers a real 409: "The mailbox this goes out from is not connected. Connect it again …, then send." The page clears the key and unlocks the box.
+4. The mailbox is connected again. Send.
+5. Result: "Reply on its way …" and **2 outbox rows, both QUEUED**, for one reply.
+
+A 403 after a role change or a 404 after a re-file does the same.
+
+Fix:
+* Clear the key on a 4xx only when this key has no earlier unknown outcome. Read `const wasUnsure = unsure` before the post, then use `if (refused && !wasUnsure) …`.
+* Otherwise keep the key and the lock. The server's own words already say what to do (connect again, then send), and the retry after that answers `repeated`, so the reply goes once.
+* Add a check step: lost answer, then a real 409, then reconnect, then Send. It should assert one row.
+
+### Journey test (reviewer, whole head; `.claude/skills/journey-test`, reviewer role)
+Journeys:
+* Owner, keyboard only: open the lead's thread, Reply, check the From line, a blank Send refused, Escape keeps the draft, Send, the reply joins the thread.
+* Lost answer, then retry.
+* A refusal, then an edit and Send.
+* Re-read with a newer message, then retry (M1).
+* An edit during the Send (finding 11).
+* Lost answer, then the mailbox lapses, then retry (finding 12).
+* Read-only person: Reply greyed with the reason.
+* A colleague's own mailbox: Reply greyed.
+* 1440 and 1024 px.
+
+The check covers all of these except findings 11 and 12, which my probe covers. axe is clean at 1440 and 1024, with no sideways scroll at 1024.
+
+| Criterion | Score | Why |
+|---|---|---|
+| Task completed | 1 | R2 passes: the reply is sent and joins the lead's thread |
+| Next step obvious | 1 | Reply under the thread; From shown before Send; the locked box says why |
+| Plain words | 1 | — |
+| Feedback and state | 1 | Words per outbox state; the status line stays mounted |
+| Correct data | ½ | One row per reply, except on the paths in findings 11 and 12, which send the same reply twice |
+| Error recovery | 1 | The draft is kept on Escape, on errors and on "Not sent"; focus returns to the box |
+| Accessibility and screen sizes | 1 | Greyed look plus `aria-disabled` with a reason; keyboard path; 1024/1440 |
+| Speed | 1 | No wait over 1 s |
+| Visual quality | 1 | — |
+| Trust and sources | ½ | On finding 11's path, the page says the changed words did not go when they did |
+
+**Journey score: 9/10, no 0: pass.**
+
+### Questions (left-out work, P-582)
+Nothing new. Cc removal (AG-10-9) and Forward (Lead 42, answer 3) are still left out, and the PR body asks the tech lead about them.
+
+### Could not check
+* A real screen reader.
+* An unaided walk by an intended user (D17 and D20 stay with the founder).
+* `JOURNEY_STRICT=1`, because the check does not use `acceptance/lib/browser.ts`.
+
+### Verdict
+Two Important findings are open: 11 (lock the words while busy) and 12 (keep the key on a refusal after an unknown outcome). Each fix is a line or two plus one check step, so the verdict is Changes, not Block. Findings 1-8 and 10 hold, finding 9 holds for its named path, and the merge with R1.52-F3 holds.
+
+Fresh reviewer: Changes 474bb7e3e7513d0c7a24fd1a6a843e86957a619f
