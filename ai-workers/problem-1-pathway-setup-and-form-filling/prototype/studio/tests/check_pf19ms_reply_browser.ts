@@ -221,8 +221,18 @@ try {
     await tA.getByText("The answer was lost. Try again.").waitFor({ timeout: 20_000 });
     await tB.locator("[data-email-reply-send]").click();   // its answer reads the list again
     await tA.getByText("A newer message.").waitFor({ timeout: 20_000 });
+    // Fresh review, finding 8: the words are edited before the retry; the server answers the first row (sent as first
+    // written), so the page must say the edit did not go and keep it, never "on its way".
+    const EDITED = "Reply in the first thread, corrected.";
+    await tA.locator("[data-email-reply-text]").fill(EDITED);
     await tA.locator("[data-email-reply-send]").click();
     await tA.locator("[data-email-reply-done]").waitFor({ timeout: 20_000 });
+    const f8 = { done: await tA.locator("[data-email-reply-done]").innerText(), tone: await tA.locator("[data-email-reply-done]").getAttribute("data-email-reply-done"),
+      kept: await tA.locator("[data-email-reply-text]").inputValue().catch(() => "(form closed)") };
+    const storedText = sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%:${EM1}:%'`);
+    ok("PF-19ms break 8: a reply edited after a lost answer is not called sent: the page says the first words went and the edit did not, and keeps the edit in the open box; one row",
+      f8.tone === "warn" && f8.done === "Your first Send had already gone, as first written. The changes after it were not sent. Send again to send this version as a new reply."
+      && f8.kept === EDITED && storedText === "1", { ...f8, storedText });
     await p.unroute("**/api/platform/emails/*/reply"); await p.unroute("**/api/platform/emails?kind=*");
     const rowsForEM1 = sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%:${EM1}:%'`), rowsForEM2 = sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%:${EM2}:%'`);
     ok("PF-19ms break M1 pass: after a lost answer and a re-read that shows a newer message, the retry answers the same email with the same key; one row for that reply, none for the newer message",

@@ -39,7 +39,9 @@ function ReplyBox({ t, queryKey, maySend }: { t: EmailThread; queryKey: unknown[
   // retry after a lost answer, or after the thread re-reads with a newer message, posts the same email with the same key,
   // so the server sends it once. Fixed at Send, not at Reply, so a draft reopened after a newer email answers that one
   // (review 2, nit 7).
-  const key = React.useRef(""), target = React.useRef(""), replyButton = React.useRef<HTMLButtonElement>(null), box = React.useRef<HTMLTextAreaElement>(null);
+  // sentText: the words the pinned key first carried; the server answers a repeat with the first row whatever the words
+  // now are, so an edit after a lost answer is said not to have gone (fresh review, finding 8).
+  const key = React.useRef(""), target = React.useRef(""), sentText = React.useRef(""), replyButton = React.useRef<HTMLButtonElement>(null), box = React.useRef<HTMLTextAreaElement>(null);
   const blocked = replyBlocked(t, maySend), why = `email-reply-why-${t.key}`, last = t.messages.at(-1)!;
   // Focus moves once the change is on screen: into the box when the form opens, back to Reply when it closes (a frame
   // callback could run before React had put Reply back, leaving focus on the page).
@@ -57,10 +59,18 @@ function ReplyBox({ t, queryKey, maySend }: { t: EmailThread; queryKey: unknown[
     // Invisible characters alone are nothing to send (break m4); past the server's limit is said, never cut (m5).
     if (!text.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim()) { setError(WORDS.replyEmpty); box.current?.focus(); return; }
     if (text.length > MAX_TEXT) { setError(WORDS.replyTooLong); box.current?.focus(); return; }
-    if (!key.current) { key.current = crypto.randomUUID(); target.current = last.id; }
+    if (!key.current) { key.current = crypto.randomUUID(); target.current = last.id; sentText.current = text; }
     setBusy(true); setError(null);
     try {
       const a = ReplyAnswer.parse(await staffApi(`/platform/emails/${encodeURIComponent(target.current)}/reply`, { method: "POST", json: { text, idempotencyKey: key.current } }));
+      key.current = ""; target.current = "";
+      // A repeat of a reply edited since its first Send: the first words went (or are going), the edit did not. Said so,
+      // and the edited words stay in the open box; a new Send sends them as a new reply.
+      if (a.repeated && text !== sentText.current) {
+        setDone({ tone: "warn", text: WORDS.replyEditNotSent });
+        await qc.invalidateQueries({ queryKey });
+        return;
+      }
       // Each outbox state in its own words (review nit 2: a repeat can answer SENT, FAILED or BOUNCED).
       setDone(a.state === "SUPPRESSED" ? { tone: "warn", text: WORDS.replyStopped }
         : a.state === "FAILED" || a.state === "BOUNCED" ? { tone: "warn", text: WORDS.replyFailed }
@@ -68,7 +78,6 @@ function ReplyBox({ t, queryKey, maySend }: { t: EmailThread; queryKey: unknown[
         : { tone: "ok", text: WORDS.replyQueued(t.via, a.to, a.cc) });
       // Answered: the next Send is a new reply. Only one that is on its way or sent empties the box; a stopped or failed
       // one keeps the words, so replying again does not mean typing it again (review 2, nit 6).
-      key.current = ""; target.current = "";
       const gone = a.state === "QUEUED" || a.state === "SENT" || a.state === "DELIVERED";
       backToReply.current = true; setWriting(false); if (gone) setText("");
       await qc.invalidateQueries({ queryKey });

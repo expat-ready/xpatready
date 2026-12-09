@@ -92,3 +92,84 @@ I walked the changed parts with the check and my probes: the greyed look on both
 Round 2 is the last round (REVIEW.md §6). Finding 5 is still open, so the verdict is Block, and the tech lead decides. To fix: one check step that re-reads the thread before the retry and fails with `last.id` put back. Nits 6 and 7 do not block.
 
 Reviewer: Block 35e94a03a7c162b69a08b11bb0d26feaada0b2ea
+
+## Round 3 (fresh reviewer, whole head)
+
+Head: 07c4e15948591b67c40d0cd653b98d57ccf52533 · whole change, `git diff origin/main...07c4e15948` (merge base 83692978c5; main has not touched `mailbox/` since it). A fresh reviewer context, under REVIEW.md §6 (Lead 86, 9 Dec: "a fresh Opus 5.5 medium reviewer reviews the whole branch"). Code read: `thread-panel.tsx`, `contract.ts`, `tests/check_pf19ms_reply_browser.ts`, the module row. Context read: `refile.tsx`, the server's `reply.ts` (not changed), concept BR-8 and BR-9.
+Ran, all with AI off, US$0, each copy stopped after:
+* `check_pf19ms_reply_browser.ts` on `rvf3` :4444: **22/22, exit 0**. R2 now passes, so the reply joins the thread and QA-925 is closed by R1.52-F1.
+* `check_r152f3_refile_browser.ts` on `rvf3b` :4445: **19/19, exit 0**.
+* My own probe on `rvf3c` :4446 (scratch, not committed: `/tmp/claude-0/s/251997037847/scratchpad/rv3/probe.mts`).
+Not a risky PR: no money, permissions model, schema, migration or CI change, and the server still decides who may send.
+
+**Summary: 1 Important, 0 Nit, 0 Pre-existing.**
+
+### The merge with R1.52-F3 (Move/Un-file), Lead 86's ruling
+Both sides are kept, and the merge breaks neither:
+* Each open message still carries F3's `actions?.(m)`, at `thread-panel.tsx:127`. The check finds 2 refile groups on a 2-message thread.
+* `heading` ref, `useRefile(..., () => heading.current)` and `{refile.overlays}` are all kept (`:142-143`, `:150`, `:160`).
+* `ReplyBox` sits after the `<ol>`, inside the `id` that the disclosure's `aria-controls` points to (`:121-132`).
+* The Thread key is still `messages[0].id` (`:157`).
+* F3's refresh invalidates the `["pf","emails"]` prefix (`refile.tsx:158`), so it also covers Reply's `queryKey`.
+* Probe: with a draft open, Move… opens its dialog. Escape closes it, focus returns to Move…, and the draft ("Draft during Move.") is still in the box.
+* F3's own check passes 19/19 on this head.
+
+### Earlier findings: still fixed on this head
+| Finding | Status on 07c4e159 | Evidence |
+|---|---|---|
+| 1 (Important) greyed Reply not greyed | Fixed | `:98` `aria-disabled:opacity-60` …; check measures opacity 0.6 on both BR-9 cases |
+| 2 (Nit) words per state | Fixed | `:65-68` |
+| 3 (Nit) draft lost on Escape | Fixed | `:52-53`; check step passes |
+| 4 (Nit) Read-only fallback | Fixed | `tests/…:236` requires 200 |
+| 5 (Important) M1 step proved nothing | **Fixed** | `tests/…:194-230`. A second open thread's send re-reads the list, and a routed list adds a newer real email id (EM2) to the first thread. Then the step retries. If `last.id` is put back at `:60`, the retry posts to EM2, so `mPosts.length` would be 1 and EM2's rows would be 2, and the step fails. On this head it passes, with both posts showing the same email and the same key. |
+| 6 (Nit) "Not sent" throws the draft away | Fixed | `:72-73` clears only for QUEUED, SENT or DELIVERED |
+| 7 (Nit) target pinned at Reply | Fixed | `:60` pins at the first Send |
+| Breaker M1, m3–m6 | Fixed | `:60`, `:77`, `:58`, `:59`, `:83` |
+
+### New finding
+
+**8. Important: after a lost answer, an edited reply is answered as sent, but the client gets the earlier text.** Bug class: stale idempotent payload (the shown state does not match the data). `thread-panel.tsx:60` keeps the key and target across edits until an answer arrives. The server's key (`reply.ts:124`) covers the email and key but not the text, so a retry after the first row was written answers that row (`repeated: true`), with the first text. The page then shows "Reply on its way … to client-p@sample.example" (`:68`) and empties the box (`:73`). Nothing tells the person that their changes were not sent.
+Probe on :4446:
+1. Write "Version A of the reply." and press Send. The first answer is lost after the row is written (route `fetch` then 503).
+2. Edit the text to "Version B, corrected: send the passport only." and press Send again.
+3. Result: 1 outbox row, the "on its way" line, and an empty box. After the sync, the thread's OUTBOUND message reads **"Version A of the reply."**
+So the person believes the corrected words went to the client, and they did not. This is a bug the change adds (§3), not wording, so it is Important. Keeping the key is right, because it stops a second email (M1). Only the claim and the lost edit need fixing.
+Fix: at the pin on `:60`, also keep the text that was posted (`sentText.current = text`). When the answer has `a.repeated && text !== sentText.current`, show a warn line such as "Your first Send had already gone, as first written. The changes after it were not sent." and keep the box's text, so the person can send it as a new reply. Add a check step for my probe's flow: lose the answer, edit, retry. The step asserts the warn words, the kept text and one row, and it fails on this head.
+
+### Journey test (reviewer, whole head)
+Journeys:
+* Owner, keyboard only: open the lead's thread, Reply, check From, blank refused, Escape keeps the draft, Send, the reply joins the thread.
+* Lost answer, then retry (same text, and edited).
+* Re-read before the retry (M1).
+* Read-only person: greyed Reply with the reason.
+* A colleague's own mailbox: greyed, and its owner may reply.
+* A draft open while Move… is used (the step across to F3).
+* 400, 1024 and 1440 px.
+
+The check covers most of these, and my probe covers the rest. axe is clean at 1440 and 1024. No sideways scroll at 1024, or at 400 px with a 300-character word. The only console error in the probe was my own mocked 503.
+
+| Criterion | Score | Why |
+|---|---|---|
+| Task completed | 1 | R2 passes: the reply is sent and joins the lead's thread |
+| Next step obvious | 1 | Reply under the thread; From shown before Send |
+| Plain words | 1 | — |
+| Feedback and state | 1 | Words per outbox state; status line kept mounted |
+| Correct data | ½ | One row per reply. An edit after a lost answer is dropped while the page says the reply is on its way (finding 8) |
+| Error recovery | 1 | The draft is kept on Escape, on errors and on "Not sent". Focus returns to the box |
+| Accessibility and screen sizes | 1 | Greyed look plus aria-disabled with a reason; keyboard path; 400/1024/1440 |
+| Speed | 1 | No wait over 1 s seen |
+| Visual quality | 1 | — |
+| Trust and sources | 1 | "Sent" only for SENT/DELIVERED; the masked From |
+
+**Journey score: 9.5/10, no 0: pass.**
+
+### Questions (left-out work, P-582)
+* None new. Cc removal (AG-10-9) and Forward (Lead 42, answer 3) are left out as before. The PR body asks the tech lead about them.
+
+### Could not check
+A real screen reader. An intended user's unaided walk (D17 and D20 stay with the founder). The `JOURNEY_STRICT=1` run, because the check does not use `acceptance/lib/browser.ts`.
+
+### Verdict
+Finding 8 is open, and its fix is clear (a few lines plus one check step), so the verdict is Changes, not Block. Everything else holds, including the merge with R1.52-F3.
+
+Fresh reviewer: Changes 07c4e15948591b67c40d0cd653b98d57ccf52533
