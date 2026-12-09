@@ -32,6 +32,12 @@ One S PR, screens only. Use the reply route as it is. Do not touch the mail port
 - Stop after 3 tries on any failing step.
 
 ## Checks and results (this copy, exit codes)
+- **On the merged head (main with R1.52-F1 #6106 and R1.52-F3 in; Lead 86's go to resolve thread-panel.tsx keeping both sides):**
+  - `check_pf19ms_reply_browser.ts`: **22/22, exit 0**. R2 passes: the reply is SENT and filed OUTBOUND in the same thread on the same lead.
+  - `check_r152f3_refile_browser.ts`: 19/19, exit 0.
+  - `check_pf19ms_browser.ts`: 45/45, exit 0.
+  - The Reply check's own port moved to 4442, in the screens range.
+- Earlier, before F1 merged:
 - `check_pf19ms_reply_browser.ts` on this head: **20/22, exit 1, twice** (14/16 at 2ff7b8d). The two failures are R2 (the reply joining the thread). The outbox row stays QUEUED, "send failed: try n of 5": this is **QA-925**, where the local send channel is not given the fake mailbox that connect and sync use. R1.52-F1 owns that fix.
 - With QA-925's fix applied locally and **not committed**, the same check was **16/16, exit 0**. That fix gave `withMailbox` the binding's fake port and secret box on local. The reply was SENT, and the sync filed it OUTBOUND as `fo-lead:<id>` under thread `fake-msg-1001`, the original's. Simulation tries: 3 (the third passed).
 - `check_pf19ms_browser.ts` (PR 1's suite, on the panel this PR changes): 45/45, exit 0 (at 2ff7b8d).
