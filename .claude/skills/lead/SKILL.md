@@ -1,6 +1,6 @@
 ---
 name: lead
-description: Resume as the tech lead of the Pathway Configurator in the main copy on the Mac - shape backlog rows ahead, design new screens with the founder, start and steer builders and qa, keep main working, update the records daily, and talk to the founder in plain words. Use when the founder types /lead, says resume, where are we or continue as lead, or a builder or qa session reports back.
+description: Resume as the tech lead of the Expat Ready Platform in the main copy on the Mac - shape backlog rows ahead, design new screens with the founder, start and steer builders and qa, keep main working, update the records daily, and talk to the founder in plain words. Use when the founder types /lead, says resume, where are we or continue as lead, or a builder or qa session reports back.
 ---
 
 # Lead — the tech lead

@@ -7,7 +7,9 @@
 #      head is an Approve naming the FULL current head ("Reviewer: Approve <40-hex head>" starting its line), OR
 #      claude[bot]'s APPROVED review on that head together with the fresh reviewer's "Reviewer: Approve" line staged
 #      as the whole of qa/reviews/<branch>.approve at that head (or naming its parent from a staging-only commit);
-#   3. no changed file (either side of a rename) is a gate file: .github/, .githooks/, any .claude/ folder, product/tools/,
+#   3. no changed file (either side of a rename) is a gate file: .github/, .githooks/, any .claude/ folder, the product/tools/
+#      scripts approvals.yml blocks (LAB-AUT-0: a helper or report script there is not a gate file; all of tools/ when the
+#      policy cannot be read),
 #      .mergify.yml, CODEOWNERS, CLAUDE.md/AGENTS.md/REVIEW.md, a settings*.json, studio/tools/, and every path
 #      .claude/approvals.yml blocks (check-ready-opener.sh proves each blocked path is caught here). Gate files need the
 #      founder: such a PR stays a draft;
@@ -54,7 +56,7 @@ jq -s . "$T/files.raw" > "$T/files.json" && jq -s . "$T/comments.raw" > "$T/comm
   || { echo "ready-opener: #$PR's files or comments are not JSON"; exit 1; }
 
 verdict=$(python3 -I - "$head" "$nfiles" "$T/files.json" "$T/comments.json" "$HERE/lead-read-paths.txt" "$HERE" "$REPO" "$PR" "$href" "$bref" <<'PY'
-import json, re, sys
+import fnmatch, json, os, re, sys
 head, nfiles, ff, cf, pf, here, repo, pr, branch, bref = sys.argv[1].lower(), sys.argv[2], *sys.argv[3:]
 P = "ai-workers/problem-1-pathway-setup-and-form-filling/"
 WRITER = ("OWNER", "MEMBER", "COLLABORATOR")
@@ -64,10 +66,41 @@ if not nfiles.isdigit() or len(files) != int(nfiles):
     print("NO only %d of %s changed files could be read (GitHub lists at most 3000)" % (len(files), nfiles)); sys.exit()
 names = [x for f in files for x in (f.get("filename"), f.get("previous_filename")) if x]
 
+# LAB-AUT-0 (founder 9 Dec, "Yes, shrink it"): in product/tools/ only the scripts .claude/approvals.yml blocks (the guards
+# and what the hooks and checks decide with) need the founder; a helper or report script takes the reviewed path. Read
+# from main's checkout with no YAML library: the quoted paths of each rule whose verdict is `claude: blocks`. Fewer than
+# 20 patterns, or no file: every tools file stays a gate file (fail closed).
+def blocked_globs():
+    try: txt = open(os.path.join(here, "..", "..", "..", "..", ".claude", "approvals.yml"), encoding="utf-8").read()
+    except OSError: return None
+    out = []
+    for rule in re.split(r"\n  - purpose:", txt)[1:]:
+        m = re.search(r"\n\s*verdict:[^\n]*\bclaude:\s*blocks\b", rule)
+        pm = re.search(r"\n\s*paths:(.*?)\n\s*(?:verdict|nested):", rule, re.S)
+        if not (m and pm): continue
+        # One quoted glob per list line, or the inline form paths: ["a", "b"]; comment lines are dropped first, so a
+        # stray quote in a comment cannot swallow a path (review of dd2b6a20, finding 2).
+        body = pm.group(1)
+        inline = re.match(r'\s*\[([^\]\n]*)\]', body)
+        if inline: items = re.findall(r'"([^"\n]+)"', inline.group(1))
+        else:
+            items = []
+            for l in body.split("\n"):
+                if not l.strip() or l.lstrip().startswith("#"): continue
+                x = re.match(r'\s*-\s*"([^"\n]+)"\s*(?:#.*)?$', l)
+                if not x: return None  # a list line this parser cannot read: hold every tools file (fail closed)
+                items.append(x.group(1))
+        out += [g for g in items if not g.startswith("!")]
+    return out if len(out) >= 20 else None
+BLOCKED = blocked_globs()
+def tools_gate(p):
+    return BLOCKED is None or any(fnmatch.fnmatchcase(p, g) for g in BLOCKED)
+
 def gate(p):
     """A file the founder merges (approvals.yml blocks it, or the pipeline decides with it)."""
     base = p.rsplit("/", 1)[-1]
-    return (p.startswith((".github/", ".githooks/", ".claude/", P + "product/tools/", P + "prototype/studio/tools/"))
+    return (p.startswith((".github/", ".githooks/", ".claude/", P + "prototype/studio/tools/"))
+            or (p.startswith(P + "product/tools/") and tools_gate(p))
             or "/.claude/" in p or p in (".mergify.yml", ".mergify.yaml", "ai-workers/tools/prompt-log.sh")
             or base in ("CODEOWNERS", "CLAUDE.md", "AGENTS.md", "REVIEW.md")
             or re.fullmatch(r"settings(\.[\w-]+)?\.json", base) is not None)

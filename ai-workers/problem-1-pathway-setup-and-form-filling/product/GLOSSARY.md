@@ -12,6 +12,14 @@ Lab row LR-090 (source SF:A1; written 28 Nov 2026 by the cleanup lane). About 14
 
 Rulings sit beside the levels: founder decisions (`P-n`), the founder's asks (`A`n) and the rule register's rows explain *why* work is done a certain way, but they are not work themselves.
 
+## Product names (P-984)
+
+* **Expat Ready Platform**: the product line, everything we build (founder, 9 Dec). Not "Pathway Configurator", not "Product Studio".
+* **Pathway Configurator**: the set-up module only (programs, categories, combinations, forms, questions and documents, releases).
+* **Case workspace**: the module where the case officer prepares a case and the representative reviews it.
+* **Client link**: the module where the client and family answer and upload.
+* **Lab**: only the build pipeline (CI, merge queue, hooks, scripts, agents); never the product.
+
 ## Codes with a dash (the check reads this table)
 
 | Prefix | Plain name | Level | Where the rows live |
