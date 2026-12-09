@@ -21,14 +21,18 @@ cat > "$T/bin/gh" <<'G'
 # gh api [-X M] [--paginate] PATH [-f k=v]... [--jq Q]
 [ "$1" = api ] || { echo "unexpected gh $*" >> "$FX/log"; exit 1; }; shift
 m=GET; p=""; q="."; query=""
-while [ $# -gt 0 ]; do case "$1" in -X) m=$2; shift;; --paginate) ;; -f) case "$2" in query=*) query=${2#query=};; esac; shift;; --jq) q=$2; shift;; *) p=$1;; esac; shift; done
+while [ $# -gt 0 ]; do case "$1" in -X) m=$2; shift;; --input) shift;; --paginate) ;; -f) case "$2" in query=*) query=${2#query=};; esac; shift;; --jq) q=$2; shift;; *) p=$1;; esac; shift; done
 case "$m $p" in
   "GET repos/o/r/pulls/7")
     n=$(( $(cat "$FX/reads" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FX/reads"
     if [ "$n" -ge 2 ] && [ -n "${MOVE_TO:-}" ]; then jq --arg h "$MOVE_TO" '.head.sha = $h' "$FX/pr.json" | jq -r "$q"
     else jq -r "$q" "$FX/pr.json"; fi;;
-  "GET repos/o/r/pulls/7/files?per_page=100") jq -c "$q" "$FX/files.json";;
-  "GET repos/o/r/issues/7/comments?per_page=100") jq -c "$q" "$FX/comments.json";;
+  "GET repos/o/r/pulls/7/files?per_page=100"|"GET repos/o/r/pulls/7/files?per_page=100&page=1")
+    [ -n "${FAIL_FILES:-}" ] && { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }; jq -c "$q" "$FX/files.json";;
+  "GET repos/o/r/issues/7/comments?per_page=100"|"GET repos/o/r/issues/7/comments?per_page=100&page=1") jq -c "$q" "$FX/comments.json";;
+  "GET repos/o/r/commits/"*"/check-runs?check_name=reviewer-gate&app_id=99&filter=latest")   # LAB-AUT-1: the App's run on the head
+    if [ -s "$FX/runs.json" ]; then cat "$FX/runs.json"; else echo '{"check_runs": []}'; fi;;
+  "POST repos/o/r/check-runs"|"PATCH repos/o/r/check-runs/"*) echo "$m $p $(cat)" >> "$FX/log"; echo '{}';;
   "GET repos/o/r/pulls/7/reviews?per_page=100&page=1") if [ -s "$FX/reviews.json" ]; then cat "$FX/reviews.json"; else echo '[]'; fi;;   # reviewer-gate.py (P-964)
   "GET repos/o/r/commits/"*) c="$FX/commit-${p#repos/o/r/commits/}.json"   # PIPE-247c: a commit of its own, else the shared one, else one parent
     if [ -s "$c" ]; then cat "$c"; elif [ -s "$FX/commit.json" ]; then cat "$FX/commit.json"; else echo '{"parents": [{"sha": "0000000000000000000000000000000000000001"}], "files": []}'; fi;;
@@ -250,6 +254,44 @@ AUTHOR='qa-pr-opener[bot]' AUTHOR_TYPE=Bot pr; files "$APP"; comments "$(cm "Rev
 ok "a Bot's approved draft -> marked ready as before" "$(ready && said 'marked ready' && ! said '::warning' && echo 1)" "rc=$rc $out $(cat "$FX/log")"
 out=$(RUNNER_TEMP="$T" REPO=o/r PR='7;x' bash "$TOOLS/ready-opener.sh" 2>&1); rc=$?
 ok "a PR value that is not a number -> red, nothing read" "$( [ $rc = 1 ] && echo 1)" "rc=$rc $out"
+
+# LAB-AUT-1 step A: reviewer-gate.py --post-check, the same judge_pr() as above, posts ONE check run on the head.
+post() { : > "$FX/log"; out=$(APP_ID=${APPID-99} python3 -I "$TOOLS/reviewer-gate.py" --repo o/r --pr 7 --post-check 2>&1); rc=$?; }
+posted() { sed -n "s|^$1 ||p" "$FX/log" | jq -e --arg h "$H" --arg c "$2" "select(.conclusion == \$c and .status == \"completed\")${3:-}" >/dev/null; }
+pr; files "$APP"; comments "$(cm "Reviewer: Approve $H")"; rm -f "$FX/runs.json"; post
+ok "check: approved head, no run yet -> one POST reviewer-gate success on the head" "$( [ $rc = 0 ] && [ "$(grep -c . "$FX/log")" = 1 ] && posted "POST repos/o/r/check-runs" success ' | select(.name == "reviewer-gate" and .head_sha == $h)' && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+echo '{"check_runs": [{"id": 555, "app": {"id": 99}}]}' > "$FX/runs.json"; post
+ok "check: the App's run already on the head -> PATCHed, never a second run" "$( [ $rc = 0 ] && posted "PATCH repos/o/r/check-runs/555" success && ! grep -q '^POST' "$FX/log" && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+echo '{"check_runs": [{"id": 556, "app": {"id": 1}}]}' > "$FX/runs.json"; post
+ok "check: a run of that name by another App is not ours -> a POST of our own" "$( [ $rc = 0 ] && posted "POST repos/o/r/check-runs" success && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+rm -f "$FX/runs.json"; comments "$(cm "Reviewer: Approve $OLD")"; post
+ok "check: no Approve on the head -> failure with the reason" "$( [ $rc = 0 ] && posted "POST repos/o/r/check-runs" failure ' | select(.output.summary | test("no .Reviewer: Approve"))' && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+pr; files "$APP" "$MIG"; comments "$(cm "Reviewer: Approve $H")"; post
+ok "check: a Lead-read path with no Lead read -> failure (P-823 is in the check from step A)" "$( [ $rc = 0 ] && posted "POST repos/o/r/check-runs" failure ' | select(.output.summary | test("Lead-read path"))' && echo 1)" "rc=$rc $out"
+pr; files "$APP" .github/workflows/x.yml; comments "$(cm "Reviewer: Approve $H")" "$(cm "Lead read the diff: $H")"; post
+ok "check: a gate file reviewed and Lead-read -> success (the founder's merge is Claude Approvals' rule, not this check's)" "$( [ $rc = 0 ] && posted "POST repos/o/r/check-runs" success && echo 1)" "rc=$rc $out"
+pr; files "$APP"; comments "$(cm "Reviewer: Approve $H")"; FAIL_FILES=1 post
+ok "check: GitHub unreadable -> failure 're-run', never success" "$( [ $rc = 0 ] && posted "POST repos/o/r/check-runs" failure ' | select(.output.title | test("re-run"))' && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+APPID= post
+ok "check: no APP_ID -> exit 2, nothing posted" "$( [ $rc = 2 ] && [ ! -s "$FX/log" ] && echo 1)" "rc=$rc $out"
+RG="$TOOLS/../../../../.github/workflows/reviewer-gate.yml"
+ok "reviewer-gate.yml: main-copy events only, environment, checkout of main, App token naming exactly checks: write + reads, PR through env:, observe only" "$(python3 -I - "$RG" "$TOOLS/../../../../.mergify.yml" <<'PY' && echo 1
+import re, sys, yaml
+w = yaml.safe_load(open(sys.argv[1])); on = w[True] if True in w else w["on"]
+assert set(on) == {"pull_request_target", "issue_comment", "workflow_run", "check_run", "schedule", "workflow_dispatch"}, on
+assert w["permissions"] == {} and w["concurrency"]["cancel-in-progress"] is False, w
+(name, j), = w["jobs"].items()
+assert j["environment"] == "qa-pr-opener" and j["permissions"] == {"contents": "read"}, j
+co, app, step = j["steps"]
+assert co["with"] == {"ref": "main", "persist-credentials": False}, co
+assert {k: v for k, v in app["with"].items() if k.startswith("permission-")} == {"permission-checks": "write", "permission-pull-requests": "read", "permission-contents": "read"}, app
+assert "${{" not in step["run"] and "--post-check" in step["run"] and not re.search(r"comment\.body|head\.ref|head_branch", str(step["env"])), step
+assert "'Claude Approvals'" in j["if"], j["if"]
+m = open(sys.argv[2]).read()   # step A is observe only, and a queue run never moves a PR's head (design note §2.2)
+assert "reviewer-gate" not in m, "a .mergify.yml condition names reviewer-gate: that is step B"
+assert re.search(r"(?m)^  mode: parallel", m) and not re.search(r"allow_inplace_checks:\s*true", m), "in-place queue checks became possible"
+PY
+)" "see the python error above"
 
 # The workflow's shape: main's copy (issue_comment), no PR code, the App token scoped, the PR number through env:.
 W="$TOOLS/../../../../.github/workflows/ready-opener.yml"

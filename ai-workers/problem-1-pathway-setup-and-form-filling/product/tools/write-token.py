@@ -24,6 +24,10 @@ default, counted as write; or that mints a GitHub App token, LAB-QAPR-2) could r
     T2  a run: line checks out, switches to, pipes or builds the PR's fetched commits (pr/, FETCH_HEAD, gh pr checkout);
     T3  a run: line pastes PR-written text (title, body, branch name, comment, review) into the script (GitHub's
         script-injection guidance: pass it through env: instead).
+  Every workflow:
+    A1  a step that mints a GitHub App token (create-github-app-token) names no permission-* input: the token would get
+        every permission the App holds, Checks: write included once the founder grants it (LAB-AUT-1, Lead 81's
+        condition; design note #6129 §6 finding 1).
 A guard, not the boundary: a PR can edit this file too. The boundary is that main's copy decides (records-label.yml,
 label-guard.yml), and a new write job fails here in the PR's own check (W0) where the reviewer sees it.
 
@@ -144,6 +148,10 @@ def check(name, text):
         job = job or {}
         perm = job["permissions"] if "permissions" in job else doc.get("permissions")
         app = any(a in str((st or {}).get("uses", "")) for st in job.get("steps") or [] for a in MINTS_APP_KEY)
+        for st in job.get("steps") or []:
+            if any(a in str((st or {}).get("uses", "")) for a in MINTS_APP_KEY) and not any(
+                    str(k).startswith("permission-") for k in ((st or {}).get("with") or {})):
+                out.append(f"A1 {name} job {jid}: mints an App token with no permission-* input (it would get all the App's rights)")
         if not writes(perm) and not app:
             continue
         if not app and codeql_only(job, perm):
