@@ -136,10 +136,10 @@ try {
   const fid = firmIdTables(EMPTY), elsewhereList = Object.keys(FIRM_ID_ELSEWHERE);
   const listHolds = () => elsewhereList.every((t) => fid.has(t) && !FAMILIES.test(t)) && sql(EMPTY, `select count(*) from pg_class where relnamespace = 'public'::regnamespace and relname = any('{${elsewhereList.join(",")}}') and relforcerowsecurity`) === "0" && [...fid].filter((t) => !FAMILIES.test(t) && !EXCEPTIONS.includes(t) && !elsewhereList.includes(t)).every((t) => !unwalled(EMPTY).includes(t));
   ok("PF-12b5 guard: the firm tables kept outside the platform policy are exactly the named list, each still a firm table, none a family table, and none walled yet (a table walled later must leave the list; review m2)", listHolds(), { missing: elsewhereList.filter((t) => !fid.has(t)) });
-  // (CS-W4 part 2 walled case_stage, part 3b pack_work_pin; the probe forces party, still on the list.)
-  sql(EMPTY, "alter table party enable row level security, force row level security");
-  ok("PF-12b5 guard fail (review r1): a listed table that gets walled (party forced here) fails the list check until it leaves the list", !listHolds());
-  sql(EMPTY, "alter table party no force row level security, disable row level security");
+  // (CS-W4 part 2 walled case_stage, part 3b pack_work_pin, part party party; the probe forces case_client_counter, still on the list.)
+  sql(EMPTY, "alter table case_client_counter enable row level security, force row level security");
+  ok("PF-12b5 guard fail (review r1): a listed table that gets walled (case_client_counter forced here) fails the list check until it leaves the list", !listHolds());
+  sql(EMPTY, "alter table case_client_counter no force row level security, disable row level security");
   ok("PF-12b5 guard pass (break M1, M2): no view reads past the walls (both views on main are security_invoker), no materialized view, nothing outside the public schema", sideDoors(EMPTY).length === 0, sideDoors(EMPTY));
   ok("PF-12b5 pass (QA-703): webhook_receipt has its forced firm policy (platform_session_firm()) and the first gate", sql(EMPTY, `select c.relrowsecurity and c.relforcerowsecurity and exists (select 1 from pg_policy p where p.polrelid = c.oid and pg_get_expr(p.polqual, p.polrelid) ~ 'platform_session_firm') and exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = '0_pf12_firm_first') from pg_class c where c.relname = 'webhook_receipt'`) === "t");
   ok("PF-12 guard pass: every firm table's policy for the app names the session's firm, and every trigger function on a firm table runs as xr_wall_reader or is on the named allow-list (firm-fill INVOKER with search_path pinned, or the one owner's definer)", unguarded(EMPTY).length === 0, unguarded(EMPTY));

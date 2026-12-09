@@ -142,13 +142,14 @@ try {
   ok("CS-W2 DW3.3 pass: the same rows with their parents of their own firm go in", A.err(`begin; alter table party_relationship disable trigger user; alter table case_decision disable trigger user; alter table case_milestone disable trigger user;
     ${rel(P1, P1S, F1)}; ${dec(a.K, F1)}; ${mil(b.K, F2)}; rollback;`) === "");
   const moved = [
-    A.err(`update party set firm_id = '${F2}' where id = '${P1}'`, "xr_app"),
-    A.err(`update party set firm_id = '${F1}' where id = '${PO}'`, "xr_app"),
+    A.err(`begin; select set_config('app.firm_id', '${F1}', true); update party set firm_id = '${F2}' where id = '${P1}'; commit;`, "xr_app"),   // CS-W4 part party: walled, so in its firm, as party_profile below
+    A.err(`update party set firm_id = '${F1}' where id = '${PO}'`, "xr_app"),   // CS-W4 part party: a party with no firm reads as none behind the wall: nothing changes (checked below)
     A.err(`begin; select set_config('app.firm_id', '${F1}', true); update party_profile set firm_id = '${F2}' where party_id = '${P1}'; commit;`, "xr_app"),   // CS-W4: walled, so in its firm, as the API writes; the first gate refuses (42501)
     A.err(`update party_relationship set firm_id = null where from_party_id = '${P1}'`),
   ];
   ok("CS-W2 DW3.3 fail: a party's, profile's or relationship's firm never changes once written, not even from empty, as xr_app and as owner",
-    moved.every((e) => /case_cases_firm_fixed: a \w+ row keeps its firm|new row violates row-level security policy for table "party_profile"/.test(e)), moved.map((e) => e.slice(0, 100)));
+    moved.every((e, i) => (i === 1 && e === "" && A.sql(`select coalesce(firm_id::text, '-') from party where id = '${PO}'`) === "-")
+      || /case_cases_firm_fixed: a \w+ row keeps its firm|new row violates row-level security policy for table "party(_profile)?"|platform_firm_first/.test(e)), moved.map((e) => e.slice(0, 100)));
   A.sql(`set session_replication_role = origin; ${rel(PS, PO, "", u(850))}`);
   // CS-W4 part 2 walls party_relationship: xr_app writes in a firm (F1, as the API does). The empty-firm relationship u(850)
   // is behind the wall in every firm, so re-pointing it changes nothing (0 rows, checked as the owner); F1's own one is
