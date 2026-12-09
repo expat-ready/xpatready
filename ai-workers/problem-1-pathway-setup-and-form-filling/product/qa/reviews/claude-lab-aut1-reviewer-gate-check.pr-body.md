@@ -16,6 +16,8 @@ ADR-2 (LAB-AUT-1), option R, picked by Lead 81 in #6129 (comment 7536385655). Th
 - `failure`, "Not reviewed": the same reason ready-opener gives.
 - `failure`, "GitHub could not be read: re-run": a read error. It never posts success on an error.
 
+**Only claude/** branches of this repository are judged** (fresh review B1 at 8ea3081): `post_check()` reads the PR first and posts nothing, saying "skipped", on a fork's head or a non-claude branch, whichever event reached it; the `pull_request_target` condition also requires `head.repo.full_name == github.repository`.
+
 The App's existing run on the head is updated (PATCH). A new run is created only when the App has none there, so each head has one verdict.
 
 **One rule, two readers.** `reviewer-gate.py judge_pr()` holds rules 2 and 4: judge(), the PIPE-247c parent rule and the Lead-read rule. They were moved word for word out of ready-opener.sh's inline Python (net −80 lines there), so ready-opener and the check cannot disagree on a head. Rule 3 stays in ready-opener only: gate files keep the PR a draft for the founder. At merge, gate files are Claude Approvals' rule, so the check passes a reviewed, Lead-read gate-file PR. The 24 h agreement count leaves gate-file PRs out.
@@ -37,7 +39,7 @@ Files:
 - `product/tools/reviewer-gate.py`: `read_paths`, `lead_read`, `judge_pr`, `post_check`, and the `--post-check` CLI;
 - `product/tools/ready-opener.sh`: the inline judge shrinks to one `judge_pr()` call;
 - `product/tools/write-token.py`: A1;
-- `product/tools/check-ready-opener.sh`: 8 cases for posting, plus the workflow shape. The shape asserts that `.mergify.yml` names no reviewer-gate and that in-place queue checks stay impossible (design §2.2);
+- `product/tools/check-ready-opener.sh`: 10 cases for posting (two are a fork's claude/x and a non-claude branch: nothing posted), plus the workflow shape. The shape asserts that `.mergify.yml` names no reviewer-gate and that in-place queue checks stay impossible (design §2.2);
 - `product/tools/check-write-token.sh`: A1 fails, and reviewer-gate.yml's shape passes.
 
 ## Founder step before it can post (A607)
