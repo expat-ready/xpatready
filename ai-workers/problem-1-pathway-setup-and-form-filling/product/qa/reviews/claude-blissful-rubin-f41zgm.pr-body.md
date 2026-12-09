@@ -29,7 +29,7 @@ Stop rule: stop after 3 tries on any one failing check, and report the exact err
 - `check-workflow-security.sh` → exit 0 (24/24).
 - `graph.mjs --check` → exit 0.
 - `count-any --against origin/main` → 413, at the base's 413.
-- `run-suites.sh --changed origin/main..HEAD` → see the result line below.
+- `run-suites.sh --changed origin/main..68817fe8dc` (smoke and risk sets only; no app code changed) → 35 pass, 1 quarantined (check_screen01_api.ts), and 1 fail. The fail, `check_pf4_identity.ts`, has no code cause: the suite calls the Mac's `/opt/homebrew/opt/postgresql@18/bin/psql` (line 26), and that path is not in this Linux cloud copy. This PR touches no file the suite reads; pr-suites runs it on GitHub. The first try hit this lane's own 10-minute `timeout` wrapper (exit 124), not a suite.
 - actionlint is not installed in this cloud copy; `workflow-lint.yml` runs it on GitHub.
 
 Mutation: (1) the required-setting rule turned off in the tool (`if (false && x.required …)`) → the new test file fails 2 of 5. (2) The settings step deleted from the production job → the gate job's Python exits 1 ("the jobs' shared credential, migration and deploy steps differ") and the order test fails 1 of 5. Both were restored.
