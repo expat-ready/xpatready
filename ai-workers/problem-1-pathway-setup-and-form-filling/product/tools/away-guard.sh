@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+[ "${GITHUB_ACTIONS:-}" = true ] && [ "${XR_BUILDER_RUNNER:-}" = 1 ] && exit 0  # LAB-AUT-6: Mac-only hook, off on the claude-builder.yml runner
 # Away flag (P-388 as a hook; anti-stall review 17 Nov, "the prompt rule becomes a hook"; lab register LR-105). While the
 # founder is away, a question that waits for a person stalls the session: on 6-7 Nov the Lead waited about 7.4 h on one
 # prompt and no check fired. The Lead sets the flag when the founder says they are away and removes it on return:
