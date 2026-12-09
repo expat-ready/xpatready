@@ -1,9 +1,9 @@
 Title: migration: runtime: R1.3 QA-925 CS-W4 part party — party walled like the other case tables
 
-**What and why.** Item R1.3 (Walls between firms), bug **QA-925** (Major; qa R1.3 on #6042). `party` was the last case-side table with a firm column and no forced wall. As the app role with firm B set, firm A's party read 1 row and a delete of it deleted 1 row (rolled back in qa's probe); the foreign keys stopped that delete only at a `case_stage` reference. This PR walls `party` the way CS-W4 parts 2, 3a, 3b and 3c walled the other case tables. It follows CS-W3-r1 (the previous PR, https://github.com/expat-ready/xpatready/pull/6062), which gives every person a case links to the one firm of their cases, so that nobody vanishes behind the wall.
+**What and why.** Item R1.3 (Walls between firms), bug **QA-925** (Major; qa R1.3 on #6042). `party` was the last case-side table with a firm column and no forced wall. As the app role with firm B set, firm A's party read 1 row and a delete of it deleted 1 row (rolled back in qa's probe); the foreign keys stopped that delete only at a `case_stage` reference. This PR walls `party` the way CS-W4 parts 2, 3a, 3b and 3c walled the other case tables. It follows CS-W3-r1 (the previous PR, https://github.com/expat-ready/xpatready/pull/6062, merged), which gives every person a case links to the one firm of their cases, so that nobody vanishes behind the wall.
 
 **The plan, as built.**
-* **Migration** `20261208220000_shared__csw4_party_wall`, stamped after CS-W3-r1's `20261208210000`. Policies and gates only: no table, column, key, index, default or function change, no new role.
+* **Migration** `20261209150000_shared__csw4_party_wall`, stamped after main's newest, CS-W3-r1's `20261209120000` (re-dated from `20261208220000` when main was merged in, after #6062 merged). Policies and gates only: no table, column, key, index, default or function change, no new role.
   * **The guard first** (`$nofirmlinks$`), as parts 2 to 3c have one. It refuses the migration while CS-W3-r1's census lists any "one firm" link: a person on a case whom the repair should have given that firm. It names the count and points to `case_party_firm_census(true)`. Nothing is deleted and no firm is guessed. It lets two kinds of person through, each with a NOTICE:
     1. **A party with no firm that no case links to** (CS-W2 cases 3b left those). Behind the wall it is no firm's, which it already was. Lead 75 ruled this on #6062 (ruling 2).
     2. **A person the census leaves on cases of two firms** ("cases of 2 firms: left"; CS-W3-r1 never guesses them, Lead 75's ruling 1). Their person records already have no firm and sit behind the person-records wall, so their cases already answer 409 (`runtime.ts` `whole()`). The wall on party does not change that. This exception was added after the first build: `check_csw2_cases` and `check_csw2_cases_3b` replay every later migration over 3b's seeded shared child, a person of this kind, and the stricter guard refused the deploy. **This goes beyond ruling 2: question 1 below.**
@@ -25,9 +25,12 @@ Title: migration: runtime: R1.3 QA-925 CS-W4 part party — party walled like th
     * Pass: a clean copy, a lone party with no firm, and a person the census reads as "cases of 2 firms: left" are let through.
     * Fail: a person with no firm on firm A's case alone is refused, named by the census.
   * Both rounds of the generic wall probe (read, update, move, delete across firms, as `xr_app`) now include party.
-* **`tests/check_pf12_walls.ts`:** party leaves `FIRM_ID_ELSEWHERE`. Only `case_client_counter` (firm_key only), the trail and the bus remain.
+* **`tests/lib/walls-classes.ts`** (IR-8 moved the list there from `tests/check_pf12_walls.ts`): party leaves `FIRM_ID_ELSEWHERE`. Only `case_client_counter` (firm_key only), the trail and the bus remain. `tests/check_pf12_walls.ts`'s PF-12b5 list probe now forces `case_client_counter`, still on the list, in place of party.
 
 **Checks (local):**
+* After main was merged in (b2395b67a9, e397945543), `run-suites.sh --only`, exit 0: `check_pf12_walls` 111/0, `check_csw4_walls` 65/0, `check_csw3_firm_scope` 165/165, `check_ir8_trust` 41/0, `check_csw2_evidence` 33/33, `check_csw2_cases` 21/21, `check_csw2_cases_3b` 27/27, `check_csw3r1_party_repair` 18/18. QA-925's check on a copy of e397945543: **4/4**. `migration-slots.py check origin/main..HEAD`: PASS (20261209150000 after main's newest 20261209120000).
+
+Before the merge:
 * QA-925's check, `tests/qa/check_qa925_party_wall.ts` (qa's, on #6042, taken from qa's branch and run against a copy of this branch): **4/4**. On main it is 2 passed and 2 failed.
 * `run-suites.sh --only`, 17 suites on 7bb8036422, exit 0:
   * walls and schema: `check_csw4_walls` 65/0, `check_pf12_walls` 111/0, `check_pf8b_f7_data_walls` 17/17, `check_pf8b_f5_pg18_grants` 14/14, `check_prisma_schema` 8/0;
@@ -37,7 +40,6 @@ Title: migration: runtime: R1.3 QA-925 CS-W4 part party — party walled like th
   * `check_csw3_firm_scope` 165/165, `check_csw4_walls` 65/0;
   * the demo card's suites: `check_b104_checkpoint` and `check_b104_stage_one` all passed, `check_bk12_sample_case` 34/34, `check_csw1_firm_id` 47/47, `check_forms_demo` 23/23, `check_c102_story_validated_match` 15/0.
 * j_3 (the two-firm journey) 34/34 on 86f562de16. `graph.mjs --check` exit 0. `count-any`: 413, equal to the base.
-* j_3 (the two-firm journey; 34/34 on main): 34/34 (local, isolated copy, PLATFORM_IDENTITY=local)
 * `migration-slots.py check`: PASS. `graph.mjs --check`: exit 0. `count-any`: 413, equal to the base.
 
 Mutation:
@@ -68,6 +70,7 @@ Context share: about 45% of this session.
 **Review rounds:**
 * Round 1 on 7bb8036422 ended in Changes: reviewer Important 1 and breaker M1 (the demo reset), Important 2 (this body), and two Nits. Reports: `qa/reviews/claude-ecstatic-mendel-ezylj0-party.{review,break}.md`.
 * Round 2 on 24bc371812: the reviewer Approves with 0 findings, and the breaker Approves with no Major. Reports: `.review-r2.md` and `.break-r2.md`.
+* Round 3, diff-only, a4a2018b08..e397945543 (the merge of main with the re-date, and the PF-12b5 probe): report in `.pr-comments.md`.
 * The breaker's two Minors are left as they are, each with a reason:
   * m1: the step's delete can cascade into another workspace's rows when a party with no firm in the demo workspace has a person record in another workspace. Only a hand-planted row makes that shape: the app writes a party and its person records in one workspace.
   * m2: if the step fails, the cases are already gone. The step cannot run before `wipeCaseSide`, because a person left on two firms' cases is still referenced by the Sample cases' participants until those are deleted. That was the old line's order too, and no app-written data makes the step fail.
