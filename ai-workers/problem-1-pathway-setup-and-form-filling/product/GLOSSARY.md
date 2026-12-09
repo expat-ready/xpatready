@@ -23,7 +23,16 @@ Rulings sit beside the levels: founder decisions (`P-n`), the founder's asks (`A
 | `SB-` | Sandbox rule for the main copy: no sandboxed git merge, abort, hard reset or checkout of `.claude/skills` (SB-1) | ruling | `RULES.md`, `rules/tech-lead.md` |
 | `ENF-` | Enforcer for a decision: the script, hook or CI step that makes a rule bite (ENF-733) | task | `BACKLOG.md`, `RULES.md` "Enforced by" |
 | `LR-` | Lab register row (Intended, Built, Proven) | task | `history/lab-2026-12-06/lab-register-2026-11-27.md` |
+| `DD-` | Due-diligence row, the fourth track: evidence an acquirer or investor scores (security scans, standard ci, production image, data-room pack, load and restore, pipeline trims) (P-947) | task | `BACKLOG.md` "Fourth track" |
+| `AG7109-` | In-browser editing of a filled IRCC form (requirement AG-7-109; in R1 by P-955); AG7109-0 is its feasibility spike | task | `BACKLOG.md` "Rows from the 8 Dec missed-work audit" |
+| `CP-` | Client portal capability in the Program Charter V2 (CP-9: the corporate portal for employers and their workers, in R1 by P-954) | requirement | Program Charter V2 |
+| `FORMS-` | Forms-coverage row: which IRCC forms we prove and in what order, ranked by share of a firm's cases (FORMS-80, P-953) | task | `BACKLOG.md` "Rows from the 8 Dec missed-work audit" |
+| `ADOBE-` | Adobe proof of a filled IRCC form, one edition per PR (P-535 L2) | task | `BACKLOG.md` "Rows from the 8 Dec missed-work audit" |
+| `TRUST-` | Trust-page follow-up row (IR-8 review notes) | task | `BACKLOG.md` "Rows from the 8 Dec missed-work audit" |
+| `PL-` | Production-look row, the third track: makes the product look and behave like a finished commercial product (speed, demo reset, pricing, trust, help, accessibility) (P-944, P-945) | task | `BACKLOG.md` "Third track", `design/production-look-research-2026-12-08.md` |
+| `IR-` | Investor-ready row, the second track: the demo and first impression an investor sees (seed, header, branding, trust page, plain words, front door) (P-936, P-942) | task | `BACKLOG.md` "Second track", `design/second-track-IR-rows-2026-12-07.md` |
 | `OS-` | Operating-system backlog row: the factory's tooling and pipeline (P-828) | task | `design/os-backlog.md` |
+| `PIPE-` | Pipeline rows: changes to CI, merge queue, alarms and the agents' tooling, merged by the founder (P-214, P-973); PIPE-247a to PIPE-247e, PIPE-READER-ID | task | `DECISIONS.md` (P-962, P-973), the pipeline PRs |
 | `PF-` | Platform backlog row: firms, staff, sign-in, audit, templates, shared services | task | `BACKLOG.md` |
 | `FO-` | Front-office backlog row: leads, consults, retainers, money, the client portal | task | `BACKLOG.md` |
 | `CS-` | Case-side backlog row: cases, documents, tasks, notes on a case | task | `BACKLOG.md` |

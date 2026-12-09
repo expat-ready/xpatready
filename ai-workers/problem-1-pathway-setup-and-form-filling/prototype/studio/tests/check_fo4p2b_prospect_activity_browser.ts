@@ -21,6 +21,7 @@ import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { answerConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 // The port and the copy's database, as run-suites.sh passes them (a lane prefix renames both).
@@ -134,12 +135,12 @@ try {
       const dlg = p.getByRole("dialog");
       await dlg.locator("[data-log-call-outcome]").selectOption("CONNECTED");
       await dlg.getByLabel("Notes (optional)").fill("typed, not saved");
-      p.once("dialog", (d) => void d.dismiss());
       await p.keyboard.press("Escape");
+      await answerConfirm(p, false);   // IR-15: the app's own dialog
       await p.waitForTimeout(400);
       ok("PA6 fail (break M2): Escape with typed data asks first; on No the panel stays with what was typed", (await dlg.count()) === 1 && (await dlg.getByLabel("Notes (optional)").inputValue()) === "typed, not saved");
-      p.once("dialog", (d) => void d.accept());
       await p.keyboard.press("Escape");
+      await answerConfirm(p, true);
       await dlg.waitFor({ state: "detached", timeout: 10000 });
       ok("PA6 pass: on Yes it closes and logs nothing", sql(`select count(*) from fo_call where prospect_id = '${PA}'`) === "1");
     }

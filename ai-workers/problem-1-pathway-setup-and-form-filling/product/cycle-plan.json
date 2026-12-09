@@ -1,103 +1,48 @@
 {
- "about": "The Lead's plan for the current 07:00 -> 07:00 IST cycle (founder A243/A244). tools/cycle-timeline.py reads it. Written by Lead 45 at 08:0x IST 7 Dec from Lead 44's hand-over and the open PRs: by 19:00 rows one merge or one qa walk from proof; by 07:00 rows still building or waiting on an outside step. Main: Works 98/110.",
- "cycle_start": "2026-12-07",
- "proof_minutes": 60,
- "rows": [
-  {
-   "r1": "R1.97",
-   "by": "19:00",
-   "prs": [],
-   "wait": "qa scores clause 3 from AWS step 4 (staging archive, 02:18 UTC); R1.98 qa lane"
-  },
-  {
-   "r1": "R1.91",
-   "by": "19:00",
-   "prs": [
-    5574
-   ],
-   "wait": "#5574 in a batch; walks-stripe j_91 on its merge"
-  },
-  {
-   "r1": "R1.57",
-   "by": "19:00",
-   "prs": [],
-   "wait": "qa re-walk j_57 on main"
-  },
-  {
-   "r1": "R1.3",
-   "by": "19:00",
-   "prs": [
-    5518,
-    5534
-   ],
-   "wait": "#5518 in a batch; #5534 no-firm guard round; qa re-walk"
-  },
-  {
-   "r1": "R1.106",
-   "by": "19:00",
-   "prs": [
-    5556,
-    5563
-   ],
-   "wait": "#5556 and #5563 usage-line fix; re-walk (QA-906)"
-  },
-  {
-   "r1": "R1.5",
-   "by": "19:00",
-   "prs": [
-    5587
-   ],
-   "wait": "#5587 queued; passkey origin on AWS staging, then qa"
-  },
-  {
-   "r1": "R1.54",
-   "by": "19:00",
-   "prs": [],
-   "wait": "FO-6ds lane fixes j_54 W2 (run 47729636080); qa re-scores"
-  },
-  {
-   "r1": "R1.105",
-   "by": "07:00",
-   "prs": [
-    5578
-   ],
-   "wait": "2 fixes, then j_105 22/22"
-  },
-  {
-   "r1": "R1.22",
-   "by": "07:00",
-   "prs": [
-    5600
-   ],
-   "wait": "PF-11x-p2 (#5600) then qa"
-  },
-  {
-   "r1": "R1.1",
-   "by": "07:00",
-   "prs": [
-    5330
-   ],
-   "wait": "#5330 (founder merge) + smoke TOTP secret; production deploy waits on founder (P-938)"
-  },
-  {
-   "r1": "R1.98",
-   "by": "07:00",
-   "prs": [],
-   "wait": "LMIA case-side gap (P-916)"
-  },
-  {
-   "r1": "R1.52",
-   "by": "07:00",
-   "prs": [
-    5482
-   ],
-   "wait": "#5482 concept Ready; build after"
-  }
- ],
- "reserve": [],
- "outside": [
-  {
-   "what": "Founder: decide production deploy order (P-938); merge #5330 and type xr/staging/SMOKE_STAFF_TOTP (R1.1)"
-  }
- ]
+  "about": "The Lead's plan for the current 07:00 -> 07:00 IST cycle (founder A243/A244). tools/cycle-timeline.py reads it. Written by Lead 63 at 10:3x IST 8 Dec from Lead 62's hand-over and the open PRs: the four rows not at Works on main (106/110). By 19:00: rows one merge or one qa walk from proof. By 07:00: rows waiting on a reopen run or an outside step.",
+  "cycle_start": "2026-12-08",
+  "proof_minutes": 60,
+  "rows": [
+    {
+      "r1": "R1.3",
+      "by": "19:00",
+      "prs": [
+        5865
+      ],
+      "step": "#5865 fresh run after the P-961 reopen (csc1s fixed by #5924); then the qa R1.3 lane"
+    },
+    {
+      "r1": "R1.5",
+      "by": "19:00",
+      "prs": [
+        5948
+      ],
+      "step": "#5842 merged 09:53; #5948 (PF-4bp part 4, passkey list with Remove, L-4bp5) to merge; then the qa R1.5 lane from lead62-brief-qa-r15-1010.md"
+    },
+    {
+      "r1": "R1.52",
+      "by": "07:00",
+      "prs": [
+        5692
+      ],
+      "step": "#5692 reopened 10:1x (P-961); qa R1.52 lane from lead62-brief-qa-r152-1010.md on its merge"
+    },
+    {
+      "r1": "R1.1",
+      "by": "07:00",
+      "prs": [
+        5684
+      ],
+      "step": "#5684 (SES sender) queued; then the qa R1.1 walk; the production deploy order is an outside step"
+    }
+  ],
+  "reserve": [],
+  "outside": [
+    {
+      "what": "Founder: decide the production deploy order (P-938); after #5684 (SES sender) merges, type xr/staging/SMOKE_STAFF_TOTP (R1.1)",
+      "prs": [
+        5684
+      ]
+    }
+  ]
 }

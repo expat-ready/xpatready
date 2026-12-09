@@ -28,7 +28,7 @@ ss() {  # session-start in copy $1 → $out (the JSON), $ctx (its context)
   out=$(cd "$T/$1" && echo "{\"cwd\":\"$T/$1\"}" | bash "$PRODREL/tools/session-start.sh" 2>&1)
   ctx=$(jq -r '.hookSpecificOutput.additionalContext // empty' <<<"$out" 2>/dev/null); }
 at_main() { [ "$(git -C "$T/$1" rev-list --count HEAD..origin/main)" = 0 ] && git -C "$T/$1" merge-base --is-ancestor origin/main HEAD; }
-copy clean 2026-11-28; copy dirty 2026-11-28; copy own 2026-11-28; copy clash 2026-11-28; copy nofetch 2026-11-28
+copy clean 2026-11-28; copy dirty 2026-11-28; copy own 2026-11-28; copy clash 2026-11-28; copy nofetch 2026-11-28; copy compacted 2026-11-28
 main_moves "main moves one"
 # (1) one commit behind, clean: moved onto origin/main at start, as lead/<today>
 ss clean
@@ -38,6 +38,10 @@ ok "... the session goes on (no continue: false), upstream origin/lead/$TODAY" "
 echo "an edit" >> "$T/dirty/log.txt"; ss dirty
 ok "a dirty Lead copy is stashed by a named stash, then moved onto origin/main" "$(at_main dirty && git -C "$T/dirty" stash list | grep -q "lead-sync $TODAY .* IST lead/2026-11-28" && grep -q 'changed files stashed as "lead-sync' <<<"$ctx" && echo 1)" "$ctx"
 ok "... and the stash holds the edit (never lost)" "$(git -C "$T/dirty" stash show -p 'stash@{0}' | grep -q '^+an edit' && echo 1)" "$(git -C "$T/dirty" stash list)"
+# (2b) LAB-AUTONOMY: SessionStart with source compact (also resume, clear, fork) never runs lead-sync: no stash, no recut
+echo "an edit mid-session" >> "$T/compacted/log.txt"
+out=$(cd "$T/compacted" && echo "{\"cwd\":\"$T/compacted\",\"source\":\"compact\"}" | bash "$PRODREL/tools/session-start.sh" 2>&1)
+ok "a Lead copy at SessionStart source compact is not synced: no stash, the edit stays in place, branch unchanged" "$([ -z "$(git -C "$T/compacted" stash list)" ] && grep -q 'an edit mid-session' "$T/compacted/log.txt" && [ "$(git -C "$T/compacted" branch --show-current)" = lead/2026-11-28 ] && jq -e '.hookSpecificOutput.additionalContext | test("tech lead")' <<<"$out" >/dev/null && echo 1)" "$out"
 # (3) own commits: main merged in, the commit kept (never a rebase or reset)
 (cd "$T/own" && echo own > own.txt && git add own.txt && git commit -qm "a record of its own"); ss own
 ok "a Lead copy with a commit of its own: origin/main merged in, the commit kept, 0 behind" "$(at_main own && git -C "$T/own" log --format=%s | grep -q 'a record of its own' && [ "$(git -C "$T/own" branch --show-current)" = lead/2026-11-28 ] && echo 1)" "$ctx"
@@ -45,10 +49,10 @@ ok "a Lead copy with a commit of its own: origin/main merged in, the commit kept
 main_moves_state() { (cd "$T/seed" && echo "$1" >> "$PRODREL/STATE.md" && git commit -qam "$1" && git push -q origin main >/dev/null 2>&1); }
 main_moves_state "main edits STATE"
 (cd "$T/clash" && echo "its own line" >> "$PRODREL/STATE.md" && git commit -qam "conflicting record"); ss clash
-ok "a failing recut (merge conflict) stops the session: continue false, the reason named" "$(jq -e '.continue == false and (.stopReason | test("conflicts"))' <<<"$out" >/dev/null && echo 1)" "$out"
+ok "a failing recut (merge conflict) warns at session start (LS-H d: no continue false any more), the reason named" "$(jq -e '.continue != false and (.systemMessage | test("conflicts"))' <<<"$out" >/dev/null && echo 1)" "$out"
 ok "... the copy is left as it was: no merge in progress, its commit kept" "$([ ! -e "$T/clash/.git/MERGE_HEAD" ] && git -C "$T/clash" log -1 --format=%s | grep -q 'conflicting record' && echo 1)" "$(git -C "$T/clash" status --short | head -3)"
 gate() { out=$(jq -n --arg c "$T/$1" '{hook_event_name:"UserPromptSubmit", cwd:$c, prompt:"hello"}' | bash "$TOOLS/lead-sync-gate.sh"); }
-gate clash; ok "the start is really stopped: every prompt in that copy is blocked (lead-sync-gate.sh), naming the conflict" "$(jq -e '.decision == "block" and (.reason | test("Rule E1") and test("conflicts"))' <<<"$out" >/dev/null && echo 1)" "$out"
+gate clash; ok "LS-H (c)+(d): the gate retries one sync, which still fails: the prompt is NOT blocked, a visible warning names the conflict and the commit/push stop" "$(jq -e '(.decision // "") != "block" and (.systemMessage | test("NOT on origin/main") and test("conflicts")) and (.hookSpecificOutput.additionalContext | test("retried one sync") and test("git push"))' <<<"$out" >/dev/null && echo 1)" "$out"
 gate clean; ok "... a copy that synced is never blocked" "$([ -z "$out" ] && echo 1)" "$out"
 (cd "$T/clash" && git reset -q --hard origin/main); out=$(bash "$TOOLS/lead-sync.sh" start "$T/clash"); lifted=$([ ! -e "$T/clash/.git/lead-sync-refused" ] && echo 1); gate clash
 ok "... a later sync that succeeds lifts the block (the sync itself removes the marker, before any gate runs)" "$([ "$lifted" = 1 ] && [ ! -e "$T/clash/.git/lead-sync-refused" ] && [ -z "$(jq -n --arg c "$T/clash" '{cwd:$c}' | bash "$TOOLS/lead-sync-gate.sh")" ] && echo 1)" "$(ls "$T/clash/.git" | grep lead-sync)"
@@ -205,7 +209,7 @@ ok "X5: a records PR merged by a merge commit (copied commits) recuts too, 1 rep
 copy x6 2026-11-28; (cd "$T/seed" && echo "main edit" >> "$PRODREL/F.md" && git commit -qam "main edits F" && git push -q origin main >/dev/null 2>&1)
 (cd "$T/x6" && echo "lead edit" >> "$PRODREL/A.md" && git commit -qam "c1 edits A" && git rm -q "$PRODREL/F.md" && git commit -qm "c2 deletes F")
 sqpr x6 "$(git -C "$T/x6" rev-parse HEAD~1)"; main_moves "main moves after x6"; old=$(git -C "$T/x6" rev-parse HEAD); ss x6
-ok "X6: a modify/delete conflict is never a match: c2 not dropped, copy restored at its old head, refused naming F.md" "$(jq -e '.continue == false and (.stopReason | test("F.md"))' <<<"$out" >/dev/null && ! grep -q '0 replayed' <<<"$out" && [ "$(git -C "$T/x6" branch --show-current)" = lead/2026-11-28 ] && [ "$(git -C "$T/x6" rev-parse HEAD)" = "$old" ] && [ ! -e "$T/x6/.git/MERGE_HEAD" ] && [ ! -e "$T/x6/.git/CHERRY_PICK_HEAD" ] && echo 1)" "$out"
+ok "X6: a modify/delete conflict is never a match: c2 not dropped, copy restored at its old head, refused naming F.md" "$(jq -e '.continue != false and (.systemMessage | test("F.md"))' <<<"$out" >/dev/null && ! grep -q '0 replayed' <<<"$out" && [ "$(git -C "$T/x6" branch --show-current)" = lead/2026-11-28 ] && [ "$(git -C "$T/x6" rev-parse HEAD)" = "$old" ] && [ ! -e "$T/x6/.git/MERGE_HEAD" ] && [ ! -e "$T/x6/.git/CHERRY_PICK_HEAD" ] && echo 1)" "$out"
 # (X7) the search cut-off (RECUT_S) says so in one line, and the merge runs
 (cd "$T/seed" && git pull -q origin main); copy x7 2026-11-28; records x7 2 820; sqpr x7 "$(git -C "$T/x7" rev-parse HEAD)"; records x7 1 830
 out=$(RECUT_S=0 bash "$TOOLS/lead-sync.sh" start "$T/x7"); r=$?
@@ -219,15 +223,15 @@ ss sd; ok "... and the next start keeps it (no second recut, no loop)" "$([ "$(g
 (cd "$T/seed" && git pull -q origin main); copy rc 2026-11-28; records rc 6 600; sqpr rc "$(git -C "$T/rc" rev-parse HEAD)"
 (cd "$T/rc" && echo "lead line" >> "$PRODREL/BACKLOG.md" && git add -A && git commit -qm "lead backlog line"); old=$(git -C "$T/rc" rev-parse HEAD)
 (cd "$T/seed" && echo "main line" >> "$PRODREL/BACKLOG.md" && git add -A && git commit -qm "main backlog line" && git push -q origin main >/dev/null 2>&1); ss rc
-ok "REVIEW (3a): a replay conflict in a record restores the old branch at its old head, leaves nothing in progress, then refuses naming it" "$(jq -e '.continue == false and (.stopReason | test("BACKLOG.md") and test("recut was tried and undone"))' <<<"$out" >/dev/null && [ "$(git -C "$T/rc" branch --show-current)" = lead/2026-11-28 ] && [ "$(git -C "$T/rc" rev-parse HEAD)" = "$old" ] && [ ! -e "$T/rc/.git/CHERRY_PICK_HEAD" ] && [ ! -e "$T/rc/.git/MERGE_HEAD" ] && ! git -C "$T/rc" rev-parse -q --verify "refs/heads/lead/$TODAY" >/dev/null && echo 1)" "$out"
+ok "REVIEW (3a): a replay conflict in a record restores the old branch at its old head, leaves nothing in progress, then refuses naming it" "$(jq -e '.continue != false and (.systemMessage | test("BACKLOG.md") and test("recut was tried and undone"))' <<<"$out" >/dev/null && [ "$(git -C "$T/rc" branch --show-current)" = lead/2026-11-28 ] && [ "$(git -C "$T/rc" rev-parse HEAD)" = "$old" ] && [ ! -e "$T/rc/.git/CHERRY_PICK_HEAD" ] && [ ! -e "$T/rc/.git/MERGE_HEAD" ] && ! git -C "$T/rc" rev-parse -q --verify "refs/heads/lead/$TODAY" >/dev/null && echo 1)" "$out"
 # (R4) a generated file whose hand-written part conflicts cannot be rebuilt: refused, naming it, nothing in progress
 (cd "$T/seed" && git pull -q origin main); copy gf 2026-11-28
 (cd "$T/gf" && sed -i.b '1s/.*/# Release 1 waves (lead title)/' "$W" && rm -f "$W.b" && git commit -qam "lead retitles waves")
 (cd "$T/seed" && sed -i.b '1s/.*/# Release 1 waves (main title)/' "$W" && rm -f "$W.b" && git commit -qam "main retitles waves" && git push -q origin main >/dev/null 2>&1); ss gf
-ok "REVIEW (3b): a generated file that cannot be rebuilt (its hand-written title conflicts) refuses, naming it, nothing in progress" "$(jq -e '.continue == false and (.stopReason | test("waves.md") and test("could not be rebuilt"))' <<<"$out" >/dev/null && [ ! -e "$T/gf/.git/MERGE_HEAD" ] && echo 1)" "$out"
+ok "REVIEW (3b): a generated file that cannot be rebuilt (its hand-written title conflicts) refuses, naming it, nothing in progress" "$(jq -e '.continue != false and (.systemMessage | test("waves.md") and test("could not be rebuilt"))' <<<"$out" >/dev/null && [ ! -e "$T/gf/.git/MERGE_HEAD" ] && echo 1)" "$out"
 copy rec 2026-11-28; (cd "$T/rec" && echo "lead row" >> "$PRODREL/DECISIONS.md" && git add -A && git commit -qm "lead row")
 (cd "$T/seed" && echo "main row" >> "$PRODREL/DECISIONS.md" && git add -A && git commit -qm "main row" && git push -q origin main >/dev/null 2>&1); ss rec
-ok "a conflict in a record (DECISIONS.md) still refuses, naming the file, and leaves no merge in progress" "$(jq -e '.continue == false and (.stopReason | test("DECISIONS.md"))' <<<"$out" >/dev/null && [ ! -e "$T/rec/.git/MERGE_HEAD" ] && echo 1)" "$out"
+ok "a conflict in a record (DECISIONS.md) still refuses, naming the file, and leaves no merge in progress" "$(jq -e '.continue != false and (.systemMessage | test("DECISIONS.md"))' <<<"$out" >/dev/null && [ ! -e "$T/rec/.git/MERGE_HEAD" ] && echo 1)" "$out"
 mkdir -p "$T/lw"; echo "$NOW" > "$T/lw/last-check"
 gapr() { gout=$(LEAD_SYNC_GITDIR="$T/rec/.git" LEAD_WATCH_STATE_DIR="$T/lw" bash "$TOOLS/lead-watch.sh" gap 2>&1); gr=$?; }
 mt() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
@@ -235,7 +239,7 @@ gapr; ok "PUSH (A540 (6)): the next gap check after a trip prints one PUSH line 
 gapr; ok "... the same trip is not pushed twice (deduped by the marker's mtime), still an ACT" "$([ $gr = 1 ] && ! grep -q '^PUSH:' <<<"$gout" && grep -q '^ACT   prompt gate on' <<<"$gout" && echo 1)" "rc=$gr $gout"
 m1=$(mt "$T/rec/.git/lead-sync-refused"); sleep 1; (cd "$T/rec" && echo "lead row 2" >> "$PRODREL/STATE.md" && git add -A && git commit -qm "another record"); ss rec; gapr
 ok "... a new session refusing for the same reason keeps the trip (marker untouched): no second push" "$([ "$(mt "$T/rec/.git/lead-sync-refused")" = "$m1" ] && ! grep -q '^PUSH:' <<<"$gout" && echo 1)" "$gout"
-gate rec; ok "... the gate blocks ordinary prompts in that copy but lets the standby's 'run lead-watch gap' through" "$(jq -e '.decision == "block"' <<<"$out" >/dev/null && [ -z "$(jq -n --arg c "$T/rec" '{cwd:$c, prompt:"run lead-watch gap"}' | bash "$TOOLS/lead-sync-gate.sh")" ] && echo 1)" "$out"
+gate rec; ok "... the gate warns on ordinary prompts in that copy (never blocks) and lets the standby's 'run lead-watch gap' through silently" "$(jq -e '(.decision // "") != "block" and (.systemMessage | test("NOT on origin/main"))' <<<"$out" >/dev/null && [ -z "$(jq -n --arg c "$T/rec" '{cwd:$c, prompt:"run lead-watch gap"}' | bash "$TOOLS/lead-sync-gate.sh")" ] && echo 1)" "$out"
 touch -t 203001011200 "$T/rec/.git/lead-sync-refused"; gapr
 ok "... a new trip (new marker time) is pushed again, once" "$([ "$(grep -c '^PUSH:' <<<"$gout")" = 1 ] && echo 1)" "$gout"
 out=$(jq -n --arg c "$T/rec" '{cwd:$c, prompt:"unstick"}' | bash "$TOOLS/lead-sync-gate.sh"); gapr
@@ -281,7 +285,7 @@ copy sk 2026-11-28; (cd "$T/sk" && echo own > sk-own.txt && git add sk-own.txt &
 (cd "$T/seed" && git pull -q origin main && echo "skill v2" > "$SK/SKILL.md" && git commit -qam "main: skill v2" && git push -q origin main >/dev/null 2>&1)
 ro sk; sync_ sk
 ok "SB-1 (b): a merge that must write .claude/skills from a sandboxed shell refuses before starting: no MERGE_HEAD, HEAD and tree unchanged, the terminal command named" "$([ $r = 1 ] && [ ! -e "$T/sk/.git/MERGE_HEAD" ] && [ "$(git -C "$T/sk" rev-parse HEAD)" = "$head0" ] && [ -z "$(git -C "$T/sk" status --porcelain --untracked-files=no)" ] && grep -q "$SK/SKILL.md" <<<"$out" && grep -q 'in a terminal run: git -C' <<<"$out" && grep -q 'merge --no-edit origin/main' <<<"$out" && echo 1)" "exit $r: $out"
-gate sk; ok "... the gate prints that command" "$(jq -e '.decision == "block" and (.reason | test("merge --no-edit origin/main"))' <<<"$out" >/dev/null && echo 1)" "$out"
+gate sk; ok "... the gate's warning prints that command" "$(jq -e '(.decision // "") != "block" and (.systemMessage | test("merge --no-edit origin/main"))' <<<"$out" >/dev/null && echo 1)" "$out"
 rw sk; RO_ENV=""; sync_ sk; gate sk
 ok "... run where the path is writable (a terminal, the hook), the same start merges and the gate opens" "$([ $r = 0 ] && at_main sk && [ -z "$out" ] && grep -q 'skill v2' "$T/sk/$SK/SKILL.md" && echo 1)" "exit $r"
 # review of 0d800f7 (M1): a single file the sandbox protects (.claude/settings.json, P-387) in a writable folder. Not
@@ -315,4 +319,64 @@ pt inc "git merge origin/main" true; [ -z "$out" ] || alw=0
 ok "... merge-base, merge-tree, reset --mixed, checkout of named paths outside .claude, lead-sync.sh itself, and an unsandboxed merge pass" "$alw" "$out"
 git clone -q "$T/origin.git" "$T/lanecp" 2>/dev/null; git -C "$T/lanecp" checkout -q -b screens/x; pt lanecp "git merge origin/main"
 ok "... and a lane copy is never refused by it" "$([ -z "$out" ] && echo 1)" "$out"
+# ---- LS-H (Lead 55's ruling, 8 Dec; 02:24 IST: two overlapping starts left the recut to lead/2026-12-08 half-done) ----
+RG=$(command -v git); mkdir -p "$T/hb"
+(cd "$T/seed" && git pull -q origin main 2>/dev/null; true)
+# (a) single flight: a held lock makes a second start wait, then step aside; a stale one is taken over
+copy lk 2026-11-28; main_moves "main moves for lk"; h=$(git -C "$T/lk" rev-parse HEAD); mkdir "$T/lk/.git/lead-sync.lock"
+out=$(LOCK_WAIT_S=2 bash "$TOOLS/lead-sync.sh" start "$T/lk" 2>&1); r=$?
+ok "LS-H (a): a start while another holds the lock waits LOCK_WAIT_S, then says 'another lead-sync is running', exit 75, nothing changed, no marker" "$([ $r = 75 ] && grep -q 'another lead-sync is running' <<<"$out" && [ "$(git -C "$T/lk" rev-parse HEAD)" = "$h" ] && [ ! -e "$T/lk/.git/lead-sync-refused" ] && [ -d "$T/lk/.git/lead-sync.lock" ] && echo 1)" "exit $r: $out"
+touch -t 202001010000 "$T/lk/.git/lead-sync.lock"; out=$(LOCK_WAIT_S=2 bash "$TOOLS/lead-sync.sh" start "$T/lk" 2>&1); r=$?
+ok "... a lock older than LOCK_STALE_S (a killed run's) is taken over: the start runs, 0 behind, the lock is gone after" "$([ $r = 0 ] && at_main lk && [ ! -e "$T/lk/.git/lead-sync.lock" ] && echo 1)" "exit $r: $out"
+# (f1) two starts across a date change, really overlapping: A at 23:59 IST 29 Nov (its fetch slowed to 3 s), B at 00:01 IST 30 Nov
+printf '#!/bin/sh\ncase " $* " in *" fetch "*) sleep 3;; esac\nexec "%s" "$@"\n' "$RG" > "$T/hb/git"; chmod +x "$T/hb/git"
+copy dt 2026-11-28; main_moves "main moves for dt"
+NA=$(( NOW + 10*3600 + 29*60 )); NB=$(( NA + 120 ))   # 08:00Z + 10:29 = 18:29Z = 23:59 IST; +2 min = 00:01 IST next day
+(NOW=$NA PATH="$T/hb:$PATH" bash "$TOOLS/lead-sync.sh" start "$T/dt" > "$T/dtA" 2>&1; echo $? > "$T/dtA.rc") &
+sleep 1; NOW=$NB bash "$TOOLS/lead-sync.sh" start "$T/dt" > "$T/dtB" 2>&1; echo $? > "$T/dtB.rc"; wait
+ok "LS-H (f): two overlapping starts across a date change run one after the other: both exit 0, A recuts to lead/2026-11-29, B waits for it and finds the copy already on main (no second recut)" "$([ "$(cat "$T/dtA.rc")" = 0 ] && [ "$(cat "$T/dtB.rc")" = 0 ] && grep -q '→ lead/2026-11-29' "$T/dtA" && grep -q 'already on origin/main (lead/2026-11-29)' "$T/dtB" && ! grep -q 'another lead-sync' "$T/dtB" && echo 1)" "A: $(cat "$T/dtA.rc") $(cat "$T/dtA") | B: $(cat "$T/dtB.rc") $(cat "$T/dtB")"
+ok "... the copy ends whole: HEAD on lead/2026-11-29 at origin/main, clean, no marker, no lock, no HEAD.lock" "$([ "$(git -C "$T/dt" symbolic-ref -q HEAD)" = refs/heads/lead/2026-11-29 ] && at_main dt && [ -z "$(git -C "$T/dt" status --porcelain --untracked-files=no)" ] && [ ! -e "$T/dt/.git/lead-sync-refused" ] && [ ! -e "$T/dt/.git/lead-sync.lock" ] && [ ! -e "$T/dt/.git/HEAD.lock" ] && echo 1)" "$(git -C "$T/dt" status -sb | head -3)"
+# (b) the switch fails after making the branch (the 02:24 IST shape: HEAD.lock held): HEAD is pointed at it and the recut finishes
+mkdir -p "$T/sw1" "$T/sw2"
+printf '#!/bin/sh\ncase " $* " in *" switch -q -C "*) d=$2; o=$("%s" -C "$d" symbolic-ref HEAD); "%s" "$@" || exit $?; "%s" -C "$d" symbolic-ref HEAD "$o"; echo "fatal: Unable to create %s/HEAD.lock: File exists." >&2; exit 128;; esac\nexec "%s" "$@"\n' "$RG" "$RG" "$RG" '$d/.git' "$RG" > "$T/sw1/git"; chmod +x "$T/sw1/git"
+copy hf 2026-11-28; main_moves "main moves for hf"
+out=$(PATH="$T/sw1:$PATH" bash "$TOOLS/lead-sync.sh" start "$T/hf" 2>&1); r=$?
+ok "LS-H (b): git switch failing after it made the branch and wrote main's tree: HEAD is pointed at lead/$TODAY, the recut finishes, git's error is in the line" "$([ $r = 0 ] && [ "$(git -C "$T/hf" symbolic-ref -q HEAD)" = "refs/heads/lead/$TODAY" ] && at_main hf && [ -z "$(git -C "$T/hf" status --porcelain --untracked-files=no)" ] && grep -q 'HEAD pointed at it' <<<"$out" && grep -q 'HEAD.lock: File exists' <<<"$out" && [ ! -e "$T/hf/.git/lead-sync-refused" ] && echo 1)" "exit $r: $out"
+# (b) the switch fails with only the branch made (index and tree not main's): the old branch is put back, the branch removed, git's error named
+printf '#!/bin/sh\ncase " $* " in *" switch -q -C "*) d=$2; for a; do p2=$p1; p1=$a; done; "%s" -C "$d" branch -f "$p2" "$p1"; echo "fatal: simulated: index could not be written" >&2; exit 128;; esac\nexec "%s" "$@"\n' "$RG" "$RG" > "$T/sw2/git"; chmod +x "$T/sw2/git"
+copy hg 2026-11-28; main_moves "main moves for hg"; h=$(git -C "$T/hg" rev-parse HEAD)
+out=$(PATH="$T/sw2:$PATH" bash "$TOOLS/lead-sync.sh" start "$T/hg" 2>&1); r=$?
+ok "... a switch that fails before main's tree is in: the copy is put back on lead/2026-11-28 at its old head, clean, lead/$TODAY removed, the REFUSED line carries git's own error" "$([ $r = 1 ] && [ "$(git -C "$T/hg" symbolic-ref -q HEAD)" = refs/heads/lead/2026-11-28 ] && [ "$(git -C "$T/hg" rev-parse HEAD)" = "$h" ] && [ -z "$(git -C "$T/hg" status --porcelain --untracked-files=no)" ] && ! git -C "$T/hg" rev-parse -q --verify "refs/heads/lead/$TODAY" >/dev/null && grep -q '^REFUSED.*simulated: index could not be written.*back on lead/2026-11-28 as it was' <<<"$out" && [ -s "$T/hg/.git/lead-sync-refused" ] && echo 1)" "exit $r: $out"
+# (c) the gate's bounded retry: a marker whose cause is gone is lifted by the gate's own start, the prompt passes
+copy gr 2026-11-28; main_moves "main moves for gr"; git -C "$T/gr" fetch -q origin main; echo "REFUSED (E1, Lead copy not on main): an old cause" > "$T/gr/.git/lead-sync-refused"; gate gr
+ok "LS-H (c): with the marker on, the gate runs one lead-sync start first; it succeeds, the marker goes, the prompt passes with a 're-synced' note" "$((jq -e '(.decision // "") != "block" and (.systemMessage | test("re-synced"))' <<<"$out" >/dev/null) && at_main gr && [ ! -e "$T/gr/.git/lead-sync-refused" ] && echo 1)" "$out"
+printf '#!/bin/sh\ncase " $* " in *" fetch "*) sleep 30;; esac\nexec "%s" "$@"\n' "$RG" > "$T/hb/git"
+copy gb 2026-11-28; main_moves "main moves for gb"; git -C "$T/gb" fetch -q origin main; echo "REFUSED (E1, Lead copy not on main): stuck" > "$T/gb/.git/lead-sync-refused"
+t0=$(date +%s); out=$(jq -n --arg c "$T/gb" '{hook_event_name:"UserPromptSubmit", cwd:$c, prompt:"hello"}' | GATE_SYNC_S=4 PATH="$T/hb:$PATH" bash "$TOOLS/lead-sync-gate.sh"); el=$(( $(date +%s) - t0 ))
+ok "... the retry is bounded (GATE_SYNC_S=4 against a 30 s fetch): the gate answers in under 10 s, never blocks, warns, no lock left" "$([ "$el" -lt 10 ] && (jq -e '(.decision // "") != "block" and (.systemMessage | test("NOT on origin/main"))' <<<"$out" >/dev/null) && [ ! -e "$T/gb/.git/lead-sync.lock" ] && echo 1)" "${el}s: $out"
+t0=$(date +%s); gate gb; el=$(( $(date +%s) - t0 ))
+ok "... and within GATE_RETRY_S the next prompt does not retry (no 20 s on every prompt): fast, warns 'not retried'" "$([ "$el" -lt 5 ] && grep -q 'not retried' <<<"$(jq -r .hookSpecificOutput.additionalContext <<<"$out")" && echo 1)" "${el}s: $out"
+# (d) the stop moves to commit/push/PR: denied in the main copy while the marker stands and it is behind, sandboxed or not
+copy ps 2026-11-28; (cd "$T/ps" && echo "ps line" >> "$PRODREL/STATE.md" && git commit -qam "ps state")
+(cd "$T/seed" && echo "main ps line" >> "$PRODREL/STATE.md" && git commit -qam "main ps state" && git push -q origin main >/dev/null 2>&1)
+bash "$TOOLS/lead-sync.sh" start "$T/ps" >/dev/null 2>&1
+den=1; for k in "git commit -qm x" "git -C . push origin HEAD" "cd x && git push" "gh pr create --fill" "bash $PRODREL/tools/gh.sh pr create --title t" "bash $PRODREL/tools/lead-pr.sh"; do
+  for u in false true; do pt ps "$k" "$u"; jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | test("LS-H d"))' <<<"$out" >/dev/null 2>&1 || { den=0; echo "  not denied ($u): $k"; }; done; done
+ok "LS-H (d): with the marker on and the copy behind, git commit, git push, gh pr create, gh.sh pr create and lead-pr.sh are denied in the main copy (sandboxed or not)" "$([ -s "$T/ps/.git/lead-sync-refused" ] && echo $den)" "$out"
+alw=1; for k in "git status" "git log -1" "gh pr view 1" "bash $PRODREL/tools/lead-sync.sh start"; do pt ps "$k"; [ -z "$out" ] || { alw=0; echo "  denied: $k"; }; done
+pt clean "git commit -qm x"; [ -z "$out" ] || alw=0
+git clone -q "$T/origin.git" "$T/lanecp2" 2>/dev/null; git -C "$T/lanecp2" checkout -q -b screens/y; echo "REFUSED x" > "$T/lanecp2/.git/lead-sync-refused"; pt lanecp2 "git push"; [ -z "$out" ] || alw=0
+ok "... reads pass, a Lead copy on main commits freely, and a lane copy is never refused by it" "$alw" "$out"
+# (e) the standby's lead-watch gap fast-forwards a clean copy with nothing of its own, else only reports
+gapx() { gout=$(LEAD_SYNC_GITDIR="$T/$1/.git" LEAD_WATCH_STATE_DIR="$T/lw" bash "$TOOLS/lead-watch.sh" gap 2>&1); gr=$?; }
+copy gp 2026-11-28; main_moves "main moves for gp"; git -C "$T/gp" fetch -q origin main; echo "REFUSED (E1, Lead copy not on main): x" > "$T/gp/.git/lead-sync-refused"; echo "$NOW" > "$T/lw/last-check"
+gapx gp; ok "LS-H (e): lead-watch gap fast-forwards a clean copy with no commit of its own to its local origin/main and clears the marker (no PUSH)" "$(grep -q '^copy   fast-forwarded 1 commit' <<<"$gout" && at_main gp && [ ! -e "$T/gp/.git/lead-sync-refused" ] && ! grep -q '^PUSH:' <<<"$gout" && echo 1)" "rc=$gr $gout"
+copy gq 2026-11-28; main_moves "main moves for gq"; git -C "$T/gq" fetch -q origin main; echo "dirty" >> "$T/gq/log.txt"; h=$(git -C "$T/gq" rev-parse HEAD); echo "REFUSED (E1, Lead copy not on main): y" > "$T/gq/.git/lead-sync-refused"
+gapx gq; ok "... a dirty copy is only reported (ACT, nothing changed: HEAD, the edit and the marker stay)" "$(grep -q '^ACT   Mac copy not changed (LS-H e): tracked files are changed' <<<"$gout" && [ "$(git -C "$T/gq" rev-parse HEAD)" = "$h" ] && grep -q dirty "$T/gq/log.txt" && [ -s "$T/gq/.git/lead-sync-refused" ] && echo 1)" "$gout"
+gapx ps; ok "... and so is a copy with commits of its own (no merge, no change)" "$(grep -q "^ACT   Mac copy not changed (LS-H e): HEAD has 1 commit" <<<"$gout" && [ ! -e "$T/ps/.git/MERGE_HEAD" ] && echo 1)" "$gout"
+# stashes: at most 10 lead-sync stashes; older ones archived as patches before they are dropped
+copy st 2026-11-28; for i in $(seq 1 11); do echo "old $i" >> "$T/st/log.txt"; git -C "$T/st" stash push -q -m "lead-sync old $i"; done
+echo "other" >> "$T/st/log.txt"; git -C "$T/st" stash push -q -m "not ours"; echo "new edit" >> "$T/st/log.txt"; main_moves "main moves for st"
+out=$(bash "$TOOLS/lead-sync.sh" start "$T/st" 2>&1); r=$?
+ok "LS-H stashes: 12 lead-sync stashes become 10 (the 2 oldest archived as patches holding their diff, then dropped); other stashes untouched" "$([ $r = 0 ] && [ "$(git -C "$T/st" stash list | grep -c ': lead-sync ')" = 10 ] && git -C "$T/st" stash list | grep -q 'not ours' && [ "$(ls "$T/st/.git/lead-sync-stash-archive" | grep -c 'patch$')" = 2 ] && cat "$T/st/.git/lead-sync-stash-archive"/*.patch | grep -q '^+old 1' && cat "$T/st/.git/lead-sync-stash-archive"/*.patch | grep -q '^# stash: .*lead-sync old 2' && ! git -C "$T/st" stash list | grep -qE 'lead-sync old (1|2)$' && echo 1)" "exit $r: $out | $(git -C "$T/st" stash list | head -14)"
 finish

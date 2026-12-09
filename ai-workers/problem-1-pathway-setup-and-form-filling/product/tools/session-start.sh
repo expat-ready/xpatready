@@ -2,6 +2,10 @@
 # SessionStart hook (P-189): tell the session which copy it is in, its one command, and where its start read is (LR-052).
 # The session's own copy comes from the hook input (in lane sessions $CLAUDE_PROJECT_DIR is the main copy).
 input=$(cat 2>/dev/null); cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
+# LAB-AUTONOMY (9 Dec): SessionStart also fires on resume, clear, compact and fork (hooks docs, SessionStart "source").
+# Only a new session (source startup, or none given) runs lead-sync, which may stash and recut; on the others the
+# copy is fetched and fast-forwarded only when clean, as for every other copy, so a compaction never moves work away.
+src=$(printf '%s' "$input" | jq -r '.source // empty' 2>/dev/null)
 ROOT=$(git -C "${cwd:-.}" rev-parse --show-toplevel 2>/dev/null) || ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 PH="$ROOT/ai-workers/problem-1-pathway-setup-and-form-filling/product"
 cd "$ROOT" || exit 0; LANE=$(bash "$PH/tools/lane.sh" whoami 2>/dev/null)
@@ -9,14 +13,16 @@ cd "$ROOT" || exit 0; LANE=$(bash "$PH/tools/lane.sh" whoami 2>/dev/null)
 [ -n "$(git config core.hooksPath)" ] || git config core.hooksPath .githooks 2>/dev/null
 # E1 (Lead 18, 29 Nov; founder 13:04 IST "Can't my Mac copy and main always be in sync?"): the Lead's copy starts on
 # origin/main or the session does not start. lead-sync.sh fetches main only, stashes changed files by name, recuts or
-# merges main in, and proves 0 behind; when it refuses, its marker makes lead-sync-gate.sh block every prompt (a
-# SessionStart hook cannot stop a session itself), and this hook says why at once.
+# merges main in, and proves 0 behind; when it refuses, this hook warns at once and its marker makes lead-sync-gate.sh
+# retry once per prompt and refuse commits, pushes and PR creation (LS-H; prompts are no longer blocked).
 behind=""; sync=""
-case "$LANE" in lead|lead-stale)
+case "$LANE:${src:-startup}" in lead:startup|lead-stale:startup)
   sync=$(SYNC_FETCH_S=12 bash "$PH/tools/lead-sync.sh" start "$ROOT" 2>&1)
+  # LS-H (d), Lead 55's ruling 8 Dec: a refusal no longer stops the session (continue:false froze the founder's first
+  # typed turn); it warns, and lead-sync-gate.sh refuses commits, pushes and PR creation until a sync succeeds.
   case "$sync" in REFUSED*)
-    jq -n --arg r "$sync" '{continue:false, stopReason:("Session not started: " + $r), systemMessage:$r,
-      hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:("STOP: " + $r + " Do nothing else in this session.")}}'
+    jq -n --arg r "$sync" '{systemMessage:("⚠ " + $r + " Commits, pushes and PR creation are refused in this copy until lead-sync.sh start succeeds."),
+      hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:("WARN (E1, LS-H d): " + $r + " This copy is not on origin/main: git commit, git push, gh pr create and lead-pr.sh are refused here until `bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh start` succeeds. Do what the refusal names first and tell the founder in one line.")}}'
     exit 0;; esac
   LANE=$(bash "$PH/tools/lane.sh" whoami 2>/dev/null);;
 esac
@@ -25,7 +31,7 @@ esac
 up=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null | sed -n 's#^origin/##p')
 TO=$(command -v timeout || command -v gtimeout || true)   # gtimeout on the Mac (Homebrew)
 # main alone decides "reachable"; the upstream is fetched apart and its failure ignored (a branch deleted on GitHub)
-if [ -n "$sync" ]; then case "$sync" in WARN*) behind="NOTE: GitHub could not be reached at session start: this copy may be behind. Run git fetch and pull before working (P-82).";; esac
+if [ -n "$sync" ]; then case "$sync" in "WARN (E1): another lead-sync"*) behind="NOTE: $sync";; WARN*) behind="NOTE: GitHub could not be reached at session start: this copy may be behind. Run git fetch and pull before working (P-82).";; esac
 elif ! ${TO:+"$TO" 15} git fetch -q origin main 2>/dev/null; then
   behind="NOTE: GitHub could not be reached at session start: this copy may be behind. Run git fetch and pull before working (P-82)."
 elif { [ -z "$up" ] || [ "$up" = main ] || ${TO:+"$TO" 15} git fetch -q origin "$up" 2>/dev/null; true; } && n=$(git rev-list --count HEAD..@{upstream} 2>/dev/null) && [ "$n" -gt 0 ]; then

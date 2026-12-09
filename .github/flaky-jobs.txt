@@ -1,0 +1,14 @@
+# Flaky-job list (PIPE-247b, P-973 (b), founder 9 Dec). Read from MAIN by .github/workflows/flaky-rerun.yml through
+# product/tools/flaky-rerun.py: when every failed job of a pull request's first ci or pr-suites attempt is on this list
+# (and at least one is a "rerun" line), the failed jobs are re-run once by GitHub; never twice, never a merge-queue
+# batch, never a job off the list. One rule per line, tab-separated:
+#   rerun<TAB><workflow name><TAB><job name or glob, * and ? only>    a job that fails with no code cause
+#   report<TAB><workflow name><TAB><job name or glob>                 a job that only reports the others' results
+# A rerun line is added only with evidence: a run link whose log shows no code cause (a lost runner, a network fetch),
+# in the PR that adds it. This file is under .github/, so the founder merges every change to it.
+
+# The summary jobs: each fails whenever a job it needs fails, and GitHub re-runs it with them.
+report	ci	ci
+report	pr-suites	pr-suites
+
+# Jobs re-run once on a failure (none yet: see PIPE-247b's PR, "Questions").

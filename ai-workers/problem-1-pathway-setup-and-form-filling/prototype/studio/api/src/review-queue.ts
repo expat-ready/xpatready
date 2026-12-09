@@ -32,7 +32,7 @@ import { normaliseCode } from "../../contracts/form-library.ts";
 import { Programs } from "./programs.ts";
 import { formCombinations } from "./where-used.ts";
 import { needsYouItems } from "../../engine/setup-checklist.ts";
-import { nextStepHref, STEP_LABEL, type ItemKind } from "../../contracts/setup-checklist.ts";
+import { NO_SCREEN_YET, nextStepHref, STEP_LABEL, type ItemKind } from "../../contracts/setup-checklist.ts";
 
 /** UX-A part 2: next steps that already have their own row here (AI proposals, AI work running, a new edition held,
  *  a submission to sign or release), so a combination's setup row never repeats them. */
@@ -52,8 +52,6 @@ export function setupRowWords(s: { live: boolean; blockers: { n: number; first: 
   ].filter(Boolean);
   return parts.length ? `${parts.join(". ")}.` : "Open its setup to see what is left.";
 }
-/** Steps no screen offers yet (N8: the checklist page's confirmation, who can apply): never named as a row's next step. */
-const NO_SCREEN_YET: readonly ItemKind[] = ["confirm_pages", "choose_pages", "confirm_people"];
 
 const nameOf = (id: string | null | undefined) => (id ? ACTORS.find((a) => a.id === id)?.name ?? "A person" : null);
 const holds = (a: Actor, duty: string) => (a.duties as readonly string[]).includes(duty);
@@ -84,8 +82,9 @@ export class ReviewQueueService {
     const items = found.filter((i) => filter === "all" || i.state === filter).sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.at.localeCompare(b.at));
     // UX-A part 2: combinations whose release is blocked, whoever fixes it (none under ?form=: those rows belong to no form).
     const blocked = code ? 0 : all.filter((i) => i.kind === "setup" && i.id.endsWith(":blocked")).length;
-    // Review M3: combinations whose only red "to fix" is "Nothing to release yet" are counted for the empty state.
-    const notSetUp = code ? 0 : (await this.programs.setupStates()).filter((s) => s.blockers.n === 1 && s.blockers.empty).length;
+    // Review M3: combinations with nothing to release yet and nothing else to fix are counted for the empty state (PL-19:
+    // "Nothing to release yet" is not in blockers.n, the one count).
+    const notSetUp = code ? 0 : (await this.programs.setupStates()).filter((s) => s.blockers.n === 0 && s.blockers.empty).length;
     return { items, counts, kinds, blocked, notSetUp };
   }
 

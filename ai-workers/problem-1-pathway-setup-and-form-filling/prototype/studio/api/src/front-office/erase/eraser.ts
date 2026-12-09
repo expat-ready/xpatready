@@ -26,6 +26,14 @@ export const erasedName = (requestId: string) => `Erased person ${parseInt(reque
 
 /** Each change: one statement over this firm's and this person's rows, touching only what still holds words ($1 firm, $2 person, $3 name). */
 export const ERASE_SQL: ReadonlyArray<readonly [string, string]> = [
+  // FO-11 (d), breaker M1 on d93f32f4: WhatsApp messages kept unmatched (no person, or two, had the number when they came)
+  // from a number the person or a record merged into them has: cleared first, while their phone is still there, and only
+  // inside a claimed erasure (the table's trigger opens them under the claim alone). A number two people share loses both
+  // people's unmatched words: erasing more, never keeping more.
+  ["unmatched WhatsApp messages", `UPDATE fo_wa_message m SET body = 'Erased.' WHERE m.firm_id = $1::uuid AND m.person_id IS NULL AND m.body IS DISTINCT FROM 'Erased.'
+       AND coalesce(current_setting('pf21d.erasing', true), '') <> ''
+       AND m.from_e164 IN (WITH RECURSIVE gone AS (SELECT $2::uuid AS id UNION SELECT p.id FROM fo_person p JOIN gone g ON p.merged_into_id = g.id WHERE p.firm_id = $1::uuid)
+                           SELECT p.phone_e164 FROM fo_person p WHERE p.firm_id = $1::uuid AND p.id IN (SELECT id FROM gone) AND p.phone_e164 IS NOT NULL)`],
   // Review m4: a record an earlier request already anonymised keeps its name (never renamed, never a second ERASED).
   ["person", `UPDATE fo_person SET given_names = NULL, family_name = CASE WHEN family_name ~ '^Erased person [0-9]+$' THEN family_name ELSE $3::text END,
        email = NULL, phone = NULL, language = NULL, time_zone = NULL, updated_at = now()
@@ -60,6 +68,7 @@ export const INSERT_ONLY_SQL: ReadonlyArray<readonly [string, string]> = [
   ["merge records", `UPDATE fo_dup_merge SET loser_snapshot = '{"erased": true}'::jsonb, survivor_before = '{"erased": true}'::jsonb
      WHERE firm_id = $1::uuid AND kind = 'PERSON' AND (loser_id = ANY($2::uuid[]) OR survivor_id = ANY($2::uuid[])) AND loser_snapshot <> '{"erased": true}'::jsonb`],
   ["client updates", `UPDATE fo_client_update SET body = 'Erased.' WHERE firm_id = $1::uuid AND person_id = ANY($2::uuid[]) AND body <> 'Erased.'`],   // FO-14 (Lead 11's ruling on #3701)
+  ["WhatsApp messages", `UPDATE fo_wa_message SET body = 'Erased.' WHERE firm_id = $1::uuid AND person_id = ANY($2::uuid[]) AND body IS DISTINCT FROM 'Erased.'`],   // FO-11 (d): the same narrow exception
   // FO-15b (the tech lead's answer 1 on FO-15a): the answers are deleted; a frozen assessment's result is replaced, and the
   // words of a re-run's reason, an override and a review cleared (migration 20261205130010's exception). Overrides and
   // reviews first: their trigger finds the person through the assessment.
@@ -98,6 +107,9 @@ export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
           AND num_nonnulls(a.click_id, a.landing_page, a.referrer_url, a.platform_lead_id, a.utm_source, a.utm_medium, a.utm_campaign, a.utm_term, a.utm_content) > 0)
      + (SELECT count(*) FROM fo_dup_merge WHERE firm_id = $1::uuid AND kind = 'PERSON' AND (loser_id = $2::uuid OR survivor_id = $2::uuid) AND loser_snapshot <> '{"erased": true}'::jsonb)
      + (SELECT count(*) FROM fo_client_update WHERE firm_id = $1::uuid AND person_id = $2::uuid AND body <> 'Erased.')
+     + (SELECT count(*) FROM fo_wa_message WHERE firm_id = $1::uuid AND person_id = $2::uuid AND body IS DISTINCT FROM 'Erased.')
+     + (SELECT count(*) FROM fo_wa_message m WHERE m.firm_id = $1::uuid AND m.person_id IS NULL AND m.body IS DISTINCT FROM 'Erased.'
+          AND m.from_e164 = (SELECT phone_e164 FROM fo_person WHERE firm_id = $1::uuid AND id = $2::uuid))
      + (SELECT count(*) FROM fo_assessment_fact WHERE firm_id = $1::uuid AND person_id = $2::uuid)
      + (SELECT count(*) FROM fo_assessment WHERE firm_id = $1::uuid AND person_id = $2::uuid AND result <> '{"erased": true}'::jsonb)
      + (SELECT count(*) FROM msg_event e JOIN msg_outbox o ON o.id = e.outbox_id WHERE e.firm_id = $1::uuid AND o.firm_id = $1::uuid AND o.subject_kind = 'FO_PERSON' AND o.subject_id = $2::uuid AND e.detail IS NOT NULL) END AS n`],
