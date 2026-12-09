@@ -1,0 +1,8 @@
+# STATE lines moved word for word by Lead 85 (2026-12-09 17:18 IST; STATE over 12 KB)
+
+From "Founder asks":
+
+| A605 | 8 Dec 20:4x IST (founder to desk 11, answering "switch accounts before you sleep?") | "Switch now". Desk 12 owns the switch; no new lanes; every lane hands over on its PR; Lead 72 wrote product/RESUME-ON-NEW-ACCOUNT.md (lane manifest) at 21:02 IST. Also via desk 12 at 21:0x IST: "Yes, post it" (ticket 5023043 follow-up, posted by desk 12) and "Yes, tonight" (run-trimming PR, #6061). | in progress |
+| A604 | 8 Dec ~15:5x IST (founder via desk 7) | "focus and increase the proven number … recover everything": recovery plan. (1) #5971 revert merges (founder re-run + Approve); (2) the four proof PRs first: #5684 (R1.1), #5865 (R1.3), #5692 (R1.52), #5948 (R1.5; blocker: the FO-3st3 flake, founder re-run of run 48001060732); (3) desk 7 starts each qa lane as its PR merges; target 110/110 tonight if all four merge by 18:30 IST; (4) at least 5 build lanes (briefs: lead67-lane-briefs-2026-12-08.md, folder local_c5f9cc1a); (5) pipeline rows PIPE-FLAKE-FO3ST3 (#5989), PIPE-MAIN-SMOKE, PIPE-READER-ID, PIPE-CLEAN-REVERT. | in progress |
+| A603 | 8 Dec ~15:3x IST (founder via desk 7) | "For all the decisions, right, I will follow your recommendations.": C13 "after-read: money" labels stay, known-red until a separate reader identity (P-962, row PIPE-READER-ID); "start lanes" yes (desk 7 starts PL-16-RELAND, qa R1.3, qa R1.1 as their PRs merge). | in force |
+| A602 | 7 Dec 07:58-08:00 IST (founder via desk 2) | "Yes, deploy production" + "if it makes sense … keep it simple … without compromising on any best in class practices": P-938 (order back to him: blocker B1, cost, founder-only inputs). | to confirm on return |
