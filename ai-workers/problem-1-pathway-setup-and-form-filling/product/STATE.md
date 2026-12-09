@@ -2,7 +2,7 @@
 
 current_lead: local_3d98891a-224d-45ff-9187-9f50538e6e45 Lead 83 · 9 Dec 11:2x IST (takes over from Lead 82 local_e7eed545 at its "take over now", P-446/P-286/P-565: Lead 82 at 71% context; hand-over note lead82-handover.md in folder local_15d92134)
 
-updated: 2026-12-09 11:2x IST (Lead 82 → Lead 83 hand-over)
+updated: 2026-12-09 12:3x IST (Lead 83: A610 lab-ready plan)
 
 
 ## Earlier hand-overs
@@ -15,6 +15,7 @@ Earlier-blocks list (Lead 19 → 18 hand-over and older): word for word in `hist
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open). Rows A594-A601 word for word in `history/STATE-2026-12-09-0458-lead79-moved-lines.md`.
 | # | Ask (IST) | Status |
 |---|---|---|
+| A610 | 9 Dec ~12:3x IST (founder via Desk 19, typed) | "Can we focus on all the lab work and audit work … lab audit, 6 audit work, and previous conversations also check all the decisions, and then can we prioritize and merge and make our lab ready in 2 to 3 hours, not months." Lead 83 sent one plan at 12:35 IST: lab ready = ADR-1 builders in Actions (#6140) + ADR-2 reviewer-gate status, step A then step B + ADR-3 founder merges only control files (#6136) + PIPE-247a–e + PIPE-MAIN-SMOKE (#6016) + nightly (#5951); ADR-4 = no (P-892). Merge order from the card fix (T0): #6113, #6127, #6126 (T0+25 min), #6140 (T0+30 min, then one dispatch), #6016, #5951, #6136, step A (T0+90 min), step B (≈T0+3 h). Checked against P-975, P-980–P-983, P-892. | Open: waits on the card (P-983). |
 | A609 | 9 Dec ~06:5x IST (founder via desk 17) | Lab cap lifted for today, "any number" (P-982). The guard edit was refused by the safety check, so it is with the founder. Wider ask: nothing to be done on the lab by him; no firefighting. Open. |
 | A608 | 9 Dec ~06:5x IST (founder via desk 17) | Lab autonomous ANYTIME, his only actions product questions; built-ins over custom pieces, delete custom; short decision records for his choice. P-981 recorded; every pipeline row names what it deletes. Open (with A607). |
 | A607 | 9 Dec ~06:4x IST (founder via desk 17) | Lab autonomy TODAY, not 16–18 Dec: "Stop everything, prioritize." Lead 81: LAB-AUT-0, LAB-AUT-1 (R, #6129) and LAB-AUT-6 (claude-code-action builders) ahead of every other pipeline row today (P-980); Lab Autonomy compressing, timeline due ~07:0x. Founder steps: App Checks: write; Ready+merge #6113 (step A needs it). Open. |
