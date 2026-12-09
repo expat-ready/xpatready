@@ -30,7 +30,10 @@
 set -u
 SELF=0; IDS=0; WEEKLY=""; SESS=""; DESK=""; CANARY=""; MAIN="$HOME/Desktop/Xpatready"; STAMP=1
 ENF="${ENFORCER_DIR:-${TMPDIR:-/tmp}/enforcer}"; CLONE="$ENF/clone"
-LIVE="$HOME/Library/Application Support/Claude/side-session-notes/sessions-live.json"   # written by the Founder desk (desk skill)
+# The Founder desk writes sessions-live.json in its own notes folder (desk skill): a desk sandbox may write only there, so
+# the root file went stale (C16/C21 reds, 9 Dec). The newest of the root file and every local_*/ copy is read.
+NOTES="$HOME/Library/Application Support/Claude/side-session-notes"
+LIVE=$(ls -t "$NOTES"/sessions-live.json "$NOTES"/local_*/sessions-live.json 2>/dev/null | head -1); [ -n "$LIVE" ] || LIVE="$NOTES/sessions-live.json"
 REPO=expat-ready/xpatready
 LW="${LEAD_WATCH_STATE_DIR:-/private/tmp/claude-$(id -u)/lead-watch}"
 while [ $# -gt 0 ]; do case "$1" in
