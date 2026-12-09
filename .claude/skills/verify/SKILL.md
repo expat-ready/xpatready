@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Prove a Pathway Configurator app-code change works in the running Studio before it is committed - walk the nearest capabilities the change touches through gate B on the lane's own isolated copy, on CI's scoring data, live AI off, at most 3 fix rounds, then one evidence line on the pull request. Runs before each app-code commit in a builder copy; never for docs, records or tests-only commits. Trial (OS-72, P-717 (b)) - only on lanes listed in lanes.txt beside this file.
+description: Prove an Expat Ready Platform app-code change works in the running Studio before it is committed - walk the nearest capabilities the change touches through gate B on the lane's own isolated copy, on CI's scoring data, live AI off, at most 3 fix rounds, then one evidence line on the pull request. Runs before each app-code commit in a builder copy; never for docs, records or tests-only commits. Trial (OS-72, P-717 (b)) - only on lanes listed in lanes.txt beside this file.
 ---
 
 # verify - the builder's own check before a commit (OS-72)
