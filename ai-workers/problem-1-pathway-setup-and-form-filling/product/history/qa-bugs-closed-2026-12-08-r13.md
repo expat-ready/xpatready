@@ -3,7 +3,7 @@
 Report: `qa/reports/2026-12-08-capability-R1.3.md`.
 
 ## QA-897 closed
-Retest on main 9f0d8ae9 (#5865, CS-W4 part 3b): firm A's `runtime_case` row reads 0 for firm B, both on GitHub (walks 48072896906, j_3 34/34) and locally (j_3 34/34, three copies). Every case table the 7 Dec re-test named is now forced except `party`, which moves to its own row, QA-925. Unforced tables with firm_id or case_id: audit_event and module_event (named exceptions) and party (`reports/2026-12-08-capability-R1.3/rls-probe.txt`).
+Retest on main 9f0d8ae9 (#5865, CS-W4 part 3b): firm A's `runtime_case` row reads 0 for firm B, both on GitHub (walks 48072896906, j_3 34/34) and locally (j_3 34/34, three copies). Every case table the 7 Dec re-test named is now forced except `party`, which moves to its own row, QA-933. Unforced tables with firm_id or case_id: audit_event and module_event (named exceptions) and party (`reports/2026-12-08-capability-R1.3/rls-probe.txt`).
 
 The row as it stood:
 

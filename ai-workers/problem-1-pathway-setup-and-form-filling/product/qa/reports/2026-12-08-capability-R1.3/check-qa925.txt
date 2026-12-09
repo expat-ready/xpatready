@@ -1,6 +1,0 @@
-INFO  party: row-level security forced = f
-PASS  C1.3: as the app role with firm B set, firm B's own party row reads (control)
-FAIL  C1.3: as the app role with firm B set, firm A's party row reads nothing (QA-925)  {"read":"1"}
-FAIL  C1.3: as the app role with firm B set, deleting firm A's party row deletes nothing (QA-925; rolled back)  {"deleted":"1"}
-PASS  set-up: firm A's party row is still there after the rolled-back delete
-2 passed, 2 failed

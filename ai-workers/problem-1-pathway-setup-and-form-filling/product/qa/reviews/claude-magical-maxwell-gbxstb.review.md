@@ -1,4 +1,4 @@
-# Review: claude/magical-maxwell-gbxstb, commit e3b4ff65 (qa R1.3: Partial, not Works; QA-925 new, QA-897 closed)
+# Review: claude/magical-maxwell-gbxstb, commit e3b4ff65 (qa R1.3: Partial, not Works; QA-933 new, QA-897 closed)
 
 A fresh reviewer in its own context. GitHub was read with `gh api` (REST only). Checks ran on isolated copies on :4477. :4400 was not touched.
 
@@ -13,14 +13,14 @@ A fresh reviewer in its own context. GitHub was read with `gh api` (REST only). 
    * check_csw4_walls keeps `NEXT = ["party"]`. check_pf12_walls FIRM_ID_ELSEWHERE lists party as "walled after BACKLOG row CS-W3-r1". That marks a wall still to come, not a ruled exception like audit_event and module_event. The pf12 guard even plants a forced party to prove party must leave the list once walled.
    * A green j_3 does not prove clause 1, because W4 tests only fo_lead, fo_person and runtime_case at the database.
    * Scoring Works on the brief's wording would have hidden a cross-firm read and delete. Flagging that disagreement in the report, as qa did, is correct ("never follow blindly").
-3. **New check reproduced.** I ran the exact command on copy rv925 (:4477, AI_LIVE=off): INFO forced = f, then 2 passed, 2 failed (firm A's party read 1, delete 1). Exit 1. The copy was stopped and removed. This matches `check-qa925.txt`.
+3. **New check reproduced.** I ran the exact command on copy rv925 (:4477, AI_LIVE=off): INFO forced = f, then 2 passed, 2 failed (firm A's party read 1, delete 1). Exit 1. The copy was stopped and removed. This matches `check-qa933.txt`.
 4. **Check code: correct.**
    * It refuses port 4400 and uses only the copy's own database, `xr_studio_<name>`.
    * Set-up and clean-up run as `xr_studio`, which I confirmed is superuser and has bypassrls. So the check keeps working after party is forced, and it will then pass as it claims.
    * The cross-firm probes run as `xr_app` with `set local` inside a transaction that is rolled back. The two bare rows are deleted at the end.
    * Nit: there is no try/finally. If a probe throws, its rows stay behind, but the isolated copy is torn down anyway. Nit: PORT is used only for the :4400 refusal.
 5. **Minor (records accuracy, verdict unchanged): party is not the only unwalled case-side firm table.**
-   * QA-925 in BUGS.md and the history file say "`party` is the last case-side table with a firm and no forced wall".
+   * QA-933 in BUGS.md and the history file say "`party` is the last case-side table with a firm and no forced wall".
    * `case_client_counter` (a firm's client numbers, keyed by `firm_key`) also has row-level security off. On copy rv925b I confirmed `xr_app` has select and update on it.
    * It gets a row once a case client is numbered. check_pf12_walls counts `firm_key` as a firm column.
    * It sits on FIRM_ID_ELSEWHERE as "case side (CS-W4)", with no ruling that it is an exception for good.
@@ -29,7 +29,7 @@ A fresh reviewer in its own context. GitHub was read with `gh api` (REST only). 
 6. **Records agree.**
    * CAPABILITIES.md R1.3 reads Partial, 9f0d8ae9 8 Dec, with run 48072896906 and batch 48064575200 linked. The earlier evidence is kept under "Before:".
    * clauses.tsv R1.3: c1 `not`, c2 `confirmed`, both 9f0d8ae9 and 2026-12-08.
-   * BUGS.md: QA-897 is gone and QA-925 is Open (runtime owner).
+   * BUGS.md: QA-897 is gone and QA-933 is Open (runtime owner).
    * `history/qa-bugs-closed-2026-12-08-r13.md` keeps QA-897's row verbatim.
    * The report, the PR body and the PR comments agree with each other.
    * `clauses.py check`: 301 clauses, 0 problems.
@@ -42,7 +42,7 @@ A fresh reviewer in its own context. GitHub was read with `gh api` (REST only). 
 Verdict: Approve
 
 ## Round 2 (commit 9da60085)
-1. **Minor fixed.** BUGS.md QA-925, the report's clause 1 row and the check's header now name `case_client_counter` (keyed by `firm_key`, unwalled) beside `party`. The "last" claim is narrowed to tables with a `firm_id` column, which is now accurate.
+1. **Minor fixed.** BUGS.md QA-933, the report's clause 1 row and the check's header now name `case_client_counter` (keyed by `firm_key`, unwalled) beside `party`. The "last" claim is narrowed to tables with a `firm_id` column, which is now accurate.
 2. **History file unchanged, and still accurate.** It lists only the unforced tables with firm_id or case_id, so it needed no change.
 3. **Nit (no change needed).**
    * The report says case_client_counter is "a named exception … not scored here".

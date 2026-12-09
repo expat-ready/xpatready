@@ -4,11 +4,11 @@ Run: cloud qa (Opus 5.5 medium), Lead 70's night plan row 1 (lead68-night-plan �
 Tested on: main **9f0d8ae9c6** (#5865's merge, main's head when the round started). Live AI off, US$0, no priced button, :4400 not touched.
 Evidence folder: `qa/reports/2026-12-08-capability-R1.3/`.
 
-## Verdict: Partial (1 of 2 clauses), not Works. j_3 is green (34/34), but clause 1 fails on one case table: `party` (new QA-925)
+## Verdict: Partial (1 of 2 clauses), not Works. j_3 is green (34/34), but clause 1 fails on one case table: `party` (new QA-933)
 
 | Clause | Status | Why |
 |---|---|---|
-| 1. With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even with no firm filter | **not** | #5865 walled `runtime_case`, `case_client`, `case_party_index` and `pack_work_pin`; j_3's W4 now passes. One case table with a `firm_id` is still not walled: **`party`**. (`case_client_counter`, keyed by `firm_key`, is also unwalled; it is a named exception on check_pf12_walls' allow file and is not scored here.) It gets a row when a case opens. As the app role with firm B set, firm A's `party` row **reads 1**, and a delete of it **deletes 1** (rolled back). QA-925. |
+| 1. With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even with no firm filter | **not** | #5865 walled `runtime_case`, `case_client`, `case_party_index` and `pack_work_pin`; j_3's W4 now passes. One case table with a `firm_id` is still not walled: **`party`**. (`case_client_counter`, keyed by `firm_key`, is also unwalled; it is a named exception on check_pf12_walls' allow file and is not scored here.) It gets a row when a case opens. As the app role with firm B set, firm A's `party` row **reads 1**, and a delete of it **deletes 1** (rolled back). QA-933. |
 | 2. The cross-firm test is a merge-queue gate | **confirmed** | `check_csw4_walls` (64/64) and `check_pf12_walls` (111/111) run in every code batch. Green in batch [48064575200](https://github.com/expat-ready/xpatready/actions/runs/48064575200) ("merged #5865") and here. |
 
 The brief said "Works if it passes". It does not pass on clause 1, so the row stays Partial (`clauses.py check`: Works needs every clause). j_3 tests only `runtime_case` at the database, so a green j_3 alone does not prove clause 1. See question 1.
@@ -29,7 +29,7 @@ The brief said "Works if it passes". It does not pass on clause 1, so the row st
   * update its firm to B: refused by trigger `case_cases_firm_fixed` ("a party row keeps its firm");
   * delete it: not refused by any wall. The delete reached firm A's `answer_subject` row (forced) through the foreign key and stopped only because a `case_stage` row still points at it. A party with no case stage would be deleted.
   * firm A's `party_profile` (forced, the person's details) reads 0. The leak is the row itself (id, workspace, kind, created time, firm) and the right to delete it, not the person's name.
-* **New check** `studio/tests/qa/check_qa925_party_wall.ts`: a bare party row at each firm. As firm B: own row reads 1 (PASS), firm A's row reads 1 (FAIL), delete of firm A's row deletes 1, rolled back (FAIL). Today 2 passed, 2 failed (`check-qa925.txt`). It passes when party is walled.
+* **New check** `studio/tests/qa/check_qa933_party_wall.ts`: a bare party row at each firm. As firm B: own row reads 1 (PASS), firm A's row reads 1 (FAIL), delete of firm A's row deletes 1, rolled back (FAIL). Today 2 passed, 2 failed (`check-qa933.txt`). It passes when party is walled.
 * **Why party is open:** check_csw4_walls keeps `NEXT = ["party"]`, and check_pf12_walls `FIRM_ID_ELSEWHERE` says "walled after BACKLOG row CS-W3-r1 repairs people with no firm (CS-W4 part 3a)". CS-W3-r1 ("before the first customer, repair every party with no firm that a case links to") is not built. #5606 (part 3a) merged with the four evidence tables only.
 
 ## Suites rerun locally on 9f0d8ae9 (run-suites.sh --only, fresh copies)
@@ -37,8 +37,8 @@ The brief said "Works if it passes". It does not pass on clause 1, so the row st
 
 ## Bugs
 * **QA-897 closed** (Gap · Major): every table it named in its 7 Dec re-test is now forced except `party`: runtime_case, case_client, case_party_index, pack_work_pin (#5865), and form_instance, answer_check, checklist_line, document_review, read_value (earlier CS-W4 parts; all forced on 9f0d8ae9, `rls-probe.txt`). Its headline line, firm A's `runtime_case` read by firm B, now reads 0 here and on GitHub. Recorded in `history/qa-bugs-closed-2026-12-08-r13.md`.
-* **QA-925 new** (Gap · Major, R1.3 clause 1): `party` is not walled; firm B reads firm A's party row and can delete it. Owner: runtime (CS-W3-r1, then a CS-W4 part that walls party). Check: `tests/qa/check_qa925_party_wall.ts`.
-* Totals open for R1.3: 0 Blocker · 0 Critical · 1 Major (QA-925) · 0 Minor.
+* **QA-933 new** (Gap · Major, R1.3 clause 1): `party` is not walled; firm B reads firm A's party row and can delete it. Owner: runtime (CS-W3-r1, then a CS-W4 part that walls party). Check: `tests/qa/check_qa933_party_wall.ts`.
+* Totals open for R1.3: 0 Blocker · 0 Critical · 1 Major (QA-933) · 0 Minor.
 
 ## Could not test
 * A headed walk: no display. The walk is j_3 headless, at its own width.
@@ -46,7 +46,7 @@ The brief said "Works if it passes". It does not pass on clause 1, so the row st
 
 ## Questions for the tech lead
 1. **party and clause 1.** Recommendation: keep R1.3 at Partial until party is walled (CS-W3-r1, then the wall). Add a party line to j_3's W4 in the same PR that walls it, so the GitHub walk proves it. The other choice is for the Lead to accept party as a named exception, as audit_event and module_event are. It holds no personal details, which sit in the forced `party_profile`. That choice would also need the cross-firm delete closed, so I do not recommend it.
-2. **The brief named QA-897 as fixed by #5865.** It is, for the tables #5865 walled, so it closes. The remaining table has its own row (QA-925) rather than keeping QA-897 open. Recommendation: accept the split.
+2. **The brief named QA-897 as fixed by #5865.** It is, for the tables #5865 walled, so it closes. The remaining table has its own row (QA-933) rather than keeping QA-897 open. Recommendation: accept the split.
 
 ## Suggestions
 * Add W4 lines for `party` (read and delete) to j_3 when party is walled. *Needed for the proof* · *Capability*.
