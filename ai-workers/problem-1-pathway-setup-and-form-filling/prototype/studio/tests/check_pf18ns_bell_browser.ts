@@ -295,13 +295,13 @@ try {
   // and handed to the page only after the mark is done, so the mark is made while the All list is still shown as the
   // filter's placeholder. Before the fix, the refresh after the mark joined that stale answer and the marked row stayed
   // listed as unread (the 1-in-25 CI flake, made certain here).
-  let heldMark: () => void = () => undefined; const markDone = new Promise<void>((z) => { heldMark = z; });
-  p3.on("requestfinished", (r) => { if (r.method() === "POST" && /\/notifications\/[^/]+\/read/.test(r.url())) heldMark(); });
   let held = 0;
   await p3.route("**/api/platform/me/notifications/items?*unread=1*", async (r) => {
     if (held++) return r.continue();
+    // Held until the mark's POST is done (an event, not a fixed wait); no mark in 15 s fails the line below (leftList).
+    const marked = p3.waitForEvent("requestfinished", { predicate: (q) => q.method() === "POST" && /\/notifications\/[^/]+\/read/.test(q.url()), timeout: 15_000 });
     const res = await r.fetch();   // the server reads the rows now, before the mark
-    await Promise.race([markDone, new Promise((z) => setTimeout(z, 15_000))]);
+    await marked.then(() => true, () => false);
     await r.fulfill({ response: res }).catch(() => undefined);   // a cancelled read is gone: nothing to answer
   });
   const unreadList = p3.locator("section[aria-label='Notifications'] [data-notification]");
@@ -312,7 +312,7 @@ try {
   const ids3 = await unreadList.evaluateAll((els) => els.map((e) => e.getAttribute("data-notification")));
   await unreadList.first().locator("[data-notification-mark]").focus(); await p3.keyboard.press("Enter");
   const leftList = await p3.waitForFunction((gone) => !document.querySelector(`[data-notification="${gone}"]`), ids3[0], { timeout: 20_000 }).then(() => true, () => false);
-  await p3.waitForTimeout(300);
+  await p3.waitForFunction(() => document.activeElement?.closest("[data-notification]"), null, { timeout: 5_000 }).then(() => true, () => false);   // focus moved to a row (asserted below)
   ok("PF-18ns DW6 (PIPE-247d): a Mark read made while the Unread answer is still on its way (the list shown as its placeholder) removes the row, and the list is read again after the mark (review N3: the answer read before it is not the last word)",
     placeholder && leftList && held >= 2, { placeholder, leftList, held });
   await p3.unroute("**/api/platform/me/notifications/items?*unread=1*");
