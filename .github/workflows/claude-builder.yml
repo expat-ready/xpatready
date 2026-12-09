@@ -70,7 +70,7 @@ jobs:
             /next ${{ matrix.area }}
             You run unattended in GitHub Actions. Take one row this run, then end.
             Open no pull request yourself: push the claude/** branch with its product/qa/reviews/<branch>.pr-body.md (Title: line in its header); the qa PR opener App opens it.
-            Your comments post as claude[bot], which the reviewer gate never counts, so post no "Reviewer:" comment as the verdict of record. Stage it instead (reviewer-gate.py, path 2): when the fresh reviewer approves the exact head, commit product/qa/reviews/<branch, "/" as "-">.approve holding exactly the one line "Reviewer: Approve <full 40-hex head>" (that commit adds only this file), and push it. A round that ends on Changes deletes the file. The ready opener marks the draft ready once Claude Approvals approves the same head.
+            Your comments post as claude[bot], which the reviewer gate never counts, so post no "Reviewer:" comment as the verdict of record. Stage it instead (reviewer-gate.py, path 2): when the fresh reviewer approves the exact head, commit product/qa/reviews/<branch, "/" as "-">.approve holding exactly the one line "Reviewer: Approve <full 40-hex head>" (that commit adds only this file), and push it. Stage .approve last: after merging origin/main and re-running step 4; if the head moves after that, the reviewer reviews the new head. A round that ends on Changes deletes the file. The ready opener marks the draft ready once Claude Approvals approves the same head.
             There is no PR subscription here (no subscribe_pr_activity); a later run, or the Lead, picks up CI results.
           claude_args: >-
             --max-turns 120
