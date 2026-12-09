@@ -70,7 +70,7 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.111 | FO-7s5 | Lead 14 | FO-7s5 (Send statement and Exports screens) |
 | R1.106 | AS-1g, AS-1s, AS-1c, FO-15a, FO-15b, FO-15s, CS-106c | Lead 14 | AS-1g (#3478 draft), AS-1s, AS-1c, FO-15a, FO-15b, FO-15s, CS-106c |
 | R1.107 | AS-2 | Lead 15 | AS-2 parts (five provincial streams, client copy) |
-| R1.1 | R1.1, PF-4bv, PF-8cs, PF-8cf, PF-8e | Lead 15 (rows added by Lead 36, 6 Dec) | next open part on AWS's own address (A556, A557); PF-8cs smoke signed-in step |
+| R1.1 | R1.1, PF-4bv, PF-8cs, PF-8cf, PF-8e, PF-PRD1 | Lead 15 (rows added by Lead 36, 6 Dec; PF-PRD1 by Lead 91, 10 Dec, A614) | PF-PRD1 (production's first create; a deploy lane builds it, the founder merges deploy/), the smoke staff secret `xr/staging/SMOKE_STAFF_TOTP` + `xr-deploy-access` redeploy (founder), the first production deploy (P-938 order) |
 | R1.113 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.114 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.115 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
@@ -80,7 +80,7 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.119 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.120 | S1, PF-120 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.121 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
-| R1.5 | R1.5, PF-4br, PF-4bp | Lead 43 | PF-4br part 2 (web refresh), PF-4bp PR 1 (pool + API) then PR 2 (page); real-pool proof after the founder's AWS deploy (A556, A557) |
+| R1.5 | R1.5, PF-4br, PF-4bp, QA-1060, QA-1059 | Lead 43; Lead 91 (QA-1060, QA-1059: 10 Dec 04:5x IST, A614) | QA-1060 (passkey decoy shape until a real start runs, runtime fix: the brief gate refused it while it was off this list), then the founder's device step QA-1059 and qa's re-walk (PF-4br, PF-4bp on main) |
 | R1.15 | R1.15 | Lead 15 | next open part on AWS's own address (A556, A557) |
 | R1.66 | R1.66 | Lead 15 | next open part on AWS's own address (A556, A557) |
 | R1.105 | R1.105 | Lead 15 | next open part on AWS's own address (A556, A557) |
