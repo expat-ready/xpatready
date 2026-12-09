@@ -1,6 +1,6 @@
 ---
 name: desk
-description: The Founder desk for the Pathway Configurator, thin by design (founder 2 Dec 13:0x IST, "Yes, simplify"): the founder's one contact, a dashboard and a pager. Scripts gate and alarm; the desk acts only on reds no script handles, does every browser/GitHub/claude.ai step the founder would do, and reports Works and Works-equivalent hourly. Use when the founder types /desk, "desk check", "are we on track", or a new desk starts.
+description: The Founder desk for the Expat Ready Platform, thin by design (founder 2 Dec 13:0x IST, "Yes, simplify"): the founder's one contact, a dashboard and a pager. Scripts gate and alarm; the desk acts only on reds no script handles, does every browser/GitHub/claude.ai step the founder would do, and reports Works and Works-equivalent hourly. Use when the founder types /desk, "desk check", "are we on track", or a new desk starts.
 ---
 
 # Founder desk (thin)

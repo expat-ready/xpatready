@@ -1,6 +1,6 @@
 ---
 name: screen-concept
-description: Designing one Pathway Configurator screen or slice before it is built — job, masters and links, business rules, layout on the team's brand, states, copy, contract, tests and at most three founder questions — then a fresh challenge, then the founder's early look (or the tech lead's approval after an independent challenger when there is no board, P-223 (4)). Use at stage DESIGN, when asked to design or rethink a screen, or to challenge a concept.
+description: Designing one Expat Ready Platform screen or slice before it is built — job, masters and links, business rules, layout on the team's brand, states, copy, contract, tests and at most three founder questions — then a fresh challenge, then the founder's early look (or the tech lead's approval after an independent challenger when there is no board, P-223 (4)). Use at stage DESIGN, when asked to design or rethink a screen, or to challenge a concept.
 ---
 
 # Screen concept: concept → fresh challenge → approval

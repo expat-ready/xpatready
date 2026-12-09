@@ -4,7 +4,8 @@ Open Claude Code **here, at this folder's root** (hooks, skills and agents live 
 
 @AGENTS.md
 
-## Current work: Pathway Configurator reference build
+## Current work: Expat Ready Platform reference build (P-984)
+Product line: **Expat Ready Platform**; its modules: **Pathway Configurator** (set-up), **Case workspace**, **Client link**. "Lab" means only the build pipeline.
 * Product home: `ai-workers/problem-1-pathway-setup-and-form-filling/product/` — `WAY-OF-WORKING.md` (who does what, the rules), `BACKLOG.md` (work, in order), `STATE.md` (where we are; the Lead's, moving to the private repository: `PRIVATE-RECORDS.md`), `CURRENT-LEAD.md` (whom lanes report to), `PRODUCT.md` (what and words), `STANDARDS.md` + `EXPERIENCE.md` (the bar).
 * Reference app: `ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/` (NestJS + Prisma + PostgreSQL, React + Vite). Start: `zsh …/studio/start.sh` → http://localhost:4400.
 * **Roles (P-188, P-189):** the founder talks to the tech lead (`/lead`, main copy on the Mac). Builders run **`/next screens`**, **`/next forms`**, **`/next runtime`**, **`/next evidence`** in their own copies; qa runs **`/qa <mode>`**. One small item = one PR; it merges by itself when `ci`, `pr-rules` and the Claude Approvals check are green (risky paths need Claude Code Review to pass; a change to pipeline, policy or agent-settings files is merged by the founder), and the demo updates itself.
