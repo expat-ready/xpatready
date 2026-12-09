@@ -1,4 +1,5 @@
 #!/bin/bash
+[ "${GITHUB_ACTIONS:-}" = true ] && [ "${XR_BUILDER_RUNNER:-}" = 1 ] && exit 0  # LAB-AUT-6: Mac-only hook, off on the claude-builder.yml runner
 # LR-053 (OS-26, lab lane fast-route-2, 28 Nov): Stop hook — the hand-over warning at the context line. Reads the
 # session's transcript (transcript_path in the hook input), takes the context size from the last main-thread assistant
 # turn's usage (input + cache read + cache creation + output tokens; the file's bytes / 4 when no turn has usage), and

@@ -1,4 +1,5 @@
 #!/bin/bash
+[ "${GITHUB_ACTIONS:-}" = true ] && [ "${XR_BUILDER_RUNNER:-}" = 1 ] && exit 0  # LAB-AUT-6: Mac-only hook, off on the claude-builder.yml runner
 # SessionStart hook (P-189): tell the session which copy it is in, its one command, and where its start read is (LR-052).
 # The session's own copy comes from the hook input (in lane sessions $CLAUDE_PROJECT_DIR is the main copy).
 input=$(cat 2>/dev/null); cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
