@@ -8,6 +8,6 @@ if [[ ${CR_OFFLINE:-0} == 1 ]]; then cp $H/open-prs-2026-12-10-0503.txt $W/openp
   T=$(gh auth token); : > $W/openprs.txt
   for p in 1 2 3; do curl -s -H "Authorization: Bearer $T" "https://api.github.com/repos/expat-ready/xpatready/pulls?state=open&per_page=100&page=$p" \
     | python3 -I -c "import json,sys; [print(x['number'],x['draft'],x['head']['ref'],'|',x['title'][:150]) for x in json.load(sys.stdin)]" >> $W/openprs.txt; done; fi
-cp $H/asks.tsv $H/decisions.tsv $H/method.md $H/norow.md $W/
+cp $H/*.tsv $H/*.md $W/
 python3 -I $H/build.py $W
 python3 -I $H/write.py $W design "$(git rev-parse origin/main)" "$(TZ=Asia/Kolkata date '+%H:%M IST %-d %b %Y')"

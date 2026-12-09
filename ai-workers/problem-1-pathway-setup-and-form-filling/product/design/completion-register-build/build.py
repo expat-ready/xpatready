@@ -255,6 +255,7 @@ for x in cut:
     if inn and (inn.group(1).upper() in bl_ids or inn.group(1).upper().rstrip('.') in bl_ids or inn.group(1).startswith(('AG17', 'CP9', 'RQ-', 'AG7109', 'CS-98', 'X-'))):
         add(**base, status='Dropped', reason=f'duplicate: the work is counted on the row(s) named here: {cov}', done_when='—', evidence='rows.csv covered-by')
         continue
+    base['essential'] = 'yes (golden journey ' + x['journey'] + ')' if x['journey'].strip() else 'no: no golden journey (proposed after the demo; founder decides)'
     if x['proposal'] == 'Keep (R1)':
         add(**base, status='Not shaped', done_when=f"each id {x['ids'][:80]} cited on a Works row", evidence=f"rows.csv Keep (R1), size {x['size']}, {x['lane-days']} lane-days; {cov}",
             eta='est. 21 Dec 2026 – 5 Jan 2027 (cut list §1); freeze 15 Jan')
@@ -272,7 +273,8 @@ tri = collections.Counter(x['module'] for x in R if x['source'] == 'triage' and 
 for mod, n in sorted(tri.items(), key=lambda t: (t[0][:2], int(re.sub(r'\D', '', t[0]) or 0))):
     add(src=f'R1-RESORT {mod} ({n} ids)', name=f'{mod}: {n} triage Later/Won\'t ids moved into Release 1 by the founder\'s rule (P-967); not yet in rows', track='REQ',
         owner='Lead (shaping)', status='Not shaped', done_when=f'every {mod} id moved in is in a shaped row or cited on a Works row',
-        evidence=f'design/r1-resort-2026-12-09/resort.csv (source triage, new R1, module {mod})', eta='decide at 14 Dec 11:00 IST re-forecast')
+        evidence=f'design/r1-resort-2026-12-09/resort.csv (source triage, new R1, module {mod})', eta='decide at 14 Dec 11:00 IST re-forecast',
+        essential='no: moved in by the P-967 rule, not by a journey (founder decides)')
 
 # ---------- 4. Production inputs (P-938, P-957) ----------
 for l in open('design/production-inputs-checklist-2026-12-08.md'):
@@ -316,6 +318,22 @@ try:
 except FileNotFoundError:
     pass
 
+# ---------- 6b. Extra hand-kept tracks: AI workers (ai.tsv), adopt from the partner team (adopt.tsv), Drive sync (drive.tsv) ----------
+for fn in ('ai.tsv', 'adopt.tsv', 'drive.tsv'):
+    try:
+        lines = open(f'{S}/{fn}').read().splitlines()
+    except FileNotFoundError:
+        continue
+    for l in lines:
+        p = l.split('\t')
+        if len(p) < 7 or l.startswith('#'):
+            continue
+        src, name, tr, own, st, ev, dw = p[:7]
+        eta = p[7] if len(p) > 7 else ''
+        dep = p[8] if len(p) > 8 else ''
+        extra = {'essential': p[9]} if len(p) > 9 and p[9] else {}
+        add(src=src, name=name, track=tr, owner=own, status=st, evidence=ev, done_when=dw, eta=eta, depends=dep, reason=ev if st == 'Dropped' else '', **extra)
+
 # ---------- 7. Register-level rows (lab plans, investor demo, comparison) ----------
 fp = open('design/full-power-plan-2026-11-17.md').read().splitlines()
 open_n = 0
@@ -337,12 +355,27 @@ demo = [
     ('DEMO-RECORD', 'The founder records the investor video from the rehearsed script', 'founder', 'Founder step', 'video file in the private home, scenes match the script', 'proposed 18 Dec 2026', 'DEMO-REHEARSAL; PL-6'),
     ('CMP-METHOD', 'Team-code comparison: method agreed (this register\'s section)', 'Lead', 'Done', 'method section on main, read-only, teams never people', '', ''),
     ('CMP-DATA', 'Team-code comparison: measure every number the method names, from the newest code/ capture and our main', 'evidence lane (Mac)', 'Not shaped', 'a dated table with each metric measured or marked "not measured: <why>", script and sample named', 'est. 14 Dec', 'CMP-METHOD; N-LIFT'),
-    ('CMP-REPORT', 'Team-code comparison: private one-pager for the founder (share version only on his ask)', 'Lead', 'Not shaped', 'one page in the private home, every claim with its evidence; no people named', 'est. 15 Dec', 'CMP-DATA'),
+    ('CMP-REPORT', 'Team-code comparison: private one-pager for the founder (share version only when the founder asks)', 'Lead', 'Not shaped', 'one page in the private home, every claim with its evidence; no people named', 'est. 15 Dec', 'CMP-DATA'),
 ]
 for i, n, o, st, dw, eta, dep in demo:
     add(src=i, name=n, track='DEMO', owner=o, status=st, done_when=dw, eta=eta, depends=dep,
         evidence='product/design/completion-register.md (new row, A615 founder ask 10 Dec)' if st != 'Done' else 'product/design/completion-register.md § Team-code comparison: method')
 
+for r in rows:
+    if 'essential' in r:
+        continue
+    if r['status'] == 'Dropped':
+        r['essential'] = ''
+    elif r['track'] == 'LAB':
+        r['essential'] = 'support (pipeline)'
+    elif r.get('note', '').startswith('stale'):
+        r['essential'] = 'no: stale row (Lead confirms or drops)'
+    elif r['track'] == 'REQ' and r['src'].upper().startswith(('AG17', 'CP9', 'RQ-', 'AG7109', 'B170')):
+        r['essential'] = 'yes (founder scope P-954/P-955/P-956)'
+    elif r['track'] == 'REQ':
+        r['essential'] = 'no: follow-up beyond the journeys (founder decides)'
+    else:
+        r['essential'] = 'yes'
 json.dump(rows, open(f'{S}/rows.json', 'w'), indent=0)
 c = collections.Counter((r['track'], r['status']) for r in rows)
 print(len(rows))

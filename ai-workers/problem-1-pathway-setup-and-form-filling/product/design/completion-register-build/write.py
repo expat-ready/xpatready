@@ -4,10 +4,11 @@ import csv, json, sys, collections, datetime
 
 S, OUT, SHA, WHEN = sys.argv[1:5]
 rows = json.load(open(f'{S}/rows.json'))
-ORDER = ['R1', 'PC', 'PL', 'REQ', 'PROD', 'LAB', 'DEMO']
+ORDER = ['R1', 'PC', 'PL', 'REQ', 'AI', 'ADOPT', 'PROD', 'LAB', 'DEMO']
 TR = {'R1': 'Release 1 capability', 'PC': 'Pathway Configurator studio', 'PL': 'Production look (PL)',
       'REQ': 'Additional requirements (triage, cut list, P-967 re-sort)', 'PROD': 'Production deploy & outside accounts',
-      'LAB': 'Lab clean-up (build pipeline)', 'DEMO': 'Investor demo & team-code comparison'}
+      'LAB': 'Lab clean-up (build pipeline)', 'DEMO': 'Investor demo & team-code comparison',
+      'AI': 'AI workers (guardrailed automation)', 'ADOPT': 'Best of the team: adopt from the partner build'}
 STS = ['Done', 'In flight', 'Ready', 'Not shaped', 'Founder step', 'Dropped']
 rows.sort(key=lambda r: ORDER.index(r['track']))
 import os
@@ -36,10 +37,10 @@ def cell(s):
     return (s or '').replace('|', '/').replace('\n', ' ')
 
 # CSV
-cols = ['id', 'name', 'src', 'track', 'owner', 'status', 'evidence', 'reason', 'done_when', 'eta', 'depends', 'demo', 'note']
+cols = ['id', 'name', 'src', 'track', 'owner', 'status', 'evidence', 'reason', 'done_when', 'eta', 'depends', 'demo', 'essential', 'note']
 with open(f'{OUT}/completion-register.csv', 'w', newline='') as f:
     w = csv.writer(f)
-    w.writerow(['ID', 'Business name', 'Source IDs', 'Track', 'Owner', 'Status', 'Evidence', 'Reason (Dropped)', 'Done when', 'ETA IST', 'Depends on', 'Demo-ready set', 'Note'])
+    w.writerow(['ID', 'Business name', 'Source IDs', 'Track', 'Owner', 'Status', 'Evidence', 'Reason (Dropped)', 'Done when', 'ETA IST', 'Depends on', 'Demo-ready set', 'Essential', 'Note'])
     for r in rows:
         w.writerow([r.get(c, '') if c != 'track' else TR[r['track']] for c in cols])
 
@@ -57,6 +58,8 @@ a('')
 a(f'Asked by the founder, 10 Dec 2026 ~05:0x IST (typed, via Founder desk 22): "collate everything we said we will do and decided, give IDs, and start tracking; once these numbers are met I should not be worried about anything". Built by a records session for the current Lead; the Lead owns it from here.')
 a('')
 a(f'**Measured, not estimated:** every count below is produced by `completion-register-build/run.sh` (scripts and inputs in that folder) from `origin/main` **{SHA[:10]}** read at **{WHEN}**, plus the open pull requests read from the GitHub API at the same time. Sample: all of `qa/CAPABILITIES.md` (R1 and C rows), `BACKLOG.md` from the "Now" section (line 1137) to the end, `design/cutlist-forecast-2026-12-10/rows.csv` (345 rows), `design/r1-resort-2026-12-09/resort.csv` (1,187 ids), `design/production-inputs-checklist-2026-12-08.md`, `design/ag7109-build-rows-2026-12-09.md`, the founder asks in `STATE.md` and its history files, the DECISIONS P-rows from P-900, and `design/full-power-plan-2026-11-17.md`. Estimates (ETAs) say "est.".')
+a('')
+a(open(f'{S}/drive.md').read().rstrip())
 a('')
 a('## 1. Scoreboard (rows by track and status)')
 a('')
@@ -78,7 +81,11 @@ a('')
 a(f'* **Investor demo ready when the {len(demo)} rows marked "Demo-ready set" are Done** ({len(demo)-len(demo_open)} Done today, **{len(demo_open)} open**): the 110 Release 1 capabilities, the production-look rows and the investor demo rows (demo script, rehearsal, recording, the team-code comparison).')
 a(f'* **Release 1 complete (28 Feb 2027) when all {len(live)} live rows are Done** ({len(live)-len(openr)} Done today, **{len(openr)} open**). The {tot["Dropped"]} Dropped rows each carry their reason.')
 a('* **Proposed demo date: Fri 18 Dec 2026** (Lead to confirm, row DEMO-DATE). Why: 110/110 is due today 14:00 IST; the demo seed rows (IR-2b, IR-12, IR-14) and PL-16 are in review; PL-2 (one-command golden reset) and PL-6 (the video) need about a week of lane time at the measured pace (approved → merged median 21 min, rolling-flow-plan v2), with a rehearsal on 17 Dec.')
-a('* This page does not judge whether the founder will raise money; it counts the work he and the team agreed. Legal points stay "Unconfirmed: no counsel"; immigration values come only from official sources (AGENTS.md rule 4).')
+a('* This page does not judge whether the founder will raise money; it counts the work the founder and the team agreed. Legal points stay "Unconfirmed: no counsel"; immigration values come only from official sources (AGENTS.md rule 4).')
+a('')
+ess = [r for r in live if str(r.get('essential', '')).startswith('yes')]
+ess_open = [r for r in ess if r['status'] != 'Done']
+a(f'* **Essential set (founder, 10 Dec: "keep only essential requirements"): {len(ess)} rows, {len(ess)-len(ess_open)} Done, {len(ess_open)} open.** Essential = the 110 capabilities, studio, production look, production deploy, the investor demo, the AI-worker track, the adopt rows, the founder-scoped requirement rows (P-954/P-955/P-956) and cut-list rows that serve a golden journey. Proposed NOT essential (the founder decides, question E1 in §7): {sum(1 for r in live if str(r.get("essential","")).startswith("no"))} rows, which are the P-967 move-ins, cut-list rows with no journey and stale rows. Pipeline rows are "support".')
 a('')
 a('## 3. Burn-down target (open rows; est., linear between the dated points; the Mon 14 Dec 11:00 IST re-forecast replaces it)')
 a('')
@@ -119,9 +126,13 @@ a(open(f'{S}/method.md').read().rstrip())
 a('')
 a(open(f'{S}/norow.md').read().rstrip())
 a('')
-a('## 7. All rows, by track')
+a(open(f'{S}/ai.md').read().rstrip())
 a('')
-a('Columns as in `completion-register.csv` (same rows): ID · business name · source IDs · owner · status · evidence (or the reason it is Dropped) · Done when · ETA IST · depends on. "D" = in the demo-ready set.')
+a(open(f'{S}/adopt.md').read().rstrip())
+a('')
+a('## 9. All rows, by track')
+a('')
+a('Columns as in `completion-register.csv` (same rows): ID · business name · source IDs · owner · status · evidence (or the reason it is Dropped) · Done when · ETA IST · depends on. "D" = in the demo-ready set; "E" = essential.')
 for t in ORDER:
     rs = [r for r in rows if r['track'] == t]
     a('')
@@ -133,9 +144,9 @@ for t in ORDER:
         ev = r['reason'] if r['status'] == 'Dropped' else r.get('evidence', '')
         if r.get('note'):
             ev += ' · ' + r['note']
-        a(f"| {r['id']}{' D' if r['demo'] else ''} | {cell(r['name'])} | {cell(r['src'])} | {cell(r['owner'])} | {r['status']} | {cell(ev)} | {cell(r.get('done_when',''))} | {cell(r.get('eta',''))} | {cell(r.get('depends',''))} |")
+        a(f"| {r['id']}{' D' if r['demo'] else ''}{' E' if str(r.get('essential','')).startswith('yes') else ''} | {cell(r['name'])} | {cell(r['src'])} | {cell(r['owner'])} | {r['status']} | {cell(ev)} | {cell(r.get('done_when',''))} | {cell(r.get('eta',''))} | {cell(r.get('depends',''))} |")
 a('')
-a('## 8. How this page stays true')
+a('## 10. How this page stays true')
 a('')
 a('* Re-run `zsh design/completion-register-build/run.sh` (its README names the inputs; update `asks.tsv` and `decisions.tsv` by hand from STATE and DECISIONS first) at each Lead hand-over and at the Monday re-forecast; a new piece of agreed work gets the next free CR id at the end, never a reused one. A row never leaves: it becomes Done or Dropped with its reason.')
 a('* Status of a Release 1 or studio capability changes only through qa (P-314). A founder ask or decision that promises work gets a row the same day (P-74).')

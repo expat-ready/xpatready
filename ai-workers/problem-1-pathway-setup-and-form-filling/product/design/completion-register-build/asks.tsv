@@ -1,6 +1,6 @@
 A395	26 Nov	Lean investor-ready team plan; seat split recorded	Done (records owed)	Lead	design/lean-team-plan-2026-11-26.md; DECISIONS row for the seat split never written	Lead writes the DECISIONS row for the seat split and ticks A395	
 A571	2 Dec	Cloud lanes may open draft PRs and fast-forward branches they took over	Founder step	founder	P-894 allows REST PR opening only; fast-forward push permission not live	Founder confirms P-894 is enough, or edits the protected settings file	
-A572	2 Dec	Stop hooks block too often: smarter rule or an off switch	Founder step	founder	no later evidence	Founder picks the hook option; each issue blocks his turn once at most	
+A572	2 Dec	Stop hooks block too often: smarter rule or an off switch	Founder step	founder	no later evidence	Founder picks the hook option; each issue blocks the founder's turn once at most	
 A573	2 Dec	Draft-PR permission, split the Lead role, a 4th qa lane	Dropped-duplicate	Lead	(a) same as A571; (b) replaced by A574; (c) superseded by P-880 one qa lane per Partial item	—	A571
 A574	2 Dec	No second Lead; lanes decide within written contracts	Not shaped	Lead	no closing evidence in /next or /qa	Lead shows the contract lines in the next and qa skills or records why not, and ticks A574	
 A575	2 Dec	Every agreed fix live on main, one PR each	Founder step	founder	#4497, #4607, #4613 merged 2 Dec; desk skill and settings change remain on protected paths	Desk skill and settings change merged, or dropped with a reason	

@@ -1,6 +1,6 @@
 ## 6. Founder asks and decisions with no row of their own (and why)
 
-Every open founder ask and every decision from P-900 to P-988 that promises work was checked (two read-only sweeps, 10 Dec 05:1x–05:3x IST, of `STATE.md`, its history files, `DECISIONS.md`, BACKLOG and `git log` on main). Each one is in the table in §7 under its own source ID, or covered by the rows named here, or is a rule with nothing to build.
+Every open founder ask and every decision from P-900 to P-988 that promises work was checked (two read-only sweeps, 10 Dec 05:1x–05:3x IST, of `STATE.md`, its history files, `DECISIONS.md`, BACKLOG and `git log` on main). Each one is in the table in §9 under its own source ID, or covered by the rows named here, or is a rule with nothing to build.
 
 **Covered by other rows (no extra row, so nothing is counted twice):**
 * P-900 parallel parts (Done, `design/parallel-parts-2026-12-04.md`), P-911, P-912, P-915, P-917, P-918, P-921, P-926, P-937, P-941, P-946, P-949, P-966, P-984, P-987: Done on main (merged PRs named in the sweep).
@@ -10,6 +10,6 @@ Every open founder ask and every decision from P-900 to P-988 that promises work
 
 **Founder asks in force as standing rules (no deliverable):** A399, A400, A405, A406, A513, A517, A519, A532–A569, A570, A576, A580, A581, A586–A588, A592, A594, A598, A599, A600, A603, A608. A597 was retired 8 Dec by P-966. Asks answered or done earlier (A242–A394, A396–A398, A401–A404, A407–A415, A419 decisions, A579, A582, A585, A591, A593, A596) need no row.
 
-**STATE.md lines that look stale (for the Lead to tick):** A611 is done (#6142 merged); A612 and A613 are done; A395's plan is done but its DECISIONS row for the seat split was never written (row in §7); A605's account switch and #6061 are done, only the CodeQL switch is left (row in §7).
+**STATE.md lines that look stale (for the Lead to tick):** A611 is done (#6142 merged); A612 and A613 are done; A395's plan is done but its DECISIONS row for the seat split was never written (row in §9); A605's account switch and #6061 are done, only the CodeQL switch is left (row in §9).
 
 **Older BACKLOG sections not carried row by row:** lines 29–1136 (October–November M2/M3 rows and the Full MVP PF/FO rows, about 600). They are the build rows behind the R1 and C capabilities; their outcome is measured here by those capabilities (Release 1 Works 108/110, studio 99 Works). A row there that is still wanted is re-raised as a new CR row, not inferred.
