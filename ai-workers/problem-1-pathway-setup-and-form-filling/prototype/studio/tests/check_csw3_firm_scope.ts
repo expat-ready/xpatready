@@ -921,9 +921,24 @@ async function reset(c: Ctx) {
     sql(`select case_lookup.case_other_firms_in_workspace('${W}'::uuid, '{${sql(`select string_agg(id::text, ',') from platform_firm where key in ('sample-firm', 'sample-solo')`)}}'::uuid[])`, "xr_app") === "1" && sql(`select count(*) from runtime_case where id = '${KW}'`, "xr_app") === "0");
   sql(`set session_replication_role = replica; delete from runtime_case where id = '${KW}';`);
   const before = Number(sql(`select count(*) from runtime_case where firm_id in (${sampleIds})`));
+  // CS-W4 part party (review r1 Important 1, breaker r1 M1): a person with no firm in the demo workspace (a party, its
+  // profile, a person record and a name answer, as CS-W2 cases 3b or CS-W3-r1's two-firm "left" leave them). With party
+  // walled the app role cannot see it; the reset must still delete it, on its named bypass step, and not fail (500).
+  const NF = u(709), NFS = u(710), linesBefore = Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'step' = 'demo.reset.no-firm-people'`));
+  const nfSeed = (() => { try { sql(`set session_replication_role = replica;
+    insert into party (id, workspace_id, firm_id) values ('${NF}', '${W}', null);
+    insert into party_profile (id, workspace_id, party_id, display_name, firm_id) values (gen_random_uuid(), '${W}', '${NF}', 'Sample No Firm', null);
+    insert into answer_subject (id, workspace_id, party_id, subject_kind, label, firm_id) values ('${NFS}', '${W}', '${NF}', 'child', 'Sample No Firm', null);
+    insert into client_canonical_answer (id, workspace_id, party_id, subject_id, firm_id, canonical_field_id, canonical_field_key, value_json, status, source_json)
+      select gen_random_uuid(), '${W}', '${NF}', '${NFS}', null, f.id, 'person.given_names', '"Sample"', 'DECLARED', '{"channel":"agent_view","actor":"dw7"}' from canonical_field f where f.canonical_field_key = 'person.given_names' and f.workspace_id = '${W}' order by f.version desc limit 1;`); return ""; } catch (e) { return String(e).slice(0, 300); } })();
+  const nfAnswers = sql(`select count(*) from client_canonical_answer where subject_id = '${NFS}'`);
   const r = await call("POST", "/demo/reset", { confirm: "RESET" }, "user-A");
   const left = Number(sql(`select count(*) from runtime_case where firm_id in (${sampleIds})`)), partyLeft = Number(sql(`select count(*) from party where firm_id in (${sampleIds})`));
   ok("CS-W3 DW7 pass: with the fixture case removed, the demo reset runs per Sample firm and deletes every Sample case and person", r.status < 300 && before > 0 && left === 0 && partyLeft === 0, { status: r.status, body: JSON.stringify(r.body).slice(0, 300), before, left, partyLeft });
+  const nfLeft = Number(sql(`select count(*) from party where id = '${NF}'`)) + Number(sql(`select count(*) from answer_subject where id = '${NFS}'`));
+  const linesAfter = Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'step' = 'demo.reset.no-firm-people'`));
+  ok("CS-W4 part party DW7 pass and fail (review r1 Important 1, breaker r1 M1): a person with no firm (with a name answer) in the demo workspace, which the walled app role cannot see, is deleted by the reset on its named bypass step with a trail line, and the reset does not fail",
+    nfSeed === "" && nfAnswers === "1" && r.status < 300 && nfLeft === 0 && linesAfter === linesBefore + 1, { nfSeed, nfAnswers, status: r.status, nfLeft, linesBefore, linesAfter });
   ok("CS-W3 DW7 fail: the fixture firm's person in the same workspace, and its case in another workspace, are still there",
     sql(`select count(*) from runtime_case where id = '${KX}'`) === "1" && sql(`select count(*) from party where id = '${PW}'`) === "1");
   sql(`set session_replication_role = replica; delete from party where id = '${PW}'; delete from runtime_case where id in ('${KW}', '${KX}'); delete from platform_firm where id = '${F3}';`);
