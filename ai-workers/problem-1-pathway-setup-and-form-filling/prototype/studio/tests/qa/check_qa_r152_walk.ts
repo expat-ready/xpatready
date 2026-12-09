@@ -137,7 +137,8 @@ try {
     r1.status < 300 && r1.body?.to === "client-c@sample.example" && row.includes("client-c@sample.example") && audit === "2", { s: r1.status, b: r1.body, row, audit });
   const again = await api(O, "POST", `/platform/emails/${E1}/reply`, { text: "Twice.", idempotencyKey: "qa-r152-twice" });
   const again2 = await api(O, "POST", `/platform/emails/${E1}/reply`, { text: "Twice.", idempotencyKey: "qa-r152-twice" });
-  ok("R1.52 P5d: the same reply sent twice (same key) goes once", again.status < 300 && again2.status < 300 && again2.body?.outboxId === again.body?.outboxId && again2.body?.repeated === true, { a: again.body, b: again2.body });
+  const twiceRows = sql(`select count(*) from msg_outbox where firm_id = '${A}' and idempotency_key like '%qa-r152-twice%'`);
+  ok("R1.52 P5d: the same reply sent twice (same key) goes once: one answer id, repeated, and exactly one outbox row for the key", again.status < 300 && again2.status < 300 && again2.body?.outboxId === again.body?.outboxId && again2.body?.repeated === true && twiceRows === "1", { a: again.body, b: again2.body, twiceRows });
   const blank = await api(O, "POST", `/platform/emails/${E1}/reply`, { text: "   ", idempotencyKey: `qa-r152-b-${Date.now()}` });
   ok("R1.52 P5c: a reply of spaces only is refused, named, in plain words", blank.status === 422 && typeof blank.body?.message === "string", blank.body);
   // The sample firm has no Read-only person: the Case officer's grant is made READ_ONLY for this step, then restored (as
@@ -155,12 +156,12 @@ try {
     const why = seenLead ? await pro.locator("[data-email-reply-why]").first().innerText().catch(() => "") : "";
     if (seenLead) await shot(pro, "p5e-reply-greyed");
     const roReply = await api(await tokenOf(pro), "POST", `/platform/emails/${E1}/reply`, { text: "x", idempotencyKey: `qa-r152-ro-${Date.now()}` });
-    p5eOk = [403, 404].includes(roReply.status) && typeof roReply.body?.title === "string" && (!seenLead || (greyed === "true" && why.length > 0));
+    p5eOk = roReply.status === 403 && typeof roReply.body?.title === "string" && seenLead && greyed === "true" && why === "Your role can't send emails — ask a colleague.";
     p5e = { roStaff, seenLead, greyed, why, s: roReply.status, b: roReply.body };
     await pro.context().close();
   }
   rawSql(`update platform_role_grant set role = 'CASE_OFFICER' where staff_id = '${coId}' and ended_at is null`);
-  ok("R1.52 P5e: a role without send-email (Read only / Billing) sees Reply greyed with the reason, or no lead; the API refuses (Problem Details)", p5eOk, p5e);
+  ok("R1.52 P5e: a role without send-email (Read only / Billing) sees the lead's thread with Reply greyed and the reason in words; the API refuses 403 (Problem Details)", p5eOk, p5e);
   // P6 the reply is on the record
   let sent = "";
   for (let i = 0; i < 60 && !/SENT|DELIVERED/.test(sent); i++) { await new Promise((r) => setTimeout(r, 1000)); sent = r1.body?.outboxId ? sql(`select state from msg_outbox where id = '${r1.body.outboxId}'`) : ""; }
@@ -168,9 +169,10 @@ try {
   const out = sql(`select count(*) from msg_email where direction = 'OUTBOUND' and filed_id = '${lead.id}'`);
   await p.goto(`${BASE}/front-office/leads/${lead.id}`); await p.locator("[data-email-thread-toggle]").filter({ hasText: "My documents" }).first().click({ timeout: 20_000 });
   await p.waitForTimeout(600);
-  const onPage = (await p.locator("[data-email-section]").innerText()).includes("Thank you, received. Merci");
+  const section = await p.locator("[data-email-section]").innerText();
+  const onPage = section.includes("Thank you, received. Merci") && section.includes("Thank you, received (API).");
   await shot(p, "p6-reply-on-record");
-  ok("R1.52 P6: the reply is sent and stored as an outbound email filed on the lead, and the lead's thread shows it (\"files replies on the record\")", /SENT|DELIVERED/.test(sent) && out !== "" && Number(out) >= 1 && onPage, { out, sent, onPage });
+  ok("R1.52 P6: the reply is sent and stored as an outbound email filed on the lead, and the lead's thread shows both the screen's and the API's reply (\"files replies on the record\")", /SENT|DELIVERED/.test(sent) && Number(out) >= 2 && onPage, { out, sent, onPage });
 
   // P7 no SMS
   const enumVals = rawSql(`select string_agg(enumlabel, ',') from pg_enum e join pg_type t on t.oid = e.enumtypid where t.typname = 'MsgChannel'`).trim();
@@ -200,10 +202,11 @@ try {
   await shot(p, "p13-unfiled");
   const unfiled = sql(`select coalesce(filed_id::text, '-') || '|' || (select state from msg_unmatched where email_id = '${E2}' order by created_at desc limit 1) from msg_email where id = '${E2}'`);
   const refiled = sql(`select count(*) from audit_event where firm_id = '${A}' and action = 'mail.refiled'`);
+  const e2Actions = sql(`select string_agg(detail->>'action', ',' order by at) from audit_event where firm_id = '${A}' and action = 'mail.refiled' and entity_key = '${E2}'`);
   await p.goto(`${BASE}/platform/unmatched`); await p.locator("[data-unmatched-row]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
   const inUnmatched = (await p.locator("main").innerText()).includes("For Client D again");
-  ok("R1.52 P13: a person Moves the prospect's email to the lead, then Un-files it; it is back in Unmatched; one mail.refiled line each (with Link's)",
-    movedTo === `fo-lead:${lead.id}` && unfiled.startsWith("-|OPEN") && Number(refiled) >= 3 && inUnmatched, { movedTo, unfiled, refiled, inUnmatched });
+  ok("R1.52 P13: a person Moves the prospect's email to the lead, then Un-files it; it is back in Unmatched; one mail.refiled line each: this email's are exactly move, unfile; the firm's are 3 with Link's",
+    movedTo === `fo-lead:${lead.id}` && unfiled.startsWith("-|OPEN") && refiled === "3" && e2Actions === "move,unfile" && inUnmatched, { movedTo, unfiled, refiled, e2Actions, inUnmatched });
 
   // P9 wrong role by URL
   const po = await page(officerEmail!);
