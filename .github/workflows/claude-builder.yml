@@ -1,7 +1,13 @@
 # Claude builder (LAB-AUT-6, decision record ADR-1, founder P-980/P-981, 9 Dec): builders run here, in GitHub Actions,
 # through anthropics/claude-code-action, instead of desktop lanes, so the lab needs no desktop session and no typed turn.
 # Each run types `/next <area>` (skill .claude/skills/next): one ready row, a branch from origin/main, a draft PR.
-# Starts: every 30 min for all four areas (schedule, main's copy only), or one area by hand (workflow_dispatch).
+# Starts (Lead 82, 9 Dec, PR #6140): by hand for one area (workflow_dispatch), and every 2 h for runtime only (schedule,
+# main's copy) until the first good run is proved (a builder PR with green ci and a reviewer Approve); then the schedule
+# widens to the four areas at 2 h. Every 30 min x 4 areas waits until a run's cost is measured.
+# PRs: the lane rule is unchanged (WAY-OF-WORKING step 5): the builder pushes its claude/** branch with
+# product/qa/reviews/<branch>.pr-body.md and the qa PR opener App opens the PR (a draft for app code); it never runs
+# gh pr create or gh pr ready itself (denied below). Database: cloud-setup.sh installs PostgreSQL and the schema, as
+# safety.yml and pr-suites do.
 # One run per area at a time (concurrency; a queued run waits, nothing is cancelled, P-371).
 # Auth: CLAUDE_CODE_OAUTH_TOKEN (the founder's `claude setup-token`; his subscription, not API dollars). GitHub: the
 # action exchanges the job's OIDC token for the Claude GitHub App's token (id-token: write), so the builder's pushes and
@@ -16,7 +22,7 @@
 name: claude-builder
 on:
   schedule:
-    - cron: "11,41 * * * *"
+    - cron: "11 */2 * * *"   # runtime only until the first good run (Lead 82)
   workflow_dispatch:
     inputs:
       area:
@@ -32,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        area: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.area) || '["screens","forms","runtime","evidence"]') }}
+        area: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.area) || '["runtime"]') }}
     concurrency:
       group: claude-builder-${{ matrix.area }}
       cancel-in-progress: false
@@ -48,14 +54,20 @@ jobs:
         with: { node-version-file: .nvmrc }
       - name: Push guard on (P-87; session-start.sh does this on the Mac)
         run: git config core.hooksPath .githooks
+      - name: set up like a cloud session (cloud-setup.sh; packages, PostgreSQL, the schema), as safety.yml does
+        timeout-minutes: 15
+        run: bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/cloud-setup.sh
       - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         env:
           XR_BUILDER_RUNNER: "1"   # with GITHUB_ACTIONS: the Mac-only hooks exit 0 (CI's own runs of their tests keep them on)
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          prompt: /next ${{ matrix.area }}
+          prompt: |
+            /next ${{ matrix.area }}
+            Open no pull request yourself: push the claude/** branch with its product/qa/reviews/<branch>.pr-body.md (Title: line in its header); the qa PR opener App opens it.
           claude_args: >-
             --max-turns 120
+            --disallowedTools "Bash(gh pr create*),Bash(gh pr ready*),Bash(gh pr merge*)"
             --allowedTools "Read,Edit,Write,Glob,Grep,Agent,
             Bash(git status*),Bash(git diff*),Bash(git log*),Bash(git show*),Bash(git fetch*),Bash(git checkout*),
             Bash(git switch*),Bash(git add*),Bash(git commit*),Bash(git push -u origin*),Bash(git push origin claude/*),
@@ -65,4 +77,4 @@ jobs:
             Bash(python3 -I ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/*),
             Bash(node ai-workers/problem-1-pathway-setup-and-form-filling/*),
             Bash(zsh ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/*),
-            Bash(gh pr create*),Bash(gh pr edit*),Bash(gh pr view*),Bash(gh pr comment*),Bash(gh pr ready*),Bash(gh pr list*)"
+            Bash(gh pr edit*),Bash(gh pr view*),Bash(gh pr comment*),Bash(gh pr list*)"
