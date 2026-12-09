@@ -173,3 +173,104 @@ A real screen reader. An intended user's unaided walk (D17 and D20 stay with the
 Finding 8 is open, and its fix is clear (a few lines plus one check step), so the verdict is Changes, not Block. Everything else holds, including the merge with R1.52-F3.
 
 Fresh reviewer: Changes 07c4e15948591b67c40d0cd653b98d57ccf52533
+
+## Round 4 (fresh reviewer, whole head 1f901ef)
+
+Head: 1f901efedf8d9a86afe64df80108d0197efbf064. I reviewed the whole change, `git diff origin/main...1f901ef`, as a new reviewer context under REVIEW.md §6 (Lead 86, 9 Dec). I had no earlier round on this PR. I read earlier rounds only to confirm their findings are still fixed.
+* Code read: `thread-panel.tsx`, `contract.ts`, `tests/check_pf19ms_reply_browser.ts` and the module row.
+* Context read: the server's `reply.ts` and `Messages.dispatch` (neither changed), concept BR-8 and BR-9, and Lead 42 on #5482 (Reply only, no Forward).
+
+Ran with AI off and US$0. Each copy was stopped afterwards.
+* `check_pf19ms_reply_browser.ts` on `rvf4` :4444, three runs:
+  * Run 1: **22/23, exit 1**.
+  * Runs 2 and 3: **23/23, exit 0**.
+* `check_r152f3_refile_browser.ts` on `rvf4b` :4445: **19/19, exit 0**.
+* My own probe on `rvf4c` :4446 (scratch, not committed: `/tmp/claude-0/s/251997037847/scratchpad/rv4/probe.mts`).
+
+This is not a risky PR. It does not touch money, the permissions model, the schema, a migration or CI, and the server still decides who may send.
+
+**Summary: 2 Important, 0 Nit, 0 Pre-existing.**
+
+### The merge with R1.52-F3 (Move/Un-file)
+Both sides are kept, and the merge breaks neither:
+* Each message still carries F3's `actions?.(m)`.
+* The `heading` ref, `useRefile` and `refile.overlays` are kept.
+* `ReplyBox` sits inside the disclosure's `aria-controls` target.
+* The Thread key is still `messages[0].id`.
+* F3's check passes 19/19 on this head.
+
+### Earlier findings: still fixed on this head
+Findings 1–7 and breaker M1 and m3–m6 still hold. Evidence: the check's steps for each pass on runs 2 and 3, and the code is unchanged since round 3 except at `:42-44`, `:62` and `:66-72`.
+
+**Finding 8** (an edit after a lost answer reported as sent) is fixed for the case it named. The check step "break 8" passes. My probe below shows a neighbouring path that the fix gets wrong: see finding 9.
+
+### New findings
+
+**9. Important: after a Send that never reached the server, an edit and then a lost answer, the reply is said not to have gone. "Send again" then sends it to the client a second time.**
+* Bug class: stale idempotent payload (wrong claim about what was sent). This is the root cause of finding 8, not fully fixed.
+* `thread-panel.tsx:62` sets `sentText` only when the key is first pinned. The key stays pinned after any failed Send (`:84-85`), including one that wrote nothing.
+* So `sentText` holds the words of the first *attempt*, not the words of the attempt the server *wrote*. `:69` then compares the box's words against the wrong text.
+
+Probe on :4446, Owner, a lead's firm-mailbox thread:
+1. Write "Version A." and Send while offline (route aborted). The page shows "Could not send. Please try again." There are 0 outbox rows.
+2. Edit the text to "Version B." and Send. The server writes the row, but the answer is lost (503). There is 1 row, holding B.
+3. Send again without any edit. The answer is `repeated`, and since "Version B." !== "Version A.", the page says **"Your first Send had already gone, as first written. The changes after it were not sent. Send again to send this version as a new reply."** The box keeps "Version B.". There is still 1 row.
+4. Do what the page says and press Send. The page shows "Reply on its way …". There are now **2 rows, both "Version B."**: the client gets the same reply twice.
+
+Posts seen: `K|Version A.`, `K|Version B.`, `K|Version B.`, `K2|Version B.`.
+
+Fix:
+* (a) A refusal that the server answered (`StaffApiError` with status < 500: 403, 404, 409 or 422, all thrown before or inside a rolled-back transaction in `reply.ts`) wrote nothing. In that case, clear `key`, `target` and `sentText` in the `catch`, so the next Send pins afresh with its own words.
+* (b) After an unknown outcome (a network error, or 5xx), the page cannot know which words went. Choose one:
+  * make the box read-only until a retry is answered (one line: "Send again to finish sending this reply; you can change it once it has gone"), or
+  * keep every text posted under the key, and when they differ, say that an earlier version went without claiming which one.
+* Add a check step for this probe's flow (offline, edit, lost answer, retry, then the page's own advice). The step asserts one row and no "not sent" claim, and it fails on this head.
+
+**10. Important: the Done-when check is flaky. Its main pass step races the send worker.**
+* Bug class: test races a background job.
+* `tests/check_pf19ms_reply_browser.ts:166` requires the exact "Reply on its way … It joins this thread once the mailbox has sent it." wording.
+* That Send is the retry after a lost answer (`:145-150`). The first post already wrote the row and queued its job (`Messages.dispatch`, `messages.ts:235-242`). If the worker sends it before the retry, the repeat answers `state: SENT`, and the page then (correctly) says "Reply sent from ••••@firm.example to client-r@sample.example."
+
+My run 1 failed exactly so: `{"doneText":"Reply sent from ••••@firm.example to client-r@sample.example.", …}`, 22/23. Runs 2 and 3 passed. The page behaves correctly here, but a check that passes on a re-run hides real breaks, so the PR's "23/23" is not reliable proof.
+
+Fix: in that step, accept either the queued or the sent wording, since both are true for a repeat. Alternatively, assert the queued wording on a first Send with no lost answer, and keep the lost-answer retry as its own step that accepts either.
+
+### Journey test (reviewer, whole head; `.claude/skills/journey-test`, reviewer role)
+Journeys:
+* Owner, keyboard only: open the lead's thread, Reply, check the From line, a blank Send refused, Escape keeps the draft, Send, the reply joins the thread.
+* Lost answer, then retry: the same text, then edited text.
+* Offline, then edit, then lost answer, then retry (finding 9).
+* Re-read before the retry (M1).
+* Read-only person: Reply greyed with the reason.
+* A colleague's own mailbox: Reply greyed, while its owner may reply.
+* 1440 and 1024 px.
+
+The check covers these, plus my probe. axe is clean at 1440 and 1024, with no sideways scroll at 1024.
+
+| Criterion | Score | Why |
+|---|---|---|
+| Task completed | 1 | R2 passes: the reply is sent and joins the lead's thread |
+| Next step obvious | 1 | Reply under the thread; From shown before Send |
+| Plain words | 1 | — |
+| Feedback and state | 1 | Words per outbox state; the status line is kept mounted |
+| Correct data | ½ | One row per reply, except finding 9's path, which sends the same reply twice |
+| Error recovery | 1 | The draft is kept on Escape, on errors and on "Not sent"; focus returns to the box |
+| Accessibility and screen sizes | 1 | Greyed look plus `aria-disabled` with a reason; keyboard path; 1024/1440 |
+| Speed | 1 | No wait over 1 s |
+| Visual quality | 1 | — |
+| Trust and sources | ½ | In finding 9's path the page says a reply did not go when it did |
+
+**Journey score: 9/10, no 0: pass.**
+
+### Questions (left-out work, P-582)
+Nothing new. Cc removal (AG-10-9) and Forward (Lead 42, answer 3) are still left out. The PR body asks the tech lead about them.
+
+### Could not check
+* A real screen reader.
+* An unaided walk by an intended user (D17 and D20 stay with the founder).
+* `JOURNEY_STRICT=1`, because the check does not use `acceptance/lib/browser.ts`.
+
+### Verdict
+Two Important findings are open (9 and 10). Each has a clear fix of a few lines plus one check change, so the verdict is Changes, not Block. The merge with R1.52-F3 and findings 1–8 hold.
+
+Fresh reviewer: Changes 1f901efedf8d9a86afe64df80108d0197efbf064

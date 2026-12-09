@@ -86,6 +86,7 @@ export const WORDS = {
   replyHint: "Goes to the client on this email, with every other outside address on it on copy.",
   replyEmpty: "Write something to send.",
   replyEditNotSent: "Your first Send had already gone, as first written. The changes after it were not sent. Send again to send this version as a new reply.",
+  replyUnsure: "Your last Send may already have gone, so the words stay as they are until it is answered. Send again to check; it goes once.",
   replyTooLong: "This reply is longer than 100,000 characters. Shorten it, then send.",
   colleagueMailbox: "This email came to a colleague's own mailbox.",
   cannotSend: "Your role can't send emails — ask a colleague.",

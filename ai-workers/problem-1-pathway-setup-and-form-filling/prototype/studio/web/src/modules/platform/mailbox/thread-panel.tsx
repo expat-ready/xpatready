@@ -34,6 +34,9 @@ const replyBlocked = (t: EmailThread, maySend: boolean): string | null =>
 function ReplyBox({ t, queryKey, maySend }: { t: EmailThread; queryKey: unknown[]; maySend: boolean }) {
   const qc = useQueryClient();
   const [writing, setWriting] = React.useState(false), [text, setText] = React.useState(""), [busy, setBusy] = React.useState(false);
+  // unsure: the last Send's outcome is not known (no answer, or a server error): the server may hold these words under
+  // this key, so the words are locked until a retry is answered; a retry then sends them at most once (fresh review 9).
+  const [unsure, setUnsure] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null), [done, setDone] = React.useState<{ tone: "ok" | "warn"; text: string } | null>(null);
   // One key and one email per reply, fixed at its first Send and kept until the server has answered it (break M1): a
   // retry after a lost answer, or after the thread re-reads with a newer message, posts the same email with the same key,
@@ -63,7 +66,7 @@ function ReplyBox({ t, queryKey, maySend }: { t: EmailThread; queryKey: unknown[
     setBusy(true); setError(null);
     try {
       const a = ReplyAnswer.parse(await staffApi(`/platform/emails/${encodeURIComponent(target.current)}/reply`, { method: "POST", json: { text, idempotencyKey: key.current } }));
-      key.current = ""; target.current = "";
+      key.current = ""; target.current = ""; setUnsure(false);
       // A repeat of a reply edited since its first Send: the first words went (or are going), the edit did not. Said so,
       // and the edited words stay in the open box; a new Send sends them as a new reply.
       if (a.repeated && text !== sentText.current) {
@@ -82,6 +85,10 @@ function ReplyBox({ t, queryKey, maySend }: { t: EmailThread; queryKey: unknown[
       backToReply.current = true; setWriting(false); if (gone) setText("");
       await qc.invalidateQueries({ queryKey });
     } catch (err) {
+      // A refusal (4xx) wrote nothing: the next Send is a new reply, with whatever words it then has. Anything else may
+      // have been written: same key, same email, same words on the retry.
+      const refused = err instanceof StaffApiError && err.status >= 400 && err.status < 500;
+      if (refused) { key.current = ""; target.current = ""; setUnsure(false); } else setUnsure(true);
       setError(err instanceof StaffApiError ? err.message : "Could not send. Please try again.");
       requestAnimationFrame(() => box.current?.focus());   // focus back in the box, not on the page (break m3)
     } finally { setBusy(false); }
@@ -93,8 +100,8 @@ function ReplyBox({ t, queryKey, maySend }: { t: EmailThread; queryKey: unknown[
       {writing ? (
         <form onSubmit={(e) => void send(e)} className="flex flex-col gap-2" aria-label={`${WORDS.reply}: ${t.subject ?? "(no subject)"}`} data-email-reply-form>
           <p className="text-xs text-text-muted" data-email-reply-from>{WORDS.replyFrom(t.via)}</p>
-          <Field label={WORDS.replyLabel} hint={error ? undefined : WORDS.replyHint} error={error}>
-            <Textarea ref={box} value={text} rows={5} onChange={(e) => { setText(e.target.value); if (error) setError(null); }}
+          <Field label={WORDS.replyLabel} hint={error ? undefined : unsure ? WORDS.replyUnsure : WORDS.replyHint} error={error ? (unsure ? `${error} ${WORDS.replyUnsure}` : error) : null}>
+            <Textarea ref={box} value={text} rows={5} readOnly={unsure} data-email-reply-locked={unsure ? "" : undefined} onChange={(e) => { setText(e.target.value); if (error) setError(null); }}
               onKeyDown={(e) => { if (e.key === "Escape" && !busy) { e.preventDefault(); stop(); } }} data-email-reply-text />
           </Field>
           <div className="flex flex-wrap gap-2">

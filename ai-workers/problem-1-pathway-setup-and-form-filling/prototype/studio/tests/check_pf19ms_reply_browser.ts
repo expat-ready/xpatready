@@ -162,8 +162,9 @@ try {
   const audit = sql(`select count(*) || '|' || max(entity_key) || '|' || max(actor) || '|' || max(detail->>'replyTo') || '|' || max(detail->>'mailboxId') from audit_event where firm_id = '${A}' and action = 'mail.sent'`);
   const auditText = sql(`select summary || ' ' || detail::text from audit_event where firm_id = '${A}' and action = 'mail.sent' limit 1`);
   await shot(p, "r1-reply-sent-1440");
-  ok("PF-19ms R1/BR-8 pass: Send → the page says it is on its way from ••••@firm.example to the lead (role status), focus back on Reply, the form closed",
-    sendNext && doneText === "Reply on its way from ••••@firm.example to client-r@sample.example. It joins this thread once the mailbox has sent it." && (await done.getAttribute("role")) === "status"
+  ok("PF-19ms R1/BR-8 pass: Send → the page says it is on its way (or sent) from ••••@firm.example to the lead (role status), focus back on Reply, the form closed",
+    // Fresh review 10: this Send is the retry of a written row, so the worker may already have sent it: either wording is right.
+    sendNext && ["Reply on its way from ••••@firm.example to client-r@sample.example. It joins this thread once the mailbox has sent it.", "Reply sent from ••••@firm.example to client-r@sample.example."].includes(doneText) && (await done.getAttribute("role")) === "status"
     && await focused(p, "[data-email-reply]") && (await p.locator("[data-email-reply-form]").count()) === 0, { sendNext, doneText, role: await done.getAttribute("role"), focusOnReply: await focused(p, "[data-email-reply]") });
   ok("PF-19ms R1 underneath: one outbox row, EMAIL To the lead, TRANSACTIONAL; one mail.sent audit line naming that row, the Owner, the email replied to and the firm mailbox",
     !!OB && row === "EMAIL|client-r@sample.example|TRANSACTIONAL" && audit.startsWith(`1|${OB}|staff:`) && audit.endsWith(`|${E1}|${MB}`), { row, audit });
@@ -204,11 +205,14 @@ try {
     await tB.locator("[data-email-thread-toggle]").click();
     await tB.locator("[data-email-reply]").click(); await tB.locator("[data-email-reply-text]").fill("Reply in the other thread.");
     await tA.locator("[data-email-reply]").click(); await tA.locator("[data-email-reply-text]").fill("Reply in the first thread.");
-    const mPosts: string[] = [];
+    const mPosts: string[] = [], bPosts: string[] = [];
     await p.route("**/api/platform/emails/*/reply", async (r) => {
       const at = `${new URL(r.request().url()).pathname}|${(r.request().postDataJSON() as { idempotencyKey: string }).idempotencyKey}`;
-      if (at.includes(`/emails/${EM1}/`)) mPosts.push(at);
+      if (at.includes(`/emails/${EM1}/`)) mPosts.push(at); else if (at.includes(`/emails/${EM2}/`)) bPosts.push(at);
+      // thread A's first Send: written, then the answer is lost (a 503: the outcome is not known to the page)
       if (mPosts.length === 1 && at.includes(`/emails/${EM1}/`)) { await r.fetch(); await r.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Try again", detail: "The answer was lost. Try again." }) }); }
+      // thread B's first Send: refused before anything is written (a 409 that never reaches the server)
+      else if (bPosts.length === 1 && at.includes(`/emails/${EM2}/`)) await r.fulfill({ status: 409, contentType: "application/problem+json", body: JSON.stringify({ title: "Mailbox not connected", detail: "Refused for this check.", code: "MAILBOX_NOT_CONNECTED" }) });
       else await r.continue();
     });
     // From now on the list shows a newer message in the first thread (a real email's id: answering it would be a new key).
@@ -217,26 +221,32 @@ try {
       for (const th of j.threads) if (th.subject === "M1 first thread") { th.messages.push({ ...th.messages.at(-1)!, id: EM2, text: "A newer message." }); th.count++; }
       await r.fulfill({ response: res, json: j });
     });
+    const boxA = tA.locator("[data-email-reply-text]"), boxB = tB.locator("[data-email-reply-text]");
     await tA.locator("[data-email-reply-send]").click();
     await tA.getByText("The answer was lost. Try again.").waitFor({ timeout: 20_000 });
+    // Fresh review 9: the outcome is unknown, so the words are locked until a retry is answered (an edit could otherwise
+    // be called unsent while it went, or go twice).
+    const lockedA = { readOnly: await boxA.evaluate((el) => (el as HTMLTextAreaElement).readOnly), says: (await tA.locator("[data-email-reply-form]").innerText()).includes("Your last Send may already have gone") };
+    await boxA.press("End"); await p.keyboard.type(" EDIT");
+    const unchangedA = (await boxA.inputValue()) === "Reply in the first thread.";
+    ok("PF-19ms break 9: after a Send whose outcome is unknown, the reply's words are locked and the page says why; typing changes nothing", lockedA.readOnly && lockedA.says && unchangedA, { ...lockedA, unchangedA });
+    // A refusal wrote nothing: the box stays editable, and the edited words go as one new reply (a new key).
+    await tB.locator("[data-email-reply-send]").click();
+    await tB.getByText("Refused for this check.").waitFor({ timeout: 20_000 });
+    const editableB = !(await boxB.evaluate((el) => (el as HTMLTextAreaElement).readOnly));
+    await boxB.fill("Reply in the other thread, corrected.");
     await tB.locator("[data-email-reply-send]").click();   // its answer reads the list again
+    await tB.locator("[data-email-reply-done]").waitFor({ timeout: 20_000 });
+    ok("PF-19ms break 9: after a refusal the words stay editable; the edited reply then goes once, under a new key",
+      editableB && bPosts.length === 2 && bPosts[0] !== bPosts[1] && sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%:${EM2}:%'`) === "1", { editableB, bPosts });
     await tA.getByText("A newer message.").waitFor({ timeout: 20_000 });
-    // Fresh review, finding 8: the words are edited before the retry; the server answers the first row (sent as first
-    // written), so the page must say the edit did not go and keep it, never "on its way".
-    const EDITED = "Reply in the first thread, corrected.";
-    await tA.locator("[data-email-reply-text]").fill(EDITED);
     await tA.locator("[data-email-reply-send]").click();
     await tA.locator("[data-email-reply-done]").waitFor({ timeout: 20_000 });
-    const f8 = { done: await tA.locator("[data-email-reply-done]").innerText(), tone: await tA.locator("[data-email-reply-done]").getAttribute("data-email-reply-done"),
-      kept: await tA.locator("[data-email-reply-text]").inputValue().catch(() => "(form closed)") };
-    const storedText = sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%:${EM1}:%'`);
-    ok("PF-19ms break 8: a reply edited after a lost answer is not called sent: the page says the first words went and the edit did not, and keeps the edit in the open box; one row",
-      f8.tone === "warn" && f8.done === "Your first Send had already gone, as first written. The changes after it were not sent. Send again to send this version as a new reply."
-      && f8.kept === EDITED && storedText === "1", { ...f8, storedText });
-    await p.unroute("**/api/platform/emails/*/reply"); await p.unroute("**/api/platform/emails?kind=*");
+    const doneA = await tA.locator("[data-email-reply-done]").innerText();
+    await p.unrouteAll({ behavior: "wait" });   // a re-read still being answered finishes first (else "Route is already handled")
     const rowsForEM1 = sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%:${EM1}:%'`), rowsForEM2 = sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%:${EM2}:%'`);
-    ok("PF-19ms break M1 pass: after a lost answer and a re-read that shows a newer message, the retry answers the same email with the same key; one row for that reply, none for the newer message",
-      mPosts.length === 2 && mPosts[0] === mPosts[1] && rowsForEM1 === "1" && rowsForEM2 === "1", { mPosts, rowsForEM1, rowsForEM2 });
+    ok("PF-19ms break M1 pass: after a lost answer and a re-read that shows a newer message, the retry answers the same email with the same key and the same words; one row for that reply, and it is said to be on its way or sent",
+      mPosts.length === 2 && mPosts[0] === mPosts[1] && rowsForEM1 === "1" && rowsForEM2 === "1" && /^Reply (on its way|sent) from ••••@firm\.example to client-m@sample\.example/.test(doneA), { mPosts, rowsForEM1, rowsForEM2, doneA });
   }
 
   // ----------------------------------------------------------------------------- BR-9 fail: a role that cannot send

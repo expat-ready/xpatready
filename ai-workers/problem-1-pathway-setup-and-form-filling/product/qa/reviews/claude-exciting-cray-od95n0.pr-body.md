@@ -33,8 +33,8 @@ One S PR, screens only. Use the reply route as it is. Do not touch the mail port
 
 ## Checks and results (this copy, exit codes)
 - **On the merged head (main with R1.52-F1 #6106 and R1.52-F3 in; Lead 86's go to resolve thread-panel.tsx keeping both sides):**
-  - `check_pf19ms_reply_browser.ts`: **23/23, exit 0** after the round-3 fix (22/22 at 07c4e15). R2 passes: the reply is SENT and filed OUTBOUND in the same thread on the same lead.
-  - `check_r152f3_refile_browser.ts`: 19/19, exit 0.
+  - `check_pf19ms_reply_browser.ts`: **24/24, exit 0, three runs in a row** after the round-4 fixes (22/22 at 07c4e15; 23/23 at 1f901ef, though the round-4 reviewer saw 22/23 once there, which was finding 10). R2 passes: the reply is SENT and filed OUTBOUND in the same thread on the same lead.
+  - `check_r152f3_refile_browser.ts`: 19/19, exit 0, also after the round-4 fixes.
   - `check_pf19ms_browser.ts`: 45/45, exit 0.
   - The Reply check's own port moved to 4442, in the screens range.
 - Earlier, before F1 merged:
@@ -83,6 +83,14 @@ US$0: no model call, live AI off. Context: about 40% of this lane's window.
 - Round 3 (fresh Opus reviewer, whole head 07c4e15; Lead 86's go): Changes, 1 Important, 0 Nit; journey score 9.5/10. The merge with R1.52-F3 was found correct, and every earlier finding stays fixed.
   - Finding 8: a reply edited after a lost answer was called "on its way", but the client got the first words (the server answers a repeat with its first row). Fixed: the page remembers the words of the first Send. A repeat of edited words now says "Your first Send had already gone, as first written. The changes after it were not sent. …", keeps the edit in the open box, and writes no second row.
   - Check step "break 8": 23/23 with the fix; 22/23 on the old page, with that step failing.
+
+- Round 4 (fresh Opus reviewer, whole head 1f901ef): Changes, 2 Important; journey score 9/10. The merge and findings 1 to 8 still hold.
+  - Finding 9: a failed Send that never reached the server kept the reply's key, so an edit and resend could go twice. Fixed at the root:
+    - A refusal (4xx) wrote nothing, so the box stays editable and the next Send is a new reply with a new key.
+    - Any other failure (no answer, 5xx) leaves the outcome unknown, so the words are locked, with a sentence saying why, until a retry is answered. A retry therefore sends the same words at most once.
+    - Two check steps cover this, and both fail on the old page (21/24).
+  - Finding 10: the main pass step accepted only "on its way", but that Send retries a written row, so the worker may already have sent it. It now accepts "on its way" or "sent".
+  - The test's route teardown now waits for an in-flight re-read, which fixed one crash ("Route is already handled").
 
 ## Questions
 - Question for the tech lead (from the reviewer): the server accepts `removeCc` (AG-10-9 lets staff remove any Cc), but no screen offers it yet. BR-8 does not ask for it. My recommendation is a follow-up row with Forward.
