@@ -37,6 +37,11 @@ export const CASE_TABLES: { readonly cases: readonly TableSpec[]; readonly forms
     ["parties", "People and organisations on cases", "Party"], ["party-profiles", "Their profiles", "PartyProfile"],
     ["party-relationships", "Family and other relationships", "PartyRelationship"], ["case-participants", "Who is on each case", "CaseParticipant"],
     ["case-at-risk", "At-risk marks (a government deadline passed)", "CaseAtRisk"],
+    // CS-98a (R1.98, A601): the LMIA file's tables (case-corporate.prisma), each read by its own firm_id.
+    ["lmia-work-locations", "Employers' work locations", "CorpEmployerLocation"], ["lmia-jobs", "LMIA jobs (one per case)", "CorpJob"],
+    ["lmia-positions", "LMIA positions and their workers", "CorpPosition"], ["lmia-recruitment-channels", "Recruitment channels", "CorpRecruitmentChannel"],
+    ["lmia-candidates", "Candidate log", "CorpCandidate"], ["lmia-officer-contacts", "Officer contacts", "CorpOfficerContact"],
+    ["lmia-case-links", "Links between LMIA and other cases", "CorpCaseLink"],
   ],
   forms: [
     ["answer-subjects", "Each person answered for", "AnswerSubject"], ["answers", "Answers (with their history)", "ClientCanonicalAnswer"],
@@ -75,7 +80,7 @@ export const CASE_LEFT_OUT: Readonly<Record<string, string>> = Object.freeze({
   DemoMessage: "the stand-in inbox copy of each link and code email: its body holds the link's live token and the one-time code (secrets; review I1); each link is in client-links.csv",
 });
 /** The schema area files whose firm tables, and case-linked tables, the case side owns for this download. */
-export const CASE_AREA_FILES = Object.freeze(["cases", "answers", "evidence", "filings", "submission", "case-notes", "case-at-risk", "case-search", "review", "links"]);
+export const CASE_AREA_FILES = Object.freeze(["cases", "answers", "evidence", "filings", "submission", "case-notes", "case-at-risk", "case-search", "review", "links", "case-corporate"]);
 
 /** A transaction whose `findMany` on each table reads `where: { case: { firmId } }` in place of tableSection's
  *  `where: { firmId }` (the same firm, through the row's case; the rest of tableSection's work unchanged). */
