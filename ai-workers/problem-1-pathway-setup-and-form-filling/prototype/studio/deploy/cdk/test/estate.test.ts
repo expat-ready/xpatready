@@ -167,13 +167,15 @@ test("PF-8a the CI job runs on pull requests that change deploy/cdk and on every
   const raw = readFileSync(join(HERE, "..", "..", "..", "..", "..", "..", "..", ".github", "workflows", "deploy-synth.yml"), "utf8");
   const wf = raw.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n"); // the header comment names merge_group in words
   const paths = [...wf.matchAll(/^ {6}- "([^"]+)"$/gm)].map((m) => m[1]);
-  assert.deepEqual(paths, ["ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/cdk/**", "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/compose.test.yml", ".github/workflows/deploy-synth.yml"]);
+  assert.deepEqual(paths, ["ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/cdk/**", "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/compose.test.yml", ".github/workflows/deploy-synth.yml",
+    // DEPLOY-ENV-PRECHECK: the deploy's settings check and its workflow are tested here (test/deploy-settings-check.test.ts)
+    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/deploy-settings-check.mjs", ".github/workflows/deploy.yml"]);
   // the only triggers are pull_request and push (break 6: pull_request_target, workflow_dispatch, workflow_run, merge_group, schedule)
   const on = /^on:\n((?: {2}.*\n)+)/m.exec(wf)?.[1] ?? "";
   assert.deepEqual([...on.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]), ["pull_request", "push"]);
   assert.doesNotMatch(wf, /merge_group|pull_request_target|workflow_run|workflow_dispatch|schedule:/);
   // QA-645: the push trigger is main only, with no path filter (every head of main has its own run, P-339), and it is
-  // the last trigger, so the three paths above belong to pull_request
+  // the last trigger, so the paths above belong to pull_request
   assert.match(on, /\n {2}push:\n {4}branches: \[main\]\n$/);
   assert.equal(wf.match(/push:/g)?.length, 1);
   assert.doesNotMatch(wf, /branches-ignore|tags:/);

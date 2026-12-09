@@ -20,6 +20,8 @@ on:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/cdk/**"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/compose.test.yml"
       - ".github/workflows/deploy-synth.yml"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/deploy-settings-check.mjs"
+      - ".github/workflows/deploy.yml"
   push:
     branches: [main]
 permissions:
