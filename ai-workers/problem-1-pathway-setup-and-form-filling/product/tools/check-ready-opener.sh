@@ -141,30 +141,53 @@ PY
 )
 ok "a stray quote in a comment drops no blocked path; the inline form is read; an unreadable list line fails closed" "$( [ "${pq%% *}" = 1 ] && echo 1)" "$pq"
 
-# Caller evidence (review of dd2b6a20, finding 1): every product/tools file that a workflow, .mergify.yml or a settings
-# hook or .githooks names (comments dropped), and every callee of those or of a blocked script, is blocked by
-# approvals.yml, unless it is a test (check-*, test-*) or a watcher.
-ce=$(python3 -I - "$TOOLS" <<'PY'
+# Caller evidence (review of dd2b6a20 finding 1; of 958a5f16 findings 1-3): every product/tools file that a
+# workflow, .mergify.yml, a settings hook or .githooks names (comments dropped), and every callee of those or of a
+# blocked script followed to the end, is blocked by approvals.yml. The exemption is by role, not by name: only a test
+# that a .github workflow names directly (check-*, test-*) stays on the reviewed path, and it is not followed; a file
+# reached as a callee is required whatever its name (sle-watch.py runs in the Stop hook through question-gate.py,
+# check-glossary.py fails ci through check-docs.sh). TEXT_ONLY lists names that appear in a blocked file only as text.
+cat > "$T/callers.py" <<'PY'
 import glob, os, re, sys, fnmatch
-T = sys.argv[1]; R = os.path.normpath(T + "/../../../..")
+T, Y = sys.argv[1], sys.argv[2]; R = os.path.normpath(T + "/../../../..")
 P = "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/"
+TEXT_ONLY = {  # mentioned, never run or imported, by the blocked file named; one line of reason each
+    "lead-watch.sh": "lead-check-guard.sh and app-view.js name it in messages and comments only",
+    "lane-start-watch.py": "lead-check-guard.sh and app-view.js name it in messages and comments only",
+    "check-select-suites.sh": "ci-and-lists.mjs names it inside test strings only",
+    "gh_graphql.py": "sle-watch.py loads it only in fetch(), which lead-watch.sh runs; question-gate.py uses ts, QUESTION, ANSWER",
+}
 tools = {f for f in os.listdir(T) if os.path.isfile(os.path.join(T, f))}
-def text(f): return "\n".join(re.sub(r"(^|\s)#.*", "", l) for l in open(f, encoding="utf-8", errors="ignore"))
-cfg = glob.glob(R + "/.github/workflows/*.yml") + [R + "/.mergify.yml", R + "/.claude/settings.json"] + glob.glob(R + "/.githooks/*")
-named = {t for f in cfg if os.path.exists(f) for t in tools if re.search(r"(?<![\w.-])" + re.escape(t) + r"(?![\w-])", text(f))}
-y = open(R + "/.claude/approvals.yml").read(); gl = []
+NAME = re.compile(r"(?<![\w.-])(" + "|".join(sorted(map(re.escape, tools), key=len, reverse=True)) + r")(?![\w-])")
+def text(f):  # comments and docstrings dropped: a "Test: check-x.sh" note there is text, not a call
+    s = open(f, encoding="utf-8", errors="ignore").read()
+    if f.endswith(".py"): s = re.sub(r'(?s)("""|\'\'\').*?\1', "", s)
+    if f.endswith((".js", ".mjs", ".ts")): s = re.sub(r"(?s)/\*.*?\*/", "", re.sub(r"(^|\s)//.*", "", s, flags=re.M))
+    return "\n".join(re.sub(r"(^|\s)#.*", "", l) for l in s.split("\n"))
+def names(f): return set(NAME.findall(text(f)))
+wf = glob.glob(R + "/.github/workflows/*.yml")
+hooks = [R + "/.mergify.yml", R + "/.claude/settings.json"] + glob.glob(R + "/.githooks/*")
+ci_named = set().union(*[names(f) for f in wf if os.path.exists(f)])
+hook_named = set().union(*[names(f) for f in hooks if os.path.exists(f)])
+y = open(Y).read(); gl = []
 for r in re.split(r"\n  - purpose:", y)[1:]:
     if re.search(r"verdict:\s*\{\s*claude:\s*blocks\s*\}", r): gl += re.findall(r'^\s*-\s*"([^"\n]+)"', r, re.M) + re.findall(r'"([^"\n]+)"', (re.search(r"paths:\s*\[([^\]\n]*)\]", r) or re.match("", "")).group(1) if re.search(r"paths:\s*\[", r) else "")
-skip = lambda f: re.match(r"(check|test)-", f) or "watch" in f
 blocked = {t for t in tools if any(fnmatch.fnmatchcase(P + t, g) for g in gl)}
-front, done = named | blocked, set()
-while front - done:  # follow callees to the end: what a named or blocked script names decides too
+ci_test = {f for f in ci_named - hook_named - blocked if re.match(r"(check|test)-", f)}  # role: a test ci runs
+front, done = (ci_named | hook_named | blocked) - ci_test, set()
+while front - done:  # follow callees to the end: what a named or blocked script runs decides too
     s = (front - done).pop(); done.add(s)
-    if s in tools and not skip(s): front |= {t for t in tools if re.search(r"(?<![\w.-])" + re.escape(t) + r"(?![\w-])", text(os.path.join(T, s)))}
-print(" ".join(sorted(f for f in front if f in tools and not skip(f) and f not in blocked)))
+    front |= names(os.path.join(T, s)) - set(TEXT_ONLY)
+print(" ".join(sorted(f for f in front if f not in blocked)))
 PY
-)
-ok "every tools file the pipeline or a hook names is blocked by approvals.yml (callees followed; tests and watchers excepted)" "$( [ -z "$ce" ] && echo 1)" "unblocked: $ce"
+ce=$(python3 -I "$T/callers.py" "$TOOLS" "$TOOLS/../../../../.claude/approvals.yml")
+ok "every tools file the pipeline or a hook names or runs is blocked by approvals.yml (callees followed whatever their name; only tests a workflow names directly excepted)" "$( [ -z "$ce" ] && echo 1)" "unblocked: $ce"
+# Fixtures: unblock each file found by review of 958a5f16 in a copy of approvals.yml; the test must name it.
+for f in sle-watch.py check-glossary.py; do
+  grep -v "product/tools/$f\"" "$TOOLS/../../../../.claude/approvals.yml" > "$T/approvals-$f.yml"
+  cf=$(python3 -I "$T/callers.py" "$TOOLS" "$T/approvals-$f.yml")
+  ok "fixture: $f taken off approvals.yml is caught by the caller test" "$( [ "$cf" = "$f" ] && echo 1)" "got: $cf"
+done
 
 MIG="$P/prototype/studio/api/prisma/migrations/20261205_x/migration.sql"
 MONEY="$P/prototype/studio/api/src/features/fees/fee-table.ts"

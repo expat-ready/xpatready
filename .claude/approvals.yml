@@ -178,4 +178,9 @@ rules:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/stays-public.txt"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/sync-requirements.sh"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/trace-requirements.py"
+      # LAB-AUT-0 third review: callees whose name once exempted them. sle-watch.py runs in the Stop hook
+      # (stop-check.sh -> question-gate.py exec_module, its QUESTION/ANSWER decide the refusal); check-glossary.py
+      # fails ci through check-docs.sh.
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/sle-watch.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-glossary.py"
     verdict: { claude: blocks }
