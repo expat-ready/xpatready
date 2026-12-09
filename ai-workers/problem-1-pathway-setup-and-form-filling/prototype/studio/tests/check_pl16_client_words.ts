@@ -19,7 +19,7 @@ import { clientQuestion, clientWhy, COUNTRY_LIST_OF, countryOptions, DRAFTED, MA
 import { COUNTRY_LISTS } from "../engine/runtime/country-lists.ts";
 import { codeFor } from "../../p5/transforms.ts";
 import { client, recorder } from "./runtime/api.ts";
-import { FAMILY_ANSWERS, picked, sample } from "../acceptance/lib/m3.ts"; // PL-16-RELAND: the Sample answers every pack puts
+import { FAMILY_ANSWERS, irccList, picked, sample } from "../acceptance/lib/m3.ts"; // PL-16-RELAND: the Sample answers every pack puts
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
@@ -87,6 +87,11 @@ ok("PL-16-RELAND sample (fresh review 2, I1): a release's own country list for a
   sample({ fact: "person.current_residence_country", value_type: "country", shape: { datePrecision: "day", phone: false }, options: [{ key: "Canada", label: "Canada" }] }) === "Canada"
     && sample({ fact: "person.citizenship", value_type: "country", shape: { datePrecision: "day", phone: false }, options: cit }) === "India",
   sample({ fact: "person.current_residence_country", value_type: "country", shape: { datePrecision: "day", phone: false }, options: [{ key: "Canada", label: "Canada" }] }));
+ok("PL-16-RELAND sample (CI on #6041, 9 Dec): a release's own list for citizenship or passport issuer (its library's keys) keeps its first entry, as on main, so the saved paid review's answers stay; IRCC's own list is picked",
+  sample({ fact: "person.citizenship", value_type: "country", shape: { datePrecision: "day", phone: false }, options: [{ key: "afghanistan", label: "Afghanistan" }, { key: "india", label: "India" }] }) === "afghanistan"
+    && sample({ fact: "person.passport_country_of_issue", value_type: "country", shape: { datePrecision: "day", phone: false }, options: [{ key: "afghanistan", label: "Afghanistan" }, { key: "india", label: "India" }] }) === "afghanistan"
+    && irccList({ fact: "person.passport_country_of_issue", options: pass }) && irccList({ fact: "person.citizenship", options: cit }),
+  [sample({ fact: "person.citizenship", value_type: "country", shape: { datePrecision: "day", phone: false }, options: [{ key: "afghanistan", label: "Afghanistan" }, { key: "india", label: "India" }] })]);
 ok("PL-16 lists (fail case): a country fact with no IRCC list here has none", countryOptions("person.travel_country") === null);
 const gen = (() => { try { return { code: 0, out: execFileSync("node", [join(import.meta.dirname, "..", "tools", "country-lists.mjs"), "--check"], { encoding: "utf8" }) }; } catch (e) { return { code: (e as { status?: number }).status ?? 1, out: String((e as { stdout?: string }).stdout ?? "") }; } })();
 ok("PL-16 lists: the committed lists are the form's own (generator --check)", gen.code === 0, gen.out.trim());
