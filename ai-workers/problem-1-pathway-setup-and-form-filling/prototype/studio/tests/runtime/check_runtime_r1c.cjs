@@ -211,10 +211,10 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await c.getByRole("button", { name: "Back", exact: true }).click(); await idle(c);
   step("client: after saving, the part says the adult's answers wait for that adult or the officer, by name (P-78, P-411 (1))", await shows(c.getByText(/Answered by the principal for Sample Spouse C: declared/)));
   await state(c, "client-answering-for-spouse", [390, 1440]);
-  // Rules after saving (review M1): "yes" to criminal history makes its details required; the part names what is missing
+  // Rules after saving (review M1): "yes" to criminal history makes its details required; the part names what is missing (PL-16: the client reads "been arrested for", the official words "was arrested")
   await c.goto(`${BASE}/cases/${caseId}/questionnaire`); await idle(c);
   await c.getByRole("region", { name: "About Sample Applicant C", exact: true }).getByRole("button", { name: /Background declarations/ }).click(); await idle(c);
-  await c.getByRole("group", { name: /ever committed, was arrested/ }).getByLabel("Yes").check();
+  await c.getByRole("group", { name: /ever committed, (?:was|been) arrested/ }).getByLabel("Yes").check();
   await saveAndContinue(c);
   const missingBox = c.getByRole("alert").filter({ hasText: "Check these answers" });
   step("rules fail-guard (review M1): after yes, the empty details question is named in the summary and the part stays open", await shows(missingBox.getByRole("link", { name: /Details of criminal history.*Answer this question/ })) && await shows(c.getByRole("heading", { level: 1, name: "Background declarations" })));
