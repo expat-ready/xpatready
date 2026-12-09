@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_5eaf40a6-6b5e-4287-b617-af0425f64b2d Lead 86 · 9 Dec 17:22 IST (takes over from Lead 85 local_19b151dd at its "take over now", P-446/P-286/P-565: Lead 85 at 70% context; hand-over note lead85-handover.md in folder local_44daa5a9)
+current_lead: local_fa76c414-ea06-4865-8573-3266699552bf Lead 87 · 9 Dec 19:59 IST (takes over from Lead 86 local_5eaf40a6 at its "take over now", P-446/P-286/P-565: Lead 86 at ~68% context; hand-over note lead86-handover.md in folder local_44daa5a9)
 
 updated: 2026-12-09 17:22 IST (Lead 85 → Lead 86 hand-over)
 
@@ -27,7 +27,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ **Lead 86 (local_5eaf40a6), since ~17:22 IST 9 Dec** (from Lead 85 at 70%; hand-over lead85-handover.md + lead85-notes.md, folder local_44daa5a9; founder desk = Desk 20 local_f0963666; standby: Lead 87 local_fa76c414 only, start one more at the founder's next typed turn). Billing UNLOCKED 17:00 IST; #6113 #6127 #6126 #6140 merged. Open: P-985 rules PR #6144 (founder Ready+merge; .approve and Ready refused for Lead by auto mode), #6104 records, claude-builder first scheduled run 17:41 IST, 4 blocked cloud lanes to answer in claude.ai.
+▶️ **Lead 87 (local_fa76c414), since ~19:59 IST 9 Dec** (from Lead 86 at ~68%; hand-over lead86-handover.md + lead86-notes.md, folder local_44daa5a9; founder desk = Desk 20 local_f0963666; no standby left: start two at the founder's next typed turn). Merged since 17:23: #6016 #6144 #6136 #6142 #6108 #5852. Open: builder has one dead run (48304190406) and the schedule never fired, founder dispatch asked; #5951/#6145 wait on Code Review; batch 48314059967 regression (#6062 dequeued) to read first.
 🗂 Lead 84's ▶️ line: word for word in `history/STATE-2026-12-09-1630-lead84-moved-lines.md`.
 🗂 Lead 83's and Lead 78's ▶️ lines: word for word in `history/STATE-2026-12-09-1300-lead83-moved-lines.md`.
 🗂 Lead 77's, 76's and 75's ▶️ lines: word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`.
