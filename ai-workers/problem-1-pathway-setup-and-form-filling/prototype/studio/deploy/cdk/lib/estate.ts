@@ -146,6 +146,9 @@ export class EstateStack extends Stack {
       certArn: domain === NO_DOMAIN && !noDomainHere ? undefined : this.node.tryGetContext("xr:certArn"),
       edge, cfPrefixList: this.node.tryGetContext("xr:cfPrefixList"),
       serviceTasks: props.stage === "production" ? undefined : this.node.tryGetContext("xr:serviceTasks"),
+      // SES-SENDER (R1.1): xr:sesSender, the SES-verified From address, for staging and for any stage with no domain (each
+      // needs it: lib/service.ts sesSenderOf); production on its domain always sends as no-reply@<domain>
+      sesSender: noDomainHere || props.stage !== "production" ? this.node.tryGetContext("xr:sesSender") : undefined,
       files: this.buckets.documents, // PF-F1c: the cloud FilesPort's bucket (PLATFORM_FILES=s3)
       archive: this.archive, // AUD-2c, AUD-2s: both stages; staging capped
     });

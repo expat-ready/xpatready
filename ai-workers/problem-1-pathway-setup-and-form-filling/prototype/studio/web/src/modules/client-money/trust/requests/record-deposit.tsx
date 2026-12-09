@@ -12,6 +12,7 @@ import { staffApi, StaffApiError } from "@/modules/platform/session";
 import { cleanReference } from "../../payments/contract";
 import { centsOf, money } from "../../invoices/contract";
 import { CURRENCIES, Deposited, DEPOSIT_METHODS, newDepositKey } from "./contract";
+import { sureOr, onceSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 const MINOR_MAX = 2_147_483_647;
 type Props = {
@@ -41,7 +42,7 @@ export function RecordDepositPanel({ open, onOpenChange, returnFocus, party, req
   }
   const cur = request?.currency ?? currency;
   const dirty = !done && (!!method || !!reference || (!!amount && !request));
-  const mayClose = () => !busy && (!dirty || window.confirm(unsure ? "This deposit may already be recorded. Close anyway? The client's trust ledger shows it if it was." : "Discard this deposit?"));
+  const mayClose = () => !busy && sureOr(!dirty, unsure ? { message: "This deposit may already be recorded. Close anyway?", detail: "The client's trust ledger shows it if it was.", yes: "Close anyway", no: "Stay" } : "Discard this deposit?");
 
   const send = async (acknowledge = ack) => {
     if (sending.current) return;
@@ -75,7 +76,7 @@ export function RecordDepositPanel({ open, onOpenChange, returnFocus, party, req
     <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} confirmClose={mayClose}
       title="Record trust deposit" description={`${where} Money received into the trust account by an offline method.`}
       footer={done ? <Button onClick={() => onOpenChange(false)} data-dep-close>Done</Button>
-        : <><Button variant="ghost" disabled={busy} onClick={() => { if (mayClose()) onOpenChange(false); }}>Close</Button><Button type="submit" form="record-deposit-form" busy={busy} disabled={busy} data-dep-save>Record</Button></>}>
+        : <><Button variant="ghost" disabled={busy} onClick={() => onceSure(mayClose(), () => onOpenChange(false))}>Close</Button><Button type="submit" form="record-deposit-form" busy={busy} disabled={busy} data-dep-save>Record</Button></>}>
       {done ? (
         <div ref={doneBox} tabIndex={-1} className="flex flex-col gap-3 outline-none" data-dep-done>
           <Notice tone="ok" title="Deposit recorded"><span data-dep-receipt>{receiptLine(done)}</span></Notice>

@@ -735,7 +735,9 @@ else row=$(jq -c --arg id "$DESK_ID" '[.[] | select(.sessionId == $id)][0] // em
 
 # C09 merge queue held by checks or red main (queue-blocked.py: main's guards, failed merge batches, dequeues in 2 h).
 qb=$(python3 -I "$T/queue-blocked.py" 2>&1); rc=$?
-if grep -q '^ACT' <<<"$qb"; then red C09 queue-held "$(grep '^ACT' <<<"$qb" | head -2 | sed 's/^ACT *//' | cut -c1-140 | tr '\n' ' ') -> Lead: read and merge the check-only fix"
+# PIPE-MAIN-SMOKE: "ACT   main red: ..." (pr-suites on a push to main failed) comes first and asks for a plain revert.
+if grep -q '^ACT   main red' <<<"$qb"; then red C09 queue-held "$(grep -m1 '^ACT   main red' <<<"$qb" | sed 's/^ACT *//' | cut -c1-220) -> Lead: open a plain git revert of the merge that broke main now"
+elif grep -q '^ACT' <<<"$qb"; then red C09 queue-held "$(grep '^ACT' <<<"$qb" | head -2 | sed 's/^ACT *//' | cut -c1-140 | tr '\n' ' ') -> Lead: read and merge the check-only fix"
 elif grep -q '^checks .*not held' <<<"$qb"; then pass C09 queue-held "main's guards green, no failed batch or dequeue in 2 h"
 else fail C09 queue-held "unreadable (queue-blocked.py exit $rc): $(tail -1 <<<"$qb" | cut -c1-120) -> Lead: run queue-blocked.py"; fi
 
