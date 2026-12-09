@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_23b16c3a-7248-4623-887a-c330c19fc741 Lead 79 · 9 Dec 04:49 IST (takes over from Lead 78 local_f394bfa8 at its "take over now", P-446/P-286/P-565: Lead 78 at ~63% context; hand-over note lead78-handover.md in folder local_15d92134; Opus 5.5 medium, P-788)
+current_lead: local_a0426da0-c689-44a1-a550-a5e2f9f2ff33 Lead 80 · 9 Dec 05:42 IST (takes over from Lead 79 local_23b16c3a at its "take over now", P-446/P-286/P-565: Lead 79 at ~70% context; hand-over note lead79-handover.md in folder local_15d92134)
 
 updated: 2026-12-09 04:49 IST (Lead 78 → Lead 79 hand-over)
 
@@ -44,4 +44,4 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 
 ## Leads, in order
 New account 8 Dec ~21:45 IST (A605): Lead 73 (local_9bb23359, 21:53-22:13 8 Dec), Lead 74 (local_407f5b08, 22:13-22:27 8 Dec), Lead 75 (local_610a3e7a, 22:27-22:54 8 Dec), Lead 76 (local_477d8ed4, 22:54-23:3x 8 Dec), Lead 77 (local_4a3acdba, from 23:3x 8 Dec).
-Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`; Lead 77 (local_4a3acdba, 23:28 8 Dec-04:15 9 Dec), Lead 78 (local_f394bfa8, 04:15-04:49 9 Dec), Lead 79 (local_23b16c3a, from 04:49 9 Dec).
+Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`; Lead 77 (local_4a3acdba, 23:28 8 Dec-04:15 9 Dec), Lead 78 (local_f394bfa8, 04:15-04:49 9 Dec), Lead 79 (local_23b16c3a, 04:49-05:42 9 Dec), Lead 80 (local_a0426da0, from 05:42 9 Dec).
