@@ -27,6 +27,7 @@
 # Author rule: GitHub lets the App mark ready only drafts it authored; a draft by a person (user.type not Bot) that passes 1-5 gets one ::warning (the desk marks it Ready) and no call.
 # Only comments by OWNER, MEMBER or COLLABORATOR count (author_association). It never labels, approves or merges: the
 # merge still needs ci, pr-suites and Claude Approvals (.mergify.yml), unchanged; this only turns draft into ready.
+# Rules 2 and 4 are reviewer-gate.py judge_pr(), shared with the reviewer-gate check (LAB-AUT-1); rule 3 stays here.
 # Run by .github/workflows/ready-opener.yml (issue_comment, so MAIN's copy of that file and of this script) with the
 # qa PR opener App's token. The PR is read only through the API, as data; none of its code runs.
 #   REPO=owner/name PR=<number> GH_TOKEN=<token> bash product/tools/ready-opener.sh
@@ -55,15 +56,11 @@ gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" --jq '.[]' > "$
 jq -s . "$T/files.raw" > "$T/files.json" && jq -s . "$T/comments.raw" > "$T/comments.json" \
   || { echo "ready-opener: #$PR's files or comments are not JSON"; exit 1; }
 
-verdict=$(python3 -I - "$head" "$nfiles" "$T/files.json" "$T/comments.json" "$HERE/lead-read-paths.txt" "$HERE" "$REPO" "$PR" "$href" "$bref" <<'PY'
-import fnmatch, json, os, re, sys
-head, nfiles, ff, cf, pf, here, repo, pr, branch, bref = sys.argv[1].lower(), sys.argv[2], *sys.argv[3:]
+verdict=$(python3 -I - "$T/pr.json" "$T/files.json" "$T/comments.json" "$HERE" "$REPO" "$PR" <<'PY'
+import fnmatch, importlib.util, json, os, re, sys
+pf, ff, cf, here, repo, pr = sys.argv[1:]
 P = "ai-workers/problem-1-pathway-setup-and-form-filling/"
-WRITER = ("OWNER", "MEMBER", "COLLABORATOR")
-files = json.load(open(ff)); comments = [c for c in json.load(open(cf)) if c.get("author_association") in WRITER]
-if not files: print("NO it changes no file"); sys.exit()
-if not nfiles.isdigit() or len(files) != int(nfiles):
-    print("NO only %d of %s changed files could be read (GitHub lists at most 3000)" % (len(files), nfiles)); sys.exit()
+p, files, comments = json.load(open(pf)), json.load(open(ff)), json.load(open(cf))
 names = [x for f in files for x in (f.get("filename"), f.get("previous_filename")) if x]
 
 # LAB-AUT-0 (founder 9 Dec, "Yes, shrink it"): in product/tools/ only the scripts .claude/approvals.yml blocks (the guards
@@ -105,85 +102,16 @@ def gate(p):
             or base in ("CODEOWNERS", "CLAUDE.md", "AGENTS.md", "REVIEW.md")
             or re.fullmatch(r"settings(\.[\w-]+)?\.json", base) is not None)
 g = [n for n in names if gate(n)]
-if g: print("NO gate files need the founder (%s)" % ", ".join(g[:3])); sys.exit()
-
-# proof-read-watch.py read_paths(), verbatim in effect
-paths = []
-for l in open(pf):
-    if l.startswith("# --- read-after public"):
-        break
-    if l.strip() and not l.lstrip().startswith("#"):
-        paths.append(re.compile(l.strip(), re.I))
-
-# The reviewer gate (reviewer-gate.py, P-964: one rule for every reader): the last "Reviewer:" verdict on this head by a
-# writer is an Approve naming the full head (every writer counts: no reviewer login list here), OR claude[bot]'s
-# APPROVED review on this head together with the fresh reviewer's line staged at this head.
-import importlib.util
+if files and len(files) == p.get("changed_files") and g:
+    print("NO gate files need the founder (%s)" % ", ".join(g[:3])); sys.exit()
+# Rules 2 and 4: reviewer-gate.py judge_pr(), the one rule the reviewer-gate check posts too (LAB-AUT-1).
 spec = importlib.util.spec_from_file_location("reviewer_gate", here + "/reviewer-gate.py")
 rg = importlib.util.module_from_spec(spec); spec.loader.exec_module(rg)
-# PIPE-247c (P-973 (c)): a head that ONLY merges the base branch into the reviewed parent keeps the parent's Approve
-# (reviewer-gate.py main_merge_parent: two parents [parent, base commit], the base commit on the base branch, no path
-# changed by both sides, the merge's diff exactly main's). Not when a writer gave a verdict about the head itself
-# (its last one is then the head's, and judge() already refused it), nor when claude[bot]'s newest review on the head
-# requests changes, and only for a PR whose base is main (pinned: a PR's base can be retargeted to any branch, so its
-# own base ref is never the trust anchor; review round 1, Important 1), and one level only: the parent itself is judged
-# by judge(), so a parent that is again a merge needs its own Approve.
-approved = head
 try:
-    v = rg.judge(head, branch, comments, rg.gh_get, repo, pr, head_repo=repo)
-    bot_veto = False
-    if not v["ok"] and rg.comment_verdict(comments, head)[1] is None and bref == "main":
-        # claude[bot]'s newest review on the merge head, if any, must not be a Changes (review round 1, Nit 1)
-        mine = [r for r in rg.get_pages(rg.gh_get, "repos/%s/pulls/%s/reviews" % (repo, pr)) if (r.get("user") or {}).get("login") == rg.BOT
-                and str(r.get("commit_id") or "").lower() == head]
-        bot_veto = bool(mine) and max(enumerate(mine), key=lambda t: (t[1].get("submitted_at") or "", t[0]))[1].get("state") == "CHANGES_REQUESTED"
-    if not v["ok"] and rg.comment_verdict(comments, head)[1] is None and bref != "main":
-        v["why"] += "; not kept from the parent: the PR's base is %s, not main (PIPE-247c pins main)" % bref[:80]
-    elif not v["ok"] and rg.comment_verdict(comments, head)[1] is None and bot_veto:
-        v["why"] += "; not kept from the parent: claude[bot] requested changes on this head"
-    elif not v["ok"] and rg.comment_verdict(comments, head)[1] is None:
-        par, mwhy = rg.main_merge_parent(rg.gh_get, repo, head, "main")
-        if par is None:
-            v["why"] += "; not kept from the parent: %s" % mwhy
-        else:
-            vp = rg.judge(par, branch, comments, rg.gh_get, repo, pr, head_repo=repo)
-            if vp["ok"]:
-                v, approved = {"ok": True, "how": "%s, kept because %s (PIPE-247c)" % (vp["how"], mwhy), "why": ""}, par
-            else:
-                v["why"] += "; the parent %s is not approved either: %s" % (par[:12], vp["why"])
+    v = rg.judge_pr(rg.gh_get, repo, pr, p, comments, files)
 except (rg.Unread, FileNotFoundError) as e:
     print("ERR the reviewer gate could not read GitHub (%s)" % str(e)[:160]); sys.exit()
-if not v["ok"]:
-    print("NO %s" % v["why"]); sys.exit()
-
-# queue-blocked.py lead_read() (no LEAD_LOGINS)
-LEAD_READ = re.compile(r"^[ \t\v\f]*lead read(?:: *ok| the diff:?)[ \t\v\f]+([0-9a-f]{40})[ \t\v\f]*\.?[ \t\v\f]*$", re.I | re.A)
-DROP = [re.compile(r"<!--[\s\S]*?(?:-->|\Z)"), re.compile(r"```[\s\S]*?(?:```|\Z)"), re.compile(r"~~~[\s\S]*?(?:~~~|\Z)")]
-def lead_read():
-    counted = []
-    for c in comments:
-        if not c.get("created_at"):
-            continue
-        u = c.get("updated_at")
-        if (c.get("created_at") if u is None else u) != c.get("created_at"):
-            continue
-        counted.append(c.get("body") or "")
-    if any("\x00" in b for b in counted):
-        return False
-    for body in counted:
-        for d in DROP:
-            body = d.sub("", body)
-        for line in re.sub(r"[*_`\r]", "", body).split("\n"):
-            if line.startswith("    ") or line.startswith("\t"):
-                continue
-            m = LEAD_READ.match(line)
-            if m and m.group(1).lower() in (head, approved):   # the head, or the parent whose Approve it keeps
-                return True
-    return False
-hit = [n for n in names if any(r.search(n) for r in paths)]
-if hit and not lead_read():
-    print("NO it touches a Lead-read path (%s) and has no 'Lead read the diff: %s'" % (", ".join(hit[:3]), head)); sys.exit()
-print("OK approved on %s by %s%s" % (approved, v["how"], (", Lead read (%s)" % ", ".join(hit[:3])) if hit else ""))
+print(("OK " + v["how"]) if v["ok"] else ("NO " + v["why"]))
 PY
 ) || { echo "ready-opener: the judge failed"; exit 1; }
 case "$verdict" in

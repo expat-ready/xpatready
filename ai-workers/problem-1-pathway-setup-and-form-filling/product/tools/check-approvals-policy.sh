@@ -1,25 +1,20 @@
 #!/usr/bin/env bash
 # Claude Approvals policy check (lab register LR-144; P-849; schema read 28 Nov 2026 from code.claude.com/docs/en/
 # approvals-policy). Since the founder's decision of 3 Dec 2026 (review cost) paid Claude Code Review is on request
-# only: every change is approved on the catch-all. P-985 (founder, 9 Dec 2026): the gate's own files are blocked until
-# Claude Code Review passes, then Claude approves; the agents' settings (**/.claude/**) still wait for a person. This
-# checks the file:
+# only: every change is approved on the catch-all and only the gate's own files are held for a person. This checks
+# the file:
 #   A0  .claude/approvals.yml parses; version 1; only the documented keys (an unknown key makes Approvals refuse the
 #       file); each rule has purpose, paths and a verdict, advisory, findings or reuse.
 #   A1  enforcing (founder 3 Dec, lab audit step 3): no mode line, or mode: enforce; observe fails.
 #   A2  a "**" rule with a verdict: no changed file is left uncovered (an uncovered file "counts as passing").
 #   A3  no "!pr/authors" set and no seat for people: P-849 (every PR is the founder's; such a seat never fills).
-#   A4  claude/code_review is named only in a gate rule's one override, exactly
-#       { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } } on a rule whose own verdict is
-#       claude: blocks, whose paths hold no "**" and cover a gate path (P-985); nowhere else, and in no local (naming it can bill a review
-#       when a pull request opens and at each push). Bringing automatic review to another path is a change to this check
-#       in the same PR.
+#   A4  claude/code_review is named in NO rule and in no local (naming it can bill a review when a pull request opens
+#       and at each push). Bringing automatic review back for a path is a change to this check in the same PR.
 #   A5  each gate path (the workflows, the merge rules, the hooks, the agents' own files and settings, this policy)
 #       is covered by a rule that applies (no rule `if`, no rule `mode`; a "!" item takes the path out) and is strict:
 #       its verdict is claude: blocks (the check "Claude Approvals" is the merge gate, and with claude: comments that
-#       check passes) and its only override, if any, is A4's `claude/code_review = pass` one (P-985: a failed review,
-#       an error or no review keeps the block). The paths in PERSON_ONLY (the agents' settings and this policy) take
-#       no override at all: a person merges them until the founder opens them. Each gate path must exist in the checkout.
+#       check passes) and no override of it approves, whatever its `if` (Claude never approves: a person merges).
+#       Each gate path must exist in the checkout.
 #   A6  verdict and override keys and values are the documented ones (claude: approves|comments|blocks).
 #   A7  no reuse (LR-148): no rule, override or local carries `reuse` (the catch-all has nothing to keep; a gate rule
 #       has no approval to keep), and no `same_intent` anywhere. Widening this is the tech lead's written call, with
@@ -48,11 +43,6 @@ PROTECTED = [".github/workflows/ci.yml", ".mergify.yml", ".githooks/pre-push", "
 VERDICT = {"claude", "seats", "max_age"}
 OVERRIDE = {"if", "verdict", "reuse", "findings", "purpose", "use"}
 REVIEW = "claude/code_review"
-# P-985: the one override a gate rule may carry; the rule's own verdict stays claude: blocks, so a fail, an error or no
-# review keeps the block ("No result falls back to the rule's verdict").
-PASS_OVERRIDE = {"if": REVIEW + " = pass", "verdict": {"claude": "approves", "seats": 0}}
-# Still no override at all (P-985 not applied to **/.claude/** in its first PR; the founder decides that edit).
-PERSON_ONLY = {".claude/approvals.yml", ".claude/settings.json"}
 def rx(g):
     out, i = "", 0
     while i < len(g):
@@ -71,12 +61,7 @@ def covers(rule, path):
 def strict(rule):
     v = rule.get("verdict") or {}
     if v.get("claude") != "blocks": return False
-    return not (rule.get("override") or [])   # NO override: `claude: comments` would make the check pass too
-def gated(rule):
-    """P-985: claude: blocks, opened only by Code Review's pass (A4's exact override)."""
-    v = rule.get("verdict") or {}
-    if v.get("claude") != "blocks" or "seats" in v: return False
-    return all(o == PASS_OVERRIDE for o in rule.get("override") or [])
+    return not (rule.get("override") or [])   # a gate rule has NO override: `claude: comments` would make the check pass too
 
 def check(p):
     errs = []
@@ -106,11 +91,7 @@ def check(p):
     for i, r in enumerate(rules, 1):
         for v in [r.get("verdict") or {}] + [o.get("verdict") or {} for o in r.get("override") or []]:
             if v.get("seats") not in (None, 0): errs.append(f"A3 rule {i}: a seat for people (seats {v.get('seats')}), none can fill it (P-849)")
-        rest = {k: x for k, x in r.items() if k != "override"}
-        if REVIEW in yaml.safe_dump(rest): errs.append(f"A4 rule {i} names {REVIEW} outside an override: it can bill a review at every push (paid review is on request only)")
-        for o in r.get("override") or []:
-            if REVIEW in yaml.safe_dump(o) and not (o == PASS_OVERRIDE and gated(r) and "**" not in (r.get("paths") or []) and any(covers(r, g) for g in PROTECTED)):
-                errs.append(f"A4 rule {i} names {REVIEW} other than in a gate rule's one `= pass` override (P-985)")
+        if REVIEW in yaml.safe_dump(r): errs.append(f"A4 rule {i} names {REVIEW}: it can bill a review at every push (paid review is on request only)")
     if REVIEW in yaml.safe_dump(p.get("locals") or {}): errs.append(f"A4 {REVIEW} inside locals, which `use` copies into a rule")
     for i, r in enumerate(rules, 1):
         if not isinstance(r, dict): continue
@@ -121,9 +102,8 @@ def check(p):
     for path in PROTECTED:
         if not os.path.isfile(os.path.join(ROOT, path)):
             errs.append(f"A5 {path} is not in this checkout: the gate list (check-approvals-policy.sh) is stale"); continue
-        ok = strict if path in PERSON_ONLY else (lambda r: strict(r) or gated(r))
-        if not any(covers(r, path) and ok(r) for r in rules if isinstance(r, dict)):
-            errs.append(f"A5 {path}: no rule gives it a strict verdict (claude: blocks, " + ("no override at all)" if path in PERSON_ONLY else "opened only by Code Review's pass)"))
+        if not any(covers(r, path) and strict(r) for r in rules if isinstance(r, dict)):
+            errs.append(f"A5 {path}: no rule gives it a strict verdict (claude: blocks, no override at all)")
     return errs
 
 root = ROOT = sys.argv[1]
@@ -160,11 +140,6 @@ fixtures = [
     ("the .claude gate rule removed", m(lambda p: p.update(rules=[r for r in p["rules"] if r is not gate(p)[1]])), "A5"),
     ("a gate rule switched off by its own if", m(lambda p: gate(p)[0].update({"if": "false"})), "A5"),
     ("a gate rule in its own observe mode", m(lambda p: gate(p)[1].update(mode="observe")), "A5"),
-    ("the named gate rule opened on a review error (P-985: an error keeps the block)", m(lambda p: gate(p)[0].update(override=[{"if": REVIEW + " = error", "verdict": dict(APPROVE)}])), "A5"),
-    ("the named gate rule opened on a pass OR a small diff", m(lambda p: gate(p)[0].update(override=[{"if": REVIEW + " = pass OR pr/diff_lines < 10", "verdict": dict(APPROVE)}])), "A5"),
-    ("the guard-scripts rule's pass override with a second override that comments", m(lambda p: gate(p)[2]["override"].append({"if": "true", "verdict": {"claude": "comments", "seats": 0}})), "A5"),
-    ("the catch-all given the pass override (a billed review on every PR)", m(lambda p: p["rules"][0].update(override=[dict(PASS_OVERRIDE)])), "A4"),
-    ("the named gate rule without its pass override (stricter: allowed)", m(lambda p: gate(p)[0].pop("override")), None),
     ("a misspelt verdict", m(lambda p: p["rules"][0]["verdict"].update(claude="aproves")), "A6"),
     ("an unknown override key", m(lambda p: gate(p)[0].update(override=[{"when": "true", "verdict": {"claude": "comments"}}])), "A6"),
     ("reuse on the catch-all", m(lambda p: p["rules"][0].update(reuse="claude/diff <= trivial")), "A7"),
@@ -180,5 +155,5 @@ for name, p, want in fixtures:
     ok = (got == []) if want is None else (want in got)
     print(("ok    " if ok else "FAIL  ") + f"fixture: {name} -> {got or 'clean'}"); bad += not ok
 if bad: print(f"FAIL  {bad} self-test fixture(s): the check cannot be trusted"); sys.exit(1)
-print(f"PASS  {F}: enforcing, a catch-all rule, no seat for people, Code Review named only in gate rules' pass override, {len(PROTECTED)} gate paths blocked ({len(PERSON_ONLY)} with no override, the rest until Code Review passes), no reuse")
+print(f"PASS  {F}: enforcing, a catch-all rule, no seat for people, Code Review named in no rule, {len(PROTECTED)} gate paths blocked with no override, no reuse")
 PY
