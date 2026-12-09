@@ -1,0 +1,18 @@
+copy qar13i on 9f0d8ae9c6, after j_3 (34/34); firm A=bbaeeca5-4456-4fb2-8968-9541a2e6b53a firm B=88b98f6d-511f-4ce4-b330-1e3f4c9a1dec; A's party=ea77bc97-84b4-4240-a5bf-b0cc3aee323e
+== unforced firm_id/case_id tables
+audit_event case_id
+audit_event firm_id
+module_event firm_id
+party firm_id
+== as xr_app, app.firm_id = firm B:
+read A's party:
+1
+update A's party (firm_id to B):
+ERROR:  case_cases_firm_fixed: a party row keeps its firm
+delete A's party:
+ERROR:  update or delete on table "answer_subject" violates foreign key constraint "case_stage_application_subject_id_fkey" on table "case_stage"
+DETAIL:  Key (id)=(9551f47c-edad-4a4f-a85b-791e4f77f29c) is still referenced from table "case_stage".
+read A's party_profile (forced):
+0
+A's party_profile as owner (control):
+1
