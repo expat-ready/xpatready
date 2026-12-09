@@ -33,7 +33,7 @@ One S PR, screens only. Use the reply route as it is. Do not touch the mail port
 
 ## Checks and results (this copy, exit codes)
 - **On the merged head (main with R1.52-F1 #6106 and R1.52-F3 in; Lead 86's go to resolve thread-panel.tsx keeping both sides):**
-  - `check_pf19ms_reply_browser.ts`: **24/24, exit 0, three runs in a row** after the round-4 fixes (22/22 at 07c4e15; 23/23 at 1f901ef, though the round-4 reviewer saw 22/23 once there, which was finding 10). R2 passes: the reply is SENT and filed OUTBOUND in the same thread on the same lead.
+  - `check_pf19ms_reply_browser.ts`: **26/26, exit 0, three runs in a row** after the round-5 fixes (24/24 at 474bb7e; 22/22 at 07c4e15; 23/23 at 1f901ef, though the round-4 reviewer saw 22/23 once there, which was finding 10). R2 passes: the reply is SENT and filed OUTBOUND in the same thread on the same lead.
   - `check_r152f3_refile_browser.ts`: 19/19, exit 0, also after the round-4 fixes.
   - `check_pf19ms_browser.ts`: 45/45, exit 0.
   - The Reply check's own port moved to 4442, in the screens range.
@@ -91,6 +91,10 @@ US$0: no model call, live AI off. Context: about 40% of this lane's window.
     - Two check steps cover this, and both fail on the old page (21/24).
   - Finding 10: the main pass step accepted only "on its way", but that Send retries a written row, so the worker may already have sent it. It now accepts "on its way" or "sent".
   - The test's route teardown now waits for an in-flight re-read, which fixed one crash ("Route is already handled").
+- Round 5 (fresh Opus reviewer, whole head 474bb7e): Changes, 2 Important; journey score 9/10. Fixed with Lead 86's go:
+  - Finding 11: words could be typed while a Send was on its way, then sent stale under the same key or wiped on success. The box is now read-only while a Send is busy, and a success empties it only if the words are still the ones sent.
+  - Finding 12: a 4xx answer to a retry dropped the key, though the server checks mailbox, rights and recipients before the key. A refusal now clears the key only on a first Send; after an unknown outcome the key and the lock stay.
+  - Two check steps cover these, and both fail on the old page (24/26).
 
 ## Questions
 - Question for the tech lead (from the reviewer): the server accepts `removeCc` (AG-10-9 lets staff remove any Cc), but no screen offers it yet. BR-8 does not ask for it. My recommendation is a follow-up row with Forward.

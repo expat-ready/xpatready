@@ -249,6 +249,61 @@ try {
       mPosts.length === 2 && mPosts[0] === mPosts[1] && rowsForEM1 === "1" && rowsForEM2 === "1" && /^Reply (on its way|sent) from ••••@firm\.example to client-m@sample\.example/.test(doneA), { mPosts, rowsForEM1, rowsForEM2, doneA });
   }
 
+  // ----------------------------------------------------------------------------- fresh review 5: findings 11 and 12
+  // 11: words typed while a Send is on its way would be sent stale under the same key, or wiped on success: the box is
+  // read-only until the Send is answered. 12: a refusal to a retry says nothing about the earlier, unanswered Send, so
+  // the key and the lock stay; after the mailbox is back the retry is the same reply, one row.
+  {
+    const deliver = async (who: string, subject: string) => {
+      const l = (await api(O, "POST", "/front-office/leads", { requestId: crypto.randomUUID(), givenNames: who, familyName: "Sample", email: `${who.toLowerCase().replace(" ", "-")}@sample.example`, source: "Referral" })).body as { id: string };
+      await api(O, "POST", "/platform/fake-mailbox/deliver", { mailboxId: MB, from: `${who.toLowerCase().replace(" ", "-")}@sample.example`, subject, text: `Hello, ${subject}.` });
+      return { lead: l.id, email: sql(`select id from msg_email where subject = '${subject}'`) };
+    };
+    const rows = (em: string) => sql(`select count(*) from msg_outbox where idempotency_key like 'mailbox-reply:%:${em}:%'`);
+    // 11: the first Send is slow, then fails before reaching the server; typing meanwhile changes nothing.
+    const n = await deliver("Client N", "F11 slow send");
+    const tN = await openThread(p, n.lead, "F11 slow send"), boxN = tN.locator("[data-email-reply-text]");
+    await tN.locator("[data-email-reply]").click(); await boxN.fill("Words as sent.");
+    const nPosts: string[] = [];
+    await p.route("**/api/platform/emails/*/reply", async (r) => {
+      nPosts.push((r.request().postDataJSON() as { idempotencyKey: string; text: string }).idempotencyKey);
+      if (nPosts.length === 1) { await sleep(1500); await r.abort("failed"); } else await r.continue();
+    });
+    await tN.locator("[data-email-reply-send]").click();
+    await sleep(300);
+    const lockedWhileBusy = await boxN.evaluate((el) => (el as HTMLTextAreaElement).readOnly);
+    await boxN.press("End").catch(() => undefined); await p.keyboard.type(" TYPED WHILE SENDING");
+    const unchangedN = (await boxN.inputValue()) === "Words as sent.";
+    await tN.locator("[data-email-reply-locked]").waitFor({ timeout: 20_000 });
+    await tN.locator("[data-email-reply-send]").click();
+    await tN.locator("[data-email-reply-done]").waitFor({ timeout: 20_000 });
+    await p.unrouteAll({ behavior: "wait" });
+    ok("PF-19ms fresh review 11: while a Send is on its way the words are read-only and typing changes nothing; the retry is the same reply, one row",
+      lockedWhileBusy && unchangedN && nPosts.length === 2 && nPosts[0] === nPosts[1] && rows(n.email) === "1", { lockedWhileBusy, unchangedN, nPosts, rows: rows(n.email) });
+    // 12: the first answer is lost after the row is written; the retry is refused (the mailbox lapsed); the next Send
+    // must still carry the same key: one row.
+    const q = await deliver("Client Q", "F12 refused retry");
+    const tQ = await openThread(p, q.lead, "F12 refused retry"), boxQ = tQ.locator("[data-email-reply-text]");
+    await tQ.locator("[data-email-reply]").click(); await boxQ.fill("Reply once.");
+    const qPosts: string[] = [];
+    await p.route("**/api/platform/emails/*/reply", async (r) => {
+      qPosts.push((r.request().postDataJSON() as { idempotencyKey: string }).idempotencyKey);
+      if (qPosts.length === 1) { await r.fetch(); await r.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Try again", detail: "The answer was lost. Try again." }) }); }
+      else if (qPosts.length === 2) await r.fulfill({ status: 409, contentType: "application/problem+json", body: JSON.stringify({ title: "Mailbox not connected", detail: "The mailbox is not connected.", code: "MAILBOX_NOT_CONNECTED" }) });
+      else await r.continue();
+    });
+    await tQ.locator("[data-email-reply-send]").click();
+    await tQ.getByText("The answer was lost. Try again.").waitFor({ timeout: 20_000 });
+    await tQ.locator("[data-email-reply-send]").click();
+    await tQ.getByText("The mailbox is not connected.").waitFor({ timeout: 20_000 });
+    const stillLocked = await boxQ.evaluate((el) => (el as HTMLTextAreaElement).readOnly);
+    await tQ.locator("[data-email-reply-send]").click();
+    await tQ.locator("[data-email-reply-done]").waitFor({ timeout: 20_000 });
+    await p.unrouteAll({ behavior: "wait" });
+    ok("PF-19ms fresh review 12: a refusal to a retry keeps the key and the lock; once the mailbox answers, the reply goes once",
+      stillLocked && qPosts.length === 3 && new Set(qPosts).size === 1 && rows(q.email) === "1", { stillLocked, qPosts, rows: rows(q.email) });
+  }
+
   // ----------------------------------------------------------------------------- BR-9 fail: a role that cannot send
   const ro = await page(officerEmail!);
   const RO = await tokenOf(ro);
