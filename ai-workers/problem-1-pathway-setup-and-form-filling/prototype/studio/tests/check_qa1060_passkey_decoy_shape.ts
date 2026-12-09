@@ -88,6 +88,16 @@ async function main() {
     return { email, person: { staffId, firmId: randomUUID(), firmKey: "sample-firm", active: true, locked: false } };
   }, "localhost");
 
+  // ------------------------------------------------------------------ the server's own wiring (review r1 I1)
+  // A server configured as a domain stack's is (Cognito, the Passkey client, PLATFORM_ADDRESS_SUFFIX = the stack's domain,
+  // which is the pool's relying party: deploy/cdk/lib/service.ts) builds a Cognito port whose decoy names that rpId.
+  Object.assign(process.env, { PLATFORM_IDENTITY: "cognito", PLATFORM_COGNITO_USER_POOL_ID: POOL, PLATFORM_COGNITO_CLIENT_ID: "qa1060appclient0000000000",
+    PLATFORM_COGNITO_PASSKEY_CLIENT_ID: CLIENT, PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET: MADE_UP_KEY, PLATFORM_ADDRESS_SUFFIX: RP });
+  const { passkeysFrom } = await import("../api/src/features/platform-staff-read.ts");
+  const wired = passkeysFrom(clock);
+  ok("QA-1060 (server wiring): with PLATFORM_ADDRESS_SUFFIX set, the server's Cognito port's decoy names it as rpId, with Cognito's timeout",
+    wired.via === "cognito" && wired.decoyOptions().rpId === RP && wired.decoyOptions().timeout === 180_000, wired.decoyOptions());
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 }

@@ -11,15 +11,15 @@ What could break: nothing after a real start (the shape learned from it is still
 * `api/src/platform/identity/session/passkey.ts`: `PasskeyPort.decoyOptions()` (new, asks no one): the provider's request options with an empty challenge and no credentials, in its field order. `LocalPasskeys` gives its own start's shape (rpId the page's host, CEREMONY_MS).
 * `api/src/platform/identity/session/cognito-passkey.ts`: config `relyingPartyId` (optional); `COGNITO_REQUEST_TIMEOUT_MS = 180_000`, from the recorded fake (`tests/fixtures/pf4bp-passkey/fake-cognito-passkey.ts:112`), marked NOT verified live; `decoyOptions()` = `{challenge, rpId, timeout, userVerification: "required", allowCredentials}`. No relying party configured → no `rpId` (never a guessed one).
 * `api/src/platform/identity/session/passkey-door.ts`: the decoy's base is `this.shape ?? this.port.decoyOptions()` (was a hand-made shape with no `rpId` on Cognito and CEREMONY_MS).
-* `api/src/features/platform-staff-read.ts`: Cognito's `relyingPartyId` is `platformConfig().addressSuffix`. The stack sets the pool's passkey relying party to its domain (`deploy/cdk/lib/service.ts` `passkeyRelyingPartyId: domain`) and gives the service the same value as `PLATFORM_ADDRESS_SUFFIX` (only in domain mode, the only mode with passkeys).
+* `api/src/features/platform-staff-read.ts`: Cognito's `relyingPartyId` is the loaded `PLATFORM_ADDRESS_SUFFIX` when it is set, else none (never the firm-address default `expatready.com`, review r1 N1); `passkeysFrom` exported for its test (review r1 I1). The stack sets the pool's passkey relying party to its domain (`deploy/cdk/lib/service.ts` `passkeyRelyingPartyId: domain`) and gives the service the same value as `PLATFORM_ADDRESS_SUFFIX` (only in domain mode, the only mode with passkeys).
 * `tests/check_qa1060_passkey_decoy_shape.ts` (new, no database, no network): the door alone on both adapters.
 
 ## Done when; stop after 3 tries on any step
-* "on a fresh server with no real start, an unknown email's options have the same keys and the same `rpId` and `timeout` as a known staff member's against the Cognito fake (test fails on today's main, passes after)": `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_qa1060_passkey_decoy_shape.ts` gives **10 passed, 0 failed, exit 0**. On main's code (source change stashed, test kept) it fails: decoy keys `challenge,timeout,userVerification,allowCredentials`, timeout 300000, against real `challenge,rpId,timeout,userVerification,allowCredentials`, rpId `staging.lab.expatready.com`, 180000; then `decoyOptions is not a function`, exit 1.
+* "on a fresh server with no real start, an unknown email's options have the same keys and the same `rpId` and `timeout` as a known staff member's against the Cognito fake (test fails on today's main, passes after)": `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_qa1060_passkey_decoy_shape.ts` gives **11 passed, 0 failed, exit 0**. On main's code (source change stashed, test kept) it fails: decoy keys `challenge,timeout,userVerification,allowCredentials`, timeout 300000, against real `challenge,rpId,timeout,userVerification,allowCredentials`, rpId `staging.lab.expatready.com`, 180000; then `decoyOptions is not a function`, exit 1.
 * "the shape after a real start is unchanged": the same file's "after a real start on the same task" cases (Cognito and LocalPasskeys) pass; the decoy's credential ids per email are unchanged too.
 * Also run: `check_pf4bp_passkey_port.ts` 51/0. `run-suites.sh --changed` and `tsc`: results below.
 
-Mutation: the door's `this.port.decoyOptions()` put back to main's hand-made shape: the two Cognito BR-5 cases fail (shown above). `relyingPartyId` dropped from the test's Cognito config: the "same rpId" case fails.
+Mutation: the door's `this.port.decoyOptions()` put back to main's hand-made shape: the two Cognito BR-5 cases fail (shown above). `relyingPartyId` dropped from the server's own wiring (`platform-staff-read.ts`): the "server wiring" case fails, 10 passed, 1 failed.
 
 Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, open PRs, main's code (`passkey-door.ts`, `decoyOptions`, `rpId`) and qa/BUGS.md for QA-1060 and "decoy"; none (only qa's 7be1e2f5e9 logging it; Leads 90-92 the same).
 Docs read: none (no new library API).
@@ -28,7 +28,7 @@ Docs read: none (no new library API).
 1. The live Cognito timeout (180000) and key order are the recorded fake's, not read from the live pool. Recommendation: the founder's QA-1059 device step records one real start's option keys and timeout (no values), as qa's c3 report asks; if they differ, change `COGNITO_REQUEST_TIMEOUT_MS` (one line) and the fake together.
 
 ## Review
-Pending.
+Round 1 (screen-reviewer, 28224283a1): **Changes**, 1 Important, 1 Nit; journey score 8.5/10 (no UI: journeys at the door in process). I1: the wiring line that fixes staging (`relyingPartyId` in `platform-staff-read.ts`) had no test; fixed in the round 2 commit (`passkeysFrom` exported, a server-wiring case that fails when the field is removed). N1: the suffix's `expatready.com` default made "no relying party" unreachable; fixed (only a set `PLATFORM_ADDRESS_SUFFIX` names the rpId). Files: `product/screens/QA-1060/review.md`, `journey-test-reviewer-2026-12-09.md`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
