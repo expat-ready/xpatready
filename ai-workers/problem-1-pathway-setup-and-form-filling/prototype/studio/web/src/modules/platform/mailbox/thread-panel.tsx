@@ -4,17 +4,20 @@
 // threads, newest first, only to a person with agent/communication:view who may open the record; this section draws them:
 // each thread collapsed to its subject, last message and count, a disclosure button (aria-expanded) that opens its
 // messages oldest first (from, to, time, text, "via ••••@…"). A person who may not read emails sees nothing here.
-// Reply is PR 2 (PF-19mi part 2's send).
+// Reply is PR 2 (PF-19mi part 2's send). R1.52-F3 (QA-927): each open message carries Move and Un-file (refile.tsx).
+// A thread is keyed by its first message, not the server's key (a position): a thread that leaves the list never hands its
+// open state to the next one (R1.52-F3 break r1 m5).
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { FoldArrow } from "@/components/fold-out";
 import { Button, Notice, Pill } from "@/components/ui/controls";
 import { staffApi, StaffApiError, useMe, useStaffToken } from "@/modules/platform/session";
 import { KEY, RecordEmail, WORDS, type EmailThread } from "./contract";
+import { mayRefile, useRefile } from "./refile";
 
 const when = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-function Thread({ t }: { t: EmailThread }) {
+function Thread({ t, actions }: { t: EmailThread; actions?: (m: EmailThread["messages"][number]) => React.ReactNode }) {
   const [open, setOpen] = React.useState(false);
   const last = t.messages.at(-1)!, id = `email-thread-${t.key}`;
   return (
@@ -33,6 +36,7 @@ function Thread({ t }: { t: EmailThread }) {
             <li key={m.id} className="flex flex-col gap-1" data-email-message={m.id}>
               <p className="text-xs text-text-muted [overflow-wrap:anywhere]"><span className="font-medium text-text">{m.from}</span> to {m.to.join(", ") || "(no one)"}{m.cc.length ? `, copy ${m.cc.join(", ")}` : ""} · {when(m.sentAt)}</p>
               <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]" data-email-text>{m.text ?? WORDS.noText}</p>
+              {actions?.(m)}
             </li>
           ))}
         </ol>
@@ -45,21 +49,24 @@ function Thread({ t }: { t: EmailThread }) {
 export function EmailSection({ kind, id }: { kind: string; id: string }) {
   const token = useStaffToken(), me = useMe();
   const may = !!me.data?.keys.includes(KEY.view);
+  const heading = React.useRef<HTMLHeadingElement>(null);
+  const refile = useRefile({ kind, id }, () => heading.current);
   const q = useQuery({ queryKey: ["pf", "emails", kind, id, token], enabled: !!token && may, retry: false,
     queryFn: async () => RecordEmail.parse(await staffApi(`/platform/emails?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`)) });
   if (!may) return null;
   return (
     <section aria-labelledby={`email-${id}`} className="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4" data-email-section>
-      <h2 id={`email-${id}`} className="text-base font-semibold">{WORDS.emailSection}</h2>
+      <h2 ref={heading} id={`email-${id}`} tabIndex={-1} className="text-base font-semibold outline-none">{WORDS.emailSection}</h2>
       {q.isError ? <Notice tone="danger" title="Could not load the email" action={<Button variant="outline" onClick={() => void q.refetch()}>Try again</Button>}>{q.error instanceof StaffApiError ? q.error.message : "Please try again."}</Notice>
         : !q.data ? <p role="status" className="text-sm text-text-muted">Loading…</p>
         : !q.data.threads.length ? <p className="text-sm text-text-muted" data-email-none>{WORDS.noEmail}</p>
         : (
           <>
             {q.data.shown < q.data.total ? <p className="text-xs text-text-muted">{WORDS.shownOf(q.data.shown, q.data.total)}</p> : null}
-            <ul className="flex flex-col gap-2" aria-label="Email threads">{q.data.threads.map((t) => <Thread key={t.key} t={t} />)}</ul>
+            <ul className="flex flex-col gap-2" aria-label="Email threads">{q.data.threads.map((t) => <Thread key={t.messages[0]?.id ?? t.key} t={t} actions={mayRefile(me.data?.keys, t) ? refile.actions : undefined} />)}</ul>
           </>
         )}
+      {refile.overlays}
     </section>
   );
 }
