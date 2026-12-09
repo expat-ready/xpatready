@@ -20,3 +20,19 @@ Findings:
 Questions: none.
 
 Reviewer: Approve 8bc64015d04ffdf45b3e1de2463e318ad21d904c
+
+## Round 4 (fresh diff-only reviewer) on 8b3fa0cd6b0805c1c95181de65b0d23023bc1316, diff since 8bc64015d04ffdf45b3e1de2463e318ad21d904c
+
+0 Important, 0 Nit, 0 Pre-existing
+
+What I checked (`git diff 8bc64015d0 8b3fa0cd6b -- ':!*/qa/reviews/*'`: two lines in two test files; ffe6dbb4fb adds review records only):
+* **The check-select-suites failure is fixed.** In `select-suites.mjs` (l.26), a changed file selects every suite whose text names it by file name with its extension. The only match in `check_pl2_golden.ts` was the comment "nightly.yml runs all of them" (l.2). At the head that line reads "the nightly run takes all of them", and `grep -n nightly tests/check_pl2_golden.ts` finds no other `nightly.yml`. I ran `printf '.github/workflows/nightly.yml\n' | node product/tools/select-suites.mjs | grep -v '\tsmoke$'` at the head. It prints only `check_pf8r_nightly_job.ts` and `check_walk_plan.ts`, which is exactly the set the check-select-suites.sh nightly.yml rule expects.
+* **The reworded comment is accurate.** `.github/workflows/nightly.yml` l.2-7 and l.144-146 run every studio suite each night, quarantined ones included, split into 24 parts with `run-suites.sh --demo --shard`. The cron is at l.41, and the comment says it runs on main.
+* **The SETS_FIRM text is accurate.** In `api/src/demo-golden-check.ts`, `sweepResidue` is wrapped whole in `withFirm(firmId, …)` (l.51-52). It marks prospects lost with `svc.prospects.lost` (l.63) and closes leads with `svc.leads.close` (l.68), both through the front office's services. This closes round 3's Nit 1.
+* **No assertion changes.** `check_csw3_firm_scope.ts` uses SETS_FIRM only through `Object.keys(SETS_FIRM)` (l.1268); the grep finds no other use. The values are descriptions only. The census counts (68 files, 12 SETS_FIRM) and the withFirm rule read the keys, which did not change.
+
+Findings: none.
+
+Questions: none.
+
+Reviewer: Approve 8b3fa0cd6b0805c1c95181de65b0d23023bc1316
