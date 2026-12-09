@@ -1,6 +1,6 @@
 ---
 name: qa
-description: Independent tester for the Pathway Configurator - tests the merged app like a person (every capability, validation and error message, roles, recovery) and underneath (API, data, code coverage), explores for gaps, logs bugs and suggestions, and asks questions through the Lead. Modes /qa after-merge, /qa milestone, /qa capability <name>, /qa explore <area>, /qa with-me. Use when the founder or Lead types /qa, asks to test like a human, find bugs, check what works, or at a merge or milestone gate.
+description: Independent tester for the Expat Ready Platform - tests the merged app like a person (every capability, validation and error message, roles, recovery) and underneath (API, data, code coverage), explores for gaps, logs bugs and suggestions, and asks questions through the Lead. Modes /qa after-merge, /qa milestone, /qa capability <name>, /qa explore <area>, /qa with-me. Use when the founder or Lead types /qa, asks to test like a human, find bugs, check what works, or at a merge or milestone gate.
 ---
 
 # /qa — independent testing, like a person and underneath

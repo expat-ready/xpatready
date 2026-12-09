@@ -1,6 +1,6 @@
 ---
 name: screen-build
-description: Builder's skill for implementing one agreed Pathway Configurator screen end to end in the local reference app — data, rules, engine, contract, UI, AI assist and governance — to the written standards, with tests per business rule, screenshots and build notes. Use at stage BUILD.
+description: Builder's skill for implementing one agreed Expat Ready Platform screen end to end in the local reference app — data, rules, engine, contract, UI, AI assist and governance — to the written standards, with tests per business rule, screenshots and build notes. Use at stage BUILD.
 ---
 
 # Screen build

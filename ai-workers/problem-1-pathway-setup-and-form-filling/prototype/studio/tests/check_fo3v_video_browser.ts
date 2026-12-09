@@ -28,6 +28,7 @@ import { client, recorder } from "./runtime/api.ts";
 import { ACCOUNT_SECTIONS } from "../web/src/modules/platform/account-sections.ts";
 import { looksLikeLink, WORDS } from "../web/src/modules/front-office/video/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { autoConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4447), process.argv[3] ?? "xr_studio_fo3vb"];
@@ -65,12 +66,12 @@ ok("FO-3v 1b setup: the Owner (user-R) and the Case Officer (user-O) signed in; 
 // ------------------------------------------------------------------------------------------------ the browser
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
-const confirmAnswer = { yes: true };   // the answer every tab gives Clear's question
 const tab = async (token: string, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
-  p.on("dialog", (d) => void (d.type() === "confirm" ? (confirmAnswer.yes ? d.accept() : d.dismiss()) : d.dismiss()));
+  p.on("dialog", (d) => void d.dismiss());   // no native box is expected (IR-15)
+  await autoConfirm(p, true);   // IR-15: Clear's question in the app's own dialog; yes unless a step says no
   return p;
 };
 const open = async (p: Page) => { await p.goto(`${BASE}/account/video`); await p.locator("[data-video-link]").waitFor({ timeout: 60_000 }); };
@@ -201,11 +202,11 @@ try {
   // ---------------------------------------------------------------------------------------------- V5
   await pk.setViewportSize({ width: 1440, height: 900 });
   const sentK = puts(pk);
-  confirmAnswer.yes = false;
+  await autoConfirm(pk, false);
   await pk.locator("[data-video-clear]").click(); await pk.waitForTimeout(800);
   ok("FO-3v 1b V5 fail (break F5): answering No to Clear's question keeps the link: no PUT, the field and the server still have it",
     sentK.count === 0 && linkOf(OFF) === `${GOOD}/k` && (await field(pk).inputValue()) === `${GOOD}/k`, { puts: sentK.count, row: linkOf(OFF) });
-  confirmAnswer.yes = true;
+  await autoConfirm(pk, true);
   const cDone = pk.waitForResponse((r) => r.url().endsWith("/api/front-office/me/video") && r.request().method() === "PUT", { timeout: 15_000 });
   await pk.locator("[data-video-clear]").click(); const cr = await cDone;
   await pk.locator("[data-video-none]").waitFor({ timeout: 10_000 });
