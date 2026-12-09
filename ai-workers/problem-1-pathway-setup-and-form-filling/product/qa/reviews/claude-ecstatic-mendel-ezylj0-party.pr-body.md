@@ -70,7 +70,7 @@ Context share: about 45% of this session.
 **Review rounds:**
 * Round 1 on 7bb8036422 ended in Changes: reviewer Important 1 and breaker M1 (the demo reset), Important 2 (this body), and two Nits. Reports: `qa/reviews/claude-ecstatic-mendel-ezylj0-party.{review,break}.md`.
 * Round 2 on 24bc371812: the reviewer Approves with 0 findings, and the breaker Approves with no Major. Reports: `.review-r2.md` and `.break-r2.md`.
-* Round 3, diff-only, a4a2018b08..e397945543 (the merge of main with the re-date, and the PF-12b5 probe): report in `.pr-comments.md`.
+* Round 3, diff-only, a4a2018b08..e397945543 (the merge of main with the re-date, and the PF-12b5 probe): Approve, one Nit (the bug is QA-933 on main), fixed in a1467e7d88; round 3b on that fix and on this body's rename: Approve. Report: `.pr-comments.md`.
 * The breaker's two Minors are left as they are, each with a reason:
   * m1: the step's delete can cascade into another workspace's rows when a party with no firm in the demo workspace has a person record in another workspace. Only a hand-planted row makes that shape: the app writes a party and its person records in one workspace.
   * m2: if the step fails, the cases are already gone. The step cannot run before `wipeCaseSide`, because a person left on two firms' cases is still referenced by the Sample cases' participants until those are deleted. That was the old line's order too, and no app-written data makes the step fail.
