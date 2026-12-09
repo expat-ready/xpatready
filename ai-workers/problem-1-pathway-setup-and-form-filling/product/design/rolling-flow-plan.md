@@ -4,7 +4,7 @@ Founder, 9 Dec ~21:5x IST (A613): "think from 2 days ahead … 1 hour, 4 hour, 8
 **Version 2: Lead 91, 10 Dec 04:3x IST (A614: "reset the goal and where to focus today").** Measured with `flow-constraint.py` (04:35 IST), the GitHub API and `qa/CAPABILITIES.md` on main ed2432eb02. Estimates are marked "est.". Version 1 (Lead 89, 23:4x IST 9 Dec) is in git history.
 
 ## Today's goal (10 Dec)
-**Release 1 Works 110/110 by 14:00 IST** (est.). R1.1 is about 10:00, after the founder's three steps and a qa re-walk. R1.5 is about 13:30: QA-1060 is built, merged and re-walked, and the founder's device step QA-1059 is done.
+**Release 1 Works 110/110 by 14:00 IST** (est.; Lead 92, 10 Dec 05:0x IST, after P-988). R1.1 is proven on **staging** (P-988, founder "Staging now"): the founder redeploys `xr-deploy-access` (SmokeStaffRead) and creates the `xr/staging/SMOKE_STAFF_TOTP` secret, a staging deploy shows the signed-in smoke step PASS, and qa re-walks R1.1 on staging. PF-PRD1 and the production deploy wait for the founder's monthly cost decision; they are not needed for 110. R1.5 is about 13:30: QA-1060 is built, merged and re-walked, and the founder's device step QA-1059 is done. If the founder's secret steps slip past today, the goal is 109 (R1.5).
 Then P-968 lifts. 4 cloud builders run on the shaped rows by 12:30 IST, and the Lead keeps 2 rows ready per area ahead of them (P-800). The cut list draft stays due Fri 11 Dec 20:00 IST.
 Why 14:00 and not 12:00: R1.5 still needs one code fix (QA-1060). Its lane can only start at the founder's 08:00 typed turn. Build, review and queue take about 3-4 h est. (approved → merged median is now 21 min, n=17), and the qa walk takes about 1 h more.
 
