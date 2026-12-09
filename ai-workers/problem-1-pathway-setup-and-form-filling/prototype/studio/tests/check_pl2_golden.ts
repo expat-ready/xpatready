@@ -1,6 +1,6 @@
 // PL-2 (G3, design/production-look-research-2026-12-08.md §3): the golden demo copy (api/src/demo-golden.ts,
-// tools/demo-golden.sh). On an isolated copy with the local sign-in. In the nightly set like every suite (nightly.yml runs
-// all of them each night on main), so a night that breaks the golden story is red. No browser, no model call (US$0).
+// tools/demo-golden.sh). On an isolated copy with the local sign-in. In the nightly set like every suite (the nightly run
+// takes all of them each night on main), so a night that breaks the golden story is red. No browser, no model call (US$0).
 //   pass: after the one command, the Owner's pipeline has values in >= 4 stages; the family case has >= 3 of its filings
 //         submitted; no open lead or prospect name matches samples/demo-residue-names.json; the walk residue written
 //         before is closed or lost (never deleted), each with one audit line; GET /api/demo/golden gives the
