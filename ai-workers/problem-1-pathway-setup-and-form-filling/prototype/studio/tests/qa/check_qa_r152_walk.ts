@@ -1,16 +1,16 @@
-// qa capability R1.52 (8 Dec): "A connected mailbox sends from the staff address and files replies on the record;
+// qa capability R1.52 (8 Dec; re-walked 9 Dec after R1.52-F1, F2, F3): "A connected mailbox sends from the staff address and files replies on the record;
 // WhatsApp sends a template only with consent; no SMS anywhere". A person's walk through the screens on an isolated copy
 // (never :4400), on MailboxPort's fake and the copy's stand-in consent page, with the API and the database read underneath:
 //   P1 the Owner connects the firm mailbox from Settings → Connections (Gmail → Allow), card masked, Connected;
 //   P2 a lead's own email comes in → filed on the lead by rule; the lead's page shows it under Emails;
 //   P3 the lead's owner is told: the lead-replied notice in their bell (PF-19mi part 3, #5692, merged 8 Dec);
 //   P4 a stranger's email → Unmatched → Link to the prospect with "Add this address" → the next one files itself;
-//   P5 a reply to the lead's email: from the record's page (a person) and through the API (the send underneath):
+//   P5 a reply to the lead's email: from the record's page (a person, R1.52-F2) and through the API (the send underneath):
 //      sent as the firm mailbox, To the lead, its threading kept, the outbox row and one audit line of ids;
 //   P6 a reply is on the record's timeline (filed under the lead);
 //   P7 no SMS: the channel enum has no SMS, no screen offers SMS;
 //   P8 WhatsApp is Release 2 (P-960 (1)): no WhatsApp page reaches a person (built code stays switched off);
-//   P13 Move and Un-file a filed email (PF-19mi part 3): one audit type mail.refiled; a screen for them (none: API only);
+//   P13 Move and Un-file a filed email through the screens (R1.52-F3): one audit type mail.refiled; back in Unmatched;
 //   P9 wrong role by URL: a Case officer opening Connections is refused in words, the API 403;
 //   P10 reload Unmatched after Link: the row stays gone; back keeps the page whole;
 //   P11 at 400, 1024 and 1440 px no sideways scroll on Connections, Unmatched and the lead page;
@@ -29,7 +29,7 @@ const launchLib = createRequire(import.meta.url)("../../acceptance/lib/launch-op
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4471), process.argv[3] ?? "xr_studio_qa152"];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`;
-const SHOTS = process.env.QA_SHOTS ?? join(import.meta.dirname, "..", "..", "..", "..", "product", "qa", "reports", "2026-12-08-capability-R1.52"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = process.env.QA_SHOTS ?? join(import.meta.dirname, "..", "..", "..", "..", "product", "qa", "reports", process.env.QA_DAY ?? "2026-12-09-capability-R1.52"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0]!.trim();
@@ -107,25 +107,70 @@ try {
   await p.goBack(); await p.waitForLoadState("networkidle").catch(() => undefined);
   ok("R1.52 P10: reload after Link keeps the row gone; back lands on a whole page (no error)", (await p.locator("main").count()) === 1 && !(await p.locator("main").innerText()).includes("Something went wrong"));
 
-  // P5 reply: from the page (a person), then the send underneath
+  // P5 reply: from the page (a person, R1.52-F2), then the send underneath
   await p.goto(`${BASE}/front-office/leads/${lead.id}`); await p.locator("[data-email-thread-toggle]").first().click({ timeout: 20_000 });
-  const replyButton = await p.getByRole("button", { name: /^Reply/ }).count();
+  const replyButton = p.locator("[data-email-reply]").first();
+  await replyButton.waitFor({ timeout: 20_000 }).catch(() => undefined);
   await shot(p, "p5-lead-thread-open");
-  ok("R1.52 P5a: a person can reply from the record's email thread (a Reply on the lead's page)", replyButton >= 1, { replyButton });
   const E1 = sql(`select id from msg_email where subject = 'My documents for the work permit'`);
-  const r1 = await api(O, "POST", `/platform/emails/${E1}/reply`, { text: "Thank you, received.", idempotencyKey: `qa-r152-${Date.now()}` });
+  let p5a = false, p5aInfo: unknown = {};
+  if (await replyButton.count()) {
+    await replyButton.click();
+    const from = await p.locator("[data-email-reply-from]").innerText().catch(() => "");
+    await p.locator("[data-email-reply-send]").click();   // empty first: named on the field
+    const emptyMsg = await p.locator("[data-email-reply-form]").innerText();
+    await shot(p, "p5-reply-empty");
+    await p.locator("[data-email-reply-text]").fill("Thank you, received. Merci — 谢谢.");
+    await p.locator("[data-email-reply-send]").click();
+    const done = await p.locator("[data-email-reply-done]").filter({ hasText: /Reply (sent|on its way)/ }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
+    const doneText = await p.locator("[data-email-reply-done]").innerText().catch(() => "");
+    await shot(p, "p5-reply-sent");
+    const ob = sql(`select o.channel || '|' || o.address from msg_outbox o where o.firm_id = '${A}' and o.channel = 'EMAIL' order by o.created_at desc limit 1`);
+    p5a = /^From ••••@/.test(from) && !from.includes(mbAddr) && emptyMsg.includes("Write something to send.") && done && ob === "EMAIL|client-c@sample.example";
+    p5aInfo = { from, done, doneText, ob, empty: emptyMsg.includes("Write something to send.") };
+  }
+  ok("R1.52 P5a: a person replies from the lead's email thread: From the firm mailbox (masked), empty refused in words, sent To the lead (one outbox row)", p5a, p5aInfo);
+  const r1 = await api(O, "POST", `/platform/emails/${E1}/reply`, { text: "Thank you, received (API).", idempotencyKey: `qa-r152-${Date.now()}` });
   const row = r1.body?.outboxId ? sql(`select channel || '|' || address || '|' || state from msg_outbox where id = '${r1.body.outboxId}'`) : "";
   const audit = sql(`select count(*) from audit_event where firm_id = '${A}' and action = 'mail.sent'`);
-  ok("R1.52 P5b: the send underneath: a reply goes as the firm mailbox To the lead, one outbox row, one audit line",
-    r1.status < 300 && r1.body?.to === "client-c@sample.example" && row.includes("client-c@sample.example") && audit === "1", { s: r1.status, b: r1.body, row, audit });
+  ok("R1.52 P5b: the send underneath: a reply goes as the firm mailbox To the lead, one outbox row, one audit line per reply (2 so far)",
+    r1.status < 300 && r1.body?.to === "client-c@sample.example" && row.includes("client-c@sample.example") && audit === "2", { s: r1.status, b: r1.body, row, audit });
+  const again = await api(O, "POST", `/platform/emails/${E1}/reply`, { text: "Twice.", idempotencyKey: "qa-r152-twice" });
+  const again2 = await api(O, "POST", `/platform/emails/${E1}/reply`, { text: "Twice.", idempotencyKey: "qa-r152-twice" });
+  ok("R1.52 P5d: the same reply sent twice (same key) goes once", again.status < 300 && again2.status < 300 && again2.body?.outboxId === again.body?.outboxId && again2.body?.repeated === true, { a: again.body, b: again2.body });
   const blank = await api(O, "POST", `/platform/emails/${E1}/reply`, { text: "   ", idempotencyKey: `qa-r152-b-${Date.now()}` });
   ok("R1.52 P5c: a reply of spaces only is refused, named, in plain words", blank.status === 422 && typeof blank.body?.message === "string", blank.body);
+  // The sample firm has no Read-only person: the Case officer's grant is made READ_ONLY for this step, then restored (as
+  // tests/check_pf19ms_reply_browser.ts does; Case officers may send, migration pf3_platform_tables).
+  const [coId] = staffOfRole("CASE_OFFICER");
+  rawSql(`update platform_role_grant set role = 'READ_ONLY' where staff_id = '${coId}' and ended_at is null`);
+  const roStaff = staffOfRole("READ_ONLY")[1];
+  let p5e: unknown = { roStaff: roStaff ?? "none in sample-firm" }, p5eOk = false;
+  if (roStaff) {
+    const pro = await page(roStaff);
+    await pro.goto(`${BASE}/front-office/leads/${lead.id}`);
+    const seenLead = await pro.locator("[data-email-thread-toggle]").first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    if (seenLead) await pro.locator("[data-email-thread-toggle]").filter({ hasText: "My documents" }).first().click();
+    const greyed = seenLead ? await pro.locator("[data-email-reply]").first().getAttribute("aria-disabled").catch(() => null) : null;
+    const why = seenLead ? await pro.locator("[data-email-reply-why]").first().innerText().catch(() => "") : "";
+    if (seenLead) await shot(pro, "p5e-reply-greyed");
+    const roReply = await api(await tokenOf(pro), "POST", `/platform/emails/${E1}/reply`, { text: "x", idempotencyKey: `qa-r152-ro-${Date.now()}` });
+    p5eOk = [403, 404].includes(roReply.status) && typeof roReply.body?.title === "string" && (!seenLead || (greyed === "true" && why.length > 0));
+    p5e = { roStaff, seenLead, greyed, why, s: roReply.status, b: roReply.body };
+    await pro.context().close();
+  }
+  rawSql(`update platform_role_grant set role = 'CASE_OFFICER' where staff_id = '${coId}' and ended_at is null`);
+  ok("R1.52 P5e: a role without send-email (Read only / Billing) sees Reply greyed with the reason, or no lead; the API refuses (Problem Details)", p5eOk, p5e);
   // P6 the reply is on the record
   let sent = "";
   for (let i = 0; i < 60 && !/SENT|DELIVERED/.test(sent); i++) { await new Promise((r) => setTimeout(r, 1000)); sent = r1.body?.outboxId ? sql(`select state from msg_outbox where id = '${r1.body.outboxId}'`) : ""; }
   await api(O, "POST", "/platform/fake-mailbox/deliver", { mailboxId: MB, from: "client-c@sample.example", subject: "Sync nudge", text: "x" });   // runs the sync now
   const out = sql(`select count(*) from msg_email where direction = 'OUTBOUND' and filed_id = '${lead.id}'`);
-  ok("R1.52 P6: the reply is stored as an outbound email filed on the lead (\"files replies on the record\")", out !== "" && out !== "0", { out, sent });
+  await p.goto(`${BASE}/front-office/leads/${lead.id}`); await p.locator("[data-email-thread-toggle]").filter({ hasText: "My documents" }).first().click({ timeout: 20_000 });
+  await p.waitForTimeout(600);
+  const onPage = (await p.locator("[data-email-section]").innerText()).includes("Thank you, received. Merci");
+  await shot(p, "p6-reply-on-record");
+  ok("R1.52 P6: the reply is sent and stored as an outbound email filed on the lead, and the lead's thread shows it (\"files replies on the record\")", /SENT|DELIVERED/.test(sent) && out !== "" && Number(out) >= 1 && onPage, { out, sent, onPage });
 
   // P7 no SMS
   const enumVals = rawSql(`select string_agg(enumlabel, ',') from pg_enum e join pg_type t on t.oid = e.enumtypid where t.typname = 'MsgChannel'`).trim();
@@ -136,17 +181,29 @@ try {
   const wa = await p.goto(`${BASE}/front-office/whatsapp`).then(async () => (await p.locator("main").innerText()).toLowerCase().includes("whatsapp"), () => false);
   ok("R1.52 P8: WhatsApp stays switched off for a person (Release 2, P-960 (1)): no WhatsApp page", !wa);
 
-  // P13 Move and Un-file (API; a person has no screen for them)
+  // P13 Move and Un-file, as a person (R1.52-F3): the prospect's filed email → Move to the lead; then Un-file it there
   const E2 = sql(`select id from msg_email where subject = 'For Client D again'`);
-  const mv = await api(O, "POST", `/platform/emails/${E2}/move`, { record: { kind: "fo-lead", id: lead.id } });
+  await p.goto(`${BASE}/front-office/prospects/${pr.id}`); await p.locator("[data-email-section]").waitFor({ timeout: 20_000 });
+  await p.locator("[data-email-thread-toggle]").filter({ hasText: "For Client D again" }).first().click({ timeout: 20_000 });
+  await p.locator(`[data-email-move="${E2}"]`).click({ timeout: 20_000 });
+  await p.locator("[data-move-search]").fill("Client C");
+  await p.locator(`[data-move-option="${lead.id}"]`).check({ timeout: 20_000 }); await shot(p, "p13-move-panel");
+  await p.locator("[data-move-submit]").click();
+  await p.getByText(/^Moved to /).first().waitFor({ timeout: 20_000 }).catch(() => undefined);
   const movedTo = sql(`select filed_kind || ':' || filed_id from msg_email where id = '${E2}'`);
-  const uf = await api(O, "POST", `/platform/emails/${E2}/unfile`);
+  await p.goto(`${BASE}/front-office/leads/${lead.id}`); await p.locator("[data-email-section]").waitFor({ timeout: 20_000 });
+  await p.locator("[data-email-thread-toggle]").filter({ hasText: "For Client D again" }).first().click({ timeout: 20_000 });
+  await p.locator(`[data-email-unfile="${E2}"]`).click({ timeout: 20_000 });
+  await p.getByRole("dialog").waitFor({ timeout: 20_000 }); await shot(p, "p13-unfile-confirm");
+  await p.locator("[data-unfile-confirm]").click();
+  await p.getByText("Un-filed. It is back in Unmatched.").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
+  await shot(p, "p13-unfiled");
   const unfiled = sql(`select coalesce(filed_id::text, '-') || '|' || (select state from msg_unmatched where email_id = '${E2}' order by created_at desc limit 1) from msg_email where id = '${E2}'`);
   const refiled = sql(`select count(*) from audit_event where firm_id = '${A}' and action = 'mail.refiled'`);
-  ok("R1.52 P13a: Move files the email to the lead; Un-file sends it back to Unmatched; one mail.refiled audit line each (with Link's)",
-    mv.status < 300 && movedTo === `fo-lead:${lead.id}` && uf.status < 300 && unfiled.startsWith("-|OPEN") && Number(refiled) >= 3, { mv: mv.status, movedTo, uf: uf.status, unfiled, refiled });
-  await p.goto(`${BASE}/front-office/leads/${lead.id}`); await p.locator("[data-email-section]").waitFor({ timeout: 20_000 });
-  ok("R1.52 P13b: a person can Move or Un-file from the record's email (a screen control)", (await p.getByRole("button", { name: /Move|Un-?file/ }).count()) >= 1);
+  await p.goto(`${BASE}/platform/unmatched`); await p.locator("[data-unmatched-row]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
+  const inUnmatched = (await p.locator("main").innerText()).includes("For Client D again");
+  ok("R1.52 P13: a person Moves the prospect's email to the lead, then Un-files it; it is back in Unmatched; one mail.refiled line each (with Link's)",
+    movedTo === `fo-lead:${lead.id}` && unfiled.startsWith("-|OPEN") && Number(refiled) >= 3 && inUnmatched, { movedTo, unfiled, refiled, inUnmatched });
 
   // P9 wrong role by URL
   const po = await page(officerEmail!);
