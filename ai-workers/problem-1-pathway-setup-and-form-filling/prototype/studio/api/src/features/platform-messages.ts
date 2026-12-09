@@ -7,6 +7,9 @@
 // PF-19mi part 2: the email channel sends a message that names a connected mailbox as that mailbox (Gmail, when this
 // server has Google's client and a sealing key: features/platform-mailbox.ts's gmailFor), and POST
 // /api/platform/emails/:id/reply (api/src/platform/messages/channels/mailbox/).
+// R1.52-F1 (QA-925): the send uses the server's one mailbox binding (features/platform-mailbox.ts's MAILBOX_BINDING), the
+// one connect and sync use: Gmail when set, else on PLATFORM_ENVIRONMENT=local only MailboxPort's fake, with the same
+// sealing box; off local without Gmail it is still none and a mailbox send is refused NOT_SET_UP, as before.
 import type { Feature } from "../features.ts";
 import { Db } from "../core.ts";
 import { boundFiles } from "../platform/files/choose.ts";
@@ -27,8 +30,7 @@ import { MailboxReplies } from "../platform/messages/channels/mailbox/reply.ts";
 import { MailMatchRegistry } from "../../../ports/mail-match.ts";
 import { MailboxReplyController } from "../platform/messages/channels/mailbox/routes.ts";
 import { auditEvent } from "../platform/audit/audit-event.ts";
-import { PlatformConfigService } from "../platform/config/service.ts";
-import { gmailFor } from "./platform-mailbox.ts";
+import { MAILBOX_BINDING, type MailboxBinding } from "./platform-mailbox.ts";
 import { currentAlerts } from "../platform/observability/alerts.ts";
 import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 
@@ -42,13 +44,14 @@ const config = platformConfig(), tokens = new UnsubscribeTokens(config.secretBox
 /** Where the unsubscribe link points (the same address PF-5's sign-up links use). */
 const publicBase = process.env.STUDIO_PUBLIC_URL ?? `http://localhost:${process.env.STUDIO_PORT ?? 4400}`;
 const email = emailAdapter(config, { files, tokens, publicBase });
+/** The mailbox send's port and box: the server's one binding, so a reply goes out through the mailbox it was connected on. */
+export const mailboxSendDeps = (b: MailboxBinding) => ({ port: () => b.port, box: b.box });
 export default {
   controllers: [PlatformInboxController, MessagesPublicController, StaffMessagesController, MailboxReplyController],
   providers: [
-    { provide: MESSAGE_PORT, useFactory: (db: Db, jobs: PlatformJobs, cfg: PlatformConfigService) => {
-      const gmail = gmailFor(cfg);
-      return new Messages({ db, consent: consentStore, files: gatedFiles(db, files), jobs, alerts: currentAlerts, channels: appChannels(withMailbox(email, { port: () => gmail, box: () => cfg.secretBox() })), log: (l) => console.warn(l) });
-    }, inject: [Db, PlatformJobs, PlatformConfigService] },
+    { provide: MESSAGE_PORT, useFactory: (db: Db, jobs: PlatformJobs, b: MailboxBinding) =>
+      new Messages({ db, consent: consentStore, files: gatedFiles(db, files), jobs, alerts: currentAlerts, channels: appChannels(withMailbox(email, mailboxSendDeps(b))), log: (l) => console.warn(l) }),
+    inject: [Db, PlatformJobs, MAILBOX_BINDING] },
     // PF-19mi-2b: the reply asks each record's module whether the person may see it, through the one MailMatchRegistry
     // (features/platform-mailbox.ts; a record kind no module answers for is seen by no one).
     { provide: MailboxReplies, useFactory: (db: Db, messages: Messages, match: MailMatchRegistry) => new MailboxReplies({ db, messages, audit: auditEvent, match }), inject: [Db, MESSAGE_PORT, MailMatchRegistry] },
