@@ -51,7 +51,23 @@ Context share: about 35% of one session.
 - Question for the tech lead: the check reads the service's task definition only. The migration task (`prisma migrate deploy`) does not run the settings loader, so it is not checked. Recommendation: keep it that way.
 - Note: `.github/` holds gate files, so the founder merges this PR (P-214, P-975 (c)). GitHub Actions is billing-locked until the founder's card is in, so CI shows red ("account is locked due to a billing issue"). That red has no code cause.
 
-**Review** (record: `product/qa/reviews/claude-blissful-rubin-f41zgm.review.md`): see below.
+**Review** (fresh Opus reviewer that did not build it; record: `product/qa/reviews/claude-blissful-rubin-f41zgm.review.md`):
+- Round 1, on 68817fe8dc5bf230dcf50893f4e5b38d451fee90 (the only code commit): **Approve**, with 0 Important, 1 Nit and 0 Pre-existing.
+- What the reviewer checked:
+  - A synth shows exactly two task definitions, `AppTask…` and `AppMigrate…`, so the awk filter picks the service's.
+  - It ran the step's shell with a fake `aws` and got the `::error::PLATFORM_SES_SENDER…` line and exit 1.
+  - Both deploy roles already have the two permissions the step needs (`deploy-access.ts:67`, `:73`).
+  - It found no false refusal (staging expects `test`, as `service.ts:176` sets).
+  - Four broken orders of the gate all fail.
+  - `npm test` gives 265/265.
+- Nit 1, left open on purpose: the header comment at `deploy.yml:10-12` still lists staging's steps without the settings check. Fixing it would void the approval for one comment line, so it goes in the next PR that touches `deploy.yml`.
+- Breaker: not run. The PR touches no screen, money, app permission or schema. The planted fails are in the test file and in the gate mutations above.
+- The reviewer's left-out-work question for the tech lead: the loader has more refusals that still only show up after migrating. Examples: a Passkey secret with no client id (`settings.ts:229`), a BoldSign webhook secret with no API key (`:240`), and values with a bad shape. Recommendation: an X-row that adds the name-only rules (the Passkey and BoldSign ones) to the tool, since the shapes need values the task definition does not show.
+- Not yet proven on real AWS: the first proof is the next hand deploy from main.
+- Stop hook note: the lane's stop hook (P-314) flags `.github/workflows/deploy.yml` and `deploy-synth.yml` as the tech lead's files. They stay, because this row's brief assigns `deploy.yml` (a gate file, so the founder merges). `deploy-synth.yml` gains only the two trigger paths for the new test.
+- Every commit after 68817fe8dc is records only (`product/qa/reviews/claude-blissful-rubin-f41zgm.*`). The lines to post are staged in `product/qa/reviews/claude-blissful-rubin-f41zgm.pr-comments.md`.
+
+Reviewer: Approve 68817fe8dc5bf230dcf50893f4e5b38d451fee90
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
