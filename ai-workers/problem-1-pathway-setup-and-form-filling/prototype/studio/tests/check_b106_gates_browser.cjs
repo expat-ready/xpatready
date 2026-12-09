@@ -182,13 +182,15 @@ const setup = (file) => { try { return { code: 0, out: execFileSync(TSX, [file, 
   ok("BR-8 pass: Reload reads their version", (await row(page, 2).locator("input").first().inputValue()) === "Passport number answered");
   // Break m3: Cancel with unsaved edits asks first; dismissing keeps the dialog.
   await row(page, 2).locator("input").first().fill("Passport number answered (not kept)");
-  let asked = "";
-  page.once("dialog", (d) => { asked = d.message(); void d.dismiss(); });
+  // IR-15: the app's own confirm dialog, answered by its buttons.
+  const confirmBox = page.locator("[data-confirm-dialog]");
   await page.getByRole("button", { name: "Cancel" }).click();
-  await page.waitForTimeout(300);
+  const asked = await confirmBox.getByRole("heading").innerText({ timeout: 5_000 }).catch(() => "");
+  await confirmBox.locator("[data-confirm-no]").click().catch(() => undefined);
+  await confirmBox.waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
   ok("break m3: Cancel with unsaved edits asks first, and staying keeps them", /Discard your unsaved changes/.test(asked) && (await dialog(page).count()) === 1);
-  page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Cancel" }).click();
+  await confirmBox.locator("[data-confirm-yes]").click();
   await dialog(page).waitFor({ state: "detached" });
 
   // ------------------------------------------------------------------ BR-6, J-A4: submit, sign, release, case check

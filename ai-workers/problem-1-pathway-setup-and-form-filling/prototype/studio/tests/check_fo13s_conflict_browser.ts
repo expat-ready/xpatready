@@ -20,6 +20,7 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { answerConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4562), DBNAME = process.argv[3] ?? "xr_studio_screens_fo13s2";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -241,7 +242,7 @@ try {
   await drawer(t).getByRole("button", { name: "Record for confirmation" }).waitFor({ timeout: 15_000 });
   const onRefusal = await t.waitForFunction(() => (document.activeElement as HTMLElement | null)?.dataset?.refusal !== undefined, undefined, { timeout: 3_000 }).then(() => true, () => false);
   ok("FO-13s2 break m4 fail: a hidden match that appears before Save → refused, searched again, focus on the refusal (not the dialog), nothing stored", onRefusal && checks(gus.id) === 0);
-  t.once("dialog", (d) => void d.accept()); await drawer(t).getByRole("button", { name: "Cancel" }).click();
+  await drawer(t).getByRole("button", { name: "Cancel" }).click(); await answerConfirm(t, true);
   // break r2-m3: a link to a check a newer one replaced is refused, never confirmed
   const hal = prospect("Hal", T.id);
   person(`Hidden3${run}`, hal.email, O.id);

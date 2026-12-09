@@ -7,17 +7,17 @@ R1.1	3	the smoke passes against the cloud address	not
 R1.2	1	PF-3's tables and rules exist by migration from empty and on top of demo data	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
 R1.2	2	each database rule refuses a bad row (a pass and a fail each)	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
 R1.2	3	check_pf3_platform_schema.ts green on main's head on GitHub's runners	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
-R1.3	1	With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even for a query with no firm filter	not	qa/reports/2026-12-07-capability-R1.3.md	2abbc6c5	2026-12-07
-R1.3	2	the cross-firm test is a merge-queue gate	confirmed	qa/reports/2026-12-07-capability-R1.3.md	38064eb3	2026-12-07
+R1.3	1	With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even for a query with no firm filter	not	qa/reports/2026-12-08-capability-R1.3.md	9f0d8ae9	2026-12-08
+R1.3	2	the cross-firm test is a merge-queue gate	confirmed	qa/reports/2026-12-08-capability-R1.3.md	9f0d8ae9	2026-12-08
 R1.4	1	A request's firm is set for its database session from the signed-in person only	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	2	a query with no firm set returns nothing (fail case)	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	3	the bypass role is used only by named platform jobs and every use writes an audit line Pack: check_pf12_walls.ts, check_pf12b_bypass_audit.ts, check_pf12b_doors.ts, check_pf4_identity.ts	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	4	journey j_4	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
-R1.5	1	Sign-in only with the second step	confirmed	qa/reports/2026-12-07-capability-R1.5-gh-walk.md	38064eb3a	2026-12-07
-R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
-R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-07-capability-R1.5.md	735c64b6d	2026-12-07
-R1.5	4	a removed or deactivated member is signed out of every device at the next request	confirmed	qa/reports/2026-12-07-capability-R1.5-gh-walk.md	38064eb3a	2026-12-07
-R1.5	5	walked by screens once a sign-in screen exists	confirmed	qa/reports/2026-12-07-capability-R1.5-gh-walk.md	38064eb3a	2026-12-07
+R1.5	1	Sign-in only with the second step	confirmed	qa/reports/2026-12-09-capability-R1.5.md	116570148	2026-12-09
+R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	confirmed	qa/reports/2026-12-09-capability-R1.5.md	116570148	2026-12-09
+R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-09-capability-R1.5-c3-staging.md	3d90364	2026-12-09
+R1.5	4	a removed or deactivated member is signed out of every device at the next request	confirmed	qa/reports/2026-12-09-capability-R1.5.md	116570148	2026-12-09
+R1.5	5	walked by screens once a sign-in screen exists	confirmed	qa/reports/2026-12-09-capability-R1.5.md	116570148	2026-12-09
 R1.6	1	A route with no permission key is refused (403)	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
 R1.6	2	"own" keys return only the person's own records, "all" the firm's	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
 R1.6	3	money and licence keys never come with another key	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
@@ -145,7 +145,7 @@ R1.50	2	read per person	confirmed	qa/reports/2026-11-24-capability-R1.50.md	bdcf
 R1.50	3	a kind switched off stops for that person only	confirmed	qa/reports/2026-11-24-capability-R1.50.md	bdcf1e7b	2026-11-24
 R1.52	1	A connected mailbox sends from the staff address and files replies on the record	not			
 R1.52	2	WhatsApp sends a template only with consent	not			
-R1.52	3	no SMS anywhere	not			
+R1.52	3	no SMS anywhere	confirmed	qa/reports/2026-12-08-capability-R1.52.md	853f114043	2026-12-08
 R1.53	1	A draft shows the Code's items, each present or missing (non-blocking, P-566)	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.53	2	edits make versions until sent	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.53	3	a sent retainer cannot change. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
@@ -257,9 +257,9 @@ R1.102	1	A search by name, email or file number finds the firm's people and case
 R1.104	1	A booking whose type needs it cannot start until signed	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
 R1.104	2	the reminder goes	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
 R1.104	3	the signed copy is on the person. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
-R1.105	1	Each record kind has a keep period	confirmed	qa/reports/2026-12-08-capability-R1.105-after5861.md	aca33ad88f	2026-12-08
-R1.105	2	deleting inside it refused	confirmed	qa/reports/2026-12-08-capability-R1.105-after5861.md	aca33ad88f	2026-12-08
-R1.105	3	a leaving firm is read-only, exported, never deleted early (P-916, A601: the close at 90 days is R1.22-later)	confirmed	qa/reports/2026-12-08-capability-R1.105-after5861.md	aca33ad88f	2026-12-08
+R1.105	1	Each record kind has a keep period	confirmed	qa/reports/2026-12-08-capability-R1.105-f4e7d47.md	f4e7d47579	2026-12-08
+R1.105	2	deleting inside it refused	confirmed	qa/reports/2026-12-08-capability-R1.105-f4e7d47.md	f4e7d47579	2026-12-08
+R1.105	3	a leaving firm is read-only, exported, never deleted early (P-916, A601: the close at 90 days is R1.22-later)	confirmed	qa/reports/2026-12-08-capability-R1.105-f4e7d47.md	f4e7d47579	2026-12-08
 R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	confirmed	qa/reports/2026-12-07-capability-R1.106-works.md	38064eb3a	2026-12-07
 R1.106	2	a missing answer says what is needed	confirmed	qa/reports/2026-12-07-capability-R1.106-works.md	38064eb3a	2026-12-07
 R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-07-capability-R1.107-demo.md	dc658188a	2026-12-07

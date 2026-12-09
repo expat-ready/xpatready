@@ -17,6 +17,7 @@ import { staffApi, StaffApiError } from "@/modules/platform/session";
 import { centsOf, money } from "../invoices/contract";
 import { useTrustAnswer } from "../trust/question";
 import { cleanReference, intoWord, METHODS, newKey, Recorded, recordedWords, type Into, type Method } from "./contract";
+import { sureOr, onceSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 type Props = { open: boolean; onOpenChange: (o: boolean) => void; invoiceId: string; number: string; currency: string; dueMinor: number; party: string; returnFocus: () => HTMLElement | null };
 /** The API's questions a person may answer "Record anyway" to, and the flag that answers each (FO-7b's PaymentIn). */
@@ -68,8 +69,8 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
   }, [open]);
   const dirty = !done && (!!method || !!amount || !!reference || !!into);
   /** Asked before any close (Close, Escape, X): never while Record is busy; after "No answer yet" it says what may have happened. */
-  const mayClose = () => !busy && (!dirty || window.confirm(unsure ? "This payment may already be recorded. Close anyway? The invoice shows it if it was." : "Discard this payment?"));
-  const close = () => { if (mayClose()) onOpenChange(false); };   // break m1: the footer's Close asks too
+  const mayClose = () => !busy && sureOr(!dirty, unsure ? { message: "This payment may already be recorded. Close anyway?", detail: "The invoice shows it if it was.", yes: "Close anyway", no: "Stay" } : "Discard this payment?");
+  const close = () => onceSure(mayClose(), () => onOpenChange(false));   // break m1: the footer's Close asks too
 
   const send = async (extraAcks: Record<string, boolean> = acks) => {
     if (sending.current || (!answerKnown && !unsure)) return;   // review N3: a retry after "No answer yet" sends what it first sent

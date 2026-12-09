@@ -21,7 +21,10 @@ export const EmailThread = z.object({ key: z.string(), subject: z.string().nulla
 export type EmailThread = z.infer<typeof EmailThread>;
 export const RecordEmail = z.object({ record: z.object({ kind: z.string(), id: z.string(), label: z.string() }), total: z.number(), shown: z.number(), threads: z.array(EmailThread) });
 
-export const KEY = { firmMailbox: "agent/integration-mail-receive:manage", resolve: "agent/communication:resolve-unmatched", view: "agent/communication:view", prospectShow: "agent/prospect:show" } as const;
+export const KEY = { firmMailbox: "agent/integration-mail-receive:manage", resolve: "agent/communication:resolve-unmatched", view: "agent/communication:view", prospectShow: "agent/prospect:show", sendEmail: "agent/communication:send-email" } as const;
+/** PF-19ms PR 2 (R1.52-F2, QA-926): what POST /api/platform/emails/:id/reply answers (PF-19mi part 2's SentAsMailbox). */
+export const ReplyAnswer = z.object({ outboxId: z.string(), state: z.enum(["QUEUED", "SENT", "DELIVERED", "BOUNCED", "FAILED", "SUPPRESSED"]), reason: z.string().nullable(), repeated: z.boolean(), to: z.string(), cc: z.array(z.string()) });
+export type ReplyAnswer = z.infer<typeof ReplyAnswer>;
 
 /** The callback's reason words → plain words (BR-5). Only these are read from the address. */
 export const BACK: Record<string, string> = {
@@ -75,4 +78,21 @@ export const WORDS = {
   noEmail: "No email on this record yet.",
   noText: "(no text)",
   shownOf: (shown: number, total: number) => `Showing the newest ${shown} of ${total} emails.`,
+  // PF-19ms PR 2 (concept BR-8, BR-9; challenge M4, M5; Lead 42 on #5482 answers 2 and 3: Reply only, no Forward yet).
+  reply: "Reply",
+  send: "Send",
+  replyLabel: "Your reply",
+  replyFrom: (via: string) => `From ${via}`,
+  replyHint: "Goes to the client on this email, with every other outside address on it on copy.",
+  replyEmpty: "Write something to send.",
+  replyEditNotSent: "Your first Send had already gone, as first written. The changes after it were not sent. Send again to send this version as a new reply.",
+  replyUnsure: "Your last Send may already have gone, so the words stay as they are until it is answered. Send again to check; it goes once.",
+  replyTooLong: "This reply is longer than 100,000 characters. Shorten it, then send.",
+  colleagueMailbox: "This email came to a colleague's own mailbox.",
+  cannotSend: "Your role can't send emails — ask a colleague.",
+  // The answer is the outbox's (QUEUED: on its way; the worker sends it). "Sent" is never claimed before the mailbox has sent it.
+  replyQueued: (via: string, to: string, cc: string[]) => `Reply on its way from ${via} to ${to}${cc.length ? `, copy ${cc.join(", ")}` : ""}. It joins this thread once the mailbox has sent it.`,
+  replySent: (via: string, to: string, cc: string[]) => `Reply sent from ${via} to ${to}${cc.length ? `, copy ${cc.join(", ")}` : ""}.`,
+  replyFailed: "Not sent: the mailbox could not send this reply. Check the mailbox in Connections, then reply again.",
+  replyStopped: "Not sent: an address on this reply is on the do-not-email list.",
 };

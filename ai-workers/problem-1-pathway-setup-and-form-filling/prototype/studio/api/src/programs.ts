@@ -19,7 +19,7 @@ import { forViewer, progressOf, setupChecklistOf, waitsForMap, type OfficialPage
 import type { CardSetup, ChipStatus, SetupChecklist, StepKey, ViewerChecklist } from "../../contracts/setup-checklist.ts";
 import type { ProposalKind } from "../../contracts/proposal-item.ts";
 import { PATHWAY_TYPE_LABEL, type PathwayType } from "../../contracts/structure.ts";
-import { diff, sampleContentProblems, validate } from "../../engine/validate.ts";
+import { diff, sampleContentProblems, validate, withdrawnFieldLines, withoutWithdrawnKeys } from "../../engine/validate.ts";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ACTORS, Audit, Db, isDemoWorkspace, need, ROOT, Workspace, type Actor } from "./core.ts";
@@ -150,6 +150,10 @@ export class Programs {
     // Review step (addendum A3): the current draft passed review, read with the same gate the release uses.
     const gates = combos.length ? await this.studio.releaseGates(combos.map((c) => ({ combinationId: c.id, sha256: (snaps.get(c.id) as { sha256: string }).sha256 }))) : new Map();
     const library = lib.filter((f) => f.status !== "RETIRED").map((f) => ({ key: f.canonicalFieldKey, valueType: f.valueType }));
+    // PL-19 (review I3): a reader of a withdrawn new field holds Submit and release by name (studio.problems, B83), so the
+    // rows' list names it the same way and the one count (setup counts.blocking) counts it.
+    const liveKeys = new Set(library.map((f) => f.key));
+    const gone = new Map((await this.db.libraryChange.findMany({ where: { workspaceId, kind: "field", action: "ADD", status: "WITHDRAWN" }, select: { key: true, label: true } })).filter((c) => !liveKeys.has(c.key)).map((c) => [c.key, c.label ?? "a withdrawn field"]));
     // C11.12 (review M1 of PR 3): the draft's "Filing for <role>" lines, as the release check reads them (studio problems()).
     const personRoles = await this.studio.personRoles(workspaceId);
     // UX-A part 2 (break M1): what IRCC accepts per form, as the Review and release tab validates (studio.problems), so a
@@ -210,7 +214,8 @@ export class Programs {
       // G1 BR-7 (challenge M1): numbers without a source hold the draft back, never relProblems (a release keeps its
       // status); and only a draft that will be submitted (changes, or no release yet), so a Live row with no draft
       // changes never reads "Fix n problems" (tech lead on #568, G2 challenge; engine/setup-checklist.ts).
-      const draftProblems = [...baseProblems, ...(changes > 0 || !rel ? [...conditionFactProblems(snapshot), ...draftSourceProblems(snapshot, demo), ...(demo ? [] : sampleContentProblems(snapshot))] : [])]; // C5.5: Sample content holds a real release (studio.problems)
+      const named = withdrawnFieldLines(snapshot, gone);
+      const draftProblems = [...named, ...withoutWithdrawnKeys([...baseProblems, ...(changes > 0 || !rel ? [...conditionFactProblems(snapshot), ...draftSourceProblems(snapshot, demo), ...(demo ? [] : sampleContentProblems(snapshot))] : [])], gone, named)]; // C5.5: Sample content holds a real release (studio.problems)
       const relProblems = relSnap ? [...structure, ...validate(relSnap, library, derivedOf(relSnap))] : draftProblems;
       // G2 (challenge M1): only a draft with something to release is judged, so a Live, unchanged row keeps step 5 done.
       // Added to the draft's problems (the Release page holds the row on them), never to the released snapshot's.
@@ -271,6 +276,11 @@ export class Programs {
         changes,
         review: { stage: reviewStage(gates.get(c.id)), submittedBy: submittedBy.get(c.id) ?? null, authors: [] },
       };
+      // PL-19 (UX-6): the one count of what blocks release (counts.blocking) holds a missing form or document line too, as
+      // the Release page does. "Nothing to release yet" is not counted (F8, UX-A1 review m2: it is the Forms step's work,
+      // "no rule or check problems" on an empty draft); To review reads it as `blockers.empty` for its own empty state (review M3).
+      const empty = emptyProblem(snapshot), noFormLine = releaseLineProblems(snapshot);
+      input.releaseHolds = noFormLine;
       const checklist = setupChecklistOf(input, `${c.id}|${key}`);
       // G1 §4: a row held back only by numbers without a source says so with its count (the Release page's held reason);
       // otherwise its first own problem (G2: a test line names its key's label).
@@ -281,12 +291,13 @@ export class Programs {
       // field map hold it, the reason names them all (they are left out of `errors`, which counts work for the checklist).
       // G5 (C5.1, P-248): a draft with no form line or no document line is held on the Release page in its own words,
       // first (its next step is to add one, before any other fix); Submit and Approve refuse it through studio.problems.
-      const noFormLine = releaseLineProblems(snapshot);
       const holding = [...noFormLine, ...draftProblems.filter((x) => x.level === "error")];
       const unmappedHolds = holding.filter((x) => waitsForMap(x)).map((x) => x.item);
       const firstHold = noFormLine.length ? noFormLine[0].message : errors.length ? firstError : unmappedHolds.length ? `No form fields mapped yet for ${unmappedHolds.join(", ")}: map ${unmappedHolds.length === 1 ? "its" : "their"} form fields (Draft setup), or remove ${unmappedHolds.length === 1 ? "it" : "them"} from this combination.` : null;
       // UX-A part 2: what blocks the release, with "nothing to release yet" when the draft is empty (To review reads it).
-      const empty = emptyProblem(snapshot), blocking = [...errors, ...empty, ...noFormLine];
+      // PL-19 (UX-6): To review's "n problems to fix" is the one count (checklist.counts.blocking); "Nothing to release
+      // yet" is not in it (F8), and `empty` says it apart for To review's own empty state (review M3).
+      const blocking = [...errors, ...noFormLine];
       const said = (p: { item: string; message: string }) => `${p.item ? `${p.item}: ` : ""}${p.message.split(":")[0]}`;
       rows.push({ pathway, changes, errors: errors.length, firstError, holds: holding.length, firstHold, hasContent, docNames, blockers: { n: blocking.length, first: blocking[0] ? said(blocking[0]) : null, empty: empty.length > 0 },
         setup: checklist,

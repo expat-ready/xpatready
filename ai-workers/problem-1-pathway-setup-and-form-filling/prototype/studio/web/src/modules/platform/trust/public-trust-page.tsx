@@ -1,0 +1,34 @@
+// IR-8 (BR-8; concept product/screens/IR-8/concept.md §4 board B): the public /trust page. No sign-in; it reads only
+// claims.ts, calls no route and shows no live number. "As of" is the claims file's own date.
+import * as React from "react";
+import { Link } from "react-router-dom";
+import { Frame, useWhere } from "@/components/frame";
+import { AS_OF, CLAIMS } from "./claims";
+import { Banner, CardShell, Lines } from "./parts";
+import { WORDS } from "./contract";
+
+function Place() { useWhere([{ label: "Trust" }], null); return null; }
+
+export function PublicTrustPage() {
+  React.useEffect(() => { document.title = "Trust · ExpatReady"; }, []);
+  return (
+    <Frame area="outside" title="Trust">
+      <Place />
+      <section aria-labelledby="trust-h" className="mx-auto mt-6 max-w-5xl" data-public-trust>
+        <h1 id="trust-h" className="text-2xl font-semibold">{WORDS.title}</h1>
+        <p className="mb-3 mt-1 text-sm text-text-muted">{WORDS.publicSubtitle}</p>
+        <Banner />
+        <div className="grid gap-4 md:grid-cols-2">
+          {CLAIMS.filter((c) => c.public).map((c) => (
+            <CardShell key={c.id} card={c} sentence={c.publicSentence} id={`pub-${c.id}`}>
+              <Lines card={c} pub />
+              {c.id === "walls" ? <p className="mt-2 text-xs text-text-muted">A signed-in firm can run the live check on its own Trust page.</p> : null}
+              <p className="mt-2 text-xs text-text-muted" data-trust-counsel>{c.counsel}</p>
+            </CardShell>
+          ))}
+        </div>
+        <p className="mt-6 text-sm text-text-muted" data-trust-asof>Plan names and prices: <Link className="text-text-link underline" to="/pricing">Pricing</Link>. As of {AS_OF}.</p>
+      </section>
+    </Frame>
+  );
+}

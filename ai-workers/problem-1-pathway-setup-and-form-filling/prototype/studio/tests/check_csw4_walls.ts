@@ -3,7 +3,7 @@
 //   1. the list: the tables 20261206094900_shared__csw4_case_walls forces are case tables with firm_id that no file on
 //      CS-W3's ALLOW list (tests/check_csw3_firm_scope.ts) queries by model or raw SQL; a relation read (include, select)
 //      from an ALLOW file is allowed only on the named list RELATION_READERS, each in a run that sets its firm; every other case-side firm table is
-//      still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), each with its reason. A forced table
+//      still on the gate's allow file (FIRM_ID_ELSEWHERE, tests/lib/walls-classes.ts), each with its reason. A forced table
 //      that an ALLOW file starts to read fails here (planted probe).
 //   2. the walls, twice, each time on a fresh scratch database built from every migration: one row of firm A and one of
 //      firm B on every forced table (written as the owner); then as xr_app (the API's role): with no firm, nothing is read
@@ -21,7 +21,7 @@ import { join } from "node:path";
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 /** CS-W4's walls migrations: part 1's 23 tables, part 2's 21 (CS-W4-pl, Lead 43 on #5094), part 3a's 4, part 3c's form_instance,
  *  part 3b's 4 (runtime_case, case_client, case_party_index, pack_work_pin; Lead 56), part party's 1 (QA-925, after CS-W3-r1). */
-const WALLS = ["20261206094900_shared__csw4_case_walls", "20261207100000_shared__csw4_case_walls_2", "20261207181100_shared__csw4_case_walls_3", "20261207120000_shared__csw4_form_instance_wall", "20261207223000_shared__csw4_case_walls_4", "20261208220000_shared__csw4_party_wall"];
+const WALLS = ["20261206094900_shared__csw4_case_walls", "20261207100000_shared__csw4_case_walls_2", "20261207181100_shared__csw4_case_walls_3", "20261207120000_shared__csw4_form_instance_wall", "20261207223000_shared__csw4_case_walls_4", "20261209150000_shared__csw4_party_wall"];
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const urlOf = (db: string, user = "xr_studio") => `postgresql://${user}@127.0.0.1:54329/${db}`;
@@ -39,11 +39,12 @@ const listIn = (w: string, block: string) => [...((read(`prisma/migrations/${w}/
 const WALLED = WALLS.map((w) => listIn(w, "walls"));
 /** The tables the migrations force. */
 const FORCED = WALLED.flat();
-/** The gate's allow file: tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE, its keys. */
+/** The gate's allow file: FIRM_ID_ELSEWHERE (tests/lib/walls-classes.ts since IR-8), its keys. */
 const pf12 = read("tests/check_pf12_walls.ts");
 /** PF-12's allow-list of firm-fill functions that stay SECURITY INVOKER (tests/check_pf12_walls.ts FIRM_FILL_INVOKER), its keys. */
 const FILL_INVOKER = [...pf12.slice(pf12.indexOf("const FIRM_FILL_INVOKER"), pf12.indexOf("const OWN_DEFINER")).matchAll(/(?:^|[{,])\s*(\w+): "/gm)].map((m) => m[1]);
-const ELSEWHERE = [...pf12.slice(pf12.indexOf("const FIRM_ID_ELSEWHERE"), pf12.indexOf("const elsewhere")).matchAll(/(?:^|[{,])\s*(\w+): "/gm)].map((m) => m[1]);
+const classes = read("tests/lib/walls-classes.ts");   // IR-8 moved the list there (BR-3)
+const ELSEWHERE = [...classes.slice(classes.indexOf("const FIRM_ID_ELSEWHERE"), classes.indexOf("const elsewhere")).matchAll(/(?:^|[{,])\s*(\w+): "/gm)].map((m) => m[1]);
 /** CS-W3's ALLOW list: the case-side files not yet proven to run with the firm set. */
 const csw3 = read("tests/check_csw3_firm_scope.ts");
 const ALLOW = csw3.split("const ALLOW = `")[1].split("`")[0].split(/\s+/).filter(Boolean).map((f) => `api/src/${f}.ts`);
@@ -102,7 +103,7 @@ function theList() {
   const offending = FORCED.map((t) => [t, readers(t)] as const).filter(([, r]) => r.length);
   ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 54 && new Set(FORCED).size === 54 && offending.length === 0, offending);
   const overlap = FORCED.filter((t) => ELSEWHERE.includes(t));
-  ok("CS-W4 list pass: no forced table is still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE; party left it with part party), and the allow file keeps the other case-side tables", overlap.length === 0 && !ELSEWHERE.includes("party") && ELSEWHERE.includes("case_client_counter"), overlap);
+  ok("CS-W4 list pass: no forced table is still on the gate's allow file (FIRM_ID_ELSEWHERE, tests/lib/walls-classes.ts; party left it with part party), and the allow file keeps the other case-side tables", overlap.length === 0 && !ELSEWHERE.includes("party") && ELSEWHERE.includes("case_client_counter"), overlap);
   // Not on ALLOW's account: the trail, the bus, a firm_key-only table, and the two link tables person-link.ts still reads
   // with no firm set (their entries say so). NEXT: tables no ALLOW file reads any more, to wall in a later CS-W4 part
   // (person_link since #5284, row CS-W4-pl; review_finding and case_team_member since CS-W3 part 4 clients and access,
@@ -116,7 +117,7 @@ function theList() {
   // BACKLOG row CS-W3-r1 (a person on two firms' cases keeps no firm after CS-W2 cases 3b; walled, it would vanish).
   // CS-W4 part 3b (Lead 56) walled runtime_case, case_client, case_party_index and pack_work_pin (20261207223000_shared__csw4_case_walls_4):
   // CS-W3's ALLOW list is empty (party-search PROVEN; form-library and where-used count through config_case_counts()).
-  // Part party (QA-925) walled party after CS-W3-r1's repair (20261208220000_shared__csw4_party_wall): NEXT is empty.
+  // Part party (QA-925) walled party after CS-W3-r1's repair (20261209150000_shared__csw4_party_wall): NEXT is empty.
   const NEXT: string[] = [];
   const stillAllowed = ELSEWHERE.filter((t) => !["audit_event", "module_event", "case_client_counter", ...NEXT].includes(t)).filter((t) => readers(t).length === 0);
   ok("CS-W4 list pass: each case table left on the allow file is still read or written by an ALLOW file (when the last one moves, it is walled next)", stillAllowed.length === 0, stillAllowed);

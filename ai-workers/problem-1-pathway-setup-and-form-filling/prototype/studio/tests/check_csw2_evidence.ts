@@ -118,7 +118,13 @@ try {
   ok("CS-W2 DW7.2 fail: with app.firm_id set to firm B, a line on a firm A case, a document of a firm A person and a check on a firm A case are refused", asB.every((e) => /firm_fill/.test(e)), asB.map((e) => e.slice(0, 100)));
   ok("CS-W2 DW7.2 pass: with app.firm_id set to firm A, the same three go in",
     A.err(`begin; set local app.firm_id = '${F1}'; ${pre} ${ins.checklist_line(u(323))}; ${ins.case_document(u(324))}; ${ins.answer_check(u(325))}; rollback;`) === "");
-  const none = A.sql(`begin; ${pre} ${docRow(u(326), S0, F2, "", "visa")} returning firm_id; rollback;`).split("\n").pop();
+  // CS-W3-r1 (20261209120000_shared__csw3r1_party_firm_repair, replayed by rest()): S0's only link is D0, a firm A document,
+  // so the repair gave S0's party, and S0, firm A. A person still with no firm is seeded fresh here (as the backfill left them).
+  ok("CS-W3-r1 (replayed): the person with no firm whose one document is firm A's now has firm A (party and person record)",
+    A.sql(`select coalesce(p.firm_id::text, '-') || ',' || coalesce(s.firm_id::text, '-') from party p join answer_subject s on s.party_id = p.id where s.id = '${S0}'`) === `${F1},${F1}`);
+  const [PN, SN] = [u(328), u(329)];
+  const none = A.sql(`begin; ${pre} insert into party (id, workspace_id) values ('${PN}', '${W}'); insert into answer_subject (id, workspace_id, party_id, subject_kind, label) values ('${SN}', '${W}', '${PN}', 'principal', 'No firm');
+    ${docRow(u(326), SN, F2, "", "visa")} returning firm_id; rollback;`).split("\n").pop();
   ok("CS-W2 DW7.2 pass: a document of a person whose party has no firm keeps the firm the code gives (nothing to take; CS-W4's sweep closes it)", none === F2, none);
   const unseen = A.err(`begin; ${pre} ${docRow(u(327), u(999), F1, "", "visa")}; rollback;`);
   ok("CS-W2 DW7.2 fail: a document whose person is not found (another firm's behind the walls; here a missing one) is refused, never filled from nothing",

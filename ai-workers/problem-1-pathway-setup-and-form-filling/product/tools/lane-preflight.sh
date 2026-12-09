@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+[ "${GITHUB_ACTIONS:-}" = true ] && [ "${XR_BUILDER_RUNNER:-}" = 1 ] && exit 0  # LAB-AUT-6: Mac-only hook, off on the claude-builder.yml runner
 # No lane starts without room (founder, 6 Nov ~03:00 IST; that night B99 failed to start twice, at 4.7 and 3.7 GB free;
 # a new lane copy needs about 5.4 GB). Checks the Mac before a session starts there: free disk at least 7 GB, 1-minute
 # load at most 16, fewer than 4 running test copies (studio/tools/test-copies.sh). Prints each reading; exit 1 with the
