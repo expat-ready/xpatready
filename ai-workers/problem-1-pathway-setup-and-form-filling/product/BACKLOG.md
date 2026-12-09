@@ -1400,7 +1400,7 @@ Each row is shaped (dup check, touch list, Done when) when a lane picks it. Sour
 | R1.107-later | Send the reviewed client copy by email (after PF-19s's composer) | R1.107 | A601 (Lead 43, founder's night order; founder may overrule) · clause 2 narrowed to stored-and-attached for 7 Dec |
 
 ## R1.52 follow-ups from qa's 8 Dec walk (Lead 77 drafted 03:5x IST, Lead 78 recorded 9 Dec; qa report `qa/reports/2026-12-08-capability-R1.52.md`, #6097: Partial 13/16)
-**R1.52 Done when, narrowed (P-960 (1)):** the email clauses ("A connected mailbox sends from the staff address and files replies on the record") and "no SMS anywhere". The WhatsApp clause moves to **R1.52-later** (FO-11, Meta verification; Release 2 per P-960 (1)). qa updates its CAPABILITIES row wording at its next R1.52 pass (P-314: qa alone edits that file).
+**R1.52 Done when, narrowed (P-960 (1)):** the email clauses ("A connected mailbox sends from the staff address and files replies on the record") and "no SMS anywhere". The WhatsApp clause moves to **R1.52-later** (FO-11, Meta verification; Release 2 per P-960 (1)). qa updates its CAPABILITIES row wording at its next R1.52 pass (P-314: qa alone edits that file). **Founder confirmed it himself, 9 Dec ~22:1x IST (P-987).**
 
 | Row | Area | What | Done when | Source and limits |
 |---|---|---|---|---|
