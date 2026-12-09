@@ -401,6 +401,8 @@ jobs:
           bash "$P/tools/check-reviewer-gate.sh"   # P-964 (PIPE-READER-ID): the reviewer gate, comment line or claude[bot] + staged line on the head
           bash "$P/tools/check-approvals-policy.sh"   # LR-144 (P-849): approvals.yml observe, catch-all, no people seat, Code Review only on risky rules
           bash "$P/tools/check-write-token.sh"
+          bash "$P/tools/check-comment-run.sh"   # PIPE-247b (P-973 (b)): comment-run.yml restored, members-only /run and /rerun
+          bash "$P/tools/check-flaky-rerun.sh"   # PIPE-247b (P-973 (b)): a listed job re-run once, never twice, never off the list
           bash "$P/tools/live-ai-off.sh"   # OS-33 (P-175): no STUDIO_*_LIVE switch on by default
           # The guards the merge gate calls keep their own tests, on every route (Code Review of the switch, 3 Dec 2026):
           bash "$P/tools/check-live-ai-off.sh"
