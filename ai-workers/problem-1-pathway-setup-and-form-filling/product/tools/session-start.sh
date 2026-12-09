@@ -51,8 +51,8 @@ case "$LANE" in lead|lead-stale) ;; *) fe=1; grep -q "could not be reached" <<<"
 case "$LANE" in
   lead-stale) head="STALE LEAD COPY (LR-156): this lead branch is over 24 h old or over 200 commits behind origin/main and could not be recut; fix it before anything else (the command is below).";;
   lead) head="This is the tech lead's main copy (Mac). The founder types /lead here. Builders run /next <area> in their own copies; qa runs /qa. Way of working: product/WAY-OF-WORKING.md.";;
-  screens|forms|evidence|runtime|qa) head="This is the $LANE builder's copy (branch $(git branch --show-current)). Command: /next $LANE (qa: /qa <mode>). Way of working: product/WAY-OF-WORKING.md; work list: product/BACKLOG.md.";;
-  *) head="This copy is not bound yet: /next <area> (screens, forms, runtime, evidence) or /qa binds it. Way of working: product/WAY-OF-WORKING.md.";;
+  qa) head="This is the qa copy (branch $(git branch --show-current)). Command: /qa <mode>. Way of working: product/WAY-OF-WORKING.md.";;
+  *) head="Not a Lead or qa copy: builders run in GitHub Actions (claude-builder.yml, LAB-AUT-6); /qa binds a qa copy. Way of working: product/WAY-OF-WORKING.md.";;
 esac
 # LR-166 (founder A455): the Lead's copy (and an unbound one) over 20 behind origin/main or on a base over 24 h old gets the
 # line lead-watch.sh refuses with (copy-gate.sh, on the fetch above): the same command, at the top.
