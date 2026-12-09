@@ -338,16 +338,25 @@ CHECK = "reviewer-gate"
 def post_check(repo, pr, app_id):
     """reviewer-gate.yml (LAB-AUT-1 step A, observe only: nothing requires it yet): judge_pr() on the PR's head, then ONE
     check run named reviewer-gate on that head, signed by the token's App: the App's existing run there is updated
-    (PATCH), else one is created. A read error posts failure ("re-run"), never success. Writes through `gh api`."""
+    (PATCH), else one is created. A read error posts failure ("re-run"), never success. Writes through `gh api`.
+    Only a claude/ branch of this repository is judged: any other head (a fork, dependabot/, a person's own branch,
+    reached through issue_comment, workflow_run, check_run or workflow_dispatch) posts nothing and returns "skipped"."""
     get = gh_get
+    p = get("repos/%s/pulls/%s" % (repo, pr))   # a read error here fails the run red: nothing is posted
+    hd = (p or {}).get("head") or {}
+    if not str(hd.get("ref") or "").startswith("claude/") or ((hd.get("repo") or {}).get("full_name") or "") != repo:
+        return "#%s skipped: head %s of %s is not a claude/ branch of %s, nothing posted" % (
+            pr, str(hd.get("ref"))[:80], str((hd.get("repo") or {}).get("full_name"))[:80], repo)
     try:
-        v = judge_pr(get, repo, pr)
+        v = judge_pr(get, repo, pr, p=p)
         head, concl = v["head"], ("success" if v["ok"] else "failure")
         title, text = ("Reviewed" if v["ok"] else "Not reviewed"), (v["how"] if v["ok"] else v["why"])
     except (Unread, FileNotFoundError, KeyError, TypeError) as e:
         p = get("repos/%s/pulls/%s" % (repo, pr))   # a second read error here fails the run red: nothing is posted
         head, concl, title = str(p["head"]["sha"]).lower(), "failure", "GitHub could not be read: re-run"
         text = str(e)[:300]
+        if not isinstance(e, (Unread, FileNotFoundError)):   # a code bug, not GitHub: keep the traceback in the job log
+            import traceback; traceback.print_exc()
     if not HEX40.match(head):
         raise Unread("the head is not a 40-hex commit id")
     runs = get("repos/%s/commits/%s/check-runs?check_name=%s&app_id=%s&filter=latest" % (repo, head, CHECK, app_id))

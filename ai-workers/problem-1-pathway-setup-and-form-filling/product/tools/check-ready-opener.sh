@@ -272,6 +272,11 @@ pr; files "$APP" .github/workflows/x.yml; comments "$(cm "Reviewer: Approve $H")
 ok "check: a gate file reviewed and Lead-read -> success (the founder's merge is Claude Approvals' rule, not this check's)" "$( [ $rc = 0 ] && posted "POST repos/o/r/check-runs" success && echo 1)" "rc=$rc $out"
 pr; files "$APP"; comments "$(cm "Reviewer: Approve $H")"; FAIL_FILES=1 post
 ok "check: GitHub unreadable -> failure 're-run', never success" "$( [ $rc = 0 ] && posted "POST repos/o/r/check-runs" failure ' | select(.output.title | test("re-run"))' && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+pr true open fork/r claude/x; files "$APP"; comments "$(cm "Reviewer: Approve $H")"; post
+ok "check: a fork's claude/x head -> skipped, nothing posted" "$( [ $rc = 0 ] && [ ! -s "$FX/log" ] && grep -q skipped <<< "$out" && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+pr true open o/r dependabot/x; files "$APP"; comments "$(cm "Reviewer: Approve $H")"; post   # as reached by issue_comment or workflow_run
+ok "check: a non-claude branch (issue_comment / workflow_run path) -> skipped, nothing posted" "$( [ $rc = 0 ] && [ ! -s "$FX/log" ] && grep -q skipped <<< "$out" && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+pr; files "$APP"; comments "$(cm "Reviewer: Approve $H")"
 APPID= post
 ok "check: no APP_ID -> exit 2, nothing posted" "$( [ $rc = 2 ] && [ ! -s "$FX/log" ] && echo 1)" "rc=$rc $out"
 RG="$TOOLS/../../../../.github/workflows/reviewer-gate.yml"
@@ -287,6 +292,7 @@ assert co["with"] == {"ref": "main", "persist-credentials": False}, co
 assert {k: v for k, v in app["with"].items() if k.startswith("permission-")} == {"permission-checks": "write", "permission-pull-requests": "read", "permission-contents": "read"}, app
 assert "${{" not in step["run"] and "--post-check" in step["run"] and not re.search(r"comment\.body|head\.ref|head_branch", str(step["env"])), step
 assert "'Claude Approvals'" in j["if"], j["if"]
+assert "github.event.pull_request.head.repo.full_name == github.repository" in j["if"], j["if"]
 m = open(sys.argv[2]).read()   # step A is observe only, and a queue run never moves a PR's head (design note §2.2)
 assert "reviewer-gate" not in m, "a .mergify.yml condition names reviewer-gate: that is step B"
 assert re.search(r"(?m)^  mode: parallel", m) and not re.search(r"allow_inplace_checks:\s*true", m), "in-place queue checks became possible"
