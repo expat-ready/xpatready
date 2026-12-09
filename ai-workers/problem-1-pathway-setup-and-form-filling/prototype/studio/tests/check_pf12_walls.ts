@@ -37,6 +37,7 @@ const FIRM_FILL_INVOKER: Record<string, string> = {
   case_review_same_case: "CS-W2 review", case_review_case_fixed: "CS-W2 review", case_review_firm_keep: "CS-W2 review",
   case_submission_same_case: "CS-W2 submission", case_submission_case_fixed: "CS-W2 submission", case_submission_firm_keep: "CS-W2 submission",
   case_cases_firm_fixed: "CS-W2 cases 3b", case_cases_party_firm_fill: "CS-W2 cases 3b", case_answers_firm_fill: "CS-W2 answers",
+  corp_firm_fixed: "CS-98a: a corp_ row's firm never changes (compares OLD and NEW only; reads no table)",
   // CS-W4 part 2: the same families on the 21 tables it walls. A follow writes a parent's firm onto its children whose firm
   // is still empty, inside the caller's walls; a keep refuses a firm change; the party index is written in the caller's firm.
   case_links_firm_keep: "CS-W2 links", case_links_firm_follow: "CS-W2 links", case_filings_firm_follow: "CS-W2 filings",
