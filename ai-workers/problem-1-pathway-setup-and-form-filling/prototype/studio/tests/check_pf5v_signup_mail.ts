@@ -3,9 +3,18 @@
 // Part 2 (QA-481, DW1, DW3; after PF-19p): the local stand-in's verification email goes through the MailPort it is given
 // as one platform account email (no firm), keyed by its registration; the running app's sign-up ports pass the app's
 // MailPort to both the stand-in and the door. On a running copy: tests/journeys/j_100.ts W2.
+// SES-SENDER (R1.1, Lead 46): the verify email leaves through SES from PLATFORM_SES_SENDER; a test or production config
+// without it stops the start-up (never a silent outbox failure). Recorded SES answers only: nothing leaves the machine.
 //   tsx studio/tests/check_pf5v_signup_mail.ts
 import type { PrismaClient } from "@prisma/client";
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { Readable } from "node:stream";
+import { ConfigRefused, loadPlatformConfig } from "../api/src/platform/config/settings.ts";
+import { Secret } from "../api/src/platform/config/secret.ts";
+import { SES_PROVIDER } from "../api/src/platform/messages/channels/email/ses.ts";
+import { UnsubscribeTokens } from "../api/src/platform/messages/channels/email/unsubscribe.ts";
+import { emailAdapter } from "../api/src/platform/messages/send/channels.ts";
 import { fakeBilling } from "../ports/billing.ts";
 import { FakeClock } from "../ports/clock.ts";
 import { fakeMail } from "../ports/mail.ts";
@@ -64,6 +73,56 @@ ok("PF-5v DW2 fail: a password of spaces keeps \"not only spaces\"", JSON.string
   ok("PF-5v part 2 DW3 fail: with no MailPort given, the ports fall back to their own fakeMail, which is not the app's (so the feature must pass MESSAGES_MAIL, checked below)", other.sent.length === 0 && defaults.mail !== mail && (defaults.mail as ReturnType<typeof fakeMail>).sent.length === 1 && mail.sent.length === 1);
 }
 ok("PF-5v part 2 DW3 pass: the app's feature binds the sign-up ports to MESSAGES_MAIL (MailPort over MessagePort)", /inject:\s*\[MESSAGES_MAIL\]/.test(readFileSync(new URL("../api/src/features/platform-firms.ts", import.meta.url), "utf8")));
+
+// SES-SENDER (R1.1): the SES-verified sender is a required setting outside local, and the SES adapter sends from it.
+{
+  const rand = (n: number) => randomBytes(n).toString("hex").slice(0, n), key32 = () => randomBytes(32).toString("base64");
+  const SENDER = "no-reply@sample.example";
+  /** A complete test/production configuration, every value made by this run (as check_pf24w_environment.ts). */
+  const full = (environment: string, o: Record<string, string | undefined> = {}) => ({
+    PLATFORM_ENVIRONMENT: environment, DATABASE_URL: `postgresql://sesuser:${rand(24)}@127.0.0.1:54329/sesdb`,
+    PLATFORM_COGNITO_USER_POOL_ID: `ca-central-1_${rand(9)}`, PLATFORM_COGNITO_CLIENT_ID: rand(26),
+    PLATFORM_STRIPE_SECRET_KEY: ["sk", "test", rand(32)].join("_"), PLATFORM_STRIPE_WEBHOOK_SECRET: ["whsec", rand(32)].join("_"),
+    PLATFORM_SES_REGION: "ca-central-1", PLATFORM_SES_SENDER: SENDER, PLATFORM_BOLDSIGN_API_KEY: rand(40),
+    PLATFORM_ZOOM_CLIENT_ID: rand(22), PLATFORM_ZOOM_CLIENT_SECRET: rand(32), PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN: rand(22),
+    PLATFORM_SECRET_BOX_KEYS: `2:${key32()},1:${key32()}`, PLATFORM_SECRET_BOX_KEY_VERSION: "2", ...o });
+  const refusal = (env: Record<string, string | undefined>) => { try { loadPlatformConfig(env); return null; } catch (e) { return e instanceof ConfigRefused ? e : null; } };
+  for (const environment of ["test", "production"]) {
+    const r = refusal(full(environment, { PLATFORM_SES_SENDER: undefined }));
+    ok(`SES-SENDER S1 fail: PLATFORM_ENVIRONMENT=${environment} without PLATFORM_SES_SENDER stops the start-up, naming it`, !!r && r.missing.includes("PLATFORM_SES_SENDER") && r.message.includes("Missing required setting: PLATFORM_SES_SENDER."), r?.message);
+    const blank = refusal(full(environment, { PLATFORM_SES_SENDER: "   " }));
+    ok(`SES-SENDER S1 fail: PLATFORM_ENVIRONMENT=${environment} with a blank sender stops the start-up too`, !!blank && blank.missing.includes("PLATFORM_SES_SENDER"), blank?.message);
+    ok(`SES-SENDER S1 pass: PLATFORM_ENVIRONMENT=${environment} with the sender loads it as config.ses.sender`, (() => { try { return loadPlatformConfig(full(environment)).ses.sender === SENDER; } catch { return false; } })());
+  }
+  for (const v of ["Expat Ready <no-reply@sample.example>", "no reply@sample.example", "nobody@", "nobody@sample", "a@b@sample.example"]) {
+    const r = refusal(full("test", { PLATFORM_SES_SENDER: v }));
+    ok(`SES-SENDER S2 fail: a sender that is not one bare address (${JSON.stringify(v)}) is refused by name, its value never repeated`, !!r && r.invalid.some((i) => i.name === "PLATFORM_SES_SENDER") && !r.message.includes(v), r?.message);
+  }
+  ok("SES-SENDER S2 pass: a local server starts without a sender (SES is never chosen there)", (() => { try { return loadPlatformConfig({ PLATFORM_ENVIRONMENT: "local" }).ses.sender === null; } catch { return false; } })());
+
+  // The adapter the app builds from that config (platform-messages.ts → emailAdapter) sends the verify email from the sender.
+  const seen: { host: string; raw: string }[] = [];
+  const recorded = {
+    metadata: { handlerProtocol: "http/1.1" },
+    async handle(req: { hostname: string; body: string | Uint8Array }) {
+      const body = JSON.parse(typeof req.body === "string" ? req.body : new TextDecoder().decode(req.body));
+      seen.push({ host: req.hostname, raw: Buffer.from(body.Content.Raw.Data, "base64").toString("utf8").replace(/\r\n[ \t]+/g, " ") });
+      return { response: { statusCode: 200, headers: { "content-type": "application/json" }, body: Readable.from([Buffer.from(JSON.stringify({ MessageId: `0101019a-rec-${rand(12)}-000000` }))]) } };
+    },
+    updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {},
+  };
+  process.env.AWS_ACCESS_KEY_ID = `AKIA${rand(16).toUpperCase()}`; process.env.AWS_SECRET_ACCESS_KEY = randomBytes(30).toString("base64");   // made by this run; the recorded handler answers
+  const tokens = new UnsubscribeTokens({ current: 1, keys: new Map([[1, new Secret("PLATFORM_SECRET_BOX_KEYS v1", key32())]]) });
+  const verifyMail = { outboxId: crypto.randomUUID(), firmId: null, channel: "EMAIL", class: "TRANSACTIONAL", to: "owner@maple.example.com", from: { name: "Expat Ready", address: "sample-from@expatready.example" }, replyTo: "support@expatready.example", subject: "Verify your email", text: "Your verification code is 123456.", html: "<p>Your verification code is 123456.</p>", attachments: [] };
+  const config = loadPlatformConfig(full("test"));
+  const ses = emailAdapter(config, { files: {} as never, tokens, publicBase: "https://app.expatready.example", requestHandler: recorded as never });
+  const sent = await ses.deliver(undefined as never, verifyMail as never).then((r) => r.providerId ?? "(no provider id)", (e: Error) => e.message);
+  const from = /^From: (.*)$/m.exec(seen[0]?.raw ?? "")?.[1] ?? "";
+  ok("SES-SENDER S3 pass: in test, the verify email goes to SES in ca-central-1 from PLATFORM_SES_SENDER, the display name kept", ses.provider === SES_PROVIDER && sent.startsWith("ses:0101019a-rec-") && seen.length === 1 && seen[0].host === "email.ca-central-1.amazonaws.com" && from.includes(`<${SENDER}>`) && from.includes("Expat Ready"), { sent, from });
+  const noSender = emailAdapter({ environment: "test", ses: { region: "ca-central-1", sender: null } }, { files: {} as never, tokens, publicBase: "x", requestHandler: recorded as never });
+  const ns = await noSender.deliver(undefined as never, verifyMail as never).then(() => "sent", (e: Error) => e.message);
+  ok("SES-SENDER S3 fail: an adapter built with no sender (no loader) sends nothing and says why", /no verified sender is set/.test(ns) && seen.length === 1, ns);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
