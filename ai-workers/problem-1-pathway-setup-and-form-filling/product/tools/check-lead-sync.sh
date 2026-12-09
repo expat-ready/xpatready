@@ -28,7 +28,7 @@ ss() {  # session-start in copy $1 → $out (the JSON), $ctx (its context)
   out=$(cd "$T/$1" && echo "{\"cwd\":\"$T/$1\"}" | bash "$PRODREL/tools/session-start.sh" 2>&1)
   ctx=$(jq -r '.hookSpecificOutput.additionalContext // empty' <<<"$out" 2>/dev/null); }
 at_main() { [ "$(git -C "$T/$1" rev-list --count HEAD..origin/main)" = 0 ] && git -C "$T/$1" merge-base --is-ancestor origin/main HEAD; }
-copy clean 2026-11-28; copy dirty 2026-11-28; copy own 2026-11-28; copy clash 2026-11-28; copy nofetch 2026-11-28
+copy clean 2026-11-28; copy dirty 2026-11-28; copy own 2026-11-28; copy clash 2026-11-28; copy nofetch 2026-11-28; copy compacted 2026-11-28
 main_moves "main moves one"
 # (1) one commit behind, clean: moved onto origin/main at start, as lead/<today>
 ss clean
@@ -38,6 +38,10 @@ ok "... the session goes on (no continue: false), upstream origin/lead/$TODAY" "
 echo "an edit" >> "$T/dirty/log.txt"; ss dirty
 ok "a dirty Lead copy is stashed by a named stash, then moved onto origin/main" "$(at_main dirty && git -C "$T/dirty" stash list | grep -q "lead-sync $TODAY .* IST lead/2026-11-28" && grep -q 'changed files stashed as "lead-sync' <<<"$ctx" && echo 1)" "$ctx"
 ok "... and the stash holds the edit (never lost)" "$(git -C "$T/dirty" stash show -p 'stash@{0}' | grep -q '^+an edit' && echo 1)" "$(git -C "$T/dirty" stash list)"
+# (2b) LAB-AUTONOMY: SessionStart with source compact (also resume, clear, fork) never runs lead-sync: no stash, no recut
+echo "an edit mid-session" >> "$T/compacted/log.txt"
+out=$(cd "$T/compacted" && echo "{\"cwd\":\"$T/compacted\",\"source\":\"compact\"}" | bash "$PRODREL/tools/session-start.sh" 2>&1)
+ok "a Lead copy at SessionStart source compact is not synced: no stash, the edit stays in place, branch unchanged" "$([ -z "$(git -C "$T/compacted" stash list)" ] && grep -q 'an edit mid-session' "$T/compacted/log.txt" && [ "$(git -C "$T/compacted" branch --show-current)" = lead/2026-11-28 ] && jq -e '.hookSpecificOutput.additionalContext | test("tech lead")' <<<"$out" >/dev/null && echo 1)" "$out"
 # (3) own commits: main merged in, the commit kept (never a rebase or reset)
 (cd "$T/own" && echo own > own.txt && git add own.txt && git commit -qm "a record of its own"); ss own
 ok "a Lead copy with a commit of its own: origin/main merged in, the commit kept, 0 behind" "$(at_main own && git -C "$T/own" log --format=%s | grep -q 'a record of its own' && [ "$(git -C "$T/own" branch --show-current)" = lead/2026-11-28 ] && echo 1)" "$ctx"
