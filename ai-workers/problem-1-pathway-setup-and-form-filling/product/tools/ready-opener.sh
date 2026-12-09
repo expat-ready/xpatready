@@ -15,6 +15,10 @@
 #      proof-read-watch.py read_paths() reads them: permissions, money, migrations, and the read-first lines), a
 #      "Lead read the diff: <40-hex head>" line on that exact head (queue-blocked.py lead_read(): a line of its own,
 #      outside code blocks and HTML comments, in a comment never edited; "Lead read: OK <head>" counts too);
+#      PIPE-247c (P-973 (c)): a head that ONLY merges the base branch into a parent that passes 2 keeps that Approve
+#      (reviewer-gate.py main_merge_parent: no path changed by both sides, the merge's diff exactly main's; one level;
+#      only for a PR whose base is main; never when a writer's verdict names the head itself or claude[bot]'s newest
+#      review on the head requests changes); rule 4's Lead read may then name that parent too;
 #   5. the head, re-read right before the call, still equals the head judged (a push in between: no change; the next
 #      Approve comment judges the new head). GitHub's answer to the call names the head again: if it moved anyway,
 #      the PR goes back to draft.
@@ -34,8 +38,8 @@ skip() { echo "ready-opener: #$PR stays as it is — $*"; exit 0; }
 [[ "$PR" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "ready-opener: PR is not a number"; exit 1; }
 
 gh api "repos/$REPO/pulls/$PR" > "$T/pr.json" || { echo "ready-opener: could not read #$PR"; exit 1; }
-IFS=$'\t' read -r state draft hrepo href head node nfiles alogin atype < <(jq -r '[.state, (.draft|tostring), (.head.repo.full_name // "-"),
-  .head.ref, .head.sha, .node_id, (.changed_files|tostring), (.user.login // "-"), (.user.type // "-")] | @tsv' "$T/pr.json") || { echo "ready-opener: #$PR unreadable"; exit 1; }
+IFS=$'\t' read -r state draft hrepo href head node nfiles alogin atype bref < <(jq -r '[.state, (.draft|tostring), (.head.repo.full_name // "-"),
+  .head.ref, .head.sha, .node_id, (.changed_files|tostring), (.user.login // "-"), (.user.type // "-"), (.base.ref // "-")] | @tsv' "$T/pr.json") || { echo "ready-opener: #$PR unreadable"; exit 1; }
 [ "$state" = open ] || skip "it is $state"
 [ "$draft" = true ] || skip "it is not a draft"
 [ "$hrepo" = "$REPO" ] || skip "its head is in another repository ($hrepo)"
@@ -49,9 +53,9 @@ gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" --jq '.[]' > "$
 jq -s . "$T/files.raw" > "$T/files.json" && jq -s . "$T/comments.raw" > "$T/comments.json" \
   || { echo "ready-opener: #$PR's files or comments are not JSON"; exit 1; }
 
-verdict=$(python3 -I - "$head" "$nfiles" "$T/files.json" "$T/comments.json" "$HERE/lead-read-paths.txt" "$HERE" "$REPO" "$PR" "$href" <<'PY'
+verdict=$(python3 -I - "$head" "$nfiles" "$T/files.json" "$T/comments.json" "$HERE/lead-read-paths.txt" "$HERE" "$REPO" "$PR" "$href" "$bref" <<'PY'
 import json, re, sys
-head, nfiles, ff, cf, pf, here, repo, pr, branch = sys.argv[1].lower(), sys.argv[2], *sys.argv[3:]
+head, nfiles, ff, cf, pf, here, repo, pr, branch, bref = sys.argv[1].lower(), sys.argv[2], *sys.argv[3:]
 P = "ai-workers/problem-1-pathway-setup-and-form-filling/"
 WRITER = ("OWNER", "MEMBER", "COLLABORATOR")
 files = json.load(open(ff)); comments = [c for c in json.load(open(cf)) if c.get("author_association") in WRITER]
@@ -84,8 +88,36 @@ for l in open(pf):
 import importlib.util
 spec = importlib.util.spec_from_file_location("reviewer_gate", here + "/reviewer-gate.py")
 rg = importlib.util.module_from_spec(spec); spec.loader.exec_module(rg)
+# PIPE-247c (P-973 (c)): a head that ONLY merges the base branch into the reviewed parent keeps the parent's Approve
+# (reviewer-gate.py main_merge_parent: two parents [parent, base commit], the base commit on the base branch, no path
+# changed by both sides, the merge's diff exactly main's). Not when a writer gave a verdict about the head itself
+# (its last one is then the head's, and judge() already refused it), nor when claude[bot]'s newest review on the head
+# requests changes, and only for a PR whose base is main (pinned: a PR's base can be retargeted to any branch, so its
+# own base ref is never the trust anchor; review round 1, Important 1), and one level only: the parent itself is judged
+# by judge(), so a parent that is again a merge needs its own Approve.
+approved = head
 try:
-    v = rg.judge(head, branch, comments, rg.gh_get, repo, pr)
+    v = rg.judge(head, branch, comments, rg.gh_get, repo, pr, head_repo=repo)
+    bot_veto = False
+    if not v["ok"] and rg.comment_verdict(comments, head)[1] is None and bref == "main":
+        # claude[bot]'s newest review on the merge head, if any, must not be a Changes (review round 1, Nit 1)
+        mine = [r for r in rg.get_pages(rg.gh_get, "repos/%s/pulls/%s/reviews" % (repo, pr)) if (r.get("user") or {}).get("login") == rg.BOT
+                and str(r.get("commit_id") or "").lower() == head]
+        bot_veto = bool(mine) and max(enumerate(mine), key=lambda t: (t[1].get("submitted_at") or "", t[0]))[1].get("state") == "CHANGES_REQUESTED"
+    if not v["ok"] and rg.comment_verdict(comments, head)[1] is None and bref != "main":
+        v["why"] += "; not kept from the parent: the PR's base is %s, not main (PIPE-247c pins main)" % bref[:80]
+    elif not v["ok"] and rg.comment_verdict(comments, head)[1] is None and bot_veto:
+        v["why"] += "; not kept from the parent: claude[bot] requested changes on this head"
+    elif not v["ok"] and rg.comment_verdict(comments, head)[1] is None:
+        par, mwhy = rg.main_merge_parent(rg.gh_get, repo, head, "main")
+        if par is None:
+            v["why"] += "; not kept from the parent: %s" % mwhy
+        else:
+            vp = rg.judge(par, branch, comments, rg.gh_get, repo, pr, head_repo=repo)
+            if vp["ok"]:
+                v, approved = {"ok": True, "how": "%s, kept because %s (PIPE-247c)" % (vp["how"], mwhy), "why": ""}, par
+            else:
+                v["why"] += "; the parent %s is not approved either: %s" % (par[:12], vp["why"])
 except (rg.Unread, FileNotFoundError) as e:
     print("ERR the reviewer gate could not read GitHub (%s)" % str(e)[:160]); sys.exit()
 if not v["ok"]:
@@ -112,13 +144,13 @@ def lead_read():
             if line.startswith("    ") or line.startswith("\t"):
                 continue
             m = LEAD_READ.match(line)
-            if m and m.group(1).lower() == head:
+            if m and m.group(1).lower() in (head, approved):   # the head, or the parent whose Approve it keeps
                 return True
     return False
 hit = [n for n in names if any(r.search(n) for r in paths)]
 if hit and not lead_read():
     print("NO it touches a Lead-read path (%s) and has no 'Lead read the diff: %s'" % (", ".join(hit[:3]), head)); sys.exit()
-print("OK approved on %s by %s%s" % (head, v["how"], (", Lead read (%s)" % ", ".join(hit[:3])) if hit else ""))
+print("OK approved on %s by %s%s" % (approved, v["how"], (", Lead read (%s)" % ", ".join(hit[:3])) if hit else ""))
 PY
 ) || { echo "ready-opener: the judge failed"; exit 1; }
 case "$verdict" in
