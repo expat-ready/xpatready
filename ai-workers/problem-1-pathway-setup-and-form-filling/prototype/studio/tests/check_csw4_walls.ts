@@ -147,7 +147,8 @@ function theList() {
   const plantedCount = relationHits([...unscoped, ["api/src/zz-planted-count.ts", "export const x = (db: any) => db.combination.findMany({ select: { _count: { select: { cases: true } } } });"] as const], fields3b);
   ok("CS-W4 list fail (part 3b, Lead 56): a configuration file counting Combination.cases by _count (planted, structure.ts's old read) is named", JSON.stringify(plantedCount["zz-planted-count"]) === JSON.stringify(["cases"]), plantedCount);
   // CS-W4 part 3b (fresh review Important 1): the command-line tools (tools/*.ts) run with no firm too, and neither census
-  // scanned them. A tool that queries a forced table must set its firm (withFirm); today the three that read the Sample case.
+  // scanned them. A tool that queries a forced table must set its firm (withFirm); today the three that read the Sample case,
+  // and IR-2b's ir2b-recompute-validated-hashes (reads the Sample case in its firm).
   const toolFiles = execFileSync("git", ["-C", STUDIO, "ls-files", "tools"], { encoding: "utf8" }).split("\n").filter((f) => f.endsWith(".ts")).map((f) => [f, read(f)] as const);
   const toolReaders = (all: (readonly [string, string])[]) => all.filter(([, x]) => FORCED.some((t) => queries(x, t, map.get(t))));
   // Pre-existing, named and asked of the Lead on part 3b's PR: csd1-move-documents (CS-D1 part 1's one-off move of every
@@ -155,8 +156,8 @@ function theList() {
   // no row. Not one of part 3b's four tables; its fix (per firm, or a declared bypass use) is the Lead's call.
   const TOOLS_PRE_EXISTING = ["tools/csd1-move-documents.ts"];
   const unsetTools = toolReaders(toolFiles).filter(([f, x]) => !/\bwithFirm\(/.test(x) && !TOOLS_PRE_EXISTING.includes(f)).map(([f]) => f);
-  ok("CS-W4 list pass (part 3b, fresh review Important 1): every command-line tool that queries a forced table sets its firm (withFirm): the three Sample-case tools; one pre-existing named (csd1-move-documents, part 2's case_document)",
-    unsetTools.length === 0 && toolReaders(toolFiles).map(([f]) => f).sort().join() === "tools/csd1-move-documents.ts,tools/finished-story-paper-copy.ts,tools/record-validated-samples.ts,tools/xfa-writer-trial.ts", { unsetTools, readers: toolReaders(toolFiles).map(([f]) => f) });
+  ok("CS-W4 list pass (part 3b, fresh review Important 1): every command-line tool that queries a forced table sets its firm (withFirm): the three Sample-case tools and IR-2b's hash tool; one pre-existing named (csd1-move-documents, part 2's case_document)",
+    unsetTools.length === 0 && toolReaders(toolFiles).map(([f]) => f).sort().join() === "tools/csd1-move-documents.ts,tools/finished-story-paper-copy.ts,tools/ir2b-recompute-validated-hashes.ts,tools/record-validated-samples.ts,tools/xfa-writer-trial.ts", { unsetTools, readers: toolReaders(toolFiles).map(([f]) => f) });
   const plantedTool = toolReaders([["tools/zz-planted.ts", "const c = await db.case.findFirst({});"] as const]).filter(([, x]) => !/\bwithFirm\(/.test(x)).map(([f]) => f);
   ok("CS-W4 list fail (part 3b): a tool reading runtime_case with no withFirm (planted) is named", plantedTool.join() === "tools/zz-planted.ts", plantedTool);
   const plantedRel = relationHits([["api/src/zz-planted.ts", "export const x = (db: any) => db.filing.findMany({ include: { signSteps: true } });"] as const], fields);

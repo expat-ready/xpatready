@@ -22,12 +22,14 @@ const data = sampleCasesFrom();
 const vv = data.cases["vv.single"], sp = data.cases["sp.outside"];
 ok("BK-12 pass: the demo story's Sample case is the one the data's story names (vv.single)", data.story === "vv.single" && !!vv);
 ok("BK-12 pass: the Visitor visa's Sample case is today's family of four (reference, the three people, the record, the made-up facts, its answers and read-backs)",
-  vv.reference === "SAMPLE-VV-FAMILY-1" && vv.principal === "Client A (Sample)" && vv.people.map((p) => `${p.id}/${p.role}`).join(",") === "spouse_or_partner/spouse_or_partner,child-1/child,child-2/child"
+  vv.reference === "SAMPLE-VV-FAMILY-1" && vv.principal === "Priya Raman" && vv.people.map((p) => `${p.id}/${p.role}`).join(",") === "spouse_or_partner/spouse_or_partner,child-1/child,child-2/child"
   && vv.record?.join(",") === "case,principal,spouse_or_partner,child-1" && vv.made_up?.["child-1"]?.["person.date_of_birth"] === "2016-05-20" && vv.made_up?.["child-2"]?.["person.date_of_birth"] === "2007-03-14"
   && vv.family_name_from_principal?.join() === "child-2" && vv.answers === "sample-family-imm5257.json" && vv.validated === "samples/validated-imm5257.json", vv);
 ok("BK-12 pass: the Study permit has its own Sample case: its own reference, principal and answers file, labelled Sample",
-  !!sp && sp.reference !== vv.reference && sp.answers !== vv.answers && /\(Sample\)/.test(sp.principal) && /^Sample/.test((sampleAnswersFile(sp.answers) as unknown as { label: string }).label), sp);
-ok("BK-12 pass: every name in the people's display names is labelled Sample (AGENTS rule 4)", Object.values(data.cases).every((c) => /\(Sample\)/.test(c.principal) && c.people.every((p) => /\(Sample\)/.test(p.displayName))));
+  !!sp && sp.reference !== vv.reference && sp.answers !== vv.answers && !/\(Sample\)/.test(sp.principal) && /^Sample/.test((sp as { about?: string }).about ?? "") && /^Sample/.test((sampleAnswersFile(sp.answers) as unknown as { label: string }).label), sp);
+// IR-2b: the names are realistic and made up, with no "(Sample)" suffix; each case is labelled Sample in its "about", and
+// the one "Sample data" ribbon (IR-2a) says on every page that the people are made up (AGENTS rule 4).
+ok("BK-12 pass (IR-2b): every case is labelled Sample, and its people's names carry no \"(Sample)\" suffix (the ribbon labels them)", Object.values(data.cases).every((c) => /^Sample/.test((c as { about?: string }).about ?? "") && !/\(Sample\)/.test(c.principal) && c.people.every((p) => !/\(Sample\)/.test(p.displayName))));
 ok("BK-12 pass: the application form whose copies are counted comes from form-setup.json (IMM 1294 for the Study permit)", FORM_SETUP["sp.outside"]?.application === "IMM 1294");
 
 // (2) A changed copy of the data: a combination gets a Sample case by data alone; a bad entry is refused naming it.
@@ -79,7 +81,7 @@ ok("BK-12 pass: none of the three files' code names a combination of the data or
   // P-598 (tech lead on #1747): the Study permit's newest release is 2 (its questions on IMM 5707, a form other combinations
   // file too, released after every combination's release 1); a case opens on the newest release.
   ok("BK-12 pass: it is on the Study permit's newest release (2, P-598), with its own principal and its own family of three (BK-13), not the Visitor visa's family",
-    sql(`select c.combination_id || '|' || s.label from runtime_case c join case_participant p on p.case_id=c.id and p.role='principal' join answer_subject s on s.id=p.subject_id where c.id='${spCase}'`) === `${spId}|Student A (Sample)` && r.body.people === 3
+    sql(`select c.combination_id || '|' || s.label from runtime_case c join case_participant p on p.case_id=c.id and p.role='principal' join answer_subject s on s.id=p.subject_id where c.id='${spCase}'`) === `${spId}|Lucas Moreau` && r.body.people === 3
     && r.body.release === Number(sql(`select max(version) from config_release where combination_id='${spId}'`)) && r.body.release === 2, r.body);
   ok("BK-12 pass: every answer of its own file is taken by its release (none refused) and its sections confirmed", r.body.sampleAnswers > 20 && r.body.answerRefused?.length === 0 && r.body.confirmed > 0 && r.body.fromRecord === 0, { answers: r.body.sampleAnswers, refused: r.body.answerRefused });
   ok("BK-12 pass: its application form is copied for its one applicant (IMM 1294: the student; the child does not study, BK-13)", r.body.applicants === 1 && r.body.applicationCopies === 1 && r.body.copies.some((c: string) => /^IMM 1294 /.test(c)), r.body.copies);

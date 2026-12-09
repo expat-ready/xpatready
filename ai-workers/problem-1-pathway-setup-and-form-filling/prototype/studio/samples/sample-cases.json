@@ -5,11 +5,11 @@
   "vv.single": {
    "about": "Sample: the family of four of DEMO.md rows 11-12 (QA-231, C10.1 rows 11-12, B99), as api/src/sample-case.ts opened it before BK-12. The record has one child and no child's date of birth: the second child's name and both children's dates of birth are made up here, labelled Sample.",
    "reference": "SAMPLE-VV-FAMILY-1",
-   "principal": "Client A (Sample)",
+   "principal": "Priya Raman",
    "people": [
-    { "id": "spouse_or_partner", "role": "spouse_or_partner", "displayName": "Partner (Sample)" },
-    { "id": "child-1", "role": "child", "displayName": "Child (Sample)" },
-    { "id": "child-2", "role": "child", "displayName": "Child 18 or over (Sample)" }
+    { "id": "spouse_or_partner", "role": "spouse_or_partner", "displayName": "Arjun Nair" },
+    { "id": "child-1", "role": "child", "displayName": "Meera Raman" },
+    { "id": "child-2", "role": "child", "displayName": "Kiran Raman" }
    ],
    "record": ["case", "principal", "spouse_or_partner", "child-1"],
    "made_up": {
@@ -23,10 +23,10 @@
   "sp.outside": {
    "about": "Sample (BK-12, BK-13 step 2): the walk's family applying from outside Canada: a married student, the spouse (an open work permit) and a child who will not study (a visitor), so the Study permit opens its own Sample case by data alone (P-449's run). Every value is made up; none is an IRCC value.",
    "reference": "SAMPLE-SP-FAMILY-1",
-   "principal": "Student A (Sample)",
+   "principal": "Lucas Moreau",
    "people": [
-    { "id": "spouse_or_partner", "role": "spouse_or_partner", "displayName": "Spouse (Sample)" },
-    { "id": "child", "role": "child", "displayName": "Child (Sample)" }
+    { "id": "spouse_or_partner", "role": "spouse_or_partner", "displayName": "Camille Moreau" },
+    { "id": "child", "role": "child", "displayName": "Leo Moreau" }
    ],
    "answers": "sample-student-answers.json"
   }

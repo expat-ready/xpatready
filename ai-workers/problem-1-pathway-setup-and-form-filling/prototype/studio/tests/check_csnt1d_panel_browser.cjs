@@ -191,8 +191,14 @@ const putBack = () => { for (const [role, key] of removed.splice(0)) sql(`insert
         const firmA = sql("select id from platform_firm where key = 'sample-firm'");
         sql(`with s as (insert into platform_staff (id, firm_id, email, display_name, updated_at) select gen_random_uuid(), '${firmA}', 'bulk-${process.pid}-' || g || '@example.org', 'Sample Bulk ' || lpad(g::text, 4, '0'), now() from generate_series(1, 1000) g returning id)
           insert into platform_role_grant (id, staff_id, role, firm_id, granted_by) select gen_random_uuid(), id, 'CASE_OFFICER', '${firmA}', 'test' from s`);
+        // The case team first (the people read orders on-case people first, then by name; since IR-2b's realistic names the
+        // Owner "Elena Marchetti", also on the case, sorts before the case officer "Jordan Reyes"): every on-case person comes
+        // before every other, the case officer is one of them, and no Bulk person is.
+        const teamFirst = (ps) => { const last = ps.findLastIndex((x) => x.onCase), firstOff = ps.findIndex((x) => !x.onCase);
+          return ps[0]?.onCase === true && (firstOff === -1 || last < firstOff) && ps.some((x) => x.staffId === O && x.onCase) && !ps.some((x) => x.onCase && x.name.startsWith("Sample Bulk")); };
         const t0 = Date.now(), bulk = await api("GET", `/runtime/cases/${A}/notes/people`, undefined, { token: ownerToken }), ms = Date.now() - t0;
-        ok("review M3 pass: with 1,000 more staff the people read answers in under 1.5 s, the case team still first, all 1,000 listed", bulk.status === 200 && ms < 1500 && bulk.body.people[0].staffId === O && bulk.body.people.filter((x) => x.name.startsWith("Sample Bulk")).length === 1000, { status: bulk.status, ms });
+        ok("review M3 pass: with 1,000 more staff the people read answers in under 1.5 s, the case team still first, all 1,000 listed", bulk.status === 200 && ms < 1500 && teamFirst(bulk.body.people) && bulk.body.people.filter((x) => x.name.startsWith("Sample Bulk")).length === 1000,
+          { status: bulk.status, ms, first: bulk.body.people.slice(0, 3).map((x) => [x.name, x.onCase]) });
         const t1 = Date.now(), withMention = await api("POST", `/runtime/cases/${A}/notes`, { text: "Sample mention among many", mentions: [O] }, { token: ownerToken }), ms1 = Date.now() - t1;
         ok("review M3 fail-safe: an add with a mention among 1,000 more staff is saved (201) in under 1.5 s", withMention.status === 201 && ms1 < 1500, { status: withMention.status, ms1 });
         sql(`with s as (select id from platform_staff where email like 'bulk-${process.pid}-%') , g as (delete from platform_role_grant where staff_id in (select id from s)) delete from platform_staff where id in (select id from s)`);
