@@ -3,6 +3,7 @@
 import { assessmentOnlyRelease } from "../../engine/eligibility/gates.ts";
 import { itemState, libraryFilter, lockItem, openItemChanges, originWords, refuseRetired, retiredFieldKeys } from "./library-items.ts";
 import { current } from "../../engine/where-used.ts";
+import { NOTHING_TO_RELEASE } from "../../engine/setup-checklist.ts";
 import { FILLS_LOCK } from "./who-fills.ts";
 import { openBackgroundChanges } from "./section-background.ts";
 import { HttpException, HttpStatus, Inject, Injectable } from "@nestjs/common";
@@ -20,6 +21,7 @@ import { checkCondition, diff, ordinal, validate, isDemoSnapshot, sampleContentP
 import { ACTORS, actorWordOf, Audit, Db, fail, isDemoWorkspace, need, revise, RUNTIME_ACTORS, strip, Workspace, WORKSPACE_KEY, type Actor } from "./core.ts";
 import { itemsOf, mergeItems, publishLibraryChanges, unapprovedWhy, unapprovedOf } from "./library-changes.ts";
 import { gridsUnchanged } from "./library-score-grids.ts"; // AS-1g (round 3 review I-1)
+import { rulesUnchanged } from "./library-corporate-rules.ts"; // CS-98r
 import { recordAction, snapshotLines } from "./form-uses.ts";
 import { acceptsOf } from "../../engine/channels.ts";
 import { cleanLabel, normalizeLabel, problemFromZod, problemWords } from "../../contracts/programs.ts";
@@ -120,7 +122,7 @@ function retiredPeople(c: { label: string; retiredAt: Date | null }) {
 // combination ("2 forms · 0 set up"), so this never says "no forms" beside a count that says 2.
 export const EMPTY_WORDS = "Nothing to release yet: no form is set up on this combination and it has no documents. Set up the forms it files (Find forms, add one from the Form library, or finish one attached) before sending it for review.";
 export const emptyProblem = (s: Pick<Snapshot, "forms" | "document_requirements"> & { eligibility?: unknown }) =>
-  s.forms.length || (s.document_requirements ?? []).length || assessmentOnlyRelease(s) ? [] : [{ level: "error" as const, where: "Release", item: "", message: EMPTY_WORDS }];
+  s.forms.length || (s.document_requirements ?? []).length || assessmentOnlyRelease(s) ? [] : [{ level: "error" as const, where: "Release", item: "", message: EMPTY_WORDS, code: NOTHING_TO_RELEASE }];
 /** What a release needs on it before anything else is judged: F8 (something), then G5 (P-248: a form line and a document line). */
 export const contentProblems = (s: Pick<Snapshot, "forms" | "document_requirements"> & { eligibility?: unknown }) => [...emptyProblem(s), ...releaseLineProblems(s)];
 export { FORM_LINE_WORDS, formLineProblem, isFormLine }; // G5: the rule itself is engine/programs.ts (pure, for the C5.1 pack)
@@ -921,7 +923,11 @@ export class Studio {
   async saveRule(actor: Actor, combinationId: string, key: string | null, b: { condition: any; whenPlain?: string; thenPlain: string; forWhom: string; sourceQuote?: string; retire?: boolean; baseRevision?: string }) {
     need(actor, "author"); // draft edits are the author duty, enforced here for every screen and direct call
     const c = await this.db.combination.findUniqueOrThrow({ where: { id: combinationId } });
-    if (b.retire && key) { const { row } = await revise(this.db.predicate, await this.db.predicate.findMany({ where: { combinationId, predicateKey: key } }), { status: "RETIRED" }, actor.id, strip); await this.db.predicate.update({ where: { id: row.id }, data: { status: "RETIRED" } }); return row; }
+    if (b.retire && key) { const { row } = await revise(this.db.predicate, await this.db.predicate.findMany({ where: { combinationId, predicateKey: key } }), { status: "RETIRED" }, actor.id, strip); await this.db.predicate.update({ where: { id: row.id }, data: { status: "RETIRED" } });
+      // PL-19 (breaker M2): a removal is in the history like an add or a change, and moves the catalogue's revision
+      // (programs.ts rows() keys its cache on the audit count), so every count reads the draft without the rule.
+      await this.audit.log(c.workspaceId, actor.id, "updated", "rule", key, `${actor.name} removed rule "${String(row.thenPlain ?? key).slice(0, 80)}" from "${c.label}" (draft v${row.version})`, { status: "RETIRED" }, combinationId);
+      return row; }
     if (!b.thenPlain?.trim()) fail("Say what the rule does, in plain words.");
     if (!WHO.includes(b.forWhom)) fail("Choose whom the rule is evaluated for.");
     const t = await this.libraryTypes(c.workspaceId);
@@ -1125,6 +1131,7 @@ export class Studio {
     const changes = sub.changeSummary as any[];
     const release = await this.db.$transaction(async (tx) => {
       await gridsUnchanged(tx, [snapshot], c.label); // AS-1g (round 3 review I-1): no grid withdrawn or replaced since the snapshot
+      await rulesUnchanged(tx, [snapshot], c.label); // CS-98r: as the grids
       if (!(await keysUnchanged(tx, id, keyGate.keys))) staleKeys(c.label); // G2 BR-6 (challenge m8)
       const pack = await this.newPackVersion(tx, c.workspaceId, authors, actor.id, { rows: 1, via: "combination review" });
       const out = await this.publishRow(tx, c, snapshot, sha256, { packVersionId: pack.id, authors, submitter: sub.submittedBy, approver: actor.id, summary: { changes: changes.length, sme_signed: changes.filter((x) => x.needs_sme).length, counts: this.counts(snapshot), ...keyEvidence(keyGate) } });
@@ -1190,6 +1197,7 @@ export class Studio {
     }
     const out = await this.db.$transaction(async (tx) => {
       await gridsUnchanged(tx, prepared.map((p) => p.snapshot), prepared.map((p) => p.c.label).join(", ")); // AS-1g (round 3 review I-1)
+      await rulesUnchanged(tx, prepared.map((p) => p.snapshot), prepared.map((p) => p.c.label).join(", ")); // CS-98r
       const pack = await this.newPackVersion(tx, workspaceId, authors, actor.id, { rows: prepared.length, via: "shared draft" });
       const rows = [];
       for (const p of prepared) {

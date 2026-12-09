@@ -18,6 +18,12 @@ The founder gives product direction. The Lead runs the pipeline. CI and the Enfo
 ## Changes go live, or they don't count (founder 2 Dec 13:1x IST)
 Every agreed fix (gate, hook, check, skill, setting) gets one PR, a "live by" time in IST, and is merged ahead of the queue (P-214). The desk keeps a live list and checks it on every light check: on origin/main? Active (the hook fires, the script runs, the skill loads in a new session, the setting shows in its page)? A fix still open after its "live by" time is a red. Lab PRs left unmerged (like the enforcement-sprint PRs of 1 Dec) are not progress.
 
+## Night go (PIPE-247a, P-973 (a))
+The Lead keeps `night/NIGHT-LIST.md` (in product/) and its briefs (`night/briefs/`; read from the Lead's newest `lead/*` branch with `--ref origin/lead/<date>`, else main). At the founder's last typed turn of the day ("night go", "good night", or the list's own Go line):
+1. `python3 -I P/tools/night-list.py check --ref <ref>`: exit 1 → its NOT READY lines to the Lead and the founder; start nothing.
+2. `python3 -I P/tools/night-list.py plan --ref <ref>`: start every row in claude.ai, each brief's text (`git show` of the plan's last column, `<ref>:<path>`) as the session's first message (fix lanes; qa lanes that poll their PR; two standby Leads, "Lead N · standby"). A refusal is quoted to the Lead, never routed around (rule 3).
+3. Each start as one line `<#><TAB><session id><TAB>HH:MM IST` in `side-session-notes/night-started-<night>.tsv`; then `night-list.py started --ref <ref> --started <that file>` must exit 0. A MISSED START line is your red: start it, or tell the founder why not. The Lead copies the file into the list's Started column in the morning records PR.
+
 ## Every 15 minutes (light; about 3k tokens; one-off CronCreate, chained)
 One sessions-API call (`GET /v1/code/sessions`, header `anthropic-version: 2023-06-01`) plus `git fetch`. Red if any of these, and act at once:
 - fewer than 5 lanes building while WIP has room → type the founder's standing "go" into the Lead;

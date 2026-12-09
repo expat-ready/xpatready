@@ -108,7 +108,7 @@ try {
   await press(p, p.locator('nav[aria-label="My account"] [data-account-section="/platform/your-data"]').first());
   await p.locator("[data-your-data]").waitFor({ timeout: 30_000 });
   const hubLinks = await p.locator("[data-your-data-link]").evaluateAll((els) => els.map((e) => e.getAttribute("data-your-data-link")));
-  ok("PF-11s EX1 (C1): by keyboard, My account › Security & your data opens the index with Export and Activity log", (await p.locator("main h1").innerText()) === WORDS.hubTitle && JSON.stringify(hubLinks) === JSON.stringify(["/platform/your-data/export", "/platform/activity-log"]), hubLinks);
+  ok("PF-11s EX1 (C1): by keyboard, My account › Security & your data opens the index with Export, Activity log and (IR-8) Trust", (await p.locator("main h1").innerText()) === WORDS.hubTitle && JSON.stringify(hubLinks) === JSON.stringify(["/platform/your-data/export", "/platform/activity-log", "/platform/trust"]), hubLinks);
   await shot(p, "ex1-hub-1440");
   await press(p, p.locator('[data-your-data-link="/platform/your-data/export"]'));
   await settledExport(p);

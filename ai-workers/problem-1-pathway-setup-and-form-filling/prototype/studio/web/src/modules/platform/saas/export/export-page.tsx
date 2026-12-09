@@ -154,6 +154,7 @@ function HubBody() {
   if (me.keys.includes(EXPORT_KEY.list) || me.keys.includes(EXPORT_KEY.request)) entries.push({ to: PATHS.export, title: "Export", text: "Request and download a copy of all your firm's data." });
   if (me.keys.includes(AUDIT_READ)) entries.push({ to: PATHS.activity, title: "Activity log", text: "Who changed what in your firm. Read-only." });
   if (entries.length === 0) return <Notice tone="info" title={WORDS.noAccess}><span data-your-data-no-access>{WORDS.noAccessAsk}</span></Notice>;
+  entries.push({ to: "/platform/trust", title: "Trust", text: "How your firm's data is protected, and the proof you can check yourself." });   // IR-8
   return (
     <>
     <p className="mb-4 text-sm text-text-muted" data-your-data-intro>{WORDS.hubIntro}</p>

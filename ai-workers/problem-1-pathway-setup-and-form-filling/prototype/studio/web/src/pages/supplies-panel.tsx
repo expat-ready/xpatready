@@ -11,6 +11,7 @@ import { api, ApiError, useActorId, useApi } from "@/lib/api";
 import { Button, Input, Notice, Panel, Pill, Textarea } from "@/components/ui/controls";
 import { Spinner } from "@/components/ui/spinner";
 import { ABOUT_WORDS, type SuppliesPanelView, type SuppliesWarning } from "../../../contracts/document-supplies";
+import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 type About = keyof typeof ABOUT_WORDS;
 type Card = { id: number; source: string; quote: string; readOn: string; facts: { fact: string; about: About }[] };
@@ -68,9 +69,9 @@ export function SuppliesPanel({ typeKey, combinationId, open, onClose, onSaved }
   return (
     <Panel open={open} onOpenChange={(o2) => !o2 && onClose()} title={x ? `Facts ${x.name} supplies` : "Facts this document supplies"}
       description={x ? `Used by ${x.uses} combination${x.uses === 1 ? "" : "s"} · a second person approves it on To review` : undefined}
-      confirmClose={() => !dirty || window.confirm("Discard the facts and words you changed?")}
+      confirmClose={() => sureOr(!dirty, "Discard the facts and words you changed?")}
       badge={o ? <Pill tone={o.status === "RETURNED" ? "danger" : "warn"}>{o.status === "WAITING" ? "Waiting for a second person" : o.status === "RETURNED" ? "Returned" : "Approved · next release"}</Pill> : null}
-      footer={editing ? <><Button variant="ghost" onClick={() => { if (!dirty || window.confirm("Discard the facts and words you changed?")) onClose(); }}>Cancel</Button><Button onClick={() => void send()} busy={busy} disabled={!dirty} data-supplies-send>Send for approval</Button></> : <span className="ml-auto"><Button variant="ghost" onClick={onClose}>Close</Button></span>}>
+      footer={editing ? <><Button variant="ghost" onClick={() => whenSure(!dirty, "Discard the facts and words you changed?", onClose)}>Cancel</Button><Button onClick={() => void send()} busy={busy} disabled={!dirty} data-supplies-send>Send for approval</Button></> : <span className="ml-auto"><Button variant="ghost" onClick={onClose}>Close</Button></span>}>
       {v.isLoading || (!cards && !v.isError) ? <Spinner label="Loading" /> : v.isError ? <Notice tone="danger" title="This document type could not be opened">{(v.error as Error).message}</Notice> : (
         <div className="space-y-4 text-sm" data-supplies-panel>
           <p className="text-xs text-text-muted">List the facts this document shows, with the official words that say so. A second person approves; it changes every combination whose checklist names it. Sample until the immigration expert confirms.</p>

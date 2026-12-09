@@ -44,6 +44,7 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { autoConfirm } from "../lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j46", Number(process.argv[3] ?? 4446)];
@@ -105,6 +106,7 @@ const newPage = async (width = 1440, token?: string) => {
   if (token) await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e)));
   p.on("dialog", (d) => { void (d.type() === "beforeunload" ? d.accept() : d.dismiss()); });   // leaving unpublished changes (a refused draft) is the walk's choice
+  await autoConfirm(p, false);   // IR-15: the app's own confirm answered no, as the native one was
   return p;
 };
 /** A person signs in on the sign-in card (PF-4's local stand-in: firm key and work email). */

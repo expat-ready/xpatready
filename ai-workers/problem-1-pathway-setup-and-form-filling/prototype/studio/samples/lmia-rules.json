@@ -1,0 +1,43 @@
+{
+ "key": "corporate_rules.lmia",
+ "label": "LMIA rule tables (Sample)",
+ "note": "CS-98r. Every row is Sample and every rule value (the amounts, days, lengths and shares) is left empty (not known); the fields that only say a row's shape (REQUIRED, MONTHS, the yes/no of staying active) are Sample too: canada.ca did not resolve from the cloud session on 8 Dec 2026, and no value is guessed (AGENTS rule 4, P-170, P-541). AG17-EVm reads ESDC's pages on the Mac and replaces each row's value and source_ref with the page URL, section, quote and date read. effective_from is the day this Sample file was written, not an official effective date. The province and territory codes and names are geography, not immigration values. The per-position fee is a line of samples/fee-table.json (CS-98r part 2), not a table here.",
+ "wage_thresholds": [
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "region": "AB", "hourly_cents": null, "currency": "CAD", "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "region": "BC", "hourly_cents": null, "currency": "CAD", "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "region": "MB", "hourly_cents": null, "currency": "CAD", "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "region": "NB", "hourly_cents": null, "currency": "CAD", "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "region": "NL", "hourly_cents": null, "currency": "CAD", "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "region": "NS", "hourly_cents": null, "currency": "CAD", "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "region": "NT", "hourly_cents": null, "currency": "CAD", "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "region": "NU", "hourly_cents": null, "currency": "CAD", "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "region": "ON", "hourly_cents": null, "currency": "CAD", "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "region": "PE", "hourly_cents": null, "currency": "CAD", "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "region": "QC", "hourly_cents": null, "currency": "CAD", "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "region": "SK", "hourly_cents": null, "currency": "CAD", "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "region": "YT", "hourly_cents": null, "currency": "CAD", "source_ref": "Sample"}
+ ],
+ "prevailing_wages": [],
+ "advertising": [
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "channel_requirement": "REQUIRED", "channel_kind": null, "min_consecutive_days": null, "window_days": null, "stays_active_until_decision": false, "source_ref": "Sample"}
+ ],
+ "restrictions": [],
+ "validity": [
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "length": null, "unit": "MONTHS", "reminder_days": [], "source_ref": "Sample"}
+ ],
+ "reference_lists": [
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "list": "REGION", "code": "AB", "label": "Alberta", "flags": null, "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "list": "REGION", "code": "BC", "label": "British Columbia", "flags": null, "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "list": "REGION", "code": "MB", "label": "Manitoba", "flags": null, "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "list": "REGION", "code": "NB", "label": "New Brunswick", "flags": null, "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "list": "REGION", "code": "NL", "label": "Newfoundland and Labrador", "flags": null, "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "list": "REGION", "code": "NS", "label": "Nova Scotia", "flags": null, "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "list": "REGION", "code": "NT", "label": "Northwest Territories", "flags": null, "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "list": "REGION", "code": "NU", "label": "Nunavut", "flags": null, "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "list": "REGION", "code": "ON", "label": "Ontario", "flags": null, "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "list": "REGION", "code": "PE", "label": "Prince Edward Island", "flags": null, "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "list": "REGION", "code": "QC", "label": "Quebec", "flags": null, "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "list": "REGION", "code": "SK", "label": "Saskatchewan", "flags": null, "source_ref": "Sample"},
+  {"applies_to": ["lm.high_wage"], "effective_from": "2026-12-08", "list": "REGION", "code": "YT", "label": "Yukon", "flags": null, "source_ref": "Sample"}
+ ]
+}

@@ -124,7 +124,7 @@ try {
        insert into fo_company_contact (firm_id, company_id, person_id, role, created_by) values ('${A}', '${co}', '${S}', 'HR', 'seed:fo9b'), ('${A}', '${co}', '${L}', 'HR', 'seed:fo9b'), ('${A}', '${co}', '${L}', 'BILLING', 'seed:fo9b')`);
   await db.$transaction(async (t) => {
     await consent.record(t, { firmId: A, subject: { kind: "FO_PERSON", id: L }, channel: "EMAIL", purpose: "MARKETING", basis: "IMPORT_DECLARED", source: "IMPORT_DECLARED", recordedKind: "USER", recordedBy: `staff:${R.staffId}` });
-    await consent.withdraw(t, { firmId: A, subject: { kind: "FO_PERSON", id: L }, channel: "EMAIL", purpose: "MARKETING", via: "STAFF", by: `staff:${R.staffId}` });
+    await consent.withdraw(t, { firmId: A, subject: { kind: "FO_PERSON", id: L }, channel: "EMAIL", purpose: "MARKETING", via: "STAFF", by: `staff:${R.staffId}`, sourceRef: "fo_wa_message:fo9b-sample" });
   });
   ok("FO-9b setup: the loser has two leads (a call, three notes, an attribution, a prospect with its stage move), a company link duplicating the survivor's, a withdrawn consent; a third person's lead is flagged as a possible match of the loser",
     count("fo_lead", `person_id = '${L}'`) === 2 && count("fo_call", `person_id = '${L}'`) === 1 && count("fo_note", `person_id = '${L}'`) === 3 && count("fo_stage_move", `prospect_id = '${pr.id}'`) === 1 && flagBefore === L);
@@ -176,6 +176,8 @@ try {
   // ------------------------------------------------------------------------------------- DW3: consent copied, attribution kept
   const copies = sql(`select count(*) || '|' || count(*) filter (where withdrawn_at is not null) from msg_consent where subject_id = '${S}' and copied_from_id in (select id from msg_consent where subject_id = '${L}')`);
   ok("FO-9b DW3 pass: the loser's withdrawn marketing consent is on the survivor, copied withdrawn (rule 2b), and its withdrawal written for the survivor", copies === "1|1" && count("msg_consent_withdrawal", `subject_id = '${S}'`) === 1, copies);
+  ok("FO-9b DW3 pass (Lead 58 on #5715): the survivor's copied withdrawal keeps what made it (sourceRef), as the loser's does",
+    count("msg_consent_withdrawal", `subject_id = '${S}' and source_ref = 'fo_wa_message:fo9b-sample'`) === 1 && count("msg_consent_withdrawal", `subject_id = '${L}' and source_ref = 'fo_wa_message:fo9b-sample'`) === 1);
   ok("FO-9b DW3 fail: the loser's own consent rows are untouched (never moved, never changed)", count("msg_consent", `subject_id = '${L}' and withdrawn_at is not null`) === 1 && count("msg_consent_withdrawal", `subject_id = '${L}'`) === 1);
   ok("FO-9b DW3 pass: the attribution row is kept and reached through the survivor's lead", Number(sql(`select count(*) from fo_lead_attribution a join fo_lead l on l.id = a.lead_id where l.person_id = '${S}' and a.utm_campaign = 'fo9b'`)) === 1);
 

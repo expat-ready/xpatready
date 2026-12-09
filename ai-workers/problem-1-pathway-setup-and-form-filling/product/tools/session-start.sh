@@ -2,6 +2,10 @@
 # SessionStart hook (P-189): tell the session which copy it is in, its one command, and where its start read is (LR-052).
 # The session's own copy comes from the hook input (in lane sessions $CLAUDE_PROJECT_DIR is the main copy).
 input=$(cat 2>/dev/null); cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
+# LAB-AUTONOMY (9 Dec): SessionStart also fires on resume, clear, compact and fork (hooks docs, SessionStart "source").
+# Only a new session (source startup, or none given) runs lead-sync, which may stash and recut; on the others the
+# copy is fetched and fast-forwarded only when clean, as for every other copy, so a compaction never moves work away.
+src=$(printf '%s' "$input" | jq -r '.source // empty' 2>/dev/null)
 ROOT=$(git -C "${cwd:-.}" rev-parse --show-toplevel 2>/dev/null) || ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 PH="$ROOT/ai-workers/problem-1-pathway-setup-and-form-filling/product"
 cd "$ROOT" || exit 0; LANE=$(bash "$PH/tools/lane.sh" whoami 2>/dev/null)
@@ -12,7 +16,7 @@ cd "$ROOT" || exit 0; LANE=$(bash "$PH/tools/lane.sh" whoami 2>/dev/null)
 # merges main in, and proves 0 behind; when it refuses, this hook warns at once and its marker makes lead-sync-gate.sh
 # retry once per prompt and refuse commits, pushes and PR creation (LS-H; prompts are no longer blocked).
 behind=""; sync=""
-case "$LANE" in lead|lead-stale)
+case "$LANE:${src:-startup}" in lead:startup|lead-stale:startup)
   sync=$(SYNC_FETCH_S=12 bash "$PH/tools/lead-sync.sh" start "$ROOT" 2>&1)
   # LS-H (d), Lead 55's ruling 8 Dec: a refusal no longer stops the session (continue:false froze the founder's first
   # typed turn); it warns, and lead-sync-gate.sh refuses commits, pushes and PR creation until a sync succeeds.

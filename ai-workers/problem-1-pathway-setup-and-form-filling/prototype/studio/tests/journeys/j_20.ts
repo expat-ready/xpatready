@@ -65,6 +65,7 @@ import { chooseFiles } from "../../api/src/platform/files/choose.ts";
 import { withFirm } from "../../api/src/platform/firm-scope.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { autoConfirm } from "../lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j20", Number(process.argv[3] ?? 4420)];
@@ -138,7 +139,7 @@ const outcome = async (f: () => Promise<unknown>): Promise<{ status: number; bod
   try { return { status: 200, body: null, value: await f() }; } catch (e) { const x = e as { getStatus?: () => number; getResponse?: () => unknown }; return { status: x.getStatus?.() ?? 0, body: x.getResponse?.() ?? String(e) }; }
 };
 const signInAs = async (firmKey: string, email: string): Promise<Page> => {
-  const p = await fresh(); p.on("dialog", (d) => void d.accept());
+  const p = await fresh(); p.on("dialog", (d) => void d.accept()); await autoConfirm(p, true);   // IR-15: the app's own confirm
   await p.goto(`${BASE}/account`);
   await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 });
   await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -170,7 +171,7 @@ try {
   ok("J-20 setup: D already has a pending invitation", dInv.status === 201 || dInv.status === 200, dInv.status);
 
   // ---------------------------------------------------------------------------------- W1: four rows, two good, two flagged
-  const owner = await fresh(); watch(owner); owner.on("dialog", (d) => void d.accept());
+  const owner = await fresh(); watch(owner); owner.on("dialog", (d) => void d.accept()); await autoConfirm(owner, true);
   await owner.goto(`${BASE}/account`);
   await owner.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 });
   await owner.getByLabel("Firm key").fill("sample-firm"); await owner.getByLabel("Work email").fill(R_EMAIL); await owner.keyboard.press("Enter");
