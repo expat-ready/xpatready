@@ -8,14 +8,16 @@
 # product/qa/reviews/<branch>.pr-body.md and the qa PR opener App opens the PR (a draft for app code); it never runs
 # gh pr create or gh pr ready itself (denied below). Database: cloud-setup.sh installs PostgreSQL and the schema, as
 # safety.yml and pr-suites do.
-# One run per area at a time (concurrency; a queued run waits, nothing is cancelled, P-371).
+# One run per area at a time (concurrency, cancel-in-progress false: a running builder is never cancelled, P-371; GitHub
+# keeps one pending run per area, and a newer start replaces a pending one, which is harmless: each run re-reads the backlog).
 # Auth: CLAUDE_CODE_OAUTH_TOKEN (the founder's `claude setup-token`; his subscription, not API dollars). GitHub: the
 # action exchanges the job's OIDC token for the Claude GitHub App's token (id-token: write), so the builder's pushes and
 # PRs start ci like any other PR (a GITHUB_TOKEN push would not), and the App cannot change workflow files (gate files
 # stay the founder's). The action runs Claude in auto mode; the allow list below is narrow on purpose (broad rules such
 # as Bash(*) are ignored by the action). Mac-only hooks exit 0 when GITHUB_ACTIONS=true and XR_BUILDER_RUNNER=1
-# (session-start, lead-sync-gate, lead-check-guard, context-line, lane-death, lane-preflight, away-guard, start-cap-guard,
-# prompt-log); the marker keeps their tests on in ci. The guards (merge, push, outside-write, shell-trap, stop-check) still run.
+# (session-start, lead-sync-gate, lead-check-guard, context-line, lane-death, lane-preflight, start-cap-guard, prompt-log).
+# away-guard stays on with AWAY_FLAG=/dev/null (always present): the runner is unattended, so every question becomes a
+# card and the run goes on with its recommendation (P-388); the marker keeps their tests on in ci. The guards (merge, push, outside-write, shell-trap, stop-check) still run.
 # Replaces, once one run has opened a builder PR (lane L2 deletes each with caller evidence, one PR per piece): lane.sh,
 # lane-preflight.sh, lane-death.sh, copy-gate.sh, the builder half of session-start.sh, the desk's browser lane-start
 # step and the Enforcer's lane reminders.
@@ -33,6 +35,7 @@ on:
 permissions: {}
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'   # only main's skills and hooks get the OAuth secret
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -60,11 +63,15 @@ jobs:
       - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         env:
           XR_BUILDER_RUNNER: "1"   # with GITHUB_ACTIONS: the Mac-only hooks exit 0 (CI's own runs of their tests keep them on)
+          AWAY_FLAG: /dev/null     # away-guard denies every question: nobody is watching this run
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: |
             /next ${{ matrix.area }}
+            You run unattended in GitHub Actions. Take one row this run, then end.
             Open no pull request yourself: push the claude/** branch with its product/qa/reviews/<branch>.pr-body.md (Title: line in its header); the qa PR opener App opens it.
+            Your comments post as claude[bot], which the reviewer gate never counts, so post no "Reviewer:" comment as the verdict of record. Stage it instead (reviewer-gate.py, path 2): when the fresh reviewer approves the exact head, commit product/qa/reviews/<branch, "/" as "-">.approve holding exactly the one line "Reviewer: Approve <full 40-hex head>" (that commit adds only this file), and push it. A round that ends on Changes deletes the file. The ready opener marks the draft ready once Claude Approvals approves the same head.
+            There is no PR subscription here (no subscribe_pr_activity); a later run, or the Lead, picks up CI results.
           claude_args: >-
             --max-turns 120
             --disallowedTools "Bash(gh pr create*),Bash(gh pr ready*),Bash(gh pr merge*)"
