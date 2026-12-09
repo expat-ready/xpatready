@@ -29,6 +29,9 @@ export const DEFAULT_ADDRESS_SUFFIX = "expatready.com";
  *  characters at most. No port, no trailing dot, no wildcard. */
 export const ADDRESS_SUFFIX_PATTERN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
+/** SES-SENDER: a bare email address, 254 characters at most (no display name: the firm's name is added per email). */
+export const SES_SENDER_PATTERN = /^(?=.{6,254}$)[A-Za-z0-9._%+-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
 const KEY_ENTRY = /^[1-9][0-9]{0,5}:[A-Za-z0-9+/]{43}=$/;
 
 type Setting = { name: string; secret: boolean; rule: z.ZodType<string>; expects: string; service: string; optional: boolean };
@@ -58,6 +61,11 @@ export const SETTINGS: readonly Setting[] = Object.freeze([
   // Trust page only. Unset: "Local copy: not hosted".
   opt("hosting", "AWS_REGION", false, z.string().regex(/^[a-z]{2}-[a-z]+-[0-9]$/), "an AWS region such as ca-central-1 (unset: this copy is not hosted; the Trust page says so)"),
   s("ses", "PLATFORM_SES_REGION", false, z.string().regex(/^[a-z]{2}-[a-z]+-[0-9]$/), "an AWS region such as ca-central-1 (SES signs with the task's role: no key)"),
+  // SES-SENDER (R1.1): the address SES sends every email from, an identity verified in SES in PLATFORM_SES_REGION (the
+  // firm's name stays the display name, ses.ts). Required in test and production: without it the SES adapter refuses every
+  // send and the outbox fails one email at a time, so the start-up stops instead (Lead 46). Not a secret. Shape only (one
+  // @, no spaces or angle brackets); whether SES verified it is SES's answer (deploy/cdk lib/service.ts sets it).
+  s("ses", "PLATFORM_SES_SENDER", false, z.string().regex(SES_SENDER_PATTERN), "an email address verified in Amazon SES in PLATFORM_SES_REGION, such as no-reply@example.com (one @, no spaces or angle brackets; not a secret)"),
   s("boldsign", "PLATFORM_BOLDSIGN_API_KEY", true, z.string().regex(/^[A-Za-z0-9+/=_-]{16,512}$/), "a BoldSign API key (16 or more characters)"),
   // FO-6v part 2 (R1.54): the secret BoldSign signs its webhook calls with (WebhookUtility's HMAC key). Optional so a server
   // whose deploy does not supply it yet still starts: with the API key but without it, BoldSign is not bound and e-signature
@@ -122,7 +130,8 @@ export type PlatformConfig = Readonly<{
   /** PF-4bp part 2: passkeyClientId and passkeyClientSecret, the Passkey client (null: passkey sign-in is off). */
   cognito: Readonly<{ userPoolId: string | null; clientId: string | null; passkeyClientId?: string | null; passkeyClientSecret?: Secret | null }>;
   stripe: Readonly<{ secretKey: Secret | null; webhookSecret: Secret | null; connectWebhookSecret?: Secret | null }>;
-  ses: Readonly<{ region: string | null }>;
+  /** SES-SENDER: sender, the SES-verified From address (null only on a local server, where SES is never chosen). */
+  ses: Readonly<{ region: string | null; sender: string | null }>;
   /** IR-8 (BR-5): the region this server runs in (AWS_REGION; null: not hosted). */
   hosting?: Readonly<{ region: string | null }>;
   boldsign: Readonly<{ apiKey: Secret | null; webhookSecret: Secret | null }>;
@@ -264,7 +273,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
     cognito: Object.freeze({ userPoolId: plain("PLATFORM_COGNITO_USER_POOL_ID"), clientId: plain("PLATFORM_COGNITO_CLIENT_ID"),
       passkeyClientId: plain("PLATFORM_COGNITO_PASSKEY_CLIENT_ID"), passkeyClientSecret: secret("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET") }),
     stripe: Object.freeze({ secretKey: secret("PLATFORM_STRIPE_SECRET_KEY"), webhookSecret: secret("PLATFORM_STRIPE_WEBHOOK_SECRET"), connectWebhookSecret: secret("PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET") }),
-    ses: Object.freeze({ region: plain("PLATFORM_SES_REGION") }),
+    ses: Object.freeze({ region: plain("PLATFORM_SES_REGION"), sender: plain("PLATFORM_SES_SENDER") }),
     hosting: Object.freeze({ region: plain("AWS_REGION") }),
     boldsign: Object.freeze({ apiKey: secret("PLATFORM_BOLDSIGN_API_KEY"), webhookSecret: secret("PLATFORM_BOLDSIGN_WEBHOOK_SECRET") }),
     zoom: Object.freeze({ clientId: plain("PLATFORM_ZOOM_CLIENT_ID"), clientSecret: secret("PLATFORM_ZOOM_CLIENT_SECRET"), webhookSecretToken: secret("PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN") }),
