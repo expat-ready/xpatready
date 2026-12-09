@@ -143,9 +143,8 @@ R1.49	3	service messages for an active case still go	confirmed	qa/reports/2026-1
 R1.50	1	An event notifies its people	confirmed	qa/reports/2026-11-24-capability-R1.50.md	bdcf1e7b	2026-11-24
 R1.50	2	read per person	confirmed	qa/reports/2026-11-24-capability-R1.50.md	bdcf1e7b	2026-11-24
 R1.50	3	a kind switched off stops for that person only	confirmed	qa/reports/2026-11-24-capability-R1.50.md	bdcf1e7b	2026-11-24
-R1.52	1	A connected mailbox sends from the staff address and files replies on the record	confirmed	qa/reports/2026-12-09-capability-R1.52.md	c084c48b88	2026-12-09
-R1.52	2	WhatsApp sends a template only with consent	not			
-R1.52	3	no SMS anywhere	confirmed	qa/reports/2026-12-09-capability-R1.52.md	c084c48b88	2026-12-09
+R1.52	1	A connected mailbox sends from the staff address and files replies on the record	confirmed	qa/reports/2026-12-09-capability-R1.52-works.md	9cbf6e8dd	2026-12-09
+R1.52	2	no SMS anywhere (WhatsApp: Release 2, P-987)	confirmed	qa/reports/2026-12-09-capability-R1.52-works.md	9cbf6e8dd	2026-12-09
 R1.53	1	A draft shows the Code's items, each present or missing (non-blocking, P-566)	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.53	2	edits make versions until sent	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.53	3	a sent retainer cannot change. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
