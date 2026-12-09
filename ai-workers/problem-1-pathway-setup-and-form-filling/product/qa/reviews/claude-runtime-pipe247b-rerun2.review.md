@@ -94,3 +94,68 @@ Diff only: `git diff 73689dd490d043b57eb45fed8a581324f45d9ba8 03725c17de97ac590f
 * **Fix:** use `NEWEST="null null"` in that case, or use `.workflow_runs[0] // empty | …` in the workflow so that `${newest:-none}` means what it says.
 
 Verdict: Approve 03725c17de97ac590fb11a820e6097bb7e937a3e
+
+## Fresh reviewer, whole head 3a503d5c2c
+This is a whole-head review by a fresh reviewer, per REVIEW.md §6: `git diff origin/main...HEAD`, with origin/main fetched on 9 Dec, at head 3a503d5c2c6cdd49ec9b8926ea2102c92eedf752. I had no earlier round on this PR. I read every file the PR changes: flaky-rerun.yml, flaky-rerun.py, flaky-jobs.txt, comment-run.yml, the ci.yml lines, check-flaky-rerun.sh and the records. I also compared comment-run.yml with `1c18d1a69f^`.
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+### Checks run (in `product/tools/`)
+| Command | Exit | Result |
+|---|---|---|
+| `bash check-flaky-rerun.sh` | 0 | 41 passed, 0 failed |
+| `bash check-comment-run.sh` | 0 | 187 passed, 0 failed |
+| `bash check-write-token.sh` | 0 | 42 passed, 0 failed |
+| `bash check-workflow-security.sh` | 0 | 24 passed, 0 failed |
+
+### Security
+* **flaky-rerun.yml.** The token at the top is `permissions: {}`. The job holds only `actions: write, contents: read`. GitHub runs main's copy, because this is a workflow_run event. The only checkout is a sparse copy of main's list and script, with `persist-credentials: false`. No PR code is checked out or run.
+* **Event fields.** Every event field reaches the step through `env:`. No `${{ }}` sits inside `run:`, and the test checks this. The ids and the head are checked against regexes before use. The branch name is used only as a quoted argument and through `jq --arg … @uri`, so it is data, never code.
+* **Job names.** Job names can be written by a fork, but they reach Python as a JSON file. `clean()` reduces them to `[A-Za-z0-9 ()._,/-]` before they are printed, so a newline or `::` can never become a workflow command. The test covers this.
+* **comment-run.yml.** Compared with the deleted copy, only comments and one reply text changed. The script logic is byte-for-byte the same. It runs on issue_comment, so main's copy runs. Nothing is checked out. The job starts only for OWNER, MEMBER or COLLABORATOR, and the step checks that again. The comment body reaches the script only through env, and only the first line is parsed, against fixed regexes or exact strings. Each value is checked a second time before use. The comment text is never echoed.
+
+### "Never twice / never off the list / never cancel a newer run"
+* **Never twice.** Both the job's `if` and rule 2 require `run_attempt == 1`. A re-run produces attempt 2, and its completion event is skipped. The test covers both the shape and the step run with attempt 2.
+* **Never off the list.** A re-run happens only when every failed, timed-out or cancelled job matches a line for that workflow, and at least one of them is a `rerun` line. I checked which jobs `rerun-failed-jobs` brings back as dependents:
+  * ci's `ci` and pr-suites' `pr-suites` are `report` lines.
+  * ci's `retry-comment` (needs shard and ci) only runs on a batch, so it is skipped on a PR. Batches are excluded from re-runs.
+
+  So no failed job off the list ever comes back. The tests cover an off-list job alone, an off-list job beside a listed one, a cancelled job, and one workflow's line not covering the other workflow.
+* **The `[`/`]` refusal (the newest commit).** The newest commit refuses `[` and `]`. With those gone, `fnmatchcase`'s only special characters are `*` and `?`, since it has no backslash escapes. The workflow name is compared with `==`, so it has no glob at all. A refused line gives exit 2 and no verdict, and under `bash -e` with `|| exit 1` nothing is re-run. The new test case covers this.
+* **Never cancel a newer run.** Before the POST, the step requires that the newest `pull_request` run of this workflow on this branch is this run id on this head. The result is safe in three cases:
+  * In ci.yml and pr-suites.yml, the cancel-in-progress groups cover exactly the `pull_request` runs. Draft and full runs share the `event=pull_request` filter.
+  * A fork with the same branch name can only make the check fail, never pass wrongly.
+  * The gap of a few seconds between the GET and the POST is the residual risk accepted in round 2.
+
+### Copilot's pagination claim on comment-run.yml (`/run full`): not a bug, the builder is right
+`gh api --paginate --jq` applies the filter to each page, so with more than 100 comments the output is one count per line. `grep -qx '[1-9][0-9]*'` matches whole lines, one line at a time. I ran it here:
+* `printf '0\n1\n0\n'` → exit 0 (passes)
+* `printf '0\n0\n'` → exit 1
+* `printf '10\n'` → exit 0
+* an empty input → exit 1
+
+So the check passes when any page holds a matching approval and fails when none does. The behaviour is correct, and the code is the same as before 3 Dec.
+
+### Do the tests prove the Done when?
+Yes, for the workflow's own decision. The workflow's real `run:` text is run with a stand-in `gh`, and the test shows:
+* a listed failure makes exactly one `rerun-failed-jobs` call, for that run;
+* attempt 2 makes none;
+* a failure off the list makes none;
+* a newer run, or another head, makes none.
+
+The decision rules are tested one by one. As the earlier rounds noted, the real list has no `rerun` line yet, so on main today the workflow never re-runs anything until the first line lands with its evidence run.
+
+### Findings
+#### 6. Nit: a person's re-run racing the workflow could make a third attempt (bug class: check-then-act on a run's attempt)
+* **Where:** `flaky-rerun.yml`, the `rerun:*` branch.
+* **How it happens:** The decision uses the event's `run_attempt` (1). Suppose a member's `/rerun failed` starts attempt 2 while this job waits in the queue. GitHub refuses the POST while attempt 2 is running, so this job fails red, which is noise. If attempt 2 has already finished red, the POST makes attempt 3.
+* **Impact:** unlikely, because the job takes seconds. Strictly, it is still "once by the workflow".
+* **Fix:** add `.run_attempt` to the newest-run query, and re-run only when it is still 1. Or read `actions/runs/$RUN_ID` just before the POST.
+
+#### 5 (round 2): Nit, still open
+The "no newest run" test feeds `""`, but the real `--jq '.workflow_runs[0] | …'` prints `null null` for an empty list. The behaviour is safe either way. The fix is `.workflow_runs[0] // empty | …`.
+
+### Questions
+None beyond the earlier rounds' questions: the Mergify requeue rule, the first `rerun` line, `/rerun failed` covering ci only, and the `workflow_run` event after a re-run made with GITHUB_TOKEN. Pipeline paths: the founder merges.
+
+Fresh reviewer: Approve 3a503d5c2c6cdd49ec9b8926ea2102c92eedf752
