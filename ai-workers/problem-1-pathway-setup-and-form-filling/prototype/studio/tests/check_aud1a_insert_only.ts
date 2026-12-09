@@ -211,8 +211,13 @@ try {
     R.status < 300 && demoBefore > 0 && n(COPY, `select count(*) from audit_event where workspace_id = '${demoWs}'`) === 0 && platBefore > 0 && platKept === platBefore, { kept: platKept, before: platBefore, body: R.body });
   const platAdded = sql(COPY, `select coalesce(string_agg(k || '=' || c, ',' order by k), '') from (select action || '/' || coalesce(detail->>'use', '') || '/' || coalesce(detail->>'firmId', '') as k, count(*) as c from audit_event where workspace_id = '${P_WS}' and not (id::text = any(string_to_array('${platIds}', ','))) group by 1) x`);
   const addedLines = platAdded.split(",").filter(Boolean).map((x) => x.split("="));
-  ok("AUD-1a DW3 pass (PF-12b): the reset adds only its own platform.bypass lines to the platform-audit lines: two for each Sample firm it touches (its settings reset and its Sample seed, each in that firm's own transaction), nothing else",
-    sampleFirms > 0 && addedLines.length === sampleFirms && addedLines.every(([k, c]) => /^platform\.bypass\/platform\.demo\.reset\/[0-9a-f-]{36}$/.test(k) && c === "2"), platAdded);
+  // CS-W4 part party (Lead 88's ruling 2 on #6158): one more, firm-less line: the reset's own transaction that deletes the
+  // demo workspace's people with no firm (party is walled, so the app role cannot see them), step demo.reset.no-firm-people.
+  const firmed = addedLines.filter(([k]) => !k.endsWith("/")), firmLess = addedLines.filter(([k]) => k.endsWith("/"));
+  const noFirmStep = sql(COPY, `select coalesce(string_agg(coalesce(detail->>'step', '-'), ','), '') from audit_event where workspace_id = '${P_WS}' and action = 'platform.bypass' and coalesce(detail->>'firmId', '') = '' and not (id::text = any(string_to_array('${platIds}', ',')))`);
+  ok("AUD-1a DW3 pass (PF-12b): the reset adds only its own platform.bypass lines to the platform-audit lines: two for each Sample firm it touches (its settings reset and its Sample seed, each in that firm's own transaction), and one firm-less line for its step that deletes the people with no firm (CS-W4 part party), nothing else",
+    sampleFirms > 0 && firmed.length === sampleFirms && firmed.every(([k, c]) => /^platform\.bypass\/platform\.demo\.reset\/[0-9a-f-]{36}$/.test(k) && c === "2")
+      && firmLess.length === 1 && firmLess[0][0] === "platform.bypass/platform.demo.reset/" && firmLess[0][1] === "1" && noFirmStep === "demo.reset.no-firm-people", { platAdded, noFirmStep });
   ok("AUD-1a DW3 pass: after the reset the new demo workspace has only the reset's own line", n(COPY, `select count(*) from audit_event where workspace_id = '${newWs}'`) === 1 && sql(COPY, `select action || ':' || actor_type from audit_event where workspace_id = '${newWs}'`) === "reset:FIRM_STAFF");
   // Review M1: a firm's platform line (the firm in detail.firmId only, as the adapter writes it until AUD-1b) under a
   // workspace row that is deleted first still cannot be deleted, even with the setting on.
