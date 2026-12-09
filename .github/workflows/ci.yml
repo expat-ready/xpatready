@@ -394,6 +394,7 @@ jobs:
           bash "$P/tools/check-npm-audit-report.sh"   # L-PIPE9 P7: npm audit --block fails a new finding, fails closed
           bash "$P/tools/check-quality-gates.sh"   # L-PIPE9 P7: job gates is blocking, eslint-report.py, the route-sweep baseline
           bash "$P/tools/check-risk-suites.sh"   # L-PIPE9 P10: run-suites.sh --changed adds each risk class's suites (risk-suites.tsv)
+          bash "$P/tools/check-main-smoke.sh"   # PIPE-MAIN-SMOKE: a red pr-suites push run on main is an ACT line (Enforcer C09 red)
           node "$P/tools/ci-and-lists.mjs"
           node "$P/tools/ci-and-lists.mjs" --self-test
           node "$P/tools/suite-exit.mjs" --self-test   # B160: a suite whose last step is a bare summary() can never fail

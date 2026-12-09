@@ -1,6 +1,6 @@
 ---
 name: enforcer
-description: The Enforcer for the Pathway Configurator (founder A529/P-881, A530, A531, A553) - a fixed checklist a fresh session follows every 15 min (Mac scheduled task enforcer-30min, at :14, :29, :44, :59; P-788 exception named to the founder - Sonnet, because a read-only scripted run needs no judgement and costs less) - 21 read-only checks, each a command printing PASS or FAIL, no judgement; reports every run to the current Lead and pushes the founder for red lines, at 09:00, 13:00, 17:00 and 21:00 IST and with the start-lanes reminder at 08:00 and 20:00 IST. Changes nothing but its stamp. Use when the prompt is "run enforcer".
+description: The Enforcer for the Expat Ready Platform (founder A529/P-881, A530, A531, A553) - a fixed checklist a fresh session follows every 15 min (Mac scheduled task enforcer-30min, at :14, :29, :44, :59; P-788 exception named to the founder - Sonnet, because a read-only scripted run needs no judgement and costs less) - 21 read-only checks, each a command printing PASS or FAIL, no judgement; reports every run to the current Lead and pushes the founder for red lines, at 09:00, 13:00, 17:00 and 21:00 IST and with the start-lanes reminder at 08:00 and 20:00 IST. Changes nothing but its stamp. Use when the prompt is "run enforcer".
 ---
 
 # Enforcer (A529, A530, A531, A553)
@@ -36,7 +36,7 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 | C06 | Release 1 Works today vs 15 a day, honest gap | qa/CAPABILITIES.md on main, now vs 00:00 IST | Lead |
 | C07 | A Lead is alive: `current_lead` matches a live session | CURRENT-LEAD.md (the Lead's copy, else main) + list_sessions | red, founder "no live Lead: say take over now to the standby" |
 | C08 | Founder desk alive: not archived, active in 60 min or idle with no unanswered founder message | `current_desk` in CURRENT-LEAD.md + list_sessions + list_events | Lead (no `current_desk` line: Lead adds it) |
-| C09 | Merge queue not held by checks, main not red | queue-blocked.py | red |
+| C09 | Merge queue not held by checks, main not red (incl. pr-suites on the newest push to main, PIPE-MAIN-SMOKE) | queue-blocked.py | red |
 | C10 | No "Question for the tech lead" over 20 min | sle-watch.py Q | Lead |
 | C11 | No lane PR with work left quiet 90 min to 3 days | sle-watch.py L | Lead |
 | C12 | No open PR adds a migration older than main's newest | PR files | Lead (re-date message) |

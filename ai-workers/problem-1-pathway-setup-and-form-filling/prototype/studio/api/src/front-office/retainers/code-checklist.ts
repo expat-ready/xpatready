@@ -57,7 +57,8 @@ export function draftChecklist(letters: readonly string[], template: { id: strin
     templateVersion: template.version, templateCurrentVersion: template.currentVersion, templateChanged: template.currentVersion !== null && template.currentVersion !== template.version,
     line: `Code s. ${CODE_SOURCE.section}: ${has.size} of ${CODE_ITEMS.length} items marked in this agreement's template.`,
     link: `/api/front-office/retainer-templates/${template.id}/checklist`,
-    items: CODE_ITEMS.map((i) => ({ letter: i.letter, section: i.section, present: has.has(i.letter) })),
+    // IR-10: each item with the Code's own words, so the page lists all 26 lines with a tick, not only letters.
+    items: CODE_ITEMS.map((i) => ({ letter: i.letter, section: i.section, text: i.text, present: has.has(i.letter) })),
     source: { section: `s. ${CODE_SOURCE.section}`, url: CODE_SOURCE.url, currentTo: CODE_SOURCE.currentTo },
     blocksSend: false, legalReading: LEGAL_READING,
   };
