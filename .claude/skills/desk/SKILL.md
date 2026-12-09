@@ -33,7 +33,7 @@ One sessions-API call (`GET /v1/code/sessions`, header `anthropic-version: 2023-
 - Works-equivalent flat for 1 hour → stall: find the stage where rows are piling up.
 
 ## One live view of sessions (replaces the scraped "app view", founder 2 Dec 13:0x)
-Never scrape the sidebar or click "Show more". On each light check, fetch every session from the sessions API, following `next_cursor` until there are no more pages, and write it to `~/Library/Application Support/Claude/side-session-notes/sessions-live.json` with `fetched_at` in IST. The Lead, the Enforcer and lead-watch read that file. If it is over 20 minutes old, that is the desk's own red, never a lane problem.
+Never scrape the sidebar or click "Show more". On each light check, fetch every session from the sessions API, following `next_cursor` until there are no more pages, and write it to `sessions-live.json` in the desk's own notes folder (`~/Library/Application Support/Claude/side-session-notes/<its folder>/`; the sandbox writes only there) with `fetched_at` in IST. The Enforcer reads the newest such file in any notes folder. If it is over 20 minutes old, that is the desk's own red, never a lane problem.
 
 ## Every hour at :07
 Scoreboard: founder items with age; Works and Works-equivalent against the ladder hour; merges with links; building vs target; what you fixed; what needs him. Append to `founder-desk-inbox.md`.
