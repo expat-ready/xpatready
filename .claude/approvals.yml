@@ -6,17 +6,23 @@
 # rule). The Lead's after-merge read stays (P-823). When a second person joins, they take the human seat: then
 # raise `seats`.
 #   * Paid Claude Code Review is on request only (founder, 3 Dec 2026). It cost about US$5 a change and US$185 in one
-#     day, so no rule here names claude/code_review (a policy naming it "can start a billed Code Review when a pull
-#     request opens and at each push", gap research finding 2). The repository setting becomes Manual; anyone with
-#     write access posts `@claude review` on a named pull request.
+#     day, so the catch-all names no claude/code_review (a policy naming it "can start a billed Code Review when a pull
+#     request opens and at each push", gap research finding 2). The repository setting is Manual; anyone with write
+#     access posts `@claude review` on a named pull request. P-985 (founder, 9 Dec 2026): the gate rules below read it
+#     in one override, so a pull request that touches a gate file asks for a billed review at each push.
 #   * What checks every change: ci and pr-suites, the lane's own review (Claude Code's built-in review on the plan)
 #     and Copilot code review as an independent reader (comments only). Money, permissions, database and no-sign-in
 #     door changes have no rule of their own any more: they fall to the catch-all, where Claude approves.
-#   * The gate itself is never approved by Claude (founder, 3 Dec 2026): the rules for .github/**, .mergify.yml,
-#     .githooks/**, CLAUDE.md, AGENTS.md, REVIEW.md, **/.claude/** and the guard scripts are `claude: blocks` with NO override (and no
-#     `seats` beside it: no number of approvals lifts a block, and Approvals refuses the key there), so the check
-#     "Claude Approvals" never passes on such a PR, it joins no queue, and the founder merges it by hand (the
-#     ruleset on main asks for a pull request and a green ci).
+#   * The gate (P-985, founder 9 Dec 2026, "Agents merge everything on green + review"; replaces "never approved by
+#     Claude", 3 Dec 2026): the rules for .github/**, .mergify.yml, .githooks/**, CLAUDE.md, AGENTS.md, REVIEW.md and
+#     the guard scripts are `claude: blocks`, and one override opens them: `claude/code_review = pass` gives
+#     `claude: approves, seats: 0`. A failed review, an error, a review cut short or no review keeps the block (the
+#     strict verdict is the rule's own, so no result falls back to it); no number of approvals lifts it. Once the
+#     review passes, the check "Claude Approvals" passes and the PR queues like any other.
+#     **/.claude/** is not opened yet: it still blocks with NO override, and the founder merges such a PR by hand (the
+#     ruleset on main asks for a pull request and a green ci); opening it is the founder's own edit (the P-985 PR).
+#     Files Claude Approvals protects (this policy file, .claude/classifiers/**, the root REVIEW.md, .gitattributes,
+#     .gitmodules, symlinks, submodules) always take a person as well, whatever a rule says.
 #   * The merge gate: .mergify.yml queues a PR on `check-success = Claude Approvals` together with a green `ci`,
 #     `pr-suites` and `pr-rules`, for a head in this repository only; no label queues a PR (the emergency route is
 #     the founder merging by hand). Approvals takes the strictest verdict of the rules that apply ("blocks outranks
@@ -30,11 +36,12 @@
 #     Claude re-approves once the check passes again. A push that leaves the diff's text identical (most merges of
 #     main) keeps approvals with no reuse ("Earlier approvals after a new push"). A7 in the check refuses reuse
 #     anywhere until the tech lead writes otherwise.
-#   * The guard scripts are gate files too (founder, 3 Dec 2026; Copilot's review of this change): with no paid review
-#     left, a pull request could otherwise loosen the script that decides which checks run, or this policy's own
-#     check, on Claude's approval alone. They are few and change rarely; the founder merges them by hand.
-#   * To bring automatic review back for a path, add a rule of the shape below (and change A4 in
-#     check-approvals-policy.sh in the same PR: it refuses any rule that names claude/code_review).
+#   * The guard scripts are gate files too (founder, 3 Dec 2026; Copilot's review of this change): without a review,
+#     a pull request could otherwise loosen the script that decides which checks run, or this policy's own check, on
+#     Claude's approval alone. Since P-985 they merge once Claude Code Review passes, like the rest of the gate.
+#   * To bring automatic review back for another path, add a rule of the shape below (and change A4 in
+#     check-approvals-policy.sh in the same PR: it refuses claude/code_review anywhere but in a gate rule's one
+#     `= pass` override).
 #     EXAMPLE ONLY, commented out on purpose; it is not part of the policy:
 #       - purpose: "Client money: Claude approves only after Code Review passes."
 #         paths: ["**/client-money/**"]
@@ -48,7 +55,7 @@ rules:
     paths: ["**"]
     verdict: { claude: approves, seats: 0 }
 
-  - purpose: "The gate itself and the agents' own rules: a person merges these; Claude never approves them."
+  - purpose: "The gate itself and the agents' own rules: blocked until Claude Code Review passes; then Claude approves (P-985)."
     paths:
       - ".github/**"
       - ".mergify.yml"
@@ -57,13 +64,15 @@ rules:
       - "AGENTS.md"
       - "REVIEW.md"
     verdict: { claude: blocks }
+    override:
+      - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
 
   - purpose: "The gate itself and the agents' own rules, the agent settings and this file included, at any depth: a person merges these; Claude never approves them."
     paths: ["**/.claude/**"]
     nested: inherit
     verdict: { claude: blocks }
 
-  - purpose: "The guard scripts the checks and hooks rely on (the guards, this policy's own check, migration slots, queue routing, the scripts that decide which checks and suites run, the PR opener): a person merges these; Claude never approves them."
+  - purpose: "The guard scripts the checks and hooks rely on (the guards, this policy's own check, migration slots, queue routing, the scripts that decide which checks and suites run, the PR opener): blocked until Claude Code Review passes; then Claude approves (P-985)."
     paths:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/*guard*"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-approvals-policy.sh"
@@ -95,3 +104,5 @@ rules:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/gate-b.mjs"
       - "ai-workers/tools/prompt-log.sh"
     verdict: { claude: blocks }
+    override:
+      - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
