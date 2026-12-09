@@ -134,30 +134,37 @@ def run(txt):
 base = run(real)
 bad = run(re.sub(r"(\n\s*# LAB-AUT-0 \(founder)", r'\1 "', real, count=1))
 inl = run(real.replace('paths: ["**/.claude/**"]', 'paths: ["**/.claude/**", "x/y.sh"]'))
-ok = len(base) > 20 and sorted(bad) == sorted(base) and "x/y.sh" in inl
+odd = run(real.replace('      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-opener.sh"', "      - 'ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-opener.sh'", 1))
+ok = len(base) > 20 and sorted(bad) == sorted(base) and "x/y.sh" in inl and odd == []
 print(1 if ok else 0, len(base), len(bad))
 PY
 )
-ok "a stray quote in a comment drops no blocked path; the inline form is read" "$( [ "${pq%% *}" = 1 ] && echo 1)" "$pq"
+ok "a stray quote in a comment drops no blocked path; the inline form is read; an unreadable list line fails closed" "$( [ "${pq%% *}" = 1 ] && echo 1)" "$pq"
 
 # Caller evidence (review of dd2b6a20, finding 1): every product/tools file that a workflow, .mergify.yml or a settings
-# hook names (comments dropped) is blocked by approvals.yml, unless it is a test (check-*, test-*) or a reporter.
+# hook or .githooks names (comments dropped), and every callee of those or of a blocked script, is blocked by
+# approvals.yml, unless it is a test (check-*, test-*) or a watcher.
 ce=$(python3 -I - "$TOOLS" <<'PY'
 import glob, os, re, sys, fnmatch
 T = sys.argv[1]; R = os.path.normpath(T + "/../../../..")
 P = "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/"
 tools = {f for f in os.listdir(T) if os.path.isfile(os.path.join(T, f))}
 def text(f): return "\n".join(re.sub(r"(^|\s)#.*", "", l) for l in open(f, encoding="utf-8", errors="ignore"))
-cfg = glob.glob(R + "/.github/workflows/*.yml") + [R + "/.mergify.yml", R + "/.claude/settings.json"]
+cfg = glob.glob(R + "/.github/workflows/*.yml") + [R + "/.mergify.yml", R + "/.claude/settings.json"] + glob.glob(R + "/.githooks/*")
 named = {t for f in cfg if os.path.exists(f) for t in tools if re.search(r"(?<![\w.-])" + re.escape(t) + r"(?![\w-])", text(f))}
 y = open(R + "/.claude/approvals.yml").read(); gl = []
 for r in re.split(r"\n  - purpose:", y)[1:]:
     if re.search(r"verdict:\s*\{\s*claude:\s*blocks\s*\}", r): gl += re.findall(r'^\s*-\s*"([^"\n]+)"', r, re.M) + re.findall(r'"([^"\n]+)"', (re.search(r"paths:\s*\[([^\]\n]*)\]", r) or re.match("", "")).group(1) if re.search(r"paths:\s*\[", r) else "")
-skip = lambda f: re.match(r"(check|test)-", f) or re.search(r"report\.py$|watch", f)
-print(" ".join(sorted(f for f in named if not skip(f) and not any(fnmatch.fnmatchcase(P + f, g) for g in gl))))
+skip = lambda f: re.match(r"(check|test)-", f) or "watch" in f
+blocked = {t for t in tools if any(fnmatch.fnmatchcase(P + t, g) for g in gl)}
+front, done = named | blocked, set()
+while front - done:  # follow callees to the end: what a named or blocked script names decides too
+    s = (front - done).pop(); done.add(s)
+    if s in tools and not skip(s): front |= {t for t in tools if re.search(r"(?<![\w.-])" + re.escape(t) + r"(?![\w-])", text(os.path.join(T, s)))}
+print(" ".join(sorted(f for f in front if f in tools and not skip(f) and f not in blocked)))
 PY
 )
-ok "every tools file the pipeline or a hook names is blocked by approvals.yml (tests and reporters excepted)" "$( [ -z "$ce" ] && echo 1)" "unblocked: $ce"
+ok "every tools file the pipeline or a hook names is blocked by approvals.yml (callees followed; tests and watchers excepted)" "$( [ -z "$ce" ] && echo 1)" "unblocked: $ce"
 
 MIG="$P/prototype/studio/api/prisma/migrations/20261205_x/migration.sql"
 MONEY="$P/prototype/studio/api/src/features/fees/fee-table.ts"

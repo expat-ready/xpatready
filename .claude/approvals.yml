@@ -112,7 +112,7 @@ rules:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/reviewer-gate.py"
       # LAB-AUT-0 review (9 Dec): by caller evidence, what .github/workflows, .mergify.yml, the settings hooks or the
       # scripts above read or run to decide (suite choice, quarantine, ci memory, Lead-read paths, routing, lane caps).
-      # Tests (check-*.sh, test-*.sh) and reporters stay on the reviewed path.
+      # Tests (check-*.sh, test-*.sh) and watchers stay on the reviewed path.
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/after-read-owed.sh"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/app-view-check.sh"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/brief-check.sh"
@@ -158,4 +158,24 @@ rules:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/typecheck-known.txt"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/utc-day-check.py"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/waves.py"
+      # LAB-AUT-0 second review: callees of the scripts above followed to the end, .githooks included, and the
+      # report scripts ci runs to fail a job (npm-audit-report.py --block, eslint-report.py).
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/app-token.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/app-view-json.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/app-view-save.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/app-view.js"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/eslint-report.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/flaky-rerun.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/gh-fallback.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/hang-report.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-gap.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-stamp.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/module-cards.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/npm-audit-report.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/review-rounds.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/runs-waiting.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/source-check.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/stays-public.txt"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/sync-requirements.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/trace-requirements.py"
     verdict: { claude: blocks }
