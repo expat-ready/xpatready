@@ -22,3 +22,6 @@ Fresh reviewer, diff-only (P-277: round 2 onward reviews only the diff) at code 
 **Verdict: Approve**
 
 Reviewer: Approve ed069bf5e8b7c0494972815b88cfbe64c454599b
+
+Round 5 (fresh Opus reviewer, diff-only, 9 Dec): the merge of origin/main into e6d8939 (GitHub showed a conflict, P-270), c5f5f78a6da5127545ce63b4a51482f8c5959fa6. The only conflict was in `web/src/runtime/forms.tsx`: both imports are kept, and main's FormView line sits beside IR-10's `lockBlocked && !whyInDrawer`. Every other merged file is identical to main. `lock-why-<id>` is at most once per copy, and aria-describedby still points at an id that exists. eslint exits 0. Suites run on this head, exit 0: typecheck (no new errors), check_ir10_form_status, check_b170d1_view_form_browser 64/64, check_bk19_validate_browser, check_fo5b_retainer_checklist, check_fo5s2_templates_browser, check_fo5s_retainer_screens_browser, check_qa391_kept_forms_browser, check_runtime_r1c 142/142. 0 Important, 0 Nit, 0 Pre-existing.
+Reviewer: Approve c5f5f78a6da5127545ce63b4a51482f8c5959fa6
