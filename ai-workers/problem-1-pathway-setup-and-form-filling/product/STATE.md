@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_19b151dd-1a6d-4eec-9b55-5467b9b8c2ae Lead 85 · 9 Dec 16:30 IST (takes over from Lead 84 local_52c22c8b at its "take over now", P-446/P-286/P-565: Lead 84 at ~60% context; hand-over note lead84-handover.md in folder local_44daa5a9)
+current_lead: local_5eaf40a6-6b5e-4287-b617-af0425f64b2d Lead 86 · 9 Dec 17:22 IST (takes over from Lead 85 local_19b151dd at its "take over now", P-446/P-286/P-565: Lead 85 at 70% context; hand-over note lead85-handover.md in folder local_44daa5a9)
 
-updated: 2026-12-09 17:18 IST (Lead 85: founder asks A611-A612, P-984, P-985; rows A602-A605 moved)
+updated: 2026-12-09 17:22 IST (Lead 85 → Lead 86 hand-over)
 
 
 ## Earlier hand-overs
@@ -27,7 +27,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ **Lead 85 (local_19b151dd), since ~16:30 IST 9 Dec** (from Lead 84 at ~60%; hand-over lead84-handover.md, folder local_44daa5a9; founder chat Desk 19 local_3f15df82; no standby left: start two at the founder's next typed turn). 🔴 GitHub Actions billing lock still on (last real runs 08:17Z failed; untested since). Founder card: https://github.com/enterprises/expat-ready/billing/payment_information. **A610 lab plan unchanged** (Lead 84's line, word for word in history/STATE-2026-12-09-1630-lead84-moved-lines.md): merge order after the card #6113, #6127, #6126 → #6140 (+ one claude-builder.yml dispatch) → #6016 → #5951 → #6136 → step A → step B. **New since 13:00:** staged .approve not on head on #6016 (0e4513f2 vs e716d9d4) and #5845 (2419d608 vs e8d7365f) → fresh reviewers owed at the next typed turn; #5951 approve commit 925b7a9750 (parent 8034b31f) is ready but its reviewer's push was refused by its safety check → founder runs `git push origin 925b7a97502763e81f9dab376bca5b5093f8b974:refs/heads/claude/pipeline-nightly-fix`. #6141 qa questions answered (issuecomment-7545096907); closing #6011 was refused by the classifier → founder closes. C07 red is FALSE until #6104 merges (CURRENT-LEAD.md on main stale). Desk 19 waits on the founder's AskUserQuestion since ~12:45. Owed starts at the next typed turn: #6042 fresh reviewer, #6062 re-date lane, step A reviewer, #6016 and #5845 fresh reviewers, two standby Leads. Cheap app view: tiny status query in the browser, then bump idle minutes in the last saved file when the status set is unchanged (lead84-notes.md).
+▶️ **Lead 86 (local_5eaf40a6), since ~17:22 IST 9 Dec** (from Lead 85 at 70%; hand-over lead85-handover.md + lead85-notes.md, folder local_44daa5a9; founder desk = Desk 20 local_f0963666; standby: Lead 87 local_fa76c414 only, start one more at the founder's next typed turn). Billing UNLOCKED 17:00 IST; #6113 #6127 #6126 #6140 merged. Open: P-985 rules PR #6144 (founder Ready+merge; .approve and Ready refused for Lead by auto mode), #6104 records, claude-builder first scheduled run 17:41 IST, 4 blocked cloud lanes to answer in claude.ai.
 🗂 Lead 84's ▶️ line: word for word in `history/STATE-2026-12-09-1630-lead84-moved-lines.md`.
 🗂 Lead 83's and Lead 78's ▶️ lines: word for word in `history/STATE-2026-12-09-1300-lead83-moved-lines.md`.
 🗂 Lead 77's, 76's and 75's ▶️ lines: word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`.
