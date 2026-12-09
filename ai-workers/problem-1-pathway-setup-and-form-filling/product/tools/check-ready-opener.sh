@@ -91,7 +91,7 @@ comments "$(cm "Reviewer: Approve $H" COLLABORATOR)"; run
 ok "an Approve by a COLLABORATOR counts" "$(ready && echo 1)" "$out"
 
 comments "$(cm "Reviewer: Approve $H")"
-for f in .github/workflows/x.yml .githooks/pre-push .claude/settings.json "$P/.claude/skills/a/SKILL.md" "$P/product/tools/x.sh" \
+for f in .github/workflows/x.yml .githooks/pre-push .claude/settings.json "$P/.claude/skills/a/SKILL.md" "$P/product/tools/x-guard.sh" "$P/product/tools/stop-check.sh" \
          .mergify.yml CODEOWNERS docs/CODEOWNERS CLAUDE.md "$P/AGENTS.md" REVIEW.md "$P/prototype/studio/.vscode/settings.json" \
          "$P/prototype/studio/tools/gate-b.mjs"; do
   pr; files "$APP" "$f"; run
@@ -99,6 +99,10 @@ for f in .github/workflows/x.yml .githooks/pre-push .claude/settings.json "$P/.c
 done
 jq -n --arg a "$APP" '[{filename: $a, previous_filename: ".github/workflows/old.yml"}]' > "$FX/files.json"; pr; fixn; run
 ok "a rename out of a gate file counts as a gate file" "$(none && said 'gate files need the founder' && echo 1)" "$out"
+# LAB-AUT-0: a product/tools/ helper that approvals.yml does not block is not a gate file (it takes the reviewed path)
+pr; files "$APP" "$P/product/tools/flow-report.py"; comments "$(cm "Reviewer: Approve $H")" "$(cm "Lead read the diff: $H")"; run
+ok "a tools helper approvals.yml does not block -> marked ready with the Lead's read, no founder (LAB-AUT-0)" "$(ready && echo 1)" "$out"
+comments "$(cm "Reviewer: Approve $H")"
 
 # Every path .claude/approvals.yml blocks is a gate file here too (the list cannot drift silently).
 if python3 -c 'import yaml' 2>/dev/null; then

@@ -94,4 +94,20 @@ rules:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-opener.sh"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/gate-b.mjs"
       - "ai-workers/tools/prompt-log.sh"
+      # LAB-AUT-0 (founder 9 Dec, "Yes, shrink it": founder merges only the files that control the AI or the merge
+      # pipeline): the scripts .claude/settings.json hooks run, and what they call to decide, were not listed yet.
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/stop-check.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/stop-turn-filter.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/question-gate.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/founder-link-check.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/session-start.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync-gate.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/copy-gate.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane-preflight.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane-death.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/context-line.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/edit-lint.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/reviewer-gate.py"
     verdict: { claude: blocks }
