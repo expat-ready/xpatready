@@ -352,6 +352,13 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   const forms = o.locator("section", { has: o.getByRole("heading", { name: "Prepare application", exact: true }) });
   const imm = forms.getByRole("listitem").filter({ has: o.getByRole("heading", { name: /IMM 5257 for Sample Applicant C/ }) });
   step("forms (QA-301): IMM 5257 for the principal says what a copy made now writes, \"Declared or confirmed answers\", and what blocks filing", await shows(imm.getByText(/Declared or confirmed answers for \d+ of \d+ form fields/)) && await shows(forms.getByText("The forms to file, filled from declared and confirmed answers.")) && await shows(imm.getByText(/facts? to answer or confirm before filing|Facts confirmed/)));
+  // IR-10 (audit fix 10): one status per form, the evidence in a drawer that opens.
+  const rows = forms.locator("[data-row-form]"), nRows = await rows.count();
+  const statuses = await rows.evaluateAll((els) => els.map((e) => e.querySelectorAll("[data-form-status]").length));
+  await imm.locator("[data-form-evidence] > summary").click();
+  step(`IR-10 pass: each of the ${nRows} forms under Prepare application shows one status, and its Evidence drawer opens with the facts' evidence`,
+    nRows > 0 && statuses.every((n) => n === 1) && await shows(imm.locator("[data-form-evidence]").getByText(/fact.* still to answer or confirm|Every required fact/)), statuses);
+  await imm.locator("[data-form-evidence] > summary").click();
   await imm.getByRole("button", { name: "Generate a copy" }).click();
   step("forms RT-13 pass: the copy is generated in the background, then shown as generated, read back and checked", await shows(imm.getByText("Generated", { exact: true })) && await shows(imm.getByText(/form fields written.* · read back and checked/)));
   await state(o, "forms-generated", [1440, 1024]);
