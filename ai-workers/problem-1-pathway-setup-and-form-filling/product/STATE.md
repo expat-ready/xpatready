@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_5dde1e95-cb9a-4b6c-94fd-f15b368a245a Lead 90 · 9 Dec 23:46 IST (takes over from Lead 89 local_86406f85 at its "take over now", P-446/P-286/P-565: Lead 89 at ~65% context; hand-over note lead89-handover.md in folder local_44daa5a9)
+current_lead: local_46842114-20ad-4491-8bcc-5b1ec8d1d883 Lead 91 · 10 Dec 01:14 IST (takes over from Lead 90 local_5dde1e95 at its "take over now", P-446/P-286/P-565: Lead 90 at ~63% context; hand-over note lead90-handover.md in folder local_44daa5a9)
 
-updated: 2026-12-09 23:46 IST (Lead 89 → Lead 90 hand-over)
+updated: 2026-12-10 01:14 IST (Lead 90 → Lead 91 hand-over)
 
 
 ## Earlier hand-overs
@@ -28,16 +28,8 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ **Lead 89 (local_86406f85), 22:50-23:5x IST 9 Dec, handing to Lead 90 (local_5dde1e95)** (hand-over lead89-handover.md + lead89-notes.md, folder local_44daa5a9; desk = Desk 22 local_ccd638f4). Works 106/110; #6181 (R1.52 Works) and #6182 (A613 plan) queued; #6158 in the merge queue (then R1.3 re-walk); #5845 requeued once after a PF-121 W5 batch fail. Builders had no ready row: Next table lacks a Done when column (B174, PL-16b shaped into a new ready table) and the brief tool refused PL-/B- ids (fix #6184, fresh reviewer Approve; Lead's label refused "[Undermining Oversight]": founder's 08:00 step). Standby after Lead 90: Lead 91 local_46842114.
-🗂 Lead 88's ▶️ line: word for word in `history/STATE-2026-12-09-2350-lead89-moved-lines.md`.
-🗂 Lead 87's ▶️ line: word for word in `history/STATE-2026-12-09-2250-lead87-moved-lines.md`.
-🗂 Lead 86's ▶️ line: word for word in `history/STATE-2026-12-09-1959-lead86-moved-lines.md`.
-🗂 Lead 84's ▶️ line: word for word in `history/STATE-2026-12-09-1630-lead84-moved-lines.md`.
-🗂 Lead 83's and Lead 78's ▶️ lines: word for word in `history/STATE-2026-12-09-1300-lead83-moved-lines.md`.
-🗂 Lead 77's, 76's and 75's ▶️ lines: word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`.
-🗂 Lead 73's, Lead 74's, 73's, 72's and 68's ▶️ lines: word for word in `history/STATE-2026-12-08-2245-lead73-moved-lines.md`.
-🗂 Lead 65's ▶️ line: word for word in `history/STATE-2026-12-08-1650-lead69-moved-lines.md`.
-🗂 The older 🗂 pointer lines (Leads 42-63, the 6-7 Dec night order, Lead 41-23 pointers): word for word in `history/STATE-2026-12-08-1650-lead69-moved-lines.md`.
+▶️ **Lead 90 (local_5dde1e95), 23:47 9 Dec-01:14 IST 10 Dec, handing to Lead 91 (local_46842114)** (hand-over lead90-handover.md + lead90-notes.md, folder local_44daa5a9; desk = Desk 22 local_ccd638f4). Works 107/110; #6158 merged, R1.3 qa lane re-walking (→ 108); #5845 requeued, in Mergify; #6041 CI red, its lane fixing (Lead re-run refused); #6184 founder's label at 08:00; ready rows QA-1060, R1.52-F3b, N-LIFT, ADOBE-2a on main (#6189; QA-1060 held for the founder's 08:00 turn). C13 can never clear: after-read-owed.sh ignores reads by the PR author, and Lead and builders share one GitHub user (fix: the founder's merge). No standby after Lead 91: start two at the founder's next typed turn.
+🗂 Lead 89's ▶️ line and the older 🗂 pointer lines (Leads 88-65 and earlier): word for word in `history/STATE-2026-12-10-0120-lead91-moved-lines.md`.
 🔴 **Lane PRs (Lead 26, 12:5x IST 5 Dec): lanes never open a PR themselves; they push the branch with qa/reviews/<branch>.pr-body.md and the qa PR opener App opens it. ready-opener can mark only App-authored drafts ready (GraphQL refuses user-authored ones); user-authored drafts need the founder's Ready click. Every brief carries this line.**
 🎯🔴 **A517 (founder, 30 Nov 17:18, supersedes A440's order): EVERY founder report STARTS with the product line: `Release 1 Works N/110 (target 78 by 1 Dec 20:00 IST; gap G; +X today)` counted from qa/CAPABILITIES.md on origin/main, then the recovery or pipeline lines; the lab line comes after, never first.** 📊 The A440/A427 lab line is retired (P-928, founder 6 Dec): reports carry the product line and the stretch line `today N of 15 by midnight (P-929)`. Anything that needs the founder is a separate line starting 🔴.
 **P-788 (founder, 12:0x IST 22 Nov): everything on Opus 5.5 medium; any other model or higher effort only when needed, named to him with reason and place when used, never silently. After every cloud start read the model label in claude.ai/code and fix it; each check lists sessions not on Opus 5.5 medium.**
@@ -51,4 +43,4 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 
 ## Leads, in order
 New account 8 Dec ~21:45 IST (A605): Lead 73 (local_9bb23359, 21:53-22:13 8 Dec), Lead 74 (local_407f5b08, 22:13-22:27 8 Dec), Lead 75 (local_610a3e7a, 22:27-22:54 8 Dec), Lead 76 (local_477d8ed4, 22:54-23:3x 8 Dec), Lead 77 (local_4a3acdba, from 23:3x 8 Dec).
-Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`; Lead 77 (local_4a3acdba, 23:28 8 Dec-04:15 9 Dec), Lead 78 (local_f394bfa8, 04:15-04:49 9 Dec), Lead 79 (local_23b16c3a, 04:49-05:42 9 Dec), Lead 80 (local_a0426da0, 05:42-06:2x 9 Dec), Lead 81 (local_a6ca8ae7, 06:2x-06:50 9 Dec), Lead 82 (local_e7eed545, 06:50-11:14 9 Dec), Lead 83 (local_3d98891a, 11:14-12:59 9 Dec), Lead 84 (local_52c22c8b, from 12:59 9 Dec); Lead 88 (local_1c798014, 21:33-22:50 9 Dec), Lead 89 (local_86406f85, 22:50-23:5x 9 Dec), Lead 90 (local_5dde1e95, from 23:5x 9 Dec).
+Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`; Lead 77 (local_4a3acdba, 23:28 8 Dec-04:15 9 Dec), Lead 78 (local_f394bfa8, 04:15-04:49 9 Dec), Lead 79 (local_23b16c3a, 04:49-05:42 9 Dec), Lead 80 (local_a0426da0, 05:42-06:2x 9 Dec), Lead 81 (local_a6ca8ae7, 06:2x-06:50 9 Dec), Lead 82 (local_e7eed545, 06:50-11:14 9 Dec), Lead 83 (local_3d98891a, 11:14-12:59 9 Dec), Lead 84 (local_52c22c8b, from 12:59 9 Dec); Lead 88 (local_1c798014, 21:33-22:50 9 Dec), Lead 89 (local_86406f85, 22:50-23:5x 9 Dec), Lead 90 (local_5dde1e95, 23:47 9 Dec-01:14 10 Dec), Lead 91 (local_46842114, from 01:14 10 Dec).
