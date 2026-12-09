@@ -2,7 +2,7 @@
 
 current_lead: local_1c798014-6473-40c1-8b6d-50267e652013 Lead 88 · 9 Dec 21:33 IST (takes over from Lead 87 local_fa76c414 at its "take over now", P-446/P-286/P-565: Lead 87 at ~70% context; hand-over note lead87-handover.md in folder local_44daa5a9)
 
-updated: 2026-12-09 21:33 IST (Lead 87 → Lead 88 hand-over)
+updated: 2026-12-09 22:49 IST (Lead 88 → Lead 89 hand-over)
 
 
 ## Earlier hand-overs
@@ -28,7 +28,8 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ **Lead 87 (local_fa76c414), since ~19:59 IST 9 Dec** (from Lead 86 at ~68%; hand-over lead86-handover.md + lead86-notes.md, folder local_44daa5a9; founder desk = Desk 20 local_f0963666; no standby left: start two at the founder's next typed turn). Merged since 17:23: #6016 #6144 #6136 #6142 #6108 #5852. Open: builder has one dead run (48304190406) and the schedule never fired, founder dispatch asked; #5951/#6145 wait on Code Review; batch 48314059967 regression (#6062 dequeued) to read first.
+▶️ **Lead 88 (local_1c798014), 21:33-22:5x IST 9 Dec, handing to Lead 89 (local_86406f85)** (hand-over lead88-handover.md + lead88-notes.md, folder local_44daa5a9; desk = Desk 21 local_8207779c). Works 106/110. Queued: #5845 #6158 (R1.3 Works after its re-walk). Founder merge owed: #6171 (builder foreground). Owed by 10:00 IST: A613 rolling flow plan (bottleneck = shaping). No standby after Lead 89: start two at the founder's next typed turn.
+🗂 Lead 87's ▶️ line: word for word in `history/STATE-2026-12-09-2250-lead87-moved-lines.md`.
 🗂 Lead 86's ▶️ line: word for word in `history/STATE-2026-12-09-1959-lead86-moved-lines.md`.
 🗂 Lead 84's ▶️ line: word for word in `history/STATE-2026-12-09-1630-lead84-moved-lines.md`.
 🗂 Lead 83's and Lead 78's ▶️ lines: word for word in `history/STATE-2026-12-09-1300-lead83-moved-lines.md`.
