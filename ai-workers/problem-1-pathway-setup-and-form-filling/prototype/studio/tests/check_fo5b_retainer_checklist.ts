@@ -15,8 +15,8 @@ import PizZip from "pizzip";
 import { LocalFiles } from "../api/src/front-office/files.ts";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { CODE_FILE, CODE_ITEMS, markedLetters } from "../api/src/front-office/retainers/code-checklist.ts";
-import { buildDocx } from "../api/src/front-office/retainers/docx.ts";
-import { PLACEHOLDERS } from "../api/src/front-office/retainers/placeholders.ts";
+import { buildDocx, placeholdersOf } from "../api/src/front-office/retainers/docx.ts";
+import { checkPlaceholders, PLACEHOLDERS } from "../api/src/front-office/retainers/placeholders.ts";
 import { RetainersController } from "../api/src/front-office/retainers/routes.ts";
 import { Retainers } from "../api/src/front-office/retainers/service.ts";
 import { PLATFORM_ACCESS, type StaffContext } from "../api/src/platform/identity/keys.ts";
@@ -128,6 +128,16 @@ try {
   ok("FO-5b DW2 pass: the draft's quiet line shows each item present or missing in its template ((k) missing, 25 of 26) and links the checklist",
     dK.codeChecklist?.marked === 25 && dK.codeChecklist.items.filter((i) => !i.present).map((i) => i.letter).join("") === "k" && dK.codeChecklist.link === `/api/front-office/retainer-templates/${noK.id}/checklist`
     && dK.codeChecklist.line === "Code s. 24(3): 25 of 26 items marked in this agreement's template.", dK.codeChecklist);
+  // IR-10 (audit fix 10): the draft lists every item with the Code's own words, and the Sample starter marks all 26.
+  ok("IR-10 pass: the draft's list carries each of the 26 items with the Code's own words (the page shows them as 26 lines)",
+    dK.codeChecklist?.items.length === 26 && dK.codeChecklist.items.every((i) => i.text === CODE_ITEMS.find((c) => c.letter === i.letter)?.text), dK.codeChecklist?.items[0]);
+  const starter = await svc.starter(), starterPh = await placeholdersOf(starter.bytes);
+  const fromStarter = await svc.uploadTemplate(R, { name: "From the starter" }, { bytes: starter.bytes, size: starter.bytes.length });
+  const sc = await svc.templateChecklist(R, fromStarter.id);
+  ok("IR-10 pass: a template uploaded from the Sample starter shows 26 of 26 items marked, every placeholder known",
+    sc.marked === 26 && sc.summary === "26 of 26 items marked in this template" && checkPlaceholders(starterPh).unknown.length === 0, { marked: sc.marked, unknown: checkPlaceholders(starterPh).unknown });
+  ok("IR-10 fail: the starter without its (k) clause line marks 25 (each line carries its own item's marker)",
+    markedLetters(starterPh.filter((p) => p !== "code.s24_3_k")).length === 25 && !markedLetters(starterPh.filter((p) => p !== "code.s24_3_k")).includes("k"));
   ok("FO-5b DW2 fail: an item is never present by a placeholder that is not its own ({client.email} marks neither (a) nor (b))", JSON.stringify(markedLetters(["client.name", "client.email", "representative.name"])) === "[]");
 
   // ----------------------------------------------------------------------------- DW3: markers are known placeholders
