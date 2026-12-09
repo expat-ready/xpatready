@@ -2,7 +2,7 @@
 
 current_lead: local_a6ca8ae7-dcd0-420a-892c-ba6144f459a4 Lead 81 · 9 Dec 06:19 IST (takes over from Lead 80 local_a0426da0 at its "take over now", P-446/P-286/P-565: Lead 80 at ~58% context; hand-over note lead80-handover.md in folder local_15d92134)
 
-updated: 2026-12-09 06:37 IST (Lead 81: P-981 lab autonomy standing, A608)
+updated: 2026-12-09 06:40 IST (Lead 81: P-982 lab cap lift today; guard edit refused, with founder)
 
 
 ## Earlier hand-overs
@@ -15,6 +15,7 @@ Earlier-blocks list (Lead 19 → 18 hand-over and older): word for word in `hist
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open). Rows A594-A601 word for word in `history/STATE-2026-12-09-0458-lead79-moved-lines.md`.
 | # | Ask (IST) | Status |
 |---|---|---|
+| A609 | 9 Dec ~06:5x IST (founder via desk 17) | Lab cap lifted for today, "any number" (P-982). The guard edit was refused by the safety check, so it is with the founder. Wider ask: nothing to be done on the lab by him; no firefighting. Open. |
 | A608 | 9 Dec ~06:5x IST (founder via desk 17) | Lab autonomous ANYTIME, his only actions product questions; built-ins over custom pieces, delete custom; short decision records for his choice. P-981 recorded; every pipeline row names what it deletes. Open (with A607). |
 | A607 | 9 Dec ~06:4x IST (founder via desk 17) | Lab autonomy TODAY, not 16–18 Dec: "Stop everything, prioritize." Lead 81: LAB-AUT-0, LAB-AUT-1 (R, #6129) and LAB-AUT-6 (claude-code-action builders) ahead of every other pipeline row today (P-980); Lab Autonomy compressing, timeline due ~07:0x. Founder steps: App Checks: write; Ready+merge #6113 (step A needs it). Open. |
 | A606 | 9 Dec ~04:5x IST (founder via desk 17) | (1) "Remove all dependencies on me": P-975 (a)-(d), row FOUNDER-DEPS; (c) waits his one merge. (2) One founder view document: P-976, row FOUNDER-VIEW. (3) Staging domain at GoDaddy, DNS on Cloudflare: P-977, row STAGING-DOMAIN (zone likely missing; deploy lane needed). (4) Account switch baseline 12% at 04:56 IST: the Lead sandbox cannot write ~/.claude/xr-switch; over 5% (AS-4). | (1) open · (2) open · (3) cloud lane STAGING-DOMAIN started ~05:0x IST by desk 17 (zone → 4 NS to the desk → Cloudflare → redeploy → qa R1.5 c3) · (4) done: founder ran `switch.sh baseline 12` 05:00 IST; account was 0% at last night's switch, 12% is tonight's own use (AS-4 answered) |
