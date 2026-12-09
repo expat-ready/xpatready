@@ -66,3 +66,25 @@ ran at the door (in process, against the Cognito fake) and no browser walk was d
 
 Reviewer: Changes 28224283a1831f52d424fc1b00599561b830b762
 Verdict: Changes 28224283a1831f52d424fc1b00599561b830b762
+
+---
+
+# Round 2, diff only (`git diff 28224283a1831f52d424fc1b00599561b830b762..a208de5d564ab360fc063d59f43ee804f5fe1bcf`)
+
+**0 Important, 0 Nit, 0 Pre-existing** (no new findings).
+
+The diff has five files. Two are code: `platform-staff-read.ts` and `check_qa1060_passkey_decoy_shape.ts`. The other three are records: the PR body, and this review and the journey report, both committed exactly as I wrote them in round 1.
+
+* **I1 (the wiring had no test): fixed.**
+  - `passkeysFrom` is now exported (`platform-staff-read.ts:40`).
+  - The new "server wiring" case sets `PLATFORM_IDENTITY=cognito`, the Passkey client and `PLATFORM_ADDRESS_SUFFIX`. It asserts that the built port is Cognito's and that its `decoyOptions()` has that `rpId` and a `timeout` of 180000.
+  - I ran it in a scratch worktree at a208de5d: **11 passed, 0 failed**.
+  - I then removed `relyingPartyId` from the app's wiring and ran it again: **10 passed, 1 failed** (the wiring case; the decoy had no rpId). So the test now proves the line that fixes staging.
+  - `check_pf4bp_passkey_port.ts` still gives 51/0.
+* **N1 (the fallback contradicted its comment): fixed.** `relyingPartyId` is the loaded suffix only when `PLATFORM_ADDRESS_SUFFIX` is set; otherwise it is null. It no longer falls back to the firm-address default, and the comment now says so. Every deploy mode that has passkeys sets the variable (round 1), so deployed behaviour is unchanged.
+* Nothing else in the diff raises a finding. The risky-PR rule (§5) is met: every Important is fixed.
+
+The round-1 question for the Lead stands: confirm the live pool's option keys and its 180000 timeout on the founder's QA-1059 device step.
+
+Reviewer: Approve a208de5d564ab360fc063d59f43ee804f5fe1bcf
+Verdict: Approve a208de5d564ab360fc063d59f43ee804f5fe1bcf
