@@ -512,6 +512,9 @@ queue_rules:
       - files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
       # L-PIPE8 P2: a PR with a risky path (permissions, money, a migration) goes to product-alone, never a product batch.
       - -files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/.*([Pp]ermission|platform/identity/|/api/src/platform/(firm-scope|terms/gate)\.ts$|/api/src/features/platform-terms\.ts$|/samples/notification-groups\.json$|[Mm]oney|(^|[^A-Za-z0-9])[Ff]ees?([^A-Za-z0-9]|$)|[Pp]ric|[Bb]illing|[Pp]ayment|[Ss]tripe|[Ii]nvoice|[Ll]edger|/api/src/(ai|rounds|review-runs|review-run-shapes|finder-cost|people-ai)\.ts$|/prisma/migrations/)
+      # PIPE-247d (P-973 (d), founder 9 Dec): an R1 proof PR (its title names an R1 item, "R1.5", "(R1.52)") goes to
+      # product-alone, never a product batch: a proof that fails in a batch bounces the other PR and waits a round.
+      - "-title ~= (^|[^A-Za-z0-9])R1\\.[0-9]+([^0-9]|$)"
       # B170a (#1545): a PR that changes the XFA engine (the paths that start .github/workflows/xfa-engine.yml) also
       # needs that workflow's own check green; ci does not run the engine's tests.
       - or:
@@ -550,7 +553,14 @@ queue_rules:
       # Lead 72, 8 Dec: gates (L-PIPE9 P7) is checked inside ci only on heads pushed after P7 (about 11:35 IST); 17 older
       # heads queued with no PR-level lint and failed it inside batches (batch run 48081066024). Never docs route here.
       - check-success = gates
-      - files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/.*([Pp]ermission|platform/identity/|/api/src/platform/(firm-scope|terms/gate)\.ts$|/api/src/features/platform-terms\.ts$|/samples/notification-groups\.json$|[Mm]oney|(^|[^A-Za-z0-9])[Ff]ees?([^A-Za-z0-9]|$)|[Pp]ric|[Bb]illing|[Pp]ayment|[Ss]tripe|[Ii]nvoice|[Ll]edger|/api/src/(ai|rounds|review-runs|review-run-shapes|finder-cost|people-ai)\.ts$|/prisma/migrations/)
+      # A risky path (L-PIPE8 P2), or (PIPE-247d) an R1 proof PR's title with at least one product file (the product
+      # queue's own pattern: a pipeline or records PR titled R1 keeps its own queue). The risky pattern stays one string
+      # here; full-suites-when.py, check-mergify-scopes.sh and check-queue-rules.py read it inside this "or".
+      - or:
+          - files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/.*([Pp]ermission|platform/identity/|/api/src/platform/(firm-scope|terms/gate)\.ts$|/api/src/features/platform-terms\.ts$|/samples/notification-groups\.json$|[Mm]oney|(^|[^A-Za-z0-9])[Ff]ees?([^A-Za-z0-9]|$)|[Pp]ric|[Bb]illing|[Pp]ayment|[Ss]tripe|[Ii]nvoice|[Ll]edger|/api/src/(ai|rounds|review-runs|review-run-shapes|finder-cost|people-ai)\.ts$|/prisma/migrations/)
+          - and:
+              - "title ~= (^|[^A-Za-z0-9])R1\\.[0-9]+([^0-9]|$)"
+              - files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
       - or:
           - check-success = xfa-engine
           - -files ~= ^(packages/xfa-engine/|tsconfig\.base\.json$|\.nvmrc$|\.github/workflows/xfa-engine\.yml$)

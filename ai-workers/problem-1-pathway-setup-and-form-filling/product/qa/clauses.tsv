@@ -7,15 +7,15 @@ R1.1	3	the smoke passes against the cloud address	not
 R1.2	1	PF-3's tables and rules exist by migration from empty and on top of demo data	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
 R1.2	2	each database rule refuses a bad row (a pass and a fail each)	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
 R1.2	3	check_pf3_platform_schema.ts green on main's head on GitHub's runners	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
-R1.3	1	With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even for a query with no firm filter	not	qa/reports/2026-12-07-capability-R1.3.md	2abbc6c5	2026-12-07
-R1.3	2	the cross-firm test is a merge-queue gate	confirmed	qa/reports/2026-12-07-capability-R1.3.md	38064eb3	2026-12-07
+R1.3	1	With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even for a query with no firm filter	not	qa/reports/2026-12-08-capability-R1.3.md	9f0d8ae9	2026-12-08
+R1.3	2	the cross-firm test is a merge-queue gate	confirmed	qa/reports/2026-12-08-capability-R1.3.md	9f0d8ae9	2026-12-08
 R1.4	1	A request's firm is set for its database session from the signed-in person only	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	2	a query with no firm set returns nothing (fail case)	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	3	the bypass role is used only by named platform jobs and every use writes an audit line Pack: check_pf12_walls.ts, check_pf12b_bypass_audit.ts, check_pf12b_doors.ts, check_pf4_identity.ts	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	4	journey j_4	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.5	1	Sign-in only with the second step	confirmed	qa/reports/2026-12-09-capability-R1.5.md	116570148	2026-12-09
 R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	confirmed	qa/reports/2026-12-09-capability-R1.5.md	116570148	2026-12-09
-R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-09-capability-R1.5.md	61972a74c	2026-12-09
+R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-09-capability-R1.5-c3-staging.md	3d90364	2026-12-09
 R1.5	4	a removed or deactivated member is signed out of every device at the next request	confirmed	qa/reports/2026-12-09-capability-R1.5.md	116570148	2026-12-09
 R1.5	5	walked by screens once a sign-in screen exists	confirmed	qa/reports/2026-12-09-capability-R1.5.md	116570148	2026-12-09
 R1.6	1	A route with no permission key is refused (403)	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19

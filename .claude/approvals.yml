@@ -68,6 +68,7 @@ rules:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/*guard*"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-approvals-policy.sh"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/migration-slots.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/stamp-recheck.py"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-mergify-scopes.sh"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-only.sh"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/live-ai-off.sh"
