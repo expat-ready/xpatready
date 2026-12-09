@@ -30,7 +30,10 @@
 set -u
 SELF=0; IDS=0; WEEKLY=""; SESS=""; DESK=""; CANARY=""; MAIN="$HOME/Desktop/Xpatready"; STAMP=1
 ENF="${ENFORCER_DIR:-${TMPDIR:-/tmp}/enforcer}"; CLONE="$ENF/clone"
-LIVE="$HOME/Library/Application Support/Claude/side-session-notes/sessions-live.json"   # written by the Founder desk (desk skill)
+# The Founder desk writes sessions-live.json into its own notes folder (its sandbox writes only there; Desk 20, 9 Dec:
+# `touch side-session-notes/sessions-live.json` -> "Operation not permitted"). Read the newest copy, top folder included.
+NOTES="$HOME/Library/Application Support/Claude/side-session-notes"
+LIVE=$(ls -t "$NOTES"/sessions-live.json "$NOTES"/*/sessions-live.json 2>/dev/null | head -1); LIVE=${LIVE:-$NOTES/sessions-live.json}
 REPO=expat-ready/xpatready
 LW="${LEAD_WATCH_STATE_DIR:-/private/tmp/claude-$(id -u)/lead-watch}"
 while [ $# -gt 0 ]; do case "$1" in
