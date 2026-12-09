@@ -66,6 +66,7 @@ jobs:
           AWAY_FLAG: /dev/null     # away-guard denies every question: nobody is watching this run
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          show_full_output: true   # Lead 87, 9 Dec: runs 2-3 ended in 0.3 s with is_error and no model use; the reason is only printed with this. Remove after the first good run.
           prompt: |
             /next ${{ matrix.area }}
             You run unattended in GitHub Actions. Take one row this run, then end.
