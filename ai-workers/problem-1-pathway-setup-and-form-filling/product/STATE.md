@@ -2,7 +2,7 @@
 
 current_lead: local_a6ca8ae7-dcd0-420a-892c-ba6144f459a4 Lead 81 · 9 Dec 06:19 IST (takes over from Lead 80 local_a0426da0 at its "take over now", P-446/P-286/P-565: Lead 80 at ~58% context; hand-over note lead80-handover.md in folder local_15d92134)
 
-updated: 2026-12-09 05:42 IST (Lead 79 → Lead 80 hand-over)
+updated: 2026-12-09 06:25 IST (Lead 80 → Lead 81 hand-over; LAB-AUT-1 = R, #6127 answered, #5873 Lead read)
 
 
 ## Earlier hand-overs
@@ -44,4 +44,4 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 
 ## Leads, in order
 New account 8 Dec ~21:45 IST (A605): Lead 73 (local_9bb23359, 21:53-22:13 8 Dec), Lead 74 (local_407f5b08, 22:13-22:27 8 Dec), Lead 75 (local_610a3e7a, 22:27-22:54 8 Dec), Lead 76 (local_477d8ed4, 22:54-23:3x 8 Dec), Lead 77 (local_4a3acdba, from 23:3x 8 Dec).
-Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`; Lead 77 (local_4a3acdba, 23:28 8 Dec-04:15 9 Dec), Lead 78 (local_f394bfa8, 04:15-04:49 9 Dec), Lead 79 (local_23b16c3a, 04:49-05:42 9 Dec), Lead 80 (local_a0426da0, from 05:42 9 Dec).
+Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lead78-moved-lines.md`; Lead 77 (local_4a3acdba, 23:28 8 Dec-04:15 9 Dec), Lead 78 (local_f394bfa8, 04:15-04:49 9 Dec), Lead 79 (local_23b16c3a, 04:49-05:42 9 Dec), Lead 80 (local_a0426da0, 05:42-06:2x 9 Dec), Lead 81 (local_a6ca8ae7, from 06:2x 9 Dec).
