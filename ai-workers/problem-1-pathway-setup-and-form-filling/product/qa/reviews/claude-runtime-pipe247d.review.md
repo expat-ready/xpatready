@@ -180,3 +180,65 @@ diff.
 **Verdict (round 2): Approve.** No open Important; nothing new in the diff.
 
 Reviewer: Approve feaccec22826722ff635317c0ecc2c877d2ae351
+
+## Round 3 (diff-only, 5308f8af8d): CI flaky-guard fix
+Reads only `git show 5308f8af8d` (1 file, `prototype/studio/tests/check_pf18ns_bell_browser.ts`, +4/−4), against the
+component code in `web/src/modules/platform/notifications/bell.tsx` and `all-page.tsx`. Tests-only change: no `/verify`
+needed. `flaky-guard.sh $(git merge-base origin/main 5308f8af8d)..5308f8af8d` with an empty PR body prints "flaky guard:
+no wait, retry or skip added to a test". The 20-run loop is the builder's evidence; it was not re-run here.
+
+**0 Important, 2 Nit, 1 Pre-existing.**
+
+### (1) The held Unread answer (`check_pf18ns_bell_browser.ts:299-307`)
+* **Ordering holds in practice.** `waitForEvent` is registered on the handler's first line, before any `await`. Playwright's
+  client calls the first matching route handler with no `await` before it. Protocol events reach Node in order. The mark
+  POST is sent only after Node has seen `ul[aria-busy='true']` (line 311) and sent the key press, and the GET is already
+  paused at the route by then. So the mark's `requestfinished` cannot be handled before the listener exists. The old
+  `p3.on(...)` listener was also safe, and it leaked for the rest of the page. The new form does not leak.
+* **On timeout** the handler fulfils with the pre-mark answer after 15 s (the same as the old `Promise.race`). With no mark
+  at all, the row never leaves, `leftList` (20 s) is false, and the line is red. The comment on line 301 says this, and
+  it is correct.
+* **N1 (Nit, bug class "test proves nothing" on one path).** `await marked.then(() => true, () => false)` (line 304)
+  throws its result away. If the mark ever finished *outside* the hold (for example the GET sent after the mark), the
+  hold just runs 15 s and the line still passes, because 15 s < `leftList`'s 20 s. The race is then not proved, and
+  nothing says so. The old code had the same blind spot, so this diff did not add it. Fix: keep the boolean
+  (`const markedInHold = await marked.then(...)`), and add it to the assertion on line 317 and to its detail object.
+* **N2 (Nit, bug class "unhandled rejection").** `marked` gets its handlers only after `await r.fetch()` (line 303). If
+  the fetch ever took more than 15 s, the timeout rejection would be unhandled for a moment, and Node's default
+  `--unhandled-rejections=throw` would end the process. That gives a loud red, not a hidden one, so it is a Nit. Fix:
+  attach the handler where the promise is made: `const marked = p3.waitForEvent(...).then(() => true, () => false);`.
+
+### (2) The focus wait (`:315`)
+* **It cannot pass on stale focus.** Before the mark, focus is on row 1's Mark read button, which is inside
+  `li[data-notification=ids3[0]]`, so this predicate *would* match it. But the wait runs only after `leftList` has seen
+  that row leave the DOM, and when a focused element is removed, `activeElement` becomes `body`. After that, the only
+  thing that puts focus inside a row is `useListFocus` (`bell.tsx:39-58`, via `onMarked` → `focus.row(id, n)`,
+  `all-page.tsx:50`). It acts only once `settled` is true (`!q.isFetching && !q.isPlaceholderData`, `all-page.tsx:30`),
+  so it chooses from the fresh list and focuses once (`want.current = null`).
+* If `leftList` is false, the row and its focus may still be there, and the wait can pass at once. But then the line-317
+  assertion is already red, so the wrong read changes nothing.
+* **A failure is not swallowed.** The wait's result is dropped (`.then(() => true, () => false)`), but the next assertion
+  (`afterOne === ids3[1]`, line 320) checks the exact row id. Focus on the `ul` fallback, on `body` or on the wrong row
+  is still red, with the value shown. The wait is bounded by the focus *event* it waits for (polling `activeElement`),
+  not by a fixed time.
+
+### (3) Disguised fixed waits, or a swallowed red
+None added. Both bounds (15 s, 5 s) end on an event, and each timeout path ends in an asserted red. The one exception
+is N1, where a mark outside the hold does not fail the line. That gap predates this diff.
+
+### (4) REVIEW.md rules for a tests-only change
+* §1 (does the test still prove the claim?): yes. Without the fix, the builder reports the bell check failing twice (28/29
+  and 27/29) with main's `bell.tsx`.
+* §2: the flaky guard is a CI check, so it is not judged again here.
+* The other rules (§5 risky paths, and the house rules on names, sources and immigration values) are not touched by a
+  test-only edit.
+
+### Pre-existing
+* **P1 (Pre-existing, bug class "fixed wait").** `check_pf18ns_bell_browser.ts:324` and `:330` still end in
+  `p3.waitForTimeout(300)` before reading focus (the failed-mark and Mark-all paths). They are unchanged from main (main
+  lines 305 and 311), so the guard does not see them. The same `waitForFunction` on `activeElement` (the mark button,
+  and `[data-notifications-empty]`) would replace them. Log for a later row; not for this PR.
+
+**Verdict (round 3): Approve.** No open Important. N1 and N2 are safe to leave.
+
+Reviewer: Approve 5308f8af8d32271e2955c7d231fd7d7827da8329

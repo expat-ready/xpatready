@@ -295,13 +295,13 @@ try {
   // and handed to the page only after the mark is done, so the mark is made while the All list is still shown as the
   // filter's placeholder. Before the fix, the refresh after the mark joined that stale answer and the marked row stayed
   // listed as unread (the 1-in-25 CI flake, made certain here).
-  let held = 0;
+  let held = 0; let heldUntilMark = false;
   await p3.route("**/api/platform/me/notifications/items?*unread=1*", async (r) => {
     if (held++) return r.continue();
     // Held until the mark's POST is done (an event, not a fixed wait); no mark in 15 s fails the line below (leftList).
-    const marked = p3.waitForEvent("requestfinished", { predicate: (q) => q.method() === "POST" && /\/notifications\/[^/]+\/read/.test(q.url()), timeout: 15_000 });
+    const marked = p3.waitForEvent("requestfinished", { predicate: (q) => q.method() === "POST" && /\/notifications\/[^/]+\/read/.test(q.url()), timeout: 15_000 }).then(() => true, () => false);
     const res = await r.fetch();   // the server reads the rows now, before the mark
-    await marked.then(() => true, () => false);
+    heldUntilMark = await marked;   // false: no mark in 15 s, so the race was not proved (asserted below, review N1)
     await r.fulfill({ response: res }).catch(() => undefined);   // a cancelled read is gone: nothing to answer
   });
   const unreadList = p3.locator("section[aria-label='Notifications'] [data-notification]");
@@ -314,7 +314,7 @@ try {
   const leftList = await p3.waitForFunction((gone) => !document.querySelector(`[data-notification="${gone}"]`), ids3[0], { timeout: 20_000 }).then(() => true, () => false);
   await p3.waitForFunction(() => document.activeElement?.closest("[data-notification]"), null, { timeout: 5_000 }).then(() => true, () => false);   // focus moved to a row (asserted below)
   ok("PF-18ns DW6 (PIPE-247d): a Mark read made while the Unread answer is still on its way (the list shown as its placeholder) removes the row, and the list is read again after the mark (review N3: the answer read before it is not the last word)",
-    placeholder && leftList && held >= 2, { placeholder, leftList, held });
+    placeholder && leftList && heldUntilMark && held >= 2, { placeholder, leftList, heldUntilMark, held });
   await p3.unroute("**/api/platform/me/notifications/items?*unread=1*");
   const afterOne = await focusedRow();
   ok("PF-18ns DW6 (round 3): in the Unread filter, keyboard Mark read on row 1 removes it and puts focus on the new row 1 (never the page body)", afterOne === ids3[1], { afterOne, ids3 });

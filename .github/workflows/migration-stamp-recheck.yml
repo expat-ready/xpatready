@@ -74,7 +74,9 @@ jobs:
             id=${run%% *}; st=${run#* }
             if [ -z "$id" ] || [ "$id" = null ]; then echo "::warning::#$n: stamp $stamp is not after $newest, and its head ${sha:0:12} has no pr-rules run to re-run"; continue; fi
             if [ "$st" != completed ]; then echo "#$n: stamp $stamp is not after $newest; its pr-rules run $id is $st and reads main itself"; continue; fi
-            gh api -X POST "repos/$R/actions/runs/$id/rerun" >/dev/null \
-              && echo "::notice::#$n: stamp $stamp is not after main's newest $newest: pr-rules run $id re-run, so it fails on the PR before the queue" \
-              || echo "::warning::#$n: could not re-run pr-rules run $id"
+            if gh api -X POST "repos/$R/actions/runs/$id/rerun" >/dev/null; then
+              echo "::notice::#$n: stamp $stamp is not after main's newest $newest: pr-rules run $id re-run, so it fails on the PR before the queue"
+            else
+              echo "::warning::#$n: could not re-run pr-rules run $id"
+            fi
           done < stale.txt
