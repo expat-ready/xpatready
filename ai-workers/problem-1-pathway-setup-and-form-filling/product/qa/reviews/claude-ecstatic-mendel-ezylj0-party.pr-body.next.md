@@ -1,6 +1,6 @@
-Title: migration: runtime: R1.3 QA-925 CS-W4 part party — party walled like the other case tables
+Title: migration: runtime: R1.3 QA-933 CS-W4 part party — party walled like the other case tables
 
-**What and why.** Item R1.3 (Walls between firms), bug **QA-925** (Major; qa R1.3 on #6042). `party` was the last case-side table with a firm column and no forced wall. As the app role with firm B set, firm A's party read 1 row and a delete of it deleted 1 row (rolled back in qa's probe); the foreign keys stopped that delete only at a `case_stage` reference. This PR walls `party` the way CS-W4 parts 2, 3a, 3b and 3c walled the other case tables. It follows CS-W3-r1 (the previous PR, https://github.com/expat-ready/xpatready/pull/6062, merged), which gives every person a case links to the one firm of their cases, so that nobody vanishes behind the wall.
+**What and why.** Item R1.3 (Walls between firms), bug **QA-933** (Major; qa R1.3 on #6042; qa first numbered it QA-925, and main's BUGS.md and check now say QA-933). `party` was the last case-side table with a firm column and no forced wall. As the app role with firm B set, firm A's party read 1 row and a delete of it deleted 1 row (rolled back in qa's probe); the foreign keys stopped that delete only at a `case_stage` reference. This PR walls `party` the way CS-W4 parts 2, 3a, 3b and 3c walled the other case tables. It follows CS-W3-r1 (the previous PR, https://github.com/expat-ready/xpatready/pull/6062, merged), which gives every person a case links to the one firm of their cases, so that nobody vanishes behind the wall.
 
 **The plan, as built.**
 * **Migration** `20261209150000_shared__csw4_party_wall`, stamped after main's newest, CS-W3-r1's `20261209120000` (re-dated from `20261208220000` when main was merged in, after #6062 merged). Policies and gates only: no table, column, key, index, default or function change, no new role.
@@ -28,10 +28,10 @@ Title: migration: runtime: R1.3 QA-925 CS-W4 part party — party walled like th
 * **`tests/lib/walls-classes.ts`** (IR-8 moved the list there from `tests/check_pf12_walls.ts`): party leaves `FIRM_ID_ELSEWHERE`. Only `case_client_counter` (firm_key only), the trail and the bus remain. `tests/check_pf12_walls.ts`'s PF-12b5 list probe now forces `case_client_counter`, still on the list, in place of party.
 
 **Checks (local):**
-* After main was merged in (b2395b67a9, e397945543), `run-suites.sh --only`, exit 0: `check_pf12_walls` 111/0, `check_csw4_walls` 65/0, `check_csw3_firm_scope` 165/165, `check_ir8_trust` 41/0, `check_csw2_evidence` 33/33, `check_csw2_cases` 21/21, `check_csw2_cases_3b` 27/27, `check_csw3r1_party_repair` 18/18. QA-925's check on a copy of e397945543: **4/4**. `migration-slots.py check origin/main..HEAD`: PASS (20261209150000 after main's newest 20261209120000).
+* After main was merged in (b2395b67a9, e397945543), `run-suites.sh --only`, exit 0: `check_pf12_walls` 111/0, `check_csw4_walls` 65/0, `check_csw3_firm_scope` 165/165, `check_ir8_trust` 41/0, `check_csw2_evidence` 33/33, `check_csw2_cases` 21/21, `check_csw2_cases_3b` 27/27, `check_csw3r1_party_repair` 18/18. QA-933's check on a copy of e397945543: **4/4**. `migration-slots.py check origin/main..HEAD`: PASS (20261209150000 after main's newest 20261209120000).
 
 Before the merge:
-* QA-925's check, `tests/qa/check_qa925_party_wall.ts` (qa's, on #6042, taken from qa's branch and run against a copy of this branch): **4/4**. On main it is 2 passed and 2 failed.
+* QA-933's check, `tests/qa/check_qa933_party_wall.ts` (qa's, on #6042 as QA-925; on main since, as QA-933; first run from qa's branch): **4/4**. On main it is 2 passed and 2 failed.
 * `run-suites.sh --only`, 17 suites on 7bb8036422, exit 0:
   * walls and schema: `check_csw4_walls` 65/0, `check_pf12_walls` 111/0, `check_pf8b_f7_data_walls` 17/17, `check_pf8b_f5_pg18_grants` 14/14, `check_prisma_schema` 8/0;
   * repair and backfills: `check_csw3r1_party_repair` 18/18, `check_csw2_cases` 21/21, `check_csw2_cases_3b` 27/27, `check_csw2_answers` 27/27, `check_csw2_links` 24/24, `check_csw3_firm_scope` 164/164;
@@ -43,11 +43,11 @@ Before the merge:
 * `migration-slots.py check`: PASS. `graph.mjs --check`: exit 0. `count-any`: 413, equal to the base.
 
 Mutation:
-* With the migration's `ENABLE ROW LEVEL SECURITY` removed, QA-925's check fails 2 of 4 (firm A's party reads 1 row and deletes 1 row). Restored: 4/4.
+* With the migration's `ENABLE ROW LEVEL SECURITY` removed, QA-933's check fails 2 of 4 (firm A's party reads 1 row and deletes 1 row). Restored: 4/4.
 * With FORCE alone removed, the check still passes. That is expected: `xr_app` does not own the table, and FORCE matters only for the owner.
 * With the old `demo.ts`, `check_csw3_firm_scope` fails both DW7 lines (the reset answers 500).
 
-Duplicate check: searched BACKLOG*.md (CS-W4 rows; party named only in CS-W3-r1 and CS-W4's NEXT note), open PRs touching `prisma/migrations` or `check_csw4_walls.ts` (#6042 is qa's records PR adding the QA-925 check), main's code and qa/BUGS.md (QA-925 Open); none.
+Duplicate check: searched BACKLOG*.md (CS-W4 rows; party named only in CS-W3-r1 and CS-W4's NEXT note), open PRs touching `prisma/migrations` or `check_csw4_walls.ts` (#6042 is qa's records PR adding the QA-933 check), main's code and qa/BUGS.md (QA-933 Open); none.
 
 Docs read: none (no new library API: PostgreSQL row-level security exactly as parts 1 to 3c use it).
 
@@ -56,7 +56,7 @@ Explainer: the people records (party) are now behind the same database wall as e
 Cost: US$0 (no live AI call; local PostgreSQL only).
 
 Done when:
-* `tests/qa/check_qa925_party_wall.ts` passes 4/4: as the app role with firm B set, firm A's party reads nothing and a delete of it deletes nothing, and firm B's own party reads.
+* `tests/qa/check_qa933_party_wall.ts` passes 4/4: as the app role with firm B set, firm A's party reads nothing and a delete of it deletes nothing, and firm B's own party reads.
 * `tests/check_csw4_walls.ts` passes with `NEXT` empty and the party guard line (pass and fail).
 * `tests/journeys/j_3.ts` stays 34/34.
 * `tests/check_csw3_firm_scope.ts` DW7 passes with a person with no firm in the demo workspace: the reset answers 2xx, the person is gone, and one trail line names the step. It fails, answering 500, without the demo fix.

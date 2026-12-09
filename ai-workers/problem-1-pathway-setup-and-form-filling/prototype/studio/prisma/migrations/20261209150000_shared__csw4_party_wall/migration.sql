@@ -1,4 +1,4 @@
--- CS-W4 part party (R1.3 Walls between firms; bug QA-925 Major, qa R1.3 on #6042; the founder desk for Lead 72, 8 Dec): the
+-- CS-W4 part party (R1.3 Walls between firms; bug QA-933 Major, qa R1.3 on #6042; the founder desk for Lead 72, 8 Dec): the
 -- case side's wall on party, the last case table with a firm column and no forced wall (check_csw4_walls NEXT). Before it,
 -- firm B could read and delete firm A's party as the app role (the foreign keys stopped the delete only at a case_stage).
 -- It follows CS-W3-r1 (20261209120000_shared__csw3r1_party_firm_repair), which gives every person a case links to the

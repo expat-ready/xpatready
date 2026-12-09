@@ -24,7 +24,7 @@ export const FIRM_ID_ELSEWHERE: Record<string, string> = {
   // tests/check_csw4_walls.ts). CS-W4 part 3b (Lead 56, QA-897) walled runtime_case, case_client, case_party_index and
   // pack_work_pin (20261207223000_shared__csw4_case_walls_4) once CS-W3's ALLOW list emptied.
   case_client_counter: "case side: a firm's client numbers, by firm_key, no firm_id (CS-W4)",
-  // party: walled by CS-W4 part party (20261209150000_shared__csw4_party_wall, QA-925) after CS-W3-r1's repair.
+  // party: walled by CS-W4 part party (20261209150000_shared__csw4_party_wall, QA-933) after CS-W3-r1's repair.
   // CS-W2 evidence's four tables: walled by CS-W4 part 3a (20261207181100_shared__csw4_case_walls_3, QA-897).
   // form_instance: walled by CS-W4 part 3c (20261207120000_shared__csw4_form_instance_wall, QA-897).
 };
