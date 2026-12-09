@@ -30,7 +30,7 @@ cat > "$T/prs.json" <<EOF
  $(pr 7 false main $REPO 20261208230000_cases__equal),
  $(pr 8 false main $REPO nostamp_cases__bad)]
 EOF
-out=$(python3 -I "$TOOLS/stamp-recheck.py" --newest "$NEWEST" < "$T/prs.json" 2>&1); r=$?
+out=$(python3 -I "$TOOLS/stamp-recheck.py" --newest "$NEWEST" --repo "$REPO" < "$T/prs.json" 2>&1); r=$?
 ok "a ready PR whose migration is older than main's newest is listed, with its head and stamp" "$([ $r = 0 ] && grep -qx "1 $(S40 1) 20261208120000" <<< "$out" && echo 1)" "exit $r: $out"
 ok "a stamp after main's newest is not listed" "$(grep -q '^2 ' <<< "$out" || echo 1)" "$out"
 ok "a draft, a fork's PR and another base are not listed" "$(grep -qE '^(3|4|5) ' <<< "$out" || echo 1)" "$out"
@@ -38,12 +38,17 @@ ok "a PR that adds no migration (a modified old one is not new) is not listed" "
 ok "a stamp equal to main's newest is stale (not after it)" "$(grep -qx "7 $(S40 7) 20261208230000" <<< "$out" && echo 1)" "$out"
 ok "a new folder with no stamp is listed (pr-rules names why)" "$(grep -q '^8 ' <<< "$out" && echo 1)" "$out"
 ok "exactly those three lines" "$([ "$(wc -l <<< "$out")" = 3 ] && echo 1)" "$out"
-out=$(echo 'not json' | python3 -I "$TOOLS/stamp-recheck.py" --newest "$NEWEST" 2>&1); r=$?
+out=$(echo 'not json' | python3 -I "$TOOLS/stamp-recheck.py" --newest "$NEWEST" --repo "$REPO" 2>&1); r=$?
 ok "bad input fails closed (exit 2, nothing re-run)" "$([ $r = 2 ] && grep -q 'fails closed' <<< "$out" && echo 1)" "exit $r: $out"
-out=$(echo '[]' | python3 -I "$TOOLS/stamp-recheck.py" --newest "migration_lock.toml" 2>&1); r=$?
+out=$(echo '[]' | python3 -I "$TOOLS/stamp-recheck.py" --newest "migration_lock.toml" --repo "$REPO" 2>&1); r=$?
 ok "a newest folder with no stamp fails closed (exit 2)" "$([ $r = 2 ] && echo 1)" "exit $r: $out"
-out=$(echo "[$(pr 9 false main $REPO 20261208120000_cases__x | sed 's/"head_sha":"[0-9a-f]*"/"head_sha":"zz"/')]" | python3 -I "$TOOLS/stamp-recheck.py" --newest "$NEWEST" 2>&1); r=$?
+out=$(echo "[$(pr 9 false main $REPO 20261208120000_cases__x | sed 's/"head_sha":"[0-9a-f]*"/"head_sha":"zz"/')]" | python3 -I "$TOOLS/stamp-recheck.py" --newest "$NEWEST" --repo "$REPO" 2>&1); r=$?
 ok "a malformed head sha fails closed (exit 2)" "$([ $r = 2 ] && echo 1)" "exit $r: $out"
+
+out=$(echo '[]' | python3 -I "$TOOLS/stamp-recheck.py" --newest "$NEWEST" 2>&1); r=$?
+ok "no --repo is refused (exit 2; review N2: the repository comes from the workflow)" "$([ $r = 2 ] && echo 1)" "exit $r: $out"
+out=$(python3 -I "$TOOLS/stamp-recheck.py" --newest "$NEWEST" --repo someone/xpatready < "$T/prs.json" 2>&1); r=$?
+ok "another --repo lists only that repository's PRs (the fork's PR 4 here)" "$([ $r = 0 ] && [ "$(cut -d' ' -f1 <<< "$out")" = 4 ] && echo 1)" "exit $r: $out"
 
 # (2) the workflow's step against a stub gh: PR 1 stale (pr-rules completed: re-run), PR 7 stale (pr-rules in progress:
 # left alone), PR 2 fresh, PR 3 draft. The stub logs each call; a POST rerun names the run id.

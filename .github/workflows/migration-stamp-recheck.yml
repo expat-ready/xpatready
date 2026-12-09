@@ -5,7 +5,9 @@
 # the open, ready PRs of this repository that add a migration, asks stamp-recheck.py which now carry a stamp not after
 # main's newest, and re-runs each one's latest pr-rules run. The re-run fetches today's main and fails, so pr-rules
 # (required by every queue in .mergify.yml) is red before the queue sees the PR; the author re-stamps with the git mv
-# the failure names. A pr-rules run still in progress is left alone (it reads main as it is when its step runs).
+# the failure names. A pr-rules run still in progress is left alone: it reads main when its stamp step runs, so it
+# fails by itself if that step comes after this push; if the step had already read the older main (seconds before this
+# push), that run ends green and the merge batch still refuses the stamp, as before this workflow (review N1: a known gap).
 # Main's copy runs (push to main); no PR code is checked out or run, the PRs are read through the API only.
 # GITHUB_TOKEN: contents and pull-requests read, actions write (the re-run). Never cancelled (P-371). US$0.
 # Undo: delete this file. Test: product/tools/check-stamp-recheck.sh (ci.yml, job fast).
@@ -65,7 +67,7 @@ jobs:
             jq -c --slurpfile f files.jsonl '. + {files: $f}' <<<"$pr" >> prs.json
           done < prs.jsonl
           echo "]" >> prs.json
-          python3 -I "$T/stamp-recheck.py" --newest "$newest" < prs.json > stale.txt
+          python3 -I "$T/stamp-recheck.py" --newest "$newest" --repo "$R" < prs.json > stale.txt
           [ -s stale.txt ] || { echo "no open PR carries a migration main's newest ($newest) overtook"; exit 0; }
           while read -r n sha stamp; do
             run=$(gh api "repos/$R/actions/workflows/pr-rules.yml/runs?head_sha=$sha&per_page=1" --jq '.workflow_runs[0] | "\(.id) \(.status)"')

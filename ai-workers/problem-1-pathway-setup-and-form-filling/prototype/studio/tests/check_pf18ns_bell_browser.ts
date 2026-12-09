@@ -313,7 +313,7 @@ try {
   await unreadList.first().locator("[data-notification-mark]").focus(); await p3.keyboard.press("Enter");
   const leftList = await p3.waitForFunction((gone) => !document.querySelector(`[data-notification="${gone}"]`), ids3[0], { timeout: 20_000 }).then(() => true, () => false);
   await p3.waitForTimeout(300);
-  ok("PF-18ns DW6 (PIPE-247d): a Mark read made while the Unread answer is still on its way (the list shown as its placeholder) removes the row; the answer read before the mark is never shown",
+  ok("PF-18ns DW6 (PIPE-247d): a Mark read made while the Unread answer is still on its way (the list shown as its placeholder) removes the row, and the list is read again after the mark (review N3: the answer read before it is not the last word)",
     placeholder && leftList && held >= 2, { placeholder, leftList, held });
   await p3.unroute("**/api/platform/me/notifications/items?*unread=1*");
   const afterOne = await focusedRow();
