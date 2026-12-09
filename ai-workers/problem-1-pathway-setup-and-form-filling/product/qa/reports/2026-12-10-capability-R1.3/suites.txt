@@ -1,0 +1,7 @@
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_csw3_firm_scope.ts | PASS | 84 s | 165/165 passed |
+| check_csw3r1_party_repair.ts | PASS | 35 s | 18/18 passed |
+| check_csw4_walls.ts | PASS | 53 s | 65 passed, 0 failed |
+| check_pf12_walls.ts | PASS | 43 s | 111 passed, 0 failed |
+commit 14719ed0ad · run-suites.sh --only, fresh copies
