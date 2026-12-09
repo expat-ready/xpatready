@@ -455,7 +455,10 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
     const doc = opts.skipDocumentFacts?.(subjectOf(q.about), q.fact);
     if (!doc) return false;
     const k = `${subjectOf(q.about)}|${doc}`, e = fromDocuments.get(k) ?? { subjectId: subjectOf(q.about), document: doc, facts: [] };
-    if (!e.facts.includes(q.label)) e.facts.push(q.label);
+    // PL-16-RELAND (CI on #6041, C3.16-5): the fact is named as its question reads in this view; the client's view
+    // reads client words, so the document list does too (a staff view keeps the form's own words).
+    const label = mode === "sqr" ? clientQuestion(q.fact, q.label, { self: youAre(subjectOf(q.about)), authored: q.asked }) : q.label;
+    if (!e.facts.includes(label)) e.facts.push(label);
     fromDocuments.set(k, e);
     return true;
   };
