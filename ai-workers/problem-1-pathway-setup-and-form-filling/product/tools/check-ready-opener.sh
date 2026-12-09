@@ -122,6 +122,43 @@ else
   ok "PyYAML for the approvals.yml cross-check" 0 "PyYAML is missing (pip install pyyaml==6.0.2)"
 fi
 
+# The glob parser cannot fail open: a stray quote in a comment loses no path, and the inline paths: [..] form is read
+# (review of dd2b6a20, finding 2). It runs the opener's own blocked_globs() on a copy of approvals.yml.
+pq=$(python3 -I - "$TOOLS/ready-opener.sh" "$TOOLS/../../../../.claude/approvals.yml" <<'PY'
+import os, re, sys, tempfile, fnmatch
+src = open(sys.argv[1]).read(); code = src[src.index("def blocked_globs"):src.index("BLOCKED = blocked_globs()")]
+real = open(sys.argv[2]).read()
+def run(txt):
+    t = tempfile.mkdtemp(); os.makedirs(t + "/.claude"); here = t + "/a/b/c/d"; os.makedirs(here)
+    open(t + "/.claude/approvals.yml", "w").write(txt); g = {"re": re, "os": os, "here": here}; exec(code, g); return g["blocked_globs"]() or []
+base = run(real)
+bad = run(re.sub(r"(\n\s*# LAB-AUT-0 \(founder)", r'\1 "', real, count=1))
+inl = run(real.replace('paths: ["**/.claude/**"]', 'paths: ["**/.claude/**", "x/y.sh"]'))
+ok = len(base) > 20 and sorted(bad) == sorted(base) and "x/y.sh" in inl
+print(1 if ok else 0, len(base), len(bad))
+PY
+)
+ok "a stray quote in a comment drops no blocked path; the inline form is read" "$( [ "${pq%% *}" = 1 ] && echo 1)" "$pq"
+
+# Caller evidence (review of dd2b6a20, finding 1): every product/tools file that a workflow, .mergify.yml or a settings
+# hook names (comments dropped) is blocked by approvals.yml, unless it is a test (check-*, test-*) or a reporter.
+ce=$(python3 -I - "$TOOLS" <<'PY'
+import glob, os, re, sys, fnmatch
+T = sys.argv[1]; R = os.path.normpath(T + "/../../../..")
+P = "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/"
+tools = {f for f in os.listdir(T) if os.path.isfile(os.path.join(T, f))}
+def text(f): return "\n".join(re.sub(r"(^|\s)#.*", "", l) for l in open(f, encoding="utf-8", errors="ignore"))
+cfg = glob.glob(R + "/.github/workflows/*.yml") + [R + "/.mergify.yml", R + "/.claude/settings.json"]
+named = {t for f in cfg if os.path.exists(f) for t in tools if re.search(r"(?<![\w.-])" + re.escape(t) + r"(?![\w-])", text(f))}
+y = open(R + "/.claude/approvals.yml").read(); gl = []
+for r in re.split(r"\n  - purpose:", y)[1:]:
+    if re.search(r"verdict:\s*\{\s*claude:\s*blocks\s*\}", r): gl += re.findall(r'^\s*-\s*"([^"\n]+)"', r, re.M) + re.findall(r'"([^"\n]+)"', (re.search(r"paths:\s*\[([^\]\n]*)\]", r) or re.match("", "")).group(1) if re.search(r"paths:\s*\[", r) else "")
+skip = lambda f: re.match(r"(check|test)-", f) or re.search(r"report\.py$|watch", f)
+print(" ".join(sorted(f for f in named if not skip(f) and not any(fnmatch.fnmatchcase(P + f, g) for g in gl))))
+PY
+)
+ok "every tools file the pipeline or a hook names is blocked by approvals.yml (tests and reporters excepted)" "$( [ -z "$ce" ] && echo 1)" "unblocked: $ce"
+
 MIG="$P/prototype/studio/api/prisma/migrations/20261205_x/migration.sql"
 MONEY="$P/prototype/studio/api/src/features/fees/fee-table.ts"
 PERM="$P/prototype/studio/api/src/features/permissions/keys.ts"

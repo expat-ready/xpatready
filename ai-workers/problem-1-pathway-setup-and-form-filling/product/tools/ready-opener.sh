@@ -73,7 +73,15 @@ def blocked_globs():
     for rule in re.split(r"\n  - purpose:", txt)[1:]:
         m = re.search(r"\n\s*verdict:\s*\{\s*claude:\s*blocks\s*\}", rule)
         pm = re.search(r"\n\s*paths:(.*?)\n\s*(?:verdict|nested):", rule, re.S)
-        if m and pm: out += [g for g in re.findall(r'"([^"]+)"', pm.group(1)) if not g.startswith("!")]
+        if not (m and pm): continue
+        # One quoted glob per list line, or the inline form paths: ["a", "b"]; comment lines are dropped first, so a
+        # stray quote in a comment cannot swallow a path (review of dd2b6a20, finding 2).
+        body = pm.group(1)
+        inline = re.match(r'\s*\[([^\]\n]*)\]', body)
+        items = re.findall(r'"([^"\n]+)"', inline.group(1)) if inline else [
+            x.group(1) for l in body.split("\n") if not l.lstrip().startswith("#")
+            for x in [re.match(r'\s*-\s*"([^"\n]+)"\s*(?:#.*)?$', l)] if x]
+        out += [g for g in items if not g.startswith("!")]
     return out if len(out) >= 20 else None
 BLOCKED = blocked_globs()
 def tools_gate(p):
