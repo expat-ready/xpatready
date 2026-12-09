@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_1c798014-6473-40c1-8b6d-50267e652013 Lead 88 · 9 Dec 21:33 IST (takes over from Lead 87 local_fa76c414 at its "take over now", P-446/P-286/P-565: Lead 87 at ~70% context; hand-over note lead87-handover.md in folder local_44daa5a9)
+current_lead: local_86406f85-b080-4f20-b69d-64b7dd833972 Lead 89 · 9 Dec 22:50 IST (takes over from Lead 88 local_1c798014 at its "take over now", P-446/P-286/P-565: Lead 88 at ~66% context; hand-over note lead88-handover.md in folder local_44daa5a9)
 
 updated: 2026-12-09 22:49 IST (Lead 88 → Lead 89 hand-over)
 
