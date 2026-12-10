@@ -18,3 +18,7 @@ Fresh reviewer round 1 (whole head): 1 Important. I1: Browser Back with the dial
 Fresh reviewer: Approve a91124186abbe2010f3a5d818ef138d050d59d66
 
 Fresh reviewer round 2 (diff only): I1 fixed at the root; 0 Important, 0 Nit. Re-ran the check on its own copy, 14/14. Report: `screens/PF-4bp/review-su-fresh.md`.
+
+Reviewer: Approve 9e90812b5587149609fd0eb096391f7746bbb7b6
+
+Fresh reviewer round 3 (Lead allows round 3: diff-only a91124186a..9e90812b, records only): Approve, no findings. The diff touches only the PR body, this file and `screens/PF-4bp/review-su-fresh.md`; they record the verdicts and results correctly. (One older line outside that diff names `check_pf4br_web_refresh_browser.ts`; the suite is `check_pf4br_web_refresh.ts`, as the later line says.)
