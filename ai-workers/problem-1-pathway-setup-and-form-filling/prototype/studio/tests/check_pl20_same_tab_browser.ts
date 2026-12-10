@@ -47,11 +47,13 @@ async function tabTo(p: Page, sel: string, max = 120) {
 /** Opens a changed link (click or Enter) and says whether the browser kept one page and moved the URL in place. */
 async function sameTab(name: string, ctx: BrowserContext, p: Page, link: string, open: () => Promise<unknown>, path: RegExp) {
   const before = p.url(), target = await p.locator(link).first().getAttribute("target");
+  // A new tab is the browser's "page" event: listened for from before the click, for 2 s (no fixed wait, LR-151).
+  const popped = ctx.waitForEvent("page", { timeout: 2_000 }).then(() => true, () => false);
   await open();
   await p.waitForURL((u) => path.test(u.pathname), { timeout: 20_000 });   // no move: throws, and the run fails
-  await p.waitForTimeout(500);   // a pop-up, if any, would have opened by now
-  ok(`PL-20 ${name}: one page stays open, the URL changed in place (no target)`, ctx.pages().length === 1 && p.url() !== before && path.test(new URL(p.url()).pathname) && target === null,
-    { pages: ctx.pages().length, before, after: p.url(), target });
+  const pop = await popped;
+  ok(`PL-20 ${name}: one page stays open, the URL changed in place (no target)`, !pop && ctx.pages().length === 1 && p.url() !== before && path.test(new URL(p.url()).pathname) && target === null,
+    { pop, pages: ctx.pages().length, before, after: p.url(), target });
 }
 
 const staffOf = (where: string) => { const [id, email] = sql(`select id || '|' || email from platform_staff where ${where}`).split("|"); return { id, email }; };
