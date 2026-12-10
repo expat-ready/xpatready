@@ -113,7 +113,7 @@ async function main() {
       const kept = ["USERNAME", "CREDENTIAL_REQUEST_OPTIONS"].filter((k) => !drop.includes(k)).join(",");
       ok(`PF-4bp-stg2 (step 0): a WEB_AUTHN challenge without ${drop} is a 502 whose log line names the challenge and its parameter names (${kept}), never a value`,
         st === 502 && said.includes("passkeys: Cognito AdminInitiateAuth answered a shape we cannot use") && said.includes("ChallengeName WEB_AUTHN") && said.includes(`ChallengeParameters ${kept};`)
-        && /Session yes \(\d+ chars\)/.test(said) && !said.includes(u.sub) && !said.includes(RP) && !said.includes("public-key")
+        && /Session yes \(\d+ chars\)/.test(said) && !said.includes(u.sub) && !said.includes("expatready") && !said.includes("public-key")
         // review r1 nit 1: no session, challenge or other token-like value (the fake's are base64url runs of 43+ characters)
         && !/[A-Za-z0-9_-]{40,}/.test(said), { st, said });
     }
@@ -185,7 +185,7 @@ async function main() {
     for (const [what, cred, want] of cases) { const got = why(() => verifyRegistration(cred, what === "another challenge" ? { ...e, challenge: "b3RoZXItY2hhbGxlbmdlLTAwMDAwMDAwMDAwMA" } : e)); ok(`PF-4bp fail: a registration with ${what} is refused (${want})`, got === want, got); }
   }
 
-  ok("PF-4bp: nothing printed holds a client secret, a session or a credential", !printed.includes(MADE_UP_KEY) && !printed.includes("attestationObject") && !printed.includes('{"challenge"') && !printed.includes(RP));
+  ok("PF-4bp: nothing printed holds a client secret, a session or a credential", !printed.includes(MADE_UP_KEY) && !printed.includes("attestationObject") && !printed.includes('{"challenge"') && !printed.includes("expatready"));
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 }
