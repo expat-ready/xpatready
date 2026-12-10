@@ -1,0 +1,55 @@
+**LAB-AUT-7 (LAB-CLEAN stage A), PR 1: the inventory (tooling; records only, no deletion).** Live AI off. Cost: US$0. Cloud runtime lane. Never touched :4400, deploy.yml or the merge-queue config.
+
+Item: none (tooling). Row: LAB-AUT-7 (CR-768, "tools sweep: delete tools nothing calls"; the brief calls it LAB-CLEAN; post-110-plan §4, lab clean-up track, 50 open rows; checklist `design/lab-cleanup-checklist-2026-12-03.md`).
+
+Duplicate check: searched origin/main 4ab32055b0 (`BACKLOG.md`, `design/`, the 3 Dec `second-change-inventory-2026-12-03.md` §5, the moscow and completion-register CSVs) and open PRs; no open PR deletes lab tools or workflows; #6077 merged, #6112 closed (on main through #6122); #5889 is the only open pipeline PR. LAB-AUT-7 (CR-768, "tools sweep") is the shaped row for this work, so it is this PR's row.
+
+Done when: this PR is open with the reviewer's Approve, and `bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-docs.sh` exits 0.
+Stop after 3 tries.
+
+## Explainer
+What changed: one new file, `product/design/lab-inventory-2026-12-11.md`, and the round-1 review record `product/qa/reviews/claude-brave-pascal-25of4b.review.md`. For every file under `product/tools/`, `.github/workflows/` and `.githooks/` (296 paths) it gives who calls it (`git grep` counts by class), last run or use (Actions API for workflows; git history for tools) and a verdict with its reason; then the same for the 50 open lab rows.
+Why: the founder wants the lab cleaned of dead weight, each deletion proved first.
+What could break: nothing (a records file). The deletions come in PR 2, after the tech lead approves.
+
+## Result
+* **Paths: 296 (266 under `tools/`, 27 workflows, 3 git hooks): keep 290, delete 6, merge-into 0.** All 27 workflows ran in the last 4 days. 253 tool paths have a real caller, cited by file and line (2 of them only through a check's message telling the Lead to run them by hand). Seven self-tests of live tools are run by no workflow. They are kept, because wiring them into ci is a stage B gate question.
+* **The 6 deletions:**
+  * `handover.sh`, `takeover.sh` and `lane-branches.sh` are the scripted Lead hand-over. Its fixed commit message has 0 hits on GitHub across 588 hand-overs, all done by hand.
+  * `lane-watchdog.py`, `lane-watchdog-routine.md` and `routine-check.py` are the lane watchdog. Its comment tag is on 0 PRs, and no such scheduled task exists.
+  * None of the six is run by a workflow, git hook or `.claude/` file, and none is named in `RULES.md`'s register, so check-docs stays green.
+  * Six live texts name them; the inventory lists each with its change and who makes it.
+* **Rows: keep 43, merge-into 5, delete 2.**
+  * Done on main: PIPE-247e (#6122, proved by the `lead-gap-test.yml` run of 9 Dec) and ENF-943 (73773fee3d).
+  * Merge-into: A604 → PIPE-READER-ID; A606-1 → FOUNDER-DEPS; A606-2 → FOUNDER-VIEW; A607 and A610 → LAB-AUT-1. Each carries over the Done-when clause its target lacks.
+
+## Review round 1 (Changes on f26f4a046eb0f515686a377628ad36e1da84c547), each finding answered in c224e4255d
+* I1 (live text naming the six): fixed. The table "Live text that names the six" covers `CURRENT-LEAD.md:5`, `rules/goal-and-order.md:169,227`, `rules/tech-lead.md:93`, `DECISIONS.md:122` (P-877: needs a new decision row), `.claude/skills/next/SKILL.md:43` and `enforcer.sh:53` (these two go in a founder-merged gate PR). The wrong `check-handover.sh` sentence is gone.
+* I2 (callers cited from comments, messages or fixtures): fixed. The column now cites each path's first real call line (an interpreter or path call, an import, a file read, or a skill line). All 17 examples now cite the reviewer's real caller, and the 24 `reviewer-test-runs/` files cite `reviewer-test-runs.md:24,43,87`.
+* I3 (A164): fixed. The row is kept; the plan is still in `design/`.
+* I4 (merge-into targets): fixed. The missing clauses are carried over and named. P-975 is kept (its rule PR is a second deliverable). LAB-AUT-7 is this PR's row.
+* N5 (counts), N6 (PIPE-247e proof), N7 (line 205): fixed.
+* P8 (gone tests named in rule cells): recorded under "Pre-existing" in the inventory; not changed here.
+
+## Checks
+* `bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-docs.sh`: exit 0 ("docs OK").
+* Suites: none apply (one `.md` under `product/design/`; no code).
+
+Mutation: none (records only, no code or test changed).
+
+Docs read: none (no new library API).
+
+On the demo: nothing changes.
+
+Context share: about 60% of this lane's context.
+
+## Questions for the tech lead
+1. Approve the 6 deletions for PR 2? Recommendation: yes. PR 2 also makes the four `product/` text changes the inventory lists and touches no gate file; the two `.claude/` lines go in a separate gate PR the founder merges.
+2. P-877 records the lane watchdog as a 30-minute cloud routine. The routine was never created. Will you add a decision row that supersedes that clause before PR 2 merges? Recommendation: yes.
+3. Once handover.sh is gone, P-611b's "no hand-over with an un-acked item" half has no script. Recommendation: it becomes prose, since hand-overs have always been done by hand. Or name the replacement check.
+4. Will you close PIPE-247e and ENF-943 and fold the 5 merge-into rows, with their carried clauses, in the register? This lane does not edit BACKLOG or the register. Recommendation: yes, in your next records PR.
+5. Who wires the seven self-tests that no workflow runs into ci? `check-lead-blockers.sh` is ENF-943's test. Recommendation: a stage B row for the founder.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_018BSQJqnnWDrpsVj3umNbUF
