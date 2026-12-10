@@ -230,7 +230,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
   // PF-4bp part 2: a Passkey client secret with no client id could sign nobody in; the id alone (its secret not supplied
   // yet) leaves passkey sign-in off, said at its door (concept m4), and the server still starts.
   if (got.has("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET") && !got.has("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") && !invalid.some((i) => i.name === "PLATFORM_COGNITO_PASSKEY_CLIENT_ID")) missing.push("PLATFORM_COGNITO_PASSKEY_CLIENT_ID");
-  if (got.has("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") && got.get("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") === got.get("PLATFORM_COGNITO_CLIENT_ID")) invalid.push({ name: "PLATFORM_COGNITO_PASSKEY_CLIENT_ID", expects: "a client of its own: never PLATFORM_COGNITO_CLIENT_ID, the public client that takes no passkey flow" });
+  if (got.has("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") && got.get("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") === got.get("PLATFORM_COGNITO_CLIENT_ID")) invalid.push({ name: "PLATFORM_COGNITO_PASSKEY_CLIENT_ID", expects: "a client of its own: never PLATFORM_COGNITO_CLIENT_ID, the public App client, not the Passkey client with its secret" });
   // R1.43 part 0: the Google client is a pair; half of it would send people to a consent page that can never finish.
   if (got.has("PLATFORM_GOOGLE_CLIENT_ID") !== got.has("PLATFORM_GOOGLE_CLIENT_SECRET"))
     for (const n of ["PLATFORM_GOOGLE_CLIENT_ID", "PLATFORM_GOOGLE_CLIENT_SECRET"])
