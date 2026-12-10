@@ -1,6 +1,6 @@
 # Forms evidence index: Adobe proofs, one form edition each (P-535 L2, ADOBE-2)
 
-Sample facts only (made up; never submit). A form edition counts as covered only after its own Adobe run passes on a copy the app filled; no edition rides on another's run. PDFs and screenshots stay in the private notes (AGENTS rule 1); each file names where.
+Sample facts only (made up; never submit). A form edition counts as covered only after its own Adobe run passes on a copy the app filled; no edition rides on another's run. Writer: every proof here is on our writer's copy (the app's own fill step). P-535 L2's "a copy their writer made" (the team's engine) was stopped with the integration (P-569; `product/rules/merged-and-retired-2026-11-16.md` IDX-3); if the integration resumes, each edition needs its own run on the team writer's copy before it counts under L2. PDFs and screenshots stay in the private notes (AGENTS rule 1); each file names where.
 
 | # | Form | Edition | Kind | Adobe run | Result | Evidence |
 |---|---|---|---|---|---|---|

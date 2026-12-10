@@ -5,6 +5,7 @@
  "edition": "11-2021, the edition the Visitor visa line files (blank official-sources/ircc/previous-editions/imm5476e-2021.pdf, sha256 0c11cdf3a55be2e4a7e8471074a47873f775ed5c9c9e3c759eb07018b3f75534); the current canada.ca edition 11-2025 (forms/imm5476e.pdf) is not proven here",
  "form_kind": "static XFA (one of the five static Paper editions, B189)",
  "source": "studio case copy: the app's own fill step (api/src/fill.ts, p5/fill.py)",
+ "writer": "our writer (the app's own fill step), as R1.80's IMM 5257 proof. P-535 L2's 'a copy their writer made' (the team's engine) was stopped with the integration (P-569; rules/merged-and-retired-2026-11-16.md IDX-3: 'kept ... for a resume'); ADOBE-2's count ('1 of 18 editions, IMM 5257') counts app-writer copies. If the integration resumes, this edition needs its own Adobe run on the team writer's copy before it counts under L2",
  "combination": "Visitor visa (vv.single), finished story's family case, release 2; copy for the principal, Client A (Sample)",
  "app": "origin/main 61c19eec52 in an isolated copy (port 4487, database xr_studio_adobe2a; Demo > Load the finished story, done in 621 s); stopped and dropped after",
  "copy_sha256": "f81de4d44f7994c8b286171abc612493607476ac171f03b2d0078a7c9c1c3671",
