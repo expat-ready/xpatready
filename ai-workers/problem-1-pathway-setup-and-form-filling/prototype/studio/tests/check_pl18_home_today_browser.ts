@@ -31,6 +31,7 @@ import { fakeJobs } from "../ports/jobs.ts";
 import { client, recorder } from "./runtime/api.ts";
 import { readDemoBookings } from "../api/src/demo-bookings.ts";
 import { TIME_ZONE, writeSetting } from "../api/src/platform/settings.ts";
+import { platformAuditWorkspaceId } from "../api/src/platform/identity/audit.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
@@ -105,7 +106,8 @@ const MIDDAY = ["Pacific/Honolulu", "America/Anchorage", "America/Los_Angeles", 
 const offNoon = (zone: string, t: Date) => { const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(t).split(":").map(Number); return Math.abs(h * 60 + m - 720); };
 const at = new Date(), MID = MIDDAY.reduce((a, z) => (offNoon(z, at) < offNoon(a, at) ? z : a));
 const ownOffice = Number(sql(`select count(*) from platform_staff_office where firm_id = '${A}' and staff_id = '${R}'`));
-await withFirm(A, () => writeSetting(db, { firmId: A, key: TIME_ZONE.key, value: MID, by: file.hostActorId }));
+const auditWs = await platformAuditWorkspaceId(db);
+await withFirm(A, () => writeSetting(db, { firmId: A, key: TIME_ZONE.key, value: MID, by: file.hostActorId, workspaceId: auditWs, reason: "PL-18 check: the office day nearest midday (R1.120)" }));
 ZONE = (await feed(TR)).officeTimeZone; today = dayIn(ZONE);
 ok("PL-18 setup (R1.120): the office day is the check's own: the Sample firm's zone is the one nearest midday now, the host has no office of their own",
   ownOffice === 0 && ZONE === MID && offNoon(MID, new Date()) <= 120, { MID, ZONE, local: new Intl.DateTimeFormat("en-GB", { timeZone: MID, dateStyle: "short", timeStyle: "short" }).format(new Date()), ownOffice });
