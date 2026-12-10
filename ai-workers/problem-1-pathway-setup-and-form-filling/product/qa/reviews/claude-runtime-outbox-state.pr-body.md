@@ -26,6 +26,9 @@ Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, open PRs ("out
 Docs read: none (no new library API; pg-boss 12.38.0's job table columns as `jobs/stuck-check.ts` already reads them, and its stored failure output `{name, message, stack}` from `node_modules/pg-boss/dist/manager.js`).
 Card unchanged: `tools/` is not in a module card; no entry point, table or invariant of a card changes.
 
+## Path and merge (Lead 93, 10 Dec)
+The ready-opener holds `prototype/studio/tools/` as gate files on purpose (tools there run in the cloud with the task's rights), so this PR is marked ready and merged by the founder; the path stays beside `first-owner.ts`. The header now records that invite af58f337 was delivered after about 30-40 minutes, so the tool's first run explains that delay.
+
 ## Questions for the tech lead
 1. pg-boss stores every handler failure as `Error` (`pgboss-jobs.ts` `cleanError` rewraps it), so the error *name* line always says `Error`; the masked message carries the real cause (e.g. ProviderRefused's words). Recommendation: keep as is for this diagnosis; if the name matters later, `cleanError` can keep the original name (a one-line runtime change, its own row).
 

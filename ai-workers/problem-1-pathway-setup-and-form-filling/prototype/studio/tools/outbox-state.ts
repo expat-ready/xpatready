@@ -3,6 +3,9 @@
 // SUPPRESSED or FAILED (messages.ts deliverFirm writes no log line for either), a messages.send handler that threw (pg-boss
 // keeps the error on the job and the app logs only pg-boss's background "error" event), or jobs created and never run
 // (no worker took them).
+// First real use (Lead 93, 10 Dec): the staging first-Owner invitation, outbox af58f337 (firm 12f4dec8), was delivered,
+// but only after about 30-40 minutes (queued 23:39Z 9 Dec, arrived about 00:1xZ 10 Dec) instead of within the sweep's
+// few minutes; this tool's first run explains that delay (the job's created, started and completed times and retries).
 //
 // How to run it (staging; never needed locally): as the service's own image and settings, like tools/first-owner.ts, i.e.
 // `aws ecs run-task` on the service's task definition with a command override, the service's own DATABASE_URL in scope:
