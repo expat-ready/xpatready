@@ -138,3 +138,8 @@ R1.80 is the anchor cell the check reads (P-733 format); these rows are not R1.8
 | Item | Rows a brief may name | Lead | Parts left |
 |---|---|---|---|
 | R1.75, R1.106, R1.37, R1.56, R1.77, R1.98, R1.80, R1.35 | AG1-LEAVER, AG3-PROSPECTQ, AG4-PUBLIC, AG6-ADDCOST, AG7-DECFIX, AG7-EMPQ, AG7-FORMONLY, AG7-IMPORTCASE | Lead 95 | S3 batch 2 (10 Dec); AG4-PUBLIC, AG7-DECFIX, AG7-IMPORTCASE and AG3-PROSPECTQ wait on nothing |
+
+## Compressed plan Should: S3 batch 5 (shaping session S3, 10 Dec; batches 1-4 are #6268, #6276 and their own PRs; rows in BACKLOG "Batch 5")
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.75, R1.74, R1.62, R1.63, R1.101, R1.54, R1.56, R1.20, R1.98 | AG13-DATEDTASK, AG15-VIS, AG15-WORK, AG15-BEHALF, AG15-EMAIL, AG15-FILINGS, AG16-NUMBERING, AG16-VIEW | Lead 95 | S3 batch 5 (10 Dec); AG15-EMAIL and AG16-NUMBERING wait on nothing; AG13-DATEDTASK after AG11-MINDER, AG15-VIS after CP9-2b, AG15-WORK after AG7-QUESTBACK, AG15-BEHALF after AG15-WORK, AG15-FILINGS after AG15-VIS, AG16-VIEW after PF-6vt and AG17-PLAN |
