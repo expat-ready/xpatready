@@ -6,7 +6,7 @@
 // changes with one value, while a combination no row names keeps its fingerprint (DW2); a case pinned to release 1 keeps
 // release 1's wage threshold after release 2 changes it (DW3); ruleAt never reads a row outside its dates (DW4, BR-5); no
 // LMIA number in api/src or engine code (DW6, P-319's guard pattern). Every value here is a test fixture (1234 cents and
-// the like), never an ESDC value; samples/lmia-rules.json is Sample with every value not known. Rules only, no AI (US$0).
+// the like), never an ESDC value; samples/lmia-rules.json holds the cited values of the r198 evidence file (R1.98). Rules only, no AI (US$0).
 //   zsh studio/tools/isolated.sh runtime_cs98r 4436 start && tsx studio/tests/check_cs98r_lmia_rules.ts 4436 xr_studio_runtime_cs98r
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -299,13 +299,30 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
   ok("CS-98r fail/pass (sign-off words, long file): a 200-row file's Review words name its last row and every row (never cut at a length)", longWords.length > 4000 && /region list: R199 "Sample region number 199/.test(longWords) && (longWords.match(/region list: R\d+/g) ?? []).length === 200, longWords.length);
 
   sql(`delete from corp_rule_set where key like 'cs98r.%'`);   // the fixture's rows would make the Sample file's ON row a second current row (I-2)
-  // The Sample file itself imports as it is: every row Sample, every value not known (no value guessed, AGENTS rule 4).
+  // R1.98: the file itself imports whole, every rule value cited from ESDC's pages as read by the r198 evidence lane on
+  // 6 Dec 2026 (product/evidence/r198-lmia-values-2026-12-06.md); only the region list (geography) stays Sample.
   const sampleFile = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "lmia-rules.json"), "utf8"));
+  const allRows = (f: any): any[] => ["wage_thresholds", "prevailing_wages", "advertising", "restrictions", "validity", "reference_lists"].flatMap((t) => (f[t] ?? []).map((row: any) => ({ t, row })));
+  const sampled = allRows(sampleFile).filter((x) => x.row.source_ref === "Sample");
   r = await propose(sampleFile);
-  ok("CS-98r pass (Sample file): samples/lmia-rules.json is proposed whole, every row Sample", r.status === 201 && /28 of 28 rows Sample/.test(r.body?.label ?? ""), [r.status, words(r)]);
+  ok("R1.98 pass (cited file): samples/lmia-rules.json is proposed whole, its Sample rows counted", r.status === 201 && new RegExp(`${sampled.length} of ${allRows(sampleFile).length} rows Sample`).test(r.body?.label ?? ""), [r.status, words(r)]);
   if (r.body?.id) await call("POST", `/library/changes/${r.body.id}/withdraw`, { note: "Test: withdrawn (CS-98r)." });
-  const numbersInFile = JSON.stringify(sampleFile).match(/"(hourly_cents|min_consecutive_days|window_days|length|cap_share_percent|small_employer_threshold)":\s*[0-9]/g) ?? [];
-  ok("CS-98r fail (Sample file): it holds no rule value at all until AG17-EVm cites one", numbersInFile.length === 0, numbersInFile);
+  ok("R1.98 pass (cited file): only the region list (geography) is Sample; every rule table row is cited", sampled.length > 0 && sampled.every((x) => x.t === "reference_lists" && x.row.list === "REGION"), sampled.filter((x) => x.row.list !== "REGION").slice(0, 3));
+  const EVIDENCE = readFileSync(join(import.meta.dirname, "..", "..", "..", "product", "evidence", "r198-lmia-values-2026-12-06.md"), "utf8");
+  const uncited = (f: any) => allRows(f).filter((x) => x.row.source_ref !== "Sample").filter((x) => { const s = x.row.source_ref; return !/^https:\/\/www\.canada\.ca\/en\/employment-social-development\/services\/foreign-workers\//.test(s?.url ?? "") || !EVIDENCE.includes(s.url) || s.date !== "2026-12-06" || !EVIDENCE.includes(s.quote) || !s.page; }).map((x) => `${x.t}:${JSON.stringify(x.row.source_ref).slice(0, 80)}`);
+  ok("R1.98 pass (sources): every cited row names an ESDC page of the evidence file, a section, the day read (6 Dec 2026) and a quote found word for word in it", uncited(sampleFile).length === 0, uncited(sampleFile).slice(0, 3));
+  const planted = JSON.parse(JSON.stringify(sampleFile)); planted.validity[0].source_ref.quote = "valid for up to 9 months";
+  ok("R1.98 fail (sources): a quote that is not in the evidence file is caught by the same check", uncited(planted).length === 1, uncited(planted));
+  // Each threshold equals the evidence file's table (both columns), so a value typed wrong fails here.
+  const table = new Map(EVIDENCE.split("\n").map((l) => l.match(/^\| [A-Z][^|]+\| ([A-Z]{2}) \| (\d+\.\d{2}) \| (\d+\.\d{2}) \|$/)).filter((m): m is RegExpMatchArray => !!m).map((m) => [m[1], { now: Math.round(Number(m[2]) * 100), prior: Math.round(Number(m[3]) * 100) }]));
+  const wrong = (f: any) => f.wage_thresholds.filter((w: any) => { const e = table.get(w.region); return !e || w.hourly_cents !== (w.effective_from >= "2026-07-17" ? e.now : e.prior); }).map((w: any) => `${w.region} ${w.effective_from} ${w.hourly_cents}`);
+  ok("R1.98 pass (thresholds): 13 provinces and territories × 2 columns, each equal to the evidence table", table.size === 13 && sampleFile.wage_thresholds.length === 26 && wrong(sampleFile).length === 0, [table.size, wrong(sampleFile)]);
+  const typo = JSON.parse(JSON.stringify(sampleFile)); typo.wage_thresholds.find((w: any) => w.region === "ON" && w.effective_from === "2026-07-17").hourly_cents += 1;
+  ok("R1.98 fail (thresholds): one cent off on Ontario's current threshold is caught", wrong(typo).length === 1, wrong(typo));
+  // On a date in each column, ruleAt reads the page's figure for that date (P-496 (1): a later column never rewrites an earlier one).
+  const asRelease: SnapRules[] = [{ ...sampleFile, sha256: "x" }];
+  const on = (d: string) => ruleAt(asRelease, "wage_thresholds", (w) => w.region === "ON", d)?.hourly_cents;
+  ok("R1.98 pass/fail (dates): Ontario reads the older column on 16 Jul 2026 and the newer from 17 Jul 2026; none before 27 Jun 2025", on("2026-07-16") === table.get("ON")?.prior && on("2026-07-17") === table.get("ON")?.now && on("2025-06-26") === undefined, [on("2026-07-16"), on("2026-07-17"), on("2025-06-26")]);
 
   // DW6. No LMIA number in api/src or engine code (P-319's guard pattern): the rules are data.
   const ROOT = join(import.meta.dirname, "..");
