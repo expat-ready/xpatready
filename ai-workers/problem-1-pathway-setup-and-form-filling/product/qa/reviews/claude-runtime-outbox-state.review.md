@@ -73,3 +73,35 @@ Fix: print the row lines before the job read, or catch the job read and print `m
 **Verdict: Approve** (no open Important).
 
 Reviewer: Approve d5b4282343ff52796484059f2ed0cfebc4aeb2f9
+
+## Round 2
+
+Round 2 (diff only, REVIEW.md §6, P-277 round-2 diff-only rule) of head `4a0e322e32ff5f9f267df0d54868d58594febe71`, by an independent reviewer.
+Diff read: `git diff d5b4282343ff52796484059f2ed0cfebc4aeb2f9 4a0e322e32ff5f9f267df0d54868d58594febe71`. It changes four files: the tool, its test, the PR body, and this review file (added with round 1's text).
+Risky PR (REVIEW.md §5)? Still no.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+### What I ran
+* From `prototype/studio`: `node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_ops_outbox_state.ts` gave **14 passed, 0 failed, exit 0** in about 11 s. The scratch database was made and dropped.
+
+### Round 1 nits
+* **Nit 1 (retry count not proved): fixed.** The runner now runs with `retryLimit: 1` (`tests/check_ops_outbox_state.ts:40`). The setup case waits for `failed`, which comes only after the one retry. The asserts are now `retry 1 of 1` for the thrown job (in the function at `:78` and as a process at `:101`) and `retry 0 of 1` for the waiting job (`:70`). Round 1's mutation, which hard-coded `retry 0 of 0`, now fails three cases. Hard-coding `1 of 1` fails the QUEUED case. So `retry_count` really is read and printed.
+  (A hard-coded `of 1` would still survive, because both jobs share one limit. The column read is plain, so this is not raised.)
+* **Nit 2 (`state_reason` masking untested): fixed.** The SUPPRESSED row's reason now carries its planted address (`:48`). The test asserts `state_reason: NO_CONSENT: MARKETING (<address>)` (`:72`), and the final scan for planted text covers it too.
+* **Nit 3 (a failed job read hid the row's state): fixed.** `outboxState` builds the row lines first, then calls `jobLines` inside a try (`tools/outbox-state.ts:79-83`). On a failure it appends `messages.send jobs: pg-boss's job table could not be read (<masked name>: <masked message>)` and returns code 1 with every line kept.
+  The CLI prints `out.lines`, then sets `process.exitCode = out.code`, so the result is exit 1 with the row's state on stdout. The new case (`:81-85`) throws an error naming a planted address and asserts code 1, `state: FAILED`, `msg_event: 1` and the masked cause with `<address>`. Its lines go into `printed` for the final scan.
+
+### New problems checked (none found)
+* **Nothing personal printed.** The new error line masks both the name and the message. The refactor into `jobLines` changes no SELECT column and no mask: the key, the error name and the message still pass `maskText`, and the stack is still never read.
+* **Exit codes.** The return type widens to `0 | 1 | 2`. Not found still returns 2 before any job read. A failure in the firm-scoped msg read still throws to the CLI's catch, which gives exit 1. The process case still proves 0, 2 and usage 2. If the counts query fails after the per-job lines, those lines are kept and the failure line follows. That is correct.
+* **The refactor.** `jobLines` appends to the same array in the same order as before, so the output for a good read is unchanged. Every earlier case still passes with its earlier regexes, apart from the retry values above.
+* **Read-only.** There is no new write. The read-only before/after case still passes.
+* The PR body's Done-when and Review lines now match the code and the 14/0 run.
+
+### Journey test
+Not applicable, as in round 1: this is a command-line tool, with no screen and no person-facing journey.
+
+**Verdict: Approve** (no open Important; all three round 1 nits fixed).
+
+Reviewer: Approve 4a0e322e32ff5f9f267df0d54868d58594febe71

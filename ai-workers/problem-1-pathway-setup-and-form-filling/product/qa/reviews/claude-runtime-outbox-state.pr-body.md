@@ -30,7 +30,8 @@ Card unchanged: `tools/` is not in a module card; no entry point, table or invar
 1. pg-boss stores every handler failure as `Error` (`pgboss-jobs.ts` `cleanError` rewraps it), so the error *name* line always says `Error`; the masked message carries the real cause (e.g. ProviderRefused's words). Recommendation: keep as is for this diagnosis; if the name matters later, `cleanError` can keep the original name (a one-line runtime change, its own row).
 
 ## Review
-* Round 1 (d5b4282343ff52796484059f2ed0cfebc4aeb2f9): Approve, 0 Important, 3 Nit (`qa/reviews/claude-runtime-outbox-state.review.md`). Nit 1 (retry count not really tested): the runner now retries once; asserts `retry 1 of 1` and `retry 0 of 1`. Nit 2 (`state_reason` masking untested): an address planted in a reason prints `<address>`. Nit 3 (a failed pg-boss read lost the row's lines): the row's lines print first, then the masked cause, exit 1; new case. Fixed in the next commit.
+* Round 1 (d5b4282343ff52796484059f2ed0cfebc4aeb2f9): Approve, 0 Important, 3 Nit (`qa/reviews/claude-runtime-outbox-state.review.md`). Nit 1 (retry count not really tested): the runner now retries once; asserts `retry 1 of 1` and `retry 0 of 1`. Nit 2 (`state_reason` masking untested): an address planted in a reason prints `<address>`. Nit 3 (a failed pg-boss read lost the row's lines): the row's lines print first, then the masked cause, exit 1; new case. Fixed in 4a0e322e32.
+* Round 2 (4a0e322e32ff5f9f267df0d54868d58594febe71, the diff since round 1): Approve, 0 Important, 0 Nit; 14 passed, 0 failed. The head after it adds only this body and the review record.
 * Reviewer's Lead questions: firm-less (platform account) outbox rows are outside the tool (the staging invite is a firm row); the all-firms queue-counts line is beyond the brief, counts only; the staging run follows the deploy; the `Error` name (Question 1).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
