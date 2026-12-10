@@ -23,7 +23,7 @@ Duplicate check: searched BACKLOG.md, qa/BUGS.md, open PRs (0 open naming ADOPT)
 
 **Founder steps:** none in this batch.
 
-check-docs: `bash product/tools/check-docs.sh` exit 0 ("docs OK").
+check-docs: `bash product/tools/check-docs.sh` exit 0 ("docs OK") on the head. The first commit had one MISSING LINK (ADOPT-18 cited the UI kit's MODULE.md by a short path); the second commit gives its full path.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
