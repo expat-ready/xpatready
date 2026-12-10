@@ -80,3 +80,19 @@ or CI).
 **Verdict: Approve** (no open Important)
 
 Reviewer: Approve 196bde568393c6b81e010ebef3c004a5cfcffd2f
+
+## Round 2: diff only, `196bde5683..1c404b08c9` (commits 5ab687080f, 1c404b08c9)
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.** Both round 1 Nits are answered, and the diff adds nothing new that is wrong.
+* **Nit 1: answered.** Comment at `check_pl18_home_today_browser.ts:98-100` and the Explainer at `pr-body.md:10`. Both now
+  say that in Toronto's morning My Tasks lists 1 of the 2 seeded tasks, and that D2 still needs `tasks >= 1` and the API's
+  count. This matches round 1's evidence (`tasks:1` on the real clock).
+* **Nit 2: answered.** Line 98 now reads "the product's settings write, recorded as the Owner".
+* **Question: answered.** The review section and the suite section of the PR body are filled.
+  * The two suite failures it names are `check_pf4_identity.ts` (database name mismatch in the runner) and
+    `check_runtime_r1c.cjs` (a 1 s budget at 1032–1047 ms on a loaded 4-core container).
+  * Neither reads a file this PR changes, and the code diff is comment-only. They are put to the tech lead with a
+    recommendation: rely on the PR's GitHub check.
+  * Within this diff that is an accepted, stated deviation, not a finding.
+* The committed review files are byte-identical to the ones I wrote in round 1.
+
+Reviewer: Approve 1c404b08c999d20d93d67fa3f7c7e5d15708d202
