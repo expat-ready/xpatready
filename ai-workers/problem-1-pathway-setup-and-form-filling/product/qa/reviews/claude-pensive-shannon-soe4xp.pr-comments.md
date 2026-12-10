@@ -4,3 +4,8 @@
 * `reviewer-gate.py --pr 6286`: OK on the comment path at fc431499. This commit adds only this file and the .approve file, naming its parent (P-964 staged path).
 * Please: mark #6286 ready for review (opened with the user's token, so the ready opener only warns: "the desk marks it Ready"), and add the label `review: approved` if it is still used. The lane cannot: both calls were refused by Rule P-911 ("is not one of the two allowed paths").
 * Row test at the head: 75 passed, 0 failed. Questions for the tech lead are in the PR body.
+
+## After the gates fix (10 Dec)
+* `gates` (eslint) and `types` failed on 69c8721a1 because of this PR's test block; fixed in 73f85e893 (typed, no `any`; CI's `typecheck.mjs` PASS here; eslint exit 0; row test 75 passed, 0 failed).
+* A new fresh reviewer (whole head, REVIEW.md §6) approved 73f85e893740b33840835d18d9f1bdce522c207d: 0 Important, 1 Nit (a hand-written `Cite` type; kept, follow-up if wanted). It checked the re-typing line by line and caught all 24 wrong files.
+* Gate line for the Lead to post if wanted: `Reviewer: Approve 73f85e893740b33840835d18d9f1bdce522c207d` (staged in the .approve file of this commit, which adds only review files).
