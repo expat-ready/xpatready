@@ -349,10 +349,10 @@ add(src='A164 full-power plan', name=f'Close or drop the {open_n} items still Op
 add(src='TRK-8D-01..119 work register', name='The 8 Dec work register is folded into this register', track='LAB', owner='Lead', status='Dropped',
     reason='duplicate: its items with owners became BACKLOG "Register follow-ups" rows, which this register carries', evidence='design/work-register-2026-12-08.md; BACKLOG.md "Register follow-ups"', done_when='—')
 demo = [
-    ('DEMO-DATE', 'Lead confirms the investor demo date and the demo-ready set of rows', 'Lead', 'Not shaped', 'STATE.md and rolling-flow-plan name one demo date and this register\'s demo-ready count', 'est. 11 Dec 20:00 IST', ''),
-    ('DEMO-SCRIPT', 'A 3-minute demo script on the finished story, every scene backed by a Works row', 'Lead', 'Not shaped', 'script lists 10 scenes, each with its R1/C row at Works on main', 'est. 15 Dec', 'DEMO-DATE; PL-2'),
-    ('DEMO-REHEARSAL', 'One full rehearsal on the golden demo copy, timed, no demo chrome, no errors', 'qa lane', 'Not shaped', 'qa report: the script walked end to end twice, 0 page errors, under 4 minutes', 'est. 17 Dec', 'DEMO-SCRIPT; IR-1; IR-2b; PL-2'),
-    ('DEMO-RECORD', 'The founder records the investor video from the rehearsed script', 'founder', 'Founder step', 'video file in the private home, scenes match the script', 'proposed 18 Dec 2026', 'DEMO-REHEARSAL; PL-6'),
+    ('DEMO-DATE', 'Lead fixes the exact investor demo day inside the founder\'s window (Sun 13 or Mon 14 Dec; founder 10 Dec: in 3 to 4 days, no AI workers in the demo)', 'Lead', 'Not shaped', 'STATE.md and rolling-flow-plan name one demo day and this register\'s demo-ready count', 'est. 11 Dec 12:00 IST', ''),
+    ('DEMO-SCRIPT', 'A 3-minute demo script on the finished story, every scene backed by a Works row', 'Lead', 'Not shaped', 'script lists 10 scenes, each with its R1/C row at Works on main; AI appears only as a concept (AI-Q1)', 'est. 11 Dec 20:00 IST', 'DEMO-DATE; PL-2'),
+    ('DEMO-REHEARSAL', 'One full rehearsal on the golden demo copy, timed, no demo chrome, no errors', 'qa lane', 'Not shaped', 'qa report: the script walked end to end twice, 0 page errors, under 4 minutes', 'est. 12 Dec 20:00 IST', 'DEMO-SCRIPT; IR-1; IR-2b; PL-2'),
+    ('DEMO-RECORD', 'The founder records the investor video from the rehearsed script', 'founder', 'Founder step', 'video file in the private home, scenes match the script', 'Sun 13 or Mon 14 Dec 2026 (founder 10 Dec)', 'DEMO-REHEARSAL; PL-6'),
     ('CMP-METHOD', 'Team-code comparison: method agreed (this register\'s section)', 'Lead', 'Done', 'method section on main, read-only, teams never people', '', ''),
     ('CMP-DATA', 'Team-code comparison: measure every number the method names, from the newest code/ capture and our main', 'evidence lane (Mac)', 'Not shaped', 'a dated table with each metric measured or marked "not measured: <why>", script and sample named', 'est. 14 Dec', 'CMP-METHOD; N-LIFT'),
     ('CMP-REPORT', 'Team-code comparison: private one-pager for the founder (share version only when the founder asks)', 'Lead', 'Not shaped', 'one page in the private home, every claim with its evidence; no people named', 'est. 15 Dec', 'CMP-DATA'),
@@ -376,6 +376,15 @@ for r in rows:
         r['essential'] = 'no: follow-up beyond the journeys (founder decides)'
     else:
         r['essential'] = 'yes'
+# Founder 10 Dec ~05:5x IST (via Desk 22): rows an AI worker will cover are tagged "AI worker":
+# not built from documents now, covered after the demo. Open rows only; built AI assists stay as they are.
+AIW_SRC = ('X-6', 'X7', 'L3', 'L5', 'L-SA11', 'SA1B-AIREGION', 'ADOPT-20')
+AW = 'AI worker: covered after the demo, not built from documents now (founder 10 Dec)'
+for r in rows:
+    if r['status'] in ('Done', 'Dropped'):
+        continue
+    if r['src'].split(' ')[0] in AIW_SRC:
+        r['essential'] = AW
 json.dump(rows, open(f'{S}/rows.json', 'w'), indent=0)
 c = collections.Counter((r['track'], r['status']) for r in rows)
 print(len(rows))
