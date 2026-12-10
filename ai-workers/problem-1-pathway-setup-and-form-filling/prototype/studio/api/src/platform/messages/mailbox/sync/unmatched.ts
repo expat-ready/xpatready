@@ -28,7 +28,7 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import type { AuditPort } from "../../../../../../ports/audit.ts";
-import { mailAddress, MailRecord, type MailMatchRegistry, type MailRecordLabel } from "../../../../../../ports/mail-match.ts";
+import { mailAddress, MailRecord, MailRecordKind, type MailMatchRegistry, type MailRecordLabel } from "../../../../../../ports/mail-match.ts";
 import { MailboxAddress } from "../../../../../../ports/mailbox.ts";
 import { firmAddresses, isFirmAddress } from "./sync.ts";
 import { maskMailbox } from "../connections.ts";
@@ -46,7 +46,10 @@ export const LinkBody = z.strictObject({ record: MailRecord, learnAddress: z.boo
 // filed there (someone moved or un-filed it since the page was opened) the route answers 409 CHANGED and writes nothing.
 // Without `from`, today's behaviour: from wherever it is now.
 export const MoveBody = z.strictObject({ record: MailRecord, from: MailRecord.optional() });
-export const UnfileBody = z.strictObject({ from: MailRecord.optional() });
+// Un-file takes no body: its `from` is the query's fromKind and fromId (both or neither), so the route has no all-optional
+// body whose empty form would reach the email lookup before the input is judged (PF-28's "missing" probe).
+export const UnfileQuery = z.strictObject({ fromKind: MailRecordKind.optional(), fromId: MailRecord.shape.id.optional() })
+  .superRefine((q, c) => { if (!q.fromKind !== !q.fromId) c.addIssue({ code: "custom", path: [q.fromKind ? "fromId" : "fromKind"], message: "Give both fromKind and fromId, or neither." }); });
 /** The rule field of a move or un-file line for an email a person filed (SA-11-39 edge case "by hand"). */
 export const BY_HAND = "by-hand";
 /** PF-19ms: entries per page (Sample). */
@@ -188,9 +191,10 @@ export class UnmatchedInbox {
   }
 
   /** Un-files a filed email: it leaves its record and returns to Unmatched (SA-11-39 rules 1 and 3, action unfile). */
-  async unfile(ctx: StaffContext, id: string, body?: unknown): Promise<{ unfiled: true; unmatchedId: string }> {
-    if (typeof id !== "string" || !UUID.test(id)) return noEmail();   // PF-28: a malformed id is the one 404, before the body
-    const { from } = parseInput(UnfileBody, body ?? {});
+  async unfile(ctx: StaffContext, id: string, query?: unknown): Promise<{ unfiled: true; unmatchedId: string }> {
+    if (typeof id !== "string" || !UUID.test(id)) return noEmail();   // PF-28: a malformed id is the one 404, before the query
+    const q = parseInput(UnfileQuery, query ?? {});
+    const from = q.fromKind && q.fromId ? { kind: q.fromKind, id: q.fromId } : undefined;
     return withFirm(ctx.firmId, async () => {
       const e = await this.filedEmail(ctx, id);
       if (from && !this.filedAt(e, from)) changed();

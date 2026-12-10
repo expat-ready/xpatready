@@ -6,7 +6,7 @@
 // the focus). Both call POST /api/platform/emails/:id/move | /unfile; the server checks every rule and writes the one
 // `mail.refiled` audit line. After either, the message leaves this record: the Emails section and Unmatched refresh, a
 // toast says what happened, and the focus goes to the section's heading (WCAG 2.4.3).
-// R1.52-F3b (#6107 breaker N1): both send `from`, the record this page shows the email on; the server answers 409 CHANGED,
+// R1.52-F3b (#6107 breaker N1): both send `from` (Move in its body, Un-file as ?fromKind=&fromId=), the record this page shows the email on; the server answers 409 CHANGED,
 // nothing written, when the email has left it since (a colleague's move or un-file, another tab), so a stale screen never
 // moves it again from the other record. This replaces the read-before-write check (it could not tell on a long list).
 import * as React from "react";
@@ -162,7 +162,7 @@ export function useRefile(record: Rec, heading: () => HTMLElement | null) {
     if (!unfiling || busy) return;
     setBusy(true); setProblem(null);
     try {
-      await staffApi(`/platform/emails/${unfiling.id}/unfile`, { method: "POST", json: { from: record } });
+      await staffApi(`/platform/emails/${unfiling.id}/unfile?fromKind=${encodeURIComponent(record.kind)}&fromId=${encodeURIComponent(record.id)}`, { method: "POST" });
       await done(REFILE_WORDS.unfiled);
     } catch (x) {
       if (stale(x)) left();

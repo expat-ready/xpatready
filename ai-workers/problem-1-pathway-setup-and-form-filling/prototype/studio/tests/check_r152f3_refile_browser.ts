@@ -177,14 +177,14 @@ try {
   await p.reload(); await p.locator("[data-email-section]").waitFor({ timeout: 20_000 }); await openThread(p, "Study plan");
   await p.locator(`[data-email-unfile="${E4}"]`).click(); await p.getByRole("dialog").waitFor({ timeout: 20_000 });
   const meanwhile4 = await api(O, "POST", `/platform/emails/${E4}/move`, { record: { kind: "fo-lead", id: other.id } });
-  const unfileSent = p.waitForRequest((r) => r.method() === "POST" && /\/api\/platform\/emails\/[^/]+\/unfile$/.test(r.url()), { timeout: 20_000 });
+  const unfileSent = p.waitForRequest((r) => r.method() === "POST" && /\/api\/platform\/emails\/[^/]+\/unfile\?/.test(r.url()), { timeout: 20_000 });
   await p.locator("[data-unfile-confirm]").click();
-  const unfileFrom = (await unfileSent).postDataJSON() as { from?: unknown } | null;
+  const unfileUrl = new URL((await unfileSent).url()), unfileFrom = { kind: unfileUrl.searchParams.get("fromKind"), id: unfileUrl.searchParams.get("fromId") };
   const staleUnfile = await p.locator("[data-unfile-problem]").innerText({ timeout: 20_000 }).catch(() => "");
   ok("R1.52-F3 U3 fail: an email a colleague moved meanwhile is not un-filed from the stale screen; the confirmation says so",
     meanwhile4.status === 200 && staleUnfile.startsWith("This email was moved or un-filed after this page was opened.") && sql(`select filed_id from msg_email where id = '${E4}'`) === other.id && refiled(E4) === "1|move", { staleUnfile, r: refiled(E4) });
-  ok("R1.52-F3b U3: the Un-file request carries `from`, the record the screen shows the email on; the server's 409 CHANGED is what stops it",
-    JSON.stringify(unfileFrom?.from) === JSON.stringify({ kind: "fo-lead", id: lead.id }), { unfileFrom });
+  ok("R1.52-F3b U3: the Un-file request carries `from` (?fromKind=&fromId=), the record the screen shows the email on; the server's 409 CHANGED is what stops it",
+    JSON.stringify(unfileFrom) === JSON.stringify({ kind: "fo-lead", id: lead.id }), { unfileFrom });
   await p.keyboard.press("Escape"); await p.getByRole("dialog").waitFor({ state: "detached", timeout: 20_000 });
 
   // M3 (break r1 M1, m6): a company's prospect is found (by an accent-free, spaced-out search) and the email moves there

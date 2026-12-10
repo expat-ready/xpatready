@@ -817,12 +817,12 @@ try {
     const staleFrom = [
       await throwsCode(() => inbox.move(adminCtx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, from: { kind: FO_PROSPECT, id: PROS_TWO.id } })),
       await throwsCode(() => inbox.move(adminCtx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, from: { kind: FO_LEAD, id: PROS_OWNED.id } })),
-      await throwsCode(() => inbox.unfile(adminCtx, eM!.id, { from: { kind: FO_PROSPECT, id: PROS_A.id } })),
+      await throwsCode(() => inbox.unfile(adminCtx, eM!.id, { fromKind: FO_PROSPECT, fromId: PROS_A.id })),
     ];
     ok("PF-19mi F3b fail (R1.52-F3b): a Move or Un-file with a stale `from` (another record, or the right id of another kind) → 409 CHANGED; nothing moved, no mail.refiled line",
       JSON.stringify(staleFrom) === JSON.stringify(["CHANGED", "CHANGED", "CHANGED"]) && f3bLines() === f3bBefore && (await row(INFO_L, toFree.id))?.filedId === PROS_OWNED.id, staleFrom);
-    const badFrom = [await throwsCode(() => inbox.move(adminCtx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, from: "x" })), await throwsCode(() => inbox.unfile(adminCtx, eM!.id, { from: { kind: FO_PROSPECT } })), await throwsCode(() => inbox.unfile(adminCtx, eM!.id, { other: 1 }))];
-    ok("PF-19mi F3b fail: a `from` that is not a record, or another field, → 422 INVALID, nothing written", JSON.stringify(badFrom) === JSON.stringify(["INVALID", "INVALID", "INVALID"]) && f3bLines() === f3bBefore && (await row(INFO_L, toFree.id))?.filedId === PROS_OWNED.id, badFrom);
+    const badFrom = [await throwsCode(() => inbox.move(adminCtx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, from: "x" })), await throwsCode(() => inbox.unfile(adminCtx, eM!.id, { fromKind: FO_PROSPECT })), await throwsCode(() => inbox.unfile(adminCtx, eM!.id, { other: 1 })), await throwsCode(() => inbox.unfile(adminCtx, eM!.id, { fromKind: FO_PROSPECT, fromId: "x" }))];
+    ok("PF-19mi F3b fail: a `from` that is not a record, or another field, → 422 INVALID, nothing written", JSON.stringify(badFrom) === JSON.stringify(["INVALID", "INVALID", "INVALID", "INVALID"]) && f3bLines() === f3bBefore && (await row(INFO_L, toFree.id))?.filedId === PROS_OWNED.id, badFrom);
     const rightFrom = await inbox.move(adminCtx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, from: { kind: FO_PROSPECT, id: PROS_OWNED.id.toUpperCase() } });
     const atA = (await row(INFO_L, toFree.id))?.filedId;
     const noFrom = await inbox.move(adminCtx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_OWNED.id } });
@@ -916,10 +916,10 @@ try {
     const ctl = new MailInboxController(stubInbox as never, {} as never);
     const meta = (k: "move" | "unfile") => { const h = (MailInboxController.prototype as unknown as Record<string, object>)[k]; return [Reflect.getMetadata(METHOD_METADATA, h), Reflect.getMetadata(PATH_METADATA, h)]; };
     const rq = { platform: adminCtx };
-    await ctl.move(rq as never, "e-1", { record: { kind: FO_LEAD, id: "r-1" } }); await ctl.unfile(rq as never, "e-2", { from: { kind: FO_LEAD, id: "r-2" } });
+    await ctl.move(rq as never, "e-1", { record: { kind: FO_LEAD, id: "r-1" } }); await ctl.unfile(rq as never, "e-2", { fromKind: FO_LEAD, fromId: "r-2" });
     ok("PF-19mi H1 pass: POST /api/platform/emails/:id/move and /unfile reach Move and Un-file with the person, the id and the body",
       JSON.stringify(meta("move")) === JSON.stringify([RequestMethod.POST, "emails/:id/move"]) && JSON.stringify(meta("unfile")) === JSON.stringify([RequestMethod.POST, "emails/:id/unfile"])
-      && calls.length === 2 && calls[0]![1] === adminCtx && calls[0]![2] === "e-1" && JSON.stringify(calls[0]![3]) === JSON.stringify({ record: { kind: FO_LEAD, id: "r-1" } }) && calls[1]![0] === "unfile" && calls[1]![1] === adminCtx && calls[1]![2] === "e-2" && JSON.stringify(calls[1]![3]) === JSON.stringify({ from: { kind: FO_LEAD, id: "r-2" } }), { calls: calls.map((c) => c.slice(0, 1).concat(c.slice(2))), m: [meta("move"), meta("unfile")] });
+      && calls.length === 2 && calls[0]![1] === adminCtx && calls[0]![2] === "e-1" && JSON.stringify(calls[0]![3]) === JSON.stringify({ record: { kind: FO_LEAD, id: "r-1" } }) && calls[1]![0] === "unfile" && calls[1]![1] === adminCtx && calls[1]![2] === "e-2" && JSON.stringify(calls[1]![3]) === JSON.stringify({ fromKind: FO_LEAD, fromId: "r-2" }), { calls: calls.map((c) => c.slice(0, 1).concat(c.slice(2))), m: [meta("move"), meta("unfile")] });
     ok("PF-19mi H1 fail (PF-28): a malformed id → the one 404 before the body is read, for Move and for Un-file",
       (await throwsCode(() => inbox.move(adminCtx, "not-a-uuid", { bogus: 1 }))) === "NOT_FOUND" && (await throwsCode(() => inbox.unfile(adminCtx, "not-a-uuid", { bogus: 1 }))) === "NOT_FOUND");
 
