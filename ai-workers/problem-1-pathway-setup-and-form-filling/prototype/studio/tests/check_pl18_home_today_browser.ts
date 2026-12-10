@@ -30,6 +30,7 @@ import { FakeClock } from "../ports/clock.ts";
 import { fakeJobs } from "../ports/jobs.ts";
 import { client, recorder } from "./runtime/api.ts";
 import { readDemoBookings } from "../api/src/demo-bookings.ts";
+import { TIME_ZONE, writeSetting } from "../api/src/platform/settings.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
@@ -64,8 +65,10 @@ const A = sql(`select id from platform_firm where key = '${file.firmKey}'`), R =
 const TR = await signIn(file.firmKey, { actorId: file.hostActorId });
 const day = new Date().toISOString().slice(0, 10);
 const feed = async (t: string) => (await api(t, "GET", `/front-office/bookings/feed?view=mine&from=${plus(day, -1)}T00:00:00Z&to=${plus(day, 3)}T00:00:00Z`)).body as { officeTimeZone: string; items: { id: string; status: string; startsAt: string; person: { id: string; name: string } | null }[] };
-const f1 = await feed(TR), ZONE = f1.officeTimeZone;
-const today = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const f1 = await feed(TR);
+let ZONE = f1.officeTimeZone;
+const dayIn = (zone: string, t = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
+let today = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const todays = (f: typeof f1) => f.items.filter((b) => b.status !== "CANCELLED" && b.status !== "EXPIRED" && new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(b.startsAt)) === today);
 const seededTasks = Number(sql(`select count(*) from plat_task where firm_id = '${A}' and request_key like 'demo-pl18-%' and assignee_staff_id = '${R}'`));
 const lateDay = new Date(Date.now() + 60 * 60_000 + 15 * 60_000);
@@ -88,7 +91,23 @@ for (const until = Date.now() + 900_000; story.status === 202 && Date.now() < un
 }
 ok("PL-18 setup: the finished story is loaded", loaded, story.text.slice(0, 200));
 ok("PL-18 D1 fail: the story's load adds no second booking or task", Number(sql(`select count(*) from fo_booking where firm_id = '${A}'`)) === before.b && Number(sql(`select count(*) from plat_task where firm_id = '${A}'`)) === before.t);
-// Late in the day the seed books nothing (M3): the check books its own row, as a person would, so it never hangs on the clock.
+// R1.120 (nightly 10 Dec, suites (11)): the check's day, never the clock's. The run at 04:5x UTC was minutes before
+// Toronto's midnight (the Sample firm's zone): the seed rightly booked nothing (M3) and the check's own row fell on the
+// office's tomorrow, so Home rightly listed none. From here on the firm's office day is the check's own: the Sample firm's
+// zone is set, through the product's own setting write (audited), to the listed zone nearest midday now, so the rows booked
+// below and the browser's reads have hours of today left, at any hour the check runs (by the Owner, as a person would).
+// The host has no office of their own (their zone is the firm's, hostZone), checked first.
+const MIDDAY = ["Pacific/Honolulu", "America/Anchorage", "America/Los_Angeles", "America/Denver", "America/Chicago", "America/Toronto", "America/Halifax", "America/Sao_Paulo",
+  "Atlantic/South_Georgia", "Atlantic/Azores", "Europe/London", "Europe/Paris", "Europe/Athens", "Europe/Moscow", "Asia/Dubai", "Asia/Karachi", "Asia/Dhaka", "Asia/Bangkok",
+  "Asia/Shanghai", "Asia/Tokyo", "Australia/Brisbane", "Pacific/Noumea", "Pacific/Auckland"];
+const offNoon = (zone: string, t: Date) => { const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(t).split(":").map(Number); return Math.abs(h * 60 + m - 720); };
+const at = new Date(), MID = MIDDAY.reduce((a, z) => (offNoon(z, at) < offNoon(a, at) ? z : a));
+const ownOffice = Number(sql(`select count(*) from platform_staff_office where firm_id = '${A}' and staff_id = '${R}'`));
+await withFirm(A, () => writeSetting(db, { firmId: A, key: TIME_ZONE.key, value: MID, by: file.hostActorId }));
+ZONE = (await feed(TR)).officeTimeZone; today = dayIn(ZONE);
+ok("PL-18 setup (R1.120): the office day is the check's own: the Sample firm's zone is the one nearest midday now, the host has no office of their own",
+  ownOffice === 0 && ZONE === MID && offNoon(MID, new Date()) <= 120, { MID, ZONE, local: new Intl.DateTimeFormat("en-GB", { timeZone: MID, dateStyle: "short", timeStyle: "short" }).format(new Date()), ownOffice });
+// The story's seed ran on Toronto's clock: the check books its own row, as a person would, when the office's today has none.
 const type = sql(`select id from fo_consultation_type where firm_id = '${A}' and slug = '${file.typeSlug}'`);
 const person = sql(`select l.person_id from fo_lead l join fo_arrival_receipt r on r.lead_id = l.id where r.firm_id = '${A}' and r.intake_key = 'manual:${file.bookings[0].leadRequestId}'`);
 const soon = new Date(Math.ceil((Date.now() + 1) / 300_000) * 300_000 + 5 * 60_000);
@@ -97,7 +116,7 @@ if (!todays(await feed(TR)).length) { const own = await bookAt(soon); ok("PL-18 
 // D2's fail: a booking of today, then cancelled, is never listed.
 const gone = await bookAt(new Date(soon.getTime() + 5 * 60_000));
 const cancelled = gone.status < 300 ? await api(TR, "POST", `/front-office/bookings/${gone.body.id}/cancel`) : gone;
-ok("PL-18 D2 setup: a booking of today, cancelled", gone.status < 300 && cancelled.status < 300, { gone: gone.text.slice(0, 200), cancelled: cancelled.text.slice(0, 200) });
+ok("PL-18 D2 setup: a booking of today (the office's date), cancelled", gone.status < 300 && cancelled.status < 300 && dayIn(ZONE, new Date(gone.body.startsAt)) === today, { gone: gone.text.slice(0, 200), cancelled: cancelled.text.slice(0, 200) });
 const shownToday = todays(await feed(TR)).filter((b) => b.id !== gone.body?.id);
 
 // A real deadline reminder for the Owner (M2): a government step on an open case of the firm, its 7-day reminder run by
