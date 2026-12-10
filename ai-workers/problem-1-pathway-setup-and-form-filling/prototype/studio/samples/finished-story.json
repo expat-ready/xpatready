@@ -57,12 +57,12 @@
  "thin_case": {
   "basis": "A second Visitor visa case opened on release 1 before release 2 goes out, to show a case staying on the release it started on (DEMO.md row 16). Only its principal is added; nothing is answered.",
   "reference": "SAMPLE-VV-THIN-1",
-  "principal": "Client B (Sample)",
+  "principal": "Tomas Novak",
   "client": "user-Q"
  },
  "paper_line": {
   "basis": "Tech lead's ruling (8 Nov 09:44 IST) and P-380 Q3: one person's IMM 5257 is filed on Paper, with a written reason, so the story keeps a barcode PDF that a person validates in Adobe. Its filing waits for that validated copy (P-315: a barcode form without one blocks Ready to file), so it is split out of the family's group with a reason and the other filings are recorded together (BR-11). Sample.",
-  "person": "Child 18 or over (Sample)",
+  "person": "Kiran Raman",
   "form": "IMM 5257",
   "reason": "Sample: the person asked to apply on paper (an accommodation, P-380 Q3)",
   "split_reason": "Sample: filed on paper, so it goes on its own once its barcode copy is validated in Adobe"

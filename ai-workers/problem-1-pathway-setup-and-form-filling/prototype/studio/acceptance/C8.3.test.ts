@@ -153,8 +153,10 @@ await main("C8.3", "Representative review: rounds, stamps, changed since review 
   const sForms = rowOf(g, fS)?.forms ?? [];
   const wd = sForms.find((x) => x.item === bcItem);
   p = (await prepare(c.id, officer)).p;
+  // IR-2b: the seeded staff carry realistic names: "who typed it" is the officer's display name as stored, in the case's firm.
+  const officerName = sql(`select s.display_name from platform_staff s join runtime_case k on k.firm_id = s.firm_id where s.actor_id = '${officer}' and k.id = '${c.id}'`) ?? "";
   ok("C8.3-10 pass (BR-7, P-412 F1): a fact change → that form shows \"Approval withdrawn\" naming the fact and who typed it; the other forms keep their stamp; C7.6's review line reopens",
-    !!qS && wd?.state === "approval_withdrawn" && /^Approval withdrawn: .+ changed by Case officer/.test(wd.withdrawn_words ?? "") && sForms.filter((x) => x.item !== bcItem && !x.waits).every((x) => x.state === "approved") && sForms.filter((x) => !x.waits).length > 1
+    !!qS && wd?.state === "approval_withdrawn" && /^Approval withdrawn: .+ changed by /.test(wd.withdrawn_words ?? "") && !!officerName && (wd.withdrawn_words ?? "").includes(`changed by ${officerName}`) && sForms.filter((x) => x.item !== bcItem && !x.waits).every((x) => x.state === "approved") && sForms.filter((x) => !x.waits).length > 1
       && (readinessOf(p, fS)?.warns ?? []).some((w) => w.code === "representative_review"),
     { forms: sForms.map((x) => [x.form, x.state, x.withdrawn_words]), warns: (readinessOf(p, fS)?.warns ?? []).map((w) => w.code) });
 
