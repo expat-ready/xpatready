@@ -216,6 +216,11 @@ const withoutF3g = (t0: Template) => {
   const staffPool = Object.keys(t.Resources ?? {}).find((id) => t.Resources![id].Type === "AWS::Cognito::UserPool" && /-staff$/.test(String(t.Resources![id].Properties?.UserPoolName)) && !/-own-staff$/.test(String(t.Resources![id].Properties?.UserPoolName)));
   for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::Cognito::UserPoolClient" && JSON.stringify(r.Properties!.UserPoolId) === JSON.stringify({ Ref: staffPool })
     && r.Properties!.RefreshTokenValidity === STAFF_REFRESH_MINUTES && JSON.stringify(r.Properties!.TokenValidityUnits) === JSON.stringify({ RefreshToken: "minutes" })) { delete r.Properties!.RefreshTokenValidity; delete r.Properties!.TokenValidityUnits; }
+  // R1.5 PF-4bp-stg: only ALLOW_USER_AUTH on a staff pool's public App client (no secret) is taken out (held by
+  // passkey-client.test.ts and service-checks.ts passkeyFindings); the same flow on any other client still changes the hash
+  const staffPools = new Set(Object.keys(t.Resources ?? {}).filter((id) => t.Resources![id].Type === "AWS::Cognito::UserPool" && /-(own-)?staff$/.test(String(t.Resources![id].Properties?.UserPoolName))).map((id) => JSON.stringify({ Ref: id })));
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::Cognito::UserPoolClient" && r.Properties!.GenerateSecret !== true && staffPools.has(JSON.stringify(r.Properties!.UserPoolId)) && Array.isArray(r.Properties!.ExplicitAuthFlows))
+    r.Properties!.ExplicitAuthFlows = (r.Properties!.ExplicitAuthFlows as string[]).filter((f) => f !== "ALLOW_USER_AUTH");
   // PF-8pu: the service task's STUDIO_PUBLIC_URL is taken out too (held by public-url.test.ts)
   // SES-SENDER (R1.1): the service task's PLATFORM_SES_SENDER and, with no domain, the task role's one send grant on that
   // address's identity are taken out (held by ses-sender.test.ts); any other SES change still changes the hash
