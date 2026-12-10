@@ -216,10 +216,11 @@ const withoutF3g = (t0: Template) => {
   const staffPool = Object.keys(t.Resources ?? {}).find((id) => t.Resources![id].Type === "AWS::Cognito::UserPool" && /-staff$/.test(String(t.Resources![id].Properties?.UserPoolName)) && !/-own-staff$/.test(String(t.Resources![id].Properties?.UserPoolName)));
   for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::Cognito::UserPoolClient" && JSON.stringify(r.Properties!.UserPoolId) === JSON.stringify({ Ref: staffPool })
     && r.Properties!.RefreshTokenValidity === STAFF_REFRESH_MINUTES && JSON.stringify(r.Properties!.TokenValidityUnits) === JSON.stringify({ RefreshToken: "minutes" })) { delete r.Properties!.RefreshTokenValidity; delete r.Properties!.TokenValidityUnits; }
+  // PF-8pu: the service task's STUDIO_PUBLIC_URL is taken out too (held by public-url.test.ts)
   // SES-SENDER (R1.1): the service task's PLATFORM_SES_SENDER and, with no domain, the task role's one send grant on that
   // address's identity are taken out (held by ses-sender.test.ts); any other SES change still changes the hash
   for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::ECS::TaskDefinition")
-    for (const c of r.Properties!.ContainerDefinitions as { Environment?: { Name: string }[] }[]) if (c.Environment) c.Environment = c.Environment.filter((e) => e.Name !== "PLATFORM_SES_SENDER");
+    for (const c of r.Properties!.ContainerDefinitions as { Environment?: { Name: string }[] }[]) if (c.Environment) c.Environment = c.Environment.filter((e) => e.Name !== "PLATFORM_SES_SENDER" && e.Name !== "STUDIO_PUBLIC_URL");
   for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::IAM::Policy") {
     const doc = r.Properties!.PolicyDocument as { Statement: { Action?: unknown; Resource?: unknown }[] };
     doc.Statement = doc.Statement.filter((st) => !(JSON.stringify(st.Action) === JSON.stringify(["ses:SendEmail", "ses:SendRawEmail"]) && /:identity\/[^"*]+@[^"*]+"\]\]\}$/.test(JSON.stringify(st.Resource)) && JSON.stringify(st.Resource).includes(":ses:ca-central-1:")));

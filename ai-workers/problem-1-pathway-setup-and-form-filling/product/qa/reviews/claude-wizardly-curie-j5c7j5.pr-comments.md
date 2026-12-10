@@ -1,0 +1,6 @@
+<!-- PF-8pu (branch claude/wizardly-curie-j5c7j5, PR #6221): steps for Lead 93 or the Founder desk. A lane's gh api write other than a draft PR or a comment is refused by hook P-911, so they are staged here. -->
+
+1. Review round 1 on 9d5901f95dae6104abd05095804e0a84f330bef6 (the only code commit): Approve, 0 Important, 2 Nit, 1 Pre-existing (qa/reviews/claude-wizardly-curie-j5c7j5.review.md). Already posted as a PR comment. No breaker: one plain setting, not money, schema, permissions or a screen. Every commit after 9d5901f95dae6104abd05095804e0a84f330bef6 is records only (these qa/reviews files). Check that `git diff 9d5901f95dae6104abd05095804e0a84f330bef6..<PR head> --stat` shows only those files.
+2. Mark the PR ready for review (the full `ci` runs once), then add the label `review: approved`.
+3. The founder merges (deploy/ path). Then the hand `cdk deploy xr-staging`, then the image deploy (Lead 93's note), then `tools/first-owner.ts --resend` with no override (exit 0). Also check the Google mailbox OAuth redirect for https://app.staging.lab.expatready.com.
+4. Nits left for a follow-up row: no test plants a wrong host; no test ties app.<domain> to its A record and certificate. Pre-existing: other STUDIO_PUBLIC_URL readers fall back to localhost with no https check (route them through publicOrigin()).

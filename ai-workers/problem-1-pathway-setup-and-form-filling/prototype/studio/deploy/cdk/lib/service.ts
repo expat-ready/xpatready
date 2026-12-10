@@ -293,6 +293,10 @@ export class AppService extends Construct {
         // PF-F1c: the cloud FilesPort (api/src/platform/files/choose.ts): the documents bucket, the data key, this region
         PLATFORM_FILES: "s3", PLATFORM_FILES_BUCKET: props.files.bucketName, PLATFORM_FILES_KMS_KEY_ID: key.keyArn, PLATFORM_FILES_REGION: region,
         ...(noDomain ? {} : { PLATFORM_ADDRESS_SUFFIX: domain }), // PF-8b F2b: firm addresses under this stack's zone (F3: no-domain mode sets the load balancer's name below)
+        // PF-8pu: the https origin staff emails link to (api/src/platform/identity/session/links.ts refuses every invitation and
+        // set-password link without it outside a local copy); app.<domain> answers through the wildcard record below. Edge and
+        // no-domain modes set the distribution's or the load balancer's name below. Always https.
+        ...(noDomain ? {} : { STUDIO_PUBLIC_URL: `https://app.${domain}` }),
       },
       secrets: Object.fromEntries(Object.entries(appSecrets).map(([n, s]) => [n, ecs.Secret.fromSecretsManager(s)])),
       readonlyRootFilesystem: false, // the image writes var/ (PF-7)
@@ -407,6 +411,7 @@ export class AppService extends Construct {
       const { distribution } = new Edge(this, "Edge", { stage, loadBalancer });
       // the app's host is the distribution's AWS name (lower case, as the loader requires); firm addresses wait for the domain (R1.24)
       this.task.defaultContainer!.addEnvironment("PLATFORM_ADDRESS_SUFFIX", distribution.distributionDomainName);
+      this.task.defaultContainer!.addEnvironment("STUDIO_PUBLIC_URL", `https://${distribution.distributionDomainName}`); // PF-8pu
       this.task.defaultContainer!.addEnvironment("PLATFORM_EDGE", EDGE);
       new CfnOutput(this, "EdgeAddress", { value: distribution.distributionDomainName, description: "Edge mode: the app at https://<this> (CloudFront's certificate)" });
       return;
@@ -418,6 +423,7 @@ export class AppService extends Construct {
     if (!zone) {
       // F3: the app's host is the load balancer's AWS name (one setting, as F2b); firm addresses wait for the real domain (R1.24)
       this.task.defaultContainer!.addEnvironment("PLATFORM_ADDRESS_SUFFIX", loadBalancer.loadBalancerDnsName);
+      this.task.defaultContainer!.addEnvironment("STUDIO_PUBLIC_URL", `https://${loadBalancer.loadBalancerDnsName}`); // PF-8pu
       new CfnOutput(this, "LoadBalancerHost", { value: loadBalancer.loadBalancerDnsName, description: "No-domain mode: the app at https://<this> (self-signed certificate)" });
       return;
     }
