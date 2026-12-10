@@ -77,3 +77,53 @@ Branch `claude/brave-pascal-25of4b`, head `f26f4a046eb0f515686a377628ad36e1da84c
 * Once `handover.sh` goes, `items.py blocking` has no caller (see finding 1). Should P-611b get a replacement check, or become prose?
 
 Reviewer: Changes f26f4a046eb0f515686a377628ad36e1da84c547
+
+## Round 2
+
+Verdict round 2: Block bfcf38346a081c2ca2b52a45d5e3a1a3bb2286dd
+
+This round covers only the diff: `git diff f26f4a046e..HEAD` (c224e4255d, bfcf38346a). I read only the lines needed to check each answer. Inventory = `P/design/lab-inventory-2026-12-11.md` at bfcf38346a. Not a risky PR (REVIEW §5).
+
+**2 Important (both still open from round 1: #1, #2), 0 Nit, 0 Pre-existing new**
+
+### Each round-1 finding
+
+* **#1, live text naming the six: partly fixed, still open (Important).** All four lines I named are now in the table at l.31, each with its change and owner. The two `.claude/` lines (`next/SKILL.md:43`, `enforcer.sh:53`) go in a separate gate PR that the founder merges, and l.409-410 keep them out of PR 2. The wrong `check-handover.sh` sentence is gone. But a `git grep` of the six names over the live tree, minus `history/`, dated `design/`, `qa/reviews/` and `reports/`, finds live text the table leaves out:
+  * `P/library/agent-failure-modes.md:253`: F16 (hand-over loss) says its coverage is "part: handover.sh". This file is the "living master". It makes the same enforcement claim as P-532's cell.
+  * `P/state/items.schema.json:5`: the description says "tools/handover.sh (row G-2) refuses while any item is open".
+  * `P/tools/items.py:13`: the `blocking` usage line says "(handover.sh, row G-2, refuses on them)".
+  * These kept tools have comments that become false: `current-lead.sh:17`, `copy-age.sh:5` ("takeover.sh refuses on 1") and `merge-wake.py:205` ("lane-watchdog.py imports clean() and lane()").
+
+  So the claim "Six live texts name them; the inventory lists each" (PR body; l.31's scope leaves out `P/library/`, `P/state/` and tool code) is false, and "the four `P/` text changes" (l.409) is short. Bug class: stale reference. Fix: add these rows with their change (F16's cell becomes prose or names P-611b's answer; the schema and usage text drop the handover clause; the comments are edited in PR 2), and widen l.31's scope sentence to cover them.
+
+* **#2, real callers: fixed for every example I named, still open (Important).** I checked the cited line of all 253 rows that cite a caller (a script prints each cited `file:line`; I read the ones that were not plain invocations). All 17 round-1 examples now cite a real call, import, file read or skill line. `backup-refresh.sh` and `disk.sh` say their reason is "by hand". The 24 `reviewer-test-runs/` files cite `reviewer-test-runs.md:24,43,87`. These rows still fail method step 2 (l.15):
+  * `check-migration-additive.sh` (l.116) cites `.claude/rules/conventions/schema.md:13` as "tells the reader to run it". That line only names the check. The script tests planted SQL fixtures (its header, l.2-6), not a lane's migration. No workflow runs it. Then `migration-additive.py` (l.229) is "keep: its caller is live" only through that test. Its docstring names `queue-gate.sh destructive()` as its user, and `queue-gate.sh` is no longer in the tree (`git ls-files | grep -c queue-gate` = 0). So P-823's additive-migration scanner runs nowhere. The column hides exactly what stage B needs to see.
+  * `check-engine-hardcode.sh` (l.103, cites `engine.md:10` "catches some of it") and `check-lane-read.sh` (l.109, cites `lanes.md:27` "Test: `check-lane-read.sh`") are self-tests that no workflow runs. `ci.yml:421` runs `engine-hardcode.sh` itself, not its test. They belong with the seven at l.412.
+  * `lead-pr.sh` (l.211) says `lead-sync.sh:439` "calls it". That line is a WARN message string. The real caller is `.claude/skills/lead-watch/SKILL.md:37` (`tools/lead-pr.sh reopen <n>`).
+  * `lead-sync.sh` (l.216) says `enforcer.sh:85` "calls it". That line is a `fix=` message. The real caller is `P/tools/session-start.sh:21`, run by the `.claude/settings.json` SessionStart hook.
+
+  Bug class: evidence does not prove the claim. Fix: mark the three tests "real caller: none (no workflow runs it)" (ten, not seven). Change `migration-additive.py`'s row to say only its own test reaches it, now that `queue-gate.sh` is gone, and add a Question for the tech lead: does P-823 get a wired check, or is it recorded as unenforced? Correct the two cites. Update the counts at l.9 and l.412 and in the PR body: 250 with a real caller, 10 self-tests. No verdict changes to delete. Each row stays keep until the tech lead answers.
+
+* **#3, A164: fixed.** It is kept (l.405). The reason is true: `design/full-power-plan-2026-11-17.md` is still there, and `fddd2d8263` changed one line of it (`git show --stat`). The Done when matches CR-808.
+* **#4, merge-into rows: fixed.**
+  * A606-2 carries "linked from AGENTS.md" and notes that it is a gate-file change.
+  * A606-1 carries "and its owner".
+  * A607 and A610 carry "step B merged".
+  * A604's Done when matches CR-787 word for word.
+  * P-975 is kept because of its second deliverable, which matches CR-807.
+  * LAB-AUT-7 is the row (l.5, l.381; the PR body's "Row:" line), and its Done when matches CR-768 and BACKLOG.
+* **#5, counts: fixed.** `git ls-files`: `P/tools` 266 (24 under `reviewer-test-runs/`), workflows 27, hooks 3, total 296, and the table has 296 rows. Of the 266: 253 cite a caller, 7 say "none (no workflow runs it)" and 6 are deletions, which adds up. The 253 and 7 change with #2's fix.
+* **#6, PIPE-247e proof: fixed.** l.362 cites the `lead-gap-test.yml` run of 9 Dec 15:53 UTC (success), which I confirmed in round 1.
+* **#7, line 205: fixed** (l.27).
+* **#8, pre-existing: recorded** at l.413, not changed. That is right.
+
+### Checks run by the reviewer
+* `bash P/tools/check-docs.sh` on bfcf38346a: "docs OK", exit 0.
+* No personal names in the diff. I scanned the added lines for capitalised name pairs and found only role words.
+* This is not a screen, so there was no journey test and there is no journey score.
+
+### To fix (Block; the tech lead decides)
+1. #1: add the `agent-failure-modes.md:253`, `items.schema.json:5` and `items.py:13` rows and the three tool comments to the live-text table and PR 2's list.
+2. #2: correct the five rows above, update the counts, and add the P-823 Question.
+
+Reviewer round 2: Block bfcf38346a081c2ca2b52a45d5e3a1a3bb2286dd
