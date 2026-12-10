@@ -29,6 +29,9 @@ export const DEFAULT_ADDRESS_SUFFIX = "expatready.com";
  *  characters at most. No port, no trailing dot, no wildcard. */
 export const ADDRESS_SUFFIX_PATTERN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
+/** SES-SENDER: a bare email address, 254 characters at most (no display name: the firm's name is added per email). */
+export const SES_SENDER_PATTERN = /^(?=.{6,254}$)[A-Za-z0-9._%+-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
 const KEY_ENTRY = /^[1-9][0-9]{0,5}:[A-Za-z0-9+/]{43}=$/;
 
 type Setting = { name: string; secret: boolean; rule: z.ZodType<string>; expects: string; service: string; optional: boolean };
@@ -54,7 +57,15 @@ export const SETTINGS: readonly Setting[] = Object.freeze([
   s("stripe", "PLATFORM_STRIPE_SECRET_KEY", true, z.string().regex(/^(sk|rk)_(test|live)_[A-Za-z0-9]{8,255}$/), "a Stripe secret or restricted key (sk_… or rk_…)"),
   s("stripe", "PLATFORM_STRIPE_WEBHOOK_SECRET", true, z.string().regex(/^whsec_[A-Za-z0-9+/=]{8,255}$/), "a Stripe webhook signing secret (whsec_…)"),
   opt("stripe", "PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET", true, z.string().regex(/^whsec_[A-Za-z0-9+/=]{8,255}$/), "the signing secret of Stripe's connected-accounts webhook endpoint (whsec_…; FO-7c; unset: card payments are not set up on this server)"),
+  // IR-8 (BR-5): the region this server runs in, as the hosting sets it (ECS gives every task AWS_REGION); shown on the
+  // Trust page only. Unset: "Local copy: not hosted".
+  opt("hosting", "AWS_REGION", false, z.string().regex(/^[a-z]{2}-[a-z]+-[0-9]$/), "an AWS region such as ca-central-1 (unset: this copy is not hosted; the Trust page says so)"),
   s("ses", "PLATFORM_SES_REGION", false, z.string().regex(/^[a-z]{2}-[a-z]+-[0-9]$/), "an AWS region such as ca-central-1 (SES signs with the task's role: no key)"),
+  // SES-SENDER (R1.1): the address SES sends every email from, an identity verified in SES in PLATFORM_SES_REGION (the
+  // firm's name stays the display name, ses.ts). Required in test and production: without it the SES adapter refuses every
+  // send and the outbox fails one email at a time, so the start-up stops instead (Lead 46). Not a secret. Shape only (one
+  // @, no spaces or angle brackets); whether SES verified it is SES's answer (deploy/cdk lib/service.ts sets it).
+  s("ses", "PLATFORM_SES_SENDER", false, z.string().regex(SES_SENDER_PATTERN), "an email address verified in Amazon SES in PLATFORM_SES_REGION, such as no-reply@example.com (one @, no spaces or angle brackets; not a secret)"),
   s("boldsign", "PLATFORM_BOLDSIGN_API_KEY", true, z.string().regex(/^[A-Za-z0-9+/=_-]{16,512}$/), "a BoldSign API key (16 or more characters)"),
   // FO-6v part 2 (R1.54): the secret BoldSign signs its webhook calls with (WebhookUtility's HMAC key). Optional so a server
   // whose deploy does not supply it yet still starts: with the API key but without it, BoldSign is not bound and e-signature
@@ -119,7 +130,10 @@ export type PlatformConfig = Readonly<{
   /** PF-4bp part 2: passkeyClientId and passkeyClientSecret, the Passkey client (null: passkey sign-in is off). */
   cognito: Readonly<{ userPoolId: string | null; clientId: string | null; passkeyClientId?: string | null; passkeyClientSecret?: Secret | null }>;
   stripe: Readonly<{ secretKey: Secret | null; webhookSecret: Secret | null; connectWebhookSecret?: Secret | null }>;
-  ses: Readonly<{ region: string | null }>;
+  /** SES-SENDER: sender, the SES-verified From address (null only on a local server, where SES is never chosen). */
+  ses: Readonly<{ region: string | null; sender: string | null }>;
+  /** IR-8 (BR-5): the region this server runs in (AWS_REGION; null: not hosted). */
+  hosting?: Readonly<{ region: string | null }>;
   boldsign: Readonly<{ apiKey: Secret | null; webhookSecret: Secret | null }>;
   zoom: Readonly<{ clientId: string | null; clientSecret: Secret | null; webhookSecretToken: Secret | null }>;
   /** FO-11 (d): the Meta app secret and the webhook verify token; null when WhatsApp events are off on this server. */
@@ -138,6 +152,9 @@ export type PlatformConfig = Readonly<{
   sampleSeed: boolean;
   /** PF-8b F2b: the domain firm addresses live under (PLATFORM_ADDRESS_SUFFIX, unset: expatready.com). */
   addressSuffix: string;
+  /** QA-1060: whether PLATFORM_ADDRESS_SUFFIX was set (a domain stack sets it to its domain, the passkey relying party);
+   *  optional so a hand-made config in a test needs no change (absent: not set). */
+  addressSuffixGiven?: boolean;
   /** R1.21 follow-up: our own GST/HST registration number (PLATFORM_GST_HST_NUMBER); null: the invoice shows a Sample. */
   billing: Readonly<{ gstHstNumber: string | null }>;
   /** PF-8cf part 2: what stands in front of the load balancer (PLATFORM_EDGE, unset: none). */
@@ -213,7 +230,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
   // PF-4bp part 2: a Passkey client secret with no client id could sign nobody in; the id alone (its secret not supplied
   // yet) leaves passkey sign-in off, said at its door (concept m4), and the server still starts.
   if (got.has("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET") && !got.has("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") && !invalid.some((i) => i.name === "PLATFORM_COGNITO_PASSKEY_CLIENT_ID")) missing.push("PLATFORM_COGNITO_PASSKEY_CLIENT_ID");
-  if (got.has("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") && got.get("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") === got.get("PLATFORM_COGNITO_CLIENT_ID")) invalid.push({ name: "PLATFORM_COGNITO_PASSKEY_CLIENT_ID", expects: "a client of its own: never PLATFORM_COGNITO_CLIENT_ID, the public client that takes no passkey flow" });
+  if (got.has("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") && got.get("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") === got.get("PLATFORM_COGNITO_CLIENT_ID")) invalid.push({ name: "PLATFORM_COGNITO_PASSKEY_CLIENT_ID", expects: "a client of its own: never PLATFORM_COGNITO_CLIENT_ID, the public App client, not the Passkey client with its secret" });
   // R1.43 part 0: the Google client is a pair; half of it would send people to a consent page that can never finish.
   if (got.has("PLATFORM_GOOGLE_CLIENT_ID") !== got.has("PLATFORM_GOOGLE_CLIENT_SECRET"))
     for (const n of ["PLATFORM_GOOGLE_CLIENT_ID", "PLATFORM_GOOGLE_CLIENT_SECRET"])
@@ -259,7 +276,8 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
     cognito: Object.freeze({ userPoolId: plain("PLATFORM_COGNITO_USER_POOL_ID"), clientId: plain("PLATFORM_COGNITO_CLIENT_ID"),
       passkeyClientId: plain("PLATFORM_COGNITO_PASSKEY_CLIENT_ID"), passkeyClientSecret: secret("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET") }),
     stripe: Object.freeze({ secretKey: secret("PLATFORM_STRIPE_SECRET_KEY"), webhookSecret: secret("PLATFORM_STRIPE_WEBHOOK_SECRET"), connectWebhookSecret: secret("PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET") }),
-    ses: Object.freeze({ region: plain("PLATFORM_SES_REGION") }),
+    ses: Object.freeze({ region: plain("PLATFORM_SES_REGION"), sender: plain("PLATFORM_SES_SENDER") }),
+    hosting: Object.freeze({ region: plain("AWS_REGION") }),
     boldsign: Object.freeze({ apiKey: secret("PLATFORM_BOLDSIGN_API_KEY"), webhookSecret: secret("PLATFORM_BOLDSIGN_WEBHOOK_SECRET") }),
     zoom: Object.freeze({ clientId: plain("PLATFORM_ZOOM_CLIENT_ID"), clientSecret: secret("PLATFORM_ZOOM_CLIENT_SECRET"), webhookSecretToken: secret("PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN") }),
     whatsapp: Object.freeze({ appSecret: secret("PLATFORM_WHATSAPP_APP_SECRET"), verifyToken: secret("PLATFORM_WHATSAPP_VERIFY_TOKEN") }),
@@ -270,6 +288,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
     systemIdentity: Object.freeze({ via: (plain("PLATFORM_SYSTEM_IDENTITY") ?? "none") as "local" | "cognito" | "none", userPoolId: plain("PLATFORM_SYSTEM_COGNITO_USER_POOL_ID"), clientId: plain("PLATFORM_SYSTEM_COGNITO_CLIENT_ID"), localSecret: secret("PLATFORM_SYSTEM_LOCAL_SECRET") }),
     sampleSeed: plain("PLATFORM_SAMPLE_SEED") === "on",
     addressSuffix: plain("PLATFORM_ADDRESS_SUFFIX") ?? DEFAULT_ADDRESS_SUFFIX,
+    addressSuffixGiven: plain("PLATFORM_ADDRESS_SUFFIX") !== null,
     billing: Object.freeze({ gstHstNumber: plain("PLATFORM_GST_HST_NUMBER") }),
     files: Object.freeze({ linkKey: secret("PLATFORM_FILES_LINK_KEY") }),
     edge: (plain("PLATFORM_EDGE") ?? "none") as PlatformEdge,

@@ -1,0 +1,7 @@
+Fresh reviewer: Approve 3a503d5c2c6cdd49ec9b8926ea2102c92eedf752
+
+PIPE-247b: a fresh reviewer's whole-head review (REVIEW.md §6) of 3a503d5c2c, after the Copilot fix (a flaky-list pattern holding [ or ] is refused). It found 0 Important, 2 Nits and 0 Pre-existing. check-flaky-rerun.sh 41/0, check-comment-run.sh 187/0, check-write-token.sh 42/0, check-workflow-security.sh 24/0, all exit 0. It also confirmed that the pagination finding on comment-run.yml does not hold (grep -qx matches per line). The review is in claude-runtime-pipe247b-rerun2.review.md. Commits after 3a503d5c2c are review records only. This replaces the Approve on b2dbe25e7c below.
+
+Reviewer: Approve b2dbe25e7cf27ccbd14b0d5171202b49b2777ffc
+
+PIPE-247b (runtime lane). A fresh reviewer's round 2 (diff only, since round 1's 73689dd490) approved 03725c17de: 0 Important, 1 Nit (claude-runtime-pipe247b-rerun2.review.md). #6114 was opened and then closed by the qa PR opener itself, because a second push landed during its run. The push guard (P-611) then refused the branch, so the same commits were cherry-picked to claude/runtime-pipe247b-rerun2 from today's main. b2dbe25e7c is the cherry-pick of 03725c17de: `git diff 61972a74c 03725c17de` and `git diff origin/main b2dbe25e7c` are identical outside product/qa/reviews/ (diff exit 0), and the reviewer confirmed the PR's six files are identical. Commits after b2dbe25e7c change only review records (this folder). Pipeline paths: the founder merges (P-973, P-214).

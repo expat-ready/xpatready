@@ -431,10 +431,13 @@ try {
     !/Zebulon|zebulon\.q@|biometrics|study permit|sponsor disputes/.test(sql(DEMO, `select coalesce(string_agg(payload::text, ' '), '') from module_event where type like 'complaint.%'`)) && evs(named.id) === EVENT.COMPLAINT_RECEIVED);
   ok("PF-21 fail (events): a payload with a name in it, or without its complaint id, is refused by the shared shape",
     !ComplaintReceived.safeParse({ ...recvd, complainantName: "Zebulon" }).success && !ComplaintReceived.safeParse({ ...recvd, complaintId: undefined }).success);
+  // PF-21f: the complaint to close is recorded here, on the fake clock. The list's newest open complaint was a row the
+  // `otherPerson` helper stamps with the database's real now(): once the real time passed clock3 (10 Dec 15:00Z) its
+  // close at clock3's now came before its receipt and was refused (422) before the audit was ever asked.
+  const open3 = (await svc3.record(owner, { ...base, receivedAt: clock3.now().toISOString() })).id;
   const evBefore = count("module_event", "type like 'complaint.%'");
   const failRec = new ComplaintsService({ db, audit: fakeAudit({ failOn: (e) => e.action === "complaint.record" || e.action === "complaint.close" }), jobs: jobs3, clock: clock3, mail: mail3 });
   const r1 = await failRec.record(owner, { ...base, receivedAt: clock3.now().toISOString() }).then(() => "ok", (e: Error) => e.message);
-  const open3 = (await svc3.list(owner, "open")).items[0].id;
   const r2 = await failRec.close(owner, open3, { outcome: "RESOLVED", at: clock3.now().toISOString(), note: "x" }).then(() => "ok", (e: Error) => e.message);
   ok("PF-21 fail (events): a change rolled back by a failing audit writes no event (record and close)", /forced/.test(r1) && /forced/.test(r2) && count("module_event", "type like 'complaint.%'") === evBefore, { r1, r2 });
 

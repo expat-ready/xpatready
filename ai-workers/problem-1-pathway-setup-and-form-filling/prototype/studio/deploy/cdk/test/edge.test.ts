@@ -19,7 +19,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SETTINGS = loaderSettings(readFileSync(join(HERE, "..", "..", "..", "api", "src", "platform", "config", "settings.ts"), "utf8"));
 const PL = "pl-38a64351";
 const ARN = "arn:aws:acm:ca-central-1:123456789012:certificate/0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b";
-const EDGE_CONTEXT = { "xr:domain": NO_DOMAIN, "xr:edge": "cloudfront", "xr:cfPrefixList": PL };
+const EDGE_CONTEXT = { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:edge": "cloudfront", "xr:cfPrefixList": PL };
 const edgeApp = (extra: Record<string, unknown> = {}) => allStacks(buildApp({ context: { ...EDGE_CONTEXT, ...extra } }).app);
 const edge = edgeApp();
 const homes = edge.filter((s) => /^xr-(staging|production)$/.test(s.name));
@@ -56,7 +56,7 @@ test("PF-8cf: the region, bypass, resource-policy, type and vault guards pass on
 
 test("PF-8cf fail: edgeFindings fails a domain stack and an F3 (self-signed) stack; the F3 and listener checks fail an edge stack", () => {
   const domainStaging = allStacks(buildApp().app).find((s) => s.name === "xr-staging")!.template;
-  const f3 = allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:certArn": ARN } }).app).find((s) => s.name === "xr-staging")!.template;
+  const f3 = allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:certArn": ARN } }).app).find((s) => s.name === "xr-staging")!.template;
   assert.ok(edgeFindings(domainStaging, PL).length >= 5);
   assert.ok(edgeFindings(f3, PL).some((l) => l.includes("CloudFront distributions, not 1") || l.includes("listener on")));
   assert.ok(noDomainFindings(tpl("xr-staging")).some((l) => l.includes("no HTTPS listener")));
@@ -170,7 +170,7 @@ test("PF-8cf modes: xr:edge with xr:certArn, with a domain, or with a missing or
   assert.throws(() => buildApp({ context: { "xr:edge": "cloudfront", "xr:cfPrefixList": PL } }), /xr:edge=cloudfront is for xr:domain=none only/);
   assert.throws(() => buildApp({ context: { "xr:domain": "example.org", "xr:edge": "cloudfront", "xr:cfPrefixList": PL } }), /xr:edge=cloudfront is for xr:domain=none only/);
   for (const bad of [undefined, "", "pl-123", "pl-38A64351", "sg-38a64351", ` ${PL}`, `${PL}x`, "pl-0123456789abcdef01"]) assert.throws(() => edgeApp({ "xr:cfPrefixList": bad }), /xr:edge=cloudfront needs -c xr:cfPrefixList/, String(bad));
-  assert.throws(() => buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:certArn": ARN, "xr:cfPrefixList": PL } }), /xr:cfPrefixList is for xr:edge=cloudfront only/);
+  assert.throws(() => buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:certArn": ARN, "xr:cfPrefixList": PL } }), /xr:cfPrefixList is for xr:edge=cloudfront only/);
   for (const bad of ["CloudFront", "cdn", "none", ""]) assert.throws(() => edgeApp({ "xr:edge": bad }), /xr:edge must be cloudfront/, bad);
 });
 
@@ -216,6 +216,20 @@ const withoutF3g = (t0: Template) => {
   const staffPool = Object.keys(t.Resources ?? {}).find((id) => t.Resources![id].Type === "AWS::Cognito::UserPool" && /-staff$/.test(String(t.Resources![id].Properties?.UserPoolName)) && !/-own-staff$/.test(String(t.Resources![id].Properties?.UserPoolName)));
   for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::Cognito::UserPoolClient" && JSON.stringify(r.Properties!.UserPoolId) === JSON.stringify({ Ref: staffPool })
     && r.Properties!.RefreshTokenValidity === STAFF_REFRESH_MINUTES && JSON.stringify(r.Properties!.TokenValidityUnits) === JSON.stringify({ RefreshToken: "minutes" })) { delete r.Properties!.RefreshTokenValidity; delete r.Properties!.TokenValidityUnits; }
+  // R1.5 PF-4bp-stg: only ALLOW_USER_AUTH on a staff pool's public App client (no secret) is taken out (held by
+  // passkey-client.test.ts and service-checks.ts passkeyFindings); the same flow on any other client still changes the hash
+  const staffPools = new Set(Object.keys(t.Resources ?? {}).filter((id) => t.Resources![id].Type === "AWS::Cognito::UserPool" && /-(own-)?staff$/.test(String(t.Resources![id].Properties?.UserPoolName))).map((id) => JSON.stringify({ Ref: id })));
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::Cognito::UserPoolClient" && r.Properties!.GenerateSecret !== true && staffPools.has(JSON.stringify(r.Properties!.UserPoolId)) && Array.isArray(r.Properties!.ExplicitAuthFlows))
+    r.Properties!.ExplicitAuthFlows = (r.Properties!.ExplicitAuthFlows as string[]).filter((f) => f !== "ALLOW_USER_AUTH");
+  // PF-8pu: the service task's STUDIO_PUBLIC_URL is taken out too (held by public-url.test.ts)
+  // SES-SENDER (R1.1): the service task's PLATFORM_SES_SENDER and, with no domain, the task role's one send grant on that
+  // address's identity are taken out (held by ses-sender.test.ts); any other SES change still changes the hash
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::ECS::TaskDefinition")
+    for (const c of r.Properties!.ContainerDefinitions as { Environment?: { Name: string }[] }[]) if (c.Environment) c.Environment = c.Environment.filter((e) => e.Name !== "PLATFORM_SES_SENDER" && e.Name !== "STUDIO_PUBLIC_URL");
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::IAM::Policy") {
+    const doc = r.Properties!.PolicyDocument as { Statement: { Action?: unknown; Resource?: unknown }[] };
+    doc.Statement = doc.Statement.filter((st) => !(JSON.stringify(st.Action) === JSON.stringify(["ses:SendEmail", "ses:SendRawEmail"]) && /:identity\/[^"*]+@[^"*]+"\]\]\}$/.test(JSON.stringify(st.Resource)) && JSON.stringify(st.Resource).includes(":ses:ca-central-1:")));
+  }
   return t;
 };
 const sha = (t: Template) => createHash("sha256").update(JSON.stringify(withoutF3g(t))).digest("hex");
@@ -226,7 +240,7 @@ const BEFORE = {
 };
 test("PF-8cf nothing else moves: the four domain-mode templates and F3's staging and production hash identical to before this row", () => {
   for (const s of allStacks(buildApp().app)) assert.equal(sha(s.template), BEFORE.domain[s.name as keyof typeof BEFORE.domain], s.name);
-  const f3 = allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:certArn": ARN } }).app);
+  const f3 = allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:certArn": ARN } }).app);
   for (const [name, h] of Object.entries(BEFORE.f3)) assert.equal(sha(f3.find((s) => s.name === name)!.template), h, name);
   // and the hash would see a change (a guard that the comparison is not blind)
   const t = clone(allStacks(buildApp().app).find((s) => s.name === "xr-staging")!.template); t.Resources!.X = { Type: "AWS::SNS::Topic" };
@@ -283,7 +297,7 @@ test("PF-8cf fail (review N3, break m3): edge code, real-time logs or another or
 });
 
 test("PF-8cf fail (break m4): no CloudFront type or listener rule outside edge mode (domain and F3 stacks)", () => {
-  const domain = allStacks(buildApp().app), f3 = allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:certArn": ARN } }).app);
+  const domain = allStacks(buildApp().app), f3 = allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:certArn": ARN } }).app);
   for (const s of [...domain, ...f3]) assert.deepEqual(noEdgeFindings(s.template), [], s.name);
   const t = clone(domain.find((s) => s.name === "xr-production")!.template);
   t.Resources!.PlantedCdn = clone(tpl("xr-production")).Resources![DISTRIBUTION_ID];

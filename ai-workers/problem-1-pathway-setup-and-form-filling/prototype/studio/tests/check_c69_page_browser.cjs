@@ -133,8 +133,8 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
 
   await tabTo(/^Mark reviewed/); await p.keyboard.press("Enter"); await p.waitForSelector("[role=dialog]");
   // The preview names the person as the firm's record does; that record arrives just after the drawer opens.
-  await p.waitForFunction(() => /"Seen by Case officer \(Sample\)"/.test(document.querySelector("[role=dialog]")?.textContent ?? ""), null, { timeout: 10000 });
-  step("C6.9 page pass (P-229 (2)): the drawer previews the stamp \"Seen by Case officer (Sample)\" (no licence, the firm's record)", /"Seen by Case officer \(Sample\)"/.test(await p.locator("[role=dialog]").innerText()));
+  await p.waitForFunction(() => /"Seen by Jordan Reyes"/.test(document.querySelector("[role=dialog]")?.textContent ?? ""), null, { timeout: 10000 });
+  step("C6.9 page pass (P-229 (2)): the drawer previews the stamp \"Seen by Jordan Reyes\" (no licence, the firm's record)", /"Seen by Jordan Reyes"/.test(await p.locator("[role=dialog]").innerText()));
   await state("review-drawer");
   // LR-110 (this step's first-try failure in CI, 22-27 Nov: focus on the page itself): the drawer gave focus back to Mark
   // reviewed… before the re-read switched it off, and a switched-off button drops focus. The re-read is held 1.5 s here,
@@ -145,10 +145,10 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.unroute("**/runtime/cases/*/assessments"); await settle();
   step("C6.9 page pass (review M1): after Mark reviewed (now off), focus is on the result's heading, also when the page re-reads the check late (LR-110)", await focusIs() === "#result", await focusIs());
   step("C6.9 page pass (P-407 BIC-14): once marked, \"Already marked reviewed\" shows as text beside the switched-off button", /Already marked reviewed/.test(await text()));
-  step("C6.9 page pass (BR-16): marked: \"Seen by Case officer\" on the result; Mark reviewed is then off", /Seen by Case officer/.test(await text()) && await p.getByRole("button", { name: /^Mark reviewed/ }).isDisabled());
+  step("C6.9 page pass (BR-16): marked: \"Seen by Jordan Reyes\" on the result; Mark reviewed is then off", /Seen by Jordan Reyes/.test(await text()) && await p.getByRole("button", { name: /^Mark reviewed/ }).isDisabled());
   const latest = (await api(`/runtime/cases/${c.id}/assessments?person=${A}`)).body.assessments[0];
   const again = await api(`/runtime/assessments/${latest.id}/review`, { method: "POST", data: {}, actor: "user-R" });
-  step("C6.9 page fail (BR-16): a second review is refused 409, naming who and when", again.status === 409 && /Already seen by Case officer/.test(again.body?.detail ?? ""), again.body?.detail);
+  step("C6.9 page fail (BR-16): a second review is refused 409, naming who and when", again.status === 409 && /Already seen by Jordan Reyes/.test(again.body?.detail ?? ""), again.body?.detail);
   await state("reviewed");
 
   await tabTo(/^History/); await p.keyboard.press("Enter"); await p.waitForSelector("[role=dialog]");

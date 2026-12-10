@@ -138,7 +138,7 @@ try {
   const routeErrs: string[] = [];
   await tab.route(`**/api/runtime/cases/${c.id}/decisions`, async (route) => {
     try { if (route.request().method() !== "GET") return await route.continue(); const r = await route.fetch(); const j = await r.json(); if (j?.can) j.can.close = true; await route.fulfill({ response: r, json: j }); }
-    catch (e) { routeErrs.push(String((e as Error)?.message ?? e)); }
+    catch (e) { const m = String((e as Error)?.message ?? e); if (!/Route is already handled/.test(m)) routeErrs.push(m); } // a request the page already dropped (a reload or the unroute) is answered once; that is no stand-in error (CI, #6041, 9 Dec)
   });
   await openCasePage(tab, c.id);
   await tabPanel.locator("[data-act='close']").waitFor({ timeout: 30_000 });
@@ -203,8 +203,8 @@ try {
   await panel.locator("[data-latest-decision='REFUSED']").waitFor({ timeout: 30_000 });
   await panel.locator("[data-decision-history-toggle]").click();
   const hist = await panel.locator("[data-decision-history]").innerText();
-  ok("J-77 W3 pass: Refused (Sample) is the latest; 1 earlier decision opens the history in place, with who recorded each",
-    one(`select count(*) from case_decision where filing_id = '${fA}' and kind = 'DECISION'`) === "2" && /Approved \(Sample\)/.test(hist) && /Refused \(Sample\)/.test(hist) && /recorded by Representative \(Sample\)/.test(hist), hist);
+  ok("J-77 W3 pass: Refused is the latest; 1 earlier decision opens the history in place, with who recorded each (IR-2a, fbaaa22830: the page's Sample ribbon, no \"(Sample)\" suffix: \"Refused · decided … \\nApproved · decided …\"; IR-2b: the representative's realistic name)",
+    one(`select count(*) from case_decision where filing_id = '${fA}' and kind = 'DECISION'`) === "2" && /^Refused · decided /.test(hist) && /\nApproved · decided /.test(hist) && /recorded by Elena Marchetti/.test(hist), hist);
   await look("the panel with the decision history open", "[data-case-decision]");
 
   // ---- W4: Withdraw refused once a filing is decided, in the screen's words -----------------------------------------------

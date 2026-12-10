@@ -12,6 +12,8 @@
 //   W3 API: B's token reads and writes A's lead, person, note and case: refused, never 2xx; A's rows unchanged.
 //   W4 data (clause 1): as the app role with B's firm set, A's fo_lead, fo_person AND runtime_case rows read nothing.
 //      On main 38064eb3 runtime_case still reads 1 (QA-897, CS-W4 part 3 open): this walk FAILs there until it lands.
+//   W4b data (clause 1, party; Lead 90, 10 Dec, QA-933): A's case principal's party row reads nothing for B's firm and a
+//      delete of it deletes nothing (rolled back); B's own reads.
 //   W5: the walk ends at R1.4's first step ("a query with no firm set returns nothing"): as the app role with no firm
 //      set, the two leads this walk made read nothing.
 // Sample data only; US$0, live AI off. Run from prototype/:
@@ -163,6 +165,16 @@ console.log(`INFO  W4 data: tables with case_id, forced/total = ${forced.replace
 const fid = sql(`select count(*) filter (where c.relforcerowsecurity), count(*) from pg_class c join information_schema.columns k on k.table_name = c.relname and k.column_name = 'firm_id' where c.relkind = 'r' and k.table_schema = 'public'`);
 console.log(`INFO  W4 data: tables with firm_id, forced/total = ${fid.replaceAll("|", "/")}`);
 ok("W4 data (clause 1, case side): A's case row is refused at the database for B's firm (QA-897 until CS-W4 part 3)", caseRead === "0", { caseRead });
+// W4b (Lead 90, 10 Dec; QA-933): the party of each case's principal (case_participant -> answer_subject -> party).
+// As the app role with B's firm set: A's party reads nothing and a delete of it removes nothing (rolled back); B's own reads.
+const partyOf = (caseId: string) => sql(`select s.party_id from case_participant x join answer_subject s on s.id = x.subject_id where x.case_id = '${caseId}' and s.party_id is not null limit 1`);
+const pyA = partyOf(cA), pyB = partyOf(kB.body?.id as string);
+ok("W4b set-up: each case's principal has a party row", /^[0-9a-f-]{36}$/.test(pyA) && /^[0-9a-f-]{36}$/.test(pyB), [pyA, pyB]);
+const rolledBack = (q: string) => sql(`begin; select set_config('${wallSetting}', '${fB}', true); ${q}; rollback;`, "xr_app").split("\n").filter((x) => /^\d+$/.test(x)).pop() ?? "?";
+ok("W4b data (clause 1, party, QA-933): as the app role with B's firm set, A's party row reads nothing", setFirm(`select count(*) from party where id = '${pyA}'`) === "0");
+ok("W4b data: as the app role with B's firm set, a delete of A's party row deletes nothing (rolled back)", rolledBack(`with d as (delete from party where id = '${pyA}' returning 1) select count(*) from d`) === "0");
+ok("W4b control: as the app role with B's firm set, B's own party row reads", setFirm(`select count(*) from party where id = '${pyB}'`) === "1");
+ok("W4b underneath: A's party row is still there", sql(`select count(*) from party where id = '${pyA}'`) === "1");
 
 // ---- W5: R1.4's first step: a query with no firm set returns nothing (the walk's own two leads)
 const noFirm = sql(`select count(*) from fo_lead where id in ('${lA}', '${lB}')`, "xr_app");

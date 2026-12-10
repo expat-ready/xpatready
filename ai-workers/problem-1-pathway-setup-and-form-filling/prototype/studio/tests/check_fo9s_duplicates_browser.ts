@@ -29,6 +29,7 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { answerConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4561), DBNAME = process.argv[3] ?? "xr_studio_screens_dup", BASE = `http://localhost:${PORT}`;
@@ -114,7 +115,7 @@ try {
   ok("FO-9s D3 fail (BR-2, FO-2): the public web form pages never call the duplicate check", !/duplicates|DuplicateHint|useDuplicateCheck/.test(webForm));
 
   // D1 fail: a first name alone names no one (the hint for Lena Parks is gone after the edit; start again).
-  o.once("dialog", (d) => void d.accept()); await o.keyboard.press("Escape"); await o.waitForTimeout(300);
+  await o.keyboard.press("Escape"); await answerConfirm(o, true, 1_500); await o.waitForTimeout(300);   // IR-15
   await openPanel(o);
   // A plain first name (the run tag inside a name would itself make names alike).
   await typeIn(o, "First name", "Lena"); await typeIn(o, "Email", `someone.${run}@example.org`); await settle(o);
@@ -128,7 +129,7 @@ try {
     hid.includes("Possible match with a record you cannot open — ask a manager") && !hid.includes(`Hidden${run}`) && (await o.locator("[data-dup-match]").count()) === 0, hid);
 
   // ---------------------------------------------------------------- D5: Use this person; Add as new; the 409 replaces
-  o.once("dialog", (d) => void d.accept()); await o.keyboard.press("Escape"); await o.waitForTimeout(300);
+  await o.keyboard.press("Escape"); await answerConfirm(o, true, 1_500); await o.waitForTimeout(300);   // IR-15
   await openPanel(o);
   await typeIn(o, "First name", `Omar${run}`); await typeIn(o, "Last name (optional)", "Haddad"); await typeIn(o, "Email", `omar.${run}@example.org`);
   await o.locator("[data-dup-hint]").waitFor({ timeout: 10_000 });
@@ -160,7 +161,7 @@ try {
   await o.screenshot({ path: join(SHOTS, "fo9s-03-409-replaces-1440.png"), fullPage: true });
   ok("FO-9s D5 (BR-5, M1): an exact match with no choice → Save shows the 409 box and the hint is gone (one box, never two)",
     (await o.locator("[data-dup-hint]").count()) === 0 && (await o.locator("[data-known-person]").count()) === 1);
-  o.once("dialog", (d) => void d.accept()); await o.keyboard.press("Escape"); await o.waitForTimeout(300);
+  await o.keyboard.press("Escape"); await answerConfirm(o, true, 1_500); await o.waitForTimeout(300);   // IR-15
 
   // ---------------------------------------------------------------- D6: the typed email is offered, kept or not
   for (const tick of [true, false]) {
@@ -224,7 +225,7 @@ try {
     noteErr.includes("The first note is too long to also keep the details below.") && leadStatuses.length === s0, leadStatuses.slice(s0));
   await o.locator("[data-dup-keep]").uncheck();
   ok("FO-9s D8 m3: unticking the details clears the note's error at once", !(await o.locator("[data-add-lead]").innerText()).includes("The first note is too long"));
-  o.once("dialog", (d) => void d.accept()); await o.keyboard.press("Escape"); await o.waitForTimeout(300);
+  await o.keyboard.press("Escape"); await answerConfirm(o, true, 1_500); await o.waitForTimeout(300);   // IR-15
   // M1: a long name without spaces wraps in the choice box and on Save at 375 px (no sideways scroll).
   const longGiven = `Maximiliana${"x".repeat(40)}`;
   await post(tok.O, { requestId: randomUUID(), givenNames: longGiven, familyName: "Park", email: `long.${run}@example.org`, source: "Phone call", confirmedNew: true });
@@ -263,7 +264,7 @@ try {
   const rows = await o.locator("[data-dup-match]").allInnerTexts();
   ok("FO-9s D9 F2: two Wren Hales show two rows with different lead numbers (L-…), and their buttons have different accessible names",
     w1.status === 201 && w2.status === 201 && labels.length === 2 && new Set(labels).size === 2 && rows.every((r) => /· L-\d+/.test(r)) && new Set(rows).size === 2, { labels, rows });
-  o.once("dialog", (d) => void d.accept()); await o.keyboard.press("Escape"); await o.waitForTimeout(300);
+  await o.keyboard.press("Escape"); await answerConfirm(o, true, 1_500); await o.waitForTimeout(300);   // IR-15
 
   // F3: the picked person stops being one the adder may open before Save → the pick is dropped and said, never a 404 loop.
   const gone = await post(tok.O, { requestId: randomUUID(), givenNames: `Gwen${run}`, familyName: "Moss", email: `gwen.${run}@example.org`, source: "Phone call", confirmedNew: true });
@@ -276,7 +277,7 @@ try {
   await o.locator("[data-add-lead]").getByText("can no longer be opened").waitFor({ timeout: 10_000 });
   ok("FO-9s D9 F3: a pick that can no longer be opened is dropped with a plain line; Save reads Save lead again",
     (await o.locator("[data-dup-choice]").count()) === 0 && (await o.getByRole("button", { name: "Save lead" }).count()) === 1);
-  o.once("dialog", (d) => void d.accept()); await o.keyboard.press("Escape"); await o.waitForTimeout(300);
+  await o.keyboard.press("Escape"); await answerConfirm(o, true, 1_500); await o.waitForTimeout(300);   // IR-15
 
   // ---------------------------------------------------------------- D7: keyboard, axe, widths
   await openPanel(o);
@@ -288,7 +289,7 @@ try {
   const focused = await o.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
   await o.keyboard.press("Enter");
   ok("FO-9s D7: keyboard only: Tab from Phone reaches Use this person and Enter picks it", focused.startsWith("Use this person") && (await o.locator("[data-dup-choice]").count()) === 1, focused);
-  o.once("dialog", (d) => void d.accept()); await o.keyboard.press("Escape"); await o.waitForTimeout(300);
+  await o.keyboard.press("Escape"); await answerConfirm(o, true, 1_500); await o.waitForTimeout(300);   // IR-15
   for (const w of [375, 1024, 1440]) {
     const { p } = await pageAs(tok.O, w); await openPanel(p);
     await typeIn(p, "First name", `Lena${run}`); await typeIn(p, "Last name (optional)", "Parks"); await typeIn(p, "Phone", "416 555 0101");

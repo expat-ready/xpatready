@@ -12,6 +12,14 @@ Lab row LR-090 (source SF:A1; written 28 Nov 2026 by the cleanup lane). About 14
 
 Rulings sit beside the levels: founder decisions (`P-n`), the founder's asks (`A`n) and the rule register's rows explain *why* work is done a certain way, but they are not work themselves.
 
+## Product names (P-984)
+
+* **Expat Ready Platform**: the product line, everything we build (founder, 9 Dec). Not "Pathway Configurator", not "Product Studio".
+* **Pathway Configurator**: the set-up module only (programs, categories, combinations, forms, questions and documents, releases).
+* **Case workspace**: the module where the case officer prepares a case and the representative reviews it.
+* **Client link**: the module where the client and family answer and upload.
+* **Lab**: only the build pipeline (CI, merge queue, hooks, scripts, agents); never the product.
+
 ## Codes with a dash (the check reads this table)
 
 | Prefix | Plain name | Level | Where the rows live |
@@ -29,9 +37,11 @@ Rulings sit beside the levels: founder decisions (`P-n`), the founder's asks (`A
 | `FORMS-` | Forms-coverage row: which IRCC forms we prove and in what order, ranked by share of a firm's cases (FORMS-80, P-953) | task | `BACKLOG.md` "Rows from the 8 Dec missed-work audit" |
 | `ADOBE-` | Adobe proof of a filled IRCC form, one edition per PR (P-535 L2) | task | `BACKLOG.md` "Rows from the 8 Dec missed-work audit" |
 | `TRUST-` | Trust-page follow-up row (IR-8 review notes) | task | `BACKLOG.md` "Rows from the 8 Dec missed-work audit" |
+| `PIPE-` | Pipeline row: a change to the merge, CI or alarm mechanics that the founder merges (PIPE-247a..e: the 24/7 fixes, P-973; PIPE-READER-ID, P-962) | task | `BACKLOG.md` "24/7 fixes and QA automation" |
 | `PL-` | Production-look row, the third track: makes the product look and behave like a finished commercial product (speed, demo reset, pricing, trust, help, accessibility) (P-944, P-945) | task | `BACKLOG.md` "Third track", `design/production-look-research-2026-12-08.md` |
 | `IR-` | Investor-ready row, the second track: the demo and first impression an investor sees (seed, header, branding, trust page, plain words, front door) (P-936, P-942) | task | `BACKLOG.md` "Second track", `design/second-track-IR-rows-2026-12-07.md` |
 | `OS-` | Operating-system backlog row: the factory's tooling and pipeline (P-828) | task | `design/os-backlog.md` |
+| `PIPE-` | Pipeline rows: changes to CI, merge queue, alarms and the agents' tooling, merged by the founder (P-214, P-973); PIPE-247a to PIPE-247e, PIPE-READER-ID | task | `DECISIONS.md` (P-962, P-973), the pipeline PRs |
 | `PF-` | Platform backlog row: firms, staff, sign-in, audit, templates, shared services | task | `BACKLOG.md` |
 | `FO-` | Front-office backlog row: leads, consults, retainers, money, the client portal | task | `BACKLOG.md` |
 | `CS-` | Case-side backlog row: cases, documents, tasks, notes on a case | task | `BACKLOG.md` |

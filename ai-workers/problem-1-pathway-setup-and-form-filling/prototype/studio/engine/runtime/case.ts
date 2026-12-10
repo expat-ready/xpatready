@@ -18,6 +18,7 @@ import { CLIENT_RECONFIRM } from "./background.ts";
 import { APPLICATION_TYPE, APPLICATION_TYPE_SOURCE, applicationKindsOf, NotWorkedOut } from "./application-kind.ts";
 import { cellAsked, isAskedRelative, isListRelative, listWords, relativeLabel, relativeOf } from "./relatives.ts";
 import type { Period } from "../../../contracts/history.ts";
+import { clientQuestion, clientWhy, countryOptions } from "./client-words.ts"; // PL-16
 import { Address, byClientFor, byPrincipalFor, CONFIRM_WORDS, groupLabel, type AnswerMark, MINOR, Phone, type QuestionnaireView, type SectionProblem, type ViewCheck, type ViewGroup } from "../../contracts/runtime.ts";
 
 export type Participant = { subjectId: string; role: Role | "case"; label: string; applies: boolean;
@@ -135,8 +136,24 @@ export function judgingMaps<S extends { field_maps: unknown[] }>(s: S, form?: st
 /** How the forms that read a field write it (from the release's field maps; `form`: also that added form's own, for its
  *  copy, QA-355): the precision and limits a value needs. */
 export const shapeOf = (s: Snapshot, field: string, form?: string | null) => shapeIn(judgingMaps(s, form), field);
+/** PL-1 (P-502): a release's map entries by the fact they read, in map order, made once per list of maps (a case read asks
+ *  for a field's shape and options for every question, and each ask scanned every entry of every map). Made again when the
+ *  list's length or its entries' count changes. */
+type MapEntry = { fact?: string | null; transform?: string | null; option_map?: { map?: Record<string, string> } | null };
+const byFact = new WeakMap<object, { maps: number; entries: number; of: Map<string, MapEntry[]> }>();
+export function entriesOfFact(s: { field_maps: unknown[] }, field: string): MapEntry[] {
+  const maps = s.field_maps as { entries: MapEntry[] }[], entries = maps.reduce((n, m) => n + m.entries.length, 0);
+  let got = byFact.get(maps);
+  if (!got || got.maps !== maps.length || got.entries !== entries) {
+    const of = new Map<string, MapEntry[]>();
+    for (const m of maps) for (const e of m.entries) if (typeof e.fact === "string") { const l = of.get(e.fact); if (l) l.push(e); else of.set(e.fact, [e]); }
+    got = { maps: maps.length, entries, of };
+    byFact.set(maps, got);
+  }
+  return got.of.get(field) ?? [];
+}
 function shapeIn(s: Snapshot, field: string) {
-  const ts = (s.field_maps as { entries: { fact?: string | null; transform?: string | null }[] }[]).flatMap((m) => m.entries.filter((e) => e.fact === field).map((e) => e.transform ?? ""));
+  const ts = entriesOfFact(s, field).map((e) => e.transform ?? "");
   const maxes = ts.map((t) => /max (\d+) char/.exec(t)?.[1]).filter(Boolean).map(Number);
   const dayNeeded = ts.some((t) => /date(_part)?:DD|date:YYYY-MM-DD|^date$|date:DD/.test(t)) || !ts.some((t) => /date(_part)?:MM/.test(t));
   // A short code list written in the map itself, "code_list:imm5257.visa_type (VisitorVisa, Transit)": the values a
@@ -163,7 +180,7 @@ const words = (x: string) => /^[A-Z][a-z]+(?:[A-Z][a-z]+)+$/.test(x) ? x.replace
  *  "code_list:… (Label=code, …)" through its option map (answer key → code). A list without "=code" names its codes
  *  by their labels ("Female", "VisitorVisa"). Where no map labels an answer, the answer list's own label stays. */
 export function optionsOf(s: Snapshot, field: string): { key: string; label: string }[] | null {
-  const entries = (judgingMaps(s).field_maps as { entries: { fact?: string | null; transform?: string | null; option_map?: { map?: Record<string, string> } | null }[] }[]).flatMap((m) => m.entries.filter((e) => e.fact === field));
+  const entries = entriesOfFact(judgingMaps(s), field);
   const labelOf = (key: string) => {
     for (const e of entries) {
       const list = noteList(/^code_list:\S+ \(([^)]*)\)/.exec(e.transform ?? "")?.[1]); // QA-383: the lead-in is no label
@@ -178,7 +195,10 @@ export function optionsOf(s: Snapshot, field: string): { key: string; label: str
   const listed = fieldOf(s, field)?.answer_list?.values;
   if (listed) return listed.map((v) => ({ key: v.key, label: labelOf(v.key) ?? v.label }));
   const choices = shapeOf(s, field).choices;
-  return choices ? choices.map((c) => ({ key: c, label: labelOf(c) ?? words(c) })) : null;
+  if (choices) return choices.map((c) => ({ key: c, label: labelOf(c) ?? words(c) }));
+  // PL-16 (UX-11, P-170): a country of birth, citizenship or passport issue with no list of its own is picked from
+  // IRCC's own list for it (engine/runtime/country-lists.ts, cited there), never typed.
+  return fieldOf(s, field)?.value_type === "country" ? countryOptions(field) : null;
 }
 
 /** Characters as a person counts them (an emoji is one), not UTF-16 units. */
@@ -371,7 +391,10 @@ export function sectionAnswers<A>(qs: { group: unknown; answer: A | null; rows: 
   return group && group.rows === 0 && group.none_apply ? [...answered, group.none_apply] : answered;
 }
 
-export function caseView(s: Snapshot, people: Participant[], answers: Answer[], rows: Row[], mode: Mode, today = new Date(), groupAnswers: GroupAnswer[] = [], opts: { skipDocumentFacts?: (subjectId: string, fact: string) => string | null; background?: ReadonlySet<string>; partOrder?: false; decides?: Decides } = {}): QuestionnaireView {
+export function caseView(s: Snapshot, people: Participant[], answers: Answer[], rows: Row[], mode: Mode, today = new Date(), groupAnswers: GroupAnswer[] = [], opts: { skipDocumentFacts?: (subjectId: string, fact: string) => string | null; background?: ReadonlySet<string>; partOrder?: false; decides?: Decides;
+  /** PL-16: in the client's view, whose questions read "you" (an adult's own link: that adult); else the client who
+   *  answers (the principal until a swap). The application's own questions always read "you"; everyone else's "they". */
+  youAre?: string } = {}): QuestionnaireView {
   const renderPeople: Person[] = people.filter((p) => p.role !== "case").map((p) => ({ id: p.subjectId, role: p.role as Role, label: p.label, applies: p.applies }));
   const caseSubject = people.find((p) => p.role === "case")!;
   const { known, confirm } = knownOf(s, people, answers, rows, today);
@@ -424,6 +447,19 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
   const orderIn = (q: { about: string; fact: string }) => (isListRelative(q.about) ? boxAt.get(`${q.about}|${q.fact}`) ?? Number.MAX_SAFE_INTEGER : placed(q.fact));
   const countries = (s.canonical_fields as FieldDef[]).find((f) => f.answer_list?.key === "country")?.answer_list?.values.map((v) => v.label) ?? null;
   const derivedYes = hasChildrenOf(people), derivedPrincipal = principalOf(people);
+  const clientId = opts.youAre ?? (people.find((p) => p.client) ?? people.find((p) => p.role === "principal"))?.subjectId;
+  // Review N2: the application's own questions read "you" on an adult's link too (the drafted ones always do).
+  // Fresh review N1: a condition's reason quotes the question it reads in the condition's own words ("Asked only when
+  // "Do you have a national identity document?" is Yes"); the client was asked that question in client words. When the
+  // condition reads one fact, the quoted question is put as the client's question for that fact.
+  const officialOf = new Map<string, { label: string; asked: boolean }>();
+  for (const q of r.questions) if (!officialOf.has(q.fact)) officialOf.set(q.fact, { label: q.label, asked: q.asked });
+  const gateWords = (fact: string, subjectId: string) => (t: string) => {
+    const read = [...new Set([...JSON.stringify(placementOf(s, fact)?.condition ?? null).matchAll(/"field":"([^"]+)"/g)].map((m) => m[1]))];
+    const o = read.length === 1 ? officialOf.get(read[0]) : undefined;
+    return o && t.endsWith("?") ? clientQuestion(read[0], o.label, { self: youAre(subjectId), authored: o.asked }) : t;
+  };
+  const youAre = (subjectId: string) => subjectId === clientId || people.find((p) => p.subjectId === subjectId)?.role === "case";
   const needed = r.questions.filter((q) => asked(q) && !(q.fact === HAS_CHILDREN && derivedYes.has(q.about)) && !(q.fact === IS_PRINCIPAL && derivedPrincipal.has(q.about)) && q.fact !== APPLICATION_TYPE /* QA-415: never asked */ && (fills.has(`${q.about}|${q.fact}`) || q.decides.length > 0))
     .sort((a, b) => firstOf(a) - firstOf(b) || orderIn(a) - orderIn(b));
   const notAsked = r.questions.filter((q) => asked(q)).length - needed.length;
@@ -435,7 +471,10 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
     const doc = opts.skipDocumentFacts?.(subjectOf(q.about), q.fact);
     if (!doc) return false;
     const k = `${subjectOf(q.about)}|${doc}`, e = fromDocuments.get(k) ?? { subjectId: subjectOf(q.about), document: doc, facts: [] };
-    if (!e.facts.includes(q.label)) e.facts.push(q.label);
+    // PL-16-RELAND (CI on #6041, C3.16-5): the fact is named as its question reads in this view; the client's view
+    // reads client words, so the document list does too (a staff view keeps the form's own words).
+    const label = mode === "sqr" ? clientQuestion(q.fact, q.label, { self: youAre(subjectOf(q.about)), authored: q.asked }) : q.label;
+    if (!e.facts.includes(label)) e.facts.push(label);
     fromDocuments.set(k, e);
     return true;
   };
@@ -458,8 +497,12 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
       ...(isAskedRelative(q.about) && !confirm.get(a.id)!.confirmed && !a.awaitsClient ? { why: `Declared: it fills the forms now and waits for the officer's "Confirm section" (${list ? `${listWords(list).one} has` : "a parent has"} no link of their own)` } : {}) } : null;
     const options = optionsOf(s, q.fact);
     return {
-      subjectId, about_label: labelOf(q), fact: q.fact, label: q.label, meaning: q.meaning, value_type: q.value_type, shape: shapeOf(s, q.fact), section: list ?? q.section, section_title: list ? listWords(list).title : q.section_title,
-      collected_from: q.collected_from, required, hidden, why: q.why, group, capacity: (list ? listRows.get(q.about) : q.rows.length) || null,
+      subjectId, about_label: labelOf(q), fact: q.fact, meaning: q.meaning,
+      // PL-16 (UX-10, P-170): the client reads the question in their own words (engine/runtime/client-words.ts) and why
+      // it is asked; the official words stay as they are for staff (the Agent view, the representative's review) and
+      // are offered to the client beside it. Staff views never change.
+      ...(mode === "sqr" ? { label: clientQuestion(q.fact, q.label, { self: youAre(subjectId), authored: q.asked }), official: q.label } : { label: q.label }), value_type: q.value_type, shape: shapeOf(s, q.fact), section: list ?? q.section, section_title: list ? listWords(list).title : q.section_title,
+      collected_from: q.collected_from, required, hidden, why: mode === "sqr" ? clientWhy(q.why, gateWords(q.fact, subjectId)) : q.why, group, capacity: (list ? listRows.get(q.about) : q.rows.length) || null,
       answer: group ? null : one(current.find((a) => !a.rowKey)),
       rows: group ? live.map((x, i) => ({ row: x.rowKey, index: i, fits: fitsRow(i), answer: one(current.find((a) => a.rowKey === x.rowKey)) })) : [],
       options,

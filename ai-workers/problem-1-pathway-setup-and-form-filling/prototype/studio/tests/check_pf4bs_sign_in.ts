@@ -5,7 +5,7 @@
 // local stand-ins, a test clock and a random sealing key. No network, no model call, US$0.
 //   tsx studio/tests/check_pf4bs_sign_in.ts
 import "reflect-metadata";
-import { Module } from "@nestjs/common";
+import { HttpException, Module } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -387,6 +387,22 @@ try {
     cOld.status === 401 && cOld.body.code === "CODE_REFUSED" && whyLines(C.id, "old_code") === cOldLines + 1 && whyLines(C.id, "wrong_code") === cWrongAt, [cOld.body, whyLines(C.id, "old_code") - cOldLines, whyLines(C.id, "wrong_code") - cWrongAt]);
   const cOk = keep(await cCode(cAgain.body.attempt, fake.code(C.email))), firstOff = await cCall("GET", "/api/platform/me", { token: cTok });
   ok("PF-4bs DW8 pass (AG-1-55): the right code on the same attempt signs in, and the earlier Cognito session ends (its token → 401)", cOk.status === 200 && firstOff.status === 401, [cOk.status, firstOff.body]);
+  // PF-4bp-su (R1.5; Desk 22's staging walk, 10 Dec): "Confirm it's you" on Cognito. The stand-in's door, which the dialog
+  // called before, answers 403 LOCAL_SIGN_IN_OFF here (so that path can never step up); the sign-in page's password-then-code
+  // doors, which the dialog now uses off the stand-in, give a token that passes the 5-minute rule (step-up.ts) for Add passkey.
+  const { requireStepUp } = await import("../api/src/platform/identity/session/step-up.ts");
+  const stepUpOf = async (tok: string) => { const v = await cogId.verify(tok); try { requireStepUp({ authTime: v.authTime }, clock.now(), "adding a passkey"); return "ok"; } catch (e) { return String(((e as HttpException).getResponse() as { code?: string }).code); } };
+  const suLocal = await cCall("POST", "/api/platform/session/local", { body: { firmKey: "sample-firm", email: C.email, secondStep: true } });
+  ok("R1.5 PF-4bp-su fail (the old path): on Cognito the stand-in's sign-in answers 403 LOCAL_SIGN_IN_OFF and gives no token", suLocal.status === 403 && suLocal.body.code === "LOCAL_SIGN_IN_OFF" && !("token" in suLocal.body), suLocal.body);
+  clock.t += 6 * 60_000;
+  const suOld = await stepUpOf(String(cOk.body.token));
+  const suPw = keep(await cSignIn(C.email, C_PW));
+  const suWrong = keep(await cCode(suPw.body.attempt, String((Number(fake.code(C.email)) + 500_000) % 1_000_000).padStart(6, "0")));
+  ok("R1.5 PF-4bp-su fail: a Cognito session older than 5 minutes is refused step-up (STEP_UP_REQUIRED), and a wrong code at the sign-in again is refused in words (401 CODE_REFUSED, no token)",
+    suOld === "STEP_UP_REQUIRED" && suPw.status === 200 && suPw.body.step === "code" && suWrong.status === 401 && suWrong.body.code === "CODE_REFUSED" && typeof suWrong.body.detail === "string" && suWrong.body.detail.length > 10 && !("token" in suWrong.body), [suOld, suPw.body, suWrong.body]);
+  const suOk = keep(await cCode(suPw.body.attempt, fake.code(C.email)));
+  ok("R1.5 PF-4bp-su pass: password then code on Cognito gives a new token that passes step-up (Add passkey unlocked) as the same person, with no other sign-in",
+    suOk.status === 200 && typeof suOk.body.token === "string" && await stepUpOf(suOk.body.token) === "ok" && (await cCall("GET", "/api/platform/me", { token: suOk.body.token })).body.staffId === C.id, suOk.body);
   const cW = keep(await cSignIn(C.email, `${C_PW}x`)), cU = keep(await cSignIn("nobody.cognito@example.com", C_PW));
   ok("PF-4bs DW8 fail: a wrong password (NotAuthorizedException) and an unknown email get the same 401 SIGN_IN_REFUSED body",
     cW.status === 401 && cU.status === 401 && cW.body.code === "SIGN_IN_REFUSED" && JSON.stringify(cW.body) === JSON.stringify(cU.body), [cW.body, cU.body]);

@@ -7,7 +7,7 @@ const Fee = z.object({ position: z.number(), label: z.string(), amountMinor: z.s
 export type Fee = z.infer<typeof Fee>;
 const DraftChecklist = z.object({
   marked: z.number(), total: z.number(), line: z.string(), templateChanged: z.boolean(), legalReading: z.string(),
-  items: z.array(z.object({ letter: z.string(), section: z.string(), present: z.boolean() })),
+  items: z.array(z.object({ letter: z.string(), section: z.string(), text: z.string(), present: z.boolean() })),
   source: z.object({ section: z.string(), url: z.string(), currentTo: z.string() }),
 });
 export const Retainer = z.object({

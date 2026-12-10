@@ -16,7 +16,7 @@ import { DEFAULT_DOMAIN, NO_DOMAIN } from "../lib/service.ts";
 
 const ARN = "arn:aws:acm:ca-central-1:123456789012:certificate/0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b";
 const withDomain: SynthStack[] = allStacks(buildApp().app);
-const noDomain: SynthStack[] = allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:certArn": ARN } }).app);
+const noDomain: SynthStack[] = allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:certArn": ARN } }).app);
 const homes = (all: SynthStack[]) => all.filter((s) => /^xr-(staging|production)$/.test(s.name));
 const stageOf = (name: string) => (name === "xr-production" ? "production" : "staging");
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -37,7 +37,7 @@ test("PF-4bs: the eight actions are exactly the concept's seven plus AdminGetUse
 for (const [mode, all] of [["with a domain", withDomain], ["no domain", noDomain]] as const) {
   for (const s of homes(all)) {
     const stage = stageOf(s.name), domain = stage === "production" ? DEFAULT_DOMAIN : mode === "no domain" ? NO_DOMAIN : `staging.${DEFAULT_DOMAIN}`; // production keeps its domain
-    test(`PF-4bs pass (${s.name}, ${mode}): the service's task role calls exactly the eight actions on the staff pool's ARN, nothing else calls Cognito; both staff clients admin password + refresh, 15 minutes, no existence errors`, () => {
+    test(`PF-4bs pass (${s.name}, ${mode}): the service's task role calls exactly the eight actions on the staff pool's ARN, nothing else calls Cognito; both staff clients admin password + refresh (+ USER_AUTH with a domain), 15 minutes, no existence errors`, () => {
       assert.deepEqual(signInTaskFindings(s.template, stage), []);
       assert.deepEqual(poolFindings(s.template, stage, domain), []);
       const sts = signInStatements(s.template);
@@ -46,7 +46,8 @@ for (const [mode, all] of [["with a domain", withDomain], ["no domain", noDomain
       assert.deepEqual(sts[0].Resource, { "Fn::GetAtt": [poolId(s.template, stage, "staff"), "Arn"] });
       for (const name of ["staff", "own-staff"]) {
         const c = clientOf(s.template, poolId(s.template, stage, name));
-        assert.deepEqual([...c.ExplicitAuthFlows].sort(), ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"], name);
+        // R1.5 PF-4bp-stg: USER_AUTH too where the pool takes passkeys (a domain); no domain: unchanged
+        assert.deepEqual([...c.ExplicitAuthFlows].sort(), domain === NO_DOMAIN ? ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"] : ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_AUTH"], name);
         assert.equal(c.AuthSessionValidity, 15, name);
         assert.equal(c.PreventUserExistenceErrors, "ENABLED", name);
       }

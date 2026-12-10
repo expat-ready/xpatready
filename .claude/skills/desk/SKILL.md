@@ -1,6 +1,6 @@
 ---
 name: desk
-description: The Founder desk for the Pathway Configurator, thin by design (founder 2 Dec 13:0x IST, "Yes, simplify"): the founder's one contact, a dashboard and a pager. Scripts gate and alarm; the desk acts only on reds no script handles, does every browser/GitHub/claude.ai step the founder would do, and reports Works and Works-equivalent hourly. Use when the founder types /desk, "desk check", "are we on track", or a new desk starts.
+description: The Founder desk for the Expat Ready Platform, thin by design (founder 2 Dec 13:0x IST, "Yes, simplify"): the founder's one contact, a dashboard and a pager. Scripts gate and alarm; the desk acts only on reds no script handles, does every browser/GitHub/claude.ai step the founder would do, and reports Works and Works-equivalent hourly. Use when the founder types /desk, "desk check", "are we on track", or a new desk starts.
 ---
 
 # Founder desk (thin)
@@ -18,6 +18,12 @@ The founder gives product direction. The Lead runs the pipeline. CI and the Enfo
 ## Changes go live, or they don't count (founder 2 Dec 13:1x IST)
 Every agreed fix (gate, hook, check, skill, setting) gets one PR, a "live by" time in IST, and is merged ahead of the queue (P-214). The desk keeps a live list and checks it on every light check: on origin/main? Active (the hook fires, the script runs, the skill loads in a new session, the setting shows in its page)? A fix still open after its "live by" time is a red. Lab PRs left unmerged (like the enforcement-sprint PRs of 1 Dec) are not progress.
 
+## Night go (PIPE-247a, P-973 (a))
+The Lead keeps `night/NIGHT-LIST.md` (in product/) and its briefs (`night/briefs/`; read from the Lead's newest `lead/*` branch with `--ref origin/lead/<date>`, else main). At the founder's last typed turn of the day ("night go", "good night", or the list's own Go line):
+1. `python3 -I P/tools/night-list.py check --ref <ref>`: exit 1 → its NOT READY lines to the Lead and the founder; start nothing.
+2. `python3 -I P/tools/night-list.py plan --ref <ref>`: start every row in claude.ai, each brief's text (`git show` of the plan's last column, `<ref>:<path>`) as the session's first message (fix lanes; qa lanes that poll their PR; two standby Leads, "Lead N · standby"). A refusal is quoted to the Lead, never routed around (rule 3).
+3. Each start as one line `<#><TAB><session id><TAB>HH:MM IST` in `side-session-notes/night-started-<night>.tsv`; then `night-list.py started --ref <ref> --started <that file>` must exit 0. A MISSED START line is your red: start it, or tell the founder why not. The Lead copies the file into the list's Started column in the morning records PR.
+
 ## Every 15 minutes (light; about 3k tokens; one-off CronCreate, chained)
 One sessions-API call (`GET /v1/code/sessions`, header `anthropic-version: 2023-06-01`) plus `git fetch`. Red if any of these, and act at once:
 - fewer than 5 lanes building while WIP has room → type the founder's standing "go" into the Lead;
@@ -27,7 +33,7 @@ One sessions-API call (`GET /v1/code/sessions`, header `anthropic-version: 2023-
 - Works-equivalent flat for 1 hour → stall: find the stage where rows are piling up.
 
 ## One live view of sessions (replaces the scraped "app view", founder 2 Dec 13:0x)
-Never scrape the sidebar or click "Show more". On each light check, fetch every session from the sessions API, following `next_cursor` until there are no more pages, and write it to `~/Library/Application Support/Claude/side-session-notes/sessions-live.json` with `fetched_at` in IST. The Lead, the Enforcer and lead-watch read that file. If it is over 20 minutes old, that is the desk's own red, never a lane problem.
+Never scrape the sidebar or click "Show more". On each light check, fetch every session from the sessions API, following `next_cursor` until there are no more pages, and write it to `sessions-live.json` in the desk's own notes folder (`~/Library/Application Support/Claude/side-session-notes/<its folder>/`; the sandbox writes only there) with `fetched_at` in IST. The Enforcer reads the newest such file in any notes folder. If it is over 20 minutes old, that is the desk's own red, never a lane problem.
 
 ## Every hour at :07
 Scoreboard: founder items with age; Works and Works-equivalent against the ladder hour; merges with links; building vs target; what you fixed; what needs him. Append to `founder-desk-inbox.md`.

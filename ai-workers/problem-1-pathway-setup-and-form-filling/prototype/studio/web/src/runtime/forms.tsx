@@ -20,6 +20,8 @@ import { AddedTag, AddFormButton, BlankRow } from "./add-form"; // C7.8 (B141): 
 import { Link } from "react-router-dom";
 import { FoldOut } from "@/components/fold-out";
 import { sheetPath, STATE_WORDS } from "./answer-sheet"; // C7.3 (QA-317): the Online line opens its answer sheet
+import { formStatus } from "./form-status"; // IR-10: one status per form, the evidence in its drawer
+import { FormView, useViewFormOn, ViewFormButton } from "./form-view"; // B170d-1: the copy's pages, read-only
 
 const when = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const busy = (c: FormCopy) => c.status === "QUEUED" || c.status === "RUNNING";
@@ -78,8 +80,7 @@ function byFiling(forms: CaseForm[], p: PrepareFilings | undefined) {
  *  person's Online item opens its answer sheet (the item ids come from the case's Prepare view, as "How each form is filed"
  *  reads them); its PDF copy, if any, is among the forms listed above this line. */
 function OnlineRow({ caseId, f }: { caseId: string; f: CaseOnlineForm }) {
-  const actor = useActorId();
-  const prep = useApi<{ derived: boolean; items: { id: string; kind: string; form?: string; channel?: string; person: string; state: string }[] }>(["runtime", "view", caseId, "prepare", actor], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
+  const prep = useApi<{ derived: boolean; items: { id: string; kind: string; form?: string; channel?: string; person: string; state: string }[] }>(["runtime", "view", caseId, "prepare"], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
   // Review m1: in the order the line names the people.
   const at = (person: string) => { const n = f.people.indexOf(person); return n < 0 ? f.people.length : n; };
   const items = (prep.data?.items ?? []).filter((i) => i.kind === "form" && i.form === f.form && i.channel === "ONLINE").sort((a, b) => at(a.person) - at(b.person));
@@ -120,12 +121,9 @@ function ValidatedState({ caseId, c, form }: { caseId: string; c: FormCopy; form
   const notCounted = !!v && !v.current && v.barcodes?.matched !== true;
   return (
     <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-2" data-validated={v ? (v.current ? "current" : notCounted ? "not_validated" : "out_of_date") : "none"}>
-      {/* BK-19 (review M3 on #1679): the barcode check's words are long; they wrap beside a short pill, at any width. */}
-      {v && notCounted && !c.validated_elsewhere ? <><Pill tone="warn" title={`Read back ${v.read_back.equal} of ${v.read_back.written} values${v.barcodes?.expected ? `; barcodes ${v.barcodes.decoded} of ${v.barcodes.expected} read` : ""}`}>Read back, not validated</Pill>
-          <span className="min-w-0 text-[12px] text-text-warn [overflow-wrap:anywhere]" data-validated-words>{v.words}</span></>
-        : v && (v.current || !c.validated_elsewhere) ? <Pill tone={v.current ? "ok" : "warn"} title={`Read back ${v.read_back.equal} of ${v.read_back.written} values${v.barcodes?.expected ? `; barcodes ${v.barcodes.decoded} of ${v.barcodes.expected} read` : ""}`}>{v.words}</Pill>
-        : c.validated_elsewhere ? <Pill tone="warn" title="Sample: the validated file is not in these working files, so this copy is not filed or locked as validated" data-validated-elsewhere>{c.validated_elsewhere}</Pill>
-        : <Pill tone="warn">Not validated yet</Pill>}
+      {/* IR-10: the read-back's own pill is part of the form's one status; what to do about a read-back that does not count
+          stays here, beside its button (BK-19, review M3 on #1679: the barcode check's words wrap at any width). */}
+      {v && notCounted && !c.validated_elsewhere ? <span className="min-w-0 text-[12px] text-text-warn [overflow-wrap:anywhere]" data-validated-words>{v.words}</span> : null}
       {c.out_of_date ? null : <>
         <input ref={input} type="file" accept="application/pdf" className="sr-only" aria-label={`Validated copy of ${form}`} onChange={(e) => { const x = e.target.files?.[0]; if (x) void send(x); }} />
         <Button size="sm" variant="secondary" busy={busy} onClick={() => input.current?.click()}>{v && v.current ? "Read back again" : "Read back the validated copy"}</Button>
@@ -187,24 +185,20 @@ function FormRow({ caseId, f, recorded }: { caseId: string; f: CaseForm; recorde
   const use: CopyUse = !f.applies ? "kept" : !f.for_filing || !f.trial_passed ? "check" : "file";
   const canLock = lockable && !why && use !== "kept";
   const lockBlocked = lockable && why && use !== "kept" ? why : null;
+  const status = formStatus(f, card.facts.length, emptyFields);
+  // IR-10: the "Not yet" note of a form whose filling is not proven (the fill trial) is evidence: it goes in the drawer.
+  const whyInDrawer = !!lockBlocked && f.for_filing && !f.trial_passed;
   return (
     <li className="space-y-2 px-4 py-3" data-row-form={`${f.form}|${f.subject_id}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <FileText className="size-4 text-text-muted" aria-hidden />
         <h3 ref={heading} tabIndex={-1} className="text-sm font-semibold outline-none">{f.form} <span className="font-normal text-text-muted">for</span> <span className="[overflow-wrap:anywhere]">{f.person}</span></h3>
         {f.added ? <AddedTag caseId={caseId} f={f} recorded={recorded} /> : null}
-        {!f.for_filing ? <Pill tone="info" title="Filed Online: IRCC's PDF filled from the same declared and confirmed answers, for reading and checking only">Copy, not for filing</Pill>
-          : !f.trial_passed && f.applies ? <Pill tone="warn" title="This form's filling is not proven yet, so the copy is for checking only">Checked copy, not for filing</Pill> : null}
-        {/* QA-391: a form that no longer applies is kept and listed, never filed: nothing to confirm, validate or generate. */}
+        {/* IR-10 (audit fix 10): one status per form; each part's evidence is in the Evidence drawer below. */}
+        <span className="inline-flex min-w-0" data-form-status={status.tone}><Pill tone={status.tone} className="whitespace-normal">
+          {status.parts.map((t, i) => <React.Fragment key={t}>{i ? <span aria-hidden> · </span> : null}<span data-status-part>{t === "Facts confirmed" ? <><Check className="mr-0.5 inline size-3 align-[-0.1em]" aria-hidden />{t}</> : t}</span></React.Fragment>)}
+        </Pill></span>
         {f.applies && f.for_filing && f.needs_validate && latest?.status === "GENERATED" ? <ValidatedState caseId={caseId} c={latest} form={f.form} /> : null}
-        {/* Break M2 (C-9): a barcode form with no current validated copy is never "Ready to file", in words. QA-229 (B2): nor is
-            any form: "Ready to file" is the filing's, said by the readiness panel; a form says "Facts confirmed". */}
-        {!f.applies ? null
-          : !card.facts.length && f.for_filing && f.needs_validate && !latest?.validated?.current ? <Pill tone="warn" title="Every fact is confirmed; IRCC returns a barcode form unprocessed unless it was validated in Adobe" data-needs-validated>Validate before filing</Pill>
-          : !card.facts.length ? <Pill tone="ok" title="Every required fact this form reads is confirmed and passes its checks. Whether the filing is Ready to file is under Ready to file below."><Check className="size-3" aria-hidden />Facts confirmed</Pill>
-          : <Pill tone="warn">{card.facts.length} fact{card.facts.length === 1 ? "" : "s"} to answer or confirm before filing</Pill>}
-        {/* QA-165 (#1318): never "ready" over a mandatory box a copy leaves empty: said apart from the facts, listed below. */}
-        {f.applies && emptyFields ? <Pill tone="warn" title="IRCC's form marks these form fields mandatory and a copy made now leaves them empty (listed below); Ready to file waits on them until they are fixed or passed with a reason" data-fields-left-empty>{emptyFields} mandatory form field{emptyFields === 1 ? "" : "s"} left empty</Pill> : null}
         <span className="flex-1" />
         {f.applies ? <Button size="sm" variant={!latest || latest.out_of_date || latest.status === "FAILED" ? "default" : "secondary"} busy={working || (latest ? busy(latest) : false)} onClick={() => void generate()}>
           <RefreshCw aria-hidden />{latest ? "Generate a new copy" : "Generate a copy"}
@@ -213,6 +207,7 @@ function FormRow({ caseId, f, recorded }: { caseId: string; f: CaseForm; recorde
       {/* Review M1: a copy locked before the form stopped applying stays the record of what was filed or uploaded back. */}
       {!f.applies ? <p className="text-[13px] text-text-muted [overflow-wrap:anywhere]" data-not-applying>This form no longer applies to {f.person}{f.applies_why ? `: ${f.applies_why}` : ""}. {locked?.locked ? `Its copy locked as “${LOCK_KINDS[locked.locked.kind]}” on ${when(locked.locked.at)} stays as it was; no new copy is filed.` : "Its copies are kept as they were, never filed."}</p> : null}
       {f.applies ? <p className="text-[13px] text-text-muted" data-draft-words>Declared or confirmed answers for {f.draft.written_now} of {f.draft.mapped} form fields{f.draft.to_fix ? `; ${f.draft.to_fix} answered but needing a fix ${f.draft.to_fix === 1 ? "stays" : "stay"} blank` : ""}. A copy also lists the form fields to write by hand.</p> : null}
+      {f.applies ? <Evidence f={f} latest={latest} facts={card.facts.length} emptyFields={emptyFields} notYet={whyInDrawer && latest ? { id: latest.id, why: lockBlocked! } : null} /> : null}
       {f.applies && card.facts.length ? (
         <FoldOut className="text-[13px]" summaryClassName="flex min-h-6 items-center text-text-link" summary={<>Facts to answer or confirm ({card.facts.length})</>}>
           <ul className="mt-1 list-disc space-y-0.5 pl-6">{card.facts.map((m) => <li key={`${m.fact}|${m.about}`} data-missing-reason={m.reason}><span className="[overflow-wrap:anywhere]">{m.label}</span> <span className="text-text-muted [overflow-wrap:anywhere]">({inSentence(m.about)}): {m.reason === "left empty on the form" && m.why ? m.why : <>{m.reason}{m.why ? ` — ${m.why}` : ""}</>}</span></li>)}</ul>
@@ -224,7 +219,7 @@ function FormRow({ caseId, f, recorded }: { caseId: string; f: CaseForm; recorde
           <ul className="mt-1 list-disc space-y-0.5 pl-6">{openLines(f.fields_open).map((o) => <li key={o.key}><span className="[overflow-wrap:anywhere]">{o.label}</span>{o.n > 1 ? <span className="text-text-muted"> ({o.n} form fields)</span> : null} <span className="text-text-muted [overflow-wrap:anywhere]">— {o.reason}: {o.why}</span></li>)}</ul>
         </FoldOut>
       ) : null}
-      {latest ? <CopyLine c={latest} use={use} canLock={!!canLock} lockBlocked={lockBlocked} locking={locking} setLocking={setLocking} lock={lock} working={working} /> : null}
+      {latest ? <CopyLine c={latest} use={use} canLock={!!canLock} lockBlocked={lockBlocked} whyInDrawer={whyInDrawer} locking={locking} setLocking={setLocking} lock={lock} working={working} /> : null}
       {locked && locked !== latest ? <CopyLine c={locked} use={use} canLock={false} locking={null} setLocking={() => {}} lock={lock} working={working} /> : null}
       <SignSteps caseId={caseId} f={f} />
       {earlier.length ? (
@@ -236,6 +231,29 @@ function FormRow({ caseId, f, recorded }: { caseId: string; f: CaseForm; recorde
   );
 }
 
+/** IR-10 (audit fix 10): the evidence behind the form's one status, each part in words, closed until opened. What the
+ *  chips' hover titles said before, plus the "Not yet" note of a form whose filling is not proven yet. */
+function Evidence({ f, latest, facts, emptyFields, notYet }: { f: CaseForm; latest: FormCopy | undefined; facts: number; emptyFields: number; notYet: { id: string; why: string } | null }) {
+  const v = latest?.status === "GENERATED" ? latest.validated : null;
+  return (
+    <FoldOut className="text-[13px]" summaryClassName="flex min-h-6 items-center text-text-link" summary="Evidence" data-form-evidence>
+      <ul className="mt-1 list-disc space-y-0.5 pl-6 text-text-muted [overflow-wrap:anywhere]">
+        <li>{!f.for_filing ? "Filed Online: this PDF is IRCC's form filled from the same declared and confirmed answers, for reading and checking only."
+          : !f.trial_passed ? (f.trial_why ?? "This form's filling is not proven yet, so a copy is for checking only.")
+          : "This form's filling is proven by its fill trial: a copy can be filed."}</li>
+        <li>{facts ? `${facts} fact${facts === 1 ? "" : "s"} still to answer or confirm (listed below).`
+          : "Every required fact this form reads is confirmed and passes its checks. Whether the whole filing can go is said once, for the filing, further down."}</li>
+        {emptyFields ? <li>IRCC's form marks {emptyFields === 1 ? "a form field" : `${emptyFields} form fields`} mandatory that a copy made now leaves empty (listed below); the filing waits on them until they are fixed or passed with a reason.</li> : null}
+        {f.for_filing && f.needs_validate ? <li>{v ? `Validated copy read back on ${when(v.at)}: ${v.read_back.equal} of ${v.read_back.written} values equal${v.barcodes?.expected ? `; barcodes ${v.barcodes.decoded} of ${v.barcodes.expected} read` : ""}.`
+          : latest?.validated_elsewhere ? "Sample: the validated file is not in these working files, so this copy is not filed or locked as validated."
+          : "A barcode form: IRCC returns it unprocessed unless it was validated in Adobe, so the validated copy is read back here before it is filed."}</li> : null}
+        {latest?.status === "GENERATED" ? <li>Latest copy of {when(latest.created_at)}{latest.intact ? ": read back and checked" : ""}.</li> : null}
+        {notYet ? <li id={`lock-why-${notYet.id}`} data-not-yet>Not yet: {notYet.why}</li> : null}
+      </ul>
+    </FoldOut>
+  );
+}
+
 const FIRST = 5;
 /** A list that may be long (38 newly confirmed facts): the first few, the rest behind "more". */
 function Few({ items }: { items: string[] }) {
@@ -243,8 +261,12 @@ function Few({ items }: { items: string[] }) {
   return <>{items.slice(0, FIRST).join(", ")} <FoldOut className="inline" summaryClassName="inline text-text-link" summary={<>and {items.length - FIRST} more</>}>{items.slice(FIRST).join(", ")}</FoldOut></>;
 }
 
-function CopyLine({ c, use = "file", canLock, lockBlocked = null, locking, setLocking, lock, working, compact }: { c: FormCopy; use?: CopyUse; canLock: boolean; lockBlocked?: string | null; locking: keyof typeof LOCK_KINDS | null; setLocking: (k: keyof typeof LOCK_KINDS | null) => void; lock: (id: string, k: keyof typeof LOCK_KINDS) => Promise<void>; working: boolean; compact?: boolean }) {
+function CopyLine({ c, use = "file", canLock, lockBlocked = null, whyInDrawer = false, locking, setLocking, lock, working, compact }: { c: FormCopy; use?: CopyUse; canLock: boolean; lockBlocked?: string | null; whyInDrawer?: boolean; locking: keyof typeof LOCK_KINDS | null; setLocking: (k: keyof typeof LOCK_KINDS | null) => void; lock: (id: string, k: keyof typeof LOCK_KINDS) => Promise<void>; working: boolean; compact?: boolean }) {
   const toast = useToast();
+  // B170d-1: "View form" (read-only pages), offered only while the engine's viewForm switch is on.
+  const viewOn = useViewFormOn(), [viewing, setViewing] = React.useState(false), viewButton = React.useRef<HTMLButtonElement>(null);
+  // The button stays on the line, so the focus moves to it before the panel (and its Close) goes: never to the page.
+  const closeView = () => { viewButton.current?.focus(); setViewing(false); };
   const confirmRef = React.useRef<HTMLButtonElement>(null);
   const buttons = React.useRef<Partial<Record<keyof typeof LOCK_KINDS, HTMLButtonElement | null>>>({}), back = React.useRef<keyof typeof LOCK_KINDS | null>(null);
   // Keyboard (review M5, break m2): the confirmation takes the focus; Cancel gives it back to the button pressed (drawn
@@ -269,6 +291,7 @@ function CopyLine({ c, use = "file", canLock, lockBlocked = null, locking, setLo
         <CopyState c={c} use={use} />
         <span className="text-text-muted">Copy of {when(c.created_at)}{c.counts ? ` · ${c.counts.written} form fields written${c.counts.by_hand ? `, ${c.counts.by_hand} by hand` : ""}${c.counts.not_on_form ? `, ${c.counts.not_on_form} not on this form` : ""}` : ""}{c.intact ? " · read back and checked" : ""}</span>
         {c.status === "GENERATED" && c.file_ok ? <Button size="sm" variant="ghost" onClick={() => void download()} aria-label={`Download the copy of ${when(c.created_at)}`}><Download aria-hidden />Download</Button> : null}
+        {viewOn && c.status === "GENERATED" && c.file_ok ? <ViewFormButton ref={viewButton} open={viewing} controls={`view-${c.id}`} label={`the copy of ${when(c.created_at)}`} onToggle={() => (viewing ? closeView() : setViewing(true))} /> : null}
         {c.status === "GENERATED" && !c.file_ok ? <Pill tone="danger" title="The file is missing from the working files">File missing</Pill> : null}
         {lockBlocked ? <>
           <Button size="sm" variant="secondary" disabled aria-describedby={`lock-why-${c.id}`}><Lock aria-hidden />Validated copy uploaded back</Button>
@@ -279,7 +302,8 @@ function CopyLine({ c, use = "file", canLock, lockBlocked = null, locking, setLo
           <Button ref={(b) => { buttons.current.filed = b; }} size="sm" variant="secondary" onClick={ask("filed")}><Lock aria-hidden />Filed</Button>
         </> : null}
       </div>
-      {lockBlocked ? <p id={`lock-why-${c.id}`} className="text-[13px] text-text-muted">Not yet: {lockBlocked}</p> : null}
+      {viewOn && viewing && c.status === "GENERATED" && c.file_ok ? <FormView id={`view-${c.id}`} copyId={c.id} label={`Copy of ${when(c.created_at)}`} onClose={closeView} /> : null}
+      {lockBlocked && !whyInDrawer ? <p id={`lock-why-${c.id}`} className="text-[13px] text-text-muted">Not yet: {lockBlocked}</p> : null}
       {!compact && locking ? (
         <div role="group" aria-label="Lock this copy" className="flex flex-wrap items-center gap-2 text-[13px]">
           <span>Lock this copy as “{LOCK_KINDS[locking]}”? A locked copy never changes; a later answer marks it stale.</span>

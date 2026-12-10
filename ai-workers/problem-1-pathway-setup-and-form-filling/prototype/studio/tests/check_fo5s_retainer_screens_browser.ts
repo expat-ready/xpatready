@@ -115,9 +115,11 @@ try {
   // ------------------------------------------------------------------------------- BR-17: the Code's items, never blocking
   const cl = (await call(tok.R, "GET", `/front-office/retainer-templates/${tpl.body.id}/checklist`)).body;
   const line = await r.locator("[data-code-line]").innerText();
-  ok(`R1.53 FO-5b/FO-5s BR-17 pass: the draft shows the Code line ("${cl.marked} of ${cl.total} items marked") and one chip per item, each marked or not, labelled Unconfirmed: no counsel`,
+  ok(`R1.53 FO-5b/FO-5s BR-17 pass: the draft shows the Code line ("${cl.marked} of ${cl.total} items marked") and (IR-10) one line per item in the Code's words, ticked when marked, Unconfirmed: no counsel in Details`,
     line.includes(`${cl.marked} of ${cl.total} items marked`) && (await r.locator("[data-code-checklist] li").count()) === cl.total
-    && (await r.locator("[data-code-checklist] li", { hasText: "not marked" }).count()) === cl.total - cl.marked && (await r.locator("[data-code-checklist]").innerText()).includes("Unconfirmed: no counsel"), line);
+    && (await r.locator("[data-code-checklist] li", { hasText: "not marked" }).count()) === cl.total - cl.marked && ((await r.locator("[data-code-details]").textContent()) ?? "").includes("Unconfirmed: no counsel")
+    // IR-10: the 26 items are lines, each the Code's own words with its tick, shown without opening anything; the note is in Details.
+    && (await r.locator("[data-code-checklist] li[data-present='true'] svg").count()) === cl.marked && await r.locator("[data-code-item-line='z']").isVisible(), line);
   await r.getByRole("button", { name: "See the items and how we check" }).click();
   const items = r.getByRole("dialog", { name: "The regulator's Code, s. 24(3)" }); await items.locator("[data-code-item]").first().waitFor({ timeout: 10_000 });
   ok("R1.53 FO-5s BR-17 pass: the items panel lists every item with the Code's words, the source line with its \"current to\" date, and \"How we check\" for unmarked ones",

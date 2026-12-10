@@ -250,7 +250,9 @@ ALONE_OUT = {"/api/src/core\\.ts$": "a barrier file: the queue already checks it
 def alone_bad(cfg_, lines_):
     out = []
     q = next((q for q in cfg_.get("queue_rules") or [] if q.get("name") == "product-alone"), None)
-    pats = [c.split("~=", 1)[1].strip() for c in (q or {}).get("queue_conditions") or [] if isinstance(c, str) and c.replace(" ", "").startswith("files~=")]
+    def strs(x): return [x] if isinstance(x, str) else [s for v in (x.values() if isinstance(x, dict) else x if isinstance(x, list) else []) for s in strs(v)]
+    # PIPE-247d: the risky pattern sits in an "or" beside the R1 proof title; it is the one files ~= ^ai-workers/ string.
+    pats = [c.split("~=", 1)[1].strip() for c in strs((q or {}).get("queue_conditions") or []) if c.replace(" ", "").startswith("files~=^ai-workers/")]
     if len(pats) != 1: return ["product-alone: no single files ~= pattern (L-PIPE8 P2)"]
     r = re.compile(pats[0])
     for l in lines_:
@@ -276,7 +278,7 @@ bad += alone_bad(cfg, lr_lines)
 n += 1   # self-test: the pattern without migrations, and a new lead-read line with no sample, are both caught
 _c = copy.deepcopy(cfg)
 for q in _c.get("queue_rules") or []:
-    if q.get("name") == "product-alone": q["queue_conditions"] = [c.replace("|/prisma/migrations/", "") if isinstance(c, str) else c for c in q["queue_conditions"]]
+    if q.get("name") == "product-alone": q["queue_conditions"] = yaml.safe_load(yaml.safe_dump(q["queue_conditions"]).replace("|/prisma/migrations/", ""))   # nested too (PIPE-247d)
 if not any("does not batch alone" in x and "migrations" in x for x in alone_bad(_c, lr_lines)): bad.append("self-test: product-alone without /prisma/migrations/ is not caught")
 if not any("has no product-alone sample" in x for x in alone_bad(cfg, lr_lines + ["refund"])): bad.append("self-test: a new lead-read money line with no sample is not caught")
 # P-756 (2): ci.yml runs this script on every pull request and batch, not behind a paths filter: in job "fast" (code and
