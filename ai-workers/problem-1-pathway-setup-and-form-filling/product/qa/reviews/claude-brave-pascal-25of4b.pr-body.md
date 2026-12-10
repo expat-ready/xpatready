@@ -36,6 +36,11 @@ What could break: nothing (a records file). The deletions come in PR 2, after th
 * I2: `check-engine-hardcode.sh`, `check-lane-read.sh` and `check-migration-additive.sh` are now marked as unrun self-tests (10 in all). `migration-additive.py` says only its own test reaches it (decision owed, Question 6). `lead-pr.sh` now cites `.claude/skills/lead-watch/SKILL.md:37`, and `lead-sync.sh` cites `session-start.sh:21`. Counts updated: 249 + 1 + 10 + 6 = 266.
 * A third round needs the tech lead's `Lead allows round 3:` line (REVIEW.md §6); this lane asks for it rather than starting one.
 
+## Added at the tech lead's request (Lead 98 on this PR, 11 Dec 05:1x IST)
+* **`reviewer-gate.yml`'s `judge` job:** 440 runs since 9 Dec 15:50 UTC, 0 success. It fails at the App-token step. Verdict: retire it, in its own founder-merged gate PR. LAB-AUT-1 then needs a new Done when.
+* **The Enforcer's 2.9 GB clone:** it is already shallow (`--depth 500`) and needs a day of history. Verdict: add `--filter=blob:none` (a `.claude/` gate change, the founder merges), measured before and after on the Mac.
+* Review round 3 runs on the diff since bfcf38346a (`Lead allows round 3:` on this PR).
+
 ## Checks
 * `bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-docs.sh`: exit 0 ("docs OK").
 * Suites: none apply (one `.md` under `product/design/`; no code).
