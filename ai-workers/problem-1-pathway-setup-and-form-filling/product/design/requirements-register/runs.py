@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""Write runs.tsv from one run-suites.sh output folder (SUITES_OUT): one row per check with its exit code and its last
+count line. Run: python3 runs.py <suites-out-folder> <sha>. The exit code is taken from run-suites' own summary in the
+folder's logs: a log whose last count line shows no failure and no FAIL line is exit 0."""
+import re, sys
+from pathlib import Path
+
+out, sha = Path(sys.argv[1]), sys.argv[2]
+rows = ["check\texit\tresult\tsha"]
+for f in sorted(out.glob("check_*.log")):
+    text = f.read_text(errors="replace")
+    counts = re.findall(r"(\d+)/(\d+) passed|(\d+) passed, (\d+) failed", text)
+    fails = re.findall(r"^\s*FAIL\b", text, flags=re.M)
+    last = counts[-1] if counts else None
+    if last and last[0]:
+        ok, res = last[0] == last[1], f"{last[0]}/{last[1]} passed"
+    elif last:
+        ok, res = last[3] == "0", f"{last[2]} passed, {last[3]} failed"
+    else:
+        ok, res = False, "no count line"
+    ok = ok and not fails
+    ext = f.suffix
+    name = f.stem + (".cjs" if "_browser" in f.stem and (Path(__file__).parents[3] / "prototype/studio/tests" / (f.stem + ".cjs")).exists() else ".ts")
+    rows.append(f"{name}\t{0 if ok else 1}\t{res}\t{sha}")
+(Path(__file__).parent / "runs.tsv").write_text("\n".join(rows) + "\n")
+print(len(rows) - 1, "checks;", sum(1 for r in rows[1:] if r.split("\t")[1] != "0"), "not green")
