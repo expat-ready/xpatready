@@ -154,3 +154,8 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | Item | Rows a brief may name | Lead | Parts left |
 |---|---|---|---|
 | R1.121, R1.74, R1.63, R1.36, R1.45, R1.75, R1.120, R1.46, R1.56, R1.58 | AG11-ESC, AG11-DOCCHASE, AG11-TPLMSG, AG11-DEACT, AG12-STARTER, AG12-AUTOPAGE, AG12-MONEYMSG, AG12-GUARD | Lead 95 | S3 batch 4 (10 Dec); AG11-TPLMSG, AG11-DEACT and AG12-STARTER wait on nothing; AG11-ESC after AG11-MINDER, AG11-DOCCHASE after AG9-REQUEST, AG12-AUTOPAGE after AG12-STARTER and AG11-DOCCHASE, AG12-MONEYMSG after AG12-STARTER and AG11-TPLMSG, AG12-GUARD after AG11-TPLMSG |
+
+## Compressed plan Should: S3 batch 6 (shaping session S3, 10 Dec; rows in BACKLOG "Batch 6"; AG7-IMPORTCASE edited in place)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.35 | AG18-CASE, AG18-NOTES | Lead 95 | S3 batch 6 (10 Dec); AG18-CASE after AG7-IMPORTCASE and AG18-CLOSEDa; AG18-NOTES after AG18-CASE |
