@@ -207,8 +207,16 @@ for r in rows:
         r['done_when'] = 'shaped row with a testable Done when (Lead), then built and proven'
 
 # Specific known facts (from STATE/rolling plan on main, 10 Dec)
+DONE_ON_MAIN = {
+    'PIPE-FLAKE-FO3ST3': '164fec08 (8 Dec): tests/check_fo3st3_types_browser.ts lines 206-209 wait for the Dubai reload and compute the hour (#5989 fix)',
+    'ENF-OPENER': '0dc4976dd1 (OPENER-ROOT-BODY, #5904): qa-pr-trigger.yml line 14, qa-pr-opener.sh line 83',
+    'ENF-943': '73773fee3d (L-PIPE8 P6): lead-blockers.py check (c), tests in check-lead-blockers.sh, run by lead-watch.sh',
+}
 for r in rows:
     s = r['src'].upper()
+    # S6 batch 3 (10 Dec): found done on main while shaping; their PR titles do not name the row, so the title match misses them
+    if s in DONE_ON_MAIN:
+        r['status'] = 'Done'; r['evidence'] = DONE_ON_MAIN[s]; r['eta'] = ''; r.pop('note', None)
     if s == 'FOUNDER-VIEW' and r['status'] != 'Done':
         r['status'] = 'Ready'
     if s in ('QA-1060',):
