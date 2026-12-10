@@ -46,7 +46,7 @@ What could break: nothing that runs. These are records. `check-docs.sh` exits 0.
 
 ## Checks
 * 60 checks behind the Delivered verdicts were re-run on `4ab32055b0` with `run-suites.sh --only` on a cloud copy (live AI off). Results per check are in `runs.tsv`. `4ab32055b0..bdeedb446c` adds only the P-998 row to `DECISIONS.md`.
-* Walk j_62 (client portal: sign-in, own case only, another client's case refused, pause and restore, staff and client planes apart) on isolated copy qa_j62 (:4470), live AI off: 21/21, exit 0. Walk j_64 (upload through the link, resuming after a dropped connection) is running.
+* Walk j_62 (client portal: sign-in, own case only, another client's case refused, pause and restore, staff and client planes apart) on isolated copy qa_j62 (:4470), live AI off: 21/21, exit 0. Walk j_64 (upload through a checklist line and the link, paused offline and resumed to "Uploaded", another firm refused) on isolated copy qa_j64 (:4471): 27/27, exit 0.
 
 ## Questions for the tech lead
 1. **P-998 enforcement.** P-998 says three changes land "in the same records PR":
