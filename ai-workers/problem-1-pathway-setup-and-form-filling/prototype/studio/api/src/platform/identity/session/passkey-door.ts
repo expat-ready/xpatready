@@ -9,7 +9,8 @@
 //   DELETE /api/platform/me/passkeys/:id                            → 204                  (signed in, step-up, BR-3; part 4)
 // * BR-5 (M1): start answers the same shape for every email. An unknown email, a person with no passkey (or the provider
 //   offering another challenge) gets decoy options: a fresh challenge, one to three stable made-up credential ids per email
-//   (count and lengths from the HMAC of the email under a key every server task shares, break r3 M1) and the last real answer's other fields; the attempt is sealed as a decoy and
+//   (count and lengths from the HMAC of the email under a key every server task shares, break r3 M1) and the last real answer's other fields
+//   (before any real start on the task, the port's decoyOptions: the provider's own shape with rpId and timeout, QA-1060); the attempt is sealed as a decoy and
 //   refused at the finish as PASSKEY_REFUSED. Every start answers no sooner than MIN_START_MS after it arrived.
 //   Break r1 M1: the decoy's options keep the real answer's field order, every attempt's sealed text is padded to one
 //   length (ATTEMPT_PAD), and every refused finish also answers no sooner than MIN_START_MS. Break r2 M1: every attempt
@@ -131,7 +132,9 @@ export class PasskeyDoor {
       const bytes = DECOY_ID_BYTES[pick[1 + i] % DECOY_ID_BYTES.length];
       return Buffer.concat([mac(`id${i}a`), mac(`id${i}b`)]).subarray(0, bytes).toString("base64url");
     });
-    const shape = this.shape ?? { challenge: "", ...("rpId" in this.port ? { rpId: (this.port as { rpId: string }).rpId } : {}), timeout: CEREMONY_MS, userVerification: "required", allowCredentials: [] };
+    // QA-1060: before any real start on this server task, the provider's own shape (rpId and timeout included), never a
+    // guess of ours, so an unknown email after a deploy looks as a staff member's does.
+    const shape = this.shape ?? this.port.decoyOptions();
     return Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, k === "challenge" ? randomBytes(32).toString("base64url") : k === "allowCredentials" ? ids.map((id) => ({ type: "public-key", id })) : v]));
   }
   private async line(p: Pick<Person, "staffId" | "firmId" | "firmKey">, action: string, summary: string, detail: Record<string, unknown> = {}) {
