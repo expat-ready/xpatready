@@ -352,8 +352,9 @@ AG9 = [
     ("51 60 61", "C", "", "P-967", "Letter reading and matching is the AI-workers layer, outside Release 1; staff record steps by hand (R1.74)."),
     ("54", "C", "", "P-607 (8)", "Founder ruling: ZIP unpacking is out."),
     ("41", "C", "", "CR-509 Dropped", "Master agreements need nothing special: they are filed like any employer document."),
-    ("3 13 31 39 50 56 57 62 65 67 69 71 72 73 74", "C", "", "P-967 re-sort has it R1: proposed cut",
-     "Document conveniences (bulk drop, filters, 'same file as', employer re-offer, review task, undo and restore, mail marking, parts, replace a part, password PDFs, move, return-reason list, a client's 'cannot send' answer, ZIP download): a firm files without them; versions, delete with keep-period and one file per upload cover launch. Founder decides."),
+    ("69", "C", "", "P-967 re-sort has it R1: proposed cut", "Today a locked PDF cannot be scanned, so it stays held and unopenable with an alert to us (platform/files/scan/guardduty-scan.ts) and staff must ask for an unlocked copy; asking for the password in-app is the cut. Founder decides with that cost in view."),
+    ("3 13 31 39 50 56 57 62 65 67 71 72 73 74", "C", "", "P-967 re-sort has it R1: proposed cut",
+     "Document conveniences (bulk drop, filters, 'same file as', employer re-offer, review task, undo and restore, mail marking, parts, replace a part, move, return-reason list, a client's 'cannot send' answer, ZIP download): a firm files without them; versions, delete with keep-period and one file per upload cover launch. Founder decides."),
 ]
 
 CP1 = [

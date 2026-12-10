@@ -19,15 +19,15 @@ What could break: nothing that runs. These are records. `check-docs.sh` exits 0.
 
 | Module | Lines | Delivered | by AI | by design | Held (qa re-score) | Gap | Cut | Cut proposed (founder decides) |
 |---|---|---|---|---|---|---|---|---|
-| SA-1B | 224 | 83 | 9 | 15 | 2 | 37 | 57 | 21 |
-| AG-7 | 127 | 70 | 0 | 6 | 4 | 25 | 8 | 14 |
+| SA-1B | 224 | 84 | 9 | 15 | 2 | 36 | 57 | 21 |
+| AG-7 | 127 | 67 | 0 | 6 | 4 | 28 | 8 | 14 |
 | AG-9 | 77 | 31 | 5 | 4 | 0 | 8 | 14 | 15 |
 | CP-1 | 122 | 32 | 1 | 22 | 0 | 43 | 4 | 20 |
-| **All** | **550** | **216** | **15** | **47** | **6** | **113** | **83** | **70** |
+| **All** | **550** | **214** | **15** | **47** | **6** | **115** | **83** | **70** |
 
-* **284 of 550 lines are delivered**, 6 of them held until qa re-scores C6.6 and R1.5 (tech lead, 11 Dec).
-* **No team wording** (founder, 11 Dec: the repository is public): the register holds ids, the team document's name, our own outcome words, verdicts and evidence.
-* **The 113 gap lines group into 35 proposed rows.** 6 are L:
+* **282 of 550 lines are delivered**, 6 of them held until qa re-scores C6.6 and R1.5 (tech lead, 11 Dec).
+* **No team wording** (founder, 11 Dec: the repository is public): the register holds ids, the team document's name, our own outcome words, verdicts and evidence; `build.py` refuses a reason or gap title that shares 30% of its word triplets, or any 5-word run, with the team's text.
+* **The 115 gap lines group into 35 proposed rows.** 6 are L:
   * several applications per case (RQ-01);
   * the IRCC form in the browser (AG-7-109);
   * LMIA;
@@ -45,10 +45,13 @@ What could break: nothing that runs. These are records. `check-docs.sh` exits 0.
 * [ ] PR open with the reviewer's Approve.
 
 ## Checks
-* 60 checks behind the Delivered verdicts were re-run on `4ab32055b0` with `run-suites.sh --only` on a cloud copy (live AI off). Results per check are in `runs.tsv`. `4ab32055b0..bdeedb446c` adds only the P-998 row to `DECISIONS.md`.
+* Every check the register names was run with `run-suites.sh --only` on main's code `bdeedb446c` (live AI off): 60 in batch 1, all green; batch 2 (15 more) results in `runs.tsv` once it ends. The runner stamps the PR head, whose commits add records only.
 * Walk j_62 (client portal: sign-in, own case only, another client's case refused, pause and restore, staff and client planes apart) on isolated copy qa_j62 (:4470), live AI off: 21/21, exit 0. Walk j_64 (upload through a checklist line and the link, paused offline and resumed to "Uploaded", another firm refused) on isolated copy qa_j64 (:4471): 27/27, exit 0.
 
-## Questions for the tech lead
+## Review
+Round 1 (independent reviewer, `qa/reviews/claude-optimistic-meitner-28721x.review.md`, team quotes removed from it): Request changes, 6 Important, 4 Nits; all fixed in the next commit (see the PR comment).
+
+## Questions for the tech lead (answered by Lead 98 on the PR)
 1. **P-998 enforcement.** P-998 says three changes land "in the same records PR":
    * the register named in the Start read and in STATE "Start here";
    * the lane-brief gate requiring a register id;
