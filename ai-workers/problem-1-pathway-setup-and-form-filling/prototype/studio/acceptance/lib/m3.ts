@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { client, recorder, type Res } from "../../tests/runtime/api.ts";
+import { countryOptions } from "../../engine/runtime/client-words.ts";
 
 export const PORT = Number(process.argv[2] ?? 4440), DB = process.argv[3] ?? "xr_studio_accept";
 const base = client(PORT, DB);
@@ -129,7 +130,8 @@ export async function openCase(vv: string, people: Person[] = FAMILY, team?: { r
 }
 
 export const agent = async (caseId: string) => (await call("GET", `/runtime/cases/${caseId}/questionnaire?mode=agent`, undefined, officerOf(caseId))).body;
-type Q = { subjectId: string; fact: string; value_type: string; collected_from: string; shape: { datePrecision: string; phone: boolean }; options: { key: string }[] | null; countries?: string[] | null; required: boolean; hidden: boolean; group: string | null; fills: { form: string; person: string; subject?: string }[]; answer: { id: string; confirmed: boolean; awaits_client?: boolean } | null; rows: { row: string; answer: { id: string; confirmed?: boolean; awaits_client?: boolean } | null }[] };
+type SampleQ = { fact: string; value_type: string; shape: { datePrecision: string; phone: boolean }; options: { key: string; label?: string }[] | null; countries?: string[] | null };
+type Q = SampleQ & { subjectId: string; fact: string; value_type: string; collected_from: string; shape: { datePrecision: string; phone: boolean }; options: { key: string }[] | null; countries?: string[] | null; required: boolean; hidden: boolean; group: string | null; fills: { form: string; person: string; subject?: string }[]; answer: { id: string; confirmed: boolean; awaits_client?: boolean } | null; rows: { row: string; answer: { id: string; confirmed?: boolean; awaits_client?: boolean } | null }[] };
 const questions = (v: { sections?: { questions: Q[] }[] }) => (v?.sections ?? []).flatMap((s) => s.questions);
 export async function answer(caseId: string, subject: string, fact: string, value: unknown, actor = officerOf(caseId), extra: Record<string, unknown> = {}): Promise<Res> {
   const q = questions(await agent(caseId)).find((x) => x.subjectId === subject && x.fact === fact);
@@ -149,7 +151,7 @@ export async function confirmAll(caseId: string, subject: string) {
  *  (PUT …/answers/representative/… is 404 "That person is not on this case" for the client, the officer, the officer on
  *  the person's behalf and the representative; measured on the checkpoint, 6 Nov), so no represented case could ever be
  *  complete. Once A2 is in, the question is no longer asked: the case team answers it, as the ruling says. */
-const sample = (q: Q) => q.options?.length ? q.options[0].key : q.shape.phone ? { country_code: "1", number: "5550100" }
+export const sample = (q: SampleQ) => q.options?.length ? (irccList(q) ? picked(q) : q.options[0].key) : q.shape.phone ? { country_code: "1", number: "5550100" }
   : q.value_type === "yes_no" ? false : /expiry/.test(q.fact) ? FIXED.expiry : q.value_type === "date" ? (q.shape.datePrecision === "month" ? "2015-01" : "2015-01-01") : q.value_type === "number" ? "5000"
   : q.value_type === "address" ? { street_name: "Sample Road", city: "Sample City", country: "Canada" } : /email/.test(q.fact) ? "client.a@example.com"
   : q.value_type === "country" || q.value_type === "code" ? listed(q) : "SAMPLE";
@@ -158,9 +160,32 @@ const sample = (q: Q) => q.options?.length ? q.options[0].key : q.shape.phone ? 
  *  sends with the question (the Sample family's, India, when listed), else the Sample family's own answer for that fact
  *  (samples/sample-family-imm5257.json, made up; "Hindi" for the native language), else for a country the family's country
  *  of residence. The configured checkpoint's library has no country list, so its view sends none (measured 8 Nov). */
-const FAMILY_ANSWERS = (JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "samples", "sample-family-imm5257.json"), "utf8")) as { everyone?: Record<string, unknown> }).everyone ?? {};
-const listed = (q: Q) => q.countries?.length ? (q.countries.includes("India") ? "India" : q.countries[0]) : typeof FAMILY_ANSWERS[q.fact] === "string" ? FAMILY_ANSWERS[q.fact] as string
+export const FAMILY_ANSWERS = (JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "samples", "sample-family-imm5257.json"), "utf8")) as { everyone?: Record<string, unknown> }).everyone ?? {};
+const listed = (q: SampleQ) => q.countries?.length ? (q.countries.includes("India") ? "India" : q.countries[0]) : typeof FAMILY_ANSWERS[q.fact] === "string" ? FAMILY_ANSWERS[q.fact] as string
   : q.value_type === "country" && typeof FAMILY_ANSWERS["person.current_residence_country"] === "string" ? FAMILY_ANSWERS["person.current_residence_country"] as string : "SAMPLE";
+/** PL-16-RELAND (#5900's revert): a pick list is answered with the Sample family's own answer for the fact, found on the
+ *  list by its key or its label ("India"; a passport issuer's "IND", the form's travel-document code), so a country reads
+ *  back as the family's country. Never the list's first entry: since PL-16 made the three
+ *  country facts IRCC's lists, sorted A to Z, that entry is Afghanistan, and every India check read Afghanistan back.
+ *  An answer the list does not hold is sent as it is (the API keeps it, the page shows it "not on the list"), never
+ *  swapped for another country. A country fact the family has no answer for takes the residence country, as `listed` does.
+ *  Only the facts that carry one of those IRCC lists (COUNTRY_LIST_OF) are picked this way; every other pick list keeps its
+ *  first entry, unchanged, as every suite expects: a marital status, a code, and a release's own country list such as
+ *  "With an LMIA – inside Canada"'s residence list, which holds only Canada (fresh review 2, I1)
+ *  A release's own list for one of those three facts (its library's list, keys such as "afghanistan"; the view shows it
+ *  before IRCC's, engine/runtime/case.ts optionsOf) is not IRCC's list either and keeps its first entry, as on main: the
+ *  saved paid review of IMM 5257 (run b4936d0b) was recorded on that answer, and "IND" is not on such a list (CI on
+ *  #6041, 9 Dec: check_c75_saved_run_tripwire, check_c75_live_fake, check_bk19_upload_api, check_vv_prepare_api). */
+export function irccList(q: Pick<SampleQ, "fact" | "options">): boolean {
+  const ircc = countryOptions(q.fact), keys = new Set((ircc ?? []).map((o) => o.key));
+  return !!ircc && !!q.options?.length && q.options.every((o) => keys.has(o.key));
+}
+export function picked(q: Pick<SampleQ, "fact" | "options" | "value_type">): string {
+  const opts = q.options ?? [], own = FAMILY_ANSWERS[q.fact], family = typeof own === "string" ? own : FAMILY_ANSWERS["person.current_residence_country"];
+  if (typeof family !== "string") return "SAMPLE";
+  const want = family.trim().toLowerCase();
+  return opts.find((o) => o.key.toLowerCase() === want)?.key ?? opts.find((o) => (o.label ?? "").trim().toLowerCase() === want)?.key ?? family;
+}
 /** QA-165 (#1256 section D): the repeating groups whose first row IRCC's form marks mandatory, named by readiness's own
  *  words for a field left empty after "none apply" (engine/runtime/mandatory.ts): `${subject}|${title}`. */
 const rowNeeded = (forms: { subject_id: string; readiness: { missing: { reason: string; why?: string; subject?: string }[] } }[]) => new Set(forms.flatMap((f) => f.readiness.missing.filter((m) => m.reason === "left empty on the form")
