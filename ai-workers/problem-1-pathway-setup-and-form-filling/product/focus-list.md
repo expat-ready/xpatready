@@ -172,3 +172,4 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | R1.80 | PL-20, PL-21, PL-22, IR-13, PL-14 | Lead 97 | PL-20 same-tab links first; PL-21 patterns; PL-22 after PL-21 (P-993, P-994) |
 | R1.52, R1.97, R1.98, R1.100, R1.120 | NF-1, NF-2, NF-3 | Lead 97 | the nightly 48472556068 fixes |
 | R1.1 | DD-3, DD-5, PF-4pcog, D6-54 | Lead 97 | shaped by S2 (#6319, #6331); after the 110 |
+| R1.80 | PL-1, PL-2, PL-5, ADOPT-28, PL-13, PL-17, SEC-4, SEC-5, AG9-REJECT, HUMAN-REVIEW-1, GJW-1 | Lead 98 | wave 1 of the P-997/P-999 parallel push (11 Dec): UI by Thu 17, security pack by Tue 15; order in the notes brief file (PL-13 after PL-20 merges; PL-5 before PL-14 and PL-8; HUMAN-REVIEW-1 after the founder's yes); one migration at a time |
