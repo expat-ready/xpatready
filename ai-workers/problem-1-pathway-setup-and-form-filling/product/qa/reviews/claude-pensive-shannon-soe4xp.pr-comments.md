@@ -1,0 +1,6 @@
+# expat-ready/xpatready#6286, CS-98r (R1.98): steps for the Lead
+
+* Fresh reviewer round 2 approved fc431499792afa939abe781dd60624c0de00eef8 (0 Important); the round-2 section is in the PR comment of 10 Dec 04:27 UTC. Earlier rounds: Reviewer: Changes a475cf09d5 (round 1), Reviewer: Changes 7c9432a1e8 (round 2), Fresh reviewer: Changes d4f7ab43bb.
+* `reviewer-gate.py --pr 6286`: OK on the comment path at fc431499. This commit adds only this file and the .approve file, naming its parent (P-964 staged path).
+* Please: mark #6286 ready for review (opened with the user's token, so the ready opener only warns: "the desk marks it Ready"), and add the label `review: approved` if it is still used. The lane cannot: both calls were refused by Rule P-911 ("is not one of the two allowed paths").
+* Row test at the head: 75 passed, 0 failed. Questions for the tech lead are in the PR body.
