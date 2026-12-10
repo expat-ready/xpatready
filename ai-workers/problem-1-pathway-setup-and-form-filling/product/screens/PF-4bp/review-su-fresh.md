@@ -72,3 +72,35 @@ Keep `:33`. **Test first:** a fail line in `check_pf4bp_su_step_up_browser.ts`: 
 **Verdict: Changes** — fix finding 1 (with its failing-first test), then a diff-only round.
 
 Fresh reviewer: Changes a5297e3293b9a7725f17729e65f875f537b92d70
+
+## Round 2 (diff only, REVIEW.md §6): `git diff a5297e3293..a91124186a` at a91124186abbe2010f3a5d818ef138d050d59d66
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+**My runs:** isolated copy `fresh_su2` on :4438 (`PLATFORM_IDENTITY=local`; web/dist carries the fix), stopped after:
+`check_pf4bp_su_step_up_browser.ts 4438 xr_studio_fresh_su2` **14/14, exit 0**, including the new Back/Forward fail line
+(`sent: 0`, role unchanged) and the new pass line (the asker's own sign-in through the form sends the change once:
+`sent: 1`, `CASE_OFFICER,READ_ONLY`). The stand-in path, since `takeWaiting` changed: `run-suites.sh --only
+"check_pf4bp_passkey_page_browser.ts check_pf6_staff_browser.ts"` (`COPY_PREFIX=freshrev`) 42/42 and 93/93 PASS (PF-6
+DW2/BR-5 local resend still holds). I did not re-run the builder's mutations (they need a web rebuild); by reading,
+without `arm()` in `onSignedIn` the new pass line gets `sent: 0`, so the 12/14 claim is believable.
+
+### Earlier finding
+* **I1 (stale state leak): fixed, at the root.** A waiting change is now sendable only once the dialog's own sign-in
+  arms it (`step-up.tsx:36` `arm`, `:73` in `onSignedIn`; `:65` on the stand-in, which signs in in the same click).
+  `takeWaiting` drops an unarmed change (`:41`), and the dialog's unmount drops one (`:54`). By reading: `PasswordSignIn`
+  calls `setStaffToken` then `onSignedIn` in the same task, both on the code step and the passkey step; under
+  `createRoot` (`main.tsx:11`) the remount is batched and its effects run later. So `arm` comes before the old dialog's
+  unmount clean-up and before the new page's `takeWaiting`. The positive line proves this order in a real browser.
+  `arm` also checks the person, so a sign-in as someone else is never armed. The comment at `:27-30` is now true.
+* Anything else that calls `takeWaiting` while the form is open (the money sections mount once and call it only on
+  opening, on close and when leaving the page) can only drop the change, never send it. If it happens, the person has to
+  click again; nothing is ever sent unasked.
+
+### Journey score
+Journey 5 (Back, then Forward) now holds (the new check line), so correct data and error recovery go from ½ to 1:
+**9/10** (accessibility and screen sizes ½, speed ½, as in round 1; not re-walked at 1024 px).
+
+**Verdict: Approve.** No open Important. On this risky PR, round 1's only Important is fixed and proven by a test.
+
+Fresh reviewer: Approve a91124186abbe2010f3a5d818ef138d050d59d66

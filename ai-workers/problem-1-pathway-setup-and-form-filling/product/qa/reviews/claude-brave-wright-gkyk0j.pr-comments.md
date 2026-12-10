@@ -10,3 +10,11 @@ Breaker: Changes 91507f60df6b5b59427004624235ecc8fecdb8f2 — M1 (a waiting chan
 Reviewer: Block 9ce2adce4d7b708ac87a1390257f96090740d109
 
 Round 2 (diff only): 1 Important. I3: a waiting change survived when the second person (a Case officer) could not open the page holding it; after sign-out the asker's next sign-in sent it. Fixed at the root in 5937d85cd9: `onStaffChange` drops the waiting change on any change of signed-in person; fail-first line "review r2 I3"; mutation (listener removed) 11/12, exit 1. Next: a fresh reviewer's whole-head review (REVIEW.md §6).
+
+Fresh reviewer: Changes a5297e3293b9a7725f17729e65f875f537b92d70
+
+Fresh reviewer round 1 (whole head): 1 Important. I1: Browser Back with the dialog's sign-in form shown left the change waiting; opening the person again sent it with no sign-in. Fixed in a91124186a: only the dialog's own sign-in arms the waiting change; fail-first Back/Forward line; mutation (arm removed) 12/14, exit 1.
+
+Fresh reviewer: Approve a91124186abbe2010f3a5d818ef138d050d59d66
+
+Fresh reviewer round 2 (diff only): I1 fixed at the root; 0 Important, 0 Nit. Re-ran the check on its own copy, 14/14. Report: `screens/PF-4bp/review-su-fresh.md`.
