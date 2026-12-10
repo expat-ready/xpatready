@@ -113,7 +113,9 @@ async function main() {
       const kept = ["USERNAME", "CREDENTIAL_REQUEST_OPTIONS"].filter((k) => !drop.includes(k)).join(",");
       ok(`PF-4bp-stg2 (step 0): a WEB_AUTHN challenge without ${drop} is a 502 whose log line names the challenge and its parameter names (${kept}), never a value`,
         st === 502 && said.includes("passkeys: Cognito AdminInitiateAuth answered a shape we cannot use") && said.includes("ChallengeName WEB_AUTHN") && said.includes(`ChallengeParameters ${kept};`)
-        && /Session yes \(\d+ chars\)/.test(said) && !said.includes(u.sub) && !said.includes(RP) && !said.includes("public-key"), { st, said });
+        && /Session yes \(\d+ chars\)/.test(said) && !said.includes(u.sub) && !said.includes(RP) && !said.includes("public-key")
+        // review r1 nit 1: no session, challenge or other token-like value (the fake's are base64url runs of 43+ characters)
+        && !/[A-Za-z0-9_-]{40,}/.test(said), { st, said });
     }
     {
       fake.failNext("SomethingNewException");
