@@ -147,7 +147,9 @@ function SetPassword({ email, codeRef, onRefused }: { email: string; codeRef: Re
     const p = problemOf(data, res.status);
     if (res.status === 401 && p.code === "SIGN_IN_CODE_REFUSED") { onRefused(); return; }   // used, expired or replayed
     if (res.status === 422 && p.code === "PASSWORD_RULE") { setErrors({ password: p.detail ?? PASSWORD_RULE_WORDS }); requestAnimationFrame(() => passwordField.current?.focus()); return; }
-    if (res.status === 409) { setErrors({ form: p.detail ?? "Someone is setting this password right now. Try again in a moment." }); return; }   // the lock: nothing set, the link still works
+    // The lock: the password's own wait ran out (503 FIRM_BUSY, firm-lock.ts busyOnLockTimeout; Copilot on #6242) or 409:
+    // the transaction rolled back, nothing was set and the link still works. The sign-in step after the set never answers it.
+    if (res.status === 409 || (res.status === 503 && p.code === "FIRM_BUSY")) { setErrors({ form: p.detail ?? "Someone is setting this password right now. Try again in a moment." }); return; }
     // Any other refusal may come from the sign-in step that runs after the password is set (a locked firm, too many tries, the
     // provider): never "not set" and never "ask your Owner" (review I2).
     onRefused(`${p.detail ? `${p.detail} ` : ""}${MAYBE_SET}`);

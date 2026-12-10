@@ -17,7 +17,7 @@ import { Module } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
@@ -263,6 +263,25 @@ try {
   ok("PF-4bs3b fail (review I2): a refusal after the password is set says it may already be set and to sign in below with it; no ask-your-Owner line, no \"Password not set\", the sign-in card is there",
     fake.users.get(D)?.status === "CONFIRMED" && wordsD.includes("Your password may already be set: sign in below with your email and the password you chose.")
       && (await p5.locator("[data-ask-owner]").count()) === 0 && (await p5.getByText("Password not set").count()) === 0 && (await p5.getByLabel("Password", { exact: true }).count()) === 1, wordsD);
+
+  // fail (Copilot on #6242): the password's lock held elsewhere → 503 FIRM_BUSY: nothing set, the form and the link stay, and
+  // the same link works once the lock is free
+  const E = "busy.person@example.com", linkE = await inviteBy(owner.id, E);
+  const subE = sql(`select identity_subject from platform_staff where email = '${E}'`);
+  const p6 = await newPage(); await p6.goto(`${BASE}${linkE.path}`); await p6.locator("[data-set-password]").waitFor({ timeout: 20_000 });
+  const holder = spawn(join(BIN, "psql"), [urlOf(DB), "-v", "ON_ERROR_STOP=1", "-q", "-c", `begin; select pg_advisory_xact_lock(hashtext('${subE}')); select pg_sleep(9); commit;`], { stdio: "ignore" });
+  const held = new Promise<void>((r) => holder.on("exit", () => r()));
+  for (let i = 0; i < 50 && sql(`select count(*) from pg_locks where locktype = 'advisory' and granted`) === "0"; i++) await new Promise((r) => setTimeout(r, 100));
+  const pwE = good();
+  await setPassword(p6, pwE);
+  await p6.locator("[data-set-password-error]").waitFor({ timeout: 20_000 });
+  ok("PF-4bs3b fail (Copilot on #6242): a password post that waits too long for the lock (503 FIRM_BUSY) keeps the form and the link, says try again, and sets nothing",
+    (await p6.locator("[data-set-password]").count()) === 1 && (await p6.locator("[data-ask-owner]").count()) === 0 && (await p6.locator("[data-set-password-error]").innerText()).includes("Try again")
+      && fake.users.get(E)?.status === "FORCE_CHANGE_PASSWORD", await p6.locator("[data-set-password-error]").innerText());
+  await held;
+  await setPassword(p6, pwE);
+  await p6.locator('[data-step="set-up"]').waitFor({ timeout: 15_000 });
+  ok("PF-4bs3b pass (Copilot on #6242): once the lock is free, the same link and form set the password", fake.users.get(E)?.status === "CONFIRMED");
 
   ok("PF-4bs3b: no page error on any page", errors.length === 0, errors);
   const printed = seen.map((s) => s.url).join("\n");
