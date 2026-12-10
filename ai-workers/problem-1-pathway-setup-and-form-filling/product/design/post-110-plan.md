@@ -8,7 +8,7 @@ Measured from `origin/main` **eaa1265177** (read 05:33 IST 10 Dec) and the compl
 
 **Where we are.** Release 1 Works 108/110 (R1.1 and R1.5 Partial; 110 est. ~20:00 IST today, rolling-flow-plan v2). The completion register holds 902 rows: **553 open**, of which **246 are essential** and **38 are in the demo-ready set**. P-968 holds builders until 110.
 
-**Founder decisions already taken (typed ~05:5x IST 10 Dec, via Founder desk 22), folded in here (§1.1):** the demo is in 3–4 days (**Sun 13 Dec, Mon 14 Dec at the latest**, not 18 Dec); the demo and launch build has **no AI workers**; it is the guardrail product built from the team's code and requirements. Release 1's built AI assists (field mapping C3.x, document reading C6.5, form review C7.5) stay and must work. Requirements that AI workers will cover get the category **"AI worker"** and are told as a concept in the demo. The AI layer starts after the demo. The candidate first AI worker is the **Set-up co-pilot**, assessed in §1.2.
+**Founder decisions already taken (typed ~05:5x IST 10 Dec, via Founder desk 22; DECISIONS P-989, #6224), folded in here (§1.1):** the demo is in 3–4 days (**Sun 13 Dec, Mon 14 Dec at the latest**, not 18 Dec); the demo and launch build has **no AI workers**; it is the guardrail product built from the team's code and requirements. Release 1's built AI assists (field mapping C3.x, document reading C6.5, form review C7.5) stay and must work. Requirements that AI workers will cover get the category **"AI worker"** and are told as a concept in the demo. The AI layer starts after the demo. The candidate first AI worker is the **Set-up co-pilot**, assessed in §1.2.
 
 **The split (§1).** Nine tracks, five waves, one owner per track:
 
