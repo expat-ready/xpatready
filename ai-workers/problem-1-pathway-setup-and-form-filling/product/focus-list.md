@@ -125,3 +125,10 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | Item | Rows a brief may name | Lead | Parts left |
 |---|---|---|---|
 | R1.80 | PL-16b, PL-1, PL-2, PL-6, IR-2, IR-2b, IR-2c, IR-2d, IR-4, IR-7, IR-12, IR-14, DEMO-DATE, DEMO-SCRIPT, DEMO-REHEARSAL, DEMO-RECORD, N-LIFT | Lead 94 | the 16 open demo-critical rows of the compressed plan §5 (R1.1/R1.5 via PF-4bs3b are listed above), plus N-LIFT (§5 "also startable today"); a demo row still open at Sat 12 Dec 20:00 IST is cut from the script or the demo moves to Mon 14 Dec |
+
+## Compressed plan wave 1: added by Lead 94, 10 Dec 06:4x IST (P-992: founder approved compressed plan v2, #6238, LMIA stays Must)
+R1.80 is the anchor cell the check reads (P-733 format); these rows are not R1.80 parts. They are Must rows of the compressed plan (Charter V2 scope, P-954) and records work the founder approved.
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.80 | AI-STRATEGY | Lead 94 | AI-STRATEGY: records/evidence report due Sat 12 Dec 12:00 (A615-A619, #6234) |
+| R1.80 | CS-98r, CS-98a, CS-98b, CS-98c, CS-98d, CS-98e, CS-98s1, CS-98s2, AG17-C, AG17-1, AG17-2a, AG17-2b, AG17-3, AG17-4, AG17-5, AG17-6, AG17-7, AG17-8, AG17-9, AG17-10, AG17-11, AG17-12, AG17-EVm, CP9-2, CP9-2b, CP9-3, CP9-4, CP9-5, CP9-6 | Lead 94 | the LMIA chain (plan §4: CS-98r first, serial, lands Wed 16 Dec) and CP-9 (P-954, P-992 (2)) |
