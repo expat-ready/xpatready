@@ -8,21 +8,50 @@
  "combination": "Visitor visa (vv.single), finished story's family case, release 2; copy for the principal, Client A (Sample)",
  "app": "origin/main 61c19eec52 in an isolated copy (port 4487, database xr_studio_adobe2a; Demo > Load the finished story, done in 621 s); stopped and dropped after",
  "copy_sha256": "f81de4d44f7994c8b286171abc612493607476ac171f03b2d0078a7c9c1c3671",
- "writer_report": { "written": 23, "read_back_equal": 23, "original_bytes_kept": true, "other_parts_unchanged": true, "signatures": { "/UR3": "verified" }, "poppler_syntax_errors": 0, "page_fields": { "requested": 23, "written": 22, "not_set": "cancel (value 0: no page widget has it as its own option; the box shows unticked, as wanted)" } },
+ "writer_report": {
+  "written": 23,
+  "read_back_equal": 23,
+  "original_bytes_kept": true,
+  "other_parts_unchanged": true,
+  "signatures": {
+   "/UR3": "verified"
+  },
+  "poppler_syntax_errors": 0,
+  "page_fields": {
+   "requested": 23,
+   "written": 22,
+   "not_set": "cancel (value 0: no page widget has it as its own option; the box shows unticked, as wanted)"
+  }
+ },
  "reader": "Adobe Acrobat (Reader mode, DC) on macOS",
  "reader_version": "26.003.22110",
- "form_validate": {
+ "form_checks": {
   "has_validate_button": false,
-  "buttons": ["Save (script: app.execMenuItem(\"SaveAs\"))", "Reset Form", "Print Form"],
-  "form_checks": "the edition's template has no Validate button, no execValidate, no required (nullTest) and no script tests; its own checks are 4 date format tests (date{YYYY-MM-DD}) on DOB, dateSigned, dateApplicantSigned, dateSpouseSigned",
-  "run": "Acrobat showed every written value in its box on pages 1-3; the form's own Save button opened Save As and saved with no message; leaving the filled date of birth box (1990-04-12) ran its format test with no message; the three signature dates stay empty for pen",
-  "passed": true,
-  "words": "No Validate step exists on IMM 5476 (11-2021); every check the form itself carries passed in Acrobat with no message (the counting is the Lead's: Questions in the PR)"
+  "validate_run": false,
+  "read_from": "the edition's own XFA template and document-level JavaScript, read with pypdf from the filled copy (same template as the blank)",
+  "buttons": [
+   "Save (click: app.execMenuItem(\"SaveAs\"))",
+   "Reset Form (click: xfa.host.resetData())",
+   "Print Form (click: xfa.host.print(...))",
+   "two links (click: app.launchURL to canada.ca and priv.gc.ca)"
+  ],
+  "validation_in_the_document": "exactly 4 <validate formatTest=\"error\"> date format checks (date{YYYY-MM-DD}) on DOB, dateSigned, dateApplicantSigned, dateSpouseSigned; no other validation script: no execValidate, no <validate> holding a script, no scriptTest or nullTest (required) check, no calculate",
+  "other_scripts": "layout:ready labels (current page, page count, form name and version); Section B tick boxes clearing and locking each other's fields (click); document-level JavaScript is only Adobe's standard viewer-version check (!ADBE::0100_VersChkStrings, 0100_VersChkVars, 0200_VersChkCode_XFACheck); no OpenAction",
+  "run": "Acrobat showed every written value in its box on pages 1-3; leaving the filled date of birth box (1990-04-12) ran its format check on that value with no message; the 3 signature-date checks hold empty boxes (left for pen), so they tested nothing; the form's Save button opened Save As and saved with no message",
+  "form_checks_passed": true,
+  "words": "No Validate step exists on IMM 5476 (11-2021); the one date check that holds a value passed in Acrobat, the 3 signature-date boxes are empty for pen, and Save worked with no message. Counted as Adobe-proven by Lead 95 on PR #6261 (10 Dec), on condition the buttons, the 4 date checks and the absence of any other validation script are named here; an edition that carries a Validate button still needs it pressed and passing"
  },
  "after_save": {
   "saved_sha256": "f81de4d44f7994c8b286171abc612493607476ac171f03b2d0078a7c9c1c3671",
   "bytes_identical_to_copy": true,
-  "read_back": { "tool": "studio/tools/read_validated.py", "written": 23, "equal": 23, "mismatches": 0, "other_data_leaves_changed": 0, "barcodes": "This form has no barcode." }
+  "read_back": {
+   "tool": "studio/tools/read_validated.py",
+   "written": 23,
+   "equal": 23,
+   "mismatches": 0,
+   "other_data_leaves_changed": 0,
+   "barcodes": "This form has no barcode."
+  }
  },
  "screenshots": [
   "imm5476-acrobat-page1.jpg",
