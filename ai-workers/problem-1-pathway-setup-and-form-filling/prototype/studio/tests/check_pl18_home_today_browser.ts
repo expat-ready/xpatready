@@ -95,7 +95,9 @@ ok("PL-18 D1 fail: the story's load adds no second booking or task", Number(sql(
 // Toronto's midnight (the Sample firm's zone): the seed rightly booked nothing (M3) and the check's own row fell on the
 // office's tomorrow, so Home rightly listed none. From here on the firm's office day is the check's own: the Sample firm's
 // zone is set, through the product's own setting write (audited), to the listed zone nearest midday now, so the rows booked
-// below and the browser's reads have hours of today left, at any hour the check runs (by the Owner, as a person would).
+// below and the browser's reads have hours of today left, at any hour the check runs (the product's settings write, recorded as the Owner). Seen on Home: in Toronto's morning the
+// zone is east of Toronto, so the seeded "due today" task (due at Toronto's end of day) is not yet due there and My Tasks
+// lists the overdue one only; every line here still holds (tasks >= 1, the count is the API's).
 // The host has no office of their own (their zone is the firm's, hostZone), checked first.
 const MIDDAY = ["Pacific/Honolulu", "America/Anchorage", "America/Los_Angeles", "America/Denver", "America/Chicago", "America/Toronto", "America/Halifax", "America/Sao_Paulo",
   "Atlantic/South_Georgia", "Atlantic/Azores", "Europe/London", "Europe/Paris", "Europe/Athens", "Europe/Moscow", "Asia/Dubai", "Asia/Karachi", "Asia/Dhaka", "Asia/Bangkok",
