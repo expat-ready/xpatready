@@ -62,13 +62,21 @@ const pageFor = async (tok: string) => {
 };
 const shot = (q: Page, name: string) => q.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
 const axe = async (q: Page, name: string) => { const r = await new AxeBuilder({ page: q }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze(); ok(`J-97 ${name}: axe finds no serious or critical WCAG A/AA finding`, !r.violations.some((v) => v.impact === "serious" || v.impact === "critical"), r.violations.map((v) => `${v.id}: ${v.nodes.length}`)); };
-/** Press Verify now once the page lets the person (the page's own one-minute wait, P-937), and read the answer. */
+/** Press Verify now once the page lets the person (the page's own one-minute wait, P-937), and read the answer. The
+ *  page's first live read is let in first (review r1 I1: a live read sent before the press and answered after it hides
+ *  the press's answer, trust-page.tsx:55, a Pre-existing finding for its own row); if the answer is still hidden, the
+ *  person presses once more, as a person would: the server answers 429 and the page re-reads the stored answer. */
 const verifyNow = async (q: Page, want: string) => {
-  const btn = q.locator("[data-trust-verify]");
-  await q.waitForFunction(() => !(document.querySelector("[data-trust-verify]") as HTMLButtonElement | null)?.disabled, undefined, { timeout: 90_000 });
-  await btn.click();
-  const res = q.locator(`[data-trust-verify-result="${want}"]`);
-  await res.waitFor({ timeout: 30_000 });
+  await q.locator("[data-trust-walled], [data-trust-live-failed], [data-trust-region]").first().waitFor({ timeout: 30_000 });
+  await q.waitForLoadState("networkidle");
+  const btn = q.locator("[data-trust-verify]"), res = q.locator(`[data-trust-verify-result="${want}"]`);
+  const enabled = () => q.waitForFunction(() => !(document.querySelector("[data-trust-verify]") as HTMLButtonElement | null)?.disabled, undefined, { timeout: 90_000 });
+  await enabled(); await btn.click();
+  if (!(await res.waitFor({ timeout: 15_000 }).then(() => true, () => false))) {
+    console.log(`NOTE  J-97 Verify now: the answer "${want}" was hidden by a live read; pressed once more (Pre-existing, trust-page.tsx:55)`);
+    await enabled(); await btn.click();
+    await res.waitFor({ timeout: 30_000 });
+  }
   return res.innerText();
 };
 

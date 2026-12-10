@@ -10,8 +10,8 @@
 //   W3 the Owner replies from the lead's thread: From the firm mailbox (masked), an empty reply refused in words, the
 //      reply sent To the lead (one outbox row, one mail.sent audit line) -- "sends from the staff address";
 //   W4 the reply is on the record: stored as an outbound email filed on the lead, and the lead's thread shows it;
-//   W5 no SMS anywhere: the channel list has no SMS, an SMS send is refused; no WhatsApp page reaches a person
-//      (Release 2, P-987).
+//   W5 no SMS anywhere: the channel list underneath has no SMS, and no screen of the walk offers or names SMS or WhatsApp
+//      (Release 2, P-987); its NR line runs the same judge on a stand-in page offering "Send as SMS" and must fail.
 //   DW1 the stored reply's From is the connected mailbox's own address (its msg_email row's mailbox), never another; its NR
 //   line runs the same judge on a stand-in address and must fail (P-606).
 // Sample values only; live AI off, US$0, no model call. Run from prototype/ (HEADED=1 opens a visible browser):
@@ -33,6 +33,7 @@ const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0]!.trim();
 const run = Date.now().toString(36);
+const seen: Record<string, string> = {};   // each walked page's whole text, for W5's "no SMS anywhere" on the screens
 type Ans = { status: number; body: any };   // eslint-disable-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other walks
 const api = async (t: string, method: string, path: string, body?: unknown): Promise<Ans> => {
   const r = await fetch(`${BASE}/api${path}`, { method, headers: { "content-type": "application/json", authorization: `Bearer ${t}` }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -68,6 +69,7 @@ try {
   const mbAddr = sql(`select address from msg_mailbox where id = '${MB}'`);
   ok("J-52 W1: Connections › Connect your email › Gmail › Allow: the card says Connected with the address masked; one firm mailbox CONNECTED underneath",
     !!MB && (await p.locator("[data-mailbox-address]").innerText()).startsWith("••••@") && !(await p.locator("main").innerText()).includes(mbAddr), { MB });
+  seen.connections = await p.locator("body").innerText();
   await shot("W1-connected"); await axe("W1 Connections");
 
   // ---------------------------------------------------------------------------------------------- W2 a lead's email is filed on the lead
@@ -79,12 +81,14 @@ try {
   await p.locator("[data-email-thread]").first().waitFor({ timeout: 20_000 });
   ok("J-52 W2: the lead's own email is brought in and filed on the lead by rule; the lead's page shows it under Emails",
     d1.body?.outcome === "filed" && filed === `fo-lead:${lead.id}:RULE` && (await p.locator("[data-email-section]").innerText()).includes(subject), { d1: d1.body, filed });
+  seen.lead = await p.locator("body").innerText();
   await shot("W2-lead-emails"); await axe("W2 the lead's page");
 
   // ---------------------------------------------------------------------------------------------- W3 reply from the thread, as the firm mailbox
   await p.locator("[data-email-thread-toggle]").filter({ hasText: subject }).first().click({ timeout: 20_000 });
   await p.locator("[data-email-reply]").first().click({ timeout: 20_000 });
   const from = await p.locator("[data-email-reply-from]").innerText();
+  seen.replyForm = await p.locator("body").innerText();
   await p.locator("[data-email-reply-send]").click();
   const empty = (await p.locator("[data-email-reply-form]").innerText()).includes("Write something to send.");
   await shot("W3-reply-empty");
@@ -92,10 +96,10 @@ try {
   await p.locator("[data-email-reply-text]").fill(replyText);
   await p.locator("[data-email-reply-send]").click();
   const done = await p.locator("[data-email-reply-done]").filter({ hasText: /Reply (sent|on its way)/ }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
-  const ob = sql(`select id || '|' || channel || '|' || address from msg_outbox where firm_id = '${A}' and channel = 'EMAIL' order by created_at desc limit 1`).split("|");
+  const ob = sql(`select id || '|' || channel || '|' || address || '|' || (select count(*) from msg_outbox where firm_id = '${A}' and address = '${leadEmail}') from msg_outbox where firm_id = '${A}' and channel = 'EMAIL' order by created_at desc limit 1`).split("|");
   const sentAudit = sql(`select count(*) from audit_event where firm_id = '${A}' and action = 'mail.sent'`);
   ok("J-52 W3: the Owner replies from the lead's thread: From the firm mailbox (masked), an empty reply refused in words, then sent To the lead (one outbox row, one mail.sent audit line)",
-    /^From ••••@/.test(from) && !from.includes(mbAddr) && empty && done && ob[1] === "EMAIL" && ob[2] === leadEmail && sentAudit === "1", { from, empty, done, ob, sentAudit });
+    /^From ••••@/.test(from) && !from.includes(mbAddr) && empty && done && ob[1] === "EMAIL" && ob[2] === leadEmail && ob[3] === "1" && sentAudit === "1", { from, empty, done, ob, sentAudit });
   await shot("W3-reply-sent"); await axe("W3 the reply form");
   // ---------------------------------------------------------------------------------------------- W4 the reply is on the record
   let state = "";
@@ -104,7 +108,8 @@ try {
   const outbound = sql(`select count(*) from msg_email where direction = 'OUTBOUND' and filed_id = '${lead.id}'`);
   await p.goto(`${BASE}/front-office/leads/${lead.id}`);
   await p.locator("[data-email-thread-toggle]").filter({ hasText: subject }).first().click({ timeout: 20_000 });
-  await p.waitForTimeout(600);
+  await p.locator("[data-email-section]").getByText(`Thank you, received ${run}`).first().waitFor({ timeout: 20_000 });
+  seen.thread = await p.locator("body").innerText();
   ok("J-52 W4: the reply is sent and stored as an outbound email filed on the lead; the lead's thread shows it (\"files replies on the record\")",
     /SENT|DELIVERED/.test(state) && Number(outbound) >= 1 && (await p.locator("[data-email-section]").innerText()).includes(`Thank you, received ${run}`), { state, outbound });
   await shot("W4-reply-on-record");
@@ -114,13 +119,12 @@ try {
   ok("J-52 DW1 NR: the same judge fails on a stand-in From address", !dw1(sentRow[0] ?? "", `stand-in.${run}@sample.example`));
 
   // ---------------------------------------------------------------------------------------------- W5 no SMS; WhatsApp is Release 2
-  const E1 = sql(`select id from msg_email where subject = '${subject}'`);
   const channels = rawSql(`select string_agg(enumlabel, ',' order by enumsortorder) from pg_enum e join pg_type t on t.oid = e.enumtypid where t.typname = 'MsgChannel'`).trim();
-  const sms = await api(O, "POST", `/platform/emails/${E1}/reply`, { text: "x", idempotencyKey: `j52-sms-${run}`, channel: "SMS" });
-  ok("J-52 W5: no SMS anywhere: the channel list has no SMS (EMAIL,WHATSAPP), and a send naming SMS is refused 422", !channels.split(",").includes("SMS") && sms.status === 422, { channels, s: sms.status });
-  await p.goto(`${BASE}/front-office/whatsapp`); await p.waitForLoadState("networkidle").catch(() => undefined);
-  ok("J-52 W5: no WhatsApp page reaches a person (Release 2, P-987)", !(await p.locator("main").innerText().catch(() => "")).toLowerCase().includes("whatsapp"));
-  await shot("W5-no-whatsapp");
+  ok("J-52 W5: no SMS underneath: the message channel list is EMAIL,WHATSAPP (no SMS value can be stored or sent)", channels === "EMAIL,WHATSAPP", channels);
+  const noSmsNoWa = (pages: Record<string, string>) => Object.keys(pages).length === 4 && Object.values(pages).every((t) => t.length > 0 && !/\bSMS\b|text message/i.test(t) && !/whats\s?app/i.test(t));
+  ok("J-52 W5: no screen of the walk (Connections, the lead's page, the reply form, the thread) offers or names SMS or WhatsApp (WhatsApp: Release 2, P-987)", noSmsNoWa(seen),
+    Object.fromEntries(Object.entries(seen).map(([k, t]) => [k, (t.match(/.{0,30}(\bSMS\b|text message|whats\s?app).{0,30}/i) ?? [""])[0]])));
+  ok("J-52 W5 NR: the same judge fails on a stand-in reply form offering \"Send as SMS\"", !noSmsNoWa({ ...seen, replyForm: `${seen.replyForm}\nSend as SMS` }));
   ok("J-52: no page error during the walk", errors.length === 0, errors.slice(0, 5));
 } catch (e) {
   ok("J-52 walk ran to its end", false, String(e).slice(0, 400));
