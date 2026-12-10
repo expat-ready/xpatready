@@ -1,27 +1,36 @@
-Title: records: shape S1 batch 2 — PL-13, PL-12, PL-17, PL-16c, FOCUS-FRAME, CS-W3-r1-links, L-60-c, L-60-s into BACKLOG Ready
+Title: records: shape S1 batch 4 — R1.54-later, R1.91-later into BACKLOG Ready; scope S1 closed
 
-Records only: `product/BACKLOG.md` (8 rows appended to S1's Ready table, which #6260 added) and this body. No app code, no gate file, no tools, no RULES.md or DECISIONS.md edit. US$0. Shaping session S1 of the compressed plan v2 (P-991, P-992). The current Lead reads and labels this batch.
+Records only: `product/BACKLOG.md` (2 rows appended to S1's Ready table from #6260, #6272 and #6292) and this body. No app code, no gate file, no tools, no RULES.md or DECISIONS.md edit. US$0. Shaping session S1 of the compressed plan v2 (P-991, P-992). The current Lead reads and labels this batch.
 
 ## What
-The rest of the Production look Must rows still open (CR-357 PL-13, CR-356 PL-12, CR-360 PL-17, CR-363 PL-16c), then Release 1 capability Must rows in W1, in CSV order: CR-183 FOCUS-FRAME, CR-185 CS-W3-r1-links, CR-204 L-60-c, CR-205 L-60-s. Each row has a duplicate check, a touch list, what it waits on, the focus line it sits under, a size, a testable Done when ending "Stop after 3 tries", its area, and its decisions quoted.
+The last two rows in scope S1 with build work left: CR-187 R1.54-later and CR-188 R1.91-later. Each row has a duplicate check, a touch list, what it waits on, the focus line it sits under, a size, a testable Done when ending "Stop after 3 tries", its area, and P-916's own words for its clause.
+* **R1.54-later:** the "Signed copy" button is built (FO-6ds r154 part 1). The row turns j_54's held W6 card step into a walked step, so the button is proven.
+* **R1.91-later:** part 1 is our own invoices list, card on file and cancel in the app. Card updates still go through Stripe's hosted page (no card form of ours, no new package).
 
-Duplicate check: searched BACKLOG*.md, `qa/BUGS.md`, `qa/CAPABILITIES.md`, `git log origin/main --grep <id>`, the open PR list, and the app code on origin/main c9d33d85 (re-checked against 1fb7ca28 before this push). Found: PL-13's walk is on main (#6024), so the row is QA-924's fix; PL-16 merged (#6041), so PL-16c can start; CS-W3-r1 (#6062) and CS-W4-party (#6158) merged; none of the 8 has another row or PR.
+Duplicate check: searched BACKLOG*.md (FO-5s line 360, R1.91-4), `qa/BUGS.md`, `qa/CAPABILITIES.md` (R1.54 Works 7 Dec, R1.91 Works 7 Dec), `git log origin/main --grep <id>`, the open PR list, and the app code on origin/main. No other row or PR builds either.
 
-## Rows in scope found already done (not shaped; the completion register's "Not shaped" is out of date)
-* CR-364 **P-922**: the round-2 UX audit report is on main (`design/ux-2026-11-11/round-2-2026-12-05.md`, e5976cf0).
-* CR-184 **CS-W4-party**: merged #6158; qa R1.3 Works, QA-933 closed (2251479a).
-* CR-182 **PF-11x-p2**: merged #5600; R1.22 Works. Its one follow-up (firm-scoped read-only definers on `plat_data_request` and `plat_support_session`, so the firm's download includes them) is a permission change that #5600 says "needs the breaker and the founder's yes": **founder step, listed for the Lead**, not shaped.
-* CR-201 **R1.57-j57a**: the keyed j_57 job is in `.github/workflows/walks-stripe.yml` (header lines 15-21). CR-202 **R1.57-j57b**: `tests/journeys/j_57.ts` W6 reads the door's `declined` and has the fake-rail mode. R1.57 Works since 7 Dec.
+## Scope S1, closed: every row accounted for
+| Outcome | Rows |
+|---|---|
+| Shaped Ready (#6260) | PL-1, PL-2, PL-4, PL-5, PL-8, PL-9, PL-10, PL-11 |
+| Shaped Ready (#6272) | PL-13, PL-12, PL-17, PL-16c, FOCUS-FRAME, CS-W3-r1-links, L-60-c, L-60-s |
+| Shaped Ready (#6292) | L-60-t, L-60-n, CSW4-hash, PF11C-DEL, R1.22-later, R1.57-later, R1.120-later, R1.112-later |
+| Shaped Ready (this PR) | R1.54-later, R1.91-later |
+| Already done on main (register out of date) | P-922, CS-W4-party, PF-11x-p2, R1.57-j57a, R1.57-j57b, R1-RESORT (`design/r1-resort-2026-12-09/` on main) |
+| Already shaped elsewhere (P-526 found) | R1.98-later = CS-98r to CS-98s2 (BACKLOG line 1098 on; on the focus list); R1.62-later = PF-4pm (line 987; option M decided by P-896 (1)); the IMAP/SMTP half of R1.52-later = PF-19mx (line 980) |
+| Founder steps | CR-001 R1.1; the Zoom app submission (R1.112-later); the PF-11x-p2 follow-up permission change (definers on `plat_data_request`, `plat_support_session`) |
+| Questions for the tech lead | below |
 
 ## Question for the tech lead
-1. **task-spec.py cannot read most S1 rows.** `tools/trace-requirements.py:45` `R1_ROW` accepts only PF/FO/CS/AUD/BK/SEC/AS/J/PL/IR followed by a digit, or B<n>. So `task-spec.py` answers "no Release 1 row" for FOCUS-FRAME, CS-W3-r1-links, L-60-c and L-60-s here (checked), and for the next batch's L-60-t, L-60-n, CSW4-hash, PF11C-DEL and the R1.n-later rows. **Recommendation:** a one-line tools PR (founder merges pipeline paths) widening `R1_ROW` to also accept ids that start with one of those prefixes or L-, CSW, PF11C, FOCUS-, R1.n-, and adding a test case per form. The alternative is renaming the rows, but their names are already in the register, the plan CSV and PR comments. This PR does not touch tools.
-2. **FOCUS-FRAME scope.** 131 focus calls in 86 files under `web/src` run inside `requestAnimationFrame`. The row fixes `insert()` (the one #5586 named), adds one shared helper and a count check that fails if the number rises. **Recommendation:** move the other sites area by area as each area is touched, not as one large sweep.
-3. **Focus list:** none of these 8 is on `focus-list.md` (PL-16c could go beside PL-16b on the Demo cut line). Each row names the line it proposes.
+1. **R1.52-later (CR-195): WhatsApp is not Must.** P-992 (3): "WhatsApp stays Later per P-960; the completion register's 'essential' tag on that row is a record error to correct". **Recommendation:** the register owner moves CR-195 to Later. Its IMAP/SMTP half is already shaped as PF-19mx.
+2. **R1.43-later (CR-190): the Microsoft calendar adapter against P-621.** P-621: "Microsoft is not needed at this stage: Google (Gmail and Google Calendar) only for Release 1's first build", and the Microsoft outside accounts are not started. FO-3s3 (BACKLOG line 868) already holds the full row. **Recommendation:** keep it out of Must until the founder reopens Microsoft. A founder question only if the Lead wants it in Release 1.
+3. **R1.107-later (CR-196): "Send by email" waits on a composer that does not exist.** The share dialog says it waits on "PF-19s's composer", but PF-19s (done 24 Nov) is the templates editor. No staff email composer is on main. **Recommendation:** one small row. "Send by email" on the share dialog sends the stored client copy as an attachment through the one send path, with a fixed message and the firm's signature. A general composer is left out. If the Lead agrees, I shape it at once.
+4. **R1.91-later refunds:** left out of part 1, because SA-4-49 promises no refund on a downgrade or cancel. Should a Platform Owner be able to refund from our console (a reason, one audit line)? **Recommendation:** not in Release 1 unless the founder asks; Stripe's dashboard covers a rare case.
+5. Still open from #6272: L-60-u (step-up on the trust answer; recommendation yes), and the `R1_ROW` pattern in `tools/trace-requirements.py:45`, which refuses most S1 ids, these two included.
 
 ## Checks (each exit 0 on this head)
 * `bash product/tools/check-docs.sh` → "docs OK".
 * `python3 -I product/tools/trace-requirements.py --check <origin/main's BACKLOG with its history/>` → PASS.
-* `python3 -I product/tools/task-spec.py` → exit 0 for PL-13, PL-12, PL-17 and PL-16c; the other four are refused by the id pattern (question 1).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
