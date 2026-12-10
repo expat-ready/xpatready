@@ -144,3 +144,8 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | Item | Rows a brief may name | Lead | Parts left |
 |---|---|---|---|
 | R1.75, R1.106, R1.37, R1.56, R1.77, R1.98, R1.80, R1.35 | AG1-LEAVER, AG3-PROSPECTQ, AG4-PUBLIC, AG6-ADDCOST, AG7-DECFIX, AG7-EMPQ, AG7-FORMONLY, AG7-IMPORTCASE | Lead 95 | S3 batch 2 (10 Dec); AG4-PUBLIC, AG7-DECFIX, AG7-IMPORTCASE and AG3-PROSPECTQ wait on nothing |
+
+## Compressed plan Should: S3 batch 3 (shaping session S3, 10 Dec; batch 1 is #6268, batch 2 its own PR; rows in BACKLOG "Batch 3")
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.72, R1.101, R1.63, R1.48, R1.76, R1.49, R1.74 | AG7-CLIENTADD, AG7-QUESTBACK, AG7-QUESTBACK-SIGN, AG9-REQUEST, AG9-REUSE, AG10-EVENTS, AG10-OPTOUT, AG11-MINDER | Lead 95 | S3 batch 3 (10 Dec); all wait on nothing except AG7-QUESTBACK-SIGN (after AG7-QUESTBACK) |
