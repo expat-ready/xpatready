@@ -134,3 +134,21 @@ Not applicable: a command-line tool with no screen and no person-facing journey;
 **Verdict: Changes** (one open Important with a clear fix: read pg-boss's nested timeout output and prove it with a case).
 
 Fresh reviewer: Changes 420381b1c5fdee4f6b783d2867d0e5028c0e170b
+
+## Fresh reviewer round 2 (68e79b0688)
+Diff only: `git diff 420381b1c5fdee4f6b783d2867d0e5028c0e170b 68e79b06884d7f8bf7180c08295cdce8bf213abb` (REVIEW.md §6). Run here: `node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_ops_outbox_state.ts` → **15 passed, 0 failed**, exit 0. To check that the new cases fail without the fix, I put the 420381b1c5 `tools/outbox-state.ts` beside this head's test in a scratch worktree (since removed): **12 passed, 3 failed**, the timeout, `maskText` and process-exit cases.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+* **Fresh Important 1 (timeout cause not printed): fixed, root cause.** `tools/outbox-state.ts:94-98` now reads both of pg-boss's stored shapes: `coalesce(output->>'message', output->'value'->>'message', <output->>'value' when it is a string>)`, and the same coalesce for the name. That covers `serializeError`'s `{name, message, stack}`, the supervisor's `{"value":{"message":…}}` (`plans.js:2955-2961`) and `mapCompletionDataArg`'s `{value: <scalar>}`. The new case "a job pg-boss failed for a timeout prints its cause" writes exactly the `failJobsByTimeout` output onto a real runner-created job. It does not run the real 15-minute expiry, which is acceptable: the tool reads only the stored row, and the row is the same. The update runs before the read-only snapshot, so that case still holds. The queue-count case moves to `failed 2` as expected.
+* **Fresh Nit 1 (cut-short address): fixed.** `:44` now masks any run of characters around an `@`, with no domain shape required, and the test asserts `ops.outbox.job.7f3a@exam` → `<address>`. Masking more than addresses is harmless here.
+* **Fresh Nit 2 (usage exit code): fixed.** `:114` exits 1 on bad arguments; the header says so, and the process case asserts `cu.status === 1`.
+
+Nothing new in the diff rises to a finding. The test's comment above the process case still says "2 usage", which is too small to count.
+
+### Journey test
+Not applicable: a command-line tool with no screen; no journey score.
+
+**Verdict: Approve** (no open Important).
+
+Fresh reviewer: Approve 68e79b06884d7f8bf7180c08295cdce8bf213abb

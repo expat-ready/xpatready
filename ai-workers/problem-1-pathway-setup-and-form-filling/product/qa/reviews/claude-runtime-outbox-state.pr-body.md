@@ -34,6 +34,7 @@ The ready-opener holds `prototype/studio/tools/` as gate files on purpose (tools
 * Nit 1: an address cut short (no `.tld`) was not masked: `maskText` now masks anything around an `@`; tested.
 * Nit 2: bad arguments exited 2 (the not-found code); now 1, as the row's "1 error"; the process case asserts it.
 * Suites: `run-suites.sh --changed` (38 chosen) at 420381b1c5: 37 PASS; `check_pf4_identity.ts` FAIL in part B only (`database "xr_studio_pf4" does not exist`: it reads the copy its usage line starts on :4541; this copy had none), and it imports nothing this PR adds. The PR's pr-suites check runs it with its copy.
+* Fresh reviewer round 2 (68e79b06884d7f8bf7180c08295cdce8bf213abb, the diff since 420381b1c5): Approve, 0 Important, 0 Nit; 15 passed, 0 failed; this head's test against 420381b1c5's tool: 12 passed, 3 failed (each fix proved). The head after it adds only records.
 
 ## Questions for the tech lead
 1. pg-boss stores every handler failure as `Error` (`pgboss-jobs.ts` `cleanError` rewraps it), so the error *name* line always says `Error`; the masked message carries the real cause (e.g. ProviderRefused's words). Recommendation: keep as is for this diagnosis; if the name matters later, `cleanError` can keep the original name (a one-line runtime change, its own row).
