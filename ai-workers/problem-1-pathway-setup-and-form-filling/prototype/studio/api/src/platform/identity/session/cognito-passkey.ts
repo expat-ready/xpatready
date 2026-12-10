@@ -50,7 +50,14 @@ import type { PasskeyAdded, PasskeyFinish, PasskeyItem, PasskeyJson, PasskeyOwne
 import { COGNITO_DEADLINE_MS, mapProviderError } from "./provider.ts";
 import type { Person } from "./sign-in.ts";
 
-export type CognitoPasskeyConfig = { userPoolId: string | null; passkeyClientId: string | null; passkeyClientSecret: Secret | null };
+/** relyingPartyId (QA-1060): the staff pool's passkey relying party, the stack's domain (deploy/cdk/lib/service.ts
+ *  `passkeyRelyingPartyId: domain`, the same value the service gets as PLATFORM_ADDRESS_SUFFIX); null: not known, and the
+ *  decoy then has no rpId. */
+export type CognitoPasskeyConfig = { userPoolId: string | null; passkeyClientId: string | null; passkeyClientSecret: Secret | null; relyingPartyId?: string | null };
+/** QA-1060: the timeout in Cognito's CREDENTIAL_REQUEST_OPTIONS, as the recorded fake answers (tests/fixtures/pf4bp-passkey).
+ *  NOT verified against the live pool (qa's c3 staging report asks the founder's run for one real start's keys and timeout):
+ *  on the staging proof list. */
+export const COGNITO_REQUEST_TIMEOUT_MS = 180_000;
 export type CognitoPasskeyOptions = {
   requestHandler?: CognitoIdentityProviderClientConfig["requestHandler"];
   credentials?: CognitoIdentityProviderClientConfig["credentials"];
@@ -88,7 +95,9 @@ export class CognitoPasskeys implements PasskeyPort {
   /** The Passkey client's secret: the HMAC key of SECRET_HASH. */
   private readonly key: Secret | null;
   private readonly deadlineMs: number;
+  private readonly rpId: string | null;
   constructor(c: CognitoPasskeyConfig, o: CognitoPasskeyOptions = {}) {
+    this.rpId = c.relyingPartyId || null;
     this.poolId = c.userPoolId ?? ""; this.clientId = c.passkeyClientId ?? ""; this.key = c.passkeyClientSecret;
     this.notReady = !c.userPoolId || !POOL_ID.test(c.userPoolId) ? "Passkeys are not set up on this server (no Cognito pool in ca-central-1 is configured)."
       : !c.passkeyClientId || !c.passkeyClientSecret ? "Passkeys are not set up on this server yet (the Passkey client or its secret is not supplied)." : null;
@@ -144,6 +153,12 @@ export class CognitoPasskeys implements PasskeyPort {
     const username = out.ChallengeParameters?.USERNAME, options = objectOf(out.ChallengeParameters?.CREDENTIAL_REQUEST_OPTIONS);
     if (typeof out.Session !== "string" || !out.Session || typeof username !== "string" || !username || !options || typeof options.challenge !== "string") return odd();
     return { ok: true, session: out.Session, username, options };
+  }
+
+  /** QA-1060: Cognito's request options' shape (the recorded fake's field order: challenge, rpId, timeout,
+   *  userVerification, allowCredentials), for the door's decoy before any real start. */
+  decoyOptions(): PasskeyJson {
+    return { challenge: "", ...(this.rpId ? { rpId: this.rpId } : {}), timeout: COGNITO_REQUEST_TIMEOUT_MS, userVerification: "required", allowCredentials: [] };
   }
 
   async finish(a: { session: string; username: string }, credential: unknown): Promise<PasskeyFinish> {
