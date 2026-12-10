@@ -9,3 +9,7 @@
 * `gates` (eslint) and `types` failed on 69c8721a1 because of this PR's test block; fixed in 73f85e893 (typed, no `any`; CI's `typecheck.mjs` PASS here; eslint exit 0; row test 75 passed, 0 failed).
 * A new fresh reviewer (whole head, REVIEW.md §6) approved 73f85e893740b33840835d18d9f1bdce522c207d: 0 Important, 1 Nit (a hand-written `Cite` type; kept, follow-up if wanted). It checked the re-typing line by line and caught all 24 wrong files.
 * Gate line for the Lead to post if wanted: `Reviewer: Approve 73f85e893740b33840835d18d9f1bdce522c207d` (staged in the .approve file of this commit, which adds only review files).
+
+## After the main merge (Lead 96's ask, 10 Dec)
+* 0f42f22b9e merges origin/main (R1.5 clauses fix 401e9ec009); no conflict; the PR's own files unchanged since 73f85e893. `clauses.py check`: 0 problems; row test 75 passed, 0 failed.
+* Fresh reviewer round 2 (diff only 73f85e8937..0f42f22b9e): Approve 0f42f22b9e54380f02f9f42847f72525c2cabddf, 0 Important, 0 Nit. Staged in the .approve file of the next commit (review files only).
