@@ -74,6 +74,8 @@ Round 1 (screen-reviewer on 979f56db, `product/screens/PL-20/review.md`): Change
 * N1 (Nit): guard bypasses. Fixed: the cases listed under Checks are caught; a `reason={variable}` fails the reason check. A bare `open(` and a call split across lines stay outside it (a bare `open(` is a common local name; noted, not caught).
 * N2 (Nit): console errors and the port. Fixed: console errors fail the journey (except the browser's log of the gate's designed 428 TERMS_PENDING, named in the code); port 4447 (screens lane). LCP/CLS: not measured (the row does not ask for it).
 
+Round 2 (diff 979f56db..ddd2d9c8): Approve; I1, N1, N2 fixed; the reviewer re-ran the guard (13/13), tsc and its own planted line (exit 1). `Reviewer: Approve ddd2d9c82cd8321ec2b632a30243147028dd8cc1`. The commit after it adds only this body line and `product/screens/PL-20/review.md`.
+
 ## Questions
 Question for the tech lead: the row allows a new tab for an outside site or a file beside the app. Two in-app pages stay in a new tab: the terms text read from the unfinished sign-up form, and from the terms gate (which covers every page until accepted). A same-tab move there loses the typed sign-up form or leaves the gate. My recommendation: keep them in a new tab, with the reason "in-app page beside an unfinished task" (common practice: a link from inside a form opens beside it). The other way: same tab, with sign-up's typed values kept across the move. Configuration's waiting-type link went same-tab as the row says; its notice now says the link leaves without saving the dialog's other details.
 

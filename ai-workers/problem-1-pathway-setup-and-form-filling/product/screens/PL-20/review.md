@@ -62,3 +62,25 @@ BIC-14 (help in place) Met: the icon comes with words. BIC-19 (load by layout) M
 A real screen reader; an intended user's unaided walk (D17, D20); 200 % zoom by hand (axe and width checks only); `graph.mjs` (not re-run, because it writes GRAPH.md and this review writes only this file; the builder's `--check` passed); the 11 other suites (not re-run, the builder's results are taken).
 
 Reviewer: Changes 979f56db8dbc0f8b01314f5d0ef98b30528f7d61
+
+---
+
+# Round 2 (diff only: `git diff 979f56db..ddd2d9c8`, P-277)
+
+Head `ddd2d9c82cd8321ec2b632a30243147028dd8cc1`. **0 Important, 0 Nit, 0 Pre-existing** (none new). Verdict: **Ship** (Approve).
+
+Re-run at this head:
+* Guard: 13/13, exit 0. Kept marks fell from 5 to 4 because a header comment no longer counts as a marker, which is correct.
+* `tsc -p web/tsconfig.json --noEmit`: exit 0.
+* A planted fees.tsx line with `target="_new"`, `window["open"](`, a marker inside a string and an unmarked `window.open(` makes the guard exit 1. File restored.
+* Journey: not re-run. This diff changes only a reason string, the console listener and the port. The builder reports 48/48 on :4447.
+
+Round-1 findings:
+* **I1: fixed (root cause).** `signup-page.tsx:169` and `terms-gate.tsx:99` now give the reason "in-app page beside an unfinished task: …". The guard names that third kind (`check_pl20_new_tab_guard.ts`, `KIND`), and the journey asserts it. The PR body's table and Explainer count the two links separately. Its Questions section carries a "Question for the tech lead" with a recommendation, so the deviation is raised, not silent. The Lead still has to accept the third kind or send it to PL-21.
+* **N1: fixed** for the probed cases: `window["open"](`, `?.(`, `globalThis`/`self`, named targets other than `_self|_parent|_top`, code after a closed `/* */`, and a marker inside a string (quote-aware trailing-comment scan). A `reason={var}` now fails the reason check. The body names what stays uncaught: a bare `open(` and a call split across lines. That is accepted.
+* **N2: fixed.** Console errors fail the journey. The one exception, the browser's log of the gate's designed 428 TERMS_PENDING, is narrow and named. The port is now 4447 (screens lane). LCP and CLS are still not measured; the row does not ask for them. Accepted.
+
+Nothing new in this diff. A possible false positive (`ev.target = "x"` on one line would trip the guard) is theoretical and has no hit in `web/src`. Not raised.
+The Configuration question from round 1 stays with the Lead. It is not a finding.
+
+Reviewer: Approve ddd2d9c82cd8321ec2b632a30243147028dd8cc1
