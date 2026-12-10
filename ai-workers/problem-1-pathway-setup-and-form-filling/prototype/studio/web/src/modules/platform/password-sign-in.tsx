@@ -8,7 +8,8 @@
 // * The sealed attempt is kept in this component's memory only: never in storage or the address. A reload starts again.
 // * First sign-in (step "set-up"): "Install an authenticator app first" is said before the password (concept §2 item 4);
 //   the key is shown as text plus an `otpauth://` link, no QR code (Lead 23's ruling 2, 24 Nov).
-// * Not here (part 3b, after part 4's API): setting the first password on /sign-in/callback and "Send a new set-password link".
+// * PF-4bs3b (part 3b): /sign-in/callback sets the first password (callback-page.tsx) and hands the door's answer (its set-up
+//   step) to this component as `start`, so set-up is this same code step. "Send a new set-password link" by oneself is DD-7a.
 // * The password is never kept after the first door answers: the field is emptied whatever the answer.
 // * PF-4bp part 3 (R1.5; concept screens/PF-4bp r2.1 §4, §6): under the password step, "Sign in with a passkey" (only where
 //   the browser can use passkeys, BR-1): the email first, then POST session/passkey/start {email} → the browser's passkey
@@ -19,7 +20,7 @@ import { problemOf } from "@/modules/front-office/sales/contract";
 import { assertionJson, passkeysWork, PASSKEY_PAGE_WORDS, requestOptions } from "./passkey";
 import { setStaffToken } from "./session";
 
-type Start = { step: "code" | "set-up"; attempt: string; key?: string; otpauth?: string };
+export type Start = { step: "code" | "set-up"; attempt: string; key?: string; otpauth?: string };
 type Stage = { at: "password" } | ({ at: "code"; who: string } & Start);
 /** One answer of a sign-in door: the body, or the server's plain reason and code. */
 type Answer<T> = { ok: true; body: T } | { ok: false; status: number; code: string | null; words: string };
@@ -38,10 +39,11 @@ async function door<T>(path: string, json: unknown): Promise<Answer<T>> {
 /** The key in groups of four, as authenticator apps show it, so it is easy to type. */
 const grouped = (key: string) => key.replace(/(.{4})(?=.)/g, "$1 ");
 
-/** Email and password, then the 6-digit code (or setting up the app first). `onSignedIn` runs after the token is kept. */
-export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?: 2 | 4; onSignedIn?: () => void | Promise<void> }) {
-  const [stage, setStage] = React.useState<Stage>({ at: "password" });
-  const [email, setEmail] = React.useState("");
+/** Email and password, then the 6-digit code (or setting up the app first). `onSignedIn` runs after the token is kept.
+ *  `start` (PF-4bs3b): a password door's answer got elsewhere (the set-password page), so this opens on its code step. */
+export function PasswordSignIn({ headingLevel = 2, onSignedIn, start }: { headingLevel?: 2 | 4; onSignedIn?: () => void | Promise<void>; start?: { who: string } & Start }) {
+  const [stage, setStage] = React.useState<Stage>(start ? { at: "code", ...start } : { at: "password" });
+  const [email, setEmail] = React.useState(start?.who ?? "");
   const [password, setPassword] = React.useState("");
   const [code, setCode] = React.useState("");
   const [busy, setBusy] = React.useState(false);

@@ -132,7 +132,8 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     // a reload after Sign out wrote it there).
     // FO-6cs (review I1): the client's signing page is never kept in any list: its address holds the link's token.
     const kept = (shownOwner.current === "local" ? tabs.filter((t) => !STAFF.test(itemOf(t.path))) : tabs).filter((t) => !SIGN_LINK.test(itemOf(t.path)));
-    if (shownOwner.current !== NOBODY) try { sessionStorage.setItem(storeOf(shownOwner.current), JSON.stringify({ tabs: kept.map(({ id, path, title }) => ({ id, path, title })), active })); } catch { /* not kept */ }
+    // PF-4bs3b (d): a public page's "#…" is a link's secret (/sign-in/callback#code=, /invitation#t=): kept without it.
+    if (shownOwner.current !== NOBODY) try { sessionStorage.setItem(storeOf(shownOwner.current), JSON.stringify({ tabs: kept.map(({ id, path, title }) => ({ id, path: PUBLIC.test(itemOf(path)) ? path.split("#")[0] : path, title })), active })); } catch { /* not kept */ }
   }, [tabs, active]);
   React.useEffect(() => { setMounted((m) => (m.has(active) ? m : new Set(m).add(active))); }, [active]);
   // A tab coming forward reads its stale answers again, as a page did when it mounted before PF-31 (the app's staleTime,
