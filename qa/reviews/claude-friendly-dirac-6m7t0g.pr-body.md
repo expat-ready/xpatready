@@ -12,12 +12,12 @@ Every `_blank` / `window.open(` in `web/src` at origin/main 607c0038 (24 lines i
 * **Removed: same tab (2 in-app routes)**
   * `pages/configuration.tsx`: "Open To review › Proposals" is a React Router `Link` with no target; the waiting notice adds "the link leaves this page without saving them".
   * `modules/platform/terms/acceptances-page.tsx`: a version recorded at an app path (`/legal/terms`, `/legal/privacy`, `/legal/data-processing`) is a `Link`; a version published at an outside https address still opens beside (outside site).
-* **Kept: new tab, each through `NewTabLink` with its reason in code** (`reason`, also `data-new-tab` on the element), `rel="noopener noreferrer"`, and the visible hint (WCAG G201): a 14 px outside-link icon in the link's colour, plus "(opens in a new tab)" for a screen reader unless the link's own words already say it.
+* **Kept: new tab, each through `NewTabLink` with its reason in code** (18 outside sites or files; 2 in-app pages beside an unfinished task, a third kind the row does not name: Questions) (`reason`, also `data-new-tab` on the element), `rel="noopener noreferrer"`, and the visible hint (WCAG G201): a 14 px outside-link icon in the link's colour, plus "(opens in a new tab)" for a screen reader unless the link's own words already say it.
 
 | File | Link | Reason | Hint |
 |---|---|---|---|
-| `modules/platform/signup/signup-page.tsx` | each terms document | file beside the app: read beside the unfinished sign-up form, which a same-tab move would lose | icon + screen-reader words |
-| `modules/platform/terms/terms-gate.tsx` | "Read the … (opens in a new tab)" | file beside the app: the gate covers every page until accepted | icon + its own words |
+| `modules/platform/signup/signup-page.tsx` | each terms document (`/legal/*`, an app page) | **in-app page beside an unfinished task** (review I1; see Questions): read beside the unfinished sign-up form, which a same-tab move would lose | icon + screen-reader words |
+| `modules/platform/terms/terms-gate.tsx` | "Read the … (opens in a new tab)" (`/legal/*`, an app page) | **in-app page beside an unfinished task** (review I1; see Questions): the gate covers every page until accepted | icon + its own words |
 | `modules/platform/terms/acceptances-page.tsx` | a version at an outside address only | outside site | icon + screen-reader words |
 | `modules/platform/saas/billing-page.tsx` | invoice "View" | outside site: the payment provider's hosted invoice (or its stand-in file) | icon + screen-reader words |
 | `modules/front-office/assessment/share/share-dialog.tsx` | "Open the preview in a new tab" | file beside the app: the client copy's PDF beside the open dialog | icon + its own words |
@@ -44,11 +44,11 @@ Every `_blank` / `window.open(` in `web/src` at origin/main 607c0038 (24 lines i
 * A fresh reviewer approves the head.
 
 Mutation: web/src/runtime/fees.tsx a planted `<a href="/x" target="_blank">` with no `// new-tab:` comment -> check_pl20_new_tab_guard.ts "every _blank and window.open( in web/src names its reason" fails (exit 1); file restored
-Mutation: the guard's own planted lines (unmarked target="_blank", unmarked window.open(, a target from a "_blank" string, a reason on another line, an empty reason) -> each caught (5 fail checks inside the guard, all PASS = caught)
+Mutation: the guard's own planted lines (unmarked target="_blank", unmarked window.open(, a target from a "_blank" string, a reason on another line, an empty reason, window["open"](, window.open?.(, globalThis.open(, target="_new", a marker inside a string, code after /* */) -> each caught (7 fail checks inside the guard, all PASS = caught); re-run at the round-2 head: the planted fees.tsx line -> exit 1
 
 ## Checks and results
-* `tsx tests/check_pl20_new_tab_guard.ts`: 10/10, exit 0. A test file changed for the new words: `tests/check_c612_fees_browser.ts` (BR-7 expects the hint), `tests/check_forms_c36_requirement_type_browser.cjs` (the link's name without "(new tab)").
-* `tests/check_pl20_same_tab_browser.ts` on an isolated copy (`isolated.sh screens_pl20 4561 start PLATFORM_IDENTITY=local`): 48/48, exit 0 (first try).
+* `tsx tests/check_pl20_new_tab_guard.ts`: 13/13, exit 0 (after review round 1: also catches `window["open"](`, `window.open?.(`, `globalThis.open(`, a named target such as `"_new"`, code after a closed `/* */`, and a marker inside a string; a reason passed as a variable fails). A test file changed for the new words: `tests/check_c612_fees_browser.ts` (BR-7 expects the hint), `tests/check_forms_c36_requirement_type_browser.cjs` (the link's name without "(new tab)").
+* `tests/check_pl20_same_tab_browser.ts` on an isolated copy (`isolated.sh screens_pl20 4447 start PLATFORM_IDENTITY=local`): 48/48, exit 0 (first try); after review round 1 (console errors now counted, the gate's new reason) 48/48, exit 0 at the round-2 head.
 * `tsc -p web/tsconfig.json --noEmit`: exit 0. `eslint` on the changed files: exit 0.
 * `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = 413, exit 0.
 * `run-suites.sh --changed origin/main..HEAD` selects 328 suites (a shared component changed), so by the skill's rule I ran the suites that read the touched links by their usage lines (`run-suites.sh --only`): 13 suites, each on its own isolated copy, at 0bafaa46: check_pl20_new_tab_guard 10/10, check_pl20_same_tab_browser 48/48, check_as2cs_share_browser 50/50, check_c612_fees_browser 58/58, check_fo6cs_signing_page_browser 86/86, check_fo6ds_r154_browser 43/43, check_ir13_legal_browser 43/43, check_pf5s1_signup_browser 54/54, check_pf5s2_billing_browser 55/55, check_pf5t_terms_browser 35/35, check_qa182_no_box_words 8/8, check_forms_c1115_download_link 16/16, check_forms_c36_requirement_type_browser 13/13; all exit 0. On the first run C6.12 failed one check (its BR-7 compared a source link's words with the page name alone; the link now also says "(opens in a new tab)" to a screen reader, as G201 asks): the check now expects those words (0bafaa46), and passes. C11.15's check reads "(canada.ca, opens in a new tab)": the finder link keeps those exact words.
@@ -68,5 +68,13 @@ At :4400 after merge: Configuration › a Work permit combination › Documents 
 
 Cost: US$0 (no model call). Live AI off.
 
+## Review rounds
+Round 1 (screen-reviewer on 979f56db, `product/screens/PL-20/review.md`): Changes.
+* I1 (Important): sign-up's and the terms gate's links open `/legal/*`, app pages, not files; labelled "file beside the app". Fixed in the round-2 commit: their reason is now "in-app page beside an unfinished task: …", the guard accepts that third kind by name, the table above says so, and the Question below raises it.
+* N1 (Nit): guard bypasses. Fixed: the cases listed under Checks are caught; a `reason={variable}` fails the reason check. A bare `open(` and a call split across lines stay outside it (a bare `open(` is a common local name; noted, not caught).
+* N2 (Nit): console errors and the port. Fixed: console errors fail the journey (except the browser's log of the gate's designed 428 TERMS_PENDING, named in the code); port 4447 (screens lane). LCP/CLS: not measured (the row does not ask for it).
+
 ## Questions
-None. Note for the tech lead: lane setup checked out the screens lane's older branch `claude/screens-pl3b-names` (PR #6103 open); this row was built on this session's branch from origin/main as the brief asked.
+Question for the tech lead: the row allows a new tab for an outside site or a file beside the app. Two in-app pages stay in a new tab: the terms text read from the unfinished sign-up form, and from the terms gate (which covers every page until accepted). A same-tab move there loses the typed sign-up form or leaves the gate. My recommendation: keep them in a new tab, with the reason "in-app page beside an unfinished task" (common practice: a link from inside a form opens beside it). The other way: same tab, with sign-up's typed values kept across the move. Configuration's waiting-type link went same-tab as the row says; its notice now says the link leaves without saving the dialog's other details.
+
+Note for the tech lead: lane setup checked out the screens lane's older branch `claude/screens-pl3b-names` (PR #6103 open); this row was built on this session's branch from origin/main as the brief asked.

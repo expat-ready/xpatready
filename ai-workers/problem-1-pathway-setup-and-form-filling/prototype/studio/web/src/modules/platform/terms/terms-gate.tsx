@@ -96,7 +96,7 @@ export function TermsPage({ token, terms, signOut, leaving }: { token: string | 
                   <li key={t.id} className="rounded-lg border border-border p-3 text-sm" data-terms-item={t.kind}>
                     <span className="font-medium">{kindLabel(t.kind)}</span>{" · version "}<bdi>{versionWords(t.version.trim()) || "not named"}</bdi>
                     <span className="text-text-muted">{" · published "}{new Date(t.publishedAt).toLocaleDateString()}</span>
-                    <span className="block">{href ? <NewTabLink href={href} said reason="file beside the app: the gate covers every page until accepted, so the text is read beside it" className="outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">Read the {kindWords(t.kind)} (opens in a new tab)</NewTabLink> : <span className="text-text-muted">The link to this text is not available.</span>}</span>
+                    <span className="block">{href ? <NewTabLink href={href} said reason="in-app page beside an unfinished task: the gate covers every page until accepted, so the text is read beside it" className="outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">Read the {kindWords(t.kind)} (opens in a new tab)</NewTabLink> : <span className="text-text-muted">The link to this text is not available.</span>}</span>
                   </li>
                 );
               })}

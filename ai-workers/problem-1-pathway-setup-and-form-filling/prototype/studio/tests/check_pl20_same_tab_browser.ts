@@ -5,14 +5,14 @@
 // beside the app, with target _blank, rel noopener noreferrer, its reason and a visible icon (WCAG G201). axe (WCAG 2.2
 // A/AA, no serious or critical) and no sideways scroll at 375, 1024 and 1440 px. Demo › Reset to the six; Sample terms
 // versions are published here and accepted by every Sample person at the end (the table is insert-only). US$0.
-//   zsh studio/tools/isolated.sh screens_pl20 4561 start PLATFORM_IDENTITY=local && tsx studio/tests/check_pl20_same_tab_browser.ts 4561 xr_studio_screens_pl20
+//   zsh studio/tools/isolated.sh screens_pl20 4447 start PLATFORM_IDENTITY=local && tsx studio/tests/check_pl20_same_tab_browser.ts 4447 xr_studio_screens_pl20
 import "reflect-metadata";
 import { createRequire } from "node:module";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
-const PORT = Number(process.argv[2] ?? 4561), DBNAME = process.argv[3] ?? "xr_studio_screens_pl20";
+const PORT = Number(process.argv[2] ?? 4447), DBNAME = process.argv[3] ?? "xr_studio_screens_pl20";
 const BASE = `http://localhost:${PORT}`;
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const WIDTHS = [375, 1024, 1440];
@@ -28,6 +28,9 @@ async function context(width: number, init: { actor?: string; token?: string }):
   if (init.actor) await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* ignore */ } }, init.actor);
   if (init.token) await ctx.addInitScript((t) => { if (!sessionStorage.getItem("xr-staff-session")) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, init.token);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e)));
+  // Review N2: console errors count, except the browser's own log of a 428 while the terms gate is up (TERMS_PENDING, the
+  // server's designed answer that raises the gate; check_pf5t_terms_browser.ts DW6 asserts it).
+  p.on("console", (m) => { if (m.type() === "error" && !/status of 428 \(Precondition Required\)/.test(m.text())) errors.push(`console: ${m.text()}`); });
   return { ctx, p };
 }
 const axe = async (name: string, p: Page, include?: string) => {
@@ -128,12 +131,12 @@ try {
     const kept = p.locator("[data-terms-item] a").first();
     const [target, rel, reason] = [await kept.getAttribute("target"), await kept.getAttribute("rel"), await kept.getAttribute("data-new-tab")];
     ok("PL-20 kept (G201): the gate's link keeps target _blank, rel noopener noreferrer, its reason, a visible icon and says so in words",
-      target === "_blank" && rel === "noopener noreferrer" && /^file beside the app: /.test(reason ?? "") && await kept.locator("[data-new-tab-hint]").isVisible() && /opens in a new tab/.test(await kept.innerText()), { target, rel, reason });
+      target === "_blank" && rel === "noopener noreferrer" && /^in-app page beside an unfinished task: /.test(reason ?? "") && await kept.locator("[data-new-tab-hint]").isVisible() && /opens in a new tab/.test(await kept.innerText()), { target, rel, reason });
     const [tab] = await Promise.all([ctx.waitForEvent("page", { timeout: 10_000 }), kept.click()]);
     ok("PL-20 kept: the text opens beside the gate and the gate stays where it was", !!tab && ctx.pages().length === 2 && new URL(p.url()).pathname === "/account" && (await p.locator("[data-terms-page]").count()) === 1);
     await ctx.close();
   }
-  ok("PL-20: no page error in any browser", errors.length === 0, errors);
+  ok("PL-20: no page error or console error in any browser", errors.length === 0, errors);
 } catch (e) {
   ok("PL-20: the journey ran to its end", false, String(e));
 } finally {

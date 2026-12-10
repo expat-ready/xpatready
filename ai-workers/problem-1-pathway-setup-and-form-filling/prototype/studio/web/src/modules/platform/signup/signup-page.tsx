@@ -166,7 +166,7 @@ export function Terms({ terms, agree, error, onChange }: { terms: Plans["terms"]
         <label htmlFor={id}>I agree to the Terms of Service, Privacy Notice and Data Processing Terms</label>
       </div>
       <ul id={`${id}-docs`} className="mt-1 pl-6 text-xs text-text-muted">
-        {docs.map((t) => <li key={t.id} data-signup-term={t.kind}>{safeUrl(t.url) ? <NewTabLink href={safeUrl(t.url)!} reason="file beside the app: the terms are read beside the unfinished sign-up form, which a same-tab move would lose">{KIND_LABEL[t.kind] ?? t.kind}</NewTabLink> : KIND_LABEL[t.kind] ?? t.kind}, version {versionWords(t.version)}</li>)}
+        {docs.map((t) => <li key={t.id} data-signup-term={t.kind}>{safeUrl(t.url) ? <NewTabLink href={safeUrl(t.url)!} reason="in-app page beside an unfinished task: the terms are read beside the unfinished sign-up form, which a same-tab move would lose">{KIND_LABEL[t.kind] ?? t.kind}</NewTabLink> : KIND_LABEL[t.kind] ?? t.kind}, version {versionWords(t.version)}</li>)}
       </ul>
       {error ? <p id={`${id}-note`} role="alert" className="mt-1 pl-6 text-xs text-text-danger" data-signup-terms-error>{error}</p> : null}
     </div>
