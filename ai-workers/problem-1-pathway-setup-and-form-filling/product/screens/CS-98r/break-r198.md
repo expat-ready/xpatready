@@ -97,3 +97,64 @@ A recruitment clock for a December submission reads ad dates in September to Nov
 * **Release:** wp.family released (201). The snapshot carries all 88 rows; corporate rules are 49 KB of a 529 KB snapshot.
 
 Verdict: Changes a475cf09d558f72ade37cfc93da99cdd4dfae679
+
+## Round 2 (head `7c9432a1e83e3ab0283014fb9cd02710555765c7`)
+
+Read only `git diff a475cf09d5..7c9432a1e8`. Head tree taken with `git archive` into the scratchpad; no tracked file edited, no isolated copy started. The head test's check functions (`allRows`, `f30`, `sid`, `onItsPage`, `uncited`, `table`, `wrong`, `cmaRates`, `weeks`, `offValues`; test lines 305, 311-315, 322-323, 330-341) were copied verbatim into a harness. Each mutated copy of the head's `samples/lmia-rules.json` was then run through the five R1.98 conditions (region-only Sample, sources, thresholds, values, ON dates) and through `RuleFile` + `ruleProblems`. The unmutated file passes all of them.
+
+**M2 (NOC 42202 dated too early): fixed.**
+* Each of the 30 CMAs has 2 rows: 9 Oct to 6 Nov 2026 with `noc_42202: false`, then 6 Nov 2026 to 8 Jan 2027 with `true`. The rate is the same on both rows and equals the evidence (§6).
+* `ruleAt` on Toronto gives:
+  * none on 2026-10-08;
+  * refused, not exempt, on 10-20 and 11-05;
+  * refused, exempt, on 11-06 and 2027-01-07;
+  * none on 2027-01-08.
+* The new `noc:42202` 20% cap row starts on 6 Nov (none on 5 Nov). This matches evidence §5 and "What changed since" (S3).
+
+**M3 (ongoing-until-decision rule): fixed in the data and in the PR text; downgraded to Minor.**
+* The note (`lmia-rules.json:4`) now carries the S2/S3 quote, so the PR's Deviations line is true.
+* What remains: `corporateRulesWords` still prints no "active until the decision", because every row is `false` and the words do not read the note. The release snapshot carries no note either (round-1 m5). So the sign-off and the case side still do not see the rule. This is #6003's design and it is now stated openly.
+
+**M1 (test green on wrong data): mostly fixed. One Major remains (M1b).** Of round 1's 16 edits:
+* 14 are now caught:
+  * R1-01, 02, 04 to 09 and 14 by "values";
+  * R1-10 to 13 by "thresholds";
+  * R1-15 by "sources" and "values".
+* 2 stay green: R1-03 (refusal window extended to 2027-06-30) and R1-16 (QC region label "Ontario"; the region list is Sample, so this is acceptable).
+
+New edits run at the head:
+
+| # | Edit | Result |
+|---|---|---|
+| N01 | Toronto's 6 Nov to 8 Jan row deleted (Toronto not refused for 2 months; `f30` still counts 30 regions) | green |
+| N02 | All 30 splits moved from 6 Nov to 1 Dec (NOC 42202 not exempt from 6 to 30 Nov: the round-1 M2 bug, moved by 3 weeks) | green |
+| N03 | Refusal start moved from 9 Oct to 1 Jul 2026 | green |
+| N04 | `cma.toronto` rows given Oshawa's label and rate 9.8 | green |
+| N05 | Cap exemptions removed from the 10% row (round-1 m1, now in the file) | green |
+| N06 | The 10% row's cap exemptions: short duration 120 changed to 365, seasonal 270 changed to 365 | green |
+| N07 | `small_employer_threshold` 10 changed to 50 | green |
+| N08 | `noc:42202` 20% cap row deleted | green |
+| N09 | `noc:42202` 20% cap row starts 2026-01-01 | green |
+| N10 | Refusal exemptions NAICS 23, caregivers and PR-only set false; 120 days changed to 30 | green |
+| N11 | Refusal `stream` low_wage changed to high_wage | green |
+| N12 | Low-wage advertising changed from REQUIRED to ONE_OF | green |
+| N13 | All advertising starts 2027-06-01 | green |
+| N14 | Validity starts 2026-11-01 | green |
+| N15 | One low-wage method row deleted (2 methods left) | green |
+| N16 | CHANNEL_KIND list deleted | green |
+| N17 | A refusal quote cited to S3 | caught |
+| N18 | Validity cited to S2 | caught |
+| N19 | The high-wage "4 consecutive weeks" quote cited to S3 | green: evidence line 71 names both S2 and S3, so `onItsPage` is a line test, not a quote-to-source test |
+| N20 | One older threshold row dropped | caught |
+
+**M1b. Major: the refusal-to-process dates, every exemption field, the small-employer count and the presence of each cap/refusal/advertising row are unchecked. The PR says otherwise.**
+* File: `studio/tests/check_cs98r_lmia_rules.ts:333-341`. Line 334 tests `noc_42202` only against each row's own `effective_from`, never the 6 Nov split or the 9 Oct to 8 Jan window. `f30` counts distinct regions, not 2 rows per CMA.
+* Expected (PR body, "Review findings"): "every row's values are now checked against the evidence file … NOC 42202 dates … the 10% and 20% caps".
+* Actual:
+  * R1-03, N01 to N03 and N09 put wrong dates into all 60 refusal rows and the 42202 cap row, and stay green. These are the time-boxed values that must change on 8 Jan 2027, P-496 (1).
+  * N05 to N08 and N10 to N16 leave whole exemption sets and rows wrong or missing, and stay green.
+* Effect: a low-wage case can read refused or not refused on the wrong days, or as exempt when it is not, with the test green.
+
+**Still held:** the 26 thresholds with their dates and currency; the 30 CMA rates; the weeks, the 90-day window, the 6 months and MONTHS; the 10% and 20% cap values; `applies_to`; a quote cited to a page whose evidence line does not name it (N17, N18). Round-1 m2 (quotes), m3, m4 and m5 are answered in the PR as kept, deviation or pre-existing. That is acceptable.
+
+Verdict: Changes 7c9432a1e83e3ab0283014fb9cd02710555765c7
