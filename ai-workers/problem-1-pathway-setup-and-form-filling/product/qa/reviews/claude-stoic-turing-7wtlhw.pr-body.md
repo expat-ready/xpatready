@@ -33,7 +33,7 @@ What could break: the public client id can now start Cognito's choice-based sign
 Staging's template with its deploy context (`xr:domain=lab.expatready.com`, `xr:serviceTasks=1`), main 607c0038 against this branch (the reviewer's own synth diff agrees; production's shows the same two): exactly two resources change, both `AWS::Cognito::UserPoolClient`, both only `ExplicitAuthFlows` gaining `ALLOW_USER_AUTH`: `AppPoolstaffApp1A6E888E` and `AppPoolownstaffApp718240B9`. No other line differs.
 
 ## The deploy (founder, CloudShell ca-central-1, from `deploy/cdk`)
-`deploy.yml` changes the image only ("A change to the estate itself (`deploy/cdk/`) is deployed by hand with `cdk deploy`", RUNBOOK-deploy.md), so after merge (and after the tech lead's acceptance, Question 1). **First, the cause (review I3):** quote here, before the deploy, the staff App client's flows and the pool's passkey settings as AWS has them now:
+`deploy.yml` changes the image only ("A change to the estate itself (`deploy/cdk/`) is deployed by hand with `cdk deploy`", RUNBOOK-deploy.md), so after merge (and after the tech lead's acceptance, Question 1). **First, the cause (review I3):** quote here, before the deploy (pool id `ca-central-1_VKHZMwBsB`, xr-staging-staff, as the brief of 10 Dec 15:53 IST gives it; if it differs, use the staging service's `PLATFORM_COGNITO_USER_POOL_ID`), the staff App client's flows and the pool's passkey settings as AWS has them now:
 ```
 aws cognito-idp describe-user-pool-client --user-pool-id ca-central-1_VKHZMwBsB --client-id <PLATFORM_COGNITO_CLIENT_ID of the staging service> --region ca-central-1 --query 'UserPoolClient.ExplicitAuthFlows'
 ```
@@ -53,6 +53,7 @@ npx cdk deploy xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1 -
 
 ## Done when; stop after 3 tries on any step
 * "the cause is named from the log line and the describe-user-pool output (quoted)" (the row's spec; review I3): the log line is quoted above; the describe outputs are the founder's step before the deploy (above). Not done yet: no AWS access in this lane.
+* "the tech lead accepts the security change in writing" (review r2 N2): Question 1's answer on this PR or a DECISIONS row; a merge alone is not acceptance.
 * "synth checks pass": `npm test` in `deploy/cdk`: **274 passed, 0 failed, exit 0**.
 * "a CDK synth test fails without the fix": see Mutation.
 * "the Lead has read the diff": the Lead's `Lead read the diff: <head>` line.
@@ -76,6 +77,7 @@ Round 1 (screen-reviewer, 0e9e2be675): **Changes**, 3 Important, 1 Nit, 1 Pre-ex
 * I3 (cause unproven; the spec's describe-user-pool line dropped): the line restored under Done when, with the founder's two describe commands before the deploy and a stop rule.
 * m2 (production): named under the synth diff and in Question 1.
 * N1 (narrow the hash exclusion to pools with a relying party): not taken; `passkeyFindings` already catches USER_AUTH on a no-domain pool (the breaker's plant), and the exclusion is test-only.
+Round 2 (diff 0e9e2be675..b617c44faf): **Approve b617c44faf**, 0 Important, 2 Nits: N2 (acceptance as a Done-when line) and N3 (the pool id's source) taken in the next, records-only commit.
 * P1 (pre-existing: the verifier takes only the App client's tokens): Question 3.
 Checks on the round 2 commit: `npm test` in deploy/cdk 274/0; `check_pf4bp_passkey_port.ts` 51/0 (it reads the settings message changed here); `graph.mjs --check` exit 0; `count-any.mjs` 413 = base. `run-suites.sh --changed` picked 272 suites (the sign-in risk class): left to the PR's CI (/next §4).
 

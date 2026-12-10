@@ -144,3 +144,61 @@ DECISIONS row, stale comments updated, production named), I2 (complete and corre
 brief's describe-user-pool evidence line back in, or a written waiver).
 
 Reviewer: Changes 0e9e2be6751f179bc2e0e89a470024ccd74eaa2e
+
+---
+
+# Round 2 (diff only): 0e9e2be675..b617c44faf
+
+Rules: REVIEW.md §6.2. I read only `git diff 0e9e2be6751f179bc2e0e89a470024ccd74eaa2e..b617c44faf78809a8652ee141707f01153f28116`
+and raise nothing outside it. `npm test` in `deploy/cdk` at b617c44faf: 274 passed, 0 failed. The code change in this
+round is comment and message text only (`lib/service.ts`, `lib/service-checks.ts`, `settings.ts:233`); `authFlows` and
+`passkeyFindings` are as in round 1.
+
+**0 Important, 2 Nit, 0 Pre-existing** (new in this round; round 1's I1-I3 are checked below)
+
+## Round 1 findings
+* **I1 (unrecorded reversal of a ruling): resolved.**
+  * The body's "What could break" and Question 1 now name the two reversed rulings, PF-4bs (Lead 23) and P-934
+    (Lead 39 on #5293), and ask the tech lead for written acceptance, with a DECISIONS row as the recommendation.
+  * The stale comments are fixed: `lib/service.ts` (the PF-4bs block, the App client and the Passkey client) and
+    `settings.ts:233` (the message no longer says the public client "takes no passkey flow").
+  * Production is named, both under the synth diff and in Question 1.
+  * Only the tech lead can give the acceptance itself. The PR records it correctly as an open item: the deploy
+    section says the deploy comes "after the tech lead's acceptance, Question 1", and a change on this sign-in path
+    cannot open without the Lead's `Lead read the diff` line. I accept this as resolved with that reason (REVIEW.md §5).
+    See N2 for how to make it plainer.
+* **I2 (security claim not true): fixed.**
+  * "What (a) keeps and what it gives up" now states three things: the separate flows stay off, but USER_AUTH itself
+    offers a password and SRP first factor (marked Unconfirmed).
+  * It names the three losses: the limits, with `sign-in.ts:19-21`; the refusal audit line; and the same answer to a
+    right or wrong password.
+  * It states the Passkey client's secret no longer keeps out a direct sign-in.
+  * The code comments say the same (`service.ts` App client block, `service-checks.ts:326-328`).
+  * I found nothing false in the new text.
+* **I3 (unproven root cause): resolved as an open founder step.**
+  * The brief's line "the cause is named from the log line and the describe-user-pool output (quoted)" is back under
+    Done when and marked "Not done yet".
+  * The deploy section now asks for two read-only describe commands before `cdk diff` / `cdk deploy`. It gives the
+    expected output and a stop rule: if the pool shows passkeys off, the cause is the pool and this PR is not the fix.
+  * Question 2 keeps the plan to revert and take (b) if the walk still fails.
+  * That outputs from AWS can only come from the founder is recorded correctly.
+* **N1:** not taken, with a reason (`passkeyFindings` catches the no-domain case). Accepted.
+* **P1:** now Question 3. Accepted.
+
+## New findings in this diff
+**N2 (Nit). The tech lead's acceptance is not one of the Done-when lines** (body, "Done when" list).
+Bug class: open gate not listed. Question 1 and the deploy section hold it, but the Done-when list has only "Lead read
+the diff". Add one line: "the tech lead's acceptance of Question 1 (a DECISIONS row or a line on the PR)". That way
+merging cannot be read as accepting.
+
+**N3 (Nit). The staging pool id in the founder's commands has no source** (body lines 38 and 41,
+`ca-central-1_VKHZMwBsB`). Bug class: unsourced identifier. The id appears nowhere else in the repository, while the
+client id beside it is a placeholder. The commands are read-only, so a wrong id fails harmlessly, but it wastes a
+founder step. Either cite where the id was read, or use a placeholder the founder fills in, e.g.
+`<PLATFORM_COGNITO_USER_POOL_ID of the staging service>`, which the task definition already sets.
+
+## Verdict
+No open Important. I1 and I3 wait on the tech lead and the founder, and the PR records both correctly as open items
+(Question 1, and the Done-when line plus the deploy-section steps).
+
+Reviewer: Approve b617c44faf78809a8652ee141707f01153f28116
