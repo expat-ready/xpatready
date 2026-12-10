@@ -13,6 +13,7 @@ import { Frame, useWhere } from "@/components/frame";
 import { Button, Field, Input, Notice, Select } from "@/components/ui/controls";
 import { versionWords } from "../terms/contract";
 import { byField, call, KIND_LABEL, PASSWORD_RULE, periodWord, Plans, safeUrl, TERMS_REQUIRED, termsInOrder, type Period, type Problem } from "./api";
+import { NewTabLink } from "@/components/new-tab-link";
 
 /** PF-5's minimum fill time is 3 s from the form's stamp; held a little longer so a quick person is never dropped. */
 const MIN_FILL_MS = 3_300;
@@ -165,7 +166,7 @@ export function Terms({ terms, agree, error, onChange }: { terms: Plans["terms"]
         <label htmlFor={id}>I agree to the Terms of Service, Privacy Notice and Data Processing Terms</label>
       </div>
       <ul id={`${id}-docs`} className="mt-1 pl-6 text-xs text-text-muted">
-        {docs.map((t) => <li key={t.id} data-signup-term={t.kind}><a className="text-text-link underline" href={safeUrl(t.url) ?? undefined} target="_blank" rel="noopener noreferrer">{KIND_LABEL[t.kind] ?? t.kind}<span className="sr-only"> (opens in a new tab)</span></a>, version {versionWords(t.version)}</li>)}
+        {docs.map((t) => <li key={t.id} data-signup-term={t.kind}>{safeUrl(t.url) ? <NewTabLink href={safeUrl(t.url)!} reason="file beside the app: the terms are read beside the unfinished sign-up form, which a same-tab move would lose">{KIND_LABEL[t.kind] ?? t.kind}</NewTabLink> : KIND_LABEL[t.kind] ?? t.kind}, version {versionWords(t.version)}</li>)}
       </ul>
       {error ? <p id={`${id}-note`} role="alert" className="mt-1 pl-6 text-xs text-text-danger" data-signup-terms-error>{error}</p> : null}
     </div>

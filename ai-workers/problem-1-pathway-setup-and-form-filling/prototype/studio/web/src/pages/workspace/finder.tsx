@@ -21,6 +21,7 @@ import { useCostGate } from "@/components/cost-warning";
 import { COST_WORDS } from "../../../../contracts/cost-check";
 import { findErrorWords, findRunKey } from "./find-key";
 import { FoldOut } from "@/components/fold-out";
+import { NewTabLink } from "@/components/new-tab-link";
 
 export type FinderState = "ATTACHED" | "DOWNLOADED_ATTACHED" | "NEWER_FILE_SAME_EDITION" | "NOT_FOUND" | "UPLOAD_WAITING_SECOND_PERSON" | "REMOVED_BY_PERSON" | "TO_DECIDE" | "NOT_FOR_THIS_APPLICATION" | "CHECKLIST_IN_LIBRARY";
 export type FinderForm = { code: string; title: string; quote: string | null; conditionPlain: string | null; who: string | null; state: FinderState; why?: string | null; /** C11.15 (P-156 (4)): where the file is on canada.ca when its download failed. */ link?: string | null; lineId?: string | null; lineVersion?: number | null; runId: string; /** QA-103: the library edition the finder used or downloaded. */ edition?: string | null };
@@ -245,7 +246,7 @@ function FinderRows({ id, forms, onRedo, canAuthor }: { id: string; forms: Finde
             {f.why ? <p className="text-xs text-text-muted">{f.why}</p> : null}
           </div>
           {canAuthor ? <span className="flex flex-wrap gap-2">
-            {f.state === "NOT_FOUND" && f.link ? <a className="inline-flex h-8 items-center rounded px-1 text-sm text-text-link underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" href={f.link} target="_blank" rel="noreferrer" data-download-link>Download from this link<span className="sr-only"> (canada.ca, opens in a new tab)</span></a> : null}
+            {f.state === "NOT_FOUND" && f.link ? <NewTabLink className="inline-flex h-8 items-center rounded px-1 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" href={f.link} reason="outside site: the form's download on canada.ca" data-download-link>Download from this link<span className="sr-only"> (canada.ca)</span></NewTabLink> : null}
             {f.state === "NOT_FOUND" ? <><UploadFor id={id} code={f.code} onDone={refresh} /><Button size="sm" variant="ghost" onClick={() => onRedo([f.code])}><RefreshCw /> Find again</Button></> : null}
             {f.state === "CHECKLIST_IN_LIBRARY" ? <Link className="text-sm text-text-link underline" to="/library/forms">Open the Form library</Link> : null}
             {f.state === "UPLOAD_WAITING_SECOND_PERSON" ? <Link className="text-sm text-text-link underline" to="/review">Open To review</Link> : null}
