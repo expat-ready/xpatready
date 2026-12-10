@@ -1,0 +1,2 @@
+Round 1 (a fresh reviewer on 75aa9c53d981f40c15da57fae21660e92b2e39ab, REVIEW.md): Approve, 0 Important, 2 Nit, 2 Pre-existing; journey score 8.5/10 (not walked in a browser: the changed read runs only against a Cognito pool). Nits folded in the next commit (a comment and the PR body), so the Approve line is owed again on the new head (diff only).
+* Pre-existing: reset two-step may not reset a verified app on a live pool (`provider.ts:288-296`); the Licence page keeps its own two-step words (`account/licence-page.tsx:14-15`). Rows for the Lead.
