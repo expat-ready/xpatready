@@ -1,8 +1,10 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_76d91413-aada-4faa-9d63-4d897aeba978 Lead 97 · 10 Dec 11:19 IST (takes over from Lead 96 local_07aa5f5d at its "take over now", P-446/P-286/P-565: Lead 96 at ~70% context; hand-over note lead96-handover.md in folder local_ccd638f4)
+current_lead: local_6ae88a5b-56c9-4b3e-b839-a6495a5a155c Lead 98 · 10 Dec 15:55 IST (takes over from Lead 97 local_76d91413 at its "take over now" 15:55 IST, P-446/P-286/P-565: Lead 97 at ~92% context; hand-over note lead97-handover.md with its 15:55 addendum in folder local_ccd638f4)
 
-updated: 2026-12-10 11:19 IST (Lead 96 hand-over)
+updated: 2026-12-10 21:36 IST (Lead 98: production hold for #6349; flake rows)
+
+🛑 **Production hold (Lead 98, 10 Dec):** no `cdk deploy xr-production` carries #6349 (USER_AUTH on the staff App client) before PF-4bp-lim merges; staging only. #6349 deploy lines (checked against code): `npx cdk diff xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1`, then deploy only on exactly the two UserPoolClient ExplicitAuthFlows changes.
 
 
 ## Earlier hand-overs
@@ -30,7 +32,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ **Lead 93 (local_83a8d282), from 05:25 IST 10 Dec** (notes lead93-notes.md, folder local_ccd638f4; desk = Desk 22 local_ccd638f4; standbys Lead 94 local_1626d755, Lead 95 local_259be0e2). **Works 108/110**; Partial R1.1 and R1.5. **Day goal: 110 by ~20:00 IST (best 15:00, risk 11 Dec AM).** Blocker: invited staff cannot set a first password on Cognito (callback page handles only `{token}`) → PF-4bs3b (#6232), then one staging deploy with PF-8pu (founder merges deploy/), then set-password, smoke secret, passkey, qa re-walk; qa also re-proves R1.20/R1.90/R1.117 first sign-in on staging. Lanes (founder "Start lanes" 05:33): PF-8pu, OPS-OUTBOX (cloud); PF-4bs3b at his next typed turn. Demo Sun 13 Dec, no AI workers (P-989, P-990); 12 unshaped demo-critical rows to shape after the 110. Records in queue: #6224, #6230, #6232, #6216, #6225. RULES.md as of P-987: refresh before the next DECISIONS row.
+🗂 Lead 93's ▶️ line: word for word in `history/STATE-2026-12-10-2139-lead98-moved-lines.md`.
 🗂 Lead 91's ▶️ line: word for word in `history/STATE-2026-12-10-0558-lead93-moved-lines.md`.
 🗂 Lead 90's ▶️ line: word for word in `history/STATE-2026-12-10-0440-lead91-moved-lines.md`.
 🗂 Lead 89's ▶️ line and the older 🗂 pointer lines (Leads 88-65 and earlier): word for word in `history/STATE-2026-12-10-0120-lead91-moved-lines.md`.
