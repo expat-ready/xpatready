@@ -89,9 +89,13 @@ def team_text():
     return out
 
 
+STOP = set("a an the and or of to in on for with by from at as is are be its it this that each every one any all no not only their his her our we they who what when once than then so if into per".split())
+
+
 def wording_check(rows):
     """Founder, 11 Dec (the repository is public): no team wording. A reason whose word triplets share 30% or more with
-    its line's team text, or that shares a run of 5 words with it, fails; so does a gap title sharing 5 words with any
+    its line's team text, or 35% of its content-word pairs (common words left out, so a paraphrase is caught), or a run
+    of 5 words with it, fails; so does a gap title sharing 5 words with any
     of its lines."""
     team = team_text()
     words = lambda s: re.findall(r"[a-z0-9]+", s.lower())
@@ -107,8 +111,11 @@ def wording_check(rows):
                 continue
             g3 = grams(rw, 3)
             share = len(g3 & grams(tw, 3)) / max(1, len(g3))
-            if (field == "reason" and share >= 0.3) or grams(rw, 5) & grams(tw, 5):
-                bad.append(f"{r['id']} {field}: too close to the team's text ({share:.0%} of triplets shared)")
+            cw, ct = [w for w in rw if w not in STOP], [w for w in tw if w not in STOP]
+            pairs = grams(cw, 2)
+            pshare = len(pairs & grams(ct, 2)) / max(1, len(pairs))
+            if (field == "reason" and (share >= 0.3 or (len(pairs) >= 3 and pshare >= 0.35))) or grams(rw, 5) & grams(tw, 5):
+                bad.append(f"{r['id']} {field}: too close to the team's text ({share:.0%} of triplets, {pshare:.0%} of content-word pairs shared)")
     return bad
 
 
@@ -188,7 +195,7 @@ def main():
         if r["verdict"] == "Gap":
             lines_of[r["our capability or row"].split(":")[0]].append(r["id"])
     rank = {"L": 0, "M": 1, "S": 2}
-    gtab = ["| Proposed row | What a firm gets | Size | Journey or rule | Lines | Row today |", "|---|---|---|---|---|"]
+    gtab = ["| Proposed row | What a firm gets | Size | Journey or rule | Lines | Row today |", "|---|---|---|---|---|---|"]
     for k in sorted(lines_of, key=lambda k: (rank[V.GAPS[k][2]], V.GAPS[k][1])):
         if lines_of[k]:
             t, rule, size, named = V.GAPS[k]
