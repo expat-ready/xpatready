@@ -135,7 +135,7 @@ try {
   const list = dialog.locator("[data-read-lines]");
   const shown = await list.waitFor({ timeout: 15_000 }).then(() => true, () => false);
   const items = shown ? await list.locator("li").allTextContents() : [];
-  ok("CS-D6 W2: the Owner's \"Read by\" lists the case officer's opening, then their earlier check, newest first, in words", items.length === 2 && /Case officer \(Sample\).*Opened the file/.test(items[0] ?? "") && /Case officer \(Sample\).*Checked: unchanged/.test(items[1] ?? ""), items);
+  ok("CS-D6 W2: the Owner's \"Read by\" lists the case officer's opening, then their earlier check, newest first, in words", items.length === 2 && /Jordan Reyes.*Opened the file/.test(items[0] ?? "") && /Jordan Reyes.*Checked: unchanged/.test(items[1] ?? ""), items);
   await dialog.locator("[data-check-unchanged]").click();
   const changed = await dialog.locator('[data-check-result="changed"]').waitFor({ timeout: 15_000 }).then(() => true, () => false);
   ok("CS-D6 W2: the check now says the file has changed, and the list shows it first", changed && await list.locator("li").first().filter({ hasText: "Checked: changed" }).waitFor({ timeout: 15_000 }).then(() => true, () => false), changed);
