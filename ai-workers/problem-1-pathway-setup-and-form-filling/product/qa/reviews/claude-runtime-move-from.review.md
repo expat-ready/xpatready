@@ -50,3 +50,33 @@ None: the row's three Done-when lines are all built. An API caller that sends no
 **Verdict: Approve**
 
 Reviewer: Approve ab99288d5bcf1bbc76a6cb34837ae1d894c68ddf
+
+# Review round 2: head `3fba184e830b43e210f4f56544004b8a91033166`
+
+Diff only: `git diff ab99288d5b..3fba184e83` (REVIEW.md §6, P-277, P-293). Cause: CI `parts (2)` red on `check_pf28_inputs` (`POST /api/platform/emails/:id/unfile missing → 404`): Un-file's all-optional body let PF-28's empty-body probe (PF-28: every input refused with 400, 404, 413 or 422 before any lookup) reach the random-id lookup. Fix: Un-file's `from` moves to the query (`?fromKind=&fromId=`, both or neither) and the route takes no body. This is a **root-cause fix** (the route no longer has an input whose empty form is valid and reaches the lookup), not an exception added to the PF-28 list.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+## Code read
+* `api/.../mailbox/sync/unmatched.ts:51-52` `UnfileQuery`: strict object, `fromKind` is `MailRecordKind`, `fromId` is `MailRecord.shape.id` (the same `Uuid`), and the refine refuses one without the other. Repeated keys (arrays), empty values (`?fromKind=` fails the kind regex), a bad id and a stray key are all 422. Neither key keeps "from wherever it is now", as round 1.
+* `:195-197`: the id check still comes first (PF-28's one 404), then the query parse, then the same `from` object into the unchanged `filedAt` guard and conditional update. Authorisation order unchanged.
+* `inbox-routes.ts:34`: `@Query()` and no `@Body()`; doc line 7 updated. No other caller of `unfile` (grep).
+* `web/.../mailbox/refile.tsx:165`: both values `encodeURIComponent`'d; no body sent. 409 still goes to `stale()`.
+* Checks follow: pf19mi F3b adds `fromKind` alone and a bad `fromId` as 422 cases; H1 asserts the query reaches the service; the browser U3 now reads `fromKind`/`fromId` from the real request URL.
+
+## Proof run by me (runtime copies, ports +14000, never :4400)
+`check_pf19mi_inbound.ts` 147 passed, 0 failed · `check_pf28_inputs.ts` 52/52 · `check_r152f3_refile_browser.ts` 21/21.
+Mutation: I turned off the both-or-neither refine (`unmatched.ts:52`) and reran pf19mi: "F3b fail … → 422 INVALID" went red with `["INVALID","none","INVALID","INVALID"]` (a `fromKind` without `fromId` un-filed the email unguarded). File restored with `git checkout`; working tree clean.
+
+## Earlier findings
+Round 1 had no Important. Round 1 Nit 1 (MODULE.rows/PF-19mi-3.md) is outside this diff; not raised again.
+
+## Findings
+2. **Nit** (stale test label), `prototype/studio/tests/check_pf19mi_inbound.ts:920` and `:924`: the H1 labels still say Un-file is reached "with … the body" and the 404 comes "before the body is read"; for Un-file it is now the query. Fix: say "the body (Move) or the query (Un-file)".
+
+## Journey test (reviewer role)
+The screen path is unchanged apart from the request shape; the Playwright replay (J2 Un-file, J4 stale Un-file U3) passes against the real API and database, and U3 proves the stale screen is stopped by the server's 409 with the right words. Round 1's score stands: **9/10, pass** (same ½ on accessibility walk and visual check, not done by hand).
+
+**Verdict: Approve** (no open Important)
+
+Reviewer: Approve 3fba184e830b43e210f4f56544004b8a91033166
