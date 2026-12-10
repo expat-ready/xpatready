@@ -1,0 +1,72 @@
+Changed shared contract: none (web only, no API, no schema). Shared web piece added: `web/src/components/new-tab-link.tsx` (`NewTabLink`), card row `web/src/components/MODULE.rows/PL-20.md`.
+
+## Explainer
+What changed: links inside the app now open in the same tab. Two in-app links that used to open a new tab (Configuration › Documents' "Open To review › Proposals" and Settings › Terms' version links) now move the page in place, so Back works and no stray tabs pile up. Links that leave the app (canada.ca and other official pages, the payment provider's invoice, the signing page, a video join link) and files opened beside the app (a held PDF, a stored document, a client copy, the terms read beside the sign-up form or the terms gate) still open a new tab, and now all say so the same way: the brand's link colour, a small outside-link icon, and words for a screen reader.
+Why: the founder's ask P-993 (1) (10 Dec): the app must feel production-grade and in-app links must stop opening new browser tabs; P-994 makes the brand binding.
+What could break: (1) Configuration's waiting-type link now leaves the page: the dialog's unsaved details are lost if the person follows it (the notice now says so). (2) Any new `target="_blank"` or `window.open(` without a `// new-tab: <reason>` comment fails the new guard check. (3) Kept links changed markup (one component, `rel="noopener noreferrer"` everywhere, an icon added): suites that read a link's exact words were run (below).
+
+## What and why
+PL-20 (BACKLOG row, P-993 (1)), part of R1.80 (production-grade look). Duplicate check: searched `BACKLOG*.md` (and `history/BACKLOG-done-*`) for "new tab", "_blank", "window.open", "same tab"; open PRs (titles and branches) for PL-20, "new tab", "target"; `main`'s code; `qa/BUGS.md`; none.
+
+Every `_blank` / `window.open(` in `web/src` at origin/main 607c0038 (24 lines in 17 files; the row's count of 16 in 12 files was from an earlier main):
+* **Removed: same tab (2 in-app routes)**
+  * `pages/configuration.tsx`: "Open To review › Proposals" is a React Router `Link` with no target; the waiting notice adds "the link leaves this page without saving them".
+  * `modules/platform/terms/acceptances-page.tsx`: a version recorded at an app path (`/legal/terms`, `/legal/privacy`, `/legal/data-processing`) is a `Link`; a version published at an outside https address still opens beside (outside site).
+* **Kept: new tab, each through `NewTabLink` with its reason in code** (`reason`, also `data-new-tab` on the element), `rel="noopener noreferrer"`, and the visible hint (WCAG G201): a 14 px outside-link icon in the link's colour, plus "(opens in a new tab)" for a screen reader unless the link's own words already say it.
+
+| File | Link | Reason | Hint |
+|---|---|---|---|
+| `modules/platform/signup/signup-page.tsx` | each terms document | file beside the app: read beside the unfinished sign-up form, which a same-tab move would lose | icon + screen-reader words |
+| `modules/platform/terms/terms-gate.tsx` | "Read the … (opens in a new tab)" | file beside the app: the gate covers every page until accepted | icon + its own words |
+| `modules/platform/terms/acceptances-page.tsx` | a version at an outside address only | outside site | icon + screen-reader words |
+| `modules/platform/saas/billing-page.tsx` | invoice "View" | outside site: the payment provider's hosted invoice (or its stand-in file) | icon + screen-reader words |
+| `modules/front-office/assessment/share/share-dialog.tsx` | "Open the preview in a new tab" | file beside the app: the client copy's PDF beside the open dialog | icon + its own words |
+| `modules/front-office/assessment/assessment-panel.tsx` (2) | a rule's source address | outside site: the official source | icon + screen-reader words |
+| `modules/front-office/retainers/firm-sign.tsx` | "Open the signing page in a new tab" | outside site: the e-signature provider | icon + its own words |
+| `modules/front-office/public-sign/sign-page.tsx` | "Open the signing page in a new tab" | outside site: the e-signature provider | icon + its own words |
+| `modules/front-office/booking-public/type-page.tsx` | the video join link | outside site: the meeting's join page | icon + screen-reader words |
+| `components/source-panel.tsx` | a cited value's host | outside site: the official source | icon + screen-reader words |
+| `runtime/earlier-facts.tsx` | "canada.ca" | outside site | icon + screen-reader words |
+| `runtime/fees.tsx` | each fee source | outside site: the official fee page | icon + screen-reader words |
+| `pages/review-items.tsx` (4) | the form's canada.ca page; IRCC's page; "form page"; "Open the held PDF" | outside site ×3; file beside the app (the held PDF beside the review item) | icon + screen-reader words |
+| `pages/library-forms.tsx` (2) | "PDF link"; the form's page or file | outside site | icon + screen-reader words |
+| `pages/workspace/finder.tsx` | "Download from this link" | outside site: the form's download on canada.ca | icon + "(canada.ca, opens in a new tab)" |
+| `modules/front-office/assessment/share/documents.tsx` | `window.open` (Open a client copy) | `// new-tab:` file beside the app: the stored copy beside the person's record | icon added to the button + "(opens in a new tab)" in its name |
+| `runtime/documents-drawer.tsx` (2 lines) | `window.open` (Open the passport / document) | `// new-tab:` file beside the app: checked against the values beside it (and its blocked-pop-up fallback) | icon + "(new tab)" in its name (unchanged) |
+
+## Plan
+1. One shared `NewTabLink` (brand tokens only: `text-text-link`, lucide `ExternalLink` as `documents-drawer.tsx` already uses) (done). 2. Each use removed or moved onto it with its reason (done). 3. The guard `tests/check_pl20_new_tab_guard.ts` (done). 4. The journey `tests/check_pl20_same_tab_browser.ts` (done, 48/48). 5. The suites that read the touched links (below). 6. Reviewer on the exact head.
+
+## Done when; stop after 3 tries on any step
+* `tsx --tsconfig api/tsconfig.json tests/check_pl20_new_tab_guard.ts` exits 0 on this branch, and fails on a planted unmarked `target="_blank"` (mutation line below).
+* `tests/check_pl20_same_tab_browser.ts` exits 0: each changed link, clicked and by Tab + Enter, keeps `context.pages().length === 1` and changes the URL in place; one kept link opens beside with target, rel, reason and visible icon; keyboard and axe-core (no serious or critical WCAG 2.2 A/AA) pass at 375/1024/1440.
+* Every kept new-tab link is listed above with its reason and hint.
+* A fresh reviewer approves the head.
+
+Mutation: web/src/runtime/fees.tsx a planted `<a href="/x" target="_blank">` with no `// new-tab:` comment -> check_pl20_new_tab_guard.ts "every _blank and window.open( in web/src names its reason" fails (exit 1); file restored
+Mutation: the guard's own planted lines (unmarked target="_blank", unmarked window.open(, a target from a "_blank" string, a reason on another line, an empty reason) -> each caught (5 fail checks inside the guard, all PASS = caught)
+
+## Checks and results
+* `tsx tests/check_pl20_new_tab_guard.ts`: 10/10, exit 0.
+* `tests/check_pl20_same_tab_browser.ts` on an isolated copy (`isolated.sh screens_pl20 4561 start PLATFORM_IDENTITY=local`): 48/48, exit 0 (first try).
+* `tsc -p web/tsconfig.json --noEmit`: exit 0. `eslint` on the changed files: exit 0.
+* `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = 413, exit 0.
+* `run-suites.sh --changed origin/main..HEAD` selects 328 suites (a shared component changed), so by the skill's rule I ran the suites that read the touched links by their usage lines (`run-suites.sh --only`): RESULTS_PENDING
+* Walk like a person at 1440 px: the journey walks Configuration › Documents › Add a document (new type waits) › Open To review › Proposals, and Settings › Terms › a version › Back.
+
+## Brand and UX rules applied (P-994)
+* `design/TEAM-PATTERNS.md` (brand kit): team tokens only (`text-text-link`, the existing link colour; no new colour, no Electric Blue or Orange as text); type sizes untouched (no new text size; the icon is 14 px, a scale size); "never re-create one that exists": the icon is lucide's `ExternalLink`, already used for the same job in `runtime/documents-drawer.tsx`.
+* `product/EXPERIENCE.md` UXL-04 "Same look means same job: one link style": every new-tab link now looks and reads the same (one `NewTabLink`), and in-app links keep the plain link style. Item 12 and BIC-20 (accessible, keyboard-complete, visible focus): real links, keyboard path checked (Tab + Enter on each changed link), axe at 375/1024/1440; WCAG 2.2 AA per EXPERIENCE's references (technique G201 for the new-tab warning).
+* `design/ux-2026-11-11/04-ux-standard-skill.md` rule 2 (type sizes from the scale, no arbitrary text sizes): kept; no text size added.
+* `product/STANDARDS.md` §1: no new technology (React Router `Link` and lucide-react are already pinned and used).
+* `screens/W1-visual-system/`, `design/master-plan-2026-11-11/06-ux-framework.md` ("Branding stays (colours, fonts)"), `design/ux-2026-11-11/01-rubric.md`, `design/dd-product-experience-audit-2026-12-07.md`: read; no rule there names new tabs; nothing in this change alters colour, font or layout.
+
+Docs read: none (no new library API: React Router `Link` and lucide icons are used as elsewhere in `web/src`).
+
+## On the demo
+At :4400 after merge: Configuration › a Work permit combination › Documents › Add a document, name a new type, Save: "Open To review › Proposals" now opens in the same tab. Settings › Terms: a version's link opens its /legal page in place; Back returns. Any canada.ca source link still opens beside, with the small icon.
+
+Cost: US$0 (no model call). Live AI off.
+
+## Questions
+None. Note for the tech lead: lane setup checked out the screens lane's older branch `claude/screens-pl3b-names` (PR #6103 open); this row was built on this session's branch from origin/main as the brief asked.

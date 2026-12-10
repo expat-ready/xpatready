@@ -45,7 +45,7 @@ async function tabTo(p: Page, sel: string, max = 120) {
 async function sameTab(name: string, ctx: BrowserContext, p: Page, link: string, open: () => Promise<unknown>, path: RegExp) {
   const before = p.url(), target = await p.locator(link).first().getAttribute("target");
   await open();
-  await p.waitForURL((u) => path.test(u.pathname), { timeout: 20_000 }).catch(() => {});
+  await p.waitForURL((u) => path.test(u.pathname), { timeout: 20_000 });   // no move: throws, and the run fails
   await p.waitForTimeout(500);   // a pop-up, if any, would have opened by now
   ok(`PL-20 ${name}: one page stays open, the URL changed in place (no target)`, ctx.pages().length === 1 && p.url() !== before && path.test(new URL(p.url()).pathname) && target === null,
     { pages: ctx.pages().length, before, after: p.url(), target });
@@ -129,7 +129,7 @@ try {
     const [target, rel, reason] = [await kept.getAttribute("target"), await kept.getAttribute("rel"), await kept.getAttribute("data-new-tab")];
     ok("PL-20 kept (G201): the gate's link keeps target _blank, rel noopener noreferrer, its reason, a visible icon and says so in words",
       target === "_blank" && rel === "noopener noreferrer" && /^file beside the app: /.test(reason ?? "") && await kept.locator("[data-new-tab-hint]").isVisible() && /opens in a new tab/.test(await kept.innerText()), { target, rel, reason });
-    const [tab] = await Promise.all([ctx.waitForEvent("page", { timeout: 10_000 }).catch(() => null), kept.click()]);
+    const [tab] = await Promise.all([ctx.waitForEvent("page", { timeout: 10_000 }), kept.click()]);
     ok("PL-20 kept: the text opens beside the gate and the gate stays where it was", !!tab && ctx.pages().length === 2 && new URL(p.url()).pathname === "/account" && (await p.locator("[data-terms-page]").count()) === 1);
     await ctx.close();
   }
