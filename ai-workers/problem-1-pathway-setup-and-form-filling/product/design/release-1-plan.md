@@ -28,3 +28,10 @@ Production live is **not** needed for the pitch (founder, 11 Dec). Waves stay on
 - Each check, the Lead reports progress against this table in the founder's words: milestone, done or not, the gap, the next date at risk.
 - A date moves only with a reason recorded in `DECISIONS.md` (time, cost and quality impact first, P-254).
 - Founder-only steps (installs, keys, gate-file merges, AWS deploys) are listed by the Founder desk one at a time, each with a recommendation.
+
+## Requirements refresh (P-1000)
+- **Who:** the tech lead, on the Mac (Drive is read-only; the snapshot stays in `sources/`, never pushed).
+- **How often:** a Drive change check at each day's first Lead check (newest modified time in the AG, SA and CP master folders and the Program Charter against the last snapshot's manifest), plus on any founder word that the team changed a document.
+- **When something changed:** a new `sources/drive-snapshot-<date>-<time>/`, then `product/tools/sync-requirements.sh` builds the name-free copy in `domain/requirements-<date>/` in a records PR; the register lane re-checks the lines that changed.
+- **Never pushed:** the team's originals, the Product Guide, the build sheet, the trackers, or anything with a personal name.
+- **Repository visibility:** public until demo-ready or investment; then private after the CI cut (P-1000 option B).
