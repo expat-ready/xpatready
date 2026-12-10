@@ -14,7 +14,7 @@ export type NewTabLinkProps = Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>
   href: string;
   /** Why this link leaves the app's tab: "outside site: …" or "file beside the app: …". */
   reason: string;
-  /** The visible words already say the link opens a new tab, so no screen-reader words are added. */
+  /** The link's own words (on screen or for a screen reader) already say it opens a new tab, so none are added. */
   said?: boolean;
 };
 
