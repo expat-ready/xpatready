@@ -95,3 +95,38 @@ The import is on main too; this diff did not cause it. It is a later row; for I2
 **Verdict: Changes.** Two Important findings (I1, I2), both with clear fixes; the code itself is sound.
 
 Verdict: Changes 2e5dbd70c768b13a0ecd93a66bddafce6b6fb0a6
+
+---
+
+# Round 2 (diff only)
+
+Reviewed: `git diff 2e5dbd70c7..6380bf4b39`, head `6380bf4b3937beb98ef0cacbf8679a01b0ad0a0f`. The diff has two commits:
+`a28dd54061`, a one-line change at `acceptance/C10.2.test.ts:94` (N1), and `6380bf4b39`, which only adds this review file.
+I read the builder's run logs in the session scratchpad; I started no copies.
+
+**0 Important, 0 Nit, 0 Pre-existing new.** The round-1 findings are answered as follows.
+
+* **I1: fixed.** The mutation run put `finished-story.ts:157` back to `q.options[0].key`. C10.2 then ends `14/15 passed`, with
+  `FAIL C10.2-12 … {"found":18,"wrong":[{"fact":"person.birth_country","value":"Afghanistan","want":"India"},…]}`
+  (`c102_mut.log`). With the fix it ends `15/15 passed` with `PASS C10.2-12` (`c102.log`, a run from before N1).
+  So the check bites on main's rule and finds 18 country facts.
+* **I2: resolved.**
+  * Passed on fresh isolated copies:
+    * `check_case_engine.ts`: 86/86.
+    * `check_runtime_r1d.ts`: 98/98 (`--tsconfig api/tsconfig.json`, see P1).
+    * `check_runtime_r1c.cjs`: 142/142, 0 FAIL.
+    * C10.2: 15/15.
+  * `check_qa_r1d_walk.cjs` fails at "setup: … IMM 5257 is ready to file". I diffed its PASS/FAIL lines against `walk_main.log`, a run of main's copy of the file on the same server: they are identical, so the failure is not from this diff.
+  * `check_qa_golden_2.cjs` crashes at `:98` (step 2) and `:163` (step 3), before STEP 4.
+    * This PR changes only two things in that file: the import at the top, which step 1 runs after, and the step-4 `sample` line. Neither can cause a step-2 or step-3 locator failure.
+    * Reason accepted. No main run was shown, so the builder's question to the tech lead about these two crashes stays open as a pre-existing item, outside this row.
+* **N1: fixed** in `a28dd54061`. The detail now reads `{ found, wrong }`, so an empty search and a wrong value are told apart.
+* **N2: kept, reason accepted.** `api/` cannot import `acceptance/` (`m3.ts` carries the test client), and the two comments point at each other.
+  Moving the rule to `engine/runtime/client-words.ts` would go beyond the touch list, so it is not asked here.
+* **P1:** unchanged; still a later row.
+
+The Questions from round 1 still stand: the six other first-entry pickers (PL-16c) and `Completes: R1.80`.
+
+**Verdict: Approve.** No Important finding is open.
+
+Verdict: Approve 6380bf4b3937beb98ef0cacbf8679a01b0ad0a0f
