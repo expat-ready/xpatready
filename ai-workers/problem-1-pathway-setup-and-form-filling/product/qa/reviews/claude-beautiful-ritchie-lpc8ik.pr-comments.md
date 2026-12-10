@@ -11,3 +11,14 @@ Reviewer: Approve <the PR's full head SHA>
 3. Question for the tech lead (the reviewer's, left-out work): other journeys or packs may click a control that IR-15 now routes through whenSure/askConfirm and never answer `[data-confirm-dialog]`, which would hang them the same way. Recommendation: an X-row to grep for them and fix them; fold the Nit (j_23.ts:132, a late dialog skipped silently) into it.
 
 Results on 5a3efe93: walk j_23 15/15 PASS, exit 0 (isolated j23 :4423); mutation (dialog answer removed) 6/7, exit 1, the CI's TimeoutError on [data-branding-save]; graph.mjs --check exit 0; count-any 413 at base 413. run-suites --changed selected all suites (a journey file) and was stopped after 21 min per /next §4; pr-suites on GitHub runs them.
+
+## Round 2 (diff-only, after Lead 96's ask on the PR, 11:3x IST): merge of origin/main for main's clauses fix 401e9ec009
+4. c6700bc42397464a22e4b558cbf8e3da0f0bfdea merges origin/main (24be7b54) into f228d6e8, with no other change. screen-reviewer's diff-only round: 0 Important, 0 Nit, 0 Pre-existing.
+   - It is a pure merge: `git diff-tree --cc` is empty, and `git merge-tree --write-tree f228d6e8 24be7b54` gives exactly its tree.
+   - j_23.ts is byte-identical to f228d6e8's. branding-page.tsx and confirm-dialog.tsx are unchanged.
+   - `git diff origin/main c6700bc4 --stat` lists only j_23.ts and this file. `clauses.py check`: 0 problems.
+   The commit after c6700bc4 is records only (this file). Check that `git diff c6700bc42397464a22e4b558cbf8e3da0f0bfdea..<PR head> --stat` shows only this file, then post:
+
+Reviewer: Approve <the PR's full head SHA>
+
+5. Then: label `review: approved` again (Desk 22).
