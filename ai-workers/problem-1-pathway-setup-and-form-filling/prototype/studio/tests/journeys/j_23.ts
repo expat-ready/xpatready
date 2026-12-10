@@ -124,6 +124,17 @@ const clientBrand = (p: Page) => p.evaluate((rgb) => {
   const painted = [...document.querySelectorAll("body *")].some((e) => { const s = getComputedStyle(e); return [s.backgroundColor, s.borderTopColor, s.borderBottomColor, s.color].includes(rgb); });
   return { logo: imgs.some((s) => s.includes("/branding/logo")), banner: imgs.some((s) => s.includes("/branding/banner")) || [...document.querySelectorAll("body *")].some((e) => getComputedStyle(e).backgroundImage.includes("/branding/banner")), favicon: icons.some((h) => h.includes("/branding/favicon")), colour: painted };
 }, RGB);
+/** "Discard changes" asks first since IR-15 (the app's own confirm dialog): the Owner answers its "Discard" button, and the
+ *  walk waits for the dialog to close, so the next field and Save are not behind it; either wait throws when it times out.
+ *  With no dialog (nothing to discard), only the click. */
+async function discardAll(p: Page): Promise<void> {
+  await p.locator("[data-branding-discard]").click().catch(() => undefined);
+  const dialog = p.locator("[data-confirm-dialog]");
+  if (await seen(dialog, 3_000)) {
+    await dialog.locator("[data-confirm-yes]", { hasText: "Discard" }).click({ timeout: 5_000 });   // loud: no answer, no walk
+    await dialog.waitFor({ state: "detached", timeout: 5_000 });
+  }
+}
 const bookingPage = async (p: Page) => { await p.goto(`${BASE}/book/sample-firm`); return seen(p.locator("[data-type-card]"), 30_000); };
 type Mail = { from: string; subject: string; html: string };
 /** A visitor books the walk's own type on the open booking page; the confirmation from the demo inbox. */
@@ -175,17 +186,17 @@ try {
     lowSaid = await seen(p.getByText(/Contrast 1\.\d+:1 on white; at least 4\.5:1 is needed\./), 5_000) && await p.locator("[data-colour-text]").getAttribute("aria-invalid") === "true";
     await p.locator("[data-branding-save]").click().catch(() => undefined); await wait(1500);
     await shot(p, "w3-colour-refused-1440");
-    await p.locator("[data-branding-discard]").click().catch(() => undefined);
+    await discardAll(p);
     await p.locator('[data-image-input="logo"]').setInputFiles(file("logo.png", "image/png", SVG)).catch(() => undefined);
     svgSaid = await seen(p.locator('[data-image-error="logo"]', { hasText: /PNG or JPEG/ }), 5_000);   // waits for its own words (no stale message read)
     await p.locator("[data-branding-save]").click().catch(() => undefined); await wait(1500);
     await shot(p, "w3-svg-refused-1440");
-    await p.locator("[data-branding-discard]").click().catch(() => undefined);
+    await discardAll(p);
     await p.locator('[data-image-input="logo"]').setInputFiles(file("big-logo.png", "image/png", TOO_BIG)).catch(() => undefined);
     bigSaid = await seen(p.locator('[data-image-error="logo"]', { hasText: /2 MB/ }), 5_000);
     await p.locator("[data-branding-save]").click().catch(() => undefined); await wait(1500);
     await shot(p, "w3-size-refused-1440");
-    await p.locator("[data-branding-discard]").click().catch(() => undefined);
+    await discardAll(p);
   }
   const unchanged3 = !!read3 && JSON.stringify(await read()) === before3 && await audits() === audits3;
   ok(`J-23 W3: a colour below WCAG AA (${LOW}) is refused on the colour field in plain words, with its ratio and 4.5:1; Save stores nothing`, lowSaid && unchanged3, { lowSaid, unchanged3 });

@@ -159,3 +159,8 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | Item | Rows a brief may name | Lead | Parts left |
 |---|---|---|---|
 | R1.35 | AG18-CASE, AG18-NOTES | Lead 95 | S3 batch 6 (10 Dec); AG18-CASE after AG7-IMPORTCASE and AG18-CLOSEDa; AG18-NOTES after AG18-CASE |
+
+## Compressed plan Should: S3 batch 5 (shaping session S3, 10 Dec; batches 1-4 are #6268, #6276 and their own PRs; rows in BACKLOG "Batch 5")
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.75, R1.74, R1.62, R1.63, R1.101, R1.54, R1.56, R1.20, R1.98 | AG13-DATEDTASK, AG15-VIS, AG15-WORK, AG15-BEHALF, AG15-EMAIL, AG15-FILINGS, AG16-NUMBERING, AG16-VIEW | Lead 95 | S3 batch 5 (10 Dec); AG15-EMAIL and AG16-NUMBERING wait on nothing; AG13-DATEDTASK after AG11-MINDER, AG15-VIS after CP9-2b, AG15-WORK after AG7-QUESTBACK, AG15-BEHALF after AG15-WORK, AG15-FILINGS after AG15-VIS, AG16-VIEW after PF-6vt and AG17-PLAN |
