@@ -132,3 +132,9 @@ R1.80 is the anchor cell the check reads (P-733 format); these rows are not R1.8
 |---|---|---|---|
 | R1.80 | AI-STRATEGY | Lead 94 | AI-STRATEGY: records/evidence report due Sat 12 Dec 12:00 (A615-A619, #6234) |
 | R1.80 | CS-98r, CS-98a, CS-98b, CS-98c, CS-98d, CS-98e, CS-98s1, CS-98s2, AG17-C, AG17-1, AG17-2a, AG17-2b, AG17-3, AG17-4, AG17-5, AG17-6, AG17-7, AG17-8, AG17-9, AG17-10, AG17-11, AG17-12, AG17-EVm, CP9-2, CP9-2b, CP9-3, CP9-4, CP9-5, CP9-6 | Lead 94 | the LMIA chain (plan §4: CS-98r first, serial, lands Wed 16 Dec) and CP-9 (P-954, P-992 (2)) |
+
+## Compressed plan Should: S3 (added by shaping session S3, 10 Dec; the Lead approves each batch PR; rows in BACKLOG "Compressed plan v2, Should rows shaped by S3")
+The item cell names the R1 items the rows extend (P-733 format); these rows are not parts left of those items, which stay as qa recorded them. They are Should rows of the compressed plan (P-991, P-992).
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.98, R1.20, R1.53, R1.54, R1.5, R1.92 | AG17-PLAN, AG17-LINK, AG17-QNR, AG17-PACK, AG17-RETAINER, AG17-OFFER, AG1-RECOVER, AG1-LICENCE | Lead 95 | S3 batch 1 (10 Dec): the six AG-17 extras first (they extend the LMIA chain), then AG1-RECOVER (after the Lead's DD-7a answer) and AG1-LICENCE (after IJ-2) |
