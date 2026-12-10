@@ -164,3 +164,11 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | Item | Rows a brief may name | Lead | Parts left |
 |---|---|---|---|
 | R1.75, R1.74, R1.62, R1.63, R1.101, R1.54, R1.56, R1.20, R1.98 | AG13-DATEDTASK, AG15-VIS, AG15-WORK, AG15-BEHALF, AG15-EMAIL, AG15-FILINGS, AG16-NUMBERING, AG16-VIEW | Lead 95 | S3 batch 5 (10 Dec); AG15-EMAIL and AG16-NUMBERING wait on nothing; AG13-DATEDTASK after AG11-MINDER, AG15-VIS after CP9-2b, AG15-WORK after AG7-QUESTBACK, AG15-BEHALF after AG15-WORK, AG15-FILINGS after AG15-VIS, AG16-VIEW after PF-6vt and AG17-PLAN |
+
+## Added by Lead 97, 10 Dec 13:1x IST (P-993, P-994 production look; R1.5 staging bugs; nightly 10 Dec fixes; S2 answers)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.5 | PF-4bp-stg, PF-4bp-su, PF-4bs-2s | Lead 97 | PF-4bp-stg (staff App client lacks USER_AUTH: WebAuthnNotEnabledException), then PF-4bp-su and PF-4bs-2s, then the founder's Touch ID step (QA-1059) |
+| R1.80 | PL-20, PL-21, PL-22, IR-13, PL-14 | Lead 97 | PL-20 same-tab links first; PL-21 patterns; PL-22 after PL-21 (P-993, P-994) |
+| R1.52, R1.97, R1.98, R1.100, R1.120 | NF-1, NF-2, NF-3 | Lead 97 | the nightly 48472556068 fixes |
+| R1.1 | DD-3, DD-5, PF-4pcog, D6-54 | Lead 97 | shaped by S2 (#6319, #6331); after the 110 |
