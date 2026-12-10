@@ -16,6 +16,7 @@ import { Button, Dialog, Notice } from "@/components/ui/controls";
 import { addedOn, browserRefusal, creationOptions, passkeysWork, PASSKEY_PAGE_WORDS, registrationJson } from "./passkey";
 import { ConfirmItsYou, staffChange, takeWaiting } from "./staff/step-up";
 import { PlatformFrame } from "./frame";
+import { twoStepWords } from "./account/two-step-words";
 import { staffApi, StaffApiError, useStaffToken } from "./session";
 
 const Account = z.object({
@@ -25,7 +26,6 @@ const Account = z.object({
 });
 /** A stored code in plain words (EXPERIENCE §5): CASE_OFFICER → "Case officer". */
 const words = (code: string) => (code.charAt(0) + code.slice(1).toLowerCase()).replace(/_/g, " ");
-const TWO_STEP: Record<string, string> = { TOTP: "On (authenticator app)" };
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="grid gap-1 border-b border-border py-3 sm:grid-cols-[12rem_1fr]"><dt className="text-sm text-text-muted">{label}</dt><dd className="text-sm [overflow-wrap:anywhere]">{children}</dd></div>;
@@ -132,7 +132,7 @@ function Profile() {
       <Row label="Email">{a.email}</Row>
       <Row label="Roles">{a.roles.length ? a.roles.map(words).join(", ") : "No role"}</Row>
       <Row label="Licence">{l ? [words(l.representativeType), l.licensingBody, l.licenceNumber].filter(Boolean).join(" · ") : "No licence recorded."}</Row>
-      <Row label="Two-step sign-in">{a.twoStep === null ? "Could not be read from the sign-in provider. Try again later." : a.twoStep.method ? TWO_STEP[a.twoStep.method] ?? `On (${words(a.twoStep.method)})` : "Not set up yet."}{a.twoStepRequired ? <span className="block text-text-muted">Two-step sign-in is required for everyone.</span> : null}</Row>
+      <Row label="Two-step sign-in"><span data-two-step-state>{twoStepWords(a.twoStep)}</span>{a.twoStepRequired ? <span className="block text-text-muted">Two-step sign-in is required for everyone.</span> : null}</Row>
       <Row label="Passkeys"><Passkeys staffId={a.staffId} /></Row>
     </dl>
   );

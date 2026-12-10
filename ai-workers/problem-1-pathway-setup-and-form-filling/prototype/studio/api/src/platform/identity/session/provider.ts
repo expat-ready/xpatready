@@ -277,7 +277,12 @@ export class CognitoIdentityAdmin implements IdentityAdminPort {
   }
   private async factors(sub: string, signal: AbortSignal, quiet: string[] = []): Promise<TwoStep> {
     const f = await this.call("AdminGetUserAuthFactors", signal, (c, o) => c.send(new AdminGetUserAuthFactorsCommand({ UserPoolId: this.poolId, Username: sub }), o), quiet);
-    const totp = !!f.UserMFASettingList?.includes("SOFTWARE_TOKEN_MFA");
+    // PF-4bs-2s (R1.5; Desk 22's staging walk, 10 Dec): a person who set up the authenticator app at their first sign-in
+    // (MFA_SETUP: AssociateSoftwareToken, then VerifySoftwareToken, which "Marks the user's software token MFA status as
+    // 'verified'") has it among ConfiguredUserAuthFactors (`SOFTWARE_TOKEN`, "can only be used as an MFA factor"), while
+    // UserMFASettingList lists only "The MFA options that are activated for the user", which the sign-in never sets; the
+    // pool still asks them for the code (SDK 3.1161.0 models_0.d.ts and VerifySoftwareTokenCommand.d.ts, read 10 Dec 2026).
+    const totp = !!f.UserMFASettingList?.includes("SOFTWARE_TOKEN_MFA") || !!f.ConfiguredUserAuthFactors?.includes("SOFTWARE_TOKEN");
     return { method: totp && f.ConfiguredUserAuthFactors?.includes("WEB_AUTHN") ? "PASSKEY" : totp ? "TOTP" : null };
   }
   async resetTwoStep(u: ProviderUser) {
