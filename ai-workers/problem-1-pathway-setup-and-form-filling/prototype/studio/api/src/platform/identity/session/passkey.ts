@@ -52,6 +52,10 @@ export interface PasskeyPort {
   remove(owner: PasskeyOwner, id: string): Promise<PasskeyRemoved>;
   /** Passkey MFA on or off for the person (idempotent): the door's BR-4 sets it on while a passkey exists, off when none. */
   mfa(owner: PasskeyOwner, on: boolean): Promise<void>;
+  /** QA-1060 (R1.5 BR-5): the request options a real start on this provider answers with, the challenge empty and no
+   *  credentials, in the provider's field order, so the door's decoy has the real shape (rpId and timeout included) from
+   *  the first call on a server task, before any real start has run. Asks no one. */
+  decoyOptions(): PasskeyJson;
 }
 
 /** A WebAuthn ceremony's life (Sample: WebAuthn's own recommended timeout range is minutes; the door's attempt is 15). */
@@ -110,6 +114,7 @@ export class LocalPasskeys implements PasskeyPort {
   async start(_email: string, person: Person | null): Promise<PasskeyStart> {
     this.sweep();
     const mine = person ? this.keys.get(person.staffId) ?? [] : [];
+    // QA-1060: decoyOptions below is this answer's shape; change both together.
     // As Cognito: passkey sign-in counts as both steps only while the person's passkey MFA is on (BR-4, the door sets it).
     if (!person || !mine.length || !this.mfaOn.has(person.staffId)) return { ok: false };
     const challenge = randomBytes(32).toString("base64url"), session = randomBytes(24).toString("base64url");
@@ -119,6 +124,8 @@ export class LocalPasskeys implements PasskeyPort {
       allowCredentials: mine.map((k) => ({ type: "public-key", id: k.id })),
     } };
   }
+
+  decoyOptions(): PasskeyJson { return { challenge: "", rpId: this.rpId, timeout: CEREMONY_MS, userVerification: "required", allowCredentials: [] }; }
 
   async finish(a: { session: string; username: string }, credential: unknown): Promise<PasskeyFinish> {
     this.sweep();

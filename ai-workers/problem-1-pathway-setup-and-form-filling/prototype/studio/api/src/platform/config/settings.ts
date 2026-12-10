@@ -152,6 +152,9 @@ export type PlatformConfig = Readonly<{
   sampleSeed: boolean;
   /** PF-8b F2b: the domain firm addresses live under (PLATFORM_ADDRESS_SUFFIX, unset: expatready.com). */
   addressSuffix: string;
+  /** QA-1060: whether PLATFORM_ADDRESS_SUFFIX was set (a domain stack sets it to its domain, the passkey relying party);
+   *  optional so a hand-made config in a test needs no change (absent: not set). */
+  addressSuffixGiven?: boolean;
   /** R1.21 follow-up: our own GST/HST registration number (PLATFORM_GST_HST_NUMBER); null: the invoice shows a Sample. */
   billing: Readonly<{ gstHstNumber: string | null }>;
   /** PF-8cf part 2: what stands in front of the load balancer (PLATFORM_EDGE, unset: none). */
@@ -285,6 +288,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
     systemIdentity: Object.freeze({ via: (plain("PLATFORM_SYSTEM_IDENTITY") ?? "none") as "local" | "cognito" | "none", userPoolId: plain("PLATFORM_SYSTEM_COGNITO_USER_POOL_ID"), clientId: plain("PLATFORM_SYSTEM_COGNITO_CLIENT_ID"), localSecret: secret("PLATFORM_SYSTEM_LOCAL_SECRET") }),
     sampleSeed: plain("PLATFORM_SAMPLE_SEED") === "on",
     addressSuffix: plain("PLATFORM_ADDRESS_SUFFIX") ?? DEFAULT_ADDRESS_SUFFIX,
+    addressSuffixGiven: plain("PLATFORM_ADDRESS_SUFFIX") !== null,
     billing: Object.freeze({ gstHstNumber: plain("PLATFORM_GST_HST_NUMBER") }),
     files: Object.freeze({ linkKey: secret("PLATFORM_FILES_LINK_KEY") }),
     edge: (plain("PLATFORM_EDGE") ?? "none") as PlatformEdge,
