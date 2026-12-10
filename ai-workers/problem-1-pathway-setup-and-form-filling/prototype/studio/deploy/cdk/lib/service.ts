@@ -227,8 +227,8 @@ export class AppService extends Construct {
     // half only: AWS also needs each person's passkey MFA switch on (`WebAuthnMfaSettings.Enabled`, SetUserMFAPreference),
     // and "the user must also have at least one other MFA method ... activated to prevent account lockout", so staff
     // still enrol the authenticator app first. Needs the Essentials tier (the API's default, made explicit) and, once the
-    // passkey row builds the app side, the client's ALLOW_USER_AUTH (PF-4bs: off until then, so the client allows only
-    // our API's admin password flow and refresh; see addClient below). The relying party is the stack's
+    // passkey row builds the app side, the client's ALLOW_USER_AUTH (R1.5 PF-4bp-stg: on where the pool takes passkeys,
+    // beside our API's admin password flow and refresh; see addClient below). The relying party is the stack's
     // domain, so a passkey works at every `<firm>.<domain>`. No-domain staging has no domain to name: passkeys stay off
     // there (password plus app only).
     const passkeys = (staff: boolean) => staff && !noDomain;
@@ -250,15 +250,26 @@ export class AppService extends Construct {
       if (passkeys(staff)) (p.node.defaultChild as cognito.CfnUserPool).webAuthnFactorConfiguration = "MULTI_FACTOR_WITH_USER_VERIFICATION"; // no L2 property in aws-cdk-lib 2.275.0
       // PF-4bs (Lead 23, 24 Nov): a staff member signs in only on our page, through our API's admin password flow (AWS:
       // "Server-side username-password authentication"), so the one-session rule, the limits and the audit at our door
-      // cannot be gone around with the public client id; SRP and USER_AUTH stay off until passkeys are built (the pool's
-      // passkey settings stay for that row). The clients' pool is PF-4p's: unchanged. No hosted UI: no OAuth flows.
+      // cannot be gone around with the public client id. R1.5 PF-4bp-stg (below) changes that where passkeys are: the
+      // separate SRP and plain password flows stay off, but USER_AUTH itself offers a password (and SRP) first factor, so
+      // there the public id can sign in at Cognito around our door. The clients' pool is PF-4p's: unchanged. No hosted UI.
       p.addClient("App", { generateSecret: false, preventUserExistenceErrors: true, disableOAuth: true,
-        ...(staff ? { authFlows: { adminUserPassword: true }, authSessionValidity: Duration.minutes(CHALLENGE_MINUTES) } : { authFlows: { userSrp: true } }),
+        // R1.5 PF-4bp-stg (staging 10 Dec, StartWebAuthnRegistration → WebAuthnNotEnabledException on this client's access
+        // token, correlationId 5574b746): Cognito's passkey calls are refused on a token from a client without choice-based
+        // sign-in (Lead 97's reading; AWS's pages not read, the staging walk is the proof), so where the pool takes passkeys
+        // (a domain, staging and production) this client also allows USER_AUTH. What still holds: a password needs the app
+        // code too (MFA required) and a passkey counts only with user verification; the 15-minute challenge; on the token's
+        // first call our API's active-person, firm-lock and one-session checks and the sign-in audit line
+        // (identity/service.ts authenticate). What a sign-in made at Cognito directly skips: our door's limits, its refusal
+        // audit lines and its same-answer refusals (Cognito's own lockout applies). Reverses PF-4bs's "goes around nothing"
+        // and P-934's secret-only passkey door: the tech lead's acceptance is asked on the PR. No domain: unchanged.
+        ...(staff ? { authFlows: { adminUserPassword: true, ...(passkeys(staff) ? { user: true } : {}) }, authSessionValidity: Duration.minutes(CHALLENGE_MINUTES) } : { authFlows: { userSrp: true } }),
         ...(name === "staff" ? { refreshTokenValidity: Duration.days(STAFF_REFRESH_DAYS) } : {}) });   // PF-4br part 2: the firm staff pool only
       // PF-4bp part 2 (concept screens/PF-4bp r2.1 §5, question 1; P-934, Lead 39 on #5293): passkey sign-in is Cognito's
-      // choice-based flow (USER_AUTH, PREFERRED_CHALLENGE WEB_AUTHN). On the public App client it would let anyone sign in at
-      // Cognito around our door (limits, one session, audit), so it lives on a second client, `Passkey`, with a client
-      // secret: only our server, holding the secret, can compute SECRET_HASH ("Add a SECRET_HASH parameter if your app client
+      // choice-based flow (USER_AUTH, PREFERRED_CHALLENGE WEB_AUTHN). Our server's passkey door uses a second client,
+      // `Passkey`, with a client secret (since R1.5 PF-4bp-stg the App client also allows USER_AUTH, so the secret no longer
+      // keeps a direct Cognito sign-in out; it still binds this door's tokens to our server): only our server, holding the
+      // secret, can compute SECRET_HASH ("Add a SECRET_HASH parameter if your app client
       // has a client secret", SDK 3.1161.0 AdminInitiateAuthRequest.AuthParameters). Flows exactly USER_AUTH and refresh, no
       // existence errors, the same 15-minute challenge, no OAuth. Only where the pool takes passkeys (a domain). Its secret
       // is xr/<stage>/PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET, supplied at deploy (deploy/RUNBOOK-secrets.md); until then the
