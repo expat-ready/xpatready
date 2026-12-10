@@ -37,7 +37,7 @@ const signInFrom = (clock: PlatformClock, admin: IdentityAdminPort) => { const c
 // stack also gives as PLATFORM_ADDRESS_SUFFIX (deploy/cdk/lib/service.ts), so the decoy's rpId is that; unset (a
 // run outside a domain stack), none, never the firm-address default (review r1 N1). Exported for its test (review r1 I1).
 export const passkeysFrom = (clock: PlatformClock) => { const c = identityConfig(); if (c.identity === "local") return new LocalPasskeys(new URL(process.env.STUDIO_PUBLIC_URL || `http://localhost:${process.env.STUDIO_PORT ?? 4400}`).origin, () => clock.now());
-  const p = platformConfig().cognito, key = p.passkeyClientSecret ?? null; return new CognitoPasskeys({ userPoolId: p.userPoolId, passkeyClientId: p.passkeyClientId ?? null, passkeyClientSecret: key, relyingPartyId: process.env.PLATFORM_ADDRESS_SUFFIX ? platformConfig().addressSuffix : null }); };
+  const p = platformConfig().cognito, key = p.passkeyClientSecret ?? null; return new CognitoPasskeys({ userPoolId: p.userPoolId, passkeyClientId: p.passkeyClientId ?? null, passkeyClientSecret: key, relyingPartyId: platformConfig().addressSuffixGiven ? platformConfig().addressSuffix : null }); };
 const boxFrom = () => { const c = platformConfig(); return c.secretBox ? aesGcmSecretBox(c.secretBox) : c.environment === "local" ? aesGcmSecretBox({ current: 1, keys: new Map([[1, new Secret("sign-in attempt key (this run)", randomBytes(32).toString("base64"))]]) }) : null; };
 /** PF-4bp part 3, break r3 M1: the passkey decoys' key, the same on every task behind the load balancer and across deploys:
  *  derived (HKDF, its own label) from the key ring's oldest held version, which changes only when the engineer retires it;

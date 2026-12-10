@@ -13,6 +13,8 @@ What could break: nothing after a real start (the shape learned from it is still
 * `api/src/platform/identity/session/passkey-door.ts`: the decoy's base is `this.shape ?? this.port.decoyOptions()` (was a hand-made shape with no `rpId` on Cognito and CEREMONY_MS).
 * `api/src/features/platform-staff-read.ts`: Cognito's `relyingPartyId` is the loaded `PLATFORM_ADDRESS_SUFFIX` when it is set, else none (never the firm-address default `expatready.com`, review r1 N1); `passkeysFrom` exported for its test (review r1 I1). The stack sets the pool's passkey relying party to its domain (`deploy/cdk/lib/service.ts` `passkeyRelyingPartyId: domain`) and gives the service the same value as `PLATFORM_ADDRESS_SUFFIX` (only in domain mode, the only mode with passkeys).
 * `tests/check_qa1060_passkey_decoy_shape.ts` (new, no database, no network): the door alone on both adapters.
+* `api/src/platform/config/settings.ts`: `addressSuffixGiven` (optional), set by the loader, so the wiring never reads `PLATFORM_ADDRESS_SUFFIX` itself (every setting is read once, in the loader: `check_pf24w_environment.ts`, which caught it in CI on e3fed3dc97).
+* `tests/check_pf4bp_passkey_page_browser.ts`: its stand-in passkey port gets `decoyOptions` (its own start's shape); CI on e3fed3dc97 failed with `this.port.decoyOptions is not a function`.
 
 ## Done when; stop after 3 tries on any step
 * "on a fresh server with no real start, an unknown email's options have the same keys and the same `rpId` and `timeout` as a known staff member's against the Cognito fake (test fails on today's main, passes after)": `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_qa1060_passkey_decoy_shape.ts` gives **11 passed, 0 failed, exit 0**. On main's code (source change stashed, test kept) it fails: decoy keys `challenge,timeout,userVerification,allowCredentials`, timeout 300000, against real `challenge,rpId,timeout,userVerification,allowCredentials`, rpId `staging.lab.expatready.com`, 180000; then `decoyOptions is not a function`, exit 1.
@@ -29,6 +31,8 @@ Docs read: none (no new library API).
 
 ## Review
 Round 1 (screen-reviewer, 28224283a1): **Changes**, 1 Important, 1 Nit; journey score 8.5/10 (no UI: journeys at the door in process). I1: the wiring line that fixes staging (`relyingPartyId` in `platform-staff-read.ts`) had no test; fixed in the round 2 commit (`passkeysFrom` exported, a server-wiring case that fails when the field is removed). N1: the suffix's `expatready.com` default made "no relying party" unreachable; fixed (only a set `PLATFORM_ADDRESS_SUFFIX` names the rpId). Files: `product/screens/QA-1060/review.md`, `journey-test-reviewer-2026-12-09.md`.
+Round 2 (diff only, 28224283a1..a208de5d56, then the records-only e3fed3dc97): **Approve e3fed3dc97**, 0 findings. Lead read the diff: e3fed3dc97.
+CI on e3fed3dc97 (ready): 2 parts red, both this PR's: `check_pf4bp_passkey_page_browser.ts` (stub port lacked `decoyOptions`) and `check_pf24w_environment.ts` (the wiring read PLATFORM_ADDRESS_SUFFIX outside the loader). Fixed in the round 3 commit; locally pf24w 28/0, page browser 42/42 (twice alone; one run with 5 suites side by side failed only its "focus is back on Add a passkey" check, a timing read on a page this PR does not touch), qa1060 11/0, port 51/0, manage 42/0. This push needs a new Approve and Lead read line.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

@@ -197,7 +197,7 @@ try {
   // Break r2 M1 (3): an attempt older than the ceremony (CEREMONY_MS) answers ATTEMPT_EXPIRED no sooner than 250 ms, real or
   // decoy, before the provider is asked; so an old decoy answers as an old real start does.
   let now = t0; const finished: string[] = [];
-  const port = { ready: true, start: async () => ({ ok: true, session: "s", username: "u", options: { challenge: "c", allowCredentials: [] } }), finish: async () => { finished.push("finish"); return { ok: false, why: "refused" }; } };
+  const port = { ready: true, start: async () => ({ ok: true, session: "s", username: "u", options: { challenge: "c", allowCredentials: [] } }), decoyOptions: () => ({ challenge: "", allowCredentials: [] }), finish: async () => { finished.push("finish"); return { ok: false, why: "refused" }; } };
   const known4 = { person: async () => ({ staffId: apiId }) }, unknown4 = { person: async () => null };
   const plain = { seal: (_o: string, t: string) => t, open: (_o: string, t: string) => t };
   const ageOut = async (signIn: object) => {
