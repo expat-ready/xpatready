@@ -91,7 +91,7 @@ await main("C10.2", "Finished demo story: Visitor visa family case at applicatio
     .flatMap((x) => x.questions).filter((q) => q.fact in COUNTRY_LIST_OF)
     .flatMap((q) => [q.answer, ...q.rows.map((r) => r.answer)].filter((a) => !!a).map((a) => ({ fact: q.fact, value: a!.value, want: picked({ fact: q.fact, options: countryOptions(q.fact), value_type: "country" }) })));
   ok("C10.2-12 pass (PL-16b): every country fact of the family case reads the Sample family's country, not Afghanistan",
-    countryFacts.length > 0 && countryFacts.every((x) => x.value === x.want && x.value !== "Afghanistan" && x.value !== "AFG"), countryFacts.filter((x) => x.value !== x.want).slice(0, 6));
+    countryFacts.length > 0 && countryFacts.every((x) => x.value === x.want && x.value !== "Afghanistan" && x.value !== "AFG"), { found: countryFacts.length, wrong: countryFacts.filter((x) => x.value !== x.want).slice(0, 6) });
   const pinned = (id?: string) => sql(`select max(r.version) from pack_work_pin w join config_release r on r.id=w.config_release_id where w.case_id='${id}'`);
   const thin = vvCases.find((x) => x.id !== fam?.id);
   ok("C10.2-8 pass (rows 14, 16): the family case is on release 2; the thin case stays on release 1 while release 2 is out", pinned(fam?.id) === "2" && pinned(thin?.id) === "1" && sql(`select max(version) from config_release r join combination c on c.id=r.combination_id where c.combination_key='vv.single'`) === "2");
