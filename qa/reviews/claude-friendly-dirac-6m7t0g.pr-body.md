@@ -47,11 +47,11 @@ Mutation: web/src/runtime/fees.tsx a planted `<a href="/x" target="_blank">` wit
 Mutation: the guard's own planted lines (unmarked target="_blank", unmarked window.open(, a target from a "_blank" string, a reason on another line, an empty reason) -> each caught (5 fail checks inside the guard, all PASS = caught)
 
 ## Checks and results
-* `tsx tests/check_pl20_new_tab_guard.ts`: 10/10, exit 0.
+* `tsx tests/check_pl20_new_tab_guard.ts`: 10/10, exit 0. A test file changed for the new words: `tests/check_c612_fees_browser.ts` (BR-7 expects the hint), `tests/check_forms_c36_requirement_type_browser.cjs` (the link's name without "(new tab)").
 * `tests/check_pl20_same_tab_browser.ts` on an isolated copy (`isolated.sh screens_pl20 4561 start PLATFORM_IDENTITY=local`): 48/48, exit 0 (first try).
 * `tsc -p web/tsconfig.json --noEmit`: exit 0. `eslint` on the changed files: exit 0.
 * `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = 413, exit 0.
-* `run-suites.sh --changed origin/main..HEAD` selects 328 suites (a shared component changed), so by the skill's rule I ran the suites that read the touched links by their usage lines (`run-suites.sh --only`): RESULTS_PENDING
+* `run-suites.sh --changed origin/main..HEAD` selects 328 suites (a shared component changed), so by the skill's rule I ran the suites that read the touched links by their usage lines (`run-suites.sh --only`): 13 suites, each on its own isolated copy, at 0bafaa46: check_pl20_new_tab_guard 10/10, check_pl20_same_tab_browser 48/48, check_as2cs_share_browser 50/50, check_c612_fees_browser 58/58, check_fo6cs_signing_page_browser 86/86, check_fo6ds_r154_browser 43/43, check_ir13_legal_browser 43/43, check_pf5s1_signup_browser 54/54, check_pf5s2_billing_browser 55/55, check_pf5t_terms_browser 35/35, check_qa182_no_box_words 8/8, check_forms_c1115_download_link 16/16, check_forms_c36_requirement_type_browser 13/13; all exit 0. On the first run C6.12 failed one check (its BR-7 compared a source link's words with the page name alone; the link now also says "(opens in a new tab)" to a screen reader, as G201 asks): the check now expects those words (0bafaa46), and passes. C11.15's check reads "(canada.ca, opens in a new tab)": the finder link keeps those exact words.
 * Walk like a person at 1440 px: the journey walks Configuration › Documents › Add a document (new type waits) › Open To review › Proposals, and Settings › Terms › a version › Back.
 
 ## Brand and UX rules applied (P-994)
