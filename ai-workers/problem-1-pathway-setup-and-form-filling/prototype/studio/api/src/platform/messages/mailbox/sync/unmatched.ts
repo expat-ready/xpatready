@@ -28,7 +28,7 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import type { AuditPort } from "../../../../../../ports/audit.ts";
-import { mailAddress, MailRecord, type MailMatchRegistry, type MailRecordLabel } from "../../../../../../ports/mail-match.ts";
+import { mailAddress, MailRecord, MailRecordKind, type MailMatchRegistry, type MailRecordLabel } from "../../../../../../ports/mail-match.ts";
 import { MailboxAddress } from "../../../../../../ports/mailbox.ts";
 import { firmAddresses, isFirmAddress } from "./sync.ts";
 import { maskMailbox } from "../connections.ts";
@@ -42,7 +42,14 @@ export const RESOLVE_UNMATCHED_KEY = "agent/communication:resolve-unmatched";
 export const REFILED = "mail.refiled";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const LinkBody = z.strictObject({ record: MailRecord, learnAddress: z.boolean().default(false) });
-export const MoveBody = z.strictObject({ record: MailRecord });
+// R1.52-F3b (#6107 breaker N1, LR-133): `from` is the record the screen saw the email on; when the email is no longer
+// filed there (someone moved or un-filed it since the page was opened) the route answers 409 CHANGED and writes nothing.
+// Without `from`, today's behaviour: from wherever it is now.
+export const MoveBody = z.strictObject({ record: MailRecord, from: MailRecord.optional() });
+// Un-file takes no body: its `from` is the query's fromKind and fromId (both or neither), so the route has no all-optional
+// body whose empty form would reach the email lookup before the input is judged (PF-28's "missing" probe).
+export const UnfileQuery = z.strictObject({ fromKind: MailRecordKind.optional(), fromId: MailRecord.shape.id.optional() })
+  .superRefine((q, c) => { if (!q.fromKind !== !q.fromId) c.addIssue({ code: "custom", path: [q.fromKind ? "fromId" : "fromKind"], message: "Give both fromKind and fromId, or neither." }); });
 /** The rule field of a move or un-file line for an email a person filed (SA-11-39 edge case "by hand"). */
 export const BY_HAND = "by-hand";
 /** PF-19ms: entries per page (Sample). */
@@ -149,6 +156,11 @@ export class UnmatchedInbox {
     return { ...e, filedKind: e.filedKind, filedId: e.filedId };
   }
 
+  /** Whether the email is filed to `from` (R1.52-F3b: the record the caller saw it on). */
+  private filedAt(e: { filedKind: string; filedId: string }, from: MailRecord): boolean {
+    return e.filedKind === from.kind && e.filedId.toLowerCase() === from.id.toLowerCase();
+  }
+
   /** Whether this person may open the record now, by the read rule of the module that owns its kind (fail closed). */
   private async mayOpen(ctx: StaffContext, record: MailRecord): Promise<boolean> {
     const seen = await this.d.match.visible({ firmId: ctx.firmId, staffId: ctx.staffId, keys: ctx.keys }, [record]);
@@ -158,9 +170,10 @@ export class UnmatchedInbox {
   /** Moves a filed email to another record of the firm (SA-11-39 rule 1, action move). */
   async move(ctx: StaffContext, id: string, body: unknown): Promise<{ moved: true }> {
     if (typeof id !== "string" || !UUID.test(id)) return noEmail();   // PF-28: a malformed id is the one 404, before the body
-    const { record } = parseInput(MoveBody, body ?? {});
+    const { record, from } = parseInput(MoveBody, body ?? {});
     return withFirm(ctx.firmId, async () => {
       const e = await this.filedEmail(ctx, id);
+      if (from && !this.filedAt(e, from)) changed();
       if (e.filedKind === record.kind && e.filedId === record.id) problem(409, "Already there", "This email is already filed to that record.", { code: "SAME_RECORD" });
       const owner = this.d.match.ownerOf(record.kind);
       if (!owner || !(await owner.exists(ctx.firmId, record)) || !(await this.mayOpen(ctx, record))) problem(404, "Not found", "No such record in your firm.", { code: "RECORD_NOT_FOUND" });
@@ -178,9 +191,13 @@ export class UnmatchedInbox {
   }
 
   /** Un-files a filed email: it leaves its record and returns to Unmatched (SA-11-39 rules 1 and 3, action unfile). */
-  async unfile(ctx: StaffContext, id: string): Promise<{ unfiled: true; unmatchedId: string }> {
+  async unfile(ctx: StaffContext, id: string, query?: unknown): Promise<{ unfiled: true; unmatchedId: string }> {
+    if (typeof id !== "string" || !UUID.test(id)) return noEmail();   // PF-28: a malformed id is the one 404, before the query
+    const q = parseInput(UnfileQuery, query ?? {});
+    const from = q.fromKind && q.fromId ? { kind: q.fromKind, id: q.fromId } : undefined;
     return withFirm(ctx.firmId, async () => {
       const e = await this.filedEmail(ctx, id);
+      if (from && !this.filedAt(e, from)) changed();
       const actor = `staff:${ctx.staffId}`, suggestions = z.array(MailRecord).catch([]).parse(e.unmatched?.suggestions ?? []);
       const unmatchedId = await this.d.db.$transaction(async (tx) => {
         const n = await tx.msgEmail.updateMany({ where: firmScope(ctx.firmId, { id: e.id, filedKind: e.filedKind, filedId: e.filedId }), data: { filedKind: null, filedId: null, filedBy: null, filedRule: null, filedAt: null } });
