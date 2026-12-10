@@ -2,7 +2,7 @@
 
 current_lead: local_6ae88a5b-56c9-4b3e-b839-a6495a5a155c Lead 98 · 10 Dec 15:55 IST (takes over from Lead 97 local_76d91413 at its "take over now" 15:55 IST, P-446/P-286/P-565: Lead 97 at ~92% context; hand-over note lead97-handover.md with its 15:55 addendum in folder local_ccd638f4)
 
-updated: 2026-12-10 11:19 IST (Lead 96 hand-over)
+updated: 2026-12-10 16:19 IST (Lead 98 take-over from Lead 97)
 
 
 ## Earlier hand-overs
