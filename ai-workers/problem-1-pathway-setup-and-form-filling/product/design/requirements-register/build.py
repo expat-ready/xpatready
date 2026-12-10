@@ -16,8 +16,8 @@ sys.path.insert(0, str(HERE))
 import verdicts as V  # noqa: E402
 from evidence import EV  # noqa: E402
 
-MAIN_SHA = "bdeedb446c"   # main's head; the checks ran on 4ab32055b0, which differs from it only by one DECISIONS.md row (P-998)
-RUN_SHA = "4ab32055b0"
+MAIN_SHA = "bdeedb446c"   # main's head; every check ran on its code (the runner stamped the PR head, which adds records only)
+RUN_SHA = "bdeedb446c"
 MODULES = OrderedDict([("SA-1B", V.SA1B), ("AG-7", V.AG7), ("AG-9", V.AG9), ("CP-1", V.CP1)])
 NAMES = {"SA-1B": "Pathway set-up (content team)", "AG-7": "Case core", "AG-9": "Documents", "CP-1": "Client portal"}
 DOCS = {"SA-1B": "SA-01B v2.8 (19 Nov)", "AG-7": "AG-07 v3.16", "AG-9": "AG-09 v2.1 (18 Nov)", "CP-1": "CP-01 v0.16 (18 Nov) §4"}
@@ -68,6 +68,50 @@ def evidence(caps, st, rn):
     return " | ".join(parts)
 
 
+def team_text():
+    """id -> the team's text, read from the newest requirements copy (only to check our words differ; never written)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("trace", P / "tools" / "trace-requirements.py")
+    t = importlib.util.module_from_spec(spec); spec.loader.exec_module(t)
+    d = t.newest_requirements()
+    reqs, _ = t.load_snapshot(d)
+    out = {k: q.text for k, q in reqs.items()}
+    cur = None
+    for f in d.rglob("CP-01-*.md"):
+        for line in f.read_text().splitlines():
+            m = re.match(r"^- \*\*(CP-1-\d+)\*\*(.*)", line)
+            if m:
+                cur = m.group(1); out[cur] = m.group(2)
+            elif cur and line.startswith("  "):
+                out[cur] += " " + line
+            else:
+                cur = None
+    return out
+
+
+def wording_check(rows):
+    """Founder, 11 Dec (the repository is public): no team wording. A reason whose word triplets share 30% or more with
+    its line's team text, or that shares a run of 5 words with it, fails; so does a gap title sharing 5 words with any
+    of its lines."""
+    team = team_text()
+    words = lambda s: re.findall(r"[a-z0-9]+", s.lower())
+    grams = lambda w, n: {tuple(w[i:i + n]) for i in range(len(w) - n + 1)}
+    bad = []
+    for r in rows:
+        tw = words(team.get(r["id"], ""))
+        if not tw:
+            continue
+        for field in ("reason",) + (("our capability or row",) if r["verdict"] == "Gap" else ()):
+            rw = words(r[field].split(" (row:")[0])
+            if len(rw) < 4:
+                continue
+            g3 = grams(rw, 3)
+            share = len(g3 & grams(tw, 3)) / max(1, len(g3))
+            if (field == "reason" and share >= 0.3) or grams(rw, 5) & grams(tw, 5):
+                bad.append(f"{r['id']} {field}: too close to the team's text ({share:.0%} of triplets shared)")
+    return bad
+
+
 def main():
     titles, order = {}, {}
     for r in csv.DictReader((P / "design/requirements-triage-2026-12-08/triage.csv").open()):
@@ -109,6 +153,7 @@ def main():
                          "size": size, "reason": reason, "main sha": MAIN_SHA})
         extra = set(seen) - set(order[mod])
         bad += [f"{x} is not in the id list" for x in sorted(extra)]
+    bad += wording_check(rows)
     if bad:
         print("\n".join(bad))
         sys.exit(1)
@@ -143,7 +188,7 @@ def main():
         if r["verdict"] == "Gap":
             lines_of[r["our capability or row"].split(":")[0]].append(r["id"])
     rank = {"L": 0, "M": 1, "S": 2}
-    gtab = ["| Proposed row | What a firm gets | Size | Journey or rule | Lines | Row today |", "|---|---|---|---|---|---|"]
+    gtab = ["| Proposed row | What a firm gets | Size | Journey or rule | Lines | Row today |", "|---|---|---|---|---|"]
     for k in sorted(lines_of, key=lambda k: (rank[V.GAPS[k][2]], V.GAPS[k][1])):
         if lines_of[k]:
             t, rule, size, named = V.GAPS[k]
@@ -172,16 +217,16 @@ def main():
                 continue
             out += [f"## {k} ({len(sel)})", ""]
             if k == "Gap":
-                out += ["| Id | Proposed row | Size | Journey or rule | On main today |", "|---|---|---|---|---|---|"]
+                out += ["| Id | Proposed row | Size | Journey or rule | On main today |", "|---|---|---|---|---|"]
                 for r in sel:
                     key = r["our capability or row"].split(":")[0]
                     out.append(f"| {r['id']} | {key} | {r['size']} | {r['golden journey or rule']} | {r['reason']} |")
             elif k.startswith("Cut"):
-                out += ["| Id | Ruling | Reason |", "|---|---|---|---|"]
+                out += ["| Id | Ruling | Reason |", "|---|---|---|"]
                 for r in sel:
                     out.append(f"| {r['id']} | {r['golden journey or rule']} | {r['reason']} |")
             else:
-                out += ["| Id | Capability | Journey | Why the outcome is met |", "|---|---|---|---|---|"]
+                out += ["| Id | Capability | Journey | Why the outcome is met |", "|---|---|---|---|"]
                 for r in sel:
                     out.append(f"| {r['id']} | {r['our capability or row']} | {r['golden journey or rule']} | {r['reason']} |")
             out.append("")
