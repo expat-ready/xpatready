@@ -72,3 +72,33 @@ Journey test: not applicable. No screen was built and no app file changed, so th
 Verdict: Changes
 
 Reviewer: Changes 946c1aac2fdac30c057dd5f69e068296805e44a2
+
+---
+
+# Round 2: diff only (REVIEW.md §6), `946c1aac2fdac30c057dd5f69e068296805e44a2..f289ac7cb00dcc976d65ca25f63d5a4f2c9c6462`
+
+Branch `claude/evidence-pl21-fixes-17969174326852`. #6360 merged at the round 1 head before its verdict, so these fixes arrive as a follow-up records PR. Read in this round:
+* the page diff (`production-look-patterns-2026-12.md`, +11/-11)
+* #6360's body diff
+* the new body `claude-evidence-pl21-fixes-17969174326852.pr-body.md`
+
+`review.md` in the diff is this reviewer's round 1 record, unchanged. Nothing outside the diff was raised.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+| Round 1 finding | Status | Where in the diff |
+|---|---|---|
+| 1 Important: values with no source that states them | **Fixed** | Gap row :94 is now "640 max (our choice on the 4 px grid, near today's 576)", with B6 rule 8 removed from its sources. The button-height row :100 cites `@carbon/layout@11.64.0` `_size.scss` "$size-sm: 2rem;" for 32 (checked in round 1: `_size.scss:13`) and labels 36 as our choice, inside B4's "36–44 px rows" (EXPERIENCE.md:14). Token rows :145-146 and :149 are labelled "our choice … (no source states …)". |
+| 2 Important: N3 against P-993 (1) / PL-20 not named | **Fixed** | :40 no longer says "nothing here changes PL-20". N3 (:46) separates what the sources say from P-993 (1) and points to K8. The new K8 row in §5 quotes T4 (already verified) and leaves P-993 (1) in force: "Not overridden". Question 4 states both options with the recommendation first. Both body files repeat it. |
+| 3 Nit: B5 wrong file | **Fixed** | :13 now quotes STANDARDS "axe-core on every screen state" (STANDARDS.md:48) and EXPERIENCE line 3 "WCAG 2.2 AA". I checked both strings. |
+| 4 Nit: old hex count | **Fixed** | :86 gives 40 in 18 `.tsx` files with the command and keeps "the 7 Dec audit counted 37 in 16". This matches my round 1 count. |
+| 5 Nit: quote-count claim | **Fixed** | #6360's body, in Checks, now separates the builder's 15 script checks from the reviewer's 22 web quotes and 7 package lines. It says the two m3.material.io quotes rest on the builder's rendered fetch only. |
+
+**New in the diff, checked:**
+* Question 5 (rubric scope D1, D8 and D9 only, the full round in the next UX audit) and #6360-body Question 6 (screenshots stay git-ignored; the environment line is the Lead's call) answer my round 1 Questions. They are now named for the Lead (P-582).
+* "36 … today's filled button height on S-C" is a measurement from the builder's isolated copy. It is used as context, not as a source, so it is acceptable.
+* No new outside quote, personal name or invented value was added, and no brand colour, font or size is replaced (P-994).
+
+Verdict: Approve
+
+Reviewer: Approve f289ac7cb00dcc976d65ca25f63d5a4f2c9c6462
