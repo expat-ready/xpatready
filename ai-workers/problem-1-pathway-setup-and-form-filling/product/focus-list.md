@@ -115,3 +115,8 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.107 | - | Lead 42 | qa re-walk after #5282 merged (item-proof PASS) |
 | R1.3 | QA-896, CS-W4 | Lead 42 | QA-896 and CS-W4 part 2 (desk 2 cloud lane) |
 | R1.52 | PF-19mi, PF-19ms, PF-19mc, PF-19mx, FO-11 | Lead 44 | PF-19mi part 2, then PF-19ms (concept approved 7 Dec, #5482), then PF-19mc, PF-19mx, FO-11 |
+
+## Added by Lead 93, 10 Dec 06:0x IST (founder: maximum parallel lanes, P-991)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.80 | B174 | Lead 93 | B174: the XFA engine merge-work timing test (nightly red risk on IRCC form filling) |
