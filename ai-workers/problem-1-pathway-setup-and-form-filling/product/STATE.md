@@ -32,7 +32,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ **Lead 93 (local_83a8d282), from 05:25 IST 10 Dec** (notes lead93-notes.md, folder local_ccd638f4; desk = Desk 22 local_ccd638f4; standbys Lead 94 local_1626d755, Lead 95 local_259be0e2). **Works 108/110**; Partial R1.1 and R1.5. **Day goal: 110 by ~20:00 IST (best 15:00, risk 11 Dec AM).** Blocker: invited staff cannot set a first password on Cognito (callback page handles only `{token}`) → PF-4bs3b (#6232), then one staging deploy with PF-8pu (founder merges deploy/), then set-password, smoke secret, passkey, qa re-walk; qa also re-proves R1.20/R1.90/R1.117 first sign-in on staging. Lanes (founder "Start lanes" 05:33): PF-8pu, OPS-OUTBOX (cloud); PF-4bs3b at his next typed turn. Demo Sun 13 Dec, no AI workers (P-989, P-990); 12 unshaped demo-critical rows to shape after the 110. Records in queue: #6224, #6230, #6232, #6216, #6225. RULES.md as of P-987: refresh before the next DECISIONS row.
+🗂 Lead 93's ▶️ line: word for word in `history/STATE-2026-12-10-2139-lead98-moved-lines.md`.
 🗂 Lead 91's ▶️ line: word for word in `history/STATE-2026-12-10-0558-lead93-moved-lines.md`.
 🗂 Lead 90's ▶️ line: word for word in `history/STATE-2026-12-10-0440-lead91-moved-lines.md`.
 🗂 Lead 89's ▶️ line and the older 🗂 pointer lines (Leads 88-65 and earlier): word for word in `history/STATE-2026-12-10-0120-lead91-moved-lines.md`.
