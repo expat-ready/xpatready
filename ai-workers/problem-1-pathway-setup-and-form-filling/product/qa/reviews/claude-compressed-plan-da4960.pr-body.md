@@ -1,38 +1,47 @@
-Title: records: compressed plan — all remaining Release 1 Essential work, measured (demo Sun 13 Dec; all built Wed 16, proven Thu 17)
+Title: records: compressed plan v2 — MoSCoW for all 554 open rows, fixed shape→build→prove→record pipeline; Must Mon 14 Dec (LMIA chain Wed 16), Must+Should proven Fri 18 Dec
 
-This PR is records only. It adds three files:
+This PR is records only:
 * `product/design/compressed-plan.md`;
-* two read-only measurement scripts in `product/design/compressed-plan-2026-12-10/`;
+* `product/design/compressed-plan-2026-12-10/`: two read-only scripts (`measure-flow.py`, `moscow.py`) and the side CSV `moscow.csv`, which holds the MoSCoW class, size, stage and wave for every open row;
 * this body.
 
-It has no app code and no pipeline or gate file. Nothing is moved, renamed or deleted, and it costs US$0. The current Lead labels it after reading the diff (P-385).
+It has no app code and no pipeline or gate file. The register itself is not edited. It costs US$0. The current Lead labels it after reading the diff (P-385).
 
 ## What and why
-The founder typed this on 10 Dec ~05:5x IST, via Founder desk 22: finish W2–W4 in 3–4 days, with "the best plan in order, how we achieve it, what resources are required, no force-fitting".
+This answers the founder's asks of 10 Dec, typed ~05:5x, ~06:0x and ~06:1x IST via Founder desk 22: everything in 3–4 days, all of it in parallel, one fixed plan, and Must / Should / Could for all 554 open rows.
 
-The plan sizes the register's 234 open Essential rows (AI workers left out, P-989) against throughput measured from git:
-* **Demo video Sun 13 Dec: fits.** The demo-critical work is 19 rows, 15.5 lane-days.
-* **Production-ready by Mon 14 Dec: fits, if the founder holds the production sitting on Fri 11.** That part is about 95 lane-days, about 25 lanes.
-* **All 234 rows by Mon 14 Dec: not supported.**
-  * The work is 245 lane-days, or 291 with the measured 19% rework. That needs 59–70 lanes; the measured average is 14.7.
-  * The merge queue would need about 2.8× the busiest day ever measured.
-  * The LMIA and form-edit chains run 2.8–5.6 days whatever the lane count.
-* **Best honest date: all built Wed 16 Dec, proven on staging Thu 17 Dec 18:00 IST.** This needs 40 builders and 13 qa lanes, plus the eight changes in §7.
+**MoSCoW, by stated rules, on register 64fe77c214 (#6236):**
+* **Must:** 119 rows, 117.4 lane-days.
+* **Should:** 174 rows, 148.5 lane-days.
+* **Could:** 241 rows, 230.0 lane-days.
+* **Won't now:** 20 rows (AI workers, P-989).
 
-Also in the plan:
-* the outside clocks, each on a dated track;
-* the resources and which of them bind;
-* a day-by-day schedule with Works checkpoints;
-* a staging-proof rule for every capability that touches an outside system. The evidence for it: the PF-4bs3b screen was missing on staging behind a local Works.
+**Timeline:**
+* **Demo video Sun 13 Dec:** 18 named rows, 14 lane-days.
+* **Must Works Mon 14 Dec 18:00, except the LMIA chain.** That chain is 22 rows. Charter V2 and P-954 name them, and they are serial: 2.8–5.6 days, so Wed 16 Dec.
+* **Must + Should built Thu 17 Dec, proven on staging Fri 18 Dec 18:00.**
+* **Must + Should by Mon 14 Dec is not supported:** it needs about 76 branches in flight; the measured average is 14.7.
 
-**Conflict flagged to the founder (AGENTS rule 2):** P-960 put WhatsApp Later, but the register marks CR-195 R1.52-later as essential.
+**The plan:**
+* A fixed pipeline: shape → build → prove → record.
+* WIP limits per stage: Ready stock ≥ 2 rows per builder; ≤ 2 rows waiting per qa session.
+* Waves started one typed turn at a time: 6 turns, about 6 h of the founder's time.
+* Resources and the limits that bind, including the GitHub API budget (Lead 93's figures).
+* Outside clocks on dated tracks.
+* A staging-proof rule, with the evidence for it (the PF-4bs3b screen was missing on staging).
+* Eight changes, each with its risk.
+* Slip rules written in advance, so the plan itself does not change.
+
+**Flagged to the founder:**
+* P-960 put WhatsApp Later, but the register marks it essential.
+* The LMIA chain can stay Must (recommended, with Wed 16 Dec) or move to Should (all Must on Mon 14 Dec).
 
 ## Checks
-Every command in §8 re-runs with exit 0 on origin/main 61c19eec52 and register 6447a254db:
+Every command in §10 re-runs with exit 0 on origin/main 61c19eec52 and register 64fe77c214:
 * M1 (`measure-throughput.py`, three windows);
 * M2 (`measure-flow.py`);
-* S1 (`size-rows.py`, which refuses an unsized row).
+* S1 (`moscow.py`, which writes `moscow.csv`: 554 rows).
 
-Neither file has a personal name.
+There are no personal names.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
