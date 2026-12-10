@@ -11,6 +11,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { TABLES as RULE_TABLES, type RuleFile, type SourceRef } from "../contracts/library-corporate-rules.ts";
 import { corporateRulesOf, corporateRulesWords, ruleAt, type SnapRules } from "../engine/corporate-rules.ts";
 import { sourceEveryNumber } from "./fixtures/source-every-number.cjs";
 
@@ -301,48 +302,62 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
   sql(`delete from corp_rule_set where key like 'cs98r.%'`);   // the fixture's rows would make the Sample file's ON row a second current row (I-2)
   // R1.98: the file itself imports whole, every rule value cited from ESDC's pages as read by the r198 evidence lane on
   // 6 Dec 2026 (product/evidence/r198-lmia-values-2026-12-06.md); only the region list (geography) stays Sample.
-  const sampleFile = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "lmia-rules.json"), "utf8"));
-  const allRows = (f: any): any[] => ["wage_thresholds", "prevailing_wages", "advertising", "restrictions", "validity", "reference_lists"].flatMap((t) => (f[t] ?? []).map((row: any) => ({ t, row })));
+  type File = RuleFile;
+  type Ex = Record<string, string | number | boolean>;
+  type Cite = { url: string; page?: string; quote: string; date: string };
+  const cite = (s: SourceRef): Cite | null => (s && s !== "Sample" && "url" in s ? s : null);
+  const clone = (f: File): File => JSON.parse(JSON.stringify(f)) as File;
+  const ex = (x: { exemptions: Ex | null }): Ex => x.exemptions ?? {};
+  const omit = (o: Ex, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+  const sampleFile = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "lmia-rules.json"), "utf8")) as File;
+  type AnyRow = { t: (typeof RULE_TABLES)[number]; row: { applies_to: string[]; source_ref?: SourceRef; list?: string } };
+  const allRows = (f: File): AnyRow[] => RULE_TABLES.flatMap((t) => (f[t] as AnyRow["row"][]).map((row) => ({ t, row })));
   const sampled = allRows(sampleFile).filter((x) => x.row.source_ref === "Sample");
   r = await propose(sampleFile);
   ok("R1.98 pass (cited file): samples/lmia-rules.json is proposed whole, its Sample rows counted", r.status === 201 && new RegExp(`${sampled.length} of ${allRows(sampleFile).length} rows Sample`).test(r.body?.label ?? ""), [r.status, words(r)]);
   if (r.body?.id) await call("POST", `/library/changes/${r.body.id}/withdraw`, { note: "Test: withdrawn (CS-98r)." });
   ok("R1.98 pass (cited file): only the region list (geography) is Sample; every rule table row is cited", sampled.length > 0 && sampled.every((x) => x.t === "reference_lists" && x.row.list === "REGION"), sampled.filter((x) => x.row.list !== "REGION").slice(0, 3));
-  const f30 = (f: any) => new Set(f.restrictions.filter((x: any) => x.kind === "REFUSAL_TO_PROCESS").map((x: any) => x.region)).size === 30;
+  const f30 = (f: File) => new Set(f.restrictions.filter((x) => x.kind === "REFUSAL_TO_PROCESS").map((x) => x.region)).size === 30;
   const EVIDENCE = readFileSync(join(import.meta.dirname, "..", "..", "..", "product", "evidence", "r198-lmia-values-2026-12-06.md"), "utf8");
   const sid = new Map([...EVIDENCE.matchAll(/^\| (S\d) \| [^|]+\| (https:\/\/\S+) \|/gm)].map((m) => [m[2], m[1]]));
-  // The quote sits on an evidence line naming the row's own page; where the line tags the quote itself ("…" (S2)), that tag.
-  const onItsPage = (s: any) => EVIDENCE.split("\n").some((l) => { if (!l.includes(s.quote) || !new RegExp(`\\b${sid.get(s.url)}\\b`).test(l)) return false; const tag = l.split(`"${s.quote}"`)[1]?.match(/^ \((S\d)/)?.[1]; return !tag || tag === sid.get(s.url); });
-  const uncited = (f: any) => allRows(f).filter((x) => x.row.source_ref !== "Sample").filter((x) => { const s = x.row.source_ref; return !/^https:\/\/www\.canada\.ca\/en\/employment-social-development\/services\/foreign-workers\//.test(s?.url ?? "") || !EVIDENCE.includes(s.url) || s.date !== "2026-12-06" || !EVIDENCE.includes(s.quote) || s.quote.trim().split(/\s+/).length < 3 || !onItsPage(s) || !s.page; }).map((x) => `${x.t}:${JSON.stringify(x.row.source_ref).slice(0, 80)}`);
+  // The quote sits, in quotation marks (Copilot on #6286), on an evidence line naming the row's own page; where the line tags it ("…" (S2)), that tag.
+  const onItsPage = (s: Cite) => EVIDENCE.split("\n").some((l) => { if (!l.includes(`"${s.quote}"`) || !new RegExp(`\\b${sid.get(s.url)}\\b`).test(l)) return false; const tag = l.split(`"${s.quote}"`)[1]?.match(/^ \((S\d)/)?.[1]; return !tag || tag === sid.get(s.url); });
+  const uncited = (f: File) => allRows(f).filter((x) => x.row.source_ref !== "Sample").filter((x) => { const s = cite(x.row.source_ref); return !s || !/^https:\/\/www\.canada\.ca\/en\/employment-social-development\/services\/foreign-workers\//.test(s.url) || !EVIDENCE.includes(s.url) || s.date !== "2026-12-06" || !EVIDENCE.includes(s.quote) || s.quote.trim().split(/\s+/).length < 3 || !onItsPage(s) || !s.page; }).map((x) => `${x.t}:${JSON.stringify(x.row.source_ref).slice(0, 80)}`);
   ok("R1.98 pass (sources): every cited row names an ESDC page of the evidence file, a section, the day read (6 Dec 2026) and a quote found word for word in it", uncited(sampleFile).length === 0, uncited(sampleFile).slice(0, 3));
-  const planted = JSON.parse(JSON.stringify(sampleFile)); planted.validity[0].source_ref.quote = "valid for up to 9 months";
+  const planted = clone(sampleFile); (planted.validity[0].source_ref as Cite).quote = "valid for up to 9 months";
   ok("R1.98 fail (sources): a quote that is not in the evidence file is caught by the same check", uncited(planted).length === 1, uncited(planted));
-  const moved = JSON.parse(JSON.stringify(sampleFile)); moved.validity[0].source_ref.url = moved.wage_thresholds[0].source_ref.url;
+  const moved = clone(sampleFile); (moved.validity[0].source_ref as Cite).url = (moved.wage_thresholds[0].source_ref as Cite).url;
   ok("R1.98 fail (sources): a real quote cited to another page of the evidence file is caught (breaker M1)", uncited(moved).length === 1, uncited(moved));
   // Each threshold equals the evidence file's table (both columns), so a value typed wrong fails here.
   const table = new Map(EVIDENCE.split("\n").map((l) => l.match(/^\| [A-Z][^|]+\| ([A-Z]{2}) \| (\d+\.\d{2}) \| (\d+\.\d{2}) \|$/)).filter((m): m is RegExpMatchArray => !!m).map((m) => [m[1], { now: Math.round(Number(m[2]) * 100), prior: Math.round(Number(m[3]) * 100) }]));
-  const wrong = (f: any) => f.wage_thresholds.filter((w: any) => { const e = table.get(w.region); const cur = w.effective_from === "2026-07-17" && w.effective_to === undefined, old = w.effective_from === "2025-06-27" && w.effective_to === "2026-07-17"; return !e || w.currency !== "CAD" || !(cur || old) || w.hourly_cents !== (cur ? e.now : e.prior); }).map((w: any) => `${w.region} ${w.effective_from} ${w.hourly_cents}`);
+  const wrong = (f: File) => f.wage_thresholds.filter((w) => { const e = table.get(w.region); const cur = w.effective_from === "2026-07-17" && w.effective_to === undefined, old = w.effective_from === "2025-06-27" && w.effective_to === "2026-07-17"; return !e || w.currency !== "CAD" || !(cur || old) || w.hourly_cents !== (cur ? e.now : e.prior); }).map((w) => `${w.region} ${w.effective_from} ${w.hourly_cents}`);
   ok("R1.98 pass (thresholds): 13 provinces and territories × 2 columns, each equal to the evidence table", table.size === 13 && sampleFile.wage_thresholds.length === 26 && wrong(sampleFile).length === 0, [table.size, wrong(sampleFile)]);
-  const typo = JSON.parse(JSON.stringify(sampleFile)); typo.wage_thresholds.find((w: any) => w.region === "ON" && w.effective_from === "2026-07-17").hourly_cents += 1;
+  const typo = clone(sampleFile); const onNow = typo.wage_thresholds.find((w) => w.region === "ON" && w.effective_from === "2026-07-17"); if (onNow) onNow.hourly_cents = (onNow.hourly_cents ?? 0) + 1;
   ok("R1.98 fail (thresholds): one cent off on Ontario's current threshold is caught", wrong(typo).length === 1, wrong(typo));
-  const gap = JSON.parse(JSON.stringify(sampleFile)); gap.wage_thresholds.find((w: any) => w.region === "BC" && w.effective_from === "2026-07-17").effective_from = "2026-08-01"; gap.wage_thresholds.find((w: any) => w.region === "QC").currency = "USD";
+  const gap = clone(sampleFile); const bcNow = gap.wage_thresholds.find((w) => w.region === "BC" && w.effective_from === "2026-07-17"); if (bcNow) bcNow.effective_from = "2026-08-01"; const qc = gap.wage_thresholds.find((w) => w.region === "QC"); if (qc) qc.currency = "USD";
   ok("R1.98 fail (thresholds): a gap in British Columbia's dates and a USD currency are each caught (breaker M1)", wrong(gap).length === 2, wrong(gap));
   // Every other rule value against the evidence file: CMA rates, the 4 / 8 weeks, the 6 months, the 10% cap.
   const cmaRates = new Map([...EVIDENCE.matchAll(/(?:\*\*Refused \(≥ 6\.0\):\*\*|\*\*Not refused \(< 6\.0\):\*\*|·) ([^·*\n]+?) (\d+\.\d)(?= ·| \*\*|\.)/g)].map((m) => [m[1].trim(), Number(m[2])]));
   const weeks = (src: string) => Number(EVIDENCE.match(new RegExp(`"(\\d+) consecutive weeks" \\(${src}\\)`))?.[1]) * 7;
-  const offValues = (f: any) => [
-    ...f.restrictions.filter((x: any) => x.kind === "REFUSAL_TO_PROCESS" && !(cmaRates.get(x.exemptions.cma) >= 6 && cmaRates.get(x.exemptions.cma) === x.exemptions.unemployment_rate_percent)).map((x: any) => `CMA ${x.exemptions.cma} ${x.exemptions.unemployment_rate_percent}`),
-    ...f.restrictions.filter((x: any) => x.kind === "REFUSAL_TO_PROCESS" && x.exemptions.noc_42202 !== (x.effective_from >= "2026-11-06")).map((x: any) => `NOC 42202 on ${x.exemptions.cma} from ${x.effective_from}`),
-    ...f.advertising.filter((a: any) => a.min_consecutive_days !== weeks(a.channel_kind.startsWith("high_wage.") ? "S2" : "S3")).map((a: any) => `${a.channel_kind} ${a.min_consecutive_days} days`),
-    ...f.validity.filter((v: any) => `valid for up to ${v.length} months` !== v.source_ref.quote || v.unit !== "MONTHS").map((v: any) => `validity ${v.length}`),
-    ...f.restrictions.filter((x: any) => x.kind === "LOW_WAGE_CAP" && x.occupation_or_sector === "low_wage.any" && !x.source_ref.quote.includes(`${x.cap_share_percent}% cap`)).map((x: any) => `cap ${x.cap_share_percent}`),
-    ...f.restrictions.filter((x: any) => x.kind === "LOW_WAGE_CAP" && x.occupation_or_sector !== "low_wage.any" && (x.cap_share_percent !== 20 || !/Cap for low-wage positions/.test(x.source_ref.page))).map((x: any) => `cap ${x.occupation_or_sector} ${x.cap_share_percent}`),
-    ...f.advertising.filter((a: any) => a.window_days !== 90).map((a: any) => `${a.channel_kind} window ${a.window_days}`),
+  const quoteOf = (s: SourceRef) => cite(s)?.quote ?? "";
+  const offValues = (f: File) => [
+    ...f.restrictions.filter((x) => { const rate = cmaRates.get(String(ex(x).cma)); return x.kind === "REFUSAL_TO_PROCESS" && !(rate !== undefined && rate >= 6 && rate === ex(x).unemployment_rate_percent); }).map((x) => `CMA ${ex(x).cma} ${ex(x).unemployment_rate_percent}`),
+    ...f.restrictions.filter((x) => x.kind === "REFUSAL_TO_PROCESS" && ex(x).noc_42202 !== (x.effective_from >= "2026-11-06")).map((x) => `NOC 42202 on ${ex(x).cma} from ${x.effective_from}`),
+    ...f.advertising.filter((a) => a.min_consecutive_days !== weeks((a.channel_kind ?? "").startsWith("high_wage.") ? "S2" : "S3")).map((a) => `${a.channel_kind} ${a.min_consecutive_days} days`),
+    ...f.validity.filter((v) => `valid for up to ${v.length} months` !== quoteOf(v.source_ref) || v.unit !== "MONTHS").map((v) => `validity ${v.length}`),
+    ...f.restrictions.filter((x) => x.kind === "LOW_WAGE_CAP" && x.occupation_or_sector === "low_wage.any" && !quoteOf(x.source_ref).includes(`${x.cap_share_percent}% cap`)).map((x) => `cap ${x.cap_share_percent}`),
+    ...f.restrictions.filter((x) => x.kind === "LOW_WAGE_CAP" && x.occupation_or_sector !== "low_wage.any" && (x.cap_share_percent !== 20 || !/Cap for low-wage positions/.test(cite(x.source_ref)?.page ?? ""))).map((x) => `cap ${x.occupation_or_sector} ${x.cap_share_percent}`),
+    ...f.advertising.filter((a) => a.window_days !== 90).map((a) => `${a.channel_kind} window ${a.window_days}`),
     ...allRows(f).filter((x) => JSON.stringify(x.row.applies_to) !== JSON.stringify(["lm.high_wage"])).map((x) => `${x.t} on ${x.row.applies_to}`),
   ];
   ok("R1.98 pass (values): 30 refused CMAs at their page rate, NOC 42202 exempt only from 6 Nov 2026, 4 / 8 weeks per stream, 6 months, the 10% cap", cmaRates.size === 41 && f30(sampleFile) && offValues(sampleFile).length === 0, [cmaRates.size, offValues(sampleFile).slice(0, 5)]);
-  const bent = JSON.parse(JSON.stringify(sampleFile)); bent.restrictions.find((x: any) => x.region === "cma.toronto").exemptions.unemployment_rate_percent = 5.5; bent.restrictions.find((x: any) => x.region === "cma.oshawa" && x.effective_from === "2026-10-09").exemptions.noc_42202 = true; bent.advertising[3].min_consecutive_days = 28; bent.validity[0].length = 12; bent.restrictions.find((x: any) => x.occupation_or_sector === "naics:23").cap_share_percent = 25; bent.advertising[0].window_days = 120; bent.reference_lists[0].applies_to = ["wp.family"];
-  ok("R1.98 fail (values): a wrong CMA rate, NOC 42202 exempt before 6 Nov, 4 weeks on a low-wage row, 12 months, and a 25% sector cap, a 120-day window and a row moved to another combination (breaker M1)", offValues(bent).length === 7, offValues(bent));
+  const restriction = (f: File, test: (x: File["restrictions"][number]) => boolean) => { const x = f.restrictions.find(test); if (!x) throw new Error("test fixture: no such restriction row"); return x; };
+  const bent = clone(sampleFile);
+  ex(restriction(bent, (x) => x.region === "cma.toronto")).unemployment_rate_percent = 5.5;
+  ex(restriction(bent, (x) => x.region === "cma.oshawa" && x.effective_from === "2026-10-09")).noc_42202 = true;
+  bent.advertising[3].min_consecutive_days = 28; bent.validity[0].length = 12;
+  restriction(bent, (x) => x.occupation_or_sector === "naics:23").cap_share_percent = 25; bent.advertising[0].window_days = 120; bent.reference_lists[0].applies_to = ["wp.family"];
+  ok("R1.98 fail (values): a wrong CMA rate, NOC 42202 exempt before 6 Nov, 4 weeks on a low-wage row, 12 months, and a 25% sector cap, a 120-day window and a row moved to another combination (breaker M1) are each caught", offValues(bent).length === 7, offValues(bent));
   // Breaker round 2 (M1b): the whole shape, so no row goes missing, moves or changes its dates, exemptions or kind. Each
   // expected entry is the evidence file's (section and date in the comment); the numbers above are read from it directly.
   const LOW_CAP_EXEMPT = { stream: "low_wage", on_farm_primary_agriculture: true, naics_62_caregiving: true, permanent_residence_only: true, short_duration_days_or_less: 120, seasonal_days_or_less: 270 }; // §5 "120 calendar days or less"; "270 calendar days"
@@ -351,48 +366,49 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
   const KINDS = ["high_wage.job_bank", "high_wage.national", "high_wage.additional", "low_wage.job_bank", "low_wage.underrepresented_1", "low_wage.underrepresented_2"]; // §3: Job Bank + 2 more per stream
   const CMA_CODE: Record<string, string> = {"St. John's": "cma.st_johns", "Halifax": "cma.halifax", "Moncton": "cma.moncton", "Fredericton": "cma.fredericton", "Montréal": "cma.montreal", "Ottawa-Gatineau": "cma.ottawa_gatineau", "Kingston": "cma.kingston", "Belleville-Quinte West": "cma.belleville_quinte_west", "Peterborough": "cma.peterborough", "Oshawa": "cma.oshawa", "Toronto": "cma.toronto", "Hamilton": "cma.hamilton", "St. Catharines-Niagara": "cma.st_catharines_niagara", "Kitchener-Cambridge-Waterloo": "cma.kitchener_cambridge_waterloo", "Brantford": "cma.brantford", "Guelph": "cma.guelph", "London": "cma.london", "Windsor": "cma.windsor", "Barrie": "cma.barrie", "Greater Sudbury": "cma.greater_sudbury", "Regina": "cma.regina", "Saskatoon": "cma.saskatoon", "Lethbridge": "cma.lethbridge", "Calgary": "cma.calgary", "Red Deer": "cma.red_deer", "Edmonton": "cma.edmonton", "Kelowna": "cma.kelowna", "Abbotsford-Mission": "cma.abbotsford_mission", "Vancouver": "cma.vancouver", "Nanaimo": "cma.nanaimo"}; // the region code of each refused CMA (geography: its name in lower case)
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-  const offShape = (f: any) => {
-    const out: string[] = [], refusal = f.restrictions.filter((x: any) => x.kind === "REFUSAL_TO_PROCESS"), caps = f.restrictions.filter((x: any) => x.kind === "LOW_WAGE_CAP");
-    const refused = [...cmaRates].filter(([, r]) => r >= 6).map(([n]) => n);
-    for (const n of refused) { const rows = refusal.filter((x: any) => x.exemptions.cma === n).map((x: any) => `${x.effective_from}..${x.effective_to}:${x.exemptions.noc_42202}`); if (!same(rows, ["2026-10-09..2026-11-06:false", "2026-11-06..2027-01-08:true"])) out.push(`CMA ${n}: ${rows.join(" ") || "missing"}`); } // §6: 9 Oct 2026 – 7 Jan 2027; NOC 42202 from 6 Nov
-    if (refusal.length !== refused.length * 2 || new Set(refusal.map((x: any) => `${x.region}|${x.exemptions.cma}`)).size !== refused.length) out.push(`refusal rows ${refusal.length}, one region per CMA`);
-    refusal.forEach((x: any) => { const { cma, unemployment_rate_percent, noc_42202, ...rest } = x.exemptions; if (!same(rest, REFUSAL_EXEMPT)) out.push(`refusal exemptions of ${cma}`); });
+  const offShape = (f: File) => {
+    const out: string[] = [], refusal = f.restrictions.filter((x) => x.kind === "REFUSAL_TO_PROCESS"), caps = f.restrictions.filter((x) => x.kind === "LOW_WAGE_CAP");
+    const refused = [...cmaRates].filter(([, rate]) => rate >= 6).map(([n]) => n);
+    for (const n of refused) { const rows = refusal.filter((x) => ex(x).cma === n).map((x) => `${x.effective_from}..${x.effective_to}:${ex(x).noc_42202}`); if (!same(rows, ["2026-10-09..2026-11-06:false", "2026-11-06..2027-01-08:true"])) out.push(`CMA ${n}: ${rows.join(" ") || "missing"}`); } // §6: 9 Oct 2026 – 7 Jan 2027; NOC 42202 from 6 Nov
+    if (refusal.length !== refused.length * 2 || new Set(refusal.map((x) => `${x.region}|${ex(x).cma}`)).size !== refused.length) out.push(`refusal rows ${refusal.length}, one region per CMA`);
+    refusal.forEach((x) => { if (!same(omit(ex(x), ["cma", "unemployment_rate_percent", "noc_42202"]), REFUSAL_EXEMPT)) out.push(`refusal exemptions of ${ex(x).cma}`); });
     // Fresh reviewer I-1: the key the case side reads (region), no occupation, and the refusal page (S4) on every row.
-    refusal.forEach((x: any) => { if (CMA_CODE[x.exemptions.cma] !== x.region || x.occupation_or_sector !== null || sid.get(x.source_ref?.url) !== "S4") out.push(`refusal row ${x.region} (${x.exemptions.cma}): code, occupation or page`); });
+    refusal.forEach((x) => { if (CMA_CODE[String(ex(x).cma)] !== x.region || x.occupation_or_sector !== null || sid.get(cite(x.source_ref)?.url ?? "") !== "S4") out.push(`refusal row ${x.region} (${ex(x).cma}): code, occupation or page`); });
     if (Object.keys(CMA_CODE).length !== refused.length || refused.some((n) => !CMA_CODE[n])) out.push("CMA codes against the evidence list");
-    if (!same(caps.map((x: any) => [x.occupation_or_sector, x.cap_share_percent, x.effective_from]), CAPS)) out.push("cap rows");
-    caps.forEach((x: any) => { if (x.small_employer_threshold !== 10 || x.effective_to !== undefined || !same(x.exemptions, x.occupation_or_sector === "low_wage.any" ? LOW_CAP_EXEMPT : { stream: "low_wage" })) out.push(`cap ${x.occupation_or_sector}: small employer, dates or exemptions`); }); // §5 fewer than 10 counted as 10
-    if (!same(f.advertising.map((a: any) => [a.channel_kind, a.channel_requirement, a.effective_from, a.effective_to, a.stays_active_until_decision]), KINDS.map((k) => [k, "REQUIRED", k.startsWith("high") ? "2026-11-27" : "2026-11-30", undefined, false]))) out.push("advertising rows"); // S2 2026-11-27, S3 2026-11-30
-    if (!same(f.reference_lists.filter((r: any) => r.list === "CHANNEL_KIND").map((r: any) => [r.code, r.flags?.stream, r.effective_from]), KINDS.map((k) => [k, k.split(".")[0], k.startsWith("high") ? "2026-11-27" : "2026-11-30"]))) out.push("channel kind list");
-    if (!same(f.validity.map((v: any) => [v.effective_from, v.effective_to, v.length, v.unit]), [["2024-05-01", undefined, 6, "MONTHS"]])) out.push("validity row"); // §8: received as of 1 May 2024
-    if (f.reference_lists.filter((r: any) => r.list === "REGION").length !== 13 || f.prevailing_wages.length !== 0) out.push("region list or prevailing wages");
+    if (!same(caps.map((x) => [x.occupation_or_sector, x.cap_share_percent, x.effective_from]), CAPS)) out.push("cap rows");
+    caps.forEach((x) => { if (x.small_employer_threshold !== 10 || x.effective_to !== undefined || !same(x.exemptions, x.occupation_or_sector === "low_wage.any" ? LOW_CAP_EXEMPT : { stream: "low_wage" })) out.push(`cap ${x.occupation_or_sector}: small employer, dates or exemptions`); }); // §5 fewer than 10 counted as 10
+    if (!same(f.advertising.map((a) => [a.channel_kind, a.channel_requirement, a.effective_from, a.effective_to, a.stays_active_until_decision]), KINDS.map((k) => [k, "REQUIRED", k.startsWith("high") ? "2026-11-27" : "2026-11-30", undefined, false]))) out.push("advertising rows"); // S2 2026-11-27, S3 2026-11-30
+    if (!same(f.reference_lists.filter((x) => x.list === "CHANNEL_KIND").map((x) => [x.code, x.flags?.stream, x.effective_from]), KINDS.map((k) => [k, k.split(".")[0], k.startsWith("high") ? "2026-11-27" : "2026-11-30"]))) out.push("channel kind list");
+    if (!same(f.validity.map((v) => [v.effective_from, v.effective_to, v.length, v.unit]), [["2024-05-01", undefined, 6, "MONTHS"]])) out.push("validity row"); // §8: received as of 1 May 2024
+    if (f.reference_lists.filter((x) => x.list === "REGION").length !== 13 || f.prevailing_wages.length !== 0) out.push("region list or prevailing wages");
     return out;
   };
   ok("R1.98 pass (shape): each refused CMA has exactly its two rows (9 Oct – 6 Nov, 6 Nov – 8 Jan), the exemptions, caps, advertising kinds and dates, channel list and validity date as the evidence file says", offShape(sampleFile).length === 0, offShape(sampleFile));
-  const N = (edit: (f: any) => void) => { const f = JSON.parse(JSON.stringify(sampleFile)); edit(f); return offShape(f).length + uncited(f).length > 0; };
+  const N = (edit: (f: File) => void) => { const f = clone(sampleFile); edit(f); return offShape(f).length + uncited(f).length > 0; };
+  const refusals = (f: File) => f.restrictions.filter((x) => x.kind === "REFUSAL_TO_PROCESS");
   const caught = [
-    N((f) => { f.restrictions = f.restrictions.filter((x: any) => !(x.region === "cma.toronto" && x.effective_from === "2026-11-06")); }),
-    N((f) => f.restrictions.forEach((x: any) => { if (x.kind === "REFUSAL_TO_PROCESS") { if (x.effective_to === "2026-11-06") x.effective_to = "2026-12-01"; else x.effective_from = "2026-12-01"; } })),
-    N((f) => { f.restrictions.find((x: any) => x.kind === "REFUSAL_TO_PROCESS").effective_from = "2026-07-01"; }),
-    N((f) => { f.restrictions.find((x: any) => x.kind === "REFUSAL_TO_PROCESS" && x.effective_to === "2027-01-08").effective_to = "2027-06-30"; }),
-    N((f) => { const t = f.restrictions.find((x: any) => x.region === "cma.toronto"); t.exemptions.cma = "Oshawa"; t.exemptions.unemployment_rate_percent = 9.8; }),
-    N((f) => { f.restrictions.find((x: any) => x.occupation_or_sector === "low_wage.any").exemptions.seasonal_days_or_less = 365; }),
-    N((f) => { f.restrictions.find((x: any) => x.occupation_or_sector === "low_wage.any").small_employer_threshold = 50; }),
-    N((f) => { f.restrictions = f.restrictions.filter((x: any) => x.occupation_or_sector !== "noc:42202"); }),
-    N((f) => { f.restrictions.find((x: any) => x.occupation_or_sector === "noc:42202").effective_from = "2026-01-01"; }),
-    N((f) => { const x = f.restrictions.find((r: any) => r.kind === "REFUSAL_TO_PROCESS"); x.exemptions.primary_agriculture = false; }),
-    N((f) => { f.restrictions.find((r: any) => r.kind === "REFUSAL_TO_PROCESS").exemptions.stream = "high_wage"; }),
+    N((f) => { f.restrictions = f.restrictions.filter((x) => !(x.region === "cma.toronto" && x.effective_from === "2026-11-06")); }),
+    N((f) => refusals(f).forEach((x) => { if (x.effective_to === "2026-11-06") x.effective_to = "2026-12-01"; else x.effective_from = "2026-12-01"; })),
+    N((f) => { refusals(f)[0].effective_from = "2026-07-01"; }),
+    N((f) => { restriction(f, (x) => x.kind === "REFUSAL_TO_PROCESS" && x.effective_to === "2027-01-08").effective_to = "2027-06-30"; }),
+    N((f) => { const t = ex(restriction(f, (x) => x.region === "cma.toronto")); t.cma = "Oshawa"; t.unemployment_rate_percent = 9.8; }),
+    N((f) => { ex(restriction(f, (x) => x.occupation_or_sector === "low_wage.any")).seasonal_days_or_less = 365; }),
+    N((f) => { restriction(f, (x) => x.occupation_or_sector === "low_wage.any").small_employer_threshold = 50; }),
+    N((f) => { f.restrictions = f.restrictions.filter((x) => x.occupation_or_sector !== "noc:42202"); }),
+    N((f) => { restriction(f, (x) => x.occupation_or_sector === "noc:42202").effective_from = "2026-01-01"; }),
+    N((f) => { ex(refusals(f)[0]).primary_agriculture = false; }),
+    N((f) => { ex(refusals(f)[0]).stream = "high_wage"; }),
     N((f) => { f.advertising[3].channel_requirement = "ONE_OF"; }),
     N((f) => { f.advertising[0].effective_from = "2027-01-01"; }),
     N((f) => { f.validity[0].effective_from = "2026-11-01"; }),
     N((f) => { f.advertising.splice(4, 1); }),
-    N((f) => { f.reference_lists = f.reference_lists.filter((r: any) => r.list !== "CHANNEL_KIND"); }),
-    N((f) => { f.advertising[0].source_ref.url = f.advertising[3].source_ref.url; }),
-    N((f) => f.restrictions.forEach((x: any) => { if (x.region === "cma.vancouver") x.region = "cma.vancover"; })),
-    N((f) => f.restrictions.forEach((x: any) => { if (x.region === "cma.toronto") x.region = "cma.oshawa"; else if (x.region === "cma.oshawa") x.region = "cma.toronto"; })),
-    N((f) => { f.restrictions.find((x: any) => x.kind === "REFUSAL_TO_PROCESS").occupation_or_sector = "noc:12345"; }),
-    N((f) => { const x = f.restrictions.find((r: any) => r.kind === "REFUSAL_TO_PROCESS"); x.source_ref = { ...f.restrictions[0].source_ref }; }),
-    N((f) => { f.validity[0].source_ref.quote = "months"; }),
+    N((f) => { f.reference_lists = f.reference_lists.filter((x) => x.list !== "CHANNEL_KIND"); }),
+    N((f) => { (f.advertising[0].source_ref as Cite).url = (f.advertising[3].source_ref as Cite).url; }),
+    N((f) => f.restrictions.forEach((x) => { if (x.region === "cma.vancouver") x.region = "cma.vancover"; })),
+    N((f) => f.restrictions.forEach((x) => { if (x.region === "cma.toronto") x.region = "cma.oshawa"; else if (x.region === "cma.oshawa") x.region = "cma.toronto"; })),
+    N((f) => { refusals(f)[0].occupation_or_sector = "noc:12345"; }),
+    N((f) => { const x = refusals(f)[0]; x.source_ref = { ...(f.restrictions[0].source_ref as Cite) }; }),
+    N((f) => { (f.validity[0].source_ref as Cite).quote = "months"; }),
   ];
   ok("R1.98 fail (shape): each of the breaker's 17 round-2 wrong files is caught (a missing, moved or widened refusal row, a renamed CMA, cap and refusal exemptions, small employer, a missing or early NOC 42202 cap, stream, ONE_OF, advertising and validity dates, a missing advertising row or channel list, a high-wage quote cited to the low-wage page) and the fresh reviewer's 5 (a misspelt or swapped CMA code, an occupation on a refusal row, a refusal row cited to the cap sentence, a one-word quote)", caught.every(Boolean), caught.map((c, i) => c ? "" : `N${i + 1}`).filter(Boolean));
   // On a date in each column, ruleAt reads the page's figure for that date (P-496 (1): a later column never rewrites an earlier one).
