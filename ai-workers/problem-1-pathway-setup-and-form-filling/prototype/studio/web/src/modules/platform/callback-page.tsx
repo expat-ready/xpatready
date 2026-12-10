@@ -51,6 +51,7 @@ export function CallbackPage() {
       if (!code || sent.has(code)) { void decide(); return; }
       sent.add(code);
       latest = code;
+      codeRef.current = null;   // break m1: an earlier link's set-password form and its late answer are over
       setState({ step: "working" });
       const mine = ++posts;
       pending = (async () => {
@@ -128,10 +129,12 @@ function SetPassword({ email, codeRef, onRefused }: { email: string; codeRef: Re
     const code = codeRef.current;
     if (!code) { onRefused(); return; }
     setBusy(true); setErrors({});
-    let res: Response;
-    try { res = await fetch("/api/platform/session/callback", { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify({ code, password }) }); }
+    let res: Response, text: string;
+    // Break n1: the answer's body is read inside the try too, so a connection lost mid-answer never leaves the button busy.
+    try { res = await fetch("/api/platform/session/callback", { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify({ code, password }) }); text = await res.text(); }
     catch { setBusy(false); setErrors({ form: UNREACHABLE }); return; }
-    const text = await res.text();
+    // Break m1: another link opened in this tab meanwhile (a new code in the ref, or none): this answer no longer decides.
+    if (codeRef.current !== code) return;
     const data: unknown = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
     setBusy(false);
     setPassword(""); setConfirm("");   // the password is never kept past the answer, whatever it is
@@ -143,7 +146,7 @@ function SetPassword({ email, codeRef, onRefused }: { email: string; codeRef: Re
     if (res.ok) { codeRef.current = null; setErrors({ form: "Your password is set, but the server answered in a way this page does not understand. Sign in with your email and new password." }); return; }
     const p = problemOf(data, res.status);
     if (res.status === 401 && p.code === "SIGN_IN_CODE_REFUSED") { onRefused(); return; }   // used, expired or replayed
-    if (res.status === 422) { setErrors({ password: p.detail ?? PASSWORD_RULE_WORDS }); requestAnimationFrame(() => passwordField.current?.focus()); return; }
+    if (res.status === 422 && p.code === "PASSWORD_RULE") { setErrors({ password: p.detail ?? PASSWORD_RULE_WORDS }); requestAnimationFrame(() => passwordField.current?.focus()); return; }
     if (res.status === 409) { setErrors({ form: p.detail ?? "Someone is setting this password right now. Try again in a moment." }); return; }   // the lock: nothing set, the link still works
     // Any other refusal may come from the sign-in step that runs after the password is set (a locked firm, too many tries, the
     // provider): never "not set" and never "ask your Owner" (review I2).
@@ -157,10 +160,11 @@ function SetPassword({ email, codeRef, onRefused }: { email: string; codeRef: Re
       <form className="mt-4 flex flex-col gap-3" onSubmit={submit} noValidate>
         <Field label="Email"><Input type="text" value={email} readOnly autoComplete="username" data-set-password-email /></Field>
         <Field label="New password" hint={errors.password ? undefined : PASSWORD_RULE_WORDS} error={errors.password}>
-          <Input ref={passwordField} type={shown ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} readOnly={busy} autoComplete="new-password" maxLength={256} required data-new-password />
+          {/* Break m3: no maxLength: a longer password is never cut silently; the server's rule refuses it in words. */}
+          <Input ref={passwordField} type={shown ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} readOnly={busy} autoComplete="new-password" required data-new-password />
         </Field>
         <Field label="Type the password again" error={errors.confirm}>
-          <Input ref={confirmField} type={shown ? "text" : "password"} value={confirm} onChange={(e) => setConfirm(e.target.value)} readOnly={busy} autoComplete="new-password" maxLength={256} required data-confirm-password />
+          <Input ref={confirmField} type={shown ? "text" : "password"} value={confirm} onChange={(e) => setConfirm(e.target.value)} readOnly={busy} autoComplete="new-password" required data-confirm-password />
         </Field>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} data-show-password />Show password</label>
         {errors.form ? <Notice tone="danger" title="Password not set"><span data-set-password-error>{errors.form}</span></Notice> : null}

@@ -192,6 +192,15 @@ try {
   const a1 = await axe(p); ok("PF-4bs3b: axe clean at 1440 with the rule shown beside the field", a1.length === 0, a1.join(" | ") || undefined);
   await p.screenshot({ path: join(SHOTS, "set-password-refused-1440.png"), fullPage: true });
 
+  // (b) fail, break m3: a password over 256 characters is sent whole (never cut by the field) and refused in words
+  const long = `Aa1${"x".repeat(297)}`;
+  await p.locator("[data-new-password]").fill(long);
+  ok("PF-4bs3b (b) fail (break m3): the field keeps a 300-character password whole (no silent cut to 256)", (await p.locator("[data-new-password]").inputValue()).length === 300);
+  await setPassword(p, long);
+  await p.waitForFunction(() => !document.querySelector("[data-set-password] button[aria-busy=true]") && (document.querySelector("[data-new-password]") as HTMLInputElement | null)?.value === "", undefined, { timeout: 15_000 });
+  ok("PF-4bs3b (b) fail (break m3): the server refuses it with the rule beside the field, and the form stays",
+    (await fieldError(p)) === PASSWORD_RULE_WORDS && callbacks(p).at(-1)?.password?.length === 300 && fake.users.get(OWNER)?.status === "FORCE_CHANGE_PASSWORD");
+
   // (b)+(a) pass: the same link, a valid password → set-up → /home signed in
   await setPassword(p, pwOwner);
   await p.locator('[data-step="set-up"]').waitFor({ timeout: 15_000 });
