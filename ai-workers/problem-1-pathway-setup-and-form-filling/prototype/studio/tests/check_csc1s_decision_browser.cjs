@@ -180,7 +180,7 @@ const OWNER = "representative@sample-firm.example.com", OFFICER = "user-o@sample
       await dialog.waitFor({ state: "detached", timeout: 30000 });
       await panel.locator("[data-decision-history-toggle]").click();
       ok("DS3 pass: the correction is the latest; 1 earlier decision opens the history with who recorded each, by name",
-        sql(`select count(*) from case_decision where case_id = '${A.id}' and kind = 'DECISION'`) === "2" && /recorded by Representative \(Sample\)/.test(await panel.locator("[data-decision-history]").innerText()), await panel.locator("[data-decision-filing]").innerText());
+        sql(`select count(*) from case_decision where case_id = '${A.id}' and kind = 'DECISION'`) === "2" && /recorded by Elena Marchetti/.test(await panel.locator("[data-decision-history]").innerText()), await panel.locator("[data-decision-filing]").innerText());
       await shot("6-corrected");
     }
 

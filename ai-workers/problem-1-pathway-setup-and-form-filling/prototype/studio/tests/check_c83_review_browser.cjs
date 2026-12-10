@@ -31,6 +31,9 @@ const tsx = (f) => spawnSync(path.join(STUDIO, "node_modules", ".bin", "tsx"), [
   const s = tsx("tests/runtime/setup_c83_walk.ts");
   const d = JSON.parse(String(s.stdout).trim().split("\n").pop() || "{}");
   ok("setup: a case with round 1 (one filing approved, one sent back) and round 2 sent, through the product's routes", !!d.caseId && !!d.r1 && !!d.r2, { exit: s.status, err: String(s.stderr).slice(-400) });
+  // IR-2b: the seeded staff carry realistic names, so "who typed it" is the officer's display name as stored, not a role word.
+  const officerName = d.officer ? sql(`select s.display_name from platform_staff s join runtime_case c on c.firm_id = s.firm_id where s.actor_id = '${d.officer}' and c.id = '${d.caseId}'`) : "";
+  ok("setup: the case officer has a display name (who typed the change)", officerName.length > 0, { officer: d.officer });
   const shotsDir = SHOTS ? path.resolve(SHOTS) : null;
   const browser = await chromium.launch(require("../acceptance/lib/launch-options.cjs").chromiumOptions({ headless: true }));
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: shotsDir ? 2 : 1, reducedMotion: "reduce" });
@@ -74,7 +77,7 @@ const tsx = (f) => spawnSync(path.join(STUDIO, "node_modules", ".bin", "tsx"), [
     await p.locator("[data-review-footer]").waitFor(T);
     const changed = p.locator("[data-review-form][data-state=changed_since_review]");
     ok("C8.3 walk 4 pass (BR-3, BR-6): opening by the representative moves the filing to Under review; only the changed form reads \"Changed since review\"; the detail shows before → after and who typed it",
-      sql(`select status || '|' || opened_by from review_round_filing where round_id='${d.r2}'`) === `under_review|${d.rep}` && (await changed.count()) === 1 && /VILLE/.test(await p.locator("[data-changes]").innerText()) && /Case officer/.test(await p.locator("[data-changes]").innerText()));
+      sql(`select status || '|' || opened_by from review_round_filing where round_id='${d.r2}'`) === `under_review|${d.rep}` && (await changed.count()) === 1 && /VILLE/.test(await p.locator("[data-changes]").innerText()) && (await p.locator("[data-changes]").innerText()).includes(officerName));
     await shot("04-round-2-changed-since-review");
     await p.setViewportSize({ width: 1024, height: 800 });
     await shot("04b-round-2-at-1024");
@@ -132,7 +135,7 @@ const tsx = (f) => spawnSync(path.join(STUDIO, "node_modules", ".bin", "tsx"), [
     await p.locator("[data-change-only]").waitFor(T);
     const withdrawn = p.locator(`[data-review-filing="${d.fS}"] [data-review-form][data-state=approval_withdrawn]`);
     ok("C8.3 walk 9 pass (P-412 F1, §5): only the form a later change touched reads \"Approval withdrawn: … changed by …\"; the footer offers \"Re-approve 1 changed form\"",
-      (await withdrawn.count()) === 1 && /^Approval withdrawn: .+ changed by Case officer/.test(await p.locator("[data-withdrawn]").innerText()) && /Re-approve 1 changed form/.test(await p.locator("[data-reapprove]").innerText())
+      (await withdrawn.count()) === 1 && (await p.locator("[data-withdrawn]").innerText()).startsWith("Approval withdrawn: ") && (await p.locator("[data-withdrawn]").innerText()).includes(` changed by ${officerName}`) && /Re-approve 1 changed form/.test(await p.locator("[data-reapprove]").innerText())
         && (await p.locator(`[data-review-filing="${d.fS}"] [data-review-form][data-state=approved]`).count()) >= 1);
     await shot("09-approval-withdrawn-change-only");
     // Keyboard first: Tab from the form's own button lands on its chip (a real key press, as a person moves).

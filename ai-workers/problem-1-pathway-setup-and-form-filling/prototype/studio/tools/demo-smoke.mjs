@@ -3,7 +3,7 @@
 // author's Immigration programs; the Case officer's Cases, the finished-story case and its forms (Prepare application);
 // Client A's questionnaire on that case; DEMO-LINK: the Release 1 screens (the staff Home, Leads and the Bookings
 // calendar, which show the firm sign-in card to a visitor not signed in, and the Sample firm's public booking page with its
-// Sample consultation type, "Free consultation (Sample)", seeded by api/src/front-office/booking-seed.ts). It presses no button (no priced button, no write, live AI untouched) and only
+// Sample consultation type, "Introductory consultation" (before IR-2b "Free consultation (Sample)"), seeded by api/src/front-office/booking-seed.ts). It presses no button (no priced button, no write, live AI untouched) and only
 // opens pages. Each screen fails on: a script error on the page, a server error (5xx) from /api, an error notice
 // ("could not be loaded", "went wrong", …), or the screen's own content not appearing within 20 s. The first screen that
 // breaks ends the walk, named in the output and in $GITHUB_STEP_SUMMARY, with a screenshot when --shots is given.
@@ -19,7 +19,10 @@ import { createRequire } from "node:module";
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : dflt; };
 const BASE = arg("--base", "http://localhost:4400").replace(/\/$/, ""), SHOTS = arg("--shots", ""), WAIT = Number(arg("--timeout-ms", "20000"));
 const STORY_REF = "SAMPLE-VV-FAMILY-1";
-const SAMPLE_TYPE = "Free consultation (Sample)", BOOK = "/book/sample-firm";   // DEMO-LINK (booking-seed.ts SAMPLE_TYPE)
+// IR-2b: the seed names it "Introductory consultation"; a demo seeded before keeps "Free consultation (Sample)" until its
+// next Demo › Reset renames it (demo-reset.ts renameFormerSampleType), and the deploy does not reset, so either name counts.
+const SAMPLE_TYPE = "Introductory consultation", BOOK = "/book/sample-firm";   // DEMO-LINK (booking-seed.ts SAMPLE_TYPE)
+const SAMPLE_TYPE_TEXT = /Introductory consultation|Free consultation \(Sample\)/;   // the seed's name, or the one it gave before IR-2b
 const AUTHOR = "user-A", OFFICER = "user-O";
 const t0 = Date.now(), lines = [], writes = [];
 const say = (l) => { lines.push(l); console.log(l); };
@@ -113,7 +116,7 @@ async function walk() {
     await screen(page, "Staff home (/home)", AUTHOR, "/home", staffPage("Home"));
     await screen(page, "Leads (/front-office/leads)", AUTHOR, "/front-office/leads", staffPage("Leads"));
     await screen(page, "Bookings calendar (/front-office/bookings)", AUTHOR, "/front-office/bookings", staffPage("Bookings"));
-    await screen(page, `Public booking page (${BOOK})`, AUTHOR, BOOK, (p) => p.locator("[data-type-card]").filter({ hasText: SAMPLE_TYPE }), undefined, null, `the Sample consultation type "${SAMPLE_TYPE}" is not on the page`);
+    await screen(page, `Public booking page (${BOOK})`, AUTHOR, BOOK, (p) => p.locator("[data-type-card]").filter({ hasText: SAMPLE_TYPE_TEXT }), undefined, null, `the Sample consultation type "${SAMPLE_TYPE}" is not on the page`);
     await screen(page, `Booking times (${BOOK}/sample-free-consultation)`, AUTHOR, `${BOOK}/sample-free-consultation`, (p) => p.getByRole("heading", { level: 1, name: "Choose a time" }));
     // 3. Case officer: Cases.
     await screen(page, "Cases (/cases), as the Case officer", OFFICER, "/cases", (p) => p.getByRole("heading", { level: 1, name: "Cases" }),
