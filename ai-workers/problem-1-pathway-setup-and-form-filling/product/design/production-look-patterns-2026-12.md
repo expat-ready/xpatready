@@ -10,7 +10,7 @@ Evidence lane, read-only on product code, US$0, live AI off. This page feeds PL-
 | B2 | `prototype/studio/web/src/styles/tokens.css` (the team's tokens, copied unchanged) | "this file is the ONLY colour source" · Blue #0862C5 is `--color-primary` · Electric Blue and Orange "TEXT-BANNED" |
 | B3 | `screens/W1-visual-system/concept-draft.md` (VS-1…VS-9) and `web/src/styles/levels.css` | "Type 24/18/16/14/12 only; Proxima Nova headings; 4 px spacing grid" · "Selection stays primary blue (tint + 3 px bar)" |
 | B4 | `product/EXPERIENCE.md` §1, §3 | "Team tokens only (colour, type, spacing, radius)" · "One row of tabs at most" · side panel "480–560 px drawer" |
-| B5 | `product/STANDARDS.md` | WCAG 2.2 AA is the floor |
+| B5 | `product/STANDARDS.md`, `product/EXPERIENCE.md` line 3 | "axe-core on every screen state" · the bar includes "WCAG 2.2 AA" |
 | B6 | `design/ux-2026-11-11/04-ux-standard-skill.md` (P-473) | "At most 3 type sizes" per panel · "brand blue only for the one filled button, links and focus" · "targets ≥ 24 px (client: ≥ 44 px)" |
 | B7 | `design/ux-2026-11-11/01-rubric.md` D1, D8, D9 | D1 at 8: "3 type sizes per panel; no one-off values" |
 | B8 | `design/ux-2026-11-11/03-plan-to-9.md`, `design/master-plan-2026-11-11/06-ux-framework.md` | "Branding stays (colours, fonts)"; score the journey first |
@@ -37,13 +37,13 @@ The team's style guide (`code/ERv2-frontend@*/docs/style-guide/`) is Mac only an
 | T9 | USWDS Link, https://designsystem.digital.gov/components/link/ | "Screen reader label for external links that open in new tabs." | External links carry an icon and a screen-reader label; it gives no rule on when. |
 | T10 | MDN, https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/noopener | "the same rel behavior as setting rel=\"noopener\"" | Modern browsers already apply `noopener` to `target="_blank"`; we still write it (T6). |
 
-**Rules for us (refines PL-20; nothing here changes PL-20's touch list):**
+**Rules for us (refines PL-20; N3 differs from P-993 (1) on outside sites: conflict K8, Question 4):**
 
 | Rule | Link kind | Behaviour | Sources |
 |---|---|---|---|
 | N1 | Any in-app page or record | Same tab (React Router). In a staff work area the record may open in the workspace strip (§2), never a browser tab. | T1, T4, T7; B4 |
 | N2 | A look-up during a task (help, policy, a source's quote, "where used") | An in-app right panel, not a new tab: the page keeps its scroll and typed input. | T3; B1 "Read-and-act = right-anchored panel"; Notion S5 below |
-| N3 | An outside site | Same tab by default. A new tab only where leaving would lose typed input (a form in progress): then "(opens in new tab)" in the visible link text and `rel="noopener noreferrer"`. | T4, T5, T6, T8 |
+| N3 | An outside site | What the sources say: same tab by default; a new tab only where leaving would lose typed input (a form in progress), then "(opens in new tab)" in the visible link text and `rel="noopener noreferrer"`. P-993 (1) and PL-20 list every outside site as a new-tab case: K8. | T4, T5, T6, T8 |
 | N4 | A file the person asked to see (generated PDF, an official form, a source document) on desktop | New tab allowed, with "(opens in new tab)" or the same words as an icon's accessible name; on a phone, same tab or download. | T2, T6, T9 |
 | N5 | A button that opens a tab (`window.open`) | Only for N3 or N4, and its label says so. | T7, T8 |
 | N6 | The person's own Ctrl/Cmd-click or middle-click | Always left to the browser (our workspace strip already turns it into a background tab, `components/workspace.tsx`). | T8 |
@@ -83,7 +83,7 @@ Measured today (main `6076ff2fb`, 10 Dec): 24 `target="_blank"` or `window.open(
 
 Measured on an isolated copy of main `6076ff2fb` (`isolated.sh pl21 4465`, the finished story loaded), Chromium at 1440 × 900, computed styles read in the page; screenshots stay on this copy (git-ignored, as the rule says). Screens: **S-A** Immigration programs (`/`), **S-B** Program structure (`/structure`), **S-C** Cases list (`/cases`), **S-D** the family case page (`/cases/:id`), **S-E** Client questionnaire as Client A (`/cases/:id/questionnaire` after "Hand to Client A").
 
-**App-wide facts (all five screens):** header 56 px, white (`surface-raised`), 1 px `#D9D9D9` rule; above it a 24 px "Sample data" band; body 14 px Inter on `#F7F7F7`; every heading in **Inter** (Proxima Nova is not in the app: `web/public/fonts` holds only `inter/`); page title 24 px. Code-wide (main, `web/src/**/*.tsx`): `text-[13px]` 229, `text-[11px]` 43, `text-[12px]` 32, `text-[10px]` 2; radius classes `rounded-lg` (8) 333, `rounded-xl` (12) 294, `rounded` (4) 89, `rounded-md` (6) 82, `rounded-sm` 20, `rounded-full` 94; raw hex in screens 37 (violet `#7c3aed` 11 of them).
+**App-wide facts (all five screens):** header 56 px, white (`surface-raised`), 1 px `#D9D9D9` rule; above it a 24 px "Sample data" band; body 14 px Inter on `#F7F7F7`; every heading in **Inter** (Proxima Nova is not in the app: `web/public/fonts` holds only `inter/`); page title 24 px. Code-wide (main, `web/src/**/*.tsx`): `text-[13px]` 229, `text-[11px]` 43, `text-[12px]` 32, `text-[10px]` 2; radius classes `rounded-lg` (8) 333, `rounded-xl` (12) 294, `rounded` (4) 89, `rounded-md` (6) 82, `rounded-sm` 20, `rounded-full` 94; raw six-digit hex in `.tsx` files 40 in 18 files (`grep -rhoE "#[0-9a-fA-F]{6}\b" --include=*.tsx`; the 7 Dec audit counted 37 in 16), violet `#7c3aed` 11 of them.
 
 | Screen | Element | Today | Recommended | Source |
 |---|---|---|---|---|
@@ -91,13 +91,13 @@ Measured on an isolated copy of main `6076ff2fb` (`isolated.sh pl21 4465`, the f
 | all | Chrome above the page title | Sample band 24 + header 56 + release band 33 (Content) + "where am I" line 45: page title at y = 181 (S-A, S-B), 146 (S-C, S-D) | Title at y ≤ 136: crumbs move into the header (B1 "breadcrumb lives in the app header"), the Sample note into the header badge | B1; W focus-not-obscured (sticky chrome); B7 D1 "visual weight of chrome vs content" |
 | all | Heading font | Inter | **Proxima Nova** for page and section headings (needs the font files: Question 1) | B1, B3, P-994 |
 | S-A, S-B, S-D | Page title weight | 700 on S-A, 600 elsewhere | 600 everywhere | B7 D8 (same thing looks the same) |
-| all | Page left edge at 1440 | 248 (S-A, S-B: menu), 208 (S-C: 1024 column), 80 (S-D: 1280 column), 432 (S-E: 576 column) | Two widths only: work pages fill the column with 24 px gutters; reading pages (client) 640 max | B6 rule 8 (client pages), B7 D8; D2 spacing |
+| all | Page left edge at 1440 | 248 (S-A, S-B: menu), 208 (S-C: 1024 column), 80 (S-D: 1280 column), 432 (S-E: 576 column) | Two widths only: work pages fill the column with 24 px gutters; reading pages (client) one column, 640 max (our choice on the 4 px grid, near today's 576) | B7 D8 ("same thing looks the same"); B3 4 px grid |
 | S-D | Type sizes in use | 13 px on 634 text elements, 11 px on 170, 12 px 336, 14 px 199, 16, 18, 24: **7 sizes** | 12 / 14 / 16 / 18 / 20 / 24 only; ≤ 3 per panel; 13 → 14 (body) or 12 (meta); 11 → 12 | B1, B6 rule 2, B9 |
 | S-E | Type sizes in use | 11 px on 89 elements (the "Done" chips and part counts), 14, 16, 24 | 11 → 12 | B1; D2 12 smallest body |
 | S-A | Type sizes | 12, 13, 14, 16, 24, 11 | drop 13 and 11 | B1 |
 | S-B | Type sizes | 12 px on 144 elements (the "Can't retire yet" lines), 14, 16, 24, 11, 13 | 12 for meta is on scale; drop 11 and 13 | B1 |
 | S-C | Type sizes | 11, 12, 13, 14, 24 | drop 11 and 13 | B1 |
-| S-A…S-D | Button heights (in `main`) | 16, 20, 22, 24, 28, 30, 32, 36, 44 px (S-D: 126 at 32, 14 at 28, 12 at 24) | Two control heights: 36 default, 32 compact (tables, toolbars); client pages 44; nothing under 24 | W target size; B6 rule 12; D2, D5 |
+| S-A…S-D | Button heights (in `main`) | 16, 20, 22, 24, 28, 30, 32, 36, 44 px (S-D: 126 at 32, 14 at 28, 12 at 24) | Two control heights: 36 default, 32 compact (tables, toolbars); client pages 44; nothing under 24 | W 2.5.8 (24 floor); B6 rule 12 (44 client); D5 `@carbon/layout@11.64.0` `scss/generated/_size.scss`: "$size-sm: 2rem;" (32); 36 is our choice on the 4 px grid (B3), today's filled button height on S-C, within B4's "36–44 px rows" |
 | all | Corner radius | 4, 6, 8, 12 and full on one screen (S-D: 6 px ×151, 8 px ×203, 12 px ×20) | Three steps: 4 (chips, badges, checkboxes), 8 (`--radius`: buttons, inputs, cards, panels, dialogs), full (pills, avatars) | B2 `--radius: 0.5rem`; D1 small 8, D2, D5 |
 | all | Primary colour | `#0862C5` on filled buttons; links `#054E9C`; focus ring blue | keep | B2, B6 |
 | S-B, S-D | AI violet | raw `#7c3aed` / `#6d28d9` / `#c4b5fd` in components | a `--color-ai` role (and text / tint pair) in the token file | B2 "ONLY colour source"; B3 VS-2 "violet AI" |
@@ -126,6 +126,7 @@ Gap to the stop line (D1 8 per rubric §3): every screen needs the type, radius 
 | K4 | Sizes "12 / 14 / 16 / 18 / 20 / 24" (B1, P-994) | EXPERIENCE §1 "14 px UI text, 12/16/18/24 steps" and W1 VS-7 "24/18/16/14/12 only" leave out 20 | Not a brand-vs-outside conflict but ours vs ours: P-994 names 20; I use 20 only for stat numbers. Question 2. |
 | K5 | B1 "breadcrumb lives in the app header (`crumbs`)" | — | Ours vs the app: the app draws a separate "where am I" line under the header (`components/frame.tsx` `WhereLine`). PL-22 should follow B1; Question 3. |
 | K6 | PF-31 workspace strip (founder, 23 Nov) | Atlassian "Don’t use tabs to navigate to different pages" (S1) | No conflict in effect: the strip is navigation (`nav`, `aria-current`), not ARIA tabs. Keep. |
+| K8 | P-993 (1) as recorded: a new tab where industry practice puts one, "outside sites, file downloads or previews"; PL-20's Done when keeps outside sites in a new tab with a hint | GOV.UK "Avoid opening links in a new tab or window." (T4), NN/g (T1): same tab, outside sites included; new tab only to keep typed input (T5) | Not overridden: PL-20 follows P-993 (1) as written unless the Lead rules otherwise. Question 4. |
 | K7 | B6 "brand blue only for the one filled button, links and focus" | M3 / SLDS tinted selection | Ours plus B3 VS-6 (selection stays primary blue as a tint and 3 px bar). |
 
 ## 6. Recommended token set for PL-22
@@ -141,11 +142,11 @@ Everything here is either already a team token (kept) or a new token filling a g
 | Header | `--header-h` | 56 px; logo 24 px tall; area name 14/600 | kept (from `h-14`) | B3, D2 |
 | | chrome budget | header + one 40 px context row (crumbs, release state) at most; Sample note inside the header | new | B1, W 2.4.11 |
 | Spacing | `--space-1…8` | 4, 8, 12, 16, 24, 32, 48, 64 | new names on the 4 px grid | B3 VS-7; D2, D3, D5 |
-| | page gutter / section gap / card padding | 24 / 24 / 16 px at 1440 | new | D2, D5 |
-| Width | `--page-read-max` | 640 px (client pages, forms read top to bottom; today 576) | new | B6 rule 8; S-E measured |
+| | page gutter / section gap / card padding | 24 / 24 / 16 px at 1440 | new; our choice on the 4 px grid (no source states these three values) | B3 VS-7; steps exist in D2 and D5 scales |
+| Width | `--page-read-max` | 640 px (client pages, forms read top to bottom; today 576) | new; our choice on the 4 px grid (no source states it) | S-E measured; B7 D8 |
 | | work pages | the full column, 24 px gutters | new | B4 "dense-but-readable" |
 | Radius | `--radius-sm` / `--radius` / `--radius-full` | 4 / 8 / 9999 px | `--radius` kept; others new; drop 6 and 12 | B2; D1, D2, D5 |
-| Controls | `--control-h` / `--control-h-compact` / `--control-h-touch` | 36 / 32 / 44 px; no target under 24 | new | W 2.5.8, B6 rule 12, B1 44 px rows |
+| Controls | `--control-h` / `--control-h-compact` / `--control-h-touch` | 36 / 32 / 44 px; no target under 24 | new (36 our choice, see the gap row) | W 2.5.8; B6 rule 12; B4 "36–44 px rows"; D5 "$size-sm: 2rem;" |
 | Colour | primary, primary-hover, surface, surface-raised, text, text-muted, text-link, border, border-strong, ring, danger, warn, ok (+ text-*) | as `tokens.css` today | kept | B2 |
 | | `--color-ai`, `--color-ai-text`, `--color-ai-tint` | violet, values to be checked ≥ 4.5:1 by the token-contrast test | new (replaces 11 raw hex) | B2, B3 VS-2, W 1.4.3 |
 | | `--color-selected` (tint) | the primary tint plus a 3 px primary bar, as W1 draws it | new name for W1's rule | B3 VS-6 |
@@ -159,5 +160,8 @@ Everything here is either already a team token (kept) or a new token filling a g
 1. **Proxima Nova:** bring the team's self-hosted Proxima Nova files (`code/ERv2-frontend@*/public/fonts`, licensed to the team) into `web/public/fonts` on the Mac, and read the style guide's typography page there **(Recommended: the brand says Proxima Nova and the app has never shown it; a cloud lane cannot copy it)**, or keep Inter for headings and record that.
 2. **Size 20:** amend EXPERIENCE §1 to the P-994 list (12/14/16/18/20/24) **(Recommended: one list in every document)**, or drop 20 from PL-22.
 3. **Crumbs in the header:** PL-22 moves the "where am I" crumbs into the header per TEAM-PATTERNS **(Recommended: about 45 px back above the fold on every page)**, or keep the separate line and amend TEAM-PATTERNS.
+
+4. **Outside sites (K8):** keep P-993 (1) (outside sites open in a new tab, labelled, as PL-20 does now) **(Recommended for now: PL-20 is in flight and the founder's words were about in-app links; every outside new tab gets the "(opens in new tab)" words and `noopener`, which is what G201, H83 and GOV.UK ask when a new tab is used)**, or move outside sites to the same tab per GOV.UK and NN/g in a later row.
+5. **Rubric scope:** this page scores only D1, D8 and D9, the dimensions PL-22 changes; a full 14-dimension round belongs to the next UX audit round (`ux-audit` draft) **(Recommended)**, or PL-21 adds it.
 
 Not done here: Salesforce Help and Clio could not be read (S6, S7); the team's style guide is Mac only. Earlier, broader research (trust, help, sales signals) is in `design/production-look-research-2026-12-08.md`; this page does not repeat it.
