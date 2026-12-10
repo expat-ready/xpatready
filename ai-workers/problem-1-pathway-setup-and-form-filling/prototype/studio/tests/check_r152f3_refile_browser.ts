@@ -7,6 +7,8 @@
 //       the prospect's page shows it;
 //   M3  pass: a company's prospect is offered (accent- and space-free search) and the email moves to it;
 //   M4  more than 20 matches: 20 shown and a line says so; M5 fail: a server 409 shows its words and the list is read again;
+//   F3b (R1.52-F3b): Move and Un-file send `from`, the record the screen shows the email on; the stale cases (M2, U3) are
+//       stopped by the server's 409 CHANGED (the screen's read before the write is gone);
 //   M6  fail: a chosen record that is gone (404 RECORD_NOT_FOUND) is not taken for the email having left;
 //   M2  fail: Move with nothing chosen says "Choose a record first." and changes nothing; the record the email is on is
 //       never offered; an email a colleague moved meanwhile is not moved again from the stale screen, and the panel says so;
@@ -148,16 +150,19 @@ try {
   const shownBulk = await p.locator("[data-move-option]").count();
   ok("R1.52-F3 M4: 21 matches show the first 20 and say \"Showing the first 20 matches\"", moreLine && shownBulk === 20
     && (await p.locator("[data-move-more]").innerText()).startsWith("Showing the first 20 matches."), { moreLine, shownBulk });
-  // M5 fail (review r2 Nit 5, break m1): the server answers 409 (a race the re-read cannot see) → its words, and the list is read again
-  let listReads = 0;
+  // M5 fail (review r2 Nit 5, break m1): the server answers 409 → its words, and the list is read again.
+  // R1.52-F3b: the screen sends `from`, the record it shows the email on (the server's guard; no read before the write).
+  let listReads = 0, moveSent: unknown = null;
   p.on("request", (r) => { if (r.method() === "GET" && /\/api\/platform\/emails\?/.test(r.url())) listReads++; });
-  await p.route("**/api/platform/emails/*/move", (r) => r.fulfill({ status: 409, contentType: "application/problem+json", body: JSON.stringify({ title: "Changed", detail: "This email's filing changed meanwhile. Reload and try again.", code: "CHANGED" }) }));
+  await p.route("**/api/platform/emails/*/move", (r) => { moveSent = r.request().postDataJSON(); return r.fulfill({ status: 409, contentType: "application/problem+json", body: JSON.stringify({ title: "Changed", detail: "This email's filing changed meanwhile. Reload and try again.", code: "CHANGED" }) }); });
   await p.locator("[data-move-option]").first().check(); listReads = 0;
   await p.locator("[data-move-submit]").click();
   const raceWords = await p.locator("[data-move-problem]").innerText({ timeout: 20_000 }).catch(() => "");
-  for (let i = 0; i < 50 && listReads < 2; i++) await p.waitForTimeout(100);   // the refresh follows the words; a miss is a FAIL below
-  ok("R1.52-F3 M5 fail: a 409 from the server says the email moved (break r2 N2) and reads the list again (the re-read, then the refresh); nothing moved",
-    raceWords.startsWith("This email was moved or un-filed after this page was opened.") && listReads >= 2 && sql(`select filed_id from msg_email where id = '${E4}'`) === lead.id, { raceWords, listReads });
+  for (let i = 0; i < 50 && listReads < 1; i++) await p.waitForTimeout(100);   // the refresh follows the words; a miss is a FAIL below
+  ok("R1.52-F3 M5 fail: a 409 from the server says the email moved (break r2 N2) and reads the list again (the refresh); nothing moved",
+    raceWords.startsWith("This email was moved or un-filed after this page was opened.") && listReads >= 1 && sql(`select filed_id from msg_email where id = '${E4}'`) === lead.id, { raceWords, listReads });
+  ok("R1.52-F3b M5: the Move request carries `from`, the record the screen shows the email on",
+    JSON.stringify((moveSent as { from?: unknown } | null)?.from) === JSON.stringify({ kind: "fo-lead", id: lead.id }), { moveSent });
   await p.unroute("**/api/platform/emails/*/move");
   // M6 fail (break r2 N5): the chosen record is gone (404 RECORD_NOT_FOUND) → the server's words; the email stays, its Move too
   await p.route("**/api/platform/emails/*/move", (r) => r.fulfill({ status: 404, contentType: "application/problem+json", body: JSON.stringify({ title: "Not found", detail: "No such record in your firm.", code: "RECORD_NOT_FOUND" }) }));
@@ -172,10 +177,14 @@ try {
   await p.reload(); await p.locator("[data-email-section]").waitFor({ timeout: 20_000 }); await openThread(p, "Study plan");
   await p.locator(`[data-email-unfile="${E4}"]`).click(); await p.getByRole("dialog").waitFor({ timeout: 20_000 });
   const meanwhile4 = await api(O, "POST", `/platform/emails/${E4}/move`, { record: { kind: "fo-lead", id: other.id } });
+  const unfileSent = p.waitForRequest((r) => r.method() === "POST" && /\/api\/platform\/emails\/[^/]+\/unfile$/.test(r.url()), { timeout: 20_000 });
   await p.locator("[data-unfile-confirm]").click();
+  const unfileFrom = (await unfileSent).postDataJSON() as { from?: unknown } | null;
   const staleUnfile = await p.locator("[data-unfile-problem]").innerText({ timeout: 20_000 }).catch(() => "");
   ok("R1.52-F3 U3 fail: an email a colleague moved meanwhile is not un-filed from the stale screen; the confirmation says so",
     meanwhile4.status === 200 && staleUnfile.startsWith("This email was moved or un-filed after this page was opened.") && sql(`select filed_id from msg_email where id = '${E4}'`) === other.id && refiled(E4) === "1|move", { staleUnfile, r: refiled(E4) });
+  ok("R1.52-F3b U3: the Un-file request carries `from`, the record the screen shows the email on; the server's 409 CHANGED is what stops it",
+    JSON.stringify(unfileFrom?.from) === JSON.stringify({ kind: "fo-lead", id: lead.id }), { unfileFrom });
   await p.keyboard.press("Escape"); await p.getByRole("dialog").waitFor({ state: "detached", timeout: 20_000 });
 
   // M3 (break r1 M1, m6): a company's prospect is found (by an accent-free, spaced-out search) and the email moves there
