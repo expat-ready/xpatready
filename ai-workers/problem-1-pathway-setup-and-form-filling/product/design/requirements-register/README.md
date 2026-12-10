@@ -16,8 +16,8 @@ The partner team wrote about 2,560 requirement lines with AI help. The four modu
 family's application" hold **550** of them. We judged each one by asking: *can a licensed consultant's firm do this
 today, on what we built?*, not "does our code cite the line".
 
-* **282 of 550 (51%) are delivered.** 212 work on today's main as the line asks, with a screen, an API call or a named
-  passing test as proof. 15 more are done by an AI step that a person approves, and 49 more reach the same outcome by
+* **282 of 550 (51%) are delivered.** 213 work on today's main as the line asks, with a screen, an API call or a named
+  passing test as proof. 14 more are done by an AI step that a person approves, and 49 more reach the same outcome by
   a simpler design (for example, links expire and are re-sent by staff instead of a self-service "new link" page).
   6 of the 282 are held until qa re-scores two Partial capabilities (C6.6, R1.5).
 * **153 (28%) are cut.** 83 are cuts a reviewer will not argue with. Most are lines the team itself withdrew, merged or
@@ -50,18 +50,18 @@ journey it blocks and a proposed backlog row.
 <!-- counts -->
 | Module | Lines | Delivered | by AI | by design | Held (qa re-score) | Gap | Cut | Cut proposed (founder decides) |
 |---|---|---|---|---|---|---|---|---|
-| SA-1B Pathway set-up (content team) | 224 | 84 | 9 | 15 | 2 | 36 | 57 | 21 |
+| SA-1B Pathway set-up (content team) | 224 | 85 | 8 | 15 | 2 | 36 | 57 | 21 |
 | AG-7 Case core | 127 | 66 | 0 | 7 | 4 | 28 | 8 | 14 |
 | AG-9 Documents | 77 | 31 | 5 | 4 | 0 | 8 | 14 | 15 |
 | CP-1 Client portal | 122 | 31 | 1 | 23 | 0 | 43 | 4 | 20 |
-| **All four** | **550** | **212** | **15** | **49** | **6** | **115** | **83** | **70** |
+| **All four** | **550** | **213** | **14** | **49** | **6** | **115** | **83** | **70** |
 
 Every line has one verdict on main `bdeedb446c` (550 lines; 276 delivered and 6 held, 115 gap lines in 35 proposed rows, 153 cut).
 <!-- /counts -->
 
 ## Method
 
-**No team wording (founder, 11 Dec):** this repository is public, so the register holds ids, the team document's name, our own outcome words, verdicts and evidence; no requirement text is quoted or paraphrased, and `build.py` refuses a reason or gap title too close to the team's text (30% of word triplets, 35% of content-word pairs so a paraphrase is caught, or any 5-word run, shared). Read a line's text in the team's document by its id.
+**No team wording (founder, 11 Dec):** this repository is public, so the register holds ids, the team document's name, our own outcome words, verdicts and evidence; no requirement text is quoted or paraphrased, and `build.py` refuses a reason or gap title too close to the team's text (30% of word triplets, 35% of content-word pairs so a paraphrase is caught, or any 5-word run, shared). Read a line's text in the team's document by its id. `wording-watch.tsv` (ids and scores only) lists the reasons whose content words mostly also appear in their line's title and outcome, for a person to review; it is not a failure.
 
 
 1. **Lines.** The id list is `design/requirements-triage-2026-12-08/triage.csv` (2,563 ids; 550 in these four
@@ -87,7 +87,7 @@ Every line has one verdict on main `bdeedb446c` (550 lines; 276 delivered and 6 
 4. **Evidence.** Each Delivered line carries:
    * the board status and tested-on date of its capability (`qa/CAPABILITIES.md`);
    * the code path under `prototype/studio/`;
-   * the check that proves it. This lane ran every check the register names (73, plus 2 related checks, 75 in all; two batches with `run-suites.sh
+   * the check that proves it. This lane ran 75 checks (the 72 the register names and 3 related ones; two batches with `run-suites.sh
      --only`, live AI off, on main's code `bdeedb446c`; the runner stamps the PR head, whose commits add records only),
      and `runs.tsv` gives each check's exit code and count: 74 of 75 pass; `check_pf4_identity` could not start in
      this cloud copy after two tries (it needs a database the Mac set-up makes), and the one line it backs, AG-7-42, is

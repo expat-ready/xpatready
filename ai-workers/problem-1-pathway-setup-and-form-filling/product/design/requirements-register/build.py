@@ -119,6 +119,25 @@ def wording_check(rows):
     return bad
 
 
+def wording_watch(rows):
+    """Not a failure (round 3 review): each reason's share of content words that also appear in its line's title and
+    outcome sentence, for a person to review. Writes ids and scores only (wording-watch.tsv), never team text."""
+    team = team_text()
+    words = lambda s: [w for w in re.findall(r"[a-z0-9]+", s.lower()) if w not in STOP and len(w) > 2]
+    out = ["id\tshare\tcontent words"]
+    for r in rows:
+        t = team.get(r["id"], "")
+        m = re.search(r"1\. Outcome\.\*\*(.*?)(?:- \*\*2\.|$)", t, flags=re.S)
+        head = (t[:200] + " " + (m.group(1) if m else t[:400]))
+        rw, tw = words(r["reason"]), set(words(head))
+        if len(rw) >= 6:
+            share = sum(w in tw for w in rw) / len(rw)
+            if share >= 0.6:
+                out.append(f"{r['id']}\t{share:.0%}\t{len(rw)}")
+    (HERE / "wording-watch.tsv").write_text("\n".join(out) + "\n")
+    return len(out) - 1
+
+
 def main():
     titles, order = {}, {}
     for r in csv.DictReader((P / "design/requirements-triage-2026-12-08/triage.csv").open()):
@@ -161,6 +180,7 @@ def main():
         extra = set(seen) - set(order[mod])
         bad += [f"{x} is not in the id list" for x in sorted(extra)]
     bad += wording_check(rows)
+    watch = wording_watch(rows)
     if bad:
         print("\n".join(bad))
         sys.exit(1)
@@ -239,6 +259,7 @@ def main():
             out.append("")
         (HERE / f"{mod}.md").write_text("\n".join(x.replace("\n", " ") if x.startswith("|") else x for x in out))
     print(block)
+    print(f"wording-watch.tsv: {watch} reasons for a person to review (60%+ of content words also in the line's title and outcome)")
 
 
 if __name__ == "__main__":
