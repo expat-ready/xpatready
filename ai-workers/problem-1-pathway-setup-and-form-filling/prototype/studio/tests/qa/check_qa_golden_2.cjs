@@ -34,6 +34,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const flat = (s) => s.replace(/\s+/g, " ").trim();
 
 (async () => {
+  // PL-16b: a pick list on one of IRCC's country lists takes the Sample family's country (acceptance/lib/m3.ts option), never its first entry.
+  const { option } = await import("../../acceptance/lib/m3.ts");
   const browser = await launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
   const p = await ctx.newPage();
@@ -183,7 +185,7 @@ const flat = (s) => s.replace(/\s+/g, " ").trim();
   }
 
   // ======================================================================= STEP 4 (client answers on the link; officer confirms)
-  const sample = (q) => q.options?.length ? q.options[0].key : q.shape?.phone ? { country_code: "91", number: "9876543210" }
+  const sample = (q) => q.options?.length ? option(q) : q.shape?.phone ? { country_code: "91", number: "9876543210" }
     : /^person\.(applying_from_country|country_of_birth|previous_residence_country)$/.test(q.fact) ? "India"
     : q.value_type === "yes_no" ? false : /expiry/.test(q.fact) ? "2035-06-30" : q.value_type === "date" ? (q.shape?.datePrecision === "month" ? "2015-01" : "2015-01-01") : q.value_type === "number" ? "5000"
     : q.value_type === "address" ? { street_name: "Sample Road", city: "Sample City", country: "Canada" } : /email/.test(q.fact) ? "client.a@example.com" : /family_name/.test(q.fact) ? "CLIENTA" : /given_names/.test(q.fact) ? "SAMPLE" : "SAMPLE";

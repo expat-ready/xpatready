@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { request } from "node:http";
 import { join } from "node:path";
 import { client, recorder } from "./api.ts";
+import { option } from "../../acceptance/lib/m3.ts"; // PL-16b: a country pick list takes the Sample family's country
 import { trialFor, readTrials } from "../../api/src/fill-trials.ts";
 
 const PORT = Number(process.argv[2] ?? 4430), DB = process.argv[3] ?? "xr_studio_runtime_r1";
@@ -167,7 +168,7 @@ async function main() {
   r = await call("POST", `/runtime/form-copies/${p71}/lock`, { kind: "filed" }, OFFICER);
   ok("P-71 fail: a copy of a form not ready to file cannot be filed or locked (409), with the reason", r.status === 409 && /facts? to answer or confirm before filing: do that, then generate a new copy/.test(r.body?.detail ?? ""), r.body?.detail);
   // Confirm every required fact IMM 5257 reads for the principal (Sample values by type), then make a new copy.
-  const sample = (q: { value_type: string; shape: { datePrecision: string; phone: boolean }; options: { key: string }[] | null; fact: string }) => q.options?.length ? q.options[0].key : q.shape.phone ? { country_code: "1", number: "5550100" }
+  const sample = (q: { value_type: string; shape: { datePrecision: string; phone: boolean }; options: { key: string; label?: string }[] | null; fact: string }) => q.options?.length ? option(q) : q.shape.phone ? { country_code: "1", number: "5550100" }
     : q.value_type === "yes_no" ? false : q.value_type === "date" ? (q.shape.datePrecision === "month" ? "1990-01" : "1990-01-01") : q.value_type === "number" ? "1000"
     : q.value_type === "address" ? { street_name: "Sample Road", city: "Sample City", country: "Canada" } : /email/.test(q.fact) ? "client.d@example.com" : "SAMPLE";
   // QA-165 (#1318): readiness also lists the mandatory boxes a copy would leave empty ("left empty on the form"); this fixture's
