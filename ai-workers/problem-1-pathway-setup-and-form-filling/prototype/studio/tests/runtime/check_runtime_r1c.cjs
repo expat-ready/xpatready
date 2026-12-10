@@ -18,6 +18,8 @@ const step = (name, pass, detail) => { results.push({ name, pass }); console.log
 const call = async (method, url, body, actor) => { const r = await fetch(`${BASE}/api${url}`, { method, headers: { "x-actor": actor, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined }); const t = await r.text(); return { status: r.status, body: t ? JSON.parse(t) : null }; };
 
 (async () => {
+  // PL-16b: a pick list on one of IRCC's country lists takes the Sample family's country (acceptance/lib/m3.ts option), never its first entry.
+  const { option } = await import("../../acceptance/lib/m3.ts");
   fs.mkdirSync(SHOTS, { recursive: true });
   for (const f of fs.readdirSync(SHOTS)) if (f.endsWith(".png")) fs.unlinkSync(path.join(SHOTS, f)); // numbering is per run
   const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -410,7 +412,7 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
     step("C4.4 tier 2 pass: with the dates in order, no fired check blocks IMM 5257", !after.readiness.missing.some((m) => m.reason === "a check fired"), after.readiness.missing.filter((m) => m.reason === "a check fired"));
   }
   // Confirm every required fact IMM 5257 reads for the principal (Sample values by type), as the officer would.
-  const sample = (q) => q.options?.length ? q.options[0].key : q.shape.phone ? { country_code: "1", number: "5550100" } : q.value_type === "yes_no" ? false
+  const sample = (q) => q.options?.length ? option(q) : q.shape.phone ? { country_code: "1", number: "5550100" } : q.value_type === "yes_no" ? false
     : q.value_type === "date" ? (q.shape.datePrecision === "month" ? "1990-01" : "1990-01-01") : q.value_type === "number" ? "1000"
     : q.value_type === "address" ? { street_name: "Sample Road", city: "Sample City", country: "Canada" } : /email/.test(q.fact) ? "client.a@example.com" : "SAMPLE";
   for (let pass = 0; pass < 3; pass++) {
