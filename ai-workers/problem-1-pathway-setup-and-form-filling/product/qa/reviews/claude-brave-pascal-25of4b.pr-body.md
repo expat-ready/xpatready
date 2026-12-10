@@ -13,7 +13,7 @@ Why: the founder wants the lab cleaned of dead weight, each deletion proved firs
 What could break: nothing (a records file). The deletions come in PR 2, after the tech lead approves.
 
 ## Result
-* **Paths: 296 (266 under `tools/`, 27 workflows, 3 git hooks): keep 290, delete 6, merge-into 0.** All 27 workflows ran in the last 4 days. 249 tool paths have a real caller, cited by file and line (2 of them only through a check's message telling the Lead to run them by hand). Ten self-tests of live tools are run by no workflow. They are kept, because wiring them into ci is a stage B gate question. `migration-additive.py` (P-823) is reached only by one of those tests: kept, with a decision owed (Question 6).
+* **Paths: 296 (266 under `tools/`, 27 workflows, 3 git hooks): keep 290, delete 6, merge-into 0.** `reviewer-gate.yml` is counted as keep because it runs, but it is marked for retirement (below). All 27 workflows ran in the last 4 days. 249 tool paths have a real caller, cited by file and line (2 of them only through a check's message telling the Lead to run them by hand). Ten self-tests of live tools are run by no workflow. They are kept, because wiring them into ci is a stage B gate question. `migration-additive.py` (P-823) is reached only by one of those tests: kept, with a decision owed (Question 6).
 * **The 6 deletions:**
   * `handover.sh`, `takeover.sh` and `lane-branches.sh` are the scripted Lead hand-over. Its fixed commit message has 0 hits on GitHub across 588 hand-overs, all done by hand.
   * `lane-watchdog.py`, `lane-watchdog-routine.md` and `routine-check.py` are the lane watchdog. Its comment tag is on 0 PRs, and no such scheduled task exists.
@@ -37,9 +37,9 @@ What could break: nothing (a records file). The deletions come in PR 2, after th
 * A third round needs the tech lead's `Lead allows round 3:` line (REVIEW.md §6); this lane asks for it rather than starting one.
 
 ## Added at the tech lead's request (Lead 98 on this PR, 11 Dec 05:1x IST)
-* **`reviewer-gate.yml`'s `judge` job:** 440 runs since 9 Dec 15:50 UTC, 0 success. It fails at the App-token step. Verdict: retire it, in its own founder-merged gate PR. LAB-AUT-1 then needs a new Done when.
+* **`reviewer-gate.yml`'s `judge` job:** 440 runs since 9 Dec 15:50 UTC, 0 success. It fails at the App-token step with "The permissions requested are not granted to this installation": the App was never given the "Checks: Read and write" setting that the workflow's header names as a founder step (A607). Verdict: retire it, in its own founder-merged gate PR; granting that setting is the alternative, for the desk and the founder to choose. LAB-AUT-1 then needs a new Done when.
 * **The Enforcer's 2.9 GB clone:** it is already shallow (`--depth 500`) and needs a day of history. Verdict: add `--filter=blob:none` (a `.claude/` gate change, the founder merges), measured before and after on the Mac.
-* Review round 3 runs on the diff since bfcf38346a (`Lead allows round 3:` on this PR).
+* Review round 3 ran on the diff since bfcf38346a (`Lead allows round 3:` on this PR). Verdict: Block on 6d264261e6. Round 2's I1 and I2 are fixed. One new Important: the reviewer-gate case left out the cause. It and the three Nits are answered in the next commit: the log line and the cause, the alternative named, the clone-proof steps, the 15-path cap cited from the brief, and the count line.
 
 ## Checks
 * `bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-docs.sh`: exit 0 ("docs OK").

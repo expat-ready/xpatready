@@ -127,3 +127,60 @@ This round covers only the diff: `git diff f26f4a046e..HEAD` (c224e4255d, bfcf38
 2. #2: correct the five rows above, update the counts, and add the P-823 Question.
 
 Reviewer round 2: Block bfcf38346a081c2ca2b52a45d5e3a1a3bb2286dd
+
+## Round 3
+
+Verdict round 3: Block 6d264261e682722d0b870d658ba3d3d2811169ee
+
+This round is allowed by the tech lead ("Lead allows round 3: diff only since bfcf38346a, on 103ab6e785"). It covers only `git diff bfcf38346a..6d264261e6`: 103ab6e785, plus 6d264261e6, which adds the two findings the tech lead asked for in the same comment. Inventory = `P/design/lab-inventory-2026-12-11.md` at 6d264261e6. This is not a risky PR (REVIEW §5): it is records only. The `reviewer-gate.yml` retirement and the Enforcer change it proposes each go in their own founder-merged PR.
+
+**1 Important, 3 Nit, 0 Pre-existing**
+
+### Round 2's open findings
+* **#1, live texts naming the six: fixed.** I ran `git grep` for the six file names over the whole tree at 6d264261e6 and left out `history/`, `qa/reviews/`, `reports/`, `reviewer-test-runs/`, `archive/`, the dated `design/` files and the six files themselves. Every remaining hit is now in the table at l.35-46, with a change and an owner:
+  * `CURRENT-LEAD.md:5`, `goal-and-order.md:169,227`, `tech-lead.md:93` and `DECISIONS.md:122`;
+  * `agent-failure-modes.md:253`, `items.schema.json:5`, `items.py:13`, `current-lead.sh:17`, `copy-age.sh:5` and `merge-wake.py:205`;
+  * `next/SKILL.md:43` and `enforcer.sh:53`.
+
+  The only other hit is BACKLOG row G-2, a record the inventory exempts. A wider search (`lane-watchdog`, `routine-check`, `lane-branches`, `takeover`, without the file extensions) found nothing new: the other hits use "takeover" as an ordinary word, in app code and security reviews. That makes 12 live texts, as the PR body says.
+
+  PR 2's scope is right. It has 10 text lines in 9 files: `CURRENT-LEAD.md`, `goal-and-order.md` (2 lines), `tech-lead.md`, `agent-failure-modes.md`, `items.schema.json`, `items.py`, `current-lead.sh`, `copy-age.sh` and `merge-wake.py`. With the 6 deletions that is 15 paths. The two `.claude/` lines go in a separate gate PR, and `DECISIONS.md` gets a new row from the tech lead. Neither is in PR 2.
+* **#2, the real-caller column: fixed.**
+  * `check-engine-hardcode.sh` (l.109), `check-lane-read.sh` (l.115) and `check-migration-additive.sh` (l.122) now say "real caller: none (no workflow runs it)". I re-read `engine.md:10`, `lanes.md:27` and `schema.md:13`: each only describes the check. Nothing under `.github`, `.githooks` or `.claude` runs any of the three.
+  * `migration-additive.py` (l.235) now says only its own test reaches it. `git ls-files | grep -c queue-gate` gives 0, and outside records the only reference is `check-migration-additive.sh:10`. Question 6 is added.
+  * `lead-pr.sh` (l.217) now cites `.claude/skills/lead-watch/SKILL.md:37` (`tools/lead-pr.sh reopen <n>`), which is right.
+  * `lead-sync.sh` (l.222) now cites `session-start.sh:21` (`bash "$PH/tools/lead-sync.sh" start`), run by the SessionStart hook at `.claude/settings.json:122-127`. That is also right.
+  * The counts add up. The table has 266 `P/tools/` rows (276 matches, less the 6 deletion rows at l.24-29 and the 4 tool rows in the live-text table), which matches `git ls-files P/tools | wc -l` = 266. Of these, 10 say "real caller: none (no workflow runs it)", 1 says "only its own test" and 6 are deletions, leaving 249 with a caller. 249 + 1 + 10 + 6 = 266. The numbers at l.9 and l.426 and in the PR body match.
+  * Only those 6 rows changed in this diff, so I spot-checked 10 rows the diff did not touch, chosen at random from the rows that cite a caller: `flow-buffer.py` (lead-watch.sh:242), `engine-hardcode.sh` (ci.yml:421), `founder-link-check.py` (stop-check.sh:87), `check-typecheck.sh` (ci.yml:628), `check-workflow-security.sh` (ci.yml:390), `proof-read-watch.py` (lead-watch.sh:122), `check-write-token.sh` (ci.yml:406), `cycle-timeline.py` (lead-watch.sh:134), `flaky-ledger.tsv` (cockpit-data.py:382) and `check-push-guard-fixtures.sh` (ci.yml:417). Each cited line is a real call or file read.
+
+### New in this diff
+
+1. **Important: the case for retiring `reviewer-gate.yml` gives the symptom but leaves out the root cause** (`P/design/lab-inventory-2026-12-11.md:359`; PR body, "Added at the tech lead's request", first bullet). Bug class: evidence without a root cause (rule 92 in REVIEW §9: no hit-and-trial, evidence and root cause).
+   * **The counts are right.** I counted the runs again through the Actions API (`event=workflow_run`, pages 1-5). Up to 23:46:42 UTC on 10 Dec there were 440 runs: 400 failure, 31 cancelled, 9 skipped, 0 success. There are 443 runs now, still with no success. Across all events, `status=success` gives `total_count` 0. All 100 `pull_request_target` runs on the first page ended in `startup_failure`.
+   * **The failing step is right.** On run 48675604191, job `judge` fails at `actions/create-github-app-token@64ab729a…`, and "Post the reviewer-gate check" is skipped. Three more failures I sampled (48676193171, 48484250273, 48344071800) fail at the same step.
+   * **What the row leaves out is the cause.** The job log of run 48675604191 says: "Failed to create token for "expat-ready/xpatready" (attempt 1): The permissions requested are not granted to this installation." The workflow asks for `permission-checks: write`. Its own header (`reviewer-gate.yml:10`) says "Founder step first (A607): the App needs Checks: Read and write". So the gate has never worked because the App was never given the Checks permission. That is a one-step founder setting, and it is an alternative to retiring the gate.
+   * "It does no useful work" is true, but the founder's decision to retire should be made knowing this. It also bears on the A607 → LAB-AUT-1 merge-into at l.407, whose carried clause is "step B merged".
+   * **Fix:** add the log line and the cause to the evidence cell, and give the alternative in one clause: grant the App Checks: Read and write, then the gate posts its check. Keep the verdict as the desk's and founder's decision.
+2. **Nit: the Enforcer proposal needs two more steps to be measurable** (`lab-inventory-2026-12-11.md:360`). Bug class: unmeasurable proof step. The claims are right:
+   * `enforcer.sh:589-590` clone and fetch with `--depth 500 --single-branch -b main`;
+   * `:637` needs `rev-list --count HEAD` ≥ 50;
+   * `:709` takes `rev-list -1 --before` the day's start;
+   * `:711` runs `git show "$c0:…/qa/CAPABILITIES.md"`.
+
+   So a depth-1 clone would break C03 and C06, as the row says. `--filter=blob:none` works together with `--depth`, and github.com serves partial clones. The repository is public, so the later blob fetches at `:590` (`checkout`), `:608` and `:711`, which run without the `-c "$AUTH"` header, still work. The row is properly hedged ("Unconfirmed until measured"). Two steps are missing:
+   * The clone already exists, so `:589` never runs again, and a fetch never makes an existing clone smaller. The "before and after" measure needs the clone folder deleted once first (`:591`'s own message already says "Lead: delete $CLONE").
+   * Time one Enforcer run before and after as well as the folder size, because each blob is now fetched only when a check needs it.
+3. **Nit: "15 paths, the most one PR may hold" gives no source** (`lab-inventory-2026-12-11.md:423`). Bug class: uncited limit. I found no 15-path cap in `WAY-OF-WORKING.md`, `rules/`, `REVIEW.md`, `.claude/` or `.github/workflows/`. If the cap comes from the lane's brief, say so. Otherwise drop the clause.
+4. **Nit: there is now a seventh "delete" verdict outside the count** (`lab-inventory-2026-12-11.md:9` "Keep 290, delete 6", against l.359 "delete (retire)" for `reviewer-gate.yml`, which is still **keep** at l.77). Bug class: inconsistent count. l.359 explains this, but the one-paragraph result at l.9 does not mention it. Add "(plus `reviewer-gate.yml` to retire in its own gate PR, at the tech lead's request)" to l.9 and to the PR body's Result line.
+
+### Checks run by the reviewer
+* `bash P/tools/check-docs.sh` on 6d264261e6: "docs OK", exit 0.
+* No personal names in the added lines. I scanned them for capitalised word pairs and found only "The Done" and "The Enforcer". The text uses role names only ("the founder", "the desk", "Lead 98").
+* GitHub was read with `gh api` GET calls only.
+* This is not a screen, so there was no journey test and there is no journey score.
+
+### To fix (Block: one Important is still open after the allowed third round, so the tech lead decides)
+1. Finding 1: add the App-permission root cause to l.359 and the PR body, and name the founder setting as the alternative to retiring.
+2. Nits 2-4 are optional.
+
+Reviewer round 3: Block 6d264261e682722d0b870d658ba3d3d2811169ee
