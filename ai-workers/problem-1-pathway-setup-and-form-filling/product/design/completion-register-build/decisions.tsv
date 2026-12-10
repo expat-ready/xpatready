@@ -1,0 +1,13 @@
+P-901	Rows-in-progress count in the Lead's 30-minute check	LAB	Lead	Not shaped	DECISIONS P-901 (4 Dec); no commit found	lead-watch prints the rows-in-progress count
+P-902	A check that enforces the 13:00–14:00 IST pipeline-change window	LAB	Lead	Not shaped	DECISIONS P-902 (4 Dec); no commit found	a pipeline PR outside the window is flagged by a check
+P-909	Tools PR: batch setting, quarantine of red checks, clean-up B3	LAB	Lead	Not shaped	DECISIONS P-909 (4 Dec); only the DECISIONS commit found	the three tool changes merged, or dropped with a reason
+P-959 (P-907)	Submit Google (CASA) and Microsoft app verification (outside clocks)	PROD	founder	Founder step	DECISIONS P-959; prep merged #5914, #5913; no submission evidence	both submissions made, with the vendor's case numbers recorded
+P-922	Round-2 UX audit report kept in the repository	PL	Lead	Not shaped	#5142 closed, never merged; round-2-2026-12-05.md not on main	the report is on main under design/
+P-953 (audit files)	The 8 Dec audit files kept in the repository	LAB	Lead	Not shaped	DECISIONS P-953; FORMS-80 part Done (#5925), audit files not on main	the named audit files are on main
+P-927	qa re-reads the 33 Release 2 items; the founder dates five	REQ	qa lane	Dropped	superseded by P-967 (9 Dec): Release 1 = everything except the AI layer, so there is no Release 2 list to date	—
+P-961	Tools row for the stale lead-watch item 10	LAB	Lead	Not shaped	DECISIONS P-961; no commit found	lead-watch item 10 reads current data, with a test
+P-962 / P-964 part 2	A separate reader identity (GitHub App) so the Lead's reads count	LAB	founder	Founder step	part 1 #6012 merged; GitHub App not created; C13 still red (rolling-flow-plan v2)	the reader App posts the Lead's reads and the after-read check turns green
+P-965	Hourly standby-Lead keeper task with a backed-up check	LAB	Lead	Not shaped	DECISIONS P-965; nothing in the repository	the task exists and its last run is recorded
+P-982	Lift the lab-lane cap for 9 Dec	LAB	founder	Dropped	the day it covered (9 Dec) has passed; the refused guard edit is no longer needed	—
+P-983	Replace the payment card; keep Copilot	PROD	founder	Done	merges resumed after 9 Dec (#6209 merged 10 Dec); likely done, founder to confirm	—
+P-975 (c)	One rule PR that drops founder dependencies P-975 allows	LAB	Lead	In flight	#6144 merged then reverted by #6156 (P-986); FOUNDER-DEPS list not on main	FOUNDER-DEPS list on main; the rule PR merged and not reverted
