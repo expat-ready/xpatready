@@ -1,10 +1,12 @@
-Title: qa: R1.3 scored on GitHub's j_3 walk 47843943532 — Partial, clause 1 not (QA-897)
+Title: qa: capability R1.3 — Partial, not Works: j_3 34/34 on walks 48072896906, but party is not walled (new QA-933); QA-897 closed
 
-Records only. Follow-up to #5794 (merged), as Lead 53 asked: score R1.3 on a GitHub walk with its run id (P-339).
+Records plus one qa check (tests only). Lead 70's night plan row 1, started by Founder desk 11, after #5865 (CS-W4 part 3b) merged.
 
-* Walks run 47843943532 (push on main 2abbc6c5, #5794's merge), job `walk j_3`: 33 passed, 1 failed. The FAIL is W4 clause 1: firm A's `runtime_case` row reads 1 for firm B at the database (QA-897). PR walk 47829173883 on 74b66d7e gave the same lines.
-* R1.3 stays Partial. Run id in `qa/CAPABILITIES.md`. Clause 1 is `not`, now on 2abbc6c5, and clause 2 stays confirmed (`clauses.py check`: 0 problems). The report has a "GitHub run of j_3" section.
-* It turns Works on a green j_3 walk after CS-W4 part 3 (#5606, #5721).
+* **GitHub:** walks 48072896906 on main 9f0d8ae9 (#5865's merge), j_3 34 PASS, 0 FAIL. Merge batch 48064575200 green.
+* **Local on 9f0d8ae9:** j_3 34/34 on three copies. check_csw4_walls 64/64 · check_pf12_walls 111/111 · check_csw3_firm_scope 164/164.
+* **Not Works:** clause 1 needs every case-side table with a row walled. `party` is still unforced (check_csw4_walls `NEXT = ["party"]`, waiting on BACKLOG CS-W3-r1). As the app role with firm B set, firm A's party row reads 1, and a delete of it deletes 1 (rolled back). j_3 does not test party. New QA-933 (Gap · Major), with `tests/qa/check_qa933_party_wall.ts` (fails today, passes when party is walled).
+* **QA-897 closed:** runtime_case reads 0 across firms; every table it named is forced except party, which is now QA-933 (`history/qa-bugs-closed-2026-12-08-r13.md`).
+* R1.3 stays Partial: clause 2 confirmed, clause 1 not (`clauses.py check`: 0 problems). Report: `qa/reports/2026-12-08-capability-R1.3.md`, with two questions for the tech lead.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

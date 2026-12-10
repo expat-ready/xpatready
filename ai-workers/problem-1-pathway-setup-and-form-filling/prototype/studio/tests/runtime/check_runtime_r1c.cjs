@@ -211,10 +211,10 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await c.getByRole("button", { name: "Back", exact: true }).click(); await idle(c);
   step("client: after saving, the part says the adult's answers wait for that adult or the officer, by name (P-78, P-411 (1))", await shows(c.getByText(/Answered by the principal for Sample Spouse C: declared/)));
   await state(c, "client-answering-for-spouse", [390, 1440]);
-  // Rules after saving (review M1): "yes" to criminal history makes its details required; the part names what is missing
+  // Rules after saving (review M1): "yes" to criminal history makes its details required; the part names what is missing (PL-16: the client reads "been arrested for", the official words "was arrested")
   await c.goto(`${BASE}/cases/${caseId}/questionnaire`); await idle(c);
   await c.getByRole("region", { name: "About Sample Applicant C", exact: true }).getByRole("button", { name: /Background declarations/ }).click(); await idle(c);
-  await c.getByRole("group", { name: /ever committed, was arrested/ }).getByLabel("Yes").check();
+  await c.getByRole("group", { name: /ever committed, (?:was|been) arrested/ }).getByLabel("Yes").check();
   await saveAndContinue(c);
   const missingBox = c.getByRole("alert").filter({ hasText: "Check these answers" });
   step("rules fail-guard (review M1): after yes, the empty details question is named in the summary and the part stays open", await shows(missingBox.getByRole("link", { name: /Details of criminal history.*Answer this question/ })) && await shows(c.getByRole("heading", { level: 1, name: "Background declarations" })));
@@ -352,6 +352,13 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   const forms = o.locator("section", { has: o.getByRole("heading", { name: "Prepare application", exact: true }) });
   const imm = forms.getByRole("listitem").filter({ has: o.getByRole("heading", { name: /IMM 5257 for Sample Applicant C/ }) });
   step("forms (QA-301): IMM 5257 for the principal says what a copy made now writes, \"Declared or confirmed answers\", and what blocks filing", await shows(imm.getByText(/Declared or confirmed answers for \d+ of \d+ form fields/)) && await shows(forms.getByText("The forms to file, filled from declared and confirmed answers.")) && await shows(imm.getByText(/facts? to answer or confirm before filing|Facts confirmed/)));
+  // IR-10 (audit fix 10): one status per form, the evidence in a drawer that opens.
+  const rows = forms.locator("[data-row-form]"), nRows = await rows.count();
+  const statuses = await rows.evaluateAll((els) => els.map((e) => e.querySelectorAll("[data-form-status]").length));
+  await imm.locator("[data-form-evidence] > summary").click();
+  step(`IR-10 pass: each of the ${nRows} forms under Prepare application shows one status, and its Evidence drawer opens with the facts' evidence`,
+    nRows > 0 && statuses.every((n) => n === 1) && await shows(imm.locator("[data-form-evidence]").getByText(/fact.* still to answer or confirm|Every required fact/)), statuses);
+  await imm.locator("[data-form-evidence] > summary").click();
   await imm.getByRole("button", { name: "Generate a copy" }).click();
   step("forms RT-13 pass: the copy is generated in the background, then shown as generated, read back and checked", await shows(imm.getByText("Generated", { exact: true })) && await shows(imm.getByText(/form fields written.* · read back and checked/)));
   await state(o, "forms-generated", [1440, 1024]);

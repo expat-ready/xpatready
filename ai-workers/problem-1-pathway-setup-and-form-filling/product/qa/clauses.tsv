@@ -1,23 +1,23 @@
 # A389 clauses (tools/clauses.py). Status: confirmed / not, set only by qa (P-219, P-314) on a walk, with its
 # evidence (a qa/ report path), the commit it tested and the date. Clause text is the row's Done when, cut at ";".
 row	no	clause	status	evidence	commit	date
-R1.1	1	The app runs in ca-central-1 from PF-7's image	not			
+R1.1	1	The app runs in ca-central-1 from PF-7's image	confirmed	qa/reports/2026-12-09-capability-R1.1.md	3d9036498	2026-12-09
 R1.1	2	database, files and logs in Canada, read from the cloud account	confirmed	qa/reports/2026-12-06-capability-R1.1-clause-c.md	d5cccb8e7	2026-12-06
 R1.1	3	the smoke passes against the cloud address	not			
 R1.2	1	PF-3's tables and rules exist by migration from empty and on top of demo data	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
 R1.2	2	each database rule refuses a bad row (a pass and a fail each)	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
 R1.2	3	check_pf3_platform_schema.ts green on main's head on GitHub's runners	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
-R1.3	1	With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even for a query with no firm filter	not	qa/reports/2026-12-07-capability-R1.3.md	2abbc6c5	2026-12-07
-R1.3	2	the cross-firm test is a merge-queue gate	confirmed	qa/reports/2026-12-07-capability-R1.3.md	38064eb3	2026-12-07
+R1.3	1	With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even for a query with no firm filter	confirmed	qa/reports/2026-12-10-capability-R1.3.md	14719ed0	2026-12-10
+R1.3	2	the cross-firm test is a merge-queue gate	confirmed	qa/reports/2026-12-10-capability-R1.3.md	14719ed0	2026-12-10
 R1.4	1	A request's firm is set for its database session from the signed-in person only	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	2	a query with no firm set returns nothing (fail case)	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	3	the bypass role is used only by named platform jobs and every use writes an audit line Pack: check_pf12_walls.ts, check_pf12b_bypass_audit.ts, check_pf12b_doors.ts, check_pf4_identity.ts	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	4	journey j_4	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
-R1.5	1	Sign-in only with the second step	confirmed	qa/reports/2026-12-07-capability-R1.5-gh-walk.md	38064eb3a	2026-12-07
-R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
-R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-07-capability-R1.5.md	735c64b6d	2026-12-07
-R1.5	4	a removed or deactivated member is signed out of every device at the next request	confirmed	qa/reports/2026-12-07-capability-R1.5-gh-walk.md	38064eb3a	2026-12-07
-R1.5	5	walked by screens once a sign-in screen exists	confirmed	qa/reports/2026-12-07-capability-R1.5-gh-walk.md	38064eb3a	2026-12-07
+R1.5	1	Sign-in only with the second step	confirmed	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
+R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	confirmed	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
+R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
+R1.5	4	a removed or deactivated member is signed out of every device at the next request	confirmed	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
+R1.5	5	walked by screens once a sign-in screen exists	confirmed	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
 R1.6	1	A route with no permission key is refused (403)	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
 R1.6	2	"own" keys return only the person's own records, "all" the firm's	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
 R1.6	3	money and licence keys never come with another key	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
@@ -143,9 +143,8 @@ R1.49	3	service messages for an active case still go	confirmed	qa/reports/2026-1
 R1.50	1	An event notifies its people	confirmed	qa/reports/2026-11-24-capability-R1.50.md	bdcf1e7b	2026-11-24
 R1.50	2	read per person	confirmed	qa/reports/2026-11-24-capability-R1.50.md	bdcf1e7b	2026-11-24
 R1.50	3	a kind switched off stops for that person only	confirmed	qa/reports/2026-11-24-capability-R1.50.md	bdcf1e7b	2026-11-24
-R1.52	1	A connected mailbox sends from the staff address and files replies on the record	not			
-R1.52	2	WhatsApp sends a template only with consent	not			
-R1.52	3	no SMS anywhere	not			
+R1.52	1	A connected mailbox sends from the staff address and files replies on the record	confirmed	qa/reports/2026-12-09-capability-R1.52-works.md	9cbf6e8dd	2026-12-09
+R1.52	2	no SMS anywhere (WhatsApp: Release 2, P-987)	confirmed	qa/reports/2026-12-09-capability-R1.52-works.md	9cbf6e8dd	2026-12-09
 R1.53	1	A draft shows the Code's items, each present or missing (non-blocking, P-566)	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.53	2	edits make versions until sent	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.53	3	a sent retainer cannot change. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25

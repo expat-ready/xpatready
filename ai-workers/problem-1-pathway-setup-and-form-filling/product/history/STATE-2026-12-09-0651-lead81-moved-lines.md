@@ -1,0 +1,3 @@
+# STATE lines moved by Lead 81, 9 Dec (size limit; word for word)
+
+▶️ **Lead 80 (local_a0426da0), since 05:42 IST 9 Dec** (from Lead 79 at ~70%; hand-over lead79-handover.md, folder local_15d92134; founder chat desk 17 local_facab1e5). In flight: records PR #6104 (P-975..P-979); staging redeploy on staging.lab.expatready.com by desk 17 (P-979); PIPE-247a/e applied as Lead pipeline PRs, #6119 Lead read owed; R1.5 c3 after the staging deploy. Previous line: ▶️ **Lead 79 (local_23b16c3a), since 04:49 IST 9 Dec** (from Lead 78 at ~63%; hand-over lead78-handover.md, folder local_15d92134; founder chat desk 17 local_facab1e5). Owed: PIPE-247a..e lane starts by desk 17 (briefs lead78-briefs-pipe247.md); records PR #6104 to merge; R1-RESORT final (plan of record).

@@ -5,6 +5,8 @@ import { api, useAction, useActorId, useApi } from "@/lib/api";
 import { Button, Notice, Pill, Table, Textarea } from "@/components/ui/controls";
 import { Spinner } from "@/components/ui/spinner";
 import { irccWords } from "../../../contracts/workspace";
+import { blockVerb, blockWords } from "../../../contracts/counts";
+import { NOTHING_TO_RELEASE } from "../../../engine/setup-checklist";
 import { problemWords } from "../../../contracts/programs";
 import { roleKeysInWords } from "@/pages/job";
 import { fieldName } from "@/pages/library";
@@ -33,7 +35,7 @@ const choicesAt = (p: { where?: unknown; message?: unknown }): string | null => 
 // B86, QA-237, QA-239, QA-402: the problems that get "Form fields that read this answer" under them (lib/form-fields-way-out.ts).
 /** changesCount: the combination's draft changes as the summary counts them (the shared draft bar's and the header's one
  *  count, UX-A part 3); undefined while it loads. */
-export function ReviewTab({ d, changesCount, countFailed, onRetryCount, retired }: { d: any; changesCount?: number; countFailed?: boolean; onRetryCount?: () => void; retired?: boolean }) {
+export function ReviewTab({ d, changesCount, blocking, countFailed, onRetryCount, retired }: { d: any; changesCount?: number; blocking?: number; countFailed?: boolean; onRetryCount?: () => void; retired?: boolean }) {
   const id = d.combination.id;
   const actorId = useActorId();
   const r = useApi<any>(["review", id, actorId], `/combinations/${id}/review`);
@@ -69,12 +71,20 @@ export function ReviewTab({ d, changesCount, countFailed, onRetryCount, retired 
   // G5 (C5.1, P-248): no form line is its own warning box above the list (said once, with where to add one).
   const noFormLine = errors.find((p: { code?: string }) => p.code === "no_form_line"); // engine/programs.ts NO_FORM_LINE
   const noDocLine = errors.find((p: { code?: string }) => p.code === "no_document_line"); // engine/programs.ts NO_DOCUMENT_LINE
-  const lineBox = noFormLine || noDocLine;
-  const unsourced = errors.filter((p: { gate?: string }) => gateOf(p) === "no-source").length, others = errors.filter((p: { gate?: string }) => gateOf(p) !== "no-source" && p !== noFormLine && p !== noDocLine)
+  // PL-19 (review I1 of 644331f): "Nothing to release yet" is its own box too, said apart from the one count (F8).
+  const nothingYet = errors.find((p: { code?: string }) => p.code === NOTHING_TO_RELEASE);
+  const lineBox = noFormLine || noDocLine || nothingYet;
+  const unsourced = errors.filter((p: { gate?: string }) => gateOf(p) === "no-source").length, others = errors.filter((p: { gate?: string }) => gateOf(p) !== "no-source" && p !== noFormLine && p !== noDocLine && p !== nothingYet)
     .sort((a: { message?: string }, b: { message?: string }) => Number(HIDING.test(b.message ?? "")) - Number(HIDING.test(a.message ?? ""))); // B86: its way out is on the row, so never behind "Show all"
   const formFields = formFieldsView.data?.questions ?? [];
   const underProblem = new Set<string>([...others, ...warnings].filter((p: { message?: string; item?: string }) => wayOut(p.message) && p.item).map((p: { item?: string }) => p.item as string));
   const ref = (c: any) => `${c.kind}|${c.key}`;
+  // PL-19 (UX-6): the API's one count of what blocks release (setup counts.blocking), the tab badge's, step 5's and the
+  // Overview tile's number; a form with no field map is its own step ("Map N forms"), said apart so the list below adds up.
+  const toMap = errors.filter((p: { code?: string }) => p.code === "no_field_map").length;
+  // The list's other problems that block release: not the forms to map (its box above holds "Nothing to release yet").
+  const otherBlocks = others.filter((p: { code?: string }) => p.code !== "no_field_map").length;
+  const blockLine = blocking === undefined ? (countFailed ? "the problem count could not be loaded" : "counting problems") : [blocking ? blockWords(blocking) : nothingYet ? "nothing to release yet" : "no problem blocks release", toMap ? `${toMap} form${toMap === 1 ? "" : "s"} to map` : ""].filter(Boolean).join(" · ");
   const needSme = changes.filter((c) => c.needs_sme), unsignedSme = needSme.filter((c) => !signed.has(ref(c)));
   const can = (duty: string) => me.duties.includes(duty);
   return (
@@ -86,18 +96,21 @@ export function ReviewTab({ d, changesCount, countFailed, onRetryCount, retired 
         </Notice>
       ) : null}
       <div className="grid gap-3 md:grid-cols-3">
-        <StepCard n={1} title="Author submits" done={!!sub} who="Configuration author (only the author submits)" text={sub ? `Submitted by ${nameOf(session.data.actors, sub.submittedBy)}, ${fmtWhen(sub.submittedAt)}${sub.stale ? ": the draft changed afterwards, submit again" : ""}` : `${counting ? "Counting draft changes" : `${draftChanges.length} draft change${draftChanges.length === 1 ? "" : "s"}`}; ${errors.length} problem${errors.length === 1 ? "" : "s"} to fix`} />
+        <StepCard n={1} title="Author submits" done={!!sub} who="Configuration author (only the author submits)" text={sub ? `Submitted by ${nameOf(session.data.actors, sub.submittedBy)}, ${fmtWhen(sub.submittedAt)}${sub.stale ? ": the draft changed afterwards, submit again" : ""}` : `${counting ? "Counting draft changes" : `${draftChanges.length} draft change${draftChanges.length === 1 ? "" : "s"}`}; ${blockLine}`} />
         <StepCard n={2} title="The immigration expert signs the content" done={!!sub && !unsignedSme.length} who="Content reviewer (the immigration expert's sign-off)" text={sub ? `${needSme.length - unsignedSme.length} of ${needSme.length} rule, document, check or AI-proposed changes signed` : "Rules, document requirements, checks and AI proposals need the immigration expert's sign-off"} />
         <StepCard n={3} title="A second person releases" done={false} who="Approver (never the author or submitter)" text={v.releases[0] ? `Last released: version ${v.releases[0].version}, in Release ${v.releases[0].release}, by ${v.releases[0].approver}` : "Nothing released yet"} />
       </div>
       <Notice tone="info" title={`You are acting as ${me.name} (simulated): ${me.role}`}>Duties: {me.duties.join(", ")}. The server enforces them: an author or submitter can never approve, and a draft changed after submission cannot be released.</Notice>
       {noFormLine ? <div data-no-form-line><Notice tone="warn" title="No form line yet: this combination cannot be released" action={<Button asChild size="sm" variant="secondary"><Link to={`/c/${id}/forms`}>Add a form</Link></Button>}>{noFormLine.message.replace(/^No form line yet: /, "").replace(/^./, (c: string) => c.toUpperCase())} Submit and release are refused until then.</Notice></div> : null}
       {noDocLine ? <div data-no-document-line><Notice tone="warn" title="No document line yet: this combination cannot be released" action={<Button asChild size="sm" variant="secondary"><Link to={`/c/${id}/documents`}>Add a document</Link></Button>}>{noDocLine.message.replace(/^No document line yet: /, "").replace(/^./, (c: string) => c.toUpperCase())} Submit and release are refused until then.</Notice></div> : null}
+      {nothingYet ? <div data-nothing-to-release><Notice tone="warn" title="This combination cannot be released yet" action={<Button asChild size="sm" variant="secondary"><Link to={`/c/${id}/forms`}>Find forms</Link></Button>}>{nothingYet.message} Submit and release are refused until then.</Notice></div> : null}
       <UnsourcedNumbers id={id} blocking={unsourced > 0} />
       {others.length || warnings.length ? (
         <div className="rounded-xl border border-border bg-surface-raised p-4">
           <p className="font-medium">Validation of the draft</p>
-          <p className="mt-1 text-xs text-text-muted">{others.length}{unsourced || lineBox ? " other" : ""} error{others.length === 1 ? "" : "s"} (block submission) · {warnings.length} warning{warnings.length === 1 ? "" : "s"} (shown and recorded)</p>
+          {/* PL-19 (review I1): the list says the card's count in the card's words, apart from the forms to map; with the boxes
+              above (no form or document line, numbers without a source) it adds up to the card's number. */}
+          <p className="mt-1 text-xs text-text-muted" data-validation-count>{[otherBlocks ? `${otherBlocks}${unsourced || lineBox ? " other" : ""} ${blockVerb(otherBlocks)}` : "", toMap ? `${toMap} form${toMap === 1 ? "" : "s"} to map` : "", `${warnings.length} warning${warnings.length === 1 ? "" : "s"} (shown and recorded)`].filter(Boolean).join(" · ")}</p>
           <ul className="mt-2 space-y-1 text-sm">{[...others, ...warnings].slice(0, allProblems ? undefined : 8).map((p: any, i: number) => <li key={i} className="flex gap-2"><Pill tone={p.level === "error" ? "danger" : "warn"}>{p.level}</Pill><span data-problem className="min-w-0 [overflow-wrap:anywhere]"><b>{KIND_WORD[p.where] ?? p.where}</b> · {problemLine(p)}{can("author") && choicesAt(p) ? <> <Link data-choices-link className="text-text-link underline" to={`/c/${id}/forms?${choicesAt(p)}`}>Set this form's choices</Link></> : null}</span>{p.where === "Tests" && p.item ? <> <Link className="text-text-link hover:underline" to={fixOnTests(id, p.item === "eligibility" ? "rule_set" : "field_map", p.item)} aria-label={`Fix on Tests: ${p.label ?? p.item}`} data-fix-tests>Fix on Tests</Link></> : null}</li>)}</ul>
           {underProblem.size ? <div className="mt-3 space-y-3 border-t border-border pt-3" data-hiding-way-out>{formFieldsView.isLoading ? <Spinner label="Loading the form fields that read these answers" /> : formFieldsView.isError ? <div data-hiding-way-out-failed><Notice tone="warn" title="The form fields that read these answers could not be read" action={<Button size="sm" variant="secondary" onClick={() => void formFieldsView.refetch()}>Try again</Button>}>Nothing has changed. The way to confirm them shows here when they can be read.</Notice></div> : formFields.filter((q) => underProblem.has(q.fact)).map((q) => <FormFieldsPanel key={q.fact} combinationId={id} view={q} />)}</div> : null}
           {others.length + warnings.length > 8 ? <Button size="sm" variant="ghost" className="mt-1" onClick={() => setAllProblems(!allProblems)}>{allProblems ? "Show fewer" : `Show all ${others.length + warnings.length}`}</Button> : null}

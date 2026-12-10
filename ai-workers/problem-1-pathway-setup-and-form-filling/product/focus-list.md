@@ -70,7 +70,7 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.111 | FO-7s5 | Lead 14 | FO-7s5 (Send statement and Exports screens) |
 | R1.106 | AS-1g, AS-1s, AS-1c, FO-15a, FO-15b, FO-15s, CS-106c | Lead 14 | AS-1g (#3478 draft), AS-1s, AS-1c, FO-15a, FO-15b, FO-15s, CS-106c |
 | R1.107 | AS-2 | Lead 15 | AS-2 parts (five provincial streams, client copy) |
-| R1.1 | R1.1, PF-4bv, PF-8cs, PF-8cf, PF-8e | Lead 15 (rows added by Lead 36, 6 Dec) | next open part on AWS's own address (A556, A557); PF-8cs smoke signed-in step |
+| R1.1 | R1.1, PF-4bv, PF-8cs, PF-8cf, PF-8e, PF-PRD1, PF-8pu, OPS-OUTBOX, PF-4bs3b | Lead 15 (rows added by Lead 36, 6 Dec; PF-PRD1 by Lead 91, 10 Dec, A614) | PF-PRD1 (production's first create; a deploy lane builds it, the founder merges deploy/), the smoke staff secret `xr/staging/SMOKE_STAFF_TOTP` + `xr-deploy-access` redeploy (founder), the first production deploy (P-938 order) |
 | R1.113 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.114 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.115 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
@@ -80,7 +80,7 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.119 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.120 | S1, PF-120 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.121 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
-| R1.5 | R1.5, PF-4br, PF-4bp | Lead 43 | PF-4br part 2 (web refresh), PF-4bp PR 1 (pool + API) then PR 2 (page); real-pool proof after the founder's AWS deploy (A556, A557) |
+| R1.5 | R1.5, PF-4br, PF-4bp, QA-1060, QA-1059, PF-8pu, OPS-OUTBOX, PF-4bs3b | Lead 43; Lead 91 (QA-1060, QA-1059: 10 Dec 04:5x IST, A614) | QA-1060 (passkey decoy shape until a real start runs, runtime fix: the brief gate refused it while it was off this list), then the founder's device step QA-1059 and qa's re-walk (PF-4br, PF-4bp on main) |
 | R1.15 | R1.15 | Lead 15 | next open part on AWS's own address (A556, A557) |
 | R1.66 | R1.66 | Lead 15 | next open part on AWS's own address (A556, A557) |
 | R1.105 | R1.105 | Lead 15 | next open part on AWS's own address (A556, A557) |
@@ -115,3 +115,20 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.107 | - | Lead 42 | qa re-walk after #5282 merged (item-proof PASS) |
 | R1.3 | QA-896, CS-W4 | Lead 42 | QA-896 and CS-W4 part 2 (desk 2 cloud lane) |
 | R1.52 | PF-19mi, PF-19ms, PF-19mc, PF-19mx, FO-11 | Lead 44 | PF-19mi part 2, then PF-19ms (concept approved 7 Dec, #5482), then PF-19mc, PF-19mx, FO-11 |
+
+## Added by Lead 93, 10 Dec 06:0x IST (founder: maximum parallel lanes, P-991)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.80 | B174 | Lead 93 | B174: the XFA engine merge-work timing test (nightly red risk on IRCC form filling) |
+
+## Demo cut: added by Lead 94, 10 Dec 06:3x IST (compressed plan v2 §5, PR #6238; demo Sun 13 Dec, P-989, P-990 D1)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.80 | PL-16b, PL-1, PL-2, PL-6, IR-2, IR-2b, IR-2c, IR-2d, IR-4, IR-7, IR-12, IR-14, DEMO-DATE, DEMO-SCRIPT, DEMO-REHEARSAL, DEMO-RECORD, N-LIFT | Lead 94 | the 16 open demo-critical rows of the compressed plan §5 (R1.1/R1.5 via PF-4bs3b are listed above), plus N-LIFT (§5 "also startable today"); a demo row still open at Sat 12 Dec 20:00 IST is cut from the script or the demo moves to Mon 14 Dec |
+
+## Compressed plan wave 1: added by Lead 94, 10 Dec 06:4x IST (P-992: founder approved compressed plan v2, #6238, LMIA stays Must)
+R1.80 is the anchor cell the check reads (P-733 format); these rows are not R1.80 parts. They are Must rows of the compressed plan (Charter V2 scope, P-954) and records work the founder approved.
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.80 | AI-STRATEGY | Lead 94 | AI-STRATEGY: records/evidence report due Sat 12 Dec 12:00 (A615-A619, #6234) |
+| R1.80 | CS-98r, CS-98a, CS-98b, CS-98c, CS-98d, CS-98e, CS-98s1, CS-98s2, AG17-C, AG17-1, AG17-2a, AG17-2b, AG17-3, AG17-4, AG17-5, AG17-6, AG17-7, AG17-8, AG17-9, AG17-10, AG17-11, AG17-12, AG17-EVm, CP9-2, CP9-2b, CP9-3, CP9-4, CP9-5, CP9-6 | Lead 94 | the LMIA chain (plan §4: CS-98r first, serial, lands Wed 16 Dec) and CP-9 (P-954, P-992 (2)) |

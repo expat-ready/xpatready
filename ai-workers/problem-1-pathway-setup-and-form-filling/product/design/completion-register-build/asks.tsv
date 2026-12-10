@@ -1,0 +1,24 @@
+A395	26 Nov	Lean investor-ready team plan; seat split recorded	Done (records owed)	Lead	design/lean-team-plan-2026-11-26.md; DECISIONS row for the seat split never written	Lead writes the DECISIONS row for the seat split and ticks A395	
+A571	2 Dec	Cloud lanes may open draft PRs and fast-forward branches they took over	Founder step	founder	P-894 allows REST PR opening only; fast-forward push permission not live	Founder confirms P-894 is enough, or edits the protected settings file	
+A572	2 Dec	Stop hooks block too often: smarter rule or an off switch	Founder step	founder	no later evidence	Founder picks the hook option; each issue blocks the founder's turn once at most	
+A573	2 Dec	Draft-PR permission, split the Lead role, a 4th qa lane	Dropped-duplicate	Lead	(a) same as A571; (b) replaced by A574; (c) superseded by P-880 one qa lane per Partial item	—	A571
+A574	2 Dec	No second Lead; lanes decide within written contracts	Not shaped	Lead	no closing evidence in /next or /qa	Lead shows the contract lines in the next and qa skills or records why not, and ticks A574	
+A575	2 Dec	Every agreed fix live on main, one PR each	Founder step	founder	#4497, #4607, #4613 merged 2 Dec; desk skill and settings change remain on protected paths	Desk skill and settings change merged, or dropped with a reason	
+A589	3 Dec	Whole product in 3 days with more lanes	Dropped-duplicate	Lead	superseded by A614 day goal and A613 rolling flow plan	—	A613
+A590	3 Dec	Do the 14 outside-account items yourself, step by step	Dropped-duplicate	Lead	carried into the production inputs checklist rows (P-938, P-957)	—	CR production rows
+A595	6 Dec	Finish the remaining 23 capabilities in 24 h	Dropped-duplicate	Lead	superseded: 108/110 now; remaining two are R1.1 and R1.5 rows	—	R1.1, R1.5
+A601	7 Dec	Night ruling: R1.107 and R1.22 narrowed; R1.105 later	Founder step	founder	BACKLOG R1.107-later, PF-11x-p2 rows; rule in force pending confirmation	Founder confirms or overrules the narrowing	
+A602	7 Dec	Deploy production if it makes sense, keep it simple	Founder step	founder	design/production-inputs-checklist-2026-12-08.md; P-988 moved R1.1 proof to staging	Founder says yes or no to the production monthly cost	PROD rows
+A604	8 Dec	Recover and raise the proven number	In flight	Lead	5 named PRs merged; PIPE-READER-ID open	PIPE-READER-ID done or dropped with reason	PIPE-READER-ID
+A605	8 Dec	Switch accounts now; trim runs tonight	Founder step	founder	switch done 8 Dec ~21:45; #6061 merged	Founder turns off CodeQL default setup (PIPE-CODEQL-RECORDS)	PIPE-CODEQL-RECORDS
+A606-1	9 Dec	Remove all dependencies on the founder	In flight	Lead	rule PR #6144 merged then reverted by #6156 (P-986); FOUNDER-DEPS list not on main	FOUNDER-DEPS list on main names every remaining founder dependency and its owner	
+A606-2	9 Dec	One founder view document every agent knows	Ready	Lead	FOUNDER-VIEW.md does not exist (BACKLOG FOUNDER-VIEW)	FOUNDER-VIEW.md on main, linked from AGENTS.md	
+A606-3	9 Dec	Staging domain for passkeys (staging up to main)	In flight	Lead	#6117 STAGING-DOMAIN draft; R1.5 Partial	staging address serves main and R1.5 c3 walk passes there	R1.5
+A607	9 Dec	Lab autonomy today: LAB-AUT-0/1/6 first	In flight	Lead	#6129, #6113, #6140, #6145 merged; LAB-AUT-1 step B pending	LAB-AUT-1 step B (reviewer status required by the queue) merged	A610
+A608	9 Dec	Lab autonomous anytime; built-ins over custom; short records	Done	Lead	in force as P-981 (rule, no deliverable)	—	
+A609	9 Dec	Lab lane cap lifted for the day	Dropped-duplicate	Lead	the day (9 Dec) has passed; refused guard edit no longer needed	—	
+A610	9 Dec	Lab ready in 2-3 hours: merge the lab PRs in order	In flight	Lead	all listed PRs merged; step B pending	LAB-AUT-1 step B merged	A607
+A611	9 Dec	Rename to Expat Ready Platform	Done	Lead	#6142 merged 9 Dec	—	
+A612	9 Dec	Do everything yourself, full power, prove the lab	Done	Lead	audit and plan sent to Desk 20; #6144 merged then reverted by #6156 at the founder's P-986	—	
+A613	9 Dec	Plan two days ahead (1-48 h horizons)	Done	Lead	design/rolling-flow-plan.md v2	—	
+A614	10 Dec	Reset the goal and today's focus	Done	Lead	STATE A614 row; rolling flow plan v2	—	

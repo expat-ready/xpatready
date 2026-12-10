@@ -23,6 +23,7 @@ import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { autoConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4651), process.argv[3] ?? "xr_studio_csdl3b"];
@@ -168,7 +169,7 @@ try {
   ok("CS-DL3 DW10 fail: the same record sent through the API with the Read only session is 403 and writes nothing", forced.status === 403 && rows() === before, forced.status);
 
   // ---------------------------------------------------------------------------------------------- DW11 (S2, m1, m2)
-  page.on("dialog", (d) => void d.accept());   // Back with something typed asks first (break m4)
+  await autoConfirm(page, true);   // Back with something typed asks first (break m4); IR-15: the app's dialog
   const openId = (await section(page).locator('[data-gov-state="open"]').getAttribute("data-gov-step"))!;
   await press(page, section(page).locator(`[data-gov-step="${openId}"] [data-gov-cancel]`)); await dialog(page, "cancel").waitFor();
   await field(page, "cancel", "reason").focus(); await page.keyboard.type("Done elsewhere (test walk)");

@@ -28,6 +28,7 @@ export const NOTIFICATION_KIND = {
   FILE_QUARANTINED: "file-quarantined", // PF-F3 part 4 (R1.66): the virus check removed a stored file as unsafe; each Owner of the firm (SA-8-36); item: the file
   FILES_SCANNER_DOWN: "files-scanner-down", // PF-F3 part 5 (R1.66): the virus check has not answered for 10 minutes and the firm's files wait; each Owner of the firm (SA-8-36); item: the firm
   MAILBOX_FAILED: "mailbox-failed", // PF-19mc (R1.52): a connected mailbox stopped working (its token was refused at a check); the mailbox's person and each Owner (AG-16-16); item: the firm
+  LEAD_REPLIED: "lead-replied", // PF-19mi part 3 (R1.52): an email was filed by rule to a lead or prospect I own, in a mailbox not my own (AG-10-11; AG-10-69 rule 9: lead-replied on the lead and prospect rungs); item: the lead or the prospect
   CALENDAR_DISCONNECTED: "calendar-disconnected", // FO-3s4 (R1.43): my own calendar connection was refused by its provider (AG-4-43, AG-16-16); item: the connection, opening My account → Calendar
 } as const;
 export type NotificationKind = (typeof NOTIFICATION_KIND)[keyof typeof NOTIFICATION_KIND];
@@ -50,9 +51,10 @@ export const NOTIFICATION_GROUP: Record<NotificationKind, NotificationGroup> = {
   [NOTIFICATION_KIND.FILES_SCANNER_DOWN]: "FIRM_AND_CONNECTIONS",
   [NOTIFICATION_KIND.MAILBOX_FAILED]: "FIRM_AND_CONNECTIONS",
   [NOTIFICATION_KIND.CALENDAR_DISCONNECTED]: "FIRM_AND_CONNECTIONS",
+  [NOTIFICATION_KIND.LEAD_REPLIED]: "CLIENT_MESSAGED_ME",
 };
 /** What a notification points at. Consumers add their own. */
-export const NOTIFICATION_ITEM_KIND = ["case", "firm", "staff", "review-round", "case-stage", "case-milestone", "lead", "retainer", "booking", "case-client", "import", "trust-request", "task", "file", "calendar-connection"] as const;   // lead: PF-18n part 2; retainer: FO-5d; booking: FO-3v part 1; case-client: CS-NT1 part 3 (a note's @mention); import: PF-10b part 2; trust-request: R1.60 a1; task: PF-29c part 2c; file: PF-F3 part 4 (a plat_file, no page of its own); calendar-connection: FO-3s4 (the person's own, My account → Calendar)
+export const NOTIFICATION_ITEM_KIND = ["case", "firm", "staff", "review-round", "case-stage", "case-milestone", "lead", "retainer", "booking", "case-client", "import", "trust-request", "task", "file", "calendar-connection", "prospect"] as const;   // lead: PF-18n part 2; retainer: FO-5d; booking: FO-3v part 1; case-client: CS-NT1 part 3 (a note's @mention); import: PF-10b part 2; trust-request: R1.60 a1; task: PF-29c part 2c; file: PF-F3 part 4 (a plat_file, no page of its own); calendar-connection: FO-3s4 (the person's own, My account → Calendar); prospect: PF-19mi part 3 (an email filed to it)
 export type NotificationItemKind = (typeof NOTIFICATION_ITEM_KIND)[number];
 export const NotificationKindSchema = z.enum(NOTIFICATION_KIND);
 export const NotificationRecipient = z.strictObject({ staffId: Uuid });

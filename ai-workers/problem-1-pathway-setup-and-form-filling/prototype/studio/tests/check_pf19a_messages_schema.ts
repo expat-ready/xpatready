@@ -210,6 +210,12 @@ try {
     wd.withdrawn === 1 && !d2.allowed && d2.reason === "WITHDRAWN"
     && sql(DEMO, `select via || ':' || withdrawn_by from msg_consent_withdrawal where id = '${wd.withdrawalId}'`) === "UNSUBSCRIBE:system:unsubscribe"
     && sql(DEMO, `select count(*) from audit_event where action = 'consent.withdrawn' and entity_key = '${wd.withdrawalId}' and detail->'consentIds' ? '${c1.id}'`) === "1");
+  ok("PF-19a pass (Lead 58 on #5715): a withdrawal given no sourceRef stores NULL in source_ref, as before",
+    sql(DEMO, `select source_ref is null from msg_consent_withdrawal where id = '${wd.withdrawalId}'`) === "t");
+  const wdRef = await tx((t) => store.withdraw(t as never, { firmId: firmA, subject: P1, channel: "EMAIL", purpose: "MARKETING", via: "STAFF", by: byR, sourceRef: "fo_wa_message:sample" }));
+  ok("PF-19a pass (Lead 58 on #5715): a withdrawal's sourceRef is kept on its row and in its audit line",
+    sql(DEMO, `select source_ref from msg_consent_withdrawal where id = '${wdRef.withdrawalId}'`) === "fo_wa_message:sample"
+    && sql(DEMO, `select detail->>'sourceRef' from audit_event where action = 'consent.withdrawn' and entity_key = '${wdRef.withdrawalId}'`) === "fo_wa_message:sample");
   ok("PF-19a fail: a withdrawal row refuses update, delete and truncate",
     refused(DEMO, `update msg_consent_withdrawal set via = 'STAFF' where id = '${wd.withdrawalId}'`, /msg_consent_withdrawal is write-once: UPDATE refused/)
     && refused(DEMO, `delete from msg_consent_withdrawal where id = '${wd.withdrawalId}'`, /msg_consent_withdrawal is write-once: DELETE refused/)

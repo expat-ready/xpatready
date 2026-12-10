@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { useTabActive } from "@/components/workspace";   // PF-31: a hidden workspace tab keeps its dialogs closed (its state stays)
+import { askConfirm, asking } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 export const buttonVariants = cva(
   ["inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-xs font-medium", "transition-all shrink-0", "disabled:pointer-events-none disabled:opacity-50",
@@ -81,7 +82,13 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
   const touched = React.useRef(false), shown = useTabActive();
   // A new opening starts untouched, however the last one closed (a Cancel button skips `change`: PF-21rs A1 review m3).
   React.useEffect(() => { if (open) touched.current = false; }, [open]);
-  const change = (o: boolean) => { if (!o && guard && touched.current && !window.confirm("Discard your unsaved changes?")) return; if (!o) touched.current = false; onOpenChange(o); };
+  const close = () => { touched.current = false; onOpenChange(false); };
+  const change = (o: boolean) => {
+    if (o) { onOpenChange(o); return; }
+    if (asking()) return;   // as Panel: the question's own Escape is not a close
+    if (!(guard && touched.current)) { close(); return; }
+    void askConfirm("Discard your unsaved changes?").then((yes) => { if (yes) close(); });
+  };
   return (
     <DialogPrimitive.Root open={open && shown} onOpenChange={change}>
       <DialogPrimitive.Portal>
@@ -102,6 +109,16 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
   );
 }
 
+/** IR-15: a close asked by Escape, the overlay or the X goes through `confirmClose`; a plain true closes at once (as
+ *  before), false keeps it open, and a question (the app's confirm dialog) closes it only on yes. */
+function askedClose(o: boolean, confirmClose: (() => boolean | Promise<boolean>) | undefined, onOpenChange: (o: boolean) => void) {
+  if (o || !confirmClose) { onOpenChange(o); return; }
+  if (asking()) return;   // a key or click that belongs to an open (or just answered) question never closes the panel below
+  const ok = confirmClose();
+  if (ok === true) onOpenChange(false);
+  else if (ok !== false) void ok.then((yes) => { if (yes) onOpenChange(false); });
+}
+
 /** The team's right-anchored panel (Dialog variant="panel" / Sheet, P-48): any pane that collects a value. Pinned
  *  header (title, optional badge), scrolling body, pinned footer (Close left, primary right). */
 export function Panel({ open, onOpenChange, title, description, badge, children, footer, bodyLabel, returnFocus, confirmClose, wide }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: React.ReactNode; badge?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode;
@@ -110,7 +127,7 @@ export function Panel({ open, onOpenChange, title, description, badge, children,
   returnFocus?: () => HTMLElement | null | undefined;
   /** G1 PR 2b (break M4): asked before the panel closes by Escape, the overlay or the X; false keeps it open (the
    *  caller asks the person, e.g. "Discard the source you typed?"). */
-  confirmClose?: () => boolean;
+  confirmClose?: () => boolean | Promise<boolean>;
   /** C2.12 slice 3 (WCAG 2.1.1, axe scrollable-region-focusable): a panel whose body may hold no focusable item names its
    *  scrolling body, which then takes focus so a keyboard can scroll it. */
   bodyLabel?: string;
@@ -122,7 +139,7 @@ export function Panel({ open, onOpenChange, title, description, badge, children,
   const shown = useTabActive();
   React.useEffect(() => { if (!open || !shown) return; document.body.dataset.panelOpen = "true"; return () => { delete document.body.dataset.panelOpen; }; }, [open, shown]);
   return (
-    <DialogPrimitive.Root open={open && shown} onOpenChange={(o) => { if (!o && confirmClose && !confirmClose()) return; onOpenChange(o); }}>
+    <DialogPrimitive.Root open={open && shown} onOpenChange={(o) => askedClose(o, confirmClose, onOpenChange)}>
       <DialogPrimitive.Portal>
         {/* PF-31: a side panel starts below the workspace strip (--ws-top), so the open items stay one click away. */}
         <DialogPrimitive.Overlay className="fixed inset-x-0 bottom-0 top-[var(--ws-top,0px)] z-50 bg-black/25" />

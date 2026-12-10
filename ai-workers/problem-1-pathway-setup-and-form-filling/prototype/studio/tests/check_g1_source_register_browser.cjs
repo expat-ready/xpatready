@@ -65,7 +65,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     }
     await p.setViewportSize({ width: 1440, height: 1000 }); await review(wp);
     const vt = await p.locator("main").innerText();
-    step("C5.4 BR-7: the validation block no longer repeats the numbers (it counts \"other\" errors)", /0 other errors/.test(vt) && !/Validation of the draft[\s\S]*has no source entry/.test(vt));
+    step("C5.4 BR-7: the validation block no longer repeats the numbers (no \"other … block release\" count is left over; PL-19)", !/\d+ other (errors?|problems?)( block release)?/.test(vt) && !/Validation of the draft[\s\S]*has no source entry/.test(vt));
     step("C5.4 BR-8: Submit stays greyed with \"Fix the problems first\"", await p.getByRole("button", { name: /Submit for review/ }).isDisabled() && (await p.getByRole("button", { name: /Submit for review/ }).getAttribute("title")) === "Fix the problems first");
 
     // ------------------------------------------------------------------ board 2: cite a number, field errors first (keyboard in)
@@ -110,8 +110,11 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     const c90 = card(n90.address);
     // Break M4: a typed source is not thrown away without asking.
     await c90.getByRole("radio", { name: NONE }).check(); await field(c90, "Why ExpatReady set this number").fill("Typed, not saved yet");
-    let asked = ""; p.once("dialog", (dlg) => { asked = dlg.message(); void dlg.dismiss(); });
-    await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+    // IR-15: asked in the app's own dialog, answered by its buttons.
+    await p.keyboard.press("Escape");
+    const box = p.locator("[data-confirm-dialog]");
+    const asked = await box.getByRole("heading").innerText({ timeout: 5000 }).catch(() => "");
+    await box.locator("[data-confirm-no]").click().catch(() => {}); await box.waitFor({ state: "detached", timeout: 5000 }).catch(() => {}); await p.waitForTimeout(300);
     step("C5.4 break M4: Escape with a typed, unsaved source asks first; answering no keeps the panel and the words", asked.startsWith("Discard the source you typed?") && await p.locator("[data-source-panel]").count() === 1 && (await field(c90, "Why ExpatReady set this number").inputValue()) === "Typed, not saved yet", asked);
     await c90.getByRole("radio", { name: NONE }).check();
     await field(c90, "Why ExpatReady set this number").fill("too short"); await c90.getByRole("button", { name: "Save source" }).click(); await settle();

@@ -237,6 +237,7 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
             <DropdownMenu.Item className={item} onSelect={() => setSixOpen(true)}><RotateCcw className="size-4" />Reset to the six…</DropdownMenu.Item>
             <DropdownMenu.Item className={item} disabled={!loaded} onSelect={() => setRelOpen(true)} data-demo-release-sources><FileText className="size-4" />{loaded ? "Start With an LMIA from its reviewed release…" : "Start With an LMIA from its reviewed release (load the six first)"}</DropdownMenu.Item>
             <DropdownMenu.Item className={item} onSelect={() => navTo("/cases")}><FileText className="size-4" />Open the case area (runtime preview)</DropdownMenu.Item>
+            <LastResetLine />
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </MenuRoot>
@@ -332,6 +333,23 @@ function ResetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
         </div>
       ) : null}
     </Dialog>
+  );
+}
+
+/** PL-2 (G3): the Demo menu's "Last reset" line: when the demo was last reset (any reset) and, when the golden reset
+ *  (studio/tools/demo-golden.sh) ran after it, whether its story check passed. Read when the menu opens. */
+type GoldenLast = { lastReset: string | null; golden: { at: string; ok: boolean } | null };
+const whenText = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+function LastResetLine() {
+  const last = useApi<GoldenLast>(["demo-golden-last"], "/demo/golden");
+  const d = last.data;
+  if (!d) return null;
+  const golden = d.golden && (!d.lastReset || d.golden.at >= d.lastReset) ? d.golden : null;
+  return (
+    <p className="mt-1 border-t border-border px-2 pb-1 pt-2 text-xs text-text-muted" data-demo-last-reset>
+      {d.lastReset ? `Last reset: ${whenText(d.lastReset)}` : "Last reset: not yet on this copy"}
+      {golden ? (golden.ok ? " · golden story checked" : " · golden check failed") : ""}
+    </p>
   );
 }
 

@@ -1,4 +1,5 @@
 #!/bin/bash
+[ "${GITHUB_ACTIONS:-}" = true ] && [ "${XR_BUILDER_RUNNER:-}" = 1 ] && exit 0  # LAB-AUT-6: Mac-only hook, off on the claude-builder.yml runner
 # PreToolUse hook on CronCreate (founder, 6 Nov ~03:00 IST): the tech lead's 30-minute check prompt is not stale. On 6 Nov
 # the check's prompt listed rows already done, and every check went after them. The prompt is exactly
 #   run lead-watch; read STATE Start here

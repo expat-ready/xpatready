@@ -1,0 +1,15 @@
+## 6. Founder asks and decisions with no row of their own (and why)
+
+Every open founder ask and every decision from P-900 to P-988 that promises work was checked (two read-only sweeps, 10 Dec 05:1x–05:3x IST, of `STATE.md`, its history files, `DECISIONS.md`, BACKLOG and `git log` on main). Each one is in the table in §9 under its own source ID, or covered by the rows named here, or is a rule with nothing to build.
+
+**Covered by other rows (no extra row, so nothing is counted twice):**
+* P-900 parallel parts (Done, `design/parallel-parts-2026-12-04.md`), P-911, P-912, P-915, P-917, P-918, P-921, P-926, P-937, P-941, P-946, P-949, P-966, P-984, P-987: Done on main (merged PRs named in the sweep).
+* P-913 → PF-26u (Done) · P-914 → FO-12q and the TRK-8D-33 row · P-916 → the eleven "-later" rows · P-919 → QA-J1, QA-J2, QA-J3 · P-920 → R1.57-j57a/b · P-925 → R1.121 (Works) and AG11-ESC · P-928 → lab moved to history (#5360) and D6-54 · P-931 → its rows are now Works · P-934, P-948, P-977–P-979 → R1.5, STAGING-DOMAIN, PL-5, PL-15 · P-936 → IR-1 to IR-15 · P-938, P-957, P-988 → PROD-0 to PROD-11 and R1.1 · P-939 → IR-7, CSW4-hash, L-60-c/s/t/u · P-940 → P940-3 START · P-942 → IR-12 · P-943 → ENF-943 · P-944, P-945 → PL-1 to PL-19 · P-947 → DD-1 to DD-7 · P-950 → PL-3b, L-PIPE10 · P-951 → L-PIPE11 · P-952 → RQ-02, RQ-04 · P-953 → FORMS-80 · P-954 → AG17-*, CP9-* · P-955 → AG7109-*, B170d-1, B170f · P-956 → RQ-01 · P-958, P-967, P-969, P-971, P-972 → the cut list and re-sort rows · P-960 → I18N-1 (and the founder rows that keep French, WhatsApp, SMS, Quebec and the extension out) · P-968 → R1.1, R1.5 · P-973 → PIPE-247a to e and their nit rows · P-974 → QA-AUTO · P-975 → FOUNDER-DEPS · P-976 → FOUNDER-VIEW · P-980, P-981 → LAB-AUTONOMY, LAB-AUT-0 to 7 · P-985, P-986 → A612 (P-985's rule was reverted at the founder's P-986).
+
+**Rules, targets or caps with nothing to build:** P-903 to P-906, P-908, P-910, P-923, P-924, P-929, P-930, P-932, P-933, P-935, P-963, P-970.
+
+**Founder asks in force as standing rules (no deliverable):** A399, A400, A405, A406, A513, A517, A519, A532–A569, A570, A576, A580, A581, A586–A588, A592, A594, A598, A599, A600, A603, A608. A597 was retired 8 Dec by P-966. Asks answered or done earlier (A242–A394, A396–A398, A401–A404, A407–A415, A419 decisions, A579, A582, A585, A591, A593, A596) need no row.
+
+**STATE.md lines that look stale (for the Lead to tick):** A611 is done (#6142 merged); A612 and A613 are done; A395's plan is done but its DECISIONS row for the seat split was never written (row in §9); A605's account switch and #6061 are done, only the CodeQL switch is left (row in §9).
+
+**Older BACKLOG sections not carried row by row:** lines 29–1136 (October–November M2/M3 rows and the Full MVP PF/FO rows, about 600). They are the build rows behind the R1 and C capabilities; their outcome is measured here by those capabilities (Release 1 Works 108/110, studio 99 Works). A row there that is still wanted is re-raised as a new CR row, not inferred.

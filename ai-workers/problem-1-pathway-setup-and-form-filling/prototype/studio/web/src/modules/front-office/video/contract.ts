@@ -28,7 +28,8 @@ export const WORDS = {
   cleared: "Your meeting link was cleared.",
   unchanged: "Nothing to save: the link is the same.",
   nothingToClear: "You have no meeting link saved.",
-  confirmClear: "Remove your meeting link? Video bookings you host will say \"Your join link will follow.\" until you add one.",
+  confirmClear: "Remove your meeting link?",
+  confirmClearDetail: "Video bookings you host will say \"Your join link will follow.\" until you add one.",
 } as const;
 
 /** A looser first check than the server's (only AG-4-58 rule 2's https and 2,048 characters), so an obvious mistake is

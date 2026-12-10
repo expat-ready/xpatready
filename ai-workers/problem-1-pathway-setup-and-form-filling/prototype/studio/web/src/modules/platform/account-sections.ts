@@ -29,6 +29,7 @@ export const ACCOUNT_SECTIONS: AccountSection[] = [
   { label: "Custom fields", path: "/platform/custom-fields", key: "agent/custom-field:manage" },   // PF-22s part 4 (R1.95): Owner and Admin (P-570)
   { label: "Plan and billing", path: "/settings/billing", key: "agent/subscription-invoice:view" },   // PF-5s part 2: Owner, Admin, Billing / Finance
   { label: "Security & your data", path: "/platform/your-data", key: ["agent/firm-data-export:list", "agent/firm-data-export:request", "agent/audit:read"] },   // PF-11s: Export and AUD-4s's Activity log (moved here, AUD-4s C5); Owner and Admin
+  { label: "Trust", path: "/platform/trust", key: null },   // IR-8: how the firm's data is protected, every staff member (BR-9)
   { label: "Help & support", path: "/platform/support", key: "agent/support-ticket:list" },   // PF-18s part 2: everyone's own tickets (AG-16-63)
 ];
 
