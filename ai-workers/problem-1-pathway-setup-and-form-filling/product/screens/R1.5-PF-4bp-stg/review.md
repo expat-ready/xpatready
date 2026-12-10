@@ -202,3 +202,94 @@ No open Important. I1 and I3 wait on the tech lead and the founder, and the PR r
 (Question 1, and the Done-when line plus the deploy-section steps).
 
 Reviewer: Approve b617c44faf78809a8652ee141707f01153f28116
+
+# Fresh reviewer (whole head 2b0e61a495)
+
+REVIEW.md §6 fresh reviewer: I had no earlier round on this PR (#6349). I read the whole diff `607c00380..2b0e61a495`
+(5 commits, 10 files) before the two earlier rounds and the break report. This is a risky PR because it touches sign-in
+(§5). **No journey score:** no screen changed (a CDK synth change and one settings message), so
+`.claude/skills/journey-test` has no journey to walk.
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+## What I checked and ran
+* **`npm test` in `deploy/cdk` passes:** 274 tests, 274 passed, 0 failed (node_modules was already present).
+* **Mutation test:** I took `, ...(passkeys(staff) ? { user: true } : {})` out of `lib/service.ts:266`. The result was
+  263 passed, 11 failed. The failures included `R1.5 PF-4bp-stg fail`, `PF-4bp part 2 pass` (2), `QA-643 pass`,
+  `PF-8b pass` (staging and production), `PF-4br part 2 pass` and `PF-4bs pass` (3). That matches the body's
+  "11 fail" line. I restored the file with `git checkout`, and the tree is clean.
+* **My own synth diff, main 607c00380 against this head:** I used `buildApp({ context: { "xr:domain":
+  "lab.expatready.com", "xr:serviceTasks": "1" } })` and compared every resource property, plus Outputs, Parameters
+  and Conditions, on all stacks.
+  * Exactly four resources change: `AppPoolstaffApp1A6E888E` and `AppPoolownstaffApp718240B9`, on `xr-staging` and
+    on `xr-production`.
+  * The only property that changes on them is `ExplicitAuthFlows`, which gains `ALLOW_USER_AUTH`.
+  * Nothing else differs, so the body's Step 3 and its note about production (break m2) are true.
+* **The pin (`lib/service-checks.ts:317-338`) holds.**
+  * The flows are sorted before they are compared, so the order in the synth output does not matter.
+  * The App client is picked as the pool's client with no secret (`isPasskeyClient` = `GenerateSecret === true`,
+    line 306). `ALLOW_USER_AUTH` on it does not make it look like a Passkey client.
+  * Line 254 still requires exactly one public client per pool.
+  * With no domain, the list is unchanged.
+  * The new test `PF-4bp part 2 fail` shows that SRP, plain password and custom auth flows are still caught.
+* **The body's "what still holds" claims match the code.** `identity/service.ts:128-162` (`authenticate`) refuses
+  people who are inactive, deactivated or suspended, and firms that are closed or locked. On the token's first call it
+  records the sign-in, ends older sessions (one session at a time) and writes the `platform.staff.sign_in` audit line
+  (`recordSignIn`, :175-196). The limits cited (`session/sign-in.ts:19-21`: 25 per address, 10 per person, 5 per
+  attempt) are right.
+* **The trust in the second step still rests on the pool's required MFA, which stays required here.**
+  `identity/cognito.ts:54` sets `secondStep: true` for every Cognito token, whichever flow issued it. That is not
+  new, and the body states it.
+* **`settings.ts:233` only rewords a message.** `tests/check_pf4bp_passkey_port.ts:130` checks for
+  `never PLATFORM_COGNITO_CLIENT_ID`, and the new text still contains it. I did not rerun that suite; round 2 recorded
+  51/0.
+* **The tech lead's acceptance is on the PR itself.** I read it there: issue comment 2026-12-10T11:18:33Z, Lead 98,
+  with three conditions. The body copies it faithfully. The comment numbers the verifier question "Question 2", and the
+  body files it, correctly by its content, as Question 3. So earlier findings I1 (decision reversed without a ruling)
+  and M1 are resolved with a recorded reason (§5).
+* **Earlier I2 (incomplete security claims) and I3 (unproven cause):** resolved as before. The cause stays proven only
+  by the describe commands and the staging walk, and Lead 98's condition 1 sets the revert path.
+* **Earlier N2 and N3 were taken:** the acceptance is now a Done-when line, and the pool id now names its source with
+  a fallback.
+
+## Is this a root-cause fix or a symptom fix?
+**Root cause, if Lead 97's reading is right.** Cognito's passkey calls are refused on a token whose client lacks
+`USER_AUTH`. That reading is not confirmed from AWS's documentation. The body says so (Unconfirmed), and the staging
+walk is the agreed proof.
+
+## Findings
+**N4 (Nit). The two comments still say the acceptance is being asked.** Bug class: stale comment.
+* Where: `lib/service.ts:265` ("the tech lead's acceptance is asked on the PR") and `lib/service-checks.ts:328`
+  ("the tech lead's acceptance asked on the PR").
+* Lead 98 has since accepted it on #6349, with three conditions.
+* Fix: say "accepted by Lead 98 on #6349; production waits on PF-4bp-lim". The second half is the part a future
+  reader of the code needs.
+
+**N5 (Nit). Follow-up row PF-4bp-lim, option (b): the files to change are too narrow and the size too small.**
+Bug class: under-scoped follow-up.
+* Where: PR body line 78.
+* The row's **Touch** gives option (b) only `deploy/cdk/lib/service.ts`, `service-checks.ts` and their tests, and the
+  size as "1 PR".
+* But the body's own Step 2 (line 23) says (b) "rewrites the sign-in and refresh doors (`session/sign-in.ts`,
+  `refresh.ts`, `cognito-sign-in.ts`)".
+* (b) also needs our API to accept the Passkey client's tokens. Today `identity/cognito.ts:23` accepts only the App
+  client's id: that is Question 3's issue.
+* Fix: under (b), name `api/src/platform/identity/session/*` and `identity/cognito.ts`, and say that (b) waits on or
+  includes the Question 3 change to the token check. Size (b) as "2 PRs", or leave the size for the builder's pick.
+* Otherwise the row is accurate and can be acted on: it has a clear Done-when, sources, a duplicate check and the
+  waits/blocks lines.
+
+## Questions (left out, for the Lead)
+1. **Nothing in the repository stops a production deploy before PF-4bp-lim; only the backlog row does.** Condition 3
+   is held only by that row's "blocks" line. Production's template already carries the change, so any later hand
+   `cdk deploy xr-production` (for an unrelated estate change, too) ships it. Should the Lead add a line to
+   `deploy/RUNBOOK-deploy.md`, or a STATE hand-over item, until PF-4bp-lim lands?
+2. **The "Lead read the diff" line is for 83f7b37d42.** The only change since then is in the body (records only:
+   `git diff 83f7b37d42..2b0e61a495` = the body file, 8+/1-). Lead 98's "Next" asks for this review on this head, so
+   I read the line as covering it. That call is the Lead's.
+
+## Verdict
+No open Important. Every earlier Important is resolved: I1 by Lead 98's written acceptance, I2 by the rewritten
+trade-off, and I3 by an open founder step with a stop rule. N4 and N5 can be fixed in a records-only commit, or left.
+
+Fresh reviewer: Approve 2b0e61a49595e5ad73a9ee00cf08034bd2cb855e
