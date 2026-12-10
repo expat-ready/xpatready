@@ -25,8 +25,8 @@ The team's gate functions were run unmodified from a scratch copy of the capture
 
 | Step | Command (scratch folder `nlift/`) | Exit | Red arm (known-bad must fail, known-good must pass) |
 |---|---|---|---|
-| Gates 1, 2, 4 and the country-literal extra | `node --import <studio>/node_modules/tsx/dist/loader.mjs run-gates.ts <this worktree>` | 0 | gate 1: bad sample 11 hits, good sample 0; gate 2: two bad samples 4 and 2 hits, good sample 0 |
-| Gate 3 | `node run-eslint.mjs <this worktree>` (ESLint 10.15.0 core `no-restricted-imports` with the team's options as written, `@typescript-eslint/parser`) | 0 | a two-line sample importing two banned SDKs: 2 hits |
+| Gates 1, 2, 4 and the country-literal extra | `node --import <studio>/node_modules/tsx/dist/loader.mjs run-gates.ts <this worktree>` | 0 | gates 1 and 2: their bad samples fail, their good samples pass |
+| Gate 3 | `node run-eslint.mjs <this worktree>` (ESLint 10.15.0 core `no-restricted-imports` with the team's options as written, `@typescript-eslint/parser`) | 0 | a sample importing banned SDKs is caught |
 | Gate 4, schema half | `grep` of `prototype/studio/prisma/schema/*.prisma` for Restricted field names and a classification column | 0 (no match) | n/a |
 | Extra, database client | `grep -rlnE "from ['\"](@prisma\|pg['\"])"` over engine and contracts | 0 | n/a |
 
