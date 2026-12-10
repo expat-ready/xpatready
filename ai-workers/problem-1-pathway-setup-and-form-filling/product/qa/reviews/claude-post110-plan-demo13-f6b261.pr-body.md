@@ -1,6 +1,6 @@
 Title: records: post-110 plan v2 — demo Sun 13 Dec cut, no AI workers in the launch build, Set-up co-pilot assessment (founder 10 Dec ~05:5x IST)
 
-Records only: one design/ file (`product/design/post-110-plan.md`, follow-up to #6222) and this body. No app code, no pipeline or gate file; nothing moved, renamed or deleted. US$0. The current Lead labels it after reading the diff (P-385). Stacked on #6222 (approved and queued at 3ab26d26da when this was pushed); once #6222 merges, this diff is the update alone.
+Records only: one design/ file (`product/design/post-110-plan.md`, follow-up to #6222) and this body. No app code, no pipeline or gate file; nothing moved, renamed or deleted. US$0. The current Lead labels it after reading the diff (P-385). Follow-up to #6222 (merged 05:48 IST, 89716c67cc); its base 3ab26d26da is on main, so this diff is the update alone. Founder decisions: DECISIONS P-989 (#6224).
 
 ## What and why
 Founder decisions, typed 10 Dec ~05:5x IST via Founder desk 22, folded into the post-110 plan:
