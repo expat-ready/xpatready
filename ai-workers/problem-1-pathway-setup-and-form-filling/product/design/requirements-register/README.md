@@ -89,7 +89,9 @@ Every line has one verdict on main `bdeedb446c` (550 lines; 276 delivered and 6 
    * the code path under `prototype/studio/`;
    * the check that proves it. This lane ran every check the register names (75, two batches with `run-suites.sh
      --only`, live AI off, on main's code `bdeedb446c`; the runner stamps the PR head, whose commits add records only),
-     and `runs.tsv` gives each check's exit code and count. The one non-check evidence is R1.1's deploy run, named on
+     and `runs.tsv` gives each check's exit code and count: 74 of 75 pass; `check_pf4_identity` could not start in
+     this cloud copy after two tries (it needs a database the Mac set-up makes), and the one line it backs, AG-7-42, is
+     already held on R1.5. The one non-check evidence is R1.1's deploy run, named on
      the board.
 
    Rows that are merged backlog rows, not board capabilities (CS-, PF-, FO-, IR-, B170d-1), show "merged row" and are

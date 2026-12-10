@@ -45,7 +45,7 @@ What could break: nothing that runs. These are records. `check-docs.sh` exits 0.
 * [ ] PR open with the reviewer's Approve.
 
 ## Checks
-* Every check the register names was run with `run-suites.sh --only` on main's code `bdeedb446c` (live AI off): 60 in batch 1, all green; batch 2 (15 more) results in `runs.tsv` once it ends. The runner stamps the PR head, whose commits add records only.
+* Every check the register names (75) was run with `run-suites.sh --only` on main's code `bdeedb446c`, live AI off, in four batches (a container restart cut one): 74 pass, results in `runs.tsv`. `check_pf4_identity` could not start in this cloud copy after two tries (it needs the database `xr_studio_pf4`, which the Mac set-up makes); it backs only AG-7-42, already held on R1.5. The runner stamps the PR head, whose commits add records only.
 * Walk j_62 (client portal: sign-in, own case only, another client's case refused, pause and restore, staff and client planes apart) on isolated copy qa_j62 (:4470), live AI off: 21/21, exit 0. Walk j_64 (upload through a checklist line and the link, paused offline and resumed to "Uploaded", another firm refused) on isolated copy qa_j64 (:4471): 27/27, exit 0.
 
 ## Review

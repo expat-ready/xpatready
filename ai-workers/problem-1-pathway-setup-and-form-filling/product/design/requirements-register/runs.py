@@ -6,8 +6,13 @@ import re, sys
 from pathlib import Path
 
 sha, outs = sys.argv[1], [Path(a) for a in sys.argv[2:]]
+# A check that could not start in this lane's cloud copy, after two tries (stop rule): named, never counted as a pass.
+CANNOT_START = {"check_pf4_identity": "cannot start here: needs database xr_studio_pf4, made by the Mac set-up (tries 2)"}
 rows = ["check\texit\tresult\tsha"]
-for f in sorted(x for o in outs for x in o.glob("check_*.log")):
+latest = {}
+for x in sorted(x for o in outs for x in o.glob("check_*.log")):
+    latest[x.stem] = x   # a later batch replaces an earlier run of the same check
+for f in sorted(latest.values(), key=lambda p: p.stem):
     text = f.read_text(errors="replace")
     counts = re.findall(r"(\d+)/(\d+) passed|(\d+) passed, (\d+) failed", text)
     fails = re.findall(r"^\s*FAIL\b", text, flags=re.M)
@@ -19,6 +24,8 @@ for f in sorted(x for o in outs for x in o.glob("check_*.log")):
     else:
         ok, res = False, "no count line"
     ok = ok and not fails
+    if f.stem in CANNOT_START:
+        res = CANNOT_START[f.stem]
     tests = Path(__file__).resolve().parents[3] / "prototype/studio/tests"
     name = f.stem + (".cjs" if (tests / (f.stem + ".cjs")).exists() else ".ts")
     rows.append(f"{name}\t{0 if ok else 1}\t{res}\t{sha}")
