@@ -1,6 +1,3 @@
-<!-- records: shape S2 batch 1 (branch claude/magical-carson-ee8awz, PR #6259): lines for the current Lead. A lane's PATCH and labels are refused by hook P-911, so they are staged here. -->
+<!-- records: shape S2 batch 2 (branch claude/magical-carson-ee8awz): lines for the current Lead. A lane PATCH or label is refused by hook P-911. -->
 
-1. The PR opened as a draft: the lane's only allowed write is a draft PR (hook P-911). It is records only (BACKLOG.md plus this branch's two files under qa/reviews/), so P-385 wants it ready: please make it ready and label it after your read.
-
-2. Question for the tech lead: PROD-0 (the monthly cost of xr-production, checklist item 0) is due **today, Thu 10 Dec 18:00 IST** (compressed plan §4). This session works on one branch, so batch 2 waits until #6259 merges. Batch 2 is drafted with PROD-0 moved up from batch 3 for that date. Recommendation: merge #6259 soon after your read. Alternatively, give PROD-0 to a read-only lane now from this row text, which is final in batch 2:
-   PROD-0 | Lead (read-only lane) | price each xr-production line (from `deploy/cdk/lib/app.ts` and the stack files on main) in ca-central-1 from AWS's own price pages, each line with its page and date read, figures with no published price marked "Sample: <assumption>" | checklist item 0 shows the monthly US$ total as the sum of a line table (resource, size and the file:line it is read from, unit price, page and date, monthly amount); merged by 18:00 IST; stop after 3 tries.
+1. Opened as a draft (the only write hook P-911 allows a lane). It is records only (BACKLOG.md plus this branch's two files under qa/reviews/): please make it ready after your read. PROD-0 in it is due today, Thu 10 Dec 18:00 IST.
