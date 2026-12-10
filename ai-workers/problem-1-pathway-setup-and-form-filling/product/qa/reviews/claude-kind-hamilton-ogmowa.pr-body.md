@@ -23,7 +23,7 @@ Mutation: DW1 of each journey runs its judge on a stand-in and must fail there (
 ## Checks and results
 * Walks above (each on its own isolated copy started and stopped by `walk.mjs`, live AI off, `PLATFORM_IDENTITY=local`). No video locally (Playwright's ffmpeg not installed in this container); trace and step screenshots kept.
 * `graph.mjs --check`: exit 0 (G1 0, G2 0, G4 0, G5 0) · `count-any.mjs --against origin/main`: 413, the same as the base · `pr-body-check.py`: exit 0 (its "Completes:" warning: none added on purpose, both rows are already Works; this PR adds their journeys, it completes no item).
-* `run-suites.sh --changed origin/main..HEAD`: running at 997eb4722f; result added here when done.
+* `run-suites.sh --changed origin/main..HEAD` at 997eb4722f selects every suite that reaches a journey file through `walk-plan.mjs` (hundreds), so it ran to the 25-minute cap I gave it (exit 124, no FAIL line before the cap). Per `/next` §4 the suite that uses the two files directly ran: `run-suites.sh --only "check_walk_plan.ts"`: exit 0, 19/19 PASS. The PR's GitHub check runs the rest.
 
 ## Review round 1 (a fresh reviewer on 997eb4722f691ab0f0f5e79d68c4402911ecaa03): Changes, 2 Important, 3 Nit, 2 Pre-existing
 Record: `screens/J-52/review-nf1.md` (both journeys). The reviewer walked each twice: j_52 14/14 twice; j_97 failed once (9/10, W4 timed out) and passed once.
