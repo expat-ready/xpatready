@@ -105,3 +105,32 @@ Not applicable, as in round 1: this is a command-line tool, with no screen and n
 **Verdict: Approve** (no open Important; all three round 1 nits fixed).
 
 Reviewer: Approve 4a0e322e32ff5f9f267df0d54868d58594febe71
+
+## Fresh reviewer (whole head 420381b1c5)
+Whole head `git diff origin/main...420381b1c5fdee4f6b783d2867d0e5028c0e170b`, read before any earlier round (REVIEW.md §6). Spec: BACKLOG row OPS-OUTBOX. Run here: `node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_ops_outbox_state.ts` → **14 passed, 0 failed**, exit 0 (11 s, PostgreSQL 127.0.0.1:54329).
+
+**1 Important, 2 Nit, 1 Pre-existing**
+
+What holds: the job SELECT matches pg-boss 12.38.0's partitioned parent `platform_jobs.job` (`id, name, data, state, retry_count, retry_limit, created_on, start_after, started_on, completed_on, output`; `plans.js:848-870`) and the PF-14 envelope (`data.key`, `data.firmId`, `data.payload.outboxId`; `pgboss-jobs.ts:53,258`; `messages.ts:241,393-394`); the schema name goes through `ident`, values are bound. The row and event reads go through `Db` (walled pool, `core.ts:39`) inside `withFirm` with `firmScope` on both wheres (`outbox-state.ts:66-71`); another firm's row is "not found", exit 2, in-process and as a process. Read-only: no write call, and the pg-boss pool opens with `default_transaction_read_only=on` (`:113`); the test's before/after snapshot holds. Printed: ids, states, class, channel, event kinds, times, the job key (ids only), and the masked reason and error; never the address, which is not even selected (`:68`). Exit codes 0 / 2 / 1 as the row says. Done-when: QUEUED, SUPPRESSED, FAILED each print state and reason; a throwing handler prints `state failed, retry 1 of 1` and `error: Error: …`; planted addresses (rows, reason, thrown error) never appear in any printed line or process output; another firm's id → not found, exit 2. Each is a named case that fails without the code (the PR's own mutation run of `maskText` confirms the masking cases).
+
+### Important
+1. **`tools/outbox-state.ts:94,102`: a job failed by pg-boss's own timeout prints no error line.** Bug class: wrong data shape read (claim the tests do not prove). The tool reads only the top-level `output->>'name'` and `output->>'message'`. That is the shape of a handler throw (`manager.js:1941-1948`, `serializeError`), but pg-boss writes a timed-out or heartbeat-lost job as `{"value": {"message": "job timed out"}}` (`node_modules/pg-boss/dist/plans.js:2955-2961`); the app's own reader already digs for it (`pgboss-jobs.ts` `messageOf`, "a handler's error, a timeout, a shutdown"). So a `messages.send` handler that hangs (a slow S3 read or SES call past `expireInSeconds` 15 min, `pgboss-jobs.ts:48`) shows `state failed` or `state retry` with no cause, which reads as "no error recorded": the exact silent outcome this row exists to name. It also bears on the header's own case (`:6-8`): a 30-40 minute delay fits two 15-minute expiries before a third try. Fix: select `coalesce(output->>'message', output->'value'->>'message', output->>'value')` as the message and `coalesce(output->>'name', case when output ? 'value' then 'pg-boss' end)` as the name (or one `jsonb` path walk like `messageOf`), and add a case: a job expired by the real runner (`retry: { expireInSeconds: 1 }`, a handler that waits past it, a short supervise interval in `boss` options) prints `state failed` (or `retry`) and `error: …: job timed out`.
+
+### Nit
+1. **`tools/outbox-state.ts:44`: an address cut in half before it is stored is not masked.** Bug class: masking gap. `cleanError` cuts a handler message at 300 characters (`pgboss-jobs.ts:357`); an address that straddles that cut is stored as `name.surname@exampl` (no `.tld`), which the regex needs, so it is not masked; it is printed when masking a long link earlier shortens the text enough to bring it inside the 200 characters. Rare, but it is a person's mailbox name. Fix: mask any `\S+@\S*` (no domain shape required).
+2. **`tools/outbox-state.ts:110` (and the test's "usage exit 2"): a usage error exits 2, the "not found" code.** Bug class: overloaded exit code. The row defines 0 found, 2 not found, 1 error; in an `aws ecs run-task` the exit code is the first thing read, and a mistyped id then looks like a missing row. Fix: exit 1 for usage (or name the choice in the header; `first-owner.ts` uses 2 for "refused", a different meaning).
+
+### Pre-existing
+1. **`api/src/platform/jobs/pgboss-jobs.ts:355-359` `cleanError`: every stored failure is named `Error`** (a `JobRefused` too, which sets no `name`), so the tool's "error name" is always `Error`. Bug class: lost error type. Not caused by this diff; the PR's Question 1 already names it for its own row.
+
+### Questions for the tech lead (left-out work, REVIEW.md §1)
+* Firm-less platform-account rows (`messages.ts:237,415`, `firmId` null, envelope `platform: true`) are outside the tool by its `--firm` contract; the staging invite is a firm row, so the row is met, but a platform-row twin would need a bypass use.
+* The all-firms queue-counts line (`:104-105`) is beyond the brief; it prints counts and times only, no ids, so I raise nothing.
+* The RUNBOOK paragraph is in the tool header by the tech lead's choice, and the staging run follows the deploy: both outside this head.
+
+### Journey test
+Not applicable: a command-line tool with no screen and no person-facing journey; no journey score.
+
+**Verdict: Changes** (one open Important with a clear fix: read pg-boss's nested timeout output and prove it with a case).
+
+Fresh reviewer: Changes 420381b1c5fdee4f6b783d2867d0e5028c0e170b

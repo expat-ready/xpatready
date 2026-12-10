@@ -17,7 +17,7 @@ What could break: nothing; it writes nothing (its pg-boss connection is also ope
 * "the output never contains the row's address (a planted address fails the test)": case "no address, body, subject or link is ever printed" scans everything printed (the function's lines and the process runs' stdout and stderr) for every planted address, subject/body words and link.
 * "another firm's id prints not found, exit 2": cases "another firm's id" (function) and "as a process" (exit 0, exit 2, usage exit 2).
 * Also: "read-only" (outbox rows and job table unchanged by every run); "the job read fails" (row lines kept, exit 1); an address planted in a `state_reason` prints `<address>`.
-* `tsx --tsconfig api/tsconfig.json tests/check_ops_outbox_state.ts` → **14 passed, 0 failed, exit 0** (round 1: 13/0 on d5b4282343).
+* `tsx --tsconfig api/tsconfig.json tests/check_ops_outbox_state.ts` → **15 passed, 0 failed, exit 0** (round 1: 13/0 on d5b4282343; 14/0 until the fresh review).
 * Then on staging after deploy (Desk 22, row af58f337): the tool prints the invite row's state. Not in this PR.
 
 Mutation: with the job SELECT's `firmId` condition removed the function still passes (one firm owns the jobs here), so the firm match is proven by the row read only: the tool prints jobs only after the firm's own row is found. With `maskText` returning its input (run here): the "handler threw", "maskText" and "never printed" cases fail, 10 passed 3 failed, exit 1.
@@ -28,6 +28,12 @@ Card unchanged: `tools/` is not in a module card; no entry point, table or invar
 
 ## Path and merge (Lead 93, 10 Dec)
 The ready-opener holds `prototype/studio/tools/` as gate files on purpose (tools there run in the cloud with the task's rights), so this PR is marked ready and merged by the founder; the path stays beside `first-owner.ts`. The header now records that invite af58f337 was delivered after about 30-40 minutes, so the tool's first run explains that delay.
+
+## Fresh reviewer (whole head 420381b1c5): Changes, fixed
+* **I1 (Important): a job pg-boss failed for a timeout printed no cause.** pg-boss 12.38.0 stores its own expiry as `{"value": {"message": "job timed out"}}` (`dist/plans.js` failJobsByTimeout, and the heartbeat variant), and the tool read only `output.name` and `output.message`. That case fits the invite's 30-40 min delay (two 15-minute expiries). Fix: the SELECT reads both shapes. Fail-first: a new case "a job pg-boss failed for a timeout prints its cause" failed on 420381b1c5 (11 passed, 4 failed with the nits' cases) and passes now.
+* Nit 1: an address cut short (no `.tld`) was not masked: `maskText` now masks anything around an `@`; tested.
+* Nit 2: bad arguments exited 2 (the not-found code); now 1, as the row's "1 error"; the process case asserts it.
+* Suites: `run-suites.sh --changed` (38 chosen) at 420381b1c5: 37 PASS; `check_pf4_identity.ts` FAIL in part B only (`database "xr_studio_pf4" does not exist`: it reads the copy its usage line starts on :4541; this copy had none), and it imports nothing this PR adds. The PR's pr-suites check runs it with its copy.
 
 ## Questions for the tech lead
 1. pg-boss stores every handler failure as `Error` (`pgboss-jobs.ts` `cleanError` rewraps it), so the error *name* line always says `Error`; the masked message carries the real cause (e.g. ProviderRefused's words). Recommendation: keep as is for this diagnosis; if the name matters later, `cleanError` can keep the original name (a one-line runtime change, its own row).

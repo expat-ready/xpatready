@@ -18,7 +18,7 @@
 // email address or link masked); and the messages.send queue's job counts by state (to tell "no worker" from "never
 // queued"). It prints no address, body, subject, token or link. msg_outbox and msg_event are read inside the firm's scope
 // (withFirm, the app's walled role); pg-boss's schema is read by the tool's own SELECT on DATABASE_URL, as the job runner
-// connects. It writes nothing. Exit 0 found, 2 not found (or another firm's row), 1 an error (a failed job read still
+// connects. It writes nothing. Exit 0 found, 2 not found (or another firm's row), 1 an error or bad arguments (a failed job read still
 // prints the row's lines first).
 import { pathToFileURL } from "node:url";
 import pg from "pg";
@@ -39,9 +39,9 @@ export function argsOf(argv: string[]): OutboxStateArgs | string {
   return { firm: firm.toLowerCase(), outbox: outbox.toLowerCase() };
 }
 
-/** An error text with every email address and link masked, cut to ERROR_CHARS. */
+/** An error text with every email address (anything around an @, a cut-short one too) and link masked, cut to ERROR_CHARS. */
 export function maskText(s: string): string {
-  return s.replace(/[^\s<>"'(),;:]+@[^\s<>"'(),;:]+\.[a-z]{2,}/gi, "<address>").replace(/\bhttps?:\/\/\S+/gi, "<link>").slice(0, ERROR_CHARS);
+  return s.replace(/[^\s<>"'(),;:]+@[^\s<>"'(),;:]*/g, "<address>").replace(/\bhttps?:\/\/\S+/gi, "<link>").slice(0, ERROR_CHARS);
 }
 
 /** The reads the tool needs: msg_outbox and msg_event through the app's client (walled by firm), pg-boss's job table
@@ -91,7 +91,11 @@ async function jobLines(r: OutboxReads, a: OutboxStateArgs, lines: string[]): Pr
   const s = ident(r.schema ?? "platform_jobs");
   const { rows: jobs } = await r.jobs(
     `select id::text as id, state::text as state, retry_count, retry_limit, created_on, start_after, started_on, completed_on,
-            data->>'key' as key, output->>'name' as error_name, output->>'message' as error_message
+            data->>'key' as key,
+            -- a handler's throw is stored as {name, message, stack}; pg-boss's own expiry (timeout, lost heartbeat) as
+            -- {"value": {"message": ...}} (pg-boss 12.38.0 dist/plans.js failJobsByTimeout): both are read
+            coalesce(output->>'name', output->'value'->>'name') as error_name,
+            coalesce(output->>'message', output->'value'->>'message', case when jsonb_typeof(output->'value') = 'string' then output->>'value' end) as error_message
        from ${s}.job
       where name = $1 and data->'payload'->>'outboxId' = $2 and lower(coalesce(data->>'firmId', data->'payload'->>'firmId', '')) = $3
       order by created_on, id`, [SEND_QUEUE, a.outbox, a.firm]);
@@ -107,7 +111,7 @@ async function jobLines(r: OutboxReads, a: OutboxStateArgs, lines: string[]): Pr
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = argsOf(process.argv.slice(2));
-  if (typeof args === "string") { console.error(args); process.exit(2); }
+  if (typeof args === "string") { console.error(args); process.exit(1); }
   const { Db, DATABASE_URL } = await import("../api/src/core.ts");
   const { JOBS_SCHEMA } = await import("../api/src/platform/jobs/pgboss-jobs.ts");
   const db = new Db(), pool = new pg.Pool({ connectionString: DATABASE_URL, max: 1, application_name: "xr-outbox-state", options: "-c TimeZone=UTC -c default_transaction_read_only=on" });
