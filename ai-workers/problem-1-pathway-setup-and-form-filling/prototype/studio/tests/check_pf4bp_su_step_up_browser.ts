@@ -51,8 +51,8 @@ const post = async (path: string, body: unknown, headers: Record<string, string>
   const t = await r.text(); let j: Ans | null; try { j = JSON.parse(t) as Ans; } catch { j = null; }
   return { status: r.status, body: j };
 };
-async function newStaff(ownerToken: string, email: string) {
-  const inv = await post("/platform/staff/invitations", { email, roles: ["CASE_OFFICER"] }, { authorization: `Bearer ${ownerToken}` });
+async function newStaff(ownerToken: string, email: string, roles = ["CASE_OFFICER"]) {
+  const inv = await post("/platform/staff/invitations", { email, roles }, { authorization: `Bearer ${ownerToken}` });
   if (!inv.body?.id) throw new Error(`invitation refused: ${inv.body?.detail}`);
   const known = randomBytes(32).toString("base64url");
   sql(`update platform_invitation set token_hash = '${createHash("sha256").update(known).digest("hex")}' where id = '${inv.body.id}'`);
@@ -138,14 +138,80 @@ try {
   const added = await p.locator('[data-passkey-said="added"]').waitFor({ timeout: 20_000 }).then(() => true, () => false);
   ok("R1.5 PF-4bp-su pass: after Sign in again, Add passkey is unlocked: the server's own step-up passes and the passkey is added", added && await creds() === 1 && stubbed === 2, { added, stubbed });
 
-  // Cancel clears the waiting change: a later sign-in replays nothing.
+  // Cancel clears the waiting change (review r1 I2): after Cancel the page opens again under the same session (Licence, then
+  // Profile) and nothing is sent or said.
   stubbed = 0;
   await row.getByRole("button", { name: "Add a passkey" }).click();
   await dialog.waitFor({ timeout: 15_000 }); await dialog.getByRole("button", { name: "Sign in again" }).click(); await form.waitFor({ timeout: 15_000 });
+  ok("R1.5 PF-4bp-su (review r1 nit): the form opens with focus on the password (the email is fixed)", await activeHas(p, "data-password-field"));
   await dialog.getByRole("button", { name: "Cancel" }).click(); await dialog.waitFor({ state: "hidden", timeout: 5_000 });
-  ok("R1.5 PF-4bp-su fail: Cancel on the password step closes the dialog, nothing signed in, nothing added", (await p.locator("[data-account]", { hasText: who }).count()) === 1 && await creds() === 1 && localCalls === 0);
+  const startsAtCancel = stubbed;
+  await p.locator('[data-account-section="/account/licence"]:visible').first().click(); await p.locator("[data-two-step-state]").waitFor({ timeout: 15_000 });
+  await p.locator('[data-account-section="/account"]:visible').first().click(); await row.getByRole("button", { name: "Add a passkey" }).waitFor({ timeout: 15_000 });
+  await p.waitForTimeout(500);
+  ok("R1.5 PF-4bp-su fail: after Cancel, Profile opened again says nothing and sends nothing, nothing signed in, nothing added (the page is kept alive; the remount proof is the Team line below)",
+    (await p.locator("[data-passkey-said]").count()) === 0 && stubbed === startsAtCancel && (await p.locator("[data-account]", { hasText: who }).count()) === 1 && await creds() === 1 && localCalls === 0,
+    { said: await p.locator("[data-passkey-said]").count(), sent: stubbed - startsAtCancel });
   }
   await ctx.close();
+
+  // Review r1 I1: the waiting change is the asker's alone. On Team › a person, Admin A1 changes a role, "Confirm it's you"
+  // opens, and Admin A2 signs in through the form (the email unlocked in the page): A1's change is never sent under A2.
+  const a1 = `pf4bpsu-a1-${run}@example.com`, a2 = `pf4bpsu-a2-${run}@example.com`, tgt = `pf4bpsu-t-${run}@example.com`;
+  await newStaff(r.body.token, a1, ["ADMIN"]); await newStaff(r.body.token, a2, ["ADMIN"]); await newStaff(r.body.token, tgt);
+  const tgtId = sql(`select id from platform_staff where email = '${tgt}'`);
+  const rolesOf = (id: string) => sql(`select coalesce(string_agg(role::text, ',' order by role::text), '') from platform_role_grant where staff_id = '${id}' and ended_at is null`);
+  const a2pw = await post("/platform/session/sign-in", { email: a2, password: LOCAL_SAMPLE_PASSWORD }) as { status: number; body: (Ans & { step?: string; attempt?: string; key?: string }) | null };
+  const a2key = unbase32(String(a2pw.body?.key ?? "")), a2step = step();
+  const a2done = await post("/platform/session/sign-in/code", { attempt: a2pw.body?.attempt, code: totp(a2key, a2step) });
+  if (!a2done.body?.token) throw new Error(`STOP  A2's first sign-in refused: ${a2done.body?.detail}`);
+  const c2 = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce", extraHTTPHeaders: { "x-forwarded-for": FROM } }), q = await c2.newPage();
+  q.on("pageerror", (e) => errors.push(String(e)));
+  await q.route("**/api/platform/session/local", (x) => x.fulfill({ status: 403, contentType: "application/problem+json", body: JSON.stringify({ title: "Not available", status: 403, code: "LOCAL_SIGN_IN_OFF", detail: "The local sign-in stand-in is off on this server (PLATFORM_IDENTITY is not local)." }) }));
+  await q.route("**/api/platform/me", async (x) => { const res = await x.fetch(); const body = await res.json() as Record<string, unknown>; await x.fulfill({ response: res, json: res.ok() ? { ...body, via: "cognito" } : body }); });
+  await q.goto(`${BASE}/platform/team`);
+  await q.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
+  await q.getByLabel("Email", { exact: true }).fill(a1); await q.getByLabel("Password", { exact: true }).fill(LOCAL_SAMPLE_PASSWORD);
+  await q.getByRole("button", { name: "Next", exact: true }).click(); await q.locator('[data-step="set-up"]').waitFor({ timeout: 15_000 });
+  const a1key = unbase32((await q.locator("[data-set-up-key] [aria-hidden]").innerText()).replace(/\s/g, ""));
+  await q.locator("[data-code-field]").fill(totp(a1key, step())); await q.getByRole("button", { name: "Finish set-up" }).click();
+  await q.locator("[data-seat-line]").waitFor({ timeout: 30_000 });
+  await q.locator(`[data-team-row="${tgt}"]`).getByRole("button").click(); await q.locator("[data-person-roles]").waitFor({ timeout: 15_000 });
+  let rolePosts = 0;
+  q.on("request", (x) => { if (x.method() === "PATCH" && /\/staff\/[^/]+\/roles$/.test(x.url())) rolePosts++; });
+  const stepUpOnce = () => q.route("**/api/platform/staff/*/roles", (x) => x.fulfill({ status: 401, contentType: "application/problem+json", body: JSON.stringify({ status: 401, title: "Confirm it's you", code: "STEP_UP_REQUIRED", detail: "Confirm it's you: sign in again, then try once more. Changing roles needs a sign-in in the last 5 minutes." }) }), { times: 1 });
+  const d2 = q.getByRole("dialog", { name: "Confirm it's you" });
+  // Review r1 I2: Cancel on the form, close the panel, open the same person again (the panel mounts afresh and takes any
+  // waiting change): nothing is sent.
+  await stepUpOnce();
+  await q.locator('[data-person-roles] [data-role="READ_ONLY"]').check(); await q.locator("[data-save-roles]").click();
+  await d2.waitFor({ timeout: 15_000 }); await d2.getByRole("button", { name: "Sign in again" }).click(); await d2.locator("[data-step-up-sign-in]").waitFor({ timeout: 15_000 });
+  await d2.getByRole("button", { name: "Cancel" }).click(); await d2.waitFor({ state: "hidden", timeout: 5_000 });
+  const cancelledAt = rolePosts;
+  await q.keyboard.press("Escape"); await q.locator("[data-person-roles]").waitFor({ state: "detached", timeout: 10_000 }).catch(() => undefined);
+  await q.locator(`[data-team-row="${tgt}"]`).getByRole("button").click(); await q.locator("[data-person-roles]").waitFor({ timeout: 15_000 });
+  await q.waitForTimeout(1_500);
+  ok("R1.5 PF-4bp-su fail (review r1 I2): Cancel on Confirm it's you drops the waiting change: the person opened again sends nothing (no PATCH, the role unchanged)",
+    rolePosts === cancelledAt && rolesOf(tgtId) === "CASE_OFFICER" && (await d2.count()) === 0, { sent: rolePosts - cancelledAt, roles: rolesOf(tgtId) });
+  // Review r1 I1: the same change asked again, and Admin A2 signs in through the form.
+  await stepUpOnce();
+  await q.locator('[data-person-roles] [data-role="READ_ONLY"]').check(); await q.locator("[data-save-roles]").click();
+  await d2.waitFor({ timeout: 15_000 });
+  await d2.getByRole("button", { name: "Sign in again" }).click();
+  const f2 = d2.locator("[data-step-up-sign-in]"); await f2.waitFor({ timeout: 15_000 });
+  await f2.locator("[data-email-field]").evaluate((e) => e.removeAttribute("readonly"));
+  await f2.locator("[data-email-field]").fill(a2); await f2.getByLabel("Password", { exact: true }).fill(LOCAL_SAMPLE_PASSWORD);
+  await f2.getByRole("button", { name: "Next", exact: true }).click(); await f2.locator('[data-step="code"]').waitFor({ timeout: 15_000 });
+  while (step() === a2step) await q.waitForTimeout(500);
+  const postsBefore = rolePosts;
+  const signedAs = q.waitForResponse((x) => x.url().endsWith("/api/platform/session/sign-in/code") && x.status() === 200, { timeout: 20_000 }).then(() => true, () => false);
+  await f2.locator("[data-code-field]").fill(totp(a2key, step())); await f2.getByRole("button", { name: "Verify" }).click();
+  const a2in = await signedAs;
+  await q.locator("[data-person-roles]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  await q.waitForTimeout(2_000);
+  ok("R1.5 PF-4bp-su fail (review r1 I1): another Admin signing in through Confirm it's you never sends the first Admin's waiting role change (no PATCH, the role unchanged)",
+    a2in && rolePosts === postsBefore && rolesOf(tgtId) === "CASE_OFFICER", { a2in, sent: rolePosts - postsBefore, roles: rolesOf(tgtId) });
+  await c2.close();
   ok("R1.5 PF-4bp-su: no page error", errors.length === 0, errors);
 } finally {
   sql(`update platform_plan set seats_limit = ${plan[1]} where id = '${plan[0]}'`);

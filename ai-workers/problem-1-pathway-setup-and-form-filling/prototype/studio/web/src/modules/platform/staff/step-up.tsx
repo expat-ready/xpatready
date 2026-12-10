@@ -7,7 +7,7 @@
 import * as React from "react";
 import { Button, Dialog, Notice } from "@/components/ui/controls";
 import { problemOf } from "@/modules/front-office/sales/contract";
-import { endSession, staffApi, StaffApiError, staffToken, useLocalSignIn } from "../session";
+import { endSession, staffApi, StaffApiError, staffScope, staffToken, useLocalSignIn } from "../session";
 import { PasswordSignIn } from "../password-sign-in";
 
 /** One staff change: as staffApi, except that a step-up refusal leaves the session open. */
@@ -24,8 +24,18 @@ export async function staffChange<T>(path: string, json: unknown, method = "POST
 
 /** A change waiting for the sign-in again. Kept outside React: the new sign-in remounts the page (PlatformFrame). */
 type Waiting = { staffId: string; path: string; json: unknown; method: string; what: string; /** "give or remove the Owner role" */ need: string };
-let waiting: Waiting | null = null;
-export const takeWaiting = (staffId: string) => { const w = waiting?.staffId === staffId ? waiting : null; if (w) waiting = null; return w; };
+/** PF-4bp-su (review r1 I1): `by` is who asked (staffScope, a one-way hash of the person): only that person's next session
+ *  sends it once more; anyone else signing in on this tab (the dialog's form, or the sign-in card after the session ended)
+ *  drops it unsent. */
+let waiting: (Waiting & { by: string | null }) | null = null;
+const keep = (ask: Waiting | null) => { waiting = ask ? { ...ask, by: staffScope() } : null; };
+export const takeWaiting = (staffId: string): Waiting | null => {
+  const w = waiting;
+  if (!w) return null;
+  if (w.by === null || w.by !== staffScope()) { waiting = null; return null; }   // another person (or none) is signed in now
+  if (w.staffId !== staffId) return null;
+  waiting = null; return w;
+};
 
 /** `after`: what happens once the person has signed in again; by default the waiting change is sent once more (break r2 m1:
  *  a page that cannot resend, such as Add a passkey, says what to do instead). */
@@ -34,6 +44,9 @@ export function ConfirmItsYou({ ask, onClose, after = "After you sign in, the ch
   const [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
   /** PF-4bp-su: not the stand-in: the person's own email for the password-then-code form shown in this dialog. */
   const [provider, setProvider] = React.useState<{ email: string } | null>(null);
+  const open = React.useRef(false); open.current = !!provider;
+  // Review r1 I1: the dialog unmounted with the form open and nobody signed in (the session ended meanwhile): nothing waits.
+  React.useEffect(() => () => { if (open.current && !staffToken()) waiting = null; }, []);
   const close = () => { if (provider) waiting = null; setProvider(null); setError(null); onClose(); };
   const go = async () => {
     setBusy(true); setError(null);
@@ -42,9 +55,9 @@ export function ConfirmItsYou({ ask, onClose, after = "After you sign in, the ch
       if (me.via !== "local") {
         // The active identity port signs in as the sign-in page does; the waiting change is kept for the page that opens
         // under the new sign-in (the form's code step replaces the session, which remounts the page).
-        waiting = ask; setProvider({ email: me.email }); return;
+        keep(ask); setProvider({ email: me.email }); return;
       }
-      waiting = ask;   // the page sends it once more when it opens again under the new sign-in
+      keep(ask);   // the page sends it once more when it opens again under the new sign-in
       await signIn(me.firmKey, me.email);
     } catch (e) { waiting = null; setError(e instanceof StaffApiError ? e.message : "Could not sign in again. Please try again."); } finally { setBusy(false); }
   };

@@ -58,6 +58,8 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn, start, email: fix
   // Focus follows the step, so a keyboard or screen reader user lands on the field to type next.
   // Break m6: on set-up the heading takes focus, so a screen reader reads the steps and the key before the field.
   React.useEffect(() => { if (stage.at !== "code") return; if (stage.step === "set-up") stepHeading.current?.focus(); else codeField.current?.focus(); }, [stage]);
+  // PF-4bp-su (review r1 nit): the email fixed ("Confirm it's you"): focus starts on the password.
+  React.useEffect(() => { if (fixed !== undefined) passwordField.current?.focus(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- once, on opening
 
   const restart = (words: string | null) => { setStage({ at: "password" }); setCode(""); setCopied(null); setError(words); requestAnimationFrame(() => passwordField.current?.focus()); };
 
