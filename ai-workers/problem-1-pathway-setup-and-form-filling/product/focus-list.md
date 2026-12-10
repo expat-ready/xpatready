@@ -133,3 +133,8 @@ R1.80 is the anchor cell the check reads (P-733 format); these rows are not R1.8
 | R1.80 | AI-STRATEGY | Lead 94 | AI-STRATEGY: records/evidence report due Sat 12 Dec 12:00 (A615-A619, #6234) |
 | R1.80 | CS-98r, CS-98a, CS-98b, CS-98c, CS-98d, CS-98e, CS-98s1, CS-98s2, AG17-C, AG17-1, AG17-2a, AG17-2b, AG17-3, AG17-4, AG17-5, AG17-6, AG17-7, AG17-8, AG17-9, AG17-10, AG17-11, AG17-12, AG17-EVm, CP9-2, CP9-2b, CP9-3, CP9-4, CP9-5, CP9-6 | Lead 94 | the LMIA chain (plan §4: CS-98r first, serial, lands Wed 16 Dec) and CP-9 (P-954, P-992 (2)) |
 | R1.80 | IR-15, J-23 | Lead 95 | walk j_23 (Branding) answers IR-15's "Discard changes" confirm dialog: red on main since 8ebaa03d80, a test-only fix; traced on https://github.com/expat-ready/xpatready/pull/5864 (added 10 Dec 09:2x IST, Desk 22's start was refused by P-734) |
+
+## Compressed plan Should: S3 batch 3 (shaping session S3, 10 Dec; batch 1 is #6268, batch 2 its own PR; rows in BACKLOG "Batch 3")
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.72, R1.101, R1.63, R1.48, R1.76, R1.49, R1.74 | AG7-CLIENTADD, AG7-QUESTBACK, AG7-QUESTBACK-SIGN, AG9-REQUEST, AG9-REUSE, AG10-EVENTS, AG10-OPTOUT, AG11-MINDER | Lead 95 | S3 batch 3 (10 Dec); all wait on nothing except AG7-QUESTBACK-SIGN (after AG7-QUESTBACK) |
