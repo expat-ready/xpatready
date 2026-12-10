@@ -14,6 +14,8 @@
 // * PF-4bp part 3 (R1.5; concept screens/PF-4bp r2.1 §4, §6): under the password step, "Sign in with a passkey" (only where
 //   the browser can use passkeys, BR-1): the email first, then POST session/passkey/start {email} → the browser's passkey
 //   dialog → POST session/passkey {attempt, credential} → signed in, as the code step's answer (the refresh cookie too).
+// * PF-4bp-su (R1.5): `email` fixes the email (read-only): "Confirm it's you" signs the same person in again on a server that
+//   is not the local stand-in (staff/step-up.tsx).
 import * as React from "react";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import { problemOf } from "@/modules/front-office/sales/contract";
@@ -41,9 +43,9 @@ const grouped = (key: string) => key.replace(/(.{4})(?=.)/g, "$1 ");
 
 /** Email and password, then the 6-digit code (or setting up the app first). `onSignedIn` runs after the token is kept.
  *  `start` (PF-4bs3b): a password door's answer got elsewhere (the set-password page), so this opens on its code step. */
-export function PasswordSignIn({ headingLevel = 2, onSignedIn, start }: { headingLevel?: 2 | 4; onSignedIn?: () => void | Promise<void>; start?: { who: string } & Start }) {
+export function PasswordSignIn({ headingLevel = 2, onSignedIn, start, email: fixed }: { headingLevel?: 2 | 3 | 4; onSignedIn?: () => void | Promise<void>; start?: { who: string } & Start; email?: string }) {
   const [stage, setStage] = React.useState<Stage>(start ? { at: "code", ...start } : { at: "password" });
-  const [email, setEmail] = React.useState(start?.who ?? "");
+  const [email, setEmail] = React.useState(fixed ?? start?.who ?? "");
   const [password, setPassword] = React.useState("");
   const [code, setCode] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -52,10 +54,12 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn, start }: { headin
   const [canPasskey] = React.useState(passkeysWork);
   const emailField = React.useRef<HTMLInputElement>(null), passkeyButton = React.useRef<HTMLButtonElement>(null);
   const codeField = React.useRef<HTMLInputElement>(null), passwordField = React.useRef<HTMLInputElement>(null), stepHeading = React.useRef<HTMLHeadingElement>(null);
-  const H = headingLevel === 4 ? "h4" : "h2";
+  const H = headingLevel === 4 ? "h4" : headingLevel === 3 ? "h3" : "h2";
   // Focus follows the step, so a keyboard or screen reader user lands on the field to type next.
   // Break m6: on set-up the heading takes focus, so a screen reader reads the steps and the key before the field.
   React.useEffect(() => { if (stage.at !== "code") return; if (stage.step === "set-up") stepHeading.current?.focus(); else codeField.current?.focus(); }, [stage]);
+  // PF-4bp-su (review r1 nit): the email fixed ("Confirm it's you"): focus starts on the password.
+  React.useEffect(() => { if (fixed !== undefined) passwordField.current?.focus(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- once, on opening
 
   const restart = (words: string | null) => { setStage({ at: "password" }); setCode(""); setCopied(null); setError(words); requestAnimationFrame(() => passwordField.current?.focus()); };
 
@@ -161,11 +165,11 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn, start }: { headin
   return (
     <div data-password-sign-in data-step="password">
       <H className="sr-only">Email and password</H>
-      <p className="text-sm text-text-muted">First time here? Install an authenticator app on your phone first: you'll add ExpatReady to it after your password.</p>
+      {fixed === undefined ? <p className="text-sm text-text-muted">First time here? Install an authenticator app on your phone first: you'll add ExpatReady to it after your password.</p> : null}
       <form className="mt-3 flex flex-col gap-3" onSubmit={sendPassword}>
         {/* Break M1: type="text", not "email": the browser's own check refuses an accented name and sends a non-English domain as
             punycode, so a staff member the server holds in Unicode could never sign in. The server decides what is an email. */}
-        <Field label="Email"><Input ref={emailField} type="text" inputMode="email" spellCheck={false} autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={busy} autoComplete="username" required data-email-field /></Field>
+        <Field label="Email"><Input ref={emailField} type="text" inputMode="email" spellCheck={false} autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={busy || fixed !== undefined} autoComplete="username" required data-email-field /></Field>
         <Field label="Password"><Input ref={passwordField} type="password" value={password} onChange={(e) => setPassword(e.target.value)} readOnly={busy} autoComplete="current-password" required data-password-field /></Field>
         {error ? <Notice tone="danger" title="Not signed in"><span data-sign-in-error>{error}</span></Notice> : null}
         <Button type="submit" busy={busy} className="self-start">Next</Button>
