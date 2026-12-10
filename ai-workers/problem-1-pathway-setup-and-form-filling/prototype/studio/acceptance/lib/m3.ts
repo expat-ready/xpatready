@@ -151,7 +151,7 @@ export async function confirmAll(caseId: string, subject: string) {
  *  (PUT …/answers/representative/… is 404 "That person is not on this case" for the client, the officer, the officer on
  *  the person's behalf and the representative; measured on the checkpoint, 6 Nov), so no represented case could ever be
  *  complete. Once A2 is in, the question is no longer asked: the case team answers it, as the ruling says. */
-export const sample = (q: SampleQ) => q.options?.length ? (irccList(q) ? picked(q) : q.options[0].key) : q.shape.phone ? { country_code: "1", number: "5550100" }
+export const sample = (q: SampleQ) => q.options?.length ? option(q) : q.shape.phone ? { country_code: "1", number: "5550100" }
   : q.value_type === "yes_no" ? false : /expiry/.test(q.fact) ? FIXED.expiry : q.value_type === "date" ? (q.shape.datePrecision === "month" ? "2015-01" : "2015-01-01") : q.value_type === "number" ? "5000"
   : q.value_type === "address" ? { street_name: "Sample Road", city: "Sample City", country: "Canada" } : /email/.test(q.fact) ? "client.a@example.com"
   : q.value_type === "country" || q.value_type === "code" ? listed(q) : "SAMPLE";
@@ -180,6 +180,9 @@ export function irccList(q: Pick<SampleQ, "fact" | "options">): boolean {
   const ircc = countryOptions(q.fact), keys = new Set((ircc ?? []).map((o) => o.key));
   return !!ircc && !!q.options?.length && q.options.every((o) => keys.has(o.key));
 }
+/** PL-16b: the Sample answer a suite gives a pick list: on one of IRCC's three country lists, the Sample family's own
+ *  country (`picked`, never Afghanistan because it sorts first); every other pick list keeps its first entry, as before. */
+export const option = (q: Pick<SampleQ, "fact" | "options" | "value_type">): string => irccList(q) ? picked(q) : (q.options ?? [])[0]?.key ?? "SAMPLE";
 export function picked(q: Pick<SampleQ, "fact" | "options" | "value_type">): string {
   const opts = q.options ?? [], own = FAMILY_ANSWERS[q.fact], family = typeof own === "string" ? own : FAMILY_ANSWERS["person.current_residence_country"];
   if (typeof family !== "string") return "SAMPLE";
