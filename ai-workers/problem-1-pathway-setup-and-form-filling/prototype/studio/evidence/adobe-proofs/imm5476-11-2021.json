@@ -1,0 +1,36 @@
+{
+ "label": "Sample facts only (made up; never submit). Immigration values are Sample; legal: Unconfirmed: no counsel. US$0, no model call.",
+ "row": "ADOBE-2a (ADOBE-2, P-535 L2): the second form edition in pathway order (forms-80 P1 list, design/forms-80-2026-12-08.md section 4: IMM 5476 first, IMM 5257 already proven). The evidence lane opened the app's filled copy in Adobe Acrobat on the Mac by computer use, 10 Dec 2026 ~09:19-09:21 IST; the founder approved the Acrobat grant in the lane's session",
+ "form": "IMM 5476 (Use of a Representative)",
+ "edition": "11-2021, the edition the Visitor visa line files (blank official-sources/ircc/previous-editions/imm5476e-2021.pdf, sha256 0c11cdf3a55be2e4a7e8471074a47873f775ed5c9c9e3c759eb07018b3f75534); the current canada.ca edition 11-2025 (forms/imm5476e.pdf) is not proven here",
+ "form_kind": "static XFA (one of the five static Paper editions, B189)",
+ "source": "studio case copy: the app's own fill step (api/src/fill.ts, p5/fill.py)",
+ "combination": "Visitor visa (vv.single), finished story's family case, release 2; copy for the principal, Client A (Sample)",
+ "app": "origin/main 61c19eec52 in an isolated copy (port 4487, database xr_studio_adobe2a; Demo > Load the finished story, done in 621 s); stopped and dropped after",
+ "copy_sha256": "f81de4d44f7994c8b286171abc612493607476ac171f03b2d0078a7c9c1c3671",
+ "writer_report": { "written": 23, "read_back_equal": 23, "original_bytes_kept": true, "other_parts_unchanged": true, "signatures": { "/UR3": "verified" }, "poppler_syntax_errors": 0, "page_fields": { "requested": 23, "written": 22, "not_set": "cancel (value 0: no page widget has it as its own option; the box shows unticked, as wanted)" } },
+ "reader": "Adobe Acrobat (Reader mode, DC) on macOS",
+ "reader_version": "26.003.22110",
+ "form_validate": {
+  "has_validate_button": false,
+  "buttons": ["Save (script: app.execMenuItem(\"SaveAs\"))", "Reset Form", "Print Form"],
+  "form_checks": "the edition's template has no Validate button, no execValidate, no required (nullTest) and no script tests; its own checks are 4 date format tests (date{YYYY-MM-DD}) on DOB, dateSigned, dateApplicantSigned, dateSpouseSigned",
+  "run": "Acrobat showed every written value in its box on pages 1-3; the form's own Save button opened Save As and saved with no message; leaving the filled date of birth box (1990-04-12) ran its format test with no message; the three signature dates stay empty for pen",
+  "passed": true,
+  "words": "No Validate step exists on IMM 5476 (11-2021); every check the form itself carries passed in Acrobat with no message (the counting is the Lead's: Questions in the PR)"
+ },
+ "after_save": {
+  "saved_sha256": "f81de4d44f7994c8b286171abc612493607476ac171f03b2d0078a7c9c1c3671",
+  "bytes_identical_to_copy": true,
+  "read_back": { "tool": "studio/tools/read_validated.py", "written": 23, "equal": 23, "mismatches": 0, "other_data_leaves_changed": 0, "barcodes": "This form has no barcode." }
+ },
+ "screenshots": [
+  "imm5476-acrobat-page1.jpg",
+  "imm5476-acrobat-page2.jpg",
+  "imm5476-acrobat-page3.jpg",
+  "imm5476-acrobat-after-form-save.jpg",
+  "imm5476-acrobat-dob-check.jpg"
+ ],
+ "screenshots_where": "the shared private notes on the Mac (side-session-notes/local_ccd638f4…/adobe2a-imm5476-2026-12-10), with the copy, its request and report and the saved file; PDFs and screenshots are never committed (AGENTS rule 1)",
+ "not_tested": "Reader on Windows, the 11-2025 edition, a cancelled appointment (Section C), a minor applicant's parent signing, the team's engine copy (P-535 L2's 'their writer' while the integration is stopped)"
+}
