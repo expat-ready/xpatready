@@ -22,7 +22,7 @@ Row AI-STRATEGY (founder A618; P-989 (4)-(5), P-990 D2). Written by the evidence
 * `cost-gate.ts` and the p2 ledger: cost limits checked before any spend, a person's Continue recorded once, run cap US$5 (`p2/policy.ts`).
 * `proposals.ts`: the one door into the review queue. A library change still needs a second person (BR-7). Undo is possible within 10 s.
 * The model is called through `@anthropic-ai/sdk` 0.131.0 (the plain Messages API), route and model fixed in `p2/policy.ts` (`claude-opus-5-5`). Live AI is off on every copy unless switched on (P-175).
-* Measured cost: **111 saved live runs, median US$0.40 a run, max US$4.92, total US$82.06** (read from `p2/runs/*-live-*.json`, 10 Dec).
+* Measured cost: **101 saved live runs, median US$0.40 a run, max US$4.92, total US$72.87** (read from `p2/runs/*-live-*.json` on 10 Dec, with the 10 `*.reconverted.json` copies left out). Field mapping, per form: draft runs (`studio-fieldmap-*`, 23 runs) cost US$0.12–2.20, median US$1.48; checker runs (`studio-fieldmap-check-*`, 20 runs) cost US$0.11–2.25, median US$0.55. Form finder runs cost US$0.15–0.25; the other step runs (PQR picks, form review, masters) cost US$0.09–0.63.
 * Works today on main and reusable by the co-pilot: form finder C11.2, checklist reading C2.6, field mapping C3.1 with review C3.2, drafting C3.4, the 7-step "Draft questions and documents" run C4.11, PQR picks C4.7, run controls C11.8 and C3.3 (`design/post-110-plan.md` §1.2).
 
 In short, our runner is already approach C below, with D's small steps.
@@ -31,7 +31,7 @@ In short, our runner is already approach C below, with D's small steps.
 ### A. Graph-style agent frameworks (LangGraph; similar: CrewAI)
 * **What it is:** a "low-level orchestration framework for building stateful agents" (S8), MIT licence. Steps are nodes in a graph, and the framework stores state between them. CrewAI is a "framework for orchestrating role-playing, autonomous AI agents" (S11).
 * **Why it is proven:** LangGraph lists Klarna, Replit and Elastic among its users (S8). That claim is the vendor's own and was not checked independently. It offers durable execution ("persist through failures", S8) and interrupts that "pause graph execution at specific points" (S9) and wait for a person.
-* **How it performs:** no published benchmark compares frameworks. Reliability depends on the model and the steps, not on the framework (see the pass^k evidence in the cross-cutting notes).
+* **How it performs:** we found no published benchmark that compares frameworks [Est.: our search, 10 Dec]. The reliability evidence we found measures models and tasks: consistency over repeated runs (pass^k, S7) drops well below a single run's success (τ-bench, S7b).
 * **What practitioners say:** HumanLayer's 12-Factor Agents report tried "every agent framework out there", including LangGraph. Its listed path is: get to "70-80% quality bar", then "start over from scratch" (S12). Anthropic warns that frameworks "create extra layers of abstraction that can obscure the underlying prompts and responses" (S3).
 * **Cost:** the open-source library is free. LangSmith and the hosted platform are priced per seat and per deployment, but the price is **not known**: langchain.com could not be opened from this session. Tokens cost the same as in any other approach.
 * **Fit with our runner:** it would duplicate `rounds.ts` (state, resume, interrupts) in Python or LangGraph.js, beside a NestJS server that already has them. Our rails stay in our API, so R1–R3 still hold, but only because we would wrap the framework in them. R6 fails: a new framework for a gap we do not have.
@@ -54,12 +54,12 @@ In short, our runner is already approach C below, with D's small steps.
 * **Fit with our runner:** this **is** our runner. All six rails hold by construction: the model has no tools of its own, so it cannot call around a rail.
 
 ### D. Mini or micro agents (small single-purpose AI steps chained by our own code)
-* **What it is:** "build small, focused agents that do one thing well" (S26). Agents are "one building block in a larger, mostly deterministic system" (S26). This is C with each step allowed a few tool calls; the same page sets a limit of 3–10, at most 20, steps (S26).
+* **What it is:** "build small, focused agents that do one thing well" (S26). Agents are "one building block in a larger, mostly deterministic system" (S26). In its general form each small agent may hold a few tools; the same page sets a limit of 3–10, at most 20, steps (S26). **The variant recommended here is narrower:** each small step is a tool-less typed round, as `rounds.ts` runs today, and our code makes every call.
 * **Why it is proven:** Anthropic's research system uses "an orchestrator-worker pattern" (S6) in production.
 * **How it performs:** many agents are costly and fragile. Multi-agent systems use "about 15× more tokens than chats" (S6). Some domains are "not a good fit for multi-agent systems today" (S6), namely those with shared context and many dependencies. The MAST study is "the first comprehensive study of MAS challenges" (S27), drawn from over 1,000 annotated traces (S27).
 * **What practitioners say:** keep each agent small and the backbone deterministic (S26). Agents that share context should not be split up (S6).
 * **Cost:** tokens, rising with every agent that is added (S6).
-* **Fit with our runner:** our steps already have this shape (C11.2, C3.1, C4.11 are each one job). All six rails hold if each micro step writes only through `insertProposals`. Run many agents in parallel only where the work truly is parallel (S6).
+* **Fit with our runner:** our steps already have this shape (C11.2, C3.1, C4.11 are each one job). With tool-less steps, all six rails hold by construction, as in C. If a small agent holds tools, the rails hold only when its only tools are our API calls and `insertProposals` is its only write; that is the same caveat as A and B. Run many agents in parallel only where the work truly is parallel (S6).
 
 ## 5. Fit table and cost
 
@@ -68,18 +68,19 @@ In short, our runner is already approach C below, with D's small steps.
 | A LangGraph-style framework | only if wrapped | yes (our API) | yes (interrupts) | ours, to rebuild | its checkpointer plus ours | **no** (new framework) | duplicates `rounds.ts` | free library; LangSmith not known | like C/D |
 | B Vendor agent SDK | only if its tools are our API | yes (deny rules, `canUseTool`) | yes (ask, `canUseTool`) | ours, to wire in | its transcript plus ours | **no** for set-up | second runtime | free (Commercial Terms) | about 4× chat (S6) |
 | C Plain code, fixed steps | **yes** | **yes** | **yes** | **yes** (`cost-gate.ts`) | **yes** (replay US$0) | **yes** | is our runner | none | lowest; median US$0.40 a run [Ours] |
-| D Micro agents on C | **yes** | **yes** | **yes** | **yes** | **yes** | **yes** | same steps | none | rises per agent; up to about 15× (S6) |
+| D Micro agents on C (tool-less steps) | **yes** | **yes** | **yes** | **yes** | **yes** | **yes** | same steps | none | rises per agent; up to about 15× (S6) |
+| D with tool-holding agents | only if its tools are our API | only if its tools are our API | yes (our queue) | yes (ours) | yes (ours) | yes | same steps | none | rises per agent; up to about 15× (S6) |
 
-Why the founder's rule favours C/D: in A and B the model holds tools and chooses which to call, so a rail holds only if every tool is wrapped and none is missed. In C/D the model holds no tools. It returns a typed proposal, and our code alone calls the API. Prompt injection is "far from a solved problem" (S21), and a 1% attack success rate "still represents meaningful risk" (S21). A model that cannot act cannot be steered into acting.
+Why the founder's rule favours C and tool-less D: in A, B and tool-holding D the model holds tools and chooses which to call, so a rail holds only if every tool is wrapped and none is missed. In C and tool-less D the model holds no tools. It returns a typed proposal, and our code alone calls the API. Prompt injection is "far from a solved problem" (S21), and a 1% attack success rate "still represents meaningful risk" (S21). A model that cannot act cannot be steered into acting.
 
-**Set-up co-pilot cost per firm set-up [Est.]:** a combination needs a form finder run, then one field-mapping run per form (5–10 forms), then the 7-step draft run. At our measured US$0.11–2.25 per field-map run (§3, draft plus checker), that is **about US$3–15 per combination**, held under the US$5 run cap per run. Demo and tests use replay at US$0. Batch processing halves token prices where a step need not answer at once (S1).
+**Set-up co-pilot cost per firm set-up [Est.]:** a combination needs one form finder run (US$0.15–0.25), then field mapping for each form, 5–10 forms at draft plus checker US$0.23–4.45 a form (median US$1.48 + US$0.55 ≈ US$2.03; §3), then the 7-step draft run (7 steps of draft plus checker at US$0.09–0.63 each, about US$1.30–8.80). **At the medians that is about US$12–25 per combination (5–10 forms); the full range is about US$3–55.** Each run is held under the US$5 run cap. Demo and tests use replay at US$0. Batch processing halves token prices where a step need not answer at once (S1).
 
 ## 6. Recommendation and why
 **Choose C with D's small steps on our own runner. No framework, no new library, no new service, so the STANDARDS §1 gate is not needed.**
-1. It is the only approach where all six rails hold by construction, not by configuration (§5).
+1. C, with D's small steps kept tool-less, is the only approach where all six rails hold by construction, not by configuration (§5).
 2. It is what the best-cited guidance recommends for tasks with known steps (S2, S12, S24, S26). Set-up steps are known: find forms, map fields, draft questions and documents, then review.
 3. It reuses capabilities that already Work, so the co-pilot adds a chain, not a platform.
-4. It has the lowest token use and is measured today [Ours].
+4. It has the lowest token use and is measured today: median US$0.40 a run [Ours].
 
 **When to reconsider:** a future worker whose steps cannot be listed in advance, such as open-ended research across a firm's files. Then run the Claude Agent SDK through the STANDARDS §1 gate, with `disallowed_tools` for everything except our API tools, deny rules, and `insertProposals` as its only write (S18). LangGraph is not recommended: it duplicates our runner in a second stack.
 
@@ -87,7 +88,7 @@ Why the founder's rule favours C/D: in A and B the model holds tools and chooses
 
 **The demo's closing scene (P-990 D2): concept only, never a working screen.**
 * **Concept:** "Today, step by step; next, one assistant." Show the Works runs by hand in replay at US$0: form finder C11.2 → "Draft questions and documents" C4.11 → field mapping C3.1 with review C3.2. Then one labelled slide: the co-pilot asks the firm for what is missing and runs these same steps itself. Every result still lands in To review, and a person accepts it.
-* **Model:** Claude Opus 5.5 (`claude-opus-5-5`), the only model our policy allows. Anthropic's model guide says to "start with Claude Opus 5.5 for most workloads" (S10). It costs US$4 input and US$20 output per million tokens (S1). Shown in replay, so the demo costs US$0.
+* **Model:** Claude Opus 5.5 (`claude-opus-5-5`), the only model our policy allows. Anthropic's model guide says to "start with Claude Opus 5.5 for most workloads" (S10). It costs US$4 input and US$20 output per million tokens (S1, S4). Shown in replay, so the demo costs US$0.
 * **Tools:** our own API only: the existing runs (C11.2, C2.6, C3.1, C4.11), the cost check, and the review queue's one door. The AI calls no browser, no file system and no free web.
 * **What investors hear:** the AI proposes through the same doors a person uses; it never writes around them.
 
