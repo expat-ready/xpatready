@@ -5,7 +5,7 @@ core), AG-9 (documents) and CP-1 (client portal), with one verdict judged on the
 named main commit. Once this lands it is the single requirements register (P-998): a requirement's status is read here,
 not in the citation-only triage of 8 Dec.
 
-Files: `register.csv` (one row per line: id, module, team title, verdict, our capability or row, evidence, golden
+Files: `register.csv` (one row per line: id, module, team document, verdict, our capability or row, evidence, golden
 journey or rule, size, reason, main sha) · `SA-1B.md`, `AG-7.md`, `AG-9.md`, `CP-1.md` (the same, readable, by
 verdict) · `verdicts.py` (the judgements, the only file a person edits) · `evidence.py` (code path and check per
 capability) · `runs.tsv` (this lane's check results) · `build.py` (writes the rest and the two tables below).
@@ -16,9 +16,10 @@ The partner team wrote about 2,560 requirement lines with AI help. The four modu
 family's application" hold **550** of them. We judged each one by asking: *can a licensed consultant's firm do this
 today, on what we built?*, not "does our code cite the line".
 
-* **284 of 550 (52%) are delivered.** 221 work on today's main as the line asks, with a screen, an API call or a named
-  passing test as proof. 16 more are done by an AI step that a person approves, and 47 more reach the same outcome by
+* **284 of 550 (52%) are delivered.** 216 work on today's main as the line asks, with a screen, an API call or a named
+  passing test as proof. 15 more are done by an AI step that a person approves, and 47 more reach the same outcome by
   a simpler design (for example, links expire and are re-sent by staff instead of a self-service "new link" page).
+  6 of the 284 are held until qa re-scores two Partial capabilities (C6.6, R1.5).
 * **153 (28%) are cut.** 83 are cuts a reviewer will not argue with. Most are lines the team itself withdrew, merged or
   turned into pointers to other lines. The rest are lines the founder already ruled out (French at launch, ZIP
   unpacking, the Chrome extension, the AI-workers layer). **70 are proposed cuts for the founder to decide**: lines the
@@ -47,26 +48,29 @@ journey it blocks and a proposed backlog row.
 ## Verdicts per module
 
 <!-- counts -->
-| Module | Lines | Delivered | by AI | by design | Gap | Cut | Cut proposed (founder decides) |
-|---|---|---|---|---|---|---|---|
-| SA-1B Pathway set-up (content team) | 224 | 85 | 9 | 15 | 37 | 57 | 21 |
-| AG-7 Case core | 127 | 73 | 1 | 6 | 25 | 8 | 14 |
-| AG-9 Documents | 77 | 31 | 5 | 4 | 8 | 14 | 15 |
-| CP-1 Client portal | 122 | 32 | 1 | 22 | 43 | 4 | 20 |
-| **All four** | **550** | **221** | **16** | **47** | **113** | **83** | **70** |
+| Module | Lines | Delivered | by AI | by design | Held (qa re-score) | Gap | Cut | Cut proposed (founder decides) |
+|---|---|---|---|---|---|---|---|---|
+| SA-1B Pathway set-up (content team) | 224 | 83 | 9 | 15 | 2 | 37 | 57 | 21 |
+| AG-7 Case core | 127 | 70 | 0 | 6 | 4 | 25 | 8 | 14 |
+| AG-9 Documents | 77 | 31 | 5 | 4 | 0 | 8 | 14 | 15 |
+| CP-1 Client portal | 122 | 32 | 1 | 22 | 0 | 43 | 4 | 20 |
+| **All four** | **550** | **216** | **15** | **47** | **6** | **113** | **83** | **70** |
 
-Every line has one verdict on main `bdeedb446c` (550 lines; 284 delivered, 113 gap lines in 35 proposed rows, 153 cut).
+Every line has one verdict on main `bdeedb446c` (550 lines; 278 delivered and 6 held, 113 gap lines in 35 proposed rows, 153 cut).
 <!-- /counts -->
 
 ## Method
 
+**No team wording (founder, 11 Dec):** this repository is public, so the register holds ids, the team document's name, our own outcome words, verdicts and evidence; no requirement text is quoted or paraphrased. Read a line's text in the team's document by its id.
+
+
 1. **Lines.** The id list is `design/requirements-triage-2026-12-08/triage.csv` (2,563 ids; 550 in these four
-   modules), used only for ids, team titles and the Charter rulings (its README §2 item 4). Its `built?` column was not
+   modules), used only for ids and the Charter rulings (its README §2 item 4). Its `built?` column was not
    read. The text of each line was read in the newest copy, `domain/requirements-2026-12-08/`:
    * SA-01B v2.8;
    * AG-07 v3.16;
    * AG-09 v2.1;
-   * CP-01 v0.16, §4: CP-1-1 to 122 are bullets, not headings, so the team title is the line's first sentence.
+   * CP-01 v0.16, §4 (CP-1-1 to 122).
 
    No newer Drive refresh has landed since 8 Dec.
 2. **Judge the outcome, not the line.** For SA-1B the test was whether the content team can set up every form, field
@@ -97,18 +101,19 @@ Every line has one verdict on main `bdeedb446c` (550 lines; 284 delivered, 113 g
 
    Each verdict was checked again against the code on main.
 
-### Two Delivered lines lean on Partial capabilities
+### Held lines: Delivered on a Partial capability
 
-* **C6.6** (declared and read values, must-verify) is Partial on the board pending a re-score. SA-1B-261 and 264 and
-  AG-7-60, 61 and 117 are judged Delivered on the parts its checks prove.
-* **R1.5** (staff sign-in, lock-out on leaving) is Partial. AG-7-42 is judged Delivered on deactivation and hand-over,
-  which its check covers.
+The tech lead ruled (11 Dec, on #6395) that a line resting on a Partial capability reads "Delivered (held: qa
+re-score)" until qa re-scores it:
+* **C6.6** (declared and read values, must-verify): SA-1B-261 and 264, AG-7-60, 61 and 117.
+* **R1.5** (staff sign-in, lock-out on leaving): AG-7-42.
 
-If qa re-scores either capability as Broken, these lines move to Gap.
+When qa re-scores them Works, `HELD` in `build.py` loses the capability and the lines read Delivered; if Broken, they
+move to Gap. Held lines are counted in their own column.
 
 ### Differences from the team's text, kept on purpose
 
-* Family and own links last 14 days (`LINK_RULES.linkDays`), not the 30 days of CP-1-110.
+* Family and own links expire after our own period (`LINK_RULES.linkDays`), which differs from CP-1-110.
 * There is no custom domain in Release 1 (`api/src/platform/web-address/rules.ts`), so CP-1-87 is a proposed cut.
 * Signature boxes stay empty for the applicant, as IRCC requires the person to sign, and the representative's stored
   one-click signature was dropped (C8.5, CR-299).
@@ -129,7 +134,7 @@ Size: S about a day, M two to four days, L a week or more for one builder lane. 
 | IMPORT | Import a firm's open cases and their documents (manifest), bound to the current release, silent to the client, undo if unworked | M | J3 | AG-7-63, AG-7-64, AG-9-47, AG-9-49 (4) | cut-list row AG7-IMPORTCASE (not shaped) |
 | CLIENTADD | Add an individual or company client directly (and inside the case wizard), edit details, invite to the portal in the same step | M | J3, J5 | AG-7-71, AG-7-72, AG-7-74, AG-7-87, AG-7-89 (5) | cut-list row AG7-CLIENTADD (not shaped) |
 | ONECLIENT | One client number per person when won again or twice at once | M | J4 | AG-7-70 (1) | RQ-05 (not shaped) |
-| RETAINER | Prepare and send a retainer from the case, with the signing representative filled in; 'Retainer not signed' shown | M | J4; regulator's code: written retainer before services | AG-7-105 (1) | RQ-08 (not shaped) |
+| RETAINER | Prepare and send a retainer from the case, with the signing representative filled in; the case shows when the retainer is unsigned | M | J4; regulator's code: written retainer before services | AG-7-105 (1) | RQ-08 (not shaped) |
 | CASEOPEN | Open a case for an existing client from the client page (second case), with the conflict check and plan limit kept | M | J5 | AG-7-78 (1) | RQ-03 (not shaped) |
 | QUESTBACK | Send chosen questions back to a person; the client submits with gaps; only the named questions reopen | M | J5 | AG-7-119, CP-1-47, CP-1-48 (3) | cut-list rows AG7-QUESTBACK, CP1-SUBMIT (not shaped) |
 | STILLNEEDED | One 'Still needed' list on the family link and the portal: missing answers, documents, sent-back questions, forms to sign; done items leave at once | M | J5 | AG-7-120, CP-1-33, CP-1-36, CP-1-114, CP-1-115 (5) | cut-list row CP1-STILLNEEDED (not shaped) |
@@ -140,12 +145,12 @@ Size: S about a day, M two to four days, L a week or more for one builder lane. 
 | KEYDATES | Status key dates: an accepted permit's expiry becomes the person's watched status date and reminds the case team | M | J5; maintained status (client's permit expiry) | SA-1B-104, SA-1B-157, SA-1B-233 (3) | cut-list row SA1B-KEYDATES (not shaped) |
 | OFFER | The employer's offer and signatory inside the worker's employer-specific work-permit filing | M | J7; IRCC employer-specific permits (offer number, compliance fee) | SA-1B-235, SA-1B-281, SA-1B-282 (3) | cut-list row SA1B-OFFER (not shaped) |
 | DATED | Dated rules and corrections: values in force on a named date (fees, thresholds), corrections reach open filings without a move, an in-force change warns affected filings | M | J9; fees and rules by IRCC's effective date | SA-1B-192, SA-1B-251, SA-1B-252, SA-1B-253, SA-1B-255, SA-1B-297, SA-1B-298 (7) | cut-list row SA1B-DATED (not shaped) |
-| PERFGATE | One load test at target scale against the p95 budgets (reads 300 ms, writes 600 ms, portal saves 400 ms) as a launch gate | S | Charter non-functional targets | SA-1B-278, CP-1-92 (2) | cut-list rows SA1B-PERF-GATE, CP1-PERF |
+| PERFGATE | One load test at target scale against the agreed speed budgets, as a launch gate | S | Charter non-functional targets | SA-1B-278, CP-1-92 (2) | cut-list rows SA1B-PERF-GATE, CP1-PERF |
 | FORMONLY | 'This form only' corrections survive a form re-render | S | J5 | AG-7-67 (1) | cut-list row AG7-FORMONLY (not shaped) |
 | DOCREQ | Ask the client for one or all missing documents in one action, with a due date the missing-document chase reads | S | J5 | AG-9-6, AG-9-8, AG-9-9, AG-9-63 (4) | cut-list row AG9-REQUEST (not shaped) |
-| UPLOADSTATE | After an upload the client sees 'Uploaded, we're checking it' until the scan ends; an infected file reopens the item in plain words | S | J5 | CP-1-39 (1) | cut-list row CP1-UPLOAD-STATE (not shaped) |
+| UPLOADSTATE | After an upload the client sees that the file is being checked until the scan ends; an infected file reopens the item in plain words | S | J5 | CP-1-39 (1) | cut-list row CP1-UPLOAD-STATE (not shaped) |
 | REMIND | Chase messages list only what is still missing, stop once done, and never go to a client not yet started | S | J5 | CP-1-71 (1) | cut-list row CP1-REMIND (not shaped) |
-| LINKSAFE | Family and own links stop when the case closes; two devices never overwrite an answer silently ('This answer changed, reload') | S | J5, J9 | CP-1-110, CP-1-111 (2) | cut-list row CP1-LINK-SAFE (not shaped) |
+| LINKSAFE | Family and own links stop when the case closes; two devices never overwrite an answer silently | S | J5, J9 | CP-1-110, CP-1-111 (2) | cut-list row CP1-LINK-SAFE (not shaped) |
 | AGEDATE | Age and date conditions read the case's filing date (age lock-in), not today, and say so on screen | S | J5; IRCC age of dependants on the lock-in date | SA-1B-194 (1) | S3 / cut-list row SA1B-CONDITIONS-DATE (not shaped) |
 | VALIDITY | Document validity against the filing date: a document that ends before the filing date (or before the requested stay, for the passport) warns on the checklist | S | J5; IRCC document validity (passport must cover the stay) | SA-1B-22, SA-1B-155, SA-1B-156 (3) | cut-list row SA1B-VALIDITY (not shaped) |
 | MONEYDOOR | Pay page shows the firm's offline instructions, hides Pay when the firm has no processor, and takes the full amount only | S | J6 | CP-1-63, CP-1-66, CP-1-102 (3) | cut-list row CP1-MONEY-DOOR (not shaped) |
@@ -160,11 +165,10 @@ Size: S about a day, M two to four days, L a week or more for one builder lane. 
 ## The team's build-order documents (named, not followed)
 
 * In the 8 Dec copy:
-  * `02-functional-requirements/super-admin/DEV-HANDOVER_2026-10-18.md`: §2 "Build order", and "AG-07 build order
-    (from Part A, section A5)";
-  * `DEV-HANDOVER-AG07-AG16_2026-10-18.md`: "A5 build order";
-  * SA-01B v2.8 Part A: "A5 — Build order and dependencies", with "cards in build order" per chapter;
-  * the Program Charter V2 slide line "Columns follow the build order".
+  * `02-functional-requirements/super-admin/DEV-HANDOVER_2026-10-18.md`: its section 2 and its AG-07 section taken from Part A, section A5;
+  * `DEV-HANDOVER-AG07-AG16_2026-10-18.md`: section A5;
+  * SA-01B v2.8 Part A, section A5, and the card order of each chapter;
+  * one slide of the Program Charter V2.
 * Named in the completion register §0 but not synced yet (Drive only): FINAL-Agent-FR / MINI-EPICS `INDEX.md` and 14
   mini-epics (AG02-ME1 to 7, AG07-ME1 to 7), dated 19 Nov.
 

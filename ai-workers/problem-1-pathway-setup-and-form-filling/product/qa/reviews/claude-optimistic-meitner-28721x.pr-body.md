@@ -17,15 +17,16 @@ What could break: nothing that runs. These are records. `check-docs.sh` exits 0.
 
 ## Result
 
-| Module | Lines | Delivered | by AI | by design | Gap | Cut | Cut proposed (founder decides) |
-|---|---|---|---|---|---|---|---|
-| SA-1B | 224 | 85 | 9 | 15 | 37 | 57 | 21 |
-| AG-7 | 127 | 73 | 1 | 6 | 25 | 8 | 14 |
-| AG-9 | 77 | 31 | 5 | 4 | 8 | 14 | 15 |
-| CP-1 | 122 | 32 | 1 | 22 | 43 | 4 | 20 |
-| **All** | **550** | **221** | **16** | **47** | **113** | **83** | **70** |
+| Module | Lines | Delivered | by AI | by design | Held (qa re-score) | Gap | Cut | Cut proposed (founder decides) |
+|---|---|---|---|---|---|---|---|---|
+| SA-1B | 224 | 83 | 9 | 15 | 2 | 37 | 57 | 21 |
+| AG-7 | 127 | 70 | 0 | 6 | 4 | 25 | 8 | 14 |
+| AG-9 | 77 | 31 | 5 | 4 | 0 | 8 | 14 | 15 |
+| CP-1 | 122 | 32 | 1 | 22 | 0 | 43 | 4 | 20 |
+| **All** | **550** | **216** | **15** | **47** | **6** | **113** | **83** | **70** |
 
-* **284 of 550 lines are delivered.**
+* **284 of 550 lines are delivered**, 6 of them held until qa re-scores C6.6 and R1.5 (tech lead, 11 Dec).
+* **No team wording** (founder, 11 Dec: the repository is public): the register holds ids, the team document's name, our own outcome words, verdicts and evidence.
 * **The 113 gap lines group into 35 proposed rows.** 6 are L:
   * several applications per case (RQ-01);
   * the IRCC form in the browser (AG-7-109);
@@ -45,7 +46,7 @@ What could break: nothing that runs. These are records. `check-docs.sh` exits 0.
 
 ## Checks
 * 60 checks behind the Delivered verdicts were re-run on `4ab32055b0` with `run-suites.sh --only` on a cloud copy (live AI off). Results per check are in `runs.tsv`. `4ab32055b0..bdeedb446c` adds only the P-998 row to `DECISIONS.md`.
-* No screen walk has been done for this register yet. A headed walk of the portal and the family link on an isolated copy is planned before Approve, and its result will be added here.
+* Walk j_62 (client portal: sign-in, own case only, another client's case refused, pause and restore, staff and client planes apart) on isolated copy qa_j62 (:4470), live AI off: 21/21, exit 0. Walk j_64 (upload through the link, resuming after a dropped connection) is running.
 
 ## Questions for the tech lead
 1. **P-998 enforcement.** P-998 says three changes land "in the same records PR":
