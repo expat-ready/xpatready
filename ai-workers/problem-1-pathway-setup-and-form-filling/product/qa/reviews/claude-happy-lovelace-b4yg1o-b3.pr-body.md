@@ -63,5 +63,5 @@ None new; the S6 list (LAB-AUT-6, A571, A572, A575, A601, A605, P-962, AI-Q2, AI
   * batch 2: RUNS-WAITING-QUEUED, QA-J2 (as QA-J2a, QA-J2b), QA-J3 (as QA-J3a, QA-J3b), ENF-COV, A574, P-901;
   * batch 3: the eight rows above.
 * **Founder steps (10):** listed on batch 1.
-* **Found done or overtaken (6), each a question to close:** PIPE-FLAKE-FO3ST3 (batch 1), ENF-OPENER and ENF-943 (batch 2), P-909, P-953 and P-961 (this batch).
+* **Found done or overtaken (6), closed by this session:** PIPE-FLAKE-FO3ST3 (batch 1), ENF-OPENER and ENF-943 (batch 2), P-909, P-953 and P-961 (this batch). They are marked Done, with evidence, in the completion register's inputs on branch `claude/happy-lovelace-b4yg1o-cr`, a separate PR: tsv and py files are not records, so this PR stays records-only. Questions 2-4 below are answered there. They stay here only as the record of why.
 * **Recommended drop (1):** P-902 (this batch).
