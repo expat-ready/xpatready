@@ -1,0 +1,62 @@
+qa: R1.REQ-REG — outcome-based requirements register for SA-1B, AG-7, AG-9, CP-1 (550 lines, one verdict each)
+
+**R1.REQ-REG (Founder desk 22; P-998), qa lane, records only.** Every team requirement line of SA-1B, AG-7, AG-9 and CP-1 has one verdict on main `bdeedb446c`. Each verdict is judged on the outcome a Canadian firm needs, not on whether our code cites the line. This change touches no app code and does not edit triage.csv.
+
+## Explainer
+What changed: a new folder `product/design/requirements-register/`:
+* `register.csv`, with the columns the brief names;
+* the four module pages;
+* the README: method, counts, gap rows for the Lead, and a one-page summary for the founder and an investor;
+* `verdicts.py`, the judgements;
+* `evidence.py`;
+* `build.py`. It writes the CSV, the pages and the two README tables, and it refuses a line with no verdict or with two.
+
+Why: the founder must show the co-founder how the partner team's ~2,560 lines map to what we built. The 8 Dec triage only counted citations. P-998 makes this register the single source of truth once it lands.
+
+What could break: nothing that runs. These are records. `check-docs.sh` exits 0.
+
+## Result
+
+| Module | Lines | Delivered | by AI | by design | Gap | Cut | Cut proposed (founder decides) |
+|---|---|---|---|---|---|---|---|
+| SA-1B | 224 | 85 | 9 | 15 | 37 | 57 | 21 |
+| AG-7 | 127 | 73 | 1 | 6 | 25 | 8 | 14 |
+| AG-9 | 77 | 31 | 5 | 4 | 8 | 14 | 15 |
+| CP-1 | 122 | 32 | 1 | 22 | 43 | 4 | 20 |
+| **All** | **550** | **221** | **16** | **47** | **113** | **83** | **70** |
+
+* **284 of 550 lines are delivered.**
+* **The 113 gap lines group into 35 proposed rows.** 6 are L:
+  * several applications per case (RQ-01);
+  * the IRCC form in the browser (AG-7-109);
+  * LMIA;
+  * the employer portal;
+  * client messages;
+  * Review & sign.
+
+  The other 29 rows are 14 M and 15 S.
+* **70 proposed cuts against the P-967 re-sort** are flagged for the founder. Each has a one-line reason.
+
+## Done when
+* [x] Every line of the four modules has one verdict on a named main sha (`build.py` refuses gaps or doubles; 550 of 550).
+* [x] The README totals add up (`build.py` asserts it per module).
+* [x] `bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-docs.sh` exits 0.
+* [ ] PR open with the reviewer's Approve.
+
+## Checks
+* 60 checks behind the Delivered verdicts were re-run on `4ab32055b0` with `run-suites.sh --only` on a cloud copy (live AI off). Results per check are in `runs.tsv`. `4ab32055b0..bdeedb446c` adds only the P-998 row to `DECISIONS.md`.
+* No screen walk has been done for this register yet. A headed walk of the portal and the family link on an isolated copy is planned before Approve, and its result will be added here.
+
+## Questions for the tech lead
+1. **P-998 enforcement.** P-998 says three changes land "in the same records PR":
+   * the register named in the Start read and in STATE "Start here";
+   * the lane-brief gate requiring a register id;
+   * check-docs failing a backlog row whose requirement the register does not list.
+
+   These touch the Lead's start files and the pipeline (a founder merge). This PR does not make them. Should they go in a Lead PR that follows this one?
+2. **70 proposed cuts.** They are listed per module under "Cut (proposed, founder decides)". Do they go to the founder as one grilling round, or per module?
+3. **Two Delivered lines lean on Partial capabilities:** C6.6 for SA-1B-261 and 264 and AG-7-60, 61 and 117, and R1.5 for AG-7-42. Keep them as Delivered, or hold them as Partial until qa re-scores?
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_018BSQJrioBQYC2VfG1peGHK

@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Build the outcome-based requirements register (R1.REQ-REG, P-998).
+
+Reads: triage.csv (the id list and team titles only; its built? column is never read), verdicts.py (one verdict per
+line), evidence.py (code path and check per capability), qa/CAPABILITIES.md (status and tested-on), runs.tsv (this
+lane's check exit codes on MAIN_SHA). Writes register.csv, one <module>.md per module, and the counts block in
+README.md between its markers. Run: python3 build.py (from any folder). Exits 1 if a line has no verdict or two.
+"""
+import csv, re, sys
+from collections import Counter, OrderedDict
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+P = HERE.parents[1]  # product/
+sys.path.insert(0, str(HERE))
+import verdicts as V  # noqa: E402
+from evidence import EV  # noqa: E402
+
+MAIN_SHA = "bdeedb446c"   # main's head; the checks ran on 4ab32055b0, which differs from it only by one DECISIONS.md row (P-998)
+RUN_SHA = "4ab32055b0"
+MODULES = OrderedDict([("SA-1B", V.SA1B), ("AG-7", V.AG7), ("AG-9", V.AG9), ("CP-1", V.CP1)])
+NAMES = {"SA-1B": "Pathway set-up (content team)", "AG-7": "Case core", "AG-9": "Documents", "CP-1": "Client portal"}
+WORD = {"D": "Delivered", "AI": "Delivered by AI", "BD": "Delivered by design", "C": "Cut"}
+PROPOSED = "proposed cut"
+
+
+def capabilities():
+    st = {}
+    words = ("Works", "Partial", "Broken", "Not built", "Not tested", "Built")
+    for line in (P / "qa" / "CAPABILITIES.md").read_text().splitlines():
+        cells = [c.strip() for c in line.split("|")[1:-1]]
+        if not cells or not re.match(r"^(C\d+\.\d+|R1\.\d+)$", cells[0]):
+            continue
+        for i, c in enumerate(cells[1:], 1):
+            if c.startswith(words):
+                st[cells[0]] = (c.split(",")[0][:30], cells[i + 1][:20] if i + 1 < len(cells) else "")
+                break
+    return st
+
+
+def runs():
+    out = {}
+    f = HERE / "runs.tsv"
+    if f.exists():
+        for r in csv.DictReader(f.open(), delimiter="\t"):
+            out[r["check"]] = (r["exit"], r["result"])
+    return out
+
+
+def evidence(caps, st, rn):
+    parts = []
+    for c in caps.split():
+        bits = [c]
+        if c in st:
+            bits.append(f"board {st[c][0]} {st[c][1]}".strip())
+        elif not c.startswith(("C", "R1.")) or c.startswith("CS-"):
+            bits.append("merged row")
+        if c in EV:
+            code, check = EV[c]
+            bits.append(f"code {code}")
+            if check in rn:
+                bits.append(f"test {check} exit {rn[check][0]} ({rn[check][1]}) on {RUN_SHA}")
+            else:
+                bits.append(f"test {check}")
+        parts.append(": ".join([bits[0], "; ".join(bits[1:])]) if len(bits) > 1 else c)
+    return " | ".join(parts)
+
+
+def main():
+    titles, order = {}, {}
+    for r in csv.DictReader((P / "design/requirements-triage-2026-12-08/triage.csv").open()):
+        if r["module"] in MODULES:
+            t = re.sub(r"^\((?:V1\.5|NEW|CHANGED)[^)]*\)\s*", "", r["title"].strip()).strip("* ")
+            titles[r["id"]] = t[:140] + ("…" if len(t) > 140 else "")
+            order.setdefault(r["module"], []).append(r["id"])
+    st, rn = capabilities(), runs()
+    rows, bad = [], []
+    for mod, entries in MODULES.items():
+        seen = {}
+        for ids, verdict, caps, rule, reason in entries:
+            for i in ids.split():
+                rid = f"{mod}-{i}"
+                if rid in seen:
+                    bad.append(f"{rid} has two verdicts")
+                seen[rid] = (verdict, caps, rule, reason)
+        for rid in order[mod]:
+            if rid not in seen:
+                bad.append(f"{rid} has no verdict")
+                continue
+            verdict, caps, rule, reason = seen[rid]
+            size = ""
+            if verdict.startswith("G:"):
+                key = verdict[2:]
+                title, rule, size, named = V.GAPS[key]
+                word = "Gap"
+                cap_col = f"{key}: {title} (row: {named}); on main today: {caps or 'nothing'}"
+                ev = evidence(caps, st, rn) if caps else ""
+            else:
+                word = WORD[verdict]
+                cap_col = caps
+                ev = evidence(caps, st, rn) if caps else ""
+                if verdict == "C" and PROPOSED in rule:
+                    word = "Cut (proposed, founder decides)"
+            rows.append({"id": rid, "module": mod, "team title": titles[rid], "verdict": word,
+                         "our capability or row": cap_col, "evidence": ev, "golden journey or rule": rule,
+                         "size": size, "reason": reason, "main sha": MAIN_SHA})
+        extra = set(seen) - set(order[mod])
+        bad += [f"{x} is not in the id list" for x in sorted(extra)]
+    if bad:
+        print("\n".join(bad))
+        sys.exit(1)
+
+    cols = ["id", "module", "team title", "verdict", "our capability or row", "evidence", "golden journey or rule",
+            "size", "reason", "main sha"]
+    with (HERE / "register.csv").open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=cols)
+        w.writeheader()
+        w.writerows(rows)
+
+    # Counts per module
+    kinds = ["Delivered", "Delivered by AI", "Delivered by design", "Gap", "Cut", "Cut (proposed, founder decides)"]
+    table = ["| Module | Lines | Delivered | by AI | by design | Gap | Cut | Cut proposed (founder decides) |",
+             "|---|---|---|---|---|---|---|---|"]
+    tot = Counter()
+    for mod in MODULES:
+        c = Counter(r["verdict"] for r in rows if r["module"] == mod)
+        n = sum(c.values())
+        assert n == sum(c[k] for k in kinds) == len(order[mod])
+        tot.update(c)
+        tot["lines"] += n
+        table.append(f"| {mod} {NAMES[mod]} | {n} | " + " | ".join(str(c[k]) for k in kinds) + " |")
+    table.append(f"| **All four** | **{tot['lines']}** | " + " | ".join(f"**{tot[k]}**" for k in kinds) + " |")
+    gaps = Counter((r["our capability or row"].split(":")[0]) for r in rows if r["verdict"] == "Gap")
+    block = "\n".join(table) + f"\n\nEvery line has one verdict on main `{MAIN_SHA}` ({tot['lines']} lines; " \
+        f"{tot['Delivered'] + tot['Delivered by AI'] + tot['Delivered by design']} delivered, {tot['Gap']} gap lines in " \
+        f"{len(gaps)} proposed rows, {tot['Cut'] + tot['Cut (proposed, founder decides)']} cut).\n"
+    # Gap rows for the Lead to shape, largest first, then by journey
+    lines_of = OrderedDict((k, []) for k in V.GAPS)
+    for r in rows:
+        if r["verdict"] == "Gap":
+            lines_of[r["our capability or row"].split(":")[0]].append(r["id"])
+    rank = {"L": 0, "M": 1, "S": 2}
+    gtab = ["| Proposed row | What a firm gets | Size | Journey or rule | Lines | Row today |", "|---|---|---|---|---|---|"]
+    for k in sorted(lines_of, key=lambda k: (rank[V.GAPS[k][2]], V.GAPS[k][1])):
+        if lines_of[k]:
+            t, rule, size, named = V.GAPS[k]
+            gtab.append(f"| {k} | {t} | {size} | {rule} | {', '.join(lines_of[k])} ({len(lines_of[k])}) | {named} |")
+    unused = [k for k, v in lines_of.items() if not v]
+    assert not unused, unused
+    readme = HERE / "README.md"
+    if readme.exists():
+        text = readme.read_text()
+        text = re.sub(r"(<!-- counts -->\n).*?(<!-- /counts -->)", lambda m: m.group(1) + block + m.group(2), text, flags=re.S)
+        text = re.sub(r"(<!-- gaps -->\n).*?(<!-- /gaps -->)", lambda m: m.group(1) + "\n".join(gtab) + "\n" + m.group(2), text, flags=re.S)
+        readme.write_text(text)
+
+    # One page per module
+    for mod in MODULES:
+        mine = [r for r in rows if r["module"] == mod]
+        c = Counter(r["verdict"] for r in mine)
+        out = [f"# {mod} {NAMES[mod]}: one verdict per line", "",
+               f"Generated by `build.py` from `verdicts.py` on main `{MAIN_SHA}`; the full row (evidence, sha) is in `register.csv`. "
+               f"Method and the gap rows: `README.md`.", "",
+               "| " + " | ".join(kinds) + " |", "|" + "---|" * len(kinds),
+               "| " + " | ".join(str(c[k]) for k in kinds) + " |", ""]
+        for k in kinds:
+            sel = [r for r in mine if r["verdict"] == k]
+            if not sel:
+                continue
+            out += [f"## {k} ({len(sel)})", ""]
+            if k == "Gap":
+                out += ["| Id | Team title | Proposed row | Size | Journey or rule | On main today |", "|---|---|---|---|---|---|"]
+                for r in sel:
+                    key = r["our capability or row"].split(":")[0]
+                    out.append(f"| {r['id']} | {r['team title']} | {key} | {r['size']} | {r['golden journey or rule']} | {r['reason']} |")
+            elif k.startswith("Cut"):
+                out += ["| Id | Team title | Ruling | Reason |", "|---|---|---|---|"]
+                for r in sel:
+                    out.append(f"| {r['id']} | {r['team title']} | {r['golden journey or rule']} | {r['reason']} |")
+            else:
+                out += ["| Id | Team title | Capability | Journey | Why the outcome is met |", "|---|---|---|---|---|"]
+                for r in sel:
+                    out.append(f"| {r['id']} | {r['team title']} | {r['our capability or row']} | {r['golden journey or rule']} | {r['reason']} |")
+            out.append("")
+        (HERE / f"{mod}.md").write_text("\n".join(x.replace("\n", " ") if x.startswith("|") else x for x in out))
+    print(block)
+
+
+if __name__ == "__main__":
+    main()
