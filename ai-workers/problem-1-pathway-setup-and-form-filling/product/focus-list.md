@@ -120,3 +120,8 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | Item | Rows a brief may name | Lead | Parts left |
 |---|---|---|---|
 | R1.80 | B174 | Lead 93 | B174: the XFA engine merge-work timing test (nightly red risk on IRCC form filling) |
+
+## Demo cut: added by Lead 94, 10 Dec 06:3x IST (compressed plan v2 §5, PR #6238; demo Sun 13 Dec, P-989, P-990 D1)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.80 | PL-16b, PL-1, PL-2, PL-6, IR-2, IR-2b, IR-2c, IR-2d, IR-4, IR-7, IR-12, IR-14, DEMO-DATE, DEMO-SCRIPT, DEMO-REHEARSAL, DEMO-RECORD, N-LIFT | Lead 94 | the 16 open demo-critical rows of the compressed plan §5 (R1.1/R1.5 via PF-4bs3b are listed above), plus N-LIFT (§5 "also startable today"); a demo row still open at Sat 12 Dec 20:00 IST is cut from the script or the demo moves to Mon 14 Dec |
