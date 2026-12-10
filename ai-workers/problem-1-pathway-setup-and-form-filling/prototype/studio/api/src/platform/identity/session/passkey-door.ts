@@ -154,7 +154,8 @@ export class PasskeyDoor {
       this.shape = a.options;
       out = { attempt: this.seal(box, { k: "passkey", s: a.session, u: a.username, p: p.staffId, x, n }), options: a.options };
     } else out = { attempt: this.seal(box, { k: "decoy", x, n }), options: this.decoy(email) };
-    if (out.attempt.length > ATTEMPT_MAX) return problem(502, "Sign-in failed", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" });
+    // PF-4bp-stg2: this 502 says the same words as the port's odd answer, so it logs its lengths (never a value).
+    if (out.attempt.length > ATTEMPT_MAX) { console.warn(`passkeys: the sealed attempt is too long (${out.attempt.length} > ${ATTEMPT_MAX}; ${a.ok && p ? `real, Session ${a.session.length} chars, username ${a.username.length}` : "decoy"})`); return problem(502, "Sign-in failed", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" }); }
     await settle(since);
     return out;
   }

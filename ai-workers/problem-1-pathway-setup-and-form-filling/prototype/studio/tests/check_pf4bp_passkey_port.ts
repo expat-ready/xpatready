@@ -104,6 +104,23 @@ async function main() {
       let got: unknown; try { got = await port.start("pass@example.test", p); } catch (x) { got = `threw ${(x as { status?: number }).status ?? String(x)}`; }
       ok(`PF-4bp fail (break m3): ${t} from the pool is start not ok, never an error`, (got as { ok?: boolean })?.ok === false, got);
     }
+    // PF-4bp-stg2 (step 0): staging's 502 left no log line. Every answer we cannot use now logs its shape (the challenge's
+    // name and its parameter NAMES, never a value) before the 502, and an error we do not know logs its own name.
+    const status502 = async (f: () => Promise<unknown>) => { try { await f(); return 0; } catch (e) { return (e as { getStatus?: () => number }).getStatus?.() ?? -1; } };
+    for (const drop of [["USERNAME"], ["CREDENTIAL_REQUEST_OPTIONS"]]) {
+      fake.dropNext(...drop);
+      const from = printed.length, st = await status502(() => port.start("pass@example.test", p)), said = printed.slice(from);
+      const kept = ["USERNAME", "CREDENTIAL_REQUEST_OPTIONS"].filter((k) => !drop.includes(k)).join(",");
+      ok(`PF-4bp-stg2 (step 0): a WEB_AUTHN challenge without ${drop} is a 502 whose log line names the challenge and its parameter names (${kept}), never a value`,
+        st === 502 && said.includes("passkeys: Cognito AdminInitiateAuth answered a shape we cannot use") && said.includes("ChallengeName WEB_AUTHN") && said.includes(`ChallengeParameters ${kept};`)
+        && /Session yes \(\d+ chars\)/.test(said) && !said.includes(u.sub) && !said.includes(RP) && !said.includes("public-key"), { st, said });
+    }
+    {
+      fake.failNext("SomethingNewException");
+      const from = printed.length, st = await status502(() => port.start("pass@example.test", p)), said = printed.slice(from);
+      ok("PF-4bp-stg2 (step 0): an error the port does not know is a 502 whose log line names it (raw SomethingNewException), never its message",
+        st === 502 && said.includes("passkeys: Cognito AdminInitiateAuth refused (OtherError 400; raw SomethingNewException)") && !said.includes("Refused."), { st, said });
+    }
     // a person with no passkey gets another challenge from the pool: never answered, never a password
     fake.add("nokey@example.test");
     const before = fake.seen.length, n = await port.start("nokey@example.test", person());
@@ -166,7 +183,7 @@ async function main() {
     for (const [what, cred, want] of cases) { const got = why(() => verifyRegistration(cred, what === "another challenge" ? { ...e, challenge: "b3RoZXItY2hhbGxlbmdlLTAwMDAwMDAwMDAwMA" } : e)); ok(`PF-4bp fail: a registration with ${what} is refused (${want})`, got === want, got); }
   }
 
-  ok("PF-4bp: nothing printed holds a client secret, a session or a credential", !printed.includes(MADE_UP_KEY) && !printed.includes("attestationObject") && !printed.includes("CREDENTIAL_REQUEST_OPTIONS"));
+  ok("PF-4bp: nothing printed holds a client secret, a session or a credential", !printed.includes(MADE_UP_KEY) && !printed.includes("attestationObject") && !printed.includes('{"challenge"') && !printed.includes(RP));
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 }

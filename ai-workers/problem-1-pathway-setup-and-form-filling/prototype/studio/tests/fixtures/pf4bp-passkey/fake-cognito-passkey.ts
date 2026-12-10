@@ -64,7 +64,7 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
   const access = (u: User) => { const t = `access.${u.sub}.${randomBytes(16).toString("base64url")}`; byToken.set(t, u); return t; };
   const tokens = (u: User) => { const rt = `refresh.${randomBytes(32).toString("base64url")}`; u.refresh.add(rt); return json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: access(u), ExpiresIn: 3600, TokenType: "Bearer", RefreshToken: rt, IdToken: "id.fake" } }); };
 
-  const failNext: string[] = [], failOp = new Map<string, string>();
+  const failNext: string[] = [], dropNext: string[] = [], failOp = new Map<string, string>();
   function answer(req: HttpRequest) {
     const raw = typeof req.body === "string" ? req.body : req.body ? new TextDecoder().decode(req.body as Uint8Array) : "";
     const op = String(req.headers["x-amz-target"] ?? req.headers["X-Amz-Target"] ?? "").split(".")[1] ?? "", body: Body = raw ? JSON.parse(raw) : {};
@@ -109,7 +109,10 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
           if (!u.keys.length || body.AuthParameters?.PREFERRED_CHALLENGE !== "WEB_AUTHN") { sessions.set(session, { email, challenge: "" }); return json(200, { ChallengeName: "PASSWORD", Session: session, ChallengeParameters: {}, AvailableChallenges: ["PASSWORD"] }); }
           const challenge = randomBytes(32).toString("base64url");
           sessions.set(session, { email, challenge });
-          return json(200, { ChallengeName: "WEB_AUTHN", Session: session, ChallengeParameters: { USERNAME: u.sub, CREDENTIAL_REQUEST_OPTIONS: JSON.stringify({ challenge, rpId, timeout: 180000, userVerification: "required", allowCredentials: u.keys.map((k) => ({ type: "public-key", id: k.id })) }) } });
+          const params: Record<string, string> = { USERNAME: u.sub, CREDENTIAL_REQUEST_OPTIONS: JSON.stringify({ challenge, rpId, timeout: 180000, userVerification: "required", allowCredentials: u.keys.map((k) => ({ type: "public-key", id: k.id })) }) };
+          // PF-4bp-stg2: a test can drop a parameter from the next WEB_AUTHN challenge (which ones a real pool sends: not known).
+          for (const k of dropNext.splice(0)) delete params[k];
+          return json(200, { ChallengeName: "WEB_AUTHN", Session: session, ChallengeParameters: params });
         }
         case "AdminRespondToAuthChallenge": {
           if (body.UserPoolId !== poolId || body.ClientId !== clientId) return error(400, "ResourceNotFoundException", "User pool client does not exist.");
@@ -158,6 +161,8 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
     seen, users,
     /** The next AdminInitiateAuth answers with this error type (break m3: account states Cognito reports as errors). */
     failNext(type: string) { failNext.push(type); },
+    /** PF-4bp-stg2: the next WEB_AUTHN challenge comes without these ChallengeParameters. */
+    dropNext(...names: string[]) { dropNext.push(...names); },
     /** The next call of `op` answers with this error type (part 4: a failing MFA call, m5). */
     failOnce(op: string, type: string) { failOp.set(op, type); },
     /** AdminUserGlobalSignOut's effect on refresh tokens (every one of the person's ends). */

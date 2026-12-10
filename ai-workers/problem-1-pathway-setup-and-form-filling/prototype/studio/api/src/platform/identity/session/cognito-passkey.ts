@@ -78,6 +78,20 @@ const KNOWN = new Set([...REFUSED, ...EXPIRED, ...NOT_ON, "TooManyRequestsExcept
   "InternalErrorException", "InvalidSignatureException", "ExpiredTokenException", "TimeoutError", "AbortError", "InvalidUserPoolConfigurationException", "ForbiddenException"]);
 class Said extends Error { constructor(readonly said: string) { super(said); } }
 const odd = (): never => problem(502, "Sign-in provider error", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" });
+/** PF-4bp-stg2: a name from Cognito's answer, safe to log (letters, digits and _ only, at most 60). */
+const nameOf = (v: unknown) => String(v).replace(/[^A-Za-z0-9_]/g, "").slice(0, 60) || "-";
+const namesOf = (o: unknown) => (o && typeof o === "object" && !Array.isArray(o) ? Object.keys(o).slice(0, 12).map(nameOf).join(",") : typeof o) || "none";
+/** PF-4bp-stg2: the shape of an answer we cannot use, logged before the 502 so the next failure names itself: the
+ *  challenge's name, its parameter NAMES, which of Session and AuthenticationResult came, and the request options' key
+ *  names and the type of their challenge. Never a value (no session, no username, no option value). */
+type Answer = { ChallengeName?: unknown; ChallengeParameters?: Record<string, unknown>; Session?: unknown; AuthenticationResult?: unknown };
+const oddShape = (op: string, out: object, why: string, options: unknown = (out as Answer).ChallengeParameters?.CREDENTIAL_REQUEST_OPTIONS): never => {
+  const a = out as Answer, opts = objectOf(options);
+  console.warn(`passkeys: Cognito ${op} answered a shape we cannot use (${why}): fields ${namesOf(out)}; ChallengeName ${a.ChallengeName === undefined ? "none" : nameOf(a.ChallengeName)}; `
+    + `ChallengeParameters ${namesOf(a.ChallengeParameters)}; Session ${typeof a.Session === "string" && a.Session ? `yes (${a.Session.length} chars)` : "no"}; `
+    + `AuthenticationResult ${a.AuthenticationResult ? namesOf(a.AuthenticationResult) : "no"}; options ${opts ? `${namesOf(opts)} (challenge ${typeof opts.challenge})` : "none"}`);
+  return odd();
+};
 const notOn = (detail: string): never => problem(503, "Passkeys not set up", detail, { code: NOT_SET_UP });
 /** A JSON object from a document field or a JSON string (the SDK gives a document type for options, a string in ChallengeParameters). */
 const objectOf = (v: unknown): PasskeyJson | null => {
@@ -118,7 +132,8 @@ export class CognitoPasskeys implements PasskeyPort {
       const err = e as { name?: unknown; $metadata?: { httpStatusCode?: number } }, raw = typeof err?.name === "string" ? err.name : "";
       const name = KNOWN.has(raw) ? raw : signal.aborted ? "AbortError" : "OtherError", status = err?.$metadata?.httpStatusCode;
       if (REFUSED.has(name) || EXPIRED.has(name) || quiet.includes(name)) throw new Said(name);
-      console.warn(`passkeys: Cognito ${op} refused (${name}${status ? ` ${status}` : ""})`);
+      // PF-4bp-stg2: an error we do not know is logged by its own name (letters, digits, _ only), never its message.
+      console.warn(`passkeys: Cognito ${op} refused (${name}${status ? ` ${status}` : ""}${name === "OtherError" ? `; raw ${raw ? nameOf(raw) : typeof e}` : ""})`);
       if (NOT_ON.has(name)) return notOn("Passkeys are not set up on this server (the sign-in service refused them).");
       return mapProviderError(name, status);
     }
@@ -131,7 +146,7 @@ export class CognitoPasskeys implements PasskeyPort {
   async registerStart(owner: PasskeyOwner) {
     const out = await this.call("StartWebAuthnRegistration", (c, o) => c.send(new StartWebAuthnRegistrationCommand({ AccessToken: owner.token }), o)).catch(tokenRefused);
     const options = objectOf(out.CredentialCreationOptions);
-    return options && typeof options.challenge === "string" ? { options } : odd();
+    return options && typeof options.challenge === "string" ? { options } : oddShape("StartWebAuthnRegistration", out, "no creation options with a challenge", out.CredentialCreationOptions);
   }
 
   async registerFinish(owner: PasskeyOwner, credential: unknown): Promise<PasskeyAdded> {
@@ -149,9 +164,11 @@ export class CognitoPasskeys implements PasskeyPort {
     } catch (e) { if (e instanceof Said) return { ok: false }; throw e; }
     // Not a staff member here: refused whatever Cognito said, but only after asking it (the same round trip either way).
     if (!person) return { ok: false };
-    if (out.ChallengeName !== "WEB_AUTHN") { if (!out.ChallengeName && out.AuthenticationResult) return odd(); return { ok: false }; }
+    if (out.ChallengeName !== "WEB_AUTHN") { if (!out.ChallengeName && out.AuthenticationResult) return oddShape("AdminInitiateAuth", out, "signed in with no challenge"); return { ok: false }; }
     const username = out.ChallengeParameters?.USERNAME, options = objectOf(out.ChallengeParameters?.CREDENTIAL_REQUEST_OPTIONS);
-    if (typeof out.Session !== "string" || !out.Session || typeof username !== "string" || !username || !options || typeof options.challenge !== "string") return odd();
+    if (typeof out.Session !== "string" || !out.Session) return oddShape("AdminInitiateAuth", out, "no Session");
+    if (typeof username !== "string" || !username) return oddShape("AdminInitiateAuth", out, "no USERNAME");
+    if (!options || typeof options.challenge !== "string") return oddShape("AdminInitiateAuth", out, "no request options with a challenge");
     return { ok: true, session: out.Session, username, options };
   }
 
@@ -172,7 +189,7 @@ export class CognitoPasskeys implements PasskeyPort {
     // A further challenge (passkey MFA off for the person: the pool asks for another step) is refused, never answered.
     if (out.ChallengeName) { console.warn(`passkeys: Cognito asked for another step after a passkey (${String(out.ChallengeName).replace(/[^A-Z_]/g, "").slice(0, 40)})`); return { ok: false, why: "refused" }; }
     const r = out.AuthenticationResult, access = r?.AccessToken;
-    if (typeof access !== "string" || !access) return odd();
+    if (typeof access !== "string" || !access) return oddShape("AdminRespondToAuthChallenge", out, "no access token");
     return { ok: true, username: a.username, token: access, expiresIn: typeof r?.ExpiresIn === "number" && r.ExpiresIn > 0 ? r.ExpiresIn : 3600,
       ...(typeof r?.RefreshToken === "string" && r.RefreshToken ? { refreshToken: r.RefreshToken } : {}) };
   }
@@ -182,10 +199,10 @@ export class CognitoPasskeys implements PasskeyPort {
     let next: string | undefined;
     for (let page = 0; page < LIST_PAGES; page++) {
       const r = await this.call("ListWebAuthnCredentials", (c, o) => c.send(new ListWebAuthnCredentialsCommand({ AccessToken: owner.token, ...(next ? { NextToken: next } : {}) }), o)).catch(tokenRefused);
-      if (!Array.isArray(r.Credentials)) return odd();
+      if (!Array.isArray(r.Credentials)) return oddShape("ListWebAuthnCredentials", r, "no Credentials list");
       for (const c of r.Credentials) {
         const at = c.CreatedAt instanceof Date ? c.CreatedAt.getTime() : NaN;
-        if (typeof c.CredentialId !== "string" || !c.CredentialId || !Number.isFinite(at)) return odd();
+        if (typeof c.CredentialId !== "string" || !c.CredentialId || !Number.isFinite(at)) return oddShape("ListWebAuthnCredentials", c, "a credential with no id or time");
         out.push({ id: c.CredentialId, name: typeof c.FriendlyCredentialName === "string" && c.FriendlyCredentialName ? c.FriendlyCredentialName.slice(0, 200) : null, addedAt: at });
       }
       next = typeof r.NextToken === "string" && r.NextToken ? r.NextToken : undefined;
@@ -218,7 +235,7 @@ export class CognitoPasskeys implements PasskeyPort {
         AuthParameters: { REFRESH_TOKEN: refreshToken, SECRET_HASH: this.secretHash(username) } }), o));
     } catch (e) { if (e instanceof Said) return { ok: false }; throw e; }
     const r = out.AuthenticationResult, access = r?.AccessToken;
-    if (out.ChallengeName || typeof access !== "string" || !access) return odd();
+    if (out.ChallengeName || typeof access !== "string" || !access) return oddShape("AdminInitiateAuth REFRESH_TOKEN_AUTH", out, out.ChallengeName ? "a challenge" : "no access token");
     return { ok: true, token: access, expiresIn: typeof r?.ExpiresIn === "number" && r.ExpiresIn > 0 ? r.ExpiresIn : 3600, ...(typeof r?.RefreshToken === "string" && r.RefreshToken ? { refreshToken: r.RefreshToken } : {}) };
   }
 }

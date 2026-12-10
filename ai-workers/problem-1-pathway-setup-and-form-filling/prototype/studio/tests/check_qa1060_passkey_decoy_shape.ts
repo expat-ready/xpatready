@@ -88,6 +88,21 @@ async function main() {
     return { email, person: { staffId, firmId: randomUUID(), firmKey: "sample-firm", active: true, locked: false } };
   }, "localhost");
 
+  // ------------------------------------------------------------------ PF-4bp-stg2 (step 0): the door's own 502
+  // A provider Session too long to seal is the door's 502 with the port's words; it now logs the lengths (never a value),
+  // so a staging 502 tells this path from the port's.
+  {
+    const longSession = "S".repeat(3000), uname = `pool-user-${randomUUID()}`;
+    const stub = { via: "cognito", ready: true, decoyOptions: () => ({ challenge: "" }), start: async () => ({ ok: true, session: longSession, username: uname, options: { challenge: "c2FtcGxl" } }) } as unknown as Port;
+    const person = { staffId: randomUUID(), firmId: randomUUID(), firmKey: "sample-firm", active: true, locked: false };
+    const warned: string[] = [], warn = console.warn; console.warn = (...a: unknown[]) => { warned.push(a.join(" ")); };
+    let st = 0;
+    try { await start(freshDoor(stub, new Map([["long@example.test", person]])), "long@example.test"); } catch (e) { st = (e as { getStatus?: () => number }).getStatus?.() ?? -1; } finally { console.warn = warn; }
+    const said = warned.join("\n");
+    ok("PF-4bp-stg2 (step 0): a Session too long to seal is a 502 whose log line names the lengths (Session 3000 chars), never the session or username",
+      st === 502 && /passkeys: the sealed attempt is too long \(\d+ > 3400; real, Session 3000 chars, username \d+\)/.test(said) && !said.includes(longSession) && !said.includes(uname), { st, said });
+  }
+
   // ------------------------------------------------------------------ the server's own wiring (review r1 I1)
   // A server configured as a domain stack's is (Cognito, the Passkey client, PLATFORM_ADDRESS_SUFFIX = the stack's domain,
   // which is the pool's relying party: deploy/cdk/lib/service.ts) builds a Cognito port whose decoy names that rpId.
