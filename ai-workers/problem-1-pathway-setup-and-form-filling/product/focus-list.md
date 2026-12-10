@@ -139,3 +139,8 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | Item | Rows a brief may name | Lead | Parts left |
 |---|---|---|---|
 | R1.98, R1.20, R1.53, R1.54, R1.5, R1.92 | AG17-PLAN, AG17-LINK, AG17-QNR, AG17-PACK, AG17-RETAINER, AG17-OFFER, AG1-RECOVER, AG1-LICENCE | Lead 95 | S3 batch 1 (10 Dec): the six AG-17 extras first (they extend the LMIA chain), then AG1-RECOVER (after the Lead's DD-7a answer) and AG1-LICENCE (after IJ-2) |
+
+## Compressed plan Should: S3 batch 2 (shaping session S3, 10 Dec; batch 1's line is in #6268; rows in BACKLOG "Batch 2")
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.75, R1.106, R1.37, R1.56, R1.77, R1.98, R1.80, R1.35 | AG1-LEAVER, AG3-PROSPECTQ, AG4-PUBLIC, AG6-ADDCOST, AG7-DECFIX, AG7-EMPQ, AG7-FORMONLY, AG7-IMPORTCASE | Lead 95 | S3 batch 2 (10 Dec); AG4-PUBLIC, AG7-DECFIX, AG7-IMPORTCASE and AG3-PROSPECTQ wait on nothing |
