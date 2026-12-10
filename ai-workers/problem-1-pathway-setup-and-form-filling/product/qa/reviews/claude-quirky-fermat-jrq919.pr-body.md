@@ -1,31 +1,32 @@
-Title: records: shape S5 batch 1
+Title: records: shape S5 batch 2
 
-**Records only (BACKLOG.md and this body).** Shaping session S5 of the compressed plan v2 (P-992, #6238): Best of the team (ADOPT, 28 Should rows) + Pathway Configurator studio (4 Should rows). Batch 1 of 5: the shell rows first (plan §3 order 5), then CSV order.
-
-**Rows made Ready** (new section "S5 shaping: Best of the team (ADOPT) and Pathway Configurator studio rows", just above "Third track"):
+**Records only (BACKLOG.md and this body).** Shaping session S5 (compressed plan v2, P-992): batch 2 of 5, ADOPT rows in CSV order after the shell rows. Batch 1 merged as #6258. Rows sit in the "S5 shaping" section, in the same table.
 
 | Row | Area | Size | Sits under | Waits on |
 |---|---|---|---|---|
-| ADOPT-05 nav shell | screens | M | R1.80 anchor | — |
-| ADOPT-13 settings hub | screens | S (re-sized from M) | R1.92 | ADOPT-05 |
-| ADOPT-28 step frame | screens | S (re-sized from M) | R1.35, R1.29 | — |
-| ADOPT-02C portal concept | screens (concept) | S | R1.62 | — |
-| ADOPT-02 portal tabs | screens | L | R1.62 | ADOPT-02C |
-| ADOPT-03 error boundary | screens | S | R1.80 anchor | — |
-| ADOPT-04 code split | screens | S | R1.80 anchor | ADOPT-03 |
-| ADOPT-06 list kit | screens | M | R1.95 | — |
+| ADOPT-07 find results page | screens | M | R1.102 | — |
+| ADOPT-08 calendar month view | screens | M | R1.39 | — |
+| ADOPT-09 Home team load + stages | screens | M | R1.79 | — |
+| ADOPT-10 client document meter | screens | S (re-sized from M) | R1.101 | baton with CP1-STILLNEEDED |
+| ADOPT-11 portal bottom bar | screens | S | R1.62 | ADOPT-02 |
+| ADOPT-12 template must-keep, versions, compare | screens + runtime | M | R1.46 | the Lead's answer on the duplicate |
+| ADOPT-14 signed in now | screens | S (re-sized from M) | R1.5 | — |
+| ADOPT-16 WebKit smoke | screens (tests) | S | R1.80 anchor | — |
 
-Each row: duplicate check (P-526), touch list, R1 item, size, testable Done when with "stop after 3 tries" (LR-121), area, decisions quoted (P-992, the founder's 10 Dec "every angle" ask, P-984, P-223 (4), P-526, LR-121, STANDARDS §1, P-504). ADOPT-02 is split into a concept row (02C) and a build row because it adds new screen parts (P-223 (4)).
+Duplicate check: searched BACKLOG.md, qa/BUGS.md, open PRs (0 open naming ADOPT), main's code at d08e39ee, the completion register; none except the two below.
 
-Duplicate check: searched BACKLOG.md, qa/BUGS.md, open PRs (search "ADOPT": 0 open), main's web code at c9d33d85, the completion register; none, except ADOPT-02 / CP1-* (below).
+**Proposed focus lines for the Lead** (focus-list.md not edited here):
+`| R1.102, R1.39, R1.79, R1.101, R1.62, R1.46, R1.5 | ADOPT-07, ADOPT-08, ADOPT-09, ADOPT-10, ADOPT-11, ADOPT-12, ADOPT-14 | <Lead> | S5 batch 2 (Should, W3) |`
+`| R1.80 | ADOPT-16 | <Lead> | S5 batch 2: WebKit smoke (Should, W3) |`
 
-**Proposed focus lines for the Lead** (focus-list.md is the Lead's; not edited here):
-`| R1.80 | ADOPT-05, ADOPT-03, ADOPT-04 | <Lead> | S5 batch 1: shell rows (Should, W3) |`
-`| R1.92, R1.35, R1.29, R1.62, R1.95 | ADOPT-13, ADOPT-28, ADOPT-02C, ADOPT-02, ADOPT-06 | <Lead> | S5 batch 1 (Should, W3) |`
+**Questions for the tech lead**
+1. *(carried from #6258, still open)* ADOPT-02 portal tabs vs the CP1-* rows: recommendation, ADOPT-02 is only the tabbed shell over our proven flows; CP1-* rows add the content.
+2. **ADOPT-12 duplicates part of PF-19c part 2.** The firm-templates API's own header lists "must-keep, history, reset and compare" as not built (PF-19c part 2). Recommendation: ADOPT-12 is that work for firm templates; PF-19c part 2 keeps only drafts, French (after launch, P-960 (5)) and "Send me a test". ADOPT-12 is marked as waiting on this answer.
+3. **ADOPT-14: our product keeps one session per person** (a new sign-in ends the older one), so CR-879's "my devices" list would always hold one line. Recommendation: the narrower row as written (my current sign-in on My account; "Signed in now" on the Team page; no schema).
+4. **ADOPT-10 and CP1-STILLNEEDED edit the same client link page** (`runtime/link-page.tsx`). Recommendation: keep both, never run at once (baton); whichever starts first, the other rebases.
 
-**Question for the tech lead (1):** ADOPT-02 (portal tabs) overlaps the CP1-* requirement rows (CR-647 to CR-651: Still needed list, rail, activity, case-view safety; other shapers' scope, Not shaped). Recommendation: ADOPT-02 stays only the tabbed shell over our proven link flows (no new client door, no new content); the CP1-* rows add content and proof inside it. If you prefer, fold ADOPT-02 into the CP1 shaper's batch instead.
-
-**Founder steps:** none in this batch.
+**Founder steps (not shaped; for the Lead):**
+* ADOPT-16's CI step that installs WebKit and runs the smoke check with it is a `.github/` gate-file change: our reviewer's Approve plus the founder's merge (P-986). One small PR after ADOPT-16 lands.
 
 check-docs: `bash product/tools/check-docs.sh` exit 0 ("docs OK").
 
