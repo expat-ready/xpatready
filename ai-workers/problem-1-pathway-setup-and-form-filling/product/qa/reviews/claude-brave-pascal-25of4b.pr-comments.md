@@ -1,0 +1,3 @@
+# PR #6398 gate lines for the Lead to post (P-911: a lane does not post them)
+
+Reviewer: Changes f26f4a046eb0f515686a377628ad36e1da84c547
