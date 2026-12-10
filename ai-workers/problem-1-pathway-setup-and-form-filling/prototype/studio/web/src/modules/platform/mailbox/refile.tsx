@@ -6,13 +6,16 @@
 // the focus). Both call POST /api/platform/emails/:id/move | /unfile; the server checks every rule and writes the one
 // `mail.refiled` audit line. After either, the message leaves this record: the Emails section and Unmatched refresh, a
 // toast says what happened, and the focus goes to the section's heading (WCAG 2.4.3).
+// R1.52-F3b (#6107 breaker N1): both send `from` (Move in its body, Un-file as ?fromKind=&fromId=), the record this page shows the email on; the server answers 409 CHANGED,
+// nothing written, when the email has left it since (a colleague's move or un-file, another tab), so a stale screen never
+// moves it again from the other record. This replaces the read-before-write check (it could not tell on a long list).
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { Button, Dialog, Field, Input, Notice, Panel } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { staffApi, StaffApiError, useMe } from "@/modules/platform/session";
-import { KEY, ProspectItem, RecordEmail, type EmailThread, type RecordLabel } from "./contract";
+import { KEY, ProspectItem, type EmailThread, type RecordLabel } from "./contract";
 
 export const REFILE_WORDS = {
   move: "Move…",
@@ -52,18 +55,10 @@ const SHOWN = 20;
 // Break r2 N5: "No such record" (RECORD_NOT_FOUND) is about the chosen record, not the email: not stale.
 const stale = (x: unknown) => x instanceof StaffApiError && ((x.status === 404 && x.problem.code !== "RECORD_NOT_FOUND") || (x.status === 409 && x.problem.code !== "SAME_RECORD"));
 /** The words after a failure: the email's own staleness in this page's words (break r2 N2: the list is already up to date). */
-const failWords = (x: unknown) => (x instanceof Gone || stale(x) ? REFILE_WORDS.gone : x instanceof StaffApiError ? x.message : REFILE_WORDS.failed);
+const failWords = (x: unknown) => (stale(x) ? REFILE_WORDS.gone : x instanceof StaffApiError ? x.message : REFILE_WORDS.failed);
 type Rec = { kind: string; id: string };
 type Msg = { id: string; subject: string | null; from: string };
 
-/** Whether the email is still on this record, read just before a Move or Un-file. The routes move an email from wherever it
- *  is now, so a screen opened before a colleague's move would otherwise move it again from the other record. False only
- *  when the record's whole list is read and the email is not in it (a long list shows only the newest: then unknown, true). */
-async function stillOn(record: Rec, id: string): Promise<boolean> {
-  const r = RecordEmail.parse(await staffApi(`/platform/emails?kind=${encodeURIComponent(record.kind)}&id=${encodeURIComponent(record.id)}`));
-  return r.threads.some((t) => t.messages.some((m) => m.id === id)) || r.shown < r.total;
-}
-class Gone extends Error {}
 
 function MovePanel({ msg, record, onClose, onDone, onGone, returnTo }: { msg: Msg | null; record: Rec; onClose: () => void; onDone: (text: string) => void; onGone: () => void; returnTo: () => HTMLElement | null }) {
   const me = useMe(), qc = useQueryClient();
@@ -98,11 +93,10 @@ function MovePanel({ msg, record, onClose, onDone, onGone, returnTo }: { msg: Ms
     if (!choice) { setProblem(REFILE_WORDS.pick); return; }
     setBusy(true); setProblem(null);
     try {
-      if (!(await stillOn(record, msg.id))) throw new Gone();
-      await staffApi(`/platform/emails/${msg.id}/move`, { method: "POST", json: { record: choice.record } });
+      await staffApi(`/platform/emails/${msg.id}/move`, { method: "POST", json: { record: choice.record, from: record } });
       onDone(REFILE_WORDS.moved(choice.label.replace(/^(Company prospect|Prospect|Lead) · /, "")));
     } catch (x) {
-      if (x instanceof Gone || stale(x)) onGone();
+      if (stale(x)) onGone();
       // The chosen record is gone: the search lists are read again, so it is no longer offered (break r2 N5).
       else if (x instanceof StaffApiError && x.problem.code === "RECORD_NOT_FOUND") { setChoice(null); void qc.invalidateQueries({ queryKey: ["fo"] }); }
       setProblem(failWords(x));
@@ -168,11 +162,10 @@ export function useRefile(record: Rec, heading: () => HTMLElement | null) {
     if (!unfiling || busy) return;
     setBusy(true); setProblem(null);
     try {
-      if (!(await stillOn(record, unfiling.id))) throw new Gone();
-      await staffApi(`/platform/emails/${unfiling.id}/unfile`, { method: "POST" });
+      await staffApi(`/platform/emails/${unfiling.id}/unfile?fromKind=${encodeURIComponent(record.kind)}&fromId=${encodeURIComponent(record.id)}`, { method: "POST" });
       await done(REFILE_WORDS.unfiled);
     } catch (x) {
-      if (x instanceof Gone || stale(x)) left();
+      if (stale(x)) left();
       setProblem(failWords(x));
     } finally { setBusy(false); }
   };
