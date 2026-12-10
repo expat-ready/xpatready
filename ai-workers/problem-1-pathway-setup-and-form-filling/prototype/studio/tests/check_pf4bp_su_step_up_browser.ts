@@ -250,6 +250,37 @@ try {
   await q.waitForTimeout(2_500);
   ok("R1.5 PF-4bp-su fail (review r2 I3): a Case officer signs in through the asker's Confirm it's you, signs out, and the asker signs in again: the waiting role change is never sent (no PATCH, the role unchanged)",
     bSigned && rolePosts === postsB && rolesOf(tgtId) === "CASE_OFFICER", { bSigned, sent: rolePosts - postsB, roles: rolesOf(tgtId), person: q.url() });
+  // Fresh review I1: the asker leaves the dialog's form by Browser Back (an earlier in-app entry in history), then Forward,
+  // and opens the person again: the change was never armed by a sign-in, so nothing is sent.
+  if (await q.locator("[data-person-roles]").count()) { await q.keyboard.press("Escape"); await q.locator("[data-person-roles]").waitFor({ state: "detached", timeout: 10_000 }); }
+  await q.evaluate(() => { history.pushState({}, "", "/platform/team"); dispatchEvent(new PopStateEvent("popstate")); });
+  await q.locator("[data-seat-line]").waitFor({ timeout: 30_000 });
+  await q.locator(`[data-team-row="${tgt}"]`).getByRole("button").click(); await q.locator("[data-person-roles]").waitFor({ timeout: 15_000 });
+  await stepUpOnce();
+  await q.locator('[data-person-roles] [data-role="READ_ONLY"]').check(); await q.locator("[data-save-roles]").click();
+  await d2.waitFor({ timeout: 15_000 }); await d2.getByRole("button", { name: "Sign in again" }).click(); await f2.waitFor({ timeout: 15_000 });
+  const postsBack = rolePosts;
+  await q.goBack(); await q.waitForTimeout(1_500); await q.goForward(); await q.waitForTimeout(1_500);
+  if (!(await q.locator("[data-person-roles]").count())) { await q.locator(`[data-team-row="${tgt}"]`).getByRole("button").click(); await q.locator("[data-person-roles]").waitFor({ timeout: 15_000 }); }
+  await q.waitForTimeout(2_500);
+  ok("R1.5 PF-4bp-su fail (fresh review I1): Browser Back with the dialog's sign-in form shown, then Forward and the person opened again: the waiting role change is never sent (no PATCH, the role unchanged)",
+    rolePosts === postsBack && rolesOf(tgtId) === "CASE_OFFICER", { sent: rolePosts - postsBack, roles: rolesOf(tgtId), at: q.url() });
+  // The intended path still works: the asker signs in through the dialog's own form (password, then code): the page opens
+  // under the new sign-in and sends the waiting change once (one PATCH, the role given).
+  await stepUpOnce();
+  await q.locator('[data-person-roles] [data-role="READ_ONLY"]').check(); await q.locator("[data-save-roles]").click();
+  await d2.waitFor({ timeout: 15_000 }); await d2.getByRole("button", { name: "Sign in again" }).click(); await f2.waitFor({ timeout: 15_000 });
+  await f2.getByLabel("Password", { exact: true }).fill(LOCAL_SAMPLE_PASSWORD);
+  await f2.getByRole("button", { name: "Next", exact: true }).click(); await f2.locator('[data-step="code"]').waitFor({ timeout: 15_000 });
+  a1Last = await after(a1Last);
+  const postsOwn = rolePosts;
+  const ownIn = q.waitForResponse((x) => x.url().endsWith("/api/platform/session/sign-in/code") && x.status() === 200, { timeout: 20_000 }).then(() => true, () => false);
+  await f2.locator("[data-code-field]").fill(totp(a1key, a1Last)); await f2.getByRole("button", { name: "Verify" }).click();
+  const ownSigned = await ownIn;
+  const t0 = Date.now(); while (rolePosts === postsOwn && Date.now() - t0 < 15_000) await q.waitForTimeout(250);
+  await q.waitForTimeout(1_500);
+  ok("R1.5 PF-4bp-su pass: the asker's own sign-in through Confirm it's you (password, then code) sends the waiting role change once (one PATCH, the role given)",
+    ownSigned && rolePosts === postsOwn + 1 && rolesOf(tgtId) === "CASE_OFFICER,READ_ONLY", { ownSigned, sent: rolePosts - postsOwn, roles: rolesOf(tgtId) });
   await c2.close();
   ok("R1.5 PF-4bp-su: no page error", errors.length === 0, errors);
 } finally {
