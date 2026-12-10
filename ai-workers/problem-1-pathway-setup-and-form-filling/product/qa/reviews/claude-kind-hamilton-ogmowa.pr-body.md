@@ -39,5 +39,10 @@ Docs read: none (no new library API; Playwright and axe as the neighbouring jour
 On the demo: nothing changes on :4400 (test files only).
 Cost: US$0 (live AI off, no paid call, no AWS call). Context share: about 35%.
 
+## Review round 2 (diff only, 997eb4722f..ff5bcb0e7a): Approve, 0 Important
+The reviewer re-walked on the head: j_97 12/12 twice (once with `JOURNEY_STRICT=1`, no second press needed), j_52 15/15 with `JOURNEY_STRICT=1`. All round 1 findings fixed; Pre-existing 1 (`trust-page.tsx:55`) stays open for its own row. Journey score 7.5/10, the low criteria from that product race and the 1024 px / keyboard passes a journey file for a Works row does not add (the rows' own packs cover them).
+`Reviewer: Approve 93707e4d69b8ac0fed0ed1e500f6d8b7b3ec9183`. Commits after it are records only (this body, `screens/J-52/review-nf1.md`).
+
 ## Questions for the tech lead
-None.
+1. **Records after the Approve:** the head after 93707e4d69 adds only records (this body and the review file). Recommended: `Lead allows round 3:` or accept the Approve on 93707e4d69 as the label guard's line for a records-only change.
+2. **Pre-existing `trust-page.tsx:55`** (a Verify now answer hidden by a live read answered after the press): recommended a small runtime row after the demo.

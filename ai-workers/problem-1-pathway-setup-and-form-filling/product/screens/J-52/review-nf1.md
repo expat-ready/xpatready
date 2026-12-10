@@ -89,3 +89,32 @@ Not tested: a real screen reader, an intended user walking it alone (D17/D20 sta
 * Pre-existing 1 needs its own row.
 
 Reviewer: Changes 997eb4722f691ab0f0f5e79d68c4402911ecaa03
+
+## Round 2 (diff only, P-277): `git diff 997eb4722f..ff5bcb0e7a -- studio/tests/journeys/`
+Branch head 93707e4d69b8ac0fed0ed1e500f6d8b7b3ec9183; the commits after ff5bcb0e7 add records only (the PR body, this file).
+
+**0 Important open, 0 new Nit, 0 new Pre-existing**
+
+* **Important 1, fixed** (`j_97.ts:65-81`). This fixes the symptom; the root cause stays Pre-existing 1.
+  * `verifyNow` waits for the live box (`[data-trust-walled]`, all three selectors exist in `trust-page.tsx`) and
+    `networkidle` before pressing. Neither wait has a catch, so a timeout is a FAIL.
+  * If the answer is still hidden after 15 s, it presses once more, prints a NOTE and then waits for the wanted answer, with no catch.
+  * Can it pass with the clause broken? No. A wrong server answer (e.g. no-break on a broken chain) still never shows the
+    wanted value, so the final `waitFor` throws.
+  * Live polling runs only while a check is running (`refetchInterval`), so `networkidle` settles.
+* **Important 2, fixed** (`j_52.ts:121-127`, header lines 13-14). The 422 line is gone.
+  * The enum is now judged exactly (`EMAIL,WHATSAPP`).
+  * The whole `body` text of the four walked screens (Connections, the lead's page, the reply form, the thread; captured
+    at :72, :84, :91, :112) must not name SMS, "text message" or WhatsApp. The judge also requires all four pages to be
+    present and non-empty.
+  * Its NR line adds "Send as SMS" to the reply form's text and must fail. Meaningful.
+* **Nit 1, fixed:** the URL-guess WhatsApp check and its swallowing `catch` are removed (now covered by the screen judge).
+  **Nit 2, fixed:** the outbox rows to the lead are counted (`= 1`, :99-102). **Nit 3, fixed:** the fixed 600 ms wait is
+  replaced by waiting for the reply text (:111).
+* **My walks on this head** (from `prototype/`, `walk.mjs`):
+  * j_97: 12/12, then 12/12 with `JOURNEY_STRICT=1`. Neither run needed the second press (no NOTE printed).
+  * j_52 with `JOURNEY_STRICT=1`: 15/15.
+* **Journey score:** unchanged at 7.5/10. The fixes are in the walks; the lower criteria sit on the product (Pre-existing 1)
+  and on screen-size and keyboard coverage. A journey-score failure is not an open Important on this PR.
+
+Reviewer: Approve 93707e4d69b8ac0fed0ed1e500f6d8b7b3ec9183
