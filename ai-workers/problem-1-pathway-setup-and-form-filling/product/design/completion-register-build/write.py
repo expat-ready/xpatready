@@ -80,19 +80,21 @@ a('## 2. The finish line')
 a('')
 a(f'* **Investor demo ready when the {len(demo)} rows marked "Demo-ready set" are Done** ({len(demo)-len(demo_open)} Done today, **{len(demo_open)} open**): the 110 Release 1 capabilities, the production-look rows and the investor demo rows (demo script, rehearsal, recording, the team-code comparison).')
 a(f'* **Release 1 complete (28 Feb 2027) when all {len(live)} live rows are Done** ({len(live)-len(openr)} Done today, **{len(openr)} open**). The {tot["Dropped"]} Dropped rows each carry their reason.')
-a('* **Proposed demo date: Fri 18 Dec 2026** (Lead to confirm, row DEMO-DATE). Why: 110/110 is due today 14:00 IST; the demo seed rows (IR-2b, IR-12, IR-14) and PL-16 are in review; PL-2 (one-command golden reset) and PL-6 (the video) need about a week of lane time at the measured pace (approved → merged median 21 min, rolling-flow-plan v2), with a rehearsal on 17 Dec.')
+a('* **Demo date: Sun 13 or Mon 14 Dec 2026** (founder, 10 Dec ~05:5x IST: "in 3 to 4 days"; the Lead fixes the day, row DEMO-DATE). The demo has **no AI workers**: the guardrail is shown live and AI only as a concept (AI-Q1). Script by 11 Dec, rehearsal 12 Dec. What it needs: 110/110 Works, the demo seed rows (IR-2b, IR-12, IR-14), PL-16, PL-2 (one-command golden reset) and PL-6 (the video). At the measured pace (approved → merged median 21 min, rolling-flow-plan v2) this is tight: any demo-ready row still open on 12 Dec 20:00 IST is cut from the script or the day moves; the Lead says which.')
 a('* This page does not judge whether the founder will raise money; it counts the work the founder and the team agreed. Legal points stay "Unconfirmed: no counsel"; immigration values come only from official sources (AGENTS.md rule 4).')
 a('')
 ess = [r for r in live if str(r.get('essential', '')).startswith('yes')]
 ess_open = [r for r in ess if r['status'] != 'Done']
 a(f'* **Essential set (founder, 10 Dec: "keep only essential requirements"): {len(ess)} rows, {len(ess)-len(ess_open)} Done, {len(ess_open)} open.** Essential = the 110 capabilities, studio, production look, production deploy, the investor demo, the AI-worker track, the adopt rows, the founder-scoped requirement rows (P-954/P-955/P-956) and cut-list rows that serve a golden journey. Proposed NOT essential (the founder decides, question E1 in §7): {sum(1 for r in live if str(r.get("essential","")).startswith("no"))} rows, which are the P-967 move-ins, cut-list rows with no journey and stale rows. Pipeline rows are "support".')
+aw = [r for r in rows if str(r.get('essential', '')).startswith('AI worker')]
+a(f'* **AI worker (founder, 10 Dec): {len(aw)} rows** are covered by AI workers after the demo, not built from documents now. They are tagged "AI worker" in the Essential column and "AI" in the ID cell (§7 lists them). They are not in the demo-ready set.')
 a('')
 a('## 3. Burn-down target (open rows; est., linear between the dated points; the Mon 14 Dec 11:00 IST re-forecast replaces it)')
 a('')
 O = len(openr); D = len(demo_open)
-pts = [('Thu 10 Dec (today)', O, D), ('Mon 14 Dec (re-forecast, cut decided)', None, None), ('Fri 18 Dec (proposed demo)', None, 0), ('Mon 21 Dec', None, 0), ('Mon 4 Jan 2027', None, 0), ('Fri 15 Jan 2027 (RC freeze)', 0, 0), ('Sun 28 Feb 2027 (Release 1)', 0, 0)]
+pts = [('Thu 10 Dec (today)', O, D), ('Sat 12 Dec (rehearsal)', None, None), ('Sun 13 / Mon 14 Dec (demo, founder 10 Dec)', None, 0), ('Mon 21 Dec', None, 0), ('Mon 4 Jan 2027', None, 0), ('Fri 15 Jan 2027 (RC freeze)', 0, 0), ('Sun 28 Feb 2027 (Release 1)', 0, 0)]
 start = datetime.date(2026, 12, 10); end = datetime.date(2027, 1, 15)
-dates = {'Mon 14 Dec': datetime.date(2026, 12, 14), 'Fri 18 Dec': datetime.date(2026, 12, 18), 'Mon 21 Dec': datetime.date(2026, 12, 21), 'Mon 4 Jan': datetime.date(2027, 1, 4)}
+dates = {'Sat 12 Dec': datetime.date(2026, 12, 12), 'Sun 13 / Mon 14 Dec': datetime.date(2026, 12, 14), 'Mon 21 Dec': datetime.date(2026, 12, 21), 'Mon 4 Jan': datetime.date(2027, 1, 4)}
 a('| Date (IST) | All open rows (target) | Demo-ready set open (target) |')
 a('|---|---|---|')
 for lab, o, d in pts:
@@ -113,7 +115,7 @@ a('| ID | Step | Source | Done when | ETA |')
 a('|---|---|---|---|---|')
 def etakey(r):
     e = r.get('eta', '')
-    order = ['today', '10 Dec', 'next founder', '11 Dec', '12 Dec', '13 Dec', '15 Dec', '18 Dec', '20 Dec', '22 Dec']
+    order = ['today', '10 Dec', 'next founder', '11 Dec', '12 Dec', '13 Dec', '14 Dec', '15 Dec', '18 Dec', '20 Dec', '22 Dec']
     for i, k in enumerate(order):
         if k in e:
             return i
@@ -132,7 +134,7 @@ a(open(f'{S}/adopt.md').read().rstrip())
 a('')
 a('## 9. All rows, by track')
 a('')
-a('Columns as in `completion-register.csv` (same rows): ID · business name · source IDs · owner · status · evidence (or the reason it is Dropped) · Done when · ETA IST · depends on. "D" = in the demo-ready set; "E" = essential.')
+a('Columns as in `completion-register.csv` (same rows): ID · business name · source IDs · owner · status · evidence (or the reason it is Dropped) · Done when · ETA IST · depends on. "D" = in the demo-ready set; "E" = essential; "AI" = covered by an AI worker after the demo.')
 for t in ORDER:
     rs = [r for r in rows if r['track'] == t]
     a('')
@@ -144,7 +146,7 @@ for t in ORDER:
         ev = r['reason'] if r['status'] == 'Dropped' else r.get('evidence', '')
         if r.get('note'):
             ev += ' · ' + r['note']
-        a(f"| {r['id']}{' D' if r['demo'] else ''}{' E' if str(r.get('essential','')).startswith('yes') else ''} | {cell(r['name'])} | {cell(r['src'])} | {cell(r['owner'])} | {r['status']} | {cell(ev)} | {cell(r.get('done_when',''))} | {cell(r.get('eta',''))} | {cell(r.get('depends',''))} |")
+        a(f"| {r['id']}{' D' if r['demo'] else ''}{' E' if str(r.get('essential','')).startswith('yes') else ''}{' AI' if str(r.get('essential','')).startswith('AI worker') else ''} | {cell(r['name'])} | {cell(r['src'])} | {cell(r['owner'])} | {r['status']} | {cell(ev)} | {cell(r.get('done_when',''))} | {cell(r.get('eta',''))} | {cell(r.get('depends',''))} |")
 a('')
 a('## 10. How this page stays true')
 a('')
