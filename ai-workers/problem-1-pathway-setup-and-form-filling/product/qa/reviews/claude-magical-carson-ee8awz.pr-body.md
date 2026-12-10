@@ -1,41 +1,39 @@
-Item: none (records). Shaping session **S2** of compressed plan v2 (P-991; plan #6238, on main). Scope: Must · Investor demo & team-code comparison (17) + Production deploy & outside accounts (19).
+Item: none (records). Shaping session **S2** of compressed plan v2 (P-991). Scope: Must · Investor demo & team-code comparison (17) + Production deploy & outside accounts (19). Batch 1 merged as #6259.
 
-**Batch 1 of 3**: 8 demo rows (W1 visible: the demo), shaped into BACKLOG.md as a new Ready table, "Shaped by S2 … batch 1", just before "## Next". They sit ahead of the old IR and PL tables, so `task-spec.py` and `focus-check.py` read the shaped row first.
+**Batch 2 of 3**: 8 rows in a new table in BACKLOG.md, "Shaped by S2, batch 2", placed right after batch 1 and before S1's section. Batch 1's IR-13 row is narrowed in place, so `task-spec.py` still reads it first.
 
-| Row | CR | Area | Size | Sits under | What is left |
+| Row | CR | Area | Size | Due | Note |
 |---|---|---|---|---|---|
-| IR-2 | CR-812 | runtime | S | R1.80 Demo cut ✓ | one check proves IR-2a/b/c/d together after PL-2's reset (waits on IR-2b) |
-| IR-4 | CR-814 | screens | S | R1.80 Demo cut ✓ | merged #5618; two round-2 Minors (R2-m1, R2-m2) still on main at `firm-ready.ts:55` and `firm-ready.tsx:39` |
-| IR-7 | CR-817 | screens + runtime | M | R1.80 Demo cut ✓ | part A merged #5736; part B (`/link` brand, `GET /api/link/brand`) as concept r2; both waits (#5534, IR-1) are over |
-| IR-2c | CR-823 | runtime (proof) | S/0 | R1.80 Demo cut ✓ | merged #5608; closes through IR-2's check |
-| IR-2d | CR-824 | runtime (proof) | S/0 | R1.80 Demo cut ✓ | merged #5638; closes through IR-2's check |
-| IR-13 | CR-827 | screens | S | **not on the list** | merged #5628; footer into `Frame` as `contentinfo` (Lead 46's follow-up, never made a row), F3 and F8 |
-| PL-6 | CR-830 | evidence | S | R1.80 Demo cut ✓ | fallback capture and live-demo how-to; the voiced video is DEMO-RECORD (founder step) |
-| PL-14 | CR-831 | screens + runtime | M | **not on the list** | the strip is built from the release read that IR-14 adds (waits on IR-14) |
+| IR8-PIN-CHECK | CR-833 | tooling | S | after the demo | one records-side tool checks the trust page's pinned statuses against qa's list; IR-8's PINNED stays a pin |
+| TRUST-N1 | CR-834 | tooling | 0 | — | the same need as IR8-PIN-CHECK; closes with it |
+| DEMO-DATE | CR-836 | Lead | S | Sat 12 Dec 20:30 IST | the plan §5 rule: a demo row still open at 20:00 is either cut or moves the day |
+| DEMO-SCRIPT | CR-837 | Lead | S | Fri 11 Dec 20:00 IST | every scene backed by a Works row; the co-pilot appears only as a labelled concept (P-990 D2) |
+| DEMO-REHEARSAL | CR-838 | qa | S | Sat 12 Dec 20:00 IST | on staging if L-PIPE11 has merged, else the golden isolated copy; two timed walks |
+| A395 | CR-835 | Lead | S | — | the seat split is the founder's choice (lean-team-plan §3): one `grilling` question, then the DECISIONS row |
+| CMP-DATA | CR-841 | evidence (Mac) | M | Mon 14 Dec | M1-M7 measured, or marked "not measured: <why>"; teams, never people |
+| PROD-0 | CR-721 | Lead (read-only lane) | S | **today, Thu 10 Dec 18:00 IST** | moved up from batch 3 (Lead 96 on #6259); each line priced from AWS's own pages, with page and date |
 
-**Checks run on this head** (scratch, not the main copy):
-* `tools/check-docs.sh` exit 0 ("docs OK").
-* `task-spec.py` exits 0 for IR-2, IR-7 and PL-14.
-* `focus-check.py`: `/next runtime Row IR-2` passes; `/next screens Row IR-13` is refused, as expected.
-* `records-keep-facts.py` exit 0.
+**Also in this PR**
+* The IR-13 row (batch 1) is narrowed to F2, the footer landmark. F3 (`legal-page.tsx:30`, `aria-live`) and F8 (`signup-page.tsx:109`, the footer on the sent state) were already on main. Copilot caught this on #6259; I checked it on main.
+
+**Checks run on this head**
+* `tools/check-docs.sh` exit 0.
+* `task-spec.py IR-13` exit 0.
 * `records-only.sh` says yes.
 
 ## Questions for the tech lead
-1. **IR-13 and PL-14 are not on the focus list.** The post-110 plan puts them after the demo (W2). Recommendation: add both under an R1.80 line once the demo cut is safe (Sat 12 Dec 20:00 IST). Until then, they stay Ready but unstarted.
-2. **IR-2c and IR-2d are merged (#5608, #5638).** The register says "Not shaped" only because no proof row existed. Recommendation: no lane takes them alone. They close through IR-2's check, and the register marks them Built → Prove.
-3. **PL-6 against DEMO-RECORD.** The founder records the voiced video (CR-839), so PL-6 keeps only the fallback capture and the how-to page. The interactive leave-behind is a hosted tool, so it needs the STANDARDS §1 gate. Recommendation: make it a separate row after the demo, not Must.
-4. **PL-14 "capabilities proven" number.** qa's statuses are pinned in a test (IR-8), not read. Recommendation: leave that number out until IR8-PIN-CHECK lands (batch 2); release-derived numbers only.
+1. **`task-spec.py` cannot read most of this batch's ids.** `trace-requirements.py` `R1_ROW` matches only PF-, FO-, CS-, AUD-, BK-, SEC-, AS-, J-, PL-, IR- and B<n>. So IR8-PIN-CHECK, CMP-DATA, PROD-0, DEMO-*, A395 and (batch 3) DD-3, DD-5 and D6-54 answer "no Release 1 row". The Lead, qa and records rows don't need a task spec. The builder rows do: IR8-PIN-CHECK, CMP-DATA, DD-3, DD-5 and D6-54. Recommendation: a one-line tooling row that widens `R1_ROW` to IR8-, DD-, D6- and CMP- (the way Lead 89 added PL- and IR- on 9 Dec). Until it lands, brief those lanes from the row text. I did not edit the tool in this records PR.
+2. **Should IR8-PIN-CHECK fail or warn in check-docs?** A failing check-docs would make a qa records PR that downgrades a pinned row red until a code PR moves the pin. Recommendation: WARN in check-docs, and have the enforcer or lead-watch read the tool's exit code.
+3. **CMP-DATA's counter.** cloc would be a new tool (STANDARDS §1 gate). Recommendation: a standard-library line counter, so no gate is needed.
 
-## Founder steps in my scope (not shaped; for the Lead)
+## Founder steps in my scope (not shaped; unchanged from batch 1)
 * DEMO-RECORD (CR-839)
 * TRK-8D-73 (CR-718)
 * PROD-1 to PROD-10 (CR-722 to CR-731)
 * A602 (CR-733)
 * P-959 (CR-735)
 
-## Next batches (same branch, after this one merges)
-* **Batch 2:** IR8-PIN-CHECK and TRUST-N1 (one need, two ids), A395, DEMO-DATE, DEMO-SCRIPT, DEMO-REHEARSAL, CMP-DATA, CMP-REPORT.
-* **Batch 3:** D6-54, DD-3, DD-5, PF-4pcog, D6-nit, PROD-0.
+**Next: batch 3** (after this merges): D6-54, DD-3, DD-5 (load test only; the restore drill is PF-8rc's), PF-4pcog, D6-nit (already right in the kept record) and CMP-REPORT.
 
 Not labelled: the current Lead reads and labels each batch.
 
