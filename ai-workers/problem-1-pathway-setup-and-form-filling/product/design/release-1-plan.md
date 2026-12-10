@@ -16,11 +16,11 @@
 | # | Milestone | Date (IST) | Evidence that it is met | Owner |
 |---|---|---|---|---|
 | 1 | 110 of 110 Works (last: R1.5 passkey sign-in on staging) | Fri 11 Dec | qa/CAPABILITIES.md R1.5 Works on a named main sha and the staging walk S1–S8 | runtime lane, qa |
-| 2 | Security and scale proof pack: wall test live (R1.3/R1.4), OWASP ZAP baseline on staging, k6 at 10x (CR-714), timed restore drill (R1.14), one-page architecture and security brief | Tue 15 Dec | five SEC rows Done, each with its report file | Lead shapes; lanes; founder installs ZAP and k6 (STANDARDS §1) |
-| 3 | All UI rows merged (PL-1..22, ADOPT polish) | Thu 17 Dec | each row merged and qa-scored ≥ 8/10 | screens lanes |
+| 2 | Security and scale proof pack: OWASP ZAP baseline on staging (DD-1, CR-741), k6 at 10x and a timed restore drill (DD-5, CR-714; R1.14), the wall test shown live (R1.3/R1.4 evidence), a one-page architecture and security brief (built on the Done data-room pack DD-4, CR-832) | Tue 15 Dec | DD-1 and DD-5 Done with their report files; the wall-test recording and the brief filed under the data-room pack | Lead shapes DD-1 and DD-5 and the two new rows (wall-test live, brief) in the shaping PR; lanes; founder installs ZAP and k6 (STANDARDS §1) |
+| 3 | All UI rows merged: PL-1 to PL-22 and the ADOPT polish rows ADOPT-03 (error boundary per route, CR-868), ADOPT-04 (code split, CR-869), ADOPT-05 (nav shell and breadcrumbs, CR-870), ADOPT-19 (no-access screen, CR-884) | Thu 17 Dec | each row merged and qa-scored ≥ 8/10 | screens lanes; the shaping PR retimes these ADOPT rows' register ETAs (21 Dec today) to 17 Dec or names each exception |
 | 4 | Golden journeys recorded, one by one as each passes (not one shoot) | from Fri 11 Dec, all 9 by Fri 18 Dec | the scorecard shows pass with a recording link per journey | qa lane; founder records |
 | 5 | Sign-off: "ready for production; go-live is 5–7 days of effort on approval" | Mon 21–Tue 22 Dec | milestones 1–4 met; the pitch states this line, not "live" | founder |
-| 6 | Production live (PROD-0 to PROD-11), only after approval | ~Wed 23 Dec | production smoke test green; restore drill repeated on production | founder steps, deploy lane |
+| 6 | Production live (PROD-0 to PROD-11), only after approval | ~Wed 23 Dec | production smoke test green; restore drill repeated on production | founder steps, deploy lane. The 5–7 days of go-live effort run in parallel from Thu 17 Dec, so approval at sign-off only switches production on (~Wed 23 Dec). If that effort starts only at sign-off, live moves to ~Tue 29 Dec |
 
 Production live is **not** needed for the pitch (founder, 11 Dec). Waves stay only as dates.
 
