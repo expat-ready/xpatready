@@ -15,7 +15,8 @@
 // email address or link masked); and the messages.send queue's job counts by state (to tell "no worker" from "never
 // queued"). It prints no address, body, subject, token or link. msg_outbox and msg_event are read inside the firm's scope
 // (withFirm, the app's walled role); pg-boss's schema is read by the tool's own SELECT on DATABASE_URL, as the job runner
-// connects. It writes nothing. Exit 0 found, 2 not found (or another firm's row), 1 an error.
+// connects. It writes nothing. Exit 0 found, 2 not found (or another firm's row), 1 an error (a failed job read still
+// prints the row's lines first).
 import { pathToFileURL } from "node:url";
 import pg from "pg";
 import { firmScope, withFirm } from "../api/src/platform/firm-scope.ts";
@@ -56,8 +57,9 @@ type OutboxRow = { state: string; stateReason: string | null; class: string; cha
 const t = (d: unknown) => (d == null ? "-" : new Date(d as string | Date).toISOString());
 const ident = (s: string) => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error(`outbox-state: not a schema name: ${s}`); return `"${s}"`; };
 
-/** The report: its lines and the exit code (0 found, 2 not found). Reads only. */
-export async function outboxState(r: OutboxReads, a: OutboxStateArgs): Promise<{ code: 0 | 2; lines: string[] }> {
+/** The report: its lines and the exit code (0 found, 2 not found, 1 the job read failed: the row's lines are kept, as
+ *  they are what a "no worker" diagnosis needs most). Reads only. */
+export async function outboxState(r: OutboxReads, a: OutboxStateArgs): Promise<{ code: 0 | 1 | 2; lines: string[] }> {
   const where = firmScope(a.firm, { id: a.outbox });
   const { row, events } = await withFirm(a.firm, async () => {
     const row = await r.db.msgOutbox.findFirst({ where, select: { state: true, stateReason: true, class: true, channel: true, createdAt: true, updatedAt: true, sentAt: true } });
@@ -74,6 +76,15 @@ export async function outboxState(r: OutboxReads, a: OutboxStateArgs): Promise<{
     `msg_event: ${events.length}`,
     ...events.map((e) => `  ${e.kind} at ${t(e.occurredAt)}`),
   ];
+  try { await jobLines(r, a, lines); } catch (e) {
+    lines.push(`${SEND_QUEUE} jobs: pg-boss's job table could not be read (${e instanceof Error ? `${maskText(e.name)}: ${maskText(e.message)}` : "error"})`);
+    return { code: 1, lines };
+  }
+  return { code: 0, lines };
+}
+
+/** The messages.send jobs naming the row, and the queue's counts by state, appended to lines. */
+async function jobLines(r: OutboxReads, a: OutboxStateArgs, lines: string[]): Promise<void> {
   const s = ident(r.schema ?? "platform_jobs");
   const { rows: jobs } = await r.jobs(
     `select id::text as id, state::text as state, retry_count, retry_limit, created_on, start_after, started_on, completed_on,
@@ -89,7 +100,6 @@ export async function outboxState(r: OutboxReads, a: OutboxStateArgs): Promise<{
   }
   const { rows: counts } = await r.jobs(`select state::text as state, count(*)::int as n, min(created_on) as oldest from ${s}.job where name = $1 group by state order by state`, [SEND_QUEUE]);
   lines.push(`${SEND_QUEUE} queue (all firms, counts only): ${counts.length ? counts.map((c) => `${String(c.state)} ${String(c.n)} (oldest ${t(c.oldest)})`).join(", ") : "no jobs"}`);
-  return { code: 0, lines };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

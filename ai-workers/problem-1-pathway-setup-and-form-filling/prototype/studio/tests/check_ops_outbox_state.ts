@@ -1,6 +1,6 @@
 // OPS-OUTBOX (R1.1, R1.5): tools/outbox-state.ts, the read-only outbox-state tool. One scratch database with every
 // migration and the Sample firms; outbox rows written by hand in the states the tool must name (QUEUED, SUPPRESSED, FAILED);
-// pg-boss's own job table filled by the real job runner (PgBossJobs, no retries): one messages.send job whose handler threw
+// pg-boss's own job table filled by the real job runner (PgBossJobs, one retry): one messages.send job whose handler threw
 // and one waiting for tomorrow. The tool is read through the app's walled client (withFirm) and run once as a process for
 // its exit codes. Every address and body planted in the rows and the thrown error must never appear in anything printed.
 // No server, no browser, no model call, nothing leaves the machine (US$0). The scratch database is dropped at the end.
@@ -37,7 +37,7 @@ const PLANTED = [...Object.values(ADDR), "Hello Client A, here is your invitatio
 
 const admin = new PrismaClient({ adapter: new PrismaPg({ connectionString: URL, options: "-c TimeZone=UTC" }) });
 const db = new Db(), pool = new pg.Pool({ connectionString: URL, max: 2 });
-const jobs = new PgBossJobs({ connectionString: URL, retry: { retryLimit: 0 }, pollingIntervalSeconds: 0.5 });
+const jobs = new PgBossJobs({ connectionString: URL, retry: { retryLimit: 1, retryDelay: 1, retryDelayMax: 2 }, pollingIntervalSeconds: 0.5 });
 const printed: string[] = [];
 try {
   await seedSampleFirms(admin);
@@ -45,7 +45,7 @@ try {
   await admin.msgFirm.upsert({ where: { firmId: firmA }, create: { firmId: firmA }, update: {} });
   const row = (address: string, state: "QUEUED" | "SUPPRESSED" | "FAILED", stateReason: string | null) => admin.msgOutbox.create({ data: { firmId: firmA, channel: "EMAIL", address, renderedHash: "0".repeat(64), class: "TRANSACTIONAL", state, stateReason } });
   const queued = await row(ADDR.queued, "QUEUED", null);
-  const suppressed = await row(ADDR.suppressed, "SUPPRESSED", "NO_CONSENT: MARKETING");
+  const suppressed = await row(ADDR.suppressed, "SUPPRESSED", `NO_CONSENT: MARKETING (${ADDR.suppressed})`);   // review r1 nit 2: an address in a reason
   const failed = await row(ADDR.failed, "FAILED", "send failed");
   await admin.msgEvent.create({ data: { firmId: firmA, outboxId: failed.id, kind: "FAILED", occurredAt: new Date(), detail: { reason: "send failed", tries: 3 } } });
 
@@ -56,7 +56,7 @@ try {
   await jobs.schedule(SEND_QUEUE, new Date(Date.now() + 86_400_000), { firmId: firmA, outboxId: queued.id }, { key: `msg.send:${firmA}:${queued.id}`, firmId: firmA });
   const jobTable = `${JOBS_SCHEMA}.job`;
   const settled = await until(async () => (await pool.query(`select state from ${jobTable} where name = $1 and data->'payload'->>'outboxId' = $2`, [SEND_QUEUE, failed.id])).rows[0]?.state === "failed");
-  ok("setup: the real runner failed the throwing messages.send job (no retries)", settled);
+  ok("setup: the real runner failed the throwing messages.send job after its one retry", settled);
   await jobs.stop();
 
   const reads: Reads = { db: db as unknown as Reads["db"], jobs: (q, p) => pool.query(q, p), schema: JOBS_SCHEMA };
@@ -67,17 +67,22 @@ try {
   const q = await run(queued.id);
   ok("QUEUED: prints the state, no reason, the times and its waiting messages.send job (state created, retry 0)",
     q.code === 0 && /state: QUEUED/.test(q.text) && /state_reason: -/.test(q.text) && /sent_at: -/.test(q.text) && /class: TRANSACTIONAL {2}channel: EMAIL/.test(q.text)
-    && /messages\.send jobs for this outbox: 1/.test(q.text) && /state created, retry 0 of 0/.test(q.text) && !/error:/.test(q.text), q.lines);
+    && /messages\.send jobs for this outbox: 1/.test(q.text) && /state created, retry 0 of 1/.test(q.text) && !/error:/.test(q.text), q.lines);
   const s = await run(suppressed.id);
-  ok("SUPPRESSED: prints the state and its reason, no event and no job", s.code === 0 && /state: SUPPRESSED/.test(s.text) && /state_reason: NO_CONSENT: MARKETING/.test(s.text)
+  ok("SUPPRESSED: prints the state and its reason, no event and no job", s.code === 0 && /state: SUPPRESSED/.test(s.text) && /state_reason: NO_CONSENT: MARKETING \(<address>\)/.test(s.text)
     && /msg_event: 0/.test(s.text) && /messages\.send jobs for this outbox: 0/.test(s.text), s.lines);
   const f = await run(failed.id);
   ok("FAILED: prints the state, its reason and the FAILED event with its time", f.code === 0 && /state: FAILED/.test(f.text) && /state_reason: send failed/.test(f.text)
     && /msg_event: 1\n {2}FAILED at \d{4}-\d\d-\d\dT/.test(f.text), f.lines);
   ok("a job whose handler threw: state failed, its retry count and the error's name with its masked words",
-    /state failed, retry 0 of 0/.test(f.text) && /completed \d{4}-/.test(f.text) && /error: Error: provider refused <address> at <link>/.test(f.text), f.lines);
+    /state failed, retry 1 of 1/.test(f.text) && /completed \d{4}-/.test(f.text) && /error: Error: provider refused <address> at <link>/.test(f.text), f.lines);
   ok("the queue line counts messages.send jobs by state (all firms, counts only)", /messages\.send queue \(all firms, counts only\): created 1 \(oldest [^)]+\), failed 1 \(oldest /.test(f.text), f.lines);
 
+  // Review r1 nit 3: pg-boss's table unreadable (a "no worker" staging case): the row's lines still print, then exit 1.
+  const broken = await outboxState({ ...reads, jobs: async () => { throw new Error(`relation "platform_jobs.job" does not exist (${ADDR.job})`); } }, { firm: firmA, outbox: failed.id });
+  printed.push(...broken.lines);
+  ok("the job read fails: the row's state and events still print, then the masked cause, code 1",
+    broken.code === 1 && /state: FAILED/.test(broken.lines.join("\n")) && /msg_event: 1/.test(broken.lines.join("\n")) && /could not be read \(Error: relation "platform_jobs\.job" does not exist \(<address>\)\)/.test(broken.lines.join("\n")), broken.lines);
   const other = await run(failed.id, firmB);
   ok("another firm's id: not found, code 2, no state and no job printed", other.code === 2 && /not found/.test(other.text) && !/state/.test(other.text), other.lines);
   const none = await run(crypto.randomUUID());
@@ -93,7 +98,7 @@ try {
   const cli = (...a: string[]) => { const r = spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), join(STUDIO, "tools", "outbox-state.ts"), ...a], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, DATABASE_URL: URL } }); printed.push(r.stdout, r.stderr); return r; };
   const c0 = cli("--firm", firmA, "--outbox", failed.id), c2 = cli("--firm", firmB, "--outbox", failed.id), cu = cli("--firm", "sample-firm");
   ok("as a process: exit 0 with the report for the firm's row, exit 2 for another firm's, exit 2 with the usage words",
-    c0.status === 0 && /state: FAILED/.test(c0.stdout) && /state failed, retry 0 of 0/.test(c0.stdout) && c2.status === 2 && /not found/.test(c2.stdout) && cu.status === 2 && /usage:/.test(cu.stderr), { c0: c0.stdout + c0.stderr, c2: c2.status, cu: cu.status });
+    c0.status === 0 && /state: FAILED/.test(c0.stdout) && /state failed, retry 1 of 1/.test(c0.stdout) && c2.status === 2 && /not found/.test(c2.stdout) && cu.status === 2 && /usage:/.test(cu.stderr), { c0: c0.stdout + c0.stderr, c2: c2.status, cu: cu.status });
 
   const after = sql(`select string_agg(id::text || state::text || coalesce(state_reason,'') || updated_at::text, ',' order by id) from msg_outbox`)
     + sql(`select count(*) || string_agg(id::text || state::text, ',' order by id) from ${jobTable}`);
