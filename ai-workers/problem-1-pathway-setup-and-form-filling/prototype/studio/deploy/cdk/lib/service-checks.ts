@@ -323,8 +323,9 @@ function passkeyFindings(t: Template, id: string, p: Res, domain: string): strin
   if (json(arr(P.EnabledMfas)) !== json(["SOFTWARE_TOKEN_MFA"])) out.push(`${id}: second steps ${json(P.EnabledMfas)}, not the authenticator app only`);
   if (P.DeviceConfiguration !== undefined) out.push(`${id}: remembered devices ${json(P.DeviceConfiguration)} could skip the second step`);
   // PF-4bs (Lead 23, 24 Nov), both modes: only our API signs a staff member in (the admin password flow) and refreshes;
-  // SRP stays off; USER_AUTH only with a domain (R1.5 PF-4bp-stg: Cognito refuses the passkey calls on a token from a
-  // client without it), where it still needs the password plus the app code or a verifying passkey; a challenge lasts
+  // the separate SRP and password flows stay off; USER_AUTH only with a domain (R1.5 PF-4bp-stg: Cognito refuses the
+  // passkey calls on a token from a client without it; it offers a password first factor itself, still with the app code,
+  // or a verifying passkey, at Cognito around our door: the tech lead's acceptance asked on the PR); a challenge lasts
   // CHALLENGE_MINUTES; a refusal never says whether the person exists
   const wantFlows = domain === NO_DOMAIN ? ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"] : ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_AUTH"];
   if (json(flows) !== json(wantFlows)) out.push(`${id}: its app client allows ${json(flows)}, not ${domain === NO_DOMAIN ? "the admin password flow and refresh only (PF-4bs)" : "the admin password flow, refresh and USER_AUTH only (PF-4bs, R1.5 PF-4bp-stg)"}`);
