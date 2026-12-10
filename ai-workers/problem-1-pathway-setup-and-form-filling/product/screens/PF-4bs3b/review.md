@@ -53,3 +53,22 @@ I did not walk a headed browser, try keyboard-only, or measure 400/1024 px and 2
 **Verdict: Changes.** Fix #1 and #2, each with a failing check first.
 
 Reviewer: Changes 18c9ed3fba8be0622f077f6e07bbc48c734ec74c
+
+# Round 2 (diff only: `18c9ed3fba..999b8c4a9141f68583300f7b7b3aa2a82ba1b57f`)
+0 Important, 0 Nit, 0 Pre-existing.
+
+Tests: `check_pf4bs3b_set_password_page.ts` 24/24 on 999b8c4a with the prebuilt web/dist, run on its own ephemeral port (port 4400 not used).
+
+## Earlier findings
+1. **#1 (expired link, no ask-Owner): fixed, root cause.** `callback-page.tsx:69` sets `askOwner` on the first post's 401 SIGN_IN_CODE_REFUSED. I checked that this does not mislead other links: both adapters issue `/sign-in/callback` links only as `kind: "set-password"` (`provider.ts:63`, `:258`; nothing else in `api/src` produces that path). So a refused callback code is always a dead set-password link. A bare visit (`decide()`) still shows no ask-Owner. New check "(c) fail (review I1)" moves the server clock 61 min and asserts `[data-ask-owner]`, no form, and the user still FORCE_CHANGE_PASSWORD. By reading, it would fail on 18c9ed3, where line 63 set no `askOwner` (not run there).
+2. **#2 / break B-M1 (failure after the password is set): fixed, root cause in the web layer.** `:148-153` branches on status and `p.code`: SIGN_IN_CODE_REFUSED → used + ask-Owner; PASSWORD_RULE → beside the field; 409 (the lock, nothing set) → the form stays; anything else → refused state with the server's words, MAYBE_SET and the sign-in card, never ask-Owner and never "Password not set". "May" stays true for refusals that come before the set (429, 503). New check "fail (review I2)" fails AdminInitiateAuth after the set and asserts CONFIRMED, the words, no ask-Owner, no "Password not set" and the sign-in card.
+3. **#3 Nit (copied rule words): kept, reason accepted.** The comment at `:22-23` names the check that fails when the two copies differ.
+
+Breaker items in the diff: m1 (`:54`, `:137`), m3 (no `maxLength`, a 300-character check) and n1 (body read inside the `try`) are correct as written. m2, m4, m5 and m6 are left with reasons, outside this diff, and I raise nothing on them.
+
+## Journey test (reviewer role), round 2
+The round 1 journeys again, the two by-code-reading ones now run in the browser: the expired link shows USED + ask-Owner (held), and the failure after the set says "may already be set, sign in below" (held). Error recovery goes from ½ to 1. Accessibility and screen sizes stays ½ (axe at 1440 only; 400/1024 px not walked). **Score 9.5/10. Pass.**
+
+**Verdict: Approve** (no open Important).
+
+Reviewer: Approve 999b8c4a9141f68583300f7b7b3aa2a82ba1b57f
