@@ -174,7 +174,7 @@ try {
   await q.getByLabel("Email", { exact: true }).fill(a1); await q.getByLabel("Password", { exact: true }).fill(LOCAL_SAMPLE_PASSWORD);
   await q.getByRole("button", { name: "Next", exact: true }).click(); await q.locator('[data-step="set-up"]').waitFor({ timeout: 15_000 });
   const a1key = unbase32((await q.locator("[data-set-up-key] [aria-hidden]").innerText()).replace(/\s/g, ""));
-  await q.locator("[data-code-field]").fill(totp(a1key, step())); await q.getByRole("button", { name: "Finish set-up" }).click();
+  const a1step = step(); await q.locator("[data-code-field]").fill(totp(a1key, a1step)); await q.getByRole("button", { name: "Finish set-up" }).click();
   await q.locator("[data-seat-line]").waitFor({ timeout: 30_000 });
   await q.locator(`[data-team-row="${tgt}"]`).getByRole("button").click(); await q.locator("[data-person-roles]").waitFor({ timeout: 15_000 });
   let rolePosts = 0;
@@ -188,7 +188,7 @@ try {
   await d2.waitFor({ timeout: 15_000 }); await d2.getByRole("button", { name: "Sign in again" }).click(); await d2.locator("[data-step-up-sign-in]").waitFor({ timeout: 15_000 });
   await d2.getByRole("button", { name: "Cancel" }).click(); await d2.waitFor({ state: "hidden", timeout: 5_000 });
   const cancelledAt = rolePosts;
-  await q.keyboard.press("Escape"); await q.locator("[data-person-roles]").waitFor({ state: "detached", timeout: 10_000 }).catch(() => undefined);
+  await q.keyboard.press("Escape"); await q.locator("[data-person-roles]").waitFor({ state: "detached", timeout: 10_000 });
   await q.locator(`[data-team-row="${tgt}"]`).getByRole("button").click(); await q.locator("[data-person-roles]").waitFor({ timeout: 15_000 });
   await q.waitForTimeout(1_500);
   ok("R1.5 PF-4bp-su fail (review r1 I2): Cancel on Confirm it's you drops the waiting change: the person opened again sends nothing (no PATCH, the role unchanged)",
@@ -207,10 +207,49 @@ try {
   const signedAs = q.waitForResponse((x) => x.url().endsWith("/api/platform/session/sign-in/code") && x.status() === 200, { timeout: 20_000 }).then(() => true, () => false);
   await f2.locator("[data-code-field]").fill(totp(a2key, step())); await f2.getByRole("button", { name: "Verify" }).click();
   const a2in = await signedAs;
-  await q.locator("[data-person-roles]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  await q.locator("[data-person-roles]").waitFor({ timeout: 15_000 });
   await q.waitForTimeout(2_000);
   ok("R1.5 PF-4bp-su fail (review r1 I1): another Admin signing in through Confirm it's you never sends the first Admin's waiting role change (no PATCH, the role unchanged)",
     a2in && rolePosts === postsBefore && rolesOf(tgtId) === "CASE_OFFICER", { a2in, sent: rolePosts - postsBefore, roles: rolesOf(tgtId) });
+  // Review r2 I3: the second person cannot open the page that holds the change (a Case officer: no Team), signs out, and the
+  // asker signs in again on the sign-in card: the change was dropped when the session changed, so nothing is sent.
+  const b = `pf4bpsu-b-${run}@example.com`; await newStaff(r.body.token, b);
+  const bpw = await post("/platform/session/sign-in", { email: b, password: LOCAL_SAMPLE_PASSWORD }) as { status: number; body: (Ans & { attempt?: string; key?: string }) | null };
+  const bkey = unbase32(String(bpw.body?.key ?? "")); let bLast = step();
+  if (!(await post("/platform/session/sign-in/code", { attempt: bpw.body?.attempt, code: totp(bkey, bLast) })).body?.token) throw new Error("STOP  B's first sign-in refused");
+  let a1Last = a1step;
+  const after = async (last: number) => { while (step() <= last) await q.waitForTimeout(500); return step(); };
+  const signOut = async () => {   // the person panel is a modal: closed first, so the header's Sign out takes the click
+    if (await q.locator("[data-person-roles]").count()) { await q.keyboard.press("Escape"); await q.locator("[data-person-roles]").waitFor({ state: "detached", timeout: 10_000 }); }
+    await q.getByRole("button", { name: "Sign out" }).click();
+  };
+  const cardSignIn = async (email: string, key: Buffer, last: number) => {
+    await q.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
+    await q.getByLabel("Email", { exact: true }).fill(email); await q.getByLabel("Password", { exact: true }).fill(LOCAL_SAMPLE_PASSWORD);
+    await q.getByRole("button", { name: "Next", exact: true }).click(); await q.locator('[data-step="code"]').waitFor({ timeout: 15_000 });
+    const at = await after(last); await q.locator("[data-code-field]").fill(totp(key, at)); await q.getByRole("button", { name: "Verify" }).click(); return at;
+  };
+  await signOut();
+  a1Last = await cardSignIn(a1, a1key, a1Last);
+  await q.locator("[data-seat-line]").waitFor({ timeout: 30_000 });
+  if (!(await q.locator("[data-person-roles]").count())) { await q.locator(`[data-team-row="${tgt}"]`).getByRole("button").click(); await q.locator("[data-person-roles]").waitFor({ timeout: 15_000 }); }
+  await stepUpOnce();
+  await q.locator('[data-person-roles] [data-role="READ_ONLY"]').check(); await q.locator("[data-save-roles]").click();
+  await d2.waitFor({ timeout: 15_000 }); await d2.getByRole("button", { name: "Sign in again" }).click(); await f2.waitFor({ timeout: 15_000 });
+  await f2.locator("[data-email-field]").evaluate((e) => e.removeAttribute("readonly"));
+  await f2.locator("[data-email-field]").fill(b); await f2.getByLabel("Password", { exact: true }).fill(LOCAL_SAMPLE_PASSWORD);
+  await f2.getByRole("button", { name: "Next", exact: true }).click(); await f2.locator('[data-step="code"]').waitFor({ timeout: 15_000 });
+  bLast = await after(bLast);
+  const bIn = q.waitForResponse((x) => x.url().endsWith("/api/platform/session/sign-in/code") && x.status() === 200, { timeout: 20_000 }).then(() => true, () => false);
+  await f2.locator("[data-code-field]").fill(totp(bkey, bLast)); await f2.getByRole("button", { name: "Verify" }).click();
+  const bSigned = await bIn; await q.waitForTimeout(1_500);
+  const postsB = rolePosts;
+  await signOut();
+  a1Last = await cardSignIn(a1, a1key, a1Last);
+  await q.locator("[data-seat-line]").waitFor({ timeout: 30_000 });
+  await q.waitForTimeout(2_500);
+  ok("R1.5 PF-4bp-su fail (review r2 I3): a Case officer signs in through the asker's Confirm it's you, signs out, and the asker signs in again: the waiting role change is never sent (no PATCH, the role unchanged)",
+    bSigned && rolePosts === postsB && rolesOf(tgtId) === "CASE_OFFICER", { bSigned, sent: rolePosts - postsB, roles: rolesOf(tgtId), person: q.url() });
   await c2.close();
   ok("R1.5 PF-4bp-su: no page error", errors.length === 0, errors);
 } finally {

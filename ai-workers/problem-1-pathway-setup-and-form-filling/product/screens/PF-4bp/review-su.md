@@ -90,3 +90,85 @@ password managers.
 Journey test (reviewer): `journey-test-reviewer-su-2026-12-10.md` in this folder, **8/10** (pass, no criterion at 0).
 
 Reviewer: Changes 91507f60df6b5b59427004624235ecc8fecdb8f2
+
+---
+
+## Round 2 (diff only, REVIEW.md §6): `git diff 91507f60df..9ce2adce4d` at 9ce2adce4d7b708ac87a1390257f96090740d109
+
+**Summary: 1 Important, 0 Nit, 0 Pre-existing.** I2 and the focus nit are fixed. I1 is fixed only where a page calls
+`takeWaiting` under the second person. That is a fix of the symptom, not the root cause, so the breaker's M1 route still
+sends the change when the second person cannot open the page. The open Important is new finding 3 below, which records
+that I1 is still open.
+
+**My run** (isolated copy `rev_su2`, :4434, `PLATFORM_IDENTITY=local`): `check_pf4bp_su_step_up_browser.ts 4434
+xr_studio_rev_su2` gave 11/11, exit 0. I ran no mutations (no code edits). I checked the builder's two mutation claims by
+reading the code: without the asker check, the remount under A2 takes the change keyed by the target and sends it. Without
+the clear in `close()`, a fresh `StaffBody` takes it. Both claims are believable.
+
+### Earlier findings
+* **I1 (stale state leak): still open.** See finding 3.
+  * Holds where the page remounts under the other person and calls `takeWaiting`: Team › a person when B can open that
+    person (line 212 of the check), and the account page (`Passkeys` mounts for every signed-in staff member, so the
+    breaker's Remove-passkey route is closed).
+  * `staffScope()` takes `iss|sub` from the JWT payload, so the same person on a new token keeps the same scope. Both the
+    local system token and the Cognito token carry `sub`, so the legitimate resend still works.
+* **I2 (test proves nothing): fixed.** Line 194 Cancels, closes the panel and opens the same person again on a fresh
+  `StaffBody` mount. It asserts that no PATCH is sent and the role is unchanged. Line 141-150 on the account page is now
+  honest about what it covers (no remount there).
+* **Nit 1 (focus): fixed.** `password-sign-in.tsx:62` focuses the password once when the email is fixed. Proven by
+  line 146 of the check.
+* **Nit 2 (read-only email):** left as is with a reason. Accepted.
+
+### 3. Important: I1/M1 still open when the second person cannot open the page that holds the change
+`web/src/modules/platform/staff/step-up.tsx:27-38` (with `staff/person-panel.tsx:52` and `staff/team-page.tsx:69`).
+Bug class: **stale state leak** (cross-person). This is a symptom fix: the root cause is not fixed.
+
+The comment at `step-up.tsx:27-29` and the PR body say that "anyone else signing in on this tab drops it unsent". That is
+only true if a page that calls `takeWaiting` mounts under the other person. When the other person cannot open that page,
+nothing drops the change:
+* On Team, a Case officer gets 403 on `GET /platform/staff` (`agent/staff:manage`). The page shows "Not available", so
+  `StaffBody` never mounts.
+* The address keeps `?person=<target>` through sign-out.
+* When the first Admin signs in again on the card, `StaffBody(target)` mounts, `by` matches the Admin, and the role change
+  is sent with no new click from them.
+
+The money sections (`client-money/settings/*/section.tsx`, fixed `WAIT_ID`) have the same dependence on a section
+mounting. I did not probe them.
+
+**Reproduced in a real browser** on my isolated copy, using a throwaway probe outside the repo (the scratchpad), built on
+the check's own set-up:
+1. Admin A1 opens Team › target, ticks Read-only and saves. The one stubbed 401 STEP_UP_REQUIRED opens "Confirm it's you".
+2. A1 chooses Sign in again, then unlocks the email field.
+3. Case officer B signs in with a password and code. The Team page under B shows `[data-team-refused]` and the URL is still
+   `/platform/team?person=…`.
+4. B chooses Sign out.
+5. A1 signs in on the card with a password and code.
+
+Result: the PATCH was sent, and the target's roles went from `CASE_OFFICER` to `CASE_OFFICER,READ_ONLY`. Output:
+`PATCH sent = 2 roles = CASE_OFFICER,READ_ONLY`. The first PATCH counted was the stubbed 401.
+
+**Fix (at the root):** drop the waiting change when the session changes, not when a page next calls `takeWaiting`. In
+`step-up.tsx`, at module level:
+
+```ts
+onStaffChange(() => { if (waiting && waiting.by !== staffScope()) waiting = null; });
+```
+
+`session.ts:187` already offers `onStaffChange`, and it fires on every sign-in, sign-out and end. Two things to check:
+* The stand-in route's own Sign in again (`useLocalSignIn`) must not pass through a null session first. If it does, the
+  rule must allow that one step. `check_pf4bp_passkey_page_browser.ts` covers this case.
+* The unmount clean-up at `:49` then becomes redundant.
+
+**Test:** add a fail line to `check_pf4bp_su_step_up_browser.ts` for this route: B is a Case officer (or a person from
+another firm), B signs out, A1 signs in again. Assert no PATCH and the role unchanged. Record that it fails against
+9ce2adce4d.
+
+### Journey score
+I did not run a new journey this round: round 2 is diff only, and the diff changes only edge flows (Cancel, another
+person, focus). The fixed focus nit removes one round-1 friction point.
+
+**Score: 8/10**, carried over from round 1 (`journey-test-reviewer-su-2026-12-10.md`).
+
+**Verdict: Block.** The one item to fix is finding 3 (I1 still open by the breaker's M1 route).
+
+Reviewer: Block 9ce2adce4d7b708ac87a1390257f96090740d109
