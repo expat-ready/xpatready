@@ -31,10 +31,10 @@ Mutation: j_120.ts, Support's `/api/system/me` never answered (`ps.route("**/api
 Mutation: check_pl18_home_today_browser.ts without the midday zone (main at 6076ff2fb), faked 04:50 UTC → "FAIL  PL-18 D2 pass: Home shows Needs you, Bookings today and My Tasks in that order, each with data — {"order":["other","needs","bookings","tasks"],"n":{"needs":1,"bookings":0,"tasks":2}}", exit 1: the nightly's exact line, reproduced.
 
 ## Review findings, each answered once
-(to come)
+* Fresh reviewer round 1 on 196bde5683: Approve (0 Important, 2 Nit; journey score 9/10). Nit 1 (the "nothing could break" claim was wider than the evidence: in Toronto's morning My Tasks lists 1 of the 2 seeded tasks): fixed in 5ab687080f, said in the Explainer and the check's comment. Nit 2 ("by the Owner, as a person would" overclaims: it is a direct service call, recorded as the Owner): fixed in 5ab687080f, reworded. Its question (the two "(to come)" placeholders): filled here.
 
 ## Checks
-* `run-suites.sh --changed origin/main..HEAD`: (to come)
+* `run-suites.sh --changed origin/main..HEAD` at 5ab687080f (37 units, run together with the reviewer's copies on 4 cores): every unit PASS except two, neither reading a changed file: `check_pl18_home_today_browser.ts` PASS 19/19 (316 s). Fails: `check_pf4_identity.ts` (the runner starts its copy as `xr_studio_pf4_scratch_<n>` while the test reads `xr_studio_pf4`: "FATAL: database \"xr_studio_pf4\" does not exist"; the same failure alone with `--only`) and `check_runtime_r1c.cjs` (the case page's speed budget, "best of 3 after a warm-up: 1047 ms" over 1 s; alone: 1032 ms, 141/142, load 1.9 on 4 cores: this container's speed, not this diff, which changes no product code). Both are for the PR's GitHub check, which runs them on its own runners. Question for the tech lead below.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
 * Walk at 1440 px: J-120 is itself the walk by screens (C1, C3, walls, N), 19/19 twice. PL-18's check walks Home at 1440 and 375 px.
 
@@ -43,6 +43,7 @@ Mutation: check_pl18_home_today_browser.ts without the midday zone (main at 6076
 * The brief's IST hours are covered as asked. The real edge is the office's midnight (Toronto, 10:30 IST), so the nightly's own minute was run too.
 
 ## Questions
+* For the tech lead: `check_pf4_identity.ts` fails in this cloud copy's `run-suites.sh` because the runner's database name differs from the test's own name, and `check_runtime_r1c.cjs`'s 1 s budget is 1032–1047 ms here. Neither is touched by this PR. Recommendation: trust the PR's GitHub check for both; if either is red there, a separate row.
 * None blocking. For the tech lead: libfaketime (apt `faketime`) was used here only to prove the clock cases. It is not added to the repository or CI (STANDARDS §1 gate not needed). Recommendation: leave it as a local proof tool.
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (R1.120 rows PF-120, R1.120-later, FOCUS-FRAME: none on these two reds), open PRs at 10 Dec 21:20 IST (none touches j_120.ts or check_pl18_home_today_browser.ts), main's code at 6076ff2fb and product/qa/BUGS.md (no J-120 or PL-18 D2 entry); none.
