@@ -1,6 +1,6 @@
 Title: records: shape S3 batch 4
 
-**Records only (BACKLOG.md, focus-list.md, this body).** Shaping session S3, compressed plan v2 (P-991, P-992), batch 4 of 5: moscow.csv Should rows 18-25 of my scope (CR-520 to CR-529, without the Could CR-524). Batch 1 is #6268 (section intro and conventions), batch 2 #6276, batch 3 on branch `claude/practical-ramanujan-zk2ame-b3` (no PR seen yet). This batch appends at the end of BACKLOG.md and focus-list.md, so whichever of these merges later may need `origin/main` merged in (P-270). Live AI off; US$0. No gate file, app code, RULES.md or DECISIONS.md touched.
+**Records only (BACKLOG.md, focus-list.md, this body).** Shaping session S3, compressed plan v2 (P-991, P-992), batch 4 of 5: moscow.csv Should rows 18-25 of my scope (CR-520 to CR-529, without the Could CR-524). Batch 1 is #6268 (section intro and conventions), batch 2 #6276, batch 3 #6287. This batch appends at the end of BACKLOG.md and focus-list.md, so whichever of these merges later may need `origin/main` merged in (P-270). Live AI off; US$0. No gate file, app code, RULES.md or DECISIONS.md touched.
 
 ## What
 | Row | Register | Area | Size | Focus (R1 item) | Waits on |
@@ -22,7 +22,7 @@ Title: records: shape S3 batch 4
 
 Duplicate check: searched BACKLOG*.md, `qa/BUGS.md`, the completion register, the 8 Dec triage, open "shape" PRs and `main`'s code at 39eea8c1. Found and resolved in the rows: **partial** the send path's published-version read and `fillFields` refusal for AG11-TPLMSG (it adds empty-is-missing and the hold); **partial** PF-29e's handover at deactivation for AG11-DEACT (it adds the later sends and creates); **partial** ADOPT-12 (S5, on main) and PF-120 for AG12-STARTER (ADOPT-12 rolls back to the firm's own versions, this row resets to ExpatReady's and adds the missing kinds); **partial** PF-20s's page on main for AG12-AUTOPAGE (ADOPT-13 moves the page, not its content); PF-121's stored switch for AG11-ESC (it adds the effect; it is the row TRK-8D-33 names, P-925); AG11-TPLMSG holds, AG12-GUARD tells the firm (split, no overlap); none for AG11-DOCCHASE and AG12-MONEYMSG (the SaaS billing of firms is a different thing).
 
-**Amendments to batch 2 (#6276), recorded here because #6276 is queued and takes no push (hook B193):** (a) AG7-IMPORTCASE narrows to release binding (AG-7-63 rules 2, 3, 8), imported values as proposals and the "Verify imported values" list, because S4's merged AG18-QUIET, AG18-DATES and AG18-START (#6269) own the Not started state, key dates and Start; (b) AG1-LEAVER's clause "automation tasks meant for them are created unassigned (AG-1-47)" is built by AG11-DEACT. Batch 5 edits both rows in place once #6276 is on main.
+**Amendments to batch 2 (#6276), recorded here because #6276 is queued and takes no push (hook B193):** (a) AG7-IMPORTCASE narrows to release binding (AG-7-63 rules 2, 3, 8), imported values as proposals and the "Verify imported values" list, because S4's merged AG18-QUIET, AG18-DATES and AG18-START (#6269) own the Not started state, key dates and Start; (b) AG1-LEAVER's clause "automation tasks meant for them are created unassigned (AG-1-47)" is built by AG11-DEACT. Batch 6 edits both rows in place (#6276 has since merged).
 
 ## Founder steps
 None in batch 4.

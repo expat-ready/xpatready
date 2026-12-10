@@ -1677,7 +1677,7 @@ Shaped 8 Dec by lane AG17-CP9-SHAPE (cloud, Opus 5.5 medium; records only). Reas
 
 ### Batch 4 (10 Dec): moscow.csv Should rows 18-25 (CR-520 to CR-529)
 Section intro, conventions and the decisions every row relies on: batch 1 (#6268). Row-specific decisions are quoted in each row.
-**Amendments to batch 2 rows (#6276; found after it was queued, so it could not take a push, hook B193; the rows are edited in place by batch 5 once #6276 is on main):** AG7-IMPORTCASE is narrowed to release binding, imported values as proposals and the Verify list, because S4's merged AG18-QUIET, AG18-DATES and AG18-START (#6269) own the Not started state, key dates and Start; AG1-LEAVER's clause "automation tasks meant for them are created unassigned (AG-1-47)" is built by AG11-DEACT below, not by AG1-LEAVER.
+**Amendments to batch 2 rows (#6276; found after it was queued, so it could not take a push, hook B193; the rows are edited in place by batch 6):** AG7-IMPORTCASE is narrowed to release binding, imported values as proposals and the Verify list, because S4's merged AG18-QUIET, AG18-DATES and AG18-START (#6269) own the Not started state, key dates and Start; AG1-LEAVER's clause "automation tasks meant for them are created unassigned (AG-1-47)" is built by AG11-DEACT below, not by AG1-LEAVER.
 
 | ID | area | What, in plain words | Done when | Source · decisions · dup check · touch · waits on · focus · size |
 |---|---|---|---|---|

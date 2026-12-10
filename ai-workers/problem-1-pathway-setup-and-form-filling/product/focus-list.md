@@ -134,7 +134,7 @@ R1.80 is the anchor cell the check reads (P-733 format); these rows are not R1.8
 | R1.80 | CS-98r, CS-98a, CS-98b, CS-98c, CS-98d, CS-98e, CS-98s1, CS-98s2, AG17-C, AG17-1, AG17-2a, AG17-2b, AG17-3, AG17-4, AG17-5, AG17-6, AG17-7, AG17-8, AG17-9, AG17-10, AG17-11, AG17-12, AG17-EVm, CP9-2, CP9-2b, CP9-3, CP9-4, CP9-5, CP9-6 | Lead 94 | the LMIA chain (plan §4: CS-98r first, serial, lands Wed 16 Dec) and CP-9 (P-954, P-992 (2)) |
 | R1.80 | IR-15, J-23 | Lead 95 | walk j_23 (Branding) answers IR-15's "Discard changes" confirm dialog: red on main since 8ebaa03d80, a test-only fix; traced on https://github.com/expat-ready/xpatready/pull/5864 (added 10 Dec 09:2x IST, Desk 22's start was refused by P-734) |
 
-## Compressed plan Should: S3 batch 4 (shaping session S3, 10 Dec; batch 1 is #6268, batch 2 #6276, batch 3 its own PR; rows in BACKLOG "Batch 4")
+## Compressed plan Should: S3 batch 4 (shaping session S3, 10 Dec; batch 1 is #6268, batch 2 #6276, batch 3 #6287; rows in BACKLOG "Batch 4")
 | Item | Rows a brief may name | Lead | Parts left |
 |---|---|---|---|
 | R1.121, R1.74, R1.63, R1.36, R1.45, R1.75, R1.120, R1.46, R1.56, R1.58 | AG11-ESC, AG11-DOCCHASE, AG11-TPLMSG, AG11-DEACT, AG12-STARTER, AG12-AUTOPAGE, AG12-MONEYMSG, AG12-GUARD | Lead 95 | S3 batch 4 (10 Dec); AG11-TPLMSG, AG11-DEACT and AG12-STARTER wait on nothing; AG11-ESC after AG11-MINDER, AG11-DOCCHASE after AG9-REQUEST, AG12-AUTOPAGE after AG12-STARTER and AG11-DOCCHASE, AG12-MONEYMSG after AG12-STARTER and AG11-TPLMSG, AG12-GUARD after AG11-TPLMSG |
