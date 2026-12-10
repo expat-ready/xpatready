@@ -308,6 +308,7 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
   ok("R1.98 pass (cited file): samples/lmia-rules.json is proposed whole, its Sample rows counted", r.status === 201 && new RegExp(`${sampled.length} of ${allRows(sampleFile).length} rows Sample`).test(r.body?.label ?? ""), [r.status, words(r)]);
   if (r.body?.id) await call("POST", `/library/changes/${r.body.id}/withdraw`, { note: "Test: withdrawn (CS-98r)." });
   ok("R1.98 pass (cited file): only the region list (geography) is Sample; every rule table row is cited", sampled.length > 0 && sampled.every((x) => x.t === "reference_lists" && x.row.list === "REGION"), sampled.filter((x) => x.row.list !== "REGION").slice(0, 3));
+  const f30 = (f: any) => new Set(f.restrictions.filter((x: any) => x.kind === "REFUSAL_TO_PROCESS").map((x: any) => x.region)).size === 30;
   const EVIDENCE = readFileSync(join(import.meta.dirname, "..", "..", "..", "product", "evidence", "r198-lmia-values-2026-12-06.md"), "utf8");
   const uncited = (f: any) => allRows(f).filter((x) => x.row.source_ref !== "Sample").filter((x) => { const s = x.row.source_ref; return !/^https:\/\/www\.canada\.ca\/en\/employment-social-development\/services\/foreign-workers\//.test(s?.url ?? "") || !EVIDENCE.includes(s.url) || s.date !== "2026-12-06" || !EVIDENCE.includes(s.quote) || !s.page; }).map((x) => `${x.t}:${JSON.stringify(x.row.source_ref).slice(0, 80)}`);
   ok("R1.98 pass (sources): every cited row names an ESDC page of the evidence file, a section, the day read (6 Dec 2026) and a quote found word for word in it", uncited(sampleFile).length === 0, uncited(sampleFile).slice(0, 3));
@@ -319,6 +320,19 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
   ok("R1.98 pass (thresholds): 13 provinces and territories × 2 columns, each equal to the evidence table", table.size === 13 && sampleFile.wage_thresholds.length === 26 && wrong(sampleFile).length === 0, [table.size, wrong(sampleFile)]);
   const typo = JSON.parse(JSON.stringify(sampleFile)); typo.wage_thresholds.find((w: any) => w.region === "ON" && w.effective_from === "2026-07-17").hourly_cents += 1;
   ok("R1.98 fail (thresholds): one cent off on Ontario's current threshold is caught", wrong(typo).length === 1, wrong(typo));
+  // Every other rule value against the evidence file: CMA rates, the 4 / 8 weeks, the 6 months, the 10% cap.
+  const cmaRates = new Map([...EVIDENCE.matchAll(/(?:\*\*Refused \(≥ 6\.0\):\*\*|\*\*Not refused \(< 6\.0\):\*\*|·) ([^·*\n]+?) (\d+\.\d)(?= ·| \*\*|\.)/g)].map((m) => [m[1].trim(), Number(m[2])]));
+  const weeks = (src: string) => Number(EVIDENCE.match(new RegExp(`"(\\d+) consecutive weeks" \\(${src}\\)`))?.[1]) * 7;
+  const offValues = (f: any) => [
+    ...f.restrictions.filter((x: any) => x.kind === "REFUSAL_TO_PROCESS" && !(cmaRates.get(x.exemptions.cma) >= 6 && cmaRates.get(x.exemptions.cma) === x.exemptions.unemployment_rate_percent)).map((x: any) => `CMA ${x.exemptions.cma} ${x.exemptions.unemployment_rate_percent}`),
+    ...f.restrictions.filter((x: any) => x.kind === "REFUSAL_TO_PROCESS" && x.exemptions.noc_42202 !== (x.effective_from >= "2026-11-06")).map((x: any) => `NOC 42202 on ${x.exemptions.cma} from ${x.effective_from}`),
+    ...f.advertising.filter((a: any) => a.min_consecutive_days !== weeks(a.channel_kind.startsWith("high_wage.") ? "S2" : "S3")).map((a: any) => `${a.channel_kind} ${a.min_consecutive_days} days`),
+    ...f.validity.filter((v: any) => `valid for up to ${v.length} months` !== v.source_ref.quote || v.unit !== "MONTHS").map((v: any) => `validity ${v.length}`),
+    ...f.restrictions.filter((x: any) => x.kind === "LOW_WAGE_CAP" && x.occupation_or_sector === "low_wage.any" && !x.source_ref.quote.includes(`${x.cap_share_percent}% cap`)).map((x: any) => `cap ${x.cap_share_percent}`),
+  ];
+  ok("R1.98 pass (values): 30 refused CMAs at their page rate, NOC 42202 exempt only from 6 Nov 2026, 4 / 8 weeks per stream, 6 months, the 10% cap", cmaRates.size === 41 && f30(sampleFile) && offValues(sampleFile).length === 0, [cmaRates.size, offValues(sampleFile).slice(0, 5)]);
+  const bent = JSON.parse(JSON.stringify(sampleFile)); bent.restrictions.find((x: any) => x.region === "cma.toronto").exemptions.unemployment_rate_percent = 5.5; bent.restrictions.find((x: any) => x.region === "cma.oshawa" && x.effective_from === "2026-10-09").exemptions.noc_42202 = true; bent.advertising[3].min_consecutive_days = 28; bent.validity[0].length = 12;
+  ok("R1.98 fail (values): a wrong CMA rate, NOC 42202 exempt before 6 Nov, 4 weeks on a low-wage row and 12 months are each caught", offValues(bent).length === 4, offValues(bent));
   // On a date in each column, ruleAt reads the page's figure for that date (P-496 (1): a later column never rewrites an earlier one).
   const asRelease: SnapRules[] = [{ ...sampleFile, sha256: "x" }];
   const on = (d: string) => ruleAt(asRelease, "wage_thresholds", (w) => w.region === "ON", d)?.hourly_cents;

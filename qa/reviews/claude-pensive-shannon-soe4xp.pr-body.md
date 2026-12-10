@@ -11,7 +11,7 @@ What could break: nothing reads the file in code yet except the import and its t
 BACKLOG row CS-98r, item R1.98. The tables, write wall, import, release and `ruleAt` are on `main` since #6003; that PR left the data Sample because canada.ca did not resolve from its cloud session (8 Dec). The r198 evidence file of 6 Dec already holds the cited values, so this PR moves them in. Touch: `prototype/studio/samples/lmia-rules.json`, `prototype/studio/tests/check_cs98r_lmia_rules.ts`, this body file.
 
 ## Plan
-1. Generate the file from the evidence file's tables, one row per line: 26 wage thresholds, 6 advertising rows, 1 validity row, 36 restrictions (6 cap, 30 refusal), 19 list entries (13 regions kept Sample, 6 channel kinds cited).
+1. Generate the file from the evidence file's tables, one row per line: 26 wage thresholds, 6 advertising rows, 1 validity row, 66 restrictions (6 cap, 60 refusal: each of the 30 CMAs before and from 6 Nov 2026, when NOC 42202's exemption starts), 19 list entries (13 regions kept Sample, 6 channel kinds cited).
 2. Replace the test's two "every row Sample, no number" checks with: the file proposes whole with its Sample count; only the region list is Sample; every cited row names an ESDC page that is in the evidence file, a section, 2026-12-06 and a quote found word for word in the evidence file (fail: a planted quote); every threshold equals the evidence table, both columns (fail: one cent off); `ruleAt` reads the older column on 16 Jul 2026, the newer from 17 Jul 2026, none before 27 Jun 2025.
 
 ## Done when; stop after 3 tries on any one failing check
@@ -25,8 +25,11 @@ Done when: `tsx studio/tests/check_cs98r_lmia_rules.ts` exits 0 with each of the
 Mutation: samples/lmia-rules.json Ontario's current threshold 3692 -> 3693 -> "R1.98 pass (thresholds)" and "R1.98 pass/fail (dates)" fail (exit 1)
 Mutation: samples/lmia-rules.json validity quote "valid for up to 6 months" -> "valid for up to six months" -> "R1.98 pass (sources)" fails (exit 1)
 
+## Review findings, each answered once
+* Reviewer round 1 on a475cf09d5, Changes. I-1 NOC 42202 exempt from 9 Oct: fixed (each CMA split at 6 Nov 2026; fail test "R1.98 fail (values)"). I-2 the ongoing-until-decision rule not in the note: fixed (note with its quote). I-3 left-out cited values not named: fixed (Questions). Nit 4 (the 20% rows quote the 10% sentence; the national channel quotes the 2-methods sentence): kept, the evidence file holds no quote of its own for either (its rows say "list on S3"); the page field names the section. Nit 5 (only thresholds checked against the evidence): fixed, "R1.98 pass/fail (values)" checks the CMA rates, NOC 42202 dates, weeks, validity and the 10% cap.
+
 ## Checks
-* `zsh studio/tools/isolated.sh runtime_cs98r 4436 start --ttl 60 && tsx studio/tests/check_cs98r_lmia_rules.ts 4436 xr_studio_runtime_cs98r`: 69 passed, 0 failed (exit 0), then stopped.
+* `zsh studio/tools/isolated.sh runtime_cs98r 4436 start --ttl 60 && tsx studio/tests/check_cs98r_lmia_rules.ts 4436 xr_studio_runtime_cs98r`: 71 passed, 0 failed (exit 0) after round 1's fixes (69 of 69 at a475cf09d5), then stopped.
 * Both mutations above: 66 passed, 3 failed (exit 1), file restored.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
 * `run-suites.sh --changed` selects every suite (samples/ is read by start.sh); per `/next` §4 only the touched file's suite ran here; the PR's check runs the rest.
@@ -35,11 +38,12 @@ Mutation: samples/lmia-rules.json validity quote "valid for up to 6 months" -> "
 ## Deviations and interpretations (said, not silent)
 * "Within the 3 months before submission" is held as `window_days: 90` (the table has no months unit for the window). Unconfirmed: no counsel.
 * The table has no stream column: advertising rows are per stream by their `channel_kind` code (`high_wage.*`, `low_wage.*`), and refusal-to-process and cap rows carry `exemptions.stream = "low_wage"`. All rows name the one LMIA combination on `main`, `lm.high_wage` (the stream is the file's, CS-98a `stream`).
-* "Ongoing until decision" applies to at least one method, not a named one: every row keeps `stays_active_until_decision: false` and the rule is in the note.
+* "Ongoing until decision" applies to at least one method, not a named one: every row keeps `stays_active_until_decision: false` and the rule is in the file's note with its quote (S2, S3: "ongoing until the date a positive or negative LMIA has been issued").
 * effective_from is the page's own date where the page gives no start (advertising 27/30 Nov 2026, cap 30 Nov 2026); explicit dates where it gives one (thresholds, validity 1 May 2024, NOC 42202 6 Nov 2026, CMAs 9 Oct 2026 to 8 Jan 2027).
 * Still Sample, per Lead 37's ruling of 6 Dec: the Job Bank prevailing wages (no rows), the 42nd CMA (no row), and the 13 region names (geography). The per-position fee stays a line of `samples/fee-table.json` (CS-98r part 2), as #6003 decided.
 
 ## Questions
+* Cited in the evidence file but not in these tables (no column for them; for the tech lead, recommendation: each joins the row that reads it): low-wage youth outreach (ages 15-30) and the provincial job board rule (CS-98c, recruitment); Job Bank Job Match stars (CS-98c); 6-year record keeping (AG17-EVm, compliance); the 20% cap for the named in-home caregiver NOCs (the evidence names no NOC codes: EV-98m); the high-wage transition plan and its 2-year exemption, and low-wage jobs up to 2 years (CS-98b, set-up); processing times (monthly figures, not a rule: CS-98d if wanted).
 * For the tech lead: add a low-wage LMIA combination, or keep stream as a code in this one file? Recommendation: keep it in the file until CS-98b reads it, then decide with CS-98b.
 * For the tech lead: a months unit for the advertising window (schema), or 90 days? Recommendation: 90 days until EV-98m's Mac read confirms the wording.
 
