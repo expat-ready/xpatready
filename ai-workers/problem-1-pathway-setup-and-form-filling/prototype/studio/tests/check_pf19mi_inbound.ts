@@ -916,12 +916,12 @@ try {
     const ctl = new MailInboxController(stubInbox as never, {} as never);
     const meta = (k: "move" | "unfile") => { const h = (MailInboxController.prototype as unknown as Record<string, object>)[k]; return [Reflect.getMetadata(METHOD_METADATA, h), Reflect.getMetadata(PATH_METADATA, h)]; };
     const rq = { platform: adminCtx };
-    await ctl.move(rq as never, "e-1", { record: { kind: FO_LEAD, id: "r-1" } }); await ctl.unfile(rq as never, "e-2");
+    await ctl.move(rq as never, "e-1", { record: { kind: FO_LEAD, id: "r-1" } }); await ctl.unfile(rq as never, "e-2", { from: { kind: FO_LEAD, id: "r-2" } });
     ok("PF-19mi H1 pass: POST /api/platform/emails/:id/move and /unfile reach Move and Un-file with the person, the id and the body",
       JSON.stringify(meta("move")) === JSON.stringify([RequestMethod.POST, "emails/:id/move"]) && JSON.stringify(meta("unfile")) === JSON.stringify([RequestMethod.POST, "emails/:id/unfile"])
-      && calls.length === 2 && calls[0]![1] === adminCtx && calls[0]![2] === "e-1" && JSON.stringify(calls[0]![3]) === JSON.stringify({ record: { kind: FO_LEAD, id: "r-1" } }) && calls[1]![0] === "unfile" && calls[1]![1] === adminCtx && calls[1]![2] === "e-2", { calls: calls.map((c) => c.slice(0, 1).concat(c.slice(2))), m: [meta("move"), meta("unfile")] });
+      && calls.length === 2 && calls[0]![1] === adminCtx && calls[0]![2] === "e-1" && JSON.stringify(calls[0]![3]) === JSON.stringify({ record: { kind: FO_LEAD, id: "r-1" } }) && calls[1]![0] === "unfile" && calls[1]![1] === adminCtx && calls[1]![2] === "e-2" && JSON.stringify(calls[1]![3]) === JSON.stringify({ from: { kind: FO_LEAD, id: "r-2" } }), { calls: calls.map((c) => c.slice(0, 1).concat(c.slice(2))), m: [meta("move"), meta("unfile")] });
     ok("PF-19mi H1 fail (PF-28): a malformed id → the one 404 before the body is read, for Move and for Un-file",
-      (await throwsCode(() => inbox.move(adminCtx, "not-a-uuid", { bogus: 1 }))) === "NOT_FOUND" && (await throwsCode(() => inbox.unfile(adminCtx, "not-a-uuid"))) === "NOT_FOUND");
+      (await throwsCode(() => inbox.move(adminCtx, "not-a-uuid", { bogus: 1 }))) === "NOT_FOUND" && (await throwsCode(() => inbox.unfile(adminCtx, "not-a-uuid", { bogus: 1 }))) === "NOT_FOUND");
 
     // L1: the prospect labeller.
     const labels = { kinds: [] as string[], register(k: string) { this.kinds.push(k); } };
