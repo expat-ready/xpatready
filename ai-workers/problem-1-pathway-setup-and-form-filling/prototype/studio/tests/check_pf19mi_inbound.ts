@@ -38,6 +38,8 @@
 //      the rule it was filed by); the same record, another firm's record, an unfiled email or a person without the key → refused;
 //   Q8 (Lead 55's ruling on question 8): Move and Un-file need agent/communication:resolve-unmatched for every email, a
 //      personal mailbox's too, as Link (403 NOT_ALLOWED); the owner with the key may;
+//   F3b (R1.52-F3b, #6107 breaker N1): Move and Un-file with `from`, the record the caller saw: a stale one → 409 CHANGED,
+//      nothing moved and no mail.refiled line; the right one, or none, → today's behaviour; a malformed one → 422;
 //   U1 Un-file: a filed email returns to Unmatched (an OPEN entry, linkable again), one mail.refiled line (action unfile,
 //      rule or "by-hand"); twice → NOT_FILED with one line; a colleague's personal mail → not found, its owner may;
 //   A1 (AG-10-83 §8 "plus access to both records", breaker r1 M1, Lead 53): Move and Un-file also need the person to open
@@ -808,6 +810,25 @@ try {
     ];
     ok("PF-19mi M1 fail: to the same record → SAME_RECORD, another firm's record → RECORD_NOT_FOUND, an unfiled email → NOT_FILED, without the key → NOT_ALLOWED (Link's 403, Lead 55), from another firm → NOT_FOUND; nothing written",
       JSON.stringify(mFails) === JSON.stringify(["SAME_RECORD", "RECORD_NOT_FOUND", "NOT_FILED", "NOT_ALLOWED", "NOT_FOUND"]) && audit.entries.filter((e) => e.action === REFILED && e.entityKey === eM!.id).length === 1 && (await row(INFO_L, toFree.id))?.filedId === PROS_OWNED.id, mFails);
+
+    // R1.52-F3b (#6107 breaker N1): `from`, the record the caller saw the email on. eM is on PROS_OWNED now.
+    const f3bLines = () => audit.entries.filter((e) => e.action === REFILED && e.entityKey === eM!.id).length;
+    const f3bBefore = f3bLines();
+    const staleFrom = [
+      await throwsCode(() => inbox.move(adminCtx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, from: { kind: FO_PROSPECT, id: PROS_TWO.id } })),
+      await throwsCode(() => inbox.move(adminCtx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, from: { kind: FO_LEAD, id: PROS_OWNED.id } })),
+      await throwsCode(() => inbox.unfile(adminCtx, eM!.id, { from: { kind: FO_PROSPECT, id: PROS_A.id } })),
+    ];
+    ok("PF-19mi F3b fail (R1.52-F3b): a Move or Un-file with a stale `from` (another record, or the right id of another kind) → 409 CHANGED; nothing moved, no mail.refiled line",
+      JSON.stringify(staleFrom) === JSON.stringify(["CHANGED", "CHANGED", "CHANGED"]) && f3bLines() === f3bBefore && (await row(INFO_L, toFree.id))?.filedId === PROS_OWNED.id, staleFrom);
+    const badFrom = [await throwsCode(() => inbox.move(adminCtx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, from: "x" })), await throwsCode(() => inbox.unfile(adminCtx, eM!.id, { from: { kind: FO_PROSPECT } })), await throwsCode(() => inbox.unfile(adminCtx, eM!.id, { other: 1 }))];
+    ok("PF-19mi F3b fail: a `from` that is not a record, or another field, → 422 INVALID, nothing written", JSON.stringify(badFrom) === JSON.stringify(["INVALID", "INVALID", "INVALID"]) && f3bLines() === f3bBefore && (await row(INFO_L, toFree.id))?.filedId === PROS_OWNED.id, badFrom);
+    const rightFrom = await inbox.move(adminCtx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, from: { kind: FO_PROSPECT, id: PROS_OWNED.id.toUpperCase() } });
+    const atA = (await row(INFO_L, toFree.id))?.filedId;
+    const noFrom = await inbox.move(adminCtx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_OWNED.id } });
+    const back = audit.entries.filter((e) => e.action === REFILED && e.entityKey === eM!.id).slice(f3bBefore).map((e) => (e.detail as { action?: string; fromId?: string; toId?: string }));
+    ok("PF-19mi F3b pass: with the right `from` (any letter case) the move is made, as without one (today's behaviour); one mail.refiled line each",
+      rightFrom.moved && noFrom.moved && atA === PROS_A.id && (await row(INFO_L, toFree.id))?.filedId === PROS_OWNED.id && back.length === 2 && back[0]!.fromId === PROS_OWNED.id && back[0]!.toId === PROS_A.id && back[1]!.fromId === PROS_A.id, back);
 
     // U1: Un-file (SA-11-39 action unfile; rule 3: back to Unmatched).
     const eHand = await row(INFO_A, fresh.id);   // linked from Unmatched in I4 (by hand, a LINKED entry)
