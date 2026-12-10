@@ -99,3 +99,8 @@ On 2f7a288bb6 every check passed except part 24: `check_qa403_who_fills.ts` C7.1
 3. Stage `Reviewer: Approve <that head>` in the `.approve` file, in a commit that changes only that file, and push. Mergify requeues on green.
 
 The limit is 3 tries; after that, ask on the PR with the log line. Try 1 of the 3 is this fix.
+
+**Result of try 1.** `works-set --pool "C8.3,C9.5"` exited 0 locally (C8.3 25/25, C9.5 49/49). The reviewer approved d0380e914f, and that approval was staged in 02673ac53b. All 56 PR checks then passed on 02673ac53b.
+
+### Merge of main (0e53dacafa) and the j_77 conflict
+After those checks passed, GitHub marked the PR as conflicting with main (`dirty`), so I merged origin/main (88 commits) into the branch without rewriting history. The only conflict was `tests/journeys/j_77.ts`, W3. Main had tightened the history pattern to `^Refused · decided ` / `\nApproved · decided `, and this branch had changed the recorder's name. The merged line keeps main's stricter pattern and expects `recorded by Elena Marchetti`. I searched main's new changes for the old role-word names and found none besides that line. Local walk: j_77 77/77, exit 0.
