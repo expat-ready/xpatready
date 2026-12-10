@@ -299,7 +299,9 @@ export class CognitoIdentityAdmin implements IdentityAdminPort {
     });
   }
   /** The sealed code opened (tampered, another purpose or past its 60 minutes: 401 SIGN_IN_CODE_REFUSED); Cognito asked
-   *  that the person is there and enabled. Nothing is used up: a Cognito that cannot answer leaves the code working (break m1). */
+   *  that the person is there, enabled and still waiting for a first password (PF-4bs3b: a link opened again after the
+   *  password is set is the used link at once, not a form that fails on submit). Nothing is used up: a Cognito that cannot
+   *  answer leaves the code working (break m1). setFirstPassword checks the status again under the lock. */
   async redeem(code: string) {
     this.ready();
     let c: { f?: unknown; e?: unknown; x?: unknown };
@@ -307,7 +309,7 @@ export class CognitoIdentityAdmin implements IdentityAdminPort {
     if (typeof c.f !== "string" || typeof c.e !== "string" || typeof c.x !== "number" || c.x <= this.now()) return refusedCode();
     const who = { firmKey: c.f, email: c.e };
     const found = await this.within((signal) => this.get(who.email, signal));
-    if (!found || !found.enabled) return refusedCode();
+    if (!found || !found.enabled || found.status !== "FORCE_CHANGE_PASSWORD") return refusedCode();
     return who;
   }
   /** PF-4bs part 4: under the caller's advisory lock on the person's `sub`: AdminGetUser (by our `sub`, the email checked,
