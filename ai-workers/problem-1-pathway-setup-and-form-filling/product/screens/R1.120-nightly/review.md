@@ -96,3 +96,51 @@ Reviewer: Approve 196bde568393c6b81e010ebef3c004a5cfcffd2f
 * The committed review files are byte-identical to the ones I wrote in round 1.
 
 Reviewer: Approve 1c404b08c999d20d93d67fa3f7c7e5d15708d202
+
+## Fresh reviewer: whole head `41d6c656464e4b703789fd5f0c0b3895119ece76` against origin/main `6076ff2fb` (REVIEW.md §6)
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.** I have had no earlier round on this PR. I read the diff, the product
+code behind it and the writer's logs, and ran both tests myself. This is not a risky PR (§5): it changes tests only, with
+no product code, schema or CI change.
+* **(a) J-120: root cause fixed.** `SystemFrame` (web/src/modules/system/frame.tsx:116) shows "Checking who is signed in…"
+  until `me` answers. Only templates-page.tsx:26 renders `data-not-yours="/system/templates"`, and only when `may` is false.
+  The wait at j_120.ts:182 fails loudly. A stuck page shows "not settled: …". If Support had the key, the list would render
+  and the line would time out and FAIL. The menu read just before is sound too: the Console nav (frame.tsx:86) renders only
+  once `me` has answered.
+* **(b) PL-18: root cause fixed.** The check now sets its own office day and does not depend on the clock.
+  * The change goes through `writeSetting` (settings.ts:156), which is schema-checked and audited.
+  * The feed's `officeTimeZone` comes from `hostZone`, which reads the setting on each call. The check asserts
+    `ZONE === MID` (check:109), so a later cache would show up as a failure.
+  * Demo reset puts the zone back to Toronto (platform/identity/demo-reset.ts:42-47), so a rerun on the same database starts clean.
+* **No PL-18 line is weakened.**
+  * D1 still runs on Toronto before the change.
+  * D2's cancelled half is stronger: check:121 now also requires the row to fall on the office's today.
+  * D3 uses the recomputed `today`.
+  * D4 and D5 are unchanged.
+* **My own simulation (2026, every 15 min).** The chosen zone is at most 60 min from noon, and its date is never before
+  Toronto's. All 23 zones are listed by `Intl`.
+* **The evidence matches the logs.**
+  * J-120: j120-fix-1 and j120-fix-2 are 19/19. j120-mut is 18/19 with "not settled: Console › Templates Checking who is signed in…".
+  * PL-18 on main at a faked 04:50 UTC fails with `bookings:0`, the nightly's line.
+  * PL-18 with the fix: 0450b 20/20 (Bangkok), 2350 19/19 (Auckland), real clock 19/19 (Halifax).
+  * The 0450 timeout is stated in the body.
+  * r1c.log shows 1032 ms, 141/142. The PF-4 `xr_studio_pf4` "does not exist" error is in suites.log.
+* **My runs (live AI off, US$0, each copy started and stopped in the same command).**
+  * J-120 on :4795 with `JOURNEY_STRICT=1`: 19/19, exit 0.
+  * PL-18 on :4796 at 17:00 UTC: 19/19, exit 0. MID was America/Toronto, 12:05 local; needs 1, bookings 2, tasks 2.
+
+### Findings
+1. **Nit: record does not match its log (bug class: miscounted evidence).** At
+   `qa/reviews/claude-screens-r1120-clock.pr-body.md:38` the body says "37 units … every unit PASS except two". suites.log
+   has 39 result rows: 37 PASS and 2 FAIL. Fix: "39 units: 37 PASS, 2 FAIL".
+
+Earlier Nits 1 and 2 stay fixed. No other finding.
+
+* Screen review: no screen, words or menu changed. D1–D20 and BIC-01–BIC-20 (the 20-check case-screen scorecard): N/A
+  here; the PL-18 and PF-120 folders keep their scores. `graph.mjs --check`: I relied on the writer's exit 0. No route or
+  page changed.
+* Journey score (reviewer role): **9/10, pass.** See `journey-test-fresh-reviewer-2026-12-10.md`.
+* I could not check: the nightly itself (it runs after the merge), a real screen reader, or a person's unaided walk (D17/D20).
+
+**Verdict: Approve** (no open Important)
+
+Fresh reviewer: Approve 41d6c656464e4b703789fd5f0c0b3895119ece76
