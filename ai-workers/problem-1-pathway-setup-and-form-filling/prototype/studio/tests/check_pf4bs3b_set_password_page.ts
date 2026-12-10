@@ -68,7 +68,7 @@ const { CognitoIdentity } = await import("../api/src/platform/identity/cognito.t
 const FO = await import("../api/src/platform/identity/session/first-owner.ts");
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
-const clock = new (class extends PlatformClock { override now() { return Date.now(); } })();   // real time: the browser's TOTP and the server's agree
+const clock = new (class extends PlatformClock { skew = 0; override now() { return Date.now() + this.skew; } })();   // real time (the browser's TOTP and the server's agree), moved on only for the expired-link check
 const box = aesGcmSecretBox({ current: 1, keys: new Map([[1, new Secret("test ring", randomBytes(32).toString("base64"))]]) });
 const POOL = "ca-central-1_PF4bs3bPage", CLIENT = "pf4bs3bpage0123456789ab", KEYS = { accessKeyId: "AKIDPF4BS3BTESTONLY", secretAccessKey: "pf4bs3b-made-up-secret" };
 const cfg = { userPoolId: POOL, clientId: CLIENT, mfaRequired: true };
@@ -232,6 +232,28 @@ try {
       && fake.users.get(B)?.password === pwB);
   const a3 = await axe(p3); ok("PF-4bs3b: axe clean at 1440 on the used link with ask-your-Owner", a3.length === 0, a3.join(" | ") || undefined);
   await p3.screenshot({ path: join(SHOTS, "used-link-ask-owner-1440.png"), fullPage: true });
+
+  // (c) fail, review I1: a link past its 60 minutes is refused at the first post, before any form → the ask-your-Owner line too
+  const C = "late.person@example.com", linkC = await inviteBy(owner.id, C);
+  clock.skew = 61 * 60_000;
+  const p4 = await newPage(); await p4.goto(`${BASE}${linkC.path}`);
+  await p4.locator("[data-callback-refused]").waitFor({ timeout: 20_000 });
+  const askC = await p4.locator("[data-ask-owner]").count() ? await p4.locator("[data-ask-owner]").innerText() : "";
+  clock.skew = 0;
+  ok("PF-4bs3b (c) fail (review I1): a set-password link past its 60 minutes shows the used link and \"Ask your firm's Owner to send a new set-password link.\", never the form",
+    askC === "Ask your firm's Owner to send a new set-password link." && (await p4.locator("[data-set-password]").count()) === 0 && fake.users.get(C)?.status === "FORCE_CHANGE_PASSWORD", askC);
+
+  // fail, review I2: the password is set but the sign-in step after it is refused → "may already be set, sign in below", never
+  // "Password not set" and never "ask your Owner" (the Owner's new link could no longer help)
+  const D = "after.set@example.com", linkD = await inviteBy(owner.id, D);
+  const p5 = await newPage(); await p5.goto(`${BASE}${linkD.path}`); await p5.locator("[data-set-password]").waitFor({ timeout: 20_000 });
+  fake.failAt("AdminInitiateAuth", { status: 400, type: "NotAuthorizedException", message: "Incorrect username or password." });
+  await setPassword(p5, good());
+  await p5.locator("[data-callback-refused]").waitFor({ timeout: 15_000 });
+  const wordsD = await p5.locator("[data-callback-refused]").innerText();
+  ok("PF-4bs3b fail (review I2): a refusal after the password is set says it may already be set and to sign in below with it; no ask-your-Owner line, no \"Password not set\", the sign-in card is there",
+    fake.users.get(D)?.status === "CONFIRMED" && wordsD.includes("Your password may already be set: sign in below with your email and the password you chose.")
+      && (await p5.locator("[data-ask-owner]").count()) === 0 && (await p5.getByText("Password not set").count()) === 0 && (await p5.getByLabel("Password", { exact: true }).count()) === 1, wordsD);
 
   ok("PF-4bs3b: no page error on any page", errors.length === 0, errors);
   const printed = seen.map((s) => s.url).join("\n");

@@ -19,8 +19,10 @@ import { setStaffToken, staffToken, useStaffToken } from "./session";
 const USED = "This sign-in link has been used or has expired. Sign in again.";
 /** PF-4bs3b: a set-password link that no longer works (used, or older than 60 minutes). */
 const ASK_OWNER = "Ask your firm's Owner to send a new set-password link.";
-/** The password rule as the server words it (provider.ts PASSWORD_RULE_WORDS); the server decides, this only says it first. */
+/** The password rule as the server words it (provider.ts PASSWORD_RULE_WORDS; the web cannot import the API, so
+ *  check_pf4bs3b_set_password_page.ts fails when the two differ); the server decides, this only says it first. */
 const PASSWORD_RULE_WORDS = "Use 12 to 256 characters, with an upper-case letter, a lower-case letter and a digit, and no space at the start or end.";
+const MAYBE_SET = "Your password may already be set: sign in below with your email and the password you chose.";
 const UNREACHABLE = "Could not reach the server, so your password was not set. Check your connection and try again.";
 /** Codes this page has sent already (React's development double effect, a second mount): each is posted once. */
 const sent = new Set<string>();
@@ -60,7 +62,10 @@ export function CallbackPage() {
           const r = data as { token?: unknown; expiresIn?: unknown; step?: unknown; email?: unknown };
           if (res.ok && typeof r?.token === "string") { setStaffToken(r.token, typeof r.expiresIn === "number" ? r.expiresIn : undefined); setState({ step: "done" }); return; }
           if (res.ok && r?.step === "set-password" && typeof r.email === "string" && r.email) { codeRef.current = code; setState({ step: "set-password", email: r.email }); return; }
-          setState({ step: "refused", words: problemOf(data, res.status).detail ?? USED, tokenThen: staffToken() });
+          const p = problemOf(data, res.status);
+          // Review I1: a set-password link past its 60 minutes is refused here, before any form: the person has no password
+          // yet, so the sign-in card alone is no way forward; the Owner's new link is.
+          setState({ step: "refused", words: p.detail ?? USED, tokenThen: staffToken(), askOwner: res.status === 401 && p.code === "SIGN_IN_CODE_REFUSED" });
         } catch {
           sent.delete(code);   // never reached the server: the same link may be opened again here (breaker m3)
           if (code !== latest) return;
@@ -77,7 +82,7 @@ export function CallbackPage() {
   if (state.step === "set-password") return (
     <Frame area="outside" title="Set your password">
       <SetPassword email={state.email!} codeRef={codeRef}
-        onRefused={() => { codeRef.current = null; setState({ step: "refused", words: USED, tokenThen: staffToken(), askOwner: true }); }} />
+        onRefused={(words) => { codeRef.current = null; setState({ step: "refused", words: words ?? USED, tokenThen: staffToken(), askOwner: !words }); }} />
     </Frame>
   );
   const signedIn = state.step === "refused" && !!token;
@@ -96,7 +101,9 @@ export function CallbackPage() {
 }
 
 /** PF-4bs3b: the first password for the invited email, then the authenticator set-up (PasswordSignIn's code step). */
-function SetPassword({ email, codeRef, onRefused }: { email: string; codeRef: React.RefObject<string | null>; onRefused: () => void }) {
+/** `onRefused()`: the link is used or expired (ask the Owner); `onRefused(words)`: the password may be set but the sign-in after
+ *  it failed (review I2): the person signs in below with it, and the Owner is not asked for a link that can no longer help. */
+function SetPassword({ email, codeRef, onRefused }: { email: string; codeRef: React.RefObject<string | null>; onRefused: (words?: string) => void }) {
   const [password, setPassword] = React.useState("");
   const [confirm, setConfirm] = React.useState("");
   const [shown, setShown] = React.useState(false);
@@ -135,9 +142,12 @@ function SetPassword({ email, codeRef, onRefused }: { email: string; codeRef: Re
     }
     if (res.ok) { codeRef.current = null; setErrors({ form: "Your password is set, but the server answered in a way this page does not understand. Sign in with your email and new password." }); return; }
     const p = problemOf(data, res.status);
-    if (res.status === 401) { onRefused(); return; }   // SIGN_IN_CODE_REFUSED: used, expired or replayed
+    if (res.status === 401 && p.code === "SIGN_IN_CODE_REFUSED") { onRefused(); return; }   // used, expired or replayed
     if (res.status === 422) { setErrors({ password: p.detail ?? PASSWORD_RULE_WORDS }); requestAnimationFrame(() => passwordField.current?.focus()); return; }
-    setErrors({ form: p.detail ?? p.title ?? "Could not set your password. Try again." });   // busy (409), too many tries (429), not set up (503): the link still works
+    if (res.status === 409) { setErrors({ form: p.detail ?? "Someone is setting this password right now. Try again in a moment." }); return; }   // the lock: nothing set, the link still works
+    // Any other refusal may come from the sign-in step that runs after the password is set (a locked firm, too many tries, the
+    // provider): never "not set" and never "ask your Owner" (review I2).
+    onRefused(`${p.detail ? `${p.detail} ` : ""}${MAYBE_SET}`);
   };
 
   return (
