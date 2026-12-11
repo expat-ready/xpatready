@@ -50,7 +50,7 @@ const personAreaOf = (path: string) => { const p = itemOf(path); return /^\/(cas
 /** Pages for people outside the firm, or before anyone is signed in (breaker N1 on 30ab3cde2): never an in-app tab of a
  *  staff or Studio workspace; a link to one keeps the browser's way. */
 const STAFF = /^\/(platform|front-office|home|account|settings)(\/|$)/;
-const PUBLIC = /^\/(sign-in|sign-up|sign|link|inbox|pricing|book|invitation|front-office\/web-form|money\/pay)(\/|$)/;   // FO-6cs: /sign/<token>, the client's signing page; FO-7s2 part 2: /money/pay/<token>, the client's pay page
+const PUBLIC = /^\/(sign-in|sign-up|sign|link|inbox|pricing|book|invitation|front-office\/web-form|money\/pay|trust)(\/|$)/;   // FO-6cs: /sign/<token>, the client's signing page; FO-7s2 part 2: /money/pay/<token>, the client's pay page
 /** A client's link whose address holds its token (FO-6cs signing, FO-7s2 part 2 paying): never stored in a tab list, never takes over the shown tab. */
 const SIGN_LINK = /^\/(sign|money\/pay)(\/|$)/;
 const here = () => window.location.pathname + window.location.search + window.location.hash;
@@ -136,7 +136,8 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     // a reload after Sign out wrote it there).
     // FO-6cs (review I1): the client's signing page is never kept in any list: its address holds the link's token.
     const kept = (shownOwner.current === "local" ? tabs.filter((t) => !STAFF.test(itemOf(t.path))) : tabs).filter((t) => !SIGN_LINK.test(itemOf(t.path)) && !isFrontDoor(itemOf(t.path)));   // IR-12 (break m4): the front door is never a kept tab
-    if (shownOwner.current !== NOBODY) try { sessionStorage.setItem(storeOf(shownOwner.current), JSON.stringify({ tabs: kept.map(({ id, path, title }) => ({ id, path, title })), active })); } catch { /* not kept */ }
+    // PF-4bs3b (d): a public page's "#…" is a link's secret (/sign-in/callback#code=, /invitation#t=): kept without it.
+    if (shownOwner.current !== NOBODY) try { sessionStorage.setItem(storeOf(shownOwner.current), JSON.stringify({ tabs: kept.map(({ id, path, title }) => ({ id, path: PUBLIC.test(itemOf(path)) ? path.split("#")[0] : path, title })), active })); } catch { /* not kept */ }
   }, [tabs, active]);
   React.useEffect(() => { setMounted((m) => (m.has(active) ? m : new Set(m).add(active))); }, [active]);
   // A tab coming forward reads its stale answers again, as a page did when it mounted before PF-31 (the app's staleTime,

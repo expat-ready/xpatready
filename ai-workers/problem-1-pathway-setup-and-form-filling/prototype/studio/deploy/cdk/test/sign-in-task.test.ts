@@ -16,7 +16,7 @@ import { DEFAULT_DOMAIN, NO_DOMAIN } from "../lib/service.ts";
 
 const ARN = "arn:aws:acm:ca-central-1:123456789012:certificate/0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b";
 const withDomain: SynthStack[] = allStacks(buildApp().app);
-const noDomain: SynthStack[] = allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:certArn": ARN } }).app);
+const noDomain: SynthStack[] = allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:certArn": ARN } }).app);
 const homes = (all: SynthStack[]) => all.filter((s) => /^xr-(staging|production)$/.test(s.name));
 const stageOf = (name: string) => (name === "xr-production" ? "production" : "staging");
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -37,7 +37,7 @@ test("PF-4bs: the eight actions are exactly the concept's seven plus AdminGetUse
 for (const [mode, all] of [["with a domain", withDomain], ["no domain", noDomain]] as const) {
   for (const s of homes(all)) {
     const stage = stageOf(s.name), domain = stage === "production" ? DEFAULT_DOMAIN : mode === "no domain" ? NO_DOMAIN : `staging.${DEFAULT_DOMAIN}`; // production keeps its domain
-    test(`PF-4bs pass (${s.name}, ${mode}): the service's task role calls exactly the eight actions on the staff pool's ARN, nothing else calls Cognito; both staff clients admin password + refresh, 15 minutes, no existence errors`, () => {
+    test(`PF-4bs pass (${s.name}, ${mode}): the service's task role calls exactly the eight actions on the staff pool's ARN, nothing else calls Cognito; both staff clients admin password + refresh (+ USER_AUTH with a domain), 15 minutes, no existence errors`, () => {
       assert.deepEqual(signInTaskFindings(s.template, stage), []);
       assert.deepEqual(poolFindings(s.template, stage, domain), []);
       const sts = signInStatements(s.template);
@@ -46,7 +46,8 @@ for (const [mode, all] of [["with a domain", withDomain], ["no domain", noDomain
       assert.deepEqual(sts[0].Resource, { "Fn::GetAtt": [poolId(s.template, stage, "staff"), "Arn"] });
       for (const name of ["staff", "own-staff"]) {
         const c = clientOf(s.template, poolId(s.template, stage, name));
-        assert.deepEqual([...c.ExplicitAuthFlows].sort(), ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"], name);
+        // R1.5 PF-4bp-stg: USER_AUTH too where the pool takes passkeys (a domain); no domain: unchanged
+        assert.deepEqual([...c.ExplicitAuthFlows].sort(), domain === NO_DOMAIN ? ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"] : ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_AUTH"], name);
         assert.equal(c.AuthSessionValidity, 15, name);
         assert.equal(c.PreventUserExistenceErrors, "ENABLED", name);
       }
@@ -188,7 +189,11 @@ const SDK = "@aws-sdk/client-cognito-identity-provider";
 /** Read from AWS's API model text in the SDK (dist-types/commands/*.d.ts), 24 Nov 2026: no IAM policy is evaluated. */
 // PF-4bp part 2: StartWebAuthnRegistration and CompleteWebAuthnRegistration, as AssociateSoftwareToken: "Authorize this action
 // with a signed-in user's access token. It must include the scope aws.cognito.signin.user.admin" (their *Command.d.ts, 3.1161.0, read 7 Dec).
-const NO_IAM = ["AssociateSoftwareToken", "VerifySoftwareToken", "RespondToAuthChallenge", "InitiateAuth", "StartWebAuthnRegistration", "CompleteWebAuthnRegistration"];
+// PF-4bs-noiam (#5842's passkey and two-step settings): DeleteWebAuthnCredential, ListWebAuthnCredentials and SetUserMFAPreference, the same
+// words: "Authorize this action with a signed-in user's access token. It must include the scope aws.cognito.signin.user.admin" (their
+// *Command.d.ts, 3.1161.0, read 8 Dec: DeleteWebAuthnCredentialCommand.d.ts:29, ListWebAuthnCredentialsCommand.d.ts:29, SetUserMFAPreferenceCommand.d.ts:36).
+const NO_IAM = ["AssociateSoftwareToken", "VerifySoftwareToken", "RespondToAuthChallenge", "InitiateAuth", "StartWebAuthnRegistration", "CompleteWebAuthnRegistration",
+  "DeleteWebAuthnCredential", "ListWebAuthnCredentials", "SetUserMFAPreference"];
 /** Rows not on main yet, each named; an entry stays harmless once its row merges (its commands are then imported too). */
 const PENDING: Record<string, string[]> = {
   "PF-4bc, #3217 (provider.ts, CognitoIdentityAdmin)": ["AdminCreateUser", "AdminGetUser", "AdminGetUserAuthFactors", "AdminSetUserMFAPreference", "AdminUserGlobalSignOut"],

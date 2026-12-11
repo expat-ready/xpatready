@@ -232,7 +232,7 @@ await main("C6.9 part 2", "Eligibility runs (stand-in SI-1 adapter and routes)",
   r = await call("POST", `/runtime/assessments/${good?.id}/review`, { note: "Checked with the client (Sample)" }, "user-R");
   ok("C6.9 BR-16 pass (P-229 (2)): a licensed representative's review is stamped \"Reviewed\" with the licence; 200; an audit row", r.status === 200 && r.body?.stamp === "Reviewed" && r.body?.reviewedBy === "user-R" && !!r.body?.licence?.number && r.body?.outOfDate === true && sql(`select count(*) from audit_event where entity='assessment' and entity_key='${good?.id}' and action='reviewed'`) === "1", r.body);
   r = await call("POST", `/runtime/assessments/${good?.id}/review`, {}, OFFICER);
-  ok("C6.9 BR-16 fail: a second review is refused 409, naming who reviewed and when", r.status === 409 && /Already reviewed by Representative \(Sample\) on \d{4}-\d{2}-\d{2}/.test(r.body?.detail ?? ""), r.body?.detail);
+  ok("C6.9 BR-16 fail: a second review is refused 409, naming who reviewed and when", r.status === 409 && /Already reviewed by Elena Marchetti on \d{4}-\d{2}-\d{2}/.test(r.body?.detail ?? ""), r.body?.detail);
   r = await call("POST", `/runtime/assessments/${first?.id}/review`, {}, OFFICER);
   ok("C6.9 BR-16 pass (P-229 (2)): the case officer (no licence) may review too, stamped \"Seen\"", r.status === 200 && r.body?.stamp === "Seen" && r.body?.licence === null && r.body?.reviewNote === null, r.body);
   // Break m1 on 2572b9b0: an override sent from a page opened before a newer check goes nowhere silently: 409.

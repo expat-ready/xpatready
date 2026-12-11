@@ -288,6 +288,16 @@
       "count": 4
     }
   },
+  "api/src/client-money/card/fake-pay-page.ts": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "api/src/client-money/card/rail.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
   "api/src/client-money/invoices/drafts.ts": {
     "no-control-regex": {
       "count": 1
@@ -328,6 +338,11 @@
       "count": 1
     }
   },
+  "api/src/client-money/trust/on-signed.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
   "api/src/client-money/trust/service.ts": {
     "no-control-regex": {
       "count": 1
@@ -356,6 +371,11 @@
   },
   "api/src/documents/keep-period.ts": {
     "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "api/src/documents/staff-door.ts": {
+    "no-useless-assignment": {
       "count": 1
     }
   },
@@ -513,6 +533,11 @@
       "count": 1
     }
   },
+  "api/src/front-office/sales/saved-view-lists.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
   "api/src/front-office/signing/any-document/completion.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -530,7 +555,7 @@
   },
   "api/src/front-office/signing/service.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
+      "count": 2
     }
   },
   "api/src/health.ts": {
@@ -548,6 +573,11 @@
       "count": 1
     }
   },
+  "api/src/library-score-grids.ts": {
+    "no-misleading-character-class": {
+      "count": 3
+    }
+  },
   "api/src/main.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 39
@@ -563,6 +593,16 @@
       "count": 2
     }
   },
+  "api/src/platform/audit/chain/anchor.ts": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "api/src/platform/automation/engine.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
   "api/src/platform/automation/registry.ts": {
     "no-control-regex": {
       "count": 1
@@ -571,6 +611,11 @@
   "api/src/platform/branding/branding.ts": {
     "no-control-regex": {
       "count": 1
+    }
+  },
+  "api/src/platform/client-identity/firm-allows.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
     }
   },
   "api/src/platform/complaints/complaints.ts": {
@@ -602,8 +647,18 @@
       "count": 1
     }
   },
+  "api/src/platform/identity/session/first-owner.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
   "api/src/platform/identity/session/service.ts": {
     "no-useless-assignment": {
+      "count": 2
+    }
+  },
+  "api/src/platform/integrations/redact.ts": {
+    "no-control-regex": {
       "count": 1
     }
   },
@@ -696,7 +751,7 @@
   },
   "api/src/platform/system-identity/routes.ts": {
     "no-useless-escape": {
-      "count": 6
+      "count": 9
     }
   },
   "api/src/pqr-drafts.ts": {
@@ -789,6 +844,11 @@
       "count": 1
     }
   },
+  "contracts/library-corporate-rules.ts": {
+    "no-misleading-character-class": {
+      "count": 3
+    }
+  },
   "contracts/milestones.ts": {
     "no-control-regex": {
       "count": 1
@@ -815,7 +875,17 @@
       "count": 1
     }
   },
+  "deploy/cdk/bin/secrets-live-check.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "deploy/cdk/lib/checks.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "deploy/cdk/lib/secrets-proof.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -830,9 +900,17 @@
       "count": 6
     }
   },
+  "deploy/cdk/test/secrets-proof.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
   "deploy/cdk/test/service.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 12
+      "count": 18
+    },
+    "no-useless-escape": {
+      "count": 4
     }
   },
   "deploy/cdk/test/sign-in-task.test.ts": {
@@ -1002,6 +1080,11 @@
       "count": 1
     }
   },
+  "ports/mail-match.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
   "ports/matching.ts": {
     "no-control-regex": {
       "count": 2
@@ -1068,9 +1151,30 @@
       "count": 2
     }
   },
+  "tests/check_as1c_express_entry_cited.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/check_as1g_score_grids.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 15
+    },
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    },
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
   "tests/check_as1m_eligibility_move.ts": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
+    }
+  },
+  "tests/check_as1x_grid_language.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
     }
   },
   "tests/check_as2a_cited_gates.ts": {
@@ -1108,6 +1212,17 @@
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 3
+    }
+  },
+  "tests/check_aud3b_support_session.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    },
+    "no-control-regex": {
+      "count": 1
     }
   },
   "tests/check_aud3c_platform_line.ts": {
@@ -1852,6 +1967,11 @@
       "count": 1
     }
   },
+  "tests/check_cs98r_lmia_rules.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 9
+    }
+  },
   "tests/check_csc1_close.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -1965,6 +2085,14 @@
       "count": 1
     }
   },
+  "tests/check_csnt1t_person_timeline.ts": {
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 2
+    },
+    "no-useless-escape": {
+      "count": 4
+    }
+  },
   "tests/check_csr1_reports.ts": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
@@ -2001,9 +2129,14 @@
       "count": 1
     }
   },
+  "tests/check_csw2_review.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
   "tests/check_csw3_firm_scope.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 4
     },
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
@@ -2115,6 +2248,14 @@
   "tests/check_fo13i_identity.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
+    },
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    }
+  },
+  "tests/check_fo14_activity.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
     },
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
@@ -2387,7 +2528,20 @@
       "count": 11
     }
   },
+  "tests/check_fo7c2b_fake_pay_page.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
   "tests/check_fo7c_card_payments.ts": {
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/check_fo7c_pay_link.ts": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
     }
@@ -3194,6 +3348,11 @@
       "count": 6
     }
   },
+  "tests/check_ir9_plain_words.ts": {
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    }
+  },
   "tests/check_irm_editions.ts": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
@@ -3301,6 +3460,12 @@
     },
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-irregular-whitespace": {
+      "count": 1
     }
   },
   "tests/check_pf10t_targets.ts": {
@@ -3309,6 +3474,39 @@
     },
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
+    }
+  },
+  "tests/check_pf118_demo_marker.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/check_pf119_integrations.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    },
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "tests/check_pf11_firm_export.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    },
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
     }
   },
   "tests/check_pf11c_close.ts": {
@@ -3401,6 +3599,11 @@
     "@typescript-eslint/no-explicit-any": {
       "count": 3
     },
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    }
+  },
+  "tests/check_pf16_stripe_setup.ts": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
     }
@@ -3659,6 +3862,30 @@
       "count": 1
     }
   },
+  "tests/check_pf22a_custom_fields.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    }
+  },
+  "tests/check_pf22a_custom_schema.ts": {
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    }
+  },
+  "tests/check_pf22v_saved_views.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
   "tests/check_pf23_observability.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -3706,8 +3933,30 @@
       "count": 1
     }
   },
+  "tests/check_pf26_person_export.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 32
+    },
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    },
+    "prefer-const": {
+      "count": 2
+    },
+    "preserve-caught-error": {
+      "count": 1
+    }
+  },
   "tests/check_pf26_person_export_port.ts": {
     "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    }
+  },
+  "tests/check_pf26s_export_browser.ts": {
+    "prefer-const": {
       "count": 1
     }
   },
@@ -3766,6 +4015,14 @@
       "count": 2
     }
   },
+  "tests/check_pf4bs_sign_in.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    }
+  },
   "tests/check_pf4c1b_batch.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 8
@@ -3792,6 +4049,14 @@
   },
   "tests/check_pf4dn_invite_name.ts": {
     "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "tests/check_pf4p_client_identity.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    },
+    "@typescript-eslint/no-unused-expressions": {
       "count": 1
     }
   },
@@ -3894,7 +4159,7 @@
   },
   "tests/check_pf8r_restore.ts": {
     "no-regex-spaces": {
-      "count": 6
+      "count": 5
     }
   },
   "tests/check_pff1_s3_files.ts": {
@@ -3911,6 +4176,17 @@
     }
   },
   "tests/check_pff1c_catchup_walls.ts": {
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/check_pff2_resume_browser.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 42
+    },
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
     },
@@ -3972,6 +4248,11 @@
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/check_pfr3_reports_browser.ts": {
+    "no-irregular-whitespace": {
       "count": 1
     }
   },
@@ -4271,8 +4552,21 @@
       "count": 1
     }
   },
+  "tests/check_r143p0_google_client.ts": {
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    }
+  },
   "tests/check_r146_whole_form_output.ts": {
     "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    }
+  },
+  "tests/check_r160_deposit_prepare.ts": {
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -4539,6 +4833,14 @@
       "count": 2
     }
   },
+  "tests/check_tk1_tasks.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unused-expressions": {
+      "count": 1
+    }
+  },
   "tests/check_tk4_task_hosts.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -4740,7 +5042,7 @@
       "count": 1
     },
     "no-regex-spaces": {
-      "count": 5
+      "count": 9
     }
   },
   "tests/check_who_can_be_qa.ts": {
@@ -4934,6 +5236,11 @@
       "count": 1
     },
     "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "tests/journeys/j_79.ts": {
+    "no-irregular-whitespace": {
       "count": 1
     }
   },
@@ -5477,6 +5784,21 @@
       "count": 1
     }
   },
+  "tests/qa/qa_r117_api_probe.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "tests/qa/r1106_answers_walk.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "tests/qa/walk_r1107_five_streams_screens.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
   "tests/runtime/check_c3_paper_validate.ts": {
     "no-useless-assignment": {
       "count": 1
@@ -5572,12 +5894,17 @@
       "count": 1
     }
   },
+  "tools/safety/route-walk.ts": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
   "tools/walk-plan.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
     "no-useless-assignment": {
-      "count": 2
+      "count": 7
     }
   },
   "tools/works-set.mjs": {
@@ -5595,6 +5922,9 @@
       "count": 4
     },
     "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/immutability": {
       "count": 1
     }
   },
@@ -5733,6 +6063,11 @@
       "count": 1
     }
   },
+  "web/src/modules/client-money/pay/pay-page.tsx": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
   "web/src/modules/client-money/payments/list.tsx": {
     "react-hooks/refs": {
       "count": 1
@@ -5743,8 +6078,26 @@
       "count": 1
     }
   },
+  "web/src/modules/client-money/settings/card-payments/section.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "web/src/modules/client-money/trust/party.tsx": {
     "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "web/src/modules/client-money/trust/pay-from-trust.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "web/src/modules/front-office/automation/message-many-dialog.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -5856,6 +6209,24 @@
       "count": 1
     }
   },
+  "web/src/modules/front-office/person-export/api.ts": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "web/src/modules/front-office/person-export/export-dialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "web/src/modules/front-office/person-export/export-menu.tsx": {
+    "react-hooks/refs": {
+      "count": 3
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "web/src/modules/front-office/retainers/end-panels.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 3
@@ -5945,6 +6316,9 @@
     }
   },
   "web/src/modules/platform/frame.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
     "react-hooks/refs": {
       "count": 2
     },
@@ -6000,6 +6374,16 @@
     },
     "react-hooks/refs": {
       "count": 5
+    }
+  },
+  "web/src/modules/platform/saas/export/export-page.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "web/src/modules/platform/saas/plan-change-panel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "web/src/modules/platform/settings/firm-profile-page.tsx": {
@@ -6353,6 +6737,17 @@
       "count": 2
     }
   },
+  "web/src/runtime/checklist.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react-hooks/immutability": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "web/src/runtime/document-preview.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -6387,6 +6782,11 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 2
+    }
+  },
+  "web/src/runtime/other-documents.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "web/src/runtime/questionnaire.tsx": {

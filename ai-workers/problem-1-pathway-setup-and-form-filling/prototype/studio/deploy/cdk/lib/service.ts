@@ -29,6 +29,23 @@ export const SERVICE_TASK_CHOICES = [0, 1, MIN_TASKS] as const;
  *  (`None`, `none.`) is refused rather than built as a zone that can never validate (break 3). */
 export const DOMAIN_PATTERN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
+/** SES-SENDER (R1.1, Lead 46): PF-24's PLATFORM_SES_SENDER shape (api/src/platform/config/settings.ts SES_SENDER_PATTERN):
+ *  one bare email address. */
+export const SES_SENDER_PATTERN = /^(?=.{6,254}$)[A-Za-z0-9._%+-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+/** The address SES sends from (PLATFORM_SES_SENDER), `-c xr:sesSender=<address>`. A domain stack verifies its own domain
+ *  (the EmailIdentity below), so it defaults to `no-reply@<domain>` (the app's platform From, PF-19p) and takes only an
+ *  address there. No domain (F3, edge): this stack verifies nothing, so the deploy names the address SES already verified in
+ *  ca-central-1 (PF-4bv; the founder's own, so it is never written in the repository); without it synth stops, as the app
+ *  would at start. */
+export function sesSenderOf(raw: unknown, noDomain: boolean, domain: string): string {
+  if (raw === undefined) {
+    if (noDomain) throw new Error("xr:domain=none needs -c xr:sesSender=<the email address verified in Amazon SES in ca-central-1> (PF-4bv; deploy/RUNBOOK-secrets.md): without it the app refuses to start and no email leaves");
+    return `no-reply@${domain}`;
+  }
+  if (typeof raw !== "string" || !SES_SENDER_PATTERN.test(raw)) throw new Error("xr:sesSender must be one bare email address such as no-reply@example.com (no display name, no spaces)");
+  if (!noDomain && !raw.toLowerCase().endsWith(`@${domain}`)) throw new Error(`xr:sesSender must be an address @${domain}: the one SES identity this stack verifies (omit it for no-reply@${domain})`);
+  return raw;
+}
 
 /** The values PF-24's loader requires in production that are unknown at synth: each one a Secrets Manager secret named
  *  `xr/<stage>/<NAME>`, supplied at deploy (deploy/RUNBOOK-secrets.md). The Cognito ids and the SES region are known
@@ -40,6 +57,8 @@ export const SERVICE_SECRETS = [
   "APP_DATABASE_URL", "PLATFORM_STRIPE_SECRET_KEY", "PLATFORM_STRIPE_WEBHOOK_SECRET", "PLATFORM_BOLDSIGN_API_KEY",
   "PLATFORM_ZOOM_CLIENT_ID", "PLATFORM_ZOOM_CLIENT_SECRET", "PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN", "PLATFORM_SECRET_BOX_KEYS", "PLATFORM_SECRET_BOX_KEY_VERSION",
 ] as const;
+/** SES-SENDER: what the task may do with the SES identity it sends from (as grantSendEmail on a domain identity). */
+export const SES_SEND_ACTIONS = ["ses:SendEmail", "ses:SendRawEmail"] as const;
 export const POOLS = ["staff", "own-staff", "clients"] as const;
 /** R1.43 part 0 (P-821, 25 Nov): settings one stage has and the other not yet. Staging has the Google OAuth test app
  *  (project expatready-staging, Testing mode): its client secret was made by hand in Secrets Manager before this stack
@@ -111,6 +130,8 @@ export interface AppServiceProps {
   edge?: string;
   /** Edge mode: the CloudFront origin-facing managed prefix list's id (xr:cfPrefixList), required there, refused otherwise. */
   cfPrefixList?: string;
+  /** SES-SENDER: the SES-verified From address (xr:sesSender): required with no domain, else default no-reply@<domain>. */
+  sesSender?: string;
   /** The service's task count (xr:serviceTasks): 0, 1 (staging only) or 2, default 2. */
   serviceTasks?: string | number;
   /** PF-23c's app log group (`/xr/<stage>/app`): both containers send stdout and stderr here (PF-8b F1). Required, so a
@@ -150,6 +171,7 @@ export class AppService extends Construct {
     if (tasks < MIN_TASKS && stage === "production") throw new Error(`xr:serviceTasks=${tasks} is for staging only: production always runs ${MIN_TASKS} tasks`);
     const base = props.domain ?? DEFAULT_DOMAIN;
     const domain = stage === "production" ? base : `staging.${base}`;
+    const sender = sesSenderOf(props.sesSender, noDomain, domain); // SES-SENDER (R1.1)
     // Lead 13 ruling (3): staging runs as `test`, which PF-24's loader holds to test-mode Stripe keys (a live key refused)
     const platformEnv = stage === "production" ? "production" : "test";
 
@@ -205,8 +227,8 @@ export class AppService extends Construct {
     // half only: AWS also needs each person's passkey MFA switch on (`WebAuthnMfaSettings.Enabled`, SetUserMFAPreference),
     // and "the user must also have at least one other MFA method ... activated to prevent account lockout", so staff
     // still enrol the authenticator app first. Needs the Essentials tier (the API's default, made explicit) and, once the
-    // passkey row builds the app side, the client's ALLOW_USER_AUTH (PF-4bs: off until then, so the client allows only
-    // our API's admin password flow and refresh; see addClient below). The relying party is the stack's
+    // passkey row builds the app side, the client's ALLOW_USER_AUTH (R1.5 PF-4bp-stg: on where the pool takes passkeys,
+    // beside our API's admin password flow and refresh; see addClient below). The relying party is the stack's
     // domain, so a passkey works at every `<firm>.<domain>`. No-domain staging has no domain to name: passkeys stay off
     // there (password plus app only).
     const passkeys = (staff: boolean) => staff && !noDomain;
@@ -228,15 +250,26 @@ export class AppService extends Construct {
       if (passkeys(staff)) (p.node.defaultChild as cognito.CfnUserPool).webAuthnFactorConfiguration = "MULTI_FACTOR_WITH_USER_VERIFICATION"; // no L2 property in aws-cdk-lib 2.275.0
       // PF-4bs (Lead 23, 24 Nov): a staff member signs in only on our page, through our API's admin password flow (AWS:
       // "Server-side username-password authentication"), so the one-session rule, the limits and the audit at our door
-      // cannot be gone around with the public client id; SRP and USER_AUTH stay off until passkeys are built (the pool's
-      // passkey settings stay for that row). The clients' pool is PF-4p's: unchanged. No hosted UI: no OAuth flows.
+      // cannot be gone around with the public client id. R1.5 PF-4bp-stg (below) changes that where passkeys are: the
+      // separate SRP and plain password flows stay off, but USER_AUTH itself offers a password (and SRP) first factor, so
+      // there the public id can sign in at Cognito around our door. The clients' pool is PF-4p's: unchanged. No hosted UI.
       p.addClient("App", { generateSecret: false, preventUserExistenceErrors: true, disableOAuth: true,
-        ...(staff ? { authFlows: { adminUserPassword: true }, authSessionValidity: Duration.minutes(CHALLENGE_MINUTES) } : { authFlows: { userSrp: true } }),
+        // R1.5 PF-4bp-stg (staging 10 Dec, StartWebAuthnRegistration → WebAuthnNotEnabledException on this client's access
+        // token, correlationId 5574b746): Cognito's passkey calls are refused on a token from a client without choice-based
+        // sign-in (Lead 97's reading; AWS's pages not read, the staging walk is the proof), so where the pool takes passkeys
+        // (a domain, staging and production) this client also allows USER_AUTH. What still holds: a password needs the app
+        // code too (MFA required) and a passkey counts only with user verification; the 15-minute challenge; on the token's
+        // first call our API's active-person, firm-lock and one-session checks and the sign-in audit line
+        // (identity/service.ts authenticate). What a sign-in made at Cognito directly skips: our door's limits, its refusal
+        // audit lines and its same-answer refusals (Cognito's own lockout applies). Reverses PF-4bs's "goes around nothing"
+        // and P-934's secret-only passkey door: the tech lead's acceptance is asked on the PR. No domain: unchanged.
+        ...(staff ? { authFlows: { adminUserPassword: true, ...(passkeys(staff) ? { user: true } : {}) }, authSessionValidity: Duration.minutes(CHALLENGE_MINUTES) } : { authFlows: { userSrp: true } }),
         ...(name === "staff" ? { refreshTokenValidity: Duration.days(STAFF_REFRESH_DAYS) } : {}) });   // PF-4br part 2: the firm staff pool only
       // PF-4bp part 2 (concept screens/PF-4bp r2.1 §5, question 1; P-934, Lead 39 on #5293): passkey sign-in is Cognito's
-      // choice-based flow (USER_AUTH, PREFERRED_CHALLENGE WEB_AUTHN). On the public App client it would let anyone sign in at
-      // Cognito around our door (limits, one session, audit), so it lives on a second client, `Passkey`, with a client
-      // secret: only our server, holding the secret, can compute SECRET_HASH ("Add a SECRET_HASH parameter if your app client
+      // choice-based flow (USER_AUTH, PREFERRED_CHALLENGE WEB_AUTHN). Our server's passkey door uses a second client,
+      // `Passkey`, with a client secret (since R1.5 PF-4bp-stg the App client also allows USER_AUTH, so the secret no longer
+      // keeps a direct Cognito sign-in out; it still binds this door's tokens to our server): only our server, holding the
+      // secret, can compute SECRET_HASH ("Add a SECRET_HASH parameter if your app client
       // has a client secret", SDK 3.1161.0 AdminInitiateAuthRequest.AuthParameters). Flows exactly USER_AUTH and refresh, no
       // existence errors, the same 15-minute challenge, no OAuth. Only where the pool takes passkeys (a domain). Its secret
       // is xr/<stage>/PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET, supplied at deploy (deploy/RUNBOOK-secrets.md); until then the
@@ -266,10 +299,15 @@ export class AppService extends Construct {
         PLATFORM_COGNITO_CLIENT_ID: staffClient.userPoolClientId,
         ...(passkeyClient ? { PLATFORM_COGNITO_PASSKEY_CLIENT_ID: passkeyClient.userPoolClientId } : {}), // PF-4bp part 2: public, a plain setting
         PLATFORM_SES_REGION: region,
+        PLATFORM_SES_SENDER: sender, // SES-SENDER (R1.1): not a secret; the loader refuses test or production without it
         ...(GOOGLE_CLIENT_ID[stage] ? { PLATFORM_GOOGLE_CLIENT_ID: GOOGLE_CLIENT_ID[stage]! } : {}), // R1.43 part 0: public, a plain setting
         // PF-F1c: the cloud FilesPort (api/src/platform/files/choose.ts): the documents bucket, the data key, this region
         PLATFORM_FILES: "s3", PLATFORM_FILES_BUCKET: props.files.bucketName, PLATFORM_FILES_KMS_KEY_ID: key.keyArn, PLATFORM_FILES_REGION: region,
         ...(noDomain ? {} : { PLATFORM_ADDRESS_SUFFIX: domain }), // PF-8b F2b: firm addresses under this stack's zone (F3: no-domain mode sets the load balancer's name below)
+        // PF-8pu: the https origin staff emails link to (api/src/platform/identity/session/links.ts refuses every invitation and
+        // set-password link without it outside a local copy); app.<domain> answers through the wildcard record below. Edge and
+        // no-domain modes set the distribution's or the load balancer's name below. Always https.
+        ...(noDomain ? {} : { STUDIO_PUBLIC_URL: `https://app.${domain}` }),
       },
       secrets: Object.fromEntries(Object.entries(appSecrets).map(([n, s]) => [n, ecs.Secret.fromSecretsManager(s)])),
       readonlyRootFilesystem: false, // the image writes var/ (PF-7)
@@ -320,6 +358,10 @@ export class AppService extends Construct {
       });
       new route53.TxtRecord(this, "Dmarc", { zone: zone, recordName: `_dmarc.${domain}`, values: ["v=DMARC1; p=none; adkim=s; aspf=r"] }); // Sample: monitor first; SPF relaxed (MAIL FROM is mail.<domain>), DKIM strict
       identity.grantSendEmail(this.task.taskRole);
+    } else {
+      // SES-SENDER (R1.1): no domain identity here; the task may send only as the one address the deploy named, which SES
+      // verified by hand (PF-4bv). No other identity, no other SES action.
+      this.task.taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: [...SES_SEND_ACTIONS], resources: [Stack.of(this).formatArn({ service: "ses", resource: "identity", resourceName: sender })] }));
     }
 
     // --- network: load balancer in the public subnets, tasks in the app subnets, the database reachable from both tasks
@@ -380,6 +422,7 @@ export class AppService extends Construct {
       const { distribution } = new Edge(this, "Edge", { stage, loadBalancer });
       // the app's host is the distribution's AWS name (lower case, as the loader requires); firm addresses wait for the domain (R1.24)
       this.task.defaultContainer!.addEnvironment("PLATFORM_ADDRESS_SUFFIX", distribution.distributionDomainName);
+      this.task.defaultContainer!.addEnvironment("STUDIO_PUBLIC_URL", `https://${distribution.distributionDomainName}`); // PF-8pu
       this.task.defaultContainer!.addEnvironment("PLATFORM_EDGE", EDGE);
       new CfnOutput(this, "EdgeAddress", { value: distribution.distributionDomainName, description: "Edge mode: the app at https://<this> (CloudFront's certificate)" });
       return;
@@ -391,6 +434,7 @@ export class AppService extends Construct {
     if (!zone) {
       // F3: the app's host is the load balancer's AWS name (one setting, as F2b); firm addresses wait for the real domain (R1.24)
       this.task.defaultContainer!.addEnvironment("PLATFORM_ADDRESS_SUFFIX", loadBalancer.loadBalancerDnsName);
+      this.task.defaultContainer!.addEnvironment("STUDIO_PUBLIC_URL", `https://${loadBalancer.loadBalancerDnsName}`); // PF-8pu
       new CfnOutput(this, "LoadBalancerHost", { value: loadBalancer.loadBalancerDnsName, description: "No-domain mode: the app at https://<this> (self-signed certificate)" });
       return;
     }

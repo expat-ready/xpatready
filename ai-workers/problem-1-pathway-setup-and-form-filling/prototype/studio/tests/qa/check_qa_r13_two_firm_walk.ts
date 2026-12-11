@@ -13,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
+import { autoConfirm } from "../lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 
 const [NAME, PORT, SHOTS = ""] = process.argv.slice(2);
 if (!NAME || !PORT) { console.error("usage: check_qa_r13_two_firm_walk.ts <name> <port> [shots dir]"); process.exit(2); }
@@ -38,7 +39,7 @@ const B = { key: "sample-solo", actor: "user-S", email: "representative@sample-s
 const browser: Browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const signIn = async (f: typeof A): Promise<Page> => {
   const ctx = await browser.newContext({ viewport: { width: Number(process.env.WIDTH ?? 1440), height: 900 } });
-  const p = await ctx.newPage(); p.on("dialog", (d) => void d.accept());
+  const p = await ctx.newPage(); p.on("dialog", (d) => void d.accept()); await autoConfirm(p, true);   // IR-15: the app's own confirm
   await p.goto(`${BASE}/account`);
   await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 });
   await p.getByLabel("Firm key").fill(f.key); await p.getByLabel("Work email").fill(f.email); await p.getByRole("button", { name: "Sign in", exact: true }).click();

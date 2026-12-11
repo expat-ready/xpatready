@@ -38,11 +38,13 @@ import { HandOff, handedFrom } from "./hand-off"; // BK-4c
 import { clientCardState } from "./client-card"; // QA-427
 import { CaseOverview } from "./case-overview"; // IR-6
 import { CaseIndex, useJumpOnLoad } from "./case-index"; // IR-6
+import { LazySection, useOpenSections } from "./case-lazy"; // PL-1
 import { caseTitle, nearestDue, nextStepOf, urgentStep, peopleLine } from "./case-overview-rules"; // IR-6
 import { useStages } from "./stages"; // IR-6: the program name and the dates of the Overview
 import { useCaseDecisions } from "./case-decision"; // IR-6: a closed case's next step
 import type { MilestoneDeadline } from "../../../contracts/milestones";
 import { CaseAreaNav } from "./clients"; // CS-K1s
+import { useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
 import type { CaseListRow, OpenableRelease } from "../../../contracts/runtime";
 import { NotFoundBody } from "@/components/not-found-page";   // IR-12 BR-6
 
@@ -320,6 +322,7 @@ const personLine = (p: { label: string; role: string }) => { const r = ROLE[p.ro
  *  each case. A client is the simulated login that answers a case (no client record yet: M4). One read per page view
  *  (`?client=`, challenge B1); links here never change the simulated person; the one next step opens a case for them. */
 function ClientCasesPage() {
+  const recording = useRecording();   // IR-1
   const { clientKey = "" } = useParams();
   const actor = useActorId();
   const who = PEOPLE.find((p) => p.id === clientKey && isClient(p.id));
@@ -356,7 +359,7 @@ function ClientCasesPage() {
     <div className="mx-auto max-w-5xl space-y-4" data-client-page={clientKey}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0"><h1 className="text-2xl font-semibold">{who.name}</h1>
-          <p className="text-sm text-text-muted" data-client-line>Simulated client login: the prototype has no client records yet{cases.data && !badBody ? ` · ${rows.length} case${rows.length === 1 ? "" : "s"} shown at ${firmName}` : ""}</p></div>
+          <p className="text-sm text-text-muted" data-client-line>{recording ? "Client login" : "Simulated client login: the prototype has no client records yet"}{cases.data && !badBody ? ` · ${rows.length} case${rows.length === 1 ? "" : "s"} shown at ${firmName}` : ""}</p></div>
         <Button onClick={() => setOpen(true)} data-client-open-case><Plus aria-hidden />Open a case for {who.name}</Button>
       </div>
       {cases.isLoading ? <Skeleton className="h-40 w-full" /> : cases.isError || badBody ? <Notice tone="danger" title="This client's cases could not be loaded" action={<Button size="sm" variant="secondary" busy={cases.isFetching} onClick={() => void cases.refetch()}>Try again</Button>}>{badBody ? "The answer was not a list of cases. Reload to try again." : (cases.error as Error).message}</Notice>
@@ -415,6 +418,8 @@ function CasePage() {
   useJumpOnLoad(loaded, hash);
   // IR-6: the Overview's reads (each already read by a panel lower down: one request each).
   const stages = useStages(id!), decisions = useCaseDecisions(id!);
+  // PL-1 (G1): the Overview's reads first; the sections below load once these answered, or when opened (case-lazy.tsx).
+  const open = useOpenSections(!!view.data && !clientView.isLoading && !prep.isLoading && !rounds.isLoading && !stages.isLoading, hash);
   // Review m4: a client who pressed Back after a hand-off returns to their questionnaire with its hand back.
   if (!isOfficer(actor)) { const from = handedFrom(id!); return <Notice title="This page is for the case officer">As a client, open <Link className="text-text-link underline" to={`/cases/${id}/questionnaire${from ? `?from=${encodeURIComponent(from)}` : ""}`}>your Client questionnaire</Link>.</Notice>; }
   if (view.isLoading) return <div className="space-y-3"><Skeleton className="h-8 w-1/3" /><Skeleton className="h-24 w-full" /></div>;
@@ -483,37 +488,37 @@ function CasePage() {
         due={due} dueLoading={stages.isLoading} dueFailed={stages.isError} onDueRetry={() => void stages.refetch()}
         questionnaire={<span data-overview-questionnaire={cardState}>{QUESTIONNAIRE_WORDS[cardState] ?? ""}</span>} />
       <CaseIndex />
-      <ReleaseNotice caseId={c.id} />
+      {open ? <ReleaseNotice caseId={c.id} /> : null}
       {/* C6.13 (B135): people with their filings, Make principal, Remove filing and Add filing back. C6.19: a returning
           client's confirmed facts from an earlier case, re-confirmed before use. */}
       <div className="space-y-5" data-case-section="people">
-        <PeopleAndFilings caseId={c.id} people={c.people} canAdd={c.can_add ?? []} onAdd={setAdding} roleOf={roleOf} nameOf={nameOf} />
-        <EarlierFactsCard caseId={c.id} />
+        <LazySection open={open} label="People and filings"><PeopleAndFilings caseId={c.id} people={c.people} canAdd={c.can_add ?? []} onAdd={setAdding} roleOf={roleOf} nameOf={nameOf} />
+        <EarlierFactsCard caseId={c.id} /></LazySection>
       </div>
       <div id="documents" tabIndex={-1} className="space-y-5 outline-none" data-case-section="documents">
-        <DocumentsPanel caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} nameOf={nameOf} />
+        <LazySection open={open} label="Documents"><DocumentsPanel caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} nameOf={nameOf} />
         <ItemChannels caseId={c.id} />
-        <EligibilityCard caseId={c.id} people={c.people} />
+        <EligibilityCard caseId={c.id} people={c.people} /></LazySection>
       </div>
-      <div id="forms" tabIndex={-1} className="space-y-5 outline-none" data-case-section="forms"><FormsPanel caseId={c.id} /></div>
-      <div id="review" tabIndex={-1} className="space-y-5 outline-none" data-case-section="review"><FindingsPanel caseId={c.id} people={c.people} openLink={`/cases/${c.id}/review`} /></div>
+      <div id="forms" tabIndex={-1} className="space-y-5 outline-none" data-case-section="forms"><LazySection open={open} label="Forms"><FormsPanel caseId={c.id} /></LazySection></div>
+      <div id="review" tabIndex={-1} className="space-y-5 outline-none" data-case-section="review"><LazySection open={open} label="Review"><FindingsPanel caseId={c.id} people={c.people} openLink={`/cases/${c.id}/review`} /></LazySection></div>
       <div id="submission" tabIndex={-1} className="space-y-5 outline-none" data-case-section="submission">
-        <SubmissionPanel caseId={c.id} />
+        <LazySection open={open} label="Submission"><SubmissionPanel caseId={c.id} />
         <TasksPanel record={{ type: "case", id: c.id }} />{/* PF-29f part p5 (BR-9) */}
-        <CaseDecisionPanel caseId={c.id} />
+        <CaseDecisionPanel caseId={c.id} /></LazySection>
       </div>
       {/* C6.17 stages; CS-DL3 part 2 (R1.74, QA-591): IRCC's steps with the due date on its letter, under the stage deadline. */}
       <div id="steps" tabIndex={-1} className="space-y-5 outline-none" data-case-section="steps">
-        <StageStrip caseId={c.id} />
-        <GovernmentSteps caseId={c.id} />
+        <LazySection open={open} label="Steps"><StageStrip caseId={c.id} />
+        <GovernmentSteps caseId={c.id} /></LazySection>
       </div>
       {/* CS-NT1 part 4 (R1.76): notes and the case timeline; IR-6 (BR-7): behind the index's Notes, summarised in Overview. */}
-      <div data-case-section="notes"><CaseNotesPanel caseId={c.id} /></div>
+      <div data-case-section="notes"><LazySection open={open} label="Notes" height="h-24"><CaseNotesPanel caseId={c.id} /></LazySection></div>
       {/* C6.16: who answers for each person and their own links, next to the Agent view where their answers are (placed
           below the case panels so its late load never moves them: check_c69_page_browser's focus check). */}
-      <OfficerPeoplePanel caseId={c.id} />
+      {open ? <OfficerPeoplePanel caseId={c.id} /> : null}
       <div id="agent-view" className="scroll-mt-4 space-y-3"><h2 id="agent-view-h" className="text-base font-semibold" data-agent-view-h>Agent view</h2>
-      <Questionnaire caseId={c.id} mode="agent" /></div>
+      <LazySection open={open} label="Agent view" height="h-96"><Questionnaire caseId={c.id} mode="agent" /></LazySection></div>
       {adding ? <AddPersonDialog caseId={c.id} line={adding} close={() => setAdding(null)} /> : null}
     </div>
   );
@@ -533,11 +538,12 @@ function CaseAtRiskPill({ caseId, open }: { caseId: string; open: boolean }) {
 function ReleasePill({ c }: { c: CaseInfo }) {
   const when = new Date(c.pin.pinned_at).toLocaleString("en-CA");
   const label = c.release?.label ?? `Release ${c.pin.release_version}`;
+  const recording = useRecording();   // IR-1: no "(as …)" while recording
   const frozen = c.pin.revision > 1 ? `Moved to this release on ${when}; a later release never changes this case until someone moves it` : `Frozen when the case opened (${when}); a later release never changes this case until someone moves it`;
   return (
     // BK-4a (review M2, BR-1): the pill says on screen who you become in the Studio, and its name starts with those words.
-    <Link to={`/c/${c.combination_id}`} onClick={leaveCasesAsStudio} data-case-release aria-label={`${label} (as ${personOf(STUDIO_AUTHOR)!.name}): open its set-up in Content`} title={`${frozen}. Opens its set-up in Content as the ${personOf(STUDIO_AUTHOR)!.name} (simulated).`}
-      className="inline-flex min-h-6 items-center rounded-md outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><Pill tone="info">{label}<span className="font-normal" data-case-release-person> (as {personOf(STUDIO_AUTHOR)!.name})</span><ArrowRight className="size-3" aria-hidden /></Pill></Link>
+    <Link to={`/c/${c.combination_id}`} onClick={leaveCasesAsStudio} data-case-release aria-label={recording ? `${label}: open its set-up in Content` : `${label} (as ${personOf(STUDIO_AUTHOR)!.name}): open its set-up in Content`} title={recording ? `${frozen}. Opens its set-up in Content.` : `${frozen}. Opens its set-up in Content as the ${personOf(STUDIO_AUTHOR)!.name} (simulated).`}
+      className="inline-flex min-h-6 items-center rounded-md outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><Pill tone="info">{label}{recording ? null : <span className="font-normal" data-case-release-person> (as {personOf(STUDIO_AUTHOR)!.name})</span>}<ArrowRight className="size-3" aria-hidden /></Pill></Link>
   );
 }
 

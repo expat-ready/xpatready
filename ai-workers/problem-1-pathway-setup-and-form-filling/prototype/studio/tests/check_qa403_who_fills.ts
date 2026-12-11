@@ -106,9 +106,11 @@ ok("QA-403 pass: the checkpoint step's code names no fact, form or combination (
   // (6) The forms fill them from the case officer's answers: read back from the generated files.
   type F = { form: string; person: string; copies: { id: string; status: string; counts?: { by_hand: number; written: number } }[] };
   const forms = ((await call("GET", `/runtime/cases/${fam}/forms`, undefined, "user-R")).body?.forms ?? []) as F[];
-  const copyOf = (form: string) => forms.find((f) => f.form === form && /^Client A/.test(f.person))?.copies?.[0];
+  // IR-2b: the Sample family's principal applicant (Client A) carries a realistic name, read from the data (samples/sample-cases.json).
+  const PRINCIPAL: string = JSON.parse(readFileSync(join(STUDIO, "samples/sample-cases.json"), "utf8")).cases["vv.single"].principal;
+  const copyOf = (form: string) => forms.find((f) => f.form === form && f.person.startsWith(PRINCIPAL))?.copies?.[0];
   const c5476 = copyOf("IMM 5476"), c5475 = copyOf("IMM 5475");
-  ok("C7.1 pass: IMM 5476 and IMM 5475 generated for Client A with nothing by hand", c5476?.status === "GENERATED" && c5476.counts?.by_hand === 0 && c5475?.status === "GENERATED" && c5475.counts?.by_hand === 0, { c5476: c5476?.counts, c5475: c5475?.counts });
+  ok("C7.1 pass: IMM 5476 and IMM 5475 generated for Client A with nothing by hand", c5476?.status === "GENERATED" && c5476.counts?.by_hand === 0 && c5475?.status === "GENERATED" && c5475.counts?.by_hand === 0, { principal: PRINCIPAL, people: [...new Set(forms.map((f) => f.person))], c5476: c5476?.counts, c5475: c5475?.counts });
   const dl = async (id: string) => { const f = join(dir, `${id}.pdf`); const res = await fetch(`http://127.0.0.1:${PORT}/api/runtime/form-copies/${id}/file`, { headers: { "x-actor": "user-R" } }); writeFileSync(f, Buffer.from(await res.arrayBuffer())); return f; };
   // Read back with the project's own XFA reader (tests/fixtures/read_choice_values.py, p1's xfa_inventory and e5_roundtrip,
   // run by the project's Python as the other copy checks do): every non-empty value of the copy's data, by data path.

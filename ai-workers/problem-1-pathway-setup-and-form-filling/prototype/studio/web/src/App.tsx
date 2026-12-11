@@ -1,11 +1,12 @@
 import * as React from "react";
 import { RunChip } from "@/components/run-card";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Activity, BookOpen, Boxes, CheckSquare, ChevronDown, DoorOpen, Scale, Database, FileStack, FileText, Inbox, Layers, ListTree, Moon, RotateCcw, Sparkles, Sun, Upload } from "lucide-react";
+import { Activity, BookOpen, Boxes, CheckSquare, ChevronDown, DoorOpen, Scale, Database, FileStack, FileText, Inbox, Layers, ListTree, Moon, RotateCcw, Sparkles, Sun, Upload, Video } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { MenuRoot } from "@/components/ui/menu-root";   // PF-31: open only while its workspace tab is shown
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, getActor, personChosen, useAction, useActorId, useApi, useDemoOn, useToast } from "@/lib/api";
+import { setRecording, useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1
 import { Button, Dialog, Input, Notice, Pill, Table } from "@/components/ui/controls";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -105,6 +106,7 @@ function Shell() {
   // name with the area's ("<page> · ExpatReady · Content"). A page reached from the draft bar, not the menu, names itself too.
   const here = nav.find((n) => n.match ? n.match(loc.pathname) : loc.pathname.startsWith(n.to)) ?? (loc.pathname === "/release" ? { label: "Review and release" } : loc.pathname === "/start" ? { label: "Starting points" } : undefined); // BK-5: Demo › Starting points
   const demoOn = useDemoOn();   // DEMO-MENU
+  const recording = useRecording(), demoChrome = useDemoChrome();   // IR-1: recording mode; the pill and the box only on a local copy
   const shownTab = useTabActive();   // PF-31: only the shown workspace tab names the browser tab (breaker m3 on 2fd5352aa)
   // BK-384 review I1: leaving Content gives the tab back the app's name (a page outside it never keeps "· Content").
   React.useEffect(() => {
@@ -114,11 +116,11 @@ function Shell() {
   }, [here?.label, shownTab]);
   return (
     <Frame area="studio" workspace title="Content" home="/content" staff={!casePerson}
-      badge={<Pill tone="warn" className="ml-1 hidden lg:inline-flex" title="Working prototype on a local demo database: simulated people signed in by role, no passwords, not production">Prototype · demo workspace</Pill>}
+      badge={demoChrome ? <Pill tone="warn" className="ml-1 hidden lg:inline-flex" title="Working prototype on a local demo database: simulated people signed in by role, no passwords, not production">Prototype · demo workspace</Pill> : undefined}
       controls={<>
         <RunChip />
         {/* DEMO-MENU: the Demo menu only where /api/demo is served (a local copy); off it every demo route is a 404. */}
-        {demoOn ? <DemoControls loaded={!!session.data?.sampleLoaded} programsExist={(session.data?.counts?.programs ?? 0) > 0} /> : null}
+        {demoOn && !recording ? <DemoControls loaded={!!session.data?.sampleLoaded} programsExist={(session.data?.counts?.programs ?? 0) > 0} /> : null}
         {/* BK-4a: the one person picker (all nine people, three groups); QA-54's case person is in it too. */}
         <PersonPicker area="studio" />
         <ThemeToggle />
@@ -135,9 +137,9 @@ function Shell() {
           <p className="px-2 pb-1 pt-4 text-xs font-medium text-text-muted">History</p>
           {nav.slice(9).map((n) => <NavItem key={n.to} {...n} />)}
           <p className="px-2 pb-1 pt-4 text-xs font-medium text-text-muted">Elsewhere</p><NavItem to="/home" label="Staff home" icon={DoorOpen} />{/* DEMO-LINK, BK-384: the staff Home's left menu reaches every Release 1 screen */}
-          <div className="mt-auto rounded-lg border border-border bg-surface p-3 text-[11px] leading-relaxed text-text-muted">
+          {demoChrome ? <div className="mt-auto rounded-lg border border-border bg-surface p-3 text-[11px] leading-relaxed text-text-muted" data-demo-footer>
             Simulated people; local PostgreSQL demo database. AI drafting uses the guarded prototype route (synthetic or public official inputs only). Not production.
-          </div>
+          </div> : null}
         </nav>
         </div>
       </>}>
@@ -249,6 +251,8 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
           <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-[260px] rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-lg">
             {/* BK-5 (P-484): the start page, first; its name avoids Reset, Load and "configured checkpoint" (tests match those). */}
             <DropdownMenu.Item className={item} onSelect={() => navTo("/start")} data-demo-starting-points><DoorOpen className="size-4" />Starting points…</DropdownMenu.Item>
+            {/* IR-1: recording mode hides the demo chrome in this browser; ?recording=off in the address brings it back. */}
+            <DropdownMenu.Item className={item} onSelect={() => setRecording(true)} data-demo-recording><Video className="size-4" />Recording mode (add ?recording=off to the address to leave it)</DropdownMenu.Item>
             <DropdownMenu.Item className={item} disabled={loaded || programsExist} onSelect={() => setLoadOpen(true)}><Upload className="size-4" />{loaded ? "Sample loaded (reset to load again)" : programsExist ? "Load sample (the Structure has names: reset first)" : "Load sample…"}</DropdownMenu.Item>
             <DropdownMenu.Item className={item} disabled={loaded || programsExist} onSelect={() => setConfOpen(true)}><Upload className="size-4" />{loaded || programsExist ? "Load the configured checkpoint (reset first)" : "Load the configured checkpoint…"}</DropdownMenu.Item>
             <TooltipProvider delayDuration={300}><Tooltip><TooltipTrigger asChild><DropdownMenu.Item className={item} onSelect={() => setStoryOpen(true)} data-demo-finished-story><Upload className="size-4" />Load the finished story…</DropdownMenu.Item></TooltipTrigger><TooltipContent side="left">{FINISHED_STORY_TIP}</TooltipContent></Tooltip></TooltipProvider>
@@ -256,6 +260,7 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
             <DropdownMenu.Item className={item} onSelect={() => setSixOpen(true)}><RotateCcw className="size-4" />Reset to the six…</DropdownMenu.Item>
             <DropdownMenu.Item className={item} disabled={!loaded} onSelect={() => setRelOpen(true)} data-demo-release-sources><FileText className="size-4" />{loaded ? "Start With an LMIA from its reviewed release…" : "Start With an LMIA from its reviewed release (load the six first)"}</DropdownMenu.Item>
             <DropdownMenu.Item className={item} onSelect={() => navTo("/cases")}><FileText className="size-4" />Open the case area (runtime preview)</DropdownMenu.Item>
+            <LastResetLine />
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </MenuRoot>
@@ -351,6 +356,23 @@ function ResetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
         </div>
       ) : null}
     </Dialog>
+  );
+}
+
+/** PL-2 (G3): the Demo menu's "Last reset" line: when the demo was last reset (any reset) and, when the golden reset
+ *  (studio/tools/demo-golden.sh) ran after it, whether its story check passed. Read when the menu opens. */
+type GoldenLast = { lastReset: string | null; golden: { at: string; ok: boolean } | null };
+const whenText = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+function LastResetLine() {
+  const last = useApi<GoldenLast>(["demo-golden-last"], "/demo/golden");
+  const d = last.data;
+  if (!d) return null;
+  const golden = d.golden && (!d.lastReset || d.golden.at >= d.lastReset) ? d.golden : null;
+  return (
+    <p className="mt-1 border-t border-border px-2 pb-1 pt-2 text-xs text-text-muted" data-demo-last-reset>
+      {d.lastReset ? `Last reset: ${whenText(d.lastReset)}` : "Last reset: not yet on this copy"}
+      {golden ? (golden.ok ? " · golden story checked" : " · golden check failed") : ""}
+    </p>
   );
 }
 

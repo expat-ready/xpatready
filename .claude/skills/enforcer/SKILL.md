@@ -1,6 +1,6 @@
 ---
 name: enforcer
-description: The Enforcer for the Pathway Configurator (founder A529/P-881, A530, A531, A553) - a fixed checklist a fresh session follows every 15 min (Mac scheduled task enforcer-30min, at :14, :29, :44, :59; P-788 exception named to the founder - Sonnet, because a read-only scripted run needs no judgement and costs less) - 21 read-only checks, each a command printing PASS or FAIL, no judgement; reports every run to the current Lead and pushes the founder for red lines, at 09:00, 13:00, 17:00 and 21:00 IST and with the start-lanes reminder at 08:00 and 20:00 IST. Changes nothing but its stamp. Use when the prompt is "run enforcer".
+description: The Enforcer for the Expat Ready Platform (founder A529/P-881, A530, A531, A553) - a fixed checklist a fresh session follows every 15 min (Mac scheduled task enforcer-15min-2, at :14, :29, :44, :59; P-882 names Sonnet for it (a P-788 exception), but the task sets no model, so today it runs on the app's default, Opus 5.5 medium, until the founder sets Sonnet on the task or retires that exception) - 21 read-only checks, each a command printing PASS or FAIL, no judgement; reports every run to the current Lead and pushes the founder for red lines, at 09:00, 13:00, 17:00 and 21:00 IST and with the start-lanes reminder at 08:00 and 20:00 IST. Changes nothing but its stamp. Use when the prompt is "run enforcer".
 ---
 
 # Enforcer (A529, A530, A531, A553)
@@ -36,7 +36,7 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 | C06 | Release 1 Works today vs 15 a day, honest gap | qa/CAPABILITIES.md on main, now vs 00:00 IST | Lead |
 | C07 | A Lead is alive: `current_lead` matches a live session | CURRENT-LEAD.md (the Lead's copy, else main) + list_sessions | red, founder "no live Lead: say take over now to the standby" |
 | C08 | Founder desk alive: not archived, active in 60 min or idle with no unanswered founder message | `current_desk` in CURRENT-LEAD.md + list_sessions + list_events | Lead (no `current_desk` line: Lead adds it) |
-| C09 | Merge queue not held by checks, main not red | queue-blocked.py | red |
+| C09 | Merge queue not held by checks, main not red (incl. pr-suites on the newest push to main, PIPE-MAIN-SMOKE) | queue-blocked.py | red |
 | C10 | No "Question for the tech lead" over 20 min | sle-watch.py Q | Lead |
 | C11 | No lane PR with work left quiet 90 min to 3 days | sle-watch.py L | Lead |
 | C12 | No open PR adds a migration older than main's newest | PR files | Lead (re-date message) |
@@ -51,5 +51,5 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 | C21 | Cloud push health: the newest canary and every cloud session (`session_...`, active in 60 min) report no push 403 or `permissions.push` false. The canary's brief ends with one line, `CANARY PUSH: ok` or `CANARY PUSH: refused <code>`; its last such line decides (none: only git and GitHub error words count) | canary list_events, list_sessions, sessions-live.json | red, founder: claude.ai Settings, Connectors, GitHub: disconnect and connect again (the 6 Dec three-hour stall), then the desk starts a canary |
 
 Report (the script prints it): 🟢 automatic (PASS), 🟡 still manual (FAIL the Lead does by hand), 🔴 needs action (who and the founder's exact step). The founder's push: a red finding at once, the same finding again only after 60 min or when it changes (the stamp carries `red <Cnn>:<sig> at <epoch>`); otherwise once, on the scheduled :14 run (minute 05-25) of 09, 13, 17 and 21 IST.
-Each run pushes an empty-tree commit to `refs/heads/enforcer/stamp` (message: IST time, FAIL count), so a GitHub alarm can push the founder when no report came in 45 min.
-Not checks, because something else enforces them already: the Lead's check stamp alarm (`lead-gap.yml` on GitHub) and the Lead copy's age (`lead-age.sh recut` in the session-start hook). A529: remove a check when GitHub or a hook enforces it; never more than 21 (A553 raised A529's 15 by its five; C21 added by the founder 6 Dec night). Test: `bash enforcer.sh --self-test` covers C02, C16-C21, the ids, the own folder and the GitHub hosts.
+Each run pushes an empty-tree commit to `refs/heads/enforcer/stamp` (message: IST time, FAIL count), so the GitHub alarm `lead-gap.yml` (every 10 min, no Mac; `lead-gap.py`, PIPE-247e) pages the founder (an issue mentioning the repository variable LEAD_GAP_PAGE) when no report came in 45 min.
+Not checks, because something else enforces them already: the Lead's check stamp alarm (`lead-gap.yml` on GitHub, restored by PIPE-247e after the 3 Dec switch deleted it) and the Lead copy's age (`lead-age.sh recut` in the session-start hook). A529: remove a check when GitHub or a hook enforces it; never more than 21 (A553 raised A529's 15 by its five; C21 added by the founder 6 Dec night). Test: `bash enforcer.sh --self-test` covers C02, C16-C21, the ids, the own folder and the GitHub hosts.

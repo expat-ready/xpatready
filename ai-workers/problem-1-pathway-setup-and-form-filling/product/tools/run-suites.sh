@@ -11,6 +11,8 @@
 #        always skips them). --direct (with --changed): select-suites.mjs --direct, never everything (CI's PR_SUITES=direct).
 #   --modules (with --changed; SPD-2 item 2, P-802): module-suites.py instead: a file in a module card's paths runs that
 #        card's suites (its Tests. line and row files), any other file select-suites.mjs --direct, plus the always-run set.
+#   Every --changed pick also adds the suites of each risk class a changed path falls in (risk-suites.py, risk-suites.tsv;
+#        L-PIPE9 P10): the walls and cross-tenant suites, two-step sign-in, migrations, money.
 #   --retry   (B122, P-376 (8); PR and merge-queue checks only, never the nightly full set) a failed suite runs once more,
 #        from a fresh start: a new isolated copy (270 suites), the demo restarted (check_studio_browser.cjs, which resets
 #        it), or a suite that starts its own copy or touches no database. Its row says "passed on retry" (not a
@@ -207,8 +209,14 @@ if [ -n "$CHANGED" ]; then
   else
     sel=$(printf '%s\n' "$files" | node "$P/product/tools/select-suites.mjs" $DIRECT) || { echo "select-suites.mjs failed; no suite was run"; exit 2; }
   fi
-  printf '%s\n' "$sel" > "$OUT/selection.tsv"
   TAB=$(printf '\t')
+  # L-PIPE9 P10 (P-946): suites by risk. Each risk class a changed path falls in (risk-suites.tsv) adds its suites to the
+  # pick, whichever picker ran (--modules, --direct or the full graph); "every suite" already holds them. Fails closed.
+  if [ "${sel%%"$TAB"*}" != ALL ]; then
+    risk=$(printf '%s\n' "$files" | python3 -I "$P/product/tools/risk-suites.py") || { echo "risk-suites.py failed; no suite was run"; exit 2; }
+    [ -z "$risk" ] || sel=$(printf '%s\n%s\n' "$sel" "$risk" | awk -F'\t' 'NF && !seen[$1]++')
+  fi
+  printf '%s\n' "$sel" > "$OUT/selection.tsv"
   if [ "${sel%%"$TAB"*}" = ALL ]; then
     [ "$LIST" = 1 ] || echo "**Every suite runs** for $base..$head ($(printf '%s\n' "$files" | grep -c .) files changed): ${sel#ALL"$TAB"}"; [ "$LIST" = 1 ] || echo
   else

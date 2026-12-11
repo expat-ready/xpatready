@@ -24,6 +24,10 @@ default, counted as write; or that mints a GitHub App token, LAB-QAPR-2) could r
     T2  a run: line checks out, switches to, pipes or builds the PR's fetched commits (pr/, FETCH_HEAD, gh pr checkout);
     T3  a run: line pastes PR-written text (title, body, branch name, comment, review) into the script (GitHub's
         script-injection guidance: pass it through env: instead).
+  Every workflow:
+    A1  a step that mints a GitHub App token (create-github-app-token) names no permission-* input: the token would get
+        every permission the App holds, Checks: write included once the founder grants it (LAB-AUT-1, Lead 81's
+        condition; design note #6129 §6 finding 1).
 A guard, not the boundary: a PR can edit this file too. The boundary is that main's copy decides (records-label.yml,
 label-guard.yml), and a new write job fails here in the PR's own check (W0) where the reviewer sees it.
 
@@ -40,6 +44,11 @@ except ImportError:
 # flaky.mjs only, artifacts read as data (B122 F5, #1145).
 # pr-rules outside-wave (B204, P-745): base commit's waves.py only, the PR's title and body read as data through env:.
 ALLOW = {("ci.yml", "retry-comment"), ("pr-rules.yml", "outside-wave")}
+# A CodeQL-only job (PIPE-CODEQL-RECORDS, Lead 73, 8 Dec; #6061): its one write scope is security-events (the SARIF
+# upload), every step is actions/checkout with persist-credentials false or github/codeql-action/*, no run: line, no
+# build (build-mode none on init): the PR's code is read as data by CodeQL, never run, so W0/W1 do not apply to it.
+# Anything more (another write scope, a run: line, autobuild, a build mode other than none) is checked as before.
+CODEQL_SCOPES = {"security-events"}
 TRUSTED = {"pull_request_target", "workflow_run", "issue_comment", "pull_request_review", "pull_request_review_comment"}
 BASE_REF = "${{ github.event.pull_request.base.sha }}"
 PR_CODE_REF = re.compile(r"head\.sha|head\.ref|head_sha|head_branch|refs/pull/|merge_commit_sha|github\.head_ref|pull/\d|\bpr/")
@@ -99,6 +108,29 @@ def writes(perm):
     return any(str(v) == "write" for v in perm.values())
 
 
+def codeql_only(job, perm):
+    """True for a job that only checks out (no kept token) and runs github/codeql-action with no build (see ALLOW)."""
+    if not isinstance(perm, dict) or {k for k, v in perm.items() if str(v) == "write"} != CODEQL_SCOPES:
+        return False
+    steps = job.get("steps") or []
+    if not steps:
+        return False
+    for st in steps:
+        st = st or {}
+        uses, w = str(st.get("uses", "")), st.get("with") or {}
+        if "run" in st:
+            return False
+        if uses.startswith("actions/checkout@"):
+            if str(w.get("persist-credentials", "")).lower() != "false" or w.get("repository"):
+                return False
+        elif uses.startswith("github/codeql-action/init@"):
+            if str(w.get("build-mode", "")) != "none":
+                return False
+        elif not uses.startswith("github/codeql-action/analyze@"):
+            return False
+    return True
+
+
 def check(name, text):
     out = []
     try:
@@ -116,7 +148,13 @@ def check(name, text):
         job = job or {}
         perm = job["permissions"] if "permissions" in job else doc.get("permissions")
         app = any(a in str((st or {}).get("uses", "")) for st in job.get("steps") or [] for a in MINTS_APP_KEY)
+        for st in job.get("steps") or []:
+            if any(a in str((st or {}).get("uses", "")) for a in MINTS_APP_KEY) and not any(
+                    str(k).startswith("permission-") for k in ((st or {}).get("with") or {})):
+                out.append(f"A1 {name} job {jid}: mints an App token with no permission-* input (it would get all the App's rights)")
         if not writes(perm) and not app:
+            continue
+        if not app and codeql_only(job, perm):
             continue
         where = f"{name} job {jid}"
         if pr and (name, jid) not in ALLOW:

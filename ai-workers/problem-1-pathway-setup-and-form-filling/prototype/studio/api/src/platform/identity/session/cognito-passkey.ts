@@ -23,20 +23,41 @@
 //     the user pool relying party ID"), WebAuthnOriginNotAllowedException, WebAuthnCredentialNotSupportedException,
 //     WebAuthnClientMismatchException → refused; WebAuthnChallengeNotFoundException ("the challenge from StartWebAuthn
 //     registration has expired") → expired.
+// PF-4bp part 4 (PR 1), the same SDK's models read 8 Dec 2026:
+//   list: ListWebAuthnCredentials {AccessToken, NextToken} → Credentials [{CredentialId, FriendlyCredentialName,
+//     CreatedAt, ...}] ("A list of registered passkeys for a user"), paged by NextToken (at most LIST_PAGES pages read).
+//   remove: DeleteWebAuthnCredential {AccessToken, CredentialId}; ResourceNotFoundException → not-found (the token's own
+//     user is the only one it can touch: "a signed-in user's access token").
+//   mfa: SetUserMFAPreference {AccessToken, WebAuthnMfaSettings {Enabled}} ("Activates or deactivates passkey MFA for the
+//     user. When activated, passkey authentication requires user verification, and passkey sign-in is available when MFA
+//     is required"; "The user must also have at least one other MFA method ... activated": the app, PF-4bs).
+//   refresh (concept M2): AdminInitiateAuth REFRESH_TOKEN_AUTH on the Passkey client {REFRESH_TOKEN, SECRET_HASH} ("Add a
+//     SECRET_HASH parameter if your app client has a client secret"); the refresh token was issued to this client, so the
+//     public App client cannot refresh it. NOT verified: which username a refresh's SECRET_HASH takes; this uses the pool
+//     username the sign-in's challenge named (sealed in the cookie), for the staging proof to confirm.
+//   A finish answered with a further challenge (passkey MFA off: the pool asks for another step) is refused, never answered.
 // SECRET_HASH = Base64(HMAC_SHA256(client secret, username + client id)), the formula the SDK's model links to (AWS
 // "Computing secret hash values"; the link, not its page, read here: the page is the staging proof's to confirm).
 // Every other provider error is the port's own problem through provider.ts mapProviderError; WebAuthnNotEnabledException
 // and WebAuthnConfigurationMissingException are "not set up" (503). A log line names the call and a known error's name only.
-import { AdminInitiateAuthCommand, AdminRespondToAuthChallengeCommand, CognitoIdentityProviderClient, CompleteWebAuthnRegistrationCommand, StartWebAuthnRegistrationCommand,
+import { AdminInitiateAuthCommand, AdminRespondToAuthChallengeCommand, CognitoIdentityProviderClient, CompleteWebAuthnRegistrationCommand, DeleteWebAuthnCredentialCommand,
+  ListWebAuthnCredentialsCommand, SetUserMFAPreferenceCommand, StartWebAuthnRegistrationCommand,
   type CognitoIdentityProviderClientConfig } from "@aws-sdk/client-cognito-identity-provider";
 import { createHmac } from "node:crypto";
 import { problem } from "../keys.ts";
 import type { Secret } from "../../config/secret.ts";
-import type { PasskeyAdded, PasskeyFinish, PasskeyJson, PasskeyOwner, PasskeyPort, PasskeyStart } from "./passkey.ts";
+import type { PasskeyAdded, PasskeyFinish, PasskeyItem, PasskeyJson, PasskeyOwner, PasskeyPort, PasskeyRemoved, PasskeyStart } from "./passkey.ts";
 import { COGNITO_DEADLINE_MS, mapProviderError } from "./provider.ts";
 import type { Person } from "./sign-in.ts";
 
-export type CognitoPasskeyConfig = { userPoolId: string | null; passkeyClientId: string | null; passkeyClientSecret: Secret | null };
+/** relyingPartyId (QA-1060): the staff pool's passkey relying party, the stack's domain (deploy/cdk/lib/service.ts
+ *  `passkeyRelyingPartyId: domain`, the same value the service gets as PLATFORM_ADDRESS_SUFFIX); null: not known, and the
+ *  decoy then has no rpId. */
+export type CognitoPasskeyConfig = { userPoolId: string | null; passkeyClientId: string | null; passkeyClientSecret: Secret | null; relyingPartyId?: string | null };
+/** QA-1060: the timeout in Cognito's CREDENTIAL_REQUEST_OPTIONS, as the recorded fake answers (tests/fixtures/pf4bp-passkey).
+ *  NOT verified against the live pool (qa's c3 staging report asks the founder's run for one real start's keys and timeout):
+ *  on the staging proof list. */
+export const COGNITO_REQUEST_TIMEOUT_MS = 180_000;
 export type CognitoPasskeyOptions = {
   requestHandler?: CognitoIdentityProviderClientConfig["requestHandler"];
   credentials?: CognitoIdentityProviderClientConfig["credentials"];
@@ -50,9 +71,11 @@ const REFUSED = new Set(["NotAuthorizedException", "UserNotFoundException", "Cod
   // break m3: a person whose password must be reset, or who never confirmed, gets the same refusal as anyone else (no 502, no hint)
   "PasswordResetRequiredException", "UserNotConfirmedException"]);
 const EXPIRED = new Set(["WebAuthnChallengeNotFoundException", "ExpiredCodeException"]);
-const NOT_ON = new Set(["WebAuthnNotEnabledException", "WebAuthnConfigurationMissingException", "AccessDeniedException", "UnrecognizedClientException", "CredentialsProviderError"]);
+const NOT_ON = new Set(["WebAuthnNotEnabledException", "WebAuthnConfigurationMissingException", "AccessDeniedException", "UnrecognizedClientException", "CredentialsProviderError", "OperationNotEnabledException"]);
+/** At most this many pages of a person's passkeys are read (Sample: a page is Cognito's own size). */
+const LIST_PAGES = 10;
 const KNOWN = new Set([...REFUSED, ...EXPIRED, ...NOT_ON, "TooManyRequestsException", "LimitExceededException", "ResourceNotFoundException", "InvalidParameterException",
-  "InternalErrorException", "InvalidSignatureException", "ExpiredTokenException", "TimeoutError", "AbortError", "InvalidUserPoolConfigurationException"]);
+  "InternalErrorException", "InvalidSignatureException", "ExpiredTokenException", "TimeoutError", "AbortError", "InvalidUserPoolConfigurationException", "ForbiddenException"]);
 class Said extends Error { constructor(readonly said: string) { super(said); } }
 const odd = (): never => problem(502, "Sign-in provider error", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" });
 const notOn = (detail: string): never => problem(503, "Passkeys not set up", detail, { code: NOT_SET_UP });
@@ -72,7 +95,9 @@ export class CognitoPasskeys implements PasskeyPort {
   /** The Passkey client's secret: the HMAC key of SECRET_HASH. */
   private readonly key: Secret | null;
   private readonly deadlineMs: number;
+  private readonly rpId: string | null;
   constructor(c: CognitoPasskeyConfig, o: CognitoPasskeyOptions = {}) {
+    this.rpId = c.relyingPartyId || null;
     this.poolId = c.userPoolId ?? ""; this.clientId = c.passkeyClientId ?? ""; this.key = c.passkeyClientSecret;
     this.notReady = !c.userPoolId || !POOL_ID.test(c.userPoolId) ? "Passkeys are not set up on this server (no Cognito pool in ca-central-1 is configured)."
       : !c.passkeyClientId || !c.passkeyClientSecret ? "Passkeys are not set up on this server yet (the Passkey client or its secret is not supplied)." : null;
@@ -87,12 +112,12 @@ export class CognitoPasskeys implements PasskeyPort {
   /** SECRET_HASH for a username on the Passkey client. */
   secretHash(username: string) { return createHmac("sha256", this.key!.reveal()).update(username + this.clientId).digest("base64"); }
 
-  private async call<T>(op: string, run: (c: Pick<CognitoIdentityProviderClient, "send">, o: { abortSignal: AbortSignal }) => Promise<T>): Promise<T> {
+  private async call<T>(op: string, run: (c: Pick<CognitoIdentityProviderClient, "send">, o: { abortSignal: AbortSignal }) => Promise<T>, quiet: string[] = []): Promise<T> {
     const c = this.send(), signal = AbortSignal.timeout(this.deadlineMs);
     try { return await run(c, { abortSignal: signal }); } catch (e) {
       const err = e as { name?: unknown; $metadata?: { httpStatusCode?: number } }, raw = typeof err?.name === "string" ? err.name : "";
       const name = KNOWN.has(raw) ? raw : signal.aborted ? "AbortError" : "OtherError", status = err?.$metadata?.httpStatusCode;
-      if (REFUSED.has(name) || EXPIRED.has(name)) throw new Said(name);
+      if (REFUSED.has(name) || EXPIRED.has(name) || quiet.includes(name)) throw new Said(name);
       console.warn(`passkeys: Cognito ${op} refused (${name}${status ? ` ${status}` : ""})`);
       if (NOT_ON.has(name)) return notOn("Passkeys are not set up on this server (the sign-in service refused them).");
       return mapProviderError(name, status);
@@ -104,11 +129,7 @@ export class CognitoPasskeys implements PasskeyPort {
   }
 
   async registerStart(owner: PasskeyOwner) {
-    const out = await this.call("StartWebAuthnRegistration", (c, o) => c.send(new StartWebAuthnRegistrationCommand({ AccessToken: owner.token }), o)).catch((e) => {
-      // an access token Cognito no longer takes: the person signs in again (the guard has already checked it, so rare)
-      if (e instanceof Said) return problem(401, "Sign in again", "Your session has ended. Sign in again.", { code: "TOKEN_REFUSED" });
-      throw e;
-    });
+    const out = await this.call("StartWebAuthnRegistration", (c, o) => c.send(new StartWebAuthnRegistrationCommand({ AccessToken: owner.token }), o)).catch(tokenRefused);
     const options = objectOf(out.CredentialCreationOptions);
     return options && typeof options.challenge === "string" ? { options } : odd();
   }
@@ -134,6 +155,12 @@ export class CognitoPasskeys implements PasskeyPort {
     return { ok: true, session: out.Session, username, options };
   }
 
+  /** QA-1060: Cognito's request options' shape (the recorded fake's field order: challenge, rpId, timeout,
+   *  userVerification, allowCredentials), for the door's decoy before any real start. */
+  decoyOptions(): PasskeyJson {
+    return { challenge: "", ...(this.rpId ? { rpId: this.rpId } : {}), timeout: COGNITO_REQUEST_TIMEOUT_MS, userVerification: "required", allowCredentials: [] };
+  }
+
   async finish(a: { session: string; username: string }, credential: unknown): Promise<PasskeyFinish> {
     this.send();
     if (!objectOf(credential)) return { ok: false, why: "refused" };
@@ -142,9 +169,62 @@ export class CognitoPasskeys implements PasskeyPort {
       out = await this.call("AdminRespondToAuthChallenge", (c, o) => c.send(new AdminRespondToAuthChallengeCommand({ UserPoolId: this.poolId, ClientId: this.clientId, ChallengeName: "WEB_AUTHN",
         Session: a.session, ChallengeResponses: { USERNAME: a.username, CREDENTIAL: JSON.stringify(credential), SECRET_HASH: this.secretHash(a.username) } }), o));
     } catch (e) { return this.outcome(e); }
+    // A further challenge (passkey MFA off for the person: the pool asks for another step) is refused, never answered.
+    if (out.ChallengeName) { console.warn(`passkeys: Cognito asked for another step after a passkey (${String(out.ChallengeName).replace(/[^A-Z_]/g, "").slice(0, 40)})`); return { ok: false, why: "refused" }; }
     const r = out.AuthenticationResult, access = r?.AccessToken;
-    if (out.ChallengeName || typeof access !== "string" || !access) return odd();
+    if (typeof access !== "string" || !access) return odd();
     return { ok: true, username: a.username, token: access, expiresIn: typeof r?.ExpiresIn === "number" && r.ExpiresIn > 0 ? r.ExpiresIn : 3600,
       ...(typeof r?.RefreshToken === "string" && r.RefreshToken ? { refreshToken: r.RefreshToken } : {}) };
   }
+
+  async list(owner: PasskeyOwner): Promise<PasskeyItem[]> {
+    const out: PasskeyItem[] = [];
+    let next: string | undefined;
+    for (let page = 0; page < LIST_PAGES; page++) {
+      const r = await this.call("ListWebAuthnCredentials", (c, o) => c.send(new ListWebAuthnCredentialsCommand({ AccessToken: owner.token, ...(next ? { NextToken: next } : {}) }), o)).catch(tokenRefused);
+      if (!Array.isArray(r.Credentials)) return odd();
+      for (const c of r.Credentials) {
+        const at = c.CreatedAt instanceof Date ? c.CreatedAt.getTime() : NaN;
+        if (typeof c.CredentialId !== "string" || !c.CredentialId || !Number.isFinite(at)) return odd();
+        out.push({ id: c.CredentialId, name: typeof c.FriendlyCredentialName === "string" && c.FriendlyCredentialName ? c.FriendlyCredentialName.slice(0, 200) : null, addedAt: at });
+      }
+      next = typeof r.NextToken === "string" && r.NextToken ? r.NextToken : undefined;
+      if (!next) break;
+    }
+    return out.sort((x, y) => x.addedAt - y.addedAt);
+  }
+
+  async remove(owner: PasskeyOwner, id: string): Promise<PasskeyRemoved> {
+    try {
+      await this.call("DeleteWebAuthnCredential", (c, o) => c.send(new DeleteWebAuthnCredentialCommand({ AccessToken: owner.token, CredentialId: id }), o), ["ResourceNotFoundException"]);
+      return { ok: true };
+    } catch (e) {
+      if (e instanceof Said && e.said === "ResourceNotFoundException") return { ok: false, why: "not-found" };
+      return tokenRefused(e);
+    }
+  }
+
+  async mfa(owner: PasskeyOwner, on: boolean) {
+    await this.call("SetUserMFAPreference", (c, o) => c.send(new SetUserMFAPreferenceCommand({ AccessToken: owner.token, WebAuthnMfaSettings: { Enabled: on } }), o)).catch(tokenRefused);
+  }
+
+  /** Concept M2: a fresh access token for a passkey session's refresh token, through this (the Passkey) client with
+   *  SECRET_HASH for the pool username the sign-in named; "ended" when Cognito refuses it. */
+  async refresh(username: string, refreshToken: string): Promise<{ ok: true; token: string; expiresIn: number; refreshToken?: string } | { ok: false }> {
+    this.send();
+    let out;
+    try {
+      out = await this.call("AdminInitiateAuth", (c, o) => c.send(new AdminInitiateAuthCommand({ UserPoolId: this.poolId, ClientId: this.clientId, AuthFlow: "REFRESH_TOKEN_AUTH",
+        AuthParameters: { REFRESH_TOKEN: refreshToken, SECRET_HASH: this.secretHash(username) } }), o));
+    } catch (e) { if (e instanceof Said) return { ok: false }; throw e; }
+    const r = out.AuthenticationResult, access = r?.AccessToken;
+    if (out.ChallengeName || typeof access !== "string" || !access) return odd();
+    return { ok: true, token: access, expiresIn: typeof r?.ExpiresIn === "number" && r.ExpiresIn > 0 ? r.ExpiresIn : 3600, ...(typeof r?.RefreshToken === "string" && r.RefreshToken ? { refreshToken: r.RefreshToken } : {}) };
+  }
 }
+/** An access token Cognito no longer takes (NotAuthorizedException): the person signs in again (the guard has already
+ *  checked it, so rare). Any other error passes on. */
+const tokenRefused = (e: unknown): never => {
+  if (e instanceof Said) return problem(401, "Sign in again", "Your session has ended. Sign in again.", { code: "TOKEN_REFUSED" });
+  throw e;
+};

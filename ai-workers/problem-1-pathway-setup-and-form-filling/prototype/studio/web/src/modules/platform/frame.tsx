@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { ACCOUNT_SECTIONS, visibleSections } from "./account-sections";
 import { DEMO_MENU, WORK_MENU } from "./home/release-one-menu";   // BK-384: the Release 1 screens, in the left menu
 import { useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo group only where /api/demo is served
+import { useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1
 import { signOutStaff, staffApi, StaffApiError, useLocalSignIn, useMe, useRestoringSession, useSessionEnd, useStaffToken } from "./session";
 import { PasswordSignIn } from "./password-sign-in";
 import { SignedInElsewhere } from "./signed-in-elsewhere";
@@ -24,6 +25,8 @@ import { SUPPORT_CREATE_KEY } from "./settings/support-contract";
 import { HoldBanner, TrialBanner } from "./trial-banner";   // PF-5s-p3: the hold banner for every staff member
 import { PlatformBanner } from "./platform-banner";   // PF-114 part 2
 import { TasksCount } from "./tasks/badge";   // PF-29f p4: the Tasks entry's count (BR-12)
+import { firmWords, logoPath, personWords } from "./header-identity";   // IR-3: names, never the key or an email prefix
+import { useHeaderFirm } from "./header-firm";   // IR-3: the firm's name and logo read
 
 /** FO-4's sign-in card (moved here from sales-frame.tsx). PF-4bs part 3a: email and password, then the authenticator code
  *  (PasswordSignIn, part 2a's doors); below it, PF-4's local stand-in (firm key and email), refused by any server not on
@@ -32,6 +35,7 @@ export function SignInCard({ failed, focus, embedded, again }: { failed?: string
   /** PF-4br part 2: the session ended with 401 SIGN_IN_AGAIN (unused for 28 days, or ended elsewhere): "Please sign in again". */ again?: boolean;
   /** CS-C1s: inside a page's panel (the case page's Decision and closing): an h3 heading and no card frame, the same words. */ embedded?: boolean }) {
   const signIn = useLocalSignIn();
+  const demoChrome = useDemoChrome();
   const qc = useQueryClient();
   const [firmKey, setFirmKey] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -52,7 +56,8 @@ export function SignInCard({ failed, focus, embedded, again }: { failed?: string
       {again && !failed ? <Notice tone="warn" title="Please sign in again" className="mt-3"><span data-sign-in-again>Your sign-in here has ended. Sign in with your password and code to carry on.</span></Notice> : null}
       {failed ? <Notice tone="danger" title="Not signed in" className="mt-3"><span data-sign-in-card-failed>{failed}</span></Notice> : null}
       <div className="mt-4"><PasswordSignIn headingLevel={embedded ? 4 : 2} onSignedIn={() => qc.invalidateQueries({ queryKey: ["fo"] })} /></div>
-      <div className="mt-6 border-t border-border pt-4" data-stand-in-sign-in>
+      {/* IR-1 widened: the stand-in only on a local copy (its server refuses it anywhere else), never while recording. */}
+      {demoChrome ? <div className="mt-6 border-t border-border pt-4" data-stand-in-sign-in>
       {embedded ? <h4 className="text-sm font-semibold">Local stand-in (Sample data only)</h4> : <h2 className="text-sm font-semibold">Local stand-in (Sample data only)</h2>}
       <p className="mt-1 text-xs text-text-muted">For the local demo: signs in by firm key and email, with no password. Servers with real sign-in refuse it.</p>
       <form className="mt-3 flex flex-col gap-3" onSubmit={send}>
@@ -61,7 +66,7 @@ export function SignInCard({ failed, focus, embedded, again }: { failed?: string
         {error ? <Notice tone="danger" title="Not signed in">{error}</Notice> : null}
         <Button type="submit" variant="secondary" busy={busy} className="self-start">Sign in</Button>
       </form>
-      </div>
+      </div> : null}
     </section>
   );
 }
@@ -80,7 +85,8 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   const head = (t: string) => <p className="px-3 pb-2 text-xs font-medium text-text-muted">{t}</p>;
   const demoBox = "rounded-lg border border-dashed border-border";
   // DEMO-MENU: off a local copy /api/demo is a 404 and the Sample firm's pages are not there: no Demo group.
-  const demoOn = useDemoOn();
+  const local = useDemoOn(), recording = useRecording();
+  const demoOn = local && !recording;   // IR-1: and never while recording
   // Below 768 px the side column is hidden (as every area's menu): the same entries show as rows above the page, each named.
   // PF-19ms (Lead 46 on #5621): each row is one line that scrolls sideways inside itself (the page never does), so the menu
   // stays three lines however many entries a role sees and the page's heading shows on the first screen; wrapped rows had
@@ -128,10 +134,12 @@ export function PlatformFrame({ crumbs = [], back = null, area, children }: { cr
   };
   const who = token ? me.data : undefined;
   const pending = useTermsPending(token, !!who);   // PF-5t part 2: terms to accept (428 TERMS_PENDING) replace the page
+  // IR-3: the firm's own name and logo (a staff read: a new firm is still setting up, which the open door does not answer).
+  const firm = useHeaderFirm(token, who?.firmId);
   const refused = me.error instanceof StaffApiError ? me.error.message : me.error ? "Could not check who is signed in." : null;
   return (
-    <Frame area="outside" workspace={!!who} title={who ? who.firmKey : "Your firm"} home="/home"
-      controls={who ? <>{pending.checked && !pending.terms ? <FindBox /> : null}{pending.checked && !pending.terms ? <NotificationBell /> : null}{pending.checked && !pending.terms && who.keys.includes(SUPPORT_CREATE_KEY) ? <HelpButton /> : null}<span className="min-w-0 max-w-[30%] truncate text-sm font-medium max-[359px]:hidden sm:max-w-none" data-staff-name>{who.displayName}</span><Button variant="ghost" size="sm" busy={leaving} onClick={() => void signOut()}>Sign out</Button></> : null}
+    <Frame area="outside" workspace={!!who} title={firmWords(who ? firm.data?.name : null, who?.firmKey ?? "")} logo={who ? logoPath(firm.data?.logo ?? null, window.location.origin) : null} home="/home"
+      controls={who ? <>{pending.checked && !pending.terms ? <FindBox /> : null}{pending.checked && !pending.terms ? <NotificationBell /> : null}{pending.checked && !pending.terms && who.keys.includes(SUPPORT_CREATE_KEY) ? <HelpButton /> : null}<span className="min-w-0 max-w-[30%] truncate text-sm font-medium max-[359px]:hidden sm:max-w-none" data-staff-name>{personWords(who)}</span><Button variant="ghost" size="sm" busy={leaving} onClick={() => void signOut()}>Sign out</Button></> : null}
       menu={who ? (area ? area.menu(who) : <AccountMenu me={who} />) : null}>
       {who && pending.checked && !pending.terms ? <><PlatformBanner /><HoldBanner me={who} /><TrialBanner me={who} /></> : null}
       <Place crumbs={crumbs} back={back} area={area} />

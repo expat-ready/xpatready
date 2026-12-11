@@ -100,10 +100,10 @@ function scratch() {
       cols === "person_link.case_id,person_link.id,person_link.token_hash,person_link_session.link_id,person_link_session.token_hash,platform_firm.id,platform_firm.key,runtime_case.client_actor_id,runtime_case.firm_id,runtime_case.id,runtime_case.workspace_id"
       && sql(`select count(*) from information_schema.column_privileges where grantee = '${R}' and privilege_type <> 'SELECT'`) === "0", cols);
     const pols = sql(`select string_agg(c.relname || ':' || p.polname || ':' || p.polcmd::text || ':' || pg_get_expr(p.polqual, p.polrelid) || ':' || array_to_string(p.polroles::regrole[], '+'), ',' order by c.relname, p.polname) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relname in ('runtime_case', 'person_link', 'person_link_session')`);
-    // CS-W4 part 2 walls person_link and person_link_session: each also has PF-12's firm policy (the walls' own), never a
-    // second role policy.
-    ok("CS-W3 DW8 pass: one role-only policy on each table the lookups read, for xr_case_lookup's reads only (beside CS-W4's firm wall on the two link tables)",
-      pols === "person_link:case_lookup_read:r:true:xr_case_lookup,person_link:pf12_firm:*:(firm_id = platform_session_firm()):-,person_link_session:case_lookup_read:r:true:xr_case_lookup,person_link_session:pf12_firm:*:(firm_id = platform_session_firm()):-,runtime_case:case_lookup_read:r:true:xr_case_lookup", pols);
+    // CS-W4 part 2 walls person_link and person_link_session, and part 3b runtime_case: each also has PF-12's firm policy
+    // (the walls' own), never a second role policy.
+    ok("CS-W3 DW8 pass: one role-only policy on each table the lookups read, for xr_case_lookup's reads only (beside CS-W4's firm wall on the two link tables, and on runtime_case since part 3b)",
+      pols === "person_link:case_lookup_read:r:true:xr_case_lookup,person_link:pf12_firm:*:(firm_id = platform_session_firm()):-,person_link_session:case_lookup_read:r:true:xr_case_lookup,person_link_session:pf12_firm:*:(firm_id = platform_session_firm()):-,runtime_case:case_lookup_read:r:true:xr_case_lookup,runtime_case:pf12_firm:*:(firm_id = platform_session_firm()):-", pols);
     ok("CS-W3 DW8 fail: no CREATE on public; PUBLIC holds no EXECUTE on any of the six; xr_data's members do",
       sql(`select has_schema_privilege('${R}', 'public', 'CREATE')`) === "f"
       && FNS.every((f) => sql(`select has_function_privilege('public', 'case_lookup.${f}', 'EXECUTE')::text || has_function_privilege('xr_app', 'case_lookup.${f}', 'EXECUTE')`) === "falsetrue"));
@@ -921,9 +921,24 @@ async function reset(c: Ctx) {
     sql(`select case_lookup.case_other_firms_in_workspace('${W}'::uuid, '{${sql(`select string_agg(id::text, ',') from platform_firm where key in ('sample-firm', 'sample-solo')`)}}'::uuid[])`, "xr_app") === "1" && sql(`select count(*) from runtime_case where id = '${KW}'`, "xr_app") === "0");
   sql(`set session_replication_role = replica; delete from runtime_case where id = '${KW}';`);
   const before = Number(sql(`select count(*) from runtime_case where firm_id in (${sampleIds})`));
+  // CS-W4 part party (review r1 Important 1, breaker r1 M1): a person with no firm in the demo workspace (a party, its
+  // profile, a person record and a name answer, as CS-W2 cases 3b or CS-W3-r1's two-firm "left" leave them). With party
+  // walled the app role cannot see it; the reset must still delete it, on its named bypass step, and not fail (500).
+  const NF = u(709), NFS = u(710), linesBefore = Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'step' = 'demo.reset.no-firm-people'`));
+  const nfSeed = (() => { try { sql(`set session_replication_role = replica;
+    insert into party (id, workspace_id, firm_id) values ('${NF}', '${W}', null);
+    insert into party_profile (id, workspace_id, party_id, display_name, firm_id) values (gen_random_uuid(), '${W}', '${NF}', 'Sample No Firm', null);
+    insert into answer_subject (id, workspace_id, party_id, subject_kind, label, firm_id) values ('${NFS}', '${W}', '${NF}', 'child', 'Sample No Firm', null);
+    insert into client_canonical_answer (id, workspace_id, party_id, subject_id, firm_id, canonical_field_id, canonical_field_key, value_json, status, source_json)
+      select gen_random_uuid(), '${W}', '${NF}', '${NFS}', null, f.id, 'person.given_names', '"Sample"', 'DECLARED', '{"channel":"agent_view","actor":"dw7"}' from canonical_field f where f.canonical_field_key = 'person.given_names' and f.workspace_id = '${W}' order by f.version desc limit 1;`); return ""; } catch (e) { return String(e).slice(0, 300); } })();
+  const nfAnswers = sql(`select count(*) from client_canonical_answer where subject_id = '${NFS}'`);
   const r = await call("POST", "/demo/reset", { confirm: "RESET" }, "user-A");
   const left = Number(sql(`select count(*) from runtime_case where firm_id in (${sampleIds})`)), partyLeft = Number(sql(`select count(*) from party where firm_id in (${sampleIds})`));
   ok("CS-W3 DW7 pass: with the fixture case removed, the demo reset runs per Sample firm and deletes every Sample case and person", r.status < 300 && before > 0 && left === 0 && partyLeft === 0, { status: r.status, body: JSON.stringify(r.body).slice(0, 300), before, left, partyLeft });
+  const nfLeft = Number(sql(`select count(*) from party where id = '${NF}'`)) + Number(sql(`select count(*) from answer_subject where id = '${NFS}'`));
+  const linesAfter = Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'step' = 'demo.reset.no-firm-people'`));
+  ok("CS-W4 part party DW7 pass and fail (review r1 Important 1, breaker r1 M1): a person with no firm (with a name answer) in the demo workspace, which the walled app role cannot see, is deleted by the reset on its named bypass step with a trail line, and the reset does not fail",
+    nfSeed === "" && nfAnswers === "1" && r.status < 300 && nfLeft === 0 && linesAfter === linesBefore + 1, { nfSeed, nfAnswers, status: r.status, nfLeft, linesBefore, linesAfter });
   ok("CS-W3 DW7 fail: the fixture firm's person in the same workspace, and its case in another workspace, are still there",
     sql(`select count(*) from runtime_case where id = '${KX}'`) === "1" && sql(`select count(*) from party where id = '${PW}'`) === "1");
   sql(`set session_replication_role = replica; delete from party where id = '${PW}'; delete from runtime_case where id in ('${KW}', '${KX}'); delete from platform_firm where id = '${F3}';`);
@@ -1208,6 +1223,27 @@ async function documents(c: Ctx) {
 // and corrections, tasks, family links) with the same firm_id as well as the case ids, and the answer tables (no firm_id)
 // through their subject's case participant in that firm; firm B's rows naming firm A's case never reach firm A's package
 // (check_csx1_export.ts "CS-W3 census"); asked of the tech lead (Lead 18) on #4936.
+// CS-W4 part 3b (Lead 56, QA-897), DW11: search/party-search, the last case-side ALLOW file that reads case tables in a
+// request, runs only behind the staff guard (the find door GET /api/platform/find, and the conflict check's
+// PartySearchPort, both staff routes: the guard sets the request's firm). With runtime_case, case_client, case_party_index
+// and pack_work_pin walled by 20261207223000_shared__csw4_case_walls_4 (every migration is applied to this copy), each
+// firm's officer finds its own case by its number through the door, and never the other firm's.
+async function partySearch(c: Ctx) {
+  const tokenOf = async (actorId: string, firmKey: string) => (await call("POST", "/platform/session/local", { firmKey, actorId, secondStep: true }, null)).body?.token as string | undefined;
+  const [tA, tB] = [await tokenOf("user-O", "sample-firm"), await tokenOf("user-S", "sample-solo")];
+  const find = (t: string | undefined, q: string) => call("GET", `/platform/find?q=${encodeURIComponent(q)}`, undefined, null, t);
+  const walled = sql(`select count(*) from pg_class where relname in ('runtime_case', 'case_client', 'case_party_index', 'pack_work_pin') and relrowsecurity and relforcerowsecurity`);
+  const caseNo = (k: string) => sql(`select case_number from runtime_case where id = '${k}'`), [noA, noB] = [caseNo(c.k1.id), caseNo(c.k2.id)];
+  const [aOwn, bOwn, aOther, bOther] = [await find(tA, noA), await find(tB, noB), await find(tA, noB), await find(tB, noA)];
+  const has = (r: Res, k: string) => JSON.stringify(r.body ?? "").includes(`/cases/${k}`);
+  ok("CS-W3 DW11 pass (CS-W4 part 3b, party-search): with the four case tables walled, each firm's officer finds its own case by its number through the find door",
+    walled === "4" && !!noA && !!noB && aOwn.status === 200 && bOwn.status === 200 && has(aOwn, c.k1.id) && has(bOwn, c.k2.id),
+    { walled, aOwn: aOwn.status, bOwn: bOwn.status, a: JSON.stringify(aOwn.body ?? "").slice(0, 200) });
+  ok("CS-W3 DW11 fail (CS-W4 part 3b, party-search): searched by the other firm's case number, neither firm's officer is ever given the other firm's case (numbers are per firm, so the same number may find its own)",
+    aOther.status === 200 && bOther.status === 200 && !has(aOther, c.k2.id) && !has(bOther, c.k1.id),
+    { aOther: JSON.stringify(aOther.body ?? "").slice(0, 200), bOther: JSON.stringify(bOther.body ?? "").slice(0, 200) });
+}
+
 // CS-W3 parts 2 and 3 take files off ALLOW (it only shrinks). PROVEN: a file whose case-table queries run only inside a
 // request behind the door (no start-up, timer or queue entry: NO_ENTRY below), with its area's journey passing with the
 // walls on (section 5; part 2, no edit to the file); or also in a job that another file runs in the job's own firm
@@ -1232,22 +1268,25 @@ const PROVEN: Record<string, string> = {
   "case-export/exporter": "part 4 export and Studio (person export; run by PF-26's build job inside withFirm(job.firmId))",
   "case-export/firm-sections": "PF-11x (the case side of the firm's full download; run only by PF-11's build job through PgFirmExport, inside withFirm(firmId) in a read-only transaction; every read names that firm, the four tables with no firm column through their case's firm: check_pf11x_case_firm_export.ts)",
   "case-count": "part 4 export and Studio (case count on its callers' transactions: the case opening's and the plan change's in the firm's scope; the system console's on its declared FIRM_READ use, by the firm's key)", "routes-data": "part 4 export and Studio (opening stages, in the case-opening transaction)",
-  "case-close": "W1 (withdraw)", "finished-story": "no query of its own: it calls the app over HTTP as a simulated person (the door sets the firm); the census matches an API answer's filings",
+  "case-close": "W1 (withdraw)", "search/party-search": "DW11 (CS-W4 part 3b: the find door's case search, staff routes only, behind the walls)", "finished-story": "no query of its own: it calls the app over HTTP as a simulated person (the door sets the firm); the census matches an API answer's filings",
 };
-const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 (the reminders sweep: each case armed in its own firm, each event in its case's firm)", "case-deadlines/at-risk": "part 4 (the at-risk sweep: each firm marked in its own scope)", "case-clients/live": "part 4 clients (the poll: the waiting clients listed on case_clients.link_waiting, each prospect made a client as its own firm)", "case-clients/prospect-won": "part 4 clients (its command, tsx api/src/case-clients/prospect-won.ts: the list on cases.prospect-won.catch-up, each prospect made a client as its own firm, withFirm; review r1 I1)", "client-money/reports/exports": "part 4 money (the export job builds each export in its job's firm)", "documents/keep-period": "part 4 documents (the weekly run on its declared use; each firm's reminder in its own firm, withFirm)", demo: "DW7 (the reset per Sample firm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)", studio: "part 4 export and Studio (the activity feed reads the firm's cases in that firm: GET /api/activity is not behind the case door)",
+const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 (the reminders sweep: each case armed in its own firm, each event in its case's firm)", "case-deadlines/at-risk": "part 4 (the at-risk sweep: each firm marked in its own scope)", "case-clients/live": "part 4 clients (the poll: the waiting clients listed on case_clients.link_waiting, each prospect made a client as its own firm)", "case-clients/prospect-won": "part 4 clients (its command, tsx api/src/case-clients/prospect-won.ts: the list on cases.prospect-won.catch-up, each prospect made a client as its own firm, withFirm; review r1 I1)", "client-money/reports/exports": "part 4 money (the export job builds each export in its job's firm)", "documents/keep-period": "part 4 documents (the weekly run on its declared use; each firm's reminder in its own firm, withFirm)", demo: "DW7 (the reset per Sample firm)", "demo-golden-check": "PL-2 (the golden check counts the family case's recorded filings per Sample firm, withFirm, the firm named in the filter; the walk-residue sweep closes leads and marks prospects lost through the front office's services, also withFirm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)", studio: "part 4 export and Studio (the activity feed reads the firm's cases in that firm: GET /api/activity is not behind the case door)",
   "sample-validated": "part 4 export and Studio (the finished story's validated file: read in its case's firm, found by case_firm_of_case, since the demo's background run carries no firm; review I1)" };
 // CS-W3 part 4 (review r1 I1 on clients and access): a command-line main block is an entry outside a request too.
 const NO_ENTRY = /onModuleInit|onApplicationBootstrap|setInterval\(|asJob\(|registerJob|void this\.\w+\(|process\.argv\[1\]|import\.meta\.url ===/;
 // CS-W4 part 3c (Lead 49 on #5606): health left ALLOW; its fill probe asks fill_queue_probe() and reads no case table.
-const ALLOW = `search/party-search form-library where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
+// CS-W4 part 3b (Lead 56): the last three left. search/party-search is PROVEN (DW11 below); form-library and where-used
+// count cases through config_case_counts() and query no case table. ALLOW is empty: every case table but party is walled
+// (party waits on BACKLOG row CS-W3-r1).
+const ALLOW = ``.split(/\s+/).filter(Boolean).map((f) => `api/src/${f}.ts`);
 const path = (f: string) => `api/src/${f}.ts`;
 const proven = Object.keys(PROVEN).map(path), setsFirm = Object.keys(SETS_FIRM).map(path);
 function census() {
   const listed = () => execFileSync("bash", [join(STUDIO, "tests", "fixtures", "csw3", "csw3-spike.sh"), "census"], { encoding: "utf8" }).split("\n").slice(2).filter(Boolean).map((l) => l.split("\t")[0]);
   const known = [...ALLOW, ...proven, ...setsFirm], now = listed(), extra = now.filter((f) => !known.includes(f)), stale = known.filter((f) => !now.includes(f));
-  ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1, 70 with PF-11x's firm-sections, 69 since CS-W4 part 3c's health probe)", extra.length === 0 && stale.length === 0 && now.length === 69, { extra, stale, n: now.length });
-  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 20 after its trust money and money reports, 15 after its documents, 9 after clients and access, 4 after export and Studio (54 PROVEN, 11 SETS_FIRM), 55 PROVEN with PF-11x's firm-sections, 3 after CS-W4 part 3c (health); no file is on two lists",
-    ALLOW.length === 3 && proven.length === 55 && setsFirm.length === 11 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
+  ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1, 70 with PF-11x's firm-sections, 69 since CS-W4 part 3c's health probe, 67 since CS-W4 part 3b's configuration counts: form-library, where-used, 68 with PL-2's golden check)", extra.length === 0 && stale.length === 0 && now.length === 68, { extra, stale, n: now.length });
+  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 20 after its trust money and money reports, 15 after its documents, 9 after clients and access, 4 after export and Studio (54 PROVEN, 11 SETS_FIRM), 55 PROVEN with PF-11x's firm-sections, 3 after CS-W4 part 3c (health), 0 after CS-W4 part 3b (party-search PROVEN, 56; form-library and where-used read no case table), 12 SETS_FIRM with PL-2's golden check; no file is on two lists",
+    ALLOW.length === 0 && proven.length === 56 && setsFirm.length === 12 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
   const read = (f: string) => readFileSync(join(STUDIO, f), "utf8");
   const entered = proven.filter((f) => NO_ENTRY.test(read(f))), unset = setsFirm.filter((f) => !/\bwithFirm\(/.test(read(f)));
   ok("CS-W3 census pass (part 2): no PROVEN file has a start-up, timer or queue entry, and every SETS_FIRM file sets its firm (withFirm)", entered.length === 0 && unset.length === 0, { entered, unset });
@@ -1277,6 +1316,7 @@ function census() {
   await clientsAndAccess(c);
   await background(c);
   await exportAndStudio(c);
+  await partySearch(c);
   await journeyW1(c);
   await reset(c);
   console.log(`\n${pass}/${pass + fail} passed`);

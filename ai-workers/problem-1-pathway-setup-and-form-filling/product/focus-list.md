@@ -70,7 +70,7 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.111 | FO-7s5 | Lead 14 | FO-7s5 (Send statement and Exports screens) |
 | R1.106 | AS-1g, AS-1s, AS-1c, FO-15a, FO-15b, FO-15s, CS-106c | Lead 14 | AS-1g (#3478 draft), AS-1s, AS-1c, FO-15a, FO-15b, FO-15s, CS-106c |
 | R1.107 | AS-2 | Lead 15 | AS-2 parts (five provincial streams, client copy) |
-| R1.1 | R1.1, PF-4bv, PF-8cs, PF-8cf, PF-8e | Lead 15 (rows added by Lead 36, 6 Dec) | next open part on AWS's own address (A556, A557); PF-8cs smoke signed-in step |
+| R1.1 | R1.1, PF-4bv, PF-8cs, PF-8cf, PF-8e, PF-PRD1, PF-8pu, OPS-OUTBOX, PF-4bs3b | Lead 15 (rows added by Lead 36, 6 Dec; PF-PRD1 by Lead 91, 10 Dec, A614) | PF-PRD1 (production's first create; a deploy lane builds it, the founder merges deploy/), the smoke staff secret `xr/staging/SMOKE_STAFF_TOTP` + `xr-deploy-access` redeploy (founder), the first production deploy (P-938 order) |
 | R1.113 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.114 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.115 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
@@ -80,7 +80,7 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.119 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.120 | S1, PF-120 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.121 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
-| R1.5 | R1.5, PF-4br, PF-4bp | Lead 43 | PF-4br part 2 (web refresh), PF-4bp PR 1 (pool + API) then PR 2 (page); real-pool proof after the founder's AWS deploy (A556, A557) |
+| R1.5 | R1.5, PF-4br, PF-4bp, QA-1060, QA-1059, PF-8pu, OPS-OUTBOX, PF-4bs3b | Lead 43; Lead 91 (QA-1060, QA-1059: 10 Dec 04:5x IST, A614) | QA-1060 (passkey decoy shape until a real start runs, runtime fix: the brief gate refused it while it was off this list), then the founder's device step QA-1059 and qa's re-walk (PF-4br, PF-4bp on main) |
 | R1.15 | R1.15 | Lead 15 | next open part on AWS's own address (A556, A557) |
 | R1.66 | R1.66 | Lead 15 | next open part on AWS's own address (A556, A557) |
 | R1.105 | R1.105 | Lead 15 | next open part on AWS's own address (A556, A557) |
@@ -115,3 +115,61 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.107 | - | Lead 42 | qa re-walk after #5282 merged (item-proof PASS) |
 | R1.3 | QA-896, CS-W4 | Lead 42 | QA-896 and CS-W4 part 2 (desk 2 cloud lane) |
 | R1.52 | PF-19mi, PF-19ms, PF-19mc, PF-19mx, FO-11 | Lead 44 | PF-19mi part 2, then PF-19ms (concept approved 7 Dec, #5482), then PF-19mc, PF-19mx, FO-11 |
+
+## Added by Lead 93, 10 Dec 06:0x IST (founder: maximum parallel lanes, P-991)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.80 | B174 | Lead 93 | B174: the XFA engine merge-work timing test (nightly red risk on IRCC form filling) |
+
+## Demo cut: added by Lead 94, 10 Dec 06:3x IST (compressed plan v2 §5, PR #6238; demo Sun 13 Dec, P-989, P-990 D1)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.80 | PL-16b, PL-1, PL-2, PL-6, IR-2, IR-2b, IR-2c, IR-2d, IR-4, IR-7, IR-12, IR-14, DEMO-DATE, DEMO-SCRIPT, DEMO-REHEARSAL, DEMO-RECORD, N-LIFT | Lead 94 | the 16 open demo-critical rows of the compressed plan §5 (R1.1/R1.5 via PF-4bs3b are listed above), plus N-LIFT (§5 "also startable today"); a demo row still open at Sat 12 Dec 20:00 IST is cut from the script or the demo moves to Mon 14 Dec |
+
+## Compressed plan wave 1: added by Lead 94, 10 Dec 06:4x IST (P-992: founder approved compressed plan v2, #6238, LMIA stays Must)
+R1.80 is the anchor cell the check reads (P-733 format); these rows are not R1.80 parts. They are Must rows of the compressed plan (Charter V2 scope, P-954) and records work the founder approved.
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.80 | AI-STRATEGY | Lead 94 | AI-STRATEGY: records/evidence report due Sat 12 Dec 12:00 (A615-A619, #6234) |
+| R1.80 | CS-98r, CS-98a, CS-98b, CS-98c, CS-98d, CS-98e, CS-98s1, CS-98s2, AG17-C, AG17-1, AG17-2a, AG17-2b, AG17-3, AG17-4, AG17-5, AG17-6, AG17-7, AG17-8, AG17-9, AG17-10, AG17-11, AG17-12, AG17-EVm, CP9-2, CP9-2b, CP9-3, CP9-4, CP9-5, CP9-6 | Lead 94 | the LMIA chain (plan §4: CS-98r first, serial, lands Wed 16 Dec) and CP-9 (P-954, P-992 (2)) |
+| R1.80 | IR-15, J-23 | Lead 95 | walk j_23 (Branding) answers IR-15's "Discard changes" confirm dialog: red on main since 8ebaa03d80, a test-only fix; traced on https://github.com/expat-ready/xpatready/pull/5864 (added 10 Dec 09:2x IST, Desk 22's start was refused by P-734) |
+
+## Compressed plan Should: S3 (added by shaping session S3, 10 Dec; the Lead approves each batch PR; rows in BACKLOG "Compressed plan v2, Should rows shaped by S3")
+The item cell names the R1 items the rows extend (P-733 format); these rows are not parts left of those items, which stay as qa recorded them. They are Should rows of the compressed plan (P-991, P-992).
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.98, R1.20, R1.53, R1.54, R1.5, R1.92 | AG17-PLAN, AG17-LINK, AG17-QNR, AG17-PACK, AG17-RETAINER, AG17-OFFER, AG1-RECOVER, AG1-LICENCE | Lead 95 | S3 batch 1 (10 Dec): the six AG-17 extras first (they extend the LMIA chain), then AG1-RECOVER (after the Lead's DD-7a answer) and AG1-LICENCE (after IJ-2) |
+
+## Compressed plan Should: S3 batch 2 (shaping session S3, 10 Dec; batch 1's line is in #6268; rows in BACKLOG "Batch 2")
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.75, R1.106, R1.37, R1.56, R1.77, R1.98, R1.80, R1.35 | AG1-LEAVER, AG3-PROSPECTQ, AG4-PUBLIC, AG6-ADDCOST, AG7-DECFIX, AG7-EMPQ, AG7-FORMONLY, AG7-IMPORTCASE | Lead 95 | S3 batch 2 (10 Dec); AG4-PUBLIC, AG7-DECFIX, AG7-IMPORTCASE and AG3-PROSPECTQ wait on nothing |
+
+## Compressed plan Should: S3 batch 3 (shaping session S3, 10 Dec; batch 1 is #6268, batch 2 its own PR; rows in BACKLOG "Batch 3")
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.72, R1.101, R1.63, R1.48, R1.76, R1.49, R1.74 | AG7-CLIENTADD, AG7-QUESTBACK, AG7-QUESTBACK-SIGN, AG9-REQUEST, AG9-REUSE, AG10-EVENTS, AG10-OPTOUT, AG11-MINDER | Lead 95 | S3 batch 3 (10 Dec); all wait on nothing except AG7-QUESTBACK-SIGN (after AG7-QUESTBACK) |
+
+## Compressed plan Should: S3 batch 4 (shaping session S3, 10 Dec; batch 1 is #6268, batch 2 #6276, batch 3 #6287; rows in BACKLOG "Batch 4")
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.121, R1.74, R1.63, R1.36, R1.45, R1.75, R1.120, R1.46, R1.56, R1.58 | AG11-ESC, AG11-DOCCHASE, AG11-TPLMSG, AG11-DEACT, AG12-STARTER, AG12-AUTOPAGE, AG12-MONEYMSG, AG12-GUARD | Lead 95 | S3 batch 4 (10 Dec); AG11-TPLMSG, AG11-DEACT and AG12-STARTER wait on nothing; AG11-ESC after AG11-MINDER, AG11-DOCCHASE after AG9-REQUEST, AG12-AUTOPAGE after AG12-STARTER and AG11-DOCCHASE, AG12-MONEYMSG after AG12-STARTER and AG11-TPLMSG, AG12-GUARD after AG11-TPLMSG |
+
+## Compressed plan Should: S3 batch 6 (shaping session S3, 10 Dec; rows in BACKLOG "Batch 6"; AG7-IMPORTCASE edited in place)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.35 | AG18-CASE, AG18-NOTES | Lead 95 | S3 batch 6 (10 Dec); AG18-CASE after AG7-IMPORTCASE and AG18-CLOSEDa; AG18-NOTES after AG18-CASE |
+
+## Compressed plan Should: S3 batch 5 (shaping session S3, 10 Dec; batches 1-4 are #6268, #6276 and their own PRs; rows in BACKLOG "Batch 5")
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.75, R1.74, R1.62, R1.63, R1.101, R1.54, R1.56, R1.20, R1.98 | AG13-DATEDTASK, AG15-VIS, AG15-WORK, AG15-BEHALF, AG15-EMAIL, AG15-FILINGS, AG16-NUMBERING, AG16-VIEW | Lead 95 | S3 batch 5 (10 Dec); AG15-EMAIL and AG16-NUMBERING wait on nothing; AG13-DATEDTASK after AG11-MINDER, AG15-VIS after CP9-2b, AG15-WORK after AG7-QUESTBACK, AG15-BEHALF after AG15-WORK, AG15-FILINGS after AG15-VIS, AG16-VIEW after PF-6vt and AG17-PLAN |
+
+## Added by Lead 97, 10 Dec 13:1x IST (P-993, P-994 production look; R1.5 staging bugs; nightly 10 Dec fixes; S2 answers)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.5 | PF-4bp-stg, PF-4bp-su, PF-4bs-2s | Lead 97 | PF-4bp-stg (staff App client lacks USER_AUTH: WebAuthnNotEnabledException), then PF-4bp-su and PF-4bs-2s, then the founder's Touch ID step (QA-1059) |
+| R1.80 | PL-20, PL-21, PL-22, IR-13, PL-14 | Lead 97 | PL-20 same-tab links first; PL-21 patterns; PL-22 after PL-21 (P-993, P-994) |
+| R1.52, R1.97, R1.98, R1.100, R1.120 | NF-1, NF-2, NF-3 | Lead 97 | the nightly 48472556068 fixes |
+| R1.1 | DD-3, DD-5, PF-4pcog, D6-54 | Lead 97 | shaped by S2 (#6319, #6331); after the 110 |
+| R1.80 | PL-1, PL-2, PL-5, ADOPT-28, PL-13, PL-17, SEC-4, SEC-5, AG9-REJECT, HUMAN-REVIEW-1, GJW-1 | Lead 98 | wave 1 of the P-997/P-999 parallel push (11 Dec): UI by Thu 17, security pack by Tue 15; order in the notes brief file (PL-13 after PL-20 merges; PL-5 before PL-14 and PL-8; HUMAN-REVIEW-1 after the founder's yes); one migration at a time |

@@ -5,22 +5,36 @@
 // Every sentence a refusal shows is the door's own (`detail` or `message`), never copied here (BR-6, BR-7).
 import { z } from "zod";
 
+/** IR-7 (BR-7 to BR-9): the token's firm's brand on every state answer: colours, tagline and image links, never an id. */
+export const Brand = z.object({
+  colour: z.string().regex(/^#[0-9a-f]{6}$/i), accentColour: z.string().nullable(), tagline: z.string().nullable(),
+  logo: z.string().nullable(), favicon: z.string().nullable(), banner: z.string().nullable(),
+});
+export type Brand = z.infer<typeof Brand>;
+/** IR-7 (BR-1 to BR-6): what a waiting retainer link was sent with, held with the sent version; the licence number only
+ *  once this browser holds a live door session. Null for a consultation or other document. */
+export const Summary = z.object({
+  sentAt: z.string().datetime(), expiresAt: z.string().datetime(),
+  representative: z.object({ name: z.string(), licensingBody: z.string().nullable(), licenceNumber: z.string().nullable() }).nullable(),
+  fees: z.object({ rows: z.array(z.object({ label: z.string(), amount: z.string().nullable(), when: z.string().nullable(), dueOn: z.string().nullable() })), total: z.string().nullable() }),
+});
+export type Summary = z.infer<typeof Summary>;
 export const Waiting = z.object({
   state: z.literal("WAITING"), message: z.string(), firm: z.string(), document: z.string(), version: z.number(),
-  codeRequired: z.boolean(), consentText: z.string(), consentTextVersion: z.string(),
+  codeRequired: z.boolean(), consentText: z.string(), consentTextVersion: z.string(), brand: Brand, summary: Summary.nullable(),
 });
 export type Waiting = z.infer<typeof Waiting>;
-export const Ended = z.object({ state: z.enum(["UPDATED", "WITHDRAWN", "DECLINED", "SIGNED", "EXPIRED", "REPLACED"]), message: z.string(), firm: z.string() });
+export const Ended = z.object({ state: z.enum(["UPDATED", "WITHDRAWN", "DECLINED", "SIGNED", "EXPIRED", "REPLACED"]), message: z.string(), firm: z.string(), brand: Brand });
 export type Ended = z.infer<typeof Ended>;
 /** FO-6j: a signed link with the client's invoice to pay (the door's sentence names the number and the amount). */
-export const ToPay = z.object({ state: z.literal("TO_PAY"), message: z.string(), firm: z.string(),
+export const ToPay = z.object({ state: z.literal("TO_PAY"), message: z.string(), firm: z.string(), brand: Brand,
   invoice: z.object({ number: z.string(), currency: z.enum(["CAD", "USD"]), amountDueMinor: z.number().int(), amountDue: z.string() }),
   /** Whether the card is offered now; when not, the firm's offline details or contact line (AG-6-49), shown without Pay. */
   card: z.object({ offered: z.boolean() }),
   offline: z.object({ message: z.string(), details: z.string().nullable(), contact: z.string().nullable(), reference: z.string() }).nullable() });
 export type ToPay = z.infer<typeof ToPay>;
 /** FO-6j: signed and paid: the link has been used (nothing to press). */
-export const Used = z.object({ state: z.literal("USED"), message: z.string(), firm: z.string() });
+export const Used = z.object({ state: z.literal("USED"), message: z.string(), firm: z.string(), brand: Brand });
 export const State = z.discriminatedUnion("state", [Waiting, ToPay, Used, Ended]);
 export type State = z.infer<typeof State>;
 export const CodeSent = z.object({ sent: z.literal(true) }).passthrough();

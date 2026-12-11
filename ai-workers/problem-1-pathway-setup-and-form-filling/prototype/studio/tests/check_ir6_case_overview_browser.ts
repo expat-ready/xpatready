@@ -14,6 +14,8 @@ import { randomUUID } from "node:crypto";
 import { chromium, type Page } from "playwright";
 import { PORT, call, sql } from "../acceptance/lib/m3.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { localDate } from "../api/src/platform/calendar/working-days.ts";
+import { TIME_ZONE } from "../api/src/platform/settings.ts";
 import { caseTitle, figureCounts, nearestDue, nextStepOf, peopleLine, urgentStep } from "../web/src/runtime/case-overview-rules.ts";
 
 const BASE = `http://localhost:${PORT}`;
@@ -92,8 +94,8 @@ const axe = async (pg: Page, name: string) => { const v = (await new AxeBuilder(
 // S1: the Overview first.
 await p.goto(`${BASE}/cases/${id}`); await settle(p);
 const title = (await p.locator("[data-case-title]").innerText()).trim();
-ok("IR-6 S1 BR-1: the title reads the client and the program (\"Client A (Sample) family · Visitor visa\"), the case number and the firm's reference small beside it",
-  title === "Client A (Sample) family · Visitor visa" && (await p.locator("h1 [data-case-number-h]").innerText()).trim() === c.case_number && (await p.locator("h1 [data-case-own-reference]").innerText()).trim() === "SAMPLE-VV-FAMILY-1", title);
+ok("IR-6 S1 BR-1: the title reads the client and the program (\"Priya Raman family · Visitor visa\"), the case number and the firm's reference small beside it",
+  title === "Priya Raman family · Visitor visa" && (await p.locator("h1 [data-case-number-h]").innerText()).trim() === c.case_number && (await p.locator("h1 [data-case-own-reference]").innerText()).trim() === "SAMPLE-VV-FAMILY-1", title);
 // One evaluate per element (tsx names inner functions with a helper the page does not have).
 const at = (sel: string) => p.evaluate((x) => { const e = document.querySelector(x); return e ? [...document.querySelectorAll("*")].indexOf(e) : -1; }, sel);
 const order = { ov: await at("#overview"), idx: await at("[data-case-index]"), people: await at("[data-case-section=people]"), notes: await at("[data-case-notes]"), docs: await at("[data-documents-panel]") };
@@ -107,7 +109,7 @@ const next0 = (await p.locator("[data-overview-next]").innerText()).replace(/\s+
 ok("IR-6 BR-3: the client still owes answers: the Next step says so, with no button (the hand-off is the card's); one \"Next\" on the page",
   (await p.locator("[data-overview-next]").getAttribute("data-overview-next")) === "client-answers" && /Client A answers on their phone/.test(next0) && (await p.locator("[data-overview-next-go]").count()) === 0 && (await p.getByText(/^Next:/).count()) === 0, next0);
 ok("IR-6 BR-4 fail: no stage deadline and no government step: \"No deadline set\"", (await p.locator("[data-overview-deadline]").getAttribute("data-overview-deadline")) === "none" && /No deadline set/.test(await p.locator("[data-overview-deadline]").innerText()));
-ok("IR-6 BR-8: the people in one line (\"Client A (Sample), Partner, 2 children\"); the person rows stay in People and filings", /^Client A \(Sample\), /.test(await p.locator("[data-overview-people]").innerText()) && (await p.locator("[data-people-filings]").count()) === 1, await p.locator("[data-overview-people]").innerText());
+ok("IR-6 BR-8: the people in one line (\"Priya Raman, Partner, 2 children\"); the person rows stay in People and filings", /^Priya Raman, /.test(await p.locator("[data-overview-people]").innerText()) && (await p.locator("[data-people-filings]").count()) === 1, await p.locator("[data-overview-people]").innerText());
 ok("IR-6 BR-7 fail: without the staff sign-in the Overview says \"Sign in to see notes\", never \"No notes yet\"", (await p.locator("[data-overview-notes]").innerText()).trim() === "Sign in to see notes");
 const hooks = ["h1 [data-case-number-h]", "[data-case-client-line]", "[data-client-card]", "[data-people-filings]", "[data-documents-panel]", "#forms-h", "#readiness-h", "[data-findings]", "[data-submission]", "#gov-steps-h", "[data-case-notes]", "#agent-view", "[data-agent-view-h]"];
 const counts = await Promise.all(hooks.map((h) => p.locator(h).count()));
@@ -154,7 +156,13 @@ const av = await topOf(p, "#agent-view");
 ok("IR-6 S3 (K13 kept): #agent-view still lands on the Agent view", av >= 0 && av < 300, av);
 
 // S4 with BR-3 and BR-4: a government step due yesterday takes the Next step and the deadline.
-const ymd = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
+// QA-IR6-TZ: "yesterday" is the firm's yesterday, counted as the API counts it (case-stages.ts deadlineDay: today =
+// localDate(the case's firm's zone, now), read through platform_firm_calendar(firm key); an unset zone is TIME_ZONE's
+// default). The UTC date (toISOString) is a day ahead of the firm's after 00:00 UTC in a zone behind UTC, so "due
+// yesterday" became "due today" in batches run after 00:00 UTC (runs 47943734815, 47951427517).
+const zone = sql(`select time_zone #>> '{}' from platform_firm_calendar((select firm_key from runtime_case where id = '${id}'))`) || TIME_ZONE.default;
+const firmToday = localDate(zone, new Date());
+const ymd = (d: number) => new Date(Date.parse(`${firmToday}T00:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10);
 const rec = await staff("POST", `/runtime/cases/${id}/milestones`, { idempotencyKey: randomUUID(), milestoneKey: "biometrics", occurredOn: ymd(-10), dueOn: ymd(-1), reference: null, note: null });
 ok("setup: a Biometrics instruction letter due yesterday is recorded (CS-DL3's route)", rec.status === 201 || rec.status === 200, rec);
 await p.goto(`${BASE}/cases/${id}`); await settle(p);

@@ -5,13 +5,14 @@
 //   zsh studio/tools/isolated.sh runtime_r1 4430 start && tsx studio/tests/runtime/setup_visitor_visa.ts 4430 xr_studio_runtime_r1
 //   tsx studio/tests/runtime/check_runtime_r1d.ts 4430 xr_studio_runtime_r1
 import { adobeValidated, asValidated } from "./validated.ts"; // QA-165: the form's own Validate result, not bytes appended
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { request } from "node:http";
 import { join } from "node:path";
 import { client, recorder } from "./api.ts";
+import { option } from "../../acceptance/lib/m3.ts"; // PL-16b: a country pick list takes the Sample family's country
 import { trialFor, readTrials } from "../../api/src/fill-trials.ts";
 
 const PORT = Number(process.argv[2] ?? 4430), DB = process.argv[3] ?? "xr_studio_runtime_r1";
@@ -167,7 +168,7 @@ async function main() {
   r = await call("POST", `/runtime/form-copies/${p71}/lock`, { kind: "filed" }, OFFICER);
   ok("P-71 fail: a copy of a form not ready to file cannot be filed or locked (409), with the reason", r.status === 409 && /facts? to answer or confirm before filing: do that, then generate a new copy/.test(r.body?.detail ?? ""), r.body?.detail);
   // Confirm every required fact IMM 5257 reads for the principal (Sample values by type), then make a new copy.
-  const sample = (q: { value_type: string; shape: { datePrecision: string; phone: boolean }; options: { key: string }[] | null; fact: string }) => q.options?.length ? q.options[0].key : q.shape.phone ? { country_code: "1", number: "5550100" }
+  const sample = (q: { value_type: string; shape: { datePrecision: string; phone: boolean }; options: { key: string; label?: string }[] | null; fact: string }) => q.options?.length ? option(q) : q.shape.phone ? { country_code: "1", number: "5550100" }
     : q.value_type === "yes_no" ? false : q.value_type === "date" ? (q.shape.datePrecision === "month" ? "1990-01" : "1990-01-01") : q.value_type === "number" ? "1000"
     : q.value_type === "address" ? { street_name: "Sample Road", city: "Sample City", country: "Canada" } : /email/.test(q.fact) ? "client.d@example.com" : "SAMPLE";
   // QA-165 (#1318): readiness also lists the mandatory boxes a copy would leave empty ("left empty on the form"); this fixture's
@@ -388,8 +389,25 @@ async function main() {
   await call("PATCH", `/runtime/cases/${caseId}/people/${spouse}`, { applies: true }, OFFICER);
   // One case cannot fill the queue (break m6), counted under a lock on the case (PR #12 review 3): six simultaneous
   // presses with distinct keys give at most five copies; the others are 429 in plain words.
-  const burst: { status: number; body: { id?: string; detail?: string } }[] = await Promise.all([0, 1, 2, 3, 4, 5].map((i) => call("POST", `/runtime/cases/${caseId}/forms/IMM%205257/${P}/generate`, { idempotencyKey: `gen-${run}-burst-${i}` }, OFFICER)));
+  // QA-flaky r1d (Lead 30, 5 Dec): the cap counts copies waiting or running, and a copy is made in about 0.3 s, so on a
+  // slow runner the first copy was finished before the sixth press counted, and all six were rightly accepted. The burst
+  // is held still instead: a second session holds the audit table in SHARE mode, so an accepted press commits its copy
+  // and then waits at its "queued" audit line, before its job is queued; no copy can start until all six have counted.
+  const held = spawn("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atq", "-v", "ON_ERROR_STOP=1"], { stdio: ["pipe", "pipe", "inherit"] });
+  // Review N1: the session is always released (finally), a closed pipe never crashes the run, and taking the lock waits
+  // at most 10 s (psql then exits and holding is false).
+  held.stdin.on("error", () => undefined);
+  const holding = await new Promise<boolean>((resolve) => { held.stdout.on("data", (d: Buffer) => { if (/held/.test(String(d))) resolve(true); }); held.on("exit", () => resolve(false)); held.stdin.write("set lock_timeout = '10s'; begin; lock table audit_event in share mode; select 'held';\n"); });
+  const refused = { n: 0 };
+  let counted: boolean, stillHeld: boolean, pressing: Promise<{ status: number; body: { id?: string; detail?: string } }[]>;
+  try {
+    pressing = Promise.all([0, 1, 2, 3, 4, 5].map((i) => call("POST", `/runtime/cases/${caseId}/forms/IMM%205257/${P}/generate`, { idempotencyKey: `gen-${run}-burst-${i}` }, OFFICER).then((x) => { if (x.status !== 202) refused.n++; return x; })));
+    counted = await until(async () => refused.n + Number(sql(`select count(*) from form_instance where case_id='${caseId}' and idempotency_key like 'gen-${run}-burst-%'`)) >= 6, 30_000);
+    stillHeld = Number(sql(`select count(*) from form_instance where case_id='${caseId}' and idempotency_key like 'gen-${run}-burst-%' and status <> 'QUEUED'`)) === 0;
+  } finally { held.stdin.end("commit;\n"); }
+  const burst: { status: number; body: { id?: string; detail?: string } }[] = await pressing;
   const accepted = burst.filter((x) => x.status === 202);
+  ok("break m6 / QA-flaky r1d guard: the burst was held still (no copy started before all six presses counted)", holding && counted && stillHeld, { holding, counted, stillHeld });
   ok("break m6 / PR #12 review 3 fail: six simultaneous presses with distinct keys make at most 5 copies; the rest are 429 in plain words",
     accepted.length <= 5 && burst.every((x) => x.status === 202 || (x.status === 429 && /being generated; wait for them/.test(x.body.detail ?? ""))) && burst.some((x) => x.status === 429)
     && Number(sql(`select count(*) from form_instance where case_id='${caseId}' and idempotency_key like 'gen-${run}-burst-%'`)) === accepted.length, burst.map((x) => x.status));

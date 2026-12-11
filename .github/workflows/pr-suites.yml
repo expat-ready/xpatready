@@ -16,7 +16,9 @@
 #     the summary; the merge queue and the nightly full set still run them.
 # The pick: change-kind.sh says code, else nothing runs; select-suites.mjs, or --direct when it would pick every suite
 # (the importers and namers of the changed files plus the smoke set: the whole set is the queue's job, P-651); split
-# over ceil(units / 25) parts, at most 12, each a fresh copy (as ci.yml's job "shard"). product/tools/pr-suites-plan.sh.
+# over ceil(units / 25) parts, at most 24, each a fresh copy (as ci.yml's job "shard"). L-PIPE8 P4 (Lead 56, 8 Dec): the
+# whole set instead, only for the risky class (.mergify.yml's product-alone paths) or when main gained a migration since
+# the PR's base (full-suites-when.py; test check-full-suites-when.sh). product/tools/pr-suites-plan.sh.
 # Drafts and Mergify's batch PRs run nothing. A newer push cancels the PR's older run (SPD-2 item 5; was: waited, P-371).
 # Read-only token: it runs the PR's code. US$0 (GitHub's machines), no model call.
 name: pr-suites
@@ -27,8 +29,21 @@ name: pr-suites
 # ci.yml's full run does, that the head is PR #n's head now in this repository and has a "Reviewer: Approve <head>" line by
 # the owner's account or a known reviewer (review round 1 of #3843). Such a
 # run's own check runs sit on main's commit, not the PR's head.
-run-name: "${{ github.event_name == 'workflow_dispatch' && format('pr-suites PR #{0} {1}', inputs.pr, inputs.head) || '' }}"
+# PIPE-MAIN-SMOKE (recovery b, 8 Dec; founder A604): #5900 merged at 10:00 IST 8 Dec on ci and approvals while its own
+# pr-suites was still running; that run finished red at 10:21 IST and main stayed red 6+ hours before the revert (#5971).
+# So this workflow also runs on every push to main: the same jobs on the commit pushed, the suites picked from what the
+# push brought since main's last GREEN smoke (<last green sha>..<sha>; <before>..<sha> when there is none in the newest 30
+# or it is not an ancestor; <sha>^1..<sha> when before is not one either), no test merge (it is main). So a push made
+# while an earlier code push's run is red or still running re-tests that code's suites too: a quick records push can
+# never come out green over a red merge (review round 1 on #6016: #5941 merged at 10:10 IST between #5900's merge and its
+# red at 10:21). Its
+# check "pr-suites" on main's commit is what queue-blocked.py reads: red there is an ACT line, which turns the Enforcer's
+# C09 red, so the current Lead gets it and the founder a push within 15 min. main-smoke/** branches are scratch replays
+# (a past merge re-pushed on its old main) that prove the check turns red; nothing reads them but the dry run.
+run-name: "${{ github.event_name == 'workflow_dispatch' && format('pr-suites PR #{0} {1}', inputs.pr, inputs.head) || github.event_name == 'push' && format('main-smoke {0} {1}', github.ref_name, github.sha) || '' }}"
 on:
+  push:
+    branches: [main, "main-smoke/**"]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
@@ -38,7 +53,8 @@ on:
 concurrency:
   # SPD-2 item 5 (Lead 4, 22 Nov 15:10 IST; P-802): a newer push to the same PR supersedes its older run here; a merge-queue
   # batch (head mergify/...) and a run by hand are never cancelled. P-371's "never cancel" is about cancelling runs by hand.
-  group: pr-suites-${{ github.event.pull_request.number || format('dispatch-{0}', inputs.head) }}
+  # A push has its own group per commit (PIPE-MAIN-SMOKE): one shared group would let GitHub drop a waiting main run.
+  group: pr-suites-${{ github.event.pull_request.number || inputs.head && format('dispatch-{0}', inputs.head) || format('push-{0}', github.sha) }}
   cancel-in-progress: "${{ github.event_name == 'pull_request' && !startsWith(github.event.pull_request.head.ref, 'mergify/') }}"
 permissions: {}
 jobs:
@@ -46,48 +62,73 @@ jobs:
     if: ${{ !github.event.pull_request.draft && !startsWith(github.event.pull_request.head.ref, 'mergify/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions: { contents: read, pull-requests: read, issues: read }   # OS-87: the dispatch check reads the PR and its comments
+    permissions: { contents: read, pull-requests: read, issues: read, actions: read }   # OS-87: the dispatch check reads the PR and its comments; actions: a push reads main's last green smoke
     outputs:
       shards: ${{ steps.p.outputs.shards }}
       n: ${{ steps.p.outputs.n }}
       direct: ${{ steps.p.outputs.direct }}
+      full: ${{ steps.p.outputs.full }}
       base: ${{ steps.p.outputs.main }}
+      range: ${{ steps.p.outputs.range }}
       verdict: ${{ steps.p.outputs.verdict }}
+      width: ${{ steps.p.outputs.width }}
     env:
       P: ai-workers/problem-1-pathway-setup-and-form-filling/product
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0, filter: "blob:none", persist-credentials: false }
-      - name: a dispatched run (OS-87) tests only a reviewed head of this repository's PR (as ci.yml's full run; fails the run)
+      - name: a dispatched run (OS-87) tests only a reviewed head of this repository's PR (as ci.yml's full run; reviewer-gate.py, P-964; fails the run)
         if: github.event_name == 'workflow_dispatch'
         env: { HEAD_SHA: "${{ inputs.head }}", PRN: "${{ inputs.pr }}", GH_TOKEN: "${{ github.token }}", REVIEWERS: "${{ vars.REVIEWERS }}" }
         run: |
           [[ "$PRN" =~ ^[1-9][0-9]{0,6}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::pr-suites: pr and head must be a number and a 40-hex commit id"; exit 1; }
           now=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PRN" --jq '"\(.head.sha) \(.head.repo.full_name // "")"') || exit 1
           [ "$now" = "$HEAD_SHA $GITHUB_REPOSITORY" ] || { echo "::error::pr-suites: that commit is not the head of this repository's PR #$PRN now"; exit 1; }
-          export WHO="${GITHUB_REPOSITORY%%/*} $REVIEWERS"
-          ok=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PRN/comments?per_page=100" --jq '[.[] | select(.user.login as $l | (env.WHO | split(" ")) | index($l)) | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")
-            | select((.body // "") | gsub("[*_`]"; "") | test("(^|\n)\\s*reviewer:\\s*approve[sd]?\\s+" + env.HEAD_SHA + "\\b"; "i"))] | length') || exit 1
-          grep -qx '[1-9][0-9]*' <<< "$ok" || { echo "::error::pr-suites: no \"Reviewer: Approve <this head>\" line by the owner's account or a known reviewer on PR #$PRN"; exit 1; }
+          # P-964 (PIPE-READER-ID part 1): the owner's/reviewers' comment line, or claude[bot]'s APPROVED review on this head
+          # together with the fresh reviewer's line staged at this head (product/tools/reviewer-gate.py, the one rule).
+          v=$(python3 -I "$P/tools/reviewer-gate.py" --repo "$GITHUB_REPOSITORY" --pr "$PRN" --head "$HEAD_SHA" --who "${GITHUB_REPOSITORY%%/*} $REVIEWERS") \
+            || { echo "::error::pr-suites: PR #$PRN is not reviewed on this head: $v"; exit 1; }
+          echo "pr-suites: $v"
       - id: p
         name: which suites can this change affect? (pr-suites-plan.sh; a failed plan runs nothing, says so, and turns job pr-suites red, P-822)
         continue-on-error: true
-        env: { HEAD_SHA: "${{ github.event.pull_request.head.sha || inputs.head }}", PRN: "${{ github.event.pull_request.number || inputs.pr }}" }
+        env: { HEAD_SHA: "${{ github.event.pull_request.head.sha || inputs.head || github.sha }}", PRN: "${{ github.event.pull_request.number || inputs.pr }}", BEFORE: "${{ github.event.before }}", GH_TOKEN: "${{ github.token }}" }
         run: |
+          width=""
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            # PIPE-MAIN-SMOKE: the pushed commit itself (no test merge), from main's last green smoke (header above)
+            anc() { [[ "$1" =~ ^[0-9a-f]{40}$ && "$1" != "$HEAD_SHA" ]] && git merge-base --is-ancestor "$1" "$HEAD_SHA" 2>/dev/null; }
+            green=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pr-suites.yml/runs?event=push&status=success&per_page=30&branch=$GITHUB_REF_NAME" \
+              --jq '[.workflow_runs[] | select(.head_branch == env.GITHUB_REF_NAME)] | sort_by(.created_at) | last | .head_sha // ""') || { echo "::warning title=main-smoke::last green smoke unreadable: red, never a narrower range (review round 3)"; echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; }
+            if anc "$green"; then main=$green; elif anc "$BEFORE"; then main=$BEFORE; else main=$(git rev-parse "$HEAD_SHA^1") || { echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; }; fi
+            # review rounds 4-5: full width unless main is known red (its newest finished push run, cancelled and skipped left
+            # out, failed: queue-blocked.py's rule) and this range reaches back past before to re-test it: then 3 at once.
+            # An unfinished run is not red, so a busy main's first red is named in ~40 min; an unreadable list is full width.
+            known=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pr-suites.yml/runs?event=push&status=completed&per_page=30&branch=$GITHUB_REF_NAME" \
+              --jq '[.workflow_runs[] | select(.head_branch == env.GITHUB_REF_NAME and .conclusion != "cancelled" and .conclusion != "skipped")] | sort_by(.created_at) | last | .conclusion // ""') || known=""
+            if [ "$main" != "$BEFORE" ] && anc "$BEFORE" && [[ "$known" =~ ^(failure|timed_out|startup_failure|action_required)$ ]]; then width=3; else width=30; fi
+            range="$main..$HEAD_SHA"; echo "**main-smoke:** $GITHUB_REF_NAME, the suites of $range (PIPE-MAIN-SMOKE)" >> "$GITHUB_STEP_SUMMARY"
+          else
           # OS-87: a dispatched run's inputs are a number and 40 hex characters, or nothing runs (red: verdict fail)
           if ! [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$PRN" =~ ^[1-9][0-9]{0,6}$ ]]; then echo "::warning title=pr-suites::not a PR number and head: no suite ran"; echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; fi
           main=$(git rev-parse origin/main)
           st=0; out=$(bash "$P/tools/pr-base.sh" merge "$HEAD_SHA" "$main") || st=$?
           if [ "$st" != 0 ]; then echo "::warning title=pr-suites::pr-base.sh merge exit $st (1: does not merge onto main $main or refused; 2: could not run): no suite ran"; echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; fi
           range=$(tail -1 <<< "$out")
+          fi
           st=0; kind=$(bash "$P/tools/change-kind.sh" "$range") || st=$?
           if [ "$st" != 0 ]; then echo "::warning title=pr-suites::change-kind.sh exit $st: no suite ran"; echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; fi   # breaker M2: a crash is red, never "nothing to run"
           if [ "$kind" != code ]; then echo "**pr-suites:** change kind \"$kind\": no suite to run." >> "$GITHUB_STEP_SUMMARY"; echo verdict=none >> "$GITHUB_OUTPUT"; exit 0; fi
-          st=0; plan=$(bash "$P/tools/pr-suites-plan.sh" "$range") || st=$?
+          # L-PIPE8 P4 (Lead 56, 8 Dec): the whole set on head+main only for the risky class (.mergify.yml product-alone's
+          # paths) or when main gained a migration since the PR's base; every other PR its affected suites (fails closed).
+          st=0; fw=$(python3 -I "$P/tools/full-suites-when.py" --main "$main" --head "$HEAD_SHA") || st=$?
+          if [ "$st" != 0 ]; then echo "::warning title=pr-suites::full-suites-when.py exit $st: no suite ran"; echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; fi
+          full=$(sed -n 's/^full=//p' <<< "$fw"); echo "**pr-suites:** $(sed -n 's/^why=//p' <<< "$fw")" >> "$GITHUB_STEP_SUMMARY"
+          st=0; plan=$(PR_SUITES_FULL="$full" bash "$P/tools/pr-suites-plan.sh" "$range") || st=$?
           if [ "$st" != 0 ]; then echo "::warning title=pr-suites::pr-suites-plan.sh exit $st: no suite ran ($plan)"; echo verdict=fail >> "$GITHUB_OUTPUT"; exit 0; fi
           v=run
           if grep -qx 'shards=\[\]' <<< "$plan"; then v=none; fi   # no unit: nothing to run, green (P-822)
-          printf '%s\nmain=%s\nverdict=%s\n' "$plan" "$main" "$v" | tee -a "$GITHUB_OUTPUT"
+          printf '%s\nmain=%s\nrange=%s\nverdict=%s\nwidth=%s\n' "$plan" "$main" "$range" "$v" "$width" | tee -a "$GITHUB_OUTPUT"
   parts:
     needs: plan
     if: ${{ needs.plan.outputs.shards != '' && needs.plan.outputs.shards != '[]' }}
@@ -96,8 +137,8 @@ jobs:
     permissions: { contents: read }
     strategy:
       fail-fast: false
-      # P-936 hold made standing (pipeline lane brief from Lead 47, 7 Dec 12:2x IST: the enterprise job cap was 180/180, ~60 of the running jobs second-track parts): a second-track PR runs at most 3 parts at once; every other run is unlimited (30, above the plan's part count). Second track = label "track: second", or a title containing "IR-" or "Track C" or "Track D6", or head branch claude/clever-cannon-39bvg5* (C2) or claude/nice-archimedes-fnd6pg (C3). Undo: delete the max-parallel line.
-      max-parallel: "${{ (contains(github.event.pull_request.labels.*.name, 'track: second') || contains(github.event.pull_request.title, 'IR-') || contains(github.event.pull_request.title, 'Track C') || contains(github.event.pull_request.title, 'Track D6') || startsWith(github.event.pull_request.head.ref, 'claude/clever-cannon-39bvg5') || startsWith(github.event.pull_request.head.ref, 'claude/nice-archimedes-fnd6pg')) && 3 || 30 }}"
+      # P-936 hold made standing (pipeline lane brief from Lead 47, 7 Dec 12:2x IST: the enterprise job cap was 180/180, ~60 of the running jobs second-track parts): a second-track PR runs at most 3 parts at once; a push run (PIPE-MAIN-SMOKE, review rounds 3-4) takes the plan's width: 3 only for a re-test past before while main's newest finished push run is red, else 30 (a red main must not stack 24-part runs); every other run is unlimited (30, above the plan's part count). Second track = label "track: second", or a title containing "IR-" or "Track C" or "Track D6", or head branch claude/clever-cannon-39bvg5* (C2) or claude/nice-archimedes-fnd6pg (C3). Undo: delete the max-parallel line.
+      max-parallel: "${{ github.event_name == 'push' && fromJSON(needs.plan.outputs.width || '3') || (contains(github.event.pull_request.labels.*.name, 'track: second') || contains(github.event.pull_request.title, 'IR-') || contains(github.event.pull_request.title, 'Track C') || contains(github.event.pull_request.title, 'Track D6') || startsWith(github.event.pull_request.head.ref, 'claude/clever-cannon-39bvg5') || startsWith(github.event.pull_request.head.ref, 'claude/nice-archimedes-fnd6pg')) && 3 || 30 }}"
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     env:
@@ -105,6 +146,7 @@ jobs:
       S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
       N: ${{ needs.plan.outputs.n }}
       DIRECT: ${{ needs.plan.outputs.direct }}
+      FULL: ${{ needs.plan.outputs.full }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0, persist-credentials: false }
@@ -118,9 +160,11 @@ jobs:
         name: the test merge on the plan's main, the packages, the web app, Chromium (cloud-setup.sh)
         continue-on-error: true
         timeout-minutes: 20
-        env: { HEAD_SHA: "${{ github.event.pull_request.head.sha || inputs.head }}", MAIN: "${{ needs.plan.outputs.base }}" }
+        env: { HEAD_SHA: "${{ github.event.pull_request.head.sha || inputs.head }}", MAIN: "${{ needs.plan.outputs.base }}", PLAN_RANGE: "${{ needs.plan.outputs.range }}" }
         run: |
-          out=$(bash "$P/tools/pr-base.sh" merge "$HEAD_SHA" "$MAIN"); range=$(tail -1 <<< "$out")
+          # PIPE-MAIN-SMOKE: a push is tested as checked out (the pushed commit), with the plan's range
+          if [ "$GITHUB_EVENT_NAME" = push ]; then range=$PLAN_RANGE
+          else out=$(bash "$P/tools/pr-base.sh" merge "$HEAD_SHA" "$MAIN"); range=$(tail -1 <<< "$out"); fi
           echo "RANGE=$range" >> "$GITHUB_ENV"; echo "tested: $range"
           bash "$P/tools/cloud-setup.sh"
           cd "$S" && ./node_modules/.bin/playwright install chromium
@@ -133,14 +177,16 @@ jobs:
           # SPD-2 item 2 (P-802): the suites of the modules the change touches plus the always-run set (--modules)
           # P-822: the quarantined suites, each with its owner and date; each keeps a "quarantined" row in the summary
           SUITES_QUARANTINE_AUTO=$(grep -vE '^[[:space:]]*(#|$)' "$P/tools/pr-suites-quarantine.txt" | xargs); export SUITES_QUARANTINE_AUTO
-          bash "$P/tools/run-suites.sh" --demo --retry --changed "$RANGE" --modules --shard "${{ matrix.shard }}/$N" | tee suites.md
+          # L-PIPE8 P4: FULL (the plan's full=true) runs the whole set as the merge queue does; else the change's suites
+          if [ "$FULL" = true ]; then pick=(--skip-quarantined); else pick=(--changed "$RANGE" --modules); fi
+          bash "$P/tools/run-suites.sh" --demo --retry "${pick[@]}" --shard "${{ matrix.shard }}/$N" | tee suites.md
           exit ${PIPESTATUS[0]}
       - name: summary
         if: always()
         continue-on-error: true
         env: { SETUP: "${{ steps.setup.outcome }}", OUTCOME: "${{ steps.s.outcome }}" }
         run: |
-          { echo "**pr-suites (P-822):** part ${{ matrix.shard }} of $N$([ "$DIRECT" = true ] && echo ', --direct (the change would pick every suite; the queue runs them)'). Set-up: $SETUP. Suites: ${OUTCOME:-not run}. The merge queue needs job pr-suites green on this head (.mergify.yml)."; echo
+          { echo "**pr-suites (P-822):** part ${{ matrix.shard }} of $N$([ "$FULL" = true ] && echo ', the whole set (L-PIPE8 P4: risky class or a new migration on main)')$([ "$DIRECT" = true ] && echo ', --direct (the change would pick every suite; the queue runs them)'). Set-up: $SETUP. Suites: ${OUTCOME:-not run}. The merge queue needs job pr-suites green on this head (.mergify.yml)."; echo
             [ -f suites.md ] && cat suites.md; } >> "$GITHUB_STEP_SUMMARY"
           [ "$SETUP" = success ] && [ "$OUTCOME" = success ] || echo "::warning title=pr-suites::part ${{ matrix.shard }} of $N: set-up $SETUP, suites ${OUTCOME:-not run}; read the summary"
       - name: logs (only when a suite failed)

@@ -318,7 +318,7 @@ test("PF-8b F2b fail: the suffix missing, the production domain on staging, or a
 // --- PF-8b F3: no-domain mode (-c xr:domain=none -c xr:certArn=<arn>): staging with no zone, DNS certificate or SES;
 // production unchanged. The ARN is context written into the template, never a deploy parameter.
 const ARN = "arn:aws:acm:ca-central-1:123456789012:certificate/0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b";
-const ndApp = (extra: Record<string, unknown> = {}) => allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:certArn": ARN, ...extra } }).app);
+const ndApp = (extra: Record<string, unknown> = {}) => allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:certArn": ARN, ...extra } }).app);
 const nd = ndApp();
 const ndStaging = nd.find((x) => x.name === "xr-staging")!.template, ndProduction = nd.find((x) => x.name === "xr-production")!.template;
 const count = (t: Template, type: string) => of(t, type).length;
@@ -369,8 +369,9 @@ test("PF-8b F3 fail: a zone left in, a listener on another or a non-ACM certific
   t.Resources!.StrayGrant = { Type: "AWS::IAM::Policy", Properties: { PolicyDocument: { Statement: [{ Effect: "Allow", Action: "ses:SendEmail", Resource: "*" }] } } };
   for (const [id, l] of of(t, "AWS::ElasticLoadBalancingV2::Listener")) if (l.Properties?.Port === 80) delete t.Resources![id];
   const f = noDomainFindings(t);
-  assert.equal(f.length, 6, f.join("\n"));
-  for (const w of ["StrayZone: AWS::Route53::HostedZone", "not one imported ACM certificate", "not the load balancer's AWS name", "is not fixed lower case", "StrayGrant: an SES grant", "port 80 does not redirect"]) assert.ok(f.some((l) => l.includes(w)), w);
+  // SES-SENDER: the stray SES grant is now named four ways (a second SES statement, its action, its resource, no task role)
+  assert.equal(f.length, 9, f.join("\n"));
+  for (const w of ["StrayZone: AWS::Route53::HostedZone", "not one imported ACM certificate", "not the load balancer's AWS name", "is not fixed lower case", "StrayGrant: an SES grant on \"*\"", "2 SES statements in no-domain mode", "port 80 does not redirect"]) assert.ok(f.some((l) => l.includes(w)), w);
   const t3 = clone(ndStaging); // an ARN with something before it (break 6: the pattern is anchored)
   of(t3, "AWS::ElasticLoadBalancingV2::Listener").find(([, l]) => l.Properties?.Protocol === "HTTPS")![1].Properties!.Certificates = [{ CertificateArn: `x${ARN}` }];
   assert.deepEqual(noDomainFindings(t3).filter((l) => l.includes("not one imported ACM certificate")).length, 1);
@@ -425,13 +426,14 @@ test("QA-643 pass: each staff pool takes a passkey with user verification as bot
       assert.equal(P.WebAuthnUserVerification, staff ? "required" : undefined, id);
       assert.equal(P.WebAuthnRelyingPartyID, staff ? domainOf(s.name) : undefined, id);
       assert.equal(P.UserPoolTier, "ESSENTIALS", id);
-      // PF-4bs (Lead 23, 24 Nov): a staff client signs in only through our API's admin password flow until passkeys are built
-      assert.deepEqual([...flows].sort(), staff ? ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"] : ["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_SRP_AUTH"], id);
+      // PF-4bs (Lead 23, 24 Nov): a staff client signs in through our API's admin password flow; with passkeys (a domain) it
+      // also allows USER_AUTH, which Cognito's passkey calls need on the token's own client (R1.5 PF-4bp-stg)
+      assert.deepEqual([...flows].sort(), staff ? ["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_AUTH"] : ["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_SRP_AUTH"], id);
     }
   }
 });
 
-test("QA-643 fail: a passkey off, an extra first factor, an email or SMS second step, a remembered device, one without user verification, a passkey as one factor only, another relying party, the Lite tier, a staff client with any flow but the admin password flow and refresh (PF-4bs) are caught", () => {
+test("QA-643 fail: a passkey off, an extra first factor, an email or SMS second step, a remembered device, one without user verification, a passkey as one factor only, another relying party, the Lite tier, a staff client with any flow but the admin password flow and refresh (PF-4bs), and with a domain USER_AUTH (R1.5 PF-4bp-stg), are caught", () => {
   const cases: [string, (P: Record<string, any>, c: Record<string, any>) => void][] = [
     ["not exactly a password and a passkey", (P) => { P.Policies.SignInPolicy.AllowedFirstAuthFactors = ["PASSWORD"]; }],
     ["not exactly a password and a passkey", (P) => { delete P.Policies.SignInPolicy; }],
@@ -439,15 +441,15 @@ test("QA-643 fail: a passkey off, an extra first factor, an email or SMS second 
     ["not the authenticator app only", (P) => { P.EnabledMfas = ["EMAIL_OTP"]; }],
     ["not the authenticator app only", (P) => { P.EnabledMfas = ["SOFTWARE_TOKEN_MFA", "SMS_MFA"]; }],
     ["could skip the second step", (P) => { P.DeviceConfiguration = { ChallengeRequiredOnNewDevice: false, DeviceOnlyRememberedOnUserPrompt: false }; }],
-    ["not the admin password flow and refresh only", (_P, c) => { c.ExplicitAuthFlows = [...c.ExplicitAuthFlows, "ALLOW_USER_PASSWORD_AUTH"]; }],
-    ["not the admin password flow and refresh only", (_P, c) => { c.ExplicitAuthFlows = [...c.ExplicitAuthFlows, "ALLOW_CUSTOM_AUTH"]; }],
+    ["not the admin password flow, refresh and USER_AUTH only", (_P, c) => { c.ExplicitAuthFlows = [...c.ExplicitAuthFlows, "ALLOW_USER_PASSWORD_AUTH"]; }],
+    ["not the admin password flow, refresh and USER_AUTH only", (_P, c) => { c.ExplicitAuthFlows = [...c.ExplicitAuthFlows, "ALLOW_CUSTOM_AUTH"]; }],
     ["user verification \"preferred\", not required", (P) => { P.WebAuthnUserVerification = "preferred"; }],
     ["a passkey is \"SINGLE_FACTOR\"", (P) => { P.WebAuthnFactorConfiguration = "SINGLE_FACTOR"; }],
     ["a passkey is null", (P) => { delete P.WebAuthnFactorConfiguration; }],
     ["relying party \"evil.example\", not expatready.com", (P) => { P.WebAuthnRelyingPartyID = "evil.example"; }],
     ["tier \"LITE\" has no passkey sign-in", (P) => { P.UserPoolTier = "LITE"; }],
-    ["not the admin password flow and refresh only", (_P, c) => { c.ExplicitAuthFlows = ["ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]; }],
-    ["not the admin password flow and refresh only", (_P, c) => { c.ExplicitAuthFlows = [...c.ExplicitAuthFlows, "ALLOW_USER_AUTH"]; }],
+    ["not the admin password flow, refresh and USER_AUTH only", (_P, c) => { c.ExplicitAuthFlows = ["ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]; }],
+    ["not the admin password flow, refresh and USER_AUTH only", (_P, c) => { c.ExplicitAuthFlows = c.ExplicitAuthFlows.filter((f: string) => f !== "ALLOW_USER_AUTH"); }],
   ];
   for (const name of ["-staff", "-own-staff"]) for (const [want, breakIt] of cases) {
     const t = clone(t0);

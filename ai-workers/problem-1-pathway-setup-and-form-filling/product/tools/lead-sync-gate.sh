@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+[ "${GITHUB_ACTIONS:-}" = true ] && [ "${XR_BUILDER_RUNNER:-}" = 1 ] && exit 0  # LAB-AUT-6: Mac-only hook, off on the claude-builder.yml runner
 # E1 (Lead 18, 29 Nov): the real stop for a Lead copy that is not on origin/main. A SessionStart hook cannot end a
 # session (the hooks reference lists SessionStart as context only), so lead-sync.sh start writes .git/lead-sync-refused
 # when it refuses, and this UserPromptSubmit hook blocks every prompt in that copy while the file exists, with its reason

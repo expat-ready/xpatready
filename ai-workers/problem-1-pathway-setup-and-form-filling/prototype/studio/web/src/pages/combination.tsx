@@ -3,7 +3,6 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-r
 import { type CatalogueLeaf, type CombinationSummary, type CombinationView, type NextAction } from "../../../contracts/programs";
 import { tabOf, TABS, type WorkspaceView } from "../../../contracts/workspace";
 import { TestsTab } from "@/components/answer-keys";
-import { waitsForMap } from "../../../engine/setup-checklist";
 import { nextStepHref, STEP_LABEL, tabCounts, tabSteps, type BadgeTab, type ItemKind } from "../../../contracts/setup-checklist";
 import { ArrowRight, Plus, Sparkles } from "lucide-react";
 import { useWhere, type Crumb } from "@/components/frame"; // BK-3: one "where am I" line
@@ -27,7 +26,7 @@ import { EligibilityGatesSection } from "@/components/eligibility-gates-editor";
 import { DocumentsTab } from "@/pages/workspace/documents";
 import { PreviewTab, usePreviewParams } from "@/pages/workspace/preview";
 import { LEVEL_TEXT } from "@/components/levels";
-import { plural, toDoWords, toFixWords } from "../../../contracts/counts";
+import { blockWords, plural, toDoWords, toFixWords } from "../../../contracts/counts";
 import { LIVE_NEXT, STATE_WORDS } from "../../../contracts/status-words";
 
 /** Where it sits, read-only here (P-125 (3)), in the level colours of the shared Trail (S3 m6). */
@@ -84,9 +83,10 @@ export function CombinationPage() {
   const last = d.releases[0];
   const row = sum.data?.row;
   const changes = sum.data?.changes ?? 0;
-  // QA-184: what blocks release, the number To review's row and the Overview's Review and release row say too; a form
-  // with no field map is its own step ("Map N forms"), so it is left out here as in every other count (V3 B1).
-  const errorCount = d.draft.problems.filter((p) => p.level === "error" && !waitsForMap(p)).length;
+  // QA-184, PL-19 (UX-6): what blocks release is the API's one count (setup.counts.blocking), the number step 5, the
+  // Overview tile, Review and release and To review's row say too; a form with no field map is its own step ("Map N
+  // forms"), so it is left out there as in every other count (V3 B1).
+  const errorCount = sum.data?.setup?.counts.blocking ?? 0;
   // X1 (slice C2): each setup tab says how many open setup items land on it, from the summary's checklist.
   const retired = !!sum.data?.row?.retired;
   const badges = tabCounts(retired ? null : sum.data?.setup), steps = tabSteps(retired ? null : sum.data?.setup);
@@ -136,7 +136,7 @@ export function CombinationPage() {
       <div role="tabpanel" aria-label={TABS.find((t) => t.key === tab)!.label}>
         {tab === "overview" ? <OverviewTab d={d} sum={sum.data} show={sp.get("show")} failed={sum.isError} onRetry={() => void sum.refetch()} />
           : tab === "documents" ? <DocumentsTab id={c.id} />
-          : tab === "review" ? <ReviewTab d={d} changesCount={sum.data ? changes : undefined} countFailed={sum.isError} onRetryCount={() => void sum.refetch()} retired={retired} />
+          : tab === "review" ? <ReviewTab d={d} changesCount={sum.data ? changes : undefined} blocking={retired ? 0 : sum.data?.setup?.counts.blocking} countFailed={sum.isError} onRetryCount={() => void sum.refetch()} retired={retired} />
           : tab === "tests" ? <TestsTab id={c.id} />
           : tab === "preview" && sp.get("view") === "studio" ? <div className="space-y-3"><Link className="text-sm text-text-link underline" to={`/c/${id}/preview`}>Back to the preview by person</Link><StudioPreview d={d} /></div>
           : <WorkspaceTab id={c.id} tab={tab} hasRelease={!!last} />}
@@ -231,6 +231,6 @@ export function tabName(label: string, open: number, problems: number) {
 }
 /** The tip: what the badge counts, in full, and the steps the open items belong to. */
 export function tabTip(label: string, open: number, problems: number, steps: string[] = []) {
-  const parts = [open ? `${plural(open, "setup item")} open on ${label}${steps.length ? ` (${steps.join(", ")})` : ""}` : "", problems ? `${plural(problems, "problem")} to fix before release` : ""].filter(Boolean);
+  const parts = [open ? `${plural(open, "setup item")} open on ${label}${steps.length ? ` (${steps.join(", ")})` : ""}` : "", problems ? blockWords(problems) : ""].filter(Boolean); // PL-19: step 5's and the tile's words
   return parts.join("; ");
 }

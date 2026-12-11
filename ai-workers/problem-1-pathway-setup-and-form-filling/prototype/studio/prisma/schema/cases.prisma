@@ -80,6 +80,9 @@ model Case {
   decisions         CaseDecision[]      // CS-C1a
   milestones        CaseMilestone[]     // CS-DL3 part 1
   atRisk            CaseAtRisk[]        // PF-121 part 1
+  corpJob           CorpJob?            @relation("CorpJobCase") // CS-98a: the LMIA file's job (case-corporate.prisma)
+  corpPermitOf      CorpPosition[]      @relation("CorpPositionLinkedCase") // CS-98a: LMIA positions whose permit case this is
+  corpLinksTo       CorpCaseLink[]      @relation("CorpLinkToCase") // CS-98a: links from LMIA files to this case
   closedFromStage   CaseStage?          @relation("CaseClosedFromStage", fields: [closedFromStageId], references: [id], onDelete: NoAction)
   /// CS-K1: firm-matched by the key (always) and by the platform firm id (once both are filled: CS-W1 part 1 leaves it null).
   client            CaseClient          @relation("CaseClient", fields: [clientId, workspaceId, firmKey], references: [id, workspaceId, firmKey], onDelete: Restrict, onUpdate: Restrict)
@@ -164,6 +167,7 @@ model CaseClient {
 
   cases       Case[] @relation("CaseClient")
   casesOfFirm Case[] @relation("CaseClientFirm")
+  corpLocations CorpEmployerLocation[] @relation("CorpLocationClient") // CS-98a: the employer's work locations
 
   @@unique([id, workspaceId, firmKey])
   @@unique([id, firmId])
@@ -357,6 +361,7 @@ model Party {
   fromFirm     PartyRelationship[] @relation("PartyRelFromFirm")
   toFirm       PartyRelationship[] @relation("PartyRelToFirm")
   subjectsFirm AnswerSubject[]     @relation("AnswerSubjectPartyFirm") // CS-W2 part answers
+  corpPositions CorpPosition[]     @relation("CorpPositionWorker") // CS-98a: the LMIA positions this person fills
 
   @@unique([id, firmId])
   @@index([workspaceId])

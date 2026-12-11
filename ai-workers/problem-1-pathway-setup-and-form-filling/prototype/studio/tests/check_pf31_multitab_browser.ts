@@ -22,6 +22,7 @@ import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts
 import { client, recorder } from "./runtime/api.ts";
 import { shown, tabs, until, walkSharedRecord, walkStaleSave } from "./lib/multi-view.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { autoConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2]), process.argv[3] ?? ""];
@@ -64,7 +65,7 @@ const context = async (width = 1440): Promise<BrowserContext> => {
   await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, T);
   return ctx;
 };
-const page = async (ctx: BrowserContext) => { const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message)); p.on("dialog", (d) => void (closeAnswer || d.type() === "beforeunload" ? d.accept() : d.dismiss())); return p; };
+const page = async (ctx: BrowserContext) => { const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message)); p.on("dialog", (d) => void (closeAnswer || d.type() === "beforeunload" ? d.accept() : d.dismiss())); await autoConfirm(p, true); return p; };   // IR-15: a panel's "Discard …?" is the app's own dialog (yes); closing a workspace tab still asks natively (workspace.tsx, a follow-up)
 const nameField = (p: Page) => p.locator('[role="dialog"] [data-office-name]');
 const officeRows = (p: Page) => shown(p).locator("[data-office-row]").first().waitFor({ timeout: 60_000 });
 const officePath = (id: string) => `/platform/offices/${id}`;

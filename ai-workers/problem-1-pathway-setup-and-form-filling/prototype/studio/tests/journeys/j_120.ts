@@ -177,7 +177,9 @@ try {
   await signIn(ps, SUPPORT);
   const supMenu = await ps.getByRole("navigation", { name: "Console" }).innerText();
   await ps.goto(`${BASE}/system/templates`);
-  const noKey = await ps.locator("main").innerText({ timeout: 15_000 }).catch(() => "");
+  // R1.120 (nightly 10 Dec, walks batch 5): read the answer, never the frame's "Checking who is signed in…" before the
+  // session check settles (probed 5+5 times, me delayed 0 and 2.5 s: the page always settles on the no-key words).
+  const noKey = await ps.locator('[data-not-yours="/system/templates"]').innerText({ timeout: 15_000 }).catch(async () => `not settled: ${await ps.locator("main").innerText().catch(() => "")}`);
   ok("J-120 C1 wall: Support (no template key) has no Templates entry and reads the no-key words on the address", !supMenu.includes("Templates") && /permission this page needs/.test(noKey), noKey.slice(0, 160));
   await ps.context().close();
   const po = await fresh(1024, 800);

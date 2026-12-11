@@ -257,7 +257,14 @@ try {
   // ------------------------------------------------------------------------- round 1's breaker findings (P2-1 .. P2-5)
   // P2-1: the representative of record signs for a host with no licence record (user-O) on a lead the signer does not
   // see (everyone-sees-all off, the colleague owns it): the signer still reaches the agreement; a third person does not.
+  // The representative of record is firm A's licensed representative named first (service.ts signatory(): by display
+  // name). Since IR-2b's realistic names that is "Daniel Osei" (user-T), before "Elena Marchetti" (user-R); the third
+  // person is the other one, without the list-all key.
+  const nameOf = (actor: string) => sql(`select display_name from platform_staff where actor_id = '${actor}'`);
+  const [rorActor, otherActor] = nameOf("user-T") < nameOf("user-R") ? ["user-T", "user-R"] : ["user-R", "user-T"];
+  ok("FO-3c2 B1 set-up: the seed's names put Daniel Osei (user-T) first by name among firm A's licensed representatives", rorActor === "user-T" && nameOf("user-T") === "Daniel Osei", { T: nameOf("user-T"), R: nameOf("user-R") });
   const Ohost = ctxOf(sid("user-O"), A, officer), Tview = ctxOf(sid("user-T"), A, officer.filter((k) => k !== "agent/prospect:view.all" && k !== "agent/prospect:assign"));
+  const third = ctxOf(sid(otherActor), A, officer.filter((k) => k !== "agent/prospect:view.all" && k !== "agent/prospect:assign"));
   const typeO = await type(A, "p2-free-o", [Ohost.staffId]);
   const b7 = await book(A, typeO, Ohost.staffId, pat, -180);
   await clock.set(new Date(b7.startsAt.getTime() - 10 * MIN));
@@ -265,14 +272,14 @@ try {
   const a7 = s7?.sent ? s7.agreementId : "";
   const rep7 = sql(`select representative_staff_id from fo_retainer where id = '${a7}'`);
   await writeSetting(db, { firmId: A, key: EVERYONE_SEES_ALL.key, value: false, by: "system:test", workspaceId: ws });
-  const RnoAll = ctxOf(R.staffId, A, R.keys.filter((k) => k !== "agent/prospect:view.all" && k !== "agent/prospect:assign"));
+  const RnoAll = ctxOf(sid(rorActor), A, R.keys.filter((k) => k !== "agent/prospect:view.all" && k !== "agent/prospect:assign"));
   const readSigner = await answer(() => svc.read(RnoAll, a7)), seesBooking = await answer(() => svc.forBooking(RnoAll, b7.id));
   await clock.set(new Date(b7.startsAt.getTime() + 5 * MIN));
   const signed7 = a7 ? await signAll(a7, "pat@client.example", RnoAll).catch((e) => `threw ${String(e).slice(0, 120)}`) : "";
   await clock.set(today);
   ok("FO-3c2 B1 pass (break P2-1): the representative of record, who signs for a host with no licence record, reads the agreement and signs it although the booking is not one they see",
-    rep7 === R.staffId && readSigner.status === 200 && seesBooking.status === 404 && signed7 === "SIGNED", { rep7: rep7 === R.staffId, readSigner: readSigner.status, seesBooking: seesBooking.status, signed7 });
-  ok("FO-3c2 B1 fail: a colleague who neither signs nor sees the booking still reads the one not-found", (await answer(() => svc.read(Tview, a7))).status === 404);
+    rep7 === RnoAll.staffId && readSigner.status === 200 && seesBooking.status === 404 && signed7 === "SIGNED", { rep7: rep7 === RnoAll.staffId, readSigner: readSigner.status, seesBooking: seesBooking.status, signed7 });
+  ok("FO-3c2 B1 fail: a colleague who neither signs nor sees the booking still reads the one not-found", (await answer(() => svc.read(third, a7))).status === 404);
   // P2R2-1 (Lead 1's ruling on #3184): an agreement that ended unsigned still holds; while the meeting is ahead the
   // catch-up sends a fresh one, and its signature lifts the hold. A past meeting gets none until it is rescheduled.
   const latestOf = (bookingId: string) => sql(`select r.id || ':' || r.status from fo_retainer r join fo_retainer_version v on v.retainer_id = r.id and v.n = 1 where r.kind = 'CONSULTATION' and v.merge_values->>'booking.id' = '${bookingId}' order by r.created_at desc, r.id desc limit 1`).split(":");
