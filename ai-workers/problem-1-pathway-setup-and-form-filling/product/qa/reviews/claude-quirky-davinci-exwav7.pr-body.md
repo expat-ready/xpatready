@@ -42,14 +42,19 @@ After the merge, at :4400 sign in as a Sample firm's Owner, open Plan and billin
 ## Cost and context
 US$0 (no Stripe call, live AI off). Context share: one lane session.
 
-## Questions for the tech lead
-1. **Migration slot:** the folder is held until SA1-COUNTRY merges (your order). Recommendation: when it merges, I re-stamp after its migration, commit, run the pack on a fresh copy and ask the reviewer then.
-2. **Super Admin change (row: "the Owner and our Super Admin can change it later"):** not built here; it needs a system-console route on a named bypass use (`asBypass`) and its walls entry. Recommendation: a small follow-up row (S) on the system console, so this PR stays M.
-3. **"Asked … before the card step":** the section shows "Needed before your first invoice" and a warning until recorded, but the card step is not blocked: an Admin may add the card but cannot record the numbers, so blocking would stop them. Recommendation: keep it a prompt; ask the founder only if a hard stop is wanted.
-4. **QST format:** Sample until someone reads Revenu Québec's page (not on the cloud network). Recommendation: the Mac reads it and the row in compliance-trace moves to Official.
-5. **New screen part:** concept addendum `screens/PF-5s/concept-sa4-taxnum.md` for your approval.
-6. Records: the dispatch names `compliance-trace.md` as a file to touch, but this copy's stop check (P-314) refuses it. The rows are proposed above. Recommendation: you add them with the merge.
-7. Focus list: proposed line "R1.21 SA4-TAXNUM: a firm's tax numbers on every invoice (QA-1068)" (the records PR #6416 carries it).
+## Questions for the tech lead (answered by Lead 98 on this PR, 09:4x IST)
+1. Migration: held until SA1-COUNTRY's migration merges; then re-stamp after it, run the pack on a fresh copy, then the reviewer; the tech lead reads the migration diff before the merge (migration and money).
+2. Super Admin change: follow-up row **SA4-TAXNUM-SA** (S, system console), added by the tech lead in the next records batch.
+3. Card step: stays a prompt ("Needed before your first invoice" and the warning), never a block.
+4. QST format: stays Sample.
+5. Concept addendum `screens/PF-5s/concept-sa4-taxnum.md`: approved, provided the fresh reviewer challenges it against the built section.
+6. Records: the compliance-trace and ASSUMPTIONS rows below are proposed for the tech lead to add.
+
+## Follow-ups
+* SA4-TAXNUM-SA: our Super Admin changes a firm's tax numbers from the system console (a named bypass use, audited), per the row's "the Owner and our Super Admin can change it later".
+
+## Status
+Waiting on SA1-COUNTRY's migration (no PR open for it at 11 Dec 09:5x IST). Next: re-stamp and commit the migration, run the pack on a fresh copy, reviewer (with the concept challenge) on the exact head, tech lead reads the migration diff.
 
 ## Proposed records (the tech lead's files; P-314 keeps them out of this lane's diff; added the same day as the code, P-170)
 For `product/ASSUMPTIONS.md` (after C12) and the end of `product/compliance-trace.md`, word for word:
