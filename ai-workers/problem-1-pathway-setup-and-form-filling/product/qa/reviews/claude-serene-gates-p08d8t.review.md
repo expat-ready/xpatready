@@ -1,0 +1,59 @@
+# Review: CP1-UPLOAD-STATE (branch claude/serene-gates-p08d8t), round 1
+
+Head reviewed: `4ce22cb911f0f735e27bc78242c547e0149b32b7` against origin/main `7af19e53f`. Reviewer context: fresh, did not build it.
+Not a risky PR (REVIEW.md §5): no money, permissions, schema, migration, CI or merge rules. The contract change is additive (`checking`).
+
+**0 Important, 3 Nit, 0 Pre-existing**
+
+## What I ran
+* `check_cp1_upload_state_browser.ts` on my own isolated copy `cp1rv` :4471 (`PLATFORM_IDENTITY=local`, never :4400). Result: **14/14 passed, exit 0**.
+  U1 checking line at once (`"atOnce":"Uploaded ✓ — we're checking it"`, file line too, 409 underneath, focus back).
+  U2 "Sent ✓" with no reload. U3 "Needed again", the plain removal words, the upload button offered again, 409 then 410. U4 SCAN_PENDING
+  keeps the checking words and does not reopen. U5 375/1024/1440 with no sideways scroll, axe shows 0 violations, no page error.
+* `node product/tools/graph.mjs --check`: exit 0 (G1, G2, G4 and G5 are 0).
+* Code read: `contracts/person-link.ts`, `api/src/case-checklist.ts:42-46,183-185,211-225`, `web/src/runtime/link-page.tsx:175-238`, the test.
+
+## The "Done when" lines against the evidence
+| Done when (row) | Proved by | Would it fail without the change? |
+|---|---|---|
+| Checking line at once and until the scan answers | U1, U3/U4 at-once, U4 | Yes. The mutation in the PR body exits 1. The `?? LINK_FILE_WORDS.checking` fallback (`link-page.tsx:234`) covers the gap before the list refetch holds the file |
+| Clean shows as sent | U2 (no reload) | Yes. Without `refetchInterval` (`:185`) nothing refetches after the scan, and headless sends no focus events |
+| Infected reopens with a plain message, never served | U3 (UI) + 409/410 underneath | Yes for "Needed again" (new in this diff). 410 comes from the existing gate (`scan/gate.ts`) |
+| Scanner ERROR stays checking, never reopens | U4 (real `not_found` ERROR → SCAN_PENDING) | Yes. `checking` covers SCAN_PENDING (`case-checklist.ts:185`) |
+| Keyboard, axe, 375/1024/1440 | U1 Tab/Enter, U5 | Yes |
+
+Correctness notes, checked and fine: `reopened` (`link-page.tsx:220`) needs `takes_file`. `UPLOAD_FROM` (`contracts/documents.ts:14`) includes `received`, `being_checked` and `approved`, so the reopened line still offers the upload. The staff state is untouched (AG-9-21). A file with no `plat_file` row (pre-rail) reads "Sent ✓". Every rail upload has a scan row, so a fresh link upload never skips the checking line. The poll only runs while the tab is visible (react-query default), and a 401 still ends the session (`:187`). Rows are keyed by `l.id`, so the 4 s refetch keeps each line's upload state.
+
+## Findings
+1. **Nit: duplicated message.** `web/src/runtime/link-page.tsx:234`. After a quarantine the status line repeats the file line's full removal sentence. The same line then shows it twice: "infected-….pdf · Removed: this file could not be kept. Please upload it again. Upload a new file… Removed: this file could not be kept. Please upload it again." (my run, U3 output). Fix: when `mine?.removed`, have the status line say a short word ("Removed") or nothing. The file line already carries the ask.
+2. **Nit: poll with no limit.** `web/src/runtime/link-page.tsx:185`. A file held SCAN_PENDING for good (GuardDuty's final ERROR has no retries, `api/src/platform/files/scan/guardduty-scan.ts:18`) makes an open page call `/api/link/documents` every 4 s until the session ends. Fix: back off, or stop polling after a few minutes and let a reload refresh it. The row's behaviour stays the same.
+3. **Nit: name shadowing.** `web/src/runtime/link-page.tsx:209`. The local `const mine` shadows the module-level `mine()` at `:143`. Fix: rename it (e.g. `newFile`).
+
+## Questions (left-out work, for the Lead's X-row or register row; P-582)
+* **Platform client words disagree (the PR's Question 1).** `api/src/platform/files/scan/words.ts:10-17` still says "the client is never told a file is being checked" (AG-9-55, PF-F3 part 6, platform file scan). The link now tells the client (CP-1-39, CR-654). This is a requirement conflict (team AG-9-55 versus CP-1-39). Per AGENTS.md rule 2 it goes to the founder, and it is correctly kept out of this PR. I agree with a follow-up row.
+* **Set lines (C6.15).** `reopened` needs *every* current file on the line removed. On a line with set members, one infected member leaves the pill on the staff state words, not "Needed again". The member's own file line still shows the removal words and its "Upload <member>…" button. The row does not name sets, and U1–U5 do not cover them. Say in a row whether the pill should reopen per member.
+* Wording is Sample ("Uploaded ✓ — we're checking it", "Sent ✓", "Needed again"). It waits for the founder's copy pass (the PR's Question 2).
+
+## Screen-review summary (skill `screen-review`; client-link section, no `screens/NN/concept.md` for this row)
+Concept fit: all four states in the row are present and behave as written. Words are plain and match the row. Keyboard path works and focus comes back to the button (WCAG 2.4.3, focus order). axe shows 0 at 1024/1440. No sideways scroll at 375/1024/1440. Server side: the file is not served while it is checked (409) or once removed (410), with no new route and no change to authorisation. No per-row requests: one list query, polled only while a file is checking. Graph check is clean. BIC-01–20 scorecard: N/A (client-side link, not a case-side screen). I did not check 200 % zoom by hand.
+
+## Journey test (skill `journey-test`, reviewer role; the one journey score for this check)
+Persona: the partner on their own link (client). Journeys: J1 upload a clean PDF by keyboard at 375 px and see it checking, then sent. J2 upload an infected test file, see it removed and the line reopened, then upload again. J3 the scanner cannot read the file, so it stays checking and the line does not reopen. J4 reload mid-check (U4 reloads, and the states survive). J5 1024/1440 px. All replayed by the builder's script on my copy, headless. Data underneath: one `case_document` per upload, `plat_file` states CLEAN / QUARANTINED / SCAN_PENDING exactly, bytes 409/410.
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | U1–U4 pass |
+| Next step obvious | 1 | The reopened line offers "Upload a new file…" (U3) |
+| Plain words | 1 | No "virus", "EICAR" or "infected" in the client's words (U3 regex) |
+| Feedback and state | 1 | Checking at once, then sent or removed, with no reload; `role=status` |
+| Correct data | 1 | Scan states and the 409/410 underneath match |
+| Error recovery | 1 | Infected → re-upload offered. Scanner ERROR → stays checking, not reopened |
+| Accessibility and screen sizes | ½ | axe 0, keyboard and widths pass. No real screen reader, no 200 % zoom check |
+| Speed | ½ | About 1 min to "Sent ✓" (one scan sweep, by design). LCP/CLS were not measured (`JOURNEY_STRICT` is not in this script) |
+| Visual quality | ½ | Removal sentence shown twice (Nit 1) |
+| Trust and sources | 1 | Sample wording marked in code and the PR, no AI involved |
+**Score 8.5 / 10. Pass (8+, no 0).** To raise it: fix Nit 1, and add `JOURNEY_STRICT=1` timings to the script.
+Not tested: a visible-browser walk by a person (I used the headless replay), a real screen reader, an intended user's unaided walk (D17/D20, which stay with the founder), two tabs uploading on the same line.
+
+**Verdict: Approve** (no open Important; the three Nits are optional).
+
+Reviewer: Approve 4ce22cb911f0f735e27bc78242c547e0149b32b7
