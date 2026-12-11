@@ -1,0 +1,96 @@
+# SEC-3 (P-999 security and scale proof pack; DD-5, CR-714): one k6 load run against STAGING ONLY, started by hand.
+# Script and rules: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/load/sec3.k6.js (refuses any
+# host but staging's, stops if the server does not name environment `test`, stops at a 5xx storm). Tool gate record:
+# product/design/tech-gate-k6-2026-12-11.md (k6 v1.7.1, AGPL-3.0, release tarball checked by SHA-256, usage report off).
+#   * workflow_dispatch only, from main only: staging's AWS role trusts main alone (RUNBOOK-deploy.md), and the job
+#     refuses any other ref before it asks AWS for anything. Never on a push, a pull request or a schedule.
+#   * The staging deploy role is used only to read the smoke staff user's secret (xr/staging/SMOKE_STAFF_TOTP,
+#     SmokeStaffRead); the secret goes to k6 in one environment variable and is never printed.
+#   * One run at a time, sharing its group with SEC-2's ZAP scan, so the two never load staging in the same minutes.
+#   * A budget miss does not fail the job (it is a finding with a backlog row, never a retry); a refusal, a stop at the
+#     5xx storm, or no report does.
+# Cost: GitHub minutes (public repository: US$0), about 30 minutes per run.
+name: load-sec3
+on:
+  workflow_dispatch:
+    inputs:
+      firms_today:
+        description: "Firms on staging today (Sample load = this × 10; SA-1B-278: 20 staff per firm, 20% active)"
+        required: true
+        default: "1"
+permissions: {}
+concurrency: { group: staging-security-scans, cancel-in-progress: false }
+env:
+  STUDIO: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+  K6_VERSION: v1.7.1
+  K6_SHA256: cc127a656f734f8ea1e89f8a417777905ae6a93d42f3e763e95313518180655b
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: read, id-token: write }
+    env:
+      ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
+      STAGING_URL: ${{ vars.STAGING_URL }}
+      STAGING_SELF_SIGNED: ${{ vars.STAGING_SELF_SIGNED }}
+      FIRMS_TODAY: ${{ inputs.firms_today }}
+    steps:
+      - name: main only, staging only
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::load-sec3 runs from main only (staging's role trusts main)"; exit 1; }
+          printf '%s' "$FIRMS_TODAY" | grep -qE '^([1-9]|1[0-9]|20)$' || { echo "::error::firms_today must be a whole number from 1 to 20"; exit 1; }
+          [ -n "$STAGING_URL" ] || { echo "::error::the repository variable STAGING_URL is empty"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: k6 from its GitHub release, checked by SHA-256 (tech-gate-k6-2026-12-11.md)
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o k6.tgz "https://github.com/grafana/k6/releases/download/$K6_VERSION/k6-$K6_VERSION-linux-amd64.tar.gz"
+          echo "$K6_SHA256  k6.tgz" | sha256sum -c -
+          tar xzf k6.tgz
+          echo "$RUNNER_TEMP/k6-$K6_VERSION-linux-amd64" >> "$GITHUB_PATH"
+      - name: the script's own check (refuses production and any other host) before staging is touched
+        working-directory: ${{ env.STUDIO }}
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          npx tsx tests/check_sec3_load.ts
+      - name: AWS credentials by OpenID Connect (one hour; masked)
+        run: |
+          set -euo pipefail
+          tok=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$tok"
+          read -r key secret session < <(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" \
+            --role-session-name "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-load-sec3" --web-identity-token "$tok" --duration-seconds 3600 \
+            --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
+          for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
+          { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
+      - name: k6 load run on staging (Sample load)
+        working-directory: ${{ env.STUDIO }}
+        run: |
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/sec3"
+          staff=$(aws secretsmanager get-secret-value --region ca-central-1 --secret-id xr/staging/SMOKE_STAFF_TOTP --query SecretString --output text) \
+            || { echo "::error::the smoke staff user's secret could not be read (RUNBOOK-deploy.md §smoke staff user)"; exit 1; }
+          for f in password totpKey; do v=$(printf '%s' "$staff" | jq -r ".$f // empty"); [ -n "$v" ] && echo "::add-mask::$v"; done; v=""
+          insecure=0; [ "$STAGING_SELF_SIGNED" = 1 ] && insecure=1
+          SEC3_STAFF="$staff" SEC3_BASE="${STAGING_URL%/}" SEC3_INSECURE="$insecure" SEC3_FIRMS_TODAY="$FIRMS_TODAY" \
+            SEC3_COMMIT="$GITHUB_SHA" SEC3_RUN="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" SEC3_OUT="$RUNNER_TEMP/sec3" \
+            k6 run --no-usage-report --quiet tools/load/sec3.k6.js
+          code=$?; staff=""
+          echo "k6 exit $code (0 every budget met; 99 a threshold crossed: a budget miss, or the 5xx-storm stop; 107/108 refused or stopped in setup)"
+          [ -f "$RUNNER_TEMP/sec3/sec3-report.md" ] || { echo "::error::no report was written"; exit 1; }
+          cat "$RUNNER_TEMP/sec3/sec3-report.md" >> "$GITHUB_STEP_SUMMARY"
+          if grep -q "STOPPED at the 5xx storm" "$RUNNER_TEMP/sec3/sec3-report.md"; then echo "::error::stopped at the 5xx storm"; exit 1; fi
+          case "$code" in 0|99) exit 0;; *) echo "::error::k6 refused or stopped (exit $code)"; exit 1;; esac
+      - name: report and k6 summary as the run's artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sec3-load-report
+          path: ${{ runner.temp }}/sec3/
+          if-no-files-found: warn
+          retention-days: 90
