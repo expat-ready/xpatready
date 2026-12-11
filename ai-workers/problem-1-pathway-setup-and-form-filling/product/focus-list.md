@@ -180,3 +180,4 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | GJ10-15 | CP1-UPLOAD-STATE, CP1-STILLNEEDED, CP1-PORTAL-TODO, CP1-PASSWORD, RQ-03, RQ-07, SA1B-KEYDATES, AG9-REQUEST, AG11-DOCCHASE | Lead 98 | GJ10–15 in scope 1 (founder 11 Dec); portal easy and important first: CP1-UPLOAD-STATE → CP1-STILLNEEDED → CP1-PORTAL-TODO → CP1-PASSWORD; one migration in flight from cutting it to merge |
 | records | GJW-1, GJW-2 | Lead 98 | golden-journey walk kit and packs; GJ4 and GJ6 first, then GJ15 and GJ11 |
 | GJ10-15 | AG7-IMPORTCASE, AG18-CASE, AG11-DOCCHASE | Lead 98 | GJ3 and GJ13 chain rows, after IJ-3 (runtime.ts) |
+| R1.19, R1.21 | SA1-COUNTRY, SA4-TAXNUM | Lead 98 | GJ1 (QA-1067, launch Canada: country Draft to Active) and GJ2 (QA-1068, the firm's sales-tax numbers on invoices); one migration slot each, SA1-COUNTRY first; the tech lead reads each diff (migration; money for SA4) |
