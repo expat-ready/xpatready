@@ -186,8 +186,8 @@ const cleaned = (r: { lines: string[] }) => r.lines.some((l) => /^ok removed the
   ok("R1.5-PROOF fail (relying party not the URL's host): refused before any add, exit 1, nothing added", rp.status === 1 && rp.fake.seen.addAnswers.length === 0 && rp.after.length === 0 && /relying party 'another-site\.example\.com', which is not 127\.0\.0\.1/.test(noLines(rp)[0] ?? ""), rp.lines);
   ok("R1.5-PROOF fail (a wrong authenticator key): the code is refused, exit 1, nothing added", wrong.status === 1 && wrong.after.length === 0 && /^no sign-in: the authenticator code answered 401 CODE_REFUSED/.test(noLines(wrong)[0] ?? "") && leaks(wrong.text, wrong.fake, []).length === 0, wrong.lines);
   const off = await direct("passkeys off on the server", { mode: { passkeysOff: true } });
-  ok("R1.5-PROOF (review r1 nit 3): a server with passkeys off (503 PASSKEYS_NOT_SET_UP) is a skip line, not a refusal: exit 0, nothing added, signed out",
-    off.status === 0 && noLines(off).length === 0 && off.lines.some((l) => /^skip passkeys are not set up on this server \(503 PASSKEYS_NOT_SET_UP/.test(l)) && off.after.length === 0 && [...off.fake.tokens.values()].every((v) => !v), off.lines);
+  ok("R1.5-PROOF (review r2 R2-1): on a stage with a domain, 503 PASSKEYS_NOT_SET_UP is a refusal (passkeys broke), never a skip: exit 1, nothing added, signed out",
+    off.status === 1 && /^no adding: POST \/api\/platform\/me\/passkeys\/start answered 503 PASSKEYS_NOT_SET_UP/.test(noLines(off)[0] ?? "") && !off.lines.some((l) => l.startsWith("skip")) && off.after.length === 0 && [...off.fake.tokens.values()].every((v) => !v), off.lines);
   const bad = await direct("a malformed secret", { secret: "not json" });
   ok("R1.5-PROOF fail (a malformed secret): one plain line, exit 1, no door asked, nothing of the input printed", bad.status === 1 && bad.lines.length === 1 && /^no the secret on stdin is not a JSON object/.test(bad.lines[0]) && bad.fake.seen.signIns === 0 && !bad.text.includes("not json"), bad.lines);
   const https = await run(process.execPath, [smokeJs, "http://staging.example.com"], { PATH: process.env.PATH }, secretOf(KEY32));

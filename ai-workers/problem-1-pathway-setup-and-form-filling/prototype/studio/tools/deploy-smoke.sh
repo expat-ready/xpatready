@@ -35,7 +35,7 @@
 #        6's code (Cognito takes a code once). PASSKEY_GATE below: "warn" prints a refusal as WARN (report only, it never
 #        fails the deploy) on its first runs; "fail" once the tech lead says so after two green deploys. A SKIP names its
 #        reason (production, check 6 not signed in, no-domain staging (SMOKE_INSECURE=1: passkeys off by design), no node
-#        command, the secret not readable again, the server answering 503 PASSKEYS_NOT_SET_UP).
+#        command, the secret not readable again). On a stage with a domain, 503 PASSKEYS_NOT_SET_UP is a refusal (passkeys broke).
 #   SMOKE_STAFF_FIRM, SMOKE_STAFF_EMAIL  the stand-in sign-in's body (defaults: the Sample firm and its representative)
 # bash 3.2 compatible (the Mac). Needs curl and openssl (and aws and jq for check 6, and node for check 8). Never calls a model; US$0. Check 6
 # sends the staging smoke user's own password to staging only, over the URL given.
@@ -233,7 +233,6 @@ passkey_proof() {
     case "$line" in
       "ok "*) pass "passkey: ${line#ok }";;
       "no "*) said=yes; gate "passkey: ${line#no }";;
-      "skip "*) said=yes; skip "passkey: ${line#skip }";;
     esac
   done <"$TMP/passkey.out"
   if [ "$rc" -ne 0 ] && [ "$said" = no ]; then gate "passkey: tools/passkey-smoke.mjs ended with exit $rc ($(head -1 "$TMP/passkey.err" | head -c 160))"; fi

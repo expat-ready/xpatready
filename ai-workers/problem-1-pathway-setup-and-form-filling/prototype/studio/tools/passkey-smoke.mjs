@@ -19,8 +19,7 @@
 // Input: the URL as the one argument; the secret xr/staging/SMOKE_STAFF_TOTP's JSON {email, password, totpKey} on stdin
 // (never on a command line). Settings: SMOKE_TOTP_USED_STEP, the 30-second step check 6 used (Cognito takes a code once:
 // this waits for a later step); SMOKE_INSECURE=1, staging's no-domain mode (certificate not checked).
-// Output: one line per step, "ok <words>", "no <words>" or "skip <words>" (a server with passkeys off: 503
-// PASSKEYS_NOT_SET_UP); deploy-smoke.sh prints them as PASS, WARN/FAIL and SKIP. A sign-in right after a sign-out waits
+// Output: one line per step, "ok <words>" or "no <words>"; deploy-smoke.sh prints them as PASS and WARN/FAIL. A sign-in right after a sign-out waits
 // past the next whole second (the server refuses a session whose whole-second sign-in time is not after the sign-out). Exit 0 when every step is ok, 1 otherwise, 2 for a usage error. Nothing printed holds the email, the
 // password, the key, a code, a token, a challenge, a credential id or a private key. US$0, never calls a model.
 //   printf '%s' "$secret" | node studio/tools/passkey-smoke.mjs https://staging.lab.expatready.com
@@ -171,8 +170,8 @@ try {
 
   // b. add a passkey
   const s = await call("POST", "/api/platform/me/passkeys/start", { body: {}, token: password1 });
-  // review r1 nit 3: a server with passkeys off (no-domain staging, service.ts) answers 503 PASSKEYS_NOT_SET_UP: a SKIP
-  if (s.status === 503 && s.body?.code === "PASSKEYS_NOT_SET_UP") { say("skip", "passkeys are not set up on this server (503 PASSKEYS_NOT_SET_UP: a stage with no domain has none), so nothing was added"); throw new Error("stop"); }
+  // review r2 R2-1: no-domain staging (passkeys off by design) is skipped before this script runs (deploy-smoke.sh,
+  // SMOKE_INSECURE=1); on a stage with a domain a 503 PASSKEYS_NOT_SET_UP means passkeys broke, so it is a refusal below
   if (s.status !== 200 || typeof s.body?.options?.challenge !== "string") { no(`adding: POST /api/platform/me/passkeys/start ${why(s)}`); throw new Error("stop"); }
   if (!rpFits(s.body.options.rp?.id)) { no(`adding: the options name the relying party '${String(s.body.options.rp?.id).slice(0, 80)}', which is not ${base.hostname} or a parent domain of it`); throw new Error("stop"); }
   tried = true;   // review r1 nit 2: from here on the provider may hold a passkey of this run (a timeout, a 5xx after it registered)

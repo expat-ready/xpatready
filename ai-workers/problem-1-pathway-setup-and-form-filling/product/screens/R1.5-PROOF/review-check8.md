@@ -77,3 +77,59 @@ This is the root cause behind finding 1. Whole-second `auth_time` is compared wi
 **Fix before Approve:** finding 1, the same-second race. Wait past the next whole second after the sign-out, and add a fake-door case that proves the wait is needed.
 
 Verdict: Changes requested
+
+---
+
+# Round 2 (diff only)
+
+Head reviewed: **f8eeeeb814aa8647a5d121e7bfcb19578b277f84**. I read only `git diff 5c822212..f8eeeeb8` (REVIEW.md §6).
+
+**0 Important, 1 Nit, 0 Pre-existing (new)**
+
+## What I ran
+- `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_r15_passkey_smoke.ts`: **33/33, exit 0**.
+- `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf8cs_smoke_signin.ts`: **28/28, exit 0**.
+- My own mutation: `pastSignOut` emptied (`async () => {}`) gives **26/33, exit 1**. These fail:
+  - both pass rounds;
+  - the run that already had a passkey;
+  - deploy-smoke check 8 PASS;
+  - the two-sign-ins line.
+
+  That matches the builder's number. I restored the file with `git checkout HEAD`, so the worktree is clean at the head apart from this appended section.
+
+## Round-1 findings
+1. **Important, finding 1 (same-second race): fixed, root cause on the script side.**
+   - `signOut()` stamps `signedOutAt`.
+   - `pastSignOut()` waits until 1.2 s past the next whole second (`passkey-smoke.mjs:157-159`). It runs before the passkey sign-in (`:193`) and before every clean-up sign-in (`fresh()`, `:209`).
+   - The fake now models the server rule (`check_r15_passkey_smoke.ts`: `issue` stores `Math.floor(Date.now()/1000)` and sign-out sets a millisecond `revokedAt`). `live()` refuses when `authTime*1000 <= revokedAt` and counts it.
+   - The pass runs assert `revokedRefusals === 0`, and the mutation above shows the test needs the wait.
+   - In the fake, the refusal surfaces at `GET me` rather than inside the passkey finish (the real door calls `authenticate` in `finish`). Either way, removing the wait turns the runs red, which is what the test has to prove.
+2. **Nit, finding 2 (clean-up paths): fixed.**
+   - `tried` is set before the add is sent.
+   - The `finally` reads the list (signing in again when there is no live session) and finds this run's passkey by `oursIn`. That covers an add that timed out or failed after Cognito registered it.
+   - It retries once after a fresh sign-in on a DELETE 401.
+   - Every token it holds is signed out at the end.
+3. **Nit, finding 3 (no-domain staging): fixed**, with `SMOKE_INSECURE=1` as a SKIP (`deploy-smoke.sh`). Both paths are tested. See the new Nit below about the second half.
+4. **Nit, finding 4 (shared mutation file): fixed** with a random suffix.
+5. **Pre-existing, finding 5:** left for a later row, as REVIEW.md says. Accepted.
+
+## New finding (in this diff)
+### R2-1. Nit: a 503 PASSKEYS_NOT_SET_UP on the domain stage is now a SKIP, not a WARN/FAIL (`passkey-smoke.mjs:175`, `deploy-smoke.sh` `"skip "*` case)
+Bug class: **weakened check**.
+I offered this option myself in round 1. With the `SMOKE_INSECURE=1` SKIP in place, though, it only matters on the domain stage. There, a 503 PASSKEYS_NOT_SET_UP means something broke:
+- the Passkey client or its secret is missing (`passkey-door.ts:124`);
+- Cognito answered `WebAuthnNotEnabled`, `AccessDenied` and the like (`cognito-passkey.ts:156`).
+
+That is exactly what the proof should report. Today it is only a named SKIP. After the flip to `fail`, it would let such a deploy through.
+
+**Fix**, a one-liner and needed before the flip to `fail`: drop the 503→skip in the script, or make deploy-smoke print a script `skip` as `gate` when `SMOKE_INSECURE` is not 1. Then the `passkeysOff` test expects a WARN.
+
+## Round 2 summary
+- Every round-1 Important is fixed, and the test proves the fix (mutation 26/33).
+- No new Important.
+- One new Nit (R2-1), to settle before `PASSKEY_GATE` is flipped to `fail`.
+- Journey test: not applicable (no screen).
+
+Fresh reviewer: Approve f8eeeeb814aa8647a5d121e7bfcb19578b277f84
+
+Verdict: Approve
