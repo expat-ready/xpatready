@@ -147,3 +147,24 @@ D1 requirement fit Met (every BR walked or checked). D2 data N/A. D3 reuse Met (
 A real screen reader; the builder's 22 other suites (not re-run; its numbers stand); a real production copy's `/_throw` (stood in by the check's 404 and 502 lines); an intended user's unaided walk (D17, D20 with the founder).
 
 Reviewer: Approve a4b018223582d8fb333815e5f6433393d43496f7
+
+## Round 4 (merge of main, diff only), fresh reviewer, head 26781319f40e738088c758aad1d83dac2e0282e3
+
+**1 Important, 0 Nit, 0 Pre-existing.** Verdict: **Block**. Not a risky PR. Journey score: no new journey (diff-only review of a push, P-293); round 3's **9.5/10, pass** stands.
+
+Read: `git show --cc 26781319` (the hand resolutions only), `git diff 067b8283 26781319` for the three conflicted files, and `git diff 62b05777 067b8283` (main since the branch point) under `studio/web/src`, `studio/tests`, `studio/tools`, grepped for root links and root opens (`to="/"`, `navTo("/")`, `nav("/")`, `href="/"`, `"/"` literals, new `<Route path=`, `goto(BASE)`, `` goto(`${BASE}/…`) ``, "Content home"). Ran: `tests/check_ir1_recording_browser.ts` on my own isolated copy `ir1rev` :4448 (the check starts and stops it itself): **20/24**.
+
+### The three hand resolutions: correct
+* `App.tsx:118-119`: Content's Frame keeps main's `demoChrome ? <Pill …> : undefined` and IR-12's `home="/content"`; `useQuery` (ThrowRoute) and main's IR-1 imports both kept; Shell's inner routes are main's list with `/` → `/content`, every one covered by `CONTENT_ADDRESS` (`App.tsx:63`).
+* `frame.tsx:66-68`: main's `useRecording()` plain labels on both sides, IR-12's Cases-area link `to: "/content"`.
+* `workspace.tsx:138-140`: IR-12's `!isFrontDoor(…)` filter on kept tabs and main's PF-4bs3b `#…` strip on public pages, both in.
+* The merge also carried IR-12's `check_bk4a_browser.cjs` line (`pathname === "/content"`) over main's new IR-1 picker wait; both kept.
+* Main's new web code: no new link, navigate or route meaning Content at `/` (the one, `frame.tsx`, is the resolved conflict); no new Shell route outside `CONTENT_ADDRESS`. Main's new tests that `goto(BASE)` only set `xr-actor` there, then open a named address (b170d1, pl1 speed, pl16 ×2, pl19).
+
+### Important
+1. **Main's IR-1 recording check opens `/` expecting Content, and fails on this head** (class: stale caller of a moved address; root cause, not symptom). `studio/tests/check_ir1_recording_browser.ts:57-63`: `content()` opens `` `${BASE}/${query}` `` and waits for the "Content home" link. With IR-12 a fresh browser at `/` gets the landing page (BR-1) and, after the walk leaves the client as the person, `/cases`; so 4 of its lines fail: "local, off" (`header:false, url …/`), "recording on" (same), "recording off again" (`url …/cases`, no pill/box/Demo menu), "production, recording off" (`header:false`). Run: 20/24 on `ir1rev` :4448. The check came in with main after the branch point, IR-12 never touched it, so it is not among the builder's 22 touched suites and the PR's suites would not catch it; it would go red on main after merge. Fix (one line, plus the comment on line 57): open `` `${BASE}/content${query}` `` (Content's new home; it draws exactly what `/` drew on main, the case-person notice included, so every expectation holds), then re-run the check to 24/24. Optionally one line proving `?recording=on` on `/` itself is still stripped (RootRoute keeps the search on the hand-over).
+
+### Could not check
+The builder's 22 suites running now (not re-run; its numbers stand); web `tsc` (the builder's 0 stands; the merged imports read correctly).
+
+Fresh reviewer: Block 26781319 — Important 1 (check_ir1_recording_browser.ts opens `/` for Content; 20/24)
