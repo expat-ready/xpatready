@@ -2,7 +2,7 @@
 
 current_lead: local_b5545050-097b-4a65-8119-710a8949efb7 Lead 1 · 11 Dec 17:20 IST (new account after the 11 Dec switch, T-0 ~12:55 IST; takes over from Lead 98 local_6ae88a5b, hand-over lead98-handover.md in folder local_ccd638f4; Opus 5.5 medium, P-788)
 
-updated: 2026-12-11 17:21 IST (Lead 1, new account: current_lead and current_desk set, AS-5; lanes held until the canary passes)
+updated: 2026-12-11 17:57 IST (Lead 1: wave 1 running — qa, NIGHTLY-RED-1211, CP1-STILLNEEDED #6434, SA4-TAXNUM #6423; switch baseline 1% at 17:37)
 
 🛑 **Production hold (Lead 98, 10 Dec):** no `cdk deploy xr-production` carries #6349 (USER_AUTH on the staff App client) before PF-4bp-lim merges; staging only. #6349 deploy lines (checked against code): `npx cdk diff xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1`, then deploy only on exactly the two UserPoolClient ExplicitAuthFlows changes.
 
