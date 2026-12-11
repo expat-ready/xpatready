@@ -48,7 +48,8 @@ People (today's only target) has no program field: j_35 and `check_pf10s_import_
   names after the same initials rule); no suggestion otherwise. A wrongly joined name can be split off into its own
   group ("Not this group") (challenge minor).
 * BR-3 Nothing is written from a suggestion: each group is confirmed by a person (one at a time, or "Map all selected
-  to …"); a dry run with any unconfirmed group is refused (422) naming the group. (BR-2 of the row; AG18-D4)
+  to …"); a group still unconfirmed at the dry run maps to nothing: its case rows are skipped with the BUILD-13 line,
+  and the preview says how many and why (AG-18-10; Question 1 answered). (AG18-D4)
 * BR-4 A group maps to a program of the firm's released pack or to one of the firm's own services; another firm's
   service id, or a program not in the firm's pack, is refused (404, same words for both).
 * BR-5 A group mapped to nothing makes each of its case rows skipped with "No program or service: not imported as a
@@ -69,7 +70,7 @@ People (today's only target) has no program field: j_35 and `check_pf10s_import_
 * "Add a service" link under the select (BR-6), opening the front office's existing service dialog; on save the new
   service is chosen for that group.
 * Banner when a saved map was applied: "Programs from your last import from Old CRM." Unconfirmed count in the footer;
-  **Preview** disabled with its reason while any group is unconfirmed ("Confirm every program first: 2 left.").
+  the footer counts unconfirmed groups ("2 programs not confirmed: their 7 rows will not be imported as cases."); Preview stays enabled.
 * States: loading, normal, long names (one line, full on hover), many groups (pages at 50), no program column mapped
   (step skipped), a saved map with a new name (that group highlighted, unconfirmed), error on Preview (the group named).
 
@@ -107,6 +108,11 @@ AG18-CASE, so the checks need a target that declares one.
    the switch in its PR (scaffolding named, P-33).
 3. **Values step:** the row says "after Values", and main has no Values step (value mapping is a later row). Recommend:
    Programs goes after Columns now; when Values lands it goes between them.
+
+**Answers (tech lead, Lead 98 on #6425, 11 Dec 10:4x IST; approved, P-223 (4); re-size M + S accepted):** 1 follow the
+requirement: an unconfirmed group maps to nothing, its case rows are skipped with the BUILD-13 line and a count, nothing
+is written on a suggestion (BR-3 reads so from now; the row's 422 wording is fixed in the PR body). 2 yes to
+`IMPORT_CHECK_TARGET=1`, refused in production, removed by AG18-CASE. 3 yes, Programs after Columns until Values exists.
 
 ## 8. Builder's response to the challenge (`challenge-addendum-ag18-closeda.md`)
 B1 taken (BR-2: initials rule over the file's own names). B2 taken (the one service writer built here; re-sized).
