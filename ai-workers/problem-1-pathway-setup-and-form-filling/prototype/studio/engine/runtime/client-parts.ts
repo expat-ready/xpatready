@@ -75,7 +75,7 @@ const listTitle = (s: ViewSection) => (s.questions.some((q) => !q.group) ? `${s.
  *  where that person first shows. `base`: the parts of the same questionnaire with no answers given (partMapOf); a
  *  question it holds stays in its part, so an answer never re-cuts the parts; a question only an answer adds (a form
  *  that starts to apply) goes into a new part of its own section, after the parts before it. */
-export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap): V {
+export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap, screening: (q: Q) => boolean = () => false): V {
   const out: ViewSection[] = [];
   /** Where each (person, fact) now is, so a check on it names its part. */
   const partOfFact = new Map<string, string>();
@@ -108,7 +108,9 @@ export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap): 
       open = []; size = 0;
     };
     for (const s of run) {
-      const grouped = s.questions.filter((q) => q.group), single = s.questions.filter((q) => !q.group);
+      // QA-439: a screening question (an answer a form waits for: date of birth, marital status) goes into the section's
+      // first piece, so the parts it decides never come before it.
+      const grouped = s.questions.filter((q) => q.group), single = [...s.questions.filter((q) => !q.group && screening(q)), ...s.questions.filter((q) => !q.group && !screening(q))];
       const cut = single.length ? pieces(single, PART_BOXES) : [];
       cut.forEach((qs, i) => {
         const unit: Unit = { id: cut.length === 1 && !grouped.length ? s.section : `${s.section}~${i + 1}`, title: cut.length > 1 ? `${s.title} (${i + 1} of ${cut.length})` : s.title, from: s, questions: qs };
@@ -121,7 +123,13 @@ export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap): 
   }
 
   // Every part stays, even one whose questions a condition hides for now: its answers are kept, and the total never moves.
-  const sections = out;
+  // QA-439: the parts keep the case view's order (people and the application's parts interleaved as it orders them, what
+  // decides before what it decides): each part where its first question was; inside a part, the questions in that order.
+  const at = new Map(v.sections.flatMap((s) => s.questions.map((q) => `${s.subjectId}|${q.fact}`)).map((k, i) => [k, i] as const));
+  const first = (p: ViewSection) => Math.min(...p.questions.map((q) => at.get(`${p.subjectId}|${q.fact}`) ?? Number.MAX_SAFE_INTEGER));
+  const sorted = out.map((p) => ({ ...p, questions: [...p.questions].sort((a, b) => (at.get(`${p.subjectId}|${a.fact}`) ?? 0) - (at.get(`${p.subjectId}|${b.fact}`) ?? 0)) }));
+  sorted.forEach((p, i) => { const u = UNIT_TITLES.get(out[i]); if (u) UNIT_TITLES.set(p, u); });
+  const sections = sorted.map((p, i) => [p, first(p), i] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([p]) => p);
   const checks: ViewCheck[] = v.checks.map((c) => (c.fact && c.section !== null && partOfFact.has(`${c.subjectId}|${c.fact}`) ? { ...c, section: partOfFact.get(`${c.subjectId}|${c.fact}`)! } : c));
   return { ...v, sections, checks, summary: { ...v.summary, answered: sections.reduce((n, x) => n + x.answered, 0), confirmed: sections.reduce((n, x) => n + x.confirmed, 0), missing: sections.reduce((n, x) => n + x.missing.length, 0) } };
 }
