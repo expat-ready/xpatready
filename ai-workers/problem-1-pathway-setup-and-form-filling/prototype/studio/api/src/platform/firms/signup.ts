@@ -171,9 +171,9 @@ export class FirmSignUp {
     this.ready();
     this.limit(`signup:${ip}`, this.limits.signupPerIp);
     const b = parse(Body, body, (e) => { throw fields([...new Set(e.issues.map(words))], fieldsOf(e)); });
-    if (!(await openForSignUp(this.db, b.countryCode))) throw notOpen();   // SA1-COUNTRY: only an Active country
     let email: string;
     try { email = emailOf(b.email); } catch { throw fields(["email: give your work email (name@example.com)"]); }
+    if (!(await openForSignUp(this.db, b.countryCode))) throw notOpen();   // SA1-COUNTRY: only an Active country (the first read, after the fields)
     const terms = await this.currentTerms();
     const given = new Set(b.acceptedTerms.map((t) => t.toLowerCase()));
     if (terms.length === 0 || terms.some((t) => !given.has(t.id)) || given.size !== terms.length) throw fields(["acceptedTerms: accept the current terms of service, privacy notice and data-processing terms"]);
@@ -239,9 +239,9 @@ export class FirmSignUp {
   makeLink(staff: { staffId: string }, body: unknown) { return asBypass(SIGNUP_LINK_USE, () => this.makeLinkWork(staff, body)); }
   private async makeLinkWork(staff: { staffId: string }, body: unknown) {
     const b = parse(LinkBody, body, (e) => { throw fields([...new Set(e.issues.map(words))], fieldsOf(e)); });
-    if (!(await openForSignUp(this.db, b.countryCode))) throw notOpen();   // SA1-COUNTRY: only an Active country
     let email: string;
     try { email = emailOf(b.email); } catch { throw fields(["email: give a work email (name@example.com)"]); }
+    if (!(await openForSignUp(this.db, b.countryCode))) throw notOpen();   // SA1-COUNTRY: only an Active country (the first read, after the fields)
     const plan = await this.db.platformPlan.findFirst({ where: { code: b.planCode, active: true } });
     if (!plan) throw fields(["planCode: choose one of the plans offered"]);
     const token = randomBytes(32).toString("base64url");
