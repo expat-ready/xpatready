@@ -45,8 +45,8 @@ async function decisions() {
   const req = (path: string, headers: Record<string, string>, method = "GET") => ({ method, path, url: path, headers });
   const signed = req("/api/runtime/cases", { "x-actor": "signed-in:m1" });
   setRequestPerson(signed, { actor: owner, marker: "signed-in:m1" });
-  const inside = inRequest(signed, () => actorOf("signed-in:m1"));
-  ok("IJ-1 pass (actorOf): in a request with a signed-in person, the request's own header gives that staff member", inside.id === "user-R" && inside.persona === "staff", inside.id);
+  const inside = inRequest(signed, () => { try { return actorOf("signed-in:m1"); } catch { return null; } });
+  ok("IJ-1 pass (actorOf): in a request with a signed-in person, the request's own header gives that staff member", inside?.id === "user-R" && inside?.persona === "staff", inside?.id);
   ok("IJ-1 fail (actorOf): in that request, another person named by id (a client login) is still that person, never the staff member", inRequest(signed, () => actorOf("user-P")).id === "user-P");
   ok("IJ-1 fail (actorOf): in that request, no header is still 401 (only the door's marker names the staff member)", inRequest(signed, () => statusOf(() => actorOf(undefined))) === 401);
   ok("IJ-1 fail (actorOf): with no signed-in person, the header decides as before (user-A is the configuration author)", inRequest(req("/api/runtime/cases", {}), () => actorOf("user-A")).id === "user-A");
@@ -61,7 +61,7 @@ async function decisions() {
     ...o,
   });
   const outcome = async (r: ReturnType<typeof req>, l = look()) => { try { await passDoor(r, l); return 0; } catch (e) { return e instanceof HttpException ? e.getStatus() : -1; } };
-  const seen = (r: object) => inRequest(r, () => ({ firm: currentFirm(), who: actorOf((r as { headers: Record<string, string> }).headers["x-actor"]).id }));
+  const seen = (r: object) => inRequest(r, () => { let who: string; try { who = actorOf((r as { headers: Record<string, string> }).headers["x-actor"]).id; } catch { who = "refused"; } return { firm: currentFirm(), who }; });
   const aCase = `/api/runtime/cases/${u(11)}`, bCase = `/api/runtime/cases/${u(12)}`;
   const withA = req(aCase, { "x-actor": "user-A", "x-staff-session": "session-A" });
   const r1 = await outcome(withA), s1 = seen(withA);
