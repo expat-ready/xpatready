@@ -50,6 +50,29 @@ US$0 (no Stripe call, live AI off). Context share: one lane session.
 5. Concept addendum `screens/PF-5s/concept-sa4-taxnum.md`: approved, provided the fresh reviewer challenges it against the built section.
 6. Records: the compliance-trace and ASSUMPTIONS rows below are proposed for the tech lead to add.
 
+## Hand-over
+(runtime lane, SA4-TAXNUM, R1.21; 92% weekly usage, 11 Dec 11:3x IST)
+* Branch `claude/quirky-davinci-exwav7`, head `d406f82ca167847cd3056f9c3353e853093132ba`. Draft. Checks on that head are green; no merge conflict.
+* **Done:**
+  * The firm's numbers live in a new walled table, `platform_firm_tax` (`prisma/schema/platform-firm-tax.prisma`). `platform.prisma` gains only the back-relation line `tax`.
+  * Owner-only `PUT /api/platform/billing/tax-numbers`. `GET billing` adds `taxNumbers`.
+  * The stand-in invoice prints the SA-4-61 list, with the firm's numbers copied at issue.
+  * The "Sales tax numbers" section on Plan and billing.
+  * The concept addendum, the module-card row file and `qa/built/R1.21.md`.
+  * Proposed compliance-trace and ASSUMPTIONS rows are in the PR body (the tech lead's files).
+  * Pack on isolated copies, before the migration cut: check_sa4_taxnum 26/26, check_sa4_taxnum_browser 14/14, j_21 17/17, pf5_signup_billing 107/0, r121 tax 28/28 + number 15/15, pf5s2 55/55, pf12_walls 111/0, pf3 75/0.
+* **Not done:**
+  * The migration folder is not committed (the tech lead's order: SA1-COUNTRY first). #6422 is in the merge queue, not merged at 11:3x IST.
+  * The SQL is in the PR body, word for word, under "Migration SQL". `rollback.sql` is `DROP TABLE IF EXISTS "platform_firm_tax";`.
+  * No reviewer yet.
+* **Next step, for whoever resumes:**
+  1. When #6422 merges, merge the newest `origin/main` into the branch.
+  2. Create `prisma/migrations/20261211120000_platform__sa4_taxnum/` from the PR body's SQL, with `rollback.sql`. The stamp already falls after SA1's `20261211053000`.
+  3. Commit, push, and post here that the migration diff is ready for the Lead's read.
+  4. Run the pack on a fresh isolated copy. Usage lines are in each test's header.
+  5. Launch a fresh reviewer on the exact head, challenging the concept addendum against the built section. Post the `Reviewer:` line, then ready and label.
+  6. Follow-up row SA4-TAXNUM-SA: the tech lead adds it.
+
 ## Follow-ups
 * SA4-TAXNUM-SA: our Super Admin changes a firm's tax numbers from the system console (a named bypass use, audited), per the row's "the Owner and our Super Admin can change it later".
 
