@@ -58,7 +58,7 @@ ok("G21 GJ11's pack is acceptance packs only, the form filled, validated copy re
 { const m = clone(); m.packs.GJ11.steps[1] = { pack: "C7.2", own: "a pack never gets its own copy here" } as Step; refused("G22c \"own\" on a pack is refused", m, /for a walk only/); }
 { const c = copyOf(real, "GJ11"), p = stepCommand({ pack: "C7.6" }, c, "", "/x"), w = stepCommand({ walk: "j_22" }, c, "", "/x"), k = stepCommand({ check: "check_fill_duty" }, c, "", "/x");
   ok(`G23 a pack step runs studio/acceptance/<id>.test.ts on the shared copy (its environment) with the copy's port then database (GJ11: ${c.name} :${c.port}, ${copyDb(c.name)}); a walk gets name then port; a check neither, nor the shared environment`,
-    p.shared === true && p.args.at(-3)?.endsWith("studio/acceptance/C7.6.test.ts") && p.args.slice(-2).join(" ") === "4911 xr_studio_gj11"
+    p.shared === true && p.args.at(-4)?.endsWith("journeys/golden/pack-run.ts") && p.args.at(-3)?.endsWith("studio/acceptance/C7.6.test.ts") && p.args.slice(-2).join(" ") === "4911 xr_studio_gj11"
     && w.shared === true && w.args.slice(-2).join(" ") === "gj11 4911" && k.shared === false && k.args.at(-1)?.endsWith("tests/check_fill_duty.ts"), { p, w, k }); }
 { const m = clone(); m.packs.GJ11.passing = true; m.packs.GJ11.passedOn = "abcdef1234"; const n = nightlyIds(m);
   ok("G23b a passing pack's acceptance packs never join the nightly walks list (walks only)", n.length > 0 && !n.some((i: string) => /^C/.test(i)), n); }

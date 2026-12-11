@@ -99,8 +99,9 @@ export const nightlyIds = (packs) => [...new Set(Object.values(packs.packs).filt
 export function stepCommand(s, copy, text, dir) {
   const board = /\bchromium\b|lib\/browser(\.ts)?["']/.test(text) ? "0" : "1";
   if (s.own) return { args: [join(JOURNEYS, "walk.mjs"), stepFile(s), dir], shared: false, board };
-  const tail = s.walk ? [copy.name, String(copy.port)] : s.pack ? [String(copy.port), copyDb(copy.name)] : [];
-  return { args: ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), "--import", join(JOURNEYS, "record.ts"), stepFile(s), ...tail], shared: !!(s.walk || s.pack), board };
+  // A pack goes through pack-run.ts, which leaves once the pack's main() has set its exit code (see that file).
+  const target = s.pack ? [join(HERE, "pack-run.ts"), stepFile(s), String(copy.port), copyDb(copy.name)] : [stepFile(s), ...(s.walk ? [copy.name, String(copy.port)] : [])];
+  return { args: ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), "--import", join(JOURNEYS, "record.ts"), ...target], shared: !!(s.walk || s.pack), board };
 }
 
 /** The settings the shared copy starts with: every walk's header settings, plus live AI off. */
@@ -130,9 +131,9 @@ async function run(gj, outArg) {
   const log = [], say = (s) => { console.log(s); log.push(s); };
   const iso = (what, extra = []) => spawnSync("zsh", [join(STUDIO, "tools", "isolated.sh"), name, String(port), what, ...extra], { cwd: STUDIO, env, encoding: "utf8", timeout: 300_000 });
   const t0 = Date.now(), steps = [];
-  let exit = 0, started = false, reset = null;
+  let exit = 0, started = false, reset = null, child = null;
   // A Ctrl-C or kill still stops the copy (else it stays up for the pack's ttl and counts against the copy cap).
-  const onSignal = (sig) => { if (started) iso("stop"); console.log(`run-gj: ${sig}; copy ${name} stopped`); process.exit(130); };
+  const onSignal = (sig) => { if (child) child.kill("SIGTERM"); if (started) iso("stop"); console.log(`run-gj: ${sig}; copy ${name} stopped`); process.exit(130); };
   process.once("SIGINT", onSignal); process.once("SIGTERM", onSignal);
   say(`${gj} ${pack.title}: ${pack.steps.length} steps on copy ${name} :${port} (${settings.join(" ")}) at ${sha.slice(0, 9)}`);
   try {
@@ -153,6 +154,7 @@ async function run(gj, outArg) {
       const out = [];
       const code = await new Promise((res) => {
         const c = spawn(s.own ? process.execPath : join(STUDIO, "node_modules", ".bin", "tsx"), args, { cwd: PROTO, env: senv, stdio: ["ignore", "pipe", "pipe"] });
+        child = c;   // a Ctrl-C or kill of the runner stops the step too (GJW-2: a pack was left running after its copy stopped)
         let late = null;
         // An own walk gets 50 min, so walk.mjs's own 40-min limit (which stops its copy and saves the recording) acts first.
         const limit = s.own ? 50 : 40;
@@ -160,7 +162,7 @@ async function run(gj, outArg) {
         c.stdout.on("data", (d) => out.push(String(d)));
         c.stderr.on("data", (d) => out.push(String(d)));
         c.on("error", (e) => { clearTimeout(term); out.push(String(e)); res(127); });
-        c.on("close", (cd, sig) => { clearTimeout(term); clearTimeout(late); res(cd ?? (sig === "SIGKILL" ? 137 : 124)); });
+        c.on("close", (cd, sig) => { child = null; clearTimeout(term); clearTimeout(late); res(cd ?? (sig === "SIGKILL" ? 137 : 124)); });
       });
       const text2 = out.join("");
       writeFileSync(join(dir, "step.log"), text2);
