@@ -35,3 +35,47 @@ How it was attacked: the committed fake was copied to a scratch file (`/tmp/sec1
 - No secret leaks: the password goes in a mode-600 file (`umask 077`) and is removed after use. The key reaches `openssl` only through pipes, and the TOTP code goes in a file. Tokens are in header files given to curl as `-H @file`. A SIGTERM during check 6's sign-in removed the whole temporary folder, including `wall-signin.json`. Nothing of the secret was printed in any run.
 - Timing: two different users each make their own code, so the 30 s code-once rule does not clash. A re-run within 30 s only WARNs for the wall user.
 - Damage with walls intact: one Sample probe lead in firm A, reused through the fixed request id (2 adds, 1 lead), and no writes land.
+
+## Round 2 (diff `8f14f02d24..fbd7716b0c`, only the diff)
+How it was attacked: the committed test at `fbd7716b0c` was run against that commit's `deploy-smoke.sh` and passed 31 of 31. My attack harness was rebuilt on the new fake (`/tmp/sec1-attack-r2.mts`) with these additions:
+- a sign-in that trims and lowercases the email;
+- a check 7 case-list read held back long enough to cross a 30 s step;
+- a 403 that carries A's ids;
+- `curl`, `jq` and `grep` wrappers that log their arguments.
+
+The real API was read again for each new assumption:
+- `/me` names `staffId` and `keys` (`platform/identity/service.ts:242-245`).
+- An unknown route answers "Cannot GET …" through `ProblemErrors` (`main.ts:180-217`).
+- The timeline holds the lead's notes, takes and closes, scoped to A's firm (`sales/timeline.ts:36-63`).
+- `fo_note` has a foreign key on `[firmId, leadId, personId]` (`prisma/schema/front-office-sales.prisma`).
+- The engagement route returns a 404 for another firm's person.
+
+No network host or AWS was contacted.
+
+**Verdict: Approve.** F1-F10 are fixed or resolved with a stated reason. No new Major finding. The three new findings are Minor.
+
+### Round 1 findings
+- **F1 fixed.** A's state is now the lead plus its timeline. A note B lands can only carry A's firm id, because of the composite key, so it shows on A's timeline. The planted "write" breach gives BREACH.
+- **F2 fixed.** Nothing is written to A's case; the committed run shows `caseWrites: 0`.
+- **F3 fixed.** A 403 carrying A's lead id and an uppercase `WALLPROBE@…` email gives BREACH (R2). Markers come from a file, matched case-insensitively as fixed strings. A plain 403 or 401 is "not shown", never held.
+- **F4 fixed.** First layer: the same email in any case is refused before any sign-in. Second layer: the email check misses `"  SMOKE-STAFF@… "`, but with an app that trims it, B's sign-in lands on the same staff member. `/me` then names the same `staffId`, so there is no sign-out. Check 6 PASSES both lines, with check 7 forced across a 30 s step (R1).
+- **F5 fixed.** Both the open and the closed lists are read. The 500-row cap is accepted with the stated reason.
+- **F6 fixed.** A reason that looks like a UUID: a close that reaches A's record answers 422, which is reported as BREACH. On a held wall `change()` answers 404 before the reason is looked up (`leads.ts:247-258`).
+- **F7 resolved.** The reason is accepted: the take moves only the Sample probe lead, the BREACH line reports it, and the runbook says so.
+- **F8 fixed.** The page addresses are INFO lines, not counted; the count is now 11.
+- **F9 resolved.** `grep` reads the ids from a file. Ids now appear only in curl URLs (lead 11, person 1, case 4 times). No password, key, code, token or secret JSON appears in any argument list, and none is printed (R3).
+- **F10 fixed.** A missing person id gives a WARN line. An empty key gives the malformed-field WARN.
+
+### New findings
+**G1 Minor: a hash of A's record is printed.** It is printed by the control WARN (`deploy-smoke.sh:341`, the whole `before.sum`) and the `BREACH?` WARN (`:376`, its first 20 characters). It is a SHA-256 of A's lead and timeline, not a secret. It is still a value taken from A's record, which the header says is never printed.
+
+**G2 Minor: the RUNBOOK merge command refuses without a message and deletes `wall.json`.** It refuses when the emails match (RUNBOOK-deploy.md §2): `jq -e` prints nothing, `put-secret-value` is skipped, and `; rm -f merged.json wall.json` still deletes the input. The person gets no reason and has to re-enter the wall user's details. The email check also does not trim spaces, but the script's `staffId` layer covers that (R1).
+
+**G3 Minor, not reproduced: the "reads the same" wall could warn when nothing happened.** The timeline also lists automatic follow-up lines (`timeline.ts:45-52`), written by a worker after the fact. On the run that first creates the probe lead, if firm A has a follow-up on new leads, its line could land between the before and after reads. That gives a `BREACH?` WARN with no breach. It is report only, so it cannot fail the run. It is not a false PASS.
+
+### What held in round 2
+- **Held means only an app 404 with no marker.** 2xx, 409 and 422 are BREACH, and a Nest "Cannot GET/POST" is "not shown". The app's 404 does not echo the path or the id (`main.ts:216-217`), so there is no false BREACH.
+- **The key check stops before any probe.** It reads B's `/me` `keys`; `index` returning 0 is truthy under `jq -e`. Missing keys give a WARN and a sign-out of B only.
+- **The markers file is safe.** It is never empty: `${person:+…}` and `${case_id:+…}` guard the optional ids, so no empty pattern matches everything. It is deleted after the probes, and the exit trap covers the early returns.
+- **Different people sign in independently.** The 30 s code-once rule and revocation are both per person, so two people never clash.
+- **The committed suite passes.** 31 of 31, including the 403, 409 and 422 cases, the marker case, a breach in the closed list, the keys check, the smoke user as the wall user, and an empty key.

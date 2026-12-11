@@ -52,6 +52,13 @@ Reviewer: Changes (2 Important, 2 Nit). Breaker: Changes (4 Major, 6 Minor). Eac
 * Breaker F9 (ids on curl/grep command lines): grep now reads them from a file; the URLs keep them, as check 7 already does (ids, not secrets): resolved with that reason.
 * Breaker F10 (no person id skipped silently; an empty key named the wrong cause): fixed: a WARN line; an empty key is the malformed WARN.
 
+## Review round 2 (diff only, 8f14f02..fbd7716b0cc43d93223715809b4fcc4a777d9d59)
+Reviewer: Approve fbd7716 (I1, I2, N3, N4 fixed or resolved; 1 new Nit). Breaker: Approve fbd7716 (F1-F10 fixed or resolved; 3 new Minors, no Major). The commits after fbd7716 are records only (review.md, break-report.md, this body). Not changed here (a third round needs the Lead's word); kept for one small follow-up, Question 5:
+* N5: the "same staff member" flag is also set when firm A's own `/me` read fails, so firm B is then not signed out and the message names the wrong reason (report only; no wall counted).
+* G1: two WARN lines print a hash of A's lead and timeline (not a secret, but the header says no value of A's record is printed).
+* G2: the runbook's merge command refuses a same-email wall user silently, still deleting `wall.json`; its email check does not trim spaces (the script's `/me` staff check covers that).
+* G3: an automatic follow-up line written to the timeline between the two reads, on the run that first makes the probe lead, would give a false "BREACH?" WARN (report only, never a false PASS).
+
 ## Questions for the tech lead
 1. **The one outside step (the second staff user with an authenticator; founder or Lead, CloudShell in ca-central-1).** Made the way the smoke user was (PF-8cs, PF-4bs part 4). Recommendation: firm B = the seed's second Sample firm `sample-solo` (never the smoke user's firm).
    a. Invite its first Owner from the service's own task definition (the address must receive mail; SES is in sandbox, so use a verified address, or verify one first with `aws ses verify-email-identity --email-address <address> --region ca-central-1` and click its link):
@@ -73,6 +80,7 @@ Reviewer: Changes (2 Important, 2 Nit). Breaker: Changes (4 Major, 6 Minor). Eac
    Then the next staging deploy (any studio merge, or Actions → deploy → Run workflow) runs check 8; this lane reads its log and adds the link here.
 2. **No case on staging's firm A** (run 48758624597, check 7: the case list answered 200 with no case), so the case wall shows as "not shown live" until firm A has a case. The case wall is proven locally (j_3 W2/W3, check_csw4_walls 65/65). Recommendation: accept for the 14 Dec pack, or a small follow-up row to open one Sample case on staging.
 3. **Screens with a browser and video** are not in this PR: the deploy job has no browser and this session cannot reach staging. Check 8 shows what each screen calls and that each address serves no record. Recommendation: accept; a browser recording would need a new workflow job (a founder-merged pipeline PR, P-1002 (2)).
+5. **Round 2's Nit and Minors (above):** recommendation: one small follow-up row with check 8's FAIL switch (Question 4), so the script is touched once.
 4. **Report only now, a failure later?** Recommendation: after two green staging runs, a follow-up turns a BREACH into a FAIL (a staging deploy that breaks a wall would then be rolled back).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
