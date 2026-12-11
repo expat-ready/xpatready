@@ -74,3 +74,18 @@ I did not build this change. No journey score: nothing on screen changes.
   `staffToken()` arrives.
 
 Fresh reviewer: Approve e629c135421082eb0c5c05a794e2539c3c1e9c40
+
+## Round 2 (diff only: `git diff e629c135..6a8a5455`)
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+* **Nit 1: fixed.** `tests/check_pf8cs_smoke_signin.ts:218` now reads `reads[1]?.live === true`. With main's script
+  swapped in, the run no longer crashes: 6 QA-1075 cases FAIL and the summary prints `28/34 passed`, exit 1. I restored
+  the script with `git checkout`.
+* **Nit 2: fixed.** `tools/deploy-smoke.sh:227` now says "the case list (GET /api/runtime/cases answered $list, so no
+  case was opened)", and the test at :223 expects that exact text. The line still prints only the status code: no id,
+  no token.
+* Nothing new in the diff. The rest of the commit is this review file, recorded word for word.
+* Suite on 6a8a5455: `npx tsx --tsconfig api/tsconfig.json tests/check_pf8cs_smoke_signin.ts` gives **34/34 passed**.
+
+Fresh reviewer: Approve 6a8a5455de0b6d80548b2ca2e760f46e6139b833
