@@ -31,12 +31,14 @@ export const dayWords = (iso: string) => { const d = new Date(iso); return `${d.
 
 function answerItems(sections: NeedSection[], labelOf: (subject: string) => string): StillNeededItem[] {
   // One item per person and part of the questionnaire with answers missing (a fresh case misses hundreds: one line each would
-  // bury the documents); a relative's parts (`<person>/parent_1`) are the person's, so parts of one title are merged.
+  // bury the documents); a relative's parts (`<person>/parent_1`) are the person's, so parts of one title are merged, and
+  // each of a relative's questions names whose it is ("Your mother: Date of birth"), never reads as the person's own.
   const parts = new Map<string, { owner: string; s: NeedSection; missing: string[] }>();
   for (const s of sections.filter((x) => x.missing.length)) {
     const owner = ownerOf(s.subjectId), key = `${owner}|${s.title ?? s.section}`;
+    const asked = s.subjectId !== owner && s.about_label ? s.missing.map((q) => `${s.about_label}: ${q}`) : s.missing;
     const got = parts.get(key);
-    if (got) got.missing.push(...s.missing); else parts.set(key, { owner, s, missing: [...s.missing] });
+    if (got) got.missing.push(...asked); else parts.set(key, { owner, s, missing: [...asked] });
   }
   return [...parts.values()].map(({ owner, s, missing }) => ({
     id: `answer:${owner}|${s.title ?? s.section}`, kind: "answer" as const,

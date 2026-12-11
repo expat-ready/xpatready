@@ -16,7 +16,7 @@ import { HOME, PortalCase, ReadFailed, UpdateList, instantWords, usePortalStream
 import { portalApi } from "./session";
 import type { SignedIn } from "./states";
 import { StillNeededList } from "@/runtime/still-needed";
-import type { StillNeeded } from "../../../../contracts/still-needed";
+import { STILL_NEEDED_WORDS, type StillNeeded } from "../../../../contracts/still-needed";
 
 const back = "inline-flex min-h-11 items-center self-start text-base font-medium text-text-link underline outline-none focus-visible:ring-2 focus-visible:ring-primary";
 
@@ -66,7 +66,7 @@ export function CasePage(s: SignedIn) {
         </dl>
       </div>
       {needed.isPending ? <Loading label={COPY.loading} rows={2} />
-        : needed.isError ? <section className="flex flex-col gap-3"><h2 id="still-needed" tabIndex={-1} className="text-lg font-semibold outline-none">Still needed</h2><ReadFailed problem={needed.error} retry={() => void needed.refetch()} what="still-needed" headingId="still-needed" /></section>
+        : needed.isError ? <section className="flex flex-col gap-3"><h2 id="still-needed" tabIndex={-1} className="text-lg font-semibold outline-none">{STILL_NEEDED_WORDS.heading}</h2><ReadFailed problem={needed.error} retry={() => void needed.refetch()} what="still-needed" headingId="still-needed" /></section>
         : <StillNeededList data={needed.data} />}
       <section aria-labelledby="case-updates" className="flex flex-col gap-3" data-portal-stream={stream.isPending ? "loading" : stream.isError ? "error" : stream.data.updates.length ? "updates" : "empty"}>
         <h2 id="case-updates" tabIndex={-1} className="text-lg font-semibold outline-none">{HOME.caseUpdates}</h2>

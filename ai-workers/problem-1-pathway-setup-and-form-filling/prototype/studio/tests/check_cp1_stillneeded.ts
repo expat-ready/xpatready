@@ -63,6 +63,11 @@ const { ok, summary } = recorder();
     [{ subject: "P", label: "Client A", lines: [line("d9", "requested")] }]);
   ok("CP1 P8 pass: one person's parts of one title (their relatives' too) are one item, and documents come first",
     merged.items.length === 2 && merged.items[0].kind === "document" && merged.items[1].label === "Your parent 1: 3 answers to give" && merged.items[1].person.subject_id === "P", merged.items.map((i) => i.label));
+  const kin = fam([{ ...sec("P", ["Date of birth"]), title: "Personal details" }, { ...sec("P/parent_1", ["Date of birth"]), about_label: "Your mother", title: "Personal details" }], []);
+  ok("CP1 P8b pass: a relative's question merged into the person's part names whose it is, so a repeated question is told apart",
+    kin.items.length === 1 && kin.items[0].questions.join("|") === "Date of birth|Your mother: Date of birth" && new Set(kin.items[0].questions).size === 2, kin.items[0]?.questions);
+  ok("CP1 P8b fail: the person's own question carries no name, and a single relative's question names them in the item's label",
+    !kin.items[0].questions[0].includes(":") && fam([{ ...sec("P/parent_1", ["Date of birth"]), about_label: "Your mother", title: "Personal details" }], []).items[0].label === "Personal details: Your mother: Date of birth");
   ok("CP1 P8 fail: parts of different titles stay apart", fam([{ ...sec("P", ["x"]), title: "A" }, { ...sec("P", ["y"]), title: "B" }], []).items.length === 2);
   const LOGINS = new Set(["user-P", "user-Q"]), byClient = (by: string) => isClientUpload(by, LOGINS);
   ok("CP1 P9 pass: the client login and an adult's own link (stored as person:<subject>) are the client's uploads", byClient("user-P") && byClient("person:4c1e7a2b-0000-4000-8000-000000000001"));

@@ -31,6 +31,7 @@ What could break: the portal case page makes one more read (its own section; a f
 * **Round 2** (same reviewer, the diff f8cbc8a3e..3e3f38b5a only): **Approve**, 0 new findings; it re-ran 37/37 and 18/18 and the I1 mutation (P9 and R6 fail).
 
 ## Mutation
+Fresh review I1's mutation: without naming a relative's question in `answerItems`, `check_cp1_stillneeded.ts` fails P8b pass and fail (the merged part reads "Date of birth" twice); restored.
 Review I1's mutation: dropping `|| by.startsWith("person:")` from `isClientUpload` fails P9 (and R6 on a copy); restored.
 Dropping `"rejected"` from `OPEN_LINE_STATES` in `engine/runtime/still-needed.ts`: `check_cp1_stillneeded.ts` fails P1 and P2 (12/15 in its pure part), exit 1; restored.
 
@@ -41,6 +42,11 @@ Dropping `"rejected"` from `OPEN_LINE_STATES` in `engine/runtime/still-needed.ts
   * N2 (`dayWords` uses the UTC day): not taken here: the line's date is the upload's day; the firm's zone (as the portal stream's `date`) needs the firm's setting read in the engine's caller. Left as a Nit for part 2, which touches the same words.
   * N3 (private counts keyed by name): fixed in 3837b8605 (index and name).
   * X1, X2 (pre-existing: the questionnaire's own missing list asks a child a common-law question; `CaseChecklists.stored` writes rows on a read): for qa to log; X2 now also runs on the portal's focus refresh, said here.
+* **CI fix after the label step**: `fast`'s BK-2 sweep failed on a raw `<details>` in `runtime/still-needed.tsx`; fixed in f5d3688b8 with the shared `FoldOut` (`check_bk2_fold_outs.ts` 1 FAIL before, 16/16 after). A new push needs a new review: the round limit is reached, so a fresh reviewer reviewed the whole head (REVIEW.md §6).
+* **Fresh reviewer** (whole head f5d3688b8): Changes; 1 Important, 2 Nit, 1 Pre-existing (`qa/reviews/claude-lucid-lovelace-dhczhe.fresh-review.md`). Answers:
+  * I1 (a relative's questions merged into the person's part without saying whose, so "Current marital status" read three times): fixed in the next commit at the root: each of a relative's questions now names them ("Your mother: Date of birth"); the part stays one item. New P8b pass and fail on a repeated question. Pack on a fresh copy (cp1i1 :4475): `check_cp1_stillneeded.ts` **39/39**, `check_cp1_stillneeded_browser.ts` **18/18**, `check_pf4ps_portal_browser.ts` **54/0**, all exit 0; typecheck no new errors.
+  * N1 ("Two doors" lists three): fixed. N2 (the portal's error heading a literal): fixed, `STILL_NEEDED_WORDS.heading`.
+  * X1 (pre-existing: `fold-out.tsx` uses `mr-1`, not right-to-left safe; `me-1`): for qa to log; the shared piece is not this row's.
 
 ## Duplicate check
 Duplicate check: read origin/main 067b82831f at 05:34 IST and again on 7af19e53f (searched BACKLOG.md and its done history, open PRs: none naming CP1-STILLNEEDED, `qa/BUGS.md`, main's code: no Still needed list, no open-items read); found ADOPT-10 (document meter, same `link-page.tsx`: baton, not started) and CP1-UPLOAD-STATE (edits `link-page.tsx` first: not merged, no PR), both named in the row; none for the read itself.

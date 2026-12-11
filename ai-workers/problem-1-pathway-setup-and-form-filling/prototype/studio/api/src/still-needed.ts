@@ -1,5 +1,5 @@
 // CP1-STILLNEEDED (R1.101, CR-651; CP1-D9): one read of what a client still has to give, from the case's existing statuses
-// (engine/runtime/still-needed.ts), nothing stored. Two doors read the same record the same way:
+// (engine/runtime/still-needed.ts), nothing stored. Three doors read the same record the same way:
 //   GET /api/link/still-needed             a person's own link (LinkOnlyGuard, its own session, after "Read this first"):
 //                                          the case's client (the principal) reads the family's list; any other adult
 //                                          reads only their own items.
