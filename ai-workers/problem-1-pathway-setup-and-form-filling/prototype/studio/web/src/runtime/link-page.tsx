@@ -203,14 +203,18 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
   const input = React.useRef<HTMLInputElement>(null), member = React.useRef<string | null>(null), handle = React.useRef<ResumableUploadHandle | null>(null);
   const buttons = React.useRef(new Map<string, HTMLButtonElement>());
   const [up, setUp] = React.useState<UploadState | null>(null);
+  // CP1-UPLOAD-STATE: once stored, the status line says the new file's own scan words (checking at once, until the list
+  // holds it; then sent or removed as the scan answers), so the person hears each change.
+  const before = React.useRef(new Set<string>());
+  const mine = l.files.find((x) => !before.current.has(x.id));
   React.useEffect(() => () => handle.current?.abort(), []);
   const busy = up?.phase === "uploading" || up?.phase === "paused" || up?.phase === "resumed";
   // WCAG 2.4.3: focus goes back to the button that started the upload when it ends (aria-disabled while busy, never disabled).
   const back = () => requestAnimationFrame(() => buttons.current.get(member.current ?? "")?.focus());
   const start = (f: File) => {
     handle.current = resumableUpload(f, { door: "CLIENT_LINK", endpoint: LINK_UPLOADS, token: () => session, meta: { lineId: l.id, version: String(l.version), ...(member.current ? { member: member.current } : {}) }, onState: setUp });
-    // Stored: the checking line shows at once; once the list holds the file it carries the line and the status clears.
-    handle.current.done.then(() => qc.invalidateQueries({ queryKey: ["link", "documents"] }).then(() => setUp(null)), () => undefined).finally(back);   // the words say why
+    before.current = new Set(l.files.map((x) => x.id));
+    handle.current.done.then(() => qc.invalidateQueries({ queryKey: ["link", "documents"] }), () => undefined).finally(back);   // the words say why
   };
   // CP1-UPLOAD-STATE: an infected file reopens the line for the client (its staff state is kept, AG-9-21).
   const reopened = l.takes_file && l.files.length > 0 && l.files.every((f) => f.removed);
@@ -218,7 +222,7 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
   return (
     <li className="px-4 py-3 text-sm" data-link-line={l.id}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3"><p className="font-medium [overflow-wrap:anywhere]">{l.label}</p><Pill tone={reopened ? "danger" : undefined}><span data-link-line-state>{reopened ? LINK_FILE_WORDS.again : l.state_words}</span></Pill></div>
-      <div aria-live="polite">{l.files.map((f) => <p key={f.id} className={f.removed ? "mt-1 text-[13px] font-medium text-text-danger [overflow-wrap:anywhere]" : "mt-1 text-[13px] text-text-muted [overflow-wrap:anywhere]"} data-link-file={f.removed ? "removed" : f.checking ? "checking" : "sent"}>{f.file_name} · {f.words}</p>)}</div>
+      {l.files.map((f) => <p key={f.id} className={f.removed ? "mt-1 text-[13px] font-medium text-text-danger [overflow-wrap:anywhere]" : "mt-1 text-[13px] text-text-muted [overflow-wrap:anywhere]"} data-link-file={f.removed ? "removed" : f.checking ? "checking" : "sent"}>{f.file_name} · {f.words}</p>)}
       {l.takes_file ? <>
         <input ref={input} type="file" className="sr-only" tabIndex={-1} aria-hidden accept="application/pdf,image/jpeg,image/png" data-link-upload-input
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) start(f); }} />
@@ -227,7 +231,7 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
             ref={(e) => { if (e) buttons.current.set(c.key, e); else buttons.current.delete(c.key); }}
             onClick={() => { if (busy) return; member.current = c.key || null; input.current?.click(); }}>{c.words}</Button>)}
           {/* One message at a time: the status while it runs, the alert once refused. */}
-          <span role="status" className="text-xs text-text-muted" data-upload-words={up?.phase ?? ""}>{!up || up.phase === "failed" ? "" : up.phase === "done" ? LINK_FILE_WORDS.checking : up.words}</span>
+          <span role="status" className="text-xs text-text-muted" data-upload-words={up?.phase ?? ""}>{!up || up.phase === "failed" ? "" : up.phase === "done" ? (mine?.words ?? LINK_FILE_WORDS.checking) : up.words}</span>
         </div>
         {up?.phase === "failed" ? <p role="alert" className="mt-1 text-xs text-text-danger" data-upload-refused>{up.words}</p> : null}
       </> : null}
