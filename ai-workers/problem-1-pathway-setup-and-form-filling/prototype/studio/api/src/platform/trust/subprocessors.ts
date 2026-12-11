@@ -16,8 +16,9 @@ export type Subprocessor = {
 };
 
 export const SUBPROCESSORS: readonly Subprocessor[] = [
-  { id: "aws", name: "Amazon Web Services", purpose: "Hosting, database, file storage and backups", location: "Canada (ca-central-1; a backup copy in ca-west-1)",
-    when: "Always, on the hosted service", keys: ["AWS_REGION", "DATABASE_URL", "APP_DATABASE_URL", "PLATFORM_FILES", "PLATFORM_FILES_REGION", "PLATFORM_FILES_BUCKET", "PLATFORM_EDGE"] },
+  { id: "aws", name: "Amazon Web Services", purpose: "Hosting, database, file storage, backups and the locked audit archive", location: "Canada (ca-central-1; a backup copy in ca-west-1)",
+    when: "Always, on the hosted service", keys: ["AWS_REGION", "DATABASE_URL", "APP_DATABASE_URL", "PLATFORM_FILES", "PLATFORM_FILES_REGION", "PLATFORM_FILES_BUCKET", "PLATFORM_FILES_KMS_KEY_ID",
+      "PLATFORM_AUDIT_ARCHIVE_BUCKET", "PLATFORM_AUDIT_ARCHIVE_REGION", "PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS", "PLATFORM_EDGE"] },
   { id: "aws-ses", name: "Amazon Simple Email Service", purpose: "Sending email", location: "Canada (ca-central-1)",
     when: "Always, on the hosted service", keys: ["PLATFORM_SES_REGION", "PLATFORM_SES_SENDER"] },
   { id: "aws-cognito", name: "Amazon Cognito", purpose: "Staff sign-in", location: "Canada (ca-central-1)",
@@ -47,11 +48,13 @@ export const OWN_KEYS: Readonly<Record<string, string>> = {
   DOCUMENT_PDF: "chooses our own document converter",
 };
 
-/** The words in a key that point to an outside company; the check reads every environment key the API names and asks that
- *  one carrying any of them is in SUBPROCESSORS or OWN_KEYS. */
+/** The words in a key that point to an outside company. The check reads every key the API reads from the environment
+ *  (process.env.X, env.X, env["X"]), every quoted PLATFORM_*, STUDIO_* or APP_* name in api/src (the named setting lists read
+ *  with env[n]) and every such name the deploy sets (deploy/cdk/lib), and asks that one carrying any of these words is in
+ *  SUBPROCESSORS or OWN_KEYS. */
 export const VENDOR_WORDS = ["AWS", "S3", "SES", "COGNITO", "STRIPE", "BOLDSIGN", "ZOOM", "GOOGLE", "GMAIL", "META", "WHATSAPP", "MICROSOFT", "GRAPH", "OUTLOOK",
   "ANTHROPIC", "OPENAI", "AI_LIVE", "TWILIO", "SENDGRID", "MAILGUN", "POSTMARK", "DOCUSIGN", "SENTRY", "DATADOG", "SLACK", "GOTENBERG", "PDF",
-  "FILES_REGION", "FILES_BUCKET", "DATABASE_URL", "EDGE"] as const;
+  "FILES_REGION", "FILES_BUCKET", "DATABASE_URL", "EDGE", "BUCKET", "KMS", "REGION", "ARCHIVE"] as const;
 
 /** The security contact and the SOC 2 line, shown on the Trust page and in /.well-known/security.txt. */
 export const SECURITY = {

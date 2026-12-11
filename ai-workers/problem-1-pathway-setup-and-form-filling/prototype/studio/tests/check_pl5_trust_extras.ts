@@ -23,12 +23,19 @@ const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else
 const COUNSEL = "Unconfirmed: no counsel.";
 
 // ------------------------------------------------------------------------------------------- 1. subprocessors
-const API_SRC = join(import.meta.dirname, "..", "api", "src");
-const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p) : /\.ts$/.test(f) ? [p] : []; });
-/** Every environment key the API names: process.env.X, process.env["X"] and env.X (a passed-in environment). */
+const STUDIO = join(import.meta.dirname, "..");
+const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? (f === "node_modules" || f === "cdk.out" ? [] : files(p)) : /\.ts$/.test(f) && !/\.d\.ts$/.test(f) ? [p] : []; });
+/** Every environment key a source text names: process.env.X, process.env["X"], env.X and env["X"], and every quoted
+ *  PLATFORM_*, STUDIO_* or APP_* name (the named setting lists read with env[n], reviewer I2). */
 const ENV_READ = /\b(?:process\.env|env)(?:\.([A-Z][A-Z0-9_]{2,})|\[["']([A-Z][A-Z0-9_]{2,})["']\])/g;
+const QUOTED = /["'`]((?:PLATFORM|STUDIO|APP)_[A-Z0-9_]*[A-Z0-9])["'`]/g;   // a whole name, never a prefix ending in _
+/** The deploy sets keys as object keys and addEnvironment arguments: every PLATFORM_* or STUDIO_* word there. */
+const DEPLOY_WORD = /\b((?:PLATFORM|STUDIO)_[A-Z0-9_]*[A-Z0-9])\b(?!_)/g;
+export const keysIn = (text: string, deploy = false): string[] =>
+  deploy ? [...text.matchAll(DEPLOY_WORD)].map((m) => m[1]) : [...[...text.matchAll(ENV_READ)].map((m) => m[1] ?? m[2]), ...[...text.matchAll(QUOTED)].map((m) => m[1])];
 const envKeys = new Set<string>();
-for (const f of files(API_SRC)) for (const m of readFileSync(f, "utf8").matchAll(ENV_READ)) envKeys.add(m[1] ?? m[2]);
+for (const f of files(join(STUDIO, "api", "src"))) for (const k of keysIn(readFileSync(f, "utf8"))) envKeys.add(k);
+for (const f of files(join(STUDIO, "deploy", "cdk", "lib"))) for (const k of keysIn(readFileSync(f, "utf8"), true)) envKeys.add(k);
 const vendorish = (key: string) => VENDOR_WORDS.some((w) => w.includes("_") ? key.includes(w) : key.split("_").includes(w));
 
 /** Every key that should be in the list and is not, in words: [] when each is listed or ours. */
@@ -47,6 +54,12 @@ const p1 = unlisted([...names, "PLATFORM_TWILIO_AUTH_TOKEN"], envKeys, SUBPROCES
 ok("fail (mutation): a planted setting PLATFORM_TWILIO_AUTH_TOKEN with no entry is reported", p1.some((p) => p.includes("PLATFORM_TWILIO_AUTH_TOKEN")), p1);
 const p2 = unlisted(names, [...envKeys, "SENDGRID_API_KEY"], SUBPROCESSORS, OWN_KEYS);
 ok("fail (mutation): a planted environment key SENDGRID_API_KEY read by the API with no entry is reported", p2.some((p) => p.includes("SENDGRID_API_KEY")), p2);
+const planted = 'const SMS_SETTINGS = ["PLATFORM_TWILIO_AUTH_TOKEN", "PLATFORM_TWILIO_SID"] as const;\nconst env = Object.fromEntries(SMS_SETTINGS.map((n) => [n, process.env[n]]));';
+const p4 = unlisted(names, [...envKeys, ...keysIn(planted)], SUBPROCESSORS, OWN_KEYS);
+ok("fail (mutation, reviewer I2): a vendor key read through a named list with env[n] is found by the scan and reported", p4.some((p) => p.includes("PLATFORM_TWILIO_AUTH_TOKEN")), p4);
+const p5 = unlisted(names, [...envKeys, ...keysIn('this.task.defaultContainer!.addEnvironment("PLATFORM_SENDGRID_KEY", key);', true)], SUBPROCESSORS, OWN_KEYS);
+ok("fail (mutation, reviewer I2): a vendor key only the deploy sets is found and reported", p5.some((p) => p.includes("PLATFORM_SENDGRID_KEY")), p5);
+ok("the scan sees the keys read through named lists and set by the deploy (PLATFORM_AUDIT_ARCHIVE_BUCKET, PLATFORM_FILES_KMS_KEY_ID)", envKeys.has("PLATFORM_AUDIT_ARCHIVE_BUCKET") && envKeys.has("PLATFORM_FILES_KMS_KEY_ID"));
 const p3 = unlisted(names, envKeys, SUBPROCESSORS.filter((s) => s.id !== "boldsign"), OWN_KEYS);
 ok("fail (mutation): removing the BoldSign entry reports its keys", p3.some((p) => p.includes("PLATFORM_BOLDSIGN_API_KEY")), p3);
 const stale = SUBPROCESSORS.flatMap((s) => s.keys.filter((k) => !names.includes(k) && !envKeys.has(k)).map((k) => `${s.id}: ${k}`));
