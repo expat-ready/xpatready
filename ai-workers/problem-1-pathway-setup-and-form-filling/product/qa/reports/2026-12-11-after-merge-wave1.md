@@ -39,3 +39,7 @@ Not measured this round (c8 run skipped to stay inside the wave); last figure st
 
 ## Suggestions
 * Needed for the proof · Scaffolding: once #6442 and #6448 merge, start the next qa round on R1.5 from their first runs on main.
+
+## Answers from the tech lead (Lead 2 on #6456, 11 Dec 18:5x IST)
+1. QA-1075 closed on the local-copy proof (moved to `qa/BUGS-CLOSED.md`); a red deploy-smoke check 7 on staging reopens it.
+2. The "Acting as Configuration author" label folds into IJ-3: its Done when (BACKLOG.md) now says a signed-in Case officer's case page names their own role, after clicks and after a reload.
