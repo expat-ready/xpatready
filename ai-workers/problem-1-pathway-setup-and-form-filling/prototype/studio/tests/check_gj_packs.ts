@@ -12,13 +12,15 @@ import { join } from "node:path";
 import { loadPacks, packProblems, nightlyIds, copyLine, copySettings, copyOf, WALKS_CAP } from "./journeys/golden/run-gj.mjs";
 
 const STUDIO = join(import.meta.dirname, "..");
-const RUNNER = join(STUDIO, "tests", "journeys", "golden", "run-gj.mjs");
-const SCORECARD = join(STUDIO, "..", "..", "product", "qa", "golden-journeys-2026-12-11.md");
+const RUNNER = join(import.meta.dirname, "journeys/golden/run-gj.mjs");
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 type Step = { walk?: string; check?: string; what?: string; own?: string };
 type Packs = { copy: { name: string; portBase: number; ttl: number }; packs: Record<string, { title: string; passing: boolean; passedOn?: string; steps: Step[] }> };
 const real = loadPacks() as Packs;
+// The scorecard's path comes from the packs file (relative to the problem folder): written out here it would name the
+// tests' own qa folder, and select-suites.mjs would read that as a use of every qa suite (a records change would run this).
+const SCORECARD = join(STUDIO, "..", "..", (real.packs.GJ4 as unknown as { scorecard: string }).scorecard);
 const clone = (): Packs => JSON.parse(JSON.stringify(real));
 const refused = (name: string, p: Packs, words: RegExp) => { const pr = packProblems(p); ok(name, pr.some((w: string) => words.test(w)), pr); };
 
