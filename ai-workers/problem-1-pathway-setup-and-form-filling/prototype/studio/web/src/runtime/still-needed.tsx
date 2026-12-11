@@ -5,6 +5,7 @@
 // else one line says where they are done, with no dead link (portal concept §4). Wording Sample (our own words, P-1000).
 import * as React from "react";
 import { STILL_NEEDED_WORDS as W, type StillNeeded, type StillNeededItem } from "../../../contracts/still-needed";
+import { FoldOut } from "@/components/fold-out";
 
 export function StillNeededList({ data, headingId = "still-needed", action }: { data: StillNeeded; headingId?: string; action?: (item: StillNeededItem) => React.ReactNode }) {
   const people = [...new Map(data.items.map((i) => [i.person.subject_id, i.person.label])).entries()];
@@ -21,10 +22,9 @@ export function StillNeededList({ data, headingId = "still-needed", action }: { 
               <li key={i.id} className="flex flex-col gap-1 rounded-md border border-border bg-surface px-3 py-2" data-still-needed-item={i.kind} data-still-needed-id={i.id}>
                 <span className="text-base font-medium [overflow-wrap:anywhere]" dir="auto">{i.label}</span>
                 {i.questions.length > 1 ? (
-                  <details className="text-sm" data-still-needed-questions={i.questions.length}>
-                    <summary className="min-h-11 cursor-pointer content-center text-text-link underline">Show the questions</summary>
+                  <FoldOut className="text-sm" data-still-needed-questions={i.questions.length} summaryClassName="min-h-11 content-center text-text-link underline" summary="Show the questions">
                     <ul className="list-disc ps-5">{i.questions.map((q, n) => <li key={n} dir="auto">{q}</li>)}</ul>
-                  </details>
+                  </FoldOut>
                 ) : null}
                 {i.note ? <span className="text-sm" data-still-needed-note><span className="font-medium">From your case officer: </span><span dir="auto">{i.note}</span></span> : null}
                 {action ? action(i) : null}
