@@ -5,12 +5,13 @@
 -- One record per country: ISO 3166-1 code (the key, never changed), name, ISO 4217 currency, one IANA time zone, its
 -- languages (English required), status DRAFT → ACTIVE (Suspended: a later row, SA1-D1). The API activates a country
 -- only when a pack release is published (api/src/platform/countries/service.ts); sign-up and our console's private
--- sign-up links open only for an Active country. No firm_id: the record is ExpatReady's own; firms neither read nor
--- write it (no firm route reaches it). The app's roles read, insert and update it; none deletes or truncates it.
+-- sign-up links open only for an Active country. No firm_id: the record is ExpatReady's own. Walled as PF-114's
+-- plat_banner (review I1): every session reads it; only a session that acts for no firm adds or changes one (FORCE row-level
+-- security). The app's roles never delete or truncate it.
 --
 -- Canada (CA, CAD, America/Toronto, English and French) is created here ACTIVE, activated by this seed: sign-up has been
 -- open in Canada since PF-5, so a Draft Canada would close sign-up on every running copy (see the PR's Question 1). A
--- country added later starts DRAFT (the column's default and CountryService.seed).
+-- country added later starts DRAFT (the column's default).
 -- Keys (Sample until SA-07 Appendix A names them):
 --   system/country:manage   the Platform Owner only (activate);
 --   system/country:view     every staff role (the six of SA7-D8).
@@ -65,9 +66,16 @@ CREATE TRIGGER "plat_country_kept" BEFORE DELETE ON "plat_country" FOR EACH ROW 
 CREATE TRIGGER "plat_country_no_truncate" BEFORE TRUNCATE ON "plat_country" FOR EACH STATEMENT EXECUTE FUNCTION plat_country_kept();
 REVOKE DELETE, TRUNCATE ON "plat_country" FROM xr_data;
 
--- Canada, open for sign-up as it has been since PF-5 (Question 1 of the PR).
+-- Canada, open for sign-up as it has been since PF-5 (Question 1 of the PR), before the wall goes up.
 INSERT INTO "plat_country" ("code", "name", "currency", "time_zone", "languages", "status", "activated_at", "activated_by") VALUES
   ('CA', 'Canada', 'CAD', 'America/Toronto', ARRAY['en', 'fr'], 'ACTIVE', CURRENT_TIMESTAMP, 'seed:sa1_country');
+
+-- The wall (review I1), as PF-114's plat_banner: every session reads; only a session acting for no firm adds or changes.
+ALTER TABLE "plat_country" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "plat_country" FORCE ROW LEVEL SECURITY;
+CREATE POLICY "plat_country_read" ON "plat_country" FOR SELECT USING (true);
+CREATE POLICY "plat_country_add_no_firm" ON "plat_country" FOR INSERT WITH CHECK (platform_session_firm() IS NULL);
+CREATE POLICY "plat_country_change_no_firm" ON "plat_country" FOR UPDATE USING (platform_session_firm() IS NULL) WITH CHECK (platform_session_firm() IS NULL);
 
 -- The two keys, in one DO statement (PF-8b F7's one shape, as PF-115's keys): a runner that is neither superuser nor
 -- BYPASSRLS lifts FORCE on the walled table inside this statement and puts it back at its end.

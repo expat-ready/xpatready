@@ -27,7 +27,7 @@ const PLATFORM_SECTIONS: Section[] = [
   { path: "/system/integrations", label: "Integrations", key: "system/integration:view" },
   { path: "/system/templates", label: "Templates", key: "system/template:list" },
   { path: "/system/banner", label: "Banner", key: "system/platform-config:manage" },
-  { path: "/system/countries", label: "Country", key: "system/country:view" },
+  { path: "/system/countries", label: "Country settings", key: "system/country:view" },
   { path: "/system/security", label: "Security settings", key: "system/platform-config:view" },
   { path: "/system/maintenance", label: "Maintenance", key: "system/maintenance-mode:toggle" },
 ];
@@ -61,8 +61,8 @@ const tFirm = fb.token as string, tOwner = await ourToken("ops.sample@expatready
   ok("S: the test's copy matches placeholders/sections.tsx (every path, label and key, in order) and its two sentences",
     JSON.stringify(found) === JSON.stringify(PLATFORM_SECTIONS) && src.includes(`COMING_SOON = "${COMING_SOON}"`) && src.includes(`NOT_YOURS = "${NOT_YOURS}"`), { found });
 }
-ok("C3 pass: the Platform group's planned order: Staff, Analytics, Integrations, Templates, Banner, Country (SA1-COUNTRY), Security settings, Maintenance (last, as the R1.113 branch has it)",
-  PLATFORM_SECTIONS.map((s) => s.label).join(",") === "Staff,Analytics,Integrations,Templates,Banner,Country,Security settings,Maintenance", PLATFORM_SECTIONS.map((s) => s.label));
+ok("C3 pass: the Platform group's planned order: Staff, Analytics, Integrations, Templates, Banner, Country settings (SA1-COUNTRY), Security settings, Maintenance (last, as the R1.113 branch has it)",
+  PLATFORM_SECTIONS.map((s) => s.label).join(",") === "Staff,Analytics,Integrations,Templates,Banner,Country settings,Security settings,Maintenance", PLATFORM_SECTIONS.map((s) => s.label));
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errors: string[] = [];

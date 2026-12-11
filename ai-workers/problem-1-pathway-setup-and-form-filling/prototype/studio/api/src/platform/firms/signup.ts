@@ -31,7 +31,7 @@ import { emailOf } from "../identity/service.ts";
 import { currentVersions } from "../terms/service.ts";
 import type { SignUpIdentity } from "./signup-identity.ts";
 import { SIGNUP_LINK_USE } from "./signup-link.bypass.ts";
-import { NOT_OPEN, openForSignUp } from "../countries/service.ts";
+import { CLOSED_SINCE, NOT_OPEN, openForSignUp } from "../countries/service.ts";
 
 type Tx = Prisma.TransactionClient;
 export type SignUpPorts = {
@@ -76,6 +76,8 @@ const parse = <S extends z.ZodType>(schema: S, value: unknown, refuse: (e: z.Zod
 const COUNTRY = z.string({ error: `countryCode: ${NOT_OPEN}` }).regex(/^[A-Z]{2}$/, `countryCode: ${NOT_OPEN}`);
 /** SA1-COUNTRY: the one refusal for a country that is not Active (422, on its field). */
 const notOpen = () => fields([`countryCode: ${NOT_OPEN}`]);
+/** SA1-COUNTRY (review I3): a link's or a pending sign-up's country closed since; 409 with its own code, never "expired". */
+const closedSince = () => problem(409, "COUNTRY_NOT_OPEN", "Sign-up is not open", CLOSED_SINCE);
 
 /** QA-484: an empty field answers in plain words on its field, never the validator's. */
 export const EMPTY = { email: "email: Enter your work email.", password: "password: Choose a password.", firmName: "firmName: Enter your firm's name." } as const;
@@ -298,7 +300,7 @@ export class FirmSignUp {
     // then the link, so a bad body is a field error whichever link it names and says nothing about which links exist.
     const b = parse(InvitedBody, body, (e) => { throw fields([...new Set(e.issues.map(words))], fieldsOf(e)); });
     const link = await this.liveLink(token);
-    if (!(await openForSignUp(this.db, link.countryCode))) throw notOpen();   // SA1-COUNTRY: the country closed since the link
+    if (!(await openForSignUp(this.db, link.countryCode))) throw closedSince();   // SA1-COUNTRY: the country closed since the link
     const terms = await this.currentTerms();
     const given = new Set(b.acceptedTerms.map((t) => t.toLowerCase()));
     if (terms.length === 0 || terms.some((t) => !given.has(t.id)) || given.size !== terms.length) throw fields(["acceptedTerms: accept the current terms of service, privacy notice and data-processing terms"]);
@@ -338,7 +340,7 @@ export class FirmSignUp {
     const existing = await this.knownAccount(pending.email);
     if (existing) { await touchFirms(this.db, [existing]); throw problem(409, "ACCOUNT_EXISTS", "Sign in instead", ALREADY); }   // PF-12b: that firm's line, then the refusal
     const plan = await this.db.platformPlan.findFirst({ where: { code: pending.planCode, active: true } });
-    if (!(await openForSignUp(this.db, pending.countryCode))) { await refused(pending.id); throw notOpen(); }   // SA1-COUNTRY: closed since the form
+    if (!(await openForSignUp(this.db, pending.countryCode))) { await refused(pending.id); throw closedSince(); }   // SA1-COUNTRY: closed since the form
     if (!plan) { await refused(pending.id); throw problem(409, "PLAN_GONE", "Choose a plan again", "The plan you chose is no longer offered. Sign up again and choose one of the plans shown."); }   // break m7
     const made = await this.db.$transaction(async (tx) => {
       const used = await tx.platformSignupPending.updateMany({ where: { id: pending.id, usedAt: null, expiresAt: { gt: now } }, data: { usedAt: now, outcome: "VERIFIED" } });

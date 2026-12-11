@@ -21,6 +21,9 @@ export const COUNTRY_MANAGE = "system/country:manage";
 export const COUNTRY_VIEW = "system/country:view";
 /** The sign-up door's words for a country that is not Active (or not ours at all). */
 export const NOT_OPEN = "This country is not open for sign-up.";
+/** The words when a private link's or a pending sign-up's country has closed since (409 COUNTRY_NOT_OPEN: not a field the
+ *  person typed, so the invited and verify pages show these words). */
+export const CLOSED_SINCE = "Sign-up in this country is not open at the moment. Ask us when it opens again.";
 
 type Tx = Prisma.TransactionClient;
 type Reader = Pick<PrismaClient, "platCountry" | "$queryRaw"> | Tx;
@@ -45,22 +48,6 @@ export async function openForSignUp(db: Reader, code: string): Promise<boolean> 
   if (!/^[A-Z]{2}$/.test(code)) return false;
   const c = await (db as Tx).platCountry.findUnique({ where: { code }, select: { status: true } });
   return c?.status === "ACTIVE";
-}
-
-/** The Active countries, by name (the sign-up form's list). */
-export async function activeCountries(db: Reader) {
-  return (db as Tx).platCountry.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, select: { code: true, name: true } });
-}
-
-/** A country that does not exist yet, created DRAFT (a country added after Canada starts here; sample and test seeds). The
- *  currency and the time zone are checked against the runtime's own lists (picked, never typed). An existing code is left
- *  as it is. */
-export async function seedCountry(db: Reader, c: { code: string; name: string; currency: string; timeZone: string; languages: string[] }) {
-  if (!/^[A-Z]{2}$/.test(c.code)) throw new Error(`seedCountry: ${c.code} is not an ISO 3166-1 alpha-2 code`);
-  if (!Intl.supportedValuesOf("currency").includes(c.currency)) throw new Error(`seedCountry: ${c.currency} is not an ISO 4217 currency`);
-  if (!Intl.supportedValuesOf("timeZone").includes(c.timeZone)) throw new Error(`seedCountry: ${c.timeZone} is not an IANA time zone`);
-  if (!c.languages.includes("en")) throw new Error("seedCountry: English is one of the languages");
-  return (db as Tx).platCountry.upsert({ where: { code: c.code }, update: {}, create: { ...c, status: "DRAFT" } });
 }
 
 @Injectable()

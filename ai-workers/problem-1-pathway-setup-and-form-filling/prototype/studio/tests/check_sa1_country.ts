@@ -9,7 +9,10 @@
 //   C5  sign-up with an Active CA → 202 (the door's answer, "check-email"); with CA set back to Draft → 422 "This country is
 //       not open for sign-up" on countryCode; a code that is no country (US) → the same 422; our console's private
 //       sign-up link for a Draft CA → the same 422, no link stored;
-//   C6  the code cannot be changed and a country cannot be deleted (the database refuses both, even for the owner role).
+//   C6  the code cannot be changed and a country cannot be deleted (the database refuses both, even for the owner role);
+//   C7  (review I3) a private link made while Canada is Active, used after it is set back to Draft → 409 COUNTRY_NOT_OPEN in
+//       its own words; a pending sign-up confirmed while Draft → the same 409, no firm; once Active again it confirms;
+//   C8  (review I1) the wall: a firm's session (xr_app with a firm) reads the record but cannot change or add one.
 // Sample staff and emails only; US$0, no model call; live AI off. A fresh copy has no pack release: C2 runs on it as it is,
 // any release a copy has is dated ahead for C2 and put back at once, and C3 adds one released pack version (Sample),
 // as the Configurator's release writes it (the test's own setting, as the row's "with CA set back to Draft in the test").
@@ -119,5 +122,38 @@ const del = refusedBy("delete from plat_country where code = 'CA'");
 ok("SA1 C6 fail: changing the code is refused by the database; so is deleting the country", /code never changes/.test(recode) && /never deleted/.test(del) && sql("select count(*) from plat_country where code = 'CA'") === "1", { recode: recode.slice(0, 160), del: del.slice(0, 160) });
 const rename = rolledBack("update plat_country set name = 'Canada' where code = 'CA' returning code");
 ok("SA1 C6 pass: an update that keeps the code is allowed (rolled back)", rename === "CA", rename);
+
+// C7 a private link and a pending sign-up whose country closes in between (Canada Active here, after C3)
+const tokenOf = (l: unknown) => String(l ?? "").match(/token=([A-Za-z0-9_-]{32,})/)?.[1] ?? null;
+const run = Date.now().toString(36), linkAsk = { countryCode: "CA", planCode: "team", period: "YEARLY", reason: "Sales-led firm (Sample)" };
+const inv1 = `invited1.${run}@sa1c.example.com`, inv2 = `invited2.${run}@sa1c.example.com`;
+const l1 = tokenOf((await api(tOwner, "/system/signup-links", "POST", { ...linkAsk, email: inv1 })).body?.link), l2 = tokenOf((await api(tOwner, "/system/signup-links", "POST", { ...linkAsk, email: inv2 })).body?.link);
+const terms = (plans.body?.terms ?? []).map((t: { id: string }) => t.id);
+const invitedBody = { password: "Correct-horse-9!", firmName: `Sample Invited Firm ${run}`, acceptedTerms: terms };
+const used1 = await api(null, `/public/signup/${l1}`, "POST", invitedBody);
+let verify: string | undefined;
+for (let i = 0; i < 75 && !verify; i++) { await new Promise((r) => setTimeout(r, 200)); const box = (await api(null, `/demo/platform-inbox?address=${encodeURIComponent(inv1)}`)).body?.messages ?? []; verify = (box as { body: string }[]).map((m) => m.body.match(/token=([A-Za-z0-9_-]{43})&code=(\d{6})/)?.[0]).find(Boolean); }
+ok("SA1 C7 pass: while Active, a private link signs up (202) and its confirmation email arrives", !!l1 && !!l2 && used1.status === 202 && !!verify, { l1: !!l1, l2: !!l2, used1: used1.status, verify: !!verify });
+toDraft();
+const used2 = await api(null, `/public/signup/${l2}`, "POST", invitedBody);
+ok("SA1 C7 fail: a link made while Active, used once Canada is Draft → 409 COUNTRY_NOT_OPEN in its own words (not expired); the link stays unused",
+  used2.status === 409 && used2.body?.code === "COUNTRY_NOT_OPEN" && /not open at the moment/.test(used2.body?.detail ?? "") && sql(`select count(*) from platform_signup_link where email = '${inv2}' and used_at is null`) === "1", used2);
+const vBody = { token: verify?.match(/token=([A-Za-z0-9_-]{43})/)?.[1], code: verify?.match(/code=(\d{6})/)?.[1] };
+const firms0 = sql("select count(*) from platform_firm");
+const conf1 = await api(null, "/public/signup/verify", "POST", vBody);
+ok("SA1 C7 fail: confirming a pending sign-up while Canada is Draft → 409 COUNTRY_NOT_OPEN; no firm made", conf1.status === 409 && conf1.body?.code === "COUNTRY_NOT_OPEN" && sql("select count(*) from platform_firm") === firms0, conf1);
+sql("update plat_country set status = 'ACTIVE', activated_at = now(), activated_by = 'seed:sa1_country' where code = 'CA' returning code");
+const conf2 = await api(null, "/public/signup/verify", "POST", vBody);
+ok("SA1 C7 pass: once Active again the same confirmation makes the firm", conf2.status === 200 && Number(sql("select count(*) from platform_firm")) === Number(firms0) + 1, conf2);
+
+// C8 the wall (review I1): a firm's session reads, never writes
+const firm = sql("select id from platform_firm order by id limit 1");
+const asFirm = (q: string) => { try { return (rawSql(`begin; set local role xr_app; select set_config('app.firm_id', '${firm}', true); ${q}; commit;`) ?? "").split("\n").map((l) => l.trim()); } catch (e) { return [String((e as { stderr?: unknown }).stderr ?? e)]; } };
+const seen = asFirm("select 'seen=' || count(*) from plat_country");
+ok("SA1 C8 pass: a firm's session reads the country record", seen.includes("seen=1"), seen);
+const changed = asFirm("with u as (update plat_country set status = 'DRAFT', activated_at = null, activated_by = null, name = 'Hacked' where code = 'CA' returning code) select 'changed=' || count(*) from u");
+const added = asFirm("insert into plat_country (code, name, currency, time_zone, languages, status, activated_at, activated_by) values ('US', 'United States', 'USD', 'America/New_York', array['en'], 'ACTIVE', now(), 'seed:x')");
+ok("SA1 C8 fail: a firm's session cannot change Canada (0 rows) or add an Active country (row-level security); nothing changed",
+  changed.includes("changed=0") && /row-level security/.test(added.join(" ")) && ca().startsWith("ACTIVE") && sql("select count(*) from plat_country") === "1" && sql("select name from plat_country where code = 'CA'") === "Canada", { changed, added: added.join(" ").slice(0, 160) });
 
 process.exit(summary() ? 1 : 0);
