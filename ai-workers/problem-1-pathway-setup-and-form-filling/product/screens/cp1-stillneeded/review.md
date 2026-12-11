@@ -76,3 +76,62 @@ neighbour suites (the body reports them green). No `concept.md` exists for this 
 concept.
 
 Reviewer: Changes 0e1849989337f96084727126cc5ac7a03b2b5051
+
+---
+
+# Round 2 (diff only, P-277 diff-only round 2): `git diff 0e18499893..630856524e`, head 630856524e223fa10442daca5f23cf231fd27085
+
+**0 Important, 1 Nit, 0 Pre-existing** (new in this round). Isolated copy `rvw2` on :4434 (db xr_studio_rvw2, AI_LIVE=off,
+PLATFORM_IDENTITY=local), web rebuilt from the branch; stopped and removed afterwards.
+`check_cp1_stillneeded_family_browser.ts 4434 xr_studio_rvw2`: **13/13, exit 0**, which matches the body.
+Journey score **9.5/10, pass** (round-2 section of `journey-test-reviewer-2026-12-11.md`).
+
+## Round-1 findings
+* **1 (wrong door for a second relative): fixed, root cause.** `web/src/runtime/cases.tsx:603-608` now matches the
+  person and the part title, using the engine's own item key `answer:<owner>|<title ?? section>`
+  (`engine/runtime/still-needed.ts:38,44`). Live: 85 links, 85 different parts. The father's item opens "…'s father". The
+  two new F2 cases (`check_cp1_stillneeded_family_browser.ts:64-72`) fail on the round-1 code, as the body's mutation
+  shows (11/13).
+* **2 (answer link lands off-screen): fixed, root cause.** On a part the list is not drawn (`cases.tsx:611`,
+  `sp.get("part") !== null`), so the existing `scrollTo({top:0})` lands on the part. Live at 375 and 1440 px: the part's
+  h1 is at y = 270 and 238, and no list is shown. Browser Back returns to the overview with the list. F2 asserts the h1 is
+  on screen and the list is gone.
+* **3 (heading order and column): resolved for this PR.** The list follows `Questionnaire` (`cases.tsx:587`) inside
+  `max-w-xl` (`cases.tsx:618`). Live, the headings run H1 then H2, and the list is 576 px wide at 1440 px, the
+  questionnaire's own column. F1 checks both. I accept the slot answer: the Lead ruled on #6419 that the list stays out
+  of `questionnaire.tsx` (PL-17), and the builder put the slot to the Lead as a Question with a recommendation, which
+  is the route round 1 asked for. The placement has a cost, measured on a fresh family case (91 items, 85 parts). The
+  list now starts at y = 5,131 px on a 5,213 px page at 1440 px (5,731 px at 375 px). A keyboard user reaches it after
+  89 Tab presses. So a sent-back document with the firm's reason is found only by scrolling past every part. This is
+  not raised as a finding, because the only way to fix it is the slot the Lead ruled out. It is the evidence for the
+  Lead's question (below).
+* **4 and 5 (Nits): left,** waiting on the founder's answer on the list's length. Accepted (Nits do not block).
+* **6 (Pre-existing, the `/api/demo/status` 403): still seen** (one console error per load). Not this PR.
+* Breaker m1 (stale view, no door): fixed. An unplaced item re-reads the view (`cases.tsx:609-610`; no loop, because
+  the effect runs again only on a new list read) and meanwhile says "Answer this in the questionnaire above."
+  (`contracts/still-needed.ts:48`, Sample). Breaker m3 (85 identical link names): fixed. The link's sr-only text names
+  the person and the item (`cases.tsx:617`); live: "Answer these questions: Sample Client CP1 …, National identity
+  document: …".
+
+## New in this diff
+1. **Nit: the part title is parsed out of an opaque id** (bug class: parsing a key string). `cases.tsx:605`,
+   `id.slice(id.indexOf("|") + 1)`. The match now depends on the engine's id format (`still-needed.ts:44`). If that key
+   changes, every door quietly turns into the "unplaced" words. Fix (later, a contract change): carry the title in
+   `opens` (`{ kind: "answers", section, title }`) and compare that. The F2 "no two items open the same part" check
+   would catch a break.
+
+Hooks order holds: every hook runs before the early return (`cases.tsx:598-611`). `?from=` is still kept on each link.
+The officer still sees the hand-off notice and no list (F1 fail, run).
+
+## Questions (for the tech lead)
+* The list's slot. After the parts, the list is about 5,100 px and 89 Tab presses down on a fresh family case, so a
+  sent-back document is found last. The builder's recommendation, a small slot in `SqrOverview` after the title and
+  progress bar (a follow-up row), needs the Lead to relax PL-17 for that slot. I support it as a follow-up.
+* Left out (P-582, name what the PR leaves out), named in the body: the own link's section (`link-page.tsx`, after
+  CP1-UPLOAD-STATE), N2 (the firm's time zone), and the founder's answer on the list's length.
+
+## What I could not check
+A real screen reader. LCP and CLS were not re-measured in this round (the change only moves the list and hides it on a
+part). The neighbour suites were not rerun (the body reports them green; the PR's GitHub check runs them).
+
+Reviewer: Approve 630856524e223fa10442daca5f23cf231fd27085

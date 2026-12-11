@@ -29,6 +29,11 @@ Round 1 on 0e1849989337f96084727126cc5ac7a03b2b5051: reviewer Changes (7/10; `sc
 * I3 / m2 heading order and column: fixed by placing the list after the questionnaire in its column (F1 checks the first heading is the h1 and width ≤ 640 px). The list sits after the parts, not above them: above would need a slot in `questionnaire.tsx`, which the Lead ruled out on #6419 (PL-17). Question below.
 * m1 new person no link: fixed (view re-read, fallback words). m3 identical link names: fixed (sr-only person and item). Nit 4 (summary then same heading) and Nit 5 ("Still needed: 91" wording): left, the list's length and words wait on the founder's answer. Pre-existing 6 (`/api/demo/status` 403 on isolated copies): not this PR.
 
+Round 2 on 630856524e223fa10442daca5f23cf231fd27085 (diff since 0e18499, P-277): reviewer **Approve** (0 Important, 1 Nit; journey 9.5/10), breaker **Approve** (0 Blocker/Major). Every round-1 finding fixed or resolved. Left as Minors (follow-ups, not this PR):
+* Nit: the part title is read from the item id (`answer:<person>|<title>`); carrying the title in `opens` is the later fix (part 1's contract); F2's "no two items open the same part" catches a break.
+* m4: browser Back returns to the overview at the top with the fold closed; with the list after the parts that is about 5,000 px from it.
+* m5: on a fresh family case the sent-back document with the firm's reason is the last thing on the page (fold at y≈5,130 of 5,213 at 1440 px). Both m4 and m5 go away with the slot in the question below.
+
 ## Duplicate check
 Duplicate check: searched BACKLOG.md, open PRs and main's code for a client-side Still needed list on the questionnaire page; none (part 1 is #6419, merged).
 

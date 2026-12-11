@@ -50,3 +50,28 @@ Wrong client by URL: 404. A long list (91 items) starts folded, as designed. Rel
 
 Not tested: a real screen reader, and an intended user's own walk (D17 and D20 stay with the founder). Not run with
 JOURNEY_STRICT=1, because the 403 on `/api/demo/status` already shows as a console error (pre-existing).
+
+## Round 2 @ 630856524e223fa10442daca5f23cf231fd27085
+Isolated copy :4434 (db xr_studio_rvw2, AI_LIVE=off), headless Chromium at 375 and 1440 px, a fresh Sample family
+case (91 items). PR test 13/13.
+* Journey 1 (main): **held.** The door opens the part, whose h1 is at y = 238 (1440) and 270 (375). The list is gone on
+  a part and comes back on Back.
+* Journey 2 (father's part): **held.** 85 links open 85 different parts; the father's opens "…'s father".
+* Journey 8 (keyboard and headings): H1 first. Each link has a name that says whose item it is. The fold is the 90th Tab
+  stop, after every part.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | every door opens its own part |
+| Next step obvious | ½ | the list sits after every part: y = 5,131 of 5,213 px, 89 Tabs (slot is the Lead's question) |
+| Plain words | 1 | the new "Answer this in the questionnaire above." is plain and Sample |
+| Feedback and state | 1 | the part is on screen at once; the list is gone on a part |
+| Correct data | 1 | 85 of 85 links right |
+| Error recovery | 1 | an unplaced item re-reads the view and has words meanwhile |
+| Accessibility and screen sizes | 1 | headings in order; axe clean at 375/1024/1440; no sideways scroll |
+| Speed | 1 | unchanged read; not re-measured |
+| Visual quality | 1 | in the 576 px column |
+| Trust and sources | 1 | unchanged |
+
+**9.5/10, pass** (no criterion at 0). The fix that would raise it: the slot after the title (the Lead's question). Not
+run with JOURNEY_STRICT=1, because the pre-existing 403 on `/api/demo/status` already shows as a console error.

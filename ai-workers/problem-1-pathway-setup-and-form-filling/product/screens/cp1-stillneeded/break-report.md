@@ -56,3 +56,42 @@ The builder's own check `check_cp1_stillneeded_family_browser.ts 4435 xr_studio_
 - **Out-of-range part numbers:** the links are always within the parts; `?part=` clamping is the existing `Sqr` code (not this PR).
 
 Verdict: Changes 0e1849989337f96084727126cc5ac7a03b2b5051
+
+## Round 2 (head `630856524e223fa10442daca5f23cf231fd27085`)
+
+Isolated copy `brk2` on :4435 (xr_studio_brk2), AI_LIVE=off, PLATFORM_IDENTITY=local; web built from the head; stopped and removed afterwards. Fresh `cp1Family` cases (85 answer items each). The builder's `check_cp1_stillneeded_family_browser.ts 4435 xr_studio_brk2`: 13/13 on this copy.
+
+### Round 1 findings, re-tried
+- **M1 (father opens mother's part): fixed.** For every one of the 85 answer links, I opened its `?part=N` and compared the part's h1 with the title in the item's id (`answer:<person>|<title>`): 0 mismatches. The father's item opens "<client>'s father". In the client's view no person has two parts with the same title, so the engine's merge by person and title (`engine/runtime/still-needed.ts:44`) cannot hide a second part.
+- **M2 (part off-screen): fixed.** When a part is open, the list is gone (`cases.tsx:611`). After a link, focus is on the part's h1 at y = 238, scrollY 0, at 1024 px.
+- **m1 (new person, no link): fixed.** The case officer added a second child in another session. After the 2 s stale time and `visibilitychange`, the page sent exactly one still-needed read and one questionnaire re-read. All 22 of the new child's items have working links and none fall back to the "not placed" words.
+- **m2 (heading order): fixed.** The h1 comes first; the list's h2 now follows the parts' h2s.
+- **m3 (identical link names): fixed.** 85 links have 85 different names, e.g. "Answer these questions: <client>, National identity document: Do you hold a national identity document?" (`cases.tsx:617`).
+
+### New attempts
+#### m4 (Minor): Back from a part loses the client's place in the list
+- **Did:** opened the fold at 1440 px and followed the 6th link. Then pressed the browser's Back button.
+- **Expected:** to land back at the list, with the fold still open, and go on to the next item.
+- **Actual:** the overview came back at scrollY 0 with the fold closed. The list starts at about y = 5130 on a 5210 px page. To reach the next item, the client has to scroll about 5000 px and open the fold again, every time.
+- **Where:** the link calls `window.scrollTo({ top: 0 })` (`cases.tsx:617`). The fold's open state lives only in the unmounted component (`cases.tsx:611`, `618`). This is new in round 2: the list used to sit at the top.
+
+#### m5 (Minor): the sent-back document and its reason are now the last thing on the page
+- **Did:** measured where the fold sits on a fresh family case, 800 px tall.
+- **Actual:** at 375 px it starts at y = 5655 of 5737. At 1024 px: 5179 of 5261. At 1440 px: 5131 of 5213. It comes after every part row.
+- **Why it matters:** a client who opens the questionnaire does not see the child's sent-back photo or the firm's reason unless they scroll to the very end.
+- **Where:** `cases.tsx:587`, which places the list after `Questionnaire`. The builder raised this as a question for the tech lead (a slot in `questionnaire.tsx`, ruled out by PL-17). I record it as Minor, not as a request for new scope.
+
+### What held (round 2)
+- **`?part=` empty, invalid or out of range:** I tried `?part=`, `abc`, `0`, `-3`, `1.5`, `999` and `?from=user-O&part=`. `Sqr` clamps each one to a real part: part 1, or the last part for 999 (`questionnaire.tsx:478`). A part is always shown, so hiding the list there is consistent. In no case was the overview shown without its list.
+- **No request loop:**
+  - Idle on the overview for 8 s: 0 requests.
+  - To force unplaced items, I intercepted the view to drop 3 sections. The 3 items showed "Answer this in the questionnaire above." The page sent 2 view reads in 10 s (the first load and one re-read), then stopped.
+  - On the next `visibilitychange`: one still-needed read and one view re-read, then nothing.
+  - The effect is keyed on `unplaced` and `dataUpdatedAt` (`cases.tsx:609-610`), so it is bounded.
+- **Private adult (the spouse marked private):** 56 answer items, all linked, none unplaced. No repeated requests.
+- **`?from=`:** kept on every link (`?part=N&from=user-O`).
+- **Back and forward:** Back restores the overview with the list. Forward restores `?part=10` with no list.
+- **Keyboard (1024 px):** Tab from the fold's summary reaches the first link. Enter opens part 5 "National identity document", with focus on its h1.
+- **Widths:** no sideways scroll at 375, 1024 or 1440 px, nor at 512 × 400 (200 % zoom of 1024). The builder's axe runs pass at 375, 1024 and 1440 px. No page error in any run.
+
+Verdict: Approve 630856524e223fa10442daca5f23cf231fd27085 (two Minors, m4 and m5, for the tech lead's follow-up question; nothing Major or Blocker).
