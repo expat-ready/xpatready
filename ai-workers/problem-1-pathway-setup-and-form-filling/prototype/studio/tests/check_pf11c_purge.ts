@@ -160,6 +160,7 @@ try {
     const notStarted = await withFirm(B, () => purge.runFirm(B));
     ok("not closed fail: a firm that is not closed (B, live) is never purged", notStarted.state === "not_closed" && count(TEST_TABLE, B) === 3 && records(B) === 0, notStarted);
   }
+  sql(`insert into platform_firm_tax (firm_id, gst_hst_number, updated_at) values ('${A}', '123456789 RT 0001', now()) on conflict do nothing`);   // SA4-TAXNUM: the firm's tax numbers leave with it
   sql(`update platform_firm set status = 'PAYMENT_HOLD' where id = '${A}'`);
   sql(`insert into module_event (id, firm_id, type, subject_id, payload, occurred_at) values (gen_random_uuid(), '${A}', '${EVENT.FIRM_PAYMENT_HOLD}', '${A}', '{"firmId":"${A}","reason":"stripe unpaid"}', '${T0.toISOString()}')`);
   const notices = new ExitNotices({ db, mail, audit: auditEvent, now: () => fake.now(), appUrl: "https://app.example.test" });
@@ -172,7 +173,7 @@ try {
   ok("setup: firm A is closed by part 1 (DELETED, its archive copy written, one firm.closed line)", closed.state === "closed" && statusOf(A) === "DELETED" && lines(A, CLOSED_ACTION) === 1, closed);
   const before = countsOf(A), beforeB = countsOf(B), auditBefore = allLines(A);
   const platformBefore = PLATFORM_PURGE_TABLES.reduce((n, t) => n + count(t.table, A), 0);
-  ok("setup: firm A holds platform rows the platform purger removes, and its test ledger (2 money rows, 1 note)", platformBefore > 0 && count(TEST_TABLE, A) === 3, { platformBefore });
+  ok("setup: firm A holds platform rows the platform purger removes (its sales tax numbers among them), and its test ledger (2 money rows, 1 note)", platformBefore > 0 && count("platform_firm_tax", A) === 1 && count(TEST_TABLE, A) === 3, { platformBefore });
 
   // ------------------------------------------------------------------------------------------- what stops the purge
   {
