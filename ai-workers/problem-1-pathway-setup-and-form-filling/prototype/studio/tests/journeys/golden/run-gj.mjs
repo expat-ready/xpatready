@@ -61,11 +61,11 @@ export function packProblems(packs, tests = TESTS) {
       const id = stepId(s);
       if (s.walk && !/^j_[1-9]\d*$/.test(id)) out.push(`${where}: walk "${id}" is not j_<n>`);
       if (s.check && !/^check_[a-z0-9_]+$/.test(id)) out.push(`${where}: check "${id}" is not check_<name>`);
-      if (s.pack !== undefined && !/^C\d+\.\d+(-[a-z0-9-]+)?$/.test(String(id))) out.push(`${where}: pack "${id}" is not C<n.n> or C<n.n>-<part> (acceptance/<id>.test.ts)`);
+      if (s.pack !== undefined && !/^C\d+\.\d+(?:-[a-z0-9]+)*$/.test(String(id))) { out.push(`${where}: pack "${id}" is not C<n.n> or C<n.n>-<part> (acceptance/<id>.test.ts)`); return; }
       if (seen.has(id)) out.push(`${where}: ${id} twice in one pack`);
       seen.add(id);
       const f = stepFile(s, tests);
-      if (!existsSync(f)) { out.push(`${where}: ${id} names a file that does not exist (${f.slice(f.lastIndexOf(s.pack !== undefined ? "acceptance/" : "tests/"))})`); return; }
+      if (!existsSync(f)) { const k = f.lastIndexOf(s.pack !== undefined ? "acceptance/" : "tests/"); out.push(`${where}: ${id} names a file that does not exist (${k < 0 ? f : f.slice(k)})`); return; }
       if (s.own !== undefined && (!s.walk || typeof s.own !== "string" || s.own.trim().length < 10)) out.push(`${where}: "own" (its own fresh copy) is for a walk only, with the reason in words`);
       if (s.walk) {
         const cl = copyLine(readFileSync(f, "utf8"));
@@ -89,6 +89,19 @@ export const copyOf = (packs, gj) => { const n = Number(gj.slice(2)); return { n
 
 /** The walk ids of every passing pack, in pack order, each once (checks run in ci, never in walks.yml). */
 export const nightlyIds = (packs) => [...new Set(Object.values(packs.packs).filter((p) => p.passing === true).flatMap((p) => (p.steps ?? []).filter((s) => s.walk).map((s) => s.walk)))];
+
+/** How one step runs (GJW-2): the arguments after the program, whether it gets the shared copy's environment, and
+ *  WALK_BOARD ("1": record a step board, the file opens no browser). An "own" walk needs a fresh copy (the pack says why):
+ *  walk.mjs starts and stops the walk's own header copy and records it the same way. A walk runs on the shared copy
+ *  given its name and port; a pack on its port and database (acceptance/lib/m3.ts: argv[2] port, argv[3] database); a
+ *  check on its own scratch database, with the caller's environment. A pack that opens screens through
+ *  acceptance/lib/browser.ts never says "chromium" itself, so that import counts as a browser too. */
+export function stepCommand(s, copy, text, dir) {
+  const board = /\bchromium\b|lib\/browser(\.ts)?["']/.test(text) ? "0" : "1";
+  if (s.own) return { args: [join(JOURNEYS, "walk.mjs"), stepFile(s), dir], shared: false, board };
+  const tail = s.walk ? [copy.name, String(copy.port)] : s.pack ? [String(copy.port), copyDb(copy.name)] : [];
+  return { args: ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), "--import", join(JOURNEYS, "record.ts"), stepFile(s), ...tail], shared: !!(s.walk || s.pack), board };
+}
 
 /** The settings the shared copy starts with: every walk's header settings, plus live AI off. */
 export function copySettings(pack) {
@@ -135,12 +148,8 @@ async function run(gj, outArg) {
       const id = stepId(s), file = stepFile(s), dir = join(OUT, `${String(i + 1).padStart(2, "0")}-${id}`), st = Date.now();
       mkdirSync(dir, { recursive: true });
       const text = readFileSync(file, "utf8");
-      const shared = (s.walk && !s.own) || s.pack;
-      const senv = { ...(shared ? env : base), WALK_OUT: dir, WALK_BOARD: /\bchromium\b/.test(text) ? "0" : "1", WALK_SHA: sha };
-      // An "own" walk needs a fresh copy (the pack says why): walk.mjs starts and stops the walk's own header copy and
-      // records it the same way; every other step runs on the shared copy.
-      const args = s.own ? [join(JOURNEYS, "walk.mjs"), file, dir]
-        : ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), "--import", join(JOURNEYS, "record.ts"), file, ...(s.walk ? [name, String(port)] : s.pack ? [String(port), copyDb(name)] : [])];
+      const { args, shared, board } = stepCommand(s, { name, port }, text, dir);
+      const senv = { ...(shared ? env : base), WALK_OUT: dir, WALK_BOARD: board, WALK_SHA: sha };
       const out = [];
       const code = await new Promise((res) => {
         const c = spawn(s.own ? process.execPath : join(STUDIO, "node_modules", ".bin", "tsx"), args, { cwd: PROTO, env: senv, stdio: ["ignore", "pipe", "pipe"] });

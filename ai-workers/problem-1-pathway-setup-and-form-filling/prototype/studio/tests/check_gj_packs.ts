@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadPacks, packProblems, nightlyIds, copyLine, copySettings, copyOf, copyDb, stepFile, WALKS_CAP } from "./journeys/golden/run-gj.mjs";
+import { loadPacks, packProblems, nightlyIds, copyLine, copySettings, copyOf, copyDb, stepFile, stepCommand, WALKS_CAP } from "./journeys/golden/run-gj.mjs";
 
 const STUDIO = join(import.meta.dirname, "..");
 const RUNNER = join(import.meta.dirname, "journeys/golden/run-gj.mjs");
@@ -55,9 +55,15 @@ ok("G21 GJ11's pack is acceptance packs only, the form filled, validated copy re
 { const m = clone(); m.packs.GJ11.steps[1] = { pack: "C7.99" }; refused("G22 a pack naming a missing acceptance pack (C7.99) is refused, with its acceptance/ path", m, /C7\.99 names a file that does not exist \(acceptance\/C7\.99\.test\.ts\)/); }
 { const m = clone(); m.packs.GJ11.steps[1] = { pack: "../tests/check_fill_duty" }; refused("G22b a pack id that is not C<n.n>[-part] is refused", m, /is not C<n\.n>/); }
 { const m = clone(); m.packs.GJ11.steps[1] = { pack: "C7.2", own: "a pack never gets its own copy here" } as Step; refused("G22c \"own\" on a pack is refused", m, /for a walk only/); }
-{ const f = stepFile({ pack: "C7.6" }), c = copyOf(real, "GJ11");
-  ok(`G23 a pack step runs studio/acceptance/<id>.test.ts on the shared copy's port and database (GJ11: ${c.name} :${c.port}, ${copyDb(c.name)}), and is never in the nightly list`,
-    f.endsWith("studio/acceptance/C7.6.test.ts") && copyDb(c.name) === "xr_studio_gj11" && c.port === 4911 && !nightlyIds(real).some((i: string) => /^C/.test(i)), { f, c }); }
+{ const c = copyOf(real, "GJ11"), p = stepCommand({ pack: "C7.6" }, c, "", "/x"), w = stepCommand({ walk: "j_22" }, c, "", "/x"), k = stepCommand({ check: "check_fill_duty" }, c, "", "/x");
+  ok(`G23 a pack step runs studio/acceptance/<id>.test.ts on the shared copy (its environment) with the copy's port then database (GJ11: ${c.name} :${c.port}, ${copyDb(c.name)}); a walk gets name then port; a check neither, nor the shared environment`,
+    p.shared === true && p.args.at(-3)?.endsWith("studio/acceptance/C7.6.test.ts") && p.args.slice(-2).join(" ") === "4911 xr_studio_gj11"
+    && w.shared === true && w.args.slice(-2).join(" ") === "gj11 4911" && k.shared === false && k.args.at(-1)?.endsWith("tests/check_fill_duty.ts"), { p, w, k }); }
+{ const m = clone(); m.packs.GJ11.passing = true; m.packs.GJ11.passedOn = "abcdef1234"; const n = nightlyIds(m);
+  ok("G23b a passing pack's acceptance packs never join the nightly walks list (walks only)", n.length > 0 && !n.some((i: string) => /^C/.test(i)), n); }
+{ const a = stepCommand({ pack: "C7.10-screen" }, copyOf(real, "GJ11"), `import { walker } from "./lib/browser.ts";`, "/x").board, b = stepCommand({ pack: "C7.6" }, copyOf(real, "GJ11"), `import { call } from "./lib/m3.ts";`, "/x").board;
+  ok("G23c a pack that opens screens through acceptance/lib/browser.ts is recorded as screens (WALK_BOARD 0), an API pack as a step board (1)", a === "0" && b === "1", { a, b }); }
+{ const m = clone(); m.packs.GJ11.steps[1] = { pack: "C7.1-" }; refused("G22d a pack id with a trailing hyphen is refused", m, /is not C<n\.n>/); }
 
 // G13 two walks whose headers want different settings on the one copy: read from a made-up header.
 { const a = copyLine("// zsh studio/tools/isolated.sh a 4999 start --ttl 30 PLATFORM_IDENTITY=local X_POLL=5 && trap"), b = copyLine("// no copy here");
