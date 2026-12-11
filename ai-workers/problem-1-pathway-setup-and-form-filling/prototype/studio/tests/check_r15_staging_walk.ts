@@ -1,0 +1,234 @@
+// R1.5-PROOF, the browser half (Lead 98, 12:3x IST; the founder: no compromise on quality, no founder clicks for proofs).
+// deploy-smoke.sh check 8 proves the server half; this walk proves the page, in a real Chromium against staging, with a
+// CDP virtual authenticator (WebAuthn.enable, then addVirtualAuthenticator: ctap2, internal, resident key, user
+// verification on and verified), as the smoke staff user. .github/workflows/staging-walk.yml runs it after each
+// successful deploy on main and by hand (main only), with the staging role's credentials, and keeps the screenshots.
+// The steps, each a PASS or (report only while WALK_GATE is "warn") a WARN, with a screenshot:
+//   1. sign in on our page: email, password, Next, the authenticator code (made here, RFC 6238), Home;
+//   2. My account › Profile › Add a passkey: "Passkey added." and one more in the list;
+//   3. Sign out: the sign-in card;
+//   4. email, then Sign in with a passkey: Home, with no password and no code;
+//   5. QA-1075: a case opened from the case list, reloaded, and the same case in a new page: each reaches the case page
+//      (its questionnaire read answers 200, never 403) and never shows "Sign in first";
+//   6. Profile › Remove on that passkey: "Passkey removed.", the list as it started; also in a finally (with a new
+//      password sign-in when needed), so the account ends as it started.
+// Only the passkey this walk added is removed: the newest in the list, and only when the list holds exactly one more than
+// before the add; otherwise it says so and removes nothing.
+// Input: the URL as the one argument; xr/staging/SMOKE_STAFF_TOTP's JSON {email, password, totpKey} on stdin (never a
+// command line, never a file). Settings: SMOKE_INSECURE=1 (staging has a self-signed certificate: a SKIP); WALK_SHOTS,
+// the screenshots' folder (default var/staging-walk). Nothing printed holds the email, the password, the key, a code or a
+// token; every screenshot masks the inputs, the signed-in name (the header's and Profile's Name row) and any text holding
+// the email. US$0, never calls a model.
+// The deploy's smoke test (deploy-smoke.sh checks 6 and 8) signs in as the same user, and a deploy that fails check 6 is
+// rolled back; this walk's sign-ins and sign-outs would end its session or spend its code (#6448 review, finding 2). So
+// the workflow walks only while no deploy run is open, and here every sign-in and sign-out starts within BUDGET_MS of the
+// start: a deploy started after that check reaches its smoke test about 5 minutes after its staging job starts, later
+// still after its build (deploy run 48735643375: staging job 07:23:42, smoke 07:28:56). Past the budget the walk stops
+// and says what it left, rather than sign in again. SMOKE_INSECURE=1 (a self-signed certificate) is a SKIP: browsers
+// refuse passkeys behind a certificate error, so the walk would prove nothing.
+// Each code is from a 30-second step later than any used before this walk started or by it (Cognito takes a code once),
+// so it waits up to 30 seconds before each sign-in with a code.
+//   aws secretsmanager get-secret-value --secret-id xr/staging/SMOKE_STAFF_TOTP --query SecretString --output text \
+//     | tsx studio/tests/check_r15_staging_walk.ts https://staging.lab.expatready.com
+import { createHmac } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import launchLib from "../acceptance/lib/launch-options.cjs";
+
+/** Report only on its first runs; "fail" once the tech lead says so. */
+const WALK_GATE = "warn" as "warn" | "fail";
+const arg = process.argv[2];
+if (!arg || process.argv.length !== 3) { console.error("usage: check_r15_staging_walk.ts <url>   (the secret's JSON on stdin)"); process.exit(2); }
+const base = new URL(arg);
+if (base.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(base.hostname)) { console.error("check_r15_staging_walk: the URL must be HTTPS"); process.exit(2); }
+const BASE = base.origin;
+if (process.env.SMOKE_INSECURE === "1") { console.log("SKIP  walk: staging has a self-signed certificate (STAGING_SELF_SIGNED=1), and browsers refuse passkeys behind a certificate error: nothing to prove"); process.exit(0); }
+/** Every sign-in and sign-out starts within this time from the start (the deploy's smoke test, above). */
+const BUDGET_MS = 240_000, STARTED = Date.now();
+const inBudget = () => Date.now() - STARTED < BUDGET_MS;
+const SHOTS = process.env.WALK_SHOTS || join(import.meta.dirname, "..", "var", "staging-walk");
+mkdirSync(SHOTS, { recursive: true });
+
+let bad = 0;
+const pass = (w: string) => console.log(`PASS  walk: ${w}`);
+const warn = (w: string) => { bad++; console.log(WALK_GATE === "fail" ? `FAIL  walk: ${w}` : `WARN  walk: ${w} (report only, R1.5-PROOF: never fails the run yet)`); };
+
+// ------------------------------------------------------------------ the secret and the code
+const raw = await new Promise<string>((resolve) => { const c: Buffer[] = []; process.stdin.on("data", (d) => c.push(d)); process.stdin.on("end", () => resolve(Buffer.concat(c).toString("utf8"))); });
+const secret = ((): { email?: unknown; password?: unknown; totpKey?: unknown } | null => { try { return JSON.parse(raw); } catch { return null; } })();
+function unbase32(s: string): Buffer | null {
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = 0, v = 0; const out: number[] = [];
+  for (const ch of s.replace(/[\s=]/g, "").toUpperCase()) { const i = A.indexOf(ch); if (i < 0) return null; v = ((v << 5) | i) & 0xffff; bits += 5; if (bits >= 8) { bits -= 8; out.push((v >> bits) & 255); } }
+  return out.length ? Buffer.from(out) : null;
+}
+const EMAIL = typeof secret?.email === "string" ? secret.email : "", PASSWORD = typeof secret?.password === "string" ? secret.password : "";
+const KEY = typeof secret?.totpKey === "string" ? unbase32(secret.totpKey) : null;
+if (!EMAIL || !PASSWORD || !KEY || KEY.length > 64) { warn("the secret on stdin is not a JSON object with the text fields email, password and a base32 totpKey"); process.exit(WALK_GATE === "fail" ? 1 : 0); }
+function totp(key: Buffer, step: number) {
+  const c = Buffer.alloc(8); c.writeBigUInt64BE(BigInt(step));
+  const h = createHmac("sha1", key).update(c).digest(), o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+let lastStep = Math.floor(Date.now() / 30_000);   // any code of this step may have been used already (the deploy's checks 6 and 8)
+async function freshCode() {
+  for (;;) {
+    const now = Date.now() / 1000, step = Math.floor(now / 30);
+    if (step > lastStep && now % 30 < 25) { lastStep = step; return totp(KEY!, step); }
+    await new Promise((r) => setTimeout(r, Math.max(200, ((step + 1) * 30 - now) * 1000 + 300)));
+  }
+}
+
+// ------------------------------------------------------------------ the browser
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
+const errors: string[] = [];
+async function newContext(): Promise<BrowserContext> {
+  return browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce", ignoreHTTPSErrors: process.env.SMOKE_INSECURE === "1" });
+}
+let shot = 0;
+/** A screenshot with every input, the signed-in name and any text holding the email masked. */
+async function snap(p: Page, name: string) {
+  shot++;
+  await p.screenshot({ path: join(SHOTS, `${String(shot).padStart(2, "0")}-${name}.png`), fullPage: true,
+    mask: [p.locator("input"), p.locator("[data-staff-name]"), p.locator("[data-account] dd").first(), p.getByText(EMAIL)] }).catch(() => undefined);
+}
+async function authenticator(p: Page) {
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send("WebAuthn.enable", { enableUI: false });
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  return { count: async () => (await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials.length };
+}
+const signedIn = (p: Page) => p.locator("[data-account]").first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+const errorText = async (p: Page) => ((await p.locator("[data-sign-in-error]").count()) ? (await p.locator("[data-sign-in-error]").innerText()).trim().slice(0, 200) : "");
+/** Email, password, Next, the code: signed in (one retry with the next step's code if the first is refused). */
+async function passwordSignIn(p: Page): Promise<boolean> {
+  if (!inBudget()) { warn(`sign-in: past the walk's ${BUDGET_MS / 1000}-second budget, so no new sign-in (a deploy's smoke test could be signing in as this user)`); return false; }
+  await p.goto(`${BASE}/account`);
+  await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 });
+  await p.getByLabel("Email", { exact: true }).fill(EMAIL); await p.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await p.getByRole("button", { name: "Next", exact: true }).click();
+  const step = await Promise.race([p.locator('[data-step="code"]').waitFor({ timeout: 30_000 }).then(() => "code"), p.locator('[data-step="set-up"]').waitFor({ timeout: 30_000 }).then(() => "set-up")]).catch(() => "none");
+  if (step !== "code") { warn(`sign-in: after the password the page showed step '${step}', not the code step${(await errorText(p)) ? `: ${await errorText(p)}` : ""}`); return false; }
+  for (const attempt of [1, 2]) {
+    const code = await freshCode();
+    if (!inBudget()) { warn(`sign-in: past the walk's ${BUDGET_MS / 1000}-second budget while waiting for a fresh code, so no code was sent`); return false; }
+    await p.locator("[data-code-field]").fill(code); await p.keyboard.press("Enter");
+    if (await signedIn(p)) return true;
+    if (attempt === 2) warn(`sign-in: the authenticator code was refused twice${(await errorText(p)) ? `: ${await errorText(p)}` : ""}`);
+  }
+  return false;
+}
+const profileItems = (p: Page) => p.locator("[data-passkeys] [data-passkey-item]");
+/** Profile with its passkey list loaded (an item or the "none" line), not its loading state. */
+async function openProfile(p: Page) { await p.goto(`${BASE}/account`); await p.locator("[data-passkeys] [data-passkey-item], [data-passkeys] [data-passkey-none]").first().waitFor({ timeout: 30_000 }); }
+/** Removes the newest passkey when the list holds exactly `before` + 1; true when it then holds `before`. */
+async function removeOurs(p: Page, before: number, how: string): Promise<boolean> {
+  await openProfile(p);
+  const n = await profileItems(p).count();
+  if (n !== before + 1) { warn(`clean-up${how}: the list holds ${n} passkey(s), ${before} before the add, so this walk's own could not be told apart and nothing was removed: check the smoke staff user's passkeys in My account › Profile`); return false; }
+  await profileItems(p).nth(n - 1).getByRole("button", { name: /^Remove / }).click();
+  const confirm = p.getByRole("dialog", { name: "Remove this passkey?" });
+  await confirm.waitFor({ timeout: 15_000 });
+  await confirm.getByRole("button", { name: "Remove passkey" }).click();
+  const done = await p.locator('[data-passkey-said="removed"]').waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  await p.waitForFunction((k) => document.querySelectorAll("[data-passkeys] [data-passkey-item]").length === k, before, { timeout: 15_000 }).catch(() => undefined);
+  const left = await profileItems(p).count();
+  await snap(p, `removed${how.replace(/\W+/g, "-")}`);
+  if (done && left === before) { pass(`removed the passkey this walk added (Profile › Remove: "Passkey removed."${how}): the list holds ${left}, as it started`); return true; }
+  warn(`clean-up${how}: Remove did not finish ("${(await p.locator("[data-passkey-result]").innerText().catch(() => "")).trim().slice(0, 160)}"; the list holds ${left}, ${before} before the add)`);
+  return false;
+}
+
+let before = -1, added = false, removed = false;
+const ctx = await newContext();
+const p = await ctx.newPage();
+p.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
+try {
+  const va = await authenticator(p);
+  // 1. password and code
+  if (!(await passwordSignIn(p))) throw new Error("stop");
+  await openProfile(p);
+  before = await profileItems(p).count();
+  pass(`signed in on our page with the password and an authenticator code; Profile lists ${before} passkey(s) before this walk`);
+  await snap(p, "signed-in-profile");
+
+  // 2. Add a passkey
+  await p.locator("[data-passkeys]").getByRole("button", { name: "Add a passkey" }).click();
+  const said = await Promise.race([p.locator('[data-passkey-said="added"]').waitFor({ timeout: 45_000 }).then(() => "added"), p.locator('[data-passkey-said]:not([data-passkey-said="added"])').waitFor({ timeout: 45_000 }).then(() => "other")]).catch(() => "nothing");
+  added = said === "added" || (await va.count()) > 0;
+  await p.waitForFunction((k) => document.querySelectorAll("[data-passkeys] [data-passkey-item]").length === k, before + 1, { timeout: 15_000 }).catch(() => undefined);
+  await snap(p, "passkey-added");
+  if (said !== "added" || (await profileItems(p).count()) !== before + 1) { warn(`Add a passkey: the page said ${said === "nothing" ? "nothing in 45 seconds" : `"${(await p.locator("[data-passkey-result]").innerText().catch(() => "")).trim().slice(0, 160)}"`}; the list holds ${await profileItems(p).count()}, ${before} before`); throw new Error("stop"); }
+  pass(`My account › Profile › Add a passkey: "Passkey added.", one on the virtual authenticator, ${before + 1} in the list`);
+
+  // 3. Sign out
+  if (!inBudget()) { warn(`Sign out: past the walk's ${BUDGET_MS / 1000}-second budget, so the passkey steps were not tried`); throw new Error("stop"); }
+  await p.getByRole("button", { name: "Sign out" }).click();
+  const out = await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  await snap(p, "signed-out");
+  if (!out || (await p.locator("[data-account]").count())) { warn("Sign out: the sign-in card did not come back"); throw new Error("stop"); }
+  pass("signed out: the sign-in card");
+
+  // 4. Sign in with a passkey. Its session's sign-in time is whole seconds and the sign-out's revocation milliseconds, so a
+  //    sign-in in the same second as the sign-out would be refused (identity/service.ts; #6442 review r1): wait past it.
+  await p.waitForTimeout(2_200);
+  if (!inBudget()) { warn(`Sign in with a passkey: past the walk's ${BUDGET_MS / 1000}-second budget, so not tried`); throw new Error("stop"); }
+  await p.getByLabel("Email", { exact: true }).fill(EMAIL);
+  await p.getByRole("button", { name: "Sign in with a passkey" }).click();
+  const home = await signedIn(p);
+  await snap(p, "passkey-signed-in");
+  if (!home) { warn(`Sign in with a passkey: not signed in${(await errorText(p)) ? `: ${await errorText(p)}` : ""}`); throw new Error("stop"); }
+  pass("email, then Sign in with a passkey: signed in, My account shows the account (no password, no code)");
+
+  // 5. QA-1075: the case page after a fresh load, a reload and in a new page
+  await p.goto(`${BASE}/cases`);
+  await p.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => undefined);
+  const href = await p.locator('a[href^="/cases/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? "").find((h) => /^\/cases\/[0-9a-f-]{36}(\/|$)/.test(h)) ?? null);
+  const id = href ? /^\/cases\/([0-9a-f-]{36})/.exec(href)![1] : null;
+  await snap(p, "case-list");
+  if (!id) warn("QA-1075: the case list shows no case to open for the smoke staff user's firm (nothing to reload)");
+  else {
+    /** Every read of this case during the load (GET /api/runtime/cases/<id>...): at least one, none refused. */
+    const visit = async (page: Page, how: () => Promise<unknown>, what: string) => {
+      const reads: number[] = [];
+      const hear = (r: import("playwright").Response) => { if (r.request().method() === "GET" && new URL(r.url()).pathname.startsWith(`/api/runtime/cases/${id}`)) reads.push(r.status()); };
+      page.on("response", hear);
+      await how();
+      await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => undefined);
+      await page.waitForTimeout(1_500);
+      page.off("response", hear);
+      const refused = (await page.getByText("Sign in first").count()) + (await page.getByText("Case pages need a signed-in staff member").count());
+      const badReads = reads.filter((c) => c >= 400);
+      const at = new URL(page.url()).pathname, onCase = at.startsWith(`/cases/${id}`), where = at.replace(id, "<id>");
+      await snap(page, `case-${what.replace(/\W+/g, "-")}`);
+      if (onCase && reads.length && !badReads.length && !refused) pass(`QA-1075 (${what}): the case page opens (${where}): ${reads.length} read(s) of the case, every one answered below 400, no "Sign in first"`);
+      else warn(`QA-1075 (${what}): the page is at ${where}${onCase ? "" : ", not the case"}; ${reads.length ? `${badReads.length} of ${reads.length} read(s) of the case refused${badReads.length ? ` (${[...new Set(badReads)].join(", ")})` : ""}` : "no read of the case in 30 seconds"}${refused ? '; the page says "Sign in first"' : ""}`);
+    };
+    // a person clicks the case in the list (the workspace's Cases tab keeps its own place: a typed address in a tab that
+    // already shows the list can land back on the list, seen on a local copy, so the address is checked after each load)
+    await visit(p, () => p.locator(`a[href^="/cases/${id}"]`).first().click(), "opened from the case list");
+    await visit(p, () => p.reload(), "reloaded");
+    const tab = await ctx.newPage(); tab.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
+    await visit(tab, () => tab.goto(`${BASE}/cases/${id}`), "the same case in a new page");
+    await tab.close();
+  }
+
+  // 6. Remove it
+  removed = await removeOurs(p, before, "");
+} catch (e) {
+  if (!(e instanceof Error && e.message === "stop")) warn(`stopped: ${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160)}`);
+} finally {
+  if (added && !removed) {
+    // a new context: the walk's own session may be gone; a fresh sign-in (step-up) removes it
+    const c2 = await newContext(), q = await c2.newPage();
+    try { if (await passwordSignIn(q)) removed = await removeOurs(q, before, ", after a new password sign-in"); else warn("clean-up: could not sign in to remove the passkey this walk added: it is still on the smoke staff user (remove it in My account › Profile)"); }
+    catch (e) { warn(`clean-up: stopped: ${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160)}`); }
+    finally { if (inBudget()) await q.getByRole("button", { name: "Sign out" }).click({ timeout: 10_000 }).catch(() => undefined); await c2.close(); }
+  }
+  // past the budget the session is left to run out (a sign-out ends every session of the user, the deploy's too)
+  if (inBudget()) await p.getByRole("button", { name: "Sign out" }).click({ timeout: 10_000 }).catch(() => undefined);
+  if (errors.length) warn(`page errors: ${errors.slice(0, 3).join(" | ")}`); else pass("no page error in the walk");
+  await browser.close();
+}
+console.log(bad ? `staging walk: ${bad} step(s) did not pass against ${BASE} (${WALK_GATE === "fail" ? "failed" : "report only"}); screenshots in ${SHOTS}` : `staging walk: every step passed against ${BASE}; screenshots in ${SHOTS}`);
+process.exit(bad && WALK_GATE === "fail" ? 1 : 0);
