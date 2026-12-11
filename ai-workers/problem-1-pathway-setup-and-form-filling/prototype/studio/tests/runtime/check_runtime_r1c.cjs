@@ -248,6 +248,7 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   step("rules pass: the client may still leave them for now (warn, never block)", await until(c, (was) => { const h = document.querySelector("h1"); return !!h && h.textContent !== was; }, declTitle));
   await partWith("About Sample Applicant C", /Residence and immigration status/, () => c.getByLabel("Country or territory where you live now"));
   step("residence (review M2): the country where the client lives now is asked once for the person, with the release's countries offered", await shows(c.getByLabel("Country or territory where you live now")) && await c.getByLabel("Country or territory where you live now").evaluate((e) => e.tagName === "SELECT" || !!e.getAttribute("list")) && await gone(c.getByRole("heading", { name: "Entries" })));
+  await partWith("About Sample Applicant C", /Residence and immigration status/, () => c.getByLabel("Country or territory you are applying from"));
   step("countries (review M5): a country with no answer list yet offers the release's countries while typing", !!(await c.getByLabel("Country or territory you are applying from").getAttribute("list")));
   step("copy (review M5): the client never sees the configuration note about answer lists", await gone(c.getByText(/No fixed list for this answer yet|forms slice 2/)));
   // Leave and resume
