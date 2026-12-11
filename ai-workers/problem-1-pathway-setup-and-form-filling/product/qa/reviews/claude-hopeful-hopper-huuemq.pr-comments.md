@@ -8,3 +8,5 @@ Fresh reviewer: Approve 75726a22cfd0119cc2a5f54ca1c03fdd550daeb0
   0 Important; records-only since cb1f6b52ce (Question 2 answered, 95 -> 107 reason matches noAnswerParts in case.ts), both engine tests exit 0.
 Fresh reviewer: Approve 2449b5b34919cb138f9d007e8bcdcbb9bc18e8af
   0 Important; utc-day reason holds (engine reads today by UTC fields, same cut as main noAnswerOrder), waitForFunction wait bounded at 900 s and reported by B1; guards and check_pl17_grouping exit 0.
+Fresh reviewer: Approve 051a8beafe676dc7a3785a743f8b846b238a4277
+  Drift-4 labels now compare section names per unit across subjects; exact-duplicate case kept; separator matches client-parts.ts.
