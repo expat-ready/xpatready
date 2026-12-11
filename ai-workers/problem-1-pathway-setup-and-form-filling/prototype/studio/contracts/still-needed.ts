@@ -40,4 +40,8 @@ export const STILL_NEEDED_WORDS = {
   received: (on: string) => `Received by your case officer on ${on} ✓`,
   answers: (part: string, n: number) => `${part}: ${n} answers to give`,
   doneOn: "Answer and upload these on your secure link; each leaves this list once it is done.",
+  /** CP1-STILLNEEDED part 2: the client's questionnaire page. */
+  openPart: "Answer these questions",
+  uploadOnLink: "Upload this on your secure link.",
+  folded: (n: number) => `Still needed: ${n}`,
 } as const;
