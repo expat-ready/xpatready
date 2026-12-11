@@ -243,8 +243,8 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
             {busy || uploading ? <span className="size-3.5 animate-spin motion-reduce:animate-none rounded-full border-2 border-current border-t-transparent" aria-hidden data-line-busy /> : <MoreHorizontal />}</Button></DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content align="end" sideOffset={4} onCloseAutoFocus={(e) => { if (signingIn.current) { signingIn.current = false; e.preventDefault(); } }} className="z-50 min-w-[220px] rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-lg">
-              {/* AG9-REJECT (AG-9-7, AG-9-10): a file in review is accepted, or rejected with a reason the client reads. */}
-              {ACCEPT_FROM.includes(l.state) && currents.length ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => void accept()} data-action="accept">Accept the file</DropdownMenu.Item> : null}
+              {/* AG9-REJECT (AG-9-7, AG-9-10): a file in review is accepted once its virus check passed (review I-1), or rejected with a reason the client reads. */}
+              {ACCEPT_FROM.includes(l.state) && currents.length && currents.every((d) => !d.scan || d.scan === "CLEAN") ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => void accept()} data-action="accept">Accept the file</DropdownMenu.Item> : null}
               {REJECT_FROM.includes(l.state) && currents.length ? <DropdownMenu.Item className={item} onSelect={() => setNa("reject")} data-action="reject">Reject the file…</DropdownMenu.Item> : null}
               {REQUEST_FROM.includes(l.state) ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => void request()} data-action="request">{l.state === "not_requested" ? "Request" : "Request again"}</DropdownMenu.Item> : null}
               {UPLOAD_FROM.includes(l.state) && !l.set ? <DropdownMenu.Item className={item} disabled={busy || uploading} onSelect={() => choose(null)} data-action="upload">Upload a file…</DropdownMenu.Item> : null}

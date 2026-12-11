@@ -43,7 +43,9 @@ export const REJECT_FROM: readonly LineState[] = ["received", "being_checked", "
 const REJECT_WORDS = "Give the reason in words: the client reads it with the request to upload again.";
 export const Reject = SeenVersion.extend({
   reason: z.string({ message: REJECT_WORDS }).transform((x) => x.replace(INVISIBLE, "").trim())
-    .pipe(z.string().min(1, REJECT_WORDS).max(MAX_REASON, `A reason is at most ${MAX_REASON} characters.`)),
+    // Break F3: a reason the client could not read (only blank-looking characters such as U+3164 or U+2800) is no reason: it needs a letter or a digit, and the Hangul
+    // fillers, which Unicode counts as letters, do not count.
+    .pipe(z.string().min(1, REJECT_WORDS).max(MAX_REASON, `A reason is at most ${MAX_REASON} characters.`).refine((x) => /[\p{L}\p{N}]/u.test(x.replace(/[\u115F\u1160\u3164\uFFA0]/g, "")), REJECT_WORDS)),
 });
 /** M3-S3, M3-S4 (P-171 (6), P-172): a document line's waiver setting in the release: "waivable" (the case officer may
  *  waive it on a case, with a reason), "never" (never waived nor marked not applicable: it blocks Ready to file until

@@ -23,7 +23,7 @@ API: `POST /api/runtime/checklist-lines/:id/accept` `{version?}` and `POST /api/
 Mutation: let the reject take an empty reason (`min(1)` → `min(0)` in `contracts/documents.ts` `Reject`) → `check_ag9_reject.ts` 8/12, exit 1 ("AG9-REJECT RJ1 fail: …" FAIL: a blank reason answers 200). Reverted.
 
 ## Checks and results (head 64a5a3aec5, fresh isolated copies, never :4400)
-* `check_ag9_reject.ts` 4434: exit 0, 12/12 (first try).
+* `check_ag9_reject.ts` 4434: exit 0, 12/12 (first try); 14/14 after round 1.
 * `journeys/j_67.ts` 4433: exit 0, 22/22 (W8 included); screenshot `product/screens/J-67/screenshots/W8-file-rejected-1440.png` (git-ignored, on this copy).
 * `tools/gate-b.mjs --title "runtime: C6.4 …"` (GATE_B_PORT 4435): exit 0; packs C6.4-screen.test.ts 17/17, C6.4.test.ts 30/30 (fixture only, as on main; its setup `setup_vv_m3.ts` 44/46 is that setup's known gap).
 * Touched files' suites: `check_csd1_part3.ts` (the link read) 22/22; `check_m3s4_blocking_api.ts` (waive and Not applicable on the same routes and dialog) 20/20; `check_m3s4_never_waivable.ts` 32/32.
@@ -44,10 +44,22 @@ Cost: US$0 (live AI off, no model call). Context share: about 55%.
 * The row's touch list does not name the two contract files; the web cannot import the API file, so the state lists and the reason body sit in the runtime-owned `contracts/documents.ts` (additive), and the link line's `ask` in `contracts/person-link.ts`.
 * This lane's first push also went to a branch named `claude/runtime-ag9-reject` (same commit, 73e6f4310e) by mistake; the session's branch is this one. That branch has no PR and can be deleted by the tech lead.
 
+## Review round 1 (a fresh reviewer and the breaker on 0a7520016a39f748c50896a5a8960ff7d4c24045): Changes, 1 Important (Major), Nits and Minors
+* **Important I-1 = break F1 (Major): a file still being checked for viruses could be accepted** (`case-checklist.ts` accept refused only QUARANTINED; the menu offered Accept while the line said "Checking for viruses…"). Fixed: accept answers 409 in words while any current file is SCANNING or SCAN_PENDING; the menu offers Accept only when every current file's check passed. Fail test: "AG9-REJECT RJ6 fail (review I-1): a file still being checked for viruses is not accepted yet (409, in words)…"; RJ6's accept now runs only after the scan is CLEAN.
+* Nit n2 = break F4 ("passport?."): fixed; a reason ending in `.`, `?` or `!` keeps its own mark. Test RJW (unit).
+* Nit n3 = break F2 ("Uploaded ✓" under the rejection): fixed; the rejected file reads "Not accepted" on the link page (a removed file keeps its own words). RJ4 pass checks it. This answers Question 3 below.
+* Break F3 (Minor; reasons only of blank-looking characters such as U+3164, U+2800, U+00AD): fixed; the reason needs a letter or a digit, with the Hangul fillers (which Unicode counts as letters) not counted. RJ1 fail checks it.
+* Break F5 (Minor; the dialog's `maxLength` counts UTF-16 units, the server's 500 counts characters, so the dialog stops at 250 emoji): not fixed here; the Not applicable and Waive dialogs share the same field (pre-existing). Recommended: one small row for the three reason fields.
+* Pre-existing p4 (the case page's `GET /api/demo/status` 403 logs a console error, `web/src/App.tsx:312`): not this diff; a row for the Lead.
+* Reviewer's questions: (a) the team's AG-9-10 also asks the client again automatically by message and in their language: this PR only shows the reason on the link page, in English. Recommended: AG9-REQUEST (its email) or AG11-DOCCHASE carries the message; the Lead confirms which. (b) A rejected file stays current on its line, so another line whose set takes the same type still counts it as received (C6.15 recount). Recommended: leave it until a set line in a real release meets it; a row if qa finds one.
+* After the fixes, at the new head's code: `check_ag9_reject.ts` exit 0, 14/14 (isolated copy 4434); `journeys/j_67.ts` exit 0, 22/22 (4433); `tsc -p web` exit 0.
+* Reports: `product/screens/AG9-REJECT/review.md`, `journey-test-reviewer-2026-12-11.md` (journey score 9/10, pass), `break-report.md`.
+
 ## Questions for the tech lead
 1. **Wording (Sample):** the client's words "The file you sent could not be accepted. Reason: … Please upload it again." and the pill "Still needed" are ours, not from the team's documents. Recommended: keep until the team's copy for AG-9-10 is read.
 2. **Audit wording, pre-existing:** `setState`'s audit line names the person by role key ("for the spouse_or_partner"), as Waive and Not applicable already do. Recommended: a small fix row for words ("the partner").
-3. **The rejected file on the link page:** the client still sees the rejected file listed ("receipt.pdf · Uploaded ✓") above the reason until they upload again. Recommended: keep (it shows which file was not accepted); a Minor row if qa disagrees.
+3. **The rejected file on the link page:** answered in round 1: it now reads "receipt.pdf · Not accepted" until a new upload.
+4. **The automatic ask to the client (AG-9-10's message, in their language):** which row carries it, AG9-REQUEST or AG11-DOCCHASE? Recommended: AG9-REQUEST, as it already sends the per-person email.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

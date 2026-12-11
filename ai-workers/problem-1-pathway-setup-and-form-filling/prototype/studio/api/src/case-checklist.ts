@@ -144,7 +144,7 @@ export function memberOf(line: Parameters<typeof pickMember>[0], raw: unknown): 
 /** The working files' folder for documents (the person's own, by the row id). */
 
 /** AG9-REJECT: a rejected line as the client reads it on their own link (forLink): still needed, with the reason. */
-export const clientRejectWords = (reason: string | null) => `The file you sent could not be accepted${reason ? `. Reason: ${reason.replace(/\.?$/, ".")}` : "."} Please upload it again.`;
+export const clientRejectWords = (reason: string | null) => `The file you sent could not be accepted${reason ? `. Reason: ${/[.?!]$/.test(reason) ? reason : `${reason}.`}` : "."} Please upload it again.`;
 
 /** M3-S4 (P-172): why a never waivable line is refused a waiver or Not applicable, in words. */
 const neverWords = (doc: string, who: string, act: string) => `${doc} for ${who} cannot be ${act}: its line in the release is never waivable, so Ready to file waits until it is received. Nothing was changed.`;
@@ -186,7 +186,8 @@ export class CaseChecklists {
     // AG9-REJECT: a rejected line reads "Still needed" with the staff member's reason (never who rejected it).
     return { lines: p!.lines.map((l) => ({ id: l.id, label: l.label, state_words: l.state === "rejected" ? "Still needed" : l.state_words, ask: l.state === "rejected" ? clientRejectWords(l.state_reason) : null, version: l.version, takes_file: UPLOAD_FROM.includes(l.state) && UUID.test(l.id),
       members: l.set ? l.set.members.map((m) => ({ key: m.key, name: m.name })) : [],
-      files: l.documents.filter((x) => x.current).map((x) => ({ id: x.id, file_name: x.file_name, words: x.scan ? CLIENT_SCAN_WORDS[x.scan] : "Uploaded ✓", removed: x.scan === "QUARANTINED" })) })) };
+      // AG9-REJECT review n3: the file staff rejected reads "Not accepted", never "Uploaded ✓" under the rejection.
+      files: l.documents.filter((x) => x.current).map((x) => ({ id: x.id, file_name: x.file_name, words: l.state === "rejected" && x.scan !== "QUARANTINED" ? "Not accepted" : x.scan ? CLIENT_SCAN_WORDS[x.scan] : "Uploaded ✓", removed: x.scan === "QUARANTINED" })) })) };
   }
 
   /** The derived checklist (nothing stored), as #325, and everyone on the case with their age (C6.14's provider rules). */
@@ -360,12 +361,14 @@ export class CaseChecklists {
   }
 
   /** AG9-REJECT (AG-9-7): staff accept the line's current file(s): Received or Being checked to Approved, one audit line.
-   *  Who may act is checked before the body (another firm's line is 404, a client is refused). A file the virus check
-   *  removed is never accepted. */
+   *  Who may act is checked before the body (another firm's line is 404, a client is refused). A file still being checked
+   *  for viruses is not accepted yet (409), and one the check removed never is (422). */
   async accept(actor: Actor, id: string, body: unknown) {
     const { shown, person } = await this.line(actor, id, "officer");
     const b = parse(SeenVersion, body);
     const current = shown.documents.filter((x) => x.current);
+    // Review I-1: a file still being checked for viruses cannot be read by anyone (the scan gate), so it is not accepted yet.
+    if (current.some((x) => x.scan === "SCANNING" || x.scan === "SCAN_PENDING")) fail(`${shown.label} for ${person.label} cannot be accepted yet: its file is still being checked for viruses. Try again in a moment. Nothing was changed.`, HttpStatus.CONFLICT);
     if (current.some((x) => x.scan === "QUARANTINED")) fail(`${shown.label} for ${person.label} cannot be accepted: the virus check removed its file. Ask for it again. Nothing was changed.`, HttpStatus.UNPROCESSABLE_ENTITY);
     if (!current.length && ACCEPT_FROM.includes(shown.state)) fail(`${shown.label} for ${person.label} has no file to accept. Nothing was changed.`, HttpStatus.UNPROCESSABLE_ENTITY);
     return this.setState(actor, id, ACCEPT_FROM, "approved", null, "accepted", b.version);

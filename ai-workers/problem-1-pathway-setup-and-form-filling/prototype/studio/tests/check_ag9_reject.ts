@@ -2,7 +2,7 @@
 // reason in words; the line goes back to the client as still needed with that reason (their own link page); a new upload
 // brings it back to Received (review); each change is one audit line. A pass and a fail each, on an isolated copy of the
 // app (its own database and port, never :4400) with the local staff sign-in:
-//   RJ1 fail: a reject with no reason, or only spaces, is refused (400) in words; nothing changes, no audit line.
+//   RJ1 fail: a reject with no reason, only spaces, or only blank-looking characters (break F3) is refused (400) in words; nothing changes, no audit line.
 //   RJ2 fail: another firm's staff member cannot reject or accept the line (404, as any other firm's line); a client cannot (403).
 //   RJ3 pass: the case officer rejects with a reason: Rejected, the reason kept on the line, exactly one audit line naming it.
 //   RJ3 fail: a stale view (the version before the reject) cannot reject or accept again (409); a rejected line cannot be accepted.
@@ -10,7 +10,9 @@
 //   RJ4 fail: a line not rejected carries no such words.
 //   RJ5 pass: the person uploads a new file through their own link: the line is Received again (back to review), the
 //       reason gone from their link page, one "uploaded" audit line.
-//   RJ6 pass: the officer accepts it: Approved, one "accepted" audit line. RJ6 fail: a line with no file has nothing to accept (409).
+//   RJ6 pass: once its virus check passed, the officer accepts it: Approved, one "accepted" audit line. RJ6 fail: a file
+//       still being checked for viruses is not accepted yet (409, review I-1); a line with no file has nothing to accept (409).
+//   RJW (unit): the client's words end a reason with one mark ("?" stays "?", review n2).
 // Sample people and synthetic files only; US$0, no model call. Run from prototype/:
 //   zsh studio/tools/isolated.sh rt_ag9 4434 start PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_ag9_reject.ts 4434 xr_studio_rt_ag9
 import "reflect-metadata";
@@ -18,6 +20,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { textPdf } from "../acceptance/lib/fixtures.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
+import { clientRejectWords } from "../api/src/case-checklist.ts";
 import { client, recorder } from "./runtime/api.ts";
 
 const PORT = Number(process.argv[2] ?? 4434), DBNAME = process.argv[3] ?? "xr_studio_rt_ag9";
@@ -32,6 +35,12 @@ const OFFICER = "user-O", REP = "user-R", CLIENT = "user-P", OTHER_FIRM = "user-
 const yearsAgo = (y: number) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() - y); return d.toISOString().slice(0, 10); };
 const pdf = (tag: string) => new Uint8Array(textPdf(["SYNTHETIC SPECIMEN - MADE-UP TEST DOCUMENT - NOT VALID", `AG9-REJECT ${tag} ${run}`]));
 const REASON = "Sample: the photo page is cut off at the bottom; send a full scan of it";
+
+// ---------------------------------------------------------------------------------------------- RJW (unit)
+{
+  const q = clientRejectWords("Is this the right passport?"), plain = clientRejectWords("The page is cut off");
+  ok("AG9-REJECT RJW pass: a reason is ended with one full stop, and one ending in \"?\" keeps its own mark", plain.includes("Reason: The page is cut off. Please upload it again.") && q.includes("passport? Please") && !q.includes("?."), { q, plain });
+}
 
 try {
   // ------------------------------------------------------------------------------------------- setup (Sample)
@@ -69,7 +78,7 @@ try {
   const code = (/code is (\d{3}) (\d{3})/.exec((await inbox()).find((x) => x.kind === "code")?.body ?? "") ?? []).slice(1).join("");
   const session = ((await call("POST", "/link/code", { token: tok, code }, null)).body?.session as string) ?? "";
   await fetch(`${BASE}/api/link/consent`, { method: "POST", headers: { authorization: `Bearer ${session}` } });
-  type LinkLine = { id: string; state_words: string; ask: string | null; takes_file: boolean; version: number };
+  type LinkLine = { id: string; state_words: string; ask: string | null; takes_file: boolean; version: number; files: { file_name: string; words: string }[] };
   const linkLine = async (id: string) => ((await (await fetch(`${BASE}/api/link/documents`, { headers: { authorization: `Bearer ${session}` } })).json().catch(() => null)) as { lines?: LinkLine[] } | null)?.lines?.find((l) => l.id === id);
   ok("AG9-REJECT setup: the partner's own link reads their lines", !!session && !!(await linkLine(L.id)), { session: !!session });
 
@@ -78,9 +87,10 @@ try {
   // -------------------------------------------------------------------------------------------------- RJ1
   const before = await lineOf(L.id), a0 = audits(L.id);
   const none = await act(L.id, "reject", { version: before.version }), blank = await act(L.id, "reject", { reason: "   ​ ", version: before.version });
+  const looksBlank = await act(L.id, "reject", { reason: "\u3164\u2800\u00AD", version: before.version });   // break F3
   const still = await lineOf(L.id);
   ok("AG9-REJECT RJ1 fail: a reject with no reason, or only spaces, is refused (400) in words; the line stays Received, no audit line",
-    none.status === 400 && blank.status === 400 && /reason in words/.test(JSON.stringify(none.body)) && still.state === "received" && still.version === before.version && audits(L.id) === a0, { none: none.status, blank: blank.status, state: still.state, body: none.body });
+    none.status === 400 && blank.status === 400 && looksBlank.status === 400 && /reason in words/.test(JSON.stringify(none.body)) && still.state === "received" && still.version === before.version && audits(L.id) === a0, { none: none.status, blank: blank.status, state: still.state, body: none.body });
 
   // -------------------------------------------------------------------------------------------------- RJ2
   const otherR = await act(L.id, "reject", { reason: REASON }, OTHER_FIRM), otherA = await act(L.id, "accept", {}, OTHER_FIRM), clientR = await act(L.id, "reject", { reason: REASON }, CLIENT);
@@ -101,7 +111,7 @@ try {
   // -------------------------------------------------------------------------------------------------- RJ4
   const seen = await linkLine(L.id), plain = await linkLine(other.id);
   ok("AG9-REJECT RJ4 pass: the person's own link reads the line as Still needed with the reason, and it takes a file",
-    seen?.state_words === "Still needed" && !!seen.ask && seen.ask.includes(REASON) && /upload it again/.test(seen.ask) && seen.takes_file === true, seen);
+    seen?.state_words === "Still needed" && !!seen.ask && seen.ask.includes(REASON) && /upload it again/.test(seen.ask) && seen.takes_file === true && seen.files.length === 1 && seen.files[0].words === "Not accepted", seen);
   ok("AG9-REJECT RJ4 fail: a line not rejected carries no such words", !!plain && plain.ask === null && plain.state_words !== "Still needed", plain);
 
   // -------------------------------------------------------------------------------------------------- RJ5
@@ -115,6 +125,9 @@ try {
   const a5 = audits(L.id), uploadedBefore = Number(sql(`select count(*) from audit_event where action = 'uploaded' and summary like '%case ${caseId.slice(0, 8)}%'`));
   const c = await tus("POST", "/api/link/files/uploads", { "upload-length": String(bytes.length), "upload-metadata": meta({ door: "CLIENT_LINK", lineId: L.id, version: String(seen?.version ?? ""), filename: "passport-full.pdf", filetype: "application/pdf" }) });
   const f = await tus("PATCH", `/api/link/files/uploads/${(c.headers.get("location") ?? "").split("/").pop()}`, { "upload-offset": "0", "content-type": "application/offset+octet-stream" }, bytes);
+  const fileId = f.headers.get("upload-file-id") ?? "";
+  const scanOf = () => sql(`select scan_state from plat_file where id = '${fileId}'`);
+  for (let i = 0; i < 120 && !["CLEAN", "QUARANTINED"].includes(scanOf()); i++) await new Promise((w) => setTimeout(w, 500));
   const back = await lineOf(L.id), seen2 = await linkLine(L.id);
   const uploadedAfter = Number(sql(`select count(*) from audit_event where action = 'uploaded' and summary like '%case ${caseId.slice(0, 8)}%'`));
   ok("AG9-REJECT RJ5 pass: a new file through the person's own link brings the line back to Received (review); the reason is gone from their page; the old file is history; one uploaded audit line",
@@ -123,6 +136,13 @@ try {
     { create: c.status, finish: f.status, text: f.text || c.text, state: back.state, docs: back.documents.length, ask: seen2?.ask, uploaded: [uploadedBefore, uploadedAfter] });
 
   // -------------------------------------------------------------------------------------------------- RJ6
+  // Review I-1: the same file while its virus check runs (its scan state set back to SCANNING here, as just after an upload).
+  const scanned = scanOf(), scannedAt = sql(`select scanned_at from plat_file where id = '${fileId}'`);
+  rawSql(`update plat_file set scan_state = 'SCANNING', scanned_at = null where id = '${fileId}'`);   // the table's check: only a finished scan has a time
+  const early = await act(L.id, "accept", { version: back.version }), still6 = await lineOf(L.id);
+  rawSql(`update plat_file set scan_state = '${scanned}', scanned_at = '${scannedAt}' where id = '${fileId}'`);
+  ok("AG9-REJECT RJ6 fail (review I-1): a file still being checked for viruses is not accepted yet (409, in words); the line stays Received, no audit line",
+    scanned === "CLEAN" && early.status === 409 && /still being checked for viruses/.test(String(early.body?.detail ?? "")) && still6.state === "received" && audits(L.id) === a5, { scanned, status: early.status, detail: early.body?.detail, state: still6.state });
   const acc = await act(L.id, "accept", { version: back.version }), accepted = await lineOf(L.id);
   ok("AG9-REJECT RJ6 pass: the officer accepts the new file: Approved, exactly one accepted audit line",
     acc.status === 200 && accepted.state === "approved" && audits(L.id) === a5 + 1 && lastAudit(L.id).startsWith("accepted|") && lastAudit(L.id).includes("Received to Approved"), { status: acc.status, state: accepted.state, audit: lastAudit(L.id) });
