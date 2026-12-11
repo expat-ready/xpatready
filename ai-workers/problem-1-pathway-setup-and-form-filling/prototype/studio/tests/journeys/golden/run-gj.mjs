@@ -1,7 +1,8 @@
 // GJW-1 (R1.80; P-999 (2), P-974): replay one golden journey's pack (gj-packs.json) in order, on ONE isolated copy
 // (own database, own port, never :4400) reset by tools/demo-golden.sh, recording every step as walk.mjs does (record.ts:
 // video, trace, a screenshot per step). A walk step runs tests/journeys/<id>.ts against the shared copy; a check step
-// runs tests/<id>.ts, which makes and drops its own scratch database, recorded as a step board. A walk marked "own"
+// runs tests/<id>.ts, which makes and drops its own scratch database, recorded as a step board; a pack step (GJW-2) runs
+// an acceptance pack, acceptance/<id>.test.ts, against the shared copy (its port and database), as the walks do. A walk marked "own"
 // (its data cannot follow the shared copy's earlier steps; the pack says why) runs through walk.mjs on its own header
 // copy instead. One line per step:
 //   PASS|FAIL  GJ4 3/10 j_106  (11 PASS 0 FAIL 0 HELD, exit 0, 41 s)  assessment with its reasons
@@ -22,8 +23,12 @@ export const PACKS_FILE = join(HERE, "gj-packs.json");
 export const WALKS_CAP = 20;   // walks.yml refuses a dispatch of more than 20 journeys
 
 export const loadPacks = (file = PACKS_FILE) => JSON.parse(readFileSync(file, "utf8"));
-export const stepId = (s) => s.walk ?? s.check;
-export const stepFile = (s, tests = TESTS) => (s.walk ? join(tests, "journeys", `${s.walk}.ts`) : join(tests, `${s.check}.ts`));
+export const stepId = (s) => s.walk ?? s.check ?? s.pack;
+export const KINDS = ["walk", "check", "pack"];
+// A pack is an acceptance pack beside tests/ (studio/acceptance/<id>.test.ts), run on the shared copy like a walk.
+export const stepFile = (s, tests = TESTS) => (s.walk ? join(tests, "journeys", `${s.walk}.ts`) : s.pack ? join(dirname(tests), "acceptance", `${s.pack}.test.ts`) : join(tests, `${s.check}.ts`));
+/** The shared copy's database, as isolated.sh names it (xr_studio_<name>); a pack step is given it with the port. */
+export const copyDb = (name) => `xr_studio_${name}`;
 
 /** The header's copy line of a walk, as walk.mjs reads it: name, port and the KEY=VALUE settings. */
 export function copyLine(text) {
@@ -52,14 +57,15 @@ export function packProblems(packs, tests = TESTS) {
     const seen = new Set();
     p.steps.forEach((s, i) => {
       const where = `${gj} step ${i + 1}`;
-      if (!!s.walk === !!s.check) { out.push(`${where}: exactly one of walk or check`); return; }
+      if (KINDS.filter((k) => s[k] !== undefined).length !== 1) { out.push(`${where}: exactly one of walk, check or pack`); return; }
       const id = stepId(s);
       if (s.walk && !/^j_[1-9]\d*$/.test(id)) out.push(`${where}: walk "${id}" is not j_<n>`);
       if (s.check && !/^check_[a-z0-9_]+$/.test(id)) out.push(`${where}: check "${id}" is not check_<name>`);
+      if (s.pack !== undefined && !/^C\d+\.\d+(-[a-z0-9-]+)?$/.test(String(id))) out.push(`${where}: pack "${id}" is not C<n.n> or C<n.n>-<part> (acceptance/<id>.test.ts)`);
       if (seen.has(id)) out.push(`${where}: ${id} twice in one pack`);
       seen.add(id);
       const f = stepFile(s, tests);
-      if (!existsSync(f)) { out.push(`${where}: ${id} names a file that does not exist (${f.slice(f.indexOf("tests/"))})`); return; }
+      if (!existsSync(f)) { out.push(`${where}: ${id} names a file that does not exist (${f.slice(f.lastIndexOf(s.pack !== undefined ? "acceptance/" : "tests/"))})`); return; }
       if (s.own !== undefined && (!s.walk || typeof s.own !== "string" || s.own.trim().length < 10)) out.push(`${where}: "own" (its own fresh copy) is for a walk only, with the reason in words`);
       if (s.walk) {
         const cl = copyLine(readFileSync(f, "utf8"));
@@ -129,11 +135,12 @@ async function run(gj, outArg) {
       const id = stepId(s), file = stepFile(s), dir = join(OUT, `${String(i + 1).padStart(2, "0")}-${id}`), st = Date.now();
       mkdirSync(dir, { recursive: true });
       const text = readFileSync(file, "utf8");
-      const senv = { ...(s.walk && !s.own ? env : base), WALK_OUT: dir, WALK_BOARD: /\bchromium\b/.test(text) ? "0" : "1", WALK_SHA: sha };
+      const shared = (s.walk && !s.own) || s.pack;
+      const senv = { ...(shared ? env : base), WALK_OUT: dir, WALK_BOARD: /\bchromium\b/.test(text) ? "0" : "1", WALK_SHA: sha };
       // An "own" walk needs a fresh copy (the pack says why): walk.mjs starts and stops the walk's own header copy and
       // records it the same way; every other step runs on the shared copy.
       const args = s.own ? [join(JOURNEYS, "walk.mjs"), file, dir]
-        : ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), "--import", join(JOURNEYS, "record.ts"), file, ...(s.walk ? [name, String(port)] : [])];
+        : ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), "--import", join(JOURNEYS, "record.ts"), file, ...(s.walk ? [name, String(port)] : s.pack ? [String(port), copyDb(name)] : [])];
       const out = [];
       const code = await new Promise((res) => {
         const c = spawn(s.own ? process.execPath : join(STUDIO, "node_modules", ".bin", "tsx"), args, { cwd: PROTO, env: senv, stdio: ["ignore", "pipe", "pipe"] });
@@ -148,7 +155,7 @@ async function run(gj, outArg) {
       });
       const text2 = out.join("");
       writeFileSync(join(dir, "step.log"), text2);
-      const v = { n: i + 1, kind: s.walk ? "walk" : "check", id, exit: code, pass: countOf(text2, "PASS"), fail: countOf(text2, "FAIL"), held: countOf(text2, "HELD"), seconds: Math.round((Date.now() - st) / 1000),
+      const v = { n: i + 1, kind: s.walk ? "walk" : s.pack ? "pack" : "check", id, exit: code, pass: countOf(text2, "PASS"), fail: countOf(text2, "FAIL"), held: countOf(text2, "HELD"), seconds: Math.round((Date.now() - st) / 1000),
         failed: text2.split("\n").filter((l) => l.startsWith("FAIL ")).map((l) => l.slice(0, 400)),
         video: existsSync(join(dir, "video")) ? readdirSync(join(dir, "video")).length : 0 };
       // A step passes on exit 0 with no FAIL line and at least one PASS (a step that checked nothing is not a pass).
