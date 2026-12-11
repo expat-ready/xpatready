@@ -2,7 +2,7 @@
 
 Founder A417, typed 06:0x IST 27 Nov: "make the account-switch best practice enforced, refreshed at every switch, so no tokens, work or rework are wasted".
 
-The design is Lead 7's, in `RESUME-ON-NEW-ACCOUNT.md` (the A417 block). The steps come from the runbook `design/account-switch-runbook-2026-11-27.html`. RESUME and the paste prompt point here; they never copy this list.
+The design is Lead 7's, in `RESUME-ON-NEW-ACCOUNT.md` (the A417 block). Since 11 Dec that page is the standing runbook: inventory of what does not carry over, T-24h / T-2h / T-0 timing, the founder's clicks, and the proof `tools/check-account-switch.sh` (account-switch lane). The steps come from the runbook `design/account-switch-runbook-2026-11-27.html`. RESUME and the paste prompt point here; they never copy this list.
 
 **Enforced by `tools/switch.sh`** (test: `check-switch.sh`):
 * **Detect.** `session-start.sh` runs `switch.sh detect`. A change of `oauthAccount.accountUuid` in `~/.claude.json` against the last one seen opens a switch and prints this checklist. Only a hash of the id is kept, outside the repository.
@@ -36,3 +36,5 @@ The credit meter is not readable by a hook: `get_usage` is the Lead's tool. So t
 | 2026-11-30 08:27 | not recorded | 8% (09:24) | — | — | — | — |
 | 2026-12-03 18:41 (false alarm) | 53% (17:47, burn log) | 56% (19:33) | — | none | none | Not a switch: same account, meter continued 53% → 56%; switch.sh detect fired at the Lead 8 → Lead 9 hand-over. The Lead sandbox cannot write ~/.claude/xr-switch, so the founder ran the baseline himself (19:33 IST); find what made detect fire before trusting it again |
 | 2026-12-04 ~11:30 (early) | 85% (10:11, desk) | — | — | — | — | Early switch, founder's yes ("Yes, 11:30", 10:13 IST), P-909: the chain starts would wait about 3 h for 95%; about 10% of the old account left unused. Row written by hand by Lead 15: switch.sh close-prep refuses under 94% |
+| 2026-12-06 18:37 | not recorded | not recorded | not recorded | not recorded | ~3 h of cloud lanes (GitHub 403) | Re-link the Claude GitHub App for the new account (Plugins → GitHub → Disconnect → Add, founder) and prove it with a canary push before any lane restart; the Default environment has no setup, so every cloud brief runs cloud-setup.sh (row added by the account-switch lane, 11 Dec, from the 6 Dec Lead notes) |
+| 2026-12-08 ~21:45 | not recorded | 12% (baseline in switch.sh state) | not recorded | not recorded | none on GitHub | The switch was never closed: switch.sh state still open on 11 Dec; AS-11 is now part of the RESUME runbook's T+2h step and check-account-switch.sh flags an open switch older than 48 h (row added by the account-switch lane, 11 Dec) |
