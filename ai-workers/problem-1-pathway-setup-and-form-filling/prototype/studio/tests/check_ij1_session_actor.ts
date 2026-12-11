@@ -146,7 +146,7 @@ async function throughApi() {
     ok("IJ-1 pass (c): the invited Case officer reads the case (200)", oCase.status === 200, oCase.status);
     const oOpen = await api("POST", "/runtime/cases", { "x-staff-session": tO }, { combinationId: vv?.combination_id, reference: `IJ1-O-${run}`, clientActor: "user-P", principal: { displayName: "Sample Client IJ1 O" } });
     const oBy = oOpen.body?.id ? sql(`select string_agg(distinct actor, ',') from audit_event where case_id = '${oOpen.body.id}'`) : "";
-    ok("IJ-1 pass (c): a case the invited Case officer opens is written as their staff id", oOpen.status === 201 && oBy.split(",").includes(off.id), { s: oOpen.status, oBy, b: oOpen.body });
+    ok("IJ-1 pass (c): a case the invited Case officer opens is written as their staff id (staff:<id> on the trail)", oOpen.status === 201 && oBy.split(",").includes(`staff:${off.id}`), { s: oOpen.status, oBy, b: oOpen.body });
     const bill = await join1(`ij1-billing-${run}@sample-firm.example.com`, "BILLING_FINANCE");
     ok("setup (c): an invited Billing and finance person joins, with no actor id", !!bill.id && bill.actorId === "", bill);
     const tB = await signIn("sample-firm", { email: `ij1-billing-${run}@sample-firm.example.com` });

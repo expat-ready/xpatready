@@ -170,6 +170,10 @@ export class Workspace {
 const TYPED_WORD: Readonly<Record<string, string>> = { system: "system:studio", rules: "system:rules" };
 /** The word a reader shows for a stored actor: a mapped word reads as its bare word, as before AUD-1m. */
 export const actorWordOf = (actor: string) => Object.keys(TYPED_WORD).find((k) => TYPED_WORD[k] === actor) ?? actor;
+/** IJ-1: a signed-in staff member with no actor id acts on cases under their staff id; the trail's word for them is
+ *  `staff:<id>` (FIRM_STAFF), never a bare id (the insert trigger has no type for one). */
+const STAFF_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const wordOf = (actor: string) => TYPED_WORD[actor] ?? (STAFF_ID.test(actor) ? `staff:${actor}` : actor);
 /** AUD-1m: the case a line is about, as a full id. Its 8 characters are read as case-feed.ts's caseOf reads them (the
  *  "case" entity keyed by the case id, else the first "case <8>" in its words); the full id is the one case of the
  *  line's workspace whose id starts with them, read in the caller's transaction (one indexed range on the primary key).
@@ -195,7 +199,7 @@ export class Audit {
   async log(workspaceId: string, actor: string, action: string, entity: string, entityKey: string | null, summary: string, detail?: unknown, combinationId?: string) {
     const words = summary.slice(0, 600), caseId = await caseIdOf(this.db, workspaceId, entity, entityKey, words);
     await auditEvent.record(this.db as unknown as Prisma.TransactionClient, {
-      workspaceId, actor: TYPED_WORD[actor] ?? actor, action, entity, entityKey, summary: words, combinationId: combinationId ?? null,
+      workspaceId, actor: wordOf(actor), action, entity, entityKey, summary: words, combinationId: combinationId ?? null,
       ...(detail === undefined ? {} : { detail }), ...(caseId ? { caseId } : {}),
     });
   }
