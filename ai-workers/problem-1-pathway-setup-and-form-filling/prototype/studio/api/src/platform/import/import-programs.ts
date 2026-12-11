@@ -21,14 +21,16 @@ export function importProgramsOver(db: PrismaClient, newestReleases: () => Promi
       const services: ImportServiceOption[] = rows.map((r) => ({ id: r.id, label: r.label, programKey: r.combinationId ? keyOf.get(r.combinationId) ?? null : null }));
       return { programs, services };
     },
-    async stillOffered(tx: unknown, firmId: string, pick: string) {
-      const [kind, ref] = [pick.slice(0, pick.indexOf(":")), pick.slice(pick.indexOf(":") + 1)];
-      if (kind === "SERVICE") {
-        const held = await (tx as PrismaClient).$queryRaw<unknown[]>`select 1 from fo_service where firm_id = ${firmScope(firmId).firmId}::uuid and id = ${ref}::uuid and active for share`;
-        return held.length === 1;
-      }
-      if (kind === "PROGRAM") return (await newestReleases()).some((x) => !x.missing.length && x.release.combination.combinationKey === ref);
-      return false;
+    async offeredCheck(firmId: string) {
+      const firm = firmScope(firmId).firmId;
+      const startable = new Map((await newestReleases()).filter((x) => !x.missing.length).map((x) => [x.release.combination.combinationKey, x.release.combinationId]));
+      return async (tx: unknown, pick: string) => {
+        const at = pick.indexOf(":"), kind = pick.slice(0, at), ref = pick.slice(at + 1), t = tx as PrismaClient;
+        if (kind === "SERVICE") return (await t.$queryRaw<unknown[]>`select 1 from fo_service where firm_id = ${firm}::uuid and id = ${ref}::uuid and active for share`).length === 1;
+        const combinationId = kind === "PROGRAM" ? startable.get(ref) : undefined;
+        if (!combinationId) return false;
+        return (await t.$queryRaw<unknown[]>`select 1 from combination where id = ${combinationId}::uuid and retired_at is null for share`).length === 1;
+      };
     },
   };
 }

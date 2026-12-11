@@ -19,7 +19,7 @@ export const ENGINE_RULE = { required: "required", duplicateInFile: "duplicate_i
    *  case; a note on a row that is otherwise imported (its client still is), never an error by itself. */
   noProgram: "no_program",
   /** AG18-CLOSEDa (breaker r2, #6425): the row's mapped program was retired, or its service switched off, after the run
-   *  started: the row is an error, written as nothing (re-checked in the row's own write, so a later change never slips in). */
+   *  started: the row is an error, written as nothing (re-checked in the row's own write, rows held: ImportPrograms.offeredCheck). */
   programGone: "program_gone" } as const;
 /** One field a column can be mapped to. `kind` tells the screen how to show it; `values` lists a field's allowed values
  *  (a cell outside them makes the row an error, never a default: AG-18-8, -9). */
@@ -145,9 +145,12 @@ export type ImportProgramOption = { key: string; label: string; version: number 
 export type ImportServiceOption = { id: string; label: string; programKey: string | null };
 export interface ImportPrograms {
   listFor(firmId: string): Promise<{ programs: ImportProgramOption[]; services: ImportServiceOption[] }>;
-  /** In the row's own write transaction: whether "PROGRAM:<key>" / "SERVICE:<id>" is still offered. A service row is held
-   *  (FOR SHARE) until the write commits, so switching it off waits for the row or comes before it (breaker r2, #6425). */
-  stillOffered(tx: unknown, firmId: string, pick: string): Promise<boolean>;
+  /** Once per run (review r3 I3, #6425): the startable programs are read here, once. The check it returns runs in each
+   *  row's own write transaction and says whether "PROGRAM:<key>" / "SERVICE:<id>" is still offered, holding the
+   *  program's not-retired combination row or the firm's active service row FOR SHARE until the write commits: a retire or
+   *  a switch-off waits for the row or comes before it. A program no longer startable for another reason (a newer
+   *  release missing a form) is seen at the next run, not mid-run. */
+  offeredCheck(firmId: string): Promise<(tx: unknown, pick: string) => Promise<boolean>>;
 }
 /** The registry the engine reads; areas register their targets at start-up. A second target with one key is refused. */
 export class ImportTargets<Tx = unknown> {

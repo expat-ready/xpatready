@@ -62,6 +62,10 @@ ok("AG18-CLOSEDa DW1 pass: suggestions: Exact on an equal name, Near for a group
 execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", DB]); execFileSync(join(BIN, "createdb"), [...PG, DB]);
 for (const d of readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort()) execFileSync(join(BIN, "psql"), [urlOf(DB), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, d, "migration.sql")], { stdio: ["ignore", "ignore", "pipe"] });
 process.env.DATABASE_URL = urlOf(DB);
+// Review r3 I3: the port holds each program's combination row, so the check's three releases name real (Sample) rows.
+sql(`insert into workspace (id, key, label) values ('00000000-0000-4000-8000-0000000000f0', 'ag18-check', 'Sample workspace');
+  insert into program_def (id, workspace_id, program_node_key, node_kind, label, created_by) select ('00000000-0000-4000-8000-00000000010' || n)::uuid, '00000000-0000-4000-8000-0000000000f0', 'sample.node_' || n, 'CATEGORY', 'Sample ' || n, 'check' from generate_series(1, 3) n;
+  insert into combination (id, workspace_id, program_def_id, combination_key, label, participants, created_by) select ('00000000-0000-4000-8000-00000000000' || n)::uuid, '00000000-0000-4000-8000-0000000000f0', ('00000000-0000-4000-8000-00000000010' || n)::uuid, 'sample.program_' || chr(96 + n), 'Sample Program ' || chr(64 + n), '[]', 'check' from generate_series(1, 3) n;`);
 for (const k of ["PLATFORM_IDENTITY", "PLATFORM_SAMPLE_SEED", "PLATFORM_LOCAL_SECRET", "IMPORT_CHECK_TARGET"]) delete process.env[k];
 process.env.PLATFORM_ENVIRONMENT = "local";
 
@@ -98,7 +102,8 @@ let releases = [
   { release: { version: 1, combinationId: id(2), combination: { label: "Sample Program B", combinationKey: "sample.program_b" } }, missing: [] as unknown[] },
   { release: { version: 1, combinationId: id(3), combination: { label: "Sample Program C (not ready)", combinationKey: "sample.program_c" } }, missing: ["a form without its map"] as unknown[] },
 ];
-const programs = importProgramsOver(db, async () => releases);
+let releaseReads = 0;
+const programs = importProgramsOver(db, async () => { releaseReads++; return releases; });
 
 // The spy target: what check() was given, by the row's name cell (nothing written anywhere).
 const seen = new Map<string, CheckOptions | undefined>(), made: string[] = [];
@@ -239,12 +244,32 @@ try {
   const goL = await call("POST", `/api/platform/imports/${upL.body.id}/run`, { token: tR, body: { dryRunHash: hL } });
   sql(`update fo_service set active = false where id = '${NOTARY}'`);
   releases = [releases[0], { ...releases[1], missing: ["retired form"] }, releases[2]];
+  const reads0 = releaseReads;
   await jobs.runDue();
+  const readsInJob = releaseReads - reads0;
   sql(`update fo_service set active = true where id = '${NOTARY}'`);
   releases = [releases[0], { ...releases[1], missing: [] }, releases[2]];
+  ok("AG18-CLOSEDa review r3 I3: a run reads the configuration once, not once a row (7 rows, 5 with a program or service)", readsInJob === 1, readsInJob);
+  // Review r3 I4: the row's check holds its service and its program's combination until the write commits.
+  const SVC_PICK = `SERVICE:${NOTARY}`, PROG_PICK = "PROGRAM:sample.program_a";
+  const check = await programs.offeredCheck(FIRM_A);
+  const blocked = (q: string) => { try { sql(`set lock_timeout = '500ms'; ${q}`); return "not blocked"; } catch (e) { return /lock timeout/i.test(String((e as { stderr?: string }).stderr ?? e)) ? "blocked" : String((e as { stderr?: string }).stderr ?? e).slice(0, 200); } };
+  const held = await db.$transaction(async (tx) => {
+    const offeredNow = [await check(tx, SVC_PICK), await check(tx, PROG_PICK)];
+    return { offeredNow, service: blocked(`update fo_service set active = false where id = '${NOTARY}'`), program: blocked(`update combination set retired_at = now() where combination_key = 'sample.program_a'`) };
+  });
+  const after = blocked(`update fo_service set active = true where id = '${NOTARY}'`);
+  ok("AG18-CLOSEDa review r3 I4 fail: while a row's write is open, switching its service off and retiring its program each wait for it (lock timeout); after its commit they go through",
+    held.offeredNow.every(Boolean) && held.service === "blocked" && held.program === "blocked" && after === "not blocked", { held, after });
+  sql(`update combination set retired_at = now() where combination_key = 'sample.program_a'`);
+  const retiredRow = await db.$transaction(async (tx) => [await check(tx, PROG_PICK), await check(tx, "PROGRAM:sample.program_c")]);
+  sql(`update combination set retired_at = null where combination_key = 'sample.program_a'`);
+  ok("AG18-CLOSEDa review r3 I3 fail: a program retired after the run read what is offered, and one never startable, are not offered in the row's write", retiredRow.join() === "false,false", retiredRow);
   const goneRows = sql(`select string_agg(row_number::text, ',' order by row_number) from plat_import_row where batch_id = '${upL.body.id}' and phase = 'RUN' and outcome = 'ERROR' and reasons @> '[{"rule":"program_gone"}]'`);
   ok("AG18-CLOSEDa breaker r2 fail: Import accepted (201), then the service switched off and the program retired before the job writes → those rows are errors (program_gone), nothing written for them; the unmapped rows still run",
     goL.status === 201 && made.sort().join(" ") === "r5=- r7=-" && goneRows === "1,2,3,4,6", [goL.status, made, goneRows]);
+  const endL = sql(`select state || '|' || coalesce((select count(*) from plat_import_row where batch_id = '${upL.body.id}' and phase = 'RUN' and outcome = 'ERROR'), 0) from plat_import_batch where id = '${upL.body.id}'`);
+  ok("AG18-CLOSEDa review r3 N4: that batch ends PARTIAL with its 5 gone rows as errors", endL === "PARTIAL|5", endL);
   const viewL = await call("GET", `/api/platform/imports/${upL.body.id}/rows`, { token: tR });
   ok("AG18-CLOSEDa breaker r2: the row's reason reads in words", JSON.stringify(viewL.body).includes("was retired or switched off after the import started"), JSON.stringify(viewL.body).slice(0, 400));
 

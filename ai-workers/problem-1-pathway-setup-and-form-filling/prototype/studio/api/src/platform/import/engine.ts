@@ -325,6 +325,8 @@ export class ImportService {
     // A later row's duplicate is decided by the earlier rows the file imports: a written row adds its key unless it was
     // an error (as the dry run did), so a resumed job decides exactly as one that never stopped.
     const seen = new Set<string>();
+    // Review r3 I3: what is offered is read once per run; each row then holds its own program or service in its write.
+    const offered = programField(t) && this.d.programs ? await this.d.programs.offeredCheck(firmId) : null;
     for (let i = 0; i < csv.rows.length; i++) {
       const row = i + 1, had = done.get(row);
       if (had !== undefined) { if (had !== "ERROR") this.keyOf(t, csv.header, csv.rows[i], mapping, seen); continue; }
@@ -337,7 +339,7 @@ export class ImportService {
           // Breaker r2 (#6425): the click's check is not enough (the job writes later, a resumed job skips it), so each
           // row re-checks its own program or service in its own write; one gone since is an error, nothing written.
           const pick = r.outcome === "CREATE" || r.outcome === "MERGE" ? this.pickOfRow(t, csv.header, csv.rows[i], mapping) : null;
-          if (pick && !(await this.d.programs?.stillOffered(tx, firmId, pick))) {
+          if (pick && !(offered && await offered(tx, pick))) {
             seen.clear(); for (const k of before0) seen.add(k);
             await tx.platImportRow.create({ data: { firmId, batchId, phase: "RUN", rowNumber: row, outcome: "ERROR", reasons: [{ field: programField(t)!.key, rule: ENGINE_RULE.programGone }] } });
             return;
