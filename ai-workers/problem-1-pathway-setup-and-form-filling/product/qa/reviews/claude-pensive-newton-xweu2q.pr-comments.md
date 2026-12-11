@@ -1,0 +1,3 @@
+NIGHTLY-RED-1211, #6457 (AUD-1a DW3 race with the chain-check cron). Fresh Opus reviewer round 1 on e4614c42b979ce8897122e6ee2a106fecc349ce5: Approve, 0 Important, 2 Nit (evidence order), 1 Pre-existing (front-office pollers near the snapshot). Posted on the PR.
+Reviewer: Approve e4614c42b979ce8897122e6ee2a106fecc349ce5
+Note for the Lead: the one commit after e4614c42b979ce8897122e6ee2a106fecc349ce5 is this records file only; no code changed since the approved head. Asks for the Lead (this lane's REST is limited to opening its PR and commenting, P-911; the label call was refused by the lane hook): mark the PR ready if the ready-opener has not, and add the label `review: approved`.
