@@ -111,7 +111,17 @@ New Claude account. You are the Founder desk and you start the new Lead.
 
 | Title | Branch | PR | Next step (from its Hand-over line) | Restart |
 |---|---|---|---|---|
-| — | — | — | — | — |
+| runtime: R1.5 passkey + QA-1075 (session_018BSQJpY1jhj45BUwJX7QgY) | see PRs | #6440 (QA-1075-FIX, Ready, Lead read 1a932e3e), #6442 (check 8), #6433 (check 7, Ready) | Build `.github/workflows/staging-walk.yml` (Playwright + CDP virtual authenticator on staging, staging role through OIDC on main, report-only; founder-merged); post check 7/8 and walk run links on #6350 and #6427. Works 110 = check 8 PASS + walk green (P-1003, founder "no compromise on quality"). | yes |
+| qa after-merge #6409 / R1.5 (session_018BSQJoJBztiwppawbQ5vie) | see PR | #6427 | Score R1.3 (d) and QA-1075 from staging check 7 and the walk; score R1.5 S1–S8 when both proofs are green. Note C2.12 `check_forms_c212_progress.ts` flaked on main ec9ab946 (run 48727255626), green on d0e001b4. | yes |
+| SA4-TAXNUM billing row (session_018BSQJr2nskJMSAteL3Jw9R) | see PR | #6423 (draft) | SA1 merged: merge main, cut the migration folder after 20261211053000, push, ask for the Lead's migration and money diff read; then the reviewer's delta. | yes |
+| AG7-IMPORTCASE / AG18-CLOSEDa (session_018BSQJq2UkQUsDvi8cTRmaa) | see PRs | #6424 (draft), #6425 (Ready, round 3 allowed e3ab774a) | Migration slot after SA4; then AG18-CASE. Follow-up row AG7-IMPORTCASE-UI owed. | yes |
+| PL-17 family questionnaire (session_018BSQJnj9QYLz1Vg3LJCewf) | see PR | #6405 | Fix LR-138 UTC DAY (noAnswerKey) and LR-151 sleep in check_pl17_grouping_browser.ts:33; fresh review of the new head. | yes |
+| CP1-STILLNEEDED part 2 (session_018BSQJpN4SnjpivnWraPpvg) | claude/runtime-cp1-stillneeded-2-179696939511114 | #6434 (draft) | Code done; run check_cp1_stillneeded_family_browser.ts, the part-1 pack, pf4ps portal and j_62 on a copy with a working database (its container lost PostgreSQL). | yes (fresh, with a DB) |
+| CP1-UPLOAD-STATE (session_018BSQJr2biZbnUri4umHyTz) | see PR | #6421 (Ready) | In checks; act only on a red check. | if red |
+| AG9-REJECT + PL-1 (session_018BSQJo6Cvqfkb6PQqzHYDv) | see PR | #6420 (Ready); PL-1 merged #6435, #6437 | Act only on a red check on #6420. | if red |
+| Trust page PL-5 (session_018BSQJnykjob41kqr2hypjv) | see PR | #6404 (Ready) | Act only on a red check. | if red |
+| qa records | see PRs | #6426, #6368 (Ready) | Records queue; nothing to do. | no |
+| Pipeline (front-door scope) | — | #5855 | After the switch: one founder-merged PR, FOLDERS "front-door":"platform" in check-mergify-scopes.sh + .mergify.yml; select-suites keeps qa/CAPABILITIES.md a record and check_ir12_claims.ts always-run. Also recreate the nightly routine with the repo attached. | new lane |
 
 ## 7. Dry run on paper, Fri 11 Dec 05:3x IST (against the live state)
 

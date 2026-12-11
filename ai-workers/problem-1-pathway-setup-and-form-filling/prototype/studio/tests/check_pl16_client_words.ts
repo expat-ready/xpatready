@@ -183,23 +183,28 @@ try {
     await putFact?.("person.birth_country", "ISR"); // review round 2 N2: a passport read saves a code, not the list's name
     const ctx = await browser.newContext({ viewport: { width, height: width === 375 ? 812 : 900 } }), page = await ctx.newPage();
     await page.goto(BASE); await page.evaluate((a) => localStorage.setItem("xr-actor", a), CLIENT);
-    // The part holding the principal's country of birth: walk parts until it shows (the questionnaire's own ?part=).
-    let found = false;
-    for (let part = 1; part <= 40 && !found; part++) {
-      await page.goto(`${BASE}/cases/${browserCase}/questionnaire?part=${part}`);
-      await page.locator("h1").first().waitFor({ timeout: 30_000 });
-      await page.waitForLoadState("networkidle");
-      found = await page.getByLabel(/^Country or territory of birth/).count() > 0;
-    }
+    // The part holding a question: walk parts until it shows (the questionnaire's own ?part=). PL-17: the country of
+    // citizenship and the country of birth may sit in different parts of Personal details, so each is reached on its own.
+    const reach = async (label: RegExp) => {
+      for (let part = 1; part <= 60; part++) {
+        await page.goto(`${BASE}/cases/${browserCase}/questionnaire?part=${part}`);
+        await page.locator("h1").first().waitFor({ timeout: 30_000 });
+        await page.waitForLoadState("networkidle");
+        if (await page.getByLabel(label).count() > 0) return true;
+      }
+      return false;
+    };
+    const citFound = await reach(/^Country of citizenship/);
+    const citBox = page.getByLabel(/^Country of citizenship/).first();
+    const saved = citFound ? await citBox.locator("option:checked").innerText().catch(() => "") : "";
+    ok(`PL-16 browser ${width}px (review N1, break B6): an answer not on the list stays shown and says so`, citFound && (await citBox.inputValue()) === "Atlantis" && /not on the list/.test(saved), saved);
+    const found = await reach(/^Country or territory of birth/);
     ok(`PL-16 browser ${width}px: the client's part with the country of birth is reached`, found);
     if (!found) { await ctx.close(); continue; }
     const birthBox = page.getByLabel(/^Country or territory of birth/).first();
     const tag = await birthBox.evaluate((e) => e.tagName);
     const choices = await birthBox.locator("option").count();
     ok(`PL-16 browser ${width}px: the country of birth is a pick list of IRCC's names`, tag === "SELECT" && choices > 200, { tag, choices });
-    const citBox = page.getByLabel(/^Country of citizenship/).first();
-    const saved = await citBox.locator("option:checked").innerText().catch(() => "");
-    ok(`PL-16 browser ${width}px (review N1, break B6): an answer not on the list stays shown and says so`, (await citBox.inputValue()) === "Atlantis" && /not on the list/.test(saved), saved);
     const asRead = await birthBox.locator("option:checked").innerText().catch(() => "");
     ok(`PL-16 browser ${width}px (review round 2 N2): a passport read's code is shown by its country's name`, asRead === "Israel (as saved: ISR)", asRead);
     await birthBox.selectOption("India");

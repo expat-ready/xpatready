@@ -27,6 +27,7 @@ import { NotificationsPage } from "./settings/notifications-page";
 import { AllNotificationsPage } from "./notifications/all-page";
 import { ActivityLogPage } from "./audit/activity-log-page";
 import { PublicTrustPage } from "./trust/public-trust-page";
+import { SecurityOverviewPage } from "./trust/security-overview-page";
 import { TrustPage } from "./trust/trust-page";
 import { ExportPage, YourDataPage } from "./saas/export/export-page";
 import { ReportsPage } from "./reports/reports-page";
@@ -55,6 +56,7 @@ export const routes: ModuleRoute[] = [
   { path: "/pricing", element: <PricingPage /> },   // PF-5s part 1 (public)
   { path: "/platform/trust", element: <TrustPage /> },   // IR-8: My account › Trust (every staff member)
   { path: "/trust", element: <PublicTrustPage /> },   // IR-8 (public, BR-8): no sign-in, no route called
+  { path: "/trust/security", element: <SecurityOverviewPage /> },   // PL-5 (public): the printable security overview
   { path: "/legal/terms", element: <TermsPage /> },   // IR-13 (public): the url sign-up's Terms of Service version records
   { path: "/legal/privacy", element: <PrivacyPage /> },   // IR-13 (public): the Privacy Notice's recorded url
   { path: "/legal/data-processing", element: <DataProcessingPage /> },   // IR-13 (public): the Data Processing Terms' recorded url

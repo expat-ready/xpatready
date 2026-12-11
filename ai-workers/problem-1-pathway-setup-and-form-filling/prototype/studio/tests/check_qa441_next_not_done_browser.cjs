@@ -79,7 +79,8 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // (2) A later part needs a fix: Client A's own email, saved earlier and failing its check (stored and flagged, P-47).
   const view = (await api(`/runtime/cases/${fam}/questionnaire`, { actor: "user-P" })).body;
   const clientA = view.case.people.find((x) => x.role === "principal")?.subject_id;
-  const contact = view.sections.find((s) => s.subjectId === clientA && s.section === "contact_information");
+  // PL-17: the part that holds Client A's email (Contact information may be read in several parts).
+  const contact = view.sections.find((s) => s.subjectId === clientA && s.questions.some((q) => q.fact === "person.email"));
   const email = contact?.questions.find((q) => q.fact === "person.email");
   const put = await api(`/runtime/cases/${fam}/answers/${clientA}/person.email`, { method: "PUT", actor: "user-P", data: { value: "not-an-email", expectedId: email?.answer?.id ?? null } });
   step("(2) setup: Client A's email saved earlier, failing its check", put.status === 200 && (put.body?.answer?.problems ?? []).length > 0, { status: put.status });
@@ -88,12 +89,12 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // The part that needs fixing, by its place in the client's own order (the overview's "Continue where you left off").
   await p.getByRole("button", { name: /Continue where you left off/ }).click(); await p.getByText(/^Part \d+ of \d+/).waitFor({ timeout: 30000 });
   const target = await partOf(p);
-  step("(2) the part that needs fixing is Client A's Contact information, with done parts between part 1 and it", target?.title === "Contact information" && target.n > 2, target);
+  step("(2) the part that needs fixing is Client A's Contact information, with done parts between part 1 and it", /^Contact information/.test(target?.title ?? "") && target.n > 2, target);
   await openPart(p, fam, 1);
   await funds(p).fill(String(Number(edited) + 500));
   await saveAndContinue(p, 1);
   const landed = await partOf(p);
-  step(`(2) QA-441: edit part 1, Save and continue → the first part not done (Part ${target?.n}, Contact information), past ${(target?.n ?? 2) - 2} done parts`, !!landed && landed.n === target?.n && landed.title === "Contact information", landed);
+  step(`(2) QA-441: edit part 1, Save and continue → the first part not done (Part ${target?.n}, Contact information), past ${(target?.n ?? 2) - 2} done parts`, !!landed && landed.n === target?.n && landed.title === target?.title, landed);
   await p.screenshot({ path: path.join(SHOTS, "qa441-2-next-not-done-1440.png"), fullPage: false });
   await axe(p, "(2) the part not done, reached by Save and continue");
 
