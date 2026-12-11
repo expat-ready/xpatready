@@ -167,3 +167,38 @@ Either way, `ci` (including `types`, see the observation above) must be green fo
 Reviewer: Block 4ac6ab66c3f454eff95101e279834a71491e4fd1
 
 Fresh reviewer: Block 4ac6ab66c3f454eff95101e279834a71491e4fd1
+
+## Round 2 close
+
+**0 Important open, 0 Nit, 0 Pre-existing**
+
+**Reviewed:** `git diff 4ac6ab66c3..768660e225`. It holds the one-line cast in `tests/check_pf4bp_passkey_manage.ts:253` and my round-2 record, nothing else.
+
+**Finding 1 is closed by the Lead's decision (REVIEW.md §5, resolved with a one-line reason):**
+* **The decision.** "Use the email, no AdminGetUser. The staging walk after merge is the proof item."
+  * The coordinator relayed it.
+  * It was posted with the stack evidence in PR #6393, comment 7606838835 (11 Dec). That comment was posted from the builder's account; I did not see a Lead line first-hand.
+* **The evidence, as I read it:**
+  * `deploy/cdk/lib/service.ts:241` sets only `signInAliases: { email: true }`.
+  * CDK turns that into UsernameAttributes `["email"]`.
+  * The pool already takes the email with SECRET_HASH(email) at the start, which is the call staging accepts.
+* **I accept that reason.**
+  * The one unproven step is whether WEB_AUTHN's RespondToAuthChallenge takes the email.
+  * If it does not, the refusal now names itself in the log ("answered with the email").
+  * The comment lists that step and the other assumptions as staging proof owed.
+* **A note for the Lead.** The line "Staging proof owed: passkey sign-in on staging.lab.expatready.com" is in that PR comment, not in the PR description (checked with `gh api .../pulls/6393`). Move it into the description if the Lead's "write it into the PR" means the body.
+
+**The cast:**
+* `(sets[0].body as { SoftwareTokenMfaSettings?: { Enabled?: boolean } })` only widens the type of the value being read. The check still asks for:
+  * exactly two calls;
+  * TOTP `{Enabled:true}` first;
+  * WebAuthn `{Enabled:true}` second;
+  * the person's own token on both.
+* At `768660e225`, `npx tsx --tsconfig api/tsconfig.json tests/check_pf4bp_passkey_manage.ts` gives 42/0.
+* `tsc -p api/tsconfig.check.json --noEmit` no longer reports `check_pf4bp_passkey_manage.ts`. The errors left are in the same untouched files as before.
+
+No open Important remains on this head.
+
+Reviewer: Approve 768660e2250d138104e0cb4a060c6d26895573eb
+
+Fresh reviewer: Approve 768660e2250d138104e0cb4a060c6d26895573eb
