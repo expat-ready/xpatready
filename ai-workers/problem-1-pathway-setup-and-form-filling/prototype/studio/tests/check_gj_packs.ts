@@ -53,7 +53,8 @@ ok("G4 GJ6's pack is the scorecard's six steps in order", real.packs.GJ6?.steps.
 ok("G20 GJ15's pack is j_22 (the hold, cancel and the data download, the zip opened) then j_97 (the audit chain verifies)", real.packs.GJ15?.steps.map((s) => s.walk ?? s.check ?? s.pack).join(" ") === "j_22 j_97", real.packs.GJ15?.steps);
 ok("G21 GJ11's pack is acceptance packs only, the form filled, validated copy read, reviewed, Ready to file by screens", real.packs.GJ11?.steps.map((s) => s.pack).join(" ") === "C7.1-application-type C7.2 C8.3 C7.6 C7.10-screen", real.packs.GJ11?.steps);
 { const m = clone(); m.packs.GJ11.steps[1] = { pack: "C7.99" }; refused("G22 a pack naming a missing acceptance pack (C7.99) is refused, with its acceptance/ path", m, /C7\.99 names a file that does not exist \(acceptance\/C7\.99\.test\.ts\)/); }
-{ const m = clone(); m.packs.GJ11.steps[1] = { pack: "../tests/check_fill_duty" }; refused("G22b a pack id that is not C<n.n>[-part] is refused", m, /is not C<n\.n>/); }
+{ const m = clone(); m.packs.GJ11.steps[1] = { pack: "../tests/check_fill_duty" }; const pr = packProblems(m);
+  ok("G22b a pack id that is not C<n.n>[-part] is refused, with that one problem only (no file looked up for it)", pr.length === 1 && /is not C<n\.n>/.test(pr[0]), pr); }
 { const m = clone(); m.packs.GJ11.steps[1] = { pack: "C7.2", own: "a pack never gets its own copy here" } as Step; refused("G22c \"own\" on a pack is refused", m, /for a walk only/); }
 { const c = copyOf(real, "GJ11"), p = stepCommand({ pack: "C7.6" }, c, "", "/x"), w = stepCommand({ walk: "j_22" }, c, "", "/x"), k = stepCommand({ check: "check_fill_duty" }, c, "", "/x");
   ok(`G23 a pack step runs studio/acceptance/<id>.test.ts on the shared copy (its environment) with the copy's port then database (GJ11: ${c.name} :${c.port}, ${copyDb(c.name)}); a walk gets name then port; a check neither, nor the shared environment`,
@@ -63,7 +64,7 @@ ok("G21 GJ11's pack is acceptance packs only, the form filled, validated copy re
   ok("G23b a passing pack's acceptance packs never join the nightly walks list (walks only)", n.length > 0 && !n.some((i: string) => /^C/.test(i)), n); }
 { const a = stepCommand({ pack: "C7.10-screen" }, copyOf(real, "GJ11"), `import { walker } from "./lib/browser.ts";`, "/x").board, b = stepCommand({ pack: "C7.6" }, copyOf(real, "GJ11"), `import { call } from "./lib/m3.ts";`, "/x").board;
   ok("G23c a pack that opens screens through acceptance/lib/browser.ts is recorded as screens (WALK_BOARD 0), an API pack as a step board (1)", a === "0" && b === "1", { a, b }); }
-{ const m = clone(); m.packs.GJ11.steps[1] = { pack: "C7.1-" }; refused("G22d a pack id with a trailing hyphen is refused", m, /is not C<n\.n>/); }
+{ const m = clone(); m.packs.GJ11.steps[1] = { pack: "C7.1--x" }; refused("G22d a pack id with a doubled hyphen (C7.1--x) is refused", m, /is not C<n\.n>/); }
 
 // G13 two walks whose headers want different settings on the one copy: read from a made-up header.
 { const a = copyLine("// zsh studio/tools/isolated.sh a 4999 start --ttl 30 PLATFORM_IDENTITY=local X_POLL=5 && trap"), b = copyLine("// no copy here");
