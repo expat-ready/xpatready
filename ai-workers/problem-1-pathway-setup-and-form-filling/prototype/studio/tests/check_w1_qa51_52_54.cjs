@@ -59,7 +59,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   step("C11.9 QA-52 fail: an approved retire is not called removed; it says it waits for the next release", ret.status === 201 && /next release/.test(toast2) && !/removed/.test(toast2) && !!still, `${ret.status}; "${toast2}"; still listed: ${!!still}`);
 
   // ======================================================== QA-54: a case person on a Studio address
-  for (const [who, page] of [["user-O", "/"], ["user-O", "/structure"], ["user-P", "/review"]]) {
+  for (const [who, page] of [["user-O", "/content"], ["user-O", "/structure"], ["user-P", "/review"]]) {
     await as(who); await p.goto(`${BASE}${page}`); await p.waitForSelector("main [role=status], main [role=alert]"); await p.waitForTimeout(1200);
     const said = await main(), menu = await p.locator("[data-menu-column]").isVisible();
     step(`C11.10 QA-54 pass: ${who === "user-O" ? "the case officer" : "a client"} opening ${page} is told it is for the configuration people, with Open your cases`, /This page is for the configuration people/.test(said) && /works on cases/.test(said) && !/could not load|Retry|restart the studio/.test(said) && (await p.getByRole("link", { name: "Open your cases" }).count()) === 1, said.slice(0, 200));

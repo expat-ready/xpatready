@@ -34,7 +34,7 @@ const step = (name, ok, detail) => { if (!ok) fail++; console.log(`${ok ? "PASS"
       await q.addInitScript((id) => { try { localStorage.setItem("xr-actor", id); } catch { /* ignore */ } }, hold);
       await q.route("**/api/session**", async (r) => { await new Promise((res) => setTimeout(res, 1500)); await r.continue(); });
       const seen = []; let stop = false;
-      await q.goto(`${BASE}/`);
+      await q.goto(`${BASE}/content`);
       const looking = (async () => { while (!stop) { seen.push(((await q.innerText("main").catch(() => "")) || "").replace(/\s+/g, " ")); await q.waitForTimeout(50).catch(() => {}); } })();
       await q.getByText(/Nothing set up in Retail yet/).waitFor({ timeout: 15000 }); await q.waitForTimeout(400); stop = true; await looking;
       const final = (await q.innerText("main")).replace(/\s+/g, " ");
@@ -50,7 +50,7 @@ const step = (name, ok, detail) => { if (!ok) fail++; console.log(`${ok ? "PASS"
     const sessionAs = async (route, wait = 15000) => {
       const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); const q = await c.newPage();
       await q.route("**/api/session**", route);
-      await q.goto(`${BASE}/`);
+      await q.goto(`${BASE}/content`);
       await q.getByText(/Nothing set up in Retail yet/).waitFor({ timeout: wait }).catch(() => {});
       const text = (await q.innerText("body")).replace(/\s+/g, " "); await c.close().catch(() => {}); return text;
     };
