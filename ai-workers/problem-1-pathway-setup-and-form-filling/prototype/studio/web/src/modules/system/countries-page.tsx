@@ -74,17 +74,17 @@ function CountriesBody() {
       : <p role="status" className="text-sm text-text-muted" data-loading>Loading the countries…</p>}</div>;
   const { countries, canActivate } = q.data;
   const may = canActivate && me.keys.includes(COUNTRY_MANAGE_KEY);
-  const activate = (c: Country) => (from: HTMLElement) => { last.current = from; setDone(null); setOpen(c); };
+  const activate = (c: Country, from: HTMLElement) => { last.current = from; setDone(null); setOpen(c); };
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-4" data-countries-page>
       {head}
       {!countries.length ? <p className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-text-muted">{C.none}</p>
         // SA-1-6: one country → its settings, not a list.
-        : !many ? <Settings c={countries[0]} canActivate={may} onActivate={activate(countries[0])} />
+        : !many ? <Settings c={countries[0]} canActivate={may} onActivate={(from) => activate(countries[0], from)} />
           : <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={C.titleMany}><Table label={C.titleMany} head={["Country", "Code", "Currency", "Time zone", "Status"]}>
             {countries.map((c) => <tr key={c.code} data-country={c.code} data-country-status={c.status}>
               <td className="text-sm">{c.name}</td><td className="text-sm">{c.code}</td><td className="text-sm">{currencyWords(c.currency)}</td><td className="text-sm">{c.timeZone}</td>
-              <td className="text-sm"><StatusPill c={c} />{may && c.status === "DRAFT" ? <Button size="sm" variant="outline" className="ml-2" onClick={(e) => activate(c)(e.currentTarget)} data-country-activate>{C.activate(c.name)}</Button> : null}</td>
+              <td className="text-sm"><StatusPill c={c} />{may && c.status === "DRAFT" ? <Button size="sm" variant="outline" className="ml-2" onClick={(e) => activate(c, e.currentTarget)} data-country-activate>{C.activate(c.name)}</Button> : null}</td>
             </tr>)}
           </Table></div>}
       {open ? <ActivateDialog c={open} returnFocus={() => last.current} onClose={() => { setOpen(null); void qc.invalidateQueries({ queryKey: ["sys", "countries"] }); }}
