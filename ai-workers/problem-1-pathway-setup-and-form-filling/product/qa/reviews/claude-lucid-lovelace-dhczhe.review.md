@@ -68,3 +68,26 @@ Fresh reviewer (no earlier round), head `f8cbc8a3edcf6410b1cff0c296f174aafc054b1
 **Verdict: Changes.** To fix: I1 (a risky PR: it must be fixed, or resolved with a one-line reason I accept).
 
 Reviewer: Changes f8cbc8a3edcf6410b1cff0c296f174aafc054b11
+
+## Round 2 (diff only: `f8cbc8a3e..3e3f38b5a`, head `3e3f38b5a6fd7537f7a536b74acd239c76be1610`)
+
+**0 Important, 0 Nit, 0 Pre-existing (new).** I read only the round-2 diff (REVIEW.md §6).
+
+Runs, on copy `rvcp2` :4482 (AI_LIVE=off, PLATFORM_IDENTITY=local; stopped afterwards):
+* `check_cp1_stillneeded.ts`: **37/37 passed**.
+* `check_cp1_stillneeded_browser.ts`: **18/18 passed** on the changed fixture.
+* **Mutation:** I dropped `|| by.startsWith("person:")` from `isClientUpload` (`engine/runtime/still-needed.ts:26`) and restarted the server. P9 pass and R6 pass then fail (35/37). File restored.
+
+Status of the round-1 findings:
+* **I1: fixed (root cause).**
+  * The rule is now `isClientUpload` in the engine, tested pure by P9 (a pass and a fail).
+  * New R6 (`tests/check_cp1_stillneeded.ts`, R6 block) uploads on the spouse's own link through `/api/link/files/uploads`. The stored uploader is `person:<subject>`. The line leaves their list, and no "received by your case officer" line appears. In the fail case, a case officer's upload on the spouse's line does read "Received by your case officer" on their own link, and does not reach the family while they are private.
+  * The dead `personLink` lookup and its `Db` injection are gone (`api/src/still-needed.ts`).
+* **N1: fixed.** A second upload on P1 with the same seen version gets 409, and the line's version moved only once.
+* **N2: not taken.** The reason is in the PR body: the firm's time zone is not available to the engine's caller yet; part 2 touches the same words. I accept that for a Nit; it does not block.
+* **N3: fixed.** The key is now `${n}:${label}`.
+* **X1, X2:** passed to qa, as the PR body says.
+
+**Verdict: Approve.** No Important finding is open; this is a risky PR, and I1 is fixed.
+
+Reviewer: Approve 3e3f38b5a6fd7537f7a536b74acd239c76be1610
