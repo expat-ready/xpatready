@@ -71,3 +71,9 @@ Diff only (P-277, P-293: round 2 and later read only the diff): `git diff 6fe0d2
 **Verdict: Approve** (0 open Important).
 
 Reviewer: Approve f9657ae94d0c2ad6bda6af5229658eb7519860c2
+
+## Review round 6 (11 Dec 21:0x IST, diff-only c3bd3d154f..21202fe287: the PF-28 fix)
+Reviewer: Approve 21202fe2872f9eed29f9ce00198425a7ff4a95a5
+* pr-suites part 4 failed on c3bd3d154f: check_pf28_inputs could not see the tax-number body reach its zod parse (it was parsed inside TaxNumbers.set). The route now parses it (parseInput(TaxNumbersBody, b ?? {})), as the address route does; set() takes the parsed type. Same schema, same 422, same order (permission, then parse, then the 409s).
+* The reviewer found 0 Important, 0 Nit; check_pf28_inputs 52/52 on its own copy. The builder: check_pf28_inputs 52/52, check_sa4_taxnum 29/29, browser 14/14, eslint clean, typecheck no new errors.
+* For the tech lead's read (money path, 3 files in billing/; migration unchanged), then the relabel.
