@@ -154,3 +154,22 @@ No journey test was run, for the same reason (no server allowed). The diff also 
 Both round-1 Importants are fixed and tested, and nothing Important is open in this diff, so I approve.
 
 Reviewer: Approve 10e145dca016105210b7f10bb875c8dc3e3165f0
+
+## Round 3 (diff eacda980..16ec697a, fresh reviewer)
+
+Ran: `bash tools/run-suites.sh --demo --only "check_ij1_session_actor.ts"` at 16ec697a (isolated copy, :4400 not touched, no model call): 45 passed, 0 failed, 28 s. Browser suites csdl3 / csnt1d not run here (CI's).
+
+What holds (checked, no finding):
+- forRequest cannot grant a write. Every `@Get`/`@Head`/`@All` under the `api/runtime` controllers (runtime, fill-case, case-documents, case-checklist, case-prepare, case-stages, sign-steps, review-rounds, assessments, findings, team, form-additions, form-view, release-update, person-link, filings, previews and the rest) was read with its service method: none creates, updates or deletes case data. The only side effects are the read log (case-documents.ts:417 `audit.log(... "viewed" ...)`), a one-use preview token consumed (case-documents-preview.ts:63) and a temp file in form-view.ts:68; `nextCaseNumber` (runtime.ts:1098) only reads the counter. The `@All("cases/:id/lead-assessment")` handler answers 405 to everything. Routes with `@PermissionKeys` are PF-4's and never reach the door.
+- Method test: Express gives `req.method` upper case; forRequest upper-cases anyway; no method-override middleware exists in api/src (grep `methodOverride|x-http-method`: none). HEAD falls to GET handlers, which read only. On a write the person still runs as the session's staff member and `need(actor, "case")` refuses (403).
+- Billing and finance reading cases is the seed, not a new grant: migration 20261114015002_pf3_platform_tables lines 597-613 give BILLING_FINANCE and READ_ONLY `agent/case:show` and `view.all`/`view.own`; PF-4 routes marked `@PermissionKeys("agent/case:show")` (case notes, milestones, clients, at-risk) already let them read. P-839/P-841 say nothing against it. Case scope (case-access.ts) still bounds which cases.
+- Type-only import is right: `Actor` and `StaffActor` are types (core.ts:67); the local `isStaffActor` is character-for-character core.ts:74. The probe proves the load order.
+- New test lines are real: the GET/head line and the POST/PUT/PATCH/DELETE line can each fail (the second also checks `shower` is not mutated); the API pair checks 200 with the case id in the body, then 403 with zero rows written; the CI-6409 pair has a control (core.ts first) so the first line would catch a value import.
+
+Findings:
+1. Minor - api/src/release-update.ts:90: `can_move` is computed from the case duty, which forRequest now adds on GET. A Read only or Billing and finance person opening a case's release update gets `can_move: true`, the page offers "Move", and the POST is refused 403. Same pattern wherever a GET response derives a write affordance from `duties.includes("case")` (runtime.ts `isOfficer` choosing the Agent view, runtime.ts:659-660). Scenario: Read only person clicks Move release, sees an error. Fix: derive write affordances from the key (`agent/case:edit`) or mark the read-only carry on the actor; a later row is fine.
+2. Minor - api/src/platform/identity/session/case-person.ts:33-36: the read carry is keyed only on `agent/case:show`, so any future role given `show` without `edit` silently gets every case read route, including document bytes and items hidden from the client (case-documents.ts:298, case-checklist.ts:298 skip the hidden-from-client check for the case duty). Intended today; worth one line in the row's notes so a key change is reviewed with it.
+3. Nit - api/src/case-access.ts:17: the duplicated `isStaffActor` can drift from core.ts:74; a shared types-only module (or a check comparing the two) would keep them one.
+4. Nit - tests/check_ij1_session_actor.ts (write line): any 403 passes; matching the refusal words ("does not hold the case duty") would prove it is the duty that refused, not another gate.
+
+Verdict: Approve 16ec697a82bc9e674059a0406f84f2ec1444f817
