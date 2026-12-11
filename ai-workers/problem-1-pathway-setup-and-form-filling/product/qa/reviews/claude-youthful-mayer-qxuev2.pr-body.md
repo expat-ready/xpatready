@@ -33,8 +33,11 @@ Card: `api/src/MODULE.cases.rows/AG7-IMPORTCASE.md` (entry points, tables, test)
 
 On the demo: nothing visible yet (no screen; the import screen gains cases with AG18-CASE). Cost: US$0, live AI off. Context share: about 45%.
 
-## Questions
-1. **Question for the tech lead: migration slot.** SA1-COUNTRY (#6422) holds the slot; SA4-TAXNUM (#6423) also waits for it. May I cut `<stamp>_cases__ag7_importcase` after SA1-COUNTRY merges, before or after SA4-TAXNUM? Recommendation: either order works (both only add columns and tables, to different tables: P-228 would allow two in flight); I will not cut the folder until you say.
-2. **Question for the tech lead: AG18-CASE (PR 2) is blocked.** It waits on AG18-CLOSEDa (the program mapping), which is not on main and has no open PR. Recommendation: let this lane build AG18-CLOSEDa next (it is runtime + screens: it needs a concept addendum and its own approval, P-223 (4)), or let AG18-CASE build first against a plain program-key column and have AG18-CLOSEDa add the mapping after. I stop at PR 1 until you choose.
-3. **Question for the tech lead: the Verify imported values screen part.** The row's touch list names "the Verify imported values list on the case"; this PR builds its API (list, confirm one) and no screen, as a new screen part needs an approved concept. Recommendation: the screens lane adds the list to the case's To review list under its own row; "confirm all values shown" (AG18-D10(e)) comes with it.
+## Questions (answered by the tech lead, Lead 98, 11 Dec 10:2x IST, comment 7610185644)
+1. **Migration slot:** after SA4-TAXNUM. Order: SA1-COUNTRY (#6422), SA4-TAXNUM (#6423), this PR, then AG18-CASE. I cut `<stamp>_cases__ag7_importcase` only when #6423 has merged; the tech lead reads the migration diff.
+2. **AG18-CASE (PR 2):** AG18-CLOSEDa goes first, in this lane, as its own PR between this one and AG18-CASE: concept addendum first, a fresh reviewer challenges it, the tech lead approves (P-223 (4)); its migration takes the slot after this one.
+3. **Verify imported values screen:** API only here.
 4. **Collision:** `runtime.ts` is also the QA-622 lane's (IJ-3); IJ-3 has no open PR yet. This PR adds two methods and two routes in one block beside `createCase` and one argument to it, so a later merge is a small, local one.
+
+## Follow-ups
+* **AG7-IMPORTCASE-UI** (screens): Verify imported values on the case's To review list, with "confirm all values shown" (AG18-D10(e)); the tech lead adds the row in the next records batch.
