@@ -10,3 +10,5 @@ Fresh reviewer: Approve 2449b5b34919cb138f9d007e8bcdcbb9bc18e8af
   0 Important; utc-day reason holds (engine reads today by UTC fields, same cut as main noAnswerOrder), waitForFunction wait bounded at 900 s and reported by B1; guards and check_pl17_grouping exit 0.
 Fresh reviewer: Approve 051a8beafe676dc7a3785a743f8b846b238a4277
   Drift-4 labels now compare section names per unit across subjects; exact-duplicate case kept; separator matches client-parts.ts.
+Fresh reviewer: Approve 5297b260c4ce710314b72ad3c102f2985e996580
+  Nit: with glue a section can end on a 1-question stub (10 Qs, chain q5-q6 gives 4,5,1); n is not recomputed after a chain overflows.
