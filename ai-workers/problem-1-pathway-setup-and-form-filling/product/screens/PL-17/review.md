@@ -84,3 +84,16 @@ and my own copy :4437. **0 Important, 2 Nit, 1 Pre-existing.** Verdict: Ship. No
 * Could not check: 200 % zoom, a screen reader, `graph.mjs` (rewrites GRAPH.md).
 
 Fresh reviewer: Approve de2c2efce48cbd86ab784151e94b44bf1cc9c2f2
+
+## Fresh reviewer (test edits, 2b40701ef5; diff de2c2efce4..HEAD on the two suites only)
+0 Important, 2 Nit, 0 Pre-existing. Not weakened: every `step`/`ok` is kept with the same values (c44: the five types, the tier-1
+fail, gap words, both data checks, officer; pl16: "Atlantis … not on the list", pick list > 200, "Israel (as saved: ISR)"). c44's
+data checks still read stored answers by API after the per-part "Save and come back later", so they now also prove that save.
+A missing question still fails loudly (pl16 `ok(citFound …)`; c44 the next `shows`/`evaluate`). Walk of ≤ 60 parts: fine (stops
+on the first hit; reruns by me: c44 33/33 in 49 s, pl16 60/60 in 142 s).
+* **N5, Nit: screenshot name no longer matches its state.** `check_c44_question_types_browser.cjs:111` still saves
+  "client-new-types-empty", but by then four types are answered and only the history part shows. Fix: rename it, or take one per part.
+* **N6, Nit: pl16's page checks now cover one part only.** `check_pl16_client_words.ts:212-220` ("Why we ask", axe, sideways)
+  run on the birth part; if citizenship sits elsewhere, its part is no longer checked. Fix: run axe on the citizenship part too.
+
+Fresh reviewer: Approve 2b40701ef5afce6b2849711bd5aa6b5c751621ff

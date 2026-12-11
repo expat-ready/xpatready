@@ -65,6 +65,14 @@ Fresh reviewer, whole head (067b82831f..de2c2efce4): **Approve de2c2efce4**, 0 I
 * N4 (Minor): QA-445's setup answers every piece of a split section; the fix is to match the exact key.
 * N2 stays open. P2 (pre-existing, QA-439 point 3): "Date you married" comes before "Current marital status" inside one part.
 N2, N3 and N4 are test-only and listed, not fixed, before the account switch. Commits after de2c2efce4 are records only.
+Suites re-run on de2c2efce4 and 2b40701ef5:
+* QA-439 API 32/32, QA-439 deciders 13/13, QA-445 browser 24/24, QA-441 browser 13/13, QA-417 browser 56/56, c48 25/25, preview sets 29/29.
+* pl16 60/60 and c44 browser 33/33 once their walk reaches each question on its own part (2b40701ef5). Those two suites read several questions of one section on one page, and Personal details is now several parts.
+* With the 33 suites that passed on 88375d0622, all 38 chosen suites pass.
+Fresh reviewer (test edits, de2c2efce4..2b40701ef5): **Approve 2b40701ef5**, 0 Important. No assertion was dropped and the same values are checked.
+* N5 (Minor): one c44 screenshot is still named "empty".
+* N6 (Minor): pl16's axe check runs only on the country-of-birth part.
+Open Minors, all test-only: N2, N3, N4, N5 and N6. Commits after 2b40701ef5 are records only.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
