@@ -1,0 +1,3 @@
+NIGHTLY-RED-1211, #6462 (nightly walks list rows proven in another workflow: R1.1, R1.57, R1.91). Round 1 on 2e3db904d: Changes (1 Important: the body named part of the red; corrected by PR comment). Round 2 diff-only on 1d450b4c: Approve, 2 Nit left (warn text unpinned; nightly.yml headline counts, a pipeline file).
+Reviewer: Approve 1d450b4c94a25bd33b740796527b289d54976f15
+Note for the Lead: the one commit after 1d450b4c94a25bd33b740796527b289d54976f15 is this records file only. Asks for the Lead: (1) your OK or refusal on the PROVEN_ELSEWHERE exemption (Question in the PR body); (2) if OK: ready if the ready-opener has not, and the label `review: approved` (lane REST is limited to its own PR and comments, P-911; the label call was refused by the lane hook).
