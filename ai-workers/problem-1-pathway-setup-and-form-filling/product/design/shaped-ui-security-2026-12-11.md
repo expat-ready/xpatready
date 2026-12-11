@@ -266,3 +266,19 @@ Longest chain: PL-10 → PL-22a/b/c → PL-11b (≈ 7.5 lane-days serial). Lanes
 8. **Capacity, not only time:** P-991/P-992 caps (10 starts per typed turn, 5 running app sessions, 15 cloud lanes per turn) may not allow 8 UI lanes plus SEC lanes at once; the weekly plan was 73% on 11 Dec 03:4x IST (P-995). 33.5 lane-days of UI + SEC work in total (P-997 estimated 15–25).
 9. **Could miss Thu 17:** the PL-10 → PL-22a/b/c → PL-11b chain ends Wed 16 18:00 with < 1 day buffer; any founder-look delay on PL-22a or an IR-12 slip pushes it past Thu 17. SEC-3 needs staging Sample firms (L-PIPE11 not built) and a bulk sign-in approach: the likeliest SEC row to miss Tue 15.
 10. **Records drift:** the register says "Not shaped" for rows BACKLOG has shaped; PL-20..22 have no CR id; RUNBOOK-restore says the cloud drill never ran though R1.14 evidence shows it did (21 Nov, 845 s).
+
+## Wave order (Lead 98, 11 Dec 05:5x IST; the repository copy of the notes brief file's collision table)
+
+One lane per file at a time; "first" merges before "then" starts. One database migration in flight, from cutting the migration folder to merge (about 4 h each).
+
+- Trust page: PL-5 → PL-14 → PL-8's trust link.
+- `sign-page.tsx`: PL-20 (#6354) → PL-13.
+- `tokens.css`: PL-10 → PL-22a → PL-22b → PL-22c.
+- Routes: IR-12 (#5855) → ADOPT-03 → ADOPT-04 → PL-8 → PL-11a → PL-9b.
+- Frame files: IR-12 → ADOPT-05 → ADOPT-13 → PL-22a.
+- Questionnaire: PL-17 → PL-16c-1 → PL-16c-2 → PL-11b.
+- `runtime.ts`: IJ-1 → IJ-2 → IJ-3 → AG7-IMPORTCASE.
+- `case-checklist.ts`: AG9-REJECT → AG9-REQUEST → AG11-DOCCHASE.
+- ADOPT-19 → PL-22c; PL-9a → PL-22c.
+- Portal (founder 11 Dec, easy and important first): CP1-UPLOAD-STATE → CP1-STILLNEEDED → CP1-PORTAL-TODO → CP1-PASSWORD.
+- SEC-2 and SEC-3 never in the same minutes.
