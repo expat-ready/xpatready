@@ -593,10 +593,11 @@ for (const f of changed) {
     // only in a comment, it chooses that suite (I1 review). Other docs choose nothing.
     // The name must be a quoted string in the code and its folder's name must appear there too (README.md, notes.md).
     if (/\.md$/i.test(f)) { const named = new RegExp(`["'\`/]${esc(basename(f))}["'\`]`), dir = new RegExp(`["'\`/]${esc(basename(dirname(f)))}["'\`/]`);
-      // A smoke suite that reads it (check_ir12_claims.ts reads qa/CAPABILITIES.md) runs on every code change anyway:
-      // its reason stays smoke, so the record stays a record (P-664: a qa verdict joins the verdicts queue). It is still
-      // chosen, never left out; any other suite that reads a record makes the change code, as before (STAND-INS.md).
-      for (const [n] of text) { const c = codeText(n); if (named.test(c) && dir.test(c)) add(n, SMOKE.includes(n) ? "smoke" : `reads ${basename(dirname(f))}/${basename(f)}`); } }
+      // qa/CAPABILITIES.md read by a smoke suite (check_ir12_claims.ts) only: that suite runs on every code change anyway,
+      // so its reason stays smoke and the record stays a record (P-664: a qa verdict joins the verdicts queue). It is still
+      // chosen, never left out. Any other record a suite reads, smoke or not, makes the change code (STAND-INS.md).
+      const smokeRecord = f === `${P}/product/qa/CAPABILITIES.md`;
+      for (const [n] of text) { const c = codeText(n); if (named.test(c) && dir.test(c)) add(n, smokeRecord && SMOKE.includes(n) ? "smoke" : `reads ${basename(dirname(f))}/${basename(f)}`); } }
     continue;
   }
   // A suite that reads a source file as text names it; one that reads a whole folder reads every file in it.

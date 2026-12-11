@@ -192,6 +192,19 @@ def globs_bad(src, barrier):
             for name, pats in [(k, (v or {}).get("include") or []) for k, v in src.items()] + [("barrier_files", barrier)] for g in pats if ambiguous(g)]
 BARRIER = (sc.get("barrier_files") or {}).get("include") or []
 n += 1; bad += globs_bad(src, BARRIER)
+# FRONT-DOOR-SCOPE: a module folder whose owner was decided before its first file lands on main (the scope has to be on
+# main first, or the PR that adds the folder fails path owners). Named one by one, with the PR that brings it; its
+# scope pattern may match nothing only while no tracked file is in the folder, and only as FOLDERS' scope for it.
+# Once the folder has a tracked file the pattern is checked as any other (that PR need not touch this gate file); the
+# entry is deleted in a later pipeline PR.
+STILL_TO_COME = {"front-door": "#5855 (IR-12)"}
+def still_to_come(name, g):
+    m = re.fullmatch(re.escape(ST) + r"web/src/modules/([a-z0-9-]+)/\*\*", g)
+    return (bool(m) and m.group(1) in STILL_TO_COME and FOLDERS.get(m.group(1)) == name
+            and not any(f.startswith(ST + "web/src/modules/" + m.group(1) + "/") for f in files))
+n += 1
+if still_to_come("platform", ST + "web/src/modules/billing/**") or still_to_come("money", ST + "web/src/modules/front-door/**"):
+    bad.append("self-test: STILL_TO_COME lets an unnamed folder, or a named one in a scope FOLDERS does not give it, match nothing")
 for name, pats in [(k, (v or {}).get("include") or []) for k, v in src.items()] + [("barrier_files", BARRIER)]:
 
     for g in pats:
@@ -200,6 +213,7 @@ for name, pats in [(k, (v or {}).get("include") or []) for k, v in src.items()] 
         # SPD-2: a per-area migration glob names folders still to come (<stamp>_<area>__<name>); migration-slots.py
         # mergify --check (below) proves those lines instead.
         if re.fullmatch(r".*/prisma/migrations/\*_[a-z0-9-]+__\*/\*\*", g): continue
+        if still_to_come(name, g): continue
         if not any(p.match(f) for f in files):
             bad.append(f"{name}: {g} matches no tracked file")
 conds = {q["name"]: [c for c in q.get("queue_conditions") or [] if isinstance(c, str)] for q in cfg.get("queue_rules") or []}
