@@ -50,7 +50,8 @@ const REASON = "Sample: the photo page is cut off at the bottom; send a full sca
 // ---------------------------------------------------------------------------------------------- RJR (unit)
 {
   const seenBy: (number | undefined)[] = [];
-  const svc = Object.create(CaseChecklists.prototype) as CaseChecklists & Record<string, unknown>;
+  // The service with its two reads stubbed (private members: reached through a plain record, as the stand-ins replace them).
+  const svc = Object.create(CaseChecklists.prototype) as Record<string, unknown> & Pick<CaseChecklists, "accept">;
   svc.line = async () => ({ row: { version: 7 }, shown: { label: "Sample line", state: "received", documents: [{ current: true, scan: "CLEAN" }] }, person: { label: "Sample Partner" } });
   svc.setState = async (...a: unknown[]) => { seenBy.push(a[6] as number | undefined); return null; };
   await svc.accept({} as never, "00000000-0000-4000-8000-000000000000", {});
