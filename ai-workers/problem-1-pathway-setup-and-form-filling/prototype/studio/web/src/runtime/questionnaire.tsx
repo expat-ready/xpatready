@@ -685,6 +685,8 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
         : confirmWords.length > 1 ? <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-text-muted" data-answer-words>{confirmWords.map((w) => <li key={w}>{w}.</li>)}</ul> : null}
 
       <form className="mt-4 space-y-5" onSubmit={(e) => { e.preventDefault(); void saveAndContinue(); }} noValidate>
+        {/* PL-17: a part keeps its place while an earlier answer hides all its questions (the total never moves). */}
+        {!asked.length ? <Notice tone="info" title="Nothing to answer here for now">Your earlier answers mean these questions are not needed. Press Save and continue.</Notice> : null}
         {single.map((q) => field(q))}
         {grouped.length ? (
           <div className="space-y-3">
