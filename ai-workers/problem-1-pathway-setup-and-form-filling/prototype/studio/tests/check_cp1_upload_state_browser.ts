@@ -17,7 +17,7 @@
 //      screen and the upload finishes and is stored
 // Sample people and synthetic files only (the EICAR file is built at run time, never committed); US$0, no model call,
 // live AI off. Never :4400. Run from prototype/ (HEADED=1 opens a visible browser):
-//   zsh studio/tools/isolated.sh cp1up 4447 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh cp1up 4447 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_cp1_upload_state_browser.ts cp1up 4447
+//   zsh studio/tools/isolated.sh cp1up 4447 start PLATFORM_IDENTITY=local && tsx studio/tests/check_cp1_upload_state_browser.ts 4447 xr_studio_cp1up
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -32,9 +32,10 @@ import { EICAR } from "../ports/scan.ts";
 import { LINK_FILE_WORDS } from "../contracts/person-link.ts";
 import { client, recorder } from "./runtime/api.ts";
 
-const [NAME, PORT] = [process.argv[2] ?? "cp1up", Number(process.argv[3] ?? 4447)];
+// Arguments: <port> xr_studio_<name> (run-suites.sh renames both for its own copy).
+const PORT = Number(process.argv[2] ?? 4447), DBNAME = process.argv[3] ?? "xr_studio_cp1up", NAME = DBNAME.replace(/^xr_studio_/, "");
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
-const DBNAME = `xr_studio_${NAME}`, BASE = `http://127.0.0.1:${PORT}`, STUDIO = join(import.meta.dirname, "..");
+const BASE = `http://127.0.0.1:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const VAR = join(STUDIO, "var", `isolated-${NAME}`);
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "CP1-UPLOAD-STATE"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
