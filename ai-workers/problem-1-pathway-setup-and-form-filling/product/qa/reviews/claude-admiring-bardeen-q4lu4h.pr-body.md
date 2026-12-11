@@ -1,0 +1,38 @@
+Title: runtime: R1.3 IJ-1 — case work takes the person from the signed-in staff session
+
+**R1.3 IJ-1 (runtime; identity join, part 1; fixes the first half of QA-622: GJ9 and GJ13).** Changed shared contract: the case side's person (`core.ts` `actorOf`, `Actor`). Live AI is off. Cost: US$0. Identity path (P-823): needs the Lead's "Lead read the diff: <head>" line before the ready opener. Breaker on (permissions).
+
+## Explainer
+What changed: a case request that carries a valid firm staff session now runs **as that staff member**. The browser already sends the session on `/api/runtime/*` as `x-staff-session` (QA-896). The case door reads it once, with PF-4's own check (deactivated, revoked, no second step, closed or locked firm: all refused). It runs the request in the session's firm and puts the person in the request's scope. `actorOf(header)` then returns that staff member, whatever `x-actor` names, so the 339 `actorOf` calls in 88 files keep their shape. Duties come from the person's permission keys (`keys.ts` `dutiesOf`: `case` = `agent/case:edit`, `represent` = the three sign-off keys, `firm_admin` = `agent/staff:manage`). Which cases they see comes from `case-access.ts` `caseScope` (view.all, or view.own and their own), on `reach` and on the case list.
+Why: before this, the header, not the session, said who acted on a case (QA-622 GJ9, GJ13), so a signed-in person could act as anyone. This is the walls proof SEC-1 rests on.
+What could break: a staff browser that is signed in and picks another person in "Acting as" now acts as the signed-in person on case pages. This is intended (the row's "a token plus `x-actor: user-A` is still that staff member"); FD-6 removes the picker. QA-896's check had two lines that expected 403 for "B's session + A's simulated person" on the case list and the case opening. Those now run as B, in firm B, and are updated (below). Without a session (or with a session that is not valid) nothing changes: the simulated person's door stays as it is (Known gap Q2 until IJ-3).
+
+## What and why
+* `api/src/platform/identity/session/case-person.ts` (new): the staff session reader. `casePersonOf(identity, db, token)` → PF-4 `authenticate`, then the person's display name and `actor_id` in their own firm. Returns the `StaffActor` (`id` = their actor id where the Sample seed gave one, e.g. `user-R`, otherwise their staff id; `persona: "staff"`; `area: "runtime"`; duties from keys; `staff: { staffId, firmId, firmKey, roles, keys }`). Any 401 reads as no session.
+* `api/src/platform/firm-scope.ts` (the request context): the request scope carries `person`. Added `setRequestPerson(req, p)` and `currentPerson()`; `inRequest` copies it from the request; `withFirm` and `asBypass` keep it, so `actorOf` never falls back to the header inside them.
+* `api/src/core.ts`: `StaffActor`, `SimulatedActor`, `Actor = SimulatedActor | StaffActor`, `isStaffActor`. `actorOf` returns the scope's signed-in person first. `ConfigReadGuard` passes a **case** read on `/api/runtime/*` that carries `x-staff-session` to the door; when that session is not valid, the door asks the same known-person check of the header (401 for none or an unknown name). `need`'s words drop "(simulated)" for a staff member.
+* `api/src/features/case-firm-door.ts`: `sessionPerson(req, look)` runs first in `passDoor`. With a valid session, the firm is the session's; a case in the path of another firm is 404 in the route's words ("No such case.", the same as a made-up id); the request is tagged with the firm and the person. A new lookup, `personOfStaffSession`, is given by `dbLookups`.
+* `api/src/firms.ts`: a staff member's firm is their session's firm key (`firmOfActor`) and platform firm id (`firmIdOfActor`), never looked up by their id. (IJ-2 moves `firms.ts` to the platform tables.)
+* `api/src/case-access.ts`: `staffCaseWhere(db, actor)` and `staffMaySee(db, actor, caseId)`: the session's `caseScope`; nothing for a simulated person.
+* `api/src/runtime.ts`: `reach` refuses (404) a case outside a staff member's scope; `list` adds the scope filter.
+* `tests/check_ij1_session_actor.ts` (new): see Done when.
+
+## Done when; stop after 3 tries
+* `tests/check_ij1_session_actor.ts` exits 0, with a pass and a fail for each rule:
+  * an Owner token reads the case as that staff member (and a case it opens is written as `user-R`, never as the header's `user-O`);
+  * a token plus `x-actor: user-A` is still that staff member (200), while `x-actor: user-A` alone is 403 as before;
+  * an invited user with no `actor_id` gets the case pages their keys allow: a Case officer lists, reads and opens cases, written under their staff id; a Billing and finance person (no `agent/case:edit`) is refused (403) even with `x-actor: user-R`;
+  * another firm's session: 404, the same body as a made-up id; a session that is not valid reads as none.
+* Walks j_3 and j_5 exit 0 unchanged.
+* The breaker agent's report is in this PR.
+
+Status: **in progress** (see the hand-over comment).
+
+Mutation: (to be run) `actorOf`'s first line removed → the IJ-1 (a)/(b)/(c) lines fail.
+
+Duplicate check: read origin/main d4fd186ad8 at 06:00 IST; searched BACKLOG*.md (IJ-1 is shaped under TRK-8D-30, not merged), open PRs (no branch for IJ-1), main's code (`actorOf` still takes the person from `x-actor`), qa/BUGS.md (QA-622 is this row's bug); none.
+Docs read: none (no new library API: `AsyncLocalStorage` and Prisma `findFirst` as already used here).
+
+## Questions for the tech lead
+1. A role that holds `agent/case:view.all` but not `agent/case:edit` (Billing and finance, Read only) gets **no case pages**: today's reading duty is the `case` duty, and that is `agent/case:edit` (`keys.ts` DUTY_KEYS). Recommendation: keep it for IJ-1 (no new reading duty in this PR); if read-only case pages are wanted, a later row adds a `view` duty from `agent/case:view.*`.
+2. The session still travels as `x-staff-session`, not `Authorization` (on case routes `Authorization: Bearer` stays a link session's, QA-896's convention). Recommendation: keep it; IJ-3 refuses `x-actor` alone outside Local.
