@@ -114,3 +114,56 @@ Not applicable to this change. No screen changes. A real passkey start or finish
 Reviewer: Changes 272ab2e69aeca86ccb56e6e1c4a17bd82516e211
 
 Fresh reviewer: Changes 272ab2e69aeca86ccb56e6e1c4a17bd82516e211
+
+## Round 2
+
+**1 Important (open: waiting on the Lead), 0 Nit, 0 Pre-existing**
+
+**Reviewed:**
+* Diff only, `git diff 272ab2e69a..49385305a3`: 3 code and test files, plus this review file committed by the builder.
+* Then `49385305a3..4ac6ab66c3`, which adds the breaker's round-4 text in `break-stg2.md` only: no code and no tests.
+
+**Root `REVIEW.md` §6:** nothing outside this diff is raised. Scratch worktree at `49385305a3`; the branch was not modified.
+
+### Round-1 findings
+1. **Finding 1 (Important): the logging half is fixed, the other half is with the Lead.**
+   * **Logging, fixed.** When `finish` gets a refusal, `cognito-passkey.ts:212-217` now logs `passkeys: Cognito refused the passkey answer (<ErrorName>; answered with the email|the pool username)`.
+     * The error name passes through `nameOf`.
+     * The second part is a fixed word chosen by `a.username.includes("@")`. The pool usernames here are not addresses, so that test is sound.
+     * No value is logged. What the person sees does not change (`this.outcome(e)` as before).
+   * **The fake.** `fake-cognito-passkey.ts:79,133,189` adds `emailInAnswer(false)`, which refuses the email at finish as a strict pool would.
+     * The default stays permissive, and the fixture comment says it is not known which behaviour AWS has.
+     * The test proves the log line in both behaviours. It does not, and cannot, prove which one AWS has.
+   * **Evidence: the new case fails on the old code and passes now.**
+     * At `49385305a3`: `npx tsx tests/check_pf4bp_passkey_port.ts` gives 71/0.
+     * With `272ab2e69a`'s `cognito-passkey.ts` swapped in, the same command gives 70/1. The failing case is "fresh review fail→pass: a pool that refuses the email in the answer ...".
+     * Also at `49385305a3`: `check_qa1060_passkey_decoy_shape` 15/0, `check_pf4bp_passkey_manage` 42/0, `check_pf4br_refresh` 76/0.
+   * **Still open.** Under §5 this half is resolved only by the Lead's written choice (PR #6393, comment 7606687573), between:
+     * accepting the email as a staging-proof item (option ii), or
+     * looking up the pool username with AdminGetUser (option i).
+   * **The builder's point on option i is sound.** To keep BR-5's equal round trips, AdminGetUser would have to run on every start, decoys included. Otherwise a real start makes one more provider call than a decoy, and `settle` hides that only while the call stays under `MIN_START_MS`.
+2. **Nit 2 (the double SetUserMFAPreference): left as is, with a reason.** Accepted; this Nit does not block.
+3. **Nit 3 (the `invalidDetail` comment): fixed.** `cognito-passkey.ts:95-97` now matches the code. It says a name made only of letters can pass.
+
+### An observation, not a finding (outside this diff; CI's `types` job enforces it, §2)
+`tsc -p api/tsconfig.check.json --noEmit` at `49385305a3` reports one error that is not on main's list:
+
+```
+tests/check_pf4bp_passkey_manage.ts(253,135): error TS2339: Property 'SoftwareTokenMfaSettings' does not exist on type 'Body'.
+```
+
+* This line came in with `07f20b3906`, which was in my round-1 scope. My round-1 typecheck ran at `50d633b2ba`, before that line existed, so I missed it.
+* It is not on `product/tools/typecheck-known.txt`, so `ci`'s `types` job should fail on it until it is fixed.
+* The fix is the same type widening the port test already uses: `(sets[0].body as { SoftwareTokenMfaSettings?: { Enabled?: boolean } })`.
+* No other changed file has a type error.
+
+### Verdict
+After round 2 the only open item is finding 1's Lead decision, so by §6 the verdict is **Block** and the tech lead decides. What turns this into Approve:
+* **The Lead's written choice of option ii**, accepting the email in the WEB_AUTHN answer as an item on the staging proof list. The refusal log line is now in place to show the result. That resolves finding 1 under §5, and with it I have no open Important on this head.
+* **Or option i (AdminGetUser on every start, decoys included).** That is new code. It needs its own diff-only review, which is a third round and so needs a `Lead allows round 3:` line.
+
+Either way, `ci` (including `types`, see the observation above) must be green for the merge itself.
+
+Reviewer: Block 4ac6ab66c3f454eff95101e279834a71491e4fd1
+
+Fresh reviewer: Block 4ac6ab66c3f454eff95101e279834a71491e4fd1

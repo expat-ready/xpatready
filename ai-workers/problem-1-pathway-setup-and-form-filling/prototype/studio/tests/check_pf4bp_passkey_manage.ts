@@ -250,7 +250,7 @@ try {
     const sets = fake.seen.slice(m0).filter((x) => x.op === "SetUserMFAPreference"), set = sets[1];
     // (e) TOTP is set as an MFA method first (in its own call), then passkey MFA, both with the person's own token
     ok("R1.5 PF-4bp part 4 BR-4 pass (Cognito): after an add the door lists the person's passkeys and turns passkey MFA on with their own token",
-      (r as { added?: boolean }).added === true && u.mfa && sets.length === 2 && sets[0].body.AccessToken === u.token && sets[0].body.SoftwareTokenMfaSettings?.Enabled === true && set?.body.AccessToken === u.token && set?.body.WebAuthnMfaSettings?.Enabled === true && ops(m0).includes("ListWebAuthnCredentials"), ops(m0));
+      (r as { added?: boolean }).added === true && u.mfa && sets.length === 2 && sets[0].body.AccessToken === u.token && (sets[0].body as { SoftwareTokenMfaSettings?: { Enabled?: boolean } }).SoftwareTokenMfaSettings?.Enabled === true && set?.body.AccessToken === u.token && set?.body.WebAuthnMfaSettings?.Enabled === true && ops(m0).includes("ListWebAuthnCredentials"), ops(m0));
     const l = await d.list(actorOf(C.id), u.token);
     ok("R1.5 PF-4bp part 4 pass (Cognito): the list gives the pool's name and the time for each passkey (ISO)", l.passkeys.length === 1 && l.passkeys[0].name === "Passkey 1" && !Number.isNaN(Date.parse(l.passkeys[0].addedAt)), l);
     // actorOf gives a sign-in made now; this one is 6 minutes old
