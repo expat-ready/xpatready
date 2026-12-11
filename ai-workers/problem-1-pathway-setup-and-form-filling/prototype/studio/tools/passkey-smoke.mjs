@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // R1.5-PROOF (Lead 98, 12:2x IST; the founder's standing rule: no founder clicks for proofs): the passkey proof, run by an
-// agent. deploy-smoke.sh check 8 runs it on staging after check 6. It needs Node and nothing else: no npm install, no
+// agent. deploy-smoke.sh check 9 runs it on staging after check 6. It needs Node and nothing else: no npm install, no
 // browser, node:crypto and node:http(s) only, because the deploy runner has Node but not the repo's packages.
 // It stands in for the browser and the device (a software authenticator, ES256 on P-256, attestation "none"), as Chrome's
 // virtual authenticator does in the page's own tests. Written from the W3C's Web Authentication Level 3 §6.1 (authenticator
@@ -19,7 +19,7 @@
 // Input: the URL as the one argument; the secret xr/staging/SMOKE_STAFF_TOTP's JSON {email, password, totpKey} on stdin
 // (never on a command line). Settings: SMOKE_TOTP_USED_STEP, the 30-second step check 6 used (Cognito takes a code once:
 // this waits for a later step). The certificate is always checked: no-domain staging (SMOKE_INSECURE=1, a self-signed
-// certificate) has passkeys off and deploy-smoke.sh skips check 8 there before this runs (CodeQL on #6442); here
+// certificate) has passkeys off and deploy-smoke.sh skips check 9 there before this runs (CodeQL on #6442); here
 // SMOKE_INSECURE=1 is refused rather than ignored.
 // Output: one line per step, "ok <words>" or "no <words>"; deploy-smoke.sh prints them as PASS and WARN/FAIL. A sign-in right after a sign-out waits
 // past the next whole second (the server refuses a session whose whole-second sign-in time is not after the sign-out). Exit 0 when every step is ok, 1 otherwise, 2 for a usage error. Nothing printed holds the email, the
