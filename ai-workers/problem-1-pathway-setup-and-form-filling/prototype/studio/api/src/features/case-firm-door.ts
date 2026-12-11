@@ -23,8 +23,8 @@
 //     A request with no session at all is the Studio's simulated-person door as before (Known gap Q2, QA-622).
 //   * IJ-1 (P-841, the identity join, part 1): a valid staff session on /api/runtime/* IS the person. The door reads it
 //     once (session/case-person.ts: PF-4's own check, then the person's name and actor id), runs the request as the
-//     session's firm, and puts the staff member in the request's scope (setRequestPerson), so core.ts actorOf gives that
-//     staff member to every case route whatever x-actor names (the routes keep their shape). A case in the path of
+//     session's firm, and puts the staff member in the request's scope (setRequestPerson) with a one-request marker in place of x-actor, so core.ts
+//     actorOf gives that staff member to every case route whatever x-actor named (the routes keep their shape). A case in the path of
 //     another firm answers 404 in the route's words. A session that is not valid still reads as none: the simulated
 //     person's door as before, with ConfigReadGuard's known-person check of the header asked here for a read (it leaves
 //     a case read that carries the session header to this door).
@@ -33,8 +33,8 @@
 // its lookups (SECURITY DEFINER, firm-free) in its own fresh scope. Test: tests/check_csw3_firm_scope.ts.
 import { HttpException, HttpStatus, Inject, Injectable, Optional, type CanActivate, type ExecutionContext } from "@nestjs/common";
 import { APP_GUARD, Reflector } from "@nestjs/core";
-import { createHash } from "node:crypto";
-import { ACTORS, actorOf, Db, RUNTIME_ACTORS, type Actor, type StaffActor } from "../core.ts";
+import { createHash, randomUUID } from "node:crypto";
+import { ACTORS, actorOf, Db, RUNTIME_ACTORS, type Actor, type SignedIn, type StaffActor } from "../core.ts";
 import type { Feature } from "../features.ts";
 import { firmIdOfActor } from "../firms.ts";
 import { currentFirm, inRequest, notInFirm, setRequestFirm, setRequestPerson } from "../platform/firm-scope.ts";
@@ -146,7 +146,11 @@ export async function sessionPerson(req: DoorReq, look: DoorLookups): Promise<bo
     const already = currentFirm();   // the tag an earlier step set (PF-25's host routing)
     if (already && already.toLowerCase() !== firm.toLowerCase()) notInFirm();
     setRequestFirm(req, firm);
-    setRequestPerson(req, person);
+    // The request's own person: x-actor now carries a marker only this request's scope knows (core.ts actorOf), so
+    // every route reads the staff member through its header, and a person named by id elsewhere is still looked up.
+    const marker = `signed-in:${randomUUID()}`;
+    req.headers["x-actor"] = marker;
+    setRequestPerson(req, { actor: person, marker } satisfies SignedIn);
   });
   return true;
 }

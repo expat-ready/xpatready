@@ -71,12 +71,17 @@ export type SimulatedActor = (typeof ACTORS)[number] | (typeof RUNTIME_ACTORS)[n
 export type Actor = SimulatedActor | StaffActor;
 /** IJ-1: is this the signed-in staff member (not a simulated person)? */
 export const isStaffActor = (a: Actor): a is StaffActor => (a as { persona: string }).persona === "staff" && "staff" in a;
+/** IJ-1: what the case door puts in the request's scope: the staff member, and the one-request marker it put in place of
+ *  the request's own `x-actor` value. */
+export type SignedIn = { actor: StaffActor; marker: string };
 /** Deny by default (STANDARDS §6, S-1): a missing or unknown actor is refused, never treated as the author.
- *  IJ-1: on a case request with a signed-in staff session (the case door put the person in the request's scope) the
- *  person is that staff member, whatever the header names: `x-actor` then changes nothing. */
+ *  IJ-1: on a case request with a signed-in staff session the case door replaced the request's `x-actor` with a marker
+ *  only it knows, so the request's own person (every `actorOf(<the header>)`) is that staff member, whatever the header
+ *  named. A lookup of another person by id (a client login, a stored actor's name) never matches the marker and reads
+ *  as before. */
 export function actorOf(header: string | undefined): Actor {
-  const signedIn = currentPerson();
-  if (signedIn && isStaffActor(signedIn as Actor)) return signedIn as StaffActor;
+  const signedIn = currentPerson() as SignedIn | undefined;
+  if (signedIn && header === signedIn.marker && isStaffActor(signedIn.actor)) return signedIn.actor;
   const a = [...ACTORS, ...RUNTIME_ACTORS].find((x) => x.id === header || x.persona === header);
   if (!a) throw new HttpException({ type: "https://expatready.local/problems/unknown-actor", title: "Who is this?", status: 401, detail: "Choose a simulated person first: the request named no known person." }, HttpStatus.UNAUTHORIZED);
   return a;
