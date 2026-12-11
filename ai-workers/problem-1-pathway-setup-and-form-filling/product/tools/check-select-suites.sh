@@ -50,6 +50,7 @@ o=$(sel "$S/web/src/pages/history.tsx"); ok "a page (/releases, /activity) runs 
 # Lead 98, 11 Dec (#6354): static guards that read every file in web/src (no server, about a second each) run for every
 # page change by design, and each new one (PL-20's new-tab guard) raised this count; the cap is on the page's own suites.
 o=$(sel "$S/web/src/pages/history.tsx"); n=$(grep -v 'reads every file in web/src' <<< "$o" | grep -c .); ok "that page chooses fewer than 30 suites besides the web/src guards ($n)" "$([ "$n" -lt 30 ] && echo 1)" "$n"
+ok "that page still runs the web/src guards it leaves out of the count (check_qa182_no_box_words.ts)" "$(has "$o" check_qa182_no_box_words.ts && echo 1)" "$(grep 'reads every file in web/src' <<< "$o" | cut -f1 | tr '\n' ' ')"
 # --direct (PR_SUITES=direct): never everything, and still the suites that import or name the file.
 o=$(dsel "$S/engine/near.ts" "$Q/prototype/p2/prompts/who-can-be.v1.md" "$T/run-suites.sh"); ok "--direct never runs everything" "$(! all "$o" && echo 1)" "$(head -1 <<< "$o")"
 o=$(dsel "$T/run-suites.sh"); ok "--direct: run-suites.sh still runs the suites that name it" "$(! only_smoke "$o" && echo 1)" "$(head -2 <<< "$o" | tr '\n' ' ')"
