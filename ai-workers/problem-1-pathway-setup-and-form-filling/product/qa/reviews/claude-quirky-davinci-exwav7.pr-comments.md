@@ -38,3 +38,9 @@ Reviewer: Approve 655c5ede6f317763c229b8e45048f39f50dc6373
 * 0 Important, 2 optional Nits (FOR NO KEY UPDATE in place of FOR UPDATE; guard the invoice slice indexes), left as they are so the approved code stays the approved code. The lock was checked under the firm walls as the app's role: firm B's row is not seen or locked from firm A. check_sa4_taxnum 28/28 on the reviewer's own copy. Report: product/screens/PF-5s/review-sa4-taxnum.md, "Round 2".
 * This commit adds only this note and the review file (records, no code).
 * Waiting on: the tech lead's money and migration read, then ready and label.
+
+## After the tech lead's read (11 Dec 18:1x IST)
+* Lead read: OK 8b5b2b7fa80241d98fa8a174b4da826b1964504f (Lead 1, on the PR). Reviewer round 3: Approve on the same delta (records at 8b5b2b7fa8).
+* CI on 8b5b2b7fa8: every check green except CodeQL's Analyze, still running.
+* Ready for review and the merge label are both refused to this lane by auto mode's rules (P-892: not tried, nothing goes around it). For the tech lead: please mark #6423 ready and add the merge label.
+* The Lead's Nit (the "R1.21 follow-up (review m8)" comment in stand-in.ts sits above OUR_LEGAL_NAME) is left for a later touch, as the read says, so the read head stays the head.
