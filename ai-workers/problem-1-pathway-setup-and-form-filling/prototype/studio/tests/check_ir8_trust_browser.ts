@@ -8,6 +8,8 @@
 //      line n, no content), stopped at the deadline, too soon (the server's words, the button disabled);
 //   B  public /trust with no session: four cards, the banner, "As of", no request to /api (BR-8); fail: the same recorder
 //      catches a planted fetch; Pricing links to it;
+//   PL-5 (R1.80): the security card (the SOC 2 line, security.txt, the overview link), the subprocessors card from the one list,
+//   the printable overview page /trust/security (no /api request, the print button hidden in print), axe at 375, 1024, 1440;
 //   axe-core (WCAG 2.2 A/AA) on both pages at 400, 1024 and 1440 px, no sideways scroll; fail: axe finds a planted
 //   unlabelled button. Sample firms only. US$0, no model call; live AI off. Screenshots (deviceScaleFactor 1, JPEG) in
 //   product/screens/IR-8/screenshots/. Run from prototype/:
@@ -19,6 +21,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/account-sections.ts";
 import { AS_OF, CLAIMS, COUNSEL } from "../web/src/modules/platform/trust/claims.ts";
+import { SECURITY, SUBPROCESSORS } from "../api/src/platform/trust/subprocessors.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
@@ -173,6 +176,41 @@ try {
     const v = await axe(q), side = await noSideways(q);
     ok(`axe (WCAG 2.2 A/AA) on the public page at ${w} px: no violation, no sideways scroll`, v.length === 0 && side, { v, side });
     if (w === 400) await shot(q, "B-public-400");
+  }
+  // ------------------------------------------------------------------------------------ PL-5: the Trust page's extras
+  await q.setViewportSize({ width: 1440, height: 900 }); calls.length = 0; await q.reload(); await q.locator("[data-trust-security]").waitFor();
+  const soc2 = (await q.locator("[data-trust-soc2]").textContent()) ?? "";
+  ok("PL-5: the security card shows the SOC 2 line with its date and no claim, the security.txt link and the overview link, with the counsel line",
+    soc2.includes(SECURITY.soc2.line) && soc2.includes(`As of ${SECURITY.soc2.asOf}`) && soc2.includes("no certification claim")
+      && (await q.locator("[data-trust-security-txt]").getAttribute("href")) === "/.well-known/security.txt" && (await q.locator("[data-trust-overview-link]").getAttribute("href")) === SECURITY.policyPath
+      && ((await q.locator("[data-trust-security] [data-trust-counsel]").textContent()) ?? "").includes(COUNSEL), soc2);
+  const subs = await q.locator("[data-subprocessor]").evaluateAll((els) => els.map((e) => e.getAttribute("data-subprocessor")));
+  ok("PL-5: the subprocessors card lists every entry of the one list, in order, each with its location, and the counsel line",
+    JSON.stringify(subs) === JSON.stringify(SUBPROCESSORS.map((x) => x.id)) && (await q.locator("[data-subprocessor-location]").allTextContents()).every((t, i) => t.includes(SUBPROCESSORS[i].location))
+      && ((await q.locator("[data-trust-subprocessors] [data-trust-counsel]").textContent()) ?? "").includes(COUNSEL), subs);
+  ok("PL-5 fail: a list with one entry fewer would not match the page", JSON.stringify(subs) !== JSON.stringify(SUBPROCESSORS.slice(1).map((x) => x.id)));
+  await shot(q, "PL5-public-1440");
+  await q.locator("[data-trust-overview-link]").click(); await q.waitForURL(/\/trust\/security$/); await q.locator("[data-security-overview]").waitFor();
+  await q.waitForTimeout(500);
+  ok("PL-5: the overview page shows the banner, the SOC 2 line, the four public cards, the subprocessors and Print or save as PDF; no request to /api",
+    (await q.locator("[data-trust-banner]").count()) === 1 && (await q.locator("[data-trust-soc2]").count()) === 1 && (await q.locator("[data-trust-card]").count()) === 4
+      && (await q.locator("[data-subprocessor]").count()) === SUBPROCESSORS.length && (await q.locator("[data-security-print]").textContent()) === "Print or save as PDF"
+      && (await q.locator("[data-trust-overview-link]").count()) === 0 && calls.length === 0, calls);
+  await q.emulateMedia({ media: "print" });
+  ok("PL-5: in print the Print button is hidden", !(await q.locator("[data-security-print]").isVisible()));
+  await q.emulateMedia({ media: "screen" });
+  for (const w of [375, 1024, 1440]) {
+    await q.setViewportSize({ width: w, height: 900 }); await q.waitForTimeout(200);
+    const v = await axe(q), side = await noSideways(q);
+    ok(`axe (WCAG 2.2 A/AA) on the security overview at ${w} px: no violation, no sideways scroll`, v.length === 0 && side, { v, side });
+    await shot(q, `PL5-overview-${w}`);
+  }
+  await q.goto(`${BASE}/trust`); await q.locator("[data-trust-subprocessors]").waitFor();
+  for (const w of [375]) {
+    await q.setViewportSize({ width: w, height: 900 }); await q.waitForTimeout(200);
+    const v = await axe(q), side = await noSideways(q);
+    ok(`axe (WCAG 2.2 A/AA) on the public page with the PL-5 cards at ${w} px: no violation, no sideways scroll`, v.length === 0 && side, { v, side });
+    await shot(q, "PL5-public-375");
   }
   await q.evaluate(() => { const b = document.createElement("button"); b.id = "planted"; document.querySelector("[data-public-trust]")!.appendChild(b); });
   ok("axe fail: a planted unlabelled button is found", (await axe(q)).some((v) => v.startsWith("button-name")));
