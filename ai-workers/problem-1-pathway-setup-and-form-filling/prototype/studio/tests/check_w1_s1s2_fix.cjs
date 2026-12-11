@@ -104,7 +104,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.waitForURL(/\/c\/[0-9a-f-]+\/(sources|forms)/); // S3 item 5: Start setup opens the Forms tab
   await p.waitForTimeout(400);
   await p.goBack(); await p.waitForTimeout(600);
-  step("QA-50 pass: after a double click on Start setup, one Back returns to Immigration programs", new URL(p.url()).pathname === "/" && await p.getByRole("heading", { level: 1, name: "Immigration programs" }).count() === 1, p.url());
+  step("QA-50 pass: after a double click on Start setup, one Back returns to Immigration programs", new URL(p.url()).pathname === "/content" && await p.getByRole("heading", { level: 1, name: "Immigration programs" }).count() === 1, p.url());
   step("QA-50 fail-guard (S3): the double click started one setup, not two", (await catOf()).counts.not_started === cat.counts.not_started - 1 && sql(`select count(*) from combination c join program_def p on p.id=c.program_def_id where p.program_node_key='${ns.nodeKey}'`) === "1");
 
   // ======================================================== QA-45: the first sub-category (since P-128: the one Add, prefilled from the filters)
