@@ -120,3 +120,82 @@ N/A as a whole: these are public, non-case pages. In spirit: BIC-18 is met (stat
 **Verdict: Block** (REVIEW.md §4 word: Changes). Fix list: I1, I2, I3, I4. Each needs a failing test first. Round 2 is diff only, from `ee8e9acc39`.
 
 Reviewer: Changes ee8e9acc399d5d0599c7c03203833fb7a9fb56cc
+
+---
+
+# Round 2 (diff only)
+
+Head `65193f79458145c2057546325ec80969630f35c2`. Read only `git diff ee8e9acc39..65193f7945` (REVIEW.md §6, P-277): commits 750b996d43, 2f34d9ff71, d33b4f564b, 98d92780c0, bd64a1eb8a, 65193f7945. Nothing outside that diff is raised.
+
+**Summary: 0 Important, 2 Nit, 0 Pre-existing.** Every round-1 Important is fixed.
+
+## What I ran
+* My copy `rev2_pl5` on :4595 (never :4400 or :4598). AI_LIVE off, PLATFORM_IDENTITY=local. US$0. Stopped afterwards; database and files removed.
+* `check_pl5_trust_extras.ts` with no port: 21/0. With port 4595: 27/0.
+* `check_ir8_trust_browser.ts 4595 xr_studio_rev2_pl5`: 40/40. No page error.
+* QA-53's `routes()` logic (`check_forms_qa53.ts:36-53`), copied into a scratch script and run on `security-txt.ts`:
+  * as committed: `/.well-known/security.txt open`;
+  * with the `@OpenRead` removed: `… null`, so the check would see an unreviewed route and fail;
+  * with `get()` moved to its own line: the route is not listed at all (line 43 treats it as a controller mark). This confirms the builder's reason for the one-line form.
+* `curl /.well-known/security.txt`: 200 `text/plain; charset=utf-8`, with the `# Sample contact …` line above `Contact:`.
+* My own Playwright walk at 1024, 375 and 1440 px:
+  * /pricing → /trust in 385 ms;
+  * keyboard Enter on "Read the security overview" lands at scrollY 0;
+  * both dates are named;
+  * printed to A4 after scrolling 700 px: two clean pages, the header only at the top of page 1, the security.txt address printed in full;
+  * the "Data location" label is visible at 375 and 1440 px;
+  * no sideways scroll, no console or page error.
+* Not run: `check_forms_qa53` itself, which needs the Mac's psql path (`check_forms_qa53.ts:32`). The builder reports 53/53 on bd64a1eb8a. My scratch run of its scan logic is the evidence here.
+
+## Round-1 findings
+* **I1, fixed.**
+  * The mark is now first, and the route is on one line (`api/src/platform/trust/security-txt.ts:15`).
+  * The route is in `REVIEWED` with its reason (`tests/check_forms_qa53.ts:59`).
+  * The scan reads it as `open`, and dropping the mark makes it `null` (see above).
+* **I2, fixed.**
+  * The scan now reads quoted `PLATFORM_`/`STUDIO_`/`APP_` names in `api/src` (`tests/check_pl5_trust_extras.ts:230`). It also reads `PLATFORM_`/`STUDIO_` words in `deploy/cdk/lib` (`:232,238`).
+  * The archive and KMS keys are on the AWS entry (`api/src/platform/trust/subprocessors.ts:19-21`).
+  * Two new mutation lines go through `keysIn()`, so they test the scan itself, not only the comparison:
+    * a named list read with `env[n]` (`check_pl5_trust_extras.ts:246-248`);
+    * a key only the deploy sets (`:249-250`).
+  * A positive line proves the real keys are now seen (`:251`).
+  * I checked the deploy's other container keys by hand (`AWS_REGION`, `DATABASE_URL`, `APP_DATABASE_URL`, `DATABASE_OWNER_URL`). The API reads each of them too, so none is missed today (see N4).
+* **I3, fixed.** Google's purpose and its "when" line now name Gmail (`subprocessors.ts:33-34`). Question 3 in the PR body is corrected.
+* **I4, fixed.**
+  * When `SUPPORT_INBOX` is unset, the file says "Sample contact … not monitored" (`subprocessors.ts:80`).
+  * Two lines test it:
+    * a pure pass/fail line (`check_pl5_trust_extras.ts:259-261`);
+    * a served-file line (`:269`).
+* **N1:** left as PR question 4. Accepted, since it is a Nit.
+* **N2:** the comment is fixed (`subprocessors.ts:120-123`). N4 covers its remaining overstatement.
+* **P1, P2:** Pre-existing. P1 is PR question 5; P2 is app-wide. They are not raised again.
+* **Breaker fixes in the diff, checked:**
+  * M3 (print): passes in the browser check, and my own scrolled PDF is clean.
+  * m1 (open at top), m2 (address printed), m3 (both dates), m5 (visible label): each seen in my walk.
+
+## New findings (in the diff)
+### Nit
+* **N3. Two reads of one setting. Bug class: inconsistent setting read.** `api/src/platform/trust/security-txt.ts:15`.
+  * The Sample flag tests `!process.env.SUPPORT_INBOX?.trim()`, while the contact comes from `SUPPORT_INBOX()` (`support/support.ts:37`, `??`).
+  * So a blank or whitespace `SUPPORT_INBOX` publishes `Contact: mailto:` with no address, under the Sample line.
+  * Fix: compute both from one trimmed read, and fall back to the Sample address when it is empty.
+* **N4. The comment says more than the deploy scan reads. Bug class: comment overstates check.**
+  * `subprocessors.ts:120-123` says the scan reads "every such name the deploy sets", where "such" includes `APP_`.
+  * But `DEPLOY_WORD` (`tests/check_pl5_trust_extras.ts:232`) reads only `PLATFORM_`/`STUDIO_`. A key without those prefixes that only the deploy sets would not be seen.
+  * Fix: make the comment match what the scan reads, or add `APP_` to `DEPLOY_WORD`.
+
+## Questions (left out, for the tech lead; not findings)
+* QA-53's controller-mark test (`check_forms_qa53.ts:43`, `/^@OpenRead\(.*\)$/`) quietly drops a route when that route's decorators sit on a line that starts with `@OpenRead(` and ends in `)`. Nothing fails; the route is simply missing from the scan.
+  * This PR avoided the problem with the one-line form, which treats the symptom, not the scan.
+  * The code is outside this diff, so this is not a finding. It is a candidate X-row: make the scan list such a route, or fail on it.
+
+## Done when (changed lines only)
+* The vendor-key check fails for an unlisted key read the house's way: **now met**. The mutations at `:246-250` go through the scan.
+* The Sample contact is labelled (AGENTS.md rule 4): **met**.
+
+## Journey test
+`journey-test-reviewer-2026-12-11.md`, Round 2 section: **9.5/10, pass**.
+
+**Verdict: Approve.** No open Important. N3 and N4 are Nits and do not block.
+
+Reviewer: Approve 65193f79458145c2057546325ec80969630f35c2

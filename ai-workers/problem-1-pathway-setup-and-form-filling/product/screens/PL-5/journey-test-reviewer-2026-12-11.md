@@ -59,3 +59,31 @@ To raise the score:
 * A real screen reader.
 * An intended user walking it unaided (D17 and D20 stay with the founder).
 * Printing on ee8e9acc39 itself (my copy ran d33b4f).
+
+## Round 2 (head 65193f7945, diff since ee8e9acc39)
+* **Copy:** `rev2_pl5` on :4595, with AI_LIVE off and PLATFORM_IDENTITY=local. US$0. Stopped afterwards.
+* **Walk:** Playwright headless at 1024, 375 and 1440 px. No console or page error.
+* **Journeys 1 and 2 again:**
+  * /pricing → /trust takes 385 ms.
+  * On /trust, keyboard Enter on "Read the security overview" opens /trust/security at its top (scrollY 0). Focus is still on `<body>` (P2).
+  * The subtitle names both dates.
+  * Printed to A4 after scrolling: two clean pages. The header appears once, at the top, and the security.txt address is printed in full.
+  * /.well-known/security.txt carries the "Sample contact … not monitored" line.
+  * The Google entry names Gmail.
+  * "Data location" is visible at 375 and 1440 px.
+* **Checks:** check_pl5_trust_extras 27/27; check_ir8_trust_browser 40/40.
+
+| Criterion | Score | Change |
+|---|---|---|
+| Task completed | 1 | same |
+| Next step obvious | 1 | same |
+| Plain words | 1 | the dates and the location label are clearer |
+| Feedback and state | 1 | same |
+| Correct data | 1 | I3 fixed (Gmail) |
+| Error recovery | 1 | same |
+| Accessibility and sizes | ½ | P2: focus on `<body>`, app-wide |
+| Speed | 1 | 385 ms |
+| Visual quality | 1 | the printout is clean (breaker M3 fixed) |
+| Trust and sources | 1 | I4 fixed (Sample contact marked) |
+
+**9.5/10. Pass.** To raise it: move focus to the h1 on route change, in a later app-wide row (P2).
