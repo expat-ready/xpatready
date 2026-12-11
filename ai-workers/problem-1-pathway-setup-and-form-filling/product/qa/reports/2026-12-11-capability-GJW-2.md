@@ -28,7 +28,7 @@ From main aaf689bc8 and focus-list GJ10-15:
 * GJ14 renewal or extension: missing RQ-03, RQ-07, SA1B-KEYDATES.
 
 ## Tooling (fresh Opus reviewer, P-303)
-`run-gj.mjs`: a pack kind, `stepCommand()`, `copyDb()`, stricter ids, a path fallback; `pack-run.ts`; `check_gj_packs.ts` **34 PASS 0 FAIL**, including G8b, G20–G23c and G22b–d. The reviewer's mutations: a pack given the walk's arguments, or the base environment, now each fail one test. Round 1 asked for changes (7 findings), round 2 approved; a diff-only re-review covers the later commits (in the PR).
+`run-gj.mjs`: a pack kind, `stepCommand()`, `copyDb()`, stricter ids, a path fallback; `pack-run.ts`; `check_gj_packs.ts` **35 PASS 0 FAIL**, including G8b, G20–G23d and G22b–d. The reviewer's mutations: a pack given the walk's arguments, or the base environment, now each fail one test. Round 1 asked for changes (7 findings, all fixed). Rounds 2 and 3 approved, with a Minor folded in. Round 4, diff-only (G23d: `pack-run.ts` leaves with the pack's exit code, and fails without its exit line), **approved head 8692d75f9b**, no findings. `check_gj_packs.ts` 35 PASS 0 FAIL.
 
 ## Bugs
 0 Blocker · 0 Critical · 0 Major · 1 Minor (new **QA-1076**). Known and unchanged: QA-1074 (j_42's sticky bar, GJ4).
@@ -39,6 +39,8 @@ Headed walk (cloud, no display); video (no ffmpeg here); Adobe Validate (Mac, de
 ## Questions for the Lead
 1. QA-1076 holds GJ11's pack. Should it stay Minor (local `x-actor` only), or be Major because it blocks GJ11's recording? *Recommendation:* Minor in the product, plus a small row for the runtime lane: refuse an officer-only route before resolving the client's firm. That turns GJ11 green with no change to the packs.
 2. Should GJ11's recording count as "every step green alone" until then? *Recommendation:* no. Record GJ11 only when the one-copy run is green (P-1001's bar).
+
+**The tech lead's answers (Lead 2 on #6465, 11 Dec 19:3x IST):** (1) QA-1076 stays Minor. The Lead adds the runtime row "refuse an officer-only route before resolving the client's firm (403, not 409 client-in-two-firms)", and GJ11 goes green through that fix, with no change to the packs. (2) GJ11 stays `passing: false` until one copy runs it green (P-1001).
 
 ## Suggestions
 * *Needed for the proof · Scaffolding:* the C8.3 pack could open its case for its own client actor (user-Q), so packs that share a copy never share a client across firms.
