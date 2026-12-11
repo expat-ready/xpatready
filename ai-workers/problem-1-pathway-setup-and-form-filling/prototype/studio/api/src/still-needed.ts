@@ -5,6 +5,8 @@
 //                                          reads only their own items.
 //   GET /api/portal/cases/:id/still-needed the signed-in client, on one of their own cases (any other id is the portal's
 //                                          one 404): the family's list.
+//   GET /api/runtime/cases/:id/still-needed the family link (the case's client, the simulated client login) and the case's
+//                                          staff: the family's list.
 // The family's list: every person's missing answers (the client's questionnaire: a private adult's parts are already left
 // out, C6.16 BR-7) and open document lines, except a private adult, who is a count only; a minor's items are the
 // family's. An own link: that adult's own parts (their relatives' too, B128) and lines, never the application's shared
@@ -16,7 +18,7 @@ import { caseView } from "../../engine/runtime/case.ts";
 import { ownerOf } from "../../engine/runtime/privacy.ts";
 import type { StillNeeded } from "../../contracts/still-needed.ts";
 import { CaseChecklists } from "./case-checklist.ts";
-import { Db, OpenRead, RUNTIME_ACTORS } from "./core.ts";
+import { actorOf, CaseRead, Db, OpenRead, RUNTIME_ACTORS } from "./core.ts";
 import { LinkOnlyGuard, PersonLinks } from "./person-link.ts";
 import { READ_FIRST } from "./documents/client-link-door.ts";
 import { Runtime, type Reached } from "./runtime.ts";
@@ -82,5 +84,15 @@ export class PortalStillNeededController {
   async family(@Req() req: { portalClient?: ClientContext }, @Param("id") id: string) {
     const own = await this.id.case(clientOf(req), id);
     return this.read.forReader(await this.r.reachByLink(own.caseId), null);
+  }
+}
+
+@CaseRead()
+@Controller("api/runtime/cases")
+export class CaseStillNeededController {
+  constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(StillNeededRead) private readonly read: StillNeededRead) {}
+  // The family link: the case's own client (or its staff) reach it as they reach the questionnaire; anyone else is refused there.
+  @Get(":id/still-needed") async family(@Headers("x-actor") a: string | undefined, @Param("id") id: string) {
+    return this.read.forReader(await this.r.reach(actorOf(a), id, "read"), null);
   }
 }
