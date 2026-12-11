@@ -12,6 +12,5 @@ const originOrNull = (): string | null => { try { return publicOrigin(); } catch
 
 @Controller(".well-known")
 export class SecurityTxtController {
-  @OpenRead("RFC 9116: the security contact is open to anyone, with no person or session") @Get("security.txt") @Header("Content-Type", "text/plain; charset=utf-8") @Header("Cache-Control", "public, max-age=3600")
-  get(): string { return securityTxt(new Date(), SUPPORT_INBOX(), originOrNull(), !process.env.SUPPORT_INBOX?.trim()); }
+  @OpenRead("RFC 9116: the security contact is open to anyone, with no person or session") @Get("security.txt") @Header("Content-Type", "text/plain; charset=utf-8") @Header("Cache-Control", "public, max-age=3600") get(): string { return securityTxt(new Date(), SUPPORT_INBOX(), originOrNull(), !process.env.SUPPORT_INBOX?.trim()); }
 }
