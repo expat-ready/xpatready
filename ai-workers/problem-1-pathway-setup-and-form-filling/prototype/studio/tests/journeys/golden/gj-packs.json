@@ -41,8 +41,8 @@
       "steps": [
         { "pack": "C7.1-application-type", "what": "each applicant's IRCC forms fill from their own answers, read back from the generated files" },
         { "pack": "C7.2", "what": "a validated copy is read back and its barcodes compared with the facts; one that cannot be read never passes (Adobe Validate itself is the desk's Mac step); on the checkpoint step 1 loaded" },
+        { "pack": "C7.6", "what": "only the barcode form's own Validate stops Ready to file; warnings are passed with a reason; before C8.3, whose case puts the simulated client in a second firm (QA-1076)" },
         { "pack": "C8.3", "what": "the representative reviews and approves each form; a later fact change withdraws only that form's approval" },
-        { "pack": "C7.6", "what": "only the barcode form's own Validate stops Ready to file; warnings are passed with a reason" },
         { "pack": "C7.10-screen", "what": "by screens: the readiness figure reaches Ready at 100, the case officer presses Ready to file, and Record the submission opens" }
       ]
     },

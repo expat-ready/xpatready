@@ -51,7 +51,7 @@ ok("G4 GJ6's pack is the scorecard's six steps in order", real.packs.GJ6?.steps.
   ok(`G12d each "own" walk says why it needs a fresh copy (${own.map((s) => s.walk).join(", ")})`, own.length > 0 && own.every((s) => s.walk && ((s as Step).own ?? "").length >= 10), own); }
 // G20-G23 GJW-2: the GJ15 and GJ11 packs, and the pack kind (an acceptance pack on the shared copy).
 ok("G20 GJ15's pack is j_22 (the hold, cancel and the data download, the zip opened) then j_97 (the audit chain verifies)", real.packs.GJ15?.steps.map((s) => s.walk ?? s.check ?? s.pack).join(" ") === "j_22 j_97", real.packs.GJ15?.steps);
-ok("G21 GJ11's pack is acceptance packs only, the form filled, validated copy read, reviewed, Ready to file by screens", real.packs.GJ11?.steps.map((s) => s.pack).join(" ") === "C7.1-application-type C7.2 C8.3 C7.6 C7.10-screen", real.packs.GJ11?.steps);
+ok("G21 GJ11's pack is acceptance packs only, the form filled, validated copy read, reviewed, Ready to file by screens", real.packs.GJ11?.steps.map((s) => s.pack).join(" ") === "C7.1-application-type C7.2 C7.6 C8.3 C7.10-screen", real.packs.GJ11?.steps);
 { const m = clone(); m.packs.GJ11.steps[1] = { pack: "C7.99" }; refused("G22 a pack naming a missing acceptance pack (C7.99) is refused, with its acceptance/ path", m, /C7\.99 names a file that does not exist \(acceptance\/C7\.99\.test\.ts\)/); }
 { const m = clone(); m.packs.GJ11.steps[1] = { pack: "../tests/check_fill_duty" }; const pr = packProblems(m);
   ok("G22b a pack id that is not C<n.n>[-part] is refused, with that one problem only (no file looked up for it)", pr.length === 1 && /is not C<n\.n>/.test(pr[0]), pr); }
