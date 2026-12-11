@@ -25,7 +25,7 @@ for f in sorted(latest.values(), key=lambda p: p.stem):
         ok, res = False, "no count line"
     ok = ok and not fails
     if f.stem in CANNOT_START:
-        res = CANNOT_START[f.stem]
+        ok, res = False, CANNOT_START[f.stem]   # never counted green, whatever its log says
     tests = Path(__file__).resolve().parents[3] / "prototype/studio/tests"
     name = f.stem + (".cjs" if (tests / (f.stem + ".cjs")).exists() else ".ts")
     rows.append(f"{name}\t{0 if ok else 1}\t{res}\t{sha}")

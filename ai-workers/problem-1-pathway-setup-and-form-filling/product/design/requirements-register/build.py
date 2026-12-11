@@ -4,7 +4,8 @@
 Reads: triage.csv (the id list only; no team wording is copied (founder, 11 Dec: the repository is public); its built? column is never read), verdicts.py (one verdict per
 line), evidence.py (code path and check per capability), qa/CAPABILITIES.md (status and tested-on), runs.tsv (this
 lane's check exit codes on MAIN_SHA). Writes register.csv, one <module>.md per module, and the counts block in
-README.md between its markers. Run: python3 build.py (from any folder). Exits 1 if a line has no verdict or two.
+README.md between its markers. Run: python3 build.py (from any folder). Exits 1 if a line has no verdict or two, or a delivered line's check is
+missing, red or not on RUN_SHA (proof_problems).
 """
 import csv, re, sys
 from collections import Counter, OrderedDict
@@ -41,11 +42,34 @@ def capabilities():
 
 
 def runs():
+    """check -> (exit, result, sha) from runs.tsv; an empty dict when it is missing (then every proof check fails)."""
     out = {}
     f = HERE / "runs.tsv"
     if f.exists():
         for r in csv.DictReader(f.open(), delimiter="\t"):
-            out[r["check"]] = (r["exit"], r["result"])
+            out[r["check"]] = (r["exit"], r["result"], r["sha"])
+    return out
+
+
+def proof_problems(rid, verdict, caps, rn):
+    """A Delivered, by-AI or by-design line must rest on green runs on RUN_SHA: each check its capabilities name in
+    evidence.py is in runs.tsv, ran on RUN_SHA and exited 0. A held line (HELD) may cite a red or unavailable check,
+    since its verdict waits for the qa re-score; a capability or row whose evidence is not a check script (a merged
+    row, a screen walk, R1.1's deploy run named on the board) is not tested here."""
+    if verdict not in ("D", "AI", "BD"):
+        return []
+    held = HELD & set(caps.split())
+    out = []
+    for c in caps.split():
+        if c not in EV or not EV[c][1].startswith("check_"):
+            continue   # evidence that is not a check script (R1.1: the deploy run named on the board)
+        check = EV[c][1]
+        if check not in rn:
+            out.append(f"{rid}: {c} cites {check}, which has no run in runs.tsv")
+        elif rn[check][2] != RUN_SHA:
+            out.append(f"{rid}: {check} ran on {rn[check][2]}, not {RUN_SHA}")
+        elif rn[check][0] != "0" and not held:
+            out.append(f"{rid}: {check} is not green (exit {rn[check][0]}: {rn[check][1]})")
     return out
 
 
@@ -172,6 +196,7 @@ def main():
                     word = "Delivered (held: qa re-score)"
                 cap_col = caps
                 ev = evidence(caps, st, rn) if caps else ""
+                bad += proof_problems(rid, verdict, caps, rn)
                 if verdict == "C" and PROPOSED in rule:
                     word = "Cut (proposed, founder decides)"
             rows.append({"id": rid, "module": mod, "team document": titles[rid], "verdict": word,
