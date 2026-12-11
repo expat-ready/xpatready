@@ -161,3 +161,29 @@ REVIEW.md §6 says that a push after Approve, once two rounds are used, counts a
 Fresh reviewer: Approve 86733b42edfecb3e7bab3bd1f8a02d05bd81020f
 
 Verdict: Approve
+
+# Round 4 (diff only, bcd82d97..aed83c8f; the tech lead asked for it)
+
+Head reviewed: **aed83c8ff09ad047529b46b0c875182b4bc12cfe**. I read only `git diff bcd82d97 aed83c8f`: 2 files, 12 lines added and 7 removed (`tools/passkey-smoke.mjs`, `tests/check_r15_passkey_smoke.ts`). The tech lead asked for this round, so the round-3 count note does not apply here.
+
+**0 Important, 0 Nit, 0 Pre-existing (new)**
+
+## What I ran (from `studio/`)
+- `tsx --tsconfig api/tsconfig.json tests/check_r15_passkey_smoke.ts`: **34/34**.
+- `tsx --tsconfig api/tsconfig.json tests/check_pf8cs_smoke_signin.ts`: **36/36**.
+- `eslint tools/passkey-smoke.mjs tests/check_r15_passkey_smoke.ts`: clean, exit 0.
+- Mutation: I changed `endSession`'s check to `if (false)`, and the result was **33/34**. Only the new case, "the clean-up's last sign-out answering 500", fails. I restored the file afterwards, and `git status` is clean.
+
+## Checked as asked
+- **ESLint fixes (CI `gates`).** `removed` is now a `const`, declared where it is decided (`passkey-smoke.mjs:224`). It is not read anywhere else. The test's unused `f` became `[, words]` (`check_r15_passkey_smoke.ts:176`). Neither change alters behaviour.
+- **`endSession` covers only the final sign-outs.** It is defined at `passkey-smoke.mjs:161` and called on both final paths. `:229` is the clean-up after an add was tried. `:230` is the path where no add was tried but password1 is held. The mid-run sign-outs still call plain `signOut`: step c at `:190` checks its own answer, and the re-sign-in in `fresh()` at `:212` ignores the answer on purpose, because a new password sign-in follows. Neither path reports twice.
+- **The fake's 500-after-delete mode stays contained.** Each `direct()` builds its own `fakeStudio(o.mode)` (`check_r15_passkey_smoke.ts:138`). Only the new case passes `signOutFailsAfterDelete` (`:191`). The 500 is gated on `seen.deletes > 0`, so step c's sign-out and any `fresh()` before the DELETE behave as before. The case asserts exit 1, that `ok removed` is present, that the first `no` line is the clean-up refusal and that the passkey list is empty afterwards. Since the first `no` line is the sign-out one, no earlier step failed.
+- **Under deploy-smoke it is a WARN, not a FAIL.** The new line begins with `no `, so `deploy-smoke.sh:269` sends it to `gate`. With `PASSKEY_GATE=warn` (`:252-253`), `gate` prints it as a WARN ("report only"). It sets `said=yes`, so the exit-1 fallback at `:272` does not add a second line.
+- **Nothing new prints a secret.** The new line is `clean-up: signing out ${why(o)}, …`. `why` (`:65`) prints only the status, the problem code and up to 200 characters of the server's `detail`. That is the same helper every other `no` line already uses, and it prints no token, key, code or credential id. The existing "nothing printed holds…" assertions still pass.
+
+## Findings
+None.
+
+Fresh reviewer: Approve aed83c8ff09ad047529b46b0c875182b4bc12cfe
+
+Verdict: Approve
