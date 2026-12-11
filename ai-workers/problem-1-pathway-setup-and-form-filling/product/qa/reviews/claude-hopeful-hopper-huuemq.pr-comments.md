@@ -6,3 +6,5 @@ Fresh reviewer: Approve cb1f6b52ceb36f099ee7318feb7feb3aacf9e602
   0 Important; records-only since 2b40701ef5, Done-when now matches properties 1-2, both engine tests exit 0.
 Fresh reviewer: Approve 75726a22cfd0119cc2a5f54ca1c03fdd550daeb0
   0 Important; records-only since cb1f6b52ce (Question 2 answered, 95 -> 107 reason matches noAnswerParts in case.ts), both engine tests exit 0.
+Fresh reviewer: Approve 2449b5b34919cb138f9d007e8bcdcbb9bc18e8af
+  0 Important; utc-day reason holds (engine reads today by UTC fields, same cut as main noAnswerOrder), waitForFunction wait bounded at 900 s and reported by B1; guards and check_pl17_grouping exit 0.
