@@ -182,3 +182,25 @@ Read: `git diff 26781319..c500d77c` (2 files: this review.md's Round 4 section, 
 The optional extra line (`?recording=on` on `/` itself stripped) was not added; it was optional, not a finding.
 
 Fresh reviewer: Approve c500d77c
+
+## Round 6 (diff only, 8a84a559)
+
+**0 Important, 0 Nit, 0 Pre-existing.** Verdict: **Approve**. Not a risky PR in itself (the select-suites/Mergify scope change it needed came through main, #6459, founder-merged). Journey score: no new journey (diff-only review of a push, P-293); round 3's **9.5/10, pass** stands.
+
+Read: `git diff c500d77c..8a84a559`, held to this PR's own diff (`git diff origin/main...HEAD`). Comparing the PR's own patch at c500d77c (against merge-base 067b8283) with the one at 8a84a559 (against origin/main): the app code under `web/src` is the same, line for line. The only changes are two tests (`check_bk4a.ts`, `check_bk5_start_browser.cjs`), the records (this file, `qa/reviews/…pr-comments.md`), the screen01 evidence and `pages/MODULE.rows/IR-12.md`. Nothing outside that diff raised.
+
+### Test edits: root-cause fixes
+* `studio/tests/check_bk4a.ts:43`: expects `homeOf("user-B") === "/content"`. IR-12 BR-4 moved Content's home to `/content`, so this fixes the cause. The firm and client sides (`/cases`) are unchanged. Ran it: **22/22**.
+* `studio/tests/check_bk5_start_browser.cjs:52,192,252`: opens `/content` and waits for `/content` after "Try again" and "Empty and start". This matches the app: `pages/start.tsx:196,205` `nav("/content")` and `App.tsx:339` (the reset's `nav("/content")`). It is not a loosened wait. The QA-498 comment at :195 still says `"/"` in prose; that is too small for a Nit.
+* `check_ir12_claims.ts:9` / `check_ir12_root_links.ts:12`: the `ok` helpers now use `if (c) pass++; else fail++;`. That is an eslint form fix with no change to behaviour. Ran them: **9/9** and **27/27**.
+
+### The merge kept IR-12 intact beside main's new code
+* `components/workspace.tsx:53` PUBLIC after IR-8 keeps main's `trust` (and `money/pay`, `front-office/web-form`). `:49` still adds `|| isFrontDoor(p)`, and the break-m4 lines (`:111-112`, the kept-tab filter) and the one `ErrorPage` are still there.
+* No new link or route to `/` meaning Content. `check_ir12_root_links` scans all of `web/src` (IR-8's trust pages and `finder.tsx` included) and found none. A wider grep (`navigate("/")`, `href="/"`, `` `/` ``, `'/'`, `("/")`) outside `modules/front-door/` also found none. IR-8's new trust links are `/trust`, the security policy path and `/.well-known/security.txt`.
+* `check_ir12_claims.ts` is in `select-suites.mjs` SMOKE (`:66`), so BR-2 is checked on every code PR (Lead option (a)).
+* Ran on my own isolated copy `ir12_rev` :4447 (started and stopped in the same command; never :4400; live AI off, US$0): `check_ir12_front_door_browser` **55/55**. Also `check_pf1_module_routes` **28/28**.
+
+### Could not check
+I did not rerun `check_bk5_start_browser.cjs` (the builder had 46/46 at 51dc64f1; CI pr-suites runs it on this head). I did not rerun web tsc or queue rules; I rely on the builder's lines.
+
+Fresh reviewer: Approve 8a84a559fda544204cd5116b32463363c7e84a5c
