@@ -56,8 +56,7 @@ const warn = (w: string) => { bad++; console.log(WALK_GATE === "fail" ? `FAIL  w
 
 // ------------------------------------------------------------------ the secret and the code
 const raw = await new Promise<string>((resolve) => { const c: Buffer[] = []; process.stdin.on("data", (d) => c.push(d)); process.stdin.on("end", () => resolve(Buffer.concat(c).toString("utf8"))); });
-let secret: { email?: unknown; password?: unknown; totpKey?: unknown } | null = null;
-try { secret = JSON.parse(raw); } catch { secret = null; }
+const secret = ((): { email?: unknown; password?: unknown; totpKey?: unknown } | null => { try { return JSON.parse(raw); } catch { return null; } })();
 function unbase32(s: string): Buffer | null {
   const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = 0, v = 0; const out: number[] = [];
   for (const ch of s.replace(/[\s=]/g, "").toUpperCase()) { const i = A.indexOf(ch); if (i < 0) return null; v = ((v << 5) | i) & 0xffff; bits += 5; if (bits >= 8) { bits -= 8; out.push((v >> bits) & 255); } }
