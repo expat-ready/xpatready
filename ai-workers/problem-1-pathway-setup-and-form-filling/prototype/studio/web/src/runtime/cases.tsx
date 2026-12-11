@@ -47,6 +47,7 @@ import type { MilestoneDeadline } from "../../../contracts/milestones";
 import { CaseAreaNav } from "./clients"; // CS-K1s
 import { useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
 import type { CaseListRow, OpenableRelease } from "../../../contracts/runtime";
+import { NotFoundBody } from "@/components/not-found-page";   // IR-12 BR-6
 
 /** Simulated case people (the firm and the clients of lib/simulated-people.ts, BK-4a); the picker is demo chrome. */
 const PEOPLE = ALL_PEOPLE.filter((p) => isCasePerson(p.id));
@@ -90,7 +91,7 @@ export function RuntimeApp() {
         <Route path=":id/representative-review" element={<RepresentativeReviewLatest />} />
         <Route path=":id/representative-review/:round" element={<RepresentativeReviewPage />} />
         <Route path=":id/sheet/:itemId" element={<AnswerSheetPage />} />
-        <Route path="*" element={<Notice title="Page not found"><Link className="text-text-link underline" to="/cases">Back to cases</Link></Notice>} />
+        <Route path="*" element={<NotFoundBody back={{ to: "/cases", label: "Back to cases" }} />} />   {/* IR-12 BR-6: the one not-found body */}
       </Routes>
       </SessionRestored>
     </Frame>

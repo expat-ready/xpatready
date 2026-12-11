@@ -57,10 +57,10 @@ const settling = (d: unknown) => {
 /** BK-3: the combination's place for the frame's line (P-50: every level a link to its list), and Back to the list
  *  exactly as it was left (pathway, filters, sort, search; scroll restored there), this row highlighted. */
 function placeOf(d: CombinationView): { crumbs: Crumb[]; back: { to: string; label: string } } {
-  const backTo = (() => { try { return sessionStorage.getItem(CATALOGUE_URL_KEY) ?? "/"; } catch { return "/"; } })();
+  const backTo = (() => { try { return sessionStorage.getItem(CATALOGUE_URL_KEY) ?? "/content"; } catch { return "/content"; } })();
   const pw = d.pathway?.client_type === "CORPORATE" ? "pw=CORPORATE&" : "";
   const leafKey = d.path?.[d.path.length - 1]?.key;
-  const levelLink = (n: CombinationView["path"][number]) => n.level === "Pathway" ? `/?${pw}f=all` : n.level === "Program" ? `/?${pw}prog=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}` : `/?${pw}under=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}`;
+  const levelLink = (n: CombinationView["path"][number]) => n.level === "Pathway" ? `/content?${pw}f=all` : n.level === "Program" ? `/content?${pw}prog=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}` : `/content?${pw}under=${encodeURIComponent(n.key)}&sel=${encodeURIComponent(leafKey)}`;
   return { crumbs: [{ label: "Immigration programs", to: backTo }, ...(d.path ?? []).map((n) => ({ label: n.label, to: levelLink(n), title: `${n.level}: show the list for ${n.label}`, className: PLACE_TEXT[n.level], place: n.level }))], back: { to: backTo, label: "Immigration programs" } };
 }
 
@@ -77,7 +77,7 @@ export function CombinationPage() {
   useWhere(place?.crumbs ?? null, place?.back);
   if (asked !== tab) return <Navigate replace to={`/c/${id}/${tab}`} />;
   if (o.isLoading) return <Spinner label="Loading combination" />;
-  if (o.isError || !o.data) return <ErrorState title="This combination could not be opened" description={(o.error as Error | null)?.message ?? "No answer from the studio."} action={<Link className="text-text-link underline" to="/">Back to programs</Link>} />;
+  if (o.isError || !o.data) return <ErrorState title="This combination could not be opened" description={(o.error as Error | null)?.message ?? "No answer from the studio."} action={<Link className="text-text-link underline" to="/content">Back to programs</Link>} />;
   const d = o.data;
   const c = d.combination;
   const last = d.releases[0];

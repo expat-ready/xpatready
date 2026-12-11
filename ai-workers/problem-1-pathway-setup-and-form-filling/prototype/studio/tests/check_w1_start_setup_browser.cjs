@@ -78,7 +78,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const heldText = (await card(held).innerText()).replace(/\s+/g, " ");
   step("M3: under a waiting deletion Start setup is greyed and the reason is written under it", (await card(held).locator("[data-start-setup]").getAttribute("aria-disabled")) === "true" && heldText.includes(`Can't start setup: a change to "Closing program (S3)" waits for a second person.`), heldText.slice(-200));
   await card(held).locator("[data-start-setup]").click({ force: true }); await p.waitForTimeout(500);
-  step("M3 fail: clicking the greyed Start setup starts nothing", new URL(p.url()).pathname === "/" && sql(`select count(*) from combination c join program_def d on d.id=c.program_def_id where d.program_node_key='${held}'`) === "0");
+  step("M3 fail: clicking the greyed Start setup starts nothing", new URL(p.url()).pathname === "/content" && sql(`select count(*) from combination c join program_def d on d.id=c.program_def_id where d.program_node_key='${held}'`) === "0");
   await state("card-start-setup");
 
   // ======================================================== item 5: the landing is S5's Forms tab; its slot holds the one offer
