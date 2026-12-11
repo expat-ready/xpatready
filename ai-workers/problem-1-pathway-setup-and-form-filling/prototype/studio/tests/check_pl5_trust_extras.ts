@@ -8,14 +8,13 @@
 //      Fails: a planted Expires 400 days ahead and a file with no Contact are each reported. With a port, the running copy's
 //      GET /.well-known/security.txt answers 200 text/plain with the same (and /.well-known/<other> is a 404, not the web app).
 //   3. Every legal line reads "Unconfirmed: no counsel".
-// No database, no model call (US$0). Run from prototype/ (the port part on an isolated copy, never :4400):
-//   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pl5_trust_extras.ts
-//   zsh studio/tools/isolated.sh screens_pl5 4598 start PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pl5_trust_extras.ts 4598
+// No database, no model call (US$0). Run from prototype/ on an isolated copy, never :4400 (without a port, only the parts
+// with no server run):
+//   zsh studio/tools/isolated.sh screens_pl5 4598 start PLATFORM_IDENTITY=local && tsx studio/tests/check_pl5_trust_extras.ts 4598
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { SETTINGS } from "../api/src/platform/config/settings.ts";
-import { NOT_CONFIRMED, OWN_KEYS, SECURITY, SUBPROCESSORS, VENDOR_WORDS, type Subprocessor } from "../api/src/platform/trust/subprocessors.ts";
-import { securityTxt } from "../api/src/platform/trust/security-txt.ts";
+import { NOT_CONFIRMED, OWN_KEYS, SECURITY, SUBPROCESSORS, VENDOR_WORDS, securityTxt, type Subprocessor } from "../api/src/platform/trust/subprocessors.ts";
 
 const PORT = process.argv[2] ? Number(process.argv[2]) : null;
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }

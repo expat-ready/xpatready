@@ -62,3 +62,21 @@ export const SECURITY = {
   expiresDays: 180,
   counsel: "Unconfirmed: no counsel.",
 } as const;
+
+// PL-5 (RFC 9116): /.well-known/security.txt's text for a given moment (security-txt.ts serves it).
+const DAY_MS = 86_400_000;
+
+/** The file's text for a given moment (pure, so the check reads it without a server too). */
+export function securityTxt(now: Date, contact: string, origin: string | null): string {
+  const expires = new Date(now.getTime() + SECURITY.expiresDays * DAY_MS);
+  expires.setUTCMilliseconds(0);
+  const lines = [
+    "# ExpatReady security contact. Report a suspected vulnerability here; please do not test against firms' data.",
+    `# ${SECURITY.counsel}`,
+    `Contact: mailto:${contact}`,
+    `Expires: ${expires.toISOString().replace(".000Z", "Z")}`,
+    "Preferred-Languages: en",
+  ];
+  if (origin) lines.push(`Policy: ${origin}${SECURITY.policyPath}`, `Canonical: ${origin}/.well-known/security.txt`);
+  return lines.join("\n") + "\n";
+}
