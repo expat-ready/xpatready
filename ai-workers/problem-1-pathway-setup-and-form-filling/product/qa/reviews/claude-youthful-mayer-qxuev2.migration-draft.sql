@@ -83,3 +83,17 @@ ALTER TABLE "case_imported_value" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "case_imported_value" FORCE ROW LEVEL SECURITY;
 CREATE POLICY "pf12_firm" ON "case_imported_value" USING ("firm_id" = platform_session_firm()) WITH CHECK ("firm_id" = platform_session_firm());
 CREATE TRIGGER "0_pf12_firm_first" BEFORE INSERT OR UPDATE ON "case_imported_value" FOR EACH ROW EXECUTE FUNCTION platform_firm_first('firm_id');
+
+-- PF-12 (CS-W4): every trigger function on a firm table runs as xr_wall_reader (BYPASSRLS, owns no table), SECURITY DEFINER
+-- with search_path pinned, pg_temp last. PF-8b F4 (RDS): xr_wall_reader holds CREATE on public only while it takes them.
+GRANT CREATE ON SCHEMA public TO xr_wall_reader;
+DO $readers$
+DECLARE f text;
+BEGIN
+  FOREACH f IN ARRAY ARRAY['case_import_batch_of_firm()', 'case_origin_fixed()', 'case_imported_value_guard()'] LOOP
+    EXECUTE format('ALTER FUNCTION %s SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp', f);
+    EXECUTE format('ALTER FUNCTION %s OWNER TO xr_wall_reader', f);
+  END LOOP;
+END
+$readers$;
+REVOKE CREATE ON SCHEMA public FROM xr_wall_reader;
