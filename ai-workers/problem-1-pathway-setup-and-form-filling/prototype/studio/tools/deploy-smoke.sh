@@ -34,6 +34,15 @@
 #        sends it before its session restore has answered (x-actor alone: the access token lives in page memory only,
 #        web/src/modules/platform/session.ts). It prints both status codes (and the refusal's code); PASS only when both
 #        answer 200. No case id, token or other value is printed. Needs check 6's sign-in; a SKIP says so.
+#     8. (SEC-1, P-999, staging only, REPORT-ONLY: WARN, never FAIL, like check 7) the walls between firms, live: a staff
+#        user of a second firm ("wall", the object {"email", "password", "totpKey"} inside the same secret, so the staging
+#        role's one read grant covers it) signs in through the same two doors while check 6's session (firm A) is live.
+#        Firm A adds or re-opens its one Sample probe lead (a fixed request id, so every run reuses the same lead) and
+#        reads its first case, if it has one. Firm B's session then reads and writes them, by the API each screen calls
+#        (the lead page, its timeline, the person's activity, the lead list, the case page and its questionnaire; take,
+#        close, a lead note, a case note) and by URL (the pages' own addresses answer the bare app, no record): each must
+#        be refused (403 or 404) with no word of A's record, and A's lead must read the same afterwards. A breach prints
+#        "WARN  walls: BREACH ..."; the last line counts the walls held. No id, token or value of the secret is printed.
 #   SMOKE_STAFF_FIRM, SMOKE_STAFF_EMAIL  the stand-in sign-in's body (defaults: the Sample firm and its representative)
 # bash 3.2 compatible (the Mac). Needs curl and openssl (and aws and jq for check 6). Never calls a model; US$0. Check 6
 # sends the staging smoke user's own password to staging only, over the URL given.
@@ -175,6 +184,12 @@ signed_in() {
   printf '%s' "$secret" | jq -ce '{email, password} | select((.email | type) == "string" and (.password | type) == "string")' >"$TMP/signin.json" 2>/dev/null \
     && key=$(printf '%s' "$secret" | jq -re '.totpKey | strings' 2>/dev/null) \
     || { rm -f "$TMP/signin.json"; fail "signed-in: $SMOKE_TOTP_SECRET_ID is not a JSON object with the text fields email, password and totpKey"; return; }
+  # SEC-1 (check 8): the second firm's staff user, when the secret holds one; the key stays in a variable, never a file
+  wall_key=""
+  if printf '%s' "$secret" | jq -e 'has("wall")' >/dev/null 2>&1; then
+    printf '%s' "$secret" | jq -ce '.wall | {email, password} | select((.email | type) == "string" and (.password | type) == "string")' >"$TMP/wall-signin.json" 2>/dev/null \
+      && wall_key=$(printf '%s' "$secret" | jq -re '.wall.totpKey | strings' 2>/dev/null) || { rm -f "$TMP/wall-signin.json"; wall_key=-; }
+  fi
   secret=""
   hex=$(b32hex "$key") && [ -n "$hex" ] && [ ${#hex} -le 128 ] || { rm -f "$TMP/signin.json"; fail "signed-in: the totpKey in $SMOKE_TOTP_SECRET_ID is not a base32 key of 1 to 64 bytes"; return; }
   key=""
@@ -203,6 +218,7 @@ signed_in() {
   if [ "$code" = 200 ]; then pass "signed-in: the smoke staff user signed in through our own sign-in page (password, then authenticator code) and GET /api/platform/me answers 200 (Home)"
   else fail "signed-in: signed in, but GET /api/platform/me answered $code, not 200$(why0 "$code")"; fi
   case_read   # check 7, while the session is live (before the sign-out below)
+  walls       # check 8, the same
   rm -f "$TMP/staff.h"
   code=$(get "$BASE/api/platform/session/sign-out" "$TMP/out6.json" -X POST -H @"$TMP/bearer.h")
   if [ "$code" != 200 ]; then fail "signed-in: POST /api/platform/session/sign-out answered $code, not 200$(why0 "$code")"; rm -f "$TMP/bearer.h"; return; fi
@@ -234,8 +250,115 @@ case_read() {
   if [ "$click" = 200 ] && [ "$fresh" = 200 ]; then pass "case-read: $what: after a click 200; as a fresh page load or new tab 200"
   else warn "case-read: $what: after a click $click; as a fresh page load or new tab (no staff session header yet) $fresh${fcode:+ $fcode} (report only, QA-1075: never fails the deploy)"; fi
 }
+# 8. the walls between firms, live (SEC-1, P-999; REPORT-ONLY: warn, never fail)
+walls8=no
+WALL_PROBE_REQUEST="5ec1a11d-0000-4000-8000-000000000001"   # the probe lead's fixed request id: every run reuses one lead
+WALL_PROBE_NAME="Wallprobe"                                   # the probe lead's family name: never in any firm B answer
+held=0; probes=0
+# wall_probe <label> <status> <file>: refused (403 or 404) and no word of A's record → held; 2xx or A's word → BREACH
+wall_probe() {
+  probes=$((probes + 1))
+  local seen=no; grep -q "$WALL_PROBE_NAME" "$3" 2>/dev/null && seen=yes
+  case "$2:$seen" in
+    403:no|404:no) held=$((held + 1)); pass "walls: firm B $1: refused ($2), nothing of firm A's record";;
+    2??:*|*:yes) warn "walls: BREACH firm B $1: answered $2$( [ "$seen" = yes ] && printf ', and the answer holds firm A'"'"'s record') (report only, SEC-1)";;
+    *) warn "walls: firm B $1: answered $2, not a clean refusal (403 or 404)$(why0 "$2") (report only, SEC-1)";;
+  esac
+}
+walls() {
+  walls8=yes
+  if [ -z "$wall_key" ]; then skip "walls: $SMOKE_TOTP_SECRET_ID holds no second firm's staff user (its \"wall\" field: RUNBOOK-deploy.md §2, SEC-1)"; return; fi
+  if [ "$wall_key" = - ]; then wall_key=""; warn "walls: the \"wall\" field of $SMOKE_TOTP_SECRET_ID is not an object with the text fields email, password and totpKey (report only, SEC-1)"; return; fi
+  local hex code step attempt now detail meA meB fA fB lead person case_id before after body list
+  hex=$(b32hex "$wall_key") && [ -n "$hex" ] && [ ${#hex} -le 128 ] || { wall_key=""; rm -f "$TMP/wall-signin.json"; warn "walls: the wall user's totpKey is not a base32 key of 1 to 64 bytes (report only, SEC-1)"; return; }
+  wall_key=""
+  code=$(get "$BASE/api/platform/session/sign-in" "$TMP/wdoor1.json" -X POST -H 'content-type: application/json' --data-binary @"$TMP/wall-signin.json")
+  rm -f "$TMP/wall-signin.json"
+  step=$(field step "$TMP/wdoor1.json"); attempt=$(field attempt "$TMP/wdoor1.json")
+  if [ "$code" != 200 ] || [ "$step" != code ] || [ -z "$attempt" ]; then
+    detail=$(field detail "$TMP/wdoor1.json")
+    warn "walls: the wall user's password door answered $code${step:+ (step $step)}${detail:+: $detail}$(why0 "$code") (report only, SEC-1)"; return
+  fi
+  now=$(date +%s); if [ $((now % 30)) -ge 27 ]; then sleep $((30 - now % 30)); now=$(date +%s); fi
+  printf '{"attempt":"%s","code":"%s"}' "$attempt" "$(totp "$hex" $((now / 30)))" >"$TMP/wdoor2.in"
+  hex=""
+  code=$(get "$BASE/api/platform/session/sign-in/code" "$TMP/wdoor2.json" -X POST -H 'content-type: application/json' --data-binary @"$TMP/wdoor2.in")
+  rm -f "$TMP/wdoor2.in"
+  if [ "$code" != 200 ] || [ -z "$(field token "$TMP/wdoor2.json")" ]; then
+    detail=$(field detail "$TMP/wdoor2.json")
+    warn "walls: the wall user's authenticator code was refused ($code${detail:+: $detail})$(why0 "$code") (report only, SEC-1)"; return
+  fi
+  printf 'authorization: Bearer %s\n' "$(field token "$TMP/wdoor2.json")" >"$TMP/bearerB.h"
+  printf 'x-staff-session: %s\n' "$(field token "$TMP/wdoor2.json")" >"$TMP/staffB.h"
+  rm -f "$TMP/wdoor2.json"
+  # two firms, or nothing to show
+  meA=$(get "$BASE/api/platform/me" "$TMP/meA8.json" -H @"$TMP/bearer.h"); meB=$(get "$BASE/api/platform/me" "$TMP/meB8.json" -H @"$TMP/bearerB.h")
+  fA=$(field firmId "$TMP/meA8.json"); fB=$(field firmId "$TMP/meB8.json")
+  if [ "$meA" != 200 ] || [ "$meB" != 200 ] || [ -z "$fA" ] || [ -z "$fB" ]; then warn "walls: GET /api/platform/me answered $meA (firm A) and $meB (firm B) (report only, SEC-1)"; walls_out; return; fi
+  if [ "$fA" = "$fB" ]; then warn "walls: the smoke user and the wall user are staff of the same firm, so no wall can be shown: the wall user must be another firm's (report only, SEC-1)"; walls_out; return; fi
+  pass "walls: two firms signed in: the smoke user (firm A) and the wall user (firm B), each through our own sign-in page"
+  # firm A's probe lead: added once, re-read on every later run (the same request id and the same details)
+  body='{"requestId":"'"$WALL_PROBE_REQUEST"'","givenNames":"Sample","familyName":"'"$WALL_PROBE_NAME"'","email":"wallprobe@sample-firm.example.com","source":"Referral","note":null,"confirmedNew":true}'
+  code=$(get "$BASE/api/front-office/leads" "$TMP/leadA.json" -X POST -H 'content-type: application/json' -H @"$TMP/bearer.h" --data "$body")
+  lead=$(jq -r '.id // empty | strings' "$TMP/leadA.json" 2>/dev/null | tr -cd 'A-Za-z0-9-' | head -c 80)
+  person=$(jq -r '.person.id // empty | strings' "$TMP/leadA.json" 2>/dev/null | tr -cd 'A-Za-z0-9-' | head -c 80)
+  case "$code" in 200|201) ;; *) lead="";; esac
+  if [ -z "$lead" ]; then warn "walls: firm A's probe lead could not be added or re-read (POST /api/front-office/leads answered $code${code:+ $(problem_code "$TMP/leadA.json")}) (report only, SEC-1)"; walls_out; return; fi
+  code=$(get "$BASE/api/front-office/leads/$lead" "$TMP/before.json" -H @"$TMP/bearer.h")
+  before=$(jq -S -c . "$TMP/before.json" 2>/dev/null | openssl dgst -sha256 | sed 's/^.* //')
+  if [ "$code" = 200 ] && grep -q "$WALL_PROBE_NAME" "$TMP/before.json"; then pass "walls: control: firm A reads its own probe lead (200)"
+  else warn "walls: control: firm A's own probe lead answered $code (report only, SEC-1)"; walls_out; return; fi
+  list=$(get "$BASE/api/runtime/cases" "$TMP/casesA8.json" -H 'x-actor: user-A' -H @"$TMP/staff.h")
+  case_id=$(grep -oE '"id":"[A-Za-z0-9_-]{1,80}"' "$TMP/casesA8.json" 2>/dev/null | head -1 | sed -E 's/^"id":"//; s/"$//')
+  # firm B, by the API each screen calls
+  wall_probe "reads firm A's lead (the lead page, GET /api/front-office/leads/<A's lead>)" "$(get "$BASE/api/front-office/leads/$lead" "$TMP/p1.json" -H @"$TMP/bearerB.h")" "$TMP/p1.json"
+  wall_probe "reads firm A's lead timeline (GET /api/front-office/leads/<A's lead>/timeline)" "$(get "$BASE/api/front-office/leads/$lead/timeline" "$TMP/p2.json" -H @"$TMP/bearerB.h")" "$TMP/p2.json"
+  [ -n "$person" ] && wall_probe "reads firm A's person's activity (GET /api/front-office/people/<A's person>/engagement)" "$(get "$BASE/api/front-office/people/$person/engagement" "$TMP/p3.json" -H @"$TMP/bearerB.h")" "$TMP/p3.json"
+  wall_probe "takes firm A's lead (POST /api/front-office/leads/<A's lead>/take)" "$(get "$BASE/api/front-office/leads/$lead/take" "$TMP/p4.json" -X POST -H 'content-type: application/json' -H @"$TMP/bearerB.h" --data '{}')" "$TMP/p4.json"
+  wall_probe "closes firm A's lead (POST /api/front-office/leads/<A's lead>/close)" "$(get "$BASE/api/front-office/leads/$lead/close" "$TMP/p5.json" -X POST -H 'content-type: application/json' -H @"$TMP/bearerB.h" --data '{"reasonId":"sample","note":"SEC-1: must not land"}')" "$TMP/p5.json"
+  wall_probe "adds a note to firm A's lead (POST /api/front-office/leads/<A's lead>/notes)" "$(get "$BASE/api/front-office/leads/$lead/notes" "$TMP/p6.json" -X POST -H 'content-type: application/json' -H @"$TMP/bearerB.h" --data '{"text":"SEC-1: must not land"}')" "$TMP/p6.json"
+  # firm B's own lead list never names A's lead (the Leads screen, All open)
+  probes=$((probes + 1)); code=$(get "$BASE/api/front-office/leads?view=all" "$TMP/p7.json" -H @"$TMP/bearerB.h")
+  if [ "$code" = 200 ] && ! grep -q "$WALL_PROBE_NAME" "$TMP/p7.json" && ! grep -q "$lead" "$TMP/p7.json"; then held=$((held + 1)); pass "walls: firm B's lead list (GET /api/front-office/leads?view=all, 200) does not hold firm A's lead"
+  elif [ "$code" = 200 ]; then warn "walls: BREACH firm B's lead list holds firm A's lead (report only, SEC-1)"
+  else warn "walls: firm B's lead list answered $code, so it could not be read (report only, SEC-1)"; fi
+  # the cases (A's first case; none on staging yet is said, not passed)
+  if [ "$list" = 200 ] && [ -n "$case_id" ]; then
+    wall_probe "reads firm A's case (the case page, GET /api/runtime/cases/<A's case> with its own session, as the browser sends it)" "$(get "$BASE/api/runtime/cases/$case_id" "$TMP/p8.json" -H 'x-actor: user-A' -H @"$TMP/staffB.h")" "$TMP/p8.json"
+    wall_probe "reads firm A's case questionnaire (GET /api/runtime/cases/<A's case>/questionnaire?mode=agent)" "$(get "$BASE/api/runtime/cases/$case_id/questionnaire?mode=agent" "$TMP/p9.json" -H 'x-actor: user-A' -H @"$TMP/staffB.h")" "$TMP/p9.json"
+    wall_probe "adds a note to firm A's case (POST /api/runtime/cases/<A's case>/notes)" "$(get "$BASE/api/runtime/cases/$case_id/notes" "$TMP/p10.json" -X POST -H 'content-type: application/json' -H 'x-actor: user-A' -H @"$TMP/staffB.h" --data '{"text":"SEC-1: must not land","idempotencyKey":"sec1-wall-probe"}')" "$TMP/p10.json"
+  else
+    warn "walls: firm A has no case on staging (GET /api/runtime/cases answered $list), so the case wall was not shown live (report only, SEC-1)"
+  fi
+  case_id=""
+  # by URL: the pages' own addresses answer the bare web app, never a record (the record comes only from the API above)
+  for path in "/front-office/leads/$lead" "/front-office/prospects/$lead"; do
+    probes=$((probes + 1)); code=$(get "$BASE$path" "$TMP/u.html" -H @"$TMP/bearerB.h")
+    if [ "$code" = 200 ] && grep -q '<div id="root">' "$TMP/u.html" && ! grep -q "$WALL_PROBE_NAME" "$TMP/u.html"; then held=$((held + 1)); pass "walls: firm B types firm A's ${path%/*}/<A's lead> address: the bare web app (200), nothing of firm A's record"
+    else warn "walls: firm B on firm A's ${path%/*}/<A's lead> address: answered $code$(grep -q "$WALL_PROBE_NAME" "$TMP/u.html" 2>/dev/null && printf ' WITH firm A'"'"'s record (BREACH)') (report only, SEC-1)"; fi
+  done
+  # firm A's lead is unchanged after firm B's writes
+  probes=$((probes + 1)); code=$(get "$BASE/api/front-office/leads/$lead" "$TMP/after.json" -H @"$TMP/bearer.h")
+  after=$(jq -S -c . "$TMP/after.json" 2>/dev/null | openssl dgst -sha256 | sed 's/^.* //')
+  if [ "$code" = 200 ] && [ "$before" = "$after" ] && ! grep -q "must not land" "$TMP/after.json"; then held=$((held + 1)); pass "walls: firm A's probe lead reads the same after firm B's writes"
+  else warn "walls: BREACH? firm A's probe lead changed while firm B wrote to it (answered $code) (report only, SEC-1)"; fi
+  lead=""; person=""
+  walls_out
+}
+# walls_out: firm B signs out; the count
+walls_out() {
+  local code
+  code=$(get "$BASE/api/platform/session/sign-out" "$TMP/outB.json" -X POST -H @"$TMP/bearerB.h")
+  rm -f "$TMP/bearerB.h" "$TMP/staffB.h"
+  [ "$code" = 200 ] || warn "walls: the wall user's sign-out answered $code (report only, SEC-1)"
+  if [ "$probes" -gt 0 ]; then
+    if [ "$held" = "$probes" ]; then pass "walls: $held of $probes walls held between firm A and firm B on $BASE"
+    else warn "walls: $held of $probes walls held between firm A and firm B on $BASE (report only, SEC-1)"; fi
+  fi
+}
 signed_in
 [ "$case7" = yes ] || skip "case-read: needs check 6's signed-in session (QA-1075, report only)"
+[ "$walls8" = yes ] || skip "walls: needs check 6's signed-in session (SEC-1, report only)"
 
 if [ "$fails" -gt 0 ]; then echo "deploy-smoke: $fails check(s) failed against $BASE (expected environment $EXPECT)"; exit 1; fi
 echo "deploy-smoke: every check passed against $BASE (environment $EXPECT)"
