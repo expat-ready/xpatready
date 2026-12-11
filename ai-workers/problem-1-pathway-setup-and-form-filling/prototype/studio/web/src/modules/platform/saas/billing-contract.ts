@@ -13,7 +13,7 @@ export const Billing = z.object({
   hold: z.object({ reason: z.string(), since: z.string(), deletionDate: z.string() }).nullable(),
   businessAddress: z.unknown().nullable(),
   /** SA4-TAXNUM: the firm's sales tax numbers (absent on an older server: not shown). */
-  taxNumbers: z.object({ asked: z.boolean(), quebec: z.boolean(), addressSaved: z.boolean(), gstHstNumber: z.string().nullable(), qstNumber: z.string().nullable(), notRegistered: z.boolean(), recorded: z.boolean(),
+  taxNumbers: z.object({ asked: z.boolean(), quebec: z.boolean(), addressSaved: z.boolean(), gstHstNumber: z.string().nullable(), qstNumber: z.string().nullable(), notRegistered: z.boolean(), recorded: z.boolean(), version: z.string().nullable(),
     formats: z.object({ gstHst: z.string(), qst: z.string() }) }).optional(),
 });
 export type Billing = z.infer<typeof Billing>;

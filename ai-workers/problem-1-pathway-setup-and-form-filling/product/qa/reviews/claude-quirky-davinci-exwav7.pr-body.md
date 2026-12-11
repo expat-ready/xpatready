@@ -43,7 +43,7 @@ After the merge, at :4400 sign in as a Sample firm's Owner, open Plan and billin
 US$0 (no Stripe call, live AI off). Context share: one lane session.
 
 ## Questions for the tech lead (answered by Lead 98 on this PR, 09:4x IST)
-1. Migration: held until SA1-COUNTRY's migration merges; then re-stamp after it, run the pack on a fresh copy, then the reviewer; the tech lead reads the migration diff before the merge (migration and money).
+1. Migration (answered; done 12:0x IST, the folder is in this PR): held until SA1-COUNTRY's migration merged; then re-stamp after it, run the pack on a fresh copy, then the reviewer; the tech lead reads the migration diff before the merge (migration and money).
 2. Super Admin change: follow-up row **SA4-TAXNUM-SA** (S, system console), added by the tech lead in the next records batch.
 3. Card step: stays a prompt ("Needed before your first invoice" and the warning), never a block.
 4. QST format: stays Sample.
@@ -89,6 +89,14 @@ Pack after the fixes, fresh isolated copies, all exit 0: check_sa4_taxnum 28/28,
 
 11 Dec ~18:xx IST (wave 1 after the account switch, runtime lane): newest `origin/main` (aaf689bc83) merged in af71f9603e (no conflict; the migration folder keeps its stamp `20261211120000`, after SA1-COUNTRY's `20261211053000`, the newest on main). Pack on fresh isolated copies built from the merged branch, all exit 0: check_sa4_taxnum 28/28, check_sa4_taxnum_browser 14/14, check_r121_invoice_tax 28/28, check_r121_invoice_number 15/15, check_pf5s2_billing_browser 55/55, j_21 17/17, check_pf12_walls 111/0, check_pf3_platform_schema 75/0, check_pf5_signup_billing 107/0; graph.mjs --check exit 0; count-any 413 = 413 exit 0. Next: the tech lead's migration and money read on this head; the fresh reviewer's delta review (diff-only since 655c5ede6f); then ready and label.
 
+
+11 Dec 19:0x IST, Copilot review on 397a4e5962 (3 comments) and the `fast` check (2 guards), all answered in this push:
+* High, purge: `platform_firm_tax` is now in the platform purger (`PLATFORM_PURGE_TABLES`; no keep class: an issued invoice keeps its own copy of the numbers), and `check_pf11c_purge.ts` seeds firm A a tax row and sees it leave (73/0). Note: on main every closed firm is already blocked by other uncovered tables until PF-11c part 2b; this table no longer adds to them.
+* Medium, stale save (STANDARDS §4): the billing read gives the numbers' `version`; the save sends it, and a save from an older version is 409 STALE in words with the numbers now stored (checked under the firm's row lock). The page shows the words and reads again. New checks: 12 saves at once from one version → 1 saved, 11 × 409, one audit line; a second tab's save → 409, nothing saved.
+* Low: this body's migration section said "held"; the folder has been in the PR since 12:0x IST (reworded).
+* `fast`: the flaky guard (LR-151) now finds its reason on the two test `wait` lines (sign-up's 3-second form check and the mail poll; not retries); the UTC-day guard finds its `// utc-day:` reason on the invoice period line (UTC like the invoice date beside it).
+Pack after these, fresh isolated copies, all exit 0: check_sa4_taxnum 29/29, browser 14/14, pf11c_purge 73/0, r121 tax 28/28, r121 number 15/15, pf12_walls 111/0, pf3 75/0, j_21 17/17, pf5_signup_billing 107/0, pf5s2 55/55; eslint clean; typecheck.mjs PASS. Next: a fresh reviewer on this delta, then the tech lead's read of the delta (money: the purge list and the save contract).
+
 ## Proposed records (the tech lead's files; P-314 keeps them out of this lane's diff; added the same day as the code, P-170)
 For `product/ASSUMPTIONS.md` (after C12) and the end of `product/compliance-trace.md`, word for word:
 
@@ -104,7 +112,7 @@ Read 2026-12-11 on canada.ca (Canada Revenue Agency pages; web only, not saved u
 | SA4-TX2 | A firm's QST number is format-checked as 10 digits, TQ, 4 digits | Not on canada.ca: "To confirm a QST number, go to Revenu Québec." (https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-businesses/confirming-a-gst-hst-account-number.html, page date 2016-10-19; read 2026-12-11). Revenu Québec's page not read | Sample (ASSUMPTIONS C13) | `check_sa4_taxnum.ts` (QST pass and fail) | R1.21 |
 | SA4-TX3 | Our invoice to a firm shows: our name and GST/HST number, the date, the total, the GST/HST charged, the firm's name, a description (plan and period) and the payment terms; also the rest of SA-4-61's list (address, QST numbers, invoice number, discount, each tax) | "Input tax credit information requirements", https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/complete-file-input-tax-credit.html (page date 2026-10-14), for a total of $500 or more: "Supplier's business or trading name", "The invoice date", "The total amount paid or payable", "An indication of the total amount of GST/HST charged", "The supplier or intermediary's GST/HST registration number", "The buyer's name or trading name", "A brief description of the property or services", "The terms of payment"; read 2026-12-11 | Official (the list); our legal name, address, QST number and the terms' wording are Sample (ASSUMPTIONS C13); Unconfirmed: no counsel | `check_sa4_taxnum.ts` ("holds every SA-4-61 item") | R1.21 |
 
-## Migration SQL (held; cut after SA1-COUNTRY merges)
+## Migration SQL (in this PR: `prisma/migrations/20261211120000_shared__sa4_taxnum/`, cut after SA1-COUNTRY merged)
 ```sql
 -- SA4-TAXNUM (BACKLOG row SA4-TAXNUM, R1.21; SA-4-60, -61; schema file prisma/schema/platform-firm-tax.prisma, the platform
 -- baton): a firm's sales tax numbers, one row per firm, for every invoice we issue it.

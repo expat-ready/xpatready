@@ -20,7 +20,7 @@ export function TaxNumbersSection({ t: read, canEdit, onSaved }: { t: T | undefi
   const [gst, setGst] = React.useState(""), [qst, setQst] = React.useState(""), [none, setNone] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<StaffApiError | null>(null), [failed, setFailed] = React.useState<string | null>(null);
-  const [note, setNote] = React.useState<string | null>(null);
+  const [note, setNote] = React.useState<string | null>(null), [stale, setStale] = React.useState(false);
   const form = React.useRef<HTMLFormElement>(null), editButton = React.useRef<HTMLButtonElement>(null), noteBox = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => { if (note) noteBox.current?.focus(); }, [note]);
   if (!t || !t.asked) return null;
@@ -30,12 +30,14 @@ export function TaxNumbersSection({ t: read, canEdit, onSaved }: { t: T | undefi
     if (busy) return;
     setBusy(true); setError(null); setFailed(null);
     try {
-      const body = none ? { notRegistered: true, gstHstNumber: null, qstNumber: null } : { notRegistered: false, gstHstNumber: gst.trim() || null, qstNumber: qst.trim() || null };
+      const body = { ...(none ? { notRegistered: true, gstHstNumber: null, qstNumber: null } : { notRegistered: false, gstHstNumber: gst.trim() || null, qstNumber: qst.trim() || null }), version: t.version };
       const r = SetTaxNumbersAnswer.parse(await staffApi("/platform/billing/tax-numbers", { method: "PUT", json: body }));
       if (r.taxNumbers) setAnswer({ over: read, value: r.taxNumbers });
-      setEditing(false); setNote(r.changed ? (r.next ?? "Saved.") : "Nothing changed."); onSaved();
+      setEditing(false); setStale(false); setNote(r.changed ? (r.next ?? "Saved.") : "Nothing changed."); onSaved();
     } catch (x) {
-      if (x instanceof StaffApiError) {
+      if (x instanceof StaffApiError && x.status === 409) {   // STALE: changed meanwhile; show what is there now, in words
+        setEditing(false); setStale(true); setNote(x.message); onSaved();
+      } else if (x instanceof StaffApiError) {
         setError(x);
         const bad = Object.keys(x.problem.fields ?? {}).filter((k) => k in LABEL);
         setFailed(bad.length ? `Please check: ${bad.map((k) => LABEL[k]).join(", ")}.` : x.message);
@@ -69,7 +71,7 @@ export function TaxNumbersSection({ t: read, canEdit, onSaved }: { t: T | undefi
           {failed ? <Notice tone="danger" title="Not saved"><span data-tax-error>{failed}</span></Notice> : null}
           <div className="flex gap-2"><Button type="submit" busy={busy} data-tax-save>Save numbers</Button><Button type="button" variant="outline" onClick={() => { setEditing(false); window.setTimeout(() => editButton.current?.focus(), 0); }}>Cancel</Button></div>
         </form>) : null}
-      {note ? <div ref={noteBox} tabIndex={-1} className="mt-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Notice tone="ok"><span data-tax-saved>{note}</span></Notice></div> : null}
+      {note ? <div ref={noteBox} tabIndex={-1} className="mt-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Notice tone={stale ? "warn" : "ok"}><span data-tax-saved data-tax-stale={stale || undefined}>{note}</span></Notice></div> : null}
     </section>
   );
 }

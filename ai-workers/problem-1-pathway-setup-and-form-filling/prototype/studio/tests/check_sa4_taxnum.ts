@@ -21,7 +21,7 @@ const PORT = Number(process.argv[2] ?? 4731), DB = process.argv[3] ?? "xr_studio
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DB);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms)); // Flaky-reason: not a retry: sign-up refuses a form sent under 3 s (formStamp, bot check), and the verification mail is polled every 200 ms until it arrives (no ready event)
 const run = Date.now().toString(36);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- answers read loosely, as the journeys
 const j = async (method: string, path: string, body?: unknown, token?: string): Promise<{ status: number; body: any }> => {
@@ -34,7 +34,7 @@ ok("SA4 format: a GST/HST number of 9 digits, RT and 4 digits is accepted and st
 ok("SA4 format fail: 8 digits, 10 digits, another program (RP, RC), no reference or a 3-digit one is refused", ["12345678 RT 0001", "1234567890 RT 0001", "123456789 RP 0001", "123456789 RC 0001", "123456789", "123456789 RT 001", "123-456-789 RT 0001", "123456789 RT 0001 x"].every((v) => gstHstOf(v) === null));
 ok("SA4 format (Sample): a QST number of 10 digits, TQ and 4 digits is accepted", qstOf("1234567890tq0001") === "1234567890 TQ 0001");
 ok("SA4 format fail (Sample): a QST number in the GST/HST form or with 9 digits is refused", [" 123456789 RT 0001", "123456789 TQ 0001", "1234567890 TQ"].every((v) => qstOf(v) === null));
-const view = (c: string, p: string | null, g: string | null, q: string | null, n = false) => taxNumbersView({ countryCode: c, businessAddress: p ? { province_state: p } : null }, { gstHstNumber: g, qstNumber: q, notRegistered: n });
+const view = (c: string, p: string | null, g: string | null, q: string | null, n = false) => taxNumbersView({ countryCode: c, businessAddress: p ? { province_state: p } : null }, { gstHstNumber: g, qstNumber: q, notRegistered: n, version: null });
 ok("SA4 view: an Ontario firm with its GST/HST number is recorded; a Quebec firm needs its QST number too", view("CA", "ON", "123456789 RT 0001", null).recorded && !view("CA", "QC", "123456789 RT 0001", null).recorded && view("CA", "QC", "123456789 RT 0001", "1234567890 TQ 0001").recorded && view("CA", "QC", null, null, true).recorded);
 ok("SA4 view fail: a firm outside Canada is not asked; a Canadian firm with nothing recorded is not recorded", !view("US", null, null, null).asked && view("CA", "ON", null, null).asked && !view("CA", "ON", null, null).recorded);
 ok("SA4 period (break N1): one month from 31 Jan ends 28 Feb (29 in a leap year), not 3 Mar; a year from 29 Feb ends 28 Feb", periodEnd(new Date("2027-01-31T10:00:00Z"), 1).toISOString().slice(0, 10) === "2027-02-28" && periodEnd(new Date("2028-01-31T10:00:00Z"), 1).toISOString().slice(0, 10) === "2028-02-29" && periodEnd(new Date("2028-02-29T10:00:00Z"), 12).toISOString().slice(0, 10) === "2029-02-28" && periodEnd(new Date("2027-03-15T10:00:00Z"), 1).toISOString().slice(0, 10) === "2027-04-15");
@@ -61,7 +61,9 @@ async function firm(tag: string): Promise<Firm> {
   return { key: made.body.firmKey, id: sql(`select id from platform_firm where key = '${made.body.firmKey}'`), email, token: s.body.token };
 }
 const audits = (f: Firm) => Number(sql(`select count(*) from audit_event where firm_id = '${f.id}' and action = 'platform.firm.tax_numbers_changed'`));
-const put = (f: Firm, body: unknown) => j("PUT", "/api/platform/billing/tax-numbers", body, f.token);
+const versionOf = async (f: Firm) => (await j("GET", "/api/platform/billing", undefined, f.token)).body?.taxNumbers?.version ?? null;
+/** A save as the page sends it: with the version just read, unless the body brings its own (a stale tab). */
+const put = async (f: Firm, body: Record<string, unknown>) => j("PUT", "/api/platform/billing/tax-numbers", "version" in body ? body : { ...body, version: await versionOf(f) }, f.token);
 const GOOD = "123456789 RT 0001", GOOD2 = "111222333 RT 0002", QST = "1234567890 TQ 0001";
 
 const on = await firm("on");
@@ -113,17 +115,20 @@ ok("SA4: a change applies from the next invoice only: the record and audit move,
 const same = await put(on, { notRegistered: false, gstHstNumber: GOOD2 });
 ok("SA4 fail: saving the same numbers again changes nothing and writes no audit line", same.status === 200 && same.body?.changed === false && audits(on) === 2, same.body);
 
-// Break I1: saves at the same time queue up. Every audit line's "before" is the previous line's "after", so the lines
-// chain from the number held before the burst to the number stored after it (no line repeats a change or invents a before).
-const NUMS = [GOOD, "111222333 RT 0003", "444555666 RT 0004"];
-const burst = await Promise.all(Array.from({ length: 12 }, (_, i) => put(on, { notRegistered: false, gstHstNumber: NUMS[i % 3] })));
-const madeChange = burst.filter((r) => r.status === 200 && r.body?.changed === true).length;
+// Break I1 + Copilot (STANDARDS §4): 12 saves at once from pages that read the same version. The firm's row lock queues
+// them; the first changes the numbers, every other is 409 STALE with the numbers now there, and the one audit line's
+// before is the number held before the burst.
+const NUMS = [GOOD, "111222333 RT 0003", "444555666 RT 0004"], v0 = await versionOf(on);
+const burst = await Promise.all(Array.from({ length: 12 }, (_, i) => put(on, { notRegistered: false, gstHstNumber: NUMS[i % 3], version: v0 })));
+const won = burst.filter((r) => r.status === 200 && r.body?.changed === true), lost = burst.filter((r) => r.status === 409 && r.body?.code === "STALE");
+const stored = sql(`select gst_hst_number from platform_firm_tax where firm_id = '${on.id}'`);
 const lines = rawSql(`select coalesce(detail->>'gst_hst_number_before', '-') || '>' || coalesce(detail->>'gst_hst_number_after', '-') from audit_event where firm_id = '${on.id}' and action = 'platform.firm.tax_numbers_changed' order by at, id`).split("\n").map((x) => x.trim()).filter(Boolean).slice(2);
-const stored = sql(`select gst_hst_number from platform_firm_tax where firm_id = '${on.id}'`), net = new Map<string, number>();
-for (const l of lines) { const [b, a] = l.split(">"); net.set(b, (net.get(b) ?? 0) + 1); net.set(a, (net.get(a) ?? 0) - 1); }
-net.set(GOOD2, (net.get(GOOD2) ?? 0) - 1); net.set(stored, (net.get(stored) ?? 0) + 1);
-ok("SA4 fail (break I1): 12 saves at once: every answer is 200, one audit line per real change, and the lines chain from the old number to the stored one", burst.every((r) => r.status === 200) && lines.length === madeChange && lines.every((l) => { const [b, a] = l.split(">"); return b !== a && b !== "-"; }) && [...net.values()].every((v) => v === 0), { madeChange, lines, stored });
-await put(on, { notRegistered: false, gstHstNumber: GOOD2 });
+ok("SA4 fail (break I1, STANDARDS §4): 12 saves at once from the same version: one changes the numbers, 11 are 409 STALE showing the stored number, and one audit line from the old number to it",
+  !!v0 && won.length === 1 && lost.length === 11 && lost.every((r) => r.body?.taxNumbers?.gstHstNumber === stored) && lines.length === 1 && lines[0] === `${GOOD2}>${stored}`, { won: won.length, lost: lost.length, lines, stored });
+// Two tabs: the second tab still holds the version it opened with, so its save is refused, never a silent overwrite.
+const tabA = await versionOf(on), savedA = await put(on, { notRegistered: false, gstHstNumber: GOOD2, version: tabA });
+const savedB = await put(on, { notRegistered: false, gstHstNumber: GOOD, version: tabA });
+ok("SA4 fail (STANDARDS §4): a save from a page opened before the last change is 409 STALE in words; nothing saved, no audit line", savedA.status === 200 && savedB.status === 409 && savedB.body?.code === "STALE" && /changed since you opened them/.test(savedB.body?.detail ?? "") && sql(`select gst_hst_number from platform_firm_tax where firm_id = '${on.id}'`) === GOOD2 && audits(on) === 4, { a: savedA.status, b: savedB.body });
 
 // Quebec.
 const qc = await firm("qc");
@@ -132,7 +137,7 @@ const noQst = await put(qc, { notRegistered: false, gstHstNumber: GOOD });
 ok("SA4 fail: a Quebec firm without a QST number is 422 (unless it declares not registered)", noQst.status === 422 && /Quebec/.test(noQst.body?.fields?.qstNumber ?? "") && audits(qc) === 0, noQst.body);
 const badQst = await put(qc, { notRegistered: false, gstHstNumber: GOOD, qstNumber: "123456789 TQ 0001" });
 ok("SA4 fail: a QST number outside the (Sample) format is 422, naming it", badQst.status === 422 && /10 digits, TQ and 4 digits/.test(badQst.body?.fields?.qstNumber ?? ""), badQst.body);
-const both = await j("PUT", "/api/platform/billing/tax-numbers", { notRegistered: true, gstHstNumber: GOOD }, qc.token);
+const both = await put(qc, { notRegistered: true, gstHstNumber: GOOD });
 ok("SA4 fail: \"not registered\" with a number is 422 (one or the other)", both.status === 422 && !!both.body?.fields?.notRegistered, both.body);
 const declared = await put(qc, { notRegistered: true });
 ok("SA4 pass: a Quebec firm that declares it is not registered saves with no number", declared.status === 200 && sql(`select coalesce((select not_registered::text || coalesce(gst_hst_number, '-') || coalesce(qst_number, '-') from platform_firm_tax where firm_id = '${qc.id}'), '-')`) === "true--" && audits(qc) === 1, declared.body);

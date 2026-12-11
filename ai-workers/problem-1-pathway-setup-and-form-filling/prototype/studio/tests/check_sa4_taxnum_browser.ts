@@ -26,7 +26,7 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DB);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms)); // Flaky-reason: not a retry: sign-up refuses a form sent under 3 s (formStamp, bot check), and the verification mail is polled every 200 ms until it arrives (no ready event)
 const run = Date.now().toString(36);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- answers read loosely, as the journeys
 const j = async (method: string, path: string, body?: unknown, token?: string): Promise<{ status: number; body: any }> => {
