@@ -18,7 +18,9 @@
 // Only the passkey this run added is ever removed (the ids listed before the add are left alone).
 // Input: the URL as the one argument; the secret xr/staging/SMOKE_STAFF_TOTP's JSON {email, password, totpKey} on stdin
 // (never on a command line). Settings: SMOKE_TOTP_USED_STEP, the 30-second step check 6 used (Cognito takes a code once:
-// this waits for a later step); SMOKE_INSECURE=1, staging's no-domain mode (certificate not checked).
+// this waits for a later step). The certificate is always checked: no-domain staging (SMOKE_INSECURE=1, a self-signed
+// certificate) has passkeys off and deploy-smoke.sh skips check 8 there before this runs (CodeQL on #6442); here
+// SMOKE_INSECURE=1 is refused rather than ignored.
 // Output: one line per step, "ok <words>" or "no <words>"; deploy-smoke.sh prints them as PASS and WARN/FAIL. A sign-in right after a sign-out waits
 // past the next whole second (the server refuses a session whose whole-second sign-in time is not after the sign-out). Exit 0 when every step is ok, 1 otherwise, 2 for a usage error. Nothing printed holds the email, the
 // password, the key, a code, a token, a challenge, a credential id or a private key. US$0, never calls a model.
@@ -41,7 +43,7 @@ const local = base.protocol === "http:" && base.hostname === "127.0.0.1";
 if (base.protocol !== "https:" && !local) { process.stderr.write("passkey-smoke: the URL must be HTTPS\n"); process.exit(2); }
 const ORIGIN = base.origin;
 const FAULT = local ? (process.env.PASSKEY_SMOKE_FAULT ?? "") : "";
-const INSECURE = process.env.SMOKE_INSECURE === "1";
+if (process.env.SMOKE_INSECURE === "1") { process.stderr.write("passkey-smoke: SMOKE_INSECURE=1 is not supported (the certificate is always checked)\n"); process.exit(2); }
 
 // ------------------------------------------------------------------ HTTP: JSON in, JSON out, a status always
 function call(method, path, { body, token } = {}) {
@@ -49,7 +51,7 @@ function call(method, path, { body, token } = {}) {
     const data = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
     const headers = { accept: "application/json", ...(data ? { "content-type": "application/json", "content-length": data.length } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) };
     const lib = base.protocol === "https:" ? https : http;
-    const req = lib.request(new URL(path, base), { method, headers, timeout: 20_000, ...(INSECURE ? { rejectUnauthorized: false } : {}) }, (res) => {
+    const req = lib.request(new URL(path, base), { method, headers, timeout: 20_000 }, (res) => {
       const chunks = []; res.on("data", (c) => chunks.push(c));
       res.on("end", () => { const t = Buffer.concat(chunks).toString("utf8"); let j = null; try { j = t ? JSON.parse(t) : null; } catch { /* not JSON */ } resolve({ status: res.statusCode ?? 0, body: j }); });
     });
