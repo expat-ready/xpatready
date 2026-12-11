@@ -8,7 +8,7 @@ Row SEC-3 (DD-5, CR-714; P-999 security and scale proof pack). Budgets from SA-1
 * **Target:** staging only (`app.staging.lab.expatready.com` or staging's `xr-staging-app-…` load balancer). The script refuses any other host before a request, and stops if `/api/health/ready` does not name staging's environment `test`.
 * **Who:** the staging smoke staff user (RUNBOOK-deploy §"smoke staff user"; Sample firm), signed in once with password and authenticator code; the session is shared by every virtual user and signed out at the end.
 * **Load (Sample):** today's staging firms (workflow input, default 1) × 10; per firm SA-1B-278's gate profile, 20 staff with 20% active = 4 virtual staff, so 40 virtual staff for 10 firms; 5-minute ramp, 20-minute steady (SA-1B-278), think time 1–3 s (Sample). No source states expected launch load, so "10×" is the founder's ask (P-999 (3)), not a requirement figure.
-* **Routes:** case list, case page (Agent view), form-fill read (PQR view), save answer (one save in five iterations, its own value back with the id it read: no fact changes). Client link is **not run** (row SEC-3-LINK).
+* **Routes:** case list, case page (Agent view), form-fill read (PQR view), save answer (one save in five iterations, its own value back with the id it read: no fact changes). Client link is **not run** (row SEC-3-LINK, proposed to the tech lead on #6467).
 * **Stops:** at the first 5xx storm (more than 5 % of requests 5xx, judged after 1 minute; k6 `abortOnFail`). A budget miss never retries: it gets a row.
 
 ## Limits stated plainly
@@ -27,4 +27,4 @@ Row SEC-3 (DD-5, CR-714; P-999 security and scale proof pack). Budgets from SA-1
 | Case page | read | 300 ms | not run yet | | |
 | Form-fill read | read | 300 ms | not run yet | | |
 | Save answer | write | 600 ms | not run yet | | |
-| Client link | read | 300 ms | not run (SEC-3-LINK) | | |
+| Client link | read | 300 ms | not run (SEC-3-LINK, proposed) | | |
