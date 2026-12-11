@@ -50,10 +50,13 @@ Not the item's last PR: R1.35 goes on in AG18-CASE, so no "Completes:" line.
 
 * Round 3 (e3ab774a, allowed by the tech lead; reviewer Block on I3 and I4, breaker 1 Major and 3 Minors). The write-time re-check held in every attack. I3 = breaker r3 Major 1 and Minor 2: each program row re-read the whole configuration inside its write, unlocked. Fixed in the head commit: `ImportPrograms.offeredCheck` reads the startable programs once per run, and each row holds its program's not-retired `combination` row `FOR SHARE`, as it holds the service row. I4: lock-timeout fail case for both. N4: the batch's end state is asserted (PARTIAL, 5 errors). Mutations, each failing one new case (40/41): no `FOR SHARE`; no retired filter; the configuration read per row (6 reads instead of 1). Breaker r3 Minors 3 and 4 are follow-ups: a skipped in-file duplicate imported when its earlier row is gone is the engine's existing rule, marked "Different from the preview"; the step indicator following unsaved columns can import nothing and is unchanged from 0d4ae8c6. Browser check 26/26; pf10a 82, pf10b 72 unchanged.
 
+* Round 4, fresh reviewer on the whole head c6f3ff79 (allowed by the tech lead): **Approve**, 0 Important, journey 9.5/10. Its own runs: program map 41/41, browser 26/26, a walk by mouse and at 400 px, wrong-role 403s, graph check exit 0. A live race retired the mapped program 1.5 s into a 1,500-row job: rows 1-52 were written and rows 53-1,500 are `program_gone`, about 5 ms a row. Its one Nit (N5, a 404 on Preview after a mapped program is retired does not name the group) is a follow-up. The commit after c6f3ff79 adds only the fresh review's two files and this body: no code.
+
 ## Questions
 Answered by the tech lead (Lead 98, #6425, 11 Dec 10:4x IST): concept addendum approved, re-size M + S accepted; (1) an unconfirmed group is skipped (AG-18-10), not refused; (2) `IMPORT_CHECK_TARGET=1` yes; (3) Programs after Columns.
 
 ## Follow-ups
+* **Preview's 404 names the group** whose program or service was retired after the Programs step loaded (fresh review N5).
 * **Import run vs preview:** a row skipped as an in-file duplicate is imported when its earlier row errors (now also on `program_gone`); and the step indicator follows unsaved columns after "Back to the last preview" (breaker r3 Minors 3, 4).
 * **Service names: full case folding** (`ß`/`SS`, Turkish `İ`, full-width letters) and the program-name limit counted in code points (review r2 N2, N3; breaker r2 minors 5-6).
 * **A Services settings row** can use `POST /api/front-office/services`; there is still no list, rename or retire of a service.
