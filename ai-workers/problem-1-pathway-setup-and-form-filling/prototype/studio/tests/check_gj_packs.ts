@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadPacks, packProblems, nightlyIds, copyLine, copySettings, copyOf, copyDb, stepFile, stepCommand, WALKS_CAP } from "./journeys/golden/run-gj.mjs";
+import { loadPacks, packProblems, nightlyIds, copyLine, copySettings, copyOf, copyDb, stepCommand, WALKS_CAP } from "./journeys/golden/run-gj.mjs";
 
 const STUDIO = join(import.meta.dirname, "..");
 const RUNNER = join(import.meta.dirname, "journeys/golden/run-gj.mjs");
