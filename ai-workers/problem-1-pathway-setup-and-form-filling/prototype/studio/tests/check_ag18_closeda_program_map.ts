@@ -153,6 +153,12 @@ try {
     add.status === 201 && add.body.label === "Notary" && add.body.sortOrder === maxOrder + 1 && sql(`select firm_id from fo_service where id = '${add.body.id}'`) === FIRM_A && sql(`select count(*) from audit_event where action = 'fo.service.created' and entity_key = '${add.body.id}'`) === "1", add.body);
   const twice = await call("POST", "/api/front-office/services", { token: tR, body: { label: "NOTARY" } }), short = await call("POST", "/api/front-office/services", { token: tR, body: { label: "N" } }), extra = await call("POST", "/api/front-office/services", { token: tR, body: { label: "Ok name", firmId: FIRM_B } });
   ok("AG18-CLOSEDa DW5 fail: the same name in other letters, a 1-character name and an unknown field (a firm) → 422", twice.status === 422 && short.status === 422 && extra.status === 422 && twice.body.fields?.label, [twice.body, short.body, extra.status]);
+  // Breaker M3 and its wildcard minor (#6425, 7e90c4be): case is folded in every alphabet, and % or _ are letters, not wildcards.
+  const cyr = await call("POST", "/api/front-office/services", { token: tR, body: { label: "Рабочая виза" } }), cyrUp = await call("POST", "/api/front-office/services", { token: tR, body: { label: "РАБОЧАЯ ВИЗА" } });
+  const acc = await call("POST", "/api/front-office/services", { token: tR, body: { label: "étude" } }), accUp = await call("POST", "/api/front-office/services", { token: tR, body: { label: "ÉTUDE" } });
+  ok("AG18-CLOSEDa M3 fail: the same name in non-English capitals is refused 422 (Cyrillic, accented)", cyr.status === 201 && cyrUp.status === 422 && acc.status === 201 && accUp.status === 422, [cyr.status, cyrUp.status, acc.status, accUp.status]);
+  const wild = await call("POST", "/api/front-office/services", { token: tR, body: { label: "Notar_" } });
+  ok("AG18-CLOSEDa M3 pass: \"Notar_\" is its own name (an underscore is no wildcard for \"Notary\")", wild.status === 201, wild.body);
   const NOTARY = add.body.id as string;
   const OTHER = (await db.foService.create({ data: { firmId: FIRM_B, label: "Other firm's service", sortOrder: 99, createdBy: "seed:test" } })).id;
 
@@ -213,6 +219,14 @@ try {
   ok("AG18-CLOSEDa DW9 pass: the same map in another order keeps the code", typeof hA === "string" && hA === hA2, [hA, rA2.body]);
   const stale = await call("POST", `/api/platform/imports/${up.body.id}/run`, { token: tR, body: { dryRunHash: hA } });
   ok("AG18-CLOSEDa DW9 fail: unconfirming one group (columns unchanged) gives a new code, and Import with the old code is refused DRY_RUN_CHANGED", hB !== hA && stale.status === 409 && stale.body.code === "DRY_RUN_CHANGED", [hA, hB, stale.body]);
+  // Breaker M1 (#6425, 7e90c4be): a service switched off after the preview stops Import before anything is written.
+  made.length = 0;
+  sql(`update fo_service set active = false where id = '${NOTARY}'`);
+  const offNow = await call("POST", `/api/platform/imports/${up.body.id}/run`, { token: tR, body: { dryRunHash: hB } }); await jobs.runDue();
+  const offState = sql(`select state from plat_import_batch where id = '${up.body.id}'`);
+  sql(`update fo_service set active = true where id = '${NOTARY}'`);
+  ok("AG18-CLOSEDa M1 fail: a mapped service switched off after the preview → Import 409 PROGRAMS_CHANGED, nothing written, the preview still ready",
+    offNow.status === 409 && offNow.body.code === "PROGRAMS_CHANGED" && made.length === 0 && offState === "DRY_RUN_READY", [offNow.body, made, offState]);
   made.length = 0;
   const go = await call("POST", `/api/platform/imports/${up.body.id}/run`, { token: tR, body: { dryRunHash: hB } }); await jobs.runDue();
   ok("AG18-CLOSEDa DW3/DW4 pass: the run writes what the preview showed: the program's key, the service's id, nothing for the unconfirmed group",

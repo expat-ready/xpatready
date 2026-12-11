@@ -28,7 +28,10 @@ export async function addService(db: PrismaClient, ports: Pick<SalesPorts, "audi
     // One writer at a time per firm, so two "Add a service" at once never make the same name twice.
     await tx.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${`fo_service:${firmId}`}, 0))`;
     if (!(await tx.foSalesSetup.findFirst({ where: firmScope(firmId), select: { firmId: true } }))) return conflict("Your firm's front office is not set up yet, so a service cannot be added.", "NO_FRONT_OFFICE");
-    const same = await tx.foService.findFirst({ where: firmScope(firmId, { label: { equals: label, mode: "insensitive" as const } }), select: { id: true } });
+    // Breaker M3 and its wildcard minor (#6425, 7e90c4be): compared here, not by the database's insensitive match (ILIKE
+    // under the C collation folds only ASCII letters, and reads % and _ as wildcards): NFC, then Unicode lower case.
+    const key = (x: string) => x.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+    const same = (await tx.foService.findMany({ where: firmScope(firmId), select: { id: true, label: true } })).find((x) => key(x.label) === key(label));
     if (same) return unprocessable("Your firm already has a service with this name.", { label: "Your firm already has a service with this name." }, { serviceId: same.id });
     const last = await tx.foService.aggregate({ where: firmScope(firmId), _max: { sortOrder: true } });
     const s = await tx.foService.create({ data: { firmId, label, sortOrder: (last._max.sortOrder ?? 0) + 1, createdBy: actorOf(ctx) }, select: { id: true, label: true, sortOrder: true, combinationId: true, active: true } });

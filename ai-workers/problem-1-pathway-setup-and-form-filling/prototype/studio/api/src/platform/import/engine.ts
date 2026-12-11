@@ -286,6 +286,14 @@ export class ImportService {
       if (hash !== b0.dryRunHash) fail(409, "DRY_RUN_CHANGED", "The rules for this kind of record changed since the preview: run the preview again.");
       // The attestation the batch runs under is the one its dry run named (frozen from the run on, PF-10a's trigger).
       if (t.personalData && !b0.attestationId) fail(409, "ATTESTATION_NEEDED", "An Owner of the firm must first confirm the firm may import personal data; then run the preview again.");
+      // Breaker M1 (#6425, 7e90c4be): the hash proves the map is the one previewed, not that its programs and services are
+      // still offered. A program retired, or a service switched off, since the preview stops the run before anything is written.
+      const confirmedTo = (Mapping.parse(b0.mapping).programs?.groups ?? []).filter((g) => g.confirmed && g.to).map((g) => g.to!);
+      if (confirmedTo.length) {
+        const opts = await this.programOptions(s.firmId);
+        const gone = confirmedTo.filter((to) => to.kind === "PROGRAM" ? !opts.programs.some((p) => p.key === to.key) : !opts.services.some((x) => x.id === to.id));
+        if (gone.length) fail(409, "PROGRAMS_CHANGED", "A program or service in your map was retired or switched off after the preview, so nothing was imported. Open Programs, map those names again, then preview again.");
+      }
       await this.d.db.$transaction(async (tx) => {
         const n = await tx.platImportBatch.updateMany({ where: { firmId: s.firmId, id: b0.id, state: "DRY_RUN_READY", dryRunHash: body.dryRunHash }, data: { state: "RUNNING" } });
         if (n.count !== 1) fail(409, "ALREADY_RUNNING", "This import has already started.");
