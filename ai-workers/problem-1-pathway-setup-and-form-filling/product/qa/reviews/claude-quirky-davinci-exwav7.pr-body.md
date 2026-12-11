@@ -87,6 +87,8 @@ US$0 (no Stripe call, live AI off). Context share: one lane session.
 * Not changed (follow-ups for the tech lead): reviewer Nit 1 ("Not recorded yet." up to three times for a Quebec firm), the pre-existing Quebec stand-in invoice charging GST only, the pre-existing 503 on change-plan without Stripe, `platform_firm_tax` not yet named by the firm-closure purger (PF-11c part 2b), and the Stripe tax-id sync.
 Pack after the fixes, fresh isolated copies, all exit 0: check_sa4_taxnum 28/28, browser 14/14, r121 tax 28/28, r121 number 15/15, pf12_walls 111/0, pf3 75/0, j_21 17/17, pf5_signup_billing 107/0, pf5s2 55/55; eslint clean; typecheck.mjs PASS (no new errors). Next: a fresh reviewer on the new head, diff-only.
 
+11 Dec ~18:xx IST (wave 1 after the account switch, runtime lane): newest `origin/main` (aaf689bc83) merged in af71f9603e (no conflict; the migration folder keeps its stamp `20261211120000`, after SA1-COUNTRY's `20261211053000`, the newest on main). Pack on fresh isolated copies built from the merged branch, all exit 0: check_sa4_taxnum 28/28, check_sa4_taxnum_browser 14/14, check_r121_invoice_tax 28/28, check_r121_invoice_number 15/15, check_pf5s2_billing_browser 55/55, j_21 17/17, check_pf12_walls 111/0, check_pf3_platform_schema 75/0, check_pf5_signup_billing 107/0; graph.mjs --check exit 0; count-any 413 = 413 exit 0. Next: the tech lead's migration and money read on this head; the fresh reviewer's delta review (diff-only since 655c5ede6f); then ready and label.
+
 ## Proposed records (the tech lead's files; P-314 keeps them out of this lane's diff; added the same day as the code, P-170)
 For `product/ASSUMPTIONS.md` (after C12) and the end of `product/compliance-trace.md`, word for word:
 
