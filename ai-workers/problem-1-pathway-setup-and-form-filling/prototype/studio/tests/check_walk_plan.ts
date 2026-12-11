@@ -147,6 +147,11 @@ ok(`W18a NO_JOURNEY_YET is Lead 26's list or a subset of it (${NO_JOURNEY_YET.le
 ok(`W18 Lead 26's ruling on this tree: the ${yetNow.length} listed Works rows with no journey (${yetNow.join(" ")}) are named "no journey yet" in the reason, not walked, not a FAIL; a row that becomes Works with no journey (${fresh}, made up) is still a FAIL entry in the matrix`,
   yetNow.every((r) => NO_JOURNEY_YET.includes(r)) && noJ.filter((e) => e.yet).every((e) => !nNames.includes(e.name)) && (yetNow.length === 0 || ny.reason.includes(`no journey yet: ${yetNow.join(" ")}`))
   && !!fe && fe.journey === false && !fe.yet && ny3.matrix.flatMap((b: { names: string }) => b.names.split(" ")).includes(fe.name) && ny3.reason.includes(`${fresh} (${fe.name})`) && Object.isFrozen(NO_JOURNEY_YET), { yetNow, fresh, fe, reason: ny3.reason });
+// NIGHTLY-RED-1211 (review round 1, Nit 4): the plan's default wiring uses PROVEN_ELSEWHERE: on this tree's table, every
+// listed row whose journey exists is marked elsewhere and not walked (j_57 and j_91 today), and the reason names them.
+const listedJ = Object.keys(PROVEN_ELSEWHERE).filter((r) => works.includes(r)).map(expectJ);
+ok(`W18b PROVEN_ELSEWHERE is wired into the plan by default: ${listedJ.join(" ") || "none"} on this tree's table are marked elsewhere, not walked, and named in the reason`,
+  listedJ.length > 0 && listedJ.every((j) => (ny.entries as NE[]).find((e) => e.name === j)?.elsewhere && !nNames.includes(j)) && /proven elsewhere: /.test(ny.reason), { listedJ, reason: ny.reason });
 const n = readFileSync(join(ROOT, ".github", "workflows", "nightly.yml"), "utf8"), nc = n.replace(/^\s*#.*$/gm, "");
 const job = (name: string) => { const i = nc.indexOf(`\n  ${name}:`); const j = nc.slice(i + 1).search(/\n  [a-z][a-z-]*:\n/); return i < 0 ? "" : nc.slice(i, j < 0 ? undefined : i + 1 + j); };
 const wp = job("walks-plan"), wk = job("walks"), wr = job("walks-report");

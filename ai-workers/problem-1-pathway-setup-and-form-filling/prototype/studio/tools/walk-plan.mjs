@@ -24,7 +24,10 @@
 //     journey (its rows together). A Works row with no j_<n>.ts is an entry too, "no journey", that fails (P-405), never
 //     skipped, except the rows in NO_JOURNEY_YET (Lead 26's ruling, 5 Dec: the 14 Works rows with no journey on that day):
 //     listed in the plan's reason and the nightly summary as "no journey yet: <rows>", not walked, not failing the run.
-//     A row that becomes Works later without a journey is still a FAIL; a listed row whose j_<n>.ts lands walks as usual. No cap on the plan: the entries go in batches of 20, one nightly job a batch. No fixtures (walks.yml's
+//     A row that becomes Works later without a journey is still a FAIL; a listed row whose j_<n>.ts lands walks as usual.
+//     The rows in PROVEN_ELSEWHERE (NIGHTLY-RED-1211: proven only by a keyed walk or a deploy) are not walked either,
+//     journey or not: "proven elsewhere: <row> in <workflow>" in the reason and the warning, "proven in <workflow>" in the
+//     report (red nights 0, listed in proven_elsewhere). No cap on the plan: the entries go in batches of 20, one nightly job a batch. No fixtures (walks.yml's
 //     own self-test proves the machinery). `verdict` judges one walk.json (exit 0 and no FAIL step, else FAIL: a FAIL
 //     step fails the nightly job, unlike push); `nightly-report` writes walks-nightly.json (nightly.yml uploads it as the
 //     artifact "walks-nightly"; nothing is written to qa/): rows (row, journey, verdict, run id, sha) and the nights each
@@ -180,7 +183,7 @@ export function nightlyPlan({ d, all, caps, sha = "", size = CAP, yet = NO_JOURN
     + (none.length ? `; ${none.length} with no journey file, each a FAIL ("no journey", P-405): ${none.map((e) => `${e.items} (${e.name})`).join(", ")}` : "")
     + (later.length ? `; no journey yet: ${later.join(" ")} (Lead 26's ruling: listed, not walked, not failing)` : "")
     + (away2.length ? `; proven elsewhere: ${away2.join(", ")} (NIGHTLY-RED-1211: listed, not walked, not failing)` : "");
-  const warn = [none.length ? `Works rows with no journey (FAIL, P-405): ${none.map((e) => e.items).join(" ")}` : "", later.length ? `no journey yet: ${later.join(" ")}` : ""].filter(Boolean).join("; ");
+  const warn = [none.length ? `Works rows with no journey (FAIL, P-405): ${none.map((e) => e.items).join(" ")}` : "", later.length ? `no journey yet: ${later.join(" ")}` : "", away2.length ? `proven elsewhere: ${away2.join(", ")}` : ""].filter(Boolean).join("; ");
   return { matrix, entries, reason, warn, sha: String(sha || "") };
 }
 
