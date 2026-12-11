@@ -1,12 +1,13 @@
 // Firm, users and case team (C6.11, M3-11, BR-20; stand-ins SI-9 and SI-15): pure rules, no database. The firms and
-// their users are seeded Sample data (samples/firms.json); the team's AG-01 owns firm setup and users and AG-07
-// CaseTeamMember the case team, and plug in here later in the same shape. Words (P-154): the representative is licensed
+// their users come from the platform tables (IJ-2: api/src/firms.ts reads them; AG-01's firm setup and users) in this
+// shape; AG-07 CaseTeamMember the case team plugs in here later in the same shape. Words (P-154): the representative is licensed
 // and named on IMM 5476; a case officer prepares the case; firm admin is a duty (assignment). Every name, licence body
 // and number is Sample. Legal points: Unconfirmed: no counsel.
 
 export type Duty = "case" | "represent" | "firm_admin";
 export type Licence = { body: string; category: string; number: string };
-export type FirmUser = { id: string; name: string; duties: Duty[]; licence: Licence | null; family_name?: string; given_names?: string; email?: string };
+/** `left` (IJ-2): no longer active in the firm (deactivated or suspended): kept only so the case team's history names them. */
+export type FirmUser = { id: string; name: string; duties: Duty[]; licence: Licence | null; family_name?: string; given_names?: string; email?: string; left?: true };
 export type Office = { unit?: string | null; street_number?: string | null; street_name?: string | null; city?: string | null; province_state?: string | null; postal_code?: string | null; country?: string | null; phone?: { country_code: string; number: string; extension?: string } | null;
   /** B107: the office's fax, when it has one (IMM 5476 question 7 prints a fax box; its gate writes it only then). */
   fax?: { country_code: string; number: string } | null };

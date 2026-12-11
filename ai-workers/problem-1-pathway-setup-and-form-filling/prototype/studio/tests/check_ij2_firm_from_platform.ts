@@ -1,0 +1,146 @@
+// IJ-2 (P-841; design/front-door-concept-2026-11-25.md §5, the identity join, part 2; R1.3): the case side reads a firm and
+// its people from the platform tables (api/src/firms.ts: platform_firm, platform_staff, platform_staff_credential,
+// platform_role_grant, platform_role_permission), never from samples/firms.json, which only the Local seed reads. Each rule
+// has a pass and a fail.
+//   1. without a server: no case-side file reads samples/firms.json (the checker names a planted read); the simulated case
+//      people carry their firm key; the person-id rule of the contract takes a staff id.
+//   2. the isolated copy, through the API (local sign-in stand-in):
+//      a. a firm made by sign-up: its Owner, before any licence record, is refused in words about the licence (never
+//         "not staff of a firm"); after saving their own licence record, opens a case (201), the case is the new firm's,
+//         and its team names the Owner as representative of record with the saved licence; a changed licence number is
+//         read at once (no copy kept);
+//      b. the Sample firm, now from its platform rows: user-O opens a case with user-R as representative (the firm's
+//         default), and a deactivated person is neither offered nor accepted as representative;
+//      c. another firm's session on the new firm's case: 404.
+// No model call, US$0. Run from prototype/ (never :4400; run-suites.sh reads the next line, then stops the copy):
+//   zsh studio/tools/isolated.sh rt_ij2 4592 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_ij2_firm_from_platform.ts 4592 xr_studio_rt_ij2
+// By hand: start with --ttl 60, run tsx with --tsconfig studio/api/tsconfig.json, then isolated.sh rt_ij2 4592 stop.
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { RUNTIME_ACTORS } from "../api/src/core.ts";
+import { caseIdOfStaff, firmKeyOfActor, simulatedFirmKey } from "../api/src/firms.ts";
+import { NewCase } from "../contracts/runtime.ts";
+
+const [PORT, DB] = process.argv.slice(2);
+if (PORT === "4400") { console.log("refused: never the demo on :4400"); process.exit(2); }
+let pass = 0, fail = 0;
+const ok = (label: string, cond: boolean, info?: unknown) => { if (cond) { pass++; console.log(`PASS  ${label}`); } else { fail++; console.log(`FAIL  ${label}  ${JSON.stringify(info ?? "").slice(0, 400)}`); } };
+const STUDIO = join(import.meta.dirname, "..");
+
+// ------------------------------------------------------------------------------- 1. without a server
+/** The Local seed and the one Sample-key list allowed to read the file (each with its reason). */
+const ALLOWED: Record<string, string> = {
+  "api/src/platform/seed-sample-firms.ts": "the Local seed: writes the Sample firms' platform rows",
+  "api/src/platform/web-address/firm-created.ts": "a one-off backfill command: finds the Sample firms by key behind the walls (no case-side read)",
+};
+/** Files under the given folders whose code (not comments) reads samples/firms.json. */
+export function firmsJsonReaders(files: { path: string; text: string }[]): string[] {
+  const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l) => l.replace(/(^|[^:"'`])\/\/.*$/, "$1")).join("\n");
+  return files.filter((f) => /["'`][^"'`\n]*firms\.json["'`]|"samples",\s*"firms\.json"/.test(code(f.text))).map((f) => f.path);
+}
+const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? (n === "node_modules" ? [] : walk(p)) : /\.(ts|tsx|mts)$/.test(n) ? [p] : []; });
+const sources = ["api/src", "engine", "ports"].flatMap((d) => walk(join(STUDIO, d))).map((p) => ({ path: relative(STUDIO, p), text: readFileSync(p, "utf8") }));
+const readers = firmsJsonReaders(sources);
+ok("IJ-2 pass (static): no case-side file reads samples/firms.json; only the Local seed and the Sample-key backfill do", readers.every((r) => r in ALLOWED) && readers.includes("api/src/platform/seed-sample-firms.ts"), readers);
+const firmsTs = sources.find((s) => s.path === "api/src/firms.ts")!.text;
+ok("IJ-2 pass (static): firms.ts reads the platform tables (platform firm, staff, role permissions) and no file", /platformFirm\.findUnique/.test(firmsTs) && /platformStaff\.findMany/.test(firmsTs) && /platformRolePermission/.test(firmsTs) && !/readFileSync|firms\.json"/.test(firmsTs.replace(/^\/\/.*$/gm, "")));
+ok("IJ-2 fail (static): a planted read of the file, in code, is named; one in a comment is not",
+  JSON.stringify(firmsJsonReaders([{ path: "x.ts", text: `const f = readFileSync(join(STUDIO, "samples", "firms.json"), "utf8");` }, { path: "y.ts", text: `// read samples/firms.json once\nconst a = 1;` }, { path: "z.ts", text: `const p = "../samples/firms.json";` }])) === JSON.stringify(["x.ts", "z.ts"]));
+ok("IJ-2 fail (static): no case-side file but the demo reset and its golden check uses the Sample firms' list",
+  sources.filter((s) => /sampleFirmKeys|readSampleFirms/.test(s.text) && !s.path.startsWith("api/src/platform/")).map((s) => s.path).sort().join() === "api/src/demo-golden-check.ts,api/src/demo.ts",
+  sources.filter((s) => /sampleFirmKeys|readSampleFirms/.test(s.text)).map((s) => s.path));
+const sample = JSON.parse(readFileSync(join(STUDIO, "samples", "firms.json"), "utf8")) as { firms: { key: string; users: { id: string }[] }[] };
+ok("IJ-2 pass (simulated people): each simulated case person carries the firm the Local seed puts them in",
+  sample.firms.every((f) => f.users.every((u) => simulatedFirmKey({ id: u.id }) === f.key)));
+ok("IJ-2 fail (simulated people): a client and a configuration person are in no firm", simulatedFirmKey({ id: "user-P" }) === null && simulatedFirmKey({ id: "user-A" }) === null && firmKeyOfActor(RUNTIME_ACTORS.find((a) => a.id === "user-P")!) === null);
+ok("IJ-2 pass (ids): an invited person's case-side id is their staff id in lower case; a seeded one keeps their actor id",
+  caseIdOfStaff({ id: "0A0A0A0A-0000-4000-8000-000000000001", actorId: null }) === "0a0a0a0a-0000-4000-8000-000000000001" && caseIdOfStaff({ id: "x", actorId: "user-R" }) === "user-R");
+const base = { combinationId: crypto.randomUUID(), reference: "IJ2-REF", clientActor: "user-P", principal: { displayName: "Sample Client" } };
+ok("IJ-2 pass (contract): a staff id can be named as the representative of record and as a case officer",
+  NewCase.safeParse({ ...base, representative: "0a0a0a0a-0000-4000-8000-000000000001", caseOfficers: ["user-O", "0a0a0a0a-0000-4000-8000-000000000002"] }).success);
+ok("IJ-2 fail (contract): anything else (an e-mail, an upper-case id, a typed name) is refused as before",
+  ["owner@firm.example.com", "0A0A0A0A-0000-4000-8000-000000000001", "Elena", "user-"].every((r) => !NewCase.safeParse({ ...base, representative: r }).success));
+
+// ------------------------------------------------------------------------------- 2. the isolated copy
+async function throughApi() {
+  const BASE = `http://localhost:${PORT}`;
+  const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin", "/usr/lib/postgresql/16/bin", "/usr/local/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
+  const sql = (q: string) => execFileSync(join(BIN, "psql"), ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio", "-d", DB, "-XAtq", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8" }).trim();
+  type Res = { status: number; body: any };   // eslint-disable-line @typescript-eslint/no-explicit-any
+  const api = async (method: string, path: string, h: Record<string, string>, body?: unknown): Promise<Res> => {
+    const r = await fetch(`${BASE}/api${path}`, { method, headers: { "content-type": "application/json", ...h }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const t = await r.text(); let b: unknown = t; try { b = JSON.parse(t); } catch { /* text */ }
+    return { status: r.status, body: b };
+  };
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const signIn = async (firmKey: string, who: { actorId?: string; email?: string }) => { const r = await api("POST", "/platform/session/local", {}, { firmKey, ...who, secondStep: true }); if (r.status !== 200) throw new Error(`sign-in ${firmKey}: ${r.status} ${JSON.stringify(r.body)}`); return r.body.token as string; };
+  const run = Date.now().toString(36);
+
+  // A firm made by sign-up (PF-5's public door; the code comes by the demo inbox).
+  const email = `owner.ij2.${run}@example.com`, firmName = `Sample IJ2 Firm ${run}`;
+  const pub = await api("GET", "/public/plans", {}); await wait(3300);
+  await api("POST", "/public/signup", {}, { email, password: "Correct-horse-9!", firmName, countryCode: "CA", planCode: "team", acceptedTerms: (pub.body.terms ?? []).map((t: { id: string }) => t.id), formStamp: pub.body.formStamp });
+  let mail: { subject: string; body: string } | undefined;
+  for (let i = 0; i < 75 && !mail; i++) { await wait(200); mail = ((await api("GET", `/demo/platform-inbox?address=${encodeURIComponent(email)}`, {})).body.messages ?? []).find((m: { subject: string }) => m.subject === "Your ExpatReady verification code"); }
+  const m = mail?.body.match(/sign-up\/verify#token=([A-Za-z0-9_-]{43})&code=(\d{6})/);
+  const made = m ? await api("POST", "/public/signup/verify", {}, { token: m[1], code: m[2] }) : { status: 0, body: {} };
+  const key: string = made.body?.firmKey ?? "";
+  ok("setup: a firm is made by sign-up (not a Sample firm: not in samples/firms.json)", !!key && !sample.firms.some((f) => f.key === key), made);
+  if (!key) return;
+  const tN = await signIn(key, { email });
+  const me = await api("GET", "/platform/me", { authorization: `Bearer ${tN}` });
+  const ownerId = String(me.body?.staffId ?? "").toLowerCase();
+  ok("setup: its Owner signs in (local stand-in)", !!tN && !!ownerId, me.status);
+
+  const openable = async () => ((await api("GET", "/runtime/openable", { "x-actor": "user-O" })).body ?? []).find((r: { combination: string; startable: boolean }) => /Visitor visa/.test(r.combination) && r.startable);
+  let vv = await openable();
+  if (!vv) { execFileSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), join(STUDIO, "tests", "runtime", "setup_visitor_visa.ts"), PORT, DB], { stdio: ["ignore", "ignore", "inherit"], timeout: 600_000 }); vv = await openable(); }
+  ok("setup: Visitor visa releasable on this copy", !!vv);
+  const open = (h: Record<string, string>, ref: string, extra: Record<string, unknown> = {}) => api("POST", "/runtime/cases", h, { combinationId: vv?.combination_id, reference: ref, clientActor: "user-Q", principal: { displayName: `Sample Client ${ref}` }, ...extra });
+
+  // a. the new firm: its people are its platform rows
+  const firmRead = await api("GET", "/runtime/firm", { "x-staff-session": tN });
+  ok("IJ-2 pass (a): the new firm's \"Open a case\" read answers 200 with its own name, its Owner listed by staff id, one person (solo)",
+    firmRead.status === 200 && firmRead.body?.key === key && firmRead.body?.name === firmName && firmRead.body?.solo === true && firmRead.body?.users?.length === 1 && firmRead.body.users[0].id === ownerId && firmRead.body?.you?.id === ownerId, firmRead.body);
+  const before = await open({ "x-staff-session": tN }, `IJ2-N0-${run}`);
+  ok("IJ-2 fail (a): before any licence record, opening a case is refused in words about the licence (422), never \"not staff of a firm\"; nothing written",
+    before.status === 422 && /no licensed representative/.test(JSON.stringify(before.body)) && !/not staff of a firm/.test(JSON.stringify(before.body)) && sql(`select count(*) from runtime_case where reference = 'IJ2-N0-${run}'`) === "0", before);
+  const lic = await api("PUT", `/platform/staff/${ownerId}/credential`, { authorization: `Bearer ${tN}` }, { representativeType: "rcic", licensingBody: "CICC", licenceNumber: "R700001" });
+  ok("setup (a): the Owner saves their own licence record (Sample)", lic.status < 300, lic);
+  const opened = await open({ "x-staff-session": tN }, `IJ2-N1-${run}`);
+  const cN = opened.body?.id as string;
+  ok("IJ-2 pass (a): a firm made by sign-up opens a case (201)", opened.status === 201 && !!cN, opened);
+  ok("IJ-2 pass (a): the case is the new firm's (its key and its platform firm id)", !!cN && sql(`select c.firm_key = '${key}' and c.firm_id = f.id from runtime_case c join platform_firm f on f.key = '${key}' where c.id = '${cN}'`) === "t");
+  const team = cN ? await api("GET", `/runtime/cases/${cN}/team`, { "x-staff-session": tN }) : { status: 0, body: null };
+  ok("IJ-2 pass (a): its team names the Owner as representative of record, with the saved licence",
+    team.status === 200 && team.body?.representative?.id === ownerId && team.body?.representative?.licence?.number === "R700001" && team.body?.firm?.key === key, team.body);
+  await api("PUT", `/platform/staff/${ownerId}/credential`, { authorization: `Bearer ${tN}` }, { representativeType: "rcic", licensingBody: "CICC", licenceNumber: "R700002" });
+  const team2 = cN ? await api("GET", `/runtime/cases/${cN}/team`, { "x-staff-session": tN }) : { status: 0, body: null };
+  ok("IJ-2 pass (a): a changed licence number is read at once (the platform record, no copy kept)", team2.body?.representative?.licence?.number === "R700002", team2.body?.representative);
+
+  // b. the Sample firm, from its platform rows
+  const sOpen = await open({ "x-actor": "user-O" }, `IJ2-S1-${run}`);
+  ok("IJ-2 pass (b): user-O opens a Sample firm case; the representative is the firm's default (user-R) and user-O the officer",
+    sOpen.status === 201 && sOpen.body?.team?.representative?.id === "user-R" && (sOpen.body?.team?.officers ?? []).some((o: { id: string }) => o.id === "user-O"), sOpen.body?.team ?? sOpen.body);
+  const tId = sql(`select id from platform_staff where actor_id = 'user-T'`);
+  sql(`update platform_staff set status = 'DEACTIVATED' where id = '${tId}'`);
+  try {
+    const sFirm = await api("GET", "/runtime/firm", { "x-actor": "user-R" });
+    ok("IJ-2 fail (b): a deactivated person (user-T) is not offered on \"Open a case\"", sFirm.status === 200 && !(sFirm.body?.users ?? []).some((u: { id: string }) => u.id === "user-T") && (sFirm.body?.users ?? []).some((u: { id: string }) => u.id === "user-R"), sFirm.body?.users);
+    const asRep = await open({ "x-actor": "user-R" }, `IJ2-S2-${run}`, { representative: "user-T" });
+    ok("IJ-2 fail (b): a deactivated person is refused as representative of record (422), nothing written",
+      asRep.status === 422 && sql(`select count(*) from runtime_case where reference = 'IJ2-S2-${run}'`) === "0", asRep);
+  } finally { sql(`update platform_staff set status = 'ACTIVE' where id = '${tId}'`); }
+  const back = await open({ "x-actor": "user-R" }, `IJ2-S3-${run}`, { representative: "user-T" });
+  ok("IJ-2 pass (b): active again, user-T is accepted as representative of record (201)", back.status === 201 && back.body?.team?.representative?.id === "user-T", back.body?.team ?? back.body);
+
+  // c. another firm
+  const tR = await signIn("sample-firm", { actorId: "user-R" });
+  const cross = cN ? await api("GET", `/runtime/cases/${cN}`, { "x-staff-session": tR }) : { status: 0, body: null };
+  ok("IJ-2 fail (c): the Sample firm's Owner on the new firm's case is 404", cross.status === 404, cross.status);
+}
+
+if (PORT && DB) await throughApi(); else console.log("INFO  part 2 skipped: no <port> <db> given");
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
