@@ -12,7 +12,10 @@ import { SetTaxNumbersAnswer, TAX_WORDS, type Billing } from "./billing-contract
 type T = NonNullable<Billing["taxNumbers"]>;
 const LABEL: Record<string, string> = { gstHstNumber: "GST/HST number", qstNumber: "QST number", notRegistered: "Not registered" };
 
-export function TaxNumbersSection({ t, canEdit, onSaved }: { t: T | undefined; canEdit: boolean; onSaved: () => void }) {
+export function TaxNumbersSection({ t: read, canEdit, onSaved }: { t: T | undefined; canEdit: boolean; onSaved: () => void }) {
+  // The save's own answer shows at once (no flash of the old numbers while the page reads again); a new read replaces it.
+  const [answer, setAnswer] = React.useState<{ over: T | undefined; value: T } | null>(null);
+  const t = answer && answer.over === read ? answer.value : read;
   const [editing, setEditing] = React.useState(false);
   const [gst, setGst] = React.useState(""), [qst, setQst] = React.useState(""), [none, setNone] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -29,6 +32,7 @@ export function TaxNumbersSection({ t, canEdit, onSaved }: { t: T | undefined; c
     try {
       const body = none ? { notRegistered: true, gstHstNumber: null, qstNumber: null } : { notRegistered: false, gstHstNumber: gst.trim() || null, qstNumber: qst.trim() || null };
       const r = SetTaxNumbersAnswer.parse(await staffApi("/platform/billing/tax-numbers", { method: "PUT", json: body }));
+      if (r.taxNumbers) setAnswer({ over: read, value: r.taxNumbers });
       setEditing(false); setNote(r.changed ? (r.next ?? "Saved.") : "Nothing changed."); onSaved();
     } catch (x) {
       if (x instanceof StaffApiError) {

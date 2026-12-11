@@ -82,12 +82,12 @@ try {
   await p.keyboard.press("Tab"); await p.keyboard.type("12345678 RT 0001"); await p.keyboard.press("Enter");
   await p.locator("[data-tax-error]").waitFor({ timeout: 10_000 });
   const fieldWords = await p.locator("[role=alert]").allInnerTexts();
-  ok("SA4 browser fail: a malformed number is refused in words naming the format, and focus lands on the field", fieldWords.some((w) => /9 digits, RT and 4 digits/.test(w)) && (await focused(p)) === "gstHstNumber" && sql(`select coalesce(gst_hst_number, '-') from platform_firm where id = '${firmId}'`) === "-", { fieldWords, focus: await focused(p) });
+  ok("SA4 browser fail: a malformed number is refused in words naming the format, and focus lands on the field", fieldWords.some((w) => /9 digits, RT and 4 digits/.test(w)) && (await focused(p)) === "gstHstNumber" && sql(`select coalesce((select coalesce(gst_hst_number, '-') from platform_firm_tax where firm_id = '${firmId}'), '-')`) === "-", { fieldWords, focus: await focused(p) });
   await axe("SA4 browser, form open with a refused field (1440 px)", p); await p.screenshot({ path: join(SHOTS, "refused-1440.png"), fullPage: true });
   await p.keyboard.press("ControlOrMeta+a"); await p.keyboard.type("123456789 RT 0001"); await p.keyboard.press("Enter");
   await p.locator("[data-tax-saved]").waitFor({ timeout: 10_000 });
   await p.locator("[data-tax-gst]", { hasText: "123456789 RT 0001" }).waitFor({ timeout: 10_000 });
-  ok("SA4 browser: a well-formed number saves; the saved note takes focus and the number shows", (await p.locator("[data-tax-gst]").innerText()) === "123456789 RT 0001" && /next invoice/.test(await focused(p)) && sql(`select gst_hst_number from platform_firm where id = '${firmId}'`) === "123456789 RT 0001", { focus: await focused(p) });
+  ok("SA4 browser: a well-formed number saves; the saved note takes focus and the number shows", (await p.locator("[data-tax-gst]").innerText()) === "123456789 RT 0001" && /next invoice/.test(await focused(p)) && sql(`select coalesce((select gst_hst_number from platform_firm_tax where firm_id = '${firmId}'), '-')`) === "123456789 RT 0001", { focus: await focused(p) });
   await p.screenshot({ path: join(SHOTS, "saved-1440.png"), fullPage: true });
 
   // Not registered, by keyboard.
@@ -96,7 +96,7 @@ try {
   await p.keyboard.press("Space");
   ok("SA4 browser: ticking \"not registered\" (Space) hides the number fields", await p.locator("[data-tax-field=gstHstNumber]").count() === 0);
   await p.locator("[data-tax-save]").focus(); await p.keyboard.press("Enter"); await p.locator("[data-tax-saved]").waitFor();
-  ok("SA4 browser: \"not registered\" saves and shows", (await p.locator("[data-tax-shown]").innerText()).includes("not registered") && sql(`select sales_tax_not_registered::text from platform_firm where id = '${firmId}'`) === "true");
+  ok("SA4 browser: \"not registered\" saves and shows", (await p.locator("[data-tax-shown]").innerText()).includes("not registered") && sql(`select coalesce((select not_registered::text from platform_firm_tax where firm_id = '${firmId}'), '-')`) === "true");
   await p.context().close();
 
   // Phone width.

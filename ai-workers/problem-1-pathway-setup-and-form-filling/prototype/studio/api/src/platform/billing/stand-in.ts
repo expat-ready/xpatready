@@ -93,7 +93,7 @@ export class BillingStandIn {
     const fake = this.fake(), customer = standInCustomer(s.firmId);
     const had = (fake.invoiceList.get(customer) ?? [])[0];
     if (had) return { created: false, invoice: had, standIn: STAND_IN_WORDS };
-    const firm = await this.db.platformFirm.findUniqueOrThrow({ where: { id: s.firmId } });
+    const firm = await this.db.platformFirm.findUniqueOrThrow({ where: { id: s.firmId }, include: { tax: true } });   // SA4-TAXNUM: the firm's numbers, copied at issue
     const a = (firm.businessAddress ?? {}) as Record<string, unknown>, province = a.province_state;
     if (typeof province !== "string" || !(PROVINCE_CODES as readonly string[]).includes(province)) throw problem(409, "ADDRESS_NEEDED", "Business address needed", "Save your business address first: the tax on your invoice is worked out from it.");
     const sub = await this.db.platformSubscription.findFirst({ where: firmScope(s.firmId, { status: { not: "ENDED" as const } }), orderBy: { createdAt: "desc" }, include: { plan: true } });
@@ -111,7 +111,7 @@ export class BillingStandIn {
     const str = (k: string) => (typeof a[k] === "string" ? (a[k] as string) : "");
     const from = invoice.createdAt, to = new Date(from); if (sub.billingPeriod === "YEARLY") to.setUTCFullYear(to.getUTCFullYear() + 1); else to.setUTCMonth(to.getUTCMonth() + 1);
     this.kept.set(id, { firmId: s.firmId, token, firmName: firm.legalName ?? firm.operatingName, planName: sub.plan.name, period: sub.billingPeriod, source: PROVINCE_TAX_RATES[province as ProvinceCode].source,
-      firmTax: { gstHstNumber: firm.gstHstNumber, qstNumber: firm.qstNumber, notRegistered: firm.salesTaxNotRegistered }, periodFrom: from.toISOString().slice(0, 10), periodTo: to.toISOString().slice(0, 10),
+      firmTax: { gstHstNumber: firm.tax?.gstHstNumber ?? null, qstNumber: firm.tax?.qstNumber ?? null, notRegistered: firm.tax?.notRegistered ?? false }, periodFrom: from.toISOString().slice(0, 10), periodTo: to.toISOString().slice(0, 10),
       addressLines: [[str("unit") && `Unit ${str("unit")}`, `${str("street_number")} ${str("street_name")}`].filter(Boolean).join(", "), `${str("city")}, ${province} ${str("postal_code")}`, "Canada"] });
     fake.invoiceList.set(customer, [invoice]);
     return { created: true, invoice, standIn: STAND_IN_WORDS };

@@ -1,0 +1,15 @@
+// SA4-TAXNUM (R1.21; SA-4-60): a firm's sales tax numbers, one row per firm (none: nothing recorded yet). Its own table so
+// the firm's record (platform.prisma) stays as it is; walled like every firm table (PF-12: forced policy, firm first).
+model PlatformFirmTax {
+  firmId        String       @id @map("firm_id") @db.Uuid
+  /// The CRA's GST/HST account number, "123456789 RT 0001" (9 digits, RT, 4 digits; compliance-trace SA4-TX1).
+  gstHstNumber  String?      @map("gst_hst_number")
+  /// Quebec's QST number, "1234567890 TQ 0001" (Sample format; compliance-trace SA4-TX2).
+  qstNumber     String?      @map("qst_number")
+  /// The firm declares it is not registered; then it holds no number.
+  notRegistered Boolean      @default(false) @map("not_registered")
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+  firm          PlatformFirm @relation(fields: [firmId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("platform_firm_tax")
+}

@@ -117,7 +117,7 @@ export const WORDS = {
 
 /** SA4-TAXNUM: the tax numbers' save answer and the section's words. GST/HST format from the CRA (compliance-trace
  *  SA4-TX1); the QST format is Sample (SA4-TX2). */
-export const SetTaxNumbersAnswer = z.object({ saved: z.literal(true), changed: z.boolean(), next: z.string().optional() });
+export const SetTaxNumbersAnswer = z.object({ saved: z.literal(true), changed: z.boolean(), next: z.string().optional(), taxNumbers: Billing.shape.taxNumbers });
 export const TAX_WORDS = {
   why: "Your GST/HST number (and QST number for a Quebec address) goes on every invoice we send you. Needed before your first invoice.",
   gstHint: "9 digits, RT and 4 digits, like 123456789 RT 0001 (the CRA's format). We check the format only.",

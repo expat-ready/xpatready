@@ -16,7 +16,7 @@ import { EVENT } from "../../../../ports/events.ts";
 import { firmScope } from "../firm-scope.ts";
 import { parseInput } from "../http/input.ts";
 import type { StaffContext } from "../identity/keys.ts";
-import { TaxNumbers, taxNumbersView } from "./tax-numbers.ts";
+import { TaxNumbers, taxNumbersView, taxOf } from "./tax-numbers.ts";
 import { ADDRESS_NEEDED, type BillingPorts } from "./webhook.ts";
 
 export const DELETION_DAYS = 90;
@@ -63,7 +63,7 @@ export class BillingAccount {
       cardOnFile: live?.hasCard ?? null, cancelAtPeriodEnd: live?.cancelAtPeriodEnd ?? null, billingAvailable: !sub.stripeSubscriptionId || live !== null,
       hold: hold ? { reason: reason === ADDRESS_NEEDED ? ADDRESS_NEEDED : "payment needed", since: hold.occurredAt, deletionDate: new Date(hold.occurredAt.getTime() + DELETION_DAYS * 86_400_000) } : null,
       businessAddress: firm.businessAddress ?? null,
-      taxNumbers: taxNumbersView(firm),   // SA4-TAXNUM
+      taxNumbers: taxNumbersView(firm, await taxOf(this.db, s.firmId)),   // SA4-TAXNUM
     };
   }
 

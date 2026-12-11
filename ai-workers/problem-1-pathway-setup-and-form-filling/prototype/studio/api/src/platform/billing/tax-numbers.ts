@@ -1,5 +1,5 @@
-// SA4-TAXNUM (R1.21; SA-4-60, -61; BACKLOG row SA4-TAXNUM, QA-1068): a firm's sales-tax numbers, kept on its own record
-// for every invoice we issue it. Format only, never a registry check.
+// SA4-TAXNUM (R1.21; SA-4-60, -61; BACKLOG row SA4-TAXNUM, QA-1068): a firm's sales-tax numbers, kept in its own row of
+// platform_firm_tax (walled, PF-12) for every invoice we issue it. Format only, never a registry check.
 //   * A firm with a Canadian business address records its GST/HST number (a Quebec address also its QST number), or
 //     declares it is not registered for them. A firm outside Canada is not asked (409 NOT_ASKED).
 //   * GST/HST: the CRA's program account format, cited in compliance-trace.md SA4-TX1 (canada.ca "Find out if you need a
@@ -12,6 +12,7 @@
 //     issue), so a change applies from the next invoice. Our Super Admin's change (system console) is not built here.
 // What an invoice must carry: Unconfirmed: no counsel.
 import type { PrismaClient } from "@prisma/client";
+import { firmScope } from "../firm-scope.ts";
 import { z } from "zod";
 import { parseInput, strict } from "../http/input.ts";
 import { problem } from "../identity/keys.ts";
@@ -33,16 +34,23 @@ export const qstOf = (v: string) => { const m = QST_FORMAT_SAMPLE.exec(v); retur
 const number = z.string().max(40).nullable().optional();
 export const TaxNumbersBody = strict({ notRegistered: z.boolean(), gstHstNumber: number, qstNumber: number });
 
-type Firm = { countryCode: string; businessAddress: unknown; gstHstNumber: string | null; qstNumber: string | null; salesTaxNotRegistered: boolean };
+type Tax = { gstHstNumber: string | null; qstNumber: string | null; notRegistered: boolean };
+type Firm = { countryCode: string; businessAddress: unknown };
+const NONE: Tax = { gstHstNumber: null, qstNumber: null, notRegistered: false };
+/** The firm's row in platform_firm_tax (none: nothing recorded yet). */
+export async function taxOf(db: Pick<PrismaClient, "platformFirmTax">, firmId: string): Promise<Tax> {
+  const r = await db.platformFirmTax.findFirst({ where: firmScope(firmId) });
+  return r ? { gstHstNumber: r.gstHstNumber, qstNumber: r.qstNumber, notRegistered: r.notRegistered } : NONE;
+}
 const provinceOf = (f: Pick<Firm, "businessAddress">) => { const p = (f.businessAddress as { province_state?: unknown } | null)?.province_state; return typeof p === "string" ? p : null; };
 
 /** The firm's numbers as the billing page reads them. */
-export function taxNumbersView(f: Firm) {
+export function taxNumbersView(f: Firm, t: Tax) {
   const asked = f.countryCode === "CA", province = provinceOf(f);
   return {
     asked, quebec: province === "QC", addressSaved: province !== null,
-    gstHstNumber: f.gstHstNumber, qstNumber: f.qstNumber, notRegistered: f.salesTaxNotRegistered,
-    recorded: f.salesTaxNotRegistered || (!!f.gstHstNumber && (province !== "QC" || !!f.qstNumber)),
+    gstHstNumber: t.gstHstNumber, qstNumber: t.qstNumber, notRegistered: t.notRegistered,
+    recorded: t.notRegistered || (!!t.gstHstNumber && (province !== "QC" || !!t.qstNumber)),
     formats: { gstHst: "Official" as const, qst: "Sample" as const },
   };
 }
@@ -70,13 +78,15 @@ export class TaxNumbers {
       else if (!given(b.qstNumber) && province === "QC") f.qstNumber = `A Quebec firm gives its QST number too, unless it declares it is not registered. ${QST_WORDS}`;
       if (Object.keys(f).length) fieldError(f);
     }
-    const before = { gst_hst_number: firm.gstHstNumber, qst_number: firm.qstNumber, not_registered: firm.salesTaxNotRegistered };
+    const had = await taxOf(this.db, s.firmId);
+    const before = { gst_hst_number: had.gstHstNumber, qst_number: had.qstNumber, not_registered: had.notRegistered };
     const after = { gst_hst_number: gst, qst_number: qst, not_registered: b.notRegistered };
-    if (before.gst_hst_number === after.gst_hst_number && before.qst_number === after.qst_number && before.not_registered === after.not_registered) return { saved: true, changed: false, taxNumbers: taxNumbersView(firm) };
+    if (before.gst_hst_number === after.gst_hst_number && before.qst_number === after.qst_number && before.not_registered === after.not_registered) return { saved: true, changed: false, taxNumbers: taxNumbersView(firm, had) };
     await this.db.$transaction(async (tx) => {
-      await tx.platformFirm.updateMany({ where: { id: s.firmId }, data: { gstHstNumber: gst, qstNumber: qst, salesTaxNotRegistered: b.notRegistered } });
+      const data = { gstHstNumber: gst, qstNumber: qst, notRegistered: b.notRegistered };
+      await tx.platformFirmTax.upsert({ where: { firmId: s.firmId }, create: { firmId: s.firmId, ...data }, update: data });
       await this.ports.audit.record(tx, { firmId: s.firmId, actor: `staff:${s.staffId}`, action: "platform.firm.tax_numbers_changed", entity: "platform_firm", entityKey: s.firmId, summary: "The firm's sales tax numbers were changed; they apply from the next invoice", detail: { province }, before, after });
     });
-    return { saved: true, changed: true, taxNumbers: taxNumbersView({ ...firm, gstHstNumber: gst, qstNumber: qst, salesTaxNotRegistered: b.notRegistered }), next: "Saved. Your numbers appear on your next invoice; invoices already issued keep the numbers they were issued with." };
+    return { saved: true, changed: true, taxNumbers: taxNumbersView(firm, { gstHstNumber: gst, qstNumber: qst, notRegistered: b.notRegistered }), next: "Saved. Your numbers appear on your next invoice; invoices already issued keep the numbers they were issued with." };
   }
 }

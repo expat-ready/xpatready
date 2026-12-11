@@ -34,7 +34,7 @@ ok("SA4 format: a GST/HST number of 9 digits, RT and 4 digits is accepted and st
 ok("SA4 format fail: 8 digits, 10 digits, another program (RP, RC), no reference or a 3-digit one is refused", ["12345678 RT 0001", "1234567890 RT 0001", "123456789 RP 0001", "123456789 RC 0001", "123456789", "123456789 RT 001", "123-456-789 RT 0001", "123456789 RT 0001 x"].every((v) => gstHstOf(v) === null));
 ok("SA4 format (Sample): a QST number of 10 digits, TQ and 4 digits is accepted", qstOf("1234567890tq0001") === "1234567890 TQ 0001");
 ok("SA4 format fail (Sample): a QST number in the GST/HST form or with 9 digits is refused", [" 123456789 RT 0001", "123456789 TQ 0001", "1234567890 TQ"].every((v) => qstOf(v) === null));
-const view = (c: string, p: string | null, g: string | null, q: string | null, n = false) => taxNumbersView({ countryCode: c, businessAddress: p ? { province_state: p } : null, gstHstNumber: g, qstNumber: q, salesTaxNotRegistered: n });
+const view = (c: string, p: string | null, g: string | null, q: string | null, n = false) => taxNumbersView({ countryCode: c, businessAddress: p ? { province_state: p } : null }, { gstHstNumber: g, qstNumber: q, notRegistered: n });
 ok("SA4 view: an Ontario firm with its GST/HST number is recorded; a Quebec firm needs its QST number too", view("CA", "ON", "123456789 RT 0001", null).recorded && !view("CA", "QC", "123456789 RT 0001", null).recorded && view("CA", "QC", "123456789 RT 0001", "1234567890 TQ 0001").recorded && view("CA", "QC", null, null, true).recorded);
 ok("SA4 view fail: a firm outside Canada is not asked; a Canadian firm with nothing recorded is not recorded", !view("US", null, null, null).asked && view("CA", "ON", null, null).asked && !view("CA", "ON", null, null).recorded);
 ok("SA4 invoice words: the firm's numbers print as given, \"not given\", or its not-registered declaration", firmTaxLines({ gstHstNumber: "123456789 RT 0001", qstNumber: "1234567890 TQ 0001", notRegistered: false }).join(" | ") === "The firm's GST/HST number: 123456789 RT 0001 | The firm's QST number: 1234567890 TQ 0001"
@@ -70,21 +70,21 @@ await j("PUT", "/api/platform/billing/address", { street_number: "100", street_n
 const before = await j("GET", "/api/platform/billing", undefined, on.token);
 ok("SA4 read: the billing read asks an Ontario firm for its numbers, none recorded yet", before.status === 200 && before.body.taxNumbers?.asked === true && before.body.taxNumbers?.recorded === false && before.body.taxNumbers?.quebec === false, before.body?.taxNumbers);
 const bad = await put(on, { notRegistered: false, gstHstNumber: "12345678 RT 0001" });
-ok("SA4 fail: a malformed GST/HST number is 422, naming the format; nothing stored, no audit line", bad.status === 422 && /9 digits, RT and 4 digits/.test(bad.body?.fields?.gstHstNumber ?? "") && sql(`select coalesce(gst_hst_number, '-') from platform_firm where id = '${on.id}'`) === "-" && audits(on) === 0, bad.body);
+ok("SA4 fail: a malformed GST/HST number is 422, naming the format; nothing stored, no audit line", bad.status === 422 && /9 digits, RT and 4 digits/.test(bad.body?.fields?.gstHstNumber ?? "") && sql(`select coalesce((select coalesce(gst_hst_number, '-') from platform_firm_tax where firm_id = '${on.id}'), '-')`) === "-" && audits(on) === 0, bad.body);
 const none = await put(on, { notRegistered: false });
 ok("SA4 fail: no number and no \"not registered\" is 422 (the number is required)", none.status === 422 && /required/.test(none.body?.fields?.gstHstNumber ?? ""), none.body);
 const good = await put(on, { notRegistered: false, gstHstNumber: "123456789rt0001" });
-ok("SA4 pass: an Ontario firm saves a well-formed GST/HST number: stored as 123456789 RT 0001, one audit line with before and after", good.status === 200 && good.body?.changed === true && sql(`select gst_hst_number from platform_firm where id = '${on.id}'`) === GOOD && audits(on) === 1
+ok("SA4 pass: an Ontario firm saves a well-formed GST/HST number: stored as 123456789 RT 0001, one audit line with before and after", good.status === 200 && good.body?.changed === true && sql(`select coalesce((select gst_hst_number from platform_firm_tax where firm_id = '${on.id}'), '-')`) === GOOD && audits(on) === 1
   && sql(`select detail::text from audit_event where firm_id = '${on.id}' and action = 'platform.firm.tax_numbers_changed'`).includes(GOOD), good.body);
-const db = (() => { try { sql(`update platform_firm set gst_hst_number = '12345 RT 1' where id = '${on.id}'`); return "stored"; } catch { return "refused"; } })();
-ok("SA4 fail: the database refuses a number outside the format too (its check)", db === "refused" && sql(`select gst_hst_number from platform_firm where id = '${on.id}'`) === GOOD, db);
+const db = (() => { try { sql(`update platform_firm_tax set gst_hst_number = '12345 RT 1' where firm_id = '${on.id}'`); return "stored"; } catch { return "refused"; } })();
+ok("SA4 fail: the database refuses a number outside the format too (its check)", db === "refused" && sql(`select coalesce((select gst_hst_number from platform_firm_tax where firm_id = '${on.id}'), '-')`) === GOOD, db);
 
 // Who may change it: the Owner only. The Owner's grant is swapped to Admin for one call, then put back.
 const owner = sql(`select s.id from platform_staff s where s.firm_id = '${on.id}' and lower(s.email) = lower('${on.email}')`);
 sql(`update platform_role_grant set role = 'ADMIN' where staff_id = '${owner}' and role = 'OWNER' and ended_at is null`);
 const asAdmin = await put(on, { notRegistered: false, gstHstNumber: GOOD2 }), adminRead = await j("GET", "/api/platform/billing", undefined, on.token);
 sql(`update platform_role_grant set role = 'OWNER' where staff_id = '${owner}' and role = 'ADMIN' and ended_at is null`);
-ok("SA4 fail: an Admin who is not the Owner is 403 on change (and still reads the numbers)", asAdmin.status === 403 && adminRead.status === 200 && adminRead.body?.taxNumbers?.gstHstNumber === GOOD && sql(`select gst_hst_number from platform_firm where id = '${on.id}'`) === GOOD, { asAdmin: asAdmin.status, read: adminRead.status });
+ok("SA4 fail: an Admin who is not the Owner is 403 on change (and still reads the numbers)", asAdmin.status === 403 && adminRead.status === 200 && adminRead.body?.taxNumbers?.gstHstNumber === GOOD && sql(`select coalesce((select gst_hst_number from platform_firm_tax where firm_id = '${on.id}'), '-')`) === GOOD, { asAdmin: asAdmin.status, read: adminRead.status });
 const anon = await j("PUT", "/api/platform/billing/tax-numbers", { notRegistered: true });
 ok("SA4 fail: no session is 401", anon.status === 401, anon.status);
 
@@ -119,9 +119,9 @@ ok("SA4 fail: a QST number outside the (Sample) format is 422, naming it", badQs
 const both = await j("PUT", "/api/platform/billing/tax-numbers", { notRegistered: true, gstHstNumber: GOOD }, qc.token);
 ok("SA4 fail: \"not registered\" with a number is 422 (one or the other)", both.status === 422 && !!both.body?.fields?.notRegistered, both.body);
 const declared = await put(qc, { notRegistered: true });
-ok("SA4 pass: a Quebec firm that declares it is not registered saves with no number", declared.status === 200 && sql(`select sales_tax_not_registered::text || coalesce(gst_hst_number, '-') || coalesce(qst_number, '-') from platform_firm where id = '${qc.id}'`) === "true--" && audits(qc) === 1, declared.body);
+ok("SA4 pass: a Quebec firm that declares it is not registered saves with no number", declared.status === 200 && sql(`select coalesce((select not_registered::text || coalesce(gst_hst_number, '-') || coalesce(qst_number, '-') from platform_firm_tax where firm_id = '${qc.id}'), '-')`) === "true--" && audits(qc) === 1, declared.body);
 const withQst = await put(qc, { notRegistered: false, gstHstNumber: GOOD, qstNumber: "1234567890tq0001" });
-ok("SA4 pass: a Quebec firm saves its GST/HST and QST numbers", withQst.status === 200 && sql(`select gst_hst_number || '|' || qst_number || '|' || sales_tax_not_registered::text from platform_firm where id = '${qc.id}'`) === `${GOOD}|${QST}|false`, withQst.body);
+ok("SA4 pass: a Quebec firm saves its GST/HST and QST numbers", withQst.status === 200 && sql(`select coalesce((select gst_hst_number || '|' || qst_number || '|' || not_registered::text from platform_firm_tax where firm_id = '${qc.id}'), '-')`) === `${GOOD}|${QST}|false`, withQst.body);
 
 // Outside Canada (the country set in the test; sign-up takes Canada only today, and a firm's country is fixed by
 // platform_firm_country_fixed, so the test lifts that trigger for its one update, in one transaction).
@@ -132,6 +132,6 @@ setCountry('CA');
 ok("SA4: a firm outside Canada is not asked (the read says so; a save is 409 NOT_ASKED)", usRead.status === 200 && usRead.body?.taxNumbers?.asked === false && usPut.status === 409 && usPut.body?.code === "NOT_ASKED", { read: usRead.body?.taxNumbers, put: usPut.status });
 ok("SA4 fail: a Canadian firm is asked (the same firm, back in Canada)", (await j("GET", "/api/platform/billing", undefined, qc.token)).body?.taxNumbers?.asked === true);
 const cross = await put(on, { notRegistered: true });
-ok("SA4 fail: one firm's change never touches another firm's record", cross.status === 200 && sql(`select qst_number from platform_firm where id = '${qc.id}'`) === QST);
+ok("SA4 fail: one firm's change never touches another firm's record", cross.status === 200 && sql(`select coalesce((select qst_number from platform_firm_tax where firm_id = '${qc.id}'), '-')`) === QST);
 
 process.exit(summary() ? 1 : 0);
