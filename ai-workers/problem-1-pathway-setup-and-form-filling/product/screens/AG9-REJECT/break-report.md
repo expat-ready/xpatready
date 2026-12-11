@@ -83,3 +83,16 @@ Nothing breaks, but the limit the API accepts and the one the dialog enforces di
 - Reload or back in the middle of the reject dialog (nothing is saved until Reject is pressed).
 
 Verdict on 0a7520016a39f748c50896a5a8960ff7d4c24045: not ready. One Major (F1, a file still being virus-checked can be accepted) and four Minors.
+
+## Round 2: head `bc7742e20320b3bb9f9d879354bd3f9bff65dd88` (only `git diff 0a7520016a..bc7742e203`)
+Run on isolated copy `brk_ag9b` on :4477 (stopped afterwards), API plus Playwright. Screenshot (not committed): /tmp/claude-0/s/644892058975/scratchpad/shots/r2-link-375-zalgo.png
+**Held.** F1 fixed: accept on a file still SCANNING or SCAN_PENDING gets 409 in words, also in the Being checked state; once CLEAN it is accepted. The menu hides Accept while the check runs. F2 fixed: the client's file reads "Not accepted".
+F3 fixed: each of these is refused with 400 on the `reason` field: combining marks only, U+2800, the four Hangul fillers, Khmer U+17B4/17B5, variation selectors, tag characters, Mongolian selectors, U+034F, U+061C, filler+combining, punctuation only, an emoji only. No race found: I ran 12 tries of a client-link upload landing during a version-less accept. Each time the upload lost on its version lock (409), and no SCANNING file was approved.
+**Findings.**
+- **R2-1 Minor: F4 is only partly fixed.** `/[.?!]$/` (api/src/case-checklist.ts:147) still adds a full stop after other end marks, and the client reads:
+  "cut off…." (ellipsis), "被裁剪。." (CJK full stop), "الصحيح؟." (Arabic question mark), "(see page 2.)." and "\"expired.\"." (closing bracket or quote), "Missing:." (colon).
+- **R2-2 Minor: Accept does not come back once the virus check passes.** The page keeps "Checking for viruses…" and hides Accept until a reload (20 s with no reload; checked at 1024 px), because the checklist is not read again (web/src/runtime/checklist.tsx:247). Staff must guess to reload.
+- **R2-3 Minor: F3 allows stacked marks.** A letter followed by up to 499 combining marks ("Zalgo" text) passes, because it has a letter (contracts/documents.ts:48). At 375 px the marks draw over the line's label on the client's page (r2-link-375-zalgo.png).
+- **R2-4 Minor, from reading the code (not reproduced in 12 tries): an accept sent with no version is not re-checked.** The scan check runs on the line read at api/src/case-checklist.ts:371. `setState` then reads the line again (:374) without the check. A client upload landing in between could be approved while SCANNING. The UI always sends the version, which closes this; a direct API call need not.
+
+Verdict on bc7742e20320b3bb9f9d879354bd3f9bff65dd88: F1–F3 hold and no Blocker or Major remains. Four Minors are open (R2-1 to R2-4), plus F5 (unchanged, listed for a row, not re-tested).

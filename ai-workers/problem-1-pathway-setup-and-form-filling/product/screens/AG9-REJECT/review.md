@@ -72,3 +72,29 @@ A real screen reader; an intended user's unaided walk (D17, D20 stay with the fo
 (CI runs them). Screenshots are in my scratch folder, not committed.
 
 Reviewer: Changes 0a7520016a39f748c50896a5a8960ff7d4c24045
+
+## Round 2 (diff only: `git diff 0a7520016a..bc7742e203`), head bc7742e20320b3bb9f9d879354bd3f9bff65dd88
+**0 Important open, 1 Nit, 0 Pre-existing new.** Verified on my own isolated copy :4472 (never :4400).
+* **Finding 1 (Important): fixed, at the root cause.** `api/src/case-checklist.ts` accept now answers 409 in words while any
+  current file is SCANNING or SCAN_PENDING; `web/src/runtime/checklist.tsx:247` offers Accept only when every current file
+  has no scan or a CLEAN one. Walk: file SCANNING, menu has no Accept; API accept 409 "…cannot be accepted yet: its file is
+  still being checked for viruses. Try again in a moment. Nothing was changed."; once CLEAN, Accept → Approved, one audit
+  line. New fail test RJ6 (review I-1) passes and would fail without the guard (it sets the file back to SCANNING).
+* **Finding 2 (Nit): fixed for "?" and "!", partly overall.** The client now reads "Is this the right passport? Please
+  upload it again." (RJW). `/[.?!]$/` at `api/src/case-checklist.ts:147` still adds "." after "…", "。", "؟" or a closing
+  bracket or quote (the breaker's R2-1, `break-report.md`). Still a Nit; fix: `/[.?!…。？！؟)"'»]$/u`.
+* **Finding 3 (Nit): fixed.** The client's rejected file reads "passport-first.pdf · Not accepted"; RJ4 checks it.
+* **Break F3 (contracts/documents.ts `Reject`):** a reason needs a letter or a digit (Hangul fillers excluded); RJ1 now
+  sends U+3164 U+2800 U+00AD and gets 400. Correct and tested.
+* `check_ag9_reject.ts 4472`: exit 0, 14/14. Walk again: axe 0 on the dialog, panel and link page; no sideways scroll
+  at 400, 1024 and 200 %; reject to Rejected in 907 ms.
+5. **Nit (new, in this diff): Accept stays hidden after the scan finishes until the panel is reloaded.** The menu condition
+   at `web/src/runtime/checklist.tsx:247` reads `d.scan`, but the checklist query has no refresh while a file is being
+   checked, so the line keeps saying "Checking for viruses…" with no Accept until the officer reloads or acts on the line
+   (seen in the walk: needed a reload after the scan went CLEAN). Bug class: stale state, no refresh. Fix: refetch the
+   checklist every few seconds while any current file is SCANNING or SCAN_PENDING (the pattern in
+   `web/src/components/demo-finished-story.tsx:31`). Not blocking.
+* Journey score unchanged at the bar: 10 criteria re-checked; feedback and state and trust and sources rise to 1 except
+  Nit 5 (feedback ½): **9.5/10, pass.**
+
+Reviewer: Approve bc7742e20320b3bb9f9d879354bd3f9bff65dd88
