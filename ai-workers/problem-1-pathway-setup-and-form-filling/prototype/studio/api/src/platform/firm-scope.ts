@@ -69,20 +69,24 @@ export const APP_ROLE = "xr_app";
 /** Our own staff's bypass role (BYPASSRLS): only asBypass reaches it, for a use on BYPASS_USES or declared (defineBypassUse). */
 export const BYPASS_ROLE = "xr_staff_bypass";
 
-type Scope = { firmId?: string; bypass?: string; route?: string };
+/** person: IJ-1, the signed-in staff member a case request runs as (the case door, setRequestPerson); core.ts actorOf reads it. */
+type Scope = { firmId?: string; bypass?: string; route?: string; person?: object };
 const scope = new AsyncLocalStorage<Scope>();
 
 /** The firm the current code runs as (undefined: none, so a walled table reads nothing). */
 export function currentFirm(): string | undefined { return scope.getStore()?.firmId; }
 /** The bypass use the current code runs under, if any. */
 export function currentBypass(): string | undefined { return scope.getStore()?.bypass; }
+/** IJ-1: the signed-in staff member this request runs as, when the case door found one (undefined: none). */
+export function currentPerson(): object | undefined { return scope.getStore()?.person; }
 
 // Each helper awaits fn inside its scope: a Prisma query is lazy (it runs on its first then), so one handed back
 // unawaited would otherwise run in the caller's scope.
 /** Runs fn as one firm's code (a job's firm; a test; the case opening's own platform firm, CS-K1 part 2). */
 export function withFirm<T>(firmId: string, fn: () => T | Promise<T>): Promise<T> {
   const firm = firmScope(firmId).firmId;
-  return scope.run({ route: scope.getStore()?.route, firmId: firm }, async () => await fn());
+  const person = scope.getStore()?.person;   // IJ-1: the signed-in staff member stays the person inside (actorOf)
+  return scope.run({ route: scope.getStore()?.route, firmId: firm, ...(person ? { person } : {}) }, async () => await fn());
 }
 /** PF-8b F8 (Amazon RDS: a seed run by the database's owner, neither superuser nor BYPASSRLS): the firm whose rows this
  *  transaction reads and writes, set in the transaction itself (set_config's is_local: it ends at commit or rollback, so a
@@ -295,7 +299,8 @@ export async function asBypass<T>(given: string | BypassUse, fn: () => Promise<T
   const within = !!store?.bypass && mayRunInside(entry, store.bypass);
   if (store?.bypass && !within) throw new BypassRefused(`asBypass: "${use}" may not run inside "${store.bypass}" (one bypass use at a time)`);
   bypassLine(use, route);
-  return scope.run({ route, bypass: use }, async () => await fn());
+  const person = store?.person;   // IJ-1: the person never falls back to the simulated-person header inside a bypass
+  return scope.run({ route, bypass: use, ...(person ? { person } : {}) }, async () => await fn());
 }
 
 // ------------------------------------------------------------------------------------- PF-12b: the bypass audit line
@@ -419,6 +424,7 @@ export async function touchFirms(db: Pick<PrismaClient, "$transaction">, firmIds
 // ----------------------------------------------------------------------------------------------- the request's firm
 type ScopedReq = { method?: string; path?: string; url?: string; [k: symbol]: unknown };
 const REQ_FIRM = Symbol("pf12.firm");
+const REQ_PERSON = Symbol("ij1.person");
 /** "METHOD /path" as the router matches it: HEAD answers as GET, and a trailing slash is the same route (breaker m3). */
 const routeOf = (req: ScopedReq) => {
   const m = String(req.method ?? "GET").toUpperCase(), path = String(req.path ?? req.url ?? "").split("?")[0];
@@ -442,10 +448,15 @@ export function setRequestFirm(req: object, firmId: string) {
   const s = scope.getStore();
   if (s && !s.bypass && s.route === routeOf(req as ScopedReq)) s.firmId = id;
 }
-/** Runs fn in the request's scope: its route, and its firm when the guard set one (FirmWallsInterceptor; a test). */
+/** IJ-1: the case door's signed-in staff member for this request (the handler's scope carries it, inRequest). */
+export function setRequestPerson(req: object, person: object) {
+  (req as ScopedReq)[REQ_PERSON] = person;
+}
+/** Runs fn in the request's scope: its route, its firm when the guard set one, and the signed-in staff member when the
+ *  case door found one (FirmWallsInterceptor; a test). */
 export function inRequest<T>(req: object, fn: () => T): T {
-  const r = req as ScopedReq, firmId = r[REQ_FIRM];
-  return scope.run({ route: routeOf(r), firmId: typeof firmId === "string" ? firmId : undefined }, () => {
+  const r = req as ScopedReq, firmId = r[REQ_FIRM], person = r[REQ_PERSON];
+  return scope.run({ route: routeOf(r), firmId: typeof firmId === "string" ? firmId : undefined, ...(person && typeof person === "object" ? { person } : {}) }, () => {
     const out = fn();
     return (out && typeof (out as { then?: unknown }).then === "function" ? (async () => await out)() : out) as T;
   });
