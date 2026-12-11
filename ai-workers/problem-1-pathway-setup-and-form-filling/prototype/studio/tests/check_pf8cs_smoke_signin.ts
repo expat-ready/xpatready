@@ -108,13 +108,20 @@ const bareBin = join(work, "bare"); mkdirSync(bareBin);
 for (const t of ["bash", "env", "curl", "openssl", "mktemp", "rm", "grep", "head", "tr", "sed", "date", "od", "jq", "sleep", "cat", "dirname"]) {
   try { symlinkSync(execFileSync("bash", ["-c", `command -v ${t}`], { encoding: "utf8" }).trim(), join(bareBin, t)); } catch { /* not on this machine */ }
 }
+// R1.5-PROOF: the same tools and the fake aws, and no node, so check 8 (the passkey, check_r15_passkey_smoke.ts) is a SKIP
+// here and this check reads check 6 alone (one sign-in, one sign-out on the fake)
+const sixBin = join(work, "six"); mkdirSync(sixBin);
+for (const t of ["bash", "env", "curl", "openssl", "mktemp", "rm", "grep", "head", "tr", "sed", "date", "od", "jq", "sleep", "cat", "dirname"]) {
+  try { symlinkSync(execFileSync("bash", ["-c", `command -v ${t}`], { encoding: "utf8" }).trim(), join(sixBin, t)); } catch { /* not on this machine */ }
+}
+symlinkSync(join(fakeBin, "aws"), join(sixBin, "aws"));
 
 async function smoke(name: string, opts: { aws?: string; secret?: string; mode?: Mode; expect?: "test" | "production"; noAws?: boolean }) {
   const fake = fakeStudio(opts.mode);
   await new Promise<void>((r) => fake.server.listen(0, "127.0.0.1", r));
   const port = (fake.server.address() as { port: number }).port;
   if (opts.secret !== undefined) writeFileSync(secretFile, opts.secret);
-  const env: NodeJS.ProcessEnv = { PATH: opts.noAws ? bareBin : `${fakeBin}:${process.env.PATH}`, HOME: work, SMOKE_EXPECT_ENVIRONMENT: opts.expect ?? "test", FAKE_AWS: opts.aws ?? "ok", FAKE_SECRET: secretFile };
+  const env: NodeJS.ProcessEnv = { PATH: opts.noAws ? bareBin : sixBin, HOME: work, SMOKE_EXPECT_ENVIRONMENT: opts.expect ?? "test", FAKE_AWS: opts.aws ?? "ok", FAKE_SECRET: secretFile };
   if (opts.expect === "production") env.SMOKE_FIRM_URL = `http://127.0.0.1:${port}`;
   const out = await new Promise<{ status: number | null; text: string }>((resolve) => {
     const p = spawn("bash", [script, `http://127.0.0.1:${port}`], { env });
@@ -159,6 +166,7 @@ for (const round of [1, 2]) {
   ok(`PF-8cs right code (round ${round}): the password door got exactly {email, password} as JSON (a quote and a backslash in the password survive), one code try`,
     r.seen.signInBodies.length === 1 && JSON.stringify(r.seen.signInBodies[0]) === JSON.stringify({ email: EMAIL, password: PASSWORD }) && r.seen.codeTries === 1, { tries: r.seen.codeTries });
   ok(`PF-8cs right code (round ${round}): nothing printed holds the password, the key, a code or the token`, leaks(r.text, r.tokens) === 0);
+  ok(`PF-8cs right code (round ${round}): check 8 (the passkey) is a SKIP here, with no node command (R1.5-PROOF; its own test is check_r15_passkey_smoke.ts)`, r.lines.some((l) => /^SKIP {2}passkey: the node command is not installed here/.test(l)));
 
   const w = await smoke(`wrong key, round ${round}`, { secret: secretOf(WRONG32) });
   ok(`PF-8cs wrong code FAIL (round ${round}): the step FAILS quoting our own words "${SIGN_IN_WORDS.code}", and the run exits 1`,

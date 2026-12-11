@@ -34,8 +34,17 @@
 #        sends it before its session restore has answered (x-actor alone: the access token lives in page memory only,
 #        web/src/modules/platform/session.ts). It prints both status codes (and the refusal's code); PASS only when both
 #        answer 200. No case id, token or other value is printed. Needs check 6's sign-in; a SKIP says so.
+#     8. (R1.5-PROOF, staging only) a passkey: tools/passkey-smoke.mjs (Node only, no packages) acts as the device: as the
+#        smoke staff user it signs in with the password and a code, adds a new passkey through our own passkey routes, signs
+#        out, signs in with that passkey through our passkey door and reads Home 200, then removes that passkey so the
+#        account ends as it started (also when a step failed). It runs only after check 6 signed in, reads the same secret
+#        again and hands it to the script on stdin (never a command line), and waits for a 30-second step later than check
+#        6's code (Cognito takes a code once). PASSKEY_GATE below: "warn" prints a refusal as WARN (report only, it never
+#        fails the deploy) on its first runs; "fail" once the tech lead says so after two green deploys. A SKIP names its
+#        reason (production, check 6 not signed in, no-domain staging (SMOKE_INSECURE=1: passkeys off by design), no node
+#        command, the secret not readable again). On a stage with a domain, 503 PASSKEYS_NOT_SET_UP is a refusal (passkeys broke).
 #   SMOKE_STAFF_FIRM, SMOKE_STAFF_EMAIL  the stand-in sign-in's body (defaults: the Sample firm and its representative)
-# bash 3.2 compatible (the Mac). Needs curl and openssl (and aws and jq for check 6). Never calls a model; US$0. Check 6
+# bash 3.2 compatible (the Mac). Needs curl and openssl (and aws and jq for check 6, and node for check 8). Never calls a model; US$0. Check 6
 # sends the staging smoke user's own password to staging only, over the URL given.
 set -uo pipefail
 BASE="${1:-}"
@@ -53,7 +62,7 @@ fails=0
 pass() { echo "PASS  $*"; }
 fail() { echo "FAIL  $*"; fails=$((fails + 1)); }
 skip() { echo "SKIP  $*"; }
-# QA-1075: a report-only line (counts as no failure)
+# QA-1075 (check 7) and R1.5-PROOF (check 8): a report-only line (counts as no failure)
 warn() { echo "WARN  $*"; }
 # get <url> <out-file> [curl args]: prints the HTTP status ("000" when nothing answered); headers in <out-file>.h.
 get() { curl -sS ${INSECURE[@]+"${INSECURE[@]}"} -o "$2" -D "$2.h" -w '%{http_code}' --max-time 20 "${@:3}" "$1" 2>"$TMP/curl.err" || true; }
@@ -158,6 +167,7 @@ totp() {
   d=$(hmac_sha1 "$1" "$(printf '%016x' "$2")"); o=$((16#${d:38:2} & 15))
   printf '%06d' $(( (16#${d:o*2:8} & 2147483647) % 1000000 ))
 }
+signed6=no; step6=-1   # check 8 runs only after check 6 signed in, with a code of a later step than check 6's
 signed_in() {
   if [ "$EXPECT" = production ]; then skip "signed-in: production has no smoke staff user (PF-8cs signs in on staging only)"; return; fi
   command -v aws >/dev/null 2>&1 || { skip "signed-in: the aws command is not installed here, so $SMOKE_TOTP_SECRET_ID cannot be read"; return; }
@@ -189,6 +199,7 @@ signed_in() {
   if [ "$step" != code ]; then fail "signed-in: the password door asked for step '${step:-none}', not 'code': the smoke staff user has not finished setting up the authenticator app"; return; fi
   # door 2: the authenticator code, made from a 30-second step with at least 3 seconds left
   now=$(date +%s); if [ $((now % 30)) -ge 27 ]; then sleep $((30 - now % 30)); now=$(date +%s); fi
+  step6=$((now / 30))
   printf '{"attempt":"%s","code":"%s"}' "$attempt" "$(totp "$hex" $((now / 30)))" >"$TMP/door2.in"
   hex=""
   code=$(get "$BASE/api/platform/session/sign-in/code" "$TMP/door2.json" -X POST -H 'content-type: application/json' --data-binary @"$TMP/door2.in")
@@ -200,7 +211,7 @@ signed_in() {
   fi
   printf 'authorization: Bearer %s\n' "$token" >"$TMP/bearer.h"; printf 'x-staff-session: %s\n' "$token" >"$TMP/staff.h"; token=""
   code=$(get "$BASE/api/platform/me" "$TMP/me6.json" -H @"$TMP/bearer.h")
-  if [ "$code" = 200 ]; then pass "signed-in: the smoke staff user signed in through our own sign-in page (password, then authenticator code) and GET /api/platform/me answers 200 (Home)"
+  if [ "$code" = 200 ]; then signed6=yes; pass "signed-in: the smoke staff user signed in through our own sign-in page (password, then authenticator code) and GET /api/platform/me answers 200 (Home)"
   else fail "signed-in: signed in, but GET /api/platform/me answered $code, not 200$(why0 "$code")"; fi
   case_read   # check 7, while the session is live (before the sign-out below)
   rm -f "$TMP/staff.h"
@@ -236,6 +247,32 @@ case_read() {
 }
 signed_in
 [ "$case7" = yes ] || skip "case-read: needs check 6's signed-in session (QA-1075, report only)"
+
+# 8. a passkey (R1.5-PROOF): added, signed in with, removed, by tools/passkey-smoke.mjs acting as the device
+PASSKEY_GATE=warn   # R1.5-PROOF: report only on its first runs; becomes fail after two green deploys (the tech lead says when)
+gate() { if [ "$PASSKEY_GATE" = fail ]; then fail "$*"; else warn "$* (report only, R1.5-PROOF: never fails the deploy yet)"; fi; }
+passkey_proof() {
+  if [ "$EXPECT" = production ]; then skip "passkey: production has no smoke staff user (R1.5-PROOF runs on staging only)"; return; fi
+  [ "$signed6" = yes ] || { skip "passkey: needs check 6's password sign-in to have passed first (R1.5-PROOF)"; return; }
+  # review r1 nit 3: a stage with no domain has passkeys off by design (deploy/cdk/lib/service.ts: no relying party)
+  if [ "${SMOKE_INSECURE:-}" = 1 ]; then skip "passkey: no-domain staging (SMOKE_INSECURE=1) has passkeys off by design (R1.5-PROOF)"; return; fi
+  command -v node >/dev/null 2>&1 || { skip "passkey: the node command is not installed here (R1.5-PROOF)"; return; }
+  local secret rc line said=no
+  secret=$(aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SMOKE_TOTP_SECRET_ID" --query SecretString --output text 2>/dev/null) \
+    || { skip "passkey: $SMOKE_TOTP_SECRET_ID could not be read a second time (R1.5-PROOF)"; return; }
+  # the secret goes to the script on stdin (printf is a builtin: no command line holds it)
+  printf '%s' "$secret" | SMOKE_TOTP_USED_STEP="$step6" node "$(cd "$(dirname "$0")" && pwd)/passkey-smoke.mjs" "$BASE" >"$TMP/passkey.out" 2>"$TMP/passkey.err"; rc=$?
+  secret=""
+  while IFS= read -r line; do
+    case "$line" in
+      "ok "*) pass "passkey: ${line#ok }";;
+      "no "*) said=yes; gate "passkey: ${line#no }";;
+    esac
+  done <"$TMP/passkey.out"
+  if [ "$rc" -ne 0 ] && [ "$said" = no ]; then gate "passkey: tools/passkey-smoke.mjs ended with exit $rc ($(head -1 "$TMP/passkey.err" | head -c 160))"; fi
+  rm -f "$TMP/passkey.out" "$TMP/passkey.err"
+}
+passkey_proof
 
 if [ "$fails" -gt 0 ]; then echo "deploy-smoke: $fails check(s) failed against $BASE (expected environment $EXPECT)"; exit 1; fi
 echo "deploy-smoke: every check passed against $BASE (environment $EXPECT)"
