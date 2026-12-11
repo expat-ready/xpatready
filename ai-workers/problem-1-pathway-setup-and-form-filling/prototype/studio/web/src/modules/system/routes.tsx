@@ -20,6 +20,7 @@ import { StaffPage } from "./staff-page";
 import { AcceptInvitePage } from "./accept-invite-page";   // PF-117 part 3 (QA-875): the invite link's page
 import { TemplatesPage } from "./templates-page";
 import { TemplatePage } from "./template-page";   // PF-120 part 3b: one template's workspace
+import { CountriesPage } from "./countries-page";   // SA1-COUNTRY: the country's settings (one country: no list)
 
 export const routes: ModuleRoute[] = [
   { path: "/system", element: <Navigate to="/system/firms" replace /> },
@@ -39,4 +40,5 @@ export const routes: ModuleRoute[] = [
   { path: "/system/banner", element: <BannerPage /> },
   { path: "/system/security", element: <SecurityPage /> },
   { path: "/system/maintenance", element: <MaintenancePage /> },
+  { path: "/system/countries", element: <CountriesPage /> },
 ];
