@@ -34,11 +34,17 @@ if (story?.state !== "done" || !story?.cases?.family) {
   // Wait on the story's own state, read in the page by the browser's polling (LR-151: no fixed sleep).
   const w = await b.newPage();
   await w.goto(`${BASE}/`);
-  await w.waitForFunction(async (actor) => {
-    const r = await fetch("/api/demo/status", { headers: { "x-actor": actor } }).catch(() => null);
-    const st = r?.ok ? (await r.json().catch(() => null))?.story : null;
-    return !!st && st.state !== "running";
-  }, AUTHOR, { timeout: 900_000, polling: 2000 }).catch(() => null);
+  // waitForFunction does not await a promise its predicate returns, so each poll starts one read and the predicate
+  // answers from the last read that came back.
+  await w.waitForFunction((actor) => {
+    const g = window as unknown as { pl17?: { busy: boolean; state?: string } };
+    const st = (g.pl17 ??= { busy: false });
+    if (!st.busy) {
+      st.busy = true;
+      fetch("/api/demo/status", { headers: { "x-actor": actor } }).then((r) => r.json()).then((j) => { st.state = j?.story?.state; }, () => undefined).finally(() => { st.busy = false; });
+    }
+    return !!st.state && st.state !== "running";
+  }, AUTHOR, { timeout: 900_000, polling: 2000 }).catch((e) => console.log(`      wait: ${String(e).split("\n")[0]}`));
   await w.close();
   story = (await call("GET", "/demo/status")).body?.story ?? null;
 }

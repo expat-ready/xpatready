@@ -73,6 +73,10 @@ Fresh reviewer (test edits, de2c2efce4..2b40701ef5): **Approve 2b40701ef5**, 0 I
 * N5 (Minor): one c44 screenshot is still named "empty".
 * N6 (Minor): pl16's axe check runs only on the country-of-birth part.
 Open Minors, all test-only: N2, N3, N4, N5 and N6. Commits after 2b40701ef5 are records only.
+Fast CI on 9b5bfe7d15 (tech lead, 11 Dec): red on two guards in this PR's files, fixed in e8316d14b5 and the next commit.
+* UTC DAY (LR-138): the parts cache key (`noAnswerKey`, case.ts) cuts `today` to its UTC day. That line is main's noAnswerOrder key, moved so the parts share it. The UTC day is kept on purpose and the line says why (`utc-day:`): the key must be the day the cached view was worked out on, and the engine reads `today` by its UTC fields (ageOn, checkType). A firm-zone day would serve a view of another day between the two midnights. The firm's day for the whole engine is a separate change: every caller passes `new Date()`, and the engine has no zone.
+* Flaky guard (LR-151): the browser test no longer sleeps 3 s between status reads. It waits on the story's state through Playwright's `waitForFunction` polling. That function does not await a promise, so each poll starts one read and answers from the last one that came back.
+* Re-run: utc-day-check and flaky-guard exit 0; check_pl17_grouping 26/26, check_case_engine 86/86, check_b128_relatives 20/20; browser 22/22 on a fresh isolated copy (:4431), which loaded the finished story through the new wait (3 min 10 s).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
