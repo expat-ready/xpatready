@@ -7,7 +7,8 @@
 // the door refuses a case route without a valid staff session (Lead 43 on #5518; the production copy is
 // check_qa621_persona_door_production.ts). Each rule has a pass and a fail.
 //   1. the door's decisions without a server (stand-in lookups).
-//   2. the isolated copy, through the API: B's session with firm A's person on A's case 404, on the case list 403; A's
+//   2. the isolated copy, through the API: B's session with firm A's person on A's case 404, on the case list B's own
+//      cases only (since IJ-1, P-841: the session is the person; 403 before); A's
 //      session on A's case 200; B's session with B's own person on B's case 200; a made-up session reads as none.
 // Needs Visitor visa released on the copy (it runs tests/runtime/setup_visitor_visa.ts when missing). No model call, US$0.
 //   zsh studio/tools/isolated.sh rt_qa896 4588 start PLATFORM_IDENTITY=local && tsx studio/tests/check_qa896_staff_session_door.ts 4588 xr_studio_rt_qa896
@@ -113,7 +114,8 @@ async function throughApi() {
   const cross = await api("GET", `/runtime/cases/${cA}`, { "x-actor": "user-O", "x-staff-session": tB });
   ok("QA-896 fail (API): B's session + A's simulated person on A's case: 404, nothing of A's case", cross.status === 404 && !JSON.stringify(cross.body).includes(`Q896-A-${run}`) && !JSON.stringify(cross.body).includes("Sample Client A"), cross);
   const crossList = await api("GET", "/runtime/cases", { "x-actor": "user-O", "x-staff-session": tB });
-  ok("QA-896 fail (API): B's session + A's simulated person on the case list: 403, no A case listed", crossList.status === 403 && !JSON.stringify(crossList.body).includes(`Q896-A-${run}`), { s: crossList.status, code: crossList.body?.code });
+  // IJ-1 (P-841): a valid session is the person, so this is B's own list (200), never A's; before IJ-1 it was 403.
+  ok("QA-896 fail (API, since IJ-1): B's session + A's simulated person on the case list lists B's cases only, no A case", crossList.status === 200 && !JSON.stringify(crossList.body).includes(`Q896-A-${run}`) && JSON.stringify(crossList.body).includes(cB), { s: crossList.status, code: crossList.body?.code });
   const ownA = await api("GET", `/runtime/cases/${cA}`, { "x-actor": "user-O", "x-staff-session": tA });
   ok("QA-896 pass (API): A's session + A's simulated person reads A's case (200)", ownA.status === 200 && JSON.stringify(ownA.body).includes(`Q896-A-${run}`), ownA.status);
   const ownB = await api("GET", `/runtime/cases/${cB}`, { "x-actor": "user-S", "x-staff-session": tB });
