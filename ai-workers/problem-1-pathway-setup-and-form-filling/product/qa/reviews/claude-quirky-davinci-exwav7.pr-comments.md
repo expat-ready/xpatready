@@ -26,3 +26,9 @@
 
 * Next: the fresh reviewer reads only the changes since the earlier head, and challenges the concept addendum against the built section.
 
+
+## Review round 1 (11 Dec 12:2x IST)
+Reviewer: Changes 230e19d0e8c623c0026897f6a562b3088619377c (reviewer and breaker both Changes, one Important each).
+* Fixed at 67277cc507: the save locks the firm's row and reads inside its transaction (audit lines chain under 12 saves at once); the invoice checks now prove the firm's legal name and our address; the period end clamps at month end. Each fix has a check that failed on the old code. Pack after the fixes: all exit 0 (details in the PR body, Status).
+* Money note for the tech lead's read: the delta adds one `SELECT … FOR UPDATE` on `platform_firm` inside the tax-number save; the migration SQL is unchanged.
+* Next: a fresh reviewer on 67277cc507, diff-only.
