@@ -155,6 +155,9 @@ async function main() {
         st === 502 && said.includes("passkeys: Cognito SetUserMFAPreference refused (InvalidParameterException 400; reasonCode MFA_NOT_CONFIGURED; message \"User does not have TOTP enabled"), { st, said });
       ok("PF-4bp-stg2 (d) fail: an address, a token-like run or a quoted part of the message is cut out, never logged",
         !said.includes("example.test") && !said.includes(secretish) && !said.includes("quoted-thing") && said.includes("[cut]"), said);
+      const m1 = ["User's attribute 'jane-doe' is invalid", 'Value "Jane-Smith at \'name\'', "+15551234567 for user j.doe_1"].map((m) => invalidDetail({ message: m, reasonCode: "X" }));
+      ok("PF-4bp-stg2 break m1 fail→pass: a quoted, hyphenated, dotted or numbered word (a name, a phone number) is cut from the message",
+        m1.every((d) => !/jane-doe|Jane-Smith|15551234567|j\.doe_1/.test(d)) && m1[0].includes("is invalid"), m1);
       ok("PF-4bp-stg2 (d): no reasonCode reads 'none'; another error type gets no detail", invalidDetail({ message: "Bad" }).includes("reasonCode none") && invalidDetail({ reasonCode: "A\nB c" }).includes("reasonCode ABc"));
     }
     // PF-4bp-stg2 (e): staging's staff member had no MFA method on (UserMFASettingList null), so WebAuthn MFA was refused.

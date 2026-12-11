@@ -97,8 +97,11 @@ const logShape = (op: string, out: object, why: string, options: unknown = (out 
  *  only plain characters are kept, at most 200. */
 export const invalidDetail = (e: unknown) => {
   const x = e as { reasonCode?: unknown; message?: unknown };
-  const message = typeof x?.message === "string" ? x.message.replace(/\S*@\S*/g, "[cut]").replace(/(["'`]).*?\1/g, "[cut]").replace(/[A-Za-z0-9_+/=.-]{20,}/g, "[cut]")
-    .replace(/[^A-Za-z0-9 _.,:;()[\]-]/g, "").slice(0, 200) : "";
+  // Break m1: a word is kept only if it is letters (with a trailing . , : or ;); any other word (a quote, digit, @, +, -, _
+  // in it: an address, a number, a quoted or hyphenated name) is cut. A plain-letter name can still pass (Unconfirmed
+  // whether Cognito ever puts one in this message); the reasonCode is the reliable part.
+  const message = typeof x?.message === "string" ? x.message.split(/\s+/).filter(Boolean).slice(0, 40)
+    .map((w) => (/^[A-Za-z]{1,19}[.,:;]?$/.test(w) ? w : "[cut]")).join(" ").replace(/(\[cut\] )+\[cut\]/g, "[cut]").slice(0, 200) : "";
   return `; reasonCode ${x?.reasonCode === undefined ? "none" : nameOf(x.reasonCode)}; message "${message}"`;
 };
 /** PF-4bp-stg2 (b): the `username` claim of a Cognito access token (its payload read, not verified: the token came

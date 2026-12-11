@@ -74,8 +74,9 @@ export const MIN_START_MS = 250;
 /** The decoys' HMAC key (Buffer, 32 bytes), shared by every server task (break r3 M1). */
 export const PASSKEY_DECOY_KEY = Symbol("PASSKEY_DECOY_KEY");
 const OWNER = { firmId: "00000000-0000-0000-0000-000000000000", purpose: "passkey-attempt" } as const;
-/** Cognito's Session (up to 2,048) with the username, staff id, expiry and nonce, sealed: under 3,400 as the password door's. */
-const ATTEMPT_MAX = 3400;
+/** Cognito's Session (up to 2,048) with the username, staff id, expiry and nonce, sealed. PF-4bp-stg2 (break M1): the
+ *  username may now be the email (up to 254 characters, up to 4 UTF-8 bytes each), so the pad and this bound grew. */
+const ATTEMPT_MAX = 4600;
 /** A browser's credential JSON is a few kilobytes; the JSON body limit (256 KB) bounds it, its signature is the port's to
  *  check. J-10 W2 (R1.5): its shape (W3C PublicKeyCredential JSON: type "public-key", id and rawId text, response an
  *  object) is checked here, so a wrong value is a field error naming `credential` (422) before the provider is asked, never
@@ -91,12 +92,13 @@ export const PasskeyFinishInput = strict({ attempt: z.string().max(ATTEMPT_MAX),
 export const PasskeyAddInput = strict({ credential: Credential });
 
 type Sealed = { k: "passkey"; s: string; u: string; p: string; x: number; n: string } | { k: "decoy"; x: number; n: string };
-/** Every attempt's sealed text is padded to this many characters (a Cognito Session of up to 2,048 and the rest fit), so a
- *  decoy's attempt is as long as a real one (break r1 M1). */
-const ATTEMPT_PAD = 2400;
+/** Every attempt's sealed text is padded to this many UTF-8 BYTES (a Cognito Session of up to 2,048, an email of up to
+ *  254 characters of up to 4 bytes, and the rest fit), so a decoy's attempt is as long as a real one (break r1 M1;
+ *  PF-4bp-stg2 break M1: counted in bytes, as the seal encrypts bytes, so a non-ASCII or long email shows nothing). */
+const ATTEMPT_PAD = 3300;
 /** Break r2 M1: credential id lengths in bytes a decoy may show, one fixed per email (Sample: common authenticators' lengths). */
 const DECOY_ID_BYTES = [16, 20, 32, 64] as const;
-const padded = (a: Sealed) => { const t = JSON.stringify(a); return JSON.stringify({ ...a, z: "0".repeat(Math.max(0, ATTEMPT_PAD - t.length - 7)) }); };
+const padded = (a: Sealed) => { const t = JSON.stringify(a); return JSON.stringify({ ...a, z: "0".repeat(Math.max(0, ATTEMPT_PAD - Buffer.byteLength(t, "utf8") - 7)) }); };
 const settle = async (since: number) => { const left = MIN_START_MS - (performance.now() - since); if (left > 0) await new Promise((r) => setTimeout(r, left)); };
 const refusedNow = () => unauthorized(PASSKEY_WORDS.refused, "PASSKEY_REFUSED");
 const expired = () => unauthorized(PASSKEY_WORDS.expired, "ATTEMPT_EXPIRED");

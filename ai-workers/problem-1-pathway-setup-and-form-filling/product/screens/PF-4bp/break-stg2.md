@@ -1,0 +1,55 @@
+# PF-4bp-stg2 — break pass (R1.5 staff passkeys, identity path)
+
+Breaker, 11 Dec 2026. Heads: dd4cc3494e (changes a–d plus logShape), then 7b032cfc26 (change e: turning on the TOTP preference). Scope: `git diff origin/main...7b032cfc26`, files under `studio/api/src/platform/identity/`. How it ran: scratch git worktrees at each head, with probe scripts kept in those worktrees only. The door ran in-process as in `tests/check_qa1060_passkey_decoy_shape.ts`, against the recorded fakes `fixtures/pf4bp-passkey/fake-cognito-passkey.ts` and `fixtures/pf4bs-cognito/fake-sign-in.ts`. No network was used. The branch was not touched.
+Baseline at 7b032cfc26: `check_qa1060_passkey_decoy_shape` 12/12, `check_pf4bp_passkey_port` 68/68 and `check_pf4bs_sign_in` 100/100 all pass.
+
+## What broke
+
+**M1 — Major: the sealed attempt's length tells whether a non-ASCII email belongs to a staff member (BR-5, "start answers the same shape for every email").**
+- What I did: in the default fake mode (`usernameInChallenge(false)`, the shape staging answered with), I added a staff member with a passkey whose email was `josé.garcía.müller@example.test`. On one door I called `start({email: <that email>})` and then `start({email: "nobody…@example.test"})`, and compared `attempt.length`. I repeated this with `usernameInChallenge(true)`.
+- Expected: both attempts have the same length, as before this change (the existing check "the sealed attempts are the same length").
+- Actual, without USERNAME in the challenge:
+
+  | Email | Real attempt | Decoy attempt |
+  |---|---|---|
+  | `jose.garcia@…` | 3247 | 3247 |
+  | `josé.garcía.müller@…` | 3251 | 3247 |
+  | `顧客サービス担当者さん@例え.テスト` | 3290 | 3247 |
+
+  With `usernameInChallenge(true)`, every pair is 3247 = 3247.
+- Second case, ASCII only (a stub port, as in the qa1060 step-0 block): a 2,048-character Session (the documented maximum, per the comment at passkey-door.ts:77) with a 247-character email gives real 3275 against decoy 3247. With the old 36-character pool username it is 3247 = 3247.
+- Cause:
+  - The sealed `u` is now the email whenever Cognito leaves out USERNAME (cognito-passkey.ts:189). The decoy holds no email.
+  - `padded()` pads to 2,400 by UTF-16 length (passkey-door.ts:99). The box encrypts UTF-8 bytes (secret-box/aes-gcm.ts:49), so every non-ASCII character in the email adds ciphertext after padding.
+  - Long ASCII emails push the plaintext past ATTEMPT_PAD.
+- Impact: an attacker who sends the same address and compares the length with a known non-staff address learns whether it is staff. That is the enumeration BR-5 exists to stop. Staff email validation (`emailOf`) accepts non-ASCII local parts. Unverified: whether the live Cognito pool accepts such an email as an alias. The long-ASCII case does not depend on that.
+
+**m1 — Minor: `invalidDetail` keeps some values in the log line (cognito-passkey.ts:100–101).** Its own doc says "nothing that could be a value". Probes (`invalidDetail({message, reasonCode:"X\nY"})`):
+- `User's attribute 'jane-doe' is invalid` gives `User[cut]jane-doe is invalid`. The apostrophe in "User's" pairs with the opening quote, so the quoted value survives.
+- `Value "Jane Smith at 'name'` gives `Value Jane Smith at [cut]`. With no closing quote, the stray `"` is stripped and the name kept.
+- `Invalid phone +15551234567 for user jdoe` gives `Invalid phone 15551234567 for user jdoe`. Short unquoted values are kept.
+
+Newlines, control characters, ANSI escapes, emails and JWT runs are removed. Severity is Minor because the line is for operators only and Cognito's InvalidParameter messages rarely carry personal data.
+
+**m2 — Minor: when the token has no `username` claim, the email fallback can write a refresh cookie that never opens.**
+- What I did: called `finish()` where `usernameOf(access)` is null, so `a.username` (the email, up to 254 characters) is used.
+- What happens: passkey-door.ts:196 stores the email as `username`. The cookie is set (refresh.ts:101–103) but rejected on open when `k.u.length > 128` (refresh.ts:147).
+- Effect: a passkey sign-in with an email over 128 characters is silently not refreshable. Real Cognito access tokens carry `username`, so this is unlikely. Unverified: whether a refresh's SECRET_HASH should ever use the email.
+
+## What held (exact attempts)
+- **Case variants:** `ALICE@Example.TEST` is lowercased by `emailOf` and sent to Cognito as `alice@example.test`, with a real start.
+- **Hidden characters:** spaces and invisible characters are refused (422) before any lookup, the same for staff and non-staff (service.ts:68).
+- **Another person's passkey:** an attempt sealed for A and finished with B's passkey gives 401 PASSKEY_REFUSED. The fake refuses the credential, and `samePerson` (sub against `identity_subject`) stands behind that. A finishing A gives "signed in".
+- **Alias of another person:** if Cognito's alias resolved to another user, the token's `sub` would not match A's `identity_subject`, so the finish is refused (passkey-door.ts:189–190, sign-in.ts:228).
+- **Non-staff email:** Cognito is still asked, then `{ok:false}` with nothing logged (cognito-passkey.ts:184, suite check "(a) fail").
+- **Timing and shape:** the `settle` MIN_START_MS path is unchanged. The 502 paths give one shape, and their log lines hold names and lengths only.
+- **Log injection through names:** a `reasonCode` of `X\nY` logs as `XY`. Raw error names and challenge, parameter and result keys pass through `nameOf` (letters, digits, `_`, at most 60). Session, username and option values are never printed. The step-0 attempt-too-long line prints lengths only.
+- **Crafted tokens (`usernameOf`):** non-JSON, `[1]`, `null` and `__proto__` give null. A 5,000-character or newline-containing `username` is returned as-is, but it can only come from Cognito's own answer. `authenticate` verifies the token (passkey-door.ts:193) before the cookie is written (:196), so a forged token never reaches refresh.
+- **Third-client token:** refused as "for another application" (suite (c)). A `passkeyClientId` that is empty or equal to `clientId` falls back to the App client only (cognito.ts:33). This is the only CognitoJwtVerifier in `api/src`.
+- **Change (e), set-up with SetUserMFAPreference failing:** NotAuthorizedException (logged 503), InvalidParameterException (logged 502), 500 (the SDK retry succeeds), and a hang that ignores the deadline. In every case `code()` still returns ok. A hang is bounded by the step's own deadline: 1,503 ms with deadlineMs 1,500. Log lines hold the operation and status only. An email planted in the error message is not printed.
+- **Change (e), lockout:**
+  - The pool has MFA REQUIRED with an authenticator app only (`mfaSecondFactor { otp: true, sms: false }`, deploy/cdk/lib/service.ts:243–244), so turning TOTP on cannot cause a SELECT_MFA_TYPE challenge or change who can sign in.
+  - `mfa(off)` sends only `WebAuthnMfaSettings {Enabled:false}` and leaves TOTP on.
+  - `mfa(on)` for a person with no TOTP registered gives 502 before the WebAuthn call, with a sanitised message logged. The outcome is the same as before (passkey MFA off; the door's `settle` logs it and continues).
+
+Breaker: Changes 7b032cfc26be62d2a4dcc1303ca474f0723b4df2

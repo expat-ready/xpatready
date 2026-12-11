@@ -74,6 +74,18 @@ async function main() {
     await cognito.mfa(owner, true);
     return { email, person: { staffId, firmId: randomUUID(), firmKey: "sample-firm", active: true, locked: false } };
   }, RP);
+  // PF-4bp-stg2 break M1: with no USERNAME in Cognito's challenge (staging's shape, the fake's default) the email is sealed
+  // in the attempt; a non-ASCII or a long email must not make a real attempt longer than a decoy (BR-5).
+  for (const email of ["josé.garcía.müller@example.test", "顧客サービス担当者さん@例え.テスト", `${"a".repeat(64)}@${("b".repeat(60) + ".").repeat(3)}test`]) {
+    const staffId = randomUUID(), u = fake.add(email), owner = { staffId, token: u.token };
+    const { options } = await cognito.registerStart(owner);
+    await cognito.registerFinish(owner, softAuthenticator(ORIGIN).create(options));
+    await cognito.mfa(owner, true);
+    const d = freshDoor(cognito, new Map([[email, { staffId, firmId: randomUUID(), firmKey: "sample-firm", active: true, locked: false }]]));
+    const real = await start(d, email), decoy = await start(d, `nobody-${randomUUID().slice(0, 8)}@example.test`);
+    ok(`PF-4bp-stg2 break M1 fail→pass: a staff email of ${Buffer.byteLength(email)} bytes (${email.length} characters) seals an attempt as long as a decoy's`,
+      Array.isArray(real.options.allowCredentials) && (real.options.allowCredentials as unknown[]).length > 0 && real.attempt.length === decoy.attempt.length, { real: real.attempt.length, decoy: decoy.attempt.length });
+  }
   const bare = new CognitoPasskeys({ userPoolId: POOL, passkeyClientId: CLIENT, passkeyClientSecret: new Secret("X", MADE_UP_KEY) }, { requestHandler: fake.requestHandler as never, credentials: KEYS });
   ok("QA-1060 (Cognito): with no relying party configured the decoy has no rpId (never a guessed one)", !("rpId" in bare.decoyOptions()), bare.decoyOptions());
   ok("QA-1060 (Cognito): decoyOptions asks Cognito nothing", (() => { const n = fake.seen.length; cognito.decoyOptions(); return fake.seen.length === n; })());
@@ -92,15 +104,15 @@ async function main() {
   // A provider Session too long to seal is the door's 502 with the port's words; it now logs the lengths (never a value),
   // so a staging 502 tells this path from the port's.
   {
-    const longSession = "S".repeat(3000), uname = `pool-user-${randomUUID()}`;
+    const longSession = "S".repeat(4500), uname = `pool-user-${randomUUID()}`;
     const stub = { via: "cognito", ready: true, decoyOptions: () => ({ challenge: "" }), start: async () => ({ ok: true, session: longSession, username: uname, options: { challenge: "c2FtcGxl" } }) } as unknown as Port;
     const person = { staffId: randomUUID(), firmId: randomUUID(), firmKey: "sample-firm", active: true, locked: false };
     const warned: string[] = [], warn = console.warn; console.warn = (...a: unknown[]) => { warned.push(a.join(" ")); };
     let st = 0;
     try { await start(freshDoor(stub, new Map([["long@example.test", person]])), "long@example.test"); } catch (e) { st = (e as { getStatus?: () => number }).getStatus?.() ?? -1; } finally { console.warn = warn; }
     const said = warned.join("\n");
-    ok("PF-4bp-stg2 (step 0): a Session too long to seal is a 502 whose log line names the lengths (Session 3000 chars), never the session or username",
-      st === 502 && /passkeys: the sealed attempt is too long \(\d+ > 3400; real, Session 3000 chars, username \d+\)/.test(said) && !said.includes(longSession) && !said.includes(uname), { st, said });
+    ok("PF-4bp-stg2 (step 0): a Session too long to seal is a 502 whose log line names the lengths (Session 4500 chars), never the session or username",
+      st === 502 && /passkeys: the sealed attempt is too long \(\d+ > 4600; real, Session 4500 chars, username \d+\)/.test(said) && !said.includes(longSession) && !said.includes(uname), { st, said });
   }
 
   // ------------------------------------------------------------------ the server's own wiring (review r1 I1)
