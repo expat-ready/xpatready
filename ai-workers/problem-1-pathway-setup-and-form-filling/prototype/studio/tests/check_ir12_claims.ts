@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { CLAIMS, type Claim } from "../web/src/modules/front-door/claims.ts";
 
 let pass = 0, fail = 0;
-const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 2000)}` : ""}`); };
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 2000)}` : ""}`); };
 const caps = readFileSync(new URL("../../../product/qa/CAPABILITIES.md", import.meta.url), "utf8");
 
 /** Row id → its status cell, from CAPABILITIES' table lines `| R1.n | name | area | Status | …`. */
