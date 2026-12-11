@@ -8,6 +8,8 @@
 //      open path) and a firm route answers 503; turned off, the banner goes within 2 min;
 //   P3 a failing health check shows that part Not working (fake: the answer is replaced in the browser) and the summary
 //      counts it; fail: the read itself failing says the status could not be read, never a blank page;
+//   (breaker fixes: B1 Back from a covered page to /status lifts the cover; B2 parts read Under maintenance while on;
+//    B4 an empty or partial answer and B5 a read that never answers say the status could not be read)
 //   P4 the footer and the public Trust page link to /status, and each link lands there;
 //   P5 axe-core WCAG 2.2 A/AA 0 at 1440, 1024 and 375, with and without the banner; no sideways scroll at 375;
 //   P6 no firm data: the API's answer and the page's text hold no firm's key or name, no email address and no id
@@ -84,6 +86,14 @@ try {
   const during = await api(null, "/health/status"), firmRoute = await api(null, "/platform/me");
   ok(`PL-8 P2 pass: turned on by the Platform Owner, the open page shows "${C.maintenance}" with the English and French messages within 2 min, no reload (${Math.round(seenIn / 1000)} s); the read still answers 200 with both`,
     seenIn >= 0 && seenIn <= 120_000 && head.includes(C.maintenance) && en === EN && fr === FR && during.status === 200 && during.body?.maintenance?.messageFr === FR, { seenIn, head, en, fr, during: during.body?.maintenance });
+  const mParts = await parts(p), mSum = await p.locator("[data-status-summary]").textContent();
+  ok("PL-8 P2 fail (breaker B2): while on, App, Client links, File uploads and IRCC form fill read Under maintenance (never Working) and the summary says so",
+    ["app", "client-links", "files", "form-fill"].every((id) => mParts.find((x) => x.id === id)?.words === STATE_WORDS.MAINTENANCE) && mSum === C.inMaintenance, { mParts, mSum });
+  // Breaker B1: from /status to a covered page and Back: the cover must lift on /status.
+  await p.locator('[data-footer-link="/pricing"]').click(); await p.locator("[data-maintenance-page]").waitFor({ timeout: 30_000 });
+  await p.goBack(); await p.locator("[data-public-status]").waitFor({ timeout: 30_000 });
+  const coverAfterBack = await p.locator("[data-maintenance-page]").waitFor({ state: "detached", timeout: 5_000 }).then(() => 0, () => 1);
+  ok("PL-8 P2 fail (breaker B1): with maintenance on, Pricing (covered) then Back to /status lifts the maintenance cover", coverAfterBack === 0 && new URL(p.url()).pathname === "/status", { coverAfterBack, url: p.url() });
   ok("PL-8 P2 fail: while on, a firm route answers 503 MAINTENANCE_MODE (the guard is on) and the status page is not covered by the maintenance page",
     firmRoute.status === 503 && firmRoute.body?.code === "MAINTENANCE_MODE" && (await p.locator("[data-maintenance-page]").count()) === 0, { firm: firmRoute.status });
   await p.screenshot({ path: join(SHOTS, "03-status-maintenance-1440.png"), fullPage: true });
@@ -106,7 +116,7 @@ try {
   ok("PL-8 P3 fail (fake): a failing email check shows Email Not working, the others Working, and the summary says 1 part is not working",
     fs.find((x) => x.id === "email")?.words === STATE_WORDS.NOT_WORKING && fs.filter((x) => x.id !== "email").every((x) => x.words === STATE_WORDS.WORKING) && sum === C.someNot(1), { fs, sum });
   const asof = (await f.locator("[data-status-asof]").textContent()) ?? "";
-  ok("PL-8 P3 (review Nit 2): the checked time ends with one full stop, never two", /^Checked at .+[^.]\.$/.test(asof), asof);
+  ok("PL-8 P3 (review Nit 2): the checked time ends with one full stop, never two", /^Checked at .+\.$/.test(asof) && !/\.\.$/.test(asof), asof);
   await f.screenshot({ path: join(SHOTS, "05-status-not-working-1440.png"), fullPage: true });
   const ax3 = await axe(f);
   ok("PL-8 P5 pass: axe-core 0 violations with a part Not working", ax3.length === 0, ax3);
@@ -118,6 +128,13 @@ try {
   await f.unroute("**/api/health/status"); await f.route("**/api/health/status", (r) => r.fulfill({ status: 502, body: "Bad gateway" }));
   await f.goto(`${BASE}/status`); const unread = await f.locator("[data-status-unreadable]").waitFor({ timeout: 30_000 }).then(() => true, () => false);
   ok("PL-8 P3 fail: when the read itself fails (502), the page says the status could not be read, never a blank page", unread && (await f.locator("h1").textContent()) === C.title);
+  await f.unroute("**/api/health/status"); await f.route("**/api/health/status", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ asOf: "nonsense", maintenance: { on: false }, parts: [] }) }));
+  await f.goto(`${BASE}/status`); const junk = await f.locator("[data-status-unreadable]").waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  ok("PL-8 P3 fail (breaker B4): an answer with no parts and an unreadable date says the status could not be read, never 'Every part is working.'",
+    junk && (await f.locator("[data-status-summary]").count()) === 0 && !((await f.locator("body").innerText()).includes("Invalid Date")), { junk });
+  await f.unroute("**/api/health/status"); await f.route("**/api/health/status", () => undefined);   // never answers
+  const t0 = Date.now(); await f.goto(`${BASE}/status`); const hung = await f.locator("[data-status-unreadable]").waitFor({ timeout: 30_000 }).then(() => Date.now() - t0, () => -1);
+  ok("PL-8 P3 fail (breaker B5): a read that never answers says the status could not be read within 20 s (never 'Reading…' forever)", hung >= 0 && hung <= 20_000, { hung });
   await f.context().close();
 
   // P4: footer and Trust link to it, and each lands

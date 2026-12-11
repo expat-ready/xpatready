@@ -8,6 +8,8 @@
 //      every call (so it shows within PF-113's 5 s);
 //   S5 no firm data: the answer has only asOf, maintenance and the parts' id and state (a check's facts and error words,
 //      planted in the fake, never leave);
+//   S7 breaker fixes: Under maintenance while on (B2); /status never under the firm maintenance cover (B1); the page's
+//      schema refuses an empty or partial list and unreadable dates (B4);
 //   S6 wiring: the feature file registers the route and its service; the route is GET api/health/status (under the
 //      path PF-113's guard leaves open during maintenance) and is the only verb.
 // US$0, no model call.   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pl8_public_status.ts
@@ -18,6 +20,8 @@ import feature from "../api/src/features/platform-public-status.ts";
 import { PublicStatusController, PublicStatusService } from "../api/src/platform/status/routes.ts";
 import { closedDuringMaintenance } from "../api/src/platform/maintenance/guard.ts";
 import { PATH_METADATA, METHOD_METADATA } from "@nestjs/common/constants.js";
+import { NEVER_COVERED } from "../web/src/lib/maintenance.ts";
+import { PublicStatus as PageAnswer } from "../web/src/modules/platform/status/contract.ts";
 
 const { ok, summary } = recorder();
 type Rows = Awaited<ReturnType<StatusSources["integrations"]>>["items"];
@@ -90,4 +94,17 @@ ok("PL-8 S6 pass: the feature registers the route and its service; the route is 
   feature.controllers.includes(PublicStatusController) && feature.providers.includes(PublicStatusService) && path === "api/health/status" && Reflect.getMetadata(METHOD_METADATA, proto.read as object) === 0 && routed.join() === "read", { path, routed });
 ok("PL-8 S6 fail: the guard leaves /api/health/status open during maintenance (any case), while a firm path stays closed",
   !closedDuringMaintenance("/api/health/status") && !closedDuringMaintenance("/API/Health/Status") && closedDuringMaintenance("/api/platform/me"));
+// S7 (breaker B1, B2, B4)
+const mr = new PublicStatusReader(src({ maintenance: async () => ({ on: true, messageEn: "Planned (Sample).", messageFr: "Prévu (Sample).", estimatedEnd: null }) }));
+const ms = states((await mr.read()).parts);
+ok("PL-8 S7 fail (breaker B2): while maintenance is on, App, Client links, File uploads and IRCC form fill read Under maintenance, never Working; Email keeps its own check",
+  ms.app === "MAINTENANCE" && ms["client-links"] === "MAINTENANCE" && ms.files === "MAINTENANCE" && ms["form-fill"] === "MAINTENANCE" && ms.email === "WORKING", ms);
+const offS = states((await new PublicStatusReader(src()).read()).parts);
+ok("PL-8 S7 pass: with maintenance off no part reads Under maintenance", !Object.values(offS).includes("MAINTENANCE"), offS);
+ok("PL-8 S7 fail (breaker B1): the firm maintenance page never covers /status (nor our console); it still covers /pricing, /cases and /statusx",
+  NEVER_COVERED.test("/status") && NEVER_COVERED.test("/status/") && NEVER_COVERED.test("/system/firms") && !NEVER_COVERED.test("/pricing") && !NEVER_COVERED.test("/cases") && !NEVER_COVERED.test("/statusx"));
+const good = { asOf: "2026-12-11T12:00:00.000Z", maintenance: { on: false }, parts: PART_IDS.map((id) => ({ id, state: "WORKING" })) };
+const bad = [{ ...good, parts: [] }, { ...good, parts: good.parts.slice(0, 4) }, { ...good, asOf: "nonsense" }, { ...good, maintenance: { on: true, messageEn: "a", messageFr: "b", estimatedEnd: "nonsense" } }, { ...good, parts: [...good.parts.slice(0, 4), good.parts[0]] }];
+ok("PL-8 S7 pass: the page accepts the server's own answer", PageAnswer.safeParse(good).success);
+ok("PL-8 S7 fail (breaker B4): the page refuses an empty or partial list, a repeated part and unreadable dates (never 'Every part is working.' or 'Invalid Date')", bad.every((b) => !PageAnswer.safeParse(b).success), bad.map((b) => PageAnswer.safeParse(b).success));
 process.exit(summary() ? 1 : 0);

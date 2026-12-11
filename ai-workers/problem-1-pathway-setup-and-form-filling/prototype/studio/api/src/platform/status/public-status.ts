@@ -1,7 +1,7 @@
 // PL-8 part 1 (CR-352; P-944, research §3 G4): the public status page's one read, GET /api/health/status. No sign-in, no
 // person, no firm: five parts (App, Client links, Email, File uploads, IRCC form fill), each Working, Not working or
 // Not checked yet, from the health checks already on main, and PF-113's maintenance messages (English and French) while
-// maintenance mode is on. It lives under /api/health, so the maintenance guard leaves it open (guard.ts).
+// maintenance mode is on; while it is on, the parts its guard closes read Under maintenance (breaker B2). It lives under /api/health, so the maintenance guard leaves it open (guard.ts).
 //  * App and Client links: PF-23's readiness (the database and the job queue answer) and PF-119's firm sign-in check row
 //    (Not working there makes App Not working); client links are served by the app.
 //  * IRCC form fill: the app, and M1's fill queue read and well (api/src/health.ts: no form copy stuck in the queue).
@@ -18,7 +18,7 @@ import { logPort } from "../observability/log.ts";
 
 export const PART_IDS = ["app", "client-links", "email", "files", "form-fill"] as const;
 export type PartId = (typeof PART_IDS)[number];
-export type PartState = "WORKING" | "NOT_WORKING" | "CHECKING";
+export type PartState = "WORKING" | "NOT_WORKING" | "CHECKING" | "MAINTENANCE";
 export type PublicMaintenance = { on: false } | { on: true; messageEn: string; messageFr: string; estimatedEnd: string | null };
 export type PublicStatus = { asOf: string; maintenance: PublicMaintenance; parts: { id: PartId; state: PartState }[] };
 
@@ -63,6 +63,10 @@ export async function readParts(s: Omit<StatusSources, "maintenance" | "now">): 
 export const publicMaintenance = (v: MaintenanceView | null): PublicMaintenance =>
   v && v.on && !v.unknown && v.messageEn && v.messageFr ? { on: true, messageEn: v.messageEn, messageFr: v.messageFr, estimatedEnd: v.estimatedEnd?.toISOString() ?? null } : { on: false };
 
+/** The parts PF-113's guard closes while maintenance is on (served through /api routes outside /api/system and /api/health). */
+export const CLOSED_IN_MAINTENANCE: readonly PartId[] = ["app", "client-links", "files", "form-fill"];
+export const duringMaintenance = (parts: PublicStatus["parts"]): PublicStatus["parts"] => parts.map((p) => CLOSED_IN_MAINTENANCE.includes(p.id) ? { ...p, state: "MAINTENANCE" } : p);
+
 export class PublicStatusReader {
   private last: { at: number; parts: PublicStatus["parts"] } | null = null;
   private reading: Promise<PublicStatus["parts"]> | null = null;
@@ -74,6 +78,9 @@ export class PublicStatusReader {
   }
   async read(): Promise<PublicStatus> {
     const [parts, m] = await Promise.all([this.parts(), settled("maintenance", () => this.s.maintenance())]);
-    return { asOf: new Date(this.last?.at ?? this.s.now()).toISOString(), maintenance: publicMaintenance(m), parts };
+    const maintenance = publicMaintenance(m);
+    // Breaker B2: while maintenance is on, the parts the guard closes (every firm and client route) read Under maintenance,
+    // never Working; Email keeps its own check (the outbox keeps sending).
+    return { asOf: new Date(this.last?.at ?? this.s.now()).toISOString(), maintenance, parts: maintenance.on ? duringMaintenance(parts) : parts };
   }
 }

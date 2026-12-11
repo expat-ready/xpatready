@@ -6,14 +6,14 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { CircleCheck, CircleX, Clock } from "lucide-react";
+import { CircleCheck, CircleX, Clock, Wrench } from "lucide-react";
 import { APP_NAME, Frame, useWhere } from "@/components/frame";
 import { PublicFooter } from "@/components/public-footer";
 import { Notice, Pill } from "@/components/ui/controls";
 import { PART_HINT, PART_LABEL, readStatus, REFRESH_MS, STATE_WORDS, STATUS_COPY as C, type PublicStatus } from "./contract";
 
 function Place() { useWhere([{ label: "Status" }], null); return null; }
-const LOOK = { WORKING: { tone: "ok", Icon: CircleCheck }, NOT_WORKING: { tone: "danger", Icon: CircleX }, CHECKING: { tone: "neutral", Icon: Clock } } as const;
+const LOOK = { WORKING: { tone: "ok", Icon: CircleCheck }, NOT_WORKING: { tone: "danger", Icon: CircleX }, CHECKING: { tone: "neutral", Icon: Clock }, MAINTENANCE: { tone: "warn", Icon: Wrench } } as const;
 const moment = (iso: string, lang: "en" | "fr") => new Date(iso).toLocaleString(lang === "fr" ? "fr-CA" : "en-CA", { dateStyle: "medium", timeStyle: "short" });
 
 function Maintenance({ m }: { m: Extract<PublicStatus["maintenance"], { on: true }> }) {
@@ -44,7 +44,7 @@ export function PublicStatusPage() {
         {q.isPending ? <p className="text-sm text-text-muted" aria-live="polite">Reading the status…</p> : null}
         {q.data ? (
           <>
-            <p className="mb-3 text-base font-medium" aria-live="polite" data-status-summary>{notWorking ? C.someNot(notWorking) : q.data.parts.every((p) => p.state === "WORKING") ? C.allWorking : C.checking}</p>
+            <p className="mb-3 text-base font-medium" aria-live="polite" data-status-summary>{q.data.maintenance.on ? C.inMaintenance : notWorking ? C.someNot(notWorking) : q.data.parts.every((p) => p.state === "WORKING") ? C.allWorking : C.checking}</p>
             <ul aria-label="Parts of ExpatReady" className="rounded-lg border border-border bg-surface-raised">
               {q.data.parts.map((p) => {
                 const look = LOOK[p.state];
@@ -59,7 +59,7 @@ export function PublicStatusPage() {
                 );
               })}
             </ul>
-            <p className="mt-2 text-xs text-text-muted" data-status-asof>{C.checked(moment(q.data.asOf, "en"))}.{q.isError ? ` ${C.unreadable}.` : ""}</p>
+            <p className="mt-2 text-xs text-text-muted" data-status-asof>{C.checked(moment(q.data.asOf, "en"))}{q.isError ? ` ${C.unreadable}.` : ""}</p>
           </>
         ) : null}
         <p className="mt-6 text-sm text-text-muted">{C.trust} <Link className="text-text-link underline" to="/trust">Trust</Link>.</p>
