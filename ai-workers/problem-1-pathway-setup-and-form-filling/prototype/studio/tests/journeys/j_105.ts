@@ -1,9 +1,10 @@
 // J-105 (map row 105, R1.105: keep periods; a leaving firm is closed, not deleted), written by the qa lane (Track B,
 // A286, 22 Nov) BEFORE the row's last parts merge, so qa only has to run it when they do. On an isolated copy of the
 // running app (its own database and port, never :4400).
-// Done when (CAPABILITIES R1.105): "Each record kind has a keep period; deleting inside it refused; a leaving firm is
-// read-only, exported, closed at 90 days, never deleted early".
-// Parts (MVP-CHECKLIST row 105): AUD-5 (part 1 #2008 and part 2 merged), PF-11c, PF-5's close at 90 days; the walk also
+// Done when (CAPABILITIES R1.105, as narrowed): "Each record kind has a keep period; deleting inside it refused; a leaving
+// firm is read-only, exported, never deleted early (P-916, A601: the close at 90 days is R1.22-later)".
+// Parts (MVP-CHECKLIST row 105): AUD-5 (part 1 #2008 and part 2 merged), PF-11c (PF-5's close at 90 days is R1.22-later's,
+// a NOTE in W5 below, not this row's); the walk also
 // needs PF-11 (the firm's data download, "exported") and AUD-2 (the write-once archive PF-11c writes the export to),
 // which the checklist row does not list (noted in the qa report).
 //   W1 (each record kind has a keep period): the firm's Owner reads the keep periods: every record class of
@@ -24,8 +25,8 @@
 //   W4 (exported): the held firm's Owner can download the firm's data (PF-11's route, open on hold) and the page offers
 //       it (PF-11s). FAILS today: PF-11, PF-11s not merged.
 //   W5 (never deleted early): a firm on day 30 of its hold keeps every row; on day 91 the deletion date has passed. The
-//       close at 90 days (PF-11c part 2, AUD-2c) is R1.22-later for R1.105 too (P-916, Lead 44's ruling A601, 7 Dec):
-//       printed HELD, not scored.
+//       close at 90 days (PF-11c part 2, AUD-2c) is R1.22-later for R1.105 too (Lead 44's ruling A601, 7 Dec, applying P-916):
+//       outside R1.105's Done when: printed NOTE, not scored (NIGHTLY-RED-1211; HELD failed the nightly walk, P-405).
 //   W6: Plan and billing on hold at 400, 1024, 1440 px: no sideways scroll, axe clean; no page error.
 // Sample data only (seedSampleFirms: sample-firm, sample-solo); US$0, no model call, live AI off, no Stripe call.
 // Legal readings Unconfirmed: no counsel. Screenshots: product/screens/J-105/screenshots/. Run from prototype/:
@@ -193,7 +194,9 @@ try {
   const past = await j("GET", "/api/platform/billing", undefined, tL);
   ok("R1.105 W5: on day 91 Plan and billing's deletion date has passed (the 90-day clock ran out)", !!past.body?.hold?.deletionDate && new Date(past.body.hold.deletionDate).getTime() < Date.now(), past.body?.hold);
   ok("R1.105 W5: never deleted early: past day 90 the firm is still not deleted while its close is not built (it is on hold, rows kept)", sql(`select status from platform_firm where id = '${firmL}'`) !== "DELETED" && rowsL() === rows30, { status: sql(`select status from platform_firm where id = '${firmL}'`) });
-  console.log("HELD  R1.105 W5: the close at 90 days (archived first, then the purge: PF-11c part 2, AUD-2c) is R1.22-later for R1.105 (P-916; Lead 44's ruling A601, 7 Dec): not walked, not scored");
+  // NOTE, not HELD (NIGHTLY-RED-1211): the close at 90 days is outside R1.105's Done when (qa/CAPABILITIES.md: "P-916, A601:
+  // the close at 90 days is R1.22-later"), so it is no held part of this row; a HELD line fails the nightly walk (P-405).
+  console.log("NOTE  R1.105 W5: the close at 90 days (archived first, then the purge: PF-11c part 2, AUD-2c) is R1.22-later for R1.105 (Lead 44's ruling A601, 7 Dec, applying P-916): outside R1.105's Done when, not walked, not scored");
 
   // ------------------------------------------------------------------------------------------ W6: sizes, axe, errors
   for (const width of [400, 1024, 1440]) {
