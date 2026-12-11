@@ -5,7 +5,7 @@
 // Active only through `POST /api/system/countries/:code/activate`, refused unless a pack release is published; sign-up
 // and our console's private sign-up links open only for an Active country. Rules Prisma cannot say (the code never
 // changes, no row is deleted, the time zone is one PostgreSQL knows, English is one of the languages) are in the
-// migration 20261211053000_platform-country__sa1_country. No firm_id: the record is ExpatReady's, not a firm's.
+// migration 20261211053000_shared__sa1_country. No firm_id: the record is ExpatReady's, not a firm's.
 
 /// One country. Never deleted; its code never changes.
 model PlatCountry {

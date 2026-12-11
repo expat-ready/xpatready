@@ -1,5 +1,5 @@
 -- SA1-COUNTRY rollback (not a migration). In one transaction, after the code using this table is rolled back:
---   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261211053000_platform-country__sa1_country/rollback.sql
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261211053000_shared__sa1_country/rollback.sql
 -- The countries are dropped with the table (the triggers refuse a DELETE, not a DROP).
 DROP TABLE "plat_country";
 DROP FUNCTION plat_country_kept();
@@ -20,4 +20,4 @@ BEGIN
   FOREACH t IN ARRAY gated LOOP EXECUTE format('ALTER TABLE %I ENABLE TRIGGER "0_pf12_firm_first"', t); END LOOP;
   FOREACH t IN ARRAY lifted LOOP EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t); END LOOP;
 END $$;
-DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261211053000_platform-country__sa1_country';
+DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261211053000_shared__sa1_country';

@@ -1,6 +1,6 @@
 Title: migration: SA1-COUNTRY (R1.84, R1.19) — one Canada country record, Draft to Active, activation only with a released pack, sign-up only for an Active country
 
-Migration: `20261211053000_platform-country__sa1_country` (new table `plat_country`, its rule triggers, the Canada row, two `system/country:*` keys in `plat_system_role_permission`; additive, rollback beside it). The tech lead reads the diff (migration and permissions). No changed shared contract (`contracts/` untouched; `api/src/studio.ts` untouched).
+Migration: `20261211053000_shared__sa1_country` (new table `plat_country`, its rule triggers, the Canada row, two `system/country:*` keys in `plat_system_role_permission`; additive, rollback beside it). The tech lead reads the diff (migration and permissions). No changed shared contract (`contracts/` untouched; `api/src/studio.ts` untouched).
 
 ## Explainer
 What changed: the country a firm signs up in is now a record, not a fixed "CA" in the code. Canada is one row (code CA, Canadian dollar, America/Toronto, English and French) with a status, Draft or Active. Our Platform Owner activates a country in the console (Console › Platform › Country), and only when a pack release is published; anyone else on our staff sees the settings read-only. Self-serve sign-up, the private sign-up link our staff make, the invited sign-up and the email check all ask the record: a country that is not Active gets "This country is not open for sign-up." on its field.

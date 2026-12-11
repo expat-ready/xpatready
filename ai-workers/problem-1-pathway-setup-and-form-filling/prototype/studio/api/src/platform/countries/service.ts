@@ -1,5 +1,5 @@
 // SA1-COUNTRY (R1.84, R1.19; CR-571): the countries ExpatReady serves. One record per country (plat_country, migration
-// 20261211053000_platform-country__sa1_country): its permanent ISO code, name, currency, one official time zone, its
+// 20261211053000_shared__sa1_country): its permanent ISO code, name, currency, one official time zone, its
 // languages (English required) and its status, DRAFT then ACTIVE (Suspended: a later row, SA1-D1).
 //   * read (system/country:view, every staff role): the countries, and for each whether a pack release is published;
 //   * activate (system/country:manage, the Platform Owner): refused with a plain reason unless a pack release is
