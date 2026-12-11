@@ -42,8 +42,8 @@ export function packProblems(packs, tests = TESTS) {
   if (!/^[a-z0-9_]+$/.test(String(c.name ?? "")) || c.name === "demo") out.push(`copy.name "${c.name}": lower case letters, digits, _ (never demo)`);
   if (!Number.isInteger(c.portBase) || c.portBase < 1024 || c.portBase > 65000) out.push(`copy.portBase ${c.portBase}: a whole number, 1024-65000`);
   if (!Number.isInteger(c.ttl) || c.ttl < 1 || c.ttl > 480) out.push(`copy.ttl ${c.ttl}: whole minutes 1-480 (isolated.sh)`);
-  const settingSeen = new Map();
   for (const [gj, p] of Object.entries(packs.packs)) {
+    const settingSeen = new Map();   // per pack: each pack has its own copy
     if (!/^GJ[1-9]\d*$/.test(gj)) out.push(`${gj}: a pack id is GJ<n>`);
     else if (copyOf(packs, gj).port === 4400) out.push(`${gj}: its copy port is 4400 (the demo); never walked there`);
     if (typeof p.passing !== "boolean") out.push(`${gj}: passing must be true or false`);
@@ -100,17 +100,21 @@ async function run(gj, outArg) {
   if (problems.length) { console.error(`run-gj: gj-packs.json does not hold:\n  ${problems.join("\n  ")}`); return 2; }
   const OUT = resolve(outArg ?? join(STUDIO, "var", "gj", gj));
   if (existsSync(OUT) && readdirSync(OUT).length && !existsSync(join(OUT, "gj.json"))) { console.error(`run-gj: ${OUT} is not empty and holds no earlier run (gj.json); give a new or empty folder`); return 2; }
+  const sha = process.env.WALK_SHA || (spawnSync("git", ["rev-parse", "HEAD"], { cwd: STUDIO, encoding: "utf8" }).stdout ?? "").trim() || "unknown";
   rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
   const { name, port, ttl } = copyOf(packs, gj), settings = copySettings(pack);
-  const env = { ...process.env, PATH: `${join(STUDIO, "node_modules", ".bin")}:${process.env.PATH}` };
+  // base: the caller's environment, for an own walk (fresh: only its header's settings) and a check (as ci runs it).
+  const base = { ...process.env, PATH: `${join(STUDIO, "node_modules", ".bin")}:${process.env.PATH}` }, env = { ...base };
   // The settings also go into the environment: a walk that restarts its copy (j_37) keeps them (isolated.sh passes its
   // caller's environment to the server).
   for (const kv of settings) env[kv.slice(0, kv.indexOf("="))] = kv.slice(kv.indexOf("=") + 1);
   const log = [], say = (s) => { console.log(s); log.push(s); };
   const iso = (what, extra = []) => spawnSync("zsh", [join(STUDIO, "tools", "isolated.sh"), name, String(port), what, ...extra], { cwd: STUDIO, env, encoding: "utf8", timeout: 300_000 });
-  const sha = process.env.WALK_SHA || spawnSync("git", ["rev-parse", "HEAD"], { cwd: STUDIO, encoding: "utf8" }).stdout.trim();
   const t0 = Date.now(), steps = [];
   let exit = 0, started = false, reset = null;
+  // A Ctrl-C or kill still stops the copy (else it stays up for the pack's ttl and counts against the copy cap).
+  const onSignal = (sig) => { if (started) iso("stop"); console.log(`run-gj: ${sig}; copy ${name} stopped`); process.exit(130); };
+  process.once("SIGINT", onSignal); process.once("SIGTERM", onSignal);
   say(`${gj} ${pack.title}: ${pack.steps.length} steps on copy ${name} :${port} (${settings.join(" ")}) at ${sha.slice(0, 9)}`);
   try {
     const up = iso("start", ["--ttl", String(ttl), ...settings]);
@@ -125,7 +129,7 @@ async function run(gj, outArg) {
       const id = stepId(s), file = stepFile(s), dir = join(OUT, `${String(i + 1).padStart(2, "0")}-${id}`), st = Date.now();
       mkdirSync(dir, { recursive: true });
       const text = readFileSync(file, "utf8");
-      const senv = { ...env, WALK_OUT: dir, WALK_BOARD: /\bchromium\b/.test(text) ? "0" : "1", WALK_SHA: sha };
+      const senv = { ...(s.walk && !s.own ? env : base), WALK_OUT: dir, WALK_BOARD: /\bchromium\b/.test(text) ? "0" : "1", WALK_SHA: sha };
       // An "own" walk needs a fresh copy (the pack says why): walk.mjs starts and stops the walk's own header copy and
       // records it the same way; every other step runs on the shared copy.
       const args = s.own ? [join(JOURNEYS, "walk.mjs"), file, dir]
@@ -134,7 +138,9 @@ async function run(gj, outArg) {
       const code = await new Promise((res) => {
         const c = spawn(s.own ? process.execPath : join(STUDIO, "node_modules", ".bin", "tsx"), args, { cwd: PROTO, env: senv, stdio: ["ignore", "pipe", "pipe"] });
         let late = null;
-        const term = setTimeout(() => { out.push("run-gj: 40 min limit; stopping the step\n"); c.kill("SIGTERM"); late = setTimeout(() => c.kill("SIGKILL"), 120_000); }, 40 * 60_000);
+        // An own walk gets 50 min, so walk.mjs's own 40-min limit (which stops its copy and saves the recording) acts first.
+        const limit = s.own ? 50 : 40;
+        const term = setTimeout(() => { out.push(`run-gj: ${limit} min limit; stopping the step\n`); c.kill("SIGTERM"); late = setTimeout(() => c.kill("SIGKILL"), 120_000); }, limit * 60_000);
         c.stdout.on("data", (d) => out.push(String(d)));
         c.stderr.on("data", (d) => out.push(String(d)));
         c.on("error", (e) => { clearTimeout(term); out.push(String(e)); res(127); });
@@ -157,7 +163,8 @@ async function run(gj, outArg) {
   } catch (e) {
     say(`FAIL  ${gj}: ${e.message}`); exit = exit || 3; return exit;
   } finally {
-    if (started) say(`copy ${name} stop: exit ${iso("stop").status}`);
+    if (started) { const st = iso("stop"); say(`copy ${name} stop: ${st.status === null ? `no answer (${st.error?.message ?? st.signal})` : `exit ${st.status}`}`); }
+    process.removeListener("SIGINT", onSignal); process.removeListener("SIGTERM", onSignal);
     const okSteps = steps.filter((s) => s.ok).length;
     say(`${exit === 0 ? "PASS" : "FAIL"}  ${gj} total: ${okSteps}/${pack.steps.length} steps pass, ${steps.reduce((a, s) => a + s.pass, 0)} PASS ${steps.reduce((a, s) => a + s.fail, 0)} FAIL, exit ${exit}, ${Math.round((Date.now() - t0) / 1000)} s → ${OUT}`);
     writeFileSync(join(OUT, "gj.json"), JSON.stringify({ journey: gj, title: pack.title, sha, copy: { name, port, settings }, reset, exit, steps, seconds: Math.round((Date.now() - t0) / 1000) }, null, 2) + "\n");

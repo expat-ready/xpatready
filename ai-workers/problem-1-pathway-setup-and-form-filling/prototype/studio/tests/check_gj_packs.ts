@@ -6,7 +6,8 @@
 // Run from prototype/:
 //   tsx studio/tests/check_gj_packs.ts
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadPacks, packProblems, nightlyIds, copyLine, copySettings, copyOf, WALKS_CAP } from "./journeys/golden/run-gj.mjs";
 
@@ -48,6 +49,17 @@ ok("G4 GJ6's pack is the scorecard's six steps in order", real.packs.GJ6?.steps.
 { const a = copyLine("// zsh studio/tools/isolated.sh a 4999 start --ttl 30 PLATFORM_IDENTITY=local X_POLL=5 && trap"), b = copyLine("// no copy here");
   ok("G13 copyLine reads name, port and settings from a header, and null when there is no isolated.sh line", a?.name === "a" && a.port === "4999" && a.settings.join(" ") === "PLATFORM_IDENTITY=local X_POLL=5" && b === null, { a, b }); }
 
+// G13b two shared walks of one pack wanting different settings are refused; the same in two packs (two copies), or on
+// an own walk, is not. A scratch tests folder with made-up headers.
+{ const t = mkdtempSync(join(tmpdir(), "gjpacks-")); mkdirSync(join(t, "journeys"));
+  const hdr = (n: number, kv: string) => `// zsh studio/tools/isolated.sh j${n} 49${n} start --ttl 30 ${kv} && trap 'x' EXIT\n`;
+  writeFileSync(join(t, "journeys", "j_91.ts"), hdr(91, "X_MODE=a")); writeFileSync(join(t, "journeys", "j_92.ts"), hdr(92, "X_MODE=b"));
+  const mk = (packsObj: Packs["packs"]): Packs => ({ copy: real.copy, packs: packsObj });
+  const one = packProblems(mk({ GJ1: { title: "x", passing: false, steps: [{ walk: "j_91" }, { walk: "j_92" }] } }), t);
+  const two = packProblems(mk({ GJ1: { title: "x", passing: false, steps: [{ walk: "j_91" }] }, GJ2: { title: "y", passing: false, steps: [{ walk: "j_92" }] } }), t);
+  const own = packProblems(mk({ GJ1: { title: "x", passing: false, steps: [{ walk: "j_91" }, { walk: "j_92", own: "wants its own setting here" } as Step] } }), t);
+  rmSync(t, { recursive: true, force: true });
+  ok("G13b two shared walks of one pack wanting X_MODE=a and X_MODE=b are refused; in two packs, or with one own, they are not", one.some((w: string) => /sets X_MODE=b but j_91 sets X_MODE=a/.test(w)) && two.length === 0 && own.length === 0, { one, two, own }); }
 // G14 nightly ids: passing packs only, walks only, each once.
 { const n = nightlyIds(real), m = clone(); m.packs.GJ6.passing = false;
   ok(`G14 nightly ids are the passing packs' walks, no checks (${n.length}: ${n.join(" ")}), and a pack set to not passing leaves the list`,
