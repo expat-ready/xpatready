@@ -8,10 +8,15 @@
 # Pinned: zaproxy/action-baseline by full commit SHA (check-workflow-security.sh S1) and its ZAP image by digest
 # (docker_name; the action's default is the moving tag ghcr.io/zaproxy/zaproxy:stable). allow_issue_writing is false,
 # so the action makes no GitHub write: it only runs the container and uploads its three reports (HTML, JSON, Markdown)
-# as the run's artifact zap-baseline-<run id>. fail_action is false: the scan reports, it never fails on a finding;
+# as the run's artifact zap-baseline-<run id>-<attempt>. fail_action is false: the scan reports, it never fails on a finding;
 # the triage is the records commit that files the report (design/data-room-2026-12/zap-baseline-*.md).
-# The scan stays out of a deploy's way: it does not start while a deploy run is open (actions: read), and one scan at a
-# time (concurrency group staging-scan; SEC-3's load test is never in the same minutes, BACKLOG SEC-3).
+# The scan stays out of a deploy's way as far as a file can: it does not START while a deploy run is open (actions: read;
+# a run waiting for production's approval counts as open too, which only delays a scan), and when a deploy run was
+# created while it scanned, the job summary says so with a warning: that report is run again, never filed. One scan at
+# a time (concurrency group staging-scan). SEC-3's k6 load test runs on the Mac, outside this group: its own rule is to
+# check that no zap-baseline run is open first (BACKLOG SEC-3, "never in the same minutes as SEC-2").
+# Founder step before the first run: the repository's allowed-actions list (Settings → Actions → General) admits
+# zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25; otherwise the job fails at set-up, "not allowed".
 # Repository variables (none is a secret): STAGING_URL (deploy.yml's). No secret, no AWS role, no token but the job's own.
 # Cost: GitHub minutes (public repository: US$0); staging serves a few thousand passive GETs.
 name: zap-baseline
@@ -59,8 +64,9 @@ jobs:
             echo "go=false" >> "$GITHUB_OUTPUT"
           else
             echo "go=true" >> "$GITHUB_OUTPUT"
+            echo "start=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
           fi
-      - name: ZAP baseline scan of staging (passive; reports uploaded as artifact zap-baseline-<run id>)
+      - name: ZAP baseline scan of staging (passive; reports uploaded as artifact zap-baseline-<run id>-<attempt>)
         if: steps.ready.outputs.go == 'true'
         uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
         with:
@@ -69,9 +75,13 @@ jobs:
           cmd_options: -j
           allow_issue_writing: false
           fail_action: false
-          artifact_name: zap-baseline-${{ github.run_id }}
-      - name: alert counts by risk (job summary)
+          artifact_name: zap-baseline-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: alert counts by risk (job summary), and whether a deploy started during the scan
         if: steps.ready.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          START: ${{ steps.ready.outputs.start }}
         run: |
           set -euo pipefail
           f="$GITHUB_WORKSPACE/report_json.json"
@@ -84,5 +94,10 @@ jobs:
             echo '```'
             echo "| Risk | Alert | Plugin | URLs |"
             echo "|---|---|---|---|"
-            jq -r '[.site[]?.alerts[]?] | sort_by(-(.riskcode|tonumber)) | .[] | "| \(.riskdesc) | \(.name) | \(.pluginid) | \(.count) |"' "$f"
+            jq -r '[.site[]?.alerts[]?] | sort_by(-(.riskcode|tonumber)) | .[] | "| \(.riskdesc) | \(.name | gsub("\\|"; "\\|")) | \(.pluginid) | \(.count) |"' "$f"
           } >> "$GITHUB_STEP_SUMMARY"
+          during=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?per_page=50" | jq --arg s "$START" '[.workflow_runs[] | select(.created_at >= $s)] | length')
+          if [ "$during" != 0 ]; then
+            echo "::warning::$during deploy run(s) started during the scan: run the scan again before filing this report"
+            echo "**A deploy started during this scan: run it again before filing the report.**" >> "$GITHUB_STEP_SUMMARY"
+          fi
