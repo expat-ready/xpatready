@@ -113,3 +113,32 @@ Breaker: Approve 50d633b2bab443d5348aecca80b96a716654b7c8
 No Blocker, Major or Minor in this delta.
 
 Breaker: Approve 07f20b3906545fce77b13368d2532fde912a790b
+
+## Round 4 (head 49385305a3; read only `git diff 272ab2e6..49385305a3`)
+`check_pf4bp_passkey_port` gives 71/71. I probed the door in-process on CognitoPasskeys with the recorded fake and `emailInAnswer(false)`. The staff member was `jane.doe+ops@example.test`.
+
+| Probe | Door's answer | Time | New log line |
+|---|---|---|---|
+| Staff email, junk credential of the right shape | 401 PASSKEY_REFUSED | 251 ms | `(NotAuthorizedException; answered with the email)` |
+| Non-staff email, the same junk credential | 401 PASSKEY_REFUSED | 250 ms | none (a decoy is refused before the port) |
+| Staff member's real passkey, pool refuses the email | 401 PASSKEY_REFUSED | 251 ms | the same line |
+
+**Leaks a value: held.**
+- The line holds two things:
+  - an error name, which can only be one of our own fixed REFUSED or EXPIRED names, also passed through `nameOf`;
+  - one of two fixed phrases ("the email" or "the pool username").
+- It never holds the email, username, session or credential. The probe's address, with its `+` tag, does not appear in any line.
+- A pool username that contains `@` would read "the email". That wording is misleading but harmless.
+
+**Changes the door's answer, its timing or the decoy shape between staff and non-staff: held.**
+- Same status, code and body, and the same ~250 ms, because MIN_START_MS still evens the time out.
+- start() is untouched, so the decoy shape is unchanged.
+- The line is written only for a real staff attempt, but it goes to the server log, which a caller cannot see.
+
+**Flooding: held.**
+- One address doing start and finish 40 times gives 12 lines, then 429 TOO_MANY_TRIES. Start and finish share the 25-try budget per address per 15 minutes.
+- Each line costs a sealed real attempt, used once, and a Cognito round trip. That is the same rate as the refusal audit line the door already writes.
+
+No Blocker, Major or Minor in this delta.
+
+Breaker: Approve 49385305a3be3aba7e088d24ae6ae3f93e35a83d
