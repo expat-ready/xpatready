@@ -13,10 +13,10 @@ Why: the founder wants the lab cleaned of dead weight, each deletion proved firs
 What could break: nothing (a records file). The deletions come in PR 2, after the tech lead approves.
 
 ## Result
-* **Paths: 296 (266 under `tools/`, 27 workflows, 3 git hooks): keep 290, delete 6, merge-into 0.** `reviewer-gate.yml` is counted as keep because it runs, but it is marked for retirement (below). All 27 workflows ran in the last 4 days. 249 tool paths have a real caller, cited by file and line (2 of them only through a check's message telling the Lead to run them by hand). Ten self-tests of live tools are run by no workflow. They are kept, because wiring them into ci is a stage B gate question. `migration-additive.py` (P-823) is reached only by one of those tests: kept, with a decision owed (Question 6).
+* **Paths: 296 (266 under `tools/`, 27 workflows, 3 git hooks): keep 290, delete 6, merge-into 0.** `reviewer-gate.yml` is counted as keep because it runs, but it is marked for retirement (below). All 27 workflows ran in the last 4 days. 249 tool paths have a real caller, cited by file and line (2 of them only through a check's message telling the Lead to run them by hand). Ten self-tests of live tools are run by no workflow. They are kept, because wiring them into ci is a stage B gate question. `migration-additive.py` (P-823) is reached only by one of those tests: kept; answered by the tech lead (Question 6): recorded as unenforced until DD-6 wiring after 22 Dec.
 * **The 6 deletions:**
   * `handover.sh`, `takeover.sh` and `lane-branches.sh` are the scripted Lead hand-over. Its fixed commit message has 0 hits on GitHub across 588 hand-overs, all done by hand.
-  * `lane-watchdog.py`, `lane-watchdog-routine.md` and `routine-check.py` are the lane watchdog. Its comment tag is on 0 PRs, and no such scheduled task exists.
+  * `lane-watchdog.py` and `lane-watchdog-routine.md` are the lane watchdog. Its comment tag is on 0 PRs, and no such scheduled task is in this lane's list (worth confirming on the Mac before PR 2 merges). `routine-check.py` is LR-104's routine checker, which nothing ever ran and whose output no record holds.
   * None of the six is run by a workflow, git hook or `.claude/` file, and none is named in `RULES.md`'s register, so check-docs stays green.
   * Twelve live texts name them; the inventory lists each with its change and who makes it. PR 2 holds 15 paths: the 6 deletions and 9 text files. Two `.claude/` lines go in a separate gate PR the founder merges, and P-877 needs a decision row.
 * **Rows: keep 43, merge-into 5, delete 2.**
@@ -53,13 +53,18 @@ On the demo: nothing changes.
 
 Context share: about 60% of this lane's context.
 
+## Fresh reviewer (whole head 80631fedc9): Approve, 0 Important, 3 Nits
+* Nit 1 (answers not written in): fixed; P-611b, P-823, the ten self-tests and the stage B date now carry the 11 Dec answers.
+* Nit 2 (`routine-check.py` described as the watchdog): fixed; it is LR-104's never-wired routine checker, and LR-104's routine half becomes prose with it.
+* Nit 3 (PIPE-247e proof run): fixed; it now cites run 48192875328 on `lead/pipe-247e-apply`, 9 Dec 00:05 UTC.
+
 ## Questions for the tech lead
 1. Approve the 6 deletions for PR 2? Recommendation: yes. PR 2 also makes the four `product/` text changes the inventory lists and touches no gate file; the two `.claude/` lines go in a separate gate PR the founder merges.
 2. P-877 records the lane watchdog as a 30-minute cloud routine. The routine was never created. Will you add a decision row that supersedes that clause before PR 2 merges? Recommendation: yes.
-3. Once handover.sh is gone, P-611b's "no hand-over with an un-acked item" half has no script. Recommendation: it becomes prose, since hand-overs have always been done by hand. Or name the replacement check.
+3. Once handover.sh is gone, P-611b's "no hand-over with an un-acked item" half has no script. Recommendation: it becomes prose, since hand-overs have always been done by hand. **Answered (11 Dec): prose.** The same goes for LR-104's routine half with `routine-check.py`.
 4. Will you close PIPE-247e and ENF-943 and fold the 5 merge-into rows, with their carried clauses, in the register? This lane does not edit BACKLOG or the register. Recommendation: yes, in your next records PR.
-5. Who wires the ten self-tests that no workflow runs into ci? `check-lead-blockers.sh` is ENF-943's test. Recommendation: a stage B row for the founder.
-6. P-823's additive-migration scan (`migration-additive.py`) runs nowhere since `queue-gate.sh` left with the 3 Dec switch. Should it get a wired check, or be recorded as unenforced? Recommendation: wire it into the stage B ci work with DD-6.
+5. Who wires the ten self-tests that no workflow runs into ci? `check-lead-blockers.sh` is ENF-943's test. Recommendation: a stage B row for the founder. **Answered (11 Dec): a stage B row, held until after 22 Dec.**
+6. P-823's additive-migration scan (`migration-additive.py`) runs nowhere since `queue-gate.sh` left with the 3 Dec switch. Should it get a wired check, or be recorded as unenforced? Recommendation: wire it into the stage B ci work with DD-6. **Answered (11 Dec): recorded as unenforced now; wired with DD-6 after 22 Dec; the tech lead reads every migration diff until then.**
 7. May this lane start review round 3 on the new head, which answers round 2's two open Importants? Recommendation: yes, with the round reading only the diff since bfcf38346a.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

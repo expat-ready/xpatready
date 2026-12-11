@@ -184,3 +184,45 @@ This round is allowed by the tech lead ("Lead allows round 3: diff only since bf
 2. Nits 2-4 are optional.
 
 Reviewer round 3: Block 6d264261e682722d0b870d658ba3d3d2811169ee
+
+## Fresh reviewer
+
+Fresh reviewer: Approve 80631fedc95e4b14d7c1414d356da866c0a6b27f
+
+A fresh reviewer context (REVIEW.md §6), chosen by the tech lead after the round limit. I reviewed the whole head `80631fedc9` against base `be461fc184`, and formed this verdict before reading the earlier rounds above. Records only, no risky path (REVIEW §5). There is no screen, so there is no journey score.
+
+**0 Important, 3 Nit, 0 Pre-existing**
+
+### What I checked myself, and found true
+* **(d) Every path, once.** `git ls-tree -r --name-only be461fc184 -- P/tools .github/workflows .githooks` gives 296 paths (the same at 4ab32055b0). The "Every path" table has 296 rows, with no duplicates, and `diff` against the tree is empty. Verdicts: 289 keep, 1 keep (decision owed), 6 delete. Caller classes: 249 real callers (2 of them message-only, as stated), 10 unrun self-tests, 1 test-only (`migration-additive.py`) and 6 with no caller. 249 + 10 + 1 + 6 = 266. With 27 workflows and 3 hooks that makes 296, and keep 290.
+* **(a) The six deletions.** A `git grep` of every stem (`handover.sh`, `takeover`, `lane-branches`/`lane_branches`, `lane-watchdog`/`lane_watchdog`, `routine-check`/`routine_check`) over the whole tree finds no call from any workflow, hook, `.claude/` file or kept tool. `lane-branches.sh` is called only at `handover.sh:32` and `takeover.sh:32`. `items.py blocking` is called only at `handover.sh:31`.
+  * **Names built at run time:** I searched for globs and `$var.sh` constructions in `.github`, `.githooks`, `.claude` and `P/tools`. The only dynamic run is `lead-sync.sh:241`, which runs a `gen` tool resolved from a file's `<!-- name gen -->` marker. None of the six has such a marker. The `claude-builder.yml:85-86` `tools/*` lines are permission allow-lists, not calls.
+  * **Outside evidence (GET only):** commit search `"handover.sh, P-611"` gives 0 and `"Hand-over:"` gives 588. `takeover.sh` gives 0. `"routine-check.py"` gives 2 commits, both its build (#4227). The PR-comment search `"Lane watchdog (throughput change 4)"` gives 0. I cannot read the scheduled-task list from here, so that one claim is the lane's.
+  * **check-docs after the deletion:** in a scratch worktree with the six removed (`git rm`), `check-docs.sh` exits 0 ("docs OK").
+* **(b) The live-text table is complete.** I listed every non-record file that names any of the six. All 12 rows are there, at the stated lines (`enforcer.sh:53`, `next/SKILL.md:43`, `CURRENT-LEAD.md:5`, `goal-and-order.md:169,227`, `tech-lead.md:93`, `DECISIONS.md:122`, `agent-failure-modes.md:253`, `items.schema.json:5`, `items.py:13`, `current-lead.sh:17`, `copy-age.sh:5`, `merge-wake.py:205`). The remaining hits are false positives ("takeover" as an ordinary word in `goal-and-order.md:175`, `DECISIONS.md:127`, `focus-list.md:31`, `pay.ts:140`, `check_pf27_lock.ts`, the requirements copy), dated records, or BACKLOG G-2 (exempted). PR 2's sums hold: 10 text changes in 9 files, plus 6 deletions, makes 15.
+* **(c) Keep rows cite real calls.** I checked 24 random tool rows plus every "reads or imports" and hook row, about 55 in all. Each cited line is a real invocation, import, `open`/`read` or hook command (for example `ci.yml:257` `node "$P/tools/ci-memory.mjs"`, `pre-push:9` `bash …/bulk-delete-guard.sh`, `settings.json:172` and `proof-read-watch.py:142` `open(… "lead-read-paths.txt")`). None is a comment, message or fixture. The 10 "no workflow runs it" rows are true: every other mention is a comment or a description line.
+* **(e) The 50 rows.** The 50 CR ids match exactly the moscow.csv rows on track "Lab clean-up (build pipeline)", and each name matches the register.
+  * **ENF-943 done:** 73773fee3d is on main. `check-lead-blockers.sh` has both of its Done-when cases (a matching id gives exit 0, another id gives exit 1), and it runs 16 passed, 0 failed.
+  * **PIPE-247e done:** #6122 merged (e7e59ed7e5, on main), and #6112 was closed unmerged.
+  * **Merge-into clauses:** each matches the register's Done when (CR-787 "PIPE-READER-ID done or dropped with reason"; CR-789 "… and its owner"; CR-790 "… linked from AGENTS.md"; CR-791 and CR-794 "LAB-AUT-1 step B … merged"). Each target's own Done when lacks the clause that is carried (CR-770, CR-771, CR-762).
+  * **PR states:** #5889 open; #6012, #6145, #6140, #6153, #6136, #6113 merged; #6144 merged and then reverted by #6156; #4684 merged on 3 Dec.
+* **(f) The two findings.**
+  * **reviewer-gate:** workflow 447137255 has 0 successes across all events. There are 453 `workflow_run` runs now (411 failure, 30 cancelled, 10 skipped; 440 at the time the lane read it). All 452 `pull_request_target` runs ended in `startup_failure`. Run 48675604191 (23:46 UTC, 10 Dec) fails at `actions/create-github-app-token`, and its log says `##[error]The permissions requested are not granted to this installation.` `reviewer-gate.yml:10` names the founder's "Checks: Read and write" step.
+  * **Enforcer clone:** `enforcer.sh:589-590` already uses `--depth 500 --single-branch -b main`. `:637`, `:709` and `:711` need history, as stated. This copy's `size-pack` is 3.65 GiB. The repository is public, so the lazy blob fetches that `--filter=blob:none` would cause need no auth header.
+* **(g)** `check-docs.sh` exits 0 on the head ("docs OK"). I found no personal name in the diff: a scan for `@handles` and capitalised name pairs found only role words.
+
+### Nit
+1. **The text contradicts the tech lead's posted answers** (`lab-inventory-2026-12-11.md:37`, `:423`, `:426`, `:370`; PR body Questions 3 and 6). Bug class: stale open question.
+   * `:37` and `:423` still offer P-611b "or a replacement check" and wait for "the answer on P-611b". The answer is prose.
+   * `:426` lists P-823 under "Not decided here". It is decided: unenforced until stage B, after 22 Dec.
+   * `:370` dates stage B "(19 Dec)", but stage B is paused until 22 Dec.
+   * Fix: write each answer in, and drop or close Questions 3 and 6 in the PR body.
+2. **`routine-check.py`'s reason misdescribes the tool** (`:9`, `:28`, `:314`). Bug class: wrong delete reason.
+   * The inventory groups it with the lane watchdog. Its own docstring (`routine-check.py:2-4`) says it is LR-104's (Lab register row) checker for every recurring routine (turn cap, run log, never reading lead31). It names the hourly lab lane starter and the records batch, not only the watchdog. The archived register row (`history/lab-2026-12-06/lab-register-2026-11-27.md:222`) records LR-104 as Built by it.
+   * The delete still holds: nothing calls it, no record carries its `ACT   routine` output, and no living rule names routine turn caps.
+   * Also, "commit search shows only its own build" cannot show non-use of a tool that writes nothing.
+   * Fix: say it is LR-104's never-wired routine checker, and that LR-104's routine half becomes prose with it, in the same form the P-611b line uses.
+3. **The PIPE-247e proof run belongs to another PR** (`:378`). Bug class: proof misaligned with its row. The `lead-gap-test.yml` run of 9 Dec 15:53 UTC is on dependabot's PR #4693 (branch `dependabot/github_actions/actions-24cb151c58`). The run on this row's own work is 9 Dec 00:05 UTC on `lead/pipe-247e-apply` (success). Fix: cite that one, or both.
+
+### Questions (left-out work, REVIEW §1)
+* The scheduled-task list ("no such routine", `:27`) cannot be read from a cloud lane. The tech lead may want to confirm it on the Mac before PR 2 merges.
