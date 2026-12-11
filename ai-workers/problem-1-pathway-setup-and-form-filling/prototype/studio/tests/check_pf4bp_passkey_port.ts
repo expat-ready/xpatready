@@ -28,6 +28,13 @@ const RP = "staging.lab.expatready.com", ORIGIN = "https://app.staging.lab.expat
 const KEYS = { accessKeyId: "AKIDEXAMPLEPF4BP", secretAccessKey: "made-up-secret-key-for-recorded-answers" };
 const person = (staffId = randomUUID()) => ({ staffId, firmId: randomUUID(), firmKey: "sample-firm", active: true, locked: false });
 
+/** PF-4bp-stg2 (e): one raw SetUserMFAPreference through the real SDK client on the fake; the error name, or "ok". */
+async function fetchFake(fake: ReturnType<typeof fakeCognitoPasskey>, input: Record<string, unknown>) {
+  const { CognitoIdentityProviderClient, SetUserMFAPreferenceCommand } = await import("@aws-sdk/client-cognito-identity-provider");
+  const c = new CognitoIdentityProviderClient({ region: "ca-central-1", requestHandler: fake.requestHandler as never, credentials: KEYS });
+  try { await c.send(new SetUserMFAPreferenceCommand(input as never)); return "ok"; } catch (e) { return (e as Error).name; }
+}
+
 async function main() {
   // ------------------------------------------------------------------ the contract, on both adapters
   const localOrigin = "http://localhost:4471";
@@ -73,9 +80,10 @@ async function main() {
       ok("PF-4bp part 4 pass: a person with 3 passkeys (the fake's page is 2) lists all 3 across 2 pages, each with the pool's name and its time, on their own token",
         l.length === 3 && calls.length === 2 && calls.every((c) => c.op === "ListWebAuthnCredentials" && c.body.AccessToken === u.token) && calls[1].body.NextToken !== undefined
         && l.every((k) => /^Passkey \d$/.test(String(k.name)) && Math.abs(k.addedAt - Date.now()) < 60_000), { l, ops: calls.map((c) => c.op) });
-      const m0 = fake.seen.length; await port.mfa(owner, true); const m = fake.seen[m0];
-      ok("PF-4bp part 4 pass: passkey MFA is SetUserMFAPreference WebAuthnMfaSettings {Enabled} on the person's own token (no Admin call, no other setting)",
-        m.op === "SetUserMFAPreference" && m.body.AccessToken === u.token && JSON.stringify(m.body.WebAuthnMfaSettings) === '{"Enabled":true}' && Object.keys(m.body).sort().join() === "AccessToken,WebAuthnMfaSettings", m);
+      const m0 = fake.seen.length; await port.mfa(owner, true); const [t, m] = [fake.seen[m0], fake.seen[m0 + 1]];
+      ok("PF-4bp part 4 pass (+ PF-4bp-stg2 (e)): passkey MFA on is SetUserMFAPreference SoftwareTokenMfaSettings {Enabled: true}, then WebAuthnMfaSettings {Enabled: true}, each on the person's own token (no Admin call, nothing else)",
+        fake.seen.length === m0 + 2 && t.op === "SetUserMFAPreference" && t.body.AccessToken === u.token && JSON.stringify((t.body as { SoftwareTokenMfaSettings?: unknown }).SoftwareTokenMfaSettings) === '{"Enabled":true}' && Object.keys(t.body).sort().join() === "AccessToken,SoftwareTokenMfaSettings"
+        && m.op === "SetUserMFAPreference" && m.body.AccessToken === u.token && JSON.stringify(m.body.WebAuthnMfaSettings) === '{"Enabled":true}' && Object.keys(m.body).sort().join() === "AccessToken,WebAuthnMfaSettings", [t, m]);
       let status = 0, code = "";
       const notIssued = ["access", "not-one-it-issued"].join(".");   // a token the fake never issued
       try { await port.list({ staffId: p.staffId, token: notIssued }); } catch (e) { const r = e as { getStatus?: () => number; getResponse?: () => { code?: string } }; status = r.getStatus?.() ?? 0; code = r.getResponse?.()?.code ?? ""; }
@@ -148,6 +156,22 @@ async function main() {
       ok("PF-4bp-stg2 (d) fail: an address, a token-like run or a quoted part of the message is cut out, never logged",
         !said.includes("example.test") && !said.includes(secretish) && !said.includes("quoted-thing") && said.includes("[cut]"), said);
       ok("PF-4bp-stg2 (d): no reasonCode reads 'none'; another error type gets no detail", invalidDetail({ message: "Bad" }).includes("reasonCode none") && invalidDetail({ reasonCode: "A\nB c" }).includes("reasonCode ABc"));
+    }
+    // PF-4bp-stg2 (e): staging's staff member had no MFA method on (UserMFASettingList null), so WebAuthn MFA was refused.
+    {
+      const nm = fake.add("no-mfa-list@example.test"), owner2 = { staffId: randomUUID(), token: nm.token };
+      const st = await status502(() => port.mfa(owner2, true));
+      ok("PF-4bp-stg2 (e) pass: a person with no MFA method on (as staging's) gets passkey MFA: TOTP MFA is turned on first, then WebAuthn MFA",
+        st === 0 && nm.totp && nm.mfa, { st, totp: nm.totp, mfa: nm.mfa });
+      const before = fake.seen.length; await port.mfa(owner2, false);
+      ok("PF-4bp-stg2 (e): passkey MFA off turns only WebAuthn off; TOTP stays on", !nm.mfa && nm.totp && fake.seen.length === before + 1, fake.seen.slice(before).map((x) => Object.keys(x.body).join()));
+      const raw = fake.add("webauthn-only@example.test");
+      const r = await fetchFake(fake, { AccessToken: raw.token, WebAuthnMfaSettings: { Enabled: true } });
+      ok("PF-4bp-stg2 (e) fail: WebAuthn MFA alone (main's call) is refused by the pool's rule (InvalidParameterException), the staging refusal", r === "InvalidParameterException" && !raw.mfa, r);
+      const noApp = fake.add("no-totp-app@example.test"); noApp.totpRegistered = false;
+      const from = printed.length, st2 = await status502(() => port.mfa({ staffId: randomUUID(), token: noApp.token }, true)), said = printed.slice(from);
+      ok("PF-4bp-stg2 (e) fail: a person with no TOTP authenticator registered still gets no passkey MFA: a 502 (the door logs it and the add still succeeds) whose line names the refusal",
+        st2 === 502 && !noApp.mfa && said.includes("SetUserMFAPreference refused (InvalidParameterException 400; reasonCode none;"), { st2, said });
     }
     // a person with no passkey gets another challenge from the pool: never answered, never a password
     fake.add("nokey@example.test");

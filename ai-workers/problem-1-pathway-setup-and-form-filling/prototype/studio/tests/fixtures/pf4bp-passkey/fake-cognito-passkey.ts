@@ -41,7 +41,9 @@ import { uncbor } from "./authenticator.ts";
 type HttpRequest = { method: string; hostname: string; path: string; headers: Record<string, string>; body?: unknown };
 type Cred = { id?: string; response?: { attestationObject?: string; clientDataJSON?: string; authenticatorData?: string; signature?: string } } | null;
 type Body = { AccessToken?: string; CredentialId?: string; NextToken?: string; WebAuthnMfaSettings?: { Enabled?: boolean }; Credential?: Cred; UserPoolId?: string; ClientId?: string; AuthFlow?: string; AuthParameters?: Record<string, string>; ChallengeName?: string; Session?: string; ChallengeResponses?: Record<string, string> };
-type User = { sub: string; email: string; token: string; keys: { id: string; key: KeyObject; count: number; at: number }[]; adding: string | null; mfa: boolean; refresh: Set<string> };
+type User = { sub: string; email: string; token: string; keys: { id: string; key: KeyObject; count: number; at: number }[]; adding: string | null; mfa: boolean; refresh: Set<string>;
+  /** PF-4bp-stg2 (e): TOTP MFA turned on (UserMFASettingList); a TOTP authenticator registered (set up). */
+  totp: boolean; totpRegistered: boolean };
 /** Passkeys per ListWebAuthnCredentials page here (Sample: small, so a person with 3 or more pages through). */
 const PAGE = 2;
 
@@ -157,6 +159,13 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
         case "SetUserMFAPreference": {
           const u = byToken.get(String(body.AccessToken));
           if (!u) return error(400, "NotAuthorizedException", "Invalid Access Token");
+          // PF-4bp-stg2 (e): WebAuthn MFA on needs another MFA method on (WebAuthnMfaSettingsType: "The user must also have
+          // at least one other MFA method such as SMS, TOTP, or email activated"); TOTP on needs a registered authenticator.
+          // Staging's refusal was InvalidParameterException; its message and reasonCode here are made up (not captured).
+          const b2 = body as Body & { SoftwareTokenMfaSettings?: { Enabled?: boolean } };
+          if (b2.SoftwareTokenMfaSettings?.Enabled === true && !u.totpRegistered) return error(400, "InvalidParameterException", "User has not verified software token mfa");
+          if (body.WebAuthnMfaSettings?.Enabled === true && !(b2.SoftwareTokenMfaSettings?.Enabled ?? u.totp)) return error(400, "InvalidParameterException", "At least one other MFA method must be enabled");
+          if (typeof b2.SoftwareTokenMfaSettings?.Enabled === "boolean") u.totp = b2.SoftwareTokenMfaSettings.Enabled;
           if (typeof body.WebAuthnMfaSettings?.Enabled === "boolean") u.mfa = body.WebAuthnMfaSettings.Enabled;
           return json(200, {});
         }
@@ -181,6 +190,6 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
     signOut(email: string) { users.get(email.toLowerCase())?.refresh.clear(); },
     requestHandler: { async handle(req: HttpRequest) { return answer(req); }, updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {} },
     /** A confirmed person in the pool, signed in (an access token the fake recognises), with no passkey. */
-    add(email: string) { const u: User = { sub: randomUUID(), email: email.toLowerCase(), token: `access.${randomBytes(24).toString("base64url")}`, keys: [], adding: null, mfa: false, refresh: new Set() }; users.set(u.email, u); byToken.set(u.token, u); return u; },
+    add(email: string) { const u: User = { sub: randomUUID(), email: email.toLowerCase(), token: `access.${randomBytes(24).toString("base64url")}`, keys: [], adding: null, mfa: false, refresh: new Set(), totp: false, totpRegistered: true }; users.set(u.email, u); byToken.set(u.token, u); return u; },
   };
 }

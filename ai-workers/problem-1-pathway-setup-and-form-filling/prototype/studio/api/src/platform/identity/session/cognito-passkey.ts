@@ -245,6 +245,11 @@ export class CognitoPasskeys implements PasskeyPort {
   }
 
   async mfa(owner: PasskeyOwner, on: boolean) {
+    // PF-4bp-stg2 (e): passkey MFA needs another MFA method on ("The user must also have at least one other MFA method
+    // such as SMS, TOTP, or email activated to prevent account lockout": WebAuthnMfaSettingsType.Enabled, SDK 3.1161.0),
+    // and our staff use TOTP (set up through Cognito, cognito-sign-in.ts), so its preference is turned on first (a no-op
+    // when it already is). Turning passkey MFA off leaves TOTP as it is.
+    if (on) await this.call("SetUserMFAPreference", (c, o) => c.send(new SetUserMFAPreferenceCommand({ AccessToken: owner.token, SoftwareTokenMfaSettings: { Enabled: true } }), o)).catch(tokenRefused);
     await this.call("SetUserMFAPreference", (c, o) => c.send(new SetUserMFAPreferenceCommand({ AccessToken: owner.token, WebAuthnMfaSettings: { Enabled: on } }), o)).catch(tokenRefused);
   }
 

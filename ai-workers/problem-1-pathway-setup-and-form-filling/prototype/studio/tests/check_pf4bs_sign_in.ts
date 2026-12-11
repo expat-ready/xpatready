@@ -371,6 +371,10 @@ try {
   ok("PF-4bs DW8 pass: the right code finishes set-up (VerifySoftwareToken, then MFA_SETUP) → Cognito's access token, which our guard accepts (/api/platform/me 200 as that person), and the sign-in is recorded with one audit line",
     cDone.status === 200 && typeof cDone.body.token === "string" && cDone.body.expiresIn === 3600 && cMe.status === 200 && cMe.body.staffId === C.id && audits("platform.staff.sign_in", C.id) === cLines + 1
       && ["VerifySoftwareToken", "AdminRespondToAuthChallenge"].every((op) => fake.seen.some((x) => x.op === op)), [cDone.status, cMe.status, cMe.body?.staffId, audits("platform.staff.sign_in", C.id) - cLines]);
+  const pref = fake.seen.filter((x) => x.op === "SetUserMFAPreference");
+  ok("PF-4bp-stg2 (e) pass: a finished set-up turns the person's TOTP MFA preference on (SetUserMFAPreference SoftwareTokenMfaSettings {Enabled: true}, the new access token), so passkey MFA can follow",
+    pref.length === 1 && pref[0].body.AccessToken === cTok && JSON.stringify((pref[0].body as { SoftwareTokenMfaSettings?: unknown }).SoftwareTokenMfaSettings) === '{"Enabled":true}' && fake.users.get(C.email.toLowerCase())?.totp === true,
+    pref.map((x) => Object.keys(x.body)));
   ok("PF-4bs DW8 pass: neither the refresh token nor the ID token leaves the door", !("refreshToken" in cDone.body) && !JSON.stringify(cDone.body).includes("refresh.") && !JSON.stringify(cDone.body).includes("id."), Object.keys(cDone.body));
   clock.t += 31_000;
   const cAgain = keep(await cSignIn(C.email, C_PW));
