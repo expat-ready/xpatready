@@ -168,3 +168,17 @@ Read: `git show --cc 26781319` (the hand resolutions only), `git diff 067b8283 2
 The builder's 22 suites running now (not re-run; its numbers stand); web `tsc` (the builder's 0 stands; the merged imports read correctly).
 
 Fresh reviewer: Block 26781319 — Important 1 (check_ir1_recording_browser.ts opens `/` for Content; 20/24)
+
+## Round 5 (diff only, c500d77c), fresh reviewer
+
+**0 Important, 0 Nit, 0 Pre-existing.** Verdict: **Approve**. Not a risky PR. Journey score: no new journey (diff-only review of a push, P-293); round 3's **9.5/10, pass** stands.
+
+Read: `git diff 26781319..c500d77c` (2 files: this review.md's Round 4 section, and `studio/tests/check_ir1_recording_browser.ts`). Nothing outside that diff raised.
+
+### Round 4 Important 1: fixed (root cause)
+`studio/tests/check_ir1_recording_browser.ts:57-62`: `content()` now opens `` `${BASE}/content${query}` `` (Content's home since IR-12) and the comment says why. Exactly the one-line fix asked for; no expectation changed. Ran it myself on my own isolated copy `ir1r5` :4446 (the check starts and stops it; never :4400; live AI off, US$0): **24/24**, including the four lines that failed in round 4 ("local, off", "recording on" address strip, "recording off again", "production, recording off").
+
+### Could not check
+The optional extra line (`?recording=on` on `/` itself stripped) was not added; it was optional, not a finding.
+
+Fresh reviewer: Approve c500d77c
