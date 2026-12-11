@@ -7,7 +7,7 @@ Fixes QA-1068 (GJ2). Item: R1.21 (our own invoices with sales tax). Row SA4-TAXN
 ## Explainer
 What changed: a Canadian firm's Owner can now record the firm's GST/HST number (and, with a Quebec business address, its QST number), or declare the firm is not registered, on Plan and billing (`/settings/billing`, new "Sales tax numbers" section). The number is format-checked only (no registry look-up). An Admin sees the numbers but cannot change them; a firm outside Canada is not asked. Each change writes one audit line with before and after. Every invoice the billing stand-in issues now shows both parties' details: our legal name, address, GST/HST and QST numbers, its number and date, the firm's legal name, address and numbers (or "not registered"), plan and period, price, discount, each tax, the total and payment terms. The firm's numbers are copied when the invoice is issued, so a change applies from the next invoice.
 Why: QA-1068 (GJ2): our invoice carried only our own tax number; the row asks for the firm's number in the right format on every invoice.
-Official values (AGENTS rule 4, P-170): the GST/HST format comes from the CRA's own page, cited with page, quote and date in `product/compliance-trace.md` SA4-TX1 (Official). canada.ca gives no QST format, so the QST check is **Sample** (SA4-TX2; `ASSUMPTIONS.md` C13, added today) and the screen says "Sample format". Our legal name, address, QST number and payment terms ("due on receipt") on the invoice are Sample, labelled so. What an invoice must carry: **Unconfirmed: no counsel.**
+Official values (AGENTS rule 4, P-170): the GST/HST format comes from the CRA's own page, cited with page, quote and date in the proposed `compliance-trace.md` row SA4-TX1 (Official; text below). canada.ca gives no QST format, so the QST check is **Sample** (proposed SA4-TX2 and `ASSUMPTIONS.md` C13, below) and the screen says "Sample format". Our legal name, address, QST number and payment terms ("due on receipt") on the invoice are Sample, labelled so. What an invoice must carry: **Unconfirmed: no counsel.**
 What could break: the billing read (`GET /api/platform/billing`) gains a `taxNumbers` field (older web code ignores it); the stand-in invoice page has more lines (its title, our GST/HST line and the tax rows are unchanged; the r121 checks pass unchanged).
 
 ## Plan
@@ -15,7 +15,7 @@ What could break: the billing read (`GET /api/platform/billing`) gains a `taxNum
 2. `api/src/platform/billing/tax-numbers.ts`: formats, the rules, the view, the Owner-only save with its audit line; route `PUT /api/platform/billing/tax-numbers` (`@HoldOpen`, `agent/subscription:cancel`) on the existing billing controller; `GET billing` adds `taxNumbers` (done).
 3. `stand-in.ts`: the invoice's SA-4-61 lines; the firm's numbers read with the firm (`include: { tax: true }`) and copied at issue (done).
 4. Web: `saas/tax-numbers-section.tsx` under Business address; `billing-contract.ts` shapes and words (done).
-5. Records: compliance-trace (3 rows), ASSUMPTIONS C13, concept addendum `screens/PF-5s/concept-sa4-taxnum.md`, module-card row file, `qa/built/R1.21.md` (done).
+5. Records: compliance-trace (3 rows) and ASSUMPTIONS C13 proposed below (the tech lead's files; P-314 refuses a lane's edit), concept addendum `screens/PF-5s/concept-sa4-taxnum.md`, module-card row file, `qa/built/R1.21.md` (done).
 6. Cut the migration folder once SA1-COUNTRY merges (rename the stamp after SA1-COUNTRY's), re-run the pack, reviewer, label.
 
 ## Done when; stop after 3 tries on any failing step, then "Question for the tech lead"
@@ -48,7 +48,23 @@ US$0 (no Stripe call, live AI off). Context share: one lane session.
 3. **"Asked … before the card step":** the section shows "Needed before your first invoice" and a warning until recorded, but the card step is not blocked: an Admin may add the card but cannot record the numbers, so blocking would stop them. Recommendation: keep it a prompt; ask the founder only if a hard stop is wanted.
 4. **QST format:** Sample until someone reads Revenu Québec's page (not on the cloud network). Recommendation: the Mac reads it and the row in compliance-trace moves to Official.
 5. **New screen part:** concept addendum `screens/PF-5s/concept-sa4-taxnum.md` for your approval.
-6. Focus list: proposed line "R1.21 SA4-TAXNUM: a firm's tax numbers on every invoice (QA-1068)" (the records PR #6416 carries it).
+6. Records: the dispatch names `compliance-trace.md` as a file to touch, but this copy's stop check (P-314) refuses it. The rows are proposed above. Recommendation: you add them with the merge.
+7. Focus list: proposed line "R1.21 SA4-TAXNUM: a firm's tax numbers on every invoice (QA-1068)" (the records PR #6416 carries it).
+
+## Proposed records (the tech lead's files; P-314 keeps them out of this lane's diff; added the same day as the code, P-170)
+For `product/ASSUMPTIONS.md` (after C12) and the end of `product/compliance-trace.md`, word for word:
+
+| C13 | A firm's QST number is format-checked as 10 digits, TQ and 4 digits (SA4-TAXNUM, R1.21; `api/src/platform/billing/tax-numbers.ts` `QST_FORMAT_SAMPLE`; labelled "Sample format" on Plan and billing). canada.ca gives no QST format ("To confirm a QST number, go to Revenu Québec.", confirming-a-gst-hst-account-number.html, read 11 Dec 2026); Revenu Québec's own page was not read. The GST/HST format beside it is cited (compliance-trace SA4-TX1). Also Sample on our invoice: our legal name, address, QST number and payment terms ("due on receipt") | Sample; compliance-trace SA4-TX2 | 60 | Low (a firm with a real QST number in another shape is refused until corrected) |
+
+## SA4-TAXNUM — our invoices to firms: the firm's sales tax numbers (R1.21)
+
+Read 2026-12-11 on canada.ca (Canada Revenue Agency pages; web only, not saved under `official-sources/`). These are CRA rules, not IRCC's; the trace keeps them here because the row asks for it. Which items an invoice must carry, and whether these rules bind our invoices to firms: **Unconfirmed: no counsel**.
+
+| ID | Rule (plain words) | Source (canada.ca page, quote, date read) | Status | Test | Capability |
+|---|---|---|---|---|---|
+| SA4-TX1 | A firm's GST/HST number is accepted only as the CRA's program account number for GST/HST: 9 digits, RT, 4 digits (stored "123456789 RT 0001"); format only, never a registry check | "Find out if you need a program account", https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/business-registration/business-number-program-account/need-program-accounts.html (page date 2026-09-03): "A CRA program account number consists of: Your unique 9-digit BN; A 2-letter program identifier to indicate the program account type; A 4-digit reference number to identify program accounts of the same type", example "123456789 RT 0001", "GST/HST (RT)"; read 2026-12-11 | Official | `prototype/studio/tests/check_sa4_taxnum.ts` (format pass and fail; 422 naming the format), `check_sa4_taxnum_browser.ts` | R1.21 |
+| SA4-TX2 | A firm's QST number is format-checked as 10 digits, TQ, 4 digits | Not on canada.ca: "To confirm a QST number, go to Revenu Québec." (https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-businesses/confirming-a-gst-hst-account-number.html, page date 2016-10-19; read 2026-12-11). Revenu Québec's page not read | Sample (ASSUMPTIONS C13) | `check_sa4_taxnum.ts` (QST pass and fail) | R1.21 |
+| SA4-TX3 | Our invoice to a firm shows: our name and GST/HST number, the date, the total, the GST/HST charged, the firm's name, a description (plan and period) and the payment terms; also the rest of SA-4-61's list (address, QST numbers, invoice number, discount, each tax) | "Input tax credit information requirements", https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/complete-file-input-tax-credit.html (page date 2026-10-14), for a total of $500 or more: "Supplier's business or trading name", "The invoice date", "The total amount paid or payable", "An indication of the total amount of GST/HST charged", "The supplier or intermediary's GST/HST registration number", "The buyer's name or trading name", "A brief description of the property or services", "The terms of payment"; read 2026-12-11 | Official (the list); our legal name, address, QST number and the terms' wording are Sample (ASSUMPTIONS C13); Unconfirmed: no counsel | `check_sa4_taxnum.ts` ("holds every SA-4-61 item") | R1.21 |
 
 ## Migration SQL (held; cut after SA1-COUNTRY merges)
 ```sql
