@@ -40,7 +40,7 @@ ok("BK-4a (1): the web's list of simulated people is the server's (ids, names, r
 const drifted = web.map((r) => (r.id === "user-B" ? { ...r, name: "Second approver" } : r));
 ok("BK-4a (1) fail side: a list whose name drifted from the server's is caught", differ(drifted, server).length === 2, differ(drifted, server));
 ok("BK-4a: four people on the sign-in page, the first of each stage (author, approver, case officer, representative)", JSON.stringify(FIRST_FOUR) === JSON.stringify(["user-A", "user-B", "user-O", "user-R"]));
-ok("BK-4a: a Studio person's first page is the programs; firm and clients start at the case list", homeOf("user-B") === "/" && homeOf("user-R") === "/cases" && homeOf("user-P") === "/cases");
+ok("BK-4a: a Studio person's first page is the programs (IR-12: at /content); firm and clients start at the case list", homeOf("user-B") === "/content" && homeOf("user-R") === "/cases" && homeOf("user-P") === "/cases");
 
 // (2) One picker.
 const files: string[] = [];

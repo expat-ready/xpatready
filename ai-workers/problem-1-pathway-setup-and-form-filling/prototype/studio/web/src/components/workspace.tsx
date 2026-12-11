@@ -23,6 +23,9 @@ import { anyDraft, discardDraft, draftsAt, onForget, useDraftTick } from "@/lib/
 import { onStaffChange, sessionEndReason, staffScope } from "@/modules/platform/session";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/lib/api";
+import { ErrorPage } from "@/components/error-page";   // IR-12 BR-7
+import { rootTargetNow } from "@/modules/front-door/target";
+import { isFrontDoor } from "@/modules/front-door/root";   // IR-12 BR-1: "Go to your home"
 
 export const TAB_CAP = 12;
 const STORE = "xr.workspace.v1";
@@ -43,7 +46,7 @@ export const itemOf = (path: string) => { const p = parsePath(path).pathname || 
  *  are each their own. Every other page (the Studio, every firm staff page: /platform, /front-office, /home, /account,
  *  /settings, …) is one area (review on 2fd5352aa: naming only /platform and /front-office as staff cut My account's links
  *  out of open-or-focus). */
-const personAreaOf = (path: string) => { const p = itemOf(path); return /^\/(cases|clients)(\/|$)/.test(p) ? "cases" : PUBLIC.test(p) ? p : "app"; };
+const personAreaOf = (path: string) => { const p = itemOf(path); return /^\/(cases|clients)(\/|$)/.test(p) ? "cases" : PUBLIC.test(p) || isFrontDoor(p) ? p : "app"; };   // IR-12 BR-3: the front door `/` is public
 /** Pages for people outside the firm, or before anyone is signed in (breaker N1 on 30ab3cde2): never an in-app tab of a
  *  staff or Studio workspace; a link to one keeps the browser's way. */
 const STAFF = /^\/(platform|front-office|home|account|settings)(\/|$)/;
@@ -105,7 +108,8 @@ function load(): { tabs: Tab[]; active: string; dropped: boolean } {
   // new tab on every page load); a shown tab holding a draft is kept and the address gets a tab of its own.
   const act = tabs.find((t) => t.id === keptActive);
   // FO-6cs (review round 2 nit): a client's signing link never takes over the shown tab (that tab stays kept; the link's own tab is never stored).
-  if (act && !draftsAt(itemOf(act.path)).length && !SIGN_LINK.test(itemOf(cur))) { act.path = cur; act.title = guess(cur); act.state = usr; return { tabs, active: act.id, dropped: false }; }
+  // IR-12 (break m4): nor does the front door when it shows the landing (a signed-in person's `/` hands over in that tab).
+  if (act && !draftsAt(itemOf(act.path)).length && !SIGN_LINK.test(itemOf(cur)) && !(isFrontDoor(itemOf(cur)) && rootTargetNow() === null)) { act.path = cur; act.title = guess(cur); act.state = usr; return { tabs, active: act.id, dropped: false }; }
   const t: Tab = { id: newId(), path: cur, title: guess(cur), nav: 0, type: NavigationType.Pop, scroll: 0, state: usr };
   let dropped = false;
   if (tabs.length >= TAB_CAP) {   // break M2: at the cap, a tab without unsaved changes makes room, and the person is told
@@ -131,7 +135,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     // The signed-out list ("local": the Studio and the case area) never keeps a staff page's address (breaker m1 on 30ab3cde2:
     // a reload after Sign out wrote it there).
     // FO-6cs (review I1): the client's signing page is never kept in any list: its address holds the link's token.
-    const kept = (shownOwner.current === "local" ? tabs.filter((t) => !STAFF.test(itemOf(t.path))) : tabs).filter((t) => !SIGN_LINK.test(itemOf(t.path)));
+    const kept = (shownOwner.current === "local" ? tabs.filter((t) => !STAFF.test(itemOf(t.path))) : tabs).filter((t) => !SIGN_LINK.test(itemOf(t.path)) && !isFrontDoor(itemOf(t.path)));   // IR-12 (break m4): the front door is never a kept tab
     // PF-4bs3b (d): a public page's "#…" is a link's secret (/sign-in/callback#code=, /invitation#t=): kept without it.
     if (shownOwner.current !== NOBODY) try { sessionStorage.setItem(storeOf(shownOwner.current), JSON.stringify({ tabs: kept.map(({ id, path, title }) => ({ id, path: PUBLIC.test(itemOf(path)) ? path.split("#")[0] : path, title })), active })); } catch { /* not kept */ }
   }, [tabs, active]);
@@ -299,8 +303,7 @@ class TabBoundary extends React.Component<{ at: string; children: React.ReactNod
   componentDidUpdate(prev: { at: string }) { if (this.state.failed !== null && prev.at !== this.props.at) this.setState({ failed: null }); }
   render() {
     if (this.state.failed === null) return this.props.children;
-    return <main className="mx-auto max-w-xl p-6" data-ws-failed><h1 className="text-lg font-semibold">This page could not be shown</h1>
-      <p className="mt-2 text-sm text-text-muted">Something went wrong on this page only; your other open items are as you left them. Reload the page, or open another item.</p></main>;
+    return <ErrorPage at={this.state.failed || this.props.at} home={rootTargetNow()} />;   // IR-12 BR-7: one error page, app-wide
   }
 }
 

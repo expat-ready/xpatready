@@ -64,7 +64,7 @@ const GRID = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 s
 export function rememberList(nodeKey: string) {
   try {
     const u = new URL(location.href); u.searchParams.set("sel", nodeKey);
-    if (u.pathname === "/") window.history.replaceState(window.history.state, "", `${u.pathname}${u.search}`);
+    if (u.pathname === "/content") window.history.replaceState(window.history.state, "", `${u.pathname}${u.search}`);
     sessionStorage.setItem(CATALOGUE_URL_KEY, `${u.pathname}${u.search}`);
     sessionStorage.setItem(CATALOGUE_SCROLL_KEY, String(Math.round(window.scrollY)));
   } catch { /* private window: Back still opens the page */ }
