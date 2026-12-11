@@ -71,7 +71,7 @@ for (const e of HELP) {
 }
 // The mutation itself (remove one entry from HELP → H1 fails, exit 1) is run by hand and its output is in the PR body.
 
-if (process.argv[2] === undefined) { console.log("(no port given: the browser part H3, H4 is skipped)"); process.exit(summary("PL-9 help (no server)")); }
+if (process.argv[2] === undefined) { console.log("(no port given: the browser part H3, H4 is skipped)"); process.exit(summary()); }
 if (PORT === 4400 || DB === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
 
 // ------------------------------------------------------------------------------------------------ setup (Sample)
@@ -239,4 +239,4 @@ try {
 } finally {
   await browser.close(); await db.$disconnect();
 }
-process.exit(summary("PL-9 help"));
+process.exit(summary());
