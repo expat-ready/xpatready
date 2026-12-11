@@ -25,7 +25,7 @@
 //       it (PF-11s). FAILS today: PF-11, PF-11s not merged.
 //   W5 (never deleted early): a firm on day 30 of its hold keeps every row; on day 91 the deletion date has passed. The
 //       close at 90 days (PF-11c part 2, AUD-2c) is R1.22-later for R1.105 too (P-916, Lead 44's ruling A601, 7 Dec):
-//       printed HELD, not scored.
+//       outside R1.105's Done when: printed NOTE, not scored (NIGHTLY-RED-1211; HELD failed the nightly walk, P-405).
 //   W6: Plan and billing on hold at 400, 1024, 1440 px: no sideways scroll, axe clean; no page error.
 // Sample data only (seedSampleFirms: sample-firm, sample-solo); US$0, no model call, live AI off, no Stripe call.
 // Legal readings Unconfirmed: no counsel. Screenshots: product/screens/J-105/screenshots/. Run from prototype/:
@@ -193,7 +193,9 @@ try {
   const past = await j("GET", "/api/platform/billing", undefined, tL);
   ok("R1.105 W5: on day 91 Plan and billing's deletion date has passed (the 90-day clock ran out)", !!past.body?.hold?.deletionDate && new Date(past.body.hold.deletionDate).getTime() < Date.now(), past.body?.hold);
   ok("R1.105 W5: never deleted early: past day 90 the firm is still not deleted while its close is not built (it is on hold, rows kept)", sql(`select status from platform_firm where id = '${firmL}'`) !== "DELETED" && rowsL() === rows30, { status: sql(`select status from platform_firm where id = '${firmL}'`) });
-  console.log("HELD  R1.105 W5: the close at 90 days (archived first, then the purge: PF-11c part 2, AUD-2c) is R1.22-later for R1.105 (P-916; Lead 44's ruling A601, 7 Dec): not walked, not scored");
+  // NOTE, not HELD (NIGHTLY-RED-1211): the close at 90 days is outside R1.105's Done when (qa/CAPABILITIES.md: "P-916, A601:
+  // the close at 90 days is R1.22-later"), so it is no held part of this row; a HELD line fails the nightly walk (P-405).
+  console.log("NOTE  R1.105 W5: the close at 90 days (archived first, then the purge: PF-11c part 2, AUD-2c) is R1.22-later for R1.105 (P-916; Lead 44's ruling A601, 7 Dec): outside R1.105's Done when, not walked, not scored");
 
   // ------------------------------------------------------------------------------------------ W6: sizes, axe, errors
   for (const width of [400, 1024, 1440]) {
