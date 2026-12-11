@@ -216,15 +216,15 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
   // CP1-UPLOAD-STATE: once stored, the status line says the checking words at once, until the list holds the new file;
   // from then on it says only "Upload complete" ("Not kept" once removed: review r2 I-1) and the file's own line says the scan words, its changes (sent, removed)
   // announced there (aria-live), also after a reload (review nit 1, break m3: said once, never twice).
-  const before = React.useRef(new Set<string>());
-  const newFile = l.files.find((x) => !before.current.has(x.id));
+  const [before, setBefore] = React.useState<ReadonlySet<string>>(() => new Set());   // gates: no ref read in render
+  const newFile = l.files.find((x) => !before.has(x.id));
   React.useEffect(() => () => handle.current?.abort(), []);
   const busy = up?.phase === "uploading" || up?.phase === "paused" || up?.phase === "resumed";
   // WCAG 2.4.3: focus goes back to the button that started the upload when it ends (aria-disabled while busy, never disabled).
   const back = () => requestAnimationFrame(() => buttons.current.get(member.current ?? "")?.focus());
   const start = (f: File) => {
     handle.current = resumableUpload(f, { door: "CLIENT_LINK", endpoint: LINK_UPLOADS, token: () => session, meta: { lineId: l.id, version: String(l.version), ...(member.current ? { member: member.current } : {}) }, onState: setUp });
-    before.current = new Set(l.files.map((x) => x.id));
+    setBefore(new Set(l.files.map((x) => x.id)));
     handle.current.done.then(() => qc.invalidateQueries({ queryKey: ["link", "documents"] }), () => undefined).finally(back);   // the words say why
   };
   // CP1-UPLOAD-STATE: an infected file reopens the line for the client (its staff state is kept, AG-9-21).
