@@ -190,4 +190,4 @@ for (const breach of ["read", "write", "list"] as const) {
 }
 
 rmSync(work, { recursive: true, force: true });
-summary("SEC-1 walls between firms (deploy-smoke check 8)");
+process.exit(summary() ? 1 : 0);
