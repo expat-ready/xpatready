@@ -5,10 +5,11 @@ import { PrismaClient } from "@prisma/client";
 import { HttpException, HttpStatus, Inject, Injectable, SetMetadata, type CanActivate, type ExecutionContext } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { PLATFORM_ACCESS, type PlatformAccess } from "./platform/identity/keys.ts";
-import { oneQueryPerCaller, walledPool } from "./platform/firm-scope.ts";
+import { currentPerson, oneQueryPerCaller, walledPool } from "./platform/firm-scope.ts";
 import type { Prisma } from "@prisma/client";
 import { auditEvent } from "./platform/audit/audit-event.ts";
 import { CASE_ENTITIES, caseOf } from "./case-feed.ts";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -58,9 +59,45 @@ export const RUNTIME_ACTORS = [
   { id: "user-P", persona: "client", name: "Client A", role: "Client · principal applicant", duties: ["answer"], area: "client" },
   { id: "user-Q", persona: "client-b", name: "Client B", role: "Client · principal applicant", duties: ["answer"], area: "client" },
 ] as const;
-export type Actor = (typeof ACTORS)[number] | (typeof RUNTIME_ACTORS)[number];
-/** Deny by default (STANDARDS §6, S-1): a missing or unknown actor is refused, never treated as the author. */
+/** IJ-1 (P-841; design/front-door-concept-2026-11-25.md §5): the signed-in firm staff member a case request runs as. The
+ *  case door (features/case-firm-door.ts) reads PF-4's session; this is that person in the shape every case route already
+ *  takes. `id` is the case side's id for them: their actor id where the Sample seed gave one (`user-R`, so the case team,
+ *  firms.json and the audit trail read as before), otherwise their staff id. `duties` come from their permission keys
+ *  (platform/identity/keys.ts dutiesOf), never from a header. */
+export type StaffActor = {
+  id: string; persona: "staff"; name: string; role: string; duties: readonly string[]; area: "runtime";
+  staff: { staffId: string; firmId: string; firmKey: string; roles: readonly string[]; keys: readonly string[] };
+};
+export type SimulatedActor = (typeof ACTORS)[number] | (typeof RUNTIME_ACTORS)[number];
+export type Actor = SimulatedActor | StaffActor;
+/** IJ-1: is this the signed-in staff member (not a simulated person)? */
+export const isStaffActor = (a: Actor): a is StaffActor => (a as { persona: string }).persona === "staff" && "staff" in a;
+/** IJ-1: the case door's one-request markers, each the staff member of its request, while that request is open
+ *  (forgotten when its response closes, and after 15 minutes at most). A marker is a random UUID the server made: never
+ *  typed by a caller (a made-up one is an unknown name, 401). */
+const MARKER = "signed-in:", MARKED = new Map<string, StaffActor>(), MARK_MS = 15 * 60_000;
+export function markSignedIn(actor: StaffActor): string {
+  const m = `${MARKER}${randomUUID()}`;
+  MARKED.set(m, actor);
+  setTimeout(() => MARKED.delete(m), MARK_MS).unref();
+  return m;
+}
+export const forgetSignedIn = (marker: string) => { MARKED.delete(marker); };
+/** IJ-1: what the case door puts in the request's scope: the staff member, and the one-request marker it put in place of
+ *  the request's own `x-actor` value. */
+export type SignedIn = { actor: StaffActor; marker: string };
+/** Deny by default (STANDARDS §6, S-1): a missing or unknown actor is refused, never treated as the author.
+ *  IJ-1: on a case request with a signed-in staff session the case door replaced the request's `x-actor` with a marker
+ *  only it knows, so the request's own person (every `actorOf(<the header>)`) is that staff member, whatever the header
+ *  named. A lookup of another person by id (a client login, a stored actor's name) never matches the marker and reads
+ *  as before. */
 export function actorOf(header: string | undefined): Actor {
+  const signedIn = currentPerson() as SignedIn | undefined;
+  if (signedIn && header === signedIn.marker && isStaffActor(signedIn.actor)) return signedIn.actor;
+  // Breaker B1 (#6409): a route guard (case-checklist.ts CaseActorGuard) runs before the handler's scope is opened, so
+  // the door also keeps its marker in MARKED until the response closes (an unknown marker is an unknown name: 401).
+  const marked = header?.startsWith(MARKER) ? MARKED.get(header) : undefined;
+  if (marked) return marked;
   const a = [...ACTORS, ...RUNTIME_ACTORS].find((x) => x.id === header || x.persona === header);
   if (!a) throw new HttpException({ type: "https://expatready.local/problems/unknown-actor", title: "Who is this?", status: 401, detail: "Choose a simulated person first: the request named no known person." }, HttpStatus.UNAUTHORIZED);
   return a;
@@ -103,6 +140,9 @@ export class ConfigReadGuard implements CanActivate {
     if (scope === "open") return true;
     if (req.method !== "GET" && req.method !== "HEAD" && scope !== "config") return true;
     const h = req.headers["x-actor"], who = Array.isArray(h) ? h[0] : h;
+    // IJ-1: a case read with a staff session is the case door's (features/case-firm-door.ts): it reads the session after
+    // this guard and, when the session is not valid, asks this same known-person check of the header (actorOf).
+    if (scope === "case" && /^\/api\/runtime(\/|$)/i.test(path) && req.headers["x-staff-session"] !== undefined) return true;
     // QA-65: a case read still needs a known person (nobody and an unknown name 401); only an open read needs none.
     if (scope === "case") actorOf(who); else readerOf(who);
     return true;
@@ -110,7 +150,7 @@ export class ConfigReadGuard implements CanActivate {
 }
 
 export function need(a: Actor, duty: string) {
-  if (!(a.duties as readonly string[]).includes(duty)) throw new HttpException(`${a.name} (simulated) does not hold the ${duty} duty`, HttpStatus.FORBIDDEN);
+  if (!(a.duties as readonly string[]).includes(duty)) throw new HttpException(`${a.name}${isStaffActor(a) ? "" : " (simulated)"} does not hold the ${duty} duty`, HttpStatus.FORBIDDEN);
 }
 export const fail = (msg: string, status = HttpStatus.BAD_REQUEST): never => { throw new HttpException(msg, status); };
 
@@ -146,6 +186,10 @@ export class Workspace {
 const TYPED_WORD: Readonly<Record<string, string>> = { system: "system:studio", rules: "system:rules" };
 /** The word a reader shows for a stored actor: a mapped word reads as its bare word, as before AUD-1m. */
 export const actorWordOf = (actor: string) => Object.keys(TYPED_WORD).find((k) => TYPED_WORD[k] === actor) ?? actor;
+/** IJ-1: a signed-in staff member with no actor id acts on cases under their staff id; the trail's word for them is
+ *  `staff:<id>` (FIRM_STAFF), never a bare id (the insert trigger has no type for one). */
+const STAFF_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const wordOf = (actor: string) => TYPED_WORD[actor] ?? (STAFF_ID.test(actor) ? `staff:${actor}` : actor);
 /** AUD-1m: the case a line is about, as a full id. Its 8 characters are read as case-feed.ts's caseOf reads them (the
  *  "case" entity keyed by the case id, else the first "case <8>" in its words); the full id is the one case of the
  *  line's workspace whose id starts with them, read in the caller's transaction (one indexed range on the primary key).
@@ -171,7 +215,7 @@ export class Audit {
   async log(workspaceId: string, actor: string, action: string, entity: string, entityKey: string | null, summary: string, detail?: unknown, combinationId?: string) {
     const words = summary.slice(0, 600), caseId = await caseIdOf(this.db, workspaceId, entity, entityKey, words);
     await auditEvent.record(this.db as unknown as Prisma.TransactionClient, {
-      workspaceId, actor: TYPED_WORD[actor] ?? actor, action, entity, entityKey, summary: words, combinationId: combinationId ?? null,
+      workspaceId, actor: wordOf(actor), action, entity, entityKey, summary: words, combinationId: combinationId ?? null,
       ...(detail === undefined ? {} : { detail }), ...(caseId ? { caseId } : {}),
     });
   }

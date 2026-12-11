@@ -27,13 +27,14 @@ const PLATFORM_SECTIONS: Section[] = [
   { path: "/system/integrations", label: "Integrations", key: "system/integration:view" },
   { path: "/system/templates", label: "Templates", key: "system/template:list" },
   { path: "/system/banner", label: "Banner", key: "system/platform-config:manage" },
+  { path: "/system/countries", label: "Country settings", key: "system/country:view" },
   { path: "/system/security", label: "Security settings", key: "system/platform-config:view" },
   { path: "/system/maintenance", label: "Maintenance", key: "system/maintenance-mode:toggle" },
 ];
 // A page whose screen PR has merged replaces its placeholder: its own marker instead of the "Coming soon" words, and its
 // heading starts with the label (R1.113, PF-113 part 2: the heading also carries the ON/OFF pill).
 // PF-114 part 2: a built page whose heading is not its menu label names its heading (Banner → "Platform banner").
-const BUILT: Record<string, { mark: string; h1?: string }> = { "/system/maintenance": { mark: "[data-mm-main]" }, "/system/banner": { h1: "Platform banner", mark: "[data-banner-none], [data-banner]" }, "/system/security": { mark: "[data-security-page]" }, "/system/integrations": { mark: "[data-int-refresh]" }, "/system/staff": { mark: "[data-staff-page] table" }, "/system/analytics": { mark: "[data-biz-page]" }, "/system/templates": { mark: "[data-templates-page] table, [data-templates-empty]" } };   // R1.115: PF-115 part 2; R1.119: PF-119 part 2; R1.117: PF-117 part 3; R1.118: PF-118 part 3; R1.120: PF-120 part 3b
+const BUILT: Record<string, { mark: string; h1?: string }> = { "/system/maintenance": { mark: "[data-mm-main]" }, "/system/banner": { h1: "Platform banner", mark: "[data-banner-none], [data-banner]" }, "/system/security": { mark: "[data-security-page]" }, "/system/integrations": { mark: "[data-int-refresh]" }, "/system/staff": { mark: "[data-staff-page] table" }, "/system/analytics": { mark: "[data-biz-page]" }, "/system/templates": { mark: "[data-templates-page] table, [data-templates-empty]" }, "/system/countries": { mark: "[data-countries-page]" } };   // R1.115: PF-115 part 2; R1.119: PF-119 part 2; R1.117: PF-117 part 3; R1.118: PF-118 part 3; R1.120: PF-120 part 3b
 const COMING_SOON = "Coming soon. This page is not built yet.";
 const NOT_YOURS = "Your roles do not include the permission this page needs.";
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4440), process.argv[3] ?? "xr_studio_conroutes"];
@@ -60,8 +61,8 @@ const tFirm = fb.token as string, tOwner = await ourToken("ops.sample@expatready
   ok("S: the test's copy matches placeholders/sections.tsx (every path, label and key, in order) and its two sentences",
     JSON.stringify(found) === JSON.stringify(PLATFORM_SECTIONS) && src.includes(`COMING_SOON = "${COMING_SOON}"`) && src.includes(`NOT_YOURS = "${NOT_YOURS}"`), { found });
 }
-ok("C3 pass: the Platform group's planned order: Staff, Analytics, Integrations, Templates, Banner, Security settings, Maintenance (last, as the R1.113 branch has it)",
-  PLATFORM_SECTIONS.map((s) => s.label).join(",") === "Staff,Analytics,Integrations,Templates,Banner,Security settings,Maintenance", PLATFORM_SECTIONS.map((s) => s.label));
+ok("C3 pass: the Platform group's planned order: Staff, Analytics, Integrations, Templates, Banner, Country settings (SA1-COUNTRY), Security settings, Maintenance (last, as the R1.113 branch has it)",
+  PLATFORM_SECTIONS.map((s) => s.label).join(",") === "Staff,Analytics,Integrations,Templates,Banner,Country settings,Security settings,Maintenance", PLATFORM_SECTIONS.map((s) => s.label));
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errors: string[] = [];
