@@ -56,7 +56,9 @@ import { Readable } from "node:stream";
 
 type Body = { [k: string]: unknown; AuthFlow?: string; AuthParameters?: Record<string, string>; ChallengeName?: string; ChallengeResponses?: Record<string, string>; Session?: string; UserCode?: string; UserPoolId?: string; ClientId?: string; ContextData?: { IpAddress?: string } };
 export type SeenCall = { op: string; body: Body; headers: Record<string, string>; raw: string };
-type User = { sub: string; email: string; password: string; secret: Buffer | null; lastStep: number; status: "CONFIRMED" | "FORCE_CHANGE_PASSWORD"; enabled: boolean };
+type User = { sub: string; email: string; password: string; secret: Buffer | null; lastStep: number; status: "CONFIRMED" | "FORCE_CHANGE_PASSWORD"; enabled: boolean;
+  /** PF-4bp-stg2 (e): TOTP MFA turned on as an MFA preference (SetUserMFAPreference). */
+  totp?: boolean };
 type Session = { email: string; kind: "mfa" | "setup" | "associated" | "verified"; until: number; secret?: Buffer };
 type HttpRequest = { method: string; hostname: string; path: string; headers: Record<string, string>; body?: unknown };
 
@@ -180,6 +182,17 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
         const name = String(body.Username ?? "").toLowerCase(), u = users.get(name) ?? [...users.values()].find((x) => x.sub === name);
         if (!u) return error(400, "UserNotFoundException", "User does not exist.");
         for (const [r, k] of refreshTokens) if (k.email === u.email) refreshTokens.delete(r);
+        return json(200, {});
+      }
+      case "SetUserMFAPreference": {
+        // PF-4bp-stg2 (e): the person the access token names (its payload's sub; this fake's own tokens only) turns TOTP MFA
+        // on; a person with no authenticator registered is refused.
+        let sub = ""; try { sub = String(JSON.parse(Buffer.from(String(body.AccessToken ?? "").split(".")[1] ?? "", "base64url").toString()).sub ?? ""); } catch { /* not ours */ }
+        const u = [...users.values()].find((x) => x.sub === sub);
+        if (!u) return error(400, "NotAuthorizedException", "Invalid Access Token");
+        const totp = (body as { SoftwareTokenMfaSettings?: { Enabled?: boolean } }).SoftwareTokenMfaSettings?.Enabled;
+        if (totp === true && !u.secret) return error(400, "InvalidParameterException", "User has not verified software token mfa");
+        if (typeof totp === "boolean") u.totp = totp;
         return json(200, {});
       }
       default: return error(400, "InvalidParameterException", `Unknown operation ${op}`);
