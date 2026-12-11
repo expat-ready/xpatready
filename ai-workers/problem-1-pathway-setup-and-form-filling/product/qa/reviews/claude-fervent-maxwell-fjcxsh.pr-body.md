@@ -24,6 +24,8 @@ Mutation: in `check_pl5_trust_extras.ts`, a planted setting `PLATFORM_TWILIO_AUT
 Explainer: on `/trust`, below the four cards, a "Security overview" card (SOC 2 planned, not started; how to report a security issue; a link to the overview) and a "Subprocessors" card listing each outside company, what it does and where the data is kept. `/trust/security` is one printable page. `/.well-known/security.txt` gives the security contact.
 
 ## Checks
+On bd64a1eb8a, `run-suites.sh --only` (exit 0): `check_forms_qa53` 53/53, `check_pl5_trust_extras` 27/27, `check_ir8_trust_browser` 40/40, `check_ir8_trust_claims` 10/10, `check_features_registry` 27/27, `check_pf8cf_edge_address` 15/15.
+
 On 750b996d43, each suite on its own isolated copy built from the branch, started and stopped around its run:
 * `run-suites.sh --only` (exit 0): `check_pl5_trust_extras` 22/22, `check_ir8_trust_browser` 39/39, `check_ir8_trust_claims` 10/10, `check_features_registry` 27/27. Earlier on ee8e9acc39: also `check_pf8cf_edge_address` 15/15 (web-static), `check_pf24_secrets` 84/84, `check_pl3_pricing_claims` 9/9.
 * `check_pl3_pricing_browser` 13/13 run directly on its own copy (screens_pl3, :4597). Through run-suites it fails before any line: the runner renames the copy but this suite takes the bare copy name as its argument, so it looks for `xr_studio_screens_pl3` (pre-existing, not this PR's code).
@@ -42,6 +44,8 @@ On the demo: open `/trust` (no sign-in), scroll below the cards; open "Read the 
 
 ## Review and break
 * Breaker on ee8e9acc39: Changes, 3 Major, 5 Minor (`screens/PL-5/break-report.md`). M1 Google also turns on Gmail: entry fixed. M2 a hosted copy's contact was a dead Sample address with no mark: the file now says so when `SUPPORT_INBOX` is unset (pass and fail lines added), question 1. M3 the sticky app header covered text in print: static in print on the overview (browser line). m1 opens at the top; m2 the security.txt address printed in full; m3 both dates named; m5 a visible "Data location" label. m4 not fixed: question 5. Fixed in the commit after 750b996d43.
+
+* Review round 1 on ee8e9acc39: Changes, 4 Important, 2 Nits, 2 Pre-existing (`screens/PL-5/review.md`). I1 the open-route scan (`check_forms_qa53`) did not see security.txt: `@OpenRead` first, the route on one line (the scan read a decorator-only line ending in `)` as a controller mark), and the route in its REVIEWED list with its reason; 53/53. I2 the vendor scan missed keys read through named lists and keys only the deploy sets: the scan now reads quoted PLATFORM_*/STUDIO_*/APP_* names in api/src and the deploy's keys; the four archive and KMS keys are on the AWS entry; two mutation lines (a named list, a deploy-only key). I3 = breaker M1, I4 = breaker M2: fixed in d33b4f564b. N1 = question 4; N2 comment fixed. P1 = question 5; P2 (focus on body after a page change) app-wide, not this row. Fixed in 98d92780c0 and bd64a1eb8a.
 
 ## Questions
 1. Question for the tech lead: there is no security inbox yet, so security.txt's Contact is the support inbox (`SUPPORT_INBOX`; a Sample `.example.com` address when unset, and the file then says "Sample contact … not monitored": breaker M2). `SUPPORT_INBOX` is set nowhere in `deploy/cdk`, so staging and production show the Sample line today. Recommendation: set a real security address in the deploy before launch; no code change needed beyond `SUPPORT_INBOX`, or a `SECURITY_CONTACT` setting in a later row.
