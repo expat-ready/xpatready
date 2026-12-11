@@ -53,3 +53,38 @@ Newlines, control characters, ANSI escapes, emails and JWT runs are removed. Sev
   - `mfa(on)` for a person with no TOTP registered gives 502 before the WebAuthn call, with a sanitised message logged. The outcome is the same as before (passkey MFA off; the door's `settle` logs it and continues).
 
 Breaker: Changes 7b032cfc26be62d2a4dcc1303ca474f0723b4df2
+
+## Round 2 (head 50d633b2ba; read only `git diff 7b032cfc26..50d633b2ba`)
+Baseline at 50d633b2ba: `check_qa1060_passkey_decoy_shape` 15/15 and `check_pf4bp_passkey_port` 69/69. The probe ran the door in-process with a stub port and the AES-GCM box. Every email below passed `emailOf` unless a line says otherwise.
+
+**M1 (attempt length shows staff membership): fixed.**
+
+| Probe | Real attempt | Decoy | Result |
+|---|---|---|---|
+| Worst valid email: 254 characters of 3-byte CJK (754 UTF-8 bytes), Session 2,048 | 4447 | 4447 | held |
+| 254-character ASCII email, Session 2,048 | 4447 | 4447 | held |
+| 4-byte characters: an email that is too long is refused (422) for staff and non-staff alike; valid 4-byte emails stay under 508 bytes, below the CJK case | — | — | held |
+| Username from Cognito's challenge: 128 four-byte characters | 4447 | 4447 | held |
+| Username from Cognito's challenge: control characters, `"` and `\` (escaped by JSON to 430 bytes) | 4447 | 4447 | held |
+| Finish input bound: real and decoy attempts of 4447 against ATTEMPT_MAX 4600 | — | — | held |
+
+**Longest Session the pad covers (754-byte email):**
+- Session 2,400: 4447 against 4447, equal.
+- Session 2,500: 4554 against 4447, longer than the decoy but no 502.
+- Session 2,600 and 2,700: 502, logged as "4821 > 4600; real, Session 2700 chars, username 254" (lengths only).
+
+So with the worst valid email, lengths stay equal up to a Session of about 2,450. That is about 400 characters above Cognito's documented maximum of 2,048. Above that, the attempt length, and from about 2,560 the 502, would show staff membership. This happens only if a live Session exceeds AWS's stated maximum. It is not a finding; it belongs on the staging proof list with the real Session length.
+
+**m1 (log message cleaning): cleaned as the code says, with a residue the code already admits (Minor, known limit, not blocking).**
+- Cut now: the three round-1 messages, non-ASCII words (`Grüße für José` gives `[cut]`), words of 20 or more letters, and anything with digits, `@`, quotes or `-`.
+- Still kept: plain-letter words of up to 19 characters.
+  - `User jdoe not found` and `for user Jane Smith` are logged as they are.
+  - `Invalid parameter: alice, bob.` is logged as it is.
+  - A 19-letter mixed-case run (`abcdEFGHijklMNOPqrs`) is kept.
+- The code comment at cognito-passkey.ts:100–102 already says a plain-letter name can pass ("Unconfirmed whether Cognito ever puts one in this message") and that the reasonCode is the reliable part.
+
+**m2 (refresh cookie that never opens): not fixed, by decision.** It is a known limit in the PR; the email reaches the cookie only if Cognito's access token lacks `username`. Not re-reported.
+
+No new Blocker or Major.
+
+Breaker: Approve 50d633b2bab443d5348aecca80b96a716654b7c8
