@@ -8,18 +8,25 @@
 // when a run or an undo ends, and the UNDO within the window as a job: per record the run created or merged, in its own
 // transaction, the target's "worked on since" test, then remove or restore; an UNDO row (batch, UNDO, row) so a stopped
 // undo resumes without touching a record twice; a record worked on since is kept and listed (UNDO SKIP with its reason).
+// AG18-CLOSEDa (CR-560 part a; AG-18-10; concept addendum screens/PF-10s/concept-addendum-ag18-closeda.md): a target with a
+// PROGRAM field gets a program map. GET :id/programs lists the column's distinct names in groups with a suggestion each
+// (programs.ts) and the firm's choices (ImportPrograms: the newest startable releases by combination key, and the firm's
+// services); the dry run takes the map, refuses a program or service that is not the firm's (404, one wording), keeps it
+// in the batch's mapping, in its hash and in the saved mapping (with the release version). check() gets the mapped
+// program in a named argument; an unconfirmed group maps to nothing, so its rows carry ENGINE_RULE.noProgram (BUILD-13).
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import type { AuditPort } from "../../../../ports/audit.ts";
 import type { FilesPort } from "../../../../ports/files.ts";
 import type { JobPort } from "../../../../ports/jobs.ts";
 import { NOTIFICATION_KIND, type NotificationPort } from "../../../../ports/notifications.ts";
-import { ENGINE_RULE, ImportTargetUnavailable, MAX_REASONS, Mapping, Reason, mappingFaults, suggestMapping, type ImportContext, type ImportTarget, type ImportTargets } from "../../../../ports/import-target.ts";
+import { ENGINE_RULE, ImportTargetUnavailable, MAX_REASONS, Mapping, ProgramMap, Reason, mappingFaults, suggestMapping, type CheckOptions, type ImportContext, type ImportPrograms, type ImportTarget, type ImportTargets, type ProgramGroup } from "../../../../ports/import-target.ts";
 import { FIELD_ERROR_STATUS, idParam, parseInput, query } from "../http/input.ts";
 import { actorWord } from "../identity/audit.ts";
 import { problem, type StaffContext } from "../identity/keys.ts";
 import { withFirm } from "../firm-scope.ts";
 import { CsvRefused, readCsv, safeCell, type Csv } from "./csv.ts";
+import { canonicalGroups, groupNames, picksOf, programNames, suggestFor } from "./programs.ts";
 
 type Tx = Prisma.TransactionClient;
 export const RUN_KEY = "agent/import:run";
@@ -49,11 +56,17 @@ export const RULE_WORDS: Record<string, string> = {
   linked_since: "has work linked to it since the import (a lead, call, note, booking, case or payment)", messaged_since: "was sent a message since the import",
   consent_changed: "had its consent changed since the import", undo_failed: "could not be undone (left as it is)",
 };
+/** AG18-CLOSEDa: BUILD-13's line, said as it is (no field label before it). */
+export const NO_PROGRAM_LINE = "No program or service: not imported as a case";
+/** AG18-CLOSEDa (BR-4): one wording for another firm's service and a program not in the firm's pack (nothing leaks). */
+export const NO_SUCH_PROGRAM = "No such program or service in your firm.";
 /** A reason's field in words: the target's label, "Record" for the undo's own reasons (about the whole record), else the name. */
 const FIELD_WORDS: Record<string, string> = { record: "Record" };
-export const reasonWords = (t: ImportTarget<unknown> | undefined, r: Reason) => `${t?.fields.find((f) => f.key === r.field)?.label ?? FIELD_WORDS[r.field] ?? r.field}: ${RULE_WORDS[r.rule] ?? r.rule.replace(/_/g, " ")}`;
+export const reasonWords = (t: ImportTarget<unknown> | undefined, r: Reason) => r.rule === ENGINE_RULE.noProgram ? NO_PROGRAM_LINE : `${t?.fields.find((f) => f.key === r.field)?.label ?? FIELD_WORDS[r.field] ?? r.field}: ${RULE_WORDS[r.rule] ?? r.rule.replace(/_/g, " ")}`;
 
-export type ImportDeps = { db: PrismaClient; audit: AuditPort<Tx>; files: FilesPort; targets: ImportTargets<Tx>; jobs: JobPort; notifications: NotificationPort<Tx>; now?: () => Date };
+export type ImportDeps = { db: PrismaClient; audit: AuditPort<Tx>; files: FilesPort; targets: ImportTargets<Tx>; jobs: JobPort; notifications: NotificationPort<Tx>; now?: () => Date;
+  /** AG18-CLOSEDa: what program names may be mapped to; none given: no program and no service (every group maps to nothing). */
+  programs?: ImportPrograms };
 /** The outcome words of the result report (AG-18-21) and of the undo's rows. */
 export const OUTCOME_WORDS = { CREATE: "Created", MERGE: "Merged", SKIP: "Skipped", ERROR: "Not imported" } as const;
 export const UNDO_WORDS = { CREATE: "Removed", MERGE: "Put back as before", SKIP: "Kept", ERROR: "Not undone" } as const;
@@ -61,10 +74,15 @@ const TRANSIENT = ["P1001", "P1002", "P1008", "P1017", "P2024"];
 const dateWords = (d: Date) => new Intl.DateTimeFormat("en-CA", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
 
 const sha256 = async (s: string | Uint8Array) => Buffer.from(await crypto.subtle.digest("SHA-256", new Uint8Array(typeof s === "string" ? new TextEncoder().encode(s) : s))).toString("hex");
-const canonical = (m: Mapping) => JSON.stringify({ columns: Object.fromEntries(Object.entries(m.columns).sort(([a], [b]) => (a < b ? -1 : 1))), declared: m.declared });
+// AG18-CLOSEDa (challenge M2): the program map is part of the code, so a dry run that changes only the map has a new one;
+// a mapping without one hashes exactly as before.
+const canonical = (m: Mapping) => JSON.stringify({ columns: Object.fromEntries(Object.entries(m.columns).sort(([a], [b]) => (a < b ? -1 : 1))), declared: m.declared, ...(m.programs ? { programs: canonicalGroups(m.programs.groups) } : {}) });
+/** AG18-CLOSEDa: the target's PROGRAM field, if it declares one. */
+const programField = (t: ImportTarget<unknown>) => t.fields.find((f) => f.kind === "PROGRAM");
+const picksCache = new WeakMap<object, Map<string, string | null>>();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SourceName = z.string().trim().min(1, "This is required.").max(200, "At most 200 characters.").refine((v) => /[\p{L}\p{N}]/u.test(v) && !/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(v), "Name the source in ordinary words (letters or digits, one line).");
-const DryRunBody = z.strictObject({ columns: Mapping.shape.columns, declared: z.boolean().default(false), saveMapping: z.boolean().default(true) });
+const DryRunBody = z.strictObject({ columns: Mapping.shape.columns, declared: z.boolean().default(false), saveMapping: z.boolean().default(true), programs: ProgramMap.optional() });
 const RunBody = z.strictObject({ dryRunHash: z.string().regex(/^[0-9a-f]{64}$/, "This is not a dry run's code.") });
 const UndoBody = z.strictObject({ confirm: z.literal(true, { message: "Confirm that you want to undo this import." }) });
 const AttestBody = z.strictObject({ version: z.literal(ATTESTATION.version, { message: "The attestation's wording has changed: read it again." }), confirm: z.literal(true, { message: "Tick the box to confirm." }) });
@@ -74,6 +92,7 @@ const fail = (status: number, code: string, detail: string, extra: Record<string
 export const UploadQuery = query("target", "source", "name");
 export const RowsQuery = query("outcome", "page", "phase");
 export const ListQuery = query("page");
+export const ProgramsQuery = query("column");
 
 export class ImportService {
   private readonly now: () => Date;
@@ -124,7 +143,9 @@ export class ImportService {
     const sourceName = src.data!;
     const saved = await this.d.db.platImportMapping.findFirst({ where: { firmId: s.firmId, sourceName, targetKey: t.key } });
     const savedMapping = saved ? Mapping.safeParse(saved.mapping) : null;
-    const offered = savedMapping?.success && !mappingFaults(t, csv!.header, savedMapping.data).length ? { ...savedMapping.data, declared: false } : suggestMapping(t, csv!.header);
+    const offered: Mapping = savedMapping?.success && !mappingFaults(t, csv!.header, savedMapping.data).length ? { ...savedMapping.data, declared: false } : suggestMapping(t, csv!.header);
+    // AG18-CLOSEDa (BR-7): the saved program map is offered again, whatever its columns.
+    if (programField(t) && savedMapping?.success && savedMapping.data.programs) offered.programs = savedMapping.data.programs;
     const b = await this.d.db.$transaction(async (tx) => {
       const b = await tx.platImportBatch.create({ data: { id, firmId: s.firmId, targetKey: t.key, sourceName, fileKey: key, fileSha256: put.sha256, fileKind: "CSV", mapping: offered, importerStaffId: s.staffId } });
       await this.d.audit.record(tx, { firmId: s.firmId, actor: actorWord(s.staffId), action: "platform.import.uploaded", entity: "plat_import_batch", entityKey: id, summary: `A file of ${csv!.rows.length} rows was uploaded to import into ${t.label}.`, detail: { batchId: id, target: t.key, rows: csv!.rows.length, columns: csv!.header.length }, before: null, after: { state: "DRAFT", target: t.key } });
@@ -143,6 +164,8 @@ export class ImportService {
     if (faults.length) fail(FIELD_ERROR_STATUS, "MAPPING_REFUSED", "The column mapping cannot be used: see each column named.", { faults: faults.map((f) => ({ ...f, words: mappingWords(t, f) })) });
     const consentMapped = Object.values(mapping.columns).some((k) => t.fields.find((f) => f.key === k)?.kind === "CONSENT");
     if (consentMapped && !mapping.declared) fail(FIELD_ERROR_STATUS, "DECLARATION_NEEDED", "A consent column is mapped: tick the declaration that the people agreed, or leave that column unmapped.", { declaration: DECLARATION });
+    const programs = await this.programMap(s, t, csv, mapping, body.programs);
+    if (programs) mapping.programs = programs;
     const att = t.personalData ? await this.d.db.platImportAttestation.findFirst({ where: { firmId: s.firmId, wordingVersion: ATTESTATION.version }, orderBy: { at: "desc" } }) : null;
     const plan = await this.plan(this.d.db, s.firmId, t, csv, mapping);
     const hash = await sha256(`${b0.fileSha256}\n${t.key}@${t.version}\n${canonical(mapping)}`);
@@ -152,11 +175,68 @@ export class ImportService {
       await tx.platImportRow.deleteMany({ where: { firmId: s.firmId, batchId: b.id, phase: "DRY_RUN" } });
       await tx.platImportBatch.update({ where: { id: b.id }, data: { mapping, dryRunHash: hash, state: "DRY_RUN_READY", attestationId: att?.id ?? null } });
       await tx.platImportRow.createMany({ data: plan.map((p) => ({ firmId: s.firmId, batchId: b.id, phase: "DRY_RUN" as const, rowNumber: p.row, outcome: p.outcome, reasons: p.reasons, recordKind: p.recordId ? t.recordKind : null, recordId: p.recordId })) });
-      if (body.saveMapping) await tx.platImportMapping.upsert({ where: { firmId_sourceName_targetKey: { firmId: s.firmId, sourceName: b.sourceName, targetKey: t.key } }, create: { firmId: s.firmId, sourceName: b.sourceName, targetKey: t.key, mapping: { columns: mapping.columns, declared: false }, savedBy: s.staffId }, update: { mapping: { columns: mapping.columns, declared: false }, savedBy: s.staffId, savedAt: this.now() } });
+      if (body.saveMapping) {
+        // AG18-CLOSEDa (M2, BR-7): the program map is saved with the columns; names of earlier files this one lacks are kept.
+        const before = programs ? Mapping.safeParse((await tx.platImportMapping.findFirst({ where: { firmId: s.firmId, sourceName: b.sourceName, targetKey: t.key } }))?.mapping) : null;
+        const saved = { columns: mapping.columns, declared: false, ...(programs ? { programs: { groups: keptGroups(programs.groups, before?.success ? before.data.programs?.groups ?? [] : []) } } : {}) };
+        await tx.platImportMapping.upsert({ where: { firmId_sourceName_targetKey: { firmId: s.firmId, sourceName: b.sourceName, targetKey: t.key } }, create: { firmId: s.firmId, sourceName: b.sourceName, targetKey: t.key, mapping: saved, savedBy: s.staffId }, update: { mapping: saved, savedBy: s.staffId, savedAt: this.now() } });
+      }
       const totals = tally(plan.map((p) => p.outcome));
       await this.d.audit.record(tx, { firmId: s.firmId, actor: actorWord(s.staffId), action: "platform.import.dry_run", entity: "plat_import_batch", entityKey: b.id, summary: `Dry run: ${totals.CREATE} to create, ${totals.MERGE} to merge, ${totals.SKIP} to skip, ${totals.ERROR} with errors.`, detail: { batchId: b.id, target: t.key, ...totals }, before: { state: b.state }, after: { state: "DRY_RUN_READY" } });
     }).catch((e: unknown) => { if ((e as { code?: string }).code === "P2002") fail(409, "PREVIEW_BUSY", "Another preview of this import is being made: look again in a moment."); throw e; });
     return this.view(s, b0.id);
+  }
+  /** AG18-CLOSEDa: the program map a dry run keeps, or undefined for a target without a PROGRAM field. Only the file's
+   *  names are kept, each in one group; a program or service that is not the firm's is refused (404, BR-4) and a program
+   *  keeps the version of the release it was mapped against. A name in no group maps to nothing (BR-3). */
+  private async programMap(s: StaffContext, t: ImportTarget<Tx>, csv: Csv, mapping: Mapping, given: ProgramMap | undefined): Promise<ProgramMap | undefined> {
+    const pf = programField(t);
+    if (!pf) return undefined;
+    const col = csv.header.findIndex((h) => mapping.columns[h] === pf.key);
+    const inFile = new Set(col < 0 ? [] : programNames(csv.rows.map((r) => r[col] ?? "")).map((n) => n.name));
+    const opts = given?.groups.some((g) => g.to) ? await this.programOptions(s.firmId) : { programs: [], services: [] };
+    const seen = new Set<string>(), groups: ProgramGroup[] = [];
+    for (const g of given?.groups ?? []) {
+      let to = g.to;
+      if (to?.kind === "PROGRAM") { const key = to.key, p = opts.programs.find((x) => x.key === key); if (!p) fail(404, "NO_SUCH_PROGRAM", NO_SUCH_PROGRAM); to = { kind: "PROGRAM", key: p!.key, version: p!.version }; }
+      if (to?.kind === "SERVICE") { const id = to.id.toLowerCase(); if (!opts.services.some((x) => x.id === id)) fail(404, "NO_SUCH_PROGRAM", NO_SUCH_PROGRAM); to = { kind: "SERVICE", id }; }
+      const names = [...new Set(g.names.map((n) => n.trim()))].filter((n) => inFile.has(n));
+      const twice = names.find((n) => seen.has(n));
+      if (twice !== undefined) fail(FIELD_ERROR_STATUS, "PROGRAM_MAP_REFUSED", `The program name "${twice.slice(0, 80)}" is in two groups: keep it in one.`);
+      names.forEach((n) => seen.add(n));
+      if (names.length) groups.push({ names, to, confirmed: g.confirmed });
+    }
+    return { groups };
+  }
+  private async programOptions(firmId: string) { return this.d.programs ? this.d.programs.listFor(firmId) : { programs: [], services: [] }; }
+  /** GET /imports/:id/programs?column=: the Programs step (AG18-CLOSEDa §4): the column's names in groups, each with its
+   *  rows, its suggestion and the choice offered (the saved map's when it still holds, else the suggestion, never
+   *  confirmed), and the firm's programs and services to choose from. */
+  async programGroups(s: StaffContext, id: string, raw: unknown) {
+    const bid = idParam(id, "import"), q = parseInput(ProgramsQuery, raw ?? {});
+    const b = await this.batch(this.d.db, s, bid), t = this.target(b.targetKey), pf = programField(t);
+    const opts = await this.programOptions(s.firmId);
+    if (!pf) return { field: null, column: null, groups: [], fromSaved: false, ...opts };
+    const csv = await this.file(s, b), col = csv.header.indexOf(String(q.column ?? ""));
+    if (col < 0) problem(FIELD_ERROR_STATUS, "Not imported", "Choose a column of this file.", { code: "INVALID_INPUT", fields: { column: "Choose a column of this file." } });
+    const stored = Mapping.safeParse(b.mapping), savedGroups = stored.success ? stored.data.programs?.groups ?? [] : [];
+    const holds = (to: ProgramGroup["to"]) => !to || (to.kind === "PROGRAM" ? opts.programs.some((p) => p.key === to.key) : opts.services.some((x) => x.id === to.id.toLowerCase()));
+    const groups = groupNames(programNames(csv.rows.map((r) => r[col] ?? "")), savedGroups).map((g, i) => {
+      const suggestion = suggestFor(g, opts.programs, opts.services);
+      const gone = !!g.saved && !holds(g.saved.to);
+      const choice = g.saved && !gone ? { to: g.saved.to, confirmed: g.saved.confirmed } : { to: suggestion?.to ?? null, confirmed: false };
+      return { id: `g${i + 1}`, names: g.names, rows: g.names.reduce((n, x) => n + x.rows, 0), joinedByInitials: g.joinedByInitials, suggestion, choice, fromSaved: !!g.saved, gone };
+    });
+    return { field: pf.key, column: csv.header[col], groups, fromSaved: !b.dryRunHash && savedGroups.length > 0, ...opts };
+  }
+  /** A row's mapped cells for check() and, for a target with a PROGRAM field, its program (the cell left out). */
+  private checkArgs(t: ImportTarget<Tx>, mapped: Record<string, string>, m: Mapping): [Record<string, string>, CheckOptions | undefined] {
+    const pf = programField(t);
+    if (!pf) return [mapped, undefined];
+    const { [pf.key]: name, ...rest } = mapped;
+    let picks = m.programs ? picksCache.get(m.programs) : undefined;
+    if (m.programs && !picks) { picks = picksOf(m.programs.groups); picksCache.set(m.programs, picks); }
+    return [rest, { program: name === undefined ? null : picks?.get(name) ?? null }];
   }
   /** The outcome of each row against the firm as it is now (read only). */
   private async plan(db: Tx | PrismaClient, firmId: string, t: ImportTarget<Tx>, csv: Csv, m: Mapping) {
@@ -173,20 +253,23 @@ export class ImportService {
     const mapped: Record<string, string> = {};
     header.forEach((h, k) => { const f = m.columns[h]; const v = cells[k].trim(); if (f && v !== "") mapped[f] = v; });
     const reasons: Reason[] = t.fields.filter((f) => f.required && !(f.key in mapped)).map((f) => ({ field: f.key, rule: ENGINE_RULE.required }));
-    const c = t.check(mapped);
+    const [cellsIn, opts] = this.checkArgs(t, mapped, m);
+    const c = t.check(cellsIn, opts);
     if ("reasons" in c) reasons.push(...c.reasons);
     if (reasons.length) return { outcome: "ERROR" as const, reasons: reasons.slice(0, MAX_REASONS).map((r) => Reason.parse(r)), existing: null };
     const ok = c as { values: Record<string, string>; naturalKey: string | null };
+    // AG18-CLOSEDa (BR-5, BUILD-13): a row whose program maps to nothing is noted; the target decides what it imports.
+    const note: Reason[] = opts && opts.program === null ? [{ field: programField(t)!.key, rule: ENGINE_RULE.noProgram }] : [];
     if (ok.naturalKey !== null) {
-      if (seen.has(ok.naturalKey)) return { outcome: "SKIP" as const, reasons: [{ field: t.keyField, rule: ENGINE_RULE.duplicateInFile }], existing: null, values: ok.values };
+      if (seen.has(ok.naturalKey)) return { outcome: "SKIP" as const, reasons: [{ field: t.keyField, rule: ENGINE_RULE.duplicateInFile }, ...note], existing: null, values: ok.values };
       seen.add(ok.naturalKey);
       const existing = await t.find(db as Tx, firmId, ok.naturalKey);
       if (existing) {
         const fills = t.fills(existing, ok.values);
-        return fills.length ? { outcome: "MERGE" as const, reasons: [], existing, values: ok.values, fills, naturalKey: ok.naturalKey } : { outcome: "SKIP" as const, reasons: [{ field: t.keyField, rule: ENGINE_RULE.nothingNew }], existing, values: ok.values };
+        return fills.length ? { outcome: "MERGE" as const, reasons: note, existing, values: ok.values, fills, naturalKey: ok.naturalKey } : { outcome: "SKIP" as const, reasons: [{ field: t.keyField, rule: ENGINE_RULE.nothingNew }, ...note], existing, values: ok.values };
       }
     }
-    return { outcome: "CREATE" as const, reasons: [], existing: null, values: ok.values, naturalKey: ok.naturalKey };
+    return { outcome: "CREATE" as const, reasons: note, existing: null, values: ok.values, naturalKey: ok.naturalKey };
   }
   /** POST /imports/:id/run: only for the dry run the person saw (its hash), after the attestation where needed. It moves
    *  the batch to RUNNING and queues the job (STANDARDS §3: never inside a web request); a RUNNING batch whose job
@@ -266,7 +349,7 @@ export class ImportService {
     if (cells.length !== header.length) return null;
     const mapped: Record<string, string> = {};
     header.forEach((h, k) => { const f = m.columns[h]; const v = cells[k].trim(); if (f && v !== "") mapped[f] = v; });
-    const c = t.check(mapped);
+    const c = t.check(...this.checkArgs(t, mapped, m));
     return "values" in c ? c.values : null;
   }
   /** A row's natural key, added to `seen`, or null (a row that fails its check or has no key). */
@@ -275,7 +358,7 @@ export class ImportService {
     const mapped: Record<string, string> = {};
     header.forEach((h, k) => { const f = m.columns[h]; const v = cells[k].trim(); if (f && v !== "") mapped[f] = v; });
     if (t.fields.some((f) => f.required && !(f.key in mapped))) return null;
-    const c = t.check(mapped);
+    const c = t.check(...this.checkArgs(t, mapped, m));
     const key = "naturalKey" in c ? c.naturalKey : null;
     if (key !== null) seen.add(key);
     return key;
@@ -288,6 +371,8 @@ export class ImportService {
     const totals = { CREATE: 0, MERGE: 0, SKIP: 0, ERROR: 0 }, undone = { CREATE: 0, MERGE: 0, SKIP: 0, ERROR: 0 };
     for (const g of groups) (g.phase === "UNDO" ? undone : totals)[g.outcome] = g._count._all;
     const undoing = b.state === "UNDOING" || b.state === "UNDONE";
+    // AG18-CLOSEDa (BR-3): how many rows of the preview or the run are not imported as cases (BUILD-13's line).
+    const noProgram = t && programField(t) ? await this.d.db.platImportRow.count({ where: { firmId: s.firmId, batchId: b.id, phase, reasons: { array_contains: [{ rule: ENGINE_RULE.noProgram }] } } }) : 0;
     const f = await this.d.files.get(s.firmId, b.fileKey);
     let header: string[] = [], sample: string[][] = [], rows = 0;
     if (f) try { const c = readCsv(f.bytes); header = c.header; sample = c.rows.slice(0, 3); rows = c.rows.length; } catch { /* stored files were read once; nothing to show */ }
@@ -297,6 +382,7 @@ export class ImportService {
       counts: { created: b.createdCount, merged: b.mergedCount, skipped: b.skippedCount, errors: b.errorCount },
       importerStaffId: b.importerStaffId, createdAt: b.createdAt.toISOString(), finishedAt: b.finishedAt?.toISOString() ?? null, undoDeadline: b.undoDeadline?.toISOString() ?? null,
       canUndo: (b.state === "COMPLETED" || b.state === "PARTIAL") && !!b.undoDeadline && b.undoDeadline > this.now(),
+      programField: t ? programField(t)?.key ?? null : null, noProgram,
       undo: undoing ? { removed: undone.CREATE, restored: undone.MERGE, kept: undone.SKIP, errors: undone.ERROR } : null,
     };
   }
@@ -422,6 +508,12 @@ export class ImportService {
   }
 }
 
+/** AG18-CLOSEDa (BR-7): the map saved for the source: this file's groups, then the earlier saved groups' names this file
+ *  does not have (so a name learnt once is offered again on a later file). */
+function keptGroups(now: readonly ProgramGroup[], before: readonly ProgramGroup[]): ProgramGroup[] {
+  const have = new Set(now.flatMap((g) => g.names));
+  return [...now, ...before.map((g) => ({ ...g, names: g.names.filter((n) => !have.has(n)) })).filter((g) => g.names.length)];
+}
 const tally = (o: string[]) => ({ CREATE: o.filter((x) => x === "CREATE").length, MERGE: o.filter((x) => x === "MERGE").length, SKIP: o.filter((x) => x === "SKIP").length, ERROR: o.filter((x) => x === "ERROR").length });
 const MAPPING_WORDS: Record<string, string> = { unknown_column: "is not a column of this file", unknown_field: "is mapped to a field that does not exist", field_mapped_twice: "is mapped to a field another column already uses (one column per field)", required_field_not_mapped: "is required: map a column to it", nothing_mapped: "Map at least one column." };
 function mappingWords(t: ImportTarget<unknown>, f: { column?: string; field?: string; rule: string }): string {
