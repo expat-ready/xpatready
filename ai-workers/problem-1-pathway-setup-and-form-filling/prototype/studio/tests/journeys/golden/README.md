@@ -12,8 +12,8 @@ From `prototype/` after `bash product/tools/cloud-setup.sh` (cloud) or on the Ma
 node studio/tests/journeys/golden/run-gj.mjs GJ4
 ```
 
-* Starts ONE isolated copy (`gj` on :4690, never :4400) with live AI off and every walk's own settings, then resets it
-  with `tools/demo-golden.sh 4690` (the finished story, residue swept, checked).
+* Starts ONE isolated copy for the journey (`gj4` on :4904, GJ<n> on 4900 + n, never :4400) with live AI off and every walk's own settings, then resets it
+  with `tools/demo-golden.sh 4904` (the finished story, residue swept, checked).
 * Runs each step in order on that copy: a walk (`tests/journeys/j_<n>.ts`) against the copy, a check
   (`tests/check_*.ts`) on its own scratch database. Each step is recorded as `walk.mjs` records a walk (`record.ts`).
 * Prints one line a step, `PASS|FAIL  GJ4 3/10 j_106 (11 PASS 0 FAIL 0 HELD, exit 0, …)`, then a total line.

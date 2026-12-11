@@ -38,11 +38,12 @@ export function packProblems(packs, tests = TESTS) {
   if (!packs || typeof packs !== "object" || !packs.packs || typeof packs.packs !== "object") return ["no \"packs\" object"];
   const c = packs.copy ?? {};
   if (!/^[a-z0-9_]+$/.test(String(c.name ?? "")) || c.name === "demo") out.push(`copy.name "${c.name}": lower case letters, digits, _ (never demo)`);
-  if (!Number.isInteger(c.port) || c.port === 4400 || c.port < 1024 || c.port > 65535) out.push(`copy.port ${c.port}: a whole number, never 4400 (the demo)`);
+  if (!Number.isInteger(c.portBase) || c.portBase < 1024 || c.portBase > 65000) out.push(`copy.portBase ${c.portBase}: a whole number, 1024-65000`);
   if (!Number.isInteger(c.ttl) || c.ttl < 1 || c.ttl > 480) out.push(`copy.ttl ${c.ttl}: whole minutes 1-480 (isolated.sh)`);
   const settingSeen = new Map();
   for (const [gj, p] of Object.entries(packs.packs)) {
     if (!/^GJ[1-9]\d*$/.test(gj)) out.push(`${gj}: a pack id is GJ<n>`);
+    else if (copyOf(packs, gj).port === 4400) out.push(`${gj}: its copy port is 4400 (the demo); never walked there`);
     if (typeof p.passing !== "boolean") out.push(`${gj}: passing must be true or false`);
     if (p.passing && !/^[0-9a-f]{9,40}$/.test(String(p.passedOn ?? ""))) out.push(`${gj}: a passing pack names the commit it passed on (passedOn)`);
     if (!Array.isArray(p.steps) || !p.steps.length) { out.push(`${gj}: no steps`); continue; }
@@ -73,6 +74,9 @@ export function packProblems(packs, tests = TESTS) {
   return out;
 }
 
+/** The copy a pack runs on: gj<n> on portBase + n (GJ4 → gj4 :4904), so two packs never share one. */
+export const copyOf = (packs, gj) => { const n = Number(gj.slice(2)); return { name: `${packs.copy.name}${n}`, port: packs.copy.portBase + n, ttl: packs.copy.ttl }; };
+
 /** The walk ids of every passing pack, in pack order, each once (checks run in ci, never in walks.yml). */
 export const nightlyIds = (packs) => [...new Set(Object.values(packs.packs).filter((p) => p.passing === true).flatMap((p) => (p.steps ?? []).filter((s) => s.walk).map((s) => s.walk)))];
 
@@ -93,7 +97,7 @@ async function run(gj, outArg) {
   const OUT = resolve(outArg ?? join(STUDIO, "var", "gj", gj));
   if (existsSync(OUT) && readdirSync(OUT).length && !existsSync(join(OUT, "gj.json"))) { console.error(`run-gj: ${OUT} is not empty and holds no earlier run (gj.json); give a new or empty folder`); return 2; }
   rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
-  const { name, port, ttl } = packs.copy, settings = copySettings(pack);
+  const { name, port, ttl } = copyOf(packs, gj), settings = copySettings(pack);
   const env = { ...process.env, PATH: `${join(STUDIO, "node_modules", ".bin")}:${process.env.PATH}` };
   // The settings also go into the environment: a walk that restarts its copy (j_37) keeps them (isolated.sh passes its
   // caller's environment to the server).

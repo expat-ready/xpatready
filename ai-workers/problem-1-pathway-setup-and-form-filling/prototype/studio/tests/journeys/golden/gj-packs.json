@@ -1,6 +1,6 @@
 {
-  "about": "GJW-1 (R1.80; P-999 (2), P-974, P-1000): one pack per golden journey, added the day the journey passes. Each step is a walk (tests/journeys/<id>.ts) or a check (tests/<id>.ts), in the order the journey's steps run. run-gj.mjs replays a pack on one isolated copy from demo-golden.sh's reset; tests/check_gj_packs.ts checks this file. passing: true puts the pack's walks in the nightly walks.yml dispatch (node run-gj.mjs --nightly-ids). Ids and our own words only (P-1000).",
-  "copy": { "name": "gj", "port": 4690, "ttl": 240 },
+  "about": "GJW-1 (R1.80; P-999 (2), P-974, P-1000): one pack per golden journey, added the day the journey passes. Each step is a walk (tests/journeys/<id>.ts) or a check (tests/<id>.ts), in the order the journey's steps run. run-gj.mjs replays a pack on one isolated copy (GJ<n>: copy gj<n> on portBase + n, so packs can run side by side) from demo-golden.sh's reset; tests/check_gj_packs.ts checks this file. passing: true puts the pack's walks in the nightly walks.yml dispatch (node run-gj.mjs --nightly-ids). Ids and our own words only (P-1000).",
+  "copy": { "name": "gj", "portBase": 4900, "ttl": 240 },
   "packs": {
     "GJ4": {
       "title": "Enquiry to paid engagement",

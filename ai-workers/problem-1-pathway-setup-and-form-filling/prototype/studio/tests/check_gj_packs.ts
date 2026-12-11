@@ -8,7 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadPacks, packProblems, nightlyIds, copyLine, copySettings, WALKS_CAP } from "./journeys/golden/run-gj.mjs";
+import { loadPacks, packProblems, nightlyIds, copyLine, copySettings, copyOf, WALKS_CAP } from "./journeys/golden/run-gj.mjs";
 
 const STUDIO = join(import.meta.dirname, "..");
 const RUNNER = join(STUDIO, "tests", "journeys", "golden", "run-gj.mjs");
@@ -16,7 +16,7 @@ const SCORECARD = join(STUDIO, "..", "..", "product", "qa", "golden-journeys-202
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 type Step = { walk?: string; check?: string; what?: string };
-type Packs = { copy: { name: string; port: number; ttl: number }; packs: Record<string, { title: string; passing: boolean; passedOn?: string; steps: Step[] }> };
+type Packs = { copy: { name: string; portBase: number; ttl: number }; packs: Record<string, { title: string; passing: boolean; passedOn?: string; steps: Step[] }> };
 const real = loadPacks() as Packs;
 const clone = (): Packs => JSON.parse(JSON.stringify(real));
 const refused = (name: string, p: Packs, words: RegExp) => { const pr = packProblems(p); ok(name, pr.some((w: string) => words.test(w)), pr); };
@@ -31,7 +31,9 @@ ok("G4 GJ6's pack is the scorecard's six steps in order", real.packs.GJ6?.steps.
 // G5-G12 mutations, each refused.
 { const m = clone(); m.packs.GJ4.steps[2] = { walk: "j_9999" }; refused("G5 a pack naming a missing walk (j_9999) is refused", m, /j_9999 names a file that does not exist/); }
 { const m = clone(); m.packs.GJ6.steps[0] = { check: "check_no_such_suite" }; refused("G6 a pack naming a missing check is refused", m, /check_no_such_suite names a file that does not exist/); }
-{ const m = clone(); m.copy.port = 4400; refused("G7 the shared copy on :4400 (the demo) is refused", m, /never 4400/); }
+{ const m = clone(); m.copy.portBase = 4396; refused("G7 a pack whose copy lands on :4400 (the demo; GJ4 on 4396 + 4) is refused", m, /GJ4: its copy port is 4400/); }
+{ const a = copyOf(real, "GJ4"), b = copyOf(real, "GJ6");
+  ok(`G7b each pack has its own copy (GJ4 ${a.name} :${a.port}, GJ6 ${b.name} :${b.port}), never :4400`, a.name !== b.name && a.port !== b.port && a.port !== 4400 && b.port !== 4400, { a, b }); }
 { const m = clone(); m.packs.GJ4.steps[0] = { walk: "j_26", check: "check_fo7b_invoices" }; refused("G8 a step that is both a walk and a check is refused", m, /exactly one of walk or check/); }
 { const m = clone(); m.packs.GJ4.steps.push({ walk: "j_26" }); refused("G9 the same walk twice in one pack is refused", m, /j_26 twice/); }
 { const m = clone(); m.packs.GJ4.passing = true; delete m.packs.GJ4.passedOn; refused("G10 a passing pack without passedOn is refused", m, /passedOn/); }
