@@ -23,7 +23,8 @@ Docs read: none (no new library API).
 Isolated copy `ag7_importcase` on :4731 (branch tree with the local migration folder applied):
 * `tsx studio/tests/check_ag7_importcase.ts 4731 xr_studio_ag7_importcase`: 13/13 PASS, exit 0 (DW1–DW5, each a pass and a fail).
 * `tsc -p studio/api/tsconfig.check.json`: no error in the changed files (the 39 pre-existing lines in other tests are main's); eslint on the three changed files: clean.
-* Still to run before the label: `run-suites.sh --changed`, `check_pf10s_import_browser.ts`, walk j_35, `graph.mjs --check`, `count-any.mjs`; the reviewer and the breaker (schema).
+* Re-run on head b269398f, a fresh isolated copy `ag7r` on :4735: `check_ag7_importcase.ts` 13/13, exit 0; `check_pf12_walls.ts` 111 passed, exit 0; `check_as1g_score_grids.ts` 67 passed, exit 0 (no schema drift). Two fixes since the first run. (1) as1g's drift check: no SQL-only foreign key, id default or partial index (e3c136cb). (2) PF-12's guard: the three trigger functions now run as xr_wall_reader (b269398f).
+* `run-suites.sh --changed` chose 128 suites, because `cases.prisma` is shared, and did not finish in 58 minutes; the PR's GitHub check runs them. Still to run before the label: `check_pf10s_import_browser.ts`, walk j_35, `graph.mjs --check`, `count-any.mjs`; the reviewer and the breaker (schema).
 
 Done when: `tests/check_ag7_importcase.ts` exits 0 with a pass and a fail for each line (an imported case is origin IMPORT with its batch reference and bound to today's release; a release published after the import does not move it; an imported value does not fill a form until confirmed on Verify imported values, and fills it after; a source without a submission date never gets a submitted status; another firm's batch reference is refused), and `check_pf10s_import_browser.ts` and walk j_35 pass unchanged. Stop after 3 tries.
 
