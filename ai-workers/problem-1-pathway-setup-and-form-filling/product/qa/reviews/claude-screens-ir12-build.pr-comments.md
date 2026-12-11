@@ -26,3 +26,16 @@ Question for the tech lead (BR-8, IR-1 now on main): BR-8 adds the landing's dem
 (b) let the landing make one `/api/demo/status` call, relaxing BR-3 for it alone and changing the check;
 (c) show the link only from the recording switch (localStorage, no call), so it would also show on a production copy.
 `/_throw` keeps its own `/api/demo/status` test: IR-1's `useDemoChrome` also hides while recording, which `/_throw` should not, so Nit 1 stays as it is.
+Question for the tech lead (IR-12, CI round 1 on 1aef17f0; head now d1f1387d)
+
+Fixed in this PR's own files (d1f1387d): `types` (check_bk4a.ts still expected the Studio home at `/`; it now expects `/content`, 22/22) and `gates` (two eslint findings in the IR-12 checks, 9/9 and 27/27).
+
+`fast` stays red on two things. Each is fixed only in gate files, which a lane may not change and Claude never approves:
+1. **Path owners.** `web/src/modules/front-door/` names no area. It needs an entry in `FOLDERS` in `product/tools/check-mergify-scopes.sh` and a matching scope in `.mergify.yml`. Recommended: `"front-door": "platform"` plus the scope path, since the front door hands over to the platform's sign-in and sessions. Alternative: `None`, with a reason (a public page that belongs to no area).
+2. **Queue rules (B119 check-queue-rules.py, 7 failed).** `tests/check_ir12_claims.ts` reads `qa/CAPABILITIES.md` to enforce BR-2 (claims only on Works rows). `select-suites.mjs` therefore treats CAPABILITIES.md as data, `change-kind.sh` calls it `code`, and `records-only.sh` says a qa verdict PR is not a record. Merged as it is, qa verdict PRs would stop joining the verdicts queue (P-664). On main the check passes 149/149; on this head 142/149.
+   * (a) **Recommended.** A founder-merged pipeline PR: select-suites keeps `qa/CAPABILITIES.md` a record and puts `check_ir12_claims.ts` in the always-run smoke set, so BR-2 is still checked on every PR.
+   * (b) Drop the CAPABILITIES.md read from the IR-12 claims check, leaving BR-2 to review. This is a change in this PR only, but the rule loses its check.
+   * (c) Move the claims check into the records checks under `product/tools/` (also a pipeline change).
+   I will not hide the path from the selector: that would game the check.
+
+#5855 cannot go green until (1) lands on main, and (2) is answered. With (a) or (c) that is a founder-merged PR; with (b) I change this PR. The checks still running (`parts 1-7`) are being watched.
