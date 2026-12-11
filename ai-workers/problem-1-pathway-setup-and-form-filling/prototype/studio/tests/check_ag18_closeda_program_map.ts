@@ -309,6 +309,14 @@ try {
   const person = await call("POST", "/api/platform/imports?target=person&source=People%20file", { token: tR, csv: "Email,First name\r\np1@client.test,P\r\n" });
   const pgPerson = await call("GET", `/api/platform/imports/${person.body.id}/programs?column=Email`, { token: tR });
   ok("AG18-CLOSEDa pass: People has no program field, so its import is as before (no program step, no note)", person.body.programField === null && pgPerson.body.field === null && pgPerson.body.groups.length === 0 && !("programs" in person.body.mapping), [person.body.mapping, pgPerson.body]);
+  ok("AG18-CLOSEDa fail (Copilot on #6425): the programs read of a target without a program field lists none of the firm's programs or services, and reads no configuration",
+    pgPerson.status === 200 && pgPerson.body.programs?.length === 0 && pgPerson.body.services?.length === 0, pgPerson.body);
+  // Copilot on #6425: a saved map none of whose names are in this file still marks this file's groups "New in this file".
+  const { uiGroups } = await import("../web/src/modules/platform/import/contract.ts");
+  const g0 = { id: "g1", names: [{ name: "Brand new", rows: 1 }], joinedByInitials: false, suggestion: null, choice: { to: null, confirmed: false }, fromSaved: false, gone: false, rows: 1 };
+  const ui = uiGroups({ field: "program", column: "Program", fromSaved: true, groups: [g0], programs: [], services: [] } as never);
+  const uiNoSaved = uiGroups({ field: "program", column: "Program", fromSaved: false, groups: [g0], programs: [], services: [] } as never);
+  ok("AG18-CLOSEDa fail (Copilot on #6425): with a saved map whose names are all absent, the file's group is marked new; with no saved map it is not", ui[0].isNew === true && uiNoSaved[0].isNew === false, [ui[0], uiNoSaved[0]]);
 } catch (e) {
   ok("AG18-CLOSEDa: the check ran to its end", false, String((e as Error).stack ?? e).slice(0, 800));
 } finally {

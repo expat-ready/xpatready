@@ -25,7 +25,7 @@ Docs read: none (no new library API: Prisma's JSON `array_contains`, Playwright'
 
 ## Checks and results
 Run in this copy (Node 24.21.0, scratch databases and isolated copies on :4751-:4752, stopped in the same command):
-* `tsx studio/tests/check_ag18_closeda_program_map.ts` → exit 0, 41 passed, 0 failed.
+* `tsx studio/tests/check_ag18_closeda_program_map.ts` → exit 0, 43 passed, 0 failed.
 * `zsh studio/tools/isolated.sh ag18ca 4751 start IMPORT_CHECK_TARGET=1 PLATFORM_IDENTITY=local && tsx studio/tests/check_ag18_closeda_browser.ts 4751 xr_studio_ag18ca` → exit 0, 26/26 passed (keyboard only; axe-core 0 serious or critical at 1440 and 1024; no sideways scroll at 1024).
 * Unchanged and passing: `check_pf10a_import_schema.ts` exit 0, 82 passed; `check_pf10b_import_engine.ts` exit 0, 72 passed; `check_pf10t_targets.ts` exit 0, 38 passed; `check_pf10s_import_browser.ts` (isolated copy :4752, no switch) exit 0, 21/21 passed.
 * Also: `check_pf28_inputs.ts` (isolated copy :4753) exit 0, 52/52 passed (the new route's body reaches its zod parse in the controller); `check_features_registry.ts` exit 0, 27 passed; `node studio/tools/count-any.mjs`: 413 explicit any (baseline 433, none added).
@@ -52,10 +52,17 @@ Not the item's last PR: R1.35 goes on in AG18-CASE, so no "Completes:" line.
 
 * Round 4, fresh reviewer on the whole head c6f3ff79 (allowed by the tech lead): **Approve**, 0 Important, journey 9.5/10. Its own runs: program map 41/41, browser 26/26, a walk by mouse and at 400 px, wrong-role 403s, graph check exit 0. A live race retired the mapped program 1.5 s into a 1,500-row job: rows 1-52 were written and rows 53-1,500 are `program_gone`, about 5 ms a row. Its one Nit (N5, a 404 on Preview after a mapped program is retired does not name the group) is a follow-up. The commit after c6f3ff79 adds only the fresh review's two files and this body: no code.
 
+* Copilot on 7cc0255c (4 comments). Fixed in the head commit, each with a fail case that fails on 7cc0255c (41/43):
+  * (1) the programs read of a target without a program field listed the firm's programs and services; it now returns none and reads no configuration.
+  * (3) "New in this file" now follows the response's saved-map flag, so it also shows when none of the saved names are in the file.
+  * Not fixed: (2) grouping cost on very large files (the breaker's round-1 minor, about 0.9 s for 2,838 distinct names), a follow-up; (4) the GitHub description is out of date because lanes cannot edit it (P-911). This file is the current body.
+  * Browser check 26/26.
+
 ## Questions
 Answered by the tech lead (Lead 98, #6425, 11 Dec 10:4x IST): concept addendum approved, re-size M + S accepted; (1) an unconfirmed group is skipped (AG-18-10), not refused; (2) `IMPORT_CHECK_TARGET=1` yes; (3) Programs after Columns.
 
 ## Follow-ups
+* **Program grouping on very large files:** index the initials and normal forms instead of scanning every group (Copilot (2) on #6425; breaker r1 minor).
 * **Preview's 404 names the group** whose program or service was retired after the Programs step loaded (fresh review N5).
 * **Import run vs preview:** a row skipped as an in-file duplicate is imported when its earlier row errors (now also on `program_gone`); and the step indicator follows unsaved columns after "Back to the last preview" (breaker r3 Minors 3, 4).
 * **Service names: full case folding** (`ß`/`SS`, Turkish `İ`, full-width letters) and the program-name limit counted in code points (review r2 N2, N3; breaker r2 minors 5-6).

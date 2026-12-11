@@ -141,7 +141,7 @@ export const savedProgramsWords = (source: string) => `Programs from your last i
 export const valueOf = (to: To | undefined): string => (!to ? "" : to.kind === "PROGRAM" ? `P:${to.key}` : `S:${to.id}`);
 export const toOf = (v: string): To => (v.startsWith("P:") ? { kind: "PROGRAM", key: v.slice(2) } : v.startsWith("S:") ? { kind: "SERVICE", id: v.slice(2) } : null);
 /** The step's groups from the server's answer: the saved choice (confirmed as saved), else the suggestion (never confirmed). */
-export const uiGroups = (v: ProgramsView): UiGroup[] => v.groups.map((g) => ({ id: g.id, names: g.names, suggestion: g.suggestion, value: g.choice.confirmed && !g.choice.to ? "none" : valueOf(g.choice.to), confirmed: g.choice.confirmed, fromSaved: g.fromSaved, gone: g.gone, isNew: v.groups.some((x) => x.fromSaved) && !g.fromSaved }));
+export const uiGroups = (v: ProgramsView): UiGroup[] => v.groups.map((g) => ({ id: g.id, names: g.names, suggestion: g.suggestion, value: g.choice.confirmed && !g.choice.to ? "none" : valueOf(g.choice.to), confirmed: g.choice.confirmed, fromSaved: g.fromSaved, gone: g.gone, isNew: v.fromSaved && !g.fromSaved }));   // Copilot on #6425: the saved map applies even when none of its names are in this file
 /** "Map all selected to …": an explicit act by the person, so the groups chosen are confirmed. */
 export const mapSelected = (gs: UiGroup[], ids: ReadonlySet<string>, value: string): UiGroup[] => gs.map((g) => (ids.has(g.id) && value ? { ...g, value, confirmed: true } : g));
 /** "Not this group": one name taken out of its group into a group of its own, nothing chosen. */

@@ -216,8 +216,9 @@ export class ImportService {
   async programGroups(s: StaffContext, id: string, raw: unknown) {
     const bid = idParam(id, "import"), q = parseInput(ProgramsQuery, raw ?? {});
     const b = await this.batch(this.d.db, s, bid), t = this.target(b.targetKey), pf = programField(t);
+    // Copilot on #6425: a target without a program field gets no firm programs or services (and no configuration read).
+    if (!pf) return { field: null, column: null, groups: [], fromSaved: false, programs: [], services: [] };
     const opts = await this.programOptions(s.firmId);
-    if (!pf) return { field: null, column: null, groups: [], fromSaved: false, ...opts };
     const csv = await this.file(s, b), col = csv.header.indexOf(String(q.column ?? ""));
     if (col < 0) problem(FIELD_ERROR_STATUS, "Not imported", "Choose a column of this file.", { code: "INVALID_INPUT", fields: { column: "Choose a column of this file." } });
     const stored = Mapping.safeParse(b.mapping), savedGroups = stored.success ? stored.data.programs?.groups ?? [] : [];
