@@ -126,6 +126,9 @@ model PlatformFirm {
   // back-relation slot: firm export (PF-11)
   firmExports PlatformFirmExport[] // platform-firm-export.prisma
 
+  // back-relation slot: sales tax numbers (SA4-TAXNUM)
+  tax PlatformFirmTax? // platform-firm-tax.prisma
+
   // back-relation slot: import (PF-10a)
   platImportBatches      PlatImportBatch[]       // platform-import.prisma
   personExports          PlatformPersonExport[]  // PF-26 (below)
