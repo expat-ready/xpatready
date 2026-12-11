@@ -5,10 +5,11 @@
 // two optional settings (the stack's placeholder secret reads as unset), the Cognito adapter not set up (503, no call),
 // SECRET_HASH, and the WebAuthn check's own refusals. No database, no network, no model call, US$0.
 //   tsx studio/tests/check_pf4bp_passkey_port.ts
-import { createHmac, generateKeyPairSync, generatePrimeSync, randomBytes, randomUUID } from "node:crypto";
+import { createHmac, createSign, generateKeyPairSync, generatePrimeSync, randomBytes, randomUUID } from "node:crypto";
 import { ConfigRefused, loadPlatformConfig } from "../api/src/platform/config/settings.ts";
 import { Secret } from "../api/src/platform/config/secret.ts";
-import { CognitoPasskeys } from "../api/src/platform/identity/session/cognito-passkey.ts";
+import { CognitoPasskeys, invalidDetail, usernameOf } from "../api/src/platform/identity/session/cognito-passkey.ts";
+import { CognitoIdentity } from "../api/src/platform/identity/cognito.ts";
 import { LocalPasskeys } from "../api/src/platform/identity/session/passkey.ts";
 import { cborDecode, coseKey, verifyRegistration, WebAuthnRefused } from "../api/src/platform/identity/session/webauthn.ts";
 import { runContract } from "../ports/contracts/contract.ts";
@@ -59,9 +60,10 @@ async function main() {
       && init.AuthParameters?.SECRET_HASH === createHmac("sha256", MADE_UP_KEY).update(`pass@example.test${CLIENT}`).digest("base64"), init);
     if (s.ok) {
       const f = await port.finish(s, a.get(s.options)), resp = fake.seen.filter((x) => x.op === "AdminRespondToAuthChallenge").pop()!.body;
-      ok("PF-4bp pass: the answer is ChallengeName WEB_AUTHN with USERNAME (the pool's, not the email), CREDENTIAL as JSON text and SECRET_HASH; tokens come back",
-        f.ok && !!f.token && !!f.refreshToken && resp.ChallengeName === "WEB_AUTHN" && resp.ChallengeResponses?.USERNAME === u.sub && typeof resp.ChallengeResponses?.CREDENTIAL === "string"
-        && resp.ChallengeResponses?.SECRET_HASH === createHmac("sha256", MADE_UP_KEY).update(`${u.sub}${CLIENT}`).digest("base64"), { f, resp: { ...resp, ChallengeResponses: { ...resp.ChallengeResponses, CREDENTIAL: "…" } } });
+      ok("PF-4bp-stg2 (a) pass: a WEB_AUTHN challenge WITHOUT USERNAME (as staging's) starts; the answer is USERNAME the email the start sent, SECRET_HASH of it, CREDENTIAL as JSON text; tokens come back",
+        f.ok && !!f.token && !!f.refreshToken && s.username === "pass@example.test" && resp.ChallengeName === "WEB_AUTHN" && resp.ChallengeResponses?.USERNAME === "pass@example.test" && typeof resp.ChallengeResponses?.CREDENTIAL === "string"
+        && resp.ChallengeResponses?.SECRET_HASH === createHmac("sha256", MADE_UP_KEY).update(`pass@example.test${CLIENT}`).digest("base64"), { f: { ...f, token: "…", refreshToken: "…" }, resp: { ...resp, ChallengeResponses: { ...resp.ChallengeResponses, CREDENTIAL: "…" } } });
+      ok("PF-4bp-stg2 (b) pass: finish names the pool username from the access token's `username` claim (not the email the start had)", f.ok && f.username === u.sub, f.ok ? f.username : f);
     }
     // ---------------------------------------------------------------- part 4: list paging, the calls' shapes, refresh, MFA off
     {
@@ -107,7 +109,14 @@ async function main() {
     // PF-4bp-stg2 (step 0): staging's 502 left no log line. Every answer we cannot use now logs its shape (the challenge's
     // name and its parameter NAMES, never a value) before the 502, and an error we do not know logs its own name.
     const status502 = async (f: () => Promise<unknown>) => { try { await f(); return 0; } catch (e) { return (e as { getStatus?: () => number }).getStatus?.() ?? -1; } };
-    for (const drop of [["USERNAME"], ["CREDENTIAL_REQUEST_OPTIONS"]]) {
+    fake.usernameInChallenge(true);
+    {
+      await port.mfa({ staffId: p.staffId, token: u.token }, true);   // part 4 left passkey MFA off
+      const given = await port.start("pass@example.test", p), r0 = fake.seen.length, f = given.ok ? await port.finish(given, a.get(given.options)) : null, resp = fake.seen.slice(r0).find((x) => x.op === "AdminRespondToAuthChallenge")?.body;
+      ok("PF-4bp-stg2 (a) pass: a challenge WITH USERNAME uses Cognito's (the pool username), never the email, in the answer and its SECRET_HASH",
+        given.ok && given.username === u.sub && f?.ok === true && resp?.ChallengeResponses?.USERNAME === u.sub && resp?.ChallengeResponses?.SECRET_HASH === createHmac("sha256", MADE_UP_KEY).update(`${u.sub}${CLIENT}`).digest("base64"), given.ok ? given.username : given);
+    }
+    for (const drop of [["CREDENTIAL_REQUEST_OPTIONS"]]) {
       fake.dropNext(...drop);
       const from = printed.length, st = await status502(() => port.start("pass@example.test", p)), said = printed.slice(from);
       const kept = ["USERNAME", "CREDENTIAL_REQUEST_OPTIONS"].filter((k) => !drop.includes(k)).join(",");
@@ -117,16 +126,57 @@ async function main() {
         // review r1 nit 1: no session, challenge or other token-like value (the fake's are base64url runs of 43+ characters)
         && !/[A-Za-z0-9_-]{40,}/.test(said), { st, said });
     }
+    fake.usernameInChallenge(false);
+    {
+      const from = printed.length, n2 = await port.start("pass@example.test", null);
+      ok("PF-4bp-stg2 (a) fail: the email fallback never starts anyone the staff list does not name (not ok, nothing logged)", !n2.ok && !printed.slice(from).includes("passkeys:"), n2);
+    }
     {
       fake.failNext("SomethingNewException");
       const from = printed.length, st = await status502(() => port.start("pass@example.test", p)), said = printed.slice(from);
       ok("PF-4bp-stg2 (step 0): an error the port does not know is a 502 whose log line names it (raw SomethingNewException), never its message",
         st === 502 && said.includes("passkeys: Cognito AdminInitiateAuth refused (OtherError 400; raw SomethingNewException)") && !said.includes("Refused."), { st, said });
     }
+    // PF-4bp-stg2 (d): staging's SetUserMFAPreference refusal (InvalidParameterException 400) named neither reason nor
+    // message; now both, with anything value-like cut out.
+    {
+      const secretish = "Zx9" + randomBytes(24).toString("base64url");
+      fake.failOnce("SetUserMFAPreference", "InvalidParameterException", { message: `User does not have TOTP enabled (a.person@example.test, ${secretish}, "quoted-thing")`, reasonCode: "MFA_NOT_CONFIGURED" });
+      const from = printed.length, st = await status502(() => port.mfa({ staffId: p.staffId, token: u.token }, true)), said = printed.slice(from);
+      ok("PF-4bp-stg2 (d) pass: an InvalidParameterException from SetUserMFAPreference logs its reasonCode and message (still the same 502)",
+        st === 502 && said.includes("passkeys: Cognito SetUserMFAPreference refused (InvalidParameterException 400; reasonCode MFA_NOT_CONFIGURED; message \"User does not have TOTP enabled"), { st, said });
+      ok("PF-4bp-stg2 (d) fail: an address, a token-like run or a quoted part of the message is cut out, never logged",
+        !said.includes("example.test") && !said.includes(secretish) && !said.includes("quoted-thing") && said.includes("[cut]"), said);
+      ok("PF-4bp-stg2 (d): no reasonCode reads 'none'; another error type gets no detail", invalidDetail({ message: "Bad" }).includes("reasonCode none") && invalidDetail({ reasonCode: "A\nB c" }).includes("reasonCode ABc"));
+    }
     // a person with no passkey gets another challenge from the pool: never answered, never a password
     fake.add("nokey@example.test");
     const before = fake.seen.length, n = await port.start("nokey@example.test", person());
     ok("PF-4bp fail: a person with no passkey (the pool offers PASSWORD) is not ok, and nothing answers that challenge", !n.ok && fake.seen.slice(before).every((x) => x.op === "AdminInitiateAuth"), fake.seen.slice(before).map((x) => x.op));
+  }
+  // ------------------------------------------------------------------ PF-4bp-stg2 (b): the username claim
+  {
+    const b = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+    ok("PF-4bp-stg2 (b) pass: usernameOf reads an access token's `username` claim", usernameOf(`${b({ alg: "RS256" })}.${b({ username: "pool-user-1" })}.sig`) === "pool-user-1");
+    ok("PF-4bp-stg2 (b) fail: a token with no `username` claim, a non-string one, or not a JWT gives none (finish keeps the attempt's username)",
+      usernameOf(`${b({})}.${b({ sub: "x" })}.sig`) === null && usernameOf(`${b({})}.${b({ username: 7 })}.sig`) === null && usernameOf("opaque-token") === null && usernameOf("a.%%%.c") === null);
+  }
+  // ------------------------------------------------------------------ PF-4bp-stg2 (c): the verifier takes the Passkey client
+  {
+    const APP = "pf4bpstg2appclient", PASSKEY = "pf4bpstg2passkeyclient", POOL2 = "ca-central-1_Pf4bpStg2", KID = "pf4bp-stg2-key";
+    const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const iss = `https://cognito-idp.ca-central-1.amazonaws.com/${POOL2}`, now = Math.floor(Date.now() / 1000), b = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+    const token = (client: string) => { const body = `${b({ alg: "RS256", kid: KID, typ: "JWT" })}.${b({ sub: "sub-stg2", iss, client_id: client, token_use: "access", scope: "aws.cognito.signin.user.admin", auth_time: now - 30, iat: now - 30, exp: now + 3600, jti: randomUUID(), username: "sub-stg2" })}`; return `${body}.${createSign("RSA-SHA256").update(body).sign(privateKey).toString("base64url")}`; };
+    const jwks = { keys: [{ ...(publicKey.export({ format: "jwk" }) as Record<string, string>), kid: KID, alg: "RS256", use: "sig" }] } as never;
+    const verifier = (passkeyClientId: string | null) => { const v = new CognitoIdentity({ userPoolId: POOL2, clientId: APP, mfaRequired: true, passkeyClientId }); v.cacheJwks(jwks); return v; };
+    const res = async (v: CognitoIdentity, t: string) => { try { return (await v.verify(t)).lookup; } catch (e) { return `refused: ${(e as Error).message}`; } };
+    const both = verifier(PASSKEY);
+    const [app, pk, other] = [await res(both, token(APP)), await res(both, token(PASSKEY)), await res(both, token("another-client"))];
+    ok("PF-4bp-stg2 (c) pass: with the Passkey client configured, the API takes a passkey sign-in's token (Passkey client) and still the App client's",
+      JSON.stringify(app) === '{"identitySubject":"sub-stg2"}' && JSON.stringify(pk) === '{"identitySubject":"sub-stg2"}', { app, pk });
+    ok("PF-4bp-stg2 (c) fail: another client's token is refused ('for another application')", typeof other === "string" && /another application/.test(other), other);
+    const appOnly = await res(verifier(null), token(PASSKEY));
+    ok("PF-4bp-stg2 (c) fail: with no Passkey client configured, a Passkey-client token is refused as before", typeof appOnly === "string" && /another application/.test(appOnly), appOnly);
   }
   {
     const off = new CognitoPasskeys({ userPoolId: POOL, passkeyClientId: CLIENT, passkeyClientSecret: null });
