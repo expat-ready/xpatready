@@ -80,3 +80,11 @@ export async function staffMaySee(db: Reader, a: Actor, caseId: string): Promise
   if (!isStaffActor(a)) return true;
   return !!(await db.case.findFirst({ where: { AND: [{ id: caseId }, await staffCaseWhere(db, a)] }, select: { id: true } }));
 }
+/** IJ-1 (breaker M2): a staff member who sees only their own cases opens a case only when they are on its opening team
+ *  (by their staff or actor id), so a case they open is never written out of their sight. True: refuse the opening. */
+export async function staffWouldNotSee(db: Reader, a: Actor, team: readonly string[]): Promise<boolean> {
+  if (!isStaffActor(a)) return false;
+  const s = await caseScope(db, { firmId: a.staff.firmId, staffId: a.staff.staffId, keys: a.staff.keys });
+  if (s.all) return false;
+  return !s.own || !team.some((t) => t === a.staff.staffId || t === a.id);
+}

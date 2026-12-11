@@ -19,7 +19,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { HttpException } from "@nestjs/common";
-import { actorOf } from "../api/src/core.ts";
+import { actorOf, markSignedIn, forgetSignedIn } from "../api/src/core.ts";
 import { passDoor, type DoorLookups } from "../api/src/features/case-firm-door.ts";
 import { currentFirm, inRequest, setRequestPerson } from "../api/src/platform/firm-scope.ts";
 import { staffActorOf } from "../api/src/platform/identity/session/case-person.ts";
@@ -51,6 +51,13 @@ async function decisions() {
   ok("IJ-1 fail (actorOf): in that request, no header is still 401 (only the door's marker names the staff member)", inRequest(signed, () => statusOf(() => actorOf(undefined))) === 401);
   ok("IJ-1 fail (actorOf): with no signed-in person, the header decides as before (user-A is the configuration author)", inRequest(req("/api/runtime/cases", {}), () => actorOf("user-A")).id === "user-A");
   ok("IJ-1 fail (actorOf): with no signed-in person, no header is still 401", inRequest(req("/api/runtime/cases", {}), () => statusOf(() => actorOf(undefined))) === 401);
+
+  // Breaker B1 / review I1: a route guard runs before the handler's scope, so the door's marker is also kept by the server.
+  const mk = markSignedIn(owner);
+  ok("IJ-1 pass (B1): outside any request scope (a route guard), the door's marker still gives that staff member", statusOf(() => actorOf(mk)) === 0 && actorOf(mk).id === "user-R");
+  forgetSignedIn(mk);
+  ok("IJ-1 fail (B1): a forgotten marker (its response closed) is an unknown name, 401", statusOf(() => actorOf(mk)) === 401);
+  ok("IJ-1 fail (B1): a made-up marker is an unknown name, 401", statusOf(() => actorOf("signed-in:00000000-0000-4000-8000-000000000000")) === 401);
 
   const look = (o: Partial<DoorLookups> = {}): DoorLookups => ({
     ofActor: async (a) => (a.id === "user-O" ? A : a.id === "user-S" ? B : null),
@@ -147,6 +154,25 @@ async function throughApi() {
     const oOpen = await api("POST", "/runtime/cases", { "x-staff-session": tO }, { combinationId: vv?.combination_id, reference: `IJ1-O-${run}`, clientActor: "user-P", principal: { displayName: "Sample Client IJ1 O" } });
     const oBy = oOpen.body?.id ? sql(`select string_agg(distinct actor, ',') from audit_event where case_id = '${oOpen.body.id}'`) : "";
     ok("IJ-1 pass (c): a case the invited Case officer opens is written as their staff id (staff:<id> on the trail)", oOpen.status === 201 && oBy.split(",").includes(`staff:${off.id}`), { s: oOpen.status, oBy, b: oOpen.body });
+    const oFirm = await api("GET", "/runtime/firm", { "x-staff-session": tO });
+    ok("IJ-1 pass (c, breaker M1): the invited Case officer's \"Open a case\" firm read answers 200 as themselves (no 500)", oFirm.status === 200 && oFirm.body?.you?.id === off.id, { s: oFirm.status, you: oFirm.body?.you });
+    // Breaker B1 / review I1: an upload route's own guard (CaseActorGuard) takes the session's person: no file is a 4xx
+    // in words about the file, never 401 "Who is this?".
+    const up = await fetch(`${BASE}/api/runtime/cases/${cA}/documents`, { method: "POST", headers: { "x-actor": "user-O", "x-staff-session": tO } });
+    ok("IJ-1 pass (B1): an upload route with the session passes its guard (not 401)", up.status !== 401 && up.status < 500, up.status);
+    const upNone = await fetch(`${BASE}/api/runtime/cases/${cA}/documents`, { method: "POST", headers: { "x-actor": "signed-in:00000000-0000-4000-8000-000000000000" } });
+    ok("IJ-1 fail (B1): a made-up marker as x-actor on an upload route is 401", upNone.status === 401, upNone.status);
+    // Breaker M2 / review nit: with view.all taken from Case officer, the invited officer sees only their own cases.
+    sql(`delete from platform_role_permission where role = 'CASE_OFFICER' and permission_key = 'agent/case:view.all'`);
+    try {
+      const own = await api("GET", `/runtime/cases/${cA}`, { "x-staff-session": tO });
+      ok("IJ-1 fail (view.own): a Case officer without view.all cannot read a case they are not on (404)", own.status === 404, own.status);
+      const ref = `IJ1-OWN-${run}`;
+      const opened2 = await api("POST", "/runtime/cases", { "x-staff-session": tO }, { combinationId: vv?.combination_id, reference: ref, clientActor: "user-P", principal: { displayName: "Sample Client IJ1 own" } });
+      ok("IJ-1 fail (breaker M2): opening a case they would not see is refused (403) and writes nothing", opened2.status === 403 && sql(`select count(*) from runtime_case where reference = '${ref}'`) === "0", { s: opened2.status, b: opened2.body });
+      const listOwn = await api("GET", "/runtime/cases", { "x-staff-session": tO });
+      ok("IJ-1 pass (view.own): their case list answers 200 without the case they are not on", listOwn.status === 200 && !JSON.stringify(listOwn.body).includes(cA), listOwn.status);
+    } finally { sql(`insert into platform_role_permission (role, permission_key) values ('CASE_OFFICER', 'agent/case:view.all') on conflict do nothing`); }
     const bill = await join1(`ij1-billing-${run}@sample-firm.example.com`, "BILLING_FINANCE");
     ok("setup (c): an invited Billing and finance person joins, with no actor id", !!bill.id && bill.actorId === "", bill);
     const tB = await signIn("sample-firm", { email: `ij1-billing-${run}@sample-firm.example.com` });

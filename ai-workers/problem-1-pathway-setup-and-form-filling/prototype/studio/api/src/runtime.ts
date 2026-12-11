@@ -21,7 +21,7 @@ import { actorOf, Audit, CaseRead, Db, fail, need, RUNTIME_ACTORS, Workspace, ty
 import { sameValue } from "./document-values.ts";
 import { refuseIfCaseRecorded } from "./submission-record.ts"; // C8.2: a recorded case keeps its people
 import { firmByKey, firmOfActor, firmIdOfActor, STAND_IN } from "./firms.ts";
-import { staffCaseWhere, staffMaySee } from "./case-access.ts";   // IJ-1: a signed-in staff member sees what their keys allow
+import { staffCaseWhere, staffMaySee, staffWouldNotSee } from "./case-access.ts";   // IJ-1: a signed-in staff member sees what their keys allow
 import { clientCode, clientLineOf, clientOfFirm, newClient } from "./clients.ts";
 import { FO_PERSON_PORT, type FoPersonPort } from "../../ports/fo-person.ts";
 import { currentFirm, withFirm } from "./platform/firm-scope.ts";
@@ -353,6 +353,8 @@ export class Runtime {
     const team = openingTeam(firm!, { representative: b.representative, caseOfficers: b.caseOfficers });
     if ("field" in team) fieldError(team.field, team.message);
     const { representative, officers } = team as { representative: string; officers: string[] };
+    // IJ-1 (breaker M2): checked before anything is written.
+    if (await staffWouldNotSee(this.db, actor, [representative, ...officers])) fail("You see only your own cases, and you are not on this case's team: add yourself to the team, or ask your firm's Owner for the view of every case.", HttpStatus.FORBIDDEN);
     // C6.17 (BR-3, SA-1B-212): a combination that is a later stage of a route may open with its earlier stages ticked
     // "Done before we started"; their key details are typed by their field before anything is written (400 on the field).
     const onRoute = routeOf(await routesOf(this.db, workspaceId), combination!.combinationKey);

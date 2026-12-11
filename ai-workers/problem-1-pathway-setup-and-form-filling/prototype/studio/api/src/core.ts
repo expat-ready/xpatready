@@ -9,6 +9,7 @@ import { currentPerson, oneQueryPerCaller, walledPool } from "./platform/firm-sc
 import type { Prisma } from "@prisma/client";
 import { auditEvent } from "./platform/audit/audit-event.ts";
 import { CASE_ENTITIES, caseOf } from "./case-feed.ts";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -71,6 +72,17 @@ export type SimulatedActor = (typeof ACTORS)[number] | (typeof RUNTIME_ACTORS)[n
 export type Actor = SimulatedActor | StaffActor;
 /** IJ-1: is this the signed-in staff member (not a simulated person)? */
 export const isStaffActor = (a: Actor): a is StaffActor => (a as { persona: string }).persona === "staff" && "staff" in a;
+/** IJ-1: the case door's one-request markers, each the staff member of its request, while that request is open
+ *  (forgotten when its response closes, and after 15 minutes at most). A marker is a random UUID the server made: never
+ *  typed by a caller (a made-up one is an unknown name, 401). */
+const MARKER = "signed-in:", MARKED = new Map<string, StaffActor>(), MARK_MS = 15 * 60_000;
+export function markSignedIn(actor: StaffActor): string {
+  const m = `${MARKER}${randomUUID()}`;
+  MARKED.set(m, actor);
+  setTimeout(() => MARKED.delete(m), MARK_MS).unref();
+  return m;
+}
+export const forgetSignedIn = (marker: string) => { MARKED.delete(marker); };
 /** IJ-1: what the case door puts in the request's scope: the staff member, and the one-request marker it put in place of
  *  the request's own `x-actor` value. */
 export type SignedIn = { actor: StaffActor; marker: string };
@@ -82,6 +94,10 @@ export type SignedIn = { actor: StaffActor; marker: string };
 export function actorOf(header: string | undefined): Actor {
   const signedIn = currentPerson() as SignedIn | undefined;
   if (signedIn && header === signedIn.marker && isStaffActor(signedIn.actor)) return signedIn.actor;
+  // Breaker B1 (#6409): a route guard (case-checklist.ts CaseActorGuard) runs before the handler's scope is opened, so
+  // the door also keeps its marker in MARKED until the response closes (an unknown marker is an unknown name: 401).
+  const marked = header?.startsWith(MARKER) ? MARKED.get(header) : undefined;
+  if (marked) return marked;
   const a = [...ACTORS, ...RUNTIME_ACTORS].find((x) => x.id === header || x.persona === header);
   if (!a) throw new HttpException({ type: "https://expatready.local/problems/unknown-actor", title: "Who is this?", status: 401, detail: "Choose a simulated person first: the request named no known person." }, HttpStatus.UNAUTHORIZED);
   return a;

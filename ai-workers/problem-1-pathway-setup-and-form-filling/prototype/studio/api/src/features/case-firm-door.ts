@@ -33,8 +33,8 @@
 // its lookups (SECURITY DEFINER, firm-free) in its own fresh scope. Test: tests/check_csw3_firm_scope.ts.
 import { HttpException, HttpStatus, Inject, Injectable, Optional, type CanActivate, type ExecutionContext } from "@nestjs/common";
 import { APP_GUARD, Reflector } from "@nestjs/core";
-import { createHash, randomUUID } from "node:crypto";
-import { ACTORS, actorOf, Db, RUNTIME_ACTORS, type Actor, type SignedIn, type StaffActor } from "../core.ts";
+import { createHash } from "node:crypto";
+import { ACTORS, actorOf, Db, forgetSignedIn, markSignedIn, RUNTIME_ACTORS, type Actor, type SignedIn, type StaffActor } from "../core.ts";
 import type { Feature } from "../features.ts";
 import { firmIdOfActor } from "../firms.ts";
 import { currentFirm, inRequest, notInFirm, setRequestFirm, setRequestPerson } from "../platform/firm-scope.ts";
@@ -148,7 +148,7 @@ export async function sessionPerson(req: DoorReq, look: DoorLookups): Promise<bo
     setRequestFirm(req, firm);
     // The request's own person: x-actor now carries a marker only this request's scope knows (core.ts actorOf), so
     // every route reads the staff member through its header, and a person named by id elsewhere is still looked up.
-    const marker = `signed-in:${randomUUID()}`;
+    const marker = markSignedIn(person);
     req.headers["x-actor"] = marker;
     setRequestPerson(req, { actor: person, marker } satisfies SignedIn);
   });
@@ -213,7 +213,11 @@ export class CaseFirmDoor implements CanActivate {
     if (ctx.getType() !== "http") return true;
     const access = this.reflector.getAllAndOverride<PlatformAccess>(PLATFORM_ACCESS, [ctx.getHandler(), ctx.getClass()]);
     if (access) return true;   // PF-4's guard reads this route's firm from the staff session
-    await passDoor(ctx.switchToHttp().getRequest<DoorReq>(), this.look);
+    const req = ctx.switchToHttp().getRequest<DoorReq>();
+    await passDoor(req, this.look);
+    // IJ-1 (breaker B1): the signed-in marker lives until this response closes.
+    const marker = req.headers["x-actor"];
+    if (typeof marker === "string" && marker.startsWith("signed-in:")) ctx.switchToHttp().getResponse<{ once?: (e: string, f: () => void) => void }>().once?.("close", () => forgetSignedIn(marker));
     return true;
   }
 }
