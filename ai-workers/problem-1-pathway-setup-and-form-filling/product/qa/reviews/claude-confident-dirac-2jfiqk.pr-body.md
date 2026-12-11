@@ -10,6 +10,8 @@ qa's check `prototype/studio/tests/qa/check_qa_6409_ij1_after_merge.ts` (API plu
 * **(d) FAIL on a local copy:** walked like a person. A Case officer signs in, clicks Cases and then the case, and the case is read with their session. The Owner deactivates them, and PF-4 refuses their session (`/platform/me` 401). They press Back, click the case again (or reload), and **keep working it** as the simulated Case officer: every case read is 200, and "Add spouse" and "Add child" are offered. A refused session reads as none, and the simulated door decides (Known gap Q2, until IJ-3). Off local, the door refuses the same request 403 "Sign in first" by its code (checked by calling the door directly); not walked on staging (unreachable from cloud qa).
 * **New QA-1075 (Bug · Major, to be confirmed on staging):** a reload, a typed case address or a new tab sends no staff session on case calls; only in-app clicks do. Off local this would refuse a signed-in person 403.
 
+Lead 98's answers on this PR (10:4x IST), recorded here: QA-622 names IJ-3 as its fix. R1.5 clause 4 counts only when walked on staging, so `qa/clauses.tsv` R1.5 c4 moves to not (R1.5 now 3 of 5). QA-1075 stays Major and the desk walks it on staging today (reproduces: Blocker for GJ5/GJ9/GJ13 staging walks plus a fix row; does not: closed with the screenshots).
+
 Records: report `product/qa/reports/2026-12-11-after-merge-6409-IJ-1.md`; `qa/BUGS.md` QA-622 retest note (still Open, half fixed) and the QA-1075 row; `qa/CAPABILITIES.md` R1.3 note (Works kept for the walls). `qa/clauses.tsv` is unchanged.
 
 Done when: (a)-(d) each have a PASS or FAIL line with evidence in the report, the verdict is in `qa/CAPABILITIES.md`, bugs are in `qa/BUGS.md`, and this PR's checks pass.

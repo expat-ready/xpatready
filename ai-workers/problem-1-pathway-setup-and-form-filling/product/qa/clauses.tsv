@@ -16,7 +16,7 @@ R1.4	4	journey j_4	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	202
 R1.5	1	Sign-in only with the second step	confirmed	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
 R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	confirmed	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
 R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
-R1.5	4	a removed or deactivated member is signed out of every device at the next request	confirmed	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
+R1.5	4	a removed or deactivated member is signed out of every device at the next request	not	qa/reports/2026-12-11-after-merge-6409-IJ-1.md	cdfd65275	2026-12-11
 R1.5	5	walked by screens once a sign-in screen exists	confirmed	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
 R1.6	1	A route with no permission key is refused (403)	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
 R1.6	2	"own" keys return only the person's own records, "all" the firm's	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
