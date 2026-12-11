@@ -20,6 +20,7 @@ import { Button, Field, Input, Notice, Textarea } from "@/components/ui/controls
 import { Loading } from "../sales/loading";
 import { CodeSent, Consented, Declined, door, Hosted, isProblem, LOST, NO_ANSWER, payDoor, PayLink, untilServer, NOT_WORK, REASON_MAX, reasonCount, Session, State, Verified, type Brand, type Offline, type Problem, type Summary, type ToPay, type Waiting } from "./contract";
 import { SignFrame } from "./frame";
+import { NewTabLink } from "@/components/new-tab-link";
 
 type Step = "resume" | "code-ask" | "code-enter" | "consent" | "frame";
 type View =
@@ -277,7 +278,7 @@ function FrameStep({ token, url, expiresAt, firm, setView, onRenew, onEnded }: {
       <StepHeading>Sign</StepHeading>
       <p className="text-sm [overflow-wrap:anywhere]">Read the agreement from <bdi>{firm}</bdi> below and sign it there. This page updates when your signature is recorded.</p>
       <iframe src={url} title="Signing page" referrerPolicy="no-referrer" className="h-[70vh] min-h-96 w-full rounded-lg border border-border bg-white" data-signing-frame />
-      <p className="text-sm"><a href={url} target="_blank" rel="noopener noreferrer" className="text-text-link underline">Open the signing page in a new tab</a> if it does not show above.</p>
+      <p className="text-sm"><NewTabLink href={url} said reason="outside site: the e-signature provider's signing page">Open the signing page in a new tab</NewTabLink> if it does not show above.</p>
     </>
   );
 }

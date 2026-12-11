@@ -147,13 +147,13 @@ function CostCard({ plan, docs, replaying, replay }: { plan: Plan; docs: { docum
 function OpenFile({ document, name }: { document: string; name: string }) {
   const toast = useToast();
   async function open() {
-    const tab = window.open("", "_blank");
+    const tab = window.open("", "_blank"); // new-tab: file beside the app: the stored document is checked against the values beside it
     if (tab) tab.opener = null; // break m8: the new tab keeps no link back to the app
     try {
       const res = await fetch(`/api/runtime/documents/${document}/file`, { headers: caseHeaders() });
       if (!res.ok) throw new Error(res.status === 403 ? "Only the case team opens a stored document." : "The document could not be opened.");
       const url = URL.createObjectURL(await res.blob());
-      if (tab) tab.location.href = url; else window.open(url, "_blank", "noopener");
+      if (tab) tab.location.href = url; else window.open(url, "_blank", "noopener"); // new-tab: the same stored file, when the first tab was blocked
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) { tab?.close(); toast.push({ tone: "danger", text: (e as Error).message }); }
   }

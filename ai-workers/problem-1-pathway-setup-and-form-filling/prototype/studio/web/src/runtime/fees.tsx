@@ -6,6 +6,7 @@
 // name of its own (P-319) and leaves every word of money to the engine (engine/runtime/filings.ts), except writing the
 // server's whole cents as "CAD n" by the engine's own rule. Paying is not built. No model call (US$0).
 import * as React from "react";
+import { NewTabLink } from "@/components/new-tab-link";
 
 type Source = { page: string; url: string; read: string };
 /** A submission's line total, as engine/runtime/filings.ts familyFee gives it. */
@@ -132,7 +133,7 @@ export function FeeBlock({ view, group, first }: { view: FeesView; group: Group;
       {/* Challenge M2: while a fee waits for a fact the total is not final, and says so (the server leaves the line out). */}
       {group.total_cents != null ? <p className="mt-1 text-sm font-semibold" data-fee-total>{waiting ? "Total so far" : "Total for this submission"}: {cadWords(group.total_cents)}{waiting ? <span className="font-normal text-text-muted" data-fee-waiting-count> · {waiting} fee{waiting === 1 ? "" : "s"} not counted yet</span> : null}</p> : null}
       {first ? <NoFee notFiling={view.not_filing ?? []} declared={[]} /> : null}
-      {sources.length ? <p className="mt-2 text-xs text-text-muted [overflow-wrap:anywhere]" data-fee-sources>Sources: {sources.map((s, i) => <React.Fragment key={s.url}>{i ? " · " : ""}<a href={s.url} target="_blank" rel="noreferrer" className="text-text-link underline">{s.page}</a> ({dateOf(s.read)})</React.Fragment>)}</p> : null}
+      {sources.length ? <p className="mt-2 text-xs text-text-muted [overflow-wrap:anywhere]" data-fee-sources>Sources: {sources.map((s, i) => <React.Fragment key={s.url}>{i ? " · " : ""}<NewTabLink href={s.url} reason="outside site: the official page a fee cites">{s.page}</NewTabLink> ({dateOf(s.read)})</React.Fragment>)}</p> : null}
     </div>
   );
 }

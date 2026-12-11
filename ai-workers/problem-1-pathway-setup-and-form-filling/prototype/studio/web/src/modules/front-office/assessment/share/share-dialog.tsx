@@ -19,6 +19,7 @@ import { staffApi, StaffApiError } from "@/modules/platform/session";
 import { useLock } from "../../sales/prospect-actions";
 import { base, day, History, type Run } from "../contract";
 import { fileOf, Shared, type Standing } from "./contract";
+import { NewTabLink } from "@/components/new-tab-link";
 
 /** What the copy rests on: the newest override and review (both lists come newest first). */
 export const basisOf = (r: Run) => `${r.overrides[0]?.id ?? "-"}|${r.reviews[0]?.id ?? "-"}`;
@@ -113,7 +114,7 @@ export function ShareDialog({ personId, name, run, gone, standing, mayReview, wh
               : preview.data.pdf ? <>
                 {/* Breaker m8 (challenge M4): a phone draws no PDF in a frame; below 640 px the link alone is shown. */}
                 <iframe title="Preview of the client copy" src={preview.data.url} data-share-preview className="hidden h-[28rem] w-full rounded-md border border-border bg-white sm:block" />
-                <a href={preview.data.url} target="_blank" rel="noreferrer" className="text-sm text-text-link hover:underline" data-share-preview-open>Open the preview in a new tab</a>
+                <NewTabLink href={preview.data.url} said reason="file beside the app: the client copy's PDF, read beside the open share dialog" className="text-sm no-underline hover:underline" data-share-preview-open>Open the preview in a new tab</NewTabLink>
               </>
                 : <a href={preview.data.url} download="client-copy-preview.docx" className="text-sm text-text-link hover:underline" data-share-preview-word>Download the preview (Word: no PDF converter here)</a>}
         </section>
