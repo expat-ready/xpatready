@@ -51,3 +51,23 @@ Reviewer: Approve 8affee9a656161502581353dd2100bfa3965d026
 * The reviewer ran check_sa4_taxnum 29/29, check_pf11c_purge 73/0, and a two-tab browser walk of the stale-save path 8/8.
 * For the tech lead's read (money: the purge list entry and the save's version check; the migration is unchanged): Lead 2's read OK on 4929941af5 predates these code changes.
 * This commit is records only: this note and the review file.
+
+## Review round 5 (moved here from review-sa4-taxnum.md: the staging commit may touch only the .approve and this file, P-964)
+
+## Round 5 (delta 6fe0d25e81..f9657ae94d), 11 Dec 2026
+0 Important, 0 Nit, 0 Pre-existing.
+
+Diff only (P-277, P-293: round 2 and later read only the diff): `git diff 6fe0d25e81..f9657ae94d` is one added line, the first line of
+`prototype/studio/prisma/schema/platform-firm-tax.prisma`:
+`// platform-firm-tax.prisma — a firm's sales tax numbers (GST/HST, QST), one row per firm. Owner: Lead B (platform).`
+
+- **Model unchanged:** lines 2 onward of the new file are byte-identical to the file at 6fe0d25e81 (`cmp`); no `-` lines in the diff.
+- **First-line rule:** matches the regex in `tests/check_prisma_schema.ts:54` (`^// <file> — .+ Owner: .+\.\n`); the same test over
+  every file in `prisma/schema/` finds none failing. Same form and owner as `platform.prisma:1` ("… Owner: Lead B (platform).").
+- **`npx prisma validate`:** "The schemas at prisma/schema are valid". The full `check_prisma_schema.ts` run needs the local
+  PostgreSQL on :54329, which is not running here, so only its first-line check was run (by hand, above); CI runs the rest.
+- No migration or SQL change; nothing outside the diff raised. Earlier Nits stay as recorded in round 4.
+
+**Verdict: Approve** (0 open Important).
+
+Reviewer: Approve f9657ae94d0c2ad6bda6af5229658eb7519860c2
