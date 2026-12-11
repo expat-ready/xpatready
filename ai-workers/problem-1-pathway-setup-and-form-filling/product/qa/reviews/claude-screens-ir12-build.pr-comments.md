@@ -8,3 +8,21 @@ Question for the tech lead (IR-12 build, 7 Dec): the concept's Definition of rea
 * Stopped here: the wiring, the root-links scan, the browser check and the ~25 test-file updates all touch the baton files above. Restart this lane (or tell it) once IR-3, IR-13 and IR-8 merge and Q1-Q3 are answered; it then merges main and finishes in one PR. No PR body is staged, so the qa PR opener opens nothing yet.
 
 Answer recorded (Lead 52, 7 Dec, current Lead since 16:12 IST): Q1 Content's home only moves to `/content`; Q2 a Local-only `/_throw`; Q3 a fresh browser at `/` sees the landing. IR-1: IR-12 ships without BR-8's demo link; the one constant is added when IR-1 lands (removed from the branch in this commit). The wiring (`App.tsx`, `workspace.tsx`, `frame.tsx`, `where.ts`, `modules.tsx`) stays parked until IR-3 #5593 (or its successor), IR-13 #5628 and IR-8 #5631 merge; the Lead or desk 3 types "continue" in this lane, which then merges main and finishes in one PR with the PR body staged.
+
+## Lane IR-12 finish (screens, 11 Dec, head after this commit; the Lead posts these)
+
+Fresh reviewer: Approve c500d77c (round 5, diff only; `screens/IR-12/review.md`). Later commits are records and card rows only (review round 5, screen01 evidence, `pages/MODULE.rows/IR-12.md`).
+
+Ready request: every check this lane can run is green on the merged head. Please mark https://github.com/expat-ready/xpatready/pull/5855 Ready (a lane may not, P-911) so ci, pr-suites and gates run and the queue merges it.
+* Merged origin/main (1212 commits): `App.tsx`, `frame.tsx`, `workspace.tsx` conflicted; each keeps main's newer behaviour (IR-1's demoChrome pill and recording labels, PF-4bs3b's hash strip) plus IR-12's `/content` and front-door filter.
+* Found by round 4: main's `check_ir1_recording_browser.ts` opened `/` for Content: now `/content`, 24/24.
+* Fast checks: web tsc 0; ir12 claims 9/9; ir12 root links 27/27; bk3 frame 156/156; pf1 module routes 28/28.
+* Browser suites, by usage lines on isolated copies: `run-suites.sh --retry --only` with the 17 touched suites, all PASS, 0 retries. Among them: ir12 front door 55/55 (1440/1024/400), bk3 frame browser 431/431, bk4a 48/48, screen01 116/116, fo6cs 86/86, ir2a 39/39. Plus ir1 recording 24/24.
+* Not run here: `check_catalogue_scale.cjs` (run by hand, not a regression suite). Its fixture `tests/fixtures/scale_100.ts` stops on Linux with E2BIG: one ~220 KB psql argument is over the kernel's limit for one argument. It runs on the Mac, and the fixture is not this PR's file. IR-12's only change to the check is `/` → `/content`.
+* `module-cards.py pr`: only the pre-existing `api/src/MODULE.cases.md` 41 lines (on main, not touched). Review Nit 2 (round 3: the pages card listed `/` as Programs) is fixed through `pages/MODULE.rows/IR-12.md` (P-712).
+
+Question for the tech lead (BR-8, IR-1 now on main): BR-8 adds the landing's demo link where IR-1's switch shows the demo chrome. But that switch (`useDemoChrome` → `useDemoOn`) asks `/api/demo/status`, and BR-3 says the landing makes no `/api/` call (the browser check asserts it). Options:
+(a) ship #5855 as it is and do BR-8 in a follow-up row that decides between BR-3 and BR-8 (recommended: #5855 gates ADOPT-03..05 and PL-10/22, and BR-8 is a demo-only link);
+(b) let the landing make one `/api/demo/status` call, relaxing BR-3 for it alone and changing the check;
+(c) show the link only from the recording switch (localStorage, no call), so it would also show on a production copy.
+`/_throw` keeps its own `/api/demo/status` test: IR-1's `useDemoChrome` also hides while recording, which `/_throw` should not, so Nit 1 stays as it is.
