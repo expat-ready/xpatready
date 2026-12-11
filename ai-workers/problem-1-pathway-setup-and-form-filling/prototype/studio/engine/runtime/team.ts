@@ -175,11 +175,12 @@ export function licensingBodyKey(body: string): string | null {
 
 /** IJ-2 (review I1): the library's option key for a representative type, as the licence record keeps it: the Sample
  *  seed's key (`rcic`) or the Licences screen's label (samples/representative-bodies-ca.json, "College member (CICC)").
- *  Only the key the library is known to use is given; any other type gives none, so the question stays asked (as
- *  licensingBodyKey for the body), never a label written into an option key. */
+ *  Only the key the library is known to use is given, on an exact match of the seed's key or the screen's label (breaker
+ *  r2 m1, Copilot: never a pattern, so "Paralegal (CICC)" is not a College member); any other type gives none, so the
+ *  question stays asked (as licensingBodyKey for the body), never a label written into an option key. */
 export function representativeCategoryKey(type: string): string | null {
   const t = type.trim().toLowerCase();
-  return /^rcic$|^college member\b|\(cicc\)$/.test(t) ? "rcic" : null;
+  return t === "rcic" || t === "college member (cicc)" ? "rcic" : null;
 }
 
 /** C6.11 (VV-R10, QA-152): IMM 5476's licence part and firm name from the representative of record, keyed by the

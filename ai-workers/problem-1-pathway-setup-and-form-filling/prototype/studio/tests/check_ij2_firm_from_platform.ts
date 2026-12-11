@@ -62,8 +62,8 @@ ok("IJ-2 pass (ids): an invited person's case-side id is their staff id in lower
 // Review I1: IMM 5476's category is the library's option key, whether the record holds the seed's key or the screen's label.
 ok("IJ-2 pass (I1): the Licences screen's \"College member (CICC)\" and the seed's \"rcic\" both give the library's key rcic",
   representativeCategoryKey("College member (CICC)") === "rcic" && representativeCategoryKey("rcic") === "rcic" && representativeCategoryKey(" RCIC ") === "rcic");
-ok("IJ-2 fail (I1): a type the library's key is not known for (a lawyer, a paralegal, a notary, free text) gives none, so the form asks",
-  ["Lawyer (law society)", "Paralegal (law society)", "Notary (Chambre des notaires du Québec)", "Sample type", ""].every((t) => representativeCategoryKey(t) === null));
+ok("IJ-2 fail (I1, breaker r2 m1): a type the library's key is not known for (a lawyer, a paralegal, a notary, free text near the College label) gives none, so the form asks",
+  ["Lawyer (law society)", "Paralegal (law society)", "Notary (Chambre des notaires du Québec)", "Sample type", "", "Paralegal (CICC)", "Not a College member (CICC)", "college member, struck off", "College member"].every((t) => representativeCategoryKey(t) === null));
 // Breaker M1: left out, the case officers are one (the first who is not a representative, as the dialog shows), never all.
 const people = (n: number): Firm => ({ key: "k", name: "F", solo: false, users: [{ id: "user-R", name: "R", duties: ["case", "represent", "firm_admin"], licence: { body: "CICC", category: "rcic", number: "R1" } },
   ...Array.from({ length: n }, (_, i) => ({ id: `user-O${i}`, name: `O${i}`, duties: ["case" as const], licence: null }))] });
