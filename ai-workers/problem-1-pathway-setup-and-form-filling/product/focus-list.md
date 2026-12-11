@@ -177,5 +177,6 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | R1.63 | AG9-REJECT, AG9-REQUEST, AG9-REUSE | Lead 98 | GJ5 and GJ12 (document rejected and asked again); AG9-REJECT first, same files |
 | R1.85 | HUMAN-REVIEW-1 | Lead 98 | Should, optional, never a blocker (founder 11 Dec); after the Must rows |
 | R1.3 | IJ-1, IJ-2, IJ-3, AG11-DEACT, AG1-LEAVER | Lead 98 | x-actor trust first (IJ-1 → IJ-2 → IJ-3; the top runtime lane, 11 Dec audit); gates GJ9 and GJ13 and the SEC-1 walls proof |
-| R1.60 | CP1-UPLOAD-STATE, CP1-STILLNEEDED, CP1-PORTAL-TODO, CP1-PASSWORD, RQ-03, RQ-07, SA1B-KEYDATES, AG9-REQUEST, AG11-DOCCHASE | Lead 98 | GJ10–15 in scope 1 (founder 11 Dec); portal easy and important first: CP1-UPLOAD-STATE → CP1-STILLNEEDED → CP1-PORTAL-TODO → CP1-PASSWORD; one migration in flight from cutting it to merge |
+| GJ10-15 | CP1-UPLOAD-STATE, CP1-STILLNEEDED, CP1-PORTAL-TODO, CP1-PASSWORD, RQ-03, RQ-07, SA1B-KEYDATES, AG9-REQUEST, AG11-DOCCHASE | Lead 98 | GJ10–15 in scope 1 (founder 11 Dec); portal easy and important first: CP1-UPLOAD-STATE → CP1-STILLNEEDED → CP1-PORTAL-TODO → CP1-PASSWORD; one migration in flight from cutting it to merge |
 | records | GJW-1, GJW-2 | Lead 98 | golden-journey walk kit and packs; GJ4 and GJ6 first, then GJ15 and GJ11 |
+| GJ10-15 | AG7-IMPORTCASE, AG18-CASE, AG11-DOCCHASE | Lead 98 | GJ3 and GJ13 chain rows, after IJ-3 (runtime.ts) |
