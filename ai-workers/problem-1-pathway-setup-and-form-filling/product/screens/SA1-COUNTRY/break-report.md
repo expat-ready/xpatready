@@ -31,3 +31,37 @@ addendum under `screens/SA1-COUNTRY/` (the row says "new screen part: yes (conce
 
 ## Verdict
 Breaker: Changes 660c2a1969304afc587a6d08e67941d2ad7e30c6. One Major (F1: the country table has no firm wall, unlike every other `plat_system_*` table), seven Minor. No Blocker.
+
+## Round 2 — head 8c7db36f (fixes 24e716bc, 38066928)
+
+Fresh isolated copy `sa1y` on :4433 (`xr_studio_sa1y`; the app connects as `xr_app`), AI_LIVE=off, US$0, stopped afterwards.
+Plus `tools/rds-shape-check.sh` (a throwaway PostgreSQL 18 cluster shaped like RDS, where the migrating user is not a superuser).
+
+| Was | Re-try | Result |
+|---|---|---|
+| F1 Major | As `xr_app` with `app.firm_id` = sample-firm: SELECT, then UPDATE CA to Draft, INSERT an Active `XX`, `INSERT … ON CONFLICT (code) DO UPDATE` on CA, `ALTER TABLE … NO FORCE ROW LEVEL SECURITY` | **Fixed.** The read returns 1 row. The UPDATE changes 0 rows. The INSERT and the upsert get "new row violates row-level security policy". The ALTER gets "must be owner". `relrowsecurity` and `relforcerowsecurity` are both on. |
+| F2 Minor | Owner activating `CA%00`, `%00%00`, a 3,000-character code, `ÇA` | **Fixed.** Each gives 404 COUNTRY_NOT_FOUND with one REFUSED line, `country: "(not a country code)"`. |
+| F3 Minor | Insert with `languages = {{en,fr},{de,es}}` | **Fixed.** Refused by `plat_country_facts_set` (`array_ndims = 1`). |
+| F4 Minor (part) | Name with `\n`, U+202E, U+2066, U+0085; languages `{en,en}` and `{fr,en,FR}`; `activated_at` in 2999 | **Fixed.** All refused. A Unicode name (`Côte d'Ivoire 日本`) is still accepted, as it should be. |
+| F6 Minor | Keyboard only at 1024 px: Tab to Activate, Enter, Tab to confirm, Enter | **Fixed.** Focus lands on `#countries-title`, the status line says "Canada is active…", and the row is ACTIVE. |
+
+**Could the fix break something? (all held)**
+- Our console activates through the wall: as `xr_app`, 12 parallel activations gave one 200 and eleven 409 ALREADY_ACTIVE. That is one ALLOWED line (DRAFT to ACTIVE, `staff:<id>`) and eleven REFUSED lines.
+- With no release, all 12 gave 409 NO_PUBLISHED_RELEASE with 12 REFUSED lines. Support still gets 403 on activate and 200 on the list.
+- Every migration applies from empty with a non-superuser migrating user: `rds-shape-check.sh` passed all 21 lines, including "xr_app cannot turn row security off" and the PF-12 stop paths.
+- Sign-up doors after the change:
+  - A link made while Active, used while Draft: 409 COUNTRY_NOT_OPEN "Sign-up in this country is not open at the moment. Ask us when it opens again." The invited page shows these words.
+  - Confirming a pending sign-up while Draft: 409 COUNTRY_NOT_OPEN, no firm made, the pending row left unused. Once Active again, the same confirmation gives 200.
+- Nothing still calls the removed `seedCountry` or `activeCountries` (grep). Neither 1024 px nor 200 % (512 CSS px) has a horizontal scroll.
+
+**Still open, as the PR lists (not new findings)**
+- F5 (any release opens every country) is the PR's Question 2.
+- These are listed as follow-ups (Question 4):
+  - F7 (wording);
+  - F8 (the preview of a link for a Draft country still answers 200: re-checked);
+  - the rest of F4: currency `ZZZ`, language `xx` and zone `US/Eastern` are still accepted. A name with invisible characters U+200B, U+061C or U+FEFF is also accepted (U+FEFF is the byte-order mark). These pass the new bidi and control check and belong with that follow-up.
+- A non-security note: `activated_at` up to 1 minute ahead (+50 s) and in 1900 are both accepted.
+
+**Not run:** the verify page in a browser while Draft. I read its `COUNTRY_NOT_OPEN` branch in verify-page.tsx:53 and ran the API answer.
+
+Breaker: Approve 8c7db36fa981e07973253d2b3fad516d0a4ce292. F1 (Major) is fixed and F2, F3, the targeted part of F4, and F6 are fixed. No new Blocker or Major. The Minors still open are F5, F7, F8 and the rest of F4, all named in the PR as Questions 2 and 4.

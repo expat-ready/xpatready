@@ -51,3 +51,47 @@ A real screen reader. An intended user's unaided walk (D17 and D20 stay with the
 Journey score (reviewer, the one score for this check): **8/10**. See `journey-test-reviewer-2026-12-11.md`.
 
 Reviewer: Changes 660c2a1969304afc587a6d08e67941d2ad7e30c6
+
+# Round 2 (diff only, `git diff 660c2a19..8c7db36f`, P-277)
+
+Head reviewed: `8c7db36fa981e07973253d2b3fad516d0a4ce292`. I read only the four commits since round 1: 5434159b, 24e716bc, 38066928 and 8c7db36f. I reran `check_sa1_country.ts` at the head on an isolated copy (`sa1r`, :4439; stopped afterwards): **26/26**. That includes C7, C8 and the break lines F2, F3 and F4.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff)
+
+* **I1: fixed.** `migration.sql` now forces row-level security on `plat_country`. Every session can read it (`USING (true)`). Insert and update are allowed only when `platform_session_firm() IS NULL`. This is the same shape as `plat_banner`. The Canada row is inserted before the wall goes up. C8 proves it: a firm session reads 1 row, its update changes 0 rows, its insert is refused by row-level security, and Canada is unchanged. Without the policies, the C8 fail line could not pass. Root cause fixed.
+* **I2: resolved with a one-line reason, which I accept.** The PR body's "Review rounds" records it as the tech lead's Question 1, raised before the label. It states that QA-1067 stays partly open until the Lead answers, because a copy with no release still has Canada Active.
+  * The stopgap keeps today's sign-up behaviour, so nothing regresses.
+  * The deviation is written down in the PR, the migration and the test names.
+  * Flipping to Draft later is a one-line migration plus one step in each suite.
+  * The Lead's answer is still owed; it is a decision, not a code fault.
+* **I3: fixed.** `signup.ts` now refuses the invited door and the verify door with 409 `COUNTRY_NOT_OPEN` and the words "Sign-up in this country is not open at the moment. Ask us when it opens again." On the web side:
+  * `verify-page.tsx` shows the server's words, not "expired".
+  * `invited-page.tsx` `goneOf` handles the code on submit (line 132).
+
+  C7 has a pass and a fail for both doors: a link used after Draft gives 409 and the link stays unused; a verify while Draft gives 409 with no firm made; once Active again, the same confirmation makes the firm. Root cause fixed.
+* **N1: fixed.** The unused helpers are gone, and the sign-up page's "CA" literal is named as a follow-up (Question 4).
+* **N2: fixed.** The menu now says "Country settings". `check_console_routes_browser.ts` was updated to match.
+* **The rest of the diff, checked:**
+  * Sign-up and the private link now read the country after the field and email checks. The pf5v DW2 line was updated: a malformed code still gets its field error, and US is covered by C5.
+  * The pf4s Appendix A copy lists the two Sample keys.
+  * F2: a bad code gets 404 with a fixed audit target, never the raw text.
+  * F3 and F4: the database checks are proved by the C1 fail line.
+  * F6: focus moves to the heading after activating (browser B3).
+  * Nothing new to raise.
+
+Verdict: **Ship** (Approve). No Important is open. I2 is resolved with its reason and stays with the tech lead as Question 1.
+
+Reviewer: Approve 8c7db36fa981e07973253d2b3fad516d0a4ce292
+
+## Push after Approve: `git diff 8c7db36f..6307a841` (diff only)
+
+**What the push is:** one commit, a rename only. The migration folder becomes `20261211053000_shared__sa1_country`, because it also writes `plat_system_role_permission`, and pr-rules' migration-slots step requires `shared__` for that.
+* `migration.sql` is unchanged (100 % similarity).
+* `rollback.sql` changes its path comment and its `_prisma_migrations` name to match.
+* The comments in the schema, the service and pf4s, plus the PR body and this file's I1 path, now carry the new name.
+* `git grep platform-country__sa1_country 6307a841` finds nothing left.
+* The migration has never reached main or the demo, so renaming it loses no data.
+
+**0 Important, 0 Nit, 0 Pre-existing.** Nothing to raise.
+
+**Round count:** REVIEW.md §6 and P-293 count a push after Approve as a round. Rounds 1 and 2 are used, so this is round 3. Round 3 needs the tech lead's `Lead allows round 3:` line on the PR, or a fresh reviewer's `Fresh reviewer:` line. The pure-merge exception does not apply, because the push touches the PR's files. My verdict on this diff is **Approve, with no finding**. The `Reviewer:` line for 6307a841 is held back until the Lead's line is posted.
