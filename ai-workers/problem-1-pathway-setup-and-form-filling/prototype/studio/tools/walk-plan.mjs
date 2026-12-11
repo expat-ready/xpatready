@@ -453,7 +453,9 @@ export function selftest() {
     t("T27 proven elsewhere: R1.5 (journey on disk) and R1.49 (none) are not walked, named in the reason with their workflow, not a FAIL entry; j_38 still walks (R1.38 is not listed); the report says \"proven in <where>\", red nights 0, listed in proven_elsewhere; the real list names R1.1, R1.57, R1.91 only",
       !flat3.includes("j_5") && !flat3.includes("j_49") && flat3.includes("j_38") && /proven elsewhere: R1\.5 in walks-stripe\.yml \(keyed\), R1\.49 in deploy\.yml/.test(ny3.reason) && !/R1\.49 \(j_49\)/.test(ny3.reason)
       && v3["R1.5"] === "proven in walks-stripe.yml (keyed)|0" && v3["R1.49"] === "proven in deploy.yml|0" && !rep3.red_twice.includes("R1.5") && rep3.proven_elsewhere.join() === "R1.5,R1.49"
-      && Object.keys(PROVEN_ELSEWHERE).join() === "R1.1,R1.57,R1.91" && Object.isFrozen(PROVEN_ELSEWHERE), { reason: ny3.reason, v3 });
+      && /proven elsewhere: R1\.5 in walks-stripe\.yml \(keyed\), R1\.49 in deploy\.yml/.test(ny3.warn)
+      && JSON.stringify(PROVEN_ELSEWHERE) === JSON.stringify({ "R1.1": "deploy.yml (staging smoke, P-988)", "R1.57": "walks-stripe.yml (j_57 keyed, test mode)", "R1.91": "walks-stripe.yml (j_91 keyed, test mode)" })
+      && Object.isFrozen(PROVEN_ELSEWHERE), { reason: ny3.reason, warn: ny3.warn, v3 });
   } finally { rmSync(root, { recursive: true, force: true }); }
   return out;
 }
