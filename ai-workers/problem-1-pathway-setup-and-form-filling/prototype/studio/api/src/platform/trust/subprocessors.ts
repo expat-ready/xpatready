@@ -38,22 +38,22 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     when: "Off today: live AI is off on every copy", keys: ["STUDIO_AI_LIVE", "STUDIO_PEOPLE_AI_LIVE"] },
 ];
 
-/** Settings and keys that name no outside company, each with the reason (ours, or a service we run ourselves). */
+/** Settings and keys that name no outside company, each with the reason. The document converter we run ourselves (a
+ *  private network, no outbound access) is no subprocessor and its keys carry no vendor word, so it is not listed here:
+ *  check_pffp_pdf.ts allows its key names in no app file but its own. */
 export const OWN_KEYS: Readonly<Record<string, string>> = {
   PLATFORM_SECRET_BOX_KEYS: "our own encryption keys", PLATFORM_SECRET_BOX_KEY_VERSION: "our own encryption keys",
   PLATFORM_LOCAL_SECRET: "the local sign-in stand-in (local copies only)", PLATFORM_SYSTEM_LOCAL_SECRET: "the local sign-in stand-in (local copies only)",
   PLATFORM_SAMPLE_SEED: "Sample data switch", PLATFORM_FILES_LINK_KEY: "our own signing key for download links",
   PLATFORM_ADDRESS_SUFFIX: "our own web address", PLATFORM_GST_HST_NUMBER: "our own tax registration number",
-  GOTENBERG_URL: "a document converter we run ourselves, on a private network with no outbound access",
-  DOCUMENT_PDF: "chooses our own document converter",
 };
 
 /** The words in a key that point to an outside company. The check reads every key the API reads from the environment
  *  (process.env.X, env.X, env["X"]), every quoted PLATFORM_*, STUDIO_* or APP_* name in api/src (the named setting lists read
- *  with env[n]) and every such name the deploy sets (deploy/cdk/lib), and asks that one carrying any of these words is in
+ *  with env[n]) and every PLATFORM_* or STUDIO_* name the deploy sets (deploy/cdk/lib), and asks that one carrying any of these words is in
  *  SUBPROCESSORS or OWN_KEYS. */
 export const VENDOR_WORDS = ["AWS", "S3", "SES", "COGNITO", "STRIPE", "BOLDSIGN", "ZOOM", "GOOGLE", "GMAIL", "META", "WHATSAPP", "MICROSOFT", "GRAPH", "OUTLOOK",
-  "ANTHROPIC", "OPENAI", "AI_LIVE", "TWILIO", "SENDGRID", "MAILGUN", "POSTMARK", "DOCUSIGN", "SENTRY", "DATADOG", "SLACK", "GOTENBERG", "PDF",
+  "ANTHROPIC", "OPENAI", "AI_LIVE", "TWILIO", "SENDGRID", "MAILGUN", "POSTMARK", "DOCUSIGN", "SENTRY", "DATADOG", "SLACK",
   "FILES_REGION", "FILES_BUCKET", "DATABASE_URL", "EDGE", "BUCKET", "KMS", "REGION", "ARCHIVE"] as const;
 
 /** The security contact and the SOC 2 line, shown on the Trust page and in /.well-known/security.txt. */
@@ -70,7 +70,14 @@ export const SECURITY = {
 const DAY_MS = 86_400_000;
 
 /** The file's text for a given moment (pure, so the check reads it without a server too). */
-/** `sample`: the contact is the Sample support address (SUPPORT_INBOX unset), and the file says so. */
+/** The contact for security.txt from the configured inbox: trimmed; unset or blank gives the Sample support address, marked
+ *  as a Sample (review N3, Copilot on #6404). */
+export const securityContact = (configured: string | undefined, sampleAddress: string): { contact: string; sample: boolean } => {
+  const v = configured?.trim();
+  return v ? { contact: v, sample: false } : { contact: sampleAddress, sample: true };
+};
+
+/** `sample`: the contact is the Sample support address (SUPPORT_INBOX unset or blank), and the file says so. */
 export function securityTxt(now: Date, contact: string, origin: string | null, sample = false): string {
   const expires = new Date(now.getTime() + SECURITY.expiresDays * DAY_MS);
   expires.setUTCMilliseconds(0);

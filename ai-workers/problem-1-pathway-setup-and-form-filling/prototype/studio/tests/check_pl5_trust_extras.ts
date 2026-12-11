@@ -14,7 +14,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { SETTINGS } from "../api/src/platform/config/settings.ts";
-import { NOT_CONFIRMED, OWN_KEYS, SECURITY, SUBPROCESSORS, VENDOR_WORDS, securityTxt, type Subprocessor } from "../api/src/platform/trust/subprocessors.ts";
+import { NOT_CONFIRMED, OWN_KEYS, SECURITY, SUBPROCESSORS, VENDOR_WORDS, securityContact, securityTxt, type Subprocessor } from "../api/src/platform/trust/subprocessors.ts";
 
 const PORT = process.argv[2] ? Number(process.argv[2]) : null;
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -101,6 +101,10 @@ ok("security.txt fail: an Expires in the past is reported", txtProblems(txt, new
 const sampled = securityTxt(now, "support@expatready.example.com", "https://app.example.com", true);
 ok("security.txt with SUPPORT_INBOX unset says its contact is a Sample, not monitored (breaker M2); a set inbox says nothing of the kind",
   sampled.includes("# Sample contact") && sampled.indexOf("# Sample contact") < sampled.indexOf("Contact:") && txtProblems(sampled, now).length === 0 && !txt.includes("Sample contact"));
+const S = "support@expatready.example.com";
+ok("contact (review N3, Copilot on #6404) pass: a set inbox is used trimmed, not marked Sample", JSON.stringify(securityContact("  security@firm.example  ", S)) === JSON.stringify({ contact: "security@firm.example", sample: false }));
+ok("contact fail: a blank or spaces-only inbox gives the Sample address, marked (never \"Contact: mailto:\" with no address)",
+  ["", "   ", undefined].every((v) => { const c = securityContact(v, S); return c.contact === S && c.sample && /^Contact: mailto:\S+@/m.test(securityTxt(now, c.contact, null, c.sample)); }));
 ok("security.txt with no public address leaves Policy out and keeps Contact and Expires", txtProblems(securityTxt(now, "a@b.example", null), now).length === 0 && !securityTxt(now, "a@b.example", null).includes("Policy:"));
 
 // ------------------------------------------------------------------------------------------- 3. legal lines
