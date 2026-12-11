@@ -49,7 +49,7 @@ Cost: US$0 (live AI off, no model call). Context share: about 55%.
 * Nit n2 = break F4 ("passport?."): fixed; a reason ending in `.`, `?` or `!` keeps its own mark. Test RJW (unit).
 * Nit n3 = break F2 ("Uploaded ✓" under the rejection): fixed; the rejected file reads "Not accepted" on the link page (a removed file keeps its own words). RJ4 pass checks it. This answers Question 3 below.
 * Break F3 (Minor; reasons only of blank-looking characters such as U+3164, U+2800, U+00AD): fixed; the reason needs a letter or a digit, with the Hangul fillers (which Unicode counts as letters) not counted. RJ1 fail checks it.
-* Break F5 (Minor, with R2-3 below; the dialog's `maxLength` counts UTF-16 units, the server's 500 counts characters, so the dialog stops at 250 emoji): not fixed here; the Not applicable and Waive dialogs share the same field (pre-existing). Recommended: one small row for the three reason fields.
+* Break F5 (Minor; the dialog's `maxLength` counts UTF-16 units, the server's 500 counts characters, so the dialog stops at 250 emoji): not fixed here; the Not applicable and Waive dialogs share the same field (pre-existing). Recommended: one small row for the three reason fields.
 * Pre-existing p4 (the case page's `GET /api/demo/status` 403 logs a console error, `web/src/App.tsx:312`): not this diff; a row for the Lead.
 * Reviewer's questions: (a) the team's AG-9-10 also asks the client again automatically by message and in their language: this PR only shows the reason on the link page, in English. Recommended: AG9-REQUEST (its email) or AG11-DOCCHASE carries the message; the Lead confirms which. (b) A rejected file stays current on its line, so another line whose set takes the same type still counts it as received (C6.15 recount). Recommended: leave it until a set line in a real release meets it; a row if qa finds one.
 * After the fixes, at the new head's code: `check_ag9_reject.ts` exit 0, 14/14 (isolated copy 4434); `journeys/j_67.ts` exit 0, 22/22 (4433); `tsc -p web` exit 0.
@@ -64,6 +64,13 @@ Cost: US$0 (live AI off, no model call). Context share: about 55%.
 * R2-2: after the virus check passes, the staff line keeps "Checking for viruses…" and hides Accept until the page is reloaded (`checklist.tsx:247`); recommended a short refetch while a current file is scanning.
 * R2-3: one letter followed by hundreds of combining marks passes the reason rule and draws over the label at 375 px (`contracts/documents.ts:48`); recommended a cap on marks per letter for all three reason fields (with F5).
 * R2-4 (read in the code, not reproduced in 12 tries; the screen always sends the version): an accept sent through the API without a version checks the scan on its first read and not again in `setState`; recommended passing the version it read (`b.version ?? row.version`).
+
+## Copilot's review on 03fdcd454e (the breaker's round 2 Minors again; one rated High): all four fixed
+* High, accept race (breaker R2-4): an accept sent without a version is now bound to the version its files were checked on (`b.version ?? row.version`), so an upload landing in between is a 409, never an approval. Test RJR (unit, pass and fail).
+* Stacked accent marks (R2-3): a reason with 5 or more marks in a row is refused in words. RJ1 fail sends a letter under 40 marks.
+* Accept back without a reload (R2-2, review n5): the Documents panel reads again every 5 s while a current file is still being checked, then stops.
+* End marks (R2-1): "…", "。", "？", "！", "؟", and a closing bracket or quote after one, get no second full stop. RJW pass.
+* After the fixes: `check_ag9_reject.ts` exit 0, 17/17; `journeys/j_67.ts` exit 0, 22/22; `tsc -p web` exit 0. The staged `.approve` (naming c52da08c9e) is removed; a third review round is owed (Lead's line asked for).
 
 ## Questions for the tech lead
 1. **Wording (Sample):** the client's words "The file you sent could not be accepted. Reason: … Please upload it again." and the pill "Still needed" are ours, not from the team's documents. Recommended: keep until the team's copy for AG-9-10 is read.

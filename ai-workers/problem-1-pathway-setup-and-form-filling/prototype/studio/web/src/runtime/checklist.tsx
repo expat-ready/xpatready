@@ -67,7 +67,10 @@ export const received = (lines: ChecklistLine[]) => { const need = lines.filter(
 /** The documents of one case, under the case view's query key so any answer change refreshes it (a line appears or goes). */
 export function DocumentsPanel({ caseId, caseSubject, nameOf }: { caseId: string; caseSubject: string; nameOf: (actorId: string) => string }) {
   const actor = useActorId();
-  const q = useApi<ChecklistView>(["runtime", "view", caseId, "checklist", actor], `/runtime/cases/${caseId}/checklist`, { retry: noRetryOnRefusal });
+  // Copilot on #6420 (review n5, breaker R2-2): while a current file is still being checked for viruses, read again every
+  // 5 s, so its line's words and its Accept come back when the check ends, without a reload.
+  const q = useApi<ChecklistView>(["runtime", "view", caseId, "checklist", actor], `/runtime/cases/${caseId}/checklist`, { retry: noRetryOnRefusal,
+    refetchInterval: (x) => { const v = x.state.data; return v && "people" in v && v.people.some((p) => p.lines.some((l) => l.documents.some((d) => d.current && (d.scan === "SCANNING" || d.scan === "SCAN_PENDING")))) ? 5000 : false; } });
   return (
     <section aria-labelledby="documents-h" className="rounded-xl border border-border bg-surface-raised" data-documents-panel>
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-3">

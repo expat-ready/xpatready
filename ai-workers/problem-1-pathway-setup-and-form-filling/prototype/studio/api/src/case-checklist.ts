@@ -144,7 +144,10 @@ export function memberOf(line: Parameters<typeof pickMember>[0], raw: unknown): 
 /** The working files' folder for documents (the person's own, by the row id). */
 
 /** AG9-REJECT: a rejected line as the client reads it on their own link (forLink): still needed, with the reason. */
-export const clientRejectWords = (reason: string | null) => `The file you sent could not be accepted${reason ? `. Reason: ${/[.?!]$/.test(reason) ? reason : `${reason}.`}` : "."} Please upload it again.`;
+// Copilot on #6420 (breaker R2-1): a reason that already ends a sentence (".", "?", "!", "…", "。", "？", "！", "؟", maybe
+// followed by a closing bracket or quote) gets no second mark.
+const ENDS_SENTENCE = /[.?!…。？！؟][\p{Pe}\p{Pf}"']*$/u;
+export const clientRejectWords = (reason: string | null) => `The file you sent could not be accepted${reason ? `. Reason: ${ENDS_SENTENCE.test(reason) ? reason : `${reason}.`}` : "."} Please upload it again.`;
 
 /** M3-S4 (P-172): why a never waivable line is refused a waiver or Not applicable, in words. */
 const neverWords = (doc: string, who: string, act: string) => `${doc} for ${who} cannot be ${act}: its line in the release is never waivable, so Ready to file waits until it is received. Nothing was changed.`;
@@ -364,14 +367,16 @@ export class CaseChecklists {
    *  Who may act is checked before the body (another firm's line is 404, a client is refused). A file still being checked
    *  for viruses is not accepted yet (409), and one the check removed never is (422). */
   async accept(actor: Actor, id: string, body: unknown) {
-    const { shown, person } = await this.line(actor, id, "officer");
+    const { shown, person, row } = await this.line(actor, id, "officer");
     const b = parse(SeenVersion, body);
     const current = shown.documents.filter((x) => x.current);
     // Review I-1: a file still being checked for viruses cannot be read by anyone (the scan gate), so it is not accepted yet.
     if (current.some((x) => x.scan === "SCANNING" || x.scan === "SCAN_PENDING")) fail(`${shown.label} for ${person.label} cannot be accepted yet: its file is still being checked for viruses. Try again in a moment. Nothing was changed.`, HttpStatus.CONFLICT);
     if (current.some((x) => x.scan === "QUARANTINED")) fail(`${shown.label} for ${person.label} cannot be accepted: the virus check removed its file. Ask for it again. Nothing was changed.`, HttpStatus.UNPROCESSABLE_ENTITY);
     if (!current.length && ACCEPT_FROM.includes(shown.state)) fail(`${shown.label} for ${person.label} has no file to accept. Nothing was changed.`, HttpStatus.UNPROCESSABLE_ENTITY);
-    return this.setState(actor, id, ACCEPT_FROM, "approved", null, "accepted", b.version);
+    // Copilot on #6420 (breaker R2-4): the change is bound to the version these files were checked on, so an upload landing
+    // between this read and the write (a new file still being scanned) makes it a 409, never an approval.
+    return this.setState(actor, id, ACCEPT_FROM, "approved", null, "accepted", b.version ?? row.version);
   }
 
   /** AG9-REJECT (AG-9-7, AG-9-10): staff reject the line's file with a reason in words (required). The line goes back to

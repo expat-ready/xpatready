@@ -2,7 +2,8 @@
 // reason in words; the line goes back to the client as still needed with that reason (their own link page); a new upload
 // brings it back to Received (review); each change is one audit line. A pass and a fail each, on an isolated copy of the
 // app (its own database and port, never :4400) with the local staff sign-in:
-//   RJ1 fail: a reject with no reason, only spaces, or only blank-looking characters (break F3) is refused (400) in words; nothing changes, no audit line.
+//   RJ1 fail: a reject with no reason, only spaces, only blank-looking characters (break F3), or a letter under a stack of
+//       accent marks (Copilot on #6420) is refused (400) in words; nothing changes, no audit line.
 //   RJ2 fail: another firm's staff member cannot reject or accept the line (404, as any other firm's line); a client cannot (403).
 //   RJ3 pass: the case officer rejects with a reason: Rejected, the reason kept on the line, exactly one audit line naming it.
 //   RJ3 fail: a stale view (the version before the reject) cannot reject or accept again (409); a rejected line cannot be accepted.
@@ -12,7 +13,10 @@
 //       reason gone from their link page, one "uploaded" audit line.
 //   RJ6 pass: once its virus check passed, the officer accepts it: Approved, one "accepted" audit line. RJ6 fail: a file
 //       still being checked for viruses is not accepted yet (409, review I-1); a line with no file has nothing to accept (409).
-//   RJW (unit): the client's words end a reason with one mark ("?" stays "?", review n2).
+//   RJW (unit): the client's words end a reason with one mark ("?", "…", "。", "؟", a closing quote or bracket after a
+//       full stop: no second one; review n2, Copilot on #6420).
+//   RJR (unit, Copilot on #6420): an accept sent without a version is bound to the version its files were checked on
+//       (a new upload in between is then a 409, never an approval); the fail: a sent version is kept as sent.
 // Sample people and synthetic files only; US$0, no model call. Run from prototype/:
 //   zsh studio/tools/isolated.sh rt_ag9 4434 start PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_ag9_reject.ts 4434 xr_studio_rt_ag9
 import "reflect-metadata";
@@ -20,7 +24,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { textPdf } from "../acceptance/lib/fixtures.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
-import { clientRejectWords } from "../api/src/case-checklist.ts";
+import { CaseChecklists, clientRejectWords } from "../api/src/case-checklist.ts";
 import { client, recorder } from "./runtime/api.ts";
 
 const PORT = Number(process.argv[2] ?? 4434), DBNAME = process.argv[3] ?? "xr_studio_rt_ag9";
@@ -40,6 +44,19 @@ const REASON = "Sample: the photo page is cut off at the bottom; send a full sca
 {
   const q = clientRejectWords("Is this the right passport?"), plain = clientRejectWords("The page is cut off");
   ok("AG9-REJECT RJW pass: a reason is ended with one full stop, and one ending in \"?\" keeps its own mark", plain.includes("Reason: The page is cut off. Please upload it again.") && q.includes("passport? Please") && !q.includes("?."), { q, plain });
+  const ends = ["cut off…", "被裁剪。", "هل هذا صحيح؟", "(see page 2.)", "\"expired.\""].map((x) => clientRejectWords(x));
+  ok("AG9-REJECT RJW pass (Copilot on #6420): \"…\", \"。\", \"؟\" and a closing bracket or quote after a full stop get no second mark", ends.every((w, i) => w.includes(`${["cut off…", "被裁剪。", "هل هذا صحيح؟", "(see page 2.)", "\"expired.\""][i]} Please`)), ends);
+}
+// ---------------------------------------------------------------------------------------------- RJR (unit)
+{
+  const seenBy: (number | undefined)[] = [];
+  const svc = Object.create(CaseChecklists.prototype) as CaseChecklists & Record<string, unknown>;
+  svc.line = async () => ({ row: { version: 7 }, shown: { label: "Sample line", state: "received", documents: [{ current: true, scan: "CLEAN" }] }, person: { label: "Sample Partner" } });
+  svc.setState = async (...a: unknown[]) => { seenBy.push(a[6] as number | undefined); return null; };
+  await svc.accept({} as never, "00000000-0000-4000-8000-000000000000", {});
+  await svc.accept({} as never, "00000000-0000-4000-8000-000000000000", { version: 3 });
+  ok("AG9-REJECT RJR pass (Copilot on #6420): an accept without a version is bound to the version its files were checked on (7)", seenBy[0] === 7, seenBy);
+  ok("AG9-REJECT RJR fail: a version the person sent is kept as sent (3), so a stale view is still refused", seenBy[1] === 3, seenBy);
 }
 
 try {
@@ -88,9 +105,10 @@ try {
   const before = await lineOf(L.id), a0 = audits(L.id);
   const none = await act(L.id, "reject", { version: before.version }), blank = await act(L.id, "reject", { reason: "   ​ ", version: before.version });
   const looksBlank = await act(L.id, "reject", { reason: "\u3164\u2800\u00AD", version: before.version });   // break F3
+  const stacked = await act(L.id, "reject", { reason: `Z${"\u0301".repeat(40)} page`, version: before.version });   // Copilot on #6420
   const still = await lineOf(L.id);
   ok("AG9-REJECT RJ1 fail: a reject with no reason, or only spaces, is refused (400) in words; the line stays Received, no audit line",
-    none.status === 400 && blank.status === 400 && looksBlank.status === 400 && /reason in words/.test(JSON.stringify(none.body)) && still.state === "received" && still.version === before.version && audits(L.id) === a0, { none: none.status, blank: blank.status, state: still.state, body: none.body });
+    none.status === 400 && blank.status === 400 && looksBlank.status === 400 && stacked.status === 400 && /reason in words/.test(JSON.stringify(none.body)) && still.state === "received" && still.version === before.version && audits(L.id) === a0, { none: none.status, blank: blank.status, state: still.state, body: none.body });
 
   // -------------------------------------------------------------------------------------------------- RJ2
   const otherR = await act(L.id, "reject", { reason: REASON }, OTHER_FIRM), otherA = await act(L.id, "accept", {}, OTHER_FIRM), clientR = await act(L.id, "reject", { reason: REASON }, CLIENT);
