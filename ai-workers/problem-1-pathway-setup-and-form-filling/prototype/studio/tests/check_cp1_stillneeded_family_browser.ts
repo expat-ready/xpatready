@@ -1,7 +1,7 @@
 // CP1-STILLNEEDED part 2 (R1.101): the family's Still needed list on the client's questionnaire page (cases.tsx ClientPage,
 // /cases/:id/questionnaire), the same read as the portal (GET /api/runtime/cases/:id/still-needed). Cases, each a pass and a fail:
 //   F1 the client sees the family's list (folded when long) with the child's sent-back note; the case officer on the same page does not.
-//   F2 an answer item opens that person's tab; a document item has no link, it names the secure link.
+//   F2 an answer item opens its part of the questionnaire (the client's view has parts, not tabs); a document item has no link, it names the secure link.
 //   F3 a file sent on the secure link (another tab) leaves the list when the page is shown again, with no reload; an untouched one stays.
 //   (A private adult as a count: the same read and component, proven in part 1, check_cp1_stillneeded*.ts R4/B3.)
 //   axe WCAG 2.2 A/AA and no sideways scroll at 375, 1024 and 1440 px; no page error. Sample people; US$0, live AI off.
@@ -37,7 +37,7 @@ try {
   const drawn = await open(c), folded = await c.locator("[data-still-needed-fold]").count();
   const note = (await item(c, `document:${K1.id}`).locator("[data-still-needed-note]").textContent().catch(() => "")) ?? "";
   ok("CP1 F1 pass: the client's questionnaire page shows the family's Still needed list (folded when long), the child's sent-back document with the firm's reason",
-    drawn && (await item(c, `document:${P1.id}`).count()) === 1 && note.includes(SENT_BACK) && (await c.locator("[data-tab]").count()) > 0, { drawn, folded, note });
+    drawn && (await item(c, `document:${P1.id}`).count()) === 1 && note.includes(SENT_BACK) && (await c.getByRole("heading", { level: 1, name: "Client questionnaire" }).count()) === 1, { drawn, folded, note });
   const o = await as(OFFICER); await o.goto(url); await o.getByText("This is the Client questionnaire").waitFor({ timeout: 30_000 }).catch(() => {});
   ok("CP1 F1 fail: the case officer on the same address sees the hand-off notice and no list", (await list(o).count()) === 0 && (await o.getByText("This is the Client questionnaire").count()) === 1);
   await o.context().close();
@@ -45,16 +45,19 @@ try {
   // F2
   const answer = c.locator(`[data-still-needed-item="answer"] [data-still-needed-open="${K}"]`).first();
   const hasAnswer = (await answer.count()) === 1;
+  const itemText = hasAnswer ? ((await c.locator(`[data-still-needed-item="answer"]`).filter({ has: answer }).first().textContent()) ?? "") : "";
   if (hasAnswer) await answer.click();
-  const selected = await c.locator(`[data-tab="${K}"]`).getAttribute("aria-selected").catch(() => null);
-  ok("CP1 F2 pass: an answer item's link opens that person's tab of the questionnaire", hasAnswer && selected === "true", { hasAnswer, selected });
+  const h1 = c.getByRole("heading", { level: 1 }).filter({ hasNotText: "Client questionnaire" });
+  const title = await h1.first().waitFor({ timeout: 15_000 }).then(() => h1.first().textContent(), () => null);
+  const part = new URL(c.url()).searchParams.get("part");
+  ok("CP1 F2 pass: an answer item's link opens its part of the questionnaire (the part's title is the item's)", hasAnswer && !!part && !!title && itemText.includes(title), { hasAnswer, part, title, itemText: itemText.slice(0, 120) });
   const doc = item(c, `document:${P1.id}`);
   ok("CP1 F2 fail: a document item has no link on this page; it says it is uploaded on the secure link",
     (await doc.locator("a").count()) === 0 && (await doc.locator("[data-still-needed-upload]").count()) === 1);
 
   // F3
   const v = (await lineNow(P, P1.id))!.version, sent = await upload(P1.id, CLIENT, v);
-  await c.evaluate(() => { window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange")); });
+  await c.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true }))); // as a browser does on return (React Query 5 listens on window)
   const gone = await item(c, `document:${P1.id}`).waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false);
   ok("CP1 F3 pass: a file sent on the secure link leaves the list when the page is shown again, without a reload", gone && (await list(c).count()) === 1, { sent });
   ok("CP1 F3 fail: a document not sent stays", (await item(c, `document:${P2.id}`).count()) === 1);

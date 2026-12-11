@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { casesLeaving, enterCasesAsStaff, Frame, leaveCasesAsStudio, PersonPicker, useWhere } from "@/components/frame"; // BK-3, BK-4a
 import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0): firm staff only, never the client view
 import { CASE_OFFICER, isCasePerson, isClientPerson, isFirmStaff, PEOPLE as ALL_PEOPLE, personOf, STUDIO_AUTHOR } from "@/lib/simulated-people"; // BK-4a
-import { caseWords, noRetryOnRefusal, Questionnaire, tabHash, toConfirmByTab, useCaseView, useCaseWhere, type CanAdd, type CaseInfo, type CasePerson } from "./questionnaire";
+import { byPerson, caseWords, noRetryOnRefusal, Questionnaire, tabHash, toConfirmByTab, useCaseView, useCaseWhere, type CanAdd, type CaseInfo, type CasePerson } from "./questionnaire";
 import { FormsPanel } from "./forms";
 import { ItemChannels } from "./item-channels"; // C11.6
 import { FindingsPanel } from "./findings";
@@ -33,7 +33,7 @@ import { AtRiskMark, dayText, GovernmentSteps, markShown, useCaseAtRisk } from "
 import { useQuery } from "@tanstack/react-query";
 import { StillNeededList } from "./still-needed"; // CP1-STILLNEEDED part 2
 import { FoldOut } from "@/components/fold-out";
-import { STILL_NEEDED_WORDS as NEEDED, type StillNeeded } from "../../../contracts/still-needed";
+import { STILL_NEEDED_WORDS as NEEDED, type StillNeeded, type StillNeededItem } from "../../../contracts/still-needed";
 import { SessionRestored } from "./session-restored";   // QA-1075
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { OfficerPeoplePanel } from "./privacy"; // C6.16
@@ -588,14 +588,23 @@ function ClientPage() {
 }
 
 /** CP1-STILLNEEDED part 2: the family's open items above the client's questionnaire (GET /api/runtime/cases/:id/still-needed, under the view key so every save refreshes it;
- *  the same read as the portal). An answer item opens that person's tab; a document is uploaded on the secure link. A long
- *  list starts folded so the questionnaire stays in reach (more than 5 items; the founder's answer on the length is open). */
+ *  the same read as the portal). An answer item opens its part of the questionnaire (`?part=N`, the client's view has parts,
+ *  not tabs; N read from the same view the questionnaire shows, so no second fetch); a document is uploaded on the secure
+ *  link. A long list starts folded so the questionnaire stays in reach (more than 5 items; the founder's answer on the length is open). */
 function FamilyStillNeeded({ caseId, actor }: { caseId: string; actor: string }) {
   const needed = useApi<StillNeeded>(["runtime", "view", caseId, "still-needed", actor], `/runtime/cases/${caseId}/still-needed`, { retry: noRetryOnRefusal, refetchOnWindowFocus: true }); // a file sent on the secure link in another tab leaves on return
+  const view = useCaseView(caseId, "sqr");
+  const [sp] = useSearchParams(), from = sp.get("from"); // BK-4c: who handed the questionnaire over stays on the address
   if (!needed.data) return null; // loading or refused: the questionnaire below still works; the portal shows the error state
-  const list = <StillNeededList data={needed.data} headingId="client-still-needed" action={(i) => i.kind === "answer"
-    ? <a className="min-h-11 content-center text-sm text-text-link underline" href={tabHash(i.person.subject_id)} data-still-needed-open={i.person.subject_id}>{NEEDED.openPart}</a>
-    : <span className="text-sm text-text-muted" data-still-needed-upload>{NEEDED.uploadOnLink}</span>} />;
+  const parts = view.data ? byPerson(view.data).sections : [];
+  // A relative's part (`<person>/parent_1`) is listed under its person (engine/runtime/still-needed.ts answerItems).
+  const partOf = ({ opens, person }: StillNeededItem) => opens.kind !== "answers" ? -1
+    : parts.findIndex((s) => s.section === opens.section && (s.subjectId === person.subject_id || s.subjectId.startsWith(`${person.subject_id}/`)));
+  const list = <StillNeededList data={needed.data} headingId="client-still-needed" action={(i) => {
+    if (i.kind !== "answer") return <span className="text-sm text-text-muted" data-still-needed-upload>{NEEDED.uploadOnLink}</span>;
+    const n = partOf(i);
+    return n < 0 ? null : <Link className="min-h-11 content-center text-sm text-text-link underline" to={{ search: `?${new URLSearchParams({ part: String(n + 1), ...(from ? { from } : {}) })}` }} onClick={() => window.scrollTo({ top: 0 })} data-still-needed-open={i.person.subject_id}>{NEEDED.openPart}</Link>;
+  }} />;
   return needed.data.items.length > 5
     ? <FoldOut className="rounded-lg border border-border bg-surface px-3 py-2" data-still-needed-fold summaryClassName="min-h-11 content-center font-medium" summary={NEEDED.folded(needed.data.items.length)}>{list}</FoldOut>
     : list;
