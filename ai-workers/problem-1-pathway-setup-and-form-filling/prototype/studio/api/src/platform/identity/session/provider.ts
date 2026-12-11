@@ -163,7 +163,7 @@ type Found = { sub: string; email: string; enabled: boolean; status: string };
  * by our stored `sub` and then checks the email matches; a `sub` Cognito no longer has is asked again by email, and a
  * Cognito user under that email with another `sub` is refused (409 SIGN_IN_ACCOUNT_MISMATCH: nothing is changed and
  * nothing is reported done); nobody under either → nothing to end. twoStep: AdminGetUserAuthFactors; TOTP when
- * `SOFTWARE_TOKEN_MFA` is on, PASSKEY when a passkey (`WEB_AUTHN`) is also there (passkey MFA needs "at least one other
+ * `SOFTWARE_TOKEN_MFA` is on or `SOFTWARE_TOKEN` is among the configured factors (PF-4bs-2s: verified at sign-in), PASSKEY when a passkey (`WEB_AUTHN`) is also there (passkey MFA needs "at least one other
  * MFA method ... activated", WebAuthnMfaSettingsType), else null. resetTwoStep: AdminSetUserMFAPreference turning the
  * authenticator app off, and passkey MFA off for a person with a passkey ("When activated, ... passkey sign-in is
  * available when MFA is required"; the passkey itself stays: deleting one needs the person's own token). The pool
@@ -277,7 +277,12 @@ export class CognitoIdentityAdmin implements IdentityAdminPort {
   }
   private async factors(sub: string, signal: AbortSignal, quiet: string[] = []): Promise<TwoStep> {
     const f = await this.call("AdminGetUserAuthFactors", signal, (c, o) => c.send(new AdminGetUserAuthFactorsCommand({ UserPoolId: this.poolId, Username: sub }), o), quiet);
-    const totp = !!f.UserMFASettingList?.includes("SOFTWARE_TOKEN_MFA");
+    // PF-4bs-2s (R1.5; Desk 22's staging walk, 10 Dec): a person who set up the authenticator app at their first sign-in
+    // (MFA_SETUP: AssociateSoftwareToken, then VerifySoftwareToken, which "Marks the user's software token MFA status as
+    // 'verified'") has it among ConfiguredUserAuthFactors (`SOFTWARE_TOKEN`, "can only be used as an MFA factor"), while
+    // UserMFASettingList lists only "The MFA options that are activated for the user", which the sign-in never sets; the
+    // pool still asks them for the code (SDK 3.1161.0 models_0.d.ts and VerifySoftwareTokenCommand.d.ts, read 10 Dec 2026).
+    const totp = !!f.UserMFASettingList?.includes("SOFTWARE_TOKEN_MFA") || !!f.ConfiguredUserAuthFactors?.includes("SOFTWARE_TOKEN");
     return { method: totp && f.ConfiguredUserAuthFactors?.includes("WEB_AUTHN") ? "PASSKEY" : totp ? "TOTP" : null };
   }
   async resetTwoStep(u: ProviderUser) {

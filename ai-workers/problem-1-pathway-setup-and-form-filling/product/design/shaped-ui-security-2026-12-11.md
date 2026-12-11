@@ -214,7 +214,7 @@ Longest chain: PL-10 → PL-22a/b/c → PL-11b (≈ 7.5 lane-days serial). Lanes
 - Depends: **founder step** — a second Sample staff user on staging with its authenticator set up (as PF-8cs did for the smoke user, RUNBOOK-deploy §"smoke staff user"); two Sample firms on staging (L-PIPE11, not built, or by hand). ETA Sun 13 Dec 20:00 IST; fallback Mon 14 Dec 18:00.
 
 ### SEC-2 OWASP ZAP baseline scan of staging, findings triaged
-- CR-741 is the CI version (DD-1b: gate files, **starts Sat 19 Dec, founder merges**). SEC-2 is a one-off run, no workflow change.
+- **Changed 11 Dec (founder's yes to the security batch, via Founder desk 22 ~06:1x IST; P-1001 records):** SEC-2 runs as a GitHub Actions job with the official `zaproxy/action-baseline` pinned by commit, in one workflow file the founder merges; no Mac install (no Java or Docker, and the disk is short). It is still a one-off scan of staging for Tue 15 Dec. The scheduled CI version (CR-741, DD-1b) stays after 19 Dec.
 - **Tool not installed and not gated:** no ZAP, no Java runtime, `docker` CLI not on PATH in this shell (Homebrew lists the docker-desktop cask). Needs the STANDARDS §1 gate record (problem, options, upkeep, licence: ZAP is Apache-2.0) and, per the founder's install rule, an install proposal with exact version, official source (zaproxy.org or the official `zaproxy/zap-stable` image) and checksum, **read at proposal time; not read today** (web access refused here). Founder yes before install.
 - Target: `https://app.staging.lab.expatready.com` (RUNBOOK-deploy line 87; P-979). Baseline = spider + passive rules only; staging only; never production.
 - Touch: gate record in the PR, `S/tools/zap-baseline.sh` (refuses non-staging hosts), triage table. Raw report and any open High finding go to the private home until fixed.
@@ -261,8 +261,24 @@ Longest chain: PL-10 → PL-22a/b/c → PL-11b (≈ 7.5 lane-days serial). Lanes
 3. **Shared-file collisions (one lane per file at a time):** `App.tsx` / `modules.tsx` / route files: IR-12 (#5855 unmerged since 8 Dec), ADOPT-03, ADOPT-04, PL-8, PL-9b, PL-11a. `components/frame.tsx` + `modules/platform/frame.tsx`: IR-12, ADOPT-05, ADOPT-13, PL-22a. `tokens.css`: PL-10, PL-22. Trust page: PL-5, PL-14, PL-8. `sign-page.tsx`: PL-20 (in flight), PL-13. Questionnaire engine/pages: PL-17, PL-16c, PL-11b. Pricing/billing/signup: PL-3b branch (no backlog row), PL-20, PL-12.
 4. **Upstream rows still open:** IR-12 (#5855) gates ADOPT-03/04/05 and PL-10; IR-14 (#5635) gates PL-14 and PL-10; IR-2b (#5864) gates PL-2's final text. If they are not merged by Fri 20:00 the chain slips one-for-one.
 5. **Founder steps:** PL-22 early look (P-993 (3)); SEC-4 AWS calls and copy deletion in his CloudShell (P-978); SEC-1 second staging staff user with authenticator; SEC-2 ZAP install yes (missing-tool rule) and the §1 gate; PL-4 `cdk deploy`. P-995: he switches accounts Sat 12, the same day as most of these.
-6. **New-tool gate (STANDARDS §1):** ZAP (not installed, no Java, no docker on PATH) and k6 (installed v1.7.1, no gate record). DD-1b's CI ZAP is a gate file, not before Sat 19 Dec (C8); SEC-2 must stay a one-off script.
+6. **New-tool gate (STANDARDS §1):** ZAP (not installed, no Java, no docker on PATH) and k6 (installed v1.7.1, no gate record). DD-1b's scheduled CI ZAP is a gate file, not before Sat 19 Dec (C8); SEC-2 is a one-off run through a founder-merged workflow (changed 11 Dec, see SEC-2).
 7. **Concept first (P-223):** ADOPT-05, ADOPT-13, PL-8, PL-9b, PL-11a's statement page, PL-22 (founder look). Lead approval after a challenger is enough except PL-22.
 8. **Capacity, not only time:** P-991/P-992 caps (10 starts per typed turn, 5 running app sessions, 15 cloud lanes per turn) may not allow 8 UI lanes plus SEC lanes at once; the weekly plan was 73% on 11 Dec 03:4x IST (P-995). 33.5 lane-days of UI + SEC work in total (P-997 estimated 15–25).
 9. **Could miss Thu 17:** the PL-10 → PL-22a/b/c → PL-11b chain ends Wed 16 18:00 with < 1 day buffer; any founder-look delay on PL-22a or an IR-12 slip pushes it past Thu 17. SEC-3 needs staging Sample firms (L-PIPE11 not built) and a bulk sign-in approach: the likeliest SEC row to miss Tue 15.
 10. **Records drift:** the register says "Not shaped" for rows BACKLOG has shaped; PL-20..22 have no CR id; RUNBOOK-restore says the cloud drill never ran though R1.14 evidence shows it did (21 Nov, 845 s).
+
+## Wave order (Lead 98, 11 Dec 05:5x IST; the repository copy of the notes brief file's collision table)
+
+One lane per file at a time; "first" merges before "then" starts. One database migration in flight, from cutting the migration folder to merge (about 4 h each).
+
+- Trust page: PL-5 → PL-14 → PL-8's trust link.
+- `sign-page.tsx`: PL-20 (#6354) → PL-13.
+- `tokens.css`: PL-10 → PL-22a → PL-22b → PL-22c.
+- Routes: IR-12 (#5855) → ADOPT-03 → ADOPT-04 → PL-8 → PL-11a → PL-9b.
+- Frame files: IR-12 → ADOPT-05 → ADOPT-13 → PL-22a.
+- Questionnaire: PL-17 → PL-16c-1 → PL-16c-2 → PL-11b.
+- `runtime.ts`: IJ-1 → IJ-2 → IJ-3 → AG7-IMPORTCASE.
+- `case-checklist.ts`: AG9-REJECT → AG9-REQUEST → AG11-DOCCHASE.
+- ADOPT-19 → PL-22c; PL-9a → PL-22c.
+- Portal (founder 11 Dec, easy and important first): CP1-UPLOAD-STATE → CP1-STILLNEEDED → CP1-PORTAL-TODO → CP1-PASSWORD.
+- SEC-2 and SEC-3 never in the same minutes.

@@ -47,7 +47,10 @@ o=$(sel .github/workflows/nightly.yml); ok "nightly.yml: the smoke set, check_pf
 o=$(sel "$S/tests/check_queue_tx.ts"); ok "a changed suite runs itself" "$(has "$o" check_queue_tx.ts && echo 1)" "$(head -3 <<< "$o" | tr '\n' ' ')"
 o=$(sel "$S/tests/runtime/check_runtime_r1d.ts"); ok "R1 suites run together" "$(has "$o" check_runtime_r1a.ts && has "$o" check_runtime_r1c.cjs && has "$o" check_runtime_r1d.ts && echo 1)" "$(cut -f1 <<< "$o" | tr '\n' ' ')"
 o=$(sel "$S/web/src/pages/history.tsx"); ok "a page (/releases, /activity) runs its browser suites, not everything" "$(! all "$o" && has "$o" check_g3_demo_release_browser.cjs && has "$o" check_studio_browser.cjs && echo 1)" "$(cut -f1 <<< "$o" | tr '\n' ' ')"
-o=$(sel "$S/web/src/pages/history.tsx"); n=$(grep -c . <<< "$o"); ok "that page chooses fewer than 30 suites ($n)" "$([ "$n" -lt 30 ] && echo 1)" "$n"
+# Lead 98, 11 Dec (#6354): static guards that read every file in web/src (no server, about a second each) run for every
+# page change by design, and each new one (PL-20's new-tab guard) raised this count; the cap is on the page's own suites.
+o=$(sel "$S/web/src/pages/history.tsx"); n=$(grep -v 'reads every file in web/src' <<< "$o" | grep -c .); ok "that page chooses fewer than 30 suites besides the web/src guards ($n)" "$([ "$n" -lt 30 ] && echo 1)" "$n"
+ok "that page still runs the web/src guards it leaves out of the count (check_qa182_no_box_words.ts)" "$(has "$o" check_qa182_no_box_words.ts && echo 1)" "$(grep 'reads every file in web/src' <<< "$o" | cut -f1 | tr '\n' ' ')"
 # --direct (PR_SUITES=direct): never everything, and still the suites that import or name the file.
 o=$(dsel "$S/engine/near.ts" "$Q/prototype/p2/prompts/who-can-be.v1.md" "$T/run-suites.sh"); ok "--direct never runs everything" "$(! all "$o" && echo 1)" "$(head -1 <<< "$o")"
 o=$(dsel "$T/run-suites.sh"); ok "--direct: run-suites.sh still runs the suites that name it" "$(! only_smoke "$o" && echo 1)" "$(head -2 <<< "$o" | tr '\n' ' ')"
