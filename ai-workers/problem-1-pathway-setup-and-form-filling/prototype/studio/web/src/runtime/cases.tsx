@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { casesLeaving, enterCasesAsStaff, Frame, leaveCasesAsStudio, PersonPicker, useWhere } from "@/components/frame"; // BK-3, BK-4a
 import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0): firm staff only, never the client view
 import { CASE_OFFICER, isCasePerson, isClientPerson, isFirmStaff, PEOPLE as ALL_PEOPLE, personOf, STUDIO_AUTHOR } from "@/lib/simulated-people"; // BK-4a
-import { caseWords, noRetryOnRefusal, Questionnaire, tabHash, toConfirmByTab, useCaseView, useCaseWhere, type CanAdd, type CaseInfo, type CasePerson } from "./questionnaire";
+import { byPerson, caseWords, noRetryOnRefusal, Questionnaire, tabHash, toConfirmByTab, useCaseView, useCaseWhere, type CanAdd, type CaseInfo, type CasePerson } from "./questionnaire";
 import { FormsPanel } from "./forms";
 import { ItemChannels } from "./item-channels"; // C11.6
 import { FindingsPanel } from "./findings";
@@ -31,6 +31,9 @@ import { ReleaseNotice } from "./release-update"; // C9.5
 import { EarlierStages, earlierOf, StageStrip } from "./stages"; // C6.17
 import { AtRiskMark, dayText, GovernmentSteps, markShown, useCaseAtRisk } from "./milestones"; // CS-DL3 part 2; PF-121 part 2 (the At risk mark)
 import { useQuery } from "@tanstack/react-query";
+import { StillNeededList } from "./still-needed"; // CP1-STILLNEEDED part 2
+import { FoldOut } from "@/components/fold-out";
+import { STILL_NEEDED_WORDS as NEEDED, type StillNeeded, type StillNeededItem } from "../../../contracts/still-needed";
 import { SessionRestored } from "./session-restored";   // QA-1075
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { OfficerPeoplePanel } from "./privacy"; // C6.16
@@ -581,6 +584,39 @@ function ClientPage() {
       {view.data ? <HandOff className="mt-2" to={view.data.case.client} go={`/cases/${id}/questionnaire?from=${encodeURIComponent(actor)}`} handsCase={{ caseId: id!, from: actor }} next={<>{personOf(view.data.case.client)?.name ?? "The client"} answers this questionnaire.</>} data="client" /> : null}
     </Notice>
   );
-  return <Questionnaire caseId={id!} mode="sqr" />;
+  return <div className="flex flex-col gap-6"><Questionnaire caseId={id!} mode="sqr" /><FamilyStillNeeded caseId={id!} actor={actor} /></div>;
+}
+
+/** CP1-STILLNEEDED part 2: the family's open items on the client's questionnaire (GET /api/runtime/cases/:id/still-needed, under the
+ *  view key so every save refreshes it; the same read as the portal). Review round 1 (#6434): shown on the overview only, in its
+ *  column and after it (the page's title first, BIC-20; an opened part starts at the top of the screen, not below the list).
+ *  An answer item opens its part of the questionnaire (`?part=N`: the client's view has parts, not tabs), found in the same
+ *  view the questionnaire shows by the item's person and part title (the engine keys items `answer:<person>|<title>`, so a
+ *  mother's and a father's parts of one section stay apart); a document is uploaded on the secure link. A long list starts
+ *  folded (more than 5 items; the founder's answer on the length is open). */
+function FamilyStillNeeded({ caseId, actor }: { caseId: string; actor: string }) {
+  const needed = useApi<StillNeeded>(["runtime", "view", caseId, "still-needed", actor], `/runtime/cases/${caseId}/still-needed`, { retry: noRetryOnRefusal, refetchOnWindowFocus: true }); // a file sent on the secure link in another tab leaves on return
+  const view = useCaseView(caseId, "sqr");
+  const [sp] = useSearchParams(), from = sp.get("from"); // BK-4c: who handed the questionnaire over stays on the address
+  const parts = view.data ? byPerson(view.data).sections : [];
+  const partOf = ({ id, opens, person }: StillNeededItem) => {
+    if (opens.kind !== "answers") return -1;
+    const title = id.slice(id.indexOf("|") + 1);
+    // A relative's part (`<person>/parent_1`) is listed under its person (engine/runtime/still-needed.ts answerItems).
+    return parts.findIndex((s) => (s.subjectId === person.subject_id || s.subjectId.startsWith(`${person.subject_id}/`)) && (s.title ?? s.section) === title);
+  };
+  // Review m1: a person added in another session reaches the list on return before the questionnaire reads them; read it again.
+  const unplaced = !!view.data && !!needed.data?.items.some((i) => i.kind === "answer" && partOf(i) < 0);
+  React.useEffect(() => { if (unplaced) void view.refetch(); }, [unplaced, needed.dataUpdatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!needed.data || sp.get("part") !== null) return null; // loading or refused: the questionnaire still works; on a part, the part alone
+  const list = <StillNeededList data={needed.data} headingId="client-still-needed" action={(i) => {
+    if (i.kind !== "answer") return <span className="text-sm text-text-muted" data-still-needed-upload>{NEEDED.uploadOnLink}</span>;
+    const n = partOf(i);
+    return n < 0 ? <span className="text-sm text-text-muted" data-still-needed-unplaced>{NEEDED.inQuestionnaire}</span>
+      : <Link className="min-h-11 content-center text-sm text-text-link underline" to={{ search: `?${new URLSearchParams({ part: String(n + 1), ...(from ? { from } : {}) })}` }} onClick={() => window.scrollTo({ top: 0 })} data-still-needed-open={i.person.subject_id}>{NEEDED.openPart}<span className="sr-only">: {i.person.label}, {i.label}</span></Link>;
+  }} />;
+  return <div className="mx-auto w-full max-w-xl">{needed.data.items.length > 5
+    ? <FoldOut className="rounded-lg border border-border bg-surface px-3 py-2" data-still-needed-fold summaryClassName="min-h-11 content-center font-medium" summary={NEEDED.folded(needed.data.items.length)}>{list}</FoldOut>
+    : list}</div>;
 }
 
