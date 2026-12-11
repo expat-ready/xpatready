@@ -103,3 +103,91 @@ new table. No existing data is touched. No open Important here.
 Plain words ½ (Nit 1). Every other criterion 1. Details are in the journey report.
 
 Reviewer: Changes 230e19d0e8c623c0026897f6a562b3088619377c
+
+## Round 2 (delta 230e19d0e8..67277cc507), 11 Dec 2026
+
+0 Important, 2 Nit, 0 Pre-existing
+
+This round reads only `git diff 230e19d0e8..67277cc507` (P-277, the diff-only rule), which changes
+`api/src/platform/billing/tax-numbers.ts`, `stand-in.ts`, `tests/check_sa4_taxnum.ts` and the PR records. The head then
+moved to 655c5ede6f317763c229b8e45048f39f50dc6373. I checked that move: it only adds 6 lines to
+`product/qa/reviews/claude-quirky-davinci-exwav7.pr-comments.md` and changes no code, so this verdict covers 655c5ede6f too.
+
+**Verdict: Approve.** Round 1's Important 1 is fixed, and so is the breaker's I1 (the race between saves at the same
+time). This is a risky PR (money and migration, LR-133), and no Important is left open.
+
+### How I checked
+* Ran `check_sa4_taxnum` on my own isolated copy `sa4rv2` on :4745, with `PLATFORM_IDENTITY=local` and
+  `PLATFORM_GST_HST_NUMBER=987654321RT0001`: **28/28, exit 0**. The burst check made 8 real changes and wrote 8 audit
+  lines. Each line's "before" is the "after" of the line before it. I stopped the copy afterwards and the database is gone.
+* Tested the lock under the firm wall in the same database, as `xr_app` with `app.firm_id` set to firm A:
+  * Session 1 held `SELECT … FROM platform_firm WHERE id = A FOR UPDATE`.
+  * Session 2, also as firm A, ran the same statement and stopped with "canceling statement due to lock timeout … while
+    locking tuple in platform_firm". The lock is real under forced row-level security (RLS).
+  * As firm A, the same statement on firm B's id returned **0 rows**: no lock was taken and nothing was seen. The lock
+    cannot get around the wall.
+* `platform_firm` has `relforcerowsecurity = t`. Its policy `pf12_firm` (cmd `*`, `id = platform_session_firm()`) covers
+  the UPDATE check that `FOR UPDATE` applies, and `xr_app` has the UPDATE grant.
+* I did not run the old code (this lane writes only this file). Old-code result comes from reasoning plus the breaker's
+  evidence (see (2)).
+
+### Earlier findings
+| Round 1 | Now | How it was fixed (root cause or symptom) |
+|---|---|---|
+| Important 1 (two invoice items asserted by text that passes without the change) | **Fixed** | Root cause. `check_sa4_taxnum.ts:93` gives the firm a `legal_name` different from its operating name, and `:104` looks for it after `data-invoice-to`, so reverting to `operatingName` fails. `:101` looks for `OUR_ADDRESS[0]` ("Sample address: not our registered office", found nowhere else) and `OUR_ADDRESS[1]` between `data-invoice-from` and `data-invoice-to` (`stand-in.ts:140,143`), so the firm's own Toronto address can no longer satisfy it. |
+| Nit 2 (invoice period end overflows) | **Fixed** | `stand-in.ts:48-51` `periodEnd`: `Date.UTC(y, m + 1, 0)` gives the last day of the target month, the day is clamped to it, and a month of 12 or more rolls into the next year. Checked 31 Jan to 28 Feb (29 in 2028), 29 Feb 2028 + 12 months to 28 Feb 2029, and 15 Mar to 15 Apr. The unit check is `check_sa4_taxnum.ts:40`. |
+| Nit 3 (audit "before" read outside the transaction) / breaker I1 | **Fixed** | Root cause, see (1). |
+| Nit 1 ("Not recorded yet." said three times), Pre-existing 1 and 2, and the Questions | Left as follow-ups for the tech lead, as the PR body's Status says | Not in this diff. |
+
+### The five questions
+1. **Breaker I1 is closed under RLS and the firm walls** (`tax-numbers.ts:82-92`).
+   * The read, compare, upsert and audit now run in one transaction, after a row lock on the session firm's own
+     `platform_firm` row. Saves for the same firm queue at that lock.
+   * Each save reads the "before" after the previous save has committed (READ COMMITTED), so the "nothing changed"
+     shortcut is also correct.
+   * Wall: `s.firmId` is the session's firm, and the transaction keeps the request's firm and role (`firm-scope.ts:53-54`).
+     Another firm's id would match 0 rows (tested). Nothing bypasses the wall.
+   * Deadlock: none found.
+     * After the lock, the transaction only writes `platform_firm_tax`, whose only other writer is this same path behind
+       the same lock, and `audit_event`.
+     * The foreign keys of those two writes need KEY SHARE on the firm row, and this transaction already holds that row.
+     * The audit chain's advisory locks are taken only at commit, in a fixed order, and wait on nothing but each other
+       (`20261202103000_audit__aud1c_hash_chain` :121-135).
+   * See Nit 1 for the lock strength.
+2. **The burst check fails on the old code and passes on the new.** It passes on the new code (28/28, above).
+   * On the old code, all 12 saves read the stored `111222333 RT 0002` outside the transaction, so each line is
+     `…0002>X`. The sum for `…0002` at `check_sa4_taxnum.ts:123-125` is then not 0, and the check fails.
+   * That matches the breaker's old-code trail (repeated "before" values) and the builder's 27/28.
+   * Under the lock the result is fixed: every line's "before" is the stored value, so the sum is always 0. The check
+     should not flake.
+3. **The sharpened invoice checks now prove the two items.** See the table above.
+4. **`periodEnd` is correct** for the month-end and leap-year cases. It keeps the time of day and works in UTC, as the old
+   code did.
+5. **Nothing else broke.**
+   * The no-change path now opens a short transaction, and its answer is the same as before (`changed: false` with the
+     stored numbers).
+   * The `had` result is never wrongly empty, because `taxOf` returns `NONE`, an object, when there is no row.
+   * The PR body's counts (28/28) match my run.
+
+### Findings
+**Nit 1: `FOR UPDATE` is stronger than this needs (lock contention).** `tax-numbers.ts:83`.
+* The problem: `FOR UPDATE` conflicts with the `FOR KEY SHARE` that every foreign-key insert takes. While a tax save is
+  open, any insert for that firm into a table that points at `platform_firm` waits, for example another request's audit
+  line or a new case. The wait is milliseconds, and there is no deadlock.
+* Fix: use `FOR NO KEY UPDATE`. It still makes tax saves queue behind each other and does not block child inserts. The
+  repository's other locks use `FOR UPDATE` on their own rows, not the firm row, so this is the first lock on the hot
+  firm row.
+
+**Nit 2: the section slice can silently widen (weak test guard).** `check_sa4_taxnum.ts:98`.
+* The problem: if `data-invoice-to` were ever missing, `indexOf` returns -1. `fromPart` would then run from "From" to the
+  end of the page, and the "our address" check could pass on the firm's Toronto address again.
+* Fix: assert that both indexes are 0 or more and that from < to before slicing.
+
+### Journey score (reviewer role): 9.5/10, carried from round 1
+This delta changes no web code and no screen behaviour. Under the round 2 rule (only what is in the diff) I did not walk
+the screen again. Round 1's journey (`journey-test-reviewer-sa4-taxnum-2026-12-11.md`) still holds, with ½ off for
+plain words (round 1 Nit 1, still open as a follow-up).
+
+**Verdict: Approve** (0 open Important). The two Nits are optional.
+
+Reviewer: Approve 655c5ede6f317763c229b8e45048f39f50dc6373

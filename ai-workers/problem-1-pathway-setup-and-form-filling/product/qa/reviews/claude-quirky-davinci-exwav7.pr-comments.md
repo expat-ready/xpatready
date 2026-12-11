@@ -32,3 +32,9 @@ Reviewer: Changes 230e19d0e8c623c0026897f6a562b3088619377c (reviewer and breaker
 * Fixed at 67277cc507: the save locks the firm's row and reads inside its transaction (audit lines chain under 12 saves at once); the invoice checks now prove the firm's legal name and our address; the period end clamps at month end. Each fix has a check that failed on the old code. Pack after the fixes: all exit 0 (details in the PR body, Status).
 * Money note for the tech lead's read: the delta adds one `SELECT … FOR UPDATE` on `platform_firm` inside the tax-number save; the migration SQL is unchanged.
 * Next: a fresh reviewer on 67277cc507, diff-only.
+
+## Review round 2 (11 Dec 12:3x IST, diff-only 230e19d0e8..655c5ede6f)
+Reviewer: Approve 655c5ede6f317763c229b8e45048f39f50dc6373
+* 0 Important, 2 optional Nits (FOR NO KEY UPDATE in place of FOR UPDATE; guard the invoice slice indexes), left as they are so the approved code stays the approved code. The lock was checked under the firm walls as the app's role: firm B's row is not seen or locked from firm A. check_sa4_taxnum 28/28 on the reviewer's own copy. Report: product/screens/PF-5s/review-sa4-taxnum.md, "Round 2".
+* This commit adds only this note and the review file (records, no code).
+* Waiting on: the tech lead's money and migration read, then ready and label.
