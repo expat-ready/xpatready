@@ -39,6 +39,7 @@ Mutation: maintenance on leaves the parts as read (breaker B2) -> tests/check_pl
   - Maintenance on was seen by the open page in 58 s, and off in 58 s. Both are under the 2 min limit, with no reload.
   - axe-core WCAG 2.2 A/AA: 0 violations at 1440, 1024 and 375 px, with and without the banner, and with a part Not working.
 - Touched suites by name (`run-suites.sh --only`, commit 471c552f8c): exit 0, 9 suites, all PASS: check_pl8_public_status 16/16, check_pl8_public_status_browser 16/16, check_ir13_legal_browser 43/43, check_ir8_trust 41/41, check_ir8_trust_browser 40/40, check_pf113_maintenance 40/40, check_pf113_maintenance_web 13/13, check_pf1_module_routes 28/28, check_pl5_trust_extras 29/29.
+- After the review and breaker fixes (`run-suites.sh --only`, commit 411d92ef41): exit 0, 6 suites, all PASS: check_pl8_public_status 24/24, check_pl8_public_status_browser 22/22, check_pf113_maintenance 40/40, check_pf113_maintenance_browser 31/31, check_pf113_maintenance_web 13/13, check_ir13_legal_browser 43/43. eslint on the changed files: exit 0.
 - `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base. eslint on the changed files: exit 0.
 - `run-suites.sh --changed` selects every suite. A page under `modules/*/routes.tsx` is not in `select-suites.mjs`'s App.tsx route list ("no route found"), so a public page change pulls in every browser suite. Per `/next` §4, the touched suites were run here; the PR's GitHub check runs the rest.
 
