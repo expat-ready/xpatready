@@ -172,4 +172,12 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | R1.80 | PL-20, PL-21, PL-22, IR-13, PL-14 | Lead 97 | PL-20 same-tab links first; PL-21 patterns; PL-22 after PL-21 (P-993, P-994) |
 | R1.52, R1.97, R1.98, R1.100, R1.120 | NF-1, NF-2, NF-3 | Lead 97 | the nightly 48472556068 fixes |
 | R1.1 | DD-3, DD-5, PF-4pcog, D6-54 | Lead 97 | shaped by S2 (#6319, #6331); after the 110 |
-| R1.80 | PL-1, PL-2, PL-5, ADOPT-28, PL-13, PL-17, SEC-4, SEC-5, AG9-REJECT, HUMAN-REVIEW-1, GJW-1 | Lead 98 | wave 1 of the P-997/P-999 parallel push (11 Dec): UI by Thu 17, security pack by Tue 15; order in the notes brief file (PL-13 after PL-20 merges; PL-5 before PL-14 and PL-8; HUMAN-REVIEW-1 after the founder's yes); one migration at a time |
+| R1.80 | PL-1, PL-2, PL-5, ADOPT-28, PL-13, PL-17 | Lead 98 | wave 1 UI of the P-997/P-999 push (11 Dec): UI by Thu 17; full order and file collisions in `design/shaped-ui-security-2026-12-11.md` §Wave order (PL-13 after PL-20 #6354 merges; PL-5 before PL-14 and PL-8) |
+| R1.1 | SEC-1, SEC-2, SEC-3, SEC-4, SEC-5 | Lead 98 | the P-999 security and scale pack, due Tue 15 Dec (SEC-2 = DD-1, SEC-3/SEC-4 = DD-5, SEC-5 on DD-4); SEC-2 and SEC-3 never in the same minutes |
+| R1.63 | AG9-REJECT, AG9-REQUEST, AG9-REUSE | Lead 98 | GJ5 and GJ12 (document rejected and asked again); AG9-REJECT first, same files |
+| R1.85 | HUMAN-REVIEW-1 | Lead 98 | Should, optional, never a blocker (founder 11 Dec); after the Must rows |
+| R1.3 | IJ-1, IJ-2, IJ-3, AG11-DEACT, AG1-LEAVER | Lead 98 | x-actor trust first (IJ-1 → IJ-2 → IJ-3; the top runtime lane, 11 Dec audit); gates GJ9 and GJ13 and the SEC-1 walls proof |
+| GJ10-15 | CP1-UPLOAD-STATE, CP1-STILLNEEDED, CP1-PORTAL-TODO, CP1-PASSWORD, RQ-03, RQ-07, SA1B-KEYDATES, AG9-REQUEST, AG11-DOCCHASE | Lead 98 | GJ10–15 in scope 1 (founder 11 Dec); portal easy and important first: CP1-UPLOAD-STATE → CP1-STILLNEEDED → CP1-PORTAL-TODO → CP1-PASSWORD; one migration in flight from cutting it to merge |
+| records | GJW-1, GJW-2 | Lead 98 | golden-journey walk kit and packs; GJ4 and GJ6 first, then GJ15 and GJ11 |
+| GJ10-15 | AG7-IMPORTCASE, AG18-CASE, AG11-DOCCHASE | Lead 98 | GJ3 and GJ13 chain rows, after IJ-3 (runtime.ts) |
+| R1.19, R1.21 | SA1-COUNTRY, SA4-TAXNUM | Lead 98 | GJ1 (QA-1067, launch Canada: country Draft to Active) and GJ2 (QA-1068, the firm's sales-tax numbers on invoices); one migration slot each, SA1-COUNTRY first; the tech lead reads each diff (migration; money for SA4) |

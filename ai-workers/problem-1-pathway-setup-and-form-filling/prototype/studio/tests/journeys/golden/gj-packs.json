@@ -1,0 +1,38 @@
+{
+  "about": "GJW-1 (R1.80; P-999 (2), P-974, P-1000): one pack per golden journey, added the day the journey passes. Each step is a walk (tests/journeys/<id>.ts) or a check (tests/<id>.ts), in the order the journey's steps run. run-gj.mjs replays a pack on one isolated copy (GJ<n>: copy gj<n> on portBase + n, so packs can run side by side) from demo-golden.sh's reset; tests/check_gj_packs.ts checks this file. passing: true puts the pack's walks in the nightly walks.yml dispatch (node run-gj.mjs --nightly-ids). Ids and our own words only (P-1000).",
+  "copy": { "name": "gj", "portBase": 4900, "ttl": 240 },
+  "packs": {
+    "GJ4": {
+      "title": "Enquiry to paid engagement",
+      "passing": true,
+      "passedOn": "a11b22c34dd5615992b5ba9b49e0ecab8416a7a5",
+      "scorecard": "product/qa/golden-journeys-2026-12-11.md",
+      "steps": [
+        { "walk": "j_26", "what": "public enquiry" },
+        { "walk": "j_29", "what": "duplicate warning, safe merge" },
+        { "walk": "j_106", "what": "assessment with its reasons" },
+        { "walk": "j_37", "what": "booking" },
+        { "walk": "j_42", "what": "consultation record" },
+        { "walk": "j_53", "what": "retainer, versions" },
+        { "walk": "j_54", "what": "signing door: emailed code, consent, sign (stand-in rail without a key)" },
+        { "walk": "j_56", "what": "client invoice" },
+        { "walk": "j_61", "what": "sign and pay by single-use link" },
+        { "walk": "j_72", "what": "the won prospect becomes one case on a pinned release", "own": "needs the seed's vv.single release on the sample firm, which demo-golden.sh's finished story replaces" }
+      ]
+    },
+    "GJ6": {
+      "title": "Money and trust",
+      "passing": true,
+      "passedOn": "a11b22c34dd5615992b5ba9b49e0ecab8416a7a5",
+      "scorecard": "product/qa/golden-journeys-2026-12-11.md",
+      "steps": [
+        { "check": "check_fo7b_invoices", "what": "part paid, one payment for a double click, duplicate reference asked" },
+        { "walk": "j_58", "what": "cheque into operating, trust refund limit, trust to operating, undo a batch" },
+        { "walk": "j_96", "what": "reversals, refunds, credit notes" },
+        { "walk": "j_111", "what": "client statement and period exports", "own": "asserts the day has no refund, and j_96 before it records refunds on the same firm" },
+        { "check": "check_fo7m_monthly_check", "what": "monthly trust check, a difference needs a note" },
+        { "check": "check_fo7c2b_card_event", "what": "a card event stored once, one payment per intent" }
+      ]
+    }
+  }
+}

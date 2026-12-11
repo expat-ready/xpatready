@@ -35,7 +35,9 @@ export class Team {
   firm(actor: Actor) {
     const f = firmOfActor(actor);
     if (!f) fail(`${actor.name} (simulated) is not staff of a firm.`, HttpStatus.FORBIDDEN);
-    const you = userIn(f!, actor.id)!;
+    // IJ-1 (breaker M1): a signed-in staff member not in the Sample firms file (an invited person) is themselves, with
+    // their duties from keys; never a 500 (IJ-2 reads the firm's people from the platform).
+    const you = userIn(f!, actor.id) ?? { id: actor.id, duties: [...actor.duties] };
     return { key: f!.key, name: f!.name, solo: f!.solo, default_representative: f!.defaultRepresentative ?? null, stand_in: STAND_IN, you: { id: you.id, duties: you.duties },
       users: f!.users.map((u) => ({ id: u.id, name: u.name, duties: u.duties, licence: u.licence, may_represent: !cannotRepresent(f!, u.id), may_be_officer: !cannotBeOfficer(f!, u.id) })) };
   }

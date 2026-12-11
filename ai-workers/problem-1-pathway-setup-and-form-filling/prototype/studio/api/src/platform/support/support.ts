@@ -34,7 +34,9 @@ export const MAX_FILES = 3;
 export const BODY_MAX = 5000;
 export const PAGE_MAX = 300;
 /** Sample: our support inbox (no real address in the repository). */
-export const SUPPORT_INBOX = () => process.env.SUPPORT_INBOX ?? "support@expatready.example.com";
+/** The Sample support address, used while SUPPORT_INBOX is unset (PL-5's security.txt marks it as a Sample). */
+export const SUPPORT_INBOX_SAMPLE = "support@expatready.example.com";
+export const SUPPORT_INBOX = () => process.env.SUPPORT_INBOX ?? SUPPORT_INBOX_SAMPLE;
 /** The list's size (Sample; a firm raises few tickets). */
 export const PAGE = 100;
 

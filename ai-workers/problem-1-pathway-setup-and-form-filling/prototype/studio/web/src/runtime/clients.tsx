@@ -20,6 +20,7 @@ import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Frame, PersonPicker, useWhere } from "@/components/frame";
 import { staffApi, StaffApiError, useMe, useSessionEnd, useStaffToken } from "@/modules/platform/session";
+import { SessionRestored } from "./session-restored";   // QA-1075
 import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0)
 import { SignInCard } from "@/modules/platform/frame";
 import { SignedInElsewhere } from "@/modules/platform/signed-in-elsewhere";
@@ -70,6 +71,7 @@ const MeCtx = React.createContext<Me | null>(null);
 export function ClientsApp() {
   return (
     <Frame area="cases" title="Cases" home="/cases" staff controls={<><CaseAreaNav /><PersonPicker area="cases" /></>}>
+      <SessionRestored>{/* QA-1075 */}
       <StaffOnly>
         <PlatformBanner />
         <Routes>
@@ -78,6 +80,7 @@ export function ClientsApp() {
           <Route path="*" element={<NotFoundBody back={{ to: "/clients", label: "Back to clients" }} />} />   {/* IR-12 BR-6 */}
         </Routes>
       </StaffOnly>
+      </SessionRestored>
     </Frame>
   );
 }

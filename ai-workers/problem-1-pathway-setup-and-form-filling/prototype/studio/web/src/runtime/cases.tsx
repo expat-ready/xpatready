@@ -31,6 +31,7 @@ import { ReleaseNotice } from "./release-update"; // C9.5
 import { EarlierStages, earlierOf, StageStrip } from "./stages"; // C6.17
 import { AtRiskMark, dayText, GovernmentSteps, markShown, useCaseAtRisk } from "./milestones"; // CS-DL3 part 2; PF-121 part 2 (the At risk mark)
 import { useQuery } from "@tanstack/react-query";
+import { SessionRestored } from "./session-restored";   // QA-1075
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { OfficerPeoplePanel } from "./privacy"; // C6.16
 import { RepresentativeReviewLatest, RepresentativeReviewPage } from "./representative-review"; // C8.3
@@ -77,6 +78,7 @@ export function RuntimeApp() {
   return (
     <Frame area={client ? "client" : "cases"} workspace={!client} title={client ? "Your application" : "Cases"} home={client ? undefined : "/cases"} staff={!client}
       controls={<>{client ? null : <CaseAreaNav />}<PersonPicker area={client ? "client" : "cases"} /></>}>
+      <SessionRestored>{/* QA-1075 */}
       {client ? null : <PlatformBanner />}
       <Routes>
         <Route index element={<CaseList />} />
@@ -91,6 +93,7 @@ export function RuntimeApp() {
         <Route path=":id/sheet/:itemId" element={<AnswerSheetPage />} />
         <Route path="*" element={<NotFoundBody back={{ to: "/cases", label: "Back to cases" }} />} />   {/* IR-12 BR-6: the one not-found body */}
       </Routes>
+      </SessionRestored>
     </Frame>
   );
 }

@@ -3,6 +3,8 @@
 // other id (another client's, another firm's, an unknown UUID, "abc") is the server's one 404 and draws one page, "We can't
 // find that case", built from no part of the address, so no two wrong ids can be told apart. No link to the questionnaire,
 // documents, signing or payments until those pages exist (concept §4: no dead links).
+// CP1-STILLNEEDED (R1.101): "Still needed", the case's open items for the family (GET /api/portal/cases/:id/still-needed),
+// read once the case is known to be the client's; each item says where it is done (no door from here yet: no dead link).
 import * as React from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -13,6 +15,8 @@ import { PageHeading } from "./frame";
 import { HOME, PortalCase, ReadFailed, UpdateList, instantWords, usePortalStream } from "./home-page";
 import { portalApi } from "./session";
 import type { SignedIn } from "./states";
+import { StillNeededList } from "@/runtime/still-needed";
+import { STILL_NEEDED_WORDS, type StillNeeded } from "../../../../contracts/still-needed";
 
 const back = "inline-flex min-h-11 items-center self-start text-base font-medium text-text-link underline outline-none focus-visible:ring-2 focus-visible:ring-primary";
 
@@ -41,6 +45,8 @@ export function CasePage(s: SignedIn) {
     queryFn: async () => PortalCase.parse(await portalApi(`/cases/${encodeURIComponent(id)}`, { token })) });
   // The case's own updates are read only once the case is known to be the client's (no second call for a wrong id).
   const stream = usePortalStream(s, one.data?.caseId, one.isSuccess);
+  const needed = useQuery({ retry: false, refetchOnWindowFocus: true, enabled: one.isSuccess, queryKey: ["portal", firmKey, "still-needed", one.data?.caseId, token],
+    queryFn: async () => (await portalApi(`/cases/${encodeURIComponent(one.data!.caseId)}/still-needed`, { token })) as StillNeeded });
   if (one.isPending) return <Loading label={COPY.loading} rows={3} />;
   if (one.isError) {
     if ((one.error as unknown as Problem).status === 404) return <NotFound firmKey={firmKey} firm={me.firm.name} />;
@@ -59,6 +65,9 @@ export function CasePage(s: SignedIn) {
           <dd data-case-status={c.open ? "open" : "closed"}><time dateTime={c.open ? c.openedAt : c.closedAt ?? c.openedAt}>{instantWords(c.open ? c.openedAt : c.closedAt ?? c.openedAt)}</time></dd>
         </dl>
       </div>
+      {needed.isPending ? <Loading label={COPY.loading} rows={2} />
+        : needed.isError ? <section className="flex flex-col gap-3"><h2 id="still-needed" tabIndex={-1} className="text-lg font-semibold outline-none">{STILL_NEEDED_WORDS.heading}</h2><ReadFailed problem={needed.error} retry={() => void needed.refetch()} what="still-needed" headingId="still-needed" /></section>
+        : <StillNeededList data={needed.data} />}
       <section aria-labelledby="case-updates" className="flex flex-col gap-3" data-portal-stream={stream.isPending ? "loading" : stream.isError ? "error" : stream.data.updates.length ? "updates" : "empty"}>
         <h2 id="case-updates" tabIndex={-1} className="text-lg font-semibold outline-none">{HOME.caseUpdates}</h2>
         {stream.isPending ? <Loading label={COPY.loading} rows={2} />

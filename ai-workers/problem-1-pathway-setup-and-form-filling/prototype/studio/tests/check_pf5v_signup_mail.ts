@@ -42,8 +42,12 @@ ok("PF-5v DW2 pass: an unknown key is named as not a field of this form; a wrong
   !!typed && typed.includes("extra: not a field of this form") && [EMPTY.email, EMPTY.password, EMPTY.firmName].every((w) => typed.includes(w)) && typed.includes("period: check this answer"), typed);
 // DW2 fail: a bad email and other refusals keep the door's existing words (never the empty words).
 const bad = await errorsOf(() => door.signUp({ email: "not-an-email", password: "short", firmName: "A", countryCode: "US" }, "10.0.0.4"));
-ok("PF-5v DW2 fail: a short password, a 1-letter firm and a non-CA country keep their words (never the empty words)",
-  !!bad && bad.includes("password: at least 12 characters") && bad.includes("firmName: 2 to 120 characters") && bad.includes("countryCode: CA only for now") && !bad.some((e) => Object.values(EMPTY).includes(e as never)), bad);
+// SA1-COUNTRY: whether a country is open is its record's (a database read, after the fields: check_sa1_country.ts C5), so
+// here a well-formed code that is not Canada's is not a field error; a code that is not two capital letters still is.
+ok("PF-5v DW2 fail: a short password and a 1-letter firm keep their words (never the empty words); a country is the record's, read after the fields",
+  !!bad && bad.includes("password: at least 12 characters") && bad.includes("firmName: 2 to 120 characters") && !bad.some((e) => e.startsWith("countryCode:")) && !bad.some((e) => Object.values(EMPTY).includes(e as never)), bad);
+const badCode = await errorsOf(() => door.signUp({ email: "a@maple.example.com", password: "correct horse battery staple 77", firmName: "Maple Law", countryCode: "canada" }, "10.0.0.7"));
+ok("PF-5v DW2 fail: a country code that is not an ISO code keeps the door's words on its field", JSON.stringify(badCode) === JSON.stringify(["countryCode: This country is not open for sign-up."]), badCode);
 const badEmail = await errorsOf(() => door.signUp({ email: "not-an-email", password: "correct horse battery staple 77", firmName: "Maple Law", countryCode: "CA" }, "10.0.0.5"));
 ok("PF-5v DW2 fail: a bad email answers \"give your work email\", not the empty words", JSON.stringify(badEmail) === JSON.stringify(["email: give your work email (name@example.com)"]), badEmail);
 const spaces = await errorsOf(() => door.signUp({ email: "a@maple.example.com", password: " ".repeat(14), firmName: "Maple Law", countryCode: "CA" }, "10.0.0.6"));
