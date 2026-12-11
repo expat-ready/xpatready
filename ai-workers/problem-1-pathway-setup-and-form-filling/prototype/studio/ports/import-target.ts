@@ -92,7 +92,11 @@ export const ProgramTo = z.union([
 export type ProgramTo = z.output<typeof ProgramTo>;
 /** One group: the file's names (trimmed, as written) that mean one thing, what they are imported as, and whether a person
  *  confirmed it (nothing is imported on a suggestion: an unconfirmed group maps to nothing). */
-export const ProgramGroup = z.strictObject({ names: z.array(z.string().min(1).max(200)).min(1).max(5000), to: ProgramTo, confirmed: z.boolean() });
+/** A program name is one CSV cell, so it is as long as a cell may be (api/src/platform/import/csv.ts MAX_CELL; review I1 on
+ *  #6425: a 200 cap here made a file with a longer name impossible to preview). This folder imports only zod, so the number
+ *  is repeated; tests/check_ag18_closeda_program_map.ts holds the two equal. */
+export const MAX_PROGRAM_NAME = 2000;
+export const ProgramGroup = z.strictObject({ names: z.array(z.string().min(1).max(MAX_PROGRAM_NAME)).min(1).max(5000), to: ProgramTo, confirmed: z.boolean() });
 export type ProgramGroup = z.output<typeof ProgramGroup>;
 export const ProgramMap = z.strictObject({ groups: z.array(ProgramGroup).max(5000) });
 export type ProgramMap = z.output<typeof ProgramMap>;

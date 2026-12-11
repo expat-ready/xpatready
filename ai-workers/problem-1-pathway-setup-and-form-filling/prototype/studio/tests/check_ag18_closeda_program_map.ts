@@ -195,6 +195,13 @@ try {
   // ----------------------------------------------------------------------------- DW7: another firm's service
   const other = await call("POST", `/api/platform/imports/${up.body.id}/dry-run`, { token: tR, body: { columns: cols, programs: { groups: [{ names: ["Notary"], to: { kind: "SERVICE", id: OTHER }, confirmed: true }] } } });
   ok("AG18-CLOSEDa DW7 fail: another firm's service id → 404, in the same words as a program not in the pack", other.status === 404 && other.body.detail === notReady.body.detail && other.body.code === notReady.body.code, other.body);
+  // Review I1 (#6425, 7e90c4be): a program name is one cell, so any cell the file reader accepts can be previewed.
+  const { MAX_CELL } = await import("../api/src/platform/import/csv.ts");
+  const { MAX_PROGRAM_NAME } = await import("../ports/import-target.ts");
+  const longName = await call("POST", `/api/platform/imports/${up.body.id}/dry-run`, { token: tR, body: { columns: cols, programs: { groups: [{ names: ["P".repeat(290)], to: null, confirmed: false }] } } });
+  ok("AG18-CLOSEDa I1 pass: a 290-character program name previews (the name limit is the CSV cell limit)", longName.status < 300 && MAX_PROGRAM_NAME === MAX_CELL, { status: longName.status, detail: longName.body?.detail, MAX_PROGRAM_NAME, MAX_CELL });
+  const tooLong = await call("POST", `/api/platform/imports/${up.body.id}/dry-run`, { token: tR, body: { columns: cols, programs: { groups: [{ names: ["P".repeat(MAX_CELL + 1)], to: null, confirmed: false }] } } });
+  ok("AG18-CLOSEDa I1 fail: a name longer than any cell the reader accepts is refused (400 or 422)", tooLong.status === 400 || tooLong.status === 422, tooLong.status);
   const twoGroups = await call("POST", `/api/platform/imports/${up.body.id}/dry-run`, { token: tR, body: { columns: cols, programs: { groups: [{ names: ["FSW"], to: null, confirmed: true }, { names: ["FSW", "Notary"], to: null, confirmed: true }] } } });
   ok("AG18-CLOSEDa DW7 fail: a name in two groups → 422 naming it", twoGroups.status === 422 && /"FSW"/.test(twoGroups.body.detail), twoGroups.body);
 

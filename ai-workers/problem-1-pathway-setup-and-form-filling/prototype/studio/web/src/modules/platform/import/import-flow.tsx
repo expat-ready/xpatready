@@ -464,7 +464,7 @@ function BatchBody({ id }: { id: string }) {
       <FocusOnChange k={`${step}-${at}`} />
       <header className="flex flex-col gap-2">
         <h1 tabIndex={-1} data-step-heading className="truncate text-2xl font-semibold text-text outline-none" title={`Import ${b.targetLabel.toLowerCase()} from ${b.sourceName}`}>Import {b.targetLabel.toLowerCase()} from {b.sourceName}</h1>
-        {step === "columns" || step === "preview" ? <Steps at={at} programs={hasPrograms} /> : <p className="text-sm text-text-muted"><Pill tone={stateWords(b.state, b.counts).tone}>{stateWords(b.state, b.counts).text}</Pill></p>}
+        {step === "columns" || step === "preview" ? <Steps at={at} programs={!!programColumn} /> : <p className="text-sm text-text-muted"><Pill tone={stateWords(b.state, b.counts).tone}>{stateWords(b.state, b.counts).text}</Pill></p>}
       </header>
       {viewOnly ? <RowsTable b={b} phase="DRY_RUN" />
         : at === 1 ? <ColumnsStep b={b} columns={columns} setColumns={setColumns} declared={declared} setDeclared={setDeclared} onPreviewed={() => { setOnColumns(false); setOnPrograms(false); }} savedFrom={params.get("mapping") === "saved"} onPrograms={programColumn ? () => { setOnColumns(false); setOnPrograms(true); } : undefined} />
