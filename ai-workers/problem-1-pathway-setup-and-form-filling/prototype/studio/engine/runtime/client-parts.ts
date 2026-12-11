@@ -38,7 +38,14 @@ function sectionAnswers<A>(qs: { group: unknown; answer: A | null; rows: { answe
 }
 
 /** One part from units of one person: its counts worked out exactly as the case view works out a section's. */
+/** Each cut part's own unit title per fact ("Personal details (2 of 6)"), so a part on the base is named by what it shows. */
+const UNIT_TITLES = new WeakMap<ViewSection, Map<string, string>>();
 function partOf(id: string, title: string, units: Unit[], group: ViewSection["group"]): ViewSection {
+  const part = partBody(id, title, units, group);
+  UNIT_TITLES.set(part, new Map(units.flatMap((u) => u.questions.map((q) => [q.fact, u.title] as const))));
+  return part;
+}
+function partBody(id: string, title: string, units: Unit[], group: ViewSection["group"]): ViewSection {
   const first = units[0].from, questions = units.flatMap((u) => u.questions);
   const facts = new Set(questions.map((q) => q.fact)), labels = new Set(questions.map((q) => q.label));
   const all = sectionAnswers(questions, group);
@@ -54,10 +61,10 @@ function partOf(id: string, title: string, units: Unit[], group: ViewSection["gr
 
 /** Where each of a person's own single questions sits (`<person>|<fact>` → part key and title): the partition of the
  *  questionnaire with no answers given, which the parts keep while the client answers (review I1 on #PL-17). */
-export type PartMap = Map<string, { id: string; title: string }>;
+export type PartMap = Map<string, { id: string; title: string }>; // title: the question's own piece ("Personal details (2 of 6)")
 export function partMapOf(v: QuestionnaireView): PartMap {
   const m: PartMap = new Map();
-  for (const p of v.sections) if (!p.group && !relativeOf(p.subjectId)) for (const q of p.questions) m.set(`${p.subjectId}|${q.fact}`, { id: p.section, title: p.title });
+  for (const p of v.sections) if (!p.group && !relativeOf(p.subjectId)) for (const q of p.questions) m.set(`${p.subjectId}|${q.fact}`, { id: p.section, title: UNIT_TITLES.get(p)?.get(q.fact) ?? p.title });
   return m;
 }
 
@@ -130,16 +137,17 @@ function byBase(run: ViewSection[], base: PartMap, groupKeys: Set<string>): View
     if (!b) { b = { id, title, units: [], group, added }; byId.set(id, b); order.push(b); }
     return b;
   };
-  const add = (b: Bucket, from: ViewSection, q: Q) => { const u = b.units.at(-1); if (u?.from === from) u.questions.push(q); else b.units.push({ id: b.id, title: from.title, from, questions: [q] }); };
+  // A part is named by the pieces it shows now (the base's unit titles of its questions), never by one it does not.
+  const add = (b: Bucket, from: ViewSection, q: Q, title = from.title) => { const u = b.units.at(-1); if (u?.from === from && u.title === title) u.questions.push(q); else b.units.push({ id: b.id, title, from, questions: [q] }); };
   for (const s of run) for (const q of s.questions) {
     if (q.group) { add(bucket(s.section, listTitle(s), s.group), s, q); continue; }
     const at = base.get(`${s.subjectId}|${q.fact}`);
     // A base part key a repeating group now uses (never met) takes a suffix, so part keys stay unique.
-    if (at) add(bucket(groupKeys.has(at.id) ? `${at.id}~s` : at.id, at.title), s, q);
+    if (at) add(bucket(groupKeys.has(at.id) ? `${at.id}~s` : at.id, ""), s, q, at.title);
     else add(bucket(`${s.section}~new`, s.title, null, s), s, q);
   }
   return order.flatMap((b) => {
-    if (!b.added) return [partOf(b.id, b.title, b.units, b.group)];
+    if (!b.added) return [partOf(b.id, b.group ? b.title : [...new Set(b.units.map((u) => u.title))].join(" · "), b.units, b.group)];
     // Questions only an answer added: their own section's new parts, at most PART_BOXES each.
     const qs = b.units.flatMap((u) => u.questions), cut = pieces(qs, PART_BOXES);
     return cut.map((piece, i) => partOf(cut.length === 1 ? b.id : `${b.id}${i + 1}`, cut.length > 1 ? `${b.title} (${i + 1} of ${cut.length})` : b.title, [{ id: b.id, title: b.title, from: b.added!, questions: piece }], null));
