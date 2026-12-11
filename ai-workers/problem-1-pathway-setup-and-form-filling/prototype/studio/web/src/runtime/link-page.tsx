@@ -182,12 +182,14 @@ const LINK_UPLOADS = "/api/link/files/uploads";
 const CHECKING_POLL_MS = 4000, CHECKING_SLOW_MS = 30_000, CHECKING_FAST_FOR_MS = 2 * 60_000;
 function LinkDocuments({ stored, onEnded }: { stored: Stored; onEnded: (words: string | null) => void }) {
   // Break m1: a file the scanner never answers (held SCAN_PENDING) is asked about every 30 s after its first 2 minutes.
-  const checkingSince = React.useRef<number | null>(null);
+  const checkingSince = React.useRef<number | null>(null), checkingIds = React.useRef(new Set<string>());
   const q = useQuery({ queryKey: ["link", "documents", stored.session], queryFn: () => linkApi<LinkDocuments>("/documents", {}, stored.session), retry: false,
     refetchInterval: (query) => {
-      if (!query.state.data?.lines.some((l) => l.files.some((f) => f.checking))) { checkingSince.current = null; return false; }
-      checkingSince.current ??= Date.now();
-      return Date.now() - checkingSince.current < CHECKING_FAST_FOR_MS ? CHECKING_POLL_MS : CHECKING_SLOW_MS;
+      const checking = (query.state.data?.lines ?? []).flatMap((l) => l.files.filter((f) => f.checking).map((f) => f.id));
+      if (!checking.length) { checkingSince.current = null; checkingIds.current = new Set(); return false; }
+      // Review r2 nit 2: a file newly being checked asks every 4 s again, even while another is held for good.
+      if (checking.some((id) => !checkingIds.current.has(id))) { checkingSince.current = Date.now(); checkingIds.current = new Set(checking); }
+      return Date.now() - (checkingSince.current ?? 0) < CHECKING_FAST_FOR_MS ? CHECKING_POLL_MS : CHECKING_SLOW_MS;
     } });
   React.useEffect(() => { if (q.error instanceof ApiError && q.error.status === 401) onEnded(q.error.message); }, [q.error, onEnded]);
   if (q.isLoading) return <Shell><Skeleton className="mt-6 h-24 w-full" /></Shell>;
@@ -212,7 +214,7 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
   const buttons = React.useRef(new Map<string, HTMLButtonElement>());
   const [up, setUp] = React.useState<UploadState | null>(null);
   // CP1-UPLOAD-STATE: once stored, the status line says the checking words at once, until the list holds the new file;
-  // from then on it says only "Upload complete" and the file's own line says the scan words, its changes (sent, removed)
+  // from then on it says only "Upload complete" ("Not kept" once removed: review r2 I-1) and the file's own line says the scan words, its changes (sent, removed)
   // announced there (aria-live), also after a reload (review nit 1, break m3: said once, never twice).
   const before = React.useRef(new Set<string>());
   const newFile = l.files.find((x) => !before.current.has(x.id));
@@ -240,7 +242,7 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
             ref={(e) => { if (e) buttons.current.set(c.key, e); else buttons.current.delete(c.key); }}
             onClick={() => { if (busy) return; member.current = c.key || null; input.current?.click(); }}>{c.words}</Button>)}
           {/* One message at a time: the status while it runs, the alert once refused. */}
-          <span role="status" className="text-xs text-text-muted" data-upload-words={up?.phase ?? ""}>{!up || up.phase === "failed" ? "" : up.phase === "done" ? (newFile ? LINK_FILE_WORDS.uploaded : LINK_FILE_WORDS.checking) : up.words}</span>
+          <span role="status" className="text-xs text-text-muted" data-upload-words={up?.phase ?? ""}>{!up || up.phase === "failed" ? "" : up.phase === "done" ? (!newFile ? LINK_FILE_WORDS.checking : newFile.removed ? LINK_FILE_WORDS.notKept : LINK_FILE_WORDS.uploaded) : up.words}</span>
         </div>
         {up?.phase === "failed" ? <p role="alert" className="mt-1 text-xs text-text-danger" data-upload-refused>{up.words}</p> : null}
       </> : null}

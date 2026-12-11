@@ -57,3 +57,41 @@ Not tested: a visible-browser walk by a person (I used the headless replay), a r
 **Verdict: Approve** (no open Important; the three Nits are optional).
 
 Reviewer: Approve 4ce22cb911f0f735e27bc78242c547e0149b32b7
+
+## Round 2 (diff only, P-277): 4ce22cb911..5c92b8030eb084883e67d09a9e5451a362032fe3
+
+**1 Important, 2 Nit, 0 Pre-existing**
+
+Read: `git diff 4ce22cb911..5c92b8030e -- ai-workers` only (`web/src/runtime/link-page.tsx`, `contracts/person-link.ts`, `tests/check_cp1_upload_state_browser.ts`, and the records). Ran on my own copy `cp1rv2` :4473, PLATFORM_IDENTITY=local (never :4400), built from 5c92b8030e: `check_cp1_upload_state_browser.ts` **16/16, exit 0**. The copy was stopped afterwards. I did not run j_64, so no tracked PNGs changed.
+
+### Earlier findings
+* Breaker M1 (Major: a failed repeat ask threw away an upload running on another line): **fixed, root cause.** `link-page.tsx:196` `q.isError && !q.data` keeps the lines mounted, so no upload is aborted. A 401 still ends the session through the effect (`:194`), which is unchanged. U6 passed in my run (`refused6: 2, listKept: true, done6: true`, a new stored doc). The builder's mutation shows U6 fails without the guard.
+* Breaker m1 / round 1 Nit 2 (repeat asks never end): **fixed** (`:186-191`). The page asks every 30 s after 2 minutes. See Nit 2 below for a side effect.
+* Round 1 Nit 1 / breaker m3 (removal sentence said twice; nothing announced after a reload): **fixed as written.** U3 now checks the sentence is said once. The file lines are an `aria-live="polite"` wrapper (`data-link-files`), so a change to sent or removed is announced after a reload too. But the new status word adds Important 1.
+* Round 1 Nit 3 (`mine` shadowing): **fixed** (`newFile`).
+* Breaker m2 ("Received" while checking): answered as Question 3 (copy pass). Accepted: it is Sample wording, not logic.
+* The `[data-upload-words='done']` waits (j_64 :115/:221/:269/:323, j_66 :88): still met, because the phase attribute is unchanged and the span always has text when done. j_64 asserts no done words.
+
+### Findings (in the round 2 diff)
+1. **Important: contradictory state words** (the fix adds them). `web/src/runtime/link-page.tsx:243`. The status line now says "Upload complete" whenever the list holds the new file, also after the file was **removed**. My U3 output and screenshot (`product/screens/CP1-UPLOAD-STATE/u3-375-removed.png`, git-ignored) show: "Needed again · infected-….pdf · Removed: this file could not be kept. Please upload it again. [Upload a new file…] Upload complete". The client is told in one line that the file was not kept and that the upload is complete. This is the one outcome where the client must act. Before this diff, the line said the same sentence twice, which was clumsy but consistent. Fix: when `newFile?.removed`, the status line says a short word that agrees with the file, such as "Not kept" (Sample), per round 1's Nit 1. Keep it **non-empty**, because an empty span is not visible and the `[data-upload-words='done']` waits (j_66 :88, U6) would time out. Add a check to U3 that the bad line's status line is not `LINK_FILE_WORDS.uploaded`. This is a symptom-level fix of a wording choice, so no root cause is in question.
+2. **Nit: slow asking carries over to new uploads.** `link-page.tsx:189`. `checkingSince` resets only when nothing on the page is checking. Once one file is held SCAN_PENDING for good (the U4 case), every later upload on that page view is asked about only every 30 s. "Sent ✓" then comes up to 30 s later than it would at 4 s. Fix: reset `checkingSince` when a new file id starts checking, for example by keying it on the set of checking ids.
+3. **Nit: test proves less than it says.** `tests/check_cp1_upload_state_browser.ts:190`. `refused6 >= 2` also counts the repeat ask that the upload's own end triggers (`invalidateQueries`, `link-page.tsx:226`). With about 2.4 MB in 1 MB chunks at 2.5 s each, the upload takes about 8 s, and the second 503 can come after it ends. `listKept` proves the fix, but "during a slow upload" is not pinned down. Fix: count only the 503s answered before the last PATCH completes, or assert `data-upload-words` is still `uploading` when the second 503 is sent.
+
+### Journey test (reviewer, round 2, headless replay of the check at 375 / 1024 / 1440 px)
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | U1–U6 pass |
+| Next step obvious | 1 | "Upload a new file…" is offered on the reopened line |
+| Plain words | 1 | No virus or scanner words |
+| Feedback and state | ½ | "Upload complete" beside the removal words (Important 1) |
+| Correct data | 1 | 409/410 underneath; the replacement is stored in U6 |
+| Error recovery | 1 | A failed repeat ask keeps the list and the running upload (M1 fixed) |
+| Accessibility and screen sizes | ½ | axe 0 and no sideways scroll; polite live region added. No real screen reader, no 200 % zoom |
+| Speed | ½ | About 1 min to "Sent ✓"; up to 30 s later after a stuck file (Nit 2); no LCP/CLS timings |
+| Visual quality | ½ | Contradictory words on the removed line (Important 1) |
+| Trust and sources | 1 | Sample wording marked |
+**Score 8 / 10. Pass (8+, no 0).** To raise it: fix Important 1.
+
+**Verdict: Block** (round 2 with Important 1 open; per REVIEW.md §6, the tech lead decides). To fix: Important 1. Nits 2 and 3 are optional.
+
+Reviewer: Block 5c92b8030eb084883e67d09a9e5451a362032fe3

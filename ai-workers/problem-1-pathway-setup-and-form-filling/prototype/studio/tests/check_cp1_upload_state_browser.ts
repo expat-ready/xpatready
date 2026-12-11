@@ -153,7 +153,7 @@ try {
   const badLine = (await p.locator(row(lineBad.id)).innerText()).replace(/\s+/g, " ");
   ok("CP1 U3: the EICAR file reopens its line (\"Needed again\") with the plain words asking for a new upload (said once), and an upload button is offered",
     removedShown && (await p.locator(`${row(lineBad.id)} [data-link-line-state]`).textContent()) === LINK_FILE_WORDS.again && badLine.split(LINK_FILE_WORDS.removed).length - 1 === 1
-    && (await p.locator(`${row(lineBad.id)} [data-link-upload]`).count()) > 0 && !/virus|EICAR|infected/i.test(badLine.replace(`infected-${run}.pdf`, "")), badLine);
+    && (await p.locator(`${row(lineBad.id)} [data-link-upload]`).count()) > 0 && (await u3.status.textContent()) === LINK_FILE_WORDS.notKept && !/virus|EICAR|infected/i.test(badLine.replace(`infected-${run}.pdf`, "")), badLine);
   ok("CP1 U3: underneath, the EICAR file is never served (409 while checked, 410 once removed)", (servedB === null || servedB === 409) && (await bytes(docB)) === 410, { servedB });
   await p.locator(row(lineBad.id)).screenshot({ path: join(SHOTS, "u3-375-removed.png") });
 
@@ -182,8 +182,9 @@ try {
   // ------------------------------------------- U6 (break M1): a failed ask-again never drops an upload on another line
   const { ctx: ctx6, p: p6 } = await open(1440, 900);   // the unreadable file is still checking: the page asks every 4 s
   await p6.route("**/api/link/files/uploads/*", async (r) => { if (r.request().method() === "PATCH") await new Promise((res) => setTimeout(res, 2500)); await r.continue().catch(() => undefined); });
+  // Review r2 nit 3: only the asks refused while the upload still runs count (not the one its own end makes).
   let refused6 = 0;
-  await p6.route("**/api/link/documents", async (r) => { refused6++; await r.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Service Unavailable", status: 503 }) }); });
+  await p6.route("**/api/link/documents", async (r) => { if ((await p6.locator(`${row(lineBad.id)} [data-upload-words]`).getAttribute("data-upload-words").catch(() => null)) !== "done") refused6++; await r.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Service Unavailable", status: 503 }) }); });
   const big = Buffer.from(textPdf(["SYNTHETIC SPECIMEN - CP1-UPLOAD-STATE replacement", run, ...Array.from({ length: 40_000 }, (_, i) => `Sample filler line ${String(i).padStart(6, "0")} for the slow upload (CP1 U6).`)]));
   const [chooser6] = await Promise.all([p6.waitForEvent("filechooser"), p6.locator(`${row(lineBad.id)} [data-link-upload]`).first().click()]);
   await chooser6.setFiles({ name: `replacement-${run}.pdf`, mimeType: "application/pdf", buffer: big });
