@@ -15,7 +15,7 @@ export function HelpPage() {
   // After the frame's own first paint (a frame may move focus as a page opens), so the entry keeps it.
   React.useEffect(() => {
     if (!hash) return;
-    const id = requestAnimationFrame(() => { const el = document.getElementById(`${decodeURIComponent(hash.slice(1))}-h`); if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: "start" }); } });
+    const id = requestAnimationFrame(() => { let key = hash.slice(1); try { key = decodeURIComponent(key); } catch { /* a malformed address: read it as typed */ } const el = document.getElementById(`${key}-h`); if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: "start" }); } });
     return () => cancelAnimationFrame(id);
   }, [hash]);
   return (

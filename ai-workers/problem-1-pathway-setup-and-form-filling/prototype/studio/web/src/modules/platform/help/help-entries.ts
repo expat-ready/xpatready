@@ -74,7 +74,7 @@ export const HELP: readonly HelpEntry[] = [
     link: { label: "Retainer templates", to: "/front-office/settings/retainer-templates" },
   },
   {
-    id: "client-sign", title: "Signing your agreement", where: "The client's signing link",
+    id: "client-sign", title: "Signing your agreement", where: "Your signing link",
     sentences: [
       "This page shows the agreement your representative sent you, with its fees and who represents you.",
       "Read it, confirm the code we email you when asked, then agree and sign.",
@@ -92,7 +92,7 @@ export const HELP: readonly HelpEntry[] = [
     link: { label: "All cases", to: "/cases" },
   },
   {
-    id: "questionnaire", title: "The client questionnaire", where: "Cases › a case › Client questionnaire",
+    id: "questionnaire", title: "The client questionnaire", where: "Your case › Client questionnaire",
     sentences: [
       "The questionnaire asks each fact once, for everyone travelling on the application.",
       "Each answer is saved when you press Save, so you can stop and come back at any time.",
@@ -132,7 +132,7 @@ export const HELP: readonly HelpEntry[] = [
     sentences: [
       "A release is a frozen copy of this combination's set-up.",
       "A case opens on one release and stays on it, so your later changes never move an open case.",
-      "Draft changes wait here until you release them; the header says how many there are.",
+      "Draft changes wait until you release them; this page says when the draft matches the release.",
     ],
     link: { label: "Open the releases", to: "/releases" },
   },

@@ -223,6 +223,9 @@ try {
     const st2 = (await fetch(`${BASE}${to}`)).status;
     ok(`PL-9 H4: ${to} answers 200`, st2 === 200, st2);
   }
+  // Break m1: a malformed address after "#" draws the page and throws nothing.
+  const odd = await context(); await odd.p.goto(`${BASE}/help#%E0%A4%A`);
+  await odd.p.getByRole("heading", { level: 1, name: "Help" }).waitFor({ timeout: 30_000 }); await odd.p.waitForTimeout(300);
   // A "?" panel's All help topics lands on its entry in the same tab, its heading focused; and so does the address typed.
   await pub.p.goto(`${BASE}/pricing`);
   await pub.p.getByRole("button", { name: "Help: Choosing a plan", exact: true }).click();
