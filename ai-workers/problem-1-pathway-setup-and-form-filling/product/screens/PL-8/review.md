@@ -44,3 +44,26 @@ BIC-01 to BIC-20 are case-side checks; this is a public page with no case, perso
 A real screen reader; an intended user's unaided walk (D17, D20); a hosted copy with real Cognito, SES and S3.
 
 Reviewer: Changes 471c552f8cb234de8aa0d8f264be2cd3b7203469
+
+## Round 2 (diff only, P-277): `git diff 471c552f8c..b59255dc07`
+**0 Important, 0 Nit, 0 Pre-existing** new. Every round-1 finding and breaker finding is fixed, each with a check that would fail without the fix (root cause, not symptom). Run here on isolated copy `pl8r` :4709 (stopped after; US$0): `check_pl8_public_status.ts` 24/24, `check_pl8_public_status_browser.ts` 22/22, `check_pf113_maintenance_web.ts` 13/13. The code is the same as 411d92ef41, where the coordinator also ran pf113 API 40/40, browser 31/31 and IR-13 43/43. b59255dc changes only the PR body.
+
+| Finding | Fixed in the diff | Proof that fails without it |
+|---|---|---|
+| 1 Important: firm sign-in ignored by App | `public-status.ts`: App needs readiness ok **and** the `firm-sign-in` row not Not working; a row not checked yet, or a list that cannot be read, leaves App to readiness | S2 "Not working firm sign-in → App, Client links, form fill Not working"; S2 pass "no row yet → Working" |
+| 2 Nit: two full stops | `contract.ts` `checked()` adds "." only when the time does not end in one | P3 "one full stop" ("…1:35 p.m.") |
+| 3 Nit: empty summary | `public-status-page.tsx` summary falls back to `C.checking` | P3 "Not checked yet → summary never empty" |
+| 4 Nit: form fill fails open | `fill` is Working only when `fill_queue.ok === true` | S2 "ok null → Not working" (was a pass case before) |
+| B1 Major: cover over /status after Back | `lib/maintenance.ts` `NEVER_COVERED = /^\/(system|status)(\/|$)/`, used by the gate in place of the `/system` test | P2 "Pricing (covered) → Back → cover lifted"; S7 regex (`/statusx`, `/pricing`, `/cases` still covered) |
+| B2 Major: Working during maintenance | `duringMaintenance`: App, Client links, File uploads, IRCC form fill read "Under maintenance" while on; Email keeps its check; summary `inMaintenance` | S7, P2 "Under maintenance, never Working"; axe 0 with the warn pill |
+| B3 Minor: full stop | Same fix as finding 2 | — |
+| B4 Minor: lax schema | zod `refine`: exactly the five distinct parts, readable `asOf` and `estimatedEnd` | S7 (five bad shapes refused), P3 (junk answer → "could not be read") |
+| B5 Minor: read never answers | `AbortSignal.timeout(15 s)` on the read | P3 "hung read → could not be read" (15.6 s) |
+| B6 Minor: two French wordings | `noEndFr` now matches the cover: "…n'a été indiquée." | Reading the diff (copy text only) |
+
+Checked in the diff and fine: the lifted cover on /status does not say "ExpatReady is back.", because that is said only when the probe finds the app open again. The app is not inert while the cover is lifted, as was already true for /system. PF-113's web rules still pass (13/13).
+Seen and not raised (edge, behaviour unchanged): `NEVER_COVERED` is case-sensitive, as the `/system` test was, so `/STATUS` reached by Back could still be covered.
+
+**Verdict, round 2: Ship (Approve).** Round 1's Important finding is fixed, and the breaker's two Majors (B1, B2) and four Minors (B3 to B6) are fixed.
+
+Reviewer: Approve b59255dc076a8f4a0db05ce848ebe9fa138dc9f7
