@@ -1,0 +1,3 @@
+Entry points: SA4-TAXNUM (R1.21; SA-4-60, -61): `PUT /api/platform/billing/tax-numbers` (Owner only, `agent/subscription:cancel`; `@HoldOpen`; GST/HST in the CRA's format, QST Sample format, or "not registered"; 409 outside Canada or before the address; one audit line `platform.firm.tax_numbers_changed`); `GET billing` adds `taxNumbers`; the stand-in invoice prints both parties' details (copied at issue).
+Tables: platformFirm (adds gst_hst_number, qst_number, sales_tax_not_registered, each format checked at the database).
+Tests: tests/check_sa4_taxnum.ts (formats, Ontario, Quebec, outside Canada, Admin 403, the invoice's SA-4-61 items, a change applies from the next invoice), tests/check_sa4_taxnum_browser.ts (the section by keyboard, axe-core, 1440 and 390 px).

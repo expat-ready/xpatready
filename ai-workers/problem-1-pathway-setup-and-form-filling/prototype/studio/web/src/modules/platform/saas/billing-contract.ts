@@ -12,6 +12,9 @@ export const Billing = z.object({
   cardOnFile: z.boolean().nullable(), cancelAtPeriodEnd: z.boolean().nullable(), billingAvailable: z.boolean(),
   hold: z.object({ reason: z.string(), since: z.string(), deletionDate: z.string() }).nullable(),
   businessAddress: z.unknown().nullable(),
+  /** SA4-TAXNUM: the firm's sales tax numbers (absent on an older server: not shown). */
+  taxNumbers: z.object({ asked: z.boolean(), quebec: z.boolean(), addressSaved: z.boolean(), gstHstNumber: z.string().nullable(), qstNumber: z.string().nullable(), notRegistered: z.boolean(), recorded: z.boolean(),
+    formats: z.object({ gstHst: z.string(), qst: z.string() }) }).optional(),
 });
 export type Billing = z.infer<typeof Billing>;
 export type AddressValue = z.infer<typeof Address>;
@@ -110,4 +113,17 @@ export const WORDS = {
   checking: "Checking for changes from Stripe…",
   slow: "This is taking longer than usual. We haven't seen the change from Stripe yet; refresh in a minute.",
   noView: "Plan details are for the firm's Owner and Admin.",
+} as const;
+
+/** SA4-TAXNUM: the tax numbers' save answer and the section's words. GST/HST format from the CRA (compliance-trace
+ *  SA4-TX1); the QST format is Sample (SA4-TX2). */
+export const SetTaxNumbersAnswer = z.object({ saved: z.literal(true), changed: z.boolean(), next: z.string().optional() });
+export const TAX_WORDS = {
+  why: "Your GST/HST number (and QST number for a Quebec address) goes on every invoice we send you. Needed before your first invoice.",
+  gstHint: "9 digits, RT and 4 digits, like 123456789 RT 0001 (the CRA's format). We check the format only.",
+  qstHint: "10 digits, TQ and 4 digits, like 1234567890 TQ 0001 (Sample format). We check the format only.",
+  notRegistered: "My firm is not registered for GST/HST or QST",
+  ownerOnly: "Only your firm's Owner can change these.",
+  addressFirst: "Add your business address first: which numbers you need depends on your province.",
+  missing: "Not recorded yet.",
 } as const;

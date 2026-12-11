@@ -68,6 +68,11 @@ model PlatformFirm {
   /// postal_code, country, phone — the shape samples/firms.json's office uses.
   businessAddress Json?              @map("business_address")
   billingEmail    String?            @map("billing_email")
+  /// SA4-TAXNUM (R1.21; SA-4-60): the firm's GST/HST account number (CRA: 9-digit BN, RT, 4 digits; stored "123456789 RT 0001"),
+  /// its QST number (Quebec firms; format Sample) and its "not registered" declaration. Format only, no registry check.
+  gstHstNumber    String?            @map("gst_hst_number")
+  qstNumber       String?            @map("qst_number")
+  salesTaxNotRegistered Boolean      @default(false) @map("sales_tax_not_registered")
   contactEmail    String             @unique @map("contact_email")
   createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz

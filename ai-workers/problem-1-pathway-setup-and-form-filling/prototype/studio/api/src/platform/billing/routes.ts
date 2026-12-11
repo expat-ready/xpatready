@@ -75,6 +75,10 @@ export class BillingController {
   @Put("billing/address") @HoldOpen() @PermissionKeys("agent/subscription:pay")
   address(@Req() r: R, @Body() b: unknown) { return this.a.setAddress(staffOf(r), parseInput(Address, b ?? {})); }   // PF-28: the one input rule (422, fields)
 
+  /** SA4-TAXNUM: the firm's sales tax numbers, Owner only (subscription:cancel is the Owner's alone in PF-3's catalogue). */
+  @Put("billing/tax-numbers") @HoldOpen() @PermissionKeys("agent/subscription:cancel")
+  taxNumbers(@Req() r: R, @Body() b: unknown) { return this.a.setTaxNumbers(staffOf(r), b); }
+
   @Post("billing/checkout") @HttpCode(200) @HoldOpen() @PermissionKeys("agent/subscription:update-card")
   checkout(@Req() r: R) { return this.a.card(staffOf(r)); }
 
