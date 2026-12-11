@@ -7,8 +7,10 @@
 //    and "none apply" work as before (an entry is never split across screens);
 //  * every other question goes into parts of at most PART_BOXES questions, in the view's order: a long section is split
 //    into near-equal pieces ("Personal details (2 of 7)"), and short neighbouring sections of the same person share one.
-// The cap counts every question of a part, hidden ones too, so a condition that shows or hides a question never moves it
-// to another part and never adds or drops a part of its own (QA-388: the "Part n of N" total). The same questions, with
+// The parts are cut once, on the questionnaire with no answers given (`base`), and kept while the client answers (QA-388:
+// the "Part n of N" total; review I1): the cap counts every question of a part, hidden ones too, so a condition that shows
+// or hides a question never moves it or adds or drops a part; a form that starts to apply adds new parts of its own
+// questions after the others, and one that stops applying takes its questions away, as sections did. The same questions, with
 // the same answers, rows, checks and confirmations, only in other parts; staff views (agent mode) are never regrouped.
 // Generic: no form, section, combination or fact named here (P-319). Pure.
 import { groupLabel, type QuestionnaireView, type ViewCheck, type ViewSection } from "../../contracts/runtime.ts";
@@ -50,26 +52,34 @@ function partOf(id: string, title: string, units: Unit[], group: ViewSection["gr
   };
 }
 
-/** The client's parts of a questionnaire view (see the head of this file). Sections in, parts out, in the same order. */
-export function clientParts<V extends QuestionnaireView>(v: V): V {
+/** Where each of a person's own single questions sits (`<person>|<fact>` → part key and title): the partition of the
+ *  questionnaire with no answers given, which the parts keep while the client answers (review I1 on #PL-17). */
+export type PartMap = Map<string, { id: string; title: string }>;
+export function partMapOf(v: QuestionnaireView): PartMap {
+  const m: PartMap = new Map();
+  for (const p of v.sections) if (!p.group && !relativeOf(p.subjectId)) for (const q of p.questions) m.set(`${p.subjectId}|${q.fact}`, { id: p.section, title: p.title });
+  return m;
+}
+
+/** A list part's title: the section's own when the part is all of it, else the section's title naming its list. */
+const listTitle = (s: ViewSection) => (s.questions.some((q) => !q.group) ? `${s.title}: list` : s.title);
+
+/** The client's parts of a questionnaire view (see the head of this file). Sections in, parts out, each person's parts
+ *  where that person first shows. `base`: the parts of the same questionnaire with no answers given (partMapOf); a
+ *  question it holds stays in its part, so an answer never re-cuts the parts; a question only an answer adds (a form
+ *  that starts to apply) goes into a new part of its own section, after the parts before it. */
+export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap): V {
   const out: ViewSection[] = [];
   /** Where each (person, fact) now is, so a check on it names its part. */
   const partOfFact = new Map<string, string>();
   const push = (p: ViewSection) => { out.push(p); for (const q of p.questions) partOfFact.set(`${p.subjectId}|${q.fact}`, p.section); };
 
-  // Runs of one person's consecutive sections; a relative's sections all join the run where the relative first shows.
-  const runs: ViewSection[][] = [], relativeRun = new Map<string, ViewSection[]>();
-  for (const s of v.sections) {
-    if (relativeOf(s.subjectId)) {
-      const r = relativeRun.get(s.subjectId);
-      if (r) { r.push(s); continue; }
-      const run = [s]; relativeRun.set(s.subjectId, run); runs.push(run); continue;
-    }
-    const last = runs.at(-1);
-    if (last && last[0].subjectId === s.subjectId && !relativeOf(last[0].subjectId)) last.push(s); else runs.push([s]);
-  }
+  // Each person's sections, and each relative's, in their order (review I1: a relative between a person's own sections
+  // never splits that person's run).
+  const runs = new Map<string, ViewSection[]>();
+  for (const s of v.sections) (runs.get(s.subjectId) ?? runs.set(s.subjectId, []).get(s.subjectId)!).push(s);
 
-  for (const run of runs) {
+  for (const run of runs.values()) {
     if (relativeOf(run[0].subjectId)) {
       // One part per relative. A list relative is already one repeating group (its key stays); a parent's sections join.
       const groups = run.filter((s) => s.group);
@@ -79,8 +89,10 @@ export function clientParts<V extends QuestionnaireView>(v: V): V {
       } else run.forEach(push); // never met: two repeating groups of one relative stay as they are
       continue;
     }
-    // A person's own sections: repeating groups stand alone; the other questions are cut into units of at most PART_BOXES,
-    // then neighbouring units share a part while the part holds at most PART_BOXES.
+    const groupKeys = new Set(run.filter((s) => s.questions.some((q) => q.group)).map((s) => s.section));
+    if (base) { byBase(run, base, groupKeys).forEach(push); continue; }
+    // No base (the questionnaire with no answers given is being cut): repeating groups stand alone; the other questions
+    // are cut into units of at most PART_BOXES, then neighbouring units share a part while it holds at most PART_BOXES.
     let open: Unit[] = [], size = 0;
     const close = () => {
       if (!open.length) return;
@@ -96,7 +108,7 @@ export function clientParts<V extends QuestionnaireView>(v: V): V {
         if (size + qs.length > PART_BOXES) close();
         open.push(unit); size += qs.length;
       });
-      if (grouped.length) { close(); push(partOf(s.section, s.title, [{ id: s.section, title: s.title, from: s, questions: grouped }], s.group)); }
+      if (grouped.length) { close(); push(partOf(s.section, listTitle(s), [{ id: s.section, title: s.title, from: s, questions: grouped }], s.group)); }
     }
     close();
   }
@@ -105,4 +117,31 @@ export function clientParts<V extends QuestionnaireView>(v: V): V {
   const sections = out;
   const checks: ViewCheck[] = v.checks.map((c) => (c.fact && c.section !== null && partOfFact.has(`${c.subjectId}|${c.fact}`) ? { ...c, section: partOfFact.get(`${c.subjectId}|${c.fact}`)! } : c));
   return { ...v, sections, checks, summary: { ...v.summary, answered: sections.reduce((n, x) => n + x.answered, 0), confirmed: sections.reduce((n, x) => n + x.confirmed, 0), missing: sections.reduce((n, x) => n + x.missing.length, 0) } };
+}
+
+/** One person's parts on the base's partition: each single question in the part the base gives it; a question the base
+ *  does not hold, in new parts of its own section (cut at PART_BOXES); repeating groups whole. In the order the parts
+ *  first show while the person's questions are read in order. */
+function byBase(run: ViewSection[], base: PartMap, groupKeys: Set<string>): ViewSection[] {
+  type Bucket = { id: string; title: string; units: Unit[]; group: ViewSection["group"]; added?: ViewSection };
+  const order: Bucket[] = [], byId = new Map<string, Bucket>();
+  const bucket = (id: string, title: string, group: ViewSection["group"] = null, added?: ViewSection) => {
+    let b = byId.get(id);
+    if (!b) { b = { id, title, units: [], group, added }; byId.set(id, b); order.push(b); }
+    return b;
+  };
+  const add = (b: Bucket, from: ViewSection, q: Q) => { const u = b.units.at(-1); if (u?.from === from) u.questions.push(q); else b.units.push({ id: b.id, title: from.title, from, questions: [q] }); };
+  for (const s of run) for (const q of s.questions) {
+    if (q.group) { add(bucket(s.section, listTitle(s), s.group), s, q); continue; }
+    const at = base.get(`${s.subjectId}|${q.fact}`);
+    // A base part key a repeating group now uses (never met) takes a suffix, so part keys stay unique.
+    if (at) add(bucket(groupKeys.has(at.id) ? `${at.id}~s` : at.id, at.title), s, q);
+    else add(bucket(`${s.section}~new`, s.title, null, s), s, q);
+  }
+  return order.flatMap((b) => {
+    if (!b.added) return [partOf(b.id, b.title, b.units, b.group)];
+    // Questions only an answer added: their own section's new parts, at most PART_BOXES each.
+    const qs = b.units.flatMap((u) => u.questions), cut = pieces(qs, PART_BOXES);
+    return cut.map((piece, i) => partOf(cut.length === 1 ? b.id : `${b.id}${i + 1}`, cut.length > 1 ? `${b.title} (${i + 1} of ${cut.length})` : b.title, [{ id: b.id, title: b.title, from: b.added!, questions: piece }], null));
+  });
 }

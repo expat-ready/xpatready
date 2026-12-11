@@ -6,11 +6,12 @@
 //  3. the same facts are asked of the same people, with the same answers (a half-filled copy keeps every answer);
 //  4. the parts do not move while the client answers: the same questions give the same parts and the same total (QA-388);
 //  5. a check names the part that holds its question; the counts add up as before; staff views keep the sections.
-// Mutation: set PART_BOXES to 6 in client-parts.ts and check 1 fails; drop the relative join and check 2 fails.
+// Mutation: set PART_BOXES to 6 in client-parts.ts and check 1 fails; drop the relative join and check 2 fails; cut the
+// parts on the answered view (no base) and "caseView 4 (review I1)" fails.
 //   tsx studio/tests/runtime/check_pl17_grouping.ts
 import fc from "fast-check";
 import { caseView, type Answer, type Participant } from "../../engine/runtime/case.ts";
-import { clientParts, PART_BOXES } from "../../engine/runtime/client-parts.ts";
+import { clientParts, PART_BOXES, partMapOf } from "../../engine/runtime/client-parts.ts";
 import type { Snapshot } from "../../engine/snapshot.ts";
 import type { QuestionnaireView, ViewCheck, ViewSection } from "../../contracts/runtime.ts";
 import { recorder } from "./api.ts";
@@ -130,6 +131,25 @@ prop("property 4: a condition that shows or hides a question never moves it to a
   return [...a].every(([k, part]) => !b.has(k) || b.get(k) === part);
 }), 300);
 
+prop("property 4 (review I1): a section an answer adds (a form that starts to apply), anywhere among a person's sections, never moves a question of the parts cut with no answers; its own questions get new parts of at most 5, and every earlier part keeps its key", fc.property(viewArb, fc.nat(), fc.integer({ min: 1, max: 12 }), (ps, where, n) => {
+  const before = viewOf(ps), base = partMapOf(clientParts(before));
+  const own = before.sections.filter((s) => !isRelative(s.subjectId)), at = before.sections.indexOf(own[where % own.length]);
+  const subject = before.sections[at].subjectId;
+  const added = viewOf([{ sections: [{ singles: Array.from({ length: n }, () => ({ hidden: false, required: true, answer: null, problem: false })), grouped: 0 }], relatives: [], sibling: false }]).sections[0];
+  const extra: ViewSection = { ...added, subjectId: subject, about_label: subject, section: "added", questions: added.questions.map((q) => ({ ...q, subjectId: subject, fact: `new.${q.fact}` })) };
+  const after = clientParts({ ...before, sections: [...before.sections.slice(0, at), extra, ...before.sections.slice(at)] }, base);
+  const was = new Map(clientParts(before, base).sections.flatMap((s) => s.questions.map((q) => [`${s.subjectId}|${q.fact}`, s.section] as const)));
+  const now = new Map(after.sections.flatMap((s) => s.questions.map((q) => [`${s.subjectId}|${q.fact}`, s.section] as const)));
+  const keys = after.sections.map((s) => `${s.subjectId}|${s.section}`);
+  return [...was].every(([k, part]) => now.get(k) === part) && after.sections.filter((s) => s.questions.some((q) => q.fact.startsWith("new."))).every((s) => s.questions.length <= PART_BOXES && s.questions.every((q) => q.fact.startsWith("new.")))
+    && new Set(keys).size === keys.length && clientParts(before, base).sections.every((s) => keys.includes(`${s.subjectId}|${s.section}`));
+}), 300);
+prop("property 4: with no added question, the parts on the base are the parts cut without it (same keys, same questions, same order per person)", fc.property(viewArb, (ps) => {
+  const v = viewOf(ps), plain = clientParts(v), based = clientParts(v, partMapOf(plain));
+  const per = (x: QuestionnaireView) => [...new Set(x.sections.map((s) => s.subjectId))].map((id) => x.sections.filter((s) => s.subjectId === id && !s.group).map((s) => `${s.section}:${s.questions.map((q) => q.fact).join("+")}`).join(",")).join("\n");
+  return per(plain) === per(based) && partition(plain) === partition(based);
+}), 300);
+
 // 5. Checks, order, ids.
 prop("property 5: a check on a question names the part that holds it", fc.property(viewArb, (ps) => {
   const v = clientParts(viewOf(ps));
@@ -205,5 +225,25 @@ ok("caseView 3: on a half-filled copy every saved answer shows on its question, 
 const yes = sqr([...answers.filter((a) => a.field !== "person.has_other_name"), say("p0", "person.has_other_name", true, 999)]);
 const whereOther = (v: QuestionnaireView) => v.sections.find((s) => s.subjectId === "p0" && s.questions.some((q) => q.fact === "person.other_name"))?.section;
 ok("caseView 4: a Yes that shows the other-name question keeps the total and puts the question in the part it was in", yes.sections.length === totals[0] && whereOther(yes) === whereOther(sqr(answers)) && yes.sections.some((s) => s.questions.some((q) => q.fact === "person.other_name" && !q.hidden)));
+
+// Review I1: an answer that makes a form apply (F 2, for a person with another name: a Yes makes it apply) adds its questions in
+// new parts; no question already asked moves, and every earlier part keeps its key.
+const S2 = { ...S,
+  canonical_fields: [...(S.canonical_fields as object[]), ...["a", "b", "c"].map((x) => ({ id: `person.extra_${x}`, meaning: `Sample extra ${x}`, value_type: "text" }))],
+  sections: [{ id: "personal", title: "Personal" }, { id: "jobs", title: "Jobs" }, { id: "extra", title: "Extra" }, { id: "names", title: "Names" }, { id: "births", title: "Births" }],
+  placements: [...(S.placements as object[]), ...["a", "b", "c"].map((x) => ({ fact: `person.extra_${x}`, section_id: "extra", repeats: "per_person", collected_from: "client_questionnaire" }))],
+  forms: [...(S.forms as object[]), { form_number: "F 2", title: "Other names", who: "each_applicant", status: "conditional", condition: { subjectKind: "PERSON", op: "eq", field: "person.has_other_name", value: true } }],
+  field_maps: [...(S.field_maps as object[]), { form_number: "F 2", form_edition: "F 2 (01-2026)", official_file: "f2.pdf", entries: ["a", "b", "c"].map((x, i) => ({ data_path: `F2[0].A[0].Box${i}[0]`, outcome: "mapped", fact: `person.extra_${x}`, person: "form_subject", row: null, transform: "as_is" })) }],
+} as unknown as Snapshot;
+// No first (F 2 does not apply: its questions are not asked), then Yes (it applies): as the reviewer's Married → Common-law.
+const before2 = caseView(S2, people, [say("p0", "person.has_other_name", false, 1)], [], "sqr", TODAY), after2 = caseView(S2, people, [say("p0", "person.has_other_name", true, 1)], [], "sqr", TODAY);
+const partsOf = (v: QuestionnaireView) => new Map(v.sections.flatMap((s) => s.questions.map((q) => [`${s.subjectId}|${q.fact}`, s.section] as const)));
+const isExtra = (s: ViewSection) => s.subjectId === "p0" && s.questions.some((q) => q.fact.startsWith("person.extra_"));
+ok("caseView 4 (review I1): a form that starts to apply adds its questions (absent on No, asked on Yes)", !before2.sections.some(isExtra) && after2.sections.some(isExtra), after2.sections.filter(isExtra).map((s) => `${s.section}:${s.questions.length}`));
+ok("caseView 4 (review I1, fails when the parts are cut on the answered view): no question already asked moves, and every earlier part keeps its key", [...partsOf(before2)].every(([k, part]) => partsOf(after2).get(k) === part) && before2.sections.every((s) => after2.sections.some((x) => x.subjectId === s.subjectId && x.section === s.section)),
+  [...partsOf(before2)].filter(([k, part]) => partsOf(after2).get(k) !== part));
+ok("caseView 4: every part still holds at most 5 boxes (lists aside), and the parts the Yes adds hold only the form's questions or their part of the no-answer cut", after2.sections.every((s) => s.group || isRelative(s.subjectId) || s.questions.length <= PART_BOXES) && after2.sections.length >= before2.sections.length, [before2.sections.length, after2.sections.length]);
+const back = caseView(S2, people, [say("p0", "person.has_other_name", false, 1)], [], "sqr", TODAY);
+ok("caseView 4: No again gives exactly the parts of the first No", JSON.stringify(back.sections.map((s) => [s.subjectId, s.section, s.title, s.questions.map((q) => q.fact)])) === JSON.stringify(before2.sections.map((s) => [s.subjectId, s.section, s.title, s.questions.map((q) => q.fact)])));
 
 process.exit(summary() ? 1 : 0);
