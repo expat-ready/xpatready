@@ -1,0 +1,54 @@
+Title: runtime: C6.4 R1.63 AG9-REJECT — staff accept or reject a client's document with a reason; the client uploads again
+
+**Shared contract changed (additive only):** `contracts/documents.ts` gains `ACCEPT_FROM`, `REJECT_FROM` and the `Reject` body; `contracts/person-link.ts` gains `LinkDocumentLine.ask`. No migration (the states Approved and Rejected were already in the model). Permissions path: two new staff routes behind the existing case reach (the tech lead reads the diff).
+
+Capabilities: C6.4
+Fixes: QA-1070
+
+## Explainer
+What changed: on a case's Documents panel, a line with a file in review (Received or Being checked) now has **Accept the file** and **Reject the file…** in its ⋯ menu. Reject opens a dialog that needs a reason in words ("Give the reason in words: the client reads it with the request to upload again."). The line becomes Rejected with the reason shown under its state. On the person's own link page the line reads **Still needed** with "The file you sent could not be accepted. Reason: <reason>. Please upload it again.", and it still takes a file. A new upload, from the client or staff, brings the line back to Received (review); the rejected file stays in the line's history. Accept moves Received or Being checked to Approved. An approved file can still be rejected later.
+Why: QA-1070 (qa golden journeys, GJ5 "documents rejected and re-uploaded"; ids AG-9-7, AG-9-10). Before this, a line only moved to Requested, Waived or Not applicable (`api/src/case-checklist.ts:337-355` on main ef1a971f46).
+What could break: anything reading a line's state. Ready to file already counts only Received, Being checked and Approved as having the document (`api/src/readiness-inputs.ts:18`), so a Rejected line is missing there, which is what we want. An upload already worked from Rejected and Approved (`UPLOAD_FROM`); unchanged.
+
+API: `POST /api/runtime/checklist-lines/:id/accept` `{version?}` and `POST /api/runtime/checklist-lines/:id/reject` `{reason, version?}`, both through `setState` (the version lock and one audit line, "accepted" or "rejected" with the reason). Who may act is checked before the body, as Waive does: another firm's line is 404, a client 403. A line with no current file is refused in words (409 from a state with no file; 422 if a file-holding state somehow has none); a file the virus check removed is never accepted (422).
+
+## Plan
+1. API routes and the client's words on `forLink` (done, 73e6f4310e). 2. Menu items and the reason dialog (the Not applicable / Waive dialog, now one dialog with three modes) and the link page's line (done). 3. `tests/check_ag9_reject.ts` (done). 4. j_67 W8 (done, 64a5a3aec5). 5. Module card rows, gate B, touched suites, walk, fresh reviewer.
+
+## Done when; stop after 3 tries, then "Question for the tech lead"
+* `tests/check_ag9_reject.ts` exits 0 with a pass and a fail each: "AG9-REJECT RJ1 fail: a reject with no reason, or only spaces, is refused (400)…"; "AG9-REJECT RJ2 fail: another firm's staff member is refused (404, reject and accept) and a client is refused (403)…"; "AG9-REJECT RJ5 pass: a new file through the person's own link brings the line back to Received (review)…"; plus RJ3 (pass, fail), RJ4 (pass, fail), RJ6 (pass, fail).
+* Walk `tests/journeys/j_67.ts` exits 0 with the added step "J-67 W8 (AG9-REJECT): the officer rejects the client's file: refused without a reason, then Rejected with it on the line".
+* The C6.4 pack through `tools/gate-b.mjs` still exits 0.
+
+Mutation: let the reject take an empty reason (`min(1)` → `min(0)` in `contracts/documents.ts` `Reject`) → `check_ag9_reject.ts` 8/12, exit 1 ("AG9-REJECT RJ1 fail: …" FAIL: a blank reason answers 200). Reverted.
+
+## Checks and results (head 64a5a3aec5, fresh isolated copies, never :4400)
+* `check_ag9_reject.ts` 4434: exit 0, 12/12 (first try).
+* `journeys/j_67.ts` 4433: exit 0, 22/22 (W8 included); screenshot `product/screens/J-67/screenshots/W8-file-rejected-1440.png` (git-ignored, on this copy).
+* `tools/gate-b.mjs --title "runtime: C6.4 …"` (GATE_B_PORT 4435): exit 0; packs C6.4-screen.test.ts 17/17, C6.4.test.ts 30/30 (fixture only, as on main; its setup `setup_vv_m3.ts` 44/46 is that setup's known gap).
+* Touched files' suites: `check_csd1_part3.ts` (the link read) 22/22; `check_m3s4_blocking_api.ts` (waive and Not applicable on the same routes and dialog) 20/20; `check_m3s4_never_waivable.ts` 32/32.
+* `run-suites.sh --changed origin/main..HEAD` chose 881 suites (the two contract files are shared), so per `/next` §4 only the touched files' suites ran here; the PR's own check runs the rest.
+* `tsc --noEmit -p web`: exit 0. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = 413, no rise. `module-cards.py`: exit 0.
+* Walk like a person (a scratch Playwright script on the 4434 copy, not committed): 1440 officer: the menu offers Accept and Reject; Reject with no reason shows the words in the dialog; with one, Rejected with the reason under the state, focus back on the line's ⋯. 375 client link page: "Still needed" with the reason, nothing cut off sideways; upload again → Received, "Uploaded ✓", reason gone. 1024 officer: Received again; Accept → Approved; the panel fits. Audit: one "rejected" line with the reason, one "accepted" line.
+
+Duplicate check: read origin/main ef1a971f46 (05:10 IST) and again 7af19e53f6: no accept or reject route (`grep -n "accept\|reject" api/src/case-checklist.ts`: none), BACKLOG.md (AG9-REJECT row 1931; AG9-REQUEST shaped, same file, after this one), qa/BUGS.md (QA-1070, this row), open PRs touching `case-checklist.ts` (none); none.
+Docs read: none (no new library API: zod `string().transform().pipe()` as in the file's own Waive and NotApplicable).
+Cards: `api/src/MODULE.cases.rows/AG9-REJECT.md`, `web/src/runtime/MODULE.rows/AG9-REJECT.md`.
+No `qa/built/` file: R1.63 is not finished by this row (AG9-REQUEST and AG11-DOCCHASE are still open), so no `Completes:` line.
+
+On the demo: :4400 › a case › Documents: upload a file on a line, ⋯ › Reject the file… (try Save with no reason), then open the person's link (Demo inbox) and see "Still needed" with the reason; upload again; back on the case ⋯ › Accept the file.
+Cost: US$0 (live AI off, no model call). Context share: about 55%.
+
+## Deviations, said
+* The row names "the client's upload view under `web/src/modules/portal/`". The portal has no documents page yet (`modules/portal/case-page.tsx:5`: "No link to … documents … until those pages exist"). The client uploads on their own link page, `web/src/runtime/link-page.tsx`, so the reason shows there. A portal documents page is its own row.
+* The row's touch list does not name the two contract files; the web cannot import the API file, so the state lists and the reason body sit in the runtime-owned `contracts/documents.ts` (additive), and the link line's `ask` in `contracts/person-link.ts`.
+* This lane's first push also went to a branch named `claude/runtime-ag9-reject` (same commit, 73e6f4310e) by mistake; the session's branch is this one. That branch has no PR and can be deleted by the tech lead.
+
+## Questions for the tech lead
+1. **Wording (Sample):** the client's words "The file you sent could not be accepted. Reason: … Please upload it again." and the pill "Still needed" are ours, not from the team's documents. Recommended: keep until the team's copy for AG-9-10 is read.
+2. **Audit wording, pre-existing:** `setState`'s audit line names the person by role key ("for the spouse_or_partner"), as Waive and Not applicable already do. Recommended: a small fix row for words ("the partner").
+3. **The rejected file on the link page:** the client still sees the rejected file listed ("receipt.pdf · Uploaded ✓") above the reason until they upload again. Recommended: keep (it shows which file was not accepted); a Minor row if qa disagrees.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_018BSQJo6Cvqfkb6PQqzHYDv
