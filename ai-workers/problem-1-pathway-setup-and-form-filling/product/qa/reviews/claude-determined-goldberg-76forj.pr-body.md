@@ -1,0 +1,33 @@
+Title: qa: GJW-1 (R1.80) golden-journey walk kit, packs for GJ4 and GJ6, nightly re-walk
+
+**GJW-1 (R1.80), qa + tooling, part of QA-AUTO's automatic qa.** A golden journey is proved by several walks and checks in a fixed order; until now that order lived only in the scorecard's prose. This PR keeps it in a file, replays it with one command on one isolated copy, and re-walks the passing journeys every night on main. No app code, no workflow file. Live AI off, US$0.
+
+## Explainer
+What changed: `tests/journeys/golden/gj-packs.json` lists, per golden journey, its walks and checks in order (GJ4 and GJ6 first, as they passed on 11 Dec). `run-gj.mjs GJ4` starts one isolated copy (`gj4` on :4904, never :4400), resets it with `tools/demo-golden.sh`, runs each step on it recorded as `walk.mjs` records a walk, and prints one PASS/FAIL line a step plus an exit code. A cloud scheduled task dispatches walks.yml on main every night with the passing packs' walks.
+Why: P-999 (2) (journeys recorded one by one as each passes), P-974, P-1000.
+What could break: nothing in the app or the pipeline; the new check runs in ci by its usage line (no server).
+
+## What and why
+* `prototype/studio/tests/journeys/golden/gj-packs.json` (new): one pack a journey, `passing`, `passedOn`, ordered steps (`walk: j_<n>` or `check: check_<name>`), each with a short "what" in our own words (P-1000). Copy: `gj<n>` on 4900 + n (a free range), ttl 240 min.
+* `.../golden/run-gj.mjs` (new): the runner. Modes `GJ<n> [out-dir]`, `--list`, `--nightly-ids`. The shared copy starts with live AI off and every shared walk's header settings, also passed in the environment so a walk that restarts its copy (j_37) keeps them. A walk step runs against the shared copy with `record.ts` (trace, a screenshot per step, video where Playwright's ffmpeg is installed); a check step runs on its own scratch database as the check always does, recorded as a step board. A step passes on exit 0, no FAIL line and at least one PASS. Exit 0 only when the reset and every step pass; 1 a step failed; 2 usage or a bad pack; 3 the copy or reset failed. Output in `studio/var/gj/<GJ>/` (git-ignored): `gj.json`, `gj.log`, `reset.log`, one folder a step.
+* **Own copy (a finding while building):** two walks cannot follow the shared copy's earlier steps, so a pack may mark a walk `"own": "<why>"` and the runner runs it through `walk.mjs` on its own header copy:
+  * j_72 needs the seed's `vv.single` release on the sample firm, which demo-golden.sh's finished story replaces (on the shared copy: 0 PASS, `invalid input syntax for type uuid: ""`);
+  * j_111 asserts the day has no refund, and j_96 just before it records refunds on the same firm (on the shared copy: 17 PASS 1 FAIL, REFUNDS 1).
+* `.../golden/README.md` (new): replay, watch a recording, nightly, add a pack.
+* `prototype/studio/tests/check_gj_packs.ts` (new, `tsx studio/tests/check_gj_packs.ts`, no server): 23 checks. The real file holds; GJ4 and GJ6 packs are the scorecard's steps in order; each pack has its own copy, never :4400; mutations refused: a missing walk (j_9999), a missing check, a copy landing on :4400, a step that is both, a step twice, passing without passedOn, a nightly list over 20, a bad pack id, `own` on a check or without a reason; nightly ids are the passing packs' walks only; the runner's modes; the scorecard's Pack column.
+* `product/qa/golden-journeys-2026-12-11.md`: a Pack column (GJ4, GJ6 named; others "none yet") and one note under the table.
+
+## Nightly (no workflow file changed)
+Cloud scheduled task "GJW-1 nightly golden-journey walks" (`trig_01PhBZCq8EtM7Qa9RrE3z2Bj`), daily at 02:00 IST (the server set the first fire at 02:04 IST): reads gj-packs.json on main, takes the passing packs' walks (13 today: j_26 j_29 j_106 j_37 j_42 j_53 j_54 j_56 j_61 j_72 j_58 j_96 j_111), runs `gh workflow run walks.yml --ref main -f journeys="<ids>"`, and posts the run link as a comment here. walks.yml walks each on its own copy, so the nightly proves each walk on main; the ordered one-copy replay is run-gj.mjs. Checks are not walks: ci and nightly.yml run them.
+First nightly dispatch: the scheduled task fired by hand once this PR opened; its run id is in its comment below.
+
+## Done when; results (runs on e04971792; later commits add only this body; live AI off, US$0)
+* `tsx studio/tests/check_gj_packs.ts`: 23 PASS, 0 FAIL, exit 0. Mutation: a pack naming j_9999 is refused (G5).
+* `node studio/tests/journeys/golden/run-gj.mjs GJ6` on e04971792: **exit 0, 6/6 steps, 265 PASS 0 FAIL**. Reset PASS; check_fo7b_invoices 108/0; j_58 25/0; j_96 26/0; j_111 [own copy] 18/0; check_fo7m_monthly_check 35/0; check_fo7c2b_card_event 53/0.
+* `node studio/tests/journeys/golden/run-gj.mjs GJ4` on e04971792: **exit 1, 9/10 steps, 220 PASS 1 FAIL.** Reset PASS; j_26 18/0; j_29 27/0; j_106 11/0; j_37 21/0; **j_42 32/1** (W2 "choose a new time: axe finds no WCAG A/AA violation", `target-size: 1`); j_53 21/0; j_54 22/0 (stand-in rail, no key); j_56 17/0; j_61 20/0; j_72 [own copy] 31/0.
+* j_42's one FAIL is not the kit: it failed three times, on the shared copy (first run, before `own`), alone through `walk.mjs j_42` on its own copy j42 :4442 (32 PASS 1 FAIL, exit 1), and on the rerun. No file under `studio/web/src` changed since the scorecard's a11b22c34, where j_42 passed 33/0. So GJ4 does not exit 0 on this head, and I stopped after 3 tries (Question 1).
+* Video: this cloud image has Playwright's ffmpeg-1011, not the 1013 this Playwright needs, and the proxy refuses its download hosts, so `record.ts` kept traces (with screencast frames) and a screenshot per step, and said "no video" once, as designed. On the Mac and GitHub's runners (`playwright install chromium`) the same run records video.
+
+## Questions for the tech lead
+1. **j_42 W2, axe `target-size` on "Choose a new time" (public booking manage page).** Fails 3 of 3 here today (about 00:30-01:20 UTC); passed 33/0 on a11b22c34 with no web change since. The step screenshot shows the slot list scrolled with its last row half-hidden under the sticky "Move to this time / Back" bar; how many slots are left today (and so which row is cut) depends on the clock, so I read it as clock-dependent (a slot button clipped below 24 px). Should qa log it as a bug on the manage page (QA-, area screens), or should j_42 pick a clock-independent day? GJ4 stays `passing: true` in the pack so the nightly keeps walking j_42 on GitHub's runners as evidence.
+2. **Own copies.** j_72 and j_111 run on their own fresh copy inside the pack (reasons above), so "one copy" holds for 8 of 10 GJ4 steps and 2 of 3 GJ6 walks. Fine, or should those two walks be made to run on a golden-reset copy (a journey change, a separate row)?
