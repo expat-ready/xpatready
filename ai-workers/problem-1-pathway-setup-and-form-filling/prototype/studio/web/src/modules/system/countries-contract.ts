@@ -27,7 +27,7 @@ export const COUNTRY_COPY = {
   activate: (name: string) => `Activate ${name}`,
   confirmLead: (name: string) => `Firms will be able to sign up in ${name} at once. This cannot be undone here.`,
   activated: (name: string) => `${name} is active. Firms can now sign up there.`,
-  noRelease: "No pack release is published yet: publish a release in the Pathway Configurator before activating.",
+  noRelease: "No pack release is published yet: publish one in Review and release before activating.",
   releaseReady: "A pack release is published.",
   readOnly: "Only the Platform Owner can activate a country.",
   loadFailed: "Could not load the countries. Please try again.",

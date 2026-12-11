@@ -77,7 +77,7 @@ export class CountryService {
         if (!rows.length) problem(404, "Not found", "No such country.", { code: "COUNTRY_NOT_FOUND" });
         const before = (await tx.platCountry.findUnique({ where: { code: key } }))!;
         if (before.status === "ACTIVE") problem(409, "Already active", `${before.name} is already active. Nothing changed.`, { code: "ALREADY_ACTIVE" });
-        if (!(await releasePublished(tx))) problem(409, "Not ready to activate", `${before.name} cannot be activated yet: no pack release is published. Publish a release in the Pathway Configurator first. Nothing changed.`, { code: "NO_PUBLISHED_RELEASE" });
+        if (!(await releasePublished(tx))) problem(409, "Not ready to activate", `${before.name} cannot be activated yet: no pack release is published. Publish one in Review and release first. Nothing changed.`, { code: "NO_PUBLISHED_RELEASE" });
         const after = await tx.platCountry.update({ where: { code: key }, data: { status: "ACTIVE", activatedAt: new Date(), activatedBy: `staff:${actor.staffId}` } });
         await this.identity.audit({ ...line, target: { ...line.target, country: key, before: snapshot(before), after: snapshot(after) }, outcome: "ALLOWED", code: null }, tx);
         return view(after, true);
