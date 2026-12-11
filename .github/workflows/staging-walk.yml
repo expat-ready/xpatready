@@ -1,0 +1,124 @@
+# R1.5-PROOF, the browser half (Lead 98, 11 Dec 2026; the founder: no founder clicks for proofs, no compromise on
+# quality): after each successful deploy on main, a real Chromium walks staging as the smoke staff user with a virtual
+# passkey device (Chrome DevTools' WebAuthn: ctap2, internal, user verification on), through our own pages:
+#   sign in (password and authenticator code) → My account › Profile › Add a passkey → Sign out → Sign in with a passkey
+#   → Home → QA-1075: a case opened from the list, reloaded, and in a new page, each reaching the case page with no
+#   "Sign in first" → Profile › Remove that passkey (also in a finally, so the account ends as it started).
+# The walk is studio/tests/check_r15_staging_walk.ts; deploy-smoke.sh check 8 proves the server half on every deploy.
+# Started two ways, both on main only: by itself when the deploy workflow finishes successfully for a push to main or a
+# start by hand on main (workflow_run: GitHub runs this file as main holds it, never a branch's copy), and by hand
+# (Actions → staging-walk → Run workflow, main only). The gate job refuses anything else.
+# AWS: the staging role by OpenID Connect, exactly as deploy.yml's staging job takes it (the role trusts main's subject
+# only, deploy/cdk/lib/deploy-access.ts); the job reads xr/staging/SMOKE_STAFF_TOTP (the role's SmokeStaffRead grant),
+# masks its fields in the log, and hands it to the walk on stdin. Nothing printed holds the email, the password, the
+# key, a code or a token; the screenshots mask every input and the email (artifact staging-walk-<run>, 14 days).
+# Report only on its first runs (WALK_GATE "warn" in the walk: a step that does not pass is a WARN and the job stays
+# green); the tech lead says when it becomes "fail". It never touches the deploy: no rollback, no other job waits on it.
+# One walk at a time (concurrency group staging-walk), so two walks never add and remove passkeys on the same user at once.
+# Repository variables (none is a secret): AWS_STAGING_DEPLOY_ROLE_ARN, STAGING_URL, STAGING_SELF_SIGNED (deploy.yml's).
+# Cost: GitHub minutes (public repository: US$0); AWS: one secret read and a few Cognito calls per walk.
+name: staging-walk
+on:
+  workflow_run:
+    workflows: [deploy]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions: {}
+env:
+  AWS_REGION: ca-central-1
+  AWS_DEFAULT_REGION: ca-central-1
+  STUDIO: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      sha: ${{ steps.g.outputs.sha }}
+    steps:
+      - id: g
+        name: this repository, main only (a successful deploy on main, or started by hand from main)
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REPO: ${{ github.repository }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [ "$REPO" = expat-ready/xpatready ] || { echo "::error::not this repository"; exit 1; }
+          case "$EVENT" in
+            workflow_run)
+              [ "$RUN_CONCLUSION" = success ] || { echo "::notice::the deploy run ended $RUN_CONCLUSION: no walk"; echo "sha=" >> "$GITHUB_OUTPUT"; exit 0; }
+              [ "$RUN_BRANCH" = main ] || { echo "::error::a deploy run of $RUN_BRANCH, not main"; exit 1; }
+              [ "$RUN_REPO" = expat-ready/xpatready ] || { echo "::error::a deploy run of $RUN_REPO, not this repository"; exit 1; }
+              printf '%s' "$RUN_SHA" | grep -qE '^[0-9a-f]{40}$' || { echo "::error::no commit from the deploy run"; exit 1; }
+              echo "sha=$RUN_SHA" >> "$GITHUB_OUTPUT";;
+            workflow_dispatch)
+              [ "$REF" = refs/heads/main ] || { echo "::error::started from $REF: the walk runs from main only"; exit 1; }
+              echo "sha=$SHA" >> "$GITHUB_OUTPUT";;
+            *) echo "::error::started by $EVENT"; exit 1;;
+          esac
+  walk:
+    needs: gate
+    if: needs.gate.outputs.sha != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: read, id-token: write }
+    concurrency: { group: staging-walk, cancel-in-progress: false }
+    env:
+      ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
+      URL: ${{ vars.STAGING_URL }}
+      SMOKE_INSECURE: ${{ vars.STAGING_SELF_SIGNED }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ needs.gate.outputs.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version-file: .nvmrc }
+      - name: the studio's packages and Playwright's own Chromium
+        run: |
+          set -euo pipefail
+          npm ci --prefix "$STUDIO" --ignore-scripts --no-audit --no-fund
+          cd "$STUDIO" && ./node_modules/.bin/playwright install chromium
+      - name: AWS credentials by OpenID Connect (one hour; masked), as deploy.yml's staging job
+        run: |
+          set -euo pipefail
+          [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is not set"; exit 1; }
+          tok=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$tok"
+          read -r key secret session < <(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" \
+            --role-session-name "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB" --web-identity-token "$tok" --duration-seconds 3600 \
+            --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
+          for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
+          { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
+      - name: the walk (studio/tests/check_r15_staging_walk.ts; report only)
+        env:
+          WALK_SHOTS: ${{ runner.temp }}/staging-walk
+        run: |
+          set -euo pipefail
+          [ -n "$URL" ] || { echo "::error::the repository variable STAGING_URL is not set"; exit 1; }
+          s=$(aws secretsmanager get-secret-value --region ca-central-1 --secret-id xr/staging/SMOKE_STAFF_TOTP --query SecretString --output text)
+          # every field masked in this job's log before anything else runs (the walk prints none of them)
+          for f in email password totpKey; do v=$(printf '%s' "$s" | jq -r --arg f "$f" '.[$f] // empty | strings'); [ -z "$v" ] || echo "::add-mask::$v"; done
+          set +e
+          cd "$STUDIO"
+          printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_r15_staging_walk.ts "$URL" | tee "$RUNNER_TEMP/walk.txt"
+          rc=${PIPESTATUS[1]}
+          set -e
+          s=""
+          { echo "### Staging walk (R1.5-PROOF, report only)"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+      - name: the screenshots (masked)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: staging-walk-${{ github.run_id }}
+          path: ${{ runner.temp }}/staging-walk
+          retention-days: 14
+          if-no-files-found: warn
