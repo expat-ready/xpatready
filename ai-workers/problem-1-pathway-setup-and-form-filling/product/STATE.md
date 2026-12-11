@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_6ae88a5b-56c9-4b3e-b839-a6495a5a155c Lead 98 · 10 Dec 15:55 IST (takes over from Lead 97 local_76d91413 at its "take over now" 15:55 IST, P-446/P-286/P-565: Lead 97 at ~92% context; hand-over note lead97-handover.md with its 15:55 addendum in folder local_ccd638f4)
+current_lead: local_b5545050-097b-4a65-8119-710a8949efb7 Lead 1 · 11 Dec 17:20 IST (new account after the 11 Dec switch, T-0 ~12:55 IST; takes over from Lead 98 local_6ae88a5b, hand-over lead98-handover.md in folder local_ccd638f4; Opus 5.5 medium, P-788)
 
 updated: 2026-12-10 21:36 IST (Lead 98: production hold for #6349; flake rows)
 
