@@ -33,6 +33,15 @@
         { "check": "check_fo7m_monthly_check", "what": "monthly trust check, a difference needs a note" },
         { "check": "check_fo7c2b_card_event", "what": "a card event stored once, one payment per intent" }
       ]
+    },
+    "GJ15": {
+      "title": "Firm data export on exit",
+      "passing": false,
+      "scorecard": "product/qa/golden-journeys-2026-12-11.md",
+      "steps": [
+        { "walk": "j_22", "what": "failed-payment hold, cancel at period end; the Owner downloads the firm's full data and the zip is opened and read (platform, front-office, client-money and case-side folders; its README names what is left out)" },
+        { "walk": "j_97", "what": "the firm's tamper-evident audit chain verifies; a changed or removed line is found" }
+      ]
     }
   }
 }
