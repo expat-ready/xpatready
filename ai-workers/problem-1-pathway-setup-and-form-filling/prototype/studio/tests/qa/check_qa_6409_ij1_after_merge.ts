@@ -113,9 +113,9 @@ try {
   ok("setup d: an invited Case officer joins", !!off.id, off);
   const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), p = await ctx.newPage();
-  const sent: { path: string; actor?: string; session: boolean; status: number }[] = [];
+  const sent: { path: string; actor?: string; session: boolean; bearer?: boolean; status: number }[] = [];
   let token = "";
-  p.on("response", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/runtime/")) { const h = r.request().headers(); if (h["x-staff-session"]) token = h["x-staff-session"]; sent.push({ path: `${r.request().method()} ${u.pathname}`, actor: h["x-actor"], session: !!h["x-staff-session"], status: r.status() }); } });
+  p.on("response", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/runtime/")) { const h = r.request().headers(); if (h["x-staff-session"]) token = h["x-staff-session"]; sent.push({ path: `${r.request().method()} ${u.pathname}`, actor: h["x-actor"], session: !!h["x-staff-session"], bearer: /^Bearer /.test(h["authorization"] ?? ""), status: r.status() }); } });
   const calls = () => [...new Set(sent.map((s) => `${s.path.replace(/[0-9a-f-]{36}/g, ":id")} ${s.status} actor=${s.actor} session=${s.session}`))].slice(0, 14);
   const caseReads = () => sent.filter((s) => s.path.startsWith(`GET /api/runtime/cases/${cA}`));
   const caseRead = () => caseReads().find((s) => s.status === 200) ?? caseReads()[0];
@@ -139,6 +139,23 @@ try {
   note("d: case calls after Cases → the case (clicks)", calls());
   const r1 = caseReads().find((s) => s.session && s.status === 200);
   ok("d pass: signed in on the sign-in page, then Cases → the case by clicks: the case is read with their session (200)", !!r1 && r1.session && r1.status === 200 && p.url().includes(cA), { r1, url: p.url() });
+  const label1 = /as Configuration author/i.test((await p.locator("body").innerText().catch(() => "")));
+  note("QA-1075 control: after clicks, the page names the simulated Configuration author (local copy)", label1);
+  // QA-1075 (fix #6440): a reload, a typed case address and a new tab keep the staff session on case calls.
+  for (const how of ["reload", "typed address", "new tab"] as const) {
+    sent.length = 0;
+    let q = p;
+    if (how === "reload") await p.reload();
+    else if (how === "typed address") await p.goto(`${BASE}/cases/${cA}`);
+    else { q = await ctx.newPage(); q.on("response", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/runtime/")) { const h = r.request().headers(); sent.push({ path: `${r.request().method()} ${u.pathname}`, actor: h["x-actor"], session: !!h["x-staff-session"], bearer: /^Bearer /.test(h["authorization"] ?? ""), status: r.status() }); } }); await q.goto(`${BASE}/cases/${cA}`); }
+    await q.waitForLoadState("networkidle").catch(() => undefined); await q.waitForTimeout(1500);
+    await q.screenshot({ path: join(process.env.QA_SHOTS ?? "/tmp", `qa1075-${how.replace(/ /g, "-")}.png`) }).catch(() => undefined);
+    const reads = caseReads(), words = (await q.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ");
+    note(`QA-1075 ${how}: case calls`, calls());
+    ok(`QA-1075 pass (${how}): every case call carries their staff session and the case reads 200`, reads.length > 0 && sent.every((s) => s.session || s.bearer) && reads.some((s) => s.status === 200), { reads, calls: calls() });
+    ok(`QA-1075 fail (${how}): the page names the simulated person no more than after clicks`, /as Configuration author/i.test(words) === label1, words.slice(0, 200));
+    if (q !== p) await q.close();
+  }
 
   const deact = await api("POST", `/platform/staff/${off.id}/deactivate`, { authorization: `Bearer ${await signIn("sample-firm", { actorId: "user-R" })}` }, { reason: "qa #6409 (d)" });
   ok("d setup: the Owner deactivates the Case officer (2xx)", deact.status < 300, deact.status);
