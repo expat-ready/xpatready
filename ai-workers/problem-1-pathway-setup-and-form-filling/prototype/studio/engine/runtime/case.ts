@@ -653,7 +653,9 @@ function whatDecides(s: Snapshot, people: Participant[], renderPeople: Person[],
  *  its form maps; a key that misses only costs the work again). Documents a case skips are not part of it: they only drop
  *  parts, and a part the order does not name keeps its place (inPartOrder). */
 const ORDERS = new Map<string, string[]>();
-const noAnswerKey = (s: Snapshot, people: Participant[], mode: Mode, today: Date) => JSON.stringify([mode, today.toISOString().slice(0, 10), people.map((p) => [p.subjectId, p.role, p.applies]), s.row_versions ?? null,
+// The cache's day is the day the cached view was worked out on, so it is read as the engine reads `today` (ageOn,
+// checkType: UTC fields). A firm-zone day here would serve a view of another day between the two midnights.
+const noAnswerKey = (s: Snapshot, people: Participant[], mode: Mode, today: Date) => JSON.stringify([mode, today.toISOString().slice(0, 10) /* utc-day: a cache key, the same UTC day ageOn and checkType read from today (main's noAnswerOrder key, moved) */, people.map((p) => [p.subjectId, p.role, p.applies]), s.row_versions ?? null,
   (s.forms as { form_number: string; edition?: string }[]).map((f) => f.form_number), (s.field_maps as { form_edition?: string; entries?: unknown[] }[]).map((m) => `${m.form_edition}:${m.entries?.length}`)]);
 /** PL-17 (review I1): the client's parts of the questionnaire with no answers given, worked out once per release, family
  *  and day as the order is (noAnswerOrder). */

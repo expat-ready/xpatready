@@ -23,21 +23,28 @@ const call = async (method: string, path: string, body?: unknown, actor = AUTHOR
   return { status: r.status, body: await r.json().catch(() => null) as Record<string, any> | null }; // eslint-disable-line @typescript-eslint/no-explicit-any -- route answers read loosely, as the other API checks do
 };
 
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
+
 // 1. The finished story.
 let story = (await call("GET", "/demo/status")).body?.story ?? null;
 if (story?.state !== "done" || !story?.cases?.family) {
   const reset = await call("POST", "/demo/reset", { confirm: "RESET" });
   const started = await call("POST", "/demo/checkpoints/finished-story", { confirm: "RESET" });
   ok("PL17-B0 setup: the demo resets and the finished story starts", reset.status < 300 && started.status === 202, [reset.status, started.status]);
-  for (const until = Date.now() + 900_000; Date.now() < until;) {
-    await new Promise((res) => setTimeout(res, 3000));
-    story = (await call("GET", "/demo/status")).body?.story ?? null;
-    if (story?.state !== "running") break;
-  }
+  // Wait on the story's own state, read in the page by the browser's polling (LR-151: no fixed sleep).
+  const w = await b.newPage();
+  await w.goto(`${BASE}/`);
+  await w.waitForFunction(async (actor) => {
+    const r = await fetch("/api/demo/status", { headers: { "x-actor": actor } }).catch(() => null);
+    const st = r?.ok ? (await r.json().catch(() => null))?.story : null;
+    return !!st && st.state !== "running";
+  }, AUTHOR, { timeout: 900_000, polling: 2000 }).catch(() => null);
+  await w.close();
+  story = (await call("GET", "/demo/status")).body?.story ?? null;
 }
 const caseId: string | null = story?.cases?.family ?? null;
 ok("PL17-B1 setup: the finished story is done and names its family case", story?.state === "done" && !!caseId, story?.error ?? story?.state);
-if (!caseId) { console.log(`\n${pass} passed, ${fail} failed`); process.exit(1); }
+if (!caseId) { await b.close(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(1); }
 
 // 2. The client's view, by the API.
 type Part = { subjectId: string; section: string; title: string; group: unknown; questions: { fact: string; hidden: boolean; group: string | null }[] };
@@ -55,7 +62,6 @@ const over = parts.filter((p) => p.questions.length > BOXES).map((p) => `${list(
 console.log(`      parts ${parts.length}; over ${BOXES} questions (lists and relatives, kept whole): ${over.length} — ${over.join("; ")}`);
 
 // 3. The browser.
-const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const errors: string[] = [];
 async function open(p: Page, n: number) {
   await p.goto(`${BASE}/cases/${caseId}/questionnaire?part=${n}`);
