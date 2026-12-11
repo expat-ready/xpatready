@@ -226,8 +226,8 @@ export class Assessments {
   }
 
   /** P-229 (2): who signs an override or a review. "Reviewed by" for a licensed representative, "Seen by" otherwise. */
-  private stampOf(actor: Actor) {
-    const u = firmOfActor(actor)?.users.find((y) => y.id === actor.id);
+  private async stampOf(actor: Actor) {
+    const u = (await firmOfActor(this.db, actor))?.users.find((y) => y.id === actor.id);
     const licensed = !!(u?.duties.includes("represent") && u.licence?.number);
     return { by: actor.id, name: u?.name ?? actor.name, duty: licensed ? "Representative" : "Case officer", licence: licensed ? u!.licence : null, stamp: licensed ? "Reviewed" as const : "Seen" as const };
   }
@@ -241,7 +241,7 @@ export class Assessments {
     const result = env.results.find((r) => r.programKey === b.programKey);
     if (!result) fieldError("programKey", "This check has no result for that application.");
     if (result!.outcome !== b.fromOutcome) refused("The result changed since you opened it. Reload to see it.");
-    const st = this.stampOf(actor);
+    const st = await this.stampOf(actor);
     const stamp = { name: st.name, duty: st.duty, licence: st.licence, outOfDate: env.out_of_date };
     // Break M1 and m1 on 2572b9b0: one lock per run, so a double submit writes one override (the same one comes back);
     // and an override goes only onto the person's latest check (a newer check since the drawer opened: 409).
@@ -266,7 +266,7 @@ export class Assessments {
     if (!parsed.success) throw new HttpException(problemFromZod(parsed.error), HttpStatus.BAD_REQUEST);
     const already = (r: { reviewedAt: Date; stamp: unknown }) => refused(`Already ${((r.stamp as { stamp?: string }).stamp ?? "Reviewed") === "Seen" ? "seen" : "reviewed"} by ${(r.stamp as { name?: string }).name ?? "someone"} on ${r.reviewedAt.toISOString().slice(0, 16).replace("T", " ")} UTC.`);
     if (x.review) already(x.review);
-    const st = this.stampOf(actor);
+    const st = await this.stampOf(actor);
     const stamp = { name: st.name, duty: st.duty, licence: st.licence, stamp: st.stamp, outOfDate: env.out_of_date };
     let r;
     try { r = await this.db.assessmentReview.create({ data: { assessmentId: x.id, reviewedBy: actor.id, note: parsed.data.note || null, stamp: stamp as never } }); }

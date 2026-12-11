@@ -1,5 +1,5 @@
-// Firm, users and case team (C6.11, M3-11, BR-20; stand-ins SI-9 and SI-15). The Sample firm and the Sample solo firm
-// are seeded from samples/firms.json (no sign-up, invitations or user screens); the firm admin's only action is to
+// Firm, users and case team (C6.11, M3-11, BR-20; stand-ins SI-9 and SI-15). IJ-2: a firm and its people are its platform
+// rows (firms.ts: sign-up, invitations, licence records; the Sample firms by the Local seed); the firm admin's only action is to
 // assign and reassign a case's team, with history. One representative of record per case (the database refuses a
 // second, migration 20261101130000_c611_case_team); a new representative asks for a new IMM 5476 (BR-12). Staff of
 // one firm reach none of another firm's cases. Audit lines name people by their Sample user id, never by a typed value.
@@ -9,7 +9,7 @@ import { AddCaseOfficer, ChangeRepresentative, EndCaseOfficer } from "../../cont
 import { problemFromZod } from "../../contracts/programs.ts";
 import { cannotAssign, cannotBeOfficer, cannotRepresent, current, imm5476, representativeFacts, representativeOf, userIn, type Firm, type Member, type TeamRole } from "../../engine/runtime/team.ts";
 import { actorOf, Audit, CaseRead, Db, fail, type Actor } from "./core.ts";
-import { FIRMS, firmOfActor, STAND_IN } from "./firms.ts";
+import { firmByKey, firmOfActor, STAND_IN } from "./firms.ts";
 import { Runtime } from "./runtime.ts";
 
 type H = string | undefined;
@@ -32,14 +32,16 @@ export class Team {
   constructor(@Inject(Db) private readonly db: Db, @Inject(Runtime) private readonly runtime: Runtime, @Inject(Audit) private readonly audit: Audit) {}
 
   /** The acting staff member's firm and its users (what "Open a case" offers). */
-  firm(actor: Actor) {
-    const f = firmOfActor(actor);
+  async firm(actor: Actor) {
+    const f = await firmOfActor(this.db, actor);
     if (!f) fail(`${actor.name} (simulated) is not staff of a firm.`, HttpStatus.FORBIDDEN);
-    // IJ-1 (breaker M1): a signed-in staff member not in the Sample firms file (an invited person) is themselves, with
-    // their duties from keys; never a 500 (IJ-2 reads the firm's people from the platform).
+    // IJ-1 (breaker M1): a signed-in staff member the firm's people do not list is themselves, with their duties from
+    // keys; never a 500. IJ-2: the firm's people are its platform rows, so an invited person is listed (by staff id).
     const you = userIn(f!, actor.id) ?? { id: actor.id, duties: [...actor.duties] };
     return { key: f!.key, name: f!.name, solo: f!.solo, default_representative: f!.defaultRepresentative ?? null, stand_in: STAND_IN, you: { id: you.id, duties: you.duties },
-      users: f!.users.map((u) => ({ id: u.id, name: u.name, duties: u.duties, licence: u.licence, may_represent: !cannotRepresent(f!, u.id), may_be_officer: !cannotBeOfficer(f!, u.id) })) };
+      // IJ-2 (breaker m4): a person who left stays listed (`left`), so a page naming them by id still reads their name; they
+      // hold no duty and no licence, so they are never offered (may_represent and may_be_officer are false).
+      users: f!.users.map((u) => ({ id: u.id, name: u.name, duties: u.duties, licence: u.licence, may_represent: !cannotRepresent(f!, u.id), may_be_officer: !cannotBeOfficer(f!, u.id), ...(u.left ? { left: true } : {}) })) };
   }
 
   private async members(caseId: string): Promise<Member[]> {
@@ -49,7 +51,7 @@ export class Team {
   /** The case team now, its history and IMM 5476's representative part. Staff of the case's firm only. */
   async team(actor: Actor, caseId: string) {
     const c = await this.runtime.reach(actor, caseId, "officer");
-    const firm = FIRMS.find((f) => f.key === c.firmKey)!;
+    const firm = (await firmByKey(this.db, c.firmKey))!;
     const all = await this.members(caseId), now = current(all), rep = representativeOf(all);
     const you = userIn(firm, actor.id);
     return {
@@ -66,7 +68,7 @@ export class Team {
    *  case row is locked so two changes at once happen one after the other. */
   async changeRepresentative(actor: Actor, caseId: string, body: unknown) {
     const c = await this.runtime.reach(actor, caseId, "officer");
-    const firm = FIRMS.find((f) => f.key === c.firmKey)!;
+    const firm = (await firmByKey(this.db, c.firmKey))!;
     const no = cannotAssign(firm, actor.id); if (no) fail(no, HttpStatus.FORBIDDEN);
     const b = parse(ChangeRepresentative, body);
     const why = cannotRepresent(firm, b.userId); if (why) fieldError("userId", why);
@@ -88,7 +90,7 @@ export class Team {
 
   async addOfficer(actor: Actor, caseId: string, body: unknown) {
     const c = await this.runtime.reach(actor, caseId, "officer");
-    const firm = FIRMS.find((f) => f.key === c.firmKey)!;
+    const firm = (await firmByKey(this.db, c.firmKey))!;
     const no = cannotAssign(firm, actor.id); if (no) fail(no, HttpStatus.FORBIDDEN);
     const b = parse(AddCaseOfficer, body);
     const why = cannotBeOfficer(firm, b.userId); if (why) fieldError("userId", why);
@@ -102,7 +104,7 @@ export class Team {
 
   async endOfficer(actor: Actor, caseId: string, userId: string, body: unknown) {
     const c = await this.runtime.reach(actor, caseId, "officer");
-    const firm = FIRMS.find((f) => f.key === c.firmKey)!;
+    const firm = (await firmByKey(this.db, c.firmKey))!;
     const no = cannotAssign(firm, actor.id); if (no) fail(no, HttpStatus.FORBIDDEN);
     const b = parse(EndCaseOfficer, body);
     const n = await this.db.caseTeamMember.updateMany({ where: { caseId, userId, role: "OFFICER", endedAt: null }, data: { endedAt: new Date(), endedBy: actor.id, endReason: b.reason } });
@@ -115,7 +117,7 @@ export class Team {
    *  needs a new IMM 5476). Each moved case ends `from`'s row with the reason, adds `to`'s (unless already an officer)
    *  and writes one audit line. The cases are locked first, so a Take it or a team change waits. */
   async handOver(actor: Actor, body: unknown) {
-    const f = firmOfActor(actor);
+    const f = await firmOfActor(this.db, actor);
     if (!f) return fail(`${actor.name} (simulated) is not staff of a firm.`, HttpStatus.FORBIDDEN);
     const no = cannotAssign(f, actor.id); if (no) fail(no, HttpStatus.FORBIDDEN);
     const b = parse(HandOver, body);

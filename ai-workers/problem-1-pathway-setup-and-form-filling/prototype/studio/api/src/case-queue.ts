@@ -10,7 +10,7 @@ import type { Prisma } from "@prisma/client";
 import { caseScope, caseVisibleSql } from "./case-access.ts";
 import { Audit, Db } from "./core.ts";
 import { cannotBeOfficer } from "../../engine/runtime/team.ts";
-import { FIRMS } from "./firms.ts";
+import { caseIdOfStaff, firmById } from "./firms.ts";
 import { firmScope, notInFirm } from "./platform/firm-scope.ts";
 import { forbidden, PermissionKeys, staffOf, type StaffContext } from "./platform/identity/keys.ts";
 
@@ -71,12 +71,13 @@ export class CaseQueue {
         conflict(`${name} already has this case`, { code: "TAKEN", officer: { name } });
       }
       // #4745 review: one identity for officers. The case team (team.ts: its view, hand-over and changes) knows a firm's
-      // people by their case-side user id (samples/firms.json, stand-ins SI-9, SI-15), so Take it is refused, as
-      // addOfficer refuses, to anyone the case's firm cannot hold as an officer (a staff member with no such id included).
-      const firm = FIRMS.find((f) => f.key === c.firm_key);
-      const why = !me.actorId || !firm ? "Your account is not set up as a case officer of this firm yet. Ask your firm's admin." : cannotBeOfficer(firm, me.actorId);
+      // people by their case-side user id, so Take it is refused, as addOfficer refuses, to anyone the case's firm cannot
+      // hold as an officer. IJ-2: the firm's people are its platform rows (firms.ts), each by their actor id, else their
+      // staff id (an invited person), so a firm's own Case officer can take it; a person without the case duty cannot.
+      const userId = caseIdOfStaff({ id: s.staffId, actorId: me.actorId });
+      const firm = await firmById(tx, s.firmId);
+      const why = !firm ? "Your account is not set up as a case officer of this firm yet. Ask your firm's admin." : cannotBeOfficer(firm, userId);
       if (why) return forbidden(why, "NOT_AN_OFFICER");
-      const userId = me.actorId!;
       await tx.caseTeamMember.create({ data: { workspaceId: c.workspace_id, caseId: id, userId, role: "OFFICER", assignedBy: userId } });
       await new Audit(tx as never).log(c.workspace_id, `staff:${s.staffId}`, "officer_taken", "case", id, `${me.displayName} took case ${id.slice(0, 8)} as its case officer (Unassigned cases)`);
       return { caseId: id, officer: { id: s.staffId, name: me.displayName } };

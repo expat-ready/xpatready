@@ -127,13 +127,16 @@ try {
     loser.status === 409 && loser.body.code === "TAKEN" && loser.body.detail === `${winnerName} already has this case` && (await call("POST", `/api/platform/cases/${sooner}/take`, winner === t1 ? OFF : OWNER)).status === 200, { loser: loser.body, winnerName });
 
   // ---------------------------------------------------------------- CST1-4 Take it is for oneself only
-  // #4745 review: one identity for officers. A Case Officer the case team cannot hold (no case-side user id in the firm,
-  // as an invited person; or an id samples/firms.json does not list) is refused, and nothing is written.
+  // #4745 review: one identity for officers. IJ-2: the case team holds the firm's people as the platform keeps them (firms.ts),
+  // by their actor id, else their staff id, so a Case Officer of the firm takes a case even with no actor id (an invited
+  // person); a second Case Officer of the firm then finds it taken (409), nothing changed.
   const invited = await person("invited", "CASE_OFFICER");
   await q("update platform_staff set actor_id = null where id = $1", [invited]);
-  const [noId, unknownId] = [await call("POST", `/api/platform/cases/${noDate}/take`, invited), await call("POST", `/api/platform/cases/${noDate}/take`, OFF2)];
-  ok("CST1-4 fail (#4745 review): Take it by a staff member the case team cannot hold as an officer → 403 NOT_AN_OFFICER, no officer row",
-    noId.status === 403 && unknownId.status === 403 && noId.body.code === "NOT_AN_OFFICER" && (await officers(noDate)).length === 0, { noId: noId.body, unknownId: unknownId.body });
+  const [noId, second] = [await call("POST", `/api/platform/cases/${noDate}/take`, invited), await call("POST", `/api/platform/cases/${noDate}/take`, OFF2)];
+  ok("CST1-4 pass (IJ-2): a Case Officer with no actor id (invited) takes a case, held on the team by their staff id",
+    noId.status === 200 && JSON.stringify(await officers(noDate)) === JSON.stringify([invited.toLowerCase()]), { noId: noId.body, officers: await officers(noDate) });
+  ok("CST1-4 fail (IJ-2): another Case Officer of the firm then finds it taken (409 TAKEN), still one officer row",
+    second.status === 409 && second.body.code === "TAKEN" && (await officers(noDate)).length === 1, second.body);
   // Take it reads no body (PF-28): a body naming someone else names no one; the caller alone becomes the officer.
   const forOther = await call("POST", `/api/platform/cases/${later}/take`, OWNER, { staffId: OFF });
   ok("CST1-4 pass: Take it makes the caller the officer", forOther.status === 200 && forOther.body.officer?.id === OWNER && (await officers(later)).length === 1, forOther.body);

@@ -37,6 +37,9 @@ export function readSampleFirms(file = join(STUDIO, "samples", "firms.json")): S
   return (JSON.parse(readFileSync(file, "utf8")) as { firms: SampleFirm[] }).firms;
 }
 
+/** IJ-2: the Sample firms' keys (the demo reset and its golden check act on these firms only, Local). */
+export const sampleFirmKeys = (): string[] => readSampleFirms().map((f) => f.key);
+
 /** The roles a Sample user's duties give (see the header). */
 export function rolesOf(u: SampleUser): PlatformRole[] {
   const roles: PlatformRole[] = [];
