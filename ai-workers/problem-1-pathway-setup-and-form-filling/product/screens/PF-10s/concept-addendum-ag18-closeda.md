@@ -19,11 +19,20 @@ People (today's only target) has no program field: j_35 and `check_pf10s_import_
   `SERVICE:<id>`) or the engine's skip reason, never the raw cell.
 * **Engine** (`api/src/platform/import/engine.ts`): reads the mapped program column, lists distinct names (trimmed, the
   first spelling kept for display), groups look-alikes, suggests a target per group, refuses a dry run with an
-  unconfirmed group, saves the confirmed map inside `PlatImportMapping.mapping` (JSON: no migration) and offers it again
-  for the same source and target.
-* **Lists offered:** the programs of the firm's released pack (the list "Open a case?" already reads, `Runtime.openable`)
-  and the firm's active `FoService` rows. A new service from this step: `agent/prospect:edit` (MS-D18(8)), through the
-  front office's existing service writer, never a second one.
+  unconfirmed group (Question 1), saves the confirmed map inside `PlatImportMapping.mapping` (JSON: no migration) and
+  offers it again for the same source and target. **The program map is part of the dry run's hash (`canonical()`) and
+  of the saved-mapping upsert (challenge M2):** a dry run that changes only the map gives a new hash, so Import never
+  writes a map that was not previewed. The engine passes the mapped program to `check()` in a named argument
+  (`check(cells, { program })`), never through a cell (challenge minor).
+* **Lists offered (challenge M3):** a program is a combination of the workspace's newest *startable* release, named by
+  its `combinationKey`, read through one small port `ImportPrograms` (`listFor(firmId)`) whose adapter calls
+  `Programs.newestReleases` (no studio Actor in the engine). The saved map stores `combinationKey` and that release's
+  version (AG-18-10's pack-version rule): a map saved under an older release is offered again with each group whose
+  program is gone shown unconfirmed. Services: the firm's active `FoService` rows.
+* **Service writer (challenge B2: none exists on main):** this row builds the one writer, `POST
+  /api/front-office/services {label}` (key `agent/prospect:edit`, MS-D18(8); the firm from the session; label 2-80
+  characters, unique per firm ignoring case; `sortOrder` next; audit line), used by this step's "Add a service" and
+  later by the Services settings row. Re-size: M → M (1.5) + S (0.5).
 * **UI:** one step "Programs" in `web/src/modules/platform/import/import-flow.tsx` (steps become File · Columns ·
   Programs · Preview when the target has a program field); copy in `contract.ts`.
 * **Data:** none new. AI: none (the suggestion is string rules, below). Governance: `agent/import:run` as the other steps.
@@ -31,10 +40,13 @@ People (today's only target) has no program field: j_35 and `check_pf10s_import_
 ## 3. Business rules
 * BR-1 Every distinct program name in the mapped column is listed once: trimmed; names equal ignoring case, spaces and
   punctuation fall in one group ("Fed Skilled Worker", "fed skilled worker." → one group). (AG-18-10)
-* BR-2 A known short form joins its long name's group, from the pack's own short names only (a program's stated
-  abbreviation in the released pack, e.g. "FSW"); no short form is invented. A group is pre-filled with a suggestion
-  marked **Exact** (one pack name equal under BR-1) or **Near** (a short form, or one pack name within the look-alike
-  rule); no suggestion otherwise.
+* BR-2 (challenge B1: no pack carries a short name) A short form joins a group by an initials rule over the file's own
+  names: a name of 2-6 letters, ignoring case and spaces, equal to the first letters of the words of another name in the
+  file joins that name's group ("FSW", "fsw " → "Fed Skilled Worker": 4 names, 2 groups with "Notary"). No list of
+  short forms of our own. A group is pre-filled with a suggestion marked **Exact** (a name in it equals a program's or a
+  service's label under BR-1) or **Near** (the group was joined by the initials rule, or a label equals one of its
+  names after the same initials rule); no suggestion otherwise. A wrongly joined name can be split off into its own
+  group ("Not this group") (challenge minor).
 * BR-3 Nothing is written from a suggestion: each group is confirmed by a person (one at a time, or "Map all selected
   to …"); a dry run with any unconfirmed group is refused (422) naming the group. (BR-2 of the row; AG18-D4)
 * BR-4 A group maps to a program of the firm's released pack or to one of the firm's own services; another firm's
@@ -42,7 +54,7 @@ People (today's only target) has no program field: j_35 and `check_pf10s_import_
 * BR-5 A group mapped to nothing makes each of its case rows skipped with "No program or service: not imported as a
   case"; the same row's client is still imported (BUILD-13). The target decides what "skipped" means for its record.
 * BR-6 Adding a service from this step needs `agent/prospect:edit`; without it the "Add a service" action is not shown
-  and the API answers 403.
+  and the service writer answers 403.
 * BR-7 The confirmed map is saved with the mapping (source + target) and offered again on the next import from the same
   source: groups already confirmed come back confirmed; a new name in the new file comes as a new, unconfirmed group.
 
@@ -82,18 +94,28 @@ Every element is capability. **Scaffolding needed for the proof (Question 1):** 
 AG18-CASE, so the checks need a target that declares one.
 
 ## 7. Questions (recommendation first)
-1. **Which target proves it before AG18-CASE?** Recommend: the API check registers a check-only target in its own
-   in-process app (as `check_pf10t_targets.ts` builds its app), and the browser check runs on an isolated copy started
-   with a check-only switch (`IMPORT_CHECK_TARGET=1`, refused when the configuration's environment is production) that
-   registers a "Sample matters (check)" target; AG18-CASE then re-runs the browser check on the real case target and
-   the switch is removed in that PR. Alternative: build the Programs step's API now and its screen inside AG18-CASE.
-2. **Where are a program's short forms?** Recommend: only short names the released pack itself carries (no list of
-   our own); a name with no pack short form gets no Near suggestion through BR-2, only through BR-1. If the pack has
-   none today, Near comes only from BR-1 and the row's "FSW" example stays unconfirmed until a person maps it (labelled
-   in the check, not guessed).
+1. **An unconfirmed group at Preview (challenge M1: the row and AG-18-10 differ).** The row refuses the dry run (422
+   naming the group); the requirement treats an unconfirmed group as mapped to nothing, so its case rows are skipped
+   with the BUILD-13 line. Recommend the requirement (rows skipped, the preview says how many and why, nothing
+   refused), with Preview's footer still counting unconfirmed groups; the row's 422 test becomes "an unconfirmed
+   group's rows are skipped, never written on a suggestion". A conflict between our row and the requirement: the
+   tech lead's call, or the founder's (AGENTS rule 2).
+2. **Which target proves it before AG18-CASE?** Recommend: the API check registers a check-only target in its own
+   in-process app (as `check_pf10t_targets.ts` builds its app); the browser check runs on an isolated copy started with
+   a check-only switch (`IMPORT_CHECK_TARGET=1`, refused when the configuration's environment is production) that
+   registers a "Sample matters (check)" target; AG18-CASE re-runs the browser check on the real case target and removes
+   the switch in its PR (scaffolding named, P-33).
 3. **Values step:** the row says "after Values", and main has no Values step (value mapping is a later row). Recommend:
    Programs goes after Columns now; when Values lands it goes between them.
 
+## 8. Builder's response to the challenge (`challenge-addendum-ag18-closeda.md`)
+B1 taken (BR-2: initials rule over the file's own names). B2 taken (the one service writer built here; re-sized).
+M1 asked (Question 1). M2 taken (map in the hash and the saved mapping; release version saved). M3 taken
+(`ImportPrograms` port, `combinationKey`). Minors: split a group taken; the named `check()` argument taken; the
+check-only switch named as scaffolding (Question 2); a service linked to a combination stays one choice (the person
+picks the program or the service; the select shows a service's linked program beside it); the only released sample is
+the work-permit combination, so the checks' Sample pack releases a second combination in the check's own workspace.
+
 ## Definition of ready
 Acceptance tests named (§6). Row text: BACKLOG AG18-CLOSEDa. Decisions: AG18-D45, AG18-D4, BUILD-13, MS-D16(6),
-MS-D18(8), P-992, P-967. Challenge: `challenge-addendum-ag18-closeda.md` (next), then the tech lead's approval.
+MS-D18(8), P-992, P-967. Challenge: `challenge-addendum-ag18-closeda.md` (Build after these changes; §8 above), then the tech lead's approval.
