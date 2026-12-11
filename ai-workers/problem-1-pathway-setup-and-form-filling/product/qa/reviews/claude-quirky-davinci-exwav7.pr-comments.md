@@ -42,5 +42,5 @@ Reviewer: Approve 655c5ede6f317763c229b8e45048f39f50dc6373
 ## After the tech lead's read (11 Dec 18:1x IST)
 * Lead read: OK 8b5b2b7fa80241d98fa8a174b4da826b1964504f (Lead 1, on the PR). Reviewer round 3: Approve on the same delta (records at 8b5b2b7fa8).
 * CI on 8b5b2b7fa8: every check green except CodeQL's Analyze, still running.
-* Ready for review and the merge label are both refused to this lane by auto mode's rules (P-892: not tried, nothing goes around it). For the tech lead: please mark #6423 ready and add the merge label.
+* Ready for review and the merge label are both refused to this lane by auto mode's rules (P-892: not tried, nothing goes around it). For the tech lead: please mark #6423 ready (no label is needed: .mergify.yml queues no PR by label any more). Tried once at 18:2x IST; refused by the P-911 hook: "everything else (labels, ready, merge, gate lines) goes in the comments file for the Lead".
 * The Lead's Nit (the "R1.21 follow-up (review m8)" comment in stand-in.ts sits above OUR_LEGAL_NAME) is left for a later touch, as the read says, so the read head stays the head.
