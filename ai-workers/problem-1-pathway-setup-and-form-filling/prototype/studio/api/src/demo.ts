@@ -29,10 +29,10 @@ import { draftSourceProblems } from "./source-register.ts";
 import { Forms } from "./forms.ts";
 import { FormLibrary } from "./form-library.ts";
 import { releaseFillTrials } from "./fill-trials.ts"; // BK-11: each form's fill trial in the release
-import { FIRMS, fillCaseFirmIds, firmIdByKey, forgetFirmIds } from "./firms.ts";
+import { fillCaseFirmIds, firmIdByKey, forgetFirmIds } from "./firms.ts";
 import { asBypass, touchPlatform, withFirm } from "./platform/firm-scope.ts";
 import { sampleSeedDecision } from "./platform/identity/sample-seed.ts";
-import { seedSampleFirms } from "./platform/seed-sample-firms.ts";
+import { sampleFirmKeys, seedSampleFirms } from "./platform/seed-sample-firms.ts";
 import { logPort } from "./platform/observability/log.ts";
 import { dbRuleOf } from "./platform/observability/redact.ts";
 import { addSampleConsultationTypeSafely } from "./front-office/booking-seed.ts";
@@ -565,7 +565,7 @@ export class Demo implements OnModuleInit {
     // CS-W3 part 3 (breaker Important, Lead 19's (A) on #4950): the case side is deleted per Sample firm, so a case of any
     // other firm in this workspace (a restore, a copy) would stay and stop the workspace delete part way, after the Sample
     // cases are gone. Counted first through the one definer lookup (it returns a count, never a row); any → refuse, nothing deleted.
-    const sampleFirmIds = (await Promise.all(FIRMS.map((f) => firmIdByKey(this.db, f.key)))).filter((id): id is string => !!id);
+    const sampleFirmIds = (await Promise.all(sampleFirmKeys().map((key) => firmIdByKey(this.db, key)))).filter((id): id is string => !!id);
     const [{ n: otherFirmCases }] = await this.db.$queryRaw<{ n: number }[]>`select case_lookup.case_other_firms_in_workspace(${workspaceId}::uuid, ${sampleFirmIds}::uuid[]) as n`;
     if (otherFirmCases > 0) fail(`The demo workspace holds ${otherFirmCases} case${otherFirmCases === 1 ? "" : "s"} of a firm that is not a Sample firm. The reset deletes only the Sample firms' cases, so it stopped before deleting anything: remove those cases first, then reset.`, HttpStatus.CONFLICT);
     if (this.story.state !== "running") this.story = { state: "idle" }; // C10.2: a reset forgets the last story's result
@@ -646,7 +646,7 @@ export class Demo implements OnModuleInit {
    *  never another firm's, in this workspace or any other (tests/check_csw3_firm_scope.ts DW7). Runs before the reset's
    *  own transaction, which then removes the releases the cases pinned. */
   private async wipeCaseSide(workspaceId: string) {
-    for (const f of FIRMS) {
+    for (const f of sampleFirmKeys().map((key) => ({ key }))) {   // IJ-2: the Local seed's Sample firms
       const firmId = await firmIdByKey(this.db, f.key);
       if (!firmId) continue;   // no platform firm for this key: it can have no case
       await withFirm(firmId, () => this.db.$transaction(async (tx) => {
