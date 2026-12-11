@@ -7,11 +7,17 @@
 //   S4 the shared reading: a second call within 30 s asks no source again; after 30 s it asks again; maintenance is read
 //      every call (so it shows within PF-113's 5 s);
 //   S5 no firm data: the answer has only asOf, maintenance and the parts' id and state (a check's facts and error words,
-//      planted in the fake, never leave).
+//      planted in the fake, never leave);
+//   S6 wiring: the feature file registers the route and its service; the route is GET api/health/status (under the
+//      path PF-113's guard leaves open during maintenance) and is the only verb.
 // US$0, no model call.   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pl8_public_status.ts
 import { CACHE_MS, PART_IDS, PART_LIMIT_MS, PublicStatusReader, publicMaintenance, readParts, rowState, type StatusSources } from "../api/src/platform/status/public-status.ts";
 import { OFF, UNKNOWN } from "../api/src/platform/maintenance/state.ts";
 import { recorder } from "./runtime/api.ts";
+import feature from "../api/src/features/platform-public-status.ts";
+import { PublicStatusController, PublicStatusService } from "../api/src/platform/status/routes.ts";
+import { closedDuringMaintenance } from "../api/src/platform/maintenance/guard.ts";
+import { PATH_METADATA, METHOD_METADATA } from "@nestjs/common/constants.js";
 
 const { ok, summary } = recorder();
 type Rows = Awaited<ReturnType<StatusSources["integrations"]>>["items"];
@@ -69,4 +75,12 @@ const out = JSON.stringify(await planted.read());
 const keys = new Set<string>(); JSON.parse(out, (k, v) => { if (k && Number.isNaN(Number(k))) keys.add(k); return v; });
 ok("PL-8 S5 fail (planted): a check's facts, region, firm name and error words never leave; the answer's keys are asOf, maintenance, on, parts, id, state",
   !/ca-central|Sample Firm|example\.com|refused|region|firm/i.test(out) && [...keys].sort().join() === "asOf,id,maintenance,on,parts,state", { out, keys: [...keys] });
+// S6
+const proto = PublicStatusController.prototype as unknown as Record<string, unknown>;
+const routed = Object.getOwnPropertyNames(proto).filter((k) => k !== "constructor" && Reflect.getMetadata(PATH_METADATA, proto[k] as object) !== undefined);
+const path = `${Reflect.getMetadata(PATH_METADATA, PublicStatusController)}/${Reflect.getMetadata(PATH_METADATA, proto.read as object)}`;
+ok("PL-8 S6 pass: the feature registers the route and its service; the route is GET api/health/status, its only handler",
+  feature.controllers.includes(PublicStatusController) && feature.providers.includes(PublicStatusService) && path === "api/health/status" && Reflect.getMetadata(METHOD_METADATA, proto.read as object) === 0 && routed.join() === "read", { path, routed });
+ok("PL-8 S6 fail: the guard leaves /api/health/status open during maintenance (any case), while a firm path stays closed",
+  !closedDuringMaintenance("/api/health/status") && !closedDuringMaintenance("/API/Health/Status") && closedDuringMaintenance("/api/platform/me"));
 process.exit(summary() ? 1 : 0);
