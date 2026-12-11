@@ -44,3 +44,10 @@ Reviewer: Approve 655c5ede6f317763c229b8e45048f39f50dc6373
 * CI on 8b5b2b7fa8: every check green except CodeQL's Analyze, still running.
 * Ready for review and the merge label are both refused to this lane by auto mode's rules (P-892: not tried, nothing goes around it). For the tech lead: please mark #6423 ready (no label is needed: .mergify.yml queues no PR by label any more). Tried once at 18:2x IST; refused by the P-911 hook: "everything else (labels, ready, merge, gate lines) goes in the comments file for the Lead".
 * The Lead's Nit (the "R1.21 follow-up (review m8)" comment in stand-in.ts sits above OUR_LEGAL_NAME) is left for a later touch, as the read says, so the read head stays the head.
+
+## Review round 4 (11 Dec 19:1x IST, diff-only 397a4e5962..8affee9a65: Copilot's three comments and fast's two guards)
+Reviewer: Approve 8affee9a656161502581353dd2100bfa3965d026
+* 0 Important, 2 optional Nits (a stale tab sending the already-stored numbers gets 409 rather than changed:false; the wait comments could say "silently drops" for the sign-up form check). Left as they are so the approved code stays the approved code.
+* The reviewer ran check_sa4_taxnum 29/29, check_pf11c_purge 73/0, and a two-tab browser walk of the stale-save path 8/8.
+* For the tech lead's read (money: the purge list entry and the save's version check; the migration is unchanged): Lead 2's read OK on 4929941af5 predates these code changes.
+* This commit is records only: this note and the review file.

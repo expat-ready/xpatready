@@ -216,3 +216,83 @@ Journey score (reviewer role): 9.5/10, carried from round 1. The delta changes n
 **Verdict: Approve** (0 open Important).
 
 Fresh reviewer: Approve 91d52dfc76efefe95af925175e58df8b359e3ab4
+
+## Round 4 (delta 397a4e5962..8affee9a65), 11 Dec 2026
+Fresh reviewer, diff only (P-277, P-293): `git diff 397a4e5962..8affee9a65`. Head 8affee9a656161502581353dd2100bfa3965d026
+(unmoved after `git fetch`). Risky PR (money + migration, LR-133).
+
+**Summary: 0 Important, 2 Nit, 0 Pre-existing.**
+
+### How I checked
+* `check_sa4_taxnum` on my own isolated copy `sa4rv4` (:4746, `PLATFORM_IDENTITY=local`,
+  `PLATFORM_GST_HST_NUMBER=987654321RT0001`): **29/29, exit 0**. Burst: `won 1, lost 11`, one audit line
+  `111222333 RT 0002>123456789 RT 0001`; second tab 409 STALE with the words.
+* `check_pf11c_purge` on `xr_studio_demo`: **73 passed, 0 failed** (the error log lines are its planned fail cases).
+* A scripted two-tab walk of the stale path in Chromium on the same copy (scratch script, not committed): **8/8**. Tab A
+  saves first; tab B (opened on version null) saves and sees the warn notice, focus on it, tab A's number shown, nothing
+  saved, no audit line; B's Edit then opens on A's number and saves; axe clean (WCAG 2.2 A/AA, serious/critical) on the
+  stale state at 1440 and 390 px; no sideways scroll at 390; no page error; no request to stripe.com. Copy stopped and
+  its database removed.
+
+### 1. `platform_firm_tax` in the purger (`platform-purger.ts:23`): right
+* Order: nothing points at `platform_firm_tax` (no FK into it in any migration); its only FK is to `platform_firm`
+  (RESTRICT), which is kept, so any slot in the list is safe; next to `platform_firm_setting` is fine.
+* No keep class: right. The issued invoice keeps its own copy (`stand-in.ts:101,119`, copied at issue; Stripe's own
+  invoice in the real path), and check_sa4_taxnum's "the issued invoice keeps the number it was issued with" proves it.
+  Also good: a keep class would have run `order by x.id` (`platform-purger.ts` kept()), and this table has no `id`.
+* Other firms: the delete is `where firm_id = $1` inside the firm's session with the PF-12 (data walls between firms)
+  forced policy; the check's own "another firm's rows stay" and `:242` (every listed table 0 for A) now cover it, and
+  `:175` asserts A had exactly 1 tax row first, so the seed is not vacuous. `:230` shows a failed purge keeps it.
+
+### 2. Optimistic concurrency, STANDARDS §4 (`tax-numbers.ts:36-37,88`; web section): right
+* Precision: `updated_at` is `timestamptz` (µs), but every app write is Prisma `@updatedAt` (ms) and both sides of the
+  compare come from the same `toISOString()` read, so a raw `now()` write would still compare equal to itself. A lost
+  update needs two writes in the same millisecond with a read between them; not reachable over HTTP. Same pattern as
+  saved views (`saved-views/service.ts:163`), so it is the house version column.
+* Null / first save: no row → `NONE.version = null` equals the page's null; two first saves at once queue on the firm
+  row lock and the second sees the new row's version → 409 (my J2 shows it in the browser).
+* The check sits after `SELECT … FOR UPDATE` and before the no-change shortcut, inside the transaction; the `problem()`
+  throw rolls back, so a 409 writes nothing. Successful saves return the new version, so the page's next save from the
+  same tab is not falsely stale (J3).
+* Web: 409 closes the form, shows `detail` (`StaffApiError.message`) in a warn Notice, moves focus to it and reads
+  again; a later good save clears the warn tone. Words are plain and say what to do.
+* Tests fail without the change: on the old code all 12 burst saves were 200 (`won === 1 && lost === 11` fails) and the
+  second tab's save was 200 (`status === 409` fails). The `put` helper now reads the version first, so the older checks
+  still exercise the same paths. `TaxNumbersBody` needs `version`; the only caller is the web section (grep), so no
+  other client breaks.
+
+### 3. Guard reasons: true
+* `Flaky-reason:` on both `wait` helpers: sign-up's `minFillSeconds: 3` (`signup.ts:49,189`) and the 200 ms inbox poll
+  (`check_sa4_taxnum.ts:48,51`). Not retries. See Nit 2 for one word.
+* `// utc-day:` on `stand-in.ts:119`: the invoice date printed beside it is `day = …toISOString().slice(0, 10)`
+  (`:136`), so the period in UTC matches it. The firm-zone follow-up is already noted for the tech lead.
+
+### Merge 8affee9a65
+`git diff 81ae64de2e 8affee9a65` is one line in the PR body; `git diff 4929941af5 8affee9a65` is the Copilot delta. The
+three comment lines exist once, in 81ae64de2e's wording (d8060b8efc's wording replaced, same reasons); both PR-body
+paragraphs kept. Nothing lost, nothing twice in code.
+
+### Findings
+**Nit 1: a stale page that sends what is already stored is told "Nothing was saved … changed" (wording, edge).**
+`tax-numbers.ts:88`. Bug class: order of checks. Walk J4: tab A, stale, saves `111222333 RT 0002`, which tab B had just
+stored; A gets the warn notice although the record already holds A's wish. Harmless (nothing wrong is stored, the page
+reads again and shows the number). Fix: compare the requested values with `was` before the version check and answer
+`changed: false` when they match.
+
+**Nit 2: records name the other session's wording (records accuracy).** `claude-quirky-davinci-exwav7.pr-body.md:92`
+says the reasons are "fixed in d8060b8efc" and quotes "silently drops a form"; the merged lines carry 81ae64de2e's text
+("refuses a form sent under 3 s"). Sign-up in fact answers as accepted and sends no mail (`signup.ts:189`), so
+"silently drops" is the truer word. Fix: say "refuses" → "silently drops" on the two `wait` lines, or point the PR body
+at 81ae64de2e's wording.
+
+Earlier Nits (round 1 Nit 1, round 2 Nits 1-2) are outside this diff and stay with the tech lead's follow-ups.
+
+### Journey score (reviewer role): 9.5/10, pass
+The delta adds one screen state (stale save). Its walk above: task completed 1, next step obvious 1, feedback and state 1,
+correct data 1, error recovery 1, accessibility and screen sizes 1, speed 1, visual quality 1, trust 1; plain words ½
+(round 1 Nit 1 still open; the new stale words are plain). Not tested: a real screen reader's reading of the focused
+notice.
+
+**Verdict: Approve** (0 open Important; risky PR, nothing to resolve). The two Nits are optional.
+
+Reviewer: Approve 8affee9a656161502581353dd2100bfa3965d026
