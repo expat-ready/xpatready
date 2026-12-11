@@ -21,7 +21,7 @@ const PORT = Number(process.argv[2] ?? 4731), DB = process.argv[3] ?? "xr_studio
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DB);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));   // Flaky-reason: not a retry or a hidden red: sign-up silently drops a form filled under minFillSeconds (its anti-bot rule), and the verification mail is sent after the answer, so the inbox is polled
 const run = Date.now().toString(36);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- answers read loosely, as the journeys
 const j = async (method: string, path: string, body?: unknown, token?: string): Promise<{ status: number; body: any }> => {

@@ -116,7 +116,7 @@ export class BillingStandIn {
     const str = (k: string) => (typeof a[k] === "string" ? (a[k] as string) : "");
     const from = invoice.createdAt, to = periodEnd(from, sub.billingPeriod === "YEARLY" ? 12 : 1);
     this.kept.set(id, { firmId: s.firmId, token, firmName: firm.legalName ?? firm.operatingName, planName: sub.plan.name, period: sub.billingPeriod, source: PROVINCE_TAX_RATES[province as ProvinceCode].source,
-      firmTax: { gstHstNumber: firm.tax?.gstHstNumber ?? null, qstNumber: firm.tax?.qstNumber ?? null, notRegistered: firm.tax?.notRegistered ?? false }, periodFrom: from.toISOString().slice(0, 10), periodTo: to.toISOString().slice(0, 10),
+      firmTax: { gstHstNumber: firm.tax?.gstHstNumber ?? null, qstNumber: firm.tax?.qstNumber ?? null, notRegistered: firm.tax?.notRegistered ?? false }, periodFrom: from.toISOString().slice(0, 10), periodTo: to.toISOString().slice(0, 10),   // utc-day: the period starts on the invoice's own date, which page() prints as its UTC day (the stand-in keeps Stripe's UTC timestamps); the two must match
       addressLines: [[str("unit") && `Unit ${str("unit")}`, `${str("street_number")} ${str("street_name")}`].filter(Boolean).join(", "), `${str("city")}, ${province} ${str("postal_code")}`, "Canada"] });
     fake.invoiceList.set(customer, [invoice]);
     return { created: true, invoice, standIn: STAND_IN_WORDS };
