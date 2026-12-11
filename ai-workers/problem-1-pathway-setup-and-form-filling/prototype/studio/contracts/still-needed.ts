@@ -44,4 +44,6 @@ export const STILL_NEEDED_WORDS = {
   openPart: "Answer these questions",
   uploadOnLink: "Upload this on your secure link.",
   folded: (n: number) => `Still needed: ${n}`,
+  /** Review m1 (#6434): an answer item whose part the page has not read yet. */
+  inQuestionnaire: "Answer this in the questionnaire above.",
 } as const;

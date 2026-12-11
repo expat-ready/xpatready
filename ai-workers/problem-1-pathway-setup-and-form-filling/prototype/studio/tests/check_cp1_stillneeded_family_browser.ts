@@ -1,7 +1,9 @@
 // CP1-STILLNEEDED part 2 (R1.101): the family's Still needed list on the client's questionnaire page (cases.tsx ClientPage,
 // /cases/:id/questionnaire), the same read as the portal (GET /api/runtime/cases/:id/still-needed). Cases, each a pass and a fail:
 //   F1 the client sees the family's list (folded when long) with the child's sent-back note; the case officer on the same page does not.
-//   F2 an answer item opens its part of the questionnaire (the client's view has parts, not tabs); a document item has no link, it names the secure link.
+//   F1 also (review round 1, #6434): the page's title comes before the list, which sits in the questionnaire's column.
+//   F2 an answer item opens its part of the questionnaire (the client's view has parts, not tabs), at the top of the screen with the list gone;
+//      every answer item opens a part of its own (a father's is not his mother's); a document item has no link, it names the secure link.
 //   F3 a file sent on the secure link (another tab) leaves the list when the page is shown again, with no reload; an untouched one stays.
 //   (A private adult as a count: the same read and component, proven in part 1, check_cp1_stillneeded*.ts R4/B3.)
 //   axe WCAG 2.2 A/AA and no sideways scroll at 375, 1024 and 1440 px; no page error. Sample people; US$0, live AI off.
@@ -38,11 +40,16 @@ try {
   const note = (await item(c, `document:${K1.id}`).locator("[data-still-needed-note]").textContent().catch(() => "")) ?? "";
   ok("CP1 F1 pass: the client's questionnaire page shows the family's Still needed list (folded when long), the child's sent-back document with the firm's reason",
     drawn && (await item(c, `document:${P1.id}`).count()) === 1 && note.includes(SENT_BACK) && (await c.getByRole("heading", { level: 1, name: "Client questionnaire" }).count()) === 1, { drawn, folded, note });
+  const order = await c.evaluate(() => { const h1 = document.querySelector("h1"), l = document.querySelector("[data-still-needed-fold], [data-still-needed]"); return { first: document.querySelector("h1, h2, h3")?.tagName ?? "", after: !!h1 && !!l && !!(h1.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING), width: Math.round(l?.getBoundingClientRect().width ?? 0) }; });
+  ok("CP1 F1 pass: the page's title comes first and the list follows it in the questionnaire's column (at most 640 px wide at 1440)", order.first === "H1" && order.after && order.width > 0 && order.width <= 640, order);
   const o = await as(OFFICER); await o.goto(url); await o.getByText("This is the Client questionnaire").waitFor({ timeout: 30_000 }).catch(() => {});
   ok("CP1 F1 fail: the case officer on the same address sees the hand-off notice and no list", (await list(o).count()) === 0 && (await o.getByText("This is the Client questionnaire").count()) === 1);
   await o.context().close();
 
   // F2
+  const doc = item(c, `document:${P1.id}`);
+  ok("CP1 F2 fail: a document item has no link on this page; it says it is uploaded on the secure link",
+    (await doc.locator("a").count()) === 0 && (await doc.locator("[data-still-needed-upload]").count()) === 1);
   const answer = c.locator(`[data-still-needed-item="answer"] [data-still-needed-open="${K}"]`).first();
   const hasAnswer = (await answer.count()) === 1;
   const itemText = hasAnswer ? ((await c.locator(`[data-still-needed-item="answer"]`).filter({ has: c.locator(`[data-still-needed-open="${K}"]`) }).first().textContent()) ?? "") : "";
@@ -50,10 +57,19 @@ try {
   const h1 = c.getByRole("heading", { level: 1 }).filter({ hasNotText: "Client questionnaire" });
   const title = await h1.first().waitFor({ timeout: 15_000 }).then(() => h1.first().textContent(), () => null);
   const part = new URL(c.url()).searchParams.get("part");
-  ok("CP1 F2 pass: an answer item's link opens its part of the questionnaire (the part's title is the item's)", hasAnswer && !!part && !!title && itemText.includes(title), { hasAnswer, part, title, itemText: itemText.slice(0, 120) });
-  const doc = item(c, `document:${P1.id}`);
-  ok("CP1 F2 fail: a document item has no link on this page; it says it is uploaded on the secure link",
-    (await doc.locator("a").count()) === 0 && (await doc.locator("[data-still-needed-upload]").count()) === 1);
+  const top = await h1.first().boundingBox().catch(() => null), listOnPart = await list(c).count();
+  ok("CP1 F2 pass: an answer item's link opens its part of the questionnaire (the part's title is the item's)", hasAnswer && !!part && !!title && itemText.includes(title) && !!top && top.y >= 0 && top.y < 900 && listOnPart === 0, { hasAnswer, part, title, top: top?.y, listOnPart, itemText: itemText.slice(0, 120) });
+
+  // F2, every item: back on the overview, each answer item opens a part of its own, and the father's opens the father's part
+  await c.goto(url); await open(c);
+  const hrefs = await c.locator("[data-still-needed-open]").evaluateAll((els) => els.map((a) => new URL((a as HTMLAnchorElement).href).searchParams.get("part")));
+  ok("CP1 F2 fail: no two answer items open the same part (a mother's and a father's part share a section)", hrefs.length > 1 && new Set(hrefs).size === hrefs.length, { n: hrefs.length, distinct: new Set(hrefs).size });
+  const father = c.locator(`[data-still-needed-item="answer"]`).filter({ hasText: /['’]s father/ }).first();
+  const fatherText = (await father.count()) ? ((await father.locator("span").first().textContent()) ?? "") : "";
+  if (fatherText) await father.locator("[data-still-needed-open]").click();
+  const fTitle = fatherText ? await h1.first().waitFor({ timeout: 15_000 }).then(() => h1.first().textContent(), () => null) : null;
+  ok("CP1 F2 pass: a father's item opens the father's part", !!fatherText && !!fTitle && /['’]s father/.test(fTitle) && fatherText.includes(fTitle), { fatherText, fTitle });
+  await c.goto(url); await open(c);
 
   // F3
   const v = (await lineNow(P, P1.id))!.version, sent = await upload(P1.id, CLIENT, v);
