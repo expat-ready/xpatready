@@ -6,7 +6,7 @@
 // returns where it was and "ExpatReady is back." is said once. Never on our console (/system): its calls are never closed.
 import * as React from "react";
 import { queryClient } from "@/lib/api";
-import { localClock, localMoment, MAINTENANCE_COPY as C, maintenanceOf, maintenanceState, onMaintenance, PROBE_PATH, PROBE_TIMEOUT_S, probeOutcome, setMaintenance, STARTING_UP_MAX_S, takeFocusBefore, waitSeconds, type MaintenanceAnswer } from "@/lib/maintenance";
+import { localClock, localMoment, MAINTENANCE_COPY as C, maintenanceOf, NEVER_COVERED, maintenanceState, onMaintenance, PROBE_PATH, PROBE_TIMEOUT_S, probeOutcome, setMaintenance, STARTING_UP_MAX_S, takeFocusBefore, waitSeconds, type MaintenanceAnswer } from "@/lib/maintenance";
 import { Button } from "@/components/ui/controls";
 import { holdConfirms } from "@/components/ui/confirm-dialog";   // IR-15: no question over the maintenance page
 
@@ -57,7 +57,7 @@ export function MaintenanceGate({ children }: { children: React.ReactNode }) {
   // inert; a Back to our console must lift the page there (Copilot on #4873). In-app moves while it is hidden are seen at
   // the next answer, which a closed firm page brings at once.
   const path = React.useSyncExternalStore(onPopState, currentPath, currentPath);
-  const shown = !!a && !/^\/system(\/|$)/.test(path);
+  const shown = !!a && !NEVER_COVERED.test(path);   // our console and the public /status (PL-8 breaker B1)
   const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState<string | null>(null);
   // "Back" is said by a live region that is on the page only for a few seconds after the return: drawn empty, its words
   // set on the next frame (so a screen reader announces them), then removed. Never a second live region on every page
