@@ -588,7 +588,7 @@ function ClientPage() {
  *  the same read as the portal). An answer item opens that person's tab; a document is uploaded on the secure link. A long
  *  list starts folded so the questionnaire stays in reach (more than 5 items; the founder's answer on the length is open). */
 function FamilyStillNeeded({ caseId, actor }: { caseId: string; actor: string }) {
-  const needed = useApi<StillNeeded>(["runtime", "view", caseId, "still-needed", actor], `/runtime/cases/${caseId}/still-needed`, { retry: noRetryOnRefusal });
+  const needed = useApi<StillNeeded>(["runtime", "view", caseId, "still-needed", actor], `/runtime/cases/${caseId}/still-needed`, { retry: noRetryOnRefusal, refetchOnWindowFocus: true }); // a file sent on the secure link in another tab leaves on return
   if (!needed.data) return null; // loading or refused: the questionnaire below still works; the portal shows the error state
   const list = <StillNeededList data={needed.data} headingId="client-still-needed" action={(i) => i.kind === "answer"
     ? <a className="min-h-11 content-center text-sm text-text-link underline" href={tabHash(i.person.subject_id)} data-still-needed-open={i.person.subject_id}>{NEEDED.openPart}</a>
