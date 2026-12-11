@@ -36,6 +36,7 @@ import { APP_NAME, appName, Frame, PersonNotice, PersonPicker, tabName } from "@
 import { SignInPage } from "@/pages/sign-in";
 import { personOf } from "@/lib/simulated-people";
 import { moduleRoutes } from "@/modules";
+import { useRestoringSession } from "@/modules/platform/session";   // QA-1075
 import { useTabActive, WorkspaceRouter } from "@/components/workspace";   // PF-31: one router per workspace tab
 
 export default function App() {
@@ -45,7 +46,16 @@ export default function App() {
   // BK-4a: the sign-in page (P-484 (3): a page, not a gate), one notice for every change of person, and a stored person
   // this workspace does not know goes to the sign-in page (BR-6) instead of a refusal on every screen.
   // PF-31: the notice sits outside the workspace router, so it is mounted once, not once per open tab.
-  return <><PersonNotice /><WorkspaceRouter><Routes><Route path="/sign-in" element={<SignInPage />} /><Route path="/cases/*" element={<KnownPerson><RuntimeApp /></KnownPerson>} /><Route path="/clients/*" element={<KnownPerson><ClientsApp /></KnownPerson>} /><Route path="/link" element={<LinkApp />} /><Route path="/inbox" element={<DemoInbox />} />{moduleRoutes}<Route path="*" element={<KnownPerson><Shell /></KnownPerson>} /></Routes></WorkspaceRouter></>;
+  return <><PersonNotice /><WorkspaceRouter><Routes><Route path="/sign-in" element={<SignInPage />} /><Route path="/cases/*" element={<KnownPerson><SessionRestored><RuntimeApp /></SessionRestored></KnownPerson>} /><Route path="/clients/*" element={<KnownPerson><SessionRestored><ClientsApp /></SessionRestored></KnownPerson>} /><Route path="/link" element={<LinkApp />} /><Route path="/inbox" element={<DemoInbox />} />{moduleRoutes}<Route path="*" element={<KnownPerson><Shell /></KnownPerson>} /></Routes></WorkspaceRouter></>;
+}
+
+/** QA-1075: a reload, a typed case address or a new tab gets its staff session back through the refresh cookie
+ *  (modules/platform/session.ts restore(): the access token lives in page memory only), and that answer comes after the
+ *  first render. The case pages' reads go out at once and send x-staff-session only when the token is already there
+ *  (lib/api.ts), so off a local copy they were refused "Sign in first" and, never retried, stayed refused. Like the
+ *  platform frame (modules/platform/frame.tsx), the case and client pages wait until the restore has answered. */
+function SessionRestored({ children }: { children: React.ReactElement }) {
+  return useRestoringSession() ? <p role="status" className="p-6 text-sm text-text-muted" data-loading data-restoring>Checking who is signed in…</p> : children;
 }
 
 /** BK-4a BR-6: a person chosen in this browser who is not one of the simulated people opens the sign-in page. A browser
