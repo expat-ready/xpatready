@@ -77,3 +77,19 @@ Isolated copy `frcp1` on :4477 (AI_LIVE=off, PLATFORM_IDENTITY=local, --ttl 40).
 **Verdict: Changes.** To fix: I1. This is a risky PR, so I1 must be fixed, or resolved with a one-line reason that I accept.
 
 Fresh reviewer: Changes f5d3688b8d8232c148c4d0ad4f663bf1cddebb01
+
+## Round 2 (diff only: `f5d3688b8..f9799961e`, head `f9799961e2c31be28951817ef275ad6359a09074`)
+
+**0 Important, 0 Nit, 0 Pre-existing (new).** I read only the round-2 diff (REVIEW.md §6). Isolated copy `frcp2` on :4478 (AI_LIVE=off, PLATFORM_IDENTITY=local), stopped afterwards; US$0.
+* `check_cp1_stillneeded.ts`: **39/39 passed** (P8b pass and fail new). On a fresh start, `check_cp1_stillneeded_browser.ts`: **18/18 passed**.
+* **The case I measured, re-read** (the Sample family fixture, `GET /api/runtime/cases/:id/still-needed` as `user-P`): 37 items (the spouse was private at that point of the check), and **no item repeats a question**. The four items that repeated before now name whose each relative's question is. For example, "Your parent 1 (mother or father): 6 answers to give" lists "…'s mother: The address where they currently live" and "…'s father: The address where they currently live"; "Personal details: 38 answers to give" carries "…'s mother: Current marital status". The questionnaire read confirms these come from `<owner>/parent_1` and `/parent_2` with those `about_label`s. A seeded four-person family case on the same copy: 31 items, 0 with a repeated question.
+* **P8b proves it:** without the new line (`engine/runtime/still-needed.ts:40`) the merged questions are `Date of birth|Date of birth`, so P8b pass fails.
+
+Status of round 1:
+* **I1: fixed (root cause).** A relative's question (`subjectId !== owner`, with an `about_label`) carries `<about_label>: <question>`; the person's own questions are unchanged and the part stays one item.
+* **N1: fixed** ("Three doors"). **N2: fixed** (`STILL_NEEDED_WORDS.heading`).
+* **X1:** left for qa, as logged.
+
+**Verdict: Approve.** No Important finding is open; on this risky PR, I1 is fixed.
+
+Fresh reviewer: Approve f9799961e2c31be28951817ef275ad6359a09074

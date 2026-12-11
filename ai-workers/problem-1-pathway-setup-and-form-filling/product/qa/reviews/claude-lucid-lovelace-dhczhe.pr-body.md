@@ -47,6 +47,7 @@ Dropping `"rejected"` from `OPEN_LINE_STATES` in `engine/runtime/still-needed.ts
   * I1 (a relative's questions merged into the person's part without saying whose, so "Current marital status" read three times): fixed in the next commit at the root: each of a relative's questions now names them ("Your mother: Date of birth"); the part stays one item. New P8b pass and fail on a repeated question. Pack on a fresh copy (cp1i1 :4475): `check_cp1_stillneeded.ts` **39/39**, `check_cp1_stillneeded_browser.ts` **18/18**, `check_pf4ps_portal_browser.ts` **54/0**, all exit 0; typecheck no new errors.
   * N1 ("Two doors" lists three): fixed. N2 (the portal's error heading a literal): fixed, `STILL_NEEDED_WORDS.heading`.
   * X1 (pre-existing: `fold-out.tsx` uses `mr-1`, not right-to-left safe; `me-1`): for qa to log; the shared piece is not this row's.
+* **Fresh reviewer, round 2** (the diff f5d3688b8..f9799961e only): **Approve**, 0 findings; on its own copy 39/39 and 18/18, and the Sample family's list (37 items) and a four-person case (31) have no item with a repeated question.
 
 ## Duplicate check
 Duplicate check: read origin/main 067b82831f at 05:34 IST and again on 7af19e53f (searched BACKLOG.md and its done history, open PRs: none naming CP1-STILLNEEDED, `qa/BUGS.md`, main's code: no Still needed list, no open-items read); found ADOPT-10 (document meter, same `link-page.tsx`: baton, not started) and CP1-UPLOAD-STATE (edits `link-page.tsx` first: not merged, no PR), both named in the row; none for the read itself.
