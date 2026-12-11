@@ -1,6 +1,6 @@
 Title: runtime: R1.21 SA4-TAXNUM — a firm's GST/HST and QST numbers, and both parties' details on our invoice
 
-**Migration.** Schema: new table `platform_firm_tax` (`prisma/schema/platform-firm-tax.prisma`, migration `prisma/migrations/20261211120000_platform__sa4_taxnum/`, stamped after SA1-COUNTRY's `20261211053000`, merged 11 Dec 06:18 UTC) and one Prisma back-relation line in `prisma/schema/platform.prisma` (`tax`, no column). The migration folder was cut on the newest main once #6422 merged (the tech lead's migration order); the tech lead reads the migration diff before the merge (money and migration). No shared contract changed (`contracts/` untouched).
+**Migration.** Schema: new table `platform_firm_tax` (`prisma/schema/platform-firm-tax.prisma`, migration `prisma/migrations/20261211120000_shared__sa4_taxnum/`, stamped after SA1-COUNTRY's `20261211053000`, merged 11 Dec 06:18 UTC) and one Prisma back-relation line in `prisma/schema/platform.prisma` (`tax`, no column). The migration folder was cut on the newest main once #6422 merged (the tech lead's migration order); the tech lead reads the migration diff before the merge (money and migration). No shared contract changed (`contracts/` untouched).
 
 Fixes QA-1068 (GJ2). Item: R1.21 (our own invoices with sales tax). Row SA4-TAXNUM (CR-604; SA-4-60, -61).
 
@@ -67,7 +67,7 @@ US$0 (no Stripe call, live AI off). Context share: one lane session.
   * No reviewer yet.
 * **Next step, for whoever resumes:**
   1. When #6422 merges, merge the newest `origin/main` into the branch.
-  2. Create `prisma/migrations/20261211120000_platform__sa4_taxnum/` from the PR body's SQL, with `rollback.sql`. The stamp already falls after SA1's `20261211053000`.
+  2. Create `prisma/migrations/20261211120000_shared__sa4_taxnum/` from the PR body's SQL, with `rollback.sql`. The stamp already falls after SA1's `20261211053000`.
   3. Commit, push, and post here that the migration diff is ready for the Lead's read.
   4. Run the pack on a fresh isolated copy. Usage lines are in each test's header.
   5. Launch a fresh reviewer on the exact head, challenging the concept addendum against the built section. Post the `Reviewer:` line, then ready and label.

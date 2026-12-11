@@ -3,7 +3,7 @@
 ## 11 Dec 12:0x IST
 **Migration diff ready for the tech lead's read (money and migration)**: head `6cb4623dce76e279209c698f33cbcaa3b6bb7909`.
 * #6422 (SA1-COUNTRY) merged at 06:18 UTC. `origin/main` is merged into this branch with no conflict.
-* Migration folder: `prisma/migrations/20261211120000_platform__sa4_taxnum/`, stamped after `20261211053000_shared__sa1_country`.
+* Migration folder: `prisma/migrations/20261211120000_shared__sa4_taxnum/`, stamped after `20261211053000_shared__sa1_country`.
   * `migration.sql` adds one table, `platform_firm_tax`, with:
     * key `firm_id`, and a key into `platform_firm` (RESTRICT);
     * the GST/HST and QST format checks, and the check that a firm marked "not registered" holds no number;
