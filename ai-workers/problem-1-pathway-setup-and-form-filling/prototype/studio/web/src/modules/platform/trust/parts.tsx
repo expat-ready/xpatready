@@ -60,10 +60,10 @@ export function SubprocessorsCard({ headingId = "pub-subprocessors" }: { heading
 }
 
 // PL-5 (R1.80): the security overview card: the SOC 2 line with its date, how to report a security issue, the overview page.
-export function SecurityCard({ overviewLink = true }: { overviewLink?: boolean }) {
+export function SecurityCard({ overviewLink = true, title = "Security overview" }: { overviewLink?: boolean; title?: string }) {
   return (
     <section aria-labelledby="pub-security" className="mt-4 min-w-0 rounded-xl border border-border bg-surface-raised p-4 shadow-sm [overflow-wrap:anywhere]" data-trust-security>
-      <h2 id="pub-security" className="text-lg font-semibold">Security overview</h2>
+      <h2 id="pub-security" className="text-lg font-semibold">{title}</h2>
       <ul className="mt-2 flex flex-col gap-1 text-sm">
         <li data-trust-soc2><b>{SECURITY.soc2.line}</b> As of {SECURITY.soc2.asOf}. We make no certification claim.</li>
         <li>Report a security issue: the contact in our <a className="text-text-link underline" href="/.well-known/security.txt" data-trust-security-txt>security.txt</a>.</li>

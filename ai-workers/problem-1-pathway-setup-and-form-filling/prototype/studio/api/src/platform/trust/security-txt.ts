@@ -3,6 +3,7 @@
 // 180 days ahead of the request, so it is always under a year (RFC 9116 §2.5.5). The web app's catch-all leaves
 // /.well-known/ to the API (platform/http/web-static.ts). Test: tests/check_pl5_trust_extras.ts.
 import { Controller, Get, Header } from "@nestjs/common";
+import { OpenRead } from "../../core.ts";
 import { SUPPORT_INBOX } from "../support/support.ts";
 import { publicOrigin } from "../identity/session/links.ts";
 import { SECURITY } from "./subprocessors.ts";
@@ -28,6 +29,6 @@ const originOrNull = (): string | null => { try { return publicOrigin(); } catch
 
 @Controller(".well-known")
 export class SecurityTxtController {
-  @Get("security.txt") @Header("Content-Type", "text/plain; charset=utf-8") @Header("Cache-Control", "public, max-age=3600")
+  @Get("security.txt") @OpenRead("RFC 9116: the security contact is open to anyone, with no person or session") @Header("Content-Type", "text/plain; charset=utf-8") @Header("Cache-Control", "public, max-age=3600")
   get(): string { return securityTxt(new Date(), SUPPORT_INBOX(), originOrNull()); }
 }

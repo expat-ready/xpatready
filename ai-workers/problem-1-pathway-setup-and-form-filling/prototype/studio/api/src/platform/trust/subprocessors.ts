@@ -18,7 +18,7 @@ export type Subprocessor = {
 export const SUBPROCESSORS: readonly Subprocessor[] = [
   { id: "aws", name: "Amazon Web Services", purpose: "Hosting, database, file storage and backups", location: "Canada (ca-central-1; a backup copy in ca-west-1)",
     when: "Always, on the hosted service", keys: ["AWS_REGION", "DATABASE_URL", "APP_DATABASE_URL", "PLATFORM_FILES", "PLATFORM_FILES_REGION", "PLATFORM_FILES_BUCKET", "PLATFORM_EDGE"] },
-  { id: "aws-ses", name: "Amazon Simple Email Service", purpose: "Sending email", location: "Canada (the region set in PLATFORM_SES_REGION, ca-central-1)",
+  { id: "aws-ses", name: "Amazon Simple Email Service", purpose: "Sending email", location: "Canada (ca-central-1)",
     when: "Always, on the hosted service", keys: ["PLATFORM_SES_REGION", "PLATFORM_SES_SENDER"] },
   { id: "aws-cognito", name: "Amazon Cognito", purpose: "Staff sign-in", location: "Canada (ca-central-1)",
     when: "Always, on the hosted service", keys: ["PLATFORM_IDENTITY", "PLATFORM_COGNITO_USER_POOL_ID", "PLATFORM_COGNITO_CLIENT_ID", "PLATFORM_COGNITO_PASSKEY_CLIENT_ID",

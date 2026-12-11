@@ -24,7 +24,7 @@ export function SecurityOverviewPage() {
           <Button className="print:hidden" onClick={() => window.print()} data-security-print>Print or save as PDF</Button>
         </div>
         <div className="mt-3"><Banner /></div>
-        <SecurityCard overviewLink={false} />
+        <SecurityCard overviewLink={false} title="Certification and security contact" />
         <div className="mt-4 grid gap-4 md:grid-cols-2 print:grid-cols-2">
           {CLAIMS.filter((c) => c.public).map((c) => (
             <CardShell key={c.id} card={c} sentence={c.publicSentence} id={`sec-${c.id}`}>
