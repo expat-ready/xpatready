@@ -21,7 +21,7 @@ import { PATH_METADATA, METHOD_METADATA } from "@nestjs/common/constants.js";
 
 const { ok, summary } = recorder();
 type Rows = Awaited<ReturnType<StatusSources["integrations"]>>["items"];
-const wellRows: Rows = [{ service: "email", state: "STAND_IN" }, { service: "files", state: "WORKING" }];
+const wellRows: Rows = [{ service: "email", state: "STAND_IN" }, { service: "files", state: "WORKING" }, { service: "firm-sign-in", state: "STAND_IN" }];
 const src = (o: Partial<StatusSources> = {}): StatusSources => ({
   ready: async () => ({ status: "ok" }), health: async () => ({ checks: { fill_queue: { ok: true } } }),
   integrations: async () => ({ items: wellRows }), maintenance: async () => OFF, now: () => Date.parse("2026-12-11T12:00:00Z"), ...o,
@@ -39,7 +39,14 @@ ok("PL-8 S2 fail (fake): readiness bad shows App, Client links and IRCC form fil
 const stuck = states(await readParts(src({ health: async () => ({ checks: { fill_queue: { ok: false } } }) })));
 ok("PL-8 S2 fail (fake): a stuck fill queue shows IRCC form fill Not working and nothing else", stuck["form-fill"] === "NOT_WORKING" && stuck.app === "WORKING" && stuck.email === "WORKING", stuck);
 const unchecked = states(await readParts(src({ health: async () => ({ checks: { fill_queue: { ok: null } } }) })));
-ok("PL-8 S2 pass: a fill queue not read yet (ok null) with the app well is Working", unchecked["form-fill"] === "WORKING", unchecked);
+ok("PL-8 S2 fail (review Nit 4): a fill queue that could not be read (ok null) is Not working, never Working by default", unchecked["form-fill"] === "NOT_WORKING" && unchecked.app === "WORKING", unchecked);
+const empty = states(await readParts(src({ health: async () => ({ checks: { fill_queue: { ok: true } } }) })));
+ok("PL-8 S2 pass: an empty fill queue (ok true) with the app well is Working", empty["form-fill"] === "WORKING", empty);
+const signIn = states(await readParts(src({ integrations: async () => ({ items: [...wellRows.filter((r) => r.service !== "firm-sign-in"), { service: "firm-sign-in", state: "NOT_WORKING" }] }) })));
+ok("PL-8 S2 fail (review Important 1): a Not working firm sign-in check shows App, Client links and IRCC form fill Not working (App covers signing in)",
+  signIn.app === "NOT_WORKING" && signIn["client-links"] === "NOT_WORKING" && signIn["form-fill"] === "NOT_WORKING" && signIn.email === "WORKING", signIn);
+const noSignInRow = states(await readParts(src({ integrations: async () => ({ items: wellRows.filter((r) => r.service !== "firm-sign-in") }) })));
+ok("PL-8 S2 pass: a firm sign-in check not run yet leaves App to readiness (Working), never Not working", noSignInRow.app === "WORKING", noSignInRow);
 const red = states(await readParts(src({ integrations: async () => ({ items: [{ service: "email", state: "NOT_WORKING" }, { service: "files", state: "NOT_SET_UP" }] }) })));
 ok("PL-8 S2 fail (fake): a Not working email check and a Not set up file store show Email and File uploads Not working", red.email === "NOT_WORKING" && red.files === "NOT_WORKING" && red.app === "WORKING", red);
 const none = states(await readParts(src({ integrations: async () => ({ items: [{ service: "email", state: null }] }) })));

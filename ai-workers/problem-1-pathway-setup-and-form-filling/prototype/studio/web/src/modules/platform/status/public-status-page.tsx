@@ -44,7 +44,7 @@ export function PublicStatusPage() {
         {q.isPending ? <p className="text-sm text-text-muted" aria-live="polite">Reading the status…</p> : null}
         {q.data ? (
           <>
-            <p className="mb-3 text-base font-medium" aria-live="polite" data-status-summary>{notWorking ? C.someNot(notWorking) : q.data.parts.every((p) => p.state === "WORKING") ? C.allWorking : ""}</p>
+            <p className="mb-3 text-base font-medium" aria-live="polite" data-status-summary>{notWorking ? C.someNot(notWorking) : q.data.parts.every((p) => p.state === "WORKING") ? C.allWorking : C.checking}</p>
             <ul aria-label="Parts of ExpatReady" className="rounded-lg border border-border bg-surface-raised">
               {q.data.parts.map((p) => {
                 const look = LOOK[p.state];
@@ -59,7 +59,7 @@ export function PublicStatusPage() {
                 );
               })}
             </ul>
-            <p className="mt-2 text-xs text-text-muted" data-status-asof>{C.checked(moment(q.data.asOf, "en"))}{q.isError ? ` ${C.unreadable}.` : ""}</p>
+            <p className="mt-2 text-xs text-text-muted" data-status-asof>{C.checked(moment(q.data.asOf, "en"))}.{q.isError ? ` ${C.unreadable}.` : ""}</p>
           </>
         ) : null}
         <p className="mt-6 text-sm text-text-muted">{C.trust} <Link className="text-text-link underline" to="/trust">Trust</Link>.</p>

@@ -2,8 +2,9 @@
 // person, no firm: five parts (App, Client links, Email, File uploads, IRCC form fill), each Working, Not working or
 // Not checked yet, from the health checks already on main, and PF-113's maintenance messages (English and French) while
 // maintenance mode is on. It lives under /api/health, so the maintenance guard leaves it open (guard.ts).
-//  * App and Client links: PF-23's readiness (the database and the job queue answer); client links are served by the app.
-//  * IRCC form fill: the app, and M1's fill queue (api/src/health.ts: no form copy stuck in the queue).
+//  * App and Client links: PF-23's readiness (the database and the job queue answer) and PF-119's firm sign-in check row
+//    (Not working there makes App Not working); client links are served by the app.
+//  * IRCC form fill: the app, and M1's fill queue read and well (api/src/health.ts: no form copy stuck in the queue).
 //  * Email and File uploads: PF-119's stored check rows ("email", "files"): Working or a stand-in reads Working; Not
 //    working, Not set up or out of date reads Not working; no row yet reads Not checked yet. The page never runs a check.
 // Only those words leave: never a check's facts, error words, a region, a count or a commit (the internal pages keep them).
@@ -48,9 +49,12 @@ const settled = async <T,>(what: string, f: () => Promise<T>): Promise<T | null>
 /** The five parts from the health checks (a failed or late read counts as Not working, never a throw). */
 export async function readParts(s: Omit<StatusSources, "maintenance" | "now">): Promise<PublicStatus["parts"]> {
   const [ready, health, rows] = await Promise.all([settled("app", () => s.ready()), settled("form-fill", () => s.health()), settled("integrations", () => s.integrations())]);
-  const app: PartState = ready?.status === "ok" ? "WORKING" : "NOT_WORKING";
   const row = (service: string): PartState => rows ? rowState(rows.items.find((i) => i.service === service)?.state) : "NOT_WORKING";
-  const fill: PartState = app === "NOT_WORKING" || !health || health.checks.fill_queue.ok === false ? "NOT_WORKING" : "WORKING";
+  // App covers signing in (review Important 1): PF-119's firm sign-in row Not working makes it Not working; a row not
+  // checked yet, or a check list that could not be read, leaves App to readiness.
+  const app: PartState = ready?.status === "ok" && (!rows || row("firm-sign-in") !== "NOT_WORKING") ? "WORKING" : "NOT_WORKING";
+  // Only a fill queue read and well is Working (review Nit 4): one that could not be read (ok null) is not.
+  const fill: PartState = app === "WORKING" && health?.checks.fill_queue.ok === true ? "WORKING" : "NOT_WORKING";
   const by: Record<PartId, PartState> = { app, "client-links": app, email: row("email"), files: row("files"), "form-fill": fill };
   return PART_IDS.map((id) => ({ id, state: by[id] }));
 }

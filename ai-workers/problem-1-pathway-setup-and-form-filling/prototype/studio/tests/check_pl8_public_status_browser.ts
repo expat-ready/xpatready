@@ -105,9 +105,16 @@ try {
   const fs = await parts(f), sum = await f.locator("[data-status-summary]").textContent();
   ok("PL-8 P3 fail (fake): a failing email check shows Email Not working, the others Working, and the summary says 1 part is not working",
     fs.find((x) => x.id === "email")?.words === STATE_WORDS.NOT_WORKING && fs.filter((x) => x.id !== "email").every((x) => x.words === STATE_WORDS.WORKING) && sum === C.someNot(1), { fs, sum });
+  const asof = (await f.locator("[data-status-asof]").textContent()) ?? "";
+  ok("PL-8 P3 (review Nit 2): the checked time ends with one full stop, never two", /^Checked at .+[^.]\.$/.test(asof), asof);
   await f.screenshot({ path: join(SHOTS, "05-status-not-working-1440.png"), fullPage: true });
   const ax3 = await axe(f);
   ok("PL-8 P5 pass: axe-core 0 violations with a part Not working", ax3.length === 0, ax3);
+  await f.unroute("**/api/health/status");
+  await f.route("**/api/health/status", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...real, parts: real.parts.map((x: { id: string }) => ({ ...x, state: x.id === "files" ? "CHECKING" : "WORKING" })) }) }));
+  await f.goto(`${BASE}/status`); await f.locator('[data-status-part="files"][data-status-state="CHECKING"]').waitFor({ timeout: 30_000 });
+  const checkingSum = await f.locator("[data-status-summary]").textContent();
+  ok("PL-8 P3 (review Nit 3): with one part Not checked yet and none Not working, the summary says some parts are not checked yet (never empty)", checkingSum === C.checking, checkingSum);
   await f.unroute("**/api/health/status"); await f.route("**/api/health/status", (r) => r.fulfill({ status: 502, body: "Bad gateway" }));
   await f.goto(`${BASE}/status`); const unread = await f.locator("[data-status-unreadable]").waitFor({ timeout: 30_000 }).then(() => true, () => false);
   ok("PL-8 P3 fail: when the read itself fails (502), the page says the status could not be read, never a blank page", unread && (await f.locator("h1").textContent()) === C.title);
