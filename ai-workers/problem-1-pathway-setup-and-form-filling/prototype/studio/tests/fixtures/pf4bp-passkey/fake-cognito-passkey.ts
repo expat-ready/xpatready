@@ -11,9 +11,11 @@
 //     user verification, wrong challenge or type → NotAuthorizedException.
 //   AdminInitiateAuth USER_AUTH {USERNAME, PREFERRED_CHALLENGE WEB_AUTHN, SECRET_HASH} on the Passkey client: a wrong
 //     SECRET_HASH or an unknown person → NotAuthorizedException (a pool that prevents existence errors); a person with a
-//     passkey → ChallengeName WEB_AUTHN, Session, ChallengeParameters {USERNAME, CREDENTIAL_REQUEST_OPTIONS (a JSON string)};
+//     passkey → ChallengeName WEB_AUTHN, Session, ChallengeParameters {CREDENTIAL_REQUEST_OPTIONS (a JSON string)}, and
+//     USERNAME only when a test turns it on (PF-4bp-stg2: AWS does not promise it, and staging's answer had none);
 //     a person with none → ChallengeName PASSWORD (not verified: what a real pool offers then).
-//   AdminRespondToAuthChallenge WEB_AUTHN {USERNAME, CREDENTIAL (a JSON string), SECRET_HASH}: the session once only; the
+//   AdminRespondToAuthChallenge WEB_AUTHN {USERNAME (the pool username or the alias the start sent), CREDENTIAL (a JSON
+//     string), SECRET_HASH of that USERNAME}: tokens shaped as Cognito's (payload `username` = the sub); the session once only; the
 //     same checks as registration plus the signature and the credential being the person's → tokens; another relying
 //     party → WebAuthnRelyingPartyMismatchException (concept §7 M4's recorded answer); anything else → NotAuthorizedException.
 // PF-4bp part 4 (PR 1), the same way:
@@ -39,13 +41,15 @@ import { uncbor } from "./authenticator.ts";
 type HttpRequest = { method: string; hostname: string; path: string; headers: Record<string, string>; body?: unknown };
 type Cred = { id?: string; response?: { attestationObject?: string; clientDataJSON?: string; authenticatorData?: string; signature?: string } } | null;
 type Body = { AccessToken?: string; CredentialId?: string; NextToken?: string; WebAuthnMfaSettings?: { Enabled?: boolean }; Credential?: Cred; UserPoolId?: string; ClientId?: string; AuthFlow?: string; AuthParameters?: Record<string, string>; ChallengeName?: string; Session?: string; ChallengeResponses?: Record<string, string> };
-type User = { sub: string; email: string; token: string; keys: { id: string; key: KeyObject; count: number; at: number }[]; adding: string | null; mfa: boolean; refresh: Set<string> };
+type User = { sub: string; email: string; token: string; keys: { id: string; key: KeyObject; count: number; at: number }[]; adding: string | null; mfa: boolean; refresh: Set<string>;
+  /** PF-4bp-stg2 (e): TOTP MFA turned on (UserMFASettingList); a TOTP authenticator registered (set up). */
+  totp: boolean; totpRegistered: boolean };
 /** Passkeys per ListWebAuthnCredentials page here (Sample: small, so a person with 3 or more pages through). */
 const PAGE = 2;
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   ({ response: { statusCode: status, headers: { "content-type": "application/x-amz-json-1.1", "x-amzn-requestid": "pf4bp-recorded-0001", ...headers }, body: Readable.from([Buffer.from(JSON.stringify(body))]) } });
-const error = (status: number, type: string, message: string) => json(status, { __type: type, message }, { "x-amzn-errortype": `${type}:` });
+const error = (status: number, type: string, message: string, extra: Record<string, string> = {}) => json(status, { __type: type, message, ...extra }, { "x-amzn-errortype": `${type}:` });
 const sha = (x: Buffer | string) => createHash("sha256").update(x).digest();
 const b64u = (s: unknown) => Buffer.from(String(s ?? ""), "base64url");
 class Refuse extends Error { constructor(readonly type: string) { super(type); } }
@@ -61,16 +65,24 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
     if (!originOk(cd.origin)) throw new Refuse("WebAuthnOriginNotAllowedException");
     if (cd.type !== type || cd.challenge !== challenge || !(authData[32] & 0x01) || !(authData[32] & 0x04)) throw new Refuse("NotAuthorizedException");
   };
-  const access = (u: User) => { const t = `access.${u.sub}.${randomBytes(16).toString("base64url")}`; byToken.set(t, u); return t; };
+  // PF-4bp-stg2: shaped as a Cognito access token (header.payload.signature) whose payload names the pool `username`
+  // (the sub here) and the Passkey client, as a real one does; the fake still knows it by the whole string.
+  const access = (u: User) => {
+    const part = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+    const t = `${part({ alg: "RS256", kid: "fake" })}.${part({ sub: u.sub, username: u.sub, client_id: clientId, token_use: "access" })}.${randomBytes(16).toString("base64url")}`;
+    byToken.set(t, u); return t;
+  };
   const tokens = (u: User) => { const rt = `refresh.${randomBytes(32).toString("base64url")}`; u.refresh.add(rt); return json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: access(u), ExpiresIn: 3600, TokenType: "Bearer", RefreshToken: rt, IdToken: "id.fake" } }); };
 
-  const failNext: string[] = [], failOp = new Map<string, string>();
+  const failNext: string[] = [], dropNext: string[] = [], failOp = new Map<string, { type: string; message?: string; reasonCode?: string }>();
+  // PF-4bp-stg2: the WEB_AUTHN challenge carries USERNAME only when a test asks (AWS does not promise it; staging's had none).
+  let giveUsername = false, emailAnswer = true;   // emailAnswer off: the pool refuses the email as the answer's USERNAME (fresh review: not known which a real pool does)
   function answer(req: HttpRequest) {
     const raw = typeof req.body === "string" ? req.body : req.body ? new TextDecoder().decode(req.body as Uint8Array) : "";
     const op = String(req.headers["x-amz-target"] ?? req.headers["X-Amz-Target"] ?? "").split(".")[1] ?? "", body: Body = raw ? JSON.parse(raw) : {};
     seen.push({ op, body });
     const once = failOp.get(op);
-    if (once) { failOp.delete(op); return error(400, once, "Refused."); }
+    if (once) { failOp.delete(op); return error(400, once.type, once.message ?? "Refused.", once.reasonCode ? { reasonCode: once.reasonCode } : {}); }
     try {
       switch (op) {
         case "StartWebAuthnRegistration": {
@@ -109,13 +121,16 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
           if (!u.keys.length || body.AuthParameters?.PREFERRED_CHALLENGE !== "WEB_AUTHN") { sessions.set(session, { email, challenge: "" }); return json(200, { ChallengeName: "PASSWORD", Session: session, ChallengeParameters: {}, AvailableChallenges: ["PASSWORD"] }); }
           const challenge = randomBytes(32).toString("base64url");
           sessions.set(session, { email, challenge });
-          return json(200, { ChallengeName: "WEB_AUTHN", Session: session, ChallengeParameters: { USERNAME: u.sub, CREDENTIAL_REQUEST_OPTIONS: JSON.stringify({ challenge, rpId, timeout: 180000, userVerification: "required", allowCredentials: u.keys.map((k) => ({ type: "public-key", id: k.id })) }) } });
+          const params: Record<string, string> = { ...(giveUsername ? { USERNAME: u.sub } : {}), CREDENTIAL_REQUEST_OPTIONS: JSON.stringify({ challenge, rpId, timeout: 180000, userVerification: "required", allowCredentials: u.keys.map((k) => ({ type: "public-key", id: k.id })) }) };
+          // PF-4bp-stg2: a test can drop a parameter from the next WEB_AUTHN challenge (which ones a real pool sends: not known).
+          for (const k of dropNext.splice(0)) delete params[k];
+          return json(200, { ChallengeName: "WEB_AUTHN", Session: session, ChallengeParameters: params });
         }
         case "AdminRespondToAuthChallenge": {
           if (body.UserPoolId !== poolId || body.ClientId !== clientId) return error(400, "ResourceNotFoundException", "User pool client does not exist.");
           const s = sessions.get(String(body.Session)); sessions.delete(String(body.Session));
           const r = body.ChallengeResponses ?? {}, u = s && users.get(s.email);
-          if (!s || !u || body.ChallengeName !== "WEB_AUTHN" || !s.challenge || r.USERNAME !== u.sub || r.SECRET_HASH !== hash(String(r.USERNAME))) return error(400, "NotAuthorizedException", "Invalid session for the user.");
+          if (!s || !u || body.ChallengeName !== "WEB_AUTHN" || !s.challenge || (r.USERNAME !== u.sub && (!emailAnswer || r.USERNAME !== s.email)) || r.SECRET_HASH !== hash(String(r.USERNAME))) return error(400, "NotAuthorizedException", "Invalid session for the user.");
           const c = JSON.parse(String(r.CREDENTIAL ?? "null")) as Cred, authData = b64u(c?.response?.authenticatorData), cdRaw = b64u(c?.response?.clientDataJSON);
           check(cdRaw, "webauthn.get", s.challenge, authData);
           const k = u.keys.find((x) => x.id === c?.id);
@@ -144,6 +159,13 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
         case "SetUserMFAPreference": {
           const u = byToken.get(String(body.AccessToken));
           if (!u) return error(400, "NotAuthorizedException", "Invalid Access Token");
+          // PF-4bp-stg2 (e): WebAuthn MFA on needs another MFA method on (WebAuthnMfaSettingsType: "The user must also have
+          // at least one other MFA method such as SMS, TOTP, or email activated"); TOTP on needs a registered authenticator.
+          // Staging's refusal was InvalidParameterException; its message and reasonCode here are made up (not captured).
+          const b2 = body as Body & { SoftwareTokenMfaSettings?: { Enabled?: boolean } };
+          if (b2.SoftwareTokenMfaSettings?.Enabled === true && !u.totpRegistered) return error(400, "InvalidParameterException", "User has not verified software token mfa");
+          if (body.WebAuthnMfaSettings?.Enabled === true && !(b2.SoftwareTokenMfaSettings?.Enabled ?? u.totp)) return error(400, "InvalidParameterException", "At least one other MFA method must be enabled");
+          if (typeof b2.SoftwareTokenMfaSettings?.Enabled === "boolean") u.totp = b2.SoftwareTokenMfaSettings.Enabled;
           if (typeof body.WebAuthnMfaSettings?.Enabled === "boolean") u.mfa = body.WebAuthnMfaSettings.Enabled;
           return json(200, {});
         }
@@ -158,12 +180,17 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
     seen, users,
     /** The next AdminInitiateAuth answers with this error type (break m3: account states Cognito reports as errors). */
     failNext(type: string) { failNext.push(type); },
+    /** PF-4bp-stg2: the next WEB_AUTHN challenge comes without these ChallengeParameters. */
+    dropNext(...names: string[]) { dropNext.push(...names); },
     /** The next call of `op` answers with this error type (part 4: a failing MFA call, m5). */
-    failOnce(op: string, type: string) { failOp.set(op, type); },
+    failOnce(op: string, type: string, o: { message?: string; reasonCode?: string } = {}) { failOp.set(op, { type, ...o }); },
+    /** PF-4bp-stg2: whether the next WEB_AUTHN challenges carry USERNAME (the pool username). Default: not. */
+    usernameInChallenge(on: boolean) { giveUsername = on; },
+    emailInAnswer(on: boolean) { emailAnswer = on; },
     /** AdminUserGlobalSignOut's effect on refresh tokens (every one of the person's ends). */
     signOut(email: string) { users.get(email.toLowerCase())?.refresh.clear(); },
     requestHandler: { async handle(req: HttpRequest) { return answer(req); }, updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {} },
     /** A confirmed person in the pool, signed in (an access token the fake recognises), with no passkey. */
-    add(email: string) { const u: User = { sub: randomUUID(), email: email.toLowerCase(), token: `access.${randomBytes(24).toString("base64url")}`, keys: [], adding: null, mfa: false, refresh: new Set() }; users.set(u.email, u); byToken.set(u.token, u); return u; },
+    add(email: string) { const u: User = { sub: randomUUID(), email: email.toLowerCase(), token: `access.${randomBytes(24).toString("base64url")}`, keys: [], adding: null, mfa: false, refresh: new Set(), totp: false, totpRegistered: true }; users.set(u.email, u); byToken.set(u.token, u); return u; },
   };
 }

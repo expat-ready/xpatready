@@ -7,7 +7,8 @@
 //     "Add a SECRET_HASH parameter if your app client has a client secret": AdminInitiateAuthRequest.AuthParameters). The
 //     answer's ChallengeName WEB_AUTHN ("Respond to the challenge with the results of a successful authentication with a
 //     WebAuthn authenticator, or passkey, as CREDENTIAL") carries the request options in ChallengeParameters
-//     CREDENTIAL_REQUEST_OPTIONS (a JSON string) and the pool's username in USERNAME. NOT verified: those two parameter
+//     CREDENTIAL_REQUEST_OPTIONS (a JSON string) and, maybe, the pool's username in USERNAME (PF-4bp-stg2: staging's had none,
+//     so the email the start sent stands in; finish then takes the pool username from the access token). NOT verified: those two parameter
 //     names and the value being a JSON string are the concept's (§5), not the SDK's text, which does not name them; AWS's
 //     developer guide was not reachable from this lane (docs.aws.amazon.com refused by the network policy, 7 Dec). They are
 //     on the staging proof list. Any other challenge (a person with no passkey: PASSWORD, SELECT_CHALLENGE, ...) is never
@@ -78,6 +79,38 @@ const KNOWN = new Set([...REFUSED, ...EXPIRED, ...NOT_ON, "TooManyRequestsExcept
   "InternalErrorException", "InvalidSignatureException", "ExpiredTokenException", "TimeoutError", "AbortError", "InvalidUserPoolConfigurationException", "ForbiddenException"]);
 class Said extends Error { constructor(readonly said: string) { super(said); } }
 const odd = (): never => problem(502, "Sign-in provider error", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" });
+/** PF-4bp-stg2: a name from Cognito's answer, safe to log (letters, digits and _ only, at most 60). */
+const nameOf = (v: unknown) => String(v).replace(/[^A-Za-z0-9_]/g, "").slice(0, 60) || "-";
+const namesOf = (o: unknown) => (o && typeof o === "object" && !Array.isArray(o) ? Object.keys(o).slice(0, 12).map(nameOf).join(",") : typeof o) || "none";
+/** PF-4bp-stg2: the shape of an answer we cannot use, logged before the 502 so the next failure names itself: the
+ *  challenge's name, its parameter NAMES, which of Session and AuthenticationResult came, and the request options' key
+ *  names and the type of their challenge, logged by each 502 path just before `odd()`. Never a value (no session, no username, no option value). */
+type Answer = { ChallengeName?: unknown; ChallengeParameters?: Record<string, unknown>; Session?: unknown; AuthenticationResult?: unknown };
+const logShape = (op: string, out: object, what: string, options: unknown = (out as Answer).ChallengeParameters?.CREDENTIAL_REQUEST_OPTIONS): void => {
+  const a = out as Answer, opts = objectOf(options);
+  console.warn(`passkeys: Cognito ${op} answered a shape we cannot use (${what}): fields ${namesOf(out)}; ChallengeName ${a.ChallengeName === undefined ? "none" : nameOf(a.ChallengeName)}; `
+    + `ChallengeParameters ${namesOf(a.ChallengeParameters)}; Session ${typeof a.Session === "string" && a.Session ? `yes (${a.Session.length} chars)` : "no"}; `
+    + `AuthenticationResult ${a.AuthenticationResult ? namesOf(a.AuthenticationResult) : "no"}; options ${opts ? `${namesOf(opts)} (challenge ${typeof opts.challenge})` : "none"}`);
+};
+/** PF-4bp-stg2 (d): an InvalidParameterException's reasonCode and message (staging's SetUserMFAPreference refusal named
+ *  neither). Only plain-letter words (up to 19 letters, with a trailing . , : or ;) are kept, every other word is cut, at
+ *  most 200: an address, a number, a token or a quoted part never passes, but a name made only of letters can. */
+export const invalidDetail = (e: unknown) => {
+  const x = e as { reasonCode?: unknown; message?: unknown };
+  // Break m1: a word is kept only if it is letters (with a trailing . , : or ;); any other word (a quote, digit, @, +, -, _
+  // in it: an address, a number, a quoted or hyphenated name) is cut. A plain-letter name can still pass (Unconfirmed
+  // whether Cognito ever puts one in this message); the reasonCode is the reliable part.
+  const message = typeof x?.message === "string" ? x.message.split(/\s+/).filter(Boolean).slice(0, 40)
+    .map((w) => (/^[A-Za-z]{1,19}[.,:;]?$/.test(w) ? w : "[cut]")).join(" ").replace(/(\[cut\] )+\[cut\]/g, "[cut]").slice(0, 200) : "";
+  return `; reasonCode ${x?.reasonCode === undefined ? "none" : nameOf(x.reasonCode)}; message "${message}"`;
+};
+/** PF-4bp-stg2 (b): the `username` claim of a Cognito access token (its payload read, not verified: the token came
+ *  straight from Cognito's answer, and the API verifies it on every call); null when it has none. */
+export const usernameOf = (token: string): string | null => {
+  const part = token.split(".")[1];
+  if (!part) return null;
+  try { const p = JSON.parse(Buffer.from(part, "base64url").toString("utf8")); return typeof p?.username === "string" && p.username ? p.username : null; } catch { return null; }
+};
 const notOn = (detail: string): never => problem(503, "Passkeys not set up", detail, { code: NOT_SET_UP });
 /** A JSON object from a document field or a JSON string (the SDK gives a document type for options, a string in ChallengeParameters). */
 const objectOf = (v: unknown): PasskeyJson | null => {
@@ -118,7 +151,8 @@ export class CognitoPasskeys implements PasskeyPort {
       const err = e as { name?: unknown; $metadata?: { httpStatusCode?: number } }, raw = typeof err?.name === "string" ? err.name : "";
       const name = KNOWN.has(raw) ? raw : signal.aborted ? "AbortError" : "OtherError", status = err?.$metadata?.httpStatusCode;
       if (REFUSED.has(name) || EXPIRED.has(name) || quiet.includes(name)) throw new Said(name);
-      console.warn(`passkeys: Cognito ${op} refused (${name}${status ? ` ${status}` : ""})`);
+      // PF-4bp-stg2: an error we do not know is logged by its own name (letters, digits, _ only), never its message.
+      console.warn(`passkeys: Cognito ${op} refused (${name}${status ? ` ${status}` : ""}${name === "OtherError" ? `; raw ${raw ? nameOf(raw) : typeof e}` : ""}${name === "InvalidParameterException" ? invalidDetail(e) : ""})`);
       if (NOT_ON.has(name)) return notOn("Passkeys are not set up on this server (the sign-in service refused them).");
       return mapProviderError(name, status);
     }
@@ -131,7 +165,9 @@ export class CognitoPasskeys implements PasskeyPort {
   async registerStart(owner: PasskeyOwner) {
     const out = await this.call("StartWebAuthnRegistration", (c, o) => c.send(new StartWebAuthnRegistrationCommand({ AccessToken: owner.token }), o)).catch(tokenRefused);
     const options = objectOf(out.CredentialCreationOptions);
-    return options && typeof options.challenge === "string" ? { options } : odd();
+    if (options && typeof options.challenge === "string") return { options };
+    logShape("StartWebAuthnRegistration", out, "no creation options with a challenge", out.CredentialCreationOptions);
+    return odd();
   }
 
   async registerFinish(owner: PasskeyOwner, credential: unknown): Promise<PasskeyAdded> {
@@ -149,9 +185,14 @@ export class CognitoPasskeys implements PasskeyPort {
     } catch (e) { if (e instanceof Said) return { ok: false }; throw e; }
     // Not a staff member here: refused whatever Cognito said, but only after asking it (the same round trip either way).
     if (!person) return { ok: false };
-    if (out.ChallengeName !== "WEB_AUTHN") { if (!out.ChallengeName && out.AuthenticationResult) return odd(); return { ok: false }; }
-    const username = out.ChallengeParameters?.USERNAME, options = objectOf(out.ChallengeParameters?.CREDENTIAL_REQUEST_OPTIONS);
-    if (typeof out.Session !== "string" || !out.Session || typeof username !== "string" || !username || !options || typeof options.challenge !== "string") return odd();
+    if (out.ChallengeName !== "WEB_AUTHN") { if (!out.ChallengeName && out.AuthenticationResult) { logShape("AdminInitiateAuth", out, "signed in with no challenge"); return odd(); } return { ok: false }; }
+    // PF-4bp-stg2 (a), the Lead's root cause (A): AWS does not promise ChallengeParameters.USERNAME on WEB_AUTHN, and
+    // staging's start 502'd without it. Cognito's own username where it is given, else the alias this start sent (the
+    // email, the same value whose SECRET_HASH was sent), which finish then answers with.
+    const given = out.ChallengeParameters?.USERNAME, username = typeof given === "string" && given ? given : email;
+    const options = objectOf(out.ChallengeParameters?.CREDENTIAL_REQUEST_OPTIONS);
+    if (typeof out.Session !== "string" || !out.Session) { logShape("AdminInitiateAuth", out, "no Session"); return odd(); }
+    if (!options || typeof options.challenge !== "string") { logShape("AdminInitiateAuth", out, "no request options with a challenge"); return odd(); }
     return { ok: true, session: out.Session, username, options };
   }
 
@@ -168,12 +209,19 @@ export class CognitoPasskeys implements PasskeyPort {
     try {
       out = await this.call("AdminRespondToAuthChallenge", (c, o) => c.send(new AdminRespondToAuthChallengeCommand({ UserPoolId: this.poolId, ClientId: this.clientId, ChallengeName: "WEB_AUTHN",
         Session: a.session, ChallengeResponses: { USERNAME: a.username, CREDENTIAL: JSON.stringify(credential), SECRET_HASH: this.secretHash(a.username) } }), o));
-    } catch (e) { return this.outcome(e); }
+    } catch (e) {
+      // Fresh review (stg2 fix): the answer named the email when start had no USERNAME (fix a, not yet proven on AWS), so a
+      // refusal says which error it was and whether the email was the name, never a value; nothing changes for the person.
+      if (e instanceof Said) console.warn(`passkeys: Cognito refused the passkey answer (${nameOf(e.said)}; answered with ${a.username.includes("@") ? "the email" : "the pool username"})`);
+      return this.outcome(e);
+    }
     // A further challenge (passkey MFA off for the person: the pool asks for another step) is refused, never answered.
     if (out.ChallengeName) { console.warn(`passkeys: Cognito asked for another step after a passkey (${String(out.ChallengeName).replace(/[^A-Z_]/g, "").slice(0, 40)})`); return { ok: false, why: "refused" }; }
     const r = out.AuthenticationResult, access = r?.AccessToken;
-    if (typeof access !== "string" || !access) return odd();
-    return { ok: true, username: a.username, token: access, expiresIn: typeof r?.ExpiresIn === "number" && r.ExpiresIn > 0 ? r.ExpiresIn : 3600,
+    if (typeof access !== "string" || !access) { logShape("AdminRespondToAuthChallenge", out, "no access token"); return odd(); }
+    // PF-4bp-stg2 (b): the pool username (the access token's `username` claim), so refresh's SECRET_HASH names the pool
+    // username even when the start had only the email; the attempt's username when the token has no such claim.
+    return { ok: true, username: usernameOf(access) ?? a.username, token: access, expiresIn: typeof r?.ExpiresIn === "number" && r.ExpiresIn > 0 ? r.ExpiresIn : 3600,
       ...(typeof r?.RefreshToken === "string" && r.RefreshToken ? { refreshToken: r.RefreshToken } : {}) };
   }
 
@@ -182,10 +230,10 @@ export class CognitoPasskeys implements PasskeyPort {
     let next: string | undefined;
     for (let page = 0; page < LIST_PAGES; page++) {
       const r = await this.call("ListWebAuthnCredentials", (c, o) => c.send(new ListWebAuthnCredentialsCommand({ AccessToken: owner.token, ...(next ? { NextToken: next } : {}) }), o)).catch(tokenRefused);
-      if (!Array.isArray(r.Credentials)) return odd();
+      if (!Array.isArray(r.Credentials)) { logShape("ListWebAuthnCredentials", r, "no Credentials list"); return odd(); }
       for (const c of r.Credentials) {
         const at = c.CreatedAt instanceof Date ? c.CreatedAt.getTime() : NaN;
-        if (typeof c.CredentialId !== "string" || !c.CredentialId || !Number.isFinite(at)) return odd();
+        if (typeof c.CredentialId !== "string" || !c.CredentialId || !Number.isFinite(at)) { logShape("ListWebAuthnCredentials", c, "a credential with no id or time"); return odd(); }
         out.push({ id: c.CredentialId, name: typeof c.FriendlyCredentialName === "string" && c.FriendlyCredentialName ? c.FriendlyCredentialName.slice(0, 200) : null, addedAt: at });
       }
       next = typeof r.NextToken === "string" && r.NextToken ? r.NextToken : undefined;
@@ -205,6 +253,11 @@ export class CognitoPasskeys implements PasskeyPort {
   }
 
   async mfa(owner: PasskeyOwner, on: boolean) {
+    // PF-4bp-stg2 (e): passkey MFA needs another MFA method on ("The user must also have at least one other MFA method
+    // such as SMS, TOTP, or email activated to prevent account lockout": WebAuthnMfaSettingsType.Enabled, SDK 3.1161.0),
+    // and our staff use TOTP (set up through Cognito, cognito-sign-in.ts), so its preference is turned on first (a no-op
+    // when it already is). Turning passkey MFA off leaves TOTP as it is.
+    if (on) await this.call("SetUserMFAPreference", (c, o) => c.send(new SetUserMFAPreferenceCommand({ AccessToken: owner.token, SoftwareTokenMfaSettings: { Enabled: true } }), o)).catch(tokenRefused);
     await this.call("SetUserMFAPreference", (c, o) => c.send(new SetUserMFAPreferenceCommand({ AccessToken: owner.token, WebAuthnMfaSettings: { Enabled: on } }), o)).catch(tokenRefused);
   }
 
@@ -218,7 +271,7 @@ export class CognitoPasskeys implements PasskeyPort {
         AuthParameters: { REFRESH_TOKEN: refreshToken, SECRET_HASH: this.secretHash(username) } }), o));
     } catch (e) { if (e instanceof Said) return { ok: false }; throw e; }
     const r = out.AuthenticationResult, access = r?.AccessToken;
-    if (out.ChallengeName || typeof access !== "string" || !access) return odd();
+    if (out.ChallengeName || typeof access !== "string" || !access) { logShape("AdminInitiateAuth REFRESH_TOKEN_AUTH", out, out.ChallengeName ? "a challenge" : "no access token"); return odd(); }
     return { ok: true, token: access, expiresIn: typeof r?.ExpiresIn === "number" && r.ExpiresIn > 0 ? r.ExpiresIn : 3600, ...(typeof r?.RefreshToken === "string" && r.RefreshToken ? { refreshToken: r.RefreshToken } : {}) };
   }
 }
