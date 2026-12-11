@@ -64,6 +64,9 @@ ok("SA1 C1 pass: a country added later starts Draft (the column's default; rolle
 const noEn = refusedBy("insert into plat_country (code, name, currency, time_zone, languages) values ('ZY', 'No English (Sample)', 'CAD', 'America/Toronto', array['fr'])");
 const badZone = refusedBy("insert into plat_country (code, name, currency, time_zone, languages) values ('ZX', 'Typed zone (Sample)', 'CAD', 'Toronto time', array['en'])");
 const activeNoWho = refusedBy("insert into plat_country (code, name, currency, time_zone, languages, status) values ('ZW', 'Active, no one (Sample)', 'CAD', 'America/Toronto', array['en'], 'ACTIVE')");
+const flat = refusedBy("update plat_country set languages = '{{en,fr}}' where code = 'CA'"), twice = refusedBy("update plat_country set languages = array['en','en'] where code = 'CA'");
+const ctrl = refusedBy("update plat_country set name = E'Can\\u202Eada' where code = 'CA'");
+ok("SA1 C1 fail (break F3, F4): a two-level languages list, a language twice and a name with a bidi control are refused", /plat_country_facts_set/.test(flat) && /once/.test(twice) && /plat_country_facts_set/.test(ctrl), { flat: flat.slice(0, 100), twice: twice.slice(0, 100), ctrl: ctrl.slice(0, 100) });
 ok("SA1 C1 fail: a country without English, with a typed time zone, or Active with no activation is refused by the database", /plat_country_facts_set/.test(noEn) && /not an IANA time zone/.test(badZone) && /plat_country_facts_set/.test(activeNoWho) && sql("select count(*) from plat_country") === "1", { noEn: noEn.slice(0, 120), badZone: badZone.slice(0, 120), activeNoWho: activeNoWho.slice(0, 120) });
 toDraft();
 const read = await api(tOwner, "/system/countries");
@@ -111,6 +114,8 @@ const again = await api(tOwner, "/system/countries/CA/activate", "POST", {});
 ok("SA1 C3 fail: activate again → 409 ALREADY_ACTIVE, one REFUSED line, no second ALLOWED", again.status === 409 && again.body?.code === "ALREADY_ACTIVE" && lines("REFUSED") === refusedBefore + 1 && lines("ALLOWED") === allowed0 + 1, again);
 const nope = await api(tOwner, "/system/countries/XX/activate", "POST", {});
 ok("SA1 C3 fail: a code that is no country → 404", nope.status === 404 && nope.body?.code === "COUNTRY_NOT_FOUND", nope);
+const refusedN = lines("REFUSED"), nul = await api(tOwner, "/system/countries/CA%00/activate", "POST", {});
+ok("SA1 C3 fail (break F2): a code with a null character → 404 with its REFUSED line, never 500", nul.status === 404 && lines("REFUSED") === refusedN + 1, nul);
 
 // C5 sign-up while Active
 const up = await api(null, "/public/signup", "POST", form());

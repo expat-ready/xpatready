@@ -103,6 +103,8 @@ try {
   const shown = await po.locator('[data-country-status="ACTIVE"]').waitFor({ timeout: 10_000 }).then(() => true, () => false);
   ok("SA1 B3 pass: keyboard only, the Owner activates Canada: \"Canada is active\", the page reads Active, the database ACTIVE by our staff member", k1 && k2 && done && shown && /^ACTIVE\|staff:/.test(ca()), { k1, k2, done, shown, ca: ca() });
   ok("SA1 B3 fail: once Active there is no Activate button", (await po.locator("[data-country-activate]").count()) === 0);
+  const focusAt = await po.evaluate(() => document.activeElement?.id ?? document.activeElement?.tagName ?? "");
+  ok("SA1 B3 pass (break F6): after activating, the focus is on the page's heading, not lost to the body", focusAt === "countries-title", focusAt);
   const ax1440 = await axe(po);
   await po.screenshot({ path: join(SHOTS, "03-active-owner-1440.png"), fullPage: true });
   await po.setViewportSize({ width: 1024, height: 800 });

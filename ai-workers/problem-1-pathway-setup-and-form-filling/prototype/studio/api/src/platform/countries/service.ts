@@ -70,7 +70,7 @@ export class CountryService {
 
   /** POST /api/system/countries/:code/activate: DRAFT → ACTIVE, only with a published pack release. */
   async activate(actor: SystemStaffContext, line: CallLine, code: string) {
-    const key = CODE.test(code) ? code.toUpperCase() : code.slice(0, 8);
+    const key = CODE.test(code) ? code.toUpperCase() : "(not a country code)";   // break F2: never the raw text on the audit line
     try {
       return await this.db.$transaction(async (tx) => {
         const rows = CODE.test(code) ? await tx.$queryRaw<{ code: string }[]>`select code from plat_country where code = ${key} for update` : [];

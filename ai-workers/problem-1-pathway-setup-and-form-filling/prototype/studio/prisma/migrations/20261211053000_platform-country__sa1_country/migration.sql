@@ -32,8 +32,8 @@ CREATE TABLE "plat_country" (
 );
 ALTER TABLE "plat_country" ADD CONSTRAINT "plat_country_facts_set" CHECK (
   "code" ~ '^[A-Z]{2}$' AND "currency" ~ '^[A-Z]{3}$'
-  AND btrim("name") <> '' AND char_length("name") <= 100
-  AND "languages" IS NOT NULL AND cardinality("languages") BETWEEN 1 AND 20 AND 'en' = ANY ("languages")
+  AND btrim("name") <> '' AND char_length("name") <= 100 AND "name" !~ '[[:cntrl:]\u200e\u200f\u202a-\u202e\u2066-\u2069]'
+  AND "languages" IS NOT NULL AND array_ndims("languages") = 1 AND cardinality("languages") BETWEEN 1 AND 20 AND 'en' = ANY ("languages")
   AND "status" IN ('DRAFT', 'ACTIVE')
   AND (("status" = 'ACTIVE') = ("activated_at" IS NOT NULL AND "activated_by" IS NOT NULL))
   AND ("activated_by" IS NULL OR "activated_by" ~ '^(staff|seed):[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$'));
@@ -48,8 +48,12 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_timezone_names z WHERE z.name = NEW.time_zone) OR NEW.time_zone !~ '^[A-Za-z]+/[A-Za-z0-9_+/-]+$' THEN
     RAISE EXCEPTION 'plat_country_rules: % is not an IANA time zone', NEW.time_zone USING ERRCODE = 'check_violation';
   END IF;
-  IF EXISTS (SELECT 1 FROM unnest(NEW.languages) l WHERE l IS NULL OR l !~ '^[a-z]{2}$') THEN
-    RAISE EXCEPTION 'plat_country_rules: each language is a two-letter ISO 639-1 code' USING ERRCODE = 'check_violation';
+  IF EXISTS (SELECT 1 FROM unnest(NEW.languages) l WHERE l IS NULL OR l !~ '^[a-z]{2}$')
+     OR (SELECT count(DISTINCT l) FROM unnest(NEW.languages) l) <> cardinality(NEW.languages) THEN
+    RAISE EXCEPTION 'plat_country_rules: each language is a two-letter ISO 639-1 code, once' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.activated_at > clock_timestamp() + interval '1 minute' THEN
+    RAISE EXCEPTION 'plat_country_rules: a country is not activated in the future' USING ERRCODE = 'check_violation';
   END IF;
   NEW.updated_at := clock_timestamp();
   IF TG_OP = 'INSERT' THEN NEW.created_at := NEW.updated_at; ELSE NEW.created_at := OLD.created_at; END IF;
