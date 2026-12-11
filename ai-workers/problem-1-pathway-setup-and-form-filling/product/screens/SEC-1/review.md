@@ -61,3 +61,43 @@ Journey score: not applicable. This is not a screen and changes nothing visible.
 * **No browser recording.** None is in scope (Questions 3). The row's "by URL" leg is shown only as the app shell (Finding 3) plus the API reads each page makes.
 
 Reviewer: Changes 8f14f02d24f86777685ffdf5bd2b1e04958fee78
+
+# Round 2 (diff only)
+
+Diff read: `git diff 8f14f02d24f86777685ffdf5bd2b1e04958fee78 fbd7716b0cc43d93223715809b4fcc4a777d9d59` only (REVIEW.md §6.2). The new finding below sits in that diff.
+Ran at `fbd7716b` (in a separate worktree):
+* `bash -n tools/deploy-smoke.sh`: ok.
+* `check_sec1_walls_smoke.ts`: **31/31, exit 0.**
+* `check_pf8cs_smoke_signin.ts`: **34/34, exit 0.**
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+## The round 1 findings
+* **Important 1: fixed.**
+  * `wall_probe` (`tools/deploy-smoke.sh:263-280` at fbd7716b) now counts only a 404 as held, and Nest's own "Cannot GET/POST" 404 is "not shown".
+  * A 403, a 401 or any other answer is "not shown", with its code.
+  * A 2xx, 409, 422 or a marker hit is a BREACH.
+  * The close probe now sends a uuid-shaped reason no firm has. A real lead lookup only reaches the reason check after the firm-scoped lock (`leads.ts:247-259`, `:205-207`), so a 422 there really means firm B found the lead.
+  * Firm B's `/api/platform/me` keys are checked before any probe. `me` does return `keys` and `staffId` (`platform/identity/service.ts:245`).
+  * New fake modes `noKeys`, `forbidden`, `conflict`, `reason` and `marker` each fail without the fix.
+* **Important 2: resolved by removing the probe, and the reason is accepted.**
+  * The case write is gone. A note on a real firm A case would be a real write to a real record (breaker F2), and the "change" leg of the row is still shown on the probe lead: take, close and note, plus the before/after check of the lead and its timeline.
+  * The fake is now faithful about headers. It accepts a Bearer token only on the keyed routes and `x-staff-session` only on the case reads (`tests/check_sec1_walls_smoke.ts:43-47,73-74`), which matches `guard.ts:106` and `case-firm-door.ts:14,18-29`.
+  * The PR body's "as the browser sends it" sentence is now true: line 11 names Bearer for the lead routes and the staff session for the case reads.
+* **Nit 3: fixed.** The address lines are `INFO` lines and are not counted. A record found on the page still counts as a BREACH.
+* **Nit 4: fixed.** `path` is in the `local` list.
+
+## New in this diff
+**5. Nit: the wall user is not signed out when firm A's `/me` fails (class: misread state).**
+* **Where:** `tools/deploy-smoke.sh:319` and `:384` at fbd7716b.
+* **What:** `if [ -z "$sA" ] || [ "$sA" = "$sB" ]; then same_staff=yes` also fires when firm A's `/me` did not answer. In that case `walls_out` skips firm B's sign-out, so the wall user's session stays live until it expires. It also prints the wrong reason ("signed in as the smoke user's own staff member").
+* **Fix:** set `same_staff=yes` only when both ids are present and equal. The email check before sign-in already catches the realistic case.
+
+## Also checked in the diff (no finding)
+* **The before/after hash.** It now covers firm A's lead and its timeline. The timeline (`sales/timeline.ts:25-56`) has no relative or "now" fields, so a run with nothing landed hashes the same.
+* **The markers file.** It holds the lead's name and email, the lead id, the person id and the case id, and is read with `grep -F -f`, so no id reaches grep's command line. The app's 404 problem body carries no path or id (`identity/keys.ts:62-63`), so a marker hit is not a false BREACH.
+* **The smoke user as the wall user.** The emails are compared case-insensitively before any sign-in (`:193-195`), and the runbook's merge command refuses the same email. This cannot sign check 6 out.
+* **Report only.** `walls` still never calls `fail`.
+* **Leaks.** No new secret, token or key is printed or placed on a command line.
+
+Reviewer: Approve fbd7716b0cc43d93223715809b4fcc4a777d9d59
