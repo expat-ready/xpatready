@@ -86,9 +86,9 @@ const namesOf = (o: unknown) => (o && typeof o === "object" && !Array.isArray(o)
  *  challenge's name, its parameter NAMES, which of Session and AuthenticationResult came, and the request options' key
  *  names and the type of their challenge, logged by each 502 path just before `odd()`. Never a value (no session, no username, no option value). */
 type Answer = { ChallengeName?: unknown; ChallengeParameters?: Record<string, unknown>; Session?: unknown; AuthenticationResult?: unknown };
-const logShape = (op: string, out: object, why: string, options: unknown = (out as Answer).ChallengeParameters?.CREDENTIAL_REQUEST_OPTIONS): void => {
+const logShape = (op: string, out: object, what: string, options: unknown = (out as Answer).ChallengeParameters?.CREDENTIAL_REQUEST_OPTIONS): void => {
   const a = out as Answer, opts = objectOf(options);
-  console.warn(`passkeys: Cognito ${op} answered a shape we cannot use (${why}): fields ${namesOf(out)}; ChallengeName ${a.ChallengeName === undefined ? "none" : nameOf(a.ChallengeName)}; `
+  console.warn(`passkeys: Cognito ${op} answered a shape we cannot use (${what}): fields ${namesOf(out)}; ChallengeName ${a.ChallengeName === undefined ? "none" : nameOf(a.ChallengeName)}; `
     + `ChallengeParameters ${namesOf(a.ChallengeParameters)}; Session ${typeof a.Session === "string" && a.Session ? `yes (${a.Session.length} chars)` : "no"}; `
     + `AuthenticationResult ${a.AuthenticationResult ? namesOf(a.AuthenticationResult) : "no"}; options ${opts ? `${namesOf(opts)} (challenge ${typeof opts.challenge})` : "none"}`);
 };
