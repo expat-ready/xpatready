@@ -15,6 +15,7 @@ import { can } from "../sales/contract";
 import { useStaff } from "../sales/sales-frame";
 import { staffApi, StaffApiError, staffToken } from "../sales/session";
 import { CONSENT_TEXT, CONSENT_TEXT_VERSION, R_KEY, SigningState, type Retainer } from "./contract";
+import { NewTabLink } from "@/components/new-tab-link";
 
 const POLL_MS = 10_000, POLL_MAX_MS = 60_000;   // A-4: every 10 s while it waits, doubling on a failure, at most a minute
 const RENEW_BEFORE_MS = 30_000;                  // A-3: a fresh link 30 s before the frame's link ends, while it has not loaded
@@ -117,7 +118,7 @@ export function FirmSignCard({ r, client, repName, onChanged }: { r: Retainer; c
                       <iframe src={frame.url} title="Signing page" referrerPolicy="no-referrer" onLoad={() => setLoaded(true)} className="h-[70vh] min-h-96 w-full rounded-lg border border-border bg-white" data-firm-frame />
                       <div className="flex flex-wrap items-center gap-3">
                         <Button variant="ghost" size="sm" className="max-sm:min-h-11" onClick={cancel}>Cancel</Button>
-                        <a href={frame.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center text-sm text-text-link underline max-sm:min-h-11">Open the signing page in a new tab</a>
+                        <NewTabLink href={frame.url} said reason="outside site: the e-signature provider's signing page" className="inline-flex items-center text-sm max-sm:min-h-11">Open the signing page in a new tab</NewTabLink>
                         <span className="text-xs text-text-muted">This page updates when your signature is recorded.</span>
                       </div>
                     </>

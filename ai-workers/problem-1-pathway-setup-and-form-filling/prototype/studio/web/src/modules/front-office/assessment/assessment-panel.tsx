@@ -25,6 +25,7 @@ import { RunSheet, type Opening } from "./run-sheet";
 import { ENGAGE_LINE, SHARE_KEY, Standing } from "./share/contract";
 import { ShareDialog } from "./share/share-dialog";
 import { ShareDocuments } from "./share/documents";
+import { NewTabLink } from "@/components/new-tab-link";
 
 export const READ_ONLY = "Running an assessment needs a role that may run assessments: ask your firm's Owner or Admin.";
 const RULE_STATE = { met: ["Met", "ok"], not_met: ["Not met", "danger"], not_answered: ["Not answered", "warn"] } as const;
@@ -149,7 +150,7 @@ function Rules({ rules }: { rules: RuleLine[] }) {
             <li key={i} data-rule={r.ref} className="flex flex-col gap-0.5">
               <span className="flex flex-wrap items-center gap-2"><Pill tone={tone}>{word}</Pill><span className="min-w-0 [overflow-wrap:anywhere]">{r.words}</span></span>
               <span className="text-xs text-text-muted">{!r.source ? "No source named." : "sample" in r.source ? <Pill>Sample</Pill>
-                : <>Source: <a href={r.source.url} target="_blank" rel="noreferrer" className="text-text-link underline [overflow-wrap:anywhere]">{r.source.url}</a>{r.source.section ? <>, {r.source.section}</> : null} (read {r.source.date}){r.source.quote ? <span data-rule-quote className="block [overflow-wrap:anywhere]">“{r.source.quote}”</span> : null}</>}</span>
+                : <>Source: <NewTabLink href={r.source.url} reason="outside site: the official source a rule cites" className="[overflow-wrap:anywhere]">{r.source.url}</NewTabLink>{r.source.section ? <>, {r.source.section}</> : null} (read {r.source.date}){r.source.quote ? <span data-rule-quote className="block [overflow-wrap:anywhere]">“{r.source.quote}”</span> : null}</>}</span>
             </li>
           );
         })}
@@ -181,7 +182,7 @@ function ScoreGrid({ g }: { g: Grid }) {
           <div className="mt-1 flex flex-col gap-2">
             {[...pages].map(([url, ls]) => (
               <div key={url || "other"} className="flex flex-col gap-1">
-                {url ? <p className="[overflow-wrap:anywhere]">Source: <a href={url} target="_blank" rel="noreferrer" className="text-text-link underline">{url}</a></p>
+                {url ? <p className="[overflow-wrap:anywhere]">Source: <NewTabLink href={url} reason="outside site: the official source a rule cites">{url}</NewTabLink></p>
                   : pages.size > 1 ? <p>Sample, or no page named:</p> : null}
                 <ul className="flex flex-col gap-1">
                   {ls.map((l) => <li key={l.factor} data-score-source={l.factor} className="[overflow-wrap:anywhere]"><span className="font-medium">{l.words ?? l.factor}:</span>{" "}

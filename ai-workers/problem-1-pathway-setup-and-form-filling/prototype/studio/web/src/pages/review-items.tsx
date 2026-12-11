@@ -21,6 +21,7 @@ import type { HeldFileView, ImpactAccepted, ImpactChange, ImpactComponentKind, I
 import { RECHECK, SAY } from "../../../contracts/lifecycle";
 import { FoldOut } from "@/components/fold-out";
 import { HandOff, holderOf, theName, type Person } from "@/components/hand-off";
+import { NewTabLink } from "@/components/new-tab-link";
 
 const inv = [["review-queue"], ["draft"], ["catalogue"]];
 function useMe() {
@@ -87,7 +88,7 @@ export function LibraryChangePage() {
           <dt className="text-text-muted">When proposed</dt><dd>{x.accepts.before}{x.accepts.before !== "Not set yet" ? " (Sample)" : ""}</dd>
           <dt className="text-text-muted">Proposed</dt><dd className="font-semibold">{x.accepts.after}</dd>
           <dt className="text-text-muted">{x.accepts.quote ? "IRCC's words" : "Reason"}</dt><dd>{x.accepts.quote ? `“${x.accepts.quote}”` : x.accepts.reason}</dd>
-          <dt className="text-text-muted">Compare with</dt><dd>{x.accepts.form_page ? <a className="text-text-link underline" href={x.accepts.form_page} target="_blank" rel="noreferrer">The form's page on canada.ca</a> : "No canada.ca page recorded"} · <Link className="text-text-link underline" to="/library/forms">Shared library › Forms</Link></dd>
+          <dt className="text-text-muted">Compare with</dt><dd>{x.accepts.form_page ? <NewTabLink href={x.accepts.form_page} reason="outside site: the form's page on canada.ca">The form's page on canada.ca</NewTabLink> : "No canada.ca page recorded"} · <Link className="text-text-link underline" to="/library/forms">Shared library › Forms</Link></dd>
           <dd className="col-span-2 text-xs text-text-muted">Approving applies it to the form's current edition, marked "Set by a person · Sample" until the immigration expert confirms.</dd>
         </dl>
       ) : null}
@@ -345,12 +346,12 @@ export function HeldFilePage() {
       <dl className="grid grid-cols-[9rem_1fr] gap-x-4 gap-y-1 rounded-lg border border-border bg-surface-raised p-4 text-sm" data-held-read>
         <dt className="text-text-muted">Read from the file</dt><dd>{h.code ? `${h.code}${h.title ? ` · ${h.title}` : ""}` : "No form code could be read"}</dd>
         <dt className="text-text-muted">Edition</dt><dd>{h.edition ?? "Not read"}</dd>
-        <dt className="text-text-muted">The file</dt><dd>{h.stored ? <a className="text-text-link underline" href={`/api/intake/held/${h.id}/file`} target="_blank" rel="noreferrer">Open the held PDF</a> : "Not stored"} <span className="text-xs text-text-muted">· checksum {h.sha256.slice(0, 12)}…</span></dd>
+        <dt className="text-text-muted">The file</dt><dd>{h.stored ? <NewTabLink href={`/api/intake/held/${h.id}/file`} reason="file beside the app: the held PDF, compared with the review item beside it">Open the held PDF</NewTabLink> : "Not stored"} <span className="text-xs text-text-muted">· checksum {h.sha256.slice(0, 12)}…</span></dd>
       </dl>
       {h.cannotApprove ? <Notice tone="warn" title="This copy cannot be approved">{h.cannotApprove} It was not read into the library, attached or sent to AI.</Notice> : <><Notice tone="warn" title="Not on the approved source list">It was not read into the library, attached or sent to AI. A second person compares it with the IRCC page it came from; approved, its checksum joins the approved list and the file goes through the intake again.</Notice>
       <section aria-labelledby="held-page" className="space-y-2 rounded-lg border border-border bg-surface-raised p-4 text-sm">
         <h2 id="held-page" className="font-semibold">IRCC page it came from</h2>
-        {h.irccPage ? <p><a className="break-all text-text-link underline" href={h.irccPage} target="_blank" rel="noreferrer">{h.irccPage}</a></p>
+        {h.irccPage ? <p><NewTabLink className="break-all" href={h.irccPage} reason="outside site: IRCC's page for the held form">{h.irccPage}</NewTabLink></p>
           : mine ? <div className="flex flex-wrap items-end gap-2"><label className="flex-1 text-sm">Paste the canada.ca page<input className="mt-1 h-9 w-full rounded-lg border border-border-strong bg-surface-raised px-3" value={page} onChange={(e) => setPage(e.target.value)} placeholder="https://www.canada.ca/…" /></label><Button busy={record.isPending} onClick={() => record.mutate(undefined)}>Record the page</Button></div>
           : <p className="text-text-muted">The person who uploaded it records the page first.</p>}
       </section></>}
@@ -392,7 +393,7 @@ export function EditionImpactPage() {
       <Head title={`New edition: review impact`} chip="Needs you" sub={<>{x.form} {x.title ? `· ${x.title}` : ""} · {x.library_edition ?? "no earlier edition"} → {x.edition} · uploaded by {x.uploaded_by}, {fmtWhen(x.at)}</>} />
       <p className="rounded-lg border border-border bg-surface px-4 py-2 text-sm" data-ai-line>{x.ai.note} Cost US$0.</p>
       {x.previous_accepted_words ? <div data-accepted-until><Notice tone={/has passed/.test(x.previous_accepted_words) ? "warn" : "info"} title={`Previous edition accepted until ${x.previous_accepted_until}`}>
-        {x.previous_accepted_words}{x.previous_accepted_source ? <> IRCC: “{x.previous_accepted_source.quote}”{x.previous_accepted_source.url ? <> (<a className="text-text-link underline" href={x.previous_accepted_source.url} target="_blank" rel="noreferrer">form page</a>, saved {x.previous_accepted_source.saved})</> : null}</> : null}</Notice></div> : null}
+        {x.previous_accepted_words}{x.previous_accepted_source ? <> IRCC: “{x.previous_accepted_source.quote}”{x.previous_accepted_source.url ? <> (<NewTabLink href={x.previous_accepted_source.url} reason="outside site: IRCC's form page an accepted value cites">form page</NewTabLink>, saved {x.previous_accepted_source.saved})</> : null}</> : null}</Notice></div> : null}
       <section aria-labelledby="impact-ai" className="space-y-2 rounded-lg border border-border bg-surface-raised p-4" data-impact-ai>
         <div className="flex flex-wrap items-center gap-2"><h2 id="impact-ai" className="text-base font-semibold">AI for the new and reworded form fields</h2>{x.ai.saved ? <Pill tone="success">Saved</Pill> : null}{x.ai.drafted ? <Pill tone="info">Drafted</Pill> : null}</div>
         {x.ai.drafted ? null : <p className="text-sm" data-offer>{x.ai.offer.words}</p>}
