@@ -24,7 +24,13 @@ Mutation: in `check_pl5_trust_extras.ts`, a planted setting `PLATFORM_TWILIO_AUT
 Explainer: on `/trust`, below the four cards, a "Security overview" card (SOC 2 planned, not started; how to report a security issue; a link to the overview) and a "Subprocessors" card listing each outside company, what it does and where the data is kept. `/trust/security` is one printable page. `/.well-known/security.txt` gives the security contact.
 
 ## Checks
-(filled in at each step)
+On 750b996d43, each suite on its own isolated copy built from the branch, started and stopped around its run:
+* `run-suites.sh --only` (exit 0): `check_pl5_trust_extras` 22/22, `check_ir8_trust_browser` 39/39, `check_ir8_trust_claims` 10/10, `check_features_registry` 27/27. Earlier on ee8e9acc39: also `check_pf8cf_edge_address` 15/15 (web-static), `check_pf24_secrets` 84/84, `check_pl3_pricing_claims` 9/9.
+* `check_pl3_pricing_browser` 13/13 run directly on its own copy (screens_pl3, :4597). Through run-suites it fails before any line: the runner renames the copy but this suite takes the bare copy name as its argument, so it looks for `xr_studio_screens_pl3` (pre-existing, not this PR's code).
+* First live run found a real defect the offline part could not: security.txt answered 401 (the core guard wants a simulated person). Fixed with `@OpenRead` (ee8e9acc39); 22/22 since.
+* `--changed` selects ALL (the new feature file's route is outside /api, so no suite maps to it); only the touched files' suites ran here; the PR's check runs the rest.
+* Walk like a person at 375, 1024 and 1440 px (the browser check's screenshots, product/screens/IR-8/screenshots/PL5-*.jpg, looked at): `/pricing` → "How we protect your data" → `/trust` → the two new cards → "Read the security overview" → `/trust/security` → print media hides the button → Back to Trust. Fixed from the walk: the SES location showed a setting name; the overview page had two "Security overview" headings.
+* eslint on the 10 changed code files: 0 problems. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now. Whole-project `tsc` runs out of memory in this container (8 GB heap); the web bundle builds (isolated.sh rebuilt it) and the suites load every changed file.
 
 Docs read: none (no new library API: Nest `@Controller`/`@Get`/`@Header` as used elsewhere here; RFC 9116 fields read from the RFC's text in the row's research note)
 
