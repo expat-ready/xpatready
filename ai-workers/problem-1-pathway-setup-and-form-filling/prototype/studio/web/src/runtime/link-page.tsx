@@ -233,6 +233,8 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
   return (
     <li className="px-4 py-3 text-sm" data-link-line={l.id}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3"><p className="font-medium [overflow-wrap:anywhere]">{l.label}</p><Pill tone={reopened ? "danger" : undefined}><span data-link-line-state>{reopened ? LINK_FILE_WORDS.again : l.state_words}</span></Pill></div>
+      {/* AG9-REJECT (AG-9-10): a file staff rejected: still needed, with their reason. */}
+      {l.ask ? <p className="mt-1 text-[13px] font-medium text-text-danger [overflow-wrap:anywhere]" data-link-line-ask>{l.ask}</p> : null}
       <div aria-live="polite" data-link-files>{l.files.map((f) => <p key={f.id} className={f.removed ? "mt-1 text-[13px] font-medium text-text-danger [overflow-wrap:anywhere]" : "mt-1 text-[13px] text-text-muted [overflow-wrap:anywhere]"} data-link-file={f.removed ? "removed" : f.checking ? "checking" : "sent"}>{f.file_name} · {f.words}</p>)}</div>
       {l.takes_file ? <>
         <input ref={input} type="file" className="sr-only" tabIndex={-1} aria-hidden accept="application/pdf,image/jpeg,image/png" data-link-upload-input
