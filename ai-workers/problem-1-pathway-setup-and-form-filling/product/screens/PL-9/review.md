@@ -125,3 +125,67 @@ open on either side. Journey score unchanged at 9/10; with I-1 fixed it would be
 headed browser this round (the browser part of the check covers the link view).
 
 Reviewer: Approve fcb6174b5272527c8b61863c37201b9330b2799a
+
+## Fresh reviewer (whole head a487411ff1)
+I had no earlier round on this PR. Under REVIEW.md §6 the round limit was reached, so I reviewed the whole current head:
+`git diff origin/main...a487411ff1` (25 files). Not risky (§5): no money, permissions, schema, migration or CI files.
+The only change since the round 2 Approve is a487411ff1, check_pl9_help.ts:74 and :242: `summary()` no longer takes a
+label (TS2554). It changes no behaviour. `node product/tools/typecheck.mjs`: "PASS no new type errors (15 known, 0 fixed)", web 0.
+
+**0 Important, 1 Nit, 0 Pre-existing.** Verdict: **Ship (Approve)**.
+
+**Runs (my own isolated copy `frv_pl9` on :4449, never :4400, stopped after use; Live AI off, US$0):**
+* `check_pl9_help.ts 4449 xr_studio_frv_pl9`: **164/164, exit 0**. Each of the 14 placements opens, closes on Escape and
+  returns focus, with axe clean on the open panel. The client's own link (/link) shows its own entry. `/help` is complete, axe clean, links in the same tab. No page error.
+* Mutation (a scratch copy outside the repository): I removed `release-pin` from HELP and ran the check. It fails with `FAIL PL-9 H1: demo screen
+  "Set-up: release pin" has a help entry "release-pin"`, 69/70, exit 1. The same harness unmutated gives 73/73, exit 0.
+
+| Done when | Held? | Evidence |
+|---|---|---|
+| Each demo screen has a labelled "?" that opens its help; Escape closes it and focus returns | Yes | H3 on all 14, as each screen's own user, including the partner on `/link` |
+| `/help` lists every entry and each link answers 200 | Yes | H4 checks order and status. `routed()` (check_pl9_help.ts:64) proves each link is a real route, because the SPA answers 200 for any path |
+| A check fails when a demo screen has no help entry | Yes | My mutation above. The placement test (:56) also fails if the `<HelpTip>` line is removed |
+| No help text names an immigration value (P-170, official values cited) | Yes | `IMMIGRATION_VALUE` (help-entries.ts:158) and H2. I read all 14 entries: none names a program, form code, fee or threshold |
+| axe clean | Yes | H3 and H4. My whole-page axe on `/help` at 400, 720 (200 % zoom) and 1024 px, and on `/pricing` at 400 px with the panel open: 0 |
+| Team controls and tokens (P-994); same-tab in-app links (P-993 (1)) | Yes | help-tip.tsx uses only the team's `Button` and `Panel`. Links are `Link`s and never set `target` (also checked in the test) |
+
+**Help sentences against the screen code.** I checked each one again, not trusting the earlier rounds. Pricing: the Monthly/Yearly
+switch, "No card needed" and "Plan names and prices are Sample" (pricing-page.tsx:33,38). Sign-up: the terms tick, Check your email,
+and field errors that keep what was typed (signup-page.tsx:3,41,101). Home: unread reminders, newest first, "Hide until next reminder",
+and the in-app reminders hint (home/contract.ts:38,41,46). Pipeline: "Move to…", drag, server rules, Lost found only in the List
+(pipeline-page.tsx:5,11-13,97). Case overview: three cards (case-overview.tsx:105-108). Form status: "A new copy is made only when
+you ask; a locked copy never changes" (forms.tsx:45). Trust: the staff page (`/platform/trust`, routes.tsx:58) is separate from
+the public `/trust` (:59), so the link to the public page is correct. Questionnaire, client link, retainer, conflict check, submission and release
+pin all match. Their earlier fixes (I-1, N-3, m4, m5) still hold at this head. Every sentence states only what the app does.
+
+**F-N1 Nit: one help sentence has a stray indent.** Bug class: formatting slip. help-entries.ts:90 is indented 12 spaces, against 6
+on its neighbours. *Fix:* indent it 6 spaces like the others.
+
+### Journey test (reviewer, the one score for this check)
+I am a firm Owner, then a prospective firm on the public pages. I walked headless Playwright from the scratchpad on :4449, plus the builder's check for the staff, client and case screens.
+* J1 keyboard only on `/pricing`: the first Tab reaches "Help: Choosing a plan". Enter opens it and focus moves into the panel,
+  where it stays over 8 Tabs. Escape returns focus to the "?". Enter on "How we protect your firm's data" goes to `/trust` in the same tab, with 1 page and the panel closed.
+* J2 sizes: `/help` at 400, 1024 and 720 px with scale 2 (200 % zoom) has 0 px of sideways scroll and is shown in 274-307 ms. At 400 px the panel is 400 px wide with no sideways scroll.
+* J3 break: a double click opens one panel. Close returns focus to the "?". An email typed on sign-up survives opening and closing the help.
+  `/help#nope` and `/help#%` give 0 page or console errors.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | 14 "?" placements found and opened (164/164) |
+| Next step obvious | 1 | each panel has one link plus "All help topics" |
+| Plain words | 1 | 2 to 5 short sentences, using each screen's own button names |
+| Feedback and state | 1 | the panel shows its title and place line; `/help#id` focuses that heading (H4) |
+| Correct data | 1 | every sentence matches its screen (above) |
+| Error recovery | 1 | Escape, X and Close; double click; unknown or malformed hash |
+| Accessibility and screen sizes | 1 | axe 0; keyboard path; 400/720/1024/1440 px |
+| Speed | 1 | `/help` in under 0.31 s; no API call |
+| Visual quality | 1 | the team's Panel and tokens; screenshot at 400 px with the panel open |
+| Trust and sources | 1 | no immigration value; Sample stated on pricing |
+| **Total** | **10/10** | Pass |
+
+**D1-D20 (brief):** D1 Requirement fit, D10 Language and guidance, D16 Testability: Met (the round 1 gaps are closed). All other scores are unchanged
+from round 1. D17 First-use intuitiveness and D20 User pain solved: simulated only. BIC-01-20 (EXPERIENCE §6 case-side checks): N/A, help panels only.
+**Not checked:** a real screen reader; an intended user's unaided walk (D17/D20, the founder's). I wrote no journey-test file,
+because the caller limited my writes to this review.md. **Questions (P-582, left-out work named):** the header "?" (PF-18s, the platform's raise-a-ticket help) linking to `/help` is part 2.
+
+Fresh reviewer: Approve a487411ff1b9e23500fe7eac5304fcbfa5987563
