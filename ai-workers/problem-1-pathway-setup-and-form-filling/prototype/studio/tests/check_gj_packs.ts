@@ -1,7 +1,8 @@
 // GJW-1 (R1.80; P-999 (2)): the golden-journey packs (tests/journeys/golden/gj-packs.json) name files that exist, in a
 // shape run-gj.mjs can replay on one shared copy, and the nightly walks.yml list is the passing packs' walks (at most 20).
-// Each rule a pass and a fail: mutations of the packs (a missing walk, a missing check, port 4400, a walk and a check in
-// one step, a step twice, two walks wanting different settings, more than 20 nightly walks) must each be refused.
+// Each rule a pass and a fail: mutations of the packs (a missing walk, a missing check, a missing acceptance pack, port
+// 4400, two kinds in one step, a step twice, two walks wanting different settings, more than 20 nightly walks) must each
+// be refused. GJW-2: the GJ15 and GJ11 packs, and a pack step (an acceptance pack run on the shared copy).
 // Also: the runner's usage and list modes, and the scorecard's pack column. No server, no copy, US$0.
 // Run from prototype/:
 //   tsx studio/tests/check_gj_packs.ts
@@ -9,13 +10,13 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadPacks, packProblems, nightlyIds, copyLine, copySettings, copyOf, WALKS_CAP } from "./journeys/golden/run-gj.mjs";
+import { loadPacks, packProblems, nightlyIds, copyLine, copySettings, copyOf, copyDb, stepCommand, WALKS_CAP } from "./journeys/golden/run-gj.mjs";
 
 const STUDIO = join(import.meta.dirname, "..");
 const RUNNER = join(import.meta.dirname, "journeys/golden/run-gj.mjs");
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
-type Step = { walk?: string; check?: string; what?: string; own?: string };
+type Step = { walk?: string; check?: string; pack?: string; what?: string; own?: string };
 type Packs = { copy: { name: string; portBase: number; ttl: number }; packs: Record<string, { title: string; passing: boolean; passedOn?: string; steps: Step[] }> };
 const real = loadPacks() as Packs;
 // The scorecard's path comes from the packs file (relative to the problem folder): written out here it would name the
@@ -37,7 +38,8 @@ ok("G4 GJ6's pack is the scorecard's six steps in order", real.packs.GJ6?.steps.
 { const m = clone(); m.copy.portBase = 4396; refused("G7 a pack whose copy lands on :4400 (the demo; GJ4 on 4396 + 4) is refused", m, /GJ4: its copy port is 4400/); }
 { const a = copyOf(real, "GJ4"), b = copyOf(real, "GJ6");
   ok(`G7b each pack has its own copy (GJ4 ${a.name} :${a.port}, GJ6 ${b.name} :${b.port}), never :4400`, a.name !== b.name && a.port !== b.port && a.port !== 4400 && b.port !== 4400, { a, b }); }
-{ const m = clone(); m.packs.GJ4.steps[0] = { walk: "j_26", check: "check_fo7b_invoices" }; refused("G8 a step that is both a walk and a check is refused", m, /exactly one of walk or check/); }
+{ const m = clone(); m.packs.GJ4.steps[0] = { walk: "j_26", check: "check_fo7b_invoices" }; refused("G8 a step that is both a walk and a check is refused", m, /exactly one of walk, check or pack/); }
+{ const m = clone(); m.packs.GJ11.steps[0] = { walk: "j_26", pack: "C7.6" }; refused("G8b a step that is both a walk and a pack is refused", m, /GJ11 step 1: exactly one of walk, check or pack/); }
 { const m = clone(); m.packs.GJ4.steps.push({ walk: "j_26" }); refused("G9 the same walk twice in one pack is refused", m, /j_26 twice/); }
 { const m = clone(); m.packs.GJ4.passing = true; delete m.packs.GJ4.passedOn; refused("G10 a passing pack without passedOn is refused", m, /passedOn/); }
 { const m = clone(); m.packs.GJ99 = { title: "x", passing: true, passedOn: "abcdef1234", steps: Array.from({ length: 30 }, (_, i) => ({ walk: `j_${[3, 4, 10, 13, 15, 19, 20, 21, 22, 23, 24, 27, 28, 30, 31, 32, 33, 34, 35, 36, 38, 39, 41, 43, 5, 6, 7, 8, 9, 11][i]}` })) };
@@ -47,6 +49,30 @@ ok("G4 GJ6's pack is the scorecard's six steps in order", real.packs.GJ6?.steps.
 { const m = clone(); (m.packs.GJ4.steps[9] as Step).own = ""; refused("G12c \"own\" without a reason is refused", m, /with the reason in words/); }
 { const own = Object.values(real.packs).flatMap((p) => p.steps).filter((s) => (s as Step).own);
   ok(`G12d each "own" walk says why it needs a fresh copy (${own.map((s) => s.walk).join(", ")})`, own.length > 0 && own.every((s) => s.walk && ((s as Step).own ?? "").length >= 10), own); }
+// G20-G23 GJW-2: the GJ15 and GJ11 packs, and the pack kind (an acceptance pack on the shared copy).
+ok("G20 GJ15's pack is j_22 (the hold, cancel and the data download, the zip opened) then j_97 (the audit chain verifies)", real.packs.GJ15?.steps.map((s) => s.walk ?? s.check ?? s.pack).join(" ") === "j_22 j_97", real.packs.GJ15?.steps);
+ok("G21 GJ11's pack is acceptance packs only, the form filled, validated copy read, reviewed, Ready to file by screens", real.packs.GJ11?.steps.map((s) => s.pack).join(" ") === "C7.1-application-type C7.2 C7.6 C8.3 C7.10-screen", real.packs.GJ11?.steps);
+{ const m = clone(); m.packs.GJ11.steps[1] = { pack: "C7.99" }; refused("G22 a pack naming a missing acceptance pack (C7.99) is refused, with its acceptance/ path", m, /C7\.99 names a file that does not exist \(acceptance\/C7\.99\.test\.ts\)/); }
+{ const m = clone(); m.packs.GJ11.steps[1] = { pack: "../tests/check_fill_duty" }; const pr = packProblems(m);
+  ok("G22b a pack id that is not C<n.n>[-part] is refused, with that one problem only (no file looked up for it)", pr.length === 1 && /is not C<n\.n>/.test(pr[0]), pr); }
+{ const m = clone(); m.packs.GJ11.steps[1] = { pack: "C7.2", own: "a pack never gets its own copy here" } as Step; refused("G22c \"own\" on a pack is refused", m, /for a walk only/); }
+{ const c = copyOf(real, "GJ11"), p = stepCommand({ pack: "C7.6" }, c, "", "/x"), w = stepCommand({ walk: "j_22" }, c, "", "/x"), k = stepCommand({ check: "check_fill_duty" }, c, "", "/x");
+  ok(`G23 a pack step runs studio/acceptance/<id>.test.ts on the shared copy (its environment) with the copy's port then database (GJ11: ${c.name} :${c.port}, ${copyDb(c.name)}); a walk gets name then port; a check neither, nor the shared environment`,
+    p.shared === true && p.args.at(-4)?.endsWith("journeys/golden/pack-run.ts") && p.args.at(-3)?.endsWith("studio/acceptance/C7.6.test.ts") && p.args.slice(-2).join(" ") === "4911 xr_studio_gj11"
+    && w.shared === true && w.args.slice(-2).join(" ") === "gj11 4911" && k.shared === false && k.args.at(-1)?.endsWith("tests/check_fill_duty.ts"), { p, w, k }); }
+// G23d pack-run.ts leaves with the exit code a pack's main() set, even when something keeps the loop alive (record.ts's
+// board browser did, and GJ11 try 1 hung); a stand-in pack in a scratch acceptance/ folder, no server.
+{ const t = mkdtempSync(join(tmpdir(), "gjpackrun-")); mkdirSync(join(t, "acceptance")); writeFileSync(join(t, "package.json"), '{"type":"module"}\n');   // an ES module, as studio's own packs are
+  writeFileSync(join(t, "acceptance", "C9.9.test.ts"), "console.log(`PASS  argv ${process.argv[2]} ${process.argv[3]}`);\nawait 0; process.exitCode = 3; setInterval(() => {}, 1e9);\n");
+  const x = spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), [join(import.meta.dirname, "journeys/golden/pack-run.ts"), join(t, "acceptance", "C9.9.test.ts"), "4911", "xr_studio_gj11"], { encoding: "utf8", timeout: 60_000 });
+  rmSync(t, { recursive: true, force: true });
+  ok("G23d pack-run.ts runs the pack with its port and database and leaves with the exit code it set (3), though a timer keeps the loop alive", x.status === 3 && /PASS {2}argv 4911 xr_studio_gj11/.test(x.stdout), { status: x.status, signal: x.signal, out: (x.stdout + x.stderr).slice(0, 300) }); }
+{ const m = clone(); m.packs.GJ11.passing = true; m.packs.GJ11.passedOn = "abcdef1234"; const n = nightlyIds(m);
+  ok("G23b a passing pack's acceptance packs never join the nightly walks list (walks only)", n.length > 0 && !n.some((i: string) => /^C/.test(i)), n); }
+{ const a = stepCommand({ pack: "C7.10-screen" }, copyOf(real, "GJ11"), `import { walker } from "./lib/browser.ts";`, "/x").board, b = stepCommand({ pack: "C7.6" }, copyOf(real, "GJ11"), `import { call } from "./lib/m3.ts";`, "/x").board;
+  ok("G23c a pack that opens screens through acceptance/lib/browser.ts is recorded as screens (WALK_BOARD 0), an API pack as a step board (1)", a === "0" && b === "1", { a, b }); }
+{ const m = clone(); m.packs.GJ11.steps[1] = { pack: "C7.1--x" }; refused("G22d a pack id with a doubled hyphen (C7.1--x) is refused", m, /is not C<n\.n>/); }
+
 // G13 two walks whose headers want different settings on the one copy: read from a made-up header.
 { const a = copyLine("// zsh studio/tools/isolated.sh a 4999 start --ttl 30 PLATFORM_IDENTITY=local X_POLL=5 && trap"), b = copyLine("// no copy here");
   ok("G13 copyLine reads name, port and settings from a header, and null when there is no isolated.sh line", a?.name === "a" && a.port === "4999" && a.settings.join(" ") === "PLATFORM_IDENTITY=local X_POLL=5" && b === null, { a, b }); }

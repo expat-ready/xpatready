@@ -17,7 +17,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDemoWorkspace, STUDIO, VAR_ROOT } from "./core.ts";
 import { ownerContext, readDemoFrontOffice, type DemoFrontOfficeFile } from "./demo-front-office.ts";
-import { FIRMS, firmIdByKey } from "./firms.ts";
+import { firmIdByKey } from "./firms.ts";
+import { sampleFirmKeys } from "./platform/seed-sample-firms.ts";
 import { firmScope, withFirm } from "./platform/firm-scope.ts";
 import type { Leads } from "./front-office/sales/leads.ts";
 import type { Prospects } from "./front-office/sales/prospects.ts";
@@ -86,8 +87,8 @@ export async function checkGolden(db: PrismaClient, workspaceId: string, familyC
     residueLeft = [...new Set(names.filter((n) => residueHit(n, pats)))];
   });
   let best = { submitted: 0, filings: 0 };
-  for (const f of FIRMS) {
-    const fid = await firmIdByKey(db, f.key);
+  for (const key of sampleFirmKeys()) {   // IJ-2: the Local seed's Sample firms
+    const fid = await firmIdByKey(db, key);
     if (!fid) continue;
     await withFirm(fid, async () => {
       const rows = await db.filing.findMany({ where: { workspaceId, firmId: fid, active: true, ...(familyCaseId ? { caseId: familyCaseId } : {}) }, select: { caseId: true, record: { select: { id: true } } } });

@@ -79,7 +79,7 @@ export class FilingReadinessRoutes {
     const note = typeof b.note === "string" && b.note.trim() ? b.note.trim() : null;
     const noteWhy = note ? (note.length > 400 ? "Keep the note to 400 characters." : /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/.test(note) ? "Remove the control or invisible characters from the note." : null) : null;
     if (noteWhy) problem(400, "Some details need fixing", noteWhy, { errors: [{ field: "note", message: noteWhy }] });
-    const firm = firmOfActor(actor), licence = firm ? userIn(firm, actor.id)?.licence ?? null : null;
+    const firm = await firmOfActor(this.db, actor), licence = firm ? userIn(firm, actor.id)?.licence ?? null : null;
     // BK-18 (QA-448, P-525 (1)): who prepared it is the case's own work record, never its team list: a case officer
     // assigned to the case who did nothing neither prepared it nor makes the representative's own work a second person's
     // review (walk 1 step S8). Opening the case or sending it for review prepares nothing (review 2 B1, M1): it answers
