@@ -224,7 +224,7 @@ case_read() {
     path="/api/runtime/cases/$id/questionnaire?mode=agent"; what="one case (the case page's read, GET /api/runtime/cases/<case>/questionnaire?mode=agent)"
     click=$(get "$BASE$path" "$TMP/click7.json" -H 'x-actor: user-A' -H @"$TMP/staff.h")
   else
-    path="/api/runtime/cases"; what="the case list (GET /api/runtime/cases; no case to open: the list answered $list)"
+    path="/api/runtime/cases"; what="the case list (GET /api/runtime/cases answered $list, so no case was opened)"
     click=$list
   fi
   id=""

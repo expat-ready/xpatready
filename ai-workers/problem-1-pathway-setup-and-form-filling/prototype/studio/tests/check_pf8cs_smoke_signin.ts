@@ -215,12 +215,12 @@ for (const [name, opts, words] of [
     && reads.slice(0, 2).every((r) => r.actor === "user-A" && r.session === token && r.live && r.auth === undefined)
     && reads[2].actor === "user-A" && reads[2].session === undefined && reads[2].auth === undefined && reads[2].cookie === undefined,
     reads.map((r) => ({ ...r, session: r.session ? "…" : r.session })));
-  ok("QA-1075 check 7 runs while the session is live, before check 6's sign-out (the click read's token was still live; one sign-out after it)", reads[1].live && offLocal.seen.signOuts === 1);
+  ok("QA-1075 check 7 runs while the session is live, before check 6's sign-out (the click read's token was still live; one sign-out after it)", reads[1]?.live === true && offLocal.seen.signOuts === 1);
   ok("QA-1075 check 7 PASS: a door that answers both reads 200 gives a PASS naming both codes", local.case7.length === 1 && local.case7[0] === "PASS  case-read: one case (the case page's read, GET /api/runtime/cases/<case>/questionnaire?mode=agent): after a click 200; as a fresh page load or new tab 200", local.case7);
   ok("QA-1075 check 7: nothing printed holds the case id, the token, the password, the key or a code", leaks(offLocal.text, offLocal.tokens) === 0 && leaks(local.text, local.tokens) === 0);
   const none = await smoke("check 7, no case to open", { secret: secretOf(KEY32), mode: { cases: "none" } });
   ok("QA-1075 check 7 with no case: the list itself is read both ways (200 after a click, 403 fresh), a WARN that says there was no case",
-    none.case7.length === 1 && none.case7[0].startsWith("WARN  case-read: the case list (GET /api/runtime/cases; no case to open: the list answered 200)") && none.case7[0].includes("after a click 200; as a fresh page load or new tab (no staff session header yet) 403 SIMULATED_PERSON_REFUSED")
+    none.case7.length === 1 && none.case7[0].startsWith("WARN  case-read: the case list (GET /api/runtime/cases answered 200, so no case was opened)") && none.case7[0].includes("after a click 200; as a fresh page load or new tab (no staff session header yet) 403 SIMULATED_PERSON_REFUSED")
     && none.seen.caseReads.length === 2 && none.seen.caseReads.every((r) => r.url === "/api/runtime/cases"), none.case7);
   const wrong = await smoke("check 7, check 6 not signed in", { secret: secretOf(WRONG32) });
   const prod = await smoke("check 7, production", { expect: "production" });
