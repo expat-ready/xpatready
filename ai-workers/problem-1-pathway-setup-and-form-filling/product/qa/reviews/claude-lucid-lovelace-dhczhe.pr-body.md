@@ -20,11 +20,11 @@ What could break: the portal case page makes one more read (its own section; a f
 * Module-card rows: `api/src/MODULE.cases.rows/CP1-STILLNEEDED.md`, `web/src/runtime/MODULE.rows/CP1-STILLNEEDED.md`.
 
 ## Done when; results
-* `tsx studio/tests/check_cp1_stillneeded.ts 4471 xr_studio_cp1sn` (isolated copy cp1sn :4471, AI_LIVE=off, PLATFORM_IDENTITY=local): RESULT_API
-* `tsx studio/tests/check_cp1_stillneeded_browser.ts 4471 xr_studio_cp1sn`: RESULT_WEB
+* `tsx studio/tests/check_cp1_stillneeded.ts 4471 xr_studio_cp1sn` (isolated copy cp1sn :4471, AI_LIVE=off, PLATFORM_IDENTITY=local): **32 PASS, 0 FAIL, exit 0** (on 127e51074a's code)
+* `tsx studio/tests/check_cp1_stillneeded_browser.ts 4471 xr_studio_cp1sn`: **18 PASS, 0 FAIL, exit 0**; screenshots at 375/1024/1440 and the private case (git-ignored, `studio/var/cp1sn-shots/`)
 * Row cases, each with a pass and a fail: three items (P1, R1: one missing answer, one missing document, one sent back with the firm's reason); completing one removes it in both places (R2 API, B2 browser without a reload) and closes the firm item once (the line moves Requested → Received once, its version by one; a second submit with the same seen version is refused 409, one answer row); staff-completed line (P3, R3, B3); withdrawn item leaves and its upload stays (P4, R3); private adult as a count to the family and in full on their own link, never anyone else's (P5, R4, B4); minor to the parent (R1, R4, B4: the child's items are the family's); empty line (P6, B6). axe WCAG 2.2 A/AA at 375/1024/1440, no sideways scroll, keyboard reach.
-* Unchanged checks: `check_pf4ps_portal_browser.ts` RESULT_PF4PS; `check_pf4ps_portal_home_browser.ts` RESULT_HOME; walk j_62 RESULT_J62.
-* Typecheck (`node product/tools/typecheck.mjs`): no new type errors (15 known). RESULT_SUITES
+* Unchanged checks: `check_pf4ps_portal_browser.ts` **54 passed, 0 failed, exit 0** (own copy :4473); `check_pf4ps_portal_home_browser.ts` running; walk j_62 running.
+* Typecheck (`node product/tools/typecheck.mjs`): no new type errors (15 known). `graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413, as at the base. `run-suites.sh --changed` selects ALL (the new feature file maps to no suite yet), so per `/next` §4 the touched files' suites ran by their usage lines: running.
 * Stop after 3 tries (LR-121): tries used: 1 for the API check, 2 for the browser check (the first run shared the copy with the API check, whose staff sign-in made Client B's invitation 401; alone it passed).
 
 ## Mutation
@@ -41,6 +41,9 @@ After merge, at :4400: sign in to the client portal as a Sample client with a ca
 
 ## Not in this PR (part 2, and questions)
 * **Part 2: the list on the family link and the own link (`link-page.tsx`)**, waiting for CP1-UPLOAD-STATE (not merged, no PR at 09:20 IST), per the brief; the read and its tests are in this PR, so part 2 is the page only. This PR has no `Completes:` line.
+
+## Pre-existing (not this PR)
+* At 375 px the portal header's firm name wraps one letter a line beside a long client name ("Sample Client CP1 web-…"): the portal frame's header (`modules/portal/frame.tsx`), untouched here; visible in `cp1sn-portal-375.png`. For qa to log.
 
 ## Questions for the tech lead
 1. **"Forms to sign" are not in the list.** The row lists them, but no case-side status says a form waits for the client's signature: form signing steps are the officer's (`sign-steps.ts`: "a client cannot"), and the client's e-signature (front-office `fo_signature_request`) is tied to an agreement document, not to the case. Recommendation: CP1-PORTAL-TODO (which owns the agreement door) adds the agreement item to this read; no new store here.
