@@ -140,6 +140,17 @@ async function main() {
       ok("PF-4bp-stg2 (a) fail: the email fallback never starts anyone the staff list does not name (not ok, nothing logged)", !n2.ok && !printed.slice(from).includes("passkeys:"), n2);
     }
     {
+      // Fresh review (stg2 fix), Important: no AWS text says a WEB_AUTHN answer may name the email. If a real pool refuses
+      // it, the refusal now leaves a log line naming the error and that the email was the name (never the email itself).
+      fake.emailInAnswer(false);
+      const s = await port.start("pass@example.test", p), from = printed.length, f = s.ok ? await port.finish(s, a.get(s.options)) : null, said = printed.slice(from);
+      fake.emailInAnswer(true);
+      ok("PF-4bp-stg2 fresh review fail→pass: a pool that refuses the email in the answer is a plain refusal whose log line names the error and that the email was the name, never the email",
+        s.ok && f?.ok === false && f.why === "refused" && said.includes("passkeys: Cognito refused the passkey answer (NotAuthorizedException; answered with the email)") && !said.includes("example.test"), { f, said });
+      const s2 = await port.start("pass@example.test", p), from2 = printed.length, f2 = s2.ok ? await port.finish(s2, a.get(s2.options)) : null;
+      ok("PF-4bp-stg2 fresh review pass: the same answer goes through (no refusal line) where the pool takes the email", f2?.ok === true && !printed.slice(from2).includes("refused the passkey answer"), f2);
+    }
+    {
       fake.failNext("SomethingNewException");
       const from = printed.length, st = await status502(() => port.start("pass@example.test", p)), said = printed.slice(from);
       ok("PF-4bp-stg2 (step 0): an error the port does not know is a 502 whose log line names it (raw SomethingNewException), never its message",

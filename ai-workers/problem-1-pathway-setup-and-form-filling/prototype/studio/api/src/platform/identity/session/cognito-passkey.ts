@@ -93,8 +93,8 @@ const logShape = (op: string, out: object, why: string, options: unknown = (out 
     + `AuthenticationResult ${a.AuthenticationResult ? namesOf(a.AuthenticationResult) : "no"}; options ${opts ? `${namesOf(opts)} (challenge ${typeof opts.challenge})` : "none"}`);
 };
 /** PF-4bp-stg2 (d): an InvalidParameterException's reasonCode and message (staging's SetUserMFAPreference refusal named
- *  neither), with nothing that could be a value: an address, a run of 20+ token characters or a quoted part is cut out,
- *  only plain characters are kept, at most 200. */
+ *  neither). Only plain-letter words (up to 19 letters, with a trailing . , : or ;) are kept, every other word is cut, at
+ *  most 200: an address, a number, a token or a quoted part never passes, but a name made only of letters can. */
 export const invalidDetail = (e: unknown) => {
   const x = e as { reasonCode?: unknown; message?: unknown };
   // Break m1: a word is kept only if it is letters (with a trailing . , : or ;); any other word (a quote, digit, @, +, -, _
@@ -209,7 +209,12 @@ export class CognitoPasskeys implements PasskeyPort {
     try {
       out = await this.call("AdminRespondToAuthChallenge", (c, o) => c.send(new AdminRespondToAuthChallengeCommand({ UserPoolId: this.poolId, ClientId: this.clientId, ChallengeName: "WEB_AUTHN",
         Session: a.session, ChallengeResponses: { USERNAME: a.username, CREDENTIAL: JSON.stringify(credential), SECRET_HASH: this.secretHash(a.username) } }), o));
-    } catch (e) { return this.outcome(e); }
+    } catch (e) {
+      // Fresh review (stg2 fix): the answer named the email when start had no USERNAME (fix a, not yet proven on AWS), so a
+      // refusal says which error it was and whether the email was the name, never a value; nothing changes for the person.
+      if (e instanceof Said) console.warn(`passkeys: Cognito refused the passkey answer (${nameOf(e.said)}; answered with ${a.username.includes("@") ? "the email" : "the pool username"})`);
+      return this.outcome(e);
+    }
     // A further challenge (passkey MFA off for the person: the pool asks for another step) is refused, never answered.
     if (out.ChallengeName) { console.warn(`passkeys: Cognito asked for another step after a passkey (${String(out.ChallengeName).replace(/[^A-Z_]/g, "").slice(0, 40)})`); return { ok: false, why: "refused" }; }
     const r = out.AuthenticationResult, access = r?.AccessToken;

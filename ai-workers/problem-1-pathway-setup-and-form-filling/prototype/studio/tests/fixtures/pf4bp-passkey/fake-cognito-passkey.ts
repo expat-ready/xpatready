@@ -76,7 +76,7 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
 
   const failNext: string[] = [], dropNext: string[] = [], failOp = new Map<string, { type: string; message?: string; reasonCode?: string }>();
   // PF-4bp-stg2: the WEB_AUTHN challenge carries USERNAME only when a test asks (AWS does not promise it; staging's had none).
-  let giveUsername = false;
+  let giveUsername = false, emailAnswer = true;   // emailAnswer off: the pool refuses the email as the answer's USERNAME (fresh review: not known which a real pool does)
   function answer(req: HttpRequest) {
     const raw = typeof req.body === "string" ? req.body : req.body ? new TextDecoder().decode(req.body as Uint8Array) : "";
     const op = String(req.headers["x-amz-target"] ?? req.headers["X-Amz-Target"] ?? "").split(".")[1] ?? "", body: Body = raw ? JSON.parse(raw) : {};
@@ -130,7 +130,7 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
           if (body.UserPoolId !== poolId || body.ClientId !== clientId) return error(400, "ResourceNotFoundException", "User pool client does not exist.");
           const s = sessions.get(String(body.Session)); sessions.delete(String(body.Session));
           const r = body.ChallengeResponses ?? {}, u = s && users.get(s.email);
-          if (!s || !u || body.ChallengeName !== "WEB_AUTHN" || !s.challenge || (r.USERNAME !== u.sub && r.USERNAME !== s.email) || r.SECRET_HASH !== hash(String(r.USERNAME))) return error(400, "NotAuthorizedException", "Invalid session for the user.");
+          if (!s || !u || body.ChallengeName !== "WEB_AUTHN" || !s.challenge || (r.USERNAME !== u.sub && (!emailAnswer || r.USERNAME !== s.email)) || r.SECRET_HASH !== hash(String(r.USERNAME))) return error(400, "NotAuthorizedException", "Invalid session for the user.");
           const c = JSON.parse(String(r.CREDENTIAL ?? "null")) as Cred, authData = b64u(c?.response?.authenticatorData), cdRaw = b64u(c?.response?.clientDataJSON);
           check(cdRaw, "webauthn.get", s.challenge, authData);
           const k = u.keys.find((x) => x.id === c?.id);
@@ -186,6 +186,7 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
     failOnce(op: string, type: string, o: { message?: string; reasonCode?: string } = {}) { failOp.set(op, { type, ...o }); },
     /** PF-4bp-stg2: whether the next WEB_AUTHN challenges carry USERNAME (the pool username). Default: not. */
     usernameInChallenge(on: boolean) { giveUsername = on; },
+    emailInAnswer(on: boolean) { emailAnswer = on; },
     /** AdminUserGlobalSignOut's effect on refresh tokens (every one of the person's ends). */
     signOut(email: string) { users.get(email.toLowerCase())?.refresh.clear(); },
     requestHandler: { async handle(req: HttpRequest) { return answer(req); }, updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {} },
