@@ -95,3 +95,50 @@ Read: `git diff 4ce22cb911..5c92b8030e -- ai-workers` only (`web/src/runtime/lin
 **Verdict: Block** (round 2 with Important 1 open; per REVIEW.md §6, the tech lead decides). To fix: Important 1. Nits 2 and 3 are optional.
 
 Reviewer: Block 5c92b8030eb084883e67d09a9e5451a362032fe3
+
+## Fresh reviewer (REVIEW.md §6, after two rounds): whole head 2aa82778e6db6841696ccd8523b4f355037d2892 against origin/main 7af19e53f
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+Reviewer context: fresh. I had no earlier round on this PR. I read the whole diff (`git diff 7af19e53f..2aa82778e6 -- ai-workers`) and formed my view before I read the rounds above and the break report. This is not a risky PR (REVIEW.md §5): it adds the `checking` field and touches no money, permissions, schema, migration, CI or merge rules.
+
+### What I ran (own isolated copies, PLATFORM_IDENTITY=local, never :4400; each copy stopped, the working tree clean afterwards)
+* `check_cp1_upload_state_browser.ts` on `cp1fr` :4474: **16/16, exit 0**. Results: checking words at once (U1, U3/U4), a 409 while checking, "Sent ✓" with no reload, "Needed again" with "Not kept" on the status line, then a 410. SCAN_PENDING kept the checking words and did not reopen the line. axe found 0 issues at 1024 and 1440 px, with no sideways scroll at 375, 1024 or 1440 px. U6 (`refused6: 2`) passed, and there were no page errors.
+* Mutation (the Done-when line "a mutation dropping the checking line fails it"): I set `CLIENT_SCAN_WORDS` SCANNING/SCAN_PENDING to `LINK_FILE_WORDS.sent` (`api/src/case-checklist.ts:46`) and ran it on `cp1mu` :4476. Result: **12/16, exit 1** (U1 ×2, U3/U4, U4 fail). I reverted it with `git checkout`.
+* `check_pff3_scan.ts`: **51 passed, 0 failed, exit 0**. Walk `j_66.ts` on `j66fr` :4475: **16/16, exit 0**. Neither file is in the diff ("pass unchanged" holds).
+
+### Earlier findings
+* Round 2 Important 1 (contradictory "Upload complete" beside the removal words): **fixed** (symptom-level wording fix, which is all it needed). `link-page.tsx:245` now says `LINK_FILE_WORDS.notKept` when `newFile.removed`. U3 asserts it ("… Upload a new file… Not kept" in my run).
+* Round 2 Nit 2 (slow asking carried over): **fixed**, `link-page.tsx:190-191`. A new checking id resets the 2-minute fast window.
+* Round 2 Nit 3 (U6 counted the ask that ends the upload): **fixed**, `tests/check_cp1_upload_state_browser.ts:186`. Only asks made while the status is not `done` are counted.
+* Break M1, m1 and m3: fixed, as round 2 recorded. Break m2 ("Received" pill while checking) and round 1's Questions (platform client words in `scan/words.ts:8-17`, set lines) are still open. They are not raised again here; see Questions.
+
+### Findings (whole head)
+1. **Nit: state goes stale after a failed refresh.** `web/src/runtime/link-page.tsx:184-192` with `:228`. When the upload ends, the page asks for the list again (`invalidateQueries`). If that one ask fails (a 503, or a dropped phone connection), `q.data` still holds the old list, which has no checking file in it. `refetchInterval` then returns `false`, so the page stops asking. The status line stays on "Uploaded ✓ — we're checking it" (`!newFile`), and the client is not told about an infected file until the window regains focus or the page reloads. Fix: keep asking (`CHECKING_POLL_MS`) while any line's upload is `done` and its new file is not in the list yet, for example by holding a page-level "awaiting" flag that `start()` sets. Since U6 makes asks fail on purpose, it could cover this case too.
+2. **Nit: test proves less than its name says.** `tests/check_cp1_upload_state_browser.ts:98-99,118`. U1 says "the status line reads the checking words at once", but `atOnce` counts the checking words anywhere in the row. In practice the list's re-ask lands before the check runs, so the count comes from the file's own line. My mutation run shows the status line already at "Upload complete" when the check ran. The row's promise ("the client sees it at once") is still proven. The status-line branch (`link-page.tsx:245`, `!newFile`) is not. Fix: rename the assertion to "the row reads the checking words at once", or hold the documents GET in a route and assert the status span's text.
+
+### Questions (left-out work, P-582; already raised above, referred to by number, not repeated)
+* Round 1 Question 1 (the client words in `scan/words.ts` disagree with CP-1-39), round 1 Question 2 (set lines and the "Needed again" pill per member), and break m2 / round 2 Question 3 ("Received" pill beside the checking words; Sample copy). All three are still open and belong to the Lead or the founder's copy pass.
+
+### Screen review (skill `screen-review`; client link documents section, no `screens/NN/concept.md` for this row)
+The concept fits the row's four states, and the words are plain, with no virus, scanner or EICAR words for the client. Keyboard: Tab reaches the upload button, Enter opens the chooser, and focus comes back to the button (WCAG 2.4.3, focus order). Changes to a file line are announced through a polite live region. The API is unchanged apart from the additive `checking` field, and each file carries only id, file_name, words, removed and checking. The 409/410 gate is untouched. There is one list query, asked again only while a file is checking. BIC-01–20 scorecard: N/A (client link, not a case-side screen). I did not check 200 % zoom by hand.
+
+### Journey test (skill `journey-test`, reviewer role; the one journey score for this check)
+Persona: the partner on their own link. J1: upload a clean PDF by keyboard at 375 px, see it checking, then "Sent ✓". J2: upload the EICAR test file, see it removed with "Needed again", then upload a new file. J3: the scanner cannot read the file, so it stays checking and is not reopened, also after a reload. J4: 1024 and 1440 px. J5: list asks fail during an upload on another line. All were replayed headless by the check on my copy. Underneath: `plat_file` CLEAN, QUARANTINED and SCAN_PENDING as expected, bytes 409 then 410, and a new `case_document` stored in U6.
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | 16/16 |
+| Next step obvious | 1 | "Upload a new file…" on the reopened line |
+| Plain words | 1 | U3 regex: no virus, EICAR or infected words |
+| Feedback and state | ½ | "Received" pill beside "we're checking it" (break m2), and Nit 1 |
+| Correct data | 1 | Scan states and 409/410 match |
+| Error recovery | 1 | Re-upload offered; failed asks keep the list and the running upload |
+| Accessibility and screen sizes | ½ | axe 0, keyboard and widths pass. No real screen reader, no 200 % zoom |
+| Speed | ½ | About 1 min to "Sent ✓" (one sweep); no LCP/CLS timings |
+| Visual quality | 1 | The status word now agrees with the removal ("Not kept") |
+| Trust and sources | 1 | Sample wording marked; no AI |
+**Score 8.5 / 10. Pass (8+, no 0).** Not tested: a visible-browser walk by a person, a real screen reader, an intended user's unaided walk (D17/D20 stay with the founder), and two tabs uploading on one line.
+
+**Verdict: Approve** (no open Important; Nits 1-2 are optional).
+
+Fresh reviewer: Approve 2aa82778e6db6841696ccd8523b4f355037d2892

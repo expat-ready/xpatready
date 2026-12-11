@@ -26,6 +26,11 @@ What could break: (1) Any reader of the link's file words. Searched: only `link-
 Mutation (M1 guard): link-page.tsx `if (q.isError)` instead of `if (q.isError && !q.data)` -> "CP1 U6 (break M1): …" fails (15/16, exit 1)
 Mutation: link-page.tsx status line `"Uploaded ✓"` instead of the file's words, and case-checklist.ts SCANNING/SCAN_PENDING back to "Uploaded ✓" -> "CP1 U1: … the status line reads the checking words at once" and "CP1 U1: the file's own line reads the checking words too" fail (exit 1)
 
+## Fresh reviewer (whole head 2aa82778e6): Approve, 0 Important, 2 Nits
+Fresh reviewer: Approve 2aa82778e6db6841696ccd8523b4f355037d2892. Its own runs: the check 16/16, `check_pff3_scan.ts` 51/51, `j_66` 16/16, each exit 0. Its own mutation (CLIENT_SCAN_WORDS SCANNING/SCAN_PENDING → "Sent ✓") fails 12/16, exit 1. Every commit after 2aa82778e6 is records only.
+* Nit 1 (if the one list ask an upload's end makes fails, polling stops until focus or a reload): no code change in this PR, to keep the approved head. Recommendation: a follow-up that keeps asking at 4 s while an upload is done and its file is not yet listed (Question 5).
+* Nit 2 (U1's "at once" counts the checking words anywhere in the line; the status-line branch before the list holds the file is not held open by the test): no code change. The check's name says "in the line" in effect, and the mutation still fails it. Recommendation: in the same follow-up, hold the documents request in a route and assert the status span's own text.
+
 ## Round 3 (on a364a9377b): answers to round 2 (Block 5c92b8030e, 1 Important, 2 Nits)
 * Review r2 I-1 (Important: the status line said "Upload complete" beside the removal words): fixed in a364a9377b. Once the new file is removed, the status line says "Not kept" (Sample, `LINK_FILE_WORDS.notKept`). It is never empty, so the waits on `[data-upload-words='done']` hold. U3 checks it.
   Mutation (r2 I-1): link-page.tsx `LINK_FILE_WORDS.uploaded` for a removed file -> "CP1 U3: …" fails (15/16, exit 1)
@@ -64,6 +69,7 @@ Cost: US$0. Model: Opus 5.5, effort medium (P-788).
 2. **Wording is Sample:** "Uploaded ✓ — we're checking it", "Sent ✓", "Upload complete", "Not kept", "Needed again". Recommendation: keep them until the founder's copy pass.
 3. **Line word while checking (breaker m2):** the line's pill reads "Received" (the staff state's words) while its only file reads "we're checking it". Recommendation: part of the same copy pass; no code now.
 4. **Lines with several named files (sets, C6.15; reviewer and breaker):** the line reads "Needed again" only when every current file on it was removed. One infected file among clean ones keeps the line's own word, while that file shows the removal words and the upload button stays. The row does not mention sets, and the Sample release has no set line to walk. Recommendation: a row decision; until then, keep it as built.
+5. **Follow-up (fresh reviewer's two Nits):** keep asking while a finished upload's file is not yet listed, and hold the list request in U1 to assert the status span itself. Recommendation: one small runtime row after CP1-STILLNEEDED, which edits the same file and goes first.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
