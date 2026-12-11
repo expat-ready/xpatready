@@ -1,6 +1,6 @@
 Title: runtime: R1.21 SA4-TAXNUM — a firm's GST/HST and QST numbers, and both parties' details on our invoice
 
-**Migration (held).** Schema: new table `platform_firm_tax` (`prisma/schema/platform-firm-tax.prisma`) and one Prisma back-relation line in `prisma/schema/platform.prisma` (`tax`, no column). The migration folder `prisma/migrations/20261211120000_platform__sa4_taxnum/` is **not committed yet**: the tech lead's migration order (11 Dec 09:1x IST) puts SA1-COUNTRY first and says to cut this folder only after it merges. Its SQL is below, word for word, so nothing lives only on this copy (P-557). Until then CI's schema checks are expected red and the PR stays a draft. No shared contract changed (`contracts/` untouched).
+**Migration.** Schema: new table `platform_firm_tax` (`prisma/schema/platform-firm-tax.prisma`, migration `prisma/migrations/20261211120000_platform__sa4_taxnum/`, stamped after SA1-COUNTRY's `20261211053000`, merged 11 Dec 06:18 UTC) and one Prisma back-relation line in `prisma/schema/platform.prisma` (`tax`, no column). The migration folder was cut on the newest main once #6422 merged (the tech lead's migration order); the tech lead reads the migration diff before the merge (money and migration). No shared contract changed (`contracts/` untouched).
 
 Fixes QA-1068 (GJ2). Item: R1.21 (our own invoices with sales tax). Row SA4-TAXNUM (CR-604; SA-4-60, -61).
 
@@ -50,7 +50,7 @@ US$0 (no Stripe call, live AI off). Context share: one lane session.
 5. Concept addendum `screens/PF-5s/concept-sa4-taxnum.md`: approved, provided the fresh reviewer challenges it against the built section.
 6. Records: the compliance-trace and ASSUMPTIONS rows below are proposed for the tech lead to add.
 
-## Hand-over
+## Hand-over (11:3x IST; steps 1-4 done at 12:0x IST, see Status)
 (runtime lane, SA4-TAXNUM, R1.21; 92% weekly usage, 11 Dec 11:3x IST)
 * Branch `claude/quirky-davinci-exwav7`, head `d406f82ca167847cd3056f9c3353e853093132ba`. Draft. Checks on that head are green; no merge conflict.
 * **Done:**
@@ -77,7 +77,7 @@ US$0 (no Stripe call, live AI off). Context share: one lane session.
 * SA4-TAXNUM-SA: our Super Admin changes a firm's tax numbers from the system console (a named bypass use, audited), per the row's "the Owner and our Super Admin can change it later".
 
 ## Status
-Waiting on SA1-COUNTRY's migration (no PR open for it at 11 Dec 09:5x IST). Next: re-stamp and commit the migration, run the pack on a fresh copy, reviewer (with the concept challenge) on the exact head, tech lead reads the migration diff.
+11 Dec 12:0x IST: #6422 (SA1-COUNTRY) merged; `origin/main` merged into this branch (no conflict); migration folder cut. The pack on fresh isolated copies built from the merged branch, all exit 0: check_sa4_taxnum 26/26, check_sa4_taxnum_browser 14/14, check_r121_invoice_tax 28/28, check_r121_invoice_number 15/15, check_pf12_walls 111/0, check_pf3_platform_schema 75/0 (the migration applies to an empty database, migrate diff empty), j_21 17/17, check_pf5_signup_billing 107/0, check_pf5s2_billing_browser 55/55. graph.mjs --check exit 0; count-any exit 0. Next: the tech lead's migration diff read; the fresh reviewer on the exact head, diff-only since the earlier head plus the concept addendum challenge.
 
 ## Proposed records (the tech lead's files; P-314 keeps them out of this lane's diff; added the same day as the code, P-170)
 For `product/ASSUMPTIONS.md` (after C12) and the end of `product/compliance-trace.md`, word for word:
