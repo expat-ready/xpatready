@@ -21,8 +21,8 @@ export class PublicStatusService extends PublicStatusReader {
 @Controller("api/health")
 export class PublicStatusController {
   constructor(@Inject(PublicStatusService) private readonly status: PublicStatusService) {}
-  @OpenRead("the public status page: anyone, signed out") @NoFirmData("ExpatReady's own service status, no firm's data")
-  @Get("status") async read(@Res({ passthrough: true }) res: { setHeader(k: string, v: string): unknown }) {
+  @NoFirmData("ExpatReady's own service status, no firm's data")
+  @OpenRead("the public status page: anyone, signed out") @Get("status") async read(@Res({ passthrough: true }) res: { setHeader(k: string, v: string): unknown }) {
     res.setHeader("Cache-Control", "no-store");
     return this.status.read();
   }
