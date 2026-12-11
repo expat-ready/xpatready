@@ -15,7 +15,7 @@ import crypto from "k6/crypto";
 import exec from "k6/execution";
 import { sleep } from "k6";
 import { Rate } from "k6/metrics";
-import { stagingBase, stagingReady, base32Bytes, totp, sampleLoad, pickWrite, reportTable } from "./sec3-lib.mjs";
+import { stagingBase, stagingReady, base32Bytes, totp, sampleLoad, pickWrite, reportTable, publicSummary } from "./sec3-lib.mjs";
 
 const target = stagingBase(__ENV.SEC3_BASE);
 if (target.refused) throw new Error(target.refused);
@@ -100,5 +100,5 @@ export function handleSummary(data) {
     firmsToday: Number(__ENV.SEC3_FIRMS_TODAY ?? "1"), firms: load.firms, vus: load.vus, ramp: RAMP, steady: STEADY };
   const { markdown, misses } = reportTable(data, meta);
   const out = __ENV.SEC3_OUT || ".";
-  return { stdout: markdown + `\nMisses: ${misses.length ? misses.join(", ") : "none"}\n`, [`${out}/sec3-report.md`]: markdown, [`${out}/sec3-summary.json`]: JSON.stringify(data, null, 1) };
+  return { stdout: markdown + `\nMisses: ${misses.length ? misses.join(", ") : "none"}\n`, [`${out}/sec3-report.md`]: markdown, [`${out}/sec3-summary.json`]: JSON.stringify(publicSummary(data), null, 1) };
 }

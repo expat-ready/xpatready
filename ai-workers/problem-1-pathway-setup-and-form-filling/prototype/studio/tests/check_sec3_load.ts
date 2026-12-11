@@ -9,7 +9,7 @@ import { createHmac } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 // @ts-expect-error plain ESM module shared with k6, no types
-import { stagingBase, stagingReady, base32Bytes, totp, sampleLoad, pickWrite, reportTable } from "../tools/load/sec3-lib.mjs";
+import { stagingBase, stagingReady, base32Bytes, totp, sampleLoad, pickWrite, reportTable, publicSummary } from "../tools/load/sec3-lib.mjs";
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 220)}` : ""}`); };
@@ -64,6 +64,9 @@ ok("report: a route under budget says so", /Case list .*120 ms .*within budget/.
 ok("report: write budget is 600 ms", /Save answer .*\| write \| 600 ms \| 550 ms/.test(rep.markdown));
 ok("report: client link is reported as not run, with its row", /Client link .*not run.*SEC-3-LINK/.test(rep.markdown));
 ok("report: labelled Sample load", /Sample load/.test(rep.markdown));
+
+const pub = publicSummary({ setup_data: { token: "secret-token" }, metrics: { a: 1 } });
+ok("summary artifact: the session token (setup_data) is left out", !JSON.stringify(pub).includes("secret-token") && pub.metrics.a === 1);
 
 // 7. the k6 script itself refuses a non-staging URL before any request (when k6 is here)
 const k6 = process.env.SEC3_K6 || "k6", script = join(import.meta.dirname, "..", "tools", "load", "sec3.k6.js");

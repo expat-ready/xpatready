@@ -75,6 +75,11 @@ export const ROUTES = [
   { tag: "client_link", what: "Client link (GET /api/link/cases/:id/people/:subject/questionnaire)", kind: "read", budget: 300, notRun: "not run: a client-link session needs the one-time code sent by email, which no staging job can read (row SEC-3-LINK)" },
 ];
 
+/** k6's end-of-test data without setup_data (it holds the shared session token): what may be uploaded as an artifact. */
+export function publicSummary(data) {
+  const out = { ...(data ?? {}) }; delete out.setup_data; return out;
+}
+
 /** The report's table from k6's end-of-test data (handleSummary): p95 per route against its budget, in Markdown. */
 export function reportTable(data, meta) {
   const m = data?.metrics ?? {}, rows = [], misses = [];
