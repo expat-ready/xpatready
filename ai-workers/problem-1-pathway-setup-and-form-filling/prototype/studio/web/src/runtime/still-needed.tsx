@@ -19,6 +19,12 @@ export function StillNeededList({ data, headingId = "still-needed", action }: { 
             {data.items.filter((i) => i.person.subject_id === subject).map((i) => (
               <li key={i.id} className="flex flex-col gap-1 rounded-md border border-border bg-surface px-3 py-2" data-still-needed-item={i.kind} data-still-needed-id={i.id}>
                 <span className="text-base font-medium [overflow-wrap:anywhere]" dir="auto">{i.label}</span>
+                {i.questions.length > 1 ? (
+                  <details className="text-sm" data-still-needed-questions={i.questions.length}>
+                    <summary className="min-h-11 cursor-pointer content-center text-text-link underline">Show the questions</summary>
+                    <ul className="list-disc ps-5">{i.questions.map((q, n) => <li key={n} dir="auto">{q}</li>)}</ul>
+                  </details>
+                ) : null}
                 {i.note ? <span className="text-sm" data-still-needed-note><span className="font-medium">From your case officer: </span><span dir="auto">{i.note}</span></span> : null}
                 {action ? action(i) : <span className="text-sm text-text-muted">{i.kind === "answer" ? W.answerOn : W.uploadOn}</span>}
               </li>

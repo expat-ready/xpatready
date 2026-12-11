@@ -1,5 +1,6 @@
 // CP1-STILLNEEDED (R1.101, CR-651): the open items of a case, worked out from statuses that already exist (pure: no store).
-// * A missing answer: each label the questionnaire's part lists as missing (its own required-and-unanswered rule).
+// * Missing answers: one item per questionnaire part that lists answers as missing (its own required-and-unanswered
+//   rule), naming the questions.
 // * A missing document: a checklist line in Requested, or in Rejected (sent back by the firm), whose note is the firm's
 //   reason. A line in Received, Being checked or Approved is done; Not applicable or Waived is withdrawn and leaves
 //   (its files stay on the case: nothing here touches them); Not requested is not yet asked of the client.
@@ -25,17 +26,20 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 export const dayWords = (iso: string) => { const d = new Date(iso); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
 
 function answerItems(sections: NeedSection[], labelOf: (subject: string) => string): StillNeededItem[] {
-  return sections.flatMap((s) => s.missing.map((label) => ({
-    id: `answer:${s.subjectId}|${s.section}|${label}`, kind: "answer" as const,
+  // One item per part of the questionnaire with answers missing (a fresh case misses hundreds: one line each would bury the
+  // documents), named by the part, listing the questions it still needs.
+  return sections.filter((s) => s.missing.length).map((s) => ({
+    id: `answer:${s.subjectId}|${s.section}`, kind: "answer" as const,
     person: { subject_id: ownerOf(s.subjectId), label: labelOf(ownerOf(s.subjectId)) || s.about_label || "" },
-    label, note: null, opens: { kind: "answers" as const, section: s.section },
-  })));
+    label: s.missing.length === 1 ? `${s.title ?? s.section}: ${s.missing[0]}` : W.answers(s.title ?? s.section, s.missing.length),
+    questions: s.missing, note: null, opens: { kind: "answers" as const, section: s.section },
+  }));
 }
 
 function documentItems(people: NeedPerson[]): StillNeededItem[] {
   return people.flatMap((p) => p.lines.filter((l) => OPEN_LINE_STATES.includes(l.state)).map((l) => ({
     id: `document:${l.id}`, kind: "document" as const, person: { subject_id: p.subject, label: p.label }, label: l.label,
-    note: l.state === "rejected" ? l.state_reason : null, opens: { kind: "document" as const, line_id: l.id },
+    questions: [], note: l.state === "rejected" ? l.state_reason : null, opens: { kind: "document" as const, line_id: l.id },
   })));
 }
 

@@ -13,6 +13,8 @@ export type StillNeededItem = {
   kind: "answer" | "document";
   person: { subject_id: string; label: string };
   label: string;
+  /** An answers item: the questions of the part still to answer (in the questionnaire's words); a document: none. */
+  questions: string[];
   /** The firm's words on it (a document line sent back: the firm's reason), else null. */
   note: string | null;
   opens: { kind: "answers"; section: string } | { kind: "document"; line_id: string };
@@ -36,6 +38,7 @@ export const STILL_NEEDED_WORDS = {
   empty: "Nothing needed from you right now.",
   privateCount: (label: string, n: number) => `${label}: ${n} still needed`,
   received: (on: string) => `Received by your case officer on ${on} ✓`,
+  answers: (part: string, n: number) => `${part}: ${n} answers to give`,
   answerOn: "Answer it on your secure link.",
   uploadOn: "Upload it on your secure link.",
 } as const;
