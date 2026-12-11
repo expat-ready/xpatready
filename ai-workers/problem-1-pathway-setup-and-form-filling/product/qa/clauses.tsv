@@ -175,7 +175,7 @@ R1.61	2	it works once and expires	confirmed	qa/reports/2026-12-03-after-merge-qa
 R1.61	3	a used or forwarded-after-use link refused in words	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	3fb87f34e	2026-12-03
 R1.62	1	A client signs in and sees only their own cases and the progress stream with "last update"	confirmed	qa/reports/2026-12-07-capability-R1.62.md	00a09e69	2026-12-07
 R1.62	2	another client's case by URL refused	confirmed	qa/reports/2026-12-07-capability-R1.62.md	00a09e69	2026-12-07
-R1.63	1	As C6.4	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
+R1.63	1	As C6.4	confirmed	qa/reports/2026-12-11-after-merge-wave1.md	aaf689bc	2026-12-11
 R1.64	1	A dropped upload resumes where it stopped (tus)	confirmed	qa/reports/2026-12-05-capability-R1.64.md	aa36a1bca	2026-12-05
 R1.64	2	a finished file is stored once	confirmed	qa/reports/2026-12-05-capability-R1.64.md	aa36a1bca	2026-12-05
 R1.65	1	Files stored in ca-central-1 under the firm's prefix, versioned and encrypted	confirmed	qa/reports/2026-11-24-qa11-r165/reader-verdict.md	9b5a93fc	2026-11-25
@@ -207,7 +207,7 @@ R1.80	1	Each applicant's IRCC forms fill from one set of answers (C7.1, C7.8), p
 R1.80	2	judged on the checklist row's words	confirmed	qa/reports/2026-11-19-qa6-after-merge/r180-reader-3.md	4a4b6bc0	2026-11-19
 R1.82	1	As C7.6, C7.10, C8.3	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
 R1.83	1	As C4.4	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
-R1.84	1	As M2's rows (60/60 Works)	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
+R1.84	1	As M2's rows (60/60 Works)	confirmed	qa/reports/2026-12-11-after-merge-wave1.md	aaf689bc	2026-12-11
 R1.85	1	A privacy request is logged and worked to an outcome within its time	confirmed	qa/reports/2026-11-26-capability-R1.85-works-qa2.md	0c47ce72	2026-11-26
 R1.85	2	a legal hold stops deletion	confirmed	qa/reports/2026-11-26-capability-R1.85-works-qa2.md	0c47ce72	2026-11-26
 R1.86	1	A breach is recorded with its assessment and the firms notified, each with time and words	confirmed	qa/reports/2026-11-25-capability-R1.86-works-qa9.md	a9269080	2026-11-25
@@ -251,7 +251,7 @@ R1.99	2	judged on the checklist row's words	confirmed	qa/reports/2026-11-16-capa
 R1.100	1	Sign-up cannot finish without accepting the current versions	confirmed	qa/reports/2026-11-21-capability-r1100-screen.md	3abfe81c	2026-11-21
 R1.100	2	who, when and which version stored and shown	confirmed	qa/reports/2026-11-21-capability-r1100-screen.md	3abfe81c	2026-11-21
 R1.100	3	a new version asks again at the next sign-in. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-21-capability-r1100-screen.md	3abfe81c	2026-11-21
-R1.101	1	As C6.2, C6.16	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
+R1.101	1	As C6.2, C6.16	confirmed	qa/reports/2026-12-11-after-merge-wave1.md	aaf689bc	2026-12-11
 R1.102	1	A search by name, email or file number finds the firm's people and cases only, within the person's rights	confirmed	qa/reports/2026-11-22-capability-trackA-lane2.md	0e244033	2026-11-23
 R1.104	1	A booking whose type needs it cannot start until signed	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
 R1.104	2	the reminder goes	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
