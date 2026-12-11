@@ -67,3 +67,13 @@ Seen and not raised (edge, behaviour unchanged): `NEVER_COVERED` is case-sensiti
 **Verdict, round 2: Ship (Approve).** Round 1's Important finding is fixed, and the breaker's two Majors (B1, B2) and four Minors (B3 to B6) are fixed.
 
 Reviewer: Approve b59255dc076a8f4a0db05ce848ebe9fa138dc9f7
+
+## Round 3 (diff-only, 6d83af99a0)
+Scope: `git diff 3794fd1430..6d83af99a0cd01a9727f72ee465365983ba789c3`, review files excluded. This is a fix for merge-queue batch #6483: QA-53 (deny by default on reads) failed because `/api/health/status` answered everyone but was not on its reviewed list. **0 Important, 0 Nit, 0 Pre-existing.** It fixes the root cause.
+* `tests/check_forms_qa53.ts:61`: adds `"/api/health/status": "open"`, with its reason and the tests that prove no firm data (S5, P6). This is the reviewed entry QA-53 asks for, and the check is not weakened.
+* `api/src/platform/status/routes.ts:24-25`: `@NoFirmData(...)` moves to its own line, and `@OpenRead("…") @Get("status")` now share one line. The scan regex at `check_forms_qa53.ts:47`, run on the new file, reads `open /status`. The old line also had a latent trap: `@OpenRead(...) @NoFirmData(...)` matched the controller-level `/^@OpenRead\(.*\)$/` mark, and that is gone too.
+* Nest still applies both decorators. The method's metadata holds `path=status`, `method=GET`, `studio:read-scope=open` and `platform:system-firm-data={kind:none,…}`, read with Reflect in tsx. `check_pl8_public_status.ts`: 24/24 (S6 wiring included).
+* Not rerun here: `check_forms_qa53.ts` and the browser check need an isolated copy, and the demo database server (54329) was down in this session, so I did not start it. The coordinator ran QA-53 at 53 passed, 0 failed (it failed before the fix) and the browser check at 22/22.
+* Rounds: this is the push-after-Approve review that REVIEW.md §6 asks for. Its count is the tech lead's call (a `Lead allows round 3:` line, or the `Fresh reviewer:` count).
+
+Reviewer: Approve 6d83af99a0cd01a9727f72ee465365983ba789c3
