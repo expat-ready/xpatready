@@ -19,7 +19,7 @@ What could break: the billing read (`GET /api/platform/billing`) gains a `taxNum
 6. Cut the migration folder once SA1-COUNTRY merges (rename the stamp after SA1-COUNTRY's), re-run the pack, reviewer, label.
 
 ## Done when; stop after 3 tries on any failing step, then "Question for the tech lead"
-* `tests/check_sa4_taxnum.ts` exits 0 with a pass and a fail each: Ontario firm saves a well-formed number (stored, one audit line); malformed → 422 naming the format; Quebec without QST → 422 unless "not registered"; outside Canada not asked (409); a change applies from the next invoice only; the stand-in invoice holds every SA-4-61 item, each asserted by text, our numbers from settings and the firm's; Admin not Owner → 403. **26/26, exit 0** (fresh isolated copy).
+* `tests/check_sa4_taxnum.ts` exits 0 with a pass and a fail each: Ontario firm saves a well-formed number (stored, one audit line); malformed → 422 naming the format; Quebec without QST → 422 unless "not registered"; outside Canada not asked (409); a change applies from the next invoice only; the stand-in invoice holds every SA-4-61 item, each asserted by text, our numbers from settings and the firm's; Admin not Owner → 403. **28/28, exit 0** (fresh isolated copy; 26 at first, +2 from the review round below).
 * `tests/check_sa4_taxnum_browser.ts`: the section by keyboard, axe-core, 1440 and 390 px. **14/14, exit 0** (green on the last 2 runs at this head; 3 more before the last web change).
 * Walk j_21 and `tests/check_pf5_signup_billing.ts` pass unchanged: **j_21 17/17 exit 0; pf5_signup_billing 107/0 exit 0.** `tests/check_r121_*` unchanged: **invoice_tax 28/28, invoice_number 15/15, exit 0.**
 
@@ -78,6 +78,14 @@ US$0 (no Stripe call, live AI off). Context share: one lane session.
 
 ## Status
 11 Dec 12:0x IST: #6422 (SA1-COUNTRY) merged; `origin/main` merged into this branch (no conflict); migration folder cut. The pack on fresh isolated copies built from the merged branch, all exit 0: check_sa4_taxnum 26/26, check_sa4_taxnum_browser 14/14, check_r121_invoice_tax 28/28, check_r121_invoice_number 15/15, check_pf12_walls 111/0, check_pf3_platform_schema 75/0 (the migration applies to an empty database, migrate diff empty), j_21 17/17, check_pf5_signup_billing 107/0, check_pf5s2_billing_browser 55/55. graph.mjs --check exit 0; count-any exit 0. Next: the tech lead's migration diff read; the fresh reviewer on the exact head, diff-only since the earlier head plus the concept addendum challenge.
+
+
+11 Dec 12:2x IST, review round 1 on 230e19d0e8: Reviewer Changes (1 Important, 3 Nit, 2 pre-existing), Breaker Changes (1 Important, 1 Nit); reports `product/screens/PF-5s/review-sa4-taxnum.md`, `break-report-sa4-taxnum.md`, `journey-test-reviewer-sa4-taxnum-2026-12-11.md`. Fixed, each with a fail test first seen failing on the old code:
+* Breaker I1 (+ reviewer Nit 3): saves at the same time wrote audit lines with a wrong "before". The save now reads the record inside its transaction with the firm's row locked (`SELECT … FOR UPDATE`, as `employer-link.ts`), so saves queue and each line's before is the last line's after. New check: 12 saves at once, the audit lines chain from the old number to the stored one (old code: 27/28, the chain broken).
+* Reviewer I1: two invoice items passed without the change. The check now gives the firm a legal name unlike its operating name and asserts it in the "Billed to" part, and asserts our Sample address inside the "From" part (old code: the legal-name item fails).
+* Breaker N1 / reviewer Nit 2: the period end clamps to the month's last day (`periodEnd`, 31 Jan → 28 Feb); a unit check.
+* Not changed (follow-ups for the tech lead): reviewer Nit 1 ("Not recorded yet." up to three times for a Quebec firm), the pre-existing Quebec stand-in invoice charging GST only, the pre-existing 503 on change-plan without Stripe, `platform_firm_tax` not yet named by the firm-closure purger (PF-11c part 2b), and the Stripe tax-id sync.
+Pack after the fixes, fresh isolated copies, all exit 0: check_sa4_taxnum 28/28, browser 14/14, r121 tax 28/28, r121 number 15/15, pf12_walls 111/0, pf3 75/0, j_21 17/17, pf5_signup_billing 107/0, pf5s2 55/55; eslint clean; typecheck.mjs PASS (no new errors). Next: a fresh reviewer on the new head, diff-only.
 
 ## Proposed records (the tech lead's files; P-314 keeps them out of this lane's diff; added the same day as the code, P-170)
 For `product/ASSUMPTIONS.md` (after C12) and the end of `product/compliance-trace.md`, word for word:

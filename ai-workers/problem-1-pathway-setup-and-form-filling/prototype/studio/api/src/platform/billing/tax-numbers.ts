@@ -78,15 +78,19 @@ export class TaxNumbers {
       else if (!given(b.qstNumber) && province === "QC") f.qstNumber = `A Quebec firm gives its QST number too, unless it declares it is not registered. ${QST_WORDS}`;
       if (Object.keys(f).length) fieldError(f);
     }
-    const had = await taxOf(this.db, s.firmId);
-    const before = { gst_hst_number: had.gstHstNumber, qst_number: had.qstNumber, not_registered: had.notRegistered };
-    const after = { gst_hst_number: gst, qst_number: qst, not_registered: b.notRegistered };
-    if (before.gst_hst_number === after.gst_hst_number && before.qst_number === after.qst_number && before.not_registered === after.not_registered) return { saved: true, changed: false, taxNumbers: taxNumbersView(firm, had) };
-    await this.db.$transaction(async (tx) => {
+    // Break I1: the "before" is read inside the transaction, with the firm's row locked, so saves at the same time queue up and each audit line's before is the last one's after.
+    const had = await this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM platform_firm WHERE id = ${s.firmId}::uuid FOR UPDATE`;
+      const was = await taxOf(tx, s.firmId);
+      const before = { gst_hst_number: was.gstHstNumber, qst_number: was.qstNumber, not_registered: was.notRegistered };
+      const after = { gst_hst_number: gst, qst_number: qst, not_registered: b.notRegistered };
+      if (before.gst_hst_number === after.gst_hst_number && before.qst_number === after.qst_number && before.not_registered === after.not_registered) return was;
       const data = { gstHstNumber: gst, qstNumber: qst, notRegistered: b.notRegistered };
       await tx.platformFirmTax.upsert({ where: { firmId: s.firmId }, create: { firmId: s.firmId, ...data }, update: data });
       await this.ports.audit.record(tx, { firmId: s.firmId, actor: `staff:${s.staffId}`, action: "platform.firm.tax_numbers_changed", entity: "platform_firm", entityKey: s.firmId, summary: "The firm's sales tax numbers were changed; they apply from the next invoice", detail: { province }, before, after });
+      return null;
     });
+    if (had) return { saved: true, changed: false, taxNumbers: taxNumbersView(firm, had) };
     return { saved: true, changed: true, taxNumbers: taxNumbersView(firm, { gstHstNumber: gst, qstNumber: qst, notRegistered: b.notRegistered }), next: "Saved. Your numbers appear on your next invoice; invoices already issued keep the numbers they were issued with." };
   }
 }

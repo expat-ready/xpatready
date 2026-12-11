@@ -13,7 +13,7 @@
 // Run from prototype/:
 //   zsh studio/tools/isolated.sh sa4tax 4731 start PLATFORM_IDENTITY=local PLATFORM_GST_HST_NUMBER=987654321RT0001 && tsx studio/tests/check_sa4_taxnum.ts 4731 xr_studio_sa4tax
 import "reflect-metadata";
-import { firmTaxLines, NO_DISCOUNT, OUR_LEGAL_NAME, OUR_QST_LINE, PAYMENT_TERMS } from "../api/src/platform/billing/stand-in.ts";
+import { firmTaxLines, NO_DISCOUNT, OUR_ADDRESS, OUR_LEGAL_NAME, periodEnd, OUR_QST_LINE, PAYMENT_TERMS } from "../api/src/platform/billing/stand-in.ts";
 import { gstHstOf, qstOf, taxNumbersView } from "../api/src/platform/billing/tax-numbers.ts";
 import { client, recorder } from "./runtime/api.ts";
 
@@ -37,6 +37,7 @@ ok("SA4 format fail (Sample): a QST number in the GST/HST form or with 9 digits 
 const view = (c: string, p: string | null, g: string | null, q: string | null, n = false) => taxNumbersView({ countryCode: c, businessAddress: p ? { province_state: p } : null }, { gstHstNumber: g, qstNumber: q, notRegistered: n });
 ok("SA4 view: an Ontario firm with its GST/HST number is recorded; a Quebec firm needs its QST number too", view("CA", "ON", "123456789 RT 0001", null).recorded && !view("CA", "QC", "123456789 RT 0001", null).recorded && view("CA", "QC", "123456789 RT 0001", "1234567890 TQ 0001").recorded && view("CA", "QC", null, null, true).recorded);
 ok("SA4 view fail: a firm outside Canada is not asked; a Canadian firm with nothing recorded is not recorded", !view("US", null, null, null).asked && view("CA", "ON", null, null).asked && !view("CA", "ON", null, null).recorded);
+ok("SA4 period (break N1): one month from 31 Jan ends 28 Feb (29 in a leap year), not 3 Mar; a year from 29 Feb ends 28 Feb", periodEnd(new Date("2027-01-31T10:00:00Z"), 1).toISOString().slice(0, 10) === "2027-02-28" && periodEnd(new Date("2028-01-31T10:00:00Z"), 1).toISOString().slice(0, 10) === "2028-02-29" && periodEnd(new Date("2028-02-29T10:00:00Z"), 12).toISOString().slice(0, 10) === "2029-02-28" && periodEnd(new Date("2027-03-15T10:00:00Z"), 1).toISOString().slice(0, 10) === "2027-04-15");
 ok("SA4 invoice words: the firm's numbers print as given, \"not given\", or its not-registered declaration", firmTaxLines({ gstHstNumber: "123456789 RT 0001", qstNumber: "1234567890 TQ 0001", notRegistered: false }).join(" | ") === "The firm's GST/HST number: 123456789 RT 0001 | The firm's QST number: 1234567890 TQ 0001"
   && firmTaxLines({ gstHstNumber: null, qstNumber: null, notRegistered: false })[0].endsWith("not given") && /not registered/.test(firmTaxLines({ gstHstNumber: null, qstNumber: null, notRegistered: true })[0]));
 
@@ -88,16 +89,19 @@ ok("SA4 fail: an Admin who is not the Owner is 403 on change (and still reads th
 const anon = await j("PUT", "/api/platform/billing/tax-numbers", { notRegistered: true });
 ok("SA4 fail: no session is 401", anon.status === 401, anon.status);
 
+// Review I1: the firm gets a legal name unlike its operating name, so the invoice line can only pass by printing the legal name.
+sql(`update platform_firm set legal_name = 'Sa4 Legal Name Inc.' where id = '${on.id}'`);
 // The invoice: every SA-4-61 item, both parties' numbers; a later change leaves the issued invoice as issued.
 const issued = await j("POST", "/api/platform/billing/stand-in/invoice", {}, on.token), url = issued.body?.invoice?.hostedUrl as string;
 const html = url ? await (await fetch(url)).text() : "";
 const plan = sql(`select p.name from platform_subscription s join platform_plan p on p.id = s.plan_id where s.firm_id = '${on.id}'`);
-const firmName = sql(`select coalesce(legal_name, operating_name) from platform_firm where id = '${on.id}'`);
+const firmName = sql(`select legal_name from platform_firm where id = '${on.id}'`);
+const fromPart = html.slice(html.indexOf("data-invoice-from"), html.indexOf("data-invoice-to")), toPart = html.slice(html.indexOf("data-invoice-to"));
 const items: [string, boolean][] = [
-  ["our legal name", html.includes(OUR_LEGAL_NAME)], ["our address", html.includes("data-invoice-from") && html.includes("Toronto, ON")],
+  ["our legal name", html.includes(OUR_LEGAL_NAME)], ["our address", fromPart.includes(OUR_ADDRESS[0]) && fromPart.includes(OUR_ADDRESS[1])],
   ["our GST/HST number from settings", html.includes("GST/HST registration number: 987654321RT0001")], ["our QST number (Sample)", html.includes(OUR_QST_LINE.replace(/'/g, "&#39;"))],
   ["a sequential number", /Invoice number: <span data-invoice-number>SAMPLE-[0-9A-F]{8}-0001</.test(html)], ["the date", /Date: <time datetime="\d{4}-\d{2}-\d{2}"/.test(html)],
-  ["the firm's legal name", html.includes(`Billed to: <strong>${firmName.replace(/'/g, "&#39;")}</strong>`)], ["the firm's address", html.includes("100 King Street West") && html.includes("M5V 2T6")],
+  ["the firm's legal name (not its operating name)", toPart.includes(`Billed to: <strong>${firmName.replace(/'/g, "&#39;")}</strong>`)], ["the firm's address", html.includes("100 King Street West") && html.includes("M5V 2T6")],
   ["the firm's GST/HST number", html.includes(`The firm&#39;s GST/HST number: ${GOOD}`)], ["plan and period", html.includes(`${plan} plan`) && /Period: \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2}/.test(html)],
   ["the price", /Sample price\)<\/th><td>\$[\d,.]+ CAD/.test(html)], ["the discount", html.includes(NO_DISCOUNT)], ["each tax separately", /HST 13 % \(ON\)/.test(html)],
   ["the total", html.includes("Amount due")], ["payment terms", html.includes(PAYMENT_TERMS)],
@@ -108,6 +112,18 @@ const html2 = url ? await (await fetch(url)).text() : "", read2 = await j("GET",
 ok("SA4: a change applies from the next invoice only: the record and audit move, the issued invoice keeps the number it was issued with", changed.status === 200 && read2.body?.taxNumbers?.gstHstNumber === GOOD2 && audits(on) === 2 && html2.includes(GOOD) && !html2.includes(GOOD2), { changed: changed.status, has: html2.includes(GOOD) });
 const same = await put(on, { notRegistered: false, gstHstNumber: GOOD2 });
 ok("SA4 fail: saving the same numbers again changes nothing and writes no audit line", same.status === 200 && same.body?.changed === false && audits(on) === 2, same.body);
+
+// Break I1: saves at the same time queue up. Every audit line's "before" is the previous line's "after", so the lines
+// chain from the number held before the burst to the number stored after it (no line repeats a change or invents a before).
+const NUMS = [GOOD, "111222333 RT 0003", "444555666 RT 0004"];
+const burst = await Promise.all(Array.from({ length: 12 }, (_, i) => put(on, { notRegistered: false, gstHstNumber: NUMS[i % 3] })));
+const madeChange = burst.filter((r) => r.status === 200 && r.body?.changed === true).length;
+const lines = rawSql(`select coalesce(detail->>'gst_hst_number_before', '-') || '>' || coalesce(detail->>'gst_hst_number_after', '-') from audit_event where firm_id = '${on.id}' and action = 'platform.firm.tax_numbers_changed' order by at, id`).split("\n").map((x) => x.trim()).filter(Boolean).slice(2);
+const stored = sql(`select gst_hst_number from platform_firm_tax where firm_id = '${on.id}'`), net = new Map<string, number>();
+for (const l of lines) { const [b, a] = l.split(">"); net.set(b, (net.get(b) ?? 0) + 1); net.set(a, (net.get(a) ?? 0) - 1); }
+net.set(GOOD2, (net.get(GOOD2) ?? 0) - 1); net.set(stored, (net.get(stored) ?? 0) + 1);
+ok("SA4 fail (break I1): 12 saves at once: every answer is 200, one audit line per real change, and the lines chain from the old number to the stored one", burst.every((r) => r.status === 200) && lines.length === madeChange && lines.every((l) => { const [b, a] = l.split(">"); return b !== a && b !== "-"; }) && [...net.values()].every((v) => v === 0), { madeChange, lines, stored });
+await put(on, { notRegistered: false, gstHstNumber: GOOD2 });
 
 // Quebec.
 const qc = await firm("qc");

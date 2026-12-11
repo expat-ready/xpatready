@@ -44,6 +44,11 @@ export const gstHstLine = (n: string | null | undefined) => (n ? `ExpatReady's G
  *  is the same for every such link, so it never says whether an invoice exists. */
 /** SA4-TAXNUM: our own details on the invoice, Sample until our legal entity's are set (never guessed, AGENTS rule 4). */
 export const OUR_LEGAL_NAME = "ExpatReady (Sample legal name)";
+/** Break N1: one month after 31 Jan is 28 (or 29) Feb, not 3 Mar: the day is clamped to the target month's last day. */
+export function periodEnd(from: Date, months: number): Date {
+  const y = from.getUTCFullYear(), m = from.getUTCMonth() + months, last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(from.getUTCDate(), last), from.getUTCHours(), from.getUTCMinutes(), from.getUTCSeconds()));
+}
 export const OUR_ADDRESS = ["Sample address: not our registered office", "Toronto, ON", "Canada"];
 export const OUR_QST_LINE = "ExpatReady's QST registration number: 0000000000 TQ 0000 (Sample number: no QST number is set here)";
 export const PAYMENT_TERMS = "Payment terms: due on receipt (Sample)";
@@ -109,7 +114,7 @@ export class BillingStandIn {
       hostedUrl: `${this.ports.appUrl}${STAND_IN_PAGE}/${id}?t=${token}`, subtotalCents, taxCents: tax.amountCents, taxLines: [tax],
     };
     const str = (k: string) => (typeof a[k] === "string" ? (a[k] as string) : "");
-    const from = invoice.createdAt, to = new Date(from); if (sub.billingPeriod === "YEARLY") to.setUTCFullYear(to.getUTCFullYear() + 1); else to.setUTCMonth(to.getUTCMonth() + 1);
+    const from = invoice.createdAt, to = periodEnd(from, sub.billingPeriod === "YEARLY" ? 12 : 1);
     this.kept.set(id, { firmId: s.firmId, token, firmName: firm.legalName ?? firm.operatingName, planName: sub.plan.name, period: sub.billingPeriod, source: PROVINCE_TAX_RATES[province as ProvinceCode].source,
       firmTax: { gstHstNumber: firm.tax?.gstHstNumber ?? null, qstNumber: firm.tax?.qstNumber ?? null, notRegistered: firm.tax?.notRegistered ?? false }, periodFrom: from.toISOString().slice(0, 10), periodTo: to.toISOString().slice(0, 10),
       addressLines: [[str("unit") && `Unit ${str("unit")}`, `${str("street_number")} ${str("street_name")}`].filter(Boolean).join(", "), `${str("city")}, ${province} ${str("postal_code")}`, "Canada"] });
