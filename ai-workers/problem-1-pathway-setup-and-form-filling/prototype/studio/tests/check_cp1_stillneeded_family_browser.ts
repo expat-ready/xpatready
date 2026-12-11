@@ -45,7 +45,7 @@ try {
   // F2
   const answer = c.locator(`[data-still-needed-item="answer"] [data-still-needed-open="${K}"]`).first();
   const hasAnswer = (await answer.count()) === 1;
-  const itemText = hasAnswer ? ((await c.locator(`[data-still-needed-item="answer"]`).filter({ has: answer }).first().textContent()) ?? "") : "";
+  const itemText = hasAnswer ? ((await c.locator(`[data-still-needed-item="answer"]`).filter({ has: c.locator(`[data-still-needed-open="${K}"]`) }).first().textContent()) ?? "") : "";
   if (hasAnswer) await answer.click();
   const h1 = c.getByRole("heading", { level: 1 }).filter({ hasNotText: "Client questionnaire" });
   const title = await h1.first().waitFor({ timeout: 15_000 }).then(() => h1.first().textContent(), () => null);
@@ -57,6 +57,7 @@ try {
 
   // F3
   const v = (await lineNow(P, P1.id))!.version, sent = await upload(P1.id, CLIENT, v);
+  await c.waitForTimeout(2_500); // the read stays fresh for 2 s (web/src/lib/api.ts staleTime); a person comes back from the other tab later than that
   await c.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true }))); // as a browser does on return (React Query 5 listens on window)
   const gone = await item(c, `document:${P1.id}`).waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false);
   ok("CP1 F3 pass: a file sent on the secure link leaves the list when the page is shown again, without a reload", gone && (await list(c).count()) === 1, { sent });
