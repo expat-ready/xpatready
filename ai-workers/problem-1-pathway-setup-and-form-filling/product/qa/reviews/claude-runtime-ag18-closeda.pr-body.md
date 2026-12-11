@@ -58,10 +58,13 @@ Not the item's last PR: R1.35 goes on in AG18-CASE, so no "Completes:" line.
   * Not fixed: (2) grouping cost on very large files (the breaker's round-1 minor, about 0.9 s for 2,838 distinct names), a follow-up; (4) the GitHub description is out of date because lanes cannot edit it (P-911). This file is the current body.
   * Browser check 26/26.
 
+* Fresh reviewer on the Copilot fixes (diff 7cc0255c..73881a11): **Approve**, 0 Important, journey 9.5/10. It ran the new cases against 7cc0255c (the 2 new cases fail) and walked every Programs-step state. Nit N1 (a test title over-claims "reads no configuration") and P1 (pre-existing: after a preview, "Back to programs" hides the saved-map banner while the "New in this file" marks stay) are follow-ups. The commit after 73881a11 adds only that review's two files, this body and the comments file: no code.
+
 ## Questions
 Answered by the tech lead (Lead 98, #6425, 11 Dec 10:4x IST): concept addendum approved, re-size M + S accepted; (1) an unconfirmed group is skipped (AG-18-10), not refused; (2) `IMPORT_CHECK_TARGET=1` yes; (3) Programs after Columns.
 
 ## Follow-ups
+* **Programs step after a preview:** the saved-map banner and the "New in this file" marks have different lifetimes (fresh review 2, P1); a test title to correct (N1).
 * **Program grouping on very large files:** index the initials and normal forms instead of scanning every group (Copilot (2) on #6425; breaker r1 minor).
 * **Preview's 404 names the group** whose program or service was retired after the Programs step loaded (fresh review N5).
 * **Import run vs preview:** a row skipped as an in-file duplicate is imported when its earlier row errors (now also on `program_gone`); and the step indicator follows unsaved columns after "Back to the last preview" (breaker r3 Minors 3, 4).
