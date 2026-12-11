@@ -54,6 +54,7 @@ Round 1 (screen-reviewer, 0c0db6b725): **Changes**, 1 Important, 1 Nit, 1 Pre-ex
 * I1: an answer (Married → Common-law) dropped two parts and moved their questions into others, and the total went 95 → 96. Fixed in 26affd138a and 4cfa00dcc3: parts are cut on the no-answer questionnaire and a person's run skips relatives, with a test that fails on the old cut.
 * N1: a list part sharing its section's title is now named "<section>: list".
 * P1: `GET /api/demo/status` returns 403 for the client and officer (the demo frame; not this diff).
+Round 2 (diff only, 0c0db6b725..37f711e286): **Approve 37f711e286**; 0 Important; journey score 9.5/10. I1 was checked live (married → common_law → married, married → single, the spouse's Yes/No gates): 0 questions moved and 0 keys gone. The mutation without the no-answer cut fails "caseView 4". N1 is closed. N2 (Minor, listed and not fixed before the account switch): no test proves that a relative between two short sections of one person does not split that person's run (`client-parts.ts:86-87`); the next step is a property with that layout. Commits after 37f711e286 are records only (review and comments files), so the next push needs a new Approve naming the head.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
