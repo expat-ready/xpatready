@@ -2,7 +2,7 @@
 // session back through the refresh cookie (web/src/modules/platform/session.ts restore(); the access token lives in page
 // memory only), and that answer comes after the first render. The case pages' first reads went out before it, with no
 // x-staff-session (web/src/lib/api.ts), so off a local copy the case door refused them "Sign in first" and they stayed
-// refused. Now the case and client pages wait for the restore (App.tsx SessionRestored), as the platform frame does.
+// refused. Now the case and client pages wait for the restore inside their Frame (runtime/session-restored.tsx), as the platform frame does.
 // In a real browser on an isolated copy with the local stand-in: a staff member signs in on the sign-in page (password,
 // set-up, code: the remembered session, memory token plus the HttpOnly refresh cookie), and the refresh's answer is held
 // back 1.5 s so the race shows every time. Then, each a fresh page load:
@@ -17,7 +17,7 @@
 // token (enabled: !!token) before this fix.
 // The local copy's door does not need the session (off a local copy it does: deploy-smoke.sh check 7 shows that on
 // staging), so this check reads the headers the browser sends, not the door's answer. US$0, no model call.
-//   zsh studio/tools/isolated.sh runtime_qa1075 4573 start PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_qa1075_case_session_restore_browser.ts 4573 xr_studio_runtime_qa1075
+//   zsh studio/tools/isolated.sh runtime_qa1075 4573 start PLATFORM_IDENTITY=local && tsx studio/tests/check_qa1075_case_session_restore_browser.ts 4573 xr_studio_runtime_qa1075
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -82,15 +82,18 @@ function watch(p: Page) {
   p.on("request", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/runtime/")) { const h = r.headers(); calls.push({ page: p, path: u.pathname, session: h["x-actor"] !== undefined ? !!h["x-staff-session"] : /^Bearer \S/.test(h.authorization ?? "") }); } });
 }
 /** Opens `url` in `p` (or reloads it) and waits for the page to settle; returns this load's case calls and whether it waited. */
-async function load(p: Page, how: () => Promise<unknown>): Promise<{ calls: Call[]; waited: boolean }> {
+async function load(p: Page, how: () => Promise<unknown>): Promise<{ calls: Call[]; waited: boolean; framed: boolean }> {
   const from = calls.length;
-  let waited = false;
-  const seenWait = p.locator("[data-restoring]").waitFor({ state: "visible", timeout: HOLD_MS + 5_000 }).then(() => { waited = true; }, () => undefined);
+  let waited = false, framed = false;
+  // While it waits, the Frame stays (header, main landmark): the waiting line sits inside <main> (Copilot on #6440).
+  const seenWait = p.locator("[data-restoring]").waitFor({ state: "visible", timeout: HOLD_MS + 5_000 }).then(async () => {
+    waited = true; framed = (await p.locator("main [data-restoring]").count()) > 0 && (await p.locator("header").count()) > 0;
+  }, () => undefined);
   await how();
   await seenWait;
   await p.locator("[data-restoring]").waitFor({ state: "detached", timeout: 20_000 }).catch(() => undefined);
   await p.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => undefined);
-  return { calls: calls.slice(from).filter((c) => c.page === p), waited };
+  return { calls: calls.slice(from).filter((c) => c.page === p), waited, framed };
 }
 const holdRefresh = (ctx: BrowserContext, answer?: number) => ctx.route("**/api/platform/session/refresh", async (r) => {
   await new Promise((res) => setTimeout(res, HOLD_MS));
@@ -141,8 +144,15 @@ try {
     opened.waited && opened.calls.length > 0 && without(opened).length === 0, { waited: opened.waited, calls: opened.calls.length, without: without(opened) });
   const list = await load(tab, () => tab.goto(`${BASE}/cases`));
   ok("QA-1075 pass (case list, typed): the case list's calls carry the staff session too", list.calls.length > 0 && without(list).length === 0, { calls: list.calls.length, without: without(list) });
-  ok("QA-1075: the case page shows the case once the session is back (not the waiting line, not a sign-in refusal)",
-    (await tab.locator("[data-restoring]").count()) === 0 && (await p.locator("[data-restoring]").count()) === 0 && !(await p.getByText("Sign in first").count()));
+  ok("QA-1075 pass (frame kept): while each page waits, the waiting line sits inside the Frame's <main>, under its header",
+    [typed, reloaded, opened].every((l) => l.framed), [typed, reloaded, opened].map((l) => l.framed));
+  // The staff Clients pages (/clients/*) wait the same way (Copilot on #6440: the client half was unproven).
+  const clients = await load(tab, () => tab.goto(`${BASE}/clients`));
+  ok("QA-1075 pass (Clients, typed): /clients says \"Checking who is signed in…\" inside its Frame, then every call it makes carries the staff session",
+    clients.waited && clients.framed && clients.calls.length > 0 && without(clients).length === 0, { waited: clients.waited, framed: clients.framed, calls: clients.calls.length, without: without(clients) });
+  // The local door answers either way, so this only says the wait ends; the headers above are the proof (Copilot on #6440).
+  ok("QA-1075: the waiting line goes once the session is back (each page shows its content)",
+    (await tab.locator("[data-restoring]").count()) === 0 && (await p.locator("[data-restoring]").count()) === 0);
   await ctx.close();
 
   // ---------------------------------------------------------------- fail: no sign-in here; a refused refresh
