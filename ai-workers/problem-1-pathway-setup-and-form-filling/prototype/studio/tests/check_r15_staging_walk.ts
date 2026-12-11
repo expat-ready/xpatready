@@ -15,9 +15,17 @@
 // Only the passkey this walk added is removed: the newest in the list, and only when the list holds exactly one more than
 // before the add; otherwise it says so and removes nothing.
 // Input: the URL as the one argument; xr/staging/SMOKE_STAFF_TOTP's JSON {email, password, totpKey} on stdin (never a
-// command line, never a file). Settings: SMOKE_INSECURE=1 (staging's self-signed certificate: not checked); WALK_SHOTS,
+// command line, never a file). Settings: SMOKE_INSECURE=1 (staging has a self-signed certificate: a SKIP); WALK_SHOTS,
 // the screenshots' folder (default var/staging-walk). Nothing printed holds the email, the password, the key, a code or a
-// token; every screenshot masks the inputs, the signed-in name in the header and any text holding the email. US$0, never calls a model.
+// token; every screenshot masks the inputs, the signed-in name (the header's and Profile's Name row) and any text holding
+// the email. US$0, never calls a model.
+// The deploy's smoke test (deploy-smoke.sh checks 6 and 8) signs in as the same user, and a deploy that fails check 6 is
+// rolled back; this walk's sign-ins and sign-outs would end its session or spend its code (#6448 review, finding 2). So
+// the workflow walks only while no deploy run is open, and here every sign-in and sign-out starts within BUDGET_MS of the
+// start: a deploy started after that check reaches its smoke test about 5 minutes after its staging job starts, later
+// still after its build (deploy run 48735643375: staging job 07:23:42, smoke 07:28:56). Past the budget the walk stops
+// and says what it left, rather than sign in again. SMOKE_INSECURE=1 (a self-signed certificate) is a SKIP: browsers
+// refuse passkeys behind a certificate error, so the walk would prove nothing.
 // Each code is from a 30-second step later than any used before this walk started or by it (Cognito takes a code once),
 // so it waits up to 30 seconds before each sign-in with a code.
 //   aws secretsmanager get-secret-value --secret-id xr/staging/SMOKE_STAFF_TOTP --query SecretString --output text \
@@ -35,6 +43,10 @@ if (!arg || process.argv.length !== 3) { console.error("usage: check_r15_staging
 const base = new URL(arg);
 if (base.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(base.hostname)) { console.error("check_r15_staging_walk: the URL must be HTTPS"); process.exit(2); }
 const BASE = base.origin;
+if (process.env.SMOKE_INSECURE === "1") { console.log("SKIP  walk: staging has a self-signed certificate (STAGING_SELF_SIGNED=1), and browsers refuse passkeys behind a certificate error: nothing to prove"); process.exit(0); }
+/** Every sign-in and sign-out starts within this time from the start (the deploy's smoke test, above). */
+const BUDGET_MS = 240_000, STARTED = Date.now();
+const inBudget = () => Date.now() - STARTED < BUDGET_MS;
 const SHOTS = process.env.WALK_SHOTS || join(import.meta.dirname, "..", "var", "staging-walk");
 mkdirSync(SHOTS, { recursive: true });
 
@@ -79,7 +91,7 @@ let shot = 0;
 async function snap(p: Page, name: string) {
   shot++;
   await p.screenshot({ path: join(SHOTS, `${String(shot).padStart(2, "0")}-${name}.png`), fullPage: true,
-    mask: [p.locator("input"), p.locator("[data-staff-name]"), p.getByText(EMAIL)] }).catch(() => undefined);
+    mask: [p.locator("input"), p.locator("[data-staff-name]"), p.locator("[data-account] dd").first(), p.getByText(EMAIL)] }).catch(() => undefined);
 }
 async function authenticator(p: Page) {
   const cdp = await p.context().newCDPSession(p);
@@ -91,6 +103,7 @@ const signedIn = (p: Page) => p.locator("[data-account]").first().waitFor({ time
 const errorText = async (p: Page) => ((await p.locator("[data-sign-in-error]").count()) ? (await p.locator("[data-sign-in-error]").innerText()).trim().slice(0, 200) : "");
 /** Email, password, Next, the code: signed in (one retry with the next step's code if the first is refused). */
 async function passwordSignIn(p: Page): Promise<boolean> {
+  if (!inBudget()) { warn(`sign-in: past the walk's ${BUDGET_MS / 1000}-second budget, so no new sign-in (a deploy's smoke test could be signing in as this user)`); return false; }
   await p.goto(`${BASE}/account`);
   await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 });
   await p.getByLabel("Email", { exact: true }).fill(EMAIL); await p.getByLabel("Password", { exact: true }).fill(PASSWORD);
@@ -98,7 +111,9 @@ async function passwordSignIn(p: Page): Promise<boolean> {
   const step = await Promise.race([p.locator('[data-step="code"]').waitFor({ timeout: 30_000 }).then(() => "code"), p.locator('[data-step="set-up"]').waitFor({ timeout: 30_000 }).then(() => "set-up")]).catch(() => "none");
   if (step !== "code") { warn(`sign-in: after the password the page showed step '${step}', not the code step${(await errorText(p)) ? `: ${await errorText(p)}` : ""}`); return false; }
   for (const attempt of [1, 2]) {
-    await p.locator("[data-code-field]").fill(await freshCode()); await p.keyboard.press("Enter");
+    const code = await freshCode();
+    if (!inBudget()) { warn(`sign-in: past the walk's ${BUDGET_MS / 1000}-second budget while waiting for a fresh code, so no code was sent`); return false; }
+    await p.locator("[data-code-field]").fill(code); await p.keyboard.press("Enter");
     if (await signedIn(p)) return true;
     if (attempt === 2) warn(`sign-in: the authenticator code was refused twice${(await errorText(p)) ? `: ${await errorText(p)}` : ""}`);
   }
@@ -148,6 +163,7 @@ try {
   pass(`My account › Profile › Add a passkey: "Passkey added.", one on the virtual authenticator, ${before + 1} in the list`);
 
   // 3. Sign out
+  if (!inBudget()) { warn(`Sign out: past the walk's ${BUDGET_MS / 1000}-second budget, so the passkey steps were not tried`); throw new Error("stop"); }
   await p.getByRole("button", { name: "Sign out" }).click();
   const out = await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 }).then(() => true, () => false);
   await snap(p, "signed-out");
@@ -157,12 +173,13 @@ try {
   // 4. Sign in with a passkey. Its session's sign-in time is whole seconds and the sign-out's revocation milliseconds, so a
   //    sign-in in the same second as the sign-out would be refused (identity/service.ts; #6442 review r1): wait past it.
   await p.waitForTimeout(2_200);
+  if (!inBudget()) { warn(`Sign in with a passkey: past the walk's ${BUDGET_MS / 1000}-second budget, so not tried`); throw new Error("stop"); }
   await p.getByLabel("Email", { exact: true }).fill(EMAIL);
   await p.getByRole("button", { name: "Sign in with a passkey" }).click();
   const home = await signedIn(p);
   await snap(p, "passkey-signed-in");
   if (!home) { warn(`Sign in with a passkey: not signed in${(await errorText(p)) ? `: ${await errorText(p)}` : ""}`); throw new Error("stop"); }
-  pass("email, then Sign in with a passkey: signed in, Home shows (no password, no code)");
+  pass("email, then Sign in with a passkey: signed in, My account shows the account (no password, no code)");
 
   // 5. QA-1075: the case page after a fresh load, a reload and in a new page
   await p.goto(`${BASE}/cases`);
@@ -207,9 +224,10 @@ try {
     const c2 = await newContext(), q = await c2.newPage();
     try { if (await passwordSignIn(q)) removed = await removeOurs(q, before, ", after a new password sign-in"); else warn("clean-up: could not sign in to remove the passkey this walk added: it is still on the smoke staff user (remove it in My account › Profile)"); }
     catch (e) { warn(`clean-up: stopped: ${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160)}`); }
-    finally { await q.getByRole("button", { name: "Sign out" }).click({ timeout: 10_000 }).catch(() => undefined); await c2.close(); }
+    finally { if (inBudget()) await q.getByRole("button", { name: "Sign out" }).click({ timeout: 10_000 }).catch(() => undefined); await c2.close(); }
   }
-  await p.getByRole("button", { name: "Sign out" }).click({ timeout: 10_000 }).catch(() => undefined);
+  // past the budget the session is left to run out (a sign-out ends every session of the user, the deploy's too)
+  if (inBudget()) await p.getByRole("button", { name: "Sign out" }).click({ timeout: 10_000 }).catch(() => undefined);
   if (errors.length) warn(`page errors: ${errors.slice(0, 3).join(" | ")}`); else pass("no page error in the walk");
   await browser.close();
 }

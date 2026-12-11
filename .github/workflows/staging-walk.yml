@@ -7,13 +7,18 @@
 # The walk is studio/tests/check_r15_staging_walk.ts; deploy-smoke.sh check 8 proves the server half on every deploy.
 # Started two ways, both on main only: by itself when the deploy workflow finishes successfully for a push to main or a
 # start by hand on main (workflow_run: GitHub runs this file as main holds it, never a branch's copy), and by hand
-# (Actions → staging-walk → Run workflow, main only). The gate job refuses anything else.
+# (Actions → staging-walk → Run workflow, main only). The gate job refuses anything else: a run of another file than
+# deploy.yml, another event than a push or a start by hand, or a commit that main does not hold (a tag named "main" also
+# reads head_branch "main", #6448 review finding 1: the compare API says whether main holds the commit). The walk's own
+# code (its script and packages) is always main's (github.sha), never the deploy run's commit.
 # AWS: the staging role by OpenID Connect, exactly as deploy.yml's staging job takes it (the role trusts main's subject
 # only, deploy/cdk/lib/deploy-access.ts); the job reads xr/staging/SMOKE_STAFF_TOTP (the role's SmokeStaffRead grant),
 # masks its fields in the log, and hands it to the walk on stdin. Nothing printed holds the email, the password, the
 # key, a code or a token; the screenshots mask every input and the email (artifact staging-walk-<run>, 14 days).
 # Report only on its first runs (WALK_GATE "warn" in the walk: a step that does not pass is a WARN and the job stays
-# green); the tech lead says when it becomes "fail". It never touches the deploy: no rollback, no other job waits on it.
+# green); the tech lead says when it becomes "fail". No job waits on it, but it signs in as the deploy smoke test's user
+# (checks 6 and 8; a check 6 FAIL rolls staging back), so it walks only while no deploy run is open (actions: read), and
+# the walk keeps every sign-in and sign-out within 4 minutes of its start (#6448 review finding 2; the walk's header).
 # One walk at a time (concurrency group staging-walk), so two walks never add and remove passkeys on the same user at once.
 # Repository variables (none is a secret): AWS_STAGING_DEPLOY_ROLE_ARN, STAGING_URL, STAGING_SELF_SIGNED (deploy.yml's).
 # Cost: GitHub minutes (public repository: US$0); AWS: one secret read and a few Cognito calls per walk.
@@ -33,7 +38,7 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {}
+    permissions: { contents: read }
     outputs:
       sha: ${{ steps.g.outputs.sha }}
     steps:
@@ -47,7 +52,10 @@ jobs:
           RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
           RUN_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_PATH: ${{ github.event.workflow_run.path }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
           SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [ "$REPO" = expat-ready/xpatready ] || { echo "::error::not this repository"; exit 1; }
@@ -56,8 +64,13 @@ jobs:
               [ "$RUN_CONCLUSION" = success ] || { echo "::notice::the deploy run ended $RUN_CONCLUSION: no walk"; echo "sha=" >> "$GITHUB_OUTPUT"; exit 0; }
               [ "$RUN_BRANCH" = main ] || { echo "::error::a deploy run of $RUN_BRANCH, not main"; exit 1; }
               [ "$RUN_REPO" = expat-ready/xpatready ] || { echo "::error::a deploy run of $RUN_REPO, not this repository"; exit 1; }
+              [ "$RUN_PATH" = .github/workflows/deploy.yml ] || { echo "::error::a run of $RUN_PATH, not .github/workflows/deploy.yml"; exit 1; }
+              case "$RUN_EVENT" in push|workflow_dispatch) ;; *) echo "::error::a deploy run started by $RUN_EVENT"; exit 1;; esac
               printf '%s' "$RUN_SHA" | grep -qE '^[0-9a-f]{40}$' || { echo "::error::no commit from the deploy run"; exit 1; }
-              echo "sha=$RUN_SHA" >> "$GITHUB_OUTPUT";;
+              # main holds the deployed commit: main is that commit or ahead of it (not "diverged" or "behind")
+              held=$(gh api "repos/$REPO/compare/$RUN_SHA...main" --jq .status)
+              case "$held" in identical|ahead) ;; *) echo "::error::main does not hold the deployed commit ($held)"; exit 1;; esac
+              echo "sha=$SHA" >> "$GITHUB_OUTPUT";;
             workflow_dispatch)
               [ "$REF" = refs/heads/main ] || { echo "::error::started from $REF: the walk runs from main only"; exit 1; }
               echo "sha=$SHA" >> "$GITHUB_OUTPUT";;
@@ -68,7 +81,7 @@ jobs:
     if: needs.gate.outputs.sha != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions: { contents: read, id-token: write }
+    permissions: { contents: read, id-token: write, actions: read }
     concurrency: { group: staging-walk, cancel-in-progress: false }
     env:
       ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
@@ -86,24 +99,35 @@ jobs:
           set -euo pipefail
           npm ci --prefix "$STUDIO" --ignore-scripts --no-audit --no-fund
           cd "$STUDIO" && ./node_modules/.bin/playwright install chromium
-      - name: AWS credentials by OpenID Connect (one hour; masked), as deploy.yml's staging job
-        run: |
-          set -euo pipefail
-          [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is not set"; exit 1; }
-          tok=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
-          echo "::add-mask::$tok"
-          read -r key secret session < <(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" \
-            --role-session-name "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB" --web-identity-token "$tok" --duration-seconds 3600 \
-            --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
-          for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
-          { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
-      - name: the walk (studio/tests/check_r15_staging_walk.ts; report only)
+      - name: the walk (studio/tests/check_r15_staging_walk.ts; report only), only while no deploy run is open
         env:
           WALK_SHOTS: ${{ runner.temp }}/staging-walk
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           [ -n "$URL" ] || { echo "::error::the repository variable STAGING_URL is not set"; exit 1; }
-          s=$(aws secretsmanager get-secret-value --region ca-central-1 --secret-id xr/staging/SMOKE_STAFF_TOTP --query SecretString --output text)
+          [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is not set"; exit 1; }
+          # A deploy run still open (queued, waiting or running) would sign in as the same user in its smoke test: no walk.
+          open=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          if [ "$open" != 0 ]; then
+            echo "::notice::$open deploy run(s) still open: no walk this time (it shares the smoke staff user with deploy-smoke.sh checks 6 and 8)"
+            echo "### Staging walk: skipped, $open deploy run(s) still open" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # The staging role by OpenID Connect, as deploy.yml's staging job takes it; its keys stay in this step's shell
+          # (never GITHUB_ENV) and only the secret read uses them: the walk itself has no AWS keys.
+          tok=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$tok"
+          read -r key secret session < <(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" \
+            --role-session-name "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB" --web-identity-token "$tok" --duration-seconds 900 \
+            --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
+          for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
+          s=$(AWS_ACCESS_KEY_ID="$key" AWS_SECRET_ACCESS_KEY="$secret" AWS_SESSION_TOKEN="$session" aws secretsmanager get-secret-value --region ca-central-1 --secret-id xr/staging/SMOKE_STAFF_TOTP --query SecretString --output text)
+          tok=""
+          key=""
+          secret=""
+          session=""
           # every field masked in this job's log before anything else runs (the walk prints none of them)
           for f in email password totpKey; do v=$(printf '%s' "$s" | jq -r --arg f "$f" '.[$f] // empty | strings'); [ -z "$v" ] || echo "::add-mask::$v"; done
           set +e
