@@ -107,7 +107,7 @@ try {
   for (const where of ["/pricing", "/sign-up", "/legal/privacy"]) {
     await p.goto(`${BASE}${where}`); await p.locator("[data-public-footer]").waitFor({ timeout: 20_000 });
     const hrefs = await p.locator("[data-public-footer] a").evaluateAll((els) => els.map((e) => new URL((e as HTMLAnchorElement).href).pathname));
-    ok(`IR-13 L4: ${where} has the footer linking Pricing and the three legal pages`, hrefs.join(",") === "/pricing,/legal/terms,/legal/privacy,/legal/data-processing", hrefs);
+    ok(`IR-13 L4: ${where} has the footer linking Pricing, the three legal pages and Status (PL-8)`, hrefs.join(",") === "/pricing,/legal/terms,/legal/privacy,/legal/data-processing,/status", hrefs);
     ok(`IR-13 L4: ${where}'s footer says the legal wording is Sample (${NO_COUNSEL})`, ((await p.locator("[data-public-footer]").textContent()) ?? "").includes(NO_COUNSEL));
   }
   for (const [to, mark] of [["/pricing", "[data-pricing]"], ["/legal/terms", '[data-legal="TERMS_OF_SERVICE"]'], ["/legal/privacy", '[data-legal="PRIVACY_NOTICE"]'], ["/legal/data-processing", '[data-legal="DATA_PROCESSING"]']]) {
