@@ -16,6 +16,8 @@ node studio/tests/journeys/golden/run-gj.mjs GJ4
   with `tools/demo-golden.sh 4904` (the finished story, residue swept, checked).
 * Runs each step in order on that copy: a walk (`tests/journeys/j_<n>.ts`) against the copy, a check
   (`tests/check_*.ts`) on its own scratch database. Each step is recorded as `walk.mjs` records a walk (`record.ts`).
+* A walk marked `"own"` in the pack runs instead through `walk.mjs` on its own header copy (fresh database), because
+  its data cannot follow the shared copy's earlier steps; the pack says why. Its line says `[own copy]`.
 * Prints one line a step, `PASS|FAIL  GJ4 3/10 j_106 (11 PASS 0 FAIL 0 HELD, exit 0, …)`, then a total line.
   Exit 0 only when the reset and every step pass; 1 a step failed; 2 usage or a bad pack; 3 the copy or reset failed.
 * Stops the copy at the end, whatever happened (it also stops itself after the pack's ttl, 240 min).

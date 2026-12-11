@@ -15,7 +15,7 @@ const RUNNER = join(STUDIO, "tests", "journeys", "golden", "run-gj.mjs");
 const SCORECARD = join(STUDIO, "..", "..", "product", "qa", "golden-journeys-2026-12-11.md");
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
-type Step = { walk?: string; check?: string; what?: string };
+type Step = { walk?: string; check?: string; what?: string; own?: string };
 type Packs = { copy: { name: string; portBase: number; ttl: number }; packs: Record<string, { title: string; passing: boolean; passedOn?: string; steps: Step[] }> };
 const real = loadPacks() as Packs;
 const clone = (): Packs => JSON.parse(JSON.stringify(real));
@@ -40,6 +40,10 @@ ok("G4 GJ6's pack is the scorecard's six steps in order", real.packs.GJ6?.steps.
 { const m = clone(); m.packs.GJ99 = { title: "x", passing: true, passedOn: "abcdef1234", steps: Array.from({ length: 30 }, (_, i) => ({ walk: `j_${[3, 4, 10, 13, 15, 19, 20, 21, 22, 23, 24, 27, 28, 30, 31, 32, 33, 34, 35, 36, 38, 39, 41, 43, 5, 6, 7, 8, 9, 11][i]}` })) };
   refused(`G11 a nightly list over ${WALKS_CAP} walks is refused`, m, /takes at most 20/); }
 { const m = clone(); m.packs.GJx = { title: "x", passing: false, steps: [{ walk: "j_26" }] }; refused("G12 a pack id that is not GJ<n> is refused", m, /GJ<n>/); }
+{ const m = clone(); m.packs.GJ6.steps[0] = { check: "check_fo7b_invoices", own: "a check has its own scratch database already" } as Step; refused("G12b \"own\" on a check is refused", m, /for a walk only/); }
+{ const m = clone(); (m.packs.GJ4.steps[9] as Step).own = ""; refused("G12c \"own\" without a reason is refused", m, /with the reason in words/); }
+{ const own = Object.values(real.packs).flatMap((p) => p.steps).filter((s) => (s as Step).own);
+  ok(`G12d each "own" walk says why it needs a fresh copy (${own.map((s) => s.walk).join(", ")})`, own.length > 0 && own.every((s) => s.walk && ((s as Step).own ?? "").length >= 10), own); }
 // G13 two walks whose headers want different settings on the one copy: read from a made-up header.
 { const a = copyLine("// zsh studio/tools/isolated.sh a 4999 start --ttl 30 PLATFORM_IDENTITY=local X_POLL=5 && trap"), b = copyLine("// no copy here");
   ok("G13 copyLine reads name, port and settings from a header, and null when there is no isolated.sh line", a?.name === "a" && a.port === "4999" && a.settings.join(" ") === "PLATFORM_IDENTITY=local X_POLL=5" && b === null, { a, b }); }
@@ -50,7 +54,7 @@ ok("G4 GJ6's pack is the scorecard's six steps in order", real.packs.GJ6?.steps.
     n.length > 0 && n.length <= WALKS_CAP && n.every((i: string) => /^j_\d+$/.test(i)) && new Set(n).size === n.length && !nightlyIds(m).includes("j_58") && nightlyIds(m).includes("j_26"), n); }
 // G15 the shared copy keeps live AI off and every walk's settings.
 { const s = copySettings(real.packs.GJ4) as string[];
-  ok("G15 GJ4's shared copy starts with AI_LIVE=off and each walk's own settings (PLATFORM_IDENTITY=local, PROSPECT_WON_POLL_MS=500)", s.includes("AI_LIVE=off") && s.includes("PLATFORM_IDENTITY=local") && s.includes("PROSPECT_WON_POLL_MS=500"), s); }
+  ok("G15 GJ4's shared copy starts with AI_LIVE=off and the shared walks' settings (PLATFORM_IDENTITY=local, PLATFORM_SAMPLE_SEED=on), not an own-copy walk's (j_72's PROSPECT_WON_POLL_MS)", s.includes("AI_LIVE=off") && s.includes("PLATFORM_IDENTITY=local") && s.includes("PLATFORM_SAMPLE_SEED=on") && !s.some((kv) => kv.startsWith("PROSPECT_WON_POLL_MS=")), s); }
 
 // G16-G18 the runner's modes (no copy started).
 const r = (args: string[]) => spawnSync("node", [RUNNER, ...args], { encoding: "utf8" });

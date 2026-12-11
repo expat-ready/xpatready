@@ -1,7 +1,9 @@
 // GJW-1 (R1.80; P-999 (2), P-974): replay one golden journey's pack (gj-packs.json) in order, on ONE isolated copy
 // (own database, own port, never :4400) reset by tools/demo-golden.sh, recording every step as walk.mjs does (record.ts:
 // video, trace, a screenshot per step). A walk step runs tests/journeys/<id>.ts against the shared copy; a check step
-// runs tests/<id>.ts, which makes and drops its own scratch database, recorded as a step board. One line per step:
+// runs tests/<id>.ts, which makes and drops its own scratch database, recorded as a step board. A walk marked "own"
+// (its data cannot follow the shared copy's earlier steps; the pack says why) runs through walk.mjs on its own header
+// copy instead. One line per step:
 //   PASS|FAIL  GJ4 3/10 j_106  (11 PASS 0 FAIL 0 HELD, exit 0, 41 s)  assessment with its reasons
 // then a total line; exit 0 only when the reset and every step pass (1 a step failed, 2 usage, 3 the copy or reset).
 // Live AI off (AI_LIVE=off on the copy), no key, US$0.
@@ -58,10 +60,12 @@ export function packProblems(packs, tests = TESTS) {
       seen.add(id);
       const f = stepFile(s, tests);
       if (!existsSync(f)) { out.push(`${where}: ${id} names a file that does not exist (${f.slice(f.indexOf("tests/"))})`); return; }
+      if (s.own !== undefined && (!s.walk || typeof s.own !== "string" || s.own.trim().length < 10)) out.push(`${where}: "own" (its own fresh copy) is for a walk only, with the reason in words`);
       if (s.walk) {
         const cl = copyLine(readFileSync(f, "utf8"));
         if (!cl) out.push(`${where}: ${id} has no isolated.sh start line in its header`);
-        else for (const kv of cl.settings) {
+        else if (cl.port === "4400") out.push(`${where}: ${id}'s own copy is on 4400 (the demo)`);
+        else if (!s.own) for (const kv of cl.settings) {
           const [k, v] = [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)];
           if (settingSeen.has(k) && settingSeen.get(k).v !== v) out.push(`${where}: ${id} sets ${k}=${v} but ${settingSeen.get(k).id} sets ${k}=${settingSeen.get(k).v} (one shared copy)`);
           else settingSeen.set(k, { v, id });
@@ -83,7 +87,7 @@ export const nightlyIds = (packs) => [...new Set(Object.values(packs.packs).filt
 /** The settings the shared copy starts with: every walk's header settings, plus live AI off. */
 export function copySettings(pack) {
   const all = new Map([["AI_LIVE", "off"]]);
-  for (const s of pack.steps) if (s.walk) for (const kv of copyLine(readFileSync(stepFile(s), "utf8"))?.settings ?? []) all.set(kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1));
+  for (const s of pack.steps) if (s.walk && !s.own) for (const kv of copyLine(readFileSync(stepFile(s), "utf8"))?.settings ?? []) all.set(kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1));
   return [...all].map(([k, v]) => `${k}=${v}`);
 }
 
@@ -122,10 +126,13 @@ async function run(gj, outArg) {
       mkdirSync(dir, { recursive: true });
       const text = readFileSync(file, "utf8");
       const senv = { ...env, WALK_OUT: dir, WALK_BOARD: /\bchromium\b/.test(text) ? "0" : "1", WALK_SHA: sha };
-      const args = ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), "--import", join(JOURNEYS, "record.ts"), file, ...(s.walk ? [name, String(port)] : [])];
+      // An "own" walk needs a fresh copy (the pack says why): walk.mjs starts and stops the walk's own header copy and
+      // records it the same way; every other step runs on the shared copy.
+      const args = s.own ? [join(JOURNEYS, "walk.mjs"), file, dir]
+        : ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), "--import", join(JOURNEYS, "record.ts"), file, ...(s.walk ? [name, String(port)] : [])];
       const out = [];
       const code = await new Promise((res) => {
-        const c = spawn(join(STUDIO, "node_modules", ".bin", "tsx"), args, { cwd: PROTO, env: senv, stdio: ["ignore", "pipe", "pipe"] });
+        const c = spawn(s.own ? process.execPath : join(STUDIO, "node_modules", ".bin", "tsx"), args, { cwd: PROTO, env: senv, stdio: ["ignore", "pipe", "pipe"] });
         let late = null;
         const term = setTimeout(() => { out.push("run-gj: 40 min limit; stopping the step\n"); c.kill("SIGTERM"); late = setTimeout(() => c.kill("SIGKILL"), 120_000); }, 40 * 60_000);
         c.stdout.on("data", (d) => out.push(String(d)));
@@ -142,7 +149,8 @@ async function run(gj, outArg) {
       v.ok = code === 0 && v.fail === 0 && v.pass > 0;
       steps.push(v);
       if (!v.ok) exit = 1;
-      say(`${v.ok ? "PASS" : "FAIL"}  ${gj} ${i + 1}/${pack.steps.length} ${id}  (${v.pass} PASS ${v.fail} FAIL ${v.held} HELD, exit ${code}, ${v.seconds} s, ${v.video} video)  ${s.what ?? ""}`);
+      v.copy = s.own ? "own" : "shared";
+      say(`${v.ok ? "PASS" : "FAIL"}  ${gj} ${i + 1}/${pack.steps.length} ${id}${s.own ? " [own copy]" : ""}  (${v.pass} PASS ${v.fail} FAIL ${v.held} HELD, exit ${code}, ${v.seconds} s, ${v.video} video)  ${s.what ?? ""}`);
       for (const l of v.failed.slice(0, 5)) say(`      ${l}`);
     }
     return exit;
