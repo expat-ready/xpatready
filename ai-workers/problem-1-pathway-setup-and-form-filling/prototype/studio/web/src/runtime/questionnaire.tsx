@@ -654,7 +654,10 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
   );
   // Saved answers of this part that do not pass their checks (stored and flagged, P-47): never reported as plainly saved.
   const needFix = cells.filter(({ q, row }) => (cellAnswer(q, row)?.problems.length ?? 0) > 0).length;
-  const confirmWords = [...new Set(cells.map(({ q, row }) => cellAnswer(q, row)?.why).filter(Boolean))];
+  // PL-17: a list's entries are a part of their own, so with no entry its "None apply" is the part's only answer; its words
+  // are said here as an answered question's are (whose answer it is and what it does).
+  const groupWords = part.group && part.group.rows === 0 ? part.group.none_apply?.why : undefined;
+  const confirmWords = [...new Set([...cells.map(({ q, row }) => cellAnswer(q, row)?.why), groupWords].filter(Boolean))];
 
   return (
     <div className="mx-auto max-w-xl">
@@ -685,6 +688,8 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
         : confirmWords.length > 1 ? <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-text-muted" data-answer-words>{confirmWords.map((w) => <li key={w}>{w}.</li>)}</ul> : null}
 
       <form className="mt-4 space-y-5" onSubmit={(e) => { e.preventDefault(); void saveAndContinue(); }} noValidate>
+        {/* PL-17: a part keeps its place while an earlier answer hides all its questions (the total never moves). */}
+        {!asked.length ? <Notice tone="info" title="Nothing to answer here for now">Your earlier answers mean these questions are not needed. Press Save and continue.</Notice> : null}
         {single.map((q) => field(q))}
         {grouped.length ? (
           <div className="space-y-3">
@@ -1122,7 +1127,11 @@ export function PreviewQuestions({ view, person }: { view: QuestionnaireView; pe
   const asked = (s: (typeof parts)[number]) => s.questions.filter((q) => !q.hidden);
   // Drift check 4: a section asked once for the application and again about the person shares its title; the name then
   // says whom each is about, so the jump list never shows the same name twice.
-  const twice = new Set(parts.map((s) => s.title).filter((t, i, all) => all.indexOf(t) !== i));
+  // PL-17: a part can hold several short sections ("A · B", "B (1 of 2)"), so the names are compared section by section.
+  const units = (title: string) => title.split(" · ").map((u) => u.replace(/ \(\d+ of \d+\)$/, "").replace(/: list$/, ""));
+  const owners = new Map<string, Set<string>>();
+  for (const s of parts) for (const u of units(s.title)) owners.set(u, (owners.get(u) ?? new Set()).add(s.subjectId));
+  const twice = new Set(parts.map((s) => s.title).filter((t, i, all) => all.indexOf(t) !== i || units(t).some((u) => owners.get(u)!.size > 1)));
   const nameOf = (s: (typeof parts)[number]) => (twice.has(s.title) ? `${s.title} (${inSentence(s.subjectId === "case" ? "The application" : s.about_label).replace(/ \(Sample\)$/, "")})` : s.title);
   return (
     <div className="space-y-3" data-preview-questions>

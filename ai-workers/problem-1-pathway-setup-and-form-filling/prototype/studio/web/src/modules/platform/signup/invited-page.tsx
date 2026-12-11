@@ -48,6 +48,7 @@ function takeToken() {
 }
 const goneOf = (p: Problem): Gone | null =>
   p.status === 404 ? { title: "This sign-up link doesn't work", words: DEAD, ask: true }
+    : p.code === "COUNTRY_NOT_OPEN" ? { title: "Sign-up is not open", words: p.detail ?? "Sign-up in this country is not open at the moment. Ask us when it opens again.", ask: true }   // SA1-COUNTRY
     : p.code === "PLAN_GONE" ? { title: "This link's plan is not offered", words: p.detail ?? "The plan on this link is no longer offered. Ask us for a new link.", ask: true }
       : p.status === 429 ? { title: "Please wait a few minutes", words: SLOW_OPEN, ask: false } : null;
 

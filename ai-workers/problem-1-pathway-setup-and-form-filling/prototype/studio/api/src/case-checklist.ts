@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { HttpException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { problemFromZod } from "../../contracts/programs.ts";
-import { ChangeProviders, MAX_DOCUMENT_BYTES, NOT_APPLICABLE_FROM, NotApplicable, REQUEST_FROM, SeenVersion, STATE_WORDS, UPLOAD_FROM, WAIVE_FROM, Waive, type LineState, type StoredDocument } from "../../contracts/documents.ts";
+import { ACCEPT_FROM, ChangeProviders, MAX_DOCUMENT_BYTES, REJECT_FROM, Reject, NOT_APPLICABLE_FROM, NotApplicable, REQUEST_FROM, SeenVersion, STATE_WORDS, UPLOAD_FROM, WAIVE_FROM, Waive, type LineState, type StoredDocument } from "../../contracts/documents.ts";
 import { candidatesOf, caseChecklist, chosenProviders, mayProvide, roleWords, type PersonLine } from "../../engine/runtime/case-checklist.ts";
 import { fmtDate, onFileFrom } from "../../engine/runtime/stages.ts";
 import { readSpec } from "./routes-data.ts";
@@ -25,7 +25,7 @@ import { checkValue, knownOf } from "../../engine/runtime/case.ts";
 import { actorOf, Audit, CaseRead, Db, fail, PY, STUDIO, type Actor } from "./core.ts";
 import { privateWords, Runtime, type Reached } from "./runtime.ts";
 import { caseName, releaseLabel } from "../../contracts/runtime.ts";
-import type { LinkDocuments } from "../../contracts/person-link.ts";
+import { LINK_FILE_WORDS, type LinkDocuments } from "../../contracts/person-link.ts";
 import { CASE_KINDS } from "./documents/case-kinds.ts";
 import { CaseFiles, readCaseFile, withStoredCaseFile } from "./documents/store.ts";
 import type { FilesPort } from "../../ports/files.ts";
@@ -40,10 +40,10 @@ const short = (id: string) => id.slice(0, 8);
 /** CS-D1 part 2: a person's own link (C6.16), reaching only its case and its person's lines (the CLIENT_LINK door). */
 export type LinkHolder = { link: { caseId: string; subjectId: string } };
 /** CS-D1 part 3 (AG-9-20, AG-9-21, AG-9-55): a rail file's scan state and the words staff read for it; the client's
- *  own words are CLIENT_SCAN_WORDS ("Uploaded ✓" until the scan finds something). */
+ *  own words are CLIENT_SCAN_WORDS (CP1-UPLOAD-STATE: checking until the scan answers, then sent or removed). */
 export type ScanState = "SCANNING" | "SCAN_PENDING" | "CLEAN" | "QUARANTINED";
 export const SCAN_WORDS: Record<ScanState, string> = { SCANNING: "Checking for viruses…", SCAN_PENDING: "Checking for viruses…", CLEAN: "Checked", QUARANTINED: "Removed — infected file" };
-export const CLIENT_SCAN_WORDS: Record<ScanState, string> = { SCANNING: "Uploaded ✓", SCAN_PENDING: "Uploaded ✓", CLEAN: "Uploaded ✓", QUARANTINED: "Removed: this file could not be kept. Please upload it again." };
+export const CLIENT_SCAN_WORDS: Record<ScanState, string> = { SCANNING: LINK_FILE_WORDS.checking, SCAN_PENDING: LINK_FILE_WORDS.checking, CLEAN: LINK_FILE_WORDS.sent, QUARANTINED: LINK_FILE_WORDS.removed };
 /** CS-D1 part 2: a checklist line a file may be stored on (CaseChecklists.lineUploadTarget). */
 export type LineTarget = Awaited<ReturnType<CaseChecklists["lineUploadTarget"]>>;
 /** A checklist line as the API answers it: the derived line with its stored id, state and documents (M3-CONTRACT C6.4). */
@@ -143,6 +143,12 @@ export function memberOf(line: Parameters<typeof pickMember>[0], raw: unknown): 
 
 /** The working files' folder for documents (the person's own, by the row id). */
 
+/** AG9-REJECT: a rejected line as the client reads it on their own link (forLink): still needed, with the reason. */
+// Copilot on #6420 (breaker R2-1): a reason that already ends a sentence (".", "?", "!", "…", "。", "？", "！", "؟", maybe
+// followed by a closing bracket or quote) gets no second mark.
+const ENDS_SENTENCE = /[.?!…。？！؟][\p{Pe}\p{Pf}"']*$/u;
+export const clientRejectWords = (reason: string | null) => `The file you sent could not be accepted${reason ? `. Reason: ${ENDS_SENTENCE.test(reason) ? reason : `${reason}.`}` : "."} Please upload it again.`;
+
 /** M3-S4 (P-172): why a never waivable line is refused a waiver or Not applicable, in words. */
 const neverWords = (doc: string, who: string, act: string) => `${doc} for ${who} cannot be ${act}: its line in the release is never waivable, so Ready to file waits until it is received. Nothing was changed.`;
 
@@ -180,9 +186,11 @@ export class CaseChecklists {
     const d = await this.stored(await this.r.reachByLink(link.caseId));
     const p = d.people.find((x) => x.subject === link.subjectId);
     if (!p) fail("That person is not on this case.", HttpStatus.NOT_FOUND);
-    return { lines: p!.lines.map((l) => ({ id: l.id, label: l.label, state_words: l.state_words, version: l.version, takes_file: UPLOAD_FROM.includes(l.state) && UUID.test(l.id),
+    // AG9-REJECT: a rejected line reads "Still needed" with the staff member's reason (never who rejected it).
+    return { lines: p!.lines.map((l) => ({ id: l.id, label: l.label, state_words: l.state === "rejected" ? "Still needed" : l.state_words, ask: l.state === "rejected" ? clientRejectWords(l.state_reason) : null, version: l.version, takes_file: UPLOAD_FROM.includes(l.state) && UUID.test(l.id),
       members: l.set ? l.set.members.map((m) => ({ key: m.key, name: m.name })) : [],
-      files: l.documents.filter((x) => x.current).map((x) => ({ id: x.id, file_name: x.file_name, words: x.scan ? CLIENT_SCAN_WORDS[x.scan] : "Uploaded ✓", removed: x.scan === "QUARANTINED" })) })) };
+      // AG9-REJECT review n3: the file staff rejected reads "Not accepted", never "Sent ✓" under the rejection.
+      files: l.documents.filter((x) => x.current).map((x) => ({ id: x.id, file_name: x.file_name, words: l.state === "rejected" && x.scan !== "QUARANTINED" ? "Not accepted" : x.scan ? CLIENT_SCAN_WORDS[x.scan] : LINK_FILE_WORDS.sent, removed: x.scan === "QUARANTINED", checking: x.scan === "SCANNING" || x.scan === "SCAN_PENDING" })) })) };
   }
 
   /** CP1-STILLNEEDED (R1.101): every person's lines with their stored states and files, for the Still needed read
@@ -359,6 +367,32 @@ export class CaseChecklists {
     return this.setState(actor, lineId, WAIVE_FROM, "waived", b.reason, "waived", b.version);
   }
 
+  /** AG9-REJECT (AG-9-7): staff accept the line's current file(s): Received or Being checked to Approved, one audit line.
+   *  Who may act is checked before the body (another firm's line is 404, a client is refused). A file still being checked
+   *  for viruses is not accepted yet (409), and one the check removed never is (422). */
+  async accept(actor: Actor, id: string, body: unknown) {
+    const { shown, person, row } = await this.line(actor, id, "officer");
+    const b = parse(SeenVersion, body);
+    const current = shown.documents.filter((x) => x.current);
+    // Review I-1: a file still being checked for viruses cannot be read by anyone (the scan gate), so it is not accepted yet.
+    if (current.some((x) => x.scan === "SCANNING" || x.scan === "SCAN_PENDING")) fail(`${shown.label} for ${person.label} cannot be accepted yet: its file is still being checked for viruses. Try again in a moment. Nothing was changed.`, HttpStatus.CONFLICT);
+    if (current.some((x) => x.scan === "QUARANTINED")) fail(`${shown.label} for ${person.label} cannot be accepted: the virus check removed its file. Ask for it again. Nothing was changed.`, HttpStatus.UNPROCESSABLE_ENTITY);
+    if (!current.length && ACCEPT_FROM.includes(shown.state)) fail(`${shown.label} for ${person.label} has no file to accept. Nothing was changed.`, HttpStatus.UNPROCESSABLE_ENTITY);
+    // Copilot on #6420 (breaker R2-4): the change is bound to the version these files were checked on, so an upload landing
+    // between this read and the write (a new file still being scanned) makes it a 409, never an approval.
+    return this.setState(actor, id, ACCEPT_FROM, "approved", null, "accepted", b.version ?? row.version);
+  }
+
+  /** AG9-REJECT (AG-9-7, AG-9-10): staff reject the line's file with a reason in words (required). The line goes back to
+   *  the client as still needed with that reason (forLink); the file is kept as history; a new upload brings it back to
+   *  Received (storeOnLine). One audit line, with the reason. */
+  async reject(actor: Actor, id: string, body: unknown) {
+    const { shown, person } = await this.line(actor, id, "officer");
+    const b = parse(Reject, body);
+    if (!shown.documents.some((x) => x.current) && REJECT_FROM.includes(shown.state)) fail(`${shown.label} for ${person.label} has no file to reject. Nothing was changed.`, HttpStatus.UNPROCESSABLE_ENTITY);
+    return this.setState(actor, id, REJECT_FROM, "rejected", b.reason, "rejected", b.version);
+  }
+
   /** C6.14 BR-6 (SA-1B-214 rule 2): the case officer changes who provides a shared line, or goes back to the type's
    *  defaults (providers null), always with a reason. Each provider is a person on the case, 18 or older (BR-4), once. */
   async providers(actor: Actor, lineId: string, body: unknown) {
@@ -500,6 +534,8 @@ export class CaseChecklistsController {
   @Post("checklist-lines/:id/request") @HttpCode(200) request(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.request(actorOf(a), id, b); }
   @Post("checklist-lines/:id/waive") @HttpCode(200) waive(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.waive(actorOf(a), id, b); }
   @Post("checklist-lines/:id/not-applicable") @HttpCode(200) notApplicable(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.notApplicable(actorOf(a), id, b); }
+  @Post("checklist-lines/:id/accept") @HttpCode(200) accept(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.accept(actorOf(a), id, b); }
+  @Post("checklist-lines/:id/reject") @HttpCode(200) reject(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.reject(actorOf(a), id, b); }
   @Post("checklist-lines/:id/providers") @HttpCode(200) providers(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.providers(actorOf(a), id, b); }
   // multer >= 2.3 takes a file of exactly fileSize bytes and refuses one byte more (it was one byte under), so 20 MB is taken (break m5).
   @Post("checklist-lines/:id/documents") @UseGuards(CaseActorGuard) @UseInterceptors(AnyFilesInterceptor({ limits: { fileSize: MAX_DOCUMENT_BYTES, files: 1 } }))

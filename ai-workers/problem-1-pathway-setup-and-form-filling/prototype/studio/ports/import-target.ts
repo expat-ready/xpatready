@@ -14,12 +14,20 @@ export type Reason = z.infer<typeof Reason>;
 export const MAX_REASONS = 20;
 /** The engine's own rules, named in a row's reasons beside a target's: a required cell empty; a natural key an earlier row
  *  of the file has (that row wins, AG-18-13); nothing to fill on the record (AG-18-38); a line with the wrong cell count. */
-export const ENGINE_RULE = { required: "required", duplicateInFile: "duplicate_in_file", nothingNew: "nothing_new", cellCount: "cell_count" } as const;
+export const ENGINE_RULE = { required: "required", duplicateInFile: "duplicate_in_file", nothingNew: "nothing_new", cellCount: "cell_count",
+  /** AG18-CLOSEDa (BUILD-13): the row's program name maps to no program and no service, so the row is not imported as a
+   *  case; a note on a row that is otherwise imported (its client still is), never an error by itself. */
+  noProgram: "no_program",
+  /** AG18-CLOSEDa (breaker r2, #6425): the row's mapped program was retired, or its service switched off, after the run
+   *  started: the row is an error, written as nothing (re-checked in the row's own write, rows held: ImportPrograms.offeredCheck). */
+  programGone: "program_gone" } as const;
 /** One field a column can be mapped to. `kind` tells the screen how to show it; `values` lists a field's allowed values
  *  (a cell outside them makes the row an error, never a default: AG-18-8, -9). */
 export const TargetField = z.strictObject({
   key: z.string().regex(NAME), label: z.string().min(1).max(80), required: z.boolean().default(false),
-  kind: z.enum(["TEXT", "EMAIL", "PHONE", "LANGUAGE", "CONSENT"]),
+  /** AG18-CLOSEDa: PROGRAM is a column naming a program in the file's own words; a target declares at most one, and its
+   *  check() then gets the program the person mapped (never the raw cell). */
+  kind: z.enum(["TEXT", "EMAIL", "PHONE", "LANGUAGE", "CONSENT", "PROGRAM"]),
   /** Header words a column may carry for this field (lower case), so the first mapping is suggested (AG-18-11). */
   aliases: z.array(z.string().min(1).max(80)).max(10).default([]),
   values: z.array(z.string().min(1).max(40)).max(20).optional(), help: z.string().max(300).optional(),
@@ -33,6 +41,8 @@ export type RowCheck = { reasons: Reason[] } | { values: Record<string, string>;
 export const ImportContext = z.strictObject({ firmId: FirmId, actor: AuditActor, batchId: z.string().uuid(), sourceName: z.string().min(1).max(200), declared: z.boolean() });
 export type ImportContext = z.infer<typeof ImportContext>;
 export type Existing = { id: string; values: Record<string, string | null> };
+/** AG18-CLOSEDa: what the engine passes to check() beside the cells. */
+export type CheckOptions = { program?: string | null };
 /** One import target. `Tx` is the engine's transaction for one row (Prisma's in the API). */
 export interface ImportTarget<Tx = unknown> {
   readonly key: string;
@@ -46,8 +56,11 @@ export interface ImportTarget<Tx = unknown> {
   readonly fields: readonly TargetField[];
   /** The field whose reason names a natural-key duplicate. */
   readonly keyField: string;
-  /** Checks one row's mapped cells (field key → trimmed cell; empty cells left out). Pure: no database. */
-  check(cells: Record<string, string>): RowCheck;
+  /** Checks one row's mapped cells (field key → trimmed cell; empty cells left out). Pure: no database. AG18-CLOSEDa: for
+   *  a target with a PROGRAM field, its cell is left out of `cells` and `opts.program` carries what the person mapped the
+   *  row's program name to — "PROGRAM:<combinationKey>" or "SERVICE:<id>" — or null (mapped to nothing, unconfirmed, or
+   *  the cell empty: the engine notes the row ENGINE_RULE.noProgram); `opts` is absent for a target without one. */
+  check(cells: Record<string, string>, opts?: CheckOptions): RowCheck;
   /** The firm's record with this natural key, if any (in the row's transaction). */
   find(tx: Tx, firmId: string, naturalKey: string): Promise<Existing | null>;
   /** The fields a merge would fill: those empty on the record that the row gives (AG-18-38). Empty: nothing new. */
@@ -72,10 +85,30 @@ export interface ImportTarget<Tx = unknown> {
 /** A target's store cannot be reached (not a fault of the row): the engine stops the job, to be retried from the first
  *  row not written. Any other error a target throws makes that row an error and the run goes on. */
 export class ImportTargetUnavailable extends Error { constructor(m = "the record store is not reachable") { super(m); this.name = "ImportTargetUnavailable"; } }
-/** The engine's mapping, as stored on the batch: each file column (by its header) to one field or to nothing. */
+/** AG18-CLOSEDa (AG-18-10): what one group of program names is imported as: a program of the firm's released pack (its
+ *  combination key, and the release version the map was made against) or one of the firm's own services; null: nothing
+ *  (its rows are not imported as cases). */
+export const ProgramTo = z.union([
+  z.strictObject({ kind: z.literal("PROGRAM"), key: z.string().min(1).max(200), version: z.number().int().positive().optional() }),
+  z.strictObject({ kind: z.literal("SERVICE"), id: z.string().uuid() }),
+]).nullable();
+export type ProgramTo = z.output<typeof ProgramTo>;
+/** One group: the file's names (trimmed, as written) that mean one thing, what they are imported as, and whether a person
+ *  confirmed it (nothing is imported on a suggestion: an unconfirmed group maps to nothing). */
+/** A program name is one CSV cell, so it is as long as a cell may be (api/src/platform/import/csv.ts MAX_CELL; review I1 on
+ *  #6425: a 200 cap here made a file with a longer name impossible to preview). This folder imports only zod, so the number
+ *  is repeated; tests/check_ag18_closeda_program_map.ts holds the two equal. */
+export const MAX_PROGRAM_NAME = 2000;
+export const ProgramGroup = z.strictObject({ names: z.array(z.string().min(1).max(MAX_PROGRAM_NAME)).min(1).max(5000), to: ProgramTo, confirmed: z.boolean() });
+export type ProgramGroup = z.output<typeof ProgramGroup>;
+export const ProgramMap = z.strictObject({ groups: z.array(ProgramGroup).max(5000) });
+export type ProgramMap = z.output<typeof ProgramMap>;
+/** The engine's mapping, as stored on the batch: each file column (by its header) to one field or to nothing; for a
+ *  target with a PROGRAM field, the program map (AG18-CLOSEDa; optional, so every mapping saved before it still reads). */
 export const Mapping = z.strictObject({
   columns: z.record(z.string().max(200), z.string().regex(NAME).nullable()),
   declared: z.boolean().default(false),
+  programs: ProgramMap.optional(),
 });
 export type Mapping = z.output<typeof Mapping>;
 /** A mapping's own faults, against the target and the file's header: names only (shown as words by the engine). */
@@ -104,6 +137,21 @@ export function suggestMapping(t: Pick<ImportTarget, "fields">, header: readonly
   }
   return { columns, declared: false };
 }
+/** AG18-CLOSEDa: the programs and services a firm's program names may be mapped to. A program is a combination of the
+ *  newest startable release, named by its combination key; a service is one of the firm's active services (with the key of
+ *  the program it is linked to, if any). The API's adapter reads the configuration's releases and the front office's
+ *  services, so the engine needs neither. */
+export type ImportProgramOption = { key: string; label: string; version: number };
+export type ImportServiceOption = { id: string; label: string; programKey: string | null };
+export interface ImportPrograms {
+  listFor(firmId: string): Promise<{ programs: ImportProgramOption[]; services: ImportServiceOption[] }>;
+  /** Once per run (review r3 I3, #6425): the startable programs are read here, once. The check it returns runs in each
+   *  row's own write transaction and says whether "PROGRAM:<key>" / "SERVICE:<id>" is still offered, holding the
+   *  program's not-retired combination row or the firm's active service row FOR SHARE until the write commits: a retire or
+   *  a switch-off waits for the row or comes before it. A program no longer startable for another reason (a newer
+   *  release missing a form) is seen at the next run, not mid-run. */
+  offeredCheck(firmId: string): Promise<(tx: unknown, pick: string) => Promise<boolean>>;
+}
 /** The registry the engine reads; areas register their targets at start-up. A second target with one key is refused. */
 export class ImportTargets<Tx = unknown> {
   private readonly byKey = new Map<string, ImportTarget<Tx>>();
@@ -112,6 +160,7 @@ export class ImportTargets<Tx = unknown> {
     if (this.byKey.has(t.key)) throw new Error(`ImportTargets: ${t.key} is already registered`);
     const fields = t.fields.map((f) => TargetField.parse(f));
     if (new Set(fields.map((f) => f.key)).size !== fields.length || !fields.some((f) => f.key === t.keyField)) throw new Error(`ImportTargets: ${t.key}: field keys are unique and include the key field`);
+    if (fields.filter((f) => f.kind === "PROGRAM").length > 1) throw new Error(`ImportTargets: ${t.key}: at most one PROGRAM field`);
     this.byKey.set(t.key, t);
   }
   get(key: string): ImportTarget<Tx> | undefined { return this.byKey.get(key); }

@@ -34,6 +34,7 @@ import { useQuery } from "@tanstack/react-query";
 import { StillNeededList } from "./still-needed"; // CP1-STILLNEEDED part 2
 import { FoldOut } from "@/components/fold-out";
 import { STILL_NEEDED_WORDS as NEEDED, type StillNeeded } from "../../../contracts/still-needed";
+import { SessionRestored } from "./session-restored";   // QA-1075
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { OfficerPeoplePanel } from "./privacy"; // C6.16
 import { RepresentativeReviewLatest, RepresentativeReviewPage } from "./representative-review"; // C8.3
@@ -79,6 +80,7 @@ export function RuntimeApp() {
   return (
     <Frame area={client ? "client" : "cases"} workspace={!client} title={client ? "Your application" : "Cases"} home={client ? undefined : "/cases"} staff={!client}
       controls={<>{client ? null : <CaseAreaNav />}<PersonPicker area={client ? "client" : "cases"} /></>}>
+      <SessionRestored>{/* QA-1075 */}
       {client ? null : <PlatformBanner />}
       <Routes>
         <Route index element={<CaseList />} />
@@ -93,6 +95,7 @@ export function RuntimeApp() {
         <Route path=":id/sheet/:itemId" element={<AnswerSheetPage />} />
         <Route path="*" element={<Notice title="Page not found"><Link className="text-text-link underline" to="/cases">Back to cases</Link></Notice>} />
       </Routes>
+      </SessionRestored>
     </Frame>
   );
 }

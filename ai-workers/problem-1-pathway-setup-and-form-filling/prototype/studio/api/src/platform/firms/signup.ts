@@ -1,6 +1,6 @@
 // PF-5 part 1 (contracts §7 §1.1, binding; P-566; Lead B's rulings on #1815): self-serve sign-up to a no-card trial.
 //   * plans: the active plans with Stripe's prices ("+ applicable taxes"), the current terms and the form's load stamp;
-//   * sign-up: work email, password (to the identity provider only), firm name, country CA, plan and period, the current
+//   * sign-up: work email, password (to the identity provider only), firm name, a country open for sign-up (SA1-COUNTRY: its record is Active), plan and period, the current
 //     terms accepted. The door's protections (honeypot, minimum fill time, per-IP limit) and one answer whether or not
 //     the email is known: a known email gets "You already have an account. Sign in." by email; a live sign-up for the
 //     email sends nothing new; a honeypot or too-fast form stores and sends nothing;
@@ -31,6 +31,7 @@ import { emailOf } from "../identity/service.ts";
 import { currentVersions } from "../terms/service.ts";
 import type { SignUpIdentity } from "./signup-identity.ts";
 import { SIGNUP_LINK_USE } from "./signup-link.bypass.ts";
+import { CLOSED_SINCE, NOT_OPEN, openForSignUp } from "../countries/service.ts";
 
 type Tx = Prisma.TransactionClient;
 export type SignUpPorts = {
@@ -70,6 +71,14 @@ const fields = (errors: string[], named: Record<string, string> = fromErrors(err
 /** The door's body through its schema, or `refuse` (the one input rule's shape: never a value, every field named). */
 const parse = <S extends z.ZodType>(schema: S, value: unknown, refuse: (e: z.ZodError) => never): z.output<S> => { const r = schema.safeParse(value ?? {}); return r.success ? r.data : refuse(r.error); };
 
+/** SA1-COUNTRY (R1.84, R1.19): a country's ISO code; whether it is open is the country record's (openForSignUp), never a
+ *  literal here. */
+const COUNTRY = z.string({ error: `countryCode: ${NOT_OPEN}` }).regex(/^[A-Z]{2}$/, `countryCode: ${NOT_OPEN}`);
+/** SA1-COUNTRY: the one refusal for a country that is not Active (422, on its field). */
+const notOpen = () => fields([`countryCode: ${NOT_OPEN}`]);
+/** SA1-COUNTRY (review I3): a link's or a pending sign-up's country closed since; 409 with its own code, never "expired". */
+const closedSince = () => problem(409, "COUNTRY_NOT_OPEN", "Sign-up is not open", CLOSED_SINCE);
+
 /** QA-484: an empty field answers in plain words on its field, never the validator's. */
 export const EMPTY = { email: "email: Enter your work email.", password: "password: Choose a password.", firmName: "firmName: Enter your firm's name." } as const;
 const filled = (words: string, blank = (s: string) => s.trim() === "") => z.string({ error: words }).check(z.refine((s) => !blank(s), { error: words, abort: true }));
@@ -79,7 +88,7 @@ const EMAIL = filled(EMPTY.email).check(z.maxLength(254, "email: at most 254 cha
 const Body = z.strictObject({
   email: EMAIL, password: filled(EMPTY.password, (s) => s === "").check(z.minLength(12, "password: at least 12 characters"), z.regex(/\S/, "password: not only spaces"), z.maxLength(256, "password: at most 256 characters")),
   firmName: filled(EMPTY.firmName).transform((s) => s.trim()).pipe(z.string().min(2, "firmName: 2 to 120 characters").max(120, "firmName: 2 to 120 characters").refine((s) => !/[\p{Cc}\p{Cf}]/u.test(s), "firmName: no control characters")),
-  countryCode: z.literal("CA", { error: "countryCode: CA only for now" }), planCode: z.string().max(40, "planCode: at most 40 characters").default("team"), period: z.enum(["MONTHLY", "YEARLY"]).default("MONTHLY"),
+  countryCode: COUNTRY, planCode: z.string().max(40, "planCode: at most 40 characters").default("team"), period: z.enum(["MONTHLY", "YEARLY"]).default("MONTHLY"),
   acceptedTerms: z.array(z.string()).default([]), website: z.string().max(1000, "website: at most 1000 characters").optional(), formStamp: z.string().max(200).default(""),
 });
 /** A refusal in the door's words: ours as written, any other (a wrong type, an unknown key) without the validator's text. */
@@ -95,7 +104,7 @@ const VerifyBody = z.strictObject({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$
 const InvitedBody = Body.pick({ password: true, firmName: true, acceptedTerms: true }).extend({ planCode: z.string().min(1).max(40).optional(), period: z.enum(["MONTHLY", "YEARLY"]).optional() });
 /** R1.90: our staff's request for a private link (PF-4s's guard reads `reason` and writes it on our staff's audit line). */
 export const LinkBody = z.strictObject({
-  email: EMAIL, countryCode: z.literal("CA", { error: "countryCode: CA only for now" }), planCode: z.string().min(1).max(40), period: z.enum(["MONTHLY", "YEARLY"]).default("MONTHLY"),
+  email: EMAIL, countryCode: COUNTRY, planCode: z.string().min(1).max(40), period: z.enum(["MONTHLY", "YEARLY"]).default("MONTHLY"),
   reason: z.string().max(500).optional(),
 });
 /** A private sign-up link lives 14 days (PF-3's table and its check). */
@@ -166,6 +175,7 @@ export class FirmSignUp {
     const b = parse(Body, body, (e) => { throw fields([...new Set(e.issues.map(words))], fieldsOf(e)); });
     let email: string;
     try { email = emailOf(b.email); } catch { throw fields(["email: give your work email (name@example.com)"]); }
+    if (!(await openForSignUp(this.db, b.countryCode))) throw notOpen();   // SA1-COUNTRY: only an Active country (the first read, after the fields)
     const terms = await this.currentTerms();
     const given = new Set(b.acceptedTerms.map((t) => t.toLowerCase()));
     if (terms.length === 0 || terms.some((t) => !given.has(t.id)) || given.size !== terms.length) throw fields(["acceptedTerms: accept the current terms of service, privacy notice and data-processing terms"]);
@@ -233,6 +243,7 @@ export class FirmSignUp {
     const b = parse(LinkBody, body, (e) => { throw fields([...new Set(e.issues.map(words))], fieldsOf(e)); });
     let email: string;
     try { email = emailOf(b.email); } catch { throw fields(["email: give a work email (name@example.com)"]); }
+    if (!(await openForSignUp(this.db, b.countryCode))) throw notOpen();   // SA1-COUNTRY: only an Active country (the first read, after the fields)
     const plan = await this.db.platformPlan.findFirst({ where: { code: b.planCode, active: true } });
     if (!plan) throw fields(["planCode: choose one of the plans offered"]);
     const token = randomBytes(32).toString("base64url");
@@ -289,6 +300,7 @@ export class FirmSignUp {
     // then the link, so a bad body is a field error whichever link it names and says nothing about which links exist.
     const b = parse(InvitedBody, body, (e) => { throw fields([...new Set(e.issues.map(words))], fieldsOf(e)); });
     const link = await this.liveLink(token);
+    if (!(await openForSignUp(this.db, link.countryCode))) throw closedSince();   // SA1-COUNTRY: the country closed since the link
     const terms = await this.currentTerms();
     const given = new Set(b.acceptedTerms.map((t) => t.toLowerCase()));
     if (terms.length === 0 || terms.some((t) => !given.has(t.id)) || given.size !== terms.length) throw fields(["acceptedTerms: accept the current terms of service, privacy notice and data-processing terms"]);
@@ -297,7 +309,7 @@ export class FirmSignUp {
     if (!plan) throw problem(409, "PLAN_GONE", "This link's plan is not offered", "The plan on this link is no longer offered. Ask us for a new link.");
     // The link's holder knows its email already, so the work runs before the answer (the self-serve door's timing rule
     // protects an unknown email; here there is none to protect).
-    await this.signUpWork(link.email, { password: b.password, firmName: b.firmName, countryCode: link.countryCode as "CA", period: b.period ?? link.billingPeriod }, plan.code, terms.map((t) => t.id), link.id);
+    await this.signUpWork(link.email, { password: b.password, firmName: b.firmName, countryCode: link.countryCode, period: b.period ?? link.billingPeriod }, plan.code, terms.map((t) => t.id), link.id);
     return { status: "check-email", message: ACCEPTED, sentTo: link.email };
   }
 
@@ -328,6 +340,7 @@ export class FirmSignUp {
     const existing = await this.knownAccount(pending.email);
     if (existing) { await touchFirms(this.db, [existing]); throw problem(409, "ACCOUNT_EXISTS", "Sign in instead", ALREADY); }   // PF-12b: that firm's line, then the refusal
     const plan = await this.db.platformPlan.findFirst({ where: { code: pending.planCode, active: true } });
+    if (!(await openForSignUp(this.db, pending.countryCode))) { await refused(pending.id); throw closedSince(); }   // SA1-COUNTRY: closed since the form
     if (!plan) { await refused(pending.id); throw problem(409, "PLAN_GONE", "Choose a plan again", "The plan you chose is no longer offered. Sign up again and choose one of the plans shown."); }   // break m7
     const made = await this.db.$transaction(async (tx) => {
       const used = await tx.platformSignupPending.updateMany({ where: { id: pending.id, usedAt: null, expiresAt: { gt: now } }, data: { usedAt: now, outcome: "VERIFIED" } });
