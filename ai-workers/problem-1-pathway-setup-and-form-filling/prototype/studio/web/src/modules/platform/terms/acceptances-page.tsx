@@ -7,6 +7,8 @@ import { Button, Notice, Table } from "@/components/ui/controls";
 import { PlatformFrame } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
 import { Acceptances, kindLabel, safeUrl, versionWords } from "./contract";
+import { NewTabLink } from "@/components/new-tab-link";
+import { Link } from "react-router-dom";
 
 function List() {
   const token = useStaffToken();
@@ -28,7 +30,7 @@ function List() {
               <tr key={a.id} data-acceptance={a.id}>
                 <td className="[overflow-wrap:anywhere]">{a.staffName}</td>
                 <td>{kindLabel(a.kind)}</td>
-                <td>{href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-text-link underline">{versionWords(a.version)}<span className="sr-only"> (opens in a new tab)</span></a> : versionWords(a.version)}</td>
+                <td>{href ? href.startsWith("/") ? <Link to={href} className="text-text-link underline" data-terms-version-link>{versionWords(a.version)}</Link> : <NewTabLink href={href} reason="outside site: terms published away from the app">{versionWords(a.version)}</NewTabLink> : versionWords(a.version)}</td>
                 <td>{a.forFirm ? "The firm" : "Their own"}</td>
                 <td><time dateTime={a.acceptedAt}>{new Date(a.acceptedAt).toLocaleString()}</time></td>
               </tr>
