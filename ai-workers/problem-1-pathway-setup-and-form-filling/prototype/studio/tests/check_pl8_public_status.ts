@@ -1,0 +1,72 @@
+// PL-8 part 1 (CR-352): the public status read's rules, in Node with fakes (no database, no server). A pass and a fail each:
+//   S1 the five parts, in order, each Working when its health check is well;
+//   S2 a failing health check shows that part Not working (fake): readiness bad → App, Client links and IRCC form fill;
+//      a stuck fill queue → IRCC form fill only; a Not working, Not set up or out-of-date check row → Email or File
+//      uploads; a read that throws or never answers → Not working, never a throw; no row yet → Not checked yet;
+//   S3 maintenance: on with both messages → shown with the end; off, starting up (unknown) or a failed read → not shown;
+//   S4 the shared reading: a second call within 30 s asks no source again; after 30 s it asks again; maintenance is read
+//      every call (so it shows within PF-113's 5 s);
+//   S5 no firm data: the answer has only asOf, maintenance and the parts' id and state (a check's facts and error words,
+//      planted in the fake, never leave).
+// US$0, no model call.   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pl8_public_status.ts
+import { CACHE_MS, PART_IDS, PART_LIMIT_MS, PublicStatusReader, publicMaintenance, readParts, rowState, type StatusSources } from "../api/src/platform/status/public-status.ts";
+import { OFF, UNKNOWN } from "../api/src/platform/maintenance/state.ts";
+import { recorder } from "./runtime/api.ts";
+
+const { ok, summary } = recorder();
+type Rows = Awaited<ReturnType<StatusSources["integrations"]>>["items"];
+const wellRows: Rows = [{ service: "email", state: "STAND_IN" }, { service: "files", state: "WORKING" }];
+const src = (o: Partial<StatusSources> = {}): StatusSources => ({
+  ready: async () => ({ status: "ok" }), health: async () => ({ checks: { fill_queue: { ok: true } } }),
+  integrations: async () => ({ items: wellRows }), maintenance: async () => OFF, now: () => Date.parse("2026-12-11T12:00:00Z"), ...o,
+});
+const states = (p: { id: string; state: string }[]) => Object.fromEntries(p.map((x) => [x.id, x.state]));
+
+// S1
+const well = await readParts(src());
+ok("PL-8 S1 pass: five parts in order (App, Client links, Email, File uploads, IRCC form fill), all Working when every check is well (a stand-in counts as Working)",
+  well.map((p) => p.id).join() === PART_IDS.join() && PART_IDS.length === 5 && well.every((p) => p.state === "WORKING"), well);
+// S2
+const down = states(await readParts(src({ ready: async () => ({ status: "bad" }) })));
+ok("PL-8 S2 fail (fake): readiness bad shows App, Client links and IRCC form fill Not working; Email and File uploads keep their own rows",
+  down.app === "NOT_WORKING" && down["client-links"] === "NOT_WORKING" && down["form-fill"] === "NOT_WORKING" && down.email === "WORKING" && down.files === "WORKING", down);
+const stuck = states(await readParts(src({ health: async () => ({ checks: { fill_queue: { ok: false } } }) })));
+ok("PL-8 S2 fail (fake): a stuck fill queue shows IRCC form fill Not working and nothing else", stuck["form-fill"] === "NOT_WORKING" && stuck.app === "WORKING" && stuck.email === "WORKING", stuck);
+const unchecked = states(await readParts(src({ health: async () => ({ checks: { fill_queue: { ok: null } } }) })));
+ok("PL-8 S2 pass: a fill queue not read yet (ok null) with the app well is Working", unchecked["form-fill"] === "WORKING", unchecked);
+const red = states(await readParts(src({ integrations: async () => ({ items: [{ service: "email", state: "NOT_WORKING" }, { service: "files", state: "NOT_SET_UP" }] }) })));
+ok("PL-8 S2 fail (fake): a Not working email check and a Not set up file store show Email and File uploads Not working", red.email === "NOT_WORKING" && red.files === "NOT_WORKING" && red.app === "WORKING", red);
+const none = states(await readParts(src({ integrations: async () => ({ items: [{ service: "email", state: null }] }) })));
+ok("PL-8 S2 pass: a check not run yet (no state, no row) shows Not checked yet", none.email === "CHECKING" && none.files === "CHECKING", none);
+ok("PL-8 S2: the row mapping (Working and stand-in Working; Not working and Not set up Not working; none Not checked yet)",
+  rowState("WORKING") === "WORKING" && rowState("STAND_IN") === "WORKING" && rowState("NOT_WORKING") === "NOT_WORKING" && rowState("NOT_SET_UP") === "NOT_WORKING" && rowState(null) === "CHECKING" && rowState(undefined) === "CHECKING");
+let threw = false, broken: Record<string, string> = {};
+try { broken = states(await readParts(src({ ready: async () => { throw new Error("database down at postgres://u:p@h/db"); }, health: () => { throw new Error("sync throw"); }, integrations: async () => { throw new Error("table missing"); } }))); } catch { threw = true; }
+ok("PL-8 S2 fail (fake): every source throwing gives five Not working parts, never a throw", !threw && Object.values(broken).length === 5 && Object.values(broken).every((s) => s === "NOT_WORKING"), broken);
+const t0 = Date.now();
+const late = states(await readParts(src({ integrations: () => new Promise(() => undefined) })));
+ok(`PL-8 S2 fail (fake): a check read that never answers reads Not working after ${PART_LIMIT_MS / 1000} s, the others unharmed`,
+  late.email === "NOT_WORKING" && late.files === "NOT_WORKING" && late.app === "WORKING" && Date.now() - t0 < PART_LIMIT_MS + 1_500, { late, ms: Date.now() - t0 });
+// S3
+const on = publicMaintenance({ on: true, messageEn: "Planned work (Sample).", messageFr: "Travaux prévus (Sample).", estimatedEnd: new Date("2026-12-11T14:00:00Z") });
+ok("PL-8 S3 pass: maintenance on gives both messages and the end", on.on && on.messageEn === "Planned work (Sample)." && on.messageFr === "Travaux prévus (Sample)." && on.estimatedEnd === "2026-12-11T14:00:00.000Z", on);
+const offs = [publicMaintenance(OFF), publicMaintenance(UNKNOWN), publicMaintenance(null), publicMaintenance({ on: true, messageEn: "x", messageFr: null, estimatedEnd: null })];
+ok("PL-8 S3 fail: off, starting up (not read yet), a failed read and a state without the French message show no maintenance", offs.every((m) => !m.on && Object.keys(m).join() === "on"), offs);
+// S4
+let now = Date.parse("2026-12-11T12:00:00Z"), asks = 0, mAsks = 0, mState = OFF as typeof OFF | ReturnType<typeof Object>;
+const r = new PublicStatusReader(src({ ready: async () => { asks++; return { status: "ok" }; }, maintenance: async () => { mAsks++; return mState as typeof OFF; }, now: () => now }));
+const [a1, a2] = await Promise.all([r.read(), r.read()]);
+now += CACHE_MS - 1; mState = { on: true, messageEn: "Now (Sample).", messageFr: "Maintenant (Sample).", estimatedEnd: null };
+const a3 = await r.read();
+ok("PL-8 S4 pass: two calls at once and one 29.999 s later share one reading of the parts; maintenance is read every call and shows at once",
+  asks === 1 && mAsks === 3 && a1.asOf === a2.asOf && a3.asOf === a1.asOf && a3.maintenance.on && !a1.maintenance.on, { asks, mAsks, a3 });
+now += 2;
+const a4 = await r.read();
+ok("PL-8 S4 fail: after 30 s the parts are read again (a new asOf)", asks === 2 && a4.asOf !== a1.asOf, { asks, asOf: a4.asOf });
+// S5
+const planted = new PublicStatusReader(src({ integrations: async () => ({ items: [{ service: "email", state: "NOT_WORKING", facts: { region: "ca-central-1", firm: "Sample Firm" }, lastError: { words: "client@example.com refused" } } as never] }) }));
+const out = JSON.stringify(await planted.read());
+const keys = new Set<string>(); JSON.parse(out, (k, v) => { if (k && Number.isNaN(Number(k))) keys.add(k); return v; });
+ok("PL-8 S5 fail (planted): a check's facts, region, firm name and error words never leave; the answer's keys are asOf, maintenance, on, parts, id, state",
+  !/ca-central|Sample Firm|example\.com|refused|region|firm/i.test(out) && [...keys].sort().join() === "asOf,id,maintenance,on,parts,state", { out, keys: [...keys] });
+process.exit(summary() ? 1 : 0);
