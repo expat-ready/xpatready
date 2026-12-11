@@ -35,7 +35,7 @@ export function StillNeededList({ data, headingId = "still-needed", action }: { 
       ))}
       {data.private_counts.length ? (
         <ul className="flex flex-col gap-1" aria-label="Private to them">
-          {data.private_counts.map((p) => <li key={p.label} className="text-base" data-still-needed-count={p.count}>{p.words}</li>)}
+          {data.private_counts.map((p, n) => <li key={`${n}:${p.label}`} className="text-base" data-still-needed-count={p.count}>{p.words}</li>)}
         </ul>
       ) : null}
       {data.received_by_staff.length ? (

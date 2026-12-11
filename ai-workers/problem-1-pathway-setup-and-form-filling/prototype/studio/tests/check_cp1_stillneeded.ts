@@ -15,11 +15,14 @@
 //       leaves and its earlier file stays on the case.
 //   R4  the spouse marked private: the family reads only "<label>: n still needed"; their own link reads their items in full
 //       and never the principal's or the child's; the child's items are the family's (the parent's).
+//   R6  (review I1) the spouse's upload on their own link (stored as person:<subject>) leaves their list and is never "received
+//       by your case officer"; a case officer's upload on their line is, on their own link only while they are private.
 //   R5  no session → 401; before "Read this first" → 403 in words.
 // Sample people and synthetic files only; US$0, no model call. Run from prototype/:
 //   zsh studio/tools/isolated.sh cp1sn 4471 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_cp1_stillneeded.ts 4471 xr_studio_cp1sn
-import { stillNeeded, dayWords, type NeedPerson, type NeedSection } from "../engine/runtime/still-needed.ts";
+import { isClientUpload, stillNeeded, dayWords, type NeedPerson, type NeedSection } from "../engine/runtime/still-needed.ts";
 import { STILL_NEEDED_WORDS } from "../contracts/still-needed.ts";
+import { textPdf } from "../acceptance/lib/fixtures.ts";
 import { recorder } from "./runtime/api.ts";
 import { CLIENT, cp1Family, OFFICER, SENT_BACK } from "./runtime/cp1-family.ts";
 
@@ -61,6 +64,9 @@ const { ok, summary } = recorder();
   ok("CP1 P8 pass: one person's parts of one title (their relatives' too) are one item, and documents come first",
     merged.items.length === 2 && merged.items[0].kind === "document" && merged.items[1].label === "Your parent 1: 3 answers to give" && merged.items[1].person.subject_id === "P", merged.items.map((i) => i.label));
   ok("CP1 P8 fail: parts of different titles stay apart", fam([{ ...sec("P", ["x"]), title: "A" }, { ...sec("P", ["y"]), title: "B" }], []).items.length === 2);
+  const LOGINS = new Set(["user-P", "user-Q"]), byClient = (by: string) => isClientUpload(by, LOGINS);
+  ok("CP1 P9 pass: the client login and an adult's own link (stored as person:<subject>) are the client's uploads", byClient("user-P") && byClient("person:4c1e7a2b-0000-4000-8000-000000000001"));
+  ok("CP1 P9 fail: a case officer, a representative or a staff id is not", !byClient("user-O") && !byClient("user-R") && !byClient("4c1e7a2b-0000-4000-8000-000000000001"));
   const empty = fam([], []);
   ok("CP1 P6 pass: with nothing open, the empty line", empty.empty_words === STILL_NEEDED_WORDS.empty && empty.empty_words === "Nothing needed from you right now.");
   ok("CP1 P6 fail: with one item open, no empty line", three.empty_words === null);
@@ -74,7 +80,7 @@ type SN = { scope: string; items: Item[]; private_counts: { label: string; count
 
 try {
   const F = await cp1Family(PORT, DBNAME, "api");
-  const { BASE, run, call, sql, caseId, P, S, K, P1, P2, P3, K1, S1, A, B, linesOf, upload: up } = F;
+  const { BASE, run, call, sql, caseId, P, S, K, P1, P2, P3, K1, S1, S2, S3, A, B, linesOf, upload: up } = F;
   ok("CP1 setup: a Sample family (Client A, a spouse, a child of 10) with open lines for each", !!caseId && F.counts.p >= 3 && F.counts.k >= 1 && F.counts.s >= 1, { caseId, ...F.counts });
   ok("CP1 setup: Client A set up their portal through the invitation", !!A.token && !!B.token, [A.detail, B.detail]);
   const portalApi = F.api;
@@ -102,13 +108,15 @@ try {
   const l1 = (await linesOf(P)).find((l) => l.id === P1.id);
   ok("CP1 R2 pass: the client uploads on the family link: the item leaves at once on the family link and on the portal", upStatus < 300 && !has(f2, P1.id) && !has(p2, P1.id) && has(f2, P2.id), { upStatus });
   ok("CP1 R2 pass: the firm's line moved to Received once (its version moved by one, no staff action)", l1?.state === "received" && l1.version === v1 + 1, { state: l1?.state, v1, now: l1?.version, changesBefore });
+  const again = await up(P1.id, CLIENT, v1), l1b = (await linesOf(P)).find((l) => l.id === P1.id);
+  ok("CP1 R2 fail: a second upload on the same seen version changes nothing (409; the line's version still moved once)", again === 409 && l1b?.version === v1 + 1, { again, now: l1b?.version });
   const q = f2.items.find((i) => i.kind === "answer" && i.person.subject_id === P);
   const fact = sql(`select canonical_field_key from canonical_field where canonical_field_key = 'person.family_name'`) ? "person.family_name" : null;
   if (fact) {
     const a1 = await call("PUT", `/runtime/cases/${caseId}/answers/${P}/${fact}`, { value: "Sample", expectedId: null }, CLIENT);
     const a2 = await call("PUT", `/runtime/cases/${caseId}/answers/${P}/${fact}`, { value: "Sample", expectedId: null }, CLIENT);
     const rows = sql(`select count(*) from client_canonical_answer where subject_id = '${P}' and canonical_field_key = '${fact}'`);
-    ok("CP1 R2 fail: a second submit with the same seen version changes nothing (refused, one answer row)", a1.status < 300 && a2.status === 409 && rows === "1", { a1: a1.status, a2: a2.status, rows });
+    ok("CP1 R2 fail: a second answer with the same seen version changes nothing (refused, one answer row)", a1.status < 300 && a2.status === 409 && rows === "1", { a1: a1.status, a2: a2.status, rows });
   } else ok("CP1 R2 fail: a second submit changes nothing (no family-name fact on this release)", false, { q });
 
   // ----------------------------------------------------------------------------------------------------- R3
@@ -144,6 +152,25 @@ try {
   ok("CP1 R4 pass: their own link reads their own items in full (their requested document included)", mine.status === 200 && mine.body.scope === "own" && has(mine.body, S1.id) && mine.body.items.every((i) => i.person.subject_id === S), { status: mine.status, n: mine.body?.items?.length });
   ok("CP1 R4 fail: their own link never reads the principal's or the child's items", !mine.body.items.some((i) => i.person.subject_id === P || i.person.subject_id === K));
   ok("CP1 R4 pass: the child's items stay the family's (the parent's) while the spouse is private", f5.items.some((i) => i.person.subject_id === K));
+
+  // ----------------------------------------------------------------------------------------------------- R6 (review I1)
+  // The spouse uploads on their own link through the rail's CLIENT_LINK door (tus, as check_csd1_part3.ts): stored as
+  // person:<subject>, so it is the client's own upload, never "received by your case officer".
+  const b64 = (t: string) => Buffer.from(t).toString("base64");
+  const tus = async (method: string, path: string, headers: Record<string, string> = {}, body?: Uint8Array) => {
+    const r = await fetch(`${BASE}${path}`, { method, headers: { authorization: `Bearer ${session}`, "tus-resumable": "1.0.0", ...headers }, ...(body ? { body: Buffer.from(body) } : {}) });
+    return { status: r.status, headers: r.headers };
+  };
+  const bytes = new Uint8Array(textPdf(["SYNTHETIC SPECIMEN - MADE-UP TEST DOCUMENT - NOT VALID", `CP1 R6 ${run}`]));
+  const meta = Object.entries({ door: "CLIENT_LINK", lineId: S2.id, filename: "sample.pdf", filetype: "application/pdf" }).map(([k, v]) => `${k} ${b64(v)}`).join(",");
+  const made = await tus("POST", "/api/link/files/uploads", { "upload-length": String(bytes.length), "upload-metadata": meta });
+  const fin = await tus("PATCH", `/api/link/files/uploads/${(made.headers.get("location") ?? "").split("/").pop()}`, { "upload-offset": "0", "content-type": "application/offset+octet-stream" }, bytes);
+  const m6 = (await own(session)).body, f6 = await family(), by = sql(`select uploaded_by from case_document where checklist_line_id = '${S2.id}' and current`);
+  ok("CP1 R6 pass (review I1): the spouse's upload on their own link leaves their list, and is never \"received by your case officer\"",
+    made.status === 201 && fin.status === 204 && by.startsWith("person:") && !has(m6, S2.id) && !m6.received_by_staff.some((r) => r.id === `received:${S2.id}`) && !f6.received_by_staff.some((r) => r.id === `received:${S2.id}`), { made: made.status, fin: fin.status, by });
+  const st3 = await up(S3.id, OFFICER, S3.version), m7 = (await own(session)).body, f7 = await family();
+  ok("CP1 R6 fail: a case officer's upload on the spouse's line reads \"Received by your case officer\" on their own link, and never reaches the family while they are private",
+    st3 < 300 && m7.received_by_staff.some((r) => r.id === `received:${S3.id}` && /^Received by your case officer on /.test(r.words)) && !f7.received_by_staff.some((r) => r.id === `received:${S3.id}`), { st3 });
 } catch (e) {
   ok(`CP1: the check ran to its end (crashed: ${(e as Error).message})`, false);
 }

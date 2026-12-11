@@ -21,6 +21,10 @@ export const OPEN_LINE_STATES: readonly string[] = ["requested", "rejected"];
 /** Line states that mean the file is in (with the firm, or accepted). */
 export const DONE_LINE_STATES: readonly string[] = ["received", "being_checked", "approved"];
 
+/** Who uploaded a file as the client: one of the client logins, or an adult on their own link (stored as `person:<subject>`,
+ *  api/src/documents/client-link-door.ts); anyone else is the firm's staff. */
+export const isClientUpload = (by: string, clientLogins: ReadonlySet<string>) => clientLogins.has(by) || by.startsWith("person:");
+
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /** "9 May 2029" (P-407), from an ISO instant's UTC day. */
 export const dayWords = (iso: string) => { const d = new Date(iso); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };

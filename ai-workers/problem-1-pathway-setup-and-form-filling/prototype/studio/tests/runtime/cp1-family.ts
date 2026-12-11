@@ -1,6 +1,6 @@
 // CP1-STILLNEEDED's Sample family on an isolated copy (never :4400), for check_cp1_stillneeded.ts and its browser check:
 // a Visitor visa case for Client A (the client login user-P) with a spouse and a child of 10, three of Client A's lines,
-// one of the child's and one of the spouse's requested; the child's sent back with the firm's reason (AG9-REJECT's state,
+// one of the child's and two of the spouse's requested (a third of theirs left Not requested); the child's sent back with the firm's reason (AG9-REJECT's state,
 // set on the stored row until its route lands); Client A and Client B (another case) set up their portal through the
 // invitation (PF-4pa's own doors). Sample people and synthetic files only; US$0.
 import { textPdf } from "../../acceptance/lib/fixtures.ts";
@@ -29,8 +29,8 @@ export async function cp1Family(port: number, dbname: string, tag: string) {
   const lineNow = async (subject: string, id: string) => (await linesOf(subject)).find((l) => l.id === id);
   const plain = (ls: Line[]) => ls.filter((l) => !l.set && !l.never_waivable && l.state === "not_requested");
   const [pL, kL, sL] = [plain(await linesOf(P)), plain(await linesOf(K)), plain(await linesOf(S))];
-  const [P1, P2, P3] = pL, K1 = kL[0], S1 = sL[0];
-  for (const l of [P1, P2, P3, K1, S1].filter(Boolean)) await call("POST", `/runtime/checklist-lines/${l.id}/request`, { version: l.version }, OFFICER);
+  const [P1, P2, P3] = pL, K1 = kL[0], [S1, S2, S3] = sL; // S3 stays Not requested (a staff upload's line)
+  for (const l of [P1, P2, P3, K1, S1, S2].filter(Boolean)) await call("POST", `/runtime/checklist-lines/${l.id}/request`, { version: l.version }, OFFICER);
   if (K1) sql(`update checklist_line set state = 'rejected', state_reason = '${SENT_BACK}', version = version + 1 where id = '${K1.id}'`);
 
   // The portal (PF-4pa): the client's front-office person gets an address, is invited by the representative and sets a password.
@@ -54,5 +54,5 @@ export async function cp1Family(port: number, dbname: string, tag: string) {
     const fd = new FormData(); fd.append("version", String(version)); fd.append("file", new Blob([new Uint8Array(textPdf(["SYNTHETIC SPECIMEN - MADE-UP TEST DOCUMENT - NOT VALID", `CP1 ${run} ${lineId}`]))]), "sample.pdf");
     return (await fetch(`${BASE}/api/runtime/checklist-lines/${lineId}/documents`, { method: "POST", headers: { "x-actor": actor }, body: fd })).status;
   };
-  return { BASE, run, call, sql, api, caseId, P, S, K, P1, P2, P3, K1, S1, counts: { p: pL.length, k: kL.length, s: sL.length }, A, B, linesOf, lineNow, upload };
+  return { BASE, run, call, sql, api, caseId, P, S, K, P1, P2, P3, K1, S1, S2, S3, counts: { p: pL.length, k: kL.length, s: sL.length }, A, B, linesOf, lineNow, upload };
 }

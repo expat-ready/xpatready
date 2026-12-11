@@ -13,24 +13,25 @@
 // part (read-only there). Completing an item is the existing door's work (an answer, an upload): the item leaves on the
 // next read, on both doors, because both read the same statuses.
 import { Controller, Get, Header, Headers, HttpException, Inject, Injectable, Param, Req, UseGuards } from "@nestjs/common";
-import { stillNeeded, type NeedPerson, type NeedSection } from "../../engine/runtime/still-needed.ts";
+import { isClientUpload, stillNeeded, type NeedPerson, type NeedSection } from "../../engine/runtime/still-needed.ts";
 import { caseView } from "../../engine/runtime/case.ts";
 import { ownerOf } from "../../engine/runtime/privacy.ts";
 import type { StillNeeded } from "../../contracts/still-needed.ts";
 import { CaseChecklists } from "./case-checklist.ts";
-import { actorOf, CaseRead, Db, OpenRead, RUNTIME_ACTORS } from "./core.ts";
+import { actorOf, CaseRead, OpenRead, RUNTIME_ACTORS } from "./core.ts";
 import { LinkOnlyGuard, PersonLinks } from "./person-link.ts";
 import { READ_FIRST } from "./documents/client-link-door.ts";
 import { Runtime, type Reached } from "./runtime.ts";
 import { PortalClient, clientOf, type ClientContext } from "./platform/client-identity/keys.ts";
 import { ClientIdentity } from "./platform/client-identity/service.ts";
 
-/** The simulated client logins (duty "answer"): their uploads are the client's own, as a link's. */
+/** The simulated client logins (duty "answer"): their uploads are the client's own. */
 const CLIENT_PERSONAS = new Set<string>(RUNTIME_ACTORS.filter((a) => (a.duties as readonly string[]).includes("answer")).map((a) => a.id));
+const byClient = (by: string) => isClientUpload(by, CLIENT_PERSONAS);
 
 @Injectable()
 export class StillNeededRead {
-  constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(CaseChecklists) private readonly checklists: CaseChecklists, @Inject(Db) private readonly db: Db) {}
+  constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(CaseChecklists) private readonly checklists: CaseChecklists) {}
 
   /** The list for `reader`: the case's client person reads the family's; anyone else their own. */
   async forReader(c: Reached, reader: string | null): Promise<StillNeeded> {
@@ -39,9 +40,7 @@ export class StillNeededRead {
     const caseSubject = c.participants.find((p) => p.role === "case")?.subjectId;
     const labels = new Map(c.participants.map((p) => [p.subjectId, p.subject.label]));
     const labelOf = (s: string) => (s === caseSubject ? "Your application" : labels.get(s) ?? "");
-    const [people, links] = await Promise.all([this.checklists.peopleLines(c), this.db.personLink.findMany({ where: { caseId: c.id }, select: { id: true } })]);
-    const fromClient = new Set([...links.map((l) => l.id), ...CLIENT_PERSONAS]);
-    const byClient = (by: string) => fromClient.has(by) || by.startsWith("person:");
+    const people = await this.checklists.peopleLines(c);
     const need = (subjects: (s: string) => boolean): NeedPerson[] => people.filter((p) => subjects(p.subject)).map((p) => ({ subject: p.subject, label: p.label,
       lines: p.lines.map((l) => ({ id: l.id, label: l.label, state: l.state, state_reason: l.state_reason, documents: l.documents.map((d) => ({ current: d.current, uploaded_by: d.uploaded_by, uploaded_at: d.uploaded_at })) })) }));
     const cut = (sections: NeedSection[], keep: (owner: string) => boolean) => sections.filter((s) => keep(ownerOf(s.subjectId)) && s.missing.length);
