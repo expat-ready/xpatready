@@ -111,6 +111,8 @@ export const LINK_FILE_WORDS = {
   checking: "Uploaded ✓ — we're checking it",
   sent: "Sent ✓",
   removed: "Removed: this file could not be kept. Please upload it again.",
+  /** The status line once the list holds the new file (the upload's own outcome; the file's line says its scan). */
+  uploaded: "Upload complete",
   /** The line's own word once every file on it was removed. */
   again: "Needed again",
 } as const;

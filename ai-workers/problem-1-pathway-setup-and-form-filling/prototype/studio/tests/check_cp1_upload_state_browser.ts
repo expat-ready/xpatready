@@ -13,6 +13,8 @@
 //      button is offered again; underneath its bytes answer 410 (never served) and 409 while it was being checked
 //   U4 the scanner ERROR: the file stays SCAN_PENDING; the page keeps the checking words; the line is not reopened
 //   U5 1024 and 1440 px: no sideways scroll; axe finds no WCAG A/AA violation on the documents section; no page error
+//   U6 (break M1) the list's ask-again answered 503 twice while a slow upload runs on another line: the list stays on
+//      screen and the upload finishes and is stored
 // Sample people and synthetic files only (the EICAR file is built at run time, never committed); US$0, no model call,
 // live AI off. Never :4400. Run from prototype/ (HEADED=1 opens a visible browser):
 //   zsh studio/tools/isolated.sh cp1up 4447 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh cp1up 4447 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_cp1_upload_state_browser.ts cp1up 4447
@@ -97,7 +99,10 @@ async function uploadByKeyboard(p: Page, lineId: string, name: string, buffer: B
   await fc.setFiles({ name, mimeType: "application/pdf", buffer });
   const status = p.locator(`${row(lineId)} [data-upload-words]`);
   await p.locator(`${row(lineId)} [data-upload-words='done'], ${row(lineId)} [data-upload-refused]`).first().waitFor({ timeout: 60_000 });
-  const atOnce = await status.textContent();
+  // At once: the checking words in the line, in the status line until the list holds the file, then on the file's own
+  // line (the status line clears); said once, never twice (review nit 1).
+  const said = (await p.locator(row(lineId)).innerText()).split(LINK_FILE_WORDS.checking).length - 1;
+  const atOnce = said === 1 ? LINK_FILE_WORDS.checking : `${said}× in: ${await p.locator(row(lineId)).innerText()}`;
   await p.waitForTimeout(300);
   const focusBack = await button.evaluate((e) => e === document.activeElement);
   return { reached, atOnce, focusBack, status };
@@ -115,6 +120,9 @@ try {
   await p.locator("[data-link-documents]").screenshot({ path: join(SHOTS, "u1-375-checking.png") });
   ok("CP1 U1: at 375 px, keyboard only, the upload button is reached by Tab and Enter; once stored the status line reads the checking words at once",
     u1.reached && u1.atOnce === LINK_FILE_WORDS.checking, { reached: u1.reached, atOnce: u1.atOnce });
+  const listed1 = await p.waitForFunction((sel) => !!document.querySelector(sel), `${row(lineClean.id)} [data-link-file]`, { timeout: 15_000 }).then(() => true, () => false);
+  ok("CP1 U1: once the list holds the file, the status line says \"Upload complete\" and the file's own line (a polite live region) says the checking words: once, not twice",
+    listed1 && (await u1.status.textContent()) === LINK_FILE_WORDS.uploaded && (await p.locator(`${row(lineClean.id)} [data-link-files]`).getAttribute("aria-live")) === "polite", { listed1, status: await u1.status.textContent() });
   ok("CP1 U1: the file's own line reads the checking words too (or Sent once the scan already answered); focus is back on the upload button",
     !!fileWords1 && (fileWords1.endsWith(LINK_FILE_WORDS.checking) || (stateOf(fileC) === "CLEAN" && fileWords1.endsWith(LINK_FILE_WORDS.sent))) && u1.focusBack, { fileWords1, focusBack: u1.focusBack });
   ok("CP1 U1: underneath, the file is not served while it is checked (409)", servedWhileChecking === null || servedWhileChecking === 409, { servedWhileChecking });
@@ -136,15 +144,15 @@ try {
   const answered = await until(() => stateOf(fileC) === "CLEAN" && stateOf(fileB) === "QUARANTINED" && stateOf(fileE) === "SCAN_PENDING", 180_000);
   ok("CP1 U2-U4 underneath: the scan job answered: CLEAN, QUARANTINED, and SCAN_PENDING for the file it could not read", answered, { c: stateOf(fileC), b: stateOf(fileB), e: stateOf(fileE) });
   const sentShown = await p.waitForFunction((sel) => (document.querySelector(sel)?.textContent ?? "").endsWith("Sent ✓"), `${row(lineClean.id)} [data-link-file]`, { timeout: 15_000 }).then(() => true, () => false);
-  ok("CP1 U2: without a reload the clean file reads \"Sent ✓\" on its line and in the status line; the line is not reopened",
-    sentShown && (await u1.status.textContent()) === LINK_FILE_WORDS.sent && (await p.locator(`${row(lineClean.id)} [data-link-line-state]`).textContent()) !== LINK_FILE_WORDS.again,
+  ok("CP1 U2: without a reload the clean file reads \"Sent ✓\" on its own line (the status line keeps \"Upload complete\"); the line is not reopened",
+    sentShown && (await u1.status.textContent()) === LINK_FILE_WORDS.uploaded && (await p.locator(`${row(lineClean.id)} [data-link-line-state]`).textContent()) !== LINK_FILE_WORDS.again,
     { file: await p.locator(`${row(lineClean.id)} [data-link-file]`).first().textContent(), status: await u1.status.textContent() });
 
   // ---------------------------------------------------------------- U3: infected → reopened, plain words, never served
   const removedShown = await p.locator(`${row(lineBad.id)} [data-link-file="removed"]`).waitFor({ timeout: 15_000 }).then(() => true, () => false);
   const badLine = (await p.locator(row(lineBad.id)).innerText()).replace(/\s+/g, " ");
-  ok("CP1 U3: the EICAR file reopens its line (\"Needed again\") with the plain words asking for a new upload, and an upload button is offered",
-    removedShown && (await p.locator(`${row(lineBad.id)} [data-link-line-state]`).textContent()) === LINK_FILE_WORDS.again && badLine.includes(LINK_FILE_WORDS.removed)
+  ok("CP1 U3: the EICAR file reopens its line (\"Needed again\") with the plain words asking for a new upload (said once), and an upload button is offered",
+    removedShown && (await p.locator(`${row(lineBad.id)} [data-link-line-state]`).textContent()) === LINK_FILE_WORDS.again && badLine.split(LINK_FILE_WORDS.removed).length - 1 === 1
     && (await p.locator(`${row(lineBad.id)} [data-link-upload]`).count()) > 0 && !/virus|EICAR|infected/i.test(badLine.replace(`infected-${run}.pdf`, "")), badLine);
   ok("CP1 U3: underneath, the EICAR file is never served (409 while checked, 410 once removed)", (servedB === null || servedB === 409) && (await bytes(docB)) === 410, { servedB });
   await p.locator(row(lineBad.id)).screenshot({ path: join(SHOTS, "u3-375-removed.png") });
@@ -170,6 +178,23 @@ try {
       { fit, axe: axe.violations.map((v) => `${v.id}: ${v.nodes.length}`) });
     await o.ctx.close();
   }
+
+  // ------------------------------------------- U6 (break M1): a failed ask-again never drops an upload on another line
+  const { ctx: ctx6, p: p6 } = await open(1440, 900);   // the unreadable file is still checking: the page asks every 4 s
+  await p6.route("**/api/link/files/uploads/*", async (r) => { if (r.request().method() === "PATCH") await new Promise((res) => setTimeout(res, 2500)); await r.continue().catch(() => undefined); });
+  let refused6 = 0;
+  await p6.route("**/api/link/documents", async (r) => { refused6++; await r.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Service Unavailable", status: 503 }) }); });
+  const big = Buffer.from(textPdf(["SYNTHETIC SPECIMEN - CP1-UPLOAD-STATE replacement", run, ...Array.from({ length: 40_000 }, (_, i) => `Sample filler line ${String(i).padStart(6, "0")} for the slow upload (CP1 U6).`)]));
+  const [chooser6] = await Promise.all([p6.waitForEvent("filechooser"), p6.locator(`${row(lineBad.id)} [data-link-upload]`).first().click()]);
+  await chooser6.setFiles({ name: `replacement-${run}.pdf`, mimeType: "application/pdf", buffer: big });
+  const askedWhileUploading = await until(async () => refused6 >= 2, 30_000);
+  const listKept = (await p6.locator("[data-link-documents]").count()) === 1 && (await p6.getByText("Your documents could not be loaded").count()) === 0;
+  await p6.unroute("**/api/link/documents");
+  const done6 = await p6.locator(`${row(lineBad.id)} [data-upload-words='done']`).waitFor({ timeout: 120_000 }).then(() => true, () => false);
+  const [docR] = fileOn(lineBad.id);
+  ok("CP1 U6 (break M1): two ask-agains answered 503 during a slow upload on another line keep the list on screen, and the upload finishes and is stored",
+    askedWhileUploading && listKept && done6 && !!docR && docR !== docB, { refused6, listKept, done6, docR, docB });
+  await ctx6.close();
   ok("CP1 U5: no page error", errors.length === 0, errors.slice(0, 3));
 } finally {
   await browser.close();
