@@ -79,7 +79,7 @@ export const HELP: readonly HelpEntry[] = [
       "This page shows the agreement your representative sent you, with its fees and who represents you.",
       "Read it, confirm the code we email you when asked, then agree and sign.",
       "If something looks wrong, decline instead and tell your representative why.",
-      "The link works once; after signing, it shows only what is left to do, such as paying an invoice.",
+      "You sign once; after signing, the same link shows only what is left to do, such as paying an invoice.",
     ],
     link: { label: "How we protect your data", to: "/trust" },
   },
@@ -99,6 +99,15 @@ export const HELP: readonly HelpEntry[] = [
       "Forms are filled from these answers once they are declared and confirmed.",
     ],
     link: { label: "All cases", to: "/cases" },
+  },
+  {
+    id: "your-questions", title: "Your questions", where: "Your own questionnaire link",
+    sentences: [
+      "This page asks the questions about you that your representative needs.",
+      "Each answer is saved when you press Save.",
+      "To come back later, open your link again and ask for a new code.",
+    ],
+    link: { label: "How we protect your data", to: "/trust" },
   },
   {
     id: "form-status", title: "A form's status", where: "Cases › a case › Prepare application",

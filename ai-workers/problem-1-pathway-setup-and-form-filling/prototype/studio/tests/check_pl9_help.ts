@@ -40,6 +40,7 @@ const DEMO: [string, string, string][] = [
   ["client-sign", "modules/front-office/public-sign/sign-page.tsx", "7 Client signs by one link"],
   ["case-overview", "runtime/case-overview.tsx", "8 Case"],
   ["questionnaire", "runtime/questionnaire.tsx", "9 Client questionnaire"],
+  ["your-questions", "runtime/questionnaire.tsx", "9 The client's own link (/link)"],
   ["form-status", "runtime/forms.tsx", "10 Forms filled (form status)"],
   ["submission", "runtime/submission.tsx", "10 Submission recorded"],
   ["release-pin", "pages/combination.tsx", "Set-up: release pin"],
@@ -52,7 +53,7 @@ ok("PL-9 H1: the help list has no id twice", ids.size === HELP.length, HELP.map(
 for (const [id, file, screen] of DEMO) {
   ok(`PL-9 H1: demo screen "${screen}" has a help entry "${id}"`, ids.has(id));
   const src = readFileSync(join(WEB, file), "utf8");
-  ok(`PL-9 H1: demo screen "${screen}" places its "?" (<HelpTip id="${id}" /> in ${file})`, src.includes(`<HelpTip id="${id}" />`));
+  ok(`PL-9 H1: demo screen "${screen}" places its "?" (<HelpTip id="${id}" /> in ${file})`, src.includes(`<HelpTip id="${id}" />`) || new RegExp(`<HelpTip id=\\{[^}]*"${id}"[^}]*\\} />`).test(src));
 }
 /** Every address the app routes: App.tsx's (APP_ROUTES in modules.tsx, read as text: it uses Vite's import.meta.glob) and
  *  each module's routes.tsx, as patterns. */
@@ -68,9 +69,7 @@ for (const e of HELP) {
   ok(`PL-9 H2: "${e.id}" is 2 to 5 sentences, each one sentence ending in a full stop`, e.sentences.length >= 2 && e.sentences.length <= 5 && e.sentences.every((s) => /^[A-Z].*\.$/.test(s) && !/\.\s+[A-Z]/.test(s)), e.sentences);
   ok(`PL-9 H2: "${e.id}" has one link, in the app, to an address it routes (${e.link.to})`, e.link.to.startsWith("/") && !e.link.to.startsWith("//") && routed(e.link.to));
 }
-// The mutation (Done when): the same H1 test on a list with one entry removed must fail.
-const without = new Set([...ids].filter((i) => i !== DEMO[5][0]));
-ok("PL-9 H1 mutation: with one demo screen's entry removed, H1 fails", DEMO.some(([id]) => !without.has(id)));
+// The mutation itself (remove one entry from HELP → H1 fails, exit 1) is run by hand and its output is in the PR body.
 
 if (process.argv[2] === undefined) { console.log("(no port given: the browser part H3, H4 is skipped)"); process.exit(summary("PL-9 help (no server)")); }
 if (PORT === 4400 || DB === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -191,6 +190,23 @@ try {
   const clientActor = one(`select client_actor_id from runtime_case where id = '${kase.id}'`);
   const cl = await context({ actor: clientActor });
   await cl.p.goto(`${BASE}/cases/${kase.id}/questionnaire`); await tip(cl.p, "questionnaire", "Client questionnaire");
+  // The client's own link (research §1, screen 9): a partner on the case opens their link with its code, as CP1's check does.
+  const partner = (await call("POST", `/runtime/cases/${kase.id}/people`, { role: "spouse_or_partner", displayName: `Sample Partner PL9 ${run}` }, officer)).body?.subject_id as string;
+  await call("PUT", `/runtime/cases/${kase.id}/answers/${partner}/person.date_of_birth`, { value: yearsAgo(38), expectedId: null }, officer);
+  const ADDRESS = `partner.pl9.${run}@example.com`;
+  await call("POST", `/runtime/cases/${kase.id}/people/${partner}/link`, { address: ADDRESS }, clientActor);
+  const linkInbox = async () => ((await call("GET", `/demo/inbox?address=${encodeURIComponent(ADDRESS)}`, undefined, null)).body?.messages ?? []) as { kind: string; link?: string; body?: string }[];
+  const ltok = /#t=([A-Za-z0-9_-]{43})/.exec((await linkInbox()).find((x) => x.kind === "link")?.link ?? "")?.[1] ?? "";
+  await call("POST", "/link/code/send", { token: ltok }, null);
+  const lcode = (/code is (\d{3}) (\d{3})/.exec((await linkInbox()).find((x) => x.kind === "code")?.body ?? "") ?? []).slice(1).join("");
+  const lsession = ((await call("POST", "/link/code", { token: ltok, code: lcode }, null)).body?.session as string) ?? "";
+  await fetch(`${BASE}/api/link/consent`, { method: "POST", headers: { authorization: `Bearer ${lsession}` } });
+  ok("PL-9 setup: the partner's own link, opened with its code", !!partner && !!lsession, { partner, session: !!lsession });
+  const lk = await context();
+  await lk.ctx.addInitScript((v) => { try { sessionStorage.setItem("xr-link-session", v); } catch { /* private window */ } }, JSON.stringify({ session: lsession, case_id: kase.id, subject_id: partner }));
+  await lk.p.goto(`${BASE}/link`); await tip(lk.p, "your-questions", "The client's own link (/link)");
+  const staffWords = await lk.p.getByRole("button", { name: "Help: The client questionnaire", exact: true }).count();
+  ok("PL-9 H3: the client's own link shows its own help, never the staff questionnaire's", staffWords === 0, staffWords);
   const au = await context({ actor: AUTHOR });
   await au.p.goto(`${BASE}/c/${vv}`); await tip(au.p, "release-pin", "Combination (release pin)");
 
