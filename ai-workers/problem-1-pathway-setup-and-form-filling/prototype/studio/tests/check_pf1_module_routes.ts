@@ -74,7 +74,7 @@ try {
   const appPaths = [...app.matchAll(/<Route\s+path="([^"]+)"/g)].map((m) => m[1]).filter((p) => p !== "*");
   const listed = [...(mod.match(/APP_ROUTES = \[([\s\S]*?)\] as const/)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   ok("PF-1: APP_ROUTES in modules.tsx = every <Route path> in App.tsx but the catch-alls", appPaths.length > 20 && JSON.stringify([...appPaths].sort()) === JSON.stringify([...listed].sort()), { onlyApp: appPaths.filter((p) => !listed.includes(p)), onlyList: listed.filter((p) => !appPaths.includes(p)) });
-  ok("PF-1: App.tsx renders {moduleRoutes} once, just ahead of its top-level catch-all", (app.match(/\{moduleRoutes\}/g) ?? []).length === 1 && /\{moduleRoutes\}<Route path="\*" element=\{<KnownPerson><Shell \/><\/KnownPerson>\} \/><\/Routes>/.test(app));
+  ok("PF-1: App.tsx renders {moduleRoutes} once, just ahead of its top-level catch-all", (app.match(/\{moduleRoutes\}/g) ?? []).length === 1 && /\{moduleRoutes\}<Route path="\*" element=\{<ContentOrNotFound \/>\} \/><\/Routes>/.test(app));   // IR-12 BR-6: Content or not found
 
   // 1 default build: no fixture shipped; fixture build: the fixture is in.
   const plain = build("plain", false);

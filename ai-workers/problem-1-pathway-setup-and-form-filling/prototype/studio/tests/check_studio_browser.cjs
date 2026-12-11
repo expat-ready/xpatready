@@ -43,7 +43,7 @@ const step = (name, ok, detail) => { log.push({ name, ok: !!ok, detail: detail =
   const toasts = async () => (await p.locator("[aria-live=polite] p").allTextContents()).join(" | ");
   const go = async (u) => { await p.goto(`${URL}${u}`); await idle(); };
   const reset = async (label) => {
-    await go("/"); await click(btn("Demo")); await click(p.getByRole("menuitem", { name: /Reset demo/ })); // demo controls live in one menu (P-35)
+    await go("/content"); await click(btn("Demo")); await click(p.getByRole("menuitem", { name: /Reset demo/ })); // demo controls live in one menu (P-35)
     await p.getByLabel("Type RESET to confirm").fill("RESET");
     await click(p.getByRole("dialog").getByRole("button", { name: "Reset everything" }));
     await p.getByRole("dialog").getByText(/rows and \d+ working files removed/).waitFor({ timeout: 60000 });
@@ -61,7 +61,7 @@ const step = (name, ok, detail) => { log.push({ name, ok: !!ok, detail: detail =
     // S7 (P-148): the Demo menu loads the six; this suite runs on the suites' fixture (the older sample with the reviewed
     // work-permit release), loaded through the API as test data (plan step 6), never from the menu.
     await p.request.fetch(`${URL}/api/demo/load`, { method: "POST", headers: { "x-actor": "user-A" }, timeout: 180000 });
-    await go("/");
+    await go("/content");
     // Screen 01 catalogue: one tree per pathway; a combination is a last-level row with combinationId.
     const leaves = (ns) => ns.flatMap((n) => (n.kind === "combination" ? [n] : leaves(n.children)));
     const ind = await api("/catalogue?pathway=INDIVIDUAL"), cor = await api("/catalogue?pathway=CORPORATE");
@@ -78,7 +78,7 @@ const step = (name, ok, detail) => { log.push({ name, ok: !!ok, detail: detail =
   const compId = (comps, key) => comps.find((c) => c.nodeKey === NODE[key])?.id;
 
   // ================================================================ PASS A: the sample path
-  await go("/");
+  await go("/content");
   await reset("A0");
   await shot("A1-empty.png");
   const first = await loadSamples("A1");
@@ -239,7 +239,7 @@ const step = (name, ok, detail) => { log.push({ name, ok: !!ok, detail: detail =
   let pathways = [];
   for (let i = 0; i < 40 && !pathways.length; i++) { pathways = (await api("/structure?pathwayType=INDIVIDUAL")).nodes.filter((n) => n.level === "pathway").map((n) => n.label); if (!pathways.length) await p.waitForTimeout(250); }
   step("B0b: the first Retail Pathway is added on Program structure through the Add pop-up (P-112 name, P-127)", pathways.join() === "Temporary residence", pathways.join());
-  await go("/");
+  await go("/content");
   // S3 (P-125): every name is added on Program structure, here through its Add pop-up opened in place from Immigration
   // programs (P-128 (5)); Start setup on the new card creates the combination and opens it on its Forms tab (S5).
   await click(p.locator("[data-add-combination]")); await p.locator("[data-add-dialog]").waitFor();
