@@ -24,9 +24,17 @@ type Q = ViewSection["questions"][number];
 type Unit = { id: string; title: string; from: ViewSection; questions: Q[] };
 
 /** Near-equal pieces of at most `max` (31 → 5, 5, 5, 5, 5, 3, 3 would leave a stub; this gives 5, 5, 5, 4, 4, 4, 4). */
-function pieces<T>(xs: T[], max: number): T[][] {
+/** `glued(x, chain)`: x stays in the piece of the questions just before it (a follow-up its condition asks for, such as the
+ *  details a "yes" requires), so a chain is never cut; with no glue the pieces are exactly the near-equal ones. */
+function pieces<T>(xs: T[], max: number, glued: (x: T, chain: T[]) => boolean = () => false): T[][] {
+  const chains: T[][] = [];
+  for (const x of xs) { const last = chains[chains.length - 1]; if (last && glued(x, last)) last.push(x); else chains.push([x]); }
   const n = Math.ceil(xs.length / max), out: T[][] = [];
-  for (let i = 0, at = 0; i < n; i++) { const size = Math.ceil((xs.length - at) / (n - i)); out.push(xs.slice(at, at + size)); at += size; }
+  for (let i = 0, at = 0; at < chains.length; i++) {
+    const left = chains.slice(at).reduce((k, c) => k + c.length, 0), size = Math.ceil(left / Math.max(1, n - i)), piece: T[] = [];
+    while (at < chains.length && (!piece.length || (piece.length + chains[at].length <= size && piece.length + chains[at].length <= max))) piece.push(...chains[at++]);
+    out.push(piece);
+  }
   return out;
 }
 
@@ -75,7 +83,7 @@ const listTitle = (s: ViewSection) => (s.questions.some((q) => !q.group) ? `${s.
  *  where that person first shows. `base`: the parts of the same questionnaire with no answers given (partMapOf); a
  *  question it holds stays in its part, so an answer never re-cuts the parts; a question only an answer adds (a form
  *  that starts to apply) goes into a new part of its own section, after the parts before it. */
-export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap, screening: (q: Q) => boolean = () => false): V {
+export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap, screening: (q: Q) => boolean = () => false, reads: (q: Q) => ReadonlySet<string> = () => new Set()): V {
   const out: ViewSection[] = [];
   /** Where each (person, fact) now is, so a check on it names its part. */
   const partOfFact = new Map<string, string>();
@@ -111,7 +119,8 @@ export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap, s
       // QA-439: a screening question (an answer a form waits for: date of birth, marital status) goes into the section's
       // first piece, so the parts it decides never come before it.
       const grouped = s.questions.filter((q) => q.group), single = [...s.questions.filter((q) => !q.group && screening(q)), ...s.questions.filter((q) => !q.group && !screening(q))];
-      const cut = single.length ? pieces(single, PART_BOXES) : [];
+      // A question whose condition reads one just before it (the details a "yes" requires) stays on that question's part.
+      const cut = single.length ? pieces(single, PART_BOXES, (q, chain) => { const r = reads(q); return chain.some((c) => r.has(c.fact)); }) : [];
       cut.forEach((qs, i) => {
         const unit: Unit = { id: cut.length === 1 && !grouped.length ? s.section : `${s.section}~${i + 1}`, title: cut.length > 1 ? `${s.title} (${i + 1} of ${cut.length})` : s.title, from: s, questions: qs };
         if (size + qs.length > PART_BOXES) close();

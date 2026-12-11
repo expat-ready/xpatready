@@ -610,7 +610,7 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
   // order with no answers given (partOrder false) reads the sections themselves.
   // The parts are cut on the questionnaire with no answers given and kept while the client answers (review I1).
   if (mode !== "sqr" || opts.partOrder === false) return view;
-  const base = noAnswerParts(s, people, mode, today, () => partMapOf(clientParts(caseView(s, people, [], [], mode, today, [], { partOrder: false, decides }), undefined, (q) => decides.screens?.has(`${q.subjectId}|${q.fact}`) ?? false)));
+  const base = noAnswerParts(s, people, mode, today, () => partMapOf(clientParts(caseView(s, people, [], [], mode, today, [], { partOrder: false, decides }), undefined, (q) => decides.screens?.has(`${q.subjectId}|${q.fact}`) ?? false, (q) => { const p = placementOf(s, q.fact); return new Set(p?.condition ? readsOf(s, p.condition) : []); })));
   return clientParts(view, base);
 }
 export type CaseView = ReturnType<typeof caseView>;

@@ -76,6 +76,16 @@ ok("1 fail: a section of 6 questions is never one part (it becomes 3 + 3)", (() 
   const v = clientParts(viewOf([{ sections: [{ singles: Array.from({ length: 6 }, () => ({ hidden: false, required: true, answer: null, problem: false })), grouped: 0 }], relatives: [], sibling: false }]));
   return v.sections.map((s) => s.questions.length).join(",") === "3,3" && v.sections.map((s) => s.title).join(" | ") === "Title of s0 (1 of 2) | Title of s0 (2 of 2)";
 })());
+// CI r1c on #6405: a follow-up its condition asks for (the details a "yes" requires) was cut onto the next part, so the
+// part with the "yes" could not name it as missing. With the condition's reads given, it stays with the question it reads.
+ok("1 follow-up: a question whose condition reads the one before it is never cut from it (10 questions, follow-up 6th)", (() => {
+  const v0 = viewOf([{ sections: [{ singles: Array.from({ length: 10 }, () => ({ hidden: false, required: true, answer: null, problem: false })), grouped: 0 }], relatives: [], sibling: false }]);
+  const qs = v0.sections[0].questions, trigger = qs[4].fact, follow = qs[5].fact;
+  const plain = clientParts(v0), glued = clientParts(v0, undefined, () => false, (q) => new Set(q.fact === follow ? [trigger] : []));
+  const partOfFact = (v: QuestionnaireView, f: string) => v.sections.find((s) => s.questions.some((q) => q.fact === f))?.section;
+  return partOfFact(plain, trigger) !== partOfFact(plain, follow) && partOfFact(glued, trigger) === partOfFact(glued, follow)
+    && glued.sections.every((s) => s.questions.length <= PART_BOXES) && factSet(v0) === factSet(glued);
+})());
 ok("1 pass: short neighbouring sections of one person share a part (2 + 3 = 5), a sixth starts the next", (() => {
   const q = (n: number) => Array.from({ length: n }, () => ({ hidden: false, required: false, answer: null, problem: false }));
   const v = clientParts(viewOf([{ sections: [{ singles: q(2), grouped: 0 }, { singles: q(3), grouped: 0 }, { singles: q(1), grouped: 0 }], relatives: [], sibling: false }]));

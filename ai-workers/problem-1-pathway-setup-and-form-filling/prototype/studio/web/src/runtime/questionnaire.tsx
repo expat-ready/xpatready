@@ -654,7 +654,10 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
   );
   // Saved answers of this part that do not pass their checks (stored and flagged, P-47): never reported as plainly saved.
   const needFix = cells.filter(({ q, row }) => (cellAnswer(q, row)?.problems.length ?? 0) > 0).length;
-  const confirmWords = [...new Set(cells.map(({ q, row }) => cellAnswer(q, row)?.why).filter(Boolean))];
+  // PL-17: a list's entries are a part of their own, so with no entry its "None apply" is the part's only answer; its words
+  // are said here as an answered question's are (whose answer it is and what it does).
+  const groupWords = part.group && part.group.rows === 0 ? part.group.none_apply?.why : undefined;
+  const confirmWords = [...new Set([...cells.map(({ q, row }) => cellAnswer(q, row)?.why), groupWords].filter(Boolean))];
 
   return (
     <div className="mx-auto max-w-xl">
