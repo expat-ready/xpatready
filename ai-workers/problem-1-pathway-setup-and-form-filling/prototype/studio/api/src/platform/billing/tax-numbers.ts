@@ -14,7 +14,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { firmScope } from "../firm-scope.ts";
 import { z } from "zod";
-import { parseInput, strict } from "../http/input.ts";
+import { strict } from "../http/input.ts";
 import { problem } from "../identity/keys.ts";
 import type { StaffContext } from "../identity/keys.ts";
 import type { BillingPorts } from "./webhook.ts";
@@ -34,6 +34,7 @@ export const qstOf = (v: string) => { const m = QST_FORMAT_SAMPLE.exec(v); retur
 const number = z.string().max(40).nullable().optional();
 /** `version` is the record's version as the page read it (null: nothing recorded yet). STANDARDS §4: a stale save is 409. */
 export const TaxNumbersBody = strict({ notRegistered: z.boolean(), gstHstNumber: number, qstNumber: number, version: z.string().max(40).nullable() });
+export type TaxNumbersInput = z.infer<typeof TaxNumbersBody>;
 export const STALE_WORDS = "These numbers were changed since you opened them (another tab or another person). Nothing was saved. Check the numbers now shown, then save again if they still need a change.";
 
 type Tax = { gstHstNumber: string | null; qstNumber: string | null; notRegistered: boolean; version: string | null };
@@ -62,8 +63,8 @@ const fieldError = (fields: Record<string, string>) => problem(422, "Check the d
 export class TaxNumbers {
   constructor(private readonly db: PrismaClient, private readonly ports: Pick<BillingPorts, "audit">) {}
 
-  async set(s: StaffContext, body: unknown) {
-    const b = parseInput(TaxNumbersBody, body ?? {});
+  /** `b` is parsed at the route (PF-28: parseInput(TaxNumbersBody), 422 with the fields named). */
+  async set(s: StaffContext, b: TaxNumbersInput) {
     const firm = await this.db.platformFirm.findUniqueOrThrow({ where: { id: s.firmId } });
     if (firm.countryCode !== "CA") return problem(409, "Not asked", NOT_ASKED_WORDS, { code: "NOT_ASKED" });
     const province = provinceOf(firm);

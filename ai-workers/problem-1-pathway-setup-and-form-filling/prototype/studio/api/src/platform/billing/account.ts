@@ -16,7 +16,7 @@ import { EVENT } from "../../../../ports/events.ts";
 import { firmScope } from "../firm-scope.ts";
 import { parseInput } from "../http/input.ts";
 import type { StaffContext } from "../identity/keys.ts";
-import { TaxNumbers, taxNumbersView, taxOf } from "./tax-numbers.ts";
+import { TaxNumbers, taxNumbersView, taxOf, type TaxNumbersInput } from "./tax-numbers.ts";
 import { ADDRESS_NEEDED, type BillingPorts } from "./webhook.ts";
 
 export const DELETION_DAYS = 90;
@@ -100,7 +100,7 @@ export class BillingAccount {
   }
 
   /** SA4-TAXNUM: the firm's GST/HST and QST numbers, or its "not registered" (tax-numbers.ts). */
-  setTaxNumbers(s: StaffContext, body: unknown) { return new TaxNumbers(this.db, this.ports).set(s, body); }
+  setTaxNumbers(s: StaffContext, body: TaxNumbersInput) { return new TaxNumbers(this.db, this.ports).set(s, body); }
 
   async card(s: StaffContext) {
     const sub = await this.current(s.firmId);
