@@ -1,0 +1,28 @@
+# #6423 comments for the Lead (the lane's own PR comments are refused by auto mode, P-892; P-911)
+
+## 11 Dec 12:0x IST
+**Migration diff ready for the tech lead's read (money and migration)**: head `6cb4623dce76e279209c698f33cbcaa3b6bb7909`.
+* #6422 (SA1-COUNTRY) merged at 06:18 UTC. `origin/main` is merged into this branch with no conflict.
+* Migration folder: `prisma/migrations/20261211120000_platform__sa4_taxnum/`, stamped after `20261211053000_shared__sa1_country`.
+  * `migration.sql` adds one table, `platform_firm_tax`, with:
+    * key `firm_id`, and a key into `platform_firm` (RESTRICT);
+    * the GST/HST and QST format checks, and the check that a firm marked "not registered" holds no number;
+    * PF-12's forced policy and its firm-first trigger.
+  * `rollback.sql`: `DROP TABLE IF EXISTS "platform_firm_tax";`.
+  * Schema: `prisma/schema/platform-firm-tax.prisma`, plus one back-relation line (`tax`) in `platform.prisma`. No existing table or column changes.
+* Pack on fresh isolated copies built from this head, all exit 0:
+
+  | Check | Result |
+  |---|---|
+  | check_sa4_taxnum | 26/26 |
+  | check_sa4_taxnum_browser | 14/14 |
+  | check_r121_invoice_tax | 28/28 |
+  | check_r121_invoice_number | 15/15 |
+  | check_pf12_walls | 111/0 |
+  | check_pf3_platform_schema | 75/0 |
+  | j_21 | 17/17 |
+  | check_pf5_signup_billing | 107/0 |
+  | check_pf5s2_billing_browser | 55/55 |
+
+* Next: the fresh reviewer reads only the changes since the earlier head, and challenges the concept addendum against the built section.
+
