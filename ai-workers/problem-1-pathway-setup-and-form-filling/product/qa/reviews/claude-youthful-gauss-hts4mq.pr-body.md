@@ -43,7 +43,40 @@ What could break: (1) Each screen gets one more button beside a heading. The hea
 Mutation: removing the `retainer-check` entry from `HELP` fails H1 ("demo screen "6 Retainer (the Code's items)" has a help entry") and the screen's own `helpEntry` throws. The check also runs the same H1 test on a list with one entry removed and asserts that it fails.
 
 ## Checks and results
-RESULTS_PLACEHOLDER
+* `check_pl9_help.ts`, isolated copy `screens_pl9`, :4446, PLATFORM_IDENTITY=local, never :4400:
+  * On 637c77539e: 140/143. The 3 failures were test setup, fixed in 56713ea599: the signing mail is now waited for, the questionnaire is opened as the case's client, and the /help#id focus step was corrected.
+  * On 56713ea599: **153/153, exit 0**. The fresh reviewer also ran it on its own copy: 153/153, exit 0.
+  * On d7648ee2a6, through `run-suites.sh --only`: **164/164, PASS**. This run adds the client's own `/link` step and the malformed `/help#` address.
+  * Label pack (P-312) on a fresh isolated copy `screens_pl9b` :4447, built from d7648ee2a6, started and stopped in the same command: **164/164, exit 0**.
+* Mutation on d7648ee2a6: removing the `retainer-check` entry from `HELP` gives "FAIL PL-9 H1: demo screen "6 Retainer (the Code's items)" has a help entry "retainer-check"" (69/70, exit 1). The fresh reviewer's own mutation run on 56713ea599: 65/66, exit 1. The tree was restored after each run.
+* Neighbouring suites on d7648ee2a6 (`run-suites.sh --only`, each on its own isolated copy), all PASS:
+
+  | Suite | Result |
+  |---|---|
+  | `check_c76_ready_browser.ts` | 53/53 |
+  | `check_fo13s_conflict_browser.ts` | 41/41 |
+  | `check_fo5s_retainer_screens_browser.ts` | 66/66 |
+  | `check_ir7_client_brand_browser.ts` | 35/35 |
+  | `check_ir8_trust_browser.ts` | 40/40 |
+  | `check_pf18h_home_browser.ts` | 25/25 |
+  | `check_pf1_module_routes.ts` | 28/28 |
+  | `check_pf5s1_signup_browser.ts` | 54/54 |
+  | `check_pl9_help.ts` | 164/164 |
+* `run-suites.sh --changed origin/main..HEAD` selects 335 suites: the touched pages are read by many browser suites. Per `/next` §4, only the touched and nearest suites were run here (above); pr-suites runs the rest on GitHub.
+* `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base 413 (no rise). `tsc --noEmit` (web): clean. `pr-body-check.py`: PASS.
+* Walk at 1440 px: the check walks each screen as its person, then opens /help, which is the next step for someone reading the help. The reviewer's keyboard-only walk scored 9/10 (journey-test). No page error, no sideways scroll at 400, 720 (200 %) or 1024 px.
+* `module-cards.py`: the failures it reports are already on main (MODULE.cases.md is 41 lines, plus stale row files). None names a file of this PR.
+
+## Round 1 answers (reviewer Changes 56713ea599, breaker Changes 56713ea599)
+* Reviewer I-1 / breaker M1: fixed in 1b84ef33a9. The person's own link showed the staff questionnaire help, with an "All cases" link into `/cases`. It now has its own entry, `your-questions`, chosen by `io.mode`; its link goes to the public `/trust`. The check opens `/link` as a partner on the case, with their code, and asserts that the staff entry is absent there.
+* Reviewer N-1 (routes comment moved): fixed in 1b84ef33a9.
+* Reviewer N-2 (an always-true "mutation" line in the check): removed in 1b84ef33a9. The real mutation is run by hand, and its output is above.
+* Reviewer N-3 / breaker m3 ("The link works once"): reworded in 1b84ef33a9.
+* Breaker m1 (`/help#%E0%A4%A` threw a `URIError`): fixed in d7648ee2a6. The decode is guarded, and the check opens that address and asserts no page error.
+* Breaker m4 (staff wording in the place line the client reads): fixed in d7648ee2a6. It now reads "Your signing link", "Your own questionnaire link" and "Your case › Client questionnaire".
+* Breaker m5 (release pin said "the header says how many"): reworded in d7648ee2a6 to match the page: "this page says when the draft matches the release".
+* Breaker m2 (a help link on Sign up or the signing page leaves the page, and typed values are lost on Back): no code change. It is the same as any in-app link on those pages, P-993 (1) asks for same-tab links, and the sign-up sentence is about fixing a field after sending, not about leaving the page. Recommendation: part 2 could hide the link while a form there has unsaved values.
+* Breaker note (the case overview "?" sits alone above the Deadline card): no code change. The place line reads "Cases › a case", and the entry is about all three cards. It can move into a case header in part 2, with the case-tabs work.
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (PL-9, HELP-IN-APP, "help centre", HelpTip), the open PRs (help, PL-9, demo-script), main's code (`help-button.tsx` is PF-18s's raise-a-ticket panel, not help content; no `/help` route) and qa/BUGS.md; none.
 Docs read: none (no new library API; the team's `Panel`, `Button` and react-router `Link`/`useLocation` as already used, e.g. `modules/platform/settings/help-button.tsx`, `trust/public-trust-page.tsx`)
