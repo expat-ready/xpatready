@@ -130,7 +130,7 @@ async function smoke(name: string, secret: string, mode: Mode = {}, keep?: Fake)
   await new Promise<void>((r) => fake.server.listen(0, "127.0.0.1", r));
   const port = (fake.server.address() as { port: number }).port;
   writeFileSync(secretFile, secret);
-  const env: NodeJS.ProcessEnv = { PATH: `${fakeBin}:${process.env.PATH}`, HOME: work, SMOKE_EXPECT_ENVIRONMENT: "test", FAKE_SECRET: secretFile };
+  const env: NodeJS.ProcessEnv = { PATH: `${fakeBin}:${process.env.PATH}`, HOME: work, SMOKE_EXPECT_ENVIRONMENT: "test", FAKE_SECRET: secretFile, SMOKE_PASSKEY: "off" }; // check 9 (R1.5-PROOF) has its own test
   const out = await new Promise<{ status: number | null; text: string }>((resolve) => {
     const p = spawn("bash", [script, `http://127.0.0.1:${port}`], { env });
     let text = ""; p.stdout.on("data", (c) => (text += c)); p.stderr.on("data", (c) => (text += c));
