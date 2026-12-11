@@ -56,6 +56,11 @@ const { ok, summary } = recorder();
   ok("CP1 P7 pass: answers missing in one part are one item, named by the part, listing its questions (a fresh case misses hundreds)",
     part.items.length === 1 && part.items[0].label === "Your passport: 2 answers to give" && part.items[0].questions.length === 2, part.items);
   ok("CP1 P7 fail: a part with nothing missing is no item", fam([sec("P", [])], []).items.length === 0);
+  const merged = fam([{ ...sec("P", ["Their full name"]), title: "Your parent 1" }, { ...sec("P/parent_1", ["Their date of birth", "Their country of birth"]), title: "Your parent 1" }],
+    [{ subject: "P", label: "Client A", lines: [line("d9", "requested")] }]);
+  ok("CP1 P8 pass: one person's parts of one title (their relatives' too) are one item, and documents come first",
+    merged.items.length === 2 && merged.items[0].kind === "document" && merged.items[1].label === "Your parent 1: 3 answers to give" && merged.items[1].person.subject_id === "P", merged.items.map((i) => i.label));
+  ok("CP1 P8 fail: parts of different titles stay apart", fam([{ ...sec("P", ["x"]), title: "A" }, { ...sec("P", ["y"]), title: "B" }], []).items.length === 2);
   const empty = fam([], []);
   ok("CP1 P6 pass: with nothing open, the empty line", empty.empty_words === STILL_NEEDED_WORDS.empty && empty.empty_words === "Nothing needed from you right now.");
   ok("CP1 P6 fail: with one item open, no empty line", three.empty_words === null);

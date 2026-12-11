@@ -26,13 +26,19 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 export const dayWords = (iso: string) => { const d = new Date(iso); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
 
 function answerItems(sections: NeedSection[], labelOf: (subject: string) => string): StillNeededItem[] {
-  // One item per part of the questionnaire with answers missing (a fresh case misses hundreds: one line each would bury the
-  // documents), named by the part, listing the questions it still needs.
-  return sections.filter((s) => s.missing.length).map((s) => ({
-    id: `answer:${s.subjectId}|${s.section}`, kind: "answer" as const,
-    person: { subject_id: ownerOf(s.subjectId), label: labelOf(ownerOf(s.subjectId)) || s.about_label || "" },
-    label: s.missing.length === 1 ? `${s.title ?? s.section}: ${s.missing[0]}` : W.answers(s.title ?? s.section, s.missing.length),
-    questions: s.missing, note: null, opens: { kind: "answers" as const, section: s.section },
+  // One item per person and part of the questionnaire with answers missing (a fresh case misses hundreds: one line each would
+  // bury the documents); a relative's parts (`<person>/parent_1`) are the person's, so parts of one title are merged.
+  const parts = new Map<string, { owner: string; s: NeedSection; missing: string[] }>();
+  for (const s of sections.filter((x) => x.missing.length)) {
+    const owner = ownerOf(s.subjectId), key = `${owner}|${s.title ?? s.section}`;
+    const got = parts.get(key);
+    if (got) got.missing.push(...s.missing); else parts.set(key, { owner, s, missing: [...s.missing] });
+  }
+  return [...parts.values()].map(({ owner, s, missing }) => ({
+    id: `answer:${owner}|${s.title ?? s.section}`, kind: "answer" as const,
+    person: { subject_id: owner, label: labelOf(owner) || s.about_label || "" },
+    label: missing.length === 1 ? `${s.title ?? s.section}: ${missing[0]}` : W.answers(s.title ?? s.section, missing.length),
+    questions: missing, note: null, opens: { kind: "answers" as const, section: s.section },
   }));
 }
 
@@ -61,7 +67,8 @@ export function stillNeeded(a: {
   hidden: { label: string; sections: NeedSection[]; people: NeedPerson[] }[];
   byClient: (by: string) => boolean;
 }): StillNeeded {
-  const items = [...answerItems(a.shownSections, a.labelOf), ...documentItems(a.shownPeople)];
+  // Documents first (a file to send is the quickest thing to do), then the parts with answers to give.
+  const items = [...documentItems(a.shownPeople), ...answerItems(a.shownSections, a.labelOf)];
   const private_counts = a.hidden.map((h) => ({ count: answerItems(h.sections, a.labelOf).length + documentItems(h.people).length, label: h.label }))
     .filter((h) => h.count > 0).map((h) => ({ ...h, words: W.privateCount(h.label, h.count) }));
   return { scope: a.scope, items, private_counts, received_by_staff: receivedByStaff(a.shownPeople, a.byClient), empty_words: items.length || private_counts.length ? null : W.empty };

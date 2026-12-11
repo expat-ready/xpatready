@@ -39,6 +39,5 @@ export const STILL_NEEDED_WORDS = {
   privateCount: (label: string, n: number) => `${label}: ${n} still needed`,
   received: (on: string) => `Received by your case officer on ${on} ✓`,
   answers: (part: string, n: number) => `${part}: ${n} answers to give`,
-  answerOn: "Answer it on your secure link.",
-  uploadOn: "Upload it on your secure link.",
+  doneOn: "Answer and upload these on your secure link; each leaves this list once it is done.",
 } as const;
