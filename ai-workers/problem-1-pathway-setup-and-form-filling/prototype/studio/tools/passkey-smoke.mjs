@@ -157,11 +157,13 @@ const listIds = async (token) => { const r = await call("GET", "/api/platform/me
  *  sign-in after a sign-out waits until past the next whole second, with a margin. */
 let signedOutAt = 0;
 const signOut = async (token) => { const r = await call("POST", "/api/platform/session/sign-out", { token }); signedOutAt = Date.now(); return r; };
+/** The clean-up's last sign-out: a refusal is said (Copilot on #6442), never taken as signed out. */
+const endSession = async (token) => { const o = await signOut(token); if (o.status !== 200) no(`clean-up: signing out ${why(o)}, so that session may stay live until it runs out`); };
 const pastSignOut = async () => { const t = Math.floor(signedOutAt / 1000) * 1000 + 1000 + 1200 - Date.now(); if (signedOutAt && t > 0) await sleep(t); };
 /** This run's passkey in a list: its own credential id, or the one id that was not there before the add. */
 const oursIn = (ids) => { if (!ids || !before) return null; const fresh = ids.filter((id) => !before.includes(id)); return ids.includes(credId) ? credId : fresh.length === 1 ? fresh[0] : fresh.length ? undefined : null; };
 
-let password1 = null, passkeyToken = null, before = null, tried = false, ours = null, removed = false;
+let password1 = null, passkeyToken = null, before = null, tried = false, ours = null;
 try {
   // a. signed in, fresh
   password1 = await passwordSignIn("sign-in");
@@ -219,12 +221,12 @@ try {
         let d = await call("DELETE", `/api/platform/me/passkeys/${encodeURIComponent(mine)}`, { token });
         if (d.status === 401 && !again && await fresh()) d = await call("DELETE", `/api/platform/me/passkeys/${encodeURIComponent(mine)}`, { token });   // review r1 nit 2: a dead or old session
         const left = token ? await listIds(token) : null;
-        removed = (d.status === 204 || d.status === 200) && !!left && !left.includes(mine) && left.length === before.length;
+        const removed = (d.status === 204 || d.status === 200) && !!left && !left.includes(mine) && left.length === before.length;
         if (removed) ok(`removed the passkey this run added (DELETE /api/platform/me/passkeys/:id ${d.status}${again ? ", after a new password sign-in" : ""}): the account has ${left.length} passkey(s), as it started`);
         else no(`clean-up: DELETE /api/platform/me/passkeys/:id ${why(d)}; the list then had ${left ? left.length : "an unreadable number of"} passkey(s), ${before.length} before this run`);
       }
     }
-    if (token) await signOut(token);
-  } else if (password1) await signOut(password1);
+    if (token) await endSession(token);
+  } else if (password1) await endSession(password1);
 }
 process.exit(lines.includes("no") ? 1 : 0);

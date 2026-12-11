@@ -36,7 +36,7 @@ const KEY = randomBytes(20), KEY32 = base32(KEY), WRONG32 = base32(randomBytes(2
 const STAFF = "00000000-0000-4000-8000-0000000000a1";
 const PERSON = { staffId: STAFF, firmId: "f", firmKey: "sample-firm", active: true, locked: false } as Person;
 
-type Mode = { rp?: string; preexisting?: boolean; passkeysOff?: boolean };
+type Mode = { rp?: string; preexisting?: boolean; passkeysOff?: boolean; signOutFailsAfterDelete?: boolean };
 /** A fake of our doors (routes.ts, sign-in.ts, passkey-door.ts shapes); the passkey side is LocalPasskeys itself. */
 async function fakeStudio(mode: Mode = {}) {
   // Review r1 (Major): as identity/service.ts, a session's sign-in time is whole seconds (Cognito's auth_time) and a sign-out
@@ -79,7 +79,7 @@ async function fakeStudio(mode: Mode = {}) {
         lastStep = hit; attempts.delete(b.attempt); seen.signIns++;
         return send(res, 200, { token: issue(), tokenType: "Bearer", expiresIn: 3600 });
       }
-      if (m === "POST" && url === "/api/platform/session/sign-out") { const t = live(req); if (!t) return problem(res, 401, "Sign in again.", "NOT_SIGNED_IN"); tokens.set(t, false); revokedAt = Date.now(); return send(res, 200, { signedOut: true }); }
+      if (m === "POST" && url === "/api/platform/session/sign-out") { if (mode.signOutFailsAfterDelete && seen.deletes > 0) return problem(res, 500, "Something went wrong.", "INTERNAL"); const t = live(req); if (!t) return problem(res, 401, "Sign in again.", "NOT_SIGNED_IN"); tokens.set(t, false); revokedAt = Date.now(); return send(res, 200, { signedOut: true }); }
       if (m === "GET" && url === "/api/platform/me") return live(req) ? send(res, 200, { staffId: STAFF }) : problem(res, 401, "Sign in again.", "NOT_SIGNED_IN");
       if (url.startsWith("/api/platform/me/passkeys")) {
         const t = live(req); if (!t) return problem(res, 401, "Sign in again.", "NOT_SIGNED_IN");
@@ -173,7 +173,7 @@ const cleaned = (r: { lines: string[] }) => r.lines.some((l) => /^ok removed the
     ["bad-signature", "a tampered signature"], ["wrong-origin", "another site's origin"], ["no-uv", "no user verification"],
   ] as const;
   const runs = await Promise.all(faults.map(([f]) => direct(`fault: ${f}`, { fault: f })));
-  faults.forEach(([f, words], i) => {
+  faults.forEach(([, words], i) => {
     const r = runs[i];
     ok(`R1.5-PROOF fail (${words} at the passkey sign-in): the door's real check refuses it (401 PASSKEY_REFUSED), the script says so and exits 1`,
       r.status === 1 && r.fake.seen.finishAnswers.join() === "401" && r.fake.seen.passkeySignIns === 0 && noLines(r).length === 1 && /^no passkey sign-in: POST \/api\/platform\/session\/passkey answered 401 PASSKEY_REFUSED/.test(noLines(r)[0]), r.lines);
@@ -188,6 +188,9 @@ const cleaned = (r: { lines: string[] }) => r.lines.some((l) => /^ok removed the
   const off = await direct("passkeys off on the server", { mode: { passkeysOff: true } });
   ok("R1.5-PROOF (review r2 R2-1): on a stage with a domain, 503 PASSKEYS_NOT_SET_UP is a refusal (passkeys broke), never a skip: exit 1, nothing added, signed out",
     off.status === 1 && /^no adding: POST \/api\/platform\/me\/passkeys\/start answered 503 PASSKEYS_NOT_SET_UP/.test(noLines(off)[0] ?? "") && !off.lines.some((l) => l.startsWith("skip")) && off.after.length === 0 && [...off.fake.tokens.values()].every((v) => !v), off.lines);
+  const endFails = await direct("the last sign-out refused", { mode: { signOutFailsAfterDelete: true } });
+  ok("R1.5-PROOF fail (Copilot on #6442): the clean-up's last sign-out answering 500 is said as a refusal, exit 1, though the passkey was removed",
+    endFails.status === 1 && endFails.lines.some((l) => l.startsWith("ok removed")) && /^no clean-up: signing out answered 500/.test(noLines(endFails)[0] ?? "") && endFails.after.length === 0, endFails.lines);
   const bad = await direct("a malformed secret", { secret: "not json" });
   ok("R1.5-PROOF fail (a malformed secret): one plain line, exit 1, no door asked, nothing of the input printed", bad.status === 1 && bad.lines.length === 1 && /^no the secret on stdin is not a JSON object/.test(bad.lines[0]) && bad.fake.seen.signIns === 0 && !bad.text.includes("not json"), bad.lines);
   const https = await run(process.execPath, [smokeJs, "http://staging.example.com"], { PATH: process.env.PATH }, secretOf(KEY32));
