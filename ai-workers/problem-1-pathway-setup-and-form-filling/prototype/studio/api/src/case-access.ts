@@ -10,6 +10,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { firmScope } from "./platform/firm-scope.ts";
 import { holdsKey } from "./platform/identity/catalogue.ts";
+import { isStaffActor, type Actor } from "./core.ts";
 
 export const CASE_VIEW_ALL = "agent/case:view.all", CASE_VIEW_OWN = "agent/case:view.own";
 type Reader = PrismaClient | Prisma.TransactionClient;
@@ -69,13 +70,13 @@ export async function staffWhoMaySee(db: Reader, firmId: string, caseId: string)
 // IJ-1 (P-841): a signed-in staff member (core.ts StaffActor) sees the cases their keys allow, by the one rule above, with
 // the session's own keys; a simulated person keeps today's firm rule (these add nothing for them).
 /** The person's scope as a filter on Case: none for a simulated person; the session's `caseScope` for a staff member. */
-export async function staffCaseWhere(db: Reader, a: { staff?: { firmId: string; staffId: string; keys: readonly string[] } }): Promise<Prisma.CaseWhereInput> {
-  if (!a.staff) return {};
+export async function staffCaseWhere(db: Reader, a: Actor): Promise<Prisma.CaseWhereInput> {
+  if (!isStaffActor(a)) return {};
   return caseScopeWhere(await caseScope(db, { firmId: a.staff.firmId, staffId: a.staff.staffId, keys: a.staff.keys }));
 }
 /** May this person see this case? Always for a simulated person (the firm rule decides, as today); for a staff member,
  *  their scope, in one read. */
-export async function staffMaySee(db: Reader, a: { staff?: { firmId: string; staffId: string; keys: readonly string[] } }, caseId: string): Promise<boolean> {
-  if (!a.staff) return true;
+export async function staffMaySee(db: Reader, a: Actor, caseId: string): Promise<boolean> {
+  if (!isStaffActor(a)) return true;
   return !!(await db.case.findFirst({ where: { AND: [{ id: caseId }, await staffCaseWhere(db, a)] }, select: { id: true } }));
 }
