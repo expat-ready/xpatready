@@ -185,6 +185,10 @@ export class CaseChecklists {
       files: l.documents.filter((x) => x.current).map((x) => ({ id: x.id, file_name: x.file_name, words: x.scan ? CLIENT_SCAN_WORDS[x.scan] : "Uploaded ✓", removed: x.scan === "QUARANTINED" })) })) };
   }
 
+  /** CP1-STILLNEEDED (R1.101): every person's lines with their stored states and files, for the Still needed read
+   *  (api/src/still-needed.ts); no route of its own. */
+  async peopleLines(c: Reached) { return (await this.stored(c)).people; }
+
   /** The derived checklist (nothing stored), as #325, and everyone on the case with their age (C6.14's provider rules). */
   private async derive(c: Reached) {
     const s = this.r.snapshotOf(c), pin = c.pins[0];
