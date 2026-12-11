@@ -191,3 +191,28 @@ plain words (round 1 Nit 1, still open as a follow-up).
 **Verdict: Approve** (0 open Important). The two Nits are optional.
 
 Reviewer: Approve 655c5ede6f317763c229b8e45048f39f50dc6373
+
+## Round 3 (delta, 655c5ede6f..91d52dfc76)
+Fresh reviewer, diff only (P-303 / REVIEW.md §6). Head 91d52dfc76efefe95af925175e58df8b359e3ab4.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+What changed: `af71f9603e` merges origin/main `aaf689bc83` (merge base `098df97e6a`). `810acd9130` and `91d52dfc76`
+change records only (the round 2 notes, the PR body and comment files).
+1. **Nothing SA4 depends on is touched.** `git diff 655c5ede6f 91d52dfc76 --` on `api/src/platform/billing`, `prisma/`
+   and `web/src/modules/platform/saas` is empty. Main changes no schema, migration, `platform_firm`, PF-12 (data walls
+   between firms) wall function (`platform_session_firm`, `platform_firm_first`) or billing page. The only touch near
+   them is a read-only `platform_firm`/`platform_subscription` select in a new test. In the platform `routes.tsx`, main
+   adds a `/trust/security` line next to the routes, apart from billing.
+2. **The merge is clean.** `git diff-tree --cc af71f9603e` is empty, so no hand-resolved conflict exists.
+3. **Migration order holds.** `20261211120000_shared__sa4_taxnum` sorts last, after main's newest
+   `20261211053000_shared__sa1_country`. Its SQL is unchanged since 655c5ede6f (the diff is empty).
+4. **The PR diff against main is the PR's own 21 files.** `git diff origin/main...91d52dfc76 --stat` shows 21 files,
+   1076+/6-: the SA4 code, migration, schema, tests and records only.
+5. **Re-run:** `check_sa4_taxnum` on an isolated copy (rv3, :4741) of this head passed 28/28, exit 0.
+
+Journey score (reviewer role): 9.5/10, carried from round 1. The delta changes no SA4 screen.
+
+**Verdict: Approve** (0 open Important).
+
+Fresh reviewer: Approve 91d52dfc76efefe95af925175e58df8b359e3ab4
