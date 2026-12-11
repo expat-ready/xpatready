@@ -2,7 +2,7 @@
 
 Every Claude account switch follows this page. It is kept current by the account-switch lane until the switch is done. The Lead or desk fills §6 (the lane manifest) at T-2h. The step list that `tools/switch.sh` enforces (AS-1 … AS-11) and the ledger of past switches are in `rules/account-switch.md`. This page adds the timing, the inventory and the founder's clicks. It does not repeat them. The 8 Dec manifest that stood here is in git history (`git log -p -- product/RESUME-ON-NEW-ACCOUNT.md`).
 
-**Next switch:** Sat 12 Dec (P-995). Weekly meter: 79% at Fri 11 Dec 05:3x IST, resets Tue 15 Dec 10:30 IST. The switch happens at ~97% or at Sat 12:00 IST, whichever comes first. Goal: the desk, the Lead, the Enforcer and the cloud lanes run again within 10 minutes of the founder signing in. No rework.
+**Next switch: TODAY Fri 11 Dec, T-0 ~09:40–10:10 IST at ~95%** (re-timed 06:1x IST: the meter read 81% at 06:08 IST, rising ~3–4%/h; it was planned for Sat under P-995). Resets Tue 15 Dec 10:30 IST. Compressed timing for today: **06:15** the T-24h round (every cloud lane gets the hand-over ask in its prompt box, lines due by **09:00**); **08:00** the desk exports the review doc, and the tracker if the founder agrees; **~09:00 (~92%)** T-2h steps 2, 3 and 5 (fill §6, record the hash, push the hand-over lines of quiet lanes); **at 94% (~09:25)** `switch.sh close-prep` (it refuses under 94%); **~09:40** T-0. Goal unchanged: everything running again within 10 minutes of the founder signing in.
 
 **Proof that the new account is up:** `bash product/tools/check-account-switch.sh --old <hash> --since <T-0 ISO>` prints PASS or FAIL per item (see §3, T+10).
 
