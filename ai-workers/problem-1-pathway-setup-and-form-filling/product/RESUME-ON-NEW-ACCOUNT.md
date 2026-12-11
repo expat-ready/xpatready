@@ -22,7 +22,7 @@ Sources: the official docs, read 11 Dec (code.claude.com/docs/en/ memory, authen
 | Claude GitHub App link (the cloud lanes' push credential) | The Claude account and GitHub | **No.** On 6 Dec it cost ~3 h. | Founder: Plugins → GitHub → Disconnect → Add (§2, F3). Proven only by a canary push. |
 | Connectors on claude.ai: GitHub (built-in), Google Drive. Gmail is not active. | The old Claude account | **No** | Google Drive only if a task needs it. P-445 keeps unused connectors off. |
 | claude.ai plugins: Engineering, Auth0 | The old Claude account | **No** | Not needed by the pipeline (repo skills cover it). Re-add only on need. |
-| Artifacts: **Release 1 tracker** https://claude.ai/artifact/MK8d3QyvQJK3MSrbTsxvK8 (read: owner, data in its database: 40 documents, ~100 KB) | The old Claude account | **No.** Owner-only; editors need a Team or Enterprise share. | T-2h: the desk exports its documents (`db_list` per collection) to the private repository. T+30: the desk makes a new tracker on the new account from the same type with that data, and gives the founder the new link. The old link stays readable while he is signed in to the old account. |
+| Artifacts: **Release 1 tracker** https://claude.ai/artifact/MK8d3QyvQJK3MSrbTsxvK8 (read: owner, data in its database: 40 documents, ~100 KB) | The old Claude account | **No.** Owner-only; editors need a Team or Enterprise share. | **Founder yes, 11 Dec ~06:3x IST: export and rebuild, kept live (not read-only).** Done 11 Dec: the desk saved its source (index.html, check.js, 11 JSON datasets) to `tracker-export/` in the desk notes folder; the desk also pushes it to the private repository before T-0 (P-557: never only a local folder). T+30: the desk rebuilds it on the new account from that export, keeps it live, and sends the founder the new link. |
 | Claude Docs (the review doc) | The old Claude account | **No** | T-24h: the desk names the doc link in its hand-over note and exports it to Markdown in the private repository. |
 | Local sessions in the app sidebar (Leads, desks, standbys, Enforcer runs) | This Mac | **They stay listed.** Anything resumed, or woken by a timer or Remote Control, runs on the new account. | AS-2 and AS-6: delete timers, archive them all before the founder switches. |
 | Built-in browser's claude.ai sign-in | The browser pane | **No** (lost at the switch and at an app restart) | F4: the founder signs in once in the pane. |
@@ -63,7 +63,7 @@ Everything else (archiving, environments, composer model, lane restarts, the tra
 1. `bash product/tools/switch.sh close-prep <pct>`: STATE and this page pushed, the ledger row written.
 2. Fill §6 from the sessions API (title, branch, PR, next step, restart yes/no). Push.
 3. Record the old account's hash in the hand-over note: `bash product/tools/check-account-switch.sh hash`.
-4. Desk: export the tracker documents to the private repository; private-sync.
+4. Desk: refresh `tracker-export/` (index.html, check.js, the 11 JSON datasets) so it matches the live tracker, and push it to the private repository; private-sync.
 5. Lanes with no push in the last hour and work left: the Lead pushes their hand-over comment from the PR head. Nothing lives only in a session.
 
 **T-0 (97% or Sat 12:00 IST).** Order matters: old sessions run on the new account if they wake.
@@ -80,7 +80,7 @@ Everything else (archiving, environments, composer model, lane restarts, the tra
 6. One **canary** cloud lane (Default environment): `gh api user --jq .login`, `gh api repos/expat-ready/xpatready --jq .permissions.push`, then push branch `claude/canary-<yyyymmdd>`. A lane counts as "back" only after this push.
 7. `bash product/tools/check-account-switch.sh --old <hash> --since <T-0 ISO>`: every line PASS. A FAIL names its fix.
 
-**T+10 to T+2h.** The Lead restarts §6 in waves of 4 (AS-8, AS-9): same title, same branch, brief "continue from branch <b> and PR <n>; read the PR's last Hand-over line first; run cloud-setup.sh". qa first, then the rows nearest Works. Read `get_usage` after each wave and stop a wave that costs more than 4%. At T+30 the desk rebuilds the tracker. At T+2h: `switch.sh close <pct>` with the lesson row (AS-11).
+**T+10 to T+2h.** The Lead restarts §6 in waves of 4 (AS-8, AS-9): same title, same branch, brief "continue from branch <b> and PR <n>; read the PR's last Hand-over line first; run cloud-setup.sh". qa first, then the rows nearest Works. Read `get_usage` after each wave and stop a wave that costs more than 4%. At T+30 the desk rebuilds the tracker from `tracker-export/` on the new account, kept live, and sends the founder the new link. At T+2h: `switch.sh close <pct>` with the lesson row (AS-11).
 
 ## 4. Lessons from past switches, as steps
 
@@ -117,7 +117,7 @@ New Claude account. You are the Founder desk and you start the new Lead.
 
 | # | Gap found | Fix | Owner, when |
 |---|---|---|---|
-| G1 | The tracker is owner-only and does not open on the new account | Export at T-2h; rebuild at T+30; new link to the founder | Desk |
+| G1 | The tracker is owner-only and does not open on the new account | Founder yes (~06:3x IST): exported to `tracker-export/`; rebuild live at T+30; new link to the founder | Desk |
 | G2 | 3 personal cloud environments would be missing; lanes would start without the source hosts | Table in §1; recreate at T+5 | Desk |
 | G3 | 16 active cloud lanes, 6 quiet over 24 h with no Hand-over line | T-24h prompt-box round; the Lead closes or hands over the quiet ones | Lead, Fri |
 | G4 | The 8 Dec switch is still open in `~/.claude/xr-switch` (opened 8 Dec, baseline 12%) | `switch.sh close` before the next switch, or detect resets it at T-0. The ledger has no rows for 6 Dec and 8 Dec (added now). | Lead, Fri |
