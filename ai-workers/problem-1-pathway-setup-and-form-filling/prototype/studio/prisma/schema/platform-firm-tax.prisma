@@ -1,3 +1,4 @@
+// platform-firm-tax.prisma — a firm's sales tax numbers (GST/HST, QST), one row per firm. Owner: Lead B (platform).
 // SA4-TAXNUM (R1.21; SA-4-60): a firm's sales tax numbers, one row per firm (none: nothing recorded yet). Its own table so
 // the firm's record (platform.prisma) stays as it is; walled like every firm table (PF-12: forced policy, firm first).
 model PlatformFirmTax {
