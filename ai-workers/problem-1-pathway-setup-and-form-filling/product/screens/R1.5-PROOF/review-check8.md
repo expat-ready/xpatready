@@ -133,3 +133,31 @@ That is exactly what the proof should report. Today it is only a named SKIP. Aft
 Fresh reviewer: Approve f8eeeeb814aa8647a5d121e7bfcb19578b277f84
 
 Verdict: Approve
+
+---
+
+# Round 3 (diff only: the push after the round-2 Approve)
+
+Head reviewed: **86733b42edfecb3e7bab3bd1f8a02d05bd81020f**. I read only `git diff f8eeeeb8..86733b42` (REVIEW.md §6: a push after Approve gets a diff-only review). The coordinator's first message named 77b2e7eb, which does not exist in this repository. The coordinator then corrected it to 86733b42, which is the worktree's head.
+
+**0 Important, 0 Nit, 0 Pre-existing (new)**
+
+## What I ran
+- `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_r15_passkey_smoke.ts`: **33/33, exit 0**.
+- The passkeys-off run prints `no adding: POST /api/platform/me/passkeys/start answered 503 PASSKEYS_NOT_SET_UP: …`. It exits 1, adds nothing and signs out.
+
+## R2-1: fixed
+- The 503→skip branch is removed from `passkey-smoke.mjs` (`:173-174` now holds only a comment). A 503 now falls through to the general `no adding: …` refusal.
+- The `"skip "*` case is removed from `deploy-smoke.sh`, so the script's only lines are `ok` and `no`, read as PASS and WARN/FAIL.
+- No-domain staging stays a SKIP earlier, through `SMOKE_INSECURE=1`, which is tested in round 2.
+- The script has no `skip` output left (grep finds none). Both headers describe the new behaviour.
+- The `passkeysOff` test now asserts exit 1, the `no` line and no `skip` line. Putting the skip back would fail it.
+
+Nothing else changed in this diff.
+
+## Note on the round count
+REVIEW.md §6 says that a push after Approve, once two rounds are used, counts as round 3 and needs the tech lead's `Lead allows round 3:` line. The verdict below covers this exact head. Whether this round counts without that line is for the tech lead to confirm.
+
+Fresh reviewer: Approve 86733b42edfecb3e7bab3bd1f8a02d05bd81020f
+
+Verdict: Approve
