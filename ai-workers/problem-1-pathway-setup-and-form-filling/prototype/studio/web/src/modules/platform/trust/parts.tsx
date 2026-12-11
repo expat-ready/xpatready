@@ -1,6 +1,9 @@
-// IR-8: the parts both Trust pages draw from claims.ts (the banner, a card's head, its lines).
+// IR-8: the parts both Trust pages draw from claims.ts (the banner, a card's head, its lines); PL-5: the subprocessors and
+// security overview cards, from the API's one typed list.
 import * as React from "react";
 import { Pill } from "@/components/ui/controls";
+import { Link } from "react-router-dom";
+import { SECURITY, SUBPROCESSORS, SUBPROCESSORS_AS_OF } from "../../../../../api/src/platform/trust/subprocessors.ts";
 import { BANNER, cardStatus, type ClaimCard, type ClaimStatus } from "./claims";
 
 export const StatusPill = ({ status }: { status: ClaimStatus }) => (
@@ -35,3 +38,38 @@ export const Lines = ({ card, pub }: { card: ClaimCard; pub?: boolean }) => (
     ))}
   </ul>
 );
+
+// PL-5 (R1.80): the outside companies that can hold a firm's data, from the one typed list (api/src/platform/trust/subprocessors.ts).
+export function SubprocessorsCard({ headingId = "pub-subprocessors" }: { headingId?: string }) {
+  return (
+    <section aria-labelledby={headingId} className="mt-4 min-w-0 rounded-xl border border-border bg-surface-raised p-4 shadow-sm [overflow-wrap:anywhere]" data-trust-subprocessors>
+      <h2 id={headingId} className="text-lg font-semibold">Subprocessors</h2>
+      <p className="mt-1 text-sm">The outside companies that can hold a firm's data, what each does and where the data is kept. As of {SUBPROCESSORS_AS_OF}.</p>
+      <ul className="mt-3 flex flex-col divide-y divide-border text-sm">
+        {SUBPROCESSORS.map((p) => (
+          <li key={p.id} className="grid gap-1 py-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_minmax(0,14rem)] sm:gap-3" data-subprocessor={p.id}>
+            <b>{p.name}</b>
+            <span>{p.purpose}<span className="block text-xs text-text-muted">{p.when}</span></span>
+            <span data-subprocessor-location><span className="sr-only">Data location: </span>{p.location}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-text-muted" data-trust-counsel>{SECURITY.counsel}</p>
+    </section>
+  );
+}
+
+// PL-5 (R1.80): the security overview card: the SOC 2 line with its date, how to report a security issue, the overview page.
+export function SecurityCard({ overviewLink = true }: { overviewLink?: boolean }) {
+  return (
+    <section aria-labelledby="pub-security" className="mt-4 min-w-0 rounded-xl border border-border bg-surface-raised p-4 shadow-sm [overflow-wrap:anywhere]" data-trust-security>
+      <h2 id="pub-security" className="text-lg font-semibold">Security overview</h2>
+      <ul className="mt-2 flex flex-col gap-1 text-sm">
+        <li data-trust-soc2><b>{SECURITY.soc2.line}</b> As of {SECURITY.soc2.asOf}. We make no certification claim.</li>
+        <li>Report a security issue: the contact in our <a className="text-text-link underline" href="/.well-known/security.txt" data-trust-security-txt>security.txt</a>.</li>
+        {overviewLink ? <li><Link className="text-text-link underline" to={SECURITY.policyPath} data-trust-overview-link>Read the security overview</Link> (prints to PDF from your browser).</li> : null}
+      </ul>
+      <p className="mt-2 text-xs text-text-muted" data-trust-counsel>{SECURITY.counsel}</p>
+    </section>
+  );
+}
