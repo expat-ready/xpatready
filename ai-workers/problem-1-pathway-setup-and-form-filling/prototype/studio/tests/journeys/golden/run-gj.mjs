@@ -140,7 +140,7 @@ async function run(gj, outArg) {
         let late = null;
         // An own walk gets 50 min, so walk.mjs's own 40-min limit (which stops its copy and saves the recording) acts first.
         const limit = s.own ? 50 : 40;
-        const term = setTimeout(() => { out.push(`run-gj: ${limit} min limit; stopping the step\n`); c.kill("SIGTERM"); late = setTimeout(() => c.kill("SIGKILL"), 120_000); }, limit * 60_000);
+        const term = setTimeout(() => { out.push(`run-gj: ${limit} min limit; stopping the step\n`); /* Flaky-reason: a hard limit on a hung step, not a wait in a test */ c.kill("SIGTERM"); late = setTimeout(() => c.kill("SIGKILL"), 120_000); }, limit * 60_000);
         c.stdout.on("data", (d) => out.push(String(d)));
         c.stderr.on("data", (d) => out.push(String(d)));
         c.on("error", (e) => { clearTimeout(term); out.push(String(e)); res(127); });
