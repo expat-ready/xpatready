@@ -12,8 +12,8 @@ What could break: the parts' keys change for split or shared parts (`personal_de
   * one part per relative (`<person>/parent_1`);
   * a repeating group stays one part, kept whole under its group key, so Add another and "None apply" are unchanged;
   * every other question goes into parts of at most `PART_BOXES` (5). A long section is cut into near-equal pieces, and short neighbouring sections of one person share a part.
-  The cap counts every question, hidden ones included. So a condition that shows or hides a question never moves it to another part and never adds or drops a part (QA-388). Each part's counts are worked out as a section's are: answered, confirmed, invalid, missing and problems. Checks are re-pointed to the part that holds their question.
-* `engine/runtime/case.ts`: `caseView` returns `clientParts(view)` in "sqr" (client) mode. The no-answer order (`partOrder: false`) still reads the sections themselves. One import, three lines.
+  The parts are cut once on the questionnaire with no answers given (cached per release, family and day, like the part order) and kept while the client answers (QA-388; review I1): an answer never moves a question to another part. A question only an answer adds (a form that starts to apply and was not in the no-answer questionnaire) gets a new part of its own section. The cap counts every question, hidden ones included. Each part's counts are worked out as a section's are: answered, confirmed, invalid, missing and problems. Checks are re-pointed to the part that holds their question.
+* `engine/runtime/case.ts`: in "sqr" (client) mode, `caseView` returns `clientParts(view, base)`, where `base` is the no-answer questionnaire's parts (`noAnswerParts`, cached like `noAnswerOrder`). The no-answer order (`partOrder: false`) still reads the sections themselves.
 * `web/src/runtime/questionnaire.tsx`: a part whose questions are all hidden for now says "Nothing to answer here for now" instead of showing an empty form. This was never met on the finished story. `questionnaire.tsx` is not split (B165 does that).
 * `tests/runtime/check_pl17_grouping.ts` (new): the engine test (below).
 * Deviation from the row's touch list, named here: the row names `engine/runtime/questionnaires.ts`. That file is the configurator's Questionnaires tab (staff, P-119), so it was left alone. The client's parts come from `caseView`. The row's own text says so ("today the client's parts come from … case.ts Placement"). For the same reason, no portal API file changed: `api/src/runtime.ts` `clientView`, `linkView` and `person-link.ts` all read `caseView` "sqr", so the client page, an adult's own link and the progress lines get the same parts.
@@ -22,30 +22,38 @@ What could break: the parts' keys change for split or shared parts (`personal_de
 * "every client part has ≤ 5 answer boxes and each relative has one part (engine test, counted per part)": `tsx studio/tests/runtime/check_pl17_grouping.ts`, properties 1 and 2 plus the caseView cases. **Exception, see Question 1**: a relative's one part and a repeating list's one part are not cut (a parent has 7 questions; one entry of a list has 5 to 8).
 * "the same facts are asked as before": property 3. The set of (person, fact, answer, rows) is equal before and after, on 300 generated views and through `caseView`.
 * "answers already filled are unchanged after the regrouping (half-filled copy)": property 3 (half-filled counts) and the caseView half-filled case.
-* "the progress total does not jump (QA-388)": property 4, plus a caseView walk answering part by part. The total is 14 at every step, and every part keeps its place. A Yes that shows a hidden question keeps the total.
+* "the progress total does not jump (QA-388)": property 4, plus a caseView walk answering part by part. The total is 14 at every step, and every part keeps its place. A Yes that shows a hidden question keeps the total. Review I1: a section an answer adds never moves a question (property, 300 views). A form that starts to apply (No → Yes) moves nothing and keeps every earlier part's key, and No again gives the first parts exactly ("caseView 4"). On the finished story, Client A's marital status Married → Common-law adds one part ("Other documentary evidence (1 of 2)") and moves no question; Married again gives the same parts.
 * `check_case_engine.ts` exits 0: results below.
 * Phone walk at 375 px and axe: results below.
 
-Mutation: `PART_BOXES = 6` makes property 1's "6 questions → 3 + 3" fail. Without the relative join, property 2 and "caseView 2" fail. Without counting hidden questions in the cap, property 4b fails.
+Mutation: `PART_BOXES = 6` makes property 1's "6 questions → 3 + 3" fail. Without the relative join, property 2 and "caseView 2" fail. Without counting hidden questions in the cap, property 4b fails. Cutting on the answered view (`clientParts(view)` without the base) makes "caseView 4 (review I1)" fail: Names' questions move (run, 25/26).
 
 Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, open PRs (records PRs too), main's code (`clientParts`, `PART_BOXES`, "parts of at most") and qa/BUGS.md (QA-388, QA-439) for PL-17 and the short family questionnaire: none. PL-16 (#6041) changed the words, not the grouping.
 Docs read: none (no new library API).
 
 ## Checks and results
-* `check_pl17_grouping.ts`: 20/20, exit 0.
-* Finished-story family (isolated copy :4430, officer reading the client view), before → after:
-  * parts 87 → 95;
+* `check_pl17_grouping.ts`: 26/26, exit 0. `check_case_engine.ts`: 86/86, exit 0. `check_b128_relatives.ts`: 20/20.
+* `check_pl17_grouping_browser.ts 4430` (isolated copy, finished story, as the client): 22/22. Every part opened at 375 px, plus parts 1 and the first relative at 1024 and 1440 px. "Part n of N" keeps N on every part, there is no sideways scroll, axe-core (WCAG 2.2 AA) finds nothing serious or critical, and there are no page errors.
+* Finished-story family (isolated copy :4430, officer reading the client view), before → after (first numbers at 0c0db6b725; parts 107 since the I1 fix):
+  * parts 87 → 107 (95 before the I1 fix);
   * the client's own single-question parts over 5 boxes: 9 → 0;
   * longest part 36 → 8 (a list entry);
   * relative parts 27 → 9 (one each);
   * the same 467 questions and the same 312 answers (compared fact by fact).
-  The part count rises because the boxes stay: 427 visible boxes at ≤ 5 a part need at least 86 parts.
+  The part count rises because the boxes stay: 427 visible boxes at ≤ 5 a part need at least 86 parts. Since the I1 fix, parts are cut on the no-answer questionnaire, which also asks the forms that may apply. So some parts show 2-3 boxes once answers drop a form's questions (Question 2).
 
 ## On the demo
 After merge, on :4400: Demo › Load the finished story, then open the family case's client questionnaire (Client questionnaire, or the client's link). Part 3 is "Personal details (1 of 6)" with 5 questions. Each parent is one part, "Client A's mother".
 
 ## Questions for the tech lead
 1. The Done-when asks for "≤ 5 boxes in every part" and also "one part per relative". On the finished story a parent has 7 questions (name, birth date, birth country, marital status, address, occupation, comes to Canada), so the two cannot both hold. The same goes for a repeating list entry (jobs 7, brothers and sisters 8). Recommendation: keep one part per relative and keep list entries whole (an entry split over two screens breaks Add another and None apply). The 5-box cap then applies to every other part, as built. If the cap must hold everywhere, a follow-up row could split a relative into "About them" and "Where they are now" (2 parts each).
+2. The parts are steady (review I1), at a cost: 107 parts instead of 95. Some show only 2-3 boxes, because the cut is made with every form that may apply. Recommendation: keep steady parts (QA-388 is the client's complaint), and let qa's journey score judge the short parts. A later row could re-pack the parts once the screening answers (date of birth, marital status) are in.
+
+## Review
+Round 1 (screen-reviewer, 0c0db6b725): **Changes**, 1 Important, 1 Nit, 1 Pre-existing; journey score 8.5/10. Files: `product/screens/PL-17/review.md`, `journey-test-reviewer-2026-12-11.md`.
+* I1: an answer (Married → Common-law) dropped two parts and moved their questions into others, and the total went 95 → 96. Fixed in 26affd138a and 4cfa00dcc3: parts are cut on the no-answer questionnaire and a person's run skips relatives, with a test that fails on the old cut.
+* N1: a list part sharing its section's title is now named "<section>: list".
+* P1: `GET /api/demo/status` returns 403 for the client and officer (the demo frame; not this diff).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
