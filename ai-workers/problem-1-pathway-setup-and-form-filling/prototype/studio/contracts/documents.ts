@@ -36,6 +36,15 @@ export const Waive = SeenVersion.extend({
   reason: z.string({ message: "Give a reason for waiving this document." }).transform((x) => x.replace(INVISIBLE, "").trim())
     .pipe(z.string().min(1, "Give a reason for waiving this document.").max(MAX_REASON, `A reason is at most ${MAX_REASON} characters.`)),
 });
+/** AG9-REJECT (R1.63; AG-9-7, AG-9-10): staff accept a file on a line in review, or reject it with a reason in words that
+ *  the client reads on their link page; a rejected line takes a new file (UPLOAD_FROM), which brings it back to Received. */
+export const ACCEPT_FROM: readonly LineState[] = ["received", "being_checked"];
+export const REJECT_FROM: readonly LineState[] = ["received", "being_checked", "approved"];
+const REJECT_WORDS = "Give the reason in words: the client reads it with the request to upload again.";
+export const Reject = SeenVersion.extend({
+  reason: z.string({ message: REJECT_WORDS }).transform((x) => x.replace(INVISIBLE, "").trim())
+    .pipe(z.string().min(1, REJECT_WORDS).max(MAX_REASON, `A reason is at most ${MAX_REASON} characters.`)),
+});
 /** M3-S3, M3-S4 (P-171 (6), P-172): a document line's waiver setting in the release: "waivable" (the case officer may
  *  waive it on a case, with a reason), "never" (never waived nor marked not applicable: it blocks Ready to file until
  *  it is received), or null (neither: a missing one is a warning, passed with a reason). */

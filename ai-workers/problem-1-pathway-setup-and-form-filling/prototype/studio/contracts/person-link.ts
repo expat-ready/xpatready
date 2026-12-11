@@ -102,6 +102,7 @@ export type LinkOpened = { state: "live"; email_masked: string; accepted: boolea
 export type LinkSession = { session: string; expires_at: string; case_id: string; subject_id: string; consent_needed: boolean };
 
 /** CS-D1 part 3 (R1.64): GET /api/link/documents, the person's own checklist lines through their own link (case-checklist.ts
- *  forLink; link-page.tsx). `takes_file`: the line offers an upload now; a file's `words` are the client's scan words. */
-export type LinkDocumentLine = { id: string; label: string; state_words: string; version: number; takes_file: boolean; members: { key: string; name: string }[]; files: { id: string; file_name: string; words: string; removed: boolean }[] };
+ *  forLink; link-page.tsx). `takes_file`: the line offers an upload now; a file's `words` are the client's scan words. AG9-REJECT (R1.63): `ask`, on
+ *  a line staff rejected, says it is still needed and why (the staff member's reason), else null. */
+export type LinkDocumentLine = { id: string; label: string; state_words: string; ask: string | null; version: number; takes_file: boolean; members: { key: string; name: string }[]; files: { id: string; file_name: string; words: string; removed: boolean }[] };
 export type LinkDocuments = { lines: LinkDocumentLine[] };
