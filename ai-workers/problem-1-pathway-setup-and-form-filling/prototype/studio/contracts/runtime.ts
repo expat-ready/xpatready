@@ -79,6 +79,9 @@ export const ClientOfferView = z.union([
 ]);
 export type ClientOfferView = z.infer<typeof ClientOfferView>;
 
+/** A person of the firm on the case side: a Sample actor id (`user-R`), or, IJ-2, a staff member's id in lower case (a person
+ *  invited or signed up, who has no actor id; api/src/firms.ts caseIdOfStaff). Whether they are in the firm is the server's check. */
+const CASE_USER_ID = /^(user-[A-Za-z0-9]{1,8}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 export const NewCase = z.object({
   combinationId: z.string({ message: "Choose a released combination." }).uuid("Choose a released combination."),
   /** The firm's own reference, optional since A24-1 (CS-7): every case gets a case number at opening. Given, it keeps
@@ -93,10 +96,10 @@ export const NewCase = z.object({
   principal: z.strictObject({ displayName: text("Give the principal applicant a display name.", 2, 120) }, { error: (i) => (i.code === "unrecognized_keys" ? `Not a field of the principal applicant: ${i.keys.join(", ")}.` : "Name the principal applicant.") }),
   /** C6.11 (BR-20): the representative of record, a licensed user of the opener's firm. Left out: the firm's only
    *  representative (a firm with more than one must choose). */
-  representative: z.string({ message: "Choose the representative of record." }).trim().regex(/^user-[A-Za-z0-9]{1,8}$/, "Choose the representative of record.").optional(),
+  representative: z.string({ message: "Choose the representative of record." }).trim().regex(CASE_USER_ID, "Choose the representative of record.").optional(),
   /** C6.11: the case officers, users of the opener's firm with the case duty. Left out: the firm's case officers who are
    *  not representatives (in a solo firm, its one person). */
-  caseOfficers: z.array(z.string().trim().regex(/^user-[A-Za-z0-9]{1,8}$/, "Choose case officers from your firm."), { message: "Choose case officers from your firm." }).min(1, "Choose at least one case officer.").max(5, "A case has at most 5 case officers.").optional(),
+  caseOfficers: z.array(z.string().trim().regex(CASE_USER_ID, "Choose case officers from your firm."), { message: "Choose case officers from your firm." }).min(1, "Choose at least one case officer.").max(5, "A case has at most 5 case officers.").optional(),
   idempotencyKey: idemKey.optional(),
   /** CS-K1 (contract §5): an existing client of the opener's firm, reused (FO-8 and CS-98b pass it). Left out: a new client
    *  is made, named after the principal. Any id that is not a client of the firm (another firm's, or no id at all) is 404
@@ -122,7 +125,7 @@ export const OpenCaseFromOffer = NewCase.omit({ clientId: true, idempotencyKey: 
 
 /** C6.11 (BR-20, SI-9): the firm admin changes the representative of record, with a reason kept in the history; a new
  *  representative asks for a new IMM 5476 (BR-12). */
-const teamUser = z.string({ message: "Choose a person of your firm." }).trim().regex(/^user-[A-Za-z0-9]{1,8}$/, "Choose a person of your firm.");
+const teamUser = z.string({ message: "Choose a person of your firm." }).trim().regex(CASE_USER_ID, "Choose a person of your firm.");
 /** A reason a person reads in the history: some letters or digits, not only marks or filler characters (break m1). */
 const reason = (missing: string) => text(missing, 5, 300).refine((x) => /[\p{L}\p{N}]/u.test(x.replace(/[\u115f\u1160\u3164\uffa0]/g, "")), missing);
 /** expectedRepresentative: the representative the person saw; a change made meanwhile by someone else is refused (break m4). */
