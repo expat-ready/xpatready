@@ -114,3 +114,83 @@ steps. No /10 score is given, rather than inventing one.
 
 Changes requested
 Verdict: Changes requested
+
+---
+
+# Round 2 (diff only, REVIEW.md §6)
+
+Head reviewed: `2237364c406933406653d17c32e482d0f03bc997`. I read only `git diff 3b3dd8f65744..2237364c40`: `staging-walk.yml`,
+`check_r15_staging_walk.ts`, and this file.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+**Ran on this head:**
+
+| Check | Result |
+|---|---|
+| `check-workflow-security.sh` | 24 passed / 0 failed |
+| `ci-and-lists.mjs` | clean (28 files) |
+| `check-deploy-trigger.sh` | 39/0 |
+| `check-write-token.sh` | 44/0 |
+| `write-token.py` | 0 findings |
+
+No staging, AWS or GitHub contact.
+
+## Round 1 findings
+* **Finding 1 (a tag named `main` runs unmerged code with the staging role): fixed, root cause.**
+  * The walk's code is now always main's. For `workflow_run`, GitHub sets `GITHUB_SHA` to the last commit on the default
+    branch and `GITHUB_REF` to the default branch, so `echo "sha=$SHA"` gives main's tip. The deploy run's commit is no
+    longer checked out.
+  * The other gate lines are defence in depth:
+    * `workflow_run.path` must be `.github/workflows/deploy.yml`.
+    * The run's event must be `push` or `workflow_dispatch`.
+    * Compare direction: `compare/$RUN_SHA...main` is base...head. `ahead` means main (the head) is ahead of the deployed
+      commit, and `identical` means they are equal. Both mean main holds the commit. `behind` and `diverged` are refused,
+      which is right.
+    * A commit the API cannot find answers 404. `gh api` then fails, and `set -e` stops the gate red.
+  * The keys stay in one step's shell and are used only for the secret read. They are blanked after it, never written to
+    `GITHUB_ENV`, and the session is 900 s.
+* **Finding 2 (the walk could fail a deploy's check 6 and roll staging back): fixed, as far as a report-only walk needs.**
+  * The open-run check runs after `npm ci` and the Chromium install, just before any AWS call or sign-in. A deploy that
+    starts during set-up is caught by it.
+  * Every sign-in, code and sign-out is gated by `inBudget()`, including the second code attempt, the clean-up re-sign-in
+    and both final sign-outs. The budget is 240 s from the script's start, a few seconds after the check.
+  * A deploy that starts after the check reaches its smoke test only after these steps:
+    * Its build: always a fresh `docker buildx build --pull` (`deploy.yml:118-130`), about 2 min.
+    * The migration task: about 80 s.
+    * The service rollout: about 215 s on run 48735643375.
+  * The shortest case is a re-run of the staging job alone, which skips the build. It still has the migration and, unless
+    staging already runs that digest (`rollback.sh:56`: "nothing to do"), the rollout. That is still more than about
+    4.2 min.
+  * The residual overlap needs a deploy whose image staging already runs, re-run without a build, starting in the few
+    seconds after the check. I accept that for a report-only walk.
+  * The header now states the risk truthfully (`staging-walk.yml` header, the walk's header).
+* **Nits 3, 4 and 5: fixed.** The step 4 line now says "My account shows the account". `[data-account] dd` first masks
+  Profile's Name row. `SMOKE_INSECURE=1` gives one SKIP line and exit 0, before stdin is read.
+
+## Your question: could a passkey left behind change check 6's sign-in?
+From the identity code: **no, with one AWS point Unconfirmed.**
+* The password door uses `AdminInitiateAuth` `ADMIN_USER_PASSWORD_AUTH`. It accepts only `SOFTWARE_TOKEN_MFA` or
+  `MFA_SETUP` (`api/src/platform/identity/session/cognito-sign-in.ts:119-128`).
+* The pool's MFA second factor is the authenticator app only (`deploy/cdk/lib/service.ts:243-244`, as read in
+  `screens/PF-4bp/break-stg2.md:51`), so a `SELECT_MFA_TYPE` challenge cannot come up.
+* `settle`'s `mfa(on)` turns on TOTP, which is already on, and `WebAuthnMfaSettings` (`cognito-passkey.ts:255-262`).
+  AWS describes the latter as making "passkey sign-in available when MFA is required", which concerns the passkey door
+  (`USER_AUTH` / `WEB_AUTHN`), not the password flow.
+* Unconfirmed: I did not see AWS's answer to a password sign-in on staging with passkey MFA on.
+* A leftover passkey does change check 8's count and this walk's `before`. The walk then still removes only its own
+  newest passkey, and the leftover stays until a person removes it. The walk says so in its WARN.
+
+## New finding (inside this diff)
+### R2-1. Nit: past the budget, clean-up does not use the session it still holds (bug class: missed recovery path)
+`check_r15_staging_walk.ts:166` throws "stop" when step 3 is past the budget, while `p` is still signed in. The `finally`
+(`:223-226`) then tries only a new password sign-in, which the budget refuses, so the passkey is left on the user.
+
+`p`'s sign-in is less than 240 s old, inside the 5-minute window that Remove's fresh sign-in check
+(`session/step-up.ts:9`) accepts. Remove needs no sign-in or sign-out, so the budget does not block it.
+
+**Fix:** in the `finally`, when `p` still shows `[data-account]`, try `removeOurs(p, before, …)` first, and fall back to
+the new sign-in only when that fails. This path is rare: steps 1 and 2 would have to take over 4 minutes.
+
+Fresh reviewer: Approve 2237364c406933406653d17c32e482d0f03bc997
+Verdict: Approve
