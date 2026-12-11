@@ -204,9 +204,10 @@ export class ImportService {
       const twice = names.find((n) => seen.has(n));
       if (twice !== undefined) fail(FIELD_ERROR_STATUS, "PROGRAM_MAP_REFUSED", `The program name "${twice.slice(0, 80)}" is in two groups: keep it in one.`);
       names.forEach((n) => seen.add(n));
-      if (names.length) groups.push({ names, to, confirmed: g.confirmed });
+      if (names.length) groups.push({ names: names.sort(), to, confirmed: g.confirmed });
     }
-    return { groups };
+    // Stored in one order (the hash's), so the same map sent in another order is the same mapping (PF-10a's trigger).
+    return { groups: groups.sort((x, y) => (x.names[0] < y.names[0] ? -1 : x.names[0] > y.names[0] ? 1 : 0)) };
   }
   private async programOptions(firmId: string) { return this.d.programs ? this.d.programs.listFor(firmId) : { programs: [], services: [] }; }
   /** GET /imports/:id/programs?column=: the Programs step (AG18-CLOSEDa §4): the column's names in groups, each with its
