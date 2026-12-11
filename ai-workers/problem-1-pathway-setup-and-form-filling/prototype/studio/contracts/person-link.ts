@@ -103,5 +103,19 @@ export type LinkSession = { session: string; expires_at: string; case_id: string
 
 /** CS-D1 part 3 (R1.64): GET /api/link/documents, the person's own checklist lines through their own link (case-checklist.ts
  *  forLink; link-page.tsx). `takes_file`: the line offers an upload now; a file's `words` are the client's scan words. */
-export type LinkDocumentLine = { id: string; label: string; state_words: string; version: number; takes_file: boolean; members: { key: string; name: string }[]; files: { id: string; file_name: string; words: string; removed: boolean }[] };
+export type LinkDocumentLine = { id: string; label: string; state_words: string; version: number; takes_file: boolean; members: { key: string; name: string }[]; files: { id: string; file_name: string; words: string; removed: boolean; checking: boolean }[] };
+/** CP1-UPLOAD-STATE (R1.66, CR-654): the client's words for a file on their link, by its scan (Sample wording). Checking
+ *  from the upload until the scan answers (a scanner that could not check keeps it here, never reopens the line); a clean
+ *  file is sent; an infected one is removed and its line asks for a new upload. */
+export const LINK_FILE_WORDS = {
+  checking: "Uploaded ✓ — we're checking it",
+  sent: "Sent ✓",
+  removed: "Removed: this file could not be kept. Please upload it again.",
+  /** The status line once the list holds the new file (the upload's own outcome; the file's line says its scan). */
+  uploaded: "Upload complete",
+  /** The status line once the new file was removed (never "Upload complete" beside the removal words). */
+  notKept: "Not kept",
+  /** The line's own word once every file on it was removed. */
+  again: "Needed again",
+} as const;
 export type LinkDocuments = { lines: LinkDocumentLine[] };

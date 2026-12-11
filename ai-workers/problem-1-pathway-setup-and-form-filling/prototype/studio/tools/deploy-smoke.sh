@@ -27,6 +27,13 @@
 #        not readable) and on production (no smoke staff user there); never a silent PASS. Cognito takes a code once:
 #        run it again more than 30 seconds later. With SMOKE_INSECURE=1 (no-domain staging) the password and the code go
 #        over a certificate that is not checked (curl -k): the smoke user is a Sample staging user, nothing else.
+#     7. (QA-1075, staging only, REPORT-ONLY: WARN, never FAIL, so it can never roll staging back) a case read, while
+#        check 6's session is live: GET /api/runtime/cases picks the first case, then the case page's own read
+#        (GET /api/runtime/cases/<case>/questionnaire?mode=agent; the list itself when there is no case) is sent twice:
+#        as after an in-app click (x-actor and x-staff-session, web/src/lib/api.ts) and as a fresh page load or new tab
+#        sends it before its session restore has answered (x-actor alone: the access token lives in page memory only,
+#        web/src/modules/platform/session.ts). It prints both status codes (and the refusal's code); PASS only when both
+#        answer 200. No case id, token or other value is printed. Needs check 6's sign-in; a SKIP says so.
 #     8. (R1.5-PROOF, staging only) a passkey: tools/passkey-smoke.mjs (Node only, no packages) acts as the device: as the
 #        smoke staff user it signs in with the password and a code, adds a new passkey through our own passkey routes, signs
 #        out, signs in with that passkey through our passkey door and reads Home 200, then removes that passkey so the
@@ -55,6 +62,7 @@ fails=0
 pass() { echo "PASS  $*"; }
 fail() { echo "FAIL  $*"; fails=$((fails + 1)); }
 skip() { echo "SKIP  $*"; }
+# QA-1075 (check 7) and R1.5-PROOF (check 8): a report-only line (counts as no failure)
 warn() { echo "WARN  $*"; }
 # get <url> <out-file> [curl args]: prints the HTTP status ("000" when nothing answered); headers in <out-file>.h.
 get() { curl -sS ${INSECURE[@]+"${INSECURE[@]}"} -o "$2" -D "$2.h" -w '%{http_code}' --max-time 20 "${@:3}" "$1" 2>"$TMP/curl.err" || true; }
@@ -201,10 +209,12 @@ signed_in() {
     detail=$(field detail "$TMP/door2.json")
     fail "signed-in: the authenticator code was refused (POST /api/platform/session/sign-in/code answered $code${detail:+: $detail})$(why0 "$code")"; return
   fi
-  printf 'authorization: Bearer %s\n' "$token" >"$TMP/bearer.h"; token=""
+  printf 'authorization: Bearer %s\n' "$token" >"$TMP/bearer.h"; printf 'x-staff-session: %s\n' "$token" >"$TMP/staff.h"; token=""
   code=$(get "$BASE/api/platform/me" "$TMP/me6.json" -H @"$TMP/bearer.h")
   if [ "$code" = 200 ]; then signed6=yes; pass "signed-in: the smoke staff user signed in through our own sign-in page (password, then authenticator code) and GET /api/platform/me answers 200 (Home)"
   else fail "signed-in: signed in, but GET /api/platform/me answered $code, not 200$(why0 "$code")"; fi
+  case_read   # check 7, while the session is live (before the sign-out below)
+  rm -f "$TMP/staff.h"
   code=$(get "$BASE/api/platform/session/sign-out" "$TMP/out6.json" -X POST -H @"$TMP/bearer.h")
   if [ "$code" != 200 ]; then fail "signed-in: POST /api/platform/session/sign-out answered $code, not 200$(why0 "$code")"; rm -f "$TMP/bearer.h"; return; fi
   code=$(get "$BASE/api/platform/me" "$TMP/me6b.json" -H @"$TMP/bearer.h")
@@ -212,7 +222,31 @@ signed_in() {
   if [ "$code" = 401 ]; then pass "signed-in: signed out: POST /api/platform/session/sign-out 200, and the same token then answers 401"
   else fail "signed-in: after sign-out the same token answered $code on GET /api/platform/me, not 401$(why0 "$code")"; fi
 }
+# 7. a case read after a click and as a fresh page load (QA-1075; REPORT-ONLY: warn, never fail)
+case7=no
+# problem_code <file>: the refusal's code (letters and _ only), or nothing
+problem_code() { field code "$1" | tr -cd 'A-Z_' | head -c 60; }
+case_read() {
+  case7=yes
+  local list id path what click fresh fcode
+  list=$(get "$BASE/api/runtime/cases" "$TMP/cases7.json" -H 'x-actor: user-A' -H @"$TMP/staff.h")
+  id=$(grep -oE '"id":"[A-Za-z0-9_-]{1,80}"' "$TMP/cases7.json" 2>/dev/null | head -1 | sed -E 's/^"id":"//; s/"$//')
+  if [ "$list" = 200 ] && [ -n "$id" ]; then
+    path="/api/runtime/cases/$id/questionnaire?mode=agent"; what="one case (the case page's read, GET /api/runtime/cases/<case>/questionnaire?mode=agent)"
+    click=$(get "$BASE$path" "$TMP/click7.json" -H 'x-actor: user-A' -H @"$TMP/staff.h")
+  else
+    path="/api/runtime/cases"; what="the case list (GET /api/runtime/cases answered $list, so no case was opened)"
+    click=$list
+  fi
+  id=""
+  # a fresh page load or new tab: x-actor alone (its staff session is not restored yet; the refresh cookie is not sent here)
+  fresh=$(get "$BASE$path" "$TMP/fresh7.json" -H 'x-actor: user-A')
+  fcode=$(problem_code "$TMP/fresh7.json")
+  if [ "$click" = 200 ] && [ "$fresh" = 200 ]; then pass "case-read: $what: after a click 200; as a fresh page load or new tab 200"
+  else warn "case-read: $what: after a click $click; as a fresh page load or new tab (no staff session header yet) $fresh${fcode:+ $fcode} (report only, QA-1075: never fails the deploy)"; fi
+}
 signed_in
+[ "$case7" = yes ] || skip "case-read: needs check 6's signed-in session (QA-1075, report only)"
 
 # 8. a passkey (R1.5-PROOF): added, signed in with, removed, by tools/passkey-smoke.mjs acting as the device
 PASSKEY_GATE=warn   # R1.5-PROOF: report only on its first runs; becomes fail after two green deploys (the tech lead says when)

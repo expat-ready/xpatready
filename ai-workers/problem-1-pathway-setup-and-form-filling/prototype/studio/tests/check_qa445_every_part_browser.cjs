@@ -42,9 +42,10 @@ const clientParts = async (caseId, passed) => {
 const SAMPLE = { yes_no: false, text: "SAMPLE", date: "2000-01-15", number: 1, country: "India", address: { street_number: "1", street_name: "SAMPLE ROAD", city: "NEW DELHI", country: "India" } };
 const answerPart = async (caseId, key) => {
   const v = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, "user-P")).body;
-  const s = v.sections.find((x) => `${x.subjectId}|${x.section}` === key); if (!s) return 0;
+  // PL-17: a section the client reads in several parts (`personal_details~2`) is answered in all of them.
+  const ss = v.sections.filter((x) => `${x.subjectId}|${x.section}` === key || `${x.subjectId}|${x.section}`.startsWith(`${key}~`)); if (!ss.length) return 0;
   let n = 0;
-  for (const q of s.questions) {
+  for (const q of ss.flatMap((s) => s.questions)) {
     if (!q.required || q.hidden || q.group || q.answer) continue;
     const o = q.options?.[0], value = o !== undefined ? (typeof o === "object" ? o.value ?? o.code : o) : q.value_type === "code" ? "SAMPLE" : SAMPLE[q.value_type];
     if (value === undefined) continue;
