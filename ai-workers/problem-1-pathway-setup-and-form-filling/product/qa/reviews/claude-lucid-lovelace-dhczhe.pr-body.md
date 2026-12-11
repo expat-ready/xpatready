@@ -20,15 +20,24 @@ What could break: the portal case page makes one more read (its own section; a f
 * Module-card rows: `api/src/MODULE.cases.rows/CP1-STILLNEEDED.md`, `web/src/runtime/MODULE.rows/CP1-STILLNEEDED.md`.
 
 ## Done when; results
-* `tsx studio/tests/check_cp1_stillneeded.ts 4471 xr_studio_cp1sn` (isolated copy cp1sn :4471, AI_LIVE=off, PLATFORM_IDENTITY=local): **32 PASS, 0 FAIL, exit 0** (on 127e51074a's code)
+* `tsx studio/tests/check_cp1_stillneeded.ts 4471 xr_studio_cp1sn` (isolated copy cp1sn :4471, AI_LIVE=off, PLATFORM_IDENTITY=local): **37 PASS, 0 FAIL, exit 0** (after the round-1 fixes)
 * `tsx studio/tests/check_cp1_stillneeded_browser.ts 4471 xr_studio_cp1sn`: **18 PASS, 0 FAIL, exit 0**; screenshots at 375/1024/1440 and the private case (git-ignored, `studio/var/cp1sn-shots/`)
 * Row cases, each with a pass and a fail: three items (P1, R1: one missing answer, one missing document, one sent back with the firm's reason); completing one removes it in both places (R2 API, B2 browser without a reload) and closes the firm item once (the line moves Requested → Received once, its version by one; a second submit with the same seen version is refused 409, one answer row); staff-completed line (P3, R3, B3); withdrawn item leaves and its upload stays (P4, R3); private adult as a count to the family and in full on their own link, never anyone else's (P5, R4, B4); minor to the parent (R1, R4, B4: the child's items are the family's); empty line (P6, B6). axe WCAG 2.2 A/AA at 375/1024/1440, no sideways scroll, keyboard reach.
-* Unchanged checks: `check_pf4ps_portal_browser.ts` **54 passed, 0 failed, exit 0** (own copy :4473); `check_pf4ps_portal_home_browser.ts` running; walk j_62 running.
-* Typecheck (`node product/tools/typecheck.mjs`): no new type errors (15 known). `graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413, as at the base. `run-suites.sh --changed` selects ALL (the new feature file maps to no suite yet), so per `/next` §4 the touched files' suites ran by their usage lines: running.
-* Stop after 3 tries (LR-121): tries used: 1 for the API check, 2 for the browser check (the first run shared the copy with the API check, whose staff sign-in made Client B's invitation 401; alone it passed).
+* Unchanged checks (on 127e51074a's code): `check_pf4ps_portal_browser.ts` **54 passed, 0 failed, exit 0**; `check_pf4ps_portal_home_browser.ts` **52 passed, 0 failed, exit 0**; walk j_62 **21 PASS, 0 FAIL, exit 0** (each on its own copy).
+* Typecheck (`node product/tools/typecheck.mjs`): no new type errors (15 known). `graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413, as at the base. `run-suites.sh --changed` selects ALL (the new feature file maps to no suite yet), so per `/next` §4 the touched files' suites ran by their usage lines on f8cbc8a3e: `run-suites.sh --only "check_cp1_stillneeded.ts check_cp1_stillneeded_browser.ts check_features_registry.ts check_csd1_part3.ts check_c65_document_rules.ts check_pf1_module_routes.ts check_pf4ps_portal_stream.ts check_pf12_walls.ts check_c616_privacy.ts"` **exit 0**, 9/9 suites PASS.
+* Stop after 3 tries (LR-121): tries used: 1 for the API check (2 with the review fix), 2 for the browser check (the first run shared the copy with the API check, whose staff sign-in made Client B's invitation 401; alone it passed).
 
 ## Mutation
+Review I1's mutation: dropping `|| by.startsWith("person:")` from `isClientUpload` fails P9 (and R6 on a copy); restored.
 Dropping `"rejected"` from `OPEN_LINE_STATES` in `engine/runtime/still-needed.ts`: `check_cp1_stillneeded.ts` fails P1 and P2 (12/15 in its pure part), exit 1; restored.
+
+## Review rounds
+* **Round 1** (fresh reviewer, f8cbc8a3e): Changes; 1 Important, 3 Nit, 2 Pre-existing (`qa/reviews/claude-lucid-lovelace-dhczhe.review.md`). Answers:
+  * I1 (the own-link branch of "received by your case officer" untested; the link-id lookup dead): fixed in 3837b8605. The rule is now `isClientUpload` in the engine (the client logins, or `person:<subject>`, as the CLIENT_LINK door stores an own-link upload); the dead `personLink` query is gone. New R6: the spouse uploads through `/api/link/files/uploads` (tus) and the line leaves their list with no "received by your case officer" (pass); a case officer's upload on their line reads it on their own link, never reaching the family while they are private (fail case). P9 tests the rule pure.
+  * N1 (R2's second submit re-proved the answers lock): fixed in 3837b8605: a second upload on P1 with the same seen version is 409 and the line's version moved once.
+  * N2 (`dayWords` uses the UTC day): not taken here: the line's date is the upload's day; the firm's zone (as the portal stream's `date`) needs the firm's setting read in the engine's caller. Left as a Nit for part 2, which touches the same words.
+  * N3 (private counts keyed by name): fixed in 3837b8605 (index and name).
+  * X1, X2 (pre-existing: the questionnaire's own missing list asks a child a common-law question; `CaseChecklists.stored` writes rows on a read): for qa to log; X2 now also runs on the portal's focus refresh, said here.
 
 ## Duplicate check
 Duplicate check: read origin/main 067b82831f at 05:34 IST and again on 7af19e53f (searched BACKLOG.md and its done history, open PRs: none naming CP1-STILLNEEDED, `qa/BUGS.md`, main's code: no Still needed list, no open-items read); found ADOPT-10 (document meter, same `link-page.tsx`: baton, not started) and CP1-UPLOAD-STATE (edits `link-page.tsx` first: not merged, no PR), both named in the row; none for the read itself.
@@ -40,6 +49,7 @@ Docs read: none (no new library API: NestJS controllers, React Query `useQuery` 
 After merge, at :4400: sign in to the client portal as a Sample client with a case, open the case: "Still needed" is above "Updates on this case". On a case made by the configured Visitor visa, the case officer's Request on a checklist line adds it; an upload by the client login removes it.
 
 ## Not in this PR (part 2, and questions)
+* **A fresh family case shows about 59 items** (reviewer Q3; ~4,800 px at 1440): a UX question for the founder (fold each person? show documents only, with the answer parts behind one line?). Part 2 can take the answer.
 * **Part 2: the list on the family link and the own link (`link-page.tsx`)**, waiting for CP1-UPLOAD-STATE (not merged, no PR at 09:20 IST), per the brief; the read and its tests are in this PR, so part 2 is the page only. This PR has no `Completes:` line.
 
 ## Pre-existing (not this PR)
