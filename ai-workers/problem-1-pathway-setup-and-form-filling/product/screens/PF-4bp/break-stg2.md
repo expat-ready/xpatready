@@ -88,3 +88,28 @@ So with the worst valid email, lengths stay equal up to a Session of about 2,450
 No new Blocker or Major.
 
 Breaker: Approve 50d633b2bab443d5348aecca80b96a716654b7c8
+
+## Round 3 (head 07f20b3906; read only `git diff 50d633b2ba..07f20b3906`, which changes `tests/check_pf4bp_passkey_manage.ts` only)
+`check_pf4bp_passkey_manage` gives 42/42 at the head, on its own scratch database (port 54329). Each mutation below was made in a scratch worktree and reverted afterwards.
+
+| Mutation | Result |
+|---|---|
+| `mfa(on)` without the TOTP call (change e undone) | 30 passed, 6 failed: BR-4 add, M3 kept, sign-out, m5, M3 refused, run-to-end |
+| `mfa(on)` sending WebAuthn first, then TOTP | 30 passed, 6 failed: the same checks |
+| `finish` keeps the attempt's username (email), not the token's `username` claim | 40 passed, 2 failed: M2 "names the pool username" and M2 "SECRET_HASH of the pool username" |
+| refresh.ts:182 without the subject comparison | this suite: 42 passed, 0 failed; `check_pf4br_refresh`: 75 passed, 1 failed (DW2 "another staff member's sub → 401") |
+
+**BR-4 check: stronger, not weaker.**
+- It now asks for exactly two SetUserMFAPreference calls with the person's own token: TOTP `{Enabled:true}` first, then WebAuthn `{Enabled:true}`.
+- A missing TOTP call, the wrong order or an extra call fails it.
+
+**M2 `subOf`: models the real verifier and fails closed.**
+- It decodes the fake's JWT payload `sub`.
+- A payload that is not JSON, or has no `sub`, falls back to the raw segment, which matches no subject. So a broken door, or a token for another person, still fails.
+- Before this delta, `subOf` returned the base64 payload, so the M2 "refreshes through the Passkey client" pass could not hold on the JWT-shaped fake.
+
+**Observation, not a finding:** this suite has no negative for the subject check on the Passkey-client refresh path. The same line (refresh.ts:182) is still guarded by `check_pf4br_refresh` DW2, as the last table row shows. The delta removed no check.
+
+No Blocker, Major or Minor in this delta.
+
+Breaker: Approve 07f20b3906545fce77b13368d2532fde912a790b
