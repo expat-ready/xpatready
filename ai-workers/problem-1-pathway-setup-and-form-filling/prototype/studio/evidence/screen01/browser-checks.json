@@ -1,17 +1,17 @@
 {
- "at": "2026-12-07T23:31:50.671Z",
+ "at": "2026-12-11T00:45:35.089Z",
  "timings": {
-  "cold_first_view_ms": 1292,
-  "first_view_ms": 392,
-  "filter_ms": 38
+  "cold_first_view_ms": 1153,
+  "first_view_ms": 299,
+  "filter_ms": 33
  },
- "pass": 115,
- "fail": 1,
+ "pass": 116,
+ "fail": 0,
  "log": [
   {
    "name": "setup: sample inputs load through the form intake",
    "ok": true,
-   "detail": "7.988"
+   "detail": "6.549"
   },
   {
    "name": "setup: one replay of a saved real AI run on Super visa (no model call, US$0)",
@@ -26,7 +26,7 @@
   {
    "name": "performance: first view under 1 s with the sample data (app files cached)",
    "ok": true,
-   "detail": "392 ms (cold browser 1292 ms) · load 2.1 on 4 cores"
+   "detail": "299 ms (cold browser 1153 ms) · load 1.8 on 4 cores"
   },
   {
    "name": "BR-13 / P-180 Q2: All is the default; the chips are All · Not started · In progress · Live, each with a count",
@@ -77,7 +77,7 @@
   {
    "name": "performance: changing the view answers under 200 ms",
    "ok": true,
-   "detail": "38 ms · load 2.1 on 4 cores"
+   "detail": "33 ms · load 1.7 on 4 cores"
   },
   {
    "name": "F1: Live shows every row that is Live",
@@ -173,7 +173,7 @@
   {
    "name": "keyboard: one tab stop, ↑/↓/Home/End move, Enter opens the combination page (P-50)",
    "ok": true,
-   "detail": "Visitor visa → http://localhost:15404/c/be8d3f8a-d36f-43af-818a-9d9a78a48c19"
+   "detail": "Visitor visa → http://localhost:15404/c/d960c551-402b-44be-9fb0-51134ec4b444"
   },
   {
    "name": "P-50: Back keeps the view (All), highlights the opened row and restores the scroll",
@@ -202,7 +202,7 @@
   {
    "name": "item 1 P-180 (X1 C3, QA-119): Visitor visa — the row says Resume setup; the header's step is the strip's ● Next item; the Forms row names the one form found; no missing list",
    "ok": true,
-   "detail": "Resume setup | Confirm the checklist page | ● Step 1, Next: Official pages IRCC's apply page and document checklist; the forms, people and documents are read from them Proposed by the rules, not confirmed Confirm the checklist page | ○ Step 3, To do: Forms 2 forms · 0 set up Add 1 form found · Map 1 form After Who can be in this application"
+   "detail": "Resume setup | Confirm who can apply | ● Step 2, Next: Who can be in this application 3 person roles, 3 applicant roles Sample Confirm who can apply | ○ Step 3, To do: Forms 2 forms · 0 set up Add 1 form found · Map 1 form After Who can be in this application"
   },
   {
    "name": "item 3: a combination with no setup shows no warnings (\"no rule or check problems\", UX-A1 review m2)",
@@ -232,7 +232,7 @@
   {
    "name": "QA-119: the page's next step is the setup checklist's next item (its words and kind), not the catalogue's older step",
    "ok": true,
-   "detail": "Confirm the checklist page / Confirm the checklist page / old Add 1 form from the library"
+   "detail": "Confirm who can apply / Confirm who can apply / old Add 1 form from the library"
   },
   {
    "name": "review #1: a form already mapped in the library is not called unmapped",
@@ -367,7 +367,7 @@
   {
    "name": "?show=missing opens the combination page on the setup strip, five steps",
    "ok": true,
-   "detail": "● Step 1, Next: Official pages IRCC's apply page and document checklist; the forms, people and documents are read from them Proposed by the rules, not confirmed Confirm the checklist page | ○ Step 2, To do: Who can be in this application 3 person roles, 3 applicant roles Sample Confirm who can apply After Official pages | ○ Step 3, To do: Forms 2 forms · 0 set up Add 1 form found · Map 1 form Afte"
+   "detail": "○ Step 1, To do: Official pages IRCC's apply page and document checklist; the forms, people and documents are read from them Proposed by the rules, not confirmed Confirm the checklist page: no page offers this yet | ● Step 2, Next: Who can be in this application 3 person roles, 3 applicant roles Sample Confirm who can apply | ○ Step 3, To do: Forms 2 forms · 0 set up Add 1 form found · Map 1 form "
   },
   {
    "name": "F2 (X1 C3): one line per step, never a line per person role",
@@ -429,7 +429,7 @@
   },
   {
    "name": "S3 M2: the New combination page is gone (Page not found, with the way back)",
-   "ok": false
+   "ok": true
   },
   {
    "name": "QA-1: the shared Release page holds back a combination nobody submitted, saying why",
@@ -510,7 +510,7 @@
   {
    "name": "C1.6: someone without the author duty sees the channels but cannot change them",
    "ok": true,
-   "detail": "{\"boxes\":[],\"pdf\":true,\"add\":0,\"text\":\"Before forms●Official pages: Proposed by the rules, not confirmed · Confirm the checklist page○Who can be in this application · Principal applicant (always) · Spouse or partner (optional) · Child, 0–4 (optional) · Representative (optional) ShowOn this combination: 6 formsAdded without an AI find. Nothing was spent on finding forms yet. Which forms apply is Sa"
+   "detail": "{\"boxes\":[],\"pdf\":true,\"add\":0,\"text\":\"Before forms○Official pages: Proposed by the rules, not confirmed · Confirm the checklist page●Who can be in this application · Principal applicant (always) · Spouse or partner (optional) · Child, 0–4 (optional) · Representative (optional) ShowOn this combination: 6 formsAdded without an AI find. Nothing was spent on finding forms yet. Which forms apply is Sa"
   },
   {
    "name": "C1.6 P-102: the sources tab no longer offers what drafting reads online",
@@ -523,7 +523,7 @@
   {
    "name": "QA-17: a step run on another day shows its date (\"Oct 21, …\"); one run today says \"today\"",
    "ok": true,
-   "detail": "Oct 21, 5:23 p.m.Ste | today at 11:29 p | today at 11:29 p"
+   "detail": "Oct 21, 5:23 p.m.Ste | today at 12:43 a | today at 12:43 a"
   },
   {
    "name": "P-63: no page says \"box\" or \"box map\" (form field, field map)",
