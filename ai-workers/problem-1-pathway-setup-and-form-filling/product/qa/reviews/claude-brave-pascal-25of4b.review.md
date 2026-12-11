@@ -226,3 +226,24 @@ A fresh reviewer context (REVIEW.md §6), chosen by the tech lead after the roun
 
 ### Questions (left-out work, REVIEW §1)
 * The scheduled-task list ("no such routine", `:27`) cannot be read from a cloud lane. The tech lead may want to confirm it on the Mac before PR 2 merges.
+
+## Fresh reviewer, round 2
+
+This round reads only `git diff 80631fedc9..bde42e5767` (REVIEW.md §6).
+
+**0 Important, 0 Nit, 0 Pre-existing new**
+
+* **Nit 1 (stale open question): fixed.**
+  * P-611b's half is prose at `:37`. `:423` records the answers on P-877 and P-611b.
+  * `:426` now reads "Answered by the tech lead (11 Dec)": the ten self-tests are a stage B row after 22 Dec, and P-823 is recorded as unenforced until DD-6 after 22 Dec.
+  * The P-823 row at `:235` matches, and `:370` reads "paused until after 22 Dec". No "19 Dec" is left in the file.
+  * PR body Questions 3, 5 and 6 carry the answers.
+* **Nit 2 (wrong delete reason): fixed.** `:28` and `:314` call `routine-check.py` LR-104's never-wired routine checker (docstring lines 2-4). They say no record holds its output, that commit search cannot prove a read-only tool never ran, and that LR-104's routine half becomes prose. The PR body now separates it from the watchdog. (`:9` was not changed: it never named `routine-check.py`.)
+* **Nit 3 (proof misaligned with its row): fixed.** Run 48192875328 is `lead-gap-test.yml`, pull_request, success, created 9 Dec 00:05:58 UTC, on `lead/pipe-247e-apply` (Actions API, GET).
+* **No new problem in the diff.**
+  * The pr-comments line is the exact verdict line.
+  * The committed "## Fresh reviewer" section is my round-1 text, with no change.
+  * `check-docs.sh` exits 0 ("docs OK").
+  * No person is named.
+
+Fresh reviewer: Approve bde42e5767ce613922b8a4d439606f2bc0bfd310
