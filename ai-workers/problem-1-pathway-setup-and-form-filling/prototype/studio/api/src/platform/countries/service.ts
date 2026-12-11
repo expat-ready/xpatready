@@ -3,7 +3,7 @@
 // languages (English required) and its status, DRAFT then ACTIVE (Suspended: a later row, SA1-D1).
 //   * read (system/country:view, every staff role): the countries, and for each whether a pack release is published;
 //   * activate (system/country:manage, the Platform Owner): refused with a plain reason unless a pack release is
-//     published (a pack_version, released, holding at least one configuration release); an Active country answers 409;
+//     published (a pack_version, which only a release writes, released by now); an Active country answers 409;
 //   * sign-up and our console's private sign-up links ask `openForSignUp`: only an Active country opens (422 otherwise).
 // Each change writes one line in our staff's trail (plat_system_audit) with the before and after: ALLOWED inside the
 // change's transaction, or REFUSED with its code once the transaction is undone (as PF-115's registry). Never both.
@@ -34,9 +34,9 @@ const codeOf = (e: unknown) => e instanceof HttpException ? String((e.getRespons
 /** An ISO 3166-1 alpha-2 code as the routes take it: two letters, any case; anything else is no country. */
 const CODE = /^[A-Za-z]{2}$/;
 
-/** A pack release is published: a released pack version (not dated ahead) holding at least one configuration release. */
+/** A pack release is published: a pack version (studio.ts writes one only when a release is approved, P-23) released by now. */
 export async function releasePublished(db: Reader): Promise<boolean> {
-  const r = await (db as Tx).$queryRaw<{ ok: boolean }[]>`select exists (select 1 from pack_version p where p.released_at <= now() and exists (select 1 from config_release c where c.pack_version_id = p.id)) as ok`;
+  const r = await (db as Tx).$queryRaw<{ ok: boolean }[]>`select exists (select 1 from pack_version p where p.released_at <= now()) as ok`;
   return r[0]?.ok === true;
 }
 
