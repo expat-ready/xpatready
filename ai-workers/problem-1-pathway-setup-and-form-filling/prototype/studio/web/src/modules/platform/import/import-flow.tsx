@@ -457,7 +457,7 @@ function BatchBody({ id }: { id: string }) {
   const step = stepOf(b.state), viewOnly = !runs && (step === "columns" || step === "preview");
   const hasPrograms = !!b.programField, programColumn = hasPrograms ? Object.keys(columns).find((c) => columns[c] === b.programField) ?? null : null;
   const editing = step === "columns" || (step === "preview" && (onColumns || onPrograms));
-  const at = editing ? (onPrograms && programColumn ? 2 : 1) : step === "preview" ? (hasPrograms ? 3 : 2) : 9;
+  const at = editing ? (onPrograms && programColumn ? 2 : 1) : step === "preview" ? (programColumn ? 3 : 2) : 9;
   const toColumns = () => { setOnPrograms(false); setOnColumns(true); };
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
@@ -469,7 +469,7 @@ function BatchBody({ id }: { id: string }) {
       {viewOnly ? <RowsTable b={b} phase="DRY_RUN" />
         : at === 1 ? <ColumnsStep b={b} columns={columns} setColumns={setColumns} declared={declared} setDeclared={setDeclared} onPreviewed={() => { setOnColumns(false); setOnPrograms(false); }} savedFrom={params.get("mapping") === "saved"} onPrograms={programColumn ? () => { setOnColumns(false); setOnPrograms(true); } : undefined} />
           : at === 2 && hasPrograms && programColumn ? <ProgramsStep b={b} column={programColumn} columns={columns} declared={declared} state={programs} setState={setPrograms} back={toColumns} onPreviewed={() => { setOnColumns(false); setOnPrograms(false); }} />
-          : (at === 2 && !hasPrograms) || at === 3 ? <PreviewStep b={b} columns={columns} declared={declared} back={toColumns} programs={programs?.column === programColumn ? programs.groups : null} backToPrograms={programColumn ? () => { setOnColumns(false); setOnPrograms(true); } : undefined} />
+          : (at === 2 && !programColumn) || at === 3 ? <PreviewStep b={b} columns={columns} declared={declared} back={toColumns} programs={programs?.column === programColumn ? programs.groups : null} backToPrograms={programColumn ? () => { setOnColumns(false); setOnPrograms(true); } : undefined} />
             : step === "running" ? <Running b={b} /> : <Result b={b} />}
     </div>
   );

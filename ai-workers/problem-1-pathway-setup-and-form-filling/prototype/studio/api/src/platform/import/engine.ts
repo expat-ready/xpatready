@@ -48,7 +48,7 @@ const PAGE = 50;
 /** The words a person reads for a reason's rule (a target's own rules fall back to their name). */
 export const RULE_WORDS: Record<string, string> = {
   required: "is required", duplicate_in_file: "is the same as an earlier row of this file (that row is imported)", nothing_new: "is already on the record: nothing to add",
-  cell_count: "has a different number of cells from the header", not_email: "is not an email address", not_phone: "is not a phone number",
+  program_gone: "was retired or switched off after the import started, so this row was not imported", cell_count: "has a different number of cells from the header", not_email: "is not an email address", not_phone: "is not a phone number",
   not_language: "is not a language code (for example en or fr)", not_allowed_value: "is not one of the allowed values", too_long: "is too long",
   no_contact: "needs an email or a phone", write_failed: "could not be saved (nothing of it was imported)", name_needed: "needs a given or family name", needs_email: "needs an email (consent is for email)", not_text: "has characters that cannot be saved",
   // The undo's reasons for keeping a record (AG-18-41), the target's own names.
@@ -239,6 +239,14 @@ export class ImportService {
     if (m.programs && !picks) { picks = picksOf(m.programs.groups); picksCache.set(m.programs, picks); }
     return [rest, { program: name === undefined ? null : picks?.get(name) ?? null }];
   }
+  /** The program or service a row is imported as ("PROGRAM:<key>" / "SERVICE:<id>"), or null. */
+  private pickOfRow(t: ImportTarget<Tx>, header: string[], cells: string[], m: Mapping): string | null {
+    const pf = programField(t);
+    if (!pf || cells.length !== header.length) return null;
+    const mapped: Record<string, string> = {};
+    header.forEach((h, k) => { const f = m.columns[h]; const v = cells[k].trim(); if (f && v !== "") mapped[f] = v; });
+    return this.checkArgs(t, mapped, m)[1]?.program ?? null;
+  }
   /** The outcome of each row against the firm as it is now (read only). */
   private async plan(db: Tx | PrismaClient, firmId: string, t: ImportTarget<Tx>, csv: Csv, m: Mapping) {
     const seen = new Set<string>(), out: { row: number; outcome: "CREATE" | "MERGE" | "SKIP" | "ERROR"; reasons: Reason[]; recordId: string | null }[] = [];
@@ -326,6 +334,14 @@ export class ImportService {
           const k = this.keyOf(t, csv.header, csv.rows[i], mapping, new Set());
           if (k !== null) await tx.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${`import:${firmId}:${t.key}:${k}`}, 0))`;
           const r = await this.decide(tx, firmId, t, csv.header, csv.rows[i], mapping, seen);
+          // Breaker r2 (#6425): the click's check is not enough (the job writes later, a resumed job skips it), so each
+          // row re-checks its own program or service in its own write; one gone since is an error, nothing written.
+          const pick = r.outcome === "CREATE" || r.outcome === "MERGE" ? this.pickOfRow(t, csv.header, csv.rows[i], mapping) : null;
+          if (pick && !(await this.d.programs?.stillOffered(tx, firmId, pick))) {
+            seen.clear(); for (const k of before0) seen.add(k);
+            await tx.platImportRow.create({ data: { firmId, batchId, phase: "RUN", rowNumber: row, outcome: "ERROR", reasons: [{ field: programField(t)!.key, rule: ENGINE_RULE.programGone }] } });
+            return;
+          }
           let recordId: string | null = r.existing?.id ?? null, before: Record<string, string | null> | null = null;
           if (r.outcome === "CREATE") recordId = (await t.create(tx, ctx, r.values!)).id;
           if (r.outcome === "MERGE") before = (await t.merge(tx, ctx, r.existing!, r.values!, r.fills!)).before;

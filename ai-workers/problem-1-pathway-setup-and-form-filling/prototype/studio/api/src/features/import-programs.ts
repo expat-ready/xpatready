@@ -18,6 +18,7 @@ export class StudioImportPrograms implements ImportPrograms {
     this.port = importProgramsOver(db, async () => programs.newestReleases(await ws.id()));
   }
   listFor(firmId: string) { return this.port.listFor(firmId); }
+  stillOffered(tx: unknown, firmId: string, pick: string) { return this.port.stillOffered(tx, firmId, pick); }
 }
 
 export default { providers: [{ provide: IMPORT_PROGRAMS, useClass: StudioImportPrograms }] } satisfies Feature;

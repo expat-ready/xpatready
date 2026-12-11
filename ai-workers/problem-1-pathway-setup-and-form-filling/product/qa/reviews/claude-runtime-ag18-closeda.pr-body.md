@@ -25,8 +25,8 @@ Docs read: none (no new library API: Prisma's JSON `array_contains`, Playwright'
 
 ## Checks and results
 Run in this copy (Node 24.21.0, scratch databases and isolated copies on :4751-:4752, stopped in the same command):
-* `tsx studio/tests/check_ag18_closeda_program_map.ts` → exit 0, 30 passed, 0 failed.
-* `zsh studio/tools/isolated.sh ag18ca 4751 start IMPORT_CHECK_TARGET=1 PLATFORM_IDENTITY=local && tsx studio/tests/check_ag18_closeda_browser.ts 4751 xr_studio_ag18ca` → exit 0, 24/24 passed (keyboard only; axe-core 0 serious or critical at 1440 and 1024; no sideways scroll at 1024).
+* `tsx studio/tests/check_ag18_closeda_program_map.ts` → exit 0, 37 passed, 0 failed.
+* `zsh studio/tools/isolated.sh ag18ca 4751 start IMPORT_CHECK_TARGET=1 PLATFORM_IDENTITY=local && tsx studio/tests/check_ag18_closeda_browser.ts 4751 xr_studio_ag18ca` → exit 0, 26/26 passed (keyboard only; axe-core 0 serious or critical at 1440 and 1024; no sideways scroll at 1024).
 * Unchanged and passing: `check_pf10a_import_schema.ts` exit 0, 82 passed; `check_pf10b_import_engine.ts` exit 0, 72 passed; `check_pf10t_targets.ts` exit 0, 38 passed; `check_pf10s_import_browser.ts` (isolated copy :4752, no switch) exit 0, 21/21 passed.
 * Also: `check_pf28_inputs.ts` (isolated copy :4753) exit 0, 52/52 passed (the new route's body reaches its zod parse in the controller); `check_features_registry.ts` exit 0, 27 passed; `node studio/tools/count-any.mjs`: 413 explicit any (baseline 433, none added).
 * `npx tsc --noEmit -p api/tsconfig.check.json`: no error in this PR's files (the remaining errors are main's: `p2/`, `contracts/portal-capture.ts` and five older tests). `npx eslint` on every file changed: clean.
@@ -44,9 +44,14 @@ Cost: US$0, live AI off.
 
 Not the item's last PR: R1.35 goes on in AG18-CASE, so no "Completes:" line.
 
+## Review rounds
+* Round 1 (7e90c4be, reviewer Changes + breaker 3 Majors). Reviewer I1 = breaker M2, the 200-character program name: fixed in d473536ac2. N2: fixed. N1 (sideways scroll at 400 px): left as a nit. Breaker M3 (service names in other alphabets, `%`/`_`): fixed in 0d4ae8c6. Breaker M1: a check when Import is clicked in 0d4ae8c6, then moved into each row's write in round 2 (below). Breaker minors (NFC/NFD look-alike groups, flag emoji, initials chains, reload on Programs, 200% zoom, 0.9 s for 2,838 names): listed in `break-report-ag18-closeda.md`, not fixed here.
+* Round 2 (0d4ae8c6, reviewer Block on I2 + breaker 4 Majors with one cause). Reviewer I2, Preview with no current step when the target has a program field but no program column is mapped: fixed in the head commit, with a fail case that fails on 0d4ae8c6 (25/26). Breaker r2 Majors 1-4 (a program retired or a service switched off after Import was accepted, a resumed job, a switch-off racing the click): the job now re-checks each row's program or service inside that row's write transaction, holding the service row `FOR SHARE` (`ImportPrograms.stillOffered`). A row whose target is gone is an error, `program_gone`, with nothing written; the click's 409 stays as the early answer. The fail case fails without the re-check (35/37). Reviewer nits N1 (no case for the retired-program branch: the new case covers both), N2 and breaker minors 5-6 (`ß`/`SS`, Turkish dotted I, full-width letters are not folded): not fixed. A full case fold needs a new library or table (STANDARDS §1), so this is a follow-up. N3 (emoji names over 1,000 count as UTF-16 units): follow-up.
+
 ## Questions
 Answered by the tech lead (Lead 98, #6425, 11 Dec 10:4x IST): concept addendum approved, re-size M + S accepted; (1) an unconfirmed group is skipped (AG-18-10), not refused; (2) `IMPORT_CHECK_TARGET=1` yes; (3) Programs after Columns.
 
 ## Follow-ups
+* **Service names: full case folding** (`ß`/`SS`, Turkish `İ`, full-width letters) and the program-name limit counted in code points (review r2 N2, N3; breaker r2 minors 5-6).
 * **A Services settings row** can use `POST /api/front-office/services`; there is still no list, rename or retire of a service.
 * **AG18-CASE removes `IMPORT_CHECK_TARGET`** (the check-only "Sample matters (check)" target) and re-runs `tests/check_ag18_closeda_browser.ts` on the real case target.

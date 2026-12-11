@@ -232,6 +232,22 @@ try {
   ok("AG18-CLOSEDa DW3/DW4 pass: the run writes what the preview showed: the program's key, the service's id, nothing for the unconfirmed group",
     go.status === 201 && made.sort().join(" ") === `r1=PROGRAM:sample.program_b r2=PROGRAM:sample.program_b r3=PROGRAM:sample.program_b r4=SERVICE:${NOTARY} r5=- r6=PROGRAM:sample.program_b r7=-`, made);
 
+  // Breaker r2 (#6425, 0d4ae8c6): a change after Import was accepted (before the job writes) is caught in each row's write.
+  made.length = 0;
+  const upL = await call("POST", "/api/platform/imports?target=spy_matter&source=Late%20CRM", { token: tR, csv: FILE });
+  const hL = (await call("POST", `/api/platform/imports/${upL.body.id}/dry-run`, { token: tR, body: { columns: cols, programs: { groups: [mapA.groups[0], mapA.groups[1], { ...mapA.groups[2], confirmed: false }] } } })).body.dryRunHash;
+  const goL = await call("POST", `/api/platform/imports/${upL.body.id}/run`, { token: tR, body: { dryRunHash: hL } });
+  sql(`update fo_service set active = false where id = '${NOTARY}'`);
+  releases = [releases[0], { ...releases[1], missing: ["retired form"] }, releases[2]];
+  await jobs.runDue();
+  sql(`update fo_service set active = true where id = '${NOTARY}'`);
+  releases = [releases[0], { ...releases[1], missing: [] }, releases[2]];
+  const goneRows = sql(`select string_agg(row_number::text, ',' order by row_number) from plat_import_row where batch_id = '${upL.body.id}' and phase = 'RUN' and outcome = 'ERROR' and reasons @> '[{"rule":"program_gone"}]'`);
+  ok("AG18-CLOSEDa breaker r2 fail: Import accepted (201), then the service switched off and the program retired before the job writes → those rows are errors (program_gone), nothing written for them; the unmapped rows still run",
+    goL.status === 201 && made.sort().join(" ") === "r5=- r7=-" && goneRows === "1,2,3,4,6", [goL.status, made, goneRows]);
+  const viewL = await call("GET", `/api/platform/imports/${upL.body.id}/rows`, { token: tR });
+  ok("AG18-CLOSEDa breaker r2: the row's reason reads in words", JSON.stringify(viewL.body).includes("was retired or switched off after the import started"), JSON.stringify(viewL.body).slice(0, 400));
+
   // ----------------------------------------------------------------------------- DW8: the saved mapping comes back
   const saved = Number(sql(`select count(*) from plat_import_mapping where source_name = 'Old CRM' and target_key = 'spy_matter' and mapping->'programs' is not null`));
   const FILE2 = ["Ref,Program", "s1,FSW", "s2,Notary", "s3,Sample Program B", "s4,Fed Skilled Worker"].join("\r\n") + "\r\n";

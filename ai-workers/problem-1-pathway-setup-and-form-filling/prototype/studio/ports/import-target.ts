@@ -17,7 +17,10 @@ export const MAX_REASONS = 20;
 export const ENGINE_RULE = { required: "required", duplicateInFile: "duplicate_in_file", nothingNew: "nothing_new", cellCount: "cell_count",
   /** AG18-CLOSEDa (BUILD-13): the row's program name maps to no program and no service, so the row is not imported as a
    *  case; a note on a row that is otherwise imported (its client still is), never an error by itself. */
-  noProgram: "no_program" } as const;
+  noProgram: "no_program",
+  /** AG18-CLOSEDa (breaker r2, #6425): the row's mapped program was retired, or its service switched off, after the run
+   *  started: the row is an error, written as nothing (re-checked in the row's own write, so a later change never slips in). */
+  programGone: "program_gone" } as const;
 /** One field a column can be mapped to. `kind` tells the screen how to show it; `values` lists a field's allowed values
  *  (a cell outside them makes the row an error, never a default: AG-18-8, -9). */
 export const TargetField = z.strictObject({
@@ -140,7 +143,12 @@ export function suggestMapping(t: Pick<ImportTarget, "fields">, header: readonly
  *  services, so the engine needs neither. */
 export type ImportProgramOption = { key: string; label: string; version: number };
 export type ImportServiceOption = { id: string; label: string; programKey: string | null };
-export interface ImportPrograms { listFor(firmId: string): Promise<{ programs: ImportProgramOption[]; services: ImportServiceOption[] }> }
+export interface ImportPrograms {
+  listFor(firmId: string): Promise<{ programs: ImportProgramOption[]; services: ImportServiceOption[] }>;
+  /** In the row's own write transaction: whether "PROGRAM:<key>" / "SERVICE:<id>" is still offered. A service row is held
+   *  (FOR SHARE) until the write commits, so switching it off waits for the row or comes before it (breaker r2, #6425). */
+  stillOffered(tx: unknown, firmId: string, pick: string): Promise<boolean>;
+}
 /** The registry the engine reads; areas register their targets at start-up. A second target with one key is refused. */
 export class ImportTargets<Tx = unknown> {
   private readonly byKey = new Map<string, ImportTarget<Tx>>();

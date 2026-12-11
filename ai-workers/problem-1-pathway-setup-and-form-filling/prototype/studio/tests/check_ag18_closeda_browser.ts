@@ -156,6 +156,8 @@ try {
   const r4 = onPrev ? await p.locator('[data-row="4"] [data-reason]').innerText() : "", r3 = onPrev ? await p.locator('[data-row="3"] [data-reason]').innerText() : "", r1 = onPrev ? await p.locator('[data-row="1"] [data-reason]').innerText() : "";
   ok("AG18-CLOSEDa BR-3/BR-5 pass: Preview with one group unconfirmed is not refused: rows 3 (fsw, unconfirmed) and 4 (Notary, not a case) read BUILD-13's line, counted 2; row 1 (mapped) does not",
     kPrev && onPrev && count.startsWith("2 rows: No program or service: not imported as a case") && r3 === "No program or service: not imported as a case" && r4 === r3 && r1 !== r3, { kPrev, onPrev, count, r1, r3, r4 });
+  const curMapped = onPrev ? (await p.locator('ol[aria-label="Steps"] li[aria-current="step"]').allInnerTexts()).join("|") : "";
+  ok("AG18-CLOSEDa pass (review r2 I2): the program column mapped: Preview is the current step, \"4. Preview\"", curMapped === "4. Preview", curMapped);
   await axe(p, "preview", bad1440);
   const kRun = await tabTo(p, "[data-run]"); await p.keyboard.press("Enter");
   const done = await seen(p, "[data-done]", 60_000);
@@ -182,6 +184,20 @@ try {
   const reach3 = await toPrograms(n, `No key ${run}`, FILE);
   ok("AG18-CLOSEDa BR-6 fail: without agent/prospect:edit the step shows no \"Add a service\"", reach3.onProg && (await n.locator("[data-add-service]").count()) === 0 && (await n.locator("[data-import-program]").count()) === 3, reach3);
   await n.context().close();
+
+  // A target with a program field but no program column in the file (review r2 I2): three steps, Preview current.
+  const u = await signIn("user-R");
+  await u.goto(`${BASE}/platform/import/new`); await seen(u, "[data-target-choice]");
+  await u.locator("[data-target-choice]").selectOption({ label: "Sample matters (check)" }); await u.locator("[data-source]").fill(`No program ${run}`);
+  await u.locator("[data-file]").setInputFiles({ name: "u.csv", mimeType: "text/csv", buffer: Buffer.from(`First name,Last name,Email\r\nClient,U1,u1.${run}@client.test\r\n`) }); await u.locator("[data-upload]").click();
+  await seen(u, '[data-step="columns"]', 30_000);
+  if (await seen(u, "[data-attest-tick]", 4_000)) { await u.locator("[data-attest-tick]").check(); await u.locator("[data-attest]").waitFor({ state: "detached", timeout: 10_000 }); }
+  const uNoProg = (await u.locator("[data-to-programs]").count()) === 0;
+  await u.locator("[data-preview]").click();
+  const uPrev = await seen(u, '[data-step="preview"]', 30_000);
+  const uCur = uPrev ? (await u.locator('ol[aria-label="Steps"] li[aria-current="step"]').allInnerTexts()).join("|") : "";
+  ok("AG18-CLOSEDa fail (review r2 I2): a program field but no program column mapped: no Programs step, and Preview is the current step, \"3. Preview\"", uNoProg && uPrev && uCur === "3. Preview", { uNoProg, uPrev, uCur });
+  await u.context().close();
 
   // People keeps its three steps (no program field).
   const o = await signIn("user-R");
