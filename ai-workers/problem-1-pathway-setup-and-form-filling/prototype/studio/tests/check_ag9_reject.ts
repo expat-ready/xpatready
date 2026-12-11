@@ -18,7 +18,7 @@
 //   RJR (unit, Copilot on #6420): an accept sent without a version is bound to the version its files were checked on
 //       (a new upload in between is then a 409, never an approval); the fail: a sent version is kept as sent.
 // Sample people and synthetic files only; US$0, no model call. Run from prototype/:
-//   zsh studio/tools/isolated.sh rt_ag9 4434 start PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_ag9_reject.ts 4434 xr_studio_rt_ag9
+//   zsh studio/tools/isolated.sh rt_ag9 4434 start PLATFORM_IDENTITY=local && tsx studio/tests/check_ag9_reject.ts 4434 xr_studio_rt_ag9
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
