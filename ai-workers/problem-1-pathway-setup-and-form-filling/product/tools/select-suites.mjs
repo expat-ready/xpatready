@@ -60,10 +60,10 @@ import { execSync } from "node:child_process";
 const ROOT = execSync("git rev-parse --show-toplevel", { encoding: "utf8" }).trim();
 const P = "ai-workers/problem-1-pathway-setup-and-form-filling", PR = `${P}/prototype`, S = `${PR}/studio`;
 const SKIP = new Set(["check_catalogue_scale.cjs"]);   // as in run-suites.sh: not a regression suite
-const SMOKE = ["check_engine.ts", "check_case_engine.ts", "check_w1_structure.ts", "check_screen01_api.ts", "check_w1_start_setup.ts", "check_dv_backbone_browser.cjs",
-  // IR-12 BR-2 (Lead on #5855, option (a)): the landing's claims rest only on Works rows of qa/CAPABILITIES.md. A pure
-  // text check (no server, under 1 s) that runs on every code change, so CAPABILITIES.md can stay a record (below).
-  "check_ir12_claims.ts"];
+// check_ir12_claims.ts, IR-12 BR-2 (Lead on #5855, option (a)): the landing's claims rest only on Works rows of
+// qa/CAPABILITIES.md. A pure text check (no server, under 1 s) on every code change, so CAPABILITIES.md stays a record
+// (below). Keep SMOKE on one line: test-spd-2.sh reads it with a one-line sed.
+const SMOKE = ["check_engine.ts", "check_case_engine.ts", "check_w1_structure.ts", "check_screen01_api.ts", "check_w1_start_setup.ts", "check_dv_backbone_browser.cjs", "check_ir12_claims.ts"];
 // Lead 12, founder 24 Nov 00:4x IST: two pure guards (no server, no database; measured ~12 s and ~2 s) that read engine/,
 // api/src/ and p2/ as text always run for a change there, --direct included: 2 of 2 product reds that night were these.
 const GUARDS = ["check_b164_no_engine_keys.ts", "check_irm_editions.ts"];
