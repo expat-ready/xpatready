@@ -1124,7 +1124,11 @@ export function PreviewQuestions({ view, person }: { view: QuestionnaireView; pe
   const asked = (s: (typeof parts)[number]) => s.questions.filter((q) => !q.hidden);
   // Drift check 4: a section asked once for the application and again about the person shares its title; the name then
   // says whom each is about, so the jump list never shows the same name twice.
-  const twice = new Set(parts.map((s) => s.title).filter((t, i, all) => all.indexOf(t) !== i));
+  // PL-17: a part can hold several short sections ("A · B", "B (1 of 2)"), so the names are compared section by section.
+  const units = (title: string) => title.split(" · ").map((u) => u.replace(/ \(\d+ of \d+\)$/, "").replace(/: list$/, ""));
+  const owners = new Map<string, Set<string>>();
+  for (const s of parts) for (const u of units(s.title)) owners.set(u, (owners.get(u) ?? new Set()).add(s.subjectId));
+  const twice = new Set(parts.map((s) => s.title).filter((t, i, all) => all.indexOf(t) !== i || units(t).some((u) => owners.get(u)!.size > 1)));
   const nameOf = (s: (typeof parts)[number]) => (twice.has(s.title) ? `${s.title} (${inSentence(s.subjectId === "case" ? "The application" : s.about_label).replace(/ \(Sample\)$/, "")})` : s.title);
   return (
     <div className="space-y-3" data-preview-questions>
