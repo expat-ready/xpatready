@@ -40,7 +40,12 @@ Cost: US$0, live AI off.
 
 On the demo: open `/trust` (no sign-in), scroll below the cards; open "Read the security overview" and press "Print or save as PDF"; open `/.well-known/security.txt`.
 
+## Review and break
+* Breaker on ee8e9acc39: Changes, 3 Major, 5 Minor (`screens/PL-5/break-report.md`). M1 Google also turns on Gmail: entry fixed. M2 a hosted copy's contact was a dead Sample address with no mark: the file now says so when `SUPPORT_INBOX` is unset (pass and fail lines added), question 1. M3 the sticky app header covered text in print: static in print on the overview (browser line). m1 opens at the top; m2 the security.txt address printed in full; m3 both dates named; m5 a visible "Data location" label. m4 not fixed: question 5. Fixed in the commit after 750b996d43.
+
 ## Questions
-1. Question for the tech lead: there is no security inbox yet, so security.txt's Contact is the support inbox (`SUPPORT_INBOX`; a Sample `.example.com` address when unset). Recommendation: set a real security address in the deploy before launch; no code change needed beyond `SUPPORT_INBOX`, or a `SECURITY_CONTACT` setting in a later row.
+1. Question for the tech lead: there is no security inbox yet, so security.txt's Contact is the support inbox (`SUPPORT_INBOX`; a Sample `.example.com` address when unset, and the file then says "Sample contact … not monitored": breaker M2). `SUPPORT_INBOX` is set nowhere in `deploy/cdk`, so staging and production show the Sample line today. Recommendation: set a real security address in the deploy before launch; no code change needed beyond `SUPPORT_INBOX`, or a `SECURITY_CONTACT` setting in a later row.
 2. Question for the tech lead: vendor data locations other than AWS say "Not confirmed yet" (not read from each vendor's own terms in a cloud lane). Recommendation: the founder or counsel fills them from the signed agreements; each is one line in `subprocessors.ts`.
-3. Not listed: the Microsoft mailbox adapter (`messages/mailbox/graph.ts`) and the Gmail one are built but no setting or environment key turns them on today; the check will require an entry once one does.
+3. Not listed: the Microsoft mailbox adapter (`messages/mailbox/graph.ts`) is built but no setting or environment key turns it on today; the check will require an entry once one does. (Gmail is on Google's keys and listed under Google: breaker M1.)
+4. Question for the tech lead (breaker, not scored): `Expires` is computed per request (always 180 days ahead), so the file never goes stale; RFC 9116 uses Expires to show a file was abandoned. Recommendation: keep it computed until a real security inbox exists, then a fixed date in the config renewed by a yearly task.
+5. Known, not fixed: any `Authorization: Bearer` header on security.txt gets the core guard's 403 "link only" (`core.ts:101`, before the open-read check); a reporter's tool does not send one. Changing the order of the core guard touches every route; not in this row.

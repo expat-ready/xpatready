@@ -6,20 +6,23 @@ import { Link } from "react-router-dom";
 import { Frame, useWhere } from "@/components/frame";
 import { Button } from "@/components/ui/controls";
 import { AS_OF, CLAIMS } from "./claims";
+import { SUBPROCESSORS_AS_OF } from "../../../../../api/src/platform/trust/subprocessors.ts";
 import { Banner, CardShell, Lines, SecurityCard, SubprocessorsCard } from "./parts";
 
 function Place() { useWhere([{ label: "Trust", to: "/trust" }, { label: "Security overview" }], null); return null; }
 
 export function SecurityOverviewPage() {
-  React.useEffect(() => { document.title = "Security overview · ExpatReady"; }, []);
+  React.useEffect(() => { document.title = "Security overview · ExpatReady"; window.scrollTo(0, 0); }, []);
   return (
     <Frame area="outside" title="Security overview">
       <Place />
+      {/* In print the app's sticky header would sit over the content of every page after the first (breaker M3). */}
+      <style>{"@media print { [data-app-name] { position: static !important; } }"}</style>
       <article aria-labelledby="sec-h" className="mx-auto mt-6 max-w-4xl" data-security-overview>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 id="sec-h" className="text-2xl font-semibold">Security overview</h1>
-            <p className="mt-1 text-sm text-text-muted">How ExpatReady protects an immigration firm's data, on one page. As of {AS_OF}.</p>
+            <p className="mt-1 text-sm text-text-muted" data-security-dates>How ExpatReady protects an immigration firm's data, on one page. Proof statuses as of {AS_OF}; subprocessors and SOC 2 as of {SUBPROCESSORS_AS_OF}.</p>
           </div>
           <Button className="print:hidden" onClick={() => window.print()} data-security-print>Print or save as PDF</Button>
         </div>

@@ -21,7 +21,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/account-sections.ts";
 import { AS_OF, CLAIMS, COUNSEL } from "../web/src/modules/platform/trust/claims.ts";
-import { SECURITY, SUBPROCESSORS } from "../api/src/platform/trust/subprocessors.ts";
+import { SECURITY, SUBPROCESSORS, SUBPROCESSORS_AS_OF } from "../api/src/platform/trust/subprocessors.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
@@ -196,8 +196,13 @@ try {
     (await q.locator("[data-trust-banner]").count()) === 1 && (await q.locator("[data-trust-soc2]").count()) === 1 && (await q.locator("[data-trust-card]").count()) === 4
       && (await q.locator("[data-subprocessor]").count()) === SUBPROCESSORS.length && (await q.locator("[data-security-print]").textContent()) === "Print or save as PDF"
       && (await q.locator("[data-trust-overview-link]").count()) === 0 && calls.length === 0, calls);
+  ok("PL-5 (breaker m1, m3): the overview opens at its top and names both dates", (await q.evaluate(() => window.scrollY)) === 0
+    && ((await q.locator("[data-security-dates]").textContent()) ?? "").includes(AS_OF) && ((await q.locator("[data-security-dates]").textContent()) ?? "").includes(SUBPROCESSORS_AS_OF));
+  await q.evaluate(() => window.scrollTo(0, 600));
   await q.emulateMedia({ media: "print" });
-  ok("PL-5: in print the Print button is hidden", !(await q.locator("[data-security-print]").isVisible()));
+  ok("PL-5: in print the Print button is hidden, the security.txt address is printed in full, and the app header is not sticky (breaker M3, m2)",
+    !(await q.locator("[data-security-print]").isVisible()) && ((await q.locator("[data-trust-security-txt-print]").textContent()) ?? "").includes(`${BASE}/.well-known/security.txt`)
+      && (await q.locator("[data-app-name]").first().evaluate((e) => getComputedStyle(e).position)) === "static");
   await q.emulateMedia({ media: "screen" });
   for (const w of [375, 1024, 1440]) {
     await q.setViewportSize({ width: w, height: 900 }); await q.waitForTimeout(200);

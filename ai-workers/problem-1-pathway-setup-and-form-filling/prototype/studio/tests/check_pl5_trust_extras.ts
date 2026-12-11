@@ -85,6 +85,9 @@ const far = txt.replace(/^Expires: .*$/m, `Expires: ${new Date(now.getTime() + 4
 ok("security.txt fail: a planted Expires 400 days ahead is reported", txtProblems(far, now).includes("Expires is a year or more ahead"));
 ok("security.txt fail: a file with no Contact is reported", txtProblems(txt.replace(/^Contact: .*\n/m, ""), now).includes("no Contact"));
 ok("security.txt fail: an Expires in the past is reported", txtProblems(txt, new Date(now.getTime() + 200 * DAY)).includes("Expires is in the past"));
+const sampled = securityTxt(now, "support@expatready.example.com", "https://app.example.com", true);
+ok("security.txt with SUPPORT_INBOX unset says its contact is a Sample, not monitored (breaker M2); a set inbox says nothing of the kind",
+  sampled.includes("# Sample contact") && sampled.indexOf("# Sample contact") < sampled.indexOf("Contact:") && txtProblems(sampled, now).length === 0 && !txt.includes("Sample contact"));
 ok("security.txt with no public address leaves Policy out and keeps Contact and Expires", txtProblems(securityTxt(now, "a@b.example", null), now).length === 0 && !securityTxt(now, "a@b.example", null).includes("Policy:"));
 
 // ------------------------------------------------------------------------------------------- 3. legal lines
@@ -102,6 +105,7 @@ if (PORT) {
   const body = await r.text(), t = new Date();
   ok("GET /.well-known/security.txt answers 200 text/plain", r.status === 200 && (r.headers.get("content-type") ?? "").startsWith("text/plain"), { status: r.status, type: r.headers.get("content-type") });
   ok("the served file has Contact and an Expires under a year ahead, and no problem", txtProblems(body, t).length === 0 && /^Contact: mailto:/m.test(body), { problems: txtProblems(body, t), body });
+  ok("an isolated copy (SUPPORT_INBOX unset) marks its contact as a Sample", body.includes("# Sample contact"), body);
   ok("its Policy is this copy's own security overview page", body.includes(`Policy: http://localhost:${PORT}${SECURITY.policyPath}`) || !body.includes("Policy:"), body);
   const other = await fetch(`${base}/.well-known/nothing-here`);
   ok("another /.well-known/ path is a 404, never the web app's page", other.status === 404 && !(await other.text()).includes("<!doctype html"), other.status);

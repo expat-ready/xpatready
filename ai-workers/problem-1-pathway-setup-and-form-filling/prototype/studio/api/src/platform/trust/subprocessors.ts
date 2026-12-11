@@ -29,8 +29,8 @@ export const SUBPROCESSORS: readonly Subprocessor[] = [
     when: "When a firm sends a document for signature", keys: ["PLATFORM_BOLDSIGN_API_KEY", "PLATFORM_BOLDSIGN_WEBHOOK_SECRET"] },
   { id: "zoom", name: "Zoom", purpose: "Video consultations", location: NOT_CONFIRMED,
     when: "When a firm connects Zoom", keys: ["PLATFORM_ZOOM_CLIENT_ID", "PLATFORM_ZOOM_CLIENT_SECRET", "PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN"] },
-  { id: "google", name: "Google", purpose: "Calendar connections", location: NOT_CONFIRMED,
-    when: "When a staff member connects a Google calendar", keys: ["PLATFORM_GOOGLE_CLIENT_ID", "PLATFORM_GOOGLE_CLIENT_SECRET"] },
+  { id: "google", name: "Google", purpose: "Calendar and Gmail connections (a firm's email with its clients)", location: NOT_CONFIRMED,
+    when: "When a staff member connects a Google calendar or a Gmail mailbox", keys: ["PLATFORM_GOOGLE_CLIENT_ID", "PLATFORM_GOOGLE_CLIENT_SECRET"] },
   { id: "meta", name: "Meta (WhatsApp)", purpose: "WhatsApp messages with clients", location: NOT_CONFIRMED,
     when: "When a firm connects WhatsApp", keys: ["PLATFORM_META_APP_ID", "PLATFORM_META_APP_SECRET", "PLATFORM_WHATSAPP_APP_SECRET", "PLATFORM_WHATSAPP_VERIFY_TOKEN"] },
   { id: "anthropic", name: "Anthropic", purpose: "AI drafting suggestions", location: NOT_CONFIRMED,
@@ -67,12 +67,14 @@ export const SECURITY = {
 const DAY_MS = 86_400_000;
 
 /** The file's text for a given moment (pure, so the check reads it without a server too). */
-export function securityTxt(now: Date, contact: string, origin: string | null): string {
+/** `sample`: the contact is the Sample support address (SUPPORT_INBOX unset), and the file says so. */
+export function securityTxt(now: Date, contact: string, origin: string | null, sample = false): string {
   const expires = new Date(now.getTime() + SECURITY.expiresDays * DAY_MS);
   expires.setUTCMilliseconds(0);
   const lines = [
     "# ExpatReady security contact. Report a suspected vulnerability here; please do not test against firms' data.",
     `# ${SECURITY.counsel}`,
+    ...(sample ? ["# Sample contact: this server's security inbox is not set up yet (SUPPORT_INBOX), so this address is not monitored."] : []),
     `Contact: mailto:${contact}`,
     `Expires: ${expires.toISOString().replace(".000Z", "Z")}`,
     "Preferred-Languages: en",
