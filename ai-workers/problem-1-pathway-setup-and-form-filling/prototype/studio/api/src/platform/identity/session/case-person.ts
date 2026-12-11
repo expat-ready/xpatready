@@ -25,6 +25,16 @@ export function staffActorOf(s: Pick<StaffContext, "staffId" | "firmId" | "firmK
   };
 }
 
+/** IJ-1 (CI #6409 parts 4 and 8): on a read (GET or HEAD), a staff member whose keys show cases (`agent/case:show`) but
+ *  do not edit them (Read only; a Case officer without `agent/case:edit`) reads the case pages with the case duty, as every
+ *  case read route asks for it; a write keeps exactly the duties their keys give (no case duty: refused, as before).
+ *  Their case scope still decides which cases (case-access.ts). */
+export function forRequest(person: StaffActor, method: string | undefined): StaffActor {
+  const read = ["GET", "HEAD"].includes(String(method ?? "GET").toUpperCase());
+  if (!read || person.duties.includes("case") || !person.staff.keys.includes("agent/case:show")) return person;
+  return { ...person, duties: [...person.duties, "case"] };
+}
+
 /** The staff member a session token names, as the case side's person; null when the session is not valid (any 401). */
 export async function casePersonOf(identity: PlatformIdentity, db: Db, token: string): Promise<StaffActor | null> {
   let s: StaffContext;

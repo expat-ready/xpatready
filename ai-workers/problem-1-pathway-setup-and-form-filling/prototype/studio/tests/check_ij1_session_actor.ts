@@ -10,19 +10,22 @@
 //      b. a token plus `x-actor: user-A` (a configuration person, no case duty) is still that staff member (200), while
 //         `x-actor: user-A` alone is refused (403) as before;
 //      c. an invited user with no `actor_id` (Case officer) gets the case pages their keys allow: the list and the case
-//         (200), as their staff id; an invited Billing and finance person (no agent/case:edit) is refused (403);
+//         (200), as their staff id; an invited Billing and finance person (agent/case:show, no agent/case:edit) reads
+//         the case (200) and is refused a write (403, nothing written);
 //      d. another firm's session on the case: 404; a session that is not valid reads as none (the simulated person's
 //         door, Known gap Q2 until IJ-3).
-// No model call, US$0. Run from prototype/ (never :4400):
-//   zsh studio/tools/isolated.sh rt_ij1 4591 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh rt_ij1 4591 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_ij1_session_actor.ts 4591 xr_studio_rt_ij1
+// No model call, US$0. Run from prototype/ (never :4400; run-suites.sh reads the next line, then stops the copy):
+//   zsh studio/tools/isolated.sh rt_ij1 4591 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_ij1_session_actor.ts 4591 xr_studio_rt_ij1
+// By hand: start with --ttl 60, run tsx with --tsconfig studio/api/tsconfig.json, then isolated.sh rt_ij1 4591 stop.
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HttpException } from "@nestjs/common";
 import { actorOf, markSignedIn, forgetSignedIn } from "../api/src/core.ts";
 import { passDoor, type DoorLookups } from "../api/src/features/case-firm-door.ts";
 import { currentFirm, inRequest, setRequestPerson } from "../api/src/platform/firm-scope.ts";
-import { staffActorOf } from "../api/src/platform/identity/session/case-person.ts";
+import { forRequest, staffActorOf } from "../api/src/platform/identity/session/case-person.ts";
 
 const [PORT, DB] = process.argv.slice(2);
 if (PORT === "4400") { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -41,6 +44,9 @@ async function decisions() {
   ok("IJ-1 pass (keys): the Owner's duties come from their keys: case, represent and firm_admin; id is their actor id", owner.id === "user-R" && ["case", "represent", "firm_admin"].every((d) => owner.duties.includes(d)) && owner.area === "runtime", owner);
   ok("IJ-1 pass (keys): an invited Case officer with no actor id is their staff id (lower case), with the case duty only", invited.id === u(2) && invited.duties.join() === "case", invited);
   ok("IJ-1 fail (keys): a person without agent/case:edit holds no case duty (no header can add one)", billing.duties.length === 0, billing.duties);
+  const shower = staffActorOf({ staffId: u(4), firmId: A, firmKey: "sample-firm", roles: ["READ_ONLY"], keys: ["agent/case:show", "agent/case:view.all"] }, { displayName: "Read only person", actorId: null });
+  ok("IJ-1 pass (read, CI #6409 parts 4 and 8): with agent/case:show, a read (GET, HEAD) carries the case duty", forRequest(shower, "GET").duties.includes("case") && forRequest(shower, "head").duties.includes("case"));
+  ok("IJ-1 fail (read): a write (POST, PUT, PATCH, DELETE) keeps the key duties (none); without agent/case:show a read adds none", ["POST", "PUT", "PATCH", "DELETE"].every((m) => !forRequest(shower, m).duties.includes("case")) && !forRequest(billing, "GET").duties.includes("case") && shower.duties.length === 0);
 
   const req = (path: string, headers: Record<string, string>, method = "GET") => ({ method, path, url: path, headers });
   const signed = req("/api/runtime/cases", { "x-actor": "signed-in:m1" });
@@ -176,10 +182,13 @@ async function throughApi() {
     const bill = await join1(`ij1-billing-${run}@sample-firm.example.com`, "BILLING_FINANCE");
     ok("setup (c): an invited Billing and finance person joins, with no actor id", !!bill.id && bill.actorId === "", bill);
     const tB = await signIn("sample-firm", { email: `ij1-billing-${run}@sample-firm.example.com` });
-    const bCase = await api("GET", `/runtime/cases/${cA}`, { "x-actor": "user-R", "x-staff-session": tB });
-    ok("IJ-1 fail (c): Billing and finance (no agent/case:edit) is refused the case (403), even with x-actor user-R", bCase.status === 403 && !JSON.stringify(bCase.body).includes(`IJ1-A-${run}`), bCase.status);
-    const bList = await api("GET", "/runtime/cases", { "x-actor": "user-R", "x-staff-session": tB });
-    ok("IJ-1 fail (c): Billing and finance is refused the case list (403), even with x-actor user-R", bList.status === 403, bList.status);
+    // CI #6409 parts 4 and 8: Billing and finance holds agent/case:show and view.all (the seed), not agent/case:edit, so it
+    // reads the case pages (as Read only does) and writes nothing; the header's person adds no duty either way.
+    const bCase = await api("GET", `/runtime/cases/${cA}`, { "x-actor": "user-A", "x-staff-session": tB });
+    ok("IJ-1 pass (c, read): Billing and finance (agent/case:show, no edit) reads the case (200), even with x-actor user-A", bCase.status === 200 && JSON.stringify(bCase.body).includes(cA), bCase.status);
+    const bRef = `IJ1-B-${run}`;
+    const bOpen = await api("POST", "/runtime/cases", { "x-actor": "user-R", "x-staff-session": tB }, { combinationId: vv?.combination_id, reference: bRef, clientActor: "user-P", principal: { displayName: "Sample Client IJ1 B" } });
+    ok("IJ-1 fail (c, write): Billing and finance opening a case is refused (403), even with x-actor user-R, and writes nothing", bOpen.status === 403 && sql(`select count(*) from runtime_case where reference = '${bRef}'`) === "0", { s: bOpen.status, b: bOpen.body });
   } finally {
     for (const id of invited) await api("POST", `/platform/staff/${id}/deactivate`, { authorization: `Bearer ${await signIn("sample-firm", { actorId: "user-R" })}` }, { reason: "IJ-1 check clean-up" });
     if (plan[0]) sql(`update platform_plan set seats_limit = ${Number(plan[1])} where id = '${plan[0]}'`);
@@ -196,6 +205,18 @@ async function throughApi() {
 }
 
 await decisions();
+// CI #6409 parts (3): the case rule module (case-access.ts) never loads core.ts, so a module that imports it (the money
+// reads) leaves core.ts's DATABASE_URL to be read when core.ts itself loads (check_fo7q_parties.ts sets its own after).
+{
+  const SRC = join(import.meta.dirname, "..", "api", "src"), LATER = "postgresql://ij1-probe@127.0.0.1:1/later";
+  const dir = mkdtempSync(join(tmpdir(), "ij1-probe-")), file = join(dir, "probe.mts");
+  writeFileSync(file, `delete process.env.DATABASE_URL; await import(process.argv[2]); process.env.DATABASE_URL = ${JSON.stringify(LATER)}; console.log((await import(process.argv[3])).DATABASE_URL);\n`);
+  const probe = (first: string) => execFileSync(join(import.meta.dirname, "..", "node_modules", ".bin", "tsx"), ["--tsconfig", join(SRC, "..", "tsconfig.json"), file, join(SRC, first), join(SRC, "core.ts")], { encoding: "utf8" }).trim().split("\n").pop();
+  try {
+    ok("CI-6409 pass: importing case-access.ts first, core.ts still reads the database address set after it", probe("case-access.ts") === LATER);
+    ok("CI-6409 fail: importing core.ts first fixes its address then (so the line above would catch a value import of core.ts)", probe("core.ts") !== LATER);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
 if (PORT && DB) await throughApi(); else console.log("INFO  part 2 skipped: no <port> <db> given");
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

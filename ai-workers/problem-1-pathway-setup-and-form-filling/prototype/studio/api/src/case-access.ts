@@ -10,7 +10,11 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { firmScope } from "./platform/firm-scope.ts";
 import { holdsKey } from "./platform/identity/catalogue.ts";
-import { isStaffActor, type Actor } from "./core.ts";
+// Types only (CI #6409 parts (3), check_fo7q_parties.ts): a value import would load core.ts, which reads DATABASE_URL once
+// when loaded, from every module that imports this rule (the money reads), before a suite sets its own database.
+import type { Actor, StaffActor } from "./core.ts";
+/** The same test as core.ts isStaffActor, kept here so this rule module never loads core.ts. */
+const isStaffActor = (a: Actor): a is StaffActor => (a as { persona: string }).persona === "staff" && "staff" in a;
 
 export const CASE_VIEW_ALL = "agent/case:view.all", CASE_VIEW_OWN = "agent/case:view.own";
 type Reader = PrismaClient | Prisma.TransactionClient;

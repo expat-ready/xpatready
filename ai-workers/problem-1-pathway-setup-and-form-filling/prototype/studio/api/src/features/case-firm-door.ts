@@ -38,7 +38,7 @@ import { ACTORS, actorOf, Db, forgetSignedIn, markSignedIn, RUNTIME_ACTORS, type
 import type { Feature } from "../features.ts";
 import { firmIdOfActor } from "../firms.ts";
 import { currentFirm, inRequest, notInFirm, setRequestFirm, setRequestPerson } from "../platform/firm-scope.ts";
-import { casePersonOf } from "../platform/identity/session/case-person.ts";
+import { casePersonOf, forRequest } from "../platform/identity/session/case-person.ts";
 import { PLATFORM_ACCESS, type PlatformAccess } from "../platform/identity/keys.ts";
 import { PlatformIdentity } from "../platform/identity/service.ts";
 import { ConfigRefused, platformConfig } from "../platform/config/settings.ts";
@@ -134,7 +134,8 @@ export async function passDoor(req: DoorReq, look: DoorLookups): Promise<void> {
 export async function sessionPerson(req: DoorReq, look: DoorLookups): Promise<boolean> {
   const path = pathOf(req), token = first(req.headers[STAFF_SESSION]);
   if (!look.personOfStaffSession || token === undefined || !RUNTIME.test(path)) return false;
-  const person = token && token.length <= STAFF_TOKEN_MAX ? await look.personOfStaffSession(token) : null;
+  const found = token && token.length <= STAFF_TOKEN_MAX ? await look.personOfStaffSession(token) : null;
+  const person = found ? forRequest(found, req.method) : null;   // a read with agent/case:show: the case duty (case-person.ts)
   if (!person) {
     if (["GET", "HEAD"].includes(String(req.method ?? "GET").toUpperCase())) actorOf(first(req.headers["x-actor"]));
     return false;
