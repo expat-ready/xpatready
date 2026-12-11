@@ -108,10 +108,14 @@ try {
 
 // p5 (QA-1077). Demo › Reset on this demo copy, with the sign-up firm's cases in it. Last: it empties the copy when it passes.
 const ws = sql(`select coalesce((select key from workspace limit 1), '')`);
+const held = sql(`select count(*) from runtime_case where firm_key = '${key}'`);
+ok("setup p5: the sign-up firm holds at least one case before the reset (so p5 tests the bug)", Number(held) > 0, held);
 const reset = await api("POST", "/demo/reset", { "x-actor": "user-A" }, { confirm: "RESET" });
 const left = sql(`select count(*) from runtime_case where firm_key = '${key}'`);
-console.log(`NOTE  p5: workspace ${ws || "(none read)"}; Demo › Reset answered ${reset.status}: ${JSON.stringify(reset.body?.detail ?? reset.body).slice(0, 300)}; the sign-up firm's cases left: ${left}`);
-ok("p5 pass (QA-1077): a case opened by a firm made by sign-up does not stop Demo › Reset on a demo workspace (2xx)", reset.status < 300, reset.body?.detail ?? reset.body);
+const firmLeft = sql(`select count(*) from platform_firm where key = '${key}'`);
+console.log(`NOTE  p5: workspace ${ws || "(none read)"}; Demo › Reset answered ${reset.status}: ${JSON.stringify(reset.body?.detail ?? reset.body).slice(0, 300)}; the sign-up firm's cases left: ${left}; the firm left: ${firmLeft}`);
+ok("p5 pass (QA-1077): a case opened by a firm made by sign-up does not stop Demo › Reset on a demo workspace (2xx), and the reset removes that firm and its cases (Done when, Lead 3 on #6501)",
+  reset.status < 300 && left === "0" && firmLeft === "0", { status: reset.status, left, firmLeft, detail: reset.body?.detail ?? reset.body });
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
