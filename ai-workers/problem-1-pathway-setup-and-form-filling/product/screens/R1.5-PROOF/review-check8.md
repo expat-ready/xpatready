@@ -1,0 +1,79 @@
+# R1.5-PROOF check 8: fresh reviewer, round 1
+
+PR #6442, branch `claude/r15-proof-1796971584`, head reviewed **5c822212be96d4b82675f47f8792831786509d18** (full diff `origin/main...HEAD`: 4 files under `prototype/studio`). The PR touches sign-in, so it counts as risky (REVIEW.md §5).
+
+**1 Important, 3 Nit, 1 Pre-existing** (Important = Major in the brief's words; Nit = minor/nit)
+
+## What I checked and ran
+- I read `tools/passkey-smoke.mjs` (all of it), the check 8 diff in `tools/deploy-smoke.sh`, `tests/check_r15_passkey_smoke.ts` and the `check_pf8cs_smoke_signin.ts` diff. Against those I read `session/passkey-door.ts` (routes, step-up, `settle` BR-4, `whileLive`), `session/cognito-passkey.ts`, `session/cognito-sign-in.ts` (the password flow), `session/step-up.ts`, `session/service.ts` (`signOut`, `endSessions`), `identity/service.ts` (`authenticateIn`, `recordSignIn`), `webauthn.ts` (origin, UV, flags), `deploy/cdk/lib/service.ts:225-250` (relying party) and `.github/workflows/deploy.yml` (staging smoke step, runner, `SMOKE_INSECURE`, rollback).
+- `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_r15_passkey_smoke.ts`: **31/31, exit 0** (1 min 23 s).
+- `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf8cs_smoke_signin.ts`: **28/28, exit 0** (5 s; check 8 is a SKIP there, no `node` on PATH).
+- My own mutation: the clean-up's fresh password sign-in in the `finally` removed (`if (!token) { again = true; }`). Result: **23/31, exit 1**. The three refused-sign-in runs leave the passkey (`after: 1`), and the deploy-smoke WARN and gate-fail cases fail too. I restored it with `git checkout HEAD -- …/passkey-smoke.mjs`; the worktree is clean at the head.
+- The fake door's passkey side really is `LocalPasskeys` over `webauthn.ts`, the real check: exact origin (`webauthn.ts:74`), UV and UP flags (`:81`), the signature and the rpId hash. It is not a copy of the script's own logic. The PR's UV mutation and mine are both caught.
+
+## Judged as asked
+- **Cognito fields.** The credential has `id`/`rawId`/`type`/`response{clientDataJSON, attestationObject, transports, publicKey, publicKeyAlgorithm, authenticatorData}`/`clientExtensionResults`/`authenticatorAttachment`, which is RegistrationResponseJSON. The assertion has `userHandle` from `user.id`. Attestation is `none`, the AAGUID is zero, alg is -7, UP+UV is set, the sign count is 0 then 1. It passes the door's shape check (`passkey-door.ts:86`). Cognito's acceptance can only be proven on staging, and that is the point of the check. If `rp.id` is absent the run refuses before any add (`passkey-smoke.mjs:166`), which is safe.
+- **rpId and origin.** The staff pool's relying party is the stack's `domain` (`service.ts:238`). The script accepts the URL's host or a parent domain (`:106`), and the origin is the staging URL's origin. Both are correct.
+- **Reusing check 6's TOTP step.** It does not reuse it. `step6` is passed in and `freshStep` waits for a later step with 3 s left (`:80-86`). Check 6's sign-out happens before that step boundary, so sign-in (a) cannot hit check 6's revocation.
+- **Next deploy's check 6 while passkey MFA is on, or a passkey is left behind.** Check 6 is unaffected. The password door is `ADMIN_USER_PASSWORD_AUTH` and accepts only `SOFTWARE_TOKEN_MFA`/`MFA_SETUP` (`cognito-sign-in.ts:112,122`). The pool uses `MULTI_FACTOR_WITH_USER_VERIFICATION`, and "a passkey is never a second step to a password" (`service.ts:225-226`). So the PR body's risk line, "check 6 could be asked for another step", is more cautious than it needs to be. A left passkey is also tolerated by the next run, because only the ids added since `before` are removed.
+- **Secrets.** The secret goes in on stdin through the `printf` builtin in a forked subshell, so it never appears on a command line. Output lines carry only our own words, statuses, door codes and details, `rp.id` and the origin. The stderr line (`deploy-smoke.sh`, `head -1 … | head -c 160`) holds only Node's file:line on a crash or the script's usage text. The test's leak needles (email, password, key, codes at -6..+1 steps, tokens, challenges, ids) find nothing. No leak found.
+- **WARN-only.** `gate()` calls `warn`, which never touches `fails`. Check 8 has no `exit`, and `set -u` has every variable it needs (`step6`, `signed6`, `TMP`, `SMOKE_TOTP_SECRET_ID`). The staging step rolls back only on the script's exit code (`deploy.yml:237-241`), so check 8 cannot fail the deploy or roll it back. The longest a run can take is about 30 s + 30 s of TOTP waits plus about 12 calls of 20 s idle timeout each, well inside the job's 120 min.
+- **bash 3.2.** `local`, `${line#ok }`, `case`, `IFS= read -r`, `[ -ne ]` and env-prefixed commands in a pipeline all work in bash 3.2. Nothing needs bash 4.
+- **Node on the runner.** `ubuntu-latest` has Node 20 preinstalled, and the script uses top-level await, `base64url` and JWK export, all of which Node 20 supports. Imports are `node:` only, and the test asserts it.
+- **Personal names.** None in the diff. **No `.github` change.**
+- **Journey test.** Not applicable: no screen and no UI change (the deploy log only), so there is no journey score for this PR.
+
+## Findings
+
+### 1. Important: the passkey sign-in right after the sign-out is refused about once in every few runs on Cognito (`tools/passkey-smoke.mjs:177-187`)
+Bug class: **same-second race (timestamp precision)**.
+Step (c) signs out and step (d) starts the passkey sign-in at once. The two writes involved use different time precision:
+- `signOut` writes a revocation at `max(now_ms, …)` (`session/service.ts:82`, `endSessions`).
+- Cognito's `auth_time` is whole seconds (`cognito.ts:58`). `authenticateIn` refuses any session with `authTime*1000 <= newest revokedAt` (`identity/service.ts:149-158`). The `another-device` row that `recordSignIn` adds is dated `authMs-1`, which is older than the sign-out row, so the sign-out row stays the newest.
+
+So when Cognito issues the passkey token in the same wall-clock second as the sign-out (or earlier, with clock skew between the API task and Cognito), the door's `authenticate` inside `finish` (`passkey-door.ts:195`) answers 401 SESSION_REVOKED. The path is one `passkey/start` (at least 250 ms, `MIN_START_MS`), two Cognito calls and two runner round trips, typically well under a second. A large share of staging runs would therefore WARN for no product reason. That was not measured; the code paths above are the evidence.
+
+Why it matters:
+- It defeats "FAIL after two green deploys".
+- After the flip, it would roll back staging at random.
+- The fake door misses it: it uses opaque tokens and per-token sign-out (`check_r15_passkey_smoke.ts:58,78`), and the stand-in uses milliseconds with `revoked+1` (`identity/service.ts:222,233`).
+
+Step (a) is safe only because of the TOTP wait, and the clean-up sign-in is safe for the same reason.
+
+**Fix:**
+- After a successful sign-out, wait until the clock is past the next whole second plus a margin before `session/passkey/start`, for example `await sleep(1000 - (Date.now() % 1000) + 1200)`. That covers small skew; up to about 2 s costs nothing here.
+- Make the fake door model it: on sign-out, record `Date.now()` in ms. Have the passkey finish issue a token whose `authTime` is `Math.floor(Date.now()/1000)`, and refuse with 401 SESSION_REVOKED when `authTime*1000 <= lastSignOut`. Then removing the wait turns the pass runs red.
+
+### 2. Nit: the clean-up's fallback sign-in covers "no token" only (`tools/passkey-smoke.mjs:168-169, 178-179, 196-197`)
+Bug class: **incomplete clean-up path**.
+- `added` is set only on a 200/201. An add that timed out (status 0) or got a 5xx after Cognito registered the credential never reaches the `finally`'s list-and-diff, so the passkey is left without the "still on the smoke staff user" line.
+- If the sign-out answered non-200 but did end the session, `password1` is still set. The DELETE then gets 401, and no fresh sign-in is tried.
+
+Impact is low: check 6 is unaffected (see above), and the next run tolerates the extra passkey.
+
+Fix:
+- Set a flag such as `tried = true` before the add POST, and in the `finally` run the clean-up whenever `tried`, using the list diff.
+- When a DELETE or list with the held token answers 401, sign in again once and retry.
+
+### 3. Nit: no-domain staging would WARN on every deploy (`tools/deploy-smoke.sh` check 8, `passkey_proof`)
+Bug class: **missing skip condition**.
+With `SMOKE_INSECURE=1` (no-domain staging), passkeys are off by design (`service.ts:232-234`), so `me/passkeys/start` answers 503 PASSKEYS_NOT_SET_UP. That is a WARN on every deploy now, and a permanent FAIL and rollback after the flip.
+
+Fix: SKIP with its reason when `SMOKE_INSECURE=1`, or treat a 503 PASSKEYS_NOT_SET_UP from `me/passkeys/start` as `skip` and print it as SKIP. Add one test line for either.
+
+### 4. Nit: the test writes its mutation copy into the source tree (`tests/check_r15_passkey_smoke.ts:201-202, 236`)
+Bug class: **shared temp file (parallel runs)**.
+The test writes `.deploy-smoke.gate-fail.sh` beside the real script. Two runs in one checkout race on that one name: one run's `finally` deletes it while the other is still spawning it. A killed run also leaves an untracked file in `tools/`.
+
+Fix: give the file a random suffix (`.deploy-smoke.gate-fail.<hex>.sh`) in the same folder, which still satisfies `dirname "$0"`. Alternatively copy `passkey-smoke.mjs` beside a copy in `work`.
+
+### 5. Pre-existing: any Cognito sign-in in the same second as the person's own sign-out is refused (`api/src/platform/identity/service.ts:149-158` against `session/service.ts:82`)
+Bug class: **timestamp precision mismatch**.
+This is the root cause behind finding 1. Whole-second `auth_time` is compared with a millisecond revocation, and `recordSignIn` does not date the new session after the newest revocation for Cognito (unlike the stand-in's `revoked+1`). A person can rarely hit this by hand, but scripts and fast re-sign-ins can. Log it for a later row; it is not to be fixed in this PR.
+
+## Questions (left-out work)
+- Flipping `PASSKEY_GATE` to `fail` should wait until finding 1 is fixed and two green deploys have passed after that fix, not just any two green deploys.
+
+**Fix before Approve:** finding 1, the same-second race. Wait past the next whole second after the sign-out, and add a fake-door case that proves the wait is needed.
+
+Verdict: Changes requested

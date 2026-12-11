@@ -19,8 +19,9 @@
 // Input: the URL as the one argument; the secret xr/staging/SMOKE_STAFF_TOTP's JSON {email, password, totpKey} on stdin
 // (never on a command line). Settings: SMOKE_TOTP_USED_STEP, the 30-second step check 6 used (Cognito takes a code once:
 // this waits for a later step); SMOKE_INSECURE=1, staging's no-domain mode (certificate not checked).
-// Output: one line per step, "ok <words>", "no <words>" or "skip <words>"; deploy-smoke.sh prints them as PASS, WARN/FAIL
-// and SKIP. Exit 0 when every step is ok, 1 otherwise, 2 for a usage error. Nothing printed holds the email, the
+// Output: one line per step, "ok <words>", "no <words>" or "skip <words>" (a server with passkeys off: 503
+// PASSKEYS_NOT_SET_UP); deploy-smoke.sh prints them as PASS, WARN/FAIL and SKIP. A sign-in right after a sign-out waits
+// past the next whole second (the server refuses a session whose whole-second sign-in time is not after the sign-out). Exit 0 when every step is ok, 1 otherwise, 2 for a usage error. Nothing printed holds the email, the
 // password, the key, a code, a token, a challenge, a credential id or a private key. US$0, never calls a model.
 //   printf '%s' "$secret" | node studio/tools/passkey-smoke.mjs https://staging.lab.expatready.com
 // PASSKEY_SMOKE_FAULT (tests only; honoured only for http://127.0.0.1): bad-signature, wrong-origin or no-uv at the
@@ -150,8 +151,16 @@ async function passwordSignIn(what) {
   return d2.body.token;
 }
 const listIds = async (token) => { const r = await call("GET", "/api/platform/me/passkeys", { token }); return r.status === 200 && Array.isArray(r.body?.passkeys) ? r.body.passkeys.map((p) => String(p.id)) : null; };
+/** Review r1 (Major): a sign-out writes its revocation in milliseconds and Cognito's auth_time is whole seconds, so a
+ *  session issued in the same second as a sign-out is refused (identity/service.ts: authTime*1000 <= revokedAt). Every
+ *  sign-in after a sign-out waits until past the next whole second, with a margin. */
+let signedOutAt = 0;
+const signOut = async (token) => { const r = await call("POST", "/api/platform/session/sign-out", { token }); signedOutAt = Date.now(); return r; };
+const pastSignOut = async () => { const t = Math.floor(signedOutAt / 1000) * 1000 + 1000 + 1200 - Date.now(); if (signedOutAt && t > 0) await sleep(t); };
+/** This run's passkey in a list: its own credential id, or the one id that was not there before the add. */
+const oursIn = (ids) => { if (!ids || !before) return null; const fresh = ids.filter((id) => !before.includes(id)); return ids.includes(credId) ? credId : fresh.length === 1 ? fresh[0] : fresh.length ? undefined : null; };
 
-let password1 = null, passkeyToken = null, before = null, added = false, ours = null, removed = false;
+let password1 = null, passkeyToken = null, before = null, tried = false, ours = null, removed = false;
 try {
   // a. signed in, fresh
   password1 = await passwordSignIn("sign-in");
@@ -162,24 +171,26 @@ try {
 
   // b. add a passkey
   const s = await call("POST", "/api/platform/me/passkeys/start", { body: {}, token: password1 });
+  // review r1 nit 3: a server with passkeys off (no-domain staging, service.ts) answers 503 PASSKEYS_NOT_SET_UP: a SKIP
+  if (s.status === 503 && s.body?.code === "PASSKEYS_NOT_SET_UP") { say("skip", "passkeys are not set up on this server (503 PASSKEYS_NOT_SET_UP: a stage with no domain has none), so nothing was added"); throw new Error("stop"); }
   if (s.status !== 200 || typeof s.body?.options?.challenge !== "string") { no(`adding: POST /api/platform/me/passkeys/start ${why(s)}`); throw new Error("stop"); }
   if (!rpFits(s.body.options.rp?.id)) { no(`adding: the options name the relying party '${String(s.body.options.rp?.id).slice(0, 80)}', which is not ${base.hostname} or a parent domain of it`); throw new Error("stop"); }
+  tried = true;   // review r1 nit 2: from here on the provider may hold a passkey of this run (a timeout, a 5xx after it registered)
   const a = await call("POST", "/api/platform/me/passkeys", { body: { credential: create(s.body.options) }, token: password1 });
   if (a.status !== 201 && a.status !== 200) { no(`adding: POST /api/platform/me/passkeys ${why(a)}`); throw new Error("stop"); }
-  added = true;
   const after = await listIds(password1);
-  const fresh = after ? after.filter((id) => !before.includes(id)) : [];
-  ours = after?.includes(credId) ? credId : fresh.length === 1 ? fresh[0] : null;
-  if (!ours) { no(`adding: added (answered ${a.status}), but the list then showed ${fresh.length} new passkey(s), so this run's own could not be told apart`); throw new Error("stop"); }
+  ours = oursIn(after);
+  if (!ours) { no(`adding: added (answered ${a.status}), but the list then showed ${after ? after.filter((id) => !before.includes(id)).length : "no readable"} new passkey(s), so this run's own could not be told apart`); throw new Error("stop"); }
   ok(`added a passkey (ES256, attestation none, user verified) for relying party ${s.body.options.rp.id} from origin ${ORIGIN}: POST /api/platform/me/passkeys answered ${a.status}`);
 
   // c. signed out
-  const o = await call("POST", "/api/platform/session/sign-out", { token: password1 });
-  if (o.status !== 200) { no(`signing out after the add: POST /api/platform/session/sign-out ${why(o)}`); throw new Error("stop"); }
+  const o = await signOut(password1);
   password1 = null;
+  if (o.status !== 200) { no(`signing out after the add: POST /api/platform/session/sign-out ${why(o)}`); throw new Error("stop"); }
   ok("signed out (POST /api/platform/session/sign-out 200)");
 
   // d. signed in with the passkey, Home read
+  await pastSignOut();
   const ps = await call("POST", "/api/platform/session/passkey/start", { body: { email } });
   if (ps.status !== 200 || typeof ps.body?.attempt !== "string" || typeof ps.body?.options?.challenge !== "string") { no(`passkey sign-in: POST /api/platform/session/passkey/start ${why(ps)}`); throw new Error("stop"); }
   const pf = await call("POST", "/api/platform/session/passkey", { body: { attempt: ps.body.attempt, credential: get(ps.body.options) } });
@@ -191,23 +202,28 @@ try {
 } catch (e) {
   if (!(e instanceof Error && e.message === "stop")) no(`stopped: ${String(e?.message ?? e).slice(0, 120)}`);
 } finally {
-  // e. the passkey this run added is removed, whatever happened above
-  if (added) {
+  // e. the passkey this run added is removed, whatever happened above (also an add that timed out or failed after the
+  //    provider registered it: the list says), with one new password sign-in when no live session is left
+  if (tried) {
     let token = passkeyToken ?? password1, again = false;
-    if (!token) { token = await passwordSignIn("clean-up sign-in"); again = true; }
-    if (!token) no("clean-up: could not sign in to remove the passkey this run added: it is still on the smoke staff user (remove it in My account › Profile)");
+    const fresh = async () => { if (token) await signOut(token); await pastSignOut(); again = true; token = await passwordSignIn("clean-up sign-in"); return token; };
+    let ids = token ? await listIds(token) : null;
+    if (!ids) { await fresh(); ids = token ? await listIds(token) : null; }
+    if (!token || !ids) no("clean-up: could not sign in and read the list to remove the passkey this run added: it may still be on the smoke staff user (check My account › Profile)");
     else {
-      if (!ours) { const after = await listIds(token); const fresh = after && before ? after.filter((id) => !before.includes(id)) : []; ours = after?.includes(credId) ? credId : fresh.length === 1 ? fresh[0] : null; }
-      if (!ours) no("clean-up: this run's passkey could not be told apart in the list, so nothing was removed: check the smoke staff user's passkeys in My account › Profile");
+      const mine = oursIn(ids) ?? (ids.includes(ours ?? "") ? ours : null);
+      if (mine === null) ok(`clean-up: no passkey of this run is on the account (the add did not take): ${ids.length} passkey(s), as it started`);
+      else if (mine === undefined) no(`clean-up: the list holds ${ids.filter((id) => !before.includes(id)).length} passkeys not there before this run and none is its own, so nothing was removed: check the smoke staff user's passkeys in My account › Profile`);
       else {
-        const d = await call("DELETE", `/api/platform/me/passkeys/${encodeURIComponent(ours)}`, { token });
-        const left = await listIds(token);
-        removed = (d.status === 204 || d.status === 200) && !!left && !left.includes(ours) && !!before && left.length === before.length;
+        let d = await call("DELETE", `/api/platform/me/passkeys/${encodeURIComponent(mine)}`, { token });
+        if (d.status === 401 && !again && await fresh()) d = await call("DELETE", `/api/platform/me/passkeys/${encodeURIComponent(mine)}`, { token });   // review r1 nit 2: a dead or old session
+        const left = token ? await listIds(token) : null;
+        removed = (d.status === 204 || d.status === 200) && !!left && !left.includes(mine) && left.length === before.length;
         if (removed) ok(`removed the passkey this run added (DELETE /api/platform/me/passkeys/:id ${d.status}${again ? ", after a new password sign-in" : ""}): the account has ${left.length} passkey(s), as it started`);
-        else no(`clean-up: DELETE /api/platform/me/passkeys/:id ${why(d)}; the list then had ${left ? left.length : "an unreadable number of"} passkey(s), ${before ? before.length : "?"} before this run`);
+        else no(`clean-up: DELETE /api/platform/me/passkeys/:id ${why(d)}; the list then had ${left ? left.length : "an unreadable number of"} passkey(s), ${before.length} before this run`);
       }
-      await call("POST", "/api/platform/session/sign-out", { token });
     }
-  } else if (password1) await call("POST", "/api/platform/session/sign-out", { token: password1 });
+    if (token) await signOut(token);
+  } else if (password1) await signOut(password1);
 }
 process.exit(lines.includes("no") ? 1 : 0);

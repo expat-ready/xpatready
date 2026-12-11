@@ -36,12 +36,16 @@ const KEY = randomBytes(20), KEY32 = base32(KEY), WRONG32 = base32(randomBytes(2
 const STAFF = "00000000-0000-4000-8000-0000000000a1";
 const PERSON = { staffId: STAFF, firmId: "f", firmKey: "sample-firm", active: true, locked: false } as Person;
 
-type Mode = { rp?: string; preexisting?: boolean };
+type Mode = { rp?: string; preexisting?: boolean; passkeysOff?: boolean };
 /** A fake of our doors (routes.ts, sign-in.ts, passkey-door.ts shapes); the passkey side is LocalPasskeys itself. */
 async function fakeStudio(mode: Mode = {}) {
+  // Review r1 (Major): as identity/service.ts, a session's sign-in time is whole seconds (Cognito's auth_time) and a sign-out
+  // writes its revocation in milliseconds; a session with authTime*1000 <= the person's last revocation is refused.
+  const authTimes = new Map<string, number>();
+  let revokedAt = 0;
   const tokens = new Map<string, boolean>(), attempts = new Set<string>(), pkAttempts = new Map<string, { session: string; username: string }>();
   let lastStep = -1;
-  const seen = { challenges: [] as string[], signIns: 0, passkeySignIns: 0, deletes: 0, addAnswers: [] as number[], finishAnswers: [] as number[] };
+  const seen = { challenges: [] as string[], signIns: 0, passkeySignIns: 0, deletes: 0, addAnswers: [] as number[], finishAnswers: [] as number[], revokedRefusals: 0 };
   const server = createServer();
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -54,8 +58,8 @@ async function fakeStudio(mode: Mode = {}) {
   }
   const send = (res: ServerResponse, status: number, body?: unknown, type = "application/json") => { res.writeHead(status, { "content-type": type }); res.end(body === undefined ? "" : typeof body === "string" ? body : JSON.stringify(body)); };
   const problem = (res: ServerResponse, status: number, detail: string, code: string) => send(res, status, { type: `https://expatready.local/problems/${code.toLowerCase()}`, title: "Refused", status, detail, code });
-  const live = (req: IncomingMessage) => { const t = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ""))?.[1]; return t && tokens.get(t) ? t : null; };
-  const issue = () => { const t = `eyJ.${randomBytes(18).toString("base64url")}.sig`; tokens.set(t, true); return t; };
+  const live = (req: IncomingMessage) => { const t = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ""))?.[1]; if (!t || !tokens.get(t)) return null; if (authTimes.get(t)! * 1000 <= revokedAt) { seen.revokedRefusals++; return null; } return t; };
+  const issue = () => { const t = `eyJ.${randomBytes(18).toString("base64url")}.sig`; tokens.set(t, true); authTimes.set(t, Math.floor(Date.now() / 1000)); return t; };
   server.on("request", (req, res) => {
     let raw = ""; req.on("data", (c) => (raw += c)); req.on("end", async () => {
       const url = req.url ?? "/", m = req.method;
@@ -75,12 +79,13 @@ async function fakeStudio(mode: Mode = {}) {
         lastStep = hit; attempts.delete(b.attempt); seen.signIns++;
         return send(res, 200, { token: issue(), tokenType: "Bearer", expiresIn: 3600 });
       }
-      if (m === "POST" && url === "/api/platform/session/sign-out") { const t = live(req); if (!t) return problem(res, 401, "Sign in again.", "NOT_SIGNED_IN"); tokens.set(t, false); return send(res, 200, { signedOut: true }); }
+      if (m === "POST" && url === "/api/platform/session/sign-out") { const t = live(req); if (!t) return problem(res, 401, "Sign in again.", "NOT_SIGNED_IN"); tokens.set(t, false); revokedAt = Date.now(); return send(res, 200, { signedOut: true }); }
       if (m === "GET" && url === "/api/platform/me") return live(req) ? send(res, 200, { staffId: STAFF }) : problem(res, 401, "Sign in again.", "NOT_SIGNED_IN");
       if (url.startsWith("/api/platform/me/passkeys")) {
         const t = live(req); if (!t) return problem(res, 401, "Sign in again.", "NOT_SIGNED_IN");
         if (m === "GET" && url === "/api/platform/me/passkeys") return send(res, 200, { passkeys: (await port.list(owner(t))).map((k) => ({ id: k.id, name: k.name, addedAt: new Date(k.addedAt).toISOString() })) });
         if (m === "POST" && url === "/api/platform/me/passkeys/start") {
+          if (mode.passkeysOff) return problem(res, 503, "Passkeys are not set up on this server yet.", "PASSKEYS_NOT_SET_UP");
           const o = await port.registerStart(owner(t)); seen.challenges.push(String(o.options.challenge));
           return send(res, 200, { options: mode.rp ? { ...o.options, rp: { id: mode.rp, name: "ExpatReady" } } : o.options });
         }
@@ -153,7 +158,7 @@ const cleaned = (r: { lines: string[] }) => r.lines.some((l) => /^ok removed the
   for (const [r, n] of [[p1, 1], [p2, 2]] as const) {
     ok(`R1.5-PROOF pass (round ${n}): exit 0; signed in, added (verified by the real check), signed out, signed in with the passkey (Home 200), removed: five ok lines, no "no"`,
       r.status === 0 && okLines(r).length === 5 && noLines(r).length === 0 && /^ok added a passkey \(ES256, attestation none, user verified\) for relying party 127\.0\.0\.1 from origin http:\/\/127\.0\.0\.1:\d+/.test(r.lines[1])
-      && /^ok signed in with that passkey through our passkey door/.test(r.lines[3]) && cleaned(r) && r.fake.seen.passkeySignIns === 1 && r.fake.seen.addAnswers.join() === "201", r.lines);
+      && /^ok signed in with that passkey through our passkey door/.test(r.lines[3]) && cleaned(r) && r.fake.seen.passkeySignIns === 1 && r.fake.seen.addAnswers.join() === "201" && r.fake.seen.revokedRefusals === 0, r.lines);
     ok(`R1.5-PROOF pass (round ${n}): the account ends as it started (no passkey, passkey MFA off), every session signed out`, r.after.length === 0 && !r.fake.mfa() && [...r.fake.tokens.values()].every((v) => !v), { after: r.after.length });
     ok(`R1.5-PROOF pass (round ${n}): nothing printed holds the email, the password, the key, a code, a token, a challenge or a credential id`, leaks(r.text, r.fake, [...r.before, ...r.after]).length === 0, leaks(r.text, r.fake, []).length);
   }
@@ -180,6 +185,9 @@ const cleaned = (r: { lines: string[] }) => r.lines.some((l) => /^ok removed the
     uvAdd.status === 1 && uvAdd.fake.seen.addAnswers.join() === "422" && uvAdd.after.length === 0 && uvAdd.fake.seen.deletes === 0 && /^no adding: POST \/api\/platform\/me\/passkeys answered 422 PASSKEY_ADD_REFUSED/.test(noLines(uvAdd)[0] ?? ""), uvAdd.lines);
   ok("R1.5-PROOF fail (relying party not the URL's host): refused before any add, exit 1, nothing added", rp.status === 1 && rp.fake.seen.addAnswers.length === 0 && rp.after.length === 0 && /relying party 'another-site\.example\.com', which is not 127\.0\.0\.1/.test(noLines(rp)[0] ?? ""), rp.lines);
   ok("R1.5-PROOF fail (a wrong authenticator key): the code is refused, exit 1, nothing added", wrong.status === 1 && wrong.after.length === 0 && /^no sign-in: the authenticator code answered 401 CODE_REFUSED/.test(noLines(wrong)[0] ?? "") && leaks(wrong.text, wrong.fake, []).length === 0, wrong.lines);
+  const off = await direct("passkeys off on the server", { mode: { passkeysOff: true } });
+  ok("R1.5-PROOF (review r1 nit 3): a server with passkeys off (503 PASSKEYS_NOT_SET_UP) is a skip line, not a refusal: exit 0, nothing added, signed out",
+    off.status === 0 && noLines(off).length === 0 && off.lines.some((l) => /^skip passkeys are not set up on this server \(503 PASSKEYS_NOT_SET_UP/.test(l)) && off.after.length === 0 && [...off.fake.tokens.values()].every((v) => !v), off.lines);
   const bad = await direct("a malformed secret", { secret: "not json" });
   ok("R1.5-PROOF fail (a malformed secret): one plain line, exit 1, no door asked, nothing of the input printed", bad.status === 1 && bad.lines.length === 1 && /^no the secret on stdin is not a JSON object/.test(bad.lines[0]) && bad.fake.seen.signIns === 0 && !bad.text.includes("not json"), bad.lines);
   const https = await run(process.execPath, [smokeJs, "http://staging.example.com"], { PATH: process.env.PATH }, secretOf(KEY32));
@@ -198,12 +206,12 @@ for (const t of ["bash", "env", "curl", "openssl", "mktemp", "rm", "grep", "head
   try { symlinkSync(execFileSync("bash", ["-c", `command -v ${t}`], { encoding: "utf8" }).trim(), join(nodeless, t)); } catch { /* not on this machine */ }
 }
 symlinkSync(join(fakeBin, "aws"), join(nodeless, "aws"));
-const gated = join(studio, "tools", ".deploy-smoke.gate-fail.sh");   // the mutation: PASSKEY_GATE=fail, beside the real script (same folder)
+const gated = join(studio, "tools", `.deploy-smoke.gate-fail-${randomBytes(4).toString("hex")}.sh`);   // the mutation: PASSKEY_GATE=fail, beside the real script (same folder)
 writeFileSync(gated, readFileSync(deploySmoke, "utf8").replace(/^PASSKEY_GATE=warn /m, "PASSKEY_GATE=fail "));
-async function smoke(name: string, o: { script?: string; fault?: string; secret?: string; expect?: "test" | "production"; path?: string } = {}) {
+async function smoke(name: string, o: { script?: string; fault?: string; secret?: string; expect?: "test" | "production"; path?: string; insecure?: boolean } = {}) {
   const fake = await fakeStudio(), secretFile = join(work, `secret-${randomBytes(6).toString("hex")}.json`);   // one per run: they run side by side
   writeFileSync(secretFile, o.secret ?? secretOf(KEY32));
-  const env: NodeJS.ProcessEnv = { PATH: o.path ?? `${fakeBin}:${process.env.PATH}`, HOME: work, SMOKE_EXPECT_ENVIRONMENT: o.expect ?? "test", FAKE_SECRET: secretFile, ...(o.fault ? { PASSKEY_SMOKE_FAULT: o.fault } : {}) };
+  const env: NodeJS.ProcessEnv = { PATH: o.path ?? `${fakeBin}:${process.env.PATH}`, HOME: work, SMOKE_EXPECT_ENVIRONMENT: o.expect ?? "test", FAKE_SECRET: secretFile, ...(o.fault ? { PASSKEY_SMOKE_FAULT: o.fault } : {}), ...(o.insecure ? { SMOKE_INSECURE: "1" } : {}) };
   if (o.expect === "production") env.SMOKE_FIRM_URL = fake.origin;
   const r = await run("bash", [o.script ?? deploySmoke, fake.origin], env);
   const after = await fake.ids(); await fake.close();
@@ -215,9 +223,9 @@ async function smoke(name: string, o: { script?: string; fault?: string; secret?
   return { ...r, lines, mine, fake, after, failures, onlyHttps };
 }
 try {
-  const [good, warned, failed, prod, no6, nonode] = await Promise.all([
+  const [good, warned, failed, prod, nodomain, no6, nonode] = await Promise.all([
     smoke("right key"), smoke("a refused passkey sign-in, gate warn", { fault: "bad-signature" }), smoke("a refused passkey sign-in, gate fail (mutation)", { fault: "bad-signature", script: gated }),
-    smoke("production", { expect: "production" }), smoke("check 6 refused (wrong key)", { secret: secretOf(WRONG32) }), smoke("no node command", { path: nodeless }),
+    smoke("production", { expect: "production" }), smoke("no-domain staging", { insecure: true }), smoke("check 6 refused (wrong key)", { secret: secretOf(WRONG32) }), smoke("no node command", { path: nodeless }),
   ]);
   ok("R1.5-PROOF check 8 PASS: after check 6, five passkey PASS lines (signed in, added, signed out, signed in with it and Home 200, removed), no failure but the fake's plain HTTP (checks 1 and 4), the account ends as it started",
     good.onlyHttps && good.mine.length === 5 && good.mine.every((l) => l.startsWith("PASS  passkey: ")) && good.lines.some((l) => /^PASS {2}signed-in: signed out/.test(l)) && good.after.length === 0 && good.fake.seen.passkeySignIns === 1, good.mine);
@@ -226,6 +234,7 @@ try {
     warned.onlyHttps && warned.mine.some((l) => /^WARN {2}passkey: passkey sign-in: .*401 PASSKEY_REFUSED.*\(report only, R1\.5-PROOF: never fails the deploy yet\)$/.test(l)) && warned.mine.some((l) => /^PASS {2}passkey: removed the passkey this run added/.test(l)) && !warned.mine.some((l) => l.startsWith("FAIL")) && warned.after.length === 0, warned.mine);
   ok("R1.5-PROOF mutation: PASSKEY_GATE=fail turns the same refusal into a FAIL: one failure more than the warn run (exit 1)", failed.status === 1 && failed.failures === warned.failures + 1 && failed.mine.some((l) => /^FAIL {2}passkey: passkey sign-in: .*401 PASSKEY_REFUSED/.test(l)) && true, failed.mine);
   ok("R1.5-PROOF check 8 SKIP named: production (no smoke staff user), no door asked", prod.mine.length === 1 && /^SKIP {2}passkey: production has no smoke staff user/.test(prod.mine[0]) && prod.fake.seen.challenges.length === 0, prod.mine);
+  ok("R1.5-PROOF check 8 SKIP named (review r1 nit 3): no-domain staging (SMOKE_INSECURE=1) has passkeys off by design, no passkey door asked", nodomain.mine.length === 1 && /^SKIP {2}passkey: no-domain staging \(SMOKE_INSECURE=1\) has passkeys off by design/.test(nodomain.mine[0]) && nodomain.fake.seen.challenges.length === 0, nodomain.mine);
   ok("R1.5-PROOF check 8 SKIP named: check 6 did not sign in, so check 8 does not run", no6.mine.length === 1 && /^SKIP {2}passkey: needs check 6's password sign-in to have passed first/.test(no6.mine[0]) && no6.fake.seen.challenges.length === 0, no6.mine);
   ok("R1.5-PROOF check 8 SKIP named: no node command", nonode.mine.length === 1 && /^SKIP {2}passkey: the node command is not installed here/.test(nonode.mine[0]), nonode.mine);
   for (const r of [good, warned, failed]) ok(`R1.5-PROOF deploy-smoke (exit ${r.status}): nothing printed holds the email, the password, the key, a code, a token, a challenge or a credential id`, leaks(r.text, r.fake, r.after).length === 0);

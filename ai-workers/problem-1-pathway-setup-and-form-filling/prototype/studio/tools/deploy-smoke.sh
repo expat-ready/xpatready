@@ -34,7 +34,8 @@
 #        again and hands it to the script on stdin (never a command line), and waits for a 30-second step later than check
 #        6's code (Cognito takes a code once). PASSKEY_GATE below: "warn" prints a refusal as WARN (report only, it never
 #        fails the deploy) on its first runs; "fail" once the tech lead says so after two green deploys. A SKIP names its
-#        reason (production, check 6 not signed in, no node command, the secret not readable again).
+#        reason (production, check 6 not signed in, no-domain staging (SMOKE_INSECURE=1: passkeys off by design), no node
+#        command, the secret not readable again, the server answering 503 PASSKEYS_NOT_SET_UP).
 #   SMOKE_STAFF_FIRM, SMOKE_STAFF_EMAIL  the stand-in sign-in's body (defaults: the Sample firm and its representative)
 # bash 3.2 compatible (the Mac). Needs curl and openssl (and aws and jq for check 6, and node for check 8). Never calls a model; US$0. Check 6
 # sends the staging smoke user's own password to staging only, over the URL given.
@@ -219,6 +220,8 @@ gate() { if [ "$PASSKEY_GATE" = fail ]; then fail "$*"; else warn "$* (report on
 passkey_proof() {
   if [ "$EXPECT" = production ]; then skip "passkey: production has no smoke staff user (R1.5-PROOF runs on staging only)"; return; fi
   [ "$signed6" = yes ] || { skip "passkey: needs check 6's password sign-in to have passed first (R1.5-PROOF)"; return; }
+  # review r1 nit 3: a stage with no domain has passkeys off by design (deploy/cdk/lib/service.ts: no relying party)
+  if [ "${SMOKE_INSECURE:-}" = 1 ]; then skip "passkey: no-domain staging (SMOKE_INSECURE=1) has passkeys off by design (R1.5-PROOF)"; return; fi
   command -v node >/dev/null 2>&1 || { skip "passkey: the node command is not installed here (R1.5-PROOF)"; return; }
   local secret rc line said=no
   secret=$(aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SMOKE_TOTP_SECRET_ID" --query SecretString --output text 2>/dev/null) \
@@ -230,6 +233,7 @@ passkey_proof() {
     case "$line" in
       "ok "*) pass "passkey: ${line#ok }";;
       "no "*) said=yes; gate "passkey: ${line#no }";;
+      "skip "*) said=yes; skip "passkey: ${line#skip }";;
     esac
   done <"$TMP/passkey.out"
   if [ "$rc" -ne 0 ] && [ "$said" = no ]; then gate "passkey: tools/passkey-smoke.mjs ended with exit $rc ($(head -1 "$TMP/passkey.err" | head -c 160))"; fi
