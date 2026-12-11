@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_26b50592-c1db-4bab-9eae-ab5ca4d85a9d Lead 2 · 11 Dec 18:35 IST (takes over from Lead 1 local_b5545050 at its "take over now", P-286/P-446: Lead 1 at ~75% context; hand-over lead1-handover.md in folder local_0895f397)
+current_lead: local_d391f7d2-0130-4d5f-a6a3-e870d75a284d Lead 3 · 11 Dec 19:41 IST (takes over from Lead 2 local_26b50592 at ~86% context, P-286/P-446; hand-over lead2-handover.md in folder local_0895f397)
 
 updated: 2026-12-11 18:22 IST (Lead 1 hands over to Lead 2: 12 new cloud lanes running; founder Ready on #6442 #6423 #6434, #6448 his merge; hand-over lead1-handover.md)
 
