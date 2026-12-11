@@ -77,3 +77,9 @@ Reviewer: Approve 21202fe2872f9eed29f9ce00198425a7ff4a95a5
 * pr-suites part 4 failed on c3bd3d154f: check_pf28_inputs could not see the tax-number body reach its zod parse (it was parsed inside TaxNumbers.set). The route now parses it (parseInput(TaxNumbersBody, b ?? {})), as the address route does; set() takes the parsed type. Same schema, same 422, same order (permission, then parse, then the 409s).
 * The reviewer found 0 Important, 0 Nit; check_pf28_inputs 52/52 on its own copy. The builder: check_pf28_inputs 52/52, check_sa4_taxnum 29/29, browser 14/14, eslint clean, typecheck no new errors.
 * For the tech lead's read (money path, 3 files in billing/; migration unchanged), then the relabel.
+
+## Review round 7 (11 Dec 22:0x IST, diff-only 56d1d85de2..384025df4c: the firm export entry)
+Reviewer: Approve 384025df4ca5ca56f6be17aa22f9d9212d1127f6
+* pr-suites part 20 failed on 56d1d85de2 (every other part passed): check_pf11x_p2_export_schema named PlatformFirmTax neither exported nor left out with a reason. The firm's own tax numbers now go in its full data download: `["sales-tax-numbers", "Sales tax numbers", "PlatformFirmTax", ["firmId"]]` (ordered by firm_id like PlatformStorageOver; no secret column).
+* Builder: check_pf11x_p2_export_schema 16/0, check_pf11_firm_export 82/0, check_pf11c_purge 73/0. Reviewer: 0 Important, 0 Nit; 16/0 on its own run.
+* For the tech lead's read (firm export, one line; migration and money unchanged), then the relabel.
