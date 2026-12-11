@@ -25,7 +25,7 @@ import { checkValue, knownOf } from "../../engine/runtime/case.ts";
 import { actorOf, Audit, CaseRead, Db, fail, PY, STUDIO, type Actor } from "./core.ts";
 import { privateWords, Runtime, type Reached } from "./runtime.ts";
 import { caseName, releaseLabel } from "../../contracts/runtime.ts";
-import type { LinkDocuments } from "../../contracts/person-link.ts";
+import { LINK_FILE_WORDS, type LinkDocuments } from "../../contracts/person-link.ts";
 import { CASE_KINDS } from "./documents/case-kinds.ts";
 import { CaseFiles, readCaseFile, withStoredCaseFile } from "./documents/store.ts";
 import type { FilesPort } from "../../ports/files.ts";
@@ -40,10 +40,10 @@ const short = (id: string) => id.slice(0, 8);
 /** CS-D1 part 2: a person's own link (C6.16), reaching only its case and its person's lines (the CLIENT_LINK door). */
 export type LinkHolder = { link: { caseId: string; subjectId: string } };
 /** CS-D1 part 3 (AG-9-20, AG-9-21, AG-9-55): a rail file's scan state and the words staff read for it; the client's
- *  own words are CLIENT_SCAN_WORDS ("Uploaded ✓" until the scan finds something). */
+ *  own words are CLIENT_SCAN_WORDS (CP1-UPLOAD-STATE: checking until the scan answers, then sent or removed). */
 export type ScanState = "SCANNING" | "SCAN_PENDING" | "CLEAN" | "QUARANTINED";
 export const SCAN_WORDS: Record<ScanState, string> = { SCANNING: "Checking for viruses…", SCAN_PENDING: "Checking for viruses…", CLEAN: "Checked", QUARANTINED: "Removed — infected file" };
-export const CLIENT_SCAN_WORDS: Record<ScanState, string> = { SCANNING: "Uploaded ✓", SCAN_PENDING: "Uploaded ✓", CLEAN: "Uploaded ✓", QUARANTINED: "Removed: this file could not be kept. Please upload it again." };
+export const CLIENT_SCAN_WORDS: Record<ScanState, string> = { SCANNING: LINK_FILE_WORDS.checking, SCAN_PENDING: LINK_FILE_WORDS.checking, CLEAN: LINK_FILE_WORDS.sent, QUARANTINED: LINK_FILE_WORDS.removed };
 /** CS-D1 part 2: a checklist line a file may be stored on (CaseChecklists.lineUploadTarget). */
 export type LineTarget = Awaited<ReturnType<CaseChecklists["lineUploadTarget"]>>;
 /** A checklist line as the API answers it: the derived line with its stored id, state and documents (M3-CONTRACT C6.4). */
@@ -189,9 +189,13 @@ export class CaseChecklists {
     // AG9-REJECT: a rejected line reads "Still needed" with the staff member's reason (never who rejected it).
     return { lines: p!.lines.map((l) => ({ id: l.id, label: l.label, state_words: l.state === "rejected" ? "Still needed" : l.state_words, ask: l.state === "rejected" ? clientRejectWords(l.state_reason) : null, version: l.version, takes_file: UPLOAD_FROM.includes(l.state) && UUID.test(l.id),
       members: l.set ? l.set.members.map((m) => ({ key: m.key, name: m.name })) : [],
-      // AG9-REJECT review n3: the file staff rejected reads "Not accepted", never "Uploaded ✓" under the rejection.
-      files: l.documents.filter((x) => x.current).map((x) => ({ id: x.id, file_name: x.file_name, words: l.state === "rejected" && x.scan !== "QUARANTINED" ? "Not accepted" : x.scan ? CLIENT_SCAN_WORDS[x.scan] : "Uploaded ✓", removed: x.scan === "QUARANTINED" })) })) };
+      // AG9-REJECT review n3: the file staff rejected reads "Not accepted", never "Sent ✓" under the rejection.
+      files: l.documents.filter((x) => x.current).map((x) => ({ id: x.id, file_name: x.file_name, words: l.state === "rejected" && x.scan !== "QUARANTINED" ? "Not accepted" : x.scan ? CLIENT_SCAN_WORDS[x.scan] : LINK_FILE_WORDS.sent, removed: x.scan === "QUARANTINED", checking: x.scan === "SCANNING" || x.scan === "SCAN_PENDING" })) })) };
   }
+
+  /** CP1-STILLNEEDED (R1.101): every person's lines with their stored states and files, for the Still needed read
+   *  (api/src/still-needed.ts); no route of its own. */
+  async peopleLines(c: Reached) { return (await this.stored(c)).people; }
 
   /** The derived checklist (nothing stored), as #325, and everyone on the case with their age (C6.14's provider rules). */
   private async derive(c: Reached) {

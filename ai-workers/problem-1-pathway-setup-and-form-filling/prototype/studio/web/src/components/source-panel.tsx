@@ -11,6 +11,7 @@ import { Button, Field, Input, Notice, Panel, Pill, Textarea } from "@/component
 import { Spinner } from "@/components/ui/spinner";
 import { fmtDate } from "@/components/status";
 import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
+import { NewTabLink } from "@/components/new-tab-link";
 
 /** §5 chips, word for word. */
 export const SOURCE_CHIP = {
@@ -217,7 +218,7 @@ function Answer({ n }: { n: SourceNumberView }) {
   const who = e.from_sample_load ? "written by the sample load" : `by ${e.updated_by_name}`;
   // Break m7: the link reads the host it goes to; m1: long unbroken words wrap, never widen the panel.
   const host = (() => { try { return new URL(e.cited?.url ?? "").hostname; } catch { return e.cited?.url ?? ""; } })();
-  if (e.cited) return <span className="[overflow-wrap:anywhere]"><a className="text-text-link underline" href={e.cited.url} target="_blank" rel="noreferrer noopener">{host}</a>{e.cited.page ? ` · ${e.cited.page}` : ""} · checked {fmtDate(e.cited.date)} · {who}<br /><q className="text-text-muted">{e.cited.quote}</q></span>;
+  if (e.cited) return <span className="[overflow-wrap:anywhere]"><NewTabLink href={e.cited.url} reason="outside site: the official source a value cites">{host}</NewTabLink>{e.cited.page ? ` · ${e.cited.page}` : ""} · checked {fmtDate(e.cited.date)} · {who}<br /><q className="text-text-muted">{e.cited.quote}</q></span>;
   if (e.none_published) return <span className="[overflow-wrap:anywhere]">None published – set by ExpatReady · {fmtDate(e.updated_at)} · {who}<br /><span className="text-text-muted">{e.none_published.reason}</span></span>;
   return <span>Sample: no source claimed · {who}</span>;
 }
