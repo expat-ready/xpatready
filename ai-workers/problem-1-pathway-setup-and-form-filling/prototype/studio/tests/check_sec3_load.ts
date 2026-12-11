@@ -69,6 +69,10 @@ ok("report: labelled Sample load", /Sample load/.test(rep.markdown));
 
 const stormRep = reportTable({ metrics: { storm_stops: { values: { count: 1 } }, server_errors: { values: { rate: 0.01 }, thresholds: { "rate<0.05": { ok: true } } } } }, { base: "b", commit: "c", run: "r", started: "s", firmsToday: 1, firms: 10, vus: 40, ramp: "5m", steady: "20m" });
 ok("report (review A3): a per-user storm stop is reported as STOPPED even under the 5 % rate", /STOPPED at the 5xx storm/.test(stormRep.markdown));
+const dead = reportTable({ metrics: { "http_reqs{route:case_page}": { values: { count: 50 } }, "http_req_failed{route:case_page}": { values: { rate: 1 } } } }, { base: "b", commit: "c", run: "r", started: "s", firmsToday: 1, firms: 10, vus: 40, ramp: "5m", steady: "20m" });
+ok("report (Copilot): a route with requests but no 2xx answer is a miss, never NaN", dead.misses.includes("case_page") && /Case page .*MISS: no request answered 2xx/.test(dead.markdown) && !/NaN/.test(dead.markdown), dead.misses);
+const secretUrl = stagingBase("https://user:s3cret@app.staging.lab.expatready.com/?token=abc").refused ?? "";
+ok("guard (Copilot): a refusal never echoes the address given (credentials, query)", secretUrl.length > 0 && !/s3cret|abc|user/.test(secretUrl), secretUrl);
 const pub = publicSummary({ setup_data: { token: "secret-token" }, metrics: { a: 1 } });
 ok("summary artifact: the session token (setup_data) is left out", !JSON.stringify(pub).includes("secret-token") && pub.metrics.a === 1);
 

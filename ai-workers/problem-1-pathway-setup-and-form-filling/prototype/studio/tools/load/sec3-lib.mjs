@@ -14,7 +14,8 @@ export const STAGING_HOSTS = [/^app\.staging\.lab\.expatready\.com$/, /^xr-stagi
 /** The staging URL, or a refusal in words. HTTPS only, staging's host only, no path, no credentials in the URL. */
 export function stagingBase(url) {
   const m = /^https:\/\/([^/:@?#\s]+)\/?$/.exec(String(url ?? "").trim());
-  if (!m) return { refused: `SEC-3 refuses '${String(url ?? "")}': give staging's HTTPS address with no path (https://<host>)` };
+  // never echo the input: it could carry credentials or a token (Copilot on #6467)
+  if (!m) return { refused: "SEC-3 refuses the address given: give staging's HTTPS address with no path, port, credentials or query (https://<host>)" };
   const host = m[1].toLowerCase();
   if (!STAGING_HOSTS.some((re) => re.test(host))) return { refused: `SEC-3 refuses host '${host}': staging only (app.staging.lab.expatready.com or its xr-staging-app load balancer), never production or any other host` };
   return { base: `https://${host}` };
@@ -57,8 +58,8 @@ export function sampleLoad(firmsToday) {
  *  VERIFIED answer, which a resave would drop to DECLARED), not a background answer (officer / awaits_client: a staff
  *  resave would need the client's re-confirmation), not a declaration (staff may not make it), not copied from an earlier
  *  case, not asked per row, about a person (never the representative); picked by the virtual user's number so users
- *  spread over the answers. It sends the answer's own value back with the id it was read with, so no value and no
- *  provenance changes; each save still adds a new answer version and one audit line on the Sample firm
+ *  spread over the answers. It sends the answer's own value back with the id it was read with, so the value and the
+ *  channel stay the same (the actor becomes the smoke user); each save still adds a new answer version and one audit line on the Sample firm
  *  (api/src/runtime.ts saveAnswer: a resave is never a no-op; review A1 on #6467). null when the case has no such answer. */
 export function pickWrite(view, vu) {
   const qs = [];
@@ -91,14 +92,15 @@ export function publicSummary(data) {
 /** The report's table from k6's end-of-test data (handleSummary): p95 per route against its budget, in Markdown. */
 export function reportTable(data, meta) {
   const m = data?.metrics ?? {}, rows = [], misses = [];
-  rows.push("| Route | Kind | Budget p95 | p95 (answered 2xx) | p50 | Requests | Failed or refused | Verdict |", "|---|---|---|---|---|---|---|---|");
+  rows.push("| Route | Kind | Budget p95 | p95 (2xx answers only) | p50 | Requests | Not 2xx (failed, refused or conflict) | Verdict |", "|---|---|---|---|---|---|---|---|");
   for (const r of ROUTES) {
     if (r.notRun) { rows.push(`| ${r.what} | ${r.kind} | ${r.budget} ms | — | — | 0 | — | ${r.notRun} |`); continue; }
     const d = m[`http_req_duration{route:${r.tag},expected_response:true}`]?.values, c = m[`http_reqs{route:${r.tag}}`]?.values, f = m[`http_req_failed{route:${r.tag}}`]?.values;
-    const p95 = d?.["p(95)"], p50 = d?.med, n = c?.count ?? 0;
-    const verdict = n === 0 ? "no requests" : p95 <= r.budget ? "within budget" : `MISS by ${Math.round(p95 - r.budget)} ms`;
-    if (n > 0 && p95 > r.budget) misses.push(r.tag);
-    rows.push(`| ${r.what} | ${r.kind} | ${r.budget} ms | ${n ? Math.round(p95) + " ms" : "—"} | ${n ? Math.round(p50) + " ms" : "—"} | ${n} | ${f ? (f.rate * 100).toFixed(2) + " %" : "—"} | ${verdict} |`);
+    const p95 = d?.["p(95)"], p50 = d?.med, n = c?.count ?? 0, timed = Number.isFinite(p95);
+    // a route with requests but no 2xx answer has no p95: it is a miss, never left out (Copilot on #6467)
+    const verdict = n === 0 ? "no requests" : !timed ? "MISS: no request answered 2xx" : p95 <= r.budget ? "within budget" : `MISS by ${Math.round(p95 - r.budget)} ms`;
+    if (n > 0 && (!timed || p95 > r.budget)) misses.push(r.tag);
+    rows.push(`| ${r.what} | ${r.kind} | ${r.budget} ms | ${timed ? Math.round(p95) + " ms" : "—"} | ${Number.isFinite(p50) ? Math.round(p50) + " ms" : "—"} | ${n} | ${f ? (f.rate * 100).toFixed(2) + " %" : "—"} | ${verdict} |`);
   }
   const s5 = m.server_errors?.values?.rate, aborted = (m.server_errors?.thresholds?.["rate<0.05"]?.ok === false) || (m.storm_stops?.values?.count ?? 0) > 0;
   const head = [

@@ -79,7 +79,7 @@ export function setup() {
 
 function call(method, path, route, data, headers) {
   const r = http.request(method, `${BASE}${path}`, data === undefined ? null : JSON.stringify(data), { ...T, headers: data === undefined ? headers : { ...headers, "content-type": "application/json" }, tags: { route, name: route },
-    responseCallback: http.expectedStatuses({ min: 200, max: 299 }, 409) });
+    responseCallback: http.expectedStatuses({ min: 200, max: 299 }) }); // 2xx only: a 409 conflict is counted as not 2xx, never in p95 (Copilot on #6467)
   const bad = r.status >= 500 || r.status === 0;
   serverErrors.add(bad);
   inARow = bad ? inARow + 1 : 0;
