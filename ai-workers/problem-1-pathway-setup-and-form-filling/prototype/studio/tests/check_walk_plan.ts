@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { walkPlan, CAP, APP, importsOf, worksRows, NO_JOURNEY_YET } from "../tools/walk-plan.mjs";
+import { walkPlan, CAP, APP, importsOf, worksRows, NO_JOURNEY_YET, PROVEN_ELSEWHERE } from "../tools/walk-plan.mjs";
 import { journeyOf } from "../tools/item-proof.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
@@ -22,7 +22,7 @@ let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 
 const st = spawnSync("node", [TOOL, "selftest"], { encoding: "utf8" });
-ok("W1 walk-plan.mjs selftest (T1-T9: imports followed, Completes read, machinery walks the fixtures only, no PR cap, dispatch cap and input checks; T10-T19: the push plan and the comment; T20-T26: nightly plan, verdict, report, previous night, no journey yet) exits 0", st.status === 0 && /T1-T26 hold/.test(st.stdout), st.stdout + st.stderr);
+ok("W1 walk-plan.mjs selftest (T1-T9: imports followed, Completes read, machinery walks the fixtures only, no PR cap, dispatch cap and input checks; T10-T19: the push plan and the comment; T20-T27: nightly plan, verdict, report, previous night, no journey yet, proven elsewhere) exits 0", st.status === 0 && /T1-T27 hold/.test(st.stdout), st.stdout + st.stderr);
 
 const real = readdirSync(join(ROOT, J)).filter((f) => /^j_[1-9]\d*\.ts$/.test(f));
 const p = walkPlan({ event: "pull_request", jdir: J, changed: [`${J}/j_6.ts`], body: "Done when: x\n", root: ROOT });
@@ -122,19 +122,19 @@ const capsText = ["| # | Map row | Module | Status | Tested on | Case side | Don
 const works = worksRows(capsText);
 const ny = walkPlan({ event: "nightly", jdir: J, caps: capsText, sha: "a".repeat(40), root: ROOT });
 const nNames = ny.matrix.flatMap((b: { names: string }) => b.names.split(" ")), nRows = ny.entries.flatMap((e: { items: string }) => e.items.split(" "));
-type NE = { name: string; items: string; journey: boolean; yet?: boolean };
+type NE = { name: string; items: string; journey: boolean; yet?: boolean; elsewhere?: string };
 const noJ = (ny.entries as NE[]).filter((e) => !e.journey), expectJ = (r: string) => journeyOf(r).replace(/^tests\/journeys\/|\.ts$/g, "");
-const walked = (ny.entries as NE[]).filter((e) => !e.yet);
+const walked = (ny.entries as NE[]).filter((e) => !e.yet && !e.elsewhere);   // NIGHTLY-RED-1211: PROVEN_ELSEWHERE rows are listed, not walked
 ok(`W15 nightly on this tree's journeys (a table of ${works.length} Works rows built from them, not the live file): every Works row (${works.length}) is in the plan once, on its journey (R1.40 -> j_38); the walked entries go in batches of at most 20 (${ny.matrix.map((b: { names: string }) => b.names.split(" ").length).join(", ")}), no cap, no fixtures; a Works row with no j_<n>.ts not on Lead 26's list is a FAIL entry in the matrix`,
   works.length > CAP && JSON.stringify([...nRows].sort()) === JSON.stringify([...works].sort()) && nNames.length === new Set(nNames).size && ny.matrix.every((b: { names: string }) => b.names.split(" ").length <= CAP)
   && !nRows.includes("R1.198") && !nRows.includes("R1.197") && JSON.stringify(nNames) === JSON.stringify(walked.map((e) => e.name)) && ny.matrix.length === Math.ceil(walked.length / CAP) && !nNames.some((x: string) => x.startsWith("j_0"))
   && (ny.entries as NE[]).every((e) => e.items.split(" ").every((r) => expectJ(r) === e.name) && e.journey === real.includes(`${e.name}.ts`))
   && (works.includes("R1.40") ? (ny.entries as NE[]).some((e) => e.name === "j_38" && e.items.split(" ").includes("R1.40")) : true)
-  && noJ.filter((e) => !e.yet).every((e) => nNames.includes(e.name) && ny.reason.includes(`${e.items} (${e.name})`)), { reason: ny.reason, matrix: ny.matrix });
+  && noJ.filter((e) => !e.yet && !e.elsewhere).every((e) => nNames.includes(e.name) && ny.reason.includes(`${e.items} (${e.name})`)), { reason: ny.reason, matrix: ny.matrix });
 // Lead 26's ruling (5 Dec): the Works rows with no journey that day are listed as "no journey yet", not walked, not failing;
 // a row that becomes Works later with no journey is still a FAIL. W18 on this tree plus a made-up newly Works row.
 const yetNow = noJ.filter((e) => e.yet).flatMap((e) => e.items.split(" "));
-const fresh = [...Array(200).keys()].map((i) => `R1.${i + 1}`).find((r) => !works.includes(r) && !NO_JOURNEY_YET.includes(r) && !real.includes(`${expectJ(r)}.ts`) && !(ny.entries as NE[]).some((e) => e.name === expectJ(r))) ?? "R1.199";
+const fresh = [...Array(200).keys()].map((i) => `R1.${i + 1}`).find((r) => !works.includes(r) && !NO_JOURNEY_YET.includes(r) && !Object.hasOwn(PROVEN_ELSEWHERE, r) && !real.includes(`${expectJ(r)}.ts`) && !(ny.entries as NE[]).some((e) => e.name === expectJ(r))) ?? "R1.199";
 const ny3 = walkPlan({ event: "nightly", jdir: J, caps: `${capsText}\n| ${fresh} | made-up | M | Works | x | y | z | e |`, root: ROOT });
 const fe = (ny3.entries as NE[]).find((e) => e.items.split(" ").includes(fresh));
 // The list as Lead 26 ruled it (5 Dec): pinned here, so adding a row needs a visible test edit (round 3 Nit 2); a row whose
