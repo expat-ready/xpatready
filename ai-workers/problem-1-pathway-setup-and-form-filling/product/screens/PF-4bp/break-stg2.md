@@ -142,3 +142,20 @@ Breaker: Approve 07f20b3906545fce77b13368d2532fde912a790b
 No Blocker, Major or Minor in this delta.
 
 Breaker: Approve 49385305a3be3aba7e088d24ae6ae3f93e35a83d
+
+## Round 5 (head 768660e225; read only `git diff 49385305a3..768660e225`, whose only code change is the type cast at `tests/check_pf4bp_passkey_manage.ts:253`)
+
+| Check | Result |
+|---|---|
+| esbuild output of the test file at 49385305a3 and at 768660e225 | identical (sha256 a17e0d59…), so the change is type-only and nothing runs differently |
+| `check_pf4bp_passkey_manage` at the head | 42 passed, 0 failed |
+| `mfa(on)` without the TOTP call (change e undone) | 30 passed, 6 failed, including "BR-4 pass (Cognito): after an add … turns passkey MFA on with their own token" (the same 6 as in round 3) |
+| `tsc --noEmit -p api/tsconfig.json` | no error named in `check_pf4bp_passkey_manage.ts` |
+
+**BR-4 check: as strict as in round 3.**
+- It still needs exactly two calls with the person's own token: TOTP `{Enabled:true}` first, then WebAuthn `{Enabled:true}`.
+- A first call that also carries WebAuthn still passes. That is correct behaviour, so it is not a weakening.
+
+No Blocker, Major or Minor in this delta.
+
+Breaker: Approve 768660e2250d138104e0cb4a060c6d26895573eb
