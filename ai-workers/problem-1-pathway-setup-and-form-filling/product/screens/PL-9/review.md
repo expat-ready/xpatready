@@ -96,3 +96,32 @@ I wrote no journey-test file: the caller limited my writes to this review.md, so
 * Research G10: should the header "?" (PF-18s) also link to `/help`? The PR asks this too. That is a part 2 row, not a finding here.
 
 Reviewer: Changes 56713ea599713bd9fd47a03ef4d52ab6d864681e
+
+## Round 2 (diff only: `git diff 56713ea599..fcb6174b52`)
+**0 Important, 0 Nit, 0 Pre-existing.** Verdict: **Ship (Approve)**. Not risky (REVIEW.md §5). This round read only the diff
+(check_pl9_help.ts, help-entries.ts, help-page.tsx, routes.tsx, questionnaire.tsx, plus records).
+
+**Runs (my own isolated copy `rev2_pl9` on :4449, now stopped, US$0):** `check_pl9_help.ts` passed **164/164, exit 0**. It
+includes "the client's own link shows its own help, never the staff questionnaire's" (0 found) and "no page error in the
+browser" ([]). Mutation on a scratch copy: removing `your-questions` gives `FAIL PL-9 H1: demo screen "9 The client's own
+link (/link)" has a help entry`, 69/70, exit 1. The unmutated no-server run gives 73/73, exit 0.
+
+| Round 1 | Status | Evidence in the diff |
+|---|---|---|
+| I-1 (questionnaire help wrong on the client's link) | Fixed (root cause) | questionnaire.tsx:517 now uses `id={link ? "your-questions" : "questionnaire"}`. The new entry (help-entries.ts:103-111) uses the screen's own link-mode words (questionnaire.tsx:518) and links to the public `/trust`. A new browser step opens `/link` as the partner, with their own code, and asserts that the staff entry is absent. H1 also matches the conditional placement |
+| N-1 (comment on the wrong route) | Fixed | routes.tsx:92-93 |
+| N-2 (always-true mutation line) | Fixed | the line is removed; the manual mutation is reproduced above |
+| N-3 ("The link works once") | Fixed | help-entries.ts:82 now reads "You sign once; …" |
+
+**The breaker's answers, judged:**
+* m1 (malformed `/help#` threw an error): fixed. The decode is guarded in try/catch (help-page.tsx:18). The check opens `/help#%E0%A4%A` and relies on the final "no page error" assertion, which passed in my run.
+* m4 (staff place names shown to clients): fixed. The client-facing entries now say "Your signing link", "Your own questionnaire link" and "Your case › Client questionnaire". Staff are sent on from the questionnaire to the case page, so the client is the reader there.
+* m5 (release pin): fixed. "this page says when the draft matches the release" matches combination.tsx:97 ("draft matches the release" / "n draft changes").
+* m2 (help links leave a half-filled form): **accepted**. Same-tab links are binding (P-993 (1)), and every other in-app link on those pages does the same. The sign-up sentence "keeps what you typed" is about a refused send, and the screen does that. Hiding the link while a form has unsaved values is new scope; the PR names it as a part 2 recommendation.
+* Overview "?" placement: **accepted**. The breaker did not count it. Its accessible name and place line are correct; moving it is part 2 layout work.
+
+Nothing new in the diff. With the breaker's Major fixed and its Minors fixed or reasonably answered, no Blocker or Major is
+open on either side. Journey score unchanged at 9/10; with I-1 fixed it would be 10/10, but I did not walk it again in a
+headed browser this round (the browser part of the check covers the link view).
+
+Reviewer: Approve fcb6174b5272527c8b61863c37201b9330b2799a
