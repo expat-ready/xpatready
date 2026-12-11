@@ -5,96 +5,82 @@ Row: PL-17 (R1.80, the compressed plan; UX-12, the UX audit's plan-to-9 item; CR
 
 **1 Important, 1 Nit, 1 Pre-existing.** Verdict: Ship after fixes. Not a risky PR (no money, permissions, schema or CI).
 
-## What I checked and how
-* The code: `engine/runtime/client-parts.ts`, the `caseView` hook (`case.ts:608-611`), the notice in `questionnaire.tsx:688`, and both tests.
-* Everything that reads the "sqr" (client) view's section keys:
-  * `api/src/runtime.ts`: `clientView`, `linkView`, `documentChecks:678-686` (finds the part by fact, so it is right), `saveNoneApply:962` (group key kept), and the re-confirm at `:881`.
-  * `api/src/person-link.ts:136` `progressOf` (counts parts) and `engine/runtime/preview.ts:116` (`questionsFor` counts section|fact; facts are unique per person, checked live).
-  * In `questionnaire.tsx`: add-row and none-apply send `part.section`, which is still the group key; `partChecks`; the QA-445 pin; `nextNotDone`.
-  * `case.ts` `noAnswerOrder` reads `partOrder:false`, which is not regrouped. All good.
-* Tests run by me: `check_pl17_grouping.ts` **20/20, exit 0**; `check_case_engine.ts` **86/86, exit 0**.
-* Live counts over all 95 client parts: each part's `missing` equals its required, shown, unanswered questions. No repeated
-  label in a part, and no fact twice for one person. The summary has 467 questions, 312 answered, 0 missing.
-* Journey test (reviewer role): `journey-test-reviewer-2026-12-11.md`, **8.5/10, pass**. 375 px walk; axe clean at 375, 1024 and 1440 px.
+## What I checked and how (round 1, condensed)
+* Code: `client-parts.ts`, the `caseView` hook in `case.ts`, the notice in `questionnaire.tsx`, both tests, and every reader of the
+  client ("sqr") view's section keys (`api/src/runtime.ts` clientView, linkView, documentChecks, saveNoneApply, re-confirm;
+  `person-link.ts` progressOf; `preview.ts` questionsFor; add-row, none-apply, partChecks, the QA-445 pin, nextNotDone). All good.
+* Tests: `check_pl17_grouping.ts` 20/20, `check_case_engine.ts` 86/86. Live: each of 95 parts' `missing` = its required, shown,
+  unanswered questions; no repeated label in a part, no fact twice for a person; summary 467 / 312 / 0.
+* Journey test (reviewer role): `journey-test-reviewer-2026-12-11.md`, **8.5/10, pass**; axe clean at 375, 1024 and 1440 px.
 
-## Findings
-**I1, Important: parts drop and questions move between parts after an answer (bug class: unstable partition; the
-claim the tests do not prove).**
-Steps on the finished story, as the client: change Client A's marital status from Married to Common-law (IMM 5409 now applies).
-* The part "Your parent 1 (mother or father)" disappears; its questions join "Other documentary evidence (2 of 2)".
-* Arjun Nair's 1-box part "Military service" (`military_service~1`) disappears; its question joins his
-  "Statutory declaration of common-law union" part.
-* The total goes from 95 to 96.
-
-I set the answer back to Married and the parts matched the first read exactly. Before PL-17, an answer only ever added a section.
-This contradicts the PR's "every part keeps its place" and the head comment at `client-parts.ts:10-11` ("never adds or
-drops a part"). The tests prove that only for a SHOW condition (`check_pl17_grouping.ts:207`), not for a form that starts to apply.
-
-Root causes:
-1. `client-parts.ts:60-69` builds runs on the API's interleaved order, where a person's relatives sit between that
-   person's own sections, and the inherited `inPartOrder` moves them after an answer. So a relative splits a person's run,
-   while the client page shows them after the person (`byPerson`). Two 1-box parts the client sees side by side
-   (Arjun's "Statutory declaration…" and "Military service") are therefore never joined.
-2. `client-parts.ts:96` joins neighbours by running size, so a section an answer adds re-cuts every part after it.
-
-Effects: the parts the client passed on this device lose their mark (`markPassed` is keyed by part), and "Part n of N"
-shifts for the later parts.
-
-Fix (root cause):
-* Build each person's runs from their own sections only, with relatives always last, as `byPerson` shows them.
-* Take the part boundaries from the questionnaire with no answers given (already worked out as `noAnswerOrder`), keyed by (person, fact).
-* Put a question that only an answer brings in into its own section's part, or a new part of its own, without re-cutting the others.
-* Add a `caseView` case whose answer makes a form apply, and show that every earlier part keeps its key and its questions.
-
-**N1, Nit: a list part's title does not name the list (bug class: ambiguous heading).** `client-parts.ts:99` titles a
-person's own list with its section title alone. At 375 px, "Personal details" (Part 35, Arjun Nair) follows "Personal
-details (6 of 6)", and the page says only "Entries" (previous countries of residence). Fix: use the list's words, for
-example "Personal details: previous countries of residence", from the group's first question or `listWords`.
-
-**P1, Pre-existing:** `GET /api/demo/status` returns 403 for the client and the officer on every page, which gives console
-errors in a walk. It comes from the demo frame, not this diff; it belongs in a later row.
+## Findings (round 1)
+**I1, Important: parts drop and questions move between parts after an answer (unstable partition; a claim the tests do
+not prove).** Client A Married → Common-law dropped "Your parent 1" and Arjun Nair's 1-box "Military service" and moved their
+questions; total 95 → 96. Root causes: runs built on the interleaved order (a relative splits a person's run) and joins by
+running size (an added section re-cuts later parts). Fix: cut on the no-answer questionnaire, keyed by (person, fact); a
+question only an answer adds goes to its own part; a `caseView` case where a form starts to apply.
+**N1, Nit: a list part's title does not name the list (ambiguous heading).** `client-parts.ts:99`. Fix: name the list.
+**P1, Pre-existing:** `GET /api/demo/status` returns 403 for the client and the officer (the demo frame), console errors in a walk.
 
 ## Questions for the tech lead (left out, P-582)
-1. I agree with the PR's Question 1. On the finished story, "one part per relative" and "≤ 5 boxes per part" cannot both
-   hold: a parent has 7 questions, siblings 8 and jobs 7. So the row's Done-when line "every client part has ≤ 5 answer
-   boxes" is met only outside relatives and lists. The PR names this and does not hide it, so it is not a finding. The Lead decides the follow-up row.
-2. The row's touch list names `engine/runtime/questionnaires.ts` and `web/src/modules/portal/`. The PR changes `case.ts`
-   and `web/src/runtime/questionnaire.tsx` instead, and explains why. I accept the reason: the client's parts come from `caseView`.
+1. "One part per relative" and "≤ 5 boxes per part" cannot both hold (a parent has 7 questions, siblings 8, jobs 7); the cap is
+   met outside relatives and lists. Named in the PR; the Lead decides the follow-up row.
+2. Touch list: `case.ts` and `questionnaire.tsx` changed instead of `questionnaires.ts` and `modules/portal/`; reason accepted.
 
-## D1–D20 (1–5; one line each)
-D1 4: does the row's job; the cap exception is named (Q1) · D2 5: same facts and answers, live and in property 3 ·
-D3 5: one pure module, no copy of a fact · D4 4: hidden questions keep their part, but I1 · D5 3: I1 (parts move after
-an answer); reload is fine · D6 n/a · D7 n/a (no AI) · D8 4: "Part n of N · title" · D9 5: Save and continue, and the
-overview at the end · D10 3: N1 · D11 4: Saved and Done chips; I1 shifts N · D12 5 · D13 5: axe clean at 3 widths,
-keyboard path · D14 5: team components · D15 4: a part in 0.4 s · D16 3: good properties, but none for a form that
-starts to apply (I1) · D17 simulated only · D18 n/a · D19 4: the client view, the adult's link and the progress lines
-share the parts · D20 simulated only.
-
-## BIC scorecard (EXPERIENCE.md §6; case-side client screen)
-BIC-01 ask once: Met (no fact twice for a person) · 02 asked for a reason: Met (Why we ask unchanged) · 03 no stale answers: N/A ·
-04 incomplete normal: Met · 05–09: N/A · 10 task list: Partly (statuses right, but I1 moves the list) · 11 one primary action: Met ·
-12, 15–17: N/A · 13 errors where they happen: Met (unchanged) · 14 help in place: Met · 18 states: Met (new "Nothing to
-answer here for now") · 19 low load: Met (≤ 5 boxes outside lists and relatives) · 20 accessible: Met (axe, keyboard; 200 % not walked).
-Evidence: the journey report; screenshots at 375, 1024 and 1440 px are in the reviewer's scratchpad (git-ignored).
-
-## Could not check
-* `graph.mjs`: it rewrites `qa/GRAPH.md`, and this review may write only its own two files.
-* `check_preview_sets.ts`: it needs its own isolated copy (:4436).
-* 200 % zoom, a screen reader, `JOURNEY_STRICT=1` (LCP and CLS), and two tabs saving the same part.
+## D1–D20 and BIC (round 1, condensed)
+D1 4 · D2 5 · D3 5 · D4 4 · D5 3 (I1) · D6 n/a · D7 n/a · D8 4 · D9 5 · D10 3 (N1) · D11 4 · D12 5 · D13 5 · D14 5 · D15 4 ·
+D16 3 (I1) · D17 simulated only · D18 n/a · D19 4 · D20 simulated only. BIC: 01, 02, 04, 11, 13, 14, 18, 19, 20 Met; 10 Partly (I1);
+03, 05–09, 12, 15–17 N/A. Could not check: `graph.mjs` (rewrites GRAPH.md), `check_preview_sets.ts` (own copy), 200 % zoom, a
+screen reader, `JOURNEY_STRICT=1`, two tabs saving the same part.
 
 **Verdict: Block** until I1 is fixed (in REVIEW.md's words: Changes, an open Important with a clear fix).
-To fix: I1. Optional: N1.
 
 Reviewer: Changes 0c0db6b725a5c89ce5da9ee27738f38f1f797a59
 
 ## Round 2 (diff only: `0c0db6b725..37f711e286`; REVIEW.md §6)
-Head reviewed `37f711e2867ba7d8e42572f0d59f8fc39e4192c4`; `c3388879b3` on top adds one records line (`pr-comments.md`), no code. **0 Important, 1 Nit, 0 Pre-existing** (new). Verdict: Ship.
-* **I1 (unstable partition): fixed, root cause.** Parts are cut once on the no-answer questionnaire (`case.ts:611-614`, cached `noAnswerParts:661`) and each answered question keeps its base part (`client-parts.ts:132-155` `byBase`). Live on :4430 as user-P: Client A Married → Common-law gives 107 → 108 parts, 0 questions moved, 0 part keys gone, keys unique (one key comes back: `other_documentary_evidence~1`, 3 boxes); Married again gives parts identical to the first read (keys, titles, facts). Married → Single, and the spouse's "national identity" and "military service" Yes/No each No → Yes → No: 107 parts, 0 moved. The reviewer's other case is gone: Arjun Nair's 1-box "Military service" is now Part 50 "Statutory declaration of common-law union · Military service" (2 boxes, 375 px screenshot), the same after Common-law. Mutation (scratch copy): `clientParts(view)` without the base fails "caseView 4 (review I1)" (25/26). Checks: 0 point to a missing part or to a part without their fact (both reads). **N1: closed** ("Personal details: list", `client-parts.ts:72`; the page lists what each entry asks).
-* **N2, Nit: the per-person run is not proved by a test (bug class: a claim no test proves).** `client-parts.ts:86-87` (a relative between a person's sections no longer splits the run; the PR body claims it under "Review"). Putting back relative-split runs still passes 26/26. Not Important: I1's steadiness comes from the base and holds without it; only the 1-box join is lost. Fix: a property or a caseView case with a relative between two short own sections, asserting they share one part.
-* **No regression found:** keys unique on every read, relatives one part each (9), lists whole, summary 467/312/0 and back. The page's order is unchanged (`byPerson` sorts by person already). Cache key is the order's (`noAnswerKey`); adding a person makes a new base, as a new person did before.
-* **Tests by me:** `check_pl17_grouping` 26/26, `check_case_engine` 86/86, `check_pl17_grouping_browser.ts 4430` 21 passed, 0 failed (N = 107 on all 107 parts at 375 px; axe clean at 375, 1024, 1440 px).
-* **Question 2 (cost), my judgement: accept.** Own non-list parts by visible boxes: 1 → 9, 2 → 19, 3 → 20, 4 → 18, 5 → 8. A short part is one more tap; a total that jumps is QA-388, the client's own complaint. A later re-pack row (the PR's suggestion) is the Lead's call.
-* **Journey (reviewer role) round 2: 9.5/10, pass.** Plain words and feedback rise to 1 (N1, I1); speed stays ½ (`JOURNEY_STRICT=1` not run). Score kept here: the round brief allows only this file.
-* **Data:** my answers are set back (values equal the first read). The spouse's two Yes/No answers went from VERIFIED to DECLARED (a client re-answer); the officer can confirm them again.
+Head reviewed `37f711e2867ba7d8e42572f0d59f8fc39e4192c4`. **0 Important, 1 Nit, 0 Pre-existing** (new). Verdict: Ship.
+* **I1: fixed, root cause.** Parts cut once on the no-answer questionnaire (`noAnswerParts`) and kept per (person, fact) (`byBase`).
+  Married → Common-law → Married: 107 → 108 → 107 parts, 0 questions moved, 0 keys gone, back identical; mutation without the
+  base fails "caseView 4". **N1: closed** ("Personal details: list").
+* **N2, Nit: the per-person run is not proved by a test (a claim no test proves).** `client-parts.ts:86-87`; relative-split runs
+  still pass 26/26. Fix: a case with a relative between two short own sections, asserting they share one part.
+* Tests: `check_pl17_grouping` 26/26, `check_case_engine` 86/86, browser walk 21/21. Question 2 (107 parts, short ones): accept.
+* Journey (reviewer role) round 2: **9.5/10, pass**. Answers set back.
 
 Reviewer: Approve 37f711e2867ba7d8e42572f0d59f8fc39e4192c4
+
+## Fresh reviewer (whole head; REVIEW.md §6)
+Head reviewed `de2c2efce48cbd86ab784151e94b44bf1cc9c2f2`, whole diff `067b82831f..de2c2efce4`, isolated :4430 (finished story)
+and my own copy :4437. **0 Important, 2 Nit, 1 Pre-existing.** Verdict: Ship. Not a risky PR.
+* **Order change (QA-439, `client-parts.ts:128-132`): right.** Within a person the order equals the old `byBase` order (bucket
+  creation = first question in the person's view order); it only changes the API's order across people, which the page re-sorts
+  by person (`questionnaire.tsx:421` `byPerson`), so the client's "Part n of N" sequence is unchanged. Live, Married → Common-law:
+  one part added (`other_documentary_evidence~1`), 0 questions moved, every other part keeps its relative order; Married again gives
+  the first read exactly (keys, titles, facts, order). `check_qa439_question_order_api.ts 4437`: **32/32** on this head.
+* **Screening cut (`client-parts.ts:113`, `case.ts:613`): right.** Only the no-answer cut uses it, so parts stay steady; Client A's
+  date of birth and marital status are now in "Personal details (1 of 8)" (Part 6). Pieces stay ≤ 5.
+* **Claims hold live (user-P, 107 parts):** keys unique; own non-list parts ≤ 5 boxes (sizes 1:4, 2:14, 3:15, 4:23, 5:18); 9
+  relatives, one part each; longest part 8 (a list); no fact twice for a person; checks 0 dangling; every part's `missing` = its
+  required, shown, unanswered questions; summary 467 / 312 / 0. QA-388 (the total does not jump): N = 107 on every part opened.
+* **Test edits.** `check_qa441_next_not_done_browser.cjs:83,92,97`: not weakened (the email's part found by its fact; the target
+  must still start "Contact information" and the landing must equal its number and title). QA-445: see N4.
+* **N3, Nit: the engine test pins neither new rule (a claim only a slow suite proves).** In a scratch copy, removing the sort
+  (`sections = out`) or the screening split each still pass `check_pl17_grouping` 26/26. They are proved only by the QA-439 API
+  suite (32/32 here; the commit says it failed before, not rerun by me on the old code). Fix: a `caseView` case with a screening
+  question late in a 6+ question section (asserting it lands in piece 1) and two people whose sections interleave.
+* **N4, Nit: QA-445's setup answers outside the part pressed (test setup broader than its header).**
+  `check_qa445_every_part_browser.cjs:46` matches `<key>~*`, so on a bare-key part (e.g. "Personal details: list") it answers all
+  eight pieces, later ones too; the header (lines 8-9) says the part's own questions. Assertions are unchanged, but those later
+  pieces are then skipped as done and never walked as "parts that pass". Fix: exact key (every part has its own key now), or say why.
+* N2 (round 2) stays open, unchanged.
+* **P2, Pre-existing: "Date you married or began the common-law relationship" comes before "Current marital status"** inside
+  Client A's Part 6 (the case view's own order; QA-439 point 3 and QA-447 W4, already open). This head puts both on one screen.
+* **Tests by me:** `check_pl17_grouping` 26/26, `check_case_engine` 86/86, `check_b128_relatives` 20/20,
+  `check_pl17_grouping_browser.ts 4430` 21/21 (B0 runs only when it loads the story: the builder's 22), QA-439 API 32/32.
+  Not rerun by me: QA-445, QA-441, pl16, c44 browser suites (the builder is running them).
+* **D1–D20:** as round 2 (D5 and D16 at 4: steady parts proved; D17, D20 simulated only). **BIC:** as round 1, 10 now Met.
+* **Journey (reviewer role): 9.5/10, pass.** 375 px: overview 0.5 s, a part 0.3 s; every part a keyboard button; axe clean at
+  375, 1024, 1440 px (walk). Speed ½ (`JOURNEY_STRICT=1` not run). Console: P1's 403 only. Answers set back (identical read).
+* Could not check: 200 % zoom, a screen reader, `graph.mjs` (rewrites GRAPH.md).
+
+Fresh reviewer: Approve de2c2efce48cbd86ab784151e94b44bf1cc9c2f2

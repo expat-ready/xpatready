@@ -55,6 +55,16 @@ Round 1 (screen-reviewer, 0c0db6b725): **Changes**, 1 Important, 1 Nit, 1 Pre-ex
 * N1: a list part sharing its section's title is now named "<section>: list".
 * P1: `GET /api/demo/status` returns 403 for the client and officer (the demo frame; not this diff).
 Round 2 (diff only, 0c0db6b725..37f711e286): **Approve 37f711e286**; 0 Important; journey score 9.5/10. I1 was checked live (married → common_law → married, married → single, the spouse's Yes/No gates): 0 questions moved and 0 keys gone. The mutation without the no-answer cut fails "caseView 4". N1 is closed. N2 (Minor, listed and not fixed before the account switch): no test proves that a relative between two short sections of one person does not split that person's run (`client-parts.ts:86-87`); the next step is a property with that layout. Commits after 37f711e286 are records only (review and comments files), so the next push needs a new Approve naming the head.
+Suites on 88375d0622 (38 suites that read the client's view; `run-suites.sh --only`): 33 PASS and 5 FAIL.
+* QA-439 API: the parts were out of the case view's order, and the date of birth sat after the parts it decides.
+* QA-445 and QA-441 browser: they looked a part up by its section id.
+* pl16 and c44 browser: a part's place.
+Fixed in de2c2efce4: each part sits where its first question was; a screening answer goes into its section's first piece; the two suites find a part by its questions.
+Fresh reviewer, whole head (067b82831f..de2c2efce4): **Approve de2c2efce4**, 0 Important. QA-439 API 32/32 on that head.
+* N3 (Minor): the engine test pins neither the order nor the screening rule; only the QA-439 suite does.
+* N4 (Minor): QA-445's setup answers every piece of a split section; the fix is to match the exact key.
+* N2 stays open. P2 (pre-existing, QA-439 point 3): "Date you married" comes before "Current marital status" inside one part.
+N2, N3 and N4 are test-only and listed, not fixed, before the account switch. Commits after de2c2efce4 are records only.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
