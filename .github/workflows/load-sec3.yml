@@ -51,6 +51,9 @@ jobs:
       - name: no staging deploy queued or running (review B1)
         run: |
           set -euo pipefail
+          # the overlap window starts here, before the busy check: a deploy created after this moment voids the run
+          # (fresh review on #6468: setting it later left a gap of minutes that neither check saw)
+          echo "LOAD_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
           busy=0
           for st in queued in_progress waiting pending requested; do
             n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?status=$st&per_page=1" --jq '.total_count')
@@ -92,7 +95,6 @@ jobs:
           d=$(bash "$STUDIO/tools/rollback.sh" --current --stage staging)
           printf '%s' "$d" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "::error::could not read the digest staging runs"; exit 1; }
           echo "DIGEST_BEFORE=$d" >> "$GITHUB_ENV"; echo "staging runs $d"
-          echo "LOAD_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
       - name: k6 load run on staging (Sample load)
         working-directory: ${{ env.STUDIO }}
         run: |
@@ -106,7 +108,7 @@ jobs:
             SEC3_COMMIT="$GITHUB_SHA" SEC3_RUN="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" SEC3_OUT="$RUNNER_TEMP/sec3" \
             k6 run --no-usage-report --quiet tools/load/sec3.k6.js
           code=$?; staff=""
-          echo "k6 exit $code (0 every budget met; 99 a threshold crossed: a budget miss, or the 5xx-storm stop; 107/108 refused or stopped in setup)"
+          echo "k6 exit $code (0 every budget met; 99 a threshold crossed: a budget miss, or the run-wide 5xx stop; 107/108 refused, or stopped by the script: a setup refusal or 10 bad answers in a row)"
           [ -f "$RUNNER_TEMP/sec3/sec3-report.md" ] || { echo "::error::no report was written"; exit 1; }
           cat "$RUNNER_TEMP/sec3/sec3-report.md" >> "$GITHUB_STEP_SUMMARY"
           # VOID first (review round 2 nit): a storm caused by a redeploy is reported as VOID, not as a load storm
