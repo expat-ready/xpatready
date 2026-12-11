@@ -12,6 +12,7 @@ import { Booked, MODE_WORDS, publicCall, Slots, TRY_LATER, type Mode, type Probl
 import { Gate, PublicFrame } from "./frame";
 import { useBookingSite } from "./site-context";
 import { allZones, browserZone, clocksChange, dayKey, dayWords, hhmm, monthGrid, monthName, monthOf, monthStart, monthWords, nextMonth, realZone, whenWords, type Month } from "./time";
+import { NewTabLink } from "@/components/new-tab-link";
 
 const ZONE_TIP = "Times change to the zone you pick. Your booked time stays the same.";
 /** The server takes a form 3 s after its stamp at the earliest (AG-4-20 rule 3): a quick person is held, never refused. */
@@ -249,7 +250,7 @@ function Confirmation({ base, answer: b, email, phone }: { base: string; answer:
   const h = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => { h.current?.focus(); }, []);
   const manage = `${base}/manage#${b.manageToken}`, minutes = Math.round((Date.parse(b.endsAt) - Date.parse(b.startsAt)) / 60_000);
-  const join = b.mode === "VIDEO" ? (b.joinLink ? <>Your join link: <a className="text-text-link underline [overflow-wrap:anywhere]" href={b.joinLink} rel="noopener noreferrer" target="_blank">{b.joinLink}</a></> : "Your join link will follow.")
+  const join = b.mode === "VIDEO" ? (b.joinLink ? <>Your join link: <NewTabLink className="[overflow-wrap:anywhere]" href={b.joinLink} reason="outside site: the video meeting's join page">{b.joinLink}</NewTabLink></> : "Your join link will follow.")
     : b.mode === "PHONE" ? `The firm will call you on ${phone}.` : `At ${addressOf(b.firm.address) ?? "the firm's office"}.`;
   return (
     <section aria-labelledby="fo3w-done" data-public-state="booked" className="max-w-lg">
