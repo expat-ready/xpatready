@@ -55,6 +55,10 @@ Cost: US$0 (live AI off, no model call). Context share: about 55%.
 * After the fixes, at the new head's code: `check_ag9_reject.ts` exit 0, 14/14 (isolated copy 4434); `journeys/j_67.ts` exit 0, 22/22 (4433); `tsc -p web` exit 0.
 * Reports: `product/screens/AG9-REJECT/review.md`, `journey-test-reviewer-2026-12-11.md` (journey score 9/10, pass), `break-report.md`.
 
+## Review round 2 (only the diff 0a7520016a..bc7742e203): Approve bc7742e20320b3bb9f9d879354bd3f9bff65dd88
+* Important 1 fixed at the root (server 409 and the menu; RJ6 would fail without the guard); n3 and break F3 fixed; n2 fixed for "?" and "!" (the rest = breaker R2-1). New Nit 5 = breaker R2-2 (Accept back only after a reload). Reviewer's run: `check_ag9_reject.ts` 14/14; axe clean on the dialog, the panel and the link page; 400 px, 1024 px and 200 % zoom fit. Journey score 9.5/10, pass. Report: `product/screens/AG9-REJECT/review.md`.
+* Commits after bc7742e203 are records only (this body, the two reports).
+
 ## Breaker round 2 (on bc7742e20320b3bb9f9d879354bd3f9bff65dd88): F1-F3 hold, no Blocker or Major; four Minors, listed for one follow-up row (not fixed here, to keep to two review rounds)
 * R2-1: the full stop is still added after other end marks ("…", "。", "؟", ":", a closing bracket or quote): `case-checklist.ts:147`; recommended `/\p{P}$/u`.
 * R2-2: after the virus check passes, the staff line keeps "Checking for viruses…" and hides Accept until the page is reloaded (`checklist.tsx:247`); recommended a short refetch while a current file is scanning.
