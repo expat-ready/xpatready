@@ -87,3 +87,30 @@ To raise the score:
 | Trust and sources | 1 | I4 fixed (Sample contact marked) |
 
 **9.5/10. Pass.** To raise it: move focus to the h1 on route change, in a later app-wide row (P2).
+
+## Round 3, fresh reviewer (head 15f46c1f4e, whole head)
+* **Copy:** `fresh_pl5` on :4594, with AI_LIVE off and PLATFORM_IDENTITY=local. US$0. Stopped afterwards.
+* **Walk:** Playwright headless. No console or page error.
+* **Journeys:**
+  * Visitor, from /pricing to /trust: the Trust link is present, and the page loads in 0.86 s including /pricing's first load.
+  * Keyboard on /trust: Tab reaches "Read the security overview", and Enter opens /trust/security at scrollY 0, titled "Security overview · ExpatReady". Focus is on `<body>` (P2).
+  * Neither Trust page sends a request to /api.
+  * No sideways scroll at 1440, 1024 or 375 px, nor at 512 px (200 %).
+  * Printed to A4 after scrolling 700 px: two clean pages; the security.txt address is printed in full.
+  * /.well-known/security.txt opens in the browser with the Sample contact line.
+* **Checks:** check_pl5_trust_extras 29/29; check_ir8_trust_browser 40/40 (axe AA at 375, 1024 and 1440 px).
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | overview reached and printed |
+| Next step obvious | 1 | link, print button, Back to Trust |
+| Plain words | 1 | "Subprocessors" explained; "Data location" label |
+| Feedback and state | 1 | dates named; "Not confirmed yet" |
+| Correct data | 1 | list matches the code's bindings and deploy regions |
+| Error recovery | 1 | unknown /.well-known/ path is a 404 |
+| Accessibility and sizes | ½ | P2: focus on `<body>`, app-wide |
+| Speed | 1 | under 1 s |
+| Visual quality | 1 | 375 px screenshot and A4 print clean |
+| Trust and sources | 1 | SOC 2 no claim; Sample contact marked; counsel lines |
+
+**9.5/10. Pass.** Not tested: a real screen reader, or an intended user walking it unaided (D17 and D20).

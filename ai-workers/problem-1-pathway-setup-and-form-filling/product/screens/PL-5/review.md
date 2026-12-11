@@ -199,3 +199,81 @@ Head `65193f79458145c2057546325ec80969630f35c2`. Read only `git diff ee8e9acc39.
 **Verdict: Approve.** No open Important. N3 and N4 are Nits and do not block.
 
 Reviewer: Approve 65193f79458145c2057546325ec80969630f35c2
+
+---
+
+# Fresh reviewer (round 3)
+
+Head `15f46c1f4ee929f3bc38af1a49117699ec6b1d4b`. This is a whole-head review of `git diff 067b82831f..15f46c1f4e` (REVIEW.md §6: a fresh reviewer after the two-round limit). I had no part in rounds 1 or 2. I treat the PR as risky because it adds an open route (§5).
+
+**Summary: 0 Important, 2 Nit, 1 Pre-existing.** Findings from earlier rounds are referred to by number, not repeated.
+
+## What I ran
+* My copy `fresh_pl5` on :4594 (never :4400 or :4598), with AI_LIVE off and PLATFORM_IDENTITY=local. US$0. Stopped afterwards.
+* `check_pl5_trust_extras.ts 4594`: 29/29.
+* `check_pffp_pdf.ts`: 41/41. The live converter line is NOT RUN, as designed.
+* `check_ir8_trust_browser.ts 4594 xr_studio_fresh_pl5`: 40/40.
+* A scratch copy of the vendor scan, run once with the old VENDOR_WORDS (plus GOTENBERG and PDF) and once with the new ones over `api/src` and `deploy/cdk/lib`.
+* `curl` against the copy (results below).
+* My own Playwright walk (journey report, round 3 section).
+* Not run: `check_forms_qa53` (it needs the Mac's psql path). The route's REVIEWED line is unchanged since round 2, which verified the scan logic. The builder reports 53/53 on this head.
+
+## Look-hard points
+* **Removing the converter from the scan.** The vendor check does not get weaker for any outside company.
+  * Dropping GOTENBERG and PDF changes exactly two keys: `DOCUMENT_PDF` and `GOTENBERG_URL`. Both belong to the converter.
+  * No other key the API reads, or the deploy sets, moves from flagged to unflagged. The full list of keys that carry no vendor word is ours (settings, timers, folders, the local stand-ins).
+  * The converter is open-source software run in our own container. Nothing wires it in an app file or the deploy today (`check_pffp_pdf` C4; `api/src/front-office/render/gotenberg.ts:94-101`). It is no subprocessor, so leaving it off the public list is honest.
+  * Compared with main there is no regression: the whole check is new in this PR. The fix goes to the root cause (the converter's names do not belong in `subprocessors.ts`), not the symptom. See N5 for what was lost inside this PR.
+* **Contact logic.** `securityContact` (`subprocessors.ts:75-78`) reads the inbox once and trims it.
+  * A blank or whitespace inbox gives the Sample address and marks it as a Sample. Round 2's N3 is fixed.
+  * A pass line and a fail line test it (`check_pl5_trust_extras.ts:104-107`).
+  * The served file shows the Sample line above `Contact:`.
+  * `SUPPORT_INBOX_SAMPLE` is additive, and `SUPPORT_INBOX()` behaves as before.
+  * N4's comment is fixed (`subprocessors.ts:52-54`).
+* **Honest public claims**, checked on the served page, at 375 px and in the A4 PDF:
+  * SOC 2 reads "planned, not started… We make no certification claim".
+  * Every location other than AWS reads "Not confirmed yet".
+  * The AWS regions match `deploy/cdk/lib/checks.ts:18` and `backup.ts:17`.
+  * Anthropic reads "Off today".
+  * The Microsoft mailbox and calendar are not bound (`features/platform-mailbox.ts:40-44`; `front-office/calendar/adapter.ts:8`), so leaving them off the list is correct.
+  * Every new card and security.txt carry "Unconfirmed: no counsel."
+* **The open route and the catch-all.** `curl` results:
+
+  | Request | Answer |
+  |---|---|
+  | `/.well-known/security.txt` | 200 text/plain |
+  | `/.well-known/nothing` | 404 problem+json |
+  | `/.well-known/../api/session` (`--path-as-is`) | 404 |
+  | `/.well-known/%2e%2e/index.html` | the web root's own index.html, from the static server; no escape from the root |
+  | `/.Well-Known/security.txt` | the web app's page (the catch-all regex is case-sensitive); harmless |
+
+  * The file holds fixed text plus an operator-set address and origin. It has no firm, person or database read.
+  * The catch-all change frees only `/.well-known/`. No static file or other route lives there.
+  * A Bearer header still gets 403: that is P1, not repeated.
+
+## Findings
+### Nit
+* **N5. The converter exemption moved from the list to the word list. Bug class: heuristic narrowed.** `api/src/platform/trust/subprocessors.ts:41-43,55-57`.
+  * Dropping "PDF" from VENDOR_WORDS means that an outside PDF service read later as `PLATFORM_PDF_API_KEY` would not be flagged.
+  * C4 walks only `api/src`, `web` and `start.sh` (`check_pffp_pdf.ts:156`).
+  * Fix: keep GOTENBERG and PDF in the word list, and exempt the two converter keys in `tests/check_pl5_trust_extras.ts`, which C4 does not read.
+* **N6. Comments sit on the wrong declarations. Bug class: misplaced doc comment.**
+  * `subprocessors.ts:62`: "Unset SUPPORT_INBOX…" sits above `policyPath`.
+  * `subprocessors.ts:72`: "The file's text for a given moment" sits above `securityContact`, not `securityTxt`.
+  * Fix: move each comment to its own declaration.
+
+### Pre-existing
+* **P3. The support inbox is read untrimmed for support mail. Bug class: inconsistent setting read.** `api/src/platform/support/support.ts:39,181`.
+  * `SUPPORT_INBOX()` (`??`, untrimmed) still sends support-ticket mail to a blank or padded value. security.txt now trims the same setting.
+  * The behaviour is unchanged by this diff. Log it with question 1.
+
+## Questions (left out, for the tech lead; not findings)
+* PR questions 1-6 stand.
+* `/.Well-Known/…` in other letter cases gets the web app's page, not the API's. RFC 9116 asks only for the lowercase path, so no row is needed unless the tech lead wants one.
+
+## Journey test
+`journey-test-reviewer-2026-12-11.md`, Round 3 section: **9.5/10, pass**.
+
+**Verdict: Approve.** No open Important. N5 and N6 are Nits; P3 is for a later row.
+
+Fresh reviewer: Approve 15f46c1f4ee929f3bc38af1a49117699ec6b1d4b
