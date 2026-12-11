@@ -109,3 +109,48 @@ does not crash. `need` already drops the word for a staff member, and the same r
   row.
 
 Verdict: Changes 804975b19a6d980f3a294bc31237ba6d671a2409
+
+## Round 2
+
+Diff only (REVIEW.md §6, P-277 diff-only round 2): `git diff 804975b19a6d980f3a294bc31237ba6d671a2409..10e145dca016105210b7f10bb875c8dc3e3165f0`.
+The app code is in 6bb3ec12. The commits after it are records only: the breaker report, this file and the PR body.
+This is a risky PR because it touches permissions and sign-in (REVIEW.md §5), so I checked each round-1 Important against the code.
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+Run here: the no-server part of `studio/tests/check_ij1_session_actor.ts` gave **17 passed, 0 failed**, including the three new B1 lines.
+I did not run the API part (part 2), because the brief says no isolated copy and never :4400.
+I rely on the builder's run at 6bb3ec12 (41 passed, 0 failed), which is the same app code as this head.
+No journey test was run, for the same reason (no server allowed). The diff also changes no screen, so this round has **no journey score** (N/A).
+
+### Round-1 findings, checked
+* **Finding 1 (I1 = breaker B1, signed-in uploads got 401): fixed, at the root cause.**
+  * `core.ts:78-85` keeps a server-side table, `MARKED`, of one-request markers. `actorOf` (`core.ts:97-100`) now resolves a marker outside the handler's scope. That covers `CaseActorGuard` and any other route guard or middleware that runs before `FirmWallsInterceptor`, not just the four upload routes.
+  * Order: `CaseFirmDoor` is an `APP_GUARD`, so it runs before route guards (`@UseGuards`). The marker is therefore in place when `CaseActorGuard` reads it.
+  * Forgery: a marker is `signed-in:` plus a server `randomUUID()`. An unknown or made-up value misses the table and falls through to the 401 "Who is this?". Part 1 tests this, and so does an upload line in part 2.
+  * Leak or crossing: the marker reaches only `req.headers["x-actor"]` and the request scope. Nothing in the diff echoes it back to a caller. So another request cannot present it, and a request scope that carries its own marker still matches first.
+  * Lifetime: `case-firm-door.ts:217-220` forgets the marker on the response's `close`, which also covers a later guard refusing. A marker exists only after `sessionPerson` succeeds, and nothing after `markSignedIn` in `passDoor` can throw. The case with no close event falls to the 15-minute `unref()`'d timer.
+  * Keys are read on every request (`casePersonOf` → `identity.authenticate`), so a marker never carries keys from an earlier request.
+* **Finding 2 (I2 = breaker M1, 500 on `GET /runtime/firm`): fixed.** `team.ts:38-40` falls back to `{ id: actor.id, duties: actor.duties }` and no longer dereferences null. Test: "the invited Case officer's 'Open a case' firm read answers 200 as themselves". It fails without the change (TypeError → 500).
+* **Breaker M2 (a view.own opener's case was written out of their sight): fixed before any write.**
+  * `runtime.ts:356-357` calls `staffWouldNotSee` (`case-access.ts:85-90`) after the team is checked and before anything is written.
+  * It uses the same `caseScope` as reads, and the same ids as the team rule's `teamIds` (staff id, or actor id = `a.id`).
+  * Tests: with `agent/case:view.all` taken from Case officer, a read of a case they are not on is 404, the opening is 403 with no `runtime_case` row, and their list is 200 without the case. The row is put back in a `finally` (`on conflict do nothing`).
+  * This also proves round-1 finding 3 (the view.own branch had no test). That finding is closed.
+* **Finding 4 (Nit, "(simulated)" wording):** kept for IJ-2 with a reason. Accepted, since it is a Nit.
+
+### New in this diff
+5. **Nit: forgetting the marker on the response's close is not tested.** *Bug class: claim the tests do not prove.*
+   `case-firm-door.ts:219` is the only line that ends a marker's life early. Part 1 calls `forgetSignedIn` by hand, so deleting the `once("close", …)` hook fails no check. The marker would then live 15 minutes. It is still unguessable and never sent to a caller, which is why this is a Nit.
+   **Fix:** add a part-1 line. Run `CaseFirmDoor.canActivate` with a fake response (an `EventEmitter`), emit `close`, and expect `actorOf(marker)` to answer 401.
+6. **Nit: `staffWouldNotSee` ignores the client's file owner.** *Bug class: rule drift between two copies.*
+   `case-access.ts:89` checks only the opening team. The read rule `caseScopeWhere` (`case-access.ts:39`) also shows a case whose client's `fileOwner` is the staff member. So a view.own staff member who owns an existing client's file is refused (403) on a case they would see. The error is in the safe direction, so this is a Nit.
+   **Fix:** also pass when the chosen existing client's `fileOwner` is `a.staff.staffId`, or say in the comment that this is left to IJ-2.
+
+### Questions for the tech lead (left-out work, REVIEW.md §1)
+* The M2 refusal tells an invited view.own staff member to "add yourself to the team". But `openingTeam` still checks names against `samples/firms.json`, so an invited person cannot be on an opening team until IJ-2. Today such a person can never open a case. This belongs on IJ-2's row; it is not a fix for this PR.
+* The breaker's m1 (team history shows a bare staff id) is left to IJ-2, as the PR body says.
+
+Both round-1 Importants are fixed and tested, and nothing Important is open in this diff, so I approve.
+
+Reviewer: Approve 10e145dca016105210b7f10bb875c8dc3e3165f0

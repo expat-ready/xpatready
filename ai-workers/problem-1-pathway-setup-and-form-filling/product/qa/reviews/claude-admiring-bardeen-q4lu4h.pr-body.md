@@ -35,7 +35,7 @@ What could break: a staff browser that is signed in and picks another person in 
 * Type check (`typecheck.mjs`, 12 GB heap as in CI): **no new type errors (15 known, 0 fixed), exit 0**.
 * `graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413 = 413.
 * Module cards: row files `MODULE.core.rows/IJ-1.md`, `MODULE.cases.rows/IJ-1.md`, `features/MODULE.rows/IJ-1.md`, `platform/MODULE.rows/IJ-1.md`. `MODULE.cases.md` is 41 lines on main already (over 40): pre-existing, not changed here.
-* Suites: `run-suites.sh --changed origin/main..HEAD --modules --retry` (365 suites: core.ts and case-access.ts are on many cards): results in a comment when done.
+* Suites: not run to the end here (see Question 4).
 
 Mutation: `actorOf`'s session line removed (`if (signedIn && header === signedIn.marker …) return signedIn.actor;`) → part 1 of the check **11 passed, 3 failed, exit 1** ("the request's own header gives that staff member", "A's Owner session plus x-actor user-A … runs as the Owner", "an invited person with no actor id … runs as their staff id"); restored: 14/0.
 
@@ -52,6 +52,13 @@ Reports: `qa/reviews/claude-admiring-bardeen-q4lu4h.break-report.md` (breaker: 1
 * Review nit "(simulated)" in "not staff of a firm" refusals: kept for IJ-2, which reads the firm's people from the platform and rewrites those refusals.
 * Review question (the breaker's report not in the PR): it is now, at the path above.
 
+## Review round 2 (diff 804975b1..10e145dc; the app code is 6bb3ec12)
+Reviewer: **Approve 10e145dc**, 0 Important, 2 Nits (review file, "Round 2"). After the fixes, on the copy: QA-896 31/0, j_3 39/0, j_5 41/41, all exit 0; type check no new errors (15 known).
+* Nit 5 (the marker forgotten at the response's close is not tested; the 15-minute backstop would hide it): kept for a follow-up line, so no code push after the approval.
+* Nit 6 (`staffWouldNotSee` ignores a client's file owner, which the read rule counts): refuses on the safe side; kept for IJ-2 with the team's people.
+
 ## Questions for the tech lead
 1. A role that holds `agent/case:view.all` but not `agent/case:edit` (Billing and finance, Read only) gets **no case pages**: today's reading duty is the `case` duty, and that is `agent/case:edit` (`keys.ts` DUTY_KEYS). Recommendation: keep it for IJ-1 (no new reading duty in this PR); if read-only case pages are wanted, a later row adds a `view` duty from `agent/case:view.*`.
 2. The session still travels as `x-staff-session`, not `Authorization` (on case routes `Authorization: Bearer` stays a link session's, QA-896's convention). Recommendation: keep it; IJ-3 refuses `x-actor` alone outside Local.
+3. (Review round 2) The M2 refusal says "add yourself to the team", but an invited person cannot be on an opening team until IJ-2 (team names are checked against `samples/firms.json`), so a view.own invited person cannot open a case today. Recommendation: a line on IJ-2's row.
+4. The suite run (`run-suites.sh --changed --modules`, 365 suites) was stopped and not finished in this session; the PR's own check runs the suites once the PR is ready. Its stopped run left one isolated copy (`runtime_runtime_aud1a` on :18606); its TTL stops it.
