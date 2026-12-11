@@ -17,7 +17,7 @@ Sources: the official docs, read 11 Dec (code.claude.com/docs/en/ memory, authen
 | Desktop scheduled task **enforcer-15min-2** (`~/.claude/scheduled-tasks/enforcer-15min-2/SKILL.md`, cron 14,29,44,59) | This Mac | **The file stays.** It runs as whichever account is signed in (not documented). | At T+5: `list_scheduled_tasks`, then "Run now" once. It must report to the new Lead. |
 | Session crons (CronCreate, `/loop`): the Lead's 30-min check, the desk's checks | Inside each session | **No.** They die with the session. | The new Lead and desk create their own (AS-5). |
 | Cloud scheduled tasks (claude.ai/code routines). 11 Dec: 20, all one-shot PR reminders made by lanes, 2 enabled | The old Claude account | **No** (routines belong to the account) | Do not recreate. The lanes restarted on the new account set their own. |
-| Cloud lanes (claude.ai/code sessions). 11 Dec: 16 active, 6 of them quiet over 24 h | The old Claude account | **No.** The new account cannot see or steer them. | By **Sat 12:00 IST** each one is merged, or has a pushed PR whose last comment is a `Hand-over:` line (done, next step, head SHA). §6 lists what to restart. |
+| Cloud lanes (claude.ai/code sessions). 11 Dec: 16 active, 6 of them quiet over 24 h | The old Claude account | **No.** The new account cannot see or steer them. | By **Sat 12:00 IST** each one is merged, or has a pushed PR (branch head = PR head) whose last comment is the `Hand-over:` line of §3 T-24h step 2. §6 lists what to restart. |
 | Cloud environments (personal; no setup script, no variables, no secrets) | The old Claude account | **No** | Recreate the 3 at T+5 from the table below (names and allowed hosts). Lanes run `product/tools/cloud-setup.sh` at start. |
 | Claude GitHub App link (the cloud lanes' push credential) | The Claude account and GitHub | **No.** On 6 Dec it cost ~3 h. | Founder: Plugins → GitHub → Disconnect → Add (§2, F3). Proven only by a canary push. |
 | Connectors on claude.ai: GitHub (built-in), Google Drive. Gmail is not active. | The old Claude account | **No** | Google Drive only if a task needs it. P-445 keeps unused connectors off. |
@@ -55,7 +55,7 @@ Everything else (archiving, environments, composer model, lane restarts, the tra
 
 **T-24h (Fri ~12:00 IST, or when the meter forecast says 97% within 24 h).** The desk owns it.
 1. The Lead sets "no new tooling lanes". Product lanes go on.
-2. Every cloud lane is told, by its own prompt box (idle lanes miss PR comments, 9 Nov): "finish your step, push, open or update the PR, post `Hand-over: <done> / <next step> / <head sha>`; by Sat 12:00 IST". The desk ticks them off in §6.
+2. Every cloud lane is told, by its own prompt box (idle lanes miss PR comments, 9 Nov): "finish your step, push, open or update the PR, post, as the PR's last comment, `Hand-over: done <what is finished> / next <the one next step> / head <full sha> / restart yes|no`; by Sat 12:00 IST". No cloud lane survives the switch: only the pushed branch and the PR do.. The desk ticks them off in §6.
 3. The desk writes its hand-over note (desk links, the review doc link, the tracker's collection names) and exports the review doc (§1).
 4. The account-switch lane re-reads this page against the live state and fixes any gap.
 
