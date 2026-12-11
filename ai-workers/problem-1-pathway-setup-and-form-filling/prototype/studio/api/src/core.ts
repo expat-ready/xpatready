@@ -5,7 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { HttpException, HttpStatus, Inject, Injectable, SetMetadata, type CanActivate, type ExecutionContext } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { PLATFORM_ACCESS, type PlatformAccess } from "./platform/identity/keys.ts";
-import { oneQueryPerCaller, walledPool } from "./platform/firm-scope.ts";
+import { currentPerson, oneQueryPerCaller, walledPool } from "./platform/firm-scope.ts";
 import type { Prisma } from "@prisma/client";
 import { auditEvent } from "./platform/audit/audit-event.ts";
 import { CASE_ENTITIES, caseOf } from "./case-feed.ts";
@@ -58,9 +58,25 @@ export const RUNTIME_ACTORS = [
   { id: "user-P", persona: "client", name: "Client A", role: "Client · principal applicant", duties: ["answer"], area: "client" },
   { id: "user-Q", persona: "client-b", name: "Client B", role: "Client · principal applicant", duties: ["answer"], area: "client" },
 ] as const;
-export type Actor = (typeof ACTORS)[number] | (typeof RUNTIME_ACTORS)[number];
-/** Deny by default (STANDARDS §6, S-1): a missing or unknown actor is refused, never treated as the author. */
+/** IJ-1 (P-841; design/front-door-concept-2026-11-25.md §5): the signed-in firm staff member a case request runs as. The
+ *  case door (features/case-firm-door.ts) reads PF-4's session; this is that person in the shape every case route already
+ *  takes. `id` is the case side's id for them: their actor id where the Sample seed gave one (`user-R`, so the case team,
+ *  firms.json and the audit trail read as before), otherwise their staff id. `duties` come from their permission keys
+ *  (platform/identity/keys.ts dutiesOf), never from a header. */
+export type StaffActor = {
+  id: string; persona: "staff"; name: string; role: string; duties: readonly string[]; area: "runtime";
+  staff: { staffId: string; firmId: string; firmKey: string; roles: readonly string[]; keys: readonly string[] };
+};
+export type SimulatedActor = (typeof ACTORS)[number] | (typeof RUNTIME_ACTORS)[number];
+export type Actor = SimulatedActor | StaffActor;
+/** IJ-1: is this the signed-in staff member (not a simulated person)? */
+export const isStaffActor = (a: Actor): a is StaffActor => (a as { persona: string }).persona === "staff" && "staff" in a;
+/** Deny by default (STANDARDS §6, S-1): a missing or unknown actor is refused, never treated as the author.
+ *  IJ-1: on a case request with a signed-in staff session (the case door put the person in the request's scope) the
+ *  person is that staff member, whatever the header names: `x-actor` then changes nothing. */
 export function actorOf(header: string | undefined): Actor {
+  const signedIn = currentPerson();
+  if (signedIn && isStaffActor(signedIn as Actor)) return signedIn as StaffActor;
   const a = [...ACTORS, ...RUNTIME_ACTORS].find((x) => x.id === header || x.persona === header);
   if (!a) throw new HttpException({ type: "https://expatready.local/problems/unknown-actor", title: "Who is this?", status: 401, detail: "Choose a simulated person first: the request named no known person." }, HttpStatus.UNAUTHORIZED);
   return a;
@@ -103,6 +119,9 @@ export class ConfigReadGuard implements CanActivate {
     if (scope === "open") return true;
     if (req.method !== "GET" && req.method !== "HEAD" && scope !== "config") return true;
     const h = req.headers["x-actor"], who = Array.isArray(h) ? h[0] : h;
+    // IJ-1: a case read with a staff session is the case door's (features/case-firm-door.ts): it reads the session after
+    // this guard and, when the session is not valid, asks this same known-person check of the header (actorOf).
+    if (scope === "case" && /^\/api\/runtime(\/|$)/i.test(path) && req.headers["x-staff-session"] !== undefined) return true;
     // QA-65: a case read still needs a known person (nobody and an unknown name 401); only an open read needs none.
     if (scope === "case") actorOf(who); else readerOf(who);
     return true;
@@ -110,7 +129,7 @@ export class ConfigReadGuard implements CanActivate {
 }
 
 export function need(a: Actor, duty: string) {
-  if (!(a.duties as readonly string[]).includes(duty)) throw new HttpException(`${a.name} (simulated) does not hold the ${duty} duty`, HttpStatus.FORBIDDEN);
+  if (!(a.duties as readonly string[]).includes(duty)) throw new HttpException(`${a.name}${isStaffActor(a) ? "" : " (simulated)"} does not hold the ${duty} duty`, HttpStatus.FORBIDDEN);
 }
 export const fail = (msg: string, status = HttpStatus.BAD_REQUEST): never => { throw new HttpException(msg, status); };
 

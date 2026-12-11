@@ -21,16 +21,24 @@
 //     404 (as another firm's lead), any other runtime route 403 SIMULATED_PERSON_OTHER_FIRM. The header only narrows: a
 //     session that is not valid (expired, revoked, unknown) is read as no session, the same as leaving the header out.
 //     A request with no session at all is the Studio's simulated-person door as before (Known gap Q2, QA-622).
+//   * IJ-1 (P-841, the identity join, part 1): a valid staff session on /api/runtime/* IS the person. The door reads it
+//     once (session/case-person.ts: PF-4's own check, then the person's name and actor id), runs the request as the
+//     session's firm, and puts the staff member in the request's scope (setRequestPerson), so core.ts actorOf gives that
+//     staff member to every case route whatever x-actor names (the routes keep their shape). A case in the path of
+//     another firm answers 404 in the route's words. A session that is not valid still reads as none: the simulated
+//     person's door as before, with ConfigReadGuard's known-person check of the header asked here for a read (it leaves
+//     a case read that carries the session header to this door).
 // Features load in file-name order (features.ts registerFeatures), so this guard runs after core.ts's ConfigReadGuard and
 // BEFORE PF-4's guard (platform-identity.ts); it is correct in either order, because it only tags the request and does
 // its lookups (SECURITY DEFINER, firm-free) in its own fresh scope. Test: tests/check_csw3_firm_scope.ts.
 import { HttpException, HttpStatus, Inject, Injectable, Optional, type CanActivate, type ExecutionContext } from "@nestjs/common";
 import { APP_GUARD, Reflector } from "@nestjs/core";
 import { createHash } from "node:crypto";
-import { ACTORS, Db, RUNTIME_ACTORS, type Actor } from "../core.ts";
+import { ACTORS, actorOf, Db, RUNTIME_ACTORS, type Actor, type StaffActor } from "../core.ts";
 import type { Feature } from "../features.ts";
 import { firmIdOfActor } from "../firms.ts";
-import { currentFirm, inRequest, notInFirm, setRequestFirm } from "../platform/firm-scope.ts";
+import { currentFirm, inRequest, notInFirm, setRequestFirm, setRequestPerson } from "../platform/firm-scope.ts";
+import { casePersonOf } from "../platform/identity/session/case-person.ts";
 import { PLATFORM_ACCESS, type PlatformAccess } from "../platform/identity/keys.ts";
 import { PlatformIdentity } from "../platform/identity/service.ts";
 import { ConfigRefused, platformConfig } from "../platform/config/settings.ts";
@@ -46,6 +54,9 @@ export type DoorLookups = {
   /** QA-896: the firm of a valid staff session (PF-4's identity), or null for a session that is not valid. Absent: no
    *  staff sign-in on this server, so the header is never read. */
   ofStaffSession?(token: string): Promise<string | null>;
+  /** IJ-1: the staff member of a valid session, as the case side's person, or null for a session that is not valid.
+   *  Absent: the door only narrows by the session's firm (QA-896's ofStaffSession). */
+  personOfStaffSession?(token: string): Promise<StaffActor | null>;
   /** QA-896 (Lead 43 on #5518): true when the loaded configuration is test or production, where a case route needs a valid staff session. */
   offLocal?(): boolean;
 };
@@ -96,6 +107,7 @@ export async function doorFirm(req: DoorReq, look: DoorLookups): Promise<string 
 /** The door's decision for one request, run in its own fresh scope (inRequest): it tags the request with its firm, or
  *  refuses. A request whose route declares permission keys is PF-4's and is never passed here. */
 export async function passDoor(req: DoorReq, look: DoorLookups): Promise<void> {
+  if (await sessionPerson(req, look)) return;
   await staffSessionRequired(req, look);
   await inRequest(req, async () => {
     let firm: string | null | undefined;
@@ -114,6 +126,29 @@ export async function passDoor(req: DoorReq, look: DoorLookups): Promise<void> {
     if (already && already.toLowerCase() !== firm.toLowerCase()) notInFirm();
     setRequestFirm(req, firm);
   });
+}
+
+/** IJ-1: a runtime request with a valid staff session runs as that staff member, in their firm: true when it did. A case
+ *  in the path of another firm is 404 in the route's own words (as a made-up id). Not valid → false, and for a read the
+ *  header's known-person check ConfigReadGuard left to this door (unknown or no person: 401, as before). */
+export async function sessionPerson(req: DoorReq, look: DoorLookups): Promise<boolean> {
+  const path = pathOf(req), token = first(req.headers[STAFF_SESSION]);
+  if (!look.personOfStaffSession || token === undefined || !RUNTIME.test(path)) return false;
+  const person = token && token.length <= STAFF_TOKEN_MAX ? await look.personOfStaffSession(token) : null;
+  if (!person) {
+    if (["GET", "HEAD"].includes(String(req.method ?? "GET").toUpperCase())) actorOf(first(req.headers["x-actor"]));
+    return false;
+  }
+  await inRequest(req, async () => {
+    const inPath = CASE_IN_PATH.exec(path), firm = person.staff.firmId;
+    const caseFirm = inPath ? await look.ofCase(inPath[1].toLowerCase()) : null;
+    if (caseFirm && caseFirm.toLowerCase() !== firm.toLowerCase()) throw new HttpException("No such case.", HttpStatus.NOT_FOUND);
+    const already = currentFirm();   // the tag an earlier step set (PF-25's host routing)
+    if (already && already.toLowerCase() !== firm.toLowerCase()) notInFirm();
+    setRequestFirm(req, firm);
+    setRequestPerson(req, person);
+  });
+  return true;
 }
 
 /** QA-896: a runtime request that carries a valid staff session runs only for that session's firm. `firm` is the one the
@@ -147,6 +182,7 @@ export function dbLookups(db: Db, identity?: PlatformIdentity): DoorLookups {
     // (as runtime.ts inProduction).
     offLocal: () => { try { return platformConfig().environment !== "local"; } catch (e) { if (e instanceof ConfigRefused) return false; throw e; } },
     // QA-896: PF-4's own check (deactivated, revoked, second step); its 401 means "no session" here, never a refusal.
+    ...(identity ? { personOfStaffSession: (token: string) => casePersonOf(identity, db, token) } : {}),
     ...(identity ? { ofStaffSession: async (token: string) => {
       try { return (await identity.authenticate(token)).firmId; } catch (e) { if (e instanceof HttpException && e.getStatus() === HttpStatus.UNAUTHORIZED) return null; throw e; }
     } } : {}),

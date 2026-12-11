@@ -2,14 +2,15 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { firmOf, type Firm } from "../../engine/runtime/team.ts";
-import { STUDIO, type Actor } from "./core.ts";
+import { isStaffActor, STUDIO, type Actor } from "./core.ts";
 import { logPort } from "./platform/observability/log.ts";
 import { dbRuleOf } from "./platform/observability/redact.ts";
 
 export const FIRMS = (JSON.parse(readFileSync(join(STUDIO, "samples", "firms.json"), "utf8")) as { firms: Firm[] }).firms;
 export const STAND_IN = { id: "SI-9", words: "Today: one Sample firm and one Sample solo firm, seeded. Later: the team's AG-01 firm setup and users, and AG-07's case team." } as const;
 /** The firm a staff member works in (case people only; configuration people and clients have none). */
-export const firmOfActor = (a: Actor) => firmOf(FIRMS, a.id);
+/** IJ-1: a signed-in staff member's firm is their session's (its key), never looked up by their id. */
+export const firmOfActor = (a: Actor) => (isStaffActor(a) ? FIRMS.find((f) => f.key === a.staff.firmKey) ?? null : firmOf(FIRMS, a.id));
 export const firmByKey = (key: string) => FIRMS.find((f) => f.key === key) ?? null;
 
 // CS-W1 (contract §8 step 1, P-588 (4)): a firm key's platform firm id, through the database's one narrow lookup
@@ -27,6 +28,7 @@ export async function firmIdByKey(db: Raw, key: string): Promise<string | null> 
 }
 /** The platform firm id of the firm a staff member works in (null: no firm, or none registered for its key). */
 export async function firmIdOfActor(db: Raw, a: Actor): Promise<string | null> {
+  if (isStaffActor(a)) return a.staff.firmId;   // IJ-1: the session's own platform firm (PF-4 found it)
   const f = firmOfActor(a);
   return f ? firmIdByKey(db, f.key) : null;
 }
