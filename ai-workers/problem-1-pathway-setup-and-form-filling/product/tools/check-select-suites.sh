@@ -148,6 +148,13 @@ k=$(kind "$T/change-kind.sh"); ok "this classifier itself: code" "$([ "$k" = cod
 k=$(kind "$Q/product/STAND-INS.md"); ok "a record a suite reads as data (STAND-INS.md): code (I1 review)" "$([ "$k" = code ] && echo 1)" "$k"
 o=$(sel "$Q/product/STAND-INS.md"); ok "STAND-INS.md chooses check_stand_ins.ts" "$(has "$o" check_stand_ins.ts && echo 1)" "$(grep -v '	smoke$' <<< "$o" | head -2 | tr '\n' ' ')"
 o=$(sel "$Q/product/qa/CAPABILITIES.md"); ok "CAPABILITIES.md named only in suites' comments: only the smoke set" "$(only_smoke "$o" && echo 1)" "$(grep -v '	smoke$' <<< "$o" | head -2 | tr '\n' ' ')"
+# FRONT-DOOR-SCOPE (Lead on #5855, option (a)): the IR-12 claims check reads CAPABILITIES.md and is in the smoke set, so it
+# runs on every code change and CAPABILITIES.md stays a record; a reader outside the smoke set still makes a record code.
+ok "the smoke set holds check_ir12_claims.ts (IR-12 BR-2 on every code change)" "$(grep -q '^const SMOKE = .*' "$T/select-suites.mjs" && node -e 'const t=require("fs").readFileSync(process.argv[1],"utf8");const m=t.match(/const SMOKE = \[([^\]]*)\]/);process.exit(m&&m[1].includes("\"check_ir12_claims.ts\"")?0:1)' "$T/select-suites.mjs" && echo 1)" "SMOKE has no check_ir12_claims.ts"
+if [ -f "$S/tests/check_ir12_claims.ts" ]; then
+  o=$(sel "$Q/product/qa/CAPABILITIES.md"); ok "CAPABILITIES.md chooses check_ir12_claims.ts, as smoke" "$(grep -qP '^check_ir12_claims\.ts\tsmoke$' <<< "$o" && echo 1)" "$(grep ir12 <<< "$o")"
+  o=$(sel "$Q/product/STATE.md"); ok "any change chooses check_ir12_claims.ts (smoke)" "$(has "$o" check_ir12_claims.ts && echo 1)" "$(tr '\n' ' ' <<< "$o")"
+fi
 for f in "$Q/product/DECISIONS.md" "$Q/product/qa/CAPABILITIES.md"; do
   k=$(kind "$f"); ok "$(basename "$f") feeds graph.mjs --check: records, not notes (I1 review)" "$([ "$k" = records ] && echo 1)" "$k"
 done

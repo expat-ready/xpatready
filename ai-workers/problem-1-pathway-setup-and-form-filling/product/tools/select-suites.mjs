@@ -60,7 +60,10 @@ import { execSync } from "node:child_process";
 const ROOT = execSync("git rev-parse --show-toplevel", { encoding: "utf8" }).trim();
 const P = "ai-workers/problem-1-pathway-setup-and-form-filling", PR = `${P}/prototype`, S = `${PR}/studio`;
 const SKIP = new Set(["check_catalogue_scale.cjs"]);   // as in run-suites.sh: not a regression suite
-const SMOKE = ["check_engine.ts", "check_case_engine.ts", "check_w1_structure.ts", "check_screen01_api.ts", "check_w1_start_setup.ts", "check_dv_backbone_browser.cjs"];
+const SMOKE = ["check_engine.ts", "check_case_engine.ts", "check_w1_structure.ts", "check_screen01_api.ts", "check_w1_start_setup.ts", "check_dv_backbone_browser.cjs",
+  // IR-12 BR-2 (Lead on #5855, option (a)): the landing's claims rest only on Works rows of qa/CAPABILITIES.md. A pure
+  // text check (no server, under 1 s) that runs on every code change, so CAPABILITIES.md can stay a record (below).
+  "check_ir12_claims.ts"];
 // Lead 12, founder 24 Nov 00:4x IST: two pure guards (no server, no database; measured ~12 s and ~2 s) that read engine/,
 // api/src/ and p2/ as text always run for a change there, --direct included: 2 of 2 product reds that night were these.
 const GUARDS = ["check_b164_no_engine_keys.ts", "check_irm_editions.ts"];
@@ -590,7 +593,10 @@ for (const f of changed) {
     // only in a comment, it chooses that suite (I1 review). Other docs choose nothing.
     // The name must be a quoted string in the code and its folder's name must appear there too (README.md, notes.md).
     if (/\.md$/i.test(f)) { const named = new RegExp(`["'\`/]${esc(basename(f))}["'\`]`), dir = new RegExp(`["'\`/]${esc(basename(dirname(f)))}["'\`/]`);
-      for (const [n] of text) { const c = codeText(n); if (named.test(c) && dir.test(c)) add(n, `reads ${basename(dirname(f))}/${basename(f)}`); } }
+      // A smoke suite that reads it (check_ir12_claims.ts reads qa/CAPABILITIES.md) runs on every code change anyway:
+      // its reason stays smoke, so the record stays a record (P-664: a qa verdict joins the verdicts queue). It is still
+      // chosen, never left out; any other suite that reads a record makes the change code, as before (STAND-INS.md).
+      for (const [n] of text) { const c = codeText(n); if (named.test(c) && dir.test(c)) add(n, SMOKE.includes(n) ? "smoke" : `reads ${basename(dirname(f))}/${basename(f)}`); } }
     continue;
   }
   // A suite that reads a source file as text names it; one that reads a whole folder reads every file in it.

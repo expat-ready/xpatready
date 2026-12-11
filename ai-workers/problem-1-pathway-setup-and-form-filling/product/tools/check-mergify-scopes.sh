@@ -81,7 +81,8 @@ def ambiguous(g):   # glob forms this script and Mergify may read differently
 FOLDERS = {"platform": "platform", "front-office": "front-office", "client-money": "money", "money": "money",
            "case-side": "case-side", "cases": "case-side", "forms": "forms-engine", "forms-engine": "forms-engine",
            "system": "platform",   # PF-17 part 4: our console's screens (web/src/modules/system/), the platform's (Lead 30 on #3489)
-           "portal": "platform"}   # PF-4ps (b2): the client portal's screens (web/src/modules/portal/), the platform's client plane (Lead 39 on #5434)
+           "portal": "platform",   # PF-4ps (b2): the client portal's screens (web/src/modules/portal/), the platform's client plane (Lead 39 on #5434)
+           "front-door": "platform"}   # IR-12: the public front door at / (web/src/modules/front-door/) hands over to the platform's sign-in (Lead 98, Lead 1 on #5855)
 # The area names, written apart from FOLDERS: a None in FOLDERS can never erase one (break 2971 round 2 m1).
 AREA_NAMES = frozenset({"platform", "front-office", "client-money", "money", "case-side", "cases", "forms", "forms-engine"})
 def is_area(name): return name in AREA_NAMES or any(name.startswith(a + "-") for a in AREA_NAMES)
