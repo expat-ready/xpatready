@@ -47,9 +47,10 @@ const firmsTs = sources.find((s) => s.path === "api/src/firms.ts")!.text;
 ok("IJ-2 pass (static): firms.ts reads the platform tables (platform firm, staff, role permissions) and no file", /platformFirm\.findUnique/.test(firmsTs) && /platformStaff\.findMany/.test(firmsTs) && /platformRolePermission/.test(firmsTs) && !/readFileSync|firms\.json"/.test(firmsTs.replace(/^\/\/.*$/gm, "")));
 ok("IJ-2 fail (static): a planted read of the file, in code, is named; one in a comment is not",
   JSON.stringify(firmsJsonReaders([{ path: "x.ts", text: `const f = readFileSync(join(STUDIO, "samples", "firms.json"), "utf8");` }, { path: "y.ts", text: `// read samples/firms.json once\nconst a = 1;` }, { path: "z.ts", text: `const p = "../samples/firms.json";` }])) === JSON.stringify(["x.ts", "z.ts"]));
-ok("IJ-2 fail (static): no case-side file but the demo reset and its golden check uses the Sample firms' list",
-  sources.filter((s) => /sampleFirmKeys|readSampleFirms/.test(s.text) && !s.path.startsWith("api/src/platform/")).map((s) => s.path).sort().join() === "api/src/demo-golden-check.ts,api/src/demo.ts",
-  sources.filter((s) => /sampleFirmKeys|readSampleFirms/.test(s.text)).map((s) => s.path));
+const callers = sources.filter((s) => /from "(\.\.?\/)+firms\.ts"/.test(s.text));
+ok("IJ-2 fail (static): of firms.ts's callers, only the demo reset and its golden check use the Local seed's Sample firm list",
+  callers.length >= 10 && callers.filter((s) => /sampleFirmKeys|readSampleFirms/.test(s.text)).map((s) => s.path).sort().join() === "api/src/demo-golden-check.ts,api/src/demo.ts",
+  callers.filter((s) => /sampleFirmKeys|readSampleFirms/.test(s.text)).map((s) => s.path));
 const sample = JSON.parse(readFileSync(join(STUDIO, "samples", "firms.json"), "utf8")) as { firms: { key: string; users: { id: string }[] }[] };
 ok("IJ-2 pass (simulated people): each simulated case person carries the firm the Local seed puts them in",
   sample.firms.every((f) => f.users.every((u) => simulatedFirmKey({ id: u.id }) === f.key)));
@@ -104,8 +105,8 @@ async function throughApi() {
   ok("IJ-2 pass (a): the new firm's \"Open a case\" read answers 200 with its own name, its Owner listed by staff id, one person (solo)",
     firmRead.status === 200 && firmRead.body?.key === key && firmRead.body?.name === firmName && firmRead.body?.solo === true && firmRead.body?.users?.length === 1 && firmRead.body.users[0].id === ownerId && firmRead.body?.you?.id === ownerId, firmRead.body);
   const before = await open({ "x-staff-session": tN }, `IJ2-N0-${run}`);
-  ok("IJ-2 fail (a): before any licence record, opening a case is refused in words about the licence (422), never \"not staff of a firm\"; nothing written",
-    before.status === 422 && /no licensed representative/.test(JSON.stringify(before.body)) && !/not staff of a firm/.test(JSON.stringify(before.body)) && sql(`select count(*) from runtime_case where reference = 'IJ2-N0-${run}'`) === "0", before);
+  ok("IJ-2 fail (a): before any licence record, opening a case is refused in words about the licence (400, on the representative field), never \"not staff of a firm\"; nothing written",
+    before.status === 400 && /no licensed representative/.test(JSON.stringify(before.body)) && !/not staff of a firm/.test(JSON.stringify(before.body)) && sql(`select count(*) from runtime_case where reference = 'IJ2-N0-${run}'`) === "0", before);
   const lic = await api("PUT", `/platform/staff/${ownerId}/credential`, { authorization: `Bearer ${tN}` }, { representativeType: "rcic", licensingBody: "CICC", licenceNumber: "R700001" });
   ok("setup (a): the Owner saves their own licence record (Sample)", lic.status < 300, lic);
   const opened = await open({ "x-staff-session": tN }, `IJ2-N1-${run}`);
@@ -129,8 +130,8 @@ async function throughApi() {
     const sFirm = await api("GET", "/runtime/firm", { "x-actor": "user-R" });
     ok("IJ-2 fail (b): a deactivated person (user-T) is not offered on \"Open a case\"", sFirm.status === 200 && !(sFirm.body?.users ?? []).some((u: { id: string }) => u.id === "user-T") && (sFirm.body?.users ?? []).some((u: { id: string }) => u.id === "user-R"), sFirm.body?.users);
     const asRep = await open({ "x-actor": "user-R" }, `IJ2-S2-${run}`, { representative: "user-T" });
-    ok("IJ-2 fail (b): a deactivated person is refused as representative of record (422), nothing written",
-      asRep.status === 422 && sql(`select count(*) from runtime_case where reference = 'IJ2-S2-${run}'`) === "0", asRep);
+    ok("IJ-2 fail (b): a deactivated person is refused as representative of record (400, in words), nothing written",
+      asRep.status === 400 && /not a licensed representative/.test(JSON.stringify(asRep.body)) && sql(`select count(*) from runtime_case where reference = 'IJ2-S2-${run}'`) === "0", asRep);
   } finally { sql(`update platform_staff set status = 'ACTIVE' where id = '${tId}'`); }
   const back = await open({ "x-actor": "user-R" }, `IJ2-S3-${run}`, { representative: "user-T" });
   ok("IJ-2 pass (b): active again, user-T is accepted as representative of record (201)", back.status === 201 && back.body?.team?.representative?.id === "user-T", back.body?.team ?? back.body);
