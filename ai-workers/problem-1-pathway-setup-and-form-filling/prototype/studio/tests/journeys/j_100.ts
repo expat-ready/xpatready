@@ -141,7 +141,11 @@ try {
   await p.locator("[data-acceptance]").first().waitFor({ timeout: 20_000 });
   const rows = await p.locator("[data-acceptance]").allInnerTexts();
   const who = email.split("@")[0];   // the Owner's display name (the sign-up's email before the @)
-  const shows = (r: string, label: string, version: string) => r.includes(who) && r.toLowerCase().includes(label) && r.includes(version) && /\d{1,2}:\d{2}/.test(r);
+  // A dated version id is shown in words, as the sign-up tick and the terms page show it (versionWords, contract.ts,
+  // since #5788): "sample-2026-11-15" reads "15 Nov 2026". Written out here, not imported, so the check stays the page's judge.
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const inWords = (version: string) => { const m = /^(?:sample-)?(\d{4})-(\d{2})-(\d{2})$/.exec(version); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : version; };
+  const shows = (r: string, label: string, version: string) => r.includes(who) && r.toLowerCase().includes(label) && r.includes(inWords(version)) && /\d{1,2}:\d{2}/.test(r);
   const LABEL: Record<string, string> = { TERMS_OF_SERVICE: "terms of service", PRIVACY_NOTICE: "privacy notice", DATA_PROCESSING: "data processing" };
   ok("R1.100 W4: Settings → Terms shows the Owner's three acceptances: who (the Owner), which document and version, and when", rows.length === 3 && terms.every((t) => rows.some((r) => shows(r, LABEL[t.kind] ?? t.kind, t.version))), rows);
   await shot(p, "w4-settings-terms-1440");

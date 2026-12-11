@@ -40,6 +40,7 @@ Rulings sit beside the levels: founder decisions (`P-n`), the founder's asks (`A
 | `PIPE-` | Pipeline row: a change to the merge, CI or alarm mechanics that the founder merges (PIPE-247a..e: the 24/7 fixes, P-973; PIPE-READER-ID, P-962) | task | `BACKLOG.md` "24/7 fixes and QA automation" |
 | `PL-` | Production-look row, the third track: makes the product look and behave like a finished commercial product (speed, demo reset, pricing, trust, help, accessibility) (P-944, P-945) | task | `BACKLOG.md` "Third track", `design/production-look-research-2026-12-08.md` |
 | `IR-` | Investor-ready row, the second track: the demo and first impression an investor sees (seed, header, branding, trust page, plain words, front door) (P-936, P-942) | task | `BACKLOG.md` "Second track", `design/second-track-IR-rows-2026-12-07.md` |
+| `I18N-` | Languages row: which languages the product shows (English-only at launch, P-996; French later) | task | `BACKLOG.md`, `RULES.md` |
 | `OS-` | Operating-system backlog row: the factory's tooling and pipeline (P-828) | task | `design/os-backlog.md` |
 | `PIPE-` | Pipeline rows: changes to CI, merge queue, alarms and the agents' tooling, merged by the founder (P-214, P-973); PIPE-247a to PIPE-247e, PIPE-READER-ID | task | `DECISIONS.md` (P-962, P-973), the pipeline PRs |
 | `PF-` | Platform backlog row: firms, staff, sign-in, audit, templates, shared services | task | `BACKLOG.md` |

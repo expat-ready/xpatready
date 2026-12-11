@@ -10,7 +10,9 @@
 import { readFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
+import { countryOptions } from "../../engine/runtime/client-words.ts";
 import { STUDIO } from "./core.ts";
+import { sampleFamilyFile } from "./sample-case.ts";
 import type { StoryValidated } from "./sample-validated.ts";
 
 export type StorySample = {
@@ -27,6 +29,21 @@ export type StorySample = {
   paper_line: { person: string; form: string; reason: string; split_reason: string };
 };
 export const storySample = (): StorySample => JSON.parse(readFileSync(join(STUDIO, "samples", "finished-story.json"), "utf8"));
+
+/** PL-16b: a pick list the Sample record leaves open. On one of IRCC's three country lists (birth, citizenship, passport
+ *  issuer; PL-16 sorts them A to Z, so their first entry is Afghanistan) it takes the Sample family's own country for that
+ *  fact, else their country of residence, found on the list by key or label ("India", the issuer's "IND"); a country the
+ *  list does not hold is sent as it is, never swapped for another. Every other pick list keeps its first entry, as before.
+ *  The same rule as the acceptance helpers' `option` (acceptance/lib/m3.ts). */
+export function familyOption(q: { fact: string; options: { key: string; label?: string }[] | null }): string {
+  const opts = q.options ?? [], ircc = countryOptions(q.fact), keys = new Set((ircc ?? []).map((o) => o.key));
+  const [first] = opts;
+  if (!ircc || !opts.length || !opts.every((o) => keys.has(o.key))) return first?.key ?? "";
+  const everyone = sampleFamilyFile().everyone, own = everyone[q.fact], family = typeof own === "string" ? own : everyone["person.current_residence_country"];
+  if (typeof family !== "string") return first.key;
+  const want = family.trim().toLowerCase();
+  return opts.find((o) => o.key.toLowerCase() === want)?.key ?? opts.find((o) => (o.label ?? "").trim().toLowerCase() === want)?.key ?? family;
+}
 
 /** One stage of the story as the result and the Demo menu show it. */
 export type StoryStage = { key: string; title: string; status: "done" | "partial" | "waiting"; shows: string; why: string | null };
@@ -95,7 +112,7 @@ export const HELD = {
   validate: "Validate is a person's step in Adobe Reader (P-46, P-171): never simulated, so a barcode PDF waits for a person",
 } as const;
 
-type Q = { subjectId: string; fact: string; label?: string; group: string | null; value_type: string; collected_from: string; required: boolean; hidden: boolean; shape: { datePrecision: string; phone: boolean }; options: { key: string }[] | null; answer: { id: string; confirmed: boolean; awaits_client?: boolean; officer?: { by: string; at: string } | null } | null; rows: { row: string; answer: { id: string; confirmed?: boolean; awaits_client?: boolean; officer?: { by: string; at: string } | null } | null }[] };
+type Q = { subjectId: string; fact: string; label?: string; group: string | null; value_type: string; collected_from: string; required: boolean; hidden: boolean; shape: { datePrecision: string; phone: boolean }; options: { key: string; label?: string }[] | null; answer: { id: string; confirmed: boolean; awaits_client?: boolean; officer?: { by: string; at: string } | null } | null; rows: { row: string; answer: { id: string; confirmed?: boolean; awaits_client?: boolean; officer?: { by: string; at: string } | null } | null }[] };
 type Section = { subjectId: string; section: string; questions: Q[]; group: { required: boolean; rows: number; none_apply: { id: string; confirmed?: boolean } | null } | null };
 type Person = { subject: string; label: string; role: string; age: number | null; applies: boolean };
 
@@ -137,7 +154,7 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
       if (q.fact in s.answers.facts) return s.answers.facts[q.fact];
       byKind.push(q.fact); byKindLabels.add(q.label ?? q.fact);
       const k = s.by_kind;
-      return q.options?.length ? q.options[0].key : q.shape.phone ? k.phone : q.value_type === "yes_no" ? k.yes_no : /expiry/.test(q.fact) ? k.expiry
+      return q.options?.length ? familyOption(q) : q.shape.phone ? k.phone : q.value_type === "yes_no" ? k.yes_no : /expiry/.test(q.fact) ? k.expiry
         : q.value_type === "date" ? (q.shape.datePrecision === "month" ? k.month : k.date) : q.value_type === "number" ? k.number : q.value_type === "address" ? k.address : /email/.test(q.fact) ? k.email : k.text;
     };
     let answered = 0, byClient = 0, onBehalf = 0, reconfirmed = 0, confirmed = 0;
