@@ -39,7 +39,9 @@ export class Team {
     // keys; never a 500. IJ-2: the firm's people are its platform rows, so an invited person is listed (by staff id).
     const you = userIn(f!, actor.id) ?? { id: actor.id, duties: [...actor.duties] };
     return { key: f!.key, name: f!.name, solo: f!.solo, default_representative: f!.defaultRepresentative ?? null, stand_in: STAND_IN, you: { id: you.id, duties: you.duties },
-      users: f!.users.filter((u) => !u.left).map((u) => ({ id: u.id, name: u.name, duties: u.duties, licence: u.licence, may_represent: !cannotRepresent(f!, u.id), may_be_officer: !cannotBeOfficer(f!, u.id) })) };
+      // IJ-2 (breaker m4): a person who left stays listed (`left`), so a page naming them by id still reads their name; they
+      // hold no duty and no licence, so they are never offered (may_represent and may_be_officer are false).
+      users: f!.users.map((u) => ({ id: u.id, name: u.name, duties: u.duties, licence: u.licence, may_represent: !cannotRepresent(f!, u.id), may_be_officer: !cannotBeOfficer(f!, u.id), ...(u.left ? { left: true } : {}) })) };
   }
 
   private async members(caseId: string): Promise<Member[]> {

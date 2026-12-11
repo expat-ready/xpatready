@@ -30,8 +30,11 @@ export const caseIdOfStaff = (s: { id: string; actorId: string | null }) => s.ac
 
 /** IJ-2: one firm, as the case side reads it, from the platform tables (null: no such firm). */
 export async function firmById(db: FirmReader, firmId: string): Promise<Firm | null> {
-  const asFirm = <T,>(fn: () => Promise<T>) => (currentFirm()?.toLowerCase() === firmId.toLowerCase() ? fn() : withFirm(firmId, fn));   // already this firm (a request, a transaction): no new scope
-  return asFirm(async () => {
+  // Already this firm (a request, a transaction): no new scope. Inside ANOTHER firm's scope nothing is read (review N2):
+  // a request reads only its own firm's people, as enterFirm refuses a second firm.
+  const now = currentFirm()?.toLowerCase(), id = firmId.toLowerCase();
+  if (now && now !== id) return null;
+  return (now ? (fn: () => Promise<Firm | null>) => fn() : (fn: () => Promise<Firm | null>) => withFirm(firmId, fn))(async () => {
     const f = await db.platformFirm.findUnique({ where: { id: firmId }, select: { key: true, operatingName: true, businessAddress: true } });
     if (!f) return null;
     const staff = await db.platformStaff.findMany({ where: firmScope(firmId), orderBy: [{ createdAt: "asc" }, { id: "asc" }],

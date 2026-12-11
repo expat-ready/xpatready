@@ -35,7 +35,7 @@ export function cannotBeOfficer(firm: Firm, userId: string): string | null {
   return null;
 }
 
-/** The team a new case opens with. Asked for: each must pass the rules. Not asked: the firm's default representative (else its only one), and the firm's case officers who are not representatives (a solo firm: its one person is both). */
+/** The team a new case opens with. Asked for: each must pass the rules. Not asked: the firm's default representative (else its only one), and the firm's first case officer who is not a representative, as "Open a case" shows it (IJ-2 breaker M1: one, never every case officer of the firm; none: the representative, so a solo firm's one person is both). */
 export function openingTeam(firm: Firm, asked: { representative?: string; caseOfficers?: string[] }): { representative: string; officers: string[] } | { field: "representative" | "caseOfficers"; message: string } {
   let representative = asked.representative ?? firm.defaultRepresentative;
   if (!representative) {
@@ -45,7 +45,7 @@ export function openingTeam(firm: Firm, asked: { representative?: string; caseOf
   }
   const notRep = cannotRepresent(firm, representative);
   if (notRep) return { field: "representative", message: notRep };
-  let officers = asked.caseOfficers ? [...new Set(asked.caseOfficers)] : firm.users.filter((u) => u.duties.includes("case") && !u.duties.includes("represent")).map((u) => u.id);
+  let officers = asked.caseOfficers ? [...new Set(asked.caseOfficers)] : firm.users.filter((u) => u.duties.includes("case") && !u.duties.includes("represent")).slice(0, 1).map((u) => u.id);
   if (!officers.length) officers = [representative];
   for (const o of officers) { const why = cannotBeOfficer(firm, o); if (why) return { field: "caseOfficers", message: why }; }
   return { representative, officers };
@@ -68,7 +68,7 @@ export function representativeFacts(firm: Firm, members: Member[]): Record<strin
   const rep = representativeOf(members), u = rep ? userIn(firm, rep.userId) : null;
   if (!u?.licence) return null;
   return {
-    "representative.representative_category": u.licence.category,
+    "representative.representative_category": representativeCategoryKey(u.licence.category),
     "representative.membership_id": u.licence.number,
     "representative.licensing_province": null,
   };
@@ -173,6 +173,15 @@ export function licensingBodyKey(body: string): string | null {
   return null;
 }
 
+/** IJ-2 (review I1): the library's option key for a representative type, as the licence record keeps it: the Sample
+ *  seed's key (`rcic`) or the Licences screen's label (samples/representative-bodies-ca.json, "College member (CICC)").
+ *  Only the key the library is known to use is given; any other type gives none, so the question stays asked (as
+ *  licensingBodyKey for the body), never a label written into an option key. */
+export function representativeCategoryKey(type: string): string | null {
+  const t = type.trim().toLowerCase();
+  return /^rcic$|^college member\b|\(cicc\)$/.test(t) ? "rcic" : null;
+}
+
 /** C6.11 (VV-R10, QA-152): IMM 5476's licence part and firm name from the representative of record, keyed by the
  *  library's representative facts: the category, the membership ID, the licensing body (the library's option key, "cicc"
  *  for CICC) and the name of the firm. Never typed per case or per applicant. A value the record lacks is left out
@@ -181,7 +190,7 @@ export function representativeLicence(firm: Firm, members: Member[]): Record<str
   const rep = representativeOf(members), u = rep ? userIn(firm, rep.userId) : null;
   if (!u) return null;
   const all: Record<string, string | undefined> = {
-    "representative.representative_category": u.licence?.category, "representative.membership_id": u.licence?.number,
+    "representative.representative_category": u.licence?.category ? representativeCategoryKey(u.licence.category) ?? undefined : undefined, "representative.membership_id": u.licence?.number,
     "representative.licensing_body": u.licence?.body ? licensingBodyKey(u.licence.body) ?? undefined : undefined,
     "representative.organization_name": firm.name,
   };
