@@ -1,5 +1,5 @@
 // IR-13: the product footer on the public pages (Pricing, Sign up and the legal pages): the brand, links to Pricing and
-// the three legal pages, and the plain note that their wording is Sample. Legal wording: Unconfirmed: no counsel.
+// the three legal pages, the service status (PL-8), and the plain note that their wording is Sample. Legal wording: Unconfirmed: no counsel.
 import { Link } from "react-router-dom";
 import { APP_NAME } from "./frame";
 
@@ -8,6 +8,7 @@ export const FOOTER_LINKS = [
   { to: "/legal/terms", label: "Terms of Service" },
   { to: "/legal/privacy", label: "Privacy Notice" },
   { to: "/legal/data-processing", label: "Data Processing Terms" },
+  { to: "/status", label: "Status" },   // PL-8 part 1
 ] as const;
 
 export function PublicFooter() {
