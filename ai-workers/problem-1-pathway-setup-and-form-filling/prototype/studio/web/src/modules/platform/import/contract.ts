@@ -2,6 +2,8 @@
 // read from PF-10b part 1's routes (/api/platform/imports/*) and PF-10t's People target, parsed at the edge, and the
 // pages' pure helpers: the state words, the one-column-per-field mapping, why Import is disabled, the template CSV.
 // No imports from the app, so a test reads it in Node. The server decides every rule (BR-1..BR-6); the page shows it.
+// AG18-CLOSEDa (concept-addendum-ag18-closeda.md §4, §5): the Programs step's shapes, words and pure helpers (a group's
+// choice as a select value and back, "Map all selected to …", "Not this group", the footer's count, the map sent).
 import { z } from "zod";
 
 export const KEY = { run: "agent/import:run", view: "agent/import:view-report", undo: "agent/import:undo" } as const;
@@ -23,11 +25,13 @@ export const State = z.enum(["DRAFT", "DRY_RUN_READY", "RUNNING", "COMPLETED", "
 export type State = z.infer<typeof State>;
 export const Batch = z.object({
   id: z.string(), target: z.string(), targetLabel: z.string(), sourceName: z.string(), state: State, rows: z.number(), header: z.array(z.string()), sample: z.array(z.array(z.string())),
-  mapping: z.object({ columns: z.record(z.string(), z.string().nullable()), declared: z.boolean().optional() }).nullable(), dryRunHash: z.string().nullable(), phase: z.enum(["DRY_RUN", "RUN"]),
+  mapping: z.object({ columns: z.record(z.string(), z.string().nullable()), declared: z.boolean().optional(), programs: z.object({ groups: z.array(z.object({ names: z.array(z.string()), to: z.unknown(), confirmed: z.boolean() })) }).optional() }).nullable(), dryRunHash: z.string().nullable(), phase: z.enum(["DRY_RUN", "RUN"]),
   totals: Totals, attestationNeeded: z.boolean(), counts: Counts, createdAt: z.string(), finishedAt: z.string().nullable(), mappingFrom: z.enum(["saved", "headers"]).optional(),
   // PF-10b part 2: the undo window and what an undo did (removed, put back, kept as worked on since, not undone).
   undoDeadline: z.string().nullable().optional(), canUndo: z.boolean().optional(),
   undo: z.object({ removed: z.number(), restored: z.number(), kept: z.number(), errors: z.number() }).nullable().optional(),
+  // AG18-CLOSEDa: the target's program field (null: no Programs step) and the rows not imported as cases.
+  programField: z.string().nullable().optional(), noProgram: z.number().optional(),
 });
 export type Batch = z.infer<typeof Batch>;
 export const Outcome = z.enum(["CREATE", "MERGE", "SKIP", "ERROR"]);
@@ -48,6 +52,7 @@ export const COPY = {
   limits: "CSV, UTF-8, at most 10 MB and 5,000 rows.",
   mergeNote: "Merge fills only empty fields; nothing already on a person is changed.",
   stale: "The columns changed. Preview again before importing.", nothingNew: "Nothing new to import.",
+  staleProgram: "The programs changed. Preview again before importing.",
   ownerFirst: "An Owner must confirm first; then Preview again.", adminWait: "An Owner of your firm must confirm this once before people can be imported.",
   continue: "Continue import", stalled: "No new row for a minute. Continue import goes on from the first row not yet written (each row is written once).",
   noRows: "No rows with this outcome.",
@@ -85,9 +90,10 @@ export const consentMapped = (columns: Columns, fields: Field[]) => Object.value
 export const sameColumns = (a: Columns, b: Columns | null | undefined) => !!b && Object.keys({ ...a, ...b }).every((k) => (a[k] ?? null) === (b[k] ?? null));
 
 /** Why Import (Run) is disabled, or null when it may run (BR-1, BR-2, BR-6, challenge M1). */
-export function runBlocked(b: Batch, columns: Columns, declared: boolean): string | null {
+export function runBlocked(b: Batch, columns: Columns, declared: boolean, programs: UiGroup[] | null = null): string | null {
   if (b.state !== "DRY_RUN_READY" || !b.dryRunHash) return null;
   if (!sameColumns(columns, b.mapping?.columns) || declared !== !!b.mapping?.declared) return COPY.stale;
+  if (!samePrograms(programs, b.mapping?.programs)) return COPY.staleProgram;
   if (b.attestationNeeded) return COPY.ownerFirst;
   if (b.totals.CREATE + b.totals.MERGE === 0) return COPY.nothingNew;
   return null;
@@ -106,4 +112,58 @@ export const undoUntilWords = (iso: string) => `You can undo this import until $
 export function templateCsv(fields: Field[]): string {
   const q = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   return `${fields.map((f) => q(f.label)).join(",")}\r\n`;
+}
+
+// ------------------------------------------------------------------------------------- AG18-CLOSEDa: the Programs step
+const To = z.union([z.object({ kind: z.literal("PROGRAM"), key: z.string(), version: z.number().optional() }), z.object({ kind: z.literal("SERVICE"), id: z.string() })]).nullable();
+export type To = z.infer<typeof To>;
+export const ProgramsView = z.object({
+  field: z.string().nullable(), column: z.string().nullable(), fromSaved: z.boolean(),
+  groups: z.array(z.object({
+    id: z.string(), names: z.array(z.object({ name: z.string(), rows: z.number() })), rows: z.number(), joinedByInitials: z.boolean(),
+    suggestion: z.object({ kind: z.enum(["EXACT", "NEAR"]), to: To, label: z.string() }).nullable(),
+    choice: z.object({ to: To, confirmed: z.boolean() }), fromSaved: z.boolean(), gone: z.boolean(),
+  })),
+  programs: z.array(z.object({ key: z.string(), label: z.string(), version: z.number() })),
+  services: z.array(z.object({ id: z.string(), label: z.string(), programKey: z.string().nullable() })),
+});
+export type ProgramsView = z.infer<typeof ProgramsView>;
+/** One group as the step holds it: the select's value ("" nothing chosen, "none" not a case, "P:<key>", "S:<id>"). */
+export type UiGroup = { id: string; names: { name: string; rows: number }[]; suggestion: ProgramsView["groups"][number]["suggestion"]; value: string; confirmed: boolean; fromSaved: boolean; gone: boolean; isNew: boolean };
+export const PROGRAM_COPY = {
+  heading: "Programs", intro: "Your file names programs in its own words. Say once what each name means; nothing is imported on a guess.",
+  exact: "This name matches a program of your pack.", near: "This looks like a program of your pack. Check it before confirming.",
+  notCase: "Rows with this name are not imported as cases. Their clients still are.", gone: "No longer in your pack: choose again.", isNew: "New in this file.",
+  choose: "Choose…", notCaseOption: "Not a case (skip these rows)", addService: "Add a service", mapAll: "Map all selected to", apply: "Apply", split: "Not this group",
+  allConfirmed: "Every program is confirmed.", noColumn: "No column is mapped to the program: every row will be imported without a case.",
+} as const;
+export const savedProgramsWords = (source: string) => `Programs from your last import from ${source}.`;
+export const valueOf = (to: To | undefined): string => (!to ? "" : to.kind === "PROGRAM" ? `P:${to.key}` : `S:${to.id}`);
+export const toOf = (v: string): To => (v.startsWith("P:") ? { kind: "PROGRAM", key: v.slice(2) } : v.startsWith("S:") ? { kind: "SERVICE", id: v.slice(2) } : null);
+/** The step's groups from the server's answer: the saved choice (confirmed as saved), else the suggestion (never confirmed). */
+export const uiGroups = (v: ProgramsView): UiGroup[] => v.groups.map((g) => ({ id: g.id, names: g.names, suggestion: g.suggestion, value: g.choice.confirmed && !g.choice.to ? "none" : valueOf(g.choice.to), confirmed: g.choice.confirmed, fromSaved: g.fromSaved, gone: g.gone, isNew: v.groups.some((x) => x.fromSaved) && !g.fromSaved }));
+/** "Map all selected to …": an explicit act by the person, so the groups chosen are confirmed. */
+export const mapSelected = (gs: UiGroup[], ids: ReadonlySet<string>, value: string): UiGroup[] => gs.map((g) => (ids.has(g.id) && value ? { ...g, value, confirmed: true } : g));
+/** "Not this group": one name taken out of its group into a group of its own, nothing chosen. */
+export function splitName(gs: UiGroup[], id: string, name: string): UiGroup[] {
+  const at = gs.findIndex((g) => g.id === id);
+  if (at < 0 || gs[at].names.length < 2) return gs;
+  const g = gs[at], n = g.names.find((x) => x.name === name);
+  if (!n) return gs;
+  const left = { ...g, names: g.names.filter((x) => x.name !== name) }, own: UiGroup = { id: `${g.id}-${gs.length + 1}`, names: [n], suggestion: null, value: "", confirmed: false, fromSaved: false, gone: false, isNew: false };
+  return [...gs.slice(0, at), left, own, ...gs.slice(at + 1)];
+}
+/** The map the dry run receives: a group counts as confirmed only with something chosen. */
+export const programsPayload = (gs: UiGroup[]) => ({ groups: gs.map((g) => ({ names: g.names.map((n) => n.name), to: g.value === "none" ? null : toOf(g.value), confirmed: g.confirmed && g.value !== "" })) });
+/** The footer: "2 programs not confirmed: their 7 rows will not be imported as cases." */
+export function unconfirmedWords(gs: UiGroup[]): string {
+  const open = gs.filter((g) => !(g.confirmed && g.value !== "")), rows = open.reduce((n, g) => n + g.names.reduce((m, x) => m + x.rows, 0), 0);
+  return open.length ? `${open.length} program${open.length === 1 ? "" : "s"} not confirmed: ${open.length === 1 ? "its" : "their"} ${rows} row${rows === 1 ? "" : "s"} will not be imported as cases.` : PROGRAM_COPY.allConfirmed;
+}
+/** Does the step's map differ from the one the preview was made with (BR-2's stale reason)? Order does not count. */
+export function samePrograms(gs: UiGroup[] | null, stored: { groups: { names: string[]; to: unknown; confirmed: boolean }[] } | undefined): boolean {
+  if (!gs) return true;
+  const key = (g: { names: string[]; to: unknown; confirmed: boolean }) => JSON.stringify([[...g.names].sort(), g.confirmed ? valueOf(g.to as To) || "none" : ""]);
+  const mine = programsPayload(gs).groups.filter((g) => g.names.length).map(key).sort(), theirs = (stored?.groups ?? []).map(key).sort();
+  return mine.length === theirs.length && mine.every((k, i) => k === theirs[i]);
 }

@@ -4,6 +4,10 @@
 // totals as filter chips, each row's outcome and its reason in words, "Import N people" bound to that preview. Import
 // queues the run (a background job); the page reads the batch every 2 s, offers Continue import after 60 s without a new
 // row (each row is written once), then the result. Every rule is the server's; a refusal is shown with its words.
+// AG18-CLOSEDa (concept-addendum-ag18-closeda.md §4): for a target with a program field the steps are File · Columns ·
+// Programs · Preview; Programs lists the file's program names in groups, each with its suggestion chip, "Import as" and
+// Confirm, "Map all selected to …", "Not this group", "Add a service" (with agent/prospect:edit), the footer's count, the
+// saved-map banner and pages of 50. More than one target to import into: File offers a choice (one: a fixed line).
 import * as React from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,14 +19,14 @@ import { cn } from "@/lib/utils";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError } from "../session";
 import { useTargets } from "./imports-page";
-import { Attestation, Batch, consentMapped, COPY, doneWords, importWords, KEY, OUTCOME_WORDS, Rows, runBlocked, stateWords, stepOf, TIPS, undoneWords, undoUntilWords, usedElsewhere, type Columns, type Outcome } from "./contract";
+import { Attestation, Batch, consentMapped, COPY, doneWords, importWords, KEY, mapSelected, OUTCOME_WORDS, PROGRAM_COPY, programsPayload, ProgramsView, Rows, runBlocked, savedProgramsWords, splitName, stateWords, stepOf, TIPS, uiGroups, unconfirmedWords, undoneWords, undoUntilWords, usedElsewhere, type Columns, type Outcome, type UiGroup } from "./contract";
 
 const errorOf = (e: unknown, fallback: string) => (e instanceof StaffApiError ? e.message : fallback);
-const STEPS = ["File", "Columns", "Preview"] as const;
-function Steps({ at }: { at: 0 | 1 | 2 | 3 }) {
+const STEPS = ["File", "Columns", "Preview"] as const, PROGRAM_STEPS = ["File", "Columns", "Programs", "Preview"] as const;
+function Steps({ at, programs = false }: { at: number; programs?: boolean }) {
   return (
     <ol aria-label="Steps" className="flex flex-wrap gap-2 text-sm">
-      {STEPS.map((s, i) => (
+      {(programs ? PROGRAM_STEPS : STEPS).map((s, i) => (
         <li key={s} aria-current={i === at ? "step" : undefined} className={cn("rounded-full border px-3 py-1", i === at ? "border-primary bg-primary/10 font-medium text-text-link" : i < at ? "border-border text-text" : "border-border text-text-muted")}>
           {i + 1}. {s}
         </li>
@@ -44,7 +48,9 @@ function FocusOnChange({ k }: { k: string }) {
 function FileStep() {
   const navigate = useNavigate();
   const targets = useTargets(true);
-  const people = targets.data?.targets.find((t) => t.key === "person");
+  const [chosen, setChosen] = React.useState("person");
+  const list = targets.data?.targets ?? [];
+  const people = list.find((t) => t.key === chosen) ?? list.find((t) => t.key === "person") ?? list[0];
   const [source, setSource] = React.useState(""), [file, setFile] = React.useState<File | null>(null);
   const [busy, setBusy] = React.useState(false), [err, setErr] = React.useState<{ source?: string; file?: string; form?: string }>({});
   const submit = async (e: React.FormEvent) => {
@@ -69,7 +75,9 @@ function FileStep() {
   if (!people) return <Notice tone="warn" title="Nothing to import into yet">People cannot be imported on this copy.</Notice>;
   return (
     <form onSubmit={(e) => void submit(e)} className="flex max-w-xl flex-col gap-4" data-step="file" noValidate>
-      <div className="flex flex-col gap-1"><span className="text-xs font-medium text-text">What you are importing</span><span className="text-sm text-text" data-target>{people.label}</span></div>
+      {list.length > 1 ? (
+        <Field label="What you are importing"><Select value={people.key} onChange={(e) => setChosen(e.target.value)} data-target-choice>{list.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</Select></Field>
+      ) : <div className="flex flex-col gap-1"><span className="text-xs font-medium text-text">What you are importing</span><span className="text-sm text-text" data-target>{people.label}</span></div>}
       <Field label="Where it comes from" hint={err.source ? undefined : "For example \"Old CRM\". The column choices are remembered for this source."} error={err.source}>
         <Input value={source} maxLength={200} onChange={(e) => setSource(e.target.value)} data-source />
       </Field>
@@ -143,7 +151,7 @@ function AttestationBox({ onDone }: { onDone: () => void }) {
   );
 }
 
-function ColumnsStep({ b, columns, setColumns, declared, setDeclared, onPreviewed, savedFrom }: { b: Batch; columns: Columns; setColumns: (c: Columns) => void; declared: boolean; setDeclared: (d: boolean) => void; /** Back to the preview step (after a fresh preview, or to look at the last one: BR-2 then shows why Import waits). */ onPreviewed: () => void; savedFrom: boolean }) {
+function ColumnsStep({ b, columns, setColumns, declared, setDeclared, onPreviewed, savedFrom, onPrograms }: { b: Batch; columns: Columns; setColumns: (c: Columns) => void; declared: boolean; setDeclared: (d: boolean) => void; /** Back to the preview step (after a fresh preview, or to look at the last one: BR-2 then shows why Import waits). */ onPreviewed: () => void; savedFrom: boolean; /** AG18-CLOSEDa: the target has a program field and a column is mapped to it: Next goes to Programs. */ onPrograms?: () => void }) {
   const targets = useTargets(true), qc = useQueryClient();
   const t = targets.data?.targets.find((x) => x.key === b.target);
   const [busy, setBusy] = React.useState(false), [err, setErr] = React.useState<string | null>(null), [declErr, setDeclErr] = React.useState<string | null>(null);
@@ -153,6 +161,7 @@ function ColumnsStep({ b, columns, setColumns, declared, setDeclared, onPreviewe
     setErr(null); setDeclErr(null);
     if (needsDecl && !declared) { setDeclErr("A consent column is mapped: tick the declaration, or choose \"Don't import\" for that column."); return; }
     if (!Object.values(columns).some(Boolean)) { setErr("Map at least one column."); return; }
+    if (onPrograms) { onPrograms(); return; }
     setBusy(true);
     try {
       await staffApi(`/platform/imports/${b.id}/dry-run`, { method: "POST", json: { columns, declared: needsDecl && declared } });
@@ -182,6 +191,7 @@ function ColumnsStep({ b, columns, setColumns, declared, setDeclared, onPreviewe
           );
         })}
       </Table>
+      {t.fields.some((f) => f.kind === "PROGRAM") && !onPrograms ? <p className="text-xs text-text-muted" data-no-program-column>{PROGRAM_COPY.noColumn}</p> : null}
       {t.fields.filter((f) => f.help && Object.values(columns).includes(f.key)).map((f) => <p key={f.key} className="text-xs text-text-muted">{f.label}: {f.help}</p>)}
       {needsDecl ? (
         <div className="flex flex-col gap-1" data-declaration>
@@ -192,18 +202,126 @@ function ColumnsStep({ b, columns, setColumns, declared, setDeclared, onPreviewe
       {t.personalData ? <AttestationBox onDone={() => void qc.invalidateQueries({ queryKey: ["pf", "imports", b.id] })} /> : null}
       {err ? <p role="alert" className="text-sm text-text-danger">{err}</p> : null}
       <div className="flex flex-wrap gap-3">
-        <Button busy={busy} onClick={() => void preview()} data-preview>{b.dryRunHash ? "Preview again" : "Preview"}</Button>
+        {onPrograms ? <Button onClick={() => void preview()} data-to-programs>Next: programs</Button> : <Button busy={busy} onClick={() => void preview()} data-preview>{b.dryRunHash ? "Preview again" : "Preview"}</Button>}
         {b.dryRunHash ? <Button variant="outline" onClick={onPreviewed} data-to-preview>Back to the last preview</Button> : null}
       </div>
     </div>
   );
 }
 
+// ------------------------------------------------------------------------------------------------ AG18-CLOSEDa: programs
+const PAGE = 50;
+function Chip({ s }: { s: UiGroup["suggestion"] }) {
+  if (!s) return <span className="text-xs text-text-muted" data-chip-none>None</span>;
+  return <Pill tone={s.kind === "EXACT" ? "ok" : "info"} title={s.kind === "EXACT" ? PROGRAM_COPY.exact : PROGRAM_COPY.near}><span data-suggestion={s.kind}>{s.kind === "EXACT" ? "Exact" : "Near"}</span></Pill>;
+}
+function ImportAsOptions({ view }: { view: ProgramsView }) {
+  const label = new Map(view.programs.map((p) => [p.key, p.label]));
+  return (
+    <>
+      <option value="">{PROGRAM_COPY.choose}</option>
+      {view.programs.length ? <optgroup label="Your pack's programs">{view.programs.map((p) => <option key={p.key} value={`P:${p.key}`}>{p.label}</option>)}</optgroup> : null}
+      {view.services.length ? <optgroup label="Your services">{view.services.map((x) => <option key={x.id} value={`S:${x.id}`}>{x.label}{x.programKey && label.get(x.programKey) ? ` (linked to ${label.get(x.programKey)})` : ""}</option>)}</optgroup> : null}
+      <option value="none">{PROGRAM_COPY.notCaseOption}</option>
+    </>
+  );
+}
+function AddService({ onAdded, label }: { onAdded: (s: { id: string; label: string }) => void; label: string }) {
+  const [open, setOpen] = React.useState(false), [name, setName] = React.useState(""), [busy, setBusy] = React.useState(false), [err, setErr] = React.useState<string | null>(null);
+  const opener = React.useRef<HTMLButtonElement | null>(null);
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try { const s = await staffApi<{ id: string; label: string }>("/front-office/services", { method: "POST", json: { label: name } }); setOpen(false); setName(""); onAdded(s); }
+    catch (x) { setErr(x instanceof StaffApiError ? x.field("label") ?? x.message : "The service could not be added. Try again."); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <button ref={opener} type="button" className="mt-1 text-xs text-text-link underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" onClick={() => { setErr(null); setOpen(true); }} aria-label={`${PROGRAM_COPY.addService} for ${label}`} data-add-service>{PROGRAM_COPY.addService}</button>
+      <Dialog open={open} onOpenChange={setOpen} returnFocus={() => opener.current} title="Add a service" description="A service your firm offers that is not a program of your pack. It is chosen for this group."
+        footer={<><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button busy={busy} onClick={() => void save()} data-service-save>Add the service</Button></>}>
+        <Field label="Service name" hint={err ? undefined : "2 to 80 characters."} error={err}><Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void save(); } }} data-service-name /></Field>
+      </Dialog>
+    </>
+  );
+}
+function ProgramsStep({ b, column, columns, declared, state, setState, back, onPreviewed }: { b: Batch; column: string; columns: Columns; declared: boolean; state: { column: string; groups: UiGroup[] } | null; setState: (s: { column: string; groups: UiGroup[] }) => void; back: () => void; onPreviewed: () => void }) {
+  const me = usePlatformStaff(), qc = useQueryClient();
+  const view = useQuery({ queryKey: ["pf", "imports", b.id, "programs", column], queryFn: async () => ProgramsView.parse(await staffApi(`/platform/imports/${b.id}/programs?column=${encodeURIComponent(column)}`)), structuralSharing: false });
+  const [extra, setExtra] = React.useState<ProgramsView["services"]>([]), [picked, setPicked] = React.useState<Set<string>>(new Set()), [bulk, setBulk] = React.useState("");
+  const [page, setPage] = React.useState(1), [busy, setBusy] = React.useState(false), [err, setErr] = React.useState<string | null>(null);
+  React.useEffect(() => { if (view.data && state?.column !== column) setState({ column, groups: uiGroups(view.data) }); }, [view.data, state, column, setState]);
+  if (view.isPending) return <Loading label="Loading the programs" />;
+  if (view.isError) return <p role="alert" className="text-sm text-text-danger">{errorOf(view.error, "The programs could not load.")}</p>;
+  if (!state || state.column !== column) return <Loading label="Loading the programs" />;
+  const options: ProgramsView = { ...view.data, services: [...view.data.services, ...extra.filter((x) => !view.data.services.some((y) => y.id === x.id))] };
+  const groups = state.groups, set = (gs: UiGroup[]) => setState({ column, groups: gs });
+  const edit = (id: string, f: (g: UiGroup) => UiGroup) => set(groups.map((g) => (g.id === id ? f(g) : g)));
+  const pages = Math.max(1, Math.ceil(groups.length / PAGE)), shown = groups.slice((page - 1) * PAGE, page * PAGE);
+  const canAdd = me.keys.includes("agent/prospect:edit");
+  const preview = async () => {
+    setBusy(true); setErr(null);
+    try {
+      await staffApi(`/platform/imports/${b.id}/dry-run`, { method: "POST", json: { columns, declared, programs: programsPayload(groups) } });
+      await qc.invalidateQueries({ queryKey: ["pf", "imports", b.id] }); onPreviewed();
+    } catch (x) { setErr(errorOf(x, "The preview could not be made. Try again.")); } finally { setBusy(false); }
+  };
+  return (
+    <section className="flex flex-col gap-4" data-step="programs" aria-labelledby="programs-h">
+      <h2 id="programs-h" className="text-lg font-semibold text-text">{PROGRAM_COPY.heading}</h2>
+      <p className="text-sm text-text-muted">{PROGRAM_COPY.intro}</p>
+      {view.data.fromSaved ? <div data-saved-programs><Notice tone="info">{savedProgramsWords(b.sourceName)}</Notice></div> : null}
+      {groups.length ? (
+        <div className="flex flex-wrap items-end gap-2" data-map-all>
+          <Field label={`${PROGRAM_COPY.mapAll} (${picked.size} selected)`} className="min-w-64"><Select value={bulk} onChange={(e) => setBulk(e.target.value)} data-map-all-select><ImportAsOptions view={options} /></Select></Field>
+          <Button variant="outline" disabled={!picked.size || !bulk} onClick={() => { set(mapSelected(groups, picked, bulk)); setPicked(new Set()); setBulk(""); }} data-map-all-apply>{PROGRAM_COPY.apply}</Button>
+        </div>
+      ) : <p className="text-sm text-text-muted" data-no-names>The program column is empty: every row will be imported without a case.</p>}
+      {groups.length ? (
+        <Table label="Program names in the file" head={["Select", "Names in the file", "Suggestion", "Import as", "Confirm"]}>
+          {shown.map((g) => {
+            const first = g.names[0].name, rows = g.names.reduce((n, x) => n + x.rows, 0), sid = `imp-as-${g.id}`;
+            return (
+              <tr key={g.id} data-group={first} className={cn(g.gone || g.isNew ? "bg-warn/10" : undefined)}>
+                <td><input type="checkbox" checked={picked.has(g.id)} onChange={(e) => { const n = new Set(picked); if (e.target.checked) n.add(g.id); else n.delete(g.id); setPicked(n); }} aria-label={`Select ${first}`} data-pick /></td>
+                <td className="max-w-72">
+                  <ul className="flex flex-col gap-1">
+                    {g.names.map((n) => (
+                      <li key={n.name} className="flex items-center gap-2">
+                        <span className="block truncate" title={n.name}>{n.name}</span><span className="shrink-0 text-xs text-text-muted">{n.rows} row{n.rows === 1 ? "" : "s"}</span>
+                        {g.names.length > 1 ? <button type="button" className="shrink-0 text-xs text-text-link underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" onClick={() => set(splitName(groups, g.id, n.name))} aria-label={`${PROGRAM_COPY.split}: ${n.name}`} data-split={n.name}>{PROGRAM_COPY.split}</button> : null}
+                      </li>
+                    ))}
+                  </ul>
+                  {g.gone ? <span className="text-xs text-text-warn" data-gone>{PROGRAM_COPY.gone}</span> : g.isNew ? <span className="text-xs text-text-warn" data-new>{PROGRAM_COPY.isNew}</span> : null}
+                </td>
+                <td><Chip s={g.suggestion} /></td>
+                <td className="min-w-56">
+                  <label htmlFor={sid} className="sr-only">Import {first} as</label>
+                  <Select id={sid} value={g.value} title={g.value === "none" ? PROGRAM_COPY.notCase : undefined} onChange={(e) => edit(g.id, (x) => ({ ...x, value: e.target.value, confirmed: false }))} data-import-program={first}><ImportAsOptions view={options} /></Select>
+                  {canAdd ? <AddService label={first} onAdded={(sv) => { setExtra([...extra, { ...sv, programKey: null }]); edit(g.id, (x) => ({ ...x, value: `S:${sv.id}`, confirmed: false })); }} /> : null}
+                </td>
+                <td><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={g.confirmed && g.value !== ""} disabled={g.value === ""} onChange={(e) => edit(g.id, (x) => ({ ...x, confirmed: e.target.checked }))} data-confirm={first} />Confirm<span className="sr-only"> {first} ({rows} rows)</span></label></td>
+              </tr>
+            );
+          })}
+        </Table>
+      ) : null}
+      {pages > 1 ? <div className="flex items-center gap-2 text-xs text-text-muted"><Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button><span>Page {page} of {pages}</span><Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)} data-groups-next>Next</Button></div> : null}
+      <p role="status" className="text-sm text-text" data-unconfirmed>{unconfirmedWords(groups)}</p>
+      {err ? <p role="alert" className="text-sm text-text-danger" data-programs-error>{err}</p> : null}
+      <div className="flex flex-wrap gap-3">
+        <Button busy={busy} onClick={() => void preview()} data-preview>{b.dryRunHash ? "Preview again" : "Preview"}</Button>
+        <Button variant="outline" onClick={back} data-back-columns>Back to columns</Button>
+      </div>
+    </section>
+  );
+}
+
 // ------------------------------------------------------------------------------------------------ step 3: preview
-function PreviewStep({ b, columns, declared, back }: { b: Batch; columns: Columns; declared: boolean; back: () => void }) {
+function PreviewStep({ b, columns, declared, back, programs, backToPrograms }: { b: Batch; columns: Columns; declared: boolean; back: () => void; programs: UiGroup[] | null; backToPrograms?: () => void }) {
   const qc = useQueryClient();
   const [busy, setBusy] = React.useState(false), [err, setErr] = React.useState<string | null>(null);
-  const blocked = runBlocked(b, columns, declared);
+  const blocked = runBlocked(b, columns, declared, programs);
   const run = async () => {
     setBusy(true); setErr(null);
     try { await staffApi(`/platform/imports/${b.id}/run`, { method: "POST", json: { dryRunHash: b.dryRunHash } }); await qc.invalidateQueries({ queryKey: ["pf", "imports", b.id] }); }
@@ -212,10 +330,12 @@ function PreviewStep({ b, columns, declared, back }: { b: Batch; columns: Column
   return (
     <div className="flex flex-col gap-4" data-step="preview">
       <p className="text-sm text-text-muted">{COPY.mergeNote}</p>
+      {b.programField && b.noProgram ? <p className="text-sm text-text" data-no-program-count>{b.noProgram} row{b.noProgram === 1 ? "" : "s"}: No program or service: not imported as a case (their clients are still imported).</p> : null}
       <RowsTable b={b} phase="DRY_RUN" />
       {err ? <p role="alert" className="text-sm text-text-danger">{err}</p> : null}
       <div className="flex flex-wrap items-center gap-3">
         <Button onClick={() => void run()} busy={busy} disabled={!!blocked} aria-describedby={blocked ? "run-why" : undefined} data-run>{importWords(b)}</Button>
+        {backToPrograms ? <Button variant="outline" onClick={backToPrograms} data-back-programs>Back to programs</Button> : null}
         <Button variant="outline" onClick={back} data-back>Back to columns</Button>
         {blocked ? <span id="run-why" className="text-sm text-text-warn" data-run-why>{blocked}</span> : null}
       </div>
@@ -327,23 +447,29 @@ function BatchBody({ id }: { id: string }) {
     // sharing walks them as objects and threw, so the answer is kept as parsed (break M1).
     structuralSharing: false });
   const [columns, setColumns] = React.useState<Columns | null>(null), [declared, setDeclared] = React.useState(false), [onColumns, setOnColumns] = React.useState(false);
+  // AG18-CLOSEDa: the Programs step's place and its groups (kept while the person moves between steps).
+  const [onPrograms, setOnPrograms] = React.useState(false), [programs, setPrograms] = React.useState<{ column: string; groups: UiGroup[] } | null>(null);
   const b = batch.data;
   React.useEffect(() => { if (b && columns === null) { setColumns(b.mapping?.columns ?? Object.fromEntries(b.header.map((h) => [h, null]))); setDeclared(!!b.mapping?.declared); } }, [b, columns]);
   if (batch.isPending) return <Loading label="Loading the import" />;
   if (batch.isError) return <EmptyState data-load-failed title={batch.error instanceof StaffApiError && batch.error.status === 404 ? "No such import" : "The import could not load"} description={errorOf(batch.error, "Check your connection and try again.")} titleLevel={1} action={<Button variant="outline" onClick={() => navigate("/platform/import")}>Back to imports</Button>} />;
   if (!b || !columns) return <Loading label="Loading the import" />;
   const step = stepOf(b.state), viewOnly = !runs && (step === "columns" || step === "preview");
-  const at = step === "columns" || (step === "preview" && onColumns) ? 1 : step === "preview" ? 2 : 3;
+  const hasPrograms = !!b.programField, programColumn = hasPrograms ? Object.keys(columns).find((c) => columns[c] === b.programField) ?? null : null;
+  const editing = step === "columns" || (step === "preview" && (onColumns || onPrograms));
+  const at = editing ? (onPrograms && programColumn ? 2 : 1) : step === "preview" ? (hasPrograms ? 3 : 2) : 9;
+  const toColumns = () => { setOnPrograms(false); setOnColumns(true); };
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
       <FocusOnChange k={`${step}-${at}`} />
       <header className="flex flex-col gap-2">
         <h1 tabIndex={-1} data-step-heading className="truncate text-2xl font-semibold text-text outline-none" title={`Import ${b.targetLabel.toLowerCase()} from ${b.sourceName}`}>Import {b.targetLabel.toLowerCase()} from {b.sourceName}</h1>
-        {step === "columns" || step === "preview" ? <Steps at={at as 1 | 2} /> : <p className="text-sm text-text-muted"><Pill tone={stateWords(b.state, b.counts).tone}>{stateWords(b.state, b.counts).text}</Pill></p>}
+        {step === "columns" || step === "preview" ? <Steps at={at} programs={hasPrograms} /> : <p className="text-sm text-text-muted"><Pill tone={stateWords(b.state, b.counts).tone}>{stateWords(b.state, b.counts).text}</Pill></p>}
       </header>
       {viewOnly ? <RowsTable b={b} phase="DRY_RUN" />
-        : at === 1 ? <ColumnsStep b={b} columns={columns} setColumns={setColumns} declared={declared} setDeclared={setDeclared} onPreviewed={() => setOnColumns(false)} savedFrom={params.get("mapping") === "saved"} />
-          : at === 2 ? <PreviewStep b={b} columns={columns} declared={declared} back={() => setOnColumns(true)} />
+        : at === 1 ? <ColumnsStep b={b} columns={columns} setColumns={setColumns} declared={declared} setDeclared={setDeclared} onPreviewed={() => { setOnColumns(false); setOnPrograms(false); }} savedFrom={params.get("mapping") === "saved"} onPrograms={programColumn ? () => { setOnColumns(false); setOnPrograms(true); } : undefined} />
+          : at === 2 && hasPrograms && programColumn ? <ProgramsStep b={b} column={programColumn} columns={columns} declared={declared} state={programs} setState={setPrograms} back={toColumns} onPreviewed={() => { setOnColumns(false); setOnPrograms(false); }} />
+          : (at === 2 && !hasPrograms) || at === 3 ? <PreviewStep b={b} columns={columns} declared={declared} back={toColumns} programs={programs?.column === programColumn ? programs.groups : null} backToPrograms={programColumn ? () => { setOnColumns(false); setOnPrograms(true); } : undefined} />
             : step === "running" ? <Running b={b} /> : <Result b={b} />}
     </div>
   );
