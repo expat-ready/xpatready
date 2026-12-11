@@ -74,3 +74,87 @@ The caller limited this review to this one file, so I did not run a journey-test
 Fresh reviewer: Approve 7a76fa6b8f4993570167b4e27a9f3c57445e393a
 
 Verdict: Approve
+
+## Round 2
+
+Head reviewed: `6f85adc08c5cba297594d85ea250cf1eae3228d4`. This round covers only the diff: `git diff 1a932e3e..6f85adc0`
+(6 files). Earlier Approve: `7a76fa6b`. The PR is still risky (permissions and sign-in, REVIEW.md section 5).
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+### What changed and what I checked
+
+- **The move.** `SessionRestored` moved from `App.tsx`'s routes to `web/src/runtime/session-restored.tsx:10-12`. It now sits
+  inside `RuntimeApp`'s Frame (`runtime/cases.tsx:80,95`) and `ClientsApp`'s Frame (`runtime/clients.tsx:73,82`).
+  `App.tsx:48` routes `/cases/*` straight to `<KnownPerson><RuntimeApp /></KnownPerson>` again. The flag and its timing
+  are the same as in round 1: `restore()` sets `restoring` before the first render (`session.ts:153-158`). The children of
+  the gate are still not mounted while it waits, so the fix still addresses the **root cause**.
+- **Is anything inside the Frame but outside the gate sending a case call before the restore?** No.
+  - `Frame` (`components/frame.tsx:94-148`), `WhereLine` and `WorkspaceStrip` make no API calls.
+  - `PersonPicker` only reads the simulated person.
+  - `CaseAreaNav` (`clients.tsx:54-65`) calls `useMe()`. That is `/platform/me`, not a `/runtime/*` call, and it runs
+    with `enabled: !!token` (`session.ts:275`), so it does not fire before the token is there.
+  - `RuntimeApp`'s two `useLayoutEffect`s now run before the restore, but they only call `setActor` and make no request.
+  - The browser check confirms this: the check records every `/api/runtime/*` request from the moment of navigation,
+    including any from the Frame. The result was 22/22/22 calls and none without the session.
+- **The client (simulated client person) side of `RuntimeApp`.** It waits only when the browser has the "signed in here"
+  mark and the tab has no token. That wait is about 1.5 s on the held refresh, and on every outcome it ends in
+  `.finally`. After the wait, the client page's `api()` calls carry the staff session (`lib/api.ts:49-50`), so under IJ-1
+  (the identity join) they run as the staff member. That was already true on main for every call made after the restore.
+  It was also true for all calls with round 1's placement, which wrapped the whole of `RuntimeApp`. On main, a reload sent
+  a mix (first calls as the client, later calls as staff). Now the calls are consistent. I see no harm. This diff does not
+  change behaviour here compared with the round 1 approval.
+- **NotACasePerson** (`cases.tsx:75,103-116`). It returns before `RuntimeApp`'s Frame and gate, so it is not gated. It
+  renders its own Frame with `PersonPicker` only and makes no `/runtime/*` call, so the restore cannot affect it. Unchanged.
+- **The "framed" check** (`tests/check_qa1075_case_session_restore_browser.ts:88-91`). It is armed before navigation,
+  and its counts are taken while the waiting line is visible (the refresh is held for 1.5 s). It requires the waiting line
+  inside a `<main>`. With round 1's placement (a bare `<p>` in place of the Frame) there is no `<main>`, so the check would
+  fail. The check is sound for its purpose. See Nit 1 for one weak point.
+- **CI points.** `check_bk3_frame.ts:69` regex matches `App.tsx:48` again: **156/156** here. The usage line
+  (`:20`) is in run-suites' form `isolated.sh <name> <port> start KEY=V && tsx studio/tests/<file>`. Web `tsc` shows no
+  errors in the changed files.
+- **Round 1 findings.**
+  - Nit 2 is fixed: the last assertion now only claims that the wait ends, and the comment says the request headers
+    are the proof.
+  - Nit 1 (remount on a sign-in in another tab) still applies, now in a narrower form: only the gate's children remount,
+    and the Frame stays. It is still safe to leave, so it is not raised again.
+  - Pre-existing 1 (no timeout on the refresh) is unchanged.
+
+### What I ran (isolated copy `rev1075r2` on :4578, `PLATFORM_IDENTITY=local`; stopped afterwards, worktree clean)
+
+| Run | Result |
+|---|---|
+| `check_qa1075_case_session_restore_browser.ts 4578 xr_studio_rev1075r2` at head | **11/11** (22 case calls per load, list 11, Clients 3, none without the session; framed `[true,true,true]`) |
+| Mutation: `SessionRestored` removed from `cases.tsx` only (copy restarted, web rebuilt) | **5/11**. Typed, reload, new tab and list FAIL (`/questionnaire`, `/firm`, `/reviews`, … without the session). Frame kept FAIL, refused refresh FAIL. The Clients check still PASSes, because its gate is separate |
+| `tests/check_bk3_frame.ts` | **156/156** |
+
+j_3 and j_5 were not re-run; pr-suites runs them. For the case pages this diff changes only where the waiting line is
+shown, not when the calls start.
+
+### Findings
+
+1. **Nit: "framed" counts any header on the page** (bug class: weak assertion). At
+   `tests/check_qa1075_case_session_restore_browser.ts:90`, `p.locator("header")` is page-wide. Any `<header>` anywhere on
+   the page would satisfy it. Fix: scope both counts to the Frame, for example
+   `p.locator("[data-frame] > header")` and `p.locator("[data-frame] main [data-restoring]")`.
+2. **Nit: the Clients claim is wider than the proof** (bug class: misleading claim). On main, `StaffOnly`
+   (`runtime/clients.tsx:92`) already held every `/clients` call until the token was there. It showed the sign-in card
+   meanwhile. So the "every call it makes carries the staff session" half of check `:150-152` also passes without the gate.
+   The builder's 10/11 mutation fails only on `waited`/`framed`.
+   - For `/clients` the gate replaces a brief flash of the sign-in card with the waiting line inside the Frame. It does not
+     fix calls sent without the session.
+   - `web/src/MODULE.rows/QA-1075.md:1` ("so a reload … sends `x-staff-session` on its first case calls") is accurate
+     for `/cases/*` and overstated for `/clients/*`.
+   - Fix: say this in the row and in the check's comment, for example: "/clients: StaffOnly already waited for the
+     token; the gate shows the waiting line in place of the sign-in card".
+
+Neither Nit blocks. No Important is open, so the risky-PR rule (LR-133) has nothing left to resolve.
+
+### Journey test
+
+The caller limited this round to this one file and to the diff, so there is no journey-test session and no journey score
+here, the same as round 1.
+
+Fresh reviewer: Approve 6f85adc08c5cba297594d85ea250cf1eae3228d4
+
+Verdict: Approve
