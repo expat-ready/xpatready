@@ -35,7 +35,7 @@ Docs read: none (no new library API).
 * `check_pl17_grouping.ts`: 26/26, exit 0. `check_case_engine.ts`: 86/86, exit 0. `check_b128_relatives.ts`: 20/20.
 * `check_pl17_grouping_browser.ts 4430` (isolated copy, finished story, as the client): 22/22. Every part opened at 375 px, plus parts 1 and the first relative at 1024 and 1440 px. "Part n of N" keeps N on every part, there is no sideways scroll, axe-core (WCAG 2.2 AA) finds nothing serious or critical, and there are no page errors.
 * Finished-story family (isolated copy :4430, officer reading the client view), before → after (first numbers at 0c0db6b725; parts 107 since the I1 fix):
-  * parts 87 → 107 (95 before the I1 fix);
+  * parts 87 → 107 (95 before the I1 fix). Accepted by the tech lead (Lead 98, 11 Dec, Question 2): the 95 → 107 rise is the price of steady parts. They are cut once on the no-answer questionnaire, so an answer never moves a question or changes the total (QA-388 comes first). Some parts show only 2-3 boxes once answers drop a form's questions; qa's journey score judges those;
   * the client's own single-question parts over 5 boxes: 9 → 0;
   * longest part 36 → 8 (a list entry);
   * relative parts 27 → 9 (one each);
@@ -47,7 +47,7 @@ After merge, on :4400: Demo › Load the finished story, then open the family ca
 
 ## Questions for the tech lead
 1. Answered (Lead 98, 11 Dec): the recommendation stands, and the Done-when above says so. The Done-when asks for "≤ 5 boxes in every part" and also "one part per relative". On the finished story a parent has 7 questions (name, birth date, birth country, marital status, address, occupation, comes to Canada), so the two cannot both hold. The same goes for a repeating list entry (jobs 7, brothers and sisters 8). Recommendation: keep one part per relative and keep list entries whole (an entry split over two screens breaks Add another and None apply). The 5-box cap then applies to every other part, as built. If the cap must hold everywhere, a follow-up row could split a relative into "About them" and "Where they are now" (2 parts each).
-2. Open, reposted as a PR comment because the opened body stops after question 1. The parts are steady (review I1), at a cost: 107 parts instead of 95. Some show only 2-3 boxes, because the cut is made with every form that may apply. Recommendation: keep steady parts (QA-388 is the client's complaint), and let qa's journey score judge the short parts. A later row could re-pack the parts once the screening answers (date of birth, marital status) are in.
+2. Answered (Lead 98, 11 Dec): accept 107 steady parts; qa's journey score judges the short parts (see Checks and results). The question was reposted as a PR comment because the opened body stops after question 1. The parts are steady (review I1), at a cost: 107 parts instead of 95. Some show only 2-3 boxes, because the cut is made with every form that may apply. Recommendation: keep steady parts (QA-388 is the client's complaint), and let qa's journey score judge the short parts. A later row could re-pack the parts once the screening answers (date of birth, marital status) are in.
 
 ## Review
 Round 1 (screen-reviewer, 0c0db6b725): **Changes**, 1 Important, 1 Nit, 1 Pre-existing; journey score 8.5/10. Files: `product/screens/PL-17/review.md`, `journey-test-reviewer-2026-12-11.md`.
