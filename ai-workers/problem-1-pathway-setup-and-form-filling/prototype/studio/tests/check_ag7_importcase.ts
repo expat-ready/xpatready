@@ -140,7 +140,7 @@ try {
   let keyed = "";
   try { sql(`set session_replication_role = origin; insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, firm_key, case_number, origin, import_batch_id) select gen_random_uuid(), workspace_id, combination_id, 'user-P', 'user-O', firm_key, 'C-2099-00001', 'IMPORT', '${BB}' from runtime_case where id = '${ID}'`); keyed = "inserted"; } catch (e) { keyed = String((e as { stderr?: string }).stderr ?? e); }
   ok("AG7-IMPORTCASE DW5 pass: the firm's own batch is accepted (DW1), and the database itself refuses a case naming another firm's batch",
-    made.status === 200 && /runtime_case_import_batch_fkey/.test(keyed), { keyed: keyed.slice(0, 200) });
+    made.status === 200 && /import batch of its own firm/.test(keyed), { keyed: keyed.slice(0, 200) });
 } finally {
   await app.close();
 }

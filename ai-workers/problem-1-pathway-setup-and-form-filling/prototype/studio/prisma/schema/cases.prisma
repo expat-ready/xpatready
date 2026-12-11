@@ -49,9 +49,9 @@ model Case {
   /// AG7-IMPORTCASE (AG-7-63 rule 1): DIRECT (opened in the app) or IMPORT (made by an import batch); never changes (trigger
   /// case_origin_fixed, as import_batch_id).
   origin            String    @default("DIRECT")
-  /// AG7-IMPORTCASE: an IMPORT case's batch (plat_import_batch.id), set if and only if origin is IMPORT; the migration keys
-  /// (firm_id, import_batch_id) into plat_import_batch (firm_id, id), so a case never names another firm's batch (SQL only:
-  /// a Prisma relation needs a back-relation in platform-import.prisma, another area's file).
+  /// AG7-IMPORTCASE: an IMPORT case's batch (plat_import_batch.id), set if and only if origin is IMPORT; a batch of the
+  /// case's own firm (trigger case_import_batch_of_firm at insert: no Prisma relation, which would need a back-relation in
+  /// platform-import.prisma, another area's file).
   importBatchId     String?   @map("import_batch_id") @db.Uuid
 
   /// A case keeps its combination: deleting a combination with cases is refused (reset deletes cases first).
@@ -135,6 +135,7 @@ model Case {
   @@index([workspaceId, createdAt])
   @@index([firmId, createdAt])
   @@index([clientId])
+  @@index([importBatchId]) // AG7-IMPORTCASE
   @@map("runtime_case")
 }
 
