@@ -132,7 +132,8 @@ async function run(gj, outArg) {
   const iso = (what, extra = []) => spawnSync("zsh", [join(STUDIO, "tools", "isolated.sh"), name, String(port), what, ...extra], { cwd: STUDIO, env, encoding: "utf8", timeout: 300_000 });
   const t0 = Date.now(), steps = [];
   let exit = 0, started = false, reset = null, child = null;
-  // A Ctrl-C or kill still stops the copy (else it stays up for the pack's ttl and counts against the copy cap).
+  // A Ctrl-C or kill still stops the copy (else it stays up for the pack's ttl and counts against the copy cap). The current
+  // step is sent SIGTERM and not waited for: its recording may be cut short; only the copy's stop is sure.
   const onSignal = (sig) => { if (child) child.kill("SIGTERM"); if (started) iso("stop"); console.log(`run-gj: ${sig}; copy ${name} stopped`); process.exit(130); };
   process.once("SIGINT", onSignal); process.once("SIGTERM", onSignal);
   say(`${gj} ${pack.title}: ${pack.steps.length} steps on copy ${name} :${port} (${settings.join(" ")}) at ${sha.slice(0, 9)}`);

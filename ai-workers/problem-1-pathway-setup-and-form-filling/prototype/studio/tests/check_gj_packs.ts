@@ -60,6 +60,13 @@ ok("G21 GJ11's pack is acceptance packs only, the form filled, validated copy re
   ok(`G23 a pack step runs studio/acceptance/<id>.test.ts on the shared copy (its environment) with the copy's port then database (GJ11: ${c.name} :${c.port}, ${copyDb(c.name)}); a walk gets name then port; a check neither, nor the shared environment`,
     p.shared === true && p.args.at(-4)?.endsWith("journeys/golden/pack-run.ts") && p.args.at(-3)?.endsWith("studio/acceptance/C7.6.test.ts") && p.args.slice(-2).join(" ") === "4911 xr_studio_gj11"
     && w.shared === true && w.args.slice(-2).join(" ") === "gj11 4911" && k.shared === false && k.args.at(-1)?.endsWith("tests/check_fill_duty.ts"), { p, w, k }); }
+// G23d pack-run.ts leaves with the exit code a pack's main() set, even when something keeps the loop alive (record.ts's
+// board browser did, and GJ11 try 1 hung); a stand-in pack in a scratch acceptance/ folder, no server.
+{ const t = mkdtempSync(join(tmpdir(), "gjpackrun-")); mkdirSync(join(t, "acceptance")); writeFileSync(join(t, "package.json"), '{"type":"module"}\n');   // an ES module, as studio's own packs are
+  writeFileSync(join(t, "acceptance", "C9.9.test.ts"), "console.log(`PASS  argv ${process.argv[2]} ${process.argv[3]}`);\nawait 0; process.exitCode = 3; setInterval(() => {}, 1e9);\n");
+  const x = spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), [join(import.meta.dirname, "journeys/golden/pack-run.ts"), join(t, "acceptance", "C9.9.test.ts"), "4911", "xr_studio_gj11"], { encoding: "utf8", timeout: 60_000 });
+  rmSync(t, { recursive: true, force: true });
+  ok("G23d pack-run.ts runs the pack with its port and database and leaves with the exit code it set (3), though a timer keeps the loop alive", x.status === 3 && /PASS {2}argv 4911 xr_studio_gj11/.test(x.stdout), { status: x.status, signal: x.signal, out: (x.stdout + x.stderr).slice(0, 300) }); }
 { const m = clone(); m.packs.GJ11.passing = true; m.packs.GJ11.passedOn = "abcdef1234"; const n = nightlyIds(m);
   ok("G23b a passing pack's acceptance packs never join the nightly walks list (walks only)", n.length > 0 && !n.some((i: string) => /^C/.test(i)), n); }
 { const a = stepCommand({ pack: "C7.10-screen" }, copyOf(real, "GJ11"), `import { walker } from "./lib/browser.ts";`, "/x").board, b = stepCommand({ pack: "C7.6" }, copyOf(real, "GJ11"), `import { call } from "./lib/m3.ts";`, "/x").board;
