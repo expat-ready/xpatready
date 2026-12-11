@@ -6,7 +6,12 @@
 #     refuses any other ref before it asks AWS for anything. Never on a push, a pull request or a schedule.
 #   * The staging deploy role is used only to read the smoke staff user's secret (xr/staging/SMOKE_STAFF_TOTP,
 #     SmokeStaffRead); the secret goes to k6 in one environment variable and is never printed.
-#   * One run at a time, sharing its group with SEC-2's ZAP scan, so the two never load staging in the same minutes.
+#   * One run at a time, in group staging-security-scans; SEC-2's ZAP workflow (not written yet) is to name the same group,
+#     so the two never load staging in the same minutes.
+#   * A staging deploy must not land during the run (review B1 on #6468): the job refuses to start while a deploy run is
+#     queued or running, notes the digest staging runs before and after, and calls the run VOID (job fails) if they
+#     differ. It does not join deploy's own concurrency group: GitHub keeps one waiting run per group, so a queued load
+#     run would cancel a waiting deploy.
 #   * A budget miss does not fail the job (it is a finding with a backlog row, never a retry); a refusal, a stop at the
 #     5xx storm, or no report does.
 # Cost: GitHub minutes (public repository: US$0), about 30 minutes per run.
@@ -28,12 +33,13 @@ jobs:
   load:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    permissions: { contents: read, id-token: write }
+    permissions: { contents: read, id-token: write, actions: read }
     env:
       ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
       STAGING_URL: ${{ vars.STAGING_URL }}
       STAGING_SELF_SIGNED: ${{ vars.STAGING_SELF_SIGNED }}
       FIRMS_TODAY: ${{ inputs.firms_today }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: main only, staging only
         run: |
@@ -41,9 +47,20 @@ jobs:
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::load-sec3 runs from main only (staging's role trusts main)"; exit 1; }
           printf '%s' "$FIRMS_TODAY" | grep -qE '^([1-9]|1[0-9]|20)$' || { echo "::error::firms_today must be a whole number from 1 to 20"; exit 1; }
           [ -n "$STAGING_URL" ] || { echo "::error::the repository variable STAGING_URL is empty"; exit 1; }
+      - name: no staging deploy queued or running (review B1)
+        run: |
+          set -euo pipefail
+          busy=0
+          for st in queued in_progress waiting pending requested; do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?status=$st&per_page=1" --jq '.total_count')
+            busy=$((busy + n))
+          done
+          [ "$busy" = 0 ] || { echo "::error::a deploy run is queued or running: start load-sec3 again when it has finished (a deploy during the run would void it)"; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version-file: .nvmrc }
       - name: k6 from its GitHub release, checked by SHA-256 (tech-gate-k6-2026-12-11.md)
         run: |
           set -euo pipefail
@@ -68,6 +85,12 @@ jobs:
             --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
           for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
           { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
+      - name: the digest staging runs before the load (review B1)
+        run: |
+          set -euo pipefail
+          d=$(bash "$STUDIO/tools/rollback.sh" --current --stage staging)
+          printf '%s' "$d" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "::error::could not read the digest staging runs"; exit 1; }
+          echo "DIGEST_BEFORE=$d" >> "$GITHUB_ENV"; echo "staging runs $d"
       - name: k6 load run on staging (Sample load)
         working-directory: ${{ env.STUDIO }}
         run: |
@@ -85,6 +108,12 @@ jobs:
           [ -f "$RUNNER_TEMP/sec3/sec3-report.md" ] || { echo "::error::no report was written"; exit 1; }
           cat "$RUNNER_TEMP/sec3/sec3-report.md" >> "$GITHUB_STEP_SUMMARY"
           if grep -q "STOPPED at the 5xx storm" "$RUNNER_TEMP/sec3/sec3-report.md"; then echo "::error::stopped at the 5xx storm"; exit 1; fi
+          after=$(cd "$GITHUB_WORKSPACE" && bash "$STUDIO/tools/rollback.sh" --current --stage staging || true)
+          if [ "$after" != "$DIGEST_BEFORE" ]; then
+            echo "**VOID: staging was redeployed during the run ($DIGEST_BEFORE → ${after:-unknown}); the numbers above mix two builds.**" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::VOID: staging's digest changed during the run"; exit 1
+          fi
+          echo "staging ran $DIGEST_BEFORE throughout" >> "$GITHUB_STEP_SUMMARY"
           case "$code" in 0|99) exit 0;; *) echo "::error::k6 refused or stopped (exit $code)"; exit 1;; esac
       - name: report and k6 summary as the run's artifact
         if: always()
