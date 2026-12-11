@@ -32,7 +32,7 @@
 // Not verified against a real pool (no AWS in this row; the staging proof is the founder's, not a merge gate): whether a
 // Session stays usable after a wrong code (if Cognito ends it, the next try is "expired" and the page starts again); the
 // real length of Cognito's Session (the fake's is 1,000 characters; the sealed attempt must stay under 2,000).
-import { AdminInitiateAuthCommand, AdminRespondToAuthChallengeCommand, AssociateSoftwareTokenCommand, CognitoIdentityProviderClient, VerifySoftwareTokenCommand,
+import { AdminInitiateAuthCommand, AdminRespondToAuthChallengeCommand, AssociateSoftwareTokenCommand, CognitoIdentityProviderClient, SetUserMFAPreferenceCommand, VerifySoftwareTokenCommand,
   type AuthenticationResultType, type CognitoIdentityProviderClientConfig } from "@aws-sdk/client-cognito-identity-provider";
 import { problem } from "../keys.ts";
 import type { IdentityConfig } from "../port.ts";
@@ -153,6 +153,14 @@ export class CognitoSignIn implements SignInPort {
       }
       const access = result?.AccessToken;
       if (typeof access !== "string" || !access) return odd();
+      // PF-4bp-stg2 (e): a set-up that VerifySoftwareToken accepted also turns the person's TOTP MFA preference on, which
+      // passkey MFA needs ("The user must also have at least one other MFA method such as SMS, TOTP, or email activated":
+      // WebAuthnMfaSettingsType, SDK 3.1161.0); staging's staff member had none (UserMFASettingList null, 11 Dec). A
+      // refusal here never fails the sign-in: logged by name, and the passkey door turns it on again before passkey MFA.
+      if (a.step === "set-up") {
+        try { await this.call("SetUserMFAPreference", signal, (c, o) => c.send(new SetUserMFAPreferenceCommand({ AccessToken: access, SoftwareTokenMfaSettings: { Enabled: true } }), o), new Set()); }
+        catch (e) { console.warn(`sign-in: TOTP MFA preference not set after set-up (${e instanceof Said ? e.said : (e as { getStatus?: () => number })?.getStatus?.() ?? "error"}); the passkey door sets it`); }
+      }
       const refreshToken = typeof result?.RefreshToken === "string" && result.RefreshToken ? result.RefreshToken : undefined;
       return { ok: true, username: a.username, token: access, expiresIn: typeof result?.ExpiresIn === "number" && result.ExpiresIn > 0 ? result.ExpiresIn : 3600, ...(refreshToken ? { refreshToken } : {}) };
     } catch (e) {
