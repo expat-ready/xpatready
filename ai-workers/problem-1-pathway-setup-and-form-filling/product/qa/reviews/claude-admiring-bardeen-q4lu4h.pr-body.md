@@ -10,7 +10,7 @@ What could break: a staff browser that is signed in and picks another person in 
 ## What and why
 * `api/src/platform/identity/session/case-person.ts` (new): the staff session reader. `casePersonOf(identity, db, token)` → PF-4 `authenticate`, then the person's display name and `actor_id` in their own firm. Returns the `StaffActor` (`id` = their actor id where the Sample seed gave one, e.g. `user-R`, otherwise their staff id; `persona: "staff"`; `area: "runtime"`; duties from keys; `staff: { staffId, firmId, firmKey, roles, keys }`). Any 401 reads as no session.
 * `api/src/platform/firm-scope.ts` (the request context): the request scope carries `person`. Added `setRequestPerson(req, p)` and `currentPerson()`; `inRequest` copies it from the request; `withFirm` and `asBypass` keep it, so `actorOf` never falls back to the header inside them.
-* `api/src/core.ts`: `StaffActor`, `SimulatedActor`, `Actor = SimulatedActor | StaffActor`, `isStaffActor`. `actorOf` returns the scope's signed-in person first. `ConfigReadGuard` passes a **case** read on `/api/runtime/*` that carries `x-staff-session` to the door; when that session is not valid, the door asks the same known-person check of the header (401 for none or an unknown name). `need`'s words drop "(simulated)" for a staff member.
+* `api/src/core.ts`: `StaffActor`, `SimulatedActor`, `Actor = SimulatedActor | StaffActor`, `isStaffActor`, `SignedIn`. The door replaces the request's own `x-actor` value with a one-request marker (`signed-in:<random uuid>`), and `actorOf(h)` returns the signed-in staff member **only for that marker**. Found by the API run (try 1): `actorOf` also looks up *other* people by id (the case opening's `clientActor`, the names of stored actors in findings and documents, `documents/staff-door.ts`), and those must never turn into the signed-in person. `Audit.log` writes a bare staff id as `staff:<id>` (the trail has no type for a bare id; found on try 2). `ConfigReadGuard` passes a **case** read on `/api/runtime/*` that carries `x-staff-session` to the door; when that session is not valid, the door asks the same known-person check of the header (401 for none or an unknown name). `need`'s words drop "(simulated)" for a staff member.
 * `api/src/features/case-firm-door.ts`: `sessionPerson(req, look)` runs first in `passDoor`. With a valid session, the firm is the session's; a case in the path of another firm is 404 in the route's words ("No such case.", the same as a made-up id); the request is tagged with the firm and the person. A new lookup, `personOfStaffSession`, is given by `dbLookups`.
 * `api/src/firms.ts`: a staff member's firm is their session's firm key (`firmOfActor`) and platform firm id (`firmIdOfActor`), never looked up by their id. (IJ-2 moves `firms.ts` to the platform tables.)
 * `api/src/case-access.ts`: `staffCaseWhere(db, actor)` and `staffMaySee(db, actor, caseId)`: the session's `caseScope`; nothing for a simulated person.
@@ -26,9 +26,17 @@ What could break: a staff browser that is signed in and picks another person in 
 * Walks j_3 and j_5 exit 0 unchanged.
 * The breaker agent's report is in this PR.
 
-Status: **in progress** (see the hand-over comment).
+## Checks and results (isolated copy rt_ij1 on :4591, PLATFORM_IDENTITY=local, AI_LIVE=off; never :4400)
+* `tests/check_ij1_session_actor.ts 4591 xr_studio_rt_ij1`: **32 passed, 0 failed, exit 0** (third try; try 1: 21/10, the client login read as the staff member; try 2: 31/1, the audit word for a staff id).
+* `tests/check_qa896_staff_session_door.ts 4591 xr_studio_rt_ij1`: **31 passed, 0 failed** after one line changed on purpose: "B's session + A's simulated person on the case list" was 403 and is now B's own list (200, no A case, B's case in it). The case read across firms stays 404.
+* `tests/journeys/j_3.ts rt_ij1 4591`: **39 passed, 0 failed, exit 0** (unchanged).
+* `tests/journeys/j_5.ts rt_ij1 4591`: **41/41, exit 0** (unchanged).
+* Type check (`typecheck.mjs`, 12 GB heap as in CI): **no new type errors (15 known, 0 fixed), exit 0**.
+* `graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413 = 413.
+* Module cards: row files `MODULE.core.rows/IJ-1.md`, `MODULE.cases.rows/IJ-1.md`, `features/MODULE.rows/IJ-1.md`, `platform/MODULE.rows/IJ-1.md`. `MODULE.cases.md` is 41 lines on main already (over 40): pre-existing, not changed here.
+* Suites: `run-suites.sh --changed origin/main..HEAD --modules --retry` (365 suites: core.ts and case-access.ts are on many cards): results in a comment when done.
 
-Mutation: (to be run) `actorOf`'s first line removed → the IJ-1 (a)/(b)/(c) lines fail.
+Mutation: `actorOf`'s session line removed (`if (signedIn && header === signedIn.marker …) return signedIn.actor;`) → part 1 of the check **11 passed, 3 failed, exit 1** ("the request's own header gives that staff member", "A's Owner session plus x-actor user-A … runs as the Owner", "an invited person with no actor id … runs as their staff id"); restored: 14/0.
 
 Duplicate check: read origin/main d4fd186ad8 at 06:00 IST; searched BACKLOG*.md (IJ-1 is shaped under TRK-8D-30, not merged), open PRs (no branch for IJ-1), main's code (`actorOf` still takes the person from `x-actor`), qa/BUGS.md (QA-622 is this row's bug); none.
 Docs read: none (no new library API: `AsyncLocalStorage` and Prisma `findFirst` as already used here).
