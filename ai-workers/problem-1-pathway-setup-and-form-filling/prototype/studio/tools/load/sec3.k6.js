@@ -14,7 +14,7 @@ import http from "k6/http";
 import crypto from "k6/crypto";
 import exec from "k6/execution";
 import { sleep } from "k6";
-import { Rate } from "k6/metrics";
+import { Rate, Counter } from "k6/metrics";
 import { stagingBase, stagingReady, base32Bytes, totp, sampleLoad, pickWrite, reportTable, publicSummary } from "./sec3-lib.mjs";
 
 const target = stagingBase(__ENV.SEC3_BASE);
@@ -23,18 +23,25 @@ const load = sampleLoad(__ENV.SEC3_FIRMS_TODAY ?? "1");
 if (load.refused) throw new Error(load.refused);
 const BASE = target.base, RAMP = __ENV.SEC3_RAMP || "5m", STEADY = __ENV.SEC3_STEADY || "20m";
 const serverErrors = new Rate("server_errors");
+// review A3: the run-wide 5xx rate reacts slowly late in a run; a virtual user that sees this many 5xx or no answer in a
+// row stops the whole test at once (a storm, not one slow reply)
+const STORM_IN_A_ROW = 10;
+let inARow = 0;
+const stormStops = new Counter("storm_stops");
 
 export const options = {
   insecureSkipTLSVerify: __ENV.SEC3_INSECURE === "1",
+  maxRedirects: 0, // review A2: a redirect would carry the password or session to the host it names; staging never redirects these routes
   setupTimeout: "90s",
   scenarios: { staff: { executor: "ramping-vus", startVUs: 0, gracefulRampDown: "30s",
     stages: [{ duration: RAMP, target: load.vus }, { duration: STEADY, target: load.vus }, { duration: "30s", target: 0 }] } },
   thresholds: {
     server_errors: [{ threshold: "rate<0.05", abortOnFail: true, delayAbortEval: "1m" }],
-    "http_req_duration{route:case_list}": ["p(95)<300"],
-    "http_req_duration{route:case_page}": ["p(95)<300"],
-    "http_req_duration{route:form_fill_read}": ["p(95)<300"],
-    "http_req_duration{route:save_answer}": ["p(95)<600"],
+    "http_req_duration{route:case_list,expected_response:true}": ["p(95)<300"],
+    "http_req_duration{route:case_page,expected_response:true}": ["p(95)<300"],
+    "http_req_duration{route:form_fill_read,expected_response:true}": ["p(95)<300"],
+    "http_req_duration{route:save_answer,expected_response:true}": ["p(95)<600"],
+    "storm_stops": ["count<1"],
     "http_reqs{route:case_list}": ["count>=0"], "http_reqs{route:case_page}": ["count>=0"],
     "http_reqs{route:form_fill_read}": ["count>=0"], "http_reqs{route:save_answer}": ["count>=0"],
     "http_req_failed{route:case_list}": ["rate>=0"], "http_req_failed{route:case_page}": ["rate>=0"],
@@ -73,7 +80,10 @@ export function setup() {
 function call(method, path, route, data, headers) {
   const r = http.request(method, `${BASE}${path}`, data === undefined ? null : JSON.stringify(data), { ...T, headers: data === undefined ? headers : { ...headers, "content-type": "application/json" }, tags: { route, name: route },
     responseCallback: http.expectedStatuses({ min: 200, max: 299 }, 409) });
-  serverErrors.add(r.status >= 500 || r.status === 0);
+  const bad = r.status >= 500 || r.status === 0;
+  serverErrors.add(bad);
+  inARow = bad ? inARow + 1 : 0;
+  if (inARow >= STORM_IN_A_ROW) { stormStops.add(1); exec.test.abort(`SEC-3 stops: STOPPED at the 5xx storm (${STORM_IN_A_ROW} answers in a row were 5xx or none, last ${r.status} on ${route})`); }
   return r;
 }
 
@@ -83,7 +93,8 @@ export default function (s) {
   call("GET", "/api/runtime/cases", "case_list", undefined, h); sleep(1 + Math.random() * 2);
   const page = call("GET", `/api/runtime/cases/${id}/questionnaire?mode=agent`, "case_page", undefined, h); sleep(1 + Math.random() * 2);
   call("GET", `/api/runtime/cases/${id}/questionnaire?mode=pqr`, "form_fill_read", undefined, h); sleep(1 + Math.random() * 2);
-  // Sample mix: one save in five iterations, its own value back (sec3-lib.mjs pickWrite): no fact changes on staging
+  // Sample mix: one save in five iterations, its own value back on a staff-entered DECLARED answer (sec3-lib.mjs pickWrite):
+  // no value or provenance changes; each save adds an answer version and an audit line on the Sample firm
   if (exec.vu.iterationInScenario % 5 === 0 && page.status === 200) {
     const w = pickWrite(json(page), vu);
     if (w) { call("PUT", `/api/runtime/cases/${id}${w.path}`, "save_answer", w.body, h); sleep(1 + Math.random() * 2); }

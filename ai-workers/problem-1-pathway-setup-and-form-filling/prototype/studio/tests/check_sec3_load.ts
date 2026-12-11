@@ -41,21 +41,23 @@ ok("load: 2 firms today → 20 firms, 80 virtual staff", sampleLoad("2").vus ===
 ok("load: 0, 21 and 1.5 refused", !!sampleLoad(0).refused && !!sampleLoad(21).refused && !!sampleLoad(1.5).refused);
 
 // 5. write picker
-const q = (fact: string, extra: Record<string, unknown> = {}) => ({ subjectId: "11111111-1111-4111-8111-111111111111", fact, group: null, hidden: false, answer: { id: "22222222-2222-4222-8222-222222222222", value: `v-${fact}` }, ...extra });
-const view = { sections: [{ questions: [q("given_name"), q("row_q", { group: "addresses" }), q("rep_q", { subjectId: "representative" }), q("blank", { answer: null }), q("hidden_q", { hidden: true }), q("family_name")] }] };
+const q = (fact: string, extra: Record<string, unknown> = {}) => ({ subjectId: "11111111-1111-4111-8111-111111111111", fact, group: null, hidden: false, answer: { id: "22222222-2222-4222-8222-222222222222", value: `v-${fact}`, status: "DECLARED", channel: "agent_view" }, ...extra });
+const ans = (fact: string, a: Record<string, unknown>) => q(fact, { answer: { id: "22222222-2222-4222-8222-222222222222", value: `v-${fact}`, status: "DECLARED", channel: "agent_view", ...a } });
+const view = { sections: [{ questions: [q("given_name"), q("row_q", { group: "addresses" }), q("rep_q", { subjectId: "representative" }), q("blank", { answer: null }), q("hidden_q", { hidden: true }), ans("verified", { status: "VERIFIED" }), ans("client_said", { channel: "client_questionnaire" }), ans("background", { officer: { by: "x", at: "t" } }), ans("awaits", { awaits_client: true }), ans("copied", { copied_from: { reference: "r", by: "x", at: "t" } }), q("declares", { value_type: "declaration" }), q("family_name")] }] };
 const w0 = pickWrite(view, 0), w1 = pickWrite(view, 1);
 ok("write: picks an answered person question and sends its own value back with the id it read", w0?.path.endsWith("/given_name") && w0.body.value === "v-given_name" && w0.body.expectedId === "22222222-2222-4222-8222-222222222222", w0);
 ok("write: users spread over the answers", w1?.path.endsWith("/family_name"), w1);
 ok("write: never a row, representative, unanswered or hidden question", [0, 1, 2, 3].every((v) => !/row_q|rep_q|blank|hidden_q/.test(pickWrite(view, v)?.path ?? "")));
+ok("write (review A1): never a VERIFIED, client-given, background, awaiting, copied or declaration answer (a resave would change its provenance)", [0, 1, 2, 3, 4, 5].every((v) => !/verified|client_said|background|awaits|copied|declares/.test(pickWrite(view, v)?.path ?? "")));
 ok("write: none when the case has no answer", pickWrite({ sections: [{ questions: [q("x", { answer: null })] }] }, 0) === null);
 
 // 6. report table
 const metric = (p95: number, n: number) => ({ values: { "p(95)": p95, med: p95 / 2 } , n });
 const data = { metrics: {
-  "http_req_duration{route:case_list}": metric(120, 0), "http_reqs{route:case_list}": { values: { count: 900 } }, "http_req_failed{route:case_list}": { values: { rate: 0 } },
-  "http_req_duration{route:case_page}": metric(410, 0), "http_reqs{route:case_page}": { values: { count: 900 } }, "http_req_failed{route:case_page}": { values: { rate: 0.001 } },
-  "http_req_duration{route:form_fill_read}": metric(280, 0), "http_reqs{route:form_fill_read}": { values: { count: 900 } },
-  "http_req_duration{route:save_answer}": metric(550, 0), "http_reqs{route:save_answer}": { values: { count: 180 } },
+  "http_req_duration{route:case_list,expected_response:true}": metric(120, 0), "http_reqs{route:case_list}": { values: { count: 900 } }, "http_req_failed{route:case_list}": { values: { rate: 0 } },
+  "http_req_duration{route:case_page,expected_response:true}": metric(410, 0), "http_reqs{route:case_page}": { values: { count: 900 } }, "http_req_failed{route:case_page}": { values: { rate: 0.001 } },
+  "http_req_duration{route:form_fill_read,expected_response:true}": metric(280, 0), "http_reqs{route:form_fill_read}": { values: { count: 900 } },
+  "http_req_duration{route:save_answer,expected_response:true}": metric(550, 0), "http_reqs{route:save_answer}": { values: { count: 180 } },
   server_errors: { values: { rate: 0.0004 }, thresholds: { "rate<0.05": { ok: true } } } } };
 const rep = reportTable(data, { base: "https://app.staging.lab.expatready.com", commit: "abc", run: "https://example.invalid/run/1", started: "t", firmsToday: 1, firms: 10, vus: 40, ramp: "5m", steady: "20m" });
 ok("report: names exactly the case page as a miss", JSON.stringify(rep.misses) === '["case_page"]', rep.misses);
@@ -65,6 +67,8 @@ ok("report: write budget is 600 ms", /Save answer .*\| write \| 600 ms \| 550 ms
 ok("report: client link is reported as not run, with its row", /Client link .*not run.*SEC-3-LINK/.test(rep.markdown));
 ok("report: labelled Sample load", /Sample load/.test(rep.markdown));
 
+const stormRep = reportTable({ metrics: { storm_stops: { values: { count: 1 } }, server_errors: { values: { rate: 0.01 }, thresholds: { "rate<0.05": { ok: true } } } } }, { base: "b", commit: "c", run: "r", started: "s", firmsToday: 1, firms: 10, vus: 40, ramp: "5m", steady: "20m" });
+ok("report (review A3): a per-user storm stop is reported as STOPPED even under the 5 % rate", /STOPPED at the 5xx storm/.test(stormRep.markdown));
 const pub = publicSummary({ setup_data: { token: "secret-token" }, metrics: { a: 1 } });
 ok("summary artifact: the session token (setup_data) is left out", !JSON.stringify(pub).includes("secret-token") && pub.metrics.a === 1);
 

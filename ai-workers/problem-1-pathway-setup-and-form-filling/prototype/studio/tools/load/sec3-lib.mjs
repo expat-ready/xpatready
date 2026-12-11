@@ -53,13 +53,21 @@ export function sampleLoad(firmsToday) {
   return { firms, vus };
 }
 
-/** The question a write saves: one already answered, not asked per row, about a person (never the representative),
- *  picked by the virtual user's number so users spread over the answers. Saving its own value back (with the id it was
- *  read with) changes no fact on staging. null when the case has no such answer. */
+/** The question a write saves: one already answered in the Agent view by staff (channel agent_view), DECLARED (never a
+ *  VERIFIED answer, which a resave would drop to DECLARED), not a background answer (officer / awaits_client: a staff
+ *  resave would need the client's re-confirmation), not a declaration (staff may not make it), not copied from an earlier
+ *  case, not asked per row, about a person (never the representative); picked by the virtual user's number so users
+ *  spread over the answers. It sends the answer's own value back with the id it was read with, so no value and no
+ *  provenance changes; each save still adds a new answer version and one audit line on the Sample firm
+ *  (api/src/runtime.ts saveAnswer: a resave is never a no-op; review A1 on #6467). null when the case has no such answer. */
 export function pickWrite(view, vu) {
   const qs = [];
   for (const s of view?.sections ?? []) for (const q of s.questions ?? []) {
-    if (q && q.answer && q.answer.id && q.group == null && !q.hidden && q.subjectId && q.subjectId !== "representative" && q.answer.value !== null && q.answer.value !== undefined && q.answer.value !== "") qs.push(q);
+    const a = q?.answer;
+    if (!a || !a.id || q.group != null || q.hidden || !q.subjectId || q.subjectId === "representative" || q.value_type === "declaration") continue;
+    if (a.status !== "DECLARED" || a.channel !== "agent_view" || a.officer || a.awaits_client || a.copied_from) continue;
+    if (a.value === null || a.value === undefined || a.value === "") continue;
+    qs.push(q);
   }
   if (!qs.length) return null;
   const q = qs[Math.abs(Number(vu) || 0) % qs.length];
@@ -83,22 +91,22 @@ export function publicSummary(data) {
 /** The report's table from k6's end-of-test data (handleSummary): p95 per route against its budget, in Markdown. */
 export function reportTable(data, meta) {
   const m = data?.metrics ?? {}, rows = [], misses = [];
-  rows.push("| Route | Kind | Budget p95 | p95 | p50 | Requests | Failed | Verdict |", "|---|---|---|---|---|---|---|---|");
+  rows.push("| Route | Kind | Budget p95 | p95 (answered 2xx) | p50 | Requests | Failed or refused | Verdict |", "|---|---|---|---|---|---|---|---|");
   for (const r of ROUTES) {
     if (r.notRun) { rows.push(`| ${r.what} | ${r.kind} | ${r.budget} ms | — | — | 0 | — | ${r.notRun} |`); continue; }
-    const d = m[`http_req_duration{route:${r.tag}}`]?.values, c = m[`http_reqs{route:${r.tag}}`]?.values, f = m[`http_req_failed{route:${r.tag}}`]?.values;
+    const d = m[`http_req_duration{route:${r.tag},expected_response:true}`]?.values, c = m[`http_reqs{route:${r.tag}}`]?.values, f = m[`http_req_failed{route:${r.tag}}`]?.values;
     const p95 = d?.["p(95)"], p50 = d?.med, n = c?.count ?? 0;
     const verdict = n === 0 ? "no requests" : p95 <= r.budget ? "within budget" : `MISS by ${Math.round(p95 - r.budget)} ms`;
     if (n > 0 && p95 > r.budget) misses.push(r.tag);
     rows.push(`| ${r.what} | ${r.kind} | ${r.budget} ms | ${n ? Math.round(p95) + " ms" : "—"} | ${n ? Math.round(p50) + " ms" : "—"} | ${n} | ${f ? (f.rate * 100).toFixed(2) + " %" : "—"} | ${verdict} |`);
   }
-  const s5 = m.server_errors?.values?.rate, aborted = (m.server_errors?.thresholds?.["rate<0.05"]?.ok === false);
+  const s5 = m.server_errors?.values?.rate, aborted = (m.server_errors?.thresholds?.["rate<0.05"]?.ok === false) || (m.storm_stops?.values?.count ?? 0) > 0;
   const head = [
     "# SEC-3 load run on staging (Sample load)",
     "",
     `Target ${meta.base} · commit ${meta.commit} · run ${meta.run} · started ${meta.started}`,
     `Sample load: ${meta.firmsToday} firm(s) on staging today × 10 = ${meta.firms} firms; SA-1B-278 gate profile per firm (20 staff, 20% active) = ${meta.vus} virtual staff; ramp ${meta.ramp}, steady ${meta.steady}; think time 1–3 s (Sample). Every virtual user is the one staging smoke staff user on its Sample firm (one sign-in, shared), so the load reads one firm's data: see the report's limits.`,
-    `5xx rate ${s5 === undefined ? "—" : (s5 * 100).toFixed(2) + " %"}${aborted ? " — STOPPED at the 5xx storm threshold (5 %)" : ""}.`,
+    `5xx rate ${s5 === undefined ? "—" : (s5 * 100).toFixed(2) + " %"}${aborted ? " — STOPPED at the 5xx storm (over 5 % of answers, or 10 in a row for one virtual user)" : ""}.`,
     "",
   ];
   return { markdown: head.concat(rows).join("\n") + "\n", misses };
