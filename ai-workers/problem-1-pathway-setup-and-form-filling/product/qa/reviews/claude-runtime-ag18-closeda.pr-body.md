@@ -28,6 +28,7 @@ Run in this copy (Node 24.21.0, scratch databases and isolated copies on :4751-:
 * `tsx studio/tests/check_ag18_closeda_program_map.ts` → exit 0, 30 passed, 0 failed.
 * `zsh studio/tools/isolated.sh ag18ca 4751 start IMPORT_CHECK_TARGET=1 PLATFORM_IDENTITY=local && tsx studio/tests/check_ag18_closeda_browser.ts 4751 xr_studio_ag18ca` → exit 0, 24/24 passed (keyboard only; axe-core 0 serious or critical at 1440 and 1024; no sideways scroll at 1024).
 * Unchanged and passing: `check_pf10a_import_schema.ts` exit 0, 82 passed; `check_pf10b_import_engine.ts` exit 0, 72 passed; `check_pf10t_targets.ts` exit 0, 38 passed; `check_pf10s_import_browser.ts` (isolated copy :4752, no switch) exit 0, 21/21 passed.
+* Also: `check_pf28_inputs.ts` (isolated copy :4753) exit 0, 52/52 passed (the new route's body reaches its zod parse in the controller); `check_features_registry.ts` exit 0, 27 passed; `node studio/tools/count-any.mjs`: 413 explicit any (baseline 433, none added).
 * `npx tsc --noEmit -p api/tsconfig.check.json`: no error in this PR's files (the remaining errors are main's: `p2/`, `contracts/portal-capture.ts` and five older tests). `npx eslint` on every file changed: clean.
 * `module-cards.py pr`: the only red is main's `api/src/MODULE.cases.md` at 41 lines (not touched here).
 

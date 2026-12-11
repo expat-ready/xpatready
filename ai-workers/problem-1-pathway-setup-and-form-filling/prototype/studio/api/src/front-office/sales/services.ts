@@ -14,12 +14,12 @@ import { actorOf, conflict, unprocessable } from "./common.ts";
 import { SALES_PORTS, type SalesPorts } from "./public.ts";
 
 export const SERVICE_KEY = "agent/prospect:edit";
-const ADD_SERVICE = strict({ label: z.string().max(1000) });
+export const ADD_SERVICE = strict({ label: z.string().max(1000) });
 const CONTROL = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 
 /** Adds one service to the firm (see the header). */
-export async function addService(db: PrismaClient, ports: Pick<SalesPorts, "audit">, ctx: StaffContext, body: unknown) {
-  const label = parseInput(ADD_SERVICE, body ?? {}).label.normalize("NFC").trim().replace(/\s+/g, " ");
+export async function addService(db: PrismaClient, ports: Pick<SalesPorts, "audit">, ctx: StaffContext, body: z.output<typeof ADD_SERVICE>) {
+  const label = body.label.normalize("NFC").trim().replace(/\s+/g, " ");
   const n = [...label].length;
   if (n < 2 || n > 80) return unprocessable("Name the service in 2 to 80 characters.", { label: "Name the service in 2 to 80 characters." });
   if (CONTROL.test(label) || !/[\p{L}\p{N}]/u.test(label)) return unprocessable("Name the service in ordinary words.", { label: "Name the service in ordinary words." });
@@ -41,5 +41,5 @@ export async function addService(db: PrismaClient, ports: Pick<SalesPorts, "audi
 export class ServicesController {
   constructor(@Inject(Db) private readonly db: PrismaClient, @Inject(SALES_PORTS) private readonly ports: SalesPorts) {}
   @Post("services") @PermissionKeys(SERVICE_KEY)
-  add(@Req() r: { platform?: StaffContext }, @Body() b: unknown) { return addService(this.db, this.ports, staffOf(r), b); }
+  add(@Req() r: { platform?: StaffContext }, @Body() b: unknown) { return addService(this.db, this.ports, staffOf(r), parseInput(ADD_SERVICE, b ?? {})); }
 }
