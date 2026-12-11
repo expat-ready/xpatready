@@ -5,6 +5,7 @@
 //  * a missing /assets/ file answers 404 `no-store`, never index.html: during a rolling deploy an old page asks a new task
 //    for its old asset name, and a cached index.html under that name would break the page for a year;
 //  * index.html (every other non-/api path, and /index.html itself) answers `no-cache`, so a new build is seen at once.
+// PL-5: /.well-known/ is the API's (security.txt), never index.html.
 // C6.16 and FO-6cs: /link and /sign/<token> send no referrer (their tokens never leave the page).
 // Test: tests/check_pf8cf_edge_address.ts.
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -31,7 +32,7 @@ export function serveWeb(app: Pick<NestExpressApplication, "useStaticAssets" | "
   });
   const express = app.getHttpAdapter().getInstance();
   express.get(/^\/assets\//, (_req: Req, res: Res) => { res.setHeader("Cache-Control", MISSING_ASSET_CACHE); res.status(404).type("text/plain").send("Not found"); });
-  express.get(/^\/(?!api\/).*/, (req: Req, res: Res) => {
+  express.get(/^\/(?!api\/|\.well-known\/).*/, (req: Req, res: Res) => {
     if (req.path === "/link" || /^\/+sign\//i.test((() => { try { return decodeURIComponent(req.path); } catch { return req.path; } })())) res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Cache-Control", PAGE_CACHE);
     res.sendFile(index, { dotfiles: "allow" });
