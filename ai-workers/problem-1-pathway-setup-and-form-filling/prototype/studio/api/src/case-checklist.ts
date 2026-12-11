@@ -144,7 +144,7 @@ export function memberOf(line: Parameters<typeof pickMember>[0], raw: unknown): 
 /** The working files' folder for documents (the person's own, by the row id). */
 
 /** AG9-REJECT: a rejected line as the client reads it on their own link (forLink): still needed, with the reason. */
-export const clientRejectWords = (reason: string | null) => `Still needed: the file you sent could not be accepted${reason ? `. Reason: ${reason.replace(/\.?$/, ".")}` : "."} Please upload it again.`;
+export const clientRejectWords = (reason: string | null) => `The file you sent could not be accepted${reason ? `. Reason: ${reason.replace(/\.?$/, ".")}` : "."} Please upload it again.`;
 
 /** M3-S4 (P-172): why a never waivable line is refused a waiver or Not applicable, in words. */
 const neverWords = (doc: string, who: string, act: string) => `${doc} for ${who} cannot be ${act}: its line in the release is never waivable, so Ready to file waits until it is received. Nothing was changed.`;
