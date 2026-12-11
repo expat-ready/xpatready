@@ -12,7 +12,12 @@ export function HelpPage() {
   const { hash } = useLocation();
   React.useEffect(() => { document.title = "Help · ExpatReady"; }, []);
   // A "?" panel's "All help topics" opens /help#<id>: that entry's heading takes focus, so the reader starts there.
-  React.useEffect(() => { const el = hash ? document.getElementById(`${decodeURIComponent(hash.slice(1))}-h`) : null; if (el) { el.focus(); el.scrollIntoView({ block: "start" }); } }, [hash]);
+  // After the frame's own first paint (a frame may move focus as a page opens), so the entry keeps it.
+  React.useEffect(() => {
+    if (!hash) return;
+    const id = requestAnimationFrame(() => { const el = document.getElementById(`${decodeURIComponent(hash.slice(1))}-h`); if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: "start" }); } });
+    return () => cancelAnimationFrame(id);
+  }, [hash]);
   return (
     <Frame area="outside" title="Help">
       <Place />

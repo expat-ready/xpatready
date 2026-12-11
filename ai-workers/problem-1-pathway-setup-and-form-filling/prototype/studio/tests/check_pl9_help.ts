@@ -18,7 +18,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium, type BrowserContext, type Page } from "playwright";
 import { HELP, IMMIGRATION_VALUE } from "../web/src/modules/platform/help/help-entries.ts";
-import { AUTHOR, call, firms, OFFICER, openCase, PORT, DB, prepare, run, signInStaff, sql, yearsAgo } from "../acceptance/lib/m3.ts";
+import { AUTHOR, call, firms, until, OFFICER, openCase, PORT, DB, prepare, run, signInStaff, sql, yearsAgo } from "../acceptance/lib/m3.ts";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { recorder } from "./runtime/api.ts";
@@ -173,9 +173,13 @@ try {
   await s.getByRole("button", { name: /^Send to / }).click(); await p.locator("[data-retainer-status]").filter({ hasText: "Sent" }).waitFor({ timeout: 15_000 });
 
   // ---------------------------------------------------------------------------------------------- the client's signing link
-  const mails = ((await (await fetch(`${BASE}/api/demo/platform-inbox?address=${encodeURIComponent(`pl9.${run}@example.com`)}`)).json().catch(() => ({}))) as { messages?: { body: string }[] }).messages ?? [];
-  const link = mails.flatMap((m) => m.body.match(/https?:\/\/[^\s)>"]+\/sign\/[^\s)>"]+/g) ?? [])[0];
-  ok("PL-9 setup: the client's email holds the signing link", !!link, mails.length);
+  // The email is written after the send answers (the outbox), so it is waited for, as J-61 does.
+  let link: string | undefined;
+  const mailed = await until(async () => {
+    const mails = ((await (await fetch(`${BASE}/api/demo/platform-inbox?address=${encodeURIComponent(`pl9.${run}@example.com`)}`)).json().catch(() => ({}))) as { messages?: { body: string }[] }).messages ?? [];
+    link = mails.flatMap((m) => m.body.match(/https?:\/\/[^\s)>"]+\/sign\/[^\s)>"]+/g) ?? [])[0]; return !!link;
+  }, 30_000);
+  ok("PL-9 setup: the client's email holds the signing link", !!mailed && !!link);
   if (link) { const c = await context(); await c.p.goto(`${BASE}${new URL(link).pathname}`); await tip(c.p, "client-sign", "Client's signing page"); }
 
   // ---------------------------------------------------------------------------------------------- the case and set-up screens
@@ -183,7 +187,10 @@ try {
   await cs.p.goto(`${BASE}/cases/${kase.id}`); await tip(cs.p, "case-overview", "Case");
   await tip(cs.p, "form-status", "Case, Prepare application");
   await tip(cs.p, "submission", "Case, Submission");
-  await cs.p.goto(`${BASE}/cases/${kase.id}/questionnaire`); await tip(cs.p, "questionnaire", "Client questionnaire");
+  // The questionnaire is the client's own page (staff are sent to the case page), so it is opened as the case's client.
+  const clientActor = one(`select client_actor_id from runtime_case where id = '${kase.id}'`);
+  const cl = await context({ actor: clientActor });
+  await cl.p.goto(`${BASE}/cases/${kase.id}/questionnaire`); await tip(cl.p, "questionnaire", "Client questionnaire");
   const au = await context({ actor: AUTHOR });
   await au.p.goto(`${BASE}/c/${vv}`); await tip(au.p, "release-pin", "Combination (release pin)");
 
@@ -200,10 +207,15 @@ try {
     const st2 = (await fetch(`${BASE}${to}`)).status;
     ok(`PL-9 H4: ${to} answers 200`, st2 === 200, st2);
   }
-  // A "?" panel's All help topics lands on its entry, its heading focused.
-  await pub.p.goto(`${BASE}/help#retainer-check`);
-  const focused = await pub.p.waitForFunction(() => document.activeElement?.id === "retainer-check-h", undefined, { timeout: 10_000 }).then(() => true, () => false);
-  ok("PL-9 H4: /help#<id> focuses that entry's heading", focused);
+  // A "?" panel's All help topics lands on its entry in the same tab, its heading focused; and so does the address typed.
+  await pub.p.goto(`${BASE}/pricing`);
+  await pub.p.getByRole("button", { name: "Help: Choosing a plan", exact: true }).click();
+  await pub.p.getByRole("dialog", { name: "Choosing a plan" }).getByRole("link", { name: "All help topics" }).click();
+  const landed = await pub.p.waitForFunction(() => location.pathname === "/help" && location.hash === "#pricing" && document.activeElement?.id === "pricing-h", undefined, { timeout: 10_000 }).then(() => true, () => false);
+  ok("PL-9 H4: a panel's All help topics opens /help#<id> in the same tab, that entry's heading focused", landed && pub.ctx.pages().length === 1, await pub.p.evaluate(() => [location.href, document.activeElement?.id]));
+  const typed = await context(); await typed.p.goto(`${BASE}/help#retainer-check`);
+  const focused = await typed.p.waitForFunction(() => document.activeElement?.id === "retainer-check-h", undefined, { timeout: 10_000 }).then(() => true, () => false);
+  ok("PL-9 H4: /help#<id> opened from its address focuses that entry's heading", focused, await typed.p.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
   ok("PL-9: no page error in the browser", errors.length === 0, errors.slice(0, 3));
 } finally {
   await browser.close(); await db.$disconnect();
