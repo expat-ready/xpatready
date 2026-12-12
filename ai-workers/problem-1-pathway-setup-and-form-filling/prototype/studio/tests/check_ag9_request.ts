@@ -103,7 +103,11 @@ try {
   const sent = await call("POST", `/runtime/cases/${caseId}/people/${S}/link`, { address: A }, CLIENT);
   type Mail = { subject: string; body: string };
   const inbox = async () => ((await (await fetch(`${BASE}/api/demo/platform-inbox?address=${encodeURIComponent(A)}`)).json().catch(() => ({}))) as { messages?: Mail[] }).messages ?? [];
-  const requests = async (want: number) => { let m: Mail[] = []; for (let i = 0; i < 30; i++) { m = (await inbox()).filter((x) => x.subject === REQUEST_SUBJECT); if (m.length >= want) break; await new Promise((w) => setTimeout(w, 300)); } return m; };
+  // Flaky-reason (LR-151): the email is dispatched after the request's transaction commits (MessagePort), so it reaches
+  // the demo inbox a moment after the answer: read until the wanted count is there, or the 10 s deadline passes.
+  const requests = async (want: number) => { const until = Date.now() + 10_000; let m: Mail[] = []; do { m = (await inbox()).filter((x) => x.subject === REQUEST_SUBJECT); } while (m.length < want && Date.now() < until && (await new Promise((w) => setTimeout(w, 200)), true)); return m; };
+  // The outbox row is written in the request's own transaction, so it is there when the answer comes (no wait).
+  const outbox = () => Number(sql(`select count(*) from msg_outbox where address = '${A}'`));
   const open = (await linesOf(S)).filter((l) => !l.set && !l.never_waivable && l.state === "not_requested");
   ok("AG9-REQUEST setup: a Sample case, the partner's own link sent, and at least three open lines for the partner", !!caseId && [200, 201].includes(sent.status) && open.length >= 3, { caseId, link: sent.status, n: open.length });
   const [L1, ...rest] = open;
@@ -145,10 +149,9 @@ try {
     all.status === 200 && all.body?.requested === 3 && three.every((l) => { const n = after.find((x) => x.id === l.id); return n?.state === "requested" && n.due_on === due2 && events(l.id, due2) === 1; })
       && caseEvents() === before2 + 3 && mail2.length === mailsBefore + 1 && three.every((l) => last.includes(`- ${l.label}`)) && /these 3 documents/.test(last) && all.body?.emails?.length === 1 && all.body.emails[0].emailed === true,
     { status: all.status, body: all.body, events: caseEvents() - before2, mails: mail2.length, last });
-  const e2 = caseEvents(), again = await call("POST", `/runtime/cases/${caseId}/checklist/request-missing`, { subject_id: S, due_on: due2 }, OFFICER);
-  await new Promise((w) => setTimeout(w, 1500));
+  const e2 = caseEvents(), ob2 = outbox(), again = await call("POST", `/runtime/cases/${caseId}/checklist/request-missing`, { subject_id: S, due_on: due2 }, OFFICER);
   ok("AG9-REQUEST RQ2 fail (review I-1): Request all missing pressed again with the same date asks for nothing new: no event, no email",
-    again.status === 200 && again.body?.requested === 0 && /nothing new/.test(String(again.body?.words)) && caseEvents() === e2 && (await inbox()).filter((x) => x.subject === REQUEST_SUBJECT).length === mailsBefore + 1, { status: again.status, body: again.body, events: caseEvents() - e2 });
+    again.status === 200 && again.body?.requested === 0 && /nothing new/.test(String(again.body?.words)) && caseEvents() === e2 && outbox() === ob2 && ob2 > 0, { status: again.status, body: again.body, events: caseEvents() - e2, outbox: outbox() - ob2 });
   ok("AG9-REQUEST RQ2 pass: the line already received is not listed and not changed", !last.includes(`- ${L1.label}`) && (await lineOf(L1.id)).state === "received" && events(L1.id) === 1, { last, l1: L1.label });
 
   // -------------------------------------------------------------------------------------------------- RQ3

@@ -315,7 +315,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
               {/* AG9-REJECT (AG-9-7, AG-9-10): a file in review is accepted once its virus check passed (review I-1), or rejected with a reason the client reads. */}
               {ACCEPT_FROM.includes(l.state) && currents.length && currents.every((d) => !d.scan || d.scan === "CLEAN") ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => void accept()} data-action="accept">Accept the file</DropdownMenu.Item> : null}
               {REJECT_FROM.includes(l.state) && currents.length ? <DropdownMenu.Item className={item} onSelect={() => setNa("reject")} data-action="reject">Reject the file…</DropdownMenu.Item> : null}
-              {REQUEST_FROM.includes(l.state) || l.state === "requested" ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => { setTold(null); setRequesting(true); }} data-action="request">{l.state === "not_requested" ? "Request…" : l.state === "requested" ? "Change due date…" : "Request again…"}</DropdownMenu.Item> : null}
+              {REQUEST_FROM.includes(l.state) || l.state === "requested" ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => { setTold(null); setRequesting(true); }} data-action={l.state === "requested" ? "change-due" : "request"}>{l.state === "not_requested" ? "Request…" : l.state === "requested" ? "Change due date…" : "Request again…"}</DropdownMenu.Item> : null}
               {UPLOAD_FROM.includes(l.state) && !l.set ? <DropdownMenu.Item className={item} disabled={busy || uploading} onSelect={() => choose(null)} data-action="upload">Upload a file…</DropdownMenu.Item> : null}
               {UPLOAD_FROM.includes(l.state) && l.set ? l.set.members.map((m) => <DropdownMenu.Item key={m.key} className={item} disabled={busy || uploading} onSelect={() => choose(m.key)} data-action="upload" data-member={m.key}>Upload {m.name}…</DropdownMenu.Item>) : null}
               {NOT_APPLICABLE_FROM.includes(l.state) && !l.never_waivable ? <DropdownMenu.Item className={item} onSelect={() => setNa("not-applicable")} data-action="not-applicable">Not applicable…</DropdownMenu.Item> : null}
@@ -331,8 +331,11 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
       {requesting ? <RequestDialog title={`Request: ${label}`} description="The person is emailed at their own link's address with what is asked and the date." save="Request" initial={l.state === "requested" ? l.due_on ?? undefined : undefined}
         close={() => { setRequesting(false); back(); }}
         send={async (due) => {
+          setError(null);
           try { const r = await api<{ request_email: string | null }>(`/runtime/checklist-lines/${l.id}/request`, { method: "POST", json: { version: l.version, due_on: due } }); setTold(r.request_email); await reload(); }
-          catch (e) { if (e instanceof ApiError && e.status === 409) await reload(); throw e; }
+          // The line changed after the panel loaded (409): the dialog is stale, so it closes and the API's words show on the
+          // line itself, as for the menu's other actions (C6.4-36), while the list reloads to the state now.
+          catch (e) { if (e instanceof ApiError && e.status === 409) { setError(e.message); await reload(); return; } throw e; }
         }} /> : null}
       {na ? <NotApplicableDialog l={l} label={label} mode={na} close={() => { setNa(false); back(); }} done={reload} /> : null}
       {flags ? <DocumentFlagsDialog documentId={flags} label={label} close={() => { setFlags(null); back(); }} done={reload} /> : null}
