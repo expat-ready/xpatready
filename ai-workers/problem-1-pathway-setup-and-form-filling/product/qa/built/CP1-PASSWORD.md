@@ -1,0 +1,1 @@
+CP1-PASSWORD (R1.3, GJ10; https://github.com/expat-ready/xpatready/pull/6567): a client who forgot their password asks for a link at Sign in (the same answer whether or not an account exists), chooses a new one from the email (every session ends), changes it on "Password and sign-in" (other devices signed out), and signs out of all devices.
