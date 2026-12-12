@@ -91,7 +91,10 @@ await p.keyboard.press("Enter"); await p.waitForTimeout(300);
 // Kept per case: open survives a reload; another case starts closed.
 await p.reload(); await settle(p);
 ok("K5 pass: its state is kept per case (still open after a reload)", (await p.locator("[data-case-details]").getAttribute("data-case-details")) === "open");
-const other = cases.find((x: { id: string; reference: string }) => x.id !== id);
+// A second case to move to (the configured checkpoint has only the family case): opened on the same combination.
+let other = cases.find((x: { id: string; reference: string }) => x.id !== id) as { id: string } | undefined;
+if (!other) { const made = await call("POST", "/runtime/cases", { combinationId: c.combination_id ?? (await call("GET", `/runtime/cases/${id}/questionnaire?mode=agent`)).body?.case?.combination_id, reference: `K5-${Date.now()}`, clientActor: "user-P", principal: { displayName: "Sample Client K5" } }); other = made.body?.id ? { id: made.body.id } : undefined; }
+ok("setup: a second case to move to (for the per-case state)", !!other);
 if (other) { await p.goto(`${BASE}/cases/${other.id}`); await settle(p); ok("K5 pass: another case's Details starts closed (the state is that case's)", (await p.locator("[data-case-details]").getAttribute("data-case-details")) === "closed"); }
 await p.goto(`${BASE}/cases/${id}`); await settle(p);
 // Review r1 I1: inside the app (no reload) the page keeps its component; each case still reads its own state.
