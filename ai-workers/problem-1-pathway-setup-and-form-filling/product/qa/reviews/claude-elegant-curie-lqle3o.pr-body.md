@@ -44,6 +44,12 @@ Cost: US$0 (live AI off, no model call). Context share: about 60%.
 * Breaker minors left, each a reason: the "0 of 3 received" header counts release lines only (Other lines never block, by design); no per-person cap on Other lines (staff-only action, each one audited; a cap is a product call, Question 3); waiving an Other line says "not marked waivable" (Not applicable is the way off; a words fix row); "Request again…" on a Rejected line clears the reason (as on main since AG9-REJECT; Request all keeps it); an Other line's name in the virus-check re-upload email reads "a document" (reviewer question; a small row).
 * Round 1 checks (fresh copy `runtime_ag9h` 4442, started and stopped in one command): `check_ag9_request.ts` exit 0, 17/17; `check_ag9_request_browser.ts` exit 0, 16/16; `check_ag9_reject.ts` exit 0, 17/17. `typecheck.mjs`: no new type errors, exit 0. eslint clean.
 
+## Review round 2 (reviewer: Block 769ce845fd, two new Importants in the round-1 screen fix) and the answers
+* I-3 (the buttons counted only lines with no due date, unlike the server; a Rejected line with an old date could not be re-asked in bulk) — fixed: both buttons count every line with nothing received yet and stay enabled while any is missing; the dialog says how many the chosen date will ask, by the server's own rule ("Everything missing is already asked by this date: nothing new will be asked."). Tests: "AG9-REQUEST B2 (review I-3)", "AG9-REQUEST B4 fail (review I-1, I-3)".
+* I-4 (focus fell to the page body when the button was disabled after the request) — fixed: focus goes back to the button, or, if it cannot take focus, to the status line beside it. Tests: "AG9-REQUEST B2 (review I-4)", and B4 on a two-person case (the whole-case control by keyboard, focus back on it, axe clean).
+* Round 2 checks (fresh copy `runtime_ag9i` 4443): `check_ag9_request_browser.ts` exit 0, 21/21; `check_ag9_request.ts` exit 0, 17/17.
+* Two rounds are used: per REVIEW.md §6 a fresh reviewer reviews the whole head next.
+
 ## Deviations, said
 * **Firm default:** the row says "firm default from a setting". There is no firm-level setting store on the case side, so the default is one constant, `REQUEST_DUE_DAYS = 14` (Sample), read by every firm. A firm-level setting is its own row.
 * **"Today"** for a past due date is the UTC date (Unconfirmed: the firm's own time zone is not read here yet). The dialog's minimum is the browser's own date.

@@ -6,7 +6,11 @@
 //      Requested with "Due <date>", one `document.requested` with that date; focus comes back to the line's ⋯.
 //   B2 pass: "Request all missing" for the person, by keyboard, with the default date (14 days on): every line with
 //      nothing received yet reads Requested with that due date; the panel says what was done.
+//       The dialog says how many the date will ask (the server's rule, review I-3), and focus comes back to the button (I-4).
 //   B2 fail: once nothing is missing, "Request all missing" is not offered (disabled).
+//   B4 (review I-2, I-3, I-4): on a two-person case, "Request all missing for everyone" by keyboard asks both people's
+//      missing lines; the same date again would ask nothing new (the dialog says so); focus is back on the button; axe
+//      finds no violation on the panel with it.
 //   B3: axe finds no WCAG A/AA violation on the Documents panel and in the Request dialog at 375, 1024 and 1440 px, and
 //      the panel has no sideways scroll at 375 px.
 // Sample people only; US$0, no model call. Run from prototype/:
@@ -89,8 +93,13 @@ try {
   await page.keyboard.press("Enter");
   await dialog.locator("[data-request-due]").waitFor({ timeout: 10_000 });
   for (let i = 0; i < 8 && !(await focused(page, "[data-request-due]")); i++) await page.keyboard.press("Tab");
+  const expectAsk = (await lines()).filter((l) => !l.kept && ["not_requested", "requested", "rejected"].includes(l.state) && l.due_on !== localDay(14)).length;
+  const willAsk = Number(await dialog.locator("[data-request-will-ask]").getAttribute("data-request-will-ask"));
+  ok("AG9-REQUEST B2 (review I-3): the dialog says how many the date will ask, by the server's rule", willAsk === expectAsk && expectAsk > 0, { willAsk, expectAsk });
   await page.keyboard.press("Enter");
   await dialog.waitFor({ state: "detached", timeout: 15_000 }).catch(() => undefined);
+  await page.waitForFunction(() => document.activeElement?.hasAttribute("data-request-all"), undefined, { timeout: 5_000 }).catch(() => undefined);
+  ok("AG9-REQUEST B2 (review I-4): focus is back on Request all missing after the request, never on the page body", await focused(page, "[data-request-all]"), await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
   const told = await panel.locator(`[data-documents-person="${A}"] [data-request-told] p`).waitFor({ timeout: 15_000 }).then(async () => (await panel.locator(`[data-documents-person="${A}"] [data-request-told] p`).textContent()) ?? "", () => "");
   const now = (await lines()).filter((l) => !l.kept);
   const asked = now.filter((l) => ["not_requested", "requested", "rejected"].includes(l.state));
@@ -117,6 +126,33 @@ try {
     await page.keyboard.press("Escape");
     if (width === 375) ok("AG9-REQUEST B3: at 375 px the Documents panel has no sideways scroll", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   }
+
+  // ------------------------------------------------------------------------------------------------------------ B4
+  const c2 = await openCase(vvOf()!, FAMILY.slice(0, 2));
+  const missing2 = async () => ((await call("GET", `/runtime/cases/${c2.id}/checklist`, undefined, OFFICER)).body?.people as { lines: Line[] }[]).flatMap((x) => x.lines).filter((l) => !l.kept && ["not_requested", "requested", "rejected"].includes(l.state));
+  const before4 = (await missing2()).length;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/cases/${c2.id}`);
+  const caseBtn = page.locator("[data-request-case]");
+  await caseBtn.waitFor({ timeout: 30_000 });
+  const axe4 = await new AxeBuilder({ page }).include("[data-documents-panel]").withTags(TAGS).analyze();
+  ok("AG9-REQUEST B4: axe finds no WCAG A/AA violation on a two-person case's Documents panel, with Request all missing for everyone", axe4.violations.length === 0, axe4.violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`));
+  await caseBtn.focus(); await page.keyboard.press("Enter");
+  await dialog.locator("[data-request-due]").waitFor({ timeout: 10_000 });
+  const will4 = Number(await dialog.locator("[data-request-will-ask]").getAttribute("data-request-will-ask"));
+  for (let i = 0; i < 8 && !(await focused(page, "[data-request-due]")); i++) await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await dialog.waitFor({ state: "detached", timeout: 15_000 }).catch(() => undefined);
+  await page.waitForFunction(() => document.activeElement?.hasAttribute("data-request-case"), undefined, { timeout: 5_000 }).catch(() => undefined);
+  const after4 = await missing2(), told4 = (await page.locator("[data-case-request-told]").textContent()) ?? "";
+  ok("AG9-REQUEST B4 pass: Request all missing for everyone, by keyboard, asks both people's missing lines by the default date; focus is back on the button",
+    before4 > 0 && will4 === before4 && after4.length === before4 && after4.every((l) => l.state === "requested" && l.due_on === localDay(14)) && new RegExp(`^Requested ${before4} documents?`).test(told4) && await focused(page, "[data-request-case]"),
+    { before4, will4, told4, after: after4.map((l) => [l.label, l.state, l.due_on]) });
+  await page.keyboard.press("Enter");
+  await dialog.locator("[data-request-will-ask]").waitFor({ timeout: 10_000 });
+  ok("AG9-REQUEST B4 fail (review I-1, I-3): the same date again would ask nothing new, and the dialog says so before anything is sent",
+    (await dialog.locator("[data-request-will-ask]").getAttribute("data-request-will-ask")) === "0" && /nothing new/.test((await dialog.locator("[data-request-will-ask]").textContent()) ?? ""));
+  await page.keyboard.press("Escape");
 } finally {
   await browser.close();
 }

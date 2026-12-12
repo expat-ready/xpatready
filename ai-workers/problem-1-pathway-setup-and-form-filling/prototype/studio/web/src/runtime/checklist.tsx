@@ -62,6 +62,14 @@ const dueWords = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("e
 /** Today as the server reads it (the UTC date; break minor: a browser west of UTC was offered a day the server refused),
  *  and the firm's default due date (REQUEST_DUE_DAYS on, Sample). */
 const localDay = (plus = 0) => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() + plus); return d.toISOString().slice(0, 10); };
+/** AG9-REQUEST (review I-3): the lines Request all missing can ask (nothing received yet), and how many a date asks:
+ *  the server's own rule (case-checklist.ts requestAll): a line already asked by that same date is not asked again. */
+const missingOf = (lines: ChecklistLine[]) => lines.filter((l) => !l.kept && MISSING_STATES.includes(l.state));
+const askedBy = (lines: ChecklistLine[], due: string) => missingOf(lines).filter((l) => l.due_on !== due).length;
+/** Review I-4: focus goes back to the button that opened a dialog, or, when it cannot take focus now, to a place near it. */
+const focusBack = (b: React.RefObject<HTMLButtonElement | null>, near: React.RefObject<HTMLElement | null>) => requestAnimationFrame(() => setTimeout(() => {
+  if (b.current && !b.current.disabled) b.current.focus(); else near.current?.focus();
+}, 0));
 const when = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 /** A question's words as a link's text: the engine quotes it ("Current marital status"); a screen reader should not read the marks. */
 const unquoted = (q: string) => q.replace(/^["“]|["”]$/g, "");
@@ -110,14 +118,15 @@ function CaseRequestAll({ caseId, people }: { caseId: string; people: Person[] }
   const qc = useQueryClient();
   const [open, setOpen] = React.useState(false);
   const [told, setTold] = React.useState<string | null>(null);
-  const btn = React.useRef<HTMLButtonElement>(null);
-  const n = people.reduce((a, p) => a + p.lines.filter((l) => !l.kept && MISSING_STATES.includes(l.state) && !l.due_on).length, 0);
+  const btn = React.useRef<HTMLButtonElement>(null), near = React.useRef<HTMLDivElement>(null);
+  const all = people.flatMap((p) => p.lines), n = missingOf(all).length;
   return (
     <div className="px-4 py-2" data-case-request>
       <Button ref={btn} size="sm" variant="secondary" disabled={!n} onClick={() => { setTold(null); setOpen(true); }} data-request-case>Request all missing for everyone{n ? ` (${n})` : ""}</Button>
-      <div role="status" className="text-xs text-text-muted [overflow-wrap:anywhere]" data-case-request-told>{told ? <p className="mt-1">{told}</p> : null}</div>
-      {open ? <RequestDialog title="Request all missing for everyone" description={`Asks each person on the case for what has nothing received yet (${n} document${n === 1 ? "" : "s"}), by one date, in one email each to their own link's address.`} save="Request"
-        close={() => { setOpen(false); requestAnimationFrame(() => setTimeout(() => btn.current?.focus(), 0)); }}
+      <div ref={near} tabIndex={-1} role="status" className="text-xs text-text-muted outline-none [overflow-wrap:anywhere]" data-case-request-told>{told ? <p className="mt-1">{told}</p> : null}</div>
+      {open ? <RequestDialog title="Request all missing for everyone" description="Asks each person on the case for what has nothing received yet, by one date, in one email each to their own link's address. A document already asked by that same date is not asked again." save="Request"
+        willAsk={(due) => askedBy(all, due)}
+        close={() => { setOpen(false); focusBack(btn, near); }}
         send={async (due) => {
           const r = await api<{ words: string; emails: { words: string }[] }>(`/runtime/cases/${caseId}/checklist/request-missing`, { method: "POST", json: { due_on: due } });
           setTold([r.words, ...r.emails.map((x) => x.words)].join(" "));
@@ -135,10 +144,9 @@ function PersonDocuments({ caseId, caseSubject, p, people, nameOf, kinds }: { ca
   // due date; what the request answered (emailed or not, in the server's words) shows under the buttons.
   const [ask, setAsk] = React.useState<null | "all" | "other">(null);
   const [told, setTold] = React.useState<string | null>(null);
-  const allBtn = React.useRef<HTMLButtonElement>(null), otherBtn = React.useRef<HTMLButtonElement>(null);
-  // Review I-1: the lines Request all missing would ask: nothing received yet and not already asked with a due date.
-  const missingN = p.lines.filter((l) => !l.kept && MISSING_STATES.includes(l.state) && !l.due_on).length;
-  const closeAsk = () => { const b = ask === "all" ? allBtn : otherBtn; setAsk(null); requestAnimationFrame(() => setTimeout(() => b.current?.focus(), 0)); };
+  const allBtn = React.useRef<HTMLButtonElement>(null), otherBtn = React.useRef<HTMLButtonElement>(null), near = React.useRef<HTMLDivElement>(null);
+  const missingN = missingOf(p.lines).length;
+  const closeAsk = () => { const b = ask === "all" ? allBtn : otherBtn; setAsk(null); focusBack(b, near); };
   return (
     <section aria-labelledby={id} className="px-4 py-3" data-documents-person={p.subject}>
       <h3 id={id} className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold"><span className="[overflow-wrap:anywhere]">{p.label}</span>
@@ -149,10 +157,10 @@ function PersonDocuments({ caseId, caseSubject, p, people, nameOf, kinds }: { ca
         <Button ref={allBtn} size="sm" variant="secondary" disabled={!missingN} onClick={() => { setTold(null); setAsk("all"); }} data-request-all>Request all missing{missingN ? ` (${missingN})` : ""}</Button>
         <Button ref={otherBtn} size="sm" variant="ghost" onClick={() => { setTold(null); setAsk("other"); }} data-add-other>Add other document…</Button>
       </div> : null}
-      <div role="status" className="text-xs text-text-muted [overflow-wrap:anywhere]" data-request-told>{told ? <p className="mt-1">{told}</p> : null}</div>
+      <div ref={near} tabIndex={-1} role="status" className="text-xs text-text-muted outline-none [overflow-wrap:anywhere]" data-request-told>{told ? <p className="mt-1">{told}</p> : null}</div>
       {ask ? <RequestDialog title={ask === "all" ? `Request all missing: ${p.label}` : `Add other document: ${p.label}`}
-        description={ask === "all" ? `Asks ${p.label} for the ${missingN} document${missingN === 1 ? "" : "s"} with nothing received yet, by one date, in one email to their own link's address.` : `A document the release does not list, asked of ${p.label} only, by the date you choose.`}
-        save={ask === "all" ? "Request" : "Add and request"} named={ask === "other"} close={closeAsk}
+        description={ask === "all" ? `Asks ${p.label} for what has nothing received yet, by one date, in one email to their own link's address. A document already asked by that same date is not asked again.` : `A document the release does not list, asked of ${p.label} only, by the date you choose.`}
+        save={ask === "all" ? "Request" : "Add and request"} named={ask === "other"} close={closeAsk} willAsk={ask === "all" ? (due) => askedBy(p.lines, due) : undefined}
         send={async (due, name) => {
           const r = ask === "all" ? await api<{ words: string; emails: { words: string }[] }>(`/runtime/cases/${caseId}/checklist/request-missing`, { method: "POST", json: { subject_id: p.subject, due_on: due } })
             : await api<{ request_email: string | null }>(`/runtime/cases/${caseId}/checklist/other`, { method: "POST", json: { subject_id: p.subject, name, due_on: due } });
@@ -349,7 +357,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
 
 /** AG9-REQUEST: the due date of a request (one line, all missing, or an Other document, which is also named), today or
  *  later; it starts at the firm's default (REQUEST_DUE_DAYS on, Sample). The server decides; its refusal shows here. */
-function RequestDialog({ title, description, save, named, initial, close, send }: { title: string; description: string; save: string; named?: boolean; initial?: string; close: () => void; send: (due: string, name: string) => Promise<void> }) {
+function RequestDialog({ title, description, save, named, initial, close, send, willAsk }: { title: string; description: string; save: string; named?: boolean; initial?: string; close: () => void; send: (due: string, name: string) => Promise<void>; willAsk?: (due: string) => number }) {
   const [due, setDue] = React.useState(initial ?? localDay(REQUEST_DUE_DAYS));
   const [name, setName] = React.useState("");
   const [err, setErr] = React.useState<string | null>(null);
@@ -368,7 +376,8 @@ function RequestDialog({ title, description, save, named, initial, close, send }
       {/* A date field takes Enter without submitting its form in Chromium: Enter in either field sends the request. */}
       <form onSubmit={(e) => { e.preventDefault(); void go(); }} onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); void go(); } }} className="space-y-3">
         {named ? <Field label="Document name"><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_OTHER_NAME} data-other-name /></Field> : null}
-        <Field label="Due date"><Input type="date" value={due} min={localDay()} onChange={(e) => setDue(e.target.value)} required data-request-due /></Field>
+        <Field label="Due date"><Input type="date" value={due} min={localDay()} onChange={(e) => setDue(e.target.value)} required aria-describedby={willAsk ? "request-will-ask" : undefined} data-request-due /></Field>
+        {willAsk ? <p id="request-will-ask" className="text-sm" data-request-will-ask={willAsk(due)}>{((n) => (n ? `${n} document${n === 1 ? "" : "s"} will be asked by this date.` : "Everything missing is already asked by this date: nothing new will be asked."))(willAsk(due))}</p> : null}
       </form>
       {err ? <p role="alert" className="mt-2 text-sm text-text-danger [overflow-wrap:anywhere]" data-request-error>{err}</p> : null}
     </Dialog>
