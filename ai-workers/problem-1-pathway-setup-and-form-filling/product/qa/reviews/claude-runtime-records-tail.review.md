@@ -43,3 +43,29 @@ Matches the row, and is narrower where it differs: the last writer `Reviewer:` v
 * reviewer-gate.yml's observe-only check now posts success on a tail-judged head, including a gate-file PR (rule 3 lives only in ready-opener.sh), just as it already does for an exact-head Approve. Worth a line before that check becomes required (step B).
 
 Verdict: Changes 6c4b4b3a62d96285d0b22eb841fa15b1aa0ac920
+
+## Round 2 (diff 6c4b4b3a62..07a43c5b42)
+
+Diff only (REVIEW.md, P-277): `git diff 6c4b4b3a62..07a43c5b42 -- product/tools/` (reviewer-gate.py +11/-15, check-ready-opener.sh +3/-3). `git diff --stat 07a43c5b42..9f02078427` touches only `qa/reviews/claude-runtime-records-tail.pr-body.md` and `.pr-comments.md`, so the branch head adds no code after 07a43c5b42.
+
+**0 Important, 0 Nit, 1 Pre-existing** (no new findings; finding 4 stays as logged)
+
+### What I ran (at 9f02078427, tools identical to 07a43c5b42)
+* `check-ready-opener.sh`: 116 passed, 0 failed. `check-reviewer-gate.sh`: PASS. `check-lead-blockers.sh`: 16 passed, 0 failed.
+* Mutation probes on a copy of the tools at 07a43c5b42 in the scratchpad. Some lines fail there only because the copy sits outside the repository (approvals.yml, workflow files); I ignored those.
+  * Ancestor check off (`parents[0] == last_sha` changed to `True`): the rewritten "not an ancestor (records-only history)" case goes red (judged at OTHER via records tail, 1 commit).
+  * `bot_changes` forced to False: "PIPE-247c: claude[bot] requested changes on the merge head", "its newest review on the head counts" and "TAIL: claude[bot] requested changes on the head" all go red. So the shared flag is still what drives both blocks.
+
+### Round-1 findings
+1. **Important, CLI default change: fixed (root cause).** reviewer-gate.py `main()` no longer has the `--repo --pr` without `--head`/`--who` branch to `judge_pr()`. The CLI header lines are back to their origin/main text: `git diff 59ed8fbe08..07a43c5b42` shows no change in the CLI block, only the library lines the row adds. The CLI means what it meant before; no untested behaviour is left.
+2. **Nit, not-an-ancestor case: fixed.** PAR now has 18 records-only commits behind it. The walk H, T1, PAR, c01..c11 runs out at `TAIL_CAP` (20) without meeting OTHER and without a path refusal. The case asserts the reason (`Approve on <OTHER>` and `not within 20 records commits`). The 18 is the right number: c12 is never read, and the cap is reached before any fixture file is missing. `rm -f "$FX"/commit-*.json` clears the extra fixtures for the next cases.
+3. **Nit, duplicated reviews read: fixed.** `carry` (gate fails at the head and no writer verdict names the head) and `bot_changes` are worked out once (reviewer-gate.py:360-364), and both blocks use them. I checked that PIPE-247c behaves as before:
+   * Base main: the order is the same. A claude[bot] CHANGES_REQUESTED as the newest bot review on the head refuses the parent. Otherwise `main_merge_parent()` and `judge()` on the parent run as before.
+   * Base other than main: the "PIPE-247c pins main" reason is still added first and no parent is judged. The one difference is that the reviews list is now read for a non-main base too, where round 1's code skipped it in that block (`if bref == "main" else []`). But round 1's tail block read the same list for every base anyway. So the result is the same, and the number of GETs per non-main PR is the same (one); a main PR now makes one fewer.
+   * Tail block: `carry and not v["ok"]` equals round 1's `not v["ok"] and comment_verdict(comments, head)[1] is None`, because `comments` does not change between the blocks. A parent Approve kept by PIPE-247c still skips the tail. A claude[bot] Changes still stops the tail for every base.
+   * `bot_changes` starts at False and is used only under `carry`, so no path sees a stale value.
+4. **Pre-existing, `Fresh reviewer:` line not read:** unchanged and out of scope. It stays logged for a later row.
+
+The round-1 questions to the Lead (a reviewer-gate self-test case, a deleted `.approve` inside the tail, the observe-only check on gate-file PRs) are still open. None of them blocks this PR. Risky PR (permissions, REVIEW.md §5 / LR-133): the one Important is fixed.
+
+Verdict: Approve 07a43c5b42ed67272ed23b628c9f5bb036456df8

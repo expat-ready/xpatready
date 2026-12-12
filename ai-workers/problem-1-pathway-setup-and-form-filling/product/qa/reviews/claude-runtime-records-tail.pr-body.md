@@ -60,7 +60,11 @@ Explainer: not applicable (no screen change).
   * N3, claude[bot]'s review read twice: now read once, in 07a43c5b42.
   * P4 (Pre-existing): `Fresh reviewer:` lines are not read by the verdict pattern. Left for its own row.
   * Breaker Minors 1-5: not fixed, with one reason each. M1 (a Reviewer line naming no SHA blocks the tail) and M4 (an empty commit blocks the tail) both fail closed. M2 (symlink or submodule at a records path): the commits API gives no file mode, and the path is still this branch's own. M3 (branch names that share a slug): only that branch's own records files are reachable this way. M5 (edited or hidden Approve lines): the same rule as the exact-head Approve today, and writers are trusted.
-* Round 2: a diff-only review of 6c4b4b3a62..head.
+* Round 2 at 07a43c5b42, a diff-only review of 6c4b4b3a62..07a43c5b42: **Approve**, with 0 Important, 0 Nit and 1 Pre-existing (P4). It checked that the claude[bot] refactor keeps PIPE-247c's behaviour for a base of main and for any other base. Staged line: `Reviewer: Approve 07a43c5b42ed67272ed23b628c9f5bb036456df8`. Every commit after 07a43c5b42 changes only this branch's own `qa/reviews/` files. Main's gate checks the exact head only, so this PR, which the founder merges, needs the founder's or the Lead's step. Once this rule is on main, that tail would count.
+* Reviewer's open questions for the tech lead (not blocking):
+  * a tail case in `check-reviewer-gate.sh`;
+  * whether a tail commit that deletes `<branch>.approve` should stop the tail;
+  * the observe-only reviewer-gate check posts success on gate-file PRs. It does so today for an exact-head Approve too, so this needs settling before that check is required.
 * `pr-body-check.py`: exit 0.
 
 On the demo: nothing changes (pipeline tools only; the 13 Dec demo copy is untouched).
