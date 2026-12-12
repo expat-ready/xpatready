@@ -94,10 +94,10 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   // stays one line per group however many entries a role sees and the page's heading shows on the first screen.
   return small
     ? <div className="-mt-2 mb-4 flex flex-col gap-2 md:hidden" data-staff-menu-small>
-        {sections.map((s) => <nav key={s.group.id} aria-label={`${s.group.label} sections`} className="flex items-center gap-1 overflow-x-auto" data-nav-group={s.group.id}><span className="shrink-0 pr-1 text-xs font-medium text-text-muted">{s.group.label}</span>{s.entries.map(link)}</nav>)}
+        {sections.map((s) => <nav aria-label={`${s.group.label} sections`} key={s.group.id} className="flex items-center gap-1 overflow-x-auto" data-nav-group={s.group.id}><span className="shrink-0 pr-1 text-xs font-medium text-text-muted">{s.group.label}</span>{s.entries.map(link)}</nav>)}
         {demoOn ? <nav aria-label="Demo sections" className={cn("flex items-center gap-1 overflow-x-auto p-1", demoBox)}><span className="shrink-0 px-1 text-xs font-medium text-text-muted">Demo</span>{demo}</nav> : null}</div>
     : <div className="hidden w-52 shrink-0 border-r border-border bg-surface-raised p-3 md:block" data-staff-menu>
-        {sections.map((s, i) => <nav key={s.group.id} aria-label={s.group.label} className={i ? "mt-4" : undefined} data-nav-group={s.group.id}>{head(s.group.label)}{s.entries.map(link)}</nav>)}
+        {sections.map((s, i) => <nav aria-label={s.group.label} key={s.group.id} className={i ? "mt-4" : undefined} data-nav-group={s.group.id}>{head(s.group.label)}{s.entries.map(link)}</nav>)}
         {demoOn ? <nav aria-label="Demo" className={cn("mt-4 pt-2", demoBox)}>{head("Demo · public pages")}{demo}</nav> : null}</div>;
 }
 
