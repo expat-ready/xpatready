@@ -34,3 +34,44 @@ Changes: fill in the 20-in-a-row loop evidence for I1, or state honestly that it
 Reviewer: Changes f0816fa184b997e6c10965fba4ff02d3940e1139
 
 **Verdict: Block** (open Important: I1)
+
+---
+
+# Round 2 (diff only, REVIEW.md §6, P-277)
+
+Diff read: `git diff f0816fa184b997e6c10965fba4ff02d3940e1139..c4cc91a8040f84f1d6d79beb55584553ccb08243`. Two commits: cd0dca5de2 (the page focus fix and the suite's comment) and c4cc91a804 (the PR body, the breaker report, and a committed copy of the round-1 review). I raised nothing outside this diff.
+The PR now changes the money module's payment dialog (`client-money/payments/record-payment.tsx`). That is where focus goes in the dialog, not money logic. I still treated it as risky under §5, so every Important had to be fixed or resolved first, and none is open.
+
+**0 Important, 0 Nit, 0 Pre-existing (new)**
+
+## Round-1 findings
+* **I1 (Done when had no evidence): fixed.** The `pr-body.md` "20 in a row" section now has the three loop logs:
+  * pf121: 3a369a0bbb, 20/20, 35/35 each.
+  * csv1: e8635dafa0, 20/20, exit 0 each. The body says why no pass count is printed.
+  * fo7s3a: try 1 at 3a5f6c6b45 was 19/20 (run 14 failed with the B-M3 line), shown honestly. Try 2 at cd0dca5de2 was 20/20, 45/45 each.
+
+  No commit after the pf121 and csv1 loop commits touches those suites or the code they read (cd0dca5de2 changes only `record-payment.tsx` and the fo7s3a suite's comment), so those logs still stand for this head.
+* **P1 (focus moved in a `requestAnimationFrame`): fixed at `record-payment.tsx:101`, the Record anyway half. This is now a root-cause fix, not a symptom.** Try 1 showed that waiting in the test could not help, because focus that is never moved cannot be waited for.
+  * The other half, the `doneBox` frame at the old `:98` (now about `:106`), is still open. It is the breaker's F2. It stays Pre-existing for the later row the body proposes. I do not repeat it here (§4).
+
+## The new code, judged (`record-payment.tsx:65-69, 106, 171`)
+* The 409 path sets `askFocus.current = true` and calls `setAsk(...)` in `catch`. `setBusy(false)` follows in `finally` within the same synchronous continuation, so React 18 batches both into one commit.
+* The effect on `[ask, busy]` then runs after the commit. By that point `anywayBtn` is attached (refs attach before effects run), and the button is enabled: a busy `Button` is `disabled={disabled || busy}`, `controls.tsx:38`.
+* `Button` is a `forwardRef<HTMLButtonElement>` (`controls.tsx:35`), so `ref={anywayBtn}` reaches the real `<button>`.
+* The `askFocus` ref makes it "once per warning". A later re-render with the same `ask` (typing in Date, a react-query refetch) does not take focus back. The breaker tried this and focus did not move (break report, "What held").
+* A second ASKS code after Record anyway sets the ref again and focuses again. The breaker's trail was `ANYWAY > dialog > ANYWAY > done`.
+* This is the same pattern the file already uses for the first field in error (`:62-64`).
+* The suite's comment (`check_fo7s3a_payments_trust_browser.ts:187-190`) now matches the page. The wait itself did not change, and it still fails if focus never lands.
+* PR body: the claims match the diff and the logs. "What could break" names the focus change. The forced-order repro (rAF callbacks run at once) fails on main's page and passes on this one. The DW4 answer is checked against the code: the card poll's own bypass line is `system:job:client_money.card_poll` (`card/poll.bypass.ts`), and csv1 makes no Stripe card payment. My round-1 question is closed.
+
+## Pre-existing, already logged (referred to, not raised again)
+* Breaker F1 (Major in the breaker's scale): while a payment is sending, a person typing in a field loses focus to Record anyway when the warning arrives, and their next Enter accepts "Record anyway?". This sits on the lines this diff rewrote. The old `requestAnimationFrame` behaved the same way, so the diff does not cause it or make it worse.
+* F2 to F4 are as in `claude-cool-fermat-8znh6g.break.md`.
+* The body's Question to the tech lead asks for one later row covering F1 to F4 (lock the fields while busy, move the success focus in an effect). I agree. F1 is the one that can record money the person did not mean to confirm, so it should come first in that row.
+
+## Verdict (round 2)
+Approve: I1 is fixed and P1's Record anyway half is fixed at the root. No Important is open. Breaker F1 to F4 are Pre-existing and go to the later row.
+
+Reviewer: Approve c4cc91a8040f84f1d6d79beb55584553ccb08243
+
+**Verdict: Approve**
