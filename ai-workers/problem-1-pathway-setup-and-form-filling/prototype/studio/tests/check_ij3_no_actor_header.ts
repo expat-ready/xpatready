@@ -37,7 +37,7 @@ const api = async (method: string, path: string, headers: Record<string, string>
   const t = await r.text(); let b: unknown = t || null; try { b = JSON.parse(t); } catch { /* text */ }
   return { status: r.status, body: b };
 };
-const ready = async () => { for (let i = 0; i < 90; i++) { const s = await fetch(`${BASE}/api/health/ready`, { signal: AbortSignal.timeout(5_000) }).then((r) => r.status, () => 0); if (s === 200) return true; await new Promise((r) => setTimeout(r, 1_000)); } return false; };
+const ready = async () => { for (let i = 0; i < 90; i++) { const s = await fetch(`${BASE}/api/health/ready`, { signal: AbortSignal.timeout(5_000) }).then((r) => r.status, () => 0); if (s === 200) return true; await new Promise((r) => setTimeout(r, 1_000)); } return false; };   // Flaky-reason: waits for the copy's own boot (GET /api/health/ready), the same poll as check_qa621; no assertion is retried
 const rand = (n: number) => randomBytes(n).toString("hex").slice(0, n);
 /** Every setting a test or production configuration requires, made by this run (as check_qa621_persona_door_production.ts). */
 const offLocal = (environment: "test" | "production") => Object.entries({
