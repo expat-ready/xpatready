@@ -230,7 +230,9 @@ const API_SRC = dirname(dirname(fileURLToPath(import.meta.url))) + sep;
 export async function loadBypassUseFiles(root: string): Promise<string[]> {
   const { readdirSync } = await import("node:fs"), { join } = await import("node:path"), { pathToFileURL } = await import("node:url");
   const files: string[] = [];
-  const walk = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) { if (e.name === "node_modules") continue; const p = join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".bypass.ts")) files.push(p); } };
+  // DD-3: .bypass.ts under tsx, .bypass.js in the compiled production image (the kind this file was itself loaded as).
+  const kind = fileURLToPath(import.meta.url).endsWith(".js") ? ".js" : ".ts";
+  const walk = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) { if (e.name === "node_modules") continue; const p = join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(`.bypass${kind}`)) files.push(p); } };
   walk(root);
   for (const f of files.sort()) await import(pathToFileURL(f).href);
   return files;

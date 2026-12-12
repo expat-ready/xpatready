@@ -6,16 +6,20 @@
 // At start-up, main.ts adds every feature, in file-name order, after the classes its own @Module list already names.
 // A file that does not have that shape stops the start-up with its name (a missing feature must never pass silently).
 import { readdirSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, extname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { MODULE_METADATA } from "@nestjs/common/constants.js";
 
 export type Feature = { controllers?: unknown[]; providers?: unknown[] };
 export const FEATURES_DIR = join(dirname(fileURLToPath(import.meta.url)), "features");
+/** DD-3: ".ts" when tsx runs the source, ".js" in the compiled production image (tsc output beside each source); the
+ *  folders below are read for files of the kind this file itself was loaded as, so the image never needs the sources. */
+export const SRC_EXT = extname(fileURLToPath(import.meta.url));
+const OF_KIND = new RegExp(`\\${SRC_EXT}$`);
 
 /** Reads every feature file in `dir` and adds its classes to `module`'s controllers and providers (each class once). */
 export async function registerFeatures(module: object, dir = FEATURES_DIR): Promise<string[]> {
-  const files = readdirSync(dir).filter((f) => /\.ts$/.test(f) && !/\.d\.ts$/.test(f)).sort();
+  const files = readdirSync(dir).filter((f) => OF_KIND.test(f) && !/\.d\.ts$/.test(f)).sort();
   for (const f of files) {
     const feature = (await import(pathToFileURL(join(dir, f)).href)).default as Feature | undefined;
     const lists = feature && typeof feature === "object" ? [feature.controllers ?? [], feature.providers ?? []] : null;
@@ -38,16 +42,16 @@ export async function registerFeatures(module: object, dir = FEATURES_DIR): Prom
 // the start-up with the file names: a step out of order or quietly skipped would change the data the run writes.
 const API_SRC = dirname(fileURLToPath(import.meta.url));
 export type Step = { run: (...a: never[]) => unknown; init?: () => unknown };
-const STEP_NAME = /^(\d+)-[a-z0-9]+(?:-[a-z0-9]+)*\.ts$/;
+const STEP_NAME = new RegExp(`^(\\d+)-[a-z0-9]+(?:-[a-z0-9]+)*\\${SRC_EXT}$`);
 
 /** The steps in `dir`, in their file-name number order, each one's init (if any) awaited in that order. */
 export async function featureSteps<S extends Step>(dir: string): Promise<(S & { file: string })[]> {
   const where = (f: string) => { const r = relative(API_SRC, join(dir, f)); return r.startsWith("..") ? join(dir, f) : `api/src/${r}`; };
   const all = readdirSync(dir);
   // Break F2: code in another language or module kind is never skipped quietly, a helper (_*) included.
-  const other = all.filter((f) => /\.(js|mjs|cjs|mts|cts|tsx|jsx)$/.test(f));
+  const other = all.filter((f) => /\.(ts|js|mjs|cjs|mts|cts|tsx|jsx)$/.test(f) && !OF_KIND.test(f) && !/\.d\.ts$/.test(f));
   if (other.length) throw new Error(`${other.map(where).join(", ")}: a step folder holds .ts files only (NNN-<feature>.ts, _<name>.ts); this one would never run.`);
-  const files = all.filter((f) => /\.ts$/.test(f) && !/\.d\.ts$/.test(f) && !f.startsWith("_")).sort();
+  const files = all.filter((f) => OF_KIND.test(f) && !/\.d\.ts$/.test(f) && !f.startsWith("_")).sort();
   const bad = files.filter((f) => !STEP_NAME.test(f));
   if (bad.length) throw new Error(`${bad.map(where).join(", ")}: not a step; name a step NNN-<feature>.ts (NNN its place in the run) and a helper _<name>.ts.`);
   const byNumber = new Map<number, string[]>();

@@ -1,6 +1,10 @@
 # syntax=docker/dockerfile:1
-# PF-7 (walking skeleton, contracts 2026-11-14 §1.3): the Product Studio as one container image — the NestJS API run by
-# tsx, serving the web app Vite built, against PostgreSQL given by DATABASE_URL at run time. US$0, live AI off.
+# PF-7 (walking skeleton, contracts 2026-11-14 §1.3): the Product Studio as one container image — the NestJS API,
+# serving the web app Vite built, against PostgreSQL given by DATABASE_URL at run time. US$0, live AI off.
+# DD-3 (CR-713): the serving image ("run", the last stage and the default target) is compiled: tsc's output and the
+# built web app, production packages only, no tsx, no TypeScript, no prisma CLI. Migrations come from the "migrate"
+# target, which keeps the prisma CLI and the migrations:
+#   docker build -f …/studio/Dockerfile --target migrate -t studio-migrate:local .   (runs `prisma migrate deploy`)
 #
 # Build from the REPOSITORY ROOT (the API reads files beside studio/: prototype/contracts, p2, p3, p5, expected and the
 # official sources, by paths relative to its own folder, api/src/core.ts):
@@ -11,11 +15,15 @@
 # Choices (recorded for the reviewer and PF-8):
 #  * Base: node 24.21.0 (package.json "engines"), Debian bookworm-slim (glibc: Prisma's engines and pg as on the
 #    runners), pinned by the multi-platform index digest of node:24.21.0-bookworm-slim read on 13 Nov 2026.
-#  * Two stages: "build" installs both lockfiles with npm ci (studio, and prototype/env/node for the contracts' ajv,
-#    AIW-D259), builds the web app (vite build) and generates the Prisma client; "run" copies the result, owned by root
-#    and read-only for the app, with only var/ writable.
-#  * Dev packages stay in the image: the API runs from TypeScript with tsx and migrations use the prisma CLI, both dev
-#    dependencies today. A compiled, pruned image is PF-8's to weigh (size, start time); nothing here blocks it.
+#  * Stages: "build" installs both lockfiles with npm ci (studio, and prototype/env/node for the contracts' ajv,
+#    AIW-D259), builds the web app (vite build), generates the Prisma client and compiles the API (tsc -p
+#    api/tsconfig.build.json: each .js beside its .ts, so paths the API works out from its own file stay the same);
+#    "migrate" is build as it is plus the command `prisma migrate deploy` (the cdk migration task and compose's migrate
+#    service run it); "prune" drops the dev packages (npm prune --omit=dev, keeping the generated client in
+#    node_modules/.prisma), each compiled .ts source, prisma.config.ts and the web app's sources but its .js; "run" copies the
+#    result, owned by root and read-only for the app, with only var/ writable, and starts with plain node (DD-3).
+#  * The three folder loaders (features/, the checkpoint steps, the .bypass files) read files of the kind their own
+#    file was loaded as (.js here, .ts under tsx), so the compiled image needs no source (api/src/features.ts SRC_EXT).
 #  * Non-root: the base image's "node" user (uid 1000). No secret in any layer or in ENV: DATABASE_URL comes from the
 #    compose file or the deploy at run time (the smoke script checks docker history and the image's environment).
 #  * The API listens on 127.0.0.1 (api/src/main.ts); deploy/container-entry.mjs forwards 0.0.0.0:8080 to it in the same
@@ -25,7 +33,8 @@
 #    of the skeleton's claims; PF-8 points them at a writable volume or var/ (a STUDIO_* path line, the tech lead's OK).
 #  * /api/health reports sha "unknown" (no .git in the image); PF-8 can pass the commit in (a build arg and one line).
 #  * No Python, poppler or qpdf: form filling (fill-case.ts) and PDF reading are not part of the skeleton; the image
-#    answers health, pages and the API. Adding them is a later row with its own size and gate.
+#    answers health, pages and the API. Adding them is a later row with its own size and gate. Nor tsx: the guarded live
+#    launcher (p2/launch.ts) cannot run here, and live AI is off in every deployed stage (US$0).
 FROM node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20 AS build
 ENV NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false NPM_CONFIG_UPDATE_NOTIFIER=false
 ARG P=ai-workers/problem-1-pathway-setup-and-form-filling
@@ -44,15 +53,40 @@ COPY AGENTS.md ./
 RUN cd ${P}/prototype/studio \
  && ./node_modules/.bin/prisma generate \
  && (cd web && ../node_modules/.bin/vite build) \
+ && ./node_modules/.bin/tsc -p api/tsconfig.build.json --listEmittedFiles | sed -n 's/^TSFILE: //p' > /tmp/emitted \
+ && test "$(wc -l < /tmp/emitted)" -gt 100 \
  && rm -rf var && mkdir var
+
+# DD-3: the migration image. The build stage keeps the prisma CLI (a dev package), prisma.config.ts and prisma/migrations;
+# it runs as the non-root user and only applies migrations (DATABASE_URL given at run time, never in a layer).
+FROM build AS migrate
+ARG P=ai-workers/problem-1-pathway-setup-and-form-filling
+WORKDIR /app/${P}/prototype/studio
+USER node
+CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
+
+# DD-3: production packages only, and build output only. npm prune can drop node_modules/.prisma (no package owns it), so
+# the generated client is set aside and put back. Each .ts that tsc compiled goes (its .js stays), then the web app's
+# sources but its plain .js files (the built web/dist stays; the API serves web/src/…/embed/form-embed.js itself,
+# front-office/sales/embed.ts) and prisma.config.ts (the CLI's file; the CLI is not here).
+FROM build AS prune
+ARG P=ai-workers/problem-1-pathway-setup-and-form-filling
+RUN cd ${P}/prototype/studio \
+ && mv node_modules/.prisma /tmp/.prisma \
+ && npm prune --omit=dev \
+ && rm -rf node_modules/.prisma && mv /tmp/.prisma node_modules/.prisma \
+ && sed 's/\.js$/.ts/' /tmp/emitted | xargs rm -f \
+ && find web/src -type f ! -name '*.js' -delete && rm -f prisma.config.ts \
+ && test ! -e node_modules/.bin/tsx && test ! -e node_modules/.bin/prisma && test ! -e node_modules/typescript
 
 FROM node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20 AS run
 ARG P=ai-workers/problem-1-pathway-setup-and-form-filling
 ENV STUDIO_PORT=4400 STUDIO_PUBLIC_PORT=8080 NPM_CONFIG_UPDATE_NOTIFIER=false
-COPY --from=build /app /app
+COPY --from=prune /app /app
 RUN chown node:node /app/${P}/prototype/studio/var
 WORKDIR /app/${P}/prototype/studio
 USER node
 EXPOSE 8080
-# Migrations are their own step (compose's "migrate" service, the deploy's release step): this command only serves.
-CMD ["./node_modules/.bin/tsx", "--tsconfig", "api/tsconfig.json", "deploy/container-entry.mjs"]
+# Migrations are their own image (the "migrate" target: compose's migrate service, the deploy's migration task): this
+# command only serves, compiled, with plain node (DD-3).
+CMD ["node", "deploy/container-entry.mjs"]

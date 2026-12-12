@@ -15,6 +15,9 @@
 #        secret, token, credential, a NAME that is or ends in _KEY, _SK, _PASS, _PWD, or a lower-case name_key), and secret-shaped values (a private
 #        key, a URL with a password, Stripe sk_/rk_/whsec_, AWS AKIA…, GitHub gh?_…, a JWT eyJ….…, Slack xox?-…).
 #        What it finds is shown masked: the log never repeats a secret.
+#     6. compiled (DD-3, CR-713): inside the image `npm ls --omit=dev` exits 0 (every production package present and
+#        valid), no devDependency of package.json is installed, no tsx, TypeScript or prisma CLI is there, and the
+#        image's command starts plain node, not tsx.
 # bash 3.2 compatible (the Mac). Needs curl. Never calls a model; US$0.
 set -uo pipefail
 BASE="${1:-}"; shift || true
@@ -84,6 +87,24 @@ if [ -n "$IMAGE" ]; then
     if [ -n "$hits" ]; then fail "no secret: secret-shaped text in the image's environment or history: $hits"
     else pass "no secret: environment ($(wc -l < "$TMP/env.txt" | tr -d ' ') names) and history ($(wc -l < "$TMP/history.txt" | tr -d ' ') layers) hold nothing secret-shaped"; fi
   fi
+fi
+
+# 6. compiled, production packages only (DD-3)
+if [ -n "$IMAGE" ]; then
+  cmd=$(docker image inspect -f '{{join .Config.Cmd " "}}' "$IMAGE" 2>/dev/null)
+  lsout=$(docker run --rm --entrypoint npm "$IMAGE" ls --omit=dev --depth=0 2>&1); lscode=$?
+  # Every devDependency still on disk, and the three tools by their own names (a bin link or the package folder).
+  dev=$(docker run --rm --entrypoint node "$IMAGE" -e '
+    const fs = require("node:fs"), d = Object.keys(JSON.parse(fs.readFileSync("package.json", "utf8")).devDependencies ?? {});
+    const left = d.filter((n) => fs.existsSync("node_modules/" + n));
+    for (const t of ["tsx", "tsc", "prisma"]) if (fs.existsSync("node_modules/.bin/" + t)) left.push(".bin/" + t);
+    console.log(d.length + " " + left.join(","));' 2>&1)
+  ndev=${dev%% *}; left=${dev#* }
+  if [ "$lscode" != 0 ]; then fail "compiled: npm ls --omit=dev in the image exited $lscode: $(printf '%s' "$lsout" | grep -iE 'missing|invalid|extraneous|ERR' | head -3 | paste -sd ';' -)"
+  elif ! printf '%s' "$ndev" | grep -qE '^[0-9]+$' || [ "$ndev" = 0 ]; then fail "compiled: could not read package.json's devDependencies in the image ($dev)"
+  elif [ -n "$left" ]; then fail "compiled: dev packages in the image: $(printf '%s' "$left" | cut -c1-200)"
+  elif printf '%s' "$cmd" | grep -qE 'tsx|\.ts( |$)'; then fail "compiled: the image's command runs TypeScript: $cmd"
+  else pass "compiled: npm ls --omit=dev exit 0, none of $ndev dev packages and no tsx, tsc or prisma CLI in the image; command: $cmd"; fi
 fi
 
 [ "$fails" = 0 ] && { echo "skeleton smoke: all steps passed ($BASE)"; exit 0; }

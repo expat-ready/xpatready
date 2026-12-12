@@ -230,6 +230,14 @@ const withoutF3g = (t0: Template) => {
     const doc = r.Properties!.PolicyDocument as { Statement: { Action?: unknown; Resource?: unknown }[] };
     doc.Statement = doc.Statement.filter((st) => !(JSON.stringify(st.Action) === JSON.stringify(["ses:SendEmail", "ses:SendRawEmail"]) && /:identity\/[^"*]+@[^"*]+"\]\]\}$/.test(JSON.stringify(st.Resource)) && JSON.stringify(st.Resource).includes(":ses:ca-central-1:")));
   }
+  // DD-3 (R1.1): the migration task's image on its own MigrateImageDigest parameter is put back on ImageDigest, and that
+  // parameter taken out (held by service.test.ts's DD-3 tests); any other image or parameter change still changes the hash
+  const ps = (t.Parameters ?? {}) as Record<string, unknown>, mig = Object.keys(ps).find((k) => /^AppMigrateImageDigest/.test(k)), serve = Object.keys(ps).find((k) => /^AppImageDigest/.test(k));
+  if (mig && serve) {
+    delete ps[mig];
+    for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::ECS::TaskDefinition")
+      for (const c of r.Properties!.ContainerDefinitions as { Image?: unknown }[]) c.Image = JSON.parse(JSON.stringify(c.Image).replaceAll(`{"Ref":"${mig}"}`, `{"Ref":"${serve}"}`));
+  }
   return t;
 };
 const sha = (t: Template) => createHash("sha256").update(JSON.stringify(withoutF3g(t))).digest("hex");
