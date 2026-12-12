@@ -71,8 +71,9 @@ export class CaseLinks {
       if (toCaseId.toLowerCase() === from.id.toLowerCase()) problem(400, "Check the details", "A case is not linked to itself: choose the other case.", { code: "SELF_LINK", fields: { toCaseId: "A case is not linked to itself." } });
       const to = await this.visible(tx, scope, toCaseId);
       if (!to) return notFound("case to link to");
-      // Both cases held for the transaction, in id order, so two links between the same cases at once never deadlock.
-      await tx.$queryRaw`select id from runtime_case where id = any(${[from.id, to.id].sort()}::uuid[]) and firm_id = ${ctx.firmId}::uuid order by id for update`;
+      // Both cases held for the transaction (review r1 N2: FOR NO KEY UPDATE, as submission.ts, so other writes on the
+      // cases go on), so neither case's row changes firm or goes away under the insert; taken in id order.
+      await tx.$queryRaw`select id from runtime_case where id = any(${[from.id, to.id].sort()}::uuid[]) and firm_id = ${ctx.firmId}::uuid order by id for no key update`;
       const row = await tx.caseLink.create({ data: { firmId: ctx.firmId, fromCaseId: from.id, toCaseId: to.id, kind, createdBy: `staff:${ctx.staffId}` } });
       await this.audit(tx, ctx, from, "case.link.created", `Linked to ${to.caseNumber} (${KIND_WORDS[kind]})`, { linkId: row.id, toCaseId: to.id, toCaseNumber: to.caseNumber, kind });
       return this.lineOf(row, from.id, { id: to.id, caseNumber: to.caseNumber, canOpen: true });
@@ -94,7 +95,7 @@ export class CaseLinks {
       const otherId = row.fromCaseId === c.id ? row.toCaseId : row.fromCaseId;
       const other = await tx.case.findFirst({ where: { id: otherId, firmId: ctx.firmId }, select: { caseNumber: true } });
       const sees = !!(await this.visible(tx, scope, otherId));
-      await this.audit(tx, ctx, c, "case.link.ended", `Link to ${other?.caseNumber ?? "another case"} (${KIND_WORDS[row.kind as Kind]}) ended`, { linkId: row.id, otherCaseId: otherId, kind: row.kind });
+      await this.audit(tx, ctx, c, "case.link.ended", `Link to ${other?.caseNumber ?? "another case"} (${KIND_WORDS[row.kind as Kind]}) ended`, { linkId: row.id, otherCaseNumber: other?.caseNumber ?? null, kind: row.kind });   // review r1 N3: the number, never an id the person may not open
       return this.lineOf(row, c.id, { id: sees ? otherId : null, caseNumber: other?.caseNumber ?? "", canOpen: sees });
     });
   }

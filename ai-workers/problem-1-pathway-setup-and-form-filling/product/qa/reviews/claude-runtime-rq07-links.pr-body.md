@@ -32,7 +32,7 @@ Docs read: none (no new library API; Prisma relations, zod `strictObject`/`enum`
 
 ## Checks and results
 Isolated copy `rq07` on :4737, a fresh database with every migration applied from empty (this one included):
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_case_rq07_case_links.ts 4737 xr_studio_rq07`: **20/20 PASS, exit 0** on the first try (DW1-DW6 each a pass and a fail, M1-M3, the mutation).
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_case_rq07_case_links.ts 4737 xr_studio_rq07`: **20/20 PASS, exit 0** on the first try (DW1-DW6 each a pass and a fail, M1-M3, the mutation); 23/23 after review round 1 (below).
 * `check_features_registry.ts`: 27 passed, exit 0. `check_pf12_walls.ts`: 111 passed, exit 0 (the new table is walled; its trigger functions run as xr_wall_reader). `check_pf11x_p2_export_schema.ts`: 16 passed, exit 0 (case_link placed in the firm download). `check_pf11x_case_firm_export.ts`: 18 passed, exit 0.
 * `check_csw3_firm_scope.ts` (isolated copy `rt_csw3` on :4496, PLATFORM_IDENTITY=local): **165/165 passed, exit 0** (census 70 files, 58 PROVEN with case-links).
 * `migration-slots.py check origin/main..HEAD`: PASS (1 new migration after main's newest 20261212150000). `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base, exit 0. eslint on the new files: clean.
@@ -52,6 +52,17 @@ Mutation: the row's named mutation is in the check (MUT): on a scratch copy, the
 Card: `api/src/MODULE.cases.rows/RQ-07.md` (entry points, table, test). `api/src/features/MODULE.md`: card unchanged, reason: a new feature file only, as every feature row adds.
 
 On the demo: nothing visible yet (API only; the badge on the case page is part 2). Cost: US$0, live AI off. Size: about 450 lines including the test. Context share: about 40%.
+
+## Review round 1 (reviewer Changes, 2 Important, 3 Nit; breaker Changes, 1 Major, 2 Minor; both on 885d972ecc), answered in the next commit
+* Breaker M1, Major (the app role could delete a link from inside a trigger of its own, past the guard's depth test): fixed. `REVOKE DELETE, TRUNCATE ON case_link FROM xr_data`, as PF-15b, PF-21b and PF-10a do for their kept tables; the cascade of a case's removal runs with the owner's rights and still passes. Test: DW3 fail (break r1), run as xr_app with the walls on: the breaker's own temp-trigger delete → `permission denied`.
+* Breaker m1, Minor (a link inserted as ENDED, or with back-dated times): fixed. `case_link_guard` now runs on INSERT too: a link is made ACTIVE, `created_at` is the database's clock, and an end sets `ended_at` to the database's clock. Test: the same DW3 line.
+* Breaker m2, Minor (a tab or no-break space as "by"): fixed. `created_by` and `ended_by` must be a plain actor id (`^[A-Za-z0-9:._@-]{1,200}$`). Test: the same DW3 line.
+* Reviewer I1, Important (number only on the end route not proved): fixed with a test. A new DW4 pass line: a view.own user ends, from A1, a link to A3 they cannot open; the answer has no id, `canOpen: false` and A3's number. The DW5 audit counts follow.
+* Reviewer I2, Important (the cascade through the guard not proved): fixed with a test. New line M4 on the scratch copy: deleting a case takes its link, and a direct delete of the same link is refused.
+* Reviewer N1: `case-links` added to `CASE_AREA_FILES` (`firm-sections.ts`), so the export check reads the new schema file.
+* Reviewer N2: the cases are held `FOR NO KEY UPDATE` (as `submission.ts`), and the comment says why.
+* Reviewer N3: the "link ended" audit line stores the other case's number, not its id.
+* After the fixes, on a fresh isolated copy: `check_case_rq07_case_links.ts` **23/23, exit 0**; `check_pf12_walls.ts` 111, `check_pf11x_p2_export_schema.ts` 16, `check_pf11x_case_firm_export.ts` 18, all exit 0.
 
 ## Questions
 1. **`.mergify.yml` (the founder's gate file, one line):** `prisma/schema/case-links.prisma` is not on the `case-side` list; `api/src/case-links.ts` already matches `case-*.ts`. Recommendation: the tech lead adds the schema file to `case-side` and runs `migration-slots.py mergify --write` in a records batch so `case-links` gets its own `mig-` slot. Until then this migration is named `shared` (the strictest slot), as `migration-slots.py` prescribes for a new schema file.

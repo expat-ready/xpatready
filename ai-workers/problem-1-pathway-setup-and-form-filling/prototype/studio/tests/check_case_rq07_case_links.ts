@@ -119,8 +119,23 @@ try {
   ok("RQ-07 DW3 fail: an ended link cannot be re-ended (409 LINK_ENDED); the database refuses changing it, re-opening it, deleting it and emptying the table",
     again.status === 409 && again.body?.code === "LINK_ENDED" && /only ends, once/.test(reEnd) && /only ends, once/.test(reopen) && /never deleted/.test(del) && /never deleted/.test(trunc) && count() === 1,
     { again: [again.status, again.body?.code], reEnd: reEnd.slice(0, 120), reopen: reopen.slice(0, 120), del: del.slice(0, 120), trunc: trunc.slice(0, 120) });
+  // Break r1 (M1, m1, m2), as the app's own role with the firm walls on: no DELETE right (so a DELETE run from a trigger of
+  // the caller's own cannot pass the guard's depth test), a link is written ACTIVE at the database's clock and ended at it,
+  // and "by" is a plain actor id.
+  const asApp = (q: string) => errOf(() => sql(`set role xr_app; select set_config('app.firm_id', '${FA}', false); ${q}`));
+  const viaTrigger = asApp(`create temp table rq07_t (x int); create function pg_temp.rq07_zap() returns trigger language plpgsql as $z$ begin delete from public.case_link where id = '${LID}'; return null; end $z$;
+    create trigger rq07_zap after insert on rq07_t for each row execute function pg_temp.rq07_zap(); insert into rq07_t values (1)`);
+  const madeEnded = asApp(`insert into case_link (firm_id, from_case_id, to_case_id, kind, status, ended_at, ended_by, created_by) values ('${FA}', '${A2.id}', '${A3.id}', 'RELATED', 'ENDED', now(), 'sql', 'sql')`);
+  const blankBy = asApp(`insert into case_link (firm_id, from_case_id, to_case_id, kind, created_by) values ('${FA}', '${A2.id}', '${A3.id}', 'RELATED', E'\\t')`);
+  const backdated = asApp(`insert into case_link (firm_id, from_case_id, to_case_id, kind, created_by, created_at) values ('${FA}', '${A2.id}', '${A3.id}', 'STREAM_CHANGED', 'sql', '1990-01-01')`);
+  const stamped = sql(`select (created_at > now() - interval '5 minutes')::text from case_link where from_case_id = '${A2.id}' and kind = 'STREAM_CHANGED'`);
+  const endBack = asApp(`update case_link set status = 'ENDED', ended_by = 'sql', ended_at = '1900-01-01' where from_case_id = '${A2.id}' and kind = 'STREAM_CHANGED'`);
+  const endStamp = sql(`select (ended_at > now() - interval '5 minutes')::text from case_link where from_case_id = '${A2.id}' and kind = 'STREAM_CHANGED'`);
+  ok("RQ-07 DW3 fail (break r1): as the app's role, a DELETE run from a trigger of its own is refused (no DELETE right); a link written ENDED or with a blank \"by\" is refused; a back-dated create or end takes the database's clock",
+    /permission denied/.test(viaTrigger) && /made ACTIVE/.test(madeEnded) && /case_link_by_ok/.test(blankBy) && backdated === "" && stamped === "true" && endBack === "" && endStamp === "true" && sql(`select count(*) from case_link where id = '${LID}'`) === "1",
+    { viaTrigger: viaTrigger.slice(0, 160), madeEnded: madeEnded.slice(0, 120), blankBy: blankBy.slice(0, 120), backdated: backdated.slice(0, 120), stamped, endBack: endBack.slice(0, 120), endStamp });
   const relink = await run(() => inA(() => links.link(all, A1.id, { toCaseId: A2.id, kind: "REAPPLICATION_OF" })));
-  ok("RQ-07 DW3 pass: once ended, the same two cases may be linked again with that kind (a new row; the ended one stays)", relink.status === 200 && count() === 2 && count("status = 'ENDED'") === 1, { relink: relink.status, rows: count() });
+  ok("RQ-07 DW3 pass: once ended, the same two cases may be linked again with that kind (a new row; the ended one stays)", relink.status === 200 && count() === 3 && count("status = 'ENDED'") === 2, { relink: relink.status, rows: count() });
 
   // DW4: `own` may open A1 only (team row); A3 is outside their scope.
   const toA3 = await run(() => inA(() => links.link(all, A1.id, { toCaseId: A3.id, kind: "WORKER_PERMIT" })));
@@ -133,16 +148,22 @@ try {
   const ownReads = await run(() => inA(() => links.list(own, A3.id)));
   const ownLinks = await run(() => inA(() => links.link(own, A1.id, { toCaseId: A3.id, kind: "RELATED" })));
   const ownEnds = await run(() => inA(() => links.end(own, A3.id, toA3.body?.id)));
+  // Review r1 I1: ending, from a case they can open, a link to a case they cannot: the answer names the other case by number only.
+  const toA3b = await run(() => inA(() => links.link(all, A1.id, { toCaseId: A3.id, kind: "RELATED" })));
+  const ownEnd = await run(() => inA(() => links.end(own, A1.id, toA3b.body?.id)));
+  ok("RQ-07 DW4 pass (review r1 I1): ending, from a case they can open, a link to a case they cannot, the answer shows the other case's number only (no id, canOpen false)",
+    toA3b.status === 200 && ownEnd.status === 200 && ownEnd.body?.status === "ENDED" && ownEnd.body?.other?.id === null && ownEnd.body?.other?.canOpen === false && ownEnd.body?.other?.caseNumber === A3.no && !JSON.stringify(ownEnd.body).includes(A3.id),
+    { toA3b: toA3b.status, ownEnd: ownEnd.body });
   ok("RQ-07 DW4 fail: the same user reading the other case's links, linking to it or ending a link from it gets 404 in the words of another firm's case; nothing written",
     ownReads.status === 404 && ownLinks.status === 404 && ownEnds.status === 404 && count("status = 'ACTIVE'") === 2,
     { ownReads: ownReads.status, ownLinks: [ownLinks.status, ownLinks.body?.detail], ownEnds: ownEnds.status });
 
   // DW5
-  ok("RQ-07 DW5 pass: one audit line per link made (on the case it was made from: three) and one per link ended (on the case it was ended from)",
-    audits("case.link.created", A1.id) === 3 && audits("case.link.ended", A2.id) === 1 && audits("case.link.ended", A1.id) === 0,
+  ok("RQ-07 DW5 pass: one audit line per link made (on the case it was made from: four) and one per link ended (on the case it was ended from: one on A2, one on A1)",
+    audits("case.link.created", A1.id) === 4 && audits("case.link.ended", A2.id) === 1 && audits("case.link.ended", A1.id) === 1,
     { created: audits("case.link.created", A1.id), endedA2: audits("case.link.ended", A2.id), endedA1: audits("case.link.ended", A1.id) });
   ok("RQ-07 DW5 fail: a refused link or end writes no audit line (none on B1 or A3, none for the second A2 → A1 attempt)",
-    audits("case.link.created", B1.id) === 0 && audits("case.link.created", A2.id) === 0 && audits("case.link.ended", A3.id) === 0 && Number(sql(`select count(*) from audit_event where action like 'case.link.%' and detail->>'firmId' = '${FA}' and entity_key in ('${A1.id}','${A2.id}','${A3.id}')`)) === 4);
+    audits("case.link.created", B1.id) === 0 && audits("case.link.created", A2.id) === 0 && audits("case.link.ended", A3.id) === 0 && Number(sql(`select count(*) from audit_event where action like 'case.link.%' and detail->>'firmId' = '${FA}' and entity_key in ('${A1.id}','${A2.id}','${A3.id}')`)) === 6);
 
   // DW6: the declared keys (PF-4's guard reads them; a route without them would fall back to x-actor).
   const keysOf = (m: string) => (Reflect.getMetadata(PLATFORM_ACCESS, (CaseLinksController.prototype as unknown as Record<string, object>)[m]) as { keys?: string[] } | undefined)?.keys ?? [];
@@ -173,8 +194,15 @@ try {
   const gone = S(`select count(*) from pg_class where relname = 'case_link'`) + S(`select count(*) from pg_proc where proname in ('case_link_guard', 'case_link_kept')`);
   F(join(MIG, NEW, "migration.sql"));
   ok("RQ-07 M3 pass: rollback.sql removes the table and its two functions, and the migration then applies again", gone === "00" && S(`select count(*) from pg_class where relname = 'case_link'`) === "1", { gone });
+  // Review r1 I2: a case's own removal (fixtures, restores, the demo reset) takes its links through the key's cascade,
+  // the one delete the guard lets through; a direct delete of the same link is refused.
+  S(`set session_replication_role = origin; select set_config('app.firm_id', '${SA}', false); insert into case_link (firm_id, from_case_id, to_case_id, kind, created_by) values ('${SA}', '${c1}', '${c2}', 'RELATED', 'sql')`);
+  const directDel = errOf(() => S(`delete from case_link where from_case_id = '${c1}'`));
+  const caseDel = errOf(() => S(`set session_replication_role = origin; delete from runtime_case where id = '${c1}'`));
+  ok("RQ-07 M4 pass (review r1 I2): deleting a case takes its links (the cascade passes the guard); a direct delete of the link is refused",
+    /never deleted/.test(directDel) && caseDel === "" && S(`select count(*) from case_link where from_case_id = '${c1}' or to_case_id = '${c1}'`) === "0", { directDel: directDel.slice(0, 160), caseDel: caseDel.slice(0, 300) });
   // The key check, then the mutation: the same insert with the firm part dropped from the foreign key.
-  const crossScratch = `set session_replication_role = origin; select set_config('app.firm_id', '${SA}', false); insert into case_link (firm_id, from_case_id, to_case_id, kind, created_by) values ('${SA}', '${c1}', '${c3}', 'RELATED', 'sql')`;
+  const crossScratch = `set session_replication_role = origin; select set_config('app.firm_id', '${SA}', false); insert into case_link (firm_id, from_case_id, to_case_id, kind, created_by) values ('${SA}', '${c2}', '${c3}', 'RELATED', 'sql')`;
   ok("RQ-07 MUT (as built): on the scratch copy the cross-firm insert is refused by the composite key", /case_link_to_case_id_firm_id_fkey/.test(errOf(() => S(crossScratch))));
   S(`alter table case_link drop constraint case_link_from_case_id_firm_id_fkey, drop constraint case_link_to_case_id_firm_id_fkey;
     alter table runtime_case add constraint rq07_mut_id unique (id);

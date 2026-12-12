@@ -84,7 +84,7 @@ export const CASE_LEFT_OUT: Readonly<Record<string, string>> = Object.freeze({
   DemoMessage: "the stand-in inbox copy of each link and code email: its body holds the link's live token and the one-time code (secrets; review I1); each link is in client-links.csv",
 });
 /** The schema area files whose firm tables, and case-linked tables, the case side owns for this download. */
-export const CASE_AREA_FILES = Object.freeze(["cases", "answers", "evidence", "filings", "submission", "case-notes", "case-at-risk", "case-search", "review", "links", "case-corporate"]);
+export const CASE_AREA_FILES = Object.freeze(["cases", "answers", "evidence", "filings", "submission", "case-notes", "case-at-risk", "case-search", "review", "links", "case-corporate", "case-links"]);
 
 /** A transaction whose `findMany` on each table reads `where: { case: { firmId } }` in place of tableSection's
  *  `where: { firmId }` (the same firm, through the row's case; the rest of tableSection's work unchanged). */
