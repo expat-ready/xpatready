@@ -8,26 +8,30 @@
 import { createElement as h, type ReactNode } from "react";
 import { Body, Container, Head, Html, Img, Section, Text, render } from "react-email";
 import type { EmailBrand } from "../../branding/branding.ts";
+import { EMAIL_TOKENS as T } from "./email-tokens.ts";
 
-const FONT = "Arial,Helvetica,sans-serif";
+// PL-10: every colour, size and space below comes from the one token file (web/src/styles/tokens.tokens.json, group
+// "email"), through email-tokens.ts, which tools/tokens.mjs writes from it. No raw hex or px here (check_pl10_tokens.ts).
+const FONT = T.font.family;
+const LOGO = Number.parseInt(T.size.logo, 10);
 const lines = (t: string, style: Record<string, string>) => t.split(/\n{2,}/).map((p, i) => h(Text, { key: i, style }, ...p.split("\n").flatMap((l, j) => j ? [h("br", { key: j }), l] : [l])));
 
 /** The rendered HTML of one firm email. `replyable` false: a platform account message, nobody to reply to. */
 export async function emailLayout(brand: EmailBrand, words: { subject: string; text: string; html?: string }, replyable = true): Promise<string> {
-  const p = { margin: "0 0 16px", fontSize: "15px", lineHeight: "22px", color: "#1f2933", fontFamily: FONT };
+  const p = { margin: `0 0 ${T.space.gap}`, fontSize: T.size.body, lineHeight: T.size.bodyLine, color: T.color.text, fontFamily: FONT };
   const header: ReactNode[] = [];
   // Width and height as attributes too: Outlook ignores CSS sizes (review m8 on #2624).
-  if (brand.logoUrl) { const w = brand.logoWidth ?? 48, ht = brand.logoHeight ?? 48; header.push(h(Img, { key: "logo", src: brand.logoUrl, alt: brand.name, width: String(w), height: String(ht), style: { display: "block", width: `${w}px`, height: `${ht}px`, margin: "0 0 8px" } })); }
-  header.push(h(Text, { key: "name", style: { margin: "0", fontSize: "18px", fontWeight: "bold", color: "#1f2933", fontFamily: FONT } }, brand.name));
+  if (brand.logoUrl) { const w = brand.logoWidth ?? LOGO, ht = brand.logoHeight ?? LOGO; header.push(h(Img, { key: "logo", src: brand.logoUrl, alt: brand.name, width: String(w), height: String(ht), style: { display: "block", width: `${w}px`, height: `${ht}px`, margin: `0 0 ${T.space.smallGap}` } })); }
+  header.push(h(Text, { key: "name", style: { margin: "0", fontSize: T.size.title, fontWeight: "bold", color: T.color.text, fontFamily: FONT } }, brand.name));
   const body = words.html !== undefined ? h("div", { style: p, dangerouslySetInnerHTML: { __html: words.html } }) : lines(words.text, p);
-  const small = { margin: "0 0 8px", fontSize: "12px", lineHeight: "18px", color: "#52606d", fontFamily: FONT };
+  const small = { margin: `0 0 ${T.space.smallGap}`, fontSize: T.size.small, lineHeight: T.size.smallLine, color: T.color.muted, fontFamily: FONT };
   const doc = h(Html, { lang: "en" },
     h(Head, null, h("title", null, words.subject)),
-    h(Body, { style: { margin: "0", backgroundColor: "#f4f5f7", fontFamily: FONT } },
-      h(Container, { style: { maxWidth: "600px", backgroundColor: "#ffffff" } },
-        h(Section, { style: { padding: "16px 24px", borderBottom: `3px solid ${brand.colour}` } }, ...header),
-        h(Section, { style: { padding: "24px" } }, body),
-        h(Section, { style: { padding: "16px 24px", borderTop: "1px solid #e4e7eb" } },
+    h(Body, { style: { margin: "0", backgroundColor: T.color.page, fontFamily: FONT } },
+      h(Container, { style: { maxWidth: T.size.width, backgroundColor: T.color.card } },
+        h(Section, { style: { padding: `${T.space.headerPad} ${T.space.pad}`, borderBottom: `${T.size.headerRule} solid ${brand.colour}` } }, ...header),
+        h(Section, { style: { padding: T.space.pad } }, body),
+        h(Section, { style: { padding: `${T.space.headerPad} ${T.space.pad}`, borderTop: `${T.size.footerRule} solid ${T.color.rule}` } },
           ...(brand.footer ? lines(brand.footer, small) : []),
           h(Text, { style: small }, `Sent by ${brand.name}.${replyable ? " Reply to this email to reach them." : ""}`)))));
   return render(doc);
