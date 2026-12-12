@@ -157,3 +157,50 @@ Earlier open items: none was Important. N3 (Nit) stays as recorded in round 2 an
 
 Verdict: Approve 8a09e2bdfa9e27ca5a229626237a3b9502c5befe
 Reviewer: Approve 8a09e2bdfa9e27ca5a229626237a3b9502c5befe
+
+## Round 4 (diff-only, 615dd4d6)
+Scope: `git diff 34671158 615dd4d6d6` only (3 files, +15/-2: `api/src/demo.ts`, `api/src/library-client-words-seed.ts`,
+`tests/check_s6_p149.ts`). Cause: CI `parts (19)` failed at C3.6 P-149 (one door for new library items) on the seed's
+`answerList.create`. The tech lead chose option A on the PR (Lead 7, comment 7645501544). This fixes the root cause in
+the way the Lead decided: an exception for the one file, tied to the citation. It is not a looser scan.
+
+Rounds: this is the 4th round. REVIEW.md §6 asks for a `Lead allows round 3:` line beyond round 2. Lead 7's comment
+says "Push, get a diff-only review", which allows this round in substance, but it is not that exact line. If
+`review-rounds.py` counts it, the Lead (or a `Fresh reviewer:` line) has to clear it. That is a process point, not a
+finding against the code.
+
+0 Important, 1 Nit, 0 Pre-existing.
+
+**Condition 1 (one ALLOW line, that file only, the exact comment): met.** `tests/check_s6_p149.ts:398-399` has one
+entry with `file: "library-client-words-seed.ts"`. Its comment matches the Lead's text word for word. The scan compares
+the file name exactly (`a.file === h.file`, `:408`), so there is no folder or pattern. Planted case: the same cited
+line in `other-seed.ts` is still caught (`:422`).
+
+**Condition 2 (only SOURCE_BACKED with a citation, plus a check): met.**
+- `CITED_LIST` (`:393`) needs `answerList.create({ data: {` followed on the same line by both
+  `sourceBasis: "SOURCE_BACKED"` and `sourceNote: source\b`.
+- I checked it by hand. It accepts the one real create (`library-client-words-seed.ts:47`). It rejects a create with no
+  `sourceNote`, one with `ILLUSTRATIVE`, one with `sourceNote: sourceless`, and any `createMany`.
+- A create split over several lines would fail on its first line, so it too would be caught.
+- The planted fail cases (`:420-422`) each expect 1 hit and are not exempted, so they fail if the regex or the file
+  match is loosened.
+- The seed-file check (`:418-419`) needs at least one create line and every one to match `CITED_LIST`.
+- The guard `if (!source.trim()) throw` (`seed.ts:36`) refuses an empty or blank citation. `source` is
+  `seed.source ?? COUNTRY_LIST_SOURCE`, so an empty string passed in reaches the guard.
+
+**Condition 3 (`loadSix` comment): met.** `api/src/demo.ts:333-334` names the exception, IMM 5257 (09-2023), P-170 and
+P-149.
+
+**Migrations:** no migration file changed between 34671158 and 615dd4d6. I did not rerun the database test (the
+builder reports 95 PASS / 0 FAIL on an isolated copy). The parts this diff changes are a static source scan, and I
+checked those directly. Port 4400 was not used.
+
+**N4 (Nit): the citation guard runs after the wording writes; class "check after a partial write".**
+`api/src/library-client-words-seed.ts:36` throws only after the client-wording loop (`:25-32`) has already updated rows
+(not in a transaction). So a blank citation leaves the drafted wording saved and no lists written. Latent: today's only
+caller passes the constant citation. Fix: move the guard to the top of `seedReleaseContent` (after `:19`).
+
+Earlier open items: none was Important. N3 (Nit) stays as recorded in round 2.
+
+Verdict: Approve 615dd4d6d6c747aa3f6d1d1ae83690e4086ac68d
+Reviewer: Approve 615dd4d6d6c747aa3f6d1d1ae83690e4086ac68d
