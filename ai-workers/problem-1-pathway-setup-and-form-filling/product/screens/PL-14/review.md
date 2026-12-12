@@ -112,3 +112,30 @@ Not checked: a real screen reader, an intended user's walk (D17 and D20 simulate
 **Verdict: Changes** (screen skill: Ship after fixes). Fix FR-1 (one count, one label, one PN1 pass and fail pair). The Nits are optional.
 
 Fresh reviewer: Changes 322cd746425457d7c33a46a4aa0604c72b3d8416
+
+## Round 3 (diff only, allowed by the tech lead's "Lead allows round 3:" line)
+Diff only: `git diff 322cd746425457d7c33a46a4aa0604c72b3d8416..e843d113fcaaebd2c937ed7baa50a169ae459d11` (8 files, the fixes for FR-1, N1 and N2 plus records). Nothing outside it is raised. Not a risky PR (public route, P-823).
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+### What I ran (isolated `rev3_pl14` on :4656, live AI off, US$0, stopped after)
+* `npx tsx tests/check_pl14_proof_numbers_browser.ts 4656 xr_studio_rev3_pl14` on HEAD e843d113fc: **31/31, exit 0**. Matches the builder's figure.
+* `GET /api/public/coverage`: `programs 5, sample_programs 5, sample_rows 5, editions 20, sample_editions 20, cited_fees 7`.
+* `npx tsx tools/proof-numbers.ts 4656`: `**5** programs (Sample: 5 without an official source) · **20** form editions covered (Sample: 20 without an official source) · **7** fee lines with an official citation (…)`, exit 0.
+
+### Earlier findings
+* **FR-1 (P-170, official values only): fixed, root cause.** `coverage-rows.ts:100-101` counts `sample_programs` from the data: the distinct programs (same key as `programs`) that have a Sample release, which errs on the safe side. The zod `Coverage` shape refuses a missing or impossible value (`coverage-page.tsx:22`). The strip shows the label from that count (`proof-numbers.tsx:14,29-33`) and the basis line now names programs (`:38`). The tool prints the same (`tools/proof-numbers.ts:14-15`). Tests: the pass case says the programs label equals the read's count and the read is above 0 (`check_pl14_proof_numbers_browser.ts:124`). It would fail without the label, since then `got` is 0. The fail case plants 0 for both counts and requires no `[data-proof-sample]` at all (`:125-126`). PN5 adds `sample_programs === 0` for a non-Sample release. PN6 still keeps every part of each figure inside its card at 5 widths, with the second label on programs.
+* **N1 (stale PR body): fixed.** The PR body (`qa/reviews/claude-sharp-darwin-6si3se.pr-body.md`) now quotes the current basis line and tool output, says 31/31 on the final head, and lists the fresh-reviewer round.
+* **N2 (hover-only hint): fixed.** The `title` is gone from the Pill (`proof-numbers.tsx:31`), and the visible label carries the meaning.
+
+### New in the diff
+No new finding. The cited fee lines figure is checked never to carry a Sample label (`check_pl14…:63`). The tool's `{programs, editions}[k]` lookup only ever sees the fixed `PROOF_KEYS`.
+
+### Journey score
+**9.5 / 10, pass** (no 0). Trust and sources goes back to 1 because FR-1 is fixed. Speed stays at ½ (LCP and CLS not measured under JOURNEY_STRICT). Report: `journey-test-reviewer-2026-12-12.md`. I did not add a section there: this round only wrote review.md, as instructed.
+
+Not checked: a real screen reader, an intended user's walk.
+
+**Verdict: Approve** (screen skill: Ship). No open Important.
+
+Reviewer: Approve e843d113fcaaebd2c937ed7baa50a169ae459d11
