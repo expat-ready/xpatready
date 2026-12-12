@@ -4,14 +4,18 @@
 
 **pr-suites on f49890085:** PR_SUITES_LINE
 
-**Verdict, all 15 journeys: 5 pass · 5 part · 2 fail · 3 parts missing ... see below.**
-VERDICT_LINE
+**Verdict, all 15 journeys: 5 pass · 4 part · 2 fail · 4 parts missing (GJ 5/15, unchanged in count).**
+* Pass: GJ1, GJ4, GJ5, GJ6, GJ15 (every step re-run green on f49890085).
+* Part: GJ2, GJ3, GJ8, GJ9.
+* Fail: GJ7, and GJ11 (fail on one copy).
+* Parts missing: GJ10, GJ12, GJ13, GJ14.
+* Of the fixes the brief named: **GJ2's** (QA-1066) is proved green, but j_20 now holds GJ2 (QA-1085, a race in the walk). **GJ3's** (AG7-IMPORTCASE) is green, and AG18-CASE is still open. **GJ10's part** (CP1-PASSWORD) is green, and two parts are still open. No journey changed verdict.
 
 **Moved since 12 Dec 11:12 IST (5/15):**
 * **GJ2 part → part (new reason).** The keyed Stripe step is green again: walks-stripe run [48957663362](https://github.com/expat-ready/xpatready/actions/runs/48957663362) on main 944383147 (the QA-1066 merge, #6562): **j_91 success, j_57 success**. No walks-stripe run since, because no later merge touched its paths. QA-1066 is closed. What holds GJ2 now is **j_20** (seat limit, plan change), red on main in 2 of 3 runs here: 62 PASS 4 FAIL, then 66/0, then 62/4. The cause is in the walk, not the product (**QA-1085**, below). Recommendation: count GJ2 as pass once j_20 is green twice in a row (Question 1).
 * **GJ3 stays part, narrower.** AG7-IMPORTCASE is on main: check_ag7_importcase 23/23 exit 0 (an imported case is marked imported, bound to today's release, and its values wait for an officer's confirm). Open cases still cannot be imported through Settings › Import: AG18-CASE is PR #6661, not merged. QA-1069 stays open, now naming AG18-CASE only.
 * **GJ10 stays parts missing, one part fewer.** CP1-PASSWORD is on main: check_cp1_password 55/0 exit 0, check_cp1_password_browser 27/0 exit 0. CP1-PORTAL-TODO is not built (#6627 merged only its two questions), and CP1-PORTAL-SWITCH is PR #6649, not merged.
-* **GJ14 stays parts missing, one part fewer.** RQ-04 and RQ-07 part 1 are on main (#6563, #6636; #6682 made their checks pass together). RQ03_LINE RQ-03 is PR #6635, not merged. RQ-07 has only part 1 merged. SA1B-KEYDATES has no merge.
+* **GJ14 stays parts missing, one part fewer.** RQ-04 and RQ-07 part 1 are on main (#6563, #6636; #6682 made their checks pass together). RQ-03 is PR #6635, not merged. RQ-07 has only part 1 merged. SA1B-KEYDATES has no merge.
 * The others are unchanged: every step re-run green where it was green, and the same missing parts and bugs where it was not.
 
 ## All 15 journeys (13 Dec, main f49890085)
@@ -27,11 +31,11 @@ VERDICT_LINE
 | GJ7 | **Employer and LMIA** | **fail** | j_98 12/0 exit 0 (corporate clients and employers; an LMIA case opens). | Recruitment evidence bundle first, then signed offer, worker hand-off, employer summaries. Rows CS-98a-e, AG17-OFFER, AG7-LINK and CP1-EMPLOYER have no merge (**QA-1072**). |
 | GJ8 | **Privacy and rights** | **part** | j_28 48/0. j_34 19/0. j_85 21/0. j_105 22/0. j_86 27/0. j_88 26/0. Each exit 0. | Human review of an automated result: row GJ8-HUMANREVIEW is still a DRAFT (**QA-1073**). |
 | GJ9 | **Change and recovery** | **part** | gate-b: C9.5 49/49 exit 0 (fixture). j_72 31/0 and j_61 20/0 (in GJ4's pack). j_97 12/0 (in GJ15's pack). check_fo7b_invoices 108/0 and check_fo7c2b_card_event 53/0 (in GJ6's pack). j_64 27/0. j_5 41/0. check_ij2_firm_from_platform 32/0 exit 0. **check_qa_6409_ij1_after_merge 28/31 exit 1**: step (d), after deactivation the person's case reads still answer 200, with or without a reload. | **Staff removed:** QA-622 (Gap · Major) reproduces on f49890085. Its fix, **IJ-3**, is PR #6564, not merged. |
-| GJ10 | **Client portal** | **parts missing** | On main: CP1-UPLOAD-STATE, CP1-STILLNEEDED, **CP1-PASSWORD** (check_cp1_password 55/0, check_cp1_password_browser 27/0). CP1_EXTRA | parts missing: **CP1-PORTAL-TODO** (not built), **CP1-PORTAL-SWITCH** (#6649, open). |
+| GJ10 | **Client portal** | **parts missing** | On main: CP1-UPLOAD-STATE, CP1-STILLNEEDED, **CP1-PASSWORD** (check_cp1_password 55/0, check_cp1_password_browser 27/0). check_cp1_stillneeded 39/39, check_cp1_upload_state_browser 16/16, each exit 0. | parts missing: **CP1-PORTAL-TODO** (not built), **CP1-PORTAL-SWITCH** (#6649, open). |
 | GJ11 | **A form to an IRCC-ready PDF** | **fail on one copy** | `run-gj.mjs GJ11` (copy gj11 :4911, reset exit 0): 4/5 steps, 82 PASS 1 FAIL, exit 1. C7.1-application-type 12/0 · C7.2 11/0 · C7.6 27/0 · **C8.3 24/1** · C7.10-screen 8/0. The FAIL is C8.3-14: the client's read answers 409 ("More than one firm"), not 403. | **QA-1076** (Bug · Minor, open). This time it shows in C8.3-14; on 11 Dec it showed in C7.6-10b and C7.6-18. Its fix, QA1076-DOOR, is PR #6632, not merged. |
 | GJ12 | **Document rejected and asked again** | **parts missing** | On main: AG9-REJECT (check_ag9_reject 17/17, j_67 22/0). | parts missing: **AG9-REQUEST** (#6571, open), **AG11-DOCCHASE** (no merge). |
 | GJ13 | **Staff off-boarding** | **parts missing** | On main: IJ-1, IJ-2 (check_ij2 32/0). | parts missing: **IJ-3** (#6564, open), **AG11-DEACT**, **AG1-LEAVER** (QA-622, see GJ9). |
-| GJ14 | **Renewal or extension** | **parts missing** | On main: RQ-04 (#6563), RQ-07 part 1 (#6636). RQ_EVIDENCE | parts missing: **RQ-03** (#6635, open), the rest of **RQ-07**, **SA1B-KEYDATES**. |
+| GJ14 | **Renewal or extension** | **parts missing** | On main: RQ-04 (#6563), RQ-07 part 1 (#6636). check_case_rq04_client_kind 17/17 exit 0, check_case_rq07_case_links 26/26 exit 0. | parts missing: **RQ-03** (#6635, open), the rest of **RQ-07**, **SA1B-KEYDATES**. |
 | GJ15 | **Firm data export on exit** | **pass** | `run-gj.mjs GJ15` (copy gj15 :4915, reset exit 0): **2/2 steps, 24 PASS 0 FAIL, exit 0.** j_22 12/0 · j_97 12/0. | none |
 
 ## Bugs
