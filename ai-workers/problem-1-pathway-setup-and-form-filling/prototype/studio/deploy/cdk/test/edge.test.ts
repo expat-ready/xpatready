@@ -230,6 +230,12 @@ const withoutF3g = (t0: Template) => {
     const doc = r.Properties!.PolicyDocument as { Statement: { Action?: unknown; Resource?: unknown }[] };
     doc.Statement = doc.Statement.filter((st) => !(JSON.stringify(st.Action) === JSON.stringify(["ses:SendEmail", "ses:SendRawEmail"]) && /:identity\/[^"*]+@[^"*]+"\]\]\}$/.test(JSON.stringify(st.Resource)) && JSON.stringify(st.Resource).includes(":ses:ca-central-1:")));
   }
+  // STAGING-SEED part 2 (review I1): each user pool's xr:pool tag is taken out (held by estate.test.ts "STAGING-SEED
+  // pools pass": exactly its own name); any other tag change still changes the hash
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::Cognito::UserPool") {
+    const tags = r.Properties!.UserPoolTags as Record<string, string> | undefined;
+    if (tags) delete tags["xr:pool"];
+  }
   return t;
 };
 const sha = (t: Template) => createHash("sha256").update(JSON.stringify(withoutF3g(t))).digest("hex");
