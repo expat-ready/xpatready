@@ -59,6 +59,12 @@ New: **QA-1078** (Bug · Major, suspected; runtime). Narrowed: **QA-1059**. Its 
 3. **The staging walk reports "green" while 2 steps did not pass.** Should a passkey-session stop fail the run (its "never fails the run yet")? Today the run's colour hides QA-1078.
 4. **QA-1075 reopen rule:** it is reopened by "a red deploy-smoke check 7". Check 7 is report only and WARNs on every run ("fresh page load … 403 SIMULATED_PERSON_REFUSED"), as its design sends no header. Does that WARN count? qa has not reopened it.
 
+## From the Lead (Lead 4 on #6509, 12 Dec 08:1x IST)
+1. c4: yes. The staging walk will deactivate a second staff member, expect 401 at the next request, then reactivate them. The user comes from STAGING-SEED part 2, with follow-up row R15-C4.
+2. QA-1078: the Lead's sandbox refuses the artifact host too. The proof will be a "reloaded: still signed in" step after the passkey sign-in. That step and the fix (`cognito-passkey.ts:37`) go to one runtime lane.
+3. Walk colour: yes. A stop in the passkey session will fail the run, in the same lane.
+4. QA-1075: check 7's WARN is by design and does not reopen it; only a FAIL line does. STAGING-SEED part 1 seeds one Sample case on the smoke firm.
+
 ## Suggestions
 * Add a reload step to the staging walk right after the passkey sign-in: "reloaded: still signed in" (*Needed for the proof*, *Capability*). This makes QA-1078 a direct check.
 * Give the smoke staff user's firm one Sample case, so check 7 and walk step 5 can test QA-1075 on staging (*Needed for the proof*, *Scaffolding*).
