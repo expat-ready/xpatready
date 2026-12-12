@@ -27,6 +27,7 @@ import { NotificationsPage } from "./settings/notifications-page";
 import { AllNotificationsPage } from "./notifications/all-page";
 import { ActivityLogPage } from "./audit/activity-log-page";
 import { PublicTrustPage } from "./trust/public-trust-page";
+import { AccessibilityPage } from "./accessibility/statement-page";
 import { PublicStatusPage } from "./status/public-status-page";
 import { SecurityOverviewPage } from "./trust/security-overview-page";
 import { TrustPage } from "./trust/trust-page";
@@ -60,6 +61,7 @@ export const routes: ModuleRoute[] = [
   { path: "/trust", element: <PublicTrustPage /> },   // IR-8 (public, BR-8): no sign-in, no route called
   { path: "/trust/security", element: <SecurityOverviewPage /> },   // PL-5 (public): the printable security overview
   { path: "/status", element: <PublicStatusPage /> },   // PL-8 part 1 (public): service status, no sign-in
+  { path: "/accessibility", element: <AccessibilityPage /> },   // PL-11 (public): the accessibility statement, no sign-in
   { path: "/legal/terms", element: <TermsPage /> },   // IR-13 (public): the url sign-up's Terms of Service version records
   { path: "/legal/privacy", element: <PrivacyPage /> },   // IR-13 (public): the Privacy Notice's recorded url
   { path: "/legal/data-processing", element: <DataProcessingPage /> },   // IR-13 (public): the Data Processing Terms' recorded url
