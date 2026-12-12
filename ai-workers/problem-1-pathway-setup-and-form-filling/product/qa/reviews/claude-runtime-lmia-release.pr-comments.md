@@ -1,0 +1,24 @@
+<!-- CS-98r-2 (branch claude/runtime-lmia-release, PR #6665): lines for the qa PR opener, Lead 14 or the Founder desk to post, each as its own PR comment, in this order. A lane's gh api PATCH and gate lines are refused by hook P-911, so they are staged here. -->
+
+0. Two wording fixes to PR #6665's body, from the reviewer's last look (no code change):
+   * Change the heading "## Checks and results (on bf625bae46)" to "## Checks and results (on bf625bae46; 3256e6ae5f re-ran `check_cs98r_lmia_rules.ts` 102/102 and typecheck with no new errors; later commits are records only)".
+   * In the library bullet, change "The quote must hold words, with no hidden or direction characters;" to "The title, page name and quote must be plain text, with no hidden or direction characters (a soft hyphen allowed), and the quote must hold words;".
+
+1. Review rounds (full history in the PR body's "## Reviews"):
+   * Rounds 1 and 2: Changes. Round 2 was stopped after 2 tries with a question to you. Lead 14 answered option A on #5845 (comment 7652713160) and asked for the breaker's re-check.
+   * Round 3 on 37f9c22faf: Reviewer Approve, Breaker Pass. The breaker applied every migration on a scratch database, ran rollback.sql with `-1` and re-applied it; its isolated run was 101/101.
+   * Rounds 4 and 5, diff-only: Approve on 3256e6ae5f and on 3abb001c79 (the body only), with no findings left.
+   * The review-rounds check may count more than two rounds. Round 3 is the re-check Lead 14 asked for in that comment; if the check needs it, please post `Lead allows round 3:` first.
+   * Every commit after 3abb001c79 is records only (`product/qa/reviews/claude-runtime-lmia-release.*`). Check that `git diff 3abb001c7946bf9f8a644b1e2b1a51a19008fbfe..<PR head> --stat` shows only those files, then post this line with the PR's full head SHA:
+
+Reviewer: Approve <the PR's full head SHA>
+
+2. The migration 20261212170000_forms__cs98r2_online_account is read first: migration-additive.py says "no" because of its ADD CONSTRAINT CHECK, as in the 20261104100000_p319_form_role precedent. Lead 14 said the Lead's read follows on the head.
+
+3. Then: ready, label `review: approved`.
+
+Results on 3256e6ae5f and the commits before it:
+- On fresh isolated copies, each exit 0: check_cs98r_lmia_rules.ts 102/102, check_forms_channels 107/107, check_forms_w102_fix 23/23, check_forms_x5_library 78/78, check_c10_1_configured 48/48, check_g1_sources_api 55/55, check_s7_load 23/23.
+- typecheck: no new errors (15 known).
+- pr-migration-stamp.sh: PASS.
+- pr-body-check: PASS.
