@@ -1,0 +1,9 @@
+<!-- DD-3 (branch claude/runtime-prodimage, PR #6527): steps for the tech lead or the Founder desk. A lane may not post a Reviewer line, mark a PR ready or label it (hook P-911), so those are staged here. -->
+
+1. **The Approve is staged (reviewer-gate.py path 2):** `product/qa/reviews/claude-runtime-prodimage.approve` names the reviewed head. Do not post an Approve by hand. Rounds 4b to 6 are in `product/screens/DD-3/review.md`; round 6, a fresh reviewer's whole-head review, approved with 0 Important.
+
+2. Done: Lead 5 applied the deploy.yml patch as 29cae0676c. Its changed lines are identical to the staged `claude-runtime-prodimage.deploy-yml.patch` (checked by the lane and by the reviewer in round 4).
+3. The tech lead or the Founder desk: mark #6527 ready (`gh api -X POST repos/expat-ready/xpatready/pulls/6527/ccr/ready_for_review`). The ready opener leaves it as a draft because of the gate files. Ready starts the `skeleton` workflow, the first real `docker build` of both targets: Docker Hub answered 429 to the lane's cloud container, so the lane replayed the Dockerfile's steps outside docker.
+4. The founder merges it: these are pipeline and gate paths (`.github/workflows/deploy.yml`, `studio/deploy/`, `tools/skeleton-smoke.sh`).
+5. Before the founder's next hand `cdk deploy` of xr-staging: pass `--parameters MigrateImageDigest=<digest of the latest <tag>-migrate image>` beside ImageDigest. `deploy/cdk/README.md` and `RUNBOOK-deploy.md` now say so. Do it soon after the merge, and before any restore drill or secrets live check. Until then the stack's old template keeps the migration task definition on `ImageDigest`, so after the first deploy those one-off tasks run on the compiled image, which has no prisma or tsx. They fail loudly; they do not give a wrong answer (review round 5).
+6. After the merge: the staging deploy's run id (the row's last Done-when line) and the image size from the `skeleton` run go in the records.

@@ -3,6 +3,8 @@
 // (DATABASE_URL, PLATFORM_ENVIRONMENT, PLATFORM_IDENTITY / Cognito pool, PLATFORM_SECRET_BOX_KEYS, STUDIO_PUBLIC_URL):
 //   tsx --tsconfig api/tsconfig.json tools/first-owner.ts --firm <firm key> --email <address> [--name "<name>"]
 //   tsx --tsconfig api/tsconfig.json tools/first-owner.ts --firm <firm key> --email <address> --resend
+// On the deployed image (compiled, no tsx; DD-3): the same arguments to `node tools/first-owner.js`, e.g.
+//   node tools/first-owner.js --firm <firm key> --email <address> [--name "<name>"] [--resend]
 // Refused in production, once any staff member of the firm has signed in, and by the seat check (api/src/platform/identity/
 // session/first-owner.ts holds the rules; the accept checks them again). --resend: a new invitation while it is still open,
 // else a new set-password link for the Owner who accepted it and has not set a password yet.

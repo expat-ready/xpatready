@@ -41,14 +41,21 @@ export function taskDefinitions(t: Template): { service?: [string, Res]; migrati
 }
 
 /** Exactly two task definitions (the service's, the migration's), and every container runs this stack's one repository
- *  at the one digest parameter, in CDK's exact URI form: no other registry, tag or sidecar image (re-break RC-1). */
+ *  by digest, in CDK's exact URI form: no other registry, tag or sidecar image (re-break RC-1). DD-3: two digest
+ *  parameters, each for one job: the service's containers at ImageDigest (the compiled serving image), the migration's
+ *  at MigrateImageDigest (the Dockerfile's migrate target, which keeps the prisma CLI). */
 export function imageFindings(t: Template): string[] {
   const tds = all(t, "AWS::ECS::TaskDefinition"), { service, migration } = taskDefinitions(t);
   const out = tds.length === 2 && service && migration ? [] : [`${tds.length} task definitions, not exactly the service's and the migration's`];
   const repos = all(t, "AWS::ECR::Repository").map(([id]) => id), digests = Object.entries((t.Parameters ?? {}) as Record<string, { AllowedPattern?: string }>).filter(([, p]) => p.AllowedPattern === "^sha256:[a-f0-9]{64}$").map(([k]) => k);
+  const serveKey = digests.filter((k) => /^(App)?ImageDigest[A-F0-9]*$/.test(k)), migrateKey = digests.filter((k) => /^(App)?MigrateImageDigest[A-F0-9]*$/.test(k));
+  if (digests.length !== 2 || serveKey.length !== 1 || migrateKey.length !== 1) out.push(`digest parameters ${json(digests)}: not exactly ImageDigest and MigrateImageDigest`);
   const part = (i: number) => ({ "Fn::Select": [i, { "Fn::Split": [":", { "Fn::GetAtt": [repos[0], "Arn"] }] }] });
-  const want = json({ "Fn::Join": ["", [part(4), ".dkr.ecr.", part(3), ".", { Ref: "AWS::URLSuffix" }, "/", { Ref: repos[0] }, "@", { Ref: digests[0] }]] });
-  for (const [id, td] of tds) for (const c of containers(td)) if (repos.length !== 1 || digests.length !== 1 || json(g(c, "Image")) !== want) out.push(`${id}/${c.Name}: image ${json(g(c, "Image")).slice(0, 80)} is not this stack's repository at the digest`);
+  const want = (key: string | undefined) => json({ "Fn::Join": ["", [part(4), ".dkr.ecr.", part(3), ".", { Ref: "AWS::URLSuffix" }, "/", { Ref: repos[0] }, "@", { Ref: key }]] });
+  for (const [id, td] of tds) {
+    const key = migration && td === migration[1] ? migrateKey[0] : serveKey[0], name = migration && td === migration[1] ? "the migrate digest" : "the serving digest";
+    for (const c of containers(td)) if (repos.length !== 1 || !key || json(g(c, "Image")) !== want(key)) out.push(`${id}/${c.Name}: image ${json(g(c, "Image")).slice(0, 80)} is not this stack's repository at ${name}`);
+  }
   return out;
 }
 

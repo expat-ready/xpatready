@@ -9,7 +9,8 @@
 //
 // How to run it (staging; never needed locally): as the service's own image and settings, like tools/first-owner.ts, i.e.
 // `aws ecs run-task` on the service's task definition with a command override, the service's own DATABASE_URL in scope:
-//   tsx --tsconfig api/tsconfig.json tools/outbox-state.ts --firm <firm id> --outbox <outbox id>
+//   node tools/outbox-state.js --firm <firm id> --outbox <outbox id>      (the deployed image: compiled, no tsx; DD-3)
+//   tsx --tsconfig api/tsconfig.json tools/outbox-state.ts --firm <firm id> --outbox <outbox id>      (a local copy)
 // Both ids are UUIDs (the firm's id, not its key). Read the task's output in its CloudWatch log stream.
 //
 // What it prints: the row's state, state_reason, class, channel, created_at, updated_at and sent_at; its msg_event kinds

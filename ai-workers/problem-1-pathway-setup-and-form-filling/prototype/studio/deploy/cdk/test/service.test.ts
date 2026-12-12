@@ -116,6 +116,22 @@ test("PF-8b fail (re-break RC-1): another registry on the migration task, a side
   assert.equal(imageFindings(t).length, 4, imageFindings(t).join("\n")); // the count line, the migration (twice: its own and Third's) and the sidecar
 });
 
+test("DD-3 pass: the migration task runs the migrate image (its own digest parameter) with `prisma migrate deploy`; the service the serving digest", () => {
+  const { service, migration } = taskDefinitions(t0);
+  const ref = (td: unknown) => { const img = JSON.stringify((td as { Properties: { ContainerDefinitions: { Image: unknown }[] } }).Properties.ContainerDefinitions[0].Image); return /"Ref":"(App(?:Migrate)?ImageDigest[0-9A-F]*)"/.exec(img)?.[1]; };
+  assert.match(ref(migration![1]) ?? "", /^AppMigrateImageDigest[0-9A-F]{8}$/);
+  assert.match(ref(service![1]) ?? "", /^AppImageDigest[0-9A-F]{8}$/);
+  assert.deepEqual((migration![1].Properties!.ContainerDefinitions as { Command: string[] }[])[0].Command, ["./node_modules/.bin/prisma", "migrate", "deploy"]);
+});
+
+test("DD-3 fail: the migration on the serving digest (no prisma CLI there), the service on the migrate digest, or a third digest parameter is caught", () => {
+  const swapRef = (td: unknown, from: RegExp, to: string) => { const c = (td as { Properties: { ContainerDefinitions: { Image: unknown }[] } }).Properties.ContainerDefinitions[0]; c.Image = JSON.parse(JSON.stringify(c.Image).replace(from, to)); };
+  const keys = Object.keys(t0.Parameters ?? {}), serve = keys.find((k) => /^AppImageDigest/.test(k))!, mig = keys.find((k) => /^AppMigrateImageDigest/.test(k))!;
+  { const t = clone(t0); swapRef(taskDefinitions(t).migration![1], new RegExp(mig), serve); assert.ok(imageFindings(t).some((l) => l.includes("at the migrate digest")), imageFindings(t).join("\n")); }
+  { const t = clone(t0); swapRef(taskDefinitions(t).service![1], new RegExp(serve), mig); assert.ok(imageFindings(t).some((l) => l.includes("at the serving digest")), imageFindings(t).join("\n")); }
+  { const t = clone(t0); (t.Parameters as Record<string, unknown>).OtherImageDigest = { Type: "String", AllowedPattern: "^sha256:[a-f0-9]{64}$" }; assert.ok(imageFindings(t).some((l) => l.includes("not exactly ImageDigest and MigrateImageDigest")), imageFindings(t).join("\n")); }
+});
+
 test("PF-8b fail: one task, or both tasks in one zone, is caught", () => {
   const t = clone(t0); const svc = of(t, "AWS::ECS::Service")[0][1].Properties!;
   svc.DesiredCount = 1;
@@ -325,11 +341,11 @@ const count = (t: Template, type: string) => of(t, type).length;
 const desired = (t: Template) => of(t, "AWS::ECS::Service")[0][1].Properties!.DesiredCount;
 const params = (t: Template) => Object.keys(t.Parameters ?? {}).filter((k) => k !== "BootstrapVersion").map((k) => k.replace(/[0-9A-F]{8}$/, "")).sort();
 
-test("PF-8b F3 domain set (as today): a hosted zone, a DNS-validated wildcard certificate and the SES identity; the same two deploy parameters", () => {
+test("PF-8b F3 domain set (as today): a hosted zone, a DNS-validated wildcard certificate and the SES identity; the same three deploy parameters (DD-3 added the migrate digest)", () => {
   for (const s of real) {
     assert.ok(count(s.template, "AWS::Route53::HostedZone") === 1 && count(s.template, "AWS::SES::EmailIdentity") === 1, s.name);
     assert.ok(of(s.template, "AWS::CertificateManager::Certificate").some(([, c]) => c.Properties?.ValidationMethod === "DNS"), s.name);
-    assert.deepEqual(params(s.template), ["AppImageDigest", "OnCallEmail"], s.name);
+    assert.deepEqual(params(s.template), ["AppImageDigest", "AppMigrateImageDigest", "OnCallEmail"], s.name);
     assert.equal(of(s.template, "AWS::ElasticLoadBalancingV2::LoadBalancer")[0][1].Properties!.Name, undefined, s.name); // CDK's generated name, as before (a fixed name would replace it)
     assert.ok(noDomainFindings(s.template).length >= 4, s.name); // the no-domain check fails a domain stack
   }
@@ -338,7 +354,7 @@ test("PF-8b F3 domain set (as today): a hosted zone, a DNS-validated wildcard ce
 test("PF-8b F3 no domain: staging has no zone, DNS record, issued certificate or SES; HTTPS serves the imported certificate; no new parameter; the app's host is the load balancer's", () => {
   assert.deepEqual(noDomainFindings(ndStaging), []);
   for (const type of ["AWS::Route53::HostedZone", "AWS::Route53::RecordSet", "AWS::CertificateManager::Certificate", "AWS::SES::EmailIdentity"]) assert.equal(count(ndStaging, type), 0, type);
-  assert.deepEqual(params(ndStaging), ["AppImageDigest", "OnCallEmail"]);
+  assert.deepEqual(params(ndStaging), ["AppImageDigest", "AppMigrateImageDigest", "OnCallEmail"]);
   assert.ok(JSON.stringify(ndStaging).includes(`"CertificateArn":"${ARN}"`));
 });
 

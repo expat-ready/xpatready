@@ -14,6 +14,8 @@
 import PizZip from "pizzip";
 import { Worker } from "node:worker_threads";
 import { inflateRawSync } from "node:zlib";
+import { extname } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Job, Reply } from "./docx-worker.ts";
 import { RenderData, TemplateKey, type DocumentRenderPort, type RenderedDocument } from "../../../../ports/render.ts";
 
@@ -166,7 +168,8 @@ const waiting: Record<Job["op"], Pending[]> = { render: [], tags: [] };
 
 function startWorker(): Promise<Worker> {
   return new Promise((resolve, reject) => {
-    const w = new Worker(new URL("./docx-worker.ts", import.meta.url), { resourceLimits: { maxOldGenerationSizeMb: WORKER_OLD_SPACE_MB } });
+    // DD-3: the worker of this file's own kind (.ts under tsx, .js in the compiled image; tsc rewrites imports, never a URL)
+    const w = new Worker(new URL(`./docx-worker${extname(fileURLToPath(import.meta.url))}`, import.meta.url), { resourceLimits: { maxOldGenerationSizeMb: WORKER_OLD_SPACE_MB } });
     workerStats.starts++;
     const fail = (e: unknown) => { w.off("message", ready); reject(e instanceof Error ? e : new Error(`the template worker stopped (${String(e)})`)); };
     const ready = (m: { ready?: boolean }) => {

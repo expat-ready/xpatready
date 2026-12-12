@@ -190,6 +190,14 @@ export class AppService extends Construct {
       description: "The studio image's digest in this stack's repository (PF-8c's deploy fills it; never a tag)",
     });
     const image = ecs.ContainerImage.fromRegistry(repository.repositoryUriForDigest(digest.valueAsString));
+    // DD-3 (CR-713): the serving image is compiled and has no prisma CLI; migrations run from the Dockerfile's "migrate"
+    // target, pushed to the same repository, by its own digest (deploy.yml's build fills both; never a tag)
+    const migrateDigest = new CfnParameter(this, "MigrateImageDigest", {
+      type: "String",
+      allowedPattern: "^sha256:[a-f0-9]{64}$",
+      description: "The studio migrate image's digest (studio/Dockerfile --target migrate) in this stack's repository (the deploy fills it; never a tag)",
+    });
+    const migrateImage = ecs.ContainerImage.fromRegistry(repository.repositoryUriForDigest(migrateDigest.valueAsString));
 
     // --- secrets: names only here, values supplied at deploy (SA-8-1)
     // The description's "every loader rule refuses" holds for all but PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET, which the loader
@@ -337,10 +345,11 @@ export class AppService extends Construct {
       props.archive.grantArchiveWrite(taskRole);
     }
 
-    // --- the migration task: the owner's address only, the same image, `prisma migrate deploy`
+    // --- the migration task: the owner's address only, the migrate image (DD-3: it keeps the prisma CLI the serving image
+    // has not), `prisma migrate deploy`
     this.migration = new ecs.FargateTaskDefinition(this, "Migrate", { cpu: 512, memoryLimitMiB: 1024 }); // Sample sizes
     this.migration.addContainer("migrate", {
-      image,
+      image: migrateImage,
       command: ["./node_modules/.bin/prisma", "migrate", "deploy"],
       environment: { PLATFORM_ENVIRONMENT: platformEnv },
       secrets: { DATABASE_URL: ecs.Secret.fromSecretsManager(ownerUrl) },
