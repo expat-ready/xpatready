@@ -126,16 +126,19 @@ terms_and_me() {
   echo ok
 }
 # The secret read with its version: $TMP/cur.json (the value) and the echoed VersionId; put_checked <file> <version read>
-# writes the file, then reads AWSPREVIOUS: if that is not the version read, another write landed in between and was
-# replaced by this one, so its value is put back at once (Copilot on #6561: no stale write-back may delete a concurrent
-# update); answers 0 written, 1 refused, 2 a concurrent write was put back (this write is undone)
+# writes the file and keeps the version it made. If the current version is no longer that one, a later write replaced it:
+# that write is left as it is (answers 3; review R4-I1: a later write is never undone). Else it reads AWSPREVIOUS: if
+# that is not the version read, another write landed in between and was replaced by this one, so its value is put back at
+# once (answers 2; Copilot on #6561: no stale write-back may delete a concurrent update). 0 written, 1 refused.
 read_secret() {
   aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --output json 2>"$TMP/aws.err" >"$TMP/sv.json" || { rm -f "$TMP/sv.json"; return 1; }
   jq -j '.SecretString' "$TMP/sv.json" >"$TMP/cur.json"; jq -r '.VersionId' "$TMP/sv.json"; rm -f "$TMP/sv.json"
 }
 put_checked() {
-  local prev
-  aws secretsmanager put-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --secret-string "file://$1" >/dev/null 2>"$TMP/aws.err" || return 1
+  local mine cur prev
+  mine=$(aws secretsmanager put-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --secret-string "file://$1" --query VersionId --output text 2>"$TMP/aws.err") || return 1
+  cur=$(aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --query VersionId --output text 2>/dev/null)
+  [ -n "$mine" ] && [ "$cur" = "$mine" ] || return 3
   prev=$(aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --version-stage AWSPREVIOUS --output json 2>/dev/null | tee "$TMP/prev.json" | jq -r '.VersionId // empty')
   if [ -n "$prev" ] && [ "$prev" != "$2" ]; then
     jq -j '.SecretString' "$TMP/prev.json" >"$TMP/back.json"; rm -f "$TMP/prev.json"
@@ -174,6 +177,7 @@ if [ "$DRY" = 0 ]; then
   put_checked "$TMP/same.json" "$ver"; pc=$?; rm -f "$TMP/same.json"
   [ "$pc" = 1 ] && { secret=""; die "PutSecretValue was refused before any change ($(grep -oE '\(([A-Za-z]+Exception)\)' "$TMP/aws.err" | head -1)); is the SmokeStaffWrite grant deployed?"; }
   [ "$pc" = 2 ] && { secret=""; die "another write reached $SECRET_ID during this run's check, and its value was put back; nothing else changed: run again"; }
+  [ "$pc" = 3 ] && { secret=""; die "another write reached $SECRET_ID just after this run's check and was left as it is; nothing else changed: run again"; }
 fi
 secret=""
 info "$SECRET_ID holds no wall user yet"
@@ -244,7 +248,10 @@ sign_out "$TMP/b.h"
 printf '{"email":"%s","password":"%s","totpKey":"%s"}' "$EMAIL" "$password" "$key32" >"$TMP/wall.json"; password=""
 written=no
 for try in 1 2 3; do
-  # (a concurrent write found by put_checked is put back, then the next try reads it and merges again)
+  # (a concurrent write found by put_checked is put back, then the next try reads it and merges again; a later write
+  #  is left as it is, and if it kept this run's wall the wall counts as written, review R4-I1)
+  if [ "$try" != 1 ] && read_secret >/dev/null && jq -e --slurpfile w "$TMP/wall.json" '.wall == $w[0]' "$TMP/cur.json" >/dev/null 2>&1; then written=yes; rm -f "$TMP/cur.json"; break; fi
+  rm -f "$TMP/cur.json"
   if v=$(read_secret) && jq -ce --slurpfile w "$TMP/wall.json" 'select(has("wall") | not) | . + {wall: $w[0]} | select((.email|type)=="string" and (.password|type)=="string" and (.wall.totpKey|type)=="string" and ((.wall.email|ascii_downcase) != (.email|ascii_downcase)))' "$TMP/cur.json" >"$TMP/merged.json" \
     && put_checked "$TMP/merged.json" "$v"; then written=yes; rm -f "$TMP/cur.json"; break; fi
   rm -f "$TMP/cur.json"
