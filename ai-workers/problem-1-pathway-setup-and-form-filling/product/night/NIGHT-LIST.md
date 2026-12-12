@@ -32,6 +32,7 @@ Go given:
 | 19 | fix | /next runtime AG18-CASE | briefs/2026-12-13-19.md | |
 | 20 | fix | /next runtime ENF-C13-AUTHOR | briefs/2026-12-13-20.md | |
 | 21 | fix | /next runtime STAGING-DISPATCH-ALLOW | briefs/2026-12-13-21.md | |
+| 22 | fix | /next runtime STAGING-DEMO-FIRM | briefs/2026-12-13-22.md | |
 
 <!-- One row per session to start. Kind is one of:
   fix           a builder lane; Target is its command, e.g. "/next runtime PIPE-247b"
