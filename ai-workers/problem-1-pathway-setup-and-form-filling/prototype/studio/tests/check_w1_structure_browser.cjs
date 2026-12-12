@@ -3,7 +3,7 @@
 // Pathway through the one "Add to Program structure" pop-up → a branch with "Add and add another", prefilled from the
 // filters → the P-112 Sample names (the rest through the same POST /structure/path) → the Tree: numbered outline, Pathway
 // and Program blocks, names in text colour, Edit and one action on every row, Used by → row actions on the shared pattern
-// (P-116 amended): a greyed Delete says why in visible text, See where used; the author's own draft deletes at once with
+// (P-116 amended): a greyed Delete says why on the control (focus and hover, aria-describedby; PL-22-K4), See where used inside it; the author's own draft deletes at once with
 // Undo; someone else's goes to a second person (ImpactPanel, Undo = Withdraw), approved on To review after the
 // re-check is shown → the List: full trail, the same
 // numbers, A to Z, remembered per person → the filter bar (Pathway chips, Program, Status, chips and Clear all, kept in
@@ -170,6 +170,16 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   step("PL-22-K4: focus on the greyed control shows the same reason", (await tipOf(row("Visitors").locator("[data-action]"))).includes(await reasonOf("Visitors")) && (await reasonOf("Visitors")).length > 10, await reasonOf("Visitors"));
   await row("Visitors").locator("[data-action]").click({ force: true });
   step("C11.9 R3-2 fail: clicking a greyed Delete opens nothing", await p.locator("[data-impact-panel]").count() === 0);
+  // PL-22-K4 review I1 fail-first: a click in place, or Space on the focused control, keeps its reason shown.
+  await row("Visitors").evaluate((r) => r.scrollIntoView({ block: "center" })); await p.mouse.move(0, 0); await p.waitForTimeout(300);
+  await row("Visitors").locator("[data-action]").hover(); await p.locator("[data-control-reason]").waitFor();
+  await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(500);
+  const afterClick = await p.locator("[data-control-reason]").isVisible().catch(() => false);
+  await p.keyboard.press("Space"); await p.waitForTimeout(500);
+  const afterSpace = await p.locator("[data-control-reason]").isVisible().catch(() => false);
+  step("PL-22-K4 I1: the reason stays shown after a click on the greyed control and after Space on it", afterClick && afterSpace && await p.locator("[data-impact-panel]").count() === 0, `click ${afterClick} · space ${afterSpace}`);
+  await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+  step("PL-22-K4 I1: Escape still closes the reason (WCAG 1.4.13)", !(await p.locator("[data-control-reason]").isVisible().catch(() => false)));
   // PL-22-K4 fail-first: a mouse user who has just clicked the greyed control (so it has focus) hovers it, moves onto its
   // reason and clicks "See where used"; before the fix the link's mousedown blurred the control and closed the reason
   // before the click landed. The row is centred first, so the reason above it is in view and no scroll closes it.

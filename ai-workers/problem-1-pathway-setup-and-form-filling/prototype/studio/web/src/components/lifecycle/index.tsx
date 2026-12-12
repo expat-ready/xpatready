@@ -36,8 +36,8 @@ export function RowAction({ kind, why, tip, canEdit, name, tabIndex, reasonId, o
       <Tip tip={editTip}>
         <button type="button" tabIndex={tabIndex} onClick={onEdit} data-edit className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-text-muted outline-none hover:bg-text/5 hover:text-text-link focus-visible:ring-[3px] focus-visible:ring-ring/50">{canEdit ? <Pencil className="size-3.5" aria-hidden /> : <Eye className="size-3.5" aria-hidden />}{canEdit ? "Edit" : "View"}<span className="sr-only"> {name}</span></button>
       </Tip>
-      <Tip tip={actionTip} label={own ? why! : undefined}>
-        <button type="button" tabIndex={tabIndex} aria-disabled={why ? true : undefined} aria-describedby={why ? reasonId : undefined} onClick={() => { if (!why) onAction(); }} data-action={kind}
+      <Tip tip={actionTip} label={own ? why! : undefined} keepOnPress={own}>
+        <button type="button" tabIndex={tabIndex} aria-disabled={why ? true : undefined} {...(why ? { "aria-describedby": reasonId } : {})} onClick={() => { if (!why) onAction(); }} data-action={kind}
           className={cn("inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", why ? "cursor-not-allowed text-text-muted/60" : kind === "WITHDRAW" ? "text-text-warn hover:bg-text/5" : "text-text-muted hover:bg-text/5 hover:text-text-link")}>{ICON[kind]}{ACTION_LABEL[kind]}<span className="sr-only"> {name}</span></button>
       </Tip>
       {own ? <span id={reasonId} hidden data-reason-text>{why}</span> : null}
