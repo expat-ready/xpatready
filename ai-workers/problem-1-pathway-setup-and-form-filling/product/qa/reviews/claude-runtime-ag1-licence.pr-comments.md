@@ -1,15 +1,18 @@
 # PR comments for expat-ready/xpatready#6662 (AG1-LICENCE, R1.92, branch claude/runtime-ag1-licence): the Lead acts on these
 
-The lane hook refuses a lane marking a PR ready or labelling it (P-911), so these are left for the Lead.
+The lane hook refuses a lane marking a PR ready, labelling it, or posting a gate line (P-911), so these are left for the Lead.
 
-**Round lines (already posted as PR comments; the hook allows comments):**
-1. Round 1 on b92ab0069b72c9a4817fbd7064c9be71d18881ef: reviewer Approve (0 Important, 3 Nit, 1 Pre-existing); breaker Approve (no Blocker or Major; 2 Minor, 3 Nit). Each is answered once in https://github.com/expat-ready/xpatready/pull/6662#issuecomment-7652852522.
-2. `Reviewer: Approve 5adf5e9ed22661a06485e3d95d3316837c7dc7fd` (round 2, diff-only b92ab0069b..5adf5e9ed2: the PR body file moved to product/qa/reviews/, no code). Posted at https://github.com/expat-ready/xpatready/pull/6662#issuecomment-7652852706 and staged in `claude-runtime-ag1-licence.approve` (P-964).
+**Round lines:**
+1. Round 1 on b92ab0069b: reviewer Approve, breaker Approve. Answered at https://github.com/expat-ready/xpatready/pull/6662#issuecomment-7652852522.
+2. Round 2 (diff-only) `Reviewer: Approve 5adf5e9ed22661a06485e3d95d3316837c7dc7fd`: posted. The Lead then read the diff on 64f43393e2, marked the PR ready and added the label.
+3. CI after the label: `pr-suites` part 22 (B164 read the key `cases.default_lead_representative` as a combination key) was fixed in 1904de802e by renaming it `case_team.default_lead_representative`. Parts 9 and 23 come from main's RQ-07 (#6636), not this PR: https://github.com/expat-ready/xpatready/pull/6662#issuecomment-7657878398.
+4. Third round, a fresh reviewer on the whole head (REVIEW.md §6), 0 Important, 2 Nit, 1 Pre-existing. Answered at https://github.com/expat-ready/xpatready/pull/6662#issuecomment-7657924881. **Gate line for the Lead to post** (the hook refuses it from a lane), also staged in `claude-runtime-ag1-licence.approve`:
 
-**Ready for label:** the head adds only files under `product/qa/reviews/` on top of the approved 5adf5e9ed2 (`git diff 5adf5e9ed2..HEAD --stat`).
+    Fresh reviewer: Approve 1904de802e02b0c0f8e486d411daf083c82d2fa6
+
+**Ready for label:** the head adds only files under `product/qa/reviews/` on top of the approved 1904de802e (`git diff 1904de802e..HEAD --stat`).
 
 **Left for the Lead, in order:**
-1. The permissions path read ("Lead read the diff", P-823): the new route `GET|PUT /api/platform/settings/default-lead-representative` (key `agent/settings:edit`) and `api/src/platform/identity/licensed.ts`.
-2. `ready` (the full check runs once), then the `review: approved` label.
-3. The questions on the PR: "with no default the case gets none" (built as: an unset default changes nothing), and whether the "left" readiness line should be a block (breaker F1; recommendation: keep it CRITICAL as the row says).
-4. Then AG1-LEAVER starts on a new PR (Lead 14 on #6643).
+1. Post the gate line above, then put the `review: approved` label back (the push dropped it).
+2. Parts 9 and 23 of `pr-suites` stay red until main fixes RQ-07's case-links body parse and RQ-04's newest-migration check.
+3. Then AG1-LEAVER starts on a new PR (Lead 14 on #6643).
