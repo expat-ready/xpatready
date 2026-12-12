@@ -34,10 +34,8 @@ Library (python3 -I callers load it with importlib from this folder):
       judge(), else the PIPE-247c parent, else the records tail, then the Lead-read rule (P-823; after a records tail
       the Lead read must name the head itself); ready-opener.sh and the check both use it
 CLI (US$0, GET only, never prints the token; GH_TOKEN or `gh auth token`; API default https://api.github.com):
-  reviewer-gate.py --repo OWNER/NAME --pr N [--via gh]   -> judge_pr(), the whole gate ready-opener.sh uses (records
-      tail and Lead read included): "OK <how>" exit 0 | "NO <why>" exit 1   (--via gh: reads through gh api)
-  reviewer-gate.py --repo OWNER/NAME --pr N --head SHA [--who "login login"] [--via gh]
-                                                     -> judge() alone on that head (ci.yml, pr-suites.yml), same output
+  reviewer-gate.py --repo OWNER/NAME --pr N [--head SHA] [--who "login login"] [--via gh]
+                                                     -> "OK <how>" exit 0 | "NO <why>" exit 1   (--via gh: reads through gh api)
   reviewer-gate.py --git DIR --head SHA --branch REF                             -> (b) only, same output
   reviewer-gate.py --repo OWNER/NAME --pr N --post-check   (APP_ID, GH_TOKEN: the qa PR opener App's token)
       -> judge_pr() and ONE check run "reviewer-gate" on the head, created or updated (reviewer-gate.yml, LAB-AUT-1
@@ -359,12 +357,15 @@ def judge_pr(get, repo, pr, p=None, comments=None, files=None, paths_file=None):
         return res(False, why="only %d of %s changed files could be read (GitHub lists at most 3000)" % (len(files), p.get("changed_files")))
     head_repo = ((p.get("head") or {}).get("repo") or {}).get("full_name") or ""
     v, approved = judge(head, branch, comments, get, repo, pr, head_repo=head_repo), head
-    if not v["ok"] and comment_verdict(comments, head)[1] is None:
+    carry = not v["ok"] and comment_verdict(comments, head)[1] is None   # no writer verdict names the head
+    bot_changes = False
+    if carry:
         mine = [r for r in get_pages(get, "repos/%s/pulls/%s/reviews" % (repo, pr)) if (r.get("user") or {}).get("login") == BOT
-                and str(r.get("commit_id") or "").lower() == head] if bref == "main" else []
+                and str(r.get("commit_id") or "").lower() == head]
+        bot_changes = bool(mine) and max(enumerate(mine), key=lambda t: (t[1].get("submitted_at") or "", t[0]))[1].get("state") == "CHANGES_REQUESTED"
         if bref != "main":
             v["why"] += "; not kept from the parent: the PR's base is %s, not main (PIPE-247c pins main)" % bref[:80]
-        elif mine and max(enumerate(mine), key=lambda t: (t[1].get("submitted_at") or "", t[0]))[1].get("state") == "CHANGES_REQUESTED":
+        elif bot_changes:
             v["why"] += "; not kept from the parent: claude[bot] requested changes on this head"
         else:
             par, mwhy = main_merge_parent(get, repo, head, "main")
@@ -376,10 +377,8 @@ def judge_pr(get, repo, pr, p=None, comments=None, files=None, paths_file=None):
             else:
                 v["why"] += "; the parent %s is not approved either: %s" % (par[:12], vp["why"])
     tail = None
-    if not v["ok"] and comment_verdict(comments, head)[1] is None:
-        mine = [r for r in get_pages(get, "repos/%s/pulls/%s/reviews" % (repo, pr)) if (r.get("user") or {}).get("login") == BOT
-                and str(r.get("commit_id") or "").lower() == head]
-        if mine and max(enumerate(mine), key=lambda t: (t[1].get("submitted_at") or "", t[0]))[1].get("state") == "CHANGES_REQUESTED":
+    if carry and not v["ok"]:
+        if bot_changes:
             v["why"] += "; no records tail: claude[bot] requested changes on this head"
         else:
             a, k, twhy = records_tail(get, repo, head, branch, comments)
@@ -538,9 +537,6 @@ def main(argv):
             if (p.get("head") or {}).get("sha", "").lower() != head:
                 print("NO %s is not the head of #%s now" % (head[:12], pr)); return 1
             comments = get_pages(get, "repos/%s/issues/%s/comments" % (repo, pr), 20)
-            if "head" not in a and "who" not in a:   # READY-RECORDS-TAIL: the whole gate, as ready-opener.sh judges it
-                v = judge_pr(get, repo, pr, p=p, comments=comments)
-                print(("OK " + v["how"]) if v["ok"] else ("NO " + v["why"])); return 0 if v["ok"] else 1
             who = [w for w in re.split(r"[\s,]+", a.get("who", "")) if w] or None
             v = judge(head, p["head"]["ref"], comments, get, repo, pr, who, ((p["head"].get("repo") or {}).get("full_name") or ""))
         finally:

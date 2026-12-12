@@ -309,9 +309,9 @@ cmt "$H" "$T1" "$RV.pr-body.md=>$RV.handover.md"; run
 ok "TAIL: a rename between two own records files counts" "$( [ "$(jq -r '.files[0].previous_filename' "$FX/commit-$H.json")" = "$RV.pr-body.md" ] && ready && echo 1)" "rc=$rc $out"
 cmt "$H" "$T1" "$APP=>$RV.pr-body.md"; run
 ok "TAIL: a rename out of a code file (old side not a records file) -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
-tail2; comments "$(cm "Reviewer: Approve $OTHER")"; cmt "$PAR" "$MB" "$APP"; run
-ok "TAIL: an Approve on a SHA that is not an ancestor -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
-rm -f "$FX/commit-$PAR.json"
+tail2; comments "$(cm "Reviewer: Approve $OTHER")"; prev=$PAR; for i in $(seq 1 18); do s="c$(printf '%02x' "$i")$(printf 'c%.0s' {1..37})"; cmt "$prev" "$s" "$RV.pr-body.md"; prev=$s; done; run
+ok "TAIL: an Approve on a SHA that is not an ancestor (records-only history) -> stays a draft, A never reached" "$(none && said "Approve on ${OTHER:0:12}" && said 'not within 20 records commits' && echo 1)" "rc=$rc $out"
+rm -f "$FX"/commit-*.json
 comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Reviewer: Changes $PAR")"; run
 ok "TAIL: a Changes verdict after A -> stays a draft" "$(none && said 'last writer verdict is not an Approve' && echo 1)" "rc=$rc $out"
 comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Reviewer: Changes — round 3 open")"; run
