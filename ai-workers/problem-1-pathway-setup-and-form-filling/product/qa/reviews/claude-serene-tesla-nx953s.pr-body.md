@@ -1,3 +1,5 @@
+Title: runtime: R1.75 AG11-DEACT — no notice to a deactivated or suspended person; automation tasks for one go Unassigned
+
 No migration; no shared contract changed (`ports/notifications.ts` untouched: the port's `notify` keeps `Promise<void>`; the adapter's new `send` returns a `NotifyOutcome` (break M1)).
 
 ## Explainer
@@ -47,7 +49,11 @@ Rules settled: AG-11-45, AG-11-46 (row text); decisions P-967. Mine (said here):
 ## Questions
 Question for the tech lead: `case-deadlines/reminders.ts` still returns the number of recipients, not of notices written (a skipped person is counted). It is outside this row's touch list; recommend a one-line follow-up there (count `sent`), or fold it into AG11-MINDER / AG13-DATEDTASK, which touch that file.
 
-Reviewer and breaker (permissions): running on 7c9e20ca6a; verdicts posted as PR comments.
+## Reviews
+* Round 1 at 7c9e20ca6a: reviewer Approve (0 Important; N1 test labels, N2 a repeated locked read; P1 pre-existing reminders count); breaker (permissions) Changes, M1 Major: the adapter's `notify` returned `Promise<NotifyOutcome>` against the port's `Promise<void>` (TS2416, 12 new type errors). Fixed: N1, N2 in c882987166; M1 in 4453011ed9 (`notify` back to `Promise<void>`, new `send`). Everything else the breaker tried held (another firm's staff reveal nothing, no ids in the log, the race is held by the share lock, repeats by key, assign/take still refuse, no HTTP way to set `automation`).
+* Round 2 at 4453011ed9: reviewer Approve (diff-only; 0 new findings).
+* After it, records-only pushes (the review files, this body, moved to product/qa/reviews/ for the opener): the reviewer's confirmation of the final head counts as round 3 (REVIEW.md §6), so it waits on `Lead allows round 3:`.
+* Files: product/qa/reviews/AG11-DEACT-review.md, product/qa/reviews/AG11-DEACT-break.md.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
