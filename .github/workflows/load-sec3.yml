@@ -105,12 +105,14 @@ jobs:
           for f in password totpKey; do v=$(printf '%s' "$staff" | jq -r ".$f // empty"); [ -n "$v" ] && echo "::add-mask::$v"; done; v=""
           insecure=0; [ "$STAGING_SELF_SIGNED" = 1 ] && insecure=1
           # GitHub runs this step with bash -e: k6's own exit code must not end the step before the lines below read it
-          # (runs 48917824945 and 48917925791 ended here, with no summary and no VOID check). k6 gets no AWS keys and
-          # no GitHub token: it needs neither (review nit 3 on #6468).
+          # (runs 48917824945 and 48917925791 ended here, with no summary and no VOID check). k6 gets no AWS keys, no
+          # GitHub token and no OpenID Connect request token: it needs none (review nit 3 on #6468). The SEC3_* values
+          # stay in the environment, never on env's command line (the secret would be readable in ps meanwhile).
           code=0
-          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN -u GH_TOKEN \
-            SEC3_STAFF="$staff" SEC3_BASE="${STAGING_URL%/}" SEC3_INSECURE="$insecure" SEC3_FIRMS_TODAY="$FIRMS_TODAY" \
+          SEC3_STAFF="$staff" SEC3_BASE="${STAGING_URL%/}" SEC3_INSECURE="$insecure" SEC3_FIRMS_TODAY="$FIRMS_TODAY" \
             SEC3_COMMIT="$GITHUB_SHA" SEC3_RUN="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" SEC3_OUT="$RUNNER_TEMP/sec3" \
+            env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN -u GH_TOKEN \
+            -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
             k6 run --no-usage-report --quiet tools/load/sec3.k6.js || code=$?
           staff=""
           echo "k6 exit $code (0 every budget met; 99 a threshold crossed: a budget miss, or the run-wide 5xx stop; 107/108 refused, or stopped by the script: a setup refusal or 10 bad answers in a row)"
