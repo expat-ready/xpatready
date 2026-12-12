@@ -53,3 +53,76 @@ How I checked: I started isolated copy `rev_dd1a` on :4671 (since stopped) and r
 * No judgement rule in REVIEW.md §9 is touched by this diff.
 
 Reviewer: Approve ea20ff492618de5bd599887cca8a4d599cbc3d50
+
+---
+
+# Fresh reviewer (whole head)
+
+Head `ed3868f914b5c69b912a2114fa59686f50e2b7da`, base `145bf8b43a`. Two rounds were already used, so this is a fresh review of the whole head (REVIEW.md §6.3). I read all of `git diff 145bf8b43a..ed3868f914` and judged it as if no earlier review existed. The PR is not risky under §5: it touches no money, permissions or sign-in, no schema or migration, and no CI or merge rules. It is not a screen either, so there is no journey score (the journey-test skill scores screens, modules and milestones).
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+## How I checked
+* I started isolated copy `fr_dd1a` on :4672 twice (the second time with `PLATFORM_IDENTITY=local` for the browser suites). Both copies are now stopped, with their database and files removed.
+* `tsx tests/check_dd1a_security_headers.ts 4672` gave **29 passed, 0 failed**.
+* I ran the browser suites that could break under the policy, all on the same copy:
+  * `check_csd5_preview_browser` 54/54: the pdf.js preview, with its worker, WebAssembly, cmaps and fonts.
+  * `check_as2cs_share_browser` 50/50: the CI failure that led to `connect-src blob:`.
+  * `check_fo4b_embed_browser` 45/45: the embed script on another site.
+  * `check_fo6cs_signing_page_browser` 86/86: the signing iframe.
+  * `check_fo5s_retainer_screens_browser` 66/66: the firm's retainer signing frame.
+* **Framing from another origin**, using a plain host page on `localhost:4689` with no CSP of its own:
+  * `/book/sample-firm/intro` loads in the iframe and draws (13 nodes under `#root`).
+  * `/cases` is refused with `Framing 'http://127.0.0.1:4672/' violates … "frame-ancestors 'self'"` and `net::ERR_BLOCKED_BY_RESPONSE`.
+  * So SEC-2b's (the missing anti-clickjacking header) fix and the booking embed both hold in a real browser.
+* **Blob documents under the inherited policy:**
+  * A real one-page PDF in a `blob:` iframe on `/cases` loads Chromium's PDF viewer (`chrome-extension://mhjf…/index.html` appears among the frames) with no console violation.
+  * `window.open("", "_blank")` followed by setting `location.href` to a `blob:` PDF (the `share/documents.tsx:17-21` pattern) opens and stays open under `Cross-Origin-Opener-Policy: same-origin`.
+  * This answers round 1's open question for Chromium. Safari and Firefox remain a check by hand.
+* `curl -I`:
+  * `/link` and `/sign/abc` keep `Referrer-Policy: no-referrer`.
+  * `/api/public/embed/form.js` keeps `Cross-Origin-Resource-Policy: cross-origin`.
+  * `/book/…` carries no `X-Frame-Options`.
+
+## The policy, directive by directive (is anything broken, is anything wider than needed?)
+* `default-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `script-src-attr 'none'`: correct. The web app uses no inline handlers and no `javascript:` URLs (grep found none).
+* `script-src 'self' 'wasm-unsafe-eval' <sha256 of index.html's theme line>`: correct.
+  * The hash is read from the built `index.html` at start. Vite's module script has a `src`, so the regex skips it.
+  * WebAssembly is pdf.js's decoders. JavaScript eval stays refused: pdf.js's own `isEvalSupported` probe in the worker falls back on its own, and the preview suite passes.
+* `style-src 'self' 'unsafe-inline'`: needed. React `style=` props, and the server pages (unsubscribe, the public not-found page) use inline styles.
+* `img-src 'self' data: blob:`, `font-src 'self' data:`: correct.
+  * Firm images are already cut to same-origin paths in the browser (`header-identity.ts:37` `logoPath`, `booking-public/brand.tsx:21` `samePath`, `branding-page.tsx:96` `sameOrigin`), so a `STUDIO_PUBLIC_URL` on another host does not break them.
+  * Unsaved image previews are `blob:`.
+* `connect-src 'self' blob:`: correct, and not wide. The browser can read a `blob:` URL only if its own origin made it. No browser code calls another host:
+  * the tus upload `PATCH` goes to our own `/api`;
+  * there is no WebSocket, EventSource or sendBeacon;
+  * the embed script's fetch runs under the firm's page, not under this policy.
+* `worker-src 'self' blob:`: works. Vite's `?worker` build is a same-origin file. `blob:` only admits workers the page made itself.
+* `frame-src 'self' blob: https:`: works, but wider than needed (Nit 1).
+* `form-action 'self'`: correct. The only server form is the unsubscribe page, which posts to itself. Payment and sign-in hand-offs are top-level navigations (`location.assign`), which `form-action` does not govern.
+* `frame-ancestors`: `'self'` everywhere, `*` only on `/book` and `/book/…` (regex `security-headers.ts:21`, query cut at `:49`).
+  * Routes that need something else still set their own whole CSP after helmet, so theirs replaces helmet's: the sandboxed file answers, the fake provider pages, and FO-2's form read with the firm's allowed sites (`front-office/sales/public.ts:84`).
+* `upgrade-insecure-requests` and HSTS only when `offLocal()` (`main.ts:245`):
+  * A non-local copy needs the full cloud configuration (Cognito and the rest), so it always runs behind the HTTPS edge.
+  * A configuration the loader refuses reads as local (`demo-off.ts:14`), so a test app never gets HSTS.
+  * One year, no `includeSubDomains`, as the edge sends.
+* COOP `same-origin`, Origin-Agent-Cluster: nothing in the app uses `window.opener` or `postMessage` to another window (only a same-origin BroadcastChannel in `lib/sync/drafts.tsx`). Both `_blank` openers checked above still work. Browsers ignore COOP inside the booking iframe.
+* No Cross-Origin-Resource-Policy, no X-Frame-Options: correct, for the reasons the header comment gives.
+* The nosniff removals (`case-documents.ts:743`, `screen02.ts:172`): safe. Helmet runs first and both handlers only add headers. `check_c65_documents_api` still asserts nosniff on the document file route. The held-file route relies on the global header, which the DD-1a check proves on eight paths.
+* SQL table:
+  * I reproduced the count: `git grep -n -E '\$(query|execute)RawUnsafe' 145bf8b43a -- api/src engine | wc -l` gives 102, and the table has 102 rows.
+  * I read rows 35 and 41-43 against `front-office/duplicates/merge/service.ts`. `move()` takes table and column from its callers' literals. Undo checks every `c.t.c.c` against `UNDOABLE`, and every id against `UUID`, before any statement runs. The `ts` flag only picks one of two type words.
+  * The "no fix needed" claim holds for what I read.
+* The test proves the "Done when" lines.
+  * (1) HTTP cases on eight paths: the builder's mutation run with the `main.ts` line removed shows 16 FAIL.
+  * (2) Unit cases for HSTS and upgrade-insecure-requests.
+  * (3) Browser cases for drawing, `blob:` frame, WebAssembly and `blob:` fetch. Each fails on the directive it names. The `frame-src` violation is reported on the embedding document, which is where the test listens.
+
+## Findings
+1. **Nit: over-wide allow-list.** `security-headers.ts:45` `frameSrc: ["'self'", "blob:", "https:"]` lets the app's pages frame any HTTPS site. The only outside page the app frames is BoldSign's signing page, and the adapter already refuses any other host (`front-office/signing/adapters/boldsign.ts:61`: `boldsign.com` or `*.boldsign.com` only). Fix: `frameSrc: ["'self'", "blob:", "https://boldsign.com", "https://*.boldsign.com"]`, plus a unit case for it. Nothing breaks today, so this does not block.
+
+## Questions (left out, for the tech lead)
+* Safari and Firefox: a `blob:` PDF opened in a new tab inherits `object-src 'none'`. Chromium draws it (checked above). The other two browsers still need one check by hand at SEC-2a's (the missing CSP header) staging re-scan, as the PR body already asks.
+* CI on this head was still running when I reviewed (`gates` success; `fast` and the `parts` shards in progress). The merge waits for them as usual.
+
+Fresh reviewer: Approve ed3868f914b5c69b912a2114fa59686f50e2b7da
