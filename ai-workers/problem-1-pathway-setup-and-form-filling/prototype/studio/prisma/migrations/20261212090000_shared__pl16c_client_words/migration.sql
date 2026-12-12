@@ -19,10 +19,15 @@ ALTER TABLE "section_question" ADD COLUMN IF NOT EXISTS "client_words_status" TE
 ALTER TABLE "section_question" ADD COLUMN IF NOT EXISTS "client_words_by" TEXT;
 ALTER TABLE "section_question" ADD COLUMN IF NOT EXISTS "client_words_at" TIMESTAMPTZ;
 ALTER TABLE "section_question" DROP CONSTRAINT IF EXISTS "section_question_client_words";
+-- Each branch starts with IS NOT NULL tests, so it is true or false, never NULL (break m6: a NULL branch passed a CHECK).
+-- The wording holds no control, zero-width, direction or blank-filler character (break M1).
 ALTER TABLE "section_question" ADD CONSTRAINT "section_question_client_words" CHECK (
   ("client_words_status" IS NULL AND "client_question_text" IS NULL AND "client_words_by" IS NULL AND "client_words_at" IS NULL)
-  OR ("client_words_status" = 'DRAFTED' AND btrim("client_question_text") <> '' AND char_length("client_question_text") <= 300 AND "client_words_by" IS NULL AND "client_words_at" IS NULL)
-  OR ("client_words_status" = 'ACCEPTED' AND btrim("client_question_text") <> '' AND char_length("client_question_text") <= 300 AND btrim("client_words_by") <> '' AND "client_words_at" IS NOT NULL));
+  OR ("client_words_status" IS NOT NULL AND "client_question_text" IS NOT NULL
+      AND btrim("client_question_text") <> '' AND char_length("client_question_text") <= 300
+      AND "client_question_text" !~ '[[:cntrl:]\u00ad\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufeff\uffa0]'
+      AND (("client_words_status" = 'DRAFTED' AND "client_words_by" IS NULL AND "client_words_at" IS NULL)
+        OR ("client_words_status" = 'ACCEPTED' AND "client_words_by" IS NOT NULL AND btrim("client_words_by") <> '' AND "client_words_at" IS NOT NULL))));
 
 ALTER TABLE "answer_list" ADD COLUMN IF NOT EXISTS "for_fact" TEXT;
 ALTER TABLE "answer_list" ADD COLUMN IF NOT EXISTS "source_note" TEXT;

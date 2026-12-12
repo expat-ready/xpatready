@@ -18,26 +18,30 @@ import { lockItem, refuseRetired } from "./library-items.ts";
 export class ClientWordsRelease {
   constructor(@Inject(Db) private readonly db: Db, @Inject(Workspace) private readonly ws: Workspace, @Inject(Audit) private readonly audit: Audit) {}
 
-  /** The author accepts the client wording of a field's placement: the drafted one as it is, or their own. */
-  async accept(actor: Actor, key: string, b: { text?: unknown }) {
+  /** The author accepts the client wording of a field's placements: the words they saw (`text`, always sent: break m3),
+   *  and `seen`, the wording stored when they read the page; a wording changed since is refused (409, break m4), so a
+   *  stale tab never accepts words its person did not see. Every current placement of the field takes it (break m5: a
+   *  merged field has more than one, and a case reads whichever its release holds). */
+  async accept(actor: Actor, key: string, b: { text?: unknown; seen?: unknown }) {
     need(actor, "author");
     const workspaceId = await this.ws.id();
-    if (b?.text !== undefined && typeof b.text !== "string") fail("Write the question as text.");
-    const row = await this.db.$transaction(async (tx) => {
+    if (typeof b?.text !== "string" || !b.text.trim()) fail("Write the question as the client reads it.");
+    if (b.seen !== undefined && b.seen !== null && typeof b.seen !== "string") fail("Send the wording you saw as text, or null.");
+    const text = (b.text as string).trim();
+    const problem = clientWordsProblem(text);
+    if (problem) fail(problem);
+    const rows = await this.db.$transaction(async (tx) => {
       await lockItem(tx, workspaceId, "field", [key]); await refuseRetired(tx, workspaceId, "field", [key]);
-      // The field's placement (its lineage, as the field page reads it: the newest row asking the field).
-      const all = await tx.sectionQuestion.findMany({ where: { workspaceId, canonicalFieldKey: key }, orderBy: [{ updatedAt: "desc" }, { version: "desc" }] });
-      const lineage = (all.find((r) => r.status !== "RETIRED") ?? all[0])?.lineageKey;
-      const rows = all.filter((r) => r.lineageKey === lineage);
-      const now = [...rows].sort((x, y) => y.version - x.version)[0];
-      if (!now || now.status === "RETIRED") fail("This field is not asked anywhere yet: place it first.", HttpStatus.NOT_FOUND);
-      const text = typeof b?.text === "string" && b.text.trim() ? b.text.trim() : now!.clientQuestionText;
-      if (!text) fail("There is no drafted client wording to accept: write the question as the client reads it.");
-      const problem = clientWordsProblem(text!);
-      if (problem) fail(problem);
-      return (await revise(tx.sectionQuestion, rows, { clientQuestionText: text, clientWordsStatus: "ACCEPTED", clientWordsBy: actor.id, clientWordsAt: new Date(), origin: "HUMAN" }, actor.id, strip)).row;
+      const all = await tx.sectionQuestion.findMany({ where: { workspaceId, canonicalFieldKey: key } });
+      const lineages = [...new Set(all.map((r) => r.lineageKey))].map((l) => all.filter((r) => r.lineageKey === l)).map((rs) => ({ rs, now: [...rs].sort((x, y) => y.version - x.version)[0] })).filter((x) => x.now.status !== "RETIRED");
+      if (!lineages.length) fail("This field is not asked anywhere yet: place it first.", HttpStatus.NOT_FOUND);
+      if (b.seen !== undefined && lineages.some((x) => (x.now.clientQuestionText ?? null) !== (b.seen ?? null))) fail("The client wording changed since you opened this page: reload it to see the current words, then accept again.", HttpStatus.CONFLICT);
+      const out = [];
+      for (const x of lineages) out.push((await revise(tx.sectionQuestion, x.rs, { clientQuestionText: text, clientWordsStatus: "ACCEPTED", clientWordsBy: actor.id, clientWordsAt: new Date(), origin: "HUMAN" }, actor.id, strip)).row);
+      return out;
     });
-    await this.audit.log(workspaceId, actor.id, "updated", "placement", key, `${actor.name} accepted the client wording of ${key} (draft v${row.version}): "${row.clientQuestionText}"; the next release publishes it`, { clientQuestionText: row.clientQuestionText });
+    const row = rows[0];
+    await this.audit.log(workspaceId, actor.id, "updated", "placement", key, `${actor.name} accepted the client wording of ${key} (draft v${row.version}${rows.length > 1 ? `, ${rows.length} placements` : ""}): "${row.clientQuestionText}"; the next release publishes it`, { clientQuestionText: row.clientQuestionText });
     return { key, version: row.version, status: row.status, client_question_text: row.clientQuestionText, client_words_status: row.clientWordsStatus, client_words_by: row.clientWordsBy, client_words_at: row.clientWordsAt };
   }
 }
@@ -46,5 +50,5 @@ export class ClientWordsRelease {
 export class ClientWordsReleaseController {
   constructor(@Inject(ClientWordsRelease) private readonly s: ClientWordsRelease) {}
   @Post("library/fields/:key/client-words") @HttpCode(200)
-  accept(@Headers("x-actor") a: string | undefined, @Param("key") key: string, @Body() b: { text?: unknown }) { return this.s.accept(actorOf(a), key, b ?? {}); }
+  accept(@Headers("x-actor") a: string | undefined, @Param("key") key: string, @Body() b: { text?: unknown; seen?: unknown }) { return this.s.accept(actorOf(a), key, b ?? {}); }
 }

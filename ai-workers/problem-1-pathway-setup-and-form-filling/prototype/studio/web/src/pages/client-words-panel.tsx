@@ -17,7 +17,7 @@ export function ClientWordsPanel({ fieldKey, place, retired, nameOfActor, invali
   const canAuthor = useCanAuthor();
   const [text, setText] = React.useState("");
   React.useEffect(() => setText(place?.clientQuestionText ?? ""), [place?.clientQuestionText]);
-  const accept = useAction(() => api(`/library/fields/${encodeURIComponent(fieldKey)}/client-words`, { method: "POST", json: text.trim() && text.trim() !== place?.clientQuestionText ? { text } : {} }), { success: "Client wording accepted: saved as a draft version; the next release publishes it", invalidate });
+  const accept = useAction(() => api(`/library/fields/${encodeURIComponent(fieldKey)}/client-words`, { method: "POST", json: { text, seen: place?.clientQuestionText ?? null } }), { success: "Client wording accepted: saved as a draft version; the next release publishes it", invalidate });
   if (!place) return null;
   const state = place.clientWordsStatus ?? null;
   const changed = text.trim() !== (place.clientQuestionText ?? "");
@@ -29,7 +29,7 @@ export function ClientWordsPanel({ fieldKey, place, retired, nameOfActor, invali
       {state === "ACCEPTED" ? <p className="text-xs text-text-muted">Accepted by {nameOfActor(place.clientWordsBy ?? "")}{place.clientWordsAt ? ` on ${new Date(place.clientWordsAt).toLocaleDateString()}` : ""}. Cases read it from the release they are on.</p>
         : state === "DRAFTED" ? <p className="text-xs text-text-muted">Drafted, not yet accepted: clients read the question made from the meaning until a person accepts it.</p>
         : <p className="text-xs text-text-muted">Clients read the question made from the meaning. Write one to put it more plainly.</p>}
-      {state ? <p className="text-sm">The client reads: <span className="font-medium">{asRead(text.trim() || place.clientQuestionText || "")}</span></p> : null}
+      {state ? <p className="text-sm [overflow-wrap:anywhere]">The client reads: <span className="font-medium">{asRead(text.trim() || place.clientQuestionText || "")}</span></p> : null}
       <Field label="The question as the client reads it" hint="At most 20 words. {you}, {your}, {them} and {yourself} read “they”, “their”, “them” and “themselves” when the client answers for someone else; the form's own words stay under “Why we ask”."><Input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} disabled={retired || !canAuthor} /></Field>
       {!canAuthor ? <Notice tone="info" title="Read only">The configuration author accepts client wording; you can see it here.</Notice> : null}
       <div className="flex justify-end"><Button variant="secondary" onClick={() => accept.mutate(undefined)} busy={accept.isPending} disabled={retired || !canAuthor || !text.trim() || (state === "ACCEPTED" && !changed)}><Check /> {state === "DRAFTED" && !changed ? "Accept drafted wording" : "Accept this wording"}</Button></div>

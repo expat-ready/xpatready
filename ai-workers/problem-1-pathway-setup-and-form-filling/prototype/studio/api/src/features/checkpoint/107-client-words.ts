@@ -10,11 +10,11 @@ import type { CheckpointStep } from "./_context.ts";
 export default {
   async run(ctx) {
     const seeded = await ctx.timed("client wording and country lists (PL-16c)", () => seedReleaseContent(ctx.db, ctx.workspaceId));
-    const drafted = await ctx.db.sectionQuestion.findMany({ where: { workspaceId: ctx.workspaceId, clientWordsStatus: "DRAFTED" }, select: { canonicalFieldKey: true }, distinct: ["canonicalFieldKey"] });
+    const drafted = await ctx.db.sectionQuestion.findMany({ where: { workspaceId: ctx.workspaceId, clientWordsStatus: "DRAFTED" }, select: { canonicalFieldKey: true, clientQuestionText: true }, distinct: ["canonicalFieldKey"] });
     const svc = ctx.get(ClientWordsRelease), refused: string[] = [];
     let accepted = 0;
-    for (const { canonicalFieldKey: key } of drafted) {
-      try { await svc.accept(ctx.author, key, {}); accepted++; } catch (e) { refused.push(`${key}: ${ctx.said(e)}`); }
+    for (const { canonicalFieldKey: key, clientQuestionText: text } of drafted) {
+      try { await svc.accept(ctx.author, key, { text }); accepted++; } catch (e) { refused.push(`${key}: ${ctx.said(e)}`); }
     }
     ctx.log.push(`  PL-16c: ${seeded.drafted + seeded.redrafted} client wordings drafted, ${accepted} accepted by the Sample author${refused.length ? `, refused: ${refused.join("; ")}` : ""}; country lists ${seeded.lists.length ? seeded.lists.join(", ") : "unchanged"}`);
   },

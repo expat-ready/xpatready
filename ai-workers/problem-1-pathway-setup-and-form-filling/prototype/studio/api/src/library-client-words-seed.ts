@@ -49,13 +49,22 @@ export async function seedReleaseContent(db: Db, workspaceId: string, seed: Seed
   return out;
 }
 
-/** A client wording a person writes: a question to "you" in at most 20 words, with only the template words ({you} …). */
+/** Characters a reader cannot see or that move text (break M1, m1): control and format characters (zero-width spaces,
+ *  direction marks and overrides, the byte order mark), the Hangul fillers that render blank, line and paragraph
+ *  separators, and any whitespace but a plain space (tabs, new lines). */
+export const UNSEEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}\u115F\u1160\u3164\uFFA0]|[^\S ]/u;
+/** A client wording a person writes: a question to "you" in at most 20 words, with a "?", in letters a reader sees,
+ *  with only the template words ({you} …). */
 export function clientWordsProblem(text: string): string | null {
   const t = text.trim();
   if (!t) return "Write the question as the client reads it.";
   if (t.length > 300) return "Keep the question to 300 characters.";
+  if (UNSEEN.test(t)) return "Use letters a reader sees, on one line: invisible characters, tabs, new lines and direction marks are not allowed.";
+  if (/ {2}/.test(t)) return "Use one space between words.";
   const slots = [...t.matchAll(/\{(\w+)\}/g)].map((m) => m[1].toLowerCase()).filter((k) => !(CLIENT_WORD_SLOTS as readonly string[]).includes(k));
   if (slots.length || /[{}]/.test(t.replace(/\{\w+\}/g, ""))) return `Only {you}, {your}, {them} and {yourself} may be in braces: they read "they", "their", "them" and "themselves" when the client answers for someone else.`;
+  // Break m2: a question in words, as the client is asked it.
+  if (!t.includes("?") || (t.match(/\p{L}{2,}/gu) ?? []).length < 2) return "Write it as a question in words, with a question mark.";
   const read = clientQuestion("", "", { self: false, released: t });
   if (wordCount(read) > MAX_CLIENT_WORDS) return `Keep it to ${MAX_CLIENT_WORDS} words at most (it has ${wordCount(read)}): the form's own words stay one tap away under "Why we ask".`;
   return null;

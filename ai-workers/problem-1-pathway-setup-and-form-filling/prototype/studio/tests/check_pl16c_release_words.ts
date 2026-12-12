@@ -54,6 +54,8 @@ ok("PL-16c fingerprint: the bookkeeping mark changes no release fingerprint (an 
 ok("PL-16c fingerprint (fail case): an accepted client wording does change it (it is release content)", snapshotHash({ ...base, placements: [{ fact: FACT }] }) !== snapshotHash({ ...base, placements: [{ fact: FACT, client_question: "Were {you} there?" }] }));
 ok("PL-16c accept check: a plain question with {you} passes", clientWordsProblem("Were {you} at {your} own wedding?") === null);
 ok("PL-16c accept check (fail cases): over 20 words, an unknown {slot}, a stray brace, empty", [`Were {you} ${"really ".repeat(20)}there?`, "Were {him} there?", "Were {you there?", "  "].every((t) => clientWordsProblem(t) !== null));
+const unseen = ["\u200b", "\u3164", "Were {you} \u202Ethere?", "Were {you}\tthere?", "Were {you}\nthere?", `Were${"\u200bvery".repeat(25)} there?`, "12345", "???", "Were {you} there"];
+ok("PL-16c accept check (break M1, m1, m2): invisible or blank characters, tabs, new lines, words joined by zero-width spaces, digits only, no question are refused", unseen.every((t) => clientWordsProblem(t) !== null), unseen.filter((t) => clientWordsProblem(t) === null));
 ok("PL-16c source (P-170): the lists' citation is the one engine/runtime/country-lists.ts states", readFileSync(join(STUDIO, "engine/runtime/country-lists.ts"), "utf8").includes(COUNTRY_LIST_SOURCE.split(", ")[1]) && readFileSync(join(STUDIO, "engine/runtime/country-lists.ts"), "utf8").includes(COUNTRY_LIST_SOURCE.split("sha256 ")[1].split(",")[0]));
 
 // ------------------------------------------------------------------------------------------------ 2. API
@@ -137,6 +139,12 @@ const notAuthor = await call("POST", `/library/fields/${encodeURIComponent(H)}/c
 ok("PL-16c accept (fail case): only the configuration author accepts client wording", notAuthor.status === 403, notAuthor.status);
 const tooLong = await call("POST", `/library/fields/${encodeURIComponent(H)}/client-words`, { text: `Is {your} ${"long ".repeat(25)}answer?` }, AUTHOR);
 ok("PL-16c accept (fail case): a wording over 20 words is refused in words", tooLong.status === 400 && /20 words/.test(JSON.stringify(tooLong.body)), tooLong.status);
+const blank = await call("POST", `/library/fields/${encodeURIComponent(H)}/client-words`, { text: "\u200b" }, AUTHOR);
+ok("PL-16c accept (break M1): a wording of invisible characters is refused", blank.status === 400, blank.status);
+const noText = await call("POST", `/library/fields/${encodeURIComponent(H)}/client-words`, {}, AUTHOR);
+ok("PL-16c accept (break m3): an accept without the words the person saw is refused", noText.status === 400, noText.status);
+const stale = await call("POST", `/library/fields/${encodeURIComponent(H)}/client-words`, { text: "Is {your} answer this one?", seen: SEEDED_H }, AUTHOR);
+ok("PL-16c accept (break m4): a stale page (the wording changed since it was read) is refused 409, nothing saved", stale.status === 409 && (await placeOf(H))?.clientQuestionText === "What is {your} test answer?", stale.status);
 const rel3 = await release("PL-16c check: the author accepted a client wording.");
 const caseC = await openCase("c"), qc = await viewOf(caseC);
 ok("PL-16c accepted then released: a new case reads the accepted wording", rel3.approve < 300 && labelIn(qc, H) === "What is your test answer?", { rel3, now: labelIn(qc, H) });
@@ -155,5 +163,9 @@ const third = psql("migration.sql"), colsAgain = cols();
 ok("PL-16c migration: runs again on a migrated database, rolls back, and runs again (6 columns, 0, 6)", twice === 0 && back === 0 && third === 0 && colsAfter === "6" && colsBack === "0" && colsAgain === "6", { twice, back, third, colsAfter, colsBack, colsAgain });
 const badRow = (() => { try { sql(`update section_question set client_words_status='ACCEPTED', client_question_text='x' where id=(select id from section_question limit 1)`); return "written"; } catch { return "refused"; } })();
 ok("PL-16c migration (fail case): the check refuses an ACCEPTED wording with nobody named", badRow === "refused", badRow);
+const refuses = (set: string) => { try { sql(`update section_question set ${set} where id=(select id from section_question limit 1)`); return "written"; } catch { return "refused"; } };
+const nullHole = refuses("client_words_status=null, client_question_text='x', client_words_by='user-A', client_words_at=now()");
+const zeroWidth = refuses("client_words_status='DRAFTED', client_question_text=E'\\u200b', client_words_by=null, client_words_at=null");
+ok("PL-16c migration (break m6, M1): the check refuses words with no status, and a zero-width wording", nullHole === "refused" && zeroWidth === "refused", { nullHole, zeroWidth });
 
 process.exit(summary() ? 1 : 0);
