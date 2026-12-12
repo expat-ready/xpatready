@@ -48,6 +48,7 @@ Round 1, reviewer on ea0c55219c9294e6018cdb15cb64ecccdcf027eb: Changes, 2 Import
 * Nit, substring login: test added ("found" against "founder"). Nit, the docstring named lead-read-gate.sh (not on main): now names lead_read().
 * Pre-existing, not in this row: queue-blocked.py `lead_read()` keeps the opposite author rule, so a read that clears C13 does not count for queue-blocked.py's merge offer on the same PR. Recommendation: its own row, after the founder rules on P-962.
 
+Not run to the end: `run-suites.sh --changed origin/main..HEAD` selected the app suites as well and was stopped by my 500 s limit (exit 124, "Terminated"); as /next §4 says for a wide selection, I ran the touched files' own suites (above), and the PR's GitHub checks run the rest.
 Not run: the live read of LEAD_LOGINS (this cloud copy's proxy refuses the Actions variables paths: "Access to this GitHub Actions path is not permitted through this proxy. (HTTP 403)"); no isolated app copy and no 1440 px walk (no app code, no screen).
 
 ## Not changed (named, not touched)
