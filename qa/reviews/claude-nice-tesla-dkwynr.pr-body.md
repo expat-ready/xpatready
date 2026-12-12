@@ -51,6 +51,11 @@ Cost: US$0 (no model call, live AI off).
 ## Questions
 Question for the tech lead: is LEAD_LOGINS set on GitHub (repository or organization variable) to the founder's login? If it is unset, C13 keeps the strict rule and stays red after this merges. Recommendation: the founder sets the repository variable LEAD_LOGINS to the one account's login (Settings → Secrets and variables → Actions → Variables). After that, the existing read lines on #3888 and #4537 clear C13 with no reposting.
 
+Question for the tech lead (safety-check refusal, P-892, quoted, not routed around): this lane's Stop hook (`tools/stop-check.sh`, check (1)) refuses the files this row names:
+> Rule P-314: this runtime copy changed the tech lead's files (rules, skills, settings, decisions, backlog; P-521, P-387). Fix: undo them (git checkout origin/main -- <file>) and propose the change in your PR or to the tech lead: .github/workflows/ci.yml, product/tools/after-read-owed.sh, product/tools/check-after-read-owed.sh, product/tools/queue-blocked.py
+
+The brief assigned exactly these pipeline files to `/next runtime` for the founder to merge, so I did not revert the pushed commit and did not unbind the lane to get past the check. This PR is the proposal the hook asks for. Recommendation: the founder merges it as a pipeline PR. Pipeline rows go to a lane the Stop hook allows `tools/` for (or the hook gets a pipeline-row exception), so the next pipeline brief does not hit this.
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_01Ln6TiS7wnnHc5Ju1EbtyHC
