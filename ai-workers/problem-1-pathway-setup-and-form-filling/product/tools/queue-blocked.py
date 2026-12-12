@@ -109,6 +109,41 @@ LEAD_READ = re.compile(r"^[ \t\v\f]*lead read(?:: *ok| the diff:?)[ \t\v\f]+([0-
 DROP = [re.compile(r"<!--[\s\S]*?(?:-->|\Z)"), re.compile(r"```[\s\S]*?(?:```|\Z)"), re.compile(r"~~~[\s\S]*?(?:~~~|\Z)")]
 
 
+def lead_logins(repo):
+    """LEAD_LOGINS: the variable lead-read-gate.sh reads (unset on GitHub = any writer); None when unreadable, which
+    offers no merge at all (fails safe), said on a warn line. vars.LEAD_LOGINS is also filled by an organization
+    variable: a 404 on the repository's own reads the organization variables this repository sees
+    (repos/<repo>/actions/organization-variables, readable with the repository's own rights; the orgs/ path needs
+    admin:org and answered 403, so the check said "unreadable", ENF-C13-AUTHOR); absent from both is unset ("").
+    QB_LEAD_LOGINS is the test's stand-in (the gate reads only vars.LEAD_LOGINS, never the Lead's shell)."""
+    ll = os.environ.get("QB_LEAD_LOGINS") or None
+    if ll is not None:
+        return ll
+    try:
+        return gh("api", "repos/%s/actions/variables/LEAD_LOGINS" % repo, "-q", ".value")
+    except Unread as e:
+        if not e.notfound:
+            print("warn  queue blocked by checks: LEAD_LOGINS unreadable (%s): no merge is offered this check" % e)
+            return None
+    # per_page at most 30 (GitHub's REST description, variables-per-page, read 12 Dec): page until a short page
+    for page in range(1, 11):
+        try:
+            got = gh("api", "repos/%s/actions/organization-variables?per_page=30&page=%d" % (repo, page),
+                     "-q", '(.variables | length | tostring), (.variables[]? | select(.name == "LEAD_LOGINS") | .value)')
+        except Unread as e:
+            if e.notfound:
+                return ""
+            print("warn  queue blocked by checks: LEAD_LOGINS unreadable (%s): no merge is offered this check" % e)
+            return None
+        n, _, value = got.partition("\n")
+        if value.strip():
+            return value
+        if not n.strip().isdigit() or int(n) < 30:
+            return ""
+    print("warn  queue blocked by checks: LEAD_LOGINS unreadable (over 300 organization variables): no merge is offered this check")
+    return None
+
+
 def asc(x):
     """Lower-case ASCII letters only, as jq's ascii_downcase (logins are ASCII)."""
     return re.sub(r"[A-Z]", lambda m: m.group().lower(), x)
@@ -276,24 +311,7 @@ def main(argv):
         except Unread:
             rv = ""
     who = [repo.split("/")[0]] + rv.split()
-    # LEAD_LOGINS: the variable lead-read-gate.sh reads (unset on GitHub = any writer). Any other
-    # read failure: no merge is offered at all (fails safe), said on a warn line.
-    # lead-read.yml reads vars.LEAD_LOGINS, which an organization variable also fills: a 404 on the repository's asks the
-    # organization's; a 404 on both is unset.
-    # The gate reads only vars.LEAD_LOGINS, so the Lead's shell never overrides it; QB_LEAD_LOGINS is the test's stand-in.
-    ll = os.environ.get("QB_LEAD_LOGINS") or None
-    if ll is None:
-        for where in ("repos/%s" % repo, "orgs/%s" % repo.split("/")[0]):
-            try:
-                ll = gh("api", "%s/actions/variables/LEAD_LOGINS" % where, "-q", ".value")
-                break
-            except Unread as e:
-                if e.notfound:
-                    ll = ""
-                    continue
-                ll = None
-                print("warn  queue blocked by checks: LEAD_LOGINS unreadable (%s): no merge is offered this check" % e)
-                break
+    ll = lead_logins(repo)
     leads = None if ll is None else [x for x in re.split(r"(?:[^\S\x1c-\x1f]|,)+", ll) if x]   # jq's [\s,]+
     for x in note:
         print(x)
