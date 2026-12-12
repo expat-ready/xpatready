@@ -1,0 +1,50 @@
+Title: runtime: C6.4 R1.63 AG9-REQUEST — staff ask for one or all missing documents with a due date; document.requested for the chase
+
+**Migration** (`20261212110000_cases__ag9_request`, the case-side baton): two nullable columns on `checklist_line` (`due_on` DATE, `other_name` TEXT) and one check; rollback.sql beside it. **Shared contracts changed (additive only):** `contracts/documents.ts` gains `RequestLine`, `RequestAll`, `AddOther`, `DueOn`, `MISSING_STATES`, `REQUEST_DUE_DAYS`, `MAX_OTHER_NAME`; `ports/events/cases.ts` gains `document.requested` and its payload. Permissions path: two new staff routes behind the existing case reach (the tech lead reads the diff).
+
+Capabilities: C6.4
+
+## Explainer
+What changed: on a case's Documents panel, a line's ⋯ menu item **Request…** (and **Request again…**, or **Change due date…** on a Requested line) now opens a small dialog with a **Due date** (it starts at the firm's default, 14 days on, Sample). Each person gets two buttons: **Request all missing (n)** asks for every line with nothing received yet, by one date, in one action; **Add other document…** names a document the release does not list, for that person only, and requests it at once. A requested line shows "Due 26 Dec 2026". Every line asked writes one `document.requested` event (case, line, person, due date) in the same transaction, which AG11-DOCCHASE's fixed missing-document chase will read (P-960 (2)), and one audit line. Each request sends **one email per person**, listing what is asked and the date, to their own link's address (wording **Sample**); a person with no link (the principal) is not emailed, and the panel says so in words.
+Why: BACKLOG row AG9-REQUEST (AG-9-6, AG-9-8, AG-9-9, AG-9-63), a missing step of GJ12 "Document rejected and asked again". Before this, requesting a line (`POST checklist-lines/:id/request`) carried no date, sent nothing and wrote no event.
+What could break: anything reading a line, or calling the request route. The route's body stays `{version?}` with an optional `due_on`; left out, the default date applies and the person is emailed. Request all missing keeps a **Rejected** line Rejected (the client keeps reading the reason) and only sets its due date. An "Other" line never blocks Ready to file (`required: false`; the release does not ask for it).
+
+API: `POST /api/runtime/checklist-lines/:id/request` `{version?, due_on?}`; `POST /api/runtime/cases/:id/checklist/request-missing` `{subject_id?, due_on?}` (one person, or the whole case); `POST /api/runtime/cases/:id/checklist/other` `{subject_id, name, due_on?}` (201). A due date before today is 422 in words; another firm's line or case is 404; a client 403. Lines change on the version read; a line changed since rolls the whole request back (409). The email goes through MessagePort (consent gate, outbox), in a savepoint so a refused send never undoes the request, and leaves after the commit.
+
+## Plan
+1. Contract, event, migration, service and routes (done, c0544a7673). 2. The Request dialog, Request all missing and Add other document on the panel (done). 3. `tests/check_ag9_request.ts` and `tests/check_ag9_request_browser.ts` (done). 4. Module card rows, the touched suites, the walk, the reviewer.
+
+## Done when; stop after 3 tries, then "Question for the tech lead"
+* `tests/check_ag9_request.ts` exits 0 with a pass and a fail each: "AG9-REQUEST RQ1 pass: requesting one line with a due date stores it (Requested, due date) and writes exactly one document.requested with that date and one audit line"; "AG9-REQUEST RQ2 pass: Request all missing on the partner: three lines Requested with the due date, three events with it, one email listing the three" and "the line already received is not listed and not changed"; "AG9-REQUEST RQ1 fail: a due date in the past → 422 in words"; "AG9-REQUEST RQ3 pass: an Other line the officer names appears on the partner's list" and "the principal's list does not have it"; "AG9-REQUEST RQ4 fail: another firm's staff member → 404 (one line, request all, Other); a client → 403"; plus RQU (pass, fail), RQ2 fail, RQ3 fail.
+* `tests/check_ag9_request_browser.ts` exits 0 with a pass and a fail each: the Request button walked by keyboard (B1 fail: a past date shows the server's words; B1 pass: Requested with "Due <date>", one event; B2 pass/fail: Request all missing), and "AG9-REQUEST B3: axe finds no WCAG A/AA violation" on the panel and in the dialog at 375, 1024 and 1440 px.
+
+Mutation: the event write made a no-op (`await tx.moduleEvent.create(…DOCUMENT_REQUESTED…)` guarded by an env flag never set) → `check_ag9_request.ts` 10/14, exit 1 ("AG9-REQUEST RQ1 pass: … writes exactly one document.requested …" FAIL, and RQ2, RQ3 with it), on its own isolated copy (4437). Reverted.
+
+## Checks and results (head 6b6aebd46e, isolated copies, never :4400)
+* Fresh copy `runtime_ag9f` 4439, started and stopped in the same command: `check_ag9_request.ts` exit 0, 14/14; `check_ag9_request_browser.ts` exit 0, 16/16; `check_ag9_reject.ts` exit 0, 17/17.
+* Touched files' suites (copy 4436): `check_c64_storage_api.ts` 48/48, `check_csd1_doors.ts` 36/36, `check_csd1t_file_type.ts` 59/59, `check_m3s4_blocking_api.ts` 20/20, `check_ports_events.ts` 31/31; all exit 0.
+* `run-suites.sh --changed origin/main..HEAD` chose 1,038 suites (shared contracts), so per `/next` §4 only the touched files' suites ran here; the PR's own check runs the rest.
+* `typecheck.mjs` (api and web): no new type errors (15 known, 0 fixed), exit 0. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = 413. eslint on the changed files: clean.
+* Walk like a person: the browser test is the walk, at 1440 (Request by keyboard, Request all missing), then 375, 1024 and 1440 (axe on the panel and the dialog; the dialog fits; no sideways scroll at 375).
+
+Duplicate check: searched BACKLOG.md (the row itself; its dup line: the per-line request on main), open PRs and `git log origin/main` for "AG9-REQUEST" (only #6557, the records PR adding briefs), `grep -rn "document.requested\|due_on\|requestAll" api/src prisma/schema/evidence.prisma` on origin/main c1c5d42b06: none; none.
+Docs read: none (no new library API: zod `preprocess`, `transform().pipe()`, `refine` as already used in `contracts/documents.ts`; Prisma `@db.Date` as on other tables).
+Cards: `api/src/MODULE.cases.rows/AG9-REQUEST.md`, `web/src/runtime/MODULE.rows/AG9-REQUEST.md`.
+No `qa/built/` file and no `Completes:` line: R1.63 is not finished by this row (AG11-DOCCHASE is still open).
+
+On the demo: :4400 › a case › Documents: ⋯ › Request… (try a past date, then a date ahead), see "Due …" on the line; "Request all missing" for a person; "Add other document…"; then the person's address in the Demo inbox (platform inbox) shows one email listing what was asked.
+Cost: US$0 (live AI off, no model call). Context share: about 60%.
+
+## Deviations, said
+* **Firm default:** the row says "firm default from a setting". There is no firm-level setting store on the case side, so the default is one constant, `REQUEST_DUE_DAYS = 14` (Sample), read by every firm. A firm-level setting is its own row.
+* **"Today"** for a past due date is the UTC date (Unconfirmed: the firm's own time zone is not read here yet). The dialog's minimum is the browser's own date.
+* **"Their own link":** link tokens are kept only as hashes, so the email cannot carry the link itself; it says to upload "through your own link" and to ask the firm for it again if lost, as the virus-check re-upload email does (`documents/reupload-ask.ts`).
+* **Touch list:** the row names one column (`due_on`); the Other line needs its name too, so `other_name` is a second nullable column in the same migration.
+
+## Questions for the tech lead
+1. **Wording (Sample):** the email ("The firm handling your application asks you for these 3 documents by 1 January 2027: …") and the dialog words are ours. Recommended: keep until the team's copy for AG-9-6 is read.
+2. **Single request emails too:** a one-line Request now emails the person (one email listing one). Recommended: keep (the row asks for one email per person per request); say if one-line requests should stay silent.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ln6TiQF4bvmTyGNN1LpSGt
