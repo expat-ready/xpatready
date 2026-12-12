@@ -48,3 +48,25 @@ blind spot made the red visible but did not cause a wrong answer, so it is not a
 * The 400 → 422 change for a bad link body has no client yet (part 2's screen is not built). Part 2 should expect 422 `INVALID_BODY` with `fields`.
 
 Reviewer: Approve 6ce97edafb3cdb4772d7677bb5553c830a61a3b7
+
+## Round 2 (diff only, P-277: `git diff 6ce97edafb..bc0ab2af00`)
+
+Head reviewed: `bc0ab2af005bae5c4922762912efb38e85c54bda` (one commit on top of round 1's head).
+
+**0 Important, 0 Nit, 0 Pre-existing** (no new findings; round 1's Pre-existing 2 is unchanged and stays with a later RQ-07 row)
+
+* **Round 1 Nit 1 (test proves less than its name): resolved.** `check_case_rq07_case_links.ts:181,183` now read "… is 422 naming
+  toCaseId and never reaches the service (so nothing can be written)". The name now rests on the real proof (`reached === 0`),
+  which the assertion still checks; `count() === rowsBefore` stays as a harmless extra.
+* **No code changed beyond those strings.** The only `.ts` change is the two `ok(...)` names; the assertions and the third
+  ("route pass") line are byte-for-byte the same. `features/case-links.ts` is untouched. So round 1's evidence still holds; no re-run was needed.
+* **Body file moved to the opener's place.** It is renamed (R079) from the repo-root `qa/reviews/` to
+  `product/qa/reviews/claude-runtime-csv1-rq07-zod.pr-body.md`, the path `qa-pr-opener.sh:80` reads
+  (`$P/product/qa/reviews/${BRANCH//\//-}.pr-body.md`); the root copy is gone, so OPENER-ROOT-BODY no longer applies.
+* **Body is accurate.** The quoted line names match the test. The reworded Mutation line ("reasoned by the builder and by round 1's
+  reviewer, not run on a copy") matches round 1's Evidence, which reasoned it and did not run it. The new Review section reports round 1
+  correctly (Approve 6ce97edafb, 0 Important, 1 Nit, 1 Pre-existing) and says what this commit fixes.
+* **Round 1's report is committed** at `product/qa/reviews/claude-runtime-csv1-rq07-zod.review.md`, unchanged from what round 1 wrote.
+* Still not risky (REVIEW.md §5): there are no permission, schema, migration or CI changes in this diff.
+
+Reviewer: Approve bc0ab2af005bae5c4922762912efb38e85c54bda
