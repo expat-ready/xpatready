@@ -33,7 +33,13 @@ export class PrismaNotificationPort implements NotificationPort<Prisma.Transacti
   constructor(private readonly prefsOver: (tx: Prisma.TransactionClient) => NotificationPrefsPort, private readonly now: () => Date = () => systemClock.now(),
     private readonly skipped: (s: NotificationSkip) => void = recordSkip) {}
 
-  async notify(tx: Prisma.TransactionClient, recipient: NotificationRecipient, kind: NotificationKind, item: NotificationItem): Promise<NotifyOutcome> {
+  /** The port's call (it promises no delivery): `send`, its outcome dropped. */
+  async notify(tx: Prisma.TransactionClient, recipient: NotificationRecipient, kind: NotificationKind, item: NotificationItem): Promise<void> {
+    await this.send(tx, recipient, kind, item);
+  }
+
+  /** AG11-DEACT: the same send, saying what it did (written, or skipped and why). Break M1: the port keeps `Promise<void>`. */
+  async send(tx: Prisma.TransactionClient, recipient: NotificationRecipient, kind: NotificationKind, item: NotificationItem): Promise<NotifyOutcome> {
     const p = parseNotify(recipient, kind, item);   // a ZodError before anything is read or written
     const firm = currentFirm();
     if (!firm) throw new Error("NotificationPort: no firm in scope (call it in the firm's own scope: a job's or a request's)");

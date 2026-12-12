@@ -43,6 +43,7 @@ const { JsonLog, useLog } = await import("../api/src/platform/observability/log.
 const { PrismaNotificationPrefs } = await import("../api/src/platform/settings/notifications/prefs.ts");
 const { PrismaNotificationPort, currentHolders } = await import("../api/src/platform/notifications/store.ts");
 const { NOTIFICATION_KIND } = await import("../ports/notifications.ts");
+type NotificationKind = import("../ports/notifications.ts").NotificationKind;
 type Feat = { controllers?: unknown[]; providers?: unknown[] };
 const feature = async (f: string) => (await import(`../api/src/features/${f}.ts`)).default as Feat;
 
@@ -69,8 +70,8 @@ try {
   };
   const GONE = await person("deactivated", "CASE_OFFICER", "DEACTIVATED"), SUSP = await person("suspended", "CASE_OFFICER", "SUSPENDED"), LIVE = await person("active", "CASE_OFFICER");
   const port = new PrismaNotificationPort((tx) => new PrismaNotificationPrefs(tx as never));
-  const tell = (staffId: string, kind = NOTIFICATION_KIND.CASE_STAGE_DEADLINE) =>
-    withFirm(FA, () => db.$transaction((tx) => port.notify(tx, { staffId }, kind, { kind: "case-stage", id: randomUUID() })));
+  const tell = (staffId: string, kind: NotificationKind = NOTIFICATION_KIND.CASE_STAGE_DEADLINE) =>
+    withFirm(FA, () => db.$transaction((tx) => port.send(tx, { staffId }, kind, { kind: "case-stage", id: randomUUID() })));
 
   // ---------------------------------------------------------------- D1 a deadline reminder for a deactivated officer
   // The reminder job (case-deadlines/reminders.ts) hands every case-team recipient to this adapter (pf18n DW6); its own
@@ -113,7 +114,7 @@ try {
   };
   const tellSpy = new PrismaNotificationPort((tx) => new PrismaNotificationPrefs(tx as never));
   const sentTo: string[] = [];
-  const spy = { notify: async (tx: never, r: { staffId: string }, k: never, i: never) => { sentTo.push(r.staffId); return tellSpy.notify(tx, r, k, i); } };
+  const spy = { notify: async (tx: never, r: { staffId: string }, k: never, i: never) => { sentTo.push(r.staffId); await tellSpy.notify(tx, r, k, i); } };
   const tasks = new Tasks({ db, audit: auditEvent, hosts: nest.get(TaskHosts), offices: { zoneFor: async () => "America/Toronto", officeOfStaff: async () => null } as never, notify: spy as never });
   const ownerCtx = await ctx(OWNER);
   const badge0 = (await call("/api/platform/tasks/badge", OWNER)).body.tasks ?? 0;
