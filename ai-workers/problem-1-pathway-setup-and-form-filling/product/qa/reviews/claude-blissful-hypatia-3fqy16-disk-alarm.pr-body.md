@@ -32,8 +32,16 @@ Cloud scratch folder only, never the Mac's main copy. Live AI off, US$0.
   * at 2 GB: the same with `(under 3)` and `Lead and desk`, plus `DESK: 💾 disk under 3 GB: 2 GB free on / (under 3); biggest under ~: … : tell the founder and the Lead · …`
 * Self-test exit 0, every line `ok`.
 
+## Review
+* Round 1 (`09c0a85`): **Changes**, with 1 Important and 3 Nits. All fixed in the next commit:
+  * Important, the home-folder `du` had no time limit, so on the Mac a slow walk or a privacy prompt could hang the whole run: it now runs in the background, at most 60 s, and is then killed with its children. Folders already measured still print. `~/Library` is measured only by `Caches` and `Developer`. Self-test: a `du` that hangs is cut after a 2 s limit, the push still goes out, and the run is not held.
+  * Nit 1: a bad `df` read keeps the dip.
+  * Nit 2: the dip ends only at 12 GB, so free space moving across 10 GB no longer pushes each time.
+  * Nit 3: the push text is cut to 400 characters, the tmp_pack path shows as `~/…`, and the header comment names C14.
+  * C14 has 24 self-test lines, all `ok`.
+
 ## Risk
-* `du -skx` over the home folder can take a while on the Mac (Library). It runs only on a push run, at most twice per dip. Folders it cannot read are skipped.
+* `du -skx` over the home folder runs only on a push run (at most twice per dip), for at most 60 s. Folders it cannot read, or does not reach in time, are left out.
 * "Free on /" replaces "free on the main copy's volume". On macOS both report the same APFS container's free space.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

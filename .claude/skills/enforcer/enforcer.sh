@@ -17,7 +17,7 @@
 #   bash enforcer.sh --weekly PCT --sessions FILE --desk FILE [--canary FILE] [--sessions-live FILE]
 #                    [--main-copy DIR] [--no-stamp]      (no --clone: the clone is always $ENFORCER_DIR/clone)
 #   bash enforcer.sh --ids                prints "lead <id>" and "desk <id>" from the records (no network); exit 1 if one is missing
-#   bash enforcer.sh --self-test          C02, C16-C21, ids, own folder, GitHub hosts on fake files (no network); exit 0 when all pass
+#   bash enforcer.sh --self-test          C02, C14, C16-C21, ids, own folder, GitHub hosts on fake files (no network); exit 0 when all pass
 #     --weekly    "Weekly · all models" percent from get_usage           (C15)
 #     --sessions  list_sessions output, verbatim JSON (limit 100)         (C07, C08, C20, C21)
 #     --desk      list_events of the Founder desk, limit 2, verbatim      (C08)
@@ -350,25 +350,34 @@ c14() {   # $1 the previous stamp's message, $2 the main copy, $3 the clone, $4 
   local kb tp lvl seen at step what big old
   kb=$(df -Pk / 2>/dev/null | awk 'NR==2 {print $4}'); DISKDIP=""; DISKPUSH=""
   tp=$(find "$2/.git/objects/pack" "$2/.git/worktrees" -name 'tmp_pack_*' -type f -exec du -k {} + 2>/dev/null | awk '{s += $1} END {print s + 0}')
-  if ! [[ "$kb" =~ ^[0-9]+$ ]]; then free=""; fail C14 disk "unreadable: df / -> Lead: check disk"; return; fi
+  seen=$(sed -nE 's/.*disk-dip (10|3) ([0-9]+).*/\1/p' <<<"$1" | head -1); at=$(sed -nE 's/.*disk-dip (10|3) ([0-9]+).*/\2/p' <<<"$1" | head -1)
+  if ! [[ "$kb" =~ ^[0-9]+$ ]]; then free=""; [ -n "$seen" ] && DISKDIP="disk-dip $seen $at"   # a bad read keeps the dip
+    fail C14 disk "unreadable: df / -> Lead: check disk"; return; fi
   free=$((kb / 1048576))
+  if [ "$free" -ge 10 ] && [ -n "$seen" ] && [ "$free" -lt 12 ]; then DISKDIP="disk-dip $seen $at"; fi   # the dip ends at 12 GB (no flapping at 10)
   if [ "$free" -ge 10 ]; then
     if [ "$tp" -gt 1048576 ]; then fail C14 disk "${free} GB free on /, tmp_pack $((tp / 1024)) MiB (over 1 GiB) -> Lead: prune tmp_pack_* over 5 min old"
     else pass C14 disk "${free} GB free on /, tmp_pack $((tp / 1024)) MiB"; fi; return; fi
   lvl=10; [ "$free" -lt 3 ] && lvl=3
-  seen=$(sed -nE 's/.*disk-dip (10|3) ([0-9]+).*/\1/p' <<<"$1" | head -1); at=$(sed -nE 's/.*disk-dip (10|3) ([0-9]+).*/\2/p' <<<"$1" | head -1)
   step="Lead: free space now (disk.sh), prune tmp_pack_* over 5 min old"; [ "$lvl" -eq 3 ] && step="Lead and desk: free space now (disk.sh), prune tmp_pack_* over 5 min old"
   if [ -n "$seen" ] && { [ "$seen" -eq 3 ] || [ "$lvl" -eq 10 ]; }; then   # the same dip, no deeper: no second push
     DISKDIP="disk-dip $seen $at"
     fail C14 disk "${free} GB free on / (under $lvl), the founder was pushed at this dip's start (under $seen) -> $step"; return; fi
   DISKDIP="disk-dip $lvl ${at:-$4}"
-  big=$(du -skx "$HOME"/* "$HOME"/.[!.]* 2>/dev/null | sort -rn | head -3 | awk -F'\t' -v h="$HOME/" '{p = $2; if (index(p, h) == 1) p = "~/" substr(p, length(h) + 1); printf "%s%s ", (NR > 1 ? ", " : ""), p; if ($1 >= 1048576) printf "%.1f GB", $1 / 1048576; else printf "%d MB", $1 / 1024}')
+  # du at most 60 s, in the background and then killed with its children (review of DISK-ALARM round 1: a slow walk or a
+  # macOS privacy prompt must not hang the run); du writes each folder as it finishes, so a cut walk lists those done; ~/Library only by its caches and Xcode's data.
+  local duf="${TMPDIR:-/tmp}/c14-du.$$" dp n=0
+  ls -d "$HOME"/* "$HOME"/.[!.]* "$HOME/Library/Caches" "$HOME/Library/Developer" 2>/dev/null | grep -vxF "$HOME/Library" | tr '\n' '\0' | xargs -0 du -skx > "$duf" 2>/dev/null &
+  dp=$!; while kill -0 "$dp" 2>/dev/null && [ "$n" -lt "${C14_DU_SECS:-60}" ]; do sleep 1; n=$((n + 1)); done
+  pkill -P "$dp" 2>/dev/null; kill "$dp" 2>/dev/null
+  big=$(sort -rn "$duf" 2>/dev/null | head -3 | awk -F'\t' -v h="$HOME/" '{p = $2; if (index(p, h) == 1) p = "~/" substr(p, length(h) + 1); printf "%s%s ", (NR > 1 ? ", " : ""), p; if ($1 >= 1048576) printf "%.1f GB", $1 / 1048576; else printf "%d MB", $1 / 1024}'); rm -f "$duf"
   old=$(find "$2/.git" "$3/.git" -name 'tmp_pack_*' -type f -mmin +5 2>/dev/null | python3 -I -c 'import os, sys, time
 f = [l.rstrip("\n") for l in sys.stdin if l.strip()]
 f = [p for p in f if os.path.exists(p)]
-if f: p = min(f, key=os.path.getmtime); print("%s (%d MiB, %d min old)" % (p, os.path.getsize(p) >> 20, (time.time() - os.path.getmtime(p)) // 60))' 2>/dev/null)
+h = os.path.expanduser("~") + "/"
+if f: p = min(f, key=os.path.getmtime); print("%s (%d MiB, %d min old)" % ("~/" + p[len(h):] if p.startswith(h) else p, os.path.getsize(p) >> 20, (time.time() - os.path.getmtime(p)) // 60))' 2>/dev/null)
   what="${free} GB free on / (under $lvl); biggest under ~: ${big:-unreadable}; oldest tmp_pack over 5 min: ${old:-none}"
-  red C14 disk "$what -> $step"; DISKPUSH="💾 C14 $what → $step"
+  red C14 disk "$what -> $step"; DISKPUSH="💾 C14 $(cut -c1-400 <<<"$what") → $step"
   [ "$lvl" -eq 3 ] && DESKTXT="${DESKTXT}💾 disk under 3 GB: $what: tell the founder and the Lead · "
 }
 
@@ -603,12 +612,19 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "FAIL C14 disk: 2 GB free on / (under 3), the founder was pushed at this dip's start (under 3) -> Lead and desk" "C14: 2 GB again: FAIL, no red" g 2 "x disk-dip 3 $E"
   is "$DISKPUSH|$DESKTXT" "|" "C14: 2 GB again: no second push, no second desk message"
   c "FAIL C14 disk: 5 GB free on / (under 10), the founder was pushed" "C14: back up to 5 GB in the same dip: no push" g 5 "x disk-dip 3 $E"
+  c "PASS C14 disk: 11 GB free on /" "C14: 11 GB in a dip: PASS" g 11 "x disk-dip 3 $E"
+  is "$DISKDIP" "disk-dip 3 $E" "C14: 11 GB keeps the dip (it ends at 12 GB: no push each time free crosses 10)"
+  c "FAIL C14 disk: unreadable: df /" "C14: a bad df read in a dip: FAIL" g "" "x disk-dip 10 $E"
+  is "$DISKDIP" "disk-dip 10 $E" "C14: a bad df read keeps the dip (no second push after it)"
   c "PASS C14 disk: 12 GB free on /" "C14: 12 GB ends the dip" g 12 "x disk-dip 3 $E"
   is "$DISKDIP" "" "C14: the dip's marker is dropped at 10 GB or more"
   c "FAIL C14 red disk: 9 GB free on / (under 10)" "C14: a new dip after the end: red again" g 9 "x 0 FAIL"
   c "FAIL C14 red disk: 2 GB free on / (under 3)" "C14: straight to 2 GB: red" g 2 ""
   is "${DESKTXT%%:*}" "💾 disk under 3 GB" "C14: straight to 2 GB: the desk is told"
   c "FAIL C14 disk: unreadable: df /" "C14: no df answer: FAIL, never a silent PASS" g "" ""
+  printf '#!/bin/sh\n[ "$1" = -skx ] || exec %s "$@"\nshift; for a; do printf "5\\t%%s\\n" "$a"; done\nsleep 30\n' "$(command -v du)" > "$d/bin/du"; chmod +x "$d/bin/du"; t0=$(date +%s)   # hangs only on c14'"'"'s walk
+  C14_DU_SECS=2 c "FAIL C14 red disk: 9 GB free on / (under 10); biggest under ~: ~/" "C14: a du that hangs is cut after its time limit, the push still goes" g 9 ""
+  is "$(( $(date +%s) - t0 < 10 ))" "1" "C14: the hanging du did not hold the run (under 10 s with a 2 s limit)"; rm -f "$d/bin/du"
   wired=$(grep -c '^\[ -n "\$DISKPUSH" \] && PUSHTXT="\${DISKPUSH}' "$0")
   is "$wired" "1" "C14: the dip's push text goes on the PUSH line"
   pt=$(grep -vF 'portability guard' "$0" | grep -nE "sed [^|]*s/.*\\\\[tn][^a-z]*/" | head -1)   # portability guard: BSD sed writes \t and \n in a replacement as t and n
