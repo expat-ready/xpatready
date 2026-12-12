@@ -23,7 +23,9 @@ ok("DD-1a (2) pass: off a local copy (test, production) HSTS is on, one year, no
 ok("DD-1a (2) fail: on a local copy (plain http) HSTS is off", hsts(helmetOptions({ local: true })) === false);
 const dir = (o: ReturnType<typeof helmetOptions>) => (o.contentSecurityPolicy as { directives: Record<string, unknown> }).directives;
 ok("DD-1a (2) upgrade-insecure-requests only off a local copy", Array.isArray(dir(helmetOptions({ local: false })).upgradeInsecureRequests) && dir(helmetOptions({ local: true })).upgradeInsecureRequests === null);
-ok("DD-1a (1) frame-ancestors: 'self' for staff and client pages, * for the public booking page only", frameAncestorsFor("/cases") === "'self'" && frameAncestorsFor("/link") === "'self'" && frameAncestorsFor("/book/firm/intro") === "*" && frameAncestorsFor("/booking") === "'self'" && frameAncestorsFor("/api/public/booking/x") === "'self'");
+ok("DD-1a (1) frame-ancestors: 'self' for staff and client pages, * for the public booking page only", frameAncestorsFor("/cases") === "'self'" && frameAncestorsFor("/link") === "'self'" && frameAncestorsFor("/book/firm/intro") === "*" && frameAncestorsFor("/book") === "*" && frameAncestorsFor("/bookings") === "'self'" && frameAncestorsFor("/booking") === "'self'" && frameAncestorsFor("/api/public/booking/x") === "'self'");
+const scripts = dir(helmetOptions({ local: false })).scriptSrc as string[];
+ok("DD-1a (3) fail: script-src allows WebAssembly only, never JavaScript eval or inline script ('unsafe-eval', 'unsafe-inline')", scripts.includes("'wasm-unsafe-eval'") && !scripts.includes("'unsafe-eval'") && !scripts.includes("'unsafe-inline'"), scripts);
 const hashes = inlineScriptHashes(join(STUDIO, "web", "dist", "index.html"));
 ok("DD-1a (3) the built index.html's inline theme script has its sha256 source (and an unbuilt app none)", hashes.length === 1 && /^'sha256-[A-Za-z0-9+/=]{44}'$/.test(hashes[0]) && inlineScriptHashes(null).length === 0, hashes);
 
@@ -56,6 +58,22 @@ try {
       ok(`DD-1a (3) ${path} draws in Chromium with no CSP violation`, drawn > 0 && violations.length === 0, { drawn, violations });
       await page.close();
     }
+    // Review round 1 (Important 1 and 2): the share dialog frames a blob: PDF (share-dialog.tsx), and pdf.js compiles
+    // WebAssembly for JBIG2 and JPEG 2000 images (document-preview.tsx): both must pass the policy.
+    const page = await browser.newPage();
+    const refused: string[] = [];
+    page.on("console", (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) refused.push(m.text()); });
+    await page.goto(BASE + "/cases", { waitUntil: "networkidle" });
+    const framed = await page.evaluate(() => new Promise<string>((done) => {
+      document.addEventListener("securitypolicyviolation", (e) => done(`refused: ${e.violatedDirective}`), { once: true });
+      const f = document.createElement("iframe");
+      f.src = URL.createObjectURL(new Blob(["%PDF-1.4\n%%EOF\n"], { type: "application/pdf" }));
+      document.body.append(f); setTimeout(() => done("framed"), 1500);
+    }));
+    ok("DD-1a (3) a blob: PDF is framed under the policy (the share dialog's preview of the client copy)", framed === "framed", { framed, refused });
+    const wasm = await page.evaluate(async () => { try { await WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); return "compiled"; } catch (e) { return String(e); } });
+    ok("DD-1a (3) WebAssembly compiles under the policy (pdf.js's JBIG2, JPEG 2000 and colour decoders)", wasm === "compiled", wasm);
+    await page.close();
   } finally { await browser.close(); }
 } catch (e) { ok("DD-1a (3) Chromium opens the pages", false, String(e)); }
 

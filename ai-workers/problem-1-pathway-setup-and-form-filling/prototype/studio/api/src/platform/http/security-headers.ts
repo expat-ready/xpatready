@@ -2,7 +2,7 @@
 // mounted first in main.ts so pages, files, /api answers and refusals all carry them.
 //  * Content-Security-Policy with frame-ancestors on every answer. `frame-ancestors 'self'` everywhere except the public
 //    booking page /book/…, which a firm embeds on its own site in an <iframe> (booking settings' embed code, BR-11): it
-//    keeps today's "any site may frame it" as `frame-ancestors *`. A route that sets its own CSP (the sandboxed file
+//    keeps today's "any site may frame it" as `frame-ancestors *` (and /book itself, a firm's list of booking types). A route that sets its own CSP (the sandboxed file
 //    answers, the fake provider pages, FO-2's form read with the firm's allowed sites) replaces this one, as before.
 //  * The page's one inline script (index.html's theme line) is allowed by its sha256, read from the built index.html.
 //  * No X-Frame-Options: frame-ancestors is the per-route answer (a blanket SAMEORIGIN would break the booking embed).
@@ -18,7 +18,7 @@ type Req = { path?: string; url?: string };
 
 /** `frame-ancestors` for one request: any site for the public booking page, else this site only. */
 export function frameAncestorsFor(path: string): string {
-  return /^\/+book\//i.test(path) ? "*" : "'self'";
+  return /^\/+book(?:\/|$)/i.test(path) ? "*" : "'self'";
 }
 
 /** The sha256 sources of the inline scripts in a built index.html (none when there is no build). */
@@ -35,14 +35,14 @@ export function helmetOptions(opts: { local: boolean; scriptHashes?: string[] })
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", ...(opts.scriptHashes ?? [])],
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'", ...(opts.scriptHashes ?? [])],   // WebAssembly only (pdf.js's JBIG2, JPEG 2000 and colour decoders), never JavaScript eval
         scriptSrcAttr: ["'none'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:", "blob:"],
         fontSrc: ["'self'", "data:"],
         connectSrc: ["'self'"],
         workerSrc: ["'self'", "blob:"],
-        frameSrc: ["'self'", "https:"],   // the signing provider's page is framed on /sign/ and in the retainer
+        frameSrc: ["'self'", "blob:", "https:"],   // the signing provider's page (/sign/, the retainer); the share dialog's blob: PDF preview
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         formAction: ["'self'"],
