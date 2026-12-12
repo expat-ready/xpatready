@@ -153,3 +153,114 @@ The code fixes are in 9facb9371f. 8a294eded1 adds only this review and the PR bo
 Not applicable: this row has no screen (as in round 1).
 
 Reviewer: Approve 8a294eded13dc67525814bb738396975f0516a7d
+
+---
+
+# Round 3 (whole head 10541d8f47)
+
+`Fresh reviewer` (REVIEW.md §6): a reviewer context with no earlier round on this PR read the whole diff
+`git diff origin/main...10541d8f47a614e78b64861eeb58beefb9f8d6d1`. That covers the Dockerfile targets,
+api/tsconfig.build.json, features.ts, docx.ts, firm-scope.ts, the cdk lib and tests, compose.test.yml,
+container-entry.mjs, skeleton-smoke.sh, tests/check_dd3_compiled_paths.ts, and the proposed deploy.yml patch. The PR is
+risky (pipeline and deploy paths), so §5 applies.
+
+**Summary: 1 Important, 2 Nit, 0 Pre-existing**
+
+## Findings
+
+### 4. Important: the documented one-off tasks on the serving image need tsx, and the image no longer has it
+* **Where:**
+  * `prototype/studio/api/tsconfig.build.json:10` compiles only `src/**/*.ts`.
+  * `Dockerfile:80-85`: the prune stage removes tsx and the run stage sets `NODE_OPTIONS=--no-experimental-strip-types`.
+  * The tools that still say to run tsx inside the service's image:
+    * `tools/first-owner.ts:2-5`: "Run once by the founder as the service's own image (`aws ecs run-task` with a
+      command override) … `tsx --tsconfig api/tsconfig.json tools/first-owner.ts …`".
+    * `tools/outbox-state.ts:11-12`: "`aws ecs run-task` on the service's task definition with a command override …
+      `tsx --tsconfig api/tsconfig.json tools/outbox-state.ts`".
+  * The runbook steps that depend on them: `deploy/RUNBOOK-deploy.md:50` (SEC-1's wall user, made with
+    `tools/first-owner.ts` as a one-off task) and `:94` (`first-owner.ts --resend`).
+* **Bug class:** a removed runtime dependency that still has a consumer nobody named.
+* **Effect:** after this merges, the deployed serving image has no `./node_modules/.bin/tsx`. `node tools/first-owner.ts`
+  is refused by `--no-experimental-strip-types`, and no `tools/*.js` is compiled. So the staging Owner invitation and
+  resend, the SEC-1 wall user, and the OPS-OUTBOX diagnosis all stop working on the deployed image. These tools need the
+  service's own settings (Cognito pool, secret-box keys, STUDIO_PUBLIC_URL). The migration task definition has only the
+  owner's DATABASE_URL, so "run it on the migrate image instead" does not work as documented. The PR body's
+  "What could break" and Questions do not name this. (`secrets-live-check.ts:146` runs `tools/sealed-store-report.ts` with
+  tsx on the **migration** task definition. That still works, because the migrate image is the build stage and keeps tsx.)
+* **Evidence (run here):**
+  * I added `../tools/first-owner.ts`, `../tools/outbox-state.ts`, `../tools/sealed-store-report.ts` and
+    `../tools/audit-chain-verify.ts` to a copy of tsconfig.build.json in a scratch export of the head. tsc exits 0.
+  * `NODE_OPTIONS=--no-experimental-strip-types node tools/outbox-state.js` prints its usage line, so the fix is small.
+* **Fix (either one):**
+  * (a) Add the service-image one-off tools (at least first-owner.ts and outbox-state.ts) to
+    `api/tsconfig.build.json`'s include. Change their usage lines and RUNBOOK-deploy.md:50/:94 to
+    `node tools/<name>.js`. Add a check (smoke step 6 or check_dd3_compiled_paths.ts) that each documented service-image
+    tool has a `.js` in the build output.
+  * (b) Name it under "What could break", and give the runbook a migrate-image copy of the service task definition for
+    these tools.
+* **Root cause or symptom:** (a) fixes the root cause.
+
+### 5. Nit: the image build ignores tsc's exit code
+* **Where:** `Dockerfile:58`.
+  `n=$(tsc -p api/tsconfig.build.json --listEmittedFiles | grep -c '^TSFILE: ') && test "$n" -gt 100`.
+* **Bug class:** a swallowed error in a pipe.
+* **Detail:** the pipeline's status is grep's, so a tsc error does not stop the build. tsc emits on error, so code with
+  a real error (a JSON import without its attribute, for example) ships, and only the smoke test can catch it.
+* **Fix:** run tsc on its own first (`tsc -p … --listEmittedFiles > /tmp/emit`, exit checked), then count the files.
+
+### 6. Nit: the cdk README still describes one digest parameter
+* **Where:** `deploy/cdk/README.md:71` says "the template parameter `ImageDigest`". The stack now also has
+  `MigrateImageDigest`, with no default, which a hand `cdk deploy` must pass.
+* **Bug class:** stale documentation.
+* **Fix:** add one sentence. It belongs with the RUNBOOK-deploy.md line the PR already asks the Lead about.
+
+## Checked and fine (run here, scratch export of 10541d8f47 in /tmp; Node 24.21.0; no docker build, no port 4400)
+* **Compile.** With env/node's packages at `prototype/node_modules` (as the Dockerfile puts them),
+  `tsc -p api/tsconfig.build.json` exits 0 and emits 1198 files.
+* **Folder loaders under plain node** (`NODE_OPTIONS=--no-experimental-strip-types`):
+  * `SRC_EXT` is `.js`.
+  * `registerFeatures` loads 177 features, the same count as the 177 `.ts` files.
+  * `loadBypassUseFiles` loads 32, the same as the 32 `.bypass.ts` files.
+  * `featureSteps(checkpoint)` loads 25 steps, all `.js`.
+  * A planted `999-stray.ts` with no `.js` beside it stops start-up with the `.js files only` message.
+  * The compiled docx worker: `placeholdersOf(buildDocx(["Hello {client.name}"]))` returns `["client.name"]`.
+* **Compiled server.** PostgreSQL 18 scratch cluster, `prisma migrate deploy` ("All migrations have been successfully
+  applied"), `vite build`, then `node deploy/container-entry.mjs` on 4493/8093 with the run stage's NODE_OPTIONS:
+  `/api/health` returns 200. `PLATFORM_ME=required tools/skeleton-smoke.sh http://127.0.0.1:8093` passes all its steps.
+* **Tests.**
+  * `tests/check_dd3_compiled_paths.ts`: 7 passed, 0 failed.
+  * `check_features_registry.ts`: 27 passed, 0 failed.
+  * `check_bypass_uses.ts`: 52 passed, 0 failed.
+  * The cdk suite `node --test test/*.test.ts`: 276 passed, 0 failed.
+* **Prune.** Walking package-lock.json, none of the 113 `devOptional` paths can be reached from a production dependency
+  or optional dependency. So the extra `rmSync` drops no production package today.
+* **cdk.**
+  * The migration container uses `MigrateImageDigest`, the service uses `ImageDigest`, and both point at the same
+    repository by digest.
+  * `imageFindings` requires exactly those two parameters.
+  * `rollback.sh:50`'s `^(App)?ImageDigest` does not match `AppMigrateImageDigest…`, which keeps UsePreviousValue.
+* **deploy.yml patch.**
+  * `.github/workflows/deploy.yml` at the head is identical to origin/main 6150ccbc54, and `git apply` of the patch is
+    clean there.
+  * With the patch applied, `check-deploy-trigger.sh` passes 39 of 39 and the YAML parses.
+  * The patch builds `--target migrate` as `<tag>-migrate`. It checks that the migrate digest has the right shape,
+    differs from the serving one, and matches between staging and production. Both stages' migration copies swap in
+    `MIGRATE_DIGEST`.
+  * The PR body's first paragraph states the merge order: merge only together with, or after, the deploy.yml change.
+* **compose.test.yml.** `migrate` uses `target: migrate`, `app` uses `target: run`, and the healthcheck's `node -e`
+  works with the run stage's NODE_OPTIONS.
+* **Smoke step 6.** Its output parsing handles an empty "left over" list and refuses a non-numeric probe result.
+* **Decorator metadata.** The row asked to keep it. The PR emits none and says so openly in its body (same as tsx today).
+  That is a stated deviation, not a finding.
+
+## Journey test
+Not applicable: an infrastructure row with no screen. The compiled server serves the same `web/dist`.
+
+## Questions (left-out work, for the Lead)
+* The two earlier questions still stand: the merge order of the deploy.yml patch, and `MigrateImageDigest` in the hand
+  `cdk deploy` runbook line.
+* RUNBOOK-restore.md:42 says to run `prisma` and `tools/audit-chain-verify.ts` from "the image's own" one-off task. After
+  DD-3 that has to be the migration task definition (the migrate image). One clarifying line, with finding 4's runbook
+  edit.
+
+Fresh reviewer: Changes 10541d8f47a614e78b64861eeb58beefb9f8d6d1

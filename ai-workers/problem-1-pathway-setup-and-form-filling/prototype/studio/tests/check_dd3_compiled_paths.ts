@@ -44,5 +44,29 @@ ok("DD-3 fail: new Worker(new URL(\"./w.ts\", import.meta.url)) is caught", lite
 ok("DD-3 fail: new URL('../x/y.mts', import.meta.url) and new Worker(`./z.tsx`) are caught", literalTsLoads(`new URL('../x/y.mts', import.meta.url); new Worker(\`./z.tsx\`)`).length === 2);
 ok("DD-3 pass: a name built from the file's own kind, and a .mjs worker, are not findings", literalTsLoads("new Worker(new URL(`./w${extname(fileURLToPath(import.meta.url))}`, import.meta.url)); new Worker(new URL(\"./xfa.mjs\", import.meta.url));").length === 0);
 
+// Review round 3, Important 4: a one-off tool run on the service's own task definition (header: "the service's own image" or
+// "the service's task definition") runs on the compiled serving image, which has no tsx; so api/tsconfig.build.json compiles
+// it and its usage line names `node tools/<name>.js`. Tools run on the migration task definition (the build stage, tsx
+// kept) are not held to this.
+/** The tools/*.ts files a header names as run on the service's own image, each with what is missing for the compiled image. */
+export function serviceImageToolGaps(tools: { name: string; source: string }[], include: string[]): string[] {
+  const gaps: string[] = [];
+  for (const t of tools) {
+    const head = t.source.split("\n").filter((l) => l.startsWith("//")).join(" ").replace(/\/\/\s*/g, "");
+    if (!/the service's own image|the service's task definition/.test(head)) continue;
+    const base = t.name.replace(/\.ts$/, "");
+    if (!include.includes(`../tools/${t.name}`)) gaps.push(`${t.name}: not in api/tsconfig.build.json's include`);
+    if (!t.source.includes(`node tools/${base}.js`)) gaps.push(`${t.name}: no "node tools/${base}.js" usage line`);
+  }
+  return gaps;
+}
+const include: string[] = JSON.parse(readFileSync(join(STUDIO, "api", "tsconfig.build.json"), "utf8")).include;
+const toolFiles = readdirSync(join(STUDIO, "tools")).filter((f) => /\.ts$/.test(f)).map((name) => ({ name, source: readFileSync(join(STUDIO, "tools", name), "utf8") }));
+const gaps = serviceImageToolGaps(toolFiles, include);
+ok("DD-3 pass: each tool run on the service's own image is compiled and run with node (first-owner, outbox-state)", gaps.length === 0, gaps.length ? gaps : undefined);
+ok("DD-3 pass: the sweep found the service-image tools (first-owner.ts and outbox-state.ts at least)", ["first-owner.ts", "outbox-state.ts"].every((n) => /the service's own image|the service's task definition/.test(toolFiles.find((t) => t.name === n)?.source.slice(0, 1500) ?? "")));
+ok("DD-3 fail: a service-image tool left out of the build, with only a tsx usage line, is caught twice", serviceImageToolGaps([{ name: "x.ts", source: "// run as the service's own image\n//   tsx tools/x.ts\n" }], []).length === 2);
+ok("DD-3 pass: a tool run on the migration task definition is not held to it", serviceImageToolGaps([{ name: "y.ts", source: "// a one-off task on the migration task definition\n//   tsx tools/y.ts\n" }], []).length === 0);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

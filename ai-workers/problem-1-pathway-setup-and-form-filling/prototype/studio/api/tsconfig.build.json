@@ -1,5 +1,5 @@
 {
-  "//": "DD-3: the production image's compile (studio/Dockerfile). tsc writes each .js beside its .ts (no outDir), so every path the API works out from its own file (core.ts STUDIO, PROTOTYPE, the official sources) stays the same; the relative .ts imports become .js (TypeScript 6 rewriteRelativeImportExtensions). The API's DI names every token with @Inject, so no decorator metadata is emitted (as under tsx, whose esbuild emits none). All of api/src is listed, not only main.ts, because features/, the checkpoint steps and the .bypass files are loaded by folder at start-up, never imported by name.",
+  "//": "DD-3: the production image's compile (studio/Dockerfile). tsc writes each .js beside its .ts (no outDir), so every path the API works out from its own file (core.ts STUDIO, PROTOTYPE, the official sources) stays the same; the relative .ts imports become .js (TypeScript 6 rewriteRelativeImportExtensions). The API's DI names every token with @Inject, so no decorator metadata is emitted (as under tsx, whose esbuild emits none). All of api/src is listed, not only main.ts, because features/, the checkpoint steps and the .bypass files are loaded by folder at start-up, never imported by name. The one-off tools run on the service's own task definition (tools/first-owner.ts, tools/outbox-state.ts) are listed too: the serving image has no tsx, so they run there as `node tools/<name>.js` (tests/check_dd3_compiled_paths.ts holds the list).",
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,
@@ -7,5 +7,5 @@
     "sourceMap": false,
     "declaration": false
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "../tools/first-owner.ts", "../tools/outbox-state.ts"]
 }

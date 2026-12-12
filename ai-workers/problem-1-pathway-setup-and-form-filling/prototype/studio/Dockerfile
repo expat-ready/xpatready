@@ -55,7 +55,8 @@ COPY AGENTS.md ./
 RUN cd ${P}/prototype/studio \
  && ./node_modules/.bin/prisma generate \
  && (cd web && ../node_modules/.bin/vite build) \
- && n=$(./node_modules/.bin/tsc -p api/tsconfig.build.json --listEmittedFiles | grep -c '^TSFILE: ') && test "$n" -gt 100 \
+ && ./node_modules/.bin/tsc -p api/tsconfig.build.json --listEmittedFiles > /tmp/emitted \
+ && n=$(grep -c '^TSFILE: ' /tmp/emitted) && test "$n" -gt 100 && rm /tmp/emitted \
  && rm -rf var && mkdir var
 
 # DD-3: the migration image. The build stage keeps the prisma CLI (a dev package), prisma.config.ts and prisma/migrations;
