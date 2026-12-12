@@ -46,3 +46,37 @@ Diff read: `git diff origin/main...98e8ad34cc` (12 files). The screen-review and
 Judgement rules (REVIEW.md §9): no breach found. There is no new account or key (rule 80), and the PR body records its evidence and root cause (rule 92).
 
 Reviewer: Changes 98e8ad34cc03a9153dfe8448e82b5730a799375e
+
+## Round 2 (diff only, P-277)
+
+Head `568cf4cca7b5ea9106fa4597becdb487329000ca`. Diff read: `git diff 98e8ad34cc..568cf4cca7` (6 files: `web/src/lib/api.ts`, `features/case-firm-door.ts` comment, `tests/check_ij3_no_actor_header.ts`, PR body, round 1 review and break report). Still no screen built or changed, so screen-review and journey-test do not apply and there is no journey score.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+### What I ran (never :4400)
+* `tests/check_ij3_no_actor_header.ts rv2_ij3 4481` on this head (`tools/isolated.sh` rebuilds a stale web bundle, so the browser part ran the new `api.ts`): **exit 0, 39 passed, 0 failed**. Both browser checks passed: the first `/api/releases` call was 401, a later one 200, the token was cleared, and "Nothing released yet" never showed. The sweep is now 428 routes (425 before, plus the 3 `@All`/`@Head` routes), all 401 in test and production. Copy stopped (database and files removed).
+* Mutation 3 not re-run. If the `endSession` line is removed, every retry sends the dead token again and gets 401. The `waitFor` on the release link would then time out and throw, so the check fails as the PR body says.
+
+### Round 1 findings
+* **Finding 1 (Important): fixed (root cause).** `web/src/lib/api.ts:61` calls `endSession("SESSION_ENDED")` on a 401 `SESSION_ENDED`. It does so only when a token was sent and `staffToken()` still returns that same token. This is the same guard as `staffApi` (`session.ts:270`).
+  * Side effects checked. `put(null)` drops only the `["fo"]` and `["pf"]` staff caches, clears the stand-in token from sessionStorage and notifies the frame. That is right, because the server refused this exact token, and it uses PF-4's own check (`casePersonOf` gives null only when `authenticate` refuses or the staff row is gone).
+  * After the session ends, the next call goes without the session. On Local, Releases (`useApi`, retry 1) and Activity (refetch every 5 s) then load as the chosen person. Off Local, the frame asks the person to sign in. The guard prevents loops and stale overwrites: a 401 for an older token, or one that arrives after another call already ended or replaced the session, changes nothing.
+  * Dormant session: `endSession` refreshes instead of ending when the session is dormant. That branch cannot be reached from here: dormant means `!live(memory)`, so `staffToken()` is null and cannot equal the token that was sent. A live remembered session is ended, as `staffApi` does for every other 401.
+  * PR body: pr-body.md:10 now names the restart case. pr-body.md:52 now says that a signed-in tab left open across a demo update loses its sign-in at its next case, Releases or Activity call, and then loads as the chosen person. Both claims match the code and the run.
+* **Finding 2 (Nit): fixed.** The regex now includes `Head|All` (`@Headers(` and similar cannot match, because a `(` must follow the name directly). `All` is sent as GET and `HEAD` with no body. A 401 with an empty HEAD body is parsed safely (`t || null`). 428 routes were swept.
+* **Finding 3 (Nit): fixed.** `features/case-firm-door.ts:171-174` now points to IJ-3's refusal in `core.ts` and says what the door's 403 still answers.
+
+### New finding (in this diff)
+
+**4. Nit: the case door turns every refusal into `SESSION_ENDED`, so `api()` ends the session with that generic reason** (bug class: lost error detail / race). `features/case-firm-door.ts:140` maps every refusal by `authenticate` to `SESSION_ENDED`: TOKEN_EXPIRED, SIGNED_IN_ELSEWHERE, FIRM_LOCKED and STAFF_NOT_ACTIVE all become the same code. Since `api.ts:61`, a case page's `api()` call can now end the browser's session itself, using that generic code. This causes two problems:
+* A case page fires both `api()` and `staffApi()` calls. When the `api()` 401 arrives first, it sets `ended = "SESSION_ENDED"`. The later `staffApi` 401 then no longer matches `staffToken()` and is ignored. The person sees the generic sign-in card instead of `<SignedInElsewhere />` (`frame.tsx:147`).
+* A remembered token that expires between sending and the server reading it is dropped, not refreshed. `staffApi` refreshes and sends again on TOKEN_EXPIRED (`session.ts:269`). The window is about one round trip, so this is rare.
+
+Fix (here or in IJ-4): have the door pass `authenticate`'s own code through, for example as a `reason` field on the 401. `api()` then calls `endSession(reason)`, and on TOKEN_EXPIRED for a remembered session it refreshes and retries once, as `staffApi` does. Not a blocker: in both cases the session ends safely (fail closed) and the person can sign in again.
+
+### Verdict
+Each round 1 Important is fixed (risky PR, LR-133 (each Important on a risky PR is fixed or resolved first): I1 fixed, proved by the browser check and my run). No Important is open.
+
+**Verdict: Approve**
+
+Reviewer: Approve 568cf4cca7b5ea9106fa4597becdb487329000ca
