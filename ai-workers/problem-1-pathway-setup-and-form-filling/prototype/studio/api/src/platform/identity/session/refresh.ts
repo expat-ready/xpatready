@@ -155,7 +155,7 @@ export class StaffRefresh {
     if (!header(req, "x-requested-with")) return missingHeader();
     // QA-1078: each "sign in again" names its reason (a fixed phrase, never a value) and the session's kind in one log line,
     // so a refusal on a real pool names itself (staging's passkey sessions were lost on a page load with no line at all).
-    let kind = "no cookie";
+    let kind = "no session opened";
     const again = (why: string): never => { console.warn(`staff refresh: sign in again (${why}; ${kind})`); clearCookie(res); return problem(401, "Sign in again", SIGN_IN_AGAIN_WORDS, { code: "SIGN_IN_AGAIN" }); };
     const { value: raw, count } = cookieOf(req), via = this.via, now = this.clock.now();
     // Break m2: two cookies by this name (one planted from a sibling host): neither is trusted, and neither is cleared.
