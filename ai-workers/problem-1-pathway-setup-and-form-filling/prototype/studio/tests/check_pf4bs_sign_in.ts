@@ -371,6 +371,10 @@ try {
   ok("PF-4bs DW8 pass: the right code finishes set-up (VerifySoftwareToken, then MFA_SETUP) → Cognito's access token, which our guard accepts (/api/platform/me 200 as that person), and the sign-in is recorded with one audit line",
     cDone.status === 200 && typeof cDone.body.token === "string" && cDone.body.expiresIn === 3600 && cMe.status === 200 && cMe.body.staffId === C.id && audits("platform.staff.sign_in", C.id) === cLines + 1
       && ["VerifySoftwareToken", "AdminRespondToAuthChallenge"].every((op) => fake.seen.some((x) => x.op === op)), [cDone.status, cMe.status, cMe.body?.staffId, audits("platform.staff.sign_in", C.id) - cLines]);
+  const pref = fake.seen.filter((x) => x.op === "SetUserMFAPreference");
+  ok("PF-4bp-stg2 (e) pass: a finished set-up turns the person's TOTP MFA preference on (SetUserMFAPreference SoftwareTokenMfaSettings {Enabled: true}, the new access token), so passkey MFA can follow",
+    pref.length === 1 && pref[0].body.AccessToken === cTok && JSON.stringify((pref[0].body as { SoftwareTokenMfaSettings?: unknown }).SoftwareTokenMfaSettings) === '{"Enabled":true}' && fake.users.get(C.email.toLowerCase())?.totp === true,
+    pref.map((x) => Object.keys(x.body)));
   ok("PF-4bs DW8 pass: neither the refresh token nor the ID token leaves the door", !("refreshToken" in cDone.body) && !JSON.stringify(cDone.body).includes("refresh.") && !JSON.stringify(cDone.body).includes("id."), Object.keys(cDone.body));
   clock.t += 31_000;
   const cAgain = keep(await cSignIn(C.email, C_PW));
@@ -403,6 +407,30 @@ try {
   const suOk = keep(await cCode(suPw.body.attempt, fake.code(C.email)));
   ok("R1.5 PF-4bp-su pass: password then code on Cognito gives a new token that passes step-up (Add passkey unlocked) as the same person, with no other sign-in",
     suOk.status === 200 && typeof suOk.body.token === "string" && await stepUpOf(suOk.body.token) === "ok" && (await cCall("GET", "/api/platform/me", { token: suOk.body.token })).body.staffId === C.id, suOk.body);
+  // R1.5 PF-4bp-lim (#6349's follow-up): a sign-in made at Cognito directly with the public App client (InitiateAuth USER_AUTH,
+  // allowed since PF-4bp-stg) skips our doors' limits, refusal lines and same answers. Our limits and audit apply on its
+  // token's first API call: refused there (and on every later call), one sign_in_refused line, nothing recorded, and the
+  // person's own door session goes on. On main before this row the guard took it as a new sign-in (200, sign_in line).
+  clock.t += 30_000;
+  const dLinesIn = audits("platform.staff.sign_in", C.id), dRefIn = whyLines(C.id, "outside our sign-in page");
+  const direct = fake.direct(C.email, C_PW, fake.code(C.email));
+  const dMe = await cCall("GET", "/api/platform/me", { token: direct?.AccessToken }), dAgain = await cCall("GET", "/api/platform/me", { token: direct?.AccessToken });
+  const ownStill = await cCall("GET", "/api/platform/me", { token: suOk.body.token });
+  ok("R1.5 PF-4bp-lim fail: a sign-in made at Cognito directly (recorded fake: InitiateAuth USER_AUTH, password and app code right) → its token's first call is 401 SIGN_IN_REFUSED, one sign_in_refused line (outside our sign-in page), no sign_in line",
+    !!direct && fake.seen.some((x) => x.op === "InitiateAuth") && dMe.status === 401 && dMe.body.code === "SIGN_IN_REFUSED" && whyLines(C.id, "outside our sign-in page") === dRefIn + 1 && audits("platform.staff.sign_in", C.id) === dLinesIn, [dMe.status, dMe.body, whyLines(C.id, "outside our sign-in page") - dRefIn, audits("platform.staff.sign_in", C.id) - dLinesIn]);
+  ok("R1.5 PF-4bp-lim fail: its next call is refused the same way with no second line, and the person's own door session is not ended by it (200 as that person)",
+    dAgain.status === 401 && dAgain.body.code === "SIGN_IN_REFUSED" && whyLines(C.id, "outside our sign-in page") === dRefIn + 1 && ownStill.status === 200 && ownStill.body.staffId === C.id, [dAgain.status, ownStill.status]);
+  // Review r2 Important 1: parallel calls of one fresh door-less token write one line, not one each.
+  clock.t += 30_000;
+  const dPar = fake.direct(C.email, C_PW, fake.code(C.email)), dParIn = whyLines(C.id, "outside our sign-in page");
+  const dParAns = await Promise.all(Array.from({ length: 30 }, () => cCall("GET", "/api/platform/me", { token: dPar?.AccessToken })));
+  ok("R1.5 PF-4bp-lim fail (review r2 I1): 30 parallel calls of one fresh direct token → all 401 SIGN_IN_REFUSED and exactly one sign_in_refused line",
+    !!dPar && dParAns.every((r) => r.status === 401 && r.body.code === "SIGN_IN_REFUSED") && whyLines(C.id, "outside our sign-in page") === dParIn + 1, [dParAns.map((r) => r.status).join(), whyLines(C.id, "outside our sign-in page") - dParIn]);
+  clock.t += 30_000;
+  const dPw = keep(await cSignIn(C.email, C_PW)), dGo = keep(await cCode(dPw.body.attempt, fake.code(C.email)));
+  const dSeen = await cCall("GET", "/api/platform/me", { token: dGo.body.token });
+  ok("R1.5 PF-4bp-lim pass: a sign-in through our door afterwards is recorded as before (200, one sign_in line) and the door-less token stays refused",
+    dGo.status === 200 && dSeen.status === 200 && dSeen.body.staffId === C.id && audits("platform.staff.sign_in", C.id) === dLinesIn + 1 && (await cCall("GET", "/api/platform/me", { token: direct?.AccessToken })).status === 401, [dGo.status, dSeen.status, audits("platform.staff.sign_in", C.id) - dLinesIn]);
   const cW = keep(await cSignIn(C.email, `${C_PW}x`)), cU = keep(await cSignIn("nobody.cognito@example.com", C_PW));
   ok("PF-4bs DW8 fail: a wrong password (NotAuthorizedException) and an unknown email get the same 401 SIGN_IN_REFUSED body",
     cW.status === 401 && cU.status === 401 && cW.body.code === "SIGN_IN_REFUSED" && JSON.stringify(cW.body) === JSON.stringify(cU.body), [cW.body, cU.body]);

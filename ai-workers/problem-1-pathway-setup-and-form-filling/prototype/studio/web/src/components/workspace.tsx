@@ -17,14 +17,18 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { createPath, NavigationType, parsePath, Router, type To } from "react-router-dom";
+import { itemOf, joinKept, onceEach, TAB_CAP, type Tab } from "./workspace-tabs";
+export { itemOf, joinKept, TAB_CAP, type Tab };
 import { X } from "lucide-react";
 import { FoldArrow } from "@/components/fold-out";
 import { anyDraft, discardDraft, draftsAt, onForget, useDraftTick } from "@/lib/sync/drafts";
 import { onStaffChange, sessionEndReason, staffScope } from "@/modules/platform/session";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/lib/api";
+import { ErrorPage } from "@/components/error-page";   // IR-12 BR-7
+import { rootTargetNow } from "@/modules/front-door/target";
+import { isFrontDoor } from "@/modules/front-door/root";   // IR-12 BR-1: "Go to your home"
 
-export const TAB_CAP = 12;
 const STORE = "xr.workspace.v1";
 /** Whose tabs these are (break B1): the staff member (staffScope()), or "local" where no staff session applies (Product
  *  Studio and the case area run on simulated people). Each owner keeps its own list (`xr.workspace.v1:<owner>`), so signing
@@ -34,16 +38,13 @@ const storeOf = (owner: string) => `${STORE}:${owner}`;
 /** After Sign out on purpose and until the next sign-in: no tab list is kept (not even a signed-out one, so no staff page's
  *  address lands in the "local" list of the areas without a staff session). */
 const NOBODY = "\u0000signed-out";
-type Tab = { id: string; path: string; title: string; nav: number; type: NavigationType; scroll: number; state?: unknown };
-/** The item a tab shows: its address without query or hash ("/platform/offices/abc"). Two tabs never share one. */
-export const itemOf = (path: string) => { const p = parsePath(path).pathname || "/"; return p.length > 1 ? p.replace(/\/+$/, "") : p; };
 /** Who a page runs as (BR-1): the case area with its client pages acts as the simulated case person (its links set it),
  *  so a link into or out of it changes the person, and the workspace never opens it as an in-app tab (a background tab
  *  would change who you are); Ctrl-click opens a browser tab, as before PF-31. Sign-in, the link page and the demo inbox
  *  are each their own. Every other page (the Studio, every firm staff page: /platform, /front-office, /home, /account,
  *  /settings, …) is one area (review on 2fd5352aa: naming only /platform and /front-office as staff cut My account's links
  *  out of open-or-focus). */
-const personAreaOf = (path: string) => { const p = itemOf(path); return /^\/(cases|clients)(\/|$)/.test(p) ? "cases" : PUBLIC.test(p) ? p : "app"; };
+const personAreaOf = (path: string) => { const p = itemOf(path); return /^\/(cases|clients)(\/|$)/.test(p) ? "cases" : PUBLIC.test(p) || isFrontDoor(p) ? p : "app"; };   // IR-12 BR-3: the front door `/` is public
 /** Pages for people outside the firm, or before anyone is signed in (breaker N1 on 30ab3cde2): never an in-app tab of a
  *  staff or Studio workspace; a link to one keeps the browser's way. */
 const STAFF = /^\/(platform|front-office|home|account|settings)(\/|$)/;
@@ -83,11 +84,11 @@ const keptTab = (t: unknown): t is { id: string; path: string; title: string } =
   const x = t as { id?: unknown; path?: unknown; title?: unknown } | null;
   return !!x && typeof x.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(x.id) && typeof x.path === "string" && x.path.startsWith("/") && !x.path.startsWith("//") && x.path.length <= 2000 && typeof x.title === "string";
 };
-/** One owner's kept tabs (well formed only). */
+/** One owner's kept tabs (well formed only, each id once). */
 function keptTabsOf(owner: string): Tab[] {
   try {
     const s = JSON.parse(sessionStorage.getItem(storeOf(owner)) ?? "null") as { tabs?: unknown } | null;
-    return Array.isArray(s?.tabs) ? s.tabs.filter(keptTab).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0 })) : [];
+    return Array.isArray(s?.tabs) ? onceEach(s.tabs.filter(keptTab)).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0 })) : [];
   } catch { return []; }
 }
 /** The tabs kept in this browser tab, only when they are this session's (break B1: never the last person's). */
@@ -97,7 +98,7 @@ function load(): { tabs: Tab[]; active: string; dropped: boolean } {
     const s = JSON.parse(sessionStorage.getItem(storeOf(ownerNow())) ?? "null") as { tabs?: unknown } | null;
     keptActive = (s as { active?: unknown } | null)?.active ?? null;
     if (s && Array.isArray(s.tabs))
-      tabs = s.tabs.filter(keptTab).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0 }));
+      tabs = onceEach(s.tabs.filter(keptTab)).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0 }));
   } catch { /* none kept */ }
   const cur = here(), same = tabs.find((t) => itemOf(t.path) === itemOf(cur)), usr = (window.history.state as { usr?: unknown } | null)?.usr ?? null;   // a reload keeps the entry's router state
   if (same) { same.path = cur; same.state = usr; return { tabs, active: same.id, dropped: false }; }
@@ -105,7 +106,8 @@ function load(): { tabs: Tab[]; active: string; dropped: boolean } {
   // new tab on every page load); a shown tab holding a draft is kept and the address gets a tab of its own.
   const act = tabs.find((t) => t.id === keptActive);
   // FO-6cs (review round 2 nit): a client's signing link never takes over the shown tab (that tab stays kept; the link's own tab is never stored).
-  if (act && !draftsAt(itemOf(act.path)).length && !SIGN_LINK.test(itemOf(cur))) { act.path = cur; act.title = guess(cur); act.state = usr; return { tabs, active: act.id, dropped: false }; }
+  // IR-12 (break m4): nor does the front door when it shows the landing (a signed-in person's `/` hands over in that tab).
+  if (act && !draftsAt(itemOf(act.path)).length && !SIGN_LINK.test(itemOf(cur)) && !(isFrontDoor(itemOf(cur)) && rootTargetNow() === null)) { act.path = cur; act.title = guess(cur); act.state = usr; return { tabs, active: act.id, dropped: false }; }
   const t: Tab = { id: newId(), path: cur, title: guess(cur), nav: 0, type: NavigationType.Pop, scroll: 0, state: usr };
   let dropped = false;
   if (tabs.length >= TAB_CAP) {   // break M2: at the cap, a tab without unsaved changes makes room, and the person is told
@@ -120,6 +122,8 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
   const [{ tabs, active, dropped }, setWs] = React.useState<{ tabs: Tab[]; active: string; dropped?: boolean }>(load);
   const [notice, setNotice] = React.useState<string | null>(dropped ? `${TAB_CAP} items were open, the most at once, so one was closed to show this page.` : null);
   const [mounted, setMounted] = React.useState(() => new Set([active]));
+  const mountedNow = React.useRef(mounted);   // QA-1078: mounted tabs keep their page when kept tabs join
+  React.useEffect(() => { mountedNow.current = mounted; }, [mounted]);
   const dirtyOwners = React.useRef(new Map<string, Map<string, () => void>>());
   const slot = React.useRef<HTMLDivElement>(null);   // where the shown tab's box is attached
   const shownOwner = React.useRef(ownerNow());        // whose tabs these are (kept under their key)
@@ -131,7 +135,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     // The signed-out list ("local": the Studio and the case area) never keeps a staff page's address (breaker m1 on 30ab3cde2:
     // a reload after Sign out wrote it there).
     // FO-6cs (review I1): the client's signing page is never kept in any list: its address holds the link's token.
-    const kept = (shownOwner.current === "local" ? tabs.filter((t) => !STAFF.test(itemOf(t.path))) : tabs).filter((t) => !SIGN_LINK.test(itemOf(t.path)));
+    const kept = (shownOwner.current === "local" ? tabs.filter((t) => !STAFF.test(itemOf(t.path))) : tabs).filter((t) => !SIGN_LINK.test(itemOf(t.path)) && !isFrontDoor(itemOf(t.path)));   // IR-12 (break m4): the front door is never a kept tab
     // PF-4bs3b (d): a public page's "#…" is a link's secret (/sign-in/callback#code=, /invitation#t=): kept without it.
     if (shownOwner.current !== NOBODY) try { sessionStorage.setItem(storeOf(shownOwner.current), JSON.stringify({ tabs: kept.map(({ id, path, title }) => ({ id, path: PUBLIC.test(itemOf(path)) ? path.split("#")[0] : path, title })), active })); } catch { /* not kept */ }
   }, [tabs, active]);
@@ -260,9 +264,8 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
         // every other staff member's kept list goes. A change from one person to another still starts afresh (below).
         shownOwner.current = owner;
         try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(`${STORE}:`) && k !== storeOf(owner) && k !== storeOf("local")) sessionStorage.removeItem(k); } catch { /* none kept */ }
-        const items = new Set(now.current.tabs.map((t) => itemOf(t.path)));
-        const joining = keptTabsOf(owner).filter((t) => !items.has(itemOf(t.path)));
-        if (joining.length) { const tabs = [...now.current.tabs, ...joining].slice(0, TAB_CAP); now.current = { ...now.current, tabs }; setWs((st) => ({ ...st, tabs })); }
+        const tabs = joinKept(now.current.tabs, new Set([...mountedNow.current, now.current.active]), keptTabsOf(owner));
+        if (tabs) { now.current = { ...now.current, tabs }; setWs((st) => ({ ...st, tabs })); }
         return;
       }
       if (owner === "local" && sessionEndReason()) return;   // ended by itself: the screen stays as it is
@@ -299,8 +302,7 @@ class TabBoundary extends React.Component<{ at: string; children: React.ReactNod
   componentDidUpdate(prev: { at: string }) { if (this.state.failed !== null && prev.at !== this.props.at) this.setState({ failed: null }); }
   render() {
     if (this.state.failed === null) return this.props.children;
-    return <main className="mx-auto max-w-xl p-6" data-ws-failed><h1 className="text-lg font-semibold">This page could not be shown</h1>
-      <p className="mt-2 text-sm text-text-muted">Something went wrong on this page only; your other open items are as you left them. Reload the page, or open another item.</p></main>;
+    return <ErrorPage at={this.state.failed || this.props.at} home={rootTargetNow()} />;   // IR-12 BR-7: one error page, app-wide
   }
 }
 

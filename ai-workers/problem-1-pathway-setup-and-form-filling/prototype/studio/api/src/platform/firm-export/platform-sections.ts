@@ -20,7 +20,7 @@ export type TableSpec = readonly [string, string, string, (readonly string[] | u
 /** The sections (PF-11x-p2's all-schema check reads them). */
 export const PLATFORM_TABLES: readonly TableSpec[] = [
   ["firm-profile", "Firm profile", "PlatformFirm"], ["staff", "Staff", "PlatformStaff"], ["staff-roles", "Staff roles", "PlatformRoleGrant"],
-  ["staff-licences", "Staff licences", "PlatformStaffCredential"], ["settings", "Firm settings", "PlatformFirmSetting"], ["offices", "Offices", "PlatformOffice"],
+  ["staff-licences", "Staff licences", "PlatformStaffCredential"], ["settings", "Firm settings", "PlatformFirmSetting"], ["sales-tax-numbers", "Sales tax numbers", "PlatformFirmTax", ["firmId"]], ["offices", "Offices", "PlatformOffice"],
   ["terms-accepted", "Terms accepted", "PlatformTermsAcceptance"], ["consents", "Message consents", "MsgConsent"], ["consent-withdrawals", "Consent withdrawals", "MsgConsentWithdrawal"],
   ["message-templates", "Message templates", "MsgTemplate"], ["message-template-versions", "Message template versions", "MsgTemplateVersion"], ["messages", "Messages sent", "MsgOutbox"],
   ["message-events", "Message events", "MsgEvent"], ["complaints", "Complaints", "PlatComplaint"], ["complaint-events", "Complaint handling steps", "PlatComplaintEvent"],

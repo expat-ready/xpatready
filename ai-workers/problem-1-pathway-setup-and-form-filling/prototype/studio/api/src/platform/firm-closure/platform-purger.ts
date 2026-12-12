@@ -1,5 +1,6 @@
 // PF-11c part 2: the platform's own purger (ports/firm-purge.ts). A closed firm's platform rows that a firm's own session
-// may delete today, as a table list, children first: settings, notification choices, staff invitations, firm exports,
+// may delete today, as a table list, children first: settings, sales tax numbers (SA4-TAXNUM: issued invoices keep
+// their own copy, so no keep class), notification choices, staff invitations, firm exports,
 // client portal invitations and sign-in credentials, the staff's sign-in credentials, role grants and office links.
 // Not here, on purpose: platform_firm (kept, SA-2-21), every audit line (BR-1, BR-8), platform_session_revocation (the
 // record that the firm's sessions ended). Part 2b, each with its own change: the rows other modules point at
@@ -19,7 +20,7 @@ type Table = { table: string; keep?: KeepClass };
 
 /** Deleted in this order (a child before its parent). Names are fixed here, never from input. */
 export const PLATFORM_PURGE_TABLES: readonly Table[] = Object.freeze([
-  { table: "platform_firm_setting" }, { table: "platform_notification_preference" },
+  { table: "platform_firm_setting" }, { table: "platform_firm_tax" }, { table: "platform_notification_preference" },
   { table: "platform_invitation" }, { table: "platform_firm_export" },
   { table: "platform_client_invitation" }, { table: "platform_client_credential" },
   { table: "platform_staff_credential" }, { table: "platform_role_grant" }, { table: "platform_staff_office" },

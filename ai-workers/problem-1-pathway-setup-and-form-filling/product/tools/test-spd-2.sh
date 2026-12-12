@@ -278,7 +278,10 @@ f="$S/api/src/client-money/invoices/drafts.ts"
 sel=$(echo "$f" | python3 -I "$TOOLS/module-suites.py"); r=$?
 card=$(sed -n 's/^\*\*Tests\.\*\*//p' "$S/api/src/client-money/MODULE.md" | grep -o 'check_[A-Za-z0-9_.-]*\.\(ts\|cjs\)' | sort -u)
 mine=$(cut -f1 <<< "$sel" | sort -u)
-smoke=$(sed -n 's/^const SMOKE = \[\(.*\)\];.*/\1/p' "$TOOLS/select-suites.mjs" | grep -o 'check_[A-Za-z0-9_.-]*' | sort -u)
+# Only the smoke suites that exist, as select-suites.mjs runs them (suites.has): check_ir12_claims.ts comes with #5855.
+smoke=$(sed -n 's/^const SMOKE = \[\(.*\)\];.*/\1/p' "$TOOLS/select-suites.mjs" | grep -o 'check_[A-Za-z0-9_.-]*' | sort -u \
+  | while read -r n; do [ -f "$ROOTD/$S/tests/$n" ] || [ -f "$ROOTD/$S/tests/runtime/$n" ] || [ -f "$ROOTD/$S/../tests/$n" ] && echo "$n"; done)
+ok "4. the smoke set reads as one line from select-suites.mjs (this sed)" "$([ -n "$smoke" ] && echo 1)" "SMOKE is not one line"
 rows=$(cat "$S/api/src/client-money/MODULE.rows/"*.md 2>/dev/null | sed -n 's/^Tests://p' | grep -o 'check_[A-Za-z0-9_.-]*\.\(ts\|cjs\)' | sort -u)
 guards=$(sed -n 's/^const GUARDS = \[\(.*\)\];.*/\1/p' "$TOOLS/select-suites.mjs" | grep -o 'check_[A-Za-z0-9_.-]*' | sort -u)
 extra=$(comm -23 <(echo "$mine") <(printf '%s\n' "$card" "$rows" "$smoke" "$guards" | sort -u))

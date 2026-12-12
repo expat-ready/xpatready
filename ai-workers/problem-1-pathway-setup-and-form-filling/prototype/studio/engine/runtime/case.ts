@@ -19,6 +19,7 @@ import { APPLICATION_TYPE, APPLICATION_TYPE_SOURCE, applicationKindsOf, NotWorke
 import { cellAsked, isAskedRelative, isListRelative, listWords, relativeLabel, relativeOf } from "./relatives.ts";
 import type { Period } from "../../../contracts/history.ts";
 import { clientQuestion, clientWhy, countryOptions } from "./client-words.ts"; // PL-16
+import { clientParts, partMapOf, type PartMap } from "./client-parts.ts"; // PL-17
 import { Address, byClientFor, byPrincipalFor, CONFIRM_WORDS, groupLabel, type AnswerMark, MINOR, Phone, type QuestionnaireView, type SectionProblem, type ViewCheck, type ViewGroup } from "../../contracts/runtime.ts";
 
 export type Participant = { subjectId: string; role: Role | "case"; label: string; applies: boolean;
@@ -49,10 +50,14 @@ const CLIENT_SOURCES = new Set(["client_questionnaire", "profile_record"]);
 const CLIENT_KINDS = new Set(["PERSON", "RELATIONSHIP", "CASE"]);
 
 /** The parts of a released placement and field this engine reads (the snapshot keeps them as loose JSON). */
-type Placement = { fact: string; section_id: string; order?: number; repeats: string; collected_from: string; condition?: unknown; condition_effect?: string | null; scope?: string };
+type Placement = { fact: string; section_id: string; order?: number; repeats: string; collected_from: string; condition?: unknown; condition_effect?: string | null; scope?: string; client_question?: string };
 type FieldDef = { id: string; value_type?: string; meaning?: string; item_version?: number; answer_list?: { key: string; values: { key: string; label: string }[] } };
 const placementOf = (s: Snapshot, field: string): Placement | undefined => (s.placements as Placement[]).find((p) => p.fact === field);
 const fieldOf = (s: Snapshot, field: string): FieldDef | undefined => (s.canonical_fields as FieldDef[]).find((f) => f.id === field);
+/** PL-16c (CR-363): how the client's question for a fact is put, from the case's pinned release: the wording a person
+ *  accepted (the placement's client_question), and whether the release carries client wording at all (an older release
+ *  does not, and reads the engine's drafted table as before). */
+export const releasedWords = (s: Snapshot, field: string): { released: string | null; frozen: boolean } => ({ released: placementOf(s, field)?.client_question ?? null, frozen: !!s.client_words_from_release });
 export const isClientField = (s: Snapshot, field: string) => CLIENT_SOURCES.has(placementOf(s, field)?.collected_from ?? "") && CLIENT_KINDS.has(subjectKindOf(field));
 
 /** P-47 types (C4.4). Long text with no form box limit: a generous cap so a pasted document is not saved as an answer. */
@@ -197,8 +202,11 @@ export function optionsOf(s: Snapshot, field: string): { key: string; label: str
   const choices = shapeOf(s, field).choices;
   if (choices) return choices.map((c) => ({ key: c, label: labelOf(c) ?? words(c) }));
   // PL-16 (UX-11, P-170): a country of birth, citizenship or passport issue with no list of its own is picked from
-  // IRCC's own list for it (engine/runtime/country-lists.ts, cited there), never typed.
-  return fieldOf(s, field)?.value_type === "country" ? countryOptions(field) : null;
+  // IRCC's own list for it, never typed. PL-16c (CR-363): the list the case's pinned release carries (country_lists, one
+  // version per form edition); a release made before PL-16c carries none and reads the engine's list (country-lists.ts).
+  if (fieldOf(s, field)?.value_type !== "country") return null;
+  if (s.country_lists) return s.country_lists.find((l) => l.fact === field)?.values.slice().sort((a, b) => a.label.localeCompare(b.label)) ?? null;
+  return countryOptions(field);
 }
 
 /** Characters as a person counts them (an emoji is one), not UTF-16 units. */
@@ -457,7 +465,7 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
   const gateWords = (fact: string, subjectId: string) => (t: string) => {
     const read = [...new Set([...JSON.stringify(placementOf(s, fact)?.condition ?? null).matchAll(/"field":"([^"]+)"/g)].map((m) => m[1]))];
     const o = read.length === 1 ? officialOf.get(read[0]) : undefined;
-    return o && t.endsWith("?") ? clientQuestion(read[0], o.label, { self: youAre(subjectId), authored: o.asked }) : t;
+    return o && t.endsWith("?") ? clientQuestion(read[0], o.label, { self: youAre(subjectId), authored: o.asked, ...releasedWords(s, read[0]) }) : t;
   };
   const youAre = (subjectId: string) => subjectId === clientId || people.find((p) => p.subjectId === subjectId)?.role === "case";
   const needed = r.questions.filter((q) => asked(q) && !(q.fact === HAS_CHILDREN && derivedYes.has(q.about)) && !(q.fact === IS_PRINCIPAL && derivedPrincipal.has(q.about)) && q.fact !== APPLICATION_TYPE /* QA-415: never asked */ && (fills.has(`${q.about}|${q.fact}`) || q.decides.length > 0))
@@ -473,7 +481,7 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
     const k = `${subjectOf(q.about)}|${doc}`, e = fromDocuments.get(k) ?? { subjectId: subjectOf(q.about), document: doc, facts: [] };
     // PL-16-RELAND (CI on #6041, C3.16-5): the fact is named as its question reads in this view; the client's view
     // reads client words, so the document list does too (a staff view keeps the form's own words).
-    const label = mode === "sqr" ? clientQuestion(q.fact, q.label, { self: youAre(subjectOf(q.about)), authored: q.asked }) : q.label;
+    const label = mode === "sqr" ? clientQuestion(q.fact, q.label, { self: youAre(subjectOf(q.about)), authored: q.asked, ...releasedWords(s, q.fact) }) : q.label;
     if (!e.facts.includes(label)) e.facts.push(label);
     fromDocuments.set(k, e);
     return true;
@@ -501,7 +509,7 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
       // PL-16 (UX-10, P-170): the client reads the question in their own words (engine/runtime/client-words.ts) and why
       // it is asked; the official words stay as they are for staff (the Agent view, the representative's review) and
       // are offered to the client beside it. Staff views never change.
-      ...(mode === "sqr" ? { label: clientQuestion(q.fact, q.label, { self: youAre(subjectId), authored: q.asked }), official: q.label } : { label: q.label }), value_type: q.value_type, shape: shapeOf(s, q.fact), section: list ?? q.section, section_title: list ? listWords(list).title : q.section_title,
+      ...(mode === "sqr" ? { label: clientQuestion(q.fact, q.label, { self: youAre(subjectId), authored: q.asked, ...releasedWords(s, q.fact) }), official: q.label } : { label: q.label }), value_type: q.value_type, shape: shapeOf(s, q.fact), section: list ?? q.section, section_title: list ? listWords(list).title : q.section_title,
       collected_from: q.collected_from, required, hidden, why: mode === "sqr" ? clientWhy(q.why, gateWords(q.fact, subjectId)) : q.why, group, capacity: (list ? listRows.get(q.about) : q.rows.length) || null,
       answer: group ? null : one(current.find((a) => !a.rowKey)),
       rows: group ? live.map((x, i) => ({ row: x.rowKey, index: i, fits: fitsRow(i), answer: one(current.find((a) => a.rowKey === x.rowKey)) })) : [],
@@ -604,7 +612,13 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
     const problems = [...fieldProblems, ...checkProblems].sort((a, b) => (order.get(a.field) ?? 1e9) - (order.get(b.field) ?? 1e9));
     return { ...sec, problems };
   });
-  return { mode, sections: withProblems, checks, forms: r.forms.map((f) => ({ form: f.form, person: f.person_label, applies: f.applies })), ...(opts.skipDocumentFacts ? { from_documents: [...fromDocuments.values()] } : {}), summary: { not_asked: notAsked, questions: questions.length, answered: sections.reduce((n, x) => n + x.answered, 0), confirmed: sections.reduce((n, x) => n + x.confirmed, 0), missing: sections.reduce((n, x) => n + x.missing.length, 0) } };
+  const view = { mode, sections: withProblems, checks, forms: r.forms.map((f) => ({ form: f.form, person: f.person_label, applies: f.applies })), ...(opts.skipDocumentFacts ? { from_documents: [...fromDocuments.values()] } : {}), summary: { not_asked: notAsked, questions: questions.length, answered: sections.reduce((n, x) => n + x.answered, 0), confirmed: sections.reduce((n, x) => n + x.confirmed, 0), missing: sections.reduce((n, x) => n + x.missing.length, 0) } };
+  // PL-17 (UX-12): the client reads shorter parts (engine/runtime/client-parts.ts); staff views keep the sections. The
+  // order with no answers given (partOrder false) reads the sections themselves.
+  // The parts are cut on the questionnaire with no answers given and kept while the client answers (review I1).
+  if (mode !== "sqr" || opts.partOrder === false) return view;
+  const base = noAnswerParts(s, people, mode, today, () => partMapOf(clientParts(caseView(s, people, [], [], mode, today, [], { partOrder: false, decides }), undefined, (q) => decides.screens?.has(`${q.subjectId}|${q.fact}`) ?? false, (q) => { const p = placementOf(s, q.fact); return new Set(p?.condition ? readsOf(s, p.condition) : []); })));
+  return clientParts(view, base);
 }
 export type CaseView = ReturnType<typeof caseView>;
 
@@ -646,9 +660,23 @@ function whatDecides(s: Snapshot, people: Participant[], renderPeople: Person[],
  *  its form maps; a key that misses only costs the work again). Documents a case skips are not part of it: they only drop
  *  parts, and a part the order does not name keeps its place (inPartOrder). */
 const ORDERS = new Map<string, string[]>();
+// The cache's day is the day the cached view was worked out on, so it is read as the engine reads `today` (ageOn,
+// checkType: UTC fields). A firm-zone day here would serve a view of another day between the two midnights.
+const noAnswerKey = (s: Snapshot, people: Participant[], mode: Mode, today: Date) => JSON.stringify([mode, today.toISOString().slice(0, 10) /* utc-day: a cache key, the same UTC day ageOn and checkType read from today (main's noAnswerOrder key, moved) */, people.map((p) => [p.subjectId, p.role, p.applies]), s.row_versions ?? null,
+  (s.forms as { form_number: string; edition?: string }[]).map((f) => f.form_number), (s.field_maps as { form_edition?: string; entries?: unknown[] }[]).map((m) => `${m.form_edition}:${m.entries?.length}`)]);
+/** PL-17 (review I1): the client's parts of the questionnaire with no answers given, worked out once per release, family
+ *  and day as the order is (noAnswerOrder). */
+const PARTS = new Map<string, PartMap>();
+function noAnswerParts(s: Snapshot, people: Participant[], mode: Mode, today: Date, work: () => PartMap): PartMap {
+  const key = noAnswerKey(s, people, mode, today), got = PARTS.get(key);
+  if (got) return got;
+  const parts = work();
+  if (PARTS.size >= 200) PARTS.delete(PARTS.keys().next().value!);
+  PARTS.set(key, parts);
+  return parts;
+}
 function noAnswerOrder(s: Snapshot, people: Participant[], mode: Mode, today: Date, work: () => string[]): string[] {
-  const key = JSON.stringify([mode, today.toISOString().slice(0, 10), people.map((p) => [p.subjectId, p.role, p.applies]), s.row_versions ?? null,
-    (s.forms as { form_number: string; edition?: string }[]).map((f) => f.form_number), (s.field_maps as { form_edition?: string; entries?: unknown[] }[]).map((m) => `${m.form_edition}:${m.entries?.length}`)]);
+  const key = noAnswerKey(s, people, mode, today);
   const got = ORDERS.get(key);
   if (got) return got;
   const order = work();

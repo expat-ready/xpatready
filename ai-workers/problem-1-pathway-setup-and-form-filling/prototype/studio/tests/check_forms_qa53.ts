@@ -56,7 +56,9 @@ const REVIEWED: Record<string, "case" | "open"> = {
   "/api/session": "open", "/api/attachments/:id/file": "open", "/api/intake/held/:id/file": "open", // QA-270: /api/artifacts/:id/file is a configuration read now
   "/api/releases": "case", "/api/activity": "case",
   "/api/hooks/whatsapp": "open", // FO-11 (d): Meta's subscription check: echoes Meta's challenge only for our verify token (403 otherwise), no firm or person data (asked in check_fo11_whatsapp_inbound.ts WA6)
+  "/.well-known/security.txt": "open", // PL-5 (R1.80, RFC 9116): the security contact, open to anyone; fixed text, no firm or person data (asked in check_pl5_trust_extras.ts)
   "/api/health": "open", // M1: is this copy well (database, disk, fill queue, commit); no case or person data
+  "/api/health/status": "open", // PL-8 part 1 (CR-352): the public status page's read: five part ids and state words, PF-113's two maintenance messages and end; no firm, case or person data (asked in check_pl8_public_status.ts S5 and check_pl8_public_status_browser.ts P6)
   "/api/public/forms/:token": "open", // FO-2: a firm's public enquiry form (contracts §0.6): its words and a fresh stamp only
   "/api/public/embed/form.js": "open", // FO-4b: the embed script a firm's own site loads (one fixed file, no firm or person data)
   "/api/public/invitations/:token": "open", // PF-4b: an invitation's state (its 256-bit token is the key)

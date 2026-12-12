@@ -212,12 +212,11 @@ try {
   await p.getByRole("button", { name: "Continue to sign" }).tap();
   ok("PL-13 S3 fail: Continue without the tick is refused in words; no frame", (await words()).includes("Tick the box to agree to sign electronically") && (await p.locator("[data-signing-frame]").count()) === 0);
   await atState(p, "S3 consent with its error");
-  // QA-924 (Minor, WCAG 2.2 SC 2.5.8; Lead 70 on #6024): the consent checkbox is drawn 20 × 20 px (`size-5`, sign-page.tsx)
-  // and passes AA only by the spacing exception; PL-13 asks ≥ 24 px. Scored only with QA924=1
-  // (tests/qa/check_qa924_consent_checkbox_size.ts), so PL-13's walk stays green until the screens row lands.
+  // QA-924 (Minor, WCAG 2.2 SC 2.5.8; Lead 70 on #6024; fixed by PL-13, CR-357): the consent checkbox is drawn 24 × 24 px
+  // (`size-6`, sign-page.tsx); PL-13 asks every target ≥ 24 px, so a smaller box fails here (it was a NOTE before the fix).
+  // tests/qa/check_qa924_consent_checkbox_size.ts runs this walk with QA924=1; the line is scored either way.
   const cb = await p.getByRole("checkbox").boundingBox(), cbOk = !!cb && cb.width >= MIN - 0.5 && cb.height >= MIN - 0.5;
-  if (process.env.QA924 === "1") ok(`QA-924 (Minor): the consent checkbox is at least ${MIN} × ${MIN} px at ${W}×${H} without any exception`, cbOk, cb);
-  else console.log(`NOTE  QA-924 (open, Minor): the consent checkbox is ${cb ? `${Math.round(cb.width)} × ${Math.round(cb.height)}` : "not found"} px${cbOk ? " (now ≥ 24: retest QA-924)" : ""}`);
+  ok(`QA-924 (Minor): the consent checkbox is at least ${MIN} × ${MIN} px at ${W}×${H} without any exception`, cbOk, cb);
   await p.getByRole("checkbox").check(); await p.getByRole("button", { name: "Continue to sign" }).tap();
   await p.locator("[data-signing-frame]").waitFor({ timeout: 15_000 });
   const frame = p.frameLocator("[data-signing-frame]");

@@ -20,6 +20,7 @@ import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Frame, PersonPicker, useWhere } from "@/components/frame";
 import { staffApi, StaffApiError, useMe, useSessionEnd, useStaffToken } from "@/modules/platform/session";
+import { SessionRestored } from "./session-restored";   // QA-1075
 import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0)
 import { SignInCard } from "@/modules/platform/frame";
 import { SignedInElsewhere } from "@/modules/platform/signed-in-elsewhere";
@@ -30,6 +31,7 @@ import { ClientPortalAccessPanel } from "@/modules/platform/client-access/panel"
 import { ExportLine, ExportMoreMenu, PersonExportScope } from "@/modules/front-office/person-export/export-menu";
 import { ClientNotesPanel, Timeline } from "./case-notes"; // CS-NT1t, CS-NT1n
 import { FoldOut } from "@/components/fold-out";
+import { NotFoundBody } from "@/components/not-found-page";   // IR-12 BR-6
 
 const SHOW = "agent/case:show", CREATE = "agent/case:create";
 /** The simulated client login that answers the questionnaire (the opening asks for one; the case dialog's default). */
@@ -69,14 +71,16 @@ const MeCtx = React.createContext<Me | null>(null);
 export function ClientsApp() {
   return (
     <Frame area="cases" title="Cases" home="/cases" staff controls={<><CaseAreaNav /><PersonPicker area="cases" /></>}>
+      <SessionRestored>{/* QA-1075 */}
       <StaffOnly>
         <PlatformBanner />
         <Routes>
           <Route index element={<ClientListPage />} />
           <Route path=":id" element={<ClientPage />} />
-          <Route path="*" element={<Notice title="Page not found"><Link className="text-text-link underline" to="/clients">Back to clients</Link></Notice>} />
+          <Route path="*" element={<NotFoundBody back={{ to: "/clients", label: "Back to clients" }} />} />   {/* IR-12 BR-6 */}
         </Routes>
       </StaffOnly>
+      </SessionRestored>
     </Frame>
   );
 }

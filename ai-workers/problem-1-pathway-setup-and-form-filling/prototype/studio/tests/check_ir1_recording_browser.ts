@@ -54,12 +54,12 @@ const chromeIn = (text: string) => CHROME.filter(([, re]) => re.test(text)).map(
 const words = (p: Page) => p.evaluate(() => document.body.innerText);
 const settle = (p: Page) => p.waitForResponse((r) => r.url().endsWith("/api/demo/status"), { timeout: 30_000 }).then((r) => r.status(), () => -1);
 
-/** The Content area at "/": the pill, the box, the Demo menu. */
+/** The Content area at "/content" (IR-12: "/" is the front door now): the pill, the box, the Demo menu. */
 async function content(ctx: BrowserContext, shot: string, query = "") {
   const p = await ctx.newPage(), errors: string[] = [];
   p.on("pageerror", (e) => errors.push(String(e)));
   const status = settle(p);
-  await p.goto(`${BASE}/${query}`);
+  await p.goto(`${BASE}/content${query}`);
   const header = await p.getByRole("link", { name: "Content home" }).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
   const answered = await status;
   await p.waitForTimeout(700);

@@ -45,7 +45,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     ...["overview", "forms", "questionnaires", "documents", "preview", "tests", "review"].map((t) => [`/c/${vv}/${t}`, S]),
     [`/c/${vv}/jobs/${job}`, S], ["/library/fields", S], [`/library/fields/${encodeURIComponent(field)}`, S], ["/library/sections", S], ["/library/documents", S],
     ["/library/forms", S], ["/library/checks", S], ["/library/rules", S], ["/release", S], ["/ai", S], [`/ai/${batch}`, S], ["/releases", S], ["/activity", S],
-    ["/no-such-page", S, "not found"],
+    ["/library/no-such-page", S, "not found"],   // IR-12: an unknown Content address (a bare unknown one is the outside not-found page)
     ["/cases", O, "home"], [`/cases/${caseId}`, O], [`/cases/${caseId}/questionnaire`, O], [`/cases/${caseId}/eligibility`, O], [`/cases/${caseId}/review`, O],
     [`/cases/${caseId}/representative-review`, O], [`/cases/${caseId}/sheet/${item}`, O], [`/cases/${caseId}/no-such-page`, O, "not found"],
     [`/cases/${caseId}/questionnaire`, C, "home"], [`/cases/${caseId}`, C], ["/link", null, "home"], ["/inbox", null],
@@ -126,14 +126,14 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     step(`BK-3 Back target ${to}: a real page with its line (${x.crumbs.join(" › ")})`, !x.notFound && x.lines === 1, x);
   }
   // Back clicked like a person, on three screens.
-  for (const [url, actor, to] of [[`/c/${vv}/forms`, S, "/"], [`/library/fields/${encodeURIComponent(field)}`, S, "/library/fields"], [`/cases/${caseId}/review`, O, `/cases/${caseId}`]]) {
+  for (const [url, actor, to] of [[`/c/${vv}/forms`, S, "/content"], [`/library/fields/${encodeURIComponent(field)}`, S, "/library/fields"], [`/cases/${caseId}/review`, O, `/cases/${caseId}`]]) {
     await open(url, actor); await p.locator("[data-where-back]").click(); await p.waitForURL((u) => u.pathname === to, { timeout: 15000 }).catch(() => {});
     step(`BK-3 Back clicked on ${url} lands on ${to}`, new URL(p.url()).pathname === to, p.url());
   }
   // The other area, at phone width (dead end 3: the case area's way to the Studio was hidden below 768 px).
   await p.setViewportSize({ width: 375, height: 812 });
   await open(`/cases/${caseId}`, O); await p.locator("[data-where-area]").click(); await p.locator('[data-where="studio"]').waitFor({ timeout: 15000 }).catch(() => {});
-  step("BK-3 375: Content → on a case page opens the Studio", new URL(p.url()).pathname === "/" && await p.locator('[data-where="studio"]').count() === 1, p.url());
+  step("BK-3 375: Content → on a case page opens the Studio", new URL(p.url()).pathname === "/content" && await p.locator('[data-where="studio"]').count() === 1, p.url());
   // BK-3 PR 2: as the Studio person, never the case officer (the case area switched straight back: "This page is for the configuration people").
   await p.waitForFunction(() => !!document.querySelector("main h1"), null, { timeout: 30000 }).catch(() => {});
   step("BK-3 375: Content → acts as the Studio person, so the Studio opens its programs (not a refusal)", await p.evaluate(() => localStorage.getItem("xr-actor")) === "user-A" && !/for the configuration people/.test(await p.locator("main").innerText()), await p.evaluate(() => localStorage.getItem("xr-actor")));

@@ -247,9 +247,10 @@ try {
   {
     const d = door(), C = person("cog-add"), u = fake.add(C.email), m0 = fake.seen.length;
     const r = await cogAdd(d, C.id, u.token);
-    const set = fake.seen.slice(m0).find((x) => x.op === "SetUserMFAPreference");
+    const sets = fake.seen.slice(m0).filter((x) => x.op === "SetUserMFAPreference"), set = sets[1];
+    // (e) TOTP is set as an MFA method first (in its own call), then passkey MFA, both with the person's own token
     ok("R1.5 PF-4bp part 4 BR-4 pass (Cognito): after an add the door lists the person's passkeys and turns passkey MFA on with their own token",
-      (r as { added?: boolean }).added === true && u.mfa && set?.body.AccessToken === u.token && set?.body.WebAuthnMfaSettings?.Enabled === true && ops(m0).includes("ListWebAuthnCredentials"), ops(m0));
+      (r as { added?: boolean }).added === true && u.mfa && sets.length === 2 && sets[0].body.AccessToken === u.token && (sets[0].body as { SoftwareTokenMfaSettings?: { Enabled?: boolean } }).SoftwareTokenMfaSettings?.Enabled === true && set?.body.AccessToken === u.token && set?.body.WebAuthnMfaSettings?.Enabled === true && ops(m0).includes("ListWebAuthnCredentials"), ops(m0));
     const l = await d.list(actorOf(C.id), u.token);
     ok("R1.5 PF-4bp part 4 pass (Cognito): the list gives the pool's name and the time for each passkey (ISO)", l.passkeys.length === 1 && l.passkeys[0].name === "Passkey 1" && !Number.isNaN(Date.parse(l.passkeys[0].addedAt)), l);
     // actorOf gives a sign-in made now; this one is 6 minutes old
@@ -295,7 +296,7 @@ try {
     const personRow = { staffId: C.id, firmId: firm, firmKey: "sample-firm", active: true, locked: false };
     const refusals: string[] = [], signIns: string[] = [];
     const signInStub = { person: async () => personRow, personOf: async () => personRow, samePerson: async () => true, refusedLine: async (_: unknown, why: string) => { refusals.push(why); } };
-    const d = door(signInStub, { authenticate: async () => { signIns.push(C.id); return actorOf(C.id); } }), a = softAuthenticator(COG_ORIGIN);
+    const d = door(signInStub, { signedInAtDoor: async () => { signIns.push(C.id); return actorOf(C.id); } }), a = softAuthenticator(COG_ORIGIN);
     await cogAdd(d, C.id, u.token, a);
     clock.t += 1000;
     sql(`insert into platform_session_revocation (id, firm_id, staff_id, revoked_at, reason) values (gen_random_uuid(), '${firm}', '${C.id}', '${new Date(clock.now()).toISOString()}', 'two-step-reset')`);
@@ -314,7 +315,7 @@ try {
     // The door's finish on Cognito: the same-person check and authenticate are PF-4bs's (stubbed here; their own suites test them).
     const personRow = { staffId: C.id, firmId: firm, firmKey: "sample-firm", active: true, locked: false };
     const signInStub = { person: async () => personRow, personOf: async () => personRow, samePerson: async () => true, refusedLine: async () => {} };
-    const idStub = { authenticate: async () => actorOf(C.id) };
+    const idStub = { authenticate: async () => actorOf(C.id), signedInAtDoor: async () => actorOf(C.id) };
     const d = door(signInStub, idStub), a = softAuthenticator(COG_ORIGIN);
     // the person's own passkey: register a second one with this authenticator so it signs in
     await cogAdd(d, C.id, u.token, a);
@@ -325,12 +326,13 @@ try {
 
     const AUTH = clock.now();
     const cogIdentity = Object.create(CognitoIdentity.prototype) as InstanceType<typeof CognitoIdentity>;
-    const subOf = (t: string) => t.split(".")[1] ?? "";
+    // the fake's access tokens are JWT-shaped (header.payload.sig, payload.sub); the stubs here use access.<sub>.<tag>
+    const subOf = (t: string) => { const p = t.split(".")[1] ?? ""; try { return (JSON.parse(Buffer.from(p, "base64url").toString("utf8")) as { sub?: string }).sub ?? p; } catch { return p; } };
     Object.assign(cogIdentity, { verify: async (t: string) => ({ authTime: AUTH / 1000, lookup: { identitySubject: subOf(t) } }) });
     let appRefreshes = 0;
     const appClient = Object.create(CognitoSignIn.prototype) as InstanceType<typeof CognitoSignIn>;
     Object.assign(appClient, { refresh: async () => { appRefreshes++; return { ok: true, token: `access.${u.sub}.app`, expiresIn: 3600 }; } });
-    const identity = { port: cogIdentity, authenticate: async () => actorOf(C.id) };
+    const identity = { port: cogIdentity, authenticate: async () => actorOf(C.id), signedInAtDoor: async () => actorOf(C.id) };
     const keep = (pk: unknown) => new RF.StaffRefresh(db as never, clock, identity as never, appClient as never, box, undefined, undefined, pk as never);
     const jar = () => { const set: string[] = []; return { set, res: { append: (_: string, v: string) => set.push(v) } }; };
     const cookieOf = (set: string[]) => set.map((c) => /^xr_staff_refresh=([^;]*)/.exec(c)?.[1]).filter((x): x is string => x !== undefined).pop() ?? null;

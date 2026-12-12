@@ -149,8 +149,11 @@ try {
   const log = await staffCall("GET", `/runtime/documents/${docA.id}/reads`, repTok);
   const items: { who?: string; at?: string; action?: string }[] = log.body?.lines ?? [];
   const ats = items.map((x) => Date.parse(x.at ?? ""));
+  // The reader by name, as the firm's staff record names them (IR-2b, 8 Dec: the Sample staff carry names, not role words;
+  // QA-1071, NIGHTLY-RED-1211): the officer's display_name, read from the copy, never typed here.
+  const officerName = sql(`select display_name from platform_staff where actor_id = '${OFFICER}' limit 1`);
   ok("J-69 W2 (CS-D6 part 1): the representative (Owner, signed in) reads the document's 'Read by' list: every read, who and when, newest first",
-    log.status === 200 && items.length >= 3 && items.filter((x) => x.action === "viewed" && /Case officer/.test(x.who ?? "")).length >= 2 && ats.every((t, i) => Number.isFinite(t) && (i === 0 || t <= ats[i - 1])), { status: log.status, n: items.length });
+    log.status === 200 && items.length >= 3 && !!officerName && items.filter((x) => x.action === "viewed" && x.who === officerName).length >= 2 && ats.every((t, i) => Number.isFinite(t) && (i === 0 || t <= ats[i - 1])), { status: log.status, n: items.length, officerName, lines: items.slice(0, 4).map((x) => `${x.who} ${x.action}`) });
   // The client is not staff: with no staff session the route answers 401 (CS-D6 DW2), and lists nothing.
   const logOfficer = await staffCall("GET", `/runtime/documents/${docA.id}/reads`, officerTok), logClient = await call("GET", `/runtime/documents/${docA.id}/reads`, undefined, CLIENT), logOther = await staffCall("GET", `/runtime/documents/${docA.id}/reads`, otherTok);
   ok("J-69 W2 fail (CS-D6 part 1): without agent/document:view-access-log the case officer gets 403, the case's client (no staff session) 401, another firm's Owner 404; none sees a line (counted only where the representative's read answers 200)",
@@ -165,7 +168,7 @@ try {
   }
   const readLines = await dialog.locator("[data-read-lines]").waitFor({ timeout: 30_000 }).then(() => dialog.locator("[data-read-lines] li").allInnerTexts(), () => [] as string[]);
   const readBy = (await dialog.locator("[data-read-by]").first().innerText().catch(() => "")).replace(/\s+/g, " ");
-  ok("J-69 W2 (CS-D6 part 1, on screen): the line's File details shows 'Read by' with the case officer's openings, newest first, in words", /Read by/i.test(readBy) && readLines.filter((l) => /Case officer/.test(l) && /Opened the file/.test(l)).length >= 2, { readLines: readLines.slice(0, 4), readBy: readBy.slice(0, 200) });
+  ok("J-69 W2 (CS-D6 part 1, on screen): the line's File details shows 'Read by' with the case officer's openings, newest first, in words", /Read by/i.test(readBy) && !!officerName && readLines.filter((l) => l.includes(`${officerName} · Opened the file`)).length >= 2, { officerName, readLines: readLines.slice(0, 4), readBy: readBy.slice(0, 200) });
   await dialog.screenshot({ path: join(SHOTS, "w2-file-details-read-by-1440.png") }).catch(() => undefined);
 
   // ---------------------------------------------------------------------------------------------- W3 each file has a fingerprint

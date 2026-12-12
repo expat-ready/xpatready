@@ -21,6 +21,7 @@ import { Loading } from "../sales/loading";
 import { CodeSent, Consented, Declined, door, Hosted, isProblem, LOST, NO_ANSWER, payDoor, PayLink, untilServer, NOT_WORK, REASON_MAX, reasonCount, Session, State, Verified, type Brand, type Offline, type Problem, type Summary, type ToPay, type Waiting } from "./contract";
 import { SignFrame } from "./frame";
 import { NewTabLink } from "@/components/new-tab-link";
+import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 type Step = "resume" | "code-ask" | "code-enter" | "consent" | "frame";
 type View =
@@ -233,7 +234,7 @@ function ConsentStep({ token, w, onOpened, onNeedCode, onChanged, fail }: { toke
     <form onSubmit={go} noValidate className="flex flex-col gap-4">
       <StepHeading>Agree to sign electronically</StepHeading>
       <div className="flex items-start gap-3">
-        <input id={id} type="checkbox" checked={agree} onChange={(e) => { setAgree(e.target.checked); setError(null); }} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-err` : undefined} className="mt-0.5 size-5 shrink-0 accent-[var(--color-primary,#0b5fa5)]" />
+        <input id={id} type="checkbox" checked={agree} onChange={(e) => { setAgree(e.target.checked); setError(null); }} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-err` : undefined} className="-mt-0.5 size-6 shrink-0 accent-[var(--color-primary,#0b5fa5)]" />
         <label htmlFor={id} dir="auto" className="text-sm">{w.consentText}</label>
       </div>
       {error ? <p id={`${id}-err`} role="alert" className="text-sm text-text-danger">{error}</p> : null}
@@ -414,7 +415,7 @@ function WhatYouSign({ token, summary, live, codeRequired }: { token: string; su
   const fees = summary.fees, partial = fees.rows.some((r) => r.amount === null);
   return (
     <section aria-labelledby="sign-summary-h" className="flex flex-col gap-3 rounded-lg border border-border bg-surface-raised p-4" data-sign-summary>
-      <h2 id="sign-summary-h" className="text-base font-semibold">What you are signing</h2>
+      <div className="flex items-center gap-1"><h2 id="sign-summary-h" className="text-base font-semibold">What you are signing</h2><HelpTip id="client-sign" /></div>
       {rep ? (
         <div className="text-sm" data-sign-representative>
           <p className="text-text-muted">Your representative</p>

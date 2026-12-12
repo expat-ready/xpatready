@@ -4,7 +4,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 import { Activity, BookOpen, Boxes, CheckSquare, ChevronDown, DoorOpen, Scale, Database, FileStack, FileText, Inbox, Layers, ListTree, Moon, RotateCcw, Sparkles, Sun, Upload, Video } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { MenuRoot } from "@/components/ui/menu-root";   // PF-31: open only while its workspace tab is shown
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, getActor, personChosen, useAction, useActorId, useApi, useDemoOn, useToast } from "@/lib/api";
 import { setRecording, useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1
 import { Button, Dialog, Input, Notice, Pill, Table } from "@/components/ui/controls";
@@ -37,6 +37,9 @@ import { SignInPage } from "@/pages/sign-in";
 import { personOf } from "@/lib/simulated-people";
 import { moduleRoutes } from "@/modules";
 import { useTabActive, WorkspaceRouter } from "@/components/workspace";   // PF-31: one router per workspace tab
+import { RootRoute } from "@/modules/front-door/root-route";   // IR-12 BR-1: the front door
+import { NotFoundBody, NotFoundPage } from "@/components/not-found-page";   // IR-12 BR-6
+
 
 export default function App() {
   // BK-3: every route renders through the one Frame (components/frame.tsx): the Studio below, the case area (runtime
@@ -45,7 +48,7 @@ export default function App() {
   // BK-4a: the sign-in page (P-484 (3): a page, not a gate), one notice for every change of person, and a stored person
   // this workspace does not know goes to the sign-in page (BR-6) instead of a refusal on every screen.
   // PF-31: the notice sits outside the workspace router, so it is mounted once, not once per open tab.
-  return <><PersonNotice /><WorkspaceRouter><Routes><Route path="/sign-in" element={<SignInPage />} /><Route path="/cases/*" element={<KnownPerson><RuntimeApp /></KnownPerson>} /><Route path="/clients/*" element={<KnownPerson><ClientsApp /></KnownPerson>} /><Route path="/link" element={<LinkApp />} /><Route path="/inbox" element={<DemoInbox />} />{moduleRoutes}<Route path="*" element={<KnownPerson><Shell /></KnownPerson>} /></Routes></WorkspaceRouter></>;
+  return <><PersonNotice /><WorkspaceRouter><Routes><Route path="/sign-in" element={<SignInPage />} /><Route path="/cases/*" element={<KnownPerson><RuntimeApp /></KnownPerson>} /><Route path="/clients/*" element={<KnownPerson><ClientsApp /></KnownPerson>} /><Route path="/link" element={<LinkApp />} /><Route path="/inbox" element={<DemoInbox />} /><Route path="/" element={<RootRoute />} /><Route path="/_throw" element={<ThrowRoute />} />{moduleRoutes}<Route path="*" element={<ContentOrNotFound />} /></Routes></WorkspaceRouter></>;
 }
 
 /** BK-4a BR-6: a person chosen in this browser who is not one of the simulated people opens the sign-in page. A browser
@@ -53,6 +56,26 @@ export default function App() {
 function KnownPerson({ children }: { children: React.ReactElement }) {
   const id = useActorId();
   return personChosen() && !personOf(id) ? <Navigate to="/sign-in?unknown=1" replace /> : children;
+}
+
+/** IR-12 BR-4: Content's addresses. Only its home moved (`/` → `/content`); the others keep their addresses for bookmarks,
+ *  kept tabs and tests. Who may open them is unchanged (KnownPerson). */
+export const CONTENT_ADDRESS = /^\/(content|start|review|structure|c|library|release|releases|ai|activity)(\/|$)/;
+
+/** IR-12 BR-6: the top table's last route: a Content address opens Content; any other address is the not-found page. */
+function ContentOrNotFound() {
+  const loc = useLocation();
+  return CONTENT_ADDRESS.test(loc.pathname) ? <KnownPerson><Shell /></KnownPerson> : <NotFoundPage />;
+}
+
+/** IR-12 BR-7 scaffolding (Lead 52, Q2): a Local-only page that fails on purpose, to prove the error page. Off a local copy
+ *  (where /api/demo is not served) it is the not-found page. */
+function ThrowRoute() {
+  // Break m3, m5: only a demo status that answers OK is a local copy (a failing API is not); nothing is drawn until it answers.
+  const q = useQuery({ queryKey: ["ir12-throw-local"], queryFn: async () => (await fetch("/api/demo/status", { headers: { "x-actor": getActor() } })).ok, staleTime: Infinity, retry: 0 });
+  if (q.isPending) return null;
+  if (q.data === true) throw new Error("IR-12: the Local-only /_throw page fails on purpose");
+  return <NotFoundPage />;
 }
 
 function Shell() {
@@ -67,7 +90,7 @@ function Shell() {
     // P-125 (founder, 27 Oct): the menu in setup order: names first (the one place they enter), then the combinations,
     // then what waits for a second person.
     { to: "/structure", label: "Program structure", icon: ListTree },
-    { to: "/", label: "Immigration programs", icon: Layers, match: (p: string) => p === "/" || p.startsWith("/c/") },
+    { to: "/content", label: "Immigration programs", icon: Layers, match: (p: string) => p.replace(/\/+$/, "") === "/content" || p.startsWith("/c/") },
     { to: "/review", label: "To review", icon: Inbox, badge: queue.data?.counts.needs || undefined },
     { to: "/library/fields", label: "Fields", icon: Database },
     { to: "/library/sections", label: "Sections", icon: Boxes },
@@ -92,7 +115,7 @@ function Shell() {
     return () => { document.title = APP_NAME; };
   }, [here?.label, shownTab]);
   return (
-    <Frame area="studio" workspace title="Content" home="/" staff={!casePerson}
+    <Frame area="studio" workspace title="Content" home="/content" staff={!casePerson}
       badge={demoChrome ? <Pill tone="warn" className="ml-1 hidden lg:inline-flex" title="Working prototype on a local demo database: simulated people signed in by role, no passwords, not production">Prototype · demo workspace</Pill> : undefined}
       controls={<>
         <RunChip />
@@ -127,7 +150,7 @@ function Shell() {
       {/* C2.12: a page opened from a form's guided path keeps the way back (?form=&c=). */}
       {!casePerson ? <ReturnStrip /> : null}
       {casePerson ? <Notice tone="warn" title="This page is for the configuration people" action={<Link className="whitespace-nowrap text-text-link underline" to="/cases">Open your cases</Link>}>{me.name} (simulated) works on cases. Programs, forms and rules are set up here by the configuration people; your work is in Cases.</Notice> : <Routes>
-        <Route path="/" element={<ProgramsPage />} />
+        <Route path="/content" element={<ProgramsPage />} />
         <Route path="/start" element={<StartPage />} />
         <Route path="/review" element={<ToReviewPage />} />
         <Route path="/structure" element={<StructurePage />} />
@@ -153,7 +176,7 @@ function Shell() {
         <Route path="/ai/:batchId" element={<AiBatchPage />} />
         <Route path="/releases" element={<ReleasesPage />} />
         <Route path="/activity" element={<ActivityPage />} />
-        <Route path="*" element={<Notice title="Page not found"><Link className="text-text-link underline" to="/">Back to Immigration programs</Link></Notice>} />
+        <Route path="*" element={<NotFoundBody back={{ to: "/content", label: "Back to Immigration programs" }} />} />
       </Routes>}
     </Frame>
   );
@@ -177,7 +200,7 @@ function DraftBar() {
 
 function NavItem({ to, label, icon: Icon, active, badge }: { to: string; label: string; icon: any; active?: boolean; badge?: number }) {
   return (
-    <NavLink to={to} end={to === "/"} className={({ isActive }) => cn("flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-text-muted outline-none hover:bg-text/5 hover:text-text focus-visible:ring-[3px] focus-visible:ring-ring/50",(active ?? isActive) && "bg-primary/10 font-medium text-text-link")}>
+    <NavLink to={to} end={to === "/content"} className={({ isActive }) => cn("flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-text-muted outline-none hover:bg-text/5 hover:text-text focus-visible:ring-[3px] focus-visible:ring-ring/50",(active ?? isActive) && "bg-primary/10 font-medium text-text-link")}>
       <Icon className="size-4" />{label}
       {badge ? <span className="ml-auto rounded-md bg-[#7c3aed]/12 px-1.5 text-[11px] font-semibold tabular-nums text-[#6d28d9] dark:text-[#c4b5fd]" aria-label={`${badge} waiting for you`}>{badge}</span> : null}
     </NavLink>
@@ -205,11 +228,11 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
   const [loadOpen, setLoadOpen] = React.useState(false);
   const [loaded6, setLoaded6] = React.useState<SixLoad | null>(null);
   // S7 (P-148): the menu loads the six agreed combinations; the older sample is the suites' fixture only, never offered here.
-  const load = useAction(() => api<SixLoad>("/demo/load", { method: "POST", json: { sample: "six" } }), { success: (r) => `Sample starting point loaded in ${r.seconds.toFixed(1)} s`, invalidate: [[]], onDone: (r) => { setLoadOpen(false); setLoaded6(r); navTo("/"); } });
+  const load = useAction(() => api<SixLoad>("/demo/load", { method: "POST", json: { sample: "six" } }), { success: (r) => `Sample starting point loaded in ${r.seconds.toFixed(1)} s`, invalidate: [[]], onDone: (r) => { setLoadOpen(false); setLoaded6(r); navTo("/content"); } });
   // C10.1: the configured checkpoint (the M2 gate): the six, then each DEMO.md row through the screens' services.
   const [confOpen, setConfOpen] = React.useState(false);
   const [configured, setConfigured] = React.useState<ConfiguredLoad | null>(null);
-  const loadConf = useAction(() => api<ConfiguredLoad>("/demo/load", { method: "POST", json: { sample: "configured" } }), { success: (r) => `Configured checkpoint loaded in ${r.seconds.toFixed(1)} s`, invalidate: [[]], onDone: (r) => { setConfOpen(false); setConfigured(r); navTo("/"); } });
+  const loadConf = useAction(() => api<ConfiguredLoad>("/demo/load", { method: "POST", json: { sample: "configured" } }), { success: (r) => `Configured checkpoint loaded in ${r.seconds.toFixed(1)} s`, invalidate: [[]], onDone: (r) => { setConfOpen(false); setConfigured(r); navTo("/content"); } });
   // C5.4 on the six (F6): With an LMIA – inside Canada gets the reviewed work-permit release's setup as its draft, so its
   // Review and release tab shows the published numbers that need a source (G1, P-279). Opens that tab when done. Nothing
   // is released (P-322): Release 1 comes from its sources, then submit, sign-off and approve. Sample (QA-214): c1-v3 is
@@ -243,7 +266,7 @@ function DemoControls({ loaded, programsExist }: { loaded: boolean; programsExis
       </MenuRoot>
       <ResetDialog open={resetOpen} onOpenChange={setResetOpen} />
       <FinishedStoryDialog open={storyOpen} onOpenChange={setStoryOpen} />
-      <ResetToSixDialog open={sixOpen} onOpenChange={setSixOpen} onDone={(r) => { setLoaded6(r); navTo("/"); }} />
+      <ResetToSixDialog open={sixOpen} onOpenChange={setSixOpen} onDone={(r) => { setLoaded6(r); navTo("/content"); }} />
       <Dialog open={loadOpen} onOpenChange={(o) => { if (!load.isPending) setLoadOpen(o); }} title="Load the sample starting point?" description="Everything after this goes through the real screens and rules. US$0: no live AI call."
         footer={<><Button variant="ghost" disabled={load.isPending} onClick={() => setLoadOpen(false)}>Cancel</Button><Button busy={load.isPending} onClick={() => load.mutate(undefined)}><Upload /> Load sample</Button></>}>
         <ul className="list-disc space-y-1 pl-5 text-sm" data-load-brings>
@@ -313,7 +336,7 @@ function ResetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
   const [confirm, setConfirm] = React.useState("");
   const [result, setResult] = React.useState<any>(null);
   const nav = useNavigate();
-  const reset = useAction(() => api("/demo/reset", { method: "POST", json: { confirm } }), { success: "Demo reset", invalidate: [[]], onDone: (r) => { setResult(r); setConfirm(""); nav("/"); } });
+  const reset = useAction(() => api("/demo/reset", { method: "POST", json: { confirm } }), { success: "Demo reset", invalidate: [[]], onDone: (r) => { setResult(r); setConfirm(""); nav("/content"); } });
   const s = status.data?.scope;
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) setResult(null); }} wide title={result ? "Demo reset" : "Reset to blank?"} description="Empties all configuration: structure, combinations, the Form library, fields, sections, document types, conditions, checks, releases and cases. Kept: the official PDF copies (for Load sample), saved AI answers (for replay at US$0), the spend record."

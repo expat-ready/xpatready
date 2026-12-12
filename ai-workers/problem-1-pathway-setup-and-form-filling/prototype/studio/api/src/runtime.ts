@@ -316,7 +316,7 @@ export class Runtime {
     const b = parse(NewCase, body);
     const workspaceId = await this.ws.id();
     // C6.11 (BR-20): the case belongs to the opener's firm; its reference and idempotency key are the firm's own (break M2, M3).
-    const firm = firmOfActor(actor);
+    const firm = await firmOfActor(this.db, actor);
     if (!firm) fail(`${actor.name} (simulated) is not staff of a firm, so cannot open a case.`, HttpStatus.FORBIDDEN);
     // CS-W1 part 2b (part 2a's review m3, breaker B8): a firm with no account on the platform cannot open a case; said in
     // words before anything is written (the database's NOT NULL would otherwise answer with a server error).
@@ -543,7 +543,7 @@ export class Runtime {
   async openable(actor: Actor): Promise<OpenableRelease[]> {
     need(actor, "case");
     // The same people as opening a case (review minor): firm staff only.
-    if (!firmOfActor(actor)) fail(`${actor.name} (simulated) is not staff of a firm, so cannot open a case.`, HttpStatus.FORBIDDEN);
+    if (!(await firmOfActor(this.db, actor))) fail(`${actor.name} (simulated) is not staff of a firm, so cannot open a case.`, HttpStatus.FORBIDDEN);
     const workspaceId = await this.ws.id();
     const releases = await this.programs.newestReleases(workspaceId);   // FO-98c: the same list as the staff offer
     const routes = await routesOf(this.db, workspaceId);
@@ -569,11 +569,11 @@ export class Runtime {
     return { combination_id: combinationId, release_version: release!.version, ...employerLinkOffer(release!.snapshot as unknown as Snapshot) };
   }
 
-  /** The header's team chip: the representative of record and the case officers now (names from the Sample firm). */
+  /** The header's team chip: the representative of record and the case officers now (names from the firm's platform record, IJ-2). */
   private async teamLine(caseId: string) {
     const rows = await this.db.caseTeamMember.findMany({ where: { caseId, endedAt: null }, orderBy: { assignedAt: "asc" } });
     const firm = (await this.db.case.findUnique({ where: { id: caseId }, select: { firmKey: true } }))!.firmKey;
-    const f = firmByKey(firm), name = (id: string) => f?.users.find((u) => u.id === id)?.name ?? id;
+    const f = await firmByKey(this.db, firm), name = (id: string) => f?.users.find((u) => u.id === id)?.name ?? id;
     const rep = rows.find((r) => r.role === "LEAD_REPRESENTATIVE");
     return { firm: f ? { key: f.key, name: f.name, solo: f.solo } : null, stand_in: STAND_IN, representative: rep ? { id: rep.userId, name: name(rep.userId), licence: f?.users.find((u) => u.id === rep.userId)?.licence ?? null } : null, officers: rows.filter((r) => r.role === "OFFICER").map((r) => ({ id: r.userId, name: name(r.userId) })) };
   }
@@ -698,7 +698,7 @@ export class Runtime {
     // C7.7 (G25): IMM 5476's representative block reads the representative of record from the firm record (never asked).
     // C6.11: so do its licence part and firm name, and "Uses a representative" for the application (the case has a
     // representative of record), which replaces any answer typed before.
-    const f = firmByKey(c.firmKey), caseSubject = c.participants.find((p) => p.role === "case")?.subjectId;
+    const f = await firmByKey(this.db, c.firmKey), caseSubject = c.participants.find((p) => p.role === "case")?.subjectId;
     // QA-289: the office phone in the shape this release's question reads it (parts where a form writes it part by part);
     // BK-23 (#1695 C4): each of the firm record's phone facts (the number and fax of IMM 5476 (11-2021)) the same way.
     const snap = this.snapshotOf(c), phoneParts = (fact: string) => shapeOf(snap, fact).phone;
@@ -1160,7 +1160,7 @@ export class Runtime {
    *  first, so the screen says "next", never "yours". Same format and year (the firm's zone) as the counter. */
   async nextCaseNumber(actor: Actor) {
     need(actor, "case");
-    const firm = firmOfActor(actor);
+    const firm = await firmOfActor(this.db, actor);
     if (!firm) fail(`${actor.name} (simulated) is not staff of a firm, so cannot open a case.`, HttpStatus.FORBIDDEN);
     // CS-W1 part 2b (part 2a's review m3, breaker B8): a firm with no account on the platform cannot open a case; said in
     // words before anything is written (the database's NOT NULL would otherwise answer with a server error).

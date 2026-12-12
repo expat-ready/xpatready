@@ -1,10 +1,10 @@
 // IR-8 (BR-8; concept product/screens/IR-8/concept.md §4 board B): the public /trust page. No sign-in; it reads only
-// claims.ts, calls no route and shows no live number. "As of" is the claims file's own date.
+// claims.ts (and PL-5's subprocessors list), calls no route and shows no live number (PL-8: it links to /status, which does). "As of" is the claims file's own date.
 import * as React from "react";
 import { Link } from "react-router-dom";
 import { Frame, useWhere } from "@/components/frame";
 import { AS_OF, CLAIMS } from "./claims";
-import { Banner, CardShell, Lines } from "./parts";
+import { Banner, CardShell, Lines, SecurityCard, SubprocessorsCard } from "./parts";
 import { WORDS } from "./contract";
 
 function Place() { useWhere([{ label: "Trust" }], null); return null; }
@@ -27,7 +27,9 @@ export function PublicTrustPage() {
             </CardShell>
           ))}
         </div>
-        <p className="mt-6 text-sm text-text-muted" data-trust-asof>Plan names and prices: <Link className="text-text-link underline" to="/pricing">Pricing</Link>. As of {AS_OF}.</p>
+        <SecurityCard />
+        <SubprocessorsCard />
+        <p className="mt-6 text-sm text-text-muted" data-trust-asof>Plan names and prices: <Link className="text-text-link underline" to="/pricing">Pricing</Link>. Whether each part of ExpatReady is working now: <Link className="text-text-link underline" to="/status" data-trust-status-link>Status</Link>. As of {AS_OF}.</p>
       </section>
     </Frame>
   );

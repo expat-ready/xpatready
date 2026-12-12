@@ -46,7 +46,7 @@ const post = (p, body) => fetch(`${BASE}/api${p}`, { method: "POST", headers: { 
     const axe = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).include("[role=dialog]").analyze();
     step(`axe (WCAG 2.2 AA) on "${name}": no violations`, axe.violations.length === 0, axe.violations.map((v) => v.id).join(", "));
   };
-  await p.goto(BASE); await p.waitForLoadState("networkidle");
+  await p.goto(`${BASE}/content`); await p.waitForLoadState("networkidle");
 
   // By keyboard: focus Demo, open it, move down to the item, choose it.
   // Red-main fix (LeadX, 2 Nov; runs 41401230384, 41400122250): the keys were pressed and the focus read at once, so a

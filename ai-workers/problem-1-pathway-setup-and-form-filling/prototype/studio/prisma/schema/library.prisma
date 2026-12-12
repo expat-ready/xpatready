@@ -96,10 +96,17 @@ model AnswerList {
   label         String
   sourceBasis   SourceBasis      @default(ILLUSTRATIVE) @map("source_basis")
   origin        Origin
+  /// PL-16c (CR-363): the fact this list answers when its field has no list of its own (IRCC's country lists), one
+  /// version per form edition; a release freezes it (engine/snapshot.ts country_lists).
+  forFact       String?          @map("for_fact")
+  /// PL-16c (P-170): where the list comes from: form edition, URL, sha256, date read.
+  sourceNote    String?          @map("source_note")
   updatedBy     String           @map("updated_by")
   updatedAt     DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   values AnswerListValue[]
+
+  @@index([workspaceId, forFact], map: "answer_list_for_fact_idx")
 
   @@unique([workspaceId, answerListKey, version])
   @@map("answer_list")
@@ -172,6 +179,13 @@ model SectionQuestion {
   displayOrder      Int              @map("display_order")
   questionText      String?          @map("question_text")
   helpText          String?          @map("help_text")
+  /// PL-16c (CR-363, P-473 (2)): the question in the client's words, a template ({you} {your} {them} {yourself}); seeded
+  /// DRAFTED from engine/runtime/client-words.ts, ACCEPTED by a person (a draft version), released only when ACCEPTED.
+  clientQuestionText String?         @map("client_question_text")
+  /// PL-16c: null · DRAFTED · ACCEPTED (check section_question_client_words)
+  clientWordsStatus String?          @map("client_words_status")
+  clientWordsBy     String?          @map("client_words_by")
+  clientWordsAt     DateTime?        @map("client_words_at") @db.Timestamptz
   /// once_per_case | per_person | per_row
   repeats           String
   /// prospect | case | lead

@@ -12,7 +12,7 @@ import { api, ApiError, useActorId, useApi } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StandIn } from "@/components/stand-in";
-import { NOT_APPLICABLE_FROM, REQUEST_FROM, UPLOAD_FROM, WAIVE_FROM, type LineState, type StoredDocument } from "../../../contracts/documents";
+import { ACCEPT_FROM, NOT_APPLICABLE_FROM, REJECT_FROM, REQUEST_FROM, UPLOAD_FROM, WAIVE_FROM, type LineState, type StoredDocument } from "../../../contracts/documents";
 import { lineId, noRetryOnRefusal } from "./questionnaire";
 import { FoldOut } from "@/components/fold-out";
 import { DocumentFlagsDialog } from "@/pages/case/document-flags/panel"; // CS-D7
@@ -67,7 +67,10 @@ export const received = (lines: ChecklistLine[]) => { const need = lines.filter(
 /** The documents of one case, under the case view's query key so any answer change refreshes it (a line appears or goes). */
 export function DocumentsPanel({ caseId, caseSubject, nameOf }: { caseId: string; caseSubject: string; nameOf: (actorId: string) => string }) {
   const actor = useActorId();
-  const q = useApi<ChecklistView>(["runtime", "view", caseId, "checklist", actor], `/runtime/cases/${caseId}/checklist`, { retry: noRetryOnRefusal });
+  // Copilot on #6420 (review n5, breaker R2-2): while a current file is still being checked for viruses, read again every
+  // 5 s, so its line's words and its Accept come back when the check ends, without a reload.
+  const q = useApi<ChecklistView>(["runtime", "view", caseId, "checklist", actor], `/runtime/cases/${caseId}/checklist`, { retry: noRetryOnRefusal,
+    refetchInterval: (x) => { const v = x.state.data; return v && "people" in v && v.people.some((p) => p.lines.some((l) => l.documents.some((d) => d.current && (d.scan === "SCANNING" || d.scan === "SCAN_PENDING")))) ? 5000 : false; } });
   return (
     <section aria-labelledby="documents-h" className="rounded-xl border border-border bg-surface-raised" data-documents-panel>
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-3">
@@ -139,7 +142,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
   const qc = useQueryClient();
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const [na, setNa] = React.useState<false | "not-applicable" | "waive">(false);
+  const [na, setNa] = React.useState<false | ReasonMode>(false);
   const [history, setHistory] = React.useState(false);
   const [providers, setProviders] = React.useState(false);
   const [flags, setFlags] = React.useState<string | null>(null); // CS-D7: the document whose flags are open
@@ -177,6 +180,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
     finally { setBusy(false); backIfHere(); }
   };
   const request = () => run(() => api(`/runtime/checklist-lines/${l.id}/request`, { method: "POST", json: { version: l.version } }));
+  const accept = () => run(() => api(`/runtime/checklist-lines/${l.id}/accept`, { method: "POST", json: { version: l.version } }));   // AG9-REJECT (AG-9-7)
   // Copilot on #4841: a 401 or 403 keeps the upload (resumable-upload.ts rule 4): the line asks for the sign-in, and once
   // signed in the same upload resumes from the server's offset (retry()), never a second upload from byte 0.
   const [resume, setResume] = React.useState(false);
@@ -242,6 +246,9 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
             {busy || uploading ? <span className="size-3.5 animate-spin motion-reduce:animate-none rounded-full border-2 border-current border-t-transparent" aria-hidden data-line-busy /> : <MoreHorizontal />}</Button></DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content align="end" sideOffset={4} onCloseAutoFocus={(e) => { if (signingIn.current) { signingIn.current = false; e.preventDefault(); } }} className="z-50 min-w-[220px] rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-lg">
+              {/* AG9-REJECT (AG-9-7, AG-9-10): a file in review is accepted once its virus check passed (review I-1), or rejected with a reason the client reads. */}
+              {ACCEPT_FROM.includes(l.state) && currents.length && currents.every((d) => !d.scan || d.scan === "CLEAN") ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => void accept()} data-action="accept">Accept the file</DropdownMenu.Item> : null}
+              {REJECT_FROM.includes(l.state) && currents.length ? <DropdownMenu.Item className={item} onSelect={() => setNa("reject")} data-action="reject">Reject the file…</DropdownMenu.Item> : null}
               {REQUEST_FROM.includes(l.state) ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => void request()} data-action="request">{l.state === "not_requested" ? "Request" : "Request again"}</DropdownMenu.Item> : null}
               {UPLOAD_FROM.includes(l.state) && !l.set ? <DropdownMenu.Item className={item} disabled={busy || uploading} onSelect={() => choose(null)} data-action="upload">Upload a file…</DropdownMenu.Item> : null}
               {UPLOAD_FROM.includes(l.state) && l.set ? l.set.members.map((m) => <DropdownMenu.Item key={m.key} className={item} disabled={busy || uploading} onSelect={() => choose(m.key)} data-action="upload" data-member={m.key}>Upload {m.name}…</DropdownMenu.Item>) : null}
@@ -255,7 +262,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
           </DropdownMenu.Portal>
         </MenuRoot>
       </div>
-      {na ? <NotApplicableDialog l={l} label={label} waive={na === "waive"} close={() => { setNa(false); back(); }} done={reload} /> : null}
+      {na ? <NotApplicableDialog l={l} label={label} mode={na} close={() => { setNa(false); back(); }} done={reload} /> : null}
       {flags ? <DocumentFlagsDialog documentId={flags} label={label} close={() => { setFlags(null); back(); }} done={reload} /> : null}
       {providers ? <ProvidersDialog l={l} label={l.label} people={people} close={() => { setProviders(false); back(); }} done={reload} /> : null}
       {details ? <Dialog open onOpenChange={(o) => { if (!o) { setDetails(false); back(); } }} title={`File details: ${label}`}>
@@ -276,8 +283,16 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
   );
 }
 
-/** Not applicable, or (M3-S3, P-171 (6)) Waive on a line its release marks waivable: both need a reason. */
-function NotApplicableDialog({ l, label, waive, close, done }: { l: ChecklistLine; label: string; waive?: boolean; close: () => void; done: () => Promise<unknown> }) {
+/** Not applicable, (M3-S3, P-171 (6)) Waive on a line its release marks waivable, or (AG9-REJECT, AG-9-10) Reject the
+ *  line's file: each needs a reason. A rejection's reason is the client's to read on their link page. */
+type ReasonMode = "not-applicable" | "waive" | "reject";
+const REASON_DIALOG: Record<ReasonMode, { title: string; description: string; save: string }> = {
+  "not-applicable": { title: "Not applicable", description: "The line stays on the list with your reason; any file is kept.", save: "Mark not applicable" },
+  waive: { title: "Waive", description: "The document is needed, but you waive it: the line stays on the list as Waived with your reason, your name and the time. Request it again to take the waiver back.", save: "Waive" },
+  reject: { title: "Reject the file", description: "The client is asked to upload it again and reads your reason, so write it for them. The file is kept in the line's history; a new upload brings the line back to Received.", save: "Reject" },
+};
+function NotApplicableDialog({ l, label, mode, close, done }: { l: ChecklistLine; label: string; mode: ReasonMode; close: () => void; done: () => Promise<unknown> }) {
+  const words = REASON_DIALOG[mode];
   const [reason, setReason] = React.useState("");
   const [err, setErr] = React.useState<{ field: string | null; other: string | null }>({ field: null, other: null });
   const [busy, setBusy] = React.useState(false);
@@ -285,7 +300,7 @@ function NotApplicableDialog({ l, label, waive, close, done }: { l: ChecklistLin
   const save = async () => {
     if (sending.current) return; // break m2: Enter pressed twice sends one request
     sending.current = true; setBusy(true); setErr({ field: null, other: null });
-    try { await api(`/runtime/checklist-lines/${l.id}/${waive ? "waive" : "not-applicable"}`, { method: "POST", json: { reason, version: l.version } }); await done(); close(); }
+    try { await api(`/runtime/checklist-lines/${l.id}/${mode}`, { method: "POST", json: { reason, version: l.version } }); await done(); close(); }
     catch (e) {
       const f = e instanceof ApiError ? e.field("reason") : null;
       setErr({ field: f, other: f ? null : (e as Error).message });
@@ -293,8 +308,8 @@ function NotApplicableDialog({ l, label, waive, close, done }: { l: ChecklistLin
     } finally { sending.current = false; setBusy(false); }
   };
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={`${waive ? "Waive" : "Not applicable"}: ${label}`} description={waive ? "The document is needed, but you waive it: the line stays on the list as Waived with your reason, your name and the time. Request it again to take the waiver back." : "The line stays on the list with your reason; any file is kept."}
-      footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} onClick={() => void save()} data-na-save>{waive ? "Waive" : "Mark not applicable"}</Button></>}>
+    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={`${words.title}: ${label}`} description={words.description}
+      footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} onClick={() => void save()} data-na-save>{words.save}</Button></>}>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <Field label="Reason" error={err.field}><Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} data-na-reason /></Field>
       </form>
