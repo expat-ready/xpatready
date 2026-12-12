@@ -63,9 +63,9 @@ export function OpeningTeam({ firm, value, onChange, errors }: { firm: ReturnTyp
 /** The case header's team chip (frame 2) and, for the firm admin, "Change". */
 export function CaseTeamChip({ caseId, line }: { caseId: string; line: CaseTeamLine }) {
   const [open, setOpen] = React.useState(false);
-  // PL-11 (breaker r1 m1, WCAG 2.4.3): the dialog opens from state, not a Radix trigger, so focus goes back to "Case team" by hand on close.
+  // PL-11 (breaker r1 m1, WCAG 2.4.3): the dialog opens from state, not a Radix trigger, so the shared Dialog's returnFocus
+  // names "Case team" as where focus goes back on close.
   const opener = React.useRef<HTMLButtonElement>(null);
-  const closeTeam = () => { setOpen(false); requestAnimationFrame(() => opener.current?.focus()); };
   const rep = line.representative, offs = line.officers.map((o) => o.name).join(", ");
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]" data-testid="case-team">
@@ -75,12 +75,12 @@ export function CaseTeamChip({ caseId, line }: { caseId: string; line: CaseTeamL
       </span>
       <TeamStandIn />
       <Button ref={opener} size="sm" variant="ghost" onClick={() => setOpen(true)} data-case-team-open><Pencil aria-hidden />Case team</Button>
-      {open ? <TeamDialog caseId={caseId} close={closeTeam} /> : null}
+      {open ? <TeamDialog caseId={caseId} close={() => setOpen(false)} returnFocus={() => opener.current} /> : null}
     </div>
   );
 }
 
-function TeamDialog({ caseId, close }: { caseId: string; close: () => void }) {
+function TeamDialog({ caseId, close, returnFocus }: { caseId: string; close: () => void; returnFocus: () => HTMLElement | null }) {
   const team = useApi<TeamView>(["runtime", "team", caseId], `/runtime/cases/${caseId}/team`);
   const firm = useFirm();
   const [rep, setRep] = React.useState(""), [reason, setReason] = React.useState(""), [add, setAdd] = React.useState("");
@@ -95,7 +95,7 @@ function TeamDialog({ caseId, close }: { caseId: string; close: () => void }) {
   const repChoices = f?.users.filter((u) => u.may_represent && u.id !== t?.representative?.id) ?? [];
   const addChoices = f?.users.filter((u) => u.may_be_officer && !t?.officers.some((o) => o.id === u.id)) ?? [];
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) close(); }} wide title="Case team" description={<span className="inline-flex items-center gap-2">The representative of record and the case officers, with their history. <TeamStandIn /></span>}
+    <Dialog open onOpenChange={(o) => { if (!o) close(); }} returnFocus={returnFocus} wide title="Case team" description={<span className="inline-flex items-center gap-2">The representative of record and the case officers, with their history. <TeamStandIn /></span>}
       footer={<Button variant="ghost" onClick={close}>Close</Button>}>
       {team.isLoading || firm.isLoading ? <Skeleton className="h-40 w-full" /> : team.isError ? <Notice tone="danger" title="The case team could not be read">{(team.error as Error).message}</Notice> : (
         <div className="space-y-5 text-sm">

@@ -219,7 +219,7 @@ const pprospect = (await api("POST", `/front-office/leads/${plead}/engage`)).bod
 await api("POST", "/front-office/conflict-checks", { prospectId: pprospect, requestId: crypto.randomUUID(), result: "NO_CONFLICT" });
 await api("POST", `/front-office/prospects/${pprospect}/convert`, {});
 let portalClient = "";
-await until(() => !!(portalClient = one(`select id from case_client where prospect_id = '${pprospect}'`)), 20_000);
+await until(async () => !!(portalClient = one(`select id from case_client where prospect_id = '${pprospect}'`)), 20_000);
 ok("PL-11 setup: a won client for the portal (engaged, checked, converted)", !!portalClient, { pprospect, portalClient });
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
@@ -298,7 +298,7 @@ try {
   await page(p, "Client record (/clients/:id)", sel("[data-portal-access]"));
   await p.locator("[data-offer-card]").waitFor({ timeout: 30_000 }).catch(() => undefined);
   if (await p.locator("[data-open-case]").count()) await p.locator("[data-open-case]").click();
-  await until(() => one(`select count(*) from runtime_case where client_id = '${portalClient}'`) === "1", 30_000);
+  await until(async () => one(`select count(*) from runtime_case where client_id = '${portalClient}'`) === "1", 30_000);
   const portalCase = one(`select id from runtime_case where client_id = '${portalClient}'`);
   await p.goto(`${BASE}/clients/${portalClient}`);
   await p.waitForFunction(() => document.querySelector("[data-portal-access]")?.getAttribute("data-portal-access") === "NOT_INVITED", undefined, { timeout: 30_000 });
@@ -350,6 +350,10 @@ try {
   await cs.p.keyboard.press("Escape"); await team.waitFor({ state: "detached", timeout: 10_000 });
   const back = await cs.p.waitForFunction(() => document.activeElement?.hasAttribute("data-case-team-open") === true, undefined, { timeout: 5_000 }).then(() => true, () => false);
   ok("PL-11 A2: the case's Case team dialog, closed with Escape, puts focus back on \"Case team\" (2.4.3)", back, await cs.p.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
+  await cs.p.locator("[data-case-team-open]").first().click(); await team.waitFor({ timeout: 15_000 });
+  await team.getByRole("button", { name: "Close", exact: true }).last().click(); await team.waitFor({ state: "detached", timeout: 10_000 });
+  const back2 = await cs.p.waitForFunction(() => document.activeElement?.hasAttribute("data-case-team-open") === true, undefined, { timeout: 5_000 }).then(() => true, () => false);
+  ok("PL-11 A2: the Case team dialog, closed with its Close button, puts focus back on \"Case team\" (2.4.3)", back2, await cs.p.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
   const clientActor = one(`select client_actor_id from runtime_case where id = '${kase.id}'`);
   const cl = await context({ actor: clientActor });
   await cl.p.goto(`${BASE}/cases/${kase.id}/questionnaire`); await page(cl.p, "Client questionnaire (/cases/:id/questionnaire)", h1());

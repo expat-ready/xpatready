@@ -15,7 +15,7 @@ What could break: (1) The public footer has one more link, "Accessibility", afte
   * The client: the retainer signing page (`/sign/:token`: send a code, type the code, agree to sign electronically), the questionnaire, the client's own link before the code, with the code field, and with their questions (`/link`).
   * The client portal: Set up your portal, Home, a case, page not found, Sign in, Forgot password.
 * `web/src/modules/platform/accessibility/statement.ts` and `statement-page.tsx` (new): the statement, from one typed list. It has its "As of" date, the standard aimed for (a goal, not a certified claim), what was checked, how, two known exceptions, and how to report a barrier. It is marked Sample wording, "Unconfirmed: no counsel".
-* `web/src/runtime/case-index.tsx`: the current link's colour (dark-mode contrast, 1.4.3). `web/src/runtime/team.tsx`: focus back to "Case team" on close (2.4.3).
+* `web/src/runtime/case-index.tsx`: the current link's colour (dark-mode contrast, 1.4.3). `web/src/runtime/team.tsx`: focus back to "Case team" on close (2.4.3), through the shared Dialog's `returnFocus`; the check covers Escape and the Close button.
 * `web/src/components/public-footer.tsx`: the "Accessibility" link. `web/src/modules/platform/routes.tsx`: the route.
 * `tests/check_ir13_legal_browser.ts`: L4's expected footer list gains `/accessibility`.
 * `product/screens/pl-11/keyboard-walk.md`: the keyboard walk the check recorded (every page, both widths, each stop by role and name).
@@ -35,7 +35,7 @@ What could break: (1) The public footer has one more link, "Accessibility", afte
 Mutation: `web/src/modules/portal/sign-in-page.tsx` with its email `<label>` line deleted → "PL-11 A1: Portal: Sign in … at 1440 px" and "… at 375 px" fail with `critical label (1): #_r_0_` (19/21, exit 2; restored after). The check also runs the same mutation in the page every time (A6: the label removed in the browser → axe finds a critical "label" violation).
 
 ## Checks and results (on 30378d13cc plus the IR-13 line)
-* `tests/check_pl11_a11y.ts 4447 xr_studio_screens_pl11`: **249/249 passed, exit 0** (round 1 head 657947e0: 154/154; the reviewer reran it: 154/154). In light mode axe found no violation of any impact on the 50 page-widths.
+* `tests/check_pl11_a11y.ts 4447 xr_studio_screens_pl11`: **250/250 passed, exit 0** on the final head (249/249 on 9e1bae6a, the fresh reviewer's run too) (round 1 head 657947e0: 154/154; the reviewer reran it: 154/154). In light mode axe found no violation of any impact on the 50 page-widths.
 * Dark mode proven: with the case index's old `text-primary` put back, "Case … at 1440 px, dark theme" and "… at 375 px, dark theme" fail with `serious color-contrast (1): .text-primary` (exit 3; restored).
 * Runtime suites for the two runtime files, each on a fresh copy: c611_team_browser 22/22, ir6_case_overview_browser 46/46, c611_ja2_browser 19/19. c611_imm5476_browser 5/6: its "Client A" tab matches 4 elements (strict mode). It fails the same way with both runtime edits undone, so it is not this PR's.
 * `run-suites.sh --changed` chose ALL (a new web file: "no route found"), so per `/next` §4 I ran the suites of the files I touched. Each exits 0:
@@ -86,6 +86,14 @@ Cost: US$0 (no model call, no paid run). Context share: one cloud builder sessio
 * Reviewer nit (the pages-walked guard compared counts only): fixed in 83afc297. It now checks that each named page was reached.
 * Breaker m5 (dark theme: the focus ring on the case index links is about 1.15:1, WCAG 2.4.7): older than this PR. The same `focus-visible:ring-primary/40` pattern is in 7 more places, among them the shared Back link in `components/frame.tsx`. It is listed on the statement as a known exception (`dark-focus`) and raised as a question below. axe does not test whether focus can be seen.
 * Breaker n1 (on `/accessibility`, the page's own footer link does nothing when scrolled to the bottom): not changed. A link to the page you are on is a no-op, as on the other public pages.
+
+## CI on 9e1bae6a and the fresh reviewer's nits
+* `types` failed. Two `until(() => …)` waits in the check passed a function returning a boolean where `until` wants a Promise (TS2322, lines 222 and 301). Fixed by making both `async`. `node product/tools/typecheck.mjs` now gives "PASS no new type errors (15 known, 0 fixed)".
+* The fresh reviewer's 3 nits, done in the same push:
+  * `team.tsx` uses the shared Dialog's `returnFocus` in place of the hand-written focus call.
+  * The statement now says "the keyboard walks every tab stop in order".
+  * The `dark-focus` exception names the case page's two other links.
+* c611_team_browser 22/22 after the change.
 
 ## Questions
 * Question for the tech lead: should a toast give way to keyboard focus? For example, Escape could dismiss the newest toast, which the WCAG 2.4.11 Understanding text accepts for author-dismissable content, or the toast stack could keep clear of the focused control. Recommendation: a small follow-up row for `components/frame.tsx`'s Toaster (shared, every lane), then drop the toast exception and the check's wait. The same row could make Pipeline's "Move to…" menu non-modal, or check it open, so axe stays clean with the menu open. It is outside this row's touch list, so it is not done here.

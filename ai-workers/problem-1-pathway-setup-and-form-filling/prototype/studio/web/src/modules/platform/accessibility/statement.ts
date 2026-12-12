@@ -16,13 +16,13 @@ export const CHECKED = [
 
 export const HOW_TESTED = [
   "An automatic check (axe-core, WCAG 2.0, 2.1 and 2.2 A and AA rules) runs on each of those pages at a desktop width (1440 pixels) and a phone width (375 pixels).",
-  "A keyboard-only walk of each page: every control is reached with Tab, in order, and the focused control is never hidden under the \"Sample data\" ribbon or a fixed header.",
+  "A keyboard-only walk of each page: the keyboard walks every tab stop in order, and the focused control is never hidden under the \"Sample data\" ribbon or a fixed header.",
   "The codes and passwords a client enters can be pasted, or filled in by the browser or a password manager.",
 ] as const;
 
 export type Exception = { id: string; where: string; what: string };
 export const EXCEPTIONS: Exception[] = [
   { id: "toast", where: "The firm's screens", what: "A short notice in the bottom corner (for example \"Saved\") can cover a control near the bottom of the screen until it goes, after about 5 seconds (about 10 for an error). Its Dismiss button closes it at once." },
-  { id: "dark-focus", where: "The firm's screens, dark theme", what: "On a few links (the section links at the top of a case, and Back links) the keyboard focus ring is faint in the dark theme. The light theme shows it clearly." },
+  { id: "dark-focus", where: "The firm's screens, dark theme", what: "On a few links (the section links at the top of a case, two links on the case page, and Back links) the keyboard focus ring is faint in the dark theme. The light theme shows it clearly." },
   { id: "manual-review", where: "Every page", what: "Automatic checks find only part of the barriers WCAG describes. No review by a person who uses assistive technology every day has been done yet." },
 ];
