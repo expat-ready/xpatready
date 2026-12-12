@@ -64,8 +64,8 @@ R1.20	1	Every gated action asks one check	confirmed	qa/reports/2026-12-10-capabi
 R1.20	2	an invite past the seat limit refused naming the limit	confirmed	qa/reports/2026-12-10-capability-R1.1-first-sign-in.md	ad6138348	2026-12-10
 R1.20	3	a downgrade that breaks a limit refused listing what to remove	confirmed	qa/reports/2026-12-10-capability-R1.1-first-sign-in.md	ad6138348	2026-12-10
 R1.20	4	a 1-50 row invite accepts the good rows and names each bad row's reason	confirmed	qa/reports/2026-12-10-capability-R1.1-first-sign-in.md	ad6138348	2026-12-10
-R1.21	1	A firm's invoice carries its province's tax from the billing provider's test mode (no priced call, P-175)	confirmed	qa/reports/2026-11-23-capability-trackA-lane2-night.md	9787e68a	2026-11-23
-R1.21	2	listed and downloadable on the billing page	confirmed	qa/reports/2026-11-23-capability-trackA-lane2-night.md	9787e68a	2026-11-23
+R1.21	1	A firm's invoice carries its province's tax from the billing provider's test mode (no priced call, P-175)	confirmed	qa/reports/after-merge-20261211-1908.md	d69a4e5a	2026-12-11
+R1.21	2	listed and downloadable on the billing page	confirmed	qa/reports/after-merge-20261211-1908.md	d69a4e5a	2026-12-11
 R1.22	1	A failed test payment puts the firm on read-only hold with a banner	confirmed	qa/reports/2026-12-07-capability-R1.22-works.md	38064eb3a	2026-12-07
 R1.22	2	cancel keeps use to the period end (P-916; "then closes" is R1.22-later)	confirmed	qa/reports/2026-12-07-capability-R1.22-works.md	38064eb3a	2026-12-07
 R1.22	3	the Owner of a firm on hold or cancelling downloads its full data (P-916: was "closed")	confirmed	qa/reports/2026-12-07-capability-R1.22-works.md	38064eb3a	2026-12-07
