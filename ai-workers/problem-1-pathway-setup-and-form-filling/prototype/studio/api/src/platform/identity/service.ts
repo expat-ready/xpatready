@@ -152,9 +152,10 @@ export class PlatformIdentity implements OnModuleInit {
   private async doorlessRefused(firmId: string, firmKey: string, staffId: string, authMs: number) {
     const k = `${staffId}:${authMs}`;
     if (!this.doorlessLines.has(k)) {
+      // The key only once its line is written (review r1 Nit 1): a failed write leaves the next call to write it.
+      await this.db.$transaction((tx) => auditStaff(tx, { firmId, firmKey, actor: actorWord(staffId), action: "platform.staff.sign_in_refused", entityKey: staffId, summary: "a sign-in was refused (signed in outside our sign-in page)", detail: { staffId, why: "outside our sign-in page" }, before: null, after: null }));
       this.doorlessLines.add(k);
       while (this.doorlessLines.size > 10_000) this.doorlessLines.delete(this.doorlessLines.values().next().value!);
-      await this.db.$transaction((tx) => auditStaff(tx, { firmId, firmKey, actor: actorWord(staffId), action: "platform.staff.sign_in_refused", entityKey: staffId, summary: "a sign-in was refused (signed in outside our sign-in page)", detail: { staffId, why: "outside our sign-in page" }, before: null, after: null }));
     }
     return unauthorized(DOORLESS, "SIGN_IN_REFUSED");
   }
