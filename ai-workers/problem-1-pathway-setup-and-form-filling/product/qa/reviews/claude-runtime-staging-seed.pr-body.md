@@ -49,7 +49,8 @@ Reviewer: Approve, 0 Important, 1 Nit. The round-1 nits are fixed and the eviden
 
 ## Copilot's review (at cea835ae; 1 Medium), fixed
 * **Medium, run checks 6b, 7 and 8 only on a session Home accepted:** verified. When the sign-in gave a token but `GET /api/platform/me` failed, check 6b could still open a staging case, and its flag hid the promised SKIP. Checks 7 and 8 (already on main) ran the same way. All three now run only when check 6 passed (`signed6=yes`); otherwise each prints its existing SKIP naming check 6. Test: `/me` answering 500 after the sign-in gives check 6 FAIL, three SKIPs, no case opened, none read. A mutation without the gate fails it (49/50).
-* This code change comes after the round-2 Approve and the Lead's read of cea835ae, so the reviewer needs a diff-only round 3 and the Lead a fresh read; asked on this PR.
+* `gates` failed on cea835ae: eslint's no-useless-assignment on the fake's case-open body (`let b = {}`, then always assigned or returned). Fixed in the next commit (no initial value; test 50/50, eslint clean).
+* This code change comes after the round-2 Approve and the Lead's read of cea835ae, so these changes need a diff-only round 3 from the reviewer and the Lead a fresh read; asked on this PR.
 
 ## Questions for the tech lead
 1. **A staging risk the reviewer named (not a finding):** suppose staging's smoke firm has only the Owner that `first-owner.ts` made, with no licence record. Then even with a released combination the app refuses with 400 "Your firm has no licensed representative, so a case cannot open yet." (`engine/runtime/team.ts:43`, raised by `fieldError`, so it arrives as `detail`), and check 6b prints exactly that as a WARN. My recommendation: if it shows, the A2 follow-up row also names the Sample licence for the smoke Owner, given through the app's own staff settings path.

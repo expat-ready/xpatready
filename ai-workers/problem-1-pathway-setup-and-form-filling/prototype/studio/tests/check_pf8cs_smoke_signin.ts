@@ -92,8 +92,8 @@ function fakeStudio(mode: Mode = {}, store: Store = newStore(mode)) {
         return send(res, 200, mode.open === "empty" ? [] : mode.open === "notready" ? [row(COMBO_LATE, false)] : [row(COMBO, true), row(COMBO_LATE, true)]);
       }
       if (m === "POST" && url === "/api/runtime/cases") {
-        let b: { combinationId?: string; idempotencyKey?: string } = {};
-        try { b = JSON.parse(raw); } catch { return send(res, 400, { status: 400 }); }
+        let b: { combinationId?: string; idempotencyKey?: string };
+        try { b = JSON.parse(raw) as typeof b; } catch { return send(res, 400, { status: 400 }); }
         const s = String(req.headers["x-staff-session"] ?? ""), live = tokens.get(s) === true;
         seen.opens.push({ body: b, live, actor: req.headers["x-actor"] as string | undefined, type: req.headers["content-type"] as string | undefined });
         if (!live) return send(res, 403, { status: 403, code: "SIMULATED_PERSON_REFUSED" });
