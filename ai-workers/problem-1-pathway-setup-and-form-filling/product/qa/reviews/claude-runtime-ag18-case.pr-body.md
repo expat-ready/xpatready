@@ -42,16 +42,16 @@ R1.35, row AG18-CASE (AG-18-23, AG-18-24, AG-18-95, AG-18-102; decisions P-967, 
 * `tests/check_pf10*` pass unchanged.
 
 ## Checks and results
-* `zsh studio/tools/isolated.sh ag18_case 4741 start --ttl 60 && tsx --tsconfig api/tsconfig.json tests/check_ag18_case.ts 4741 xr_studio_ag18_case`: **25/25 passed, exit 0** (then `isolated.sh ag18_case 4741 stop`).
-* `tests/check_ag7_importcase.ts` on the same copy: 23/23, exit 0.
-* `tests/check_pf10a_import_schema.ts` 82 passed, `tests/check_pf10b_import_engine.ts` 72 passed, `tests/check_pf10t_targets.ts` 38 passed, `tests/check_ag18_closeda_program_map.ts` 43 passed: each exit 0, 0 failed.
+* Round 2 head, fresh copy started and stopped in one command: `zsh tools/isolated.sh ag18_fresh 4743 start --ttl 60 && trap '… stop' EXIT && tsx --tsconfig api/tsconfig.json tests/check_ag18_case.ts 4743 xr_studio_ag18_fresh`: **34/34 passed, exit 0** (round 1 head: 25/25).
+* `tests/check_ag7_importcase.ts` on a copy of this branch: 23/23, exit 0. `tests/check_css1_search.ts` 62 passed, `tests/check_fo13c_conflict.ts` 46 passed (the search change), each exit 0.
+* `tests/check_pf10a_import_schema.ts` 82 passed, `tests/check_pf10b_import_engine.ts` 72 passed (re-run after the engine's recovery), `tests/check_pf10t_targets.ts` 38 passed, `tests/check_ag18_closeda_program_map.ts` 43 passed: each exit 0, 0 failed.
 * `npm run typecheck`: no new type error (api, web). `node product/tools/graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 = 413 at base.
 * `run-suites.sh --changed origin/main..HEAD`: see the comment after this push.
 * Walk at 1440 px: the import page's case target is not a new screen (PF-10s's existing wizard lists every registered target); it is walked by the reviewer's journey on the copy.
 
-Mutation: (M1) drop the opening's `import:<batch>:<row>` key → DW6 pass and fail FAIL (23/25); (M2) never end the default officer → DW7 pass FAIL (24/25); (M3) always the first delivery stage → DW1 pass and DW3 fail FAIL (23/25); (M4) drop the Old system number clause from the case search → DW1 search FAIL (24/25). Each restored, then 25/25.
+Mutation: (M1) drop the opening's `import:<batch>:<row>` key → DW6 pass and fail FAIL (23/25); (M2) never end the default officer → DW7 pass FAIL (24/25); (M3) always the first delivery stage → DW1 pass and DW3 fail FAIL (23/25); (M4) drop the Old system number clause from the case search → DW1 search FAIL (24/25). Each restored, then 25/25. Round 1 fixes: (M5) the client email back to ILIKE → B1 FAIL (33/34); (M6) no recovery in the engine → M1 and M2 FAIL (32/34); (M7) the old number only in the find door's shape → M3 FAIL (33/34); (M8) a refusal back to "could not be saved" → m1 FAIL (33/34). Each restored from the commit, then 34/34.
 
-Docs read: none (no new library API; Prisma `mode: "insensitive"` filters as already used in api/src/platform/settings/offices/service.ts).
+Docs read: none (no new library API; Nest's `HttpException.getResponse()`/`getStatus()` as already used in api/src/platform/import/engine.ts's callers and runtime.ts).
 
 Card unchanged: the cards' frozen lines are untouched; this row's items are in `api/src/MODULE.cases.rows/AG18-CASE.md`, `api/src/platform/MODULE.rows/AG18-CASE.md` and `api/src/features/MODULE.rows/AG18-CASE.md` (P-712). `MODULE.cases.md` is 41 lines on main already (pre-existing).
 
@@ -60,6 +60,18 @@ On the demo: nothing changes on the demo copy until this merges. After the merge
 Cost: US$0 (no model call, live AI off, P-175). Context share: about 45% of this session.
 
 Sample values: the status word lists and the "First delivery stage" label are Sample (AG-07's stage list is not built); the client login a case still names (`user-P`, NewCase.clientActor, the prototype's simulated questionnaire login) is Sample scaffolding, as `sample-case.ts` uses it. No immigration value is set.
+
+## Review rounds
+* Round 1 on `656d8761`: reviewer Changes (I1, I2, I3; N1-N3; P1), breaker Block (B1; M1-M3; m1-m4). Reports: `product/screens/AG18-CASE/review.md`, `break-report.md`. Answers:
+  * B1 / I1 (emails as wildcards): plain equality (both columns are lower-case by their database checks); test with `j_doe-…`, `%-…` and owner `%@%.%`. Fixed in `d93a5cbd1b`.
+  * M1 (slow opening orphaned) and M2 (resume after a change orphaned), N1: the engine asks a target with `recover()` (shared contract, optional) for the record the row's key already committed and records the row as created; the case target's row transaction outlasts the opening's 15 s. Tests for both. Fixed in `d93a5cbd1b`.
+  * M3 (old numbers of other shapes): the case finder passes the text as typed too; tests with no dash, digits only, slashes and spaces. Fixed in `d93a5cbd1b`.
+  * I2 and m1 (refusals not foreseen): a Corporate program is a trial-run error (`client_kind_mismatch`); at the write, an opening's refusal is the row's named reason (plan limit, client kind, no default representative, the importer's own), through `ImportRowRefused` (shared contract). Fixed in `d93a5cbd1b`; a program that is not startable stays a named `case_refused` at the write.
+  * I3 (four columns): Question (1) below; no code change until the tech lead answers.
+  * m2 (month names), m3 / N3 (the firm's day): fixed in `d93a5cbd1b`. m4: Not started only on an imported case, in the database, `f081296cb9`; a submission date in the future stays the app's check (a CHECK cannot read today), and an IMPORT case without a starting stage is allowed because AG7-IMPORTCASE's imported cases have none.
+  * N2 (the opening's own audit line names the default officer of an unassigned case): the import's own line, in the same transaction, says "unassigned"; createCase's line is AG7-IMPORTCASE's and is left as it is.
+  * P1 (pre-existing: `createImportedCase` always passes `inTx`, so the open-offer guard is skipped): not this row's; for the tech lead.
+  * Reviewer's question on an unknown status with a submission date: the dates decide the stage (AG-18-95 rule 4 as read here: "the stage the dates support"), with the "status not known" warning.
 
 ## Questions
 * Question for the tech lead (1): the row allows "at most one additive column"; this migration adds four on `runtime_case`. Old system number is the row's own column and Not started is Lead 14 (2). The starting stage and its submission date have no home on main: no delivery-stage list, and a `case_milestone` key "submitted" does not exist; a filing record needs an application number the file does not carry. **Recommendation:** keep `start_stage` and `submitted_on` here until AG-07's stage list lands, then move them in one migration.
