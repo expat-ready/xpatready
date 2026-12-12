@@ -7,10 +7,13 @@ Title: runtime: DD-2a — npm test, lint, typecheck and openapi at the studio ro
 - `npm run lint`: `eslint . --pass-on-unpruned-suppressions`, ci.yml job gates' eslint command (without its JSON report).
 - `npm run typecheck`: `node ../../product/tools/typecheck.mjs`, ci.yml job types' command (tsc for api and web; only errors not in `typecheck-known.txt` fail).
 - `npm run openapi`: `tsx tools/openapi.ts` writes `openapi.json` at the studio root. `npm run openapi -- --check` is the freshness check: exit 1 when `openapi.json` differs from what the contracts generate now.
-- `tools/test.sh` (above) and `tools/openapi.ts`. `tools/openapi.ts`: every zod schema exported by `contracts/*.ts` becomes one entry under `components.schemas`, named `<file>.<export>`, through zod 4's own `z.toJSONSchema` on a registry (draft 2020-12, OpenAPI 3.1's dialect; `io: "input"`). A schema used inside another registered one becomes a `$ref`. No new dependency, so no STANDARDS §1 gate: zod's own output expressed every contract (171 schemas from 42 files, 0 parts zod could not express; any such part would be printed by name). `paths` is empty: no route-to-schema map exists in the code today (question 1).
+- `tools/test.sh` (above) and `tools/openapi.ts`. `tools/openapi.ts`: every zod schema exported by `contracts/*.ts` becomes one entry under `components.schemas`, named `<file>.<export>`, through zod 4's own `z.toJSONSchema` on a registry (draft 2020-12, OpenAPI 3.1's dialect; `io: "input"`). A schema used inside another registered one becomes a `$ref`. No new dependency, so no STANDARDS §1 gate. 171 schemas from 42 files; 0 parts zod refused (a refused part would be written as {} and printed by name). **Not expressed (review round 1, Important 2):** zod drops custom checks (`.refine`, `.superRefine`, `.check`) without a word, and no JSON Schema generator can carry a function; 122 zod schemas have one, and each place in the document carries `"x-unexpressed-check": true` (105 places), and the run prints both counts. The schemas carry no `$id` or `$schema` (a fragment `$id` is not valid JSON Schema 2020-12; Important 1), and the document checks itself on every run: OpenAPI's name pattern, every `$ref` resolves, no `$id` or `$schema` left: exit 1 otherwise. `paths` is empty: no route-to-schema map exists in the code today (question 1).
 
 **Done when** (row DD-2a, from the Lead's brief): each of the four commands exits 0 at the studio root on a fresh isolated copy, and a broken file makes test, lint and typecheck each exit non-zero; `npm test` prints the line coverage %; the openapi output is generated, not hand-kept, and the freshness check exits 1 after a contract change without regeneration and 0 after regeneration.
 * Stop after 3 tries.
+
+Mutation: delete rest.id instead of rest.$id (round 1's bug) -> npm run openapi -- --check exits 1 (`FAIL 171 problem(s)…: $id #/components/schemas/…`); restored: exit 0 (bf9800a2b0)
+Mutation: engine/normalize.ts with a syntax error -> npm test -- --only check_engine.ts, npm run lint and npm run typecheck each exit 1 (below)
 
 **Checks and results** (12 Dec; a fresh `git worktree` of the branch at 9ccd68492b in `/home/user/dd2a-fresh`, set up as cloud-setup.sh does: `npm ci` exit 0, `prisma generate` exit 0, the prototype packages `npm ci` exit 0; it uses this copy's running demo cluster through a link, since the cluster's port 54329 is fixed; every suite still builds its own isolated copy):
 - `npm run openapi`: exit 0 (171 schemas; the committed openapi.json unchanged, so it is generated, not hand-kept).
@@ -37,6 +40,9 @@ Card unchanged: no module card lists the studio's package.json or tools/; `modul
 On the demo: nothing changes on :4400 (tooling only). In a copy: `cd prototype/studio && npm run typecheck`.
 
 Cost: US$0 (no model call, no paid call; live AI off). Context share: about a third of this session.
+
+**Review rounds**
+- Round 1, fresh reviewer on ed614d2d13: Changes (2 Important, 1 Nit, 1 Pre-existing). Fixed in bf9800a2b0: Important 1, every schema kept a fragment `$id` (zod writes `$id`, the code deleted `id`): now deleted, and a self-check fails the run on any `$id`, `$schema` or unresolved `$ref`; Important 2, "expressed every contract" was not true for refinements: they are now counted and marked, and this body says so. Nit, `io: "input"` also applies to response shapes (fields with defaults show as not required): kept, since one document cannot hold both views without `paths` to say which is which; it goes with question 1. Pre-existing: question 3.
 
 **Questions for the tech lead**
 1. **OpenAPI paths.** The document has the contract schemas but no `paths`: the routes (Nest controllers) do not name their zod schema anywhere a tool can read. Recommendation: a later row adds a small route-to-schema table per module (or a decorator) and the generator fills `paths` from it; not in this row's touch list.
