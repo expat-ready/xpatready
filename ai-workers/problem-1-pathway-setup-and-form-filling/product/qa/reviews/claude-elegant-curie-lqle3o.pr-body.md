@@ -1,6 +1,6 @@
 Title: runtime: C6.4 R1.63 AG9-REQUEST — staff ask for one or all missing documents with a due date; document.requested for the chase
 
-**Migration** (`20261212110000_evidence__ag9_request`, the case-side baton, area file evidence): two nullable columns on `checklist_line` (`due_on` DATE, `other_name` TEXT) and one check; rollback.sql beside it. **Shared contracts changed (additive only):** `contracts/documents.ts` gains `RequestLine`, `RequestAll`, `AddOther`, `DueOn`, `MISSING_STATES`, `REQUEST_DUE_DAYS`, `MAX_OTHER_NAME`; `ports/events/cases.ts` gains `document.requested` and its payload. Permissions path: two new staff routes behind the existing case reach (the tech lead reads the diff).
+**Migration** (`20261212150100_evidence__ag9_request` (renamed from 20261212110000 when main gained 20261212150000), the case-side baton, area file evidence): two nullable columns on `checklist_line` (`due_on` DATE, `other_name` TEXT) and one check; rollback.sql beside it. **Shared contracts changed (additive only):** `contracts/documents.ts` gains `RequestLine`, `RequestAll`, `AddOther`, `DueOn`, `MISSING_STATES`, `REQUEST_DUE_DAYS`, `MAX_OTHER_NAME`; `ports/events/cases.ts` gains `document.requested` and its payload. Permissions path: two new staff routes behind the existing case reach (the tech lead reads the diff).
 
 Capabilities: C6.4
 
