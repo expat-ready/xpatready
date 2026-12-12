@@ -269,7 +269,11 @@ export class CognitoPasskeys implements PasskeyPort {
     try {
       out = await this.call("AdminInitiateAuth", (c, o) => c.send(new AdminInitiateAuthCommand({ UserPoolId: this.poolId, ClientId: this.clientId, AuthFlow: "REFRESH_TOKEN_AUTH",
         AuthParameters: { REFRESH_TOKEN: refreshToken, SECRET_HASH: this.secretHash(username) } }), o));
-    } catch (e) { if (e instanceof Said) return { ok: false }; throw e; }
+    } catch (e) {
+      // QA-1078: a refused refresh names Cognito's error (its name only, never a value) before "ended".
+      if (e instanceof Said) { console.warn(`passkeys: Cognito refused a refresh (${nameOf(e.said)})`); return { ok: false }; }
+      throw e;
+    }
     const r = out.AuthenticationResult, access = r?.AccessToken;
     if (out.ChallengeName || typeof access !== "string" || !access) { logShape("AdminInitiateAuth REFRESH_TOKEN_AUTH", out, out.ChallengeName ? "a challenge" : "no access token"); return odd(); }
     return { ok: true, token: access, expiresIn: typeof r?.ExpiresIn === "number" && r.ExpiresIn > 0 ? r.ExpiresIn : 3600, ...(typeof r?.RefreshToken === "string" && r.RefreshToken ? { refreshToken: r.RefreshToken } : {}) };
