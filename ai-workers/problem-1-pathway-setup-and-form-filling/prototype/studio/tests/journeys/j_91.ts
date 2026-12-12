@@ -356,7 +356,7 @@ try {
   const cancelControl = () => p.getByRole("link", { name: CANCEL }).or(p.getByRole("button", { name: CANCEL })).first();
   const product = (await stripe.subscriptions.retrieve(firmSub.id, { expand: ["items.data.price.product"] })).items.data[0]?.price.product as Stripe.Product | undefined;
   const entry = portalEntry(p, product?.name ?? "");
-  await waitNamed(p, cancelControl().or(entry), "the portal's first page: a Cancel control or the subscription's entry");
+  await waitNamed(p, cancelControl().or(entry).first(), "the portal's first page: a Cancel control or the subscription's entry");
   if (!(await cancelControl().isVisible())) {
     await entry.click();
     await waitNamed(p, cancelControl(), `the subscription's details page (opened from "${product?.name}"): a Cancel control`);

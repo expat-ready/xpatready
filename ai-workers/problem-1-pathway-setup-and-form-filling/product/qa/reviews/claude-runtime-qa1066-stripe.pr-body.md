@@ -15,7 +15,7 @@ Title: runtime: QA-1066 — j_91 finds the cancel in Stripe's redesigned custome
 - One 45 s wait on the portal's first page for either a Cancel control (the earlier layout) or the subscription's entry: a link or button whose name holds that product name. If there is no Cancel control, it clicks the entry, then one 45 s wait on the details page for the Cancel control. The confirm step's wait is unchanged except for its message.
 - No sleeps and no retries were added: the same two kinds of 45 s wait as before, one more only when the redesigned layout needs one more page.
 - `waitNamed`: when one of these waits times out, the error names the page's links and buttons and the start of its text. A red run's log then says why, which a cloud copy can read (it cannot open the artifact).
-- `qa/BUGS.md` QA-1066: Fixed, with the root cause and the failing line. R1.91 stays held in `qa/REGRESSION-HELD.md` until qa sees a green run on main; this PR does not lift that hold.
+- `qa/BUGS.md` QA-1066: "Fix in this PR" (qa closes it after the retest), with the likely root cause marked unconfirmed by sight, and the failing line. R1.91 stays held in `qa/REGRESSION-HELD.md` until qa sees a green run on main; this PR does not lift that hold.
 
 **Done when** (brief): the walks-stripe workflow runs j_91 to its end with 0 FAIL, the root cause is named in this body with the failing line from main's run, and QA-1066 is marked fixed in qa/BUGS.md in this PR.
 * Stop after 3 tries.
@@ -29,7 +29,8 @@ Mutation: n/a: j_91 is a keyed walk on Stripe test mode. It runs only on main (e
   - the earlier layout (`Cancel trial` on the first page): found;
   - the redesigned layout (entry "Firm" → details page with `Cancel subscription`): found;
   - a page with neither: the error reads `… not shown in 45 s on blank; its controls: ["Update payment method"]; its text: Update payment method hello portal (locator.waitFor: Timeout …)`;
-  - an empty product name matches nothing (count 0).
+  - an empty product name matches nothing (count 0);
+  - after review round 1: the earlier layout with the plan's name also on a link. Without `.first()` on the union, the error was `locator.waitFor: Error: strict mode violation`; with it, found `Cancel trial`.
 - The keyed walk itself: not run here (key on main only). After merge, the walks-stripe push run on main is the proof.
 
 Duplicate check: searched open PRs and `git log origin/main` for "QA-1066" and "j_91" (found only qa's records commits 3e2c8b97c3, 1ed9ab984e, and NIGHTLY-RED-1211 2e3db904d9, which list rows, no fix) and qa/BUGS.md; none.
@@ -37,6 +38,12 @@ Docs read: Stripe customer portal docs (https://docs.stripe.com/customer-managem
 Card unchanged: a walk file only, no entry point, table or test line.
 
 Cost: US$0 (Stripe test mode only, after merge; live AI off).
+
+**Review rounds**
+- Round 1, fresh reviewer on f81254037799: Changes, with 2 Important and 1 Nit, all fixed in the next commit:
+  - I1: the BUGS.md row's quoted regex had `|` in it, which made 11 table cells; it is reworded, and the row has 9 again (`awk -F'|'`).
+  - I2: the first-page wait's `.or()` had no `.first()`, which is a strict-mode failure when both controls show; reproduced and fixed, as above.
+  - Nit: the BUGS.md row now says the cause is unconfirmed by sight, and "Fix in this PR".
 
 **Questions for the tech lead**
 1. **The Done-when run can only happen on main.** Recommendation: accept the merge-started walks-stripe run on main as this PR's proof. If it is still red, its log now names the portal's controls, and the next try reads them from there (try 2 of 3). The other route is a founder change to the stripe-test environment's branch rule; I don't recommend it, because the key would reach branches.
