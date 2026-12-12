@@ -52,3 +52,15 @@ Reviewer: Approve 14fb1b28012d34bb6a2b05ccd08208ef6d97f39b
 
 **Verdict: Approve** (no open Important; round 1's Question is answered by the tech lead's ruling).
 Reviewer: Approve 1a113842e3cfc1ecccccfa76cf8de66282356ee7
+
+## Round 3 (diff only): `git diff 1a113842e3..e4f048f668`
+0 Important, 0 Nit, 0 Pre-existing (new). Two commits, 03f17edb0d and e4f048f668. Only two Markdown files changed, both records; no code, migration, test or sample changed.
+* `review.md` gains only my round-2 section, word for word. The committed copy is identical to the working one.
+* PR body:
+  * The wording point from round 2 is fixed. Nit 2 now says that owner-written fixtures rely on replica mode (CS-K1's replica lines), which is true; the line about the suite's seed is gone.
+  * The round-2 line is correct.
+  * The first paragraph now names the full migration folder and its area, as Lead 9 asked on #6563 so he can read the migration before the label (P-601). The area is the case side: the `cases__` prefix, matched by `mig-cases` in `.mergify.yml:185`. The rest of that paragraph checks out against `migration.sql`: the migration only adds a trigger on `runtime_case`, and the trigger and `case_client_kind_of` read `case_client`, `combination` and `program_def`.
+* **Rounds (REVIEW.md §6).** This is a push after Approve, two rounds in, so it counts as round 3. Lead 9's comment on #6563 (12 Dec 13:5x IST) asks for "the reviewer round on the current head" and its verdict. It does not contain the literal `Lead allows round 3:` line that §6 requires. The push holds records only. Before this verdict is used for the label, the tech lead should post that line on #6563. The alternative is a fresh reviewer's `Fresh reviewer: <verdict> <sha>` line.
+
+**Verdict: Approve** (no open Important; records only since round 2).
+Reviewer: Approve e4f048f6686655374f41f97570d1b2a3a9e409c6
