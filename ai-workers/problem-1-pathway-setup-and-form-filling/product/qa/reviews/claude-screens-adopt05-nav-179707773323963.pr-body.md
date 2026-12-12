@@ -46,7 +46,24 @@ Touch beyond the row's list (the tech lead's Q1 (A) and challenge M3): the 26 te
 ## Done when; stop after 3 tries on the same failing step
 Done when: `tests/check_adopt05_nav_shell_browser.ts` exits 0 on a fresh isolated copy: every entry of today's two lists appears exactly once, in its group, in both menus; a person without an entry's key does not see it (`visibleSections` unchanged); three staff pages show the crumb trail ending at their h1; `check_bk3_frame_browser.cjs` and `check_bk3_frame.ts` pass unchanged; keyboard-only walk; axe-core 0 serious or critical; widths 375, 1024 and 1440; US$0, no live AI.
 
-Mutation: to be filled with the check (one per business rule).
+Mutation: web/src/modules/platform/account-sections.ts Team's group "firm" -> "account" -> "ADOPT-05 BR-1 pass (Owner, 1440/1024/375 px)" and "Q2 pass (Team)" fail (exit 1, 38/43)
+Mutation: web/src/modules/platform/nav-config.ts navSections `visibleSections(account, keys)` -> `[...account]` (keys ignored) -> "ADOPT-05 BR-2 pass/fail (1440/1024/375 px)" and the Case officer's "BR-1 pass" fail (exit 1, 33/43)
+Mutation: web/src/modules/platform/nav-config.ts navSections drops `.filter((s) => s.entries.length > 0)` -> "ADOPT-05 BR-3 pass" and "BR-3 fail" fail (exit 1)
+Mutation: web/src/modules/platform/nav-config.ts placeCrumb's fallback "My account" -> "Work" -> "ADOPT-05 Q2 fail" fails (exit 1)
+Mutation: web/src/modules/platform/frame.tsx group navs with `key` before `aria-label` -> check_bk3_frame.ts "no page draws its own trail" fails (155/156; found in the build and fixed in a76f6b7001)
+
+## Checks and results (each on its own fresh isolated copy, never :4400)
+* `tests/check_adopt05_nav_shell_browser.ts`: 43/43, exit 0. Fresh copy of the final code (a05final), after the mutation runs. It covers the Owner and the Case officer at 1440, 1024 and 375; axe 0 serious or critical at each width; keyboard walk from the menu's first link to Team, then Enter.
+* `check_bk3_frame_browser.cjs`: 431/431, exit 0. `check_bk3_frame.ts`: 156/156, exit 0. Both unchanged.
+* The four rewritten assertions: `check_bk384_names_browser.ts` 34/34, exit 0 (after the review I1 fix); `check_pf6a_frame_browser.ts` 52/52, exit 0; `check_pf18h_home_browser.ts` 25/25, exit 0; `check_demo_link.ts` 10/10, exit 0.
+* The 22 selector-only checks and journeys, each exit 0: aud4s, fo3st2, fo3v, pf11s, pf13, pf18ns, pf18s help, pf18s notifications, pf18s offices, pf19s, pf20s, pf31, pf5s firm profile, pf5sp3, pf5t, pf6 staff, pf6f, j_100, j_45, j_46, j_5, j_92, j_6. j_6 first failed 5 lines because its PF-6b sub-run calls bare `tsx`, which my runner did not have on PATH; with the project's `tsx` on PATH it passes 63/63, exit 0.
+* `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, equal to the base (exit 0). Web typecheck: exit 0.
+* `run-suites.sh --changed origin/main..HEAD`: the selector picks only the smoke set for this change. Exit code: see below.
+* Screenshots (git-ignored, on the lane's copy): `product/screens/adopt-05-nav-shell/screenshots/adopt05-{owner,officer}-team@{1440,1024,375}.png`, `adopt05-owner-team-keyboard@1440.png`.
+* Breaker: not run. No money, schema or new screen is involved. The key rule is `visibleSections`, unchanged, and BR-2's pass/fail and its mutation prove it at three widths.
+
+## Review findings, each answered once
+* Reviewer round 1 on 1df9d96c48, Changes. I1 (bk384's click loop still used the Work landmark): fixed in 3445b79c0e, and bk384 passes 34/34. I2 (the before/after pairs and Mutation lines missing): fixed in this body. Nit ("Work › Home": on Home the first crumb "Work" links to Home itself): kept. The group crumb comes from the one nav config, as the tech lead's Q2 asked; a self-link on a group's own first page is harmless. A rule for it would be PL-22's move of crumbs into the header.
 
 ## Questions
 None open.
