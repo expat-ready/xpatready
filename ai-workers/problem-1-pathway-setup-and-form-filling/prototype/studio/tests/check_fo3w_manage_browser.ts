@@ -298,7 +298,9 @@ try {
     for (const y of [0, 37, 101, 233, 377, 519, 811, 1301]) {
       await v.p.evaluate((yy) => { scrollTo(0, yy); const l = document.querySelector<HTMLElement>("[data-move-list]"); if (l) l.scrollTop = yy; }, y);
       const hit = await v.p.evaluate(() => { const barE = document.querySelector("[data-move-bar]"), boxE = document.querySelector("[data-move-list]"); if (!barE || !boxE) return ["no list box or Move bar"]; const bar = barE.getBoundingClientRect(), box = boxE.getBoundingClientRect();
-        return [...document.querySelectorAll<HTMLElement>("[data-move] [role=radio]")].filter((e) => { const r = e.getBoundingClientRect(); const top = Math.max(r.top, box.top), bottom = Math.min(r.bottom, box.bottom); return bottom > top && bottom > bar.top + 0.5 && top < bar.bottom - 0.5; }).map((e) => e.getAttribute("aria-label") ?? ""); });
+        // Clip a time to the box only while the box clips (Copilot, #6568): a box that stops clipping lets a time spill onto the bar.
+        const clips = getComputedStyle(boxE).overflowY !== "visible";
+        return [...document.querySelectorAll<HTMLElement>("[data-move] [role=radio]")].filter((e) => { const r = e.getBoundingClientRect(); const top = clips ? Math.max(r.top, box.top) : r.top, bottom = clips ? Math.min(r.bottom, box.bottom) : r.bottom; return bottom > top && bottom > bar.top + 0.5 && top < bar.bottom - 0.5; }).map((e) => e.getAttribute("aria-label") ?? ""); });
       under.push(...hit.map((h) => `${y}: ${h}`));
       const r = await new AxeBuilder({ page: v.p }).withRules(["target-size"]).analyze();
       small.push(...r.violations.flatMap((x) => x.nodes.map((n) => `${y}: ${n.target.join(" ")}`)));
