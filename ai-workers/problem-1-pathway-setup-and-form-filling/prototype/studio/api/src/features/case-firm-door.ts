@@ -168,9 +168,10 @@ export async function staffSessionAgrees(req: DoorReq, firm: string, look: DoorL
   throw new HttpException({ type: "https://expatready.local/problems/simulated-person-other-firm", title: "Not your firm", status: 403, code: "SIMULATED_PERSON_OTHER_FIRM", detail: "The simulated person chosen in this browser works for another firm than the one you are signed in to. Choose a person of your own firm in “Acting as” at the top of the page." }, HttpStatus.FORBIDDEN);
 }
 
-/** QA-896 (Lead 43 on #5518): "Acting as" (x-actor) is not switched off in test or production (only QA-621's case opening
- *  in production, runtime.ts createCase), so off a local copy every case route needs a valid staff session; without one it
- *  is refused before any case is read. Local copies, CI and the demo with no sign-in are unchanged (Q2). */
+/** QA-896 (Lead 43 on #5518): off a local copy every case route (IJ-3: core.ts CASE_SIDE) needs a valid staff session;
+ *  without one it is refused before any case is read. Since IJ-3, core.ts refuses x-actor itself off local (401) before
+ *  this door, so this 403 answers only a case request with neither x-actor nor a session. Local copies, CI and the demo
+ *  with no sign-in are unchanged (Q2). */
 export async function staffSessionRequired(req: DoorReq, look: DoorLookups): Promise<void> {
   if (!CASE_SIDE.test(pathOf(req)) || !look.offLocal?.()) return;
   const token = first(req.headers[STAFF_SESSION]);

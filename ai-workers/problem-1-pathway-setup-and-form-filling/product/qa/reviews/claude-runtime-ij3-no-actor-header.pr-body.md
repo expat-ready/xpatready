@@ -7,7 +7,7 @@ Changes a shared contract: `x-actor` (the simulated person) is refused 401 off a
   * a case path that also carries a staff session. `CASE_SIDE` is `/api/runtime/*` plus the two case reads outside it, `/api/releases` and `/api/activity`. The case door decides those;
   * link routes (a client's own Bearer session). Open reads are refused too. Try 1 of the check found that who-am-I (`GET /api/session`) still answered as the named person off local. File links and health checks send no header, so they are unaffected;
   * the PF-4 areas (platform, front office, our console, portal). They already returned earlier in the guard, as before.
-* **A staff session that is not valid never falls back to the simulated person (QA-622), on every copy, Local included.** This covers deactivated, removed, signed out everywhere, revoked and made-up sessions. In `features/case-firm-door.ts` `sessionPerson`, an `x-staff-session` that PF-4's own check refuses is now 401 `SESSION_ENDED` ("Your sign-in is no longer valid … Sign in again"). The web sends the session only while its token is live (`staffToken()`), so an expired token is never sent. The only browser that gets this 401 is one whose session the server ended.
+* **A staff session that is not valid never falls back to the simulated person (QA-622), on every copy, Local included.** This covers deactivated, removed, signed out everywhere, revoked and made-up sessions. In `features/case-firm-door.ts` `sessionPerson`, an `x-staff-session` that PF-4's own check refuses is now 401 `SESSION_ENDED` ("Your sign-in is no longer valid … Sign in again"). The web sends the session only while its token is live (`staffToken()`), so an expired token is never sent. A live token can still be refused: a session the server ended, or a local copy restarted with a new signing key (the demo restarts on every merge). So `lib/api.ts` ends the browser's session on that 401 (review r1 I1, breaker m1). The page's own retry then goes as a signed-out person and loads as before.
 * **The widened reach (`runtime.ts:32,288` in the row, now :32 and :308):** QA-621's case-opening gate moves from production only to every copy that is not local. The door's `staffSessionRequired` and the session handover cover `CASE_SIDE`. The web client (`lib/api.ts`) sends the session on `/releases` and `/activity` too, so Open a case keeps its release list off local.
 * Local copies with no session header are unchanged: the simulated person's door (Q2) is still open there. CI and the demo at :4400 work as before.
 
@@ -34,6 +34,13 @@ All ran on fresh isolated copies in a cloud lane, never :4400, US$0. Code commit
 * `run-suites.sh --changed` selects ALL (`core.ts` is a shared contract), so this lane ran the suites of the touched files. The PR's GitHub check runs the rest.
 * The qa check `tests/qa/check_qa_6409_ij1_after_merge.ts` (d) is qa's file and is left unchanged. Its browser part (d), which failed on main, should now pass; qa runs it after the merge.
 
+## Review
+* Round 1 on 98e8ad34cc: reviewer Changes (I1, n2, n3), breaker Approve (m1, n1, n2). The comment is on the PR.
+  * I1 = m1 (the web never ended a refused session) is fixed in `lib/api.ts`, with a browser check in `check_ij3_no_actor_header.ts`: the Releases page with an ended token still lists the release, and the token is cleared.
+  * Reviewer n2 (the sweep missed `@All` and `@Head`) is fixed. n3 (the stale comment in the door) is fixed.
+  * Breaker n1 (a valid session plus x-actor off local is untestable, since the local stand-in is refused there) is covered by the same code on Local, the breaker's own check.
+  * Breaker n2: Bearer plus x-actor on a Studio route answers 403 (the link-only check runs first), not 401. It is still refused and nothing is read; left as is.
+
 ## Questions for the tech lead
 1. **The Studio on staging.** The row says "every case and Studio route", so off local the Studio's configuration pages (which send only `x-actor`) answer 401 until IJ-4 gives them our staff sign-in. Staging is booted as `production`. Recommendation: keep it as the row says. The demo for 13 Dec runs on a local copy (:4400), where nothing changes. If the founder needs the Studio on staging before IJ-4, the fix is one line (exempt the configuration routes) in a follow-up row. That would reopen part of QA-622, so it is not done here.
 2. The brief says "PLATFORM_IDENTITY=local and the production guard on". PLATFORM_IDENTITY=local is refused at start-up outside a local copy (settings.ts:221). So the lock-out is proved on a local copy (part 1), and the production guard in parts 2–3 of the same check, on the same database.
@@ -41,7 +48,7 @@ All ran on fresh isolated copies in a cloud lane, never :4400, US$0. Code commit
 Docs read: none (no new library API).
 Explainer: none (no screen change; the refusals carry their own plain words).
 Card unchanged: none. Row files `api/src/MODULE.core.rows/IJ-3.md`, `api/src/features/MODULE.rows/IJ-3.md`, `web/src/MODULE.rows/IJ-3.md`.
-On the demo: nothing changes at :4400 (a local copy). If you sign in as a staff member, have the Owner deactivate you in Team, and then click back into a case, you get "Your session ended" instead of the case.
+On the demo (:4400, a local copy): nothing changes when no one is signed in. A signed-in staff tab left open across a demo update loses its sign-in at its next case, Releases or Activity call, and the page then loads as the chosen person (before: the old token was ignored). To try the lock-out: sign in as a staff member, have the Owner deactivate you in Team, then click back into a case. You get "Your sign-in is no longer valid" instead of the case.
 Cost: US$0 (live AI off, no model call).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

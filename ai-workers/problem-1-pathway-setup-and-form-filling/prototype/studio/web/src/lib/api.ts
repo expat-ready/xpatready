@@ -7,7 +7,7 @@ import { installMaintenanceWatch } from "./maintenance";
 // QA-896 (R1.3): a signed-in staff member's session travels beside the simulated person on case calls (below). An import
 // cycle (session.ts imports queryClient from here): safe because each side uses the other's export only inside a function,
 // never while the module loads; keep it that way.
-import { staffToken } from "../modules/platform/session";
+import { endSession, staffToken } from "../modules/platform/session";
 
 // PF-113 part 2 (concept BR-11): one observer notices the guard's 503 MAINTENANCE_MODE for every call the app makes.
 if (typeof window !== "undefined") installMaintenanceWatch(window as unknown as Parameters<typeof installMaintenanceWatch>[0]);
@@ -55,6 +55,10 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
   const res = await fetch(`/api${path}`, { ...init, headers, body });
   const text = await res.text();
   const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
+  // IJ-3 (review r1 I1): the case door refuses a session it no longer knows (deactivated, signed out everywhere, or a
+  // local copy restarted with a new signing key) with 401 SESSION_ENDED. The session ends here, as staffApi does, so the
+  // next call goes as a signed-out person instead of failing again for the rest of the token's hour.
+  if (res.status === 401 && signedIn && data?.code === "SESSION_ENDED" && staffToken() === signedIn) endSession("SESSION_ENDED");
   if (!res.ok) throw new ApiError(typeof data === "object" && (data?.detail || data?.message) ? (data.detail ?? (Array.isArray(data.message) ? data.message.join("; ") : data.message)) : `${res.status} ${res.statusText}`, res.status, typeof data === "object" && data ? data : {});
   return data as T;
 }

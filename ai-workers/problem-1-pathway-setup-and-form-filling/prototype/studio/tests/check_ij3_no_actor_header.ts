@@ -20,6 +20,8 @@ import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { chromium } from "playwright";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const NAME = process.argv[2] ?? "ij3", PORT = Number(process.argv[3] ?? 4476);
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -63,11 +65,12 @@ function routes(): { method: string; path: string }[] {
       const c = /@Controller\((?:"([^"]*)")?\)/.exec(line);
       if (c) prefix = c[1] ?? "";
       if (prefix === null) continue;
-      for (const m of line.matchAll(/@(Get|Post|Put|Patch|Delete)\((?:"([^"]*)")?\)/g)) {
+      for (const m of line.matchAll(/@(Get|Post|Put|Patch|Delete|Head|All)\((?:"([^"]*)")?\)/g)) {
         const raw = `/${prefix}/${m[2] ?? ""}`.replace(/\/+/g, "/").replace(/\/$/, "");
         const path = raw.replace(/:[A-Za-z_]+(\([^)]*\))?\??/g, () => randomUUID()).replace(/\*/g, "x");
         if (!path.startsWith("/api/") || NOT_OURS.test(path)) continue;
-        out.set(`${m[1].toUpperCase()} ${raw}`, { method: m[1].toUpperCase(), path });
+        const method = m[1] === "All" ? "GET" : m[1].toUpperCase();   // review r1 n2: @All and @Head routes swept too
+        out.set(`${m[1].toUpperCase()} ${raw}`, { method, path });
       }
     }
   }
@@ -78,7 +81,7 @@ async function sweep(environment: "test" | "production") {
   const all = routes(), before = counts(), wrong: string[] = [];
   for (const r of all) {
     const p = r.path.replace(/^\/api/, "");
-    const asPerson = await api(r.method, p, { "x-actor": r.path.startsWith("/api/runtime") ? "user-O" : "user-A" }, r.method === "GET" ? undefined : {});
+    const asPerson = await api(r.method, p, { "x-actor": r.path.startsWith("/api/runtime") ? "user-O" : "user-A" }, ["GET", "HEAD"].includes(r.method) ? undefined : {});
     if (asPerson.status !== 401) wrong.push(`${r.method} ${r.path} → ${asPerson.status}`);
   }
   ok(`IJ-3 (${environment}): the sweep found the case and Studio routes (at least 300; /api/runtime and the Studio's /api both in it)`, all.length >= 300 && all.some((r) => r.path.startsWith("/api/runtime/")) && all.some((r) => /^\/api\/(?!runtime)/.test(r.path)), all.length);
@@ -134,6 +137,20 @@ try {
   ok("fail (local, QA-622): ... and the releases Open a case lists are 401 SESSION_ENDED", rel2.status === 401 && rel2.body?.code === "SESSION_ENDED", rel2);
   const other = await api("GET", `/runtime/cases/${cA}`, { "x-actor": "user-A", "x-staff-session": tO });
   ok("fail (local): whoever x-actor names beside the ended session, it is 401", other.status === 401, other.status);
+  // Review r1 I1: a browser still holding that live token (or one a restarted local copy no longer knows) on a Studio page
+  // that sends it (Releases): the 401 SESSION_ENDED ends the session in the browser, and the page then loads as before.
+  const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
+  try {
+    const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    await page.addInitScript(([t]) => { localStorage.setItem("xr-actor", "user-A"); if (!sessionStorage.getItem("ij3-planted")) { sessionStorage.setItem("ij3-planted", "1"); sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); } }, [tO]);
+    const sent: number[] = [];
+    page.on("response", (r) => { if (new URL(r.url()).pathname === "/api/releases") sent.push(r.status()); });
+    await page.goto(`${BASE}/releases`);
+    await page.getByRole("link", { name: /Visitor visa/ }).first().waitFor({ timeout: 30_000 });
+    const left = await page.evaluate(() => sessionStorage.getItem("xr-staff-session"));
+    ok("pass (local, browser, review r1 I1): with an ended session's token the Releases page still lists the Visitor visa release (the 401 ended the session, the retry loaded)", sent[0] === 401 && sent.includes(200) && left === null, { sent, left });
+    ok("fail (local, browser): the page never says \"Nothing released yet\" while a release exists", !(await page.getByText("Nothing released yet").isVisible()));
+  } finally { await browser.close(); }
   const r3 = await api("GET", `/runtime/cases/${cA}`, { "x-actor": "user-O" });
   ok("control (local): with no session header the simulated person's door still decides on a local copy (200)", r3.status === 200, r3.status);
 
