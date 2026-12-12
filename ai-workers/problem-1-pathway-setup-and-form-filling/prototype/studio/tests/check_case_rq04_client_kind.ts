@@ -11,7 +11,7 @@
 //      trigger case_client_kind_match, on insert and on an update of combination_id or client_id; a matching insert passes.
 // The Corporate combination is the Visitor visa's chain hung for a moment under a Sample CORPORATE Pathway, then put back
 // (as check_csk1_client.ts DW4 and check_csc1_count.ts do), so it is startable on the checkpoint. A company client on an
-// Individual combination is not refused (FO-98c's door, the PR's Question for the tech lead). Every value is Sample.
+// Individual combination is not refused (FO-98c's door; the tech lead's ruling on #6563, 12 Dec). Every value is Sample.
 // Mutation: `--mutate` drops the trigger on the copy first; the D refusal lines then fail. US$0, no model call.
 //   zsh studio/tools/isolated.sh rq04 4741 start && tsx studio/tests/check_case_rq04_client_kind.ts 4741 xr_studio_rq04 [--mutate]
 import { execFileSync, spawnSync } from "node:child_process";

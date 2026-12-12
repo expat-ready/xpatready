@@ -7,7 +7,7 @@
 --     order: "for" < "kind"), so a case written with no client gets its own client of the right kind first and passes.
 --   * Not refused here: a COMPANY client on an Individual combination. FO-98c (#5761, P-916 "employer and contacts carry
 --     onto the case") opens a won company's case on its worker's Individual program, with a contact as principal
---     applicant; the row's "and the reverse" waits on the tech lead (the PR's Question). One line below adds it.
+--     applicant; the reverse stays allowed (the tech lead's ruling on #6563, 12 Dec: FO-98c is the newer decision).
 --   * First, every existing case is checked: one that would be refused stops the migration in words, nothing changed.
 -- Rollback: rollback.sql in this folder (drops the trigger and its function; nothing else changes, no data is lost).
 
