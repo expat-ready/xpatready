@@ -40,7 +40,7 @@ export function helmetOptions(opts: { local: boolean; scriptHashes?: string[] })
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:", "blob:"],
         fontSrc: ["'self'", "data:"],
-        connectSrc: ["'self'"],
+        connectSrc: ["'self'", "blob:"],   // a blob: the page made itself (a preview's bytes read back); never another host
         workerSrc: ["'self'", "blob:"],
         frameSrc: ["'self'", "blob:", "https:"],   // the signing provider's page (/sign/, the retainer); the share dialog's blob: PDF preview
         objectSrc: ["'none'"],

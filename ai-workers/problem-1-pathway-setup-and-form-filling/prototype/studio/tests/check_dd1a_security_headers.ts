@@ -73,6 +73,9 @@ try {
     ok("DD-1a (3) a blob: PDF is framed under the policy (the share dialog's preview of the client copy)", framed === "framed", { framed, refused });
     const wasm = await page.evaluate(async () => { try { await WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); return "compiled"; } catch (e) { return String(e); } });
     ok("DD-1a (3) WebAssembly compiles under the policy (pdf.js's JBIG2, JPEG 2000 and colour decoders)", wasm === "compiled", wasm);
+    // CI on 1413552b1e (check_as2cs_share_browser, "Failed to fetch"): reading a blob: the page made itself must pass connect-src.
+    const read = await page.evaluate(async () => { try { return await (await fetch(URL.createObjectURL(new Blob(["ok"])))).text(); } catch (e) { return String(e); } });
+    ok("DD-1a (3) a blob: URL the page made is read by fetch under the policy (connect-src blob:)", read === "ok", read);
     await page.close();
   } finally { await browser.close(); }
 } catch (e) { ok("DD-1a (3) Chromium opens the pages", false, String(e)); }
