@@ -76,3 +76,43 @@ Branch `claude/runtime-staging-wall`. **Head reviewed: 23b73086158585a489c784c10
 **Verdict: Changes.** Fix or resolve I1, I2 and I3; N1–N3 are optional.
 
 Reviewer: Changes 23b73086158585a489c784c10f455d432812c800
+
+## Round 2 (diff only: `git diff 23b73086..6039ba3a`)
+**Head reviewed: 6039ba3a6c338b3e60132eb7003acf030deffb12.** I read only the commits since round 1 (one commit: 6039ba3a). The breaker's report (`break-report.md`) is in the same diff.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.**
+
+**Tests rerun (this copy, live AI off, US$0):**
+* `check_staging_wall_owner.ts`: 20/20.
+* `check_staging_wall_user_job.ts`: 27/27.
+* `deploy/cdk` `node --test test/*.test.ts`: 275/275.
+* I3 mutation, checked on a scratch copy of 6039ba3a: with `console.log(token)` planted before the accept in `tools/first-owner.ts`, the token check goes red (19/20, exit 1).
+
+**The round 1 findings:**
+* **I1 — fixed.**
+  * `service.ts:253` tags each pool `xr:pool=<name>`.
+  * `deploy-access.ts:99` (`WallUserPassword`) now needs both `xr:stage=staging` and `xr:pool=staff`, so it reaches the staging staff pool alone, as (d) says.
+  * Taking away the pool tag condition, or setting it to `clients`, is caught (`deploy-access.test.ts`). `estate.test.ts` holds the tag on each of the six pools.
+  * `edge.test.ts` takes only the `xr:pool` key out of its template hash, so any other change still changes the hash.
+  * The tag also lands on production's pools at their next deploy (UserPoolTags: no interruption). The PR body says so.
+* **I2 — fixed.** `WallOwnerDeregister` is gone, and the job no longer tries to deregister. The copy stays registered and the job says so. The test checks that no deregister call is made, and a planted `*` deregister grant is caught.
+* **I3 — fixed.** `check_staging_wall_owner.ts:144-151` hashes every 43-character window of every token-shaped string in what this process printed, the tool's words and the audit lines, and compares each with `token_hash`. The mutation above shows the check fails when the token is printed.
+* **N1 — fixed.** `AdminGetUser` is dropped.
+* **N2 — fixed.** The accept is wrapped in a try with plain words; an open invitation is refused the same way by the dry run and the real run. Both are tested.
+* **N3 — fixed.** The words now say "no app data and no secret".
+
+**New code in the diff (breaker B1–B9), checked:**
+* The write is proved first: the same value is put back before any change. A refused write stops before the task or the password (tested).
+* The wall is saved right after the authenticator set-up, merged only when no wall has arrived meanwhile (`select(has("wall") | not)`), with three tries.
+* A run that stopped after the save is finished by step 1: the terms, then Home's read. The dry run only counts the terms.
+* Exit 4 now needs an active Owner.
+* Unknown single-dash arguments are refused.
+* No secret reaches a command line or the output. `GH_TOKEN` is removed from the script's environment.
+
+**R2-N1 — Nit — the deploy-busy guard is check-then-act.** `staging-wall-user.yml.proposed:52-60`. A deploy can start right after the check. Check 8 only reports, so at worst a staging smoke run shows a WARN. A one-line note in the header is enough.
+
+**Question for the tech lead (left out, not a finding):** on a real run, the idempotent path (step 1) now accepts the wall user's pending terms. Your (c) said "nothing changed" when the wall user already signs in; the builder changed this deliberately so a run that stopped part-way can be finished (break B1). Please confirm it.
+
+**Verdict: Approve.** No Important is open, and all three round 1 Importants are fixed in this diff. This is still a founder merge: deploy-access and service.ts change, and the founder or Lead must add the proposed workflow file.
+
+Reviewer: Approve 6039ba3a6c338b3e60132eb7003acf030deffb12

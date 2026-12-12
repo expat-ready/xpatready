@@ -110,9 +110,13 @@ Nothing crossed "staging only, prints nothing secret". 1 Major and 8 Minor, all 
 * **B8:** the workflow refuses to start while a staging deploy is queued or running.
 * **B9:** single-dash unknown arguments are refused, with a test.
 
+## Review round 2 (Opus reviewer, diff only, at 6039ba3a6c338b3e60132eb7003acf030deffb12)
+Reviewer: Approve, 0 Important, 1 Nit. The round-1 Importants are fixed. The reviewer re-planted `console.log(token)` on a scratch copy and the test went red (19/20). B1–B9 were checked against the diff. Nit R2-N1: the workflow's "no deploy running" guard checks and then acts, so a deploy may still start right after it. The worst case is a WARN on that staging smoke run (check 8 only reports); this is left as is. The head after 6039ba3a adds records only: the round-2 review notes, the break report and this body.
+
 ## Questions for the tech lead
 1. **The workflow file:** the brief asked this row for it, but this copy's stop hook refuses `.github/` changes from a runtime copy, so it is proposed rather than added (never deviate silently). Who adds it: you, or the founder in the same merge?
-2. The seeded `sample-solo`'s one Solo seat is taken by Sample user-S. If staging was seeded the same way, the dry run will report the firm refused (no seat). Per your (e) I stop there and ask; I name it now so the answer can be ready.
+2. **Your (c) said a rerun changes nothing.** On a real run, the "wall user already signs in" path now also accepts that user's pending terms. That lets a run that stopped after saving the wall be finished (break B1); without it, check 8 would meet the 428 terms gate. Please confirm, or I make it report only.
+3. The seeded `sample-solo`'s one Solo seat is taken by Sample user-S. If staging was seeded the same way, the dry run will report the firm refused (no seat). Per your (e) I stop there and ask; I name it now so the answer can be ready.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
