@@ -12,7 +12,7 @@ SEC-1's check 8 (the walls between firms, live on staging) skips: "xr/staging/SM
   * Exit codes: no such firm 3; already its active Owner 4; an accept that fails says so in words (exit 2).
   * Any unknown `-`/`--` argument is refused. `--dry-run` writes nothing. No token is printed or logged.
 * `tools/staging-wall-user.sh` (b, c), run by the workflow:
-  1. Reads the secret. If its `wall` user already signs in (password, then code), it accepts any pending terms (the dry run only counts them), checks Home's read and stops. A run that stopped after saving the wall is finished here. A `wall` that does not sign in is a FAIL that changes nothing.
+  1. Reads the secret. If its `wall` user (only `WALL_EMAIL`) already signs in (password, then code), it lists any pending terms as a WARN, checks Home's read and stops: **a rerun changes nothing** (Lead 7 on #6561: accepting terms later is a separate, named run). A `wall` that does not sign in is a FAIL that changes nothing.
   2. A real run first proves it may write the secret, by putting the same value back. Then it registers a copy of the service's task definition as `xr-staging-wall-owner` and runs the tool above in staging's cluster with the stack's staff pool (dry run unless `dry_run` is false). Exit 3 ends the job with "ask the tech lead". The copy stays registered: AWS allows no deregister grant narrower than every task definition (review I2).
   3. Real run only:
      * sets a password through `AdminSetUserPassword` (from a file, never the command line);
@@ -20,7 +20,7 @@ SEC-1's check 8 (the walls between firms, live on staging) skips: "xr/staging/SM
      * at once merges `{"wall": {...}}` into the secret with the runbook's own jq guard. The smoke user's fields are kept, the wall email is never the smoke email, and the merge is refused if a wall arrived meanwhile;
      * then a fresh sign-in, the pending terms accepted through our me/terms routes, and Home's read.
 
-     A failure in that last part leaves the wall saved, and the next run finishes it.
+     A failure in that last part leaves the wall saved, its key kept, and a rerun reports what is left.
 
   Generated values are masked before use. No password, key, code, token or secret value is printed.
 * The workflow (proposed; to become `.github/workflows/staging-wall-user.yml`):
@@ -65,7 +65,7 @@ The production role does not change. These existing grants are reused: `TaskDefi
   1. Dispatch `staging-wall-user` with `dry_run` ticked (run link here). It reports whether `sample-solo` is on staging. **If it is not (exit 3) or is refused (for example, its one Solo seat is taken), the lane stops and asks on #6466 (Lead 6 (e)).**
   2. Dispatch with `dry_run` unticked (run link).
   3. The next staging deploy prints `walls: N of N walls held` (run link).
-  4. A second dispatch prints "signs in … nothing else changed" (run link).
+  4. A second dispatch prints "signs in … nothing changed" (run link).
 
 Mutation: the dry run's --dry-run left off the task's command -> tests/check_staging_wall_user_job.ts fails (21/22 at round 1, exit 1: "the task ran first-owner.ts --accept-in-task --dry-run" red)
 Mutation: the secret written as {wall} alone (the smoke user's fields dropped) -> tests/check_staging_wall_user_job.ts fails (18/22 at round 1, exit 1: "the secret keeps the smoke user's fields" red)
@@ -128,7 +128,13 @@ B1–B9 and I1–I2 are confirmed fixed. B1's recovery was re-run end to end: th
   * exit 4 resets an active Owner's password, by design for the wall user only;
   * no check that the `xr:pool` tag is deployed before the password step; a missing tag fails there, and the rerun recovers through exit 4.
 
-## Questions for the tech lead
+## Lead 7's answers (#6561, [comment](https://github.com/expat-ready/xpatready/pull/6561#issuecomment-7645761779))
+* **Round 3:** allowed, diff only, same reviewer. Its diff runs from 6039ba3a to this head: the break round-2 fixes plus the change below.
+* **Pending terms on a rerun:** no. Done: every rerun, dry or real, only lists them (a WARN), with a test that a real rerun accepts none.
+* **Workflow file:** stays a proposal under `product/`; you copy it into a separate pipeline PR that the founder merges.
+* **`sample-solo`'s seat:** unchanged here. If the dry run shows the job needs a change there, I say the exact change in one line on this PR.
+
+## Questions for the tech lead (answered above; kept for the record)
 1. **The workflow file:** the brief asked this row for it, but this copy's stop hook refuses `.github/` changes from a runtime copy, so it is proposed rather than added (never deviate silently). Who adds it: you, or the founder in the same merge?
 2. **Your (c) said a rerun changes nothing.** On a real run, the "wall user already signs in" path now also accepts that user's pending terms. That lets a run that stopped after saving the wall be finished (break B1); without it, check 8 would meet the 428 terms gate. Please confirm, or I make it report only.
 3. The seeded `sample-solo`'s one Solo seat is taken by Sample user-S. If staging was seeded the same way, the dry run will report the firm refused (no seat). Per your (e) I stop there and ask; I name it now so the answer can be ready.

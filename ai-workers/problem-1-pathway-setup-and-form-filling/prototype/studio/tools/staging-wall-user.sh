@@ -3,10 +3,10 @@
 # member) made and stored by a job, with no email and no hand step. Run by .github/workflows/staging-wall-user.yml (proposed in
 # product/screens/STAGING-SEED-2/staging-wall-user.yml.proposed) under
 # the staging deploy role (OIDC, main only); staging only. Steps:
-#   1. reads xr/staging/SMOKE_STAFF_TOTP; when its "wall" user already signs in (password, then authenticator code),
-#      it accepts any pending terms (a dry run only counts them), checks Home's read and stops (idempotent; this also
-#      finishes a run that stopped after saving the wall). A real run then proves it may write the secret (the same
-#      value written back) before it changes anything;
+#   1. reads xr/staging/SMOKE_STAFF_TOTP; when its "wall" user (only WALL_EMAIL) already signs in (password, then
+#      authenticator code), it lists any pending terms (a WARN: accepting them is a separate, named run, Lead 7 on
+#      #6561), checks Home's read and stops: a rerun changes nothing (idempotent). A real run then proves it may write
+#      the secret (the same value written back) before it changes anything;
 #   2. finds staging's cluster, the service's task definition and the staff user pool in the stack xr-staging (its own
 #      resources, never this script's settings), registers a copy of the service's task definition under the family
 #      xr-staging-wall-owner and runs tools/first-owner.ts --accept-in-task in it (--expect-pool: the stack's staff
@@ -22,7 +22,7 @@
 #      (the runbook's own jq guard: the smoke user's fields stay, the wall user is never the smoke user; refused when a
 #      wall arrived meanwhile); then a fresh sign-in (a code of a later 30-second step), the pending terms accepted
 #      through our own me/terms routes (the 428 gate would otherwise answer check 8's probes) and Home's read; a
-#      failure there leaves the wall saved, and the next run finishes it (step 1).
+#      failure there leaves the wall saved (its key kept), and a rerun reports what is left (step 1).
 # Settings (environment): STAGING_URL (required), SMOKE_INSECURE=1 (no-domain staging's self-signed certificate),
 # WALL_DRY_RUN (1, the default, or 0), WALL_FIRM (default sample-solo), WALL_EMAIL (default
 # wall-owner@sample-solo.example.com: a Sample address; Cognito's own email is suppressed, so no mail goes to it),
@@ -101,8 +101,10 @@ sign_in() {
   echo "$step"
 }
 sign_out() { get "$BASE/api/platform/session/sign-out" "$TMP/out.json" -X POST -H @"$1" >/dev/null; rm -f "$1" "$TMP/out.json"; }
-# terms_and_me <bearer file>: the pending terms accepted (dry run: only counted) through our own me/terms routes, then
-# GET /api/platform/me must answer 200; prints "ok" or "pending:<n>" (dry, terms left) or "fail:<what>"
+# terms_and_me <bearer file> <accept|list>: the pending terms accepted (accept: the making run only) or only counted
+# (list: every rerun and every dry run; the tech lead, Lead 7 on #6561: a rerun changes nothing it did not create, and
+# accepting terms later is a separate, named run), then GET /api/platform/me must answer 200; prints "ok", "pending:<n>"
+# or "fail:<what>"
 terms_and_me() {
   local tc ids ac mc n
   tc=$(get "$BASE/api/platform/me/terms" "$TMP/terms.json" -H @"$1")
@@ -110,7 +112,7 @@ terms_and_me() {
   [ "$tc" = 200 ] && [ -n "$ids" ] || { echo "fail:GET me/terms answered $tc"; return; }
   n=$(printf '%s' "$ids" | jq length)
   if [ "$n" != 0 ]; then
-    [ "$DRY" = 1 ] && { echo "pending:$n"; return; }
+    [ "$2" = accept ] && [ "$DRY" = 0 ] || { echo "pending:$n"; return; }
     jq -nc --argjson v "$ids" '{versionIds: $v}' >"$TMP/accept.json"
     ac=$(get "$BASE/api/platform/me/terms/accept" "$TMP/accepted.json" -X POST -H 'content-type: application/json' -H @"$1" --data-binary @"$TMP/accept.json")
     [ "$ac" = 200 ] && [ "$(jq -r '.pending | length' "$TMP/accepted.json" 2>/dev/null)" = 0 ] || { echo "fail:POST me/terms/accept answered $ac"; return; }
@@ -133,12 +135,12 @@ if printf '%s' "$secret" | jq -e 'has("wall")' >/dev/null 2>&1; then
   secret=""
   got=$(sign_in "$TMP/w-signin.json" "$wkey" "$TMP/w.h"); wkey=""; rm -f "$TMP/w-signin.json"
   [ "$got" = code ] || die "the secret holds a wall user, but it does not sign in (the password door: $got); nothing was changed. If a run just stopped, wait 30 seconds (a code is taken once per step) and run again; otherwise the tech lead decides (never overwritten by this job)"
-  # Break B1: a run that stopped after saving the wall (terms or the fresh sign-in failed) is finished here
-  tm=$(terms_and_me "$TMP/w.h"); sign_out "$TMP/w.h"
+  # Every rerun, dry or real, only lists the wall user's pending terms (Lead 7 on #6561); it accepts nothing
+  tm=$(terms_and_me "$TMP/w.h" list); sign_out "$TMP/w.h"
   case "$tm" in
-    ok) pass "the wall user in $SECRET_ID signs in (password, then authenticator code), has no pending terms and Home's read answers 200; nothing else changed"; exit 0;;
-    pending:*) pass "DRY RUN: the wall user in $SECRET_ID signs in; ${tm#pending:} pending terms version(s) left, which a real run accepts. No app data and no secret were written."; exit 0;;
-    *) die "the wall user in $SECRET_ID signs in, but ${tm#fail:}; run again, or the tech lead looks";;
+    ok) pass "the wall user in $SECRET_ID signs in (password, then authenticator code), has no pending terms and Home's read answers 200; nothing changed"; exit 0;;
+    pending:*) echo "WARN  wall: the wall user in $SECRET_ID signs in, but has ${tm#pending:} pending terms version(s): check 8 meets the terms gate until they are accepted, which is a separate, named run (the tech lead); nothing changed"; exit 0;;
+    *) die "the wall user in $SECRET_ID signs in, but ${tm#fail:}; nothing changed: the tech lead looks";;
   esac
 fi
 # Break B1: a real run proves it may write the secret before it changes anything (the same value written back: a new
@@ -229,7 +231,7 @@ rm -f "$TMP/wall.json" "$TMP/merged.json"
 pass "the \"wall\" field was written to $SECRET_ID (the smoke user's fields kept)"
 hex=$(b32hex "$key32"); key32=""
 got=$(sign_in "$TMP/signin.json" "$hex" "$TMP/b2.h"); hex=""; rm -f "$TMP/signin.json"
-[ "$got" = code ] || die "the fresh sign-in did not pass (the password door: $got); the wall is saved: run the job again to finish"
-tm=$(terms_and_me "$TMP/b2.h"); sign_out "$TMP/b2.h"
-[ "$tm" = ok ] || die "signed in again, but ${tm#fail:}; the wall is saved: run the job again to finish"
+[ "$got" = code ] || die "the fresh sign-in did not pass (the password door: $got); the wall is saved: a rerun reports its state, the tech lead decides the rest"
+tm=$(terms_and_me "$TMP/b2.h" accept); sign_out "$TMP/b2.h"
+[ "$tm" = ok ] || die "signed in again, but ${tm#fail:}; the wall is saved: a rerun reports its state (pending terms are a separate, named run)"
 pass "a fresh sign-in (password, then a code of a later step) passed, no terms are pending and Home's read answered 200; the next staging deploy's check 8 runs the walls"

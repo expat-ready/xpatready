@@ -175,7 +175,7 @@ ok("real run: prints no password, key, token or smoke secret", clean(real), real
   await new Promise((r) => setTimeout(r, (30 - (Math.floor(Date.now() / 1000) % 30) + 1) * 1000));   // a later 30-second step, as a real second dispatch would be
   const again = await run("again", { dry: "0", secret: secretOf(real), st: real.st });
   ok("a second run: exit 0, the wall already signs in, nothing changed (no task, no password, no write)",
-    again.code === 0 && /signs in .*no pending terms.*nothing else changed/.test(again.out) && !/run-task|register-task-definition/.test(again.calls) && !writes(again) && JSON.stringify(secretOf(again)) === JSON.stringify(secretOf(real)), again.out + again.calls);
+    again.code === 0 && /signs in .*no pending terms.*nothing changed/.test(again.out) && !/run-task|register-task-definition/.test(again.calls) && !writes(again) && JSON.stringify(secretOf(again)) === JSON.stringify(secretOf(real)), again.out + again.calls);
   ok("a second run: prints no secret", clean(again), again.out);
 }
 {
@@ -196,21 +196,22 @@ ok("real run: prints no password, key, token or smoke secret", clean(real), real
   ok("break R2-1: a wall in the secret that is not WALL_EMAIL is never signed in nor has terms accepted: FAIL, nothing changed",
     r.code === 1 && /not WALL_EMAIL/.test(r.out) && !writes(r) && !/run-task/.test(r.calls), r.out);
 }
-// 3. Break B1: a failure after the authenticator is set up keeps the wall (its key), and the next run finishes it
+// 3. Break B1: a failure after the authenticator is set up keeps the wall (its key); a rerun, dry or real, only reports
+//    the pending terms and accepts nothing (Lead 7 on #6561: accepting them is a separate, named run)
 {
   const st: State = { password: null, key: null, lastStep: -1, terms: [randomUUID()], tokens: [], keys32: [] };
   const half = await run("half", { dry: "0", door: { termsFail: true }, st });
   const kept = secretOf(half).wall;
   ok("break B1: the terms accept fails after the set-up: exit 1, says the wall is saved, and the secret holds the door's key and the set password",
-    half.code === 1 && /the wall is saved: run the job again/.test(half.out) && !!kept && kept.totpKey === st.keys32[0] && kept.password === st.password && secretOf(half).email === SMOKE.email, half.out);
+    half.code === 1 && /the wall is saved: a rerun reports its state/.test(half.out) && !!kept && kept.totpKey === st.keys32[0] && kept.password === st.password && secretOf(half).email === SMOKE.email, half.out);
   ok("break B1: that failure prints no secret", clean(half), half.out);
   await new Promise((r) => setTimeout(r, (30 - (Math.floor(Date.now() / 1000) % 30) + 1) * 1000));
   const dryLeft = await run("half-dry", { dry: "1", secret: secretOf(half), st: half.st });
-  ok("break B1: a dry run then signs in, counts the pending terms and writes nothing", dryLeft.code === 0 && /DRY RUN: the wall user .* signs in; 1 pending terms/.test(dryLeft.out) && !writes(dryLeft) && half.st.terms.length === 1, dryLeft.out);
+  ok("break B1: a dry run then signs in, lists the 1 pending terms version as a WARN and writes nothing", dryLeft.code === 0 && /WARN {2}wall: the wall user .* signs in, but has 1 pending terms/.test(dryLeft.out) && !writes(dryLeft) && half.st.terms.length === 1, dryLeft.out);
   await new Promise((r) => setTimeout(r, (30 - (Math.floor(Date.now() / 1000) % 30) + 1) * 1000));
   const finish = await run("half-finish", { dry: "0", secret: secretOf(half), st: half.st });
-  ok("break B1: the next real run finishes it (terms accepted, Home's read 200), with no task, no password and no secret write",
-    finish.code === 0 && /pending terms were accepted/.test(finish.out) && half.st.terms.length === 0 && !/run-task|admin-set-user-password|put-secret-value/.test(finish.calls), finish.out + finish.calls);
+  ok("Lead 7: a real rerun changes nothing it did not create: the pending terms listed (WARN, a separate named run), none accepted, no task, no password, no secret write",
+    finish.code === 0 && /WARN {2}wall: .*1 pending terms.*separate, named run/.test(finish.out) && !/were accepted/.test(finish.out) && half.st.terms.length === 1 && !/run-task|admin-set-user-password|put-secret-value/.test(finish.calls), finish.out + finish.calls);
 }
 {
   const r = await run("put-refused", { dry: "0", putFails: true });
