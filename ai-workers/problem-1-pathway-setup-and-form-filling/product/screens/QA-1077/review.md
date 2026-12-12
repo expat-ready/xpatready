@@ -65,3 +65,26 @@ Not run: the PR changes no screen (the three resets are API routes, driven by th
 **Verdict: Block**: fix Important 1 (the audit filter runs under row-level security on `platform_firm`), with a test that fails at this head.
 
 Reviewer: Changes 47f65bbafe86591ee4565ddb8ade7df425b3f7ee
+
+## Round 2 (diff only: 47f65bbafe86591ee4565ddb8ade7df425b3f7ee..0da1d5a8f63ec04cbebd8253b31af3113fed3cf8)
+
+**0 Important, 0 Nit, 0 Pre-existing (new).** I read only that diff: `demo.ts`, the QA-1077 test and the PR body. The review file is the round-1 text, committed by the builder.
+
+### Round-1 findings
+* **Important 1: fixed** (it fixes the root cause). `demo.ts:63` is now `NOT (x.seq IS NOT NULL AND x.chain_key NOT LIKE 'sample:%')`, used in the reset's workspace delete and in `sweepOrphans`. The app no longer reads `platform_firm`, so row-level security cannot hide the Sample firms from the filter. The filter leaves out exactly the sealed lines on a chain that is not a Sample chain; that is where the sign-up firms' lines are. Every other line goes to the definer trigger: it allows the Sample lines and refuses any odd line, which aborts the reset (the tripwire is back).
+  * NULL edge case checked: a sealed line with no `chain_key` gives NOT(NULL), so it is not selected. It cannot exist anyway, since a line is sealed only when it has a chain key.
+  * An unsealed line of a sign-up firm (written with chaining off) would be refused and abort the reset, as it would on main. The sweep catches the refusal and moves on. This fails safe.
+  * The new checks prove it:
+    * `strandedSample()`: no Sample chain is left without its workspace (633 at 47f65bba).
+    * `chainWhole()`: the sign-up firms' chains are whole. "count = max(seq)" proves no gap because of the unique index on (chain_key, seq), and every link is compared.
+* **Nit 2: not changed.** `firm-scope.ts` is a read-first path, so it is raised as a Question in the PR body. Accepted; it is a Nit and does not block.
+* **Pre-existing 3:** left for a later row, as REVIEW.md §3 says.
+
+### Run
+On an isolated copy (:4436, stopped afterwards), `check_qa1077_demo_reset_signup.ts … demo` at 0da1d5a8: **22/22, exit 0**. That matches the builder's 22/22; the builder reports 21/22 at 47f65bba. I did not re-run AUD-1a (builder: 42/42). While the copy ran, the shared checkout gained uncommitted, comment-only edits to the test, a new `check_qa1077_reset_off_demo.ts` and a changed `MODULE.demo.rows/QA-1077.md`. They are not part of 0da1d5a8, so they are not reviewed here. Any later push of them is a diff-only review (REVIEW.md §6).
+
+Journey test: N/A (no screen).
+
+**Verdict: Approve**: no Important is open.
+
+Reviewer: Approve 0da1d5a8f63ec04cbebd8253b31af3113fed3cf8

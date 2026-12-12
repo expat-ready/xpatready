@@ -3,12 +3,8 @@
 // firm's cases (each in its own firm, one platform.bypass line on its trail) and answer 2xx; a case of any other
 // non-Sample firm still makes the reset refuse (409) before it deletes anything (CS-W3 part 3's guard). Off the demo
 // workspace nothing changes: all three refuse (409) and the sign-up firm's case stays.
-//   demo:  zsh studio/tools/isolated.sh rt_qa1077 4481 start --ttl 60 PLATFORM_IDENTITY=local AI_LIVE=off && \
-//            npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_qa1077_demo_reset_signup.ts 4481 xr_studio_rt_qa1077 demo
-//   real:  zsh studio/tools/isolated.sh rt_qa1077r 4482 start --ttl 60 PLATFORM_IDENTITY=local AI_LIVE=off && \
-//            npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_qa1077_demo_reset_signup.ts 4482 xr_studio_rt_qa1077r real
-//          (the sign-up's code is read from the demo-only inbox, so the copy starts as the demo; the test then restarts it
-//          as workspace "real", STUDIO_WORKSPACE_KEY=real, same database, and opens the case there)
+// The non-demo half runs from tests/check_qa1077_reset_off_demo.ts (mode "real", its own copy and usage line).
+//   zsh studio/tools/isolated.sh rt_qa1077 4481 start PLATFORM_IDENTITY=local AI_LIVE=off && tsx studio/tests/check_qa1077_demo_reset_signup.ts 4481 xr_studio_rt_qa1077 demo
 // US$0: no model call (the Visitor visa setup replays a saved run). Every name and value is Sample.
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
