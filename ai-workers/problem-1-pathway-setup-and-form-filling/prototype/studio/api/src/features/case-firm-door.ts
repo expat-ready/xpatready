@@ -216,7 +216,7 @@ export function dbLookups(db: Db, identity?: PlatformIdentity): DoorLookups {
         throw e;
       }
     },
-    // QA1076-DOOR: migration 20261212180000_shared__qa1076_door_children.
+    // QA1076-DOOR: migration 20261213010100_shared__qa1076_door_children.
     ofItem: (id, actor) => one(db.$queryRaw`select case_lookup.case_firm_of_item(${id}::uuid, ${actor})::text as id`),
     ofFiling: (id, actor) => one(db.$queryRaw`select case_lookup.case_firm_of_filing(${id}::uuid, ${actor})::text as id`),
     ofReview: (id, actor) => one(db.$queryRaw`select case_lookup.case_firm_of_review(${id}::uuid, ${actor})::text as id`),
