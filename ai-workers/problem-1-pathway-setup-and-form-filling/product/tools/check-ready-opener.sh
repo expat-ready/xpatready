@@ -226,22 +226,17 @@ ok "a Lead read by a non-member -> stays a draft" "$(none && echo 1)" "$out"
 comments "$(cm "Lead read the diff: $H")"; run
 ok "a Lead read with no Approve -> stays a draft" "$(none && echo 1)" "$out"
 
-# P-964 (reviewer-gate.py): no comment line; claude[bot]'s APPROVED review on the head + the line staged at the head.
-SP="$P/product/qa/reviews/claude-runtime-x.approve"
+# PIPE-GATE-BOT (reviewer-gate.py, founder 12 Dec option (b)): no comment line; claude[bot]'s APPROVED review on the
+# exact head passes alone; the .approve file is not read, whatever it holds.
 rv() { jq -n --arg h "$1" --arg s "${2:-APPROVED}" '[{user: {login: "claude[bot]", type: "Bot"}, state: $s, commit_id: $h, submitted_at: "2026-12-08T10:00:00Z"}]' > "$FX/reviews.json"; }
-cmt() { jq -n --arg f "${1:-x.ts}" --arg p "$OLD" '{parents: [{sha: $p}], files: [{status: "modified", filename: $f}]}' > "$FX/commit.json"; }
-pr; files "$APP"; comments; rv "$H"; cmt; printf 'Reviewer: Approve %s\n' "$H" > "$FX/staged.md"; run
-ok "P-964: claude[bot] APPROVED on the head + staged Approve of the head -> marked ready" "$(ready && said 'claude.bot. APPROVED' && echo 1)" "rc=$rc $out"
+pr; files "$APP"; comments; rv "$H"; rm -f "$FX/staged.md"; run
+ok "PIPE-GATE-BOT: claude[bot] APPROVED on the head, no .approve file -> marked ready" "$(ready && said 'claude.bot. APPROVED' && echo 1)" "rc=$rc $out"
+printf 'Fresh review done.\n\nReviewer: Changes %s\n' "$H" > "$FX/staged.md"; run
+ok "PIPE-GATE-BOT: a malformed .approve file is ignored -> marked ready" "$(ready && echo 1)" "rc=$rc $out"
 rv "$OLD"; run
-ok "P-964: claude[bot]'s approval on an older commit -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
-rv "$H"; rm -f "$FX/staged.md"; run
-ok "P-964: no staged line -> stays a draft" "$(none && said 'no staged file' && echo 1)" "rc=$rc $out"
-printf 'Fresh review done.\n\nReviewer: Approve %s\n' "$H" > "$FX/staged.md"; run
-ok "P-964: the .approve file holds more than the one line -> stays a draft" "$(none && said 'not exactly one line' && echo 1)" "rc=$rc $out"
-printf 'Reviewer: Approve %s\n' "$OLD" > "$FX/staged.md"; run
-ok "P-964: staged line names the parent, head commit changes more -> stays a draft" "$(none && said 'changes more than' && echo 1)" "rc=$rc $out"
-cmt "$SP"; run
-ok "P-964: staged line names the parent, head commit stages only that file -> marked ready" "$(ready && echo 1)" "rc=$rc $out"
+ok "PIPE-GATE-BOT: claude[bot]'s approval on an older commit -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
+rv "$H" CHANGES_REQUESTED; printf 'Reviewer: Approve %s\n' "$H" > "$FX/staged.md"; run
+ok "PIPE-GATE-BOT: claude[bot] requested changes on the head, a staged line does not help -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
 rm -f "$FX/reviews.json" "$FX/staged.md" "$FX/commit.json"
 
 # PIPE-247c (P-973 (c)): a head that only merges main into the approved parent keeps the parent's Approve.
