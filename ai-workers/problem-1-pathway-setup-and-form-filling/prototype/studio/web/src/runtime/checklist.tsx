@@ -339,7 +339,8 @@ function RequestDialog({ title, description, save, named, initial, close, send }
   return (
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={title} description={description}
       footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} onClick={() => void go()} data-request-save>{save}</Button></>}>
-      <form onSubmit={(e) => { e.preventDefault(); void go(); }} className="space-y-3">
+      {/* A date field takes Enter without submitting its form in Chromium: Enter in either field sends the request. */}
+      <form onSubmit={(e) => { e.preventDefault(); void go(); }} onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); void go(); } }} className="space-y-3">
         {named ? <Field label="Document name"><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_OTHER_NAME} data-other-name /></Field> : null}
         <Field label="Due date"><Input type="date" value={due} min={localDay()} onChange={(e) => setDue(e.target.value)} required data-request-due /></Field>
       </form>
