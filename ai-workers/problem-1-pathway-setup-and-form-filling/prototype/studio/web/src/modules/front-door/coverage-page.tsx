@@ -10,6 +10,7 @@ import { z } from "zod";
 import { APP_NAME, Frame, useWhere } from "@/components/frame";
 import { Notice, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
+import { NewTabLink } from "@/components/new-tab-link";
 
 const Form = z.object({ form_number: z.string(), title: z.string(), kind: z.string(), status: z.enum(["always", "conditional"]), editions: z.array(z.string()),
   cited: z.object({ url: z.string(), page: z.string().nullable(), quote: z.string(), date: z.string() }).nullable(), sample: z.boolean() });
@@ -33,7 +34,7 @@ async function load(): Promise<Coverage> {
 function Place() { useWhere([{ label: "Coverage" }], null); return null; }
 
 function FormSource({ f }: { f: Row["forms"][number] }) {
-  if (f.cited) return <a className="text-text-link underline" href={f.cited.url} target="_blank" rel="noreferrer" data-cited>Official page{f.cited.page ? `, p. ${f.cited.page}` : ""} · read {f.cited.date}</a>;
+  if (f.cited) return <NewTabLink href={f.cited.url} reason="outside site: the form's official canada.ca page" data-cited>Official page{f.cited.page ? `, p. ${f.cited.page}` : ""} · read {f.cited.date}</NewTabLink>;
   return <Pill tone="warn" title="The release does not carry this form's official page and date" className="text-[12px]"><span data-sample-form>Sample</span></Pill>;
 }
 
