@@ -6,6 +6,7 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Pill } from "@/components/ui/controls";
 import { coverageQuery } from "../../front-door/coverage-page";
 import { PROOF_KEYS as KEYS, proofWord } from "./proof-words";
 
@@ -25,12 +26,13 @@ export function ProofNumbers() {
             {KEYS.map((k) => (
               <div key={k} className="flex min-w-0 flex-col-reverse rounded-lg border border-border px-3 py-2" data-proof={k}>
                 <dt className="text-sm text-text-muted">{proofWord(k, q.data[k])}</dt>
-                <dd className="text-2xl font-semibold" data-proof-value>{q.data[k]}</dd>
+                <dd className="flex flex-wrap items-center gap-2"><span className="text-2xl font-semibold" data-proof-value>{q.data[k]}</span>
+                  {k === "editions" && q.data.sample_editions ? <Pill tone="warn" title="Their releases do not carry each form's official source yet (P-170)"><span data-proof-sample>Sample: {q.data.sample_editions} without an official source</span></Pill> : null}</dd>
               </div>
             ))}
           </dl>
           <p className="mt-2 text-xs text-text-muted" data-proof-basis>
-            Counted from the published configuration releases each time this page opens, never typed by hand. Form editions marked Sample on the Coverage page are not yet backed by an official source; fee amounts stay Sample until the immigration expert confirms them. <Link className="text-text-link underline" to="/coverage" data-proof-coverage-link>See what is covered</Link>.
+            Counted each time this page opens, never typed by hand: programs and form editions from the published configuration releases; fee lines from the fee table, for the published combinations only, each with its canada.ca page, IRCC's words and the date read. A form edition marked Sample is shown for illustration until its release carries the form's official source; fee amounts stay Sample until the immigration expert confirms them. <Link className="text-text-link underline" to="/coverage" data-proof-coverage-link>See what is covered</Link>.
           </p>
         </>
       )}

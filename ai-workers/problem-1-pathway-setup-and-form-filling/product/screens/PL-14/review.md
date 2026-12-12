@@ -1,0 +1,48 @@
+# PL-14 review: "By the numbers" strip on the public /trust page (Item R1.80, release 1 at 80%)
+
+Reviewer: fresh Opus context, round 1, exact head `9eeca6eeb725ad68131e644f8cf88c5da4745fab` (branch `claude/sharp-darwin-6si3se`, against origin/main `009bc09c23`). Root `REVIEW.md` governs.
+
+**1 Important, 1 Nit, 0 Pre-existing**
+
+Verdict (screen skill): **Ship after fixes**. Not a risky PR: public route only, no money, permissions, schema, migration or CI change (P-823: the Lead reads it after merge).
+
+## What I ran (isolated copy `rev_pl14` on :4626, live AI off, US$0, stopped after)
+* `npx tsx tests/check_pl14_proof_numbers_browser.ts 4626 xr_studio_rev_pl14`: **18/18, exit 0** (5 programs, 20 form editions, 7 cited fee lines; the planted sixth program gave 6 on the read and the strip, then went back; the markdown tool printed the same three numbers; axe clean at 1440 and 375).
+* My own Playwright walk (scratch script, not committed): axe (every tag) on the strip finds no violation and no "incomplete" at 375, 1024 and 1440; heading order h1 Trust > h2 By the numbers > the h2 cards; 200% zoom at 1024 (512 css px) has no sideways scroll; a keyboard user reaches "See what is covered" with a visible 2 px outline and Enter opens /coverage; Back shows 5, 20, 7 again; a 500 answer shows the error sentence and its link (axe clean); the loading skeleton is axe clean; an answer with no `editions` field (an older server) falls to the error sentence and shows no wrong number; /trust then /coverage makes **one** `/api/public/coverage` request (global `staleTime` 2 s, `web/src/lib/api.ts:63`), so "one read, not two" holds. Read time 34-48 ms (7.6 kB).
+* Fee count by hand from `samples/fee-table.json`: the four published combinations name 8 distinct lines; `biometrics` is a summary quote, so 7 count. `pr_adult` (also a summary) is not on a published combination. The 7 match the strip.
+
+## Done when, line by line
+| Done-when line | Proved by | Holds |
+|---|---|---|
+| strip's three numbers equal the release read on the same copy | PN1 pass, plus the page.route fail case (+40 shows on the strip) | Yes |
+| markdown tool prints the same three numbers | PN2 pass, closed-port exit 1 | Yes |
+| planted release with one more program raises the number, no code change | PN3 (SQL plant on an unpublished combination, 5 → 6 → 5) | Yes |
+| no number typed in the strip's source | PN4 TypeScript-AST scan, fails on a planted "12 programs" and a planted literal | Yes |
+| axe clean at 375 and 1440 | PN6 | Yes |
+The PR's mutation (citation filter loosened to "has any source" fails PN5) is a real fail case for the P-170 count.
+
+## Findings
+
+**1. Important · bug class: misleading Sample wording (P-170, AGENTS rule 4: values not from official sources are labelled Sample).**
+`web/src/modules/platform/trust/proof-numbers.tsx:32` says "Form editions marked Sample on the Coverage page are not yet backed by an official source", which tells a public reader that only some of the 20 editions are Sample. In fact every form is Sample: `api/src/coverage-rows.ts:91` sets `cited: null, sample: true` on every form, so all 20 are uncited. The figure itself (`proof-numbers.tsx:27-28`, words from `proof-words.ts:5`) carries no Sample label, and it sits next to "7 fee lines with an official citation", so the strip reads as if the editions were cited too. The markdown tool is already honest ("form editions are Sample until each carries an official source", `tools/proof-numbers.ts:17`). The strip is the one that falls short.
+*Fix:* drive the label from data rather than words. Either add `sample_editions` (editions whose form is `sample`) to `coverageOf` and show "Sample" on the figure while it is above 0, or word the figure "form editions covered (Sample: no official source yet)" while every form is `sample`. Then change the basis line to say plainly that the edition count is Sample. Add a PN case that fails when an all-Sample copy shows the figure without its Sample label.
+
+**2. Nit · bug class: source wording.** `proof-numbers.tsx:32` and `tools/proof-numbers.ts:17` both say "Counted from the published configuration releases". The fee count does not come from a release: it comes from the fee table, filtered to combinations that have a live release (`coverage-rows.ts:29-33`, `release-update.ts:25`). *Fix:* "…from the published configuration releases (fee lines: the dated fee table of the published combinations)…".
+
+## Concept, standards, code
+* No `screens/PL-14/concept.md`. The row spec stands in for it. Every item in the row is present: the strip on /trust, the markdown line, IR-14's read reused (shared `coverageQuery`, same key, loader and zod shape; no second read), no "capabilities proven" number.
+* Code: `officialCitation` correctly rejects http, look-alike hosts (`canada.ca.example.com`), a missing page, a non-IRCC quote and a bad date. `citedFeeLines` dedupes across the combination's own lines and its per-role lines, and guards the prototype with `hasOwnProperty`. The coverage SQL keeps only `RELEASED` releases of combinations that are not retired. No per-row requests, no authorisation surface (open read, no person, firm or case data).
+* a11y: `<dl>` with `flex-col-reverse` shows the number on top while the DOM order stays term then value. Screen readers read "programs, 5", which keeps the meaning (WCAG 1.3.2 met). The loading block has `role="status"` and a label.
+* Words (PRODUCT §3-§4): plain. Singular and plural come from `Intl.PluralRules`.
+
+## Questions for the tech lead (left-out work, P-582)
+1. **IR-8 BR-8 ("public page is static, calls no route, shows no live number").** This PR goes against the concept's wording. The test narrowing (`tests/check_ir8_trust_browser.ts:170-173`) is tight: only this exact path passes, and a planted `/api/platform/trust/live` still fails. I accept it as the least change the Done when needs. The concept line needs your one-line amendment.
+2. **Fees are not in a release.** Counting the fee table's cited lines of published combinations is defensible: the count follows publishing, and every counted line passes a strict official-citation test. When fees move into a release (fee table's "Part 2"), `citedFeeLines` should read the snapshot. Needs a register row so this is not lost.
+
+## Journey score
+**8.5 / 10, pass** (no criterion at 0). Report: `screens/PL-14/journey-test-reviewer-2026-12-12.md`. The half points lost are trust and sources (finding 1), plain words (finding 2) and speed (LCP not measured).
+
+## Not checked
+A real screen reader. An intended user's unaided walk (D17 and D20 stay simulated only). D1-D20 and the BIC-01-20 table (EXPERIENCE §6 case-side screens): not applicable to a public strip with no case. `graph.mjs` not rerun (the PR reports G1-G5 at 0).
+
+Reviewer: Changes 9eeca6eeb725ad68131e644f8cf88c5da4745fab

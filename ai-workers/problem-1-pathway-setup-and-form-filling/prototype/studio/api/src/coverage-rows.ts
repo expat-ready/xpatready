@@ -26,6 +26,8 @@ export type CoverageRow = {
 export type Coverage = { rows: CoverageRow[]; releases: number; programs: number; forms: number; sample_rows: number;
   /** PL-14 ("by the numbers", CR-831): distinct form editions (number and edition) the published releases fill. */
   editions: number;
+  /** PL-14 (P-170): how many of those editions are Sample (their release carries no official source for the form). */
+  sample_editions: number;
   /** PL-14: distinct fee lines of the published combinations that carry an official citation (P-170: an official
    *  canada.ca address, its page, IRCC's own words and the date read). Releases hold no fees yet (release-update.ts:
    *  "Fees are not part of a release yet; they come from the fee table"), so the lines are the fee table's rows of the
@@ -95,5 +97,6 @@ export function coverageOf(latest: ReleaseRow[], table: FeeTable = FEE_TABLE): C
   const filed = rows.flatMap((r) => r.forms.filter((f) => f.kind === "data_form"));
   return { rows, releases: rows.length, programs: new Set(rows.map((r) => JSON.stringify([r.client_type, r.pathway, r.program]))).size, forms: new Set(filed.map((f) => f.form_number)).size, sample_rows: rows.filter((r) => r.sample).length,
     editions: new Set(filed.flatMap((f) => f.editions.map((e) => JSON.stringify([f.form_number, e])))).size,
+    sample_editions: new Set(filed.filter((f) => f.sample).flatMap((f) => f.editions.map((e) => JSON.stringify([f.form_number, e])))).size,
     cited_fees: citedFeeLines(rows.map((r) => r.key).filter(Boolean), table).length };
 }

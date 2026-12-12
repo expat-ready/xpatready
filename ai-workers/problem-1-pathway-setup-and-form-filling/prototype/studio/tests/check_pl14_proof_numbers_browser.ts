@@ -34,7 +34,7 @@ const STRIP = fileURLToPath(new URL("../web/src/modules/platform/trust/proof-num
 const TOOL = fileURLToPath(new URL("../tools/proof-numbers.ts", import.meta.url));
 const { ok, summary } = recorder();
 const { call, sql } = client(PORT, DBNAME);
-type Numbers = Record<(typeof PROOF_KEYS)[number], number>;
+type Numbers = Record<(typeof PROOF_KEYS)[number] | "sample_editions", number>;
 
 // PN4: digits a person would read in the file: JSX text, string and template text outside className, numeric literals.
 function typedDigits(file: string, src: string): string[] {
@@ -56,12 +56,13 @@ async function strip(page: Page): Promise<Numbers> {
   await page.goto(`${BASE}/trust`);
   await page.waitForSelector("[data-proof] [data-proof-value], [data-proof-error]", { timeout: 30_000 });
   const got = await page.$$eval("[data-proof]", (els) => els.map((el) => [el.getAttribute("data-proof") ?? "", el.querySelector("[data-proof-value]")?.textContent?.trim() ?? "", el.querySelector("dt")?.textContent?.trim() ?? ""] as const));
-  const out = {} as Numbers;
+  const sample = await page.locator('[data-proof="editions"] [data-proof-sample]').textContent({ timeout: 1000 }).catch(() => null);   // absent is a valid answer (no Sample edition)
+  const out = { sample_editions: sample === null ? 0 : Number(/^Sample: (\d+) without an official source$/.exec(sample.trim())?.[1] ?? NaN) } as Numbers;
   for (const k of PROOF_KEYS) { const g = got.find((x) => x[0] === k); out[k] = g && /^\d+$/.test(g[1]) ? Number(g[1]) : NaN; if (g && g[2] !== proofWord(k, out[k])) out[k] = NaN; }
   return out;
 }
-const api = async (): Promise<Numbers> => { const r = await call("GET", "/public/coverage", undefined, null); if (r.status !== 200) throw new Error(`STOP  GET /api/public/coverage answered ${r.status}`); return Object.fromEntries(PROOF_KEYS.map((k) => [k, r.body[k]])) as Numbers; };
-const same = (a: Numbers, b: Numbers) => PROOF_KEYS.every((k) => Number.isInteger(a[k]) && a[k] === b[k]);
+const api = async (): Promise<Numbers> => { const r = await call("GET", "/public/coverage", undefined, null); if (r.status !== 200) throw new Error(`STOP  GET /api/public/coverage answered ${r.status}`); return Object.fromEntries([...PROOF_KEYS, "sample_editions"].map((k) => [k, r.body[k]])) as Numbers; };
+const same = (a: Numbers, b: Numbers) => [...PROOF_KEYS, "sample_editions" as const].every((k) => Number.isInteger(a[k]) && a[k] === b[k]);
 
 // PN4 (no server).
 {
@@ -89,6 +90,7 @@ const same = (a: Numbers, b: Numbers) => PROOF_KEYS.every((k) => Number.isIntege
     { combinationId: "2", version: 1, releasedAt: at, packVersion: null, snapshot: snap("x.two", "Two", [{ form_number: "IMM 1", form_kind: "data_form" }], [["IMM 1", "01-2024"]]) },
   ], table);
   ok("PL-14 PN5: editions are distinct form and edition pairs of filed forms (2), programs 2, cited fee lines 2", c.editions === 2 && c.programs === 2 && c.cited_fees === 2, { editions: c.editions, programs: c.programs, cited_fees: c.cited_fees });
+  ok("PL-14 PN5: an uncited form's editions are all Sample (2 of 2)", c.sample_editions === 2, c.sample_editions);
 }
 
 let browser: Browser | null = null;
@@ -113,11 +115,17 @@ try {
   const fake = await strip(page);
   ok("PL-14 PN1 fail: a planted answer for the read shows on the strip (the strip is the read's, not typed)", PROOF_KEYS.every((k) => fake[k] === want[k] + 40), fake);
   await page.unroute("**/api/public/coverage");
+  // P-170 (reviewer round 1, Important): the editions figure carries Sample with the read's own count while any edition is Sample.
+  ok("PL-14 PN1: the editions figure carries \"Sample: N without an official source\" with the read's count (every form is Sample today)", want.sample_editions === want.editions && got.sample_editions === want.sample_editions, { want: want.sample_editions, got: got.sample_editions });
+  await page.route("**/api/public/coverage", async (r) => { const real = await r.fetch(); const b = await real.json(); await r.fulfill({ response: real, json: { ...b, sample_editions: 0 } }); });
+  ok("PL-14 PN1 fail: with no Sample edition in the read, the Sample label is gone (it is the read's, not typed)", (await strip(page)).sample_editions === 0 && (await page.locator("[data-proof-sample]").count()) === 0);
+  await page.unroute("**/api/public/coverage");
 
   // PN2
   const md = spawnSync("npx", ["tsx", TOOL, String(PORT)], { encoding: "utf8", timeout: 120_000 });
   const line = md.stdout.trim();
   const printed = Object.fromEntries(PROOF_KEYS.map((k) => [k, Number(new RegExp(`\\*\\*(\\d+)\\*\\* ${proofWord(k, want[k])}(?: ·| \\()`).exec(line)?.[1] ?? NaN)])) as Numbers;
+  printed.sample_editions = Number(/ \(Sample: (\d+) without an official source\)/.exec(line)?.[1] ?? 0);
   ok("PL-14 PN2: the markdown tool prints the same three numbers, in markdown, exit 0", md.status === 0 && same(printed, want) && line.split("\n").length === 1, { status: md.status, line, stderr: md.stderr.slice(0, 300) });
   const closed = spawnSync("npx", ["tsx", TOOL, "1"], { encoding: "utf8", timeout: 120_000 });
   ok("PL-14 PN2 fail: pointed at a closed port the tool exits 1 and prints no line", closed.status === 1 && !closed.stdout.trim(), { status: closed.status, out: closed.stdout.slice(0, 200) });

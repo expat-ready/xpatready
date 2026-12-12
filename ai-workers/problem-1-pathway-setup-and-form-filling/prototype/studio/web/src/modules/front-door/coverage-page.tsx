@@ -17,7 +17,7 @@ const Form = z.object({ form_number: z.string(), title: z.string(), kind: z.stri
 const Row = z.object({ key: z.string(), client_type: z.string().nullable(), pathway: z.string().nullable(), program: z.string(), category: z.array(z.string()), label: z.string(),
   release: z.object({ label: z.string(), released_at: z.string() }), sample: z.boolean(), forms: z.array(Form) });
 // PL-14: editions and cited_fees feed the Trust page's "by the numbers" strip (platform/trust/proof-numbers.tsx).
-export const Coverage = z.object({ rows: z.array(Row), releases: z.number(), programs: z.number(), forms: z.number(), sample_rows: z.number(), editions: z.number(), cited_fees: z.number() });
+export const Coverage = z.object({ rows: z.array(Row), releases: z.number(), programs: z.number(), forms: z.number(), sample_rows: z.number(), editions: z.number(), sample_editions: z.number(), cited_fees: z.number() });
 type Coverage = z.infer<typeof Coverage>;
 type Row = z.infer<typeof Row>;
 
