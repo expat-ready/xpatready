@@ -6,17 +6,15 @@ A PR head counts as reviewed when EITHER holds:
   1. comment path (unchanged, the founder's own line still counts): the last "Reviewer:" verdict that can be about the
      head (it names the head, a prefix of it, or no SHA), in a comment by a writer (OWNER, MEMBER, COLLABORATOR; never
      a [bot] login; only logins in `who` when given), is "Reviewer: Approve <the full 40-hex head>";
-  2. staged path (new, BOTH together, on the EXACT head of a PR whose head is in this repository):
-     (a) the newest pull-request review by claude[bot] (the Claude Approvals app, .claude/approvals.yml; user type Bot)
-         whose commit_id is the head is APPROVED;
-     (b) product/qa/reviews/<branch, "/" -> "-">.approve, read from the tree AT THE HEAD, is, byte for byte, the whole
-         line "Reviewer: Approve <40 lowercase hex>" and at most one "\n" (Lead 69's ruling, 8 Dec: no Markdown is read;
-         anything else, any other byte, a BOM, CRLF, a second line: refused), naming the head, or naming the head's only
-         parent when the head commit adds or modifies only that file and/or <branch>.pr-comments.md (no rename, nothing
-         else: the commit that stages the line moves the head). <branch>.pr-comments.md stays the reviewer's prose for
-         people; the gate does not read it. A review round that ends on Changes deletes <branch>.approve in the commit
-         that stages its review (a stale file names an older commit and is refused anyway).
-The fresh reviewer agent writes (b); this gate cannot see who typed it, so (a) on the same head is the second key.
+  2. bot path (PIPE-GATE-BOT, founder 12 Dec through the Founder desk: "I'll follow your recommendation", option (b)):
+     the newest pull-request review by claude[bot] (the Claude Approvals app, .claude/approvals.yml; user type Bot)
+     whose commit_id is the EXACT head is APPROVED, the PR's head is in this repository, and no writer's last
+     "Reviewer:" verdict on the head is other than an Approve (a writer's Changes still vetoes). The lane no longer
+     stages product/qa/reviews/<branch>.approve: the gate does not read it (before 12 Dec it was the second key,
+     P-964; a classifier refused lanes and the Lead that step, stalling IR-4, PL-13, STAGING-SEED and #6527).
+     staged(), staged_line(), staged_from_api() and staged_from_git() stay as a library for lead-blockers.py.
+Risky paths keep their own keys: Claude Code Review (.claude/approvals.yml), the Lead's read for money and migration
+paths (rule 3 below) and the founder's merge for pipeline, policy and agent-settings files.
 The Lead's reads for money and migration paths (P-823, lead-read-paths.txt) are judge_pr()'s rule 3. Kept elsewhere:
 Claude Code Review on risky paths (.claude/approvals.yml), the PR-author exclusion for after-reads (after-read-owed.sh).
 
@@ -171,7 +169,7 @@ def staged_from_api(get, repo, head, branch):
 
 
 def judge(head, branch, comments, get, repo, pr, who=None, head_repo=None):
-    """Path 1, else path 2 (a)+(b). get(path) returns parsed JSON or raises FileNotFoundError (404) / Unread.
+    """Path 1, else path 2 (claude[bot] APPROVED on the exact head of a PR in this repository; no .approve file). get(path) returns parsed JSON or raises FileNotFoundError (404) / Unread.
     head_repo: the PR's head.repo.full_name when the caller has it, else read here; the staged path needs it to be
     this repository (a fork author could stage the line in the fork; Lead 69 round 5)."""
     head = (head or "").lower()
@@ -192,15 +190,8 @@ def judge(head, branch, comments, get, repo, pr, who=None, head_repo=None):
         p = get("repos/%s/pulls/%s" % (repo, pr))
         head_repo = ((p.get("head") or {}).get("repo") or {}).get("full_name") if isinstance(p, dict) else None
     if str(head_repo or "").lower() != repo.lower():
-        return {"ok": False, "how": "", "at": None, "why": "the head is in another repository (%s): the staged path needs this one" % (head_repo or "none")}
-    ok, why, named = staged_from_api(get, repo, head, branch)
-    if not ok:
-        return {"ok": False, "how": "", "why": "claude[bot] approved this head but " + why, "at": None}
-    if named != head:
-        c2, last2 = comment_verdict(comments, named, who)
-        if last2 and c2 is None:
-            return {"ok": False, "how": "", "at": None, "why": "the staged Approve names %s, where a writer's last verdict is not an Approve (last: %s)" % (named[:12], last2.strip()[:80])}
-    return {"ok": True, "how": "claude[bot] APPROVED on %s and %s (P-964)" % (head, why), "why": "", "at": r.get("submitted_at")}
+        return {"ok": False, "how": "", "at": None, "why": "the head is in another repository (%s): the bot path needs this one" % (head_repo or "none")}
+    return {"ok": True, "how": "claude[bot] APPROVED on %s (P-964, PIPE-GATE-BOT)" % head, "why": "", "at": r.get("submitted_at")}
 
 
 CMP_CAP = 300   # GitHub's compare lists at most 300 files: a list that long may be cut, so it proves nothing
