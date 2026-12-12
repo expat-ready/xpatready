@@ -1,0 +1,8 @@
+<!-- J42-TARGET (branch claude/gallant-cerf-7sq4qx, PR #6574): steps for the tech lead or the Founder desk. A lane's REST call to mark a PR ready or to label it is refused by hook P-911 ("everything else (labels, ready, merge, gate lines) goes in the comments file for the Lead"), so the requests are staged here. -->
+
+1. Already on the PR (comment 7646560694): `Reviewer: Approve 31966c1b07301347ac886c2415f9b120cc211525`. That is the fresh Opus reviewer's round-2, diff-only approval of round 1's fixes (round 1: Changes 7a5bfab79b, comment 7646474509). The only commit after it is records only: this file and the round-2 review file. Check that `git diff 31966c1b07301347ac886c2415f9b120cc211525..<PR head> --stat` shows only `product/qa/reviews/claude-gallant-cerf-7sq4qx.pr-comments.md` and `product/screens/J-42/review-j42-target.md`.
+2. The tech lead or the Founder desk: mark #6574 ready (`gh api -X POST repos/expat-ready/xpatready/pulls/6574/ccr/ready_for_review`), then add the label `review: approved`. It is an app-code PR in the screens queue: one web file (`manage-page.tsx`) and one test (`check_fo3w_manage_browser.ts`). It touches no pipeline, policy, schema or agent-settings file.
+3. Why it matters: it turns main's nightly green again (R1.3). j_42 W2's axe step fails at some hours (QA-1074). The committed FO-3w check now proves the fix at any hour.
+4. Open questions for the tech lead are in the PR body: the sticky bar is gone (recommendation: keep it so); QA-1074 and QA1074-SLOTS close at merge; a new row for the keyboard Tab run (pre-existing).
+
+The round-2 review text is also on the PR (comment 7646560694) and in `screens/J-42/review-j42-target.md`.

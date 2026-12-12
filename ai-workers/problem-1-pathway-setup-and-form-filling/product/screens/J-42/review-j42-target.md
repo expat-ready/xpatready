@@ -50,3 +50,25 @@ A real screen reader. Real touch scrolling on a phone (the swipe behaviour comes
 Screenshots (scratch, git-ignored): `/tmp/claude-0/s/340233950252/scratchpad/rev/shots/move-375x667.png`, `focus-375.png`, `move-1440x900.png`, `move-720x450.png`, `move-1024x768.png`.
 
 Reviewer: Changes 7a5bfab79b2662e8fefdc0b87452598166b5569f
+
+---
+
+# Round 2 (diff only, P-277): `git diff 7a5bfab79b..31966c1b07`
+
+Head `31966c1b07301347ac886c2415f9b120cc211525`. I read only this diff. **Summary: 0 Important, 0 Nit, 0 Pre-existing (new).**
+
+* **I1: fixed.** `tests/check_fo3w_manage_browser.ts:293-316` adds "FO-3w J42-TARGET (SC 2.5.8)" at 360×640 and 1440×600:
+  * It asserts the list is taller than the screen, so the check can bite.
+  * It scrolls the page 0–400 px in 8 px steps. At each step, it clips every time to its scroll box and asserts that no `[data-move-bar] button` overlaps the visible part. Then it runs axe `target-size`.
+  * Why it catches the old bug: on main's code the list does not scroll, so the "box" is the whole list. The sticky bar lies over the row at the screen's bottom edge at y=0, and the check fails.
+  * It does not depend on the clock: the suite uses a fixed clock, and the overlap test needs no particular number of rows (`tall` guards that).
+  * My run on a fresh isolated copy (:4447, head 31966c1b07): **exit 0, 52/52**, both lines `{"tall":true,"over":[],"axe":[]}`.
+  * The mutation (main's file put back: 50/52, exit 1) is the builder's run. I did not repeat it; the logic above shows why it fails.
+* **N1: fixed.** `manage-page.tsx:168` adds `scroll-my-1`, a 4 px scroll margin, wider than the 3 px ring.
+* **N2: fixed.** `check_fo3w_manage_browser.ts:284,292` no longer says "sticky".
+* **P1:** raised as a new-row question for the tech lead in the PR body. It is not this PR's to fix.
+* PR body: Done when, Mutation and Risk are updated to the committed check. The sticky-bar question stays open for the tech lead, as in round 1.
+
+The review and journey files in the diff are my own round-1 files, committed by the builder. I did not review them.
+
+Verdict: Approve 31966c1b07301347ac886c2415f9b120cc211525
