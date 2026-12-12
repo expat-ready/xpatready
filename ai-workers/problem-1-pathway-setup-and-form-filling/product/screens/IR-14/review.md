@@ -224,3 +224,28 @@ the root cause.
   browser check is re-running on a fresh copy. This Approve assumes it passes at 55/55; a failure reopens this round.
 
 Reviewer: Approve c23aa321dc1345ea7bf6872d834c25a6f2d7f3b7
+
+## Round 7 (PR #6511; diff only: `git diff a78346fbeb..24a5bf62a9`; head `24a5bf62a91f26e3f0b255ac82523abaefa4cbac`)
+
+**0 Important, 0 Nit, 0 Pre-existing.** Journey score unchanged: **8.5/10, pass**. This is a fix for a CI failure
+(pr-suites part 5, `check_forms_qa53.ts`: the list of reviewed reads that are not configuration reads), and it goes to
+the root cause. The suite was right to fail: the PR added an open read without adding it to the reviewed list.
+
+* **The line.** `tests/check_forms_qa53.ts:65` gives `"/api/public/coverage": "open"`, in sorted order next to
+  `/api/public/plans`. It is written the same way as the other public lines.
+* **Its description matches what the read returns** (`api/src/coverage-rows.ts`, `Coverage`/`CoverageRow`/`CoverageForm`).
+  * What the read returns per combination:
+    * the trail: client type, pathway, program and category;
+    * its name and its configuration `key` (for example `vv.single`). The key is a configuration name, not a database id; the SQL casts `combination_id` but `coverageOf` never puts it in a row;
+    * `release.label` and `released_at`;
+    * a Sample flag;
+    * its forms, each with number, title, kind, Needed (`status`), editions, Sample, and `cited` (address, page, quote and date when the release has them; null today);
+    * the four totals for the whole page.
+  * "No id, author, firm, case or person data" holds. The SQL builds only these fields with `jsonb_build_object`, and the
+    browser check asserts that no firm, case or person field is in the answer.
+  * The description does not name Needed, the Sample flags, `cited` or the totals. It is a summary, not a field list,
+    as its neighbours are, so I raise nothing.
+* **No app code changed.** Only the test's reviewed list changed. Builder's result: `run-suites.sh --only
+  check_forms_qa53.ts` PASS 53/53.
+
+Reviewer: Approve 24a5bf62a91f26e3f0b255ac82523abaefa4cbac

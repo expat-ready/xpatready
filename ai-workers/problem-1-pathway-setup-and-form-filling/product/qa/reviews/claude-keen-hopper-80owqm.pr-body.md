@@ -49,6 +49,8 @@ Mutation: dropped one release row in `api/src/coverage.ts` (`rows.slice(1)` befo
 
 **CI `fast` on 2e35c5682d (answered in c23aa321dc):** "check_pl20_new_tab_guard.ts … every _blank and window.open( in web/src names its reason" (PL-20, a rule new on main since #5635). The cited official-page link now uses the shared `NewTabLink` with reason "outside site: the form's official canada.ca page". `static-sweeps.mjs --base origin/main`: exit 0 (every sweep PASS). eslint on the five IR-14 files: exit 0. Browser check on a fresh isolated copy (`screens_ir14d`): **55/55, exit 0**. The link shows only for a cited form, and no seeded release has one yet (question 1), so the guard and tsc cover it, not the walk.
 
+**pr-suites part 5 on a78346fbeb (answered in 24a5bf62a9):** `check_forms_qa53.ts` failed twice, so not a flake: "QA-53: the reads that are not configuration reads are exactly the reviewed list … a new exception fails here until reviewed". The new open read `GET /api/public/coverage` is now on that list, with what it returns, as PL-8 and PL-5 added theirs. `run-suites.sh --only check_forms_qa53.ts`: PASS 53/53.
+
 **Checks on #5635 (its base, for the record)**
 * Round 1 head 88f561f582: `check_ir14_coverage_browser.ts` **42/42**. (First run 41/42: sideways scroll at 375, fixed with `min-w-0`.)
 * Round 2 head (below): **53/53, exit 0**. Mutation re-run on the SQL read: with ` AND c.retired_at IS NULL` removed, **52/53, exit 1** (CV2 retired line); restored, 53/53.
