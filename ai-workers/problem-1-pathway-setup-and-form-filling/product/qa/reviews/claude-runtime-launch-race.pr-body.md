@@ -34,9 +34,12 @@ On the demo: nothing to see unless two people start the same form's AI draft in 
 Docs read: none (no new library API)
 
 ## Review
-(filled after the review round)
+* Round 1 at f1e0e80f53 (whole head, fresh `screen-reviewer`): **Approve**, 0 Important, 2 Nit, 1 Pre-existing (`qa/reviews/claude-runtime-launch-race.review.md`). It ran the suite on 4 fresh copies of its own (35/35 each) and checked that `ignoreJobs` cannot come from a client, the API answer is unchanged, and the re-plans call no model. No breaker: no screen, money, permission or schema change.
+  * Nit 1: the bound of 3 re-plans counts blocking jobs, not launches, so a loser whose rival queued more than 3 of the same files still reads "The work changed …" (it is still refused, and nothing is queued). Not fixed here; the row is about the two-launch race in C3.1. Follow-up if wanted: leave out one whole batch (`batchId`) at a time.
+  * Nit 2: the loser reads one of two "Being mapped in …" texts depending on timing (the plan's "the AI draft is queued …" or the guard's "… started a moment ago …"). Both meet the row. Left as is.
+  * Pre-existing: two launches of the same source in the same combination still give "The work changed" (no "elsewhere" target). This was the same before this PR and is outside this row.
 
 ## Questions
-None.
+Question for the tech lead: should review Nit 1 (bound by batch, not by job) and the Pre-existing finding (same source, same combination) become X-rows? My recommendation: no for now. Both still refuse and queue nothing; only the words differ.
 
 Context share: about 35%. Cost: US$0.
