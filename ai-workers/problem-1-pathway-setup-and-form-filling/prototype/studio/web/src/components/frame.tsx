@@ -147,6 +147,19 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
   );
 }
 
+/** ADOPT-05 (CR-870): the page scaffold new pages use: one h1 (the crumb trail, the frame's own line above, ends at the same
+ *  words), an optional intro under it and an actions slot on the right that wraps below the heading at narrow widths. The
+ *  page's body follows it. `headingRef` lets a page move focus to its heading (offices, firm profile). */
+export function PageScaffold({ title, intro, actions, headingRef, focusable = false }: { title: string; intro?: React.ReactNode; actions?: React.ReactNode;
+  headingRef?: React.Ref<HTMLHeadingElement>; /** The heading takes focus from script (tabIndex -1). */ focusable?: boolean }) {
+  return (
+    <header className="flex flex-wrap items-start justify-between gap-3" data-page-scaffold>
+      <div className="min-w-0"><h1 ref={headingRef} tabIndex={focusable || headingRef ? -1 : undefined} className="text-2xl font-semibold outline-none">{title}</h1>{intro}</div>
+      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2" data-page-actions>{actions}</div> : null}
+    </header>
+  );
+}
+
 /** IR-3: the firm's logo in the header, decorative (the firm's name is written beside it); gone if the image does not load. */
 function FirmLogo({ src }: { src: string }) {
   const [failed, setFailed] = React.useState(false);
