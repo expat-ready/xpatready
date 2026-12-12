@@ -41,7 +41,7 @@ const sha = (x: string) => createHash("sha256").update(x).digest("hex");
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const FNS = ["case_firm_id_of_key(text)", "case_firm_of_case(uuid)", "case_firm_of_link(text)", "case_firm_of_link_session(text)", "case_firm_of_client(text)", "case_other_firms_in_workspace(uuid, uuid[])",
   // QA1076-DOOR: the item, filing and review round lookups (20261212180000_shared__qa1076_door_children).
-  "case_firm_of_item(uuid)", "case_firm_of_filing(uuid)", "case_firm_of_review(uuid)"];
+  "case_firm_of_item(uuid, text)", "case_firm_of_filing(uuid, text)", "case_firm_of_review(uuid, text)"];
 
 // ------------------------------------------------------------------------------------------ 1. the scratch database
 function scratch() {
@@ -88,7 +88,7 @@ function scratch() {
     const R = "xr_case_lookup";
     const owned = sql(`select string_agg(n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where p.proowner = '${R}'::regrole`);
     ok("CS-W3 DW8 pass: xr_case_lookup owns exactly the nine lookup functions (CS-W1's one, part 1's four, the reset's count and QA1076-DOOR's three), all in case_lookup",
-      owned === "case_lookup.case_firm_id_of_key(key text),case_lookup.case_firm_of_case(case_id uuid),case_lookup.case_firm_of_client(actor text),case_lookup.case_firm_of_filing(filing_id uuid),case_lookup.case_firm_of_item(item_id uuid),case_lookup.case_firm_of_link(token_hash text),case_lookup.case_firm_of_link_session(token_hash text),case_lookup.case_firm_of_review(round_id uuid),case_lookup.case_other_firms_in_workspace(ws uuid, firms uuid[])", owned);
+      owned === "case_lookup.case_firm_id_of_key(key text),case_lookup.case_firm_of_case(case_id uuid),case_lookup.case_firm_of_client(actor text),case_lookup.case_firm_of_filing(filing_id uuid, actor text),case_lookup.case_firm_of_item(item_id uuid, actor text),case_lookup.case_firm_of_link(token_hash text),case_lookup.case_firm_of_link_session(token_hash text),case_lookup.case_firm_of_review(round_id uuid, actor text),case_lookup.case_other_firms_in_workspace(ws uuid, firms uuid[])", owned);
     const defs = sql(`select string_agg(p.proname || ':' || p.prosecdef || ':' || array_to_string(p.proconfig, ';'), ' | ' order by p.proname) from pg_proc p where p.proowner = '${R}'::regrole`);
     ok("CS-W3 DW8 pass: each is SECURITY DEFINER with search_path pinned, pg_temp last (pg_proc.proconfig)",
       defs.split(" | ").length === 9 && defs.split(" | ").every((d) => d.endsWith(":true:search_path=pg_catalog, public, case_lookup, pg_temp")), defs);

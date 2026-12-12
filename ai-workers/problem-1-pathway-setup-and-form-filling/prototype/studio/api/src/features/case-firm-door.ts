@@ -50,11 +50,12 @@ export type DoorLookups = {
   ofActor(a: Actor): Promise<string | null>;
   ofCase(caseId: string): Promise<string | null>;
   ofClient(actorId: string): Promise<string | null>;
-  /** QA1076-DOOR (QA-1076): the firm of the case of the filing item, filing or review round named in the path, or null.
-   *  Absent: such a path falls back to the client's firms (ofClient), as before. */
-  ofItem?(itemId: string): Promise<string | null>;
-  ofFiling?(filingId: string): Promise<string | null>;
-  ofReview?(roundId: string): Promise<string | null>;
+  /** QA1076-DOOR (QA-1076): the firm of the case of the filing item, filing or review round named in the path, when the
+   *  client actorId has a case in that firm; else null (breaker Minor 1 on #6632). Absent: such a path falls back to the
+   *  client's firms (ofClient), as before. */
+  ofItem?(itemId: string, actorId: string): Promise<string | null>;
+  ofFiling?(filingId: string, actorId: string): Promise<string | null>;
+  ofReview?(roundId: string, actorId: string): Promise<string | null>;
   ofLink(tokenHash: string): Promise<string | null>;
   ofLinkSession(tokenHash: string): Promise<string | null>;
   /** QA-896: the firm of a valid staff session (PF-4's identity), or null for a session that is not valid. Absent: no
@@ -109,10 +110,11 @@ export async function doorFirm(req: DoorReq, look: DoorLookups): Promise<string 
     const inPath = CASE_IN_PATH.exec(path);
     if (inPath) return look.ofCase(inPath[1].toLowerCase());
     // QA1076-DOOR (QA-1076): a path naming an item, filing or review round runs as that row's case's firm, so a client
-    // whose cases sit in two firms reaches the route's own answer (an officer-only step: 403) instead of 409.
+    // whose cases sit in two firms reaches the route's own answer (an officer-only step: 403) instead of 409. Only a firm
+    // the client has a case in (breaker Minor 1): another firm's row finds no firm, and the route answers 404.
     const child = CHILD_IN_PATH.exec(path);
     const ofChild = child ? { items: look.ofItem, filings: look.ofFiling, reviews: look.ofReview }[child[1].toLowerCase() as "items" | "filings" | "reviews"] : undefined;
-    return child && ofChild ? ofChild.call(look, child[2].toLowerCase()) : look.ofClient(actor.id);
+    return child && ofChild ? ofChild.call(look, child[2].toLowerCase(), actor.id) : look.ofClient(actor.id);
   }
   return look.ofActor(actor);
 }
@@ -215,9 +217,9 @@ export function dbLookups(db: Db, identity?: PlatformIdentity): DoorLookups {
       }
     },
     // QA1076-DOOR: migration 20261212180000_shared__qa1076_door_children.
-    ofItem: (id) => one(db.$queryRaw`select case_lookup.case_firm_of_item(${id}::uuid)::text as id`),
-    ofFiling: (id) => one(db.$queryRaw`select case_lookup.case_firm_of_filing(${id}::uuid)::text as id`),
-    ofReview: (id) => one(db.$queryRaw`select case_lookup.case_firm_of_review(${id}::uuid)::text as id`),
+    ofItem: (id, actor) => one(db.$queryRaw`select case_lookup.case_firm_of_item(${id}::uuid, ${actor})::text as id`),
+    ofFiling: (id, actor) => one(db.$queryRaw`select case_lookup.case_firm_of_filing(${id}::uuid, ${actor})::text as id`),
+    ofReview: (id, actor) => one(db.$queryRaw`select case_lookup.case_firm_of_review(${id}::uuid, ${actor})::text as id`),
     ofLink: (h) => one(db.$queryRaw`select case_lookup.case_firm_of_link(${h})::text as id`),
     ofLinkSession: (h) => one(db.$queryRaw`select case_lookup.case_firm_of_link_session(${h})::text as id`),
   };

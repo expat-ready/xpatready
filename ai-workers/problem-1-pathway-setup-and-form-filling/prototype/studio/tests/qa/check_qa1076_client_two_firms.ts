@@ -11,8 +11,12 @@
 //   3. staff unchanged: each firm's officer reads their own item (200); the Sample firm's officer gets 404 on the solo
 //      firm's item, filing and review round (another firm's rows, as a made-up id).
 //   4. a made-up item id for user-P: the route's own 404, never 409.
+//   5. breaker Minor 1 / reviewer Nit on #6632: user-Q (CLIENT_B), with one case in the solo firm only, asks for firm A's
+//      item and filing → 404, as a made-up id; the review round answers as a made-up round does (the door never runs a client as a firm they have no case
+//      in, so an existing id there is not told from a made-up one).
 // Mutation: in case-firm-door.ts doorFirm, return look.ofClient(actor.id) for item paths (restore the old fall-through)
-// → section 1's item lines answer 409 and fail. Isolated copy only, never :4400. No model call (US$0). Run from prototype/:
+// → section 1's item lines answer 409 and fail. Mutation 2: drop the lookups' "client has a case in that firm" clause
+// (migration) → section 5 answers 403 on firm A's item and filing and fails. Isolated copy only, never :4400. No model call (US$0). Run from prototype/:
 //   zsh studio/tools/isolated.sh rt_qa1076 4481 start --ttl 60 AI_LIVE=off && trap 'zsh studio/tools/isolated.sh rt_qa1076 4481 stop' EXIT && studio/node_modules/.bin/tsx --tsconfig studio/api/tsconfig.json studio/tests/qa/check_qa1076_client_two_firms.ts 4481 xr_studio_rt_qa1076
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
@@ -21,7 +25,7 @@ const [PORT, DBNAME] = [process.argv[2] ?? "4481", process.argv[3] ?? "xr_studio
 if (PORT === "4400") { console.error("refused: never the shared demo (:4400)"); process.exit(2); }
 const STUDIO = join(import.meta.dirname, "..", "..");
 const m3 = await import("../../acceptance/lib/m3.ts");
-const { call, sql, ok, main, firms, openCase, prepare, yearsAgo, CLIENT, OFFICER } = m3;
+const { call, sql, ok, main, firms, openCase, prepare, yearsAgo, CLIENT, CLIENT_B, OFFICER } = m3;
 
 let vv = sql("select id from combination where combination_key='vv.single'");
 if (!vv) {
@@ -74,4 +78,15 @@ await main("QA1076-DOOR", "A client in two firms is refused an officer-only step
 
   const madeUp = await call("POST", "/runtime/items/00000000-0000-4000-8000-000000000000/sign-steps/print", {}, CLIENT);
   ok("4: a made-up item id for user-P → the route's own 404, never 409", madeUp.status === 404, { status: madeUp.status, body: madeUp.body });
+
+  const q = await call("POST", "/runtime/cases", { combinationId: vv, reference: `QA1076-Q-${Date.now().toString(36)}`, clientActor: CLIENT_B, principal: { displayName: "Sample Client B" }, representative: solo, caseOfficers: [solo] }, solo);
+  const qFirms = sql(`select count(distinct firm_id) from runtime_case where client_actor_id='${CLIENT_B}'`);
+  const qItem = await call("GET", `/runtime/items/${ia}`, undefined, CLIENT_B), qPrint = await call("POST", `/runtime/items/${ia}/sign-steps/print`, {}, CLIENT_B);
+  const qFiling = await call("POST", `/runtime/filings/${fa}/ready`, undefined, CLIENT_B), qRound = await call("GET", `/runtime/reviews/${ra}`, undefined, CLIENT_B);
+  // The review route refuses a client before it reads the round (review-rounds.ts roundOf), so it answers alike for a
+  // made-up round: the line compares the two.
+  const qRoundMadeUp = await call("GET", "/runtime/reviews/00000000-0000-4000-8000-000000000000", undefined, CLIENT_B);
+  ok("5 (breaker Minor 1): user-Q, a client in the solo firm only, gets 404 on firm A's item (read and print) and filing, and firm A's review round answers as a made-up one",
+    q.status < 300 && qFirms === "1" && [qItem, qPrint, qFiling].every((x) => x.status === 404) && qRound.status === qRoundMadeUp.status && qRound.status >= 400,
+    { open: q.status, qFirms, item: qItem.status, print: qPrint.status, filing: qFiling.status, round: qRound.status, roundMadeUp: qRoundMadeUp.status });
 });
