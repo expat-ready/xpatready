@@ -127,6 +127,8 @@ model Case {
   readValuesFirm          ReadValue[]          @relation("ReadValueCaseFirm")
   answerChecksFirm        AnswerCheck[]        @relation("AnswerCheckCaseFirm")
   importedValues          CaseImportedValue[]  @relation("CaseImportedValueCaseFirm") // AG7-IMPORTCASE
+  linksFrom               CaseLink[]           @relation("CaseLinkFrom") // RQ-07 part 1 (case-links.prisma)
+  linksTo                 CaseLink[]           @relation("CaseLinkTo") // RQ-07 part 1
 
   @@unique([id, firmId])
   @@unique([workspaceId, firmId, idempotencyKey])
