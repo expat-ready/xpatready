@@ -79,3 +79,50 @@ A real screen reader; 200 % zoom by hand (400 px width as a stand-in); an intend
 
 Verdict: Changes d57f237f0eaffcde6e7f9c3c1ff1bda92df41695
 Reviewer: Changes d57f237f0eaffcde6e7f9c3c1ff1bda92df41695
+
+## Round 2 (diff only: d57f237f..4dd388bd, then 4dd388bd..853e600f)
+Read only `git diff d57f237f 4dd388bd` (7 code files, the PR body, the round-1 records) and `git diff 4dd388bd 853e600f`
+(the PR body only: results filled in, questions renumbered; it changes no code and nothing judged below). Journey score
+unchanged at **8.5 / 10** (not re-run: the panel diff is the request body and one wrap class, covered by the check's browser lines).
+
+**Summary: 0 Important, 1 Nit, 1 Pre-existing.** I1 fixed; one new Nit (N3, latent); P1 stays pre-existing.
+
+### What I ran
+* Pure part of `tests/check_pl16c_release_words.ts`: 14/14 PASS, including "change list (review I1) … lists no change"
+  (`[]`) and its fail case (worded "Client wording" and "Country list" lines, no raw key).
+* Isolated copy `rev2_pl16c` on :4446 (stopped after): full check **40/40, exit 0** at 4dd388bd.
+* Postgres 18.3, `standard_conforming_strings` on: the migration's class
+  `[[:cntrl:]­…​-‏ -‮⁠-⁤⁦-⁩ㅤ﻿ﾠ]` matches U+200B, U+200D,
+  U+202E, U+2064, U+3164, U+FEFF, U+00AD, tab, new line; does not match U+2065 (outside the ranges), plain English or
+  accented text, the literal text `​` or `-`. The `\uXXXX` escapes work inside the bracket (ARE keeps `\` special there).
+* Scratch probe: all **43** drafted wordings (`DRAFTED`) pass the stricter `clientWordsProblem` and the database class
+  (0 refused), so checkpoint step 107 still accepts every one (the release line shows 23 accepted on vv.single's release).
+
+### Round-1 findings
+* **I1 (change list): fixed.** `engine/validate.ts:165` covers `client_words_from_release` and `country_lists`;
+  `:151-160` names an accepted wording and a list's edition and size in words. Test with fail case and a stated mutation.
+  Note: after the seed, a combination released before PL-16c shows three "Country list added" lines; that is real
+  release content (the next release freezes the lists), named in words, so it is correct, not I1 again.
+* **N1 (seed outside the lock): answered** with a one-line reason (only Demo's load and the checkpoint run it, before
+  anyone edits). Accepted as a Nit left open.
+* **N2 (placeholders): fixed** at 853e600f (40/40 and 60/60 with exit codes; no `RESULT_`/`FINAL_RUN` left).
+* **P1 (refusals as a toast): Pre-existing**, unchanged; logged for a later row.
+* **Breaker M1, m1:** `UNSEEN` (`library-client-words-seed.ts:67`) and the database check refuse invisible, format,
+  direction and filler characters; verified above. The app is stricter than the database (it also refuses a no-break
+  space and double spaces), which is the safe direction.
+* **m2:** "?" and at least two words of letters (`:79`). **m3:** `text` required (`library-client-words.ts:102`).
+  **m4:** `seen` compared under the field lock, 409, nothing saved (`:123`; tested). **m5:** every current lineage
+  revised (`:125`). **m6:** each CHECK branch starts with IS NOT NULL tests (`migration.sql:183-187`; tested with the
+  NULL-status row). **m7:** `[overflow-wrap:anywhere]` on the preview (`client-words-panel.tsx:32`). **m8:** with I1.
+
+### New finding
+**N3 (Nit): the stale check compares against rows the page does not show; class "conflict check against a different
+row than the one shown".** `api/src/library-client-words.ts:123` refuses with 409 if *any* current lineage's text differs
+from `seen`, but the panel sends `seen` from `placements[0]` only (`api/src/studio.ts:618`, `web/src/pages/library.tsx:178`).
+If a field ever had two current lineages with different stored text (for example, a new lineage placed after one was
+accepted), every accept from the panel would be 409 and reloading would not help. Latent today: every writer uses
+lineage = field key (round 1), so no field has two lineages. Fix: compare `seen` with the newest-version current row
+(the one the page shows), or have the page send the texts it shows per lineage.
+
+Verdict: Approve 853e600fdbf9ad7f1481de26f8ad41b4fd19ae75
+Reviewer: Approve 853e600fdbf9ad7f1481de26f8ad41b4fd19ae75
