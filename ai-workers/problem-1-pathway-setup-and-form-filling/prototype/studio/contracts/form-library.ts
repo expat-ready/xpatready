@@ -56,10 +56,12 @@ export const OnlineOnlyBody = z.object({
     url: z.string().trim().url("Paste the address of the form's official page."),
     // Breaker r1 m3: words, not invisible characters (letters left once zero-width and format characters are removed).
     quote: z.string().trim().min(10, "Quote the page's own words (10 to 400 characters).").max(400, "Quote the page's own words (10 to 400 characters).")
-      .refine((q) => (q.replace(/[\p{Cf}\s]/gu, "").match(/\p{L}/gu) ?? []).length >= 10, "Quote the page's own words (10 to 400 characters)."),
+      .refine((q) => (q.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}\s]/gu, "").match(/\p{L}/gu) ?? []).length >= 10, "Quote the page's own words (10 to 400 characters).")
+      // Breaker r2 minor 3: no direction overrides or other format characters, which would show the expert reversed words.
+      .refine((q) => !/\p{Cf}/u.test(q), "Quote the page's words as plain text, without hidden formatting characters."),
     // Breaker r1 m2: a real calendar date, not after today.
     read: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "The date the page was read, YYYY-MM-DD.")
-      .refine((d) => { const t = new Date(`${d}T00:00:00Z`); return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d && t.getTime() <= Date.now(); }, "The date the page was read: a real date, not after today."),
+      .refine((d) => { const t = new Date(`${d}T00:00:00Z`); return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d && d <= new Date(Date.now() + 14 * 3600e3).toISOString().slice(0, 10); } /* review r2 Nit 2: today anywhere (UTC+14 at most) */, "The date the page was read: a real date, not after today."),
   }),
 });
 

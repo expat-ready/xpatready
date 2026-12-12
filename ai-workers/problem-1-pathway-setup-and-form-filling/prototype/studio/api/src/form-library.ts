@@ -398,7 +398,9 @@ export class FormLibrary {
     // Breaker r1 Major 1: an online-only form is filed in its own system, so it joins only a combination filed in that system.
     if (onlineOnly && (!added?.account || added.account !== c.portalKey)) throw problem(409, "Another online system", `${def.formKey} is filed only in ${added?.account ? ACCOUNT_WORDS[added.account as keyof typeof ACCOUNT_WORDS] ?? added.account : "an online system the library does not name"}, and "${c.label}" is ${c.portalKey ? `filed in ${ACCOUNT_WORDS[c.portalKey as keyof typeof ACCOUNT_WORDS] ?? c.portalKey}` : "filed in no online system"}: an online-only form joins only a combination filed in its system.`, { errors: [{ field: "formKey", message: "Another online system." }] });
     const cited = added?.source;
-    const sourceQuote = cited ? `${def.formKey}: online-only, no PDF published: "${cited.quote}" (${cited.page}, ${cited.url}, read ${cited.read})`.slice(0, 500) : `${def.formKey}: added from the library`;
+    // Review r2 Nit 3: only the quote is shortened, so the page, address and date always stay.
+    const rest = cited ? `" (${cited.page}, ${cited.url}, read ${cited.read})` : "", head = `${def.formKey}: online-only, no PDF published: "`;
+    const sourceQuote = cited ? `${head}${cited.quote.slice(0, Math.max(0, 500 - head.length - rest.length))}${rest}` : `${def.formKey}: added from the library`;
     const r = await addFormLine(this.db, { workspaceId: c.workspaceId, combinationId, govFormDefId: def.id, formKey: def.formKey, who: b.who, origin: "HUMAN", by: actor.id, sourceQuote });
     if (r === "already") throw problem(409, "Already on this combination", `${b.formKey} is already one of this combination's forms.`, { errors: [{ field: "formKey", message: "Already added." }] });
     await recordAction(this.db, { workspaceId: c.workspaceId, combinationId, action: "attach", codes: [def.formKey], before, by: actor.id });
