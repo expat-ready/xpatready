@@ -42,7 +42,8 @@ Docs read: none (no new library API). The dispatch shape and the runs fields are
   * fail: an extra field (sha=), ref given twice, a compound command riding along, another repository, a non-dispatch path (/disable) → refused
   * fail: GitHub state unreadable → refused (fail closed), directly and through `--hook`
   * runs filter: of 7 runs only the completed, successful, main, workflow_dispatch one titled "dry run: true" counts; 1 open run counted
-* Not run: `run-suites.sh` / `graph.mjs` / `count-any.mjs` (results below once run). There is no app code and no screen, so no isolated copy or 1440 px walk.
+* `run-suites.sh --changed origin/main..HEAD`: exit 0 (the suites it chose all PASS, one quarantined by P-205). `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base 413, no rise.
+* Not run: there is no app code and no screen, so no isolated app copy and no 1440 px walk.
 
 Mutation: never-together check removed -> 3 checks fail (exit 1)
 Mutation: ref check removed -> 2 checks fail (exit 1)
