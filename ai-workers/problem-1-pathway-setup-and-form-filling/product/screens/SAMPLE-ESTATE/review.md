@@ -77,3 +77,45 @@
 **Verdict: Changes.** Findings 1 to 3 are open Important findings with clear fixes. This is not a risky PR (no money, permissions, schema or CI change).
 
 Reviewer: Changes f9ee766021f41552c5ed57a5da538f29ad45402c
+
+---
+
+# Round 2: diff only (REVIEW.md §6; P-277)
+
+* **Head reviewed:** `db792a5b849bf542d7d329e737ae71d2811e338a` (branch `claude/nifty-allen-gj5tey`, rebased on main after #6644 merged at f9ee766021)
+* **What was read:** only `git diff f9ee766021 db792a5b84 -- design/sample-estate-2026-12.md qa/reviews/claude-nifty-allen-gj5tey.pr-body.md`.
+* **The PR's own files:** against its merge base the PR changes only the page, the PR body and this report. The other files in the f9ee766021..db792a5b84 range come from main, not from this PR.
+* **Where the new citations were checked:** on current origin/main `ed4c7e6e1a`. The cited lines there are unchanged from 529f51a041.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round)
+
+| Round-1 finding | Status | Evidence |
+|---|---|---|
+| 1. Important: wrong citations, lines 27 and 29 | **Closed** | Line 27 now cites `studio/api/src/demo-off.ts:20` ("off local, /api/demo and /api/demo/* end here with a bare 404") and `studio/api/src/main.ts:247` (`demoOff(app)` mounted, DEMO-OFF). Line 29 cites `RUNBOOK-deploy.md:44` (the smoke staff user) and `:50` ("made the way the smoke user was: `tools/first-owner.ts`"). All verified on origin/main. |
+| 2. Important: line 28 misread #6625; SE-2 had no carrier | **Closed** | See the notes below this table. |
+| 3. Important: SE-1's Done when could not pass | **Closed** | The residue check is now limited to the person-name fields (the holder, account or addressee line). The page explains why: the watermark and the word Sample fall outside them, because `demo-residue-names.json` refuses `\bSample\b` ignoring case. The check can now pass on correct output and still fails on the blank-page mutation. |
+| 4. Nit: `specimen()` wording | Closed | §3 now says "`specimen()` writes a blank page today" and that SE-1 adds the content stream. |
+| 5. Nit: IMM 5484 page number | Closed (with reason) | The page now says the extract carries no printed page number because the form's page field is computed at run time. That is true: line 2 of the template holds `this.rawValue = xfa.layout.page(this)`. The citation stays form, edition 12-2013, quote, SHA-256 and date. Accepted. |
+| 6. Nit: `:27-` range and "probably" | Closed | `fee-table.json:27-57` is exactly the biometrics entry (`{` at :26, `"key": "biometrics"` at :27, closing `},` at :57, next key `spouse_sponsorship` at :59). Line 32 now quotes #6625: "So `sample-demo` may not be on staging." |
+
+**Notes on finding 2:**
+* **Line 28 now cites two things in #6625's body,** both quoted correctly (read through the REST API):
+  * dry run 48969884616, refused on `sample-solo` with "the firm's plan has no free seat";
+  * the table, which names `sample-firm` "the smoke user's firm".
+* **It marks the route onto staging "not known".** It also says #6625's sentence about a seed run is conditional, which is accurate.
+* **SE-2's carrier is now STAGING-DEMO-FIRM's staging-only route.** That BACKLOG row on `lead/2026-12-12` says "an idempotent, staging-only route that adds `sample-demo` through `seedDemoFirm` itself …, refuses production", with two route options. SE-2 names a fallback for the second option (SE-5's tool) and waits on #6625.
+* **Question 2** now says whether the smoke user is a fourth seat "is not known".
+* **The "Staging today" line** adds "(route not known)".
+
+**Other text in the diff, checked:**
+* **Super Visa wording:** "the checklist names an employer's letter only in its Super Visa section (for the host's income)" matches the template: "Original letter from their employer stating job title, job description and salary", under SUPER VISA, about the host child or grandchild meeting the LICO minimum.
+* **PR body Done when:** its greps give 1, 5 and 1 hits, and none for `very likely\|probably absent`. There are still 5 SE rows, 5 stop rules and 3 founder questions.
+* **No product code** in the PR's own change.
+
+Nothing new is raised outside the diff.
+
+## Verdict, round 2
+
+**Verdict: Approve.** All three round-1 Important findings and all three Nits are closed. This is not a risky PR (docs only).
+
+Reviewer: Approve db792a5b849bf542d7d329e737ae71d2811e338a
