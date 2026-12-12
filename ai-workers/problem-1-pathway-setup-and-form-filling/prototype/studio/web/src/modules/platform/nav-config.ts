@@ -3,8 +3,8 @@
 // trail's first word read it, so a later row (ADOPT-13's settings hub, PL-22's header crumbs) has one source. The entries
 // stay in their two lists (ACCOUNT_SECTIONS, WORK_MENU), each naming its group; key rules are visibleSections, unchanged.
 // Relative imports only, so a Node check reads it (tests/check_adopt05_nav_shell_browser.ts).
-import { ACCOUNT_SECTIONS, visibleSections, type AccountSection, type NavGroupId } from "./account-sections";
-import { WORK_MENU, type WorkLink } from "./home/release-one-menu";
+import { ACCOUNT_SECTIONS, visibleSections, type AccountSection, type NavGroupId } from "./account-sections.ts";
+import { WORK_MENU, type WorkLink } from "./home/release-one-menu.ts";
 
 export type NavGroup = { id: NavGroupId; label: string;
   /** The group's own first page: the crumb trail's first crumb links here; null: plain words (no Firm settings page until ADOPT-13). */ home: string | null;

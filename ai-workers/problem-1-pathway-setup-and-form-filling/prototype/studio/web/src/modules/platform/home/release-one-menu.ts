@@ -5,7 +5,7 @@
 // tests/check_demo_link.ts checks each against them). The public booking page names the Sample firm's key
 // (samples/firms.json, Sample).
 
-import type { NavGroupId } from "../account-sections";
+import type { NavGroupId } from "../account-sections.ts";
 
 export type MenuLink = { label: string; to: string; hint?: string };
 /** ADOPT-05: a Work-list entry names its menu group (nav-config.ts). */

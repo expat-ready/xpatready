@@ -62,6 +62,8 @@ Mutation: web/src/modules/platform/frame.tsx group navs with `key` before `aria-
 * Screenshots (git-ignored, on the lane's copy): `product/screens/adopt-05-nav-shell/screenshots/adopt05-{owner,officer}-team@{1440,1024,375}.png`, `adopt05-owner-team-keyboard@1440.png`.
 * Breaker: not run. No money, schema or new screen is involved. The key rule is `visibleSections`, unchanged, and BR-2's pass/fail and its mutation prove it at three widths.
 
+* CI `types` (ci.yml, `typecheck.mjs`) failed on 365892e7e7 with 3 new TS2835 errors: the api tsconfig (nodenext) reads `nav-config.ts` and `release-one-menu.ts` through the new check, and their relative imports had no extension. Fixed by naming `.ts` on the three imports, as `header-identity.ts` and `today-bookings.ts` already do (web's bundler resolution allows it). The failing CI run is the fail test; local `node product/tools/typecheck.mjs` now prints "PASS  no new type errors (15 known, 0 fixed)", exit 0; `check_demo_link.ts` 10/10; nav-config loads in Node.
+
 ## Review findings, each answered once
 * Reviewer round 1 on 1df9d96c48, Changes. I1 (bk384's click loop still used the Work landmark): fixed in 3445b79c0e, and bk384 passes 34/34. I2 (the before/after pairs and Mutation lines missing): fixed in this body. Nit ("Work › Home": on Home the first crumb "Work" links to Home itself): kept. The group crumb comes from the one nav config, as the tech lead's Q2 asked; a self-link on a group's own first page is harmless. A rule for it would be PL-22's move of crumbs into the header.
 
