@@ -113,8 +113,10 @@ Nothing crossed "staging only, prints nothing secret". 1 Major and 8 Minor, all 
 ## Review round 2 (Opus reviewer, diff only, at 6039ba3a6c338b3e60132eb7003acf030deffb12)
 Reviewer: Approve, 0 Important, 1 Nit. The round-1 Importants are fixed. The reviewer re-planted `console.log(token)` on a scratch copy and the test went red (19/20). B1–B9 were checked against the diff. Nit R2-N1: the workflow's "no deploy running" guard checks and then acts, so a deploy may still start right after it. The worst case is a WARN on that staging smoke run (check 8 only reports); this is left as is. The commit after it adds records only. The next fixes break round 2 (below), so the reviewer re-reads that diff.
 
-## Review round 3: not run
-The round-2 Approve covers 6039ba3a only. 79d2413a changes `tools/` and `tests/` (the break round-2 fixes below), so it needs your `Lead allows round 3:` line or a fresh reviewer (REVIEW.md §6). Asked on this PR.
+## Review round 3 (same reviewer, diff only, `Lead allows round 3:` on this PR; at 441ec154e5d075d0451c351cd93b9c4c297e7218)
+Reviewer: Approve, 0 Important, 1 Nit. It read `6039ba3a..441ec154`: the Lead's allowed range plus the one commit the Lead's own terms answer requires. Its verdict on 79d2413a alone is the same. R2-1 to R2-4 and the terms change are confirmed, with the tests rerun (21/21, 28/28).
+
+Nit R3-N1: a rerun that finds pending terms exits 0 with a WARN, so the dispatch shows green while check 8 would meet the terms gate. Left as a follow-up: a `::warning::` line in the proposed workflow, or a RUNBOOK note, in the Lead's pipeline PR. A code change here would void the approval. The head after 441ec154 adds records only: this review and this body.
 
 ## Break round 2 (breaker, diff only, at 6039ba3a)
 B1–B9 and I1–I2 are confirmed fixed. B1's recovery was re-run end to end: the terms accept fails after the save, and the next run finishes it. 0 Major and 6 Minor:

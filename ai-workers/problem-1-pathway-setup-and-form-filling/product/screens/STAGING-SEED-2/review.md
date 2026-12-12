@@ -117,9 +117,36 @@ Reviewer: Changes 23b73086158585a489c784c10f455d432812c800
 
 Reviewer: Approve 6039ba3a6c338b3e60132eb7003acf030deffb12
 
-## Round 3: not run (REVIEW.md §6)
-The coordinator asked for a diff-only review of `6039ba3a..79d2413a50e3d081bf8aeeaf029cc55a83ce01c9`. This reviewer has already used rounds 1 and 2. A push after an Approve counts as a round, so this would be round 3. REVIEW.md §6 allows that only with the tech lead's written `Lead allows round 3:` line. On 12 Dec I searched PR #6561 (its body, comments, reviews and review comments), #6466, the commit messages and this folder, and found no such line.
+## Round 3 (diff only; tech lead's line on #6561, comment 7645761779)
+**Head reviewed: 441ec154e5d075d0451c351cd93b9c4c297e7218.** The diff read was `git diff 6039ba3a..441ec154 -- '*/tools/*' '*/tests/*'`. Commits 8064783d and c5fa0c84 are records only.
 
-So no round 3 was run and there is no verdict on 79d2413a. The round 2 Approve covers 6039ba3a6c338b3e60132eb7003acf030deffb12 only; it does not carry over to 79d2413a, because that commit changes the PR's files (`tools/first-owner.ts`, `tools/staging-wall-user.sh`, tests). Next step, chosen by the tech lead:
-* write `Lead allows round 3:` on #6561, and this reviewer then reviews only that diff; or
-* choose a fresh reviewer, one with no earlier round on this PR, to review the whole of 79d2413a and post `Fresh reviewer: <Approve|Changes|Block> 79d2413a50e3d081bf8aeeaf029cc55a83ce01c9`.
+**Scope:** the tech lead's line allows `6039ba3a..79d2413a`, which covers break round 2's R2-1 to R2-4. I also read 441ec154 (`79d2413a..441ec154`, tools and tests only), and I say plainly that this goes past the line's literal range. My reasons:
+* it only makes the change that the same Lead comment requires ("a real rerun changes nothing it did not create");
+* it adds no round;
+* without it, the head would carry no review.
+
+If the tech lead holds the review to `..79d2413a`, my verdict on 79d2413a is the same: Approve.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.**
+
+**Tests rerun on 441ec154 (this copy, live AI off, US$0):**
+* `check_staging_wall_owner.ts`: 21/21.
+* `check_staging_wall_user_job.ts`: 28/28.
+* `bash -n tools/staging-wall-user.sh`: ok.
+
+**Breaker round 2 fixes (`6039ba3a..79d2413a`):**
+* **R2-1 — fixed.** `staging-wall-user.sh:131-132` refuses a secret whose `wall.email` is not `WALL_EMAIL` (compared in lower case). It does so before any sign-in or terms call, clears the key and the sign-in file, and exits 1 having changed nothing. A test covers it ("break R2-1").
+* **R2-2 — fixed (wording).** The "does not sign in" refusal now says to wait 30 seconds if a run just stopped (a code is accepted once per step).
+* **R2-3 — fixed (wording).** The exit 2 and exit 3 words after the write check say "the secret's value is unchanged". This is true: the check puts the same value back as a new version. The window in which a hand edit made between the read and the write check would be undone is now named in a comment (`:145-146`).
+* **R2-4 — fixed.** `first-owner.ts:85` counts only open invitations for that email. An open invitation for another address now meets the seat check or the first-owner rules instead (tested, "break R2-4"). The earlier B3 test now uses the same email, so it still proves that the dry run and the real run refuse alike.
+
+**The tech lead's terms answer (`79d2413a..441ec154`):**
+* `terms_and_me` takes `accept|list` and accepts only on `accept` in a real run (`:115`). Step 1 calls it with `list` (`:139`), so every rerun, dry or real, lists pending terms as a WARN and accepts nothing. Only the run that makes the wall user still accepts its terms (`:234`), as approved in round 2 for the user that run creates.
+* The test "Lead 7: a real rerun changes nothing it did not create" proves that no terms are accepted and no task, password or secret write happens on a rerun.
+* No secret reaches a command line or the output in the changed lines.
+
+**R3-N1 — Nit — a rerun that finds pending terms exits 0.** `staging-wall-user.sh:142` prints a WARN and exits 0, so the dispatch shows green while check 8 would meet the terms gate. That is defensible, because nothing failed and the Lead made the accepting a separate run. A GitHub `::warning::` line, or naming it in the RUNBOOK, would make it visible. It does not block.
+
+**Verdict: Approve.** No Important is open. This is still a founder merge (`deploy-access.ts`, `service.ts`). Per Lead 7, the workflow stays a proposal under `product/` for a separate pipeline PR.
+
+Reviewer: Approve 441ec154e5d075d0451c351cd93b9c4c297e7218
