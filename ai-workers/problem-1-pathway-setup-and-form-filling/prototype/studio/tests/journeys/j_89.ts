@@ -92,8 +92,9 @@ try {
   ok("R1.89 W2: the plans put back in the table show again after a reload", matches(await cards(p), rows0));
 
   // ------------------------------------------------------------------------------------------ W4: keyboard only
-  // Tab to the billing period: since PL-9 (637c77539e) the heading's "?" help comes first, so count the stops rather than assume
-  // one (NIGHTLY-RED-1211, nightly 48964098774 j_89: a fixed single Tab pressed Enter on the help, not Start free trial).
+  // Tab to the billing period: since PL-9 (637c77539e) the heading's "?" help comes first, then the period (NIGHTLY-RED-1211,
+  // nightly 48964098774 j_89: a fixed single Tab pressed Enter on the help, not Start free trial). At most those two stops: a new
+  // stop before the period is a focus-order change this check should show, not absorb.
   const stops: string[] = [];
   for (let i = 0; i < 6; i++) {
     await p.keyboard.press("Tab");
@@ -107,8 +108,8 @@ try {
   // A missed stop shows in the check's evidence (stops, href) instead of a bare timeout.
   await p.keyboard.press("Enter"); await p.locator("[data-signup-plan-line]").waitFor({ timeout: 20_000 }).catch(() => {});
   const planLine = await p.locator("[data-signup-plan-line]").innerText({ timeout: 1_000 }).catch(() => "");
-  ok(`R1.89 W4: keyboard only (Tab to the billing period, Right arrow, Tab, Enter): Yearly is chosen and the first plan's Start free trial opens Sign up with "${rows0[0].name}, yearly" on its plan line (R1.90's first step)`,
-    stops.at(-1) === "period" && period === "YEARLY" && href === `/sign-up?plan=${rows0[0].code}&period=YEARLY` && planLine.includes(rows0[0].name) && /yearly/i.test(planLine), { stops, period, href, planLine });
+  ok(`R1.89 W4: keyboard only (Tab past the heading's help to the billing period, Right arrow, Tab, Enter): Yearly is chosen and the first plan's Start free trial opens Sign up with "${rows0[0].name}, yearly" on its plan line (R1.90's first step)`,
+    stops.at(-1) === "period" && stops.length <= 2 && period === "YEARLY" && href === `/sign-up?plan=${rows0[0].code}&period=YEARLY` && planLine.includes(rows0[0].name) && /yearly/i.test(planLine), { stops, period, href, planLine });
   await shot(p, "w4-sign-up-1440");
   await ctx.close();
 
