@@ -28,6 +28,7 @@ Stop after 3 tries (1 used).
 
 ## Review (Opus, P-303)
 * Round 1 on 0a6319a7d336977aa5892f9630874757c660925c: **Approve**, 0 Important, 2 Nit, 1 Pre-existing (`screens/PL-13/review.md`; journey score 9.5/10; the reviewer ran both checks 50/50 on its own copy, `rev_pl13` :4491). N1 (box 4 px below the label's first line): fixed in the next commit (`-mt-0.5`). N2 (this body's alignment sentence was wrong): corrected. P1 (`tests/qa/check_qa924_consent_checkbox_size.ts` header still says "20 × 20 … fails today"): left, the row keeps that file unchanged; qa's when it closes QA-924. On the open question the reviewer agrees: "no NOTE" means the QA-924 NOTE.
+* After N1 (head f381c07f6e): both checks again on a fresh copy (`screens_pl13b`, :4483): `check_qa924_consent_checkbox_size.ts` 50/50 exit 0, `check_pl13_pay_sign_mobile_browser.ts` 50/50 exit 0 (box `{"width":24,"height":24}`).
 * Round 2: pending (diff-only from 0a6319a7d3).
 
 ## Question for the tech lead
