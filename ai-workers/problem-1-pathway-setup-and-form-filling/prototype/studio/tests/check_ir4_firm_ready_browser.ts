@@ -17,7 +17,8 @@
 //       holding a Stripe subscription id (sign-up's no-card trial Checkout) is not done, nor an older ACTIVE row ENDED;
 //       my hours: a saved empty week does not tick, a saved week with a window does; a one-seat plan (sample-solo, Solo)
 //       shows no Invite your team (its seat gate refuses every invitation) (breaker round 1: M1-M3, m1-m3); a Case
-//       Officer's first read of Availability then an empty second set is not done, a window in it is (R2-m1, CR-814);
+//       Officer's first read of Availability then an empty second set is not done, nor that empty set made the default,
+//       nor an empty set added as the default; a window saved in it is (R2-m1, CR-814; follow-up review F-1);
 //   FR4 keyboard: Tab reaches each not-done item's link and Enter opens its page; after a failed load, Try again brings
 //       the list back with focus on its heading; Try again failing twice, then a background reload, leaves focus in the
 //       search box (R2-m2, CR-814); axe (WCAG 2.2 A/AA) clean, no sideways
@@ -185,10 +186,15 @@ try {
   ok("IR-4 FR5 billing: a TRIAL subscription holding a Stripe subscription id (no card) and an older ENDED row are not done; the live row ACTIVE is",
     trialDone === false && (await doneB("billing")) === true && !!old.id, { trialDone });
 
-  const emptyWeek = await db.foAvailabilitySet.create({ data: { firmId: firmB.id, staffId: ownerB.id, name: "Empty week", isDefault: true, timeZone: "America/Toronto", version: 2 } });
+  // Owner B's hours through Availability's own routes (the step reads their saves, not a row written here): the first
+  // read makes Normal hours from the firm's hours; a saved empty week does not tick; a saved week with a window does.
+  const bSets = (await call(bTok, "GET", "/front-office/me/availability-sets")).body?.sets ?? [];
+  const bNormal = bSets[0] as { id: string; version: number };
+  const savedEmpty = await call(bTok, "PATCH", `/front-office/me/availability-sets/${bNormal.id}`, { windows: [], version: bNormal.version });
   const hoursEmpty = await doneB("hours");
-  await db.foAvailability.create({ data: { firmId: firmB.id, staffId: ownerB.id, setId: emptyWeek.id, weekday: 1, startMinute: 540, endMinute: 1020, timeZone: "America/Toronto" } });
-  ok("IR-4 FR5 hours: a saved set with no window (an empty week) does not tick Set your hours; with a window it does", hoursEmpty === false && (await doneB("hours")) === true, { hoursEmpty });
+  const savedOne = await call(bTok, "PATCH", `/front-office/me/availability-sets/${bNormal.id}`, { windows: [{ weekday: 1, start: "09:00", end: "17:00" }], version: savedEmpty.body?.version });
+  ok("IR-4 FR5 hours: a saved set with no window (an empty week) does not tick Set your hours; with a window it does",
+    bSets.length === 1 && savedEmpty.status === 200 && hoursEmpty === false && savedOne.status === 200 && (await doneB("hours")) === true, { sets: bSets.length, savedEmpty: savedEmpty.status, hoursEmpty, savedOne: savedOne.status });
   // R2-m1 (CR-814, row IR-4 follow-up): a Case Officer's first read of Availability makes "Normal hours" (version 1, the
   // firm's hours as windows); an empty second set added after it must not tick the step, a window saved into it must.
   const cbEmail = `ir4-officer-b-${run}@sample-firm.example.com`;
@@ -201,12 +207,21 @@ try {
   const afterFirstRead = await cbHours();
   const spare = await call(cbTok, "POST", "/front-office/me/availability-sets", { name: "Spare" });
   const emptySecond = await cbHours();
-  const withWin = await call(cbTok, "PATCH", `/front-office/me/availability-sets/${spare.body?.id}`, { windows: [{ weekday: 2, start: "09:00", end: "12:00" }], version: spare.body?.version });
+  // Review F-1: making the empty set the default demotes Normal hours (its version rises, it is no longer the default)
+  // and is not setting hours; nor is adding another empty set as the default.
+  const madeDefault = await call(cbTok, "PATCH", `/front-office/me/availability-sets/${spare.body?.id}`, { isDefault: true, version: spare.body?.version });
+  const emptyDefault = await cbHours();
+  const weekend = await call(cbTok, "POST", "/front-office/me/availability-sets", { name: "Weekend", isDefault: true });
+  const createdDefault = await cbHours();
+  const spareNow = ((await call(cbTok, "GET", "/front-office/me/availability-sets")).body?.sets ?? []).find((x: { id: string }) => x.id === spare.body?.id) as { version?: number } | undefined;
+  const withWin = await call(cbTok, "PATCH", `/front-office/me/availability-sets/${spare.body?.id}`, { windows: [{ weekday: 2, start: "09:00", end: "12:00" }], version: spareNow?.version });
   const windowSecond = await cbHours();
   ok("IR-4 R2-m1 hours: after the first read (Normal hours, version 1, with the firm's windows) an empty second set keeps Set your hours not done; a window saved into it makes it done",
     firstRead.status === 200 && normal?.version === 1 && (normal?.windows?.length ?? 0) > 0 && afterFirstRead === false
       && spare.status === 201 && emptySecond === false && withWin.status === 200 && windowSecond === true,
     { firstRead: firstRead.status, normal: { version: normal?.version, windows: normal?.windows?.length }, afterFirstRead, spare: spare.status, emptySecond, withWin: withWin.status, windowSecond });
+  ok("IR-4 F-1 hours: making the empty set the default (Make default), or adding an empty set as the default, keeps Set your hours not done (the demoted Normal hours was never saved)",
+    madeDefault.status === 200 && emptyDefault === false && weekend.status === 201 && createdDefault === false, { madeDefault: madeDefault.status, emptyDefault, weekend: weekend.status, createdDefault });
   const soloOwner = await db.platformStaff.findFirstOrThrow({ where: { firm: { key: "sample-solo" }, grants: { some: { role: "OWNER", endedAt: null } }, status: "ACTIVE" } });
   const solo = await ready(await signIn("sample-solo", soloOwner.email));
   ok("IR-4 FR5 team: a one-seat plan's Owner (sample-solo) has no Invite your team, the other five steps stay",
