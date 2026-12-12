@@ -26,7 +26,7 @@ const studio = join(import.meta.dirname, "..");
 const script = join(studio, "tools/staging-wall-user.sh");
 const work = mkdtempSync(join(tmpdir(), "wall-job-"));
 const POOL = "ca-central-1_Wall1234";
-const WALL = "wall-owner@sample-solo.example.com";
+const WALL = "wall-owner@sample-demo.example.com";
 const SMOKE = { email: "smoke-staff@sample-firm.example.com", password: `S-${randomBytes(9).toString("base64url")}!`, totpKey: base32(randomBytes(20)) };
 
 type Door = { codeFirst?: boolean; termsFail?: boolean; firm?: string };
@@ -70,7 +70,7 @@ function fakeDoors(st: State, door: Door, pwFile: string) {
         return send(res, 200, { pending: st.terms });
       }
       // As the real app: GET /api/platform/me is open under the terms gate (terms/gate.ts) and names the person's firm
-      if (m === "GET" && path === "/api/platform/me") return send(res, 200, { email: WALL, firmKey: door.firm ?? "sample-solo" });
+      if (m === "GET" && path === "/api/platform/me") return send(res, 200, { email: WALL, firmKey: door.firm ?? "sample-demo" });
       return send(res, 404, { status: 404 });
     });
   });
@@ -138,11 +138,11 @@ const writes = (r: Run) => /admin-set-user-password|put-secret-value/.test(r.cal
 {
   const r = await run("dry", { dry: null });
   const ov = overridesOf(r);
-  ok("dry run: exit 0 with the DRY RUN line naming the steps a real run takes", r.code === 0 && /PASS {2}wall: DRY RUN: sample-solo is on staging/.test(r.out) && /No app data and no secret were written/.test(r.out), r.out);
+  ok("dry run: exit 0 with the DRY RUN line naming the steps a real run takes", r.code === 0 && /PASS {2}wall: DRY RUN: sample-demo is on staging/.test(r.out) && /No app data and no secret were written/.test(r.out), r.out);
   ok("dry run: nothing written (no AdminSetUserPassword, no PutSecretValue) and the secret unchanged", !writes(r) && JSON.stringify(secretOf(r)) === JSON.stringify(SMOKE), r.calls);
   ok("dry run: the task ran first-owner.ts --accept-in-task --dry-run in the container 'studio' with the stack's staff pool (not the client pool)",
     !!ov && ov.containerOverrides[0]!.name === "studio" && ov.containerOverrides[0]!.command.includes("--dry-run") && ov.containerOverrides[0]!.command.includes("--accept-in-task")
-      && ov.containerOverrides[0]!.command[ov.containerOverrides[0]!.command.indexOf("--expect-pool") + 1] === POOL && ov.containerOverrides[0]!.command[ov.containerOverrides[0]!.command.indexOf("--firm") + 1] === "sample-solo", JSON.stringify(ov));
+      && ov.containerOverrides[0]!.command[ov.containerOverrides[0]!.command.indexOf("--expect-pool") + 1] === POOL && ov.containerOverrides[0]!.command[ov.containerOverrides[0]!.command.indexOf("--firm") + 1] === "sample-demo", JSON.stringify(ov));
   ok("dry run: the copy was registered under xr-staging-wall-owner from the service's task (AppTask…, not AppMigrate…), and no deregister is tried (review I2: no grant may)",
     /describe-task-definition --task-definition arn:aws:ecs:ca-central-1:1:task-definition\/xrstagingAppTask:7/.test(r.calls) && !/deregister-task-definition/.test(r.calls)
       && inputs(r).some((j) => j.family === "xr-staging-wall-owner" && JSON.stringify(j.containerDefinitions) === '[{"name":"studio","image":"x@sha256:1"}]' && !("revision" in j)), r.calls);
@@ -264,7 +264,7 @@ ok("real run: prints no password, key, token or smoke secret", clean(real), real
   const st2: State = { ...real.st, terms: [randomUUID()], lastStep: -1 };
   const r = await run("other-firm", { dry: "0", secret: secretOf(real), st: st2, door: { firm: "sample-firm" } });
   ok("Copilot: credentials that sign in on another firm are a FAIL before any terms call (nothing accepted, nothing written)",
-    r.code === 1 && /not on sample-solo \(GET me names sample-firm\); nothing was accepted/.test(r.out) && st2.terms.length === 1 && !writes(r), r.out);
+    r.code === 1 && /not on sample-demo \(GET me names sample-firm\); nothing was accepted/.test(r.out) && st2.terms.length === 1 && !writes(r), r.out);
 }
 
 rmSync(work, { recursive: true, force: true });

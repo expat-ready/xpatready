@@ -174,7 +174,9 @@ try {
     sql(`begin; ${direct(u(601), "sample-solo")}; rollback;`) === `Client of C-2028-00601|COMPANY|sample-solo|${F2}`);
   ok("CS-K1 pass: so does one written with the replica role (a fixture or a restore): the trigger is ENABLE ALWAYS",
     sql(`begin; set local session_replication_role = replica; ${direct(u(602), "sample-firm")}; rollback;`).startsWith("Client of C-2028-00602|COMPANY|sample-firm|"));
-  ok("CS-K1 pass: a case written with a client of its firm keeps it", sql(`begin; ${direct(u(603), "sample-firm", `, '${firmClient}'`)}; rollback;`).startsWith("Sample Client One|"));
+  // RQ-04: `direct` writes on the CORPORATE combination, so the firm's client given is its COMPANY one (a PERSON is refused there).
+  const firmCompany = sql(`select client_id from runtime_case where id = '${u(102)}'`);
+  ok("CS-K1 pass: a case written with a client of its firm keeps it", sql(`begin; ${direct(u(603), "sample-firm", `, '${firmCompany}'`)}; rollback;`).startsWith("Sample Company Ltd|COMPANY|"));
   ok("CS-K1 fail: a case written with another firm's client is refused", /runtime_case_client_id_(workspace_id_firm_key|firm_id)_fkey/.test(rolled(direct(u(604), "sample-firm", `, '${soloClient}'`))));
 
   // CS-K1 part 2 DW13: the link check, NOT VALID (ruling 3): it refuses every new or changed row; old ones wait for the job.
