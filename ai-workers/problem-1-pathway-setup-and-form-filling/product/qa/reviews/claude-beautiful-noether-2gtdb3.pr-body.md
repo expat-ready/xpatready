@@ -16,7 +16,7 @@ evidence lane: no app code changes.
 
 **Checks and results** (each command and its exit code):
 * **The check:** `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/demo/capture-demo.ts pl6cap 4486` (from `prototype/`, branch head 9634e3d5b6; the app as on main 7343284484). **Exit 0, 12 of 12 scenes PASS.** None of IR-1's demo strings shows at any scene and there are no page errors. `video.webm` is 10.7 MB. Reset PASS (pipeline values in 4 stages; 3 of 4 filings submitted).
-* **Mutation:** `… capture-demo.ts pl6mut 4487 --recording-off` (recording mode stays off): running at this push; its exit code and the strings it names come in the next push.
+* **Mutation:** `… capture-demo.ts pl6mut 4487 --recording-off` (recording mode stays off): **exit 1, 7 of 12 scenes**. Scenes 6–10 (the case side) FAIL, each naming the strings: "Acting as", "Simulated", "(simulated)", the "Stand-in" chip and the "(as …)" suffix (scene 7 names the first three). Scenes 1–5 and 11 show no demo chrome even with recording off, as IR-1 expects.
 * **Tries: 3** (the brief allows 3).
   * Try 1: 9/12. Scene 1 failed because `/` sends staff to Home, so scene 1 is now filmed before sign-in. Scene 4 failed for a missing fee, and scene 5 depended on it. Video was missing: this cloud image has Playwright's ffmpeg-1011, but this Playwright needs ffmpeg-1013.
   * Try 2: 11/12. Scene 5's button is named "Confirm code".
