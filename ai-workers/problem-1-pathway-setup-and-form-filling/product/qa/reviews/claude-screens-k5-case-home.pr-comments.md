@@ -15,3 +15,4 @@ Fresh reviewer: Approve 9938854a912241071702fa5ef89b312a4ec7831f
 * Then: `gh pr ready 6660` and the label `review: approved`.
 * The 4 questions are answered (Lead 16, comment 7654734812) and written into the PR body.
 * Open for the Lead's eye: R1c's speed-budget line (case page first view) misses at ~1050 ms inside a full R1c run on this 4-core machine; same-data comparison shows the branch no slower than origin/main (median 701 vs 733 ms). If CI's R1c run fails on it, that is the suite's measure, not this diff (details in the PR body).
+* CI parts (7) on e58ea5882c was this PR's: three suites waited for the client line, now in Details. Fixed in the next commit (tests only), needs a diff-only review; parts (6) and (8) are main's (#6682), re-run after it merges.
