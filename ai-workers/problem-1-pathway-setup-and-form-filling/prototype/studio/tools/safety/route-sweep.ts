@@ -72,6 +72,10 @@ export const ALLOW: Record<string, string> = {
   "POST /api/public/invitations/:token/accept": "a stranger with a one-time token in the path or body: the token is the only key",
   "POST /api/public/unsubscribe/:token": "a stranger with a one-time token in the path or body: the token is the only key",
   "POST /api/system/session/local": "sign-in itself: no session exists yet",
+  // CP1-PASSWORD (R1.3): the client portal's password doors (password.ts).
+  "POST /api/portal/password/forgot": "a client who cannot sign in asks for a reset link (CP1-PASSWORD): no session exists yet; one answer whether or not an account exists, rate-limited, sends only to an active account",
+  "POST /api/portal/password/reset/:firmKey/:token": "a stranger with a one-time token in the path (CP1-PASSWORD): the token is the only key; hashed, 30 minutes (Sample), once, dead after any later sign-out or password set",
+  "POST /api/portal/password/change": "guarded by @PortalClient (the client plane's guard; this sweep does not read the portal's marks, like session/end on the P7 baseline): a signed-in client changes their own password, current one checked, 5 tries (CP1-PASSWORD)",
 };
 
 /** L-PIPE9 P7 (P-946): the open writes on main (62b05777) when this sweep became blocking in ci, held so main stays green.
