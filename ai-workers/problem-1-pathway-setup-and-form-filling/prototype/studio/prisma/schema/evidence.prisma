@@ -29,6 +29,11 @@ model ChecklistLine {
   providersAt     DateTime? @map("providers_at") @db.Timestamptz
   version         Int       @default(1)
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  /// AG9-REQUEST: the date the person is asked to send it by (set by the latest request; null: never asked with one).
+  dueOn           DateTime? @map("due_on") @db.Date
+  /// AG9-REQUEST (AG-9-63): an "Other" document the case officer named for this person (document_type "other:<uuid>");
+  /// null on every line from the release.
+  otherName       String?   @map("other_name")
 
   /// C6.17: the stage whose checklist this line is (a new stage's lines start fresh, BR-6).
   stageId   String         @map("stage_id") @db.Uuid
