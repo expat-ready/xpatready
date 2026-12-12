@@ -39,6 +39,8 @@ export const CASE_TABLES: { readonly cases: readonly TableSpec[]; readonly forms
     ["case-at-risk", "At-risk marks (a government deadline passed)", "CaseAtRisk"],
     // AG7-IMPORTCASE (R1.35): the values an import brought for a case, each a proposal until an officer confirmed it.
     ["imported-values", "Imported values (proposed, or confirmed and by whom)", "CaseImportedValue"],
+    // RQ-07 part 1 (AG-7-53): links between two cases of the firm, ACTIVE or ENDED (never deleted).
+    ["case-links", "Links between cases (kind, active or ended, and by whom)", "CaseLink"],
     // CS-98a (R1.98, A601): the LMIA file's tables (case-corporate.prisma), each read by its own firm_id.
     ["lmia-work-locations", "Employers' work locations", "CorpEmployerLocation"], ["lmia-jobs", "LMIA jobs (one per case)", "CorpJob"],
     ["lmia-positions", "LMIA positions and their workers", "CorpPosition"], ["lmia-recruitment-channels", "Recruitment channels", "CorpRecruitmentChannel"],
