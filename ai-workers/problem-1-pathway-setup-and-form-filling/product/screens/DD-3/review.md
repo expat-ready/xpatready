@@ -264,3 +264,60 @@ Not applicable: an infrastructure row with no screen. The compiled server serves
   edit.
 
 Fresh reviewer: Changes 10541d8f47a614e78b64861eeb58beefb9f8d6d1
+
+---
+
+# Round 4 (diff only): `git diff 10541d8f47 a8f6c77b6a`, head 9475f8b643044880aae2e89036919eced44f4be7
+
+**Why this round is allowed.** The fresh reviewer's round 3 started a new count (REVIEW.md §6), and this is the one round
+§6 allows after it. I read only `git diff 10541d8f47 a8f6c77b6a`. It holds:
+* 29cae0676c: the deploy.yml patch, applied by the Lead.
+* 651f2ef18e and 6a98ff2fa9: the round-3 fixes and their records.
+* a8f6c77b6a: the PR body.
+
+**What changed outside that diff.**
+* Before 10541d8f47: a records-only file (609fd1e9ce) and a pure merge of main (10541d8f47). My earlier `git diff --stat`
+  of 609fd1e9ce..10541d8f47 over `prototype` and `.github` shows only a qa check from main
+  (`tests/qa/check_qa_ir12_after_merge.ts`), none of DD-3's files.
+* After a8f6c77b6a: the head moved to 9475f8b643, claude[bot]'s merge of origin/main.
+  * `git diff a8f6c77b6a 9475f8b643` touches 36 files, and none of them is a file DD-3 changes (the `comm` of the two
+    file lists is empty).
+  * `git diff origin/main 9475f8b643` lists 23 files, all of them DD-3's own.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing** (no new findings)
+
+## Round-3 findings
+* **4 (Important), fixed. It fixes the root cause.**
+  * `api/tsconfig.build.json` now compiles `../tools/first-owner.ts` and `../tools/outbox-state.ts`.
+  * Both tools name `node tools/<name>.js` for the deployed image.
+  * `RUNBOOK-deploy.md:50` and `:94` now say `node tools/first-owner.js`, as a one-off task on the service's own task
+    definition.
+  * The new check `serviceImageToolGaps` (in `tests/check_dd3_compiled_paths.ts`) reads each tool's header. A tool that
+    says it runs on the service's own image must be in the build's include and must carry a `node tools/<name>.js`
+    usage line.
+  * Evidence (run here):
+    * In a worktree of a8f6c77b6a the check gives 11 passed, 0 failed.
+    * With `outbox-state.ts` taken out of the include: 10 passed, 1 failed, naming
+      `outbox-state.ts: not in api/tsconfig.build.json's include`.
+  * The builder's replayed tree matches the head's `first-owner.ts` and holds `tools/first-owner.js` and
+    `tools/outbox-state.js`. Neither has a `.ts"` literal left.
+  * With `NODE_OPTIONS=--no-experimental-strip-types`:
+    * `node tools/first-owner.js` loads its whole import graph and prints its usage line (exit 0).
+    * `node tools/outbox-state.js` with two well-formed UUIDs gets past its dynamic imports to the Prisma query. It
+      stops there only because the scratch database is no longer running.
+  * Other tools: only these two describe running on the service's task definition. The fresh reviewer's
+    RUNBOOK-restore.md question is answered at `RUNBOOK-restore.md:42`: use the migration task definition, which keeps
+    the prisma CLI and tsx.
+* **5 (Nit), fixed.** `Dockerfile:58-59` now runs tsc on its own, with its output in a file, so a tsc error stops the
+  `&&` chain before the file count.
+* **6 (Nit), fixed.** `deploy/cdk/README.md:71` names `MigrateImageDigest`, and says a hand `cdk deploy` passes both
+  digests.
+
+## deploy.yml (29cae0676c)
+Its changed lines are identical to `product/qa/reviews/claude-runtime-prodimage.deploy-yml.patch` (a line-by-line diff
+of the two shows nothing). So round 1's check of the patch holds, and round 1's merge-order question is resolved.
+
+## Journey test
+Not applicable (no screen).
+
+Reviewer: Approve 9475f8b643044880aae2e89036919eced44f4be7
