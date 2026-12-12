@@ -189,3 +189,32 @@ Reviewer: Approve 441ec154e5d075d0451c351cd93b9c4c297e7218
 **Verdict: Block** (REVIEW.md §6: an Important open after round 2 is a Block, and the tech lead decides). The only open item is R4-I1. Fix it as above (a few lines plus one test), or resolve it in one line. Everything else in both ranges holds.
 
 Reviewer: Block 278149121b1d6993e370d11fc246566ea5506ea3
+
+## Round 5 (diff only; Lead 8's line on #6561, comment 7646963841)
+**Head reviewed: cf94615f09dc2158759e337c92b938e48857fcb9** (`git diff 278149121..cf94615f`). The branch tip 265e13e4 changes only the PR body (records), so this verdict holds for its code too.
+
+**Summary: 1 Important (R4-I1, still open: narrowed but not closed), 0 Nit, 0 Pre-existing.**
+
+**Tests (this copy, live AI off, US$0):** `check_staging_wall_user_job.ts`: 33/33.
+
+**What the fix does right:**
+* `put_checked` (`staging-wall-user.sh:137-150`) now keeps the VersionId of its own write (`--query VersionId --output text`). If the current version is no longer ours, it returns 3 and leaves the later write in place. The check step dies "left as it is; run again".
+* In the merge loop, tries 2 and 3 count the wall as written when the current secret's `.wall` equals this run's wall. That correctly covers a later write that kept our wall.
+* Both new tests pass. They place the other write right after our put, before the current-version read.
+
+**R4-I1 — Important, still open — one later write can still be undone (bug class: wrong-version check, race; this fix treats the symptom, not the root cause).**
+* Where: `staging-wall-user.sh:140-143`. The function makes two reads in a row: the current version (`cur`), then `AWSPREVIOUS`.
+* If one hand edit lands **between those two reads**, the current version is the edit and `AWSPREVIOUS` is our own version. `prev ≠ the version read`, so the function puts `prev.json` back. That is our own value, written over the edit, and it returns 2 ("its value was put back"), which is false.
+* This window is about one GetSecretValue round trip, the same size as the window round 4 raised. The fix moved the window rather than closing it.
+* Shown with a minimal versioned fake in the scratchpad (since deleted) that lands one edit just after the current-version read: `put_checked=2`, final value `{"a":"ours"}`, the edit lost. The PR's "late" lever only fires right after a put, so it cannot reach this window.
+* **Fix: one line plus one test.** Before the put-back, add `[ "$prev" = "$mine" ] && { rm -f "$TMP/prev.json"; return 3; }`. Our own version can only be `AWSPREVIOUS` if a later write displaced it. With that guard the same fake gives `put_checked=3` with the edit kept. Add a fake lever that fires after the current-version read.
+
+**The leftover windows (asked by the coordinator):**
+* **Between our put and the current-version read: handled** (return 3, the later write is kept; tested).
+* **Between the current-version read and the `AWSPREVIOUS` read: needs the one-line change above.** With it, only *two* writes inside that sub-second gap could be mistaken, and that is acceptable.
+* **Between the `AWSPREVIOUS` read and the put-back: acceptable.** A put-back happens only when another write already landed before ours, so losing data here needs two concurrent writers inside about one API call. Secrets Manager has no compare-and-set (PutSecretValue takes no expected version), so no client-side code can close this completely. Naming it as a known limit in the comment would be enough.
+* **A failed current-version read** (an empty `cur`) returns 3: safe (nothing is undone), though the words "another write reached" would then be inaccurate. Wording only; no finding.
+
+**Verdict: Block** (REVIEW.md §6: an Important open after round 2 is a Block, and the tech lead decides). R4-I1 is closed by the one-line guard plus a test, or by the tech lead resolving it in one line (for example, "no hand edits of the secret during a dispatch"; REVIEW.md §5). Nothing else in this diff needs a change.
+
+Reviewer: Block cf94615f09dc2158759e337c92b938e48857fcb9
