@@ -107,3 +107,41 @@ correct-data half point is now met, so it would read 9.5; the score is not re-sc
 **Verdict: Approve** (risky path: every round-1 Important is fixed, REVIEW.md §5).
 
 Reviewer: Approve 92244d3e73195eded476c6abd9ac4ecae59caa23
+
+# Re-review 93c2d8f986 (diff only)
+
+**0 Important, 0 Nit, 0 Pre-existing.** Read only `git diff 91d3d6142a..93c2d8f986` (91d3d61 is the records commit on
+top of the approved 92244d3e73; no app code between them): `tools/safety/route-sweep.ts:75-78` (three ALLOW lines and a
+comment) and one line in `product/qa/reviews/claude-runtime-cp1-password.pr-body.md:34`.
+
+Rounds (REVIEW.md §6): this is a push after Approve with two rounds used, so it counts as round 3; the tech lead's
+`Lead allows round 3:` line (or a `Fresh reviewer:` line) belongs on the PR. I did not see one; the caller asked for
+this round, and the tech lead records the line.
+
+Each reason checked against `api/src/platform/client-identity/password.ts`:
+
+| ALLOW line | True? | Evidence |
+|---|---|---|
+| `POST /api/portal/password/forgot` | Yes | `:255` `@PortalSignIn` (no session); `:89-108` the same 202 and `FORGOT_SENT` for every input that parses, padded to `FORGOT_MIN_MS`; rate-limited per email+address (`forgotTries`, `:97`) and per firm+email (`forgotEmailTries`, `:103`), 5 each (`:52`); the account is looked up with `status: "ACTIVE"` (`:115`) and re-checked under the lock, also a live person (`:122`) |
+| `POST /api/portal/password/reset/:firmKey/:token` | Yes | `:261` `@PortalSignIn`; looked up by `tokenHash` (`:229`); `RESET_MINUTES = 30`, marked Sample (`:48-49`); `usedAt` set on use, other open links voided (`:170-171`); dead if `sessionsEndedAt` or the credential's `setAt` is at or after the link's birth (`:236`) |
+| `POST /api/portal/password/change` | Yes | `:264` `@PortalClient` on the handler; `changeTries` 5 per account (`:52`, `:185`) in the 15-minute window (`TOO_MANY`); current password verified before any write (`:187-190`) |
+
+Sweep run here (studio folder, head 93c2d8f986): `tsx tools/safety/route-sweep.ts --self-test` all 8 pass, exit 0;
+`tsx tools/safety/route-sweep.ts` exit 0 ("605 writes; 550 guarded ... 55 open (31 on the reviewed list, 24 held
+unreviewed by the P7 baseline)"). The P7 BASELINE was not touched (RS8 holds), which is right: a new open write goes to
+ALLOW with a reason, not to the baseline.
+
+Scope note (question 3, not a finding): ALLOW-listing a `@PortalClient` route is acceptable for this PR, the same
+treatment the portal's `session/end` gets today. Its cost: because the sweep cannot see portal marks, the `change` line
+can never go stale (RS6), so removing `@PortalClient` later would pass this sweep silently. Backstops exist: the
+dynamic route walk (`.github/workflows/safety.yml`, `route-walk.ts`, calls every route signed out) and the CP1-PASSWORD
+tests. Teaching the sweep `@PortalSignIn`/`@PortalClient` from `client-identity/keys.ts` (as it already reads the staff
+marks) would retire these lines and four P7 baseline lines; that is a pipeline row for the tech lead, not this PR.
+Note also that `tools/safety/**` is a pipeline path; if the merge rules treat it as founder-merged, that applies here.
+
+Earlier findings 1-7: unchanged by this diff (1-6 fixed in round 2; 7 a Nit left open). Journey score not re-scored
+(9/10 stands).
+
+**Verdict: Approve** (risky path; no Important open).
+
+Reviewer: Approve 93c2d8f98639cfa7416f4860e771e447b250c086
