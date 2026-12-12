@@ -4,6 +4,8 @@ Changed shared contract: `package.json` and its lock (a new dependency, helmet 9
 
 Row DD-1a (P-947, DD-1 SEC-EVIDENCE; production readiness). Fixes, in code, SEC-2's two ZAP Mediums: **SEC-2a** (rule 10038 "Content Security Policy (CSP) Header Not Set") and **SEC-2b** (rule 10020 "Missing Anti-clickjacking Header"). Those rows stay open: each is the staging re-scan after deploy. Also closes two ZAP Lows from the same report: 10021 (X-Content-Type-Options) and 10037 (X-Powered-By).
 
+STANDARDS §1: helmet 9.0.0 (MIT, no dependencies). The gap: no CSP and no anti-clickjacking header on any page (ZAP Mediums 10038 and 10020 on staging). Options: hand-written header middleware, the CloudFront headers policy (it cannot vary frame-ancestors per route and does not reach a copy without the edge), or helmet. Why helmet: it is Express's standard header middleware and already on §1's default stack list. Full record: `design/tech-gate-helmet-2026-12-12.md`.
+
 ## Explainer
 What changed: every answer the app sends (pages, built files, /api answers, refusals) now carries a Content-Security-Policy with `frame-ancestors`, plus helmet's other standard headers. A local copy gets no HSTS. Test and production copies get HSTS for one year. The public booking page `/book/…` keeps `frame-ancestors *`, because firms put it on their own sites in an `<iframe>` (booking settings' embed code, BR-11). Every other page is `frame-ancestors 'self'`.
 Why: ZAP on staging found no CSP and no anti-clickjacking header (SEC-2, 12 Dec). P-947 asks for standard tools (P-502), and helmet is on STANDARDS §1's default stack list.
