@@ -236,9 +236,11 @@ type AtRiskList = { cases: { caseId: string; caseNumber: string | null; marks: {
 /** The At-risk filter's list: each case with its mark and the due dates that passed; the client's name when the case is
  *  among the rows already loaded (the at-risk list carries the case number only). */
 function AtRiskCases({ rows, q, known }: { rows: AtRiskList["cases"]; q: string; known: Map<string, CaseRow> }) {
-  if (!rows.length) return <Notice title={q ? `No at-risk case matches "${q}"` : "No case is at risk"}>A case is marked at risk when one of its government due dates passes.</Notice>;
+  // RETRY-FIX (R1.3): data-at-risk-for names the search this answer is for (the address's ?q= changes a moment before
+  // the list redraws, and a search's skeleton shows while it runs), so a check waits on the answer itself.
+  if (!rows.length) return <div data-at-risk-for={q}><Notice title={q ? `No at-risk case matches "${q}"` : "No case is at risk"}>A case is marked at risk when one of its government due dates passes.</Notice></div>;
   return (
-    <>
+    <div className="space-y-4" data-at-risk-for={q}>
       <Table label="At-risk cases" head={["Case", "Client", "Mark", "Due dates passed"]} headClass={[undefined, "hidden md:table-cell", undefined, undefined]}>{rows.map((c) => (
         <tr key={c.caseId} data-at-risk-row={c.caseNumber ?? c.caseId}>
           <td><Link className="inline-flex min-h-6 items-center font-semibold tabular-nums text-text-link hover:underline" to={`/cases/${c.caseId}`}>{c.caseNumber ?? "Case"}</Link></td>
@@ -247,7 +249,7 @@ function AtRiskCases({ rows, q, known }: { rows: AtRiskList["cases"]; q: string;
           <td className="text-sm">{c.marks.map((m) => dayText(m.dueOn)).join(", ")}</td>
         </tr>))}</Table>
       <p role="status" className="text-[13px] text-text-muted" data-at-risk-count>{rows.length} at-risk case{rows.length === 1 ? "" : "s"} shown</p>
-    </>
+    </div>
   );
 }
 
