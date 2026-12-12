@@ -38,6 +38,9 @@ export const stackName = (s: Stage) => `xr-${s}`;
 export const repositoryName = (s: Stage) => `xr-${s}-studio`; // service.ts: the stage's ECR repository
 /** The family the deploy registers its migration copy under (.github/workflows/deploy.yml). */
 export const migrationFamily = (s: Stage) => `xr-${s}-migrate-deploy`;
+/** STAGING-SEED part 2: the family the wall-user job registers its copy of the service's task definition under
+ *  (.github/workflows/staging-wall-user.yml; staging only). */
+export const WALL_OWNER_FAMILY = "xr-staging-wall-owner";
 /** The only `sub` values each role trusts. No tag: a tag can point at an unmerged commit whose own workflow then runs
  *  (product/tools/write-token.py, W0/W1); deploy by tag waits for a row whose check main's copy runs (Lead 6 on #4426). */
 export const DEPLOY_SUBJECTS: Record<Stage, readonly string[]> = {
@@ -81,6 +84,19 @@ export function grantsFor(s: Stage): Record<string, Grant> {
     // secret, made by hand on staging (RUNBOOK-deploy.md §2); `-??????` is the six characters Secrets Manager appends.
     // Staging only: production has no smoke staff user.
     ...(s === "staging" ? { SmokeStaffRead: { actions: ["secretsmanager:GetSecretValue"], resources: [ARN("secretsmanager", `secret:${SMOKE_STAFF_SECRET_ID}-??????`)] } } : {}),
+    // STAGING-SEED part 2 (Lead 6 on #6466, (d)), staging only: the wall-user job (.github/workflows/staging-wall-user.yml)
+    // runs tools/first-owner.ts --accept-in-task from a copy of the service's task definition, registered under its own
+    // family (TaskDefinitionRegister above) and run in staging's cluster only (its task roles are xr-staging-*, so
+    // MigrationRoles' PassRole already covers them, and MigrationRun's DescribeTasks reads the task); then it sets the new
+    // Owner's password with the Cognito admin API on staging's user pools only (the estate tags every resource
+    // xr:stage, estate.ts; AWS's service authorization reference lists aws:ResourceTag/${TagKey} for both actions on
+    // userpool), and writes the "wall" field into the smoke secret.
+    ...(s === "staging" ? {
+      WallOwnerRun: { actions: ["ecs:RunTask"], resources: [ARN("ecs", `task-definition/${WALL_OWNER_FAMILY}:*`)], conditions: { ArnLike: { "ecs:cluster": ARN("ecs", `cluster/${stackName(s)}-*`) } } },
+      WallOwnerDeregister: { actions: ["ecs:DeregisterTaskDefinition"], resources: [ARN("ecs", `task-definition/${WALL_OWNER_FAMILY}:*`)] },
+      WallUserPassword: { actions: ["cognito-idp:AdminGetUser", "cognito-idp:AdminSetUserPassword"], resources: [ARN("cognito-idp", "userpool/*")], conditions: { StringEquals: { "aws:ResourceTag/xr:stage": "staging" } } },
+      SmokeStaffWrite: { actions: ["secretsmanager:PutSecretValue"], resources: [ARN("secretsmanager", `secret:${SMOKE_STAFF_SECRET_ID}-??????`)] },
+    } : {}),
   };
 }
 

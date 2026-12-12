@@ -1,0 +1,134 @@
+// STAGING-SEED part 2 (Lead 6 on #6466, (a)): tools/first-owner.ts --accept-in-task, staging's wall user made with no
+// email and no hand step, on the Cognito adapter over the recorded fake Cognito (tests/fixtures/pf4bs-cognito). One
+// pass and one fail per rule, as the tech lead asked:
+//   * the guard reads this process's own settings, never a flag alone: production, local, PLATFORM_IDENTITY not
+//     cognito, and a staff pool other than --expect-pool are each refused (exit 2) with nothing written;
+//   * the three first-owner refusals stay: production (above), a firm whose staff has signed in (so never the smoke
+//     user's firm), no free seat; no firm with the key is exit 3;
+//   * --dry-run writes nothing and says what it would do;
+//   * a real run writes one first-Owner invitation, accepts it in the same process (one staff member, Owner, one
+//     provider user, the invitation used, no email sent) and exits 0; a second run changes nothing (exit 4);
+//   * the invitation's plain token is never printed or logged: the tool's own process is run (stdout and stderr read)
+//     and the token's hash is matched against every audit line, and nothing the test printed holds it.
+// A scratch database, a random sealing key, no network, no AWS account, no model call, US$0.
+//   tsx --tsconfig api/tsconfig.json studio/tests/check_staging_wall_owner.ts
+import "reflect-metadata";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { execFileSync, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fakeSignIn } from "./fixtures/pf4bs-cognito/fake-sign-in.ts";
+
+const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
+const BIN = "/opt/homebrew/opt/postgresql@18/bin", PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
+const DB = `xr_studio_wall_owner_scratch_${process.pid}`;
+const urlOf = (db: string) => `postgresql://xr_studio@127.0.0.1:54329/${db}`;
+const sql = (q: string) => execFileSync(join(BIN, "psql"), [urlOf(DB), "-v", "ON_ERROR_STOP=1", "-q", "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+
+let pass = 0, fail = 0;
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
+let printed = "";   // everything this process prints, scanned for the token
+for (const s of [process.stdout, process.stderr]) { const w = s.write.bind(s); s.write = ((chunk: unknown, ...a: unknown[]) => { printed += String(chunk); return (w as (...x: unknown[]) => boolean)(chunk, ...a); }) as typeof s.write; }
+
+execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", DB]); execFileSync(join(BIN, "createdb"), [...PG, DB]);
+for (const d of readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort()) execFileSync(join(BIN, "psql"), [urlOf(DB), "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, d, "migration.sql")], { stdio: ["ignore", "ignore", "pipe"] });
+process.env.DATABASE_URL = urlOf(DB);
+for (const k of ["PLATFORM_IDENTITY", "PLATFORM_ENVIRONMENT", "PLATFORM_SAMPLE_SEED", "PLATFORM_LOCAL_SECRET"]) delete process.env[k];
+process.env.PLATFORM_ENVIRONMENT = "local";
+process.env.STUDIO_PUBLIC_URL = "https://studio.example.test";
+
+const { Db } = await import("../api/src/core.ts");
+const { seedSampleFirms } = await import("../api/src/platform/seed-sample-firms.ts");
+const { CognitoIdentityAdmin } = await import("../api/src/platform/identity/session/provider.ts");
+const { Secret } = await import("../api/src/platform/config/secret.ts");
+const { aesGcmSecretBox } = await import("../api/src/platform/secret-box/aes-gcm.ts");
+const T = await import("../tools/first-owner.ts");
+
+const POOL = "ca-central-1_WallOwnerTest", CLIENT = "wallownertest0123456789", KEYS = { accessKeyId: "AKIDWALLOWNERTESTONLY", secretAccessKey: "wall-owner-made-up-secret" };
+const cfg = { userPoolId: POOL, clientId: CLIENT, mfaRequired: true };
+const fake = fakeSignIn(POOL, CLIENT, () => Date.now());
+const box = aesGcmSecretBox({ current: 1, keys: new Map([[1, new Secret("test ring", randomBytes(32).toString("base64"))]]) });
+const admin = new CognitoIdentityAdmin(cfg, { requestHandler: fake.requestHandler as never, credentials: KEYS, box });
+const raw = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
+
+const WALL = "wall-owner@sample-firm.example.com";
+const staging = { identity: "cognito" as const, environment: "test" as const, cognito: { userPoolId: POOL, clientId: CLIENT, mfaRequired: true } };
+const args = (o: Partial<{ firm: string; email: string; expectPool: string; dryRun: boolean }> = {}) => ({ firm: "sample-firm", email: WALL, name: "Sample Wall Owner", expectPool: POOL, dryRun: false, ...o });
+const invitations = (firm: string) => Number(sql(`select count(*) from platform_invitation i join platform_firm f on f.id = i.firm_id where f.key = '${firm}' and i.invited_by = 'system:first-owner'`));
+const staffWith = (email: string) => Number(sql(`select count(*) from platform_staff where email = '${email}'`));
+const providerUsers = () => fake.users.size;
+
+try {
+  await seedSampleFirms(raw);
+  const db = new Db();
+  const deps = (identity: typeof staging | Record<string, unknown> = staging) => ({ db, admin, identity: identity as typeof staging, env: process.env });
+
+  // 0. The arguments
+  ok("STAGING-SEED wall: --accept-in-task reads --firm, --email, --expect-pool, --name and --dry-run, and refuses a missing pool, an unknown flag or --resend",
+    JSON.stringify(T.inTaskArgsOf(["--accept-in-task", "--firm", "sample-solo", "--email", WALL, "--expect-pool", POOL, "--dry-run"])) === JSON.stringify({ firm: "sample-solo", email: WALL, name: null, expectPool: POOL, dryRun: true })
+      && typeof T.inTaskArgsOf(["--accept-in-task", "--firm", "sample-solo", "--email", WALL]) === "string"
+      && typeof T.inTaskArgsOf(["--accept-in-task", "--firm", "f", "--email", WALL, "--expect-pool", POOL, "--resend"]) === "string"
+      && typeof T.inTaskArgsOf(["--firm", "f", "--email", WALL, "--expect-pool", POOL]) === "string");
+
+  // 1. The guard reads the process's own settings
+  for (const [name, identity, words] of [
+    ["production", { ...staging, environment: "production" }, /only where PLATFORM_ENVIRONMENT is test/],
+    ["local", { ...staging, environment: "local" }, /only where PLATFORM_ENVIRONMENT is test/],
+    ["PLATFORM_IDENTITY local", { ...staging, identity: "local" }, /needs PLATFORM_IDENTITY=cognito/],
+    ["another staff pool", { ...staging, cognito: { ...staging.cognito, userPoolId: "ca-central-1_SomeOtherPool" } }, /is not the staging stack's staff pool/],
+    ["no staff pool", { ...staging, cognito: { ...staging.cognito, userPoolId: null } }, /is not the staging stack's staff pool/],
+  ] as const) {
+    const r = await T.acceptInTask(deps(identity), args());
+    ok(`STAGING-SEED wall guard fail (${name}): exit 2 with its words, nothing written`, r.code === 2 && words.test(r.words) && invitations("sample-firm") === 0 && staffWith(WALL) === 0, r);
+  }
+  const flagOnly = await T.acceptInTask(deps({ ...staging, environment: "production" }), args({ expectPool: POOL }));
+  ok("STAGING-SEED wall guard: the right --expect-pool does not open it in production (the flag alone never decides)", flagOnly.code === 2, flagOnly);
+
+  // 2. The firm and the first-owner refusals
+  const none = await T.acceptInTask(deps(), args({ firm: "no-such-firm" }));
+  ok("STAGING-SEED wall: no firm with the key is exit 3, naming the key, nothing written", none.code === 3 && none.words.includes("no-such-firm") && staffWith(WALL) === 0, none);
+  const seat = await T.acceptInTask(deps(), args({ firm: "sample-solo" }));
+  ok("STAGING-SEED wall fail: the seat check stays (the Sample Solo plan's one seat is taken): exit 2, nothing written", seat.code === 2 && /no free seat/.test(seat.words) && invitations("sample-solo") === 0, seat);
+  const seatDry = await T.acceptInTask(deps(), args({ firm: "sample-solo", dryRun: true }));
+  ok("STAGING-SEED wall: the dry run reports the same seat refusal (exit 2), nothing written", seatDry.code === 2 && /no free seat/.test(seatDry.words) && invitations("sample-solo") === 0, seatDry);
+  sql(`update platform_staff set last_sign_in_at = now() where firm_id = (select id from platform_firm where key = 'sample-solo')`);
+  const smoke = await T.acceptInTask(deps(), args({ firm: "sample-solo" }));
+  ok("STAGING-SEED wall fail: a firm whose staff has signed in (the smoke user's firm) is refused, exit 2, nothing written", smoke.code === 2 && /has already signed in/.test(smoke.words) && invitations("sample-solo") === 0, smoke);
+
+  // 3. The dry run
+  const usersBefore = providerUsers();
+  const dry = await T.acceptInTask(deps(), args({ dryRun: true }));
+  ok("STAGING-SEED wall dry run: exit 0, says the firm exists and what it would do, writes nothing (no invitation, no staff, no provider user)",
+    dry.code === 0 && /Dry run: sample-firm exists here/.test(dry.words) && invitations("sample-firm") === 0 && staffWith(WALL) === 0 && providerUsers() === usersBefore, dry);
+
+  // 4. The real run, the app's own invitation and accept, in this process
+  const auditBefore = Number(sql("select count(*) from audit_event"));
+  const made = await T.acceptInTask(deps(), args());
+  const owner = sql(`select r.role from platform_staff s join platform_role_grant r on r.staff_id = s.id and r.ended_at is null where s.email = '${WALL}'`);
+  ok("STAGING-SEED wall pass: exit 0; one first-Owner invitation, accepted; one active staff member holding Owner; one provider user",
+    made.code === 0 && invitations("sample-firm") === 1 && Number(sql(`select count(*) from platform_invitation where email = '${WALL}' and accepted_at is not null`)) === 1
+      && sql(`select status from platform_staff where email = '${WALL}'`) === "ACTIVE" && owner.split("\n").includes("OWNER") && providerUsers() === usersBefore + 1, { made, owner });
+  ok("STAGING-SEED wall: the accept writes the app's own lines (invitation accepted), nothing printed by the tool function itself", Number(sql("select count(*) from audit_event")) > auditBefore);
+  const again = await T.acceptInTask(deps(), args());
+  ok("STAGING-SEED wall idempotent: a second run changes nothing (exit 4, still one invitation, one staff member, one provider user)",
+    again.code === 4 && invitations("sample-firm") === 1 && staffWith(WALL) === 1 && providerUsers() === usersBefore + 1, again);
+
+  // 5. The token is never printed or logged: the tool's own process, its stdout and stderr, then every audit line
+  //    (the stored token is its hash; a line holding the plain token, or the hash, would be a leak)
+  const tokenHash = sql(`select token_hash from platform_invitation where email = '${WALL}'`);
+  const run = spawnSync(process.execPath, ["--import", "tsx", join(STUDIO, "tools", "first-owner.ts"), "--accept-in-task", "--firm", "sample-firm", "--email", "second-wall@sample-firm.example.com", "--expect-pool", POOL],
+    { cwd: STUDIO, encoding: "utf8", env: { ...process.env, PLATFORM_ENVIRONMENT: "local", TSX_TSCONFIG_PATH: join(STUDIO, "api", "tsconfig.json") } });
+  ok("STAGING-SEED wall (the tool's own process): run where PLATFORM_ENVIRONMENT is local it exits 2 naming the guard, and prints no link or token",
+    run.status === 2 && /only where PLATFORM_ENVIRONMENT is test/.test(run.stderr) && !/invitation#t=|[A-Za-z0-9_-]{43}/.test(run.stdout + run.stderr), { status: run.status, err: run.stderr.slice(0, 300) });
+  const lines = sql("select row_to_json(a)::text from audit_event a");
+  ok("STAGING-SEED wall: no audit line and nothing this test printed holds the invitation's token or its hash", !!tokenHash && !lines.includes(tokenHash) && !printed.includes(tokenHash) && !/invitation#t=/.test(lines + printed), tokenHash.length);
+} catch (e) {
+  ok("STAGING-SEED wall: the check ran to its end", false, e instanceof Error ? `${e.name}: ${e.message}` : String(e));
+} finally {
+  await raw.$disconnect().catch(() => {});
+  execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]);
+}
+console.log(`\n${pass}/${pass + fail} passed`);
+process.exit(fail ? 1 : 0);
