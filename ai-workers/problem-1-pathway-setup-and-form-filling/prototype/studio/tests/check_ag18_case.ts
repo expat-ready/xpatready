@@ -50,6 +50,10 @@ const { FakeClock } = await import("../ports/clock.ts");
 const { fakeNotifications } = await import("../ports/notifications.ts");
 const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
 const { CaseImportTarget, readDate } = await import("../api/src/case-import-target.ts");
+const { ImportRowRefused } = await import("../ports/import-target.ts");
+const { findQueryOf } = await import("../ports/find.ts");
+const { localDate, readFirmCalendar } = await import("../api/src/platform/calendar/working-days.ts");
+const { HttpException } = await import("@nestjs/common");
 const { CasePartySearch } = await import("../api/src/search/party-search.ts");
 const { dutiesOf } = await import("../api/src/platform/identity/keys.ts");
 
@@ -64,7 +68,8 @@ const targets = new ImportTargets<unknown>();
 targets.register(target as never);
 // The programs the map may name (AG18-CLOSEDa's port): the configured checkpoint's one program (Sample), always offered.
 const programs = { listFor: async () => ({ programs: [{ key: comboKey, label: "Visitor visa (Sample)", version: 1 }], services: [] }), offeredCheck: async () => async () => true };
-const svc = new ImportService({ db: db as never, audit: auditEvent, files: fakeFiles(), targets: targets as never, jobs: fakeJobs(new FakeClock()), notifications: fakeNotifications(), now: () => NOW, programs });
+const files = fakeFiles();   // one store: the services of the breaker r1 tests read the same batch files
+const svc = new ImportService({ db: db as never, audit: auditEvent, files, targets: targets as never, jobs: fakeJobs(new FakeClock()), notifications: fakeNotifications(), now: () => NOW, programs });
 
 try {
   await seedSampleFirms(db);
@@ -186,8 +191,17 @@ try {
   ok("AG18-CASE DW9 pass/fail: 03/04/2026 → a row error naming the field; 2026-10-12, 12 Oct 2026 and October 12, 2026 read as one day; 31 Feb is no date",
     rn(9).outcome === "ERROR" && words(9).join() === "Submission date: is not a date written without doubt (write 2026-10-12 or 12 Oct 2026)"
     && readDate("2026-10-12") === "2026-10-12" && readDate("12 Oct 2026") === "2026-10-12" && readDate("October 12, 2026") === "2026-10-12" && readDate("31 Feb 2026") === null && readDate("03/04/2026") === null, { w: words(9) });
+  const resolveOf = (t: InstanceType<typeof CaseImportTarget>, cells: Record<string, string>, q: unknown = db) => inA(async () => { const c = t.check(cells, { program: `PROGRAM:${comboKey}` }); return "reasons" in c ? c : t.resolve(q as never, FA, c.values); });
+  const rulesOf = (r: unknown) => ("reasons" in (r as object) ? (r as { reasons: { rule: string }[] }).reasons.map((x) => x.rule) : []);
   ok("AG18-CASE fixed clock: a submission date after 17 Nov 2026 is an error, the day itself is not",
-    "reasons" in target.check({ clientEmail: emailB, submissionDate: "2026-11-18" }) && !("reasons" in target.check({ clientEmail: emailB, submissionDate: "2026-11-17" })));
+    rulesOf(await resolveOf(target, { clientEmail: emailB, submissionDate: "2026-11-18" })).includes("date_in_future") && !rulesOf(await resolveOf(target, { clientEmail: emailB, submissionDate: "2026-11-17" })).length);
+  // Breaker r1 m3: "after today" is the firm's own day. At 03:00 UTC on 18 Nov it is still 17 Nov west of UTC (and 18 Nov east).
+  const zoneA = (await inA(() => readFirmCalendar(db as never, FA))).zone, late = new Date("2026-11-18T03:00:00Z"), dayA = localDate(zoneA, late);
+  const lateTarget = new CaseImportTarget(runtime, () => late);
+  ok("AG18-CASE breaker r1 m3: \"after today\" is the firm's day (its zone), not the UTC day: the firm's today passes, its tomorrow is an error",
+    !rulesOf(await resolveOf(lateTarget, { clientEmail: emailB, submissionDate: dayA })).length && rulesOf(await resolveOf(lateTarget, { clientEmail: emailB, submissionDate: dayA === "2026-11-17" ? "2026-11-18" : "2026-11-19" })).includes("date_in_future"), { zoneA, dayA });
+  ok("AG18-CASE breaker r1 m2: a month's name must be a month (\"12 Octopus 2026\", \"Junk 12 2026\", \"Mayday 1 2026\" are no date); \"12 Sept 2026\" and \"1 March 2026\" are",
+    readDate("12 Octopus 2026") === null && readDate("1 Marchxyz 2026") === null && readDate("Junk 12 2026") === null && readDate("Mayday 1 2026") === null && readDate("12 Sept 2026") === "2026-09-12" && readDate("1 March 2026") === "2026-03-01");
   ok("AG18-CASE: the batch ends PARTIAL (4 created, 1 skipped, 4 errors), one audit line per case opened, each with its starting stage",
     sql(`select state || '|' || created_count || '|' || skipped_count || '|' || error_count from plat_import_batch where id = '${b1.id}'`) === "PARTIAL|4|1|4"
     && sql(`select count(*) from audit_event where action = 'imported' and entity = 'case' and summary like '%case created by import%' and detail->>'batchId' = '${b1.id}'`) === "4", sql(`select state, created_count, skipped_count, error_count from plat_import_batch where id = '${b1.id}'`));
@@ -208,6 +222,78 @@ try {
   await inA(() => svc.work(FA, b2.id));   // a job delivered again (PF-14 at-least-once): the finished batch writes nothing
   ok("AG18-CASE DW6 fail: another row number is another case (row 2 ≠ row 1), and a third run of the job writes nothing",
     (r2.rows as { row: number; recordId: string | null }[]).find((x) => x.row === 2)?.recordId !== crashed.id && sql(`select count(*) from runtime_case where import_batch_id = '${b2.id}'`) === "2");
+
+  // Breaker r1 B1 / review I1: `_` and `%` in an email are characters, never wildcards.
+  const probeX = await inA(() => runtime.createCase(officer, { combinationId: VV, clientActor: "user-P", principal: { displayName: `Sample Client X ${tag}` } }));
+  sql(`update fo_person set email = 'jxdoe-${tag}@sample.invalid' where id = (select fo_person_id from case_client where id = (select client_id from runtime_case where id = '${probeX.id}'))`);
+  const wild1 = await resolveOf(target, { clientEmail: `j_doe-${tag}@sample.invalid` }), wild2 = await resolveOf(target, { clientEmail: `%-${tag}@sample.invalid` });
+  const wild3 = await resolveOf(target, { clientEmail: emailB, owner: "%@%.%" }), exact = await resolveOf(target, { clientEmail: `jxdoe-${tag}@sample.invalid` });
+  ok("AG18-CASE breaker r1 B1: j_doe-… and %-… find no client (the firm's client is jxdoe-…), and an owner %@%.% is no staff member; the exact email finds the client",
+    rulesOf(wild1).includes("client_not_found") && rulesOf(wild2).includes("client_not_found") && rulesOf(wild3).includes("owner_not_found") && !rulesOf(exact).length, { wild1, wild2, wild3, exact });
+
+  // Breaker r1 M1: the opening commits, the engine's row write fails after it (a slow opening): the row is the case, created.
+  const slow = new CaseImportTarget(runtime, () => NOW);
+  const failAfter = Object.assign(Object.create(slow), { create: async (...a: Parameters<typeof slow.create>) => { await slow.create(...a); throw new Error("the row's transaction expired (simulated)"); } });
+  const targets2 = new ImportTargets<unknown>(); targets2.register(failAfter as never);
+  const svc2 = new ImportService({ db: db as never, audit: auditEvent, files, targets: targets2 as never, jobs: fakeJobs(new FakeClock()), notifications: fakeNotifications(), now: () => NOW, programs });
+  const b3 = await batch([[emailB, OF(31), "PR", "", "", officerEmail, ""]], `maple-slow-${tag}.csv`);
+  await inA(() => svc.run(S as never, b3.id, { dryRunHash: b3.dry.dryRunHash }));
+  await inA(() => svc2.work(FA, b3.id));
+  const r3 = sql(`select outcome || '|' || coalesce(record_id::text, '-') from plat_import_row where batch_id = '${b3.id}' and phase = 'RUN' and row_number = 1`);
+  const case3 = sql(`select id from runtime_case where import_batch_id = '${b3.id}'`);
+  ok("AG18-CASE breaker r1 M1: a case committed by an opening whose row write then failed is recorded as created (that case), never \"nothing of it was imported\"; one case",
+    !!case3 && r3 === `CREATE|${case3}` && sql(`select count(*) from runtime_case where import_batch_id = '${b3.id}'`) === "1" && sql(`select state || '|' || created_count from plat_import_batch where id = '${b3.id}'`) === "COMPLETED|1", { r3, case3 });
+
+  // Breaker r1 M2: the crash, then the client renamed before the job resumes: the resumed row is the crashed row's case.
+  const b4 = await batch([[emailB, OF(41), "PR", "", "", officerEmail, ""]], `maple-renamed-${tag}.csv`);
+  await inA(() => svc.run(S as never, b4.id, { dryRunHash: b4.dry.dryRunHash }));
+  const v4 = await resolveOf(target, { clientEmail: emailB, oldSystemNumber: OF(41), owner: officerEmail });
+  const crashed4 = await inA(() => target.create(db as never, { firmId: FA, actor: `staff:${S.staffId}`, batchId: b4.id, sourceName: `maple-renamed-${tag}.csv`, declared: false, rowNumber: 1 }, (v4 as { values: Record<string, string> }).values));
+  const nameB = sql(`select display_name from case_client where id = '${clientB}'`);
+  sql(`update case_client set display_name = 'Sample Client B renamed ${tag}' where id = '${clientB}'`);
+  await inA(() => svc.work(FA, b4.id));
+  sql(`update case_client set display_name = '${nameB}' where id = '${clientB}'`);
+  ok("AG18-CASE breaker r1 M2: a crash, then the client renamed, then the resume: row 1 is the crashed row's case (created), no second case, no error",
+    sql(`select outcome || '|' || coalesce(record_id::text, '-') from plat_import_row where batch_id = '${b4.id}' and phase = 'RUN' and row_number = 1`) === `CREATE|${crashed4.id}` && sql(`select count(*) from runtime_case where import_batch_id = '${b4.id}'`) === "1");
+
+  // Breaker r1 M3: an Old system number is found as typed, whatever its shape, through the find door's reading.
+  const shapes = [`${tag.toUpperCase()}117234`, String(Date.now() % 1e9), `OF/${tag}/36`, `OF ${tag} 39`];
+  const b5 = await batch(shapes.map((n) => [emailB, n, "PR", "", "", officerEmail, ""]), `maple-shapes-${tag}.csv`);
+  await inA(() => svc.run(S as never, b5.id, { dryRunHash: b5.dry.dryRunHash }));
+  await inA(() => svc.work(FA, b5.id));
+  const findAs = async (typed: string) => { const q = findQueryOf(typed); return inA(() => search.find({ firmId: FA, staffId: S.staffId, keys: S.keys }, { caseNumber: q.number, oldNumber: q.text })); };
+  const hits = await Promise.all(shapes.map(async (n) => (await findAs(n.toLowerCase())).cases.filter((c) => c.exact).length));
+  const near = await findAs(`${shapes[0]}9`);
+  ok("AG18-CASE breaker r1 M3: Old system numbers with no dash, digits only, slashes and spaces are each found exactly as typed (any case); one more digit finds none",
+    hits.every((h) => h === 1) && near.cases.filter((c) => c.exact).length === 0, { shapes, hits });
+
+  // Review r1 I2, breaker r1 m1: an opening's refusal is the row's named reason, never only "could not be saved".
+  const refusing = (e: unknown) => new CaseImportTarget({ createImportedCase: async () => { throw e; } } as never, () => NOW);
+  const refusedAs = async (e: unknown) => { try { await inA(() => refusing(e).create(db as never, { firmId: FA, actor: `staff:${S.staffId}`, batchId: b4.id, sourceName: "x.csv", declared: false, rowNumber: 9 }, (v4 as { values: Record<string, string> }).values)); return "none"; } catch (x) { return x instanceof ImportRowRefused ? x.reason.rule : `other:${String(x)}`; } };
+  const plan = await refusedAs(new HttpException({ code: "PLAN_LIMIT_REACHED", status: 409 }, 409));
+  const kind = await refusedAs(new HttpException({ code: "CLIENT_KIND_MISMATCH", status: 409 }, 409));
+  const rep = await refusedAs(new HttpException({ status: 400, errors: [{ field: "representative", message: "more than one" }] }, 400));
+  const forb = await refusedAs(new HttpException("You see only your own cases", 403));
+  const crash = await refusedAs(new Error("connection lost"));
+  ok("AG18-CASE review r1 I2: the plan limit, a client's kind, no default representative and the importer's own refusal are each named; any other error stays an error",
+    plan === "plan_limit" && kind === "client_kind_mismatch" && rep === "no_representative" && forb === "importer_cannot_open" && crash.startsWith("other:"), { plan, kind, rep, forb, crash });
+  const targets3 = new ImportTargets<unknown>(); targets3.register(refusing(new HttpException({ code: "PLAN_LIMIT_REACHED", status: 409 }, 409)) as never);
+  const svc3 = new ImportService({ db: db as never, audit: auditEvent, files, targets: targets3 as never, jobs: fakeJobs(new FakeClock()), notifications: fakeNotifications(), now: () => NOW, programs });
+  const b6 = await batch([[emailB, OF(61), "PR", "", "", officerEmail, ""]], `maple-limit-${tag}.csv`);
+  await inA(() => svc.run(S as never, b6.id, { dryRunHash: b6.dry.dryRunHash }));
+  await inA(() => svc3.work(FA, b6.id));
+  const r6 = await inA(() => svc.rows(S as never, b6.id, { phase: "RUN" }));
+  const w6 = (r6.rows as { row: number; outcome: string; reasons: { words: string }[] }[]).find((x) => x.row === 1);
+  ok("AG18-CASE breaker r1 m1: a plan limit reached at the write is that row's error in words (\"your plan's limit of active cases is reached\"), no case",
+    w6?.outcome === "ERROR" && w6.reasons.some((r) => r.words.includes("plan's limit of active cases")) && sql(`select count(*) from runtime_case where import_batch_id = '${b6.id}'`) === "0", w6);
+  // A Corporate program (its Pathway's client type), read inside a rolled-back transaction: the trial run names it.
+  const corp = await inA(() => db.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(`update program_def set client_type = 'CORPORATE', name_key = name_key || '-corporate-probe' where node_kind = 'PATHWAY' and id in (with recursive up as (select p.* from program_def p join combination x on x.program_def_id = p.id where x.id = '${VV}' union all select p.* from program_def p join up on p.workspace_id = up.workspace_id and p.program_node_key = up.parent_node_key) select id from up)`);
+    const r = await target.resolve(tx as never, FA, (target.check({ clientEmail: emailB }, { program: `PROGRAM:${comboKey}` }) as { values: Record<string, string> }).values);
+    throw Object.assign(new Error("rollback"), { r });
+  }).catch((e: { r?: unknown }) => e.r ?? { error: String(e) }));
+  ok("AG18-CASE review r1 I2: a person client's row mapped to a Corporate program is a row error in the trial run (\"an employer's (Corporate) program\")",
+    rulesOf(corp).includes("client_kind_mismatch") && reasonWords(target as never, { field: "program", rule: "client_kind_mismatch" }).includes("employer's (Corporate) program"), corp);
 
   // Words of a target's own rule and line (the engine's reasonWords).
   ok("AG18-CASE words: a target's line is said as it is; its rule follows the field's label; an engine rule keeps its words",

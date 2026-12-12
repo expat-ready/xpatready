@@ -20,7 +20,7 @@ import type { AuditPort } from "../../../../ports/audit.ts";
 import type { FilesPort } from "../../../../ports/files.ts";
 import type { JobPort } from "../../../../ports/jobs.ts";
 import { NOTIFICATION_KIND, type NotificationPort } from "../../../../ports/notifications.ts";
-import { ENGINE_RULE, ImportTargetUnavailable, MAX_REASONS, Mapping, ProgramMap, Reason, mappingFaults, suggestMapping, type CheckOptions, type ImportContext, type ImportPrograms, type ImportTarget, type ImportTargets, type ProgramGroup } from "../../../../ports/import-target.ts";
+import { ENGINE_RULE, ImportRowRefused, ImportTargetUnavailable, MAX_REASONS, Mapping, ProgramMap, Reason, mappingFaults, suggestMapping, type CheckOptions, type ImportContext, type ImportPrograms, type ImportTarget, type ImportTargets, type ProgramGroup } from "../../../../ports/import-target.ts";
 import { FIELD_ERROR_STATUS, idParam, parseInput, query } from "../http/input.ts";
 import { actorWord } from "../identity/audit.ts";
 import { problem, type StaffContext } from "../identity/keys.ts";
@@ -341,11 +341,13 @@ export class ImportService {
       const row = i + 1, had = done.get(row);
       if (had !== undefined) { if (had !== "ERROR") this.keyOf(t, csv.header, csv.rows[i], mapping, seen); continue; }
       const before0 = new Set(seen);
+      let decided: Reason[] = [];   // the row's decided notes, for a recovered row (AG18-CASE)
       try {
         await this.d.db.$transaction(async (tx) => {
           const k = this.keyOf(t, csv.header, csv.rows[i], mapping, new Set());
           if (k !== null) await tx.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${`import:${firmId}:${t.key}:${k}`}, 0))`;
           const r = await this.decide(tx, firmId, t, csv.header, csv.rows[i], mapping, seen);
+          decided = r.reasons;
           // Breaker r2 (#6425): the click's check is not enough (the job writes later, a resumed job skips it), so each
           // row re-checks its own program or service in its own write; one gone since is an error, nothing written.
           const pick = r.outcome === "CREATE" || r.outcome === "MERGE" ? this.pickOfRow(t, csv.header, csv.rows[i], mapping) : null;
@@ -358,7 +360,7 @@ export class ImportService {
           if (r.outcome === "CREATE") recordId = (await t.create(tx, { ...ctx, rowNumber: row }, r.values!)).id;   // AG18-CASE: the row's re-run key
           if (r.outcome === "MERGE") before = (await t.merge(tx, ctx, r.existing!, r.values!, r.fills!)).before;
           await tx.platImportRow.create({ data: { firmId, batchId, phase: "RUN", rowNumber: row, outcome: r.outcome, reasons: r.reasons, recordKind: recordId ? t.recordKind : null, recordId, beforeImage: before ?? undefined } });
-        });
+        }, t.recover ? { timeout: 20_000, maxWait: 10_000 } : undefined);   // AG18-CASE breaker r1 M1: longer than the case opening's own 15 s
       } catch (e) {
         seen.clear(); for (const k of before0) seen.add(k);
         // The store or the database is not reachable (a passing fault, re-review N3): the job stops, to be retried.
@@ -367,7 +369,16 @@ export class ImportService {
         // Another job wrote this row first (its write stands), or the target refused the row: recorded, the run goes on.
         const other = await this.d.db.platImportRow.findFirst({ where: { firmId, batchId, phase: "RUN", rowNumber: row }, select: { outcome: true } });
         if (other) { if (other.outcome !== "ERROR") this.keyOf(t, csv.header, csv.rows[i], mapping, seen); continue; }
-        await this.d.db.platImportRow.create({ data: { firmId, batchId, phase: "RUN", rowNumber: row, outcome: "ERROR", reasons: [{ field: "row", rule: "write_failed" }] } }).catch((e2: unknown) => { if ((e2 as { code?: string }).code !== "P2002") throw e2; });
+        // AG18-CASE (breaker r1 M1, M2): the target's create committed in its own transaction and this row's write did not
+        // (a slow opening, a resumed job whose inputs changed since): the record it made is this row's, recorded as created.
+        const made = t.recover ? await this.d.db.$transaction((tx) => t.recover!(tx, { ...ctx, rowNumber: row })) : null;
+        if (made) {
+          this.keyOf(t, csv.header, csv.rows[i], mapping, seen);
+          await this.d.db.platImportRow.create({ data: { firmId, batchId, phase: "RUN", rowNumber: row, outcome: "CREATE", reasons: decided, recordKind: t.recordKind, recordId: made.id } }).catch((e2: unknown) => { if ((e2 as { code?: string }).code !== "P2002") throw e2; });
+          continue;
+        }
+        const refused = e instanceof ImportRowRefused ? [e.reason] : [{ field: "row", rule: "write_failed" }];   // review r1 I2: a named refusal
+        await this.d.db.platImportRow.create({ data: { firmId, batchId, phase: "RUN", rowNumber: row, outcome: "ERROR", reasons: refused } }).catch((e2: unknown) => { if ((e2 as { code?: string }).code !== "P2002") throw e2; });
       }
     }
     const rows = await this.d.db.platImportRow.findMany({ where: { firmId, batchId, phase: "RUN" }, select: { outcome: true } });

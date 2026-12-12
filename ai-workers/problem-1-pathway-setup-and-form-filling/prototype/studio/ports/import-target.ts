@@ -76,6 +76,9 @@ export interface ImportTarget<Tx = unknown> {
    *  `lines` are said as they are, with no label (a note such as "Starts at: Submitted"). A rule in neither reads as its name. */
   readonly ruleWords?: Readonly<Record<string, string>>;
   readonly lines?: Readonly<Record<string, string>>;
+  /** Optional (AG18-CASE, breaker r1 M1/M2): the record this row's create already committed in its own transaction, found
+   *  by the row's re-run key, when the engine's row write failed after it; the engine then records the row as created. */
+  recover?(tx: Tx, ctx: ImportContext): Promise<{ id: string } | null>;
   /** The firm's record with this natural key, if any (in the row's transaction). */
   find(tx: Tx, firmId: string, naturalKey: string): Promise<Existing | null>;
   /** The fields a merge would fill: those empty on the record that the row gives (AG-18-38). Empty: nothing new. */
@@ -99,6 +102,9 @@ export interface ImportTarget<Tx = unknown> {
 }
 /** A target's store cannot be reached (not a fault of the row): the engine stops the job, to be retried from the first
  *  row not written. Any other error a target throws makes that row an error and the run goes on. */
+/** A target's refusal of one row with a named reason (AG18-CASE review r1 I2): the engine records it as that row's error,
+ *  in place of "could not be saved". */
+export class ImportRowRefused extends Error { constructor(readonly reason: Reason) { super(`row refused: ${reason.rule}`); this.name = "ImportRowRefused"; } }
 export class ImportTargetUnavailable extends Error { constructor(m = "the record store is not reachable") { super(m); this.name = "ImportTargetUnavailable"; } }
 /** AG18-CLOSEDa (AG-18-10): what one group of program names is imported as: a program of the firm's released pack (its
  *  combination key, and the release version the map was made against) or one of the firm's own services; null: nothing
