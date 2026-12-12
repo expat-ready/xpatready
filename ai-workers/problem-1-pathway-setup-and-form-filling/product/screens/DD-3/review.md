@@ -264,3 +264,109 @@ Not applicable: an infrastructure row with no screen. The compiled server serves
   edit.
 
 Fresh reviewer: Changes 10541d8f47a614e78b64861eeb58beefb9f8d6d1
+
+---
+
+# Round 4 (fresh reviewer, whole head 9475f8b643)
+
+`Fresh reviewer` (REVIEW.md §6): a reviewer context with no earlier round on this PR read the whole diff
+`git diff origin/main...9475f8b643044880aae2e89036919eced44f4be7`, formed its view, and only then read rounds 1 to 3.
+The PR is risky (the deploy workflow, `studio/deploy/`, the migration image), so §5 applies.
+
+**Summary: 1 Important, 0 Nit, 1 Pre-existing**
+
+## Earlier findings
+* **4 (Important), fixed. It fixes the root cause.** `api/tsconfig.build.json:10` compiles `tools/first-owner.ts` and
+  `tools/outbox-state.ts`; their usage lines and RUNBOOK-deploy.md:50/:94 say `node tools/<name>.js` on the service's
+  own task definition. Checked under plain node in a scratch worktree of the head (Node 24.21.0, studio
+  `node_modules` in studio/, env/node's at `prototype/node_modules` as the Dockerfile puts them,
+  `NODE_OPTIONS=--no-experimental-strip-types`):
+  * `tsc -p api/tsconfig.build.json --listEmittedFiles` exits 0 and emits 1200 files, `tools/first-owner.js` and
+    `tools/outbox-state.js` among them.
+  * `node tools/first-owner.js` (static imports: the whole graph loads) runs to the settings loader
+    (`ConfigRefused … PLATFORM_ENVIRONMENT`), and `node tools/outbox-state.js --firm <uuid> --outbox <uuid>` loads its
+    dynamic `import("../api/src/core.ts")` (rewritten to `.js`) and stops at Prisma's "Can't reach database server".
+    No `ERR_UNKNOWN_FILE_EXTENSION`.
+  * No bare import in the emitted files names a devDependency (env/node's ajv and @anthropic-ai/sdk come from
+    `prototype/node_modules`).
+  * The new check catches the gap: with `first-owner.ts` taken out of the include, `check_dd3_compiled_paths.ts` gives
+    10 passed, 1 failed, naming it.
+  * No other tool, script or runbook runs tsx on the serving image: `sealed-store-report.ts`, `audit-chain-verify.ts`
+    and `secrets-live-check.ts:146` all run on the migration task definition (see finding 7 for that one).
+* **5 (Nit), fixed.** `Dockerfile:55-56`: tsc's output goes to a file in its own `&&` step, so its exit code stops the build.
+* **6 (Nit), fixed.** `deploy/cdk/README.md:71` names `MigrateImageDigest` and says a hand `cdk deploy` passes both.
+
+## Findings
+
+### 7. Important: the stack's migration task definition no longer follows the deploy, but the runbooks still run on it
+* **Where:**
+  * `deploy/cdk/lib/service.ts:195` and `:352`: the stack's migration container now runs `MigrateImageDigest`.
+    Before this PR it ran `ImageDigest`, which every deploy moved forward.
+  * `tools/rollback.sh:60`: the deploy's service step changes `ImageDigest` only and keeps every other parameter
+    (`UsePreviousValue`), so `MigrateImageDigest` changes only on a hand `cdk deploy`.
+  * `.github/workflows/deploy.yml:204-229` (and :320-345): the migration runs on a copy in the separate family
+    `xr-<stage>-migrate-deploy`, which is deregistered afterwards. The patch also drops the old comment
+    "CloudFormation's own revision gets the digest in the service step", which was true until now.
+  * Who still runs one-off tasks on the stack's own migration task definition:
+    * `deploy/RUNBOOK-restore.md:42` (changed in this PR to send it there): `migrate status`, `migrate diff` and
+      `tools/audit-chain-verify.ts`.
+    * `deploy/cdk/bin/secrets-live-check.ts:82,143-146`: S6 (the serving image's `Cmd` on the migration task
+      definition) and S7 (`tools/sealed-store-report.ts` with tsx).
+    * `deploy/RUNBOOK-secrets.md:63` (the sealed-store report).
+* **Bug class:** a deploy parameter that nothing advances (stale pinned image).
+* **Effect:**
+  * After the founder's hand `cdk deploy`, every automatic deploy moves the service forward and leaves the migration
+    task definition on the migrate image of that hand deploy. The restore drill's `migrate status` and `migrate diff`
+    then compare the database against an older migrations folder, and fail or mislead.
+  * The secrets live check's sealed-store report then counts with an older `STORES` list, and the S6 start check runs
+    older code, while the evidence file names the serving image's digest. A store added since then is missed without
+    any message.
+  * Before that hand `cdk deploy`, the old template keeps the migration container on `ImageDigest`. The first deploy
+    then moves it to the compiled serving image, which has neither prisma nor tsx, so these one-off tasks fail outright.
+* **Fix (either one):**
+  * (a) Make the deploy move both digests. `rollback.sh` gets an optional `--migrate-digest` and sets
+    `MigrateImageDigest` when the stack's parameters include it. The deploy's service step passes `$MIGRATE_DIGEST`.
+    `--current` can print both, so the way back restores the pair.
+  * (b) Make each one-off user register a copy at the current migrate digest, as deploy.yml does. That means
+    secrets-live-check, plus a command in RUNBOOK-restore and RUNBOOK-secrets.
+  * Either way, add a test that fails today. For (a): a `rollback.sh --dry-run` case whose `update-stack` names
+    `AppMigrateImageDigest…` with the new value. For (b): a check in secrets-live-check's test that the task definition
+    it runs uses the stage's current migrate digest.
+* **Root cause or symptom:** (a) fixes the root cause.
+
+### 8. Pre-existing: fixing forward after a failed migration runs an image that lacks the failed migration
+* **Where:** `deploy/RUNBOOK-deploy.md:82` runs `prisma migrate resolve --rolled-back <name>` from "the migration task
+  definition".
+* **Bug class:** a runbook step on the wrong image.
+* **Detail:** after a failed migration the service step never ran. So even before DD-3, the stack's migration task
+  definition was on the earlier image, whose `prisma/migrations` does not hold the new migration. Prisma refuses
+  `migrate resolve` for a migration it cannot find locally (P3017). The step needs a copy at the failed run's digest,
+  as the deploy makes. This is not caused by this PR: log it for a later row. Fix (a) of finding 7 would not cover it.
+
+## Checked and fine (run here; scratch worktree of the head in /tmp, removed afterwards; no docker build, no port 4400)
+* **Tests**, run from prototype/ with `--tsconfig studio/api/tsconfig.json` in the clean checkout:
+  * `check_dd3_compiled_paths.ts`: 11 passed, 0 failed.
+  * `check_features_registry.ts`: 27 passed, 0 failed.
+  * `check_bypass_uses.ts`: 52 passed, 0 failed.
+  * `check_ops_outbox_state.ts`: 15 passed, 0 failed.
+  * The cdk suite (`npm test` in studio/deploy/cdk): 276 passed, 0 failed.
+  * `product/tools/check-deploy-trigger.sh`: 39 passed, 0 failed.
+* **deploy.yml (29cae0676c).**
+  * Its +/- lines against origin/main are exactly the staged patch's (sorted diff empty), and the YAML parses.
+  * The migration copy swaps in `MIGRATE_DIGEST` through the same `@sha256:` substitution, so it works on the old
+    template (container on `ImageDigest`) and on the new one (`MigrateImageDigest`).
+  * The build refuses a missing migrate digest, one equal to the serving digest, and different digests between staging
+    and production.
+  * Rollback: `rollback.sh:50`'s `^(App)?ImageDigest` does not match `AppMigrateImageDigest…`, so the way back changes
+    the serving digest only. An earlier serving image on a newer schema is the existing additive-migration rule.
+* **cdk.** The service container is on `ImageDigest` and the migration container on `MigrateImageDigest`.
+  `imageFindings` holds exactly those two parameters, and its fail tests cover both swaps and a third parameter.
+
+## Journey test
+Not applicable: an infrastructure row with no screen. The compiled server serves the same `web/dist`.
+
+## Questions (left-out work, for the Lead)
+* The merge order and the hand `cdk deploy` with `MigrateImageDigest` (rounds 1 and 3) still stand. Finding 7 changes
+  the second: with fix (b), the runbook has to say which migrate digest to pass, and keep passing it.
+
+Fresh reviewer: Changes 9475f8b643044880aae2e89036919eced44f4be7

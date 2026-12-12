@@ -5,6 +5,7 @@
 // new URL( or new Worker( in the code the API compiles; the name is built from the loading file's own kind instead
 // (extname(fileURLToPath(import.meta.url)), features.ts SRC_EXT). No server, no database, no model call (US$0).
 //   tsx --tsconfig api/tsconfig.json studio/tests/check_dd3_compiled_paths.ts
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,6 +68,12 @@ ok("DD-3 pass: each tool run on the service's own image is compiled and run with
 ok("DD-3 pass: the sweep found the service-image tools (first-owner.ts and outbox-state.ts at least)", ["first-owner.ts", "outbox-state.ts"].every((n) => /the service's own image|the service's task definition/.test(toolFiles.find((t) => t.name === n)?.source.slice(0, 1500) ?? "")));
 ok("DD-3 fail: a service-image tool left out of the build, with only a tsx usage line, is caught twice", serviceImageToolGaps([{ name: "x.ts", source: "// run as the service's own image\n//   tsx tools/x.ts\n" }], []).length === 2);
 ok("DD-3 pass: a tool run on the migration task definition is not held to it", serviceImageToolGaps([{ name: "y.ts", source: "// a one-off task on the migration task definition\n//   tsx tools/y.ts\n" }], []).length === 0);
+
+// Review round 4, Important 7: the deploy and every rollback (tools/rollback.sh) move MigrateImageDigest with ImageDigest,
+// so the stack's migration task definition (the restore drill, the secrets live check) runs the same build as the service.
+// The cases live in tests/check_dd3_rollback_pair.sh (a fake aws on PATH, no AWS call); run here so pr-suites runs them.
+const pair = spawnSync("bash", [join(STUDIO, "tests", "check_dd3_rollback_pair.sh")], { encoding: "utf8" });
+ok("DD-3 pass: rollback.sh moves the migrate digest with the serving digest (check_dd3_rollback_pair.sh, 11 cases)", pair.status === 0 && /11 passed, 0 failed/.test(pair.stdout), pair.status === 0 ? undefined : pair.stdout.split("\n").filter((l) => l.startsWith("FAIL")));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
