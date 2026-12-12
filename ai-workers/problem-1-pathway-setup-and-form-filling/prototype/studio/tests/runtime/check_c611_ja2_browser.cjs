@@ -65,7 +65,7 @@ const route = async (method, p, actor, body) => {
     await dlg.getByRole("button", { name: "Open case" }).click();
     await r.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
     const caseId = r.url().split("/").pop();
-    ok("J-A2 [2.1]: the case opens with the representative of record in its header", /CICC R000000/.test(await r.getByTestId("case-team").innerText()));
+    ok("J-A2 [2.1]: the case opens with the representative of record in its header", /CICC R000000/.test(await r.getByTestId("case-team").textContent() ?? ""));
 
     // [2.2] in words: the route refuses the case officer as the representative.
     const asOfficer = await route("PUT", `/runtime/cases/${caseId}/team/representative`, "user-R", { userId: "user-O", reason: "Sample: try the case officer" });

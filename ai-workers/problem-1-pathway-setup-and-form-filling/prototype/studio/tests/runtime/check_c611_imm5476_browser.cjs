@@ -47,7 +47,7 @@ const ago = (y) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() -
     await dlg.getByLabel("Principal applicant's name").fill("Client A");
     await dlg.getByRole("button", { name: "Open case" }).click();
     await r.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
-    ok("C6.11: the case opens with the representative of record in its header", /CICC R000000/.test(await r.getByTestId("case-team").innerText()));
+    ok("C6.11: the case opens with the representative of record in its header", /CICC R000000/.test(await r.getByTestId("case-team").textContent() ?? ""));
 
     // A spouse and a child of 10, with the case page's own buttons.
     for (const [button, name] of [["Add spouse or partner", "Spouse A"], ["Add child", "Child A1"]]) {
