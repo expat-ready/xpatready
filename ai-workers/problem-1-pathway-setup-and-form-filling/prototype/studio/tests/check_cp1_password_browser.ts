@@ -149,6 +149,8 @@ const mine = JSON.parse(await p.evaluate(() => sessionStorage.getItem("xr-portal
 ok("CP1-PASSWORD pass: the right current password → \"Your password was changed…\", this tab still signed in", /Your password was changed/.test(await p.locator("[data-portal-changed]").textContent() ?? "") && (await api(mine, "GET", "/portal/me")).status === 200);
 ok("CP1-PASSWORD fail: the other device's older session after the change → 401 SESSION_ENDED", afterChange.status === 401 && afterChange.body?.code === "SESSION_ENDED", afterChange.body);
 await shot(p, "account-changed-1440");
+await p.reload(); await heading(p, "Password and sign-in");
+ok("CP1-PASSWORD pass (review Nit 5): a reload does not show \"Your password was changed…\" again; still signed in", (await p.locator("[data-portal-changed]").count()) === 0 && (await p.locator("[data-portal-change-form]").count()) === 1);
 
 // Sign out of all devices
 const third = await deviceToken(PW3);

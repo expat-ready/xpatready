@@ -1,9 +1,10 @@
 // CP1-PASSWORD (GJ10; CR-644): the signed-in client's "Password and sign-in" page behind the portal's gate: change the password
 // (current and new; a wrong current password shows the server's words on its field) and sign out of all devices (PF-4p's
 // session/end, which ends every session of the account). A change hands this device a fresh session, so the gate reads /me
-// again: the "changed" notice travels in the address (?changed=1, replace), never in state the gate's reload would drop.
+// again and remounts this page: the "changed" notice is a one-time flag read by the next mount (never the address, so a reload
+// or a bookmark does not show it again; review Nit 5).
 import * as React from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Button, Notice } from "@/components/ui/controls";
 import { isProblem, PASSWORD_MAX, PASSWORD_MIN, Session } from "./contract";
 import { COPY } from "./copy";
@@ -12,9 +13,11 @@ import { PageHeading, PasswordField } from "./frame";
 import { portalApi, setPortalSession, signOutPortal } from "./session";
 import type { SignedIn } from "./states";
 
+/** Set just before a change's fresh session; read once by the page's next mount. */
+let changedOnce = false;
+
 export function AccountPage({ token, firmKey }: SignedIn) {
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const [changed] = React.useState(() => { const v = changedOnce; changedOnce = false; return v; });
   const [current, setCurrent] = React.useState("");
   const [next, setNext] = React.useState("");
   const [errors, setErrors] = React.useState<{ current?: string | null; next?: string | null }>({});
@@ -22,7 +25,6 @@ export function AccountPage({ token, firmKey }: SignedIn) {
   const [busy, setBusy] = React.useState(false);
   const [leaving, setLeaving] = React.useState(false);
   const currentField = React.useRef<HTMLInputElement>(null), nextField = React.useRef<HTMLInputElement>(null), sending = React.useRef(false);
-  const here = `/portal/${encodeURIComponent(firmKey)}/account`;
 
   const change = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,8 +37,8 @@ export function AccountPage({ token, firmKey }: SignedIn) {
     setBusy(true); sending.current = true;
     try {
       const s = Session.parse(await portalApi("/password/change", { method: "POST", token, json: { currentPassword: current, newPassword: next } }));
+      changedOnce = true;
       setPortalSession({ token: s.token, expiresIn: s.expiresIn, firmKey: s.firmKey });
-      navigate(`${here}?changed=1`, { replace: true });
     } catch (x) {
       setBusy(false); sending.current = false;
       if (!isProblem(x)) { setError(COPY.odd); return; }
@@ -49,7 +51,7 @@ export function AccountPage({ token, firmKey }: SignedIn) {
   return (
     <div className="flex flex-col gap-8" data-portal-page="account">
       <PageHeading>{COPY.accountTitle}</PageHeading>
-      {params.get("changed") === "1" ? <Notice tone="ok"><span data-portal-changed>{COPY.changed}</span></Notice> : null}
+      {changed ? <Notice tone="ok"><span data-portal-changed>{COPY.changed}</span></Notice> : null}
       <section aria-labelledby="portal-change" className="flex flex-col gap-4">
         <h2 id="portal-change" className="text-lg font-semibold">{COPY.changeTitle}</h2>
         <form className="flex flex-col gap-4" onSubmit={change} noValidate data-portal-change-form>

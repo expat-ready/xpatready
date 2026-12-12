@@ -282,6 +282,30 @@ try {
   ok("CP1-PASSWORD pass: Sign out of all devices from one device → 200 and both devices' sessions 401", end.status === 200
     && (await call(A.base, "GET", "/api/portal/me", { token: d1.body.token })).status === 401 && (await call(A.base, "GET", "/api/portal/me", { token: d2.body.token })).status === 401);
 
+  // ---------------------------------------------------------------- review I1: a sign-in checking the old password while a reset lands
+  // A credential port whose check of the old password waits on a gate: the reset runs inside that wait, then the gate opens.
+  let gateOpen: () => void = () => undefined, reached: () => void = () => undefined;
+  const gate = new Promise<void>((r) => { gateOpen = r; }), atGate = new Promise<void>((r) => { reached = r; });
+  const slow = Object.assign(Object.create(fastCredential), { async verify(tx: never, who: never, password: string) { const ok2 = await fastCredential.verify(tx, who, password); if (password === pwOf[4]) { reached(); await gate; } return ok2; } });
+  const R = await makeApp({ credential: slow }); apps.push(R.app);
+  // Client 4's password is back to the first one for this race (its earlier reset set another).
+  const h4 = await fastCredential.prepare(pwOf[4]);
+  clock.t += 1;
+  sql(`update platform_client_credential set hash = '${h4.hash}', salt = '${h4.salt}', params = '${h4.params}', set_at = to_timestamp(${clock.now() / 1000}) where account_id = '${U[4]}'`);
+  await forgot("sample-firm", emailOf(4), "10.0.6.2");
+  const t4s = tokenOfMail(4);
+  const racing = call(R.base, "POST", "/api/portal/session/sign-in", { body: { firmKey: "sample-firm", email: emailOf(4), password: pwOf[4] }, from: "10.0.6.3" });
+  await atGate;
+  clock.t += 1;
+  const racePw = "race-new-password-4";
+  const rr = await call(R.base, "POST", `/api/portal/password/reset/sample-firm/${encodeURIComponent(t4s)}`, { body: { password: racePw } });
+  secrets.push(racePw);
+  gateOpen();
+  const raced = await racing;
+  const racedTok = raced.body.token as string | undefined;
+  const racedMe = racedTok ? await call(R.base, "GET", "/api/portal/me", { token: racedTok }) : { status: 401 };
+  ok("CP1-PASSWORD fail (review I1): a sign-in whose old password was checked while a reset landed → 401, no session that outlives the reset", rr.status === 200 && raced.status === 401 && racedMe.status === 401, [rr.status, raced.status, racedMe.status]);
+
   // ---------------------------------------------------------------- not local: nothing is written
   const C = await makeApp({ credential: new CognitoClientCredentialNotSetUp() }); apps.push(C.app);
   const sentC = mail.sent.length, linesC = allLines(), pwC = "chosen-password-c";
