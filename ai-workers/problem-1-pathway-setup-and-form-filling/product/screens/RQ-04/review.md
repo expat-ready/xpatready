@@ -41,3 +41,14 @@ I did not re-run the builder's suites `check_fo98c_company_case_browser` (38/38)
 
 **Verdict: Approve** (no open Important; the label waits on the tech lead's answer to the PR's Question about "and the reverse").
 Reviewer: Approve 14fb1b28012d34bb6a2b05ccd08208ef6d97f39b
+
+## Round 2 (diff only, P-277): `git diff 14fb1b2801..1a113842e3`
+0 Important, 0 Nit, 0 Pre-existing (new). Two commits, 9b7a41c1b9 and 1a113842e3. I read only this diff.
+* **No code changed.** `migration.sql` and `check_case_rq04_client_kind.ts` each change one comment line, and both now cite the tech lead's ruling on #6563. A filter for non-comment lines in `*.sql` and `*.ts` finds none. `runtime.ts`, `case-rule.json`, `rollback.sql` and `check_csk1_client.ts` are untouched. The migration file's checksum changes with the comment; that is harmless before merge, because only throwaway isolated copies have applied it.
+* **The ruling is recorded correctly.** The PR body's Question is replaced by "Ruling: the reverse stays allowed" (Lead 6, #6563 comment 7645391275). It covers FO-98c as the newer decision, and RQ-04's Done when amended to the person-on-Corporate half (API 409 `CLIENT_KIND_MISMATCH`, trigger `case_client_kind_match`, the basket keys). It also says the Lead records the amendment in BACKLOG. "What could break" and the Done-when lines now match the ruling. This settles round 1's open Question, which was the only thing holding the label.
+* **My round-1 findings are stated correctly** in "Review findings, each answered once". Nit 1 (the "Start next stage" 500 and the preview that offers the start), Nit 2 (not ENABLE ALWAYS; owner-only replica role) and Nit 3 (the suite proves the trigger only as owner) all match round 1. Each is left as a follow-up for the tech lead to turn into a row, with a reason; REVIEW.md §7 accepts this for Nits. The breaker's F2/F3 are summarised as database-only follow-ups, with the correct API reasoning (`prospect-won.ts:88-91`, under the opening lock).
+* One wording point, not a finding. Under Nit 2 the body says "the suite's own bad-row seed rel[ies] on" replica mode. That seed (`check_case_rq04_client_kind.ts:64`) runs on a scratch database *before* the RQ-04 migration, when the trigger does not exist yet, so it does not depend on the trigger being skippable. The follow-up still stands without it.
+* My two round-1 files are committed exactly as I wrote them: the committed copies are identical to the working ones.
+
+**Verdict: Approve** (no open Important; round 1's Question is answered by the tech lead's ruling).
+Reviewer: Approve 1a113842e3cfc1ecccccfa76cf8de66282356ee7
