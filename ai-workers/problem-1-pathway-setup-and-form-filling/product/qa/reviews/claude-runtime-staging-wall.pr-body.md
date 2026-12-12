@@ -117,7 +117,7 @@ Reviewer: Approve, 0 Important, 1 Nit. The round-1 Importants are fixed. The rev
 ## Review round 3 (same reviewer, diff only, `Lead allows round 3:` on this PR; at 441ec154e5d075d0451c351cd93b9c4c297e7218)
 Reviewer: Approve, 0 Important, 1 Nit. It read `6039ba3a..441ec154`: the Lead's allowed range plus the one commit the Lead's own terms answer requires. Its verdict on 79d2413a alone is the same. R2-1 to R2-4 and the terms change are confirmed, with the tests rerun (21/21, 28/28).
 
-Nit R3-N1: a rerun that finds pending terms exits 0 with a WARN, so the dispatch shows green while check 8 would meet the terms gate. Left as a follow-up: a `::warning::` line in the proposed workflow, or a RUNBOOK note, in the Lead's pipeline PR. A code change here would void the approval. The commit after 441ec154 adds records only. The next one answers Copilot's review (below), so the reviewer needs one more diff-only round; asked on this PR.
+Nit R3-N1: a rerun that finds pending terms exits 0 with a WARN, so the dispatch shows green while check 8 would meet the terms gate. Left as a follow-up: a `::warning::` line in the proposed workflow, or a RUNBOOK note, in the Lead's pipeline PR. A code change here would void the approval. The commit after 441ec154 adds records only. The next one answers Copilot's review (below), and 278149121 fixes two CI reds (a type import in first-owner.ts; the job test models a later dispatch without clock waits, LR-151), so the reviewer needs one more diff-only round (`git diff 441ec154..278149121`); asked on this PR.
 
 ## Break round 2 (breaker, diff only, at 6039ba3a)
 B1–B9 and I1–I2 are confirmed fixed. B1's recovery was re-run end to end: the terms accept fails after the save, and the next run finishes it. 0 Major and 6 Minor:
