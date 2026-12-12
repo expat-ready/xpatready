@@ -294,7 +294,7 @@ export class SignInDoor {
     // break m2: the token's person must be the one the email named at the password door, checked before authenticate records anything.
     if (r.token) { const same = await this.samePerson(a.p, r.token); if (same !== true) { if (same) await this.refusedLine(same, "not the person the email named"); return refused(); } }
     // PF-4br part 1: what the refresh cookie keeps goes beside the answer (KEPT), never in it; routes.ts seals it.
-    if (r.token) { await this.id.authenticate(r.token); return kept({ token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 }, { staffId: a.p ?? null, refreshToken: r.refreshToken ?? null }); }
+    if (r.token) { await this.id.signedInAtDoor(r.token); return kept({ token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 }, { staffId: a.p ?? null, refreshToken: r.refreshToken ?? null }); }
     const local = await this.id.localSessionAfterCode(r.username);
     return kept(local, { staffId: r.username, refreshToken: null });
   }
