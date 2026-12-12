@@ -92,14 +92,23 @@ try {
   ok("R1.89 W2: the plans put back in the table show again after a reload", matches(await cards(p), rows0));
 
   // ------------------------------------------------------------------------------------------ W4: keyboard only
-  await p.keyboard.press("Tab"); await p.keyboard.press("ArrowRight");
+  // Tab to the billing period: since PL-9 (637c77539e) the heading's "?" help comes first, so count the stops rather than assume
+  // one (NIGHTLY-RED-1211, nightly 48964098774 j_89: a fixed single Tab pressed Enter on the help, not Start free trial).
+  const stops: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    await p.keyboard.press("Tab");
+    const at = await p.evaluate(() => { const a = document.activeElement as HTMLElement | null; return a?.getAttribute("name") === "period" ? "period" : (a?.getAttribute("aria-label") ?? a?.innerText ?? a?.tagName ?? "").trim().slice(0, 40); });
+    stops.push(at); if (at === "period") break;
+  }
+  await p.keyboard.press("ArrowRight");
   const period = await p.locator('input[name="period"]:checked').getAttribute("value");
   await p.keyboard.press("Tab");
   const href = await p.evaluate(() => document.activeElement?.getAttribute("href"));
-  await p.keyboard.press("Enter"); await p.locator("[data-signup-plan-line]").waitFor({ timeout: 20_000 });
-  const planLine = await p.locator("[data-signup-plan-line]").innerText();
-  ok(`R1.89 W4: keyboard only (Tab, Right arrow, Tab, Enter): Yearly is chosen and the first plan's Start free trial opens Sign up with "${rows0[0].name}, yearly" on its plan line (R1.90's first step)`,
-    period === "YEARLY" && href === `/sign-up?plan=${rows0[0].code}&period=YEARLY` && planLine.includes(rows0[0].name) && /yearly/i.test(planLine), { period, href, planLine });
+  // A missed stop shows in the check's evidence (stops, href) instead of a bare timeout.
+  await p.keyboard.press("Enter"); await p.locator("[data-signup-plan-line]").waitFor({ timeout: 20_000 }).catch(() => {});
+  const planLine = await p.locator("[data-signup-plan-line]").innerText({ timeout: 1_000 }).catch(() => "");
+  ok(`R1.89 W4: keyboard only (Tab to the billing period, Right arrow, Tab, Enter): Yearly is chosen and the first plan's Start free trial opens Sign up with "${rows0[0].name}, yearly" on its plan line (R1.90's first step)`,
+    stops.at(-1) === "period" && period === "YEARLY" && href === `/sign-up?plan=${rows0[0].code}&period=YEARLY` && planLine.includes(rows0[0].name) && /yearly/i.test(planLine), { stops, period, href, planLine });
   await shot(p, "w4-sign-up-1440");
   await ctx.close();
 
