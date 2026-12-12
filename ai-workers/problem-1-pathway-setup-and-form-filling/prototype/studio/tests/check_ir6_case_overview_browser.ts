@@ -94,8 +94,8 @@ const axe = async (pg: Page, name: string) => { const v = (await new AxeBuilder(
 // S1: the Overview first.
 await p.goto(`${BASE}/cases/${id}`); await settle(p);
 const title = (await p.locator("[data-case-title]").innerText()).trim();
-ok("IR-6 S1 BR-1: the title reads the client and the program (\"Priya Raman family · Visitor visa\"), the case number and the firm's reference small beside it",
-  title === "Priya Raman family · Visitor visa" && (await p.locator("h1 [data-case-number-h]").innerText()).trim() === c.case_number && (await p.locator("h1 [data-case-own-reference]").innerText()).trim() === "SAMPLE-VV-FAMILY-1", title);
+ok("IR-6 S1 BR-1: the title reads the client and the program (\"Priya Raman family · Visitor visa\"); PL-22-K5: the case number and the firm's reference are in Details",
+  title === "Priya Raman family · Visitor visa" && (await p.locator("[data-case-details-body] [data-case-number-h]").innerText()).trim() === c.case_number && (await p.locator("[data-case-details-body] [data-case-own-reference]").innerText()).trim() === "SAMPLE-VV-FAMILY-1", title);
 // One evaluate per element (tsx names inner functions with a helper the page does not have).
 const at = (sel: string) => p.evaluate((x) => { const e = document.querySelector(x); return e ? [...document.querySelectorAll("*")].indexOf(e) : -1; }, sel);
 const order = { ov: await at("#overview"), idx: await at("[data-case-index]"), people: await at("[data-case-section=people]"), notes: await at("[data-case-notes]"), docs: await at("[data-documents-panel]") };
@@ -109,9 +109,10 @@ const next0 = (await p.locator("[data-overview-next]").innerText()).replace(/\s+
 ok("IR-6 BR-3: the client still owes answers: the Next step says so, with no button (the hand-off is the card's); one \"Next\" on the page",
   (await p.locator("[data-overview-next]").getAttribute("data-overview-next")) === "client-answers" && /Client A answers on their phone/.test(next0) && (await p.locator("[data-overview-next-go]").count()) === 0 && (await p.getByText(/^Next:/).count()) === 0, next0);
 ok("IR-6 BR-4 fail: no stage deadline and no government step: \"No deadline set\"", (await p.locator("[data-overview-deadline]").getAttribute("data-overview-deadline")) === "none" && /No deadline set/.test(await p.locator("[data-overview-deadline]").innerText()));
-ok("IR-6 BR-8: the people in one line (\"Priya Raman, Partner, 2 children\"); the person rows stay in People and filings", /^Priya Raman, /.test(await p.locator("[data-overview-people]").innerText()) && (await p.locator("[data-people-filings]").count()) === 1, await p.locator("[data-overview-people]").innerText());
+// PL-22-K5: the one people line became the people cards (one per person, name and role); the rows stay in People and filings.
+ok("IR-6 BR-8 (PL-22-K5): the people cards, the principal first (\"Priya Raman · Principal applicant\"); the person rows stay in People and filings", /^Priya Raman/.test(await p.locator("[data-overview-person]").first().innerText()) && (await p.locator("[data-overview-person]").count()) === 4 && (await p.locator("[data-people-filings]").count()) === 1, await p.locator("[data-overview-people]").innerText());
 ok("IR-6 BR-7 fail: without the staff sign-in the Overview says \"Sign in to see notes\", never \"No notes yet\"", (await p.locator("[data-overview-notes]").innerText()).trim() === "Sign in to see notes");
-const hooks = ["h1 [data-case-number-h]", "[data-case-client-line]", "[data-client-card]", "[data-people-filings]", "[data-documents-panel]", "#forms-h", "#readiness-h", "[data-findings]", "[data-submission]", "#gov-steps-h", "[data-case-notes]", "#agent-view", "[data-agent-view-h]"];
+const hooks = ["[data-case-number-h]", "[data-case-client-line]", "[data-client-card]", "[data-people-filings]", "[data-documents-panel]", "#forms-h", "#readiness-h", "[data-findings]", "[data-submission]", "#gov-steps-h", "[data-case-notes]", "#agent-view", "[data-agent-view-h]"];
 const counts = await Promise.all(hooks.map((h) => p.locator(h).count()));
 ok("IR-6 BR-5: every panel is still on the page with its ids and hooks (each once)", counts.every((n) => n === 1), Object.fromEntries(hooks.map((h, i) => [h, counts[i]])));
 await axe(p, "1440 px");
@@ -189,9 +190,9 @@ ok("IR-6 BR-7 pass: signed in, the Overview counts the notes with the latest dat
 await p.setViewportSize({ width: 1024, height: 800 }); await p.goto(`${BASE}/cases/${id}`); await settle(p);
 ok("IR-6 S6: 1024 px: no sideways page scroll; the index is one row", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1) && (await p.evaluate(() => { const l = [...document.querySelectorAll("[data-case-index-link]")].map((a) => Math.round(a.getBoundingClientRect().top)); return new Set(l).size; })) === 1);
 await axe(p, "1024 px");
-// The notes link is the Overview line's last stop (review round 1 nit: the questionnaire state is words, not a link).
-await p.locator("#overview [data-overview-notes]").focus(); await p.keyboard.press("Tab");
-ok("IR-6 S6: keyboard: Tab from the Overview's line reaches the index's first link", (await p.evaluate(() => document.activeElement?.getAttribute("data-case-index-link"))) === "overview", await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
+// PL-22-K5: the client questionnaire card's hand-off is the case home's last stop before the index.
+await p.locator("[data-case-people-cards] [data-handoff-button]").first().focus(); await p.keyboard.press("Tab");
+ok("IR-6 S6: keyboard: Tab from the case home's last stop (the hand-off) reaches the index's first link", (await p.evaluate(() => document.activeElement?.getAttribute("data-case-index-link"))) === "overview", await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
 await p.keyboard.press("Tab"); await p.keyboard.press("Enter"); await p.waitForTimeout(800);
 ok("IR-6 S6: Enter on an index link jumps (People)", new URL(p.url()).hash === "#people", p.url());
 await p.setViewportSize({ width: 375, height: 800 }); await p.goto(`${BASE}/cases/${id}`); await settle(p);
