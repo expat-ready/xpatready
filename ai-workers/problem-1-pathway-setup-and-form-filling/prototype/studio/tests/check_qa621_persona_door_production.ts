@@ -10,7 +10,8 @@
 //   3. A sweep of the application code: a client row is written only by clients.ts newClient (called only by
 //      Runtime.createCase) and prospect-won.ts (from `prospect.won`, raised only by winProspect after FO-13c's clearForWin);
 //      createCase's callers are the persona route, Demo › Sample case and the story's sample case (all refused in
-//      production by the gate, which reads `by`) and openCaseFromOffer (staff; through prospect-won.ts's door). A new writer
+//      production by the gate, which reads `by`), openCaseFromOffer (staff; through prospect-won.ts's door) and RQ-03's
+//      openCaseForClient (staff; through open-for-client.ts's door, behind FO-13c's gate by party). A new writer
 //      or caller fails this suite.
 // US$0, no model call, never :4400. Starts and stops its own copy:
 //   tsx --tsconfig api/tsconfig.json tests/check_qa621_persona_door_production.ts [name=qa621p] [port=4474]   (from studio/)
@@ -101,11 +102,14 @@ ok("sweep: a case_client row is written only by api/src/clients.ts (newClient) a
 ok("sweep: newClient is called only by api/src/runtime.ts (Runtime.createCase)", JSON.stringify(uniq(where(/\bnewClient\(/).filter((p) => p !== "api/src/clients.ts"))) === JSON.stringify(["api/src/runtime.ts"]), uniq(where(/\bnewClient\(/)));
 ok("sweep: runtime_case is written only by api/src/runtime.ts (Runtime.createCase)", JSON.stringify(uniq(where(/\.case\.(create|createMany|upsert)\(|insert\s+into\s+runtime_case\b/i))) === JSON.stringify(["api/src/runtime.ts"]), uniq(where(/\.case\.(create|createMany|upsert)\(|insert\s+into\s+runtime_case\b/i)));
 const callers = uniq(where(/\.createCase\(|createCase: \(/).filter((p) => !/\basync createCase\(/.test(p)));
-ok("sweep: createCase's callers are the persona route and openCaseFromOffer (runtime.ts, through prospect-won.ts's door), Demo › Sample case and the story (sample-case.ts) only",
-  JSON.stringify(callers) === JSON.stringify(["api/src/case-clients/prospect-won.ts", "api/src/runtime.ts", "api/src/sample-case.ts"]), callers);
+ok("sweep: createCase's callers are the persona route, openCaseFromOffer (runtime.ts, through prospect-won.ts's door) and openCaseForClient (RQ-03, through open-for-client.ts's door), Demo › Sample case and the story (sample-case.ts) only",
+  JSON.stringify(callers) === JSON.stringify(["api/src/case-clients/open-for-client.ts", "api/src/case-clients/prospect-won.ts", "api/src/runtime.ts", "api/src/sample-case.ts"]), callers);
 const runtime = readFileSync(join(STUDIO, "api", "src", "runtime.ts"), "utf8");
-ok("sweep: openCaseFromOffer is the only caller that passes a staff:<id> actor word to createCase (the gate's one way through in production)",
-  (runtime.match(/this\.createCase\([^)]*`staff:\$\{ctx\.staffId\}`\)/g) ?? []).length === 1 && /async openCaseFromOffer\(ctx: StaffContext/.test(runtime), null);
+// RQ-03: openCaseForClient is the second staff door (a client the firm already has); its client's party must have a clearing,
+// unchanged conflict check (gate.ts clearanceOfParty), checked again inside the opening (check_case_rq03_second_case A2).
+ok("sweep: openCaseFromOffer and openCaseForClient (RQ-03) are the only callers that pass a staff:<id> actor word to createCase (the gate's one way through in production), and the second asks FO-13c's gate",
+  (runtime.match(/this\.createCase\([^)]*`staff:\$\{ctx\.staffId\}`\)/g) ?? []).length === 2 && /async openCaseFromOffer\(ctx: StaffContext/.test(runtime) && /async openCaseForClient\(ctx: StaffContext/.test(runtime)
+  && (readFileSync(join(STUDIO, "api", "src", "case-clients", "open-for-client.ts"), "utf8").match(/await clearanceOfParty\(/g) ?? []).length === 2, null);
 // Raised = written to the outbox (module_event); prospect-won.ts's catch-up only replays rows already there.
 const raised = uniq(where(/moduleEvent\.create\(.*EVENT\.PROSPECT_WON\b/));
 ok("sweep: `prospect.won` is raised (written to the outbox) only by winProspect, after FO-13c's clearForWin",

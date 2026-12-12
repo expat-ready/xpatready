@@ -25,7 +25,7 @@ import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114
 import { SignInCard } from "@/modules/platform/frame";
 import { SignedInElsewhere } from "@/modules/platform/signed-in-elsewhere";
 import { ROLE_WORDS, type Me } from "@/modules/front-office/sales/contract";
-import { ClientOfferView, CompanyContact, INVISIBLE, LONE } from "../../../contracts/runtime";
+import { ClientOfferView, CompanyContact, INVISIBLE, LONE, NewCaseOptionsView } from "../../../contracts/runtime";
 import { IdentityCheckPanel } from "@/modules/front-office/compliance/identity/identity-panel";
 import { ClientPortalAccessPanel } from "@/modules/platform/client-access/panel";   // PF-4ps (c), R1.62
 import { ExportLine, ExportMoreMenu, PersonExportScope } from "@/modules/front-office/person-export/export-menu";
@@ -171,6 +171,7 @@ function ClientPage() {
   const client = useQuery({ queryKey: ["pf", "client", token, id], retry: false, queryFn: async () => ClientView.parse(await staffApi(`/runtime/clients/${encodeURIComponent(id)}`)) });
   const offer = useQuery({ queryKey: ["pf", "client-offer", token, id], retry: false, queryFn: async () => ClientOfferView.parse(await staffApi(`/runtime/clients/${encodeURIComponent(id)}/offer`)) });
   useWhere(client.data ? [{ label: "Clients", to: "/clients" }, { label: client.data.display_name }] : null);
+  const [newCase, setNewCase] = React.useState(false);
   if (client.isLoading) return <div className="mx-auto max-w-5xl space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-40 w-full" /></div>;
   if (client.error instanceof StaffApiError && client.error.status === 404) return (
     <div className="mx-auto max-w-5xl space-y-4" data-no-client><h1 className="text-2xl font-semibold">No such client</h1>
@@ -201,7 +202,12 @@ function ClientPage() {
       {c.fo_person_id ? <div className="max-w-2xl"><IdentityCheckPanel personId={c.fo_person_id} name={c.display_name} me={me} readOnly /></div> : null}
       {c.fo_person_id ? <ClientPortalAccessPanel personId={c.fo_person_id} name={c.display_name} me={me} /> : null}
       <section aria-labelledby="client-cases" className="space-y-2">
-        <h2 id="client-cases" className="text-lg font-semibold">Cases</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 id="client-cases" className="text-lg font-semibold">Cases</h2>
+          {/* RQ-03 (AG-7-78 r3): New case for a client the firm already has, once no "Open a case?" offer is waiting. */}
+          {o && !o.offer && me.keys.includes(CREATE) && !newCase ? <Button size="sm" variant="secondary" onClick={() => setNewCase(true)} data-new-case>New case</Button> : null}
+        </div>
+        {newCase ? <NewCasePanel clientId={c.id} clientName={c.display_name} viewer={c.viewer_actor_id} close={() => setNewCase(false)} /> : null}
         {c.cases.length ? <ul className="space-y-1" aria-label={`${c.display_name}'s cases`}>{c.cases.map((k) => (
           <li key={k.id}><Link className="inline-flex min-h-6 items-center font-semibold tabular-nums text-text-link hover:underline" to={`/cases/${k.id}`} onClick={() => actAs(c.viewer_actor_id)} data-client-case={k.case_number}>{k.case_number}</Link></li>))}</ul>
           : <p className="text-sm text-text-muted" data-no-cases>{o && !o.offer && o.reason === "NO_OFFER" ? "This client has no cases yet, and no case waiting to be opened from a won prospect." : "No cases yet."}</p>}
@@ -384,6 +390,110 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
           : blocked ? <p className="text-sm text-text-muted" data-offer-blocked>{blocked}</p>
           : <Button onClick={() => void open()} busy={busy} disabled={done || noContact} title={noContact ? "The company has no contact to be the principal applicant: add one on the prospect page first." : undefined} data-open-case>Open the case <ArrowRight aria-hidden /></Button>}
         {refusal ? <p ref={alertRef} tabIndex={-1} role="alert" className="min-w-0 flex-1 text-sm text-text-danger outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-offer-refusal={refusal.code ?? "ERROR"}>{refusal.text}</p> : null}
+      </div>
+    </section>
+  );
+}
+
+/** RQ-03 (AG-7-78 r3, AG-7-1 r1(b), r10): "New case" for an existing client. The program is chosen; the principal is the
+ *  client's own name (typed only when that name is outside a principal's limits) or, for a company, one of its contacts;
+ *  the server opens it through the same opening as every case (plan limit, conflict check, case number). One
+ *  create-request key per panel, so a double click opens one case. A refusal shows in the server's words. */
+function NewCasePanel({ clientId, clientName, viewer, close }: { clientId: string; clientName: string; viewer: string | null; close: () => void }) {
+  const token = useStaffToken();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const options = useQuery({ queryKey: ["pf", "client-new-case", token, clientId], retry: false, queryFn: async () => NewCaseOptionsView.parse(await staffApi(`/runtime/clients/${encodeURIComponent(clientId)}/new-case`)) });
+  const key = React.useRef(crypto.randomUUID());
+  const sending = React.useRef(false);
+  const [busy, setBusy] = React.useState(false);
+  const [program, setProgram] = React.useState("");
+  const [contact, setContact] = React.useState("");
+  const [principal, setPrincipal] = React.useState("");
+  const [fieldError, setFieldError] = React.useState<{ field: "program" | "contact" | "principal"; text: string } | null>(null);
+  const [refusal, setRefusal] = React.useState<{ code: string | null; text: string } | null>(null);
+  const ids = { program: React.useId(), contact: React.useId(), principal: React.useId() };
+  const refs = { program: React.useRef<HTMLSelectElement>(null), contact: React.useRef<HTMLSelectElement>(null), principal: React.useRef<HTMLInputElement>(null) };
+  const alertRef = React.useRef<HTMLParagraphElement>(null);
+  const headingRef = React.useRef<HTMLHeadingElement>(null);
+  React.useEffect(() => { headingRef.current?.focus(); }, []);
+  React.useEffect(() => { if (refusal) alertRef.current?.focus(); }, [refusal]);
+  React.useEffect(() => { if (fieldError && !busy) refs[fieldError.field].current?.focus(); }, [fieldError, busy]);   // eslint-disable-line react-hooks/exhaustive-deps -- refs are stable
+  const o = options.data;
+  const contacts = o?.contacts ?? null;
+  const askName = !!o && !contacts && !o.principalName;
+  async function open() {
+    if (sending.current || !o) return;
+    const name = principal.trim();
+    const problem = !program ? { field: "program" as const, text: "Choose a program." }
+      : contacts && !contact ? { field: "contact" as const, text: "Choose the principal applicant." }
+      : askName ? (() => { const p = principalProblem(name); return p ? { field: "principal" as const, text: p } : null; })() : null;
+    setFieldError(problem); setRefusal(null);
+    if (problem) return;
+    sending.current = true; setBusy(true);
+    try {
+      const made = await staffApi<{ id: string; case_number: string }>(`/runtime/clients/${encodeURIComponent(clientId)}/cases`, { method: "POST", json: { combinationId: program, clientActor: QUESTIONNAIRE_LOGIN, idempotencyKey: key.current, ...(contacts ? { principalContactId: contact } : {}), ...(askName ? { principal: { displayName: name } } : {}) } });
+      for (const queryKey of [["runtime"], ["pf", "clients"], ["pf", "client"], ["pf", "client-offer"]]) void qc.invalidateQueries({ queryKey });
+      toast.push({ tone: "ok", text: `Case ${made.case_number} opened for ${clientName}.` });
+      actAs(viewer);
+      nav(`/cases/${made.id}`);
+      return;
+    } catch (e) {
+      const code = e instanceof StaffApiError ? e.problem.code ?? null : null;
+      setRefusal({ code, text: e instanceof Error && e.message ? e.message : "The case could not be opened. Try again." });
+    }
+    sending.current = false; setBusy(false);
+  }
+  const describedBy = (f: "program" | "contact" | "principal") => `${ids[f]}-hint${fieldError?.field === f ? ` ${ids[f]}-error` : ""}`;
+  const error = (f: "program" | "contact" | "principal") => fieldError?.field === f ? <p id={`${ids[f]}-error`} role="alert" className="text-xs text-text-danger" data-new-case-error={f}>{fieldError.text}</p> : null;
+  return (
+    <section aria-labelledby="new-case" className="max-w-2xl rounded-xl border border-border bg-surface-raised p-4 shadow-sm" data-new-case-panel>
+      <h3 id="new-case" ref={headingRef} tabIndex={-1} className="text-base font-semibold outline-none">New case for {clientName}</h3>
+      <p className="text-sm text-text-muted">The case opens on the program's latest release, with your firm's representative of record. It needs a recorded conflict check for this client.</p>
+      {options.isLoading ? <Skeleton className="mt-3 h-24 w-full" />
+        : options.isError || !o ? <Notice tone="danger" title="What a new case can open on could not be loaded" action={<Button size="sm" variant="secondary" busy={options.isFetching} onClick={() => void options.refetch()}>Try again</Button>}>{options.error instanceof Error ? options.error.message : "Try again."}</Notice>
+        : !o.programs.length ? <Notice tone="warn" title="No program can open a case yet">Ask whoever sets up programs to release one.</Notice>
+        : <dl className="mt-3 grid gap-x-4 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
+          <dt className="text-text-muted sm:pt-2"><label htmlFor={ids.program}>Program</label></dt>
+          <dd className="min-w-0 space-y-1.5">
+            <Select ref={refs.program} id={ids.program} value={program} disabled={busy} className="max-w-sm" aria-invalid={fieldError?.field === "program" ? true : undefined} aria-describedby={describedBy("program")}
+              onChange={(e) => { setProgram(e.target.value); setFieldError(null); setRefusal(null); }} data-new-case-program>
+              <option value="">Choose a program</option>
+              {o.programs.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            </Select>
+            <p id={`${ids.program}-hint`} className="text-xs text-text-muted">The application this case is for.</p>
+            {error("program")}
+          </dd>
+          {contacts ? <>
+            <dt className="text-text-muted sm:pt-2">{contacts.length ? <label htmlFor={ids.contact}>Principal applicant</label> : "Principal applicant"}</dt>
+            <dd className="min-w-0 space-y-1.5">
+              {!contacts.length ? <p data-new-case-no-contact>Add a contact on the prospect page first.</p> : <>
+                <Select ref={refs.contact} id={ids.contact} value={contact} disabled={busy} className="max-w-sm" aria-invalid={fieldError?.field === "contact" ? true : undefined} aria-describedby={describedBy("contact")}
+                  onChange={(e) => { setContact(e.target.value); setFieldError(null); setRefusal(null); }} data-new-case-contact>
+                  <option value="">Choose the principal applicant</option>
+                  {contacts.map((k) => <option key={k.personId} value={k.personId} disabled={!canBePrincipal(k)}>{`${contactName(k)} · ${rolesOf(k).join(", ")}`}</option>)}
+                </Select>
+                <p id={`${ids.contact}-hint`} className="text-xs text-text-muted">A person, never the company: the worker this application is for.</p>
+                {error("contact")}
+              </>}
+            </dd>
+          </> : askName ? <>
+            <dt className="text-text-muted sm:pt-2"><label htmlFor={ids.principal}>Principal applicant</label></dt>
+            <dd className="min-w-0 space-y-1.5">
+              <Input ref={refs.principal} id={ids.principal} value={principal} autoComplete="off" disabled={busy} className="max-w-sm" aria-invalid={fieldError?.field === "principal" ? true : undefined} aria-describedby={describedBy("principal")}
+                onChange={(e) => { setPrincipal(e.target.value); setFieldError(null); setRefusal(null); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void open(); } }} data-new-case-principal-input />
+              <p id={`${ids.principal}-hint`} className="text-xs text-text-muted">The client's name cannot be a principal applicant's as it is: type it, {PRINCIPAL_MIN} to {PRINCIPAL_MAX} characters.</p>
+              {error("principal")}
+            </dd>
+          </> : <><dt className="text-text-muted">Principal applicant</dt><dd className="[overflow-wrap:anywhere]" data-new-case-principal>{o.principalName}</dd></>}
+          {/* Demo chrome, not for porting: the prototype's simulated client login the opening asks for. */}
+          <dt className="text-text-muted">Client questionnaire login</dt><dd className="text-text-muted" data-demo-chrome>{personOf(QUESTIONNAIRE_LOGIN)?.name ?? "the Sample client"} <Pill>Simulated</Pill></dd>
+        </dl>}
+      <div className="mt-4 flex flex-wrap items-start gap-3">
+        {o && o.programs.length && !(contacts && !contacts.length) ? <Button onClick={() => void open()} busy={busy} data-new-case-open>Open the case <ArrowRight aria-hidden /></Button> : null}
+        <Button variant="secondary" onClick={close} disabled={busy} data-new-case-cancel>Cancel</Button>
+        {refusal ? <p ref={alertRef} tabIndex={-1} role="alert" className="min-w-0 flex-1 basis-full text-sm text-text-danger outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-new-case-refusal={refusal.code ?? "ERROR"}>{refusal.text}</p> : null}
       </div>
     </section>
   );
