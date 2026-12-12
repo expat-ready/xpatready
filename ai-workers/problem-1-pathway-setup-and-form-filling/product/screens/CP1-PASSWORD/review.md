@@ -75,3 +75,35 @@ See `journey-test-reviewer-2026-12-12.md`. Half points on correct data (findings
 **Verdict: Block** until findings 1 to 4 are fixed (in REVIEW.md §4 words: Changes, open Important with clear fixes).
 
 Reviewer: Changes c99d7decc03dffb53d366a6b7d43a0be1c787b73
+
+---
+
+# Round 2: diff only (c99d7decc0..92244d3e73195eded476c6abd9ac4ecae59caa23)
+
+**0 Important, 1 Nit, 0 Pre-existing.** Diffs read: c99d7decc0..799134ceff (code), 799134ceff..44da866345 (records; body
+glanced), 44da866345..92244d3e73 (breaker R2-1 and R2-N1, body). Builder's answers: PR comment 7645691641.
+
+| Round 1 | Status | Evidence |
+|---|---|---|
+| 1 Important, race | **Fixed (root cause)** | `sign-in.ts:79` reads `set_at` before scrypt; `:94-95` re-reads it after the account row lock (`for update`) and refuses on a change (the same 401 as a wrong password). Reset and change both lock that row before `setPassword`, so the order holds both ways. Test: `check_cp1_password.ts` (gated credential check, reset lands inside it → 401, no session). My HTTP probe on a fresh copy (:4466, branch code): the old-password sign-in raced against a reset → **401** (the round-1 code gave a live session in 10 of 11 tries) |
+| 2 Important, link lifetime | **Fixed** | `password.ts` `liveLink`: dead if `sessions_ended_at` or the credential's `set_at` is at or after `created_at`; `created_at` is bumped past both, so a new link is live. Revoke, suspend, sign-out of all devices and change all write `sessions_ended_at`; activation writes `set_at`. Tests for B1, B2 (change and sign-out) and B3; the mutation (rule removed) fails 3. R2-N1 (`service.ts` signOut never moves the ending time back) closes the last gap |
+| 3 Important, per-email limit | **Fixed** | `FORGOT_EMAIL_LIMIT` 5 per firm+email, taken only after the firm resolves (R2-1), so another firm's key cannot use up a client's tries. Test: 7 addresses → 5 emails. Earlier links stay live until one is used (B5), so a flood still delivers usable links instead of killing them. The same 202 and the pad are kept |
+| 4 Important, audit actor | **Fixed** | `FORGOT_ACTOR = system:portal-forgot-password` on the requested and not-sent lines, with neutral wording; test asserts `SYSTEM system:portal-forgot-password` |
+| 5 Nit, notice on reload | Fixed | one-time module flag in `account-page.tsx`; the browser check asserts no notice after a reload |
+| 6 Nit, PR body | Fixed | body lists browser 27/27, pf4pa 82/82, j_62 21/21 and the other suites |
+
+New in the diff, checked: `for update of a` with the credential `left join` (legal: only the account row is locked; the
+credential is read, and writers take the account lock first); `created_at` up to 1 ms ahead of the clock (expiry counts
+from it; the `expires_at > created_at` check holds); change refuses the same password (N1).
+
+7. **Nit: missing audit line.** `sign-in.ts:107`: a sign-in refused because the password changed during the check writes
+   no `platform.client.sign_in_refused` line, unlike a wrong password (`:82`). Fix: write it inside the transaction with
+   `{ why: "password changed during the check" }`.
+
+Re-run here: `check_cp1_password.ts` 50/50 at 799134ceff (51/51 claimed at 92244d3; that diff adds one test, read, not run);
+`check_cp1_password_browser.ts` 27/27 on my own copy (rv2 :4466, stopped afterwards). The journey score stays 9/10. The
+correct-data half point is now met, so it would read 9.5; the score is not re-scored in round 2.
+
+**Verdict: Approve** (risky path: every round-1 Important is fixed, REVIEW.md §5).
+
+Reviewer: Approve 92244d3e73195eded476c6abd9ac4ecae59caa23
