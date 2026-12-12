@@ -6,7 +6,7 @@ records each session; `night-list.py started` then exits 0 only when no row was 
 
 Night: 2026-12-13
 Written by: Lead 11 at 17:3x IST 12 Dec (night 12-13 Dec; carries the 12 Dec day list's unstarted rows; golden-journey and UI gaps first, founder A627; SA1B-KEYDATES and SEC-5 held: no R1 item for a brief)
-Go: at the founder's last typed turn; rows 1-12 within the 15 cloud lanes in force (P-992); 13-14 only if fewer than two standbys run
+Go: at the founder's last typed turn; rows 1-12 within the 15 cloud lanes in force (P-992); 13-14 only if fewer than two standbys run; 15-21 wave 2 (Lead 12, 17:4x IST), each only after its Waits on is on main and under the pace-8 rule
 Go given: 
 
 | # | Kind | Target | Brief | Started |
@@ -25,6 +25,17 @@ Go given:
 | 12 | qa-poll | PR #6529 | briefs/2026-12-13-12.md | |
 | 13 | standby-lead | Lead 14 · standby | briefs/2026-12-13-13.md | |
 | 14 | standby-lead | Lead 15 · standby | briefs/2026-12-13-14.md | |
+| 15 | fix | /next runtime CS-98b | briefs/2026-12-13-15.md | |
+| 16 | fix | /next screens ADOPT-13 | briefs/2026-12-13-16.md | |
+| 17 | fix | /next runtime AG11-DOCCHASE | briefs/2026-12-13-17.md | |
+| 18 | fix | /next runtime AG1-LEAVER | briefs/2026-12-13-18.md | |
+| 19 | fix | /next runtime AG18-CASE | briefs/2026-12-13-19.md | |
+| 20 | fix | /next runtime ENF-C13-AUTHOR | briefs/2026-12-13-20.md | |
+| 21 | fix | /next runtime STAGING-DISPATCH-ALLOW | briefs/2026-12-13-21.md | |
+| 22 | fix | /next runtime STAGING-DEMO-FIRM | briefs/2026-12-13-22.md | |
+| 23 | fix | /next evidence SAMPLE-ESTATE | briefs/2026-12-13-23.md | |
+| 24 | fix | /next evidence the PL-22a early look | briefs/2026-12-13-24.md | |
+| 25 | fix | /next runtime CP1-PORTAL-SWITCH | briefs/2026-12-13-25.md | |
 
 <!-- One row per session to start. Kind is one of:
   fix           a builder lane; Target is its command, e.g. "/next runtime PIPE-247b"
