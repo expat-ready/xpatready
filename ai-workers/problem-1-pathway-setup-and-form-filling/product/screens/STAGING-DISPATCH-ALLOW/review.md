@@ -114,3 +114,64 @@ Left out, named for the Lead (REVIEW.md §1):
 * the guard-hardening row for finding 8.
 
 Reviewer: Changes f468f73aaeac7b288678685058f275de7c702b7f
+
+---
+
+# Round 2 (diff only: `git diff f468f73aae..4582753c58`)
+
+Head `4582753c583f9f9716d826e3aa51f2cd22e29d44`. I read only the round-2 diff (REVIEW.md §6).
+
+**0 Important, 0 Nit, 0 Pre-existing** (all new). Round-1 findings are referred to by number.
+
+## What I ran
+* `bash product/tools/check-lane-rest-guard.sh` at the head: `88 passed, 0 failed`, exit 0, in about 8 s.
+* My three round-1 survivors, plus six mutations of the new code, run on a scratch copy. Every one is now caught:
+
+| Mutation (scratch copy) | Suite |
+|---|---|
+| crash wrapper removed | 87 / 1 failed |
+| fail-closed `except` narrowed to `OSError` | 86 / 2 failed |
+| only `in_progress` counted as open | 87 / 1 failed |
+| `normalise()` not called | 84 / 4 failed |
+| `f`/`F` dropped from the attached short-flag set | 87 / 1 failed |
+| combined-short-flag refusal removed | 87 / 1 failed |
+| `READ_BUDGET` back to 20 s | 87 / 1 failed |
+| LRG_STATE honoured in hook mode | 84 / 4 failed |
+| `input` dropped from the attached long-flag set | 87 / 1 failed |
+
+## Round-1 findings
+* **1 (attached field flags): fixed.** All of these now refuse on a non-allowed dispatch path:
+  * `-fref=main`, `-Fref=main`, `-f=ref=main`, `-F=ref=main`
+  * `--field=`, `--raw-field=`, `--input=`, `--input -`
+  * `-XPOST`, `-X=POST`
+  * `--hostname=x -fref=main`, `--paginate --field=ref=main`
+  * combined forms such as `-ifref=main`
+* **2 (hook timeout): guard half fixed.** There is now one 6 s budget for all reads (`lane-rest-guard.py` `READ_BUDGET`, `gh_read(args, deadline)`). The `--hook` test with a gh that sleeps 9 s refuses in under 9 s.
+  The settings half (`"onFailure": "block"`) is in Question 1, bundled with the deny narrowing. That ordering is acceptable: the fail-open path only exists once Question 1's settings change lets a dispatch reach the guard, and the same founder change now carries the fix.
+* **3 (tests prove nothing): fixed.** The new tests cover:
+  * through `--hook`, a fake gh that fails, answers bad JSON, or is slow;
+  * the same fakes through `--check`, so the read itself must refuse;
+  * a non-UTF-8 body, so the crash wrapper must refuse;
+  * queued and waiting runs in the runs fixture.
+
+  The survivors are caught (table above). The gh-fail real-run line also proves LRG_STATE is ignored in the hook, which covers Nit 7: green.json would otherwise allow it.
+* **4 (never-together race): resolved with a reason, which I accept.** A guard that reads before the write cannot close GitHub's listing lag. The real fix, one shared concurrency group, is a workflow-file change and goes in the runtime row from Questions 2 and 3. The Lead should open that row (left-out work, REVIEW.md §1).
+* **Nit 5:** added to Question 1.
+* **Nit 6:** the docstring now documents `-f`.
+* **Nit 7:** fixed.
+* **Pre-existing 8:** logged with a recommended row.
+
+## Does `normalise()` or the combined-flag refusal open a bypass or break a read?
+**No bypass found.** `normalise()` only splits a word the way gh's flag parser splits it: a flag letter in `fFXHqtp` with its value attached, or `--long=value`.
+* **When normalise() and gh agree:** the guard now sees the same words gh does. `-XPOST` becoming `-X POST` is a legitimate widening that matches gh. `-Hfref=main` and `-qfref=main` are header or jq values in both gh and the guard (no field, so both treat them as a read). `-q-f` on an allowed dispatch: both treat `-f` as the jq value, and the request is unchanged.
+* **When a value happens to look like a flag** (for example `--jq -finputs[dry_run]=true` or `--jq=-fx`): gh sends no field, and the guard refuses. Disagreement only ever goes toward refusing.
+* **Combined short flags:** the only boolean short flag gh api has is `-i`, so every combined form needs a word of 3 or more characters after a single `-`, and all of those are refused.
+
+**Reads:** ordinary reads still pass. I checked `--jq .title`, `-q '.[] | .x'`, `-q.title`, `-H 'Accept: …' --paginate` and `--cache 1h`.
+The only reads now refused are those where a flag's value starts with `-` and is 3 or more characters long (for example `--jq '-.x'`). Those are refused with a clear message, and they are rare enough that I do not log a finding.
+
+## Verdict
+Every round-1 Important is fixed, or resolved with a reason I accept (REVIEW.md §5, risky PR). Nothing new was found in the round-2 diff.
+Approve covers the guard and its test only. Lanes still cannot dispatch until the founder's settings change in Question 1 lands, and that change must include `"onFailure": "block"`.
+
+Reviewer: Approve 4582753c583f9f9716d826e3aa51f2cd22e29d44
