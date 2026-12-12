@@ -460,10 +460,22 @@ export function diff(prev: Snapshot | null, next: Snapshot): Change[] {
       else if (canonical(a.get(key)) !== canonical(x)) out.push({ kind: "Where an answer comes from", key, change: "changed", origin: x.origin, needs_sme: true, label: line(next, x, words(x)) });
     for (const [key, x] of a) if (!b.has(key)) out.push({ kind: "Where an answer comes from", key, change: "removed", needs_sme: true, label: line(prev!, x, "back to the rules' source, not in the Prospect questionnaire (PQR)") });
   }
+  // PL-16c (CR-363; review I1, break M1 and m8): a client wording a person accepted, and IRCC's country lists, are named in
+  // words for the expert's sign-off: the words themselves, and the list's edition and size, never a raw key.
+  {
+    const said = (s: Snapshot) => new Map(((s.placements ?? []) as { lineage?: string; fact: string; client_question?: string }[]).filter((x) => x.client_question).map((x) => [x.lineage ?? x.fact, x]));
+    const a = prev ? said(prev) : new Map(), b = said(next);
+    for (const [key, x] of b) if (a.get(key)?.client_question !== x.client_question) out.push({ kind: "Client wording", key, change: a.has(key) ? "changed" : "added", needs_sme: true, label: `${factWords(next, x.fact)}: the client reads "${x.client_question}"` });
+    for (const [key, x] of a) if (!b.has(key)) out.push({ kind: "Client wording", key, change: "removed", needs_sme: true, label: `${factWords(prev!, x.fact)}: back to the question made from the meaning` });
+    const lists = (s: Snapshot | null) => new Map((s?.country_lists ?? []).map((l) => [l.fact, l]));
+    const la = lists(prev), lb = lists(next);
+    for (const [fact, l] of lb) if (!la.has(fact) || canonical(la.get(fact) as never) !== canonical(l as never)) out.push({ kind: "Country list", key: l.key, change: la.has(fact) ? "changed" : "added", needs_sme: true, label: `${factWords(next, fact)}: IRCC's list, version ${l.version} (${l.values.length} entries)${l.source ? `, from ${l.source.split(",")[0]}` : ""}` });
+    for (const [fact, l] of la) if (!lb.has(fact)) out.push({ kind: "Country list", key: l.key, change: "removed", needs_sme: true, label: `${factWords(prev!, fact)}: IRCC's list no longer carried` });
+  }
   out.push(...eligibilityChanges(prev?.eligibility, next.eligibility)); // C6.9 BR-4
   out.push(...sourceChanges(prev, next)); // G1 BR-9: a source added, changed or removed, for the expert
   // Completeness guard: any other part of the released content that differs is listed rather than silently passed.
-  const covered = new Set(["canonical_fields", "sections", "placements", "forms", "document_requirements", "rules", "checks", "field_maps", "combination", "document_types", "derived_fields", "fact_sources", "eligibility", "sources", "mode", "row_versions", "section_titles", "held_conditions"]); // QA-237: held conditions show as their placement, never a change of their own
+  const covered = new Set(["canonical_fields", "sections", "placements", "forms", "document_requirements", "rules", "checks", "field_maps", "combination", "document_types", "derived_fields", "fact_sources", "eligibility", "sources", "mode", "row_versions", "section_titles", "held_conditions", "country_lists", "client_words_from_release"]); // PL-16c: country_lists named above; the mark is bookkeeping, never a change (review I1) // QA-237: held conditions show as their placement, never a change of their own
   for (const k of new Set([...Object.keys(prev ?? {}), ...Object.keys(next)])) if (prev && !covered.has(k) && canonical((prev as any)[k] ?? null) !== canonical((next as any)[k] ?? null)) out.push({ kind: "Configuration", key: k, change: "changed", needs_sme: true, label: `${k} changed` });
   return out;
 }
