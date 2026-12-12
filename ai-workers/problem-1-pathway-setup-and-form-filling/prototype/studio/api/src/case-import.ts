@@ -14,6 +14,8 @@ import { isFilingFact } from "../../engine/resolver.ts";
 import { USES_REPRESENTATIVE } from "../../engine/runtime/team.ts";
 import { PutAnswer } from "../../contracts/runtime.ts";
 
+/** Break r1 F4: blank in any shape (spaces, an empty list or group), as saveAnswer's background rule reads it. */
+const isBlank = (v: unknown): boolean => v === null || v === undefined || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && v.every(isBlank)) || (typeof v === "object" && !Array.isArray(v) && Object.values(v as object).every(isBlank));
 const FACT = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/;
 /** The people a value can be about at opening: the application ("case") or the principal applicant. */
 export const IMPORT_SUBJECTS = ["case", "principal"] as const;
@@ -24,11 +26,11 @@ export const ImportedCase = z.strictObject({
   /** The source's name as the batch has it (its file name), shown on every proposal. */
   sourceName: z.string({ message: "Name the import's source." }).trim().min(1, "Name the import's source.").max(200, "A source name is at most 200 characters."),
   /** Who imports, as the audit names them (staff:<id>). */
-  importedBy: z.string({ message: "Name who imports." }).trim().min(1, "Name who imports.").max(80, "Name who imports."),
+  importedBy: z.string({ message: "Name who imports." }).trim().min(1, "Name who imports.").max(80, "Name who imports.").regex(/^[A-Za-z0-9][A-Za-z0-9:._@-]*$/, "Name who imports by their user id (staff:<id>)."),
   values: z.array(z.strictObject({
     subject: z.enum(IMPORT_SUBJECTS, { message: "An imported value is about the application or the principal applicant." }),
     fact: z.string().regex(FACT, "Name the fact by its library key."),
-    value: z.unknown().refine((v) => v !== undefined && v !== null && v !== "", "An imported value is never empty."),
+    value: z.unknown().refine((v) => !isBlank(v), "An imported value is never empty (spaces, an empty list or group are empty)."),
   })).max(200, "At most 200 imported values per case.").default([]),
 });
 export type ImportedCase = z.output<typeof ImportedCase>;

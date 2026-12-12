@@ -149,9 +149,11 @@ try {
   const ROWFACT = factWhere("p.x->>'repeats' = 'per_row'"), DECL = factWhere("f.x->>'value_type' = 'declaration'");
   const named = (n: string) => sql(`select count(*) from runtime_case c join case_participant p on p.case_id = c.id join answer_subject s on s.id = p.subject_id where s.label = '${n}'`);
   const stuck = [
-    ["rows", ROWFACT ? await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Rows ${tag}`), imp(BA, [{ subject: "principal", fact: ROWFACT, value: "x" }])))) : null, `Sample Rows ${tag}`],
-    ["level", await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Level ${tag}`), imp(BA, [{ subject: "case", fact: FACT, value: "x" }])))), `Sample Level ${tag}`],
-    ["control", await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Ctl ${tag}`), imp(BA, [{ subject: "principal", fact: FACT, value: "a\u0007b" }])))), `Sample Ctl ${tag}`],
+    ["rows", ROWFACT ? await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Rows ${tag}`), imp(BA, [{ subject: "principal", fact: ROWFACT, value: "x" }])))) : null, `Sample Rows ${tag}`, 422],
+    ["level", await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Level ${tag}`), imp(BA, [{ subject: "case", fact: FACT, value: "x" }])))), `Sample Level ${tag}`, 422],
+    ["blank", await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Blank ${tag}`), imp(BA, [{ subject: "principal", fact: FACT, value: "   " }, { subject: "case", fact: "case.ag7_x", value: {} }])))), `Sample Blank ${tag}`, 400],
+    ["markup", await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Markup ${tag}`), { ...imp(BA), importedBy: "<script>x</script>" }))), `Sample Markup ${tag}`, 400],
+    ["control", await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Ctl ${tag}`), imp(BA, [{ subject: "principal", fact: FACT, value: "a\u0007b" }])))), `Sample Ctl ${tag}`, 422],
   ] as const;
   // The Sample release asks no declaration, so that rule is checked on a one-fact release of the same shape.
   const { proposalProblem } = await import("../api/src/case-import.ts");
@@ -159,8 +161,8 @@ try {
   const declWhy = DECL ? null : proposalProblem(declSnap, { subject: "principal", fact: "person.sample_declaration", value: true });
   const declOk = proposalProblem({ ...declSnap, canonical_fields: [{ id: "person.sample_declaration", value_type: "text" }] }, { subject: "principal", fact: "person.sample_declaration", value: "x" });
   const declCase = DECL ? await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Decl ${tag}`), imp(BA, [{ subject: "principal", fact: DECL, value: true }])))) : null;
-  ok("AG7-IMPORTCASE DW6 fail (review r1 I1): a fact asked in rows, a person's fact filed on the application, a declaration and a value saveAnswer refuses are each refused at the import (422), nothing written",
-    !!ROWFACT && (DECL ? declCase?.status === 422 : /declaration/.test(declWhy ?? "") && declOk === null) && stuck.every(([, r, n]) => r?.status === 422 && named(n) === "0"), { ROWFACT, DECL, declWhy, declOk, declCase: declCase?.status, stuck: stuck.map(([k, r]) => [k, r?.status, r?.body?.detail]) });
+  ok("AG7-IMPORTCASE DW6 fail (review r1 I1): a fact asked in rows, a person's fact filed on the application, a declaration and a value saveAnswer refuses are each refused at the import (422), and a blank value or a markup importer (400, break r1 F4, F7), nothing written",
+    !!ROWFACT && (DECL ? declCase?.status === 422 : /declaration/.test(declWhy ?? "") && declOk === null) && stuck.every(([, r, n, want]) => r?.status === (want ?? 422) && named(n) === "0"), { ROWFACT, DECL, declWhy, declOk, declCase: declCase?.status, stuck: stuck.map(([k, r]) => [k, r?.status, r?.body?.detail]) });
 
   // DW7 (review r1 I2): an answer given after the import is shown beside the proposal and never replaced silently.
   const c7 = await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Stale ${tag}`), imp(BA))));
