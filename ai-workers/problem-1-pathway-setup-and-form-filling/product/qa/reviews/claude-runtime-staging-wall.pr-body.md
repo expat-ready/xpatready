@@ -59,7 +59,7 @@ The production role does not change. These existing grants are reused: `TaskDefi
 ## Done when; stop after 3 tries on any refused step
 * Local, all exit 0 on a fresh copy:
   * `tsx --tsconfig api/tsconfig.json tests/check_staging_wall_owner.ts` 22/22;
-  * `tests/check_staging_wall_user_job.ts` 33/33;
+  * `tests/check_staging_wall_user_job.ts` 34/34;
   * in `deploy/cdk`, the whole suite, `node --test test/*.test.ts`, 275/275. `edge.test.ts`'s template hash takes the `xr:pool` tag out, as earlier rows did for their own changes; `estate.test.ts` holds the tag instead.
 * Live: these wait for the founder's merge, the staging deploy of it, the `cdk deploy`, and the proposed workflow being added to `.github/workflows/`. **Not met until then.**
   1. Dispatch `staging-wall-user` with `dry_run` ticked (run link here). It reports whether `sample-solo` is on staging. **If it is not (exit 3) or is refused (for example, its one Solo seat is taken), the lane stops and asks on #6466 (Lead 6 (e)).**
@@ -123,6 +123,9 @@ Nit R3-N1: a rerun that finds pending terms exits 0 with a WARN, so the dispatch
 Reviewer: Block, 1 Important, 0 Nit (REVIEW.md §6: an Important still open after round 2 is a Block; the tech lead decides). It read the Lead's range `441ec154..f82ffc4b` (Copilot's five fixes) and, kept apart, the CI follow-up `f82ffc4b..278149121`, which is outside that range. Its verdict on the CI follow-up: no behaviour change, no finding.
 * **R4-I1, Important:** `put_checked` read AWSPREVIOUS after its own write. A write landing just *after* ours made our own version look like "another write", and the job put our value back over the later one. Fixed in cf94615f: the write keeps the version it made. If the current version is no longer that one, the later write is left as it is: the check stops ("left as it is; run again"), and the merge counts the wall as written when the later write kept it. The value is put back only when our write is still current and the version before it is not the one read. Two tests (a later write after the check's write, and after the merge). A mutation that drops the version check fails both (31/33).
 * The fix is a code change after a Block, so another diff-only round (`git diff 278149121..cf94615f`) or the tech lead's one-line answer is needed; asked on this PR.
+
+## Review round 5 (same reviewer, diff only, `Lead allows round 5:` on this PR, Lead 8; at cf94615f09dc2158759e337c92b938e48857fcb9)
+Reviewer: Block, 1 Important (R4-I1 narrowed, not closed), 0 Nit. A write landing between the current-version read and the previous-version read made our own write the previous one, and the job put our value back over it. Fixed in 7752bc08: when the previous version is our own, a later write landed, so it is left as it is (return 3). A new test fires another write in that gap (a fake lever after the current-version read). A mutation that drops the guard fails it (33/34). The reviewer's other windows: after our put, handled and tested; between the previous-version read and the put-back, acceptable (two other writers within about a second; Secrets Manager has no compare-and-set), named in the script as a known limit. The fix needs the tech lead's answer (another diff-only round, or the one-line rule); asked on this PR.
 
 ## Break round 2 (breaker, diff only, at 6039ba3a)
 B1–B9 and I1–I2 are confirmed fixed. B1's recovery was re-run end to end: the terms accept fails after the save, and the next run finishes it. 0 Major and 6 Minor:
