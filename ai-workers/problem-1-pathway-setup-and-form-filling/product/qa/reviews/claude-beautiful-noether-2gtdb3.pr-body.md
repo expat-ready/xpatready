@@ -25,9 +25,9 @@ evidence lane: no app code changes.
 * `eslint` on the script: clean. `count-any`: no rise.
 
 **What the capture found (for the rehearsal and DEMO-RECORD).** These are in the how-to's "If it fails" column:
-* **Scene 5:** a local copy cannot finish signing (no signing-vendor page) or paying (no connected payment account). The film stops at step 2 of the branded signing door, "Agree to sign electronically". The script's fallback (the "Signed" status, R1.55) applies.
+* **Scene 5:** the film stops at step 2 of the branded signing door, "Agree to sign electronically". On a local copy, step 3 opens the test signing page ("Test signing page (no real signature)"), which must not be filmed, and paying needs a connected payment account, which a local copy has not. The script's fallback (the "Signed" status, R1.55) applies.
 * **Scene 9:** after the reset, the family case has no replayed AI review. Review shows "No findings", which answers #6510's question with "not there". The fallback (Rules line, "a person decides") applies.
-* **Scene 7:** no hand-off button showed on the family case with recording on. The client's questionnaire was opened by address (`/cases/<id>/questionnaire`), not `/link`.
+* **Scene 7:** the officer's hand-off button takes the film to the client's questionnaire (`/cases/<id>/questionnaire`), not `/link`. Round 1's note "no hand-off button showed" was wrong: the capture read the button after the click had left the page (fixed).
 * **Scene 4:** the golden reset has no retainer template. The how-to has the founder upload the starter template once before the call.
 
 **Before and after:** nothing visible in the app (a test script)
@@ -44,7 +44,7 @@ evidence lane: no app code changes.
 
 **Questions** (each with your recommendation):
 * Question for the tech lead: the capture and how-to are on a branch of expat-ready/private (`claude/beautiful-noether-2gtdb3`, `demo/2026-12-12-pl6/`), because lanes push only to their own branch. **Recommendation:** merge it into private main, or tell me the folder you want.
-* Question for the tech lead: should the golden reset (PL-2) seed one retainer template, and should scene 7 go back to the officer's hand-off? Both would make the live run shorter; today the how-to covers them by hand. **Recommendation:** a small runtime row after the video, not before Sun 13 Dec.
+* Question for the tech lead: should the golden reset (PL-2) seed one retainer template? It would make the live run shorter; today the how-to covers it by hand. **Recommendation:** a small runtime row after the video, not before Sun 13 Dec.
 
 Docs read: playwright@1.64.1 Video.saveAs, Video.delete, Video.path (the package's own docs, `node_modules/playwright-core/types/types.d.ts`, interface Video; playwright.dev is not reachable from this session). `recordVideo` as `tests/journeys/record.ts` already uses it.
 
