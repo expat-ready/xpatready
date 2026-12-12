@@ -16,6 +16,7 @@ import { Link } from "react-router-dom";
 import { Button, Field, Input, Notice, Select } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { allZones } from "@/modules/front-office/booking-public/time";
+import { PageScaffold } from "@/components/frame";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
 import { addressLines, changedWords, changesOf, countryName, CURRENCIES, currencyWord, fieldErrors, formOf, isDirty, keepEdits, LABELS, LANGUAGES, languageWord, otherErrors, Profile, PROFILE_ADMIN_KEY, PROFILE_READ_KEY, Saved, WORDS, type FieldName, type Form } from "./firm-profile-contract";
@@ -71,12 +72,7 @@ function ProfileBody() {
     (box?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? problemBox.current)?.focus();
   }, [focusAsk]);
 
-  const header = (
-    <header>
-      <h1 tabIndex={-1} className="text-2xl font-semibold outline-none">Firm profile</h1>
-      <p className="mt-1 text-sm text-text-muted">{WORDS.intro}</p>
-    </header>
-  );
+  const header = <PageScaffold title="Firm profile" focusable intro={<p className="mt-1 text-sm text-text-muted">{WORDS.intro}</p>} />;   // ADOPT-05
   const wrap = (body: React.ReactNode) => <div className="mx-auto flex max-w-3xl flex-col gap-5">{header}{body}</div>;
   if (!allowed) return wrap(<Notice tone="info" title="Not available"><span data-profile-refused>Your role does not include the firm's settings.</span></Notice>);
   if (q.isError) return wrap(<Notice tone="danger" title="Could not load the firm profile"><span data-profile-error>{q.error instanceof StaffApiError ? q.error.message : "Please reload the page."}</span></Notice>);

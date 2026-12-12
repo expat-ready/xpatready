@@ -134,7 +134,7 @@ const whos = (p: Page) => p.locator("[data-audit-who]").evaluateAll((els) => els
 const text = (p: Page, sel: string) => p.locator(sel).first().innerText();
 const said = (p: Page) => p.locator("[data-audit-said]").textContent();
 // PF-11s: the Activity log is reached through My account › Security & your data (AUD-4s C5); an Agent sees neither.
-const menuHas = (p: Page) => p.locator('nav[aria-label="My account"] [data-account-section="/platform/your-data"]').count();
+const menuHas = (p: Page) => p.locator('[data-staff-menu] [data-account-section="/platform/your-data"]').count();
 const downloads = (p: Page) => { const got: Download[] = []; p.on("download", (d) => got.push(d)); return got; };
 /** A minimal RFC 4180 reader (quoted cells may hold commas, quotes and line breaks). */
 function readCsv(s: string): string[][] {
@@ -157,7 +157,7 @@ try {
   // ---------------------------------------------------------------------------------------------- W1 step 1-2
   const p = await tab(TOWNER); const got = downloads(p);
   await p.goto(`${BASE}/home`);
-  const entry = p.locator('nav[aria-label="My account"] [data-account-section="/platform/your-data"]'); await entry.waitFor({ timeout: 60_000 });
+  const entry = p.locator('[data-staff-menu] [data-account-section="/platform/your-data"]'); await entry.waitFor({ timeout: 60_000 });
   await reach(p, entry); await p.keyboard.press("Enter");
   const hubLink = p.locator('[data-your-data-link="/platform/activity-log"]'); await hubLink.waitFor({ timeout: 60_000 });
   await reach(p, hubLink); await p.keyboard.press("Enter");
@@ -444,7 +444,7 @@ try {
   await pa.context().close();
 
   // ---------------------------------------------------------------------------------------------- DW1
-  const po = await tab(TOFF); await po.goto(`${BASE}/home`); await po.locator('nav[aria-label="My account"]').waitFor({ timeout: 60_000 });
+  const po = await tab(TOFF); await po.goto(`${BASE}/home`); await po.locator('[data-staff-menu]').waitFor({ timeout: 60_000 });
   const noEntryHome = await menuHas(po);
   await log(po);
   const officerPage = await po.locator("main").innerText(), officerApi = await api(TOFF, "GET", `/platform/audit?from=${FROM}&to=${TODAY}`), officerExport = await api(TOFF, "GET", `/platform/audit/export?from=${FROM}&to=${TODAY}`);
@@ -483,9 +483,9 @@ try {
     ok("AUD-4s break R2-M2: a link with filters opened in a new tab before sign-in (a link from mail) keeps them once the person signs in: chips, address and list follow it, and no \"Filters cleared\" note",
       kept.get("action") === "audit.exported" && kept.get("person") === R && note === 0 && await q.locator('[data-audit-chip="person"]').count() === 1, { search: q.url(), note });
     // R2-M1: firm A's Owner leaves the filtered page for Team, signs out there; firm B's Owner signs in on the same tab and presses Back.
-    await q.locator('nav[aria-label="My account"] [data-account-section="/platform/team"]').click(); await q.waitForURL(/\/platform\/team/);
+    await q.locator('[data-staff-menu] [data-account-section="/platform/team"]').click(); await q.waitForURL(/\/platform\/team/);
     await q.getByRole("button", { name: "Sign out" }).click(); await signInHere(q, "sample-solo", B_EMAIL);
-    await q.locator('nav[aria-label="My account"]').waitFor({ timeout: 30_000 });
+    await q.locator('[data-staff-menu]').waitFor({ timeout: 30_000 });
     await q.goBack(); await q.locator("[data-audit-filters-cleared]").waitFor({ timeout: 30_000 }); await settled(q);
     const domBack = await q.locator("body").innerText() + q.url(), chipsBack = await q.locator("[data-audit-chip]").count();
     ok("AUD-4s break R2-M1 (BR-13): after firm A signs out on another page and firm B signs in on the same tab, Back to A's filtered Activity log opens it without A's filters (address, chips, fields, sentence) and says the filters were cleared; fail: the same judge on A's own filtered page",

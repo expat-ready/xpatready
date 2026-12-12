@@ -122,7 +122,7 @@ const reach = async (p: Page, target: Locator, max = 80) => {
   for (let i = 0; i < max; i++) { if (await target.evaluate((el) => el === document.activeElement).catch(() => false)) return; await p.keyboard.press("Tab"); }
   throw new Error("not reached by Tab");
 };
-const menuHas = (p: Page) => p.locator('nav[aria-label="My account"] [data-account-section="/platform/branding"]').count();
+const menuHas = (p: Page) => p.locator('[data-staff-menu] [data-account-section="/platform/branding"]').count();
 const said = async (p: Page, text: string | RegExp) => { await p.locator("[data-branding-said-text]").filter({ hasText: text }).waitFor({ timeout: 30_000 }); return p.locator("[data-branding-said-text]").innerText(); };
 const previewColour = (p: Page) => p.locator("[data-branding-preview]").getAttribute("data-preview-colour");
 const choose = (p: Page, kind: string, f: ReturnType<typeof file>) => p.locator(`[data-image-input="${kind}"]`).setInputFiles(f);
