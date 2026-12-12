@@ -2,15 +2,27 @@
 # QA-1078 (qa capability R1.5, 12 Dec): on staging, the session a passkey sign-in gives is not usable after a full page
 # load: the staging walk's step 6 (Profile › Remove, in the passkey-signed-in session, after a typed address) stops on a
 # 30-second wait, and only the clean-up's fresh password sign-in removes the passkey. Reads the newest successful
-# staging-walk run on main (GitHub API, read only; US$0; no staging access needed) and
+# staging-walk run on main whose walk ran (GitHub API, read only; US$0; no staging access needed) and
 #   fails while its log says "walk: stopped:" or the passkey was removed only "after a new password sign-in";
 #   passes when step 4 (passkey sign-in) passed and the passkey was removed in the walk's own session.
 # Usage: bash studio/tests/qa/check_qa1078_staging_passkey_session.sh [run id]
 set -euo pipefail
 REPO=expat-ready/xpatready
-run=${1:-$(gh api "repos/$REPO/actions/workflows/staging-walk.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id')}
-job=$(gh api "repos/$REPO/actions/runs/$run/jobs" --jq '.jobs[] | select(.name=="walk") | .id')
-log=$(gh api "repos/$REPO/actions/jobs/$job/logs" | grep -E '(PASS|WARN|FAIL)  walk: ' | sed -E 's/^[0-9TZ:.-]+ //')
+# The newest green run whose walk job succeeded and printed walk lines (a run can be green with the walk job skipped, or
+# the walk can skip itself while a deploy is open: Copilot on #6509). A given run id must have walk lines too.
+walk_lines() { gh api "repos/$REPO/actions/jobs/$1/logs" | grep -E '(PASS|WARN|FAIL)  walk: ' | sed -E 's/^[0-9TZ:.-]+ //' || true; }
+pick() {
+  local r j l
+  for r in "$@"; do
+    j=$(gh api "repos/$REPO/actions/runs/$r/jobs" --jq '.jobs[] | select(.name=="walk" and .conclusion=="success") | .id')
+    [ -n "$j" ] || continue
+    l=$(walk_lines "$j"); [ -n "$l" ] || continue
+    run=$r; job=$j; log=$l; return 0
+  done
+  return 1
+}
+if [ $# -ge 1 ]; then cands=("$1"); else cands=($(gh api "repos/$REPO/actions/workflows/staging-walk.yml/runs?branch=main&status=success&per_page=10" --jq '.workflow_runs[].id')); fi
+pick "${cands[@]}" || { echo "FAIL  QA-1078: no staging-walk run (${cands[*]:-none}) has a walk job that ran and printed walk lines"; exit 2; }
 fail=0
 ok()  { echo "PASS  QA-1078: $1"; }
 bad() { echo "FAIL  QA-1078: $1"; fail=1; }
