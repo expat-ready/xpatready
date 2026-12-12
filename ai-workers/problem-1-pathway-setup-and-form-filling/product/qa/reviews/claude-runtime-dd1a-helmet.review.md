@@ -31,3 +31,25 @@ How I checked: I read the diff and the PR body, then started isolated copy `rev_
 * Note: the `RESULT_SUITES` placeholder in the PR body at 62f0e5b0fb is filled by the builder's next commit, d7b80d046c (a PR-body-only change, not reviewed as a round).
 
 Reviewer: Changes 62f0e5b0fbf1b74fe27573757a6bcbafb6623c1a
+
+---
+
+# Review: DD-1a, round 2 (diff only)
+
+Head `ea20ff492618de5bd599887cca8a4d599cbc3d50`. I read only `git diff 62f0e5b0fb..ea20ff4926` (REVIEW.md §6.2, P-277): `security-headers.ts`, `check_dd1a_security_headers.ts` and the PR body. Still not risky under §5 (no money, permissions or sign-in, schema or migration, or CI). This is not a screen, so there is no journey score.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+How I checked: I started isolated copy `rev_dd1a` on :4671 (since stopped) and ran `tsx tests/check_dd1a_security_headers.ts 4671`. It gave **28 passed, 0 failed, exit 0**. For a negative control, I ran the two new browser cases on `/cases` twice in Chromium. The first run swapped in round 1's policy through route interception (no `'wasm-unsafe-eval'`, `frame-src 'self' https:`). The second kept the served policy. Old policy: `refused: frame-src` and `CompileError: WebAssembly.compile(): Compiling or instantiating WebAssembly module violate…`. New policy: `framed` and `compiled`. So both cases can fail, and they fail on the right cause. `curl -I`: `/book`, `/book/` and `/book/sample-firm/intro` get `frame-ancestors *`, and `/bookings` gets `'self'`. The pdf.js worker asset is served with `script-src 'self' 'wasm-unsafe-eval' …`, so the worker's WebAssembly decoders are covered too.
+
+## Round-1 findings
+1. **Important 1 (frame-src lacked `blob:`): fixed, root cause.** `security-headers.ts:45` now reads `frameSrc: ["'self'", "blob:", "https:"]`. The test is the browser case "a blob: PDF is framed under the policy" (`check_dd1a_security_headers.ts:61-73`). It fails under the old policy (the control above) and passes now.
+2. **Important 2 (script-src lacked `'wasm-unsafe-eval'`): fixed, root cause.** `security-headers.ts:38`. The tests are the browser case "WebAssembly compiles under the policy" (`:74-75`; fails under the old policy, passes now) and the unit case at `:27-28`, which also stops `'unsafe-eval'` or `'unsafe-inline'` from creeping into script-src. The builder's note that an eval-refused browser case cannot fail under `page.evaluate` is accepted. The unit case covers that guard.
+3. **Nit (bare `/book`): fixed.** `security-headers.ts:21` is `/^\/+book(?:\/|$)/i`. The unit case at `:26` covers `/book` → `*`, and `/bookings` and `/booking` → `'self'`. The query string is cut off before the match (`:49`), so `/book?x` also matches.
+
+## Judged and fine (diff only)
+* The PR body's new "Review rounds" section and its counts (24/4 before the fix, 28/0 after) match what I measured. The "What could break" line now names `blob:` frames and `'wasm-unsafe-eval'` in plain words.
+* The `object-src 'none'` question from round 1 is now a "Question for the tech lead" in the PR body. It has a recommendation (a check by hand in headed browsers after staging's deploy, as part of SEC-2a) and the one-value fallback. It stays open for the tech lead and does not block.
+* No judgement rule in REVIEW.md §9 is touched by this diff.
+
+Reviewer: Approve ea20ff492618de5bd599887cca8a4d599cbc3d50
