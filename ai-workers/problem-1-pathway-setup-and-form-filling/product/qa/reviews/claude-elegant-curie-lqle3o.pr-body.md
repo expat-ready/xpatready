@@ -23,6 +23,7 @@ Mutation: the event write made a no-op (`await tx.moduleEvent.create(…DOCUMENT
 ## Checks and results, round 1 (head 6b6aebd46e, isolated copies, never :4400)
 * Fresh copy `runtime_ag9f` 4439, started and stopped in the same command: `check_ag9_request.ts` exit 0, 14/14; `check_ag9_request_browser.ts` exit 0, 16/16; `check_ag9_reject.ts` exit 0, 17/17.
 * Touched files' suites (copy 4436): `check_c64_storage_api.ts` 48/48, `check_csd1_doors.ts` 36/36, `check_csd1t_file_type.ts` 59/59, `check_m3s4_blocking_api.ts` 20/20, `check_ports_events.ts` 31/31; all exit 0.
+* CI `fast` on 567177df failed on the email-sender sweep: `check_pf19r_every_sender.ts` S1 said the new send in `case-checklist.ts` was not in its table. The table now classifies it (MessagePort, under a savepoint, dispatched after commit); the run `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf19r_every_sender.ts` gives 23 passed, 0 failed, exit 0.
 * `run-suites.sh --changed origin/main..HEAD` chose 1,038 suites (shared contracts), so per `/next` §4 only the touched files' suites ran here; the PR's own check runs the rest.
 * `typecheck.mjs` (api and web): no new type errors (15 known, 0 fixed), exit 0. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = 413. eslint on the changed files: clean.
 * Walk like a person: the browser test is the walk, at 1440 (Request by keyboard, Request all missing), then 375, 1024 and 1440 (axe on the panel and the dialog; the dialog fits; no sideways scroll at 375).
