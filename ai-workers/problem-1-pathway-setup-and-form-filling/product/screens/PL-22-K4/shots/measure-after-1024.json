@@ -16,9 +16,9 @@
    "width": 752
   },
   "sizes": {
-   "14px": 27,
+   "14px": 26,
    "24px": 1,
-   "12px": 108,
+   "12px": 103,
    "16px": 2
   },
   "radii": {
@@ -33,7 +33,7 @@
    "20px": 9,
    "28px": 28
   },
-  "wordsFirstViewport": 190,
+  "wordsFirstViewport": 184,
   "filledButtonsFirstViewport": 1,
   "whereLine": {
    "y": 114,

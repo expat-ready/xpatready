@@ -201,10 +201,14 @@ export function StructurePage() {
       {fromPrograms ? <Link to="/content" className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-text-link hover:underline" data-back-programs><ChevronLeft className="size-4" aria-hidden />Back to Immigration programs</Link> : null}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h1 className="text-2xl font-semibold">Program structure</h1>
-        <Tip focusable tip="Every Pathway, Program, Category and Sub-category is created here, and only here. Each combination it defines appears on Immigration programs, where its setup starts."><span className="text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"><Info className="size-4" aria-label="About the Program structure" /></span></Tip>
+        {/* PL-22-K4 (Lead 17, A630): the intro line and the level legend live in this tip, word for word, not above the tree. */}
+        <Tip focusable tip={<span className="block space-y-1.5" data-structure-about>
+          <span className="block">Every Pathway, Program, Category and Sub-category is created here, and only here. Each combination it defines appears on Immigration programs, where its setup starts.</span>
+          <span className="block" data-intro>Where every combination sits: Pathway › Program › Category › Sub-category. The order here is the order on Immigration programs.</span>
+          {list.data && !list.data.empty ? <span className="block" data-legend><span className="flex flex-wrap items-center gap-x-3">{(["pathway", "program", "category", "subCategory"] as const).map((l) => <span key={l} className="inline-flex items-center gap-1"><LevelMark level={l} tip={false} />{LEVEL_WORD[l]}</span>)}</span><span className="block">Numbers show the order on this page, not IRCC codes.</span></span> : null}
+        </span>}><span className="text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"><Info className="size-4" aria-label="About the Program structure" /></span></Tip>
         <span className="flex-1" />
         <Tip tip={canAuthor ? "Add a Pathway, Program, Category or Sub-category, or a whole line at once. Pick what exists or type a new name." : AUTHOR_ONLY}><span><Button disabled={!canAuthor} onClick={openAdd} data-add-open><Plus /> Add</Button></span></Tip>
-        <p className="w-full text-sm text-text-muted">Where every combination sits: Pathway › Program › Category › Sub-category. The order here is the order on Immigration programs.</p>
       </div>
 
       {/* The filter bar (R3-6): the same pattern as Immigration programs. */}
@@ -281,7 +285,6 @@ export function StructurePage() {
             </> : null}
           </p>
         ) : null}
-        {list.data && !list.data.empty ? <p className="flex flex-wrap items-center gap-x-3.5 text-xs text-text-muted" data-legend>{(["pathway", "program", "category", "subCategory"] as const).map((l) => <span key={l} className="inline-flex items-center gap-1"><LevelMark level={l} tip={false} />{LEVEL_WORD[l]}</span>)}<span>· Numbers show the order on this page, not IRCC codes.</span></p> : null}
       </div>
       {note ? <p role={note.ok ? "status" : "alert"} className={cn("mt-2 text-sm", note.ok ? "text-text-ok" : "text-text-danger")} data-page-note>{note.text}{note.ok ? undo.link : null}</p> : null}
 

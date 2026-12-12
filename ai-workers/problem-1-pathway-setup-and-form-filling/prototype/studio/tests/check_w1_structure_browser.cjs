@@ -145,6 +145,10 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   step("C11.3 P-128 (6) calmer look: names in text colour; the level colour only on the mark and number", colours.name === colours.body && colours.num !== colours.body, JSON.stringify(colours));
   const heads = p.locator("[data-line-heads]");
   step("C11.3 P-127 (1): the column names show Status · Cases may be opened from · Used by at 1440 px", await heads.isVisible() && /Status\s*Cases may be opened from\s*Used by/.test(await heads.textContent()));
+  // PL-22-K4 (Lead 17, A630): the intro line and the level legend are in the title's info tip, word for word, and not above the tree.
+  const aboutTip = await tipOf(p.locator("[aria-label='About the Program structure']").locator(".."));
+  const mainText = await p.locator("main").innerText();
+  step("PL-22-K4 D3: the intro and the legend are not above the tree; the title's info tip holds them word for word", !/Where every combination sits/.test(mainText) && !/not IRCC codes/.test(mainText) && /Where every combination sits: Pathway › Program › Category › Sub-category\. The order here is the order on Immigration programs\./.test(aboutTip) && /Pathway\s*Program\s*Category\s*Sub-category\s*Numbers show the order on this page, not IRCC codes\./.test(aboutTip), aboutTip.slice(0, 200));
   await state("tree");
   await p.setViewportSize({ width: 1024, height: 768 }); await p.waitForTimeout(250);
   const words1024 = [await shownWord(row("Visitor visa").locator("[data-edit]")), await shownWord(row("Visitor visa").locator("[data-action]"))];
