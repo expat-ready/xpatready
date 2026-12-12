@@ -140,15 +140,15 @@ export function askedChoiceProblems(s: Snapshot, fieldsOf: (m: { inventory_file?
   return out;
 }
 
-/** Channel and option-map problems of one combination's snapshot. */
 /** CS-98r-2 (Lead 14 option A): why an online-only form cannot be filed on this combination, or null when the system it is
  *  filed in (gov_form_def.online_account) is the combination's own account. Shared by the library's attach and the release. */
 export function onlineSystemWords(form: string, formAccount: string | null, combinationAccount: string | null): string | null {
   if (formAccount && formAccount === combinationAccount) return null;
   const sys = (k: string) => ACCOUNT_WORDS[k as keyof typeof ACCOUNT_WORDS] ?? "an online system the product does not know";
-  return `${form} is filed only in ${formAccount ? sys(formAccount) : "an online system the library does not name"}, and this combination is ${combinationAccount ? `filed in ${sys(combinationAccount)}` : "filed in no online system"}: an online-only form is filed only on a combination filed in its system. Choose that account for the combination, or remove the form.`;
+  return `${form} is filed only in ${formAccount ? sys(formAccount) : "an online system the library does not name"}, and this combination is ${combinationAccount === "PAPER" ? "filed on paper, with no online system" : combinationAccount ? `filed in ${sys(combinationAccount)}` : "filed in no online system"}: an online-only form is filed only on a combination filed in its system. Choose that account for the combination, or remove the form.`;
 }
 
+/** Channel and option-map problems of one combination's snapshot. */
 export function channelProblems(s: Snapshot, accepts?: Accepts): Problem[] {
   const out: Problem[] = [];
   const lists = new Map<string, string[]>((s.canonical_fields as FieldDef[]).flatMap((f) => (f.answer_list ? [[f.id, f.answer_list.values.map((v) => v.key)] as [string, string[]]] : [])));
