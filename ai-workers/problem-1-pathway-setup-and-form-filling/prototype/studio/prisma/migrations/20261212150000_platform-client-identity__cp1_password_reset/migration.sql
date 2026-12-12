@@ -2,7 +2,7 @@
 -- the runtime lane): a client's forgot-password links. Additive: one new, empty table; nothing existing changes, no data
 -- statement runs.
 --   * platform_client_password_reset: (firm_id, account_id) → platform_client_account; the token's SHA-256 only (64
---     lower-case hex), its expiry (30 minutes, Sample), used once, voided by a newer request or a use. Written only by
+--     lower-case hex), its expiry (30 minutes, Sample), used once; a use voids the account's other live links (a newer request leaves them live: emails can land out of order). Written only by
 --     api/src/platform/client-identity/password.ts.
 --   * PF-12's wall (forced policy naming the session's firm; the firm-first gate), as the area's other tables.
 -- Rollback: rollback.sql in this folder.

@@ -31,6 +31,7 @@ import { Db } from "../../core.ts";
 import { auditEvent } from "../audit/audit-event.ts";
 import { publicBaseUrl } from "../branding/image-setting.ts";
 import { enterFirm, firmScope, withFirm } from "../firm-scope.ts";
+import { logPort } from "../observability/log.ts";
 import { FIELD_ERROR_STATUS, parseInput, strict } from "../http/input.ts";
 import { problem } from "../identity/keys.ts";
 import { PlatformClock, type IdentityPort } from "../identity/port.ts";
@@ -100,7 +101,10 @@ export class ClientPassword {
       const firmId = (await this.db.$queryRaw<{ f: string | null }[]>`select platform_firm_of_key(${body.firmKey}) as f`)[0]?.f;
       // Per email within a known firm only (breaker R2-1): requests naming no firm or another firm never use up this
       // client's tries. take() is synchronous, so parallel requests still count one by one.
-      if (firmId && this.forgotEmailTries.take(`${firmId}\u0000${email}`, this.clock.now())) queued = await withFirm(firmId, () => this.sendLink(firmId, email));
+      // A failure while sending answers the same 202 as everyone (fresh reviewer Nit 2): only its kind is logged, no email.
+      if (firmId && this.forgotEmailTries.take(`${firmId}\u0000${email}`, this.clock.now())) {
+        queued = await withFirm(firmId, () => this.sendLink(firmId, email)).catch((e: unknown) => { logPort.error("client_password_forgot_failed", e, { firmId }); return null; });
+      }
     }
     const left = FORGOT_MIN_MS - (performance.now() - since);
     if (left > 0) await new Promise((r) => setTimeout(r, left));

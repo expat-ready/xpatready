@@ -145,3 +145,62 @@ Earlier findings 1-7: unchanged by this diff (1-6 fixed in round 2; 7 a Nit left
 **Verdict: Approve** (risky path; no Important open).
 
 Reviewer: Approve 93c2d8f98639cfa7416f4860e771e447b250c086
+
+# Fresh reviewer, whole head 8fdc2aa9ab
+
+**0 Important, 2 Nit, 0 Pre-existing.** REVIEW.md §6 fresh reviewer: no earlier round on this PR; I read the whole
+`git diff origin/main...8fdc2aa9ab` (27 files) and formed this view before reading the rounds above and `break-report.md`.
+
+Run here at 8fdc2aa9ab: `check_cp1_password.ts` **54/54**, exit 0; `check_pf4pa_activation.ts` **82/82** (unchanged);
+`check_cp1_password_browser.ts` **27/27** with `JOURNEY_STRICT=1` on my own isolated copy (cp1fr, :4467, never :4400;
+stopped afterwards). Walk j_62 not re-run by me (the PR body lists 21/21).
+
+What I checked and found holding (identity and permissions):
+* **Enumeration** (`password.ts:90-109`): every parsed input gets the same 202 and words, padded to `FORGOT_MIN_MS`; the
+  per-firm+email limit (`:103`) counts whether or not an account exists, so the limit is not an oracle either; dispatch
+  runs after the pad. The empty-email 422 is input-only.
+* **Token**: 32 random bytes, only SHA-256 stored (unique index, hex CHECK); format checked before any query (`:218`);
+  firm-first lookup under `withFirm`/`enterFirm` plus forced row security, so another firm's key finds nothing (PF-12,
+  firm wall). The web page sets no-referrer, masks the token in the error reference (`front-door/root.ts:22`) and replaces
+  the address on success.
+* **Races**: reset, change and forgot take the same per-person advisory lock, then the account row `for update`; reset
+  re-runs `liveLink` inside the transaction (`:162-167`), so two uses give one 200 (tested), and change-vs-reset in either
+  order gives 401 or 404, never both. Sign-in re-reads `set_at` under the account lock (`sign-in.ts:94-98`), so a session
+  never outlives a reset that landed during scrypt. Sign-out of all devices never moves the ending time back
+  (`service.ts:123`). No lock-order cycle (only reset and change lock reset rows, both after the advisory lock).
+* **Every other session ends**: reset sets `sessions_ended_at` at or after the newest sign-in (`:170`); change ends all
+  and issues this device a token 1 ms after the ending (`:204-214`), which the guard's `auth_time*1000 <= ended` rule
+  lets through (auth_time is a float, `local.ts:25`). A link dies with any later ending or password set (`:239`).
+* **Audit**: one line per outcome, no password, token or email (detail carries ids only; the email body sits in the
+  sealed outbox file, PF-19e, as invitations do). The forgot line's actor is `system:portal-forgot-password`.
+* Migration additive, walled, with a tested one-transaction rollback; route-sweep ALLOW reasons match the code.
+
+Findings:
+
+1. **Nit, record accuracy (migration and schema comment contradict the code).**
+   `prisma/migrations/20261212150000_platform-client-identity__cp1_password_reset/migration.sql:5` ("voided by a newer
+   request or a use") and `prisma/schema/platform-client-identity.prisma:80-81` ("a newer request and a used link void
+   the account's other live ones"). Since breaker B5 a newer request leaves earlier links live (`password.ts:135-137`).
+   Fix: "voided when another link of the account is used, or by a change of password".
+2. **Nit, enumeration on error (the same-answer rule holds only when nothing throws).** `password.ts:103`: a throw from
+   `sendLink` (MessagePort's `normaliseAddress`/`MessageRefused`, the outbox file store, a DB error) reaches the client as
+   a 500 without the pad, only for an existing account; an unknown one still gets the 202. Not attacker-controllable
+   today, so a Nit. Fix: catch around `withFirm(... sendLink)`, log the error class (no email), and fall through to the
+   padded 202; a test with a throwing MessagePort double.
+
+Earlier findings 1-7 above: not repeated; 7 (missing sign-in refusal line) is fixed at this head (`sign-in.ts:94-97`,
+tested).
+
+**Journey score (reviewer, the one score for this check): 9/10.** Evidence: the browser walk above (forgot with unknown
+and known email showing the same sentence, reset, dead link for used / expired / other firm, change with wrong and right
+current password, sign out of all devices; axe WCAG 2.2 A/AA at 375 and 1440 px, no sideways scroll, no page error) plus
+the API suite's data checks. Task completed 1, next step obvious 1, plain words 1, feedback and state 1, correct data 1,
+error recovery 1, accessibility and screen sizes 1, speed 1, visual quality ½ (screens seen through the scripted walk and
+its screenshots, not a headed walk by me), trust and sources ½ (the 30-minute life is a Sample value shown to the client
+as fact; acceptable while R1.3 marks it Sample). Pass (8 or more, no 0). Not tested: a real screen reader; an intended
+user's unaided walk (D17/D20 stay with the founder). No separate journey report written: the caller asked for this
+section only; `journey-test-reviewer-2026-12-12.md` already holds the walked journeys.
+
+**Verdict: Approve** (risky path: schema migration and identity; no Important open).
+
+Fresh reviewer: Approve 8fdc2aa9ab485daf4b48e5ef9a075328c8cf8564

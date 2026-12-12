@@ -77,8 +77,8 @@ model PlatClientCredential {
   @@map("platform_client_credential")
 }
 
-/// CP1-PASSWORD (GJ10; CR-644): a client's forgot-password link (its SHA-256 only), 30 minutes (Sample), used once; a newer
-/// request and a used link void the account's other live ones. Written only by client-identity/password.ts.
+/// CP1-PASSWORD (GJ10; CR-644): a client's forgot-password link (its SHA-256 only), 30 minutes (Sample), used once; a used
+/// link voids the account's other live ones (a newer request leaves them live: emails can land out of order). Written only by client-identity/password.ts.
 model PlatClientPasswordReset {
   id        String    @id @default(uuid()) @db.Uuid
   firmId    String    @map("firm_id") @db.Uuid

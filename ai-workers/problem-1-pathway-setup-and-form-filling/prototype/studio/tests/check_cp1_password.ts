@@ -75,9 +75,10 @@ const clientLocal = new ClientLocalIdentity(SIGNING, () => clock.now());
 const FAST = { N: 2 ** 10, r: 8, p: 1, keyLen: 64, saltLen: 16 };
 const fastCredential = new LocalClientCredential(FAST);
 /** MessagePort stub: keeps every message it was given; `refuse` answers SUPPRESSED as a suppressed address would. */
-const mail = { sent: [] as { address: string; subject: string; text: string; person: unknown }[], refuse: false, dispatched: 0 };
+const mail = { sent: [] as { address: string; subject: string; text: string; person: unknown }[], refuse: false, throws: false, dispatched: 0 };
 const messages = {
   async send(_tx: unknown, m: { address: string; person?: unknown; content: { subject: string; text: string } }) {
+    if (mail.throws) throw new Error("message port down");
     if (mail.refuse) return { outboxId: randomUUID(), state: "SUPPRESSED" as const, reason: "SUPPRESSED_BOUNCE", repeated: false };
     mail.sent.push({ address: m.address, subject: m.content.subject, text: m.content.text, person: m.person });
     return { outboxId: randomUUID(), state: "QUEUED" as const, reason: null, repeated: false };
@@ -170,6 +171,14 @@ try {
   const sup = await forgot("sample-firm", emailOf(2), "10.0.0.4");
   mail.refuse = false;
   ok("CP1-PASSWORD fail: a send the gate refuses → the same 202 body, no link kept, one password_reset_not_sent line", sup.text === known.text && resets(2) === "0/0" && lines(2, "platform.client.password_reset_not_sent") === 1);
+  // A send that throws (fresh reviewer Nit 2): still the same 202 body, no link kept, the error's class logged without the email.
+  mail.throws = true;
+  const logsT = logged.length;
+  const thrown = await forgot("sample-solo", emailOf(8), "10.0.0.5");
+  mail.throws = false;
+  const failLog = logged.slice(logsT).join("");
+  ok("CP1-PASSWORD fail: a send that throws → the same 202 body as an unknown email, no link kept, logged without the email", thrown.status === 202 && thrown.text === known.text && resets(8) === "0/0"
+    && failLog.includes("client_password_forgot_failed") && !failLog.includes(emailOf(8)), [thrown.status, thrown.text]);
   const empty = await forgot("sample-firm", "   ");
   ok("CP1-PASSWORD fail: an empty email → 422 naming email (the form's own words), nothing sent", empty.status === 422 && Object.keys(empty.body.fields ?? {}).includes("email"), empty.body);
 
