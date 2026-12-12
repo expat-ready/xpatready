@@ -10,7 +10,7 @@
 //     writes nothing; the smoke user's own email is refused; a door that asks for a code at the first sign-in is a FAIL
 //     that writes nothing;
 //   * nothing printed holds the wall password, the key, a token or the smoke user's password.
-// No server, no database, no AWS call, no model call (US$0). Takes about a minute (the job waits for 30-second steps).
+// No server, no database, no AWS call, no model call (US$0). A later dispatch is modelled by the door forgetting its used step, never by waiting for the clock.
 //   tsx studio/tests/check_staging_wall_user_job.ts
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -181,7 +181,7 @@ ok("real run: the secret keeps the smoke user's fields and holds a wall of the d
 ok("real run: the task ran without --dry-run", !overridesOf(real)!.containerOverrides[0]!.command.includes("--dry-run"));
 ok("real run: prints no password, key, token or smoke secret", clean(real), real.out);
 {
-  await new Promise((r) => setTimeout(r, (30 - (Math.floor(Date.now() / 1000) % 30) + 1) * 1000));   // a later 30-second step, as a real second dispatch would be
+  real.st.lastStep = -1;   // a later dispatch: the door has used no step of it yet (a fresh step, no clock wait; LR-151)
   const again = await run("again", { dry: "0", secret: secretOf(real), st: real.st });
   ok("a second run: exit 0, the wall already signs in, nothing changed (no task, no password, no write)",
     again.code === 0 && /signs in .*no pending terms.*nothing changed/.test(again.out) && !/run-task|register-task-definition/.test(again.calls) && !writes(again) && JSON.stringify(secretOf(again)) === JSON.stringify(secretOf(real)), again.out + again.calls);
@@ -214,10 +214,10 @@ ok("real run: prints no password, key, token or smoke secret", clean(real), real
   ok("break B1: the terms accept fails after the set-up: exit 1, says the wall is saved, and the secret holds the door's key and the set password",
     half.code === 1 && /the wall is saved: a rerun reports its state/.test(half.out) && !!kept && kept.totpKey === st.keys32[0] && kept.password === st.password && secretOf(half).email === SMOKE.email, half.out);
   ok("break B1: that failure prints no secret", clean(half), half.out);
-  await new Promise((r) => setTimeout(r, (30 - (Math.floor(Date.now() / 1000) % 30) + 1) * 1000));
+  half.st.lastStep = -1;   // a later dispatch (as above)
   const dryLeft = await run("half-dry", { dry: "1", secret: secretOf(half), st: half.st });
   ok("break B1: a dry run then signs in, lists the 1 pending terms version as a WARN and writes nothing", dryLeft.code === 0 && /WARN {2}wall: the wall user .* signs in, but has 1 pending terms/.test(dryLeft.out) && !writes(dryLeft) && half.st.terms.length === 1, dryLeft.out);
-  await new Promise((r) => setTimeout(r, (30 - (Math.floor(Date.now() / 1000) % 30) + 1) * 1000));
+  half.st.lastStep = -1;   // a later dispatch (as above)
   const finish = await run("half-finish", { dry: "0", secret: secretOf(half), st: half.st });
   ok("Lead 7: a real rerun changes nothing it did not create: the pending terms listed (WARN, a separate named run), none accepted, no task, no password, no secret write",
     finish.code === 0 && /WARN {2}wall: .*1 pending terms.*separate, named run/.test(finish.out) && !/were accepted/.test(finish.out) && half.st.terms.length === 1 && !/run-task|admin-set-user-password|put-secret-value/.test(finish.calls), finish.out + finish.calls);
@@ -239,7 +239,6 @@ ok("real run: prints no password, key, token or smoke secret", clean(real), real
   ok("Copilot: a secret without the smoke user's password is refused before anything (as deploy-smoke's own guard)", r.code === 1 && /is not the smoke user's object/.test(r.out) && !/run-task/.test(r.calls), r.out);
 }
 {
-  await new Promise((res) => setTimeout(res, (30 - (Math.floor(Date.now() / 1000) % 30) + 1) * 1000));
   const st2: State = { ...real.st, terms: [randomUUID()], lastStep: -1 };
   const r = await run("other-firm", { dry: "0", secret: secretOf(real), st: st2, door: { firm: "sample-firm" } });
   ok("Copilot: credentials that sign in on another firm are a FAIL before any terms call (nothing accepted, nothing written)",
