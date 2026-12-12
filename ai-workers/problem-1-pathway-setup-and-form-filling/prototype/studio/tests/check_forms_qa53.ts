@@ -124,10 +124,13 @@ const exactPortalPath = (re: RegExp) => re.source === PORTAL_SOURCE && re.flags 
 const isPortal = (path: string) => PORTAL_PATH.test(path);
 const PORTAL_DOORS: Record<string, number> = { "POST /api/portal/session/local": 403,
   "POST /api/portal/invitations/:firmKey/:token/activate": 404,
-  "POST /api/portal/session/sign-in": 401 };   // PF-4pa part 2: this copy is not local, so the password door answers 401 SIGN_IN_NOT_SET_UP before it reads a body   // PF-4pa part 1: the token is read first, so a filled-in path with no live link answers the one 404 (R1.10 ruling on #3804)
+  "POST /api/portal/session/sign-in": 401,
+  "POST /api/portal/password/forgot": 202,   // CP1-PASSWORD: the one answer for every email, known or not (nothing is sent: this copy is not local)
+  "POST /api/portal/password/reset/:firmKey/:token": 401 };   // CP1-PASSWORD: not local here → 401 SIGN_IN_NOT_SET_UP before the link or body is read   // PF-4pa part 2: this copy is not local, so the password door answers 401 SIGN_IN_NOT_SET_UP before it reads a body   // PF-4pa part 1: the token is read first, so a filled-in path with no live link answers the one 404 (R1.10 ruling on #3804)
 /** PF-4pw: the portal reads with no session (@PortalSignIn), each with its exact answer here: the invitation link check gives
  *  the one 404 for any link that is not live (this copy has none), to every caller. */
-const PORTAL_READ_DOORS: Record<string, number> = { "GET /api/portal/invitations/:firmKey/:token": 404 };
+const PORTAL_READ_DOORS: Record<string, number> = { "GET /api/portal/invitations/:firmKey/:token": 404,
+  "GET /api/portal/password/reset/:firmKey/:token": 404 };   // CP1-PASSWORD: the reset link check, the one 404 for a link that is not live (a door status, not data)
 /** PF-4f m2: the sign-in doors (@StaffSignIn: no session yet) are a reviewed list, each with the exact status it answers
  *  here (m1). This copy starts without PLATFORM_IDENTITY (the usage line), so the local stand-in's door refuses every
  *  caller with 403 LOCAL_SIGN_IN_OFF (service.ts localSignIn). A new door fails the list check until reviewed. */
@@ -141,6 +144,12 @@ const DOORS: Record<string, number> = { "POST /api/platform/session/local": 403,
 const PROBLEM_FIELDS = new Set(["type", "title", "status", "detail", "message", "code"]);
 const platformWrong = (r: { status: number; body: unknown }, door?: number) => r.status !== (door ?? 401)
   || (typeof r.body === "object" && r.body !== null && Object.keys(r.body).some((k) => !PROBLEM_FIELDS.has(k)));
+/** CP1-PASSWORD: a door whose answer is one fixed body, the same for every caller (so it carries no data): exactly that body,
+ *  nothing else. The forgot door's sentence is read from password.ts, so a change of words is seen here. */
+const FORGOT_SENT = /export const FORGOT_SENT = "([^"]+)";/.exec(readFileSync(new URL("../api/src/platform/client-identity/password.ts", import.meta.url), "utf8"))?.[1] ?? "(not found)";
+const DOOR_FIXED_BODIES: Record<string, unknown> = { "POST /api/portal/password/forgot": { sent: true, message: FORGOT_SENT } };
+const doorWrong = (key: string, r: { status: number; body: unknown }, door?: number) => key in DOOR_FIXED_BODIES
+  ? r.status !== door || JSON.stringify(r.body) !== JSON.stringify(DOOR_FIXED_BODIES[key]) : platformWrong(r, door);
 /** C6.16: the writes of the adult's own link, named by their Bearer session (never x-actor), each asked below. */
 const OWN_GUARD_WRITES = ["/api/link/open", "/api/link/code/send", "/api/link/code", "/api/link/consent", "/api/link/end",
   "/api/link/cases/:id/people/:subject/answers/:field", "/api/link/cases/:id/people/:subject/rows", "/api/link/cases/:id/people/:subject/rows/:row",
@@ -322,7 +331,7 @@ const OWN_GUARD_WRITES = ["/api/link/open", "/api/link/code/send", "/api/link/co
   for (const r of [...portalReads.map((x) => ({ path: x.path, method: "GET", door: `GET ${x.path}` in PORTAL_READ_DOORS })), ...portalWrites]) for (const actor of [null, "user-A", "user-O", "user-P"]) {
     const x = await fetch(`http://localhost:${PORT}${r.path.replace(/:id\b/g, "00000000-0000-4000-8000-000000000000")}`, { method: r.method, headers: { "content-type": "application/json", ...(actor ? { "x-actor": actor } : {}) }, body: r.method === "GET" ? undefined : JSON.stringify(r.door ? { firmKey: "sample-firm", email: "nobody@example.test" } : {}) });
     const text = await x.text(); let body: unknown = text; try { body = JSON.parse(text); } catch { /* text */ }
-    if (platformWrong({ status: x.status, body }, r.door ? { ...PORTAL_DOORS, ...PORTAL_READ_DOORS }[`${r.method} ${r.path}`] ?? -1 : undefined)) wrongPortal.push(`${r.method} ${r.path} as ${actor ?? "nobody"}: ${x.status} ${text.slice(0, 80)}`);
+    if (doorWrong(`${r.method} ${r.path}`, { status: x.status, body }, r.door ? { ...PORTAL_DOORS, ...PORTAL_READ_DOORS }[`${r.method} ${r.path}`] ?? -1 : undefined)) wrongPortal.push(`${r.method} ${r.path} as ${actor ?? "nobody"}: ${x.status} ${text.slice(0, 80)}`);
   }
   ok(`PF-4p: the client portal's routes (${portalReads.length} reads, ${portalWrites.length} writes) answer nobody and x-actor alone 401 (the sign-in door: its exact status in PORTAL_DOORS), never data`, portalReads.length >= 1 && portalWrites.length >= 1 && wrongPortal.length === 0 && Object.keys(PORTAL_READ_DOORS).every((k) => portalReads.some((x) => `GET ${x.path}` === k)), wrongPortal);
   ok("PF-4p: the portal sign-in doors in the code are exactly PORTAL_DOORS", JSON.stringify(portalWrites.filter((w) => w.door).map((w) => `${w.method} ${w.path}`).sort()) === JSON.stringify(Object.keys(PORTAL_DOORS).sort()), portalWrites);
