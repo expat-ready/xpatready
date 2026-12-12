@@ -1,4 +1,4 @@
-<!-- qa DEMO-REHEARSAL (branch claude/gallant-brown-hxxr1x, PR #6602): steps for the Lead. Hook P-911 refuses a lane's label calls. -->
+<!-- qa DEMO-REHEARSAL re-walk (branch claude/gallant-brown-hxxr1x, second PR): steps for the Lead. Hook P-911 refuses a lane's label calls. -->
 
-1. Label #6602 `review: approved` (qa records plus one qa check that no suite runs; it merges by itself on green).
-2. The three "Question for the tech lead" comments on #6602 (7649523347, 7649523544, 7649523703) need answers before 20:00 IST (DEMO-DATE): cut or re-word scenes 5 and 8-11.
+1. Label this PR `review: approved` (qa records only).
+2. Before 20:00 IST (DEMO-DATE): cut scene 5, or have a seed add one signed, won prospect; and change scene 11's "the audit chain verified".

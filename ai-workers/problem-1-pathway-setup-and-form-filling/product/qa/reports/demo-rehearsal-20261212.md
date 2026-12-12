@@ -57,3 +57,16 @@ Sign-up submit (scene 2); the scene 5 fallback (the prospect's "Signed" status);
 ## Suggestions
 * *Needed for the proof · Scaffolding:* PL-6's capture should also check each scene's key words (for example "Ready to file", "Confirm & use"), not just its steps, so a green capture means the scene is right.
 * *Later · Scaffolding:* install Playwright's ffmpeg in the cloud setup, so the capture can make its video there too.
+
+## Re-walk after #6603 (12 Dec 15:4x-15:5x IST, main ffba4b8b4, fresh golden copy `qa_rewalk` :4477)
+The Lead took all four recommendations and re-worded scenes 5 and 8 to 11 in #6603 (no seed change). I re-ran the check (12 of 12 steps PASS, walk **93.1 s**, 0 page errors, 0 chrome) and read the five scenes against the new words, probing by screens. Screenshots: `studio/var/demo-rehearsal/2026-12-12T10-14-51/` (git-ignored; run the check again to make them).
+
+| # | New words (short) | Walk s | Verdict | Evidence |
+|---|---|---|---|---|
+| 5 | Open the won prospect; show its "Signed" status | 9.3 | **Fail — QA-1082 (widened)** | No won or signed prospect on the golden copy: pipeline "Retainer sent 0 · Won – client 0"; the List's Won – client filter is empty; none of P-00001 to P-00005 shows "Signed". Try 2 of 2, stopped |
+| 8 | Forms from the same answers; fee lines with their cited source; forms marked out of date after the move | 6.4 | **Pass** | Forms: "Moved to Release 7 … Out of date"; fees: "Visitor visa fee CAD 100 … Biometrics fee CAD 85 …" with "Sources: IRCC fee list (read 2026-11-02)" |
+| 9 | "Prepared by · Reviewed by: Case officer · Representative" | 6.1 | **Pass** | The Submission section shows the line on each of the 3 filings |
+| 10 | "Not ready · 77%", the filing waiting for the representative, then a recorded submission | 5.6 | **Pass** | Overview "Not ready · 77% … 3 submitted · 1 not ready"; Ready to file "The representative of record has not reviewed this filing"; 3 submissions "Recorded · read-only" with receipts |
+| 11 | Trust cards with badges as shown; "the audit chain verified" | 10.3 | **Fail, Minor — QA-1083 (narrowed)** | The badges now match the words. Verify now answers "Sample firm: its changes are on the demo's own chain, which restarts at each reset", with no "verified". Fix: drop "verified" from the script line |
+
+**Now:** 10 of 12 scenes pass. Scene 5 has nothing to film on the golden copy, so **cut it** (or a seed adds one signed, won prospect). Scene 11 needs one word changed in the script. The total time stays about 1:53 (walk 93.1 s); cutting scene 5 frees 15 s. Result posted on #6602 (issuecomment-7649880015).
