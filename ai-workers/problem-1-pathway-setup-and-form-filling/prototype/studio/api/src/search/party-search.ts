@@ -51,7 +51,7 @@ export function phoneOf(text: string, country: string): string | null {
 }
 
 type PartyRow = { id: string; case_id: string; case_number: string; client_id: string; kind: string; role_on_case: string; display_name: string; by_email: boolean; by_phone: boolean; sim: number; prefix: boolean; visible: boolean };
-type CaseRow = { id: string; case_number: string; status: string; client: string; visible: boolean };
+type CaseRow = { id: string; case_number: string; old_number: string | null; status: string; client: string; visible: boolean };
 
 export class CasePartySearch implements PartySearchPort {
   /** The audit port (a test may pass a fake). */
@@ -108,12 +108,14 @@ export class CasePartySearch implements PartySearchPort {
   private async cases(db: Reader, s: CaseScope, number: string): Promise<[CaseHit[], number]> {
     const rows = await db.$queryRaw<(CaseRow & { hidden: number })[]>(Prisma.sql`
       with m as (
-        select c.id::text, c.case_number, c.status, coalesce(o.display_name, '') as client, ${caseVisibleSql(s)} as visible
+        select c.id::text, c.case_number, upper(c.old_system_number) as old_number, c.status, coalesce(o.display_name, '') as client, ${caseVisibleSql(s)} as visible
           from runtime_case c left join case_client o on o.id = c.client_id
-         where c.firm_id = ${s.firmId}::uuid and c.case_number like ${`${like(number)}%`})
+         where c.firm_id = ${s.firmId}::uuid and (c.case_number like ${`${like(number)}%`}
+               -- AG18-CASE (AG-18-102 rule 2): an imported case's Old system number, matched whole (upper case, its index).
+               or (c.old_system_number is not null and upper(c.old_system_number) = ${number})))
       select m.*, (count(*) filter (where not visible) over ())::int as hidden from m
-       order by visible desc, (case_number = ${number}) desc, case_number limit ${SEARCH_ROWS}`);
-    return [rows.filter((r) => r.visible).map((r) => ({ caseId: r.id, caseNumber: r.case_number, clientName: r.client, status: r.status, exact: r.case_number === number })), rows[0]?.hidden ?? 0];
+       order by visible desc, (case_number = ${number} or old_number = ${number}) desc, case_number limit ${SEARCH_ROWS}`);
+    return [rows.filter((r) => r.visible).map((r) => ({ caseId: r.id, caseNumber: r.case_number, clientName: r.client, status: r.status, exact: r.case_number === number || r.old_number === number })), rows[0]?.hidden ?? 0];
   }
 
   /** PartySearchPort (contract §3.1): the matches the caller may see in FO-13's stored shape, the hidden ones counted,

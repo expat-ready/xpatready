@@ -62,7 +62,8 @@ export const NO_PROGRAM_LINE = "No program or service: not imported as a case";
 export const NO_SUCH_PROGRAM = "No such program or service in your firm.";
 /** A reason's field in words: the target's label, "Record" for the undo's own reasons (about the whole record), else the name. */
 const FIELD_WORDS: Record<string, string> = { record: "Record" };
-export const reasonWords = (t: ImportTarget<unknown> | undefined, r: Reason) => r.rule === ENGINE_RULE.noProgram ? NO_PROGRAM_LINE : `${t?.fields.find((f) => f.key === r.field)?.label ?? FIELD_WORDS[r.field] ?? r.field}: ${RULE_WORDS[r.rule] ?? r.rule.replace(/_/g, " ")}`;
+/** AG18-CASE: a target's own `lines` are said as they are; its `ruleWords` follow the field's label like the engine's own. */
+export const reasonWords = (t: ImportTarget<unknown> | undefined, r: Reason) => r.rule === ENGINE_RULE.noProgram ? NO_PROGRAM_LINE : t?.lines && Object.hasOwn(t.lines, r.rule) ? t.lines[r.rule] : `${t?.fields.find((f) => f.key === r.field)?.label ?? FIELD_WORDS[r.field] ?? r.field}: ${(t?.ruleWords && Object.hasOwn(t.ruleWords, r.rule) ? t.ruleWords[r.rule] : undefined) ?? RULE_WORDS[r.rule] ?? r.rule.replace(/_/g, " ")}`;
 
 export type ImportDeps = { db: PrismaClient; audit: AuditPort<Tx>; files: FilesPort; targets: ImportTargets<Tx>; jobs: JobPort; notifications: NotificationPort<Tx>; now?: () => Date;
   /** AG18-CLOSEDa: what program names may be mapped to; none given: no program and no service (every group maps to nothing). */
@@ -267,9 +268,17 @@ export class ImportService {
     const c = t.check(cellsIn, opts);
     if ("reasons" in c) reasons.push(...c.reasons);
     if (reasons.length) return { outcome: "ERROR" as const, reasons: reasons.slice(0, MAX_REASONS).map((r) => Reason.parse(r)), existing: null };
-    const ok = c as { values: Record<string, string>; naturalKey: string | null };
+    let ok = c as { values: Record<string, string>; naturalKey: string | null };
     // AG18-CLOSEDa (BR-5, BUILD-13): a row whose program maps to nothing is noted; the target decides what it imports.
-    const note: Reason[] = opts && opts.program === null ? [{ field: programField(t)!.key, rule: ENGINE_RULE.noProgram }] : [];
+    let note: Reason[] = opts && opts.program === null ? [{ field: programField(t)!.key, rule: ENGINE_RULE.noProgram }] : [];
+    // AG18-CASE: a target that reads the firm's records for a row (resolve) may refuse it, note it, or skip it as a record.
+    if (t.resolve) {
+      const rr = await t.resolve(db as Tx, firmId, ok.values, opts);
+      if ("reasons" in rr) return { outcome: "ERROR" as const, reasons: rr.reasons.slice(0, MAX_REASONS).map((r) => Reason.parse(r)), existing: null };
+      note = [...note, ...rr.notes].slice(0, MAX_REASONS).map((r) => Reason.parse(r));
+      if (rr.skip) return { outcome: "SKIP" as const, reasons: note, existing: null, values: rr.values };
+      ok = { values: rr.values, naturalKey: ok.naturalKey };
+    }
     if (ok.naturalKey !== null) {
       if (seen.has(ok.naturalKey)) return { outcome: "SKIP" as const, reasons: [{ field: t.keyField, rule: ENGINE_RULE.duplicateInFile }, ...note], existing: null, values: ok.values };
       seen.add(ok.naturalKey);
@@ -346,7 +355,7 @@ export class ImportService {
             return;
           }
           let recordId: string | null = r.existing?.id ?? null, before: Record<string, string | null> | null = null;
-          if (r.outcome === "CREATE") recordId = (await t.create(tx, ctx, r.values!)).id;
+          if (r.outcome === "CREATE") recordId = (await t.create(tx, { ...ctx, rowNumber: row }, r.values!)).id;   // AG18-CASE: the row's re-run key
           if (r.outcome === "MERGE") before = (await t.merge(tx, ctx, r.existing!, r.values!, r.fills!)).before;
           await tx.platImportRow.create({ data: { firmId, batchId, phase: "RUN", rowNumber: row, outcome: r.outcome, reasons: r.reasons, recordKind: recordId ? t.recordKind : null, recordId, beforeImage: before ?? undefined } });
         });

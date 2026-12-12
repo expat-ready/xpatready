@@ -1,0 +1,2 @@
+Entry points: `ports/import-target.ts` gains the optional `resolve` (a row against the firm's records, in the dry run and the row's write; reasons, notes, or skip), `ruleWords` and `lines` (a target's own words), and `ImportContext.rowNumber` (create()'s re-run key); `import/engine.ts` `decide` calls `resolve`, `reasonWords` reads a target's words.
+Tests: `tests/check_ag18_case.ts`, `tests/check_pf10b_import_engine.ts`, `tests/check_ag18_closeda_program_map.ts`.
