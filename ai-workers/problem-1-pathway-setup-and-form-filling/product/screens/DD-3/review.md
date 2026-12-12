@@ -542,3 +542,85 @@ Not applicable: an infrastructure row with no screen. The served `web/dist` is t
 Important open: 9.
 
 Fresh reviewer: Changes 2ca41a33f67fcfcc64582fe9438f11eb837a70fe
+
+---
+# Round 6 (fresh reviewer, whole head 18c601220e)
+Head `18c601220e010922a581fe4a50308809e9d92234`, scope `git diff origin/main...18c601220e` (25 files). This is a fresh
+reviewer context with no earlier round on this PR (REVIEW.md §6). It is a risky PR (deploy workflow and deploy paths,
+§5). I formed my view from the diff and the runs below before reading rounds 1 to 5.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing** (new findings only; finding 8 stays open as Pre-existing from round 4b)
+
+## Earlier findings
+* **9 (Important): fixed, at the root cause.** `tools/rollback.sh:45-53` adds `ecr_`. Each branch was checked:
+  * **Exit codes inside `$(...)`.** `out=$(aws_ ecr "$@" 2>"$err"); code=$?` is a plain assignment, because `local`
+    is on its own line. So `code` is the CLI's exit status, not `local`'s. The return of `ecr_` is the exit status of
+    the command substitution at `:92` (`tags=$(ecr_ …) || refuse`) and at `:96` (`m=$(ecr_ …); rc=$?`).
+  * **The tags call (`:92-93`).** Any non-zero result refuses with exit 1 before `update-stack`. That includes 3: the
+    digest was found at step 1, so its disappearance is not absence either.
+  * **The `-migrate` lookup (`:97-98`).** Only 3, which means ECR's `ImageNotFoundException` in stderr, moves on to the
+    next tag. Every other non-zero result refuses with exit 1. A zero result must also be a digest (`:99`).
+  * **Re-runs.** A refused lookup exits before the "nothing to do" check at `:105`, so a re-run whose lookup fails can
+    no longer say "nothing to do".
+  * **`set -uo pipefail` without `-e`.** No path depends on `-e`, and every status is tested explicitly.
+  * **bash 3.2.** It uses only `local`, `$(...)`, `return N` and `+=()`; no 4.x feature.
+  * **The temp file.** It is removed on every path. If `mktemp` fails, `2>""` fails the redirection, and the code
+    returns 1 and refuses. That is the safe direction.
+  * **The dry run.** It never reaches `ecr_`.
+* **Test proof.** `check_dd3_rollback_pair.sh`'s three new cases would fail without the fix:
+  * The tags call is throttled: exit 1, no update, and the error named.
+  * The `-migrate` call is throttled: exit 1, no update.
+  * A throttled re-run never prints "nothing to do".
+
+  Under the code before 433904a64e, each of these exited 0: an update in the first two, "nothing to do" in the third.
+  The fake's throttle exits 254, as `ImageNotFoundException` does, so only the message tells them apart, which is the
+  point. The pre-DD-3 case (real `ImageNotFoundException`) still passes: the migrate digest is kept and the script says
+  so.
+* **10 (Nit): fixed.** The dry run now sets a placeholder `MDIGEST`, so the printed `update-stack` names
+  `ParameterKey=AppMigrateImageDigest,ParameterValue=sha256:<…-migrate image>`, as a real run does. I ran it here.
+* **11 (Nit): fixed.** The usage line (`:36`) lists `[--migrate-digest <sha256:digest>]`.
+* **1, 4, 7 (Important): still fixed, no regression.** 7's pre-cdk-deploy window has its line in merge step 5 of
+  `qa/reviews/claude-runtime-prodimage.pr-comments.md`, as round 5's Question asked.
+* **2, 3, 5, 6 (Nit): still fixed.**
+* **8 (Pre-existing):** unchanged. It is the Lead's to log.
+
+## Findings
+
+### 12. Nit: an ECR error in the two existence checks is reported as "not in the repository"
+`tools/rollback.sh:57-58` (the serving digest) and `:83-84` (`--migrate-digest`) still send the CLI's output to
+`>/dev/null 2>&1`. A throttle or AccessDenied there refuses, which is safe: exit 1, nothing updated. But the message
+says the digest "is not in xr-<stage>-studio", which sends the operator to look for a missing image during a rollback.
+Bug class: misleading error text. Fix: call `ecr_` there too, and keep "not in" for return 3 only.
+
+## Checked and fine (run here on the head checkout; no docker build, no port 4400; no tracked file changed)
+* **Test runs:**
+  * `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_dd3_compiled_paths.ts`, from prototype/: 12 passed,
+    0 failed.
+  * `bash studio/tests/check_dd3_rollback_pair.sh`: 14 passed, 0 failed.
+  * `shellcheck -S warning studio/tools/rollback.sh`: clean.
+  * cdk `npm test`: 276 passed, 0 failed.
+  * `product/tools/check-deploy-trigger.sh`: 39 passed, 0 failed.
+* **Dry runs.** `rollback.sh <digest> --dry-run --stage staging` exits 0 and calls nothing. So does the same command
+  with no `aws` on PATH (the default stage).
+* **deploy.yml.** Its +/- lines are identical to the staged `claude-runtime-prodimage.deploy-yml.patch`.
+  * The build pushes `<tag>-migrate` with the same immutable tag scheme, to both repositories.
+  * It refuses a missing migrate digest, one equal to the serving digest, and a staging/production mismatch.
+  * The migration copy runs `MIGRATE_DIGEST`, whichever template the stack has.
+  * The service step (`:246`, `:362`) and the smoke-failure way back (`:258`, `:373`) go through `rollback.sh`, which
+    now moves the pair or refuses.
+* **Dockerfile, loaders, cdk.** Nothing changed here since round 5.
+  * The `migrate` target is the `build` stage. The `run` stage copies `prune`, with `NODE_OPTIONS=--no-experimental-strip-types`.
+  * The `SRC_EXT` and `KIND` loaders and the docx worker name are as before.
+  * `imageFindings` requires exactly `ImageDigest` and `MigrateImageDigest`, each on its own task definition.
+
+## Journey test
+Not applicable: an infrastructure row with no screen. The served `web/dist` is the same build, so I give no score.
+
+## Questions (left-out work, for the Lead)
+* Optional, as in round 5: deploy.yml's service steps could pass `--migrate-digest "$MIGRATE_DIGEST"`, so the deploy
+  does not depend on the tag lookup. It is a workflow file, so the founder merges it. This is not a finding.
+* Finding 8's row, the staging run id and the image size are still to come (merge step 6).
+
+Important open: none.
+
+Fresh reviewer: Approve 18c601220e010922a581fe4a50308809e9d92234

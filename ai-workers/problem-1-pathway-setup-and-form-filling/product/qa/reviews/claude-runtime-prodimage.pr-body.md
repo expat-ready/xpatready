@@ -86,6 +86,10 @@ Round 5 (a fresh reviewer, whole head 2ca41a33f6): Changes, 1 Important and 2 Ni
 * Nit 11: the usage line left out `--migrate-digest`. Fixed in 433904a64e.
 * Question for the Lead, answered in 433904a64e: step 5 of `claude-runtime-prodimage.pr-comments.md` says to do the hand `cdk deploy` with `MigrateImageDigest` soon after the merge, and before any restore drill or secrets live check.
 
+Round 6 (a fresh reviewer, whole head 18c601220e): **Approve**, 0 Important, 1 Nit. It confirmed that Importants 1, 4, 7 and 9 and Nits 10 and 11 are fixed.
+* Nit 12, left for a follow-up: `rollback.sh` step 1's existence checks (the serving digest and `--migrate-digest`) still send ECR errors to /dev/null. A throttle there refuses safely (exit 1, nothing updated), but the message says the digest "is not in" the repository. The fix is to use `ecr_` there; it comes with Pre-existing 8's row.
+* Question for the tech lead (optional): deploy.yml could pass `--migrate-digest "$MIGRATE_DIGEST"` to `rollback.sh`. That would make the pair explicit instead of looked up by tag. It is a workflow file, so the founder merges it.
+
 ## Questions
 * Answered: the Lead applied the deploy.yml patch on this branch (29cae0676c). The file is the same as the lane's patch applied to main, and `check-deploy-trigger.sh` exits 0 on it. The founder merges this PR, which is a gate path.
 * Answered in a5f8e64378: `RUNBOOK-deploy.md` now says the first hand `cdk deploy` that adds the parameter passes `--parameters MigrateImageDigest=<digest of <tag>-migrate>` beside `ImageDigest`.
