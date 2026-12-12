@@ -45,3 +45,42 @@ Important to fix:
 **Verdict: Changes** (REVIEW.md §4: open Important findings with clear fixes; in the reviewer brief's Approve/Block terms this is a Block, so no `review: approved` label until I1 and I2 are fixed)
 
 Reviewer: Changes 657947e0e024e7741211e24337347169e5c22ef7
+
+# Round 2 (reviewer; diff only, P-277)
+
+Head `404b01ecc141cc1a28ef2dcef15722e110d30246`. Read only `git diff 657947e0..404b01ec` (11 files; code: `tests/check_pl11_a11y.ts`, `statement.ts`, `statement-page.tsx`, `runtime/case-index.tsx`, `runtime/team.tsx`, one module-card row), plus the PR body's "Review round 1" answers.
+
+**0 Important, 1 Nit, 0 Pre-existing.** Journey score (reviewer): **9/10**, pass (`journey-test-reviewer-2026-12-12.md`, Round 2).
+
+## My run
+Isolated copy `review_pl11` on :4458 (not :4400 or :4447), AI_LIVE=off, US$0, stopped after: `check_pl11_a11y.ts 4458 xr_studio_review_pl11` → **249/249 passed, exit 0**, the same as the builder. 50 dark-theme axe lines, all pass. No minor or moderate note printed. The last check reads "all 25 pages were opened and checked at both widths — []".
+
+## Round-1 findings, one by one
+| Finding | Status | Evidence |
+|---|---|---|
+| I1 signing page: code and consent steps not checked | **Fixed** (root cause) | `check_pl11_a11y.ts:316-345`. It clicks "Send me a code" and checks the code step with A1, A2 and A3, plus the A4 paste on `one-time-code`. It reads the code from the inbox: the slice keeps only mail newer than the click, which is right because `demo-inbox.ts:33` orders by `sentAt desc`. It confirms the code, then checks the consent step at both widths. Each step that fails to appear records a failed `setup:` line (`:104,116` in the diff). My log: "the signing page: the code field accepts a paste" and "the emailed code opens the consent step — {code:true, consent:true}" |
+| I2 silent skips | **Fixed** (root cause) | The `/link` button is now waited for, and an `else ok(false)` is added. The portal case has its own `ok(!!portalCase)`. The `PAGES_WALKED` guard (`:424`) names any page that was not reached. I checked that the 25 names in the list match the 25 `page(...)` calls one for one (Nit 1 below covers how fragile this is) |
+| Nit 3 statement wording | Fixed | `statement.ts:20`: "can be pasted, or filled in by the browser or a password manager" |
+| Nit 4 loose h1 | Fixed by a guard | Each page fails if `[data-not-found]` (`components/not-found-page.tsx:18`) or "Something went wrong" shows. Only the portal's own Not found page is exempt. The signing steps wait on their own markers |
+| Nit 5 count mismatch | Answered | The summary says the counts depend on the data and quotes this run (Pipeline 32) |
+| Breaker M1 dark-mode contrast | **Fixed** (root cause) | `case-index.tsx:88`: `text-primary` becomes `text-text-link`. That token is primary-700 in light (`tokens.css:124`, the darker blue used for links) and primary-400 in dark (`:165`), where `--color-primary` is only a 22% tint. The check now runs axe again with `data-theme="dark"` on every page at both widths (`:149-155`). `index.html:8` uses the same key and `styles/index.css:6` keys the dark variant on it, so the toggle is real. The builder's mutation (old colour put back → `serious color-contrast`, exit 3) shows the dark pass bites. I did not rerun that mutation |
+| Breaker m1 Case team focus | Fixed | `team.tsx:66-78`: a ref on the button (`Button` is a `forwardRef`, `ui/controls.tsx:35`), and focus is set in `requestAnimationFrame` after `setOpen(false)`. Both close paths (Escape or overlay through `onOpenChange`, and the Close button) go through `close`, so both get it. The check passes in my run. Pipeline's "Move to…" `aria-hidden-focus` comes from the shared Radix modal menu. Sending it to the toast follow-up question is a sound reason (a keyboard user cannot reach the hidden controls; the breaker saw the same) |
+| Breaker m2 statement opens at the bottom | Fixed | `statement-page.tsx:13-19`: scroll to the hash target, or to the top. A bad `%` escape is caught. Two A5 checks pass: `[0,170]` and `163` |
+| Breaker m3 vacuous paths | Fixed or answered | The skips and the h1 are fixed as above. The `/link` consent card is posted through the API as a stand-in. The paste check proves only that a paste is not blocked, which is what 3.3.8 asks. I accept both reasons |
+| Breaker m4 no footer on `/trust`, `/sign-up/verify` | Answered | Those pages have no public footer, so adding one falls outside the touch list. I accept the reason |
+
+## Do the two runtime edits break anything?
+- `case-index.tsx`: only the class changed. No test asserts the colour class: `check_ir6_case_overview_browser.ts` uses `data-case-index-link` and `aria-current`, which are untouched. The builder reports ir6 at 46/46. In light mode the new colour is darker than before, so contrast only gets better. The light and dark axe lines on Case both pass in my run.
+- `team.tsx`: the dialog's own behaviour does not change. If the button is gone when focus is set, `opener.current?.focus()` does nothing. The builder reports c611_team_browser at 22/22 and c611_ja2 at 19/19. The 5/6 on c611_imm5476 is said to fail the same way with the edits undone. I did not rerun those suites.
+
+## New in this diff
+1. **Nit. Bug class: guard checks a count, not membership. `tests/check_pl11_a11y.ts:424`.** `walked.size === PAGES_WALKED.length` passes if a page is renamed in its `page(...)` call while the list keeps the old name and a listed page is skipped. Today the names match one for one, so it holds. **Fix:** `PAGES_WALKED.every((n) => walked.has(n)) && walked.size === PAGES_WALKED.length`.
+
+## Not checked
+The same as round 1: no real screen reader, no visible-browser walk by a person, no intended user's unaided walk (D17/D20, the walks an intended user does unaided, stay with the founder). In this round I reran no other suites and no mutations.
+
+Important to fix: none.
+
+**Verdict: Approve** (no open Important; this PR is not risky under REVIEW.md §5: no money, permissions, schema or CI)
+
+Reviewer: Approve 404b01ecc141cc1a28ef2dcef15722e110d30246

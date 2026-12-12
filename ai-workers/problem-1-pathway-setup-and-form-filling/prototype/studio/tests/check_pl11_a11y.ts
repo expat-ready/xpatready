@@ -421,7 +421,7 @@ try {
 
   ok("PL-11: no page error in the browser", errors.length === 0, errors.slice(0, 3));
   // Review r1 I2: every page was walked: PAGES_WALKED names each, at both widths (a skipped page fails here).
-  ok(`PL-11: all ${PAGES_WALKED.length} pages were opened and checked at both widths`, ONLY !== null || walked.size === PAGES_WALKED.length, PAGES_WALKED.filter((n) => !walked.has(n)));
+  ok(`PL-11: all ${PAGES_WALKED.length} pages were opened and checked at both widths`, ONLY !== null || (PAGES_WALKED.every((n) => walked.has(n)) && walked.size === PAGES_WALKED.length), PAGES_WALKED.filter((n) => !walked.has(n)));
 } finally {
   if (process.env.KEYS) writeFileSync(process.env.KEYS, keysOut.join("\n") + "\n");
   await browser.close(); await db.$disconnect();

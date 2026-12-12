@@ -43,3 +43,12 @@ What would raise it: fix I1, which also lifts "correct data"; publish an accessi
 
 ## Not tested
 No visible-browser walk by a person. No real screen reader. No 200% zoom by hand. Not run twice for flakiness (one run, the same result as the builder's). No intended user's unaided walk (D17/D20 stay with the founder).
+
+## Round 2 (head `404b01ecc141cc1a28ef2dcef15722e110d30246`)
+Rerun on :4458 (AI_LIVE=off, US$0): **249/249, exit 0**.
+- J3 is now covered. Each of the signing page's three steps (send a code, type the code, agree to sign electronically) passes axe in light and dark at both widths, and the walk at both widths. The code field accepts a paste.
+- Dark theme: 50 axe passes, 0 serious or critical. The case index's current link was fixed (breaker M1).
+- J1: from the footer at 375 px the statement opens at its top (scrollY 0, h1 at 170 px). `#a11y-known` opens at Known exceptions.
+- Correct data: ½ → 1. The statement's claims now match what is tested (I1, Nit 3 fixed).
+- The other scores are unchanged. Speed is still not measured against `STANDARDS.md` §9 (½). Error recovery is still ½: no public accessibility contact yet. Visual quality: ½ → 1, because the dark pass now shows the one unreadable chip is gone.
+**Total 9/10, pass.**
