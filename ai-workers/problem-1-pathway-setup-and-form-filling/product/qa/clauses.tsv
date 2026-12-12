@@ -251,6 +251,7 @@ R1.99	2	judged on the checklist row's words	confirmed	qa/reports/2026-11-16-capa
 R1.100	1	Sign-up cannot finish without accepting the current versions	confirmed	qa/reports/2026-11-21-capability-r1100-screen.md	3abfe81c	2026-11-21
 R1.100	2	who, when and which version stored and shown	confirmed	qa/reports/2026-11-21-capability-r1100-screen.md	3abfe81c	2026-11-21
 R1.100	3	a new version asks again at the next sign-in. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-21-capability-r1100-screen.md	3abfe81c	2026-11-21
+R1.100	4	the public front door at / (IR-12) shows the landing signed out, hands a signed-in person to their own home, and every unknown address gets the one not-found page (check_ir12_front_door_browser.ts until a journey exists)	confirmed	qa/reports/2026-12-12-after-merge-5855-IR-12.md	9ef2cc8e	2026-12-12
 R1.101	1	As C6.2, C6.16	confirmed	qa/reports/2026-12-11-after-merge-wave1.md	aaf689bc	2026-12-11
 R1.102	1	A search by name, email or file number finds the firm's people and cases only, within the person's rights	confirmed	qa/reports/2026-11-22-capability-trackA-lane2.md	0e244033	2026-11-23
 R1.104	1	A booking whose type needs it cannot start until signed	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
