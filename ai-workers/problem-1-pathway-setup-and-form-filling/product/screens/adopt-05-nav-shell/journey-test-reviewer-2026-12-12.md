@@ -39,3 +39,6 @@ No API, schema or data change. `/platform/me` keys drive the visible set, and th
 **Verdict: below pass (8).** No criterion is at 0. To raise it: fix bk384:136 and rerun it (Correct data and Error recovery to 1); drop the Home self-link (Visual quality).
 
 Could not test: a real screen reader, 200 % zoom, a person's visible unaided walk (D17/D20 stay with the founder).
+
+## Round 2 rescore (head 32b1ffab6b)
+J7 is fixed: `check_bk384_names_browser.ts` is 34/34, exit 0, on the reviewer's own copy on :4446. Every Work-list and Demo link opens its page with no refusal. Correct data goes from ½ to 1 and error recovery from ½ to 1. Nothing else changed in the diff. **Total 8.5/10.**

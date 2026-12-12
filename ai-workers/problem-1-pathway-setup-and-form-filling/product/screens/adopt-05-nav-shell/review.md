@@ -46,3 +46,19 @@ A real screen reader; 200 % zoom; an intended user's unaided walk (D17/D20 stay 
 None beyond the concept's own "Not built" (PL-22c page sweep).
 
 Reviewer: Changes 1df9d96c48c80071cf2e71d7d1d51d7ce55b39ae
+
+## Round 2 (diff only, P-277: `git diff 1df9d96c48..32b1ffab6b`)
+Head reviewed: `32b1ffab6b67da18601f6787a6b86e3cdd5a6d14`. The diff touches 4 files: `tests/check_bk384_names_browser.ts` (1 line), the PR body file, and this review with its journey report (round-1 files committed by the builder). Own isolated copy `rv2a05` on :4446, started from a fresh web build at this head and stopped afterwards; :4400 not used.
+
+**0 Important, 0 Nit, 0 Pre-existing.** No new findings.
+
+* **I1 is fixed** (root cause, not symptom). `check_bk384_names_browser.ts:136` now clicks `[data-staff-menu] a[data-work-link="${l.to}"]`. `data-staff-menu` sits only on the wide side column (`frame.tsx:99`); the narrow rows use `data-staff-menu-small` (`frame.tsx:96`), and the two are drawn as alternatives. So the locator matches one element, with no strict-mode clash, and it covers every group, Demo included. This is not weaker: it only says where to click, and the assertion after it (the path equals `l.to`, with no "not found" or refusal text) is unchanged. Run on :4446: **34/34, exit 0**. Clients, Cases, Web form, Public booking page and Pricing all open their pages.
+* **I2 is fixed.** The PR body now has before/after for bk384 N3 (both halves), pf6a DW6, pf18h and demo_link. Each matches what round 1 read in the diff and keeps the intent the tech lead's Q1 (A) asked for. None is weaker; three are stricter. There are 5 `Mutation:` lines, one per business rule (BR-1, BR-2, BR-3, Q2, plus the frame one found during the build), each naming the check that fails. The placeholder is gone.
+* **Nit (round 1, finding 3)** is kept, with a reason in the body (the group crumb comes from the one nav config, per the tech lead's Q2; PL-22 moves crumbs into the header). I accept it; it is not raised again.
+* **Local `run-suites --changed`.** The body says plainly that the selector picked ALL suites (`frame.tsx` is shared) and that the run was stopped at the 30-minute limit with no exit code, so no local exit code is claimed. It relies on the touched-file suites (each listed with its count and exit 0) plus GitHub `pr-suites`. That follows `/next` step 4 and is not a finding. The merge still waits on a green `pr-suites`.
+
+Journey score: **8.5/10** (rescored in `journey-test-reviewer-2026-12-12.md`; J7 cleared).
+
+**Verdict: Approve** (no open Important) for `32b1ffab6b67da18601f6787a6b86e3cdd5a6d14`.
+
+Reviewer: Approve 32b1ffab6b67da18601f6787a6b86e3cdd5a6d14
