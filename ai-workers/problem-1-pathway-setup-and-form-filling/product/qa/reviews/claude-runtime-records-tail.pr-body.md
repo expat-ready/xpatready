@@ -1,0 +1,68 @@
+Title: pipeline: READY-RECORDS-TAIL — a reviewed draft turns Ready when the only commits after the approved one are its own qa/reviews files
+
+**READY-RECORDS-TAIL (founder via Desk 26, 12 Dec ~19:0x IST: "Yes, build it").** Pipeline files only (`tools/reviewer-gate.py`, `tools/ready-opener.sh`, `tools/check-ready-opener.sh`): **the founder merges it; it stays a draft for him.** No migration, no shared contract, no product code. Live AI off, US$0.
+
+## What and why
+Today none of the 17 open claude/** drafts can pass the gate: claude[bot] does not review drafts, and lanes push records commits after their Approve line. This adds one path to `judge_pr()`, exactly the row's:
+* **records_tail()**: the newest writer line `Reviewer: Approve <full sha>` names A, and it is the last writer `Reviewer:` verdict of all, so a later Changes on any commit, or one naming no SHA, refuses. Walking back from the head, every commit has exactly one parent (a merge refuses). Each changes only this branch's own `product/qa/reviews/<branch, / as ->.<suffix>` files, both sides of a rename (a commit listing 300+ files refuses). The walk reaches A within 20 commits. The head is then judged at A: the code in the head is exactly the code reviewed.
+* `<suffix>` is one name plus at most one extension (`md`, `txt`, `json`), so `<slug>.y.pr-body.md` (branch `<slug>.y`) and `<slug>.d/x.md` are not this branch's files.
+* Runs only when no writer verdict names the head, and not when claude[bot]'s newest review on the head requests changes. PIPE-247c (the merge-of-main rule) does not stack with it.
+* **Rule 4 (Lead read)** after a records tail needs the line naming the **head**; a Lead read of A does not count. Gate files still keep the PR a draft (unchanged, ready-opener rule 3), and rule 5 (head re-read before the call) is unchanged.
+* `ready-opener.sh`: header lines and the log line `ready-opener: #N judged at A via records tail (k commits)`, nothing else.
+* `reviewer-gate.py --repo R --pr N` with neither `--head` nor `--who` now prints `judge_pr()`, the whole gate ready-opener uses. `ci.yml` and `pr-suites.yml` pass `--head` and `--who`, so they keep `judge()` unchanged.
+
+Item: none (pipeline)
+
+Duplicate check: searched open PRs and branches for READY-RECORDS-TAIL and "records tail", `BACKLOG*.md`, and `main`'s tools; found none. The row is in BACKLOG.md on `lead/2026-12-12` (records PR #6628). ready-opener.sh and reviewer-gate.py check the exact head only; the PIPE-247c merge-parent rule is the model.
+
+## Done when
+Done when: the BACKLOG row READY-RECORDS-TAIL's Done when passes in `check-ready-opener.sh` (each case one line, plus the mutation line), and `reviewer-gate.py --pr 6659` (the tech lead's live example, in place of #6632) is run read-only before and after. Stop after 2 tries, then "Question for the tech lead".
+
+`bash product/tools/check-ready-opener.sh`: exit 0, **116 passed, 0 failed**. The row's cases, one line each:
+* PASS  TAIL: two commits after A change only qa/reviews/<branch>.* -> marked ready, judged at A, log line
+* PASS  TAIL: the same tail plus one code line -> stays a draft
+* PASS  TAIL: an Approve on a SHA that is not an ancestor -> stays a draft
+* PASS  TAIL: a Changes verdict after A -> stays a draft
+* PASS  TAIL: a tail touching another branch's review file -> stays a draft
+* PASS  TAIL: a merge commit in the tail -> stays a draft
+* PASS  TAIL: a Lead-read path with no Lead read -> stays a draft
+* PASS  TAIL: ... a Lead read naming A, not the head -> stays a draft (rule 4 needs its head line)
+* PASS  TAIL: a stale exact-head rule is unchanged: Approve on the head -> marked ready, no records tail
+* PASS  TAIL: ... an Approve on an older head with no records tail -> stays a draft as before
+
+Edge cases added: a rename between two of the branch's own records files counts; a rename out of a code file does not. Also covered: a Changes line naming no SHA, a file of branch `<slug>.y`, a folder under the branch prefix, claude[bot] Changes on the head, a writer's non-Approve on the head, an Approve more than 20 commits back, and a Lead read naming the head (passes).
+
+Mutation: `sed 's/if x and not tail_file(x, branch)\]/if x and False]/'` on a copy of reviewer-gate.py (the path check dropped) → the code-line case is marked ready, so its test fails: `PASS  TAIL mutation: without the path check the code-line case is marked ready (so the code-line test catches it)`.
+
+**Live, read-only (GET only):**
+| PR | main 59ed8fbe08 | this branch |
+|---|---|---|
+| #6659 | `NO no 'Reviewer: Approve 49fa0da261…' comment, and no APPROVED claude[bot] review on this head` (exit 1) | `NO … no records tail: commit 49fa0da261b2 changes more than this branch's qa/reviews files (qa/reviews/claude-nice-tesla-dkwynr.pr-body.md)` (exit 1) |
+| #6632 | `OK claude[bot] APPROVED on dfca771970…` (main's CLI ran judge() only) | `NO it touches a Lead-read path (…migrations/20261212180000_shared__qa1076_door_children/migration.sql, …rollback.sql) and has no 'Lead read the diff: dfca771970…'`, the same answer main's own `judge_pr()` gives today (checked) |
+
+**#6659 does not turn OK, and under the row it should not.** Its tail after 0bcba9c622 changes files outside `product/qa/reviews/<branch>.*`:
+* f6ab0e5d32 changes the root `qa/reviews/claude-nice-tesla-dkwynr.pr-body.md`;
+* 0cd993bed2 changes `product/screens/ENF-C13-AUTHOR/review.md`;
+* 49fa0da261 renames the root file into `product/qa/reviews/`.
+
+Accepting it would widen what counts as reviewed beyond the row, which the brief forbids. See the question below.
+
+Explainer: not applicable (no screen change).
+
+## Checks
+* `check-ready-opener.sh` exit 0 (116/0); `check-reviewer-gate.sh` exit 0 (PASS); `check-lead-blockers.sh` exit 0 (16/0).
+* `run-suites.sh --changed origin/main..HEAD`: exit 0 on 6c4b4b3a62.
+* `pr-body-check.py`: exit 0.
+
+On the demo: nothing changes (pipeline tools only; the 13 Dec demo copy is untouched).
+
+Docs read: none (no new library API)
+
+## Questions
+Question for the tech lead: should the records tail also accept a lane's review record `product/screens/<item>/review.md` (and break report), and the old root path `qa/reviews/<branch>.*`? #6659's tail uses both, so as the row is written it stays NO. My recommendation: no for the root path (lanes have moved to `product/qa/reviews/`; #6659 is one-off). For `screens/<item>/review.md`, add it only by changing the row, with the item named in the PR's `Item:` line, because a path keyed by item rather than branch is easier to aim at another PR's record. For tonight, #6659 needs an Approve naming its current head 49fa0da261; any records commits after that then ride the tail.
+
+Context share: about 45%. Cost: US$0.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ln6TiQghDpkUtuwyMLRuH2
