@@ -488,7 +488,7 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
     const lmCaseId = lmCase.body?.id ?? lmCase.body?.case?.id;
     ok("CS-98r-2 pass (open): Runtime.createCase on the released lm.high_wage → 201, pinned to its release", lmCase.status === 201 && !!lmCaseId && sql(`select config_release_id from pack_work_pin where case_id='${lmCaseId}' order by revision desc limit 1`) === lmRelId, [lmCase.status, words(lmCase)]);
     const prep = lmCaseId ? await call("GET", `/runtime/cases/${lmCaseId}/prepare`, undefined, OFFICER) : { status: 0, body: null };
-    ok("CS-98r-2 pass (prepare): Prepare makes the employer's filing on the case", prep.status < 300 && Number(sql(`select count(*) from filing where case_id='${lmCaseId}'`)) >= 1, [prep.status, words(prep)]);
+    ok("CS-98r-2 pass (prepare): Prepare makes the employer's filing on the case", !!lmCaseId && prep.status < 300 && Number(sql(`select count(*) from filing where case_id='${lmCaseId}'`)) >= 1, [prep.status, words(prep)]);
   }
 
   sql(`delete from corp_rule_set where key like 'cs98r.%'`);
