@@ -19,7 +19,8 @@ import { EVENT, RetainerEventPayload, type EventName } from "../../../../ports/e
 import type { FilesPort } from "../../../../ports/files.ts";
 import { auditEvent } from "../../platform/audit/audit-event.ts";
 import { holdsKey } from "../../platform/identity/catalogue.ts";
-import { DUTY_KEYS, problem, type StaffContext } from "../../platform/identity/keys.ts";
+import { problem, type StaffContext } from "../../platform/identity/keys.ts";
+import { licensedStaff } from "../../platform/identity/licensed.ts";
 import { parseInput, strict } from "../../platform/http/input.ts";
 import { z } from "zod";
 import { EVERYONE_SEES_ALL, readSetting } from "../../platform/settings.ts";
@@ -212,17 +213,9 @@ export class Retainers {
     return (await readSetting<boolean>(this.db, ctx.firmId, EVERYONE_SEES_ALL.key)) === true && holdsKey(this.db, ctx.firmId, ctx.staffId, PROSPECT_VIEW_ALL);
   }
 
-  /** The firm's people who may represent (BR-3): active, a licence record, and the case-manager sign-off keys. */
+  /** The firm's people who may represent (BR-3): AG1-LICENCE's one rule of a licensed user (platform/identity/licensed.ts). */
   async representatives(firmId: string): Promise<{ staffId: string; name: string }[]> {
-    const keys = [...DUTY_KEYS.represent];
-    const rows = await this.db.$queryRaw<{ id: string; display_name: string }[]>(Prisma.sql`
-      select s.id::text, s.display_name from platform_staff s
-       join platform_staff_credential c on c.firm_id = s.firm_id and c.staff_id = s.id
-      where s.firm_id = ${firmId}::uuid and s.status = 'ACTIVE'
-        and (select count(distinct rp.permission_key) from platform_role_grant g join platform_role_permission rp on rp.role = g.role
-              where g.firm_id = s.firm_id and g.staff_id = s.id and g.ended_at is null and rp.permission_key = any(${keys})) = ${keys.length}
-      order by s.display_name, s.id`);
-    return rows.map((r) => ({ staffId: r.id, name: r.display_name }));
+    return licensedStaff(this.db, firmId);
   }
 
   private async prospectFor(ctx: StaffContext, prospectId: string, viaRepresentative = false) {
