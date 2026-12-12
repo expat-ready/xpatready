@@ -45,6 +45,7 @@ Mutation: a tsx package planted in the pruned tree -> smoke step 6's probe repor
 * `tests/check_dd3_compiled_paths.ts` 7 passed, 0 failed (exit 0); `tests/check_fo5f2_template_safety.ts` (the docx worker under tsx) 72 passed, 0 failed (exit 0).
 * Under tsx (the source copy, unchanged behaviour): `tests/check_features_registry.ts` 27 passed, 0 failed (exit 0); `tests/check_bypass_uses.ts` 52 passed, 0 failed (exit 0).
 * cdk: `node --test test/*.test.ts` 276 passed, 0 failed (exit 0).
+* Round 3's fix (651f2ef18e, after merging origin/main 6150ccbc54): `tests/check_dd3_compiled_paths.ts` 11 passed, 0 failed (exit 0; exit 1 with the 4 gaps named before the fix); `tsc -p api/tsconfig.build.json` in a scratch export with the image's layout exit 0, 1200 files, `tools/first-owner.js` and `tools/outbox-state.js` emitted, and each run under plain node with the run stage's `NODE_OPTIONS=--no-experimental-strip-types` prints its usage line; `check_ops_outbox_state.ts` 15/15, `check_pf4bs_callback.ts` 35/35, `check_sec1_walls_smoke.ts` 31/31, `check_features_registry.ts` 27/27, `check_bypass_uses.ts` 52/52 (each exit 0); cdk 276/276 (exit 0); `check_pf8r_restore.ts` needs docker, so it is left to CI.
 * With the deploy.yml patch applied: `product/tools/check-deploy-trigger.sh` 39 passed, 0 failed (exit 0); deploy.yml parses as YAML. `git apply --check` of the patch on main: clean.
 * `run-suites.sh --changed origin/main..HEAD` selects every suite (features.ts is shared). I ran the suites of the touched files (above); the PR's `pr-suites` runs the rest.
 * `node product/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = 413 (exit 0).
@@ -65,6 +66,13 @@ Round 1 (whole head e5c321c5fb): Changes, 1 Important and 2 Nits; review in `pro
 * Important: the docx worker started from a literal `.ts` URL. Fixed in 9facb9371f, with the fail test `tests/check_dd3_compiled_paths.ts` (exit 1 without the fix).
 * Nit: the Dockerfile said nothing in the image could run the `.ts` sources, but Node 24 strips types on its own. Fixed in 9facb9371f: the comment is corrected and the run stage sets `NODE_OPTIONS=--no-experimental-strip-types`.
 * Nit: the step-folder message said `.ts` in the compiled image. Fixed in 9facb9371f: it names `${SRC_EXT}`.
+
+Round 2 (diff since e5c321c5fb): Approve 8a294eded1. Records-only commits since then were re-checked and approved.
+
+Round 3 (a fresh reviewer, whole head 10541d8f47, after merging origin/main): Changes, 1 Important and 2 Nits.
+* Important 4: the one-off tools run on the service's own task definition (`tools/first-owner.ts`, `tools/outbox-state.ts`; RUNBOOK-deploy.md's wall user and `--resend`) need tsx, which the compiled serving image no longer has. Fixed in 651f2ef18e: `api/tsconfig.build.json` compiles them, their usage lines and RUNBOOK-deploy.md name `node tools/<name>.js`, and `tests/check_dd3_compiled_paths.ts` refuses a tool whose header says it runs on the service's own image but is left out of the build or has no `node tools/<name>.js` line (exit 1 before the fix). Tools run on the migration task definition (`sealed-store-report.ts`, `audit-chain-verify.ts`) keep tsx there and are not affected.
+* Nit 5: tsc was piped into `grep -c`, so a failed compile did not stop the build. Fixed in 651f2ef18e: tsc writes its list to a file first.
+* Nit 6: `deploy/cdk/README.md` named only `ImageDigest`. Fixed in 651f2ef18e: it names `MigrateImageDigest` too. The reviewer's question on `RUNBOOK-restore.md` step 4 is answered in the same commit: that step runs on the migration task definition.
 
 ## Questions
 * Question for the tech lead: please apply `product/qa/reviews/claude-runtime-prodimage.deploy-yml.patch` to `.github/workflows/deploy.yml` (a lane may not, P-314), in this PR or in a pipeline PR merged with it. Recommendation: the founder merges both together, since this PR is a gate path anyway.
