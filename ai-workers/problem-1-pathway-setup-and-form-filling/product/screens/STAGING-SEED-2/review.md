@@ -116,3 +116,10 @@ Reviewer: Changes 23b73086158585a489c784c10f455d432812c800
 **Verdict: Approve.** No Important is open, and all three round 1 Importants are fixed in this diff. This is still a founder merge: deploy-access and service.ts change, and the founder or Lead must add the proposed workflow file.
 
 Reviewer: Approve 6039ba3a6c338b3e60132eb7003acf030deffb12
+
+## Round 3: not run (REVIEW.md §6)
+The coordinator asked for a diff-only review of `6039ba3a..79d2413a50e3d081bf8aeeaf029cc55a83ce01c9`. This reviewer has already used rounds 1 and 2. A push after an Approve counts as a round, so this would be round 3. REVIEW.md §6 allows that only with the tech lead's written `Lead allows round 3:` line. On 12 Dec I searched PR #6561 (its body, comments, reviews and review comments), #6466, the commit messages and this folder, and found no such line.
+
+So no round 3 was run and there is no verdict on 79d2413a. The round 2 Approve covers 6039ba3a6c338b3e60132eb7003acf030deffb12 only; it does not carry over to 79d2413a, because that commit changes the PR's files (`tools/first-owner.ts`, `tools/staging-wall-user.sh`, tests). Next step, chosen by the tech lead:
+* write `Lead allows round 3:` on #6561, and this reviewer then reviews only that diff; or
+* choose a fresh reviewer, one with no earlier round on this PR, to review the whole of 79d2413a and post `Fresh reviewer: <Approve|Changes|Block> 79d2413a50e3d081bf8aeeaf029cc55a83ce01c9`.

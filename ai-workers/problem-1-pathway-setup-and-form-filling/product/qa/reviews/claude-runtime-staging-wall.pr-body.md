@@ -113,6 +113,9 @@ Nothing crossed "staging only, prints nothing secret". 1 Major and 8 Minor, all 
 ## Review round 2 (Opus reviewer, diff only, at 6039ba3a6c338b3e60132eb7003acf030deffb12)
 Reviewer: Approve, 0 Important, 1 Nit. The round-1 Importants are fixed. The reviewer re-planted `console.log(token)` on a scratch copy and the test went red (19/20). B1–B9 were checked against the diff. Nit R2-N1: the workflow's "no deploy running" guard checks and then acts, so a deploy may still start right after it. The worst case is a WARN on that staging smoke run (check 8 only reports); this is left as is. The commit after it adds records only. The next fixes break round 2 (below), so the reviewer re-reads that diff.
 
+## Review round 3: not run
+The round-2 Approve covers 6039ba3a only. 79d2413a changes `tools/` and `tests/` (the break round-2 fixes below), so it needs your `Lead allows round 3:` line or a fresh reviewer (REVIEW.md §6). Asked on this PR.
+
 ## Break round 2 (breaker, diff only, at 6039ba3a)
 B1–B9 and I1–I2 are confirmed fixed. B1's recovery was re-run end to end: the terms accept fails after the save, and the next run finishes it. 0 Major and 6 Minor:
 * **R2-1:** step 1 could accept terms for a wall user that is not this job's. Fixed: a wall whose email is not `WALL_EMAIL` is a FAIL that signs nothing in and accepts nothing (test). Legal note: an Owner's terms bind the firm; Unconfirmed: no counsel.
