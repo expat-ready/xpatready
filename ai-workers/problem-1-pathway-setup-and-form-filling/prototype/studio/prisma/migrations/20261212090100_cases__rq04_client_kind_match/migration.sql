@@ -12,8 +12,21 @@
 -- Rollback: rollback.sql in this folder (drops the trigger and its function; nothing else changes, no data is lost).
 
 DO $chk$
-DECLARE bad integer; one text;
+DECLARE bad integer; one text; t text; lifted text[] := '{}'; walls text[] := ARRAY['runtime_case', 'case_client']; gated text[] := '{}';
 BEGIN
+  -- PF-8b F7 (fresh review Important 1): a runner that is neither superuser nor BYPASSRLS owns these walled tables but,
+  -- under FORCE ROW LEVEL SECURITY (CS-W4 part 3b), would read none of their rows and pass the check over cases that break
+  -- the rule; it lifts FORCE inside this statement (ACCESS EXCLUSIVE first) and puts it back below, as
+  -- 20261116030000_fo7mv_move_list does. tests/check_pf8b_f7_data_walls.ts fails when a data statement runs without this.
+  IF NOT (SELECT pf8b_role.rolsuper OR pf8b_role.rolbypassrls FROM pg_roles pf8b_role WHERE pf8b_role.rolname = current_user) THEN
+    EXECUTE (SELECT 'LOCK TABLE ' || string_agg(format('%I', pf8b_w), ', ') || ' IN ACCESS EXCLUSIVE MODE' FROM unnest(walls) pf8b_w);
+    SELECT coalesce(array_agg(pf8b_c.relname::text ORDER BY pf8b_c.relname), '{}') INTO lifted FROM pg_class pf8b_c
+      WHERE pf8b_c.relnamespace = 'public'::regnamespace AND pf8b_c.relname = ANY (walls) AND pf8b_c.relforcerowsecurity;
+    FOREACH t IN ARRAY lifted LOOP EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY', t); END LOOP;
+    SELECT coalesce(array_agg(pf8b_g.tgrelid::regclass::text ORDER BY 1), '{}') INTO gated FROM pg_trigger pf8b_g
+      WHERE pf8b_g.tgname = '0_pf12_firm_first' AND pf8b_g.tgenabled = 'O' AND pf8b_g.tgrelid::regclass::text = ANY (walls);
+    FOREACH t IN ARRAY gated LOOP EXECUTE format('ALTER TABLE %I DISABLE TRIGGER "0_pf12_firm_first"', t); END LOOP;
+  END IF;
   SELECT count(*), min(c.case_number) INTO bad, one
     FROM runtime_case c JOIN case_client k ON k.id = c.client_id
    WHERE k.display_kind = 'PERSON' AND case_client_kind_of(c.combination_id) = 'COMPANY';
@@ -21,6 +34,8 @@ BEGIN
     RAISE EXCEPTION 'rq04_client_kind_match: % case(s) have a person as client on a Corporate combination (first: %). Give each the employer''s client, or move it to an Individual combination, then run the migration again. Nothing was changed.', bad, one
       USING ERRCODE = '23514';
   END IF;
+  FOREACH t IN ARRAY gated LOOP EXECUTE format('ALTER TABLE %I ENABLE TRIGGER "0_pf12_firm_first"', t); END LOOP;
+  FOREACH t IN ARRAY lifted LOOP EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t); END LOOP;   -- PF-8b F7: the walls back
 END $chk$;
 
 CREATE FUNCTION case_client_kind_match() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER
