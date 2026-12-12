@@ -122,7 +122,7 @@ try {
   // H5 (review N3, break m1): the hold starts while a page is open; moving inside the app (no reload) to Home shows the
   // banner at once (Needs you meets the 402 and asks the banner again), not after its one-minute cache.
   setStatus("PAYMENT_HOLD"); await pA.waitForTimeout(2_500);   // past the app's 2 s staleTime, so Home reads again
-  await pA.locator('nav[aria-label="My account"] [data-account-section="/home"]').click();
+  await pA.locator('[data-staff-menu] [data-account-section="/home"]').click();
   const lagSeen = await pA.locator("[data-hold-banner]").waitFor({ timeout: 10_000 }).then(() => true, () => false);
   ok("PF-5s-p3 H5: a hold that starts while the page is open shows on the next move to Home, with no reload", lagSeen && (await pausedShows(pA)));
   setStatus("ACTIVE");

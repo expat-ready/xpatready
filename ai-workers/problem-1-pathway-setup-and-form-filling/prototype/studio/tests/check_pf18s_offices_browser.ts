@@ -73,7 +73,7 @@ const reach = async (p: Page, target: Locator, max = 80) => {
   throw new Error("not reached by Tab");
 };
 const dialog = (p: Page) => p.locator('[role="dialog"]');
-const menuHas = (p: Page) => p.locator('nav[aria-label="My account"] [data-account-section="/platform/offices"]').count();
+const menuHas = (p: Page) => p.locator('[data-staff-menu] [data-account-section="/platform/offices"]').count();
 
 let failed = 0;
 try {
@@ -180,8 +180,8 @@ try {
   ok("PF-18s DW6: Change → Calgary downtown → Save: the row shows it, focus is back on Change, GET staff answers its officeId, one audit line",
     backOnChange && staffRow?.officeId === cal && audits("platform.office.staff", OFF) === 1, { backOnChange, officeId: staffRow?.officeId, audits: audits("platform.office.staff", OFF) });
   // Break B1: Offices and Team read the staff list into separate cache entries; moving between them by the menu breaks neither.
-  await p.locator('nav[aria-label="My account"] [data-account-section="/platform/team"]').click(); await p.locator("[data-seat-line]").waitFor({ timeout: 15_000 });
-  await p.locator('nav[aria-label="My account"] [data-account-section="/platform/offices"]').click();
+  await p.locator('[data-staff-menu] [data-account-section="/platform/team"]').click(); await p.locator("[data-seat-line]").waitFor({ timeout: 15_000 });
+  await p.locator('[data-staff-menu] [data-account-section="/platform/offices"]').click();
   const placedCell = where.locator(`[data-place-row="${OFFNAME}"] [data-place-office-name]`);
   await placedCell.filter({ hasText: "Calgary downtown" }).waitFor({ timeout: 15_000 });
   await where.locator(`[data-place-row="${OFFNAME}"] [data-place-open]`).click(); await dialog(p).waitFor();

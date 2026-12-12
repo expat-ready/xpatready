@@ -114,7 +114,7 @@ ok("PF-5t DW6 pass: I accept records both versions and the Owner carries on at t
 ok("PF-5t DW6 pass: the firm's call now answers 200", (await call(rTok, "/platform/staff")).status === 200);
 
 // --------------------------------------------------------------------------------------------- Settings → Terms (list)
-await p.locator('nav[aria-label="My account"] [data-account-section="/platform/terms"]').click();
+await p.locator('[data-staff-menu] [data-account-section="/platform/terms"]').click();
 await p.locator("[data-acceptance]").first().waitFor({ timeout: 20_000 });
 const listed = (await call(rTok, "/platform/terms/acceptances?limit=50")).body.acceptances as { id: string; versionId: string; staffName: string }[];
 const mine = listed.filter((a) => a.versionId === pn1 || a.versionId === tos1);
@@ -134,7 +134,7 @@ for (const w of [375, 1024]) {   // review m1
   } else {
     // On the Sample roles a Case Officer holds agent/settings:list (part 1's key): the list and its entry show.
     await op.locator("[data-acceptance], [data-terms-empty]").first().waitFor({ timeout: 20_000 });
-    ok("PF-5t part 2 pass: a Case Officer, who holds agent/settings:list, sees the Terms entry and the same list", ok403.status === 200 && (await op.locator('nav[aria-label="My account"] [data-account-section="/platform/terms"]').count()) === 1
+    ok("PF-5t part 2 pass: a Case Officer, who holds agent/settings:list, sees the Terms entry and the same list", ok403.status === 200 && (await op.locator('[data-staff-menu] [data-account-section="/platform/terms"]').count()) === 1
       && (await op.locator("[data-acceptance]").count()) === Math.min(ok403.body.acceptances.length, 50), ok403.status);
   }
   await op.context().close();
@@ -145,7 +145,7 @@ ok("PF-5t part 2 fail: the Terms entry is hidden from a person without agent/set
 
 // ------------------------------------------------------- a version published while signed in asks at the next move (428)
 const pn2 = publish("PRIVACY_NOTICE");
-await p.locator('nav[aria-label="My account"] [data-account-section="/account"]').click(); await termsPage(p);
+await p.locator('[data-staff-menu] [data-account-section="/account"]').click(); await termsPage(p);
 ok("PF-5t DW6 pass: a privacy notice published while the Owner is signed in shows the terms page at their next click", JSON.stringify(await items(p)) === '["PRIVACY_NOTICE"]' && !accepted(R.id, pn2));
 await p.locator("[data-terms-accept]").click(); await p.locator("[data-account]").waitFor({ timeout: 20_000 });
 ok("PF-5t DW7 (review m2): after I accept, the focus moves to the returned page's heading", accepted(R.id, pn2) && (await p.evaluate(() => document.activeElement?.tagName === "H1" && document.activeElement.textContent === "Profile")));
@@ -161,7 +161,7 @@ await p.route((u) => u.pathname === "/api/platform/terms/acceptances" && !u.sear
 // PF-31 (Lead 13): Terms is still open in its workspace tab, so accepting above already read its list again, before this
 // rewrite was in place; past the app's 2 s staleTime, bringing the tab forward reads it again (as the page's remount did).
 await p.waitForTimeout(2_100);
-await p.locator('nav[aria-label="My account"] [data-account-section="/platform/terms"]').click(); await p.locator("[data-terms-more]").waitFor({ timeout: 20_000 });
+await p.locator('[data-staff-menu] [data-account-section="/platform/terms"]').click(); await p.locator("[data-terms-more]").waitFor({ timeout: 20_000 });
 const pn3 = publish("PRIVACY_NOTICE");
 const at = p.url(); await p.locator("[data-terms-more]").click(); await termsPage(p);
 ok("PF-5t DW6 pass (review M1): a version published while on Settings → Terms shows the terms page when Show more answers 428, with no move", p.url() === at && JSON.stringify(await items(p)) === '["PRIVACY_NOTICE"]');
@@ -170,7 +170,7 @@ ok("PF-5t DW6 pass: after I accept, Settings → Terms shows again at the same a
 await p.unroute((u) => u.pathname === "/api/platform/terms/acceptances" && !u.searchParams.has("cursor"));
 // ------------------------- break M2: what the person typed is kept when a 428 brings the terms page in the middle of an action
 const E = `pf5t-${run}@example.com`;
-await p.locator('nav[aria-label="My account"] [data-account-section="/platform/team"]').click(); await p.locator("[data-seat-line]").waitFor({ timeout: 20_000 });
+await p.locator('[data-staff-menu] [data-account-section="/platform/team"]').click(); await p.locator("[data-seat-line]").waitFor({ timeout: 20_000 });
 await p.locator("[data-invite-open]").click(); await p.getByLabel("Email, person 1").fill(E);
 const pn5 = publish("PRIVACY_NOTICE");
 await p.locator("[data-send-invites]").click(); await termsPage(p);

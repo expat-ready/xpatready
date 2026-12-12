@@ -7,6 +7,7 @@ import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Input, Notice, Table } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
+import { PageScaffold } from "@/components/frame";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
 import { Invitations, roleLabel, Roles, shownName, StaffList, STATUS_WORDS } from "./contract";
@@ -39,12 +40,10 @@ function TeamBody() {
   const s = list.data.seats;
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div><h1 className="text-2xl font-semibold">Team</h1>
-          <p className="mt-1 text-sm text-text-muted" data-seat-line>{s.line}{s.plan ? ` on ${s.plan}${s.booked ? ", the plan booked for your renewal" : ""}` : ""}</p>
-          <p className="text-xs text-text-muted">Active, suspended and invited people use a seat; deactivated people and expired or revoked invitations do not.</p></div>
-        <Button ref={inviteButton} onClick={() => setInviting(true)} data-invite-open>Invite people</Button>
-      </header>
+      {/* ADOPT-05: the page scaffold (h1, intro, actions slot). */}
+      <PageScaffold title="Team" intro={<><p className="mt-1 text-sm text-text-muted" data-seat-line>{s.line}{s.plan ? ` on ${s.plan}${s.booked ? ", the plan booked for your renewal" : ""}` : ""}</p>
+          <p className="text-xs text-text-muted">Active, suspended and invited people use a seat; deactivated people and expired or revoked invitations do not.</p></>}
+        actions={<Button ref={inviteButton} onClick={() => setInviting(true)} data-invite-open>Invite people</Button>} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Which people" className="flex flex-wrap gap-2">
           {CHIPS.map((c) => <button key={c.view} type="button" aria-pressed={c.view === view} data-chip={c.view} onClick={() => put("view", c.view === "active" ? null : c.view)}
