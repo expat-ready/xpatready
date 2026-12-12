@@ -16,9 +16,11 @@
 //       template only while active and of kind RETAINER; billing only when the live subscription is ACTIVE: a TRIAL row
 //       holding a Stripe subscription id (sign-up's no-card trial Checkout) is not done, nor an older ACTIVE row ENDED;
 //       my hours: a saved empty week does not tick, a saved week with a window does; a one-seat plan (sample-solo, Solo)
-//       shows no Invite your team (its seat gate refuses every invitation) (breaker round 1: M1-M3, m1-m3);
+//       shows no Invite your team (its seat gate refuses every invitation) (breaker round 1: M1-M3, m1-m3); a Case
+//       Officer's first read of Availability then an empty second set is not done, a window in it is (R2-m1, CR-814);
 //   FR4 keyboard: Tab reaches each not-done item's link and Enter opens its page; after a failed load, Try again brings
-//       the list back with focus on its heading; axe (WCAG 2.2 A/AA) clean, no sideways
+//       the list back with focus on its heading; Try again failing twice, then a background reload, leaves focus in the
+//       search box (R2-m2, CR-814); axe (WCAG 2.2 A/AA) clean, no sideways
 //       scroll at 375 and 1440 px.
 // Sample data only; US$0, no model call, live AI off, no Stripe call.
 //   zsh studio/tools/isolated.sh ir4 4741 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_ir4_firm_ready_browser.ts 4741 xr_studio_ir4
@@ -187,6 +189,24 @@ try {
   const hoursEmpty = await doneB("hours");
   await db.foAvailability.create({ data: { firmId: firmB.id, staffId: ownerB.id, setId: emptyWeek.id, weekday: 1, startMinute: 540, endMinute: 1020, timeZone: "America/Toronto" } });
   ok("IR-4 FR5 hours: a saved set with no window (an empty week) does not tick Set your hours; with a window it does", hoursEmpty === false && (await doneB("hours")) === true, { hoursEmpty });
+  // R2-m1 (CR-814, row IR-4 follow-up): a Case Officer's first read of Availability makes "Normal hours" (version 1, the
+  // firm's hours as windows); an empty second set added after it must not tick the step, a window saved into it must.
+  const cbEmail = `ir4-officer-b-${run}@sample-firm.example.com`;
+  const cB = await db.platformStaff.create({ data: { firmId: firmB.id, email: cbEmail, displayName: `Sample Case Officer B ${run}`, status: "ACTIVE" } });
+  await db.platformRoleGrant.create({ data: { firmId: firmB.id, staffId: cB.id, role: "CASE_OFFICER", grantedBy: "test:ir4" } });
+  const cbTok = await signIn(keyB, cbEmail);
+  const cbHours = async () => (await ready(cbTok)).items.find((i) => i.key === "hours")?.done;
+  const firstRead = await call(cbTok, "GET", "/front-office/me/availability-sets");
+  const normal = (firstRead.body?.sets ?? [])[0] as { version?: number; windows?: unknown[] } | undefined;
+  const afterFirstRead = await cbHours();
+  const spare = await call(cbTok, "POST", "/front-office/me/availability-sets", { name: "Spare" });
+  const emptySecond = await cbHours();
+  const withWin = await call(cbTok, "PATCH", `/front-office/me/availability-sets/${spare.body?.id}`, { windows: [{ weekday: 2, start: "09:00", end: "12:00" }], version: spare.body?.version });
+  const windowSecond = await cbHours();
+  ok("IR-4 R2-m1 hours: after the first read (Normal hours, version 1, with the firm's windows) an empty second set keeps Set your hours not done; a window saved into it makes it done",
+    firstRead.status === 200 && normal?.version === 1 && (normal?.windows?.length ?? 0) > 0 && afterFirstRead === false
+      && spare.status === 201 && emptySecond === false && withWin.status === 200 && windowSecond === true,
+    { firstRead: firstRead.status, normal: { version: normal?.version, windows: normal?.windows?.length }, afterFirstRead, spare: spare.status, emptySecond, withWin: withWin.status, windowSecond });
   const soloOwner = await db.platformStaff.findFirstOrThrow({ where: { firm: { key: "sample-solo" }, grants: { some: { role: "OWNER", endedAt: null } }, status: "ACTIVE" } });
   const solo = await ready(await signIn("sample-solo", soloOwner.email));
   ok("IR-4 FR5 team: a one-seat plan's Owner (sample-solo) has no Invite your team, the other five steps stay",
@@ -215,6 +235,28 @@ try {
   ok("IR-4 FR4 pass: after a failed load (\"Could not load your checklist.\"), Try again by keyboard brings the list back with focus on its heading",
     headingFocused, await flaky.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
   await flaky.context().close();
+  // R2-m2 (CR-814): Try again fails twice; the person moves on and types in the search box; then a background reload
+  // (window focus) succeeds. Focus moves only as the direct result of a Try again press, so it stays in the search box.
+  const bg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await bg.context().addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, oTok);
+  let down = true, refused = 0;   // each read, react-query's one retry included, is counted when refused
+  await bg.route("**/api/platform/me/firm-ready", (r) => { if (!down) return r.continue(); refused++; return r.fulfill({ status: 500, body: "{}" }); });
+  await bg.goto(`${BASE}/home`); const retry = bg.getByRole("button", { name: "Try again" }); await retry.waitFor({ timeout: 30_000 });
+  for (let n = 0; n < 2; n++) {   // a press is a read and its one retry: wait for both refusals, so no read is in flight after
+    const before = refused; await retry.focus(); await bg.keyboard.press("Enter");
+    for (let w = 0; w < 100 && refused < before + 2; w++) await bg.waitForTimeout(100);
+    await retry.waitFor({ timeout: 10_000 });
+  }
+  await bg.waitForTimeout(2_500);   // past the 2 s staleTime, so the window-focus reload runs
+  const box = bg.locator("[data-find-input]"); await box.click(); await box.pressSequentially("Sam");
+  down = false;
+  await bg.evaluate(() => { window.dispatchEvent(new Event("visibilitychange")); window.dispatchEvent(new Event("focus")); });
+  await bg.locator("[data-firm-ready-count]").waitFor({ timeout: 10_000 });
+  await bg.waitForTimeout(500);
+  const stayed = await bg.evaluate(() => (document.activeElement as HTMLElement | null)?.hasAttribute("data-find-input") === true);
+  ok("IR-4 R2-m2 focus: Try again fails twice, then a background reload brings the list back and focus stays in the search box",
+    refused >= 6 && stayed && (await box.inputValue()) === "Sam", { refused, focus: await bg.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)) });
+  await bg.context().close();
   const narrow = await open(oTok, "/home", 375);
   await axe("IR-4 FR4 Home, Owner (375)", narrow); await noSideways("IR-4 FR4 Home, Owner (375)", narrow);
   await narrow.screenshot({ path: join(SHOTS, "ir4-owner-375.png"), fullPage: true });
