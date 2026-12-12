@@ -392,7 +392,11 @@ export class FormLibrary {
     if (!onlineOnly && !def.editions.some((e) => e.channel !== "ONLINE")) throw problem(409, "No file yet", `${b.formKey} is listed by IRCC but has no file in the library yet: upload its PDF in the Form library, or let the form finder download it.`, { errors: [{ field: "formKey", message: "No file yet." }] });
     if (!onlineOnly && !def.editions.some((e) => e.channel !== "ONLINE" && e.sha256 && ok.has(e.sha256))) throw problem(409, "Waiting for a person", `${b.formKey} has no edition a combination may use yet: its file waits for a second person on To review.`);
     const before = await snapshotLines(this.db, combinationId, [b.formKey]);
-    const r = await addFormLine(this.db, { workspaceId: c.workspaceId, combinationId, govFormDefId: def.id, formKey: def.formKey, who: b.who, origin: "HUMAN", by: actor.id, sourceQuote: `${def.formKey}: added from the library` });
+    // CS-98r-2 (review r1 Nit 3): an online-only line carries its official page's words and date into the release, so
+    // the SME and the approver read them at sign-off (the library add's audit line holds them).
+    const cited = onlineOnly ? ((await this.db.auditEvent.findFirst({ where: { workspaceId: c.workspaceId, entity: "form", entityKey: def.formKey, action: "created" }, orderBy: { at: "desc" }, select: { detail: true } }))?.detail as { source?: { page: string; url: string; quote: string; read: string } } | null)?.source : undefined;
+    const sourceQuote = cited ? `${def.formKey}: online-only, no PDF published: "${cited.quote}" (${cited.page}, ${cited.url}, read ${cited.read})`.slice(0, 500) : `${def.formKey}: added from the library`;
+    const r = await addFormLine(this.db, { workspaceId: c.workspaceId, combinationId, govFormDefId: def.id, formKey: def.formKey, who: b.who, origin: "HUMAN", by: actor.id, sourceQuote });
     if (r === "already") throw problem(409, "Already on this combination", `${b.formKey} is already one of this combination's forms.`, { errors: [{ field: "formKey", message: "Already added." }] });
     await recordAction(this.db, { workspaceId: c.workspaceId, combinationId, action: "attach", codes: [def.formKey], before, by: actor.id });
     await this.audit.log(c.workspaceId, actor.id, "reused", "form", def.formKey, `${actor.name} added ${def.formKey} to "${c.label}" from the library`, undefined, combinationId);

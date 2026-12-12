@@ -35,8 +35,9 @@ export const FinderLaunchBody = FinderBody.extend({
 /** POST /combinations/:id/forms: attach a library form by hand. */
 export const AttachBody = z.object({ formKey: code, who: z.string().optional() });
 
-/** CS-98r-2: the library's mark on a form filed only online, with no PDF published (gov_form_def.draft_from; never set
- *  on a form with an edition). */
+/** CS-98r-2: the library's mark on a form filed only online, with no PDF published (gov_form_def.draft_from). It means
+ *  online-only only on a form with no edition: C2.10's parked drafting option stored the same word on forms with editions
+ *  (review r1 Nit 2). */
 export const ONLINE_ONLY_FORM = "ONLINE_ONLY";
 /** An online-only library form: so marked and holding no edition at all (a parked online capture has editions, and stays
  *  refused at release: W1-02, P-102). */
