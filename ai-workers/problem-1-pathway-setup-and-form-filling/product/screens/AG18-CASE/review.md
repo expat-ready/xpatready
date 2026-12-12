@@ -161,3 +161,46 @@ Verdict: Block 8cfb57f628fde9e8cfb1fd5713e727463003473e
 
 ## I3 answered (tech lead, Lead 15, PR comment 7653407107, 12 Dec)
 Four columns where the row named one: accepted. Each column has its source: old_system_number (AG-18-102 search), automation_state (Lead 14's answer (2)), start_stage and submitted_on (AG-18-95, with the database check that SUBMITTED needs its date). None changes an existing column, and rollback.sql ships with them. I3 is closed.
+
+---
+
+# AG18-CASE (R1.35) review, round 3 (diff only)
+
+Reviewed: `git diff 8cfb57f628fde9e8cfb1fd5713e727463003473e..1bf51c8d62505ad8e4abae41854b3133b56f4481 -- prototype/studio` (3 files: `engine.ts`, `ports/import-target.ts`, `tests/check_ag18_case.ts`), head **1bf51c8d62505ad8e4abae41854b3133b56f4481**. Round 3 is allowed by the tech lead on the PR ("Lead allows round 3: diff only since 8cfb57f6 (one engine block plus its test)"). Only that diff is read; nothing outside it is raised. The PR is still risky (REVIEW.md §5: schema migration), so each Important must be fixed or resolved first (LR-133).
+Journey test: **not scored**, as in rounds 1 and 2. This is a runtime row, and no screen changed.
+
+**0 Important, 1 Nit, 0 Pre-existing** (new in this round).
+
+## What I ran
+* `zsh tools/isolated.sh rv3_ag18 4783 start --ttl 60`, then `tsx --tsconfig api/tsconfig.json tests/check_ag18_case.ts 4783 xr_studio_rv3_ag18`: **35/35 passed**, exit 0. This includes the new "review r2 I4" test and the M1 test with the trial run's reasons.
+* `tests/check_pf10b_import_engine.ts` (its own scratch database, a test target with no `recover`): **72 passed, 0 failed**, exit 0.
+* The copy was stopped afterwards ("database and files removed"). Port 4400 was not used.
+
+## Earlier findings
+| Finding | Status at 1bf51c8d |
+|---|---|
+| I4 / breaker M2-r2 (a resumed row whose case exists, recorded as an error when its re-decision is an error) | **Fixed, at the root cause.** `engine.ts:351-357` asks `recover` inside the row's transaction, before `decide` and before the "still offered" check. So a record that this row's key already made is recorded as CREATE, whatever the firm looks like now. The test (crash, then the program no longer offered, then resume) expects `CREATE|<crashed id>|starts_first_delivery`, COMPLETED and 1 case. It passed here, and the builder's mutation M9 (no pre-check) makes it fail. The retired combination and the merged client (M2-r2 (a), (b)) take the same path: `recover` returns before `resolve` runs. |
+| breaker m5 (a recovered row keeps a later re-decision's reasons) | **Fixed.** Both recovery paths (`:354`, `:386`) now copy the DRY_RUN row's reasons. `decided` is removed. The M1 test compares them with the trial run's reasons, and mutation M10 makes it fail. See N5 for the one narrow case left. |
+| N4 (doc comment on the wrong class) | **Fixed.** `ports/import-target.ts:103-108`: each comment is above its own class. |
+| I3 | Closed by the tech lead (Lead 15, recorded above). |
+
+## Checked and fine (the points I was asked to look at)
+* **Which targets does the pre-check apply to?** Only targets that define `recover` (`t.recover ? … : null`). In this codebase that is the case target alone (`case-import-target.ts:249`; `grep recover` finds no other import target). The case target's `recover` filters on the firm, `importBatchId` and the key `import:<batch>:<row>`, so it can never adopt another row's case or a DIRECT case (the breaker tested this in r2). Targets with no `recover` (contacts, the pf10b test target) behave as before: pf10b passes 72/72.
+* **The extra `findFirst` on each row.** It runs only for the case target. It is one indexed read (`runtime_case @@index([importBatchId])`) inside a transaction that already opens a whole case. The DRY_RUN read runs only on a recovered row, through `@@unique([firmId, batchId, phase, rowNumber])`. The cost is negligible.
+* **The advisory lock and two jobs at once.** For the case target, `naturalKey` is always null (`case-import-target.ts:161`), so no advisory lock is taken. `recover` still runs after the lock line, in line order. Concurrency rests on two unique keys: the RUN row's `@@unique([firmId, batchId, phase, rowNumber])` and the case's `@@unique([workspaceId, firmId, idempotencyKey])`. If job A's opening has committed and its RUN row has not, job B's pre-check finds the case and writes CREATE. Then A's RUN insert hits P2002, and the catch finds "other" and goes on: one RUN row, one case. If neither has committed, the opener's idempotency key replays or refuses, as before (the breaker's r2 test with three `work()` calls together). The pre-check adds no new race.
+* **A recovered row with no DRY_RUN row.** `reasons` becomes `[]` (`dry?.reasons ?? []`), which is the column's own default and is read the same as a clean row (no words). A batch can only reach RUNNING after its dry run (`DRY_RUN_NEEDED` and the hash check), and the dry run writes one row per CSV row. So in practice the fallback is only a guard. One side effect is harmless: in the M1 test's SQL, an empty reasons array would make the concatenation NULL and fail the test. That only makes the test stricter.
+* **`seen` on the pre-check path.** The row returns before `before0` matters. `keyOf` adds the row's key (null for cases), which matches a written row.
+
+## Findings
+
+**N5. Nit. The trial run's reasons can still differ from what the opening actually did, if the firm changed between the trial run and the first run's opening.**
+* Where: `engine.ts:354` and `:386`.
+* Example: the owner is deactivated after the preview and before Run. The opening makes an unassigned case and then crashes. The recovered row shows the trial run's reasons (no "unassigned" note), but the case has no officer.
+* This needs a change in the firm before the run plus a crash, so it is rare. It is better than the round 2 behaviour (the resume's re-decision), and the case's own audit line ("…, unassigned") stays true.
+* Fix (optional): the opening could store the reasons it decided on the case, or the engine could write the reasons before the opening commits. Or leave it, and say in the PR that recovered rows carry the trial run's reasons.
+* Bug class: stale derived text.
+
+## Verdict
+I4, m5 and N4 are fixed, and I3 is closed by the tech lead. No Important is open, so the risky-PR condition (LR-133) is met. The builder may label `review: approved` for this commit only.
+
+Verdict: Approve 1bf51c8d62505ad8e4abae41854b3133b56f4481
