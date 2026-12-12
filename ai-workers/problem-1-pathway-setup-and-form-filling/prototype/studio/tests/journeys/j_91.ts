@@ -55,7 +55,7 @@ import { PrismaClient } from "@prisma/client";
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type Locator, type Page } from "playwright";
 import Stripe from "stripe";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
@@ -103,6 +103,21 @@ function portalRuleCases() {
     { ...seen, host: "checkout.stripe.com" }, { ...seen, path: "/p/login" }, { ...seen, path: "/p/sessions" }, { ...seen, ownerButtons: 0 }, { ...seen, address: 400 }];
   const wrong = [...passes.filter((c) => !portalLanding(c)).map((c) => ({ shouldPass: c })), ...fails.filter((c) => portalLanding(c)).map((c) => ({ shouldFail: c }))];
   ok(`R1.91 W10 rule (no Stripe call): the landing main saw (billing.stripe.com/p/session) and ${passes.length - 1} like it pass; ${fails.length} others (another outside host, another Stripe host, another path, no button, no address) fail`, wrong.length === 0, wrong);
+}
+/** QA-1066: the subscription's entry on the portal's first page (Stripe's redesigned portal), a link or button whose
+ *  name holds the subscription's Stripe product name (the plan's name, stripe-setup.ts); never matches an empty name. */
+function portalEntry(p: Page, productName: string): Locator {
+  const name = new RegExp(productName ? productName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "(?!)", "i");
+  return p.getByRole("link", { name }).or(p.getByRole("button", { name })).first();
+}
+/** QA-1066: one 45 s wait on Stripe's page; when it times out, the error names what the page offered (its links and
+ *  buttons, and the start of its text), so a red run says why in its log (a cloud copy cannot open the artifact). */
+async function waitNamed(p: Page, l: Locator, what: string): Promise<void> {
+  try { await l.waitFor({ timeout: 45_000 }); } catch (e) {
+    const controls = await p.locator("a, button, [role=link], [role=button]").evaluateAll((els) => els.map((el) => (el.getAttribute("aria-label") || (el as HTMLElement).innerText || "").trim().replace(/\s+/g, " ")).filter(Boolean).slice(0, 40)).catch(() => [] as string[]);
+    const text = (await p.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 600);
+    throw new Error(`${what} not shown in 45 s on ${new URL(p.url()).host}${new URL(p.url()).pathname.slice(0, 12)}; its controls: ${JSON.stringify(controls)}; its text: ${text} (${(e as Error).message.split("\n")[0]})`, { cause: e });
+  }
 }
 /** W11 (the fail line; needs no Stripe key, so it runs keyed or not): on the sample firm (seeded here), the Owner's Plan
  *  and billing offers "Manage plan and billing" (the pass, P-606), and the Case Officer (no agent/subscription:cancel)
@@ -332,16 +347,27 @@ try {
   // the relay; Stripe reads back cancel_at_period_end, still trialing; our side writes one cancel line and one billing
   // email for it; Plan and billing says "Cancels on <the trial's end>". The portal's own controls are found by their
   // words (Stripe's page, not ours): "Cancel plan", "Cancel subscription" or "Cancel trial", then the same to confirm.
+  // QA-1066 (red on main from 8 Dec, run 48663295832): Stripe's redesigned customer portal puts a subscription's cancel
+  // on the subscription's details page (docs.stripe.com/customer-management, read 12 Dec: "customers can't cancel, update,
+  // or reactivate ... from its details page"), not on the portal's first page, where the walk waited 45 s for it. So the
+  // walk takes the portal's first page as Stripe shows it: the cancel control there (the earlier layout), or else the
+  // subscription's entry, named by its Stripe product, opened first. A wait that times out names the page's controls.
   const CANCEL = /^\s*Cancel (plan|subscription|trial)\s*$/i;
   const cancelControl = () => p.getByRole("link", { name: CANCEL }).or(p.getByRole("button", { name: CANCEL })).first();
-  await cancelControl().waitFor({ timeout: 45_000 });
+  const product = (await stripe.subscriptions.retrieve(firmSub.id, { expand: ["items.data.price.product"] })).items.data[0]?.price.product as Stripe.Product | undefined;
+  const entry = portalEntry(p, product?.name ?? "");
+  await waitNamed(p, cancelControl().or(entry).first(), "the portal's first page: a Cancel control or the subscription's entry");
+  if (!(await cancelControl().isVisible())) {
+    await entry.click();
+    await waitNamed(p, cancelControl(), `the subscription's details page (opened from "${product?.name}"): a Cancel control`);
+  }
   await firmRelay.poll().catch(() => 0);   // review I2: every update before the cancel (W7's, W8's) is delivered and known first
   const before = new Set(firmRelay.delivered.keys()), portalAt = p.url();
   await cancelControl().click();
   // review Nit 3: the confirm step is its own page in the portal; wait for it, so .last() is never the first control again
   await p.waitForURL((u) => u.toString() !== portalAt, { timeout: 45_000 }).catch(() => undefined);
   const confirm = p.getByRole("button", { name: CANCEL }).last();
-  await confirm.waitFor({ timeout: 45_000 });
+  await waitNamed(p, confirm, "the portal's confirm step: a Cancel button");
   await shot(p, "w12-portal-confirm-1440");
   await confirm.click();
   let cancelled = false;
