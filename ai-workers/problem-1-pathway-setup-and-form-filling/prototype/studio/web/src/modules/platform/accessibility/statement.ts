@@ -23,5 +23,6 @@ export const HOW_TESTED = [
 export type Exception = { id: string; where: string; what: string };
 export const EXCEPTIONS: Exception[] = [
   { id: "toast", where: "The firm's screens", what: "A short notice in the bottom corner (for example \"Saved\") can cover a control near the bottom of the screen until it goes, after about 5 seconds (about 10 for an error). Its Dismiss button closes it at once." },
+  { id: "dark-focus", where: "The firm's screens, dark theme", what: "On a few links (the section links at the top of a case, and Back links) the keyboard focus ring is faint in the dark theme. The light theme shows it clearly." },
   { id: "manual-review", where: "Every page", what: "Automatic checks find only part of the barriers WCAG describes. No review by a person who uses assistive technology every day has been done yet." },
 ];
