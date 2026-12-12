@@ -204,3 +204,54 @@ Earlier open items: none was Important. N3 (Nit) stays as recorded in round 2.
 
 Verdict: Approve 615dd4d6d6c747aa3f6d1d1ae83690e4086ac68d
 Reviewer: Approve 615dd4d6d6c747aa3f6d1d1ae83690e4086ac68d
+
+## Round 5 (diff-only, d34cd6d8)
+Scope: `git diff 615dd4d6 d34cd6d8` only (3 files: this review.md with round 4, `api/src/library-client-words-seed.ts`,
+`tests/fixtures/bk16/other-combinations-main.json`). Cause of the fixture change: CI `parts (4)` failed because the
+BK-16 frozen capture of main 92507436d no longer matched the four other combinations' releases. PL-16c changes those
+releases on purpose.
+
+Rounds: this is the 5th round. The authority for it is Lead 7's "Push, get a diff-only review" (comment 7645501544).
+The comments on #6513 still contain no line in the exact `Lead allows round 3:` form (REVIEW.md §6), so this is
+recorded for the Lead.
+
+1 Important, 0 Nit, 0 Pre-existing.
+
+**N4: fixed (root cause).** The citation guard now runs before any write: `library-client-words-seed.ts:22`, straight
+after the defaults on `:19` and before the wording loop.
+
+**Fixture diff: only what was claimed.** It changes 8 lines (4 × `release_fingerprint`, 4 × `snapshot_sha256`) and adds
+`recaptured_pl16c`. `about`, `captured_from`, the placements, sections, forms and `status_may_differ` are all
+untouched. The readable placement, section and form lines are still compared, and BK-16 passes 30/0 (builder). So the
+re-capture hides no change to those lines.
+
+**Proof logic: sound.** `bk/strip.mts` takes each latest release and deletes only `country_lists`,
+`client_words_from_release` and `placements[].client_question`. It then checks that the result equals the 92507436d
+values for both hashes: `releaseSha` over the whole snapshot (with the fixture's own `status_may_differ`) and
+`snapshotHash`. An exact match proves that those three are the only differences from main. It also checks
+`storedMatchesHash`. Two limits on what I could check:
+- The script reads the fixture from the working tree, so it proves the claim only when run before the hashes were
+  replaced. That is the order the builder describes.
+- I could not rerun it: no isolated copy with the checkpoint is up (the local studio databases have no
+  `config_release`), and I did not build one. I rely on the builder's run for the four true/true results.
+
+No migration file changed between 615dd4d6 and d34cd6d8.
+
+**I1-R5 (Important): the fixture note cites a proof that is not in the repository or the PR; class "record claims
+evidence that does not exist" (P-557, always committed).**
+- `tests/fixtures/bk16/other-combinations-main.json:3` says "Proof kept in the PR". But the PR body and the comments
+  on #6513 have no strip script and no results.
+- The script exists only at `/tmp/claude-0/s/970708459422/scratchpad/bk/strip.mts`, a session scratchpad that a reboot
+  clears.
+- The fixture's own `about` says a re-capture must be justified ("say why in that row"). Without the proof, a later
+  reader cannot tell this re-capture from one that hides a regression.
+
+Fix (no code change needed): post the script and its per-combination output on #6513 (key, client_question count,
+country-list count, strippedSnapshotIsMain, strippedFingerprintIsMain, storedMatchesHash), run before the hashes were
+replaced. Or commit the script under `tests/` and point the note at it. If it is posted as a PR comment, the head SHA
+does not change. A one-line confirmation then closes this, with nothing more to review in the code.
+
+Earlier open items: N3 (Nit) stays as recorded in round 2. N4 is fixed.
+
+Verdict: Block (open: I1-R5)
+Reviewer: Changes d34cd6d883317eb4ab8b464f02e780b7c70e9523
