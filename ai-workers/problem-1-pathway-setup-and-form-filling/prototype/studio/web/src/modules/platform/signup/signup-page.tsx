@@ -14,6 +14,7 @@ import { Button, Field, Input, Notice, Select } from "@/components/ui/controls";
 import { versionWords } from "../terms/contract";
 import { byField, call, KIND_LABEL, PASSWORD_RULE, periodWord, Plans, safeUrl, TERMS_REQUIRED, termsInOrder, type Period, type Problem } from "./api";
 import { NewTabLink } from "@/components/new-tab-link";
+import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 /** PF-5's minimum fill time is 3 s from the form's stamp; held a little longer so a quick person is never dropped. */
 const MIN_FILL_MS = 3_300;
@@ -116,7 +117,7 @@ export function SignUpPage() {
     <Frame area="outside" title="Sign up">
       <Place label="Sign up" />
       <section aria-labelledby="signup-h" className="mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface-raised p-6 shadow-sm" data-signup>
-        <h1 id="signup-h" className="text-lg font-semibold">{action === "Sign up" ? "Sign up" : "Start your free trial"}</h1>
+        <div className="flex items-center gap-1"><h1 id="signup-h" className="text-lg font-semibold">{action === "Sign up" ? "Sign up" : "Start your free trial"}</h1><HelpTip id="sign-up" /></div>
         <p className="mt-1 text-sm text-text-muted">No card needed.{plan && plan.trialDays > 0 ? ` ${plan.trialDays} days free (Sample).` : ""}</p>
         {q.isPending ? <p role="status" className="mt-4 text-sm text-text-muted">Loading the form…</p>
           : q.isError ? <Notice tone="danger" title="The form could not be loaded" className="mt-4">{(q.error as unknown as Problem).detail ?? "Please try again later."}</Notice>

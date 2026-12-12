@@ -40,6 +40,7 @@ import { AutomaticMessagesPage } from "./automation/automatic-messages-page";
 import { AutomationTimingsPage } from "./automation/timings-page";
 import { ConnectionsPage, EmailPage } from "./mailbox/mailboxes-page";
 import { UnmatchedPage } from "./mailbox/unmatched-page";
+import { HelpPage } from "./help/help-page";
 
 export const routes: ModuleRoute[] = [
   { path: "/sign-in/callback", element: <CallbackPage /> },
@@ -91,4 +92,5 @@ export const routes: ModuleRoute[] = [
   { path: "/platform/connections", element: <ConnectionsPage /> },   // PF-19ms (R1.52): Settings › Connections, firm mailboxes
   { path: "/account/email", element: <EmailPage /> },   // PF-19ms (R1.52): My account › Email, own mailbox
   { path: "/platform/unmatched", element: <UnmatchedPage /> },   // PF-19ms (R1.52): the Unmatched inbox
+  { path: "/help", element: <HelpPage /> },   // PL-9 part 1 (public): the help centre, from help/help-entries.ts
 ];

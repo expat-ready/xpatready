@@ -17,6 +17,7 @@ import { MAX_DOCUMENT_BYTES, MAX_DOCUMENT_MB, mediaOf } from "../../../contracts
 import { ACCOUNT_WORDS, throughAccount } from "../../../contracts/forms";
 import { noRetryOnRefusal } from "./questionnaire";
 import { CaseFees, FeeBlock } from "./fees"; // C6.12 (B5): each submission's fees, from this same read
+import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 type Applicant = { subject: string; label: string; role: string; mode: string };
 type Filing = { id: string; label: string; status: string; number: string | null; applicants: Applicant[]; group: string; record?: RecordWithReceipts; read_only?: boolean };
@@ -83,7 +84,7 @@ export function SubmissionPanel({ caseId }: { caseId: string }) {
   return (
     <section aria-labelledby="submission-h" className="rounded-xl border border-border bg-surface-raised" data-submission>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3">
-        <h2 id="submission-h" tabIndex={-1} className="text-base font-semibold outline-none">Submission to IRCC</h2>
+        <h2 id="submission-h" tabIndex={-1} className="text-base font-semibold outline-none">Submission to IRCC</h2><HelpTip id="submission" />
         <p className="min-w-0 flex-1 text-[13px] text-text-muted">Record what IRCC acknowledged, once per submission. A recorded submission is read-only.</p>
       </header>
       {q.isLoading ? <div className="p-4"><Skeleton className="h-16 w-full" /></div>
