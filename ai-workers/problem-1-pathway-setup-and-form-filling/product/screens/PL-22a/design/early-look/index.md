@@ -1,6 +1,6 @@
 # PL-22a early look: five before/after pairs (1440 × 900, same story)
 
-Isolated copy of `origin/main` 529f51a041, finished story loaded (`demo-golden.sh`, PASS 12 Dec 12:33 UTC). Before = the app as is. After = `early-look.css` injected in the page by Playwright (`shoot.cjs`); no source changes, brand colours unchanged, headings stay Inter (Proxima Nova is not in the app, PL-21 Question 1). Scores: `../audit.md`. Narrow width (375): `375/`, where the after keeps the app's narrow layout (the chrome rules apply from 768 px up).
+Isolated copy of `origin/main` 529f51a041, finished story loaded (`demo-golden.sh`, PASS 12 Dec 12:33 UTC). Before = the app as is. After = `early-look.css` injected in the page by Playwright (`shoot.cjs`); no source changes, brand colours unchanged, headings stay Inter (Proxima Nova is not in the app, PL-21 Question 1). Scores: `../../audit.md`. Narrow width (375): `375/`, where the after keeps the app's narrow layout (the chrome rules apply from 768 px up).
 
 | Pair | What changed | What CSS alone could not show |
 |---|---|---|
@@ -10,4 +10,4 @@ Isolated copy of `origin/main` 529f51a041, finished story loaded (`demo-golden.s
 | S-D Case page: `S-D-before.png` / `S-D-after.png` | The 1280 column fills the page; 7 type sizes → 5 on the scale (11 → 12 on 168 elements, 13 → 14 on 635); radius 6 and 12 → 8; panel titles 18/600; title y 146 → 116 | The first viewport's load: 268 words, the 6-count line, IDs on the main path, 8 tabs (K5); 14 buttons at 28 px plus single ones at 14, 20, 24 and 30 px that are not component buttons (K2) |
 | S-E Client questionnaire: `S-E-before.png` / `S-E-after.png` | Reading column 576 → 640 (`--page-read-max`); "Done" chips 11 → 12; radius 6 and 12 → 8; section headings 18/600; Sample band → header badge | 107 parts in one list (UX-12); the header's "Acting as" picker (K6) |
 
-The where-line (`main > [data-where]`, `components/frame.tsx`) can only be faked by CSS. Without the draft bar it becomes a 40 px row; with it, it is laid over the bar's empty middle at 1024 px and up. The badge is a `::after` on the header. Both are placeholders for K1 in `../audit.md`.
+The where-line (`main > [data-where]`, `components/frame.tsx`) can only be faked by CSS. Without the draft bar it becomes a 40 px row; with it, it is laid over the bar's empty middle at 1024 px and up. The badge is a `::after` on the header. Both are placeholders for K1 in `../../audit.md`.
