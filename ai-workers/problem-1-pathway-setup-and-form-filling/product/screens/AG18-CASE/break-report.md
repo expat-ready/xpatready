@@ -152,3 +152,47 @@ the catch (`engine.ts:384` on head). A row that `decide()` now refuses is writte
   client_kind_mismatch) are fixed text with field `row`/`program`, and no cell value appears. Non-HTTP errors stay write_failed.
 
 Verdict: Changes 8cfb57f628fde9e8cfb1fd5713e727463003473e
+
+## Round 3 (head `1bf51c8d`)
+
+Diff `8cfb57f6..1bf51c8d` (studio only: the pre-check `recover` in the row's transaction, engine.ts:345-356, and the trial run's
+reasons on both recovered paths, engine.ts:353 and :386). Isolated copy `brk3_ag18`, port 4793 (stopped and removed afterwards).
+Baseline: `tests/check_ag18_case.ts 4793 xr_studio_brk3_ag18` gives 35/35. Probes ran from a scratch script on the same in-process
+harness (real CaseImportTarget, Runtime and Postgres) inside the copy's own folder; it was deleted, and nothing was committed.
+
+### Round 2 repros re-run
+- **M2-r2 fixed.** The DW6 crash (`target.create` for row 1, no engine row), then before `work()`:
+  (a) the client's email changed; (b) the client merged (its person tombstoned, so a fresh decide gives client_not_found);
+  (c) the combination retired (a fresh decide gives program_unavailable); (d) the program no longer offered (`offeredCheck` false).
+  In each case: row 1 is `CREATE|<the crashed case>`, 1 case for the batch, and the batch COMPLETED|1|0.
+- **m5 fixed as reported.** A crash with an active owner, then the owner deactivated, then the resume. The row says only "Starts at:
+  First delivery stage", and the case has 1 current case officer.
+
+### New pre-check: attacks that held
+- **Three jobs at once on a crashed batch.** Rows 1 and 2 were crashed, row 3 was new and row 4 was an unknown client. All three
+  `work()` calls finished. Rows 1 and 2 are their crashed cases, row 3 is its own case and row 4 is ERROR. Result: 4 RUN rows,
+  3 cases, PARTIAL|3|1, and one "finished" audit line. The same with the client's email changed after the crash (so only the
+  pre-check can record row 1): row 1 is the crashed case, row 2 is ERROR client_not_found, 1 case, PARTIAL|1|1, one audit line.
+  Note: case rows have no natural key (case-import-target.ts:161), so no advisory lock is taken for them (engine.ts:348). What keeps
+  concurrent jobs apart is the RUN row's unique key (a P2002 sends the job to the catch, which finds the other job's row).
+- **The trial run's rows missing.** The database refuses the delete while the batch is RUNNING (`pf_import_row_open`: "DELETE of a
+  DRY_RUN row refused"). Forced with `session_replication_role = replica`, the resume still records `CREATE|<crashed case>` with
+  no words, COMPLETED|1|0. There is no crash and no error.
+- **A case made in the app with the key `import:<batch>:1`** (DIRECT, no import batch) is not claimed. The row is ERROR case_refused,
+  0 cases for the batch, FAILED|0|1: `recover` also filters on `importBatchId`.
+- **M1 slow opening, 8 s hold** (`case-open:sample-firm` held from psql): the job waited 7.6 s, then CREATE, 1 case, COMPLETED|1|0.
+
+### Findings
+**m6 (Minor): the trial run's words can contradict the case that was recorded.** Both recovered paths copy the DRY_RUN row's reasons
+whatever that row said (engine.ts:353-354, :386-387). Those reasons describe the firm at preview time, not the case the Run made.
+- Repro A (owner): the trial run happens while the owner is deactivated. The owner is reactivated, then Run, then the crash (the case
+  opens with the officer), then the resume. The row is CREATE and says "The owner is deactivated: the case is unassigned", but the
+  case has **1** current case officer. This is m5 the other way round.
+- Repro B (client): the trial run gives row 1 `ERROR client_not_found`. The email is then added to Client B, then Run, then the crash,
+  then the resume. The row is `CREATE|<case>` and its only words are "Client's email: no client of your firm has this email (a case
+  import never creates a client)". Batch COMPLETED|1|0.
+- Expected: the words of a recovered row describe the case it points to. At least, a DRY_RUN reason that is not a CREATE note (an
+  error rule, or an owner note the case contradicts) is not shown on a created row. Impact: the result list only; the case, the
+  count and the "no orphan" guarantee are correct.
+
+Verdict: Approve 1bf51c8d62505ad8e4abae41854b3133b56f4481
