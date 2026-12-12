@@ -158,3 +158,6 @@ Journey test: **not scored**, as in round 1. This is a runtime row and no screen
 An Important is still open after round 2, so the verdict is Block (REVIEW.md §6); the tech lead decides. A fix push needs the tech lead's `Lead allows round 3:` line, or a fresh reviewer.
 
 Verdict: Block 8cfb57f628fde9e8cfb1fd5713e727463003473e
+
+## I3 answered (tech lead, Lead 15, PR comment 7653407107, 12 Dec)
+Four columns where the row named one: accepted. Each column has its source: old_system_number (AG-18-102 search), automation_state (Lead 14's answer (2)), start_stage and submitted_on (AG-18-95, with the database check that SUBMITTED needs its date). None changes an existing column, and rollback.sql ships with them. I3 is closed.
