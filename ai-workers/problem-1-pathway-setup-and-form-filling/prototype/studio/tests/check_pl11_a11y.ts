@@ -34,6 +34,34 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const WIDTHS = [1440, 375] as const;
 const MAX_STOPS = 300;   // a whole page: the walk ends when focus comes back to a stop already walked
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;   // a debugging aid: one page by name
+/** Every page the journey opens (each at both widths); the last check fails when one was not reached. */
+const PAGES_WALKED = [
+  "Pricing (/pricing)",
+  "Sign up (/sign-up)",
+  "Trust, public (/trust)",
+  "Accessibility statement (/accessibility)",
+  "Home (/home)",
+  "Pipeline (/front-office/pipeline)",
+  "My account › Trust (/platform/trust)",
+  "Prospect (/front-office/prospects/:id)",
+  "Retainer (/front-office/retainers/:id)",
+  "Client record (/clients/:id)",
+  "Client signs, step 1 (/sign/:token)",
+  "Client signs, the code (/sign/:token)",
+  "Client signs, agree to sign electronically (/sign/:token)",
+  "Case (/cases/:id)",
+  "Client questionnaire (/cases/:id/questionnaire)",
+  "Combination, release pin (/c/:id)",
+  "The client's link, before the code (/link)",
+  "The client's link, type the code (/link)",
+  "The client's link, their questions (/link)",
+  "Portal: Set up your portal (/portal/:firm/activate/:token)",
+  "Portal: Home (/portal/:firm)",
+  "Portal: the case (/portal/:firm/cases/:id)",
+  "Portal: page not found (/portal/:firm/*)",
+  "Portal: Sign in (/portal/:firm/sign-in)",
+  "Portal: Forgot password (/portal/:firm/forgot-password)",
+] as const;
 
 if (process.argv[2] === undefined) { console.log("usage: check_pl11_a11y.ts <port> <database> (an isolated copy)"); process.exit(2); }
 if (PORT === 4400 || DB === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -97,12 +125,20 @@ async function walk(p: Page): Promise<{ stops: string[]; hidden: string[]; invis
 }
 
 /** One page at both widths: axe (A1), the keyboard walk (A2, A3). `ready` waits until the page has drawn its content. */
+const walked = new Set<string>();
 async function page(p: Page, name: string, ready: (p: Page) => Promise<unknown>) {
   if (ONLY && !ONLY.test(name)) return;
+  walked.add(name);
   for (const w of WIDTHS) {
     await p.setViewportSize({ width: w, height: w === 375 ? 812 : 900 });
     await ready(p);
     await p.waitForTimeout(300);
+    // Review r1 nit: the page drew its own content, not the app's Not found or an error (only the portal's own Not found
+    // page is meant to show one).
+    if (w === WIDTHS[0]) {
+      const wrong = await p.evaluate(() => !!document.querySelector("[data-not-found]") || /Something went wrong/.test(document.body.innerText));
+      ok(`PL-11 setup: ${name} shows its own content, not Not found or an error`, !wrong || /not found/i.test(name));
+    }
     const r = await new AxeBuilder({ page: p }).withTags(TAGS).analyze();
     const bad = fmt(r, ["serious", "critical"]);
     ok(`PL-11 A1: ${name} at ${w} px: axe finds no serious or critical WCAG 2.2 A/AA violation`, bad.length === 0, bad.join(" | ") || undefined);
@@ -262,7 +298,30 @@ try {
   };
   const signLink = await inboxLink(`pl11.${run}@example.com`, /https?:\/\/[^\s)>"]+\/sign\/[^\s)>"]+/g);
   ok("PL-11 setup: the client's email holds the signing link", !!signLink);
-  if (signLink) { const c = await context(); await c.p.goto(`${BASE}${new URL(signLink).pathname}`); await page(c.p, "Client signs (/sign/:token)", h1()); }
+  if (signLink) {
+    // All three steps of the signing page (review r1 I1): send a code, type it (paste), agree to sign electronically.
+    const c = await context(); await c.p.goto(`${BASE}${new URL(signLink).pathname}`);
+    await page(c.p, "Client signs, step 1 (/sign/:token)", sel('[data-sign-state="waiting"]'));
+    const signAddress = `pl11.${run}@example.com`;
+    const mailsBefore = ((await (await fetch(`${BASE}/api/demo/platform-inbox?address=${encodeURIComponent(signAddress)}`)).json().catch(() => ({}))) as { messages?: unknown[] }).messages?.length ?? 0;
+    await c.p.getByRole("button", { name: "Send me a code" }).click({ timeout: 30_000 });
+    const codeShown = await c.p.getByLabel("Code from the email").waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    ok("PL-11 setup: the signing page asks for the code from the email after \"Send me a code\"", codeShown);
+    if (codeShown) {
+      await page(c.p, "Client signs, the code (/sign/:token)", (p) => p.getByLabel("Code from the email").waitFor({ timeout: 30_000 }));
+      await pasteable(c.p, 'input[autocomplete="one-time-code"]', "The signing page: the code field");
+      let code = "";
+      await until(async () => {
+        const all = ((await (await fetch(`${BASE}/api/demo/platform-inbox?address=${encodeURIComponent(signAddress)}`)).json().catch(() => ({}))) as { messages?: { subject?: string; body: string }[] }).messages ?? [];
+        const m = all.slice(0, Math.max(0, all.length - mailsBefore)).find((x) => /code/i.test(`${x.subject ?? ""} ${x.body}`));
+        code = m?.body.match(/\b(\d{6})\b/)?.[1] ?? ""; return !!code;
+      }, 15_000);
+      await c.p.getByLabel("Code from the email").fill(code); await c.p.getByRole("button", { name: "Confirm code" }).click();
+      const consent = await c.p.getByRole("checkbox").first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+      ok("PL-11 setup: the emailed code opens the consent step", !!code && consent, { code: !!code, consent });
+      if (consent) await page(c.p, "Client signs, agree to sign electronically (/sign/:token)", (p) => p.getByRole("checkbox").first().waitFor({ timeout: 30_000 }));
+    }
+  }
 
   // ---------------------------------------------------------------------------------------------- the case and set-up screens
   const cs = await context({ actor: officer });
@@ -294,7 +353,7 @@ try {
       await page(lc.p, "The client's link, type the code (/link)", h1());
       await pasteable(lc.p, 'input[autocomplete="one-time-code"], input[inputmode="numeric"]', "The client's link: the code field");
     } else ok("PL-11 A4: the client's link shows a code field after \"send the code\"", false);
-  }
+  } else ok("PL-11 setup: the client's link offers to send a code (review r1 I2: never skipped in silence)", false);
   await call("POST", "/link/code/send", { token: ltok }, null);
   const lcode = (/code is (\d{3}) (\d{3})/.exec((await linkInbox()).filter((x) => x.kind === "code").at(-1)?.body ?? "") ?? []).slice(1).join("");
   const lsession = ((await call("POST", "/link/code", { token: ltok, code: lcode }, null)).body?.session as string) ?? "";
@@ -314,6 +373,7 @@ try {
     await pasteable(pc.p, "[data-password-field]", "Portal set-up: the password field");
     await pc.p.locator("[data-password-field]").fill("a sample twelve chars"); await pc.p.locator("[data-portal-submit]").click();
     await page(pc.p, "Portal: Home (/portal/:firm)", sel('[data-portal-cases]:not([data-portal-cases="loading"])'));
+    ok("PL-11 setup: the portal client's case is open (review r1 I2: never skipped in silence)", !!portalCase, portalCase);
     if (portalCase) { await pc.p.goto(`${BASE}/portal/sample-firm/cases/${portalCase}`); await page(pc.p, "Portal: the case (/portal/:firm/cases/:id)", h1()); }
     await pc.p.goto(`${BASE}/portal/sample-firm/nope`); await page(pc.p, "Portal: page not found (/portal/:firm/*)", h1());
   }
@@ -336,6 +396,8 @@ try {
     mut.violations.some((v) => v.id === "label" && v.impact === "critical"), fmt(mut, ["serious", "critical"]));
 
   ok("PL-11: no page error in the browser", errors.length === 0, errors.slice(0, 3));
+  // Review r1 I2: every page was walked: PAGES_WALKED names each, at both widths (a skipped page fails here).
+  ok(`PL-11: all ${PAGES_WALKED.length} pages were opened and checked at both widths`, ONLY !== null || walked.size === PAGES_WALKED.length, PAGES_WALKED.filter((n) => !walked.has(n)));
 } finally {
   if (process.env.KEYS) writeFileSync(process.env.KEYS, keysOut.join("\n") + "\n");
   await browser.close(); await db.$disconnect();

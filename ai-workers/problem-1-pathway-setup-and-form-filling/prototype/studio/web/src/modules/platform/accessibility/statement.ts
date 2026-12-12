@@ -17,7 +17,7 @@ export const CHECKED = [
 export const HOW_TESTED = [
   "An automatic check (axe-core, WCAG 2.0, 2.1 and 2.2 A and AA rules) runs on each of those pages at a desktop width (1440 pixels) and a phone width (375 pixels).",
   "A keyboard-only walk of each page: every control is reached with Tab, in order, and the focused control is never hidden under the \"Sample data\" ribbon or a fixed header.",
-  "The codes and passwords a client types can be pasted, and nothing asks a client to remember or copy a code by hand.",
+  "The codes and passwords a client enters can be pasted, or filled in by the browser or a password manager.",
 ] as const;
 
 export type Exception = { id: string; where: string; what: string };
