@@ -203,6 +203,19 @@ mig sharedb 20261122040000_shared__s 'ALTER TABLE money_row ADD COLUMN s TEXT; A
 git checkout -q -B b-sharedb main2; git merge -q --no-edit sharedb 2>/dev/null; git checkout -q main
 out=$(chk --batch main2..b-sharedb); r=$?
 ok "3. in a merge batch, a shared migration is held by any area's later migration" "$([ $r = 1 ] && echo 1)" "exit $r: $out"
+# MIGRATION-SLOTS (6 Dec, #5488's batch, run 47705587754): Mergify's own merge commit in the batch brought in a migration
+# main already holds, by a different commit than main's; <base>...<head> starts at the older merge base, so the folder read
+# as added and a clean PR was thrown out of the queue. A folder the head holds exactly as main does is no change.
+git checkout -q -B mainx main; mkdir -p "$M/20261122050000_cases__onmain"; echo 'ALTER TABLE "runtime_case" ADD COLUMN "m" TEXT;' > "$M/20261122050000_cases__onmain/migration.sql"; git add -A; git commit -qm onmain
+git checkout -q -B queuex main; mkdir -p "$M/20261122050000_cases__onmain"; echo 'ALTER TABLE "runtime_case" ADD COLUMN "m" TEXT;' > "$M/20261122050000_cases__onmain/migration.sql"; git add -A; git commit -qm "mergify merge of main (another commit)"
+echo "// a code change" >> "$SC/base.prisma"; git add -A; git commit -qm "clean PR"; git checkout -q main
+out=$(chk --batch mainx..queuex); r=$?
+ok "3. a migration already on main, brought into the batch by another commit (Mergify's merge), is not read as added" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+out=$(chk mainx..queuex); r=$?
+ok "3. ... nor as a PR" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+git checkout -q -B queuey queuex; echo '-- edited' >> "$M/20261122050000_cases__onmain/migration.sql"; git add -A; git commit -qm "edit it"; git checkout -q main
+out=$(chk --batch mainx..queuey); r=$?
+ok "3. ... but the same batch editing that migration is still refused" "$([ $r = 1 ] && grep -q "already on main and changed here" <<< "$out" && echo 1)" "exit $r: $out"
 # an applied migration edited
 git checkout -q -B edit main; echo '-- edited' >> "$M/20261122033000_qa644_reserve_staging/migration.sql"; git add -A; git commit -qm edit; git checkout -q main
 out=$(chk main..edit); r=$?
