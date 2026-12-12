@@ -187,11 +187,11 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
     /** PF-4bp-stg2: whether the next WEB_AUTHN challenges carry USERNAME (the pool username). Default: not. */
     usernameInChallenge(on: boolean) { giveUsername = on; },
     emailInAnswer(on: boolean) { emailAnswer = on; },
-    /** AdminUserGlobalSignOut's effect on refresh tokens (every one of the person's ends). */
     /** QA-1078: give the person a pool username other than their sub (the access token's `username` claim). A refresh's
      *  SECRET_HASH still takes the sub, as AWS says for a pool without username as a sign-in attribute ("Computing secret
      *  hash values", docs.aws.amazon.com/cognito/latest/developerguide/signing-up-users-in-your-app.html, read 12 Dec 2026). */
     poolUsername(email: string, name: string) { const u = users.get(email.toLowerCase()); if (u) u.username = name; },
+    /** AdminUserGlobalSignOut's effect on refresh tokens (every one of the person's ends). */
     signOut(email: string) { users.get(email.toLowerCase())?.refresh.clear(); },
     requestHandler: { async handle(req: HttpRequest) { return answer(req); }, updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {} },
     /** A confirmed person in the pool, signed in (an access token the fake recognises), with no passkey. */

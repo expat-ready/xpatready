@@ -228,3 +228,100 @@ Verdict: Approve 43b2d427fe
 reviewer's `Fresh reviewer:` line.)
 1. No new findings. All 12 reasons map to the same phrases as before. Status codes, cookie clearing and branch order are
    unchanged (`refresh.ts:81-95`, `:177-209`).
+
+---
+
+# Fresh reviewer (r4): the whole head `4327cf7a29` (REVIEW.md §6, P-293)
+
+A new reviewer with no earlier round on #6520. I read the whole diff against the merge base and formed my view before I
+read r1 to r3. Rules: root `REVIEW.md` §3 to §6. This is a risky PR (sign-in path, §5). This is not a screen, so the
+screen-review steps do not apply. The journey test did not run: the brief forbids browsers and isolated copies, and the
+database is down in this container. So there is **no journey score**.
+
+**0 Important, 3 Nit, 0 Pre-existing** (round 1's Pre-existing 3 still stands; I do not raise it again)
+
+## What I checked
+* **1. `joinKept` and `onceEach` (`web/src/components/workspace.tsx:89-90, 124-143, 289-290`).** This fixes the root
+  cause of the walk's failure: two tabs had the same id. It does not just hide the symptom.
+  * The shown tab keeps the typed address, and its kept copy never joins. This matches Lead 13's rule.
+  * Any other tab whose id is in the kept list takes the person's copy, unless the shown tab already holds that address.
+  * Addresses are settled in a fixed order: the shown tab first, then the kept copies, then the rest. No id and no
+    address (`itemOf`) appears twice, and `joining` skips the ids already in use.
+  * I probed it with my own cases:
+    * a dropped tab;
+    * a tab moving into another tab's old address;
+    * the same address with a query string or a trailing slash;
+    * an active id that is not in the list.
+    Every result matched the header comment.
+  * PF-31 (workspace tabs) "the same record never opens twice" holds. `onceEach` in `load()` and in `keptTabsOf` keeps
+    the first copy of a repeated id.
+  * One condition is not stated: the "dropped tabs are safe because they are not mounted" argument. See Nit 1.
+* **2. Logs (`refresh.ts:81-96, 172-210`; `cognito-passkey.ts:272-276`).**
+  * Every log line uses only fixed phrases: the `ENDS` keys, a guard code cut to `[A-Z_]{0,40}`, and a kind built from
+    the validated `via`. The Cognito error is logged by `nameOf` (only `[A-Za-z0-9_]`). It never logs a token, an email
+    or a username.
+  * `call()` throws `Said` without a log line, so the new line does not repeat one.
+  * Behaviour is unchanged. The one split condition (other person / other sign-in time) still answers through `again`
+    both ways.
+  * `restore()` asks for a refresh only when the mark is set, so the `noCookie` line does not fire on every signed-out
+    load.
+  * `check_pf23m_log_calls.ts` (PF-23m: no log line interpolates a value): 15 passed, 0 failed (run here).
+* **3. The walk (`tests/check_r15_staging_walk.ts`).**
+  * Step 4b (reload) records only the refresh's status and code. It never reads a 200 body.
+  * `stop()` fails the run only from the passkey sign-in until step 6's own Remove. `finally` turns that mode off
+    before clean-up.
+  * A step that stops on an error prints the page state and takes a screenshot. A stop the walk calls itself already
+    prints its own reason.
+  * Copilot asked that step 5's two warnings also fail the run. I accept the builder's decline for "no case to open":
+    that is a data state of the smoke firm, and failing on it would fail every run. The "case read refused" warning is
+    mostly QA-1075's own check, which reports through its own gate. One part of it is the passkey session ending ("Sign
+    in first"), which Lead 4 asked to fail. That is Nit 3; it does not block, because the branch cannot run on staging
+    today (the firm has no cases).
+* **4. The new checks.**
+  * `check_qa1078_join_kept.ts`: 8/8 here, exit 0. Its typed-address case fails under main's rule (main's address-only
+    filter lets the kept copy join, so the result is not null). I reasoned this and agree with the builder's "2 of 8".
+  * `check_qa1078_passkey_refresh.ts` (default `fake`): 2 passed, 0 failed. It covers the adapter path only and does
+    not test the new lines. It is labelled that way.
+  * `check_qa1078_typed_address_tabs_browser.ts`: read only, not run (no database). The swapped-tabs case has not run
+    anywhere. The PR body says so. `select-suites.mjs` runs a changed `check_*` file by itself, so pr-suites runs it.
+  * The fixture change is additive: `username` is optional, and the finish handler also accepts it.
+* eslint on the 8 touched files: exit 0. `tsc --noEmit -p web`: exit 0.
+* No personal names, secrets or values in the diff.
+
+## Findings
+1. **Nit, `web/src/components/workspace.tsx:131` (and `:136-142`).**
+   * Bug class: unchecked assumption in a comment.
+   * The comment says "None but the shown tab is mounted yet". That holds on a full load when the refresh answers
+     before the person switches tabs. It does not hold on Lead 22's in-page sign-in card, which runs the same branch
+     (`:280-290`) on a page already in use. There, a mounted background tab can be moved to its kept address or dropped,
+     and PF-31's "asks before it closes" prompt does not show.
+   * Main was already broken here: it gave two tabs the same id. So this is not a regression, and it does not block.
+   * Fix: pass the `mounted` set (through a ref) and let a mounted tab keep the page's copy, as the shown tab does. Add
+     a join_kept case for a dropped tab. At minimum, qualify the comment.
+2. **Nit, `tests/fixtures/pf4bp-passkey/fake-cognito-passkey.ts:190`.**
+   * Bug class: misplaced doc comment.
+   * `poolUsername` was inserted between `signOut`'s JSDoc ("AdminUserGlobalSignOut's effect…") and `signOut`. That
+     JSDoc now sits above `poolUsername`.
+   * Fix: move line 190 down to sit directly above `signOut`.
+3. **Nit, `tests/check_r15_staging_walk.ts:249`.**
+   * Bug class: gate narrower than the rule.
+   * In the passkey session, a case page that says "Sign in first" means the session stopped. Lead 4 asked that this
+     fail the run. Today it only warns.
+   * Fix: call `stop()` when `refused` is non-zero, and leave the plain 403 and no-case warnings as `warn()` (QA-1075's
+     own gate).
+
+## Questions (left-out work, P-582)
+* Round 1's questions still stand:
+  * the "report only" label in `staging-walk.yml`;
+  * the `SetUserMFAPreference` row;
+  * the staging run link for Done-when.
+
+Risky PR (§5, sign-in path): no Important is open. The three Nits do not block.
+
+
+Note: at about 05:53 UTC, while I was reviewing, uncommitted changes appeared in this clone. I did not make them.
+They are in `workspace.tsx` and `check_qa1078_join_kept.ts`, plus a new `workspace-tabs.ts`, which moves `joinKept`
+out of `workspace.tsx`. This verdict covers only the committed head `4327cf7a29`. A push of those changes needs its own
+diff-only review.
+
+Fresh reviewer: Approve 4327cf7a29

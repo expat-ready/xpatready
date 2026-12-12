@@ -2,6 +2,8 @@ Title: runtime: QA-1078 (R1.5) — the passkey session was never lost: a typed a
 
 No migration; no shared contract changed. Identity path: the Lead reads the diff first (P-823).
 
+Card unchanged: api-platform: only log lines change in refresh.ts and cognito-passkey.ts, so no entry point, invariant, table or test of that card moves. The web-components card gets its row file, `web/src/components/MODULE.rows/QA-1078.md` (workspace-tabs.ts and its checks).
+
 ## Explainer
 What changed: the workspace tabs (web/src/components/workspace.tsx) never hold one id twice. When the person's kept tabs join after a full load, the shown tab keeps the typed address, any other tab with a kept id takes the person's newer copy, and a saved tab list is read with each id once. The staging walk gets a "reloaded: still signed in" step after the passkey sign-in, a stop in the passkey session fails the run, and a stopped walk prints the page's state with a screenshot. The refresh door logs why it says "sign in again" (fixed phrases, never a value).
 Why: on staging, `/cases` then a typed `/account` showed the case list, so the walk's step 6 waited 30 s for Profile's passkey list (runs 48864694868, 48855456941). This read as a lost passkey session. It was not.
@@ -50,7 +52,7 @@ Mutation, each on a freshly built copy, the fix restored after each:
   * **before** (the workspace.tsx change stashed, copy runtime_qa1078b): 4 of 8 passed, exit 1. "/cases, then /account typed" answered `{"at":"/cases","h1":"Cases","passkeys":false}`; the saved list was `["uclinpn2","uclinpn2"]`.
   * **after** (copy runtime_qa1078c): 8 of 8 passed, exit 0.
   * **after review r1** (copy runtime_qa1078e; adds the case "a background tab moved since the last load keeps its new address"): 9 of 9 passed, exit 0.
-* `tests/check_qa1078_join_kept.ts` (joinKept in `web/src/components/workspace-tabs.ts`, no React, browser or database; `tsx tests/check_qa1078_join_kept.ts`): 8 of 8 on 43b2d427fe's successor. With main's rule in its place: 2 of 8. With review r1's rule (only the shown tab wins, the others judged against old addresses): 5 of 8 (two swapped tabs; a kept list with one address twice).
+* `tests/check_qa1078_join_kept.ts` (joinKept in `web/src/components/workspace-tabs.ts`, no React, browser or database; `tsx tests/check_qa1078_join_kept.ts`): 10 of 10 after fresh review r4, which adds two cases: a mounted background tab keeps its page (Lead 22's sign-in in place), and an unmounted tab whose address another tab shows is dropped. Before r4: 8 of 8 on 43b2d427fe's successor. With main's rule in its place: 2 of 8. With review r1's rule (only the shown tab wins, the others judged against old addresses): 5 of 8 (two swapped tabs; a kept list with one address twice).
   * The browser check's new swapped-tabs case is written, but it has not run: the local database could not be restarted in this container (the switch to the postgres user was refused twice). CI's suites run it, or the next lane session with a database does.
 * Other checks on copy runtime_qa1078c, then again on runtime_qa1078e after review r1 (same results):
   * `tests/check_pf31_multitab_browser.ts` (the workspace tabs): 76 of 76 passed, exit 0.

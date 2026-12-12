@@ -246,7 +246,9 @@ try {
       const at = new URL(page.url()).pathname, onCase = at.startsWith(`/cases/${id}`), where = at.replace(id, "<id>");
       await snap(page, `case-${what.replace(/\W+/g, "-")}`);
       if (onCase && reads.length && !badReads.length && !refused) pass(`QA-1075 (${what}): the case page opens (${where}): ${reads.length} read(s) of the case, every one answered below 400, no "Sign in first"`);
-      else warn(`QA-1075 (${what}): the page is at ${where}${onCase ? "" : ", not the case"}; ${reads.length ? `${badReads.length} of ${reads.length} read(s) of the case refused${badReads.length ? ` (${[...new Set(badReads)].join(", ")})` : ""}` : "no read of the case in 30 seconds"}${refused ? '; the page says "Sign in first"' : ""}`);
+      // In the passkey session a "Sign in first" means the session stopped: that fails the run (Lead 4; fresh review r4 n3);
+      // a refused read or a page elsewhere stays QA-1075's own warning.
+      else (refused ? stop : warn)(`QA-1075 (${what}): the page is at ${where}${onCase ? "" : ", not the case"}; ${reads.length ? `${badReads.length} of ${reads.length} read(s) of the case refused${badReads.length ? ` (${[...new Set(badReads)].join(", ")})` : ""}` : "no read of the case in 30 seconds"}${refused ? '; the page says "Sign in first"' : ""}`);
     };
     // a person clicks the case in the list (the workspace's Cases tab keeps its own place: a typed address in a tab that
     // already shows the list can land back on the list, seen on a local copy, so the address is checked after each load)

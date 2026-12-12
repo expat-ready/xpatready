@@ -122,6 +122,8 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
   const [{ tabs, active, dropped }, setWs] = React.useState<{ tabs: Tab[]; active: string; dropped?: boolean }>(load);
   const [notice, setNotice] = React.useState<string | null>(dropped ? `${TAB_CAP} items were open, the most at once, so one was closed to show this page.` : null);
   const [mounted, setMounted] = React.useState(() => new Set([active]));
+  const mountedNow = React.useRef(mounted);   // QA-1078: mounted tabs keep their page when kept tabs join
+  React.useEffect(() => { mountedNow.current = mounted; }, [mounted]);
   const dirtyOwners = React.useRef(new Map<string, Map<string, () => void>>());
   const slot = React.useRef<HTMLDivElement>(null);   // where the shown tab's box is attached
   const shownOwner = React.useRef(ownerNow());        // whose tabs these are (kept under their key)
@@ -262,7 +264,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
         // every other staff member's kept list goes. A change from one person to another still starts afresh (below).
         shownOwner.current = owner;
         try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(`${STORE}:`) && k !== storeOf(owner) && k !== storeOf("local")) sessionStorage.removeItem(k); } catch { /* none kept */ }
-        const tabs = joinKept(now.current.tabs, now.current.active, keptTabsOf(owner));
+        const tabs = joinKept(now.current.tabs, new Set([...mountedNow.current, now.current.active]), keptTabsOf(owner));
         if (tabs) { now.current = { ...now.current, tabs }; setWs((st) => ({ ...st, tabs })); }
         return;
       }
