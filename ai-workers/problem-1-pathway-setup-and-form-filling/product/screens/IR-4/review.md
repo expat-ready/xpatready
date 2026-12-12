@@ -169,3 +169,52 @@ Fixing F-1 brings it to 10.
 
 **Verdict, follow-up round 1: Changes.** Fix F-1 with a failing test first.
 Reviewer: Changes 143e5ccc27a25042c28aea169a76c1918ad7fffb
+
+## Follow-up round 2 (CR-814)
+
+Diff only (P-277, REVIEW.md §6): `git diff 143e5ccc27..407c59eca0d0f359954671ee7985a9415891b670`. It touches `firm-ready.ts` (the hours read), `tests/check_ir4_firm_ready_browser.ts` (FR5 hours now saved through the routes, plus a new F-1 case) and the PR body, which moved to `product/qa/reviews/`. A fix PR, not risky: no money, permissions, schema, migration or CI.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+Copy `:4772`, `xr_studio_rev_ir4b` (never :4400), started and stopped by me in the same command. `npx tsx tests/check_ir4_firm_ready_browser.ts 4772 xr_studio_rev_ir4b` gave **25/25, exit 0**. That includes `IR-4 F-1 hours` (`madeDefault 200, emptyDefault false, weekend 201, createdDefault false`) and `IR-4 R2-m1 hours` (`emptySecond false, windowSecond true`).
+
+**F-1: fixed, at the root cause.** `firm-ready.ts:58-65` no longer reads `version` or `isDefault`. A set counts only when it has a window now and an `availability.set_created` or `availability.changed` line names it in `detail.setId`. Only `createSet` and `updateSet` write those lines (`availability.ts:134` and `:159`), and they name only the set being saved. The demotion `updateMany` (`:131`, `:152`) writes no line for the set it demotes, so the demoted first-read "Normal hours" no longer counts.
+
+**The audit-line rule against every writer of sets or windows (check 1):**
+
+| Path | Line naming the set? | Result | New false tick or false not-done? |
+|---|---|---|---|
+| First read (`ensureDefault`, `availability.ts:264-272`) | none | not done | no |
+| FO-1b copy (`booking-seed.ts:33-50`), trigger `fo_booking_set_default` (migration `20261119031000`:93), the migration's backfill (:65) | none | the untouched default is not done (as before) | no |
+| POST, empty or with windows | `set_created`, its own id | done only with a window | no (POST with windows ticks, as before) |
+| POST `isDefault:true` / PATCH Make default on an empty set | the line names the empty set only | not done (the F-1 test) | no: this is F-1, fixed |
+| PATCH windows (filled or `[]`) | `changed`, its own id | done only with a window | no (FR2, FR5, R2-m1) |
+| PATCH with only a new name, time zone or `isDefault` on the first-read Normal hours | `changed`, Normal hours | done | same as main and round 1 (`version > 1`), and accepted in round 1's table; not new |
+| `deleteSet` | `set_deleted` (not read); the set and its windows are gone | an old line names an id that no longer exists, so it matches nothing | no |
+| `chooseHostSet` | `type_set_changed` (not read); its set ids sit in `setId_before`/`setId_after`, never `setId` | no effect | no |
+| `staff/:staffId/…` run by an Owner | `entityKey` is the target (`availability.ts:282`, `target()` gives the stored lower-case id), the actor is the Owner | the target's step ticks once a window is saved | same as main and round 1 (someone saved their hours); the Owner's own step does not tick |
+| Support session | same entity, `entityKey` and `setId`; it only adds `supportSessionId` and `detail.supportReason` (`audit-event.ts:68-69`) | counts like the person's own save | no |
+
+* **The detail really carries `setId`.** `audit-event.ts:69` stores `{ ...e.detail, ...flattenValues(before, after), …, firmId }`. The before/after keys are `name_`, `timeZone_`, `isDefault_` and `windows_` with a `_before` or `_after` suffix, so none of them overwrites `setId`.
+* **Firm and walls.** The query goes through `firmScope(f, …)`. The adapter stores `firmId` in lower case, and so does `firmScope`. `entityKey` uses the same staff id that `staffOf` gives. `audit_event` has no row policy, only REVOKE UPDATE/TRUNCATE (`aud1a` migration:155), and Home already reads audit lines in `billing-emails.ts:93`. Demo reset deletes only the demo workspace's lines (`demo.ts:599`). Firm closure deletes a firm's lines only with the firm. No line a live set needs can disappear.
+
+**N-1 (Nit) · query cost: the hours read scans the firm's whole audit trail.** Bug class: unindexed filter. At `firm-ready.ts:62` the only index that applies is `audit_event (firm_id, at)` (`audit.prisma:57`). Entity, `entityKey` and action are filtered row by row, and Home makes this read on every load and every visibilitychange reload, but only for a person with a filled set (`:61` returns early otherwise). It is fine at demo size. Fix, safe to leave: a `findFirst` (or `count`) with `detail: { path: ["setId"], … }` over the filled ids, so the read stops at the first match. An `(firm_id, entity, entity_key)` index would be a schema change, so it would be its own row.
+
+**The tests (check 2).**
+* `IR-4 F-1 hours` (`check_ir4_firm_ready_browser.ts:210-224`) uses the page's own Make default call (PATCH `isDefault:true`) and then POST `isDefault:true`.
+* On round 1's rule the demoted Normal hours has v2, is not the default and has 5 windows, so `emptyDefault` comes out true and the line fails. This matches the builder's 24/25, exit 1.
+* On main's rule both R2-m1 and F-1 fail, matching the builder's 23/25, exit 2. I checked this by reading the code. I did not rerun the mutations, because this review changes no code.
+* FR5's hours case now saves through the routes. Writing rows straight into the database would leave no line, so this move was needed rather than cosmetic.
+* None of the new tests covers an Owner saving hours for someone else. The behaviour there is unchanged from main, so this is not a finding.
+
+**Journey score: 10 / 10, pass.** Same criteria as `journey-test-reviewer-2026-12-07.md`, rescored for the journeys this push touches.
+* Feedback and state: 1 (was ½). Home no longer says done while Availability says "No hours".
+* Correct data: 1 (was ½). Same cause, F-1.
+* Every other criterion stays at 1: the 25/25 run, axe at 1440 and 375, no sideways scroll, no page error.
+
+**Could not check:** a real screen reader. I did no new page walk: the F-1 case runs the same route the page's Make default calls.
+
+**Questions (left out, for the Lead):** none.
+
+**Verdict, follow-up round 2: Approve.** F-1 is fixed with a failing test, and no Important is open.
+Reviewer: Approve 407c59eca0d0f359954671ee7985a9415891b670
