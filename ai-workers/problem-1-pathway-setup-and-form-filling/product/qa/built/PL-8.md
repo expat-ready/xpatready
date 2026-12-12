@@ -1,1 +1,0 @@
-PL-8 part 1 (CR-352; PR from branch claude/runtime-pl8-status): anyone, signed out, can open /status and see whether App, Client links, Email, File uploads and IRCC form fill are working, and the English and French maintenance messages while maintenance mode is on; the public footer and the Trust page link to it.
