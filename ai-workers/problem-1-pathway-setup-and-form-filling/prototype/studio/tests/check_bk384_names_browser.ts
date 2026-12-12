@@ -133,7 +133,7 @@ try {
     await p.screenshot({ path: join(SHOTS, "bk384-staff-home@1440.png") });
     for (const l of [...WORK_MENU, ...DEMO_MENU]) {
       await p.goto(`${BASE}/home`); await work.waitFor({ timeout: 30_000 });
-      await p.locator(`nav[aria-label="Work"] a[data-work-link="${l.to}"], nav[aria-label="Demo"] a[data-work-link="${l.to}"]`).click();   // the side menu (the 375 px rows repeat each link)
+      await p.locator(`[data-staff-menu] a[data-work-link="${l.to}"]`).click();   // the side menu, any group (ADOPT-05; the Demo group is in it too; the 375 px rows repeat each link)
       await p.waitForURL((u) => u.pathname === l.to, { timeout: 30_000 }).catch(() => undefined);
       await p.locator("main").first().waitFor({ timeout: 30_000 }); await p.waitForTimeout(400);
       const path = new URL(p.url()).pathname, body = await p.locator("body").innerText();
