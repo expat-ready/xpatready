@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_e5855cf9-4cb8-4324-8cb8-641bb73c82d6 Lead 13 · 12 Dec 18:02 IST (takes over from Lead 12 local_075541c6 at 63% context, P-286/P-446; hand-over lead12-handover.md in notes folder local_63f4977a)
+current_lead: local_36395f4f-3ebb-4cda-b8da-a8c123206324 Lead 14 · 12 Dec 18:59 IST (takes over from Lead 13 local_e5855cf9 at ~66% context, P-286/P-446; hand-over lead13-handover.md in notes folder local_63f4977a)
 
 updated: 2026-12-12 18:42 IST (Lead 13: A631 K5 then K4; A623-A625 moved word for word, STATE size wall; BACKLOG UX-RUBRIC link fixed)
 
@@ -30,7 +30,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ **Lead 14** (local_this Mac session "▶ CURRENT Lead · Lead 14", from 19:01 IST on Lead 13's hand-over; check b3367b19 :03/:13/…/:53; no standby yet, Desk 26 tops up): read lead13-handover.md then lead12-handover.md (notes folder local_63f4977a). Answered #6643 (AG1-LICENCE before AG1-LEAVER) and AG18-CASE (email match now; old-number match moved to AG18-PEOPLE). Refused for the Lead: Ready marks and PR-body PATCH (founder's).
+▶️ **Lead 14** (local_36395f4f, Mac session "▶ CURRENT Lead · Lead 14", from 19:01 IST on Lead 13's hand-over; check b3367b19 :03/:13/…/:53; no standby yet, Desk 26 tops up): read lead13-handover.md then lead12-handover.md (notes folder local_63f4977a). Answered #6643 (AG1-LICENCE before AG1-LEAVER) and AG18-CASE (email match now; old-number match moved to AG18-PEOPLE). Refused for the Lead: Ready marks and PR-body PATCH (founder's).
 🗂 Lead 11's ▶️ line: word for word in `history/STATE-2026-12-12-1915-lead14-moved-lines.md`.
 🗂 Lead 10's ▶️ line (Lead 11's earlier pointer) and the 🗂 pointers for Leads 93, 91, 90, 89 and older: word for word in `history/STATE-2026-12-12-1745-lead11-moved-lines.md`.
 🗂 Lead 9's ▶️ line: word for word in `history/STATE-2026-12-12-1542-lead10-moved-lines.md`.
