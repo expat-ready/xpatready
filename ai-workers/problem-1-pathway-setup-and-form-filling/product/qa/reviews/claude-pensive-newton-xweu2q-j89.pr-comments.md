@@ -20,3 +20,7 @@
 
 ## For the Lead
 - Label `review: approved` on the head that names bd1db3ca as its parent; mark Ready if the ready-opener cannot (the PR is authored by the founder's account, not the qa PR opener App).
+
+## CI on main with #6682 (12 Dec, evening)
+- `parts (2)` / `pr-suites` were red on aa909af1 only from main's `check_csv1_inputs.ts` (RQ-07 case-links parse). #6682 merged that fix; a re-run of run 48991079481 was refused for both the lane (P-911) and the Lead's session, so this records-only commit starts CI again on the PR merged with the new main (the Lead's note on #6687).
+- Diff-only re-review of bd1db3ca..aa909af1 (review files only): Reviewer: Approve aa909af1725439befbb61fb8f0551e739a577528; the staged .approve now names it.
