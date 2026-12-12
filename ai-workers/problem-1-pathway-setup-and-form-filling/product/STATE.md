@@ -2,7 +2,7 @@
 
 current_lead: local_5019ce4a-7713-4d53-8f8e-c4f40c1167f5 Lead 10 · 12 Dec 15:39 IST (takes over from Lead 9 local_79f875fa at ~79% context, P-286/P-446; hand-over lead9-handover.md in notes folder local_63f4977a)
 
-updated: 2026-12-12 13:30 IST (Lead 8, current since 12:00 IST; founder ask A622 Copilot review dropped; standbys Lead 9 local_79f875fa, Lead 10 local_5019ce4a; day list night/NIGHT-LIST.md)
+updated: 2026-12-12 15:41 IST (Lead 10 local_5019ce4a current from 15:40 IST on Lead 9's hand-over at ~79% context; hand-over lead9-handover.md in notes folder local_63f4977a; standby Lead 11 local_5b941e93; day list night/NIGHT-LIST.md)
 
 🛑 **Production hold (Lead 98, 10 Dec):** no `cdk deploy xr-production` carries #6349 (USER_AUTH on the staff App client) before PF-4bp-lim merges; staging only. #6349 deploy lines (checked against code): `npx cdk diff xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1`, then deploy only on exactly the two UserPoolClient ExplicitAuthFlows changes.
 
