@@ -24,7 +24,15 @@ Changes a shared contract: `x-actor` (the simulated person) is refused 401 off a
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done for `IJ-3`, `x-actor`, `ACTOR_HEADER`. Found only the IJ-3 row itself, and QA1076-DOOR and SEC-1, which wait on it. No open PR with IJ-3 or x-actor in its title or branch (read 12 Dec ~11:xx IST). `git log origin/main --grep IJ-3 --grep x-actor` shows IJ-1's commits and qa's notes only. qa/BUGS.md: QA-622, the source. None.
 
 ## Checks
-(filled in at each step)
+All ran on fresh isolated copies in a cloud lane, never :4400, US$0. Code commit 215c50b42e.
+* `tests/check_ij3_no_actor_header.ts`, try 2: **exit 0, 37 passed, 0 failed.** Local lock-out 401 SESSION_ENDED ×4 (read, list, open, releases). In test and production, 425 swept routes each answer 401 to x-actor alone, nothing written; who-am-I is 401; health stays 200.
+  * Try 1: exit 1, 31/2. The sweep found `GET /api/session` (who-am-I, an open read) still answering 200 as the simulated person off local. Fixed in 215c50b42e: the refusal now runs before the open-read exemption.
+* Mutation 1 (the `refuseActorHeader` call removed): **exit 1, 25 passed, 12 failed.** Studio reads 200, who-am-I gives user-A, the case door's 403 instead of 401, and an audit line is written by a refused request.
+* Mutation 2 (a session that is not valid reads as none again): **exit 1, 30 passed, 7 failed.** The deactivated Case officer reads the case (200), lists cases (200) and opens a case (201): QA-622, back.
+* `check_ij1_session_actor.ts` exit 0, 45/0. `check_qa896_staff_session_door.ts` exit 0, 31/0. `check_qa621_persona_door_production.ts` exit 0, 20/0. `check_csw3_firm_scope.ts` exit 0, 165/165.
+* `graph.mjs --check` exit 0. `count-any.mjs --against origin/main` exit 0: 413, the same as the base. eslint clean on the changed files.
+* `run-suites.sh --changed` selects ALL (`core.ts` is a shared contract), so this lane ran the suites of the touched files. The PR's GitHub check runs the rest.
+* The qa check `tests/qa/check_qa_6409_ij1_after_merge.ts` (d) is qa's file and is left unchanged. Its browser part (d), which failed on main, should now pass; qa runs it after the merge.
 
 ## Questions for the tech lead
 1. **The Studio on staging.** The row says "every case and Studio route", so off local the Studio's configuration pages (which send only `x-actor`) answer 401 until IJ-4 gives them our staff sign-in. Staging is booted as `production`. Recommendation: keep it as the row says. The demo for 13 Dec runs on a local copy (:4400), where nothing changes. If the founder needs the Studio on staging before IJ-4, the fix is one line (exempt the configuration routes) in a follow-up row. That would reopen part of QA-622, so it is not done here.
