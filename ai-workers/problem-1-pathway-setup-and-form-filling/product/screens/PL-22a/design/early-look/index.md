@@ -1,6 +1,6 @@
 # PL-22a early look: five before/after pairs (1440 × 900, same story)
 
-Isolated copy of `origin/main` 529f51a041, finished story loaded (`demo-golden.sh`, PASS 12 Dec 12:33 UTC). Before = the app as is. After = `early-look.css` injected in the page by Playwright (`shoot.cjs`); no source changes, brand colours unchanged, headings stay Inter (Proxima Nova is not in the app, PL-21 Question 1). Scores: `../../audit.md`. Narrow width (375): `375/`, where the after keeps the app's narrow layout (the chrome rules apply from 768 px up).
+Isolated copy of `origin/main` 529f51a041, finished story loaded (`demo-golden.sh`, PASS 12 Dec 12:33 UTC). Before = the app as is. After = the stylesheet in `method.md` injected in the page by Playwright (`shoot.cjs`, also in `method.md`; raw counts in `measurements.md`); no source changes, brand colours unchanged, headings stay Inter (Proxima Nova is not in the app, PL-21 Question 1). Scores: `../../audit.md`. Narrow width (375): `375/`, where the after keeps the app's narrow layout (the chrome rules apply from 768 px up).
 
 | Pair | What changed | What CSS alone could not show |
 |---|---|---|

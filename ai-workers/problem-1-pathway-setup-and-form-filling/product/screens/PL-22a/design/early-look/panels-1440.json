@@ -1,5 +1,0 @@
-{"before":
-{"S-A":{"panels":2,"over3":0,"max":3,"worst":["12px","13px","16px"]},"S-B":{"panels":4,"over3":0,"max":3,"worst":["12px","14px","16px"]},"S-C":{"panels":1,"over3":1,"max":4,"worst":["11px","12px","13px","14px"]},"S-D":{"panels":5,"over3":1,"max":4,"worst":["11px","12px","14px","16px"]},"S-E":{"panels":4,"over3":0,"max":2,"worst":["11px","14px"]}}
-,"after":
-{"S-A":{"panels":2,"over3":0,"max":3,"worst":["12px","14px","16px"]},"S-B":{"panels":4,"over3":0,"max":3,"worst":["12px","14px","16px"]},"S-C":{"panels":1,"over3":0,"max":2,"worst":["12px","14px"]},"S-D":{"panels":5,"over3":0,"max":3,"worst":["12px","14px","18px"]},"S-E":{"panels":4,"over3":0,"max":2,"worst":["12px","14px"]}}
-}
