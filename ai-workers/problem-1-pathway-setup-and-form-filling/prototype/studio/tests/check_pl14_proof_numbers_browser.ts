@@ -149,9 +149,12 @@ try {
   ok("PL-14 PN3: removed, the strip goes back", same(await strip(page), want));
 
   // PN6
-  for (const w of [1440, 375]) {
+  for (const w of [1440, 1024, 768, 640, 375]) {
     await page.setViewportSize({ width: w, height: 900 });
     await strip(page);
+    // Reviewer round 2 (R2-1): every part of a figure stays inside its own card (the Sample label ran into the next card at 640-768).
+    const spill = await page.$$eval("[data-proof]", (els) => els.flatMap((el) => { const c = el.getBoundingClientRect(); return [...el.querySelectorAll("*")].filter((x) => { const b = x.getBoundingClientRect(); return b.width > 0 && (b.right > c.right + 0.5 || b.left < c.left - 0.5); }).map((x) => `${el.getAttribute("data-proof")}: ${x.textContent?.trim().slice(0, 40)}`); }));
+    ok(`PL-14 PN6: at ${w} every part of each figure stays inside its card`, spill.length === 0, spill);
     const ax = await new AxeBuilder({ page }).withTags(TAGS).analyze();
     const side = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     ok(`PL-14 PN6: axe (WCAG 2.2 A/AA) finds no violation on /trust at ${w}, no sideways scroll`, ax.violations.length === 0 && side <= 0, { v: ax.violations.map((v) => `${v.id}: ${v.nodes[0]?.target?.join(" ")}`), side });

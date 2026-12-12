@@ -41,3 +41,16 @@ Look-alike host and http addresses are rejected by `officialCitation` (PN5). A m
 To raise it: label the editions figure Sample from data (trust +½); name the fee table in the basis line (words +½).
 
 Not tested: a real screen reader; an intended user's unaided walk (D17 and D20 stay with the founder).
+
+## Round 2, head 1ebd5605cfad0673e0125b19eef3749ee6596ae2 (isolated `rev2_pl14` on :4636)
+* Journeys 1-9 held again (check 22/22). Journey 1 now reads "20 form editions covered" with the label "Sample: 20 without an official source". The pitch line in journey 9 carries the same label and names the fee table.
+* **New: tablet (640-768 px).** The Sample pill does not wrap and runs past its card into "fee lines with an official citation" (+38 px at 640, +18 at 700, +1 at 768). Fine at 375, 900, 1024 and 1440. Review finding R2-1.
+
+| Criterion | Round 1 | Round 2 | Why |
+|---|---|---|---|
+| Plain words | ½ | 1 | the fee table is named as the source of the fee lines |
+| Trust and sources | ½ | 1 | the editions figure carries Sample from the read |
+| Accessibility and screen sizes | 1 | ½ | pill overlaps the next card at 640-768 |
+| Visual quality | 1 | ½ | same overlap |
+| Others | unchanged | unchanged | |
+| **Total** | 8.5 | **8.5 / 10, pass** | |

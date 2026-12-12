@@ -46,3 +46,31 @@ The PR's mutation (citation filter loosened to "has any source" fails PN5) is a 
 A real screen reader. An intended user's unaided walk (D17 and D20 stay simulated only). D1-D20 and the BIC-01-20 table (EXPERIENCE §6 case-side screens): not applicable to a public strip with no case. `graph.mjs` not rerun (the PR reports G1-G5 at 0).
 
 Reviewer: Changes 9eeca6eeb725ad68131e644f8cf88c5da4745fab
+
+## Round 2 (diff only, P-277: `git diff 9eeca6eeb7..1ebd5605cfad0673e0125b19eef3749ee6596ae2`, review records left out)
+
+**1 Important, 0 Nit, 0 Pre-existing** (new in this diff; the round-1 Important and Nit are fixed)
+
+### What I ran (isolated copy `rev2_pl14` on :4636, live AI off, US$0, stopped after)
+* `npx tsx tests/check_pl14_proof_numbers_browser.ts 4636 xr_studio_rev2_pl14`: **22/22, exit 0**. Read 5 programs, 20 editions, 20 Sample editions, 7 cited fee lines. The strip shows "Sample: 20 without an official source"; with `sample_editions: 0` planted the label goes away; a planted `programs: 1.5` shows the error line.
+* My own Playwright measurement (scratch, not committed): I compared the right edge of the Sample pill with the right edge of its editions card at 640, 700, 768, 900, 1024 and 1440 px, and took screenshots.
+
+### Round-1 findings
+* **I1 (misleading Sample wording, P-170): fixed.** `coverage-rows.ts:100` counts `sample_editions` from each form's own `sample` flag. A Sample edition is counted if any release has it as Sample, which errs on the safe side. The strip shows the label only while the count is above 0 and takes the number from the read (`proof-numbers.tsx:30`). The tool prints the same label (`tools/proof-numbers.ts:14`). The basis line now says plainly what Sample means. Two new PN1 cases (label equals the read's count; label gone at 0) and a PN5 unit case cover it. These are the fail cases round 1 asked for.
+* **Nit (source wording): fixed.** The strip's basis line (`proof-numbers.tsx:35`) and the tool's line (`tools/proof-numbers.ts:18`) now name the fee table, limited to the published combinations, as the source of the fee lines.
+
+### New findings in this diff
+**R2-1. Important · bug class: layout overlap at tablet widths (a bug the change adds; EXPERIENCE screen sizes).**
+`web/src/modules/platform/trust/proof-numbers.tsx:30` puts the new Sample label in a `Pill`. The pill has `whitespace-nowrap` (`components/ui/controls.tsx:167`), so the 37-character label cannot wrap. It sits inside a card that is one third of the width (`sm:grid-cols-3`, line 25). From 640 to about 800 px the pill runs past its card. At 640 px it ends at x=450 while the card ends at x=412, and it covers the neighbouring card's words "fee lines with an official citation" (screenshot at 640). It also overflows at 700 (+18 px) and 768 (+1 px). 375, 900, 1024 and 1440 are fine. PN6 checks only 375 and 1440 and measures page-level sideways scroll, so it cannot catch this. *Symptom fix:* let this pill wrap (`className="whitespace-normal"` on the Pill), or put the label on its own line under the term. *Test:* add 768 and 640 to PN6, with a case that fails when `[data-proof-sample]`'s box goes past its `[data-proof]` card.
+
+### Rest of the diff (no finding)
+* `coverage-page.tsx:20-22`: the zod `Count` (whole number, zero or more) now also applies to `programs`, `editions`, `sample_editions` and `cited_fees` on /coverage. The server always sends integers, so /coverage is not affected. An older server that has no `sample_editions` gets the error line, as before with `editions`.
+* `toLocaleString("en-CA")` and the PN4 scan: "en-CA" has no digit. The planted-literal case now asserts that its target text exists before planting, so it cannot pass trivially again (1ebd5605cf).
+* `tools/proof-numbers.ts:14` prints `sample_editions` without checking it is a whole number. This is a local pitch tool reading our own server. Not raised.
+
+### Journey score (round 2)
+**8.5 / 10, pass.** Trust and sources +½ and plain words +½ (I1 and the Nit fixed). Accessibility and screen sizes −½ and visual quality −½ (R2-1 at 640-768). Report: `journey-test-reviewer-2026-12-12.md`, Round 2 section.
+
+**Verdict: Block** (REVIEW.md §6.3: after round 2 an open Important is a Block, and the tech lead decides). To fix: R2-1. The fix is one class and one PN6 case. The tech lead may allow a round 3 for a diff-only check of it.
+
+Reviewer: Block 1ebd5605cfad0673e0125b19eef3749ee6596ae2
