@@ -61,6 +61,8 @@ Docs read: none (no new library API)
 ## Questions
 Question for the tech lead: should the records tail also accept a lane's review record `product/screens/<item>/review.md` (and break report), and the old root path `qa/reviews/<branch>.*`? #6659's tail uses both, so as the row is written it stays NO. My recommendation: no for the root path (lanes have moved to `product/qa/reviews/`; #6659 is one-off). For `screens/<item>/review.md`, add it only by changing the row, with the item named in the PR's `Item:` line, because a path keyed by item rather than branch is easier to aim at another PR's record. For tonight, #6659 needs an Approve naming its current head 49fa0da261; any records commits after that then ride the tail.
 
+Question for the tech lead: the Stop hook refused this runtime copy's stop (quoted word for word, P-892): "Rule P-314: this runtime copy changed the tech lead's files (rules, skills, settings, decisions, backlog; P-521, P-387). Fix: undo them (git checkout origin/main -- <file>) and propose the change in your PR or to the tech lead: ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-ready-opener.sh, ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-opener.sh, ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/reviewer-gate.py". These are the three files the row's touch list and Lead 14's brief gave this lane, for the founder to merge. I have not reverted them and have not routed around the hook. Please confirm this PR is the proposal P-314 asks for, or move the row to a lane the hook allows to touch tools/.
+
 Context share: about 45%. Cost: US$0.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
