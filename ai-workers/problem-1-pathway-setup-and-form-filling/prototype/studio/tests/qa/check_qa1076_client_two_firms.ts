@@ -1,7 +1,7 @@
 // QA1076-DOOR (QA-1076, GJ11; Release 1 item R1.82): a simulated client whose cases sit in two firms is refused an
 // officer-only step with the route's own 403, not the door's 409 CLIENT_IN_TWO_FIRMS. The case side's door
 // (api/src/features/case-firm-door.ts) reads the firm of the item, filing or review round named in the path (the
-// case's firm, migration 20261212180000_cases__qa1076_door_children), as it does for a case id, and falls back to the
+// case's firm, migration 20261212180000_shared__qa1076_door_children), as it does for a case id, and falls back to the
 // client's firms only when the path names none of them. On one copy, as GJ11 runs C8.3 and C7.6:
 //   set-up: user-P (CLIENT) gets one case in the Sample firm and one in the Sample solo firm, each with a filing, its
 //     form items and a review round; the copy then holds user-P's cases in two firms (the QA-1076 state).

@@ -40,7 +40,7 @@ const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++
 const sha = (x: string) => createHash("sha256").update(x).digest("hex");
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const FNS = ["case_firm_id_of_key(text)", "case_firm_of_case(uuid)", "case_firm_of_link(text)", "case_firm_of_link_session(text)", "case_firm_of_client(text)", "case_other_firms_in_workspace(uuid, uuid[])",
-  // QA1076-DOOR: the item, filing and review round lookups (20261212180000_cases__qa1076_door_children).
+  // QA1076-DOOR: the item, filing and review round lookups (20261212180000_shared__qa1076_door_children).
   "case_firm_of_item(uuid)", "case_firm_of_filing(uuid)", "case_firm_of_review(uuid)"];
 
 // ------------------------------------------------------------------------------------------ 1. the scratch database
