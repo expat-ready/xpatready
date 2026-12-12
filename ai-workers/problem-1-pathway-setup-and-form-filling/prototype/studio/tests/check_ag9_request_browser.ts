@@ -41,8 +41,9 @@ ok("AG9-REQUEST browser setup: Client A has a line not yet requested", !!first, 
 const events = (line: string, due?: string) => Number(sql(`select count(*) from module_event where type = 'document.requested' and subject_id = '${line}'${due ? ` and payload->>'dueOn' = '${due}'` : ""}`));
 // Fresh review I-1 on #6571: the case's firm's day, in its own time zone (unset: the platform default), as the server's
 // dueFor and the checklist's due_today read it; never the browser's or UTC's.
-const ZONE = sql(`select coalesce(time_zone #>> '{}', '${TIME_ZONE.default}') from platform_firm_calendar((select firm_key from "case" where id = '${c.id}'))`) || TIME_ZONE.default;
-const localDay = (plus: number) => { const d = new Date(`${localDate(ZONE, new Date())}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + plus); return d.toISOString().slice(0, 10); };   // utc-day: adds days to the firm's calendar date (no instant)
+const ZONE = sql(`select coalesce(time_zone #>> '{}', '${TIME_ZONE.default}') from platform_firm_calendar((select firm_key from runtime_case where id = '${c.id}'))`);
+if (ZONE === null) throw new Error("AG9-REQUEST browser setup: the case's firm time zone could not be read");
+const localDay = (plus: number) => { const d = new Date(`${localDate(ZONE || TIME_ZONE.default, new Date())}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + plus); return d.toISOString().slice(0, 10); };   // utc-day: adds days to the firm's calendar date (no instant)
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));

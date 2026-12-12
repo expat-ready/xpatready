@@ -95,7 +95,7 @@ try {
   if (!vv()) await call("POST", "/demo/load", { sample: "configured" }, "user-A");
   const opened = await call("POST", "/runtime/cases", { combinationId: vv(), reference: `AG9Q-${run}`, clientActor: CLIENT, principal: { displayName: `Sample Client AG9Q ${run}` }, representative: REP, caseOfficers: [OFFICER] }, OFFICER);
   const caseId = opened.body?.id as string, P = opened.body?.people?.find((x: { role: string }) => x.role === "principal")?.subject_id as string;
-  firmId = sql(`select f.id from platform_firm f join "case" c on c.firm_key = f.key where c.id = '${caseId}'`);
+  firmId = sql(`select f.id from platform_firm f join runtime_case c on c.firm_key = f.key where c.id = '${caseId}'`);
   const utcDay = new Date().toISOString().slice(0, 10);   // utc-day: only to pick a zone whose date differs from UTC's now
   ZONE = ["Pacific/Kiritimati", "Pacific/Pago_Pago"].find((z) => localDate(z, new Date()) !== utcDay)!;   // UTC+14 from 10:00 UTC, UTC-11 before 11:00 UTC
   zoneWas = (await db.$queryRaw<{ value: unknown }[]>`SELECT value FROM platform_firm_setting WHERE firm_id = ${firmId}::uuid AND key = 'platform.time_zone'`)[0]?.value ?? null;
