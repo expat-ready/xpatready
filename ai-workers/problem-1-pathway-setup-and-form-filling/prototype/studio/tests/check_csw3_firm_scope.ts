@@ -39,7 +39,9 @@ let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 const sha = (x: string) => createHash("sha256").update(x).digest("hex");
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const FNS = ["case_firm_id_of_key(text)", "case_firm_of_case(uuid)", "case_firm_of_link(text)", "case_firm_of_link_session(text)", "case_firm_of_client(text)", "case_other_firms_in_workspace(uuid, uuid[])"];
+const FNS = ["case_firm_id_of_key(text)", "case_firm_of_case(uuid)", "case_firm_of_link(text)", "case_firm_of_link_session(text)", "case_firm_of_client(text)", "case_other_firms_in_workspace(uuid, uuid[])",
+  // QA1076-DOOR: the item, filing and review round lookups (20261212180000_shared__qa1076_door_children).
+  "case_firm_of_item(uuid, text)", "case_firm_of_filing(uuid, text)", "case_firm_of_review(uuid, text)"];
 
 // ------------------------------------------------------------------------------------------ 1. the scratch database
 function scratch() {
@@ -85,11 +87,11 @@ function scratch() {
     // DW8: xr_case_lookup's rights.
     const R = "xr_case_lookup";
     const owned = sql(`select string_agg(n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where p.proowner = '${R}'::regrole`);
-    ok("CS-W3 DW8 pass: xr_case_lookup owns exactly the six lookup functions (CS-W1's one, part 1's four and the reset's count), all in case_lookup",
-      owned === "case_lookup.case_firm_id_of_key(key text),case_lookup.case_firm_of_case(case_id uuid),case_lookup.case_firm_of_client(actor text),case_lookup.case_firm_of_link(token_hash text),case_lookup.case_firm_of_link_session(token_hash text),case_lookup.case_other_firms_in_workspace(ws uuid, firms uuid[])", owned);
+    ok("CS-W3 DW8 pass: xr_case_lookup owns exactly the nine lookup functions (CS-W1's one, part 1's four, the reset's count and QA1076-DOOR's three), all in case_lookup",
+      owned === "case_lookup.case_firm_id_of_key(key text),case_lookup.case_firm_of_case(case_id uuid),case_lookup.case_firm_of_client(actor text),case_lookup.case_firm_of_filing(filing_id uuid, actor text),case_lookup.case_firm_of_item(item_id uuid, actor text),case_lookup.case_firm_of_link(token_hash text),case_lookup.case_firm_of_link_session(token_hash text),case_lookup.case_firm_of_review(round_id uuid, actor text),case_lookup.case_other_firms_in_workspace(ws uuid, firms uuid[])", owned);
     const defs = sql(`select string_agg(p.proname || ':' || p.prosecdef || ':' || array_to_string(p.proconfig, ';'), ' | ' order by p.proname) from pg_proc p where p.proowner = '${R}'::regrole`);
     ok("CS-W3 DW8 pass: each is SECURITY DEFINER with search_path pinned, pg_temp last (pg_proc.proconfig)",
-      defs.split(" | ").length === 6 && defs.split(" | ").every((d) => d.endsWith(":true:search_path=pg_catalog, public, case_lookup, pg_temp")), defs);
+      defs.split(" | ").length === 9 && defs.split(" | ").every((d) => d.endsWith(":true:search_path=pg_catalog, public, case_lookup, pg_temp")), defs);
     ok("CS-W3 DW8 pass: it cannot log in, is no superuser, passes no wall and owns no table",
       sql(`select rolcanlogin::text || rolsuper || rolbypassrls || (select count(*) from pg_class where relowner = r.oid) from pg_roles r where rolname = '${R}'`) === "falsefalsefalse0");
     ok("CS-W3 DW8 fail: it holds no INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES or table-wide SELECT anywhere",
@@ -97,14 +99,18 @@ function scratch() {
         and (has_table_privilege('${R}', c.oid, 'INSERT') or has_table_privilege('${R}', c.oid, 'UPDATE') or has_table_privilege('${R}', c.oid, 'DELETE') or has_table_privilege('${R}', c.oid, 'TRUNCATE') or has_table_privilege('${R}', c.oid, 'REFERENCES') or has_table_privilege('${R}', c.oid, 'SELECT'))`) === "0");
     const cols = sql(`select string_agg(table_name || '.' || column_name, ',' order by table_name, column_name) from information_schema.column_privileges where grantee = '${R}' and privilege_type = 'SELECT'`);
     ok("CS-W3 DW8 pass: its only column SELECTs are the ones the lookups read, person_link.id among them",
-      cols === "person_link.case_id,person_link.id,person_link.token_hash,person_link_session.link_id,person_link_session.token_hash,platform_firm.id,platform_firm.key,runtime_case.client_actor_id,runtime_case.firm_id,runtime_case.id,runtime_case.workspace_id"
+      cols === "filing.case_id,filing.id,filing_item.case_id,filing_item.id,person_link.case_id,person_link.id,person_link.token_hash,person_link_session.link_id,person_link_session.token_hash,platform_firm.id,platform_firm.key,review_round.case_id,review_round.id,runtime_case.client_actor_id,runtime_case.firm_id,runtime_case.id,runtime_case.workspace_id"
       && sql(`select count(*) from information_schema.column_privileges where grantee = '${R}' and privilege_type <> 'SELECT'`) === "0", cols);
     const pols = sql(`select string_agg(c.relname || ':' || p.polname || ':' || p.polcmd::text || ':' || pg_get_expr(p.polqual, p.polrelid) || ':' || array_to_string(p.polroles::regrole[], '+'), ',' order by c.relname, p.polname) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relname in ('runtime_case', 'person_link', 'person_link_session')`);
     // CS-W4 part 2 walls person_link and person_link_session, and part 3b runtime_case: each also has PF-12's firm policy
     // (the walls' own), never a second role policy.
     ok("CS-W3 DW8 pass: one role-only policy on each table the lookups read, for xr_case_lookup's reads only (beside CS-W4's firm wall on the two link tables, and on runtime_case since part 3b)",
       pols === "person_link:case_lookup_read:r:true:xr_case_lookup,person_link:pf12_firm:*:(firm_id = platform_session_firm()):-,person_link_session:case_lookup_read:r:true:xr_case_lookup,person_link_session:pf12_firm:*:(firm_id = platform_session_firm()):-,runtime_case:case_lookup_read:r:true:xr_case_lookup,runtime_case:pf12_firm:*:(firm_id = platform_session_firm()):-", pols);
-    ok("CS-W3 DW8 fail: no CREATE on public; PUBLIC holds no EXECUTE on any of the six; xr_data's members do",
+    const kids = sql(`select string_agg(c.relname || ':' || p.polcmd::text || ':' || pg_get_expr(p.polqual, p.polrelid) || ':' || array_to_string(p.polroles::regrole[], '+'), ',' order by c.relname) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relname in ('filing', 'filing_item', 'review_round') and p.polroles @> array['xr_case_lookup'::regrole::oid]`);
+    ok("QA1076-DOOR DW8 pass: filing, filing_item and review_round each have one role-only read policy for xr_case_lookup (case_lookup_read), and no other policy names it",
+      kids === "filing:r:true:xr_case_lookup,filing_item:r:true:xr_case_lookup,review_round:r:true:xr_case_lookup"
+      && sql(`select count(*) from pg_policy where polname = 'case_lookup_read' and polrelid in ('filing'::regclass, 'filing_item'::regclass, 'review_round'::regclass)`) === "3", kids);
+    ok("CS-W3 DW8 fail: no CREATE on public; PUBLIC holds no EXECUTE on any of the nine; xr_data's members do",
       sql(`select has_schema_privilege('${R}', 'public', 'CREATE')`) === "f"
       && FNS.every((f) => sql(`select has_function_privilege('public', 'case_lookup.${f}', 'EXECUTE')::text || has_function_privilege('xr_app', 'case_lookup.${f}', 'EXECUTE')`) === "falsetrue"));
     ok("CS-W3 DW8 fail: the app's SET ROLE xr_case_lookup is refused, and signing in as it is refused",
