@@ -330,7 +330,8 @@ export class Demo implements OnModuleInit {
    *  read on this computer, no AI); the form finder replayed on each combination's recorded canada.ca page (saved AI
    *  answers, US$0; a combination with none stops with the reason, for a person); each read form's saved AI field-map
    *  answer replayed through the one door (insertProposals) as waiting proposals. No live AI call, no release, no
-   *  library row written directly: the library fills only when people accept and a second person approves. */
+   *  library row written directly: the library fills only when people accept and a second person approves (PL-16c:
+   *  IRCC's cited country lists, official values from IMM 5257 (09-2023) per P-170, the one listed P-149 exception). */
   private async loadSix(actor: Actor, workspaceId: string, t0: number, log: string[], opts: { swap?: Record<string, string> } = {}) {
     const sample = JSON.parse(readFileSync(SAMPLES_SIX, "utf8")) as SampleFile;
     // C10.1: where the load's time goes, step by step (seconds per kind of step, summed), returned with the result.

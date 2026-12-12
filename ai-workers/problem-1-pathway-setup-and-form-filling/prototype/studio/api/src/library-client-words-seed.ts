@@ -31,6 +31,9 @@ export async function seedReleaseContent(db: Db, workspaceId: string, seed: Seed
     if (r.clientWordsStatus === "DRAFTED") out.redrafted++; else out.drafted++;
   }
   // IRCC's country lists: a new published version when the values or the source change; the one before is superseded.
+  // P-149 exception (Lead 7 on #6513, option A): these rows skip the proposal door only because they are official values
+  // cited per P-170, so a list is written only SOURCE_BACKED and with its citation (tests/check_s6_p149.ts holds both).
+  if (!source.trim()) throw new Error("PL-16c: an IRCC country list is written only with its citation (P-170, P-149 exception)");
   for (const fact of Object.keys(COUNTRY_LIST_OF)) {
     const values = options(fact);
     if (!values?.length) continue;
