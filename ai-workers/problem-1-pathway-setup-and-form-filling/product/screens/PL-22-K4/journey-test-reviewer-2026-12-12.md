@@ -37,3 +37,19 @@ I walked these in Playwright Chromium on my own isolated copy :4476, loaded with
 | **Total** | **8.5 / 10** | **Pass** (8 or more, no 0). Most valuable fix: I1, then Nit 2 |
 
 **Could not test:** a real screen reader (I read Chromium's accessibility tree instead), or an intended user walking it unaided (D17 and D20 stay with the founder).
+
+## Round 2 (head 140f43cb74, diff since 250f2702bc; isolated copy :4477, golden demo PASS; US$0)
+| # | Journey | Result |
+|---|---|---|
+| 4 | Author · clicks the greyed Retire first, keeps reading | **Held now** (I1 fixed). The reason is still shown 1.3 s after a click in place, and after Space or Enter while focused. "See where used" then opens Where used |
+| 9 | Author · "what do the marks and numbers mean?" | Tab to the title's (i), or hover it: the intro and the level legend show, word for word, and fit at 1440, 1024 and 375 |
+| 10 | Break-it · focus one greyed control, hover another | Two reasons show at once. Escape or blur clears them (review round 2, Nit 1) |
+- axe 0/0 at 1440, 1024 and 375, and with the (i) tip open. Suite `check_w1_structure_browser.cjs` 149/149 on a fresh copy. 0 console or page errors.
+
+| Criterion | R1 | R2 | Why |
+|---|---|---|---|
+| Next step obvious | ½ | ½ | I1 gone, but keyboard users still have to know that Edit holds Where used |
+| Feedback and state | ½ | 1 | The reason stays after a press. The two-tip case is a Nit |
+| Visual quality | ½ | ½ | Calmer header. Nit 2 at 375 and the K2 sizes remain |
+| The other seven | 7 | 7 | Unchanged from round 1 |
+| **Total** | 8.5 | **9 / 10** | **Pass** (8 or more, no 0) |

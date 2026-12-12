@@ -61,3 +61,47 @@
 - The whole D1 is still 7 until K2 (control sizes) lands.
 
 Reviewer: Changes 250f2702bc95317d7dba49e95f5a8f564686d4f0
+
+---
+
+# PL-22-K4 review, round 2 (diff only, P-277; head 140f43cb741aad24281e31d10da0730c775e8a1d, read `git diff 250f2702bc..HEAD`)
+
+**0 Important, 1 Nit, 0 Pre-existing.** I1 is fixed and I2 is met: S-B D3 is now **8**. Journey score (journey-test, reviewer role, round 2): **9 / 10**, a pass (`journey-test-reviewer-2026-12-12.md`, round 2 section).
+
+**How I checked.** My own isolated copy `k4rev2` on :4477 (`web-fresh.sh ensure`, then `isolated.sh k4rev2 4477 start --ttl 60`, then `demo-golden.sh 4477` PASS). Chromium from `/opt/pw-browsers/chromium`, actor `xr-actor=user-A`. I ran the PL-22a `shoot.cjs` with BASE :4477 and S-B only, at 1440, 1024 and 375. I wrote my own Playwright walks for mouse, keyboard and the accessibility tree over CDP. Then I restarted the copy fresh and ran `check_w1_structure_browser.cjs 4477 xr_studio_k4rev2`: **149 passed, 0 failed**. The working tree was still clean afterwards. Live AI was off and the cost was US$0. The copy is stopped.
+
+## Round-1 findings
+| # | Status | Evidence |
+|---|---|---|
+| I1 (a click closed the reason) | **Fixed** (b943f2af6f). This fixes the root cause: Radix's close on press is now ignored for this tip (see Nit 1 below for how wide that guard is) | At 1440: hover the greyed Retire on "Visitors", then click in place. The reason is still shown 1.3 s later. Focus it, then press Space: shown after 1.2 s. Press Enter: shown after 1.2 s. No impact panel opens. **Escape** closes it. **Blur** (Tab away, or a click elsewhere) closes it. **Pointer leave closes it when the control is not focused.** After a click, "See where used" opens Where used. The new step `check_w1_structure_browser.cjs:177-186` passes. It reads the state after a real `mouse.down/up` in place, with no move-away |
+| I2 (D3 7 < 8) | **Met** (140f43cb74, Lead 17). D3 = 8, see below | The words are moved word for word. Compared with `git show 250f2702bc:…/web/src/pages/structure.tsx`, the intro sentence is identical (`structure.tsx:207`), and so are the four level words and "Numbers show the order on this page, not IRCC codes." (`:208`). The only change is the "·" separator before that sentence, which was dropped because the sentence now has its own line. That is punctuation, not a word, so I accept it. Neither text is in `main` any more. The (i) tip opens on keyboard focus (Tab from the h1 lands on it) and on hover, and closes when the pointer leaves. Its accessible description is the whole tip text. The tip fits at 1440 (x 315–635), 1024 and 375 (x 55–375). axe is 0 serious and 0 critical with the tip open at 1440 and 375 |
+| Nit 1 (stale test header) | Fixed (`check_w1_structure_browser.cjs:6`) | |
+| Nit 2 (the tip covers the row name at 375) | Open, still a Nit. Not raised again | |
+| Pre-existing 1 (an explicit `undefined` overrode the tooltip's describedby) | Fixed in this PR (`lifecycle/index.tsx:40`, spread only when greyed) | Over CDP: the enabled "Retire Visitor visa" now has description = its tooltip text ("Released, so it is kept: …"), once. Edit's description is its tooltip text. The greyed Retire's description is only the reason (`why-visitors`), and nothing is duplicated. REVIEW.md §3 logs Pre-existing findings for a later row. This one was changed on a line the PR already edits, and it removes a bug, so I raise nothing. **The Lead may note it** |
+
+## S-B re-scored (PL-22a method, rubric `design/ux-2026-11-11/01-rubric.md`)
+**Measured at the head:** the method's count (sr-only text included) is **248** at 1440, **184** at 1024 and **87** at 375. That matches the builder. My visible-only count (no `.sr-only`) at 1440 is **178** words. **59** of them sit above the first row (it was 98 in round 1), and the first row's top is at 378 px. **12** rows are in view (11 of them whole). At 1024 it is 136 visible words with 57 above the first row. At 375 it is 63 visible words. There is no sideways scroll at any of the three widths. axe is 0/0 at all three, with the tip closed and with it open. Type sizes in `main` are 12/14/16 plus the 24 px h1.
+
+| Dim | Before (audit) | Round 1 (250f2702bc) | Now (140f43cb74) | ≥ 8? | Evidence |
+|---|---|---|---|---|---|
+| **D1 Polish, the K4 part** | 6 | 8 | **8** | **Yes** | It only gets calmer: the 12 px legend line and the 14 px intro line have left the header block, so one focal point (the title and Add) reads before the tree. Each panel still has at most 3 sizes. The tip is a single type style. The whole D1 stays **7** because of the K2 sizes (20/28 px controls) and the 4/8/12 radii, which are outside K4 |
+| **D3 Cognitive load** | 5 | 7 | **8** | **Yes** | The anchor-8 clauses: (1) the job (h1 and Add), the status (the count line, the Pathway chips and the status in each row) and the next step (Add, Edit · Retire) are all in the first viewport. (2) Every count says what it counts ("2 pathways · 5 programs…", "3 combinations"). (3) The details are folded: the intro and the legend are behind the (i). (4) There are no keys. (5) Nothing has to be remembered between screens. On the "~120 words" clause: the page's own text above the tree is 59 words, half the budget. The other ~119 visible words are 12 rows of the tree, one name, one status and Edit · Retire per row, grouped by level. That is the screen's content, not load added on top of it. The measure that is still high is the repeated Edit · Retire on every row, and that is D2's concern (unchanged at 6), not K4's. I score D3 as **8, at the low edge**: the method's raw count (248) is still about double 120, so a stricter reading of the clause would give 7. I hold 8 because the excess is the content rows and not chrome |
+| **D11 Responsive** | 3 | 8 | **8** | **Yes** | No sideways scroll at 375 (the method and the suite step). Rows stack, and no control is cut off. The new (i) tip fits inside 375 (x 55–375, though with no margin on the right). The count line wraps cleanly. Nit 2 (the tip covers the row name) is carried |
+
+**Weighted (§4):** 6.0 before, 6.5 in round 1, **6.6 now** (172.5 / 26, with D1 counted at 7 and only D3 changed, 7 → 8).
+
+**Done-when scores:** D3 **8 (≥ 8)**, D11 **8 (≥ 8)**, D1 for the K4 part **8 (≥ 8)**.
+
+## Findings (round 2, inside the diff only)
+**Nit**
+1. **The keep-open guard checks state, not the event (bug class: over-broad guard).** `web/src/components/status.tsx:32` ignores *every* close while the trigger is hovered **or focused**. It was meant to ignore only the close on press. A click leaves the button focused, so after a click: (a) moving the pointer away no longer closes the reason. It stays over the row above until blur or Escape, which contradicts the doc comment at `status.tsx:15` ("the pointer leaving … still [close it]"). (b) Radix's one-tip-at-a-time close is ignored too. With "Visitors" Retire focused, hovering "Study permits" Retire shows **both** reasons stacked (my shot at 1440: two tooltips, side by side in the Retire column). Nothing is lost and both are correct: Escape or blur clears them, and a tip that stays while its control is focused still meets WCAG 1.4.13. That is why this is a Nit. **Fix:** set a ref on the trigger's `pointerdown` and on keydown Space/Enter, ignore only the close that arrives in that press (clear the ref on the next frame), and keep the focus rule only for the 600 ms scroll case. Then add a step: click, move away, and the reason is gone; focus one control, hover another, and one tip shows.
+
+## Held
+- No new words were added (Lead 17: "no new copy"). The count line and the column headings stay. Test step `check_w1_structure_browser.cjs:148-151` fails on the old code, because `main` there contains "Where every combination sits". The tip is portalled outside `main`, so the step is valid.
+- `keepOnPress` is passed only where RowAction has its own reason (`own`), so every other `Tip` behaves as before. The suite's other RowAction and tooltip steps pass (149/149). There were 0 console or page errors in my walks.
+
+## Could not check / Questions
+- I did not test with a real screen reader, only Chromium's accessibility tree. I did not run touch (tap) behaviour on a device.
+- Question for the Lead: D3 = 8 rests on reading "~120 words" as the page's own text, not the tree rows (the reasoning is in the D3 row above). If the Lead reads the raw count literally, S-B D3 stays 7 until the per-row Edit · Retire is reduced (D2's work).
+
+Reviewer: Approve 140f43cb741aad24281e31d10da0730c775e8a1d
