@@ -22,8 +22,26 @@ PL-10's files (`tokens.css`, `email-layout.ts`, the token file and script, the r
 1. `group` field on `ACCOUNT_SECTIONS` and `WORK_MENU` entries; `nav-config.ts` (groups, `navSections`, `groupOf`, `placeCrumb`). Done.
 2. `frame.tsx` `AccountMenu` draws the groups in both menus; `Place` puts the group as the first crumb. Done.
 3. `PageScaffold` in `components/frame.tsx`; Team, Firm profile and Offices on it. Done.
-4. New `tests/check_adopt05_nav_shell_browser.ts`; selector change in the 26 files; the four assertions rewritten (before/after below).
-5. Isolated copy: the new check, `check_bk3_frame_browser.cjs`, `check_bk3_frame.ts`, the changed checks; screenshots at 375/1024/1440; keyboard walk; axe.
+4. New `tests/check_adopt05_nav_shell_browser.ts`; selector prefix `nav[aria-label="My account"]` → `[data-staff-menu]` in 26 files (54 places; `data-account-section` unchanged); the four assertions rewritten (below). Done.
+5. Isolated copies: the new check, `check_bk3_frame_browser.cjs`, `check_bk3_frame.ts` and every changed check; screenshots at 375/1024/1440; keyboard walk; axe. Done (results below).
+Touch beyond the row's list (the tech lead's Q1 (A) and challenge M3): the 26 test files, `staff/team-page.tsx`, `settings/firm-profile-page.tsx`, `settings/offices-page.tsx`, and module card rows `web/src/MODULE.rows/ADOPT-05.md` and `web/src/components/MODULE.rows/ADOPT-05.md`. No `qa/built` file: ADOPT-05 sits under the R1.80 anchor and has no capability row.
+
+## The four rewritten assertions (Q1 (A): same intent, none weaker)
+1. `check_bk384_names_browser.ts` N3, Work list.
+   Before: the "Work" landmark's links equal `WORK_MENU` (8 addresses, in order).
+   After: every `WORK_MENU` address is in the side column exactly once, and the "Work" landmark's links equal a fixed list (Home, Tasks, Leads, Prospects, Bookings, Reports, Complaints, in order). This is stricter: a duplicate now fails, and so does any wrong order.
+2. `check_bk384_names_browser.ts` N3, box entries.
+   Before: Team, Licences, Security, Terms, Profile and Availability are all links in the "My account" landmark.
+   After: Team, Licences, Security and Terms are links in the "Firm settings" landmark, and Profile and Availability in "My account". This is stricter: each entry must be in its named group. (The click loop on each Work-list link now finds it anywhere in the side column; that is a selector change, review I1.)
+3. `check_pf6a_frame_browser.ts` DW6.
+   Before: the "My account" landmark's `data-account-section` labels equal `visibleSections(ACCOUNT_SECTIONS, keys)`, in order.
+   After: the side column's `data-account-section` labels are the same set as `visibleSections(…)` (none dropped, none added), and in the nav config's group order. The planted-entry half also gains `group: "account"`.
+4. `check_pf18h_home_browser.ts`.
+   Before: the "My account" landmark's first link is /home.
+   After: the side column's first link is /home, and it is also the first link of the "Work" landmark. This is stricter.
+5. `check_demo_link.ts` (source).
+   Before: `frame.tsx` contains `WORK_MENU.map(` and `aria-label="Work"`, `DEMO_MENU.map(` and `aria-label="Demo"`.
+   After: `frame.tsx` calls `navSections(` and labels each group with `aria-label={s.group.label}`; `nav-config.ts` reads `WORK_MENU` and names a `label: "Work"` group; the Demo half is unchanged.
 
 ## Done when; stop after 3 tries on the same failing step
 Done when: `tests/check_adopt05_nav_shell_browser.ts` exits 0 on a fresh isolated copy: every entry of today's two lists appears exactly once, in its group, in both menus; a person without an entry's key does not see it (`visibleSections` unchanged); three staff pages show the crumb trail ending at their h1; `check_bk3_frame_browser.cjs` and `check_bk3_frame.ts` pass unchanged; keyboard-only walk; axe-core 0 serious or critical; widths 375, 1024 and 1440; US$0, no live AI.
