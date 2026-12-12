@@ -8,7 +8,7 @@
 // applicable with a reason. A line that was requested, has a file or is Not applicable stays on the person's list when
 // the answers no longer call for it (kept), so nothing asked for or received silently disappears. Audit lines name the
 // document type, the person's role and the case by its short id, never a file's contents (RT-17).
-import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Inject, Injectable, Param, Post, UploadedFiles, UseGuards, UseInterceptors, type CanActivate, type ExecutionContext } from "@nestjs/common";
+import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Inject, Injectable, Optional, Param, Post, UploadedFiles, UseGuards, UseInterceptors, type CanActivate, type ExecutionContext } from "@nestjs/common";
 import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { HttpException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { problemFromZod } from "../../contracts/programs.ts";
-import { ACCEPT_FROM, ChangeProviders, MAX_DOCUMENT_BYTES, REJECT_FROM, Reject, NOT_APPLICABLE_FROM, NotApplicable, REQUEST_FROM, SeenVersion, STATE_WORDS, UPLOAD_FROM, WAIVE_FROM, Waive, type LineState, type StoredDocument } from "../../contracts/documents.ts";
+import { ACCEPT_FROM, AddOther, ChangeProviders, MAX_DOCUMENT_BYTES, MISSING_STATES, REJECT_FROM, Reject, NOT_APPLICABLE_FROM, NotApplicable, REQUEST_DUE_DAYS, REQUEST_FROM, RequestAll, RequestLine, SeenVersion, STATE_WORDS, UPLOAD_FROM, WAIVE_FROM, Waive, type LineState, type StoredDocument } from "../../contracts/documents.ts";
 import { candidatesOf, caseChecklist, chosenProviders, mayProvide, roleWords, type PersonLine } from "../../engine/runtime/case-checklist.ts";
 import { fmtDate, onFileFrom } from "../../engine/runtime/stages.ts";
 import { readSpec } from "./routes-data.ts";
@@ -32,6 +32,15 @@ import type { FilesPort } from "../../ports/files.ts";
 import { checkFile, KINDS, NOTHING_STORED, SCRIPTS_FLAG, type Checked, type FileKind, type RefusalReason } from "./platform/files/file-type.ts";
 import { flagsOf, translationLines, type DocFlags, type TranslationLine } from "./case-document-flags.ts"; // CS-D7
 import type { SnapTypeDefaults } from "../../engine/snapshot.ts";
+import { DocumentRequestedPayload, EVENT } from "../../ports/events.ts";   // AG9-REQUEST
+import type { MessagePort } from "../../ports/messages.ts";
+import { normaliseAddress } from "../../ports/consent.ts";
+import { logPort } from "./platform/observability/log.ts";
+import { systemClock, type ClockPort } from "../../ports/clock.ts";   // AG9-REQUEST: the firm's today (P-607)
+import { deadlineDay } from "./case-stages.ts";
+/** features/platform-messages.ts's MESSAGE_PORT, by its global name: importing that file loads the platform's settings at
+ *  import, which a unit test of this file (no environment) must not need. */
+const MESSAGE_PORT = Symbol.for("platform.MessagePort");
 
 type H = string | undefined;
 type Upload = { fieldname?: string; originalname?: string; mimetype?: string; buffer?: Buffer; size?: number };
@@ -49,6 +58,9 @@ export type LineTarget = Awaited<ReturnType<CaseChecklists["lineUploadTarget"]>>
 /** A checklist line as the API answers it: the derived line with its stored id, state and documents (M3-CONTRACT C6.4). */
 export type StoredLine = Omit<PersonLine, "state" | "documents"> & { state: LineState; state_words: string; state_reason: string | null; state_by: string | null; state_at: string | null;
   version: number; documents: (StoredDocument & { flags?: DocFlags; scan?: ScanState; scan_words?: string })[]; kept: boolean; derived_id: string;
+  /** AG9-REQUEST: the date the latest request asks for it by (YYYY-MM-DD), else null; `other`: an "Other" line the
+   *  officer named for this person (AG-9-63). */
+  due_on: string | null; other: boolean;
   /** CS-D7 (map row 70): the warnings its current files' flags give (expired, too old): never a block. */
   flag_warnings: string[];
   /** C6.15: on a line with a substitute set, whether the person's current files meet it, by member, in words. */
@@ -149,13 +161,35 @@ export function memberOf(line: Parameters<typeof pickMember>[0], raw: unknown): 
 const ENDS_SENTENCE = /[.?!…。？！؟][\p{Pe}\p{Pf}"']*$/u;
 export const clientRejectWords = (reason: string | null) => `The file you sent could not be accepted${reason ? `. Reason: ${ENDS_SENTENCE.test(reason) ? reason : `${reason}.`}` : "."} Please upload it again.`;
 
+/** AG9-REQUEST: what one person's request email answered (the words staff read after the request). */
+export type Asked = { subject: string; label: string; emailed: boolean; words: string };
+class Changed extends Error { constructor(readonly lineId: string) { super("changed"); } }
+const ymd = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);   // utc-day: a @db.Date column comes back as UTC midnight of its calendar date
+/** "26 December 2026" (a calendar date, read in UTC: it has no time). */
+export const fmtDue = (due: string) => new Date(`${due}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+/** AG9-REQUEST: the due date sent, which must be today or later (422), else the firm's default (REQUEST_DUE_DAYS after
+ *  today). Today is the firm's day in its own time zone, from the clock port (dueToday). */
+export function dueOf(raw: string | undefined, today: string): string {
+  if (raw === undefined) { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + REQUEST_DUE_DAYS); return d.toISOString().slice(0, 10); }   // utc-day: adds days to a calendar date (no instant), so UTC keeps it exact
+  if (raw < today) fail(`The due date ${fmtDue(raw)} has passed: choose today or a later date. Nothing was requested.`, HttpStatus.UNPROCESSABLE_ENTITY);
+  return raw;
+}
+/** AG9-REQUEST: the request email (wording Sample): what is asked, by when, and where to upload it (their own link). */
+export const REQUEST_SUBJECT = "Documents requested for your application (Sample)";
+export const requestText = (labels: string[], due: string) =>
+  `The firm handling your application asks you for ${labels.length === 1 ? "this document" : `these ${labels.length} documents`} by ${fmtDue(due)}:\n${labels.map((l) => `- ${l}`).join("\n")}\nPlease upload ${labels.length === 1 ? "it" : "them"} through your own link, with the upload button next to ${labels.length === 1 ? "it" : "each"}.\nIf you no longer have your link, ask the firm to send it again.`;
+
 /** M3-S4 (P-172): why a never waivable line is refused a waiver or Not applicable, in words. */
 const neverWords = (doc: string, who: string, act: string) => `${doc} for ${who} cannot be ${act}: its line in the release is never waivable, so Ready to file waits until it is received. Nothing was changed.`;
 
 @Injectable()
 export class CaseChecklists {
   constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(Db) private readonly db: Db, @Inject(Audit) private readonly audit: Audit,
-    @Inject(CaseFiles) private readonly files: FilesPort) {}
+    @Inject(CaseFiles) private readonly files: FilesPort, @Optional() @Inject(MESSAGE_PORT) private readonly msg?: MessagePort<Prisma.TransactionClient>) {}
+  /** P-607: today comes from the clock port (a suite sets a FakeClock here). */
+  clock: ClockPort = systemClock;
+  /** AG9-REQUEST: the due date asked for, checked against today in the case's firm's time zone. */
+  private async dueFor(c: { firmKey: string }, raw: string | undefined) { return dueOf(raw, (await deadlineDay(this.db, this.clock, c.firmKey)).today); }
 
   async list(actor: Actor, caseId: string) {
     return this.stored(await this.r.reach(actor, caseId, "officer"));
@@ -265,18 +299,24 @@ export class CaseChecklists {
         const reason = kept ? `${l.reason} Kept on the list: it is ${STATE_WORDS[state]}${documents.length ? " and has a file" : ""}, so it is not dropped when the answers change.` : l.reason;
         // M3-S4 review m1: a kept line no longer needed blocks nothing, so it does not say never waivable either.
         return { ...l, ...providersNow(l, row), ...(kept ? { never_waivable: false, never_if: undefined } : {}), id: row?.id ?? l.id, derived_id: l.id, reason, required: kept || ((state === "not_applicable" || state === "waived") && !l.never_waivable) ? false : l.required, state, state_words: STATE_WORDS[state], state_reason: row?.stateReason ?? null,
-          state_by: row?.stateBy ?? null, state_at: row?.stateAt?.toISOString() ?? null, version: row?.version ?? 0, documents, kept, flag_warnings: state === "not_applicable" || state === "waived" ? [] : documents.filter((x) => x.current).flatMap( /* break R2-m4 */ (x) => x.flags.warnings), set_status: setStatusOf(l, currentKeys(p.subject, l)), ...((): { on_file?: NonNullable<ReturnType<typeof onFile>> } => { const f = onFile(p.subject, l.document.key); return f ? { on_file: f } : {}; })() };
+          state_by: row?.stateBy ?? null, state_at: row?.stateAt?.toISOString() ?? null, version: row?.version ?? 0, documents, kept, due_on: ymd(row?.dueOn), other: !!row?.otherName, flag_warnings: state === "not_applicable" || state === "waived" ? [] : documents.filter((x) => x.current).flatMap( /* break R2-m4 */ (x) => x.flags.warnings), set_status: setStatusOf(l, currentKeys(p.subject, l)), ...((): { on_file?: NonNullable<ReturnType<typeof onFile>> } => { const f = onFile(p.subject, l.document.key); return f ? { on_file: f } : {}; })() };
       };
       // A line no longer needed that was acted on (requested, a file, Not applicable) stays on the person's list.
       const acted = (l: PersonLine) => { const row = rowOf.get(`${p.subject}|${l.document.key}`); return !!row && (row.state !== "not_requested" || filesOf(p.subject, l).length > 0); };
       const keptWaiting = p.waiting.filter(acted), keptNot = p.not_needed.filter(acted);
       // Break M1: a person marked not travelling has no derived lines at all; a line acted on for them is kept as it was.
       const listed = new Set([...p.lines, ...p.waiting, ...p.not_needed].map((l) => l.document.key));
-      const orphans = rows.filter((x) => x.subjectId === p.subject && !listed.has(x.documentType) && (x.state !== "not_requested" || docsOf(p.subject, x.documentType).length > 0))
+      // AG9-REQUEST (AG-9-63): an "Other" document the officer named for this person is on their list, needed, until it is
+      // marked Not applicable (it never blocks Ready to file: the release does not ask for it).
+      const others = rows.filter((x) => x.subjectId === p.subject && x.otherName)
+        .map((x): PersonLine => ({ id: `${p.subject}:${x.lineage}`, document_type: x.documentType, label: x.otherName!, state: "not_requested", required: false, documents: [],
+          reason: "Asked for by the case officer: an Other document, not in the release's list.",
+          need: "needed", lineage: x.lineage, also_from: [], document: { key: x.documentType, name: x.otherName! }, missing: [], base: false, provided_by: "client", alternatives: [], quote: null, rule: null, set: null, waivable: false, never_waivable: false, who: "", who_words: "Asked by the case officer", shared: null, providers: [], providers_rule: null, providers_words: null }));
+      const orphans = rows.filter((x) => x.subjectId === p.subject && !x.otherName && !listed.has(x.documentType) && (x.state !== "not_requested" || docsOf(p.subject, x.documentType).length > 0))
         .map((x): PersonLine => ({ id: `${p.subject}:${x.lineage}`, document_type: x.documentType, label: typeName(x.documentType), state: "not_requested", required: false, documents: [],
           reason: p.applies ? `No longer required: ${d.release_label ?? "the case's release"} no longer asks this person for it; its uploads are kept and listed.` : `${p.label} is not travelling with the application now, so the release asks nothing of them.`,
           need: "not_needed", lineage: x.lineage, also_from: [], document: { key: x.documentType, name: typeName(x.documentType) }, missing: [], base: false, provided_by: "client", alternatives: [], quote: null, rule: null, set: null, waivable: false, never_waivable: false, who: "", who_words: "", shared: null, providers: [], providers_rule: null, providers_words: null }));
-      const lines = [...p.lines.map((l) => out(l, false)), ...keptWaiting.map((l) => out(l, true)), ...keptNot.map((l) => out(l, true)), ...orphans.map((l) => out(l, true))];
+      const lines = [...p.lines.map((l) => out(l, false)), ...others.map((l) => out(l, false)), ...keptWaiting.map((l) => out(l, true)), ...keptNot.map((l) => out(l, true)), ...orphans.map((l) => out(l, true))];
       // CS-D7 (3): one "Translation + translator's affidavit" line per current document that needs one, worked out on read.
       const off = new Set(rows.filter((x) => x.subjectId === p.subject && (x.state === "not_applicable" || x.state === "waived")).map((x) => x.documentType)); // break m3
       const translations: TranslationLine[] = translationLines(docs.filter((x) => x.subjectId === p.subject && !off.has(x.documentType)), (k) => { const t = types.find((y) => y.key === k); return t ? { name: t.name, defaults: t.defaults } : undefined; }, d.today);
@@ -346,7 +386,133 @@ export class CaseChecklists {
     return this.moved(c, id);
   }
 
-  request(actor: Actor, id: string, body: unknown) { const b = parse(SeenVersion, body); return this.setState(actor, id, REQUEST_FROM, "requested", null, "requested", b.version); }
+  /** AG9-REQUEST (AG-9-6, AG-9-8): request one line, with a due date (left out: the firm's default). Asking again for a
+   *  line already Requested changes nothing unless a different due date is sent, which asks again with that date. Every
+   *  request writes `document.requested` and emails the person the line is for (one email listing it). */
+  async request(actor: Actor, id: string, body: unknown) {
+    const b = parse(RequestLine, body);
+    const { c, row, shown, person } = await this.line(actor, id, "officer");
+    const due = await this.dueFor(c, b.due_on);
+    // Break M3: the version the person saw, when sent, must still be the line's (checked first, as setState does).
+    if (b.version !== undefined && b.version !== row.version) fail(`${shown.label} for ${person.label} changed after you opened it (it is ${STATE_WORDS[row.state as LineState]} now): read the checklist again to see its state now, then try again. Nothing was changed.`, HttpStatus.CONFLICT);
+    if (row.state === "requested" && (b.due_on === undefined || ymd(row.dueOn) === due)) return { ...(await this.moved(c, id)), request_email: null };   // already asked, nothing new
+    if (row.state !== "requested" && !REQUEST_FROM.includes(row.state as LineState)) fail(`${shown.label} for ${person.label} is ${STATE_WORDS[row.state as LineState]}: it cannot be marked Requested now. Nothing was changed.`, HttpStatus.CONFLICT);
+    const [sent] = await this.ask(actor, c, [{ row, label: shown.label, person }], due, b.version === undefined);
+    return { ...(await this.moved(c, id)), request_email: sent?.words ?? null };
+  }
+
+  /** AG9-REQUEST (AG-9-9): Request all missing for one person or the whole case, in one action: every line on their list
+   *  with nothing received yet (MISSING_STATES), each with the due date; one email per person listing what is asked. */
+  async requestAll(actor: Actor, caseId: string, body: unknown) {
+    const b = parse(RequestAll, body);
+    const c = await this.r.reach(actor, caseId, "officer");
+    const due = await this.dueFor(c, b.due_on);
+    const list = await this.stored(c);
+    if (!list.derived) fail("This case's checklist is not worked out, so nothing can be requested. Nothing was changed.", HttpStatus.CONFLICT);
+    const people = list.people.filter((p) => !b.subject_id || p.subject === b.subject_id.toLowerCase());
+    if (b.subject_id && !people.length) fail("That person is not on this case.", HttpStatus.NOT_FOUND);
+    const rows = await this.db.checklistLine.findMany({ where: { caseId: c.id, stageId: c.stage.id } });
+    // Review I-1: a line already asked by this same date is asked again by nobody (no second event, no second email):
+    // pressed twice, the second Request all missing asks for nothing new.
+    const missing = people.flatMap((p) => p.lines.filter((l) => !l.kept && MISSING_STATES.includes(l.state) && UUID.test(l.id)).map((l) => ({ row: rows.find((x) => x.id === l.id)!, label: l.label, person: p }))
+      // Copilot on #6571: the line's state as read now decides, not the list's (an upload in between leaves it out).
+      .filter((x) => !!x.row && MISSING_STATES.includes(x.row.state as LineState)));
+    const items = missing.filter((x) => ymd(x.row.dueOn) !== due);
+    if (!items.length) return { requested: 0, due_on: due, emails: [], words: missing.length ? `Everything missing${b.subject_id ? ` for ${people[0].label}` : ""} is already requested by ${fmtDue(due)}: nothing new was requested.` : `Nothing is missing${b.subject_id ? ` for ${people[0].label}` : ""}: nothing was requested.` };
+    const emails = await this.ask(actor, c, items, due, false, true);
+    return { requested: items.length, due_on: due, emails, words: `Requested ${items.length} document${items.length === 1 ? "" : "s"}, due ${fmtDue(due)}.` };
+  }
+
+  /** AG9-REQUEST (AG-9-63): the case officer adds an "Other" document, named in words, for one person: a line of its own
+   *  on that person's list only, requested at once with its due date. */
+  async addOther(actor: Actor, caseId: string, body: unknown) {
+    const b = parse(AddOther, body);
+    const c = await this.r.reach(actor, caseId, "officer");
+    const due = await this.dueFor(c, b.due_on);
+    const list = await this.stored(c);
+    const person = list.derived ? list.people.find((p) => p.subject === b.subject_id.toLowerCase()) : undefined;
+    if (!person) fail("That person is not on this case.", HttpStatus.NOT_FOUND);
+    const lineage = `other:${randomUUID()}`;
+    // Review N-1: the line is made in the request's own transaction, so a request that fails leaves no Other line behind.
+    const id = randomUUID();
+    // Break MAJ-1: one Other line per person per name (letter case and spaces aside), unless the earlier one is Not
+    // applicable; checked with the person's row held, so two at the same moment are one line and one 409.
+    const same = (x: string) => x.toLocaleLowerCase("en").replace(/\s+/g, " ").trim();
+    const make = async (tx: Prisma.TransactionClient) => {
+      await tx.$queryRaw`SELECT subject_id FROM case_participant WHERE case_id = ${c.id}::uuid AND subject_id = ${person!.subject}::uuid FOR UPDATE`;
+      const had = await tx.checklistLine.findMany({ where: { caseId: c.id, stageId: c.stage.id, subjectId: person!.subject, otherName: { not: null }, state: { not: "not_applicable" } }, select: { otherName: true } });
+      if (had.some((x) => same(x.otherName!) === same(b.name))) fail(`${person!.label} is already asked for "${b.name}": use that line (its ⋯ menu changes the due date). Nothing was added.`, HttpStatus.CONFLICT);
+      return makeLine(tx);
+    };
+    const makeLine = (tx: Prisma.TransactionClient) => tx.checklistLine.create({ data: { id, workspaceId: c.workspaceId, caseId: c.id, stageId: c.stage.id, subjectId: person!.subject, documentType: lineage, lineage, otherName: b.name } });
+    const row = { id, version: 1, state: "not_requested", stateReason: null, stateBy: null, stateAt: null, subjectId: person!.subject };
+    const [sent] = await this.ask(actor, c, [{ row, label: b.name, person: person! }], due, false, false, make);
+    return { ...(await this.moved(c, id)), request_email: sent?.words ?? null };
+  }
+
+  /** AG9-REQUEST: the lines asked, in one transaction: each line Requested with its due date (on the version read; a line
+   *  changed since rolls the whole request back, 409), one `document.requested` and one audit line per line, then one email
+   *  per person listing what is asked. The emails leave after the commit. `sameIsDone`: a double click on one line (the
+   *  same request at the same moment) is one request, not a conflict (break m4). */
+  private async ask(actor: Actor, c: Reached, items: { row: { id: string; version: number; state: string; stateReason: string | null; stateBy: string | null; stateAt: Date | null; subjectId: string }; label: string; person: { subject: string; label: string; role: string } }[], due: string, sameIsDone: boolean, bulk = false, make?: (tx: Prisma.TransactionClient) => Promise<unknown>) {
+    const now = new Date(), outbox: string[] = [], dueDate = new Date(`${due}T00:00:00Z`);
+    let emails: Asked[] = [];
+    try {
+      emails = await this.db.$transaction(async (tx) => {
+        const audit = new Audit(tx as never);
+        if (make) await make(tx);
+        for (const it of items) {
+          // Request all missing keeps a Rejected line Rejected, with the reason the client reads, and only sets its due date.
+          const keep = bulk && it.row.state === "rejected";
+          // Copilot on #6571: the update holds the state it read as well as the version, so a line changed since is a 409.
+          const n = await tx.checklistLine.updateMany({ where: { id: it.row.id, version: it.row.version, state: it.row.state }, data: keep ? { dueOn: dueDate, version: { increment: 1 } } : { state: "requested", stateReason: null, stateBy: actor.id, stateAt: now, dueOn: dueDate, version: { increment: 1 } } });
+          if (n.count !== 1) throw new Changed(it.row.id);
+          await tx.moduleEvent.create({ data: { firmId: c.firmId!, type: EVENT.DOCUMENT_REQUESTED, subjectId: it.row.id, payload: DocumentRequestedPayload.parse({ caseId: c.id, lineId: it.row.id, subjectId: it.row.subjectId, dueOn: due, requestedAt: now.toISOString() }) } });
+          const was = it.row.stateReason ? { from: it.row.state, from_reason: it.row.stateReason, from_by: it.row.stateBy, from_at: it.row.stateAt?.toISOString() ?? null } : {};
+          await audit.log(c.workspaceId, actor.id, "requested", "checklist line", it.row.id, `${actor.name} requested ${it.label} for the ${it.person.role} on case ${short(c.id)} (${keep ? "still Rejected, asked again" : `${STATE_WORDS[it.row.state as LineState]} to Requested`}), due ${fmtDue(due)}`, { to: keep ? "rejected" : "requested", due_on: due, ...(keep ? {} : was) });
+        }
+        const out: Asked[] = [];
+        for (const subject of [...new Set(items.map((x) => x.row.subjectId))]) {
+          const mine = items.filter((x) => x.row.subjectId === subject);
+          out.push(await this.mailAsk(tx, c, mine[0].person, mine.map((x) => x.label), due, outbox));
+        }
+        return out;
+      });
+    } catch (e) {
+      if (!(e instanceof Changed)) throw e;
+      const now2 = await this.db.checklistLine.findUnique({ where: { id: e.lineId }, select: { state: true, dueOn: true } });
+      if (sameIsDone && items.length === 1 && now2?.state === "requested" && ymd(now2.dueOn) === due) return [];
+      fail("Someone changed a line of this request after you opened it: read the checklist again to see its state now, then try again. Nothing was requested.", HttpStatus.CONFLICT);
+    }
+    if (outbox.length && this.msg) await this.msg.dispatch(c.firmId, outbox).catch((x: unknown) => logPort.error("case_document_request_dispatch_failed", x, { firmId: c.firmId }));
+    return emails;
+  }
+
+  /** AG9-REQUEST: one email to the person, listing what is asked and the due date, through their own link's address (an
+   *  accepted link first, else the newest live one: as the re-upload ask, documents/reupload-ask.ts rule 3). A person with
+   *  no link (the principal, who has no email address in the case's records) is not emailed: the answer says so, and
+   *  the request stands. A refused or failed send rolls back the email alone (a savepoint), never the request. */
+  private async mailAsk(tx: Prisma.TransactionClient, c: Reached, person: { subject: string; label: string }, labels: string[], due: string, outbox: string[]): Promise<Asked> {
+    const no = (why: string): Asked => ({ subject: person.subject, label: person.label, emailed: false, words: `Not emailed to ${person.label}: ${why}` });
+    const links = await tx.personLink.findMany({ where: { subjectId: person.subject, voidedAt: null, expiresAt: { gt: new Date() } }, orderBy: [{ sentAt: "desc" }, { id: "desc" }], select: { id: true, address: true, addressMasked: true, acceptedAt: true } });
+    const to = links.find((l) => l.acceptedAt) ?? links[0];
+    if (!to) return no("they have no working link with an email address. Send them their own link, or tell them what is needed.");
+    try { normaliseAddress("EMAIL", to.address); } catch { return no("their link's address cannot take email."); }
+    if (!this.msg) return no("email is not set up on this server.");
+    await tx.$executeRawUnsafe("SAVEPOINT case_document_request");
+    try {
+      const r = await this.msg.send(tx, { firmId: c.firmId!, person: { kind: "CASE_PARTY", id: person.subject }, channel: "EMAIL", class: "TRANSACTIONAL", address: to.address,
+        content: { subject: REQUEST_SUBJECT, text: requestText(labels, due) }, idempotencyKey: `case.document.request:${person.subject}:${randomUUID()}` });
+      await tx.$executeRawUnsafe("RELEASE SAVEPOINT case_document_request");
+      if (r.state === "SUPPRESSED" || r.state === "FAILED" || r.state === "BOUNCED") return no("this address does not take email from the firm.");
+      if (!r.repeated) outbox.push(r.outboxId);
+      return { subject: person.subject, label: person.label, emailed: true, words: `Emailed to ${to.addressMasked}: ${labels.length} document${labels.length === 1 ? "" : "s"}, due ${fmtDue(due)}.` };
+    } catch (x) {
+      await tx.$executeRawUnsafe("ROLLBACK TO SAVEPOINT case_document_request");
+      logPort.error("case_document_request_email_failed", x, { firmId: c.firmId });
+      return no("the email could not be queued. Tell them, or request again later.");
+    }
+  }
 
   /** M3-S4 (P-172): a line its release marks never waivable cannot be marked Not applicable either (that would lift its
    *  block on Ready to file by another name); refused in words, nothing changed. */
@@ -532,6 +698,8 @@ export class CaseChecklistsController {
   constructor(@Inject(CaseChecklists) private readonly x: CaseChecklists) {}
   @Get("cases/:id/checklist") list(@Headers("x-actor") a: H, @Param("id") id: string) { return this.x.list(actorOf(a), id); }
   @Post("checklist-lines/:id/request") @HttpCode(200) request(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.request(actorOf(a), id, b); }
+  @Post("cases/:id/checklist/request-missing") @HttpCode(200) requestAll(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.requestAll(actorOf(a), id, b); }   // AG9-REQUEST
+  @Post("cases/:id/checklist/other") @HttpCode(201) addOther(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.addOther(actorOf(a), id, b); }   // AG9-REQUEST
   @Post("checklist-lines/:id/waive") @HttpCode(200) waive(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.waive(actorOf(a), id, b); }
   @Post("checklist-lines/:id/not-applicable") @HttpCode(200) notApplicable(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.notApplicable(actorOf(a), id, b); }
   @Post("checklist-lines/:id/accept") @HttpCode(200) accept(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.accept(actorOf(a), id, b); }
