@@ -235,10 +235,10 @@ try {
   const open = items(p).first().locator("[data-needs-you-open]");
   await reach(p, open); await p.keyboard.press("Enter");
   await p.waitForURL(`${BASE}/cases/${CASE}`, { timeout: 30_000 });
-  const h = p.locator("[data-case-number-h]"); await h.waitFor({ timeout: 60_000 });
+  const h = p.locator("[data-case-number-h]"); await h.waitFor({ state: "attached", timeout: 60_000 });   // PL-22-K5: in the case's Details
   const n3 = await needs(TO);
   ok("PF-18h DW3: opening it marks it read, then lands on that case's page with its number in the header; Home's list no longer has it",
-    (await h.innerText()).trim() === NUMBER && rowsOf(OFF) === 0 && n3.body?.total === 0, { header: await h.innerText(), n3: n3.text.slice(0, 200) });
+    (await h.textContent() ?? "").trim() === NUMBER && rowsOf(OFF) === 0 && n3.body?.total === 0, { header: await h.textContent(), n3: n3.text.slice(0, 200) });
   await shot(p, "4-case-page-1440");
   const nr = await needs(TR);
   ok("PF-18h DW3 fail: the representative's item for the same deadline stays unread on their Home (each person reads their own)",
