@@ -100,11 +100,11 @@ export interface ImportTarget<Tx = unknown> {
    *  field `before` had, nor one the row did not give. */
   restore(tx: Tx, ctx: ImportContext, id: string, before: Record<string, string | null>, values: Record<string, string>): Promise<void>;
 }
-/** A target's store cannot be reached (not a fault of the row): the engine stops the job, to be retried from the first
- *  row not written. Any other error a target throws makes that row an error and the run goes on. */
 /** A target's refusal of one row with a named reason (AG18-CASE review r1 I2): the engine records it as that row's error,
  *  in place of "could not be saved". */
 export class ImportRowRefused extends Error { constructor(readonly reason: Reason) { super(`row refused: ${reason.rule}`); this.name = "ImportRowRefused"; } }
+/** A target's store cannot be reached (not a fault of the row): the engine stops the job, to be retried from the first
+ *  row not written. Any other error a target throws makes that row an error and the run goes on. */
 export class ImportTargetUnavailable extends Error { constructor(m = "the record store is not reachable") { super(m); this.name = "ImportTargetUnavailable"; } }
 /** AG18-CLOSEDa (AG-18-10): what one group of program names is imported as: a program of the firm's released pack (its
  *  combination key, and the release version the map was made against) or one of the firm's own services; null: nothing

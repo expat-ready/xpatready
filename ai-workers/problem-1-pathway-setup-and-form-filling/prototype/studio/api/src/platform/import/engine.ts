@@ -341,13 +341,21 @@ export class ImportService {
       const row = i + 1, had = done.get(row);
       if (had !== undefined) { if (had !== "ERROR") this.keyOf(t, csv.header, csv.rows[i], mapping, seen); continue; }
       const before0 = new Set(seen);
-      let decided: Reason[] = [];   // the row's decided notes, for a recovered row (AG18-CASE)
       try {
         await this.d.db.$transaction(async (tx) => {
           const k = this.keyOf(t, csv.header, csv.rows[i], mapping, new Set());
           if (k !== null) await tx.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${`import:${firmId}:${t.key}:${k}`}, 0))`;
+          // AG18-CASE review r2 I4: a row whose create already committed (a job stopped after it) is that record, before any
+          // re-decision: the firm may have changed since (a program no longer offered, a client merged), and a re-decided
+          // error would orphan it. Its reasons are the ones the importer saw in the trial run.
+          const made = t.recover ? await t.recover(tx, { ...ctx, rowNumber: row }) : null;
+          if (made) {
+            const dry = await tx.platImportRow.findFirst({ where: { firmId, batchId, phase: "DRY_RUN", rowNumber: row }, select: { reasons: true } });
+            await tx.platImportRow.create({ data: { firmId, batchId, phase: "RUN", rowNumber: row, outcome: "CREATE", reasons: (dry?.reasons ?? []) as Prisma.InputJsonValue, recordKind: t.recordKind, recordId: made.id } });
+            this.keyOf(t, csv.header, csv.rows[i], mapping, seen);
+            return;
+          }
           const r = await this.decide(tx, firmId, t, csv.header, csv.rows[i], mapping, seen);
-          decided = r.reasons;
           // Breaker r2 (#6425): the click's check is not enough (the job writes later, a resumed job skips it), so each
           // row re-checks its own program or service in its own write; one gone since is an error, nothing written.
           const pick = r.outcome === "CREATE" || r.outcome === "MERGE" ? this.pickOfRow(t, csv.header, csv.rows[i], mapping) : null;
@@ -374,7 +382,9 @@ export class ImportService {
         const made = t.recover ? await this.d.db.$transaction((tx) => t.recover!(tx, { ...ctx, rowNumber: row })) : null;
         if (made) {
           this.keyOf(t, csv.header, csv.rows[i], mapping, seen);
-          await this.d.db.platImportRow.create({ data: { firmId, batchId, phase: "RUN", rowNumber: row, outcome: "CREATE", reasons: decided, recordKind: t.recordKind, recordId: made.id } }).catch((e2: unknown) => { if ((e2 as { code?: string }).code !== "P2002") throw e2; });
+          // Breaker r2 m5: the trial run's reasons (what the importer saw for this record), never a later re-decision's.
+          const dry = await this.d.db.platImportRow.findFirst({ where: { firmId, batchId, phase: "DRY_RUN", rowNumber: row }, select: { reasons: true } });
+          await this.d.db.platImportRow.create({ data: { firmId, batchId, phase: "RUN", rowNumber: row, outcome: "CREATE", reasons: (dry?.reasons ?? []) as Prisma.InputJsonValue, recordKind: t.recordKind, recordId: made.id } }).catch((e2: unknown) => { if ((e2 as { code?: string }).code !== "P2002") throw e2; });
           continue;
         }
         const refused = e instanceof ImportRowRefused ? [e.reason] : [{ field: "row", rule: "write_failed" }];   // review r1 I2: a named refusal

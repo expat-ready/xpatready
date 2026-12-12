@@ -239,10 +239,10 @@ try {
   const b3 = await batch([[emailB, OF(31), "PR", "", "", officerEmail, ""]], `maple-slow-${tag}.csv`);
   await inA(() => svc.run(S as never, b3.id, { dryRunHash: b3.dry.dryRunHash }));
   await inA(() => svc2.work(FA, b3.id));
-  const r3 = sql(`select outcome || '|' || coalesce(record_id::text, '-') from plat_import_row where batch_id = '${b3.id}' and phase = 'RUN' and row_number = 1`);
+  const r3 = sql(`select outcome || '|' || coalesce(record_id::text, '-') || '|' || (select string_agg(x->>'rule', ',') from jsonb_array_elements(reasons) x) from plat_import_row where batch_id = '${b3.id}' and phase = 'RUN' and row_number = 1`);
   const case3 = sql(`select id from runtime_case where import_batch_id = '${b3.id}'`);
-  ok("AG18-CASE breaker r1 M1: a case committed by an opening whose row write then failed is recorded as created (that case), never \"nothing of it was imported\"; one case",
-    !!case3 && r3 === `CREATE|${case3}` && sql(`select count(*) from runtime_case where import_batch_id = '${b3.id}'`) === "1" && sql(`select state || '|' || created_count from plat_import_batch where id = '${b3.id}'`) === "COMPLETED|1", { r3, case3 });
+  ok("AG18-CASE breaker r1 M1: a case committed by an opening whose row write then failed is recorded as created (that case, with the trial run's words: breaker r2 m5), never \"nothing of it was imported\"; one case",
+    !!case3 && r3 === `CREATE|${case3}|${sql(`select string_agg(x->>'rule', ',') from plat_import_row, jsonb_array_elements(reasons) x where batch_id = '${b3.id}' and phase = 'DRY_RUN' and row_number = 1`)}` && sql(`select count(*) from runtime_case where import_batch_id = '${b3.id}'`) === "1" && sql(`select state || '|' || created_count from plat_import_batch where id = '${b3.id}'`) === "COMPLETED|1", { r3, case3 });
 
   // Breaker r1 M2: the crash, then the client renamed before the job resumes: the resumed row is the crashed row's case.
   const b4 = await batch([[emailB, OF(41), "PR", "", "", officerEmail, ""]], `maple-renamed-${tag}.csv`);
@@ -255,6 +255,16 @@ try {
   sql(`update case_client set display_name = '${nameB}' where id = '${clientB}'`);
   ok("AG18-CASE breaker r1 M2: a crash, then the client renamed, then the resume: row 1 is the crashed row's case (created), no second case, no error",
     sql(`select outcome || '|' || coalesce(record_id::text, '-') from plat_import_row where batch_id = '${b4.id}' and phase = 'RUN' and row_number = 1`) === `CREATE|${crashed4.id}` && sql(`select count(*) from runtime_case where import_batch_id = '${b4.id}'`) === "1");
+
+  // Review r2 I4: the crash, then the program no longer offered before the resume: still the crashed row's case, no error.
+  const b7 = await batch([[emailB, OF(71), "PR", "", "", officerEmail, ""]], `maple-gone-${tag}.csv`);
+  await inA(() => svc.run(S as never, b7.id, { dryRunHash: b7.dry.dryRunHash }));
+  const crashed7 = await inA(() => target.create(db as never, { firmId: FA, actor: `staff:${S.staffId}`, batchId: b7.id, sourceName: `maple-gone-${tag}.csv`, declared: false, rowNumber: 1 }, (v4 as { values: Record<string, string> }).values));
+  const svcGone = new ImportService({ db: db as never, audit: auditEvent, files, targets: targets as never, jobs: fakeJobs(new FakeClock()), notifications: fakeNotifications(), now: () => NOW, programs: { ...programs, offeredCheck: async () => async () => false } });
+  await inA(() => svcGone.work(FA, b7.id));
+  ok("AG18-CASE review r2 I4: a crash, then the program no longer offered, then the resume: row 1 is the crashed row's case (created, the trial run's \"Starts at\"), the batch COMPLETED, one case",
+    sql(`select outcome || '|' || coalesce(record_id::text, '-') || '|' || (reasons->0->>'rule') from plat_import_row where batch_id = '${b7.id}' and phase = 'RUN' and row_number = 1`) === `CREATE|${crashed7.id}|starts_first_delivery`
+    && sql(`select state from plat_import_batch where id = '${b7.id}'`) === "COMPLETED" && sql(`select count(*) from runtime_case where import_batch_id = '${b7.id}'`) === "1");
 
   // Breaker r1 M3: an Old system number is found as typed, whatever its shape, through the find door's reading.
   const shapes = [`${tag.toUpperCase()}117234`, String(Date.now() % 1e9), `OF/${tag}/36`, `OF ${tag} 39`];

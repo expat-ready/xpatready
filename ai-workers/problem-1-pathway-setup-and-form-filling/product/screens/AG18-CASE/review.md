@@ -100,3 +100,61 @@ Row: runtime, no new screen. Journey test: **not scored**. No screen changed, an
 3. I3: the tech lead's line on Question (1) (four columns against "at most one").
 
 Verdict: Changes 656d8761122a3570f08af0a21027ac83a678140c
+
+---
+
+# AG18-CASE (R1.35) review, round 2 (diff only)
+
+Reviewed: `git diff 656d8761122a3570f08af0a21027ac83a678140c..8cfb57f628fde9e8cfb1fd5713e727463003473e -- prototype/studio` (7 files), head **8cfb57f628fde9e8cfb1fd5713e727463003473e**. This is round 2 under root `REVIEW.md` §6: only the diff is read, and nothing outside it is raised. The PR is still risky (§5: schema migration).
+Journey test: **not scored**, as in round 1. This is a runtime row and no screen changed.
+
+**1 Important, 1 Nit, 0 Pre-existing** (new in this round). Round 1's I3 is still open (below).
+
+## What I ran
+* `zsh tools/isolated.sh rv2_ag18 4781 start --ttl 60`, then `tests/check_ag18_case.ts 4781 xr_studio_rv2_ag18`: **34/34 passed**, exit 0.
+* A scratch copy of that check with one probe added (deleted afterwards, nothing committed). Steps: the DW6 crash setup (`target.create` for row 1, no engine row), then the program no longer offered (`offeredCheck` → false), then `work()`. Output: `RV2PROBE <case id> ERROR|-|[{"rule": "program_gone", "field": "program"}] 1 FAILED`. The row is ERROR, 1 case exists for the batch, and the batch is FAILED (I4).
+* The copy was stopped afterwards ("database and files removed").
+
+## Round 1 findings
+| Finding | Status at 8cfb57f6 |
+|---|---|
+| I1 / B1 (LIKE wildcards in the email lookups) | **Fixed, at the root cause.** Plain equality at `case-import-target.ts:170` and `:185`. Both columns are lower case by their database checks. Test: `j_doe-…`, `%-…` and owner `%@%.%`. |
+| I2 / m1 (the trial run and the run decide differently) | **Resolved.** The Corporate program is now foreseen in the trial run (`:207`, tested inside a rolled-back transaction). The plan limit, the representative of record and the importer's own refusal are now named row reasons at the write (`refusedAsRow`, `:90-100`), never "could not be saved". I accept the PR's reason for leaving the rest to the write: the reason now says what to fix. Each mapping is tested. |
+| I3 (four columns where the row allows one) | **Open.** It still needs the tech lead's one-line answer to the PR's Question (1). I could not read the PR's comments from this session, so if that line exists, I3 is resolved. |
+| N1 / M2 (resumed row after a change) | **Partly fixed.** Fixed for a change that makes the opening refuse (rename, owner deactivated: 409 → `recover`). Not fixed when the re-decision itself is an error: see I4. |
+| M1 (slow opening orphaned) | **Fixed.** The row transaction lasts 20 s when the target has `recover` (`engine.ts:363`), and the catch recovers by the key (`:374-379`). Tested with a forced throw after the commit. |
+| M3 (old numbers of other shapes) | **Fixed.** `case-finder.ts:26` passes the text as typed (`oldNumber`), and `party-search.ts:116` matches `in (number, old)`. Tested with no dash, digits only, slashes and spaces, plus a near miss. |
+| N3 / m3 (the firm's day) | **Fixed.** `:182` uses `localDate(readFirmCalendar(...).zone, now)`. Tested west of UTC. |
+| m2 (month names) | **Fixed.** `monthOf` accepts a full name, a 3-letter form or "sept", and nothing else. Tested. |
+| m4 (migration gaps) | **Fixed** for Not started (`migration.sql:16`, tested in DW2 fail). The PR gives reasons for the two gaps it leaves: a future date cannot go in a CHECK, and AG7-IMPORTCASE's cases have no stage. Accepted. |
+| N2, P1 | Answered in the PR body; nothing changed, as allowed for a Nit and a Pre-existing finding. |
+
+## Checked and fine (the points I was asked to look at)
+* **Can a recovered CREATE point to someone else's case?** No. `recover` (`case-import-target.ts:249-252`) matches on the firm, `import_batch_id` and the key `import:<batch>:<row>`. Only an import opening sets `import_batch_id`, and the key carries both the batch and the row. So a case it finds is always this row's.
+* **Can a genuine refusal be turned into a CREATE?** No. When a case with this row's key already exists, `createCase` replays or answers 409 before any other guard runs. In that case the case really is the row's, and CREATE is the truth. When no case exists, `recover` returns null and the named refusal is written.
+* **Order in the catch.** The engine checks in this order: a store that cannot be reached (stops the job), then the batch no longer running, then a row written by another job, then `recover`, then the refusal. A row written by another job is never overwritten.
+* **`decided` and `seen`.** `decided` is declared inside the loop, so it is never left over from an earlier row; it is `[]` if the failure happened before decide. On recovery, `seen` is restored to `before0`, then `keyOf` adds the row's key. That matches a written row. For the case target `keyOf` is null anyway.
+* **Empty-string guard in the search SQL.** `cases()` runs only when `number || old` is set (`party-search.ts:74`). The case-number prefix is guarded by `${number} <> ''`, so it never becomes a match-all `like '%'`. `upper(old_system_number) in ('', X)` cannot match an empty value, because `runtime_case_old_system_number_ok` requires 1 to 100 characters. Both values are bound parameters, and hidden cases are still only counted.
+* **Can `ImportRowRefused` leak a cell value?** No. The reason is always `{ field: "program" | "row", rule: <one of 5 fixed names> }`, the message is `row refused: <rule>`, and all 5 rules have words in `ruleWords`. Nothing from the HTTP response body is carried, except as input to the `includes` check.
+
+## Findings
+
+**I4. Important. A resumed row whose case already exists is still recorded as an error when its re-decision is an error (M2 fixed only on the exception path).**
+* Where: `api/src/platform/import/engine.ts:349-357` with `:374`. `recover` is consulted only in the `catch`. Some re-decisions write an ERROR row inside the row's own transaction without throwing, so recovery never runs:
+  * the program no longer offered (`:354-357`, `program_gone`);
+  * `resolve` now refusing. Examples: the combination retired (`case-import-target.ts:204-206`, `program_unavailable`), or the client merged or its email changed (`client_not_found`).
+* Breaker r1 M2 named "retiring the combination" as one of its variants. The probe above reproduces it: the row says ERROR ("nothing of it was imported"), 1 case exists for the batch, and the batch is FAILED. The importer re-imports and makes a duplicate case, which is the same outcome as M2.
+* Root cause or symptom: **symptom.** The real question is "did this row's key already make a record?" That has to be asked before the row is decided again, not only after a throw.
+* Fix: in the row transaction, after the advisory lock and before `decide`, look for the row's record when the target has `recover`. If it finds one, write `CREATE` with that `recordId` (with the decided notes if wanted) and return. The catch-path recovery stays for M1.
+* Test: the DW6 crash setup, then `offeredCheck` → false (or the combination retired), then `work()`. Expect `CREATE|<crashed id>`, 1 case, and the batch COMPLETED. It fails at 8cfb57f6.
+* Bug class: stale decision over committed state (partial idempotency recovery).
+
+**N4. Nit. A doc comment now sits on the wrong class.** At `ports/import-target.ts:103-107`, `ImportRowRefused` and its comment were inserted between `ImportTargetUnavailable`'s comment ("A target's store cannot be reached…") and that class. The old comment now sits above the new comment and class, and `ImportTargetUnavailable` has none. Fix: move the new class and its comment below `ImportTargetUnavailable`. Bug class: misplaced doc comment.
+
+## To fix before Approve
+1. I4: check the row's existing record before the re-decision, plus the test above.
+2. I3 (round 1): the tech lead's line on Question (1).
+
+An Important is still open after round 2, so the verdict is Block (REVIEW.md §6); the tech lead decides. A fix push needs the tech lead's `Lead allows round 3:` line, or a fresh reviewer.
+
+Verdict: Block 8cfb57f628fde9e8cfb1fd5713e727463003473e

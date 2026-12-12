@@ -97,3 +97,58 @@ that was rolled back.
   prototype key reads as its name.
 
 Verdict: Block 656d8761122a3570f08af0a21027ac83a678140c
+
+## Round 2 (head `8cfb57f6`)
+
+Diff `656d8761..8cfb57f6` (studio only). Isolated copy `brk2_ag18`, port 4791 (stopped and removed afterwards). Baseline:
+`tests/check_ag18_case.ts 4791 xr_studio_brk2_ag18` gives 34/34. Probes ran from a scratch script on the same in-process harness,
+real CaseImportTarget, Runtime and Postgres locks. The script was deleted and nothing was committed. Note: during this round another
+session left uncommitted edits in this folder (engine.ts, ports/import-target.ts, the harness, review.md, 14:27 UTC, "review r2 I4").
+They are not in `8cfb57f6`, the probes loaded modules before they appeared, and nothing below covers them.
+
+### Round 1 repros re-run
+- **B1 fixed.** `j_doe-…` and `%-…` give client_not_found, owner `%@%.%` gives owner_not_found. Upper-case cells still match: both
+  columns are lower-case by CHECK (`fo_person_email_check`, `platform_staff_email_lower`).
+- **M1 fixed.** Held `case-open:sample-firm` from psql. At 8 s: CREATE, 1 case, COMPLETED|1. At 17 s and 25 s: createCase's own 15 s
+  transaction expires first, so the row is ERROR write_failed with **0 cases**, still 0 after the lock is released. "Nothing of it
+  was imported" is true there. The engine's callback awaits `create()`, so a case that commits late is still found by `recover`.
+- **M2 partly fixed.** The cases that now pass: client renamed (harness), owner deactivated and plan limit 0 after the crash. Each
+  gives 409, then recover, then CREATE with the crashed case and one case in all.
+- **M3 fixed.** Old numbers `OF117234…`, digits only, `OF/…`, `OF-…A`, `OF …` and `of-…-x` are each found once through `findQueryOf`.
+- **m1 fixed.** A real `fakeEntitlements({active_individual_cases:0})` set after Run gives "row: could not be opened: your plan's
+  limit of active cases is reached", and no case opens.
+- **m2 fixed.** "12 Octopus/Octo/Mai 2026", "Junk 12 2026", "Mayday 1 2026" and "June 31 2026" give null. "12 sept. 2026",
+  "Sept 12 2026", "12 MAY 2026" and "12 Oct. 2026" read correctly.
+- **m3 fixed.** The future-date check uses the firm's zone: 21:00 in Toronto on 17 Nov is still 17 Nov; 02:00 in Kolkata is 18 Nov.
+- **m4 fixed as answered.** NOT_STARTED on a DIRECT case is refused. A future `submitted_on` and an IMPORT case with no stage are
+  still accepted, as the PR body explains.
+
+### Findings
+**M2-r2 (Major): a crash followed by a change that makes the row an error still orphans the case.** `recover` is called only from
+the catch (`engine.ts:384` on head). A row that `decide()` now refuses is written as ERROR inside the transaction without asking
+`recover`, and so is a program no longer offered (`programGone`, engine.ts ~356/361 on head).
+- Repro: the DW6 crash setup (`target.create` for row 1, no engine row), then before `work()`:
+  - (a) the client's email is changed (or the client is merged): row 1 is `ERROR client_not_found` and the batch FAILED|0|1;
+  - (b) the combination is retired: `ERROR program_unavailable`, FAILED|0|1.
+  In both, `runtime_case where import_batch_id=<batch>` = **1**, and no row points to it.
+- Round 1 named "retire the combination" as an M2 repro. The importer is told nothing was imported and re-imports, which opens a duplicate.
+
+**m5 (Minor): a recovered row can describe a case it does not match.** On the recovered path the row keeps the reasons of the
+*resume's* decide (`decided`, engine.ts:387), not those of the opening that made the case.
+- Repro: crash with an active owner, deactivate the owner, resume. The row says "The owner is deactivated: the case is
+  unassigned", but the case has **1** current case officer (user-O).
+
+### New code that held
+- **No foreign attach:** a DIRECT case opened with idempotency key `import:<batch>:1` is not adopted. The row gives 409, then
+  `case_refused`, and 0 cases for the batch: `recover` also filters on `importBatchId`.
+- **Two jobs at once on the recovered path:** a crash and a rename, then three `work()` calls together. Result: rows 1 and 2
+  CREATE (row 1 = the crashed case), 2 cases, 2 RUN rows, COMPLETED|2|0, one "finished" audit line.
+- **No hidden refusal:** a refusal is recovered only when a case with this batch's row key exists (plan limit 0 after a crash:
+  CREATE with the crashed case, which is true). With no such case, the refusal keeps its name (plan_limit above).
+- **Empty-string guard:** `''/''`, `''` alone, spaces, a tab, NUL, `" \u0000 "`, NBSP, ZWSP, `null/null` and `''` plus an unknown
+  old number each find 0 cases and 0 hidden (30 cases in the firm). `%` and `_` find 0. The guard is `number <> ''` plus the CHECK
+  that an old number has 1 to 100 characters.
+- **ImportRowRefused words:** all five rules (plan_limit, no_representative, importer_cannot_open, case_refused,
+  client_kind_mismatch) are fixed text with field `row`/`program`, and no cell value appears. Non-HTTP errors stay write_failed.
+
+Verdict: Changes 8cfb57f628fde9e8cfb1fd5713e727463003473e
