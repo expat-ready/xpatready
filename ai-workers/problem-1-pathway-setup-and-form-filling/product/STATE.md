@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_79f875fa-2a45-4f6b-9ad8-2ffccec11aad Lead 9 · 12 Dec 13:30 IST (takes over from Lead 8 local_2f5d293c at ~76% context, P-286/P-446; hand-over lead8-handover.md in notes folder local_0019803e)
+current_lead: local_5019ce4a-7713-4d53-8f8e-c4f40c1167f5 Lead 10 · 12 Dec 15:39 IST (takes over from Lead 9 local_79f875fa at ~79% context, P-286/P-446; hand-over lead9-handover.md in notes folder local_63f4977a)
 
 updated: 2026-12-12 13:30 IST (Lead 8, current since 12:00 IST; founder ask A622 Copilot review dropped; standbys Lead 9 local_79f875fa, Lead 10 local_5019ce4a; day list night/NIGHT-LIST.md)
 
