@@ -3,7 +3,7 @@ Title: runtime: QA-1078 (R1.5) — the passkey session was never lost: a typed a
 No migration; no shared contract changed. Identity path: the Lead reads the diff first (P-823).
 
 ## Explainer
-What changed: the workspace tabs (web/src/components/workspace.tsx) never let a kept tab join under an id the page already shows, and read a saved tab list with each id once. The staging walk gets a "reloaded: still signed in" step after the passkey sign-in, a stop in the passkey session fails the run, and a stopped walk prints the page's state with a screenshot. The refresh door logs why it says "sign in again" (fixed phrases, never a value).
+What changed: the workspace tabs (web/src/components/workspace.tsx) never hold one id twice. When the person's kept tabs join after a full load, the shown tab keeps the typed address, any other tab with a kept id takes the person's newer copy, and a saved tab list is read with each id once. The staging walk gets a "reloaded: still signed in" step after the passkey sign-in, a stop in the passkey session fails the run, and a stopped walk prints the page's state with a screenshot. The refresh door logs why it says "sign in again" (fixed phrases, never a value).
 Why: on staging, `/cases` then a typed `/account` showed the case list, so the walk's step 6 waited 30 s for Profile's passkey list (runs 48864694868, 48855456941). This read as a lost passkey session. It was not.
 What could break: which workspace tab shows after a full page load when the person's saved tabs join. Password and passkey sign-in and the refresh door are not changed (log lines only).
 
@@ -28,7 +28,9 @@ Row QA-1078 (qa/BUGS.md, Major, from qa capability R1.5 on #6509), item R1.5. Le
 5. Reproduced on an isolated copy (local stand-in, the remembered session): `/cases` typed, then `/account` typed, lands at `/cases` and the stored list is `["<A>","<A>"]` (below, "before").
 
 The fix:
-* A kept tab whose id the page already shows does not join. That tab is the one now shown, moved to the typed address, as Lead 13's rule says.
+* A kept tab whose id the page already shows does not join again.
+  * The shown tab keeps the typed address (Lead 13's rule).
+  * Any other tab with a kept id is a copy from the last full load, so it takes the person's kept copy: a background tab moved since keeps its new address (review r1). Those tabs are not mounted yet, so nothing on screen changes.
 * A saved list is read with each id once, so a list an older page saved with one id twice cannot draw two tabs.
 
 Separate (not this row): the 36 × `SetUserMFAPreference` InvalidParameterException "WebAuthn MFA requires enabling an additional MFA setting." come from passkey-door.ts settle, which asks at every list and at each passkey sign-in, then logs and swallows the refusal. The pool and user reads are with the tech lead (infra Question, https://github.com/expat-ready/xpatready/pull/6520#issuecomment-7644265761). Suggested as its own row; no pool setting changed here.
@@ -38,13 +40,16 @@ Separate (not this row): the 36 × `SetUserMFAPreference` InvalidParameterExcept
 * The walk's new reload step prints PASS.
 * A local check fails on today's main and passes after, each on a fresh isolated copy: `tests/check_qa1078_typed_address_tabs_browser.ts` (below).
 
-Mutation: dropping only the new id filter (`&& !ids.has(t.id)`) and rebuilding a fresh copy (runtime_qa1078d): 5 of 8 passed, 3 failed (the typed /account shows the case list; one id twice; the fail-guard). Mutant killed; the fix was restored.
+Mutation, each on a freshly built copy, the fix restored after each:
+* r0, only the new id filter dropped (runtime_qa1078d): 5 of 8 passed, 3 failed (the typed /account shows the case list; one id twice; the fail-guard).
+* r1, the person's newer copy no longer wins for a background tab (r0's rule; runtime_qa1078f): 8 of 9 passed. The new case failed: `"bAt":["/account/licence"]`, the old address.
 
 ## Checks
 * `tests/check_qa1078_typed_address_tabs_browser.ts`, each run on a fresh isolated copy started with `PLATFORM_IDENTITY=local`:
   * **before** (the workspace.tsx change stashed, copy runtime_qa1078b): 4 of 8 passed, exit 1. "/cases, then /account typed" answered `{"at":"/cases","h1":"Cases","passkeys":false}`; the saved list was `["uclinpn2","uclinpn2"]`.
   * **after** (copy runtime_qa1078c): 8 of 8 passed, exit 0.
-* Other checks on copy runtime_qa1078c:
+  * **after review r1** (copy runtime_qa1078e; adds the case "a background tab moved since the last load keeps its new address"): 9 of 9 passed, exit 0.
+* Other checks on copy runtime_qa1078c, then again on runtime_qa1078e after review r1 (same results):
   * `tests/check_pf31_multitab_browser.ts` (the workspace tabs): 76 of 76 passed, exit 0.
   * `tests/check_qa1075_case_session_restore_browser.ts` (a typed address after a full load): 11 of 11 passed, exit 0.
 * `tsx --tsconfig api/tsconfig.json tests/check_pf4bp_passkey_manage.ts`: 42 passed (exit 0). Refusals now log, for example, "passkeys: Cognito refused a refresh (NotAuthorizedException)".

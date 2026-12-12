@@ -267,12 +267,20 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
         shownOwner.current = owner;
         try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(`${STORE}:`) && k !== storeOf(owner) && k !== storeOf("local")) sessionStorage.removeItem(k); } catch { /* none kept */ }
         // QA-1078: a full load builds its tabs from the "local" list before the session is back, and that list holds the
-        // ids of this person's tabs (both are saved from the same page), so the shown tab may already carry a kept tab's id
-        // (load() moved it to the typed address): that kept tab is the one now shown and never joins again. Two tabs with one
-        // id drew the old address over the new one (/account after /cases showed the case list, on staging and locally).
-        const items = new Set(now.current.tabs.map((t) => itemOf(t.path))), ids = new Set(now.current.tabs.map((t) => t.id));
-        const joining = keptTabsOf(owner).filter((t) => !items.has(itemOf(t.path)) && !ids.has(t.id));
-        if (joining.length) { const tabs = [...now.current.tabs, ...joining].slice(0, TAB_CAP); now.current = { ...now.current, tabs }; setWs((st) => ({ ...st, tabs })); }
+        // ids of this person's tabs (both are saved from the same page), so a tab here may already carry a kept tab's id.
+        // The shown one was moved to the typed address by load(): it wins, and its kept copy never joins again (two tabs
+        // with one id drew the old address over the new one: /account after /cases showed the case list). Any other tab
+        // with a kept id is a copy from the last full load: the person's kept copy (moved since, review r1) wins. Those
+        // tabs are not mounted yet, so nothing on screen changes.
+        const { tabs: shown, active: on } = now.current, kept = keptTabsOf(owner), byId = new Map(kept.map((t) => [t.id, t]));
+        const newer = shown.map((t) => {
+          const k = t.id === on ? undefined : byId.get(t.id);
+          if (!k || k.path === t.path || shown.some((o) => o.id !== t.id && itemOf(o.path) === itemOf(k.path))) return t;
+          return { ...t, path: k.path, title: k.title, nav: t.nav + 1 };
+        });
+        const items = new Set(newer.map((t) => itemOf(t.path))), ids = new Set(newer.map((t) => t.id));
+        const joining = kept.filter((t) => !items.has(itemOf(t.path)) && !ids.has(t.id));
+        if (joining.length || newer.some((t, i) => t !== shown[i])) { const tabs = [...newer, ...joining].slice(0, TAB_CAP); now.current = { ...now.current, tabs }; setWs((st) => ({ ...st, tabs })); }
         return;
       }
       if (owner === "local" && sessionEndReason()) return;   // ended by itself: the screen stays as it is

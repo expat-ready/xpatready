@@ -10,7 +10,8 @@
 //               hash values", https://docs.aws.amazon.com/cognito/latest/developerguide/signing-up-users-in-your-app.html,
 //               read 12 Dec 2026: "When your user pool doesn't have username as a sign-in attribute, set the secret hash
 //               username value from the user's sub claim"; the staff pool signs in by email only, deploy/cdk/lib/service.ts).
-// Which answer staging gives is CloudTrail's (the question on #6520); the fix is chosen from it. No network, no database,
+// CloudTrail on #6520 (8 of 8 REFRESH_TOKEN_AUTH ok) ruled this cause out on staging: `--cognito username` is expected to
+// fail (it shows the AWS rule, not a staging fault); `--cognito fake` must pass. No network, no database,
 // no model call, US$0.
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_qa1078_passkey_refresh.ts [--cognito fake|username]
 import "reflect-metadata";
