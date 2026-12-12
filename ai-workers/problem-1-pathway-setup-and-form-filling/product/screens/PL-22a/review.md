@@ -110,3 +110,24 @@ Reviewer: Changes f6dd6cf9e8896234b5b5c55f4aa79120541954a8
 **Verdict: Block** (REVIEW.md §6: an Important still open after round 2 is a Block, and the tech lead decides). R2-I1 is a one-character fix in two files. Every round-1 Important is otherwise fixed. Once 6.9 is corrected to 6.8, I have no objection to the look or the method.
 
 Reviewer: Block ec8672a8da9e5c05646187065296d3fa0aaf11bc
+
+---
+
+# Round 3 (diff only; "Lead allows round 3:" Lead 13 on #6651): `git diff ec8672a8da..65416e1be9`
+
+0 Important, 0 Nit, 0 Pre-existing
+
+**Reviewed:** branch `claude/evidence-pl22a-review-179708029827477` at `65416e1be9c951452071f3fffb60673e124be7d8`. I read only the diff since round 2: the PR body, `audit.md`, `design/early-look/index.md`, and this file as committed (it matches my round-2 text).
+
+| # | Status | Evidence in the diff |
+|---|---|---|
+| R2-I1 | Fixed (root cause: the wrong number) | S-A weighted now reads "6.7 → 6.8 (6.8)" in `audit.md`:63 and PR body:26. This matches rubric §4 (176.5 ÷ 26 = 6.80). The PR body's I2 answer now says "weighted 6.8, the same as round 2". "6.9" appears nowhere else in the audit or the body, except in the line that answers this finding. |
+| R2-N1 | Fixed | `audit.md`:56, S-D D8: "5 button heights (24/28/30/32/36)". |
+| R2-N2 | Fixed | `index.md`:11, S-E: "the browser tab title is only 'ExpatReady' (K6)". |
+| R2-N3 | Fixed | The body has one "## Review findings" section, with the round-2 answers added. |
+
+The diff adds no new findings.
+
+**Verdict: Approve.** No Important is open. All round-1 and round-2 findings are fixed. This approval is for this head only: a later push needs a diff-only review of that push.
+
+Reviewer: Approve 65416e1be9c951452071f3fffb60673e124be7d8
