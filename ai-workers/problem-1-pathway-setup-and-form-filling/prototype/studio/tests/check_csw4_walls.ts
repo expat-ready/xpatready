@@ -256,8 +256,9 @@ function walls(db: string, round: number) {
   const tried = attach("case_firm_fill");
   const invoker = sqlIn(db, `select coalesce(string_agg(distinct p.proname, ',' order by p.proname), '') from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid
     where not t.tgisinternal and c.relname = any('{${FORCED.join(",")}}') and p.proname = any('{${FILL_INVOKER.join(",")}}') and (p.prosecdef or p.proowner = 'xr_wall_reader'::regrole)`);
+  // The list's size is pinned so each addition is a named change: 33 since RQ-04 (#6563) named case_client_kind_match.
   ok(`CS-W4 round ${round} fail (breaker M1): no reader-run trigger function of a forced table is runnable by xr_app or xr_staff_bypass; CS-W2's firm functions still run as the caller; and as firm A, case_firm_fill attached to a temporary table never reads firm B's row`,
-    open === "" && FILL_INVOKER.length === 32 && invoker === "" && !tried.out.includes(FB) && !tried.err.includes(FB), { open, invoker, fills: FILL_INVOKER.length, tried });
+    open === "" && FILL_INVOKER.length === 33 && invoker === "" && !tried.out.includes(FB) && !tried.err.includes(FB), { open, invoker, fills: FILL_INVOKER.length, tried });
   // CS-W4 part 2: CS-W2's match checks read the other row past the walls, so firm A cannot point its row at firm B's
   // through a single-column key (as the caller they read B's row as none, and the check passed).
   const bFiling = sqlIn(db, `select id from filing where firm_id = '${FB}'`), bLink = sqlIn(db, `select id from person_link where firm_id = '${FB}'`);

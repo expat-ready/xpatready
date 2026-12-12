@@ -1,5 +1,5 @@
 {
- "about": "RQ-02 (P-952): the case rule as data. engine/runtime/case-rule.ts answers JOIN or NEW_CASE for one more application beside a case's open applications, reading only this file: a later decision changes this file, not code (P-319). Levels: Pathway (Individual or Corporate, P-493 (1)), Program (the basket: Temporary residence, Permanent residence, Citizenship, P-493 (1)), Category, Sub-category. In the sample tree (samples/programs.json, samples/wave1.json) the basket sits on the nodes still named \"pathways\" (P-112 names), so programBasket maps those node keys to their basket. The answer is advice for the screens (RQ-06 shows it): no Release 1 row refuses on NEW_CASE except RQ-04's kind check (P-952 (7), P-492 \"a warning, never a block\").",
+ "about": "RQ-02 (P-952): the case rule as data. engine/runtime/case-rule.ts answers JOIN or NEW_CASE for one more application beside a case's open applications, reading only this file: a later decision changes this file, not code (P-319). Levels: Pathway (Individual or Corporate, P-493 (1)), Program (the basket: Temporary residence, Permanent residence, Citizenship, P-493 (1)), Category, Sub-category. In the sample tree (samples/programs.json, samples/wave1.json) the basket sits on the nodes still named \"pathways\" (P-112 names), so programBasket maps those node keys to their basket; it also maps the tree's \"programs\" keys one level below (samples/wave1.json: visitors, study_permits, work_permits, lmia, provincial_nominees, family_sponsorship; samples/programs.json: individual.citizenship), so a caller may pass either (RQ-04, Lead 62's answer on #5895, 8 Dec). The answer is advice for the screens (RQ-06 shows it): no Release 1 row refuses on NEW_CASE except RQ-04's kind check (P-952 (7), P-492 \"a warning, never a block\").",
  "status": "Sample, Unconfirmed: expert. The rule is the founder's (P-952); the pairs and keys below are Sample until the immigration expert confirms (CS-5, CS-6, P-541).",
  "cites": [
   { "row": "P-952", "date": "2026-12-08", "quote": "Same basket", "read": "P-814's \"program level is the same\" means the Program BASKET of P-493: Temporary residence / Permanent residence / Citizenship. Applications in the same basket may share a case; any other application gets a linked case. A spouse's open work permit is linked to the PR sponsorship case (link kind RELATED, RQ-07) and is never blocked." },
@@ -14,7 +14,14 @@
   "retail.permanent_residence": "PERMANENT_RESIDENCE",
   "retail.citizenship": "CITIZENSHIP",
   "corporate.temporary_residence": "TEMPORARY_RESIDENCE",
-  "corporate.permanent_residence": "PERMANENT_RESIDENCE"
+  "corporate.permanent_residence": "PERMANENT_RESIDENCE",
+  "visitors": "TEMPORARY_RESIDENCE",
+  "study_permits": "TEMPORARY_RESIDENCE",
+  "work_permits": "TEMPORARY_RESIDENCE",
+  "lmia": "TEMPORARY_RESIDENCE",
+  "provincial_nominees": "PERMANENT_RESIDENCE",
+  "family_sponsorship": "PERMANENT_RESIDENCE",
+  "individual.citizenship": "CITIZENSHIP"
  },
  "onePrincipalPerCase": ["PERMANENT_RESIDENCE"],
  "relatedPairs": [
