@@ -12,7 +12,7 @@ import { api, ApiError, useActorId, useApi } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StandIn } from "@/components/stand-in";
-import { ACCEPT_FROM, MAX_OTHER_NAME, MISSING_STATES, NOT_APPLICABLE_FROM, REJECT_FROM, REQUEST_DUE_DAYS, REQUEST_FROM, UPLOAD_FROM, WAIVE_FROM, type LineState, type StoredDocument } from "../../../contracts/documents";
+import { ACCEPT_FROM, MAX_OTHER_NAME, MISSING_STATES, NOT_APPLICABLE_FROM, REJECT_FROM, REQUEST_FROM, UPLOAD_FROM, WAIVE_FROM, type LineState, type StoredDocument } from "../../../contracts/documents";
 import { lineId, noRetryOnRefusal } from "./questionnaire";
 import { FoldOut } from "@/components/fold-out";
 import { DocumentFlagsDialog } from "@/pages/case/document-flags/panel"; // CS-D7
@@ -51,7 +51,9 @@ type Person = { subject: string; label: string; role: string; applies: boolean; 
   /** CS-D1u: the person's documents with no checklist line. */
   other_documents?: OtherDocument[] };
 export type ChecklistView =
-  | { derived: true; stand_in: "SI-14"; people: Person[]; basis: string; empty_release: boolean; ages_on_why: string; case_kinds?: CaseKind[] }
+  | { derived: true; stand_in: "SI-14"; people: Person[]; basis: string; empty_release: boolean; ages_on_why: string; case_kinds?: CaseKind[];
+      /** AG9-REQUEST (fresh review I-1): the firm's today and its default due date, in its own time zone (the server's). */
+      due_today: string; due_default: string }
   | { derived: false; why: string };
 
 const HAVE: readonly LineState[] = ["received", "being_checked", "approved"];
@@ -59,9 +61,9 @@ const TONE: Partial<Record<LineState, string>> = { requested: "info", received: 
 const ROLE: Record<string, string> = { principal: "Principal applicant", spouse_or_partner: "Spouse or partner", child: "Child" };
 /** AG9-REQUEST: a calendar date (YYYY-MM-DD) in words, "26 Dec 2026" (read in UTC: it has no time). */
 const dueWords = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-/** Today as the server reads it (the UTC date; break minor: a browser west of UTC was offered a day the server refused),
- *  and the firm's default due date (REQUEST_DUE_DAYS on, Sample). */
-const localDay = (plus = 0) => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() + plus); return d.toISOString().slice(0, 10); };   // utc-day: only the date picker's first day and default; the server checks the date against the firm's own day (dueFor)
+/** AG9-REQUEST (fresh review I-1 on #6571): the firm's today and default due date as the server answers them (its own
+ *  time zone, dueFor's day), never the browser's or UTC's: the Request dialog's first day and starting date. */
+const DueDays = React.createContext<{ today: string; due: string } | null>(null);
 /** AG9-REQUEST (review I-3): the lines Request all missing can ask (nothing received yet), and how many a date asks:
  *  the server's own rule (case-checklist.ts requestAll): a line already asked by that same date is not asked again. */
 const missingOf = (lines: ChecklistLine[]) => lines.filter((l) => !l.kept && MISSING_STATES.includes(l.state));
@@ -104,11 +106,11 @@ function Body({ caseId, caseSubject, d, nameOf }: { caseId: string; caseSubject:
   if (!d.derived) return <div className="p-4"><Notice title="Not worked out for this combination">{d.why}</Notice></div>;
   if (d.empty_release) return <div className="p-4"><Notice tone="warn" title="This release has no document lines">{d.basis}</Notice></div>;
   return (
-    <div className="divide-y divide-border">
+    <DueDays.Provider value={{ today: d.due_today, due: d.due_default }}><div className="divide-y divide-border">
       {d.people.length > 1 ? <CaseRequestAll caseId={caseId} people={d.people} /> : null}
       {d.people.map((p) => <PersonDocuments key={p.subject} caseId={caseId} caseSubject={caseSubject} p={p} people={d.people} nameOf={nameOf} kinds={d.case_kinds ?? []} />)}
       <p className="px-4 py-2 text-xs text-text-muted">{d.basis} {d.ages_on_why}</p>
-    </div>
+    </div></DueDays.Provider>
   );
 }
 
@@ -359,9 +361,11 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
 }
 
 /** AG9-REQUEST: the due date of a request (one line, all missing, or an Other document, which is also named), today or
- *  later; it starts at the firm's default (REQUEST_DUE_DAYS on, Sample). The server decides; its refusal shows here. */
+ *  later in the firm's own time zone; it starts at the firm's default (REQUEST_DUE_DAYS on, Sample), both as the server
+ *  answered them with the checklist (DueDays). The server decides; its refusal shows here. */
 function RequestDialog({ title, description, save, named, initial, close, send, willAsk }: { title: string; description: string; save: string; named?: boolean; initial?: string; close: () => void; send: (due: string, name: string) => Promise<void>; willAsk?: (due: string) => number }) {
-  const [due, setDue] = React.useState(initial ?? localDay(REQUEST_DUE_DAYS));
+  const days = React.useContext(DueDays);
+  const [due, setDue] = React.useState(initial ?? days?.due ?? "");
   const [name, setName] = React.useState("");
   const [err, setErr] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -379,7 +383,7 @@ function RequestDialog({ title, description, save, named, initial, close, send, 
       {/* A date field takes Enter without submitting its form in Chromium: Enter in either field sends the request. */}
       <form onSubmit={(e) => { e.preventDefault(); void go(); }} onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); void go(); } }} className="space-y-3">
         {named ? <Field label="Document name"><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_OTHER_NAME} data-other-name /></Field> : null}
-        <Field label="Due date"><Input type="date" value={due} min={localDay()} onChange={(e) => setDue(e.target.value)} required aria-describedby={willAsk ? "request-will-ask" : undefined} data-request-due /></Field>
+        <Field label="Due date"><Input type="date" value={due} min={days?.today} onChange={(e) => setDue(e.target.value)} required aria-describedby={willAsk ? "request-will-ask" : undefined} data-request-due /></Field>
         {willAsk ? <p id="request-will-ask" className="text-sm" data-request-will-ask={willAsk(due)}>{((n) => (n ? `${n} document${n === 1 ? "" : "s"} will be asked by this date.` : "Everything missing is already asked by this date: nothing new will be asked."))(willAsk(due))}</p> : null}
       </form>
       {err ? <p role="alert" className="mt-2 text-sm text-text-danger [overflow-wrap:anywhere]" data-request-error>{err}</p> : null}

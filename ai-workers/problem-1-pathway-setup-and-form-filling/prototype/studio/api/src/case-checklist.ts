@@ -192,7 +192,11 @@ export class CaseChecklists {
   private async dueFor(c: { firmKey: string }, raw: string | undefined) { return dueOf(raw, (await deadlineDay(this.db, this.clock, c.firmKey)).today); }
 
   async list(actor: Actor, caseId: string) {
-    return this.stored(await this.r.reach(actor, caseId, "officer"));
+    const c = await this.r.reach(actor, caseId, "officer");
+    // AG9-REQUEST (fresh review I-1 on #6571): the Request dialog's first day and default date are the firm's own, in its
+    // time zone, as dueFor checks them: never the browser's or UTC's day.
+    const today = (await deadlineDay(this.db, this.clock, c.firmKey)).today;
+    return { ...(await this.stored(c)), due_today: today, due_default: dueOf(undefined, today) };
   }
 
   /** CS-D1 part 3: a document type's name in the case's pinned release (else the no-line kinds' name), for the re-upload

@@ -18,6 +18,8 @@
 import { createRequire } from "node:module";
 import { chromium, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { localDate } from "../api/src/platform/calendar/working-days.ts";
+import { TIME_ZONE } from "../api/src/platform/settings.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4436), DBNAME = process.argv[3] ?? "xr_studio_rt_ag9q";
@@ -37,7 +39,10 @@ const lines = async () => ((await call("GET", `/runtime/cases/${c.id}/checklist`
 const first = (await lines()).find((l) => l.state === "not_requested");
 ok("AG9-REQUEST browser setup: Client A has a line not yet requested", !!first, (await lines()).map((l) => [l.label, l.state]));
 const events = (line: string, due?: string) => Number(sql(`select count(*) from module_event where type = 'document.requested' and subject_id = '${line}'${due ? ` and payload->>'dueOn' = '${due}'` : ""}`));
-const localDay = (plus: number) => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() + plus); return d.toISOString().slice(0, 10); };   // the server's day (UTC), as the dialog
+// Fresh review I-1 on #6571: the case's firm's day, in its own time zone (unset: the platform default), as the server's
+// dueFor and the checklist's due_today read it; never the browser's or UTC's.
+const ZONE = sql(`select coalesce(time_zone #>> '{}', '${TIME_ZONE.default}') from platform_firm_calendar((select firm_key from "case" where id = '${c.id}'))`) || TIME_ZONE.default;
+const localDay = (plus: number) => { const d = new Date(`${localDate(ZONE, new Date())}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + plus); return d.toISOString().slice(0, 10); };   // utc-day: adds days to the firm's calendar date (no instant)
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));

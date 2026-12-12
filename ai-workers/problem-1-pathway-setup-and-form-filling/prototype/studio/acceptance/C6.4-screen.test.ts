@@ -202,6 +202,8 @@ await main("C6.4", "Documents panel on the case page (screen, 1440 px)", async (
       // AG9-REQUEST: keys only through the due-date dialog: Tab to its Request button (the default date kept), then Enter.
       await page.locator("[data-request-save]").waitFor({ timeout: 10_000 });
       for (let i = 0; i < 8 && !(await page.evaluate(() => document.activeElement?.hasAttribute("data-request-save") ?? false)); i++) await page.keyboard.press("Tab");
+      // Fresh review N-1 on #6571: never press Enter on whatever else holds focus (it would read as the 15 s state timeout).
+      if (!(await page.evaluate(() => document.activeElement?.hasAttribute("data-request-save") ?? false))) throw new Error("C6.4-38: Tab never reached the due-date dialog's Request button");
       await page.keyboard.press("Enter"); await waitState(sixth.id, "requested");
       focusAfter.request = await onTrigger(sixth.id);
       await page.keyboard.press("Enter"); await page.locator("[data-action]").first().waitFor({ timeout: 10_000 });

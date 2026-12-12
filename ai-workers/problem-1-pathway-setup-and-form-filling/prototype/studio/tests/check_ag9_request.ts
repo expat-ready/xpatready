@@ -15,6 +15,8 @@
 //   RQ3 pass: an "Other" line the officer names for the partner appears on the partner's list only (Requested, due date,
 //       one event); the principal's list does not have it.
 //   RQ3 fail: an Other line with no name in words → 400; the same name again for that person → 409; nothing added.
+//   RQD pass (fresh review I-1): the checklist answers the firm's today and default due date in the firm's own zone (the
+//       suite puts the firm in a zone whose date is not UTC's now, and every date below is that firm's day).
 //   RQ4 fail: another firm's staff member → 404 (one line, request all, Other); a client → 403; nothing changes.
 //   RQ5 pass (review I-2): Request all missing for the whole case (no person named) asks every person's missing lines,
 //       the principal's too; the principal, who has no link, is not emailed, and the answer says so in words.
@@ -28,6 +30,7 @@ import { PrismaClient } from "@prisma/client";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { CaseChecklists, dueOf, REQUEST_SUBJECT } from "../api/src/case-checklist.ts";
 import { client, recorder } from "./runtime/api.ts";
+import { localDate } from "../api/src/platform/calendar/working-days.ts";
 
 const PORT = Number(process.argv[2] ?? 4436), DBNAME = process.argv[3] ?? "xr_studio_rt_ag9q";
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -39,7 +42,11 @@ const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgre
 const run = Date.now().toString(36);
 const OFFICER = "user-O", REP = "user-R", CLIENT = "user-P", OTHER_FIRM = "user-S";
 const yearsAgo = (y: number) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() - y); return d.toISOString().slice(0, 10); };
-const day = (n: number) => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+// Fresh review I-1 on #6571: the days are the case's firm's, in its own time zone (the server's dueFor), never UTC's. The
+// setup puts that firm in a zone whose date is not UTC's at this moment, so a UTC day anywhere in the request path (the
+// server, the checklist's due_today and due_default) fails here at any hour, not only between 00:00 and 05:00 UTC.
+let ZONE = "UTC", firmId = "", zoneWas: unknown = undefined;
+const day = (n: number) => { const d = new Date(`${localDate(ZONE, new Date())}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };   // utc-day: adds days to the firm's calendar date (no instant)
 const pdf = (tag: string) => new Uint8Array(textPdf(["SYNTHETIC SPECIMEN - MADE-UP TEST DOCUMENT - NOT VALID", `AG9-REQUEST ${tag} ${run}`]));
 
 // ---------------------------------------------------------------------------------------------- RQU (unit)
@@ -88,6 +95,11 @@ try {
   if (!vv()) await call("POST", "/demo/load", { sample: "configured" }, "user-A");
   const opened = await call("POST", "/runtime/cases", { combinationId: vv(), reference: `AG9Q-${run}`, clientActor: CLIENT, principal: { displayName: `Sample Client AG9Q ${run}` }, representative: REP, caseOfficers: [OFFICER] }, OFFICER);
   const caseId = opened.body?.id as string, P = opened.body?.people?.find((x: { role: string }) => x.role === "principal")?.subject_id as string;
+  firmId = sql(`select f.id from platform_firm f join "case" c on c.firm_key = f.key where c.id = '${caseId}'`);
+  const utcDay = new Date().toISOString().slice(0, 10);   // utc-day: only to pick a zone whose date differs from UTC's now
+  ZONE = ["Pacific/Kiritimati", "Pacific/Pago_Pago"].find((z) => localDate(z, new Date()) !== utcDay)!;   // UTC+14 from 10:00 UTC, UTC-11 before 11:00 UTC
+  zoneWas = (await db.$queryRaw<{ value: unknown }[]>`SELECT value FROM platform_firm_setting WHERE firm_id = ${firmId}::uuid AND key = 'platform.time_zone'`)[0]?.value ?? null;
+  await db.$executeRaw`INSERT INTO platform_firm_setting (firm_id, key, value, changed_by) VALUES (${firmId}::uuid, 'platform.time_zone', ${JSON.stringify(ZONE)}::jsonb, 'check_ag9_request') ON CONFLICT (firm_id, key) DO UPDATE SET value = EXCLUDED.value`;
   const S = (await call("POST", `/runtime/cases/${caseId}/people`, { role: "spouse_or_partner", displayName: "Sample Partner" }, OFFICER)).body?.subject_id as string;
   for (const [s, d] of [[P, yearsAgo(40)], [S, yearsAgo(38)]]) await call("PUT", `/runtime/cases/${caseId}/answers/${s}/person.date_of_birth`, { value: d, expectedId: null }, OFFICER);
   type Line = { id: string; label: string; state: string; version: number; due_on: string | null; other: boolean; kept: boolean; set?: unknown; never_waivable?: boolean };
@@ -110,6 +122,11 @@ try {
   const outbox = () => Number(sql(`select count(*) from msg_outbox where address = '${A}'`));
   const open = (await linesOf(S)).filter((l) => !l.set && !l.never_waivable && l.state === "not_requested");
   ok("AG9-REQUEST setup: a Sample case, the partner's own link sent, and at least three open lines for the partner", !!caseId && [200, 201].includes(sent.status) && open.length >= 3, { caseId, link: sent.status, n: open.length });
+  // RQD (fresh review I-1 on #6571): the checklist hands the Request dialog the firm's today and default date, in the
+  // firm's zone (here one whose date is not UTC's now), the days the server checks a request against.
+  const view = (await call("GET", `/runtime/cases/${caseId}/checklist`, undefined, OFFICER)).body ?? {};
+  ok("AG9-REQUEST RQD pass: the checklist answers the firm's today and its default due date (14 days on) in the firm's own time zone, not UTC's",
+    view.due_today === day(0) && view.due_default === day(14) && day(0) !== new Date().toISOString().slice(0, 10), { zone: ZONE, due_today: view.due_today, due_default: view.due_default, firm_today: day(0) });   // utc-day: the zone was picked so its date is not UTC's
   const [L1, ...rest] = open;
 
   // -------------------------------------------------------------------------------------------------- RQ1
@@ -188,6 +205,9 @@ try {
       && caseEvents() === e5 + pMissing.length + sNow.length && whole.body?.emails?.length === 2 && whole.body.emails.some((x: { emailed: boolean; words: string }) => !x.emailed && /Not emailed to Sample Client AG9Q/.test(x.words)),
     { status: whole.status, body: whole.body, p: pNow.map((l) => [l.label, l.state, l.due_on]), events: caseEvents() - e5 });
 } finally {
+  // The firm's time zone as it was before the suite (none: the default).
+  if (firmId && zoneWas !== undefined) await (zoneWas === null ? db.$executeRaw`DELETE FROM platform_firm_setting WHERE firm_id = ${firmId}::uuid AND key = 'platform.time_zone'`
+    : db.$executeRaw`UPDATE platform_firm_setting SET value = ${JSON.stringify(zoneWas)}::jsonb WHERE firm_id = ${firmId}::uuid AND key = 'platform.time_zone'`).catch(() => undefined);
   await db.$disconnect();
 }
 process.exit(summary() ? 1 : 0);
