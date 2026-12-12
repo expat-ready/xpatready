@@ -139,3 +139,15 @@ Not checked: a real screen reader, an intended user's walk.
 **Verdict: Approve** (screen skill: Ship). No open Important.
 
 Reviewer: Approve e843d113fcaaebd2c937ed7baa50a169ae459d11
+
+## CI fix review (diff only: a65129355f..0a46aad0d5)
+
+**0 Important, 0 Nit, 0 Pre-existing.** Fixes the CI `types` job failure (TS2345 at `tests/check_pl14_proof_numbers_browser.ts:87`). Root cause, not symptom: the source table is JSON read at run time, so its fields may hold any value. The parameter type now says that.
+
+* **Change:** `api/src/coverage-rows.ts:57` widens `officialCitation`'s parameter from `Partial<FeeSource>` to `{ [K in keyof FeeSource]?: unknown }`. The field names are still tied to `FeeSource`, so a renamed field still fails the type check.
+* **Behaviour unchanged and safe:** the body is unchanged (`:58-60`). A non-object or null returns false. `url`, `page`, `quote` and `read` are each read only through `text()` (`:45`), which gives `""` for anything that is not a string, so the result is a URL parse failure, an empty page or quote, or a failed date match, and every one of those returns false. `quote_kind` is compared exactly (`=== "IRCC's words"`). No field is read in any other way. The one other caller (`:74`) still passes a fee line's `source`.
+* **Evidence I re-ran:** `node …/product/tools/typecheck.mjs` (NODE_OPTIONS=--max-old-space-size=12288) gives `PASS  no new type errors (15 known, 0 fixed)` (api 15 known, web 0). `npx tsx tests/check_pl14_proof_numbers_browser.ts 1 none` with no server: PN4 (3 lines) and PN5 (4 lines) all pass. Only "the check ran to the end" fails, because no database is running on :54329, as expected.
+
+Nothing outside the diff was reviewed. Verdict: **Approve**.
+
+Reviewer: Approve 0a46aad0d585838dcccc5d92849351f3566d86e5

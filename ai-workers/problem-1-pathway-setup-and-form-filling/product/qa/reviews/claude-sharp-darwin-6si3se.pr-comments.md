@@ -9,3 +9,7 @@ Fresh reviewer (12 Dec, whole head): Changes on 322cd746425457d7c33a46a4aa0604c7
 Round 3 (12 Dec, allowed by the Lead's "Lead allows round 3:" line): Reviewer Approve on e843d113fcaaebd2c937ed7baa50a169ae459d11 (0 Important, 0 Nit); check_pl14_proof_numbers_browser.ts 31/31 exit 0 on the reviewer's own fresh copy. This commit stages only the review files (P-964).
 
 Asks for the Lead: mark #6639 ready and add "review: approved".
+
+CI fix (12 Dec): job `types` failed on a65129355f (4x TS2345 in tests/check_pl14_proof_numbers_browser.ts:87); fixed in 0a46aad0d5 (officialCitation takes any value per field). typecheck.mjs: PASS no new type errors (15 known). Reviewer Approve on 0a46aad0d585838dcccc5d92849351f3566d86e5 (diff only, 0 Important). This commit stages only the review files (P-964).
+
+Ask for the Lead: add "review: approved" (the PR is already ready).
