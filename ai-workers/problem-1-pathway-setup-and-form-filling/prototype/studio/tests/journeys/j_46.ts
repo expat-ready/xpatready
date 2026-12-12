@@ -131,7 +131,7 @@ const NEEDS = "[needs PF-19s screens + PF-19c part 1 API, #3179]";
 try {
   // ---------------------------------------------------------------------------------------------- W1 the box saves
   const p = await signIn(R); const TR = await pageToken(p);
-  const entry = p.locator('nav[aria-label="My account"] a[href="/platform/templates"], nav[aria-label="My account"] [data-account-section="/platform/templates"]');
+  const entry = p.locator('[data-staff-menu] a[href="/platform/templates"], [data-staff-menu] [data-account-section="/platform/templates"]');
   const hasEntry = await seen(entry, 15_000);
   ok(`J-46 W1: the Owner signs in on the sign-in card and finds Templates in My account's menu (no address typed) [needs PF-19s]`, hasEntry);
   if (hasEntry) {
