@@ -15,7 +15,7 @@ R1.4	3	the bypass role is used only by named platform jobs and every use writes 
 R1.4	4	journey j_4	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.5	1	Sign-in only with the second step	confirmed	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
 R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	confirmed	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
-R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
+R1.5	3	a passkey signs in on the real pool	confirmed	qa/reports/2026-12-12-capability-R1.5.md	4562b81c84	2026-12-12
 R1.5	4	a removed or deactivated member is signed out of every device at the next request	not	qa/reports/2026-12-11-after-merge-6409-IJ-1.md	cdfd65275	2026-12-11
 R1.5	5	walked by screens once a sign-in screen exists	confirmed	qa/reports/2026-12-09-capability-R1.5-main-c084c48b.md	c084c48b8	2026-12-09
 R1.6	1	A route with no permission key is refused (403)	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
@@ -251,6 +251,7 @@ R1.99	2	judged on the checklist row's words	confirmed	qa/reports/2026-11-16-capa
 R1.100	1	Sign-up cannot finish without accepting the current versions	confirmed	qa/reports/2026-11-21-capability-r1100-screen.md	3abfe81c	2026-11-21
 R1.100	2	who, when and which version stored and shown	confirmed	qa/reports/2026-11-21-capability-r1100-screen.md	3abfe81c	2026-11-21
 R1.100	3	a new version asks again at the next sign-in. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-21-capability-r1100-screen.md	3abfe81c	2026-11-21
+R1.100	4	the public front door at / (IR-12) shows the landing signed out, hands a signed-in person to their own home, and every unknown address gets the one not-found page (check_ir12_front_door_browser.ts until a journey exists)	confirmed	qa/reports/2026-12-12-after-merge-5855-IR-12.md	9ef2cc8e	2026-12-12
 R1.101	1	As C6.2, C6.16	confirmed	qa/reports/2026-12-11-after-merge-wave1.md	aaf689bc	2026-12-11
 R1.102	1	A search by name, email or file number finds the firm's people and cases only, within the person's rights	confirmed	qa/reports/2026-11-22-capability-trackA-lane2.md	0e244033	2026-11-23
 R1.104	1	A booking whose type needs it cannot start until signed	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
