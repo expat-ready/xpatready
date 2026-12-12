@@ -3,6 +3,8 @@
 import { isDemoSnapshot } from "../../engine/validate.ts";
 import { releaseLabel } from "../../contracts/runtime.ts";
 import { PATHWAY_TYPE_LABEL } from "../../contracts/structure.ts";
+import { FEE_TABLE, type FeeTable } from "../../engine/runtime/filings.ts";
+import type { FeeSource } from "../../contracts/runtime.ts";
 
 export type CoverageForm = {
   form_number: string; title: string; kind: string; status: "always" | "conditional";
@@ -21,7 +23,18 @@ export type CoverageRow = {
   sample: boolean;
   forms: CoverageForm[];
 };
-export type Coverage = { rows: CoverageRow[]; releases: number; programs: number; forms: number; sample_rows: number };
+export type Coverage = { rows: CoverageRow[]; releases: number; programs: number; forms: number; sample_rows: number;
+  /** PL-14 ("by the numbers", CR-831): distinct form editions (number and edition) the published releases fill. */
+  editions: number;
+  /** PL-14 (P-170, fresh reviewer FR-1): how many programs have a release whose content is Sample (the safe side). */
+  sample_programs: number;
+  /** PL-14 (P-170): how many of those editions are Sample (their release carries no official source for the form). */
+  sample_editions: number;
+  /** PL-14: distinct fee lines of the published combinations that carry an official citation (P-170: an official
+   *  canada.ca address, its page, IRCC's own words and the date read). Releases hold no fees yet (release-update.ts:
+   *  "Fees are not part of a release yet; they come from the fee table"), so the lines are the fee table's rows of the
+   *  combinations that have a live release; a combination without one adds nothing. */
+  cited_fees: number };
 
 export type ReleaseRow = { combinationId: string; version: number; releasedAt: Date; snapshot: unknown; packVersion?: { version: number } | null };
 type Snap = {
@@ -39,8 +52,30 @@ function byTrail(a: CoverageRow, b: CoverageRow) {
   return x.length - y.length || a.key.localeCompare(b.key);
 }
 
-/** The page's rows from the live release of each combination (pure). */
-export function coverageOf(latest: ReleaseRow[]): Coverage {
+/** PL-14 (P-170): a fee line's source is an official citation only with an https address on canada.ca, its page, a quote
+ *  in IRCC's own words and a read date; a summary of a research record is not one. */
+export function officialCitation(s: Partial<FeeSource> | null | undefined): boolean {
+  if (!s || typeof s !== "object") return false;
+  const host = (() => { try { const u = new URL(text(s.url)); return u.protocol === "https:" ? u.hostname : ""; } catch { return ""; } })();
+  return (host === "canada.ca" || host.endsWith(".canada.ca")) && !!text(s.page) && !!text(s.quote) && s.quote_kind === "IRCC's words" && /^\d{4}-\d{2}-\d{2}$/.test(text(s.read));
+}
+
+/** PL-14: the fee table's lines of the given combinations (their own list and their per-role lists) that carry an official citation. */
+export function citedFeeLines(keys: Iterable<string>, table: FeeTable = FEE_TABLE): string[] {
+  const combos = table && typeof table.combinations === "object" && table.combinations ? table.combinations : {};
+  const lines = Array.isArray(table?.lines) ? table.lines : [];
+  const named = new Set<string>();
+  for (const k of keys) {
+    const c = Object.prototype.hasOwnProperty.call(combos, k) ? combos[k] : undefined;
+    if (!c) continue;
+    for (const l of Array.isArray(c.lines) ? c.lines : []) named.add(l);
+    for (const r of Object.values(c.fees_by_role ?? {})) for (const l of Array.isArray(r?.lines) ? r.lines : []) named.add(l);
+  }
+  return [...named].filter((k) => officialCitation(lines.find((l) => l?.key === k)?.source)).sort();
+}
+
+/** The page's rows from the live release of each combination (pure). `table` is the fee table (the shipped one by default). */
+export function coverageOf(latest: ReleaseRow[], table: FeeTable = FEE_TABLE): Coverage {
   const rows: CoverageRow[] = latest.map((r) => {
     const s = (r.snapshot ?? {}) as Snap, c = s.combination ?? {};
     const path = (c.path ?? []).map(text).filter(Boolean);
@@ -61,5 +96,10 @@ export function coverageOf(latest: ReleaseRow[]): Coverage {
     });
     return { key: text(c.key), client_type, pathway, program, category, label: text(c.label), release: { label: releaseLabel(r), released_at: r.releasedAt.toISOString() }, sample, forms };
   }).sort(byTrail);
-  return { rows, releases: rows.length, programs: new Set(rows.map((r) => JSON.stringify([r.client_type, r.pathway, r.program]))).size, forms: new Set(rows.flatMap((r) => r.forms.filter((f) => f.kind === "data_form").map((f) => f.form_number))).size, sample_rows: rows.filter((r) => r.sample).length };
+  const filed = rows.flatMap((r) => r.forms.filter((f) => f.kind === "data_form"));
+  const programOf = (r: CoverageRow) => JSON.stringify([r.client_type, r.pathway, r.program]);
+  return { rows, releases: rows.length, programs: new Set(rows.map(programOf)).size, sample_programs: new Set(rows.filter((r) => r.sample).map(programOf)).size, forms: new Set(filed.map((f) => f.form_number)).size, sample_rows: rows.filter((r) => r.sample).length,
+    editions: new Set(filed.flatMap((f) => f.editions.map((e) => JSON.stringify([f.form_number, e])))).size,
+    sample_editions: new Set(filed.filter((f) => f.sample).flatMap((f) => f.editions.map((e) => JSON.stringify([f.form_number, e])))).size,
+    cited_fees: citedFeeLines(rows.map((r) => r.key).filter(Boolean), table).length };
 }
