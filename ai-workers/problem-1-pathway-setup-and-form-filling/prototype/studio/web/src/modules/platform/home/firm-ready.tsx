@@ -34,9 +34,10 @@ export const FIRM_READY_COPY = { heading: "Get your firm ready", count: (done: n
 export function FirmReadySection() {
   const q = useQuery({ queryKey: ["pf", "home", "firm-ready"], queryFn: async () => FirmReady.parse(await staffApi("/platform/me/firm-ready")), refetchOnWindowFocus: true, retry: noRetryOnHold });
   useHoldSeen(q.error);
-  // "Try again" pressed: once the list is back, focus its heading, not the top of the page (break m3).
+  // "Try again" pressed: once the list is back, focus its heading, not the top of the page (break m3). The flag ends with
+  // that reload, success or failure, so a later background reload never moves focus (R2-m2).
   const retried = React.useRef(false), heading = React.useRef<HTMLHeadingElement>(null);
-  React.useEffect(() => { if (retried.current && q.isSuccess && !q.isFetching) { retried.current = false; heading.current?.focus(); } }, [q.isSuccess, q.isFetching]);
+  React.useEffect(() => { if (!retried.current || q.isFetching) return; retried.current = false; if (q.isSuccess) heading.current?.focus(); }, [q.isSuccess, q.isFetching]);
   // A held firm: Home's banner says why; a first load: nothing yet, so the page does not jump.
   if (q.isPending || (q.isError && isHoldError(q.error))) return null;
   if (q.isError) return <Notice tone="danger" title={FIRM_READY_COPY.loadFailed} action={<Button variant="link" size="sm" onClick={() => { retried.current = true; void q.refetch(); }}>Try again</Button>} />;
