@@ -96,3 +96,4 @@ Fresh reviewer: Changes 60be249e9464e2419c54f312fa7e74e5cbadab61
 
 **Verdict: Approve.**
 Fresh reviewer: Approve 08faba91c8b8c81979c8a63601c8f201f7e45e09
+* **Last diff-only check (`08faba91c8..9938854a91`):** product files only (this review and the PR body), no app or test code. The body records the tech lead's answers (Lead 16, comment 7654734812). It also states plainly that the R1c speed line still misses inside a full run (1046, 1048 and 1075 ms against 1 s), beside a same-data comparison in which the branch is not slower than origin/main (best 580 / median 701 ms against 640 / 733 ms). No budget is weakened. These figures are as the builder reports them; I did not re-measure. **Approve.** Fresh reviewer: Approve 9938854a912241071702fa5ef89b312a4ec7831f
