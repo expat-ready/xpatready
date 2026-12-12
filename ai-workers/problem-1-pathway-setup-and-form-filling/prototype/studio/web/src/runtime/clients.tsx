@@ -419,12 +419,12 @@ function NewCasePanel({ clientId, clientName, viewer, close }: { clientId: strin
   const [fieldError, setFieldError] = React.useState<{ field: "program" | "contact" | "principal"; text: string } | null>(null);
   const [refusal, setRefusal] = React.useState<{ code: string | null; text: string } | null>(null);
   const ids = { program: React.useId(), contact: React.useId(), principal: React.useId() };
-  const refs = { program: React.useRef<HTMLSelectElement>(null), contact: React.useRef<HTMLSelectElement>(null), principal: React.useRef<HTMLInputElement>(null) };
+  const programRef = React.useRef<HTMLSelectElement>(null), contactRef = React.useRef<HTMLSelectElement>(null), principalRef = React.useRef<HTMLInputElement>(null);
   const alertRef = React.useRef<HTMLParagraphElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => { headingRef.current?.focus(); }, []);
   React.useEffect(() => { if (refusal) alertRef.current?.focus(); }, [refusal]);
-  React.useEffect(() => { if (fieldError && !busy) refs[fieldError.field].current?.focus(); }, [fieldError, busy]);   // eslint-disable-line react-hooks/exhaustive-deps -- refs are stable
+  React.useEffect(() => { if (fieldError && !busy) ({ program: programRef, contact: contactRef, principal: principalRef })[fieldError.field].current?.focus(); }, [fieldError, busy]);
   const o = options.data;
   const contacts = o?.contacts ?? null;
   const askName = !!o && !contacts && !o.principalName;
@@ -462,7 +462,7 @@ function NewCasePanel({ clientId, clientName, viewer, close }: { clientId: strin
         : <dl className="mt-3 grid gap-x-4 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
           <dt className="text-text-muted sm:pt-2"><label htmlFor={ids.program}>Program</label></dt>
           <dd className="min-w-0 space-y-1.5">
-            <Select ref={refs.program} id={ids.program} value={program} disabled={busy} className="max-w-sm" aria-invalid={fieldError?.field === "program" ? true : undefined} aria-describedby={describedBy("program")}
+            <Select ref={programRef} id={ids.program} value={program} disabled={busy} className="max-w-sm" aria-invalid={fieldError?.field === "program" ? true : undefined} aria-describedby={describedBy("program")}
               onChange={(e) => { setProgram(e.target.value); setFieldError(null); setRefusal(null); }} data-new-case-program>
               <option value="">Choose a program</option>
               {o.programs.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
@@ -474,7 +474,7 @@ function NewCasePanel({ clientId, clientName, viewer, close }: { clientId: strin
             <dt className="text-text-muted sm:pt-2">{contacts.length ? <label htmlFor={ids.contact}>Principal applicant</label> : "Principal applicant"}</dt>
             <dd className="min-w-0 space-y-1.5">
               {!contacts.length ? <p data-new-case-no-contact>Add a contact on the prospect page first.</p> : <>
-                <Select ref={refs.contact} id={ids.contact} value={contact} disabled={busy} className="max-w-sm" aria-invalid={fieldError?.field === "contact" ? true : undefined} aria-describedby={describedBy("contact")}
+                <Select ref={contactRef} id={ids.contact} value={contact} disabled={busy} className="max-w-sm" aria-invalid={fieldError?.field === "contact" ? true : undefined} aria-describedby={describedBy("contact")}
                   onChange={(e) => { setContact(e.target.value); setFieldError(null); setRefusal(null); }} data-new-case-contact>
                   <option value="">Choose the principal applicant</option>
                   {contacts.map((k) => <option key={k.personId} value={k.personId} disabled={!canBePrincipal(k)}>{`${contactName(k)} · ${rolesOf(k).join(", ")}`}</option>)}
@@ -486,7 +486,7 @@ function NewCasePanel({ clientId, clientName, viewer, close }: { clientId: strin
           </> : askName ? <>
             <dt className="text-text-muted sm:pt-2"><label htmlFor={ids.principal}>Principal applicant</label></dt>
             <dd className="min-w-0 space-y-1.5">
-              <Input ref={refs.principal} id={ids.principal} value={principal} autoComplete="off" disabled={busy} className="max-w-sm" aria-invalid={fieldError?.field === "principal" ? true : undefined} aria-describedby={describedBy("principal")}
+              <Input ref={principalRef} id={ids.principal} value={principal} autoComplete="off" disabled={busy} className="max-w-sm" aria-invalid={fieldError?.field === "principal" ? true : undefined} aria-describedby={describedBy("principal")}
                 onChange={(e) => { setPrincipal(e.target.value); setFieldError(null); setRefusal(null); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void open(); } }} data-new-case-principal-input />
               <p id={`${ids.principal}-hint`} className="text-xs text-text-muted">The client's name cannot be a principal applicant's as it is: type it, {PRINCIPAL_MIN} to {PRINCIPAL_MAX} characters.</p>
               {error("principal")}
