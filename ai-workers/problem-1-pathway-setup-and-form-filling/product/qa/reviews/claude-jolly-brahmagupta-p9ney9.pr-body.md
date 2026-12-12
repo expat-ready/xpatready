@@ -50,7 +50,7 @@ Mutation, each on a freshly built copy, the fix restored after each:
   * **before** (the workspace.tsx change stashed, copy runtime_qa1078b): 4 of 8 passed, exit 1. "/cases, then /account typed" answered `{"at":"/cases","h1":"Cases","passkeys":false}`; the saved list was `["uclinpn2","uclinpn2"]`.
   * **after** (copy runtime_qa1078c): 8 of 8 passed, exit 0.
   * **after review r1** (copy runtime_qa1078e; adds the case "a background tab moved since the last load keeps its new address"): 9 of 9 passed, exit 0.
-* `tests/check_qa1078_join_kept.ts` (joinKept, no browser or database; `tsx --tsconfig web/tsconfig.json`): 8 of 8 on 43b2d427fe's successor. With main's rule in its place: 2 of 8. With review r1's rule (only the shown tab wins, the others judged against old addresses): 5 of 8 (two swapped tabs; a kept list with one address twice).
+* `tests/check_qa1078_join_kept.ts` (joinKept in `web/src/components/workspace-tabs.ts`, no React, browser or database; `tsx tests/check_qa1078_join_kept.ts`): 8 of 8 on 43b2d427fe's successor. With main's rule in its place: 2 of 8. With review r1's rule (only the shown tab wins, the others judged against old addresses): 5 of 8 (two swapped tabs; a kept list with one address twice).
   * The browser check's new swapped-tabs case is written, but it has not run: the local database could not be restarted in this container (the switch to the postgres user was refused twice). CI's suites run it, or the next lane session with a database does.
 * Other checks on copy runtime_qa1078c, then again on runtime_qa1078e after review r1 (same results):
   * `tests/check_pf31_multitab_browser.ts` (the workspace tabs): 76 of 76 passed, exit 0.

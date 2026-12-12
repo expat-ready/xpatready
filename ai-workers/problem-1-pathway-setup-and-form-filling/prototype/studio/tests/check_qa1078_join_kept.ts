@@ -9,10 +9,10 @@
 // No browser, no server, no database, US$0.
 //   tsx --tsconfig studio/web/tsconfig.json studio/tests/check_qa1078_join_kept.ts
 import { NavigationType } from "react-router-dom";
-import { joinKept, type Tab } from "../web/src/components/workspace.tsx";
+import { joinKept, type Tab } from "../web/src/components/workspace-tabs.ts";
 
 let pass = 0, fail = 0;
-const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail)}` : ""}`); };
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail)}` : ""}`); };
 const tab = (id: string, path: string): Tab => ({ id, path, title: path, nav: 0, type: NavigationType.Pop, scroll: 0 });
 const paths = (ts: Tab[] | null) => (ts ?? []).map((t) => `${t.id}=${t.path}`);
 const once = (ts: Tab[] | null) => { const l = ts ?? []; return new Set(l.map((t) => t.id)).size === l.length && new Set(l.map((t) => t.path)).size === l.length; };
