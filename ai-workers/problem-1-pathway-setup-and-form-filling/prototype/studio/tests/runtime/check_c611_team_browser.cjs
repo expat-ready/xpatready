@@ -6,6 +6,7 @@
 //   zsh studio/tools/isolated.sh runtime_r1 4430 start && tsx studio/tests/runtime/setup_visitor_visa.ts 4430 xr_studio_runtime_r1 && node studio/tests/runtime/check_c611_team_browser.cjs 4430
 const { chromium } = require("../../node_modules/playwright");
 const AxeBuilder = require("../../node_modules/@axe-core/playwright").default;
+const { openCaseDetails } = require("../lib/case-details.cjs"); // PL-22-K5: the header's IDs and links are in Details
 
 const PORT = process.argv[2] ?? "4430", BASE = `http://localhost:${PORT}`;
 const results = [];
@@ -46,7 +47,8 @@ const T = { timeout: 15000 };
     await r.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
     const caseUrl = r.url();
 
-    // Frame 2: the header's team chip.
+    // Frame 2: the header's team chip (PL-22-K5: in Details, opened first).
+    await openCaseDetails(r);
     const chip = r.getByTestId("case-team");
     await chip.waitFor(T);
     const chipText = await chip.innerText();
@@ -87,7 +89,7 @@ const T = { timeout: 15000 };
 
     // The case officer reads the team but cannot change it.
     const o = await open("user-O", 1024);
-    await o.goto(caseUrl);
+    await o.goto(caseUrl); await openCaseDetails(o);
     await o.getByTestId("case-team").getByRole("button", { name: "Case team" }).click(T);
     const od = o.getByRole("dialog");
     await od.getByText("Only the firm admin changes the case team.").waitFor(T);
