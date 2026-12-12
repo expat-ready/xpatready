@@ -54,7 +54,8 @@ r = both("PERSON", at("wp.lmia_inside", "INDIVIDUAL", "work_permits"), at("x.unk
 ok("RQ-04 B fail: a key the tree does not have is still PROGRAM_NOT_KNOWN (nothing guessed)", r.reason === "PROGRAM_NOT_KNOWN", r);
 
 // ------------------------------------------------------------------------------------------------ M. the migration
-ok("RQ-04 M: the migration folder <stamp>_cases__rq04_client_kind_match exists, later than every migration before it", !!NEW && readdirSync(MIG).filter((d) => /^\d{14}_/.test(d)).every((d) => d === NEW || d.slice(0, 14) < NEW!.slice(0, 14)), NEW);
+// Later migrations (RQ-07 20261212160000 onward) may follow it: check it sorts after the newest migration that existed when RQ-04 merged.
+ok("RQ-04 M: the migration folder <stamp>_cases__rq04_client_kind_match exists, later than every migration before it", !!NEW && NEW.slice(0, 14) > "20261212150000" && readdirSync(MIG).filter((d) => /^\d{14}_/.test(d) && d.slice(0, 14) <= "20261212150000").every((d) => d.slice(0, 14) < NEW!.slice(0, 14)), NEW);
 if (NEW) {
   const all = readdirSync(MIG).filter((d) => /^\d{14}_/.test(d)).sort(), before = all.filter((d) => d < NEW);
   const seedAndMigrate = (db: string, personOnCorporate: boolean) => {
