@@ -245,3 +245,40 @@ Reviewer: Block cf94615f09dc2158759e337c92b938e48857fcb9
 **Verdict: Approve.** R4-I1 is fixed (root cause) and proved by a test that fails without the fix; no other Important was ever left open. Per Lead 8, an Approve in this round closes the round-4 Block. This is still a founder merge (`deploy-access.ts`, `service.ts`), and the workflow stays a proposal for a separate pipeline PR.
 
 Reviewer: Approve 9b89db1eb16bfa6f54dee7b1eb84b94b1e9a83f9
+
+## Part 2b (Lead 11), round 1
+**PR #6625, branch `claude/runtime-staging-wall-firm`, head reviewed: ead4ecfa96cd87d69c7570b8117ad693e115b075.** Diff only: `git diff origin/main...HEAD` (5 files: `tools/staging-wall-user.sh`, the two checks, `deploy/RUNBOOK-deploy.md`, the PR body). Not a risky PR in LR-133's sense (no money, permissions, schema, CI or merge rules): only defaults, tests and one runbook line change.
+
+**Summary: 0 Important, 2 Nit, 1 Pre-existing.**
+
+**Tests (this copy, PostgreSQL started by `cloud-setup.sh`, live AI off, US$0):**
+* `npx tsx --tsconfig api/tsconfig.json tests/check_staging_wall_owner.ts`: 23/23, exit 0.
+* `npx tsx --tsconfig api/tsconfig.json tests/check_staging_wall_user_job.ts`: 34/34, exit 0.
+* Journey test (`.claude/skills/journey-test`): not run, score n/a. The PR changes no screen and no user path (an ops job's defaults and its checks; the PR body says "Before and after: nothing visible").
+
+### (1) Is sample-demo right, read from the code? Yes.
+* **Seat limits, from the migrations.** `20261114015002_pf3_platform_tables/migration.sql:454-455` sets solo 1 and team 5. `20261205213000_shared__pf118_analytics/migration.sql:76-77` sets internal 20 with `active=false`. No later migration changes `seats_limit`: the only writer is the `platform_limit_change` trigger (`20261119051500_pf15_limit_changes:87`), and no migration inserts a change. `qa741_sample_plan_prices` changes prices only.
+* **The seed.** `seed-sample-firms.ts:123-137` `seedDemoFirm` creates `sample-demo` with status ACTIVE and an ACTIVE subscription on `internal`, and no staff, invitations or cases. `samples/firms.json` gives sample-firm 3 users and sample-solo 1 (team and solo plans, `seed-sample-firms.ts:84`). By `seatsUsed` (`entitlements/limits.ts:82-85`: ACTIVE and SUSPENDED staff plus invitations not accepted, revoked or expired), the free seats are sample-firm 2, sample-solo 0 and sample-demo 20. The PR body's table is correct.
+* **`active=false` does not touch the seat check.** `firstOwnerRefusal` (`identity/session/first-owner.ts:35-41`) reads `seatLimitOf` → `PgEntitlements.limitOf` → `platform_entitlement_limit`. Its latest definition (`20261121130000_pf15b_plan_booking/migration.sql:146-186`) joins the live subscription's plan and never filters on `p.active`. Every `active` filter in the code is on plan choice: sign-up (`firms/signup.ts:144,182`), plan change (`billing/plan-change/service.ts:60`), booking triggers (`pf15b:69,121`), `checkDowngrade` (`limits.ts:109`) and the Stripe setup.
+* **`tools/first-owner.ts --accept-in-task`** (`:75-111`) refuses on the settings guard, an unknown key (exit 3), the email already on the staff, an open first-Owner invitation, and `firstOwnerRefusal` (production, a staff member signed in, no seat). Nothing in it reads the plan's `active`, the Demo marker, or whether the firm has staff or an Owner. `firstOwner()` (`first-owner.ts:53-105`) adds the same three conditions under the firm lock and nothing more.
+* **The accept path** (`identity/session/service.ts:120-169`) refuses a firm that is DELETED or SECURITY_LOCK, an invitation that is not valid, and an inviter refusal. For `system:first-owner` the inviter refusal is OWNER-only plus the same three conditions (`:176-178`). It also refuses an email already on the staff or signing in to another firm. Nothing needs an existing Owner or staff member, and nothing reads the plan's `active` or `platform_firm_demo`. Sign-in (`session/sign-in.ts:204-251`) checks only staff ACTIVE and firm not SECURITY_LOCK.
+* **The Demo marker** (`demo-firm/service.ts:1-12`) only keeps the firm out of Business numbers and bars a move to a paid plan. It sets no rule on staff or invitations. `sample-demo` is not the smoke user's firm (`sample-firm`), so check 8's firm B stays a second firm. The wall user is an Owner without a licence on either firm, so the choice does not change which probes it can reach.
+* **The proof runs on the app's own code.** The owner check's dry run (exit 0) and real run on `sample-demo` go through the real `firstOwnerRefusal` and accept, on a scratch database migrated with every migration. So the claim is backed by the gate itself, not only by the test's own SQL.
+
+### (2) Do the tests still prove what they did? Yes.
+* **The seat refusal stays tested, real and dry:** `check_staging_wall_owner.ts:97-100` (`sample-solo`, exit 2, "no free seat", no invitation written), unchanged by the diff.
+* **A gap is closed.** On main, the owner check ran its real path on `sample-firm` while the job's default was `sample-solo`. No test ran the job's default firm against the seed, which is how the seat refusal reached staging. The real path now runs on the job's default firm, and the new 2b check (`:105-111`) pins `DEMO_FIRM_KEY` and its seat count (`internal 20 0`). The job check pins the default `--firm` (`check_staging_wall_user_job.ts:145`), the DRY RUN line and the other-firm FAIL words, and the test never sets `WALL_FIRM`, so the script's own default is what is tested. The builder's mutation note (default back to sample-solo → 25/34) fits these assertions.
+* The guard, idempotence, half-accept, B3/B5 and token-leak checks move to `sample-demo` one for one. They are not weakened (counts and words are unchanged).
+
+### (3) Is the PR body accurate? Yes.
+* The caveat is right. Only `seedFirmsAndValues` in `identity/sample-seed.ts:35-39` calls `seedDemoFirm`, and only under `PLATFORM_SAMPLE_SEED=on`. `deploy/cdk/lib/service-checks.ts:75` refuses that setting on AWS. The demo reset (`demo.ts:51`) and the file's own CLI (`seed-sample-firms.ts:192`) run only `seedSampleFirms` (and settings). So staging got its Sample firms by a route that does not add `sample-demo`, unless someone ran the Demo step by hand. **For the Lead:** expect exit 3 on the next dry run rather than "may". The PR handles that safely (nothing written, ask on #6466), and adding the firm on staging is outside this ruling (no seed change).
+* The workflow file (`.github/workflows/staging-wall-user.yml`) sets neither `WALL_FIRM` nor `WALL_EMAIL`, so the script's defaults govern, and "no change to the workflow file" holds. The `active=false` sentence and the sources line check out (see (1)).
+
+### Findings
+1. **Nit** (test gap): `tests/check_staging_wall_user_job.ts:145` pins the default `--firm` but not the default `--email`. A wrong `WALL_EMAIL` default (`tools/staging-wall-user.sh:37`) would still pass, because the script compares the secret with its own default. Fix: also assert `command[command.indexOf("--email") + 1] === WALL`.
+2. **Nit** (duplicated logic): `tests/check_staging_wall_owner.ts:107-109` re-implements `seatsUsed` and the seat-limit read in its own SQL. If the app's count changes, this check could drift from it. The dry run's exit 0 already proves the real gate. Fix: call `seatsUsed(raw, id)` and `seatLimitOf(raw, id)` from `entitlements/limits.ts`.
+3. **Pre-existing** (wrong label, not in the diff): `tests/check_staging_wall_owner.ts:103` says "(the smoke user's firm)", but the case is `sample-solo` with a planted sign-in. The smoke user is on `sample-firm`. Fix (later row): "a firm whose staff has signed in (the smoke user's firm stands for this)", or drop the parenthesis.
+
+**Verdict: Approve.** No Important. The two Nits are optional. This is the root-cause fix of the dry-run refusal: the default now names a firm with a free seat by the app's own gate, and the tests now run the job's default firm.
+
+Reviewer: Approve ead4ecfa96cd87d69c7570b8117ad693e115b075
