@@ -46,8 +46,9 @@ export function coverageOf(latest: ReleaseRow[]): Coverage {
     const path = (c.path ?? []).map(text).filter(Boolean);
     const program = text(c.program), pathway = text(c.pathway) || null;
     // The category is the path between the program and the combination's own node, the path's last name
-    // (Program › Category › Sub-category); a category named like its sub-category stays.
-    const at = path.indexOf(program);
+    // (Program › Category › Sub-category); a category named like its sub-category stays. The program is looked for
+    // after the pathway, so a program named like its pathway is not repeated as a category (Copilot on #6511).
+    const at = path.indexOf(program, pathway && path[0] === pathway ? 1 : 0);
     const below = at >= 0 ? path.slice(at + 1) : path.slice(pathway ? 1 : 0);
     const category = below.length && below[below.length - 1] === text(c.label) ? below.slice(0, -1) : below;
     const type = text(c.client_type);
@@ -60,5 +61,5 @@ export function coverageOf(latest: ReleaseRow[]): Coverage {
     });
     return { key: text(c.key), client_type, pathway, program, category, label: text(c.label), release: { label: releaseLabel(r), released_at: r.releasedAt.toISOString() }, sample, forms };
   }).sort(byTrail);
-  return { rows, releases: rows.length, programs: new Set(rows.map((r) => JSON.stringify([r.client_type, r.pathway, r.program]))).size, forms: new Set(rows.flatMap((r) => r.forms.map((f) => f.form_number))).size, sample_rows: rows.filter((r) => r.sample).length };
+  return { rows, releases: rows.length, programs: new Set(rows.map((r) => JSON.stringify([r.client_type, r.pathway, r.program]))).size, forms: new Set(rows.flatMap((r) => r.forms.filter((f) => f.kind === "data_form").map((f) => f.form_number))).size, sample_rows: rows.filter((r) => r.sample).length };
 }

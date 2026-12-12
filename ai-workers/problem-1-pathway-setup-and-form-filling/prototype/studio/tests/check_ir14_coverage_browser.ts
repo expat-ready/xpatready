@@ -89,6 +89,12 @@ function compare(label: string, want: Expected[], got: Shown[]) {
   ok("IR-14 CV1 (pure): same-named pathways of two client types are two programs, each named by its type", c.programs === 2 && c.rows.map((r) => r.client_type).join("|") === "Corporate and employers|Retail", c.rows.map((r) => r.client_type));
   ok("IR-14 CV1 (pure): a category named like its sub-category stays in the path", JSON.stringify(c.rows[0].category) === JSON.stringify(["Open", "Open"]), c.rows[0].category);
   ok("IR-14 CV1 (pure): the release label is the pack's when there is one, else the row's own", c.rows.map((r) => r.release.label).join("|") === "Release 1|Release 4");
+  // Copilot on #6511: a program named like its pathway is not repeated as a category; the "different forms" total counts
+  // filed forms (data_form) only, never document, guide or checklist lines.
+  const d = coverageOf([{ combinationId: "d", version: 1, releasedAt: at, packVersion: null, snapshot: { ...snap("s.x", "INDIVIDUAL", ["Study", "Study", "Outside Canada", "Outside Canada"]),
+    forms: [{ form_number: "IMM 1294", title: "Study permit", form_kind: "data_form", status: "always" }, { form_number: "Passport", title: "Passport copy", form_kind: "document", status: "always" }, { form_number: "IMM 5483", title: "Document checklist", form_kind: "checklist", status: "always" }] } }]);
+  ok("IR-14 CV1 (pure): a program named like its pathway is not repeated as a category", JSON.stringify(d.rows[0].category) === JSON.stringify(["Outside Canada"]), d.rows[0].category);
+  ok("IR-14 CV1 (pure): the forms total counts filed forms only (data_form), not document or checklist lines", d.forms === 1 && d.rows[0].forms.length === 3, { forms: d.forms, lines: d.rows[0].forms.length });
 }
 
 let browser: Browser | null = null;

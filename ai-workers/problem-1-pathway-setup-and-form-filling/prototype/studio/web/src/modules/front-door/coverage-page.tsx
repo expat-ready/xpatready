@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { APP_NAME, Frame, useWhere } from "@/components/frame";
 import { Notice, Pill } from "@/components/ui/controls";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const Form = z.object({ form_number: z.string(), title: z.string(), kind: z.string(), status: z.enum(["always", "conditional"]), editions: z.array(z.string()),
   cited: z.object({ url: z.string(), page: z.string().nullable(), quote: z.string(), date: z.string() }).nullable(), sample: z.boolean() });
@@ -84,7 +85,7 @@ export function CoveragePage() {
       <section aria-labelledby="coverage-h" className="mx-auto mt-6 min-w-0 max-w-5xl" data-coverage>
         <h1 id="coverage-h" className="text-xl font-semibold">What {APP_NAME} covers today</h1>
         <p className="mt-1 text-sm text-text-muted">Built from the published configuration releases: each program, category and form below is read from its newest release, never typed by hand. A program that is not published yet is not listed.</p>
-        {q.isPending ? <p role="status" className="mt-6 text-sm text-text-muted">Loading the coverage…</p>
+        {q.isPending ? <div role="status" aria-label="Loading the coverage" className="mt-6 flex flex-col gap-3" data-loading>{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>   /* EXPERIENCE §4 (Copilot on #6511) */
           : q.isError ? <Notice tone="danger" title="Coverage could not be loaded" className="mt-6">{(q.error as Error).message}</Notice>
             : q.data.rows.length === 0 ? <Notice title="Nothing is published yet" className="mt-6"><span data-coverage-empty>No program has a published release yet. When one is released it is listed here.</span></Notice>
               : <>
