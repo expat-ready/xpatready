@@ -98,8 +98,8 @@ try {
   const href = await p.evaluate(() => document.activeElement?.getAttribute("href"));
   await p.keyboard.press("Enter"); await p.locator("[data-signup-plan-line]").waitFor({ timeout: 20_000 });
   const planLine = await p.locator("[data-signup-plan-line]").innerText();
-  ok(`R1.89 W4: keyboard only (Tab, Right arrow, Tab, Enter): Yearly is chosen and the first plan's Start free trial opens Sign up with "${rows0[0].name}, yearly" on its plan line (R1.90's first step)`,
-    period === "YEARLY" && href === `/sign-up?plan=${rows0[0].code}&period=YEARLY` && planLine.includes(rows0[0].name) && /yearly/i.test(planLine), { period, href, planLine });
+  ok(`R1.89 W4: keyboard only (Tab, Right arrow, Tab, Enter): Yearly is chosen and the first plan's Start free trial opens Sign up with "${plainPlanName(rows0[0].name)}, yearly" on its plan line (no "(Sample)", PL-3b) (R1.90's first step)`,
+    period === "YEARLY" && href === `/sign-up?plan=${rows0[0].code}&period=YEARLY` && planLine.includes(plainPlanName(rows0[0].name)) && !planLine.includes("(Sample)") && /yearly/i.test(planLine), { period, href, planLine });
   await shot(p, "w4-sign-up-1440");
   await ctx.close();
 

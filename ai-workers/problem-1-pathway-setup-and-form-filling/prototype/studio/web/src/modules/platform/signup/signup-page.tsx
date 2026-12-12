@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Frame, useWhere } from "@/components/frame";
 import { Button, Field, Input, Notice, Select } from "@/components/ui/controls";
 import { versionWords } from "../terms/contract";
+import { plainPlanName } from "./pricing-included";   // PL-3b: one plain name per plan
 import { byField, call, KIND_LABEL, PASSWORD_RULE, periodWord, Plans, safeUrl, TERMS_REQUIRED, termsInOrder, type Period, type Problem } from "./api";
 import { NewTabLink } from "@/components/new-tab-link";
 
@@ -137,11 +138,11 @@ export function SignUpPage() {
                   <p className="text-xs font-medium">Plan</p>
                   {changing ? (
                     <div className="mt-1 flex flex-wrap items-end gap-2">
-                      <Field label="Choose a plan" className="min-w-40 flex-1" error={errors.planCode}><Select value={plan?.code ?? ""} onChange={(e) => set("plan", e.target.value)}>{plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</Select></Field>
+                      <Field label="Choose a plan" className="min-w-40 flex-1" error={errors.planCode}><Select value={plan?.code ?? ""} onChange={(e) => set("plan", e.target.value)}>{plans.map((p) => <option key={p.code} value={p.code}>{plainPlanName(p.name)}</option>)}</Select></Field>
                       <Field label="Billing" className="min-w-32"><Select value={v.period} onChange={(e) => set("period", e.target.value as Period)}><option value="MONTHLY">Monthly</option><option value="YEARLY">Yearly</option></Select></Field>
                       <Button type="button" variant="outline" onClick={() => setChanging(false)}>Done</Button>
                     </div>
-                  ) : <p><span data-signup-plan-line>{plan ? `${plan.name}, ${periodWord(v.period)}` : "—"}</span> <Button type="button" variant="link" className="h-auto px-1 py-0" onClick={() => setChanging(true)} data-signup-plan-change>Change</Button></p>}
+                  ) : <p><span data-signup-plan-line>{plan ? `${plainPlanName(plan.name)}, ${periodWord(v.period)}` : "—"}</span> <Button type="button" variant="link" className="h-auto px-1 py-0" onClick={() => setChanging(true)} data-signup-plan-change>Change</Button></p>}
                   {errors.planCode && !changing ? <p role="alert" className="text-xs text-text-danger">{errors.planCode}</p> : null}
                 </div>
                 <Terms terms={q.data.terms} agree={v.agree} error={errors.acceptedTerms} onChange={(b) => { set("agree", b); if (b) setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== "acceptedTerms"))); }} />

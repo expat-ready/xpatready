@@ -90,6 +90,12 @@ try {
   ok("PL-3 P3: the strip's words are the claims file's", (await p.locator("[data-trust-item] p").allTextContents()).join("|") === STRIP.map((s) => s.text).join("|"));
   const names = cards0.map((c) => c.name);
   ok(`PL-3 P4: no plan name carries "(Sample)" (${names.join(", ")}); the page's Sample data ribbon shows`, names.length > 0 && names.every((n) => !/\(Sample\)/.test(n)) && (await p.locator("[data-sample-ribbon]").count()) === 1, names);
+  // PL-3b (Lead 58): Sign up uses the same plain names (plan line and the Change list), one name per plan everywhere.
+  await p.goto(`${BASE}/sign-up?plan=${encodeURIComponent(cards0[0].code)}&period=YEARLY`);
+  const line = p.locator("[data-signup-plan-line]"); await line.waitFor({ timeout: 20_000 }); const lineText = (await line.textContent()) ?? "";
+  await p.locator("[data-signup-plan-change]").click(); const options = await p.locator("[data-signup-plan] option").allTextContents();
+  ok(`PL-3b: Sign up shows the Pricing names, no "(Sample)" (line "${lineText}"; list ${options.join(", ")})`,
+    lineText.startsWith(`${names[0]}, `) && !/\(Sample\)/.test(lineText) && names.every((n) => options.includes(n)) && options.every((o) => !/\(Sample\)/.test(o)), { lineText, options, names });
 
   // ---------------------------------------------------------------------------------------------- P5
   for (const w of [1440, 375]) {

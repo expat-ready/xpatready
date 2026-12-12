@@ -13,6 +13,7 @@ import { queryClient } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { COPY, failedJobsText, FirmsPage as Page, firmsQuery, HEALTH_CHIPS, HEALTH_WORDS, momentWords, planState, usageText, type FirmHealth, type Usage } from "./contract";
 import { SystemFrame, takeArrival, useSystemStaff } from "./frame";
+import { plainPlanName } from "../platform/signup/pricing-included";   // PL-3b: one plain name per plan
 import { StepUpCancelled, useStepUp } from "./confirm-its-you";
 import { FIRM_EDIT_KEY, STAFF_LIST_KEY, StaffList } from "./staff-contract";
 import { systemApi, SystemApiError, useSystemToken } from "./session";
@@ -120,7 +121,7 @@ function FirmsBody() {
                   <td className="min-w-40 [overflow-wrap:anywhere]"><span className="font-medium">{f.name}</span>{f.demo ? <> <Pill tone="info" title={COPY.demoTitle} className="align-middle"><span data-firm-demo>Demo</span></Pill></> : null}{f.webAddress ? <span className="block text-xs text-text-muted">{f.webAddress}</span> : null}</td>
                   <td className="min-w-36"><span className={cn("font-medium", TONE[f.health])}><span aria-hidden>{HEALTH_WORDS[f.health].mark} </span>{HEALTH_WORDS[f.health].word}</span>
                     {f.reasons.length ? <span className="block text-xs text-text-muted">{f.reasons.join("; ")}</span> : null}</td>
-                  <td>{f.plan?.name ?? "No live plan"}</td>
+                  <td>{f.plan ? plainPlanName(f.plan.name) : "No live plan"}</td>
                   <td>{planState(f.subscription)}</td>
                   <td className="whitespace-nowrap">{figure(of(f, "seats"))}</td>
                   <td className="whitespace-nowrap">{figure(of(f, "active_individual_cases"))} · {figure(of(f, "active_corporate_cases"))}</td>

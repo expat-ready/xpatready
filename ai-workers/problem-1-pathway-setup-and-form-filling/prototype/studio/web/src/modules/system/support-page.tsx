@@ -12,6 +12,7 @@ import { Button, Notice, Panel, Table, Textarea } from "@/components/ui/controls
 import { cn } from "@/lib/utils";
 import { ageWords, momentWords, QueuePage, queueQuery, QueueTicket, refusalWords, STATUS_CHIPS, STATUS_WORDS, SUPPORT_COPY, SUPPORT_MANAGE_KEY, type QueueItem } from "./contract";
 import { SystemFrame, useSystemStaff } from "./frame";
+import { plainPlanName } from "../platform/signup/pricing-included";   // PL-3b: one plain name per plan
 import { systemApi, SystemApiError, useSystemToken } from "./session";
 
 const fieldWords = (e: SystemApiError) => refusalWords(e.message, e.problem.fields);
@@ -40,7 +41,7 @@ function TicketPanel({ id, onClose, returnFocus }: { id: string | null; onClose:
   const canReply = me.keys.includes(SUPPORT_MANAGE_KEY);
   return (
     <Panel open={!!id} onOpenChange={(o) => { if (!o) onClose(); }} returnFocus={returnFocus} title={d?.subject ?? "Support ticket"}
-      description={d ? <span data-ticket-head>{d.firm.name} · {d.firm.plan?.name ?? SUPPORT_COPY.noPlan} · {STATUS_WORDS[d.status]} · {ageWords(d.createdAt, now)} old · raised on {d.page}</span> : undefined}>
+      description={d ? <span data-ticket-head>{d.firm.name} · {d.firm.plan ? plainPlanName(d.firm.plan.name) : SUPPORT_COPY.noPlan} · {STATUS_WORDS[d.status]} · {ageWords(d.createdAt, now)} old · raised on {d.page}</span> : undefined}>
       {t.isError ? <Notice tone="danger" title="Not available"><span>{t.error instanceof SystemApiError ? t.error.message : SUPPORT_COPY.loadFailed}</span></Notice>
         : !d ? <p role="status" className="text-sm text-text-muted">Loading the ticket…</p>
           : <div className="flex flex-col gap-4">
@@ -122,7 +123,7 @@ function SupportBody() {
                 onClick={(e) => { if ((e.target as Element).closest("a,button") || window.getSelection()?.toString()) return; opener.current = (e.currentTarget as HTMLElement).querySelector("button"); put("ticket", t.id); }}>
                 <td className="min-w-48"><button type="button" className="text-left font-medium text-text-link hover:underline [overflow-wrap:anywhere]" onClick={open(t)}>{t.subject}</button></td>
                 <td className="min-w-40"><a href={`/system/support?firm=${t.firm.id}`} onClick={(e) => { e.preventDefault(); put("firm", t.firm.id); }} className="text-text-link hover:underline [overflow-wrap:anywhere]">{t.firm.name}</a>
-                  <span className="block text-xs text-text-muted">{t.firm.plan?.name ?? SUPPORT_COPY.noPlan}</span></td>
+                  <span className="block text-xs text-text-muted">{t.firm.plan ? plainPlanName(t.firm.plan.name) : SUPPORT_COPY.noPlan}</span></td>
                 <td className={cn("whitespace-nowrap", t.status === "WAITING_ON_FIRM" && "font-medium")}>{STATUS_WORDS[t.status]}</td>
                 <td className="[overflow-wrap:anywhere]">{t.raisedByName ?? "—"}</td>
                 <td className="[overflow-wrap:anywhere] text-xs">{t.page}</td>

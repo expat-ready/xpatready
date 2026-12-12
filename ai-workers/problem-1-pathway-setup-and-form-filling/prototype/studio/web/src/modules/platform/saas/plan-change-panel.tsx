@@ -97,7 +97,7 @@ export function PlanChangePanel({ open, onOpenChange, current, period: startPeri
                 const first = list.find((y) => choice(y, period, { code: current.code, period: startPeriod }, plans.data.pricesAvailable).pick)?.code; return (
                 <button key={x.code} type="button" role="radio" aria-checked={on} aria-disabled={!c.pick} disabled={!c.pick || busy} tabIndex={on || (!plan && x.code === first) ? 0 : -1} onClick={() => pick(x.code)} data-plan={x.code}
                   className={`flex w-full items-start justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "border-2 border-primary" : "border-border"} ${c.pick ? "hover:bg-text/5" : "cursor-not-allowed bg-text/5 text-text-muted"}`}>
-                  <span className="min-w-0 [overflow-wrap:anywhere]"><span className="font-medium">{x.name}</span>{c.note ? <span className="ml-2 text-xs" data-plan-note>{c.note}</span> : null}
+                  <span className="min-w-0 [overflow-wrap:anywhere]"><span className="font-medium">{plainName(x.name)}</span>{c.note ? <span className="ml-2 text-xs" data-plan-note>{c.note}</span> : null}
                     <span className="block text-xs text-text-muted">{x.seatsLimit === null ? "Seats not limited" : `${x.seatsLimit} ${x.seatsLimit === 1 ? "seat" : "seats"}`}</span></span>
                   <span className="shrink-0 text-right">{priceWords(c.price ?? (period === "month" ? x.monthly : x.yearly)) ? <>{priceWords(c.price ?? (period === "month" ? x.monthly : x.yearly))}<span className="block text-xs text-text-muted">+ tax</span></> : null}</span>
                 </button>); })}

@@ -149,7 +149,7 @@ function Summary() {
       {!b.billingAvailable ? <Notice tone="warn" title="Stripe didn't answer" className="mb-4">Card and cancel details may be out of date. Try again in a few minutes.</Notice> : null}
       <section aria-labelledby="pf5s-plan" className="rounded-xl border border-border bg-surface-raised p-5 shadow-sm" data-billing-summary>
         <div className="flex flex-wrap items-center gap-2">
-          <h2 id="pf5s-plan" className="text-lg font-semibold">{b.plan.name} plan</h2>
+          <h2 id="pf5s-plan" className="text-lg font-semibold">{plainName(b.plan.name)} plan</h2>
           <Tooltip><TooltipTrigger asChild><span tabIndex={0} className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"><Pill tone={status.tone}><span data-billing-status={b.status}>{status.label}</span></Pill></span></TooltipTrigger><TooltipContent data-status-tip>{status.tip}</TooltipContent></Tooltip>
         </div>
         {trial ? <p className="mt-2 text-sm" data-trial-line>{trial.text}{trial.next ? <> <strong className="font-medium">{trial.next}</strong></> : null}</p> : null}
