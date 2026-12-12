@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page, type Request } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/account-sections.ts";
+import { navSections } from "../web/src/modules/platform/nav-config.ts";   // ADOPT-05: the menu draws My account's entries in their groups
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -71,7 +72,7 @@ async function signInByCard(p: Page, email: string) {
   await p.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 const profileShown = (p: Page, name: string) => p.locator("[data-account]", { hasText: name }).waitFor({ timeout: 20_000 });
-const clickProfile = (p: Page) => p.locator('nav[aria-label="My account"] [data-account-section="/account"]').click();
+const clickProfile = (p: Page) => p.locator('[data-staff-menu] [data-account-section="/account"]').click();
 
 // ------------------------------------------------------------------------------------------------------------- DW1
 const p1 = await newPage();
@@ -88,10 +89,13 @@ await shot(p1, "my-account-1440");
 
 // ------------------------------------------------------------------------------------------------------------- DW6
 const meR = await (await staffCall((await p1.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session")!).token)) as string, "GET", "/platform/me")).json() as { keys: string[] };
-const items = await p1.locator('nav[aria-label="My account"] [data-account-section]').allInnerTexts();
+const items = await p1.locator('[data-staff-menu] [data-account-section]').allInnerTexts();
+// ADOPT-05 (the tech lead on #6626, Q1 (A)): the entries now sit in four groups, so the menu's items are every visible
+// ACCOUNT_SECTIONS entry, none dropped or added (same set), in the nav config's group order (same order as it draws).
 const want = visibleSections(ACCOUNT_SECTIONS, meR.keys).map((s) => s.label);
-ok("PF-6a DW6: the frame renders one My account item per ACCOUNT_SECTIONS entry the person sees", JSON.stringify(items) === JSON.stringify(want) && want.length >= 1, { items, want });
-const extra = [...ACCOUNT_SECTIONS, { label: "Test entry", path: "/account/test", key: null }, { label: "Needs a key", path: "/account/locked", key: "agent/test:not-held" }];
+const inOrder = navSections(meR.keys).flatMap((g) => g.entries.filter((e) => e.source === "account").map((e) => e.label));
+ok("PF-6a DW6: the frame renders one menu item per ACCOUNT_SECTIONS entry the person sees, in its group's order", JSON.stringify([...items].sort()) === JSON.stringify([...want].sort()) && JSON.stringify(items) === JSON.stringify(inOrder) && want.length >= 1, { items, want, inOrder });
+const extra = [...ACCOUNT_SECTIONS, { label: "Test entry", path: "/account/test", key: null, group: "account" as const }, { label: "Needs a key", path: "/account/locked", key: "agent/test:not-held", group: "account" as const }];
 const shown = visibleSections(extra, meR.keys).map((s) => s.label);
 ok("PF-6a DW6: a test entry added to the list shows; one whose key the person lacks does not", shown.includes("Test entry") && !shown.includes("Needs a key") && shown.length === ACCOUNT_SECTIONS.length + 1, shown);
 ok("PF-6a DW6: no simulated-person control in the frame (the demo menu's test id is absent)", (await p1.locator("[data-person-picker]").count()) === 0 && (await p1.getByLabel("Simulated person").count()) === 0);

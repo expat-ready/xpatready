@@ -137,7 +137,7 @@ try {
   await signIn();
   ok("R1.100 W4: the Owner signs in by the sign-in card and is not asked again (every current version was accepted at sign-up)", (await p.locator("[data-terms-page]").count()) === 0 && (await p.locator("[data-account]").count()) === 1);
   await shot(p, "w4-signed-in-1440");
-  await p.locator('nav[aria-label="My account"] [data-account-section="/platform/terms"]').click();
+  await p.locator('[data-staff-menu] [data-account-section="/platform/terms"]').click();
   await p.locator("[data-acceptance]").first().waitFor({ timeout: 20_000 });
   const rows = await p.locator("[data-acceptance]").allInnerTexts();
   const who = email.split("@")[0];   // the Owner's display name (the sign-up's email before the @)

@@ -110,7 +110,7 @@ try {
     sentences[START.findIndex((r) => r.key === "fo.no_show")] === "Sent 1 hour after the start, then 2 days after the start. Change timings" && sentences[START.findIndex((r) => r.key === "fo.new_lead")] === "Sent at once. Change timings", sentences);
   ok("PF-20s J1 pass: the state shown is the stored one: new lead Send automatically, the three follow-ups Off",
     await pressed(owner, "fo.new_lead") === "Send automatically" && await pressed(owner, "fo.no_show") === "Off" && await pressed(owner, "fo.going_cold") === "Off");
-  ok("PF-20s J1 pass: the Owner has the menu entry", await owner.locator('nav[aria-label="My account"] [data-account-section="/platform/automatic-messages"]').count() === 1);
+  ok("PF-20s J1 pass: the Owner has the menu entry", await owner.locator('[data-staff-menu] [data-account-section="/platform/automatic-messages"]').count() === 1);
   await fits(owner, "Automatic messages (Owner)", "list");
   await owner.setViewportSize({ width: 375, height: 900 }); await owner.waitForTimeout(200);
   const choiceH = await owner.locator("[data-auto-choice]").evaluateAll((els) => Math.min(...els.map((e) => e.getBoundingClientRect().height)));
@@ -118,10 +118,10 @@ try {
   await owner.setViewportSize({ width: 1440, height: 900 });
 
   const officer = await tab(TO, "user-O");
-  await open(officer); await officer.locator('nav[aria-label="My account"] [data-account-section="/home"]').waitFor({ timeout: 30_000 });
+  await open(officer); await officer.locator('[data-staff-menu] [data-account-section="/home"]').waitFor({ timeout: 30_000 });
   const refused = await api(TO, "GET", R);
   ok("PF-20s J1 fail (BR-10): a Case Officer has no menu entry, the page shows the server's refusal and no row, and the API answers 403",
-    await officer.locator('nav[aria-label="My account"] [data-account-section="/platform/automatic-messages"]').count() === 0 && await officer.locator("[data-auto-error]").count() === 1 && await officer.locator("[data-auto-row]").count() === 0 && refused.status === 403, refused.status);
+    await officer.locator('[data-staff-menu] [data-account-section="/platform/automatic-messages"]').count() === 0 && await officer.locator("[data-auto-error]").count() === 1 && await officer.locator("[data-auto-row]").count() === 0 && refused.status === 403, refused.status);
   await officer.goto(`${BASE}/platform/advanced`); await officer.locator("[data-firm-switch]").first().waitFor({ timeout: 60_000 });
   const ownerAdv = await tab(TR, "user-R"); await ownerAdv.goto(`${BASE}/platform/advanced`); await ownerAdv.locator("[data-firm-switch]").first().waitFor({ timeout: 60_000 });
   ok("PF-20s J1 (challenge m5): Advanced shows the Timings link to the Owner and not to a Case Officer",
