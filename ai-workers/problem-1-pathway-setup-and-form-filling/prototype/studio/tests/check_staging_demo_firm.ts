@@ -5,8 +5,8 @@
 //   * with the environment production it refuses and writes nothing (demoFirmStep, and the task's own guard);
 //   * sample-firm's and sample-solo's seats used and seat limits are unchanged, and no other firm gets a row;
 //   * the wall job's dry run on sample-demo then exits 0 (the task's own function, staging's settings shape, as
-//     check_staging_wall_owner.ts runs it), and before the firm is there the dry run exits 0 saying a real run adds
-//     it, writing nothing;
+//     check_staging_wall_owner.ts runs it), and before the firm is there the dry run exits 5 (its own code, so the
+//     job's script never says the firm is there) saying a real run adds it, writing nothing;
 //   * a real run where sample-demo is missing goes all the way: adds the firm, then its first Owner (one dispatch; run
 //     in a child process on the second scratch copy, because Db reads DATABASE_URL once per process).
 // Two scratch databases migrated with every migration, the recorded fake Cognito, no network, no AWS, no model call, US$0.
@@ -95,7 +95,7 @@ try {
 
   // 2. The dry run before the firm is there: exit 0, says a real run adds it, writes nothing
   const dryMissing = await T.acceptInTask({ db, admin, identity: staging, env: process.env }, args({ dryRun: true }));
-  ok("STAGING-DEMO-FIRM dry run, firm missing: exit 0, says a real run adds it first, writes nothing", dryMissing.code === 0 && /not here yet; a real run first adds it/.test(dryMissing.words) && demoFirms() === 0 && firms() === before.firms, dryMissing);
+  ok("STAGING-DEMO-FIRM dry run, firm missing: exit 5 (not 0: the firm is not there), says a real run adds it first, writes nothing", dryMissing.code === 5 && /not here yet; a real run first adds it/.test(dryMissing.words) && demoFirms() === 0 && firms() === before.firms, dryMissing);
 
   // 3. The route adds it once; a second run adds nothing
   const first = await T.demoFirmStep(db, "test"), second = await T.demoFirmStep(db, "test");

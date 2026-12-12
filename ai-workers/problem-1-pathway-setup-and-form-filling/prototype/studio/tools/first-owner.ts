@@ -18,11 +18,12 @@
 // --expect-pool (the workflow reads the staging stack's staff pool from the stack, not from this task); the three
 // first-owner refusals stay (production, a staff member of the firm has signed in: so never the smoke user's firm, no
 // seat). --dry-run writes nothing and says what it would do. Exit codes: 0 made (or, dry, would make); 2 refused;
-// 3 no firm has that key; 4 that email is already on the firm's staff (made earlier: nothing changed); 1 an error.
+// 3 no firm has that key; 4 that email is already on the firm's staff (made earlier: nothing changed); 5 (dry run only)
+// the Sample firm sample-demo is not here and a real run would add it first (STAGING-DEMO-FIRM); 1 an error.
 // STAGING-DEMO-FIRM (R1.5; #6625 makes sample-demo the wall job's default firm): when --firm is the Sample firm
 // sample-demo and it is not here, a real run first adds it through seedDemoFirm itself (internal plan, no staff, no
 // cases; idempotent; never a hand SQL insert) and then goes on, so one real dispatch of staging-wall-user goes all the
-// way; the dry run writes nothing and says so (exit 0). Staging never ran seedDemoFirm (only the start-up seed under
+// way; the dry run writes nothing and says so with its own exit code, 5 (so the job's script never says the firm is there). Staging never ran seedDemoFirm (only the start-up seed under
 // PLATFORM_SAMPLE_SEED=on calls it, which service-checks.ts refuses on AWS). Refused in production (demoFirmStep).
 import { pathToFileURL } from "node:url";
 import { Db } from "../api/src/core.ts";
@@ -83,7 +84,7 @@ export async function demoFirmStep(db: PrismaClient, environment: string): Promi
   return seedDemoFirm(db);
 }
 
-export type InTaskResult = { code: 0 | 2 | 3 | 4; words: string };
+export type InTaskResult = { code: 0 | 2 | 3 | 4 | 5; words: string };
 /** The first-owner invitation made and accepted in this process (or, dry, what would happen). The plain token is read
  *  from the in-memory mailer and handed to accept; it is never returned, logged or printed. */
 export async function acceptInTask(d: Omit<FirstOwnerDeps, "mail" | "environment"> & { identity: Pick<IdentityConfig, "identity" | "environment" | "cognito"> }, a: InTaskArgs): Promise<InTaskResult> {
@@ -94,7 +95,7 @@ export async function acceptInTask(d: Omit<FirstOwnerDeps, "mail" | "environment
   const firmOf = async () => (await d.db.$queryRaw<{ f: string | null }[]>`select platform_firm_of_key(${a.firm}) as f`)[0]?.f ?? null;
   let firmId = await firmOf(), demoAdded = false;
   if (!firmId && a.firm === DEMO_FIRM_KEY) {
-    if (a.dryRun) return { code: 0, words: `Dry run: the Sample firm ${DEMO_FIRM_KEY} is not here yet; a real run first adds it through seedDemoFirm (internal plan, no staff), then writes one first-Owner invitation and accepts it in this task (no email). Nothing was written.` };
+    if (a.dryRun) return { code: 5, words: `Dry run: the Sample firm ${DEMO_FIRM_KEY} is not here yet; a real run first adds it through seedDemoFirm (internal plan, no staff), then writes one first-Owner invitation and accepts it in this task (no email). Nothing was written.` };
     const step = await demoFirmStep(d.db, d.identity.environment);
     if ("refused" in step) return { code: 2, words: step.refused };
     demoAdded = step.added; firmId = await firmOf();
@@ -147,7 +148,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     if (inTask) {
       const admin = id.identity === "cognito" ? new CognitoIdentityAdmin(id.cognito, { box: config.secretBox ? aesGcmSecretBox(config.secretBox) : null }) : new LocalIdentityAdmin(Date.now);
       const r = await acceptInTask({ db, admin, identity: id, env: process.env }, args as InTaskArgs);
-      (r.code === 0 || r.code === 4 ? console.log : console.error)(r.words); process.exitCode = r.code;
+      (r.code === 0 || r.code === 4 || r.code === 5 ? console.log : console.error)(r.words); process.exitCode = r.code;
     } else {
     const box = config.secretBox ? aesGcmSecretBox(config.secretBox) : null;
     const admin = id.identity === "local" ? new LocalIdentityAdmin(Date.now) : new CognitoIdentityAdmin(id.cognito, { box });
