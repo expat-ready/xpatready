@@ -165,7 +165,7 @@ function Move({ token, b, notice, onBack, onMoved, onRefused }: { token: string;
                   <h2 className="text-base font-semibold">{dayWords(new Date(list[0].startsAt), zone)}</h2>
                   <ul className="mt-2 flex flex-wrap gap-2">{list.map((s) => (
                     <li key={s.startsAt}><button type="button" role="radio" aria-checked={pick?.startsAt === s.startsAt} aria-label={whenWords(new Date(s.startsAt), zone)} onClick={() => setPick(s)}
-                      className={cn(big, "rounded-lg border px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", pick?.startsAt === s.startsAt ? "border-primary bg-primary font-semibold text-primary-foreground" : "border-border")}>{hhmm(new Date(s.startsAt), zone)}</button></li>
+                      className={cn(big, "scroll-my-1 rounded-lg border px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", pick?.startsAt === s.startsAt ? "border-primary bg-primary font-semibold text-primary-foreground" : "border-border")}>{hhmm(new Date(s.startsAt), zone)}</button></li>
                   ))}</ul>
                 </div>
               ))}

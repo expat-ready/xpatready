@@ -281,7 +281,7 @@ try {
     await axe("view (360)", v.p); await shot(v.p, "view-360");
     await v.p.getByRole("button", { name: "Reschedule" }).click(); await v.p.locator("[data-move] [role=radio]").first().waitFor({ timeout: 15_000 });
     ok("FO-3w BR-6: the new-time list fits 360 px", await v.p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)); await shot(v.p, "move-360");
-    // Break M3 (WCAG 2.4.11): Tab through the first 40 times; none is hidden behind the sticky Move bar.
+    // Break M3 (WCAG 2.4.11): Tab through the first 40 times; none is hidden behind the Move bar.
     const hidden: string[] = [];
     await v.p.locator("[data-move] [role=radio]").first().focus();
     for (let i = 0; i < 40; i++) {
@@ -289,7 +289,31 @@ try {
       if (!r.radio) break; if (r.hidden) hidden.push(r.label ?? "");
       await v.p.keyboard.press("Tab");
     }
-    ok("FO-3w (break M3, WCAG 2.4.11): at 360 px no focused time is hidden behind the sticky Move bar", hidden.length === 0, hidden.slice(0, 3));
+    ok("FO-3w (break M3, WCAG 2.4.11): at 360 px no focused time is hidden behind the Move bar", hidden.length === 0, hidden.slice(0, 3));
+    // J42-TARGET (QA-1074; WCAG 2.2 SC 2.5.8, axe target-size): the Move bar's buttons never lie over a time, at any page scroll, at 360 and 1440 px.
+    // A sticky bar over the long list cut whichever row met the screen's bottom edge (on the real clock, which row depended on the hour):
+    // here the page is scrolled 0-400 px in 8 px steps and every time is compared with the bar's buttons, so it fails the same way at any hour.
+    for (const vp of [{ width: 360, height: 640 }, { width: 1440, height: 600 }]) {
+      await v.p.setViewportSize(vp);
+      const tall = await v.p.evaluate(() => document.querySelector("[data-move] [role=radiogroup]")!.scrollHeight > window.innerHeight);
+      const over: string[] = [];
+      for (let y = 0; y <= 400; y += 8) {
+        await v.p.evaluate((yy) => window.scrollTo(0, yy), y);
+        over.push(...await v.p.evaluate((yy) => {
+          const bar = [...document.querySelectorAll<HTMLElement>("[data-move-bar] button")].map((e) => e.getBoundingClientRect());
+          const box = document.querySelector("[data-move] [role=radiogroup]")!.getBoundingClientRect();   // a time scrolled out of its box is not on screen
+          return [...document.querySelectorAll<HTMLElement>("[data-move] [role=radio]")].filter((e) => {
+            const o = e.getBoundingClientRect(), r = { left: Math.max(o.left, box.left), right: Math.min(o.right, box.right), top: Math.max(o.top, box.top), bottom: Math.min(o.bottom, box.bottom) };
+            return r.top < r.bottom && r.left < r.right && bar.some((b) => r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom);
+          })
+            .map((e) => `y=${yy}: ${e.getAttribute("aria-label")}`);
+        }, y));
+      }
+      const r = await new AxeBuilder({ page: v.p }).withRules(["target-size"]).analyze();
+      ok(`FO-3w J42-TARGET (SC 2.5.8): at ${vp.width} px the times are longer than the screen, and at no page scroll (0-400 px) does a Move-bar button lie over a time; axe target-size finds none`,
+        tall && over.length === 0 && r.violations.length === 0, { tall, over: over.slice(0, 3), axe: r.violations.map((x) => `${x.id}: ${x.nodes.length}`) });
+      await v.p.evaluate(() => window.scrollTo(0, 0));
+    }
     await v.ctx.close(); await ctx.close();
   }
   ok("FO-3w AG-4-36 rule 10: the token never travels in a query string (every API call's query is empty or slots' tz)", queries.every((q) => q === "" || /^\?(from=[^&]+&to=[^&]+&)?tz=[^&]+$|^\?from=[^&]+&to=[^&]+$/.test(q)), queries.filter((q) => q !== "").slice(0, 5));
