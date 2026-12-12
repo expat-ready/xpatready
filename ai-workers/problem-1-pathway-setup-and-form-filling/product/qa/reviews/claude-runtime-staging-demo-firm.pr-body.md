@@ -4,18 +4,24 @@ Title: runtime: STAGING-DEMO-FIRM — the wall job's task adds the Sample firm s
 
 What changes: `tools/first-owner.ts --accept-in-task`, the task the wall job already runs, now handles a missing `sample-demo` itself:
 - **Real run, firm missing:** it first adds the firm through `seedDemoFirm` itself (internal plan, no staff, no cases; idempotent; no hand SQL), then goes on to the first Owner as before.
-- **Dry run, firm missing:** it says a real run would add the firm, writes nothing, and exits 0. It no longer exits 3.
+- **Dry run, firm missing:** it says a real run would add the firm, writes nothing, and exits with its own code, 5 (no longer 3). The job script `tools/staging-wall-user.sh` reads 5 on a dry run as a PASS that says "sample-demo is not on staging yet; a real run first adds it through seedDemoFirm" and ends the job 0, so it never claims the firm is there (review round 1, Important 1). A real run that got 5 back fails the job and writes nothing.
 - **Production:** refused, writing nothing. The new `demoFirmStep` refuses it, and so does the task's existing settings guard (`PLATFORM_ENVIRONMENT` must be `test`).
 - **Any other firm key:** unchanged (exit 3 when missing).
 
 **Why this route** (the row asked for a route that needs no new AWS grant, and the reason):
 - The wall job already registers a task definition copy under family `xr-staging-wall-owner` and runs `first-owner.ts` in it with a command override. That is the run grant `deploy/cdk/lib/deploy-access.ts` already gives. This change puts the step inside that same command, so it needs **no new AWS grant, no workflow change and no gate file**.
 - The other route, a seed CLI `--demo-firm` step run as its own one-off task, would need a second dispatch path. That means either a new workflow (a gate file) or a hand `aws ecs run-task` (not one click).
-- The change does not touch `tools/staging-wall-user.sh` or the two wall checks, which are in #6625's diff. So it builds alongside #6625 and conflicts with nothing. It takes effect for the job once #6625's default (`WALL_FIRM=sample-demo`) is on main and staging runs an image with this commit.
+- `tools/staging-wall-user.sh` and `tests/check_staging_wall_user_job.ts` were in #6625's diff, so their part (the exit-5 case) waited until #6625 merged (19:58 UTC, f49890085f); main was then merged into this branch (no rebase). It takes effect for the job once staging runs an image with this commit.
 
-**Plan.** (1) Add the step to `acceptInTask`, with the production refusal in `demoFirmStep`. (2) Write a new check on a scratch database migrated with every migration, covering each line of the row's Done when with a pass and a fail. (3) Run the suites and have the reviewer read it.
+**Plan.** (1) Add the step to `acceptInTask`, with the production refusal in `demoFirmStep`. (2) Write a new check on a scratch database migrated with every migration, covering each line of the row's Done when with a pass and a fail. (3) Run the suites and have the reviewer read it. (4) After #6625 merged: the `5)` case in `tools/staging-wall-user.sh`, with two lines in `tests/check_staging_wall_user_job.ts` (dry run exit 5 → job 0 with the "not on staging yet" words and never "is on staging", nothing written; a real run's exit 5 → job 1, no password set, secret unchanged).
 
-**Checks and results** (this copy, live AI off, US$0):
+**Checks and results** (live AI off, US$0). On a fresh isolated copy built from this branch after the main merge (`isolated.sh runtime_demofirm 4547 start --ttl 30`, stopped in the same command):
+- `tests/check_staging_demo_firm.ts`: 10/10, exit 0
+- `tests/check_staging_wall_owner.ts`: 23/23, exit 0
+- `tests/check_staging_wall_user_job.ts`: 36/36, exit 0 (two new lines for exit 5)
+- `bash -n tools/staging-wall-user.sh`: exit 0
+
+Earlier, at 8a44482:
 - `tsx --tsconfig api/tsconfig.json tests/check_staging_demo_firm.ts`: 10/10, exit 0. What it covers:
   - production refused, nothing written (both the route and the task)
   - dry run with the firm missing: exit 0, nothing written
@@ -27,7 +33,7 @@ What changes: `tools/first-owner.ts --accept-in-task`, the task the wall job alr
 - `node product/tools/graph.mjs --check`: exit 0 (G1 0, G2 0, G4 0, G5 0)
 - `node prototype/studio/tools/count-any.mjs --against origin/main`: 413 explicit any, the same as the base (no rise)
 
-Mutation: first-owner.ts without the `a.firm === DEMO_FIRM_KEY` step -> tests/check_staging_demo_firm.ts fails (dry run and one-dispatch lines, exit 1)
+Mutation: first-owner.ts without the `a.firm === DEMO_FIRM_KEY` step -> tests/check_staging_demo_firm.ts fails (dry run and one-dispatch lines, exit 1); staging-wall-user.sh without its `5)` case -> tests/check_staging_wall_user_job.ts fails 34/36, exit 1
 
 **Founder's or Desk 25's one step after the staging deploy** (once this PR and #6625 are merged and the deploy has put the image on staging): Actions → **staging-wall-user** → Run workflow on `main`, with **dry_run unticked (false)**. That one dispatch:
 1. adds `sample-demo` if it is missing;
@@ -35,7 +41,7 @@ Mutation: first-owner.ts without the `a.firm === DEMO_FIRM_KEY` step -> tests/ch
 3. sets the password and authenticator;
 4. writes the `wall` field into `xr/staging/SMOKE_STAFF_TOTP`.
 
-If a dry run is wanted first (Lead 6 (e)), dispatch it with dry_run ticked. It now exits 0 with "sample-demo is not here yet; a real run first adds it", not exit 3.
+If a dry run is wanted first (Lead 6 (e)), dispatch it with dry_run ticked (the default). With `sample-demo` missing it now ends green with "DRY RUN: sample-demo is not on staging yet; a real run (dry_run false) first adds it through seedDemoFirm …", not exit 3; with it present, the existing "sample-demo is on staging and may take its first Owner".
 
 **Before and after:** nothing visible.
 
@@ -56,7 +62,7 @@ What could break: nothing outside staging. In production the step refuses, and f
 
 Docs read: none (no new library API)
 
-Card unchanged: tools/first-owner.ts is in no module card's paths; the new suite carries its own usage line.
+Card unchanged: tools/first-owner.ts and tools/staging-wall-user.sh are in no module card's paths; the new suite carries its own usage line.
 
 Duplicate check: searched BACKLOG*.md on origin/main (no STAGING-DEMO-FIRM row yet; it is in the Lead's records PR #6628), open PRs by "STAGING-DEMO-FIRM" and "sample-demo" (only #6625, which changes the job's default firm, not the firm's presence), and remote branches naming demo or staging; none.
 

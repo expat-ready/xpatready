@@ -2,7 +2,8 @@
 // against a fake of our own sign-in doors and a fake `aws`. Both sides:
 //   * dry run (the default): the first-Owner task runs with --dry-run and the stack's own staff pool, and nothing is
 //     written (no password set, no secret written; the task definition copy stays registered, review I2); its exit 3 (no such firm)
-//     ends the job with 3 and "ask the tech lead"; its exit 2 (refused) ends it with 1;
+//     ends the job with 3 and "ask the tech lead"; its exit 2 (refused) ends it with 1; its exit 5 (sample-demo not here
+//     yet, STAGING-DEMO-FIRM) ends it 0 saying a real run adds it, and a real run's exit 5 fails;
 //   * a real run: the password set through AdminSetUserPassword (from a file, never the command line), the
 //     authenticator set up through our doors with the key the door showed, the pending terms accepted, a fresh
 //     sign-in proven, then the secret holds the smoke user's fields unchanged and a "wall" that signs in;
@@ -153,6 +154,15 @@ const writes = (r: Run) => /admin-set-user-password|put-secret-value/.test(r.cal
 {
   const r = await run("dry-gone", { exit: 3 });
   ok("dry run, no such firm on staging (task exit 3): the job ends 3 and says to ask the tech lead, nothing written", r.code === 3 && /not on staging.*ask the tech lead/.test(r.out) && !writes(r), r.out);
+}
+{
+  const r = await run("dry-five", { exit: 5 });
+  ok("dry run, sample-demo not on staging yet (task exit 5, STAGING-DEMO-FIRM): exit 0, says a real run adds it through seedDemoFirm, never that it is on staging, nothing written",
+    r.code === 0 && /DRY RUN: sample-demo is not on staging yet; a real run \(dry_run false\) first adds it through seedDemoFirm/.test(r.out) && !/sample-demo is on staging/.test(r.out) && !writes(r) && JSON.stringify(secretOf(r)) === JSON.stringify(SMOKE), r.out);
+}
+{
+  const r = await run("real-five", { dry: "0", exit: 5 });
+  ok("a real run whose task answers exit 5 (dry run only): the job fails (1), no password set and the secret unchanged", r.code === 1 && /exit 5 \(dry run only\) on a real run/.test(r.out) && !/admin-set-user-password/.test(r.calls) && JSON.stringify(secretOf(r)) === JSON.stringify(SMOKE), r.out);
 }
 {
   const r = await run("dry-refused", { exit: 2 });
