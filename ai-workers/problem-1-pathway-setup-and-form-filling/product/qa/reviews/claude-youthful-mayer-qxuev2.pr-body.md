@@ -59,6 +59,9 @@ On the demo: nothing visible yet (no screen; the import screen gains cases with 
 * Reviewer's question, for the tech lead's register: a per-value Dismiss (AG7-IMPORTCASE-HARDEN) should be a row before AG18-START puts imported cases through stages, since a proposal no confirm can save would now hold a stage start.
 * Breaker's wording note: the 409 points to "Verify imported values", which AG7-IMPORTCASE-UI builds.
 
+## After the label (Lead 6, 12 Dec): `fast` failed on 97ff79502b, check_case_feed.ts
+* The confirm's audit line uses a new entity, "imported value", which was on neither audit list, and its words name a case. Fixed: "imported value" joins `CASE_ENTITIES` in `api/src/case-feed.ts` (one line), so only the case's firm reads it. `check_case_feed.ts` 42/42, exit 0 (without the line: its sweep FAIL, as on CI); `check_ag7_importcase.ts` 22/22, exit 0 on a fresh isolated copy. A diff-only re-review follows; claude[bot]'s approval on the new head passes the gate (#6533), so no staged Approve.
+
 ## Questions (answered by the tech lead, Lead 98, 11 Dec 10:2x IST, comment 7610185644)
 1. **Migration slot:** after SA4-TAXNUM. Order: SA1-COUNTRY (#6422), SA4-TAXNUM (#6423), this PR, then AG18-CASE. I cut `<stamp>_cases__ag7_importcase` only when #6423 has merged; the tech lead reads the migration diff.
 2. **AG18-CASE (PR 2):** AG18-CLOSEDa goes first, in this lane, as its own PR between this one and AG18-CASE: concept addendum first, a fresh reviewer challenges it, the tech lead approves (P-223 (4)); its migration takes the slot after this one.
