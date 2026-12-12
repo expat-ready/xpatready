@@ -241,9 +241,12 @@ signed_in() {
   code=$(get "$BASE/api/platform/me" "$TMP/me6.json" -H @"$TMP/bearer.h")
   if [ "$code" = 200 ]; then signed6=yes; pass "signed-in: the smoke staff user signed in through our own sign-in page (password, then authenticator code) and GET /api/platform/me answers 200 (Home)"
   else fail "signed-in: signed in, but GET /api/platform/me answered $code, not 200$(why0 "$code")"; fi
-  case_seed   # check 6b (STAGING-SEED): one Sample case when the list is empty, before checks 7 and 8 read one
-  case_read   # check 7, while the session is live (before the sign-out below)
-  walls       # check 8, the same
+  # checks 6b, 7 and 8 only on a session Home accepted (Copilot on #6516): a failed GET me opens no case, and their SKIPs stay
+  if [ "$signed6" = yes ]; then
+    case_seed   # check 6b (STAGING-SEED): one Sample case when the list is empty, before checks 7 and 8 read one
+    case_read   # check 7, while the session is live (before the sign-out below)
+    walls       # check 8, the same
+  fi
   rm -f "$TMP/staff.h"
   code=$(get "$BASE/api/platform/session/sign-out" "$TMP/out6.json" -X POST -H @"$TMP/bearer.h")
   if [ "$code" != 200 ]; then fail "signed-in: POST /api/platform/session/sign-out answered $code, not 200$(why0 "$code")"; rm -f "$TMP/bearer.h"; return; fi
