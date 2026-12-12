@@ -52,8 +52,7 @@ function byTrail(a: CoverageRow, b: CoverageRow) {
  *  in IRCC's own words and a read date; a summary of a research record is not one. */
 export function officialCitation(s: Partial<FeeSource> | null | undefined): boolean {
   if (!s || typeof s !== "object") return false;
-  let host = "";
-  try { const u = new URL(text(s.url)); host = u.protocol === "https:" ? u.hostname : ""; } catch { host = ""; }
+  const host = (() => { try { const u = new URL(text(s.url)); return u.protocol === "https:" ? u.hostname : ""; } catch { return ""; } })();
   return (host === "canada.ca" || host.endsWith(".canada.ca")) && !!text(s.page) && !!text(s.quote) && s.quote_kind === "IRCC's words" && /^\d{4}-\d{2}-\d{2}$/.test(text(s.read));
 }
 
