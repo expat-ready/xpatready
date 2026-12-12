@@ -1,3 +1,5 @@
+Title: pipeline: ENF-C13-AUTHOR — C13 counts a LEAD_LOGINS author's read; queue-blocked.py reads the organization variable
+
 Pipeline row ENF-C13-AUTHOR (tooling, no Release 1 item). Pipeline files (`tools/after-read-owed.sh`, `tools/queue-blocked.py`, `.github/workflows/ci.yml`): **the founder merges**; Claude Approvals blocks it by design.
 
 ## Explainer
