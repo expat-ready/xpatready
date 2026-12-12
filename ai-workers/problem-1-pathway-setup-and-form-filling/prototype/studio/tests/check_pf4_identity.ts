@@ -186,7 +186,13 @@ try {
   const access = (o: Record<string, unknown> = {}) => jwt({ sub: "cognito-sub-T", iss: ISS, client_id: CLIENT, token_use: "access", scope: "aws.cognito.signin.user.admin", auth_time: nowS() - 30, iat: nowS() - 30, exp: nowS() + 3600, jti: randomUUID(), origin_jti: randomUUID(), username: "t", ...o });
   await db.platformStaff.update({ where: { id: T }, data: { identitySubject: "cognito-sub-T" } });
   const C = await makeApp(cognito); apps.push(C.app);
-  const cGood = await call(C.base, "GET", "/api/platform/me", { token: access() });
+  // R1.5 PF-4bp-lim: a new Cognito sign-in counts only once one of our doors let it through (sign-in.ts, passkey-door.ts call
+  // signedInAtDoor with Cognito's token); a token whose sign-in no door recorded is refused at the guard.
+  const atDoor = (t: string) => C.app.get(PlatformIdentity).signedInAtDoor(t);
+  const doorless = await call(C.base, "GET", "/api/platform/me", { token: access() });
+  ok("R1.5 PF-4bp-lim fail: Cognito path — a valid access token whose sign-in no door recorded → 401 SIGN_IN_REFUSED at the guard", doorless.status === 401 && doorless.body.code === "SIGN_IN_REFUSED", doorless);
+  const tGood = access(); await atDoor(tGood);
+  const cGood = await call(C.base, "GET", "/api/platform/me", { token: tGood });
   ok("PF-4 pass: Cognito path — an access token signed by the pool's (test) key, right issuer and client, maps to its staff member", cGood.status === 200 && cGood.body.staffId === T && cGood.body.via === "cognito", cGood);
   const cases: [string, string, (b: any) => boolean][] = [
     ["wrong issuer", access({ iss: "https://cognito-idp.ca-central-1.amazonaws.com/ca-central-1_Other" }), (b) => /another sign-in service/.test(b.detail)],
@@ -198,12 +204,12 @@ try {
   ];
   for (const [what, token, why] of cases) { const r = await call(C.base, "GET", "/api/platform/me", { token }); ok(`PF-4 fail: Cognito path — ${what} → 401`, r.status === 401 && why(r.body), r); }
   const cOlder = access({ auth_time: nowS() - 600, iat: nowS() - 60 });
-  const cNewer = access({ auth_time: nowS() - 5 });
+  const cNewer = access({ auth_time: nowS() - 5 }); await atDoor(cNewer);
   const newer = await call(C.base, "GET", "/api/platform/me", { token: cNewer }), older = await call(C.base, "GET", "/api/platform/me", { token: cOlder });
   ok("PF-4 pass/fail: Cognito path — a newer sign-in works and ends the older session (\"You signed in on another device\")", newer.status === 200 && older.status === 401 && older.body.detail === ANOTHER_DEVICE, [newer.status, older.body]);
   const fresh = await db.platformStaff.create({ data: { firmId: FIRM_B, email: "cognito.new@sample-solo.example.com", displayName: "New person (Sample)", status: "ACTIVE", identitySubject: "cognito-sub-new" } });
   await db.platformRoleGrant.create({ data: { firmId: FIRM_B, staffId: fresh.id, role: "READ_ONLY", grantedBy: "check" } });
-  const deviceA = access({ sub: "cognito-sub-new", auth_time: nowS() - 600, iat: nowS() - 60 }), deviceB = access({ sub: "cognito-sub-new", auth_time: nowS() - 60 });
+  const deviceA = access({ sub: "cognito-sub-new", auth_time: nowS() - 600, iat: nowS() - 60 }), deviceB = access({ sub: "cognito-sub-new", auth_time: nowS() - 60 }); await atDoor(deviceB);
   const firstB = await call(C.base, "GET", "/api/platform/me", { token: deviceB }), thenA = await call(C.base, "GET", "/api/platform/me", { token: deviceA });
   ok("PF-4 fail (review r2-m1): a never-used account's first sign-ins — device B (newer) calls first, then device A (older, never used) is refused \"You signed in on another device\"",
     firstB.status === 200 && thenA.status === 401 && thenA.body.detail === ANOTHER_DEVICE, [firstB.status, thenA.body]);
