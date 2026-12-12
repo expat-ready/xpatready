@@ -7,33 +7,66 @@
 //     same transaction is seen, breaker M1): off, or a person who is not this firm's active staff, writes nothing;
 //   * one row per person, item and kind: a repeat (the 7-day, 2-day and on-the-day reminders of one deadline) sets read_at
 //     back to empty and created_at to now (never earlier than it was, breaker m2), never a second row ("duplicate beats a miss");
-//   * ids only; the link is built when a row is read (`linkOf`), never stored.
-import type { Prisma, PrismaClient } from "@prisma/client";
+//   * ids only; the link is built when a row is read (`linkOf`), never stored;
+//   * AG11-DEACT (AG-11-45): a recipient who is this firm's deactivated or suspended staff gets nothing, and the skip is
+//     recorded (`notification_skipped`, reason and kind only, never an id; an info line, not a failure). A role target
+//     ("the Owner") is resolved when the send runs (`currentHolders`), never from a list kept earlier.
+import type { PlatformRole, Prisma, PrismaClient } from "@prisma/client";
 import { NOTIFICATION_GROUP, parseNotify, type NotificationItem, type NotificationKind, type NotificationPort, type NotificationRecipient } from "../../../../ports/notifications.ts";
 import type { NotificationPrefsPort } from "../../../../ports/notification-prefs.ts";
 import { systemClock } from "../../../../ports/clock.ts";
 import { currentFirm, firmScope } from "../firm-scope.ts";
+import { logPort } from "../observability/log.ts";
 
 /** The injection token of NotificationPort's real adapter (api/src/features/platform-notifications.ts). */
 export const NOTIFICATION_PORT = Symbol.for("platform.NotificationPort");
 type DbOrTx = PrismaClient | Prisma.TransactionClient;
+/** Why a send wrote nothing for a person who is still on the firm's staff list (AG11-DEACT). */
+export type NotificationSkip = { reason: "deactivated" | "suspended"; kind: NotificationKind };
+/** What one notify did: written, or skipped with its reason. Callers may ignore it (the port promises no delivery). */
+export type NotifyOutcome = { sent: true } | { sent: false; skipped: NotificationSkip["reason"] | "not_allowed" };
+const recordSkip = (s: NotificationSkip) => logPort.info("notification_skipped", { reason: s.reason, kind: s.kind });
 
 export class PrismaNotificationPort implements NotificationPort<Prisma.TransactionClient> {
   /** `prefsOver(tx)`: NotificationPrefsPort read through the caller's transaction (features/platform-notifications.ts passes
    *  PrismaNotificationPrefs, NOTIFICATION_PREFS' adapter; a test may pass a fake). */
-  constructor(private readonly prefsOver: (tx: Prisma.TransactionClient) => NotificationPrefsPort, private readonly now: () => Date = () => systemClock.now()) {}
+  constructor(private readonly prefsOver: (tx: Prisma.TransactionClient) => NotificationPrefsPort, private readonly now: () => Date = () => systemClock.now(),
+    private readonly skipped: (s: NotificationSkip) => void = recordSkip) {}
 
+  /** The port's call (it promises no delivery): `send`, its outcome dropped. */
   async notify(tx: Prisma.TransactionClient, recipient: NotificationRecipient, kind: NotificationKind, item: NotificationItem): Promise<void> {
+    await this.send(tx, recipient, kind, item);
+  }
+
+  /** AG11-DEACT: the same send, saying what it did (written, or skipped and why). Break M1: the port keeps `Promise<void>`. */
+  async send(tx: Prisma.TransactionClient, recipient: NotificationRecipient, kind: NotificationKind, item: NotificationItem): Promise<NotifyOutcome> {
     const p = parseNotify(recipient, kind, item);   // a ZodError before anything is read or written
     const firm = currentFirm();
     if (!firm) throw new Error("NotificationPort: no firm in scope (call it in the firm's own scope: a job's or a request's)");
     const firmId = firmScope(firm).firmId, staffId = p.recipient.staffId.toLowerCase(), group = NOTIFICATION_GROUP[p.kind];
-    if (!(await this.prefsOver(tx).allows(firmId, staffId, group, "IN_APP"))) return;
+    // AG11-DEACT: the person's status read in the send's transaction; one who is not on this firm's list at all is the
+    // preference adapter's "not this firm's active staff" (nothing written, as before).
+    const person = await tx.platformStaff.findFirst({ where: firmScope(firmId, { id: staffId }), select: { status: true } });
+    if (person && person.status !== "ACTIVE") {
+      const reason = person.status === "SUSPENDED" ? "suspended" : "deactivated";
+      this.skipped({ reason, kind: p.kind });
+      return { sent: false, skipped: reason };
+    }
+    if (!(await this.prefsOver(tx).allows(firmId, staffId, group, "IN_APP"))) return { sent: false, skipped: "not_allowed" };
     const at = this.now();
     await tx.$executeRaw`insert into msg_notification (id, firm_id, staff_id, kind, "group", item_kind, item_id, created_at)
       values (gen_random_uuid(), ${firmId}::uuid, ${staffId}::uuid, ${p.kind}, ${group}, ${p.item.kind}, ${p.item.id.toLowerCase()}::uuid, ${at})
       on conflict (firm_id, staff_id, item_kind, item_id, kind) do update set read_at = null, created_at = greatest(msg_notification.created_at, excluded.created_at)`;
+    return { sent: true };
   }
+}
+
+/** AG11-DEACT (AG-11-45): the firm's current active holders of a role, read when the send runs (a role target such as
+ *  "the Owner" reaches whoever holds it now; an ended grant or an inactive person is not a holder). Ids in a fixed order. */
+export async function currentHolders(db: DbOrTx, firmId: string, role: PlatformRole): Promise<string[]> {
+  const f = firmScope(firmId).firmId;
+  const rows = await db.platformStaff.findMany({ where: firmScope(f, { status: "ACTIVE" as const, grants: { some: { firmId: f, role, endedAt: null } } }), select: { id: true }, orderBy: { id: "asc" } });
+  return rows.map((r) => r.id);
 }
 
 /** Home's "Needs you" shows at most this many (PF-18h BR-5). */
