@@ -48,3 +48,32 @@ File references are relative to `prototype/studio/`.
 - Input: extra fields, wrong types, a 200 000-character password, `__proto__`, arrays → 422. Non-JSON or `null` → 400. Answers are `no-store`.
 - Secrets: 220 audit lines from this run contain no password, email, token or `/reset/` link (`row_to_json` scan). The api.log records the route template only (`/reset/:firmKey/:token`).
 - UI at 1024 px: triple Enter on Forgot, double-click on Save new password, Change password and Sign out of all devices → one POST each. After a reset the token leaves the address (replace), and Back goes to Forgot, not the token page. A dead link shows "This link no longer works" with no form and "Ask for a new link". Reload after a change stays signed in, and Back after sign-out-all stays at Sign in. Keyboard order: password, Show password, Save new password. 512 px (200 % of 1024) has no sideways scroll. No page errors.
+
+## Round 2 (head 799134ce; app code unchanged at 44da8663)
+
+Fresh isolated copy `cp1brk` on :4466 (database xr_studio_cp1brk, PLATFORM_IDENTITY=local; stopped and removed after the run). The round-1 scripts were re-run against it, then the new code was attacked.
+
+### R2-1 Major: five forgot requests with a made-up firm key lock a client out of password reset
+- Steps: send POST /api/portal/password/forgot `{firmKey:"no-such-firm", email:<client's email>}` 5 times from 5 addresses. Then send the client's own request with the real key `sample-firm` from a new address → 202, but **no link is made and no email is sent**. The same happens when the 5 tries use another firm's key (`sample-solo`) with the email in other letter cases or with spaces.
+- Expected: the per-email limit (B4's fix) counts only requests that could reach this account. It should not stop the client's own request for a link.
+- Actual: `forgotEmailTries.take(email, now)` (`password.ts`, forgot) runs before the firm is looked up, and its key is the email alone, shared by every firm. Anyone who knows the address can repeat 5 bogus-firm requests every 15 minutes. The client then never gets a reset email, and nothing is written to the audit trail. The fake firm key means none of the attacker's requests puts a live link in the client's inbox.
+
+### Nits
+- R2-N1: in theory, a link can outlive a sign-out made in the same millisecond. `signOut` takes `max(now, authTime, last_sign_in_at)` (`service.ts:122`) and ignores the account's earlier `sessions_ended_at`. A link pushed one millisecond ahead (`born = set_at + 1` after a change or reset in that millisecond) is then younger than the ending. I could not hit this on the real clock: 10 rounds of forgot and sign-out in parallel left every link dead.
+- R2-N2: a sign-in with the **new** password whose check overlaps the reset's commit is refused as a wrong password (`stale`, `sign-in.ts:95,107`). It happened only in the sub-millisecond window. All later tries worked, so this is noted, not a finding.
+
+### Round-1 findings re-checked
+- B1 holds: revoke, then a new email, then re-invite and activate → the old link gives GET 404 and POST 404, and its password does not sign in.
+- B2 holds: after change and then sign-out-all, the old link gives GET 404 and POST 404, and the client's password still works. After the firm's End sessions the link gives 404.
+- B3 holds: suspend then unsuspend → the link gives GET 404 and POST 404.
+- B4 holds for flooding: 8 requests from 8 addresses → 5 links. R2-1 is the new gap the fix opened.
+- B5 holds: the 3 links that had arrived were all live (GET 200); using the oldest voided every other link (404) and left 0 live rows.
+- B6 holds: all 34 request lines have actor `system:portal-forgot-password` (SYSTEM).
+- N1 holds: changing to the same password → 422 "Choose a password that is different from your current one." With a wrong current password, the wrong-password error comes first, so there is no oracle.
+
+### Also held in round 2
+- A link asked for right after sign-out-all, right after a change, or after a plain sign-in → live (200). The link from before the change → 404.
+- Race of 10 parallel POST reset → exactly one 200, and only that password signs in.
+- Sign-in race, old password, against a reset: 16 resets, 11 old-password sign-ins accepted while each reset was in flight, 0 of those sessions alive afterwards. Against a change: 21 accepted, 0 alive.
+- Sign-in race, new password, during a reset: refused until the reset commits, then 200 every time.
+- Enumeration: the known and unknown email both take 403 ms and get the same 202. 201 audit lines contain no password, email or link.

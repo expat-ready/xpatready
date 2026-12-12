@@ -6,7 +6,7 @@
 //     /portal/<firm key>/reset/<token> goes by email through MessagePort (32 random bytes, base64url; only its SHA-256 kept;
 //     30 minutes, Sample; once; earlier live links stay live until one is used), one line `platform.client.password_reset_requested`
 //     as `system:portal-forgot-password` (anyone may ask). An unknown firm or email, a paused, closed or not-yet-active account and
-//     a try over the limit (Sample: 5 per email and address, and 5 per email, in 15 minutes) send nothing and write no line.
+//     a try over the limit (Sample: 5 per email and address, and 5 per email in one firm, in 15 minutes) send nothing and write no line.
 //     Never sooner than FORGOT_MIN_MS. A link dies with anything that happens to the account after it was made: a session
 //     ending (sign-out of all devices, the firm's End sessions, suspend, revoke) or a password set (change, reset, activation).
 //   GET  /api/portal/password/reset/:firmKey/:token (@PortalSignIn) → {firmKey, expiresAt} for a live link; else the one 404.
@@ -94,11 +94,13 @@ export class ClientPassword {
     const email = clientEmailOf(body.email);
     // Counted before any await, so parallel tries cannot slip past it.
     const now = this.clock.now();
-    const allowed = this.forgotTries.take(`${email}\u0000${address}`, now) && this.forgotEmailTries.take(email, now);
+    const allowed = this.forgotTries.take(`${email}\u0000${address}`, now);
     let queued: { firmId: string; outboxId: string } | null = null;
     if (allowed && body.firmKey && this.credential.via === "local" && this.port instanceof ClientLocalIdentity) {
       const firmId = (await this.db.$queryRaw<{ f: string | null }[]>`select platform_firm_of_key(${body.firmKey}) as f`)[0]?.f;
-      if (firmId) queued = await withFirm(firmId, () => this.sendLink(firmId, email));
+      // Per email within a known firm only (breaker R2-1): requests naming no firm or another firm never use up this
+      // client's tries. take() is synchronous, so parallel requests still count one by one.
+      if (firmId && this.forgotEmailTries.take(`${firmId}\u0000${email}`, this.clock.now())) queued = await withFirm(firmId, () => this.sendLink(firmId, email));
     }
     const left = FORGOT_MIN_MS - (performance.now() - since);
     if (left > 0) await new Promise((r) => setTimeout(r, left));

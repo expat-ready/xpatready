@@ -160,6 +160,11 @@ try {
   const sentE = mail.sent.length;
   for (let k = 0; k < FORGOT_EMAIL_LIMIT + 2; k++) await forgot("sample-firm", emailOf(7), `10.8.0.${k + 1}`);
   ok(`CP1-PASSWORD fail (breaker B4): ${FORGOT_EMAIL_LIMIT + 2} requests for one email from ${FORGOT_EMAIL_LIMIT + 2} addresses → only ${FORGOT_EMAIL_LIMIT} emails`, mail.sent.length === sentE + FORGOT_EMAIL_LIMIT, mail.sent.length - sentE);
+  // Breaker R2-1: requests naming another firm, or no firm, never use up a client's tries at their own firm.
+  for (let k = 0; k < FORGOT_EMAIL_LIMIT + 1; k++) await forgot(k % 2 ? "sample-solo" : "no-such-firm", ` ${emailOf(3).toUpperCase()} `, `10.7.0.${k + 1}`);
+  const sentR = mail.sent.length;
+  await forgot("sample-firm", emailOf(3), "10.7.1.1");
+  ok(`CP1-PASSWORD pass (breaker R2-1): after ${FORGOT_EMAIL_LIMIT + 1} requests for the email at other or unknown firm keys, the client's own request still sends a link`, mail.sent.length === sentR + 1 && mail.sent.at(-1)!.address === emailOf(3));
   // A refused send (a suppressed address): the same answer, no live link, a not_sent line.
   mail.refuse = true;
   const sup = await forgot("sample-firm", emailOf(2), "10.0.0.4");
