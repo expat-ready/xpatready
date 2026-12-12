@@ -145,6 +145,23 @@ async function removeOurs(p: Page, before: number, how: string): Promise<boolean
   return false;
 }
 
+/** QA-1078: what the page shows when a step stops (the path, and which known state is on it), never a value of the
+ *  person's: the account and list errors' words are the page's own sentences. */
+async function pageState(q: Page): Promise<string> {
+  const has = async (sel: string) => (await q.locator(sel).count()) > 0;
+  const words = async (sel: string) => ((await q.locator(sel).first().innerText().catch(() => "")) || "").trim().replace(/\s+/g, " ").slice(0, 120);
+  const seen: string[] = [`at ${new URL(q.url()).pathname.replace(/[0-9a-f-]{36}/g, "<id>")}`];
+  if (await q.getByRole("heading", { name: "Sign in to your firm" }).count()) seen.push("the sign-in card");
+  if (await has("[data-restoring]")) seen.push("Checking who is signed in");
+  if (await has("[data-loading]")) seen.push("Loading your account");
+  if (await q.getByText("Could not load your account").count()) seen.push("the account error");
+  if (await has("[data-account]")) seen.push("the account");
+  if (await has("[data-passkeys]")) seen.push("the passkey section");
+  if (await has("[data-passkey-list-loading]")) seen.push("Loading your passkeys");
+  if (await has("[data-passkey-list-error]")) seen.push(`the passkey list error ("${await words("[data-passkey-list-error] p")}")`);
+  return seen.join("; ");
+}
+
 let before = -1, added = false, removed = false;
 const ctx = await newContext();
 const p = await ctx.newPage();
@@ -244,7 +261,11 @@ try {
   removed = await removeOurs(p, before, "");
   inPasskey = false;
 } catch (e) {
-  if (!(e instanceof Error && e.message === "stop")) stop(`stopped: ${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160)}`);
+  if (!(e instanceof Error && e.message === "stop")) {
+    const state = await pageState(p).catch(() => "page state not readable");
+    await snap(p, "stopped");
+    stop(`stopped: ${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160)} (the page: ${state})`);
+  }
 } finally {
   inPasskey = false;
   if (added && !removed) {
