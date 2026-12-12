@@ -21,6 +21,7 @@ import { cad, centsIn, isNoFee, NO_FEE, EDITABLE, R_KEY, Representatives, Retain
 import { DeclinedNotice } from "./declined";
 import { OFFLINE_FROM, SignedOfflinePanel, WITHDRAWABLE, WithdrawPanel } from "./end-panels";
 import { FirmSignCard, SignedFiles } from "./firm-sign";
+import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 type Row = { label: string; amount: string; when: string; dueOn: string };
 const rowsOf = (r: Retainer): Row[] => r.version.fees.map((f) => ({ label: f.label, amount: f.amountMinor === null ? "" : (Number(f.amountMinor) / 100).toFixed(2), when: f.when, dueOn: f.dueOn ?? "" }));
@@ -220,7 +221,7 @@ function RetainerBody({ id }: { id: string }) {
           </section>
         </div>
         <aside aria-labelledby="fo-check" className="flex flex-col gap-4 rounded-xl border border-border bg-surface-raised p-4">
-          <h2 id="fo-check" className="text-sm font-semibold">Check before sending</h2>
+          <div className="flex items-center gap-1"><h2 id="fo-check" className="text-sm font-semibold">Check before sending</h2><HelpTip id="retainer-check" /></div>
           {blockers.length && mayEdit ? <div role="alert" data-error-summary className="rounded-lg border border-danger/40 bg-danger/5 p-3 text-sm">
             <p className="font-medium">Before sending:</p>
             <ul className="mt-1 list-disc pl-5">{blockers.map(([f, t]) => <li key={f}><a href={`#${BLOCKER_FIELD[f] ?? "fo-values"}`} className="text-text-link hover:underline" onClick={(e) => { e.preventDefault(); const el = document.getElementById(BLOCKER_FIELD[f] ?? "fo-values"); (el?.querySelector<HTMLElement>("select, input") ?? el)?.focus(); }}>{t}</a></li>)}</ul>
