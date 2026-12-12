@@ -14,6 +14,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { chromium } = require("../node_modules/playwright");
+const { openCaseDetails } = require("./lib/case-details.cjs"); // PL-22-K5: the header's IDs and links are in Details
 
 const PORT = Number(process.argv[2] ?? 4457), DB = process.argv[3] ?? "xr_studio_screens_q417", BASE = `http://localhost:${PORT}`, SHOTS = process.argv[4] ?? null;
 const PSQL = process.env.PSQL || (fs.existsSync("/opt/homebrew/opt/postgresql@18/bin/psql") ? "/opt/homebrew/opt/postgresql@18/bin/psql" : "psql");
@@ -78,7 +79,7 @@ async function counts(p) {
 }
 
 async function walk(p, id, tag, shot) {
-  await p.goto(`${BASE}/cases/${id}`);
+  await p.goto(`${BASE}/cases/${id}`); await openCaseDetails(p);
   await p.getByText(/questions for this household/).first().waitFor(T);
   await p.locator('[role="tablist"][aria-label="Whose answers"]').waitFor(T);
   const before = await counts(p);
