@@ -27,8 +27,9 @@ CREATE FUNCTION case_client_kind_match() RETURNS trigger LANGUAGE plpgsql SECURI
   SET search_path = pg_catalog, public, pg_temp AS $fn$
 DECLARE have text; need text;
 BEGIN
-  SELECT display_kind INTO have FROM case_client WHERE id = NEW.client_id;
-  -- No such client (or one behind another firm's wall): the case's own foreign key and walls answer it, in their words.
+  SELECT display_kind INTO have FROM case_client WHERE id = NEW.client_id AND workspace_id = NEW.workspace_id AND firm_key = NEW.firm_key;
+  -- No such client, another firm's client or one behind another firm's wall: the case's own foreign keys and walls answer
+  -- it, in their words (they are checked after this BEFORE trigger, so it must not answer first).
   IF have IS NULL THEN RETURN NEW; END IF;
   need := case_client_kind_of(NEW.combination_id);
   IF have = 'PERSON' AND need = 'COMPANY' THEN
