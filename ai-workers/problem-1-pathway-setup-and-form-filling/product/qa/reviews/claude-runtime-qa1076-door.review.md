@@ -62,3 +62,42 @@ This is a risky PR because it touches permissions (the firm walls) and adds a mi
   `DoorLookups` leaves them out. `dbLookups` always provides them, so only test fakes are affected.
 
 Reviewer: Approve 6b62b3172eadc81bf4597b4ae546836bbfbed583
+
+## Round 2 (head `3d5cc7758fed82202b0da5736ef6377f4410fd83`, diff only)
+
+Diff read: `git diff 6b62b3172e 3d5cc7758f` (6 files, +53 −31; REVIEW.md round 2 rule, P-277). I raise nothing outside this diff. The local branch
+head `84208318ce` adds only the round-1 review and break report files on top of `3d5cc7758f` (`git diff 3d5cc7758f 84208318ce --stat`: those two
+files only), so the app code I ran is the reviewed SHA's.
+
+**0 Important, 0 Nit, 0 Pre-existing** (no new findings; round-1 finding 1 still stands as Pre-existing, but only inside one firm, see below)
+
+This is a risky PR (permissions, migration; REVIEW.md §5). It has no open Important finding.
+
+### Earlier findings
+* **Round-1 finding 1 (Pre-existing, existence leak): the cross-firm part is fixed at the root cause.** The three lookups now return the case's
+  firm only `AND EXISTS (SELECT 1 FROM public.runtime_case o WHERE o.client_actor_id = $2 AND o.firm_id = c.firm_id)` (migration lines 29-43). The door
+  passes `actor.id` (`case-firm-door.ts:117`, `220-222`). A client is never run as a firm they have no case in. So another firm's row answers 404,
+  the same as a made-up id. Finding 1 is now as it was before this PR: the leak inside one firm (handler order) remains, still Pre-existing, with the
+  same later fix.
+* **Round-1 finding 2 (Nit, test gap): fixed.** Line 5 of `check_qa1076_client_two_firms.ts` (user-Q, cases in the solo firm only) pins 404 on firm A's
+  item (read and print) and filing, and checks that firm A's round answers like a made-up round. It pins 404 rather than the 403 my Nit suggested.
+  404 is the better answer, because it now matches a made-up id. The round part cannot catch mutation 2, because `review-rounds.ts` refuses a client
+  before it reads the round, so both answers are 403. The check's comment says so. The item and filing parts do catch mutation 2.
+
+### What I checked, with evidence (own isolated copy `rv2_qa1076`, :4486, AI_LIVE=off; stopped after)
+* `check_qa1076_client_two_firms.ts 4486 xr_studio_rv2_qa1076`: **16/16, exit 0**. Line 5 gave
+  `{"open":201,"qFirms":"1","item":404,"print":404,"filing":404,"round":403,"roundMadeUp":403}`. I did not re-run mutation 2 (builder: 15/16).
+* `check_csw3_firm_scope.ts 4486 xr_studio_rv2_qa1076`, copy started with `PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`: **166/166, exit 0**.
+  DW8 confirms nine owned functions with the new `(uuid, text)` signatures, each SECURITY DEFINER with the pinned search_path.
+* **Catalog, read straight from `pg_proc`:** `case_firm_of_{item,filing,review}(uuid,text)`: `prosecdef = t`,
+  `search_path=pg_catalog, public, case_lookup, pg_temp`, owner `xr_case_lookup`, ACL `{xr_case_lookup=X, xr_data=X}`. PUBLIC has no EXECUTE.
+  The DO block names the new signatures, so `CREATE OR REPLACE` with the extra argument gets its ALTER, REVOKE and GRANT. No `(uuid)` versions
+  are left on a fresh copy.
+* **The EXISTS clause cannot be widened.** It uses `=`, not `LIKE`. I called `case_firm_of_item` on every item with actor `NULL`, `''` and `'%'`:
+  all returned null. With the case's own client, each returned the case's firm. The call is a Prisma tagged template, and `${actor}` is
+  bound as text, so there is no injection. The clause only narrows the firm the old function returned. It never returns a firm the client has no case in.
+* **Column grants are enough.** `runtime_case (id, firm_id, client_actor_id)` is granted to `xr_case_lookup` by CS-W3 part 1
+  (`20261121100000_csw3_case_door/migration.sql:29`), and its role-only read policy is there. No new grant is needed.
+* `rollback.sql` drops the new signatures. `MODULE.cases.md`'s door sentence now matches the code.
+
+Reviewer: Approve 3d5cc7758fed82202b0da5736ef6377f4410fd83
