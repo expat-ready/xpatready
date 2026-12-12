@@ -1,0 +1,56 @@
+Pipeline row ENF-C13-AUTHOR (tooling, no Release 1 item). Pipeline files (`tools/after-read-owed.sh`, `tools/queue-blocked.py`, `.github/workflows/ci.yml`): **the founder merges**; Claude Approvals blocks it by design.
+
+## Explainer
+What changed: the Enforcer's after-read check (C13) now counts a "Lead read the diff: <head>" line from a login named in LEAD_LOGINS even when that login is the PR's author. Today every PR and every Lead comment come from the founder's one account, so the rule "never the author" meant C13 could never clear (#3888 has 8 read lines, #4537 has 5). With LEAD_LOGINS empty nothing changes: any writer counts, never the author. When the shell does not set LEAD_LOGINS, after-read-owed.sh now reads it from GitHub the way queue-blocked.py does. queue-blocked.py's "LEAD_LOGINS unreadable" is fixed: after a 404 on the repository variable it asked `orgs/<org>/actions/variables/LEAD_LOGINS`, which needs the `admin:org` scope. It now reads the repository's own list of organization variables, which needs only `repo`, and pages through it (at most 30 a page).
+Why: Lead 11, 12 Dec 17:4x IST: C13 broken (autonomy plan stall list, A628); row ENF-C13-AUTHOR (records PR #6628, Lead 12).
+What could break: (1) a builder whose login is listed in LEAD_LOGINS could clear its own read. Only Lead logins belong there, the same trust the variable already gives. (2) If the Enforcer's token cannot read the variables (any answer but 200 or 404), C13 says "unreadable (HTTP n)" (exit 2) instead of quietly using the strict rule. (3) If LEAD_LOGINS is unset on GitHub, C13 keeps today's rule and stays red. See the question below.
+
+## What and why
+Done when (the row): check-after-read-owed passes and fails as listed below; a mutation line in the PR. Stop after 2 tries.
+Item: none (tooling).
+Duplicate check: searched open PRs (titles, bodies, branches), remote branches, `BACKLOG*.md` and code on origin/main for ENF-C13 / C13 author; found only the row itself in records PR #6628 (not merged; commit d9f1426cb4); no other PR or branch. Brief read at origin/main 1bac7b091b; built on origin/main 767d3bee7.
+
+## Plan
+1. after-read-owed.sh: the read rule. LEAD_LOGINS non-empty means a listed login counts, the author included. LEAD_LOGINS empty means any writer counts, never the author. Writer association and the never-edited rule stay as they are.
+2. after-read-owed.sh: LEAD_LOGINS unset in the shell means: read the repository variable; on a 404, read the repository's organization variables (paged); absent from both means empty; any other answer exits 2.
+3. queue-blocked.py: the read moves into `lead_logins(repo)` and reads the repository's organization variables (paged) instead of `orgs/`. 404 on both means "" (unset); any other failure means None and the warn line, so no merge is offered (fails safe, as before).
+4. New test `tools/check-after-read-owed.sh` (its usage line named it, but the file did not exist on main), run by ci.yml beside check-main-smoke.
+
+Docs read: GitHub REST API description (github/rest-api-description, descriptions/api.github.com/api.github.com.json on raw.githubusercontent.com, main, read 12 Dec 13:32 UTC): "List repository organization variables" (`GET /repos/{owner}/{repo}/actions/organization-variables`: "Lists all organization variables shared with a repository … personal access tokens (classic) need the `repo` scope"; per_page "max 30"; response `total_count`, `variables[]` of `name`, `value`); "Get an organization variable" ("need the `admin:org` scope"). docs.github.com is not reachable from this session.
+
+## Checks
+* `bash product/tools/check-after-read-owed.sh`: 21 passed, 0 failed (exit 0):
+  * pass: a read by the LEAD_LOGINS login who is the PR's author clears it; the author listed among several (comma list, case) clears it
+  * fail: the same line by an author not listed stays owed; a writer not listed stays owed; an edited read by a listed author stays owed
+  * fail: LEAD_LOGINS empty, the author's own read stays owed (today's rule); pass: LEAD_LOGINS empty, another writer's read clears it
+  * pass: LEAD_LOGINS unset, read from the repository variable; repository 404, the organization variable is read; found on the second page (30 a page)
+  * fail: absent from both, empty, so the author's read stays owed; organization variables 403 → exit 2 "unreadable"; repository variable 403 → exit 2
+  * queue-blocked.py lead_logins(): pass: repository variable; repository 404 → organization variable, no "unreadable"; second page; absent → ""; 404 on both → ""; QB_LEAD_LOGINS stand-in wins with no GitHub call. fail: organization 403 → None + warn line; repository 403 → None
+* `check-main-smoke.sh` (queue-blocked.py's other test): 16 passed, 0 failed. `check-reviewer-gate.sh`: PASS.
+
+Mutation: after-read-owed.sh the old author rule back (author never counts) -> 5 checks fail (exit 1)
+Mutation: after-read-owed.sh empty LEAD_LOGINS lets the author in -> 2 checks fail (exit 1)
+Mutation: after-read-owed.sh organization variables 403 read as empty -> 4 checks fail (exit 1)
+Mutation: after-read-owed.sh no second page -> 1 check fails (exit 1)
+Mutation: queue-blocked.py back to the orgs/ path -> 3 checks fail (exit 1)
+Mutation: queue-blocked.py organization 403 read as empty -> 1 check fails (exit 1)
+Mutation: queue-blocked.py no second page -> 1 check fails (exit 1)
+Each run, caught and reverted.
+
+Not run: the live read of LEAD_LOGINS (this cloud copy's proxy refuses the Actions variables paths: "Access to this GitHub Actions path is not permitted through this proxy. (HTTP 403)"); no isolated app copy and no 1440 px walk (no app code, no screen).
+
+## Not changed (named, not touched)
+* queue-blocked.py `lead_read()` still drops the author when LEAD_LOGINS is set. It mirrors lead-read-gate.sh, which is no longer on main. The row names only the variable read in queue-blocked.py.
+* enforcer.sh is unchanged: C13 now reads LEAD_LOGINS through after-read-owed.sh itself.
+
+## On the demo
+Nothing: pipeline tools only; the demo copy is not touched.
+
+Cost: US$0 (no model call, live AI off).
+
+## Questions
+Question for the tech lead: is LEAD_LOGINS set on GitHub (repository or organization variable) to the founder's login? If it is unset, C13 keeps the strict rule and stays red after this merges. Recommendation: the founder sets the repository variable LEAD_LOGINS to the one account's login (Settings → Secrets and variables → Actions → Variables). After that, the existing read lines on #3888 and #4537 clear C13 with no reposting.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ln6TiS7wnnHc5Ju1EbtyHC
