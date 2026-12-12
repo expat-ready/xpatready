@@ -9,14 +9,14 @@ Today none of the 17 open claude/** drafts can pass the gate: claude[bot] does n
 * Runs only when no writer verdict names the head, and not when claude[bot]'s newest review on the head requests changes. PIPE-247c (the merge-of-main rule) does not stack with it.
 * **Rule 4 (Lead read)** after a records tail needs the line naming the **head**; a Lead read of A does not count. Gate files still keep the PR a draft (unchanged, ready-opener rule 3), and rule 5 (head re-read before the call) is unchanged.
 * `ready-opener.sh`: header lines and the log line `ready-opener: #N judged at A via records tail (k commits)`, nothing else.
-* `reviewer-gate.py --repo R --pr N` with neither `--head` nor `--who` now prints `judge_pr()`, the whole gate ready-opener uses. `ci.yml` and `pr-suites.yml` pass `--head` and `--who`, so they keep `judge()` unchanged.
+* The `reviewer-gate.py` command line is unchanged: it still runs `judge()` alone. Round 1 dropped a change to it, because the row does not name one.
 
 Item: none (pipeline)
 
 Duplicate check: searched open PRs and branches for READY-RECORDS-TAIL and "records tail", `BACKLOG*.md`, and `main`'s tools; found none. The row is in BACKLOG.md on `lead/2026-12-12` (records PR #6628). ready-opener.sh and reviewer-gate.py check the exact head only; the PIPE-247c merge-parent rule is the model.
 
 ## Done when
-Done when: the BACKLOG row READY-RECORDS-TAIL's Done when passes in `check-ready-opener.sh` (each case one line, plus the mutation line), and `reviewer-gate.py --pr 6659` (the tech lead's live example, in place of #6632) is run read-only before and after. Stop after 2 tries, then "Question for the tech lead".
+Done when: the BACKLOG row READY-RECORDS-TAIL's Done when passes in `check-ready-opener.sh` (each case one line, plus the mutation line), and the gate is run read-only on #6659 (the tech lead's live example, in place of #6632) before and after. Because the CLI stays `judge()` alone, the whole gate is called as `judge_pr(gh_get, 'expat-ready/xpatready', N)`, main's copy against this branch's. Stop after 2 tries, then "Question for the tech lead".
 
 `bash product/tools/check-ready-opener.sh`: exit 0, **116 passed, 0 failed**. The row's cases, one line each:
 * PASS  TAIL: two commits after A change only qa/reviews/<branch>.* -> marked ready, judged at A, log line
@@ -34,11 +34,11 @@ Edge cases added: a rename between two of the branch's own records files counts;
 
 Mutation: `sed 's/if x and not tail_file(x, branch)\]/if x and False]/'` on a copy of reviewer-gate.py (the path check dropped) → the code-line case is marked ready, so its test fails: `PASS  TAIL mutation: without the path check the code-line case is marked ready (so the code-line test catches it)`.
 
-**Live, read-only (GET only):**
+**Live, read-only (GET only), `judge_pr()` from main 59ed8fbe08 and from this branch at 07a43c5b42:**
 | PR | main 59ed8fbe08 | this branch |
 |---|---|---|
 | #6659 | `NO no 'Reviewer: Approve 49fa0da261…' comment, and no APPROVED claude[bot] review on this head` (exit 1) | `NO … no records tail: commit 49fa0da261b2 changes more than this branch's qa/reviews files (qa/reviews/claude-nice-tesla-dkwynr.pr-body.md)` (exit 1) |
-| #6632 | `OK claude[bot] APPROVED on dfca771970…` (main's CLI ran judge() only) | `NO it touches a Lead-read path (…migrations/20261212180000_shared__qa1076_door_children/migration.sql, …rollback.sql) and has no 'Lead read the diff: dfca771970…'`, the same answer main's own `judge_pr()` gives today (checked) |
+| #6632 | `NO it touches a Lead-read path (…migrations/20261212180000_shared__qa1076_door_children/migration.sql, …rollback.sql) and has no 'Lead read the diff: dfca771970…'` | the same NO: the head passes (claude[bot] APPROVED), then stops at the Lead-read rule, as the row says |
 
 **#6659 does not turn OK, and under the row it should not.** Its tail after 0bcba9c622 changes files outside `product/qa/reviews/<branch>.*`:
 * f6ab0e5d32 changes the root `qa/reviews/claude-nice-tesla-dkwynr.pr-body.md`;
@@ -51,7 +51,16 @@ Explainer: not applicable (no screen change).
 
 ## Checks
 * `check-ready-opener.sh` exit 0 (116/0); `check-reviewer-gate.sh` exit 0 (PASS); `check-lead-blockers.sh` exit 0 (16/0).
-* `run-suites.sh --changed origin/main..HEAD`: exit 0 on 6c4b4b3a62.
+* `run-suites.sh --changed origin/main..HEAD`: exit 0 on 6c4b4b3a62 and again on 07a43c5b42.
+
+## Review
+* Round 1 at 6c4b4b3a62: the reviewer gave **Changes** (`qa/reviews/claude-runtime-records-tail.review.md`) and the breaker gave **Approve**, 5 Minor (`…break-report.md`). Staged line: `Reviewer: Changes 6c4b4b3a62d96285d0b22eb841fa15b1aa0ac920`.
+  * I1, a CLI change outside the row: dropped in 07a43c5b42.
+  * N2, the not-an-ancestor case passed for the wrong reason: its tail is now records-only, and the test asserts "not within 20 records commits", in 07a43c5b42.
+  * N3, claude[bot]'s review read twice: now read once, in 07a43c5b42.
+  * P4 (Pre-existing): `Fresh reviewer:` lines are not read by the verdict pattern. Left for its own row.
+  * Breaker Minors 1-5: not fixed, with one reason each. M1 (a Reviewer line naming no SHA blocks the tail) and M4 (an empty commit blocks the tail) both fail closed. M2 (symlink or submodule at a records path): the commits API gives no file mode, and the path is still this branch's own. M3 (branch names that share a slug): only that branch's own records files are reachable this way. M5 (edited or hidden Approve lines): the same rule as the exact-head Approve today, and writers are trusted.
+* Round 2: a diff-only review of 6c4b4b3a62..head.
 * `pr-body-check.py`: exit 0.
 
 On the demo: nothing changes (pipeline tools only; the 13 Dec demo copy is untouched).
