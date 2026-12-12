@@ -16,3 +16,11 @@ Steps for the Lead:
 1. Post `Lead allows round 3: <reason>` on #6634 (or choose a fresh reviewer, REVIEW.md §6).
 2. Then post, alone on its line: `Reviewer: Approve 56fd02208ae8d43203ce1d1eb9b97394fcae2dce`. Every commit after 56fd02208a touches only this comments file and review.md (check: `git diff --stat 56fd02208a origin/claude/screens-adopt05-nav-179707773323963`), so it covers the PR's head; post it with the head SHA if the label guard needs it.
 3. Re-add the label "review: approved" if the push dropped it.
+
+### Round 3: allowed, gate line staged
+
+The Lead allowed round 3 (issuecomment-7653632762), so the screen-reviewer's round-3 Approve counts (review.md, "Round 3 (types fix)": 0 Important, 0 Nit). Gate line for the Lead to post, alone on its line, with the PR's head SHA:
+
+Reviewer: Approve <PR head SHA>
+
+The reviewer approved the code at 56fd02208ae8d43203ce1d1eb9b97394fcae2dce; every commit after it touches only this comments file and review.md (check: `git diff --stat 56fd02208a origin/claude/screens-adopt05-nav-179707773323963`). Then the label "review: approved".
