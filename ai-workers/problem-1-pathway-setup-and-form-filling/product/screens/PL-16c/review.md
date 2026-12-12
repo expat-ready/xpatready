@@ -126,3 +126,34 @@ lineage = field key (round 1), so no field has two lineages. Fix: compare `seen`
 
 Verdict: Approve 853e600fdbf9ad7f1481de26f8ad41b4fd19ae75
 Reviewer: Approve 853e600fdbf9ad7f1481de26f8ad41b4fd19ae75
+
+## Round 3 (diff-only, 8a09e2bd)
+Scope: `git diff 75aedc83a6 8a09e2bdfa` only (2 files, +14/-4: `engine/snapshot.ts`, `web/src/pages/client-words-panel.tsx`).
+This is a push after Approve, so it is reviewed diff-only and counts as a round (P-293). It is a lint fix for the CI
+`gates` check, so the question is whether it fixes the cause or only the symptom: it fixes the cause (the unused names
+and the effect are gone, not suppressed).
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+1. **Release fingerprint unchanged.** `hashedPart()` (`engine/snapshot.ts:108-112`) spreads the snapshot and deletes
+   exactly `row_versions`, `mode`, `held_conditions` and `client_words_from_release`. Those are the same four keys the
+   old rest-destructuring dropped, and the result has the same set of own keys. Both callers use it: `snapshotHash`
+   (`:116`) and `assemble` (`:329`). Key order does not matter: `canonical()` sorts the keys
+   (`prototype/contracts/rules.ts:11`). So every release sha256 stays the same. The input is not changed, because the
+   delete runs on a copy.
+2. **Panel state.** `client-words-panel.tsx:19-22` uses React's documented "adjust state when a prop changes" pattern.
+   It calls setState during render only when `shown !== stored`, and the next render then has `shown === stored`, so
+   it does not loop. The box refills when the stored wording changes, and the user's typing is kept otherwise (`text`
+   is not touched while `stored` stays the same). It starts from `stored`, where it used to start from `""` and be set
+   by an effect, so the end state is the same with one render fewer. Hooks still run in the same order (the early
+   `return null` still comes after `useAction`).
+3. **Checks I ran at 8a09e2bd.** `npx eslint --pass-on-unpruned-suppressions engine/snapshot.ts
+   web/src/pages/client-words-panel.tsx`: exit 0, no findings. Without the flag, eslint exits 2 only because the
+   suppressions file has entries for files outside a two-file run. That is not a finding, and the full gate run by the
+   builder passed. `npx tsx tests/runtime/check_case_engine.ts`: 86/86 passed. No browser tests; port 4400 not used.
+4. **Migrations.** No migration file changed between 75aedc83a6 and 8a09e2bdfa.
+
+Earlier open items: none was Important. N3 (Nit) stays as recorded in round 2 and is outside this diff.
+
+Verdict: Approve 8a09e2bdfa9e27ca5a229626237a3b9502c5befe
+Reviewer: Approve 8a09e2bdfa9e27ca5a229626237a3b9502c5befe
