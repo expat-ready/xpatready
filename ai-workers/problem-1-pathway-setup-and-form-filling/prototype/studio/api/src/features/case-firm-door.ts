@@ -5,8 +5,9 @@
 // FirmWallsInterceptor, which runs after every guard, opens the handler's scope from it (inRequest): the handler and every
 // query in it then run as that firm. No middleware, no second AsyncLocalStorage, no Db factory.
 //   * /api/runtime/* with x-actor (the prototype's stand-in sign-in): staff → their firm in samples/firms.json, through
-//     CS-W1's lookup (firmIdOfActor); a simulated client → the firm of the case in the path (case_firm_of_case), else of
-//     their cases (case_firm_of_client; cases in more than one firm → 409, Build Lead C's ruling 1); never on the case
+//     CS-W1's lookup (firmIdOfActor); a simulated client → the firm of the case in the path (case_firm_of_case), or of
+//     the item, filing or review round in the path (QA1076-DOOR: that row's case's firm), else of their cases
+//     (case_firm_of_client; cases in more than one firm → 409, Build Lead C's ruling 1); never on the case
 //     list, which the handler refuses a client (403, the same whatever the cases asked for). A firm id is never
 //     taken from a value the caller typed: x-actor names a person, and the firm comes from that person's membership.
 //   * /api/link/*: open, code/send and code by the body token's case (case_firm_of_link), as those handlers act on it;
@@ -49,6 +50,11 @@ export type DoorLookups = {
   ofActor(a: Actor): Promise<string | null>;
   ofCase(caseId: string): Promise<string | null>;
   ofClient(actorId: string): Promise<string | null>;
+  /** QA1076-DOOR (QA-1076): the firm of the case of the filing item, filing or review round named in the path, or null.
+   *  Absent: such a path falls back to the client's firms (ofClient), as before. */
+  ofItem?(itemId: string): Promise<string | null>;
+  ofFiling?(filingId: string): Promise<string | null>;
+  ofReview?(roundId: string): Promise<string | null>;
   ofLink(tokenHash: string): Promise<string | null>;
   ofLinkSession(tokenHash: string): Promise<string | null>;
   /** QA-896: the firm of a valid staff session (PF-4's identity), or null for a session that is not valid. Absent: no
@@ -66,6 +72,8 @@ export class TwoFirms extends Error {}
 const RUNTIME = /^\/api\/runtime(\/|$)/i, LINK = /^\/api\/link(\/|$)/i;
 const CASE_IN_PATH = /^\/api\/runtime\/cases\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/|$)/i;
 const CASE_LIST = /^\/api\/runtime\/cases\/?$/i;
+/** QA1076-DOOR: a path naming one case's item, filing or review round; the door reads that row's case's firm. */
+const CHILD_IN_PATH = /^\/api\/runtime\/(items|filings|reviews)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/|$)/i;
 /** The link's own doors, which act on the body's token only (person-link.ts linkByToken), never on a session. */
 const TOKEN_DOORS = /^\/api\/link\/(open|code\/send|code)\/?$/i;
 const BEARER = /^Bearer ([A-Za-z0-9_-]{43})$/, TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -99,7 +107,12 @@ export async function doorFirm(req: DoorReq, look: DoorLookups): Promise<string 
     // can never answer 409 (two firms) or 403 NO_FIRM there and so hint at someone's cases (check_bk3_client_browser BR-1).
     if (CASE_LIST.test(path) && String(req.method ?? "GET").toUpperCase() !== "POST" && !duties.includes("case")) return undefined;
     const inPath = CASE_IN_PATH.exec(path);
-    return inPath ? look.ofCase(inPath[1].toLowerCase()) : look.ofClient(actor.id);
+    if (inPath) return look.ofCase(inPath[1].toLowerCase());
+    // QA1076-DOOR (QA-1076): a path naming an item, filing or review round runs as that row's case's firm, so a client
+    // whose cases sit in two firms reaches the route's own answer (an officer-only step: 403) instead of 409.
+    const child = CHILD_IN_PATH.exec(path);
+    const ofChild = child ? { items: look.ofItem, filings: look.ofFiling, reviews: look.ofReview }[child[1].toLowerCase() as "items" | "filings" | "reviews"] : undefined;
+    return child && ofChild ? ofChild.call(look, child[2].toLowerCase()) : look.ofClient(actor.id);
   }
   return look.ofActor(actor);
 }
@@ -201,6 +214,10 @@ export function dbLookups(db: Db, identity?: PlatformIdentity): DoorLookups {
         throw e;
       }
     },
+    // QA1076-DOOR: migration 20261212180000_cases__qa1076_door_children.
+    ofItem: (id) => one(db.$queryRaw`select case_lookup.case_firm_of_item(${id}::uuid)::text as id`),
+    ofFiling: (id) => one(db.$queryRaw`select case_lookup.case_firm_of_filing(${id}::uuid)::text as id`),
+    ofReview: (id) => one(db.$queryRaw`select case_lookup.case_firm_of_review(${id}::uuid)::text as id`),
     ofLink: (h) => one(db.$queryRaw`select case_lookup.case_firm_of_link(${h})::text as id`),
     ofLinkSession: (h) => one(db.$queryRaw`select case_lookup.case_firm_of_link_session(${h})::text as id`),
   };
