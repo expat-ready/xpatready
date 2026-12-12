@@ -96,7 +96,10 @@ export function reportTable(data, meta) {
   for (const r of ROUTES) {
     if (r.notRun) { rows.push(`| ${r.what} | ${r.kind} | ${r.budget} ms | — | — | 0 | — | ${r.notRun} |`); continue; }
     const d = m[`http_req_duration{route:${r.tag},expected_response:true}`]?.values, c = m[`http_reqs{route:${r.tag}}`]?.values, f = m[`http_req_failed{route:${r.tag}}`]?.values;
-    const n = c?.count ?? 0, p95 = n ? d?.["p(95)"] : undefined, p50 = n ? d?.med : undefined, timed = Number.isFinite(p95); // k6 gives 0 ms for a route with no request
+    // k6 gives the {expected_response:true} submetric 0 ms both for a route with no request and for one with no 2xx answer
+    // (review of #6529, P1): a p95 counts only when at least one answer was 2xx
+    const n = c?.count ?? 0, any2xx = n > 0 && !(f && f.rate >= 1);
+    const p95 = any2xx ? d?.["p(95)"] : undefined, p50 = any2xx ? d?.med : undefined, timed = Number.isFinite(p95);
     // a route with requests but no 2xx answer has no p95: it is a miss, never left out (Copilot on #6467)
     // a route that made no request was not measured: never "within budget" and never left out of the result (SEC-3 runs
     // 48917824945 and 48917925791 printed "Misses: none" with every route at 0 requests)
@@ -114,7 +117,9 @@ export function reportTable(data, meta) {
     `5xx rate ${s5 === undefined ? "—" : (s5 * 100).toFixed(2) + " %"}${aborted ? " — STOPPED at the 5xx storm (over 5 % of answers, or 10 in a row for one virtual user)" : ""}.`,
     "",
   ];
-  const result = notMeasured.length ? `Result: NOT MEASURED (${notMeasured.join(", ")} made no request)${misses.length ? `; misses: ${misses.join(", ")}` : ""}${meta.setupDone ? "" : "; setup did not finish (the run log names why)"}`
+  // a stopped run is never reported as a pass, whatever it measured before the stop (review of #6529, I1)
+  const stopped = aborted ? `Result: STOPPED at the 5xx storm${misses.length ? `; misses: ${misses.join(", ")}` : ""}${notMeasured.length ? `; not measured: ${notMeasured.join(", ")}` : ""}` : "";
+  const result = stopped ? stopped : notMeasured.length ? `Result: NOT MEASURED (${notMeasured.join(", ")} made no request)${misses.length ? `; misses: ${misses.join(", ")}` : ""}${meta.setupDone ? "" : "; setup did not finish (the run log names why)"}`
     : misses.length ? `Result: MISS (${misses.join(", ")})` : "Result: every measured route within budget";
   return { markdown: head.concat(rows, ["", result]).join("\n") + "\n", misses, notMeasured };
 }
