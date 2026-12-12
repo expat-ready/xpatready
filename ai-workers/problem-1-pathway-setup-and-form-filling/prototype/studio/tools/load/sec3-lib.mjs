@@ -91,15 +91,18 @@ export function publicSummary(data) {
 
 /** The report's table from k6's end-of-test data (handleSummary): p95 per route against its budget, in Markdown. */
 export function reportTable(data, meta) {
-  const m = data?.metrics ?? {}, rows = [], misses = [];
+  const m = data?.metrics ?? {}, rows = [], misses = [], notMeasured = [];
   rows.push("| Route | Kind | Budget p95 | p95 (2xx answers only) | p50 | Requests | Not 2xx (failed, refused or conflict) | Verdict |", "|---|---|---|---|---|---|---|---|");
   for (const r of ROUTES) {
     if (r.notRun) { rows.push(`| ${r.what} | ${r.kind} | ${r.budget} ms | — | — | 0 | — | ${r.notRun} |`); continue; }
     const d = m[`http_req_duration{route:${r.tag},expected_response:true}`]?.values, c = m[`http_reqs{route:${r.tag}}`]?.values, f = m[`http_req_failed{route:${r.tag}}`]?.values;
-    const p95 = d?.["p(95)"], p50 = d?.med, n = c?.count ?? 0, timed = Number.isFinite(p95);
+    const n = c?.count ?? 0, p95 = n ? d?.["p(95)"] : undefined, p50 = n ? d?.med : undefined, timed = Number.isFinite(p95); // k6 gives 0 ms for a route with no request
     // a route with requests but no 2xx answer has no p95: it is a miss, never left out (Copilot on #6467)
-    const verdict = n === 0 ? "no requests" : !timed ? "MISS: no request answered 2xx" : p95 <= r.budget ? "within budget" : `MISS by ${Math.round(p95 - r.budget)} ms`;
-    if (n > 0 && (!timed || p95 > r.budget)) misses.push(r.tag);
+    // a route that made no request was not measured: never "within budget" and never left out of the result (SEC-3 runs
+    // 48917824945 and 48917925791 printed "Misses: none" with every route at 0 requests)
+    const verdict = n === 0 ? "NOT MEASURED: no request was made" : !timed ? "MISS: no request answered 2xx" : p95 <= r.budget ? "within budget" : `MISS by ${Math.round(p95 - r.budget)} ms`;
+    if (n === 0) notMeasured.push(r.tag);
+    else if (!timed || p95 > r.budget) misses.push(r.tag);
     rows.push(`| ${r.what} | ${r.kind} | ${r.budget} ms | ${timed ? Math.round(p95) + " ms" : "—"} | ${Number.isFinite(p50) ? Math.round(p50) + " ms" : "—"} | ${n} | ${f ? (f.rate * 100).toFixed(2) + " %" : "—"} | ${verdict} |`);
   }
   const s5 = m.server_errors?.values?.rate, aborted = (m.server_errors?.thresholds?.["rate<0.05"]?.ok === false) || (m.storm_stops?.values?.count ?? 0) > 0;
@@ -111,5 +114,7 @@ export function reportTable(data, meta) {
     `5xx rate ${s5 === undefined ? "—" : (s5 * 100).toFixed(2) + " %"}${aborted ? " — STOPPED at the 5xx storm (over 5 % of answers, or 10 in a row for one virtual user)" : ""}.`,
     "",
   ];
-  return { markdown: head.concat(rows).join("\n") + "\n", misses };
+  const result = notMeasured.length ? `Result: NOT MEASURED (${notMeasured.join(", ")} made no request)${misses.length ? `; misses: ${misses.join(", ")}` : ""}${meta.setupDone ? "" : "; setup did not finish (the run log names why)"}`
+    : misses.length ? `Result: MISS (${misses.join(", ")})` : "Result: every measured route within budget";
+  return { markdown: head.concat(rows, ["", result]).join("\n") + "\n", misses, notMeasured };
 }

@@ -2,13 +2,27 @@
 
 Row SEC-3 (DD-5, CR-714; P-999 security and scale proof pack). Budgets from SA-1B-278: **read p95 ≤ 300 ms, write p95 ≤ 600 ms**. Tool gate: `design/tech-gate-k6-2026-12-11.md`.
 
-**Status (11 Dec, evidence lane): not run yet.** The run needs the workflow `.github/workflows/load-sec3.yml`, which is a pipeline file the founder merges (P-1002 (2)), then one manual start from `main` (Actions → load-sec3 → Run workflow; staging's AWS role trusts `main` only). Its report replaces this status: `sec3-report.md` (the p95 table below, filled) and the run's link.
+**Status (12 Dec 03:10 UTC, evidence lane): NOT MEASURED.** The workflow merged on 11 Dec (#6467, #6468) and was started twice on `main` on 12 Dec; both runs signed in on staging and stopped in setup, before any load, because the smoke staff user's Sample firm has **no case** to read (below). No p95 exists yet for any route. The next run needs one Sample case on that firm (row SEC-3-SEED, proposed to the tech lead on #6467); this page is filled from that run's report.
+
+## Runs
+| Run | Started (UTC) | Commit | Staging digest | What happened |
+|---|---|---|---|---|
+| [48917824945](https://github.com/expat-ready/xpatready/actions/runs/48917824945) | 12 Dec 02:13 | `9ef2cc8e10` | `sha256:b2891afd…` | Readiness passed (environment `test`), sign-in passed (password and authenticator code); the case list answered 200 with **0 cases**, so the script stopped by design (k6 exit 108, "the Sample firm needs at least one case"). No load request was made. |
+| [48917925791](https://github.com/expat-ready/xpatready/actions/runs/48917925791) | 12 Dec 02:14 | `9ef2cc8e10` | (same step passed) | The same stop, at the same point (exit 108). |
+
+Both are one finding, not two tries of a flaky step: the case list is empty, so a third start would stop the same way. Nothing was retried after them (the command's rule: a miss or stop is a finding, never a retry loop).
+
+**Findings from these runs:**
+1. **No Sample case for the smoke user on staging** (blocks every route). Staging's deploy smoke test signs in as this user and needs no case; staging-walk's "case opened from the list" step (QA-1075) runs in report-only mode (WALK_GATE "warn"), so an empty list does not turn it red. Opening one on a test copy is `POST /api/runtime/cases` (`MODULE.cases.rows/QA-621.md`: the production-only refusal does not apply on staging; PF-15c's plan limit does). Who opens it, and with which Sample combination, is the tech lead's call: row **SEC-3-SEED** proposed on #6467. This lane has no staging credentials and does not write to staging outside the load.
+2. **The workflow's k6 step lost its own result handling** (pipeline). GitHub runs a `run:` step with `bash -e`, so k6's non-zero exit ended the step at once: the lines after it (the exit-code meaning, the report in the step summary, the VOID check, and "exit 99 is a finding, not a failure") never ran. With a real budget miss (exit 99) the job would have gone red with no summary. Fixed in a separate pipeline PR for the founder (`code=0; k6 … || code=$?`), with review nit 3 (k6 starts without the AWS keys and the GitHub token).
+3. **The report said "Misses: none" with every route at 0 requests** (script). Fixed on this branch: a route with no request is `NOT MEASURED` (p95 shown as —, never k6's 0 ms), and the report ends with one result line (`NOT MEASURED` / `MISS (…)` / `every measured route within budget`) that also says when setup did not finish. This closes review nit 1 (a run with no resaveable answer showed the save route as "no requests", not as a miss or a gap).
+4. Review nit 2: the k6 thresholds were `p(95)<300` / `<600` where SA-1B-278 says ≤; they are now `p(95)<=300` / `<=600`.
 
 ## What the run does
 * **Target:** staging only (`app.staging.lab.expatready.com` or staging's `xr-staging-app-…` load balancer). The script refuses any other host before a request, and stops if `/api/health/ready` does not name staging's environment `test`.
 * **Who:** the staging smoke staff user (RUNBOOK-deploy §"smoke staff user"; Sample firm), signed in once with password and authenticator code; the session is shared by every virtual user and signed out at the end.
 * **Load (Sample):** today's staging firms (workflow input, default 1) × 10; per firm SA-1B-278's gate profile, 20 staff with 20% active = 4 virtual staff, so 40 virtual staff for 10 firms; 5-minute ramp, 20-minute steady (SA-1B-278), think time 1–3 s (Sample). No source states expected launch load, so "10×" is the founder's ask (P-999 (3)), not a requirement figure.
-* **Routes:** case list, case page (Agent view), form-fill read (PQR view), save answer (one save in five iterations, on a staff-entered DECLARED answer only, its own value back with the id it read: the value and channel stay the same but the actor becomes the smoke user, and **each save adds a new answer version and one audit line** on the Sample firm, about 1,500 in a full run; VERIFIED, client-given, background, copied and declaration answers are never written). Client link is **not run** (row SEC-3-LINK, proposed to the tech lead on #6467).
+* **Routes:** case list, case page (Agent view), form-fill read (PQR view), save answer (one save in five iterations, on a staff-entered DECLARED answer only, its own value back with the id it read: the value and channel stay the same but the actor becomes the smoke user, and **each save adds a new answer version and one audit line** on the Sample firm, about 1,500 in a full run; VERIFIED, client-given, background, copied and declaration answers are never written). Client link is **not run** (row SEC-3-LINK, accepted by the tech lead on #6467).
 * **Stops:** at the first 5xx storm: more than 5 % of requests 5xx or unanswered (judged after 1 minute; k6 `abortOnFail`), or 10 in a row for one virtual user (at once). Redirects are not followed, so a password or session never goes to another host. A budget miss never retries: it gets a row.
 
 ## Limits stated plainly
@@ -19,14 +33,14 @@ Row SEC-3 (DD-5, CR-714; P-999 security and scale proof pack). Budgets from SA-1
 5. Client link is not loaded (SEC-3-LINK).
 
 ## Checked before the run (no staging needed)
-* `tsx studio/tests/check_sec3_load.ts`: 40 checks without k6 on PATH, 42 with it (the two k6 refusal probes run only where k6 is installed); every one PASS on the PR's head (host guard incl. production refused, readiness guard, RFC 6238 vectors, Sample load, write picker incl. the answers it must never write, report table incl. the storm stop and a route with no 2xx answer, the refusal never echoing the address given, the token left out of the uploaded summary, k6 refusal of a non-staging URL).
-* Dry run of the whole script with k6 v1.7.1 against a local HTTPS stand-in of staging's routes (scratch only, not committed): sign-in with a real TOTP code, 333 list / 666 questionnaire / 85 save requests, sign-out, report written, exit 0; the same stand-in naming `production` → stopped in setup (exit 108); answering 503 → stopped at the 5xx threshold after 62 s (exit 99); every answer 503 from 40 s in → stopped 13 s later by the 10-in-a-row rule (exit 108), report "STOPPED".
+* `tsx studio/tests/check_sec3_load.ts`: 43 checks without k6 on PATH, 45 with it (12 Dec; 40 and 42 on 11 Dec) (the two k6 refusal probes run only where k6 is installed); every one PASS on the PR's head (host guard incl. production refused, readiness guard, RFC 6238 vectors, Sample load, write picker incl. the answers it must never write, report table incl. the storm stop and a route with no 2xx answer, the refusal never echoing the address given, the token left out of the uploaded summary, k6 refusal of a non-staging URL).
+* Dry run of the whole script with k6 v1.7.1 against a local HTTPS stand-in of staging's routes (scratch only, not committed): sign-in with a real TOTP code, 333 list / 666 questionnaire / 85 save requests, sign-out, report written, exit 0; the same stand-in naming `production` → stopped in setup (exit 108); answering 503 → stopped at the 5xx threshold after 62 s (exit 99); every answer 503 from 40 s in → stopped 13 s later by the 10-in-a-row rule (exit 108), report "STOPPED". On 12 Dec, after the fixes above: the stand-in with an empty case list → stopped in setup (exit 108), every route `NOT MEASURED`, result line "setup did not finish"; the normal stand-in for 5 s + 15 s → exit 0, every `p(95)<=…` threshold evaluated and passed, result "every measured route within budget".
 
 ## Results
 | Route | Kind | Budget p95 | p95 | Requests | Verdict |
 |---|---|---|---|---|---|
-| Case list | read | 300 ms | not run yet | | |
-| Case page | read | 300 ms | not run yet | | |
-| Form-fill read | read | 300 ms | not run yet | | |
-| Save answer | write | 600 ms | not run yet | | |
-| Client link | read | 300 ms | not run (SEC-3-LINK, proposed) | | |
+| Case list | read | 300 ms | not measured (runs above: 0 cases) | 0 | NOT MEASURED |
+| Case page | read | 300 ms | not measured | 0 | NOT MEASURED |
+| Form-fill read | read | 300 ms | not measured | 0 | NOT MEASURED |
+| Save answer | write | 600 ms | not measured | 0 | NOT MEASURED |
+| Client link | read | 300 ms | not run (SEC-3-LINK, accepted by the tech lead on #6467) | — | not run |

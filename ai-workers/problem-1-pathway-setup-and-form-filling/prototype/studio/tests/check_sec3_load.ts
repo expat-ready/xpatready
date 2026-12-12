@@ -59,7 +59,7 @@ const data = { metrics: {
   "http_req_duration{route:form_fill_read,expected_response:true}": metric(280, 0), "http_reqs{route:form_fill_read}": { values: { count: 900 } },
   "http_req_duration{route:save_answer,expected_response:true}": metric(550, 0), "http_reqs{route:save_answer}": { values: { count: 180 } },
   server_errors: { values: { rate: 0.0004 }, thresholds: { "rate<0.05": { ok: true } } } } };
-const rep = reportTable(data, { base: "https://app.staging.lab.expatready.com", commit: "abc", run: "https://example.invalid/run/1", started: "t", firmsToday: 1, firms: 10, vus: 40, ramp: "5m", steady: "20m" });
+const rep = reportTable(data, { base: "https://app.staging.lab.expatready.com", commit: "abc", run: "https://example.invalid/run/1", started: "t", setupDone: true, firmsToday: 1, firms: 10, vus: 40, ramp: "5m", steady: "20m" });
 ok("report: names exactly the case page as a miss", JSON.stringify(rep.misses) === '["case_page"]', rep.misses);
 ok("report: the miss is shown with its margin", /Case page .*MISS by 110 ms/.test(rep.markdown));
 ok("report: a route under budget says so", /Case list .*120 ms .*within budget/.test(rep.markdown));
@@ -71,6 +71,11 @@ const stormRep = reportTable({ metrics: { storm_stops: { values: { count: 1 } },
 ok("report (review A3): a per-user storm stop is reported as STOPPED even under the 5 % rate", /STOPPED at the 5xx storm/.test(stormRep.markdown));
 const dead = reportTable({ metrics: { "http_reqs{route:case_page}": { values: { count: 50 } }, "http_req_failed{route:case_page}": { values: { rate: 1 } } } }, { base: "b", commit: "c", run: "r", started: "s", firmsToday: 1, firms: 10, vus: 40, ramp: "5m", steady: "20m" });
 ok("report (Copilot): a route with requests but no 2xx answer is a miss, never NaN", dead.misses.includes("case_page") && /Case page .*MISS: no request answered 2xx/.test(dead.markdown) && !/NaN/.test(dead.markdown), dead.misses);
+// SEC-3 runs 48917824945 and 48917925791 (setup stopped: 0 cases) printed "Misses: none" with every route at 0 requests
+const empty = reportTable({ metrics: { "http_req_duration{route:case_list,expected_response:true}": { values: { "p(95)": 0, med: 0 } }, server_errors: { values: { rate: 0 } } } }, { base: "b", commit: "c", run: "r", started: "unknown", setupDone: false, firmsToday: 1, firms: 10, vus: 40, ramp: "5m", steady: "20m" });
+ok("report: a route with no request is NOT MEASURED, never a pass", empty.notMeasured.length === 4 && empty.misses.length === 0 && /Case list .*\| — \| — \| 0 \|.*NOT MEASURED/.test(empty.markdown) && !/within budget/.test(empty.markdown), empty.notMeasured);
+ok("report: the result line says NOT MEASURED and that setup did not finish", /Result: NOT MEASURED .*setup did not finish/.test(empty.markdown) && !/Misses: none/.test(empty.markdown));
+ok("report: a full run's result line names its misses", /Result: MISS \(case_page\)/.test(rep.markdown));
 const secretUrl = stagingBase("https://user:s3cret@app.staging.lab.expatready.com/?token=abc").refused ?? "";
 ok("guard (Copilot): a refusal never echoes the address given (credentials, query)", secretUrl.length > 0 && !/s3cret|abc|user/.test(secretUrl), secretUrl);
 const pub = publicSummary({ setup_data: { token: "secret-token" }, metrics: { a: 1 } });
