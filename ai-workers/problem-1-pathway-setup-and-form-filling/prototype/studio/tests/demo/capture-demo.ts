@@ -10,7 +10,8 @@
 // (Retainer templates › Download a starter template › Upload, by screens, as J-53/J-61 do). Nothing is written by SQL.
 // Out (git-ignored): studio/var/demo-capture/<stamp>/ video.webm, NN-<scene>.png, capture.json (per scene: PASS|FAIL, url,
 // chrome found, errors, notes; the main commit). Exit 0 only when every scene passes; 1 a scene failed; 2 usage; 3 the copy.
-//   from prototype/:  npx tsx --tsconfig studio/api/tsconfig.json studio/tests/demo/capture-demo.ts [name=pl6cap] [port=4486] [--keep]
+//   from prototype/:  npx tsx --tsconfig studio/api/tsconfig.json studio/tests/demo/capture-demo.ts [name=pl6cap] [port=4486] [--keep] [--recording-off]
+//   --recording-off is the mutation: recording mode stays off, so the demo chrome shows and the run must exit 1, naming it.
 //   (it stops any copy of that name, starts a fresh one, resets it with demo-golden.sh, films, then stops the copy
 //   unless --keep)
 import { execFileSync } from "node:child_process";
@@ -21,6 +22,7 @@ import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const KEEP = process.argv.includes("--keep");
+const RECORDING_OFF = process.argv.includes("--recording-off");   // the mutation: film with the demo chrome showing; the run must fail
 const NAME = args[0] ?? "pl6cap", PORT = Number(args[1] ?? 4486);
 if (PORT === 4400 || !Number.isInteger(PORT)) { console.log("refused: a port of an isolated copy, never the demo on :4400"); process.exit(2); }
 const STUDIO = join(import.meta.dirname, "..", ".."), PRODUCT = join(STUDIO, "..", "..", "product");
@@ -119,7 +121,7 @@ try {
 
   // ---- the film: one page, one video
   const ctx = await browser.newContext({ ...ctxOpts, recordVideo: { dir: OUT, size: { width: 1440, height: 900 } } });
-  await ctx.addInitScript(() => localStorage.setItem("xr-demo-recording", "on"));   // IR-1, before the first page; signed out for scene 1 (IR-12: "/" sends firm staff to /home)
+  if (!RECORDING_OFF) await ctx.addInitScript(() => localStorage.setItem("xr-demo-recording", "on"));   // IR-1, before the first page; signed out for scene 1 (IR-12: "/" sends firm staff to /home)
   await ctx.route(/stripe\.com|fake-rail\.example|signing\.fake\.invalid/, (r) => r.abort());   // no processor or vendor call
   const p = await ctx.newPage();
   let errors: string[] = [];
@@ -133,7 +135,7 @@ try {
   /** One step per scene number; each films its clicks and returns notes. A scene number with no step fails the run. */
   const steps: Record<number, () => Promise<string[]>> = {
     1: async () => {
-      await go("/?recording=on", () => p.locator("main, [data-front-door]").first().waitFor({ timeout: 30_000 }));
+      await go(RECORDING_OFF ? "/" : "/?recording=on", () => p.locator("main, [data-front-door]").first().waitFor({ timeout: 30_000 }));
       const pricing = p.getByRole("link", { name: /^Pricing$/ }).first();
       if (await pricing.count()) { await pricing.click(); await p.waitForURL(/\/pricing/, { timeout: 15_000 }); } else await p.goto(`${BASE}/pricing`);
       await hold();
@@ -252,7 +254,7 @@ try {
 } catch (e) {
   console.log(`FAIL  ${String(e).split("\n")[0]}`); code = code || 1;
 } finally {
-  writeFileSync(join(OUT, "capture.json"), JSON.stringify({ row: "PL-6", main: commit, copy: `${NAME} :${PORT}`, at: new Date().toISOString(), viewport: "1440x900", recordingMode: "on", liveAi: "off", setup: setupNotes, chromeStrings: CHROME.map(([w]) => w), scenes: results, verdict: code ? "FAIL" : "PASS" }, null, 2));
+  writeFileSync(join(OUT, "capture.json"), JSON.stringify({ row: "PL-6", main: commit, copy: `${NAME} :${PORT}`, at: new Date().toISOString(), viewport: "1440x900", recordingMode: RECORDING_OFF ? "off (mutation)" : "on", liveAi: "off", setup: setupNotes, chromeStrings: CHROME.map(([w]) => w), scenes: results, verdict: code ? "FAIL" : "PASS" }, null, 2));
   console.log(`${code ? "FAIL" : "PASS"}  ${results.filter((r) => r.verdict === "PASS").length} of ${SCENES.length} scenes; out: ${OUT}`);
   if (!KEEP) { try { iso("stop"); } catch { /* the copy stops itself at its ttl */ } }
 }
