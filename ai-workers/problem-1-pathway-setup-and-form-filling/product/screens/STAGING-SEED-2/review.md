@@ -150,3 +150,42 @@ If the tech lead holds the review to `..79d2413a`, my verdict on 79d2413a is the
 **Verdict: Approve.** No Important is open. This is still a founder merge (`deploy-access.ts`, `service.ts`). Per Lead 7, the workflow stays a proposal under `product/` for a separate pipeline PR.
 
 Reviewer: Approve 441ec154e5d075d0451c351cd93b9c4c297e7218
+
+## Round 4 (diff only; Lead 8's line on #6561, comment 7646668207)
+**Head reviewed: 278149121b1d6993e370d11fc246566ea5506ea3.** The branch tip 02df276d is records only; its `tools/` and `tests/` are byte-identical to 278149121.
+
+**Summary: 1 Important, 0 Nit, 0 Pre-existing.**
+
+**Tests (this copy, live AI off, US$0):**
+* `check_staging_wall_user_job.ts`: 31/31.
+* `check_staging_wall_owner.ts`: 22/22 (PostgreSQL 18 on 127.0.0.1:54329).
+
+### (1) The Lead's range: `441ec154..f82ffc4b` (the five Copilot fixes)
+* **(a) The firm is checked before any terms call — correct.** `terms_and_me` (`staging-wall-user.sh:109-114`) now reads `GET /api/platform/me` first and refuses unless `firmKey` equals `WALL_FIRM`. That route is open under the terms gate (`terms/gate.ts:14-19`, `TERMS_OPEN_ROUTES`), and its answer carries `firmKey` (`identity/service.ts:162`). So the check works in a real run with pending terms. The fake door was corrected to match: 200 under pending terms, where it used to answer 428. Tested ("credentials that sign in on another firm").
+* **(b) `put_checked` — Important R4-I1, below.** The case where another write lands *before* our put is handled and tested ("race").
+* **(c) First-Owner invitations only — correct.** `first-owner.ts:85` adds `invited_by = FIRST_OWNER`, the same predicate `firstOwner()` uses, so `--resend` can clear it. An ordinary teammate invitation for the email no longer matches (tested).
+* **(d) The secret must hold the smoke user's password — correct.** Step 1 and the merge guard (`:150`, `:248`) both require `.password` to be a string. Tested.
+* **(e) Runbook wording — correct.** "Deregistered afterwards" is gone, "staging's staff pool only" is right, and the rerun is described as WARN, nothing changed. It matches the code.
+* No secret is on a command line or printed in the new code. `read_secret` echoes only the VersionId, and the values go through files under `umask 077`. GetSecretValue with `--version-stage AWSPREVIOUS` is covered by the existing `SmokeStaffRead` grant on the secret.
+
+**R4-I1 — Important — `put_checked` can undo a newer write and call it "put back" (bug class: wrong-version check, race).**
+* Where: `staging-wall-user.sh:136-147`.
+* After its own put, the function reads `AWSPREVIOUS` and treats "≠ the version read" as "another write landed before mine". But if another write lands *after* our put and before that read, `AWSPREVIOUS` is our own new version. The function then puts our own value back on top of the newer write, which deletes the concurrent update that (b) exists to protect. It also returns 2, so the probe says "its value was put back", which is false.
+* Shown with a minimal versioned fake in the scratchpad: `put_checked` returned 2, and the final value was `{"a":"ours"}` where it should have been the later hand edit. The PR's own "race" test only places the other write *before* the put, so it cannot show this.
+* Likelihood: small (a sub-second window, and the only other writer is a person editing in CloudShell). But this is new behaviour in the claimed fix: before (b), a write after our put simply won.
+* Fix:
+  * take the new VersionId from `put-secret-value` (`--query VersionId --output text`);
+  * then read `AWSCURRENT` and `AWSPREVIOUS` (GetSecretValue, already granted);
+  * put back only when `AWSCURRENT` is still that new version and `AWSPREVIOUS` ≠ the version read;
+  * when `AWSCURRENT` is not ours, someone wrote after us: leave it and return 2, and the merge loop re-reads;
+  * add a test with the other write after the put.
+* Or the tech lead resolves it in one line (for example, "no hand edits of the secret during a dispatch"), as REVIEW.md §5 allows.
+
+### (2) Outside the Lead's range, named separately: `f82ffc4b..278149121` (CI follow-up)
+* `first-owner.ts`: `IdentityAdminPort` is now a type-only import from `session/provider.ts` instead of `identity/port.ts`. Type imports are erased at run time, so **behaviour is unchanged**.
+* The job test replaces the four clock waits (to the next 30-second step) with `st.lastStep = -1` on the fake door, which models a later dispatch. **The job itself is unchanged.** Within one run it still takes a later step for the fresh sign-in (`code_file`), so the in-run TOTP rule is still exercised. Only the gap between dispatches is modelled instead of waited for, which is how a real dispatch minutes later behaves. The coverage is not weakened.
+* No finding. Because it lies outside Lead 8's range, it is reported here only as "no behaviour change"; the tech lead accepts it or not.
+
+**Verdict: Block** (REVIEW.md §6: an Important open after round 2 is a Block, and the tech lead decides). The only open item is R4-I1. Fix it as above (a few lines plus one test), or resolve it in one line. Everything else in both ranges holds.
+
+Reviewer: Block 278149121b1d6993e370d11fc246566ea5506ea3
