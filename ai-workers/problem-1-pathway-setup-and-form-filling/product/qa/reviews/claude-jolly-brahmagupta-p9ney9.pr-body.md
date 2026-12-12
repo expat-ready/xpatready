@@ -28,8 +28,14 @@ Done when: `tests/qa/check_qa1078_staging_passkey_session.sh` passes on the newe
 
 Mutation: (to come with the fix)
 
+## Checks so far (steps 2-3; the fix waits for Cognito's answer)
+* `tsx --tsconfig api/tsconfig.json tests/check_pf4bp_passkey_manage.ts`: 42 passed, 0 failed (exit 0); its refusals now log e.g. "passkeys: Cognito refused a refresh (NotAuthorizedException)" and "staff refresh: sign in again (the provider refused the refresh token; a passkey session)".
+* `tsx --tsconfig api/tsconfig.json tests/check_pf4br_refresh.ts`: 76 passed, 0 failed (exit 0); every refusal reason logged by a fixed phrase, no value.
+* `npx eslint` on the 3 touched code files: exit 0. `run-suites.sh --changed` selects ALL (shared files); per `/next` §4 only the touched files' suites ran here.
+* The walk (`tests/check_r15_staging_walk.ts`) needs staging's secret: it runs after the merge and deploy (staging-walk.yml, unchanged).
+
 ## Questions
-* Question for the tech lead (one read in the founder's AWS CloudShell, read only, settles the cause): see the PR comment.
+* Question for the tech lead (one read in the founder's AWS CloudShell, read only, settles the cause): https://github.com/expat-ready/xpatready/pull/6520#issuecomment-7642845927
 
 Duplicate check: searched open PRs (26 at 12 Dec 08:2x IST: only #6509, qa's report that raised QA-1078), git log origin/main for "QA-1078", "cognito-passkey", "REFRESH_TOKEN_AUTH" (last change PF-4bp-stg2 #6393), qa/BUGS.md (QA-1078 itself); none.
 Docs read: none yet (no new library API).
