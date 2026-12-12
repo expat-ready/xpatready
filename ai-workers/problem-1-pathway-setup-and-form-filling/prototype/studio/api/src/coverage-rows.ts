@@ -54,7 +54,7 @@ function byTrail(a: CoverageRow, b: CoverageRow) {
 
 /** PL-14 (P-170): a fee line's source is an official citation only with an https address on canada.ca, its page, a quote
  *  in IRCC's own words and a read date; a summary of a research record is not one. */
-export function officialCitation(s: Partial<FeeSource> | null | undefined): boolean {
+export function officialCitation(s: { [K in keyof FeeSource]?: unknown } | null | undefined): boolean {   // any value per field: the table is JSON read at run time
   if (!s || typeof s !== "object") return false;
   const host = (() => { try { const u = new URL(text(s.url)); return u.protocol === "https:" ? u.hostname : ""; } catch { return ""; } })();
   return (host === "canada.ca" || host.endsWith(".canada.ca")) && !!text(s.page) && !!text(s.quote) && s.quote_kind === "IRCC's words" && /^\d{4}-\d{2}-\d{2}$/.test(text(s.read));
