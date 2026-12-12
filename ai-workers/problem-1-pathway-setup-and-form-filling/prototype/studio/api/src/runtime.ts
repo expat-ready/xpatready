@@ -53,6 +53,8 @@ import { featureUsed, PLAN_GATED } from "./platform/analytics/usage.ts";   // QA
 export const STAGE_RECORD = "stage_record";
 import { ASKED_RELATIONS, cellAsked, isListRelation, listWords, relativeKey, relativeOf, SUBJECT_OR_RELATIVE, type Relation } from "../../engine/runtime/relatives.ts";
 import { clientNotesOf } from "./case-notes/service.ts"; // CS-NT1 part 1: the client case read
+import { ConfirmImported, ImportedCase, importedLine, refuseCarriedSteps, writeProposals } from "./case-import.ts"; // AG7-IMPORTCASE
+import { readFirmCalendar } from "./platform/calendar/working-days.ts"; // AG7-IMPORTCASE: the firm's day on an imported line
 
 type H = string | undefined;
 function parse<S extends z.ZodType>(schema: S, input: unknown): z.infer<S> {
@@ -303,7 +305,8 @@ export class Runtime {
 
   /** `inTx` (FO-8): a step run last inside the opening's transaction; a refusal there leaves nothing written. */
   /** `by` (J-72): the audit actor word of a signed-in request (`staff:<id>`), which AUD-1m requires; else the simulated actor. */
-  async createCase(actor: Actor, body: unknown, inTx?: (tx: Prisma.TransactionClient, opened: { id: string; caseNumber: string; combinationId: string }) => Promise<void>, by: string = actor.id) {
+  /** `imported` (AG7-IMPORTCASE): createImportedCase's batch; the case is written origin IMPORT with it (never changed). */
+  async createCase(actor: Actor, body: unknown, inTx?: (tx: Prisma.TransactionClient, opened: { id: string; caseNumber: string; combinationId: string }) => Promise<void>, by: string = actor.id, imported?: { batchId: string; sourceName?: string; values?: unknown }) {
     // QA-621 (R1.108; Lead 11's ruling on #2716, P-294 Option C): the simulated persona door is scaffolding. In a production
     // configuration (the loaded configuration's environment, never a header) a case opens only on a signed-in staff
     // member's path (`by` is staff:<id>: openCaseFromOffer, on a client made by FO-13c's gated win), so the persona route
@@ -320,7 +323,9 @@ export class Runtime {
     const firmId = await firmIdOfActor(this.db, actor);
     if (!firmId) fail(`${firm!.name} has no account on the platform yet, so it cannot open a case. Nothing was created.`, HttpStatus.CONFLICT);
     const { idempotencyKey: _k, ...request } = b;
-    const fingerprint = createHash("sha256").update(JSON.stringify(request)).digest("hex");
+    // AG7-IMPORTCASE (review r1 Nit): an import's batch and values are part of the request, so a reused key never returns
+    // a case of another batch, or a direct one (a direct request's fingerprint is unchanged).
+    const fingerprint = createHash("sha256").update(JSON.stringify(imported ? { request, imported } : request)).digest("hex");
     // CS-K1 part 2 (moved before the replay, CS-W4: a replay reads the case back in the same firm): the opening runs as the opener's own platform firm (CS-W1's lookup of its key), so the front office's
     // party is written under PF-12's walls; never a firm from the request (a staff session of another firm is refused).
     const [{ f: platformFirm }] = await this.db.$queryRaw<{ f: string | null }[]>`SELECT case_lookup.case_firm_id_of_key(${firm!.key})::text AS f`;
@@ -403,7 +408,7 @@ export class Runtime {
         // A24-1 (P-492, CS-7, AG-7-3): the firm's next case number for this year, taken in this transaction: an opening
         // made at the same moment waits on the counter row and gets the next one; a refused opening gives its number back.
         const [{ n: caseNumber }] = await tx.$queryRaw<{ n: string }[]>`SELECT runtime_next_case_number(${workspaceId}::uuid, ${firm!.key}, now()) AS n`;
-        const c = await tx.case.create({ data: { workspaceId, firmKey: firm!.key, combinationId: b.combinationId, caseNumber, reference: b.reference ?? null, clientActorId: client!.id, clientId, createdBy: actor.id, idempotencyKey: b.idempotencyKey ?? null, idempotencyFingerprint: b.idempotencyKey ? fingerprint : null } });
+        const c = await tx.case.create({ data: { workspaceId, firmKey: firm!.key, combinationId: b.combinationId, caseNumber, reference: b.reference ?? null, clientActorId: client!.id, clientId, createdBy: actor.id, idempotencyKey: b.idempotencyKey ?? null, idempotencyFingerprint: b.idempotencyKey ? fingerprint : null, ...(imported ? { origin: "IMPORT", importBatchId: imported.batchId } : {}) } });
         const caseSubject = await tx.answerSubject.create({ data: { workspaceId, partyId: party.id, subjectKind: "case", label: "The application" } });
         const principal = await tx.answerSubject.create({ data: { workspaceId, partyId: party.id, subjectKind: "principal", label: b.principal.displayName } });
         await tx.caseParticipant.createMany({ data: [{ workspaceId, caseId: c.id, subjectId: caseSubject.id, role: "case", order: 0 }, { workspaceId, caseId: c.id, subjectId: principal.id, role: "principal", order: 1 }] });
@@ -441,6 +446,61 @@ export class Runtime {
     return { ...(await inFirm(() => this.get(actor, id!))), created: true };
   }
 
+  /** AG7-IMPORTCASE (AG-7-63 rules 1, 2, 3, 8): a case an import target brings in. Opened by createCase like any new case
+   *  (plan limit, number, client, today's release pin: rule 2), marked origin IMPORT with its batch (rule 1), which must be
+   *  a batch of the opener's own firm (else 404, nothing written); its values wait as proposals (rule 3); no stage is
+   *  marked done (rule 8). `inTx` runs last in the opening's transaction, as createCase's. */
+  async createImportedCase(actor: Actor, body: unknown, imported: unknown, by: string = actor.id, inTx?: (tx: Prisma.TransactionClient, opened: { id: string; caseNumber: string; combinationId: string }) => Promise<void>) {
+    const imp = parse(ImportedCase, imported);
+    refuseCarriedSteps(body);
+    need(actor, "case");
+    const firmId = await firmIdOfActor(this.db, actor);
+    const asFirm = currentFirm();
+    const batch = firmId && (!asFirm || asFirm === firmId) ? await (asFirm ? this.db.platImportBatch.findFirst({ where: { id: imp.batchId, firmId }, select: { id: true } }) : withFirm(firmId, () => this.db.platImportBatch.findFirst({ where: { id: imp.batchId, firmId }, select: { id: true } }))) : null;
+    if (!batch) fail("No such import batch in your firm. Nothing was created.", HttpStatus.NOT_FOUND);
+    let proposals = 0;
+    const opened = await this.createCase(actor, body, async (tx, o) => { proposals = await writeProposals(tx, o, imp, by); if (inTx) await inTx(tx, o); }, by, { batchId: imp.batchId, sourceName: imp.sourceName, values: imp.values });
+    if (opened.created) await this.audit.log(await this.ws.id(), by, "imported", "case", opened.id, `Case ${short(opened.id)} was brought in by import batch ${short(imp.batchId)} from ${imp.sourceName.slice(0, 80)}: ${proposals} imported value${proposals === 1 ? "" : "s"} wait for an officer's confirm`);
+    return opened;
+  }
+
+  /** AG7-IMPORTCASE (AG-7-117): Verify imported values, the case officer's list of what an import brought for this case. */
+  async importedValues(actor: Actor, caseId: string) {
+    const c = await this.reach(actor, caseId, "read");
+    if (!isOfficer(actor)) fail("Imported values are verified by the case officer.", HttpStatus.FORBIDDEN);
+    const label = new Map(c.participants.map((p) => [p.subjectId, p.subject.label]));
+    const zone = (await readFirmCalendar(this.db, c.firmId!)).zone; // the firm's day on each line
+    const rows = await this.db.caseImportedValue.findMany({ where: { caseId: c.id }, orderBy: [{ importedAt: "asc" }, { fact: "asc" }, { id: "asc" }] });
+    // Review r1 I2 (AG-7-117 rules 6, 10): each proposal shows the person's answer as it is now (someone may have answered
+    // since the import); the confirm names that answer's id, so it never silently replaces a newer one.
+    const held = rows.length ? await this.db.clientCanonicalAnswer.findMany({ where: { subjectId: { in: [...new Set(rows.map((v) => v.subjectId))] }, canonicalFieldKey: { in: [...new Set(rows.map((v) => v.fact))] }, rowKey: null, supersededById: null }, select: { id: true, subjectId: true, canonicalFieldKey: true, valueJson: true } }) : [];
+    const currentOf = (v: { subjectId: string; fact: string }) => held.find((a) => a.subjectId === v.subjectId && a.canonicalFieldKey === v.fact);
+    return { case_id: c.id, origin: c.origin, items: rows.map((v) => { const now = currentOf(v); return { id: v.id, subject_id: v.subjectId, person: label.get(v.subjectId) ?? null, fact: v.fact, value: v.valueJson, state: v.state, line: importedLine(v, zone), current: now ? { id: now.id, value: now.valueJson } : null, confirmed_by: v.confirmedBy, confirmed_at: v.confirmedAt, answer_id: v.answerId }; }) };
+  }
+
+  /** AG7-IMPORTCASE (AG-7-63 rule 3, AG-7-117 rule 2(i)): the officer confirms one imported value; it becomes the person's
+   *  answer through saveAnswer (the release's checks, the officer's limits: never a declaration), and only then fills a
+   *  form. Confirmed once: a second confirm is 409. The body names the current answer the officer saw (`expectedId`, the
+   *  list's `current.id`, null when there was none): an answer given since is never replaced silently (409, review r1 I2).
+   *  The proposal is locked and moved to CONFIRMED inside the answer's own transaction (review r1 I3): two confirms at
+   *  once write one answer, and a failure leaves neither the answer nor the move. */
+  async confirmImportedValue(actor: Actor, caseId: string, valueId: string, body: unknown) {
+    const c = await this.reach(actor, caseId, "answer");
+    if (!isOfficer(actor)) fail("Imported values are confirmed by the case officer.", HttpStatus.FORBIDDEN);
+    const v = z.string().uuid().safeParse(valueId).success ? await this.db.caseImportedValue.findFirst({ where: { id: valueId, caseId: c.id } }) : null;
+    if (!v) fail("No such imported value on this case.", HttpStatus.NOT_FOUND);
+    if (v!.state !== "PROPOSED") refused("This imported value was already confirmed; the person's answer holds it.");
+    const { expectedId } = parse(ConfirmImported, body ?? {});
+    const saved = await this.saveAnswer(c, writerOf(actor), v!.subjectId, v!.fact, { value: v!.valueJson, expectedId }, () => this.view(actor, caseId, "agent"), async (tx, answerId) => {
+      const [row] = await tx.$queryRaw<{ state: string }[]>`SELECT state FROM case_imported_value WHERE id = ${v!.id}::uuid FOR UPDATE`;
+      if (row?.state !== "PROPOSED") refused("This imported value was confirmed by someone else at the same moment; the person's answer holds it.");
+      await tx.caseImportedValue.update({ where: { id: v!.id }, data: { state: "CONFIRMED", confirmedBy: actor.id, confirmedAt: new Date(), answerId } });
+    });
+    const line = importedLine(v!, (await readFirmCalendar(this.db, c.firmId!)).zone);
+    await this.audit.log(c.workspaceId, actor.id, "confirmed", "imported value", v!.id, `${actor.name} confirmed the imported ${v!.fact} on case ${short(c.id)} (${line})`);
+    return { ...saved, imported: line };
+  }
+
   async get(actor: Actor, caseId: string) {
     const c = await this.reach(actor, caseId, "read");
     const pin = c.pins[0];
@@ -448,7 +508,7 @@ export class Runtime {
     const team = isOfficer(actor) ? await this.teamLine(c.id) : undefined;
     const snapshot = this.snapshotOf(c), roleOfRelease = new Map(linesOf(snapshot).map((p) => [p.role, roleWords(p)]));
     const coFiling = new Set(linesOf(snapshot).filter((p) => p.filingMode === "co_files").map((p) => p.role));
-    return { id: c.id, ...(team ? { team } : {}), case_number: c.caseNumber, reference: c.reference, status: c.status, combination_id: c.combinationId, client: c.clientActorId,
+    return { id: c.id, ...(team ? { team } : {}), case_number: c.caseNumber, reference: c.reference, status: c.status, origin: c.origin /* AG7-IMPORTCASE */, combination_id: c.combinationId, client: c.clientActorId,
       // CS-K1: the case's client record (`client` stays the simulated login that answers, as the screens read it).
       client_record: await this.clientRecordOf(c.clientId, !!team),
       pin: { release_version: pin.release.version, sha256: pin.contentHash, pinned_at: pin.pinnedAt, revision: pin.revision },
@@ -764,8 +824,10 @@ export class Runtime {
     if (p) fail(privateWords(p.subject.label), HttpStatus.FORBIDDEN);
   }
 
-  /** One answer saved by case staff, the client or an adult on their own link (Writer). */
-  async saveAnswer(c: Reached, w: Writer, subjectId: string, fieldKey: string, body: unknown, after: () => Promise<{ sections: CaseView["sections"] }>) {
+  /** One answer saved by case staff, the client or an adult on their own link (Writer). A refusal added here is also added
+   *  to `proposalProblem` (case-import.ts), else an import keeps a proposal no confirm can save (AG7-IMPORTCASE). `inTx` (AG7-IMPORTCASE, review r1
+   *  I3): a step run last inside the answer's transaction with the new answer's id; a refusal there saves nothing. */
+  async saveAnswer(c: Reached, w: Writer, subjectId: string, fieldKey: string, body: unknown, after: () => Promise<{ sections: CaseView["sections"] }>, inTx?: (tx: Prisma.TransactionClient, answerId: string) => Promise<void>) {
     if (!FIELD_KEY.test(fieldKey)) fail("No such question.", HttpStatus.NOT_FOUND);
     const caseId = c.id;
     const b = parse(PutAnswer, body);
@@ -838,6 +900,7 @@ export class Runtime {
         if ((current?.id ?? null) !== b.expectedId) conflict("Someone changed this answer after you opened it; the newer answer is shown. Check it and save again.", { current: current ? { id: current.id, value: current.valueJson, by: (current.sourceJson as { actor: string }).actor } : null });
         if (current) { const n = await tx.clientCanonicalAnswer.updateMany({ where: { id: current.id, supersededById: null }, data: { supersededById: newId } }); if (n.count !== 1) conflict("Someone changed this answer at the same moment; refresh and save again."); }
         await tx.clientCanonicalAnswer.create({ data: { id: newId, workspaceId: c.workspaceId, partyId: who!.subject.partyId, subjectId: stored, canonicalFieldId: def!.id, canonicalFieldKey: fieldKey, rowKey, valueJson: b.value as object, status: "DECLARED", sourceJson: source } });
+        if (inTx) await inTx(tx, newId);
       });
     } catch (e) {
       if (unique(e)) { const now = await this.db.clientCanonicalAnswer.findFirst({ where: { subjectId: stored, canonicalFieldKey: fieldKey, rowKey, supersededById: null } }); conflict("Someone answered this at the same moment; their answer is shown. Check it and save again.", { current: now ? { id: now.id, value: now.valueJson } : null }); }
@@ -1189,5 +1252,8 @@ export class RuntimeController {
   @Put("cases/:id/groups/:subject/:relation/:group/none-apply") relativeNoneApply(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("relation") r: string, @Param("group") g: string, @Body() b: unknown) { return this.r.noneApply(actorOf(a), id, `${s}/${r}`, g, b); }
   @Delete("cases/:id/groups/:subject/rows/:row") removeRow(@Headers("x-actor") a: H, @Param("id") id: string, @Param("subject") s: string, @Param("row") r: string) { return this.r.removeRow(actorOf(a), id, s, r); }
   @Post("cases/:id/answers/:answer/reconfirm") reconfirm(@Headers("x-actor") a: H, @Param("id") id: string, @Param("answer") x: string, @Body() b: unknown) { return this.r.reconfirm(actorOf(a), id, x, b); }
+  /** AG7-IMPORTCASE: Verify imported values (read, and one confirm). */
+  @Get("cases/:id/imported-values") importedValues(@Headers("x-actor") a: H, @Param("id") id: string) { return this.r.importedValues(actorOf(a), id); }
+  @Post("cases/:id/imported-values/:value/confirm") confirmImported(@Headers("x-actor") a: H, @Param("id") id: string, @Param("value") v: string, @Body() b: unknown) { return this.r.confirmImportedValue(actorOf(a), id, v, b); }
   @Post("cases/:id/sections/:section/confirm") confirm(@Headers("x-actor") a: H, @Param("id") id: string, @Param("section") s: string, @Body() b: unknown) { return this.r.confirmSection(actorOf(a), id, s, b); }
 }
