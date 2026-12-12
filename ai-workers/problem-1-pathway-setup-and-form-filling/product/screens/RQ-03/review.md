@@ -49,3 +49,26 @@ A real Cognito sign-in in production; a screen reader; an intended user's unaide
 
 Reviewer: Changes 77d454ca554657ad4007990b241643898d894a12
 Verdict: Changes 77d454ca554657ad4007990b241643898d894a12
+
+## Round 2: only the diff since round 1 (77d454ca554657ad4007990b241643898d894a12..557017b1f80033592d642747db70e9265fe32fd0)
+**0 Important, 1 Nit, 0 Pre-existing.** This round reads only the diff and the PR body's new "Review findings" and "Questions" sections, as REVIEW.md §6 allows.
+
+**What I ran:** `check_case_rq03_second_case.ts` on a fresh isolated copy, rv_rq03b on :4697. It passed **38/38** (exit 0), and the copy was stopped afterwards.
+
+**Round-1 findings:**
+* **I1 is fixed, at the root cause.** In `open-for-client.ts`, `offerOpen` now refuses `WITHDRAWN` and `CHANGED` with `OFFER_REFUSED`'s words (409 `OFFER_<state>`). It does so before the opening and again inside the transaction (with `exceptCase` = the new case, so its own row does not read as USED). The page shows New case only for `NO_OFFER` or `USED` (`clients.tsx:212`). Test A7 (409, no row) and B1 (no button) prove it; my run passed both.
+* **N1 is fixed.** On Cancel, a ref plus an effect run after the panel unmounts puts the focus back on New case. B1 proves it (`focused === data-new-case`).
+* **N2, N3, P1 and P2:** each is answered once in the PR body as a follow-up for the tech lead. Accepted.
+* **Round-1 questions:** Q1 (company path has no test line) and Q2 (removing `lockParty` alone fails nothing) are acknowledged in the PR body and stay open for the Lead. Q4 (merge order) is answered: the door now refuses a person client on a Corporate program itself. Q5 is done: the suite results are filled in. Q3 and Q6 are covered under breaker M3 and m1 below.
+
+**What the diff adds:**
+* **Retry short-cut (breaker m1): correct, and it skips no safeguard.** The lookup is scoped to workspace, firm key, this client and the key. Only when it matches are the offer, Corporate and clearance checks skipped, and `createCase`'s own replay then compares the fingerprint and returns the case. A different body still gets 409, and the principal and contact checks still run. A key can only match a case this door already opened for this client, because the offer door takes no key. So the skipped checks were met when that case opened.
+* **Person client on a Corporate program (breaker M2): correct.** `clientTypeOf` now runs for a person client too. `combinationId` is UUID-checked by the schema, so an unknown id reads as individual and `createCase` answers 404, never a server error.
+* **Potential conflict (breaker M3): the safer side, flagged in the open.** A latest check that found a `POTENTIAL_CONFLICT` is refused with 409 `CONFLICT_CONSENT_NEEDED`, both before the opening and inside the transaction. It blocks only that result. "No conflict" still opens; the stale, required, unconfirmed and cannot-act refusals are unchanged. This goes further than Lead 6's answer, but openly, as Question 1 in the PR body, so nothing deviates silently. One note for the tech lead's ruling: the refusal tells staff to open the case "from a new prospect". Until RQ-05 ("one client for one person") is built, that makes a second client record for the same person. Unconfirmed: no counsel.
+
+**N4 · Nit · test proves nothing on this copy** (`check_case_rq03_second_case.ts`, the A6 break M2 line). With no released Corporate program on the copy, the line checks the door's source with a regular expression, not its behaviour; my run took that branch. Fix: in setup, mark a Sample combination's pathway Corporate (as the breaker did on 77d454ca), so the 409 `CLIENT_KIND_MISMATCH` is proved by a request.
+
+Risky PR (REVIEW.md §5): the one Important from round 1 is fixed, and none is open.
+
+Reviewer: Approve 557017b1f80033592d642747db70e9265fe32fd0
+Verdict: Approve 557017b1f80033592d642747db70e9265fe32fd0
