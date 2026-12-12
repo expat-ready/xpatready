@@ -61,7 +61,7 @@ const address = (f: F, p: string, city: string, pc: string) => j("PUT", "/api/pl
 
 const on = await firm("on");
 await address(on, "ON", "Toronto", "M5V 2T6");
-const odd: [string, string][] = [["Arabic-Indic digits", "١٢٣٤٥٦٧٨٩ RT ٠٠٠١"], ["a non-breaking space inside the number", "123 456789 RT 0001"], ["41 characters", "123456789 RT 0001".padEnd(41, " x")], ["an emoji", "123456789 RT 0001 🙂"]];
+const odd: [string, string][] = [["Arabic-Indic digits", "١٢٣٤٥٦٧٨٩ RT ٠٠٠١"], ["a non-breaking space inside the number", "123\u00a0456789 RT 0001"], ["41 characters", "123456789 RT 0001".padEnd(41, " x")], ["an emoji", "123456789 RT 0001 🙂"]];
 for (const [what, v] of odd) {
   const r = await put(on, { notRegistered: false, gstHstNumber: v });
   ok(`p3 fail: ${what} is 422 naming gstHstNumber, nothing stored`, r.status === 422 && !!r.body?.fields?.gstHstNumber && stored(on) === "none", { status: r.status, fields: r.body?.fields });
