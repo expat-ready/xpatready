@@ -8,8 +8,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Pill } from "@/components/ui/controls";
 import { coverageQuery } from "../../front-door/coverage-page";
-import { PROOF_KEYS as KEYS, proofWord } from "./proof-words";
+import { PROOF_KEYS as KEYS, proofWord, type ProofKey } from "./proof-words";
 
+
+/** P-170: the figures whose values can be Sample, and the read's count of the Sample ones (fee lines count only cited lines). */
+const SAMPLE_OF: Partial<Record<ProofKey, "sample_programs" | "sample_editions">> = { programs: "sample_programs", editions: "sample_editions" };
 
 export function ProofNumbers() {
   const q = useQuery(coverageQuery);
@@ -23,16 +26,16 @@ export function ProofNumbers() {
       ) : (
         <>
           <dl className="mt-3 grid gap-3 sm:grid-cols-3">
-            {KEYS.map((k) => (
+            {KEYS.map((k) => { const sk = SAMPLE_OF[k]; return (
               <div key={k} className="flex min-w-0 flex-col-reverse justify-end rounded-lg border border-border px-3 py-2" data-proof={k}>
                 <dt className="text-sm text-text-muted">{proofWord(k, q.data[k])}</dt>
                 <dd className="flex flex-wrap items-center gap-2"><span className="text-2xl font-semibold" data-proof-value>{q.data[k].toLocaleString("en-CA")}</span>
-                  {k === "editions" && q.data.sample_editions ? <Pill tone="warn" className="max-w-full whitespace-normal" title="Their releases do not carry each form's official source yet"><span data-proof-sample>Sample: {q.data.sample_editions.toLocaleString("en-CA")} without an official source</span></Pill> : null}</dd>
+                  {sk && q.data[sk] ? <Pill tone="warn" className="max-w-full whitespace-normal"><span data-proof-sample>Sample: {q.data[sk].toLocaleString("en-CA")} without an official source</span></Pill> : null}</dd>
               </div>
-            ))}
+            ); })}
           </dl>
           <p className="mt-2 text-xs text-text-muted" data-proof-basis>
-            Counted each time this page opens, never typed by hand: programs and form editions from the published configuration releases; fee lines from the fee table, for the published combinations only, each with its canada.ca page, IRCC's words and the date read. A form edition marked Sample is shown for illustration until its release carries the form's official source; fee amounts stay Sample until the immigration expert confirms them. <Link className="text-text-link underline" to="/coverage" data-proof-coverage-link>See what is covered</Link>.
+            Counted each time this page opens, never typed by hand: programs and form editions from the published configuration releases; fee lines from the fee table, for the published combinations only, each with its canada.ca page, IRCC's words and the date read. A program or form edition marked Sample is shown for illustration until its release carries an official source; fee amounts stay Sample until the immigration expert confirms them. <Link className="text-text-link underline" to="/coverage" data-proof-coverage-link>See what is covered</Link>.
           </p>
         </>
       )}

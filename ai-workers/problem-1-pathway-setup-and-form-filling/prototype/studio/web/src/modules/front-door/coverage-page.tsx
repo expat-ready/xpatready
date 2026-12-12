@@ -19,7 +19,7 @@ const Row = z.object({ key: z.string(), client_type: z.string().nullable(), path
 // PL-14 (breaker F3): a count is a whole number of zero or more, else the read is refused (the error line, never "1.5 programs").
 const Count = z.number().int().nonnegative();
 // PL-14: editions and cited_fees feed the Trust page's "by the numbers" strip (platform/trust/proof-numbers.tsx).
-export const Coverage = z.object({ rows: z.array(Row), releases: z.number(), programs: Count, forms: z.number(), sample_rows: z.number(), editions: Count, sample_editions: Count, cited_fees: Count });
+export const Coverage = z.object({ rows: z.array(Row), releases: z.number(), programs: Count, sample_programs: Count, forms: z.number(), sample_rows: z.number(), editions: Count, sample_editions: Count, cited_fees: Count });
 type Coverage = z.infer<typeof Coverage>;
 type Row = z.infer<typeof Row>;
 

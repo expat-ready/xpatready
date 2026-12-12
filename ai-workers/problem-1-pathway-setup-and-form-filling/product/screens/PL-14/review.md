@@ -74,3 +74,41 @@ Reviewer: Changes 9eeca6eeb725ad68131e644f8cf88c5da4745fab
 **Verdict: Block** (REVIEW.md §6.3: after round 2 an open Important is a Block, and the tech lead decides). To fix: R2-1. The fix is one class and one PN6 case. The tech lead may allow a round 3 for a diff-only check of it.
 
 Reviewer: Block 1ebd5605cfad0673e0125b19eef3749ee6596ae2
+
+## Fresh reviewer (whole head)
+Fresh Opus context, no earlier round on this PR (REVIEW.md §6.3). Whole change `git diff 009bc09c23...322cd746425457d7c33a46a4aa0604c72b3d8416` against the row's spec (`task-spec.py PL-14`). I read the code and formed my own view first, then read rounds 1-2, the break report and the PR body. Not a risky PR (public route, P-823).
+
+**1 Important, 2 Nit, 0 Pre-existing** (earlier findings: I1, the round-1 Nit and R2-1 are fixed; breaker F5, F6 and F8 are still Minor, and I don't raise them again)
+
+### What I ran (isolated `fresh_pl14` on :4646, live AI off, US$0, stopped after)
+* `npx tsx tests/check_pl14_proof_numbers_browser.ts 4646 xr_studio_fresh_pl14`: **30/30, exit 0**. Read and strip: 5 programs, 20 editions (Sample 20), 7 cited fee lines. The planted sixth program gave 6 and went back. The tool's line matched. Each figure stayed inside its card at 1440, 1024, 768, 640 and 375 px, axe clean at each.
+* My own walk (scratch Playwright): screenshots of the strip at 375, 640, 768, 1024 and 1440 px. The R2-1 label wraps inside its card at 640 and 768, and the cards in a row are the same height. No sideways scroll at 512 css px (1024 at 200%). Keyboard: the coverage link is the first stop, and Enter opens /coverage. One request per open, no console error. I read `GET /api/public/coverage` directly: `releases 5, programs 5, sample_rows 5, editions 20, sample_editions 20, cited_fees 7`.
+* Fee count by hand (`samples/fee-table.json`): the same 7 as round 1. `biometrics` and `pr_adult` are summaries, so they don't count. Every counted line is https `ircc.canada.ca`, page "IRCC fee list", IRCC's words, read 2026-11-02 to 11-10.
+
+### Done when
+The five lines hold, each proved by a PN case with a fail case (PN1 plant +40, PN2 closed port, PN3 SQL plant, PN4 AST scan with planted text and a planted literal, PN6 at five widths). It agrees with the round-1 table.
+
+### Findings
+**FR-1. Important · bug class: Sample claim unlabelled (P-170, official values only: AGENTS rule 4 names *programs* among immigration values; "anything else is labelled Sample").** This is the same class as I1, which was fixed only for editions. The I1 fix gave the editions figure its Sample label from `sample_editions` (`proof-numbers.tsx:30`, `tools/proof-numbers.ts:14`), but nothing marks the programs figure. On the configured sample every one of the 5 published releases is Sample content (`sample_rows: 5`, `isDemoSnapshot`: illustrative basis, checks or sources), and IR-14's own /coverage page puts "Sample" on each of those rows (`coverage-page.tsx:53`) with its warning notice (`:100`). The public strip shows "5 programs" bare, and its basis line (`proof-numbers.tsx:34-35`) qualifies only form editions and fee amounts. The pitch line prints `**5** programs` the same way. *Fix (root cause, from data like I1):* in `coverageOf` (`coverage-rows.ts:97-101`) add `sample_programs`, the distinct programs whose live release has `sample: true`. Show "Sample: N without an official source" on the programs figure while it is above 0, print the same in the tool, add programs to the basis sentence, and add `sample_programs` to the zod `Coverage` shape. *Test:* a PN1 case where the label equals the read's count (5 today), and its fail case: with `sample_programs: 0` planted, the label is gone.
+
+**N1. Nit · bug class: stale PR claim.** `product/qa/reviews/claude-sharp-darwin-6si3se.pr-body.md` still quotes the round-1 basis line ("Counted from the published configuration releases…") and the old tool output (no Sample count), and "Checks on this head" says 18/18 with axe at 1440 and 375. The head prints the newer line and passes 30/30 at five widths. *Fix:* refresh the Explainer quote, the example line and the check counts to this head.
+
+**N2. Nit · bug class: hover-only hint.** `proof-numbers.tsx:30`: the Pill's `title` ("Their releases do not carry each form's official source yet") is hover only, so keyboard and touch users never see it. The visible label already says what matters. *Fix:* drop the `title`, or keep it but don't rely on it.
+
+### Rest of the diff (no finding)
+* `officialCitation` and `citedFeeLines` are correct and guarded (own-key lookup, malformed shapes, look-alike hosts). The breaker probed them in depth and I agree. The counts are sets, so a duplicated release does not inflate them. Retired and non-RELEASED rows are excluded by IR-14's read.
+* One read, not two: the `coverageQuery` is shared (same key and loader). The zod `Count` refuses impossible values and shows the error line. `toLocaleString("en-CA")`. PN4 scans the AST, not a regex.
+* `check_ir8_trust_browser.ts:170-173`: BR-8 is narrowed to the exact path `/api/public/coverage`, and the planted fetch still fails. `calls.length = 0` before the overview page keeps PL-5's "no /api" check honest there.
+
+### Questions for the tech lead (P-582)
+1. IR-8 BR-8: I agree with round 1. The row's Done when requires a live read on /trust, so accept it and add the one-line concept amendment.
+2. Fee lines from the fee table: accept, with a register row for when fees move into the release snapshot (filings.ts "Part 2").
+
+### Journey score
+**9 / 10, pass** (no 0). Trust and sources ½ (FR-1); speed ½ (LCP and CLS not measured under JOURNEY_STRICT). Report: `journey-test-reviewer-2026-12-12.md`, "Fresh reviewer" section.
+
+Not checked: a real screen reader, an intended user's walk (D17 and D20 simulated only), `graph.mjs` (PR reports G1-G5 at 0). D1-D20 and BIC-01-20 are N/A for a public strip with no case.
+
+**Verdict: Changes** (screen skill: Ship after fixes). Fix FR-1 (one count, one label, one PN1 pass and fail pair). The Nits are optional.
+
+Fresh reviewer: Changes 322cd746425457d7c33a46a4aa0604c72b3d8416

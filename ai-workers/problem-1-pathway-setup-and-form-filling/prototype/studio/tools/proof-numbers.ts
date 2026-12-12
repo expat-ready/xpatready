@@ -11,7 +11,8 @@ const body = (await res.json()) as Record<string, unknown>;
 const parts = PROOF_KEYS.map((k) => {
   const n = body[k];
   if (typeof n !== "number" || !Number.isInteger(n) || n < 0) { console.error(`The coverage read has no whole number for ${k}`); process.exit(1); }
-  const sample = k === "editions" && typeof body.sample_editions === "number" && body.sample_editions > 0 ? ` (Sample: ${body.sample_editions} without an official source)` : "";
+  const s = { programs: body.sample_programs, editions: body.sample_editions }[k as string];
+  const sample = typeof s === "number" && s > 0 ? ` (Sample: ${s} without an official source)` : "";
   return `**${n}** ${proofWord(k, n)}${sample}`;
 });
 const day = new Date().toLocaleDateString("en-CA", { day: "numeric", month: "short", year: "numeric" });

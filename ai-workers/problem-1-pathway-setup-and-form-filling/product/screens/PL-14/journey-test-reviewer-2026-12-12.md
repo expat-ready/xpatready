@@ -54,3 +54,18 @@ Not tested: a real screen reader; an intended user's unaided walk (D17 and D20 s
 | Visual quality | 1 | ½ | same overlap |
 | Others | unchanged | unchanged | |
 | **Total** | 8.5 | **8.5 / 10, pass** | |
+
+## Fresh reviewer (whole head 322cd746425457d7c33a46a4aa0604c72b3d8416, isolated `fresh_pl14` on :4646, stopped after)
+Walked as a visitor (prospect firm, signed out) and as the founder pitching (markdown line). Check **30/30, exit 0**. My own Playwright walk (scratch, not committed): strip at 375, 640, 768, 1024 and 1440 px, every card the same height in its row, the Sample label inside its card, no sideways scroll at any width or at 512 css px (1024 at 200%); "See what is covered" is the first Tab stop in the main content, and Enter opens /coverage; one `/api/public/coverage` request per page open; no console or page error; strip filled 130-310 ms after navigation.
+* **New: the programs figure.** The read says `programs: 5, sample_rows: 5`: all five published releases are Sample content (illustrative), and /coverage marks each of them Sample. The strip shows "5 programs" with no Sample label and no basis sentence, right beside "20 … Sample: 20" and "7 fee lines with an official citation". A prospect reads the five programs as real coverage. Review finding FR-1.
+
+| Criterion | Round 2 | Fresh | Why |
+|---|---|---|---|
+| Accessibility and screen sizes | ½ | 1 | R2-1 fixed: label wraps inside its card at 640 and 768 (screenshots), axe clean at 5 widths |
+| Visual quality | ½ | 1 | same |
+| Trust and sources | 1 | ½ | FR-1: programs figure not marked Sample though every program's release is Sample |
+| Speed | ½ | ½ | strip fills in 130-310 ms; LCP and CLS not measured under JOURNEY_STRICT |
+| Others (task, next step, words, feedback, data, recovery) | 1 each | 1 each | numbers equal the read; error and loading states held (PN1) |
+| **Total** | 8.5 | **9 / 10, pass** (no 0) | |
+
+Fix that raises it most: FR-1 (Sample on the programs figure from the read's own count). Not tested: a real screen reader; an intended user's unaided walk (D17 and D20 stay with the founder).
