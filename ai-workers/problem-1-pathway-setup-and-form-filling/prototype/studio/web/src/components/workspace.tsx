@@ -17,6 +17,8 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { createPath, NavigationType, parsePath, Router, type To } from "react-router-dom";
+import { itemOf, joinKept, onceEach, TAB_CAP, type Tab } from "./workspace-tabs";
+export { itemOf, joinKept, TAB_CAP, type Tab };
 import { X } from "lucide-react";
 import { FoldArrow } from "@/components/fold-out";
 import { anyDraft, discardDraft, draftsAt, onForget, useDraftTick } from "@/lib/sync/drafts";
@@ -27,7 +29,6 @@ import { ErrorPage } from "@/components/error-page";   // IR-12 BR-7
 import { rootTargetNow } from "@/modules/front-door/target";
 import { isFrontDoor } from "@/modules/front-door/root";   // IR-12 BR-1: "Go to your home"
 
-export const TAB_CAP = 12;
 const STORE = "xr.workspace.v1";
 /** Whose tabs these are (break B1): the staff member (staffScope()), or "local" where no staff session applies (Product
  *  Studio and the case area run on simulated people). Each owner keeps its own list (`xr.workspace.v1:<owner>`), so signing
@@ -37,9 +38,6 @@ const storeOf = (owner: string) => `${STORE}:${owner}`;
 /** After Sign out on purpose and until the next sign-in: no tab list is kept (not even a signed-out one, so no staff page's
  *  address lands in the "local" list of the areas without a staff session). */
 const NOBODY = "\u0000signed-out";
-type Tab = { id: string; path: string; title: string; nav: number; type: NavigationType; scroll: number; state?: unknown };
-/** The item a tab shows: its address without query or hash ("/platform/offices/abc"). Two tabs never share one. */
-export const itemOf = (path: string) => { const p = parsePath(path).pathname || "/"; return p.length > 1 ? p.replace(/\/+$/, "") : p; };
 /** Who a page runs as (BR-1): the case area with its client pages acts as the simulated case person (its links set it),
  *  so a link into or out of it changes the person, and the workspace never opens it as an in-app tab (a background tab
  *  would change who you are); Ctrl-click opens a browser tab, as before PF-31. Sign-in, the link page and the demo inbox
@@ -86,11 +84,11 @@ const keptTab = (t: unknown): t is { id: string; path: string; title: string } =
   const x = t as { id?: unknown; path?: unknown; title?: unknown } | null;
   return !!x && typeof x.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(x.id) && typeof x.path === "string" && x.path.startsWith("/") && !x.path.startsWith("//") && x.path.length <= 2000 && typeof x.title === "string";
 };
-/** One owner's kept tabs (well formed only). */
+/** One owner's kept tabs (well formed only, each id once). */
 function keptTabsOf(owner: string): Tab[] {
   try {
     const s = JSON.parse(sessionStorage.getItem(storeOf(owner)) ?? "null") as { tabs?: unknown } | null;
-    return Array.isArray(s?.tabs) ? s.tabs.filter(keptTab).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0 })) : [];
+    return Array.isArray(s?.tabs) ? onceEach(s.tabs.filter(keptTab)).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0 })) : [];
   } catch { return []; }
 }
 /** The tabs kept in this browser tab, only when they are this session's (break B1: never the last person's). */
@@ -100,7 +98,7 @@ function load(): { tabs: Tab[]; active: string; dropped: boolean } {
     const s = JSON.parse(sessionStorage.getItem(storeOf(ownerNow())) ?? "null") as { tabs?: unknown } | null;
     keptActive = (s as { active?: unknown } | null)?.active ?? null;
     if (s && Array.isArray(s.tabs))
-      tabs = s.tabs.filter(keptTab).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0 }));
+      tabs = onceEach(s.tabs.filter(keptTab)).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0 }));
   } catch { /* none kept */ }
   const cur = here(), same = tabs.find((t) => itemOf(t.path) === itemOf(cur)), usr = (window.history.state as { usr?: unknown } | null)?.usr ?? null;   // a reload keeps the entry's router state
   if (same) { same.path = cur; same.state = usr; return { tabs, active: same.id, dropped: false }; }
@@ -124,6 +122,8 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
   const [{ tabs, active, dropped }, setWs] = React.useState<{ tabs: Tab[]; active: string; dropped?: boolean }>(load);
   const [notice, setNotice] = React.useState<string | null>(dropped ? `${TAB_CAP} items were open, the most at once, so one was closed to show this page.` : null);
   const [mounted, setMounted] = React.useState(() => new Set([active]));
+  const mountedNow = React.useRef(mounted);   // QA-1078: mounted tabs keep their page when kept tabs join
+  React.useEffect(() => { mountedNow.current = mounted; }, [mounted]);
   const dirtyOwners = React.useRef(new Map<string, Map<string, () => void>>());
   const slot = React.useRef<HTMLDivElement>(null);   // where the shown tab's box is attached
   const shownOwner = React.useRef(ownerNow());        // whose tabs these are (kept under their key)
@@ -264,9 +264,8 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
         // every other staff member's kept list goes. A change from one person to another still starts afresh (below).
         shownOwner.current = owner;
         try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(`${STORE}:`) && k !== storeOf(owner) && k !== storeOf("local")) sessionStorage.removeItem(k); } catch { /* none kept */ }
-        const items = new Set(now.current.tabs.map((t) => itemOf(t.path)));
-        const joining = keptTabsOf(owner).filter((t) => !items.has(itemOf(t.path)));
-        if (joining.length) { const tabs = [...now.current.tabs, ...joining].slice(0, TAB_CAP); now.current = { ...now.current, tabs }; setWs((st) => ({ ...st, tabs })); }
+        const tabs = joinKept(now.current.tabs, new Set([...mountedNow.current, now.current.active]), keptTabsOf(owner));
+        if (tabs) { now.current = { ...now.current, tabs }; setWs((st) => ({ ...st, tabs })); }
         return;
       }
       if (owner === "local" && sessionEndReason()) return;   // ended by itself: the screen stays as it is

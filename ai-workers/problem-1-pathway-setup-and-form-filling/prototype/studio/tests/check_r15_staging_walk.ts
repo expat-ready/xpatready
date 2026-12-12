@@ -8,6 +8,8 @@
 //   2. My account › Profile › Add a passkey: "Passkey added." and one more in the list;
 //   3. Sign out: the sign-in card;
 //   4. email, then Sign in with a passkey: Home, with no password and no code;
+//   4b. QA-1078: reloaded, still signed in (the refresh answers' status and refusal code printed, never a token);
+//      from step 4's PASS until step 6's own Remove, a stop FAILS the run whatever WALK_GATE says (Lead 4 on #6509);
 //   5. QA-1075: a case opened from the case list, reloaded, and the same case in a new page: each reaches the case page
 //      (its questionnaire read answers 200, never 403) and never shows "Sign in first";
 //   6. Profile › Remove on that passkey: "Passkey removed.", the list as it started; also in a finally (with a new
@@ -50,9 +52,13 @@ const inBudget = () => Date.now() - STARTED < BUDGET_MS;
 const SHOTS = process.env.WALK_SHOTS || join(import.meta.dirname, "..", "var", "staging-walk");
 mkdirSync(SHOTS, { recursive: true });
 
-let bad = 0;
+let bad = 0, hard = 0;
 const pass = (w: string) => console.log(`PASS  walk: ${w}`);
 const warn = (w: string) => { bad++; console.log(WALK_GATE === "fail" ? `FAIL  walk: ${w}` : `WARN  walk: ${w} (report only, R1.5-PROOF: never fails the run yet)`); };
+/** QA-1078 (Lead 4 on #6509): a stop in the passkey session (from its sign-in until its own Remove) fails the run,
+ *  whatever WALK_GATE says. */
+let inPasskey = false;
+const stop = (w: string) => { if (!inPasskey) return warn(w); hard++; console.log(`FAIL  walk: ${w} (QA-1078: a stop in the passkey session fails the run)`); };
 
 // ------------------------------------------------------------------ the secret and the code
 const raw = await new Promise<string>((resolve) => { const c: Buffer[] = []; process.stdin.on("data", (d) => c.push(d)); process.stdin.on("end", () => resolve(Buffer.concat(c).toString("utf8"))); });
@@ -125,7 +131,7 @@ async function openProfile(p: Page) { await p.goto(`${BASE}/account`); await p.l
 async function removeOurs(p: Page, before: number, how: string): Promise<boolean> {
   await openProfile(p);
   const n = await profileItems(p).count();
-  if (n !== before + 1) { warn(`clean-up${how}: the list holds ${n} passkey(s), ${before} before the add, so this walk's own could not be told apart and nothing was removed: check the smoke staff user's passkeys in My account › Profile`); return false; }
+  if (n !== before + 1) { (how ? warn : stop)(`clean-up${how}: the list holds ${n} passkey(s), ${before} before the add, so this walk's own could not be told apart and nothing was removed: check the smoke staff user's passkeys in My account › Profile`); return false; }
   await profileItems(p).nth(n - 1).getByRole("button", { name: /^Remove / }).click();
   const confirm = p.getByRole("dialog", { name: "Remove this passkey?" });
   await confirm.waitFor({ timeout: 15_000 });
@@ -135,8 +141,25 @@ async function removeOurs(p: Page, before: number, how: string): Promise<boolean
   const left = await profileItems(p).count();
   await snap(p, `removed${how.replace(/\W+/g, "-")}`);
   if (done && left === before) { pass(`removed the passkey this walk added (Profile › Remove: "Passkey removed."${how}): the list holds ${left}, as it started`); return true; }
-  warn(`clean-up${how}: Remove did not finish ("${(await p.locator("[data-passkey-result]").innerText().catch(() => "")).trim().slice(0, 160)}"; the list holds ${left}, ${before} before the add)`);
+  (how ? warn : stop)(`clean-up${how}: Remove did not finish ("${(await p.locator("[data-passkey-result]").innerText().catch(() => "")).trim().slice(0, 160)}"; the list holds ${left}, ${before} before the add)`);
   return false;
+}
+
+/** QA-1078: what the page shows when a step stops (the path, and which known state is on it), never a value of the
+ *  person's: the account and list errors' words are the page's own sentences. */
+async function pageState(q: Page): Promise<string> {
+  const has = async (sel: string) => (await q.locator(sel).count()) > 0;
+  const words = async (sel: string) => ((await q.locator(sel).first().innerText().catch(() => "")) || "").trim().replace(/\s+/g, " ").slice(0, 120);
+  const seen: string[] = [`at ${new URL(q.url()).pathname.replace(/[0-9a-f-]{36}/g, "<id>")}`];
+  if (await q.getByRole("heading", { name: "Sign in to your firm" }).count()) seen.push("the sign-in card");
+  if (await has("[data-restoring]")) seen.push("Checking who is signed in");
+  if (await has("[data-loading]")) seen.push("Loading your account");
+  if (await q.getByText("Could not load your account").count()) seen.push("the account error");
+  if (await has("[data-account]")) seen.push("the account");
+  if (await has("[data-passkeys]")) seen.push("the passkey section");
+  if (await has("[data-passkey-list-loading]")) seen.push("Loading your passkeys");
+  if (await has("[data-passkey-list-error]")) seen.push(`the passkey list error ("${await words("[data-passkey-list-error] p")}")`);
+  return seen.join("; ");
 }
 
 let before = -1, added = false, removed = false;
@@ -179,6 +202,27 @@ try {
   await snap(p, "passkey-signed-in");
   if (!home) { warn(`Sign in with a passkey: not signed in${(await errorText(p)) ? `: ${await errorText(p)}` : ""}`); throw new Error("stop"); }
   pass("email, then Sign in with a passkey: signed in, My account shows the account (no password, no code)");
+  inPasskey = true;
+
+  // 4b. QA-1078: reloaded, still signed in. A full load keeps no token in the page (AG1-D20 (6)): it asks POST
+  //     /api/platform/session/refresh with the HttpOnly cookie, which for a passkey session refreshes through the
+  //     Passkey client. Each refresh answer's status, and a refusal's problem code, is printed (a 200's body, which holds
+  //     the token, is never read).
+  const refreshes: Promise<string>[] = [];
+  const hearRefresh = (r: import("playwright").Response) => {
+    if (r.request().method() !== "POST" || new URL(r.url()).pathname !== "/api/platform/session/refresh") return;
+    const said = r.status() >= 400 ? r.json().then((b: { code?: unknown }) => (typeof b?.code === "string" ? ` ${b.code.replace(/[^A-Z_]/g, "").slice(0, 40)}` : ""), () => "") : Promise.resolve("");
+    refreshes.push(said.then((c) => `${r.status()}${c}`));
+  };
+  p.on("response", hearRefresh);
+  await p.reload();
+  const still = await signedIn(p);
+  await p.waitForTimeout(500);
+  p.off("response", hearRefresh);
+  const answers = (await Promise.all(refreshes)).join(", ") || "no refresh call";
+  await snap(p, "passkey-reloaded");
+  if (!still) { stop(`reloaded: not signed in after a full page load of the passkey session (refresh answered: ${answers})`); throw new Error("stop"); }
+  pass(`reloaded: still signed in after a full page load of the passkey session (refresh answered: ${answers})`);
 
   // 5. QA-1075: the case page after a fresh load, a reload and in a new page
   await p.goto(`${BASE}/cases`);
@@ -202,7 +246,9 @@ try {
       const at = new URL(page.url()).pathname, onCase = at.startsWith(`/cases/${id}`), where = at.replace(id, "<id>");
       await snap(page, `case-${what.replace(/\W+/g, "-")}`);
       if (onCase && reads.length && !badReads.length && !refused) pass(`QA-1075 (${what}): the case page opens (${where}): ${reads.length} read(s) of the case, every one answered below 400, no "Sign in first"`);
-      else warn(`QA-1075 (${what}): the page is at ${where}${onCase ? "" : ", not the case"}; ${reads.length ? `${badReads.length} of ${reads.length} read(s) of the case refused${badReads.length ? ` (${[...new Set(badReads)].join(", ")})` : ""}` : "no read of the case in 30 seconds"}${refused ? '; the page says "Sign in first"' : ""}`);
+      // In the passkey session a "Sign in first" means the session stopped: that fails the run (Lead 4; fresh review r4 n3);
+      // a refused read or a page elsewhere stays QA-1075's own warning.
+      else (refused ? stop : warn)(`QA-1075 (${what}): the page is at ${where}${onCase ? "" : ", not the case"}; ${reads.length ? `${badReads.length} of ${reads.length} read(s) of the case refused${badReads.length ? ` (${[...new Set(badReads)].join(", ")})` : ""}` : "no read of the case in 30 seconds"}${refused ? '; the page says "Sign in first"' : ""}`);
     };
     // a person clicks the case in the list (the workspace's Cases tab keeps its own place: a typed address in a tab that
     // already shows the list can land back on the list, seen on a local copy, so the address is checked after each load)
@@ -215,9 +261,15 @@ try {
 
   // 6. Remove it
   removed = await removeOurs(p, before, "");
+  inPasskey = false;
 } catch (e) {
-  if (!(e instanceof Error && e.message === "stop")) warn(`stopped: ${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160)}`);
+  if (!(e instanceof Error && e.message === "stop")) {
+    const state = await pageState(p).catch(() => "page state not readable");
+    await snap(p, "stopped");
+    stop(`stopped: ${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160)} (the page: ${state})`);
+  }
 } finally {
+  inPasskey = false;
   if (added && !removed) {
     // a new context: the walk's own session may be gone; a fresh sign-in (step-up) removes it
     const c2 = await newContext(), q = await c2.newPage();
@@ -230,5 +282,5 @@ try {
   if (errors.length) warn(`page errors: ${errors.slice(0, 3).join(" | ")}`); else pass("no page error in the walk");
   await browser.close();
 }
-console.log(bad ? `staging walk: ${bad} step(s) did not pass against ${BASE} (${WALK_GATE === "fail" ? "failed" : "report only"}); screenshots in ${SHOTS}` : `staging walk: every step passed against ${BASE}; screenshots in ${SHOTS}`);
-process.exit(bad && WALK_GATE === "fail" ? 1 : 0);
+console.log(bad + hard ? `staging walk: ${bad + hard} step(s) did not pass against ${BASE} (${WALK_GATE === "fail" || hard ? "failed" : "report only"}${hard ? `; ${hard} in the passkey session, which fails the run (QA-1078)` : ""}); screenshots in ${SHOTS}` : `staging walk: every step passed against ${BASE}; screenshots in ${SHOTS}`);
+process.exit(hard || (bad && WALK_GATE === "fail") ? 1 : 0);
