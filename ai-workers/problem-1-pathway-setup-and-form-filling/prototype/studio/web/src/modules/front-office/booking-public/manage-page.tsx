@@ -156,10 +156,10 @@ function Move({ token, b, notice, onBack, onMoved, onRefused }: { token: string;
       {q.isPending ? <div className="mt-3 flex flex-col gap-2" data-loading><Skeleton className="h-6 w-40" /><Skeleton className="h-11 w-full" /><Skeleton className="h-11 w-full" /></div>
         : q.error ? null
           : byDay.length ? (
-            // J42-TARGET (WCAG 2.2 SC 2.5.8, axe target-size): the times scroll inside their own box and the Move bar follows it in the
-            // page's flow. A sticky bar laid over a long list cut whichever row met the screen's bottom edge, leaving a time with
-            // less than 24 px a person could tap; which row depended on the hour (QA-1074). Now nothing sits on top of a time.
-            <div className="-mx-1 mt-3 flex max-h-[min(28rem,55dvh)] flex-col gap-4 overflow-y-auto overscroll-contain px-1 pb-1" role="radiogroup" aria-label="Choose a new time" data-move-times>
+            // J42-TARGET (WCAG 2.2 SC 2.5.8, axe target-size): the times scroll inside their own bordered box (so a person sees the
+            // list goes on) and the Move bar follows it in the page's flow. A sticky bar laid over a long list cut whichever row met
+            // the screen's bottom edge, leaving a time with less than 24 px to tap; which row depended on the hour (QA-1074).
+            <div className="mt-3 flex max-h-[min(28rem,55dvh)] flex-col gap-4 overflow-y-auto overscroll-contain rounded-lg border border-border p-3" role="radiogroup" aria-label="Choose a new time" data-move-times>
               {byDay.map(([k, list]) => (
                 <div key={k}>
                   <h2 className="text-base font-semibold">{dayWords(new Date(list[0].startsAt), zone)}</h2>
