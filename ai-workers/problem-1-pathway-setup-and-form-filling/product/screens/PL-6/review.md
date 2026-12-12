@@ -97,3 +97,40 @@ journey to walk. The 12 scenes were judged from the builder's capture.json files
 I did not run the capture (6 minutes, needs a scratch ffmpeg). I did not watch `video.webm`.
 
 Reviewer: Changes 00c219d611de0523bb4bc22a6907c86a6dd843a9
+
+---
+
+# PL-6 review, round 2 (diff only: 00c219d611..ba1db24c2044904cf3acb86f3fb7ac7d2b089334)
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+I read only `git diff 00c219d6 ba1db24c`: the script, the PR body, and this file, which is committed unchanged. I also read
+the new run `studio/var/demo-capture/2026-12-12T04-31-47/capture.json` and the private commit b328b92 (the how-to and
+capture.json). `npx eslint --no-warn-ignored studio/tests/demo/capture-demo.ts`: exit 0.
+
+**Round 1 findings**
+* **I1 (wrong evidence note): fixed, root cause.**
+  * The hand-off count is now read once before the click (`byHandOff`, `capture-demo.ts:195`), and both the branch and the
+    note use it (`:196,199`).
+  * The new run's scene 7 says "reached by the officer's hand-off button" at `…/questionnaire?from=user-O`. The private
+    capture.json says the same.
+  * The PR body's scene 7 line is corrected, and that half of the tech-lead question is gone.
+* **N1 (scene 5 reason): fixed.**
+  * The script note (`:186`), the PR body and the how-to's scene 5 row now say: step 3 opens the local test signing page,
+    which must not be filmed, and paying needs a connected payment account.
+  * This matches `signing/fake-page.ts:59` and `signing/choose.ts:25`. The instruction is still "always stop at step 2".
+* **N2 (commit labels): fixed.**
+  * `capture.json` records `head` (HEAD) and `main` (origin/main) (`:33-34,260`). The new run has head 06e96910da and main
+    2e3f756857.
+  * The how-to's commit line names head 06e96910da on app main 7343284484 (the merge-base of 06e96910da and origin/main
+    is 7343284484), with origin/main 2e3f756857 at the time. Its 10:01–10:07 IST matches the run's 04:31–04:37 UTC. The PR
+    body's "Done when" line names the same commits and private b328b92.
+* **N3 (weak drift guard): fixed.**
+  * The parse now exits 2 unless the parsed count equals the number of `["` openers in the block (`:57-58`). Today that is
+    8 of 8, and the new run lists the same 8 strings.
+
+The new run is 12 of 12 PASS: no demo chrome and no page error at any scene. Nothing new in the diff.
+
+**Journey score:** not scored (N/A), as in round 1. There is no screen and no app change.
+
+Reviewer: Approve ba1db24c2044904cf3acb86f3fb7ac7d2b089334
