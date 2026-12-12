@@ -112,14 +112,16 @@ export class ClientPassword {
     enterFirm(firmId);   // PF-12: the rest runs as this firm
     const firm = await this.db.platformFirm.findUnique({ where: { id: firmId }, select: { key: true, status: true, operatingName: true } });
     if (!firm || firm.status === "DELETED") return null;
-    const a = await this.db.platClientAccount.findFirst({ where: firmScope(firmId, { email, status: "ACTIVE" }), select: { id: true, firmId: true, personId: true, email: true } });
+    const a = await this.db.platClientAccount.findFirst({ where: firmScope(firmId, { email, status: "ACTIVE" as const }), select: { id: true, firmId: true, personId: true, email: true } });
     if (!a) return null;
     return this.db.$transaction(async (tx) => {
       // One writer per person, as PF-4pw's invitations: a suspend or revoke at the same moment waits.
       await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`portal-access:${firmId}:${a.personId}`}))`;
-      const [row] = await tx.$queryRaw<{ status: string; ended: Date | null; set: Date | null }[]>`select a.status::text as status, a.sessions_ended_at as ended, c.set_at as set from platform_client_account a left join platform_client_credential c on c.account_id = a.id and c.firm_id = a.firm_id where a.id = ${a.id}::uuid and a.firm_id = ${firmId}::uuid for update of a`;
+      const [row] = await tx.$queryRaw<{ status: string; email: string | null; ended: Date | null; set: Date | null }[]>`select a.status::text as status, a.email, a.sessions_ended_at as ended, c.set_at as set from platform_client_account a left join platform_client_credential c on c.account_id = a.id and c.firm_id = a.firm_id where a.id = ${a.id}::uuid and a.firm_id = ${firmId}::uuid for update of a`;
       const [person] = await tx.$queryRaw<{ live: boolean }[]>`select merged_into_id is null as live from fo_person where id = ${a.personId}::uuid and firm_id = ${firmId}::uuid for share`;
-      if (row?.status !== "ACTIVE" || !person?.live) return null;
+      // Copilot on #6567: the email read again under the lock; a revoke and re-invite at another address while this waited
+      // sends nothing, so the old mailbox never gets a link to the account.
+      if (row?.status !== "ACTIVE" || row.email !== a.email || !person?.live) return null;
       // Born after the account's last session ending and password set (which can sit a millisecond ahead of the clock), so a
       // link is live only while nothing has happened to the account since (liveLink).
       const token = randomBytes(32).toString("base64url"), resetId = randomUUID(), now = Math.max(this.clock.now(), (row.ended?.getTime() ?? 0) + 1, (row.set?.getTime() ?? 0) + 1);
@@ -158,10 +160,11 @@ export class ClientPassword {
       const done = await this.db.$transaction(async (tx) => {
         await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`portal-access:${firmId}:${live.account.personId}`}))`;
         const [row] = await tx.$queryRaw<{ id: string }[]>`select id from platform_client_password_reset where id = ${live.resetId}::uuid and firm_id = ${firmId}::uuid for update`;
-        const again = row && (await this.liveLink(tx, firmId, hash));
-        if (!again || again.resetId !== live.resetId) return false;
+        // The account locked before the link is checked again (Copilot on #6567): a sign-out of all devices, which locks this
+        // row and not the person, has committed and is seen by the check, or waits for this reset.
         const [acct] = await tx.$queryRaw<{ last: Date | null; ended: Date | null; status: string }[]>`select last_sign_in_at as last, sessions_ended_at as ended, status::text as status from platform_client_account where id = ${live.account.id}::uuid and firm_id = ${firmId}::uuid for update`;
-        if (acct?.status !== "ACTIVE") return false;
+        const again = row && acct && (await this.liveLink(tx, firmId, hash));
+        if (!again || again.resetId !== live.resetId || acct?.status !== "ACTIVE") return false;
         const now = this.clock.now();
         // At or after the newest sign-in, so a session that started in this same millisecond ends too (as sign-out does).
         const ended = new Date(Math.max(now, acct.last?.getTime() ?? 0, acct.ended?.getTime() ?? 0));

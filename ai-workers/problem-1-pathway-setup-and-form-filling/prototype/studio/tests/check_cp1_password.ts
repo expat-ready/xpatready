@@ -1,7 +1,7 @@
 // CP1-PASSWORD (GJ10; CR-644; ids CP-1-9, CP-1-14, CP-1-76, CP-1-96): a client's forgotten password, a change of password and
 // sign-out of all devices, each rule with a pass and a fail, on a fake clock:
 //   forgot: a known email and an unknown one (and an unknown firm, a paused account) get the same 202 body; only the known ACTIVE
-//     account gets a link (one email, one line, the hash only); a second request voids the first link; over the limit nothing is sent;
+//     account gets a link (one email, one line, the hash only); a second request keeps the first link live (a use voids every other); over the limit nothing is sent;
 //   reset: a live link sets the password (the old one refused at sign-in, the new one signs in), every older session 401, the link
 //     used, one line; the same link again, an expired link (30 minutes and 1 second), a voided link, another firm's key, a malformed
 //     token and a paused account's link → the one 404; the password rules → 422 naming password, the link still live;
@@ -15,7 +15,7 @@
 import "reflect-metadata";
 import { Module } from "@nestjs/common";
 import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -299,6 +299,7 @@ try {
   sql(`update platform_client_credential set hash = '${h4.hash}', salt = '${h4.salt}', params = '${h4.params}', set_at = to_timestamp(${clock.now() / 1000}) where account_id = '${U[4]}'`);
   await forgot("sample-firm", emailOf(4), "10.0.6.2");
   const t4s = tokenOfMail(4);
+  const refusedBefore = lines(4, "platform.client.sign_in_refused");
   const racing = call(R.base, "POST", "/api/portal/session/sign-in", { body: { firmKey: "sample-firm", email: emailOf(4), password: pwOf[4] }, from: "10.0.6.3" });
   await atGate;
   clock.t += 1;
@@ -310,6 +311,44 @@ try {
   const racedTok = raced.body.token as string | undefined;
   const racedMe = racedTok ? await call(R.base, "GET", "/api/portal/me", { token: racedTok }) : { status: 401 };
   ok("CP1-PASSWORD fail (review I1): a sign-in whose old password was checked while a reset landed → 401, no session that outlives the reset", rr.status === 200 && raced.status === 401 && racedMe.status === 401, [rr.status, raced.status, racedMe.status]);
+  ok("CP1-PASSWORD fail (Copilot on #6567): that refused sign-in writes its one sign_in_refused line (the password changed while it was checked)", lines(4, "platform.client.sign_in_refused") === refusedBefore + 1
+    && Number(sql(`select count(*) from audit_event where entity_key = '${U[4]}' and action = 'platform.client.sign_in_refused' and detail->>'why' = 'password changed'`)) === 1);
+
+  // ---------------------------------------------------------------- Copilot on #6567: races held open by a second connection
+  // A psql session holds a lock, the request starts and waits on it, the session changes the account and commits.
+  const holding = async (first: string) => {
+    const p = spawn(join(BIN, "psql"), [urlOf(DB), "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"], { stdio: ["pipe", "pipe", "pipe"] });
+    let out = "";
+    p.stdout.on("data", (b) => { out += String(b); });
+    p.stdin.write(`begin;\n${first};\n\\echo held\n`);
+    for (let k = 0; k < 100 && !out.includes("held"); k++) await new Promise((r) => setTimeout(r, 50));
+    return { held: out.includes("held"), finish: (last: string) => new Promise<void>((r) => { p.on("close", () => r()); p.stdin.end(`${last};\ncommit;\n`); }) };
+  };
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  sql(`update platform_client_account set status = 'ACTIVE' where id = '${U[6]}'`);
+  // (1) a sign-out of all devices that locked the account before a reset reached it: the reset is refused, the link unused.
+  clock.t += 1;
+  await forgot("sample-firm", emailOf(6), "10.0.7.1");
+  const t6 = tokenOfMail(6);
+  const h1 = await holding(`select 1 from platform_client_account where id = '${U[6]}' for update`);
+  clock.t += 1;
+  const resetting = reset("sample-firm", t6, "raced-password-6");
+  secrets.push("raced-password-6");
+  await pause(600);
+  await h1.finish(`update platform_client_account set sessions_ended_at = to_timestamp(${clock.now() / 1000}) where id = '${U[6]}'`);
+  const r6 = await resetting;
+  ok("CP1-PASSWORD fail (Copilot on #6567): a reset that waited on a sign-out of all devices → the one 404, the link unused, no reset line", h1.held && !!t6 && r6.status === 404
+    && sql(`select count(*) from platform_client_password_reset where account_id = '${U[6]}' and used_at is not null`) === "0" && lines(6, "platform.client.password_reset") === 0, [h1.held, r6.status]);
+  // (2) a revoke and re-invite at another address while a forgot request waited on the person's lock: nothing goes to the old address.
+  clock.t += 1;
+  const sent6 = mail.sent.filter((m) => m.address === emailOf(6)).length, resets6 = sql(`select count(*) from platform_client_password_reset where account_id = '${U[6]}'`);
+  const h2 = await holding(`select pg_advisory_xact_lock(hashtext('portal-access:${FA}:${P[6]}'))`);
+  const asking = forgot("sample-firm", emailOf(6), "10.0.7.2");
+  await pause(600);
+  await h2.finish(`update platform_client_account set email = 'pw.client.6.new@example.test' where id = '${U[6]}'`);
+  const f6 = await asking;
+  ok("CP1-PASSWORD fail (Copilot on #6567): a forgot request that waited while the account moved to another address → the same 202, no link to the old address, no reset row", h2.held && f6.text === known.text
+    && mail.sent.filter((m) => m.address === emailOf(6)).length === sent6 && sql(`select count(*) from platform_client_password_reset where account_id = '${U[6]}'`) === resets6, [h2.held, f6.status]);
 
   // ---------------------------------------------------------------- not local: nothing is written
   const C = await makeApp({ credential: new CognitoClientCredentialNotSetUp() }); apps.push(C.app);

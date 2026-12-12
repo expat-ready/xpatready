@@ -92,7 +92,10 @@ export class ClientPasswordSignIn {
       const [row] = await tx.$queryRaw<{ last: Date | null; ended: Date | null; status: string }[]>`select last_sign_in_at as last, sessions_ended_at as ended, status::text as status from platform_client_account where id = ${a.id}::uuid and firm_id = ${firmId}::uuid for update`;
       const [person] = await tx.$queryRaw<{ live: boolean }[]>`select merged_into_id is null as live from fo_person where id = ${a.personId}::uuid and firm_id = ${firmId}::uuid for share`;
       const [cred] = await tx.$queryRaw<{ set: Date }[]>`select set_at as set from platform_client_credential where account_id = ${a.id}::uuid and firm_id = ${firmId}::uuid`;
-      if ((cred?.set.getTime() ?? null) !== setBefore) return { stale: true as const };
+      if ((cred?.set.getTime() ?? null) !== setBefore) {   // Copilot on #6567: the refusal has its line, as a wrong password's
+        await this.line(tx, a, "platform.client.sign_in_refused", "a client's sign-in was refused (the password changed while it was checked)", { why: "password changed" }, null, null);
+        return { stale: true as const };
+      }
       const why = !row ? "REVOKED" : row.status !== "ACTIVE" ? row.status : !person?.live ? "MERGED" : null;
       if (why) {
         await this.line(tx, a, "platform.client.sign_in_refused", `a client's sign-in was refused (${why === "MERGED" ? "the record was merged into another" : `account ${why.toLowerCase().replace(/_/g, " ")}`})`, { status: why }, null, null);
