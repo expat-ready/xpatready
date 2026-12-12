@@ -43,3 +43,25 @@ All runs were from `ai-workers/problem-1-pathway-setup-and-form-filling/prototyp
 Not risky under REVIEW.md §5 (no money, permissions, schema, migration, CI or merge rules).
 
 Reviewer: Approve 7c9e20ca6a6178914bf4b81a27d2babab6e5c270
+
+---
+
+# Round 2 (diff only, P-277): `git diff 7c9e20ca6a..4453011ed9`
+
+Commit reviewed: `4453011ed9c06eea94d8408597237fa44270f807`. I read only the diff since round 1 (c882987166 and 4453011ed9). Nothing outside it is raised.
+
+**0 Important, 0 Nit, 0 Pre-existing** (no new findings)
+
+## What I ran on 4453011ed9
+* `npm run typecheck` in studio: `PASS no new type errors (15 known, 0 fixed)` (api has 15 known errors, web has 0)
+* `check_ag11_deact.ts` 13/0, `check_pf18n_notifications.ts` 34/0, `check_pf18np_port.ts` 11/0, `check_tk5_task_handover.ts` 12/0
+
+## Round-1 findings and the breaker's finding
+* **N1 (test names a path it does not run): fixed.** D1 and D2 now say they test the notice through the port the reminder job calls. A comment points to pf18n DW6 and to `recipients` not filtering by status.
+* **N2 (duplicate locked read): partly fixed, and it stays a Nit.** The duplicated SQL is now the single `statusOf` helper, used by both `activeStaff` and `inactive`. On an automation create with an active assignee, though, `inactive` and then `activeStaff` still each call `statusOf`, so the same row is read twice. That makes the comment "one read for both checks" (`tasks/service.ts`, `statusOf`) inaccurate. It is harmless: both reads are share-locked in the same transaction. This is not a new finding.
+* **Breaker M1 (TS2416: `notify` returning `Promise<NotifyOutcome>` against the port's `Promise<void>`): fixed at the root cause.** `notify` returns `Promise<void>` again and delegates to the new `send`, which returns the outcome. The port contract is unchanged, the test uses `send`, and the spy now awaits instead of returning. The type check is back to the known baseline. **Reviewer miss:** round 1 wrongly judged this return-type change "TS-compatible" and did not run the type check. In future rounds I run `npm run typecheck` on any change to a port signature.
+* The MODULE.rows line now names `send`. Correct.
+
+P1 (Pre-existing) and the Questions from round 1 stand as written.
+
+Reviewer: Approve 4453011ed9c06eea94d8408597237fa44270f807
