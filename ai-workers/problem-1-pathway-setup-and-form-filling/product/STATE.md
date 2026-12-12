@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_97fd8a41-486f-4df4-a584-561b6bd0ea9e Lead 6 · 12 Dec 10:12 IST (takes over from Lead 5 local_3d451e98 at ~70% context, P-286/P-446; hand-over lead5-handover.md in notes folder local_0019803e)
+current_lead: local_4ced3215-da7d-4910-93ca-9f63385ecf3e Lead 7 · 12 Dec 10:58 IST (takes over from Lead 6 local_97fd8a41 at ~70% context, P-286/P-446; hand-over lead6-handover.md in notes folder local_0019803e)
 
-updated: 2026-12-12 10:12 IST (Lead 5 hands over to Lead 6 local_97fd8a41 at ~70% context; hand-over lead5-handover.md in notes folder local_0019803e; day list night/NIGHT-LIST.md)
+updated: 2026-12-12 11:02 IST (Lead 6 hands over to Lead 7 local_4ced3215 at ~70% context; hand-over lead6-handover.md in notes folder local_0019803e; day list night/NIGHT-LIST.md)
 
 🛑 **Production hold (Lead 98, 10 Dec):** no `cdk deploy xr-production` carries #6349 (USER_AUTH on the staff App client) before PF-4bp-lim merges; staging only. #6349 deploy lines (checked against code): `npx cdk diff xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1`, then deploy only on exactly the two UserPoolClient ExplicitAuthFlows changes.
 
@@ -28,7 +28,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ Lead 6 (local_97fd8a41, from 10:12 IST 12 Dec): read lead5-handover.md (notes folder local_0019803e) first: Lead check every 10 min (P-761), #6533 founder bypass merge, Ready/re-run clicks for the founder (#6512, #6424, #6514 parts 8), #6513 lint fix, #6466 answer, nightly run 48928209184, 18:43 reminder to re-create.
+▶️ Lead 7 (local_4ced3215, from 10:59 IST 12 Dec): read lead6-handover.md (notes folder local_0019803e) first: Lead check at :03/:13/:23/:33/:43/:53, 18:43 night-list reminder set; label #6563 RQ-04 only after reading its migration (P-601); #6424 after check_case_feed fix; #6562 after its eslint fix (preserve-caught-error, comment posted); #6527 DD-3 founder bypass; #6466 founder merge; nightly run 48928209184 red (J-42 lane on it); STATE rewrite owed.
 ▶️ Lead 5 (local_3d451e98, from 09:10 12 Dec IST; took over from Lead 4 local_5c14ea14; hand-over lead4-handover.md in notes folder local_0895f397; standby Lead 6 local_97fd8a41): check 61956faf at :07/:37 (`run lead-watch; read STATE Start here`); 18:43 reminder for the night list re-created. **#6533 PIPE-GATE-BOT** (founder decision (b), 12 Dec): reviewer-gate.py passes on claude[bot]'s APPROVED review on the exact head, no lane-staged .approve; pipeline file, founder merges. **Nightly 11 Dec red** (run 48763529940): suites (19) check_aud1a_insert_only.ts AUD-1a DW3 (reset writes more platform-audit lines than expected) and walks batches 1/3/4 "FAIL j_1: no journey (P-405)"; needs a fix lane (start at the founder's next typed turn). Owed: #6469 parts (10) re-run (classifier refused Lead 4's re-run: founder presses Re-run on job 150034520281, or the Help screens lane re-pushes); #6513 migration read; #6527 DD-3 founder merge; C13 reads; #6368 close.
 🗂 Lead 93's ▶️ line: word for word in `history/STATE-2026-12-10-2139-lead98-moved-lines.md`.
 🗂 Lead 91's ▶️ line: word for word in `history/STATE-2026-12-10-0558-lead93-moved-lines.md`.
