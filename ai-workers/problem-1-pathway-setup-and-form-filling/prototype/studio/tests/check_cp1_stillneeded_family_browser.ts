@@ -4,6 +4,8 @@
 //   F1 also (review round 1, #6434): the page's title comes before the list, which sits in the questionnaire's column.
 //   F2 an answer item opens its part of the questionnaire (the client's view has parts, not tabs), at the top of the screen with the list gone;
 //      every answer item opens a part of its own (a father's is not his mother's); a document item has no link, it names the secure link.
+//   F4 (#6434 merge batch fix) on a part a save's refresh never reads still-needed: the list is not mounted there, so a saving
+//      control is not held busy (disabled) by it and its replacement can take the focus (check_runtime_r1c review M2).
 //   F3 a file sent on the secure link (another tab) leaves the list when the page is shown again, with no reload; an untouched one stays.
 //   (A private adult as a count: the same read and component, proven in part 1, check_cp1_stillneeded*.ts R4/B3.)
 //   axe WCAG 2.2 A/AA and no sideways scroll at 375, 1024 and 1440 px; no page error. Sample people; US$0, live AI off.
@@ -59,6 +61,17 @@ try {
   const part = new URL(c.url()).searchParams.get("part");
   const top = await h1.first().boundingBox().catch(() => null), listOnPart = await list(c).count();
   ok("CP1 F2 pass: an answer item's link opens its part of the questionnaire (the part's title is the item's)", hasAnswer && !!part && !!title && itemText.includes(title) && !!top && top.y >= 0 && top.y < 900 && listOnPart === 0, { hasAnswer, part, title, top: top?.y, listOnPart, itemText: itemText.slice(0, 120) });
+
+  // F4 (#6434's merge batch, check_runtime_r1c "review M2"): on a part the list is not mounted, so a save's refresh reads the
+  // questionnaire and never still-needed (mounted, the save's control stayed busy, so disabled, until still-needed answered,
+  // and the control that replaces it could not take the focus).
+  const reads = { questionnaire: 0, stillNeeded: 0 };
+  const onRead = (r: { method(): string; url(): string }) => { if (r.method() !== "GET") return; const path = new URL(r.url()).pathname; if (path.endsWith(`/${caseId}/questionnaire`)) reads.questionnaire++; if (path.endsWith(`/${caseId}/still-needed`)) reads.stillNeeded++; };
+  c.on("request", onRead);
+  const refreshed = c.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname.endsWith(`/${caseId}/questionnaire`), { timeout: 15_000 }).then(() => true, () => false);
+  await c.getByRole("button", { name: "Save and continue" }).click();
+  const didRefresh = await refreshed; await c.waitForTimeout(1_500); c.off("request", onRead);
+  ok("CP1 F4 fail-guard: on a part, a save's refresh reads the questionnaire but not the Still needed list (not mounted there)", didRefresh && reads.questionnaire > 0 && reads.stillNeeded === 0, { didRefresh, ...reads });
 
   // F2, every item: back on the overview, each answer item opens a part of its own, and the father's opens the father's part
   await c.goto(url); await open(c);

@@ -594,7 +594,14 @@ function ClientPage() {
  *  view the questionnaire shows by the item's person and part title (the engine keys items `answer:<person>|<title>`, so a
  *  mother's and a father's parts of one section stay apart); a document is uploaded on the secure link. A long list starts
  *  folded (more than 5 items; the founder's answer on the length is open). */
-function FamilyStillNeeded({ caseId, actor }: { caseId: string; actor: string }) {
+function FamilyStillNeeded(props: { caseId: string; actor: string }) {
+  // #6434 batch fix (P-502): on a part the list is not mounted at all, so its read is not under the view key there. Mounted,
+  // every save's invalidation also waits for still-needed, which holds the saving control's `busy` (so its replacement is
+  // disabled when it takes the focus: check_runtime_r1c "review M2" lost the focus to the page when still-needed answered last).
+  const [sp] = useSearchParams();
+  return sp.get("part") === null ? <FamilyStillNeededList {...props} /> : null;
+}
+function FamilyStillNeededList({ caseId, actor }: { caseId: string; actor: string }) {
   const needed = useApi<StillNeeded>(["runtime", "view", caseId, "still-needed", actor], `/runtime/cases/${caseId}/still-needed`, { retry: noRetryOnRefusal, refetchOnWindowFocus: true }); // a file sent on the secure link in another tab leaves on return
   const view = useCaseView(caseId, "sqr");
   const [sp] = useSearchParams(), from = sp.get("from"); // BK-4c: who handed the questionnaire over stays on the address
@@ -608,7 +615,7 @@ function FamilyStillNeeded({ caseId, actor }: { caseId: string; actor: string })
   // Review m1: a person added in another session reaches the list on return before the questionnaire reads them; read it again.
   const unplaced = !!view.data && !!needed.data?.items.some((i) => i.kind === "answer" && partOf(i) < 0);
   React.useEffect(() => { if (unplaced) void view.refetch(); }, [unplaced, needed.dataUpdatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!needed.data || sp.get("part") !== null) return null; // loading or refused: the questionnaire still works; on a part, the part alone
+  if (!needed.data) return null; // loading or refused: the questionnaire still works
   const list = <StillNeededList data={needed.data} headingId="client-still-needed" action={(i) => {
     if (i.kind !== "answer") return <span className="text-sm text-text-muted" data-still-needed-upload>{NEEDED.uploadOnLink}</span>;
     const n = partOf(i);

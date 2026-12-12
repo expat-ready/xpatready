@@ -17,11 +17,19 @@ A client on the questionnaire's overview now sees, after its parts, the same "St
   * Try 1 (previous session): 7/10. Causes: the answer link pointed at Agent-view tabs the client never sees (fixed: opens `?part=N`); the test's F3 dispatched a non-bubbling `visibilitychange` on `document` (React Query 5 listens on `window`). Try 2: F2's item locator nested wrongly (test only). Try 3: F3 fired inside the read's 2 s stale time (`web/src/lib/api.ts`); the test now waits past it, as a person returning from another tab does. Stop after 3 tries on the same test was respected: each try failed on a different cause.
 * Neighbours on the same copy: `check_cp1_stillneeded.ts` 39/39 exit 0; `check_cp1_stillneeded_browser.ts` 18/18 exit 0; `check_pf4ps_portal_browser.ts` 54/0 exit 0.
 * **Re-run, 11 Dec (fresh cloud session after the account switch), head 268fcd21b7:** `cloud-setup.sh` exit 0 (PostgreSQL up), then each check on its own fresh isolated copy built from the branch, started and stopped in the same command, live AI off: `check_cp1_stillneeded_family_browser.ts` **13/13, exit 0**; part-1 pack `check_cp1_stillneeded.ts` **39/39, exit 0** and `check_cp1_stillneeded_browser.ts` **18/18, exit 0**; `check_pf4ps_portal_browser.ts` **54 passed, 0 failed, exit 0**; journey `journeys/j_62.ts` **21/21, exit 0** (unchanged). First try each; no fix needed.
-* typecheck: web `tsc --noEmit` 0 errors.
+* **Batch fix, 12 Dec** (cloud, `cloud-setup.sh` exit 0, each on its own fresh isolated copy built from the branch, live AI off): `check_cp1_stillneeded_family_browser.ts` **14/14, exit 0** (old `cases.tsx`: 13/14, F4 FAIL); `check_runtime_r1c.cjs` **143/143, exit 0**; `check_cp1_stillneeded.ts` **39/39, exit 0**; `check_cp1_stillneeded_browser.ts` **18/18, exit 0**.
+* typecheck: web `tsc --noEmit` 0 errors (re-run 12 Dec: 0).
 * `run-suites.sh --changed origin/main..HEAD` selects ALL (366 suites: `contracts/still-needed.ts` is a shared contract), so per `/next` §4 only the touched files' suites ran here (above); the PR's GitHub check runs the rest. `graph.mjs --check` exit 0 (G1 0, G2 0, G4 0, G5 0); `count-any.mjs --against origin/main` exit 0 (413 = base).
 
+## Batch failures covered
+Batch failures covered (merge-queue batch #6488, run 48814443159, main 6944721; fix lane, 12 Dec, P-502):
+* `shard (17)`, `check_runtime_r1c.cjs` "review M2 pass: after \"None apply\" the focus is on \"Entries apply after all\"": **ours, fixed.** Cause: `FamilyStillNeeded` stayed mounted on a part, so its `still-needed` read sat under the view key there; `NoneApply` keeps `busy` until `invalidateQueries` has awaited every read under that key, and `Button` is `disabled={disabled || busy}` (`components/ui/controls.tsx:38`). When `still-needed` answered after the questionnaire, the "Entries apply after all" button mounted disabled and `focus()` did nothing (focus on `<body>`). Evidence: a probe on this branch with `still-needed` delayed 1.5 s kept the focus on `<body>` for 3 s (the CI failure); with the fix, same delay, the focus is on the button at 144 ms and no `still-needed` read is made on the part. Fix: `cases.tsx` mounts the list (`FamilyStillNeededList`) only when no `?part` is on the address. Fail test: F4 in `check_cp1_stillneeded_family_browser.ts`, **FAIL on the old code** (`{"questionnaire":1,"stillNeeded":1}`), pass with the fix.
+* `shard (10)`, `check_sa1_country_browser.ts` "SA1 B3 pass (break F6): after activating, the focus is on the page's heading": **not ours.** The same line failed in batch #6485 (run 48800021703, #6442 on #6457 and #6470, same main 6944721), which does not hold #6434; this PR touches no console or country code.
+* `ci`: red only because of the two shards above.
+* Passed only on retry (not a failure): `check_fo3s2_google_adapter.ts` DW1 (calendar adapter state), not touched here.
+
 ## Mutation
-Ran: drop the `action` (no door, no "secure link" line): 8/10, F2 pass and F2 fail both FAIL. Round 2: match the part on section only (round 1's code): 11/13, "no two answer items open the same part" FAIL (83 distinct of 85) and "a father's item opens the father's part" FAIL (opened the mother's). Restored, 13/13.
+Ran: drop the `action` (no door, no "secure link" line): 8/10, F2 pass and F2 fail both FAIL. Round 2: match the part on section only (round 1's code): 11/13, "no two answer items open the same part" FAIL (83 distinct of 85) and "a father's item opens the father's part" FAIL (opened the mother's). Restored, 13/13. Batch fix: the old `cases.tsx` (list mounted on a part) fails F4; restored, 14/14.
 
 ## Review rounds
 Round 1 on 0e1849989337f96084727126cc5ac7a03b2b5051: reviewer Changes (7/10; `screens/cp1-stillneeded/review.md`), breaker Changes (`screens/cp1-stillneeded/break-report.md`). Answers:
@@ -42,7 +50,7 @@ Duplicate check: searched BACKLOG.md, open PRs and main's code for a client-side
 Docs read: none (no new library API; React Query's focus listener read from the pinned @tanstack/query-core 5.101.1 build, `focusManager.js`).
 
 ## On the demo
-:4400 → act as the client of a family case → Client questionnaire: the Still needed list above the parts; "Answer these questions" opens that part. Cost US$0, live AI off.
+:4400 → act as the client of a family case → Client questionnaire: the Still needed list after the parts; "Answer these questions" opens that part. Cost US$0, live AI off.
 
 ## Not in this PR
 The own-link section (`link-page.tsx`, after CP1-UPLOAD-STATE); N2 (the firm's time zone for `dayWords`); the founder's answer on the list's length (about 60 items on a fresh family case).
@@ -52,3 +60,4 @@ Question for the tech lead: the list now follows the parts on the overview (page
 
 ---
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
