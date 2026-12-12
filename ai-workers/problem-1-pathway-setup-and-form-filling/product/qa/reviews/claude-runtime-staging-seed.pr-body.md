@@ -10,17 +10,17 @@ load-sec3 (runs [48917824945](https://github.com/expat-ready/xpatready/actions/r
   * an empty list → `GET /api/runtime/openable` (the Open a case dialog's list) → on the first combination ready for cases, `POST /api/runtime/cases` with what the dialog sends: client login Client A (simulated, `user-P`), principal "Sample Seedcase", idempotency key `staging-seed-1-<combination id>` (the app's own replay: the same key answers the earlier case, never a second one) → the list is read again: `PASS seed: one Sample case opened …, and the case list now holds N`;
   * no released combination → `WARN  seed: staging holds no released combination …` (Lead 4's A2 then becomes a follow-up row: the smallest Sample configuration, through the app's own release path); releases but none ready, an unreadable list, or the door's refusal → a WARN with the status, the refusal's code and its words;
   * production and no sign-in → `SKIP seed: needs check 6's signed-in session`; no id, token or value of the secret is printed.
-* `tests/check_pf8cs_smoke_signin.ts`: 14 new checks against the fake of our doors (the fake now serves `openable` and the case open with the key's replay). Check 7's existing checks skip the seed's own list read.
+* `tests/check_pf8cs_smoke_signin.ts`: 15 new checks against the fake of our doors (the fake now serves `openable` and the case open with the key's replay). Check 7's existing checks skip the seed's own list read.
 * `deploy/RUNBOOK-deploy.md` §2: one paragraph on check 6b.
 
 Explainer: the staging deploy's smoke test now opens one Sample case for its own smoke firm when that firm has none, through the same call a person's Open a case makes, and never twice.
 
 ## Done when; stop after 3 tries per part
-* Local: `tsx --tsconfig api/tsconfig.json tests/check_pf8cs_smoke_signin.ts` 48/48 exit 0 (an empty list opens one case, PASS; a second run against the same fake opens nothing, idempotent; the key's replay makes no second case; no release, none ready, refused, unreadable: WARN, no failure counted; a firm with a case: PASS, nothing read further; production and no sign-in: SKIP; no id printed). Also `check_sec1_walls_smoke.ts` 31/31 and `check_r15_passkey_smoke.ts` 35/35, exit 0.
+* Local: `tsx --tsconfig api/tsconfig.json tests/check_pf8cs_smoke_signin.ts` 49/49 exit 0 (an empty list opens one case, PASS; a second run against the same fake opens nothing, idempotent; the key's replay makes no second case; no release, none ready, refused (with the app's words, from a problem's `detail` or a plain refusal's `message`), unreadable: WARN, no failure counted; a firm with a case: PASS, nothing read further; production and no sign-in: SKIP; no id printed). Also `check_sec1_walls_smoke.ts` 31/31 and `check_r15_passkey_smoke.ts` 35/35, exit 0.
 * Live (after the merge, on the staging deploy it starts): the smoke step prints `PASS  seed: …` and `PASS case-read: one case …` (check 7 shows the case live), then load-sec3 passes its setup ("N case(s) on the Sample firm"). Run links go here. **Not met until then.** If it prints `WARN seed: staging holds no released combination`, the row goes on as A2 (follow-up row, Lead 4).
 
-Mutation: the idempotency key dropped from the open's body -> tests/check_pf8cs_smoke_signin.ts fails (46/48, exit 1: "sends what Open a case sends" and "replay" red)
-Mutation: "no released combination" printed as PASS -> tests/check_pf8cs_smoke_signin.ts fails (47/48, exit 1: "no release" red)
+Mutation: the idempotency key dropped from the open's body -> tests/check_pf8cs_smoke_signin.ts fails (47/49, exit 1: "sends what Open a case sends" and "replay" red)
+Mutation: "no released combination" printed as PASS -> tests/check_pf8cs_smoke_signin.ts fails (48/49, exit 1: "no release" red)
 
 ## Checks and results (this copy, live AI off, US$0)
 * The three smoke suites above, exit 0; `bash -n tools/deploy-smoke.sh` ok.
@@ -36,8 +36,16 @@ Cost: US$0 (a few HTTPS calls per staging smoke run; one Sample case on staging'
 
 Duplicate check: searched open PRs (REST: "SMOKE_STAFF_TOTP", "first-owner", "seed", "staging"; #6509 and #6117 are other rows), `git log origin/main` for "SMOKE_STAFF_TOTP|first-owner|seed" in deploy/ and .github/workflows/; RUNBOOK-deploy.md §2 (the hand path); none.
 
+## Review round 1 (at deceeebabba14023b5eb65f356e804a223e57eb3; `screens/STAGING-SEED/review.md`)
+Reviewer: Approve, 0 Important, 3 Nit. Each nit was fixed in the next commit:
+1. A plain `fail()` refusal sends `message`, not `detail`, so the WARN showed no words. It now falls back to `message`, with a test: "no licensed representative".
+2. The leak check now covers the replayed case's id too.
+3. The fake's field refusal now has the app's shape (`fieldError`: `detail` and `errors[]`, no `code`).
+No breaker: no money, schema, permission or screen change.
+
 ## Questions for the tech lead
-1. Part 2 (the wall user job) follows as its own PR, a pipeline file: the founder merges it, plus one `cdk deploy` of `deploy-access.ts` (both named in its body), as your answer on #6466.
+1. **A staging risk the reviewer named (not a finding):** suppose staging's smoke firm has only the Owner that `first-owner.ts` made, with no licence record. Then even with a released combination the app refuses with 400 "Your firm has no licensed representative, so a case cannot open yet." (`engine/runtime/team.ts:43`), and check 6b prints exactly that as a WARN. My recommendation: if it shows, the A2 follow-up row also names the Sample licence for the smoke Owner, given through the app's own staff settings path.
+2. Part 2 (the wall user job) follows as its own PR, a pipeline file: the founder merges it, plus one `cdk deploy` of `deploy-access.ts` (both named in its body), as your answer on #6466.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

@@ -39,7 +39,7 @@ const KEY = randomBytes(20), KEY32 = base32(KEY);
 const WRONG32 = base32(randomBytes(20));
 
 type Mode = { step?: "code" | "set-up"; /** QA-1075: "local" answers a case read without a session too; "none": no case */ door?: "local"; cases?: "none";
-  /** STAGING-SEED: what GET /api/runtime/openable lists (absent: the route 404s); "refuse": POST /api/runtime/cases answers 400 */ open?: "empty" | "notready" | "ready" | "refuse" };
+  /** STAGING-SEED: what GET /api/runtime/openable lists (absent: the route 404s); "refuse": POST /api/runtime/cases answers 400 */ open?: "empty" | "notready" | "ready" | "refuse" | "nolicence" };
 const COMBO = `5eed0000-${randomBytes(2).toString("hex")}-4a5b-8c9d-${randomBytes(6).toString("hex")}`, COMBO_LATE = "5eed0000-0000-4000-8000-00000000000b";
 const CASE_ID = `c0ffee00-${randomBytes(4).toString("hex")}-4a5b-8c9d-${randomBytes(6).toString("hex")}`;
 /** A fake of our own doors, the shapes routes.ts and sign-in.ts answer (problem JSON with `detail` and `code`). */
@@ -96,7 +96,9 @@ function fakeStudio(mode: Mode = {}, store: Store = newStore(mode)) {
         const s = String(req.headers["x-staff-session"] ?? ""), live = tokens.get(s) === true;
         seen.opens.push({ body: b, live, actor: req.headers["x-actor"] as string | undefined, type: req.headers["content-type"] as string | undefined });
         if (!live) return send(res, 403, { status: 403, code: "SIMULATED_PERSON_REFUSED" });
-        if (mode.open === "refuse") return send(res, 400, { type: "https://expatready.local/problems/field", title: "Check the form", status: 400, code: "FIELD_INVALID", detail: "Choose the representative of record." });
+        // the app's own shapes: fail() → { statusCode, message } (runtime.ts, Nest's HttpException with a string); fieldError → problem with detail and errors[]
+        if (mode.open === "refuse") return send(res, 400, { type: "https://expatready.local/problems/validation", title: "Check the form", status: 400, detail: "Choose the representative of record.", errors: [{ field: "representative", message: "Choose the representative of record." }] });
+        if (mode.open === "nolicence") return send(res, 400, { statusCode: 400, message: "Your firm has no licensed representative, so a case cannot open yet." });
         const again = b.idempotencyKey ? store.keys.get(b.idempotencyKey) : undefined;
         if (again) return send(res, 200, { id: again, case_number: "S-2", created: false });
         const id = `c0ffee01-${randomBytes(4).toString("hex")}-4a5b-8c9d-${randomBytes(6).toString("hex")}`;
@@ -292,7 +294,9 @@ for (const [name, opts, words] of [
   const late = await smoke("check 6b, none ready for cases", { secret: secretOf(KEY32), mode: { cases: "none", open: "notready" } });
   ok("STAGING-SEED none ready: a WARN naming 1 released combination, 0 startable, nothing opened", late.seed.length === 1 && late.seed[0].startsWith("WARN  seed: staging holds 1 released combination(s), none ready for cases (0 startable)") && late.seen.opens.length === 0, late.seed);
   const refuse = await smoke("check 6b, the door refuses", { secret: secretOf(KEY32), mode: { cases: "none", open: "refuse" } });
-  ok("STAGING-SEED refused: a WARN with the door's status, code and words, never a FAIL", refuse.seed.length === 1 && refuse.seed[0].startsWith("WARN  seed: POST /api/runtime/cases answered 400 FIELD_INVALID: Choose the representative of record.") && !refuse.lines.some((l) => l.startsWith("FAIL  seed")) && refuse.failed === first.failed, refuse.seed);
+  ok("STAGING-SEED refused: a WARN with the door's status and words (a problem's detail), never a FAIL", refuse.seed.length === 1 && refuse.seed[0].startsWith("WARN  seed: POST /api/runtime/cases answered 400: Choose the representative of record.") && !refuse.lines.some((l) => l.startsWith("FAIL  seed")) && refuse.failed === first.failed, refuse.seed);
+  const lic = await smoke("check 6b, no licensed representative (a plain fail(): message, not detail)", { secret: secretOf(KEY32), mode: { cases: "none", open: "nolicence" } });
+  ok("STAGING-SEED refused by fail(): the WARN carries the app's message words (review nit 1)", lic.seed.length === 1 && lic.seed[0].startsWith("WARN  seed: POST /api/runtime/cases answered 400: Your firm has no licensed representative, so a case cannot open yet.") && lic.failed === first.failed, lic.seed);
   const noRoute = await smoke("check 6b, no openable route", { secret: secretOf(KEY32), mode: { cases: "none" } });
   ok("STAGING-SEED openable unreadable: a WARN with its status, nothing opened", noRoute.seed.length === 1 && noRoute.seed[0].startsWith("WARN  seed: the smoke firm has no case, and GET /api/runtime/openable answered 404") && noRoute.seen.opens.length === 0, noRoute.seed);
   const has = await smoke("check 6b, the firm holds a case", { secret: secretOf(KEY32), mode: { open: "ready" } });
@@ -301,7 +305,7 @@ for (const [name, opts, words] of [
   const prod = await smoke("check 6b, production", { expect: "production", mode: { cases: "none", open: "ready" } });
   ok("STAGING-SEED SKIP: no signed-in session (a wrong key; production) is a SKIP naming check 6, and nothing is opened",
     [wrong, prod].every((x) => x.seed.length === 1 && x.seed[0] === "SKIP  seed: needs check 6's signed-in session (STAGING-SEED, report only)" && x.seen.opens.length === 0), [wrong.seed, prod.seed]);
-  ok("STAGING-SEED prints no id: no case id, combination id, token, password, key or code", [first, second, r, empty, late, refuse, has].every((x) => leaks(x.text, x.tokens) === 0 && !store.cases.some((c) => x.text.includes(c.id))));
+  ok("STAGING-SEED prints no id: no case id (also the replayed one), combination id, token, password, key or code", [first, second, r, empty, late, refuse, lic, has].every((x) => leaks(x.text, x.tokens) === 0 && ![...store.cases.map((c) => c.id), ...replay.keys.values()].some((id) => x.text.includes(id))));
 }
 
 rmSync(work, { recursive: true, force: true });

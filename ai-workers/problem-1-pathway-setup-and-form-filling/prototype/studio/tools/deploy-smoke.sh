@@ -278,7 +278,7 @@ case_seed() {
   rm -f "$TMP/seed-case.json"
   case "$code" in
     200|201) ;;
-    *) warn "seed: POST /api/runtime/cases answered $code$(problem_code "$TMP/seed-made.json" | sed 's/^./ &/')$(f=$(field detail "$TMP/seed-made.json"); [ -n "$f" ] && printf ': %s' "$f"), so no Sample case was opened (report only, STAGING-SEED)"; return;;
+    *) warn "seed: POST /api/runtime/cases answered $code$(problem_code "$TMP/seed-made.json" | sed 's/^./ &/')$(f=$(field detail "$TMP/seed-made.json"); [ -n "$f" ] || f=$(field message "$TMP/seed-made.json"); [ -n "$f" ] && printf ': %s' "$f"), so no Sample case was opened (report only, STAGING-SEED)"; return;;
   esac
   list=$(get "$BASE/api/runtime/cases" "$TMP/seed-list.json" -H 'x-actor: user-A' -H @"$TMP/staff.h")
   n=$(cases_on "$TMP/seed-list.json")
