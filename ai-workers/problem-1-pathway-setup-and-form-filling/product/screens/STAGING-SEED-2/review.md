@@ -218,3 +218,30 @@ Reviewer: Block 278149121b1d6993e370d11fc246566ea5506ea3
 **Verdict: Block** (REVIEW.md §6: an Important open after round 2 is a Block, and the tech lead decides). R4-I1 is closed by the one-line guard plus a test, or by the tech lead resolving it in one line (for example, "no hand edits of the secret during a dispatch"; REVIEW.md §5). Nothing else in this diff needs a change.
 
 Reviewer: Block cf94615f09dc2158759e337c92b938e48857fcb9
+
+## Round 6 (diff only; Lead 8's line on #6561, comment 7647116683)
+**Head reviewed: 9b89db1eb16bfa6f54dee7b1eb84b94b1e9a83f9.** Commits checked as records only: d85079f1 (review.md), 7f89ea59 and d5e3f36b (PR body).
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing. R4-I1 is closed.**
+
+**Tests (this copy, live AI off, US$0):**
+* `check_staging_wall_user_job.ts`: 34/34.
+* `check_staging_wall_owner.ts`: 22/22 (PostgreSQL 18 on 127.0.0.1:54329).
+* Mutation, on a scratch copy of 9b89db1e: with the new guard line deleted, the "review round 5" lateread test goes red (33/34), so the test proves the guard.
+
+### (1) The Lead's range: `cf94615f..7752bc08`
+* **The guard — correct, and it fixes the root cause.** `staging-wall-user.sh:145` adds `[ "$prev" = "$mine" ] && return 3`. Our own version can only be `AWSPREVIOUS` when a later write has displaced it, so that write is left in place, and the check step dies with "left as it is; run again". This closes the window raised in round 5. A single later write is now never undone at any point in `put_checked`.
+* **The known-limit comment — accurate.** `:133-134` names the one window left: two other writes in about the same second, one before the previous-version read and one before the put-back. It names the reason (no compare-and-set in Secrets Manager) and the only other writer (a person editing by hand). This is the residue round 5 called acceptable.
+* **The test — sound.** The `lateread` lever fires just after the current-version read, which is exactly the round-5 window. The test checks that the later edit stays, that there is one put and no put-back, that the stop words are right, and that no task or password call is made.
+
+### (2) The runbook line (commit 9b89db1e, outside `cf94615f..7752bc08` but asked for in the same Lead line)
+* `deploy/RUNBOOK-deploy.md:56`, right after the "wall user by job" paragraph: "No hand edits of the staging wall-user secret while a dispatch runs (Secrets Manager has no compare-and-set; the job's known limit)." These are the Lead's words verbatim, in the right place. Together with the code comment, it turns the leftover two-writer window into an operating rule.
+
+### (3) Outside the Lead's range, named separately: `7f89ea59..d5e3f36b -- '*.ts'` (CI only; 0d9d3c1d)
+* **Owner suite:** migrations now go through `prisma migrate deploy` on the scratch database (as `start.sh:13` does) instead of `psql -f` on each folder. The migration SQL is the same; `migrate deploy` also writes its `_prisma_migrations` table, and the suite never reads that. **No change to behaviour or coverage.** It still passes 22/22.
+* **Job suite:** `inputs()` reads the file names the fake `aws` lists (`inputs.list`) instead of reading the folder. The same inputs, in call order, so the override and family checks read the same files. `join(studio, "tools/…")` is only a different spelling of the same path. **No change to behaviour or coverage.** It still passes 34/34.
+* No product code changes in this commit; the tech lead accepts it or not, as it is outside the line's range.
+
+**Verdict: Approve.** R4-I1 is fixed (root cause) and proved by a test that fails without the fix; no other Important was ever left open. Per Lead 8, an Approve in this round closes the round-4 Block. This is still a founder merge (`deploy-access.ts`, `service.ts`), and the workflow stays a proposal for a separate pipeline PR.
+
+Reviewer: Approve 9b89db1eb16bfa6f54dee7b1eb84b94b1e9a83f9
