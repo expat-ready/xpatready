@@ -80,7 +80,7 @@ async function signInOnCard(p: Page, email: string) {
   await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.keyboard.press("Enter");
 }
 /** The next request: a move inside the app (My account's Profile link) makes the frame check the session again. */
-async function nextClick(p: Page) { await p.locator('nav[aria-label="My account"] [data-account-section="/account"]').click({ timeout: 15_000 }); }
+async function nextClick(p: Page) { await p.locator('[data-staff-menu] [data-account-section="/account"]').click({ timeout: 15_000 }); }
 /** Opens a person's panel from Team (the Owner's page). */
 async function openPerson(p: Page, email: string, view: "active" | "inactive" = "active") {
   await p.goto(`${BASE}/platform/team${view === "active" ? "" : `?view=${view}`}`); await p.locator("[data-seat-line]").waitFor({ timeout: 30_000 });

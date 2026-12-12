@@ -1,0 +1,48 @@
+# ADOPT-05 review: staff navigation shell (R1.80 anchor), round 1
+
+Head reviewed: `1df9d96c48c80071cf2e71d7d1d51d7ce55b39ae` (branch `claude/screens-adopt05-nav-179707773323963`, diff `origin/main...1df9d96c48`). The branch moved to 3445b79c0e while this review ran; that commit was not reviewed.
+Reviewer: a fresh context that did not build the screen (skill screen-review, root `REVIEW.md`). Own isolated copy on :4445, started from a clean worktree at 1df9d96c48 and stopped afterwards; :4400 not used.
+
+**2 Important, 1 Nit, 0 Pre-existing.** Verdict: **Ship after fixes** (Changes).
+
+## Findings
+1. **Important. `check_bk384_names_browser.ts` crashes on this head** (bug class: a moved selector left stale; a named check no longer passes). `tests/check_bk384_names_browser.ts:136` still clicks `nav[aria-label="Work"] a[data-work-link="${l.to}"]` for every `WORK_MENU` entry. Clients, Cases and Web form are no longer in the Work landmark, so the click never finds its target. Run on :4445: 14 PASS, then `locator.click: Timeout 30000ms exceeded … nav[aria-label="Work"] a[data-work-link="/clients"]` and an uncaught TimeoutError (exit 1). The row's common ADOPT condition ("the named existing checks pass unchanged on a fresh isolated copy") and Q1 (A) both need it green. The builder's evidence leaves this check out. Fix: change the selector to `[data-staff-menu] a[data-work-link="${l.to}"], nav[aria-label="Demo"] a[data-work-link="${l.to}"]` (the side column; Demo already sits inside it), then rerun the whole check.
+2. **Important. The PR body does not meet the tech lead's Q1 condition** (bug class: claim not proved / record missing). In `product/qa/reviews/claude-screens-adopt05-nav-179707773323963.pr-body.md`, Plan step 4 says "the four assertions rewritten (before/after below)", but no before/after follows. The Lead required each of bk384 N3, pf6a DW6, pf18h and demo_link to be "named in the PR body with before and after". Also, "Mutation: to be filled with the check (one per business rule)" is still a placeholder. Fix: add the four before/after pairs (the diff hunks are enough) and one mutation line per rule (for example: BR-3 is caught when the `.filter(entries.length > 0)` in `nav-config.ts:36` is removed; BR-1 is caught when an entry's `group` changes).
+3. **Nit. Home's trail links to itself** (self-link). `nav-config.ts:15`: the Work group's `home` is `/home`, so on Home the trail reads "Work › Home" and "Work" links to the page you are on (checked on :4445). Fix: make `home: null` for Work, or drop the link when it equals the current path.
+
+## The four rewritten assertions (focus 1): none weaker
+* **bk384 N3.** Before: Work's links equal `WORK_MENU`. After: each `WORK_MENU` entry appears exactly once in the side column, and the Work group equals a fixed seven-address list in order. That is equal or stronger. The Firm settings / My account check now names both landmarks. Only line 136 breaks (finding 1).
+* **pf6a DW6.** Before: order equal to `visibleSections`. After: the same set (sorted equality, so duplicates are caught) plus the order `navSections` draws. Placement itself is guarded by the new check's fixed table. 52/52 on :4445.
+* **pf18h.** The menu's first link is still `/home`, and it is also Work's first. 25/25 on :4445.
+* **demo_link.** Still a source regex of the same strength (`navSections(` and the group `aria-label` in frame, `WORK_MENU` and `label: "Work"` in nav-config, Demo unchanged). 10/10.
+
+## New check (focus 2)
+`check_adopt05_nav_shell_browser.ts`: 43/43, exit 0 on :4445.
+* BR-1 placement is guarded by the fixed `TABLE` (lines 37-44), never read from the config. N0 ties that table to both lists exactly. The browser pass checks dupes, misplaced, missing and extra entries at 1440 and 1024 (side column) and at 375 (rows).
+* BR-2 checks the exact visible set against `visibleSections`. BR-3 is a planted list in Node; the builder's working-tree mutation removing the filter fails it.
+* BR-5 and Q2 have a pass and a fail each.
+* The BR-1 and BR-2 "fail" lines are thin self-tests (a counter on a planted array; Team absent). They are accepted because the concept names them so.
+* Not built and not a finding: BR-4 and BR-6 are covered by bk384 Demo and pf31 (76/76 on :4445).
+
+## Key rules, accessibility, scaffold (focus 3-6)
+* `visibleSections` is unchanged (`account-sections.ts` only adds `group`). Work entries are shown to every staff member as before, so no entry appears that was hidden before. The Case officer's menu at 1024 lacks Team, Licences, Security, Offices and the rest (screenshot `adopt05-officer-team@1024.png`).
+* Landmarks: four uniquely named `nav`s in the side column, and four "… sections" rows when narrow. axe found 0 serious or critical at 375, 1024 and 1440. The keyboard walk reaches Team and Enter opens it. Each group is one line at 375, with no sideways scroll.
+* PageScaffold keeps focus behaviour the same: firm profile keeps `tabIndex -1` (`focusable`), offices keeps its heading ref (`tabIndex -1`), and Team gets no tabIndex (as before). pf5s is 25/25 and pf18s offices 28/28.
+* No raw hex was added. `tokens.css` and `email-layout.ts` are not touched.
+
+## D1-D20 (one line each)
+D1 every BR is mapped and tested (except finding 1) · D2 N/A (no data) · D3 one nav config, with groups on the two lists · D4 N/A · D5 reload keeps the menu (pure render) · D6 N/A · D7 N/A (no AI) · D8 better: the group is in the trail on every staff page · D9 four groups make it one glance · D10 headings exactly per concept §5 · D11 N/A · D12 today's classes, as in the 1440 screenshot · D13 axe 0, keyboard walk, 375/1024/1440 (200 % zoom not walked) · D14 team look kept · D15 no new requests · D16 a pass and a fail per BR, but bk384 red · D17 and D20 simulated only · D18 N/A · D19 N/A (shell) · Graph: no new page or route (G1, G2, G4, G5: 0).
+
+## BIC-01 to BIC-20 (EXPERIENCE §6)
+All N/A: this is the staff shell chrome, not a case-side screen (§6 scope).
+
+## Journey score
+7.5/10 (report: `journey-test-reviewer-2026-12-12.md`). It is below the pass mark only because of finding 1 (error recovery and correct data each at ½ until bk384 is green).
+
+## Could not check
+A real screen reader; 200 % zoom; an intended user's unaided walk (D17/D20 stay with the founder); the other 19 changed checks and journeys (selector-prefix only by diff reading: absence assertions became broader, so none is weaker).
+
+## Left out (for the Lead)
+None beyond the concept's own "Not built" (PL-22c page sweep).
+
+Reviewer: Changes 1df9d96c48c80071cf2e71d7d1d51d7ce55b39ae

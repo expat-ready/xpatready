@@ -118,7 +118,7 @@ const reach = async (p: Page, target: Locator, max = 80) => {
   for (let i = 0; i < max; i++) { if (await target.evaluate((el) => el === document.activeElement).catch(() => false)) return; await p.keyboard.press("Tab"); }
   throw new Error("not reached by Tab");
 };
-const menuHas = (p: Page) => p.locator('nav[aria-label="My account"] [data-account-section="/platform/templates"]').count();
+const menuHas = (p: Page) => p.locator('[data-staff-menu] [data-account-section="/platform/templates"]').count();
 const said = async (p: Page, text: string | RegExp) => { await p.locator("[data-template-said-text]").filter({ hasText: text }).waitFor({ timeout: 30_000 }); return p.locator("[data-template-said-text]").innerText(); };
 const previewHas = async (p: Page, where: "subject" | "body", text: string) => { await p.locator(`[data-preview-${where}]`).filter({ hasText: text }).waitFor({ timeout: 20_000 }); return true; };
 const bodyOf = (p: Page) => p.locator("[data-template-body]").inputValue();

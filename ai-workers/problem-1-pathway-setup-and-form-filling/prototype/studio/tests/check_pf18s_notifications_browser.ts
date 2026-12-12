@@ -95,7 +95,7 @@ try {
   const coGroups = await groupsOn(p), apiCo = await api(TOFF, "GET", "/platform/me/notifications");
   const holdsInvoices = (await api(TOFF, "GET", "/platform/me")).text.includes("agent/invoice:list");
   ok("PF-18s DN1: the Case Officer has the Notifications entry and sees exactly the API's groups: 1-5, plus Payments only when they hold agent/invoice:list; each with In app and Email named for the group",
-    await p.locator('nav[aria-label="My account"] [data-account-section="/account/notifications"]').count() === 1
+    await p.locator('[data-staff-menu] [data-account-section="/account/notifications"]').count() === 1
       && JSON.stringify(coGroups) === JSON.stringify(["WORK_HANDED_TO_ME", "NEEDS_YOU", "MY_DEADLINES", "CLIENT_MESSAGED_ME", "MENTIONS", ...(holdsInvoices ? ["PAYMENTS"] : [])])
       && JSON.stringify(coGroups) === JSON.stringify(apiCo.body.groups.map((g: { group: string }) => g.group))
       && await p.getByRole("checkbox", { name: "Email for Mentions" }).count() === 1, coGroups);

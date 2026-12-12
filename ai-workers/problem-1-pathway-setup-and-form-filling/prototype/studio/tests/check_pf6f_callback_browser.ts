@@ -58,7 +58,7 @@ const posts = (p: Page) => seen.filter((s) => s.page === p && s.method === "POST
 const profileShown = (p: Page, email: string) => p.locator("[data-account]", { hasText: email }).waitFor({ timeout: 20_000 });
 /** Whether "Signing you in…" is still showing after the page has had time to decide (3 s). */
 /** PF-18h: a callback that signs in lands on Home; My account then shows who it is. */
-const landed = async (p: Page, email: string) => { await p.waitForURL(`${BASE}/home`, { timeout: 20_000 }); await p.locator('nav[aria-label="My account"] [data-account-section="/account"]').click(); await profileShown(p, email); };
+const landed = async (p: Page, email: string) => { await p.waitForURL(`${BASE}/home`, { timeout: 20_000 }); await p.locator('[data-staff-menu] [data-account-section="/account"]').click(); await profileShown(p, email); };
 const stuck = async (p: Page) => { await p.waitForTimeout(3000); return (await p.locator("[data-loading]").count()) > 0; };
 
 // One invitee: the run lends the Sample firm's plan seats and gives them back in the finally, whatever fails.

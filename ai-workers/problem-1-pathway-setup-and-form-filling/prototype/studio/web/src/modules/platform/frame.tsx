@@ -1,5 +1,5 @@
 // PF-6 part 1 (concept pf-6-staff r2 §1, §4): the firm staff's own frame: the app's one Frame (BK-3) named for the firm,
-// the signed-in person's name and Sign out in the header, and the My account menu from ACCOUNT_SECTIONS. No simulated-
+// the signed-in person's name and Sign out in the header, and the staff menu from nav-config.ts (ADOPT-05). No simulated-
 // person control (the Studio's demo menu stays out of it, P-35): every call goes through `staffApi`'s bearer token.
 // Until someone is signed in it shows the sign-in card; a session ended by a newer sign-in shows "Signed in elsewhere".
 import * as React from "react";
@@ -9,8 +9,8 @@ import { Frame, useWhere, type Crumb } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import type { Me } from "@/modules/front-office/sales/contract";
 import { cn } from "@/lib/utils";
-import { ACCOUNT_SECTIONS, visibleSections } from "./account-sections";
-import { DEMO_MENU, WORK_MENU } from "./home/release-one-menu";   // BK-384: the Release 1 screens, in the left menu
+import { DEMO_MENU } from "./home/release-one-menu";   // the Demo group (BK-384, review I2)
+import { navSections, placeCrumb, type NavEntry } from "./nav-config";   // ADOPT-05: the one nav config
 import { useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo group only where /api/demo is served
 import { useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1
 import { signOutStaff, staffApi, StaffApiError, useLocalSignIn, useMe, useRestoringSession, useSessionEnd, useStaffToken } from "./session";
@@ -77,33 +77,34 @@ export const usePlatformStaff = () => React.useContext(MeCtx)!;
 
 function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   const item = ({ isActive }: { isActive: boolean }) => cn("flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
-  const links = visibleSections(ACCOUNT_SECTIONS, me.keys).map((s) => <NavLink key={s.path} to={s.path} end className={item} data-account-section={s.path}>{s.label}{s.count === "tasks-badge" ? <TasksCount keys={me.keys} /> : null}</NavLink>);
-  // BK-384: the Release 1 screens My account does not list ("Work"), where the staff Home's box listed them; first, so they
-  // show without scrolling (review n3). The public pages sit last in a marked Demo group (review I2, EXPERIENCE §1).
-  const work = WORK_MENU.map((l) => <NavLink key={l.to} to={l.to} end title={l.hint} className={item} data-work-link={l.to}>{l.label}</NavLink>);
+  // ADOPT-05 (CR-870): the groups and their entries from the one nav config (nav-config.ts), the same in both menus; an
+  // entry keeps the attribute of the list it comes from (data-account-section with its count, or data-work-link).
+  const link = (e: NavEntry) => e.source === "account"
+    ? <NavLink key={e.to} to={e.to} end className={item} data-account-section={e.to}>{e.label}{e.count === "tasks-badge" ? <TasksCount keys={me.keys} /> : null}</NavLink>
+    : <NavLink key={e.to} to={e.to} end title={e.hint} className={item} data-work-link={e.to}>{e.label}</NavLink>;
+  const sections = navSections(me.keys);
   const demo = DEMO_MENU.map((l) => <NavLink key={l.to} to={l.to} end title={l.hint} className={item} data-work-link={l.to} data-demo-link>{l.label}</NavLink>);
   const head = (t: string) => <p className="px-3 pb-2 text-xs font-medium text-text-muted">{t}</p>;
   const demoBox = "rounded-lg border border-dashed border-border";
   // DEMO-MENU: off a local copy /api/demo is a 404 and the Sample firm's pages are not there: no Demo group.
   const local = useDemoOn(), recording = useRecording();
   const demoOn = local && !recording;   // IR-1: and never while recording
-  // Below 768 px the side column is hidden (as every area's menu): the same entries show as rows above the page, each named.
+  // Below 768 px the side column is hidden (as every area's menu): the same groups show as rows above the page, each named.
   // PF-19ms (Lead 46 on #5621): each row is one line that scrolls sideways inside itself (the page never does), so the menu
-  // stays three lines however many entries a role sees and the page's heading shows on the first screen; wrapped rows had
-  // grown to ten lines, so focusing the heading scrolled the links under the sticky header (axe target-size at 375 px).
+  // stays one line per group however many entries a role sees and the page's heading shows on the first screen.
   return small
-    ? <div className="-mt-2 mb-4 flex flex-col gap-2 md:hidden">
-        <nav aria-label="Work sections" className="flex items-center gap-1 overflow-x-auto"><span className="shrink-0 pr-1 text-xs font-medium text-text-muted">Work</span>{work}</nav>
-        <nav aria-label="My account sections" className="flex items-center gap-1 overflow-x-auto"><span className="shrink-0 pr-1 text-xs font-medium text-text-muted">My account</span>{links}</nav>
+    ? <div className="-mt-2 mb-4 flex flex-col gap-2 md:hidden" data-staff-menu-small>
+        {sections.map((s) => <nav aria-label={`${s.group.label} sections`} key={s.group.id} className="flex items-center gap-1 overflow-x-auto" data-nav-group={s.group.id}><span className="shrink-0 pr-1 text-xs font-medium text-text-muted">{s.group.label}</span>{s.entries.map(link)}</nav>)}
         {demoOn ? <nav aria-label="Demo sections" className={cn("flex items-center gap-1 overflow-x-auto p-1", demoBox)}><span className="shrink-0 px-1 text-xs font-medium text-text-muted">Demo</span>{demo}</nav> : null}</div>
-    : <div className="hidden w-52 shrink-0 border-r border-border bg-surface-raised p-3 md:block">
-        <nav aria-label="Work">{head("Work")}{work}</nav>
-        <nav aria-label="My account" className="mt-4">{head("My account")}{links}</nav>
+    : <div className="hidden w-52 shrink-0 border-r border-border bg-surface-raised p-3 md:block" data-staff-menu>
+        {sections.map((s, i) => <nav aria-label={s.group.label} key={s.group.id} className={i ? "mt-4" : undefined} data-nav-group={s.group.id}>{head(s.group.label)}{s.entries.map(link)}</nav>)}
         {demoOn ? <nav aria-label="Demo" className={cn("mt-4 pt-2", demoBox)}>{head("Demo · public pages")}{demo}</nav> : null}</div>;
 }
 
 function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; label: string } | null; area?: Area }) {
-  useWhere([area ? { label: area.label, to: area.home } : { label: "My account", to: "/account" }, ...crumbs], back);
+  const loc = useLocation();
+  // ADOPT-05 Q2 (the tech lead on #6626): the first crumb names the page's menu group ("Firm settings › Team"), from the nav config.
+  useWhere([area ? { label: area.label, to: area.home } : placeCrumb(loc.pathname), ...crumbs], back);
   return null;
 }
 /** FO-3st1: a staff area other than My account (Bookings) inside this one session holder: its name on the place line and

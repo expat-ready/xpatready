@@ -269,9 +269,11 @@ try {
   await pm.context().close();
 
   // ---------------------------------------------------------------------------------------------- landing and menu
-  const pl = await tab(TO); await pl.goto(`${BASE}/account`); await pl.locator('nav[aria-label="My account"] [data-account-section="/home"]').waitFor({ timeout: 60_000 });
-  await pl.locator('nav[aria-label="My account"] [data-account-section="/home"]').click(); await pl.waitForURL(`${BASE}/home`); await section(pl).waitFor();
-  ok("PF-18h: Home is the first entry of the staff menu and opens the Home page", (await pl.locator('nav[aria-label="My account"] a').first().getAttribute("data-account-section")) === "/home");
+  const pl = await tab(TO); await pl.goto(`${BASE}/account`); await pl.locator('[data-staff-menu] [data-account-section="/home"]').waitFor({ timeout: 60_000 });
+  await pl.locator('[data-staff-menu] [data-account-section="/home"]').click(); await pl.waitForURL(`${BASE}/home`); await section(pl).waitFor();
+  // ADOPT-05 (Q1 (A)): Home heads the Work group, so it is still the menu's first entry.
+  ok("PF-18h: Home is the first entry of the staff menu (the Work group's first) and opens the Home page", (await pl.locator('[data-staff-menu] a').first().getAttribute("data-account-section")) === "/home"
+    && (await pl.locator('[data-staff-menu] nav[aria-label="Work"] a').first().getAttribute("data-account-section")) === "/home");
   await pl.context().close();
   ok("PF-18h: no page error in any tab", errs.length === 0, errs);
 } catch (e) {
