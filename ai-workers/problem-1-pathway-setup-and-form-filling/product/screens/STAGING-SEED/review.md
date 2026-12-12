@@ -25,3 +25,23 @@ screen-review walk and the journey test do not apply, because nobody sees any ch
 * Part 2 (the wall user job, a pipeline file the founder merges) is named in the PR body as its own PR.
 
 Reviewer: Approve deceeebabba14023b5eb65f356e804a223e57eb3
+
+## Round 2 (diff only, P-277: `git diff deceeebabba..6f88285a69`)
+
+Head `6f88285a69c8137083e81247a83c9cb7a7c55bf2`. I read only that diff: four files, which are `tools/deploy-smoke.sh`, `tests/check_pf8cs_smoke_signin.ts`, the PR body and this review.md (the builder committed it).
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+### Round 1 nits, checked
+* **Nit 1: fixed.** `tools/deploy-smoke.sh:281` now uses `field message` when `detail` is empty. A real `fail()` (`api/src/core.ts:156`, Nest's `{statusCode, message}`) now shows its words. The new test "no licensed representative" proves the fallback. `bash -n` passes. The code is still bash 3.2 safe: `[ ] || f=$( )` sits inside `$( )`, with nothing new.
+* **Nit 2: fixed.** The leak check (`tests/check_pf8cs_smoke_signin.ts:308`) now also checks `replay.keys.values()`, which is the replayed id `c0ffee02-…` set at `:287`, and adds the `lic` run.
+* **Nit 3: fixed.** The fake's `refuse` answer (`:100`) now has `fieldError`'s shape from `api/src/runtime.ts:69`: `type …/problems/validation`, `detail` and `errors[]`, with no `code`. Only the `title` text is different ("Check the form" against "Some details need fixing"), and the script never prints the title. The expected line drops the code to match.
+* **Evidence file:** `git diff deceeebabba..6f88285a69 -- '*check_forms_channels.json'` and `git diff origin/main...6f88285a69 -- '*check_forms_channels.json'` are both empty. The net diff leaves `evidence/forms-channels/check_forms_channels.json` alone, as asked.
+* **Tests (live AI off, US$0):** `npx tsx --tsconfig api/tsconfig.json tests/check_pf8cs_smoke_signin.ts` gives 49/49 and exit 0.
+
+### Finding
+4. **Nit: the new test's example refusal has the wrong shape** (bug class: fake does not match the app, the same class as nit 3). `tests/check_pf8cs_smoke_signin.ts:101` sends "Your firm has no licensed representative…" as a plain `{statusCode, message}`. The test name and comment at `:298` call it "a plain fail()", and so does question 1 in the PR body. In the app, that sentence comes from `openingTeam` (`engine/runtime/team.ts:43`), and `createCase` raises it with `fieldError` (`api/src/runtime.ts:354`). It therefore arrives as `detail`, which round 1 already printed. The script handles both shapes, so behaviour and the staging risk are unchanged. Only the example is wrong. Fix: use a sentence that really comes from `fail()`, such as `No such combination.` (404), or the `"…" has no released version yet` 409. Also correct the wording "a plain fail()" in question 1 of the PR body.
+
+No Important is open. This is not a risky PR: no money, permission, schema or CI-rule change.
+
+Reviewer: Approve 6f88285a69c8137083e81247a83c9cb7a7c55bf2

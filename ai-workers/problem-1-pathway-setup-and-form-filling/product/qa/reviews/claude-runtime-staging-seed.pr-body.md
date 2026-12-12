@@ -43,8 +43,11 @@ Reviewer: Approve, 0 Important, 3 Nit. Each nit was fixed in the next commit:
 3. The fake's field refusal now has the app's shape (`fieldError`: `detail` and `errors[]`, no `code`).
 No breaker: no money, schema, permission or screen change.
 
+## Review round 2 (at 6f88285a69c8137083e81247a83c9cb7a7c55bf2, diff only)
+Reviewer: Approve, 0 Important, 1 Nit. The round-1 nits are fixed and the evidence file is untouched in the net diff. Nit 4 (the test's "no licensed representative" example has a plain `fail()` shape; in the app it is a `fieldError`, so `detail`) is a follow-up, not a code change here. The script reads `detail` first and falls back to `message`, so it prints both shapes. Question 1 below is worded to match. This head adds records only (the round-2 notes, this body).
+
 ## Questions for the tech lead
-1. **A staging risk the reviewer named (not a finding):** suppose staging's smoke firm has only the Owner that `first-owner.ts` made, with no licence record. Then even with a released combination the app refuses with 400 "Your firm has no licensed representative, so a case cannot open yet." (`engine/runtime/team.ts:43`), and check 6b prints exactly that as a WARN. My recommendation: if it shows, the A2 follow-up row also names the Sample licence for the smoke Owner, given through the app's own staff settings path.
+1. **A staging risk the reviewer named (not a finding):** suppose staging's smoke firm has only the Owner that `first-owner.ts` made, with no licence record. Then even with a released combination the app refuses with 400 "Your firm has no licensed representative, so a case cannot open yet." (`engine/runtime/team.ts:43`, raised by `fieldError`, so it arrives as `detail`), and check 6b prints exactly that as a WARN. My recommendation: if it shows, the A2 follow-up row also names the Sample licence for the smoke Owner, given through the app's own staff settings path.
 2. Part 2 (the wall user job) follows as its own PR, a pipeline file: the founder merges it, plus one `cdk deploy` of `deploy-access.ts` (both named in its body), as your answer on #6466.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
