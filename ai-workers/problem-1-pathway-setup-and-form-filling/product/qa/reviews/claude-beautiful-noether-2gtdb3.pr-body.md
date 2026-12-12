@@ -15,7 +15,7 @@ evidence lane: no app code changes.
 * Output (git-ignored): `studio/var/demo-capture/<stamp>/`, holding `video.webm`, one PNG per scene and `capture.json` (per scene: verdict, URL, chrome found, errors, notes, and the commit).
 
 **Checks and results** (each command and its exit code):
-* **The check:** `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/demo/capture-demo.ts pl6cap 4486` (from `prototype/`, branch head 9634e3d5b6; the app as on main 7343284484). **Exit 0, 12 of 12 scenes PASS.** None of IR-1's demo strings shows at any scene and there are no page errors. `video.webm` is 10.7 MB. Reset PASS (pipeline values in 4 stages; 3 of 4 filings submitted).
+* **The check:** `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/demo/capture-demo.ts pl6cap 4486` (from `prototype/`, branch head 06e96910da after review round 1; the app as on main 7343284484, origin/main 2e3f756857 then; run 2026-12-12T04-31-47). **Exit 0, 12 of 12 scenes PASS.** None of IR-1's demo strings shows at any scene and there are no page errors. Scene 7 is reached by the officer's hand-off button. `video.webm` is 10.8 MB. Review round 1 (Changes on 00c219d6): I1 hand-off count read after the click, fixed (read before); N1 scene 5 reason, fixed (a local copy has a test signing page); N2 `capture.json` now records head and main; N3 every chrome entry must parse, else exit 2. Reset PASS (pipeline values in 4 stages; 3 of 4 filings submitted).
 * **Mutation:** `… capture-demo.ts pl6mut 4487 --recording-off` (recording mode stays off): **exit 1, 7 of 12 scenes**. Scenes 6–10 (the case side) FAIL, each naming the strings: "Acting as", "Simulated", "(simulated)", the "Stand-in" chip and the "(as …)" suffix (scene 7 names the first three). Scenes 1–5 and 11 show no demo chrome even with recording off, as IR-1 expects.
 * **Tries: 3** (the brief allows 3).
   * Try 1: 9/12. Scene 1 failed because `/` sends staff to Home, so scene 1 is now filmed before sign-in. Scene 4 failed for a missing fee, and scene 5 depended on it. Video was missing: this cloud image has Playwright's ffmpeg-1011, but this Playwright needs ffmpeg-1013.
@@ -48,7 +48,7 @@ evidence lane: no app code changes.
 
 Docs read: playwright@1.64.1 Video.saveAs, Video.delete, Video.path (the package's own docs, `node_modules/playwright-core/types/types.d.ts`, interface Video; playwright.dev is not reachable from this session). `recordVideo` as `tests/journeys/record.ts` already uses it.
 
-**Done when:** the capture shows every scene of DEMO-SCRIPT in order with none of IR-1's demo strings in the page text at each scene and no page error, exit 0 ✔ · the mutation (recording off) fails it ✔ · the how-to names each scene's URL and its fallback ✔ · both are in the private home with the commit of main they were made on (7343284484) ✔. Stop after 3 tries.
+**Done when:** the capture shows every scene of DEMO-SCRIPT in order with none of IR-1's demo strings in the page text at each scene and no page error, exit 0 ✔ · the mutation (recording off) fails it ✔ · the how-to names each scene's URL and its fallback ✔ · both are in the private home (expat-ready/private b328b92) with the commit they were made on (head 06e96910da, app as on main 7343284484) ✔. Stop after 3 tries.
 
 Mutation: `--recording-off` keeps IR-1's recording mode off, and the capture exits 1, naming the demo chrome it finds at each scene.
 
