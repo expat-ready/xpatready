@@ -291,19 +291,20 @@ try {
     }
     ok("FO-3w (break M3, WCAG 2.4.11): at 360 px no focused time is hidden behind the Move bar", hidden.length === 0, hidden.slice(0, 3));
     // NIGHTLY-RED-1211 (nightly 48928209184, j_42 W2): a sticky bar over the list hid part of a time (axe target-size, WCAG 2.5.8),
-    // and which time depended on the hour. The times now scroll in their own box with the bar below it: at every scroll of the box
-    // and the page, no time sits under the bar and axe's target-size rule finds nothing.
+    // and which time depended on the hour. The times now scroll in their own box with the bar below it. The geometry check (no time
+    // under the bar at any scroll) is the regression guard: it fails on the old sticky layout. axe's target-size rule is a second
+    // signal only (at 360 px it did not catch the old layout).
     const under: string[] = [], small: string[] = [];
     for (const y of [0, 37, 101, 233, 377, 519, 811, 1301]) {
       await v.p.evaluate((yy) => { scrollTo(0, yy); const l = document.querySelector<HTMLElement>("[data-move-list]"); if (l) l.scrollTop = yy; }, y);
-      const hit = await v.p.evaluate(() => { const bar = document.querySelector("[data-move-bar]")!.getBoundingClientRect(), box = document.querySelector("[data-move-list]")!.getBoundingClientRect();
+      const hit = await v.p.evaluate(() => { const barE = document.querySelector("[data-move-bar]"), boxE = document.querySelector("[data-move-list]"); if (!barE || !boxE) return ["no list box or Move bar"]; const bar = barE.getBoundingClientRect(), box = boxE.getBoundingClientRect();
         return [...document.querySelectorAll<HTMLElement>("[data-move] [role=radio]")].filter((e) => { const r = e.getBoundingClientRect(); const top = Math.max(r.top, box.top), bottom = Math.min(r.bottom, box.bottom); return bottom > top && bottom > bar.top + 0.5 && top < bar.bottom - 0.5; }).map((e) => e.getAttribute("aria-label") ?? ""); });
       under.push(...hit.map((h) => `${y}: ${h}`));
       const r = await new AxeBuilder({ page: v.p }).withRules(["target-size"]).analyze();
       small.push(...r.violations.flatMap((x) => x.nodes.map((n) => `${y}: ${n.target.join(" ")}`)));
     }
     ok("FO-3w (NIGHTLY-RED-1211, WCAG 2.5.8) pass: at 360 px, at every scroll of the list and the page, no time sits under the Move bar", under.length === 0, under.slice(0, 3));
-    ok("FO-3w (NIGHTLY-RED-1211, WCAG 2.5.8) fail: axe's target-size rule finds no time too small or partly hidden at any of those scrolls", small.length === 0, small.slice(0, 3));
+    ok("FO-3w (NIGHTLY-RED-1211, WCAG 2.5.8): axe's target-size rule finds no time too small or partly hidden at any of those scrolls", small.length === 0, small.slice(0, 3));
     await v.ctx.close(); await ctx.close();
   }
   ok("FO-3w AG-4-36 rule 10: the token never travels in a query string (every API call's query is empty or slots' tz)", queries.every((q) => q === "" || /^\?(from=[^&]+&to=[^&]+&)?tz=[^&]+$|^\?from=[^&]+&to=[^&]+$/.test(q)), queries.filter((q) => q !== "").slice(0, 5));
