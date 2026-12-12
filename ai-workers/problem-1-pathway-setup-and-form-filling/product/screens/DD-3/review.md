@@ -116,3 +116,40 @@ same `web/dist`), so I gave no journey score.
   merged deploy).
 
 Reviewer: Changes e5c321c5fb8b56fec18a6e9f244c7f4a93fb1d05
+
+---
+
+# Round 2 (diff only): `git diff e5c321c5fb 8a294eded1`
+
+Head reviewed: **8a294eded13dc67525814bb738396975f0516a7d**. I read only the diff since round 1's head (e5c321c5fb).
+The code fixes are in 9facb9371f. 8a294eded1 adds only this review and the PR body's answers.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing** (no new findings)
+
+## Round-1 findings
+* **1 (Important), fixed. It fixes the root cause.**
+  * The change: `docx.ts:172` now starts the worker as ``./docx-worker${extname(fileURLToPath(import.meta.url))}``.
+    The worker file is now picked by the extension `docx.ts` was loaded with, not a hard-coded `.ts`.
+  * New sweep: `tests/check_dd3_compiled_paths.ts` refuses a hard-coded `.ts`, `.tsx` or `.mts` file name inside
+    `new URL(` or `new Worker(` across the code the API compiles. So the same kind of bug is caught elsewhere too, not
+    only in this one file.
+  * The test, run here in a worktree of 8a294eded1:
+    * 7 passed, 0 failed.
+    * With round 1's `docx.ts` put back: 5 passed, 2 failed. The failures name
+      `docx.ts: new Worker(new URL("./docx-worker.ts"`.
+  * The compiled tree, run here: the builder's replayed tree was rebuilt at 9facb9371f, and its `docx.js` holds the new
+    file name. A probe ran with `NODE_OPTIONS=--no-experimental-strip-types` (the run stage's setting):
+    * `placeholdersOf` returns `['client.name']`.
+    * `renderDocx` returns 1007 bytes.
+    * It exits 0.
+* **2 (Nit), fixed.**
+  * The Dockerfile comments (lines 27 to 28 and 75) are corrected.
+  * The run stage sets `NODE_OPTIONS=--no-experimental-strip-types`. With it, `node docx-worker.ts` stops at once with
+    `ERR_UNKNOWN_FILE_EXTENSION`, so a stray `.ts` load fails loudly.
+  * The setting is only in the `run` stage. The `migrate` target (built FROM build) does not get it.
+* **3 (Nit), fixed.** `features.ts:55`'s message now names `${SRC_EXT}`.
+
+## Journey test
+Not applicable: this row has no screen (as in round 1).
+
+Reviewer: Approve 8a294eded13dc67525814bb738396975f0516a7d
