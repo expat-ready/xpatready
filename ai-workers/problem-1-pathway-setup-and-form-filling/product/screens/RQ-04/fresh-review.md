@@ -84,3 +84,26 @@ What I could not check: a browser walk of the 409, a real RDS runner (Important 
 Changes. Both Important findings have clear, small fixes, each proved by an existing house suite. Because the PR is risky (a migration), each must be fixed or resolved with a one-line reason before Approve.
 
 Fresh reviewer: Changes 0d5c8fb760f1eac80aeb4b6e17e574638d779e7f
+
+## Re-review (diff only: 0d5c8fb760..80eb542176; REVIEW.md §6, the fresh reviewer's second round)
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff). Both earlier Important findings are fixed. Nits 3 and 4 stay as follow-ups, as before.
+
+I read only `git diff 0d5c8fb760f1eac80aeb4b6e17e574638d779e7f..80eb542176058d93244d435300dc507865c1dbbc`: `migration.sql` (+17/-2), `check_pf12_walls.ts` (+4), the PR body, and this file as committed (the same as my copy).
+
+* **Important 1: fixed (root cause).** `migration.sql:15-38` now handles the walls inside the `$chk$` DO block, in the PF-8b F7 shape of `20261116030000_fo7mv_move_list`:
+  * the walls `ARRAY['runtime_case','case_client']`;
+  * the `rolsuper OR rolbypassrls` test;
+  * `LOCK … ACCESS EXCLUSIVE`, then NO FORCE on the tables that were forced;
+  * the `0_pf12_firm_first` step-aside;
+  * after the check, the gate enabled again and FORCE put back.
+
+  When the check refuses, the transaction rolls back and the walls come back with it. The step-aside is not needed for a read-only check, but it matches the house pattern and does no harm.
+* **Important 2: fixed.** `check_pf12_walls.ts:58-61` names `case_client_kind_match` in `FIRM_FILL_INVOKER`, with the reason I accepted in round 1: it reads only the client of the case's own firm, inside the caller's walls, and writes nothing. The PR body names this file outside the touch list.
+* My runs at 80eb542176 (never :4400):
+  * `check_pf8b_f7_data_walls.ts 15468`: **17/17, exit 0** (1 failed at 0d5c8fb760);
+  * `check_pf12_walls.ts`: **111 passed, 0 failed, exit 0** (1 failed at 0d5c8fb760);
+  * `check_case_rq04_client_kind.ts 4772 xr_studio_rq04g` on a fresh copy: **17/17**.
+* Risky PR (§5): both Important findings are fixed, and none is open. The journey score stands at 8/10.
+
+Fresh reviewer: Approve 80eb542176058d93244d435300dc507865c1dbbc
