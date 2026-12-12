@@ -1,0 +1,4 @@
+{
+  "note": "Raw hex colours in web/src code, counted by tools/count-hex.mjs (PL-10). New colours go in web/src/styles/tokens.tokens.json. Lower the total when a screen moves its colours to tokens; never raise it.",
+  "total": 76
+}
