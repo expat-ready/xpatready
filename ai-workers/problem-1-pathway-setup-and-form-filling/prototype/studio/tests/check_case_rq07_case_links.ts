@@ -178,9 +178,9 @@ try {
   const viaRoute = (b: unknown) => run(async () => route.link({ platform: all }, A1.id, b));
   const rowsBefore = count();
   const missing = await viaRoute({ kind: "RELATED" }), malformed = await viaRoute({ toCaseId: "not-a-uuid", kind: "RELATED" });
-  ok("CS-V1 RQ-07 route fail: a body with a missing field (no toCaseId) is 422 naming toCaseId; the service is not called, nothing written",
+  ok("CS-V1 RQ-07 route fail: a body with a missing field (no toCaseId) is 422 naming toCaseId and never reaches the service (so nothing can be written)",
     missing.status === 422 && missing.body?.code === "INVALID_BODY" && !!missing.body?.fields?.toCaseId && reached === 0 && count() === rowsBefore, { status: missing.status, fields: missing.body?.fields, reached });
-  ok("CS-V1 RQ-07 route fail: a body with a malformed field (toCaseId not an id) is 422 naming toCaseId; the service is not called, nothing written",
+  ok("CS-V1 RQ-07 route fail: a body with a malformed field (toCaseId not an id) is 422 naming toCaseId and never reaches the service (so nothing can be written)",
     malformed.status === 422 && malformed.body?.code === "INVALID_BODY" && !!malformed.body?.fields?.toCaseId && reached === 0 && count() === rowsBefore, { status: malformed.status, fields: malformed.body?.fields, reached });
   const fine = await viaRoute({ toCaseId: A3.id, kind: "RELATED" });
   ok("CS-V1 RQ-07 route pass: a correct body reaches the service", fine.status === 200 && reached === 1, { status: fine.status, reached });
