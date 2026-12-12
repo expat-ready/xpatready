@@ -1,0 +1,131 @@
+# SEC-3 (P-999 security and scale proof pack; DD-5, CR-714): one k6 load run against STAGING ONLY, started by hand.
+# Script and rules: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/load/sec3.k6.js (refuses any
+# host but staging's, stops if the server does not name environment `test`, stops at a 5xx storm). Tool gate record:
+# product/design/tech-gate-k6-2026-12-11.md (k6 v1.7.1, AGPL-3.0, release tarball checked by SHA-256, usage report off).
+#   * workflow_dispatch only, from main only: staging's AWS role trusts main alone (RUNBOOK-deploy.md), and the job
+#     refuses any other ref before it asks AWS for anything. Never on a push, a pull request or a schedule.
+#   * The staging deploy role is used only to read the smoke staff user's secret (xr/staging/SMOKE_STAFF_TOTP,
+#     SmokeStaffRead); the secret goes to k6 in one environment variable and is never printed.
+#   * One run at a time, in group staging-security-scans; SEC-2's ZAP workflow (not written yet) is to name the same group,
+#     so the two never load staging in the same minutes.
+#   * A staging deploy must not land during the run (review B1 on #6468): the job refuses to start while a deploy run is
+#     queued or running, notes the digest staging runs before and after, and calls the run VOID (job fails) if they
+#     differ or if any deploy run was created while the load ran (a deploy that failed its smoke test and rolled back to
+#     the same digest still served another build for a while: Copilot on #6468). It does not join deploy's own concurrency group: GitHub keeps one waiting run per group, so a queued load
+#     run would cancel a waiting deploy.
+#   * A budget miss does not fail the job (it is a finding with a backlog row, never a retry); a refusal, a stop at the
+#     5xx storm, or no report does.
+# Cost: GitHub minutes (public repository: US$0), about 30 minutes per run.
+name: load-sec3
+on:
+  workflow_dispatch:
+    inputs:
+      firms_today:
+        description: "Firms on staging today (Sample load = this × 10; SA-1B-278: 20 staff per firm, 20% active)"
+        required: true
+        default: "1"
+permissions: {}
+concurrency: { group: staging-security-scans, cancel-in-progress: false }
+env:
+  STUDIO: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+  K6_VERSION: v1.7.1
+  K6_SHA256: cc127a656f734f8ea1e89f8a417777905ae6a93d42f3e763e95313518180655b
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: read, id-token: write, actions: read }
+    env:
+      ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
+      STAGING_URL: ${{ vars.STAGING_URL }}
+      STAGING_SELF_SIGNED: ${{ vars.STAGING_SELF_SIGNED }}
+      FIRMS_TODAY: ${{ inputs.firms_today }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: main only, staging only
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::load-sec3 runs from main only (staging's role trusts main)"; exit 1; }
+          printf '%s' "$FIRMS_TODAY" | grep -qE '^([1-9]|1[0-9]|20)$' || { echo "::error::firms_today must be a whole number from 1 to 20"; exit 1; }
+          [ -n "$STAGING_URL" ] || { echo "::error::the repository variable STAGING_URL is empty"; exit 1; }
+      - name: no staging deploy queued or running (review B1)
+        run: |
+          set -euo pipefail
+          # the overlap window starts here, before the busy check: a deploy created after this moment voids the run
+          # (fresh review on #6468: setting it later left a gap of minutes that neither check saw)
+          echo "LOAD_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          busy=0
+          for st in queued in_progress waiting pending requested; do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?status=$st&per_page=1" --jq '.total_count')
+            busy=$((busy + n))
+          done
+          [ "$busy" = 0 ] || { echo "::error::a deploy run is queued or running: start load-sec3 again when it has finished (a deploy during the run would void it)"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version-file: .nvmrc }
+      - name: k6 from its GitHub release, checked by SHA-256 (tech-gate-k6-2026-12-11.md)
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o k6.tgz "https://github.com/grafana/k6/releases/download/$K6_VERSION/k6-$K6_VERSION-linux-amd64.tar.gz"
+          echo "$K6_SHA256  k6.tgz" | sha256sum -c -
+          tar xzf k6.tgz
+          echo "$RUNNER_TEMP/k6-$K6_VERSION-linux-amd64" >> "$GITHUB_PATH"
+      - name: the script's own check (refuses production and any other host) before staging is touched
+        working-directory: ${{ env.STUDIO }}
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          npx tsx tests/check_sec3_load.ts
+      - name: AWS credentials by OpenID Connect (one hour; masked)
+        run: |
+          set -euo pipefail
+          tok=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$tok"
+          read -r key secret session < <(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" \
+            --role-session-name "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-load-sec3" --web-identity-token "$tok" --duration-seconds 3600 \
+            --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
+          for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
+          { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
+      - name: the digest staging runs before the load (review B1)
+        run: |
+          set -euo pipefail
+          d=$(bash "$STUDIO/tools/rollback.sh" --current --stage staging)
+          printf '%s' "$d" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "::error::could not read the digest staging runs"; exit 1; }
+          echo "DIGEST_BEFORE=$d" >> "$GITHUB_ENV"; echo "staging runs $d"
+      - name: k6 load run on staging (Sample load)
+        working-directory: ${{ env.STUDIO }}
+        run: |
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/sec3"
+          staff=$(aws secretsmanager get-secret-value --region ca-central-1 --secret-id xr/staging/SMOKE_STAFF_TOTP --query SecretString --output text) \
+            || { echo "::error::the smoke staff user's secret could not be read (RUNBOOK-deploy.md §smoke staff user)"; exit 1; }
+          for f in password totpKey; do v=$(printf '%s' "$staff" | jq -r ".$f // empty"); [ -n "$v" ] && echo "::add-mask::$v"; done; v=""
+          insecure=0; [ "$STAGING_SELF_SIGNED" = 1 ] && insecure=1
+          SEC3_STAFF="$staff" SEC3_BASE="${STAGING_URL%/}" SEC3_INSECURE="$insecure" SEC3_FIRMS_TODAY="$FIRMS_TODAY" \
+            SEC3_COMMIT="$GITHUB_SHA" SEC3_RUN="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" SEC3_OUT="$RUNNER_TEMP/sec3" \
+            k6 run --no-usage-report --quiet tools/load/sec3.k6.js
+          code=$?; staff=""
+          echo "k6 exit $code (0 every budget met; 99 a threshold crossed: a budget miss, or the run-wide 5xx stop; 107/108 refused, or stopped by the script: a setup refusal or 10 bad answers in a row)"
+          [ -f "$RUNNER_TEMP/sec3/sec3-report.md" ] || { echo "::error::no report was written"; exit 1; }
+          cat "$RUNNER_TEMP/sec3/sec3-report.md" >> "$GITHUB_STEP_SUMMARY"
+          # VOID first (review round 2 nit): a storm caused by a redeploy is reported as VOID, not as a load storm
+          after=$(cd "$GITHUB_WORKSPACE" && bash "$STUDIO/tools/rollback.sh" --current --stage staging || true)
+          deploys=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?created=%3E%3D$LOAD_START&per_page=1" --jq '.total_count' || echo unknown)
+          if [ "$after" != "$DIGEST_BEFORE" ] || [ "$deploys" != 0 ]; then
+            echo "**VOID: staging may have served another build during the run (digest $DIGEST_BEFORE → ${after:-unknown}; deploy runs started since $LOAD_START: $deploys).**" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::VOID: a staging deploy overlapped the run"; exit 1
+          fi
+          echo "staging ran $DIGEST_BEFORE throughout; no deploy run started during the load" >> "$GITHUB_STEP_SUMMARY"
+          if grep -q "STOPPED at the 5xx storm" "$RUNNER_TEMP/sec3/sec3-report.md"; then echo "::error::stopped at the 5xx storm"; exit 1; fi
+          case "$code" in 0|99) exit 0;; *) echo "::error::k6 refused or stopped (exit $code)"; exit 1;; esac
+      - name: report and k6 summary as the run's artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sec3-load-report
+          path: ${{ runner.temp }}/sec3/
+          if-no-files-found: warn
+          retention-days: 90
