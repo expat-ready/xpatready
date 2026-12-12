@@ -1,6 +1,6 @@
 # PL-22a early look: the measurements (raw, as the scripts wrote them)
 
-Read by `../../audit.md`. Widths 1440 × 900 and 375 × 900; isolated copy of origin/main 529f51a041 with the finished story.
+Read by `../../audit.md`. Widths 1440 × 900, 1024 × 900 (panels) and 375 × 900; isolated copy of origin/main 529f51a041 with the finished story. After = the pass-3 stylesheet with review I6's fix (head of #6647).
 
 ## measure-before-1440
 
@@ -1059,10 +1059,11 @@ Read by `../../audit.md`. Widths 1440 × 900 and 375 × 900; isolated copy of or
    "3.35544e+07px": 6
   },
   "buttonHeights": {
-   "32px": 119,
+   "32px": 127,
    "24px": 13,
-   "36px": 20,
+   "42px": 3,
    "40px": 1,
+   "36px": 9,
    "30px": 1,
    "28px": 14
   },
@@ -1085,7 +1086,7 @@ Read by `../../audit.md`. Widths 1440 × 900 and 375 × 900; isolated copy of or
   "title": "ExpatReady",
   "h1": {
    "text": "Client questionnaire",
-   "y": 168,
+   "y": 166,
    "x": 16,
    "size": "24px",
    "weight": "600",
@@ -1124,10 +1125,11 @@ Read by `../../audit.md`. Widths 1440 × 900 and 375 × 900; isolated copy of or
    "3.35544e+07px": 2
   },
   "buttonHeights": {
-   "36px": 3,
+   "32px": 1,
    "56px": 18,
    "48px": 86,
-   "76px": 3
+   "76px": 3,
+   "40px": 2
   },
   "wordsFirstViewport": 107,
   "filledButtonsFirstViewport": 0,
@@ -1146,112 +1148,228 @@ Read by `../../audit.md`. Widths 1440 × 900 and 375 × 900; isolated copy of or
 }
 ```
 
-## panels-1440
+## panels 1440 before
 
 ```json
 {
- "before": {
-  "S-A": {
-   "panels": 2,
-   "over3": 0,
-   "max": 3,
-   "worst": [
-    "12px",
-    "13px",
-    "16px"
-   ]
-  },
-  "S-B": {
-   "panels": 4,
-   "over3": 0,
-   "max": 3,
-   "worst": [
-    "12px",
-    "14px",
-    "16px"
-   ]
-  },
-  "S-C": {
-   "panels": 1,
-   "over3": 1,
-   "max": 4,
-   "worst": [
-    "11px",
-    "12px",
-    "13px",
-    "14px"
-   ]
-  },
-  "S-D": {
-   "panels": 5,
-   "over3": 1,
-   "max": 4,
-   "worst": [
-    "11px",
-    "12px",
-    "14px",
-    "16px"
-   ]
-  },
-  "S-E": {
-   "panels": 4,
-   "over3": 0,
-   "max": 2,
-   "worst": [
-    "11px",
-    "14px"
-   ]
-  }
+ "S-A": {
+  "panels": 2,
+  "over3": 0,
+  "max": 3,
+  "worst": [
+   "12px",
+   "13px",
+   "16px"
+  ]
  },
- "after": {
-  "S-A": {
-   "panels": 2,
-   "over3": 0,
-   "max": 3,
-   "worst": [
-    "12px",
-    "14px",
-    "16px"
-   ]
-  },
-  "S-B": {
-   "panels": 4,
-   "over3": 0,
-   "max": 3,
-   "worst": [
-    "12px",
-    "14px",
-    "16px"
-   ]
-  },
-  "S-C": {
-   "panels": 1,
-   "over3": 0,
-   "max": 2,
-   "worst": [
-    "12px",
-    "14px"
-   ]
-  },
-  "S-D": {
-   "panels": 5,
-   "over3": 0,
-   "max": 3,
-   "worst": [
-    "12px",
-    "14px",
-    "18px"
-   ]
-  },
-  "S-E": {
-   "panels": 4,
-   "over3": 0,
-   "max": 2,
-   "worst": [
-    "12px",
-    "14px"
-   ]
-  }
+ "S-B": {
+  "panels": 4,
+  "over3": 0,
+  "max": 3,
+  "worst": [
+   "12px",
+   "14px",
+   "16px"
+  ]
+ },
+ "S-C": {
+  "panels": 1,
+  "over3": 1,
+  "max": 4,
+  "worst": [
+   "11px",
+   "12px",
+   "13px",
+   "14px"
+  ]
+ },
+ "S-D": {
+  "panels": 5,
+  "over3": 1,
+  "max": 4,
+  "worst": [
+   "11px",
+   "12px",
+   "14px",
+   "16px"
+  ]
+ },
+ "S-E": {
+  "panels": 4,
+  "over3": 0,
+  "max": 2,
+  "worst": [
+   "11px",
+   "14px"
+  ]
+ }
+}
+```
+
+## panels 1440 after
+
+```json
+{
+ "S-A": {
+  "panels": 2,
+  "over3": 0,
+  "max": 3,
+  "worst": [
+   "12px",
+   "14px",
+   "16px"
+  ]
+ },
+ "S-B": {
+  "panels": 4,
+  "over3": 0,
+  "max": 3,
+  "worst": [
+   "12px",
+   "14px",
+   "16px"
+  ]
+ },
+ "S-C": {
+  "panels": 1,
+  "over3": 0,
+  "max": 2,
+  "worst": [
+   "12px",
+   "14px"
+  ]
+ },
+ "S-D": {
+  "panels": 5,
+  "over3": 0,
+  "max": 3,
+  "worst": [
+   "12px",
+   "14px",
+   "18px"
+  ]
+ },
+ "S-E": {
+  "panels": 4,
+  "over3": 0,
+  "max": 2,
+  "worst": [
+   "12px",
+   "14px"
+  ]
+ }
+}
+```
+
+## panels 1024 before
+
+```json
+{
+ "S-A": {
+  "panels": 2,
+  "over3": 0,
+  "max": 3,
+  "worst": [
+   "12px",
+   "13px",
+   "16px"
+  ]
+ },
+ "S-B": {
+  "panels": 3,
+  "over3": 0,
+  "max": 3,
+  "worst": [
+   "12px",
+   "14px",
+   "16px"
+  ]
+ },
+ "S-C": {
+  "panels": 1,
+  "over3": 1,
+  "max": 4,
+  "worst": [
+   "11px",
+   "12px",
+   "13px",
+   "14px"
+  ]
+ },
+ "S-D": {
+  "panels": 5,
+  "over3": 1,
+  "max": 4,
+  "worst": [
+   "11px",
+   "12px",
+   "14px",
+   "16px"
+  ]
+ },
+ "S-E": {
+  "panels": 4,
+  "over3": 0,
+  "max": 2,
+  "worst": [
+   "11px",
+   "14px"
+  ]
+ }
+}
+```
+
+## panels 1024 after
+
+```json
+{
+ "S-A": {
+  "panels": 2,
+  "over3": 0,
+  "max": 3,
+  "worst": [
+   "12px",
+   "14px",
+   "16px"
+  ]
+ },
+ "S-B": {
+  "panels": 3,
+  "over3": 0,
+  "max": 3,
+  "worst": [
+   "12px",
+   "14px",
+   "16px"
+  ]
+ },
+ "S-C": {
+  "panels": 1,
+  "over3": 0,
+  "max": 2,
+  "worst": [
+   "12px",
+   "14px"
+  ]
+ },
+ "S-D": {
+  "panels": 5,
+  "over3": 0,
+  "max": 3,
+  "worst": [
+   "12px",
+   "14px",
+   "18px"
+  ]
+ },
+ "S-E": {
+  "panels": 4,
+  "over3": 0,
+  "max": 2,
+  "worst": [
+   "12px",
+   "14px"
+  ]
  }
 }
 ```
