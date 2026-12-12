@@ -255,3 +255,11 @@ Earlier open items: N3 (Nit) stays as recorded in round 2. N4 is fixed.
 
 Verdict: Block (open: I1-R5)
 Reviewer: Changes d34cd6d883317eb4ab8b464f02e780b7c70e9523
+
+**I1-R5 closed (d8af1710):** PR comment 7645751018 holds the strip script (the same as the scratchpad copy, byte for byte)
+and its output from before the hashes were replaced: true/true/true for all 4 combinations, with client_question counts
+23/15/7/9 and country lists 3/3/3/2. Its 8 new hashes equal the fixture at d8af1710, and `git diff d34cd6d8 d8af1710` is
+review.md only. 0 Important open.
+
+Verdict: Approve d8af17103cd4c632bbe397c45f42c998d36767b6
+Reviewer: Approve d8af17103cd4c632bbe397c45f42c998d36767b6
