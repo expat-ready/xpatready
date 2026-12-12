@@ -2,7 +2,7 @@
 
 current_lead: local_3d451e98-8f59-494d-acf9-b23e83b543f3 Lead 5 · 12 Dec 09:10 IST (takes over from Lead 4 local_5c14ea14 at ~97% context, P-286/P-446; hand-over lead4-handover.md in folder local_0895f397; standby Lead 6 local_97fd8a41)
 
-updated: 2026-12-12 08:2x IST (Lead 4 at 83% context: hand-over written, lead4-handover.md in notes folder local_0895f397; Lead 5 standby to start at the founder's next typed turn; day list night/NIGHT-LIST.md; plan design/day-plan-2026-12-12.md)
+updated: 2026-12-12 09:09 IST (current_lead set to Lead 5 by Lead 4 at 09:08 IST; Lead 4 at 83% context: hand-over written, lead4-handover.md in notes folder local_0895f397; Lead 5 standby to start at the founder's next typed turn; day list night/NIGHT-LIST.md; plan design/day-plan-2026-12-12.md)
 
 🛑 **Production hold (Lead 98, 10 Dec):** no `cdk deploy xr-production` carries #6349 (USER_AUTH on the staff App client) before PF-4bp-lim merges; staging only. #6349 deploy lines (checked against code): `npx cdk diff xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1`, then deploy only on exactly the two UserPoolClient ExplicitAuthFlows changes.
 
