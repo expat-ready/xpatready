@@ -37,7 +37,9 @@ function Settings({ c, canActivate, onActivate }: { c: Country; canActivate: boo
   );
 }
 
-/** Break F6: once activated the button is gone, so the focus goes to the page's heading (onDone), not back to it. */
+/** Break F6: once activated the button is gone, so the focus goes to the page's heading, not back to it. onDone points the
+ *  dialog's own focus return (returnFocus, which runs after the dialog unmounts) at the heading: a separate focus call could
+ *  run first and then lose to the return, which put the focus on the button the refetch removes, so on the body (R1.84 race). */
 function ActivateDialog({ c, onClose, onDone, returnFocus }: { c: Country; onClose: () => void; onDone: (words: string) => void; returnFocus: () => HTMLElement | null }) {
   const [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
   const send = async () => {
@@ -88,7 +90,7 @@ function CountriesBody() {
             </tr>)}
           </Table></div>}
       {open ? <ActivateDialog c={open} returnFocus={() => last.current} onClose={() => { setOpen(null); void qc.invalidateQueries({ queryKey: ["sys", "countries"] }); }}
-        onDone={(w) => { setOpen(null); setDone(w); void qc.invalidateQueries({ queryKey: ["sys", "countries"] }); requestAnimationFrame(() => document.getElementById("countries-title")?.focus()); }} /> : null}
+        onDone={(w) => { last.current = document.getElementById("countries-title"); setOpen(null); setDone(w); void qc.invalidateQueries({ queryKey: ["sys", "countries"] }); }} /> : null}
     </div>
   );
 }
