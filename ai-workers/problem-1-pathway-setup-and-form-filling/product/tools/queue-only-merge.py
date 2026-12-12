@@ -11,8 +11,8 @@ Made by Mergify = the merge commit's author is mergify[bot] (Mergify merges thro
   queue-only-merge.py --self-test                    a made-up history: one Mergify merge, one manual product merge,
                                                      one manual records merge, one manual pipeline merge
   [--mergify FILE] (default: .mergify.yml at the top of the repository)
-Prints one line per merge: "OK    <sha9> #<pr> <author>: mergify | records | pipeline" or
-"FLAG  <sha9> #<pr> <author>: manual merge of <n> product file(s), e.g. <path>", then "queue-only-merge: <n> flagged of
+Prints one line per merge: "OK    <sha9> #<pr>: mergify | by hand, records | by hand, pipeline" or
+"FLAG  <sha9> #<pr>: by hand, <n> product file(s), e.g. <path>" (no login: AGENTS rule 5), then "queue-only-merge: <n> flagged of
 <m>". Exit 0 none flagged, 1 one or more flagged, 2 cannot read its input (said, never "ok")."""
 import os, re, subprocess, sys, tempfile
 
@@ -28,7 +28,7 @@ def queue_rules(path):
         m = re.match(r"^  - name:\s*(\S+)", line)
         if m: name = m.group(1); rules[name] = []; continue
         if re.match(r"^\S", line): name = None   # a top-level key ends queue_rules
-        m = re.match(r"^\s*-\s+-files\s*~=\s*(\S.*?)\s*$", line)
+        m = re.match(r"^      - -files\s*~=\s*(\S.*?)\s*$", line)   # queue_conditions items only, never one nested under or:
         if m and name: rules[name].append(re.compile(m.group(1)))
     for q in ("records", "pipeline"):
         if not rules.get(q): raise ValueError("no \"-files ~=\" condition for queue %s in %s" % (q, path))
@@ -51,12 +51,12 @@ def check(ms, rules, cwd=None):
     for sha, author, subject in ms:
         pr = re.search(r"#(\d+)", subject); pr = "#" + pr.group(1) if pr else "#?"
         files = [f for f in git("diff", "--name-only", "--no-renames", sha + "^1", sha, cwd=cwd).splitlines() if f]
-        if BOT.match(author): lines.append("OK    %s %s %s: mergify" % (sha[:9], pr, author)); continue
-        k = kind(files, rules)
-        if k != "product": lines.append("OK    %s %s %s: %s" % (sha[:9], pr, author, k)); continue
+        if BOT.match(author): lines.append("OK    %s %s: mergify" % (sha[:9], pr)); continue
+        k = kind(files, rules)   # the author's login is never printed (AGENTS rule 5): "by hand" says enough
+        if k != "product": lines.append("OK    %s %s: by hand, %s" % (sha[:9], pr, k)); continue
         prod = [f for f in files if any(r.search(f) for r in rules["pipeline"])]
         flagged += 1
-        lines.append("FLAG  %s %s %s: manual merge of %d product file(s), e.g. %s" % (sha[:9], pr, author, len(prod), prod[0] if prod else "?"))
+        lines.append("FLAG  %s %s: by hand, %d product file%s, e.g. %s" % (sha[:9], pr, len(prod), "" if len(prod) == 1 else "s", prod[0] if prod else "?"))
     lines.append("queue-only-merge: %d flagged of %d" % (flagged, len(ms)))
     return lines, flagged
 
@@ -83,15 +83,15 @@ def self_test():
     pr(3, "a-founder", [P + "/product/STATE.md", P + "/product/qa/BUGS.md"])             # manual, records (P-214)
     pr(4, "a-founder", [".github/workflows/x.yml", P + "/product/tools/y.sh"])           # manual, pipeline (P-214)
     lines, n = check(merges(["--range", "HEAD~4..HEAD"], cwd=d), rules, cwd=d)
-    want = [r"^OK    \w{9} #1 mergify\[bot\]: mergify$", r"^FLAG  \w{9} #2 a-founder: manual merge of 1 product file\(s\), e\.g\. .*/api/src/b\.ts$",
-            r"^OK    \w{9} #3 a-founder: records$", r"^OK    \w{9} #4 a-founder: pipeline$", r"^queue-only-merge: 1 flagged of 4$"]
+    want = [r"^OK    \w{9} #1: mergify$", r"^FLAG  \w{9} #2: by hand, 1 product file, e\.g\. .*/api/src/b\.ts$",
+            r"^OK    \w{9} #3: by hand, records$", r"^OK    \w{9} #4: by hand, pipeline$", r"^queue-only-merge: 1 flagged of 4$"]
     got = sorted(lines[:-1], key=lambda l: re.search(r"#(\d)", l).group(1)) + lines[-1:]
     bad = 0
     for w, l in zip(want, got):
         ok = re.match(w, l) is not None; bad += not ok
         print(("ok      " if ok else "FAILED  ") + l + ("" if ok else "   (want " + w + ")"))
     if len(got) != len(want): print("FAILED  %d lines, want %d" % (len(got), len(want))); bad += 1
-    for w, files in (("records", [P + "/product/x.md"]), ("pipeline", [".mergify.yml", P + "/product/x.md"]), ("product", [P + "/product/tools/x.md", "package.json"]), ("product", [])):
+    for w, files in (("records", [P + "/product/x.md"]), ("pipeline", [".mergify.yml", P + "/product/x.md"]), ("pipeline", [".github/workflows/xfa-engine.yml"]), ("product", [P + "/product/tools/x.md", "package.json"]), ("product", [])):
         k = kind(files, rules); ok = k == w; bad += not ok
         print(("ok      " if ok else "FAILED  ") + "kind %s -> %s" % (files, k))
     print("exit %d (n=%d)" % (1 if n else 0, n))
