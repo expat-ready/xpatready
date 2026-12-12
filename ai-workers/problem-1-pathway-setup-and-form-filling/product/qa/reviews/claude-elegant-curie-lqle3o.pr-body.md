@@ -50,9 +50,13 @@ Cost: US$0 (live AI off, no model call). Context share: about 60%.
 * Round 2 checks (fresh copy `runtime_ag9i` 4443): `check_ag9_request_browser.ts` exit 0, 21/21; `check_ag9_request.ts` exit 0, 17/17.
 * Two rounds are used: per REVIEW.md §6 a fresh reviewer reviews the whole head next.
 
+## After the fresh reviewer's Approve (74d4d1a4e5): Copilot on #6571
+* High: Request all missing chose lines from the list read but took their versions from a second read, so a line Received in between could be set back to Requested — fixed: the second read's state decides (only MISSING_STATES), and each update holds the state it read as well as the version (a change since is a 409). Test: "AG9-REQUEST RQS pass/fail (Copilot on #6571)" (unit, the two reads disagree).
+* Low: the out-of-date line about the dialog's date — fixed (the dialog uses the UTC date, as the server).
+
 ## Deviations, said
 * **Firm default:** the row says "firm default from a setting". There is no firm-level setting store on the case side, so the default is one constant, `REQUEST_DUE_DAYS = 14` (Sample), read by every firm. A firm-level setting is its own row.
-* **"Today"** for a past due date is the UTC date (Unconfirmed: the firm's own time zone is not read here yet). The dialog's minimum is the browser's own date.
+* **"Today"** for a past due date is the UTC date (Unconfirmed: the firm's own time zone is not read here yet). The dialog's minimum and default use the same UTC date (since review round 1; Copilot on #6571).
 * **"Their own link":** link tokens are kept only as hashes, so the email cannot carry the link itself; it says to upload "through your own link" and to ask the firm for it again if lost, as the virus-check re-upload email does (`documents/reupload-ask.ts`).
 * **Touch list:** the row names one column (`due_on`); the Other line needs its name too, so `other_name` is a second nullable column in the same migration.
 

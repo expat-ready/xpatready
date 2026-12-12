@@ -408,7 +408,9 @@ export class CaseChecklists {
     const rows = await this.db.checklistLine.findMany({ where: { caseId: c.id, stageId: c.stage.id } });
     // Review I-1: a line already asked by this same date is asked again by nobody (no second event, no second email):
     // pressed twice, the second Request all missing asks for nothing new.
-    const missing = people.flatMap((p) => p.lines.filter((l) => !l.kept && MISSING_STATES.includes(l.state) && UUID.test(l.id)).map((l) => ({ row: rows.find((x) => x.id === l.id)!, label: l.label, person: p })).filter((x) => !!x.row));
+    const missing = people.flatMap((p) => p.lines.filter((l) => !l.kept && MISSING_STATES.includes(l.state) && UUID.test(l.id)).map((l) => ({ row: rows.find((x) => x.id === l.id)!, label: l.label, person: p }))
+      // Copilot on #6571: the line's state as read now decides, not the list's (an upload in between leaves it out).
+      .filter((x) => !!x.row && MISSING_STATES.includes(x.row.state as LineState)));
     const items = missing.filter((x) => ymd(x.row.dueOn) !== due);
     if (!items.length) return { requested: 0, due_on: due, emails: [], words: missing.length ? `Everything missing${b.subject_id ? ` for ${people[0].label}` : ""} is already requested by ${fmtDue(due)}: nothing new was requested.` : `Nothing is missing${b.subject_id ? ` for ${people[0].label}` : ""}: nothing was requested.` };
     const emails = await this.ask(actor, c, items, due, false, true);
@@ -456,7 +458,8 @@ export class CaseChecklists {
         for (const it of items) {
           // Request all missing keeps a Rejected line Rejected, with the reason the client reads, and only sets its due date.
           const keep = bulk && it.row.state === "rejected";
-          const n = await tx.checklistLine.updateMany({ where: { id: it.row.id, version: it.row.version }, data: keep ? { dueOn: dueDate, version: { increment: 1 } } : { state: "requested", stateReason: null, stateBy: actor.id, stateAt: now, dueOn: dueDate, version: { increment: 1 } } });
+          // Copilot on #6571: the update holds the state it read as well as the version, so a line changed since is a 409.
+          const n = await tx.checklistLine.updateMany({ where: { id: it.row.id, version: it.row.version, state: it.row.state }, data: keep ? { dueOn: dueDate, version: { increment: 1 } } : { state: "requested", stateReason: null, stateBy: actor.id, stateAt: now, dueOn: dueDate, version: { increment: 1 } } });
           if (n.count !== 1) throw new Changed(it.row.id);
           await tx.moduleEvent.create({ data: { firmId: c.firmId!, type: EVENT.DOCUMENT_REQUESTED, subjectId: it.row.id, payload: DocumentRequestedPayload.parse({ caseId: c.id, lineId: it.row.id, subjectId: it.row.subjectId, dueOn: due, requestedAt: now.toISOString() }) } });
           const was = it.row.stateReason ? { from: it.row.state, from_reason: it.row.stateReason, from_by: it.row.stateBy, from_at: it.row.stateAt?.toISOString() ?? null } : {};
