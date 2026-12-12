@@ -172,6 +172,10 @@ function ClientPage() {
   const offer = useQuery({ queryKey: ["pf", "client-offer", token, id], retry: false, queryFn: async () => ClientOfferView.parse(await staffApi(`/runtime/clients/${encodeURIComponent(id)}/offer`)) });
   useWhere(client.data ? [{ label: "Clients", to: "/clients" }, { label: client.data.display_name }] : null);
   const [newCase, setNewCase] = React.useState(false);
+  const newCaseRef = React.useRef<HTMLButtonElement>(null);
+  const backToButton = React.useRef(false);
+  // Review r1 N1: once the panel has closed and New case is back on the page, the focus returns to it.
+  React.useEffect(() => { if (!newCase && backToButton.current) { backToButton.current = false; newCaseRef.current?.focus(); } }, [newCase]);
   if (client.isLoading) return <div className="mx-auto max-w-5xl space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-40 w-full" /></div>;
   if (client.error instanceof StaffApiError && client.error.status === 404) return (
     <div className="mx-auto max-w-5xl space-y-4" data-no-client><h1 className="text-2xl font-semibold">No such client</h1>
@@ -205,9 +209,10 @@ function ClientPage() {
         <div className="flex flex-wrap items-center gap-3">
           <h2 id="client-cases" className="text-lg font-semibold">Cases</h2>
           {/* RQ-03 (AG-7-78 r3): New case for a client the firm already has, once no "Open a case?" offer is waiting. */}
-          {o && !o.offer && me.keys.includes(CREATE) && !newCase ? <Button size="sm" variant="secondary" onClick={() => setNewCase(true)} data-new-case>New case</Button> : null}
+          {o && !o.offer && (o.reason === "NO_OFFER" || o.reason === "USED") && me.keys.includes(CREATE) && !newCase ? <Button ref={newCaseRef} size="sm" variant="secondary" onClick={() => setNewCase(true)} data-new-case>New case</Button> : null}
         </div>
-        {newCase ? <NewCasePanel clientId={c.id} clientName={c.display_name} viewer={c.viewer_actor_id} close={() => setNewCase(false)} /> : null}
+        {/* Review r1 N1: Cancel puts the focus back on New case, never on <body>. */}
+        {newCase ? <NewCasePanel clientId={c.id} clientName={c.display_name} viewer={c.viewer_actor_id} close={() => { backToButton.current = true; setNewCase(false); }} /> : null}
         {c.cases.length ? <ul className="space-y-1" aria-label={`${c.display_name}'s cases`}>{c.cases.map((k) => (
           <li key={k.id}><Link className="inline-flex min-h-6 items-center font-semibold tabular-nums text-text-link hover:underline" to={`/cases/${k.id}`} onClick={() => actAs(c.viewer_actor_id)} data-client-case={k.case_number}>{k.case_number}</Link></li>))}</ul>
           : <p className="text-sm text-text-muted" data-no-cases>{o && !o.offer && o.reason === "NO_OFFER" ? "This client has no cases yet, and no case waiting to be opened from a won prospect." : "No cases yet."}</p>}

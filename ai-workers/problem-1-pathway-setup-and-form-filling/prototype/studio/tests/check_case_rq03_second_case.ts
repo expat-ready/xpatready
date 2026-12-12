@@ -86,7 +86,7 @@ const wonClient = async (given: string) => {
   const until = Date.now() + 40 * POLL;
   for (;;) {
     const c = sql(`select id from case_client where prospect_id = '${prospectId}'`);
-    if (c) return { id: c, person: p, email };
+    if (c) return { id: c, person: p, email, prospectId };
     if (Date.now() > until) throw new Error(`no client for ${given}`);
     await new Promise((res) => setTimeout(res, 100));
   }
@@ -145,6 +145,37 @@ ok("RQ-03 A2 fail: the client's email changed after the check → 409 CONFLICT_C
 sql(`update fo_person set email = '${first.email}' where id = '${first.person}'`);
 const back = await newCase(TA, first.id, body());
 ok("RQ-03 A2 pass: with the email as checked, the latest clearing check suffices again (201)", back.status === 201 && casesOf(first.id) === 4, [back.status, back.body?.code]);
+
+// A7 (review r1 I1): an undone Convert closes this door too, as it closes the offer's.
+const undone = await wonClient("Uma");
+const undo = await api(TA, "POST", `/front-office/prospects/${undone.prospectId}/undo-convert`, { reason: "Converted by mistake (Sample)" });
+const wd0 = allCases();
+const withdrawn = await newCase(TA, undone.id, body());
+ok("RQ-03 A7 fail (review r1 I1): a client whose Convert was undone (offer WITHDRAWN) → 409 OFFER_WITHDRAWN in the offer door's words, no case row",
+  undo.status === 200 && withdrawn.status === 409 && withdrawn.body?.code === "OFFER_WITHDRAWN" && /Convert to client was undone/.test(String(withdrawn.body?.detail)) && allCases() === wd0 && casesOf(undone.id) === 0, [undo.status, undo.text.slice(0, 200), withdrawn.status, withdrawn.body?.code]);
+
+// Break m1: a retry whose key already opened a case answers that case, even after the client's email changed.
+sql(`update fo_person set email = 'changed2.${run}@example.org' where id = '${first.person}'`);
+const retried = await newCase(TA, first.id, body({ idempotencyKey: K }));
+sql(`update fo_person set email = '${first.email}' where id = '${first.person}'`);
+ok("RQ-03 A5 pass (break m1): a retry with the key of an opened case answers that case (created false), never \"a new check is needed\"", retried.status < 300 && retried.body?.id === secondId && retried.body?.created === false && casesOf(first.id) === 4, [retried.status, retried.body?.code]);
+
+// Break M2: a person client and a Corporate program, refused by this door itself.
+const corp = sql(`select c.id from combination c where case_client_kind_of(c.id) = 'COMPANY' and c.retired_at is null and exists (select 1 from config_release r where r.combination_id = c.id) limit 1`);
+if (corp) {
+  const k0 = allCases();
+  const kind = await newCase(TA, first.id, body({ combinationId: corp }));
+  ok("RQ-03 A6 fail (break M2): a person client on a Corporate program → 409 CLIENT_KIND_MISMATCH, nothing opened", kind.status === 409 && kind.body?.code === "CLIENT_KIND_MISMATCH" && allCases() === k0, [kind.status, kind.body?.code]);
+} else ok("RQ-03 A6 (break M2): no released Corporate program on this copy, so the person-on-Corporate refusal is proved by reading the door (the line names it)", /!company && corporate\)[\s\S]{0,200}CLIENT_KIND_MISMATCH/.test(readFileSync(join(STUDIO, "api", "src", "case-clients", "open-for-client.ts"), "utf8")));
+
+// Break M3: a potential conflict found after the win needs a new engagement's consent (refused until the tech lead rules).
+const pot = await wonClient("Pia");
+await api(TA, "POST", `/runtime/clients/${pot.id}/open-case`, { clientActor: "user-P" });
+const potCheck = await api(TA, "POST", "/front-office/conflict-checks", { prospectId: pot.prospectId, requestId: randomUUID(), result: "POTENTIAL_CONFLICT", disclosureText: "Sample disclosure: the firm acts for a related party." });
+const pc0 = casesOf(pot.id);
+const potential = await newCase(TA, pot.id, body());
+ok("RQ-03 A2 fail (break M3): the client's latest check found a potential conflict → 409 CONFLICT_CONSENT_NEEDED, no case (Unconfirmed: no counsel; a question for the tech lead)",
+  potCheck.status === 201 && potential.status === 409 && potential.body?.code === "CONFLICT_CONSENT_NEEDED" && casesOf(pot.id) === pc0, [potCheck.status, potCheck.text.slice(0, 160), potential.status, potential.body?.code]);
 
 // A3: another firm's client.
 const b0 = allCases();
@@ -227,6 +258,12 @@ try {
   const fresh = await wonClient("Ivo");
   await page.goto(`${BASE}/clients/${fresh.id}`); await page.locator("[data-offer-card]").waitFor({ timeout: 60_000 });
   ok("RQ-03 B1 fail: while the offer is open the page shows the offer card and no New case button", (await page.locator("[data-new-case]").count()) === 0);
+  await page.goto(`${BASE}/clients/${undone.id}`); await page.locator("[data-offer-gone=WITHDRAWN]").waitFor({ timeout: 60_000 });
+  ok("RQ-03 B1 fail (review r1 I1): an undone Convert shows its notice and no New case button", (await page.locator("[data-new-case]").count()) === 0);
+  await openClient(page, first.id); await page.locator("[data-new-case]").click(); await page.locator("[data-new-case-cancel]").waitFor({ timeout: 30_000 });
+  await page.locator("[data-new-case-cancel]").focus(); await page.keyboard.press("Enter");
+  await page.locator("[data-new-case-panel]").waitFor({ state: "detached", timeout: 10_000 });
+  ok("RQ-03 B1 pass (review r1 N1): Cancel by Enter closes the panel and puts the focus back on New case", (await focused(page)) === "data-new-case", await focused(page));
   ok("RQ-03 B1 pass: no page error in the walk", errs.length === 0, errs);
 } finally { await browser.close(); }
 

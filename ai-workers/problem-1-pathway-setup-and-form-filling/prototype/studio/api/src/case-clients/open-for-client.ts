@@ -21,7 +21,7 @@ import { CaseOpenedPayload, EVENT } from "../../../ports/events.ts";
 import { NewCase, type NewCaseForClient } from "../../../contracts/runtime.ts";
 import { clearanceOfParty, lockParty, type Party } from "../front-office/compliance/conflict/gate.ts";
 import { companyContactsOf } from "./company-contacts.ts";
-import { offerOf, principalNameOf } from "./prospect-won.ts";
+import { OFFER_REFUSED, offerOf, principalNameOf } from "./prospect-won.ts";
 
 type Tx = Prisma.TransactionClient;
 type Reader = Pick<Tx, "caseClient" | "moduleEvent" | "case" | "foRetainerVersion" | "platformStaff" | "configRelease" | "foCompanyContact" | "foProspect" | "foPerson" | "foCompany" | "foConflictCheck">;
@@ -51,11 +51,19 @@ export async function openCaseForClient<A>(door: ClientDoor<A>, ctx: { staffId: 
   if (!firm || firm.id !== ctx.firmId) return notFound();
   const find = (q: Reader) => q.caseClient.findFirst({ where: { id, workspaceId: door.workspaceId, firmKey: ctx.firmKey } });
   const client = (await find(door.db)) ?? notFound();
+  // The client's won prospect decides first (review r1 I1): while its offer is OPEN the case opens from the offer; while
+  // its Convert stands undone (WITHDRAWN) or it was won again as the other type and the client has not followed yet
+  // (CHANGED), no case opens for it at all, from either door (prospect-won.ts OFFER_REFUSED, the offer door's own words).
   const offerOpen = async (q: Reader, exceptCase?: string) => {
-    if ((await offerOf(q, client, exceptCase))?.state === "OPEN")
+    const state = (await offerOf(q, client, exceptCase))?.state;
+    if (state === "OPEN")
       door.problem(409, "Open it from the offer", `This client came from a won prospect and its "Open a case?" offer is still open, so open the case from the offer (POST /api/runtime/clients/${client.id}/open-case). Nothing was opened.`, { code: "OFFER_OPEN", openCase: `/api/runtime/clients/${client.id}/open-case` });
+    if (state === "WITHDRAWN" || state === "CHANGED") door.problem(409, "Not possible now", OFFER_REFUSED[state], { code: `OFFER_${state}` });
   };
-  await offerOpen(door.db);
+  // Break m1: a retry whose key already opened this client's case answers that case (createCase's replay), whatever has
+  // changed since; the checks below are for a new opening.
+  const replay = b.idempotencyKey ? await door.db.case.findFirst({ where: { workspaceId: door.workspaceId, firmKey: ctx.firmKey, clientId: client.id, idempotencyKey: b.idempotencyKey }, select: { id: true } }) : null;
+  if (!replay) await offerOpen(door.db);
   const staff = await door.db.platformStaff.findFirst({ where: { firmId: ctx.firmId, id: ctx.staffId }, select: { actorId: true } });
   const actor = door.actorOf(staff?.actorId ?? null) ?? door.problem(409, "Not possible now", "Your sign-in is not linked to a case user yet, so a case cannot be opened from here.", { code: "NO_CASE_USER" });
   const { principalContactId, idempotencyKey, ...given } = b;
@@ -66,7 +74,11 @@ export async function openCaseForClient<A>(door: ClientDoor<A>, ctx: { staffId: 
     door.problem(422, "Choose a contact", "A company's case takes its principal applicant from the company's contacts, never a typed name. Nothing was opened.", { code: "PRINCIPAL_FROM_CONTACTS", fields: { principalContactId: CONTACT } });
   if (company && principalContactId === undefined)
     door.problem(422, "Choose the principal applicant", NOT_A_CONTACT, { code: "PRINCIPAL_NOT_A_CONTACT", fields: { principalContactId: CONTACT } });
-  if (company && (await door.clientTypeOf(door.db as unknown as Tx, given.combinationId)) === "CORPORATE")
+  const corporate = !replay && (await door.clientTypeOf(door.db as unknown as Tx, given.combinationId)) === "CORPORATE";
+  // Break M2: RQ-04's rule held by this door itself (createCase and the database hold it once RQ-04 is merged too).
+  if (!company && corporate)
+    door.problem(409, "Not this client's kind of case", "This client is a person; this application is for an employer. Open it for the employer's client. Nothing was opened.", { code: "CLIENT_KIND_MISMATCH", fields: { combinationId: "Choose a program for a person." } });
+  if (company && corporate)
     door.problem(422, "Not a program for this case", "This program is the employer's own application, whose principal applicant is the company; it opens from the LMIA file, not from here. Choose the worker's program. Nothing was opened.", { code: "PROGRAM_NOT_OFFERED", fields: { combinationId: "Choose the worker's program." } });
   const contactOf = async (q: Reader) => (await companyContactsOf(q, client.firmId, client.foCompanyId)).find((x) => x.personId === String(principalContactId).toLowerCase());
   const contact = company ? (await contactOf(door.db)) ?? door.problem(422, "Not one of the company's contacts", NOT_A_CONTACT, { code: "PRINCIPAL_NOT_A_CONTACT", fields: { principalContactId: CONTACT } }) : null;
@@ -78,9 +90,16 @@ export async function openCaseForClient<A>(door: ClientDoor<A>, ctx: { staffId: 
     door.problem(422, "Not the client", `A case for this client is for ${own}, the client. Leave the principal out and it is filled in for you. Nothing was opened.`, { code: "PRINCIPAL_NOT_CLIENT" });
   if (!company && !own && given.principal === undefined)
     door.problem(422, "Type the principal applicant's name", `The client's name, "${client.displayName.trim()}", is outside the 2 to 120 characters a principal applicant's name needs, so type the principal applicant's name. Nothing was opened.`, { code: "PRINCIPAL_REQUIRED", fields: { principal: "Type the principal applicant's name." } });
+  // Break M3 (a question for the tech lead, Unconfirmed: no counsel): a party whose latest check found a POTENTIAL_CONFLICT
+  // opened its first engagement only with the signed retainer as written consent (gate.ts clearForWin, s. 15(1)); a new
+  // engagement has no new consent here, so it is refused until the tech lead rules, with the words to record a new check.
+  const cleared = <C extends { result: string | null }>(c: C): C => {
+    if (c.result === "POTENTIAL_CONFLICT") door.problem(409, "Not possible now", "The client's latest conflict check found a potential conflict, which needs the client's written consent for each engagement (Code SOR/2022-128 s. 15(1); Unconfirmed: no counsel). Open this case from a new prospect for the client, whose signed retainer carries the disclosure. Nothing was opened.", { code: "CONFLICT_CONSENT_NEEDED" });
+    return c;
+  };
   // FO-13c, kept (Question 2): the party's latest check clears it, unchanged; refused in its own words before anything is written.
   const party = partyOfClient(client);
-  await clearanceOfParty(door.db as unknown as Tx, ctx.firmId, party);
+  if (!replay) cleared(await clearanceOfParty(door.db as unknown as Tx, ctx.firmId, party));
   const request = { ...given, clientId: client.id, principal: own ? { displayName: own } : given.principal, ...(idempotencyKey ? { idempotencyKey } : {}) };
   return door.createCase(actor, request, async (tx, opened) => {
     const now = (await find(tx)) ?? notFound();
@@ -91,7 +110,7 @@ export async function openCaseForClient<A>(door: ClientDoor<A>, ctx: { staffId: 
     // Again under the party's lock (gate.ts lockParty: one check or opening at a time per party), so a check recorded or
     // changed meanwhile is the one read.
     if (party) await lockParty(tx, ctx.firmId, party);
-    const check = await clearanceOfParty(tx, ctx.firmId, party);
+    const check = cleared(await clearanceOfParty(tx, ctx.firmId, party));
     const clientType = await door.clientTypeOf(tx, opened.combinationId);
     await door.audit.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: EVENT.CASE_OPENED, entity: party!.kind === "COMPANY" ? "fo_company" : "fo_person", entityKey: party!.id, caseId: opened.id,
       summary: "A case was opened for an existing client.", detail: { clientId: client.id, caseId: opened.id, caseNumber: opened.caseNumber, conflictCheckId: check.id, ...(contact ? { principalContactId: contact.personId } : {}) },
