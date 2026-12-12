@@ -184,10 +184,14 @@ try {
   ok("FO-7s3a B-M3 pass/fail: a reference is sent without any invisible mark (U+200F, U+00AD, U+200B, U+061C, U+034F, U+FE0F, a tag, U+3164) and with full-width letters folded: each is Ab-4471; visible characters (No² ①ﬁ) are kept",
     ["Ab\u200F-4471", "A\u00ADb-4471", "\uFF21\uFF42-4471", " Ab-4471\u200B ", "Ab-4471\u061C", "Ab\u034F-4471", "Ab-4471\uFE0F", "Ab-4471\u{E0041}", "Ab-4471\u3164"].every((t) => cleanReference(t) === "Ab-4471")
     && cleanReference("4471 / cheque") === "4471 / cheque" && cleanReference("No\u00B2 \u2460\uFB01") === "No\u00B2 \u2460\uFB01");
+  // RETRY-FIX (R1.3): the dialog moves focus to Record anyway in a requestAnimationFrame after the warning renders (break
+  // m4), so the warning can be read one frame before focus lands; checking focus at once failed then (batch of 10 Dec).
+  // Wait on the focus itself (the page's own signal), 5 s at most: a focus that never lands still fails.
+  const focusLands = (p: Page, sel: string) => p.waitForFunction((x) => !!document.activeElement?.matches(x), sel, { timeout: 5_000 }).then(() => true, () => false);
   await detail(pb, INV); await open(pb); await fill(pb, "CHEQUE", "1.00", "4471\u200F");
   await pb.locator("[data-pay-save]").click(); await pb.locator("[data-pay-ask]").waitFor({ timeout: 15_000 });
   ok("FO-7s3a B-M3 fail: 4471 with a right-to-left mark still asks \"Record anyway?\" (nothing recorded), and focus is on Record anyway (m4)",
-    pays(INV) === "2" && (await pb.locator("[data-pay-anyway]").evaluate((el) => el === document.activeElement)));
+    pays(INV) === "2" && await focusLands(pb, "[data-pay-anyway]"));
   await confirmsAsked(pb);
   await pb.locator('[role="dialog"]').getByRole("button", { name: "Close", exact: true }).last().click();
   await pb.locator('[role="dialog"]').waitFor({ state: "detached", timeout: 5_000 }); const asked = (await confirmsAsked(pb)).filter((q) => q === "Discard this payment?").length;
