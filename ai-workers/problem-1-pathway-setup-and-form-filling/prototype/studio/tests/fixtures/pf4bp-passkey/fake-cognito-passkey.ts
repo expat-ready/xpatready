@@ -41,7 +41,7 @@ import { uncbor } from "./authenticator.ts";
 type HttpRequest = { method: string; hostname: string; path: string; headers: Record<string, string>; body?: unknown };
 type Cred = { id?: string; response?: { attestationObject?: string; clientDataJSON?: string; authenticatorData?: string; signature?: string } } | null;
 type Body = { AccessToken?: string; CredentialId?: string; NextToken?: string; WebAuthnMfaSettings?: { Enabled?: boolean }; Credential?: Cred; UserPoolId?: string; ClientId?: string; AuthFlow?: string; AuthParameters?: Record<string, string>; ChallengeName?: string; Session?: string; ChallengeResponses?: Record<string, string> };
-type User = { sub: string; email: string; token: string; keys: { id: string; key: KeyObject; count: number; at: number }[]; adding: string | null; mfa: boolean; refresh: Set<string>;
+type User = { sub: string; /** QA-1078: the pool username when a test gives one other than the sub. */ username?: string; email: string; token: string; keys: { id: string; key: KeyObject; count: number; at: number }[]; adding: string | null; mfa: boolean; refresh: Set<string>;
   /** PF-4bp-stg2 (e): TOTP MFA turned on (UserMFASettingList); a TOTP authenticator registered (set up). */
   totp: boolean; totpRegistered: boolean };
 /** Passkeys per ListWebAuthnCredentials page here (Sample: small, so a person with 3 or more pages through). */
@@ -69,7 +69,7 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
   // (the sub here) and the Passkey client, as a real one does; the fake still knows it by the whole string.
   const access = (u: User) => {
     const part = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
-    const t = `${part({ alg: "RS256", kid: "fake" })}.${part({ sub: u.sub, username: u.sub, client_id: clientId, token_use: "access" })}.${randomBytes(16).toString("base64url")}`;
+    const t = `${part({ alg: "RS256", kid: "fake" })}.${part({ sub: u.sub, username: u.username ?? u.sub, client_id: clientId, token_use: "access" })}.${randomBytes(16).toString("base64url")}`;
     byToken.set(t, u); return t;
   };
   const tokens = (u: User) => { const rt = `refresh.${randomBytes(32).toString("base64url")}`; u.refresh.add(rt); return json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: access(u), ExpiresIn: 3600, TokenType: "Bearer", RefreshToken: rt, IdToken: "id.fake" } }); };
@@ -130,7 +130,7 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
           if (body.UserPoolId !== poolId || body.ClientId !== clientId) return error(400, "ResourceNotFoundException", "User pool client does not exist.");
           const s = sessions.get(String(body.Session)); sessions.delete(String(body.Session));
           const r = body.ChallengeResponses ?? {}, u = s && users.get(s.email);
-          if (!s || !u || body.ChallengeName !== "WEB_AUTHN" || !s.challenge || (r.USERNAME !== u.sub && (!emailAnswer || r.USERNAME !== s.email)) || r.SECRET_HASH !== hash(String(r.USERNAME))) return error(400, "NotAuthorizedException", "Invalid session for the user.");
+          if (!s || !u || body.ChallengeName !== "WEB_AUTHN" || !s.challenge || (r.USERNAME !== u.sub && r.USERNAME !== u.username && (!emailAnswer || r.USERNAME !== s.email)) || r.SECRET_HASH !== hash(String(r.USERNAME))) return error(400, "NotAuthorizedException", "Invalid session for the user.");
           const c = JSON.parse(String(r.CREDENTIAL ?? "null")) as Cred, authData = b64u(c?.response?.authenticatorData), cdRaw = b64u(c?.response?.clientDataJSON);
           check(cdRaw, "webauthn.get", s.challenge, authData);
           const k = u.keys.find((x) => x.id === c?.id);
@@ -187,6 +187,10 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
     /** PF-4bp-stg2: whether the next WEB_AUTHN challenges carry USERNAME (the pool username). Default: not. */
     usernameInChallenge(on: boolean) { giveUsername = on; },
     emailInAnswer(on: boolean) { emailAnswer = on; },
+    /** QA-1078: give the person a pool username other than their sub (the access token's `username` claim). A refresh's
+     *  SECRET_HASH still takes the sub, as AWS says for a pool without username as a sign-in attribute ("Computing secret
+     *  hash values", docs.aws.amazon.com/cognito/latest/developerguide/signing-up-users-in-your-app.html, read 12 Dec 2026). */
+    poolUsername(email: string, name: string) { const u = users.get(email.toLowerCase()); if (u) u.username = name; },
     /** AdminUserGlobalSignOut's effect on refresh tokens (every one of the person's ends). */
     signOut(email: string) { users.get(email.toLowerCase())?.refresh.clear(); },
     requestHandler: { async handle(req: HttpRequest) { return answer(req); }, updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {} },
