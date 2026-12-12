@@ -14,6 +14,7 @@ import { FIGURE_STATE, CaseReadinessPill, type CaseFigure, type Figure } from ".
 import { useCaseNotes } from "./case-notes";
 import { dueWords } from "./milestones";
 import { figureCounts, type Due, type NextStep } from "./case-overview-rules";
+import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 const CARD = "flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-surface-raised px-4 py-3";
 const day = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -100,6 +101,7 @@ export function CaseOverview({ caseId, people, step, onRetry, due, dueLoading, d
   return (
     <section id="overview" aria-labelledby="overview-h" tabIndex={-1} className="space-y-2 outline-none" data-case-section="overview">
       <h2 id="overview-h" className="sr-only">Overview</h2>
+      <div className="-mb-1 flex justify-end"><HelpTip id="case-overview" /></div>
       <div className="grid gap-3 md:grid-cols-3">
         <ReadinessCard caseId={caseId} />
         <NextStepCard step={step} onRetry={onRetry} />

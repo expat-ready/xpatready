@@ -27,6 +27,7 @@ import { NotificationsPage } from "./settings/notifications-page";
 import { AllNotificationsPage } from "./notifications/all-page";
 import { ActivityLogPage } from "./audit/activity-log-page";
 import { PublicTrustPage } from "./trust/public-trust-page";
+import { AccessibilityPage } from "./accessibility/statement-page";
 import { PublicStatusPage } from "./status/public-status-page";
 import { SecurityOverviewPage } from "./trust/security-overview-page";
 import { TrustPage } from "./trust/trust-page";
@@ -40,6 +41,7 @@ import { AutomaticMessagesPage } from "./automation/automatic-messages-page";
 import { AutomationTimingsPage } from "./automation/timings-page";
 import { ConnectionsPage, EmailPage } from "./mailbox/mailboxes-page";
 import { UnmatchedPage } from "./mailbox/unmatched-page";
+import { HelpPage } from "./help/help-page";
 
 export const routes: ModuleRoute[] = [
   { path: "/sign-in/callback", element: <CallbackPage /> },
@@ -59,6 +61,7 @@ export const routes: ModuleRoute[] = [
   { path: "/trust", element: <PublicTrustPage /> },   // IR-8 (public, BR-8): no sign-in, no route called
   { path: "/trust/security", element: <SecurityOverviewPage /> },   // PL-5 (public): the printable security overview
   { path: "/status", element: <PublicStatusPage /> },   // PL-8 part 1 (public): service status, no sign-in
+  { path: "/accessibility", element: <AccessibilityPage /> },   // PL-11 (public): the accessibility statement, no sign-in
   { path: "/legal/terms", element: <TermsPage /> },   // IR-13 (public): the url sign-up's Terms of Service version records
   { path: "/legal/privacy", element: <PrivacyPage /> },   // IR-13 (public): the Privacy Notice's recorded url
   { path: "/legal/data-processing", element: <DataProcessingPage /> },   // IR-13 (public): the Data Processing Terms' recorded url
@@ -91,4 +94,5 @@ export const routes: ModuleRoute[] = [
   { path: "/platform/connections", element: <ConnectionsPage /> },   // PF-19ms (R1.52): Settings › Connections, firm mailboxes
   { path: "/account/email", element: <EmailPage /> },   // PF-19ms (R1.52): My account › Email, own mailbox
   { path: "/platform/unmatched", element: <UnmatchedPage /> },   // PF-19ms (R1.52): the Unmatched inbox
+  { path: "/help", element: <HelpPage /> },   // PL-9 part 1 (public): the help centre, from help/help-entries.ts
 ];
