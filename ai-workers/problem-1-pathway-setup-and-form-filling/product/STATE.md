@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_df824a1f-1025-4b3e-9b23-312d5e038c5c Lead 17 · 12 Dec 22:29 IST (takes over from Lead 16 local_5a56bf1a at ~79% context, P-286/P-446; hand-over lead16-handover.md in notes folder local_63f4977a)
+current_lead: local_b6111d73-38a0-4e6e-940e-c455a550ae28 Lead 18 · 13 Dec 01:58 IST (takes over from Lead 17 local_df824a1f at ~82% context, P-286/P-446; hand-over lead17-handover.md in notes folder local_63f4977a)
 
-updated: 2026-12-13 00:43 IST (Lead 17: #6682 dequeued on c212; lane triaging; next steps in Start here)
+updated: 2026-12-13 01:58 IST (Lead 17 hands over to Lead 18 at ~82% context)
 
 🛑 **Production hold (Lead 98, 10 Dec):** no `cdk deploy xr-production` carries #6349 (USER_AUTH on the staff App client) before PF-4bp-lim merges; staging only. #6349 deploy lines (checked against code): `npx cdk diff xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1`, then deploy only on exactly the two UserPoolClient ExplicitAuthFlows changes.
 
@@ -30,8 +30,8 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ **Lead 17** (local_df824a1f, from 22:29 IST on Lead 16's hand-over; no standby yet, Desk 27 tops up): read lead16-handover.md (notes folder local_63f4977a). Main red: combined fix #6682 (#6663 + #6667) in the queue; then requeue #6625 first and re-run the red parts on the waiting PRs. 00:4x: #6682 MERGED (#6663, #6667 closed merged); #6625 requeued 00:4x; #6687 (c212 race) queued, ETA 01:07 IST; after it, requeue/re-run the waiting PRs. AG1-LEAVER: fresh runtime lane after #6662 merges (#6643 answer). 23:4x: #6682 dequeued (batch #6685 shard 17: check_forms_c212_progress.ts C2.12 D2/D3, failed twice; real failure, not the disk); its lane CSV1-RQ07-ZOD triages c212 on #6682 head vs main 9355b9143c (3 tries); revert of #6636 held (c212 is forms, not case links). After main is green: requeue #6625, re-run red parts, then a qa golden-journey re-score (GJ 5/15 at 11:12 IST; GJ2, GJ3, part of GJ10 fixes merged, unscored; Desk 27). Desk 27 presses staging-wall-user (dry run, then real) once #6625 + #6642 merge and staging deploys green (founder's typed OK). K4: D3 7 not accepted (A630, P-254): trim header into the title tip, re-score, try 2 of 3.
-🗂 Lead 16, 15 and 14 ▶️ lines, and the pointers for Leads 11, 10, 9 and older,: word for word in `history/STATE-2026-12-12-2232-lead17-moved-lines.md`.
+▶️ **Lead 18** (local_b6111d73, from 01:58 IST on Lead 17's hand-over; standby Lead 19 local_556bf6c8): read lead17-handover.md (notes folder local_63f4977a). #6682 and #6625 merged; #6687 queued; #6642 round 3 allowed, then Lead read + label; then Desk 28 runs staging-wall-user for Works 110.
+🗂 Lead 17, 16, 15 and 14 ▶️ lines, and the pointers for Leads 11, 10, 9 and older,: word for word in `history/STATE-2026-12-12-2232-lead17-moved-lines.md`.
 🔴 **Lane PRs (Lead 26, 12:5x IST 5 Dec): lanes never open a PR themselves; they push the branch with qa/reviews/<branch>.pr-body.md and the qa PR opener App opens it. ready-opener can mark only App-authored drafts ready (GraphQL refuses user-authored ones); user-authored drafts need the founder's Ready click. Every brief carries this line.**
 🎯🔴 **A517 (founder, 30 Nov 17:18, supersedes A440's order): EVERY founder report STARTS with the product line: `Release 1 Works N/110 (target 78 by 1 Dec 20:00 IST; gap G; +X today)` counted from qa/CAPABILITIES.md on origin/main, then the recovery or pipeline lines; the lab line comes after, never first.** 📊 The A440/A427 lab line is retired (P-928, founder 6 Dec): reports carry the product line and the stretch line `today N of 15 by midnight (P-929)`. Anything that needs the founder is a separate line starting 🔴.
 **P-788 (founder, 12:0x IST 22 Nov): everything on Opus 5.5 medium; any other model or higher effort only when needed, named to him with reason and place when used, never silently. After every cloud start read the model label in claude.ai/code and fix it; each check lists sessions not on Opus 5.5 medium.**
