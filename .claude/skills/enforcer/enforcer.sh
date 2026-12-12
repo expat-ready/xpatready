@@ -586,8 +586,24 @@ mins() { python3 -I -c 'import sys,datetime as d; t=d.datetime.fromisoformat(sys
 
 # Scratch clone of origin/main (never `timeout` around a fetch: a killed fetch leaves GBs of tmp_pack garbage).
 AUTH="http.extraheader=Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-if [ ! -d "$CLONE/.git" ]; then git -c "$AUTH" clone -q --depth 500 --single-branch -b main "https://github.com/$REPO.git" "$CLONE" 2>&1 | tail -2
-else git -C "$CLONE" -c "$AUTH" fetch -q --depth 500 origin main 2>&1 | tail -2; git -C "$CLONE" checkout -q -f --detach FETCH_HEAD; fi
+# ENF-SHALLOW-CLONE (12 Dec: a full re-clone took 2.6 GB of .git with the disk near 10 GB; Lead 16 hand-built the fix):
+# the clone borrows the main copy's objects (--reference: .git/objects/info/alternates, about 3 MB of its own .git, full
+# history, so every check sees what a full clone sees), core.commitGraph off as on Lead 16's hand-built copy. With no
+# usable main copy (none, or shallow: git refuses a shallow reference), --depth 500 --filter=blob:none (about 200 MB of
+# .git; old files come on demand, so git gets the token from the environment, not the command line). A clone of the
+# other kind, or one whose checkout fails (the main copy pruned an object), is deleted and made again, once.
+REF="$MAIN/.git/objects"; [ -d "$REF" ] && [ ! -f "$MAIN/.git/shallow" ] || REF=""
+if [ -z "$REF" ]; then export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader GIT_CONFIG_VALUE_0="${AUTH#http.extraheader=}"; fi
+clone_kind() { [ -s "$CLONE/.git/objects/info/alternates" ] && echo ref || echo filter; }
+clone_make() { rm -rf "$CLONE"
+  if [ -n "$REF" ]; then git -c "$AUTH" clone -q --reference "$MAIN" --single-branch -b main "https://github.com/$REPO.git" "$CLONE" 2>&1 | tail -2
+    git -C "$CLONE" config core.commitGraph false 2>/dev/null
+  else git -c "$AUTH" clone -q --depth 500 --filter=blob:none --single-branch -b main "https://github.com/$REPO.git" "$CLONE" 2>&1 | tail -2; fi; }
+clone_update() { if [ -n "$REF" ]; then git -C "$CLONE" -c "$AUTH" fetch -q origin main 2>&1 | tail -2
+  else git -C "$CLONE" -c "$AUTH" fetch -q --depth 500 origin main 2>&1 | tail -2; fi
+  git -C "$CLONE" checkout -q -f --detach FETCH_HEAD 2>&1 | tail -2; [ "${PIPESTATUS[0]}" -eq 0 ]; }
+if [ ! -d "$CLONE/.git" ] || [ "$(clone_kind)" != "$([ -n "$REF" ] && echo ref || echo filter)" ]; then clone_make
+elif ! clone_update; then clone_make; fi
 T="$CLONE/$P/tools"; [ -f "$T/sle-watch.py" ] || { echo "FAIL C00 red setup: scratch clone $CLONE has no tools -> Lead: delete $CLONE"; echo "PUSH: Enforcer could not run: scratch clone broken"; exit 1; }
 cd "$CLONE" || exit 1
 W=$(mktemp -d "${TMPDIR:-/tmp}/enforcer.XXXXXX"); trap 'rm -rf "$W"' EXIT
