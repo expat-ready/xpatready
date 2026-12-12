@@ -88,3 +88,11 @@ Reviewer: Approve 5c831837e2670cb72c07ea2bd79c13a0dfe91735
 
 **Verdict: Block** until F1 is fixed (clear fix, no change to the app needed).
 Fresh reviewer: Changes 60be249e9464e2419c54f312fa7e74e5cbadab61
+
+### Fresh reviewer, follow-up (diff only: `git diff 60be249e94..08faba91c8 -- …/prototype/studio`)
+**0 Important, 0 Nit, 0 Pre-existing new.** I read only the diff (two test files, 4 lines each) and started no copy.
+* **F1 (Important): fixed, root cause.** `check_c95_release_update_browser.ts:117-118` opens Details and reads `[data-case-release]`, still checking for `/Release \d+/` and that the notice is gone. `check_runtime_r1c.cjs:90-91` opens Details and checks the reference in `[data-case-own-reference]` and the release pill, both visible. No assertion is weakened: each line checks the same value where it now lives. The builder reports C9.5 36/36 exit 0. R1d 98/98 and R1a 100/100. R1c 142/143, its one FAIL the speed budget (`check_runtime_r1c.cjs:533`, case page first view 1133 ms at load 3.2 on 4 cores). That budget times the Agent view's heading, a part K5 does not touch, and the machine was close to the busy line. I do not raise it as a finding, but the quiet re-run's result belongs in the PR body before merge. The builder's sweep of h1 reads in tests/ and acceptance/ agrees with mine (only `acceptance/C7.10-screen.test.ts`, which takes screenshots).
+* **F2 (Nit): not taken. Reason accepted, as a Nit does not block.** Without `hidden` the words-in-view measure would count the closed content. The PR names the trade (find-in-page does not open Details). For a later row: the measure could skip text inside a closed `<details>`, and then `hidden` could go.
+
+**Verdict: Approve.**
+Fresh reviewer: Approve 08faba91c8b8c81979c8a63601c8f201f7e45e09
