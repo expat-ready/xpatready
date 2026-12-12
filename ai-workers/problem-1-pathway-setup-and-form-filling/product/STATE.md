@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_5b941e93-3b7c-468a-a2bc-6975e51fb5b4 Lead 11 · 12 Dec 16:55 IST (takes over from Lead 10 local_5019ce4a at ~68% context, P-286/P-446; hand-over lead10-handover.md in notes folder local_63f4977a)
+current_lead: local_075541c6-feef-415f-8ee2-246439cd02e5 Lead 12 · 12 Dec 17:40 IST (takes over from Lead 11 local_5b941e93 at ~82% context, P-286/P-446; hand-over lead11-handover.md in notes folder local_63f4977a)
 
 updated: 2026-12-12 17:4x IST (Lead 11: A626-A628, night list started, autonomy plan)
 
