@@ -116,7 +116,7 @@ async function waitNamed(p: Page, l: Locator, what: string): Promise<void> {
   try { await l.waitFor({ timeout: 45_000 }); } catch (e) {
     const controls = await p.locator("a, button, [role=link], [role=button]").evaluateAll((els) => els.map((el) => (el.getAttribute("aria-label") || (el as HTMLElement).innerText || "").trim().replace(/\s+/g, " ")).filter(Boolean).slice(0, 40)).catch(() => [] as string[]);
     const text = (await p.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 600);
-    throw new Error(`${what} not shown in 45 s on ${new URL(p.url()).host}${new URL(p.url()).pathname.slice(0, 12)}; its controls: ${JSON.stringify(controls)}; its text: ${text} (${(e as Error).message.split("\n")[0]})`);
+    throw new Error(`${what} not shown in 45 s on ${new URL(p.url()).host}${new URL(p.url()).pathname.slice(0, 12)}; its controls: ${JSON.stringify(controls)}; its text: ${text} (${(e as Error).message.split("\n")[0]})`, { cause: e });
   }
 }
 /** W11 (the fail line; needs no Stripe key, so it runs keyed or not): on the sample firm (seeded here), the Owner's Plan
