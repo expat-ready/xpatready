@@ -12,7 +12,7 @@ One row, AG1-LICENCE. It touches only what the row names: `engine/runtime/team.t
 1. `team.ts`: `cannotRepresent` refuses a person who left, in words about leaving. `representativeLeft(firm, members)`. Only an active representative's facts reach IMM 5476 (`representativeFacts`, `representativeContact`, `representativeLicence`, `representativeAnswers`).
 2. `readiness.ts` (engine): a new input `representativeLeft`. The line goes on the existing `representative_review` code with its own key (`left|…`), owed by staff. A new code would need a migration (`readiness_pass_known_code_check`), and a pass of "not reviewed" never covers this line.
 3. `readiness-inputs.ts`: `representativeHasLeft(db, caseId)` reads the firm's platform rows through `firmByKey` (one source). `api/src/readiness.ts` refuses the review 409 with the words, before the "only the representative" check, so the case officer also reads why.
-4. PF-3 key `cases.default_lead_representative` (uuid or null, default null, `agent/settings:edit`). `GET|PUT /api/platform/settings/default-lead-representative` (`features/default-lead-representative.ts`) refuses an unlicensed, inactive or unknown person 422 `NOT_LICENSED` on `staffId`, with one audit line per change through `writeSetting`.
+4. PF-3 key `case_team.default_lead_representative` (uuid or null, default null, `agent/settings:edit`). `GET|PUT /api/platform/settings/default-lead-representative` (`features/default-lead-representative.ts`) refuses an unlicensed, inactive or unknown person 422 `NOT_LICENSED` on `staffId`, with one audit line per change through `writeSetting`.
 5. `firms.ts`: the firm's `defaultRepresentative` is the setting's person while they may represent; unset or no longer licensed, the earlier rule (the one licensed firm head).
 
 ## Done when; stop after 3 tries
@@ -36,6 +36,10 @@ Mutation: the route's licensed check removed -> "AG1-LICENCE fail (c): the defau
 * `runtime/check_c611_team`: 69/70. The one failure is pre-existing and not touched here: "C6.11 fail (ruling on #1072): never under the keys IMM 5475's designated individual reads" expects no `person.address_*` keys, which B107 (QA-300) added to `representativeContact` on main before this PR.
 * `tsc --noEmit -p api/tsconfig.json`: exit 0, no errors. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
 * No walk at 1440 px: this row adds no screen (an API, a setting and a readiness line the existing panel lists).
+
+## CI fix after the label (round 3)
+* `pr-suites` part 22: **B164** (P-425, no combination key in engine or API code) read the setting key `cases.default_lead_representative` as a new program's combination: five letters, one dot, `keyLike`'s pattern. It is renamed to `case_team.default_lead_representative`, with no other change. The rename touches `settings.ts`, the test's database read, the module-card row and this body. After it: `check_b164_no_engine_keys.ts` 68/68 (exit 0), and `check_ag1_licence.ts` 28/28 on a fresh isolated copy (pack exit 0).
+* `pr-suites` parts 9 and 23 are not this PR's. They come from main's RQ-07 (case links, #6636), which CI merges into every PR: `check_csv1_inputs.ts` names `features/case-links.ts POST /api/runtime/cases/:id/links body` (unparsed), and `check_case_rq04_client_kind.ts` expects RQ-04's migration to be the newest, which RQ-07's `20261212160000_shared__rq07_case_links` now follows. This PR touches neither file.
 
 ## Partial duplicate (from the row) and how it is reused
 IJ-2 (#6464, merged 11 Dec) moved firms and users to the platform tables. This row reads them through IJ-2's `firmById`/`firmByKey` and adds only the licence source, the departed rule and the default. IJ-2's earlier derived default (the one licensed firm head) is kept as the fallback when the setting is unset.

@@ -119,7 +119,7 @@ async function throughApi() {
   // c. the default lead representative
   const tR = await signIn("user-R"), tO = await signIn("user-O");
   const put = (token: string, staffId: string | null) => api("PUT", "/platform/settings/default-lead-representative", { authorization: `Bearer ${token}` }, { staffId });
-  const stored = () => sql(`select coalesce((select value::text from platform_firm_setting s join platform_firm f on f.id = s.firm_id where f.key = 'sample-firm' and s.key = 'cases.default_lead_representative'), 'none')`);
+  const stored = () => sql(`select coalesce((select value::text from platform_firm_setting s join platform_firm f on f.id = s.firm_id where f.key = 'sample-firm' and s.key = 'case_team.default_lead_representative'), 'none')`);
   try {
     await put(tR, null);
     const unlicensed = await put(tR, oId);

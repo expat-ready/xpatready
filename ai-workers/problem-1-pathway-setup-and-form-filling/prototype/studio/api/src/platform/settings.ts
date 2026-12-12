@@ -258,7 +258,7 @@ export const ACCOUNT_MAIL_FROM = registerSetting({ key: "platform.account_mail_f
  *  retainer names one). None by default; only a licensed active person may be set (AG-1-58, checked by its route,
  *  features/default-lead-representative.ts); a person set here who later stops being licensed is passed over, never used. */
 export const DEFAULT_LEAD_REPRESENTATIVE = registerSetting({
-  key: "cases.default_lead_representative", ownerModule: "cases", changePermission: "agent/settings:edit",
+  key: "case_team.default_lead_representative", ownerModule: "cases", changePermission: "agent/settings:edit",
   description: "Default lead representative for new cases: the staff id of a licensed active person, or none (the default).",
   schema: z.uuid().nullable(), default: null as string | null,
 });
