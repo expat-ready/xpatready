@@ -107,3 +107,18 @@ I read only `git diff 0d5c8fb760f1eac80aeb4b6e17e574638d779e7f..80eb542176058d93
 * Risky PR (§5): both Important findings are fixed, and none is open. The journey score stands at 8/10.
 
 Fresh reviewer: Approve 80eb542176058d93244d435300dc507865c1dbbc
+
+## Re-review 2 (diff only: c6c228066e..2017aaa0e9; a push after Approve, REVIEW.md §6)
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff).
+
+I read `git diff c6c228066e..2017aaa0e9` (two files). I also checked `80eb542176..c6c228066e`, the commit between my last Approve and this range. It adds only my Re-review section to this file, word for word.
+
+* **`tests/check_csw4_walls.ts:259-261`.** The pin on PF-12's allow-list size changes from `FILL_INVOKER.length === 32` to `=== 33`, with a comment naming RQ-04 and `case_client_kind_match`.
+  * The pin is a census, not a guard. `FILL_INVOKER` (`:45`) is read from the keys of `check_pf12_walls.ts`'s `FIRM_FILL_INVOKER`, so the count only makes each addition a named change. The 33rd entry is the one this PR added, with its reason (Re-review, Important 2).
+  * The guards on that line are unchanged: `open === ""` (no reader-run function runnable by `xr_app` or `xr_staff_bypass`), `invoker === ""` (no listed function is definer- or reader-owned) and the cross-firm temporary-table probe on `case_firm_fill`. Nothing is weakened.
+* **PR body.** The sentence on what lies outside the touch list now names `check_csw4_walls.ts`. A new line records the CI `parts (14)` failure and the fix. Nothing else changed.
+* **My run at 2017aaa0e9** (never :4400): `check_csw4_walls.ts`, **65 passed, 0 failed, exit 0**. This range does not touch the files behind the earlier runs (`check_pf8b_f7_data_walls.ts` 17/17, `check_pf12_walls.ts` 111/111, `check_case_rq04_client_kind.ts` 17/17), so they still stand.
+* Risky PR (§5): no Important is open.
+
+Fresh reviewer: Approve 2017aaa0e9db9fc27f72e51ffae1babf96314f26
