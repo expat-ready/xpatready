@@ -192,7 +192,7 @@ export class PasskeyDoor {
       if (same !== true) { if (same) await this.signIn.refusedLine(same, "not the person the email named"); return refused(); }
       if (await this.beforeReset(a.p, r.token, body.credential.id)) return refused();
       this.byAddress.give(address);
-      const s = await this.id.authenticate(r.token);
+      const s = await this.id.signedInAtDoor(r.token);
       await this.line(s, "platform.staff.passkey_sign_in", "a staff member signed in with a passkey");
       // Concept M2: the refresh cookie names the Passkey client and the pool username, so refresh.ts refreshes through it.
       return kept({ token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 }, { staffId: a.p, refreshToken: r.refreshToken ?? null, client: "passkey", username: r.username });
