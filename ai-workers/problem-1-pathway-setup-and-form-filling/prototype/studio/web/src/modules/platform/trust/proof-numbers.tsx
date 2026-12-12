@@ -27,7 +27,7 @@ export function ProofNumbers() {
               <div key={k} className="flex min-w-0 flex-col-reverse justify-end rounded-lg border border-border px-3 py-2" data-proof={k}>
                 <dt className="text-sm text-text-muted">{proofWord(k, q.data[k])}</dt>
                 <dd className="flex flex-wrap items-center gap-2"><span className="text-2xl font-semibold" data-proof-value>{q.data[k].toLocaleString("en-CA")}</span>
-                  {k === "editions" && q.data.sample_editions ? <Pill tone="warn" title="Their releases do not carry each form's official source yet"><span data-proof-sample>Sample: {q.data.sample_editions.toLocaleString("en-CA")} without an official source</span></Pill> : null}</dd>
+                  {k === "editions" && q.data.sample_editions ? <Pill tone="warn" className="max-w-full whitespace-normal" title="Their releases do not carry each form's official source yet"><span data-proof-sample>Sample: {q.data.sample_editions.toLocaleString("en-CA")} without an official source</span></Pill> : null}</dd>
               </div>
             ))}
           </dl>
