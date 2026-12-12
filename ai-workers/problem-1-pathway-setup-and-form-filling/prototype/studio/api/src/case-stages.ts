@@ -247,6 +247,10 @@ export class CaseStagesService {
       // lock first may have made one), so a stage never ends on an unrecorded filing without its reason (P-237).
       const open = await tx.filing.findMany({ where: { caseId: c.id, stageId: cur.id, active: true, record: null }, select: { subjectId: true } });
       if (open.length && reason.length < 3) return { reason: open.map((f) => ({ person: c.participants.find((x) => x.subjectId === f.subjectId)?.subject.label ?? "A person" })) };
+      // AG7-IMPORTCASE (break r2 N1): an imported value about this application is confirmed before its stage ends: after the
+      // start the application is history and its proposal could never be confirmed. Read under the lock, nothing written.
+      const waiting = await tx.caseImportedValue.count({ where: { caseId: c.id, subjectId: cur.applicationSubjectId!, state: "PROPOSED" } });
+      if (waiting) problem(409, "Not possible now", `${waiting} imported value${waiting === 1 ? "" : "s"} about this application still wait${waiting === 1 ? "s" : ""} for your confirm on Verify imported values. Confirm ${waiting === 1 ? "it" : "them"} first: once the next stage starts, this application's answers are history. Nothing was started.`, { code: "imported_values_wait" });
       const combo = await tx.combination.findUnique({ where: { id: nxt.combinationId }, select: { retiredAt: true } });
       const newest = await tx.configRelease.findFirst({ where: { combinationId: nxt.combinationId }, orderBy: { version: "desc" }, select: { id: true } });
       if (combo?.retiredAt || newest?.id !== rel.id) return "stale" as const;
