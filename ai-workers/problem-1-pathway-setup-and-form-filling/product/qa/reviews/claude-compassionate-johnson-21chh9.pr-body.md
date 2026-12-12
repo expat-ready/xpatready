@@ -12,8 +12,8 @@ Today the client's drafted wording (`engine/runtime/client-words.ts` DRAFTED) an
 **Plan.** 1. Migration and schema. 2. Snapshot and case read. 3. Seed, accept route, checkpoint step. 4. Library panel. 5. Check with a pass and a fail per rule. 6. Reviewer and breaker on the exact head.
 
 **Checks and results** (each command and its exit code; head named in the comment lines):
-* `tsx studio/tests/check_pl16c_release_words.ts 4442 xr_studio_screens_pl16c` on a fresh isolated copy (configured checkpoint): RESULT_A
-* PL-16's own check, unchanged: `tsx studio/tests/check_pl16_client_words.ts 4443 xr_studio_screens_pl16` on a fresh isolated copy: RESULT_B
+* `tsx studio/tests/check_pl16c_release_words.ts 4442 xr_studio_screens_pl16c` on a fresh isolated copy (configured checkpoint): 33/33, exit 0 (first run on a reused copy: 31/33, two faults in the check itself, fixed)
+* PL-16's own check, unchanged: `tsx studio/tests/check_pl16_client_words.ts 4443 xr_studio_screens_pl16` on a fresh isolated copy: 60/60, exit 0
 * `tsx studio/tests/runtime/check_case_engine.ts`: 86/86, exit 0 (unchanged).
 * `tests/qa/qa_pl16_wording.ts`: 0/4, the same on origin/main (QA-1064, QA-1065: an open qa bug, not this change).
 * `node product/tools/graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 at base 413. `tsc -p api/tsconfig.check.json`: no error in the changed files (pre-existing errors in four unrelated tests). `web tsc --noEmit` exit 0.
