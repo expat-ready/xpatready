@@ -18,8 +18,9 @@
 //      ask for a staff session (401) and write nothing; the door passes `staff:<id>` to createCase, the production
 //      guard's one way through (a sweep of runtime.ts). A real staff sign-in in production needs Cognito, which no copy
 //      has: the signed-in opening itself is A1 on the local copy.
-// Sample rows only; US$0, no model call; live AI off. Run from studio/ (HEADED=1 opens a visible browser):
-//   zsh tools/isolated.sh rt_rq03 4693 start PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=500 && tsx tests/check_case_rq03_second_case.ts 4693 xr_studio_rt_rq03 rt_rq03
+// It restarts its copy in production last (P1), so it runs on its own copy (the copy's name is its database's, less xr_studio_).
+// Sample rows only; US$0, no model call; live AI off. Run from prototype/ (HEADED=1 opens a visible browser):
+//   zsh studio/tools/isolated.sh rt_rq03 4693 start PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=500 && tsx studio/tests/check_case_rq03_second_case.ts 4693 xr_studio_rt_rq03
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -35,7 +36,8 @@ import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
-const [PORT, DBNAME, NAME] = [Number(process.argv[2] ?? 4693), process.argv[3] ?? "xr_studio_rt_rq03", process.argv[4] ?? "rt_rq03"];
+const [PORT, DBNAME] = [Number(process.argv[2] ?? 4693), process.argv[3] ?? "xr_studio_rt_rq03"];
+const NAME = DBNAME.replace(/^xr_studio_/, "");   // isolated.sh names the copy's database xr_studio_<name>
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "RQ-03", "screenshots"); mkdirSync(SHOTS, { recursive: true });
