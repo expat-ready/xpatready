@@ -242,6 +242,7 @@ async function main() {
   await registerFeatures(AppModule);
   await (await import("./platform/identity/sample-seed.ts")).seedSampleOnStart(); await (await import("./firms.ts")).fillCaseFirmIdsOnStart();   // P-571 (2), PF-4: PF-3's Sample seed after migrations, only with PLATFORM_SAMPLE_SEED=on (default off; never in production); CS-W1 (breaker M1): then the cases made before the seed get their platform firm
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ["error", "warn"] });
+  (await import("./platform/http/security-headers.ts")).securityHeaders(app, { local: !(await import("./demo-off.ts")).offLocal(), indexHtml: join(STUDIO, "web", "dist", "index.html") });   // DD-1a (P-947; SEC-2a, SEC-2b): CSP with frame-ancestors on every answer, HSTS off a local copy; first, so every answer below carries them
   (await import("./platform/observability/hook.ts")).observe(app); // PF-23: one JSON logger with redaction, request lines and metrics (NFR5-14, BR-16)
   (await import("./demo-off.ts")).demoOff(app);   // DEMO-OFF (Lead 43 on #5518): off a local copy every /api/demo/* route is a bare 404, before any parser or guard
   (await import("./front-office/sales/public.ts")).publicFormBodyLimit(app);   // FO-2 (AG-2-49 rule 2): the web form's 32 KB, before the app-wide parser (Lead B's OK on #1813; the release holder's asked)
