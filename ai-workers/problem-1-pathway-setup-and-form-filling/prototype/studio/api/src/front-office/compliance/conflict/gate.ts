@@ -81,7 +81,12 @@ export const latestCheck = (db: Db, firmId: string, party: Party) =>
 
 /** The gate (409 with the reason, else the check that clears it). */
 export async function clearance(db: Db, firmId: string, prospectId: string) {
-  const party = await partyOf(db, firmId, prospectId);
+  return clearanceOfParty(db, firmId, await partyOf(db, firmId, prospectId));
+}
+
+/** RQ-03 (Lead 6 on #6546, Question 2): the same gate by party, for a second case of an existing client: the party's
+ *  latest check, clearing and unchanged, suffices; a changed name, email or phone asks for a new one (STALE). */
+export async function clearanceOfParty(db: Db, firmId: string, party: Party | null) {
   const c = party ? await latestCheck(db, firmId, party) : null;
   if (!party || !c) return refuse(REQUIRED, "CONFLICT_CHECK_REQUIRED");
   if (c.result === null || (c.hiddenCount > 0 && !c.confirmedBy)) return refuse(UNCONFIRMED, "CONFLICT_CHECK_UNCONFIRMED");   // M1

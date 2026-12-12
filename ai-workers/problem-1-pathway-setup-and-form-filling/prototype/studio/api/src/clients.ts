@@ -10,7 +10,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { Db, Workspace } from "./core.ts";
 import { problem, type StaffContext } from "./platform/identity/keys.ts";
-import { ClientListQuery, ClientOfferView, INVISIBLE } from "../../contracts/runtime.ts";
+import { ClientListQuery, ClientOfferView, INVISIBLE, NewCaseOptionsView } from "../../contracts/runtime.ts";
 import { OFFER_REFUSED, offerOf, principalNameOf } from "./case-clients/prospect-won.ts"; // CS-K1s
 import { FoPersonInvalidInput, hasWord, type FoPersonPort } from "../../ports/fo-person.ts";
 import { companyContactsOf } from "./case-clients/company-contacts.ts"; // FO-98c
@@ -170,6 +170,17 @@ export class Clients {
       representative: rep ? { staffId: rep.id, name: rep.displayName } : null,
       wonVia: o.wonVia ?? "CONVERTED", prospectNumber: prospect?.number || null,
     } });
+  }
+
+  /** RQ-03: GET /api/runtime/clients/:id/new-case: what "New case" offers for this client; another firm's client is 404. */
+  async newCaseOptions(ctx: StaffContext, id: string): Promise<NewCaseOptionsView> {
+    const firmKey = await this.firm(ctx);
+    if (!firmKey) return notFound();
+    const c = await clientOfFirm(this.db, { workspaceId: await this.ws.id(), firmKey, id });
+    if (!c) return notFound();
+    const company = c.displayKind === "COMPANY";
+    return NewCaseOptionsView.parse({ programs: await this.programsForCompany(), principalName: company ? null : principalNameOf(c.displayName),
+      contacts: company ? await companyContactsOf(this.db, c.firmId, c.foCompanyId) : null });
   }
 
   /** FO-98c (BR-3): the programs a won company's case may open on, by label: the case dialog's startable list

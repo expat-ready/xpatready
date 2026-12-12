@@ -1,0 +1,6 @@
+<!-- runtime RQ-03 12 Dec (branch claude/runtime-rq03, PR #6635): steps for the Lead, since a lane's ready / label is refused by hook P-911 ("lanes may only open their own draft PR ... or comment; everything else (labels, ready, merge, gate lines) goes in the comments file for the Lead"). -->
+
+1. Mark #6635 ready for review and label `review: approved`: the reviewer approved 557017b1 (round 2, 0 Important; round 1's Important and the breaker's Majors fixed or asked), and the records-only head after it on the PR's `Reviewer: Approve` line. Risky PR (permissions, conflict gate): the claude[bot] review gates the head.
+2. Merge after RQ-04 (#6563, in the queue): no conflict; this door refuses a person on a Corporate program itself.
+3. Question for the tech lead (on the PR, comment 7651904422): does a party's latest POTENTIAL_CONFLICT check clear a second engagement without new written consent (s. 15(1))? As built: refused, 409 CONFLICT_CONSENT_NEEDED. Recommended: keep. Unconfirmed: no counsel.
+4. Follow-ups to row (PR body "Review findings"): N2/m3 a conflict refusal's link, and a client from no prospect can never record a check; N3 the Timeline's words for the new audit line; N4 prove the person-on-Corporate 409 by a request; P1 undoConvert ignores cases; P2 /api/demo/status 403 on the client page.

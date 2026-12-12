@@ -79,6 +79,17 @@ export const ClientOfferView = z.union([
 ]);
 export type ClientOfferView = z.infer<typeof ClientOfferView>;
 
+/** RQ-03: what "New case" on the client page offers (GET clients/:id/new-case): the programs a case may open on for this
+ *  client (startable, and never a Corporate pathway's: a person is never its client, RQ-04; a company's opens from the LMIA
+ *  file, FO-98c BR-3), and the principal the opening pre-fills: the client's own name (null when it is outside a
+ *  principal's limits, so the page asks for one), or, for a company, its contacts to choose from. */
+export const NewCaseOptionsView = z.strictObject({
+  programs: z.array(z.strictObject({ id: z.string(), label: z.string() })),
+  principalName: z.string().nullable(),
+  contacts: z.array(CompanyContact).nullable(),
+});
+export type NewCaseOptionsView = z.infer<typeof NewCaseOptionsView>;
+
 /** A person of the firm on the case side: a Sample actor id (`user-R`), or, IJ-2, a staff member's id in lower case (a person
  *  invited or signed up, who has no actor id; api/src/firms.ts caseIdOfStaff). Whether they are in the firm is the server's check. */
 const CASE_USER_ID = /^(user-[A-Za-z0-9]{1,8}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
@@ -122,6 +133,15 @@ export const OpenCaseFromOffer = NewCase.omit({ clientId: true, idempotencyKey: 
    *  its person id (never a typed name, never the company); refused for a PERSON client. */
   principalContactId: z.string({ message: "Choose the principal applicant from the company's contacts." }).uuid("Choose the principal applicant from the company's contacts.").optional(),
 }).strict();
+
+/** RQ-03 (AG-7-78 r3, AG-7-1 r1(b), r10): the body of "New case" for an existing client (POST clients/:id/cases). The
+ *  client is the route's; the program is chosen; the principal is the client's own name (typed only when that name is
+ *  outside a principal's limits), or, for a COMPANY client, one of its live contacts. The create-request key makes a
+ *  double click one case. Strict: an unknown field is refused by name, never dropped. */
+export const NewCaseForClient = NewCase.omit({ clientId: true }).partial({ principal: true }).extend({
+  principalContactId: OpenCaseFromOffer.shape.principalContactId,
+}).strict();
+export type NewCaseForClient = z.infer<typeof NewCaseForClient>;
 
 /** C6.11 (BR-20, SI-9): the firm admin changes the representative of record, with a reason kept in the history; a new
  *  representative asks for a new IMM 5476 (BR-12). */
