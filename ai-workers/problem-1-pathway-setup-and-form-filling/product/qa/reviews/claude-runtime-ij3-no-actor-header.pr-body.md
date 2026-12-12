@@ -1,0 +1,41 @@
+Title: runtime: IJ-3 — x-actor refused outside Local; a deactivated staff member is locked out of case work (QA-622)
+
+Changes a shared contract: `x-actor` (the simulated person) is refused 401 off a local copy, and a staff session that is no longer valid is refused 401 on every copy. Before, it fell back to the simulated person. Row IJ-3 (Identity join, part 3; P-841). Item: R1.5 (staff sign-in and lock-out), part of R1.3 (walls between firms). It closes QA-622 (Gap · Major), and it is the missing step of GJ9 "staff removed" and part of GJ13 "staff off-boarding". It builds on IJ-1 (#6409) and IJ-2 (#6464).
+
+## What
+* **Off a local copy (PLATFORM_ENVIRONMENT test or production), `x-actor` gets 401 on every case and Studio route.** The check is `core.ts` `refuseActorHeader`, called in `ConfigReadGuard` before any handler: 401 `ACTOR_HEADER_REFUSED` ("Simulated people work only on a local copy. Sign in as yourself, then try again."). It uses the one "off local" check that DEMO-OFF and the case door already use (`demo-off.ts` `offLocal`). It does not apply to:
+  * a case path that also carries a staff session. `CASE_SIDE` is `/api/runtime/*` plus the two case reads outside it, `/api/releases` and `/api/activity`. The case door decides those;
+  * link routes (a client's own Bearer session) and open reads (who-am-I, file links). These ignore the header: the check shows each answers exactly as it does with no header;
+  * the PF-4 areas (platform, front office, our console, portal). They already returned earlier in the guard, as before.
+* **A staff session that is not valid never falls back to the simulated person (QA-622), on every copy, Local included.** This covers deactivated, removed, signed out everywhere, revoked and made-up sessions. In `features/case-firm-door.ts` `sessionPerson`, an `x-staff-session` that PF-4's own check refuses is now 401 `SESSION_ENDED` ("Your sign-in is no longer valid … Sign in again"). The web sends the session only while its token is live (`staffToken()`), so an expired token is never sent. The only browser that gets this 401 is one whose session the server ended.
+* **The widened reach (`runtime.ts:32,288` in the row, now :32 and :308):** QA-621's case-opening gate moves from production only to every copy that is not local. The door's `staffSessionRequired` and the session handover cover `CASE_SIDE`. The web client (`lib/api.ts`) sends the session on `/releases` and `/activity` too, so Open a case keeps its release list off local.
+* Local copies with no session header are unchanged: the simulated person's door (Q2) is still open there. CI and the demo at :4400 work as before.
+
+## Plan
+1. core.ts guard (401 off local) → 2. door: a dead session is 401 → 3. runtime.ts gate widened, web sends the session on the two non-runtime case reads → 4. `tests/check_ij3_no_actor_header.ts` → 5. older checks that said "reads as none … until IJ-3" now expect 401 (IJ-1, QA-896's API part, QA-621).
+
+## Done when
+* `tests/check_ij3_no_actor_header.ts`, on copies booted in `test` and `production`: `x-actor` alone gets 401 on every case and Studio route. The route list is swept from the code's controllers: at least 300 routes, case and Studio both. Open reads must answer exactly as they do with no header. Nothing is written.
+* Brief (Lead 6): a deactivated staff member's next case-route request is refused (401). This runs on a fresh isolated copy with PLATFORM_IDENTITY=local (part 1 of the same check). The Case officer reads the case with their session. The Owner deactivates them. Their next case read, the case list, a case opening and the release list each answer 401 `SESSION_ENDED`, and nothing is written. The production guard is on in parts 2 and 3 (QA-621's opening gate plus this row's 401).
+* Mutation: remove the `refuseActorHeader(req.headers, path)` call in `core.ts` `ConfigReadGuard`. Studio reads then answer 200, and case routes give the door's 403 to `x-actor` alone off local, so the check fails. Second mutation: restore "a session that is not valid reads as none" in `sessionPerson`. The deactivated Case officer then reads the case again (200), so the check fails.
+* `check_ij1_session_actor.ts`, `check_qa896_staff_session_door.ts`, `check_qa621_persona_door_production.ts` and `check_csw3_firm_scope.ts` pass.
+* Stop after 3 tries.
+
+Duplicate check: searched BACKLOG*.md and history/BACKLOG-done for `IJ-3`, `x-actor`, `ACTOR_HEADER`. Found only the IJ-3 row itself, and QA1076-DOOR and SEC-1, which wait on it. No open PR with IJ-3 or x-actor in its title or branch (read 12 Dec ~11:xx IST). `git log origin/main --grep IJ-3 --grep x-actor` shows IJ-1's commits and qa's notes only. qa/BUGS.md: QA-622, the source. None.
+
+## Checks
+(filled in at each step)
+
+## Questions for the tech lead
+1. **The Studio on staging.** The row says "every case and Studio route", so off local the Studio's configuration pages (which send only `x-actor`) answer 401 until IJ-4 gives them our staff sign-in. Staging is booted as `production`. Recommendation: keep it as the row says. The demo for 13 Dec runs on a local copy (:4400), where nothing changes. If the founder needs the Studio on staging before IJ-4, the fix is one line (exempt the configuration routes) in a follow-up row. That would reopen part of QA-622, so it is not done here.
+2. The brief says "PLATFORM_IDENTITY=local and the production guard on". PLATFORM_IDENTITY=local is refused at start-up outside a local copy (settings.ts:221). So the lock-out is proved on a local copy (part 1), and the production guard in parts 2–3 of the same check, on the same database.
+
+Docs read: none (no new library API).
+Explainer: none (no screen change; the refusals carry their own plain words).
+Card unchanged: none. Row files `api/src/MODULE.core.rows/IJ-3.md`, `api/src/features/MODULE.rows/IJ-3.md`, `web/src/MODULE.rows/IJ-3.md`.
+On the demo: nothing changes at :4400 (a local copy). If you sign in as a staff member, have the Owner deactivate you in Team, and then click back into a case, you get "Your session ended" instead of the case.
+Cost: US$0 (live AI off, no model call).
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ln6TiQb49PHViNMZLWZVQf

@@ -29,10 +29,7 @@ import { companyContactsOf } from "./case-clients/company-contacts.ts"; // FO-98
 import { offerOf, openCaseFromOffer } from "./case-clients/prospect-won.ts"; // FO-8; FO-8-f2: offerOf
 import { auditEvent } from "./platform/audit/audit-event.ts";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "./platform/identity/keys.ts";
-import { ConfigRefused, platformConfig } from "./platform/config/settings.ts";   // QA-621: the loaded configuration's environment
-/** QA-621: whether this process runs a production configuration. A server never starts without a loaded configuration
- *  (main.ts, PF-24w DW1), so a refused one means an in-process test app with no environment set: never production. */
-const inProduction = () => { try { return platformConfig().environment === "production"; } catch (e) { if (e instanceof ConfigRefused) return false; throw e; } };
+import { offLocal } from "./demo-off.ts";   // IJ-3: QA-621's production gate widened to every copy that is not local
 import { aiLive } from "./sources.ts";
 import { FIRM_RECORD, openingTeam, REPRESENTATIVE, representativeAnswers, USES_REPRESENTATIVE, type Member } from "../../engine/runtime/team.ts";
 import { employerLinkOffer } from "../../engine/runtime/employer.ts";
@@ -308,7 +305,7 @@ export class Runtime {
     // configuration (the loaded configuration's environment, never a header) a case opens only on a signed-in staff
     // member's path (`by` is staff:<id>: openCaseFromOffer, on a client made by FO-13c's gated win), so the persona route
     // POST /api/runtime/cases and Demo › Sample case cannot make a client with no conflict check. Refused before anything is read.
-    if (!by.startsWith("staff:") && inProduction()) problem(403, "Not in production", "A case is opened by a signed-in staff member, from a client whose conflict check is recorded: the simulated person's door is closed in production.", { code: "SIMULATED_PERSON_REFUSED" });
+    if (!by.startsWith("staff:") && offLocal()) problem(403, "Not on this copy", "A case is opened by a signed-in staff member, from a client whose conflict check is recorded: the simulated person's door is open only on a local copy.", { code: "SIMULATED_PERSON_REFUSED" });
     need(actor, "case");
     const b = parse(NewCase, body);
     const workspaceId = await this.ws.id();

@@ -47,7 +47,8 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
   const headers: Record<string, string> = { "x-actor": actor, ...(init.headers as any) };
   // QA-896 (R1.3): on case calls (/runtime/*) a signed-in staff member's session goes too, as x-staff-session (never
   // Authorization, which is a link session's): the server then refuses a simulated person or case of another firm.
-  const signedIn = path.startsWith("/runtime/") ? staffToken() : null;
+  // IJ-3: also the two case reads outside /runtime (the releases Open a case lists, the activity feed; api core.ts CASE_SIDE).
+  const signedIn = path.startsWith("/runtime/") || /^\/(releases|activity)(\?|$)/.test(path) ? staffToken() : null;
   if (signedIn) headers["x-staff-session"] = signedIn;
   let body = init.body;
   if (init.json !== undefined) { headers["content-type"] = "application/json"; body = JSON.stringify(init.json); }

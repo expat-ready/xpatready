@@ -34,7 +34,7 @@
 import { HttpException, HttpStatus, Inject, Injectable, Optional, type CanActivate, type ExecutionContext } from "@nestjs/common";
 import { APP_GUARD, Reflector } from "@nestjs/core";
 import { createHash } from "node:crypto";
-import { ACTORS, actorOf, Db, forgetSignedIn, markSignedIn, RUNTIME_ACTORS, type Actor, type SignedIn, type StaffActor } from "../core.ts";
+import { ACTORS, CASE_SIDE, Db, forgetSignedIn, markSignedIn, RUNTIME_ACTORS, type Actor, type SignedIn, type StaffActor } from "../core.ts";
 import type { Feature } from "../features.ts";
 import { firmIdOfActor } from "../firms.ts";
 import { currentFirm, inRequest, notInFirm, setRequestFirm, setRequestPerson } from "../platform/firm-scope.ts";
@@ -128,18 +128,17 @@ export async function passDoor(req: DoorReq, look: DoorLookups): Promise<void> {
   });
 }
 
-/** IJ-1: a runtime request with a valid staff session runs as that staff member, in their firm: true when it did. A case
- *  in the path of another firm is 404 in the route's own words (as a made-up id). Not valid → false, and for a read the
- *  header's known-person check ConfigReadGuard left to this door (unknown or no person: 401, as before). */
+/** IJ-1: a case-side request (core.ts CASE_SIDE) with a valid staff session runs as that staff member, in their firm: true
+ *  when it did. A case in the path of another firm is 404 in the route's own words (as a made-up id).
+ *  IJ-3 (QA-622): a session header that is not valid (deactivated, removed, signed out everywhere, revoked, expired,
+ *  made up) is refused 401 SESSION_ENDED on every copy, local included: it never falls back to the simulated person.
+ *  The route then checks the staff member's duties as before. */
 export async function sessionPerson(req: DoorReq, look: DoorLookups): Promise<boolean> {
   const path = pathOf(req), token = first(req.headers[STAFF_SESSION]);
-  if (!look.personOfStaffSession || token === undefined || !RUNTIME.test(path)) return false;
+  if (!look.personOfStaffSession || token === undefined || !CASE_SIDE.test(path)) return false;
   const found = token && token.length <= STAFF_TOKEN_MAX ? await look.personOfStaffSession(token) : null;
-  const person = found ? forRequest(found, req.method) : null;   // a read with agent/case:show: the case duty (case-person.ts)
-  if (!person) {
-    if (["GET", "HEAD"].includes(String(req.method ?? "GET").toUpperCase())) actorOf(first(req.headers["x-actor"]));
-    return false;
-  }
+  if (!found) throw new HttpException({ type: "https://expatready.local/problems/session-ended", title: "Your session ended", status: 401, code: "SESSION_ENDED", detail: "Your sign-in is no longer valid (signed out, removed or deactivated). Sign in again to keep working on cases." }, HttpStatus.UNAUTHORIZED);
+  const person = forRequest(found, req.method);   // a read with agent/case:show: the case duty (case-person.ts)
   await inRequest(req, async () => {
     const inPath = CASE_IN_PATH.exec(path), firm = person.staff.firmId;
     const caseFirm = inPath ? await look.ofCase(inPath[1].toLowerCase()) : null;
@@ -173,7 +172,7 @@ export async function staffSessionAgrees(req: DoorReq, firm: string, look: DoorL
  *  in production, runtime.ts createCase), so off a local copy every case route needs a valid staff session; without one it
  *  is refused before any case is read. Local copies, CI and the demo with no sign-in are unchanged (Q2). */
 export async function staffSessionRequired(req: DoorReq, look: DoorLookups): Promise<void> {
-  if (!RUNTIME.test(pathOf(req)) || !look.offLocal?.()) return;
+  if (!CASE_SIDE.test(pathOf(req)) || !look.offLocal?.()) return;
   const token = first(req.headers[STAFF_SESSION]);
   if (look.ofStaffSession && token && token.length <= STAFF_TOKEN_MAX && (await look.ofStaffSession(token))) return;
   throw new HttpException({ type: "https://expatready.local/problems/simulated-person-refused", title: "Sign in first", status: 403, code: "SIMULATED_PERSON_REFUSED", detail: "Case pages need a signed-in staff member here: the simulated person's door is open only on a local copy. Sign in, then open the case again." }, HttpStatus.FORBIDDEN);

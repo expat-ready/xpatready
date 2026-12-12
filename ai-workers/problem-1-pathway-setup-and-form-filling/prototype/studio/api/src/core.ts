@@ -9,6 +9,7 @@ import { currentPerson, oneQueryPerCaller, walledPool } from "./platform/firm-sc
 import type { Prisma } from "@prisma/client";
 import { auditEvent } from "./platform/audit/audit-event.ts";
 import { CASE_ENTITIES, caseOf } from "./case-feed.ts";
+import { offLocal } from "./demo-off.ts";   // IJ-3: the one "off a local copy" check (DEMO-OFF's, the case door's)
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -139,15 +140,31 @@ export class ConfigReadGuard implements CanActivate {
     if (typeof auth === "string" && /^bearer\s/i.test(auth) && !path.startsWith("/api/link/")) throw new HttpException({ type: "https://expatready.local/problems/link-only", title: "Not for a link session", status: 403, detail: "A person's own link reaches only their own questions, never the firm's or the client's pages." }, HttpStatus.FORBIDDEN);
     const scope = this.reflector.getAllAndOverride<string>(READ_SCOPE, [ctx.getHandler(), ctx.getClass()]);
     if (scope === "open") return true;
+    refuseActorHeader(req.headers, path);
     if (req.method !== "GET" && req.method !== "HEAD" && scope !== "config") return true;
     const h = req.headers["x-actor"], who = Array.isArray(h) ? h[0] : h;
     // IJ-1: a case read with a staff session is the case door's (features/case-firm-door.ts): it reads the session after
     // this guard and, when the session is not valid, asks this same known-person check of the header (actorOf).
-    if (scope === "case" && /^\/api\/runtime(\/|$)/i.test(path) && req.headers["x-staff-session"] !== undefined) return true;
+    // IJ-3: the two case reads outside /api/runtime (CASE_SIDE) are the door's too.
+    if (scope === "case" && CASE_SIDE.test(path) && req.headers["x-staff-session"] !== undefined) return true;
     // QA-65: a case read still needs a known person (nobody and an unknown name 401); only an open read needs none.
     if (scope === "case") actorOf(who); else readerOf(who);
     return true;
   }
+}
+
+/** IJ-3 (P-841; QA-622): the case paths where a signed-in staff member's session (x-staff-session) decides who the
+ *  person is (features/case-firm-door.ts sessionPerson): every /api/runtime/* route, and the two case reads outside it
+ *  (the releases Open a case lists, the activity feed). */
+export const CASE_SIDE = /^\/api\/(runtime(\/|$)|releases\/?$|activity\/?$)/i;
+/** IJ-3 (P-841; QA-622): `x-actor` names a simulated person, scaffolding open only on a local copy. Off a local copy (the
+ *  test environment, production) a request that carries it is refused 401 on every case and Studio route, before any
+ *  handler reads it; a case path that also carries a staff session is the case door's, which runs as the session's staff
+ *  member (or refuses a session that is not valid). Link routes (a client's own Bearer session) and open reads ignore it. */
+export function refuseActorHeader(headers: Record<string, string | string[] | undefined>, path: string): void {
+  if (headers["x-actor"] === undefined || !offLocal() || /^\/api\/link(\/|$)/i.test(path)) return;
+  if (CASE_SIDE.test(path) && headers["x-staff-session"] !== undefined) return;
+  throw new HttpException({ type: "https://expatready.local/problems/actor-header-refused", title: "Sign in first", status: 401, code: "ACTOR_HEADER_REFUSED", detail: "Simulated people work only on a local copy. Sign in as yourself, then try again." }, HttpStatus.UNAUTHORIZED);
 }
 
 export function need(a: Actor, duty: string) {
