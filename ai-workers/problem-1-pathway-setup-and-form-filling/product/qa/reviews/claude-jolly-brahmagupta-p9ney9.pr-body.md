@@ -31,6 +31,7 @@ The fix:
 * A kept tab whose id the page already shows does not join again.
   * The shown tab keeps the typed address (Lead 13's rule).
   * Any other tab with a kept id is a copy from the last full load, so it takes the person's kept copy: a background tab moved since keeps its new address (review r1). Those tabs are not mounted yet, so nothing on screen changes.
+* Every address is settled together (Copilot on #6520: one tab may move into another's old address while that one moves away): the shown tab's address first, then each kept copy's, then the rest keep theirs. A tab whose address another tab now shows is dropped (not mounted; drafts are kept by address). This is one pure function, `joinKept`, tested without a browser.
 * A saved list is read with each id once, so a list an older page saved with one id twice cannot draw two tabs.
 
 Separate (not this row): the 36 × `SetUserMFAPreference` InvalidParameterException "WebAuthn MFA requires enabling an additional MFA setting." come from passkey-door.ts settle, which asks at every list and at each passkey sign-in, then logs and swallows the refusal. The pool and user reads are with the tech lead (infra Question, https://github.com/expat-ready/xpatready/pull/6520#issuecomment-7644265761). Suggested as its own row; no pool setting changed here.
@@ -49,6 +50,8 @@ Mutation, each on a freshly built copy, the fix restored after each:
   * **before** (the workspace.tsx change stashed, copy runtime_qa1078b): 4 of 8 passed, exit 1. "/cases, then /account typed" answered `{"at":"/cases","h1":"Cases","passkeys":false}`; the saved list was `["uclinpn2","uclinpn2"]`.
   * **after** (copy runtime_qa1078c): 8 of 8 passed, exit 0.
   * **after review r1** (copy runtime_qa1078e; adds the case "a background tab moved since the last load keeps its new address"): 9 of 9 passed, exit 0.
+* `tests/check_qa1078_join_kept.ts` (joinKept, no browser or database; `tsx --tsconfig web/tsconfig.json`): 8 of 8 on 43b2d427fe's successor. With main's rule in its place: 2 of 8. With review r1's rule (only the shown tab wins, the others judged against old addresses): 5 of 8 (two swapped tabs; a kept list with one address twice).
+  * The browser check's new swapped-tabs case is written, but it has not run: the local database could not be restarted in this container (the switch to the postgres user was refused twice). CI's suites run it, or the next lane session with a database does.
 * Other checks on copy runtime_qa1078c, then again on runtime_qa1078e after review r1 (same results):
   * `tests/check_pf31_multitab_browser.ts` (the workspace tabs): 76 of 76 passed, exit 0.
   * `tests/check_qa1075_case_session_restore_browser.ts` (a typed address after a full load): 11 of 11 passed, exit 0.

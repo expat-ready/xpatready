@@ -37,7 +37,7 @@ const storeOf = (owner: string) => `${STORE}:${owner}`;
 /** After Sign out on purpose and until the next sign-in: no tab list is kept (not even a signed-out one, so no staff page's
  *  address lands in the "local" list of the areas without a staff session). */
 const NOBODY = "\u0000signed-out";
-type Tab = { id: string; path: string; title: string; nav: number; type: NavigationType; scroll: number; state?: unknown };
+export type Tab = { id: string; path: string; title: string; nav: number; type: NavigationType; scroll: number; state?: unknown };
 /** The item a tab shows: its address without query or hash ("/platform/offices/abc"). Two tabs never share one. */
 export const itemOf = (path: string) => { const p = parsePath(path).pathname || "/"; return p.length > 1 ? p.replace(/\/+$/, "") : p; };
 /** Who a page runs as (BR-1): the case area with its client pages acts as the simulated case person (its links set it),
@@ -121,6 +121,26 @@ function load(): { tabs: Tab[]; active: string; dropped: boolean } {
   return { tabs: [...tabs, t], active: t.id, dropped };
 }
 
+/** QA-1078: the tabs once a person's kept tabs join a page built before their session came back (null: nothing changes).
+ *  A full load builds its tabs from the "local" list, and that list holds the ids of this person's tabs (both are saved
+ *  from the same page), so a tab here may already carry a kept tab's id. The shown one (`on`) was moved to the typed
+ *  address by load(): it wins, and its kept copy never joins again (two tabs with one id drew the old address over the new
+ *  one: /account after /cases showed the case list). Any other tab with a kept id is a copy from the last full load: the
+ *  person's kept copy, moved since, wins (review r1). Every address is settled together (Copilot on #6520: one tab may move
+ *  into another's old address while that one moves away): the shown tab's first, then each kept copy's, then the rest keep
+ *  theirs; a tab whose address another tab now shows is dropped. None but the shown tab is mounted yet, so nothing on
+ *  screen changes and nothing is lost (drafts are kept by address). Then the kept tabs not here join, each id and address once. */
+export function joinKept(shown: Tab[], on: string, kept: Tab[]): Tab[] | null {
+  const byId = new Map(kept.map((t) => [t.id, t]));
+  const used = new Set(shown.filter((t) => t.id === on).map((t) => itemOf(t.path)));
+  const settled = new Map<string, Tab>();
+  for (const t of shown) { const k = t.id === on ? undefined : byId.get(t.id); if (k && !used.has(itemOf(k.path))) { used.add(itemOf(k.path)); settled.set(t.id, k.path === t.path ? t : { ...t, path: k.path, title: k.title, nav: t.nav + 1 }); } }
+  for (const t of shown) if (t.id !== on && !settled.has(t.id) && !used.has(itemOf(t.path))) { used.add(itemOf(t.path)); settled.set(t.id, t); }
+  const newer = shown.flatMap((t) => (t.id === on ? [t] : settled.has(t.id) ? [settled.get(t.id)!] : []));
+  const ids = new Set(newer.map((t) => t.id));
+  const joining = onceEach(kept).filter((t) => !used.has(itemOf(t.path)) && !ids.has(t.id) && !!used.add(itemOf(t.path)));
+  return joining.length || newer.length !== shown.length || newer.some((t, i) => t !== shown[i]) ? [...newer, ...joining].slice(0, TAB_CAP) : null;
+}
 /** Replaces BrowserRouter: one router per open tab; `children` (the app's routes) render once in each. */
 export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
   const [{ tabs, active, dropped }, setWs] = React.useState<{ tabs: Tab[]; active: string; dropped?: boolean }>(load);
@@ -266,21 +286,8 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
         // every other staff member's kept list goes. A change from one person to another still starts afresh (below).
         shownOwner.current = owner;
         try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(`${STORE}:`) && k !== storeOf(owner) && k !== storeOf("local")) sessionStorage.removeItem(k); } catch { /* none kept */ }
-        // QA-1078: a full load builds its tabs from the "local" list before the session is back, and that list holds the
-        // ids of this person's tabs (both are saved from the same page), so a tab here may already carry a kept tab's id.
-        // The shown one was moved to the typed address by load(): it wins, and its kept copy never joins again (two tabs
-        // with one id drew the old address over the new one: /account after /cases showed the case list). Any other tab
-        // with a kept id is a copy from the last full load: the person's kept copy (moved since, review r1) wins. Those
-        // tabs are not mounted yet, so nothing on screen changes.
-        const { tabs: shown, active: on } = now.current, kept = keptTabsOf(owner), byId = new Map(kept.map((t) => [t.id, t]));
-        const newer = shown.map((t) => {
-          const k = t.id === on ? undefined : byId.get(t.id);
-          if (!k || k.path === t.path || shown.some((o) => o.id !== t.id && itemOf(o.path) === itemOf(k.path))) return t;
-          return { ...t, path: k.path, title: k.title, nav: t.nav + 1 };
-        });
-        const items = new Set(newer.map((t) => itemOf(t.path))), ids = new Set(newer.map((t) => t.id));
-        const joining = kept.filter((t) => !items.has(itemOf(t.path)) && !ids.has(t.id));
-        if (joining.length || newer.some((t, i) => t !== shown[i])) { const tabs = [...newer, ...joining].slice(0, TAB_CAP); now.current = { ...now.current, tabs }; setWs((st) => ({ ...st, tabs })); }
+        const tabs = joinKept(now.current.tabs, now.current.active, keptTabsOf(owner));
+        if (tabs) { now.current = { ...now.current, tabs }; setWs((st) => ({ ...st, tabs })); }
         return;
       }
       if (owner === "local" && sessionEndReason()) return;   // ended by itself: the screen stays as it is

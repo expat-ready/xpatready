@@ -175,3 +175,56 @@ Verdict: Approve ee33cd2df7
 3. Round-1 Pre-existing 3 and the `staging-walk.yml` label: left for their own rows (Lead to add).
 4. Nit, new (`tests/check_qa1078_typed_address_tabs_browser.ts:120-124`): the case plants staff addresses in the "local"
    list, which the app never writes there. Optional: use a Studio address. Does not block.
+
+---
+
+# r3: diff only, `545e0ef449..43b2d427fe` (a push after Approve, REVIEW.md §6, P-293)
+
+Head reviewed: `43b2d427fe`. I read only the diff (`refresh.ts`, plus one Checks line in the PR body). I raise nothing
+outside it.
+
+**This is a third round.** The rounds so far: r1 (Request changes, `ef445c026a`), then r2 (Approve, `ee33cd2df7`), then a
+re-confirm on a records-only head (`8b02b34731`). A push after Approve counts as a round, and two rounds are used.
+REVIEW.md §6 says a third round needs the tech lead's `Lead allows round 3:` line on #6520. I found no such line in the
+PR body file, and I could not read the PR's comments here (`gh` was refused). So the verdict below stands only if that
+line exists. If it does not, the Lead should have a fresh reviewer post `Fresh reviewer: <verdict> 43b2d427fe`, and this
+section is input to that reviewer.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+## What changed, and what I checked
+* Why it changed: CI `fast` failed `check_pf23m_log_calls.ts` (PF-23m: no log line interpolates a `why` text). The
+  reasons are now keys of a fixed table, `ENDS` (`refresh.ts:81-95`). `again(end, code = "")` prints `ENDS[end]`, then an
+  optional `: <code>`, then the session kind (`refresh.ts:177`).
+* Every call site maps to the same phrase as before. I compared all 12 call sites line by line:
+  * `emptyCookie` and `noCookie`
+  * `idle`
+  * `inactive`
+  * `ended`
+  * `noPasskeys` and `notCognito`
+  * `providerRefused`
+  * `unverified`
+  * `otherPerson`
+  * `otherSignIn`
+  * `guardRefused`
+  * Each phrase in `ENDS` matches the old literal word for word, and no call site is left using free text.
+* One tiny difference: for `guardRefused`, if a string code cuts down to "" (no A-Z or _ in it), the old line ended in
+  `token: ` and the new line drops the `: `. This is cosmetic, log only, so it is not a finding.
+* The guard code is still cut to `[A-Z_]` and 40 characters, or `no code`. No value goes into the line. `kind` is
+  unchanged, and it comes from the validated `via` (`local` or `cognito`).
+* Status codes and behaviour are unchanged:
+  * `again` still clears the cookie and answers 401 "Sign in again" with code `SIGN_IN_AGAIN`.
+  * `busy()` (503) and the `REFRESH_COOKIE_DUPLICATE` and `missingHeader` branches are untouched.
+  * Every condition and its order are the same.
+* Types: `end` is `keyof typeof ENDS`, so a mistyped reason does not compile.
+* Not re-run by me (as asked): `check_pf4br_refresh.ts` and `check_pf4bp_passkey_manage.ts` need the database, and CI's
+  suites run them on this head. Neither tests the log wording beyond "fixed phrases", and the 401, 503 and cookie
+  behaviour they test is unchanged in this diff.
+
+Risky PR (§5, sign-in path): no Important is open.
+
+Verdict: Approve 43b2d427fe
+(This holds only with the tech lead's `Lead allows round 3:` line on #6520, REVIEW.md §6. Without it, use a fresh
+reviewer's `Fresh reviewer:` line.)
+1. No new findings. All 12 reasons map to the same phrases as before. Status codes, cookie clearing and branch order are
+   unchanged (`refresh.ts:81-95`, `:177-209`).

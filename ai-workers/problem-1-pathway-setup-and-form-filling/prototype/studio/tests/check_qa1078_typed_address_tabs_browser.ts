@@ -11,7 +11,8 @@
 //         and the saved tab lists hold each id once (fails on main: the case list, one id twice);
 //   pass: the other way (/account, then /cases typed) lands on the case list;
 //   fail: a tab list saved with one id twice (an older page's) is read with that id once: the typed address shows;
-//   pass: a background tab moved since the last full load keeps its newer address (the person's copy), each id once.
+//   pass: a background tab moved since the last full load keeps its newer address (the person's copy), each id once;
+//   pass: two background tabs that swapped addresses since then each keep their newer one.
 // US$0, no model call.
 //   zsh studio/tools/isolated.sh runtime_qa1078 4478 start PLATFORM_IDENTITY=local && tsx studio/tests/check_qa1078_typed_address_tabs_browser.ts 4478 xr_studio_runtime_qa1078
 import "reflect-metadata";
@@ -127,6 +128,19 @@ try {
   const bAt = await p.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("xr.workspace.v1:") && k !== "xr.workspace.v1:local").map((k) => ((JSON.parse(sessionStorage.getItem(k) ?? "null") as { tabs?: { id: string; path: string }[] } | null)?.tabs ?? []).filter((t) => t.id === "qa1078b").map((t) => t.path)).flat());
   ok("QA-1078 pass (a background tab moved since the last load): the typed /account shows Profile, the moved tab keeps its new address (/home), each id once",
     moved.at === "/account" && moved.h1 === "Profile" && moved.passkeys && onceEach(moved.lists) && bAt.length === 1 && bAt[0] === "/home", { at: moved.at, h1: moved.h1, lists: moved.lists, bAt });
+  // ---------------------------------------------------------------- pass (Copilot on #6520): two background tabs that swapped addresses since the last load
+  //   The last full load's copy has B at /home and C at /account/licence; the person's own list has them swapped. Each
+  //   takes its newer address (judged against the other's old address, each came back where it was).
+  await p.evaluate(() => {
+    const mine = Object.keys(sessionStorage).find((k) => k.startsWith("xr.workspace.v1:") && k !== "xr.workspace.v1:local");
+    if (!mine) return;
+    sessionStorage.setItem("xr.workspace.v1:local", JSON.stringify({ tabs: [{ id: "qa1078a", path: "/account", title: "Profile" }, { id: "qa1078b", path: "/home", title: "Home" }, { id: "qa1078c", path: "/account/licence", title: "Licence" }], active: "qa1078a" }));
+    sessionStorage.setItem(mine, JSON.stringify({ tabs: [{ id: "qa1078a", path: "/account", title: "Profile" }, { id: "qa1078b", path: "/account/licence", title: "Licence" }, { id: "qa1078c", path: "/home", title: "Home" }], active: "qa1078a" }));
+  });
+  const swapped = await typed(p, "/account");
+  const at = await p.evaluate(() => Object.fromEntries(Object.keys(sessionStorage).filter((k) => k.startsWith("xr.workspace.v1:") && k !== "xr.workspace.v1:local").flatMap((k) => ((JSON.parse(sessionStorage.getItem(k) ?? "null") as { tabs?: { id: string; path: string }[] } | null)?.tabs ?? []).map((t) => [t.id, t.path]))));
+  ok("QA-1078 pass (two background tabs swapped addresses since the last load): each keeps its newer address, each id and each address once, the typed /account shows Profile",
+    swapped.at === "/account" && swapped.h1 === "Profile" && onceEach(swapped.lists) && at.qa1078b === "/account/licence" && at.qa1078c === "/home", { at: swapped.at, h1: swapped.h1, lists: swapped.lists, paths: at });
   ok("QA-1078: no page error in any of these loads", errors.length === 0, errors.slice(0, 3));
   await ctx.close();
 } finally {
