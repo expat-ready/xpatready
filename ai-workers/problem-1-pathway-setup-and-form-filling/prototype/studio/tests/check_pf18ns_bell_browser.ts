@@ -188,7 +188,7 @@ try {
     const w = window as unknown as { said: string[] }; w.said = []; let last = document.querySelector("[data-notifications-live]")?.textContent ?? "";
     new MutationObserver(() => { const now = document.querySelector("[data-notifications-live]")?.textContent ?? ""; if (now !== last) { last = now; if (now) w.said.push(now); } }).observe(document.body, { childList: true, characterData: true, subtree: true });
   });
-  await pl.locator('nav[aria-label="My account"] [data-account-section="/account/licence"]').click(); await pl.waitForURL(`${BASE}/account/licence`);
+  await pl.locator('[data-staff-menu] [data-account-section="/account/licence"]').click(); await pl.waitForURL(`${BASE}/account/licence`);
   await pl.clock.runFor(60_000); await pl.clock.runFor(60_000);
   const quiet = await pl.evaluate(() => (window as unknown as { said: string[] }).said.filter(Boolean).length);
   const liveNow = await pl.locator("[data-notifications-live]").innerText();
@@ -235,9 +235,9 @@ try {
 
   // ---------------------------------------------------------------------------------------------- round 2 (review m1, m3; break M1, m2-m5)
   const p2 = await tab(TO);
-  await go(p2, "/account"); await api(TO, "POST", "/platform/me/notifications/read-all"); await p2.locator('nav[aria-label="My account"] [data-account-section="/home"]').click(); await waitCount(p2, 0);
+  await go(p2, "/account"); await api(TO, "POST", "/platform/me/notifications/read-all"); await p2.locator('[data-staff-menu] [data-account-section="/home"]').click(); await waitCount(p2, 0);
   await assignToO();
-  await p2.locator('nav[aria-label="My account"] [data-account-section="/account/licence"]').click(); await p2.waitForURL(`${BASE}/account/licence`);
+  await p2.locator('[data-staff-menu] [data-account-section="/account/licence"]').click(); await p2.waitForURL(`${BASE}/account/licence`);
   ok("PF-18ns DW1 (review m1): moving to another page inside the app, right after a count was read, reads it again: the bell says 1 at once (no reload)", await waitCount(p2, 1, 3_000));
   await api(TO, "POST", "/platform/me/notifications/read-all"); await assignToO();   // after the last count read, before the panel opens
   await openPanel(p2);

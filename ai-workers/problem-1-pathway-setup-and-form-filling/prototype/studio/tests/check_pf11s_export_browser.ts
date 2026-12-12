@@ -105,7 +105,7 @@ try {
   const p = await tab(tOwnerA);
   const asked0 = audits(A, "platform.firm_export.requested"), got0 = audits(A, "platform.firm_export.downloaded");
   await p.goto(`${BASE}/home`);
-  await press(p, p.locator('nav[aria-label="My account"] [data-account-section="/platform/your-data"]').first());
+  await press(p, p.locator('[data-staff-menu] [data-account-section="/platform/your-data"]').first());
   await p.locator("[data-your-data]").waitFor({ timeout: 30_000 });
   const hubLinks = await p.locator("[data-your-data-link]").evaluateAll((els) => els.map((e) => e.getAttribute("data-your-data-link")));
   ok("PF-11s EX1 (C1): by keyboard, My account › Security & your data opens the index with Export, Activity log and (IR-8) Trust", (await p.locator("main h1").innerText()) === WORDS.hubTitle && JSON.stringify(hubLinks) === JSON.stringify(["/platform/your-data/export", "/platform/activity-log", "/platform/trust"]), hubLinks);
@@ -177,7 +177,7 @@ try {
   ok("PF-11s EX2 fail (break m7): a Case Officer at the index sees the no-access words without the index's intro", await o.locator("[data-your-data-intro], [data-your-data-link]").count() === 0);
   await o.goto(`${BASE}/platform/your-data/export`); await settledExport(o);
   ok("PF-11s EX2 fail (C2): a Case Officer has no Security & your data entry and, by address, sees only the no-access words",
-    await o.locator('nav[aria-label="My account"] [data-account-section="/platform/your-data"]').count() === 0 && await text(o, "[data-export-no-access]") === WORDS.noAccessAsk && await o.locator("[data-export-row], [data-export-request]").count() === 0);
+    await o.locator('[data-staff-menu] [data-account-section="/platform/your-data"]').count() === 0 && await text(o, "[data-export-no-access]") === WORDS.noAccessAsk && await o.locator("[data-export-row], [data-export-request]").count() === 0);
 
   // ---------------------------------------------------------------------------------------------- EX3: a leaving firm (j_105 W4's screen half)
   // The subscription ended (Stripe's "canceled" → the firm on hold, PF-5 part 2's webhook): written as the webhook writes it.

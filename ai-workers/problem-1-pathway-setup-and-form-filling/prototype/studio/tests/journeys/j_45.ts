@@ -120,7 +120,7 @@ const fieldsIn = (s: string) => [...s.matchAll(/\{\{([^{}]*)\}\}/g)].map((m) => 
 try {
   // ---------------------------------------------------------------------------------------------- W1 only picker fields
   const p = await signIn(R); const TR = await pageToken(p);
-  const entry = p.locator('nav[aria-label="My account"] a[href="/platform/templates"]');
+  const entry = p.locator('[data-staff-menu] a[href="/platform/templates"]');
   const hasEntry = await seen(entry, 15_000);
   if (hasEntry) await entry.first().click(); else await p.goto(`${BASE}/platform/templates`);
   const row = p.locator(`[data-template-row="${KEY}"]`);

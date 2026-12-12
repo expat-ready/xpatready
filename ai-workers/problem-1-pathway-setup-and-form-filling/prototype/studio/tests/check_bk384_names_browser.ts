@@ -111,17 +111,25 @@ try {
     await work.waitFor({ timeout: 30_000 });
     const hrefs = await work.locator("a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
     ok("BK-384 N3 pass: the staff Home has no \"Release 1 screens\" box", (await p.locator("[data-release-one-menu]").count()) === 0 && !OLD.test(await p.locator("body").innerText()));
-    ok("BK-384 N3 pass: the Home's left menu (Work) lists every Release 1 screen the box listed beyond My account's own entries",
-      JSON.stringify(hrefs) === JSON.stringify(WORK_MENU.map((l) => l.to)), hrefs);
+    // ADOPT-05 (the tech lead on #6626, Q1 (A)): the Work list's entries now sit in their groups (Clients and Cases under
+    // "Clients and cases", Web form under "Firm settings"); every one is still in the staff menu, exactly once, and the
+    // Work group lists exactly these, in this order (a fixed table, never read from the nav config).
+    const menuHrefs = await p.locator("[data-staff-menu] a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
+    ok("BK-384 N3 pass: the Home's left menu lists every Release 1 screen the box listed beyond My account's own entries, each once",
+      WORK_MENU.every((l) => menuHrefs.filter((h) => h === l.to).length === 1), menuHrefs);
+    ok("BK-384 N3 pass (ADOPT-05): the Work group lists Home, Tasks, Leads, Prospects, Bookings, Reports and Complaints, in that order",
+      JSON.stringify(hrefs) === JSON.stringify(["/home", "/tasks", "/front-office/leads", "/front-office/pipeline", "/front-office/bookings", "/platform/reports", "/platform/complaints"]), hrefs);
     const demo = p.locator('nav[aria-label="Demo"]');
     const demoHrefs = await demo.locator("a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
     ok("BK-384 N3 pass: the public booking page and Pricing sit in their own marked Demo group (EXPERIENCE §1 demo chrome)",
       JSON.stringify(demoHrefs) === JSON.stringify(DEMO_MENU.map((l) => l.to)) && /Demo/.test(await demo.innerText()), demoHrefs);
-    const all = await p.locator('nav[aria-label="Work"] a, nav[aria-label="My account"] a, nav[aria-label="Demo"] a').evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
+    const all = await p.locator('nav[aria-label="Work"] a, [data-staff-menu] a, nav[aria-label="Demo"] a').evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
     ok("BK-384 N3 fail: the staff menu has no link to Content (\"/\"), where firm staff are refused", !all.includes("/"), all);
-    const mine = await p.locator('nav[aria-label="My account"] a').evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
-    ok("BK-384 N3 pass: the box's firm-settings and account entries are still in My account (Team, Licences, Security, Terms, Profile, Availability)",
-      ["/platform/team", "/platform/licences", "/platform/security", "/platform/terms", "/account", "/account/availability"].every((x) => mine.includes(x)), mine);
+    // ADOPT-05 (Q1 (A)): the box's firm-settings entries are in "Firm settings", its account entries still in "My account".
+    const paths = (name: string) => p.getByRole("navigation", { name, exact: true }).locator("a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
+    const firm = await paths("Firm settings"), mine = await paths("My account");
+    ok("BK-384 N3 pass: the box's firm-settings entries are in Firm settings (Team, Licences, Security, Terms) and its account entries in My account (Profile, Availability)",
+      ["/platform/team", "/platform/licences", "/platform/security", "/platform/terms"].every((x) => firm.includes(x)) && ["/account", "/account/availability"].every((x) => mine.includes(x)), { firm, mine });
     await p.screenshot({ path: join(SHOTS, "bk384-staff-home@1440.png") });
     for (const l of [...WORK_MENU, ...DEMO_MENU]) {
       await p.goto(`${BASE}/home`); await work.waitFor({ timeout: 30_000 });
