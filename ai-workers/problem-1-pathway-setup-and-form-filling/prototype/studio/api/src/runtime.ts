@@ -392,6 +392,10 @@ export class Runtime {
         // names no staff member, so the front office's line is the opening's own door (review m1, breaker F5).
         const made = b.clientId !== undefined ? null : await newClient(tx, { workspaceId, firmKey: firm!.key, combinationId: b.combinationId, displayName: b.principal.displayName, createdBy: actor.id }, this.foPerson, by.startsWith("staff:") ? by : "system:runtime.case-opening");
         const given = made ? null : (await clientOfFirm(tx, { workspaceId, firmKey: firm!.key, id: b.clientId })) ?? fail("No such client.", HttpStatus.NOT_FOUND);
+        // RQ-04 (AG-7-5 r1, P-493 (3), P-952 (7)): the client's kind matches the combination's Pathway: a person is never the
+        // client of a Corporate application (the database's case_client_kind_match refuses it too). Nothing is written.
+        if (given && given.displayKind === "PERSON" && group === "corporate")
+          problem(409, "Not this client's kind of case", "This client is a person; this application is for an employer. Open it for the employer's client. Nothing was opened.", { code: "CLIENT_KIND_MISMATCH", fields: { clientId: "Choose the employer's client for a Corporate application." } });
         // FO-8-f2 (Lead 34, #5309 q3): while a client's "Open a case?" offer is OPEN, its case opens from the offer only
         // (openCaseFromOffer, the one caller that passes inTx), so the principal is the won prospect's and case.opened is
         // written. Read after the firm's opening lock above, so it is the offer's state at this commit; nothing is written.
