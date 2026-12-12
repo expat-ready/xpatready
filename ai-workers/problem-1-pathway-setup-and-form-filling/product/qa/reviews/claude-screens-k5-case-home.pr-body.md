@@ -40,13 +40,45 @@ Mutation: the test was run against a build with one Details field dropped (`data
 | axe serious + critical, 1440 / 1024 / 375 | 0 / 0 / 0 | 0 / 0 / 0 |
 Shots: `product/screens/PL-22-K5/shots/S-D-{before,after}-{1440,1024,375}.png`; the numbers: `measure-{before,after}-<width>.json` there.
 
-S-D re-score (independent reader): filled in from the reviewer's review below.
+S-D re-score by the independent reader (screen-reviewer, `screens/PL-22-K5/review.md`, the PL-22a method: measure first, then score; journey score 8/10 in `journey-test-reviewer-2026-12-12.md`):
+| Dim (weight) | Before | After | Evidence |
+|---|---|---|---|
+| D1 Polish (2) | 5 | 6 | One focal point, uniform cards; capped at 6 by BIC-19 (11/13 px, K2); empty space under the cards |
+| D2 Next step (3) | 5 | **8** | One filled button in view ("Prepare the forms"); header controls no longer compete |
+| D3 Cognitive load (3) | 3 | **6** (8 uncapped) | 111 words at 1440 (was 260), no IDs or CICC number in view, counts labelled; rubric §5 caps at 6 while BIC-19 fails |
+| D4 Forms (3) | 5 | 5 | Carried (K7) |
+| D5 Errors (2) | 6 | 6 | Carried |
+| D6 Feedback (1.5) | 5 | 5 | Carried |
+| D7 Help (1.5) | 6 | 6 | Carried; the summary names what is inside |
+| D8 Consistency (1.5) | 4 | 6 | One card style, the app's one fold-out; 5 button heights remain (K2) |
+| D9 Navigation (2) | 6 | 6 | Crumbs unchanged (K1) |
+| D10 Accessibility (1.5) | 7 | 7 | axe 0/0 at 1440 (open and closed) and 375; Tab, Enter, Space with a visible focus ring |
+| D11 Responsive (1) | 5 | 6 | 375, 1024 and 200 % clean; 320 px overflow is pre-existing (index links, filings table) |
+| D12 Speed (1) | 4 | 4 | Carried |
+| D13 Empty/loading (1) | 6 | 6 | Carried; a people empty state added |
+| D14 Trust (2) | 6 | 6 | Carried |
+| **Weighted** | **5.1** | **6.0** (6.3 with D3 uncapped) | |
+Done when status: D2 ≥ 8 met; words ≤ 120 met (111); axe 0/0 met; no sideways scroll at 375 met; the Details test met (mutation above); no dimension K5 names under 6 met; **D3 ≥ 8 depends on a ruling** (see Questions).
 
 ## Checks and results
-To be filled with exit codes (suites running).
+Each suite by its usage line on its own fresh isolated copy (`run-suites.sh --only …`, Playwright Chromium):
+* `check_pl22_k5_case_home_browser.ts`: **26/26, exit 0** (on f1e32e5c3d; with a second case opened and the in-app per-case lines).
+* First run on a6d825f785 (24 suites, exit 1): 21 PASS; 3 FAIL, all the same test cause (the suites read the moved text with `innerText`, which is empty while Details is closed): IR-6, FO-98c, PF-18h. Fixed (textContent, or Details opened first) and re-run: `check_ir6_case_overview_browser.ts` 46/46, `check_fo98c_company_case_browser.ts` 38/38 (on a2c947dc0f), `check_pf18h_home_browser.ts` 25/25 (on f1e32e5c3d), each exit 0.
+* PASS on the first run: a24_2 39/39, a24_3 41/41, bk2_fold_outs 16/16, bk2_fold_outs_browser 51/51, bk3_client 75/75, bk3_links 56/56, bk4a 48/48, bk4c 16/16, bk4c_browser 46/46, c13_employer_link 29/29, c613_filing_changes 14/14 (quarantined), c69_page 55/55, pl11_a11y 250/250, qa417_counts 56/56, qa427_client_card 17/17, qa445_every_part 24/24, qa446_confirm_counts 45/45, qa77_names 18/18, s5_slice2 63/63, w1_before_forms 23/23.
+* Runtime suites by their usage lines (own copies): c611_team 22/22, c115_employer 9/9, c611_ja2 19/19, each exit 0. `c611_imm5476` 5/6: its one FAIL is a strict-mode clash on the Agent view's "Client A" tabs (4 tabs match `/^Client A/`) after the Details step passed; this diff does not touch the Agent view. Pre-existing as far as I can tell, not in run-suites (manual demo steps in its usage line).
+* Not re-run here: `journeys/j_74.ts`, `journeys/j_98.ts`, `qa/check_qa905_*`, `qa/check_qa446_confirm_rule.cjs` (one-line reads switched to textContent or Details opened; the PR's GitHub check runs the journeys).
+* `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base, exit 0. `pr-body-check.py`: exit 0.
+* `run-suites.sh --changed origin/main..HEAD` picks a large browser set (a web file the shell imports); per `/next` §4 I ran the suites of the files I touched (above); the PR's check runs the rest.
+* Walk at 1440 like a person (the case officer, the family case): title, status, Next step, people cards, the hand-off; Details by mouse and by keyboard; Case team dialog from inside Details; reload keeps it open. The reviewer walked 1440, 1024, 200 %, 375 and 320.
+
+## Review
+Round 1 (screen-reviewer on 7fa10e08a8): Changes, 1 Important, 3 Nit, 2 Pre-existing. I1 (Details state followed the previous case inside the app: no `key`) fixed in 5c831837e2 with 4 fail-guard lines (in-app moves between two cases, both already loaded); Nit 2 (summary spacing) fixed; Nit 3 (removed words) named in concept.md; Nit 4 (`peopleLine` unused by the page) kept for its IR-6 unit lines. Pre-existing: 320 px overflow from the index links and the filings table (K1/K7); BIC-19 type sizes 11/13 px (K2).
+Round 2 (same reviewer, diff since 7fa10e08a8): Approve 5c831837e2670cb72c07ea2bd79c13a0dfe91735. Commits after it touch tests only (textContent reads, a second case in the K5 suite) and the records.
 
 On the demo: after merge, open a case at :4400 (Cases → SAMPLE-VV-FAMILY-1) as the Case officer: the case home, then "Details" to see the IDs, the client, the team and the counts. Cost: US$0, live AI off. Context share: about 45%.
 
 ## Questions
 Question for the tech lead: the row asks for both "Details closed by default" and "every action reachable in the same number of clicks or fewer". For the controls that moved into Details ("Case team", the client's cases link, the release pill, "Choose employer case…", the "To confirm" tab links, the notes link) both cannot hold: the first time on a case they take one more click (then none: Details stays open for that case). The next step, the hand-off and every panel keep their clicks; the "To confirm" links and the notes link are also reached in one click from the Next step's "Confirm the answers" and the index's Notes. My recommendation: keep closed by default (the founder's main ask, A631), accept the one click for these rarer controls.
 Question for the tech lead: V-numbers. The row lists them among the IDs that fold into Details. They are part of each submitted filing's record line in People and filings ("To IRCC on 2026-12-12 · V300000001"), which now starts below the first viewport, so the first viewport carries 0 IDs. I left that line as it is (People and filings is not part of the case home, and the row's files are the Overview and what it renders). My recommendation: keep it; if they should leave that line too, that is a People and filings change for its own row.
+Question for the tech lead: the minimum height. The words-in-view pass (111) relies on the home filling the first screen at ≥ 1024 px; without it the first viewport holds 206 words (People and filings starts in view). The reviewer accepts it as meeting the row's "first viewport holds only …" but it costs D1 (about 330 px of empty space at 1440×900). My recommendation: keep it for now; K2/K1 (control sizes, one context row) will give the space back to content.
+Question for the tech lead: D3. On the row's own measures D3 is 8 (111 words, no IDs, labelled counts, details folded), but rubric §5 caps a dimension at 6 while BIC-19 (type sizes) fails, which is K2's and the token row's. My recommendation: rule the cap to K2, so K5's D3 counts as 8; otherwise "D3 ≥ 8" cannot pass before K2 merges.
