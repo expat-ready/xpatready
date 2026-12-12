@@ -61,3 +61,34 @@ The "Done when" lines from the task spec, each with its proof:
 - The `/content` page as `user-O` (the Case officer role) gets 403 from the authoring endpoints. That follows from the role, not from this PR, and I did not compare it against main.
 
 Reviewer: Approve 50b76d9afa5e47d90c949dc66b1be3ca0e5e321d
+
+---
+
+# Round 2: diff only (`50b76d9afa..d9e522f829`)
+
+Rules: root `REVIEW.md` §6.2. I read only `git diff 50b76d9afa..d9e522f829`: 4 files, 22 lines added and 5 removed (`tests/check_pl10_tokens.ts`, `tools/tokens.mjs`, `tools/count-hex.mjs`, `web/src/styles/index.css`). Round 1 had no Important findings. This round checks that Nits 1 and 2 are fixed and that the diff adds no new problem. Still not a risky PR (§5).
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.** Round 1's Nits 1 and 2 are fixed. Nit 3 is still open in the committed file (see below). It does not block.
+**Verdict: Approve.** Journey score: 9.5/10, carried over from round 1 (`journey-test-reviewer-2026-12-12.md`). I did not run a new journey. The only built output that changed is one theme variable that no component reads (shown below), and a diff-only round raises nothing outside the diff.
+
+## What I checked myself
+| Claim | How I checked | Result |
+|---|---|---|
+| The suite passes at head | `npx tsx tests/check_pl10_tokens.ts` · `node tools/tokens.mjs --check` · `node tools/count-hex.mjs` (Node 24.21.0, working tree at d9e522f) | 57 passed, 0 failed · PASS · 76 ≤ 76. Nothing left over in the OS temp folder after the run |
+| Nit 1a: the `--check` fail case now runs the real tool | Scratch copy of d9e522f (`git archive`). Replaced `process.exit(bad.length ? 1 : 0)` with `process.exit(0)` in `tools/tokens.mjs` | The "PL-10 1 fail case" line FAILs (`{"asIs":0,"edited":0}`): 56/1. It was PASS on this mutation in round 1 |
+| Nit 1b: the hex fail case now runs the real tool | Same scratch copy. Removed `process.exit(1)` from the rise branch of `tools/count-hex.mjs:55` | The "PL-10 4 fail case" line FAILs: 56/1 |
+| The env override is what the fail cases use | Removed `process.env.TOKENS_ROOT \|\|`, then `process.env.HEX_ROOT \|\|`, one at a time | Each fail case FAILs, because the tool then checks the real tree and not the copy. So the tests really run on the copies |
+| Normal behaviour does not change when the variables are unset | Read `tools/tokens.mjs:17` and `tools/count-hex.mjs:17`. Grepped the repository for both names | `process.env.X \|\| join(import.meta.dirname, "..")`: unset or empty falls back to the old path. Only the test sets them, and only in the child's `env`. The test's own in-process import of `PATHS` and `countHex` is unaffected. The test never runs `tokens.mjs` without `--check`, so it writes only into its temp copies |
+| Nit 2: `@source not` is valid in Tailwind 4.3.1 and removes only that variable | `node_modules/tailwindcss` is 4.3.1. Built 50b76d9afa and d9e522f in scratch copies (`vite build --config web/vite.config.ts`, plus `prototype/contracts`), then diffed the CSS split at `;{}` and the md5 of every file in `web/dist` | The build passes. Round 1's CSS hash is the same (`index-D10Cmr1y.css`). The only CSS line removed is `--color-primary-contrast:#fff`, and nothing is added. The JS bundle's content is identical (same md5, new file name); `index.html` changes only through the asset names. My head build is byte-identical to this copy's `web/dist/assets/index-D-D6mHTs.css` |
+
+Root cause or symptom (fix PR): **root cause** for both. Nit 1: the fail cases now run the tools' own exit-1 paths, and the mutations prove it. Nit 2: the token file is no longer scanned at all, so a future `$description` cannot add a utility.
+
+## Round 1 findings
+1. Nit 1 (test proves nothing): **fixed** in d9e522f (`tests/check_pl10_tokens.ts:36-43`, `:81-87`).
+2. Nit 2 (Tailwind scans the token file): **fixed** in d9e522f (`web/src/styles/index.css:6`).
+3. Nit 3 (PR body not filled in): **still open in the committed file.** `product/qa/reviews/claude-tender-edison-yhgzmx.pr-body.md:29` at d9e522f still says `RESULTS_PENDING`. The builder says the fix goes in the PR body only. I could not read the live PR body (`gh` was refused here). It is a Nit and does not block.
+
+## Questions for the tech lead
+None new. Round 1's questions still stand: the PDF follow-up row, and adding CI wiring for `count-hex.mjs` and `tokens.mjs --check` to the fast step.
+
+Reviewer: Approve d9e522f829c7cfa70bcb719b14b9a8c069f5b6e6
