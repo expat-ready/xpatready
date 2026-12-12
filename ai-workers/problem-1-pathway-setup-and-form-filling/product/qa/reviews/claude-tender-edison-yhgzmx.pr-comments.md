@@ -1,0 +1,5 @@
+<!-- screens lane, PL-10 (R1.80), branch claude/tender-edison-yhgzmx, PR #6633, 12 Dec: steps for the Lead, since a lane's ready / label / PR edit is refused by hook P-911. -->
+
+1. Replace #6633's body with `qa/reviews/claude-tender-edison-yhgzmx.pr-body.md` (from its third line; the live body still says RESULTS_PENDING), then mark it ready for review (the full check runs once, P-371) and label `review: approved`. The reviewer approved d9e522f829 (rounds 1 and 2, `screens/PL-10/review.md`); the head after it adds records only; the gate line `Reviewer: Approve 49f9359525d074d1a329247b17cc79f00c0e1ce2` is on the PR (comment 7651666515). If this file's commit moves the head, it is records only too: the lane re-posts the Approve line for the new head.
+2. No breaker: no money, schema, permissions or new screen (nothing a person sees changed: computed styles and email HTML identical).
+3. Questions for the tech lead: four, in the body (PDFs follow-up row; email greys kept; CI wiring for count-hex and tokens --check in ci.yml, a founder-merged file; fonts.css and one index.css line beyond the touch list).
