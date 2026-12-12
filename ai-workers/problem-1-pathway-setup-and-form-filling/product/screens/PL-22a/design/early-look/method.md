@@ -7,7 +7,7 @@ node shoot.cjs before out
 node shoot.cjs after out early-look.css
 node shoot.cjs before out375 '' 375
 node shoot.cjs after out375 early-look.css 375
-node panels.cjs; node panels.cjs early-look.css
+node panels.cjs - 1440; node panels.cjs early-look.css 1440; node panels.cjs - 1024; node panels.cjs early-look.css 1024
 ```
 
 The scripts use the studio's own `playwright` and `axe-core` packages and the pre-installed Chromium (`/opt/pw-browsers/chromium`; on the Mac drop `executablePath`). `bypassCSP: true` is set on the test browser context only, so axe can be injected; the app's CSP is unchanged. The family case id and the actors (`user-A` configuration author, `user-O` case officer, `user-P` the case's client) are this copy's; `shoot.cjs` reads the case id from `/api/demo/status` (`panels.cjs` has it written in: replace it on another copy).
@@ -31,8 +31,9 @@ main h1 { font-size: 24px !important; line-height: 32px !important; font-weight:
 main h2[class~="text-lg"], main h2[class~="text-xl"], main h2[class~="text-base"] { font-size: 18px !important; line-height: 28px !important; font-weight: 600 !important; }
 
 /* Controls: 36 default, 32 compact. */
-[data-slot="button"] { height: 36px; min-height: 36px; }
-[data-slot="button"][class~="h-8"] { height: 32px; min-height: 32px; }
+/* From 768 px up and in Tailwind's utilities layer, so the app's own 44 px touch sizes (max-sm:h-11, min-h-11) keep
+   winning on phones (review I6 on #6647: unlayered, this rule had shrunk them to 36 at 375). */
+@media (min-width: 768px) { @layer utilities { [data-slot="button"] { height: 36px; min-height: 36px; } [data-slot="button"][class~="h-8"] { height: 32px; min-height: 32px; } } }
 /* Raw <button>s outside the component: nothing under 24 (WCAG 2.5.8), the 28 px ones (h-7) to the 32 compact step.
    In Tailwind's utilities layer, so a button's own min-h-* class still wins (unlayered CSS would beat every utility). */
 @layer utilities { main button { min-height: 24px; } main button[class~="h-7"], main a[class~="h-7"] { height: 32px; min-height: 32px; } }
@@ -168,9 +169,9 @@ async function axe(p) {
 ```js
 const S = "/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio";
 const { chromium } = require(S + "/node_modules/playwright"); const fs = require("fs");
-const css = process.argv[2] ? fs.readFileSync(process.argv[2], "utf8") : "";
+const css = process.argv[2] && process.argv[2] !== '-' ? fs.readFileSync(process.argv[2], "utf8") : "";
 (async () => { const b = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
- const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, bypassCSP: true })).newPage();
+ const p = await (await b.newContext({ viewport: { width: Number(process.argv[3] || 1440), height: 900 }, bypassCSP: true })).newPage();
  const F = "890dd2bd-9ab8-4eee-ba30-b87d1489f77b"; const out = {};
  for (const [k, path, who] of [["S-A", "/", "user-A"], ["S-B", "/structure", "user-A"], ["S-C", "/cases", "user-O"], ["S-D", `/cases/${F}`, "user-O"], ["S-E", `/cases/${F}/questionnaire`, "user-P"]]) {
   await p.goto("http://localhost:4466"); await p.evaluate((a) => localStorage.setItem("xr-actor", a), who);

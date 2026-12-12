@@ -140,7 +140,7 @@ Read 12 Dec 2026 on branch base `529f51a041` (origin/main). Records only; no app
 |---|---|---|---|---|---|
 | A-01 | WCAG 2.2 AA is the floor; axe on every screen state | `EXP`:3 "WCAG 2.2 AA"; `STANDARDS.md`:48 "axe-core on every screen state"; `RUB`:28 "WCAG 2.2 AA the floor" | Oct-Nov | current | |
 | A-02 | Contrast ≥ 4.5:1 for every text/surface pair, light and dark; new tokens join the contrast test | `TOK`:19-21; `EXP`:29 §2.12; `W1`:22 VS-8 | 20-27 Oct | current | |
-| A-03 | Visible focus: a 2 px ring in the brand colour, offset 2 px | `IDX`:20-24 "a 2 px ring in the brand colour" | built | current | Conflicts with `W1`:18 VS-6 "focus ring 3 px" |
+| A-03 | Visible focus: a 2 px ring in the brand colour, offset 2 px | `IDX`:20-24 "a 2 px ring in the brand colour" | built | current | Conflicts with `W1`:18 VS-6 "focus ring 3 px"; and the components draw a 3 px ring too (`prototype/studio/web/src/components/ui/controls.tsx`:14 `focus-visible:ring-[3px]`), so two widths are built |
 | A-04 | A focused element is never hidden under the sticky header | `IDX`:16-18 (WCAG 2.4.11, `scroll-padding-top`) | built | current | |
 | A-05 | Targets ≥ 24 px; client targets ≥ 44 px | `EXP`:98 UXL-09 (WCAG 2.5.8); `UXS`:38 rule 12 "client: ≥ 44 px" | 11-22 Nov | current | See K-03 |
 | A-06 | Keyboard path for every task; 1024 px and 200 % zoom work without sideways scroll | `EXP`:29 §2.12; `EXP`:81 BIC-20 | Oct-Nov | current | Dup |
@@ -170,6 +170,8 @@ Read 12 Dec 2026 on branch base `529f51a041` (origin/main). Records only; no app
 | PC-10 | No new technology for looks (motion library, icon swap, component framework) without the gate | `RUB`:35; `STANDARDS.md`:7 | 11 Nov | current | |
 | PC-11 | PL-22 proof: before/after shots of the 5 PL-21 screens at 375/1024/1440, guard with mutation line, axe contrast, golden journeys | `BACKLOG.md`:1944; `SHAPE`:131 | 10-11 Dec | current | |
 | PC-12 | Look stop line: D1 polish 8 per journey screen | `RUB` §4 (:174-178); `PL21`:117 | 11 Nov | current | |
+| PC-13 | The UX bar is EXPERIENCE.md's [M]/[S] lines and its 20 best-in-class (BIC) checks; a repeatable UX check scores screens against them | P-407 (`decisions/DECISIONS-P-1-to-P-764.md`:364) "Best-in-class study and a repeatable UX check"; `RUB`:7 "`EXPERIENCE.md` stays the bar ([M]/[S] lines and the 20 BIC checks, P-407)" | 7 Nov | current | The rubric (PC-12) scores the same ground; a failed BIC check caps its dimension at 6 (`RUB` §5). Added after review I7 on #6647 |
+| PC-14 | A change of person counts against navigation only when it goes through neither a hand-off button nor the frame's one role picker ("Acting as") | P-456 (3) (`decisions/DECISIONS-P-1-to-P-764.md`:315) "a change of person after the first that does not go through a hand-off button or the frame's one role picker"; `RUB` D9 measure "(P-456 (3), pass 0)" | 11 Nov | current | So the header's "Acting as" picker is allowed (audit D9). Added after review I7 on #6647 |
 
 ## Duplicates (same decision in several places)
 
@@ -193,7 +195,7 @@ Read 12 Dec 2026 on branch base `529f51a041` (origin/main). Records only; no app
 5. **Radius** (R-02 vs R-03): PL-21 drops 12; PR #6633 keeps 12 (as `--er-*`, no utility changes). Nothing decided: both are proposals. **Open: tech lead at PL-22a**.
 6. **Spacing steps** (S-02 vs S-03): PL-21 has 8 steps; PR #6633 has 5. Proposal vs in-flight. **Open: tech lead at PL-22a**.
 7. **Rows** (S-07 vs S-08): EXPERIENCE says 36–44 px; the team says 44 px list rows. They overlap, so no clash in practice. Not open.
-8. **Focus ring** (A-03 vs `W1` VS-6): built 2 px vs the W1 concept's 3 px. The built 2 px wins (newer, in `index.css`). Small; tech lead may confirm.
+8. **Focus ring** (A-03 vs `W1` VS-6): `index.css` builds 2 px, while the W1 concept and the components (`controls.tsx`:14, `ring-[3px]`) use 3 px: two widths are built today. Open for PL-22a (one ring width); small, the tech lead decides.
 9. **Orange** (C-09 vs C-07): "overdue in orange" (EXPERIENCE §2.11) vs "orange only for needs you" (P-473 (4), 11 Nov). P-473 is the newer founder decision; EXPERIENCE was not updated. **Open: tech lead** (a records fix).
 10. **Muted text token** (C-16 vs C-01/C-02): the local neutral-700 override breaks "team tokens only" for a contrast reason. The override wins, with its reason (`IDX`:10-14). Ask the team (PL-21 §6).
 11. **Widths** (A-08..A-14): 1440/1024 (BIC), 1280/375 (screen laws), 375/1024/1440 (P-794, PL rows), 400/1024/1440 (journey-test skill), 1440/375 (UX standard). P-794 is the decision for journey tests, so the skill's 400 is out of date. **Open: tech lead** (a skill fix); PL-22 uses 375/1024/1440.
