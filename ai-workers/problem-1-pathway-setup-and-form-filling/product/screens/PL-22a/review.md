@@ -74,3 +74,39 @@ This goes against §6's 44 px touch step and P-795 (primary buttons at least 44 
 **Verdict: Changes.** I1-I7 each have a clear fix in records (and I6 a re-shoot at 375). The look itself and the stylesheet's scope match the brief.
 
 Reviewer: Changes f6dd6cf9e8896234b5b5c55f4aa79120541954a8
+
+---
+
+# Round 2 (diff only, P-277): `git diff 22734b5a84..ec8672a8da`
+
+1 Important, 3 Nit, 0 Pre-existing
+
+**Reviewed:** branch `claude/evidence-pl22a-review-179708029827477` at `ec8672a8da9e5c05646187065296d3fa0aaf11bc`. This is one commit on top of #6647's merge (`22734b5a84`). I read only that diff and the "Review findings" answers in `qa/reviews/claude-evidence-pl22a-review-179708029827477.pr-body.md`. I re-parsed `measurements.md` at the new head and opened the re-taken 375 px S-D after shot.
+
+## Round-1 findings
+| # | Status | Evidence in the diff |
+|---|---|---|
+| I1 | Fixed | Every re-scored before-cell and the weighted row now carry round 2's value (`audit.md`:49, :50, :51, :63). The lifts are stated against both baselines (`audit.md` last bullet; PR body:34). |
+| I2 | Fixed | S-A D1 is 7 (K3, K2) and S-A D8 is 7 (K1) (`audit.md`:49, :56). The weighted score is wrong: see R2-I1. |
+| I3 | Fixed | S-A and S-C D11 now name K7 and UX-9; S-A and S-C D14 name K7, UX-7 and UX-23 (`audit.md`:59, :62). The bar summary is updated. |
+| I4 | Fixed, except one place (R2-N1) | S-B words are 412 → 412. S-D button heights after are 24/28/30/32/36 (`audit.md`:28, :34, :40, :49; `index.md`:10). The title rises 16 to 63 px. |
+| I5 | Fixed in `audit.md`; one stale pointer (R2-N2) | K6 is now S-E's tab title. The D9 cells no longer use the "Acting as" picker as a reason. |
+| I6 | Fixed | The `data-slot` button rule is now inside `@media (min-width: 768px) { @layer utilities { … } }` (`method.md`:34-36). At 375 px, `measurements.md` keeps S-D at 42 px × 3 plus 40 px, and S-E at 40 px × 2, the same as the before shots. The 375 S-D after shot shows the app's own narrow layout. |
+| I7 | Fixed | PC-13 (P-407) and PC-14 (P-456 (3)) are added with correct quotes (`ui-decision-ledger.md`:173-174). |
+| N1 | Fixed | A-03 and Conflict 8 now say two ring widths are built. |
+| N2 | Fixed | The per-panel count also runs at 1024 (`measurements.md` "panels 1024"): no panel has more than 3 sizes or an off-scale size after the change. |
+| N3 | Fixed | The S-E column measure is named (`audit.md`:30). |
+| P1 | Unchanged (pre-existing, K4) | — |
+
+## New findings (inside the diff only)
+**R2-I1 (Important) — S-A's weighted after-score is 6.8, not 6.9.** Bug class: arithmetic error in a headline score. The diff changed S-A's after-scores to D1 7 and D8 7, which makes them identical to round 2 in every dimension (7, 6, 6, n/a, 7, 5, 7, 7, 7, 8, 7, 8, 9, 7). The rubric §4 formula gives 176.5 ÷ 26 = 6.80, as round 2's 6.8 already shows. `audit.md`:63 and PR body:26 say "6.7 → 6.9 (6.8)". That reads as a gain over round 2 that does not exist, which is exactly what this PR set out to stop ("must not overstate"). **Fix:** 6.7 → 6.8 (6.8) in both places. This fixes the root cause (the wrong number) for S-A; I recomputed the other four weighted scores and they are correct.
+
+**R2-N1 (Nit) — one leftover I4 count.** `audit.md`:56, S-D D8 cell, still says "7 button heights". Five remain (the D1 cell beside it was corrected). Fix: "5 button heights".
+
+**R2-N2 (Nit) — index.md still points K6 at the picker.** `design/early-look/index.md`:11 (S-E row) still says "the header's 'Acting as' picker (K6)". K6 is now S-E's tab title, and the picker is allowed under P-456 (3) (PC-14). Fix: "the tab title is only 'ExpatReady' (K6)".
+
+**R2-N3 (Nit) — the PR body repeats a section.** The body file has "## Review findings, each answered once" twice (lines 35 and 50), with the same text. Fix: delete the second copy.
+
+**Verdict: Block** (REVIEW.md §6: an Important still open after round 2 is a Block, and the tech lead decides). R2-I1 is a one-character fix in two files. Every round-1 Important is otherwise fixed. Once 6.9 is corrected to 6.8, I have no objection to the look or the method.
+
+Reviewer: Block ec8672a8da9e5c05646187065296d3fa0aaf11bc

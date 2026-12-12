@@ -23,7 +23,7 @@ S-E Client questionnaire (as Client A)
 ## Before → after scores
 | Screen | Weighted (round 2) | D1 Polish (round 2) | D8 Consistency | D3 Load | axe serious + critical (1440 / 375) |
 |---|---|---|---|---|---|
-| S-A Immigration programs | 6.7 → 6.9 (6.8) | 6 → 7 (7) | 7 → 7 | 6 → 6 | 0 / 0 → 0 / 0 |
+| S-A Immigration programs | 6.7 → 6.8 (6.8) | 6 → 7 (7) | 7 → 7 | 6 → 6 | 0 / 0 → 0 / 0 |
 | S-B Program structure | 6.0 → 6.2 (6.0) | 6 → 7 (6) | 6 → 7 | 5 → 5 | 0 / 0 → 0 / 0 |
 | S-C Cases list | 6.8 → 7.5 (7.3) | 6 → 8 (7) | 6 → 7 | 6 → 9 | 0 / 0 → 0 / 0 |
 | S-D Case page | 5.1 → 5.4 (4.8) | 5 → 7 (4) | 4 → 6 | 3 → 3 | 0 / 0 → 0 / 0 |
@@ -35,7 +35,7 @@ All 14 dimensions per screen, each with its evidence, are in `audit.md`. Before,
 ## Review findings, each answered once
 * Reviewer round 1 on f6dd6cf9e8, Changes (7 Important, 3 Nit, 1 Pre-existing; `screens/PL-22a/review.md`).
   * I1 (before-scores re-scored without showing round 2): fixed. Each re-scored cell and the weighted row carry round 2's value, and the lifts are stated against both.
-  * I2 (S-A D1 and D8 at 8 not supported): fixed, now 7 and 7 (K3, K2, K1); weighted 6.9.
+  * I2 (S-A D1 and D8 at 8 not supported): fixed, now 7 and 7 (K3, K2, K1); weighted 6.8, the same as round 2.
   * I3 (four cells under 8 named no change): fixed (S-A and S-C D11: K7 and UX-9; D14: K7, UX-7 and UX-23).
   * I4 (numbers): fixed (S-B 412 → 412 words; S-D 5 button heights after; the title rises 16 to 63 px).
   * I5 (K6 misread P-456 (3)): fixed. The "Acting as" picker is the allowed role picker, so K6 is now S-E's tab title.
@@ -43,21 +43,10 @@ All 14 dimensions per screen, each with its evidence, are in `audit.md`. Before,
   * I7 (ledger missing P-407 and P-456 (3)): fixed (PC-13, PC-14).
   * N1 (focus ring): fixed (A-03 and conflict 8 now say two widths are built). N2: fixed (per-panel count at 1024 too: same result). N3: fixed (the S-E column measure is named).
   * P1 (S-B sideways scroll at 375): pre-existing, named as K4.
+* Reviewer round 2 (diff-only) on ec8672a8da, Block (one Important open after round 2, REVIEW.md §6). R2-I1 (S-A weighted after 6.9 should be 6.8, equal to round 2): fixed. R2-N1 (S-D D8 cell "7 button heights"): fixed. R2-N2 (index.md S-E row pointed K6 at the picker): fixed. R2-N3 (body repeated the findings section): fixed.
 
 ## Question for the founder (one, unchanged from #6647)
 **Where does "where am I" live?** (a) **One 40 px context row under the header, carrying the crumbs and the release state (Recommended).** The after shots fake this. The header has no free room on Content pages at 1440, as pass 1 showed (the crumbs collided with the demo badge), and one row keeps the crumbs next to the draft and release line that Content needs anyway, within §6's chrome budget. Or (b) the crumbs move into the header itself, as TEAM-PATTERNS says (PL-21 Question 3). That needs the header to give up width (the area name, or the "Acting as" picker moving behind the Demo menu). Either way the rest of the token set is the same; reply "yes" for the look as shown, or name one change.
-
-## Review findings, each answered once
-* Reviewer round 1 on f6dd6cf9e8, Changes (7 Important, 3 Nit, 1 Pre-existing; `screens/PL-22a/review.md`).
-  * I1 (before-scores re-scored without showing round 2): fixed. Each re-scored cell and the weighted row carry round 2's value, and the lifts are stated against both.
-  * I2 (S-A D1 and D8 at 8 not supported): fixed, now 7 and 7 (K3, K2, K1); weighted 6.9.
-  * I3 (four cells under 8 named no change): fixed (S-A and S-C D11: K7 and UX-9; D14: K7, UX-7 and UX-23).
-  * I4 (numbers): fixed (S-B 412 → 412 words; S-D 5 button heights after; the title rises 16 to 63 px).
-  * I5 (K6 misread P-456 (3)): fixed. The "Acting as" picker is the allowed role picker, so K6 is now S-E's tab title.
-  * I6 (the button rule shrank 375 px touch targets): fixed. The rule now applies from 768 px up, in the utilities layer, and the after shots were re-taken (S-D keeps 42/40 px, S-E 40 px at 375).
-  * I7 (ledger missing P-407 and P-456 (3)): fixed (PC-13, PC-14).
-  * N1 (focus ring): fixed (A-03 and conflict 8 now say two widths are built). N2: fixed (per-panel count at 1024 too: same result). N3: fixed (the S-E column measure is named).
-  * P1 (S-B sideways scroll at 375): pre-existing, named as K4.
 
 ## What and why
 Item: none (the tech lead's brief, Lead 12, 12 Dec; the founder's added scope A630). Follow-up to #6647, which merged at f6dd6cf9e8 before the review finished.
