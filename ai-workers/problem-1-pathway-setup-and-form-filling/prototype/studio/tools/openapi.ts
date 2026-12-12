@@ -3,8 +3,10 @@
 // a schema used inside another registered one becomes a $ref). The document is generated, never hand-kept.
 //   npm run openapi              write openapi.json at the studio root (exit 0)
 //   npm run openapi -- --check   exit 1 when openapi.json differs from what the contracts generate now (stale), else 0
-// A contract zod cannot express in JSON Schema (a transform's function, a custom check) is written as {} and named on
-// stdout with its path, so the gap is visible; none is silent. Reads no database and no network. US$0.
+// Gaps, none silent: a part zod refuses (a transform's function) is written as {} and named on stdout with its path; a
+// custom check (.refine, .superRefine, .check) zod drops without a word, so each schema that had one carries
+// "x-unexpressed-check": true and the run prints how many. The document checks itself (every $ref resolves, no $id or
+// $schema inside it, names fit OpenAPI's pattern): exit 1 otherwise. Reads no database and no network. US$0.
 import { readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, basename } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -27,16 +29,23 @@ for (const name of files) {
 }
 
 const gaps: string[] = [];
+const refined = new Set<unknown>();   // zod schemas with a custom check (override runs more than once per schema)
+type Checked = { _zod: { def: { checks?: { _zod: { def: { check: string } } }[] } } };
 const generated = z.toJSONSchema(registry, {
   target: "draft-2020-12",   // OpenAPI 3.1's schema dialect
   io: "input",               // what a request may send; a transform's output has no JSON Schema
   uri: (id) => `#/components/schemas/${id}`,
   unrepresentable: (ctx) => { gaps.push(`${ctx.path.join(".") || "(root)"}: ${ctx.message}`); return {}; },
+  override: (ctx) => {
+    if (!(ctx.zodSchema as unknown as Checked)._zod.def.checks?.some((c) => c._zod.def.check === "custom")) return;
+    refined.add(ctx.zodSchema); (ctx.jsonSchema as Record<string, unknown>)["x-unexpressed-check"] = true;
+  },
 });
-// The registry form gives each schema its own $schema and id; inside one OpenAPI document both are noise.
+// The registry form gives each schema its own $schema and $id ("#/components/schemas/<id>"); a fragment $id is not valid
+// JSON Schema 2020-12 (OpenAPI 3.1's dialect), and inside one document both are noise.
 const schemas = Object.fromEntries(Object.entries(generated.schemas).sort(([a], [b]) => a.localeCompare(b)).map(([id, s]) => {
   const rest = { ...(s as Record<string, unknown>) };
-  delete rest.$schema; delete rest.id;
+  delete rest.$schema; delete rest.$id;
   return [id, rest];
 }));
 const doc = {
@@ -52,6 +61,23 @@ const doc = {
 const text = `${JSON.stringify(doc, null, 2)}\n`;
 console.log(`openapi: ${count} schema(s) from ${files.length} contract file(s); ${gaps.length} part(s) zod could not express${gaps.length ? ":" : ""}`);
 for (const g of gaps) console.log(`  ${g}`);
+const marked = (text.match(/"x-unexpressed-check": true/g) ?? []).length;
+console.log(`openapi: ${refined.size} zod schema(s) with a custom check (.refine/.superRefine/.check) JSON Schema cannot carry; ${marked} place(s) marked "x-unexpressed-check" in the document`);
+
+// The document's own check: OpenAPI's component-name pattern, every $ref resolves, no $id or $schema left inside.
+const problems: string[] = [];
+for (const id of Object.keys(schemas)) if (!/^[a-zA-Z0-9._-]+$/.test(id)) problems.push(`name ${id} does not fit ^[a-zA-Z0-9._-]+$`);
+const walk = (node: unknown, where: string): void => {
+  if (Array.isArray(node)) { node.forEach((n, i) => walk(n, `${where}/${i}`)); return; }
+  if (!node || typeof node !== "object") return;
+  for (const [k, v] of Object.entries(node)) {
+    if ((k === "$id" || k === "$schema") && typeof v === "string") problems.push(`${where}: ${k} ${v}`);
+    if (k === "$ref" && typeof v === "string" && !(v.startsWith("#/components/schemas/") && v.slice(21) in schemas)) problems.push(`${where}: $ref ${v} does not resolve`);
+    walk(v, `${where}/${k}`);
+  }
+};
+walk(schemas, "#/components/schemas");
+if (problems.length) { console.log(`FAIL  ${problems.length} problem(s) in the generated document:`); for (const p of problems.slice(0, 20)) console.log(`  ${p}`); process.exit(1); }
 
 if (check) {
   const have = existsSync(OUT) ? readFileSync(OUT, "utf8") : "";
