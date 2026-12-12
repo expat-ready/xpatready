@@ -144,3 +144,30 @@ IR-14b follow-up the PR body proposes.
   (REVIEW.md §6). Questions 1, 2 and 4 from round 1 stay open.
 
 Reviewer: Approve a0e5200b5faeed04d7db30d41a3f838002ed3bb8
+
+## Round 4 (PR #6511; diff only: `git diff 97522d3384..7c570db71b`; head `7c570db71b20785a6d505310ee8d5b374c096d53`)
+
+**0 Important, 0 Nit, 0 Pre-existing.** Journey score unchanged: **8.5/10, pass**. The page did not change: only its
+folder moved. Nit R2-1 is still left for IR-14b.
+
+* **A move, not a change.** `coverage-page.tsx` was renamed from `web/src/modules/coverage/` to `web/src/modules/front-door/`
+  with 100% similarity. `routes.tsx` moved too; it differs only by two comment lines (`routes.tsx:2-3`), and its route
+  `{ path: "/coverage", element: <CoveragePage /> }` is unchanged. No API, test or SQL changed.
+* **The module seam still finds it.** `web/src/modules.tsx:28` gathers `./modules/*/routes.tsx` and leaves out `_*`, so
+  it picks up `front-door/routes.tsx`. This is front-door's first routes file; its other files (`root-route.tsx`, `root.ts`,
+  `claims.ts`, `target.ts`, `front-door-page.tsx`) are untouched. `App.tsx:40` imports `RootRoute` directly, not through
+  the seam, so `/` stays App's own.
+* **No route clash.** `/coverage` is not in `APP_ROUTES` (`modules.tsx:15-21`) and no other module claims it, so
+  `routeProblems` passes. The module is now named "front-door" instead of "coverage". Neither
+  `check_pf1_module_routes.ts` nor `check_ir14_coverage_browser.ts` uses the folder name.
+* **Nothing is left pointing at the old folder.** `git grep modules/coverage` at this head finds only the IR-14 records,
+  which are history. The card row `web/src/MODULE.rows/IR-14.md:1` now names `modules/front-door/routes.tsx`. An empty
+  `web/src/modules/coverage/` folder remains in the local working tree; git does not track it, so it is not in the PR.
+* **Merge scope.** `check-mergify-scopes.sh:85` maps `front-door` to `platform`, and `.mergify.yml:49` holds
+  `web/src/modules/front-door/**`. No gate file changed in this diff.
+* **PR body:** the "Carried" and "Web" paragraphs now name the new folder and give the reason (job `fast`). They match
+  the diff.
+* **Not run by me (as asked):** the browser check and the module-routes suite. The builder is re-running them on a fresh
+  copy. This Approve assumes they pass (53/53, and `check_pf1_module_routes` passing); a failure reopens this round.
+
+Reviewer: Approve 7c570db71b20785a6d505310ee8d5b374c096d53

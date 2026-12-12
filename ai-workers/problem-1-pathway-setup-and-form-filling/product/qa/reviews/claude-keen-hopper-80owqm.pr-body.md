@@ -35,6 +35,11 @@ Mutation: dropped one release row in `api/src/coverage.ts` (`rows.slice(1)` befo
 * Mutation (above): **44/47, exit 1**; restored, 53/53. `run-suites.sh --only "check_pf1_module_routes.ts check_features_registry.ts"` (the touched seams; `--changed` selects all): PASS 28/28, PASS 27/27, exit 0.
 * `graph.mjs --check`: G1 0 · G2 0 · G4 0 · G5 0, exit 0. `count-any.mjs --against origin/main`: 413 = 413. `tsc -p web/tsconfig.json --noEmit`: exit 0.
 
+**Checks after the move into `front-door/` (head 7c570db71b; CI job `fast` had failed on 97522d3384: "path owners: web/src/modules/coverage/ names no area")**
+* `check-mergify-scopes.sh`: PASS (347 checks). `migration-slots.py check`: PASS. `route-has-screen.mjs`: exit 0. `tsc -p web/tsconfig.json --noEmit`: exit 0.
+* `tests/check_ir14_coverage_browser.ts` on a fresh isolated copy (`screens_ir14b` :4614): **53/53, exit 0**.
+* `run-suites.sh --only "check_pf1_module_routes.ts check_features_registry.ts"`: PASS 28/28, PASS 27/27.
+
 **Checks on #5635 (its base, for the record)**
 * Round 1 head 88f561f582: `check_ir14_coverage_browser.ts` **42/42**. (First run 41/42: sideways scroll at 375, fixed with `min-w-0`.)
 * Round 2 head (below): **53/53, exit 0**. Mutation re-run on the SQL read: with ` AND c.retired_at IS NULL` removed, **52/53, exit 1** (CV2 retired line); restored, 53/53.
