@@ -36,6 +36,7 @@ import { sampleFirmKeys, seedSampleFirms } from "./platform/seed-sample-firms.ts
 import { logPort } from "./platform/observability/log.ts";
 import { dbRuleOf } from "./platform/observability/redact.ts";
 import { addSampleConsultationTypeSafely } from "./front-office/booking-seed.ts";
+import { seedReleaseContent } from "./client-words-release.ts"; // PL-16c
 import { readDemoFrontOffice, seedDemoFrontOfficeSafely } from "./demo-front-office.ts";
 import { Leads } from "./front-office/sales/leads.ts";
 import { Prospects } from "./front-office/sales/prospects.ts";
@@ -411,6 +412,9 @@ export class Demo implements OnModuleInit {
     const byHand: { combination: string; combination_id: string; forms_added: string[]; online: string[]; documents: { name: string; who: string; quote: string; status: string }[] }[] = [];
     for (const c of made) if (c.lines) byHand.push(await timed("form and document lines (as a person adds them)", () => this.linesByHand(actor, c as { id: string; label: string; lines: SixLines }, log)));
     log.push(`library drafts: ${replay.length} saved AI field-map answers replayed through the review queue (US$0): ${proposals} proposals waiting for review; ${[...new Set(waiting)].length} forms wait for "Draft with AI"${waiting.length ? ` (${[...new Set(waiting)].join(", ")})` : ""}`);
+    // PL-16c (CR-363): the library's client wording (DRAFTED, for a person to accept) and IRCC's country lists, seeded.
+    const words = await timed("client wording and country lists (PL-16c)", () => seedReleaseContent(this.db, workspaceId));
+    log.push(`client wording: ${words.drafted + words.redrafted} drafted for a person to accept; country lists ${words.lists.length ? words.lists.join(", ") : "unchanged"} (PL-16c)`);
     const missing = made.flatMap((c) => [...c.absent.map((f) => ({ combination: c.label, code: f, why: "No saved copy." })), ...c.missing.map((m) => ({ combination: c.label, code: m.code, why: m.why }))]);
     await this.audit.log(workspaceId, actor.id, "loaded", "sample inputs", null, `${actor.name} loaded the sample starting point in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${made.length} combinations (5 Retail, 1 Corporate Sample), ${nodes} names in the Structure, official files through the form intake, the form finder replayed (US$0), ${proposals} AI proposals waiting for review; nothing released`, { log });
     return { ok: true, sample: "six", seconds: (Date.now() - t0) / 1000, combinations: made.map((m) => ({ id: m.id, label: m.label, files: m.files })), finder, drafts: { replayed: replay.length, proposals_waiting: proposals, waiting_for_draft_with_ai: [...new Set(waiting)], status: drafts.status }, lines_by_hand: byHand, missing, cost_usd: 0, timings, log };
