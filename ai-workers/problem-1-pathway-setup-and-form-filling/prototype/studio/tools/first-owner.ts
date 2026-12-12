@@ -82,7 +82,7 @@ export async function acceptInTask(d: Omit<FirstOwnerDeps, "mail" | "environment
   const state = await withFirm(firmId, () => d.db.$transaction(async (tx) => ({
     staff: await tx.platformStaff.findFirst({ where: firmScope(firmId, { email }), select: { id: true, status: true } }),
     owner: (await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from platform_staff s join platform_role_grant r on r.staff_id = s.id and r.ended_at is null and r.role = 'OWNER' where s.firm_id = ${firmId}::uuid and s.email = ${email}`)[0]?.n ?? 0,
-    open: (await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from platform_invitation where firm_id = ${firmId}::uuid and accepted_at is null and revoked_at is null and expires_at > now()`)[0]?.n ?? 0,
+    open: (await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from platform_invitation where firm_id = ${firmId}::uuid and email = ${email} and accepted_at is null and revoked_at is null and expires_at > now()`)[0]?.n ?? 0,
     why: await firstOwnerRefusal(tx, firmId, d.identity.environment, 1, d.now),
   })));
   // Break B5: exit 4 ("made earlier") only for an active Owner with that email; anyone else with it is the tech lead's
@@ -90,7 +90,8 @@ export async function acceptInTask(d: Omit<FirstOwnerDeps, "mail" | "environment
   if (state.staff) return { code: 2, words: `Refused: that email is on ${a.firm}'s staff but not as an active Owner; nothing changed (the tech lead decides).` };
   // Break B3/B4: an open invitation (an earlier run's failed accept, or the hand path) is said the same in the dry run and
   // the real one; this job never revokes it (--resend is not offered here)
-  if (state.open > 0) return { code: 2, words: `Refused: ${a.firm} has an open invitation (an earlier run whose accept failed, or the hand path); nothing changed. Tell the tech lead: revoke it with first-owner.ts --resend, or wait for it to expire.` };
+  // (break R2-4: only an open invitation for this email; another one holding the seat is the seat check's refusal)
+  if (state.open > 0) return { code: 2, words: `Refused: ${a.firm} has an open invitation for that email (an earlier run whose accept failed, or the hand path); nothing changed. Tell the tech lead: revoke it with first-owner.ts --resend, or wait for it to expire.` };
   if (state.why) return { code: 2, words: FIRST_OWNER_REFUSED[state.why] };
   if (a.dryRun) return { code: 0, words: `Dry run: ${a.firm} exists here and may take its first Owner; a real run would write one first-Owner invitation and accept it in this task (no email). Nothing was written.` };
   const mail = fakeMail();   // in memory only: nothing is sent, stored or printed

@@ -58,8 +58,8 @@ The production role does not change. These existing grants are reused: `TaskDefi
 
 ## Done when; stop after 3 tries on any refused step
 * Local, all exit 0 on a fresh copy:
-  * `tsx --tsconfig api/tsconfig.json tests/check_staging_wall_owner.ts` 20/20;
-  * `tests/check_staging_wall_user_job.ts` 27/27;
+  * `tsx --tsconfig api/tsconfig.json tests/check_staging_wall_owner.ts` 21/21;
+  * `tests/check_staging_wall_user_job.ts` 28/28;
   * in `deploy/cdk`, the whole suite, `node --test test/*.test.ts`, 275/275. `edge.test.ts`'s template hash takes the `xr:pool` tag out, as earlier rows did for their own changes; `estate.test.ts` holds the tag instead.
 * Live: these wait for the founder's merge, the staging deploy of it, the `cdk deploy`, and the proposed workflow being added to `.github/workflows/`. **Not met until then.**
   1. Dispatch `staging-wall-user` with `dry_run` ticked (run link here). It reports whether `sample-solo` is on staging. **If it is not (exit 3) or is refused (for example, its one Solo seat is taken), the lane stops and asks on #6466 (Lead 6 (e)).**
@@ -111,7 +111,19 @@ Nothing crossed "staging only, prints nothing secret". 1 Major and 8 Minor, all 
 * **B9:** single-dash unknown arguments are refused, with a test.
 
 ## Review round 2 (Opus reviewer, diff only, at 6039ba3a6c338b3e60132eb7003acf030deffb12)
-Reviewer: Approve, 0 Important, 1 Nit. The round-1 Importants are fixed. The reviewer re-planted `console.log(token)` on a scratch copy and the test went red (19/20). B1–B9 were checked against the diff. Nit R2-N1: the workflow's "no deploy running" guard checks and then acts, so a deploy may still start right after it. The worst case is a WARN on that staging smoke run (check 8 only reports); this is left as is. The head after 6039ba3a adds records only: the round-2 review notes, the break report and this body.
+Reviewer: Approve, 0 Important, 1 Nit. The round-1 Importants are fixed. The reviewer re-planted `console.log(token)` on a scratch copy and the test went red (19/20). B1–B9 were checked against the diff. Nit R2-N1: the workflow's "no deploy running" guard checks and then acts, so a deploy may still start right after it. The worst case is a WARN on that staging smoke run (check 8 only reports); this is left as is. The commit after it adds records only. The next fixes break round 2 (below), so the reviewer re-reads that diff.
+
+## Break round 2 (breaker, diff only, at 6039ba3a)
+B1–B9 and I1–I2 are confirmed fixed. B1's recovery was re-run end to end: the terms accept fails after the save, and the next run finishes it. 0 Major and 6 Minor:
+* **R2-1:** step 1 could accept terms for a wall user that is not this job's. Fixed: a wall whose email is not `WALL_EMAIL` is a FAIL that signs nothing in and accepts nothing (test). Legal note: an Owner's terms bind the firm; Unconfirmed: no counsel.
+* **R2-2:** a rerun within the same 30 seconds failed with a misleading message. The words now say to wait 30 seconds and run again.
+* **R2-3:** "no secret were written" was false after the write probe. The words now say the secret's value is unchanged. One known limit is named in the script: a hand edit in the seconds between the read and the probe would be undone.
+* **R2-4:** the open-invitation refusal counted every invitation of the firm. Fixed: only an open invitation for that email; a seat held by another invitation is the seat check's refusal (test).
+* **R2-5:** the deploy check runs only once, before the job, as the reviewer's R2-N1 says. Left as is: the worst case is a WARN on check 8.
+* **R2-6:** three narrow gaps are left as known limits:
+  * a set-up answer lost in transit drops the key before the save; the tech lead resets its two-step;
+  * exit 4 resets an active Owner's password, by design for the wall user only;
+  * no check that the `xr:pool` tag is deployed before the password step; a missing tag fails there, and the rerun recovers through exit 4.
 
 ## Questions for the tech lead
 1. **The workflow file:** the brief asked this row for it, but this copy's stop hook refuses `.github/` changes from a runtime copy, so it is proposed rather than added (never deviate silently). Who adds it: you, or the founder in the same merge?

@@ -124,10 +124,12 @@ try {
   ok("STAGING-SEED wall: an accept that fails after the invitation is written exits 2, says the invitation is open and to tell the tech lead",
     half.code === 2 && /accept failed/.test(half.words) && /tell the tech lead/.test(half.words) && staffWith("half-wall@sample-firm.example.com") === 0, half);
   // Break B3/B4: that open invitation is said the same by the dry run and the real run (never dry 0, real 2)
-  const openDry = await T.acceptInTask(deps(), args({ email: "next-wall@sample-firm.example.com", dryRun: true }));
-  const openReal = await T.acceptInTask(deps(), args({ email: "next-wall@sample-firm.example.com" }));
-  ok("STAGING-SEED wall (break B3): an open invitation is refused alike by the dry run and the real run (exit 2, names it), nothing written",
-    openDry.code === 2 && openReal.code === 2 && /open invitation/.test(openDry.words) && openDry.words === openReal.words && staffWith("next-wall@sample-firm.example.com") === 0, { openDry, openReal });
+  const openDry = await T.acceptInTask(deps(), args({ email: "half-wall@sample-firm.example.com", dryRun: true }));
+  const openReal = await T.acceptInTask(deps(), args({ email: "half-wall@sample-firm.example.com" }));
+  ok("STAGING-SEED wall (break B3): an open invitation for that email is refused alike by the dry run and the real run (exit 2, names it), nothing written",
+    openDry.code === 2 && openReal.code === 2 && /open invitation for that email/.test(openDry.words) && openDry.words === openReal.words && staffWith("half-wall@sample-firm.example.com") === 0, { openDry, openReal });
+  const otherDry = await T.acceptInTask(deps(), args({ email: "next-wall@sample-firm.example.com", dryRun: true }));
+  ok("STAGING-SEED wall (break R2-4): another email's open invitation is not this refusal (the seat check or the first-owner rules decide)", !/open invitation/.test(otherDry.words), otherDry);
   // Break B5: the wall email on the staff but no longer an Owner is the tech lead's, never "made earlier" (exit 4)
   sql(`update platform_role_grant set ended_at = now(), ended_by = staff_id where ended_at is null and role = 'OWNER' and staff_id = (select id from platform_staff where email = '${WALL}')`);
   const notOwner = await T.acceptInTask(deps(), args());

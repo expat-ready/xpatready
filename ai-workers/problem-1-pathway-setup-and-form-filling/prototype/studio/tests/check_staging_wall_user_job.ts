@@ -190,6 +190,12 @@ ok("real run: prints no password, key, token or smoke secret", clean(real), real
     r.code === 1 && /not the authenticator set-up/.test(r.out) && JSON.stringify(secretOf(r)) === JSON.stringify(SMOKE), r.out);
 }
 
+{
+  const other = { ...secretOf(real), wall: { ...wall!, email: "someone-else@sample-other.example.com" } };
+  const r = await run("other-wall", { dry: "0", secret: other, st: { ...real.st, terms: [randomUUID()] } });
+  ok("break R2-1: a wall in the secret that is not WALL_EMAIL is never signed in nor has terms accepted: FAIL, nothing changed",
+    r.code === 1 && /not WALL_EMAIL/.test(r.out) && !writes(r) && !/run-task/.test(r.calls), r.out);
+}
 // 3. Break B1: a failure after the authenticator is set up keeps the wall (its key), and the next run finishes it
 {
   const st: State = { password: null, key: null, lastStep: -1, terms: [randomUUID()], tokens: [], keys32: [] };

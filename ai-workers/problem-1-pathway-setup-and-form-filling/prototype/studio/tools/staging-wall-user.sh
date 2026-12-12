@@ -128,9 +128,11 @@ printf '%s' "$secret" | jq -e --arg e "$EMAIL" '(.email | ascii_downcase) != ($e
 if printf '%s' "$secret" | jq -e 'has("wall")' >/dev/null 2>&1; then
   printf '%s' "$secret" | jq -ce '.wall | {email, password} | select((.email | type) == "string" and (.password | type) == "string")' >"$TMP/w-signin.json" 2>/dev/null || { secret=""; die "the secret's \"wall\" field is not {email, password, totpKey}; nothing was changed (the tech lead decides)"; }
   wkey=$(b32hex "$(printf '%s' "$secret" | jq -r '.wall.totpKey // empty')") && [ -n "$wkey" ] || { secret=""; die "the secret's wall totpKey is not a base32 key; nothing was changed"; }
+  # Break R2-1: only this job's own wall user is signed in and has its terms accepted; any other is the tech lead's
+  printf '%s' "$secret" | jq -e --arg e "$EMAIL" '(.wall.email | ascii_downcase) == ($e | ascii_downcase)' >/dev/null || { secret=""; wkey=""; rm -f "$TMP/w-signin.json"; die "the secret's wall user is not WALL_EMAIL (another wall, made by hand or for another firm); nothing was changed: the tech lead decides"; }
   secret=""
   got=$(sign_in "$TMP/w-signin.json" "$wkey" "$TMP/w.h"); wkey=""; rm -f "$TMP/w-signin.json"
-  [ "$got" = code ] || die "the secret holds a wall user, but it does not sign in (the password door: $got); nothing was changed: the tech lead decides (never overwritten by this job)"
+  [ "$got" = code ] || die "the secret holds a wall user, but it does not sign in (the password door: $got); nothing was changed. If a run just stopped, wait 30 seconds (a code is taken once per step) and run again; otherwise the tech lead decides (never overwritten by this job)"
   # Break B1: a run that stopped after saving the wall (terms or the fresh sign-in failed) is finished here
   tm=$(terms_and_me "$TMP/w.h"); sign_out "$TMP/w.h"
   case "$tm" in
@@ -140,7 +142,8 @@ if printf '%s' "$secret" | jq -e 'has("wall")' >/dev/null 2>&1; then
   esac
 fi
 # Break B1: a real run proves it may write the secret before it changes anything (the same value written back: a new
-# version, the content unchanged), so a missing SmokeStaffWrite stops here, never after the authenticator is set up
+# version, the content unchanged), so a missing SmokeStaffWrite stops here, never after the authenticator is set up.
+# Known limit (break R2-3): a hand edit of the secret in the seconds since step 1 read it would be undone here
 if [ "$DRY" = 0 ]; then
   printf '%s' "$secret" >"$TMP/same.json"
   aws secretsmanager put-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --secret-string "file://$TMP/same.json" >/dev/null 2>"$TMP/aws.err" \
@@ -189,8 +192,8 @@ case "$code" in
      pass "$FIRM's first Owner was invited and accepted in the task (no email)";;
   4) [ "$DRY" = 1 ] && { pass "DRY RUN: $FIRM is on staging and the wall user is already on its staff (made earlier). A real run would set its password, set up its authenticator and write the \"wall\" field. No app data and no secret were written."; exit 0; }
      info "the wall user is already on $FIRM's staff (made earlier): going on with its password and authenticator";;
-  3) die "$FIRM is not on staging, so no wall user can be made: stop and ask the tech lead (Lead 6 on #6466, (e)). No app data and no secret were written." 3;;
-  2) die "the first-Owner task refused (exit 2; its words: $logs). No app data and no secret were written$( [ "$DRY" = 1 ] && printf ' (dry run)')";;
+  3) die "$FIRM is not on staging, so no wall user can be made: stop and ask the tech lead (Lead 6 on #6466, (e)). No app data was written, and the secret's value is unchanged." 3;;
+  2) die "the first-Owner task refused (exit 2; its words: $logs). No app data was written, and the secret's value is unchanged$( [ "$DRY" = 1 ] && printf ' (dry run)')";;
   *) die "the first-Owner task failed (exit ${code:-none}; $logs)";;
 esac
 
