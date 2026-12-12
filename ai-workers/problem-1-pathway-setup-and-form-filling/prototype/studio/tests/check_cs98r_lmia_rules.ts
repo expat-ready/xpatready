@@ -452,6 +452,15 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
       && sql(`select count(*) from audit_event where entity='form' and entity_key='${code}' and detail->'source'->>'quote' = '${emp.source.quote.replace(/'/g, "''")}' and detail->'source'->>'read' = '${emp.source.read}'`) === "1", [r.status, r.body]);
     r = await call("POST", "/library/forms/online-only", { formKey: emp.formKey, title: emp.title, account: emp.account, source: emp.source });
     ok("CS-98r-2 fail (library): adding it again is refused (409)", r.status === 409, [r.status, words(r)]);
+    // Breaker r1: an impossible or future date, a quote of invisible characters, and a form the library deleted are refused.
+    const bad = await Promise.all([{ read: "2026-02-30" }, { read: "2099-01-01" }, { quote: "\u200b".repeat(12) }].map((x) => call("POST", "/library/forms/online-only", { formKey: "EMP 9901", title: "Test form", account: "LMIA_ONLINE", source: { ...emp.source, ...x } })));
+    ok("CS-98r-2 fail (library, breaker r1 m2, m3): an impossible date, a future date and a quote with no words are each refused (400), nothing added", bad.every((x) => x.status === 400) && sql(`select count(*) from gov_form_def where form_key='EMP 9901'`) === "0", bad.map((x) => [x.status, words(x)]));
+    sql(`insert into library_form_deletion (id, workspace_id, form_key, deleted_by) select gen_random_uuid(), workspace_id, 'EMP 9902', 'user-A' from combination where id='${lm}'`);
+    r = await call("POST", "/library/forms/online-only", { formKey: "EMP 9902", title: "Test form", account: "LMIA_ONLINE", source: emp.source });
+    ok("CS-98r-2 fail (library, breaker r1 Major 1): a form the library deleted is not brought back as online-only (409)", r.status === 409 && /deleted from the library/.test(words(r)), [r.status, words(r)]);
+    // Breaker r1 Major 1: an online-only form joins only a combination filed in its own system (wp.family is filed in none).
+    r = await call("POST", `/combinations/${wp}/forms`, { formKey: code });
+    ok("CS-98r-2 fail (line, breaker r1 Major 1): EMP5626 (LMIA Online) is refused on a combination filed in another system (409), no line", r.status === 409 && /another online system|joins only a combination filed in its system/i.test(words(r)) && sql(`select count(*) from combination_form f join gov_form_def d on d.id = f.gov_form_def_id where f.combination_id='${wp}' and d.form_key='${code}'`) === "0", [r.status, words(r)]);
 
     // The release: the document line alone (the filing line removed) is refused; the line filed as a PDF upload is refused;
     // an unmapped PDF line beside it is refused; then, filed Online, it releases.
@@ -479,6 +488,8 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
     const line1 = lmRelId ? JSON.parse(sql(`select x from config_release r, jsonb_array_elements(r.snapshot->'forms') x where r.id='${lmRelId}' and x->>'form_number' = '${code}'`)) : null;
     ok("CS-98r-2 pass (release): lm.high_wage releases through submit, sign-off and approval; its release carries EMP5626 filed Online, marked online-only, and the Sample document line", r.status < 300 && !!lmRelId && line1?.channel === "ONLINE" && line1?.online_only_filing === true
       && sql(`select count(*) from config_release r, jsonb_array_elements(r.snapshot->'document_requirements') x where r.id='${lmRelId}'`) === "1", [r.status, words(r), line1]);
+    const change = ((await call("GET", `/combinations/${lm}/review`)).body?.submission?.changeSummary ?? []).find((x: any) => x.kind === "Form" && x.key === code);
+    ok("CS-98r-2 pass (sign-off, breaker r1 Major 1): the release's change line for EMP5626 needs the immigration expert and says online-only, no field map", change?.needs_sme === true && /online-only: no PDF published, so no field map/.test(change?.label ?? ""), change);
     ok("CS-98r-2 pass (cited at sign-off, review r1 Nit 3): the released line carries the page's words and the date read; the uncited form number says Sample in the data", String(line1?.source_quote ?? "").includes(emp.source.quote) && String(line1?.source_quote ?? "").includes(emp.source.read) && /^Sample:/.test(emp.number ?? ""), line1?.source_quote);
     const fee = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "fee-table.json"), "utf8"));
     const feeLine = fee.lines.find((l: any) => fee.combinations[LM]?.lines.includes(l.key));

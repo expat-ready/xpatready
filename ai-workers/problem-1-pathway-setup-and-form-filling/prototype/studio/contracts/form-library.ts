@@ -54,8 +54,12 @@ export const OnlineOnlyBody = z.object({
   source: z.object({
     page: z.string().trim().min(3).max(200),
     url: z.string().trim().url("Paste the address of the form's official page."),
-    quote: z.string().trim().min(10, "Quote the page's own words (10 to 400 characters).").max(400, "Quote the page's own words (10 to 400 characters)."),
-    read: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "The date the page was read, YYYY-MM-DD."),
+    // Breaker r1 m3: words, not invisible characters (letters left once zero-width and format characters are removed).
+    quote: z.string().trim().min(10, "Quote the page's own words (10 to 400 characters).").max(400, "Quote the page's own words (10 to 400 characters).")
+      .refine((q) => (q.replace(/[\p{Cf}\s]/gu, "").match(/\p{L}/gu) ?? []).length >= 10, "Quote the page's own words (10 to 400 characters)."),
+    // Breaker r1 m2: a real calendar date, not after today.
+    read: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "The date the page was read, YYYY-MM-DD.")
+      .refine((d) => { const t = new Date(`${d}T00:00:00Z`); return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d && t.getTime() <= Date.now(); }, "The date the page was read: a real date, not after today."),
   }),
 });
 

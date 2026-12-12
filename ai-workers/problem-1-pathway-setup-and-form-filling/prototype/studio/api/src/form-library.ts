@@ -394,7 +394,10 @@ export class FormLibrary {
     const before = await snapshotLines(this.db, combinationId, [b.formKey]);
     // CS-98r-2 (review r1 Nit 3): an online-only line carries its official page's words and date into the release, so
     // the SME and the approver read them at sign-off (the library add's audit line holds them).
-    const cited = onlineOnly ? ((await this.db.auditEvent.findFirst({ where: { workspaceId: c.workspaceId, entity: "form", entityKey: def.formKey, action: "created" }, orderBy: { at: "desc" }, select: { detail: true } }))?.detail as { source?: { page: string; url: string; quote: string; read: string } } | null)?.source : undefined;
+    const added = onlineOnly ? ((await this.db.auditEvent.findFirst({ where: { workspaceId: c.workspaceId, entity: "form", entityKey: def.formKey, action: "created" }, orderBy: { at: "desc" }, select: { detail: true } }))?.detail as { account?: string; source?: { page: string; url: string; quote: string; read: string } } | null) : null;
+    // Breaker r1 Major 1: an online-only form is filed in its own system, so it joins only a combination filed in that system.
+    if (onlineOnly && (!added?.account || added.account !== c.portalKey)) throw problem(409, "Another online system", `${def.formKey} is filed only in ${added?.account ? ACCOUNT_WORDS[added.account as keyof typeof ACCOUNT_WORDS] ?? added.account : "an online system the library does not name"}, and "${c.label}" is ${c.portalKey ? `filed in ${ACCOUNT_WORDS[c.portalKey as keyof typeof ACCOUNT_WORDS] ?? c.portalKey}` : "filed in no online system"}: an online-only form joins only a combination filed in its system.`, { errors: [{ field: "formKey", message: "Another online system." }] });
+    const cited = added?.source;
     const sourceQuote = cited ? `${def.formKey}: online-only, no PDF published: "${cited.quote}" (${cited.page}, ${cited.url}, read ${cited.read})`.slice(0, 500) : `${def.formKey}: added from the library`;
     const r = await addFormLine(this.db, { workspaceId: c.workspaceId, combinationId, govFormDefId: def.id, formKey: def.formKey, who: b.who, origin: "HUMAN", by: actor.id, sourceQuote });
     if (r === "already") throw problem(409, "Already on this combination", `${b.formKey} is already one of this combination's forms.`, { errors: [{ field: "formKey", message: "Already added." }] });
@@ -417,6 +420,9 @@ export class FormLibrary {
     const formKey = normaliseCode(b.formKey);
     const made = await this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`library-form:${workspaceId}:${formKey}`}))`;
+      // Breaker r1 Major 1 / m4: a form the library deleted (by a second person's approval) is not brought back this way.
+      if (await tx.libraryFormDeletion.findFirst({ where: { workspaceId, formKey }, select: { formKey: true } }))
+        throw problem(409, "Deleted from the library", `${formKey} was deleted from the library: an online-only entry is not added for it. List it again from the Form library if it is needed.`, { errors: [{ field: "formKey", message: "Deleted from the library." }] });
       if (await tx.govFormDef.findUnique({ where: { workspaceId_formKey: { workspaceId, formKey } }, select: { id: true } }))
         throw problem(409, "Already in the library", `${formKey} is already in the library: an online-only entry is added only for a form the library does not hold.`, { errors: [{ field: "formKey", message: "Already in the library." }] });
       return tx.govFormDef.create({ data: { workspaceId, formKey, displayName: b.title, formKind: "data_form", draftFrom: ONLINE_ONLY_FORM, formPageUrl: url.url } });

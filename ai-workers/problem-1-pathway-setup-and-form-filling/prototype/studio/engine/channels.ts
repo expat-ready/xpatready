@@ -161,7 +161,8 @@ export function channelProblems(s: Snapshot, accepts?: Accepts): Problem[] {
       // C3.11: a line signed by hand and scanned needs someone who signs it, or its signed scan is asked of nobody.
       else if (channel === "PDF_UPLOAD" && signature === "HAND_SCANNED" && f.signed_by === "none") out.push({ level: "error", where: "Forms", item: f.form_number, message: `${f.form_number} is filed as PDF upload, signed by hand and scanned, but "Signed by" says No signature, so nobody is asked for its signed scan. Choose who signs it, or choose another signature.` });
     }
-    if (chOf(f) === "ONLINE") out.push({ level: "warning", where: "Forms", item: f.form_number, message: `${f.form_number} is filed Online: it needs the browser extension (later wave), so the product does not fill it yet. File it as a PDF upload to fill its PDF.` });
+    // CS-98r-2 (breaker r1 m5): an online-only line has no PDF, so it is never told to file one.
+    if (chOf(f) === "ONLINE") out.push({ level: "warning", where: "Forms", item: f.form_number, message: f.online_only_filing ? `${f.form_number} is filed Online in its own system: there is no PDF, so the product does not fill it; it is entered there from the case's answers.` : `${f.form_number} is filed Online: it needs the browser extension (later wave), so the product does not fill it yet. File it as a PDF upload to fill its PDF.` });
   }
   const listedOf = new Map((s.canonical_fields as FieldDef[]).flatMap((f) => (f.answer_list ? [[f.id, f.answer_list.values] as const] : [])));
   const pdfMaps = mapsOf(s).filter((m) => m.channel !== "ONLINE"); // W1-02: an older release's online maps are parked
