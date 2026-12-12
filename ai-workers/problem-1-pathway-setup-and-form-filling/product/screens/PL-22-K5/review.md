@@ -52,3 +52,16 @@ Journey test: `journey-test-reviewer-2026-12-12.md`, **8/10, pass**.
 
 **Verdict: Block** (one open Important, clear fix: finding 1). Approve after the fix and its test.
 Reviewer: Changes 7fa10e08a87a74c4373832b00fdbe623ccec171c
+
+## Round 2 (diff only: `git diff 7fa10e08a8..5c831837e2`; b0b0e4f195 is records only)
+**0 Important, 0 Nit, 0 Pre-existing new.** I read only the diff and started no copy: the change is one `key`, one class and test lines, and the code shows enough to judge each one.
+* **Finding 1 (Important): fixed, root cause.** `cases.tsx:461` adds `<CaseDetails key={c.id} caseId={c.id}>`, so a new case remounts the fold-out and its `useState` initialiser reads that case's own key. The K5 suite (`check_pl22_k5_case_home_browser.ts:97-109`) now moves inside the app with pushState/popstate and Back. Its third and fourth checks run with both cases already loaded, which is the exact path I reproduced in round 1, so they fail without the key.
+* **Nit 2: fixed.** `case-overview.tsx:111` puts `whitespace-pre` on the hint, so the space survives inside the flex item. The hint can no longer wrap. From my round-1 375 shot the summary is about 250 px wide, which fits the 288 px column at 320 px, so it causes no new overflow.
+* **Nit 3: resolved.** `concept.md` §Rules now names both removed word sets and where each state is still shown.
+* **Nit 4: answered.** `peopleLine` is kept for its IR-6 unit lines, and `concept.md` says so. Accepted.
+* **Pre-existing 5 and 6:** left to K1/K7 and K2, to be listed in the PR. Accepted.
+* **Suite edits:** IR-6 now reads `textContent` on the closed Details body, and FO-98c opens Details first. Neither weakens an assertion: the values and hooks checked are unchanged.
+* **Still with the tech lead:** the round-1 Questions (clicks, min-height, V-numbers, the D3 cap). The S-D scores stand as in round 1.
+
+**Verdict: Approve.**
+Reviewer: Approve 5c831837e2670cb72c07ea2bd79c13a0dfe91735
