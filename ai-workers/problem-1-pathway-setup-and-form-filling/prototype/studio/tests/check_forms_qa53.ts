@@ -62,6 +62,7 @@ const REVIEWED: Record<string, "case" | "open"> = {
   "/api/public/forms/:token": "open", // FO-2: a firm's public enquiry form (contracts §0.6): its words and a fresh stamp only
   "/api/public/embed/form.js": "open", // FO-4b: the embed script a firm's own site loads (one fixed file, no firm or person data)
   "/api/public/invitations/:token": "open", // PF-4b: an invitation's state (its 256-bit token is the key)
+  "/api/public/coverage": "open", // IR-14: the public coverage page: programs, categories and forms from the published releases (path, release label and date, form number, title, kind, edition); no id, author, firm, case or person data
   "/api/public/plans": "open", // PF-5: the public pricing page (contracts §0.6): plans, prices and terms, no firm or person data
   "/api/public/signup/:token": "open", // R1.90: the invited sign-up page: what a private link offers (its 256-bit token is the key, stored as a hash; unknown, used, expired or malformed are one 404; opening changes nothing; asked in check_r190_invited_signup.ts)
   "/api/public/unsubscribe/:token": "open", // PF-19b part 2: the one-click unsubscribe page (its sealed token is the key; changes nothing)
