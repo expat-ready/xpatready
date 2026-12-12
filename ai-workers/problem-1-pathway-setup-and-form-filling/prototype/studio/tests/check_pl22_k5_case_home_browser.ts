@@ -94,6 +94,19 @@ ok("K5 pass: its state is kept per case (still open after a reload)", (await p.l
 const other = cases.find((x: { id: string; reference: string }) => x.id !== id);
 if (other) { await p.goto(`${BASE}/cases/${other.id}`); await settle(p); ok("K5 pass: another case's Details starts closed (the state is that case's)", (await p.locator("[data-case-details]").getAttribute("data-case-details")) === "closed"); }
 await p.goto(`${BASE}/cases/${id}`); await settle(p);
+// Review r1 I1: inside the app (no reload) the page keeps its component; each case still reads its own state.
+if (other) {
+  const inApp = async (to: string) => { await p.evaluate((u) => { window.history.pushState({}, "", u); window.dispatchEvent(new PopStateEvent("popstate")); }, to); await p.waitForFunction((u) => location.pathname === u, to); await settle(p); };
+  await inApp(`/cases/${other.id}`);
+  ok("K5 fail-guard (review I1): moving inside the app from an open case to another, that case's Details is closed", (await p.locator("[data-case-details]").getAttribute("data-case-details")) === "closed");
+  await p.goBack(); await p.waitForFunction((u) => location.pathname === u, `/cases/${id}`); await settle(p);
+  ok("K5 pass (review I1): Back inside the app to the first case, its Details is open again", (await p.locator("[data-case-details]").getAttribute("data-case-details")) === "open");
+  // Both cases are now loaded in this page (no loading screen between them): the state must still follow the case.
+  await inApp(`/cases/${other.id}`);
+  ok("K5 fail-guard (review I1): again to the other case, already loaded: closed (never the open state of the case before)", (await p.locator("[data-case-details]").getAttribute("data-case-details")) === "closed");
+  await inApp(`/cases/${id}`);
+  ok("K5 fail-guard (review I1): again to the first case, already loaded: open (never the closed state of the case before)", (await p.locator("[data-case-details]").getAttribute("data-case-details")) === "open");
+}
 await axe(p, "1440 px, Details open");
 await p.locator("[data-case-details] > summary").click(); await p.waitForTimeout(300);
 await axe(p, "1440 px, Details closed");

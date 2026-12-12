@@ -95,7 +95,7 @@ const axe = async (pg: Page, name: string) => { const v = (await new AxeBuilder(
 await p.goto(`${BASE}/cases/${id}`); await settle(p);
 const title = (await p.locator("[data-case-title]").innerText()).trim();
 ok("IR-6 S1 BR-1: the title reads the client and the program (\"Priya Raman family · Visitor visa\"); PL-22-K5: the case number and the firm's reference are in Details",
-  title === "Priya Raman family · Visitor visa" && (await p.locator("[data-case-details-body] [data-case-number-h]").innerText()).trim() === c.case_number && (await p.locator("[data-case-details-body] [data-case-own-reference]").innerText()).trim() === "SAMPLE-VV-FAMILY-1", title);
+  title === "Priya Raman family · Visitor visa" && (await p.locator("[data-case-details-body] [data-case-number-h]").textContent() ?? "").trim() === c.case_number && (await p.locator("[data-case-details-body] [data-case-own-reference]").textContent() ?? "").trim() === "SAMPLE-VV-FAMILY-1", title);
 // One evaluate per element (tsx names inner functions with a helper the page does not have).
 const at = (sel: string) => p.evaluate((x) => { const e = document.querySelector(x); return e ? [...document.querySelectorAll("*")].indexOf(e) : -1; }, sel);
 const order = { ov: await at("#overview"), idx: await at("[data-case-index]"), people: await at("[data-case-section=people]"), notes: await at("[data-case-notes]"), docs: await at("[data-documents-panel]") };
@@ -111,7 +111,7 @@ ok("IR-6 BR-3: the client still owes answers: the Next step says so, with no but
 ok("IR-6 BR-4 fail: no stage deadline and no government step: \"No deadline set\"", (await p.locator("[data-overview-deadline]").getAttribute("data-overview-deadline")) === "none" && /No deadline set/.test(await p.locator("[data-overview-deadline]").innerText()));
 // PL-22-K5: the one people line became the people cards (one per person, name and role); the rows stay in People and filings.
 ok("IR-6 BR-8 (PL-22-K5): the people cards, the principal first (\"Priya Raman · Principal applicant\"); the person rows stay in People and filings", /^Priya Raman/.test(await p.locator("[data-overview-person]").first().innerText()) && (await p.locator("[data-overview-person]").count()) === 4 && (await p.locator("[data-people-filings]").count()) === 1, await p.locator("[data-overview-people]").innerText());
-ok("IR-6 BR-7 fail: without the staff sign-in the Overview says \"Sign in to see notes\", never \"No notes yet\"", (await p.locator("[data-overview-notes]").innerText()).trim() === "Sign in to see notes");
+ok("IR-6 BR-7 fail: without the staff sign-in the notes line (PL-22-K5: in Details) says \"Sign in to see notes\", never \"No notes yet\"", (await p.locator("[data-overview-notes]").textContent() ?? "").trim() === "Sign in to see notes");
 const hooks = ["[data-case-number-h]", "[data-case-client-line]", "[data-client-card]", "[data-people-filings]", "[data-documents-panel]", "#forms-h", "#readiness-h", "[data-findings]", "[data-submission]", "#gov-steps-h", "[data-case-notes]", "#agent-view", "[data-agent-view-h]"];
 const counts = await Promise.all(hooks.map((h) => p.locator(h).count()));
 ok("IR-6 BR-5: every panel is still on the page with its ids and hooks (each once)", counts.every((n) => n === 1), Object.fromEntries(hooks.map((h, i) => [h, counts[i]])));
@@ -182,9 +182,9 @@ const signed = await b.newContext({ viewport: { width: 1440, height: 900 } });
 await signed.addInitScript((t) => { localStorage.setItem("xr-actor", "user-O"); sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
 const q = await signed.newPage(); q.on("pageerror", (e) => errs.push(e.message));
 await q.goto(`${BASE}/cases/${id}`); await settle(q);
-await q.locator("[data-overview-notes]").filter({ hasText: /note/ }).waitFor({ timeout: 20_000 }).catch(() => {});
-const notesWords = (await q.locator("[data-overview-notes]").innerText()).trim();
-ok("IR-6 BR-7 pass: signed in, the Overview counts the notes with the latest date (\"1 note · latest …\"); it links to Notes", /^\d+ notes? · latest \d{1,2} [A-Z][a-z]{2} \d{4}$/.test(notesWords) && (await q.locator("[data-overview-notes]").getAttribute("href")) === "#notes", notesWords);
+await q.locator("[data-overview-notes]").filter({ hasText: /note/ }).waitFor({ state: "attached", timeout: 20_000 });
+const notesWords = (await q.locator("[data-overview-notes]").textContent() ?? "").trim();
+ok("IR-6 BR-7 pass: signed in, the notes line (PL-22-K5: in Details) counts the notes with the latest date (\"1 note · latest …\"); it links to Notes", /^\d+ notes? · latest \d{1,2} [A-Z][a-z]{2} \d{4}$/.test(notesWords) && (await q.locator("[data-overview-notes]").getAttribute("href")) === "#notes", notesWords);
 
 // S6: 1024 px, 375 px, keyboard.
 await p.setViewportSize({ width: 1024, height: 800 }); await p.goto(`${BASE}/cases/${id}`); await settle(p);

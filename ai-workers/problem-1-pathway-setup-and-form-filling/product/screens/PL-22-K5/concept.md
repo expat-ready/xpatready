@@ -16,6 +16,7 @@ The case officer opens a case and sees, without reading, whose case it is, wheth
 * Nothing is removed: every field and control of the old header is in Details with its own hooks (`data-case-number-h`, `data-case-client-line`, `data-testid=case-team` …).
 * No new data, no new endpoint, no new words for values; the people cards read the case's own people (as the old people line did).
 * The people cards change nothing: people are changed in People and filings only.
+* Removed words (review r1 nit 3): IR-6's one-line people summary ("Priya Raman, Partner, 2 children") became the people cards, and the Overview line's questionnaire state words ("Client questionnaire: answered and confirmed") are gone: the Client questionnaire card beside the people cards says the same state in its own words, and the Next step card carries the step. `peopleLine` stays in `case-overview-rules.ts` with its IR-6 unit lines (no page uses it now).
 
 ## Clicks (the row's "same number of clicks or fewer")
 Unchanged: the next step, the hand-off, the index, every panel. One more click the first time on a case, then none (kept open per case): "Case team", the client's cases link, the release pill, "Choose employer case…", the "To confirm" tab links (the Next step's "Confirm the answers" reaches the same place in one), the notes line (the index's Notes reaches the same place in one). Raised as a question to the tech lead in the PR: the row asks for both "closed by default" and "same clicks or fewer", which cannot both hold for controls inside a closed fold-out.
