@@ -159,8 +159,8 @@ try {
   const c2 = caseOf(2);
   ok("AG18-CASE DW2 pass: a row with no dates → the first delivery stage (\"Starts at: First delivery stage\"), no submission date",
     c2?.start_stage === "FIRST_DELIVERY" && c2.submitted_on === null && words(2)[0] === "Starts at: First delivery stage", { c2, w: words(2) });
-  ok("AG18-CASE DW2 fail: the database refuses Submitted without a submission date (and an imported starting stage on a case made in the app)",
-    (() => { try { sql(`update runtime_case set start_stage = 'SUBMITTED' where id = '${c2?.id}'`); return false; } catch { /* refused */ } try { sql(`update runtime_case set start_stage = 'FIRST_DELIVERY' where id = '${probe.id}'`); return false; } catch { return true; } })());
+  ok("AG18-CASE DW2 fail: the database refuses Submitted without a submission date (and an imported starting stage, or Not started, on a case made in the app)",
+    (() => { try { sql(`update runtime_case set start_stage = 'SUBMITTED' where id = '${c2?.id}'`); return false; } catch { /* refused */ } try { sql(`update runtime_case set start_stage = 'FIRST_DELIVERY' where id = '${probe.id}'`); return false; } catch { /* refused */ } try { sql(`update runtime_case set automation_state = 'NOT_STARTED' where id = '${probe.id}'`); return false; } catch { return true; } })());
   // DW3
   const c3 = caseOf(3);
   ok("AG18-CASE DW3 pass: \"Approved\" with no decision date → the stage its dates support (first delivery) and a warning on the row",

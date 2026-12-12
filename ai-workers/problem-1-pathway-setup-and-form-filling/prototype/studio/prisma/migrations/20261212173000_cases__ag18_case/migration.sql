@@ -13,6 +13,6 @@ ALTER TABLE "runtime_case"
   ADD COLUMN "start_stage" TEXT,
   ADD COLUMN "submitted_on" DATE;
 ALTER TABLE "runtime_case" ADD CONSTRAINT "runtime_case_old_system_number_ok" CHECK ("old_system_number" IS NULL OR ("origin" = 'IMPORT' AND char_length("old_system_number") BETWEEN 1 AND 100 AND "old_system_number" = btrim("old_system_number") AND "old_system_number" !~ '[[:cntrl:]]'));
-ALTER TABLE "runtime_case" ADD CONSTRAINT "runtime_case_automation_state_ok" CHECK ("automation_state" IN ('ACTIVE', 'NOT_STARTED'));
+ALTER TABLE "runtime_case" ADD CONSTRAINT "runtime_case_automation_state_ok" CHECK ("automation_state" = 'ACTIVE' OR ("automation_state" = 'NOT_STARTED' AND "origin" = 'IMPORT'));   -- breaker r1 m4: Not started is an imported case's
 ALTER TABLE "runtime_case" ADD CONSTRAINT "runtime_case_start_stage_ok" CHECK (("start_stage" IS NULL OR ("origin" = 'IMPORT' AND "start_stage" IN ('FIRST_DELIVERY', 'SUBMITTED'))) AND (("submitted_on" IS NOT NULL) = ("start_stage" IS NOT DISTINCT FROM 'SUBMITTED')));
 CREATE INDEX "runtime_case_firm_id_old_system_number_idx" ON "runtime_case"("firm_id", upper("old_system_number")) WHERE "old_system_number" IS NOT NULL;
