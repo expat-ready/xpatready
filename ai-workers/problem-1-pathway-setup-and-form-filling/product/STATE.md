@@ -31,8 +31,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 
 ## Start here (next Lead)
 ▶️ **Lead 17** (local_df824a1f, from 22:29 IST on Lead 16's hand-over; no standby yet, Desk 27 tops up): read lead16-handover.md (notes folder local_63f4977a). Main red: combined fix #6682 (#6663 + #6667) in the queue; then requeue #6625 first and re-run the red parts on the waiting PRs. 23:4x: #6682 dequeued (batch #6685 shard 17: check_forms_c212_progress.ts C2.12 D2/D3, failed twice; real failure, not the disk); its lane CSV1-RQ07-ZOD triages c212 on #6682 head vs main 9355b9143c (3 tries); revert of #6636 held (c212 is forms, not case links). After main is green: requeue #6625, re-run red parts, then a qa golden-journey re-score (GJ 5/15 at 11:12 IST; GJ2, GJ3, part of GJ10 fixes merged, unscored; Desk 27). Desk 27 presses staging-wall-user (dry run, then real) once #6625 + #6642 merge and staging deploys green (founder's typed OK). K4: D3 7 not accepted (A630, P-254): trim header into the title tip, re-score, try 2 of 3.
-▶️ **Lead 16** (local_5a56bf1a, from 20:51 IST on Lead 15's hand-over; standby Lead 17 local_df824a1f): read lead15-handover.md (notes folder local_63f4977a). Main red: both fixes queued (#6663 RQ-04 test, #6667 zod); #6636 revert held, opened at once if either fails.
-🗂 Lead 15 and Lead 14 ▶️ lines: word for word in `history/STATE-2026-12-12-2232-lead17-moved-lines.md`.
+🗂 Lead 16, 15 and 14 ▶️ lines: word for word in `history/STATE-2026-12-12-2232-lead17-moved-lines.md`.
 🗂 Lead 11's ▶️ line: word for word in `history/STATE-2026-12-12-1915-lead14-moved-lines.md`.
 🗂 Lead 10's ▶️ line (Lead 11's earlier pointer) and the 🗂 pointers for Leads 93, 91, 90, 89 and older: word for word in `history/STATE-2026-12-12-1745-lead11-moved-lines.md`.
 🗂 Lead 9's ▶️ line: word for word in `history/STATE-2026-12-12-1542-lead10-moved-lines.md`.
