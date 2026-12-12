@@ -111,3 +111,36 @@ Questions for the tech lead stay as in round 1 (route-walk list line for `GET /a
 round: Approve.
 
 Reviewer: Approve cd5c696cafce87ea3def0384665b30015bda1148
+
+## Round 3 (head `a0e5200b5faeed04d7db30d41a3f838002ed3bb8`; diff-only carry of cd5c696caf onto origin/main 145bf8b43a)
+
+**0 Important, 1 Nit, 0 Pre-existing.** Journey score: **8.5/10, pass**, carried from round 2. The app code is byte for
+byte the same, so the walk is unchanged; Nit R2-1 (titles break mid-word at 375 px) is still open and is left for the
+IR-14b follow-up the PR body proposes.
+
+* **Same code as approved.** I compared `git diff origin/main...HEAD -- …/prototype/studio` with
+  `git diff $(merge-base origin/main origin/claude/screens-ir14-coverage) cd5c696caf -- …/prototype/studio`. Both are 442
+  lines and they are identical apart from the `index` lines. No app file changed.
+* **Today's main still gives the code what it relies on** (checked at HEAD):
+  * `api/src/core.ts`: `Db` (:37), `OpenRead(_why)` (:124) and `Workspace.id()` (:162, :169) are present.
+  * `contracts/runtime.ts:421`: `releaseLabel({version, packVersion?})` has the shape `coverage-rows.ts` passes.
+  * `engine/validate.ts:478`: `isDemoSnapshot(raw: unknown)` is present.
+  * `contracts/structure.ts:11`: `PATHWAY_TYPE_LABEL` is present.
+  * Features seam (`api/src/features.ts:17`): it reads `features/*.ts` and needs a default `{controllers, providers}`, which `features/coverage.ts` gives.
+  * Web module seam (`web/src/modules.tsx:28`): the glob `./modules/*/routes.tsx` minus `_*` picks up `modules/coverage/routes.tsx`. No `/coverage` route exists anywhere else: `App.tsx` has none and no other module has one. No other code serves `api/public/coverage`.
+  * `Area` still includes `"outside"` (`web/src/components/where.ts:5`). `APP_NAME`, `useWhere`, `Frame`, `Notice` and `Pill` are still exported with the same props.
+  * Prisma (`prisma/schema/*.prisma`): `config_release` has `workspace_id`, `combination_id`, `version`, `status`, `snapshot`, `released_at` and `pack_version_id`. `combination` has `retired_at` (`pathways.prisma:85`). `pack_version` has `version`. `RELEASED` is still the status written (`api/src/demo.ts:220`).
+* **Not re-run by me:** the builder's mutation run was in progress in this same working tree. `api/src/coverage.ts:35` was
+  edited to `rows.slice(1)` (not committed), with a check running on :4615. An isolated copy started now would have served
+  the mutated file. I rely on the builder's 53/53 on a fresh copy of this head, plus the identical diff.
+* **Nit R3-1: PR body is out of date at HEAD, and the working draft still has unfilled placeholders** (bug class: record
+  does not match the head).
+  * Committed body: `qa/reviews/claude-keen-hopper-80owqm.pr-body.md:16` is still #5635's body. It says "open PRs for coverage … (none)" and gives the old mutation. It has no "Carried from #5635" section.
+  * Working draft: it fixes that, but `:31` and `:35` still read `MUTRESULT` and `MUTSHORT`.
+  * Fix: fill in the mutation result, restore `coverage.ts` (`git diff -- api/src/coverage.ts` must be empty), then commit the body. Every claim in the body about the code matches the diff.
+* **Process, for the tech lead (not a finding):** REVIEW.md §6 needs a `Lead allows round 3:` line for a third round. I
+  found none on this branch or in the PR body. This round is the diff-only check the caller asked for. If review-rounds.py
+  counts this as round 3 on the new PR, the Lead's line has to be posted. Otherwise a fresh full-head review is needed
+  (REVIEW.md §6). Questions 1, 2 and 4 from round 1 stay open.
+
+Reviewer: Approve a0e5200b5faeed04d7db30d41a3f838002ed3bb8

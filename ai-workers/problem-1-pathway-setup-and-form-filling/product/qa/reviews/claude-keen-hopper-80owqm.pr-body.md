@@ -1,3 +1,15 @@
+Title: screens: IR-14 (R1.80) — coverage page from the published releases, compared with the configuration API row by row
+
+**IR-14 (screens; second track, CR-828; demo-critical, P-936; Item R1.80).** New public read `GET /api/public/coverage` (open read, no person, no firm or case data) and a new page `/coverage`. No migration, no shared contract changed. Live AI is off. Cost: US$0. Public route: the Lead reads the diff after merge (P-823). PL-14 ("by the numbers") waits on this row.
+
+## Explainer
+What changed: a public page, `/coverage`, lists which programs, categories and forms the product covers today. It is built from each live combination's published release, never typed by hand; an unpublished or retired combination is not shown.
+Why: IR-14's brief (design/second-track-IR-rows-2026-12-07.md): "Generated from the configuration's published release, never hand-typed … Public and firm-side."
+What could break: nothing existing; the page and the read are new and registered through the two module seams (`App.tsx` and `main.ts` untouched).
+
+## Carried from draft #5635
+This PR restarts #5635 (branch `claude/screens-ir14-coverage`, 1,811 commits behind main) on origin/main 145bf8b43a. **Kept, unchanged:** all of its code at its approved head cd5c696caf (`api/src/coverage.ts`, `coverage-rows.ts`, `features/coverage.ts`, `web/src/modules/coverage/`, the browser check, the module card rows) and its review records (`screens/IR-14/`). The diff applied to today's main with no conflict. **Changed:** only this body (new title, explainer, checks on the new base, mutation from the brief). **Dropped:** #5635's staged Approve line, because this head is new and is reviewed again. #5635 can be closed when this one merges.
+
 **What and why.** Second-track row IR-14 (design/second-track-IR-rows-2026-12-07.md, Lead 44; brief from Lead 45): a coverage page that says which programs, categories and forms the product covers today. It is generated from the published configuration releases and never typed by hand. Public, and firm staff read the same address.
 
 * **API (`api/src/coverage.ts`, registered through the features seam `api/src/features/coverage.ts`; `main.ts` untouched):** `GET /api/public/coverage`, an open read (`OpenRead`, like Pricing's `/api/public/plans`). It reads each combination's one live release (`config_release.status = RELEASED`; a newer release marks the older `SUPERSEDED`, `studio.ts:1221`) of combinations that are not retired. A combination with no release is never read. It returns, per combination: client type, pathway, program, category path, name, "Release N" in the app's one wording (`releaseLabel`, the pack release, G13) and date, and its forms in filing order (number, title, kind, Always / When it applies, editions from the release's `field_maps`). It returns no ids, authors, fingerprints, quotes, firm or case data. Only those parts leave the database (one SQL read with `jsonb_build_object`), never whole snapshots: 7.5 kB in about 50 ms on the 5 sample releases. With 400 releases the breaker measured 602 kB in 2.2 s, because Postgres still reads each whole snapshot (follow-up F3 below). The pure row builder is `api/src/coverage-rows.ts`.
@@ -13,12 +25,17 @@
 
 **Plan:** (1) API read and page; (2) browser check compared with the configuration API; (3) mutation; (4) suites; (5) reviewer (Opus) and breaker (new screen); (6) the Lead posts the Approve line.
 
-Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md for "coverage page" and "IR-14" (none; `engine/coverage.ts` is the needed-fact gap gate, unrelated), open PRs for "coverage" and "IR-14" (none; IR-8 #5631, IR-9 #5590, IR-13 #5628 touch `pricing-page.tsx`, so this PR does not touch it), origin/main `api/src` and `web/src` for `public/coverage` and `/coverage` routes (none), qa/BUGS.md (none); none.
+Duplicate check: searched git log origin/main (145bf8b43a) for "IR-14" and "coverage" (none: no coverage page merged), open PRs for "IR-14" and "coverage" (found #5635, this row's own earlier draft, carried here; the others, #6368, #6508, #6469, #6434, #4693, are qa records, the help centre, Still needed and an actions bump, none a coverage page), origin/main `api/src` and `web/src` for `public/coverage` and a `/coverage` route (none); found #5635 (carried, see above).
 
 Done when: `tests/check_ir14_coverage_browser.ts` passes on a fresh isolated copy. It compares the page with the configuration API row by row: `GET /api/releases`, then `GET /api/combinations/:id/config?mode=published`. For each combination it checks the same path, release number, and forms in order with the same number, title and edition, and one row per combination. It also checks that an unpublished combination is not on the page, a retired one leaves and returns when restored, Sample exactly when the API says demo, Sample on every uncited form, the open read with no person and no firm, case or person field, axe at 1440, no sideways scroll at 375, and no page error. Stop after 3 tries on any failing step and ask the tech lead.
-Mutation: removed the retired filter (`AND c.retired_at IS NULL`) in `api/src/coverage.ts` -> `tests/check_ir14_coverage_browser.ts` fails "IR-14 CV2: retired vv.single leaves the page" (52/53, exit 1); restored, 53/53.
+Mutation: dropped one release row in `api/src/coverage.ts` (`rows.slice(1)` before `coverageOf`) -> `tests/check_ir14_coverage_browser.ts` fails "IR-14 CV1 1440: one row per published combination (5)", "wp.lmia_inside is on the page" and CV2 (44/47, exit 1); restored, 53/53. (#5635's mutation, the retired filter removed, failed CV2 52/53.)
 
-**Checks (local, isolated copy `screens_ir14` :4614, configured sample loaded, live AI off)**
+**Checks on this head (fresh isolated copy built from this branch, started and stopped in the same command, live AI off)**
+* `zsh tools/isolated.sh screens_ir14 4614 start --ttl 60 && tsx tests/check_ir14_coverage_browser.ts 4614 xr_studio_screens_ir14`: **53/53, exit 0** (every combination's card compared with `GET /api/combinations/:id` and `/config?mode=published`: 0 differences; axe at 1440 and 375 clean).
+* Mutation (above): **44/47, exit 1**; restored, 53/53. `run-suites.sh --only "check_pf1_module_routes.ts check_features_registry.ts"` (the touched seams; `--changed` selects all): PASS 28/28, PASS 27/27, exit 0.
+* `graph.mjs --check`: G1 0 · G2 0 · G4 0 · G5 0, exit 0. `count-any.mjs --against origin/main`: 413 = 413. `tsc -p web/tsconfig.json --noEmit`: exit 0.
+
+**Checks on #5635 (its base, for the record)**
 * Round 1 head 88f561f582: `check_ir14_coverage_browser.ts` **42/42**. (First run 41/42: sideways scroll at 375, fixed with `min-w-0`.)
 * Round 2 head (below): **53/53, exit 0**. Mutation re-run on the SQL read: with ` AND c.retired_at IS NULL` removed, **52/53, exit 1** (CV2 retired line); restored, 53/53.
 * `count-any.mjs --against origin/main`: 413 = 413. `graph.mjs --check`: G1 0 · G2 0 · G4 0 · G5 0, exit 0.
@@ -30,7 +47,7 @@ Card unchanged: api/src/features/MODULE.md, web/src/MODULE.md (their invariants 
 Explainer: N/A (one read-only page; its intro line says where the data comes from).
 Docs read: none (no new library API: NestJS `@Controller`/`@Get`, React Query `useQuery` and zod as the Pricing page already uses them).
 On the demo: after this merges, open `http://localhost:4400/coverage` with the demo's configured sample loaded. Each published combination shows with its forms, every value marked Sample. A combination that is set up but not released does not show.
-Cost: US$0 (no model call, live AI off, no priced button). Context: about 35% of 400k at this push.
+Cost: US$0 (no model call, live AI off, no priced button). Context: about 15% at this push.
 
 **Questions for the tech lead**
 1. **P-170, official source of a form in the release.** A release freezes each form line's quote, but not the form's canada.ca page, page number or date read. The library has them (`FormEdition.formPageUrl`, `sourceUrl`, `canadaUpdated`), but they are not in the snapshot. So every form shows Sample, even on a real (non-demo) release. Recommendation: a follow-up row adds the edition's page, address and date read to `snapshot.field_maps`. That is an engine change that moves every release's fingerprint, so it is the Lead's call. The page's `cited` slot already shows "Official page, p. N · read <date>" when present. Reading the library live instead would show values that are not the release's, so not done.
@@ -56,11 +73,9 @@ Cost: US$0 (no model call, live AI off, no priced button). Context: about 35% of
 
 4. **Route walk list.** Please add `GET /api/public/coverage` to `tools/safety/route-walk-reviewed.txt` when you read this PR. It is an open read with no person and no firm or case data, 404 for every other method.
 
-Not the item's last PR for any R1 item (second track), so no Completes line.
+Not the item's last PR for R1.80 (PL-14 follows), so no Completes line.
 
-Reviewer: Approve cd5c696cafce87ea3def0384665b30015bda1148
-(Staged for the Lead to post, P-911: the worse of the reviewer's Approve and the breaker's no-Blocker/no-Major on code head cd5c696caf. The commits after it change only records: `screens/IR-14/` and this body file.)
 
-https://claude.ai/code/session_0193mKouKFco4ToARRqeGnLn
+https://claude.ai/code/session_01Ln6TiU8DxSzhPzMCxneRsu
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
