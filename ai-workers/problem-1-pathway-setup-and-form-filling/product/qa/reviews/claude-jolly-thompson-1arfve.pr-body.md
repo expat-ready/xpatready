@@ -5,27 +5,28 @@ screens: PL-11 — WCAG 2.2 AA pass over the demo screens and client pages (1440
 ## Explainer
 What changed: before, axe ran inside single journeys but never as one pass over the whole demo path and every client page. Now one check opens 25 pages (the signing page in its three steps), each at 1440 px and at 375 px, as the person who uses it. On each it runs axe-core with the WCAG 2.0/2.1/2.2 A and AA rules (2.5.8 target size is among them). It walks every tab stop with the keyboard and checks that no focused control is entirely hidden under the "Sample data" ribbon, a sticky header or another fixed element (2.4.11). It also checks that the codes and passwords a client types accept a paste (3.3.8). There is also a public accessibility statement at `/accessibility`, linked from the public footer.
 Why: row PL-11. The production-look research (G8) found no app-wide accessibility pass and no statement.
-What could break: (1) The public footer has one more link, "Accessibility", after Status. IR-13's footer check lists the links exactly, so its expected list gains `/accessibility` (one line). (2) No API, schema or data change. (3) No screen changed: the pass found no serious or critical issue to fix (see the results).
+What could break: (1) The public footer has one more link, "Accessibility", after Status. IR-13's footer check lists the links exactly, so its expected list gains `/accessibility` (one line). (2) No API, schema or data change. (3) Two small screen fixes from the breaker's round 1: on the case page, the case index's current link ("Overview") uses `text-text-link` in place of `text-primary`, so it is readable in dark mode (it was 1.39:1). Closing the Case team dialog now puts focus back on "Case team". In light mode, `text-text-link` is the darker blue used for every other current chip.
 
 ## What and why
-* `tests/check_pl11_a11y.ts` (new): the journey. A1 axe, A2 focus not hidden, A3 the keyboard walk (each page's stops, in order), A4 paste, A5 the statement, A6 the mutation run inside the check every time.
+* `tests/check_pl11_a11y.ts` (new): the journey. A1 axe (light and dark theme), A2 focus not hidden, A3 the keyboard walk (each page's stops, in order), A4 paste, A5 the statement, A6 the mutation run inside the check every time.
 * Pages walked (the research's 10 demo screens, while DEMO-SCRIPT is not on main, plus every client page):
   * Public: Pricing, Sign up, Trust (public), the statement.
   * The firm: Home, Pipeline, a prospect (conflict check), a retainer, a client's record (Portal access), a case, a combination's release (release pin), My account › Trust.
   * The client: the retainer signing page (`/sign/:token`: send a code, type the code, agree to sign electronically), the questionnaire, the client's own link before the code, with the code field, and with their questions (`/link`).
   * The client portal: Set up your portal, Home, a case, page not found, Sign in, Forgot password.
 * `web/src/modules/platform/accessibility/statement.ts` and `statement-page.tsx` (new): the statement, from one typed list. It has its "As of" date, the standard aimed for (a goal, not a certified claim), what was checked, how, two known exceptions, and how to report a barrier. It is marked Sample wording, "Unconfirmed: no counsel".
+* `web/src/runtime/case-index.tsx`: the current link's colour (dark-mode contrast, 1.4.3). `web/src/runtime/team.tsx`: focus back to "Case team" on close (2.4.3).
 * `web/src/components/public-footer.tsx`: the "Accessibility" link. `web/src/modules/platform/routes.tsx`: the route.
 * `tests/check_ir13_legal_browser.ts`: L4's expected footer list gains `/accessibility`.
 * `product/screens/pl-11/keyboard-walk.md`: the keyboard walk the check recorded (every page, both widths, each stop by role and name).
-* Module card rows: `web/src/MODULE.rows/PL-11.md`, `web/src/components/MODULE.rows/PL-11.md`. `qa/built/PL-11.md`.
+* Module card rows: `web/src/MODULE.rows/PL-11.md`, `web/src/components/MODULE.rows/PL-11.md`, `web/src/runtime/MODULE.rows/PL-11.md`. `qa/built/PL-11.md`.
 
 ## Plan
 1. Duplicate check (below). 2. The journey over every page at both widths (done). 3. Fix what it finds: nothing serious or critical, so nothing to fix. One 2.4.11 overlap from a toast is listed as an exception (below). 4. The statement page (done). 5. Mutation (done). 6. Fresh reviewer on the exact head, then the breaker (screens).
 
 ## Done when; stop after 3 tries on any failing check
 `tests/check_pl11_a11y.ts` exits 0 on an isolated copy (usage line in the file):
-* "the journey shows 0 serious or critical axe issues on every demo-script screen and client page at both widths": A1, 50 checks (25 pages × 2 widths); a last check fails if any of the 25 pages was not reached.
+* "the journey shows 0 serious or critical axe issues on every demo-script screen and client page at both widths": A1, 100 checks (25 pages × 2 widths × light and dark theme); a last check fails if any of the 25 pages was not reached.
 * "a keyboard-only walk of the demo path is recorded (steps and focus order in the PR)": A3, each stop visible; the order is in `product/screens/pl-11/keyboard-walk.md` (summary below).
 * "focus is never hidden under the ribbon (a check per screen)": A2, one per page per width.
 * "`/accessibility` is live with its date and exceptions": A5. It is public, answers 200, has its h1, "As of 12 December 2026" and at least one exception, and the public footer links to it in the same tab.
@@ -34,7 +35,9 @@ What could break: (1) The public footer has one more link, "Accessibility", afte
 Mutation: `web/src/modules/portal/sign-in-page.tsx` with its email `<label>` line deleted → "PL-11 A1: Portal: Sign in … at 1440 px" and "… at 375 px" fail with `critical label (1): #_r_0_` (19/21, exit 2; restored after). The check also runs the same mutation in the page every time (A6: the label removed in the browser → axe finds a critical "label" violation).
 
 ## Checks and results (on 30378d13cc plus the IR-13 line)
-* `tests/check_pl11_a11y.ts 4447 xr_studio_screens_pl11`: **196/196 passed, exit 0** (round 1 head 657947e0: 154/154; the reviewer reran it: 154/154). axe found no violation of any impact (not even minor or moderate) on the 50 page-widths.
+* `tests/check_pl11_a11y.ts 4447 xr_studio_screens_pl11`: **249/249 passed, exit 0** (round 1 head 657947e0: 154/154; the reviewer reran it: 154/154). In light mode axe found no violation of any impact on the 50 page-widths.
+* Dark mode proven: with the case index's old `text-primary` put back, "Case … at 1440 px, dark theme" and "… at 375 px, dark theme" fail with `serious color-contrast (1): .text-primary` (exit 3; restored).
+* Runtime suites for the two runtime files, each on a fresh copy: c611_team_browser 22/22, ir6_case_overview_browser 46/46, c611_ja2_browser 19/19. c611_imm5476_browser 5/6: its "Client A" tab matches 4 elements (strict mode). It fails the same way with both runtime edits undone, so it is not this PR's.
 * `run-suites.sh --changed` chose ALL (a new web file: "no route found"), so per `/next` §4 I ran the suites of the files I touched. Each exits 0:
   * Static: b148_words 13/13, bk3_frame 156/156, bk2_fold_outs, bk4a, bk4b_handoffs, bk4c, contract_seams 131, demo_link, ir12_root_links, ir9_plain_words, pfle_libraries, pl20_new_tab_guard, pl5_trust_extras, qa182_no_box_words, stand_ins, fo7r_statement (names a `statement.ts`) 46, pf1_module_routes 28/28, b170c_xfa_adapter.
   * Browser, each on a fresh isolated copy: ir13_legal_browser 43/43 (after its footer line), pl8_public_status_browser 22/22, pl20_same_tab_browser 48/48, bk13_zero_code_run 45/45.
@@ -72,6 +75,13 @@ Cost: US$0 (no model call, no paid run). Context share: one cloud builder sessio
 * Nit (Pipeline 47 against 50 against 32): the counts depend on the copy's data. The summary now says so and quotes this run.
 * Pre-existing (toasts): agreed, it is listed as an exception. The follow-up question is below.
 
+## Review round 1, breaker (657947e0, Changes): each finding answered
+* M1 (dark-mode contrast on the case index, missed because the check ran in light only): fixed (`case-index.tsx`). The check now runs axe again in the dark theme on every page at both widths, and the mutation above proves it catches the old colour.
+* m1 (Case team close sends focus to the body): fixed (`team.tsx`), with a check. Pipeline's "Move to…" menu shows a serious `aria-hidden-focus` from axe only while it is open. The menu is Radix's modal dropdown: it hides the page with aria-hidden and keeps focus inside, so a keyboard user never reaches the hidden controls. It is not changed here (shared menu primitive) and is listed for the follow-up question.
+* m2 (statement opens at the bottom from the footer; `#a11y-known` does not scroll): fixed, with two checks.
+* m3 (check paths that pass without testing): the silent skips are fixed (round 1 reviewer I2; the link's button is now waited for, not counted), and so is the loose h1 (page guard). The link's consent card is posted by API as a stand-in: the link's three walked states are before the code, the code, and the questions. The paste check proves only that the paste is not blocked, which is 3.3.8's ask.
+* m4 (`/trust`, `/trust/security`, `/sign-up/verify` have no footer link to the statement): not changed. Those pages have no public footer today, and adding one is outside the touch list. The statement is linked from every page that has the footer.
+
 ## Questions
-* Question for the tech lead: should a toast give way to keyboard focus? For example, Escape could dismiss the newest toast, which the WCAG 2.4.11 Understanding text accepts for author-dismissable content, or the toast stack could keep clear of the focused control. Recommendation: a small follow-up row for `components/frame.tsx`'s Toaster (shared, every lane), then drop the toast exception and the check's wait. It is outside this row's touch list, so it is not done here.
+* Question for the tech lead: should a toast give way to keyboard focus? For example, Escape could dismiss the newest toast, which the WCAG 2.4.11 Understanding text accepts for author-dismissable content, or the toast stack could keep clear of the focused control. Recommendation: a small follow-up row for `components/frame.tsx`'s Toaster (shared, every lane), then drop the toast exception and the check's wait. The same row could make Pipeline's "Move to…" menu non-modal, or check it open, so axe stays clean with the menu open. It is outside this row's touch list, so it is not done here.
 * Question for the tech lead: the statement says "A public contact address for accessibility is not published yet". Recommendation: the founder names one, or the support address once PL-4's mail domain is live.

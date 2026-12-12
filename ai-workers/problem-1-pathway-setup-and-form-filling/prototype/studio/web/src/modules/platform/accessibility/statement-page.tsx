@@ -10,7 +10,13 @@ import { A11Y_AS_OF, CHECKED, EXCEPTIONS, HOW_TESTED, NO_COUNSEL, STANDARD } fro
 function Place() { useWhere([{ label: "Accessibility" }], null); return null; }
 
 export function AccessibilityPage() {
-  React.useEffect(() => { document.title = `Accessibility statement · ${APP_NAME}`; }, []);
+  React.useEffect(() => {
+    document.title = `Accessibility statement · ${APP_NAME}`;
+    // Breaker r1 m2: reached from a footer it opens at its top, or at the section its address names (#a11y-known).
+    let at: HTMLElement | null = null;
+    try { at = window.location.hash ? document.getElementById(decodeURIComponent(window.location.hash.slice(1))) : null; } catch { /* a malformed address: the top */ }
+    if (at) at.scrollIntoView(); else window.scrollTo(0, 0);
+  }, []);
   return (
     <Frame area="outside" title="Accessibility statement">
       <Place />

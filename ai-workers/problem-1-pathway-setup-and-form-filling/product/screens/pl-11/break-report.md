@@ -1,0 +1,48 @@
+# PL-11 break report, round 1 (screens), WCAG 2.2 AA pass and /accessibility statement
+
+Head: `657947e0e024e7741211e24337347169e5c22ef7` (branch claude/jolly-thompson-1arfve). Isolated copy `break_pl11` on :4459 (AI_LIVE=off, PLATFORM_IDENTITY=local), stopped at the end. US$0, no model call.
+Scope: the PR's "What gets built": the check `tests/check_pl11_a11y.ts`, the statement page, its route and the footer link. A defect on a listed page counts here only when it is a WCAG 2.2 A/AA failure that the check says it covers but misses.
+
+Baseline: `check_pl11_a11y.ts 4459 xr_studio_break_pl11` gave **154/154 passed, exit 0** (same as the PR). axe printed no minor or moderate notes either.
+
+## Findings
+
+### M1 (Major). The check runs only in light mode, so it misses a serious contrast failure on the case screen (1.4.3)
+* Steps: open `/cases/:id` as the case officer in a browser whose OS asks for dark mode (`colorScheme: "dark"`, no stored choice; `web/index.html:8` follows `prefers-color-scheme`). Run the check's own axe pass (same TAGS).
+* Expected: 0 serious, as the done-when says for "every demo-script screen at both widths", and as the statement's "We aim for WCAG 2.2 AA" implies.
+* Actual: `serious color-contrast`: the case index's current link "Overview" (`a[data-case-index-link="overview"]`, `bg-primary/10 text-primary`) is **1.39:1** at 1440 px and 1.56:1 at 375 px (#113c5e on #142331, 13 px). In dark mode `--color-primary` is a 22 % tint (`rgba(6,148,255,0.22)`), so the text can barely be seen (screenshot taken: the word is almost invisible). Source: `web/src/runtime/case-index.tsx:88`.
+* Why the check passes: every context is made with `colorScheme: "light"` (`tests/check_pl11_a11y.ts:220`), and nothing sets `xr-theme`. Dark mode is not one of the statement's known exceptions.
+* The other 13 listed pages (staff, client and portal) and the statement showed 0 axe issues in dark mode at both widths. The defect is older than this PR, but the PR's claim that the pass is complete does not hold without it.
+
+### m1 (Minor). The dialogs and menus on the listed pages are never opened, and one of them breaks the "0 serious" claim
+* Pipeline › a card's "Move to…" opened with Enter, then axe: `serious aria-hidden-focus` (10 nodes: header "Sales home", Find, Notifications, the views and source filters, the board) at 1440 and 375 px. The cause is the Radix modal menu's hide-others (`modules/front-office/sales/prospect-actions.tsx:71-72`). While the menu was open, Tab stayed inside it (12 Tabs, focus stayed on "Engaged"/"Qualified"), and Escape gave focus back to its button. So people are barely affected, and this is mostly an axe flag. The check measures each page only as it loads, so it cannot see this.
+* Case › "Case team", closed with Escape or its close button: focus goes to `<body>` and the next Tab starts again at "Cases home" (2.4.3 focus order) at 1440, 375 and 320 px. The dialog is mounted only while open, with `open` always true (`runtime/team.tsx:75,95`), so Radix has no trigger to give focus back to. The cost is small: the button is about stop 15. Every other dialog I opened gave focus back correctly.
+
+### m2 (Minor). Following "Accessibility" from a footer opens the statement at the bottom, not the top
+* Steps: at 375 px on `/pricing`, focus the footer link "Accessibility" and press Enter.
+* Expected: the statement opens at its top, with its h1 in view.
+* Actual: scrollY is 727 (the page's maximum) and the h1 is 557 px above the viewport. From `/legal/terms` it is 631 and from `/status` 245. At 1440 px it is 147 (the h1 is cut). Focus is on `<body>`. Other pages have this too, but the security overview page fixes it with `window.scrollTo(0, 0)` and the statement page does not (`statement-page.tsx:13`).
+* Deep link `/accessibility?from=x#a11y-known`: the page draws but does not scroll to "Known exceptions" (scrollY stays 0). Minor.
+
+### m3 (Minor). The check has paths that pass without testing anything
+* `if (await sendCode.count())` (`check_pl11_a11y.ts:349`): if the link's "Send me a code" button were renamed, the code page's axe pass, its walk and its A4 paste check would all be skipped, and no line would fail. `if (portalCase)` (`:377`) does the same for the portal case page.
+* `h1()` with no name (`:226`) accepts any h1. A "not found" or "not allowed" page would be checked in place of the real screen. Only 4 pages pin the h1's name.
+* The link's consent card (the first screen after the code) is never opened. Consent is posted through the API instead (`:360`), so a client page the statement says is checked is never axed or walked.
+* A3's "visible" test is `width > 0 && height > 0` (`:87`). A 1 px clipped `sr-only` control that takes focus counts as visible. A2 uses `elementFromPoint`, which ignores a covering element with `pointer-events:none` (the toaster's container has that style). Neither hole produced a failure on this run.
+* A4 sends a synthetic paste and checks only `defaultPrevented`. It never checks that the pasted value stays in the field.
+
+### m4 (Minor). The statement cannot be reached from some public pages
+* `/trust`, `/trust/security` and `/sign-up/verify` have no public footer, so they have no link to `/accessibility`. Yet the statement names Trust as one of the public pages it checked. Every page with the footer (Pricing, Sign up, the 3 legal pages, Status, the front door, `/`, not found) has the link, and it opens in the same tab.
+
+## What held
+* Statement, light and dark, at 1440, 640x450 (200 %), 320x640 and 320x256 (400 %): axe found 0 issues. No horizontal scroll (scrollWidth equals the viewport). It also passed with WCAG 1.4.12 text spacing.
+* Statement as a signed-in Owner, as a client actor (`user-P`) and with no session: the same page, with no staff controls. The title is "Accessibility statement · ExpatReady". `/accessibility/` and `/Accessibility` both open it. Back goes to `/pricing` and Forward returns.
+* Screen-reader tree: banner, main, "Path" nav, an article named by its h1, 4 named regions with h2s, a "Site" nav, and every link named. Keyboard: 8 stops, each with a visible 2 px outline, in a sensible order. No trap.
+* A focused control is never hidden (2.4.11). I checked this beyond the check's forward walk: a Shift+Tab walk from the page end on all 9 staff, case and set-up pages at 1440 and 375 px, plus forward and back at 320x256 and 720x450 on the case, questionnaire, Home, prospect and statement pages. I also checked with the workspace strip shown (2 open tabs) and inside 8 dialogs or panels (Help, Notifications, Run a check, Log a call, Withdraw, Revoke, Case team, Fill from documents). No stop was 50 % or more covered. Focus never left an open dialog.
+* Reflow at 320 px on all 16 listed pages, signed in where needed: no horizontal scroll. The staff menu at 375 px shows as inline links, not a drawer, so there is no menu to hide focus.
+* The signing page, beyond what the check covers: the code step and the "Agree to sign electronically" step both had 0 axe issues and no hidden focus at 375 and 1440 px.
+* The link's code field takes "123 456": spaces are allowed and it has no maxLength (`runtime/link-page.tsx:109`).
+* A6, the built-in mutation, fails as it should. The IR-13 footer list change is one line.
+
+Verdict: Changes 657947e0e024e7741211e24337347169e5c22ef7
+M1 (Major): in dark mode (the OS default for many people) the case index's current link "Overview" has 1.39:1 contrast. That is a serious WCAG 1.4.3 failure on a demo screen, and the check misses it because it pins `colorScheme: "light"` (`check_pl11_a11y.ts:220`).

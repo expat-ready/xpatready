@@ -144,6 +144,14 @@ async function page(p: Page, name: string, ready: (p: Page) => Promise<unknown>)
     ok(`PL-11 A1: ${name} at ${w} px: axe finds no serious or critical WCAG 2.2 A/AA violation`, bad.length === 0, bad.join(" | ") || undefined);
     const minor = fmt(r, ["minor", "moderate"]);
     if (minor.length) console.log(`      note ${name} at ${w} px (minor/moderate, listed, not failing): ${minor.join(" | ")}`);
+    // Breaker r1 M1: dark mode comes on by itself for anyone whose system asks for it (index.html sets data-theme), so
+    // the same axe pass runs on the dark theme too.
+    const was = await p.evaluate(() => { const t = document.documentElement.dataset.theme ?? "light"; document.documentElement.dataset.theme = "dark"; return t; });
+    await p.waitForTimeout(200);
+    const rd = await new AxeBuilder({ page: p }).withTags(TAGS).analyze();
+    await p.evaluate((t) => { document.documentElement.dataset.theme = t; }, was);
+    const badDark = fmt(rd, ["serious", "critical"]);
+    ok(`PL-11 A1: ${name} at ${w} px, dark theme: axe finds no serious or critical WCAG 2.2 A/AA violation`, badDark.length === 0, badDark.join(" | ") || undefined);
     // A toast (bottom corner, gone after 4.5 s, 9 s for an error) can sit over a control for those seconds: listed as a
     // known exception on /accessibility; the walk starts once the stack is empty (a timeout here throws).
     await p.waitForFunction(() => (document.querySelector("[data-toaster]")?.children.length ?? 0) === 0, undefined, { timeout: 15_000 });
@@ -242,6 +250,16 @@ try {
   await page(pub.p, "Accessibility statement (/accessibility)", h1("Accessibility statement"));
   await pub.p.goto(`${BASE}/pricing`); await pub.p.locator('[data-footer-link="/accessibility"]').click();
   ok("PL-11 A5: the public footer links to /accessibility, in the same tab", await pub.p.waitForURL(/\/accessibility$/, { timeout: 15_000 }).then(() => true, () => false) && pub.ctx.pages().length === 1);
+  // Breaker r1 m2: from the footer at the end of a long page, on a phone, the statement opens at its top.
+  await pub.p.setViewportSize({ width: 375, height: 812 });
+  await pub.p.goto(`${BASE}/pricing`); await pub.p.locator('[data-footer-link="/accessibility"]').scrollIntoViewIfNeeded(); await pub.p.locator('[data-footer-link="/accessibility"]').click();
+  await pub.p.getByRole("heading", { level: 1, name: "Accessibility statement" }).waitFor({ timeout: 15_000 }); await pub.p.waitForTimeout(300);
+  const topY = await pub.p.evaluate(() => [window.scrollY, document.getElementById("a11y-h")!.getBoundingClientRect().top]);
+  ok("PL-11 A5: at 375 px, the footer's link opens the statement at its top, its heading on screen", topY[0] === 0 && topY[1] >= 0 && topY[1] < 812, topY);
+  await pub.p.goto(`${BASE}/accessibility#a11y-known`); await pub.p.locator("[data-a11y-exception]").first().waitFor({ timeout: 15_000 }); await pub.p.waitForTimeout(300);
+  const knownTop = await pub.p.evaluate(() => document.getElementById("a11y-known")!.getBoundingClientRect().top);
+  ok("PL-11 A5: /accessibility#a11y-known opens at its Known exceptions", knownTop >= 0 && knownTop < 812, knownTop);
+  await pub.p.setViewportSize({ width: 1440, height: 900 });
   const st200 = (await fetch(`${BASE}/accessibility`)).status;
   ok("PL-11 A5: GET /accessibility answers 200", st200 === 200, st200);
 
@@ -326,6 +344,12 @@ try {
   // ---------------------------------------------------------------------------------------------- the case and set-up screens
   const cs = await context({ actor: officer });
   await cs.p.goto(`${BASE}/cases/${kase.id}`); await page(cs.p, "Case (/cases/:id)", h1());
+  // Breaker r1 m1 (2.4.3): closing the Case team dialog puts focus back on "Case team", so the next Tab goes on from there.
+  await cs.p.locator("[data-case-team-open]").first().click();
+  const team = cs.p.getByRole("dialog", { name: "Case team" }); await team.waitFor({ timeout: 15_000 });
+  await cs.p.keyboard.press("Escape"); await team.waitFor({ state: "detached", timeout: 10_000 });
+  const back = await cs.p.waitForFunction(() => document.activeElement?.hasAttribute("data-case-team-open") === true, undefined, { timeout: 5_000 }).then(() => true, () => false);
+  ok("PL-11 A2: the case's Case team dialog, closed with Escape, puts focus back on \"Case team\" (2.4.3)", back, await cs.p.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
   const clientActor = one(`select client_actor_id from runtime_case where id = '${kase.id}'`);
   const cl = await context({ actor: clientActor });
   await cl.p.goto(`${BASE}/cases/${kase.id}/questionnaire`); await page(cl.p, "Client questionnaire (/cases/:id/questionnaire)", h1());
@@ -346,7 +370,7 @@ try {
   await lc.p.goto(`${BASE}/link#t=${ltok}`);
   await page(lc.p, "The client's link, before the code (/link)", h1());
   const sendCode = lc.p.getByRole("button", { name: /code/i }).first();
-  if (await sendCode.count()) {
+  if (await sendCode.waitFor({ timeout: 30_000 }).then(() => true, () => false)) {
     await sendCode.click();
     const codeField = lc.p.locator('input[autocomplete="one-time-code"], input[inputmode="numeric"]').first();
     if (await codeField.waitFor({ timeout: 15_000 }).then(() => true, () => false)) {

@@ -63,6 +63,9 @@ export function OpeningTeam({ firm, value, onChange, errors }: { firm: ReturnTyp
 /** The case header's team chip (frame 2) and, for the firm admin, "Change". */
 export function CaseTeamChip({ caseId, line }: { caseId: string; line: CaseTeamLine }) {
   const [open, setOpen] = React.useState(false);
+  // PL-11 (breaker r1 m1, WCAG 2.4.3): the dialog opens from state, not a Radix trigger, so focus goes back to "Case team" by hand on close.
+  const opener = React.useRef<HTMLButtonElement>(null);
+  const closeTeam = () => { setOpen(false); requestAnimationFrame(() => opener.current?.focus()); };
   const rep = line.representative, offs = line.officers.map((o) => o.name).join(", ");
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px]" data-testid="case-team">
@@ -71,8 +74,8 @@ export function CaseTeamChip({ caseId, line }: { caseId: string; line: CaseTeamL
         <span className="text-text-muted"> · </span>{offs || <span className="text-text-muted">no case officer</span>}
       </span>
       <TeamStandIn />
-      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}><Pencil aria-hidden />Case team</Button>
-      {open ? <TeamDialog caseId={caseId} close={() => setOpen(false)} /> : null}
+      <Button ref={opener} size="sm" variant="ghost" onClick={() => setOpen(true)} data-case-team-open><Pencil aria-hidden />Case team</Button>
+      {open ? <TeamDialog caseId={caseId} close={closeTeam} /> : null}
     </div>
   );
 }
