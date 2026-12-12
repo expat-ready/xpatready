@@ -56,9 +56,9 @@ export const Reject = SeenVersion.extend({
 export const REQUEST_DUE_DAYS = 14;
 const DUE_WORDS = "Give the due date as a calendar date, like 2027-01-31, or leave it out for the firm's default.";
 export const DueOn = z.string({ message: DUE_WORDS }).trim().regex(/^\d{4}-\d{2}-\d{2}$/, DUE_WORDS)
-  .refine((x) => { const d = new Date(`${x}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === x; }, DUE_WORDS)
+  .refine((x) => { const d = new Date(`${x}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === x; }, DUE_WORDS)   // utc-day: a round trip of a calendar date (no instant) to prove it is a real day
   // Break minor: a date years away is a typing slip, not a request (Sample bound: within two years).
-  .refine((x) => { const far = new Date(); far.setUTCFullYear(far.getUTCFullYear() + 2); return x <= far.toISOString().slice(0, 10); }, "Choose a due date within two years from today.");
+  .refine((x) => { const far = new Date(); far.setUTCFullYear(far.getUTCFullYear() + 2); return x <= far.toISOString().slice(0, 10); }, "Choose a due date within two years from today.");   // utc-day: a far bound only, where a day either way does not matter; the firm's today is checked on the server (dueOf)
 export const RequestLine = SeenVersion.extend({ due_on: z.preprocess((v) => (v === "" || v === null ? undefined : v), DueOn.optional()) });
 /** The lines "Request all missing" asks for: nothing received for them yet (Received, Being checked and Approved have a
  *  file; Not applicable and Waived are not needed). A line already Requested is asked again with the new due date. */

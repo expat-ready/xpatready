@@ -36,6 +36,8 @@ import { DocumentRequestedPayload, EVENT } from "../../ports/events.ts";   // AG
 import type { MessagePort } from "../../ports/messages.ts";
 import { normaliseAddress } from "../../ports/consent.ts";
 import { logPort } from "./platform/observability/log.ts";
+import { systemClock, type ClockPort } from "../../ports/clock.ts";   // AG9-REQUEST: the firm's today (P-607)
+import { deadlineDay } from "./case-stages.ts";
 /** features/platform-messages.ts's MESSAGE_PORT, by its global name: importing that file loads the platform's settings at
  *  import, which a unit test of this file (no environment) must not need. */
 const MESSAGE_PORT = Symbol.for("platform.MessagePort");
@@ -162,13 +164,13 @@ export const clientRejectWords = (reason: string | null) => `The file you sent c
 /** AG9-REQUEST: what one person's request email answered (the words staff read after the request). */
 export type Asked = { subject: string; label: string; emailed: boolean; words: string };
 class Changed extends Error { constructor(readonly lineId: string) { super("changed"); } }
-const ymd = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+const ymd = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);   // utc-day: a @db.Date column comes back as UTC midnight of its calendar date
 /** "26 December 2026" (a calendar date, read in UTC: it has no time). */
 export const fmtDue = (due: string) => new Date(`${due}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 /** AG9-REQUEST: the due date sent, which must be today or later (422), else the firm's default (REQUEST_DUE_DAYS after
- *  today). Today is the UTC date (Unconfirmed: the firm's own time zone is not read here yet). */
-export function dueOf(raw: string | undefined, today: string = new Date().toISOString().slice(0, 10)): string {
-  if (raw === undefined) { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + REQUEST_DUE_DAYS); return d.toISOString().slice(0, 10); }
+ *  today). Today is the firm's day in its own time zone, from the clock port (dueToday). */
+export function dueOf(raw: string | undefined, today: string): string {
+  if (raw === undefined) { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + REQUEST_DUE_DAYS); return d.toISOString().slice(0, 10); }   // utc-day: adds days to a calendar date (no instant), so UTC keeps it exact
   if (raw < today) fail(`The due date ${fmtDue(raw)} has passed: choose today or a later date. Nothing was requested.`, HttpStatus.UNPROCESSABLE_ENTITY);
   return raw;
 }
@@ -184,6 +186,10 @@ const neverWords = (doc: string, who: string, act: string) => `${doc} for ${who}
 export class CaseChecklists {
   constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(Db) private readonly db: Db, @Inject(Audit) private readonly audit: Audit,
     @Inject(CaseFiles) private readonly files: FilesPort, @Optional() @Inject(MESSAGE_PORT) private readonly msg?: MessagePort<Prisma.TransactionClient>) {}
+  /** P-607: today comes from the clock port (a suite sets a FakeClock here). */
+  clock: ClockPort = systemClock;
+  /** AG9-REQUEST: the due date asked for, checked against today in the case's firm's time zone. */
+  private async dueFor(c: { firmKey: string }, raw: string | undefined) { return dueOf(raw, (await deadlineDay(this.db, this.clock, c.firmKey)).today); }
 
   async list(actor: Actor, caseId: string) {
     return this.stored(await this.r.reach(actor, caseId, "officer"));
@@ -293,7 +299,7 @@ export class CaseChecklists {
         const reason = kept ? `${l.reason} Kept on the list: it is ${STATE_WORDS[state]}${documents.length ? " and has a file" : ""}, so it is not dropped when the answers change.` : l.reason;
         // M3-S4 review m1: a kept line no longer needed blocks nothing, so it does not say never waivable either.
         return { ...l, ...providersNow(l, row), ...(kept ? { never_waivable: false, never_if: undefined } : {}), id: row?.id ?? l.id, derived_id: l.id, reason, required: kept || ((state === "not_applicable" || state === "waived") && !l.never_waivable) ? false : l.required, state, state_words: STATE_WORDS[state], state_reason: row?.stateReason ?? null,
-          state_by: row?.stateBy ?? null, state_at: row?.stateAt?.toISOString() ?? null, version: row?.version ?? 0, documents, kept, due_on: row?.dueOn ? row.dueOn.toISOString().slice(0, 10) : null, other: !!row?.otherName, flag_warnings: state === "not_applicable" || state === "waived" ? [] : documents.filter((x) => x.current).flatMap( /* break R2-m4 */ (x) => x.flags.warnings), set_status: setStatusOf(l, currentKeys(p.subject, l)), ...((): { on_file?: NonNullable<ReturnType<typeof onFile>> } => { const f = onFile(p.subject, l.document.key); return f ? { on_file: f } : {}; })() };
+          state_by: row?.stateBy ?? null, state_at: row?.stateAt?.toISOString() ?? null, version: row?.version ?? 0, documents, kept, due_on: ymd(row?.dueOn), other: !!row?.otherName, flag_warnings: state === "not_applicable" || state === "waived" ? [] : documents.filter((x) => x.current).flatMap( /* break R2-m4 */ (x) => x.flags.warnings), set_status: setStatusOf(l, currentKeys(p.subject, l)), ...((): { on_file?: NonNullable<ReturnType<typeof onFile>> } => { const f = onFile(p.subject, l.document.key); return f ? { on_file: f } : {}; })() };
       };
       // A line no longer needed that was acted on (requested, a file, Not applicable) stays on the person's list.
       const acted = (l: PersonLine) => { const row = rowOf.get(`${p.subject}|${l.document.key}`); return !!row && (row.state !== "not_requested" || filesOf(p.subject, l).length > 0); };
@@ -385,8 +391,8 @@ export class CaseChecklists {
    *  request writes `document.requested` and emails the person the line is for (one email listing it). */
   async request(actor: Actor, id: string, body: unknown) {
     const b = parse(RequestLine, body);
-    const due = dueOf(b.due_on);
     const { c, row, shown, person } = await this.line(actor, id, "officer");
+    const due = await this.dueFor(c, b.due_on);
     // Break M3: the version the person saw, when sent, must still be the line's (checked first, as setState does).
     if (b.version !== undefined && b.version !== row.version) fail(`${shown.label} for ${person.label} changed after you opened it (it is ${STATE_WORDS[row.state as LineState]} now): read the checklist again to see its state now, then try again. Nothing was changed.`, HttpStatus.CONFLICT);
     if (row.state === "requested" && (b.due_on === undefined || ymd(row.dueOn) === due)) return { ...(await this.moved(c, id)), request_email: null };   // already asked, nothing new
@@ -399,8 +405,8 @@ export class CaseChecklists {
    *  with nothing received yet (MISSING_STATES), each with the due date; one email per person listing what is asked. */
   async requestAll(actor: Actor, caseId: string, body: unknown) {
     const b = parse(RequestAll, body);
-    const due = dueOf(b.due_on);
     const c = await this.r.reach(actor, caseId, "officer");
+    const due = await this.dueFor(c, b.due_on);
     const list = await this.stored(c);
     if (!list.derived) fail("This case's checklist is not worked out, so nothing can be requested. Nothing was changed.", HttpStatus.CONFLICT);
     const people = list.people.filter((p) => !b.subject_id || p.subject === b.subject_id.toLowerCase());
@@ -421,8 +427,8 @@ export class CaseChecklists {
    *  on that person's list only, requested at once with its due date. */
   async addOther(actor: Actor, caseId: string, body: unknown) {
     const b = parse(AddOther, body);
-    const due = dueOf(b.due_on);
     const c = await this.r.reach(actor, caseId, "officer");
+    const due = await this.dueFor(c, b.due_on);
     const list = await this.stored(c);
     const person = list.derived ? list.people.find((p) => p.subject === b.subject_id.toLowerCase()) : undefined;
     if (!person) fail("That person is not on this case.", HttpStatus.NOT_FOUND);

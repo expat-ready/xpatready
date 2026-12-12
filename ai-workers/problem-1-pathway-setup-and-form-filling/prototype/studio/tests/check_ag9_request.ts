@@ -50,6 +50,22 @@ const pdf = (tag: string) => new Uint8Array(textPdf(["SYNTHETIC SPECIMEN - MADE-
   ok("AG9-REQUEST RQU fail: a due date before today → 422", status === 422, { status });
 }
 
+// ---------------------------------------------------------------------------------------------- RQZ (unit)
+// CI fast on #6571 (LR-138, utc-day-check): "today" for the due date is the firm's day in its own zone, from the clock
+// port, not the UTC date. 03:00 UTC on 13 Dec is still 12 Dec in Vancouver: a due date of 12 Dec is today there, not past.
+{
+  const svc = Object.create(CaseChecklists.prototype) as Record<string, unknown>;
+  svc.db = { $queryRaw: async () => [{ time_zone: "America/Vancouver", business_hours: null, closed_days: null }] };
+  svc.clock = { now: () => new Date("2026-12-13T03:00:00Z") };
+  const dueFor = (CaseChecklists.prototype as unknown as { dueFor(c: { firmKey: string }, raw?: string): Promise<string> }).dueFor;
+  const kept = await dueFor.call(svc, { firmKey: "f" }, "2026-12-12").catch((e: unknown) => e);
+  const def = await dueFor.call(svc, { firmKey: "f" }, undefined);
+  ok("AG9-REQUEST RQZ pass: in the firm's zone (Vancouver, 19:00 on 12 Dec) a due date of 12 Dec is today, so it is kept", kept === "2026-12-12", { kept });
+  ok("AG9-REQUEST RQZ pass: the default is 14 days after the firm's today (26 Dec), not after the UTC date (27 Dec)", def === "2026-12-26", { def });
+  let status = 0; try { await dueFor.call(svc, { firmKey: "f" }, "2026-12-11"); } catch (e) { status = e instanceof HttpException ? e.getStatus() : -1; }
+  ok("AG9-REQUEST RQZ fail: the day before the firm's today → 422", status === 422, { status });
+}
+
 // ---------------------------------------------------------------------------------------------- RQS (unit)
 {
   const asked: string[][] = [];
@@ -59,6 +75,7 @@ const pdf = (tag: string) => new Uint8Array(textPdf(["SYNTHETIC SPECIMEN - MADE-
   svc.stored = async () => ({ derived: true, people: [{ subject: "p", label: "Sample Person", role: "principal", lines: [line("1"), line("2")] }] });
   svc.db = { checklistLine: { findMany: async () => [{ id: line("1").id, state: "received", version: 3, dueOn: null }, { id: line("2").id, state: "not_requested", version: 1, dueOn: null }] } };
   svc.ask = async (_a: unknown, _c: unknown, items: { row: { id: string } }[]) => { asked.push(items.map((x) => x.row.id)); return []; };
+  svc.dueFor = async (_c: unknown, raw: string | undefined) => dueOf(raw, new Date().toISOString().slice(0, 10));   // utc-day: a unit stub; RQZ below checks the firm's day
   const r = await svc.requestAll({} as never, "c", { due_on: "2099-01-01".replace("2099", String(new Date().getUTCFullYear() + 1)) });
   ok("AG9-REQUEST RQS pass (Copilot on #6571): the line still Not requested is asked", asked.length === 1 && asked[0].includes(line("2").id), { asked, r });
   ok("AG9-REQUEST RQS fail: the line Received since the list was read is not asked (never set back to Requested)", asked.length === 1 && !asked[0].includes(line("1").id), { asked });

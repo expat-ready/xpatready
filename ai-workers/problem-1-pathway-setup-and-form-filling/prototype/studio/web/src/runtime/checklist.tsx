@@ -61,7 +61,7 @@ const ROLE: Record<string, string> = { principal: "Principal applicant", spouse_
 const dueWords = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 /** Today as the server reads it (the UTC date; break minor: a browser west of UTC was offered a day the server refused),
  *  and the firm's default due date (REQUEST_DUE_DAYS on, Sample). */
-const localDay = (plus = 0) => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() + plus); return d.toISOString().slice(0, 10); };
+const localDay = (plus = 0) => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() + plus); return d.toISOString().slice(0, 10); };   // utc-day: only the date picker's first day and default; the server checks the date against the firm's own day (dueFor)
 /** AG9-REQUEST (review I-3): the lines Request all missing can ask (nothing received yet), and how many a date asks:
  *  the server's own rule (case-checklist.ts requestAll): a line already asked by that same date is not asked again. */
 const missingOf = (lines: ChecklistLine[]) => lines.filter((l) => !l.kept && MISSING_STATES.includes(l.state));
