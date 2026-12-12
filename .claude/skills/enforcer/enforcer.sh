@@ -338,6 +338,40 @@ c20() {   # $1 free GB, $2 sessions JSON, $3 now epoch
   else pass C20 disk-25 "$1 GB free (25 or more)$a"; fi
 }
 
+# C14 disk (DISK-ALARM, founder top fix 3, 12 Dec "go ahead and fix all of those on my behalf"): free space on / under
+# 10 GB is red ONCE PER DIP, not every hour as the generic red rule did (each GB lost changed the line, so a new push).
+# The push names the 3 biggest folders under the home folder that du can read and the oldest tmp_pack_* over 5 min
+# (the main copy's .git and the clone's). Under 3 GB, once more in the same dip, and the Founder desk is told too (the
+# DESK line; the Lead gets this report every run, SKILL.md step 8). The dip rides in the stamp as "disk-dip <10|3>
+# <first epoch>" while free stays under 10; 10 GB or more ends it. tmp_pack over 1 GiB in the main copy stays a FAIL.
+# df and du are the real commands (the self-test puts a stub df on PATH and fake folders in HOME); du runs on push runs only.
+DISKDIP=""; DISKPUSH=""
+c14() {   # $1 the previous stamp's message, $2 the main copy, $3 the clone, $4 now epoch; sets free (GB, C20 reads it)
+  local kb tp lvl seen at step what big old
+  kb=$(df -Pk / 2>/dev/null | awk 'NR==2 {print $4}'); DISKDIP=""; DISKPUSH=""
+  tp=$(find "$2/.git/objects/pack" "$2/.git/worktrees" -name 'tmp_pack_*' -type f -exec du -k {} + 2>/dev/null | awk '{s += $1} END {print s + 0}')
+  if ! [[ "$kb" =~ ^[0-9]+$ ]]; then free=""; fail C14 disk "unreadable: df / -> Lead: check disk"; return; fi
+  free=$((kb / 1048576))
+  if [ "$free" -ge 10 ]; then
+    if [ "$tp" -gt 1048576 ]; then fail C14 disk "${free} GB free on /, tmp_pack $((tp / 1024)) MiB (over 1 GiB) -> Lead: prune tmp_pack_* over 5 min old"
+    else pass C14 disk "${free} GB free on /, tmp_pack $((tp / 1024)) MiB"; fi; return; fi
+  lvl=10; [ "$free" -lt 3 ] && lvl=3
+  seen=$(sed -nE 's/.*disk-dip (10|3) ([0-9]+).*/\1/p' <<<"$1" | head -1); at=$(sed -nE 's/.*disk-dip (10|3) ([0-9]+).*/\2/p' <<<"$1" | head -1)
+  step="Lead: free space now (disk.sh), prune tmp_pack_* over 5 min old"; [ "$lvl" -eq 3 ] && step="Lead and desk: free space now (disk.sh), prune tmp_pack_* over 5 min old"
+  if [ -n "$seen" ] && { [ "$seen" -eq 3 ] || [ "$lvl" -eq 10 ]; }; then   # the same dip, no deeper: no second push
+    DISKDIP="disk-dip $seen $at"
+    fail C14 disk "${free} GB free on / (under $lvl), the founder was pushed at this dip's start (under $seen) -> $step"; return; fi
+  DISKDIP="disk-dip $lvl ${at:-$4}"
+  big=$(du -skx "$HOME"/* "$HOME"/.[!.]* 2>/dev/null | sort -rn | head -3 | awk -F'\t' -v h="$HOME/" '{p = $2; if (index(p, h) == 1) p = "~/" substr(p, length(h) + 1); printf "%s%s ", (NR > 1 ? ", " : ""), p; if ($1 >= 1048576) printf "%.1f GB", $1 / 1048576; else printf "%d MB", $1 / 1024}')
+  old=$(find "$2/.git" "$3/.git" -name 'tmp_pack_*' -type f -mmin +5 2>/dev/null | python3 -I -c 'import os, sys, time
+f = [l.rstrip("\n") for l in sys.stdin if l.strip()]
+f = [p for p in f if os.path.exists(p)]
+if f: p = min(f, key=os.path.getmtime); print("%s (%d MiB, %d min old)" % (p, os.path.getsize(p) >> 20, (time.time() - os.path.getmtime(p)) // 60))' 2>/dev/null)
+  what="${free} GB free on / (under $lvl); biggest under ~: ${big:-unreadable}; oldest tmp_pack over 5 min: ${old:-none}"
+  red C14 disk "$what -> $step"; DISKPUSH="💾 C14 $what → $step"
+  [ "$lvl" -eq 3 ] && DESKTXT="${DESKTXT}💾 disk under 3 GB: $what: tell the founder and the Lead · "
+}
+
 if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAILED line per case
   d=$(mktemp -d "${TMPDIR:-/tmp}/enf-selftest.XXXXXX") && mkdir -p "$d/.git" || exit 2; bad=0
   t() { local want=$1 prev=$2 got; got=$(c02 "$d" "$prev"); case "$got" in "$want"*) echo "ok      $3";; *) echo "FAILED  $3: got: $got"; bad=1;; esac; }
@@ -551,6 +585,32 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "PASS C20 disk-25: 30 GB free (25 or more); no finished Enforcer session" "C20: nothing to archive: PASS" c20 30 "$d/se0.json" "$E"
   c "PASS C20 disk-25: 30 GB free (25 or more); finished Enforcer sessions unreadable" "C20: unreadable sessions: the disk still decides" c20 30 "$d/bad.json" "$E"
   c "FAIL C20 disk-25: unreadable: free disk" "C20: no df answer: FAIL" c20 "" "$d/se.json" "$E"
+  # C14 disk once per dip (DISK-ALARM): a stub df on PATH (DFK = its free KiB), fake folders in HOME, an old tmp_pack.
+  mkdir -p "$d/bin" "$d/home/big" "$d/home/mid" "$d/home/small" "$d/home/.cache" "$d/mc/.git/objects/pack" "$d/cl/.git/objects/pack"
+  printf '#!/bin/sh\n[ -n "$DFK" ] || exit 1\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/disk1 500000000 400000000 %%s 90%%%% /\\n" "$DFK"\n' > "$d/bin/df"; chmod +x "$d/bin/df"
+  head -c 3000000 /dev/zero > "$d/home/big/f"; head -c 2000000 /dev/zero > "$d/home/.cache/f"; head -c 1000000 /dev/zero > "$d/home/mid/f"; : > "$d/home/small/f"
+  head -c 1048576 /dev/zero > "$d/mc/.git/objects/pack/tmp_pack_old"; touch -t 202601010000 "$d/mc/.git/objects/pack/tmp_pack_old"; : > "$d/cl/.git/objects/pack/tmp_pack_new"
+  g() { DFK=${1:+$(( $1 * 1048576 + 1000 ))} PATH="$d/bin:$PATH" HOME="$d/home" c14 "$2" "$d/mc" "$d/cl" "$E"; }
+  c "PASS C14 disk: 20 GB free on /, tmp_pack 1 MiB" "C14: 20 GB: PASS" g 20 ""
+  is "$DISKDIP|$DISKPUSH|$free" "||20" "C14: 20 GB: no dip, no push, C20 reads 20"
+  c "FAIL C14 red disk: 9 GB free on / (under 10); biggest under ~: ~/big 2 MB, ~/.cache 1 MB, ~/mid 0 MB; oldest tmp_pack over 5 min: $d/mc/.git/objects/pack/tmp_pack_old (1 MiB," \
+    "C14: 9 GB, a new dip: red with the 3 biggest folders and the oldest tmp_pack over 5 min (not the new one)" g 9 "enforcer x"
+  is "$DISKDIP|${DISKPUSH%%;*}|$DESKTXT" "disk-dip 10 $E|💾 C14 9 GB free on / (under 10)|" "C14: 9 GB: one push, the stamp marks the dip, the desk not told"
+  c "FAIL C14 disk: 9 GB free on / (under 10), the founder was pushed at this dip's start" "C14: 9 GB again in the same dip: FAIL, no red" g 9 "x disk-dip 10 $E red C05:1 at 1"
+  is "$DISKDIP|$DISKPUSH" "disk-dip 10 $E|" "C14: the same dip: no second push, the marker carried"
+  c "FAIL C14 red disk: 2 GB free on / (under 3); biggest under ~: ~/big" "C14: 2 GB after the 10 GB push: red again (deeper)" g 2 "x disk-dip 10 $E"
+  is "$DISKDIP|${DISKPUSH%%;*}|${DESKTXT%% free*}" "disk-dip 3 $E|💾 C14 2 GB free on / (under 3)|💾 disk under 3 GB: 2 GB" "C14: 2 GB: one push, and the desk is told (DESK line)"
+  c "FAIL C14 disk: 2 GB free on / (under 3), the founder was pushed at this dip's start (under 3) -> Lead and desk" "C14: 2 GB again: FAIL, no red" g 2 "x disk-dip 3 $E"
+  is "$DISKPUSH|$DESKTXT" "|" "C14: 2 GB again: no second push, no second desk message"
+  c "FAIL C14 disk: 5 GB free on / (under 10), the founder was pushed" "C14: back up to 5 GB in the same dip: no push" g 5 "x disk-dip 3 $E"
+  c "PASS C14 disk: 12 GB free on /" "C14: 12 GB ends the dip" g 12 "x disk-dip 3 $E"
+  is "$DISKDIP" "" "C14: the dip's marker is dropped at 10 GB or more"
+  c "FAIL C14 red disk: 9 GB free on / (under 10)" "C14: a new dip after the end: red again" g 9 "x 0 FAIL"
+  c "FAIL C14 red disk: 2 GB free on / (under 3)" "C14: straight to 2 GB: red" g 2 ""
+  is "${DESKTXT%%:*}" "💾 disk under 3 GB" "C14: straight to 2 GB: the desk is told"
+  c "FAIL C14 disk: unreadable: df /" "C14: no df answer: FAIL, never a silent PASS" g "" ""
+  wired=$(grep -c '^\[ -n "\$DISKPUSH" \] && PUSHTXT="\${DISKPUSH}' "$0")
+  is "$wired" "1" "C14: the dip's push text goes on the PUSH line"
   pt=$(grep -vF 'portability guard' "$0" | grep -nE "sed [^|]*s/.*\\\\[tn][^a-z]*/" | head -1)   # portability guard: BSD sed writes \t and \n in a replacement as t and n
   [ -z "$pt" ] && echo "ok      portable: no sed replacement uses \\t or \\n" || { echo "FAILED  portable: a sed replacement uses \\t or \\n (BSD sed on the Mac): $pt"; bad=1; }   # portability guard
   hd=$(awk -v q="'" '   # here-doc guard: a here-doc body inside a command substitution needs an even count of q (bash 3.2)
@@ -574,6 +634,9 @@ print("name %s, description %d chars" % (d["name"], len(d["description"])))' "$s
   else echo "skip    SKILL.md front matter: no SKILL.md beside $0 (run the self-test in the repository)"; fi
   rm -rf "$d"; exit "$bad"
 fi
+# A shell error inside the self-test (an arithmetic error aborts the whole if block in bash) must never fall through to
+# the live run below: 13 Dec 00:26 IST it did, and a self-test pushed a stamp (DISK-ALARM's first try). Stop here.
+[ "$SELF" -eq 1 ] && { echo "FAILED  self-test aborted before its end (a shell error above): no live run"; rm -rf "${d:-}"; exit 2; }
 TOKEN=$(gh auth token 2>/dev/null) || TOKEN=""
 [ -n "$TOKEN" ] || { echo "FAIL C00 red setup: no GitHub token (gh auth token) -> Lead: fix gh auth on the Mac"; echo "PUSH: Enforcer could not run: no GitHub token on the Mac"; exit 1; }
 export GH_TOKEN="$TOKEN"
@@ -781,13 +844,7 @@ case $rc in
   *) fail C13 reads-owed "unreadable (after-read-owed.sh exit $rc): $(tail -1 <<<"$ao" | cut -c1-100) -> Lead: run after-read-owed.sh";;
 esac
 
-# C14 disk: free under 10 GB is red; tmp_pack garbage over 1 GiB in the main copy's .git (plan §8 step 9) is a FAIL.
-free=$(df -g "$MAIN" 2>/dev/null | awk 'NR==2 {print $4}')
-kb=$(find "$MAIN/.git/objects/pack" "$MAIN/.git/worktrees" -name 'tmp_pack_*' -type f -exec du -k {} + 2>/dev/null | awk '{s += $1} END {print s + 0}')
-if [ -z "$free" ]; then fail C14 disk "unreadable: df $MAIN -> Lead: check disk"
-elif [ "$free" -lt 10 ]; then red C14 disk "${free} GB free (under 10), tmp_pack $((kb / 1024)) MiB -> Lead: free space (disk.sh), prune tmp_pack_* over 5 min old"
-elif [ "$kb" -gt 1048576 ]; then fail C14 disk "${free} GB free, tmp_pack $((kb / 1024)) MiB (over 1 GiB) -> Lead: prune tmp_pack_* over 5 min old"
-else pass C14 disk "${free} GB free, tmp_pack $((kb / 1024)) MiB"; fi
+c14 "$prev_msg" "$MAIN" "$CLONE" "$NOW"   # C14 disk, once per dip (DISK-ALARM; function above)
 
 # C15 weekly plan over 90% (get_usage, passed with --weekly).
 if ! [[ "$WEEKLY" =~ ^[0-9]{1,3}$ ]]; then fail C15 weekly-plan "unreadable: --weekly not given -> enforcer session: read get_usage"
@@ -806,8 +863,8 @@ c21 "$CANARY" "$NOW" "$SESS" "$LIVE"   # the live file always: missing or unread
 # passed; only C05's push names its finding, every other check's push is its step. Each red line's signature (its text without
 # minute and hour counts; ids like R1.87 and #4488 stay) and first push time ride in the stamp as
 # "red <Cnn>:<sig> at <epoch>"; the text is cut by characters, never mid-arrow or mid-emoji.
-REDS=""; PUSHTXT=""
-if [ "$reds" -gt 0 ]; then
+REDS=""; PUSHTXT=""; RL_OTHER=$(grep -E '^FAIL C[0-9]+ red ' <<<"$LINES" | grep -v '^FAIL C14 red ')   # C14 pushes once per dip (DISKPUSH)
+if [ -n "$RL_OTHER" ]; then
   PYPUSH=$(cat <<'PY'
 import hashlib, re, sys
 now, prev = int(sys.argv[1]), sys.argv[2]
@@ -825,10 +882,11 @@ text = " · ".join(push)
 print(" ".join(keep)); print((text[:180] + "…") if len(text) > 181 else text)
 PY
 )
-  out=$(grep -E '^FAIL C[0-9]+ red ' <<<"$LINES" | python3 -I -c "$PYPUSH" "$NOW" "$prev_msg"); prc=$?
+  out=$(python3 -I -c "$PYPUSH" "$NOW" "$prev_msg" <<<"$RL_OTHER"); prc=$?
   if [ "$prc" -eq 0 ] && [ -n "$(sed -n 1p <<<"$out")" ]; then REDS=$(sed -n 1p <<<"$out"); PUSHTXT=$(sed -n 2p <<<"$out")
-  else REDS=""; PUSHTXT="$(grep -E '^FAIL C[0-9]+ red ' <<<"$LINES" | sed -E 's/^FAIL (C[0-9]+) red [^:]+: .* -> (.*)$/\1 \2/' | tr '\n' ' ' | cut -c1-170) (dedupe step failed: every red pushed)"; fi
+  else REDS=""; PUSHTXT="$(sed -E 's/^FAIL (C[0-9]+) red [^:]+: .* -> (.*)$/\1 \2/' <<<"$RL_OTHER" | tr '\n' ' ' | cut -c1-170) (dedupe step failed: every red pushed)"; fi
 fi
+[ -n "$DISKPUSH" ] && PUSHTXT="${DISKPUSH}${PUSHTXT:+ · $PUSHTXT}"
 c16keep=$(c16carry "$LINES" "$prev_msg"); [ -n "$c16keep" ] && REDS="${REDS:+$REDS }$c16keep"
 
 # Stamp for the lead-gap alarm (A530 (4)): one empty-tree commit on refs/heads/enforcer/stamp, message = the IST time,
@@ -838,7 +896,7 @@ if [ "$STAMP" -eq 1 ]; then
   par=$(git rev-parse -q --verify 'refs/enforcer/stamp^{commit}' 2>/dev/null)
   et=$(git hash-object -t tree -w /dev/null)
   c=$(GIT_AUTHOR_NAME=enforcer GIT_AUTHOR_EMAIL=enforcer@invalid GIT_COMMITTER_NAME=enforcer GIT_COMMITTER_EMAIL=enforcer@invalid \
-      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}${LOW:+ $LOW}${LDESK:+ $LDESK}${REMIND:+ $REMIND}${DEPS:+ $DEPS}${REDS:+ $REDS}")
+      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}${LOW:+ $LOW}${LDESK:+ $LDESK}${REMIND:+ $REMIND}${DEPS:+ $DEPS}${DISKDIP:+ $DISKDIP}${REDS:+ $REDS}")
   if [ -n "$c" ] && git -c "$AUTH" push -q origin "${c}:refs/heads/enforcer/stamp" 2>/dev/null; then st="stamp pushed ${c:0:9}"
   else st="stamp push refused"; fail C00 stamp "refs/heads/enforcer/stamp push refused: the 45-min alarm will not see this run -> Lead: check the token and the ref"; fi
 fi
