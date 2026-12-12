@@ -1,0 +1,1 @@
+Tests: `tests/qa/check_qa1076_client_two_firms.ts` (QA1076-DOOR, QA-1076: case-firm-door.ts reads the firm of an item, filing or review round in the path; a client in two firms gets the route's 403, not 409)
