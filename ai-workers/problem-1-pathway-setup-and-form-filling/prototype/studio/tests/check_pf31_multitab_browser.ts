@@ -81,7 +81,7 @@ try {
   // T1: Ctrl-click a menu link and a record link → background tabs; the page stays
   const rowTop = async () => (await shown(p1).locator(`[data-office-row="${O1.name}"] [data-office-edit]`).boundingBox())?.y ?? -1;
   const topBefore = await rowTop();
-  await shown(p1).locator('nav[aria-label="My account"] a[href="/platform/team"]').click({ modifiers: ["Control"] });
+  await shown(p1).locator('[data-staff-menu] a[href="/platform/team"]').click({ modifiers: ["Control"] });
   await until(async () => (await p1.locator("[data-workspace-strip]").count()) > 0);
   ok("T1 the strip appearing does not move the list under the pointer (breaker M3 on 2fd5352aa)", Math.abs((await rowTop()) - topBefore) <= 2, { before: topBefore, after: await rowTop() });
   await shown(p1).locator(`[data-office-row="${O1.name}"] [data-office-edit]`).click({ modifiers: ["Control"] });
@@ -200,7 +200,7 @@ try {
   await p1.evaluate(() => { const k = Object.keys(sessionStorage).find((x) => x.startsWith("xr.workspace.v1:"))!, s = JSON.parse(sessionStorage.getItem(k)!); for (let i = s.tabs.length; i < 12; i++) s.tabs.push({ id: `cap${i}`, path: `/platform/x${i}`, title: `Item ${i}` }); sessionStorage.setItem(k, JSON.stringify(s)); });
   await p1.reload(); await p1.locator('[data-workspace]:visible [data-ws-strip]').waitFor({ timeout: 60_000 });
   await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/platform/offices"]`).click(); await officeRows(p1);
-  await shown(p1).locator('nav[aria-label="My account"] a[href="/platform/security"]').click({ modifiers: ["Control"] });
+  await shown(p1).locator('[data-staff-menu] a[href="/platform/security"]').click({ modifiers: ["Control"] });
   ok("T7 at 12 open items a 13th is refused with a clear message", (await tabs(p1)).length === 12 && /12 items are open/.test(await p1.locator("[data-workspace]:visible [data-ws-notice]").innerText().catch(() => "")), await tabs(p1));
   await p1.setViewportSize({ width: 1024, height: 900 });
   ok("T7 at 1024 px a full strip scrolls inside itself; the page never scrolls sideways (break M3)", await until(async () => p1.evaluate(() => document.documentElement.scrollWidth <= 1024)), await p1.evaluate(() => document.documentElement.scrollWidth));
@@ -209,7 +209,7 @@ try {
   ok("T7 closing a background tab keeps focus on the strip's active tab (round 2 Should 2)", await until(async () => p1.evaluate(() => !!document.activeElement?.hasAttribute("data-ws-tab") && document.activeElement?.getAttribute("aria-current") === "page")) && (await tabs(p1)).length === 11, await p1.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
   // Review on 2fd5352aa: My account's own pages (/account, /home, …) are staff pages too, so they open in the workspace.
   const pagesBefore = ctx.pages().length;
-  await shown(p1).locator('nav[aria-label="My account"] a[href="/account"]').click({ modifiers: ["Control"] });
+  await shown(p1).locator('[data-staff-menu] a[href="/account"]').click({ modifiers: ["Control"] });
   // Breaker N1 on 30ab3cde2: a public page (pricing, a firm's booking page) is never an in-app tab of the staff workspace.
   const publicOpened = ctx.waitForEvent("page", { timeout: 15_000 }).catch(() => null);
   // A link as Home shows it (Home's own Pricing link), clicked with Ctrl the moment it is in the frame.
@@ -222,7 +222,7 @@ try {
   // own query key now) and nothing breaks: no page error, a page is drawn.
   const errsBefore = errs.length;
   await p1.locator('[data-workspace]:visible [data-ws-tab][data-ws-path="/platform/x10"] [data-ws-close]').click();   // room under the cap
-  await shown(p1).locator('nav[aria-label="My account"] a[href="/account/licence"]').click({ modifiers: ["Control"] });
+  await shown(p1).locator('[data-staff-menu] a[href="/account/licence"]').click({ modifiers: ["Control"] });
   await until(async () => (await tabs(p1)).some((x) => x.path === "/account/licence"));
   await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/account"]`).click(); await p1.waitForTimeout(2_600);
   await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/account/licence"]`).click(); await p1.waitForTimeout(2_600);
