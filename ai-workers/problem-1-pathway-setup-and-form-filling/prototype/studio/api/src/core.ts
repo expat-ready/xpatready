@@ -139,8 +139,9 @@ export class ConfigReadGuard implements CanActivate {
     if (path.startsWith("/api/runtime/") && this.reflector.getAllAndOverride<PlatformAccess>(PLATFORM_ACCESS, [ctx.getHandler(), ctx.getClass()])?.kind === "keys") return true;   // CS-C1a (Lead 58's OK, #1818 comment 6892215478): a case route declaring permission keys (never AnyStaff or StaffSignIn) is the platform guard's; exact case only (PF-4 break M1)
     if (typeof auth === "string" && /^bearer\s/i.test(auth) && !path.startsWith("/api/link/")) throw new HttpException({ type: "https://expatready.local/problems/link-only", title: "Not for a link session", status: 403, detail: "A person's own link reaches only their own questions, never the firm's or the client's pages." }, HttpStatus.FORBIDDEN);
     const scope = this.reflector.getAllAndOverride<string>(READ_SCOPE, [ctx.getHandler(), ctx.getClass()]);
-    if (scope === "open") return true;
+    // IJ-3: before the open reads too: who-am-I (GET /api/session) answers as the person the header names.
     refuseActorHeader(req.headers, path);
+    if (scope === "open") return true;
     if (req.method !== "GET" && req.method !== "HEAD" && scope !== "config") return true;
     const h = req.headers["x-actor"], who = Array.isArray(h) ? h[0] : h;
     // IJ-1: a case read with a staff session is the case door's (features/case-firm-door.ts): it reads the session after
@@ -160,7 +161,9 @@ export const CASE_SIDE = /^\/api\/(runtime(\/|$)|releases\/?$|activity\/?$)/i;
 /** IJ-3 (P-841; QA-622): `x-actor` names a simulated person, scaffolding open only on a local copy. Off a local copy (the
  *  test environment, production) a request that carries it is refused 401 on every case and Studio route, before any
  *  handler reads it; a case path that also carries a staff session is the case door's, which runs as the session's staff
- *  member (or refuses a session that is not valid). Link routes (a client's own Bearer session) and open reads ignore it. */
+ *  member (or refuses a session that is not valid). Open reads are refused too (who-am-I answers as the person the header
+ *  names; their other callers, file links and health checks, send no header); link routes (a client's own Bearer session)
+ *  ignore it. */
 export function refuseActorHeader(headers: Record<string, string | string[] | undefined>, path: string): void {
   if (headers["x-actor"] === undefined || !offLocal() || /^\/api\/link(\/|$)/i.test(path)) return;
   if (CASE_SIDE.test(path) && headers["x-staff-session"] !== undefined) return;
