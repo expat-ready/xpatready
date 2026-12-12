@@ -8,7 +8,7 @@
 - `check_s6_p149.ts` 95/95 twice, exit 0 (the PL-16c exception holds)
 - `check_bk16_family_forms_api.ts` 30/30, `check_bk16_children_when.ts` 21/21, exit 0
 - new `tests/qa/probe_pl16c_panel.ts` 15/15 twice, exit 0 (panel at 400/1024 px, axe, keyboard, double click, audit, approver read-only, officer turned away)
-- GitHub on main 5f4f8d899: walks 48950543947, item-proof 48950544010 success
+- GitHub on main 5f4f8d899: walks 48950543947, item-proof 48950544010 success; main-smoke 48950544030 red on one suite: `check_fo7s2_card_browser.ts` failed both tries (QA-930, known flaky, updated; 53/53 twice locally; not PL-16c)
 
 Verdict: **PASS**, no new bug (0 Blocker · 0 Critical · 0 Major · 0 Minor). `qa/built/PL-16c.md` deleted. Report: `product/qa/reports/after-merge-20261212-0808.md`.
 
