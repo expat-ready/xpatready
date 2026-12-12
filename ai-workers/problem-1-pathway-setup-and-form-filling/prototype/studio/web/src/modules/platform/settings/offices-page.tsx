@@ -10,6 +10,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button, buttonVariants, Notice, Table } from "@/components/ui/controls";
 import { useLeaveTab, useTabTitle } from "@/components/workspace";
+import { PageScaffold } from "@/components/frame";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
 import { OfficePanel } from "./office-panel";
@@ -60,13 +61,9 @@ function OfficesBody() {
   const [firstAdded, setFirstAdded] = React.useState(false);
   const opener = React.useRef<HTMLElement | null>(null), heading = React.useRef<HTMLHeadingElement>(null);
   const open = (o: "new") => (e: React.MouseEvent<HTMLElement>) => { opener.current = e.currentTarget; setEditing(o); };
-  const header = (
-    <header className="flex flex-wrap items-start justify-between gap-3">
-      <div><h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">Offices</h1>
-        <p className="mt-1 text-sm text-text-muted">In Settings: Advanced → Offices. Each office keeps its own time zone once you have more than one.</p></div>
-      {allowed && list.data && provinces.data ? <Button onClick={open("new")} data-office-add>Add an office</Button> : null}
-    </header>
-  );
+  const header = <PageScaffold title="Offices" headingRef={heading}   // ADOPT-05: the page scaffold
+    intro={<p className="mt-1 text-sm text-text-muted">In Settings: Advanced → Offices. Each office keeps its own time zone once you have more than one.</p>}
+    actions={allowed && list.data && provinces.data ? <Button onClick={open("new")} data-office-add>Add an office</Button> : null} />;
   if (!allowed) return <div className="mx-auto flex max-w-5xl flex-col gap-4">{header}<Notice tone="info" title="Not available"><span data-offices-refused>Only an Owner or Admin can manage the firm's offices.</span></Notice></div>;
   const failed = list.error ?? provinces.error;
   if (failed) return <div className="mx-auto flex max-w-5xl flex-col gap-4">{header}<Notice tone="danger" title="Could not load the offices"><span data-offices-error>{failed instanceof StaffApiError ? failed.message : "Please reload the page."}</span></Notice></div>;
