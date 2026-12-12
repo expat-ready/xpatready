@@ -156,19 +156,21 @@ function Move({ token, b, notice, onBack, onMoved, onRefused }: { token: string;
       {q.isPending ? <div className="mt-3 flex flex-col gap-2" data-loading><Skeleton className="h-6 w-40" /><Skeleton className="h-11 w-full" /><Skeleton className="h-11 w-full" /></div>
         : q.error ? null
           : byDay.length ? (
-            <div className="mt-3 flex flex-col gap-4" role="radiogroup" aria-label="Choose a new time">
+            <div className="mt-3 flex max-h-[min(60vh,32rem)] flex-col gap-4 overflow-y-auto overscroll-contain rounded-lg border border-border p-3" role="radiogroup" aria-label="Choose a new time" data-move-list>
               {byDay.map(([k, list]) => (
                 <div key={k}>
                   <h2 className="text-base font-semibold">{dayWords(new Date(list[0].startsAt), zone)}</h2>
                   <ul className="mt-2 flex flex-wrap gap-2">{list.map((s) => (
                     <li key={s.startsAt}><button type="button" role="radio" aria-checked={pick?.startsAt === s.startsAt} aria-label={whenWords(new Date(s.startsAt), zone)} onClick={() => setPick(s)}
-                      className={cn(big, "scroll-mb-28 rounded-lg border px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", pick?.startsAt === s.startsAt ? "border-primary bg-primary font-semibold text-primary-foreground" : "border-border")}>{hhmm(new Date(s.startsAt), zone)}</button></li>
+                      className={cn(big, "rounded-lg border px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", pick?.startsAt === s.startsAt ? "border-primary bg-primary font-semibold text-primary-foreground" : "border-border")}>{hhmm(new Date(s.startsAt), zone)}</button></li>
                   ))}</ul>
                 </div>
               ))}
             </div>
           ) : <p data-public-state="no-times" className="mt-3 text-sm">No free times in the next two weeks. Please reply to your confirmation email.</p>}
-      <div data-move-bar className="sticky bottom-0 mt-5 flex flex-wrap gap-2 border-t border-border bg-surface py-3">
+      {/* The times scroll in their own box and the bar sits below it, never over a time: a sticky bar over the list hid part of a
+          time (axe target-size, WCAG 2.5.8; nightly 48928209184, j_42 W2), and which time depended on the hour the list was read. */}
+      <div data-move-bar className="mt-4 flex flex-wrap gap-2">
         <Button size="lg" className="h-11" disabled={!pick} busy={busy} onClick={move}>Move to this time</Button>
         <Button size="lg" variant="outline" className="h-11" onClick={onBack}>Back</Button>
       </div>

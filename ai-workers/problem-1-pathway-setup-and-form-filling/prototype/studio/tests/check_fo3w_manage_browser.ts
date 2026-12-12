@@ -281,7 +281,7 @@ try {
     await axe("view (360)", v.p); await shot(v.p, "view-360");
     await v.p.getByRole("button", { name: "Reschedule" }).click(); await v.p.locator("[data-move] [role=radio]").first().waitFor({ timeout: 15_000 });
     ok("FO-3w BR-6: the new-time list fits 360 px", await v.p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)); await shot(v.p, "move-360");
-    // Break M3 (WCAG 2.4.11): Tab through the first 40 times; none is hidden behind the sticky Move bar.
+    // Break M3 (WCAG 2.4.11): Tab through the first 40 times; none is hidden behind the Move bar.
     const hidden: string[] = [];
     await v.p.locator("[data-move] [role=radio]").first().focus();
     for (let i = 0; i < 40; i++) {
@@ -289,7 +289,21 @@ try {
       if (!r.radio) break; if (r.hidden) hidden.push(r.label ?? "");
       await v.p.keyboard.press("Tab");
     }
-    ok("FO-3w (break M3, WCAG 2.4.11): at 360 px no focused time is hidden behind the sticky Move bar", hidden.length === 0, hidden.slice(0, 3));
+    ok("FO-3w (break M3, WCAG 2.4.11): at 360 px no focused time is hidden behind the Move bar", hidden.length === 0, hidden.slice(0, 3));
+    // NIGHTLY-RED-1211 (nightly 48928209184, j_42 W2): a sticky bar over the list hid part of a time (axe target-size, WCAG 2.5.8),
+    // and which time depended on the hour. The times now scroll in their own box with the bar below it: at every scroll of the box
+    // and the page, no time sits under the bar and axe's target-size rule finds nothing.
+    const under: string[] = [], small: string[] = [];
+    for (const y of [0, 37, 101, 233, 377, 519, 811, 1301]) {
+      await v.p.evaluate((yy) => { scrollTo(0, yy); const l = document.querySelector<HTMLElement>("[data-move-list]"); if (l) l.scrollTop = yy; }, y);
+      const hit = await v.p.evaluate(() => { const bar = document.querySelector("[data-move-bar]")!.getBoundingClientRect(), box = document.querySelector("[data-move-list]")!.getBoundingClientRect();
+        return [...document.querySelectorAll<HTMLElement>("[data-move] [role=radio]")].filter((e) => { const r = e.getBoundingClientRect(); const top = Math.max(r.top, box.top), bottom = Math.min(r.bottom, box.bottom); return bottom > top && bottom > bar.top + 0.5 && top < bar.bottom - 0.5; }).map((e) => e.getAttribute("aria-label") ?? ""); });
+      under.push(...hit.map((h) => `${y}: ${h}`));
+      const r = await new AxeBuilder({ page: v.p }).withRules(["target-size"]).analyze();
+      small.push(...r.violations.flatMap((x) => x.nodes.map((n) => `${y}: ${n.target.join(" ")}`)));
+    }
+    ok("FO-3w (NIGHTLY-RED-1211, WCAG 2.5.8) pass: at 360 px, at every scroll of the list and the page, no time sits under the Move bar", under.length === 0, under.slice(0, 3));
+    ok("FO-3w (NIGHTLY-RED-1211, WCAG 2.5.8) fail: axe's target-size rule finds no time too small or partly hidden at any of those scrolls", small.length === 0, small.slice(0, 3));
     await v.ctx.close(); await ctx.close();
   }
   ok("FO-3w AG-4-36 rule 10: the token never travels in a query string (every API call's query is empty or slots' tz)", queries.every((q) => q === "" || /^\?(from=[^&]+&to=[^&]+&)?tz=[^&]+$|^\?from=[^&]+&to=[^&]+$/.test(q)), queries.filter((q) => q !== "").slice(0, 5));
