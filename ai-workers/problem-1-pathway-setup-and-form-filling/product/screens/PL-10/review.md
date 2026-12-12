@@ -118,3 +118,29 @@ Round 1 Nits 1 and 2 stay fixed; this diff does not touch them. Round 1 Nit 3 (P
 After my checks (run on a clean tree at dc89573a25), uncommitted edits appeared in the shared working tree that I did not make: `tests/check_pl10_tokens.ts`, `tools/tokens.mjs`, `tools/count-hex.mjs` and both `.d.mts` files (new `SCRIPT` and `baselineOf` exports). They are not part of dc89573a25 and are not reviewed here. Once they are committed, they need a diff-only review of that push, which counts as a round (P-293, a push after Approve).
 
 Reviewer: Approve dc89573a253be013d8834dc4aa0970101a5b7ada
+
+# Round 4 (diff only, 5570307cc3)
+
+Allowed by the Lead in PR comment 7653516981 as a diff-only round. Scope: `git diff dc89573a25..5570307cc3a0141a0f5da54d6abde9f62ef69450 -- ai-workers/problem-1-pathway-setup-and-form-filling/prototype` only. It touches 5 files: `tests/check_pl10_tokens.ts`, `tools/tokens.mjs`, `tools/count-hex.mjs` and their two `.d.mts` files. The rest of the commit is the round 3 record. This is a fix PR for the CI `fast` failure in `product/tools/check-select-suites.sh:34`. It fixes the **root cause**: the test no longer names the `tools` folder in strings, and `select-suites.mjs` read those strings as a use of every file in `studio/tools/`. The fix does not loosen the check's limit.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+**Verdict: Approve.** Journey score: 9.5/10, carried over from round 1 (`journey-test-reviewer-2026-12-12.md`). This diff changes only test wiring and tool exports, nothing a user sees, so I did not run a new journey.
+
+## What I checked myself
+| Claim | How I checked | Result |
+|---|---|---|
+| `count-hex.mjs` behaves the same | Read the diff. `baselineOf(root)` is `join(root, "tools", "hex-baseline.json")`, the same expression the old `count-hex.mjs:45` used. The `HEX_ROOT` handling, the count and the exit path did not change | Same baseline path, same behaviour |
+| `SCRIPT` is the script's own path, and the run-as-script guard still fires when the test spawns it | `SCRIPT = fileURLToPath(import.meta.url)` in both tools. The guard `import.meta.url === file://${process.argv[1]}` is unchanged. The fail cases below exit 1 only if the guard runs | The guard fires (the fail cases pass, and they fail when the exit path is removed) |
+| The fail cases still run the real tools on temp copies and still bite | Scratch copy of the studio in my scratchpad (node_modules symlinked; the working tree was not edited). (a) `tokens.mjs:142` changed to `process.exit(0)`. (b) `process.exit(1)` removed from `count-hex.mjs:59` | Unchanged copy: 57/57. (a) 56/1: "PL-10 1 fail case … {asIs:0, edited:0}". (b) 56/1: "PL-10 4 fail case … atBase 0, above … PASS". Both restored afterwards |
+| The selector no longer picks the PL-10 test for `xfa_texts.py` but still picks it for its real inputs | `echo <path> \| node product/tools/select-suites.mjs --direct` | `prototype/p1/xfa_texts.py`: test not chosen, 93 non-smoke suites (the limit is fewer than 94). Test chosen for `web/src/styles/tokens.css`, `tokens.tokens.json`, `tools/tokens.mjs`, `tools/count-hex.mjs` and `api/src/platform/messages/layout/email-layout.ts` |
+| The selector check passes | `bash product/tools/check-select-suites.sh` | 105 passed, 0 failed |
+| The `.d.mts` files declare the new exports | Read them: `SCRIPT: string` in both, and `baselineOf(root: string): string` in `count-hex.d.mts` | They match the `.mjs` exports |
+| Typecheck | `node ../../product/tools/typecheck.mjs` from the studio | `PASS  no new type errors (15 known, 0 fixed)`; web 0 |
+| Suite | `npx tsx tests/check_pl10_tokens.ts` | 57 passed, 0 failed |
+
+Note (not a finding): `xfa_texts.py` is now at 93 against a limit of fewer than 94, so there is one suite of headroom. That limit was set in review round 2 on #6459 and is outside this diff. Any new suite that reaches `xfa_texts.py` will fail it again, and that is the check working as intended.
+
+## Earlier findings
+Round 1 Nits 1 and 2 stay fixed; this diff does not touch them. Round 3's "Not covered" note (uncommitted `SCRIPT` and `baselineOf` edits) is now resolved: those edits are this commit, and this round reviewed them.
+
+Reviewer: Approve 5570307cc3a0141a0f5da54d6abde9f62ef69450
