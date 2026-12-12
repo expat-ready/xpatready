@@ -32,6 +32,7 @@ Mutation: (to come with the fix)
 * `tsx --tsconfig api/tsconfig.json tests/check_pf4bp_passkey_manage.ts`: 42 passed, 0 failed (exit 0); its refusals now log e.g. "passkeys: Cognito refused a refresh (NotAuthorizedException)" and "staff refresh: sign in again (the provider refused the refresh token; a passkey session)".
 * `tsx --tsconfig api/tsconfig.json tests/check_pf4br_refresh.ts`: 76 passed, 0 failed (exit 0); every refusal reason logged by a fixed phrase, no value.
 * `npx eslint` on the 3 touched code files: exit 0. `run-suites.sh --changed` selects ALL (shared files); per `/next` §4 only the touched files' suites ran here.
+* Prepared (Lead 4: ready for each answer): `tsx --tsconfig api/tsconfig.json tests/check_qa1078_passkey_refresh.ts --cognito fake`: 2 passed (exit 0); `--cognito username` (the fake gives a pool username other than the sub and takes the sub in a refresh's SECRET_HASH, AWS's rule): 1 passed, 1 failed (exit 1) on this head; the matching fix waits, uncommitted, for CloudTrail's errorCode (https://github.com/expat-ready/xpatready/pull/6520#issuecomment-7643486884).
 * The walk (`tests/check_r15_staging_walk.ts`) needs staging's secret: it runs after the merge and deploy (staging-walk.yml, unchanged).
 
 ## Questions
