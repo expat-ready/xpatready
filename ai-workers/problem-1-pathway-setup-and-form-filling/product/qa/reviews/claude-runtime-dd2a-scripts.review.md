@@ -169,3 +169,72 @@ needs the tech lead's `Lead allows round 3:` line, or a fresh reviewer.
 
 Reviewer: Block 8e828d7a66906f67db56ba292dbee0da3dceb3fe
 Verdict: Block 8e828d7a66906f67db56ba292dbee0da3dceb3fe
+
+## Round 3 (fresh reviewer, whole head)
+
+Head 2420d90bb1a34d9a4aa61e90a61b5be128df1753. This is a fresh reviewer's whole-head review (REVIEW.md §6.3), by a Claude Code
+context with no earlier round on this PR. It covers the whole diff against merge base 145bf8b43a: studio `package.json` scripts,
+`tools/test.sh`, `tools/openapi.ts`, the generated `openapi.json` (skipped as generated, per §2, except where it shows a claim
+is untrue), and the PR body. The PR is not risky (§5): no money, permissions, schema, migration or `.github/` change. There is no
+journey score, because this is tooling with nothing to walk.
+
+**Summary: 1 Important, 1 Nit, 1 Pre-existing** (the Important is finding 2, still open in one part; the Pre-existing is finding 4, raised before)
+
+### What I checked myself (US$0, no suite run, no model call)
+| Check | Result |
+|---|---|
+| The scripts against ci.yml | lint = job gates' `npx eslint . --pass-on-unpruned-suppressions` after `cd "$S"` (ci.yml:709), without the JSON report. typecheck = job types' `node "$P/tools/typecheck.mjs"` (ci.yml:635). typecheck.mjs finds the studio from its own location, so the cwd does not matter. test = `product/tools/run-suites.sh` (CI: ci.yml:508 with `--demo --retry --skip-quarantined --shard`; the npm default is the lane's `--changed`, disclosed as PR question 2). `tools/test.sh:7`'s `../../../product/tools/run-suites.sh` resolves to the right file. The same commands, no second way, apart from Nit 7 |
+| `npm run typecheck` | exit 0: api 2,293 files and web 519, "PASS no new type errors (15 known, 0 fixed)". Peak memory about 4.4 GB (see Nit 7) |
+| `npm test -- --list` / `npm test -- --bogus-flag` | exit 0 / exit 2: arguments reach run-suites.sh, its exit code comes through c8, and c8's coverage summary prints (0/0, since nothing ran) |
+| `npx tsx tools/openapi.ts --check` | exit 0: "171 schema(s) from 42 contract file(s); 0 part(s) zod could not express", "107 place(s) marked", "ok" |
+| The count of 107 | 107 by text match, and 107 by walking the parsed document for `"x-unexpressed-check": true`. A scratch walker over the zod defs of all 171 exports follows what `io: "input"` emits for each pipe (`in`, or `out` when `in` is a transform) and searches the side left out. It finds 0 unmarked `.refine/.superRefine` on a skipped pipe side, so round 2's three places (`documents.Reject.reason`, `submission-record.CorrectNumber.uci.uci` and `.reason`) are fixed. It does find 14 skipped transforms that hold their own check (Important 2 below). `contracts/` has no `.check(` call |
+| Validity (Ajv2020 from the installed node_modules, `strict: false` for the `x-` key; a local check only) | 0 of 171 schemas fail the 2020-12 meta-schema, and every `$ref` compiles inside the whole document. `openapi: 3.1.0`, `paths: {}` |
+| Determinism | two runs with `LC_ALL=C` give the same sha256 (8a1a7473…) as the committed file; `git status` stays clean |
+| `--check` fails on a stale or broken file | contract change (`runtime.ts`, first `z.string()` to `.min(1)`), a hand-edited `$ref` in openapi.json, openapi.json reduced to `{` and openapi.json deleted: each exit 1 "stale" |
+| `--check` fails on a broken generated document | generator keeps `$schema`: exit 1 "171 problem(s)"; a component name with a space: exit 1 "171 problem(s)"; the pipe walk in `custom()` removed: exit 1 "stale" |
+| Reads no database or network (header) | contracts import only zod, each other and `import type` from `engine/`: true |
+| Tree after checks | each mutation reverted with `git checkout`, `--check` exit 0 again, `git status` clean apart from this file |
+
+### Earlier findings
+* **1 (Important, fragment `$id`): fixed** (round 2). Re-checked: no `$id` or `$schema` in openapi.json, and the meta-schema passes.
+* **2 (Important, silent loss of custom checks): fixed for `.refine` after a pipe, still open for a check inside a transform.**
+  Fixed in this head: `custom()` (`tools/openapi.ts:37`) walks a pipe's output side, and my walker finds no unmarked refine left. Still open: round 2
+  also said the header's transform sentence is untrue in input mode ("In input mode zod does not refuse the transform: it takes the input side
+  without a word"). That sentence is unchanged at `tools/openapi.ts:6`: "Gaps, none silent: a part zod refuses (a transform's function) is
+  written as {} and named on stdout with its path". At this head, 14 request fields do their whole check inside a `.transform((v, ctx) => …
+  ctx.addIssue(…))` on `z.unknown()`. Each comes out as `{}` (accepts anything) with no mark and no stdout line, and the run prints "0 part(s)
+  zod could not express": `milestones.RecordMilestoneBody` (idempotencyKey, milestoneKey, occurredOn, dueOn, reference, note:
+  `contracts/milestones.ts:31-55`), `milestones.CancelMilestoneBody.reason` (`:63`), `runtime.CaseDecisionBody` (idempotencyKey, outcome,
+  decidedOn, note: `contracts/runtime.ts:585-595`), `runtime.CaseReasonBody.reason` and `runtime.CaseWithdrawBody` (reason, withdrawnOn).
+  For example, `openapi.json` gives `RecordMilestoneBody.occurredOn` as `{}`, where the contract demands a real YYYY-MM-DD date. The PR body
+  ("a refused part would be written as {} and printed by name") repeats the claim. Bug class: **claim the output does not prove (silent
+  loss)**, the same class as before. The pipe fix treated the refine symptom; the root cause (whatever `io: "input"` leaves out goes
+  unmarked) is still only partly covered. **Fix (either one):** (a) in `custom()`, also return true for a pipe whose skipped side is a
+  transform (`s._zod.def.type === "pipe" && s._zod.def.out._zod.def.type === "transform"`), so each such field is marked and counted.
+  Then regenerate (the count rises; that proves the fix). Or (b) reword `tools/openapi.ts:6` and the PR body line: "a transform is not
+  refused in input mode: its input side is emitted, so a check written inside a transform (ctx.addIssue) is neither emitted nor marked: 14
+  fields in milestones.ts and runtime.ts today, shown as {}". The row's conclusion (no new dependency) is unaffected.
+* **3 (Nit, `io: "input"` for response shapes): answered** (round 2).
+* **4 (Pre-existing, `check_w1_start_setup.ts` in a second worktree): answered** as PR question 3. It stays logged.
+* **5 (Nit, count unit): fixed.** The run now prints only the marked places (107, checked above).
+
+### New
+7. **Nit**, `package.json` script `typecheck`. Bug class: **environment differs from CI**. CI runs the same command with
+   `NODE_OPTIONS=--max-old-space-size=12288` (ci.yml:634; its comment says tsc ran out of heap at node's default). The npm script sets
+   nothing. It passes here (peak about 4.4 GB, with an 8 GB default heap on a 15 GB machine), but on a smaller laptop node's default heap
+   can be below that, and `npm run typecheck` would then fail where CI passes. **Fix:** set the same `NODE_OPTIONS` in the script, or
+   note it in the PR body as a known difference for DD-2b.
+
+### Done when (row DD-2a), state at this head
+The openapi part is proved: the file is generated (`--check` exit 0 and deterministic), and the freshness check exits 1 on a stale or
+broken file and 0 after regeneration (round 1's mutation, re-run here). `npm run typecheck` exits 0 (re-run here). The broken-file exits
+for test, lint and typecheck, and the coverage figures, rest on the builder's evidence in the PR body. The fresh-clone `npm test`
+question stays with the tech lead (finding 4 / PR question 3).
+
+Judgement rules (REVIEW.md §9): 12 (every file in the diff belongs to DD-2a): yes. 80 (no account, key or purchase): yes. 92 (root cause
+named): partly. Finding 2's root cause, what `io: "input"` leaves out, is covered for refines but not for transforms. 105a: no breach found.
+
+Fixes needed for Approve: finding 2's open part, through fix (a) or (b). This is a one-line change; Nit 7 is optional.
+
+Fresh reviewer: Changes 2420d90bb1a34d9a4aa61e90a61b5be128df1753
+Verdict: Changes 2420d90bb1a34d9a4aa61e90a61b5be128df1753

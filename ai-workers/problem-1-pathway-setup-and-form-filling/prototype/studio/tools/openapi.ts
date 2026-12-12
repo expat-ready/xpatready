@@ -3,10 +3,11 @@
 // a schema used inside another registered one becomes a $ref). The document is generated, never hand-kept.
 //   npm run openapi              write openapi.json at the studio root (exit 0)
 //   npm run openapi -- --check   exit 1 when openapi.json differs from what the contracts generate now (stale), else 0
-// Gaps, none silent: a part zod refuses (a transform's function) is written as {} and named on stdout with its path; a
-// custom check (.refine, .superRefine, .check) zod drops without a word, so each place that had one, on the schema or on
-// the output side of a pipe (only a pipe's input side is emitted), carries "x-unexpressed-check": true and the run prints
-// how many places. The document checks itself (every $ref resolves, no $id or
+// Gaps, none silent: a part zod refuses (with io "input", e.g. a bare z.custom) is written as {} and named on stdout with
+// its path. A check zod drops without a word carries "x-unexpressed-check": true, and the run prints how many places:
+// a custom check (.refine, .superRefine, .check) on the schema or after a pipe, and a .transform (with io "input" only a
+// pipe's input side is emitted, so z.unknown().transform(check) reads as {}, accepting anything, unless marked). A field
+// the contract itself declares z.unknown() stays {}: that is its schema. The document checks itself (every $ref resolves, no $id or
 // $schema inside it, names fit OpenAPI's pattern): exit 1 otherwise. Reads no database and no network. US$0.
 import { readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, basename } from "node:path";
@@ -32,9 +33,12 @@ for (const name of files) {
 const gaps: string[] = [];
 type Def = { type: string; out?: Zod; checks?: { _zod: { def: { check: string } } }[] };
 type Zod = { _zod: { def: Def } };
-// A custom check on this schema, or on the output side of a pipe it is: with io "input" zod emits only a pipe's input
-// side, so a .refine after a .transform/.pipe would otherwise vanish unmarked (review round 2).
-const custom = (s: Zod | undefined): boolean => !!s && (!!s._zod.def.checks?.some((c) => c._zod.def.check === "custom") || (s._zod.def.type === "pipe" && custom(s._zod.def.out)));
+// A check JSON Schema cannot carry: a custom check on this schema, or anything on the output side of a pipe it is. With
+// io "input" zod emits only a pipe's input side and never calls `unrepresentable` for it, so a .refine after a .pipe
+// (review round 2) or a .transform that checks (z.unknown().transform((v, ctx) => ctx.addIssue…), which comes out as
+// {}: review round 3) would otherwise vanish unmarked.
+const custom = (s: Zod | undefined): boolean => !!s && (!!s._zod.def.checks?.some((c) => c._zod.def.check === "custom")
+  || (s._zod.def.type === "pipe" && (s._zod.def.out?._zod.def.type === "transform" || custom(s._zod.def.out))));
 const generated = z.toJSONSchema(registry, {
   target: "draft-2020-12",   // OpenAPI 3.1's schema dialect
   io: "input",               // what a request may send; a transform's output has no JSON Schema
@@ -65,7 +69,7 @@ const text = `${JSON.stringify(doc, null, 2)}\n`;
 console.log(`openapi: ${count} schema(s) from ${files.length} contract file(s); ${gaps.length} part(s) zod could not express${gaps.length ? ":" : ""}`);
 for (const g of gaps) console.log(`  ${g}`);
 const marked = (text.match(/"x-unexpressed-check": true/g) ?? []).length;
-console.log(`openapi: ${marked} place(s) marked "x-unexpressed-check": a custom check (.refine/.superRefine/.check, also after a pipe) JSON Schema cannot carry`);
+console.log(`openapi: ${marked} place(s) marked "x-unexpressed-check": a custom check (.refine/.superRefine/.check) or a transform JSON Schema cannot carry`);
 
 // The document's own check: OpenAPI's component-name pattern, every $ref resolves, no $id or $schema left inside.
 const problems: string[] = [];

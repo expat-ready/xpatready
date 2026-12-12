@@ -9,7 +9,7 @@
   "scripts": {
     "test": "c8 --reporter=text-summary --report-dir var/coverage bash tools/test.sh",
     "lint": "eslint . --pass-on-unpruned-suppressions",
-    "typecheck": "node ../../product/tools/typecheck.mjs",
+    "typecheck": "NODE_OPTIONS=--max-old-space-size=12288 node ../../product/tools/typecheck.mjs",
     "openapi": "tsx tools/openapi.ts"
   },
   "dependencies": {

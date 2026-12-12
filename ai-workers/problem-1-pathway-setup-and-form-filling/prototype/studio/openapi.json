@@ -778,7 +778,8 @@
             "maximum": 9007199254740991
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "x-unexpressed-check": true
           }
         },
         "required": [
@@ -821,7 +822,8 @@
             "maximum": 9007199254740991
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "x-unexpressed-check": true
           }
         },
         "required": [
@@ -1135,7 +1137,8 @@
         "properties": {
           "formKey": {
             "type": "string",
-            "pattern": "^(IMM|IRM|CIT|PPTC|EMP) *[0-9]{3,5}( *(SCH *[0-9]+[A-Z]?|DEP|[A-Z]))?$"
+            "pattern": "^(IMM|IRM|CIT|PPTC|EMP) *[0-9]{3,5}( *(SCH *[0-9]+[A-Z]?|DEP|[A-Z]))?$",
+            "x-unexpressed-check": true
           },
           "who": {
             "type": "string"
@@ -1165,7 +1168,8 @@
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^(IMM|IRM|CIT|PPTC|EMP) *[0-9]{3,5}( *(SCH *[0-9]+[A-Z]?|DEP|[A-Z]))?$"
+              "pattern": "^(IMM|IRM|CIT|PPTC|EMP) *[0-9]{3,5}( *(SCH *[0-9]+[A-Z]?|DEP|[A-Z]))?$",
+              "x-unexpressed-check": true
             }
           }
         },
@@ -1193,7 +1197,8 @@
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^(IMM|IRM|CIT|PPTC|EMP) *[0-9]{3,5}( *(SCH *[0-9]+[A-Z]?|DEP|[A-Z]))?$"
+              "pattern": "^(IMM|IRM|CIT|PPTC|EMP) *[0-9]{3,5}( *(SCH *[0-9]+[A-Z]?|DEP|[A-Z]))?$",
+              "x-unexpressed-check": true
             }
           },
           "planSha256": {
@@ -2424,7 +2429,9 @@
       "milestones.CancelMilestoneBody": {
         "type": "object",
         "properties": {
-          "reason": {}
+          "reason": {
+            "x-unexpressed-check": true
+          }
         },
         "required": [
           "reason"
@@ -2434,12 +2441,24 @@
       "milestones.RecordMilestoneBody": {
         "type": "object",
         "properties": {
-          "idempotencyKey": {},
-          "milestoneKey": {},
-          "occurredOn": {},
-          "dueOn": {},
-          "reference": {},
-          "note": {}
+          "idempotencyKey": {
+            "x-unexpressed-check": true
+          },
+          "milestoneKey": {
+            "x-unexpressed-check": true
+          },
+          "occurredOn": {
+            "x-unexpressed-check": true
+          },
+          "dueOn": {
+            "x-unexpressed-check": true
+          },
+          "reference": {
+            "x-unexpressed-check": true
+          },
+          "note": {
+            "x-unexpressed-check": true
+          }
         },
         "required": [
           "milestoneKey",
@@ -2483,16 +2502,20 @@
             "maxLength": 200
           },
           "meaning": {
-            "type": "string"
+            "type": "string",
+            "x-unexpressed-check": true
           },
           "nearReason": {
-            "type": "string"
+            "type": "string",
+            "x-unexpressed-check": true
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "x-unexpressed-check": true
           },
           "question": {
-            "type": "string"
+            "type": "string",
+            "x-unexpressed-check": true
           },
           "person": {
             "type": "string",
@@ -2635,16 +2658,20 @@
             ]
           },
           "q": {
-            "type": "string"
+            "type": "string",
+            "x-unexpressed-check": true
           },
           "program": {
-            "type": "string"
+            "type": "string",
+            "x-unexpressed-check": true
           },
           "under": {
-            "type": "string"
+            "type": "string",
+            "x-unexpressed-check": true
           },
           "pathwayKey": {
-            "type": "string"
+            "type": "string",
+            "x-unexpressed-check": true
           },
           "sort": {
             "default": "path",
@@ -4146,10 +4173,18 @@
       "runtime.CaseDecisionBody": {
         "type": "object",
         "properties": {
-          "idempotencyKey": {},
-          "outcome": {},
-          "decidedOn": {},
-          "note": {},
+          "idempotencyKey": {
+            "x-unexpressed-check": true
+          },
+          "outcome": {
+            "x-unexpressed-check": true
+          },
+          "decidedOn": {
+            "x-unexpressed-check": true
+          },
+          "note": {
+            "x-unexpressed-check": true
+          },
           "filingId": {
             "x-unexpressed-check": true
           }
@@ -4727,7 +4762,9 @@
       "runtime.CaseReasonBody": {
         "type": "object",
         "properties": {
-          "reason": {}
+          "reason": {
+            "x-unexpressed-check": true
+          }
         },
         "required": [
           "reason"
@@ -4837,8 +4874,12 @@
       "runtime.CaseWithdrawBody": {
         "type": "object",
         "properties": {
-          "reason": {},
-          "withdrawnOn": {}
+          "reason": {
+            "x-unexpressed-check": true
+          },
+          "withdrawnOn": {
+            "x-unexpressed-check": true
+          }
         },
         "required": [
           "reason",
@@ -5111,7 +5152,8 @@
             "type": "string",
             "maxLength": 10
           }
-        ]
+        ],
+        "x-unexpressed-check": true
       },
       "runtime.CopyFileQuery": {
         "type": "object",
@@ -6667,7 +6709,8 @@
                 "inside_canada",
                 "outside_canada"
               ]
-            }
+            },
+            "x-unexpressed-check": true
           },
           "decision": {
             "default": "new",
@@ -6756,7 +6799,8 @@
                 "inside_canada",
                 "outside_canada"
               ]
-            }
+            },
+            "x-unexpressed-check": true
           },
           "version": {
             "type": "integer",
@@ -6966,7 +7010,8 @@
                 "inside_canada",
                 "outside_canada"
               ]
-            }
+            },
+            "x-unexpressed-check": true
           },
           "decision": {
             "default": "new",
