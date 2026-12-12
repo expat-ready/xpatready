@@ -3,6 +3,7 @@
 @import "./fonts.css";
 @import "./levels.css"; /* studio level tokens, after the team's tokens (W1-visual-system) */
 @source "../";
+@source not "./tokens.tokens.json"; /* PL-10: its descriptions are words, not class names (review Nit 2 on #6633) */
 /* Same dark-mode key as the team's index.css: data-theme on <html>. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 :root { --primary-foreground: hsl(0 0% 100%); --radius: 0.5rem; --z-drawer: 55; --z-tooltip: 60; }

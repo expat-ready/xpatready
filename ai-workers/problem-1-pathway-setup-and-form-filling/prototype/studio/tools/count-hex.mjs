@@ -13,7 +13,8 @@ import { join, relative } from "node:path";
 import { execFileSync } from "node:child_process";
 import ts from "../node_modules/typescript/lib/typescript.js";
 
-const STUDIO = join(import.meta.dirname, "..");
+// HEX_ROOT (env) points the count at another studio-shaped folder (web/src, tools/hex-baseline.json): the test proves a rise fails.
+const STUDIO = process.env.HEX_ROOT || join(import.meta.dirname, "..");
 const AREA = "web/src";
 export const GENERATED = ["web/src/styles/tokens.css"];
 const HEX = /(?<![\w&#])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g;

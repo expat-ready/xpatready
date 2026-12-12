@@ -6,7 +6,8 @@
 // colour is at least 4.5:1 on every surface in the light and the dark sheet. Each rule has a failing case. No server,
 // no model call (US$0).
 //   tsx studio/tests/check_pl10_tokens.ts
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import ts from "typescript";
@@ -32,7 +33,14 @@ const css = readFileSync(PATHS.css, "utf8"), tsOut = readFileSync(PATHS.ts, "utf
 ok("PL-10 1: tokens.css equals the build", css === built.css);
 ok("PL-10 1: email-tokens.ts equals the build", tsOut === built.ts);
 const handEdited = css.replace("--erv2-primary-600: #0862c5;", "--erv2-primary-600: #0862c6;");
-ok("PL-10 1 fail case: a one-character hand edit of tokens.css no longer matches the build (--check would fail)", handEdited !== css && handEdited !== built.css);
+const copy = mkdtempSync(join(tmpdir(), "pl10-")), styles = join(copy, "web", "src", "styles"), layout = join(copy, "api", "src", "platform", "messages", "layout");
+mkdirSync(styles, { recursive: true }); mkdirSync(layout, { recursive: true });
+copyFileSync(PATHS.json, join(styles, "tokens.tokens.json")); copyFileSync(PATHS.ts, join(layout, "email-tokens.ts"));
+writeFileSync(join(styles, "tokens.css"), css);
+const asIs = spawnSync(process.execPath, ["tools/tokens.mjs", "--check"], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, TOKENS_ROOT: copy } });
+writeFileSync(join(styles, "tokens.css"), handEdited);
+const edited = spawnSync(process.execPath, ["tools/tokens.mjs", "--check"], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, TOKENS_ROOT: copy } });
+ok("PL-10 1 fail case: on a copy, --check passes as built and exits 1 after a one-character hand edit of tokens.css, naming the file", asIs.status === 0 && edited.status === 1 && /tokens\.css differs/.test(edited.stdout), { asIs: asIs.status, edited: edited.status });
 const twice = build(JSON.parse(JSON.stringify(doc)));
 ok("PL-10 1: the build is stable (same file, same bytes)", twice.css === built.css && twice.ts === built.ts);
 
@@ -70,7 +78,13 @@ ok("PL-10 4: count-hex.mjs passes against tools/hex-baseline.json", counted.stat
 const baseline = JSON.parse(readFileSync(join(STUDIO, "tools", "hex-baseline.json"), "utf8")).total;
 ok("PL-10 4: the baseline is recorded as a number", Number.isInteger(baseline) && baseline > 0, baseline);
 ok("PL-10 4: a hex colour in code counts, in a comment it does not", countHex("x.tsx", `// #2624 and #abcdef\nconst a = "text-[#abcdef]"; const b = \`#fff \${a}\`;`) === 2 && countHex("x.css", "/* #ffffff */ a { color: #ffffff; }") === 1);
-ok("PL-10 4 fail case: one more raw hex than the baseline fails the check", (() => { const r = node(["-e", `import("./tools/count-hex.mjs").then(async (m) => { const t = Object.values(m.perFile()).reduce((s, n) => s + n, 0); process.exit(t + 1 > ${baseline} ? 1 : 0); })`]); return r.status === 1; })());
+const hexCopy = mkdtempSync(join(tmpdir(), "pl10-hex-"));
+mkdirSync(join(hexCopy, "web", "src"), { recursive: true }); mkdirSync(join(hexCopy, "tools"), { recursive: true });
+writeFileSync(join(hexCopy, "tools", "hex-baseline.json"), JSON.stringify({ total: 2 }));
+const hexRun = (n: number) => { writeFileSync(join(hexCopy, "web", "src", "page.tsx"), `export const c = [${Array.from({ length: n }, () => '"#123456"').join(", ")}]; // #abcdef in a comment\n`); return spawnSync(process.execPath, [join(STUDIO, "tools", "count-hex.mjs")], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, HEX_ROOT: hexCopy } }); };
+const atBase = hexRun(2), above = hexRun(3);
+ok("PL-10 4 fail case: on a copy with baseline 2, count-hex.mjs passes at 2 and exits 1 at 3", atBase.status === 0 && above.status === 1 && /above 2/.test(above.stdout), { atBase: atBase.status, above: above.stdout.trim() });
+rmSync(copy, { recursive: true, force: true }); rmSync(hexCopy, { recursive: true, force: true });
 
 // 5. Contrast (WCAG 2.2 SC 1.4.3): every --color-text* on every --color-surface*, light and dark, at least 4.5:1.
 const all = new Map<string, Doc>();

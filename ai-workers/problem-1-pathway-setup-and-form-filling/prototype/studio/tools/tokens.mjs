@@ -13,7 +13,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const STUDIO = join(import.meta.dirname, "..");
+// TOKENS_ROOT (env) points the script at another studio-shaped folder: the test runs --check on a hand-edited copy there.
+const STUDIO = process.env.TOKENS_ROOT || join(import.meta.dirname, "..");
 export const PATHS = {
   json: join(STUDIO, "web", "src", "styles", "tokens.tokens.json"),
   css: join(STUDIO, "web", "src", "styles", "tokens.css"),
