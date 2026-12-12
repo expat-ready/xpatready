@@ -29,6 +29,7 @@ All ran on fresh isolated copies in a cloud lane, never :4400, US$0. Code commit
   * Try 1: exit 1, 31/2. The sweep found `GET /api/session` (who-am-I, an open read) still answering 200 as the simulated person off local. Fixed in 215c50b42e: the refusal now runs before the open-read exemption.
 * Mutation 1 (the `refuseActorHeader` call removed): **exit 1, 25 passed, 12 failed.** Studio reads 200, who-am-I gives user-A, the case door's 403 instead of 401, and an audit line is written by a refused request.
 * Mutation 2 (a session that is not valid reads as none again): **exit 1, 30 passed, 7 failed.** The deactivated Case officer reads the case (200), lists cases (200) and opens a case (201): QA-622, back.
+* After review round 1 (b30d79d552): `check_ij3_no_actor_header.ts` try 3 **exit 0, 39 passed, 0 failed**, the browser check included. Mutation 3 (the `endSession` line in `lib/api.ts` switched off): **exit 1**. The Releases page never lists the release ("Nothing released yet"); the wait for the release link times out and fails loudly.
 * `check_ij1_session_actor.ts` exit 0, 45/0. `check_qa896_staff_session_door.ts` exit 0, 31/0. `check_qa621_persona_door_production.ts` exit 0, 20/0. `check_csw3_firm_scope.ts` exit 0, 165/165.
 * `graph.mjs --check` exit 0. `count-any.mjs --against origin/main` exit 0: 413, the same as the base. eslint clean on the changed files.
 * `run-suites.sh --changed` selects ALL (`core.ts` is a shared contract), so this lane ran the suites of the touched files. The PR's GitHub check runs the rest.
