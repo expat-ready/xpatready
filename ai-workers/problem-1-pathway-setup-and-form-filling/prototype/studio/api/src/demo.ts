@@ -30,7 +30,7 @@ import { Forms } from "./forms.ts";
 import { FormLibrary } from "./form-library.ts";
 import { releaseFillTrials } from "./fill-trials.ts"; // BK-11: each form's fill trial in the release
 import { fillCaseFirmIds, firmIdByKey, forgetFirmIds } from "./firms.ts";
-import { asBypass, touchPlatform, withFirm } from "./platform/firm-scope.ts";
+import { asBypass, touchFirm, touchPlatform, withFirm } from "./platform/firm-scope.ts";
 import { sampleSeedDecision } from "./platform/identity/sample-seed.ts";
 import { sampleFirmKeys, seedSampleFirms } from "./platform/seed-sample-firms.ts";
 import { logPort } from "./platform/observability/log.ts";
@@ -53,6 +53,14 @@ const seedSampleFirmsAsDemo = async (db: Db) => {
 };
 export { BY_HAND_REASON, RELEASE, SAMPLES } from "./features/checkpoint/_constants.ts";
 
+/** QA-1077: the demo workspace's audit lines the reset deletes: every line but one sealed on a chain that is not a Sample
+ *  chain (AUD-1c: chain_key is set at insert, and the Sample chain 'sample:<workspace id>' is exactly the set of lines the
+ *  reset may delete). A firm made by the public sign-up keeps its case-side lines (its own hash chain; audit lines are
+ *  insert-only, P-571 (1)): they stay with no workspace row, and the sweep below leaves them too. Which lines are Sample is
+ *  left to the definer trigger aud_event_no_change, which sees platform_firm past its walls (review r1 Important 1: a copy
+ *  of its firm test here runs as xr_app and reads no Sample firm); a line it refuses aborts the reset, its tripwire.
+ *  Fixed SQL, no input; x is audit_event. */
+const SAMPLE_AUDIT_LINE = `NOT (x.seq IS NOT NULL AND x.chain_key NOT LIKE 'sample:%')`;
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 export type { CheckpointRow };
 /** What the loaders read from the reviewed release's release.json (p3/releases/c1-v3). */
@@ -560,20 +568,24 @@ export class Demo implements OnModuleInit {
 
   /** Reset's work, once the one-at-a-time claim is held (by reset, or by resetToSix for its whole run). */
   private async wipe(actor: Actor) {
+    if (!isDemoWorkspace()) fail(DEMO_ONLY, HttpStatus.CONFLICT);   // every caller checks it; the wipe never runs on a real workspace
     await seedSampleFirmsAsDemo(this.db); forgetFirmIds();   // CS-W1 part 1: both Sample firms exist in platform_firm before and after a reset (PF-3's idempotent seed, PF-12's demo bypass)
     const workspaceId = await this.ws.id();
     // CS-W3 part 3 (breaker Important, Lead 19's (A) on #4950): the case side is deleted per Sample firm, so a case of any
     // other firm in this workspace (a restore, a copy) would stay and stop the workspace delete part way, after the Sample
     // cases are gone. Counted first through the one definer lookup (it returns a count, never a row); any → refuse, nothing deleted.
+    // QA-1077 (Lead 3 on #6501): on the demo workspace only, a firm made by the public sign-up is a visitor's Sample firm,
+    // so its cases go with the reset too (each in that firm's own scope, below). Any other firm's case still refuses (409).
     const sampleFirmIds = (await Promise.all(sampleFirmKeys().map((key) => firmIdByKey(this.db, key)))).filter((id): id is string => !!id);
-    const [{ n: otherFirmCases }] = await this.db.$queryRaw<{ n: number }[]>`select case_lookup.case_other_firms_in_workspace(${workspaceId}::uuid, ${sampleFirmIds}::uuid[]) as n`;
-    if (otherFirmCases > 0) fail(`The demo workspace holds ${otherFirmCases} case${otherFirmCases === 1 ? "" : "s"} of a firm that is not a Sample firm. The reset deletes only the Sample firms' cases, so it stopped before deleting anything: remove those cases first, then reset.`, HttpStatus.CONFLICT);
+    const signUpFirms = await this.signUpFirmsWithCases(workspaceId, sampleFirmIds);
+    const [{ n: otherFirmCases }] = await this.db.$queryRaw<{ n: number }[]>`select case_lookup.case_other_firms_in_workspace(${workspaceId}::uuid, ${[...sampleFirmIds, ...signUpFirms.map((f) => f.id)]}::uuid[]) as n`;
+    if (otherFirmCases > 0) fail(`The demo workspace holds ${otherFirmCases} case${otherFirmCases === 1 ? "" : "s"} of a firm that is not a Sample firm and was not made by the public sign-up. The reset deletes only those firms' cases, so it stopped before deleting anything: remove those cases first, then reset.`, HttpStatus.CONFLICT);
     if (this.story.state !== "running") this.story = { state: "idle" }; // C10.2: a reset forgets the last story's result
     this.ai.forgetQueue(); // queued AI steps of this workspace must not start; running ones find their rows gone and stop
     const before = { scope: await this.scope(workspaceId), preserved: this.preserved() };
     const t0 = Date.now();
     const ws = { workspaceId };
-    await this.wipeCaseSide(workspaceId);
+    await this.wipeCaseSide(workspaceId, signUpFirms);
     // CS-W4 part party (review r1 Important 1, breaker r1 M1): party is walled, so people with no firm (written before
     // CS-W2 gave party a firm, or a person CS-W3-r1's census leaves on two firms' cases) read as nobody's to the app role:
     // its delete deleted none, and the workspace delete then failed on their person records (500) after the cases were
@@ -596,7 +608,7 @@ export class Demo implements OnModuleInit {
       await tx.sqrSectionSelection.deleteMany({ where: ws }); await tx.documentRequirement.deleteMany({ where: ws }); await tx.predicate.deleteMany({ where: ws }); await tx.check.deleteMany({ where: ws });
       await tx.intakeItem.deleteMany({ where: ws }); await tx.sourceAttachment.deleteMany({ where: ws }); await tx.combination.deleteMany({ where: ws }); await tx.programDef.deleteMany({ where: ws });
       await tx.canonicalField.deleteMany({ where: ws }); await tx.logicalSection.deleteMany({ where: ws }); await tx.sectionQuestion.deleteMany({ where: ws }); await tx.documentType.deleteMany({ where: ws }); await tx.derivedField.deleteMany({ where: ws });
-      await tx.sampleFact.deleteMany({ where: ws }); await tx.sampleProfile.deleteMany({ where: ws }); await tx.generatedArtifact.deleteMany({ where: ws }); await tx.auditEvent.deleteMany({ where: ws });
+      await tx.sampleFact.deleteMany({ where: ws }); await tx.sampleProfile.deleteMany({ where: ws }); await tx.generatedArtifact.deleteMany({ where: ws }); await tx.$executeRawUnsafe(`DELETE FROM audit_event x WHERE x.workspace_id = $1::uuid AND ${SAMPLE_AUDIT_LINE}`, workspaceId);
       await tx.portalCapture.deleteMany({ where: ws }); await tx.answerList.deleteMany({ where: ws }); await tx.fieldMerge.deleteMany({ where: ws }); // F1 (forms lane)
       await tx.libraryChange.deleteMany({ where: ws }); await tx.approvedSource.deleteMany({ where: ws }); // Screen 02 slice 2
       await tx.changeSet.deleteMany({ where: ws }); // G-CORE (P-253)
@@ -620,7 +632,7 @@ export class Demo implements OnModuleInit {
     const fresh = await this.ws.id();
     const after = { scope: await this.scope(fresh), preserved: this.preserved() };
     const unchanged = before.preserved.every((p, i) => p.sha256 === after.preserved[i].sha256);
-    const result = { removed_rows: before.scope.total_rows, removed_files: before.scope.files, remaining_rows: after.scope.total_rows, remaining_built_in: after.scope.built_in_rows, remaining_files: after.scope.files, preserved_unchanged: unchanged, preserved: after.preserved, seconds: (Date.now() - t0) / 1000, new_workspace: fresh };
+    const result = { signup_firms_cleared: signUpFirms.map((f) => ({ firm_key: f.key, cases: f.cases })), removed_rows: before.scope.total_rows, removed_files: before.scope.files, remaining_rows: after.scope.total_rows, remaining_built_in: after.scope.built_in_rows, remaining_files: after.scope.files, preserved_unchanged: unchanged, preserved: after.preserved, seconds: (Date.now() - t0) / 1000, new_workspace: fresh };
     mkdirSync(VAR_ROOT, { recursive: true });
     appendFileSync(join(VAR_ROOT, "reset-log.jsonl"), JSON.stringify({ at: new Date().toISOString(), by: actor.id, old_workspace: workspaceId, ...result, removed: before.scope.rows }) + "\n");
     await this.audit.log(fresh, actor.id, "reset", "demo workspace", null, `${actor.name} reset the demo: ${result.removed_rows} rows and ${result.removed_files} working files removed; ${result.remaining_rows} rows remain; preserved evidence ${unchanged ? "byte-identical" : "CHANGED"} (${after.preserved.map((p) => p.files).reduce((a, b) => a + b, 0)} files fingerprinted)`, result);
@@ -645,9 +657,10 @@ export class Demo implements OnModuleInit {
    *  own firm's cases (with their pins, participants and stages), people, case counter, clients and client counter, and
    *  never another firm's, in this workspace or any other (tests/check_csw3_firm_scope.ts DW7). Runs before the reset's
    *  own transaction, which then removes the releases the cases pinned. */
-  private async wipeCaseSide(workspaceId: string) {
-    for (const f of sampleFirmKeys().map((key) => ({ key }))) {   // IJ-2: the Local seed's Sample firms
-      const firmId = await firmIdByKey(this.db, f.key);
+  private async wipeCaseSide(workspaceId: string, signUpFirms: readonly { id: string; key: string }[] = []) {
+    // IJ-2: the Local seed's Sample firms; QA-1077: then the firms made by the public sign-up that hold cases here
+    for (const f of [...sampleFirmKeys().map((key) => ({ key, id: null as string | null })), ...signUpFirms]) {
+      const firmId = f.id ?? await firmIdByKey(this.db, f.key);
       if (!firmId) continue;   // no platform firm for this key: it can have no case
       await withFirm(firmId, () => this.db.$transaction(async (tx) => {
         const mine = { workspaceId, firmId };
@@ -658,6 +671,26 @@ export class Demo implements OnModuleInit {
     }
   }
 
+  /** QA-1077 (Lead 3 on #6501): the firms made by the public sign-up (their "firm.created" line by system:sign-up, self-serve
+   *  or a private link) that hold cases in this demo workspace, with their case counts. Read across firms on the reset's
+   *  named bypass use, with one firm-less trail line naming the step and one platform.bypass line on each firm found (its
+   *  cases are then deleted in its own scope, wipeCaseSide). Never a Sample firm; never a firm made any other way (a
+   *  restore, a copy, our staff), whose cases still make the reset refuse. The platform firm itself stays: its terms
+   *  acceptances, subscription and audit lines are insert-only (SA-2-21), and its people can open cases again. */
+  private async signUpFirmsWithCases(workspaceId: string, sampleFirmIds: string[]) {
+    return asBypass("platform.demo.reset", () => this.db.$transaction(async (tx) => {
+      await touchPlatform(tx, { step: "demo.reset.signup-firms", key: workspaceId });
+      const found = await tx.$queryRaw<{ id: string; key: string; cases: number }[]>`
+        select f.id::text as id, f.key, count(c.id)::integer as cases
+          from runtime_case c join platform_firm f on f.id = c.firm_id
+         where c.workspace_id = ${workspaceId}::uuid and c.firm_id <> all(${sampleFirmIds}::uuid[])
+           and exists (select 1 from audit_event a where a.firm_id = f.id and a.action = 'firm.created' and a.actor = 'system:sign-up')
+         group by f.id, f.key order by f.key`;
+      for (const f of found) await touchFirm(tx, f.id);   // one line on each sign-up firm's own trail: the reset clears its cases
+      return found;
+    }));
+  }
+
   /** D1 break M1: rows of a workspace that no longer exists (left by a reset that raced a load before the claim above),
    *  in every table with a workspace id, read from the database's own column list. A row another table still points at
    *  is removed on a later pass, once that row is gone; one query per table per pass, normally one pass and no rows. */
@@ -666,7 +699,7 @@ export class Demo implements OnModuleInit {
     for (let pass = 0, left = tables; pass < 4 && left.length; pass++) {
       const blocked: string[] = [];
       for (const t of left) {
-        const del = `DELETE FROM "${t.replace(/"/g, "")}" x WHERE NOT EXISTS (SELECT 1 FROM workspace w WHERE w.id = x.workspace_id)`;
+        const del = `DELETE FROM "${t.replace(/"/g, "")}" x WHERE NOT EXISTS (SELECT 1 FROM workspace w WHERE w.id = x.workspace_id)${t === "audit_event" ? ` AND ${SAMPLE_AUDIT_LINE}` : ""}`;
         // AUD-1a: audit lines are insert-only; the sweep's delete of a gone workspace's lines runs in its own transaction with the reset setting.
         try { if (t === "audit_event") await this.db.$transaction(async (tx) => { await tx.$executeRaw`select set_config('app.audit_sample_reset', 'on', true)`; await tx.$executeRawUnsafe(del); }); else await this.db.$executeRawUnsafe(del); }
         catch { blocked.push(t); } // still pointed at by an orphan row elsewhere: tried again on the next pass
