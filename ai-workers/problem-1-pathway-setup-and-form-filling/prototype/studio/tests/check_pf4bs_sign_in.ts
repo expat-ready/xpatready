@@ -420,6 +420,12 @@ try {
     !!direct && fake.seen.some((x) => x.op === "InitiateAuth") && dMe.status === 401 && dMe.body.code === "SIGN_IN_REFUSED" && whyLines(C.id, "outside our sign-in page") === dRefIn + 1 && audits("platform.staff.sign_in", C.id) === dLinesIn, [dMe.status, dMe.body, whyLines(C.id, "outside our sign-in page") - dRefIn, audits("platform.staff.sign_in", C.id) - dLinesIn]);
   ok("R1.5 PF-4bp-lim fail: its next call is refused the same way with no second line, and the person's own door session is not ended by it (200 as that person)",
     dAgain.status === 401 && dAgain.body.code === "SIGN_IN_REFUSED" && whyLines(C.id, "outside our sign-in page") === dRefIn + 1 && ownStill.status === 200 && ownStill.body.staffId === C.id, [dAgain.status, ownStill.status]);
+  // Review r2 Important 1: parallel calls of one fresh door-less token write one line, not one each.
+  clock.t += 30_000;
+  const dPar = fake.direct(C.email, C_PW, fake.code(C.email)), dParIn = whyLines(C.id, "outside our sign-in page");
+  const dParAns = await Promise.all(Array.from({ length: 30 }, () => cCall("GET", "/api/platform/me", { token: dPar?.AccessToken })));
+  ok("R1.5 PF-4bp-lim fail (review r2 I1): 30 parallel calls of one fresh direct token → all 401 SIGN_IN_REFUSED and exactly one sign_in_refused line",
+    !!dPar && dParAns.every((r) => r.status === 401 && r.body.code === "SIGN_IN_REFUSED") && whyLines(C.id, "outside our sign-in page") === dParIn + 1, [dParAns.map((r) => r.status).join(), whyLines(C.id, "outside our sign-in page") - dParIn]);
   clock.t += 30_000;
   const dPw = keep(await cSignIn(C.email, C_PW)), dGo = keep(await cCode(dPw.body.attempt, fake.code(C.email)));
   const dSeen = await cCall("GET", "/api/platform/me", { token: dGo.body.token });
