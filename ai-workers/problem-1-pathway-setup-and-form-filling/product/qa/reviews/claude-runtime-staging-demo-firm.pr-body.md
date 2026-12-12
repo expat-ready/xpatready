@@ -24,7 +24,7 @@ What changes: `tools/first-owner.ts --accept-in-task`, the task the wall job alr
 Earlier, at 8a44482:
 - `tsx --tsconfig api/tsconfig.json tests/check_staging_demo_firm.ts`: 10/10, exit 0. What it covers:
   - production refused, nothing written (both the route and the task)
-  - dry run with the firm missing: exit 0, nothing written
+  - dry run with the firm missing: exit 5 (its own code, set in 8a44482), nothing written
   - the route adds `sample-demo` once (internal plan, no staff, free seats), and a second run adds nothing
   - `sample-firm`'s and `sample-solo`'s `seatsUsed` and seat limits are unchanged, and so are their staff, invitations, subscriptions and grants
   - the wall job's dry run on `sample-demo` then exits 0

@@ -73,3 +73,49 @@ Both mutations were restored afterwards (`git checkout -- tools/first-owner.ts`)
 Reviewer: Changes c189d260ea2cabe6612ff4e8d8af04ff9772d02e
 
 Verdict: Changes c189d260ea2cabe6612ff4e8d8af04ff9772d02e
+
+---
+
+# Round 2 (diff only, P-277): head `99b83ae4a29707a1190a41c4368420204c98dfb0`
+
+0 Important, 1 Nit, 0 Pre-existing
+
+* Scope: this PR's own commits since `c189d260ea`: `8a4448209a` (task exit 5), `639c59ca88` (Nit 2), `99b83ae4a2` (the job script's `5)` case and its two check lines). The merge of origin/main (`b73e6783ff`, which brings in #6625 and others) was read only where this PR's lines touch it: the `case "$code"` block in `tools/staging-wall-user.sh` and `tests/check_staging_wall_user_job.ts`.
+* No screen and no UI, so there is no screen walk and no journey test (journey score: not applicable). Not a risky PR (REVIEW.md §5): `git diff f49890085f..HEAD -- .github` is empty. Live AI off, US$0, scratch databases on 127.0.0.1:54329, :4400 not used.
+
+## What I ran (from `prototype/studio`, on 99b83ae)
+| Command | Result |
+|---|---|
+| `bash -n tools/staging-wall-user.sh` | exit 0 |
+| `tsx --tsconfig api/tsconfig.json tests/check_staging_wall_user_job.ts` | 36/36, exit 0 |
+| `tsx --tsconfig api/tsconfig.json tests/check_staging_demo_firm.ts` | 10/10, exit 0 (the firm-missing dry run now asserts `code === 5`) |
+| Mutation C: the `5)` dry PASS reworded to "DRY RUN: $FIRM is on staging…" | 35/36: the "dry-five" line fails (its `!/sample-demo is on staging/` guard is real) |
+| Mutation D: the `5)` dry branch disabled (`[ "$DRY" = 9 ]`), so a dry 5 falls to the fail line | 35/36: "dry-five" fails |
+
+Both mutations were restored from a copy, and the working tree is clean.
+
+## Round 1 findings
+* **Important 1 (the dry run says sample-demo is on staging when it is not): fixed, at the root cause.**
+  * Task: `tools/first-owner.ts:98` returns its own code 5 for "dry run, sample-demo missing" instead of 0. The code-0 dry wording ("is on staging and may take its first Owner", `tools/staging-wall-user.sh:225`) is now reached only when the firm exists, so it is true again.
+  * Script: `tools/staging-wall-user.sh:229` maps a dry 5 to `PASS "DRY RUN: $FIRM is not on staging yet; a real run (dry_run false) first adds it through seedDemoFirm…"` and exit 0. A real-run 5 calls `die` (exit 1) and names exit 5 and the CloudWatch stream.
+  * Workflow: `.github/workflows/staging-wall-user.yml:82-85` (unchanged by this PR) treats 0 as success and 1 as `::error::the wall-user job failed`. Both are correct for the two new branches, and no gate file was needed.
+  * Real-run exit-5 branch: `acceptInTask` returns 5 only when `a.dryRun` is set, and the script passes `--dry-run` from the same `$DRY`. So this branch cannot be reached today, and is kept as defence in depth. If it ever ran, the only write before it is the existing Break B1 probe (`staging-wall-user.sh` §1: the same secret value written back). The task wrote nothing on a 5, and the script stops before AdminSetUserPassword, the doors and the wall merge. So the message "The secret's value is unchanged" is true. The check line "real-five" proves exit 1, no `admin-set-user-password` call and the secret equal to SMOKE.
+  * Proved by: `tests/check_staging_wall_user_job.ts:158-166` (two new lines), with mutations C and D above, and `tests/check_staging_demo_firm.ts:98`.
+  * PR body: the founder line (body line 44) now quotes the job's real words for both cases, and the "What changes" bullet matches the script. It is true, except for one stale line (Nit 1).
+* **Nit 2 (suite and graph result lines): fixed in `639c59ca88`.** Body lines 32-34 hold the run-suites, graph and count-any results, and the one FAIL is explained with its own green rerun.
+
+## Findings (round 2, inside the diff)
+
+### 1. Nit: two leftover "exit 0" lines for the firm-missing dry run
+* Bug class: stale evidence wording.
+* Where:
+  * `product/qa/reviews/claude-runtime-staging-demo-firm.pr-body.md:27` says "Earlier, at 8a44482: … dry run with the firm missing: exit 0, nothing written". But 8a44482 is the commit that made it exit 5, and the suite asserts 5.
+  * `prototype/studio/tests/check_staging_demo_firm.ts:96`: the part-2 comment still says "exit 0". The header (lines 8-9) and the assertion say 5.
+* Fix: change both to "exit 5". This does not block, because the founder-facing step and the "What changes" bullet are already correct.
+
+## Questions (left-out work, REVIEW.md §1)
+* None new. Round 1's two questions stand: no audit line when the firm is added on staging, and the production refusal in `demoFirmStep` is defence in depth.
+
+Reviewer: Approve 99b83ae4a29707a1190a41c4368420204c98dfb0
+
+Verdict: Approve 99b83ae4a29707a1190a41c4368420204c98dfb0

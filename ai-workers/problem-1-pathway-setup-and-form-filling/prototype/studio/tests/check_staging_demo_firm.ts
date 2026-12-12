@@ -93,7 +93,7 @@ try {
   const prodTask = await T.acceptInTask({ db, admin, identity: { ...staging, environment: "production" as never }, env: process.env }, args());
   ok("STAGING-DEMO-FIRM fail: the wall task with PLATFORM_ENVIRONMENT production refuses (exit 2) and adds no sample-demo", prodTask.code === 2 && demoFirms() === 0, prodTask);
 
-  // 2. The dry run before the firm is there: exit 0, says a real run adds it, writes nothing
+  // 2. The dry run before the firm is there: exit 5, says a real run adds it, writes nothing
   const dryMissing = await T.acceptInTask({ db, admin, identity: staging, env: process.env }, args({ dryRun: true }));
   ok("STAGING-DEMO-FIRM dry run, firm missing: exit 5 (not 0: the firm is not there), says a real run adds it first, writes nothing", dryMissing.code === 5 && /not here yet; a real run first adds it/.test(dryMissing.words) && demoFirms() === 0 && firms() === before.firms, dryMissing);
 
