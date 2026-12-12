@@ -1,4 +1,4 @@
-No migration; no shared contract changed (`ports/notifications.ts` untouched: the adapter's `notify` returns a `NotifyOutcome`, which the port's `Promise<void>` accepts).
+No migration; no shared contract changed (`ports/notifications.ts` untouched: the port's `notify` keeps `Promise<void>`; the adapter's new `send` returns a `NotifyOutcome` (break M1)).
 
 ## Explainer
 What changed: a notice, a deadline reminder or an automation's task never reaches a person who is deactivated or suspended. A notice for one is skipped and the skip is recorded (an info log line `notification_skipped` with the reason and the kind, no ids). A task an automation makes for one is created Unassigned, so it shows in the Unassigned list and the badge and nobody gets a "task given to you" notice. A role target such as "the Owner" is read when the send runs, so it reaches whoever holds the role now.
@@ -7,7 +7,7 @@ What could break: (1) every module's in-app notice now reads the recipient's sta
 
 ## What and why
 Row AG11-DEACT (R1.75 staff off-boarding; GJ13: IJ-1, IJ-2 merged, IJ-3 waits on SELECT-FOLDER-EXACT; this row waits on nothing). It also covers AG1-LEAVER's AG-1-47 automation clause (BACKLOG amendment, batch 4).
-* `api/src/platform/notifications/store.ts`: `PrismaNotificationPort.notify` reads the recipient in the firm (`firmScope`) inside the caller's transaction; DEACTIVATED or SUSPENDED → nothing written, `notification_skipped` {reason, kind} logged at info (not a failure), returns `{ sent: false, skipped }`; otherwise as before and returns `{ sent: true }` (or `not_allowed` when the preference is off). New `currentHolders(db, firmId, role)`: the firm's ACTIVE staff with an open grant of the role, read when called.
+* `api/src/platform/notifications/store.ts`: `PrismaNotificationPort.notify` reads the recipient in the firm (`firmScope`) inside the caller's transaction; DEACTIVATED or SUSPENDED → nothing written, `notification_skipped` {reason, kind} logged at info (not a failure); `send` (which `notify` calls) returns `{ sent: false, skipped }`, otherwise as before and `{ sent: true }` (or `not_allowed` when the preference is off). New `currentHolders(db, firmId, role)`: the firm's ACTIVE staff with an open grant of the role, read when called.
 * `api/src/platform/tasks/service.ts`: `create(s, body, key, { automation: true })` makes the task Unassigned (no assignee, no `assignedBy`, no notice) when the named assignee is deactivated or suspended (share-locked read, as `activeStaff`). A suspended person keeps their open work and seat (nothing else changes).
 * `api/src/platform/MODULE.rows/AG11-DEACT.md`: the row's entry points and test (P-712). Card unchanged otherwise.
 
@@ -32,7 +32,8 @@ Mutation: store.ts the skip line carries the staff id -> D1 "the skip line names
 
 ## Checks
 * `tests/check_ag11_deact.ts`: 13 passed, 0 failed (exit 0).
-* `run-suites.sh --changed origin/main..HEAD`: running (result added before the label)
+* `run-suites.sh --changed origin/main..HEAD` chose 862 suites (in effect ALL: `store.ts` is behind every notice); per `/next` §4 only the suites that import the touched files ran here, the PR's check runs the rest. Each exit 0: check_csnt1_timeline 36/0, check_fo7s3n_trust_request_label 17/0, check_pf18n2_lead_notices 32/0, check_pf18n_notifications 34/0, check_pf18np_port 11/0 (the shared contract), check_pf19mi_inbound 147/0, check_pff3_guardduty 58/0, check_pff3_quarantine_notice 23/0, check_pff3_scanner_down 27/0, check_r160_deposit_catch_up 56/0, check_tk1_tasks 42/0, check_tk3_task_queues 32/0, check_tk5_task_handover 12/0.
+* `npm run typecheck`: PASS, no new type errors (15 known, 0 fixed).
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now.
 * Walk at 1440 px: none (no screen changes; API only).
 
