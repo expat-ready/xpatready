@@ -20,7 +20,7 @@ API: `POST /api/runtime/checklist-lines/:id/request` `{version?, due_on?}`; `POS
 
 Mutation: the event write made a no-op (`await tx.moduleEvent.create(…DOCUMENT_REQUESTED…)` guarded by an env flag never set) → `check_ag9_request.ts` 10/14, exit 1 ("AG9-REQUEST RQ1 pass: … writes exactly one document.requested …" FAIL, and RQ2, RQ3 with it), on its own isolated copy (4437). Reverted.
 
-## Checks and results (head 6b6aebd46e, isolated copies, never :4400)
+## Checks and results, round 1 (head 6b6aebd46e, isolated copies, never :4400)
 * Fresh copy `runtime_ag9f` 4439, started and stopped in the same command: `check_ag9_request.ts` exit 0, 14/14; `check_ag9_request_browser.ts` exit 0, 16/16; `check_ag9_reject.ts` exit 0, 17/17.
 * Touched files' suites (copy 4436): `check_c64_storage_api.ts` 48/48, `check_csd1_doors.ts` 36/36, `check_csd1t_file_type.ts` 59/59, `check_m3s4_blocking_api.ts` 20/20, `check_ports_events.ts` 31/31; all exit 0.
 * `run-suites.sh --changed origin/main..HEAD` chose 1,038 suites (shared contracts), so per `/next` §4 only the touched files' suites ran here; the PR's own check runs the rest.
@@ -35,6 +35,15 @@ No `qa/built/` file and no `Completes:` line: R1.63 is not finished by this row 
 On the demo: :4400 › a case › Documents: ⋯ › Request… (try a past date, then a date ahead), see "Due …" on the line; "Request all missing" for a person; "Add other document…"; then the person's address in the Demo inbox (platform inbox) shows one email listing what was asked.
 Cost: US$0 (live AI off, no model call). Context share: about 60%.
 
+## Review round 1 (reviewer: Changes 123cdcd4cd; breaker: 1 Major, 9 Minor) and the answers
+* I-1 (Request all missing asked again lines already asked by the same date) — fixed: such a line is skipped (no event, no email; "nothing new was requested"); the buttons count only lines not yet asked with a date. Test: "AG9-REQUEST RQ2 fail (review I-1): Request all missing pressed again with the same date asks for nothing new".
+* I-2 (the whole case had no control and no test) — fixed: **Request all missing for everyone (n)** at the top of the panel when the case has more than one person. Test: "AG9-REQUEST RQ5 pass (review I-2): Request all missing for the whole case asks every person's missing lines".
+* N-1 (the Other line made outside the request's transaction) — fixed: made inside it. N-2 ("next to each" for one document) — fixed. N-3 (RQ3 header named the link page) — header corrected (the reviewer's probe saw the line there).
+* Breaker MAJ-1 (duplicate Other lines) — fixed: the same name for the same person (letter case and spaces aside), while the earlier one is not Not applicable, is 409 in words, checked with the person's row held. Test: "AG9-REQUEST RQ3 fail (break MAJ-1)".
+* Breaker minors fixed: control characters (NUL included) are removed from an Other name, and stacked accent marks are refused as in a reason; a due date more than two years ahead is refused (Sample bound); the dialog's today and default are the server's (UTC) date.
+* Breaker minors left, each a reason: the "0 of 3 received" header counts release lines only (Other lines never block, by design); no per-person cap on Other lines (staff-only action, each one audited; a cap is a product call, Question 3); waiving an Other line says "not marked waivable" (Not applicable is the way off; a words fix row); "Request again…" on a Rejected line clears the reason (as on main since AG9-REJECT; Request all keeps it); an Other line's name in the virus-check re-upload email reads "a document" (reviewer question; a small row).
+* Round 1 checks (fresh copy `runtime_ag9h` 4442, started and stopped in one command): `check_ag9_request.ts` exit 0, 17/17; `check_ag9_request_browser.ts` exit 0, 16/16; `check_ag9_reject.ts` exit 0, 17/17. `typecheck.mjs`: no new type errors, exit 0. eslint clean.
+
 ## Deviations, said
 * **Firm default:** the row says "firm default from a setting". There is no firm-level setting store on the case side, so the default is one constant, `REQUEST_DUE_DAYS = 14` (Sample), read by every firm. A firm-level setting is its own row.
 * **"Today"** for a past due date is the UTC date (Unconfirmed: the firm's own time zone is not read here yet). The dialog's minimum is the browser's own date.
@@ -43,6 +52,7 @@ Cost: US$0 (live AI off, no model call). Context share: about 60%.
 
 ## Questions for the tech lead
 1. **Wording (Sample):** the email ("The firm handling your application asks you for these 3 documents by 1 January 2027: …") and the dialog words are ours. Recommended: keep until the team's copy for AG-9-6 is read.
+3. **Other lines per person:** no cap today. Recommended: none for Release 1 (staff only, audited); say if a cap is wanted.
 2. **Single request emails too:** a one-line Request now emails the person (one email listing one). Recommended: keep (the row asks for one email per person per request); say if one-line requests should stay silent.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

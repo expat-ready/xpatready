@@ -59,8 +59,9 @@ const TONE: Partial<Record<LineState, string>> = { requested: "info", received: 
 const ROLE: Record<string, string> = { principal: "Principal applicant", spouse_or_partner: "Spouse or partner", child: "Child" };
 /** AG9-REQUEST: a calendar date (YYYY-MM-DD) in words, "26 Dec 2026" (read in UTC: it has no time). */
 const dueWords = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-/** Today in the browser's own calendar, and the firm's default due date (REQUEST_DUE_DAYS on, Sample). */
-const localDay = (plus = 0) => { const d = new Date(); d.setDate(d.getDate() + plus); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+/** Today as the server reads it (the UTC date; break minor: a browser west of UTC was offered a day the server refused),
+ *  and the firm's default due date (REQUEST_DUE_DAYS on, Sample). */
+const localDay = (plus = 0) => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() + plus); return d.toISOString().slice(0, 10); };
 const when = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 /** A question's words as a link's text: the engine quotes it ("Current marital status"); a screen reader should not read the marks. */
 const unquoted = (q: string) => q.replace(/^["“]|["”]$/g, "");
@@ -96,8 +97,32 @@ function Body({ caseId, caseSubject, d, nameOf }: { caseId: string; caseSubject:
   if (d.empty_release) return <div className="p-4"><Notice tone="warn" title="This release has no document lines">{d.basis}</Notice></div>;
   return (
     <div className="divide-y divide-border">
+      {d.people.length > 1 ? <CaseRequestAll caseId={caseId} people={d.people} /> : null}
       {d.people.map((p) => <PersonDocuments key={p.subject} caseId={caseId} caseSubject={caseSubject} p={p} people={d.people} nameOf={nameOf} kinds={d.case_kinds ?? []} />)}
       <p className="px-4 py-2 text-xs text-text-muted">{d.basis} {d.ages_on_why}</p>
+    </div>
+  );
+}
+
+/** AG9-REQUEST (AG-9-9, review I-2): Request all missing for everyone on the case, in one action, by one date; one email
+ *  per person. */
+function CaseRequestAll({ caseId, people }: { caseId: string; people: Person[] }) {
+  const qc = useQueryClient();
+  const [open, setOpen] = React.useState(false);
+  const [told, setTold] = React.useState<string | null>(null);
+  const btn = React.useRef<HTMLButtonElement>(null);
+  const n = people.reduce((a, p) => a + p.lines.filter((l) => !l.kept && MISSING_STATES.includes(l.state) && !l.due_on).length, 0);
+  return (
+    <div className="px-4 py-2" data-case-request>
+      <Button ref={btn} size="sm" variant="secondary" disabled={!n} onClick={() => { setTold(null); setOpen(true); }} data-request-case>Request all missing for everyone{n ? ` (${n})` : ""}</Button>
+      <div role="status" className="text-xs text-text-muted [overflow-wrap:anywhere]" data-case-request-told>{told ? <p className="mt-1">{told}</p> : null}</div>
+      {open ? <RequestDialog title="Request all missing for everyone" description={`Asks each person on the case for what has nothing received yet (${n} document${n === 1 ? "" : "s"}), by one date, in one email each to their own link's address.`} save="Request"
+        close={() => { setOpen(false); requestAnimationFrame(() => setTimeout(() => btn.current?.focus(), 0)); }}
+        send={async (due) => {
+          const r = await api<{ words: string; emails: { words: string }[] }>(`/runtime/cases/${caseId}/checklist/request-missing`, { method: "POST", json: { due_on: due } });
+          setTold([r.words, ...r.emails.map((x) => x.words)].join(" "));
+          await qc.invalidateQueries({ queryKey: ["runtime", "view", caseId] });
+        }} /> : null}
     </div>
   );
 }
@@ -111,7 +136,8 @@ function PersonDocuments({ caseId, caseSubject, p, people, nameOf, kinds }: { ca
   const [ask, setAsk] = React.useState<null | "all" | "other">(null);
   const [told, setTold] = React.useState<string | null>(null);
   const allBtn = React.useRef<HTMLButtonElement>(null), otherBtn = React.useRef<HTMLButtonElement>(null);
-  const missingN = p.lines.filter((l) => !l.kept && MISSING_STATES.includes(l.state)).length;
+  // Review I-1: the lines Request all missing would ask: nothing received yet and not already asked with a due date.
+  const missingN = p.lines.filter((l) => !l.kept && MISSING_STATES.includes(l.state) && !l.due_on).length;
   const closeAsk = () => { const b = ask === "all" ? allBtn : otherBtn; setAsk(null); requestAnimationFrame(() => setTimeout(() => b.current?.focus(), 0)); };
   return (
     <section aria-labelledby={id} className="px-4 py-3" data-documents-person={p.subject}>

@@ -175,7 +175,7 @@ export function dueOf(raw: string | undefined, today: string = new Date().toISOS
 /** AG9-REQUEST: the request email (wording Sample): what is asked, by when, and where to upload it (their own link). */
 export const REQUEST_SUBJECT = "Documents requested for your application (Sample)";
 export const requestText = (labels: string[], due: string) =>
-  `The firm handling your application asks you for ${labels.length === 1 ? "this document" : `these ${labels.length} documents`} by ${fmtDue(due)}:\n${labels.map((l) => `- ${l}`).join("\n")}\nPlease upload ${labels.length === 1 ? "it" : "them"} through your own link, with the upload button next to each.\nIf you no longer have your link, ask the firm to send it again.`;
+  `The firm handling your application asks you for ${labels.length === 1 ? "this document" : `these ${labels.length} documents`} by ${fmtDue(due)}:\n${labels.map((l) => `- ${l}`).join("\n")}\nPlease upload ${labels.length === 1 ? "it" : "them"} through your own link, with the upload button next to ${labels.length === 1 ? "it" : "each"}.\nIf you no longer have your link, ask the firm to send it again.`;
 
 /** M3-S4 (P-172): why a never waivable line is refused a waiver or Not applicable, in words. */
 const neverWords = (doc: string, who: string, act: string) => `${doc} for ${who} cannot be ${act}: its line in the release is never waivable, so Ready to file waits until it is received. Nothing was changed.`;
@@ -406,8 +406,11 @@ export class CaseChecklists {
     const people = list.people.filter((p) => !b.subject_id || p.subject === b.subject_id.toLowerCase());
     if (b.subject_id && !people.length) fail("That person is not on this case.", HttpStatus.NOT_FOUND);
     const rows = await this.db.checklistLine.findMany({ where: { caseId: c.id, stageId: c.stage.id } });
-    const items = people.flatMap((p) => p.lines.filter((l) => !l.kept && MISSING_STATES.includes(l.state) && UUID.test(l.id)).map((l) => ({ row: rows.find((x) => x.id === l.id)!, label: l.label, person: p })).filter((x) => !!x.row));
-    if (!items.length) return { requested: 0, due_on: due, emails: [], words: `Nothing is missing${b.subject_id ? ` for ${people[0].label}` : ""}: nothing was requested.` };
+    // Review I-1: a line already asked by this same date is asked again by nobody (no second event, no second email):
+    // pressed twice, the second Request all missing asks for nothing new.
+    const missing = people.flatMap((p) => p.lines.filter((l) => !l.kept && MISSING_STATES.includes(l.state) && UUID.test(l.id)).map((l) => ({ row: rows.find((x) => x.id === l.id)!, label: l.label, person: p })).filter((x) => !!x.row));
+    const items = missing.filter((x) => ymd(x.row.dueOn) !== due);
+    if (!items.length) return { requested: 0, due_on: due, emails: [], words: missing.length ? `Everything missing${b.subject_id ? ` for ${people[0].label}` : ""} is already requested by ${fmtDue(due)}: nothing new was requested.` : `Nothing is missing${b.subject_id ? ` for ${people[0].label}` : ""}: nothing was requested.` };
     const emails = await this.ask(actor, c, items, due, false, true);
     return { requested: items.length, due_on: due, emails, words: `Requested ${items.length} document${items.length === 1 ? "" : "s"}, due ${fmtDue(due)}.` };
   }
@@ -422,21 +425,34 @@ export class CaseChecklists {
     const person = list.derived ? list.people.find((p) => p.subject === b.subject_id.toLowerCase()) : undefined;
     if (!person) fail("That person is not on this case.", HttpStatus.NOT_FOUND);
     const lineage = `other:${randomUUID()}`;
-    const row = await this.db.checklistLine.create({ data: { workspaceId: c.workspaceId, caseId: c.id, stageId: c.stage.id, subjectId: person!.subject, documentType: lineage, lineage, otherName: b.name } });
-    const [sent] = await this.ask(actor, c, [{ row, label: b.name, person: person! }], due, false);
-    return { ...(await this.moved(c, row.id)), request_email: sent?.words ?? null };
+    // Review N-1: the line is made in the request's own transaction, so a request that fails leaves no Other line behind.
+    const id = randomUUID();
+    // Break MAJ-1: one Other line per person per name (letter case and spaces aside), unless the earlier one is Not
+    // applicable; checked with the person's row held, so two at the same moment are one line and one 409.
+    const same = (x: string) => x.toLocaleLowerCase("en").replace(/\s+/g, " ").trim();
+    const make = async (tx: Prisma.TransactionClient) => {
+      await tx.$queryRaw`SELECT subject_id FROM case_participant WHERE case_id = ${c.id}::uuid AND subject_id = ${person!.subject}::uuid FOR UPDATE`;
+      const had = await tx.checklistLine.findMany({ where: { caseId: c.id, stageId: c.stage.id, subjectId: person!.subject, otherName: { not: null }, state: { not: "not_applicable" } }, select: { otherName: true } });
+      if (had.some((x) => same(x.otherName!) === same(b.name))) fail(`${person!.label} is already asked for "${b.name}": use that line (its ⋯ menu changes the due date). Nothing was added.`, HttpStatus.CONFLICT);
+      return makeLine(tx);
+    };
+    const makeLine = (tx: Prisma.TransactionClient) => tx.checklistLine.create({ data: { id, workspaceId: c.workspaceId, caseId: c.id, stageId: c.stage.id, subjectId: person!.subject, documentType: lineage, lineage, otherName: b.name } });
+    const row = { id, version: 1, state: "not_requested", stateReason: null, stateBy: null, stateAt: null, subjectId: person!.subject };
+    const [sent] = await this.ask(actor, c, [{ row, label: b.name, person: person! }], due, false, false, make);
+    return { ...(await this.moved(c, id)), request_email: sent?.words ?? null };
   }
 
   /** AG9-REQUEST: the lines asked, in one transaction: each line Requested with its due date (on the version read; a line
    *  changed since rolls the whole request back, 409), one `document.requested` and one audit line per line, then one email
    *  per person listing what is asked. The emails leave after the commit. `sameIsDone`: a double click on one line (the
    *  same request at the same moment) is one request, not a conflict (break m4). */
-  private async ask(actor: Actor, c: Reached, items: { row: { id: string; version: number; state: string; stateReason: string | null; stateBy: string | null; stateAt: Date | null; subjectId: string }; label: string; person: { subject: string; label: string; role: string } }[], due: string, sameIsDone: boolean, bulk = false) {
+  private async ask(actor: Actor, c: Reached, items: { row: { id: string; version: number; state: string; stateReason: string | null; stateBy: string | null; stateAt: Date | null; subjectId: string }; label: string; person: { subject: string; label: string; role: string } }[], due: string, sameIsDone: boolean, bulk = false, make?: (tx: Prisma.TransactionClient) => Promise<unknown>) {
     const now = new Date(), outbox: string[] = [], dueDate = new Date(`${due}T00:00:00Z`);
     let emails: Asked[] = [];
     try {
       emails = await this.db.$transaction(async (tx) => {
         const audit = new Audit(tx as never);
+        if (make) await make(tx);
         for (const it of items) {
           // Request all missing keeps a Rejected line Rejected, with the reason the client reads, and only sets its due date.
           const keep = bulk && it.row.state === "rejected";

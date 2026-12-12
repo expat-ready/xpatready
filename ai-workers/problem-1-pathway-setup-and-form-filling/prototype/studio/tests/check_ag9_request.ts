@@ -8,11 +8,14 @@
 //   RQ1 fail: a due date in the past → 422 in words; the line, its events and its audit lines are unchanged.
 //   RQ2 pass: Request all missing on a person with three Needed lines sends one email listing the three, with the due
 //       date; a line already received is not listed and not changed; three events, one per line.
-//   RQ2 fail: Request all missing with a past due date → 422, no event, no email.
+//   RQ2 fail: Request all missing with a past due date → 422, no event, no email; pressed again with the same date, it
+//       asks for nothing new (review I-1): no event, no email.
 //   RQ3 pass: an "Other" line the officer names for the partner appears on the partner's list only (Requested, due date,
-//       one event), and on the partner's own link page; the principal's list does not have it.
-//   RQ3 fail: an Other line with no name in words → 400; nothing added.
+//       one event); the principal's list does not have it.
+//   RQ3 fail: an Other line with no name in words → 400; the same name again for that person → 409; nothing added.
 //   RQ4 fail: another firm's staff member → 404 (one line, request all, Other); a client → 403; nothing changes.
+//   RQ5 pass (review I-2): Request all missing for the whole case (no person named) asks every person's missing lines,
+//       the principal's too; the principal, who has no link, is not emailed, and the answer says so in words.
 // Sample people and synthetic files only; US$0, no model call. Run from prototype/:
 //   zsh studio/tools/isolated.sh rt_ag9q 4436 start PLATFORM_IDENTITY=local && tsx studio/tests/check_ag9_request.ts 4436 xr_studio_rt_ag9q
 import "reflect-metadata";
@@ -109,6 +112,10 @@ try {
     all.status === 200 && all.body?.requested === 3 && three.every((l) => { const n = after.find((x) => x.id === l.id); return n?.state === "requested" && n.due_on === due2 && events(l.id, due2) === 1; })
       && caseEvents() === before2 + 3 && mail2.length === mailsBefore + 1 && three.every((l) => last.includes(`- ${l.label}`)) && /these 3 documents/.test(last) && all.body?.emails?.length === 1 && all.body.emails[0].emailed === true,
     { status: all.status, body: all.body, events: caseEvents() - before2, mails: mail2.length, last });
+  const e2 = caseEvents(), again = await call("POST", `/runtime/cases/${caseId}/checklist/request-missing`, { subject_id: S, due_on: due2 }, OFFICER);
+  await new Promise((w) => setTimeout(w, 1500));
+  ok("AG9-REQUEST RQ2 fail (review I-1): Request all missing pressed again with the same date asks for nothing new: no event, no email",
+    again.status === 200 && again.body?.requested === 0 && /nothing new/.test(String(again.body?.words)) && caseEvents() === e2 && (await inbox()).filter((x) => x.subject === REQUEST_SUBJECT).length === mailsBefore + 1, { status: again.status, body: again.body, events: caseEvents() - e2 });
   ok("AG9-REQUEST RQ2 pass: the line already received is not listed and not changed", !last.includes(`- ${L1.label}`) && (await lineOf(L1.id)).state === "received" && events(L1.id) === 1, { last, l1: L1.label });
 
   // -------------------------------------------------------------------------------------------------- RQ3
@@ -120,6 +127,9 @@ try {
   const mine = (await linesOf(S)).find((l) => l.label === otherName), principals = await linesOf(P);
   ok("AG9-REQUEST RQ3 pass: an Other line the officer names appears on the partner's list (Requested, the default due date 14 days on, one event, one email)",
     added.status === 201 && !!mine && mine.other === true && mine.state === "requested" && mine.due_on === day(14) && events(mine.id, day(14)) === 1 && (await requests(mailsBefore + 2)).length === mailsBefore + 2, { status: added.status, mine, body: added.body });
+  const dup = await call("POST", `/runtime/cases/${caseId}/checklist/other`, { subject_id: S, name: `  ${otherName.toUpperCase().replace(/ /g, "   ")} ` }, OFFICER);
+  ok("AG9-REQUEST RQ3 fail (break MAJ-1): the same Other name again for the same person (letter case and spaces aside) → 409 in words; nothing added, no event",
+    dup.status === 409 && /already asked/.test(JSON.stringify(dup.body)) && (await linesOf(S)).filter((l) => l.other && l.label.toLowerCase() === otherName.toLowerCase()).length === 1 && events(mine!.id) === 1, { status: dup.status, body: dup.body });
   ok("AG9-REQUEST RQ3 pass: the principal's list does not have it", principals.length > 0 && !principals.some((l) => l.label === otherName || l.id === mine?.id), { principal: principals.map((l) => l.label) });
 
   // -------------------------------------------------------------------------------------------------- RQ4
@@ -131,6 +141,16 @@ try {
   ok("AG9-REQUEST RQ4 fail: another firm's staff member → 404 (one line, request all, Other); a client → 403; nothing changes, no event",
     o1.status === 404 && o2.status === 404 && o3.status === 404 && c1.status === 403 && caseEvents() === e4 && (await lineOf(some.id)).version === v4 && !(await linesOf(S)).some((l) => l.label === "Sample other firm"),
     { o1: o1.status, o2: o2.status, o3: o3.status, c1: c1.status });
+
+  // -------------------------------------------------------------------------------------------------- RQ5
+  const pMissing = (await linesOf(P)).filter((l) => !l.kept && ["not_requested", "requested", "rejected"].includes(l.state));
+  const due5 = day(25), e5 = caseEvents();
+  const whole = await call("POST", `/runtime/cases/${caseId}/checklist/request-missing`, { due_on: due5 }, OFFICER);
+  const pNow = await linesOf(P), sNow = (await missing());
+  ok("AG9-REQUEST RQ5 pass (review I-2): Request all missing for the whole case asks every person's missing lines by the date (the principal's too); the principal, with no link, is not emailed and the answer says so",
+    whole.status === 200 && pMissing.length > 0 && pMissing.every((l) => pNow.find((x) => x.id === l.id)?.due_on === due5) && sNow.every((l) => l.due_on === due5)
+      && caseEvents() === e5 + pMissing.length + sNow.length && whole.body?.emails?.length === 2 && whole.body.emails.some((x: { emailed: boolean; words: string }) => !x.emailed && /Not emailed to Sample Client AG9Q/.test(x.words)),
+    { status: whole.status, body: whole.body, p: pNow.map((l) => [l.label, l.state, l.due_on]), events: caseEvents() - e5 });
 } finally {
   await db.$disconnect();
 }

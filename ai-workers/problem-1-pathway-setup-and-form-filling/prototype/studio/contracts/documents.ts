@@ -56,7 +56,9 @@ export const Reject = SeenVersion.extend({
 export const REQUEST_DUE_DAYS = 14;
 const DUE_WORDS = "Give the due date as a calendar date, like 2027-01-31, or leave it out for the firm's default.";
 export const DueOn = z.string({ message: DUE_WORDS }).trim().regex(/^\d{4}-\d{2}-\d{2}$/, DUE_WORDS)
-  .refine((x) => { const d = new Date(`${x}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === x; }, DUE_WORDS);
+  .refine((x) => { const d = new Date(`${x}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === x; }, DUE_WORDS)
+  // Break minor: a date years away is a typing slip, not a request (Sample bound: within two years).
+  .refine((x) => { const far = new Date(); far.setUTCFullYear(far.getUTCFullYear() + 2); return x <= far.toISOString().slice(0, 10); }, "Choose a due date within two years from today.");
 export const RequestLine = SeenVersion.extend({ due_on: z.preprocess((v) => (v === "" || v === null ? undefined : v), DueOn.optional()) });
 /** The lines "Request all missing" asks for: nothing received for them yet (Received, Being checked and Approved have a
  *  file; Not applicable and Waived are not needed). A line already Requested is asked again with the new due date. */
@@ -68,8 +70,10 @@ export const RequestAll = z.object({ subject_id: z.preprocess((v) => (v === "" |
 export const MAX_OTHER_NAME = 120;
 const OTHER_WORDS = "Name the document the person should send, in words.";
 export const AddOther = z.object({ subject_id: z.string({ message: "Choose a person on this case." }).uuid("Choose a person on this case."),
-  name: z.string({ message: OTHER_WORDS }).transform((x) => x.replace(INVISIBLE, "").replace(/\s+/g, " ").trim())
-    .pipe(z.string().max(MAX_OTHER_NAME, `A document name is at most ${MAX_OTHER_NAME} characters.`).refine((x) => /[\p{L}\p{N}]/u.test(x), OTHER_WORDS)),
+  // Break minors: control characters (NUL included) are removed; marks stacked on one letter are refused, as in a reason.
+  name: z.string({ message: OTHER_WORDS }).transform((x) => x.replace(INVISIBLE, "").replace(/\p{Cc}/gu, " ").replace(/\s+/g, " ").trim())
+    .pipe(z.string().max(MAX_OTHER_NAME, `A document name is at most ${MAX_OTHER_NAME} characters.`).refine((x) => /[\p{L}\p{N}]/u.test(x), OTHER_WORDS)
+      .refine((x) => !/\p{M}{5,}/u.test(x), "Write the document name in plain words: some letters carry too many accent marks to be read.")),
   due_on: z.preprocess((v) => (v === "" || v === null ? undefined : v), DueOn.optional()) });
 /** M3-S3, M3-S4 (P-171 (6), P-172): a document line's waiver setting in the release: "waivable" (the case officer may
  *  waive it on a case, with a reason), "never" (never waived nor marked not applicable: it blocks Ready to file until

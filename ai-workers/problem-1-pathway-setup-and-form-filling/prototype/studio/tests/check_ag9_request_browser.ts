@@ -33,7 +33,7 @@ const lines = async () => ((await call("GET", `/runtime/cases/${c.id}/checklist`
 const first = (await lines()).find((l) => l.state === "not_requested");
 ok("AG9-REQUEST browser setup: Client A has a line not yet requested", !!first, (await lines()).map((l) => [l.label, l.state]));
 const events = (line: string, due?: string) => Number(sql(`select count(*) from module_event where type = 'document.requested' and subject_id = '${line}'${due ? ` and payload->>'dueOn' = '${due}'` : ""}`));
-const localDay = (plus: number) => { const d = new Date(); d.setDate(d.getDate() + plus); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const localDay = (plus: number) => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() + plus); return d.toISOString().slice(0, 10); };   // the server's day (UTC), as the dialog
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
