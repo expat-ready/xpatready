@@ -52,6 +52,9 @@ Reviewer: Approve, 0 Important, 1 Nit. The round-1 nits are fixed and the eviden
 * `gates` failed on cea835ae: eslint's no-useless-assignment on the fake's case-open body (`let b = {}`, then always assigned or returned). Fixed in the next commit (no initial value; test 50/50, eslint clean).
 * This code change comes after the round-2 Approve and the Lead's read of cea835ae, so these changes need a diff-only round 3 from the reviewer and the Lead a fresh read; asked on this PR.
 
+## Review round 3 (same reviewer, diff only, `Lead allows round 3:` on this PR, Lead 8; at 56d35975fc7b688e33ca5e72b97beadaf595a9ec)
+Reviewer: Approve, 0 Important, 0 Nit. It read the Lead's range `cea835ae..d896eee4` (the signed6 gate and its test). Kept apart, it also read 56d35975, which is outside that range: the eslint fix changes no behaviour. Tests: `check_pf8cs_smoke_signin.ts` 50/50, `check_sec1_walls_smoke.ts` 31/31, `check_r15_passkey_smoke.ts` 35/35. Commits after 56d35975 add records only.
+
 ## Questions for the tech lead
 1. **A staging risk the reviewer named (not a finding):** suppose staging's smoke firm has only the Owner that `first-owner.ts` made, with no licence record. Then even with a released combination the app refuses with 400 "Your firm has no licensed representative, so a case cannot open yet." (`engine/runtime/team.ts:43`, raised by `fieldError`, so it arrives as `detail`), and check 6b prints exactly that as a WARN. My recommendation: if it shows, the A2 follow-up row also names the Sample licence for the smoke Owner, given through the app's own staff settings path.
 2. Part 2 (the wall user job) follows as its own PR, a pipeline file: the founder merges it, plus one `cdk deploy` of `deploy-access.ts` (both named in its body), as your answer on #6466.

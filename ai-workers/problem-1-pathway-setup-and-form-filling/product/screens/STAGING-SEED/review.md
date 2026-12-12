@@ -45,3 +45,25 @@ Head `6f88285a69c8137083e81247a83c9cb7a7c55bf2`. I read only that diff: four fil
 No Important is open. This is not a risky PR: no money, permission, schema or CI-rule change.
 
 Reviewer: Approve 6f88285a69c8137083e81247a83c9cb7a7c55bf2
+
+## Round 3 (diff only, under the Lead's "Lead allows round 3" line, Lead 8, comment 7647116408)
+
+Range `git diff cea835ae..d896eee4`: the signed6 gate in `tools/deploy-smoke.sh` and its test. Commit `56d35975` is outside that range and is covered on its own at the end. Head `56d35975fc7b688e33ca5e72b97beadaf595a9ec`.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+### The gate (Copilot's Medium finding)
+* **Fixes the root cause, not just the symptom.** `tools/deploy-smoke.sh:245-249`: `case_seed`, `case_read` and `walls` now run only when `signed6=yes`. Only the 200 branch of `GET /api/platform/me` sets that flag (`:242`). Before this change, a token that Home refused could still open a staging case.
+* **The SKIPs still print.** Each check's flag (`seed6`, `case7`, `walls8`) is set to `no` at load time (`:259,292,315`). The closing lines (`:452-454`) print the existing SKIP naming check 6 whenever a flag is still `no`. The sign-out after the gate still runs, so the session never outlives a failed `/me`. Check 9 (passkey, `:461`) already had its own `signed6` gate.
+* **The test proves it.** `tests/check_pf8cs_smoke_signin.ts:301-306` sets up the case: `me: 500` on a live token, an empty firm, and a ready combination. It asserts check 6 FAIL, no open, no case read, and exactly one SKIP each for seed, case-read and walls. Without the gate the seed would open a case here, so the test catches the regression. The PR body's mutation gives 49/50.
+* `bash -n` passes. The new code is a plain `if [ ] … fi` and is safe for bash 3.2.
+
+### Commit 56d35975 (outside the Lead's range)
+**No behaviour change.** `tests/check_pf8cs_smoke_signin.ts:95-96` changes `let b = {}` to an unassigned `let b`. The `try` assigns it, and the `catch` returns. TypeScript's definite-assignment check accepts this. `as typeof b` only narrows the `any` from `JSON.parse`, so the values at run time are the same. The PR body gains one record line. `npx eslint` on the test file is clean.
+
+### Tests (live AI off, US$0)
+`check_pf8cs_smoke_signin.ts` 50/50, `check_sec1_walls_smoke.ts` 31/31, `check_r15_passkey_smoke.ts` 35/35, all exit 0.
+
+Nit 4 from round 2 stays the follow-up the PR body names. It is not reopened here, because it is outside this range.
+
+Reviewer: Approve 56d35975fc7b688e33ca5e72b97beadaf595a9ec
