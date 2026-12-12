@@ -23,7 +23,8 @@ A firm staff member finds any staff page from the left menu in one glance, in fo
 Wide (≥ 768 px): the 13 rem side column, one `<nav>` landmark per group, each with its small muted heading, order:
 1. **Work** — Home, Tasks (count), Leads, Prospects, Bookings, Reports, Complaints
 2. **Clients and cases** — Clients, Cases, Unmatched
-3. **Firm settings** — Team, Licences, Security, Firm profile, Offices, Branding, Terms, Advanced, Templates, Automatic messages, Connections, Web form, Import, Custom fields, Plan and billing, Security & your data, Trust
+3. **Firm settings** — Connections, Team, Licences, Security, Terms, Firm profile, Offices, Advanced, Branding, Templates, Import, Automatic messages, Custom fields, Plan and billing, Security & your data, Trust, Web form
+   Inside every group, entries keep today's list order (challenge M1: `check_pf10s_import_browser.ts:143` needs Templates then Import).
 4. **My account** — Profile, Licence, Availability, Video, Calendar, Email, Notifications, Help & support
 5. **Demo · public pages** — unchanged (dashed box).
 Narrow (< 768 px): the same groups as one-line rows that scroll sideways inside themselves (PF-19ms rule kept: the menu never grows past one line per group), each row named "<group> sections".
@@ -34,7 +35,7 @@ Group headings exactly: "Work", "Clients and cases", "Firm settings", "My accoun
 
 ## 6. Contract and tests
 * No endpoint. New `tests/check_adopt05_nav_shell_browser.ts` (one isolated copy, 375 / 1024 / 1440):
-  BR-1 pass: Owner — each visible entry once, in its group, in both menus; fail: a duplicated entry is caught (the check's own counter on a planted list). BR-2 pass: Case officer misses exactly the entries `visibleSections` drops; fail: an entry with a key the person lacks does not show. BR-3: a role with no Firm-settings key sees no Firm settings heading. BR-5: three staff pages (Team, Firm profile, Offices) — trail's last item equals the h1. Keyboard-only walk of the side menu; axe 0 serious/critical at each width.
+  BR-1 pass: Owner — each visible entry once, in its group, in both menus; fail: a duplicated entry is caught (the check's own counter on a planted list). BR-2 pass: Case officer misses exactly the entries `visibleSections` drops; fail: an entry with a key the person lacks does not show. The check holds the expected group of each entry as a fixed table, never read from the config (challenge M6), so a wrong placement fails. BR-3: a Node check on a planted list (no real role misses Firm settings: Advanced and Trust have no key; challenge M2). BR-5: Team, Firm profile and Offices move onto `PageScaffold` in this PR (challenge M3; touch adds those three page files), and the check finds `data-page-scaffold` and the trail's last item equal to the h1. Keyboard-only walk of the side menu; axe 0 serious/critical at each width.
 * `check_bk3_frame_browser.cjs` and `check_bk3_frame.ts` pass unchanged (row).
 
 ## 7. Questions (for the tech lead)
@@ -44,5 +45,8 @@ Group headings exactly: "Work", "Clients and cases", "Firm settings", "My accoun
 * (B) Keep two landmarks (Work, My account) and show "Clients and cases" / "Firm settings" as headed sub-groups inside them: no test edits, but a screen-reader user still hears one "My account" landmark holding firm settings, and the order of Work's links changes, so N3's equality still needs a one-line edit. Half the row's intent.
 * (C) Stop: put the regrouping in a later row and build only the nav config + scaffold now.
 
+**Q2 — the trail's first word (challenge M4).** Every staff page's trail starts "My account" (`modules/platform/frame.tsx` `Place`), so Team would read "My account › Team" under Firm settings. Recommendation: the trail's first crumb names the entry's group from the nav config ("Firm settings › Team"); `check_bk3_frame_browser.cjs` reads trails only on Content and Cases pages, so it stays unchanged — to be confirmed in the build.
+**Q3 — one PR or two (challenge M5).** Recommendation: one PR, as one row = one PR; the 26-file selector change is mechanical and listed. Alternative: the selector change first as its own small PR.
+
 ## Definition of ready
-Acceptance test named (above), row text unchanged, decisions: P-992 (1), P-223 (4), P-526, LR-121. Missing: Q1, and the tech lead's approval after `challenge.md`.
+Acceptance test named (above), row text unchanged, decisions: P-992 (1), P-223 (4), P-526, LR-121. Missing: Q1–Q3, and the tech lead's approval after `challenge.md`.

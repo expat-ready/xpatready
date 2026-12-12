@@ -24,6 +24,9 @@ Mutation: none yet (records only; the build adds one per business rule).
 
 ## Questions
 Question for the tech lead (Q1, blocks the build; details in `concept.md` §7): the row's four groups contradict four existing checks' assertions (`check_bk384_names_browser.ts` N3, `check_pf6a_frame_browser.ts` DW6, `check_pf18h_home_browser.ts`, `check_demo_link.ts`), and 22 more checks and journeys find entries under `nav[aria-label="My account"]`. Recommendation: (A) four landmarks as the row says, and in the same PR change those 26 files' selector prefix to `[data-staff-menu]` and the four assertions to read the nav config. Alternatives: (B) headed sub-groups inside the two current landmarks; (C) nav config and scaffold only, regrouping in a later row.
+Question for the tech lead (Q2, challenge M4): every staff page's trail starts "My account"; recommendation: the first crumb names the entry's group ("Firm settings › Team").
+Question for the tech lead (Q3, challenge M5): one PR (recommended, one row = one PR) or the 26-file selector change first as its own PR.
+Challenger verdict: Build after these changes, 0 Blockers, 6 Majors; M1, M2, M3 and M6 folded into `concept.md` §4 and §6, M4 and M5 are Q2 and Q3.
 Approval asked: P-223 (4), the concept after `challenge.md`.
 
 Docs read: none (no new library API).
