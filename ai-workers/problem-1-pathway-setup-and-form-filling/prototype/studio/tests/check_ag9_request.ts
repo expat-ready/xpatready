@@ -105,7 +105,7 @@ try {
   const inbox = async () => ((await (await fetch(`${BASE}/api/demo/platform-inbox?address=${encodeURIComponent(A)}`)).json().catch(() => ({}))) as { messages?: Mail[] }).messages ?? [];
   // Flaky-reason (LR-151): the email is dispatched after the request's transaction commits (MessagePort), so it reaches
   // the demo inbox a moment after the answer: read until the wanted count is there, or the 10 s deadline passes.
-  const requests = async (want: number) => { const until = Date.now() + 10_000; let m: Mail[] = []; do { m = (await inbox()).filter((x) => x.subject === REQUEST_SUBJECT); } while (m.length < want && Date.now() < until && (await new Promise((w) => setTimeout(w, 200)), true)); return m; };   // Flaky-reason: MessagePort dispatches the email after the request's transaction commits, so it lands a moment after the answer
+  const requests = async (want: number) => { const until = Date.now() + 10_000; for (;;) { const m = (await inbox()).filter((x) => x.subject === REQUEST_SUBJECT); if (m.length >= want || Date.now() >= until) return m; await new Promise((w) => setTimeout(w, 200)); } };   // Flaky-reason: see above (the email lands after commit)
   // The outbox row is written in the request's own transaction, so it is there when the answer comes (no wait).
   const outbox = () => Number(sql(`select count(*) from msg_outbox where address = '${A}'`));
   const open = (await linesOf(S)).filter((l) => !l.set && !l.never_waivable && l.state === "not_requested");
