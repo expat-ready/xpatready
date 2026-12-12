@@ -18,6 +18,7 @@ Row DD-4 (fourth track, P-947, 8 Dec): "A readiness and data-room pack … Every
 | 12 | Breach register | `breach-register.md` | PIPEDA s. 10.3, SOR/2018-64 s. 6; Law 25 s. 3.8 | R1.86 (the firms' register) |
 | 13 | SOC 2 TSC gap list | `soc2-tsc-gap-list.md` | AICPA 2017 TSC (2022 points of focus): 61 criteria, each met / partly met / gap → row | qa register, rows, this pack |
 | 14 | Cost per firm | `cost-per-firm.md` | AWS Well-Architected cost pillar, cost per unit (the firm) | `design/aws-staging-needs-2026-12-03.md` §4 (estimate) |
+| 15 | OWASP ZAP baseline scan of staging (SEC-2, DD-1, CR-741; added 12 Dec) | `zap-baseline-2026-12-12.md` | ZAP baseline report (passive), triaged by risk | tool: `.github/workflows/zap-baseline.yml` run 48917211551; full reports are that run's artifact |
 
 **The trust page's SOC 2 readiness line** is PL-5 TRUST-EXTRAS's (BACKLOG, after IR-8): this pack links to it and does not repeat it.
 
