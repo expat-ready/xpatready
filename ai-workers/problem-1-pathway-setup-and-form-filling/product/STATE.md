@@ -2,7 +2,7 @@
 
 current_lead: local_68f82739-b37a-4444-8b85-ea378d669c42 Lead 15 · 12 Dec 19:32 IST (takes over from Lead 14 local_36395f4f at ~56% context, P-286/P-446; hand-over lead14-handover.md in notes folder local_63f4977a)
 
-updated: 2026-12-12 18:42 IST (Lead 13: A631 K5 then K4; A623-A625 moved word for word, STATE size wall; BACKLOG UX-RUBRIC link fixed)
+updated: 2026-12-12 20:12 IST (Lead 15: RULES as of P-1007 (IDX-62, old page history/RULES-2026-12-12-2012-lead15.md); main red: RQ-04 fix https://github.com/expat-ready/xpatready/pull/6663 queued, zod fix https://github.com/expat-ready/xpatready/pull/6667 draft, #6636 revert fallback 20:45 IST)
 
 🛑 **Production hold (Lead 98, 10 Dec):** no `cdk deploy xr-production` carries #6349 (USER_AUTH on the staff App client) before PF-4bp-lim merges; staging only. #6349 deploy lines (checked against code): `npx cdk diff xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1`, then deploy only on exactly the two UserPoolClient ExplicitAuthFlows changes.
 
