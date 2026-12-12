@@ -603,6 +603,25 @@ export const CaseDecisionBody = z.strictObject({
 export const CaseWithdrawBody = z.strictObject({ reason: caseReason, withdrawnOn: caseDate }, notHere("a withdrawal"));
 /** POST /runtime/cases/:id/close and /reopen: a reason. */
 export const CaseReasonBody = z.strictObject({ reason: caseReason }, notHere("this request"));
+// RQ-07 part 1 (AG-7-53): a link between two cases of one firm (case-links.ts). Kinds: AG-7-53 rule 1's three, plus
+// RELATED (P-492 (2): a new engagement for the same household; Lead 6 on #6546).
+export const CASE_LINK_KINDS = ["WORKER_PERMIT", "REAPPLICATION_OF", "STREAM_CHANGED", "RELATED"] as const;
+/** POST /runtime/cases/:id/links: link this case (from) to another case of the firm (to). */
+export const CaseLinkBody = z.strictObject({
+  toCaseId: z.string({ error: "toCaseId: the other case's id." }).uuid("toCaseId: the other case's id."),
+  kind: z.enum(CASE_LINK_KINDS, { error: `kind: one of ${CASE_LINK_KINDS.join(", ")}.` }),
+}, notHere("a case link"));
+/** GET /runtime/cases/:id/links: the case's links, both ways. `other.id` is null when the reader may not open the other
+ *  case: they see its number only (AG-7-53 rule 6). */
+export const CaseLinksView = z.object({
+  caseId: z.string(),
+  links: z.array(z.object({
+    id: z.string(), kind: z.enum(CASE_LINK_KINDS), status: z.enum(["ACTIVE", "ENDED"]), direction: z.enum(["from", "to"]),
+    other: z.object({ id: z.string().nullable(), caseNumber: z.string(), canOpen: z.boolean() }),
+    createdBy: z.string(), createdAt: z.string(), endedAt: z.string().nullable(), endedBy: z.string().nullable(),
+  })),
+});
+export type CaseLinksView = z.infer<typeof CaseLinksView>;
 /** GET /runtime/cases/:id/decisions (CS-C1s): the case's decision and closing, for the case page's panel. Outcome words
  *  are Sample (`sample: true`) until cited from an official IRCC source (AG-7-33 rule 4). `can` is the case's state only;
  *  whether the person holds the key comes from /platform/me. */
