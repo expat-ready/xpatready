@@ -186,15 +186,20 @@ export class Tasks {
 
   /** An active staff member of this firm, or the person's 422 (AG-13-2, BR-19: never suspended or deactivated). */
   async activeStaff(db: PrismaClient | Tx, firmId: string, staffId: string): Promise<void> {
-    const [p] = await db.$queryRaw<{ status: string }[]>`select status::text from platform_staff where firm_id = ${firmScope(firmId).firmId}::uuid and id = ${staffId}::uuid for share`;
+    const p = await this.statusOf(db, firmId, staffId);
     if (p?.status === "ACTIVE" && !(await holdsKey(db, firmId, staffId, KEY.own))) refused("Choose someone who can see tasks.", { assigneeStaffId: "This person's roles give them no tasks: choose someone else." });
     if (!p || p.status !== "ACTIVE") refused("Choose an active member of your firm.", { assigneeStaffId: p ? "This person is not active: choose someone else." : "Choose a member of your firm." });
   }
 
   /** AG11-DEACT: true when the person is this firm's staff and deactivated or suspended (share-locked like activeStaff). */
   private async inactive(db: PrismaClient | Tx, firmId: string, staffId: string): Promise<boolean> {
-    const [p] = await db.$queryRaw<{ status: string }[]>`select status::text from platform_staff where firm_id = ${firmScope(firmId).firmId}::uuid and id = ${staffId}::uuid for share`;
+    const p = await this.statusOf(db, firmId, staffId);
     return p?.status === "DEACTIVATED" || p?.status === "SUSPENDED";
+  }
+  /** The person's status in this firm, share-locked to the end of the transaction (review N2: one read for both checks). */
+  private async statusOf(db: PrismaClient | Tx, firmId: string, staffId: string): Promise<{ status: string } | undefined> {
+    const [p] = await db.$queryRaw<{ status: string }[]>`select status::text from platform_staff where firm_id = ${firmScope(firmId).firmId}::uuid and id = ${staffId}::uuid for share`;
+    return p;
   }
 
   /** The zone list, read once per process from PostgreSQL (p1 review r3 N4: a failed read is an error, never "unknown";

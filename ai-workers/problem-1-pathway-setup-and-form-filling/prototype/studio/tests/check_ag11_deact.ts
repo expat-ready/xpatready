@@ -73,10 +73,12 @@ try {
     withFirm(FA, () => db.$transaction((tx) => port.notify(tx, { staffId }, kind, { kind: "case-stage", id: randomUUID() })));
 
   // ---------------------------------------------------------------- D1 a deadline reminder for a deactivated officer
+  // The reminder job (case-deadlines/reminders.ts) hands every case-team recipient to this adapter (pf18n DW6); its own
+  // recipient read does not filter by status, so the check is here, at the port.
   const before1 = skips().length;
   const r1 = await tell(GONE);
   const s1 = skips().slice(before1);
-  ok("D1 pass (AG-11-45): a deadline reminder for a deactivated officer writes nothing and records \"skipped: deactivated\" (an info line, reason and kind only)",
+  ok("D1 pass (AG-11-45): the notice a deadline reminder sends (CASE_STAGE_DEADLINE, through the port the reminder job calls) for a deactivated officer writes nothing and records \"skipped: deactivated\" (an info line, reason and kind only)",
     (await rowsOf(GONE)) === "0" && r1.sent === false && r1.skipped === "deactivated" && s1.length === 1 && s1[0]!.reason === "deactivated" && s1[0]!.level === "info" && s1[0]!.kind === NOTIFICATION_KIND.CASE_STAGE_DEADLINE, { r1, s1 });
   ok("D1 fail (no id in the record): the skip line names no staff or item id", !JSON.stringify(s1).includes(GONE), s1);
 
@@ -84,7 +86,7 @@ try {
   const before2 = skips().length;
   const r2 = await tell(SUSP, NOTIFICATION_KIND.CASE_MILESTONE_DEADLINE);
   const s2 = skips().slice(before2);
-  ok("D2 pass (AG-11-45): a step reminder for a suspended officer writes nothing and records \"skipped: suspended\"",
+  ok("D2 pass (AG-11-45): the notice a step reminder sends (CASE_MILESTONE_DEADLINE, the same port) for a suspended officer writes nothing and records \"skipped: suspended\"",
     (await rowsOf(SUSP)) === "0" && r2.sent === false && r2.skipped === "suspended" && s2.length === 1 && s2[0]!.reason === "suspended", { r2, s2 });
   // Reinstated (ACTIVE again), the same person gets the next one: the check reads the status at send time, not a list kept earlier.
   await q("update platform_staff set status = 'ACTIVE' where id = $1", [SUSP]);
