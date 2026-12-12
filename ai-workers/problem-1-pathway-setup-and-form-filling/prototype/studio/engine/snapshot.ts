@@ -103,10 +103,17 @@ export const sourceEntryOf = (r: { itemKind: string; itemKey: string; valuePath:
   none_published: r.nonePublished ? { reason: r.nonePublishedReason ?? "" } : null, sample: r.sample,
 });
 
+/** What a release fingerprint covers: the snapshot without its bookkeeping (row versions, mode, held conditions) and
+ *  without PL-16c's client_words_from_release marker, so releases from before PL-16c keep their sha256. */
+function hashedPart(snapshot: Snapshot): Omit<Snapshot, "row_versions" | "mode" | "held_conditions" | "client_words_from_release"> {
+  const out: Partial<Snapshot> = { ...snapshot };
+  delete out.row_versions; delete out.mode; delete out.held_conditions; delete out.client_words_from_release;
+  return out as Omit<Snapshot, "row_versions" | "mode" | "held_conditions" | "client_words_from_release">;
+}
 /** The release fingerprint of a snapshot as stored: the same expression assemble() uses (C6.12 break B2: a route that
  *  stores what a release says re-checks the snapshot against its release's sha256, since a row can be edited underneath). */
 export function snapshotHash(snapshot: Snapshot): string {
-  const { row_versions: _rv, mode: _m, held_conditions: _h, client_words_from_release: _cw, ...hashed } = snapshot;
+  const hashed = hashedPart(snapshot);
   return sha256(canonical(content({ ...hashed, forms: hashed.forms.map(fingerprintLine) }) as Parameters<typeof canonical>[0]));
 }
 
@@ -319,7 +326,7 @@ function assemble(comp: any, chain: any[], mode: Mode, rows: { fields: any[]; se
   if (lists.length) snapshot.country_lists = lists;
   const heldRows = placements.filter((q) => held.has(q.lineageKey));
   if (heldRows.length) snapshot.held_conditions = heldRows.map((q) => ({ lineage: q.lineageKey, fact: q.canonicalFieldKey, condition: q.predicateJson, condition_effect: q.conditionEffect ?? null, condition_plain: q.conditionPlain ?? null, why: held.get(q.lineageKey)! }));
-  const { row_versions: _rv, mode: _m, held_conditions: _h, client_words_from_release: _cw, ...hashed } = snapshot;
+  const hashed = hashedPart(snapshot);
   // C-8 (W1-10 slice 1): a PDF upload signed by hand and scanned is fingerprinted in its old spelling, so a combination
   // released before the slice does not show "changed since release".
   return { snapshot, sha256: sha256(canonical(content({ ...hashed, forms: hashed.forms.map(fingerprintLine) }) as any)) };

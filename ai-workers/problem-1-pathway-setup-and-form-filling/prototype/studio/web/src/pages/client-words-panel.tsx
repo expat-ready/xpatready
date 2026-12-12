@@ -15,8 +15,11 @@ const asRead = (t: string) => { const r = t.replace(/\{(\w+)\}/g, (m, k: string)
 
 export function ClientWordsPanel({ fieldKey, place, retired, nameOfActor, invalidate }: { fieldKey: string; place: Placement | undefined; retired: boolean; nameOfActor: (id: string) => string; invalidate: unknown[][] }) {
   const canAuthor = useCanAuthor();
-  const [text, setText] = React.useState("");
-  React.useEffect(() => setText(place?.clientQuestionText ?? ""), [place?.clientQuestionText]);
+  // The stored wording refills the box when it changes (React's "adjust state when a prop changes" pattern, no effect).
+  const stored = place?.clientQuestionText ?? "";
+  const [text, setText] = React.useState(stored);
+  const [shown, setShown] = React.useState(stored);
+  if (shown !== stored) { setShown(stored); setText(stored); }
   const accept = useAction(() => api(`/library/fields/${encodeURIComponent(fieldKey)}/client-words`, { method: "POST", json: { text, seen: place?.clientQuestionText ?? null } }), { success: "Client wording accepted: saved as a draft version; the next release publishes it", invalidate });
   if (!place) return null;
   const state = place.clientWordsStatus ?? null;
