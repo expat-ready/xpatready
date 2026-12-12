@@ -112,9 +112,11 @@ export async function openCaseForClient<A>(door: ClientDoor<A>, ctx: { staffId: 
     if (party) await lockParty(tx, ctx.firmId, party);
     const check = cleared(await clearanceOfParty(tx, ctx.firmId, party));
     const clientType = await door.clientTypeOf(tx, opened.combinationId);
-    await door.audit.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: EVENT.CASE_OPENED, entity: party!.kind === "COMPANY" ? "fo_company" : "fo_person", entityKey: party!.id, caseId: opened.id,
-      summary: "A case was opened for an existing client.", detail: { clientId: client.id, caseId: opened.id, caseNumber: opened.caseNumber, conflictCheckId: check.id, ...(contact ? { principalContactId: contact.personId } : {}) },
-      before: null, after: { caseId: opened.id, caseNumber: opened.caseNumber, clientId: client.id, combinationId: opened.combinationId } });
+    // The line is on the party the conflict check is for: its company, or its person (literal entities: check_case_feed).
+    const detail = { clientId: client.id, caseId: opened.id, caseNumber: opened.caseNumber, conflictCheckId: check.id, ...(contact ? { principalContactId: contact.personId } : {}) };
+    const after = { caseId: opened.id, caseNumber: opened.caseNumber, clientId: client.id, combinationId: opened.combinationId };
+    if (party!.kind === "COMPANY") await door.audit.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: EVENT.CASE_OPENED, entity: "fo_company", entityKey: party!.id, caseId: opened.id, summary: "A case was opened for an existing client.", detail, before: null, after });
+    else await door.audit.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: EVENT.CASE_OPENED, entity: "fo_person", entityKey: party!.id, caseId: opened.id, summary: "A case was opened for an existing client.", detail, before: null, after });
     await tx.moduleEvent.create({ data: { firmId: ctx.firmId, type: EVENT.CASE_OPENED, subjectId: opened.id,
       payload: CaseOpenedPayload.parse({ firm_id: ctx.firmId, prospect_id: null, client_id: client.id, case_id: opened.id, case_number: opened.caseNumber, client_type: clientType }) } });
   });
