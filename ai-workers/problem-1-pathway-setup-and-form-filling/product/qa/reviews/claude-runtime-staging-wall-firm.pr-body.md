@@ -29,6 +29,11 @@ Sources: plan limits in `prisma/migrations/20261114015002_pf3_platform_tables` (
 - `npx eslint` on both tests: clean, exit 0
 - `bash -n tools/staging-wall-user.sh`: exit 0
 
+**Review round 1** (Opus reviewer, at ead4ecfa; `screens/STAGING-SEED-2/review.md`, "Part 2b (Lead 11), round 1"): **Approve**, 0 Important, 2 Nit, 1 Pre-existing.
+- The reviewer confirmed, from the code, the seat limits and the seat count, and that the Internal plan's `active=false` is never read by the seat check. Nothing in `--accept-in-task`, `firstOwner()` or the accept path needs an existing Owner or reads the Demo marker.
+- Nit 1: the job test pins the default `--firm` but not the default `--email`. Nit 2: the owner test's seat SQL could call `seatsUsed` instead. Pre-existing: `check_staging_wall_owner.ts:103` calls sample-solo "the smoke user's firm", but the smoke user is on sample-firm. All three are left for a later change, so the approved head stays as it is.
+- The reviewer's note for the tech lead: expect exit 3 on the next dry run, not just "may". Staging never runs the start-up seed, and that seed is the only one that adds sample-demo.
+
 **Before and after:** nothing visible.
 
 **On the demo:** nothing.
