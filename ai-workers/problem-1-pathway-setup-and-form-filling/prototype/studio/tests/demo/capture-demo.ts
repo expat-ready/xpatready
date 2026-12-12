@@ -30,7 +30,8 @@ const BASE = `http://localhost:${PORT}`;
 const STAMP = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const OUT = join(STUDIO, "var", "demo-capture", STAMP); mkdirSync(OUT, { recursive: true });
 const sh = (cmd: string, a: string[], timeout = 900_000) => execFileSync(cmd, a, { cwd: STUDIO, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout });
-const commit = (() => { try { return sh("git", ["rev-parse", "HEAD"]).trim(); } catch { return "unknown"; } })();
+const rev = (r: string) => { try { return sh("git", ["rev-parse", r]).trim(); } catch { return "unknown"; } };
+const head = rev("HEAD"), main = rev("origin/main");   // the copy runs this working tree (head); main is origin/main as fetched
 
 // ---- the scenes, from the script (PL-6 adds none)
 const cells = (l: string) => l.trimStart().startsWith("|") ? l.trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim()) : [];
@@ -53,7 +54,8 @@ function chromeList(): [string, RegExp][] {
   const src = readFileSync(join(STUDIO, "tests", "check_ir1_recording_browser.ts"), "utf8");
   const block = src.match(/const CHROME: \[string, RegExp\]\[\] = \[([\s\S]*?)\n\];/)?.[1] ?? "";
   const list = [...block.matchAll(/\["([^"]+)", \/((?:\\\/|[^/])+)\/([a-z]*)\]/g)].map((m) => [m[1], new RegExp(m[2], m[3])] as [string, RegExp]);
-  if (list.length < 5) { console.log(`usage: IR-1's CHROME list was not found in check_ir1_recording_browser.ts (read ${list.length})`); process.exit(2); }
+  const entries = (block.match(/\["/g) ?? []).length;   // every entry must parse: a dropped one would stop being checked
+  if (!list.length || list.length !== entries) { console.log(`usage: IR-1's CHROME list in check_ir1_recording_browser.ts has ${entries} entries, ${list.length} parsed: update this reader`); process.exit(2); }
   return list;
 }
 const CHROME = chromeList();
@@ -181,7 +183,7 @@ try {
       const box = p.getByLabel(/code/i).first(); await box.waitFor({ timeout: 15_000 }); await box.fill(otp); await hold(800);
       await p.getByRole("button", { name: "Confirm code" }).click();
       await p.getByText(/Agree to sign electronically/).first().waitFor({ timeout: 15_000 }); await hold(3_500);   // step 2 shows: the film stops before the vendor's signing page
-      return ["the client's branded signing link opened, the emailed code entered; signing with the vendor and paying the deposit are not filmed: a local copy has no signing vendor page and no connected payment account (the script's scene 5 fallback: the \"Signed\" status, R1.55)"];
+      return ["the client's branded signing link opened, the emailed code entered; the film stops at step 2: step 3 opens the local copy's test signing page (\"Test signing page (no real signature)\"), which must not be filmed, and paying needs a connected payment account, which a local copy has not (the script's scene 5 fallback: the \"Signed\" status, R1.55)"];
     },
     6: async () => {
       await asActor("user-O");
@@ -190,10 +192,11 @@ try {
     },
     7: async () => {
       const hand = p.locator(`[data-handoff-to="user-P"] [data-handoff-button], [data-handoff-to="user-Q"] [data-handoff-button]`).first();
-      if (await hand.count()) { await hand.scrollIntoViewIfNeeded(); await hold(1_000); await hand.click(); }
+      const byHandOff = (await hand.count()) > 0;   // read before the click: the click leaves the case page
+      if (byHandOff) { await hand.scrollIntoViewIfNeeded(); await hold(1_000); await hand.click(); }
       else { await asActor("user-P"); await p.goto(`${BASE}/cases/${family}/questionnaire`); }
       await p.waitForURL(/\/questionnaire/, { timeout: 30_000 }); await p.getByText(/parts done/).first().waitFor({ timeout: 60_000 }).catch(() => undefined); await hold(3_500);
-      return [(await hand.count()) ? "reached by the officer's hand-off button" : "reached by address as the client (no hand-off button showed)"];
+      return [byHandOff ? "reached by the officer's hand-off button" : "reached by address as the client (no hand-off button showed)"];
     },
     8: async () => {
       await asActor("user-O");
@@ -254,7 +257,7 @@ try {
 } catch (e) {
   console.log(`FAIL  ${String(e).split("\n")[0]}`); code = code || 1;
 } finally {
-  writeFileSync(join(OUT, "capture.json"), JSON.stringify({ row: "PL-6", main: commit, copy: `${NAME} :${PORT}`, at: new Date().toISOString(), viewport: "1440x900", recordingMode: RECORDING_OFF ? "off (mutation)" : "on", liveAi: "off", setup: setupNotes, chromeStrings: CHROME.map(([w]) => w), scenes: results, verdict: code ? "FAIL" : "PASS" }, null, 2));
+  writeFileSync(join(OUT, "capture.json"), JSON.stringify({ row: "PL-6", head, main, copy: `${NAME} :${PORT}`, at: new Date().toISOString(), viewport: "1440x900", recordingMode: RECORDING_OFF ? "off (mutation)" : "on", liveAi: "off", setup: setupNotes, chromeStrings: CHROME.map(([w]) => w), scenes: results, verdict: code ? "FAIL" : "PASS" }, null, 2));
   console.log(`${code ? "FAIL" : "PASS"}  ${results.filter((r) => r.verdict === "PASS").length} of ${SCENES.length} scenes; out: ${OUT}`);
   if (!KEEP) { try { iso("stop"); } catch { /* the copy stops itself at its ttl */ } }
 }
