@@ -8,11 +8,11 @@
 //   tsx studio/tests/check_pl10_tokens.ts
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import ts from "typescript";
-import { build, PATHS } from "../tools/tokens.mjs";
-import { countHex } from "../tools/count-hex.mjs";
+import { build, PATHS, SCRIPT as TOKENS } from "../tools/tokens.mjs";
+import { baselineOf, countHex, SCRIPT as COUNT_HEX } from "../tools/count-hex.mjs";
 import { EMAIL_TOKENS } from "../api/src/platform/messages/layout/email-tokens.ts";
 import { emailLayout } from "../api/src/platform/messages/layout/email-layout.ts";
 import type { EmailBrand } from "../api/src/platform/branding/branding.ts";
@@ -27,7 +27,7 @@ const doc: Doc = JSON.parse(readFileSync(PATHS.json, "utf8"));
 const built = build(doc);
 
 // 1. The generated files are the token file's output, byte for byte; a hand edit is caught.
-const check = node(["tools/tokens.mjs", "--check"]);
+const check = node([TOKENS, "--check"]);
 ok("PL-10 1: tokens.mjs --check passes: tokens.css and email-tokens.ts are what tokens.tokens.json builds, byte for byte", check.status === 0, check.stdout.trim());
 const css = readFileSync(PATHS.css, "utf8"), tsOut = readFileSync(PATHS.ts, "utf8");
 ok("PL-10 1: tokens.css equals the build", css === built.css);
@@ -37,9 +37,9 @@ const copy = mkdtempSync(join(tmpdir(), "pl10-")), styles = join(copy, "web", "s
 mkdirSync(styles, { recursive: true }); mkdirSync(layout, { recursive: true });
 copyFileSync(PATHS.json, join(styles, "tokens.tokens.json")); copyFileSync(PATHS.ts, join(layout, "email-tokens.ts"));
 writeFileSync(join(styles, "tokens.css"), css);
-const asIs = spawnSync(process.execPath, ["tools/tokens.mjs", "--check"], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, TOKENS_ROOT: copy } });
+const asIs = spawnSync(process.execPath, [TOKENS, "--check"], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, TOKENS_ROOT: copy } });
 writeFileSync(join(styles, "tokens.css"), handEdited);
-const edited = spawnSync(process.execPath, ["tools/tokens.mjs", "--check"], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, TOKENS_ROOT: copy } });
+const edited = spawnSync(process.execPath, [TOKENS, "--check"], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, TOKENS_ROOT: copy } });
 ok("PL-10 1 fail case: on a copy, --check passes as built and exits 1 after a one-character hand edit of tokens.css, naming the file", asIs.status === 0 && edited.status === 1 && /tokens\.css differs/.test(edited.stdout), { asIs: asIs.status, edited: edited.status });
 const twice = build(JSON.parse(JSON.stringify(doc)));
 ok("PL-10 1: the build is stable (same file, same bytes)", twice.css === built.css && twice.ts === built.ts);
@@ -73,15 +73,15 @@ const recoloured: Doc = JSON.parse(JSON.stringify(doc)); recoloured.email.color.
 ok("PL-10 3: a colour changed in the token file reaches the email tokens the layout reads", build(recoloured).ts.includes(`text: "#000000"`) && !built.ts.includes(`text: "#000000"`));
 
 // 4. Raw hex count in web/src: recorded, and a rise fails.
-const counted = node(["tools/count-hex.mjs"]);
-ok("PL-10 4: count-hex.mjs passes against tools/hex-baseline.json", counted.status === 0, counted.stdout.trim());
-const baseline = JSON.parse(readFileSync(join(STUDIO, "tools", "hex-baseline.json"), "utf8")).total;
+const counted = node([COUNT_HEX]);
+ok("PL-10 4: count-hex.mjs passes against its baseline file", counted.status === 0, counted.stdout.trim());
+const baseline = JSON.parse(readFileSync(baselineOf(STUDIO), "utf8")).total;
 ok("PL-10 4: the baseline is recorded as a number", Number.isInteger(baseline) && baseline > 0, baseline);
 ok("PL-10 4: a hex colour in code counts, in a comment it does not", countHex("x.tsx", `// #2624 and #abcdef\nconst a = "text-[#abcdef]"; const b = \`#fff \${a}\`;`) === 2 && countHex("x.css", "/* #ffffff */ a { color: #ffffff; }") === 1);
 const hexCopy = mkdtempSync(join(tmpdir(), "pl10-hex-"));
-mkdirSync(join(hexCopy, "web", "src"), { recursive: true }); mkdirSync(join(hexCopy, "tools"), { recursive: true });
-writeFileSync(join(hexCopy, "tools", "hex-baseline.json"), JSON.stringify({ total: 2 }));
-const hexRun = (n: number) => { writeFileSync(join(hexCopy, "web", "src", "page.tsx"), `export const c = [${Array.from({ length: n }, () => '"#123456"').join(", ")}]; // #abcdef in a comment\n`); return spawnSync(process.execPath, [join(STUDIO, "tools", "count-hex.mjs")], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, HEX_ROOT: hexCopy } }); };
+mkdirSync(join(hexCopy, "web", "src"), { recursive: true }); mkdirSync(dirname(baselineOf(hexCopy)), { recursive: true });
+writeFileSync(baselineOf(hexCopy), JSON.stringify({ total: 2 }));
+const hexRun = (n: number) => { writeFileSync(join(hexCopy, "web", "src", "page.tsx"), `export const c = [${Array.from({ length: n }, () => '"#123456"').join(", ")}]; // #abcdef in a comment\n`); return spawnSync(process.execPath, [COUNT_HEX], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, HEX_ROOT: hexCopy } }); };
 const atBase = hexRun(2), above = hexRun(3);
 ok("PL-10 4 fail case: on a copy with baseline 2, count-hex.mjs passes at 2 and exits 1 at 3", atBase.status === 0 && above.status === 1 && /above 2/.test(above.stdout), { atBase: atBase.status, above: above.stdout.trim() });
 rmSync(copy, { recursive: true, force: true }); rmSync(hexCopy, { recursive: true, force: true });

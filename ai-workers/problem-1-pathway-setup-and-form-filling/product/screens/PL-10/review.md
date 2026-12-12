@@ -92,3 +92,29 @@ Root cause or symptom (fix PR): **root cause** for both. Nit 1: the fail cases n
 None new. Round 1's questions still stand: the PDF follow-up row, and adding CI wiring for `count-hex.mjs` and `tokens.mjs --check` to the fast step.
 
 Reviewer: Approve d9e522f829c7cfa70bcb719b14b9a8c069f5b6e6
+
+# Round 3 (diff only, dc89573a25)
+
+Allowed by the Lead in PR comment 7652401639 as a diff-only round. Scope: `git diff 899bbf099b..dc89573a253be013d8834dc4aa0970101a5b7ada` only. Commits from d9e522f to 899bbf099b were records only. The diff adds two files, 7 lines: `prototype/studio/tools/tokens.d.mts` and `prototype/studio/tools/count-hex.d.mts`. They fix the `types` CI check, which failed with TS7016 (no declaration file) on the imports at `tests/check_pl10_tokens.ts:14-15`.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+**Verdict: Approve.** Journey score: 9.5/10, carried over from round 1 (`journey-test-reviewer-2026-12-12.md`). Type declarations do not change anything a user sees, so I did not run a new journey.
+
+## What I checked myself
+| Claim | How I checked | Result |
+|---|---|---|
+| `tokens.d.mts` matches what `tokens.mjs` really exports | Read `tools/tokens.mjs:17-21` (`PATHS`), `:51` and `:131` (`build(doc)` returns `{ css: cssText, ts: tsText }`), and grepped every `export` | The only two exports are `PATHS` (keys `json`, `css`, `ts`, each a `join(...)` string) and `build`. The declarations `PATHS: { json: string; css: string; ts: string }` and `build(doc: unknown): { css: string; ts: string }` match. `doc: unknown` is right for free-form JSON, and the test passes its `Doc` record to it |
+| `count-hex.d.mts` matches what `count-hex.mjs` really exports | Read `tools/count-hex.mjs:19` (`GENERATED`, an array of strings), `:26-36` (`countHex(file, text)` returns the count `n`), `:38-40` (`perFile()` returns `Object.fromEntries` of `[file, count]`) | The three exports and their shapes match: `string[]`, `(string, string) => number`, `() => Record<string, number>`. Nothing is missing and nothing extra is declared |
+| The files follow the pattern of `tools/item-proof.d.mts` | Compared them side by side | Same layout: a one-line comment ("Types for X.mjs (row), so tests/... is type-checked (no implicit any)"), then `export const` and `export function` declarations, with no body |
+| The typecheck passes at head | `node ../../product/tools/typecheck.mjs` from the studio folder (Node 24.21.0, working tree at dc89573a25, clean) | `PASS  no new type errors (15 known, 0 fixed)`. api: 15 errors, all already known; web: 0 |
+| The suite still passes | `npx tsx tests/check_pl10_tokens.ts` | 57 passed, 0 failed |
+
+No runtime code changed: `.d.mts` files are only read by the type checker, and the `.mjs` tools are the same as at the round 2 commit.
+
+## Earlier findings
+Round 1 Nits 1 and 2 stay fixed; this diff does not touch them. Round 1 Nit 3 (PR body `RESULTS_PENDING`) is outside this diff and is not raised again.
+
+## Not covered
+After my checks (run on a clean tree at dc89573a25), uncommitted edits appeared in the shared working tree that I did not make: `tests/check_pl10_tokens.ts`, `tools/tokens.mjs`, `tools/count-hex.mjs` and both `.d.mts` files (new `SCRIPT` and `baselineOf` exports). They are not part of dc89573a25 and are not reviewed here. Once they are committed, they need a diff-only review of that push, which counts as a round (P-293, a push after Approve).
+
+Reviewer: Approve dc89573a253be013d8834dc4aa0970101a5b7ada

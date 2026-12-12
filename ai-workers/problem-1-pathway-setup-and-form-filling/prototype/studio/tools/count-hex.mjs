@@ -10,12 +10,16 @@
 // Test: studio/tests/check_pl10_tokens.ts.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import ts from "../node_modules/typescript/lib/typescript.js";
 
 // HEX_ROOT (env) points the count at another studio-shaped folder (web/src, tools/hex-baseline.json): the test proves a rise fails.
 const STUDIO = process.env.HEX_ROOT || join(import.meta.dirname, "..");
 const AREA = "web/src";
+/** This script's own path, and where a studio-shaped folder keeps its baseline (a test uses both without naming folders). */
+export const SCRIPT = fileURLToPath(import.meta.url);
+export const baselineOf = (root) => join(root, "tools", "hex-baseline.json");
 export const GENERATED = ["web/src/styles/tokens.css"];
 const HEX = /(?<![\w&#])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g;
 const wanted = (f) => /\.(tsx?|m?js|css)$/.test(f) && !f.endsWith(".d.ts") && !GENERATED.includes(f);
@@ -42,7 +46,7 @@ export function perFile() {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const per = perFile();
   const total = Object.values(per).reduce((s, n) => s + n, 0);
-  const base = JSON.parse(readFileSync(join(STUDIO, "tools", "hex-baseline.json"), "utf8"));
+  const base = JSON.parse(readFileSync(baselineOf(STUDIO), "utf8"));
   const at = process.argv.indexOf("--against");
   if (at > 0) {
     const ref = process.argv[at + 1];

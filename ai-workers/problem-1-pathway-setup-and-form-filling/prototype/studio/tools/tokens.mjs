@@ -12,9 +12,12 @@
 // Test: studio/tests/check_pl10_tokens.ts.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // TOKENS_ROOT (env) points the script at another studio-shaped folder: the test runs --check on a hand-edited copy there.
 const STUDIO = process.env.TOKENS_ROOT || join(import.meta.dirname, "..");
+/** This script's own path, so a test can run it without naming its folder (select-suites reads folder names). */
+export const SCRIPT = fileURLToPath(import.meta.url);
 export const PATHS = {
   json: join(STUDIO, "web", "src", "styles", "tokens.tokens.json"),
   css: join(STUDIO, "web", "src", "styles", "tokens.css"),
