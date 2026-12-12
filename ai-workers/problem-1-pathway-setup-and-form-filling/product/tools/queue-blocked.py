@@ -110,7 +110,7 @@ DROP = [re.compile(r"<!--[\s\S]*?(?:-->|\Z)"), re.compile(r"```[\s\S]*?(?:```|\Z
 
 
 def lead_logins(repo):
-    """LEAD_LOGINS: the variable lead-read-gate.sh reads (unset on GitHub = any writer); None when unreadable, which
+    """LEAD_LOGINS: the Actions variable lead_read() below judges by (unset on GitHub = any writer); None when unreadable, which
     offers no merge at all (fails safe), said on a warn line. vars.LEAD_LOGINS is also filled by an organization
     variable: a 404 on the repository's own reads the organization variables this repository sees
     (repos/<repo>/actions/organization-variables, readable with the repository's own rights; the orgs/ path needs
