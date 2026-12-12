@@ -243,9 +243,9 @@ try {
 
   // Review r1 I4: the rollback is one transaction and clears the migration's own row (as the 13 before it).
   const { readFileSync } = await import("node:fs");
-  const rb = readFileSync(new URL("../prisma/migrations/20261212030000_cases__ag7_importcase/rollback.sql", import.meta.url), "utf8");
+  const rb = readFileSync(new URL("../prisma/migrations/20261212090100_cases__ag7_importcase/rollback.sql", import.meta.url), "utf8");
   ok("AG7-IMPORTCASE rollback (review r1 I4): one transaction that drops the table, triggers, functions and columns and clears its _prisma_migrations row",
-    /^BEGIN;/m.test(rb) && /^COMMIT;/m.test(rb) && /DELETE FROM "_prisma_migrations" WHERE migration_name = '20261212030000_cases__ag7_importcase'/.test(rb) && /DROP TABLE IF EXISTS "case_imported_value"/.test(rb) && /DROP COLUMN IF EXISTS "origin"/.test(rb), { lines: rb.split("\n").length });
+    /^BEGIN;/m.test(rb) && /^COMMIT;/m.test(rb) && /DELETE FROM "_prisma_migrations" WHERE migration_name = '20261212090100_cases__ag7_importcase'/.test(rb) && /DROP TABLE IF EXISTS "case_imported_value"/.test(rb) && /DROP COLUMN IF EXISTS "origin"/.test(rb), { lines: rb.split("\n").length });
 } finally {
   await app.close();
 }

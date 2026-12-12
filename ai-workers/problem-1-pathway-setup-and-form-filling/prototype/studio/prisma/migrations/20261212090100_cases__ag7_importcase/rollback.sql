@@ -12,5 +12,5 @@ DROP FUNCTION IF EXISTS case_import_batch_of_firm();
 ALTER TABLE "runtime_case" DROP CONSTRAINT IF EXISTS "runtime_case_origin_ok";
 DROP INDEX IF EXISTS "runtime_case_import_batch_id_idx";
 ALTER TABLE "runtime_case" DROP COLUMN IF EXISTS "import_batch_id", DROP COLUMN IF EXISTS "origin";
-DELETE FROM "_prisma_migrations" WHERE migration_name = '20261212030000_cases__ag7_importcase';
+DELETE FROM "_prisma_migrations" WHERE migration_name = '20261212090100_cases__ag7_importcase';
 COMMIT;

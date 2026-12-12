@@ -12,6 +12,6 @@ The lane hook refuses a lane posting gate lines or changing the PR (P-911), so t
 **Ready for label:** the head adds only files under `product/qa/reviews/` on top of the approved bf854630d9 (`git diff bf854630d9..HEAD --stat`).
 
 **Also left for the Lead:**
-* The migration read: `prisma/migrations/20261212030000_cases__ag7_importcase/` (migration.sql is the draft unchanged; rollback.sql new, then fixed in round 1).
+* The migration read: `prisma/migrations/20261212090100_cases__ag7_importcase/` (migration.sql is the draft unchanged; rollback.sql new, then fixed in round 1).
 * The PR description on GitHub: copy from `product/qa/reviews/claude-youthful-mayer-qxuev2.pr-body.md` (lanes cannot edit it).
 * `ready` (the full check runs once), then the `review: approved` label.
