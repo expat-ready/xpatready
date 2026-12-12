@@ -43,14 +43,14 @@ export const ONLINE_ONLY_FORM = "ONLINE_ONLY";
  *  refused at release: W1-02, P-102). */
 export const isOnlineOnlyForm = (def: { draftFrom?: string | null; editions: unknown[] }) => def.draftFrom === ONLINE_ONLY_FORM && def.editions.length === 0;
 
-/** CS-98r-2 (Lead 12 on #5845, option A; G5/P-248 "an online-only form"; P-171 (3)): a form the government publishes
- *  no PDF of, filed only in its own online system (LMIA Online), added to the library by an author with its official
- *  page, the page's own words and the date read (P-170). It has no edition: nothing is uploaded or captured (P-102's
- *  online ingest stays parked). */
 /** Breaker r2 minor 3, r3 minors 1-2: hidden characters (direction overrides, zero-width and filler characters) shown to
  *  the immigration expert as words; a soft hyphen copied from a page is allowed (review r3 Question 1). */
 const HIDDEN = /(?!\u00AD)[\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
 const plain = (what: string) => [(v: string) => !HIDDEN.test(v), `Give the ${what} as plain text, without hidden formatting characters.`] as const;
+/** CS-98r-2 (Lead 12 on #5845, option A; G5/P-248 "an online-only form"; P-171 (3)): a form the government publishes
+ *  no PDF of, filed only in its own online system (LMIA Online), added to the library by an author with its official
+ *  page, the page's own words and the date read (P-170). It has no edition: nothing is uploaded or captured (P-102's
+ *  online ingest stays parked). */
 export const OnlineOnlyBody = z.object({
   formKey: code,
   title: z.string().trim().min(3, "Give the form's title as its page names it (3 to 200 characters).").max(200, "Give the form's title as its page names it (3 to 200 characters).").refine(...plain("form's title")),
