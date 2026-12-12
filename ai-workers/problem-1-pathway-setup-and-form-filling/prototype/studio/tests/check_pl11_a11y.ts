@@ -15,7 +15,7 @@
 //      label removed in the page finds a critical "label" violation (run inside the check, so the mutation is proven
 //      every run); the mutation in source (a label removed from copy) is run by hand and quoted in the PR.
 // Sample values only; US$0, no model call, live AI off, no live mail. Needs an isolated copy (never :4400):
-//   zsh studio/tools/isolated.sh screens_pl11 4447 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=500 && trap 'zsh studio/tools/isolated.sh screens_pl11 4447 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pl11_a11y.ts 4447 xr_studio_screens_pl11
+//   zsh studio/tools/isolated.sh screens_pl11 4447 start AI_LIVE=off PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=500 && tsx studio/tests/check_pl11_a11y.ts 4447 xr_studio_screens_pl11
 import "reflect-metadata";
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";

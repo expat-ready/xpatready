@@ -94,6 +94,7 @@ Cost: US$0 (no model call, no paid run). Context share: one cloud builder sessio
   * The statement now says "the keyboard walks every tab stop in order".
   * The `dark-focus` exception names the case page's two other links.
 * c611_team_browser 22/22 after the change.
+* `parts (3)` on 9e1bae6a: run-suites could not read the check's usage line (it wants `isolated.sh <name> <port> start [KEY=V ...] && tsx studio/tests/<file>`), so the suite was refused. Fixed: the line has that form now. `run-suites.sh --only "check_pl11_a11y.ts check_ir13_legal_browser.ts"`: PASS 250/250 and 43/43, exit 0. `ci` on 9e1bae6a was the roll-up of `types` (fixed).
 
 ## Questions
 * Question for the tech lead: should a toast give way to keyboard focus? For example, Escape could dismiss the newest toast, which the WCAG 2.4.11 Understanding text accepts for author-dismissable content, or the toast stack could keep clear of the focused control. Recommendation: a small follow-up row for `components/frame.tsx`'s Toaster (shared, every lane), then drop the toast exception and the check's wait. The same row could make Pipeline's "Move to…" menu non-modal, or check it open, so axe stays clean with the menu open. It is outside this row's touch list, so it is not done here.
