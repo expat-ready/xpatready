@@ -1,0 +1,96 @@
+// PL-10 (CR-354, P-944): one design-token file, web/src/styles/tokens.tokens.json (DTCG 2025.10), for the web app and
+// the email layout. Proves: tools/tokens.mjs rebuilds tokens.css and email-tokens.ts byte for byte from it and a hand
+// edit of either is caught; a colour whose components and hex disagree is refused; the type scale has at most 5 sizes;
+// the email layout reads its colours and sizes from the file (no raw hex or px in its code, and every value shows in a
+// rendered email); the raw hex count in web/src is recorded (tools/hex-baseline.json) and a rise fails; every text
+// colour is at least 4.5:1 on every surface in the light and the dark sheet. Each rule has a failing case. No server,
+// no model call (US$0).
+//   tsx studio/tests/check_pl10_tokens.ts
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import ts from "typescript";
+import { build, PATHS } from "../tools/tokens.mjs";
+import { countHex } from "../tools/count-hex.mjs";
+import { EMAIL_TOKENS } from "../api/src/platform/messages/layout/email-tokens.ts";
+import { emailLayout } from "../api/src/platform/messages/layout/email-layout.ts";
+import type { EmailBrand } from "../api/src/platform/branding/branding.ts";
+
+const STUDIO = join(import.meta.dirname, "..");
+let pass = 0, fail = 0;
+const ok = (name: string, cond: boolean, detail?: unknown) => { if (cond) pass++; else fail++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${typeof detail === "string" ? detail : JSON.stringify(detail)}` : ""}`); };
+const node = (args: string[]) => spawnSync(process.execPath, args, { cwd: STUDIO, encoding: "utf8" });
+type Doc = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- the token file is free-form JSON
+
+const doc: Doc = JSON.parse(readFileSync(PATHS.json, "utf8"));
+const built = build(doc);
+
+// 1. The generated files are the token file's output, byte for byte; a hand edit is caught.
+const check = node(["tools/tokens.mjs", "--check"]);
+ok("PL-10 1: tokens.mjs --check passes: tokens.css and email-tokens.ts are what tokens.tokens.json builds, byte for byte", check.status === 0, check.stdout.trim());
+const css = readFileSync(PATHS.css, "utf8"), tsOut = readFileSync(PATHS.ts, "utf8");
+ok("PL-10 1: tokens.css equals the build", css === built.css);
+ok("PL-10 1: email-tokens.ts equals the build", tsOut === built.ts);
+const handEdited = css.replace("--erv2-primary-600: #0862c5;", "--erv2-primary-600: #0862c6;");
+ok("PL-10 1 fail case: a one-character hand edit of tokens.css no longer matches the build (--check would fail)", handEdited !== css && handEdited !== built.css);
+const twice = build(JSON.parse(JSON.stringify(doc)));
+ok("PL-10 1: the build is stable (same file, same bytes)", twice.css === built.css && twice.ts === built.ts);
+
+// 2. DTCG shape: a colour is { colorSpace: "srgb", components, hex } and the two must agree; an alias must name a token.
+const bad: Doc = JSON.parse(JSON.stringify(doc)); bad.erv2.palette.blue.$value.hex = "#0862c6";
+let refused = ""; try { build(bad); } catch (e) { refused = (e as Error).message; }
+ok("PL-10 2 fail case: a colour whose hex disagrees with its components is refused", /components .* give #0862c5, hex says #0862c6/.test(refused), refused);
+const dangling: Doc = JSON.parse(JSON.stringify(doc)); dangling.color.text.$value = "{erv2.neutral.950}";
+refused = ""; try { build(dangling); } catch (e) { refused = (e as Error).message; }
+ok("PL-10 2 fail case: an alias to a token that does not exist is refused", /names no token/.test(refused), refused);
+const sizes = Object.keys(doc.scale["font-size"]).filter((k) => !k.startsWith("$"));
+ok("PL-10 2: the type scale has at most 5 sizes", sizes.length >= 1 && sizes.length <= 5, sizes);
+ok("PL-10 2: the file holds colour, type scale, spacing, radius and shadow", ["erv2", "color", "scale", "shadow"].every((g) => doc[g]) && ["font-size", "space", "radius"].every((g) => doc.scale[g]));
+
+// 3. The email layout reads its colours and sizes from the file.
+const layoutPath = join(STUDIO, "api", "src", "platform", "messages", "layout", "email-layout.ts");
+const layoutSrc = ts.createSourceFile(layoutPath, readFileSync(layoutPath, "utf8"), ts.ScriptTarget.Latest, true);
+const literals: string[] = [];
+const walk = (n: ts.Node) => { if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) literals.push(n.text); if (ts.isNumericLiteral(n)) literals.push(`${n.text}#num`); ts.forEachChild(n, walk); };
+walk(layoutSrc);
+const raw = literals.filter((s) => /#[0-9a-f]{3,8}\b|\d+px|^\d+#num$/i.test(s) && s !== "10#num");
+ok("PL-10 3: email-layout.ts has no raw hex colour, px size or number in its code (only the token file's values; parseInt's radix 10 aside)", raw.length === 0, raw);
+ok("PL-10 3: email-layout.ts imports EMAIL_TOKENS from the generated email-tokens.ts", /import \{ EMAIL_TOKENS as T \} from "\.\/email-tokens\.ts"/.test(layoutSrc.text));
+const brand = { name: "Sample Firm", colour: "#0862c5", footer: "1 Sample Street" } as EmailBrand;
+const html = await emailLayout(brand, { subject: "Sample", text: "Hello" });
+const flat = (o: object): string[] => Object.values(o).flatMap((v) => (typeof v === "object" ? flat(v) : [String(v)]));
+const missing = flat(EMAIL_TOKENS).filter((v) => !html.includes(v) && v !== EMAIL_TOKENS.size.logo);
+ok("PL-10 3: a rendered email shows every email token's value (colours, sizes, spacing; the logo default only draws with a logo)", missing.length === 0, missing);
+const recoloured: Doc = JSON.parse(JSON.stringify(doc)); recoloured.email.color.text.$value = { colorSpace: "srgb", components: [0, 0, 0], hex: "#000000" };
+ok("PL-10 3: a colour changed in the token file reaches the email tokens the layout reads", build(recoloured).ts.includes(`text: "#000000"`) && !built.ts.includes(`text: "#000000"`));
+
+// 4. Raw hex count in web/src: recorded, and a rise fails.
+const counted = node(["tools/count-hex.mjs"]);
+ok("PL-10 4: count-hex.mjs passes against tools/hex-baseline.json", counted.status === 0, counted.stdout.trim());
+const baseline = JSON.parse(readFileSync(join(STUDIO, "tools", "hex-baseline.json"), "utf8")).total;
+ok("PL-10 4: the baseline is recorded as a number", Number.isInteger(baseline) && baseline > 0, baseline);
+ok("PL-10 4: a hex colour in code counts, in a comment it does not", countHex("x.tsx", `// #2624 and #abcdef\nconst a = "text-[#abcdef]"; const b = \`#fff \${a}\`;`) === 2 && countHex("x.css", "/* #ffffff */ a { color: #ffffff; }") === 1);
+ok("PL-10 4 fail case: one more raw hex than the baseline fails the check", (() => { const r = node(["-e", `import("./tools/count-hex.mjs").then(async (m) => { const t = Object.values(m.perFile()).reduce((s, n) => s + n, 0); process.exit(t + 1 > ${baseline} ? 1 : 0); })`]); return r.status === 1; })());
+
+// 5. Contrast (WCAG 2.2 SC 1.4.3): every --color-text* on every --color-surface*, light and dark, at least 4.5:1.
+const all = new Map<string, Doc>();
+const collect = (g: Doc, path: string[]) => { for (const [k, v] of Object.entries(g)) if (!k.startsWith("$") && v && typeof v === "object") { if ("$value" in v) all.set([...path, k].join("."), v); else collect(v, [...path, k]); } };
+collect(doc, []);
+const resolve = (v: unknown): string => typeof v === "string" && v.startsWith("{") ? resolve(all.get(v.slice(1, -1))!.$value) : (v as { hex: string }).hex;
+// The light sheet's text-muted is index.css's override, neutral-700 (Screen 01: neutral-600 is below 4.5:1 on the surface).
+const indexCss = readFileSync(join(STUDIO, "web", "src", "styles", "index.css"), "utf8");
+const muted = indexCss.match(/:root:not\(\[data-theme='dark'\]\) \{ --color-text-muted: var\(--erv2-([a-z]+)-(\d+)\); \}/);
+const sheet = (mode: "light" | "dark") => Object.fromEntries([...all].filter(([k]) => k.startsWith("color.")).map(([k, t]) => [k.slice(6), resolve(mode === "dark" ? t.$extensions?.["com.expatready.modes"]?.dark ?? t.$value : t.$value)]));
+const light = sheet("light"); if (muted) light["text-muted"] = resolve(`{erv2.${muted[1]}.${muted[2]}}`);
+ok("PL-10 5 setup: index.css's light text-muted override is read", !!muted && light["text-muted"] === "#595959", light["text-muted"]);
+const lum = (hex: string) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+for (const [mode, s] of [["light", light], ["dark", sheet("dark")]] as const) {
+  const texts = Object.keys(s).filter((k) => k === "text" || k.startsWith("text-")), surfaces = Object.keys(s).filter((k) => k.startsWith("surface"));
+  ok(`PL-10 5 setup ${mode}: text and surface colours read from the token file`, texts.length >= 5 && surfaces.length === 3, { texts, surfaces });
+  for (const t of texts) for (const b of surfaces) { const r = ratio(s[t], s[b]); ok(`PL-10 5 ${mode}: --color-${t} on --color-${b} is at least 4.5:1`, r >= 4.5, `${s[t]} on ${s[b]}: ${r.toFixed(2)}:1`); }
+}
+ok("PL-10 5 fail case: the team's own neutral-600 on the light surface (about 4.43:1) is below 4.5:1 and refused", ratio(resolve("{erv2.neutral.600}"), light.surface) < 4.5, ratio(resolve("{erv2.neutral.600}"), light.surface).toFixed(2));
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

@@ -1,5 +1,6 @@
 @import "tailwindcss";
-@import "./tokens.css";
+@import "./tokens.css"; /* generated from tokens.tokens.json by tools/tokens.mjs (PL-10) */
+@import "./fonts.css";
 @import "./levels.css"; /* studio level tokens, after the team's tokens (W1-visual-system) */
 @source "../";
 /* Same dark-mode key as the team's index.css: data-theme on <html>. */
