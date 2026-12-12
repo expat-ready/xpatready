@@ -107,7 +107,10 @@ try {
   const before = await qOf();
   const list = await run(() => inA(() => runtime.importedValues(officer, ID)));
   const item = list.body?.items?.[0];
-  const today = new Date().toISOString().slice(0, 10);
+  // The line's date is the firm's own day in its zone (firm-day check), never the UTC date.
+  const { localDate, readFirmCalendar } = await import("../api/src/platform/calendar/working-days.ts");
+  const zoneA = await inA(async () => (await readFirmCalendar(db, FA)).zone);
+  const today = localDate(zoneA, new Date());
   ok("AG7-IMPORTCASE DW3 fail: before the confirm the imported value fills no form (the question has no answer) and waits on Verify imported values as a proposal, with where, when and who",
     !before?.answer && list.status === 200 && list.body?.items?.length === 1 && item?.state === "PROPOSED" && item?.value === "Importedsurname" && item?.line === `Imported from old-system.csv, ${today}, by staff:ag7-check`,
     { answer: before?.answer, list: list.body });
@@ -230,6 +233,13 @@ try {
   const went9 = await startNext();
   ok("AG7-IMPORTCASE DW9 pass: confirmed first, the next stage starts",
     ok9?.status === 200 && went9.status === 201 && /^ENDED_NEXT_STARTED,CURRENT/.test(stages9() ?? ""), { confirm: ok9?.status, went: [went9.status, went9.body?.detail], stages: stages9() });
+
+  // Lead 7 on #6424 (firm-day check): an import made late in the evening in the firm's zone is dated that day, not the
+  // next UTC day (03:00 UTC on 12 Dec is still 11 Dec in Toronto).
+  const { importedLine } = await import("../api/src/case-import.ts");
+  const late = importedLine({ sourceName: "old-system.csv", importedAt: new Date("2026-12-12T03:00:00Z"), importedBy: "user-O" }, "America/Toronto");
+  ok("AG7-IMPORTCASE firm day fail (Lead 7): an import at 22:00 in Toronto (03:00 UTC the next day) reads the firm's day, never the UTC date",
+    late === "Imported from old-system.csv, 2026-12-11, by user-O", { late });
 
   // Review r1 I4: the rollback is one transaction and clears the migration's own row (as the 13 before it).
   const { readFileSync } = await import("node:fs");

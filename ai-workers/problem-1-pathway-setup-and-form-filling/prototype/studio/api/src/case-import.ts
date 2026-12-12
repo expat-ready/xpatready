@@ -13,6 +13,7 @@ import { fail } from "./core.ts";
 import { isFilingFact } from "../../engine/resolver.ts";
 import { USES_REPRESENTATIVE } from "../../engine/runtime/team.ts";
 import { PutAnswer } from "../../contracts/runtime.ts";
+import { localDate } from "./platform/calendar/working-days.ts";
 
 /** Break r1 F4: blank in any shape (spaces, an empty list or group), as saveAnswer's background rule reads it. */
 const isBlank = (v: unknown): boolean => v === null || v === undefined || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && v.every(isBlank)) || (typeof v === "object" && !Array.isArray(v) && Object.values(v as object).every(isBlank));
@@ -81,5 +82,6 @@ export function proposalProblem(snap: ImportSnapshot, v: { subject: string; fact
   return value.success ? null : `${v.fact}: ${value.error.issues[0]?.message ?? "this value cannot be saved."}`;
 }
 
-/** "imported from <source>, <date>, by <user>" (AG-7-63 rule 3): the line every proposal shows. */
-export const importedLine = (v: { sourceName: string; importedAt: Date; importedBy: string }) => `Imported from ${v.sourceName}, ${v.importedAt.toISOString().slice(0, 10)}, by ${v.importedBy}`;
+/** "imported from <source>, <date>, by <user>" (AG-7-63 rule 3): the line every proposal shows. The date is the firm's
+ *  own day in its zone (`zone`: readFirmCalendar's), never the UTC date (firm-day check, Lead 7 on #6424). */
+export const importedLine = (v: { sourceName: string; importedAt: Date; importedBy: string }, zone: string) => `Imported from ${v.sourceName}, ${localDate(zone, v.importedAt)}, by ${v.importedBy}`;

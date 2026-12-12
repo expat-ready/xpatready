@@ -54,6 +54,7 @@ export const STAGE_RECORD = "stage_record";
 import { ASKED_RELATIONS, cellAsked, isListRelation, listWords, relativeKey, relativeOf, SUBJECT_OR_RELATIVE, type Relation } from "../../engine/runtime/relatives.ts";
 import { clientNotesOf } from "./case-notes/service.ts"; // CS-NT1 part 1: the client case read
 import { ConfirmImported, ImportedCase, importedLine, refuseCarriedSteps, writeProposals } from "./case-import.ts"; // AG7-IMPORTCASE
+import { readFirmCalendar } from "./platform/calendar/working-days.ts"; // AG7-IMPORTCASE: the firm's day on an imported line
 
 type H = string | undefined;
 function parse<S extends z.ZodType>(schema: S, input: unknown): z.infer<S> {
@@ -468,12 +469,13 @@ export class Runtime {
     const c = await this.reach(actor, caseId, "read");
     if (!isOfficer(actor)) fail("Imported values are verified by the case officer.", HttpStatus.FORBIDDEN);
     const label = new Map(c.participants.map((p) => [p.subjectId, p.subject.label]));
+    const zone = (await readFirmCalendar(this.db, c.firmId!)).zone; // the firm's day on each line
     const rows = await this.db.caseImportedValue.findMany({ where: { caseId: c.id }, orderBy: [{ importedAt: "asc" }, { fact: "asc" }, { id: "asc" }] });
     // Review r1 I2 (AG-7-117 rules 6, 10): each proposal shows the person's answer as it is now (someone may have answered
     // since the import); the confirm names that answer's id, so it never silently replaces a newer one.
     const held = rows.length ? await this.db.clientCanonicalAnswer.findMany({ where: { subjectId: { in: [...new Set(rows.map((v) => v.subjectId))] }, canonicalFieldKey: { in: [...new Set(rows.map((v) => v.fact))] }, rowKey: null, supersededById: null }, select: { id: true, subjectId: true, canonicalFieldKey: true, valueJson: true } }) : [];
     const currentOf = (v: { subjectId: string; fact: string }) => held.find((a) => a.subjectId === v.subjectId && a.canonicalFieldKey === v.fact);
-    return { case_id: c.id, origin: c.origin, items: rows.map((v) => { const now = currentOf(v); return { id: v.id, subject_id: v.subjectId, person: label.get(v.subjectId) ?? null, fact: v.fact, value: v.valueJson, state: v.state, line: importedLine(v), current: now ? { id: now.id, value: now.valueJson } : null, confirmed_by: v.confirmedBy, confirmed_at: v.confirmedAt, answer_id: v.answerId }; }) };
+    return { case_id: c.id, origin: c.origin, items: rows.map((v) => { const now = currentOf(v); return { id: v.id, subject_id: v.subjectId, person: label.get(v.subjectId) ?? null, fact: v.fact, value: v.valueJson, state: v.state, line: importedLine(v, zone), current: now ? { id: now.id, value: now.valueJson } : null, confirmed_by: v.confirmedBy, confirmed_at: v.confirmedAt, answer_id: v.answerId }; }) };
   }
 
   /** AG7-IMPORTCASE (AG-7-63 rule 3, AG-7-117 rule 2(i)): the officer confirms one imported value; it becomes the person's
@@ -494,8 +496,9 @@ export class Runtime {
       if (row?.state !== "PROPOSED") refused("This imported value was confirmed by someone else at the same moment; the person's answer holds it.");
       await tx.caseImportedValue.update({ where: { id: v!.id }, data: { state: "CONFIRMED", confirmedBy: actor.id, confirmedAt: new Date(), answerId } });
     });
-    await this.audit.log(c.workspaceId, actor.id, "confirmed", "imported value", v!.id, `${actor.name} confirmed the imported ${v!.fact} on case ${short(c.id)} (${importedLine(v!)})`);
-    return { ...saved, imported: importedLine(v!) };
+    const line = importedLine(v!, (await readFirmCalendar(this.db, c.firmId!)).zone);
+    await this.audit.log(c.workspaceId, actor.id, "confirmed", "imported value", v!.id, `${actor.name} confirmed the imported ${v!.fact} on case ${short(c.id)} (${line})`);
+    return { ...saved, imported: line };
   }
 
   async get(actor: Actor, caseId: string) {
