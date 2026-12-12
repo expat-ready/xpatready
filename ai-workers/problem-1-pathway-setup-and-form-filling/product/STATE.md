@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_97fd8a41-486f-4df4-a584-561b6bd0ea9e Lead 6 · 12 Dec 10:12 IST (takes over from Lead 5 local_3d451e98 at ~70% context, P-286/P-446; hand-over lead5-handover.md in notes folder local_0019803e)
+current_lead: local_4ced3215-da7d-4910-93ca-9f63385ecf3e Lead 7 · 12 Dec 10:58 IST (takes over from Lead 6 local_97fd8a41 at ~70% context, P-286/P-446; hand-over lead6-handover.md in notes folder local_0019803e)
 
 updated: 2026-12-12 10:12 IST (Lead 5 hands over to Lead 6 local_97fd8a41 at ~70% context; hand-over lead5-handover.md in notes folder local_0019803e; day list night/NIGHT-LIST.md)
 
