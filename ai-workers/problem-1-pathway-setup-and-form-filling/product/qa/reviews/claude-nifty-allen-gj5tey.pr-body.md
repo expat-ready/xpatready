@@ -31,6 +31,12 @@ On the demo: nothing changes (no product code; the 13 Dec demo copy is untouched
 
 Docs read: none (no new library API)
 
+## Review round 1 (at f9ee766021f41552c5ed57a5da538f29ad45402c; verdict Changes)
+* I1 two wrong citations: line 27 now cites `demo-off.ts:20` and `main.ts:247`; line 29 cites RUNBOOK `:44` and `:50`. Fixed in 25e546da9d.
+* I2 line 28 read a conditional sentence in #6625 as fact: now cites dry run 48969884616 and #6625's table, and says how the firms reached staging is not known. SE-2's carrier is now STAGING-DEMO-FIRM's staging-only seed route, waiting on #6625. Question 2 cites the table. Fixed in 25e546da9d.
+* I3 SE-1's residue check would refuse the Sample watermark: it now checks the person-name fields only. Fixed in 25e546da9d.
+* Nits: `specimen()` wording; the IMM 5484 page-number note; `fee-table.json:27-57`; line 32 quotes #6625; the Super Visa employer-letter point. All done in 25e546da9d.
+
 ## Questions
 For the founder, through the tech lead: the three questions at the end of the page, each with a recommendation.
 
