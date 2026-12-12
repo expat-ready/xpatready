@@ -40,6 +40,8 @@ Reviewer: Changes (1 Important, 2 Nit; `screens/CP1-PORTAL-SWITCH/review.md`). B
 ## CI fix after round 2 (head 5370582, part 12)
 `pr-suites` part 12 failed `check_pf28_inputs.ts`: its sweep probes `PUT …/portal-switch` with an id no case has, and the route looked the case up (404) before reading the body, where PF-28 wants 422. Fixed: a malformed id is still the one 404 before the body; then the body (422); then the case (404). New fail case in `check_cp1_portal_switch.ts` (wrong body on an unknown id → 422; on a malformed id → 404): 33 passed. `check_pf28_inputs.ts` on a fresh isolated copy (`isolated.sh runtime_pf28sw 4433 … PLATFORM_IDENTITY=local`): exit 0, 52/52. `npm run typecheck`: no new errors. Part 9 (`check_csv1_inputs.ts`, main's `case-links.ts`) is main's: fix lane CSV1-RQ07-ZOD.
 
+Part 22 (`check_case_rq04_client_kind.ts`, head 5370582) is main's: RQ-04's check demands its migration be the newest of all, and main's own RQ-07 migration `20261212160000_shared__rq07_case_links` is later. This PR's own SW6 had the same flaw, so it now checks a fixed stamp (later than main's newest at build, 20261212160000) instead of "the newest of all": 34 passed.
+
 ## Not built (said here)
 * A staff screen for the toggle and the default (the row says runtime; the routes are ready for a screens row).
 * The messaging and firm-produced-documents switches (later rows, as the row says).

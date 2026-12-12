@@ -6,7 +6,7 @@
 //     keeps the value it had (SA-06 v3.20:1400 "on new cases"), with one line saying how many.
 // SW4 each change writes one audit line (none for a no-change or a refusal); the default's through the settings home.
 // SW5 the read port (portalOn) gives the case's own value over the default. SW6 the migration is additive and its stamp is
-// later than every other migration (P-600); a wrong body is 422 with nothing written.
+// later than every migration on main when the row was built (P-600); a wrong body is 422 with nothing written.
 // One process: a scratch database (every migration, PF-3's Sample seed) and a small Nest app of PF-4's, PF-4p's and this
 // feature's classes. US$0, no model call.
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_cp1_portal_switch.ts
@@ -41,7 +41,12 @@ const call = async (base: string, method: string, path: string, o: { token?: str
 // SW6 (P-600): read before the scratch database, from the folder names alone.
 const migs = readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort();
 const mine = migs.filter((m) => m.endsWith("_platform-client-identity__cp1_portal_switch"));
-ok("CP1-PORTAL-SWITCH SW6 pass: one migration folder, and its stamp is later than every other migration (P-600)", mine.length === 1 && migs[migs.length - 1] === mine[0], migs.slice(-3));
+// P-600: later than every migration on main when the row was built (main's newest then: 20261212160000_shared__rq07_case_links).
+// A fixed stamp, never "the newest of all": a later row's migration must not turn this check red (as RQ-04's did on #6649).
+const MAIN_NEWEST_AT_BUILD = "20261212160000";
+ok("CP1-PORTAL-SWITCH SW6 pass: one migration folder, its stamp later than every migration on main when the row was built (P-600)",
+  mine.length === 1 && mine[0].slice(0, 14) > MAIN_NEWEST_AT_BUILD && migs.filter((m) => m !== mine[0] && m.slice(0, 14) === mine[0].slice(0, 14)).length === 0, { mine, last: migs.slice(-3) });
+ok("CP1-PORTAL-SWITCH SW6 fail: a stamp not after main's newest at build would be refused (the same rule on 20261212160000)", !("20261212160000" > MAIN_NEWEST_AT_BUILD));
 const body = readFileSync(join(MIG, mine[0] ?? "x", "migration.sql"), "utf8").split("\n").filter((l) => !/^\s*--/.test(l) && l.trim()).join("\n");
 ok("CP1-PORTAL-SWITCH SW6 pass: the migration only adds one nullable column (no DROP, UPDATE, DELETE, NOT NULL or DEFAULT)",
   /^ALTER TABLE "platform_client_case_visibility" ADD COLUMN "portal_on" BOOLEAN;$/.test(body.trim()), body);
