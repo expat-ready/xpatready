@@ -1,46 +1,64 @@
-Title: runtime: QA-1078 (R1.5) — a passkey session survives a page load on staging: the refresh's cause from Cognito's own answer, the walk's reload step, and a stop in the passkey session fails the walk
+Title: runtime: QA-1078 (R1.5) — the passkey session was never lost: a typed address after a full load drew the old workspace tab (one tab id twice); the fix, the walk's reload step, and a stop in the passkey session fails the walk
 
 No migration; no shared contract changed. Identity path: the Lead reads the diff first (P-823).
 
 ## Explainer
-What changed: (draft, evidence first) nothing in the app yet. This PR first establishes, from Cognito's own answer on staging, why the session a passkey sign-in gives is lost after a full page load (staging-walk runs 48864694868 and 48855456941: step 6 stops on a 30 s wait at /account), then fixes it.
-Why: R1.5 ("a passkey signs in on the real pool"): the session it gives must last like a password session does (concept PF-4bp M2).
-What could break: the staff refresh door (POST /api/platform/session/refresh) for passkey sessions; password sessions keep their own path.
+What changed: the workspace tabs (web/src/components/workspace.tsx) never let a kept tab join under an id the page already shows, and read a saved tab list with each id once. The staging walk gets a "reloaded: still signed in" step after the passkey sign-in, a stop in the passkey session fails the run, and a stopped walk prints the page's state with a screenshot. The refresh door logs why it says "sign in again" (fixed phrases, never a value).
+Why: on staging, `/cases` then a typed `/account` showed the case list, so the walk's step 6 waited 30 s for Profile's passkey list (runs 48864694868, 48855456941). This read as a lost passkey session. It was not.
+What could break: which workspace tab shows after a full page load when the person's saved tabs join. Password and passkey sign-in and the refresh door are not changed (log lines only).
 
 ## What and why
-Row QA-1078 (qa/BUGS.md, Major, from qa capability R1.5 on #6509), item R1.5. Lead 4 on #6509: one runtime lane takes the fix, a walk step "reloaded: still signed in" right after the passkey sign-in, and a run that fails when the passkey session stops.
+Row QA-1078 (qa/BUGS.md, Major, from qa capability R1.5 on #6509), item R1.5. Lead 4 on #6509: one runtime lane takes the fix, a walk step "reloaded: still signed in" right after the passkey sign-in, and a run that fails when the passkey session stops. Lead 5 on #6520: find what drops the session on a page load, fix it evidence-first with a failing-then-passing check.
 
 ## Cause (evidence before code; founder 12 Dec via Founder desk 24)
-**Cognito's own answer (CloudTrail, read by the Founder desk in CloudShell, 12 Dec ~09:45 IST, window 2026-12-11T19:05Z–20:25Z, 184 cognito-idp events; https://github.com/expat-ready/xpatready/pull/6520#issuecomment-7644006439): every `AdminInitiateAuth REFRESH_TOKEN_AUTH` answered ok (8 of 8), no error code on any refresh.** So Cognito did not refuse a refresh: the secret-hash, revoked-token and flow-not-allowed causes are ruled out by Cognito's answer. Still to read (asked: https://github.com/expat-ready/xpatready/pull/6520#issuecomment-7644030589): which client made each refresh. If the Passkey client did, our own check refused the token Cognito gave; if not, our server never asked Cognito. The only Cognito errors in the window: 36 × `SetUserMFAPreference` → InvalidParameterException "WebAuthn MFA requires enabling an additional MFA setting." (passkey-door.ts settle; logged and swallowed, the list still shows: a separate finding).
-Known before that read, each from its source:
-* The walk's log (job 150264742207): steps 1-4 PASS (passkey sign-in PASS); `goto /cases` shows no case; step 6 `goto /account` waits 30 s for the passkey list and stops; the clean-up's password session (also a full load of /account) works. So the refresh cookie path works for the App client and not for the passkey session.
-* A full load keeps no token in the page (AG1-D20 (6)): the page asks POST /api/platform/session/refresh with the HttpOnly cookie; for a passkey session the server refreshes through the Passkey client (`cognito-passkey.ts` refresh: AdminInitiateAuth REFRESH_TOKEN_AUTH {REFRESH_TOKEN, SECRET_HASH(username claim)}). Every refusal there answers 401 SIGN_IN_AGAIN with no log line, so staging's API log cannot name the cause today.
-* AWS, "Computing secret hash values" (https://docs.aws.amazon.com/cognito/latest/developerguide/signing-up-users-in-your-app.html, read 12 Dec 2026): "When your app requests new tokens in an authentication operation with REFRESH_TOKEN_AUTH, the value of the username element depends on your sign-in attributes. When your user pool doesn't have username as a sign-in attribute, set the secret hash username value from the user's sub claim from their access or ID token. When username is a sign-in attribute, set the secret hash username value from the username claim." The staff pool signs in by email only (`deploy/cdk/lib/service.ts` `signInAliases: { email: true }`), so AWS asks for the `sub`; the code sends the `username` claim. Whether those differ on the staging pool is what CloudTrail's errorMessage settles.
-* AWS, "Logging Amazon Cognito API calls with AWS CloudTrail" (https://docs.aws.amazon.com/cognito/latest/developerguide/logging-using-cloudtrail.html, read 12 Dec 2026): "Amazon Cognito logs user pool events to CloudTrail as management events" and "CloudTrail logs management event API operations by default": the walk's refresh call and its errorCode/errorMessage are in staging's event history.
+**The session was not lost. The page showed the wrong workspace tab.** The chain, each link from its source:
+1. Cognito did not refuse a refresh. CloudTrail (desk, https://github.com/expat-ready/xpatready/pull/6520#issuecomment-7644006439): 8 of 8 `REFRESH_TOKEN_AUTH` answered ok.
+2. Our server did not refuse either. The app log (https://github.com/expat-ready/xpatready/pull/6520#issuecomment-7644255951): every `POST /api/platform/session/refresh` answered 200, with no 401 or 5xx on any session or passkey route.
+3. The page had everything it needed (https://github.com/expat-ready/xpatready/pull/6520#issuecomment-7644522736):
+   * 05-case-list.png is signed in.
+   * At 19:12:39, the `/account` load made me/account and me/passkeys 200 (326 ms) calls, and also runtime/cases and runtime/at-risk. Those two are the case list's calls, on the Profile load.
+   * Then no app call for about 29 s, until the clean-up's fresh page.
+4. Why (web/src/components/workspace.tsx):
+   * A full load builds its tabs in `load()` from the "local" list, before the refresh brings the session back.
+   * The page saves the "local" list and the person's own list together, so the "local" list holds the person's tab ids.
+   * `load()` moves the shown tab (id A, last at /cases) to the typed `/account`.
+   * When the session comes back, the person's kept tabs join, filtered by address only. The kept copy of tab A (still /cases) joins too.
+   * Result: two tabs share id A, and the old address (the case list) is drawn over Profile. The saved list then holds A twice.
+   * Whether it shows depends on the order React keeps duplicate keys in. That is why the walk passed on a local copy and failed on staging.
+5. Reproduced on an isolated copy (local stand-in, the remembered session): `/cases` typed, then `/account` typed, lands at `/cases` and the stored list is `["<A>","<A>"]` (below, "before").
 
-## Plan
-1. Ask for the one CloudShell read (Questions) that prints Cognito's answer to each AdminInitiateAuth during the two walks.
-2. Walk (`tests/check_r15_staging_walk.ts`): a step "reloaded: still signed in" right after the passkey sign-in, printing the refresh answer's status and problem code (never a token); a stop in the passkey session (steps 4, the reload, 5's loads, 6) fails the run whatever WALK_GATE says (Lead 4 on #6509).
-3. API: every "sign in again" in the refresh door names its reason in one log line (a fixed word, never a value), and the Passkey client's refused refresh logs Cognito's error name.
-4. The fix, from the answer CloudTrail gives, with a local fail→pass check (the fake made to answer as Cognito did).
+The fix:
+* A kept tab whose id the page already shows does not join. That tab is the one now shown, moved to the typed address, as Lead 13's rule says.
+* A saved list is read with each id once, so a list an older page saved with one id twice cannot draw two tabs.
 
-## Done when; stop after 3 tries on any one failing check
-Done when: `tests/qa/check_qa1078_staging_passkey_session.sh` passes on the newest staging-walk run on main after the merge and a staging deploy (run link here), the walk's new reload step prints PASS, and a local check of the refresh path (a passkey session refreshed, then a page load stays signed in) fails on today's main and passes after on a fresh isolated copy.
+Separate (not this row): the 36 × `SetUserMFAPreference` InvalidParameterException "WebAuthn MFA requires enabling an additional MFA setting." come from passkey-door.ts settle, which asks at every list and at each passkey sign-in, then logs and swallows the refusal. The pool and user reads are with the tech lead (infra Question, https://github.com/expat-ready/xpatready/pull/6520#issuecomment-7644265761). Suggested as its own row; no pool setting changed here.
 
-Mutation: (to come with the fix)
+## Done when; stop after 2 tries on any refused step
+* `tests/qa/check_qa1078_staging_passkey_session.sh` passes on the newest staging-walk run on main after the merge and a staging deploy (run link here).
+* The walk's new reload step prints PASS.
+* A local check fails on today's main and passes after, each on a fresh isolated copy: `tests/check_qa1078_typed_address_tabs_browser.ts` (below).
 
-## Checks so far (steps 2-3; the fix waits for Cognito's answer)
-* `tsx --tsconfig api/tsconfig.json tests/check_pf4bp_passkey_manage.ts`: 42 passed, 0 failed (exit 0); its refusals now log e.g. "passkeys: Cognito refused a refresh (NotAuthorizedException)" and "staff refresh: sign in again (the provider refused the refresh token; a passkey session)".
-* `tsx --tsconfig api/tsconfig.json tests/check_pf4br_refresh.ts`: 76 passed, 0 failed (exit 0); every refusal reason logged by a fixed phrase, no value.
-* `npx eslint` on the 3 touched code files: exit 0. `run-suites.sh --changed` selects ALL (shared files); per `/next` §4 only the touched files' suites ran here.
-* Prepared (Lead 4: ready for each answer): `tsx --tsconfig api/tsconfig.json tests/check_qa1078_passkey_refresh.ts --cognito fake`: 2 passed (exit 0); `--cognito username` (the fake gives a pool username other than the sub and takes the sub in a refresh's SECRET_HASH, AWS's rule): 1 passed, 1 failed (exit 1) on this head; the matching fix waits, uncommitted, for CloudTrail's errorCode (https://github.com/expat-ready/xpatready/pull/6520#issuecomment-7643486884).
-* The walk (`tests/check_r15_staging_walk.ts`) needs staging's secret: it runs after the merge and deploy (staging-walk.yml, unchanged).
+Mutation: dropping only the new id filter (`&& !ids.has(t.id)`) and rebuilding a fresh copy (runtime_qa1078d): 5 of 8 passed, 3 failed (the typed /account shows the case list; one id twice; the fail-guard). Mutant killed; the fix was restored.
+
+## Checks
+* `tests/check_qa1078_typed_address_tabs_browser.ts`, each run on a fresh isolated copy started with `PLATFORM_IDENTITY=local`:
+  * **before** (the workspace.tsx change stashed, copy runtime_qa1078b): 4 of 8 passed, exit 1. "/cases, then /account typed" answered `{"at":"/cases","h1":"Cases","passkeys":false}`; the saved list was `["uclinpn2","uclinpn2"]`.
+  * **after** (copy runtime_qa1078c): 8 of 8 passed, exit 0.
+* Other checks on copy runtime_qa1078c:
+  * `tests/check_pf31_multitab_browser.ts` (the workspace tabs): 76 of 76 passed, exit 0.
+  * `tests/check_qa1075_case_session_restore_browser.ts` (a typed address after a full load): 11 of 11 passed, exit 0.
+* `tsx --tsconfig api/tsconfig.json tests/check_pf4bp_passkey_manage.ts`: 42 passed (exit 0). Refusals now log, for example, "passkeys: Cognito refused a refresh (NotAuthorizedException)".
+* `tsx --tsconfig api/tsconfig.json tests/check_pf4br_refresh.ts`: 76 passed (exit 0). Every "sign in again" reason is logged by a fixed phrase, never a value.
+* `tsx --tsconfig api/tsconfig.json tests/check_qa1078_passkey_refresh.ts --cognito fake`: 2 passed (exit 0). This is an adapter-level check of a passkey session refresh. Its `--cognito username` mode (a pool username other than the sub) shows the AWS secret-hash rule for a pool without username sign-in. CloudTrail ruled that cause out on staging, so no change is made for it here.
+* The local staging walk (`tests/check_r15_staging_walk.ts`, a scratch staff member with an authenticator key on an isolated copy): every step passed twice, including "reloaded: still signed in (refresh answered: 200)". On staging it runs after the merge and deploy (staging-walk.yml, unchanged).
+* `npx eslint` on the touched files: exit 0. `run-suites.sh --changed` selects ALL (shared files), so per `/next` §4 only the touched files' suites ran here.
 
 ## Questions
-* Question for the tech lead (one read in the founder's AWS CloudShell, read only, settles the cause): https://github.com/expat-ready/xpatready/pull/6520#issuecomment-7642845927
+* Question for the tech lead (answered: CloudTrail, app log, desk reads): https://github.com/expat-ready/xpatready/pull/6520#issuecomment-7642845927
+* Question for the tech lead (infra, open, not blocking): pool and user MFA settings for the SetUserMFAPreference refusals, https://github.com/expat-ready/xpatready/pull/6520#issuecomment-7644265761
 
-Duplicate check: searched open PRs (26 at 12 Dec 08:2x IST: only #6509, qa's report that raised QA-1078), git log origin/main for "QA-1078", "cognito-passkey", "REFRESH_TOKEN_AUTH" (last change PF-4bp-stg2 #6393), qa/BUGS.md (QA-1078 itself); none.
-Docs read: none yet (no new library API).
+Duplicate check: searched open PRs (26 at 12 Dec 08:2x IST: only #6509, qa's report that raised QA-1078), git log origin/main for "QA-1078", "cognito-passkey", "REFRESH_TOKEN_AUTH", "workspace.tsx" (last change on main: IR-12, 26781319f4), qa/BUGS.md (QA-1078 itself); none.
+Docs read: AWS "Computing secret hash values" and "Logging Amazon Cognito API calls with AWS CloudTrail" (docs.aws.amazon.com, read 12 Dec 2026); no new library API.
 Cost: US$0 (no model call; live AI off).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

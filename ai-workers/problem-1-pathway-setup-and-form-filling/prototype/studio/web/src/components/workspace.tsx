@@ -86,11 +86,13 @@ const keptTab = (t: unknown): t is { id: string; path: string; title: string } =
   const x = t as { id?: unknown; path?: unknown; title?: unknown } | null;
   return !!x && typeof x.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(x.id) && typeof x.path === "string" && x.path.startsWith("/") && !x.path.startsWith("//") && x.path.length <= 2000 && typeof x.title === "string";
 };
-/** One owner's kept tabs (well formed only). */
+/** Each id once, the first kept (QA-1078: a list saved with one id twice is read as the first of them). */
+const onceEach = <T extends { id: string }>(ts: T[]) => { const seen = new Set<string>(); return ts.filter((t) => !seen.has(t.id) && !!seen.add(t.id)); };
+/** One owner's kept tabs (well formed only, each id once). */
 function keptTabsOf(owner: string): Tab[] {
   try {
     const s = JSON.parse(sessionStorage.getItem(storeOf(owner)) ?? "null") as { tabs?: unknown } | null;
-    return Array.isArray(s?.tabs) ? s.tabs.filter(keptTab).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0 })) : [];
+    return Array.isArray(s?.tabs) ? onceEach(s.tabs.filter(keptTab)).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0 })) : [];
   } catch { return []; }
 }
 /** The tabs kept in this browser tab, only when they are this session's (break B1: never the last person's). */
@@ -100,7 +102,7 @@ function load(): { tabs: Tab[]; active: string; dropped: boolean } {
     const s = JSON.parse(sessionStorage.getItem(storeOf(ownerNow())) ?? "null") as { tabs?: unknown } | null;
     keptActive = (s as { active?: unknown } | null)?.active ?? null;
     if (s && Array.isArray(s.tabs))
-      tabs = s.tabs.filter(keptTab).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0 }));
+      tabs = onceEach(s.tabs.filter(keptTab)).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0 }));
   } catch { /* none kept */ }
   const cur = here(), same = tabs.find((t) => itemOf(t.path) === itemOf(cur)), usr = (window.history.state as { usr?: unknown } | null)?.usr ?? null;   // a reload keeps the entry's router state
   if (same) { same.path = cur; same.state = usr; return { tabs, active: same.id, dropped: false }; }
@@ -264,8 +266,12 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
         // every other staff member's kept list goes. A change from one person to another still starts afresh (below).
         shownOwner.current = owner;
         try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(`${STORE}:`) && k !== storeOf(owner) && k !== storeOf("local")) sessionStorage.removeItem(k); } catch { /* none kept */ }
-        const items = new Set(now.current.tabs.map((t) => itemOf(t.path)));
-        const joining = keptTabsOf(owner).filter((t) => !items.has(itemOf(t.path)));
+        // QA-1078: a full load builds its tabs from the "local" list before the session is back, and that list holds the
+        // ids of this person's tabs (both are saved from the same page), so the shown tab may already carry a kept tab's id
+        // (load() moved it to the typed address): that kept tab is the one now shown and never joins again. Two tabs with one
+        // id drew the old address over the new one (/account after /cases showed the case list, on staging and locally).
+        const items = new Set(now.current.tabs.map((t) => itemOf(t.path))), ids = new Set(now.current.tabs.map((t) => t.id));
+        const joining = keptTabsOf(owner).filter((t) => !items.has(itemOf(t.path)) && !ids.has(t.id));
         if (joining.length) { const tabs = [...now.current.tabs, ...joining].slice(0, TAB_CAP); now.current = { ...now.current, tabs }; setWs((st) => ({ ...st, tabs })); }
         return;
       }
