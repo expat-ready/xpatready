@@ -233,7 +233,7 @@ function ConsentStep({ token, w, onOpened, onNeedCode, onChanged, fail }: { toke
     <form onSubmit={go} noValidate className="flex flex-col gap-4">
       <StepHeading>Agree to sign electronically</StepHeading>
       <div className="flex items-start gap-3">
-        <input id={id} type="checkbox" checked={agree} onChange={(e) => { setAgree(e.target.checked); setError(null); }} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-err` : undefined} className="mt-0.5 size-5 shrink-0 accent-[var(--color-primary,#0b5fa5)]" />
+        <input id={id} type="checkbox" checked={agree} onChange={(e) => { setAgree(e.target.checked); setError(null); }} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-err` : undefined} className="mt-0.5 size-6 shrink-0 accent-[var(--color-primary,#0b5fa5)]" />
         <label htmlFor={id} dir="auto" className="text-sm">{w.consentText}</label>
       </div>
       {error ? <p id={`${id}-err`} role="alert" className="text-sm text-text-danger">{error}</p> : null}
