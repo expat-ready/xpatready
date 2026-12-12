@@ -1,0 +1,2 @@
+Entry points: `refuseActorHeader(headers, path)` and `CASE_SIDE` (IJ-3, P-841): off a local copy (PLATFORM_ENVIRONMENT test or production) a request carrying `x-actor` is refused 401 ACTOR_HEADER_REFUSED on every case and Studio route (ConfigReadGuard, before any handler); a case path (`CASE_SIDE`: /api/runtime/*, /api/releases, /api/activity) that also carries `x-staff-session` is the case door's; open reads are refused too (who-am-I); link routes ignore the header.
+Tests: `tests/check_ij3_no_actor_header.ts`
