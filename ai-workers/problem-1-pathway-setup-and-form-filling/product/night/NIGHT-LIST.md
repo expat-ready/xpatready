@@ -37,6 +37,7 @@ Go given:
 | 24 | fix | /next evidence the PL-22a early look | briefs/2026-12-13-24.md | |
 | 25 | fix | /next runtime CP1-PORTAL-SWITCH | briefs/2026-12-13-25.md | |
 | 26 | fix | /next runtime READY-RECORDS-TAIL | briefs/2026-12-13-26.md | |
+| 27 | fix | /next runtime CSV1-RQ07-ZOD | briefs/2026-12-13-27.md | |
 
 <!-- One row per session to start. Kind is one of:
   fix           a builder lane; Target is its command, e.g. "/next runtime PIPE-247b"
