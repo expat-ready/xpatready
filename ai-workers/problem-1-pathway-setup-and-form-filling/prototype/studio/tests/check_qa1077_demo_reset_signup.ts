@@ -68,6 +68,10 @@ const casesOf = (f: Firm) => Number(sql(`select count(*) from runtime_case where
 const realCases = (f: Firm) => Number(sql(`select count(*) from runtime_case c join workspace w on w.id = c.workspace_id where c.firm_id = '${f.id}' and w.key = 'real'`));
 const firmLeft = (f: Firm) => Number(sql(`select count(*) from platform_firm where id = '${f.id}'`));
 const sampleCases = () => Number(sql(`select count(*) from runtime_case c join platform_firm f on f.id = c.firm_id where f.key like 'sample-%'`));
+/** Review r1 Important 1: the Sample chains of deleted workspaces are gone (a reset removes whole Sample chains). */
+const strandedSample = () => Number(sql(`select count(*) from audit_event a where a.chain_key like 'sample:%' and not exists (select 1 from workspace w where w.id = a.workspace_id)`));
+/** The firm's own hash chain is whole: seq 1..n with no gap, each line's prev_hash the entry_hash before it. */
+const chainWhole = (f: Firm) => sql(`select (select count(*) = coalesce(max(seq), 0) from audit_event where chain_key = '${f.id}') and not exists (select 1 from audit_event a join audit_event b on b.chain_key = a.chain_key and b.seq = a.seq - 1 where a.chain_key = '${f.id}' and a.prev_hash <> b.entry_hash)`) === "t";
 const resetLines = (f: Firm) => Number(sql(`select count(*) from audit_event where firm_id = '${f.id}' and action = 'platform.bypass' and detail->>'use' = 'platform.demo.reset'`));
 
 const A = await signUp("a");
@@ -130,6 +134,8 @@ for (const [i, r] of RESETS.entries()) {
   ok(`${i + 2}: ${r.name} with the sign-up firm's ${held} case(s) in the demo workspace answers 2xx`, held > 0 && res.status < 300, { held, status: res.status, body: JSON.stringify(res.body?.error ?? res.body?.detail ?? res.body).slice(0, 300) });
   ok(`${i + 2}: ... and removes the sign-up firms' cases (none left); the platform firm stays, so its people can open cases again`, casesOf(A) === 0 && casesOf(B) === 0 && firmLeft(A) === 1, { a: casesOf(A), b: casesOf(B), firm: firmLeft(A) });
   ok(`${i + 2}: ... with one platform.demo.reset line on the sign-up firm's own trail`, resetLines(A) === lines + 1, { before: lines, after: resetLines(A) });
+  ok(`${i + 2}: ... and the Sample lines of the emptied workspace go with it (no Sample chain left without its workspace)`, strandedSample() === 0, strandedSample());
+  ok(`${i + 2}: ... while each sign-up firm's own audit chain stays whole (kept, no gap, every link)`, chainWhole(A) && chainWhole(B), { a: chainWhole(A), b: chainWhole(B) });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

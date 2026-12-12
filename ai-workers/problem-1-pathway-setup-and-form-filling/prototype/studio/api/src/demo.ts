@@ -53,11 +53,14 @@ const seedSampleFirmsAsDemo = async (db: Db) => {
 };
 export { BY_HAND_REASON, RELEASE, SAMPLES } from "./features/checkpoint/_constants.ts";
 
-/** QA-1077: the demo workspace's audit lines the reset may delete, the AUD-1a/AUD-1c trigger's own test (migration
- *  20261202103000_audit__aud1c_hash_chain): a Sample chain's line or one never sealed, with no firm or a Sample firm's.
- *  A firm made by the public sign-up keeps its lines (its own hash chain; audit lines are insert-only, P-571 (1)): they
- *  stay with no workspace row, and the sweep below leaves them too. Fixed SQL, no input; x is audit_event. */
-const SAMPLE_AUDIT_LINE = `(x.chain_key LIKE 'sample:%' OR x.seq IS NULL) AND (coalesce(x.firm_id::text, x.detail->>'firmId') IS NULL OR EXISTS (SELECT 1 FROM platform_firm f WHERE f.key IN ('sample-firm', 'sample-solo') AND (f.id::text = lower(coalesce(x.firm_id::text, x.detail->>'firmId')) OR f.key = x.detail->>'firmId')))`;
+/** QA-1077: the demo workspace's audit lines the reset deletes: every line but one sealed on a chain that is not a Sample
+ *  chain (AUD-1c: chain_key is set at insert, and the Sample chain 'sample:<workspace id>' is exactly the set of lines the
+ *  reset may delete). A firm made by the public sign-up keeps its case-side lines (its own hash chain; audit lines are
+ *  insert-only, P-571 (1)): they stay with no workspace row, and the sweep below leaves them too. Which lines are Sample is
+ *  left to the definer trigger aud_event_no_change, which sees platform_firm past its walls (review r1 Important 1: a copy
+ *  of its firm test here runs as xr_app and reads no Sample firm); a line it refuses aborts the reset, its tripwire.
+ *  Fixed SQL, no input; x is audit_event. */
+const SAMPLE_AUDIT_LINE = `NOT (x.seq IS NOT NULL AND x.chain_key NOT LIKE 'sample:%')`;
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 export type { CheckpointRow };
 /** What the loaders read from the reviewed release's release.json (p3/releases/c1-v3). */
