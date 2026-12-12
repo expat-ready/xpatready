@@ -8,6 +8,8 @@
 //   DW4 a source without a submission date never gets a submitted status: the case opens at its first stage, no stage done,
 //       no recorded submission, no decision (an opening body marking a stage done is refused, nothing written);
 //   DW5 another firm's batch reference is refused, nothing written (also an unknown one).
+//   DW6-DW8 (review r1): a value the confirm could never save is refused at the import; an answer given since the import
+//   is never replaced silently (409); two confirms at once write one answer. Also: a reused key, and the rollback's form.
 // Needs an isolated copy: the configured checkpoint gives a released, startable combination (Visitor visa, single). The
 // openings go through an in-process app on the copy's database (the same Runtime, as check_csc1_count.ts). No browser, no
 // model call (US$0).
@@ -108,14 +110,14 @@ try {
   ok("AG7-IMPORTCASE DW3 fail: before the confirm the imported value fills no form (the question has no answer) and waits on Verify imported values as a proposal, with where, when and who",
     !before?.answer && list.status === 200 && list.body?.items?.length === 1 && item?.state === "PROPOSED" && item?.value === "Importedsurname" && item?.line === `Imported from old-system.csv, ${today}, by staff:ag7-check`,
     { answer: before?.answer, list: list.body });
-  const byClient = await run(() => inA(() => runtime.confirmImportedValue(clientP, ID, item?.id)));
-  const confirmed = await run(() => inA(() => runtime.confirmImportedValue(officer, ID, item?.id)));
+  const byClient = await run(() => inA(() => runtime.confirmImportedValue(clientP, ID, item?.id, { expectedId: null })));
+  const confirmed = await run(() => inA(() => runtime.confirmImportedValue(officer, ID, item?.id, { expectedId: item?.current?.id ?? null })));
   const now = await qOf();
   const listAfter = await inA(() => runtime.importedValues(officer, ID));
   ok("AG7-IMPORTCASE DW3 pass: confirmed on Verify imported values, the value is the person's answer and fills the form; the proposal is CONFIRMED with its answer",
     confirmed.status === 200 && JSON.stringify(now?.answer?.value) === JSON.stringify("Importedsurname") && (now?.fills?.length ?? 0) > 0 && listAfter.items[0].state === "CONFIRMED" && listAfter.items[0].answer_id === now?.answer?.id && listAfter.items[0].confirmed_by === "user-O",
     { status: confirmed.status, detail: confirmed.body?.detail, answer: now?.answer, fills: now?.fills, item: listAfter.items[0] });
-  const twice = await run(() => inA(() => runtime.confirmImportedValue(officer, ID, item?.id)));
+  const twice = await run(() => inA(() => runtime.confirmImportedValue(officer, ID, item?.id, { expectedId: null })));
   const unasked = await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Unasked ${tag}`), imp(BA, [{ subject: "principal", fact: "no_such.fact_ag7", value: "x" }]))));
   ok("AG7-IMPORTCASE DW3 fail: the client cannot confirm, a second confirm is refused, and a fact the release does not ask for refuses the whole opening",
     byClient.status >= 400 && byClient.status < 500 && twice.status === 409 && unasked.status === 422 && sql(`select count(*) from runtime_case c join case_participant p on p.case_id = c.id join answer_subject s on s.id = p.subject_id where s.label = 'Sample Unasked ${tag}'`) === "0",
@@ -141,6 +143,61 @@ try {
   try { sql(`set session_replication_role = origin; insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, firm_key, case_number, origin, import_batch_id) select gen_random_uuid(), workspace_id, combination_id, 'user-P', 'user-O', firm_key, 'C-2099-00001', 'IMPORT', '${BB}' from runtime_case where id = '${ID}'`); keyed = "inserted"; } catch (e) { keyed = String((e as { stderr?: string }).stderr ?? e); }
   ok("AG7-IMPORTCASE DW5 pass: the firm's own batch is accepted (DW1), and the database itself refuses a case naming another firm's batch",
     made.status === 200 && /import batch of its own firm/.test(keyed), { keyed: keyed.slice(0, 200) });
+
+  // DW6 (review r1 I1): a value the confirm could never save is refused at the import, the whole opening, nothing written.
+  const factWhere = (cond: string) => sql(`select x->>'${cond.startsWith("p.") ? "fact" : "id"}' from config_release r, jsonb_array_elements(r.snapshot->'${cond.startsWith("p.") ? "placements" : "canonical_fields"}') x where r.combination_id = '${VV}' and r.version = ${releaseNow} and ${cond.replace(/^p\./, "").replace(/^f\./, "")} limit 1`);
+  const ROWFACT = factWhere("p.x->>'repeats' = 'per_row'"), DECL = factWhere("f.x->>'value_type' = 'declaration'");
+  const named = (n: string) => sql(`select count(*) from runtime_case c join case_participant p on p.case_id = c.id join answer_subject s on s.id = p.subject_id where s.label = '${n}'`);
+  const stuck = [
+    ["rows", ROWFACT ? await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Rows ${tag}`), imp(BA, [{ subject: "principal", fact: ROWFACT, value: "x" }])))) : null, `Sample Rows ${tag}`],
+    ["level", await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Level ${tag}`), imp(BA, [{ subject: "case", fact: FACT, value: "x" }])))), `Sample Level ${tag}`],
+    ["control", await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Ctl ${tag}`), imp(BA, [{ subject: "principal", fact: FACT, value: "a\u0007b" }])))), `Sample Ctl ${tag}`],
+  ] as const;
+  // The Sample release asks no declaration, so that rule is checked on a one-fact release of the same shape.
+  const { proposalProblem } = await import("../api/src/case-import.ts");
+  const declSnap = { canonical_fields: [{ id: "person.sample_declaration", value_type: "declaration" }], placements: [{ fact: "person.sample_declaration", repeats: "once", section_id: "s", collected_from: "client" }] };
+  const declWhy = DECL ? null : proposalProblem(declSnap, { subject: "principal", fact: "person.sample_declaration", value: true });
+  const declOk = proposalProblem({ ...declSnap, canonical_fields: [{ id: "person.sample_declaration", value_type: "text" }] }, { subject: "principal", fact: "person.sample_declaration", value: "x" });
+  const declCase = DECL ? await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Decl ${tag}`), imp(BA, [{ subject: "principal", fact: DECL, value: true }])))) : null;
+  ok("AG7-IMPORTCASE DW6 fail (review r1 I1): a fact asked in rows, a person's fact filed on the application, a declaration and a value saveAnswer refuses are each refused at the import (422), nothing written",
+    !!ROWFACT && (DECL ? declCase?.status === 422 : /declaration/.test(declWhy ?? "") && declOk === null) && stuck.every(([, r, n]) => r?.status === 422 && named(n) === "0"), { ROWFACT, DECL, declWhy, declOk, declCase: declCase?.status, stuck: stuck.map(([k, r]) => [k, r?.status, r?.body?.detail]) });
+
+  // DW7 (review r1 I2): an answer given after the import is shown beside the proposal and never replaced silently.
+  const c7 = await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Stale ${tag}`), imp(BA))));
+  const s7 = (await inA(() => runtime.get(officer, c7.body?.id))).people.find((p: { role: string }) => p.role === "principal")!.subject_id;
+  const typed = await run(() => inA(() => runtime.putAnswer(officer, c7.body?.id, s7, FACT, { value: "TypedSince", expectedId: null })));
+  const l7 = (await inA(() => runtime.importedValues(officer, c7.body?.id))).items[0];
+  const stale = await run(() => inA(() => runtime.confirmImportedValue(officer, c7.body?.id, l7.id, { expectedId: null })));
+  const held7 = () => sql(`select value_json #>> '{}' from client_canonical_answer where subject_id = '${s7}' and canonical_field_key = '${FACT}' and superseded_by_id is null`);
+  const kept = held7(), stateAfterStale = sql(`select state from case_imported_value where id = '${l7.id}'`);
+  ok("AG7-IMPORTCASE DW7 fail (review r1 I2): a confirm that did not see the answer given since the import is refused (409); the answer and the proposal are unchanged",
+    typed.status === 200 && l7.current?.value === "TypedSince" && stale.status === 409 && kept === "TypedSince" && stateAfterStale === "PROPOSED", { typed: typed.status, current: l7.current, stale: [stale.status, stale.body?.detail], kept, stateAfterStale });
+  const seen7 = await run(() => inA(() => runtime.confirmImportedValue(officer, c7.body?.id, l7.id, { expectedId: l7.current?.id })));
+  ok("AG7-IMPORTCASE DW7 pass: confirmed with the current answer it was shown, the imported value replaces it",
+    seen7.status === 200 && held7() === "Importedsurname", { status: seen7.status, detail: seen7.body?.detail, held: held7() });
+
+  // DW8 (review r1 I3): two confirms at the same moment write one answer; the proposal names that answer.
+  const c8 = await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Race ${tag}`), imp(BA))));
+  const l8 = (await inA(() => runtime.importedValues(officer, c8.body?.id))).items[0];
+  const both = await Promise.all([0, 1].map(() => run(() => inA(() => runtime.confirmImportedValue(officer, c8.body?.id, l8.id, { expectedId: null })))));
+  const answers8 = sql(`select count(*) from client_canonical_answer where subject_id = '${l8.subject_id}' and canonical_field_key = '${FACT}'`);
+  const linked8 = sql(`select count(*) from case_imported_value v join client_canonical_answer a on a.id = v.answer_id and a.superseded_by_id is null where v.id = '${l8.id}' and v.state = 'CONFIRMED'`);
+  ok("AG7-IMPORTCASE DW8 pass (review r1 I3): two confirms at once: one is saved, the other refused (409); one answer, and the proposal names it",
+    both.map((r) => r.status).sort().join(",") === "200,409" && answers8 === "1" && linked8 === "1", { both: both.map((r) => [r.status, r.body?.detail]), answers8, linked8 });
+
+  // Review r1 Nit: a reused idempotency key with another import is refused, never the earlier case.
+  const key = randomUUID();
+  const k1 = await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Key ${tag}`, { idempotencyKey: key }), imp(BA))));
+  const k2 = await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Key ${tag}`, { idempotencyKey: key }), imp(BA, []))));
+  const k3 = await run(() => inA(() => runtime.createCase(officer, opening(`Sample Key ${tag}`, { idempotencyKey: key }))));
+  ok("AG7-IMPORTCASE idempotency fail (review r1 Nit): the same key with other imported values, or as a direct opening, is refused (409), never the imported case",
+    k1.status === 200 && k2.status === 409 && k3.status === 409, { k1: k1.status, k2: [k2.status, k2.body?.detail], k3: [k3.status, k3.body?.detail] });
+
+  // Review r1 I4: the rollback is one transaction and clears the migration's own row (as the 13 before it).
+  const { readFileSync } = await import("node:fs");
+  const rb = readFileSync(new URL("../prisma/migrations/20261212030000_cases__ag7_importcase/rollback.sql", import.meta.url), "utf8");
+  ok("AG7-IMPORTCASE rollback (review r1 I4): one transaction that drops the table, triggers, functions and columns and clears its _prisma_migrations row",
+    /^BEGIN;/m.test(rb) && /^COMMIT;/m.test(rb) && /DELETE FROM "_prisma_migrations" WHERE migration_name = '20261212030000_cases__ag7_importcase'/.test(rb) && /DROP TABLE IF EXISTS "case_imported_value"/.test(rb) && /DROP COLUMN IF EXISTS "origin"/.test(rb), { lines: rb.split("\n").length });
 } finally {
   await app.close();
 }
