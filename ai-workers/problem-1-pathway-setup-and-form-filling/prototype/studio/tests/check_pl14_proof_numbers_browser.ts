@@ -71,7 +71,7 @@ const same = (a: Numbers, b: Numbers) => [...PROOF_KEYS, "sample_editions" as co
   ok("PL-14 PN4: no number is typed in the strip's source (no digit in its words, no numeric literal)", found.length === 0, found);
   const planted = typedDigits(STRIP, src.replace(">By the numbers<", ">By the numbers: 12 programs<"));
   ok("PL-14 PN4 fail: the same scan finds a planted \"12 programs\"", planted.some((t) => t.includes("12 programs")), planted);
-  ok("PL-14 PN4 fail: the same scan finds a planted numeric literal", typedDigits(STRIP, src.replace("{q.data[k]}", "{q.data[k] + 3}")).includes("3"));
+  ok("PL-14 PN4 fail: the same scan finds a planted numeric literal", src.includes("{q.data[k].toLocaleString(") && typedDigits(STRIP, src.replace("{q.data[k].toLocaleString(", "{(q.data[k] + 3).toLocaleString(")).includes("3"));
 }
 
 // PN5 (no server).
