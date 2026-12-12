@@ -20,7 +20,11 @@ for (const addr of ["/no-such-page", "/%3Cimg%20src%3Dx%20onerror%3Dwindow.__x%3
   await p.goto(`${BASE}${addr}`); await p.waitForLoadState("networkidle").catch(() => undefined);
   const x = await p.evaluate(() => (window as unknown as { __x?: number }).__x);
   const wide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  ok(`IR-12 p1 not-found for ${addr.slice(0, 40)}${addr.length > 40 ? "…" : ""}: one not-found page, no markup run, no script error, no sideways scroll`, await nf(p) && x === undefined && errs.length === 0 && wide <= 1, { nf: await nf(p), x, errs, wide, at: new URL(p.url()).pathname.slice(0, 40) });
+  const nodes = await p.locator("[data-not-found]").count();
+  const shown = nodes ? (await p.locator("[data-not-found-address]").innerText()).trim() : "";
+  const raw = new URL(p.url()).pathname, asked = [raw, decodeURIComponent(raw)];
+  const markup = await p.locator("[data-not-found-address] img").count();
+  ok(`IR-12 p1 not-found for ${addr.slice(0, 40)}${addr.length > 40 ? "…" : ""}: one not-found page showing the address asked as text, no markup run, no script error, no sideways scroll`, nodes === 1 && await nf(p) && asked.includes(shown) && markup === 0 && x === undefined && errs.length === 0 && wide <= 1, { nodes, shown: shown.slice(0, 60), x, errs, wide, at: raw.slice(0, 40) });
   await ctx.close();
 }
 // p2: the landing at 200% zoom (640 css px wide) and 320 px: no sideways scroll, H1 and Sign in visible
@@ -67,8 +71,9 @@ for (const [w, h] of [[640, 450], [320, 640]] as const) {
 // p6: the server: unknown paths answer the app (200, html), the API's unknown path stays a JSON 404 (not swallowed by the not-found page)
 {
   const r = await fetch(`${BASE}/no-such-page`); const a = await fetch(`${BASE}/api/no-such-thing`);
-  ok("IR-12 p6 /api/<unknown> is not answered with the app's html (API 404 stays an API answer)", !(a.headers.get("content-type") ?? "").includes("text/html") && a.status >= 400, { status: a.status, ct: a.headers.get("content-type") });
-  ok("IR-12 p6 an unknown page answers 200 html (known: no real 404 status, concept §6b, not built)", r.status === 200, r.status);
+  const act = a.headers.get("content-type") ?? "", rct = r.headers.get("content-type") ?? "";
+  ok("IR-12 p6 /api/<unknown> answers 404 in JSON (problem details), not the app's html", a.status === 404 && /json/.test(act) && !act.includes("text/html"), { status: a.status, ct: act });
+  ok("IR-12 p6 an unknown page answers 200 text/html (known: no real 404 status, concept §6b, not built)", r.status === 200 && rct.includes("text/html"), { status: r.status, ct: rct });
 }
 await browser.close();
 console.log(`\n${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);
