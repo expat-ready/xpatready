@@ -127,7 +127,13 @@ try {
   const openDry = await T.acceptInTask(deps(), args({ email: "half-wall@sample-firm.example.com", dryRun: true }));
   const openReal = await T.acceptInTask(deps(), args({ email: "half-wall@sample-firm.example.com" }));
   ok("STAGING-SEED wall (break B3): an open invitation for that email is refused alike by the dry run and the real run (exit 2, names it), nothing written",
-    openDry.code === 2 && openReal.code === 2 && /open invitation for that email/.test(openDry.words) && openDry.words === openReal.words && staffWith("half-wall@sample-firm.example.com") === 0, { openDry, openReal });
+    openDry.code === 2 && openReal.code === 2 && /open first-Owner invitation for that email/.test(openDry.words) && openDry.words === openReal.words && staffWith("half-wall@sample-firm.example.com") === 0, { openDry, openReal });
+  // Copilot on #6561: an ordinary (not first-Owner) open invitation for the email is not this refusal either
+  sql(`insert into platform_invitation (id, firm_id, email, roles, token_hash, invited_by, expires_at, display_name)
+       select gen_random_uuid(), firm_id, 'teammate-wall@sample-firm.example.com', roles, md5(random()::text) || md5(random()::text), 'a-staff-member', now() + interval '1 day', null
+       from platform_invitation where email = 'half-wall@sample-firm.example.com'`);
+  const teammate = await T.acceptInTask(deps(), args({ email: "teammate-wall@sample-firm.example.com", dryRun: true }));
+  ok("STAGING-SEED wall (Copilot on #6561): an ordinary teammate invitation for the email is not the first-Owner refusal", !/open first-Owner invitation/.test(teammate.words), teammate);
   const otherDry = await T.acceptInTask(deps(), args({ email: "next-wall@sample-firm.example.com", dryRun: true }));
   ok("STAGING-SEED wall (break R2-4): another email's open invitation is not this refusal (the seat check or the first-owner rules decide)", !/open invitation/.test(otherDry.words), otherDry);
   // Break B5: the wall email on the staff but no longer an Owner is the tech lead's, never "made earlier" (exit 4)

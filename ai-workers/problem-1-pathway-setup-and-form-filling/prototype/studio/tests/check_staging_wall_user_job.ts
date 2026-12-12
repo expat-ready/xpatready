@@ -29,7 +29,7 @@ const POOL = "ca-central-1_Wall1234";
 const WALL = "wall-owner@sample-solo.example.com";
 const SMOKE = { email: "smoke-staff@sample-firm.example.com", password: `S-${randomBytes(9).toString("base64url")}!`, totpKey: base32(randomBytes(20)) };
 
-type Door = { codeFirst?: boolean; termsFail?: boolean };
+type Door = { codeFirst?: boolean; termsFail?: boolean; firm?: string };
 type State = { password: string | null; key: Buffer | null; lastStep: number; terms: string[]; tokens: string[]; keys32: string[] };
 function fakeDoors(st: State, door: Door, pwFile: string) {
   const attempts = new Map<string, "code" | "set-up">();
@@ -69,7 +69,8 @@ function fakeDoors(st: State, door: Door, pwFile: string) {
         st.terms = st.terms.filter((id) => !(b.versionIds ?? []).includes(id));
         return send(res, 200, { pending: st.terms });
       }
-      if (m === "GET" && path === "/api/platform/me") return st.terms.length ? send(res, 428, { status: 428, code: "TERMS_PENDING" }) : send(res, 200, { email: WALL });
+      // As the real app: GET /api/platform/me is open under the terms gate (terms/gate.ts) and names the person's firm
+      if (m === "GET" && path === "/api/platform/me") return send(res, 200, { email: WALL, firmKey: door.firm ?? "sample-solo" });
       return send(res, 404, { status: 404 });
     });
   });
@@ -82,8 +83,16 @@ writeFileSync(join(fakeBin, "aws"), `#!/usr/bin/env bash
 echo "$*" >> "$FAKE_DIR/calls.log"
 for a in "$@"; do case "$a" in file://*) n=$(ls "$FAKE_DIR" | wc -l); cp "\${a#file://}" "$FAKE_DIR/in-$n.json";; esac; done
 case "$1 $2" in
-  "secretsmanager get-secret-value") cat "$FAKE_DIR/secret.json";;
-  "secretsmanager put-secret-value") [ -f "$FAKE_DIR/put-fails" ] && { echo "An error occurred (AccessDeniedException) when calling the PutSecretValue operation" >&2; exit 254; }; for a in "$@"; do case "$a" in file://*) cp "\${a#file://}" "$FAKE_DIR/secret.json";; esac; done;;
+  "secretsmanager get-secret-value") case "$*" in
+      *AWSPREVIOUS*) [ -f "$FAKE_DIR/prev.json" ] && jq -n --rawfile s "$FAKE_DIR/prev.json" --arg v "$(cat "$FAKE_DIR/prev.ver")" '{VersionId: $v, SecretString: $s}';;
+      *) jq -n --rawfile s "$FAKE_DIR/secret.json" --arg v "$(cat "$FAKE_DIR/ver" 2>/dev/null || echo v0)" '{VersionId: $v, SecretString: $s}';;
+    esac;;
+  "secretsmanager put-secret-value") [ -f "$FAKE_DIR/put-fails" ] && { echo "An error occurred (AccessDeniedException) when calling the PutSecretValue operation" >&2; exit 254; }
+    # a "race" file: another writer's value lands just before this put (once), as a hand edit in the gap would
+    if [ -f "$FAKE_DIR/race" ]; then cp "$FAKE_DIR/secret.json" "$FAKE_DIR/prev.json"; cp "$FAKE_DIR/ver" "$FAKE_DIR/prev.ver" 2>/dev/null || echo v0 > "$FAKE_DIR/prev.ver"; cp "$FAKE_DIR/race" "$FAKE_DIR/secret.json"; echo vrace > "$FAKE_DIR/ver"; rm "$FAKE_DIR/race"; fi
+    n=$(( $(cat "$FAKE_DIR/n" 2>/dev/null || echo 0) + 1 )); echo $n > "$FAKE_DIR/n"
+    cp "$FAKE_DIR/secret.json" "$FAKE_DIR/prev.json"; cp "$FAKE_DIR/ver" "$FAKE_DIR/prev.ver" 2>/dev/null || echo v0 > "$FAKE_DIR/prev.ver"
+    for a in "$@"; do case "$a" in file://*) cp "\${a#file://}" "$FAKE_DIR/secret.json";; esac; done; echo "v$n" > "$FAKE_DIR/ver";;
   "cloudformation list-stack-resources") printf 'AWS::ECS::Cluster\\tAppCluster68CC0559\\txr-staging-AppCluster-abc\\nAWS::ECS::TaskDefinition\\tAppTask786C7957\\tarn:aws:ecs:ca-central-1:1:task-definition/xrstagingAppTask:7\\nAWS::ECS::TaskDefinition\\tAppMigrateF2FDD66B\\tarn:aws:ecs:ca-central-1:1:task-definition/xrstagingAppMigrate:7\\nAWS::Cognito::UserPool\\tAppPoolstaff2F6C69E5\\t${POOL}\\nAWS::Cognito::UserPool\\tAppPoolclients0A1B2C3D\\tca-central-1_Other999\\n';;
   "cloudformation describe-stacks") case "$*" in *AppMigrateSecurityGroup*) echo sg-1;; *AppAppSubnets*) echo subnet-a,subnet-b;; esac;;
   "ecs describe-task-definition") echo '{"family":"xrstagingAppTask","containerDefinitions":[{"name":"studio","image":"x@sha256:1"}],"taskRoleArn":"arn:t","executionRoleArn":"arn:e","networkMode":"awsvpc","requiresCompatibilities":["FARGATE"],"cpu":"1024","memory":"2048","revision":7}';;
@@ -96,9 +105,9 @@ esac
 `); chmodSync(join(fakeBin, "aws"), 0o755);
 
 type Run = { code: number | null; out: string; calls: string; dir: string; st: State };
-async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string; putFails?: boolean }): Promise<Run> {
+async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string; putFails?: boolean; race?: object }): Promise<Run> {
   const dir = join(work, name); mkdirSync(dir);
-  writeFileSync(join(dir, "secret.json"), JSON.stringify(o.secret ?? SMOKE)); writeFileSync(join(dir, "exit"), String(o.exit ?? 0)); if (o.putFails) writeFileSync(join(dir, "put-fails"), "");
+  writeFileSync(join(dir, "secret.json"), JSON.stringify(o.secret ?? SMOKE)); writeFileSync(join(dir, "exit"), String(o.exit ?? 0)); if (o.putFails) writeFileSync(join(dir, "put-fails"), ""); if (o.race) writeFileSync(join(dir, "race"), JSON.stringify(o.race));
   const st: State = o.st ?? { password: null, key: null, lastStep: -1, terms: [randomUUID()], tokens: [], keys32: [] };
   const doors = await fakeDoors(st, o.door ?? {}, join(dir, "password"));
   const env: NodeJS.ProcessEnv = { PATH: `${fakeBin}:${process.env.PATH}`, HOME: work, FAKE_DIR: dir, STAGING_URL: `http://127.0.0.1:${doors.port}`, WALL_POLL_SECONDS: "0" };
@@ -217,6 +226,24 @@ ok("real run: prints no password, key, token or smoke secret", clean(real), real
   const r = await run("put-refused", { dry: "0", putFails: true });
   ok("break B1: a real run whose secret write is refused stops before any change (no task, no password), naming the grant",
     r.code === 1 && /PutSecretValue was refused before any change.*SmokeStaffWrite/.test(r.out) && !/run-task|admin-set-user-password/.test(r.calls), r.out);
+}
+
+// 4. Copilot on #6561
+{
+  const r = await run("race", { dry: "0", race: { ...SMOKE, hand: "edit" } });
+  ok("Copilot: a write that lands between the read and the probe is put back (the probe never deletes it), and the run stops before any change",
+    r.code === 1 && /another write reached .* put back/.test(r.out) && secretOf(r).hand === "edit" && !/run-task|admin-set-user-password/.test(r.calls), r.out);
+}
+{
+  const r = await run("no-password", { dry: "1", secret: { email: SMOKE.email, totpKey: SMOKE.totpKey } });
+  ok("Copilot: a secret without the smoke user's password is refused before anything (as deploy-smoke's own guard)", r.code === 1 && /is not the smoke user's object/.test(r.out) && !/run-task/.test(r.calls), r.out);
+}
+{
+  await new Promise((res) => setTimeout(res, (30 - (Math.floor(Date.now() / 1000) % 30) + 1) * 1000));
+  const st2: State = { ...real.st, terms: [randomUUID()], lastStep: -1 };
+  const r = await run("other-firm", { dry: "0", secret: secretOf(real), st: st2, door: { firm: "sample-firm" } });
+  ok("Copilot: credentials that sign in on another firm are a FAIL before any terms call (nothing accepted, nothing written)",
+    r.code === 1 && /not on sample-solo \(GET me names sample-firm\); nothing was accepted/.test(r.out) && st2.terms.length === 1 && !writes(r), r.out);
 }
 
 rmSync(work, { recursive: true, force: true });

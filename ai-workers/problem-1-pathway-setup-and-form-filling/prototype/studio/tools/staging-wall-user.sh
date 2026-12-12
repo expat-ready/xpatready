@@ -103,10 +103,15 @@ sign_in() {
 sign_out() { get "$BASE/api/platform/session/sign-out" "$TMP/out.json" -X POST -H @"$1" >/dev/null; rm -f "$1" "$TMP/out.json"; }
 # terms_and_me <bearer file> <accept|list>: the pending terms accepted (accept: the making run only) or only counted
 # (list: every rerun and every dry run; the tech lead, Lead 7 on #6561: a rerun changes nothing it did not create, and
-# accepting terms later is a separate, named run), then GET /api/platform/me must answer 200; prints "ok", "pending:<n>"
-# or "fail:<what>"
+# accepting terms later is a separate, named run). First GET /api/platform/me (open under the terms gate) must answer 200
+# naming WALL_FIRM (Copilot on #6561: the secret binds no firm, so nothing is accepted for another firm's credentials);
+# prints "ok", "pending:<n>" or "fail:<what>"
 terms_and_me() {
-  local tc ids ac mc n
+  local tc ids ac mc n fk
+  mc=$(get "$BASE/api/platform/me" "$TMP/me.json" -H @"$1")
+  fk=$(field firmKey "$TMP/me.json"); rm -f "$TMP/me.json"
+  [ "$mc" = 200 ] || { echo "fail:GET me answered $mc"; return; }
+  [ "$fk" = "$FIRM" ] || { echo "fail:the signed-in person is not on $FIRM (GET me names ${fk:-no firm}); nothing was accepted"; return; }
   tc=$(get "$BASE/api/platform/me/terms" "$TMP/terms.json" -H @"$1")
   ids=$(jq -c '[.pending[]?.id | strings]' "$TMP/terms.json" 2>/dev/null)
   [ "$tc" = 200 ] && [ -n "$ids" ] || { echo "fail:GET me/terms answered $tc"; return; }
@@ -118,14 +123,32 @@ terms_and_me() {
     [ "$ac" = 200 ] && [ "$(jq -r '.pending | length' "$TMP/accepted.json" 2>/dev/null)" = 0 ] || { echo "fail:POST me/terms/accept answered $ac"; return; }
     echo "INFO  wall: its pending terms were accepted through our own me/terms routes ($n version(s))" >&2
   fi
-  mc=$(get "$BASE/api/platform/me" "$TMP/me.json" -H @"$1")
-  [ "$mc" = 200 ] && echo ok || echo "fail:GET me answered $mc"
+  echo ok
+}
+# The secret read with its version: $TMP/cur.json (the value) and the echoed VersionId; put_checked <file> <version read>
+# writes the file, then reads AWSPREVIOUS: if that is not the version read, another write landed in between and was
+# replaced by this one, so its value is put back at once (Copilot on #6561: no stale write-back may delete a concurrent
+# update); answers 0 written, 1 refused, 2 a concurrent write was put back (this write is undone)
+read_secret() {
+  aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --output json 2>"$TMP/aws.err" >"$TMP/sv.json" || { rm -f "$TMP/sv.json"; return 1; }
+  jq -j '.SecretString' "$TMP/sv.json" >"$TMP/cur.json"; jq -r '.VersionId' "$TMP/sv.json"; rm -f "$TMP/sv.json"
+}
+put_checked() {
+  local prev
+  aws secretsmanager put-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --secret-string "file://$1" >/dev/null 2>"$TMP/aws.err" || return 1
+  prev=$(aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --version-stage AWSPREVIOUS --output json 2>/dev/null | tee "$TMP/prev.json" | jq -r '.VersionId // empty')
+  if [ -n "$prev" ] && [ "$prev" != "$2" ]; then
+    jq -j '.SecretString' "$TMP/prev.json" >"$TMP/back.json"; rm -f "$TMP/prev.json"
+    aws secretsmanager put-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --secret-string "file://$TMP/back.json" >/dev/null 2>&1; rm -f "$TMP/back.json"
+    return 2
+  fi
+  rm -f "$TMP/prev.json"; return 0
 }
 
 # 1. the secret, and the wall user already there
-secret=$(aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --query SecretString --output text 2>"$TMP/aws.err") \
-  || die "$SECRET_ID could not be read ($(grep -oE '\(([A-Za-z]+Exception)\)' "$TMP/aws.err" | head -1)); nothing was changed"
-printf '%s' "$secret" | jq -e '(.email | type) == "string" and (.totpKey | type) == "string"' >/dev/null 2>&1 || { secret=""; die "$SECRET_ID is not the smoke user's object {email, password, totpKey}; nothing was changed"; }
+ver=$(read_secret) && [ -n "$ver" ] || die "$SECRET_ID could not be read ($(grep -oE '\(([A-Za-z]+Exception)\)' "$TMP/aws.err" | head -1)); nothing was changed"
+secret=$(cat "$TMP/cur.json"); rm -f "$TMP/cur.json"
+printf '%s' "$secret" | jq -e '(.email | type) == "string" and (.password | type) == "string" and (.totpKey | type) == "string"' >/dev/null 2>&1 || { secret=""; die "$SECRET_ID is not the smoke user's object {email, password, totpKey}; nothing was changed"; }
 printf '%s' "$secret" | jq -e --arg e "$EMAIL" '(.email | ascii_downcase) != ($e | ascii_downcase)' >/dev/null || { secret=""; die "WALL_EMAIL is the smoke user's own email: the wall user must be another firm's staff member"; }
 if printf '%s' "$secret" | jq -e 'has("wall")' >/dev/null 2>&1; then
   printf '%s' "$secret" | jq -ce '.wall | {email, password} | select((.email | type) == "string" and (.password | type) == "string")' >"$TMP/w-signin.json" 2>/dev/null || { secret=""; die "the secret's \"wall\" field is not {email, password, totpKey}; nothing was changed (the tech lead decides)"; }
@@ -145,12 +168,12 @@ if printf '%s' "$secret" | jq -e 'has("wall")' >/dev/null 2>&1; then
 fi
 # Break B1: a real run proves it may write the secret before it changes anything (the same value written back: a new
 # version, the content unchanged), so a missing SmokeStaffWrite stops here, never after the authenticator is set up.
-# Known limit (break R2-3): a hand edit of the secret in the seconds since step 1 read it would be undone here
+# A write that landed since step 1 read it is put back at once (put_checked; break R2-3, Copilot on #6561).
 if [ "$DRY" = 0 ]; then
   printf '%s' "$secret" >"$TMP/same.json"
-  aws secretsmanager put-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --secret-string "file://$TMP/same.json" >/dev/null 2>"$TMP/aws.err" \
-    || { rm -f "$TMP/same.json"; secret=""; die "PutSecretValue was refused before any change ($(grep -oE '\(([A-Za-z]+Exception)\)' "$TMP/aws.err" | head -1)); is the SmokeStaffWrite grant deployed?"; }
-  rm -f "$TMP/same.json"
+  put_checked "$TMP/same.json" "$ver"; pc=$?; rm -f "$TMP/same.json"
+  [ "$pc" = 1 ] && { secret=""; die "PutSecretValue was refused before any change ($(grep -oE '\(([A-Za-z]+Exception)\)' "$TMP/aws.err" | head -1)); is the SmokeStaffWrite grant deployed?"; }
+  [ "$pc" = 2 ] && { secret=""; die "another write reached $SECRET_ID during this run's check, and its value was put back; nothing else changed: run again"; }
 fi
 secret=""
 info "$SECRET_ID holds no wall user yet"
@@ -221,9 +244,10 @@ sign_out "$TMP/b.h"
 printf '{"email":"%s","password":"%s","totpKey":"%s"}' "$EMAIL" "$password" "$key32" >"$TMP/wall.json"; password=""
 written=no
 for try in 1 2 3; do
-  if aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --query SecretString --output text 2>/dev/null \
-      | jq -ce --slurpfile w "$TMP/wall.json" 'select(has("wall") | not) | . + {wall: $w[0]} | select((.email|type)=="string" and (.wall.totpKey|type)=="string" and ((.wall.email|ascii_downcase) != (.email|ascii_downcase)))' >"$TMP/merged.json" \
-    && aws secretsmanager put-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --secret-string "file://$TMP/merged.json" >/dev/null 2>"$TMP/aws.err"; then written=yes; break; fi
+  # (a concurrent write found by put_checked is put back, then the next try reads it and merges again)
+  if v=$(read_secret) && jq -ce --slurpfile w "$TMP/wall.json" 'select(has("wall") | not) | . + {wall: $w[0]} | select((.email|type)=="string" and (.password|type)=="string" and (.wall.totpKey|type)=="string" and ((.wall.email|ascii_downcase) != (.email|ascii_downcase)))' "$TMP/cur.json" >"$TMP/merged.json" \
+    && put_checked "$TMP/merged.json" "$v"; then written=yes; rm -f "$TMP/cur.json"; break; fi
+  rm -f "$TMP/cur.json"
   [ "$try" = 3 ] || sleep 5
 done
 rm -f "$TMP/wall.json" "$TMP/merged.json"

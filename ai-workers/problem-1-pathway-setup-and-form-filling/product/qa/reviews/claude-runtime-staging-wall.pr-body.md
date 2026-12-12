@@ -58,8 +58,8 @@ The production role does not change. These existing grants are reused: `TaskDefi
 
 ## Done when; stop after 3 tries on any refused step
 * Local, all exit 0 on a fresh copy:
-  * `tsx --tsconfig api/tsconfig.json tests/check_staging_wall_owner.ts` 21/21;
-  * `tests/check_staging_wall_user_job.ts` 28/28;
+  * `tsx --tsconfig api/tsconfig.json tests/check_staging_wall_owner.ts` 22/22;
+  * `tests/check_staging_wall_user_job.ts` 31/31;
   * in `deploy/cdk`, the whole suite, `node --test test/*.test.ts`, 275/275. `edge.test.ts`'s template hash takes the `xr:pool` tag out, as earlier rows did for their own changes; `estate.test.ts` holds the tag instead.
 * Live: these wait for the founder's merge, the staging deploy of it, the `cdk deploy`, and the proposed workflow being added to `.github/workflows/`. **Not met until then.**
   1. Dispatch `staging-wall-user` with `dry_run` ticked (run link here). It reports whether `sample-solo` is on staging. **If it is not (exit 3) or is refused (for example, its one Solo seat is taken), the lane stops and asks on #6466 (Lead 6 (e)).**
@@ -70,6 +70,7 @@ The production role does not change. These existing grants are reused: `TaskDefi
 Mutation: the dry run's --dry-run left off the task's command -> tests/check_staging_wall_user_job.ts fails (21/22 at round 1, exit 1: "the task ran first-owner.ts --accept-in-task --dry-run" red)
 Mutation: the secret written as {wall} alone (the smoke user's fields dropped) -> tests/check_staging_wall_user_job.ts fails (18/22 at round 1, exit 1: "the secret keeps the smoke user's fields" red)
 Mutation: the real run's write probe skipped -> tests/check_staging_wall_user_job.ts fails (25/27, exit 1: "the write proven before any change" and "stops before any change" red)
+Mutation: put_checked's put-back of a concurrent write removed -> tests/check_staging_wall_user_job.ts fails (30/31, exit 1: "a write that lands between the read and the probe is put back" red)
 Mutation: a planted console.log(token) in acceptInTask -> tests/check_staging_wall_owner.ts fails (16/17 at round 1, exit 1: "nothing printed in this process holds the invitation's plain token" red; review I3)
 Mutation: the last-used 30-second step kept in a shell variable inside $( ) (the first version) -> tests/check_staging_wall_user_job.ts failed (16/22: "the fresh sign-in did not pass (code-refused:401)"); found and fixed by the test
 
@@ -116,7 +117,7 @@ Reviewer: Approve, 0 Important, 1 Nit. The round-1 Importants are fixed. The rev
 ## Review round 3 (same reviewer, diff only, `Lead allows round 3:` on this PR; at 441ec154e5d075d0451c351cd93b9c4c297e7218)
 Reviewer: Approve, 0 Important, 1 Nit. It read `6039ba3a..441ec154`: the Lead's allowed range plus the one commit the Lead's own terms answer requires. Its verdict on 79d2413a alone is the same. R2-1 to R2-4 and the terms change are confirmed, with the tests rerun (21/21, 28/28).
 
-Nit R3-N1: a rerun that finds pending terms exits 0 with a WARN, so the dispatch shows green while check 8 would meet the terms gate. Left as a follow-up: a `::warning::` line in the proposed workflow, or a RUNBOOK note, in the Lead's pipeline PR. A code change here would void the approval. The head after 441ec154 adds records only: this review and this body.
+Nit R3-N1: a rerun that finds pending terms exits 0 with a WARN, so the dispatch shows green while check 8 would meet the terms gate. Left as a follow-up: a `::warning::` line in the proposed workflow, or a RUNBOOK note, in the Lead's pipeline PR. A code change here would void the approval. The commit after 441ec154 adds records only. The next one answers Copilot's review (below), so the reviewer needs one more diff-only round; asked on this PR.
 
 ## Break round 2 (breaker, diff only, at 6039ba3a)
 B1–B9 and I1–I2 are confirmed fixed. B1's recovery was re-run end to end: the terms accept fails after the save, and the next run finishes it. 0 Major and 6 Minor:
@@ -129,6 +130,14 @@ B1–B9 and I1–I2 are confirmed fixed. B1's recovery was re-run end to end: th
   * a set-up answer lost in transit drops the key before the save; the tech lead resets its two-step;
   * exit 4 resets an active Owner's password, by design for the wall user only;
   * no check that the `xr:pool` tag is deployed before the password step; a missing tag fails there, and the rerun recovers through exit 4.
+
+## Copilot's review (at ee935212; 2 High, 2 Medium, 1 Low), all fixed
+* **High, verify the firm before accepting terms:** `GET /api/platform/me` is open under the terms gate (`terms/gate.ts`). The job now reads it first and must see `firmKey` equal to `WALL_FIRM`, or it FAILs before any terms call (test). Reruns accepted no terms anyway since 441ec154; the making run now checks too.
+* **High, a stale write-back can delete a concurrent update:** every write now goes through `put_checked`. It reads the secret with its version, writes, then reads AWSPREVIOUS. If that is not the version it read, another write landed in between, and its value is put back at once. The probe then stops ("run again"), and the merge reads again and retries. There is a test, and a mutation that removes the put-back fails it. Only the existing `GetSecretValue` and `PutSecretValue` grants are used.
+* **Medium, filter to first-Owner invitations:** the open-invitation refusal now uses `firstOwner()`'s own predicate (`invited_by = system:first-owner`), so `--resend` clears what it names. An ordinary teammate invitation is not this refusal (test).
+* **Medium, require the smoke user's password:** the secret's guard now requires `password` too, before anything, as `deploy-smoke.sh`'s does, and so does the merge's guard (test).
+* **Low, the runbook:** it now says the task definition copy stays registered, the dry run writes no app data and no secret, a rerun lists pending terms, and the password grant reaches only the staff pool.
+* The test's fake `/me` now answers 200 with `firmKey` under pending terms, as the real route does (it answered 428 before).
 
 ## Lead 7's answers (#6561, [comment](https://github.com/expat-ready/xpatready/pull/6561#issuecomment-7645761779))
 * **Round 3:** allowed, diff only, same reviewer. Its diff runs from 6039ba3a to this head: the break round-2 fixes plus the change below.
