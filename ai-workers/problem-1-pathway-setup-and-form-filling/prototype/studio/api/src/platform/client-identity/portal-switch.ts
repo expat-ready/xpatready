@@ -1,7 +1,8 @@
 // CP1-PORTAL-SWITCH (R1.62, GJ10; CP-1-30, CP-1-35; AG15-D9 "three switches per case; one firm default for the portal
 // switch"; SA-06 v3.20 keys agent/portal:configure-visibility and agent/portal:configure-policy): the file's portal switch.
 // * A case's switch is platform_client_case_visibility.portal_on (CP9-1's row, one per case): true or false when staff set
-//   it on the case; no row, or null, follows the firm's default (the setting portal.portal_on_default, Sample: off).
+//   it on the case; no row, or null, follows the firm's default (the setting portal.portal_on_default, Sample: off). The
+//   default is for new cases (SA-06 v3.20:1400): changing it first saves the old value on every case that followed it.
 // * Staff with agent/portal:configure-visibility read and set a case's switch (GET|PUT /api/platform/cases/:caseId/
 //   portal-switch); staff with agent/portal:configure-policy read and set the firm's default (GET|PUT /api/platform/
 //   portal/default). The platform guard answers 403 without the key; another firm's case or a malformed id is the one 404.
@@ -65,17 +66,19 @@ export class PortalSwitch {
     const id = await withFirm(ctx.firmId, () => this.ownCase(this.db, ctx, caseId));
     const { on } = parseInput(Switch, input);
     return withFirm(ctx.firmId, () => this.db.$transaction(async (tx) => {
-      // One row per case (CP9-1's unique key); locked so two requests write one line each, in order.
+      // One row per case (CP9-1's unique key): made first if missing (null: still the firm's default), then locked, so two
+      // requests on the same case run one after the other and each change writes its one line.
+      const by = actorWord(ctx.staffId);
+      await tx.$executeRaw`insert into platform_client_case_visibility (id, firm_id, case_id, updated_by) values (${randomUUID()}::uuid, ${ctx.firmId}::uuid, ${id}::uuid, ${by})
+        on conflict (firm_id, case_id) do nothing`;
       const [row] = await tx.$queryRaw<{ id: string; portal_on: boolean | null }[]>`select id::text, portal_on from platform_client_case_visibility
         where firm_id = ${ctx.firmId}::uuid and case_id = ${id}::uuid for update`;
-      const before = row?.portal_on ?? null;
+      const before = row.portal_on;
       if (before !== on) {
-        const by = actorWord(ctx.staffId), rowId = row?.id ?? randomUUID();
-        if (row) await tx.platClientCaseVisibility.update({ where: { id: row.id }, data: { portalOn: on, updatedBy: by, updatedAt: new Date() } });
-        else await tx.platClientCaseVisibility.create({ data: { id: rowId, firmId: ctx.firmId, caseId: id, portalOn: on, updatedBy: by } });
+        await tx.platClientCaseVisibility.update({ where: { id: row.id }, data: { portalOn: on, updatedBy: by, updatedAt: new Date() } });
         await auditEvent.record(tx, { firmId: ctx.firmId, actor: by, action: on ? "platform.portal.switched_on" : "platform.portal.switched_off",
-          entity: "platform_client_case_visibility", entityKey: rowId, caseId: id, summary: on ? "the client portal was switched on for a case" : "the client portal was switched off for a case",
-          detail: { caseId: id }, before: row ? { portalOn: before } : null, after: { portalOn: on } });
+          entity: "platform_client_case_visibility", entityKey: row.id, caseId: id, summary: on ? "the client portal was switched on for a case" : "the client portal was switched off for a case",
+          detail: { caseId: id }, before: { portalOn: before }, after: { portalOn: on } });
       }
       return switchOf(tx, ctx.firmId, id);
     }));
@@ -86,12 +89,28 @@ export class PortalSwitch {
     return withFirm(ctx.firmId, async () => ({ on: await readSetting<boolean>(this.db, ctx.firmId, PORTAL_ON_DEFAULT.key) }));
   }
 
-  /** PUT { on } (agent/portal:configure-policy): the firm's default; the settings home writes its one audit line. */
+  /** PUT { on } (agent/portal:configure-policy): the firm's default, for new cases only (SA-06 v3.20:1400 "the firm's
+   *  default for the portal switch on new cases"; AG15-D9 "New cases: …"). In one transaction: every case that so far
+   *  followed the default keeps the value it had (saved on the case, one line saying how many), then the setting changes
+   *  (the settings home's one line). A case opened afterwards has no value of its own and follows the new default. */
   async setDefault(ctx: StaffContext, input: unknown) {
     const { on } = parseInput(Switch, input);
     return withFirm(ctx.firmId, () => this.db.$transaction(async (tx) => {
-      if (await readSetting<boolean>(tx, ctx.firmId, PORTAL_ON_DEFAULT.key) !== on)
-        await writeSetting(tx, { firmId: ctx.firmId, key: PORTAL_ON_DEFAULT.key, value: on, by: actorWord(ctx.staffId), workspaceId: await platformAuditWorkspaceId(tx) });
+      // One default change per firm at a time (a transaction lock: the setting may have no row to lock yet), so two clicks at
+      // once write one change and no "saved unchanged" line (break F1).
+      await tx.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${`cp1-portal-default:${ctx.firmId}`}, 0))`;
+      const old = await readSetting<boolean>(tx, ctx.firmId, PORTAL_ON_DEFAULT.key);
+      if (old === on) return { on };
+      const by = actorWord(ctx.staffId);
+      const made = await tx.$executeRaw`insert into platform_client_case_visibility (id, firm_id, case_id, portal_on, updated_by)
+        select gen_random_uuid(), r.firm_id, r.id, ${old}, ${by} from runtime_case r where r.firm_id = ${ctx.firmId}::uuid
+        on conflict (firm_id, case_id) do nothing`;
+      const kept = await tx.$executeRaw`update platform_client_case_visibility set portal_on = ${old}, updated_by = ${by}, updated_at = now()
+        where firm_id = ${ctx.firmId}::uuid and portal_on is null`;
+      if (made + kept > 0) await auditEvent.record(tx, { firmId: ctx.firmId, actor: by, action: "platform.portal.default_kept_on_cases", entity: "platform_client_case_visibility",
+        entityKey: `${ctx.firmId}:portal.portal_on_default`, summary: `the firm's portal default changed for new cases; ${made + kept} existing case(s) kept their portal switch ${old ? "on" : "off"}`,
+        detail: { cases: made + kept }, before: null, after: { portalOn: old } });
+      await writeSetting(tx, { firmId: ctx.firmId, key: PORTAL_ON_DEFAULT.key, value: on, by, workspaceId: await platformAuditWorkspaceId(tx) });
       return { on };
     }));
   }

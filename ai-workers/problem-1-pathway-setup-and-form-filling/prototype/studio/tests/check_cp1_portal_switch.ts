@@ -2,7 +2,8 @@
 // configure-visibility, agent/portal:configure-policy): the file's portal switch, each rule with a pass and a fail.
 // SW1 a staff member holding configure-visibility turns a case's switch on, and the client's own case read sees it (pass);
 //     without the key → 403, nothing written (fail). SW2 another firm's case, an unknown and a malformed id → the one 404.
-// SW3 the firm's default applies to a case staff never set (a new case), under configure-policy; without it → 403.
+// SW3 the firm's default applies to a new case staff never set, under configure-policy (without it → 403); an existing case
+//     keeps the value it had (SA-06 v3.20:1400 "on new cases"), with one line saying how many.
 // SW4 each change writes one audit line (none for a no-change or a refusal); the default's through the settings home.
 // SW5 the read port (portalOn) gives the case's own value over the default. SW6 the migration is additive and its stamp is
 // later than every other migration (P-600); a wrong body is 422 with nothing written.
@@ -147,7 +148,10 @@ try {
   const setDef = await def(tOwner, true);
   ok("CP1-PORTAL-SWITCH SW3 pass: the Owner (configure-policy) turns the firm's default on", setDef.status === 200 && setDef.body.on === true && (await def(tOwner)).body.on === true, setDef.body);
   const a2After = await clientCase(A2), a2Staff = await sw(tOwner, A2);
-  ok("CP1-PORTAL-SWITCH SW3 pass: the default now applies to case A2 (no row written for it)", a2After.body.portalOn === true && a2Staff.body.portalOn === true && a2Staff.body.setOnCase === false && a2Staff.body.firmDefault === true && !rows().includes(A2), [a2After.body, a2Staff.body]);
+  ok("CP1-PORTAL-SWITCH SW3 fail: the default is for new cases (SA-06 v3.20:1400): existing case A2, which followed the old default, stays off (kept on the case)",
+    a2After.body.portalOn === false && a2Staff.body.portalOn === false && a2Staff.body.setOnCase === true && a2Staff.body.firmDefault === true && rows().split(",").includes(`${A2}=false`), [a2After.body, a2Staff.body, rows()]);
+  ok("CP1-PORTAL-SWITCH SW3 pass: one line says how many existing cases kept their switch (firm A: A2 only; A1 was set by staff)",
+    sql(`select count(*) || ' ' || string_agg(detail->>'cases', ',') || ' ' || string_agg(detail->>'portalOn_after', ',') from audit_event where action = 'platform.portal.default_kept_on_cases' and firm_id = '${FA}'`) === "1 1 false");
   ok("CP1-PORTAL-SWITCH SW3 pass: firm B's default is its own (still off)", (await def(tOther)).body.on === false);
   // A case created after the default is on reads on too.
   const A3 = randomUUID();
@@ -158,8 +162,10 @@ try {
   const off = await sw(tManager, A1, false);
   ok("CP1-PORTAL-SWITCH SW5 pass: staff switch case A1 off while the default is on: the case's own value wins", off.status === 200 && off.body.portalOn === false && (await clientCase(A1)).body.portalOn === false, off.body);
   const port = new PortalSwitch(new Db());
-  ok("CP1-PORTAL-SWITCH SW5 pass: the read port says the same (A1 off, A2 on by default, firm B's C1 on)", await port.isOn(FA, A1) === false && await port.isOn(FA, A2) === true && await port.isOn(FB, C1) === true);
-  ok("CP1-PORTAL-SWITCH SW5 fail: the read port never reads across firms (firm A asking for firm B's case gets firm A's default, not C1's row)", await port.isOn(FA, C1) === true && await port.isOn(FB, A1) === false);
+  ok("CP1-PORTAL-SWITCH SW5 pass: the read port says the same (A1 off, A2 kept off, A3 on by the new default, firm B's C1 on)", await port.isOn(FA, A1) === false && await port.isOn(FA, A2) === false && await port.isOn(FA, A3) === true && await port.isOn(FB, C1) === true);
+  // Firm B switches C1 off, the opposite of firm A's default (on), so a read across firms would show (review Nit 3).
+  ok("CP1-PORTAL-SWITCH SW5 pass: firm B switches its case C1 off", (await sw(tOther, C1, false)).body.portalOn === false);
+  ok("CP1-PORTAL-SWITCH SW5 fail: the read port never reads across firms: firm A asking for firm B's case C1 (off) gets firm A's default (on)", await port.isOn(FA, C1) === true && await port.isOn(FB, C1) === false);
 
   // SW6: a wrong body
   const bad = await sw(tOwner, A1, "yes"), extra = await call(base, "PUT", `/api/platform/cases/${A1}/portal-switch`, { token: tOwner, body: { on: true, by: "x" } });
@@ -173,9 +179,19 @@ try {
   const same = await sw(tManager, A1, false), sameDef = await def(tOwner, true);
   ok("CP1-PORTAL-SWITCH SW4 fail: setting the value it already has writes no line (case and default)", same.status === 200 && sameDef.status === 200 && caseLines(A1) === 2 && defaultLines() === 1, { a1: caseLines(A1), def: defaultLines() });
   ok("CP1-PORTAL-SWITCH SW4 pass: the default's change wrote one line through the settings home", defaultLines() === 1, defaultLines());
-  ok("CP1-PORTAL-SWITCH SW4 fail: refused requests (403, 404, 422) wrote no line: firm A has lines for A1 only, firm B for C1 only",
+  ok("CP1-PORTAL-SWITCH SW4 fail: refused requests (403, 404, 422) wrote no line: firm A's case lines are for A1 only, firm B's for C1 only",
     sql(`select string_agg(distinct detail->>'caseId', ',') from audit_event where entity = 'platform_client_case_visibility' and firm_id = '${FA}'`) === A1
       && sql(`select string_agg(distinct detail->>'caseId', ',') from audit_event where entity = 'platform_client_case_visibility' and firm_id = '${FB}'`) === C1);
+  // Two clicks at once (break F1, F2): the default writes one change and no "saved unchanged" line; a case's first write
+  // from five requests at once answers 200 to each, with one row and one line.
+  const race = await Promise.all([def(tOwner, false), def(tOwner, false)]);
+  ok("CP1-PORTAL-SWITCH SW4 fail: two default changes at once write one settings line and one kept-cases line, not two",
+    race.every((r) => r.status === 200) && defaultLines() === 2 && Number(sql(`select count(*) from audit_event where action = 'platform.portal.default_kept_on_cases' and firm_id = '${FA}'`)) === 2, { lines: defaultLines(), status: race.map((r) => r.status) });
+  const A4 = randomUUID();
+  sql(`set session_replication_role = replica; insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, client_id, firm_key, firm_id, created_at, status) values ('${A4}', '${W}', '${CMB}', 'user-P', 'seed:cp1sw', 'C-2026-00005', '${KA}', 'sample-firm', '${FA}', now(), 'OPEN'); set session_replication_role = origin;`);
+  const first = await Promise.all(Array.from({ length: 5 }, () => sw(tManager, A4, true)));
+  ok("CP1-PORTAL-SWITCH SW4 fail: five first writes on a case at once: each 200, one row, one line",
+    first.every((r) => r.status === 200 && r.body.portalOn === true) && rows().split(",").filter((x) => x.startsWith(A4)).join() === `${A4}=true` && caseLines(A4) === 1, { status: first.map((r) => r.status), lines: caseLines(A4) });
 } finally {
   for (const a of apps) await a.close().catch(() => undefined);
   try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); } catch { /* left for the next run's drop */ }
