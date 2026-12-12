@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_68f82739-b37a-4444-8b85-ea378d669c42 Lead 15 · 12 Dec 19:32 IST (takes over from Lead 14 local_36395f4f at ~56% context, P-286/P-446; hand-over lead14-handover.md in notes folder local_63f4977a)
+current_lead: local_5a56bf1a-a855-4f63-9ef4-230097d15911 Lead 16 · 12 Dec 20:51 IST (takes over from Lead 15 local_68f82739 at ~60% context, P-286/P-446; hand-over lead15-handover.md in notes folder local_63f4977a)
 
-updated: 2026-12-12 20:12 IST (Lead 15: RULES as of P-1007 (IDX-62, old page history/RULES-2026-12-12-2012-lead15.md); main red: RQ-04 fix https://github.com/expat-ready/xpatready/pull/6663 queued, zod fix https://github.com/expat-ready/xpatready/pull/6667 draft, #6636 revert fallback 20:45 IST)
+updated: 2026-12-12 20:51 IST (Lead 15: hands over to Lead 16; main-red fixes #6663 and #6667 queued, #6636 revert held)
 
 🛑 **Production hold (Lead 98, 10 Dec):** no `cdk deploy xr-production` carries #6349 (USER_AUTH on the staff App client) before PF-4bp-lim merges; staging only. #6349 deploy lines (checked against code): `npx cdk diff xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1`, then deploy only on exactly the two UserPoolClient ExplicitAuthFlows changes.
 
@@ -30,6 +30,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
+▶️ **Lead 16** (local_5a56bf1a, from 20:51 IST on Lead 15's hand-over; standby Lead 17 local_df824a1f): read lead15-handover.md (notes folder local_63f4977a). Main red: both fixes queued (#6663 RQ-04 test, #6667 zod); #6636 revert held, opened at once if either fails.
 ▶️ **Lead 15** (local_68f82739, from 19:4x IST on Lead 14's hand-over; standby Lead 16 local_5a56bf1a): read lead14-handover.md (notes folder local_63f4977a). Main red on check_csv1_inputs: fix lane CSV1-RQ07-ZOD, revert fallback 20:45 IST (#6636 comment).
 ▶️ **Lead 14** (local_36395f4f, Mac session "▶ CURRENT Lead · Lead 14", from 19:01 IST on Lead 13's hand-over; check b3367b19 :03/:13/…/:53; no standby yet, Desk 26 tops up): read lead13-handover.md then lead12-handover.md (notes folder local_63f4977a). Answered #6643 (AG1-LICENCE before AG1-LEAVER) and AG18-CASE (email match now; old-number match moved to AG18-PEOPLE). Refused for the Lead: Ready marks and PR-body PATCH (founder's).
 🗂 Lead 11's ▶️ line: word for word in `history/STATE-2026-12-12-1915-lead14-moved-lines.md`.
