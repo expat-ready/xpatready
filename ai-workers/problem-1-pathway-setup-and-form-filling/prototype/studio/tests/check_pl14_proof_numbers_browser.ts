@@ -57,8 +57,8 @@ async function strip(page: Page): Promise<Numbers> {
   await page.waitForSelector("[data-proof] [data-proof-value], [data-proof-error]", { timeout: 30_000 });
   const got = await page.$$eval("[data-proof]", (els) => els.map((el) => [el.getAttribute("data-proof") ?? "", el.querySelector("[data-proof-value]")?.textContent?.trim() ?? "", el.querySelector("dt")?.textContent?.trim() ?? ""] as const));
   const sample = await page.locator('[data-proof="editions"] [data-proof-sample]').textContent({ timeout: 1000 }).catch(() => null);   // absent is a valid answer (no Sample edition)
-  const out = { sample_editions: sample === null ? 0 : Number(/^Sample: (\d+) without an official source$/.exec(sample.trim())?.[1] ?? NaN) } as Numbers;
-  for (const k of PROOF_KEYS) { const g = got.find((x) => x[0] === k); out[k] = g && /^\d+$/.test(g[1]) ? Number(g[1]) : NaN; if (g && g[2] !== proofWord(k, out[k])) out[k] = NaN; }
+  const out = { sample_editions: sample === null ? 0 : Number(/^Sample: ([\d,]+) without an official source$/.exec(sample.trim())?.[1]?.replace(/,/g, "") ?? NaN) } as Numbers;
+  for (const k of PROOF_KEYS) { const g = got.find((x) => x[0] === k); const v = g?.[1].replace(/,/g, "") ?? ""; out[k] = /^\d+$/.test(v) ? Number(v) : NaN; if (g && g[2] !== proofWord(k, out[k])) out[k] = NaN; }
   return out;
 }
 const api = async (): Promise<Numbers> => { const r = await call("GET", "/public/coverage", undefined, null); if (r.status !== 200) throw new Error(`STOP  GET /api/public/coverage answered ${r.status}`); return Object.fromEntries([...PROOF_KEYS, "sample_editions"].map((k) => [k, r.body[k]])) as Numbers; };
@@ -119,6 +119,11 @@ try {
   ok("PL-14 PN1: the editions figure carries \"Sample: N without an official source\" with the read's count (every form is Sample today)", want.sample_editions === want.editions && got.sample_editions === want.sample_editions, { want: want.sample_editions, got: got.sample_editions });
   await page.route("**/api/public/coverage", async (r) => { const real = await r.fetch(); const b = await real.json(); await r.fulfill({ response: real, json: { ...b, sample_editions: 0 } }); });
   ok("PL-14 PN1 fail: with no Sample edition in the read, the Sample label is gone (it is the read's, not typed)", (await strip(page)).sample_editions === 0 && (await page.locator("[data-proof-sample]").count()) === 0);
+  await page.unroute("**/api/public/coverage");
+  // Breaker F3: an impossible count (not a whole number of zero or more) shows the error line, never "1.5 programs".
+  await page.route("**/api/public/coverage", async (r) => { const real = await r.fetch(); const b = await real.json(); await r.fulfill({ response: real, json: { ...b, programs: 1.5 } }); });
+  await strip(page);
+  ok("PL-14 PN1 fail: a read with 1.5 programs shows the error line and no number", (await page.locator("[data-proof-error]").count()) === 1 && (await page.locator("[data-proof-value]").count()) === 0);
   await page.unroute("**/api/public/coverage");
 
   // PN2

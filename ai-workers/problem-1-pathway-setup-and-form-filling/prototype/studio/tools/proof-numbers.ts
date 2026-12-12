@@ -15,4 +15,4 @@ const parts = PROOF_KEYS.map((k) => {
   return `**${n}** ${proofWord(k, n)}${sample}`;
 });
 const day = new Date().toLocaleDateString("en-CA", { day: "numeric", month: "short", year: "numeric" });
-console.log(`${parts.join(" · ")} (generated ${day}: programs and form editions from the published configuration releases, fee lines from the fee table for the published combinations)`);
+console.log(`${parts.join(" · ")} (generated ${day}: programs and form editions from the published configuration releases, fee lines from the fee table for the published combinations; fee amounts stay Sample until the immigration expert confirms them)`);

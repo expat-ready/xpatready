@@ -24,10 +24,10 @@ export function ProofNumbers() {
         <>
           <dl className="mt-3 grid gap-3 sm:grid-cols-3">
             {KEYS.map((k) => (
-              <div key={k} className="flex min-w-0 flex-col-reverse rounded-lg border border-border px-3 py-2" data-proof={k}>
+              <div key={k} className="flex min-w-0 flex-col-reverse justify-end rounded-lg border border-border px-3 py-2" data-proof={k}>
                 <dt className="text-sm text-text-muted">{proofWord(k, q.data[k])}</dt>
-                <dd className="flex flex-wrap items-center gap-2"><span className="text-2xl font-semibold" data-proof-value>{q.data[k]}</span>
-                  {k === "editions" && q.data.sample_editions ? <Pill tone="warn" title="Their releases do not carry each form's official source yet (P-170)"><span data-proof-sample>Sample: {q.data.sample_editions} without an official source</span></Pill> : null}</dd>
+                <dd className="flex flex-wrap items-center gap-2"><span className="text-2xl font-semibold" data-proof-value>{q.data[k].toLocaleString("en-CA")}</span>
+                  {k === "editions" && q.data.sample_editions ? <Pill tone="warn" title="Their releases do not carry each form's official source yet"><span data-proof-sample>Sample: {q.data.sample_editions.toLocaleString("en-CA")} without an official source</span></Pill> : null}</dd>
               </div>
             ))}
           </dl>
