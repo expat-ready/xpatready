@@ -1,22 +1,28 @@
 #!/usr/bin/env bash
 # STAGING-SEED part 2 (Lead 6 on #6466, (a)-(d)): staging's wall user (deploy-smoke.sh check 8's second firm's staff
-# member) made and stored by a job, with no email and no hand step. Run by .github/workflows/staging-wall-user.yml under
+# member) made and stored by a job, with no email and no hand step. Run by .github/workflows/staging-wall-user.yml (proposed in
+# product/screens/STAGING-SEED-2/staging-wall-user.yml.proposed) under
 # the staging deploy role (OIDC, main only); staging only. Steps:
 #   1. reads xr/staging/SMOKE_STAFF_TOTP; when its "wall" user already signs in (password, then authenticator code),
-#      it says so and stops: nothing is written (idempotent);
+#      it accepts any pending terms (a dry run only counts them), checks Home's read and stops (idempotent; this also
+#      finishes a run that stopped after saving the wall). A real run then proves it may write the secret (the same
+#      value written back) before it changes anything;
 #   2. finds staging's cluster, the service's task definition and the staff user pool in the stack xr-staging (its own
 #      resources, never this script's settings), registers a copy of the service's task definition under the family
 #      xr-staging-wall-owner and runs tools/first-owner.ts --accept-in-task in it (--expect-pool: the stack's staff
 #      pool; --dry-run when WALL_DRY_RUN is 1): the app's own first-Owner invitation, accepted in that task, no email;
-#      the copy is deregistered afterwards. The task's exit says: 0 made (dry: would make), 2 refused, 3 no such firm
-#      (stop and ask the tech lead, Lead 6 (e)), 4 already on the firm's staff;
+#      The task's exit says: 0 made (dry: would make), 2 refused, 3 no such firm
+#      (stop and ask the tech lead, Lead 6 (e)), 4 already on the firm's staff. The copy stays registered (review I2: AWS
+#      lets only a grant on every task definition deregister one, which would reach production's; the copy runs only
+#      through the staging role's WallOwnerRun, in staging's cluster);
 #   3. (not dry) a new password through Cognito's AdminSetUserPassword (Permanent) on the stack's staff pool;
 #   4. (not dry) through our own sign-in doors: the password, then the authenticator set-up with the key our door shows
-#      and a code made from it; the person's pending terms accepted through our own me/terms routes (the 428 gate
-#      would otherwise answer check 8's probes); signed out; then a fresh sign-in (password, then a code of a later
-#      30-second step) proves it, and signs out;
-#   5. (not dry) merges {"wall": {email, password, totpKey}} into the secret (the runbook's own jq guard: the smoke
-#      user's fields stay, the wall user is never the smoke user).
+#      and a code made from it; signed out;
+#   5. (not dry) at once (the key exists only now: break B1) merges {"wall": {email, password, totpKey}} into the secret
+#      (the runbook's own jq guard: the smoke user's fields stay, the wall user is never the smoke user; refused when a
+#      wall arrived meanwhile); then a fresh sign-in (a code of a later 30-second step), the pending terms accepted
+#      through our own me/terms routes (the 428 gate would otherwise answer check 8's probes) and Home's read; a
+#      failure there leaves the wall saved, and the next run finishes it (step 1).
 # Settings (environment): STAGING_URL (required), SMOKE_INSECURE=1 (no-domain staging's self-signed certificate),
 # WALL_DRY_RUN (1, the default, or 0), WALL_FIRM (default sample-solo), WALL_EMAIL (default
 # wall-owner@sample-solo.example.com: a Sample address; Cognito's own email is suppressed, so no mail goes to it),
@@ -33,9 +39,8 @@ printf '%s' "$EMAIL" | grep -qE '^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,120}$' |
 STACK="xr-staging"; FAMILY="xr-staging-wall-owner"   # deploy/cdk/lib/deploy-access.ts WALL_OWNER_FAMILY (the run grant)
 SECRET_ID="xr/staging/SMOKE_STAFF_TOTP"              # deploy-access.ts SMOKE_STAFF_SECRET_ID (the read and write grants)
 INSECURE=(); [ "${SMOKE_INSECURE:-}" = 1 ] && INSECURE=(-k)
-umask 077; TMP="$(mktemp -d)"; COPY=""
-cleanup() { [ -z "$COPY" ] || aws ecs deregister-task-definition --task-definition "$COPY" >/dev/null 2>&1 || echo "WARN  wall: could not deregister the task definition copy (deregister family $FAMILY by hand)"; rm -rf "$TMP"; }
-trap cleanup EXIT
+umask 077; TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
 pass() { echo "PASS  wall: $*"; }
 info() { echo "INFO  wall: $*"; }
 die() { echo "FAIL  wall: $*"; exit "${2:-1}"; }
@@ -96,6 +101,24 @@ sign_in() {
   echo "$step"
 }
 sign_out() { get "$BASE/api/platform/session/sign-out" "$TMP/out.json" -X POST -H @"$1" >/dev/null; rm -f "$1" "$TMP/out.json"; }
+# terms_and_me <bearer file>: the pending terms accepted (dry run: only counted) through our own me/terms routes, then
+# GET /api/platform/me must answer 200; prints "ok" or "pending:<n>" (dry, terms left) or "fail:<what>"
+terms_and_me() {
+  local tc ids ac mc n
+  tc=$(get "$BASE/api/platform/me/terms" "$TMP/terms.json" -H @"$1")
+  ids=$(jq -c '[.pending[]?.id | strings]' "$TMP/terms.json" 2>/dev/null)
+  [ "$tc" = 200 ] && [ -n "$ids" ] || { echo "fail:GET me/terms answered $tc"; return; }
+  n=$(printf '%s' "$ids" | jq length)
+  if [ "$n" != 0 ]; then
+    [ "$DRY" = 1 ] && { echo "pending:$n"; return; }
+    jq -nc --argjson v "$ids" '{versionIds: $v}' >"$TMP/accept.json"
+    ac=$(get "$BASE/api/platform/me/terms/accept" "$TMP/accepted.json" -X POST -H 'content-type: application/json' -H @"$1" --data-binary @"$TMP/accept.json")
+    [ "$ac" = 200 ] && [ "$(jq -r '.pending | length' "$TMP/accepted.json" 2>/dev/null)" = 0 ] || { echo "fail:POST me/terms/accept answered $ac"; return; }
+    echo "INFO  wall: its pending terms were accepted through our own me/terms routes ($n version(s))" >&2
+  fi
+  mc=$(get "$BASE/api/platform/me" "$TMP/me.json" -H @"$1")
+  [ "$mc" = 200 ] && echo ok || echo "fail:GET me answered $mc"
+}
 
 # 1. the secret, and the wall user already there
 secret=$(aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --query SecretString --output text 2>"$TMP/aws.err") \
@@ -107,8 +130,22 @@ if printf '%s' "$secret" | jq -e 'has("wall")' >/dev/null 2>&1; then
   wkey=$(b32hex "$(printf '%s' "$secret" | jq -r '.wall.totpKey // empty')") && [ -n "$wkey" ] || { secret=""; die "the secret's wall totpKey is not a base32 key; nothing was changed"; }
   secret=""
   got=$(sign_in "$TMP/w-signin.json" "$wkey" "$TMP/w.h"); wkey=""; rm -f "$TMP/w-signin.json"
-  if [ "$got" = code ]; then sign_out "$TMP/w.h"; pass "the wall user in $SECRET_ID already signs in (password, then authenticator code); nothing changed"; exit 0; fi
-  die "the secret holds a wall user, but it does not sign in (the password door: $got); nothing was changed: the tech lead decides (never overwritten by this job)"
+  [ "$got" = code ] || die "the secret holds a wall user, but it does not sign in (the password door: $got); nothing was changed: the tech lead decides (never overwritten by this job)"
+  # Break B1: a run that stopped after saving the wall (terms or the fresh sign-in failed) is finished here
+  tm=$(terms_and_me "$TMP/w.h"); sign_out "$TMP/w.h"
+  case "$tm" in
+    ok) pass "the wall user in $SECRET_ID signs in (password, then authenticator code), has no pending terms and Home's read answers 200; nothing else changed"; exit 0;;
+    pending:*) pass "DRY RUN: the wall user in $SECRET_ID signs in; ${tm#pending:} pending terms version(s) left, which a real run accepts. No app data and no secret were written."; exit 0;;
+    *) die "the wall user in $SECRET_ID signs in, but ${tm#fail:}; run again, or the tech lead looks";;
+  esac
+fi
+# Break B1: a real run proves it may write the secret before it changes anything (the same value written back: a new
+# version, the content unchanged), so a missing SmokeStaffWrite stops here, never after the authenticator is set up
+if [ "$DRY" = 0 ]; then
+  printf '%s' "$secret" >"$TMP/same.json"
+  aws secretsmanager put-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --secret-string "file://$TMP/same.json" >/dev/null 2>"$TMP/aws.err" \
+    || { rm -f "$TMP/same.json"; secret=""; die "PutSecretValue was refused before any change ($(grep -oE '\(([A-Za-z]+Exception)\)' "$TMP/aws.err" | head -1)); is the SmokeStaffWrite grant deployed?"; }
+  rm -f "$TMP/same.json"
 fi
 secret=""
 info "$SECRET_ID holds no wall user yet"
@@ -129,7 +166,8 @@ aws ecs describe-task-definition --task-definition "$td" --query taskDefinition 
 jq --arg f "$FAMILY" '{family: $f, containerDefinitions, taskRoleArn, executionRoleArn, networkMode, requiresCompatibilities, cpu, memory, runtimePlatform} | with_entries(select(.value != null))' "$TMP/td.json" >"$TMP/copy.json"
 name=$(jq -r '.containerDefinitions | if length == 1 then .[0].name else empty end' "$TMP/copy.json")
 [ -n "$name" ] || die "the service's task definition does not hold exactly one container"
-COPY=$(aws ecs register-task-definition --cli-input-json "file://$TMP/copy.json" --query taskDefinition.taskDefinitionArn --output text) && [ -n "$COPY" ] || { COPY=""; die "could not register the task definition copy under $FAMILY"; }
+COPY=$(aws ecs register-task-definition --cli-input-json "file://$TMP/copy.json" --query taskDefinition.taskDefinitionArn --output text) && [ -n "$COPY" ] || die "could not register the task definition copy under $FAMILY"
+info "task definition copy ${COPY##*/} registered (it stays registered: no grant narrower than every task definition may deregister it)"
 cmd=$(jq -nc --arg f "$FIRM" --arg e "$EMAIL" --arg p "$pool" --argjson dry "$DRY" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/first-owner.ts","--accept-in-task","--firm",$f,"--email",$e,"--name","Sample Wall Owner","--expect-pool",$p] + (if $dry == 1 then ["--dry-run"] else [] end)')
 jq -nc --arg n "$name" --argjson c "$cmd" '{containerOverrides: [{name: $n, command: $c}]}' >"$TMP/overrides.json"
 task=$(aws ecs run-task --cluster "$cluster" --task-definition "$COPY" --launch-type FARGATE --count 1 --started-by "wall-${GITHUB_RUN_ID:-local}" \
@@ -147,15 +185,14 @@ done
 code=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --output text --query 'tasks[0].containers[0].exitCode')
 logs="CloudWatch /xr/staging/app, stream studio/$name/${task##*/}"
 case "$code" in
-  0) [ "$DRY" = 1 ] && { pass "DRY RUN: $FIRM is on staging and may take its first Owner. A real run (dry_run false) would: invite and accept it in the task (no email), set its password (Cognito admin, the staff pool), set up its authenticator and accept its pending terms (our own routes), prove a fresh sign-in, and write the \"wall\" field. Nothing was written."; exit 0; }
+  0) [ "$DRY" = 1 ] && { pass "DRY RUN: $FIRM is on staging and may take its first Owner. A real run (dry_run false) would: invite and accept it in the task (no email), set its password (Cognito admin, the staff pool), set up its authenticator and accept its pending terms (our own routes), prove a fresh sign-in, and write the \"wall\" field. No app data and no secret were written (only the task definition copy and its one task)."; exit 0; }
      pass "$FIRM's first Owner was invited and accepted in the task (no email)";;
-  4) [ "$DRY" = 1 ] && { pass "DRY RUN: $FIRM is on staging and the wall user is already on its staff (made earlier). A real run would set its password, set up its authenticator and write the \"wall\" field. Nothing was written."; exit 0; }
+  4) [ "$DRY" = 1 ] && { pass "DRY RUN: $FIRM is on staging and the wall user is already on its staff (made earlier). A real run would set its password, set up its authenticator and write the \"wall\" field. No app data and no secret were written."; exit 0; }
      info "the wall user is already on $FIRM's staff (made earlier): going on with its password and authenticator";;
-  3) die "$FIRM is not on staging, so no wall user can be made: stop and ask the tech lead (Lead 6 on #6466, (e)). Nothing was written." 3;;
-  2) die "the first-Owner task refused (exit 2; its words: $logs). Nothing was written$( [ "$DRY" = 1 ] && printf ' (dry run)')";;
+  3) die "$FIRM is not on staging, so no wall user can be made: stop and ask the tech lead (Lead 6 on #6466, (e)). No app data and no secret were written." 3;;
+  2) die "the first-Owner task refused (exit 2; its words: $logs). No app data and no secret were written$( [ "$DRY" = 1 ] && printf ' (dry run)')";;
   *) die "the first-Owner task failed (exit ${code:-none}; $logs)";;
 esac
-aws ecs deregister-task-definition --task-definition "$COPY" >/dev/null 2>&1 && COPY=""
 
 # 3. a new password, through Cognito's admin API on the staff pool (the file keeps it off every command line)
 password="Wall-$(openssl rand -base64 18 | tr '+/' '-_' | tr -d '=\n')-a1A"; mask "$password"
@@ -166,35 +203,30 @@ rm -f "$TMP/setpw.json"
 pass "a new password was set through Cognito's admin API on the staff pool"
 printf '{"email":"%s","password":"%s"}' "$EMAIL" "$password" >"$TMP/signin.json"
 
-# 4. the authenticator through our own doors, the pending terms, then a fresh sign-in
+# 4. the authenticator through our own doors; the wall saved at once (break B1: the key exists only now), then the
+#    pending terms and a fresh sign-in, which a rerun finishes (step 1) if they fail here
 got=$(sign_in "$TMP/signin.json" "" "$TMP/b.h")
 [ "$got" = set-up ] || { rm -f "$TMP/setup.key"; die "our sign-in door answered '$got', not the authenticator set-up (an authenticator already set up has a key this job cannot know: the tech lead resets its two-step)"; }
 key32=$(cat "$TMP/setup.key"); rm -f "$TMP/setup.key"; mask "$key32"
 pass "the authenticator app was set up through our own sign-in doors (password, then a code from the key our door showed)"
-tc=$(get "$BASE/api/platform/me/terms" "$TMP/terms.json" -H @"$TMP/b.h")
-ids=$(jq -c '[.pending[]?.id | strings]' "$TMP/terms.json" 2>/dev/null)
-[ "$tc" = 200 ] && [ -n "$ids" ] || die "GET /api/platform/me/terms answered $tc"
-if [ "$ids" != "[]" ]; then
-  jq -nc --argjson v "$ids" '{versionIds: $v}' >"$TMP/accept.json"
-  ac=$(get "$BASE/api/platform/me/terms/accept" "$TMP/accepted.json" -X POST -H 'content-type: application/json' -H @"$TMP/b.h" --data-binary @"$TMP/accept.json")
-  [ "$ac" = 200 ] && [ "$(jq -r '.pending | length' "$TMP/accepted.json" 2>/dev/null)" = 0 ] || die "POST /api/platform/me/terms/accept answered $ac (pending terms left)"
-  pass "its pending terms were accepted through our own me/terms routes ($(printf '%s' "$ids" | jq length) version(s))"
-else info "no pending terms"; fi
 sign_out "$TMP/b.h"
-hex=$(b32hex "$key32")
-got=$(sign_in "$TMP/signin.json" "$hex" "$TMP/b2.h")
-[ "$got" = code ] || die "the fresh sign-in did not pass (the password door: $got); nothing was written to the secret"
-mc=$(get "$BASE/api/platform/me" "$TMP/me.json" -H @"$TMP/b2.h"); sign_out "$TMP/b2.h"
-[ "$mc" = 200 ] || die "signed in again, but GET /api/platform/me answered $mc; nothing was written to the secret"
-pass "a fresh sign-in (password, then a code of a later step) passed and Home's read answered 200"
 
-# 5. the secret: the smoke user's fields kept, the wall user added (the runbook's own guard)
-printf '{"email":"%s","password":"%s","totpKey":"%s"}' "$EMAIL" "$password" "$key32" >"$TMP/wall.json"; password=""; key32=""; hex=""
-aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --query SecretString --output text 2>/dev/null \
-  | jq -ce --slurpfile w "$TMP/wall.json" '. + {wall: $w[0]} | select((.email|type)=="string" and (.wall.totpKey|type)=="string" and ((.wall.email|ascii_downcase) != (.email|ascii_downcase)))' >"$TMP/merged.json" \
-  || die "the merged secret did not pass its guard; nothing was written to the secret"
-rm -f "$TMP/wall.json" "$TMP/signin.json"
-aws secretsmanager put-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --secret-string "file://$TMP/merged.json" >/dev/null 2>"$TMP/aws.err" \
-  || { rm -f "$TMP/merged.json"; die "PutSecretValue was refused ($(grep -oE '\(([A-Za-z]+Exception)\)' "$TMP/aws.err" | head -1))"; }
-rm -f "$TMP/merged.json"
-pass "the \"wall\" field was written to $SECRET_ID (the smoke user's fields kept); the next staging deploy's check 8 runs the walls"
+# 5. the secret: the smoke user's fields kept, the wall user added (the runbook's own guard), only if no wall arrived
+#    meanwhile (break B6); tried three times (its write was proven in step 1)
+printf '{"email":"%s","password":"%s","totpKey":"%s"}' "$EMAIL" "$password" "$key32" >"$TMP/wall.json"; password=""
+written=no
+for try in 1 2 3; do
+  if aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --query SecretString --output text 2>/dev/null \
+      | jq -ce --slurpfile w "$TMP/wall.json" 'select(has("wall") | not) | . + {wall: $w[0]} | select((.email|type)=="string" and (.wall.totpKey|type)=="string" and ((.wall.email|ascii_downcase) != (.email|ascii_downcase)))' >"$TMP/merged.json" \
+    && aws secretsmanager put-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --secret-string "file://$TMP/merged.json" >/dev/null 2>"$TMP/aws.err"; then written=yes; break; fi
+  [ "$try" = 3 ] || sleep 5
+done
+rm -f "$TMP/wall.json" "$TMP/merged.json"
+[ "$written" = yes ] || { key32=""; die "the wall could not be merged into $SECRET_ID (a wall written there meanwhile, or the write refused 3 times); its authenticator key is lost with this run: the tech lead resets its two-step"; }
+pass "the \"wall\" field was written to $SECRET_ID (the smoke user's fields kept)"
+hex=$(b32hex "$key32"); key32=""
+got=$(sign_in "$TMP/signin.json" "$hex" "$TMP/b2.h"); hex=""; rm -f "$TMP/signin.json"
+[ "$got" = code ] || die "the fresh sign-in did not pass (the password door: $got); the wall is saved: run the job again to finish"
+tm=$(terms_and_me "$TMP/b2.h"); sign_out "$TMP/b2.h"
+[ "$tm" = ok ] || die "signed in again, but ${tm#fail:}; the wall is saved: run the job again to finish"
+pass "a fresh sign-in (password, then a code of a later step) passed, no terms are pending and Home's read answered 200; the next staging deploy's check 8 runs the walls"

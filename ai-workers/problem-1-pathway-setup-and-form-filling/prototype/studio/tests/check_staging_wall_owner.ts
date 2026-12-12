@@ -9,14 +9,15 @@
 //   * a real run writes one first-Owner invitation, accepts it in the same process (one staff member, Owner, one
 //     provider user, the invitation used, no email sent) and exits 0; a second run changes nothing (exit 4);
 //   * the invitation's plain token is never printed or logged: the tool's own process is run (stdout and stderr read)
-//     and the token's hash is matched against every audit line, and nothing the test printed holds it.
+//     and every token-shaped string printed in this process (where the tool function ran), in its words and in the
+//     audit lines is hashed and compared with the stored token hash; the hash itself appears nowhere either.
 // A scratch database, a random sealing key, no network, no AWS account, no model call, US$0.
 //   tsx --tsconfig api/tsconfig.json studio/tests/check_staging_wall_owner.ts
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fakeSignIn } from "./fixtures/pf4bs-cognito/fake-sign-in.ts";
@@ -70,6 +71,8 @@ try {
     JSON.stringify(T.inTaskArgsOf(["--accept-in-task", "--firm", "sample-solo", "--email", WALL, "--expect-pool", POOL, "--dry-run"])) === JSON.stringify({ firm: "sample-solo", email: WALL, name: null, expectPool: POOL, dryRun: true })
       && typeof T.inTaskArgsOf(["--accept-in-task", "--firm", "sample-solo", "--email", WALL]) === "string"
       && typeof T.inTaskArgsOf(["--accept-in-task", "--firm", "f", "--email", WALL, "--expect-pool", POOL, "--resend"]) === "string"
+      && typeof T.inTaskArgsOf(["--accept-in-task", "--firm", "f", "--email", WALL, "--expect-pool", POOL, "-dry-run"]) === "string"   // break B9
+      && typeof T.inTaskArgsOf(["--accept-in-task", "--firm", "-x", "--email", WALL, "--expect-pool", POOL]) === "string"
       && typeof T.inTaskArgsOf(["--firm", "f", "--email", WALL, "--expect-pool", POOL]) === "string");
 
   // 1. The guard reads the process's own settings
@@ -115,6 +118,21 @@ try {
   ok("STAGING-SEED wall idempotent: a second run changes nothing (exit 4, still one invitation, one staff member, one provider user)",
     again.code === 4 && invitations("sample-firm") === 1 && staffWith(WALL) === 1 && providerUsers() === usersBefore + 1, again);
 
+  // 4b. Review N2: an accept that fails after the invitation is written is said in words (exit 2), never a stack trace
+  const broken = { ...admin, createUser: async () => { throw new Error("planted Cognito refusal"); } } as unknown as typeof admin;
+  const half = await T.acceptInTask({ ...deps(), admin: broken }, args({ email: "half-wall@sample-firm.example.com" }));
+  ok("STAGING-SEED wall: an accept that fails after the invitation is written exits 2, says the invitation is open and to tell the tech lead",
+    half.code === 2 && /accept failed/.test(half.words) && /tell the tech lead/.test(half.words) && staffWith("half-wall@sample-firm.example.com") === 0, half);
+  // Break B3/B4: that open invitation is said the same by the dry run and the real run (never dry 0, real 2)
+  const openDry = await T.acceptInTask(deps(), args({ email: "next-wall@sample-firm.example.com", dryRun: true }));
+  const openReal = await T.acceptInTask(deps(), args({ email: "next-wall@sample-firm.example.com" }));
+  ok("STAGING-SEED wall (break B3): an open invitation is refused alike by the dry run and the real run (exit 2, names it), nothing written",
+    openDry.code === 2 && openReal.code === 2 && /open invitation/.test(openDry.words) && openDry.words === openReal.words && staffWith("next-wall@sample-firm.example.com") === 0, { openDry, openReal });
+  // Break B5: the wall email on the staff but no longer an Owner is the tech lead's, never "made earlier" (exit 4)
+  sql(`update platform_role_grant set ended_at = now(), ended_by = staff_id where ended_at is null and role = 'OWNER' and staff_id = (select id from platform_staff where email = '${WALL}')`);
+  const notOwner = await T.acceptInTask(deps(), args());
+  ok("STAGING-SEED wall (break B5): the wall email on the staff without an active Owner grant is refused (exit 2), not exit 4", notOwner.code === 2 && /not as an active Owner/.test(notOwner.words), notOwner);
+
   // 5. The token is never printed or logged: the tool's own process, its stdout and stderr, then every audit line
   //    (the stored token is its hash; a line holding the plain token, or the hash, would be a leak)
   const tokenHash = sql(`select token_hash from platform_invitation where email = '${WALL}'`);
@@ -123,7 +141,14 @@ try {
   ok("STAGING-SEED wall (the tool's own process): run where PLATFORM_ENVIRONMENT is local it exits 2 naming the guard, and prints no link or token",
     run.status === 2 && /only where PLATFORM_ENVIRONMENT is test/.test(run.stderr) && !/invitation#t=|[A-Za-z0-9_-]{43}/.test(run.stdout + run.stderr), { status: run.status, err: run.stderr.slice(0, 300) });
   const lines = sql("select row_to_json(a)::text from audit_event a");
-  ok("STAGING-SEED wall: no audit line and nothing this test printed holds the invitation's token or its hash", !!tokenHash && !lines.includes(tokenHash) && !printed.includes(tokenHash) && !/invitation#t=/.test(lines + printed), tokenHash.length);
+  // Review I3: every 43-character window of every token-shaped run (base64url, the token's own alphabet) in what this
+  // process printed (the tool function ran in it: a console.log of the token lands here), the tool's words and every
+  // audit line is hashed and compared with the stored hash; the hash itself must not appear either
+  const seen = printed + JSON.stringify([made, again]) + lines;
+  let windows = 0, hit = false;
+  for (const m of seen.matchAll(/[A-Za-z0-9_-]{43,}/g)) for (let i = 0; i + 43 <= m[0].length; i++) { windows++; if (createHash("sha256").update(m[0].slice(i, i + 43)).digest("hex") === tokenHash) hit = true; }
+  ok("STAGING-SEED wall: no audit line, no tool word and nothing printed in this process holds the invitation's plain token (every token-shaped string hashed and compared) or its hash",
+    /^[0-9a-f]{64}$/.test(tokenHash) && !hit && !seen.includes(tokenHash) && !/invitation#t=/.test(seen), { windows });
 } catch (e) {
   ok("STAGING-SEED wall: the check ran to its end", false, e instanceof Error ? `${e.name}: ${e.message}` : String(e));
 } finally {

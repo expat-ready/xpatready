@@ -102,7 +102,7 @@ test("PF-8c trust: an existing provider passed by context is trusted by ARN; a m
 
 test("PF-8c permissions pass: each role holds exactly its stage's grants; production's touch production only", () => {
   assert.deepEqual(permissionFindings(t), []);
-  assert.deepEqual(stmts(t, "staging").map((s) => s.Sid), ["EcrLogin", "EcrPush", "StackRead", "StackUpdate", "StackRole", "BootstrapVersion", "TaskDefinitionRead", "TaskDefinitionRegister", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles", "SmokeStaffRead", "WallOwnerRun", "WallOwnerDeregister", "WallUserPassword", "SmokeStaffWrite"]);
+  assert.deepEqual(stmts(t, "staging").map((s) => s.Sid), ["EcrLogin", "EcrPush", "StackRead", "StackUpdate", "StackRole", "BootstrapVersion", "TaskDefinitionRead", "TaskDefinitionRegister", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles", "SmokeStaffRead", "WallOwnerRun", "WallUserPassword", "SmokeStaffWrite"]);
   assert.deepEqual(stmts(t, "production").map((s) => s.Sid), ["EcrRead", "StackRead", "StackUpdate", "StackRole", "BootstrapVersion", "TaskDefinitionRead", "TaskDefinitionRegister", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles"]);
   const text = (s: string) => JSON.stringify(stmts(t, s as "staging"));
   for (const sidName of ["StackUpdate", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles"]) {
@@ -132,7 +132,10 @@ test("PF-8c permissions fail: a wider action, resource, condition or attachment 
     ["STAGING-SEED: the wall job runs in any cluster", "staging", (x) => { delete sid(x, "staging", "WallOwnerRun").Condition; }, "conditions"],
     ["STAGING-SEED: Cognito admin on every pool (no stage tag)", "staging", (x) => { delete sid(x, "staging", "WallUserPassword").Condition; }, "conditions"],
     ["STAGING-SEED: Cognito admin on production's pools", "staging", (x) => { sid(x, "staging", "WallUserPassword").Condition.StringEquals["aws:ResourceTag/xr:stage"] = "production"; }, "conditions"],
-    ["STAGING-SEED: AdminCreateUser too", "staging", (x) => { sid(x, "staging", "WallUserPassword").Action = ["cognito-idp:AdminCreateUser", "cognito-idp:AdminGetUser", "cognito-idp:AdminSetUserPassword"]; }, "actions"],
+    ["STAGING-SEED: AdminCreateUser too", "staging", (x) => { sid(x, "staging", "WallUserPassword").Action = ["cognito-idp:AdminCreateUser", "cognito-idp:AdminSetUserPassword"]; }, "actions"],
+    ["STAGING-SEED: Cognito admin on every staging pool (no pool tag; review I1)", "staging", (x) => { delete sid(x, "staging", "WallUserPassword").Condition.StringEquals["aws:ResourceTag/xr:pool"]; }, "conditions"],
+    ["STAGING-SEED: Cognito admin on the clients' pool", "staging", (x) => { sid(x, "staging", "WallUserPassword").Condition.StringEquals["aws:ResourceTag/xr:pool"] = "clients"; }, "conditions"],
+    ["STAGING-SEED: the wall copy deregisters anything (review I2)", "staging", (x) => { stmts(x, "staging").push({ Sid: "WallOwnerDeregister", Effect: "Allow", Action: "ecs:DeregisterTaskDefinition", Resource: "*" }); }, "not one of staging's statements"],
     ["STAGING-SEED: writes every staging secret", "staging", (x) => { sid(x, "staging", "SmokeStaffWrite").Resource = join(":secretsmanager:ca-central-1:x:secret:xr/staging/*"); }, "resources"],
     ["STAGING-SEED: production holds the wall grants", "production", (x) => { stmts(x, "production").push(clone(sid(x, "staging", "WallUserPassword"))); }, "not one of production's statements"],
     ["deregister anything", "staging", (x) => { sid(x, "staging", "TaskDefinitionDeregister").Resource = "*"; }, "resources"],

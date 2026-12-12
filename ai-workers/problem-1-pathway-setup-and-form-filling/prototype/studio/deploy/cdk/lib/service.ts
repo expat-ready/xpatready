@@ -3,7 +3,7 @@
 // does and why (ECR by digest, 2 tasks over two zones, HTTPS-only ALB, secrets supplied at deploy, the migration task,
 // SES, the wildcard zone and certificate, three Cognito pools): ../README.md "The service". Log groups and alarms are
 // PF-23c's; deploy, rollback and smoke test PF-8c's. Sizes, timings, DMARC and password policy are Sample.
-import { ArnFormat, CfnOutput, CfnParameter, Duration, Fn, RemovalPolicy, Stack, aws_certificatemanager as acm, aws_cognito as cognito, aws_ec2 as ec2, aws_ecr as ecr, aws_ecs as ecs, aws_elasticloadbalancingv2 as elbv2, aws_iam as iam, aws_kms as kms, aws_logs as logs, aws_rds as rds, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_secretsmanager as sm, aws_ses as ses } from "aws-cdk-lib";
+import { ArnFormat, CfnOutput, CfnParameter, Duration, Fn, RemovalPolicy, Stack, Tags, aws_certificatemanager as acm, aws_cognito as cognito, aws_ec2 as ec2, aws_ecr as ecr, aws_ecs as ecs, aws_elasticloadbalancingv2 as elbv2, aws_iam as iam, aws_kms as kms, aws_logs as logs, aws_rds as rds, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_secretsmanager as sm, aws_ses as ses } from "aws-cdk-lib";
 import { Construct } from "constructs";
 import type { AuditArchive } from "./audit-archive.ts"; // AUD-2c
 import { EDGE, Edge, LB_IDLE_SECONDS, ORIGIN_HEADER, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK, originSecret } from "./edge.ts";
@@ -247,6 +247,10 @@ export class AppService extends Construct {
         deletionProtection: true,
         removalPolicy: RemovalPolicy.RETAIN,
       });
+      // STAGING-SEED part 2 (review I1): each pool names itself, so a grant can reach one pool by tag (deploy-access.ts
+      // WallUserPassword: staging's staff pool only). UserPoolTags: "Update requires: No interruption" (CloudFormation's
+      // AWS::Cognito::UserPool reference, read 12 Dec 2026)
+      Tags.of(p).add("xr:pool", name);
       if (passkeys(staff)) (p.node.defaultChild as cognito.CfnUserPool).webAuthnFactorConfiguration = "MULTI_FACTOR_WITH_USER_VERIFICATION"; // no L2 property in aws-cdk-lib 2.275.0
       // PF-4bs (Lead 23, 24 Nov): a staff member signs in only on our page, through our API's admin password flow (AWS:
       // "Server-side username-password authentication"), so the one-session rule, the limits and the audit at our door

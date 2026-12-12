@@ -1,7 +1,7 @@
 // STAGING-SEED part 2 (Lead 6 on #6466): tools/staging-wall-user.sh, the job that makes staging's wall user, run here
 // against a fake of our own sign-in doors and a fake `aws`. Both sides:
 //   * dry run (the default): the first-Owner task runs with --dry-run and the stack's own staff pool, and nothing is
-//     written (no password set, no secret written), the task definition copy is deregistered; its exit 3 (no such firm)
+//     written (no password set, no secret written; the task definition copy stays registered, review I2); its exit 3 (no such firm)
 //     ends the job with 3 and "ask the tech lead"; its exit 2 (refused) ends it with 1;
 //   * a real run: the password set through AdminSetUserPassword (from a file, never the command line), the
 //     authenticator set up through our doors with the key the door showed, the pending terms accepted, a fresh
@@ -29,7 +29,7 @@ const POOL = "ca-central-1_Wall1234";
 const WALL = "wall-owner@sample-solo.example.com";
 const SMOKE = { email: "smoke-staff@sample-firm.example.com", password: `S-${randomBytes(9).toString("base64url")}!`, totpKey: base32(randomBytes(20)) };
 
-type Door = { codeFirst?: boolean };
+type Door = { codeFirst?: boolean; termsFail?: boolean };
 type State = { password: string | null; key: Buffer | null; lastStep: number; terms: string[]; tokens: string[]; keys32: string[] };
 function fakeDoors(st: State, door: Door, pwFile: string) {
   const attempts = new Map<string, "code" | "set-up">();
@@ -64,6 +64,7 @@ function fakeDoors(st: State, door: Door, pwFile: string) {
       if (m === "POST" && path === "/api/platform/session/sign-out") { live.clear(); return send(res, 200, { signedOut: true }); }
       if (m === "GET" && path === "/api/platform/me/terms") return send(res, 200, { pending: st.terms.map((id) => ({ id, kind: "terms", version: "1", url: "/terms", publishedAt: "2026-12-01" })) });
       if (m === "POST" && path === "/api/platform/me/terms/accept") {
+        if (door.termsFail) return send(res, 500, { status: 500, code: "INTERNAL" });
         const b = JSON.parse(raw) as { versionIds?: string[] };
         st.terms = st.terms.filter((id) => !(b.versionIds ?? []).includes(id));
         return send(res, 200, { pending: st.terms });
@@ -82,23 +83,22 @@ echo "$*" >> "$FAKE_DIR/calls.log"
 for a in "$@"; do case "$a" in file://*) n=$(ls "$FAKE_DIR" | wc -l); cp "\${a#file://}" "$FAKE_DIR/in-$n.json";; esac; done
 case "$1 $2" in
   "secretsmanager get-secret-value") cat "$FAKE_DIR/secret.json";;
-  "secretsmanager put-secret-value") for a in "$@"; do case "$a" in file://*) cp "\${a#file://}" "$FAKE_DIR/secret.json";; esac; done;;
+  "secretsmanager put-secret-value") [ -f "$FAKE_DIR/put-fails" ] && { echo "An error occurred (AccessDeniedException) when calling the PutSecretValue operation" >&2; exit 254; }; for a in "$@"; do case "$a" in file://*) cp "\${a#file://}" "$FAKE_DIR/secret.json";; esac; done;;
   "cloudformation list-stack-resources") printf 'AWS::ECS::Cluster\\tAppCluster68CC0559\\txr-staging-AppCluster-abc\\nAWS::ECS::TaskDefinition\\tAppTask786C7957\\tarn:aws:ecs:ca-central-1:1:task-definition/xrstagingAppTask:7\\nAWS::ECS::TaskDefinition\\tAppMigrateF2FDD66B\\tarn:aws:ecs:ca-central-1:1:task-definition/xrstagingAppMigrate:7\\nAWS::Cognito::UserPool\\tAppPoolstaff2F6C69E5\\t${POOL}\\nAWS::Cognito::UserPool\\tAppPoolclients0A1B2C3D\\tca-central-1_Other999\\n';;
   "cloudformation describe-stacks") case "$*" in *AppMigrateSecurityGroup*) echo sg-1;; *AppAppSubnets*) echo subnet-a,subnet-b;; esac;;
   "ecs describe-task-definition") echo '{"family":"xrstagingAppTask","containerDefinitions":[{"name":"studio","image":"x@sha256:1"}],"taskRoleArn":"arn:t","executionRoleArn":"arn:e","networkMode":"awsvpc","requiresCompatibilities":["FARGATE"],"cpu":"1024","memory":"2048","revision":7}';;
   "ecs register-task-definition") echo "arn:aws:ecs:ca-central-1:1:task-definition/xr-staging-wall-owner:1";;
   "ecs run-task") echo "arn:aws:ecs:ca-central-1:1:task/xr-staging-AppCluster-abc/task123";;
   "ecs describe-tasks") case "$*" in *lastStatus*) echo STOPPED;; *exitCode*) cat "$FAKE_DIR/exit";; esac;;
-  "ecs deregister-task-definition") ;;
   "cognito-idp admin-set-user-password") for a in "$@"; do case "$a" in file://*) jq -r .Password "\${a#file://}" > "$FAKE_DIR/password";; esac; done;;
   *) echo "fake aws: unexpected call: $*" >&2; exit 99;;
 esac
 `); chmodSync(join(fakeBin, "aws"), 0o755);
 
 type Run = { code: number | null; out: string; calls: string; dir: string; st: State };
-async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string }): Promise<Run> {
+async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string; putFails?: boolean }): Promise<Run> {
   const dir = join(work, name); mkdirSync(dir);
-  writeFileSync(join(dir, "secret.json"), JSON.stringify(o.secret ?? SMOKE)); writeFileSync(join(dir, "exit"), String(o.exit ?? 0));
+  writeFileSync(join(dir, "secret.json"), JSON.stringify(o.secret ?? SMOKE)); writeFileSync(join(dir, "exit"), String(o.exit ?? 0)); if (o.putFails) writeFileSync(join(dir, "put-fails"), "");
   const st: State = o.st ?? { password: null, key: null, lastStep: -1, terms: [randomUUID()], tokens: [], keys32: [] };
   const doors = await fakeDoors(st, o.door ?? {}, join(dir, "password"));
   const env: NodeJS.ProcessEnv = { PATH: `${fakeBin}:${process.env.PATH}`, HOME: work, FAKE_DIR: dir, STAGING_URL: `http://127.0.0.1:${doors.port}`, WALL_POLL_SECONDS: "0" };
@@ -123,13 +123,13 @@ const writes = (r: Run) => /admin-set-user-password|put-secret-value/.test(r.cal
 {
   const r = await run("dry", { dry: null });
   const ov = overridesOf(r);
-  ok("dry run: exit 0 with the DRY RUN line naming the steps a real run takes", r.code === 0 && /PASS {2}wall: DRY RUN: sample-solo is on staging/.test(r.out) && /Nothing was written/.test(r.out), r.out);
+  ok("dry run: exit 0 with the DRY RUN line naming the steps a real run takes", r.code === 0 && /PASS {2}wall: DRY RUN: sample-solo is on staging/.test(r.out) && /No app data and no secret were written/.test(r.out), r.out);
   ok("dry run: nothing written (no AdminSetUserPassword, no PutSecretValue) and the secret unchanged", !writes(r) && JSON.stringify(secretOf(r)) === JSON.stringify(SMOKE), r.calls);
   ok("dry run: the task ran first-owner.ts --accept-in-task --dry-run in the container 'studio' with the stack's staff pool (not the client pool)",
     !!ov && ov.containerOverrides[0]!.name === "studio" && ov.containerOverrides[0]!.command.includes("--dry-run") && ov.containerOverrides[0]!.command.includes("--accept-in-task")
       && ov.containerOverrides[0]!.command[ov.containerOverrides[0]!.command.indexOf("--expect-pool") + 1] === POOL && ov.containerOverrides[0]!.command[ov.containerOverrides[0]!.command.indexOf("--firm") + 1] === "sample-solo", JSON.stringify(ov));
-  ok("dry run: the copy was registered under xr-staging-wall-owner from the service's task (AppTask…, not AppMigrate…) and deregistered",
-    /describe-task-definition --task-definition arn:aws:ecs:ca-central-1:1:task-definition\/xrstagingAppTask:7/.test(r.calls) && /deregister-task-definition --task-definition arn:aws:ecs:ca-central-1:1:task-definition\/xr-staging-wall-owner:1/.test(r.calls)
+  ok("dry run: the copy was registered under xr-staging-wall-owner from the service's task (AppTask…, not AppMigrate…), and no deregister is tried (review I2: no grant may)",
+    /describe-task-definition --task-definition arn:aws:ecs:ca-central-1:1:task-definition\/xrstagingAppTask:7/.test(r.calls) && !/deregister-task-definition/.test(r.calls)
       && inputs(r).some((j) => j.family === "xr-staging-wall-owner" && JSON.stringify(j.containerDefinitions) === '[{"name":"studio","image":"x@sha256:1"}]' && !("revision" in j)), r.calls);
   ok("dry run: the task runs in the stack's cluster on FARGATE with the migration security group and app subnets, no public address",
     /run-task --cluster xr-staging-AppCluster-abc .*--launch-type FARGATE .*subnets=\[subnet-a,subnet-b\],securityGroups=\[sg-1\],assignPublicIp=DISABLED/.test(r.calls), r.calls);
@@ -159,7 +159,9 @@ const writes = (r: Run) => /admin-set-user-password|put-secret-value/.test(r.cal
 // 2. a real run, then a second run
 const real = await run("real", { dry: "0" });
 const wall = secretOf(real).wall;
-ok("real run: exit 0, the wall written last", real.code === 0 && /PASS {2}wall: the "wall" field was written/.test(real.out), real.out);
+ok("real run: exit 0; the write proven before any change (the same value put back first), the wall written, then the fresh sign-in last",
+  real.code === 0 && /PASS {2}wall: the "wall" field was written/.test(real.out) && (real.calls.match(/put-secret-value/g) ?? []).length === 2
+    && real.calls.indexOf("put-secret-value") < real.calls.indexOf("run-task") && /PASS {2}wall: a fresh sign-in.*\n?$/.test(real.out.trim()), real.out);
 ok("real run: the password was set through AdminSetUserPassword on the stack's staff pool from a file (Permanent), never on the command line",
   /cognito-idp admin-set-user-password --region ca-central-1 --cli-input-json file:\/\//.test(real.calls) && !!real.st.password && !real.calls.includes(real.st.password), real.calls);
 ok("real run: the authenticator was set up through our door (the key it showed), the terms accepted, a fresh sign-in passed",
@@ -173,7 +175,7 @@ ok("real run: prints no password, key, token or smoke secret", clean(real), real
   await new Promise((r) => setTimeout(r, (30 - (Math.floor(Date.now() / 1000) % 30) + 1) * 1000));   // a later 30-second step, as a real second dispatch would be
   const again = await run("again", { dry: "0", secret: secretOf(real), st: real.st });
   ok("a second run: exit 0, the wall already signs in, nothing changed (no task, no password, no write)",
-    again.code === 0 && /already signs in.*nothing changed/.test(again.out) && !/run-task|register-task-definition/.test(again.calls) && !writes(again) && JSON.stringify(secretOf(again)) === JSON.stringify(secretOf(real)), again.out + again.calls);
+    again.code === 0 && /signs in .*no pending terms.*nothing else changed/.test(again.out) && !/run-task|register-task-definition/.test(again.calls) && !writes(again) && JSON.stringify(secretOf(again)) === JSON.stringify(secretOf(real)), again.out + again.calls);
   ok("a second run: prints no secret", clean(again), again.out);
 }
 {
@@ -185,7 +187,29 @@ ok("real run: prints no password, key, token or smoke secret", clean(real), real
 {
   const r = await run("code-first", { dry: "0", door: { codeFirst: true }, exit: 4 });
   ok("the door asks for a code at the first sign-in (an authenticator set up earlier): FAIL, the secret not written",
-    r.code === 1 && /not the authenticator set-up/.test(r.out) && !/put-secret-value/.test(r.calls), r.out);
+    r.code === 1 && /not the authenticator set-up/.test(r.out) && JSON.stringify(secretOf(r)) === JSON.stringify(SMOKE), r.out);
+}
+
+// 3. Break B1: a failure after the authenticator is set up keeps the wall (its key), and the next run finishes it
+{
+  const st: State = { password: null, key: null, lastStep: -1, terms: [randomUUID()], tokens: [], keys32: [] };
+  const half = await run("half", { dry: "0", door: { termsFail: true }, st });
+  const kept = secretOf(half).wall;
+  ok("break B1: the terms accept fails after the set-up: exit 1, says the wall is saved, and the secret holds the door's key and the set password",
+    half.code === 1 && /the wall is saved: run the job again/.test(half.out) && !!kept && kept.totpKey === st.keys32[0] && kept.password === st.password && secretOf(half).email === SMOKE.email, half.out);
+  ok("break B1: that failure prints no secret", clean(half), half.out);
+  await new Promise((r) => setTimeout(r, (30 - (Math.floor(Date.now() / 1000) % 30) + 1) * 1000));
+  const dryLeft = await run("half-dry", { dry: "1", secret: secretOf(half), st: half.st });
+  ok("break B1: a dry run then signs in, counts the pending terms and writes nothing", dryLeft.code === 0 && /DRY RUN: the wall user .* signs in; 1 pending terms/.test(dryLeft.out) && !writes(dryLeft) && half.st.terms.length === 1, dryLeft.out);
+  await new Promise((r) => setTimeout(r, (30 - (Math.floor(Date.now() / 1000) % 30) + 1) * 1000));
+  const finish = await run("half-finish", { dry: "0", secret: secretOf(half), st: half.st });
+  ok("break B1: the next real run finishes it (terms accepted, Home's read 200), with no task, no password and no secret write",
+    finish.code === 0 && /pending terms were accepted/.test(finish.out) && half.st.terms.length === 0 && !/run-task|admin-set-user-password|put-secret-value/.test(finish.calls), finish.out + finish.calls);
+}
+{
+  const r = await run("put-refused", { dry: "0", putFails: true });
+  ok("break B1: a real run whose secret write is refused stops before any change (no task, no password), naming the grant",
+    r.code === 1 && /PutSecretValue was refused before any change.*SmokeStaffWrite/.test(r.out) && !/run-task|admin-set-user-password/.test(r.calls), r.out);
 }
 
 rmSync(work, { recursive: true, force: true });

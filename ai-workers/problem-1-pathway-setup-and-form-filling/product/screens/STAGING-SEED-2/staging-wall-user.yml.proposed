@@ -8,8 +8,11 @@
 #     refuses any other ref before it asks AWS for anything. Never on a push, a pull request or a schedule. Staging only:
 #     the production role holds none of the grants it needs (deploy-access.ts, staging only; its test proves it).
 #   * dry_run (default true): reports which steps a real run would take and whether the firm is on staging, and writes
-#     nothing (Lead 6 (e): the first dispatch is a dry run; if the firm is missing, stop and ask on #6466).
-#   * Idempotent: when the secret's wall user already signs in, the job says so and changes nothing.
+#     no app data and no secret (it registers the task definition copy and runs it once) (Lead 6 (e): the first dispatch is a dry run; if the firm is missing, stop and ask on #6466).
+#   * Idempotent: when the secret's wall user already signs in, the job says so and changes nothing (or finishes a run
+#     that stopped after saving the wall: its pending terms). It refuses to start while a staging deploy is queued or
+#     running (its smoke test signs in as the wall user too); it does not join deploy's group (GitHub keeps one waiting
+#     run per group, so a waiting job would cancel a waiting deploy).
 #   * Needs staging to run an image holding --accept-in-task (the merge of this file's PR, deployed to staging).
 #   * Prints no password, authenticator key, code, token or secret value (generated values are masked first).
 # Cost: GitHub minutes (public repository: US$0) and one Fargate task of a few minutes (Sample sizes).
@@ -32,12 +35,13 @@ jobs:
   wall-user:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions: { contents: read, id-token: write }
+    permissions: { contents: read, id-token: write, actions: read }
     env:
       ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
       STAGING_URL: ${{ vars.STAGING_URL }}
       SMOKE_INSECURE: ${{ vars.STAGING_SELF_SIGNED }}
       WALL_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: main only, staging only
         run: |
@@ -45,6 +49,15 @@ jobs:
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::staging-wall-user runs from main only (staging's role trusts main)"; exit 1; }
           [ -n "$STAGING_URL" ] || { echo "::error::the repository variable STAGING_URL is empty"; exit 1; }
           [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is empty"; exit 1; }
+      - name: no staging deploy queued or running (break B8; its smoke check 8 signs in as the wall user too)
+        run: |
+          set -euo pipefail
+          busy=0
+          for st in queued in_progress waiting pending requested; do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?status=$st&per_page=1" --jq '.total_count')
+            busy=$((busy + n))
+          done
+          [ "$busy" = 0 ] || { echo "::error::a deploy run is queued or running: start staging-wall-user again when it has finished"; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -62,7 +75,7 @@ jobs:
         run: |
           set -uo pipefail
           code=0
-          env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL bash "$STUDIO/tools/staging-wall-user.sh" || code=$?
+          env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u GH_TOKEN bash "$STUDIO/tools/staging-wall-user.sh" || code=$?
           case "$code" in
             0) ;;
             3) echo "::error::the firm is not on staging: stop and ask the tech lead on #6466 (Lead 6 (e)); nothing was written"; exit 3;;

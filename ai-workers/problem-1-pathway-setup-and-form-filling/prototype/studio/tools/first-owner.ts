@@ -53,8 +53,9 @@ export function argsOf(argv: string[]): FirstOwnerArgs | string {
 /** STAGING-SEED part 2: --accept-in-task's arguments, or the usage words (--resend is not offered here). */
 export type InTaskArgs = { firm: string; email: string; name: string | null; expectPool: string; dryRun: boolean };
 export function inTaskArgsOf(argv: string[]): InTaskArgs | string {
-  const value = (flag: string) => { const i = argv.indexOf(flag); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : undefined; };
-  const known = new Set(["--accept-in-task", "--firm", "--email", "--name", "--expect-pool", "--dry-run"]), unknown = argv.filter((a) => a.startsWith("--") && !known.has(a));
+  // Break B9: any argument starting with "-" that is not a known flag is refused (a "-dry-run" never becomes a real run)
+  const value = (flag: string) => { const i = argv.indexOf(flag); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("-") ? argv[i + 1] : undefined; };
+  const known = new Set(["--accept-in-task", "--firm", "--email", "--name", "--expect-pool", "--dry-run"]), unknown = argv.filter((a) => a.startsWith("-") && !known.has(a));
   const firm = value("--firm"), email = value("--email"), expectPool = value("--expect-pool");
   if (!argv.includes("--accept-in-task") || unknown.length || !firm || !email || !expectPool) return "usage: first-owner.ts --accept-in-task --firm <firm key> --email <address> --expect-pool <pool id> [--name \"<name>\"] [--dry-run]";
   return { firm, email, name: value("--name") ?? null, expectPool, dryRun: argv.includes("--dry-run") };
@@ -79,10 +80,17 @@ export async function acceptInTask(d: Omit<FirstOwnerDeps, "mail" | "environment
   const firmId = (await d.db.$queryRaw<{ f: string | null }[]>`select platform_firm_of_key(${a.firm}) as f`)[0]?.f ?? null;
   if (!firmId) return { code: 3, words: `Refused: no firm has the key ${a.firm} here, so no wall user can be made (the tech lead decides how a second firm comes to staging).` };
   const state = await withFirm(firmId, () => d.db.$transaction(async (tx) => ({
-    staff: await tx.platformStaff.findFirst({ where: firmScope(firmId, { email }), select: { id: true } }),
+    staff: await tx.platformStaff.findFirst({ where: firmScope(firmId, { email }), select: { id: true, status: true } }),
+    owner: (await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from platform_staff s join platform_role_grant r on r.staff_id = s.id and r.ended_at is null and r.role = 'OWNER' where s.firm_id = ${firmId}::uuid and s.email = ${email}`)[0]?.n ?? 0,
+    open: (await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from platform_invitation where firm_id = ${firmId}::uuid and accepted_at is null and revoked_at is null and expires_at > now()`)[0]?.n ?? 0,
     why: await firstOwnerRefusal(tx, firmId, d.identity.environment, 1, d.now),
   })));
-  if (state.staff) return { code: 4, words: `${a.firm}: that email is already on its staff (made earlier); nothing changed.` };
+  // Break B5: exit 4 ("made earlier") only for an active Owner with that email; anyone else with it is the tech lead's
+  if (state.staff && String(state.staff.status) === "ACTIVE" && state.owner > 0) return { code: 4, words: `${a.firm}: that email is already its active Owner (made earlier); nothing changed.` };
+  if (state.staff) return { code: 2, words: `Refused: that email is on ${a.firm}'s staff but not as an active Owner; nothing changed (the tech lead decides).` };
+  // Break B3/B4: an open invitation (an earlier run's failed accept, or the hand path) is said the same in the dry run and
+  // the real one; this job never revokes it (--resend is not offered here)
+  if (state.open > 0) return { code: 2, words: `Refused: ${a.firm} has an open invitation (an earlier run whose accept failed, or the hand path); nothing changed. Tell the tech lead: revoke it with first-owner.ts --resend, or wait for it to expire.` };
   if (state.why) return { code: 2, words: FIRST_OWNER_REFUSED[state.why] };
   if (a.dryRun) return { code: 0, words: `Dry run: ${a.firm} exists here and may take its first Owner; a real run would write one first-Owner invitation and accept it in this task (no email). Nothing was written.` };
   const mail = fakeMail();   // in memory only: nothing is sent, stored or printed
@@ -93,7 +101,10 @@ export async function acceptInTask(d: Omit<FirstOwnerDeps, "mail" | "environment
   // The app's own accept: one staff member, one provider user (its email suppressed), the invitation used. Only its db
   // and its identity admin are read on this path; the sign-in identity is not.
   const session = new PlatformSession(d.db as never, d.admin as IdentityAdminPort, mail, new PlatformClock(), undefined as never);
-  await session.accept(token);
+  // Review N2: an accept that fails leaves the invitation open, and a rerun is refused until it expires or is revoked
+  // (--resend); say so, never a bare stack trace
+  try { await session.accept(token); }
+  catch (e) { return { code: 2, words: `Refused: the invitation was written but its accept failed (${e instanceof Error ? e.name : "error"}); nothing else changed. A rerun is refused while that invitation is open: tell the tech lead (revoke it with --resend, or wait for it to expire).` }; }
   return { code: 0, words: `${a.firm}: its first Owner was invited and accepted in this task (no email sent); set the password and the authenticator next (the workflow does).` };
 }
 
