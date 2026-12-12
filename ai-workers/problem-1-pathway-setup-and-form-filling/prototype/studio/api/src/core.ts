@@ -162,10 +162,10 @@ export const CASE_SIDE = /^\/api\/(runtime(\/|$)|releases\/?$|activity\/?$)/i;
  *  test environment, production) a request that carries it is refused 401 on every case and Studio route, before any
  *  handler reads it; a case path that also carries a staff session is the case door's, which runs as the session's staff
  *  member (or refuses a session that is not valid). Open reads are refused too (who-am-I answers as the person the header
- *  names; their other callers, file links and health checks, send no header); link routes (a client's own Bearer session)
- *  ignore it. */
+ *  names; file links send no header); link routes (a client's own Bearer session) and the health checks (/api/health/*,
+ *  which name nobody and which smoke runs and suites call with the header set) ignore it. */
 export function refuseActorHeader(headers: Record<string, string | string[] | undefined>, path: string): void {
-  if (headers["x-actor"] === undefined || !offLocal() || /^\/api\/link(\/|$)/i.test(path)) return;
+  if (headers["x-actor"] === undefined || !offLocal() || /^\/api\/(link|health)(\/|$)/i.test(path)) return;
   if (CASE_SIDE.test(path) && headers["x-staff-session"] !== undefined) return;
   throw new HttpException({ type: "https://expatready.local/problems/actor-header-refused", title: "Sign in first", status: 401, code: "ACTOR_HEADER_REFUSED", detail: "Simulated people work only on a local copy. Sign in as yourself, then try again." }, HttpStatus.UNAUTHORIZED);
 }
