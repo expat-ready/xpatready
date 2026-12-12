@@ -75,6 +75,6 @@ Round 3 (a fresh reviewer, whole head 10541d8f47, after merging origin/main): Ch
 * Nit 6: `deploy/cdk/README.md` named only `ImageDigest`. Fixed in 651f2ef18e: it names `MigrateImageDigest` too. The reviewer's question on `RUNBOOK-restore.md` step 4 is answered in the same commit: that step runs on the migration task definition.
 
 ## Questions
-* Question for the tech lead: please apply `product/qa/reviews/claude-runtime-prodimage.deploy-yml.patch` to `.github/workflows/deploy.yml` (a lane may not, P-314), in this PR or in a pipeline PR merged with it. Recommendation: the founder merges both together, since this PR is a gate path anyway.
+* Answered: the Lead applied the deploy.yml patch on this branch (29cae0676c). The file is the same as the lane's patch applied to main, and `check-deploy-trigger.sh` exits 0 on it. The founder merges this PR, which is a gate path.
 * Question for the tech lead: the founder's next hand `cdk deploy` of xr-staging needs `--parameters MigrateImageDigest=<digest of the latest <tag>-migrate>` beside ImageDigest. Recommendation: one line in RUNBOOK-deploy.md in the Lead's records PR, or I add it here if you prefer.
 * Question for the tech lead: the row's last line ("one staging deploy of it passes its smoke, run id quoted") and the real image size need the merged deploy and the `skeleton` run. Recommendation: the Lead quotes the run ids in the records once this merges; I post the skeleton run's image size here when it has run.
