@@ -12,8 +12,8 @@ Today the client's drafted wording (`engine/runtime/client-words.ts` DRAFTED) an
 **Plan.** 1. Migration and schema. 2. Snapshot and case read. 3. Seed, accept route, checkpoint step. 4. Library panel. 5. Check with a pass and a fail per rule. 6. Reviewer and breaker on the exact head.
 
 **Checks and results** (each command and its exit code; head named in the comment lines):
-* `tsx studio/tests/check_pl16c_release_words.ts 4442 xr_studio_screens_pl16c` on a fresh isolated copy (configured checkpoint): at d57f237f 33/33, exit 0; at a814cf16 (breaker fixes) 38/38, exit 0; at the final head: FINAL_RUN
-* PL-16's own check, unchanged: `tsx studio/tests/check_pl16_client_words.ts 4443 xr_studio_screens_pl16` on a fresh isolated copy: 60/60, exit 0
+* `tsx studio/tests/check_pl16c_release_words.ts 4442 xr_studio_screens_pl16c` on a fresh isolated copy (configured checkpoint): at d57f237f 33/33, exit 0; at a814cf16 (breaker fixes) 38/38, exit 0; at 4dd388bd (review I1 fix) 40/40, exit 0
+* PL-16's own check, unchanged: `tsx studio/tests/check_pl16_client_words.ts 4443 xr_studio_screens_pl16` on a fresh isolated copy: 60/60, exit 0 (at d57f237f and again at 4dd388bd)
 * `tsx studio/tests/runtime/check_case_engine.ts`: 86/86, exit 0 (unchanged).
 * `tests/qa/qa_pl16_wording.ts`: 0/4, the same on origin/main (QA-1064, QA-1065: an open qa bug, not this change).
 * `node product/tools/graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 at base 413. `tsc -p api/tsconfig.check.json`: no error in the changed files (pre-existing errors in four unrelated tests). `web tsc --noEmit` exit 0.
@@ -45,8 +45,8 @@ What could break: a combination released before this keeps the engine's tables u
 
 **Questions** (each with my recommendation):
 1. Question for the tech lead: in the configured checkpoint the Sample author accepts all 43 drafted wordings (step 107), so PL-16's client views stay as they are. Recommendation: keep it. The wordings stay Sample (P-473 (2)), and the demo story shows a person accepting them.
-3. Question for the tech lead (from the reviewer): an author can edit an IRCC country list in the library, and the new version would keep the citation of the old one. Recommendation: a follow-up row, so that an edited `ircc_country.*` list has its source re-cited or marked Sample. It is not in this row's touch list.
 2. Question for the tech lead: the seed runs on Load sample six and in the checkpoint, not at API start, so a running copy gets the new content at its next load. Recommendation: keep it. A start-up seed would change every workspace's draft without anyone acting.
+3. Question for the tech lead (from the reviewer): an author can edit an IRCC country list in the library, and the new version would keep the citation of the old one. Recommendation: a follow-up row, so that an edited `ircc_country.*` list has its source re-cited or marked Sample. It is not in this row's touch list.
 
 Mutation: validate.ts `covered` without "client_words_from_release" -> "PL-16c change list (review I1): a release made before PL-16c … lists no change" fails (exit 1)
 Mutation: case.ts `releasedWords` returns `released: null` -> "PL-16c words: a release's accepted wording reaches the client" fails (exit 1)
