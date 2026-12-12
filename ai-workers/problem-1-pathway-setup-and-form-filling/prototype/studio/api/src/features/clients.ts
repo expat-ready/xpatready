@@ -21,6 +21,8 @@ export class ClientsController {
   /** CS-K1s (R1.72, QA-593): the "Open a case?" card's read (contracts/runtime.ts ClientOfferView). */
   @Get(":id/offer") @PermissionKeys("agent/case:show")
   offer(@Req() r: R, @Param("id") id: string) { return this.svc.offer(staffOf(r), id); }
+  @Get(":id/new-case") @PermissionKeys("agent/case:create")   // RQ-03: what "New case" offers
+  newCaseOptions(@Req() r: R, @Param("id") id: string) { return this.svc.newCaseOptions(staffOf(r), id); }
 
   @Get(":id") @PermissionKeys("agent/case:show")
   one(@Req() r: R, @Param("id") id: string) { return this.svc.one(staffOf(r), id); }
