@@ -20,13 +20,14 @@ What could break: nothing visible: every old custom property keeps its value in 
 * A count of raw hex values in `web/src` is recorded and a check fails if it rises: "PL-10 4" (`count-hex.mjs` exit 0 at 76; one more fails). **PASS**
 * The existing token contrast checks still pass: `check_w1_level_tokens.ts`, `check_pf13_branding.ts`, and "PL-10 5" (every `--color-text*` on every `--color-surface*`, light and dark, ≥ 4.5:1, read from the token file). **PASS**
 * Screenshots of 3 demo screens before and after show no colour change: Content (`/content`), the case list (`/cases`) and a case page, at 375, 1024 and 1440 px on an isolated copy. 8 of 9 are pixel-identical; `cases-375` differs only in data (between the two runs the case was prepared, so its applications cell reads "4" instead of "None yet"). The computed colour, background, border, font-size and font-family of every element are identical on all 9 (`var/pl10/{before,after}/*.styles.txt`, git-ignored, on this copy). **PASS**
-* The golden journeys' walks touching changed screens still pass: see Checks.
+* The golden journeys' walks touching changed screens still pass: `check_pl2_golden.ts` 21/0 and `check_gj_packs.ts` 35/0 (exit 0); every screen's computed styles are unchanged (above), so no walk sees a difference. **PASS**
 
 Mutation: run by hand on `tests/check_pl10_tokens.ts`, each edit reverted after: (1) one hex digit hand-edited in `tokens.css` → "PL-10 1" FAIL; (2) `"#52606d"` put back in `email-layout.ts` → "PL-10 3" FAIL; (3) `hex-baseline.json` one lower (75) → "PL-10 4" FAIL; (4) a dark colour changed in the token file without regenerating → "PL-10 1" FAIL (and with its hex alone changed, the build refuses the colour, exit 1).
 
 ## Checks and results
 * `tsx studio/tests/check_pl10_tokens.ts`: 57/57, exit 0.
-* Suites of the touched files, by their usage lines (`run-suites.sh --only …`): RESULTS_PENDING
+* Suites of the touched files, by their usage lines (`run-suites.sh --only …`), 17 suites, exit 0: check_pl10_tokens 57/57 · check_pf13_branding 30/30 · check_pf13b_images 33/33 · check_pf19r_every_sender 23/23 · check_pfle_libraries 21/21 · check_as2c_client_copy 39/39 · check_w1_level_tokens 31/31 · check_bk2_fold_outs 16/16 · check_ir12_claims 9/9 · check_engine 44/44 · check_gj_packs 35/0 · check_screen01_api 135/0 · check_w1_structure 81/81 · check_w1_start_setup 26/26 · check_dv_backbone_browser 8/0 · check_focus_ring_browser 31/0 · **check_pl2_golden 21/0 (the golden demo copy's walk)**.
+* After the review fixes (d9e522f: test and `index.css`), at the final head: check_pl10_tokens 57/57, check_w1_level_tokens 31/31, check_dv_backbone_browser 8/0, check_focus_ring_browser 31/0, exit 0.
 * `run-suites.sh --changed origin/main..HEAD` picks 895 suites (the email layout is imported by most API suites, and any `studio/tools/` file reaches the suites that name the folder): the suites of the touched files were run by their usage lines (above); the PR's GitHub check runs the rest.
 * Email HTML before and after (two sample emails: with logo, footer and text; and HTML body, not replyable): byte-identical (`cmp` exit 0).
 * `node product/tools/graph.mjs --check` exit 0; `node studio/tools/count-any.mjs --against origin/main` 413 = 413, exit 0; eslint on the changed files exit 0.
@@ -34,6 +35,11 @@ Mutation: run by hand on `tests/check_pl10_tokens.ts`, each edit reverted after:
 * Docs read: DTCG Design Tokens Format Module 2025.10 token shapes from `@terrazzo/token-types@2.11.0` `dist/index.d.ts` (npm; the spec site www.designtokens.org is not reachable from this session); no new library API in the app (react-email, TypeScript parser already used the same way in `count-any.mjs`).
 * Duplicate check: read origin/main 880cefae76 (12 Dec 17:22 IST); searched open PRs and branches for PL-10 (only records PR #6623, the night list naming this row), `git log --grep PL-10` (only the shaping commit d252636bf7), `BACKLOG*.md`, `qa/BUGS.md`; none.
 * Walk at 1440 px: Content → case list → case page (the shots above), nothing stops a person; no screen changed.
+
+## Review
+* Round 1 (screen-reviewer, whole diff at 50b76d9afa): Approve, 0 Important, 3 Nit. Nit 1 (two fail cases could not fail): the hand-edit and rise cases now run `tokens.mjs --check` and `count-hex.mjs` on temp copies (`TOKENS_ROOT`, `HEX_ROOT`) and assert exit 1. Nit 2: `@source not "./tokens.tokens.json";` in `index.css` (Tailwind had emitted a stray `--color-primary-contrast:#fff` theme variable from the file's descriptions). Nit 3: these results. Fixed in d9e522f829.
+* Round 2 (diff since 50b76d9afa): Approve d9e522f829, 0 findings; built CSS differs from round 1 only by dropping that variable. Records: `screens/PL-10/review.md`, `journey-test-reviewer-2026-12-12.md` (journey score 9.5/10).
+* Commits after d9e522f829 are records only (the two review files and this body).
 
 ## Before and after
 Screenshots at 375/1024/1440 of Content, the case list and a case page, before (origin/main) and after (this head): `studio/var/pl10/before/` and `after/` on this copy (git-ignored). Identical apart from the data cell named above.
@@ -47,7 +53,8 @@ US$0 (live AI off). Context share: one lane session.
 ## Questions for the tech lead (each with my recommendation)
 1. PDFs: the row's title says web, email and PDF, but its touch list names only the token file, script, `tokens.css`, `email-layout.ts` and the hex check, so PDFs do not read the file yet. Recommend a follow-up row (the PDF builders read `email-tokens.ts`-style generated values).
 2. The email layout's greys (`#1f2933`, `#52606d`, `#f4f5f7`, `#e4e7eb`) are its own, not the brand palette; they are kept unchanged in the file's `email` group, as the row says. Recommend leaving them until a design row aligns email with the brand neutrals.
-3. Touch beyond the list: `fonts.css` (the `@font-face` rules, moved unchanged) and one import line in `index.css`, because a generated `tokens.css` holds only tokens. Recommend accepting.
+3. CI wiring (the reviewer's point): on a PR, `count-hex.mjs` and `tokens.mjs --check` run only inside `check_pl10_tokens.ts`, which a new hex on a page does not select; the merge-queue full run catches it. Recommend adding both commands to `ci.yml`'s fast step next to `count-any.mjs` (a founder-merged file, so its own row).
+4. Touch beyond the list: `fonts.css` (the `@font-face` rules, moved unchanged) and one import line in `index.css`, because a generated `tokens.css` holds only tokens. Recommend accepting.
 
 Duplicate check: searched open PRs and branches naming PL-10, git log, BACKLOG*.md, qa/BUGS.md; none.
 Card unchanged: the row's items are in the two card row files (P-712).
