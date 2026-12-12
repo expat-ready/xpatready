@@ -14,7 +14,7 @@
 //   (it starts the copy, resets it with demo-golden.sh, films, then stops the copy unless --keep; an already running copy
 //   of that name and port is reused and reset)
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
@@ -106,7 +106,9 @@ try {
         await p.getByRole("button", { name: "Upload template" }).click();
         const d = p.getByRole("dialog", { name: "Upload template" });
         await d.getByLabel("Name").fill("Standard retainer (Sample)"); await d.getByLabel("Template file (.docx)").setInputFiles(file);
-        await d.getByRole("button", { name: "Upload template" }).click(); await d.waitFor({ state: "detached", timeout: 15_000 });
+        await d.getByRole("button", { name: "Upload template" }).click();
+        await d.waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
+        await p.reload(); await p.getByText("Standard retainer (Sample)").first().waitFor({ timeout: 30_000 });
       }
       setupNotes.push("off the film: a retainer template uploaded by screens (Download a starter template › Upload), as J-53 does");
     } catch (e) { setupNotes.push(`off the film: the retainer template upload failed: ${String(e).split("\n")[0]}`); }
@@ -115,7 +117,7 @@ try {
 
   // ---- the film: one page, one video
   const ctx = await browser.newContext({ ...ctxOpts, recordVideo: { dir: OUT, size: { width: 1440, height: 900 } } });
-  await ctx.addInitScript(staffInit, token);
+  await ctx.addInitScript(() => localStorage.setItem("xr-demo-recording", "on"));   // IR-1, before the first page; signed out for scene 1 (IR-12: "/" sends firm staff to /home)
   await ctx.route(/stripe\.com|fake-rail\.example|signing\.fake\.invalid/, (r) => r.abort());   // no processor or vendor call
   const p = await ctx.newPage();
   let errors: string[] = [];
@@ -130,11 +132,14 @@ try {
   const steps: Record<number, () => Promise<string[]>> = {
     1: async () => {
       await go("/?recording=on", () => p.locator("main, [data-front-door]").first().waitFor({ timeout: 30_000 }));
-      await p.getByRole("link", { name: /^Pricing$/ }).first().click(); await p.waitForURL(/\/pricing/, { timeout: 15_000 }); await hold();
+      const pricing = p.getByRole("link", { name: /^Pricing$/ }).first();
+      if (await pricing.count()) { await pricing.click(); await p.waitForURL(/\/pricing/, { timeout: 15_000 }); } else await p.goto(`${BASE}/pricing`);
+      await hold();
       return [];
     },
     2: async () => {
       await go("/sign-up", () => p.locator("form").first().waitFor({ timeout: 30_000 })); await hold();
+      await p.evaluate((t) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })), token);   // the Sample firm's Owner signs in
       await go("/home", () => p.getByText(/Get your firm ready/).first().waitFor({ timeout: 30_000 }).catch(() => undefined)); await hold();
       return ["sign-up shown, not submitted (the script's fallback: Home on the Sample firm)"];
     },
@@ -153,10 +158,13 @@ try {
       const card = p.locator("[data-retainer-card]"); await card.getByRole("button", { name: "Prepare retainer" }).click({ timeout: 30_000 });
       const prep = p.getByRole("dialog", { name: "Prepare retainer" }); await prep.getByRole("button", { name: "Prepare retainer" }).click();
       await p.waitForURL(/\/front-office\/retainers\//, { timeout: 15_000 }); retainerId = p.url().match(/retainers\/([^/?#]+)/)?.[1] ?? "";
-      await p.locator("[data-retainer-status]").waitFor({ timeout: 15_000 }); await hold(3_000);
+      await p.getByLabel("Fee 1: amount").waitFor({ timeout: 30_000 }); await hold(2_000);
+      await p.getByLabel("Fee 1: amount").fill("4500.00");   // Sample: the prospect's value in the seed (demo-front-office.json)
+      await p.getByRole("button", { name: /^Save as version \d+$/ }).click(); await p.locator("[data-version]", { hasText: "Version 2" }).waitFor({ timeout: 15_000 });
+      await p.locator("[data-retainer-card], [data-check-before-sending], main").first().evaluate((e) => e.scrollIntoView({ block: "start" })).catch(() => undefined); await hold(3_000);
       await p.locator("[data-check-and-send]").click(); const s = p.getByRole("dialog", { name: /^Send to .* to sign$/ }); await s.waitFor(); await hold(2_000);
       await s.getByRole("button", { name: /^Send to / }).click(); await p.locator("[data-retainer-status]").filter({ hasText: "Sent" }).waitFor({ timeout: 15_000 }); await hold();
-      return [`retainer ${retainerId} prepared from the template and sent`];
+      return [`retainer ${retainerId} prepared from the template, a Sample fee saved as version 2, sent`];
     },
     5: async () => {
       let mails: Mail[] = [];
@@ -236,7 +244,7 @@ try {
   }
   const video = p.video();
   await ctx.close();
-  if (video) copyFileSync(await video.path(), join(OUT, "video.webm"));
+  if (video) { await video.saveAs(join(OUT, "video.webm")); await video.delete(); }
   await browser.close();
 } catch (e) {
   console.log(`FAIL  ${String(e).split("\n")[0]}`); code = code || 1;
