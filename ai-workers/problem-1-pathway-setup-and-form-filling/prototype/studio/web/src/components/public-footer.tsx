@@ -9,6 +9,7 @@ export const FOOTER_LINKS = [
   { to: "/legal/privacy", label: "Privacy Notice" },
   { to: "/legal/data-processing", label: "Data Processing Terms" },
   { to: "/status", label: "Status" },   // PL-8 part 1
+  { to: "/accessibility", label: "Accessibility" },   // PL-11
 ] as const;
 
 export function PublicFooter() {
