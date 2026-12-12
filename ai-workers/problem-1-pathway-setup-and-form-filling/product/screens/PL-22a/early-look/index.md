@@ -1,0 +1,13 @@
+# PL-22a early look: five before/after pairs (1440 × 900, same story)
+
+Isolated copy of `origin/main` 529f51a041, finished story loaded (`demo-golden.sh`, PASS 12 Dec 12:33 UTC). Before = the app as is. After = `early-look.css` injected in the page by Playwright (`shoot.cjs`); no source changes, brand colours unchanged, headings stay Inter (Proxima Nova is not in the app, PL-21 Question 1). Scores: `../audit.md`. Narrow width (375): `375/`, where the after keeps the app's narrow layout (the chrome rules apply from 768 px up).
+
+| Pair | What changed | What CSS alone could not show |
+|---|---|---|
+| S-A Immigration programs: `S-A-before.png` / `S-A-after.png` | Sample band → "Sample data" badge in the header; the where-line now shares the draft bar's row (one 40 px context row); title 700 → 600 and up from y 181 to 118; 13 px → 14, 11 px → 12; radius 6 and 12 → 8; 28 px `h-7` buttons → 32, nothing under 24 | The shared row is faked with fixed positioning (it would not scroll away): the real row is `frame.tsx` + `App.tsx` (K1). Two filled buttons in view and the "All 5 5" double count (K3). 5 card controls stay at 28 px (K2) |
+| S-B Program structure: `S-B-before.png` / `S-B-after.png` | Same chrome; radii 4/8/full; Edit and Retire buttons 28 → 32; icon buttons 16-20 → 24 | The "Can't retire yet … See where used" line on every row (K4); sideways scroll at 375, before and after (K4) |
+| S-C Cases list: `S-C-before.png` / `S-C-after.png` | The 1024 column fills the page with 24 px gutters (left edge 208 → 24); where-line → a 40 px row; 11 px and 13 px → 12 and 14; radius → 8; title y 146 → 116 | A real one-row header with the crumbs in it (K1); Content (menu) and Cases (no menu) still start at different left edges, 248 vs 24 (K1) |
+| S-D Case page: `S-D-before.png` / `S-D-after.png` | The 1280 column fills the page; 7 type sizes → 5 on the scale (11 → 12 on 168 elements, 13 → 14 on 635); radius 6 and 12 → 8; panel titles 18/600; title y 146 → 116 | The first viewport's load: 268 words, the 6-count line, IDs on the main path, 8 tabs (K5); 14 buttons at 28 px plus single ones at 14, 20, 24 and 30 px that are not component buttons (K2) |
+| S-E Client questionnaire: `S-E-before.png` / `S-E-after.png` | Reading column 576 → 640 (`--page-read-max`); "Done" chips 11 → 12; radius 6 and 12 → 8; section headings 18/600; Sample band → header badge | 107 parts in one list (UX-12); the header's "Acting as" picker (K6) |
+
+The where-line (`main > [data-where]`, `components/frame.tsx`) can only be faked by CSS. Without the draft bar it becomes a 40 px row; with it, it is laid over the bar's empty middle at 1024 px and up. The badge is a `::after` on the header. Both are placeholders for K1 in `../audit.md`.

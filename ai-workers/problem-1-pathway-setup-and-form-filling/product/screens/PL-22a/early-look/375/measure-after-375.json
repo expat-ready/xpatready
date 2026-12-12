@@ -1,0 +1,271 @@
+{
+ "S-A": {
+  "path": "/",
+  "title": "Immigration programs · ExpatReady · Content",
+  "h1": {
+   "text": "Immigration programs",
+   "y": 271,
+   "x": 16,
+   "size": "24px",
+   "weight": "600",
+   "font": "\"Inter Variable\""
+  },
+  "h2": [
+   "18px/600",
+   "18px/600"
+  ],
+  "column": {
+   "left": 16,
+   "width": 343
+  },
+  "sizes": {
+   "14px": 35,
+   "24px": 1,
+   "12px": 66,
+   "18px": 2,
+   "16px": 5
+  },
+  "radii": {
+   "8px": 19,
+   "3.35544e+07px": 25,
+   "4px": 8
+  },
+  "buttonHeights": {
+   "24px": 4,
+   "36px": 2,
+   "32px": 19,
+   "28px": 5,
+   "44px": 2
+  },
+  "wordsFirstViewport": 84,
+  "filledButtonsFirstViewport": 1,
+  "whereLine": {
+   "y": 198,
+   "h": 53
+  },
+  "sideScroll": false,
+  "ribbon": true,
+  "axe": {
+   "serious": 0,
+   "critical": 0,
+   "rules": []
+  }
+ },
+ "S-B": {
+  "path": "/structure",
+  "title": "Program structure · ExpatReady · Content",
+  "h1": {
+   "text": "Program structure",
+   "y": 273,
+   "x": 16,
+   "size": "24px",
+   "weight": "600",
+   "font": "\"Inter Variable\""
+  },
+  "h2": [],
+  "column": {
+   "left": 16,
+   "width": 343
+  },
+  "sizes": {
+   "14px": 15,
+   "24px": 1,
+   "12px": 125
+  },
+  "radii": {
+   "8px": 17,
+   "3.35544e+07px": 8,
+   "4px": 2
+  },
+  "buttonHeights": {
+   "36px": 1,
+   "32px": 37,
+   "24px": 18
+  },
+  "wordsFirstViewport": 95,
+  "filledButtonsFirstViewport": 1,
+  "whereLine": {
+   "y": 198,
+   "h": 53
+  },
+  "sideScroll": true,
+  "ribbon": true,
+  "axe": {
+   "serious": 0,
+   "critical": 0,
+   "rules": []
+  }
+ },
+ "S-C": {
+  "path": "/cases",
+  "title": "ExpatReady · Cases",
+  "h1": {
+   "text": "Cases",
+   "y": 206,
+   "x": 16,
+   "size": "24px",
+   "weight": "600",
+   "font": "\"Inter Variable\""
+  },
+  "h2": [],
+  "column": {
+   "left": 16,
+   "width": 343
+  },
+  "sizes": {
+   "14px": 13,
+   "24px": 1,
+   "12px": 9
+  },
+  "radii": {
+   "8px": 5
+  },
+  "buttonHeights": {
+   "36px": 1
+  },
+  "wordsFirstViewport": 67,
+  "filledButtonsFirstViewport": 1,
+  "whereLine": {
+   "y": 113,
+   "h": 73
+  },
+  "sideScroll": false,
+  "ribbon": true,
+  "axe": {
+   "serious": 0,
+   "critical": 0,
+   "rules": []
+  }
+ },
+ "S-D": {
+  "path": "/cases/890dd2bd-9ab8-4eee-ba30-b87d1489f77b",
+  "title": "SAMPLE-VV-FAMILY-1 · ExpatReady · Cases",
+  "h1": {
+   "text": "Priya Raman family · Visitor visaC-2026-00001SAMPLE-VV-FAMIL",
+   "y": 210,
+   "x": 16,
+   "size": "24px",
+   "weight": "600",
+   "font": "\"Inter Variable\""
+  },
+  "h2": [
+   "14px/400",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600"
+  ],
+  "column": {
+   "left": 16,
+   "width": 343
+  },
+  "sizes": {
+   "14px": 831,
+   "24px": 1,
+   "16px": 2,
+   "12px": 505,
+   "18px": 19
+  },
+  "radii": {
+   "8px": 297,
+   "3.35544e+07px": 6
+  },
+  "buttonHeights": {
+   "32px": 119,
+   "24px": 13,
+   "36px": 20,
+   "40px": 1,
+   "30px": 1,
+   "28px": 14
+  },
+  "wordsFirstViewport": 135,
+  "filledButtonsFirstViewport": 0,
+  "whereLine": {
+   "y": 113,
+   "h": 77
+  },
+  "sideScroll": false,
+  "ribbon": true,
+  "axe": {
+   "serious": 0,
+   "critical": 0,
+   "rules": []
+  }
+ },
+ "S-E": {
+  "path": "/cases/890dd2bd-9ab8-4eee-ba30-b87d1489f77b/questionnaire",
+  "title": "ExpatReady",
+  "h1": {
+   "text": "Client questionnaire",
+   "y": 168,
+   "x": 16,
+   "size": "24px",
+   "weight": "600",
+   "font": "\"Inter Variable\""
+  },
+  "h2": [
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600",
+   "18px/600"
+  ],
+  "column": {
+   "left": 16,
+   "width": 343
+  },
+  "sizes": {
+   "14px": 140,
+   "24px": 1,
+   "18px": 16,
+   "12px": 109,
+   "16px": 2
+  },
+  "radii": {
+   "8px": 126,
+   "3.35544e+07px": 2
+  },
+  "buttonHeights": {
+   "36px": 3,
+   "56px": 18,
+   "48px": 86,
+   "76px": 3
+  },
+  "wordsFirstViewport": 107,
+  "filledButtonsFirstViewport": 0,
+  "whereLine": {
+   "y": 113,
+   "h": 33
+  },
+  "sideScroll": false,
+  "ribbon": true,
+  "axe": {
+   "serious": 0,
+   "critical": 0,
+   "rules": []
+  }
+ }
+}

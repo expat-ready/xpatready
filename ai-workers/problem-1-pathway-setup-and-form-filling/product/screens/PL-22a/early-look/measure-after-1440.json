@@ -31,11 +31,10 @@
    "4px": 8
   },
   "buttonHeights": {
-   "16px": 1,
+   "24px": 3,
    "36px": 2,
-   "32px": 17,
-   "28px": 7,
-   "22px": 2,
+   "32px": 19,
+   "28px": 5,
    "44px": 2,
    "66px": 1
   },
@@ -82,12 +81,10 @@
   },
   "buttonHeights": {
    "36px": 1,
-   "32px": 9,
-   "20px": 9,
-   "28px": 28,
-   "16px": 9
+   "32px": 37,
+   "24px": 18
   },
-  "wordsFirstViewport": 452,
+  "wordsFirstViewport": 412,
   "filledButtonsFirstViewport": 1,
   "whereLine": {
    "y": 56,
@@ -190,10 +187,8 @@
   },
   "buttonHeights": {
    "32px": 119,
-   "14px": 1,
+   "24px": 14,
    "36px": 20,
-   "24px": 12,
-   "20px": 1,
    "30px": 1,
    "28px": 14
   },
