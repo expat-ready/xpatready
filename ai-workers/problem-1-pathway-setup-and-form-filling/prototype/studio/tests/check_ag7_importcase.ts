@@ -10,6 +10,7 @@
 //   DW5 another firm's batch reference is refused, nothing written (also an unknown one).
 //   DW6-DW8 (review r1): a value the confirm could never save is refused at the import; an answer given since the import
 //   is never replaced silently (409); two confirms at once write one answer. Also: a reused key, and the rollback's form.
+//   DW9 (break r2): Start next stage waits while an imported value about the application is a proposal.
 // Needs an isolated copy: the configured checkpoint gives a released, startable combination (Visitor visa, single). The
 // openings go through an in-process app on the copy's database (the same Runtime, as check_csc1_count.ts). No browser, no
 // model call (US$0).
@@ -75,11 +76,11 @@ try {
     ?? probeView.sections.flatMap((s) => s.questions).find((x) => x.subjectId === principalSubject && x.fills.length > 0 && (x as { type?: string }).type === "text");
   const FACT = q?.fact ?? "";
   ok("setup: a principal fact that fills a form box", !!FACT, { FACT });
-  const imp = (batchId: string, values: unknown[] = [{ subject: "principal", fact: FACT, value: "Importedsurname" }]) => ({ batchId, sourceName: "old-system.csv", importedBy: "staff:ag7-check", values });
+  const imp = (batchId: string, values: unknown[] = [{ subject: "principal", fact: FACT, value: "Importedsurname" }]) => ({ batchId, sourceName: "old-system.csv", values });
   const releaseNow = Number(sql(`select max(version) from config_release where combination_id = '${VV}'`));
 
   // DW1
-  const made = await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Imported ${tag}`), imp(BA))));
+  const made = await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Imported ${tag}`), imp(BA), "staff:ag7-check")));
   const ID = made.body?.id as string;
   const row = ID ? sql(`select origin || '|' || coalesce(import_batch_id::text, '-') from runtime_case where id = '${ID}'`) : "";
   ok("AG7-IMPORTCASE DW1 pass: an imported case is origin IMPORT with its batch reference, read back as IMPORT, and pinned to today's release",
@@ -152,7 +153,7 @@ try {
     ["rows", ROWFACT ? await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Rows ${tag}`), imp(BA, [{ subject: "principal", fact: ROWFACT, value: "x" }])))) : null, `Sample Rows ${tag}`, 422],
     ["level", await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Level ${tag}`), imp(BA, [{ subject: "case", fact: FACT, value: "x" }])))), `Sample Level ${tag}`, 422],
     ["blank", await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Blank ${tag}`), imp(BA, [{ subject: "principal", fact: FACT, value: "   " }, { subject: "case", fact: "case.ag7_x", value: {} }])))), `Sample Blank ${tag}`, 400],
-    ["markup", await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Markup ${tag}`), { ...imp(BA), importedBy: "<script>x</script>" }))), `Sample Markup ${tag}`, 400],
+    ["markup", await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Markup ${tag}`), { ...imp(BA), importedBy: "staff:someone-else" }))), `Sample Markup ${tag}`, 400],
     ["control", await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Ctl ${tag}`), imp(BA, [{ subject: "principal", fact: FACT, value: "a\u0007b" }])))), `Sample Ctl ${tag}`, 422],
   ] as const;
   // The Sample release asks no declaration, so that rule is checked on a one-fact release of the same shape.
@@ -161,7 +162,7 @@ try {
   const declWhy = DECL ? null : proposalProblem(declSnap, { subject: "principal", fact: "person.sample_declaration", value: true });
   const declOk = proposalProblem({ ...declSnap, canonical_fields: [{ id: "person.sample_declaration", value_type: "text" }] }, { subject: "principal", fact: "person.sample_declaration", value: "x" });
   const declCase = DECL ? await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Decl ${tag}`), imp(BA, [{ subject: "principal", fact: DECL, value: true }])))) : null;
-  ok("AG7-IMPORTCASE DW6 fail (review r1 I1): a fact asked in rows, a person's fact filed on the application, a declaration and a value saveAnswer refuses are each refused at the import (422), and a blank value or a markup importer (400, break r1 F4, F7), nothing written",
+  ok("AG7-IMPORTCASE DW6 fail (review r1 I1): a fact asked in rows, a person's fact filed on the application, a declaration and a value saveAnswer refuses are each refused at the import (422), and a blank value or an importer named by the caller (400, break r1 F4, r2 N2: who imports is the opening's own actor), nothing written",
     !!ROWFACT && (DECL ? declCase?.status === 422 : /declaration/.test(declWhy ?? "") && declOk === null) && stuck.every(([, r, n, want]) => r?.status === (want ?? 422) && named(n) === "0"), { ROWFACT, DECL, declWhy, declOk, declCase: declCase?.status, stuck: stuck.map(([k, r]) => [k, r?.status, r?.body?.detail]) });
 
   // DW7 (review r1 I2): an answer given after the import is shown beside the proposal and never replaced silently.
@@ -187,6 +188,17 @@ try {
   ok("AG7-IMPORTCASE DW8 pass (review r1 I3): two confirms at once: one is saved, the other refused (409); one answer, and the proposal names it",
     both.map((r) => r.status).sort().join(",") === "200,409" && answers8 === "1" && linked8 === "1", { both: both.map((r) => [r.status, r.body?.detail]), answers8, linked8 });
 
+  // Review r2 Nit 1: a failure in the proposal's move leaves neither the answer nor the move (one transaction).
+  const c8f = await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Fail ${tag}`), imp(BA))));
+  const l8f = (await inA(() => runtime.importedValues(officer, c8f.body?.id))).items[0];
+  sql(`create function ag7_fail_move() returns trigger language plpgsql as $f$ begin raise exception 'ag7 check: the move fails'; end $f$; create trigger ag7_fail_move before update on case_imported_value for each row when (old.id = '${l8f.id}') execute function ag7_fail_move()`);
+  let failed: Out;
+  try { failed = await run(() => inA(() => runtime.confirmImportedValue(officer, c8f.body?.id, l8f.id, { expectedId: null }))); } finally { sql(`drop trigger ag7_fail_move on case_imported_value; drop function ag7_fail_move()`); }
+  const answers8f = sql(`select count(*) from client_canonical_answer where subject_id = '${l8f.subject_id}' and canonical_field_key = '${FACT}'`), state8f = sql(`select state from case_imported_value where id = '${l8f.id}'`);
+  const retry8f = await run(() => inA(() => runtime.confirmImportedValue(officer, c8f.body?.id, l8f.id, { expectedId: null })));
+  ok("AG7-IMPORTCASE DW8 fail (review r2 Nit 1): a confirm whose proposal move fails saves no answer and leaves the proposal PROPOSED; a retry confirms it",
+    failed.status >= 500 && answers8f === "0" && state8f === "PROPOSED" && retry8f.status === 200, { failed: failed.status, answers8f, state8f, retry: retry8f.status });
+
   // Review r1 Nit: a reused idempotency key with another import is refused, never the earlier case.
   const key = randomUUID();
   const k1 = await run(() => inA(() => runtime.createImportedCase(officer, opening(`Sample Key ${tag}`, { idempotencyKey: key }), imp(BA))));
@@ -194,6 +206,30 @@ try {
   const k3 = await run(() => inA(() => runtime.createCase(officer, opening(`Sample Key ${tag}`, { idempotencyKey: key }))));
   ok("AG7-IMPORTCASE idempotency fail (review r1 Nit): the same key with other imported values, or as a direct opening, is refused (409), never the imported case",
     k1.status === 200 && k2.status === 409 && k3.status === 409, { k1: k1.status, k2: [k2.status, k2.body?.detail], k3: [k3.status, k3.body?.detail] });
+
+  // DW9 (break r2 N1): an imported value about the application is confirmed before "Start next stage" ends it: the start
+  // waits (409, nothing started) while it is a proposal, and goes once it is confirmed. On a route (Study, then work).
+  const SP = comboId("sp.outside");
+  const relSP = SP ? Number(sql(`select max(version) from config_release where combination_id = '${SP}'`)) : 0;
+  const snapSP = SP ? JSON.parse(sql(`select snapshot::text from config_release where combination_id = '${SP}' and version = ${relSP}`)!) : { placements: [] };
+  const CF = (snapSP.placements as { fact: string }[]).map((x) => x.fact).find((f) => proposalProblem(snapSP, { subject: "case", fact: f, value: "Stage one value" }) === null);
+  const c9 = SP && CF ? await run(() => inA(() => runtime.createImportedCase(officer, { ...opening(`Sample Stage ${tag}`), combinationId: SP }, imp(BA, [{ subject: "case", fact: CF, value: "Stage one value" }])))) : null;
+  const startNext = async () => {
+    const pv = await call("GET", `/runtime/cases/${c9?.body?.id}/stages/next`, undefined, "user-O");
+    const kd: Record<string, string> = {};
+    for (const d of pv.body?.key_details ?? []) kd[d.field] = d.field === "person.uci" ? "12345678" : d.type === "DATE" ? "2027-06-30" : "Sample";
+    return call("POST", `/runtime/cases/${c9?.body?.id}/stages/next`, { from_stage: pv.body?.from?.stage, stage_version: pv.body?.from?.version, key_details: kd, reason: "Sample reason for the check" }, "user-O");
+  };
+  const held9 = await startNext();
+  const stages9 = () => sql(`select string_agg(state, ',' order by ord) from case_stage where case_id = '${c9?.body?.id}'`);
+  const before9 = stages9();
+  ok("AG7-IMPORTCASE DW9 fail (break r2 N1): Start next stage waits while an imported value about the application is a proposal (409 in words, nothing started)",
+    c9?.status === 200 && held9.status === 409 && held9.body?.code === "imported_values_wait" && /Verify imported values/.test(held9.body?.detail ?? "") && before9?.startsWith("CURRENT"), { SP, CF, c9: c9?.status, held: [held9.status, held9.body?.code, held9.body?.detail], stages: before9 });
+  const l9 = c9?.status === 200 ? (await inA(() => runtime.importedValues(officer, c9.body.id))).items[0] : null;
+  const ok9 = l9 ? await run(() => inA(() => runtime.confirmImportedValue(officer, c9!.body.id, l9.id, { expectedId: l9.current?.id ?? null }))) : null;
+  const went9 = await startNext();
+  ok("AG7-IMPORTCASE DW9 pass: confirmed first, the next stage starts",
+    ok9?.status === 200 && went9.status === 201 && /^ENDED_NEXT_STARTED,CURRENT/.test(stages9() ?? ""), { confirm: ok9?.status, went: [went9.status, went9.body?.detail], stages: stages9() });
 
   // Review r1 I4: the rollback is one transaction and clears the migration's own row (as the 13 before it).
   const { readFileSync } = await import("node:fs");

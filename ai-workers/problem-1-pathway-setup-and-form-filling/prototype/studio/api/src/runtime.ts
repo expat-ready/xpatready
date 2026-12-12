@@ -458,7 +458,7 @@ export class Runtime {
     const batch = firmId && (!asFirm || asFirm === firmId) ? await (asFirm ? this.db.platImportBatch.findFirst({ where: { id: imp.batchId, firmId }, select: { id: true } }) : withFirm(firmId, () => this.db.platImportBatch.findFirst({ where: { id: imp.batchId, firmId }, select: { id: true } }))) : null;
     if (!batch) fail("No such import batch in your firm. Nothing was created.", HttpStatus.NOT_FOUND);
     let proposals = 0;
-    const opened = await this.createCase(actor, body, async (tx, o) => { proposals = await writeProposals(tx, o, imp); if (inTx) await inTx(tx, o); }, by, { batchId: imp.batchId, sourceName: imp.sourceName, values: imp.values });
+    const opened = await this.createCase(actor, body, async (tx, o) => { proposals = await writeProposals(tx, o, imp, by); if (inTx) await inTx(tx, o); }, by, { batchId: imp.batchId, sourceName: imp.sourceName, values: imp.values });
     if (opened.created) await this.audit.log(await this.ws.id(), by, "imported", "case", opened.id, `Case ${short(opened.id)} was brought in by import batch ${short(imp.batchId)} from ${imp.sourceName.slice(0, 80)}: ${proposals} imported value${proposals === 1 ? "" : "s"} wait for an officer's confirm`);
     return opened;
   }
@@ -821,7 +821,8 @@ export class Runtime {
     if (p) fail(privateWords(p.subject.label), HttpStatus.FORBIDDEN);
   }
 
-  /** One answer saved by case staff, the client or an adult on their own link (Writer). `inTx` (AG7-IMPORTCASE, review r1
+  /** One answer saved by case staff, the client or an adult on their own link (Writer). A refusal added here is also added
+   *  to `proposalProblem` (case-import.ts), else an import keeps a proposal no confirm can save (AG7-IMPORTCASE). `inTx` (AG7-IMPORTCASE, review r1
    *  I3): a step run last inside the answer's transaction with the new answer's id; a refusal there saves nothing. */
   async saveAnswer(c: Reached, w: Writer, subjectId: string, fieldKey: string, body: unknown, after: () => Promise<{ sections: CaseView["sections"] }>, inTx?: (tx: Prisma.TransactionClient, answerId: string) => Promise<void>) {
     if (!FIELD_KEY.test(fieldKey)) fail("No such question.", HttpStatus.NOT_FOUND);

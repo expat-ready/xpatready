@@ -25,8 +25,6 @@ export const ImportedCase = z.strictObject({
   batchId: z.string({ message: "Name the import batch." }).uuid("Name the import batch."),
   /** The source's name as the batch has it (its file name), shown on every proposal. */
   sourceName: z.string({ message: "Name the import's source." }).trim().min(1, "Name the import's source.").max(200, "A source name is at most 200 characters."),
-  /** Who imports, as the audit names them (staff:<id>). */
-  importedBy: z.string({ message: "Name who imports." }).trim().min(1, "Name who imports.").max(80, "Name who imports.").regex(/^[A-Za-z0-9][A-Za-z0-9:._@-]*$/, "Name who imports by their user id (staff:<id>)."),
   values: z.array(z.strictObject({
     subject: z.enum(IMPORT_SUBJECTS, { message: "An imported value is about the application or the principal applicant." }),
     fact: z.string().regex(FACT, "Name the fact by its library key."),
@@ -53,7 +51,8 @@ export function refuseCarriedSteps(body: unknown): void {
  *  asked once on the application filed on the person (or the other way), a declaration (only the client makes it), "Uses
  *  a representative" (the case team sets it), and a value saveAnswer's checks refuse (too deep, too long, control
  *  characters). */
-export async function writeProposals(tx: Prisma.TransactionClient, opened: { id: string }, imp: ImportedCase): Promise<number> {
+/** `importedBy`: who imports, the opening's own audit actor (`by`), never a name the caller sends (break r2 N2). */
+export async function writeProposals(tx: Prisma.TransactionClient, opened: { id: string }, imp: ImportedCase, importedBy: string): Promise<number> {
   if (!imp.values.length) return 0;
   const c = await tx.case.findUniqueOrThrow({ where: { id: opened.id }, select: { workspaceId: true, firmId: true, participants: { select: { role: true, subjectId: true } }, pins: { orderBy: { revision: "desc" }, take: 1, select: { release: { select: { snapshot: true } } } } } });
   const snap = (c.pins[0]?.release.snapshot ?? {}) as ImportSnapshot;
@@ -65,7 +64,7 @@ export async function writeProposals(tx: Prisma.TransactionClient, opened: { id:
     seen.add(`${v.subject}|${v.fact}`);
   }
   const subjectOf = (role: string) => c.participants.find((p) => p.role === role)?.subjectId ?? fail(`This case has no ${role} to import a value for. Nothing was created.`, HttpStatus.CONFLICT);
-  await tx.caseImportedValue.createMany({ data: imp.values.map((v) => ({ workspaceId: c.workspaceId, firmId: c.firmId, caseId: opened.id, subjectId: subjectOf(v.subject), fact: v.fact, valueJson: v.value as Prisma.InputJsonValue, sourceName: imp.sourceName, importedBy: imp.importedBy })) });
+  await tx.caseImportedValue.createMany({ data: imp.values.map((v) => ({ workspaceId: c.workspaceId, firmId: c.firmId, caseId: opened.id, subjectId: subjectOf(v.subject), fact: v.fact, valueJson: v.value as Prisma.InputJsonValue, sourceName: imp.sourceName, importedBy })) });
   return imp.values.length;
 }
 
