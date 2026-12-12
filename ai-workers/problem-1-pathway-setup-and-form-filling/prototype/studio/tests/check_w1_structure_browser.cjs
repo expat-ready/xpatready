@@ -149,15 +149,34 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await p.setViewportSize({ width: 1024, height: 768 }); await p.waitForTimeout(250);
   const words1024 = [await shownWord(row("Visitor visa").locator("[data-edit]")), await shownWord(row("Visitor visa").locator("[data-action]"))];
   step("C11.3 minor 6: at 1024 px Edit and the action stay written; Used by moves to the Edit panel", words1024.join("|") === "Edit|Delete" && !(await row("Visitor visa").locator("[data-used-by-line]").isVisible()) && await noSideways(), words1024.join("|"));
+  // PL-22-K4 (UX-9, WCAG 1.4.10): at 375 px the tree stacks, the name on its own line above the state and the actions.
+  await p.setViewportSize({ width: 375, height: 900 }); await p.waitForTimeout(250);
+  const stack375 = await row("Visitor visa").evaluate((r) => { const n = r.querySelector("[data-name]").getBoundingClientRect(), a = r.querySelector("[data-row-action]").getBoundingClientRect(); return { below: a.top >= n.bottom - 1, right: Math.round(a.right) }; });
+  step("PL-22-K4: at 375 px the tree has no sideways scroll and a row's actions sit under its name, inside the screen", await noSideways() && stack375.below && stack375.right <= 375, `${await p.evaluate(() => document.documentElement.scrollWidth)} ${JSON.stringify(stack375)}`);
+  await p.locator('[data-view-choice="list"]').click(); await p.locator("[data-list]").waitFor();
+  step("PL-22-K4: at 375 px the List has no sideways scroll", await noSideways(), await p.evaluate(() => document.documentElement.scrollWidth));
+  const a375 = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  step("PL-22-K4 axe: the List at 375 px has no WCAG A/AA violation", a375.violations.length === 0, a375.violations.map((v) => v.id).join(" "));
+  await p.locator('[data-view-choice="tree"]').click(); await p.locator("[data-tree]").waitFor();
   await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(150);
 
   // ======================================================== row actions (P-116 amended, the shared pattern): why not, own draft, second person
-  const blocked = (name) => row(name).locator("[data-blocked-line]");
-  step("C11.9 P-116 amended fail: a combination row with a setup draft has a greyed Delete; the reason is visible text under it", (await row("Visitor visa").locator("[data-action]").getAttribute("aria-disabled")) === "true" && (await blocked("Visitor visa").innerText()).startsWith("Can't delete: its setup draft uses it.") && (await row("Visitor visa").locator("[data-action]").getAttribute("aria-describedby")) === `why-${vv}`, await blocked("Visitor visa").innerText().catch(() => ""));
-  step("C11.9 R3-4 fail: a Program with a setup draft under it has a greyed Delete naming it, in plain words (no rule codes)", /^Can't delete: "Visitor visa" under it has a setup draft\./.test(await blocked("Visitors").innerText()) && !/\(L\d\)/.test(await p.locator("[data-tree]").innerText()));
+  // PL-22-K4 (A631, UX-9): the reason is on the greyed control, never a line under the row. aria-describedby names a
+  // hidden copy of the reason, so a screen reader announces it on focus; hover or focus shows it with "See where used".
+  const reasonOf = (name) => row(name).locator("[data-action]").evaluate((b) => { const id = b.getAttribute("aria-describedby"); const el = id && document.getElementById(id); return el ? el.textContent.trim() : ""; });
+  step("C11.9 P-116 amended fail: a combination row with a setup draft has a greyed Delete; its reason is announced through aria-describedby", (await row("Visitor visa").locator("[data-action]").getAttribute("aria-disabled")) === "true" && (await reasonOf("Visitor visa")).startsWith("Can't delete: its setup draft uses it.") && (await row("Visitor visa").locator("[data-action]").getAttribute("aria-describedby")) === `why-${vv}`, await reasonOf("Visitor visa"));
+  step("C11.9 R3-4 fail: a Program with a setup draft under it has a greyed Delete naming it, in plain words (no rule codes)", /^Can't delete: "Visitor visa" under it has a setup draft\./.test(await reasonOf("Visitors")) && !/\(L\d\)/.test(await p.locator("[data-tree]").innerText()));
+  step("PL-22-K4: no reason line under any row; the tree's rows show no \"Can't\" sentence", await p.locator("[data-row] [data-blocked-line]").count() === 0 && !/Can't (retire|delete)/.test(await p.locator("[data-tree]").innerText()), (await p.locator("[data-tree]").innerText()).match(/Can't[^\n]*/)?.[0] ?? "");
+  step("PL-22-K4: focus on the greyed control shows the same reason", (await tipOf(row("Visitors").locator("[data-action]"))).includes(await reasonOf("Visitors")) && (await reasonOf("Visitors")).length > 10, await reasonOf("Visitors"));
   await row("Visitors").locator("[data-action]").click({ force: true });
   step("C11.9 R3-2 fail: clicking a greyed Delete opens nothing", await p.locator("[data-impact-panel]").count() === 0);
-  await blocked("Visitors").getByRole("button", { name: "See where used" }).click();
+  // PL-22-K4 fail-first: a mouse user who has just clicked the greyed control (so it has focus) hovers it, moves onto its
+  // reason and clicks "See where used"; before the fix the link's mousedown blurred the control and closed the reason
+  // before the click landed. The row is centred first, so the reason above it is in view and no scroll closes it.
+  await row("Visitors").evaluate((r) => r.scrollIntoView({ block: "center" })); await p.mouse.move(0, 0); await p.waitForTimeout(200);
+  await row("Visitors").locator("[data-action]").hover(); await p.locator("[data-see-where]").waitFor();
+  const seeBox = await p.locator("[data-see-where]").boundingBox();
+  await p.mouse.move(seeBox.x + seeBox.width / 2, seeBox.y + seeBox.height / 2); await p.mouse.down(); await p.mouse.up();
   await panel().locator("[data-where-panel]").waitFor(); await p.waitForFunction(() => !document.querySelector("[data-where-panel] [role=status]"));
   step("C11.9 WherePanel: 'See where used' opens Edit; what stops it is listed apart from what is kept", /Visitor visa/.test(await panel().locator("[data-where-panel] [data-stops]").innerText().catch(() => "")), await panel().locator("[data-where-panel]").innerText());
   await panel().getByRole("button", { name: "Close the details" }).click();
