@@ -1,6 +1,14 @@
-Title: runtime: SELECT-FOLDER-EXACT — an exact file name in a suite is a name link, not a folder link (founder merge)
+Title: runtime: SELECT-FOLDER-EXACT — proposal only: an exact file name in a suite is a name link, not a folder link (refused in the lane by P-314)
 
-**Founder merge.** This changes `product/tools/select-suites.mjs`, which is a gate file in `.claude/approvals.yml` (guard scripts: `claude: blocks`). The Claude Approvals check never passes on it, so the founder merges it by hand (one click). Nobody edits the limit.
+**Refused in the lane: proposal only, no tool change on this branch's head.** When the session tried to stop, this copy's Stop check (`stop-check.sh`) refused the edit:
+
+> Rule P-314: this runtime copy changed the tech lead's files (rules, skills, settings, decisions, backlog; P-521, P-387). Fix: undo them (git checkout origin/main -- <file>) and propose the change in your PR or to the tech lead:
+> ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-select-suites.sh
+> ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/select-suites.mjs
+
+The two files are put back to origin/main on this branch, as the check asks (P-892: nothing goes around it). **The proposed change is commit 59cf4c25370cd99595a7810a382e80d0c73296be on this branch** (`git show 59cf4c2537 -- '*select-suites*'`, 20 lines). The tech lead or the founder can apply it from the Mac copy, or tell this lane which route lets a lane make it. Everything below describes that commit, measured before it was undone.
+
+**Founder merge (when applied).** This changes `product/tools/select-suites.mjs`, which is a gate file in `.claude/approvals.yml` (guard scripts: `claude: blocks`). The Claude Approvals check never passes on it, so the founder merges it by hand (one click). Nobody edits the limit.
 
 **What and why.** BACKLOG row SELECT-FOLDER-EXACT unblocks expat-ready/xpatready#6564 (IJ-3, GJ13). Several suites start their own copy with `join(STUDIO, "tools", "isolated.sh")`. The reference graph read the `"tools"` string as a folder use, so each of these suites got a folder link to every file in `studio/tools/`. That let them reach `c75-pack-case.ts`, and through it `prototype/p1/xfa_texts.py`, though none of them use it. #6564 adds one more such suite (`check_ij3_no_actor_header.ts`), which put the xfa_texts count over the limit in `check-select-suites.sh`.
 
@@ -45,6 +53,7 @@ Cost: US$0 (no model call; live AI off). Context share: about a third of this se
 **After merge:** a re-run of fast on #6564 is due (posted there).
 
 **Questions for the tech lead**
+0. **Route for the change.** P-314 refuses a runtime copy editing product/tools/select-suites.mjs and check-select-suites.sh, though the brief gave this lane the row. Recommendation: apply commit 59cf4c2537 from the Lead's copy as a founder-merge PR (the self-test was 106/0 here), or record which lane owns pipeline rows. This PR can then close or carry the body only.
 1. The row's Done when says "the limit lowered with it" (back to 93). The brief says the limit line stays unchanged, so I left it at `-lt 94`. Lowering it (the count is now 73) is a separate founder-merge change, if you want it. Recommendation: leave it as it is until IJ-3 merges, then shape a small row if the bound should be tighter.
 
 Size: S.

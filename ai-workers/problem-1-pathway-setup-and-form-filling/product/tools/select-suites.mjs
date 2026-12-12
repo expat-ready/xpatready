@@ -359,11 +359,6 @@ function graph() {
   // everything when they change).
   files = [...new Set([...files.filter((f) => f && !/\/(node_modules|dist|var)\//.test(f) && SCAN.test(f) && !/(^|\/)(tsconfig[^/]*|package(-lock)?)\.json$/.test(f)), ...RUNNERS])];
   const users = new Map(), names = new Map(), segs = new Map(), segOf = new Map();
-  // SELECT-FOLDER-EXACT (#6564): a path built to one exact file, join(STUDIO, "tools", "isolated.sh"), uses that file (its
-  // name edge), not the folder: its folder words go to the file's own words, never to the folder edges. Exact: the last
-  // argument is a plain quoted name a file in the repository has (no glob, no ${}).
-  const known = new Set(files.filter(Boolean).map((f) => basename(f)));
-  const EXACT_PATH = /\b(?:join|resolve)\s*\(([^()]*)\)/g, LIT = /^\s*(?:"([^"\\\n]*)"|'([^'\\\n]*)')\s*$/;
   const put = (m, k, v) => { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(v); };
   for (const x of files) {
     if (/\.json$/.test(x)) { try { if (statSync(join(ROOT, x)).size > 256 << 10) continue; } catch { continue; } }
@@ -383,15 +378,7 @@ function graph() {
     for (const w of t.split(/[^A-Za-z0-9_.-]+/)) { const n = w.replace(/^\.+|\.+$/g, ""); if (n.includes(".")) put(names, n, x); }
     // A folder is used only by a file that lists folders (readdirSync, globSync, walk, under) or builds a file name in
     // one (a template string, \`p1/inventory/${f}.json\`); a file that names its files one by one uses only those.
-    const mine = new Set();
-    t = t.replace(EXACT_PATH, (call, args) => {
-      const parts = args.split(","), last = LIT.exec(parts[parts.length - 1] ?? "");
-      const name = last && (last[1] ?? last[2]);
-      if (!name || !known.has(name) || !/^[A-Za-z0-9_-][A-Za-z0-9_.-]*\.[A-Za-z0-9]+$/.test(name)) return call;
-      for (const q of parts) { const m = LIT.exec(q); if (m) for (const g of (m[1] ?? m[2]).split("/")) if (/^[A-Za-z0-9_.-]+$/.test(g)) mine.add(g); }
-      return "";
-    });
-    const lists = /\b(readdirSync|readdir|opendirSync|globSync|glob|walk|under|listdir|os\.walk|iterdir|rglob)\s*\(/.test(t);
+    const mine = new Set(), lists = /\b(readdirSync|readdir|opendirSync|globSync|glob|walk|under|listdir|os\.walk|iterdir|rglob)\s*\(/.test(t);
     for (const m of t.matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`([^`]*)`/g)) {
       const str = m[1] ?? m[2] ?? m[3] ?? "", dyn = m[3] !== undefined && /\$\{/.test(str);
       for (const g of str.split(/\/|\$\{[^}]*\}/)) if (/^[A-Za-z0-9_.-]+$/.test(g)) { mine.add(g); if (lists || dyn) put(segs, g, x); }
