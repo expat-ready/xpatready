@@ -62,3 +62,15 @@ Journey score: **8.5/10** (rescored in `journey-test-reviewer-2026-12-12.md`; J7
 **Verdict: Approve** (no open Important) for `32b1ffab6b67da18601f6787a6b86e3cdd5a6d14`.
 
 Reviewer: Approve 32b1ffab6b67da18601f6787a6b86e3cdd5a6d14
+
+## Round 3 (types fix; diff only: `git diff 365892e7e7 56fd02208a`)
+Head checked: `56fd02208ae8d43203ce1d1eb9b97394fcae2dce`. Commits since my round-2 Approve (d309be3d19): 88766e0123 and 365892e7e7 touch only the PR comments file. 56fd02208a changes three relative imports and adds one PR-body line.
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+* The fix addresses the root cause. `nav-config.ts:6-7` and `home/release-one-menu.ts:8` now import with `.ts`. The api tsconfig (nodenext) reads these files through the new check and requires the extension (TS2835). The web side already allows `.ts` imports (bundler resolution with `allowImportingTsExtensions`), and `header-identity.ts` and `today-bookings.ts` do the same. No other relative import is left in the three files. Nothing changed in behaviour.
+* Verified at this head: `node product/tools/typecheck.mjs` printed "PASS  no new type errors (15 known, 0 fixed)" (tsc web 0 errors; tsc api 15, all known). `tsc -p web --noEmit` exit 0.
+* The PR-body line is accurate.
+
+**Round limit (REVIEW.md §6, "Rounds and when to stop"):** this is a push after Approve with two rounds already used, so it counts as round 3. Round 3 needs the tech lead's written `Lead allows round 3:` line. I found none in the PR body or comments files. My Approve therefore stands only once the tech lead posts that line. Otherwise the tech lead chooses a fresh reviewer, whose line is `Fresh reviewer: <verdict> <sha>`.
+
+Round 3 verdict, pending the tech lead's `Lead allows round 3:` line: Approve 56fd02208ae8d43203ce1d1eb9b97394fcae2dce
