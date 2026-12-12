@@ -41,6 +41,13 @@ Mutation: runtime.ts and case-rule.json as on origin/main, trigger dropped -> th
 * `typecheck.mjs`: no new type errors (api 15 known, web 0). `graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413, the same as the base. `migration-slots.py check origin/main..HEAD`: PASS. `check-migration-additive.sh`: 59 passed.
 * No walk at 1440 px: this row has no screen (a 409 the existing opening screens already show as text).
 
+## Review findings, each answered once
+Round 1 on 14fb1b2801: reviewer Approve (0 Important, 3 Nit; `product/screens/RQ-04/review.md`), breaker Approve (4 Minor; `product/screens/RQ-04/break-report.md`). No Important, so no fix push. Each Nit/Minor is a follow-up for the tech lead to row:
+* **Nit 1 / F1:** "Start next stage" onto a Corporate stage with a person client answers 500 (the trigger refuses it, but `main.ts` ProblemErrors does not map `case_client_kind_match`, and the preview says it can start). No sample route goes from Individual to Corporate, and nothing is written. Follow-up: map the trigger to a 409 and add the kind check to the stage preview. Both are outside this row's touch list (`main.ts`, `case-stages.ts`).
+* **Nit 2 / F4:** the trigger is not ENABLE ALWAYS, unlike `case_client_for_case` and `case_firm_*`, so rows written with the replica role (owner only; `xr_app` is refused) skip it. Fixtures and the suite's own bad-row seed rely on that. Follow-up: decide whether restores should be checked too.
+* **Nit 3:** the suite proves the trigger as the owner; the breaker proved it as `xr_app` with `app.firm_id` set (insert, on-conflict update, multi-row update, combination update: all refused). Follow-up: an `xr_app` line in the suite.
+* **F2 / F3 (database only):** changing `case_client.display_kind`, or re-parenting a program under a Corporate pathway, can leave existing cases breaking the rule. No API path does either (`prospect-won.ts:88-91` changes the kind only for a client with no cases, under the opening lock). Follow-up: a guard trigger on `case_client.display_kind` and on `program_def` if the tech lead wants the database to hold it.
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_01Ln6TiRE18j7zDcNCP4VhK9
