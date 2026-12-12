@@ -171,3 +171,33 @@ folder moved. Nit R2-1 is still left for IR-14b.
   copy. This Approve assumes they pass (53/53, and `check_pf1_module_routes` passing); a failure reopens this round.
 
 Reviewer: Approve 7c570db71b20785a6d505310ee8d5b374c096d53
+
+## Round 5 (PR #6511; diff only: `git diff 93d8bc9c95..a86cb54c5b -- …/prototype`; head `a86cb54c5b75aa31e4e9c1cd3fca0c3ab39a4e98`)
+
+**0 Important, 0 Nit, 0 Pre-existing.** Journey score unchanged: **8.5/10, pass**. The loading state is better, but the
+score's parts are the same. Nit R2-1 is still left for IR-14b. This round answers Copilot's review; each fix goes to the
+root cause.
+
+* **(1) Program named like its pathway: fixed.** `api/src/coverage-rows.ts:51` now looks for the program only after the
+  pathway, and only when `path[0]` is the pathway. Walked by hand:
+  * `["Study","Study","Outside Canada","Outside Canada"]` gives category `["Outside Canada"]`.
+  * A path with no repeat (`["Study","Outside Canada"]`) falls back to `path.slice(1)`, so the result is the same as before.
+  * A path with no pathway searches from 0, as before.
+  * The new no-server check (`tests/check_ir14_coverage_browser.ts:94-96`) fails on the old code: the builder reports `["Study","Outside Canada"]`.
+* **(2) "Different forms" total: fixed.** `coverage-rows.ts:64` counts unique `form_number`s of `data_form` lines only. The
+  page's words "N different forms" (`coverage-page.tsx:92`) now mean filed forms. The cards still list every line, and
+  each non-form line keeps its "(Document)" mark (`:57`). The check at `:97` fails on the old code, which counted 3.
+* **(3) Loading state: fixed** (EXPERIENCE §4: skeletons, not text). `coverage-page.tsx:88` shows three shared `Skeleton`s
+  inside one `role="status"` container named "Loading the coverage". The bones are `aria-hidden` and stop pulsing when
+  the user asks for reduced motion (`components/ui/skeleton.tsx`), so the container is the one thing that announces.
+* **(4) Expected path taken from the structure: I agree with keeping it.** The expectation must not come from the
+  snapshot the page itself reads (round-1 N5, breaker F9). Otherwise a wrong read of the snapshot would be compared with
+  itself and still pass. The check renames nothing between publishing and comparing, so the structure and the published
+  path are the same for the seeded data. A rename after release (the structure moves on, the release does not) is a case
+  the check does not cover, not a wrong check. If wanted, it can go into IR-14b.
+* **Results (builder's, fresh copy):** browser check 55/55, exit 0; web tsc 0. I did not run a copy.
+* **Note on a record outside this diff:** the PR body's walk (`claude-keen-hopper-80owqm.pr-body.md:23`) still quotes
+  "20 different forms". That number came from the old count. Re-read it on the copy and update the body, so the body
+  matches the page.
+
+Reviewer: Approve a86cb54c5b75aa31e4e9c1cd3fca0c3ab39a4e98

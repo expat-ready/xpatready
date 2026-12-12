@@ -20,7 +20,7 @@ This PR restarts #5635 (branch `claude/screens-ir14-coverage`, 1,811 commits beh
 * *Job:* a prospective firm, or a firm's staff, sees in one page what the product can file today, and trusts it because it comes from the same releases the case work uses.
 * *Masters:* `config_release.snapshot` only (combination path, forms, field_maps). It does not read the draft or the library.
 * *Rules:* (1) only the live release of a combination that is not retired; (2) an unpublished combination is not listed; (3) every value is the release's own, Cited or Sample (P-170); (4) open read, no person, no firm or case data.
-* *Walk by screens (1440 px):* Pricing (public) → type `/coverage` → read the totals line ("5 programs · 5 published applications · 20 different forms") → Sample notice → Permanent residence cards → Temporary residence cards → "See plans and pricing" → Pricing. Signed in as firm staff, the same address shows the same page. A firm-side menu link is not added: question 2.
+* *Walk by screens (1440 px):* Pricing (public) → type `/coverage` → read the totals line ("5 programs · 5 published applications · 20 different forms"; since Copilot's finding below the total counts filed forms (`data_form`) only, so the number is lower) → Sample notice → Permanent residence cards → Temporary residence cards → "See plans and pricing" → Pricing. Signed in as firm staff, the same address shows the same page. A firm-side menu link is not added: question 2.
 * *Best-in-class (to confirm from primary sources, question 3):* coverage pages that are generated from the live catalogue, not from marketing copy. Examples: payment platforms' "supported countries and methods" pages and open-banking providers' institution-coverage lists. Taken from them: grouping by region or type, the count first, the date each entry was last checked, and a clear "beta / sample" mark.
 
 **Plan:** (1) API read and page; (2) browser check compared with the configuration API; (3) mutation; (4) suites; (5) reviewer (Opus) and breaker (new screen); (6) the Lead posts the Approve line.
@@ -39,6 +39,13 @@ Mutation: dropped one release row in `api/src/coverage.ts` (`rows.slice(1)` befo
 * `check-mergify-scopes.sh`: PASS (347 checks). `migration-slots.py check`: PASS. `route-has-screen.mjs`: exit 0. `tsc -p web/tsconfig.json --noEmit`: exit 0.
 * `tests/check_ir14_coverage_browser.ts` on a fresh isolated copy (`screens_ir14b` :4614): **53/53, exit 0**.
 * `run-suites.sh --only "check_pf1_module_routes.ts check_features_registry.ts"`: PASS 28/28, PASS 27/27.
+
+**Copilot review on #6511 (on 97522d3384), answered in a86cb54c5b:**
+* *Wrong category path when a program is named like its pathway* (Important): real. `coverageOf` now looks for the program after the pathway. New no-server check "a program named like its pathway is not repeated as a category": FAIL on the old code (`["Study","Outside Canada"]`), PASS now.
+* *Inflated forms total* (Important): real. The total counted document and static lines. It now counts filed forms (`data_form`) only; the cards still list every line. New no-server check "the forms total counts filed forms only": FAIL on the old code (3), PASS now (1).
+* *Skeleton while loading* (Nit, EXPERIENCE §4): done with the shared `Skeleton`, with a `role="status"` label.
+* *Expected path from the structure, not the published snapshot* (Important): kept, with a reason. The expectation must not come from the same snapshot the page reads, or the check would only compare the snapshot with itself (round 1, reviewer N5 and breaker F9). The check renames nothing, so structure and release agree. The page's SQL reads only `config_release` (`coverage.ts`), never the draft. A draft-rename case would be a good addition for the IR-14b follow-up.
+* Browser check on a fresh isolated copy (`screens_ir14c` :4614): **55/55, exit 0**. Web tsc: exit 0.
 
 **Checks on #5635 (its base, for the record)**
 * Round 1 head 88f561f582: `check_ir14_coverage_browser.ts` **42/42**. (First run 41/42: sideways scroll at 375, fixed with `min-w-0`.)
