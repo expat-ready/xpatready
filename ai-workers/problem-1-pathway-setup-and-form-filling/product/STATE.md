@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_5019ce4a-7713-4d53-8f8e-c4f40c1167f5 Lead 10 · 12 Dec 15:39 IST (takes over from Lead 9 local_79f875fa at ~79% context, P-286/P-446; hand-over lead9-handover.md in notes folder local_63f4977a)
+current_lead: local_5b941e93-3b7c-468a-a2bc-6975e51fb5b4 Lead 11 · 12 Dec 16:55 IST (takes over from Lead 10 local_5019ce4a at ~68% context, P-286/P-446; hand-over lead10-handover.md in notes folder local_63f4977a)
 
-updated: 2026-12-12 16:54 IST (Lead 10 local_5019ce4a current from 15:40 IST on Lead 9's hand-over at ~79% context; hand-over lead9-handover.md in notes folder local_63f4977a; standby Lead 11 local_5b941e93; day list night/NIGHT-LIST.md)
+updated: 2026-12-12 16:55 IST (Lead 10 hands over to Lead 11 local_5b941e93 at ~68% context; hand-over lead10-handover.md in notes folder local_63f4977a; standby Lead 12 local_075541c6; day list night/NIGHT-LIST.md)
 
 🛑 **Production hold (Lead 98, 10 Dec):** no `cdk deploy xr-production` carries #6349 (USER_AUTH on the staff App client) before PF-4bp-lim merges; staging only. #6349 deploy lines (checked against code): `npx cdk diff xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1`, then deploy only on exactly the two UserPoolClient ExplicitAuthFlows changes.
 
@@ -27,7 +27,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ **Lead 10** (local_5019ce4a, current from 15:40 IST 12 Dec on Lead 9's hand-over; standby Lead 11 local_5b941e93; read lead9-handover.md and lead9-notes.md in notes folder local_63f4977a): push lead/2026-12-12 when #6603 merges (B193); qa re-walks demo scenes 5, 8-11 by 19:30 IST, 20:00 cut rule (P-990); #6561 then Desk 25's two cdk diffs to the Lead before deploy (A623); night list by 19:00; flaky rows x3, #6511 after-read, C13 reads, DD-2a questions owed; rebuild design/completion-register.csv (completion-register-build/run.sh, scratch copy) in a records PR tonight, before Monday's re-forecast (founder asked real completion %, via Desk 25 16:2x IST; last build 10 Dec 61c19eec52).
+▶️ **Lead 11** (local_5b941e93): read lead10-handover.md (notes folder local_63f4977a) first. ▶️ **Lead 10** (local_5019ce4a, 15:40-17:2x IST 12 Dec on Lead 9's hand-over; standby Lead 11 local_5b941e93; read lead9-handover.md and lead9-notes.md in notes folder local_63f4977a): push lead/2026-12-12 when #6603 merges (B193); qa re-walks demo scenes 5, 8-11 by 19:30 IST, 20:00 cut rule (P-990); #6561 then Desk 25's two cdk diffs to the Lead before deploy (A623); night list by 19:00; flaky rows x3, #6511 after-read, C13 reads, DD-2a questions owed; rebuild design/completion-register.csv (completion-register-build/run.sh, scratch copy) in a records PR tonight, before Monday's re-forecast (founder asked real completion %, via Desk 25 16:2x IST; last build 10 Dec 61c19eec52).
 🗂 Lead 9's ▶️ line: word for word in `history/STATE-2026-12-12-1542-lead10-moved-lines.md`.
 🗂 Lead 93's ▶️ line: word for word in `history/STATE-2026-12-10-2139-lead98-moved-lines.md`.
 🗂 Lead 91's ▶️ line: word for word in `history/STATE-2026-12-10-0558-lead93-moved-lines.md`.
