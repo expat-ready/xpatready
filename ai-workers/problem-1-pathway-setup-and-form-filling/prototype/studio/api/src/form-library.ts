@@ -17,6 +17,7 @@ import { INDEX_URL, libraryType } from "./finder.ts";
 import { notFiledWords } from "../../engine/form-type.ts";
 import { fileMonth, libraryRows, newerOnIndex, planIndexFill } from "../../engine/library-index.ts";
 import { ACCOUNT_WORDS, throughAccount } from "../../contracts/forms.ts";
+import { onlineSystemWords } from "../../engine/channels.ts";
 import { AcceptsBody, acceptsWords, AttachBody, isOnlineOnlyForm, ONLINE_ONLY_FORM, OnlineOnlyBody, fieldMapState, FormRoleBody, roleWords, LibraryQuery, LifecycleReasonBody, LineVersionBody, normaliseCode, UndoBody } from "../../contracts/form-library.ts";
 import { CanadaError, canadaSource, type CanadaSource } from "./canada.ts";
 import { ACTORS, actorOf, Audit, ConfigRead, Db, need, readerOf, Workspace, type Actor } from "./core.ts";
@@ -394,9 +395,12 @@ export class FormLibrary {
     const before = await snapshotLines(this.db, combinationId, [b.formKey]);
     // CS-98r-2 (review r1 Nit 3): an online-only line carries its official page's words and date into the release, so
     // the SME and the approver read them at sign-off (the library add's audit line holds them).
-    const added = onlineOnly ? ((await this.db.auditEvent.findFirst({ where: { workspaceId: c.workspaceId, entity: "form", entityKey: def.formKey, action: "created" }, orderBy: { at: "desc" }, select: { detail: true } }))?.detail as { account?: string; source?: { page: string; url: string; quote: string; read: string } } | null) : null;
-    // Breaker r1 Major 1: an online-only form is filed in its own system, so it joins only a combination filed in that system.
-    if (onlineOnly && (!added?.account || added.account !== c.portalKey)) throw problem(409, "Another online system", `${def.formKey} is filed only in ${added?.account ? ACCOUNT_WORDS[added.account as keyof typeof ACCOUNT_WORDS] ?? added.account : "an online system the library does not name"}, and "${c.label}" is ${c.portalKey ? `filed in ${ACCOUNT_WORDS[c.portalKey as keyof typeof ACCOUNT_WORDS] ?? c.portalKey}` : "filed in no online system"}: an online-only form joins only a combination filed in its system.`, { errors: [{ field: "formKey", message: "Another online system." }] });
+    const added = onlineOnly ? ((await this.db.auditEvent.findFirst({ where: { workspaceId: c.workspaceId, entity: "form", entityKey: def.formKey, action: "created" }, orderBy: { at: "desc" }, select: { detail: true } }))?.detail as { source?: { page: string; url: string; quote: string; read: string } } | null) : null;
+    // Breaker r1 Major 1: an online-only form is filed in its own system (gov_form_def.online_account, Lead 14 option A), so
+    // it joins only a combination filed in that system. Said early here; the release refuses it on every path
+    // (engine/channels.ts onlineSystemWords), so a line copied in or an account changed later is caught there.
+    const other = onlineOnly ? onlineSystemWords(def.formKey, def.onlineAccount, c.portalKey) : null;
+    if (other) throw problem(409, "Another online system", other, { errors: [{ field: "formKey", message: "Another online system." }] });
     const cited = added?.source;
     // Review r2 Nit 3: only the quote is shortened, so the page, address and date always stay.
     const rest = cited ? `" (${cited.page}, ${cited.url}, read ${cited.read})` : "", head = `${def.formKey}: online-only, no PDF published: "`;
@@ -427,7 +431,7 @@ export class FormLibrary {
         throw problem(409, "Deleted from the library", `${formKey} was deleted from the library: an online-only entry is not added for it. List it again from the Form library if it is needed.`, { errors: [{ field: "formKey", message: "Deleted from the library." }] });
       if (await tx.govFormDef.findUnique({ where: { workspaceId_formKey: { workspaceId, formKey } }, select: { id: true } }))
         throw problem(409, "Already in the library", `${formKey} is already in the library: an online-only entry is added only for a form the library does not hold.`, { errors: [{ field: "formKey", message: "Already in the library." }] });
-      return tx.govFormDef.create({ data: { workspaceId, formKey, displayName: b.title, formKind: "data_form", draftFrom: ONLINE_ONLY_FORM, formPageUrl: url.url } });
+      return tx.govFormDef.create({ data: { workspaceId, formKey, displayName: b.title, formKind: "data_form", draftFrom: ONLINE_ONLY_FORM, onlineAccount: b.account, formPageUrl: url.url } });
     });
     const source = { page: b.source.page, url: url.url, quote: b.source.quote, read: b.source.read };
     await this.audit.log(workspaceId, actor.id, "created", "form", formKey, `${actor.name} added ${formKey} to the library as online-only: filed in ${ACCOUNT_WORDS[b.account]}, no PDF published ("${b.source.quote.slice(0, 160)}", ${b.source.page}, read ${b.source.read})`, { account: b.account, source });

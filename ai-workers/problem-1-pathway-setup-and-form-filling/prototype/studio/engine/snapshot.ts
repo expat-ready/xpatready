@@ -202,11 +202,13 @@ export const snapField = (f: CanonicalField, lists: Map<string, { key: string; l
  *  so configurations without online versions keep their fingerprint: an Online line's approved online versions from
  *  the portal (none, or how many, mapped or not), and a form the library has only online (a PDF line has nothing to fill). */
 /** CS-98r-2 (G5/P-248, Lead 12 on #5845): a form the library holds as online-only (no PDF published, no edition) is said
- *  `online_only_filing`, only on such a line, so every other line keeps its fingerprint. */
-function formEditions(f: { channel?: string | null; form: { editions: FormEdition[]; draftFrom?: string | null } }, portalKey: string | null) {
+ *  `online_only_filing`, only on such a line, so every other line keeps its fingerprint; with the online system it is filed
+ *  in (`online_only_account`, gov_form_def.online_account, Lead 14 option A), which the channel rules match to the
+ *  combination's account. */
+function formEditions(f: { channel?: string | null; form: { editions: FormEdition[]; draftFrom?: string | null; onlineAccount?: string | null } }, portalKey: string | null) {
   const eds = f.form.editions;
   const online = eds.filter((e) => e.channel === "ONLINE"), pdf = eds.filter((e) => e.channel !== "ONLINE");
-  return { ...(f.channel === "ONLINE" ? { online_versions: online.filter((e) => e.portalKey === portalKey).length } : {}), ...(online.length && !pdf.length ? { online_only: true } : {}), ...(isOnlineOnlyForm(f.form) ? { online_only_filing: true } : {}) };
+  return { ...(f.channel === "ONLINE" ? { online_versions: online.filter((e) => e.portalKey === portalKey).length } : {}), ...(online.length && !pdf.length ? { online_only: true } : {}), ...(isOnlineOnlyForm(f.form) ? { online_only_filing: true, online_only_account: f.form.onlineAccount ?? null } : {}) };
 }
 
 /** C11.9: sort form lines by the combination's filing order (null: by line key, today's order and hash). */
