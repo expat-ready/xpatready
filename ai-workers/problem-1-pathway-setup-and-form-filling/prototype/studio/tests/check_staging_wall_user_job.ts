@@ -85,7 +85,9 @@ for a in "$@"; do case "$a" in file://*) n=$(ls "$FAKE_DIR" | wc -l); cp "\${a#f
 case "$1 $2" in
   "secretsmanager get-secret-value") case "$*" in
       *AWSPREVIOUS*) [ -f "$FAKE_DIR/prev.json" ] && jq -n --rawfile s "$FAKE_DIR/prev.json" --arg v "$(cat "$FAKE_DIR/prev.ver")" '{VersionId: $v, SecretString: $s}';;
-      *"--query VersionId"*) cat "$FAKE_DIR/ver" 2>/dev/null || echo v0;;
+      *"--query VersionId"*) cat "$FAKE_DIR/ver" 2>/dev/null || echo v0
+        # a "lateread" file: just after this current-version read, another writer adds {"hand":"later"} (once; review round 5)
+        if [ -f "$FAKE_DIR/lateread" ]; then cp "$FAKE_DIR/secret.json" "$FAKE_DIR/prev.json"; cp "$FAKE_DIR/ver" "$FAKE_DIR/prev.ver"; jq -c '. + {hand: "later"}' "$FAKE_DIR/prev.json" > "$FAKE_DIR/secret.json"; echo vlateread > "$FAKE_DIR/ver"; rm "$FAKE_DIR/lateread"; fi;;
       *) jq -n --rawfile s "$FAKE_DIR/secret.json" --arg v "$(cat "$FAKE_DIR/ver" 2>/dev/null || echo v0)" '{VersionId: $v, SecretString: $s}';;
     esac;;
   "secretsmanager put-secret-value") [ -f "$FAKE_DIR/put-fails" ] && { echo "An error occurred (AccessDeniedException) when calling the PutSecretValue operation" >&2; exit 254; }
@@ -109,9 +111,9 @@ esac
 `); chmodSync(join(fakeBin, "aws"), 0o755);
 
 type Run = { code: number | null; out: string; calls: string; dir: string; st: State };
-async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string; putFails?: boolean; race?: object; late?: number }): Promise<Run> {
+async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string; putFails?: boolean; race?: object; late?: number; lateRead?: boolean }): Promise<Run> {
   const dir = join(work, name); mkdirSync(dir);
-  writeFileSync(join(dir, "secret.json"), JSON.stringify(o.secret ?? SMOKE)); writeFileSync(join(dir, "exit"), String(o.exit ?? 0)); if (o.putFails) writeFileSync(join(dir, "put-fails"), ""); if (o.race) writeFileSync(join(dir, "race"), JSON.stringify(o.race)); if (o.late) writeFileSync(join(dir, "late"), String(o.late));
+  writeFileSync(join(dir, "secret.json"), JSON.stringify(o.secret ?? SMOKE)); writeFileSync(join(dir, "exit"), String(o.exit ?? 0)); if (o.putFails) writeFileSync(join(dir, "put-fails"), ""); if (o.race) writeFileSync(join(dir, "race"), JSON.stringify(o.race)); if (o.late) writeFileSync(join(dir, "late"), String(o.late)); if (o.lateRead) writeFileSync(join(dir, "lateread"), "");
   const st: State = o.st ?? { password: null, key: null, lastStep: -1, terms: [randomUUID()], tokens: [], keys32: [] };
   const doors = await fakeDoors(st, o.door ?? {}, join(dir, "password"));
   const env: NodeJS.ProcessEnv = { PATH: `${fakeBin}:${process.env.PATH}`, HOME: work, FAKE_DIR: dir, STAGING_URL: `http://127.0.0.1:${doors.port}`, WALL_POLL_SECONDS: "0" };
@@ -236,6 +238,11 @@ ok("real run: prints no password, key, token or smoke secret", clean(real), real
 {
   const r = await run("late-check", { dry: "0", late: 1 });
   ok("R4-I1: a write that lands just after the check's write is left as it is (never put back over), and the run stops before any change",
+    r.code === 1 && /just after this run's check and was left as it is/.test(r.out) && secretOf(r).hand === "later" && (r.calls.match(/put-secret-value/g) ?? []).length === 1 && !/run-task|admin-set-user-password/.test(r.calls), r.out);
+}
+{
+  const r = await run("late-read", { dry: "0", lateRead: true });
+  ok("review round 5: a write that lands between the current-version read and the previous-version read is left as it is (ours is then the previous one), and the run stops before any change",
     r.code === 1 && /just after this run's check and was left as it is/.test(r.out) && secretOf(r).hand === "later" && (r.calls.match(/put-secret-value/g) ?? []).length === 1 && !/run-task|admin-set-user-password/.test(r.calls), r.out);
 }
 {

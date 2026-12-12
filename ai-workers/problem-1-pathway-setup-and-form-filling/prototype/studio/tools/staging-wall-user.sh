@@ -130,6 +130,8 @@ terms_and_me() {
 # that write is left as it is (answers 3; review R4-I1: a later write is never undone). Else it reads AWSPREVIOUS: if
 # that is not the version read, another write landed in between and was replaced by this one, so its value is put back at
 # once (answers 2; Copilot on #6561: no stale write-back may delete a concurrent update). 0 written, 1 refused.
+# Known limit: Secrets Manager has no compare-and-set, so two other writes inside the same second (one before the
+# previous-version read, one before the put-back) could still be mistaken; a person editing by hand is the only other writer.
 read_secret() {
   aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --output json 2>"$TMP/aws.err" >"$TMP/sv.json" || { rm -f "$TMP/sv.json"; return 1; }
   jq -j '.SecretString' "$TMP/sv.json" >"$TMP/cur.json"; jq -r '.VersionId' "$TMP/sv.json"; rm -f "$TMP/sv.json"
@@ -140,6 +142,7 @@ put_checked() {
   cur=$(aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --query VersionId --output text 2>/dev/null)
   [ -n "$mine" ] && [ "$cur" = "$mine" ] || return 3
   prev=$(aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --version-stage AWSPREVIOUS --output json 2>/dev/null | tee "$TMP/prev.json" | jq -r '.VersionId // empty')
+  [ "$prev" = "$mine" ] && { rm -f "$TMP/prev.json"; return 3; }   # ours is already the previous one: a later write landed (review round 5)
   if [ -n "$prev" ] && [ "$prev" != "$2" ]; then
     jq -j '.SecretString' "$TMP/prev.json" >"$TMP/back.json"; rm -f "$TMP/prev.json"
     aws secretsmanager put-secret-value --region ca-central-1 --secret-id "$SECRET_ID" --secret-string "file://$TMP/back.json" >/dev/null 2>&1; rm -f "$TMP/back.json"
