@@ -37,10 +37,11 @@ Identity code changed since qa's last local walk (c9d33d85): PF-4bp-stg2 (#6393:
 | `check_pf4bp_passkey_page_browser` (add, sign in with a passkey, a removed or foreign passkey refused, step-up, refresh cookie, axe 1440/375) | 42/42 |
 | `check_pf4bp_passkey_list_browser` | 22/22 |
 | `check_pf4bs_signin_page_browser` (email, password, code door; wrong and expired codes in words) | 32/32 |
-| `check_pf4bp_su_step_up_browser` | see Addendum |
-| qa `tests/qa/check_qa_r1_5_signin_walk.ts`, `check_qa_r1_5_passkey_profile.ts` | see Addendum |
+| `check_pf4bp_su_step_up_browser` (password then code in the dialog; wrong password and wrong code refused in words) | 14/14 |
+| qa `tests/qa/check_qa_r1_5_passkey_profile.ts` at 400, 1024, 1440 px (keyboard, double click, reload, cross-person 404, no-session 401) | 13/13 ×3 widths, twice |
+| qa `tests/qa/check_qa_r1_5_signin_walk.ts` | 24/24 twice |
 
-Headed walk: not repeated this round. The capability's own screens and checks pass as on 9 Dec, and the question was the staging proof.
+No page error in any check. Headed walk: not repeated this round. The capability's own screens and checks pass as on 9 Dec, and the question was the staging proof.
 
 ## Could not test
 * Staging directly: this container's proxy refuses `app.staging.lab.expatready.com`, and qa holds no staging credential. Everything on staging above is read from GitHub logs.
