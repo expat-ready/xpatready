@@ -585,23 +585,27 @@ ep() { [[ "${1:-}" =~ ^[0-9]{10}$ ]] && [ "$1" -le $((NOW + 300)) ] && echo "$1"
 mins() { python3 -I -c 'import sys,datetime as d; t=d.datetime.fromisoformat(sys.argv[1].replace("Z","+00:00")); print(int((int(sys.argv[2])-t.timestamp())//60))' "$1" "$NOW" 2>/dev/null; }
 
 # Scratch clone of origin/main (never `timeout` around a fetch: a killed fetch leaves GBs of tmp_pack garbage).
-AUTH="http.extraheader=Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+# The token reaches git once, from the environment, scoped to github.com (review of ENF-SHALLOW-CLONE round 1: env plus
+# -c sent the header twice; and -c put it in ps): every git call below, and the on-demand fetches of a filtered clone.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+  GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
 # ENF-SHALLOW-CLONE (12 Dec: a full re-clone took 2.6 GB of .git with the disk near 10 GB; Lead 16 hand-built the fix):
 # the clone borrows the main copy's objects (--reference: .git/objects/info/alternates, about 3 MB of its own .git, full
 # history, so every check sees what a full clone sees), core.commitGraph off as on Lead 16's hand-built copy. With no
 # usable main copy (none, or shallow: git refuses a shallow reference), --depth 500 --filter=blob:none (about 200 MB of
-# .git; old files come on demand, so git gets the token from the environment, not the command line). A clone of the
-# other kind, or one whose checkout fails (the main copy pruned an object), is deleted and made again, once.
-REF="$MAIN/.git/objects"; [ -d "$REF" ] && [ ! -f "$MAIN/.git/shallow" ] || REF=""
-if [ -z "$REF" ]; then export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader GIT_CONFIG_VALUE_0="${AUTH#http.extraheader=}"; fi
+# .git; old files come on demand, with the token above). A partial main copy is no reference either (its objects are
+# not all there). A clone of the other kind, or one whose fetch or checkout fails or whose HEAD tree or history cannot
+# be read (the main copy pruned an object), is deleted and made again, once.
+REF="$MAIN/.git/objects"; [ -d "$REF" ] && [ ! -f "$MAIN/.git/shallow" ] && [ -z "$(git -C "$MAIN" config remote.origin.promisor 2>/dev/null)" ] || REF=""
 clone_kind() { [ -s "$CLONE/.git/objects/info/alternates" ] && echo ref || echo filter; }
 clone_make() { rm -rf "$CLONE"
-  if [ -n "$REF" ]; then git -c "$AUTH" clone -q --reference "$MAIN" --single-branch -b main "https://github.com/$REPO.git" "$CLONE" 2>&1 | tail -2
+  if [ -n "$REF" ]; then git clone -q --reference "$MAIN" --single-branch -b main "https://github.com/$REPO.git" "$CLONE" 2>&1 | tail -2
     git -C "$CLONE" config core.commitGraph false 2>/dev/null
-  else git -c "$AUTH" clone -q --depth 500 --filter=blob:none --single-branch -b main "https://github.com/$REPO.git" "$CLONE" 2>&1 | tail -2; fi; }
-clone_update() { if [ -n "$REF" ]; then git -C "$CLONE" -c "$AUTH" fetch -q origin main 2>&1 | tail -2
-  else git -C "$CLONE" -c "$AUTH" fetch -q --depth 500 origin main 2>&1 | tail -2; fi
-  git -C "$CLONE" checkout -q -f --detach FETCH_HEAD 2>&1 | tail -2; [ "${PIPESTATUS[0]}" -eq 0 ]; }
+  else git clone -q --depth 500 --filter=blob:none --single-branch -b main "https://github.com/$REPO.git" "$CLONE" 2>&1 | tail -2; fi; }
+clone_update() { if [ -n "$REF" ]; then git -C "$CLONE" fetch -q origin main 2>&1 | tail -2
+  else git -C "$CLONE" fetch -q --depth 500 origin main 2>&1 | tail -2; fi; [ "${PIPESTATUS[0]}" -eq 0 ] || return 1
+  git -C "$CLONE" checkout -q -f --detach FETCH_HEAD 2>&1 | tail -2; [ "${PIPESTATUS[0]}" -eq 0 ] || return 1
+  git -C "$CLONE" cat-file -e 'HEAD^{tree}' 2>/dev/null && git -C "$CLONE" rev-list --count HEAD >/dev/null 2>&1; }
 if [ ! -d "$CLONE/.git" ] || [ "$(clone_kind)" != "$([ -n "$REF" ] && echo ref || echo filter)" ]; then clone_make
 elif ! clone_update; then clone_make; fi
 T="$CLONE/$P/tools"; [ -f "$T/sle-watch.py" ] || { echo "FAIL C00 red setup: scratch clone $CLONE has no tools -> Lead: delete $CLONE"; echo "PUSH: Enforcer could not run: scratch clone broken"; exit 1; }
@@ -611,7 +615,7 @@ gh() { bash "$T/gh.sh" "$@"; }   # gh with the TLS fallback (P-363), as the tool
 TO=$(ids "$MAIN/$P/CURRENT-LEAD.md" "$CLONE/$P/CURRENT-LEAD.md"); LEAD_ID=$(sed -n 's/^lead //p' <<<"$TO"); DESK_ID=$(sed -n 's/^desk //p' <<<"$TO")
 
 # The previous run's stamp (refs/heads/enforcer/stamp): C01 reads its "lead-told <epoch>" marker.
-git -c "$AUTH" fetch -q --depth 1 origin "+refs/heads/enforcer/stamp:refs/enforcer/stamp" 2>/dev/null
+git fetch -q --depth 1 origin "+refs/heads/enforcer/stamp:refs/enforcer/stamp" 2>/dev/null
 prev_msg=$(git log -1 --format=%B refs/enforcer/stamp 2>/dev/null); TOLD=""
 
 # C01 the Lead's 30-min check ran in the last 35 min (newest of lead-watch's local stamp and the pushed
@@ -620,7 +624,7 @@ prev_msg=$(git log -1 --format=%B refs/enforcer/stamp 2>/dev/null); TOLD=""
 # stamp) that still sees the same old check: red, the founder is pushed. Over 50 is red regardless. A retry seconds
 # later stays yellow (reviewer, 09:2x).
 t_loc=$(ep "$(tr -d '[:space:]' < "$LW/last-check" 2>/dev/null)")
-git -c "$AUTH" fetch -q --depth 1 origin "+refs/heads/lead/check-stamp:refs/enforcer/lead-stamp" 2>/dev/null
+git fetch -q --depth 1 origin "+refs/heads/lead/check-stamp:refs/enforcer/lead-stamp" 2>/dev/null
 t_rem=$(ep "$(git show refs/enforcer/lead-stamp:lead-check-stamp.json 2>/dev/null | jq -r '.epoch // 0' 2>/dev/null)")
 t=$(( t_loc > t_rem ? t_loc : t_rem ))
 if [ "$t" -eq 0 ]; then red C01 lead-check "unreadable: no valid local or pushed check stamp (missing, not an epoch, or in the future) -> founder: say \"take over now\" to the standby"
@@ -855,7 +859,7 @@ if [ "$STAMP" -eq 1 ]; then
   et=$(git hash-object -t tree -w /dev/null)
   c=$(GIT_AUTHOR_NAME=enforcer GIT_AUTHOR_EMAIL=enforcer@invalid GIT_COMMITTER_NAME=enforcer GIT_COMMITTER_EMAIL=enforcer@invalid \
       git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}${LOW:+ $LOW}${LDESK:+ $LDESK}${REMIND:+ $REMIND}${DEPS:+ $DEPS}${REDS:+ $REDS}")
-  if [ -n "$c" ] && git -c "$AUTH" push -q origin "${c}:refs/heads/enforcer/stamp" 2>/dev/null; then st="stamp pushed ${c:0:9}"
+  if [ -n "$c" ] && git push -q origin "${c}:refs/heads/enforcer/stamp" 2>/dev/null; then st="stamp pushed ${c:0:9}"
   else st="stamp push refused"; fail C00 stamp "refs/heads/enforcer/stamp push refused: the 45-min alarm will not see this run -> Lead: check the token and the ref"; fi
 fi
 
