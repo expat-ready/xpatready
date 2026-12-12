@@ -40,6 +40,8 @@ export const ONLY_OWNER = "This is your firm's only active Owner. Give the Owner
 export const ANOTHER_DEVICE = "You signed in on another device";
 /** A Cognito sign-in that raced the person's deactivation (J-5 B2): refused, in the words a deactivated token gets. */
 const NOT_ACTIVE_NOW = "This staff account has been deactivated. Ask your firm's Owner or Admin.";
+/** R1.5 PF-4bp-lim: a Cognito sign-in made around our sign-in page (its token's every call). */
+export const DOORLESS = "Sign in on the Expat Ready sign-in page, then try again.";
 /** PF-11c: the words a closed firm's staff see at sign-in (our own fact only, SA-2-38). */
 export const FIRM_CLOSED = "This firm's ExpatReady account is closed. Sign-in is no longer possible.";
 /** PF-27 (SA-2-34): a locked firm's staff, at sign-in and on every request (the reason is never said). */
@@ -124,8 +126,15 @@ export class PlatformIdentity implements OnModuleInit {
   /** PF-6b ruling 3 (SA-6-27, AG-1-30): a person is licensed when they have a licence record. */
   async isLicensed(firmId: string, staffId: string) { return !!(await this.db.platformStaffCredential.findFirst({ where: firmScope(firmId, { staffId }), select: { id: true } })); }
 
-  /** The guard's work: a bearer token → the staff member, or a 401 at once (deactivated, revoked, no second step). */
-  async authenticate(token: string | undefined): Promise<StaffContext> {
+  /** The guard's work: a bearer token → the staff member, or a 401 at once (deactivated, revoked, no second step, or a
+   *  Cognito sign-in that did not come through our doors: R1.5 PF-4bp-lim, below). */
+  async authenticate(token: string | undefined): Promise<StaffContext> { return this.check(token, false); }
+  /** R1.5 PF-4bp-lim: only our two sign-in doors (sign-in.ts's code step, passkey-door.ts's finish) call this, with the token
+   *  Cognito just gave them after their own limits, refusal lines and same-answer refusals: the one place a new Cognito
+   *  sign-in is recorded (the older session ended, the sign_in line). */
+  async signedInAtDoor(token: string): Promise<StaffContext> { return this.check(token, true); }
+
+  private async check(token: string | undefined, atDoor: boolean): Promise<StaffContext> {
     if (!token) return unauthorized("Sign in first: this needs a staff member's session (a bearer token).");
     let id;
     try { id = await this.port.verify(token); } catch (e) { if (e instanceof IdentityRefused) return unauthorized(e.detail, e.code); throw e; }
@@ -134,11 +143,24 @@ export class PlatformIdentity implements OnModuleInit {
     // PF-12b part 2: the person's firm through the narrow definer lookup (firm id only), then the rest runs as that firm.
     const firmId = where && (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${where.id ?? null}::uuid, ${where.identitySubject ?? null}::text) as f`)[0]?.f;
     if (!where || !firmId) return unauthorized("This sign-in is not a staff member of any firm here.", "UNKNOWN_STAFF");
-    return withFirm(firmId, () => this.authenticateIn(firmId, where, id));
+    return withFirm(firmId, () => this.authenticateIn(firmId, where, id, atDoor));
+  }
+
+  /** R1.5 PF-4bp-lim: (staff id, sign-in time) pairs whose door-less refusal line this task has written (one line per such
+   *  sign-in and task, however many calls its token makes); oldest first, capped. */
+  private readonly doorlessLines = new Set<string>();
+  private async doorlessRefused(firmId: string, firmKey: string, staffId: string, authMs: number) {
+    const k = `${staffId}:${authMs}`;
+    if (!this.doorlessLines.has(k)) {
+      this.doorlessLines.add(k);
+      while (this.doorlessLines.size > 10_000) this.doorlessLines.delete(this.doorlessLines.values().next().value!);
+      await this.db.$transaction((tx) => auditStaff(tx, { firmId, firmKey, actor: actorWord(staffId), action: "platform.staff.sign_in_refused", entityKey: staffId, summary: "a sign-in was refused (signed in outside our sign-in page)", detail: { staffId, why: "outside our sign-in page" }, before: null, after: null }));
+    }
+    return unauthorized(DOORLESS, "SIGN_IN_REFUSED");
   }
 
   /** authenticate, as the person's own firm (PF-12b part 2). */
-  private async authenticateIn(firmId: string, where: { id?: string; identitySubject?: string }, id: VerifiedIdentity): Promise<StaffContext> {
+  private async authenticateIn(firmId: string, where: { id?: string; identitySubject?: string }, id: VerifiedIdentity, atDoor = false): Promise<StaffContext> {
     const staff = await this.db.platformStaff.findFirst({ where: firmScope(firmId, where), include: { firm: { select: { key: true, status: true } }, grants: { where: { endedAt: null }, select: { role: true } } } });
     if (!staff) return unauthorized("This sign-in is not a staff member of any firm here.", "UNKNOWN_STAFF");
     // PF-11c (SA-2-21): a firm closed on day 90 refuses every sign-in, whatever the session.
@@ -149,6 +171,13 @@ export class PlatformIdentity implements OnModuleInit {
     const authMs = id.authTime * 1000;
     // Cognito: a session with a later sign-in time than the last one seen is a new sign-in, which ends the older one.
     if (id.via === "cognito" && (!staff.lastSignInAt || staff.lastSignInAt.getTime() < authMs)) {
+      // R1.5 PF-4bp-lim (option "our limits and audit on the token's first API call"): since PF-4bp-stg (#6349) the public
+      // App client allows USER_AUTH, so anyone holding its id can sign in at Cognito directly, around our doors' limits
+      // (sign-in.ts LIMITS), refusal lines and same-answer refusals. Our doors record every sign-in they let through before
+      // its token leaves them (signedInAtDoor), so a sign-in time later than the last recorded one, seen anywhere else, did
+      // not come through them: refused on every call (its refresh keeps the same sign-in time), one sign_in_refused line,
+      // and it records nothing (the person's own session is not ended by it).
+      if (!atDoor) return this.doorlessRefused(staff.firmId, staff.firm.key, staff.id, authMs);
       const r = await this.recordSignIn(staff.firmId, staff.firm.key, staff.id, "cognito", (last) => (last !== null && last >= authMs ? null : authMs));
       if (r === "inactive") return unauthorized(NOT_ACTIVE_NOW, "STAFF_NOT_ACTIVE");
       if (r === "locked") return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" });   // locked while signing in (round 3 breaker M1)
