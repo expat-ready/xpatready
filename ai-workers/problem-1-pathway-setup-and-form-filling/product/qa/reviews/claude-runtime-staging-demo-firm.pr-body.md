@@ -23,8 +23,9 @@ What changes: `tools/first-owner.ts --accept-in-task`, the task the wall job alr
   - `sample-firm`'s and `sample-solo`'s `seatsUsed` and seat limits are unchanged, and so are their staff, invitations, subscriptions and grants
   - the wall job's dry run on `sample-demo` then exits 0
   - one real run from "firm missing" adds the firm and its first Owner (exit 0), and running again gives exit 4
-- `bash product/tools/run-suites.sh --changed origin/main..HEAD`: see the line below
-- `node product/tools/graph.mjs --check` and `count-any.mjs --against origin/main`: see the lines below
+- `bash product/tools/run-suites.sh --changed origin/main..HEAD` at 8a44482 (46 suites chosen, because `tools/first-owner.ts` is imported widely): 44 PASS, 1 quarantined (`check_screen01_api.ts`, P-205), 1 FAIL, exit 1. The failure is `check_pf4_identity.ts` part B, which reads its isolated copy as `xr_studio_pf4`, but in this lane the runner names copies `runtime_*` ("database xr_studio_pf4 does not exist"). Run by its own usage line (`isolated.sh pf4 4541 start PLATFORM_IDENTITY=local PLATFORM_SAMPLE_SEED=on && tsx tests/check_pf4_identity.ts 4541`) it gives 121/121, exit 0. Not caused by this change.
+- `node product/tools/graph.mjs --check`: exit 0 (G1 0, G2 0, G4 0, G5 0)
+- `node prototype/studio/tools/count-any.mjs --against origin/main`: 413 explicit any, the same as the base (no rise)
 
 Mutation: first-owner.ts without the `a.firm === DEMO_FIRM_KEY` step -> tests/check_staging_demo_firm.ts fails (dry run and one-dispatch lines, exit 1)
 
