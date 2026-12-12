@@ -54,6 +54,11 @@ On the demo: nothing visible yet (no screen; the import screen gains cases with 
 * Reviewer r2 Nit 1 (DW8 also passed on the round-1 code): fixed, a new DW8 fail case makes the proposal's move fail (a temporary trigger) and checks no answer is saved and the proposal stays PROPOSED, then a retry confirms.
 * Reviewer r2 Nit 2 (the rules are duplicated): saveAnswer's comment now points to `proposalProblem`, so a new refusal is added in both.
 
+## Review round 3 (allowed by the tech lead, Lead 4, diff fb33869fcb..bf854630d9): reviewer Approve, breaker Approve, on bf854630d9
+* Reviewer: 0 Important, 1 Nit. Breaker: 0 Blocker, 0 Major, 1 Minor (M1). Both name the same gap: the "Start next stage" preview (GET) does not say an imported value waits, so the officer learns it at the POST's 409. Not changed here, so the approved head stays; proposed in follow-up AG7-IMPORTCASE-HARDEN (the preview's `refused` names the waiting values, the check under the lock stays the final word).
+* Reviewer's question, for the tech lead's register: a per-value Dismiss (AG7-IMPORTCASE-HARDEN) should be a row before AG18-START puts imported cases through stages, since a proposal no confirm can save would now hold a stage start.
+* Breaker's wording note: the 409 points to "Verify imported values", which AG7-IMPORTCASE-UI builds.
+
 ## Questions (answered by the tech lead, Lead 98, 11 Dec 10:2x IST, comment 7610185644)
 1. **Migration slot:** after SA4-TAXNUM. Order: SA1-COUNTRY (#6422), SA4-TAXNUM (#6423), this PR, then AG18-CASE. I cut `<stamp>_cases__ag7_importcase` only when #6423 has merged; the tech lead reads the migration diff.
 2. **AG18-CASE (PR 2):** AG18-CLOSEDa goes first, in this lane, as its own PR between this one and AG18-CASE: concept addendum first, a fresh reviewer challenges it, the tech lead approves (P-223 (4)); its migration takes the slot after this one.
@@ -61,5 +66,5 @@ On the demo: nothing visible yet (no screen; the import screen gains cases with 
 4. **Collision:** `runtime.ts` is also the QA-622 lane's (IJ-3); IJ-3 has no open PR yet. This PR adds two methods and two routes in one block beside `createCase` and one argument to it, so a later merge is a small, local one.
 
 ## Follow-ups
-* **AG7-IMPORTCASE-HARDEN** (runtime): database checks that a value's subject is one of its case's people and its case is IMPORT; `answer_id` keyed to the answer when the answers' schema owner adds the back-relation; DELETE revoked from the app role if PF-12's grants allow a per-table revoke (breaker r1 F3). Also a per-value Dismiss: AG-7-117 §6 has a Dismissed state, which this row's guard does not allow (reviewer r1 question); the tech lead decides if it is a row.
+* **AG7-IMPORTCASE-HARDEN** (runtime): the Start next stage preview names waiting imported values (round 3 Nit, M1); database checks that a value's subject is one of its case's people and its case is IMPORT; `answer_id` keyed to the answer when the answers' schema owner adds the back-relation; DELETE revoked from the app role if PF-12's grants allow a per-table revoke (breaker r1 F3). Also a per-value Dismiss: AG-7-117 §6 has a Dismissed state, which this row's guard does not allow (reviewer r1 question); the tech lead decides if it is a row.
 * **AG7-IMPORTCASE-UI** (screens): Verify imported values on the case's To review list, with "confirm all values shown" (AG18-D10(e)); the tech lead adds the row in the next records batch.
