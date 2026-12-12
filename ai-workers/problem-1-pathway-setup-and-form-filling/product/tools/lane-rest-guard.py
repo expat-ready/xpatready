@@ -8,16 +8,17 @@ PreToolUse hook on Bash for every `gh api` call (.claude/settings.json). Cloud l
   B. comment on a pull request:
      gh api -X POST repos/expat-ready/xpatready/issues/<n>/comments -F body=@<file>
   C. dispatch one of three staging-only proof workflows, dry run first (STAGING-DISPATCH-ALLOW, P-911):
-     gh api -X POST repos/expat-ready/xpatready/actions/workflows/<file>/dispatches -f ref=main -F 'inputs[dry_run]=true'
+     gh api -X POST repos/expat-ready/xpatready/actions/workflows/<file>/dispatches -f ref=main -f 'inputs[dry_run]=true'
      <file> is exactly staging-wall-user.yml, load-sec3.yml or zap-baseline.yml (load-sec3 may add inputs[firms_today]=<1-999>);
      ref is main; any other input, or a value naming production, is refused. A real run (inputs[dry_run]=false) needs a
      green dry run of the same workflow on main's current SHA: a completed, successful workflow_dispatch run on that SHA
      whose title says "dry run: true" (the workflow's run-name; no run-name, no proof, refused). load-sec3 and
      zap-baseline never run together (Lead 11): either is refused while the other has a run not completed.
-     C reads GitHub (the runs list and main's SHA, `gh api` reads); a read that fails refuses (fail closed).
-     Tests give that state with LRG_STATE=<json file> instead: {"main_sha": s, "open": {wf: n}, "green_dry": {wf: [sha]}}.
+     C reads GitHub (the runs list and main's SHA, `gh api` reads, 6 s in all); a read that fails or is slow refuses (fail
+     closed). Under --check only, tests give that state with LRG_STATE=<json file> instead: {"main_sha": s, "open": {wf: n}, "green_dry": {wf: [sha]}}.
 
-Every other write with `gh api` is refused here (and the settings deny list refuses most of them before this runs):
+Every other write with `gh api` is refused here (and the settings deny list refuses most of them before this runs); attached flag forms
+(-fref=main, -XPOST, --field=k=v, --input=x) are read as the plain ones, and combined short flags (-if) are refused:
 labels, ready, merge, reviews, PATCH, refs, workflow runs, any other repository, `--method`, `--input`, `-H`, a second
 `-X`, and compound commands (; && || | ` $( > <), so nothing can ride along.
 Gate lines stay the Lead's (the comments post as the same GitHub login the gates trust): a body with a line starting
@@ -86,15 +87,31 @@ def body_text(value, cwd):
     return value, None
 
 
+ATTACHED_SHORT = re.compile(r"^-([fFXHqtp])(.+)$")
+ATTACHED_LONG = re.compile(r"^(--(?:field|raw-field|method|input|header|jq|template|preview))=(.*)$", re.S)
+
+
+def normalise(toks):
+    """gh (pflag) also takes -fref=main, -XPOST, --field=ref=main, --input=x: split each into flag and value, so
+    every later check sees the same words as the plain form (review Important 1, f468f73aae)."""
+    out = []
+    for t in toks:
+        m = ATTACHED_LONG.match(t) or ATTACHED_SHORT.match(t)
+        out += [m.group(1) if m.re is ATTACHED_LONG else "-" + m.group(1), m.group(2)] if m else [t]
+    return out
+
+
 def verdict(cmd, cwd="."):
     """-> the refusal JSON, or None when the command may run."""
     stripped = cmd.strip()
     if not re.match(r"^gh\s+api\b", stripped):
         return None
     try:
-        toks = shlex.split(stripped)
+        toks = normalise(shlex.split(stripped))
     except ValueError:
         return deny("the command cannot be parsed.", FIX)
+    if any(t.startswith("-") and not t.startswith("--") and len(t) > 2 for t in toks[2:]):
+        return deny("a combined short flag (such as -if) cannot be checked; give each flag on its own.", FIX)
     write = any(t in ("-X", "--method") or t.startswith("--method=") or (t.startswith("-X") and len(t) > 2) for t in toks[2:]) \
         or any(t in FIELD_FLAGS or t in ("--input",) for t in toks[2:])
     if not write:
@@ -162,9 +179,17 @@ DFIX = ("a lane dispatches only staging-wall-user.yml, load-sec3.yml or zap-base
         "'inputs[dry_run]=true'`; a real run after a green dry run on main's SHA; never production, never another workflow.")
 
 
-def gh_read(args):
+READ_BUDGET = 6.0   # seconds for all of C's reads together: well under the hook's 10 s timeout (review Important 2)
+TEST_STATE = {"on": False}   # LRG_STATE is read only under --check (review Nit 7)
+
+
+def gh_read(args, deadline):
     import subprocess
-    r = subprocess.run(["gh", "api"] + args, capture_output=True, text=True, timeout=20)
+    import time
+    left = deadline - time.monotonic()
+    if left <= 0.2:
+        raise RuntimeError("GitHub reads took longer than %.0f s" % READ_BUDGET)
+    r = subprocess.run(["gh", "api"] + args, capture_output=True, text=True, timeout=left)
     if r.returncode != 0:
         raise RuntimeError((r.stderr or r.stdout).strip()[:120] or "gh api exit %d" % r.returncode)
     return r.stdout
@@ -172,13 +197,15 @@ def gh_read(args):
 
 def staging_state(workflows):
     """-> {"main_sha", "open": {wf: n}, "green_dry": {wf: [sha]}} from LRG_STATE (tests) or GitHub (reads only)."""
-    f = os.environ.get("LRG_STATE")
+    import time
+    deadline = time.monotonic() + READ_BUDGET
+    f = os.environ.get("LRG_STATE") if TEST_STATE["on"] else None
     if f:
         with open(f, encoding="utf-8") as fh:
             return json.load(fh)
-    st = {"main_sha": gh_read([REPO + "commits/main", "--jq", ".sha"]).strip(), "open": {}, "green_dry": {}}
+    st = {"main_sha": gh_read([REPO + "commits/main", "--jq", ".sha"], deadline).strip(), "open": {}, "green_dry": {}}
     for wf in workflows:
-        runs = json.loads(gh_read([REPO + "actions/workflows/%s/runs?per_page=50" % wf]))["workflow_runs"]
+        runs = json.loads(gh_read([REPO + "actions/workflows/%s/runs?per_page=50" % wf], deadline))["workflow_runs"]
         st["open"][wf], st["green_dry"][wf] = runs_summary(runs)
     return st
 
@@ -248,6 +275,7 @@ def main(argv):
             print(json.dumps(v))
         return 0
     if len(argv) >= 3 and argv[1] == "--check":
+        TEST_STATE["on"] = True
         v = verdict(argv[2], argv[3] if len(argv) > 3 else ".")
         print("DENY " + v["hookSpecificOutput"]["permissionDecisionReason"] if v else "ALLOW")
         return 0

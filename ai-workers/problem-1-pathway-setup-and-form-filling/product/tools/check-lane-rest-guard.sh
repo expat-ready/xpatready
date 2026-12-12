@@ -93,9 +93,39 @@ r=$(LRG_STATE="$d/nodry.json" python3 -I "$g" --check "$W/staging-wall-user.yml/
 case "$r" in *"names production"*) pass=$((pass+1));; *) fail=$((fail+1)); echo "FAIL production reason: $r";; esac
 r=$(LRG_STATE="$d/zaprun.json" python3 -I "$g" --check "$W/load-sec3.yml/dispatches -f ref=main -F 'inputs[dry_run]=true'" "$d")
 case "$r" in *"never run together"*) pass=$((pass+1));; *) fail=$((fail+1)); echo "FAIL together reason: $r";; esac
-# through the hook: GitHub state unreadable (LRG_STATE names a directory) -> the dispatch is refused (fail closed)
-r=$(printf '%s' "{\"tool_input\":{\"command\":\"$W/zap-baseline.yml/dispatches -f ref=main -F inputs[dry_run]=true\"}}" | LRG_STATE="$d" python3 -I "$g" --hook)
-case "$r" in *'"deny"'*) pass=$((pass+1));; *) fail=$((fail+1)); echo "FAIL hook on guard error: $r";; esac
+# through the hook (LRG_STATE ignored there): a fake gh on PATH that fails, answers bad JSON or is slow -> refused (fail closed)
+for k in fail badjson slow; do mkdir -p "$d/gh-$k"; done
+printf '#!/bin/sh\necho "HTTP 502" >&2\nexit 1\n' > "$d/gh-fail/gh"
+printf '#!/bin/sh\necho "not json"\n' > "$d/gh-badjson/gh"
+printf '#!/bin/sh\nsleep 9\necho aaaa\n' > "$d/gh-slow/gh"
+chmod +x "$d"/gh-*/gh
+hk() { exp=$1; ghdir=$2; cmd=$3; ev=$(python3 -c 'import json,sys;print(json.dumps({"tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$cmd" "$d")
+  s0=$(date +%s); r=$(printf '%s' "$ev" | PATH="$ghdir:$PATH" LRG_STATE="$d/green.json" python3 -I "$g" --hook); el=$(( $(date +%s) - s0 ))
+  case "$r" in *'"deny"'*) got=DENY;; "") got=ALLOW;; *) got=OTHER;; esac
+  if [ "$got" = "$exp" ] && [ "$el" -lt 9 ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL hook want $exp got $got in ${el}s: $cmd"; fi; }
+hk DENY "$d/gh-fail"    "$W/zap-baseline.yml/dispatches -f ref=main -f inputs[dry_run]=true"
+hk DENY "$d/gh-badjson" "$W/zap-baseline.yml/dispatches -f ref=main -f inputs[dry_run]=true"
+hk DENY "$d/gh-slow"    "$W/zap-baseline.yml/dispatches -f ref=main -f inputs[dry_run]=true"
+hk DENY "$d/gh-fail"    "$W/staging-wall-user.yml/dispatches -f ref=main -f inputs[dry_run]=false"
+# the read itself refuses (not only the hook's crash wrapper): --check with no LRG_STATE and the failing fake gh
+PATH="$d/gh-fail:$PATH" LRG_STATE= t DENY "$W/zap-baseline.yml/dispatches -f ref=main -f inputs[dry_run]=true"
+PATH="$d/gh-badjson:$PATH" LRG_STATE= t DENY "$W/zap-baseline.yml/dispatches -f ref=main -f inputs[dry_run]=true"
+# the crash wrapper: a comment body that is not UTF-8 makes the guard raise; the hook still refuses
+printf 'caf\351\n' > "$d/latin1.md"
+hk DENY "$d/gh-fail"    "$P/issues/4937/comments -F body=@latin1.md"
+hk ALLOW "$d/gh-fail"   "$P/issues/4937/comments -F body=@ok.md"
+# attached flag forms gh also takes (review Important 1): read as the plain ones, so these are writes and refused
+ts nodry.json DENY "gh api repos/expat-ready/xpatready/actions/workflows/deploy-production.yml/dispatches -fref=main"
+ts nodry.json DENY "gh api repos/expat-ready/xpatready/actions/workflows/deploy.yml/dispatches -Fref=main"
+ts nodry.json DENY "gh api repos/expat-ready/xpatready/actions/workflows/deploy.yml/dispatches --field=ref=main"
+ts nodry.json DENY "gh api repos/expat-ready/xpatready/actions/workflows/deploy.yml/dispatches --raw-field=ref=main"
+ts nodry.json DENY "gh api repos/expat-ready/xpatready/issues/1/labels --input=x.json"
+ts nodry.json DENY "gh api -XPOST repos/expat-ready/xpatready/pulls/4937/merge"
+ts nodry.json DENY "gh api --method=POST repos/expat-ready/xpatready/pulls/4937/merge"
+ts nodry.json DENY "gh api repos/expat-ready/xpatready/actions/workflows/deploy.yml/dispatches -ifref=main"
+ts nodry.json DENY "$W/staging-wall-user.yml/dispatches -fref=release -f 'inputs[dry_run]=true'"
+ts nodry.json ALLOW "$W/staging-wall-user.yml/dispatches -fref=main '-finputs[dry_run]=true'"
+ts nodry.json ALLOW "gh api repos/expat-ready/xpatready/pulls/4937 --jq=.title"
 # what C reads from GitHub's runs list: open runs, and green dry runs dispatched from main (title "dry run: true")
 cat > "$d/runs.json" <<'J'
 {"workflow_runs":[
@@ -105,9 +135,11 @@ cat > "$d/runs.json" <<'J'
  {"status":"completed","conclusion":"success","event":"workflow_dispatch","head_branch":"x","head_sha":"s4","display_title":"staging-wall-user dry run: true"},
  {"status":"completed","conclusion":"success","event":"push","head_branch":"main","head_sha":"s5","display_title":"dry run: true"},
  {"status":"completed","conclusion":"success","event":"workflow_dispatch","head_branch":"main","head_sha":"s6","display_title":"staging-wall-user"},
- {"status":"in_progress","conclusion":null,"event":"workflow_dispatch","head_branch":"main","head_sha":"s7","display_title":"dry run: true"}]}
+ {"status":"in_progress","conclusion":null,"event":"workflow_dispatch","head_branch":"main","head_sha":"s7","display_title":"dry run: true"},
+ {"status":"queued","conclusion":null,"event":"workflow_dispatch","head_branch":"main","head_sha":"s8","display_title":"dry run: true"},
+ {"status":"waiting","conclusion":null,"event":"workflow_dispatch","head_branch":"main","head_sha":"s9","display_title":"dry run: true"}]}
 J
 got=$(python3 -I "$g" --runs "$d/runs.json")
-if [ "$got" = '[1, ["s1"]]' ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL runs summary: want [1, [\"s1\"]] got $got"; fi
+if [ "$got" = '[3, ["s1"]]' ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL runs summary: want [3, [\"s1\"]] got $got"; fi
 echo "lane-rest-guard: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
