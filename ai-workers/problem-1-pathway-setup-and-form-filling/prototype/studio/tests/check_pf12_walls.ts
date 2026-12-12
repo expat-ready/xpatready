@@ -55,6 +55,10 @@ const FIRM_FILL_INVOKER: Record<string, string> = {
   case_client_firm_from_key: "CS-K1: a client's firm from its key (CS-W1's lookup; reads no other row)", case_client_pending_guard: "CS-K1: a client's front-office link guard (reads no other row)",
   case_client_for_case: "CS-K1: a new case's client, made in the caller's firm (the walls' gate checks it)",
   case_client_follow_firm: "CS-K1: a case's firm onto its client while still empty, inside the caller's walls (case_firm_fixed refuses a firm change)",
+  // RQ-04 (#6563): reads only the case's own workspace and firm key's client, in the caller's walls (the writing session is
+  // the case's firm: the policy's WITH CHECK and 0_pf12_firm_first hold it), and writes nothing; another firm's client is
+  // the foreign keys' to refuse.
+  case_client_kind_match: "RQ-04: a case's client kind against its pathway, reading the case's own firm's client in the caller's walls (writes nothing)",
 };
 const OWN_DEFINER: Record<string, string> = { case_review_mark_fill: "CS-W2 review: writes case_review_fill_mark, owner only" };
 const firmIdTables = (db: string) => firmIdTablesOf((q) => sql(db, q));
