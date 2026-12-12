@@ -8,7 +8,7 @@ Why: RQ-04 (R1.3; AG-7-5 r1 and §7: the client type comes from the program's Pa
 What could break: a database holding a person client's case on a Corporate combination stops the migration in words; the checkpoint and the demo data hold none (checked below). **Not built: the row's "and the reverse"** (a company client on an Individual combination). See the Question below: FO-98c (#5761, merged 7 Dec) opens exactly that case on purpose.
 
 ## What and why
-BACKLOG row RQ-04 ("RQ-02 and RQ-04 are READY" table), built to `design/rq-rows-shape-2026-11-24.md` §3 "RQ-04" and the brief `night/briefs/2026-12-12-rq04.md` (branch `lead/2026-12-12`). Touch: the migration folder (case-side baton), `api/src/runtime.ts` (`createCase`, after the given client is resolved), `samples/case-rule.json` (data only), the new `tests/check_case_rq04_client_kind.ts`, the module card's row file `MODULE.cases.rows/RQ-04.md`, and this body file.
+BACKLOG row RQ-04 ("RQ-02 and RQ-04 are READY" table), built to `design/rq-rows-shape-2026-11-24.md` §3 "RQ-04" and the brief `night/briefs/2026-12-12-rq04.md` (branch `lead/2026-12-12`). Touch: the migration folder (case-side baton), `api/src/runtime.ts` (`createCase`, after the given client is resolved), `samples/case-rule.json` (data only), the new `tests/check_case_rq04_client_kind.ts`, the module card's row file `MODULE.cases.rows/RQ-04.md`, and this body file. Outside the touch list, one line: `tests/check_csk1_client.ts` line 177, a fixture that wrote a PERSON client's case on its CORPORATE combination now gives it the firm's COMPANY client (RQ-04 refuses the old row; the line still proves "a case written with a client of its firm keeps it").
 Duplicate check: searched BACKLOG (the RQ-04 rows only), history/BACKLOG-done (none), qa/BUGS.md (none), open PRs (none for RQ-04), `git log origin/main --grep RQ-04` (records only: 0946a936eb, 18a0c2d1ff, 7fcef6b169), code for `case_client_kind_match` (none) and `caseRule(` (only RQ-02's engine and test); none.
 Docs read: none (no new library API).
 Card unchanged: the frozen lines stay; the row's lines are in `api/src/MODULE.cases.rows/RQ-04.md`.
@@ -34,10 +34,12 @@ Mutation: migration.sql trigger dropped (`--mutate`) -> the three D refusal line
 Mutation: runtime.ts and case-rule.json as on origin/main, trigger dropped -> the B, A and D lines fail (8/17, exit 1)
 
 ## Checks
-* `tsx studio/tests/check_case_rq04_client_kind.ts 4741 xr_studio_rq04` on a fresh isolated copy built from bfac1e9c3d: 17/17 passed (exit 0).
+* `tsx studio/tests/check_case_rq04_client_kind.ts 4741 xr_studio_rq04` on a fresh isolated copy built from 71068f60de's code: 17/17 passed (exit 0).
 * The same with `--mutate`: 14/17 (exit 1). With main's `runtime.ts` and `case-rule.json` plus `--mutate`: 8/17 (exit 1).
 * `tsx studio/tests/check_case_rq02_case_rule.ts`: 42/42 (exit 0) with the new keys.
-* `run-suites.sh --changed origin/main..HEAD` picks every suite (the migration is a shared file), so per the skill only the touched files' suites run here and the PR's checks run the rest: SUITES_PENDING.
+* `run-suites.sh --changed origin/main..HEAD` picks every suite (the migration is a shared file), so per the skill the touched files' suites ran here, each on its own fresh isolated copy by its usage line, at 71068f60de's code: `check_csk1_client.ts` 65/65, `check_fo98c_company_case_browser.ts` 38/38 (a company's case on its worker's Individual program still opens), `check_fo8_prospect_won.ts` 50/50, `check_csc1_count.ts` 40/40, all exit 0. The PR's checks run the rest.
+* Found and fixed on the way: the first trigger answered another firm's client before the foreign keys could (CS-K1 "a case written with another firm's client is refused" failed, 64/65). It now judges only a client of the case's own workspace and firm key (71068f60de).
+* `typecheck.mjs`: no new type errors (api 15 known, web 0). `graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413, the same as the base. `migration-slots.py check origin/main..HEAD`: PASS. `check-migration-additive.sh`: 59 passed.
 * No walk at 1440 px: this row has no screen (a 409 the existing opening screens already show as text).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
