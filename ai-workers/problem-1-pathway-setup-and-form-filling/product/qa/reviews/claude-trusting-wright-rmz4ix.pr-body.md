@@ -29,7 +29,7 @@ Stop after 3 tries (1 used).
 ## Review (Opus, P-303)
 * Round 1 on 0a6319a7d336977aa5892f9630874757c660925c: **Approve**, 0 Important, 2 Nit, 1 Pre-existing (`screens/PL-13/review.md`; journey score 9.5/10; the reviewer ran both checks 50/50 on its own copy, `rev_pl13` :4491). N1 (box 4 px below the label's first line): fixed in the next commit (`-mt-0.5`). N2 (this body's alignment sentence was wrong): corrected. P1 (`tests/qa/check_qa924_consent_checkbox_size.ts` header still says "20 × 20 … fails today"): left, the row keeps that file unchanged; qa's when it closes QA-924. On the open question the reviewer agrees: "no NOTE" means the QA-924 NOTE.
 * After N1 (head f381c07f6e): both checks again on a fresh copy (`screens_pl13b`, :4483): `check_qa924_consent_checkbox_size.ts` 50/50 exit 0, `check_pl13_pay_sign_mobile_browser.ts` 50/50 exit 0 (box `{"width":24,"height":24}`).
-* Round 2: pending (diff-only from 0a6319a7d3).
+* Round 2 on 7050fa25155dddc762f82649e3adc61629d38e5f, diff-only from 0a6319a7d3 (P-277): **Approve**, 0 Important, 0 Nit, 0 Pre-existing (`screens/PL-13/review-r2.md`; journey score 10/10). On its own copy (`rev_pl13r2`, :4492): box centre on the label's first-line centre at 1440 px and 375 px; both checks 50/50 exit 0. Later commits change only records files (`review-r2.md`, this body).
 
 ## Question for the tech lead
 Done when says "no NOTE": QA-924's NOTE is gone; the inline-link exception NOTE and the QA-923 NOTE remain (both outside this row's touch list). Recommendation: read "no NOTE" as no QA-924 NOTE and leave the other two to their own rows.
