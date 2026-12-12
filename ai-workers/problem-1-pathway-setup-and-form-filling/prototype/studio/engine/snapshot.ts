@@ -4,6 +4,7 @@
 // mode "published" takes PUBLISHED rows only. A released version is this snapshot frozen and hashed (ConfigRelease).
 // Every list is sorted by its key so the same content always gives the same fingerprint.
 import { fingerprintLine } from "./channels.ts";
+import { isOnlineOnlyForm } from "../contracts/form-library.ts";
 import { markOf } from "./field-scope.ts"; // C3.16: a placement carries its field's new scope (household, organisation) only
 import type { CanonicalField, FormEdition, FormFieldMap, PrismaClient } from "@prisma/client";
 import { canonical, sha256 } from "../../contracts/rules.ts";
@@ -200,10 +201,12 @@ export const snapField = (f: CanonicalField, lists: Map<string, { key: string; l
  *  F1 (CHECK fixes): what the channel rules need to know about a line's form beyond its field maps, only when it matters,
  *  so configurations without online versions keep their fingerprint: an Online line's approved online versions from
  *  the portal (none, or how many, mapped or not), and a form the library has only online (a PDF line has nothing to fill). */
-function formEditions(f: { channel?: string | null; form: { editions: FormEdition[] } }, portalKey: string | null) {
+/** CS-98r-2 (G5/P-248, Lead 12 on #5845): a form the library holds as online-only (no PDF published, no edition) is said
+ *  `online_only_filing`, only on such a line, so every other line keeps its fingerprint. */
+function formEditions(f: { channel?: string | null; form: { editions: FormEdition[]; draftFrom?: string | null } }, portalKey: string | null) {
   const eds = f.form.editions;
   const online = eds.filter((e) => e.channel === "ONLINE"), pdf = eds.filter((e) => e.channel !== "ONLINE");
-  return { ...(f.channel === "ONLINE" ? { online_versions: online.filter((e) => e.portalKey === portalKey).length } : {}), ...(online.length && !pdf.length ? { online_only: true } : {}) };
+  return { ...(f.channel === "ONLINE" ? { online_versions: online.filter((e) => e.portalKey === portalKey).length } : {}), ...(online.length && !pdf.length ? { online_only: true } : {}), ...(isOnlineOnlyForm(f.form) ? { online_only_filing: true } : {}) };
 }
 
 /** C11.9: sort form lines by the combination's filing order (null: by line key, today's order and hash). */

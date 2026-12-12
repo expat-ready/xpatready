@@ -10,7 +10,7 @@ import type { Snapshot } from "./snapshot.ts";
 import { compareEditions, pdfMapInUse } from "./programs.ts";
 import type { PrismaClient } from "@prisma/client";
 
-type Line = { form_number: string; channel?: string; signature?: string; signed_by?: string; status?: string; condition_plain?: string | null; who?: string; title?: string; form_kind?: string | null; online_only?: boolean };
+type Line = { form_number: string; channel?: string; signature?: string; signed_by?: string; status?: string; condition_plain?: string | null; who?: string; title?: string; form_kind?: string | null; online_only?: boolean; online_only_filing?: boolean };
 /** The parts of the snapshot (engine/snapshot.ts) these rules read. */
 type MapEntry = { data_path: string; caption?: string | null; outcome: string; fact?: string | null; transform?: string | null; option_map?: OptionMap | null; row?: number | null; list_purpose?: { kind: string; overflow: string } | null };
 type FieldMap = { form_number: string; form_edition: string; channel?: string; inventory_file?: string | null; entries: MapEntry[] };
@@ -149,6 +149,8 @@ export function channelProblems(s: Snapshot, accepts?: Accepts): Problem[] {
   for (const f of s.forms as Line[]) {
     // W1-02 (break M1): every form is read and filled from its PDF (P-102). A form the library holds only as an online
     // version (parked with the extension, on an older database) has nothing to read or fill: release is refused.
+    // CS-98r-2 (G5/P-248, Lead 12 on #5845): a form the library holds as online-only (no PDF published) is filed only Online.
+    if (f.online_only_filing && chOf(f) !== "ONLINE") out.push({ level: "error", where: "Forms", item: f.form_number, message: `${f.form_number} has no PDF: it is filed only in its online system, so its line is filed Online. Set it to Online, or remove the form from this combination.` });
     if ((f.form_kind ?? "data_form") === "data_form" && f.online_only) out.push({ level: "error", where: "Forms", item: f.form_number, message: `${f.form_number} has no PDF edition in the library: forms come in only as their official PDF. Add ${f.form_number}'s PDF from IRCC (Add form), or remove the form from this combination.` });
     if ((f.form_kind ?? "data_form") === "data_form") {
       const { channel, signature } = lineOf(f), account = s.combination.portal ?? null;

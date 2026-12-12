@@ -165,11 +165,10 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
   ok("CS-98r DW2 fail (no rows): a combination no row names writes no corporate_rules key, and its fingerprint is unchanged", !("corporate_rules" in ((await call("GET", `/combinations/${other}/config?mode=draft`)).body?.snapshot ?? {})) && (await call("GET", `/combinations/${other}/config?mode=draft`)).body?.sha256 === otherSha0);
   const line = ((await call("GET", `/combinations/${lm}`)).body?.draft?.changes ?? []).filter((x: any) => x.kind === "Corporate rules");
   ok("CS-98r DW2 pass (review): the release names the rules once, in words with each value's source, for the expert's sign-off", line.length === 1 && line[0].needs_sme && /wage threshold ON from 2026-01-01: 1234 cents an hour CAD \[https:\/\/example\.org\/test-page/.test(line[0].label) && /BC .*not known CAD \[Sample\]/.test(line[0].label), line);
-  // lm.high_wage cannot be released on main today ("Nothing to release yet: no form is set up", its Sample forms are not
-  // in the library): its release is CS-98r part 2's (asked on the PR). The release is proven on wp.family, which the same
-  // rows name.
+  // Before its set-up (CS-98r-2, at the end of this check) lm.high_wage has no line, so it is refused "Nothing to release
+  // yet"; the release of the tables is proven here on wp.family, which the same rows name.
   const lmRel = await release(lm);
-  ok("CS-98r DW2 (known gap): lm.high_wage is refused as \"Nothing to release yet\" (no form set up), as before this row; its draft carries the tables", lmRel.status === 409 && /Nothing to release yet/.test(words(lmRel)), [lmRel.status, words(lmRel)]);
+  ok("CS-98r DW2 (before its set-up): lm.high_wage with no line is refused as \"Nothing to release yet\"; its draft carries the tables", lmRel.status === 409 && /Nothing to release yet/.test(words(lmRel)), [lmRel.status, words(lmRel)]);
   const [wp0, wpSha0] = latest(wp);
   r = await release(wp);
   const [wp1, wpSha1] = latest(wp);
@@ -425,6 +424,72 @@ const onTario = (rs: SnapRules[] | null, day = "2026-06-01") => ruleAt(rs, "wage
   ok("CS-98r DW6 pass (guard): no wage, threshold, cap or advertising-day number is written in api/src or engine code", found.length === 0, found.slice(0, 5));
   const stand = ["const rule = { hourlyCents: 3500 };", "if (wage >= 2850) high();", "const t = { threshold: 34 };", "if (minConsecutiveDays < 28) x();", "const c = { capShare: 20 };", "const f = { perPositionFee: 1000 };", "const e = { smallEmployerThreshold: 10 };", "const r = { reminderDays: 30 };", "if (positiveValidityMonths > 18) x();"];
   ok("CS-98r DW6 fail (guard): the same check finds each planted stand-in in code; a comment is not code", stand.every((t) => hits(t).length === 1) && hits("// threshold: 34 in a comment").length === 0, stand.filter((t) => !hits(t).length));
+
+  // CS-98r-2 (BACKLOG row CS-98r-2; Lead 12 on #5845, option A): lm.high_wage released through the configurator's own path,
+  // its LMIA Online filing an online-only form line (G5/P-248 "an online-only form"; P-171 (3)) with no field map, its
+  // one document line Sample, its fee line from samples/fee-table.json with ESDC's words. The values are the data files'.
+  {
+    const LIB = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "form-library-sample.json"), "utf8")).online_only as { forms: any[]; document_lines: any[]; sections: any[] };
+    const emp = LIB.forms.find((f) => f.combination === LM)!, doc = LIB.document_lines.find((d) => d.combination === LM)!;
+    const code = emp.formKey.replace(/^([A-Z]+)\s*(\d)/, "$1 $2");   // the library's spelling of a form number (normaliseCode: "EMP 5626")
+    // The engine's rule first (pure): only a line marked online-only skips the field map; a PDF line without one is asked for it.
+    const { formsWithoutFieldMap } = await import("../engine/programs.ts");
+    const { channelProblems } = await import("../engine/channels.ts");
+    ok("CS-98r-2 pass (engine): an online-only line asks for no field map", formsWithoutFieldMap({ forms: [{ form_number: "T 1", form_kind: "data_form", online_only_filing: true, channel: "ONLINE" }], field_maps: [] } as any).length === 0);
+    ok("CS-98r-2 fail (engine): a PDF line without a map is still asked for one, beside an online-only line", formsWithoutFieldMap({ forms: [{ form_number: "T 1", form_kind: "data_form", online_only_filing: true, channel: "ONLINE" }, { form_number: "T 2", form_kind: "data_form" }], field_maps: [] } as any).map((f) => f.form_number).join() === "T 2");
+    const chan = (channel?: string) => channelProblems({ forms: [{ form_number: "T 1", form_kind: "data_form", online_only_filing: true, ...(channel ? { channel } : {}) }], canonical_fields: [], field_maps: [], combination: { portal: "LMIA_ONLINE" } } as any).filter((p) => p.level === "error");
+    ok("CS-98r-2 pass/fail (engine): an online-only line filed Online has no channel error; filed as a PDF upload it is refused", chan("ONLINE").length === 0 && chan().some((p) => /filed only in its online system/.test(p.message)), [chan("ONLINE"), chan()]);
+
+    // The library: an author adds the online-only form with its official page, words and date; a second add and a page
+    // off canada.ca are refused.
+    sql(`delete from gov_form_def where form_key='${code}' and not exists (select 1 from combination_form f where f.gov_form_def_id = gov_form_def.id)`);
+    r = await call("POST", "/library/forms/online-only", { formKey: emp.formKey, title: emp.title, account: emp.account, source: { ...emp.source, url: "https://example.org/lmia" } });
+    ok("CS-98r-2 fail (library): an online-only form cited to a page off canada.ca is refused (400) and nothing is added", r.status === 400 && sql(`select count(*) from gov_form_def where form_key='${code}'`) === "0", [r.status, words(r)]);
+    r = await call("POST", "/library/forms/online-only", { formKey: emp.formKey, title: emp.title, account: emp.account, source: emp.source }, "user-Q");
+    ok("CS-98r-2 fail (library): a person without the author duty cannot add one", r.status === 403, [r.status, words(r)]);
+    r = await call("POST", "/library/forms/online-only", { formKey: emp.formKey, title: emp.title, account: emp.account, source: emp.source });
+    ok("CS-98r-2 pass (library): EMP5626 is added online-only, no edition, with its canada.ca page, quote and date in the audit line", r.status === 201 && r.body?.online_only === true && sql(`select draft_from || '|' || (select count(*) from form_edition e where e.gov_form_def_id = d.id) from gov_form_def d where form_key='${code}'`) === "ONLINE_ONLY|0"
+      && sql(`select count(*) from audit_event where entity='form' and entity_key='${code}' and detail->'source'->>'quote' = '${emp.source.quote.replace(/'/g, "''")}' and detail->'source'->>'read' = '${emp.source.read}'`) === "1", [r.status, r.body]);
+    r = await call("POST", "/library/forms/online-only", { formKey: emp.formKey, title: emp.title, account: emp.account, source: emp.source });
+    ok("CS-98r-2 fail (library): adding it again is refused (409)", r.status === 409, [r.status, words(r)]);
+
+    // The release: the document line alone (the filing line removed) is refused; the line filed as a PDF upload is refused;
+    // an unmapped PDF line beside it is refused; then, filed Online, it releases.
+    r = await call("POST", `/combinations/${lm}/requirements`, { documentTypeKey: doc.documentTypeKey, appliesToRoles: doc.appliesToRoles, attachMode: doc.attachMode, providedBy: doc.providedBy, sourceQuote: doc.sourceQuote });
+    ok("CS-98r-2 pass (document line): the Sample document line is added", r.status < 300 && /^Sample:/.test(sql(`select source_quote from document_requirement where combination_id='${lm}' and status <> 'RETIRED' limit 1`)), [r.status, words(r)]);
+    const sec = LIB.sections.find((x: any) => x.combination === LM)!;
+    r = await call("POST", `/combinations/${lm}/sections/${sec.section}`, {});
+    ok("CS-98r-2 pass (questions): the employer is asked the library's Contact details section (Sample, BR-8: the role that files has questions)", r.status < 300, [r.status, words(r)]);
+    r = await release(lm);
+    ok("CS-98r-2 fail (no filing line): with the document line only, the release is refused (No form line yet)", r.status === 409 && /No form line yet/.test(words(r)) && latest(lm)[0] === "", [r.status, words(r)]);
+    r = await call("POST", `/combinations/${lm}/forms`, { formKey: emp.formKey });
+    ok("CS-98r-2 pass (line): EMP5626 is attached from the library with no file", r.status < 300 && sql(`select count(*) from combination_form f join gov_form_def d on d.id = f.gov_form_def_id where f.combination_id='${lm}' and d.form_key='${code}'`) !== "0", [r.status, words(r)]);
+    r = await release(lm);
+    ok("CS-98r-2 fail (channel): its line left as a PDF upload is refused: it is filed only in its online system", r.status >= 400 && latest(lm)[0] === "" && /filed only in its online system/.test(JSON.stringify((await call("GET", `/combinations/${lm}`)).body?.draft?.problems ?? [])), [r.status, words(r)]);
+    r = await call("PATCH", `/combinations/${lm}/forms/${encodeURIComponent(code)}/channel`, { channel: "ONLINE" });
+    ok("CS-98r-2 pass (channel): its line is set Online", r.status < 300, [r.status, words(r)]);
+    const pdf = sql(`select d.form_key from gov_form_def d join form_edition e on e.gov_form_def_id = d.id where d.form_kind = 'data_form' and e.channel = 'PDF' and not exists (select 1 from form_field_map m join form_edition x on x.id = m.form_edition_id where x.gov_form_def_id = d.id) order by d.form_key limit 1`);
+    const att = pdf ? await call("POST", `/combinations/${lm}/forms`, { formKey: pdf }) : { status: 0, body: null };
+    r = await release(lm);
+    const unmapped = JSON.stringify((await call("GET", `/combinations/${lm}`)).body ?? {});
+    ok(`CS-98r-2 fail (a PDF line still needs its map): with ${pdf || "no unmapped PDF form"} attached unmapped beside it, the release is refused and names it, never EMP5626`, att.status < 300 && r.status >= 400 && latest(lm)[0] === "" && new RegExp(`${pdf}: No form fields mapped yet`).test(words(r)) && !new RegExp(`${code}: No form fields mapped`).test(words(r)), [att.status, r.status, words(r)]);
+    if (att.status < 300 && pdf) await call("DELETE", `/combinations/${lm}/forms/${encodeURIComponent(pdf)}`, {});
+    r = await release(lm);
+    const [lmRelId] = latest(lm);
+    const line1 = lmRelId ? JSON.parse(sql(`select x from config_release r, jsonb_array_elements(r.snapshot->'forms') x where r.id='${lmRelId}' and x->>'form_number' = '${code}'`)) : null;
+    ok("CS-98r-2 pass (release): lm.high_wage releases through submit, sign-off and approval; its release carries EMP5626 filed Online, marked online-only, and the Sample document line", r.status < 300 && !!lmRelId && line1?.channel === "ONLINE" && line1?.online_only_filing === true
+      && sql(`select count(*) from config_release r, jsonb_array_elements(r.snapshot->'document_requirements') x where r.id='${lmRelId}'`) === "1", [r.status, words(r), line1]);
+    const fee = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "fee-table.json"), "utf8"));
+    const feeLine = fee.lines.find((l: any) => fee.combinations[LM]?.lines.includes(l.key));
+    ok("CS-98r-2 pass (fee): lm.high_wage's fee line is per position, in ESDC's words with its page and date read", feeLine?.basis === "per_position" && /^https:\/\/www\.canada\.ca\//.test(feeLine.source.url) && feeLine.source.quote.includes(`$${feeLine.per_person_cad.toLocaleString("en-CA")}`) && /^\d{4}-\d{2}-\d{2}$/.test(feeLine.source.read), feeLine);
+
+    // A case opens on it (201) and Prepare makes the employer's filing.
+    const lmCase = await call("POST", "/runtime/cases", { combinationId: lm, reference: `CS98R2-${Date.now()}`, clientActor: "user-Q", principal: { displayName: "Sample Employer A" } }, OFFICER);
+    const lmCaseId = lmCase.body?.id ?? lmCase.body?.case?.id;
+    ok("CS-98r-2 pass (open): Runtime.createCase on the released lm.high_wage → 201, pinned to its release", lmCase.status === 201 && !!lmCaseId && sql(`select config_release_id from pack_work_pin where case_id='${lmCaseId}' order by revision desc limit 1`) === lmRelId, [lmCase.status, words(lmCase)]);
+    const prep = lmCaseId ? await call("GET", `/runtime/cases/${lmCaseId}/prepare`, undefined, OFFICER) : { status: 0, body: null };
+    ok("CS-98r-2 pass (prepare): Prepare makes the employer's filing on the case", prep.status < 300 && Number(sql(`select count(*) from filing where case_id='${lmCaseId}'`)) >= 1, [prep.status, words(prep)]);
+  }
 
   sql(`delete from corp_rule_set where key like 'cs98r.%'`);
   console.log(`\n${pass} passed, ${fail} failed`);

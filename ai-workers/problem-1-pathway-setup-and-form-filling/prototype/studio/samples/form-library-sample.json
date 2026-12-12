@@ -124,5 +124,45 @@
     "read": "2026-10-29"
    }
   }
+ },
+ "online_only": {
+  "note": "CS-98r-2 (Lead 12 on #5845, option A; G5/P-248 counts an online-only form as a form line; P-171 (3)): forms the government publishes no PDF of, added to the library as online-only (POST /api/library/forms/online-only) and filed Online in their own system. Each cites its official page, its words and the date read (P-170). The form number EMP5626 is not printed on either ESDC page read on 12 Dec 2026; it is the number official-sources/esdc/README.md records (21-27 Oct 2026: 'EMP5626 is filled online in LMIA Online'). Unconfirmed: no immigration expert (P-541). The document line is Sample.",
+  "forms": [
+   {
+    "formKey": "EMP5626",
+    "title": "LMIA application form for high-wage positions",
+    "account": "LMIA_ONLINE",
+    "combination": "lm.high_wage",
+    "source": {
+     "page": "ESDC: Hire a temporary worker through the high-wage stream (page details 2026-12-02)",
+     "url": "https://www.canada.ca/en/employment-social-development/services/foreign-workers/median-wage/high.html",
+     "quote": "Apply using LMIA Online. You need a Job Bank for employers account to use LMIA Online.",
+     "read": "2026-12-12"
+    },
+    "title_source": {
+     "page": "ESDC: high-wage stream, program requirements (page details 2026-12-09)",
+     "url": "https://www.canada.ca/en/employment-social-development/services/foreign-workers/median-wage/high/requirements.html",
+     "quote": "the LMIA application form for high-wage positions",
+     "read": "2026-12-12"
+    }
+   }
+  ],
+  "document_lines": [
+   {
+    "combination": "lm.high_wage",
+    "documentTypeKey": "proof_of_fee_payment_processing_fee_and_other_applicable_fee",
+    "appliesToRoles": "principal_applicant",
+    "attachMode": "COMBINATION_MANDATORY",
+    "providedBy": "client",
+    "sourceQuote": "Sample: the employer's receipt for the LMIA processing fee. No ESDC page read names it as a document the employer provides (P-248 needs one document line); labelled Sample until the immigration expert confirms (P-541)."
+   }
+  ],
+  "sections": [
+   {
+    "combination": "lm.high_wage",
+    "section": "contact",
+    "why": "Sample: the employer (the applicant) is asked the library's Contact details section, so the role that files has questions (BR-8). Which questions an LMIA asks is CS-98b's set-up (the job and the positions are the file's own tables), never guessed here."
+   }
+  ]
  }
 }

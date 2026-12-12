@@ -35,6 +35,29 @@ export const FinderLaunchBody = FinderBody.extend({
 /** POST /combinations/:id/forms: attach a library form by hand. */
 export const AttachBody = z.object({ formKey: code, who: z.string().optional() });
 
+/** CS-98r-2: the library's mark on a form filed only online, with no PDF published (gov_form_def.draft_from; never set
+ *  on a form with an edition). */
+export const ONLINE_ONLY_FORM = "ONLINE_ONLY";
+/** An online-only library form: so marked and holding no edition at all (a parked online capture has editions, and stays
+ *  refused at release: W1-02, P-102). */
+export const isOnlineOnlyForm = (def: { draftFrom?: string | null; editions: unknown[] }) => def.draftFrom === ONLINE_ONLY_FORM && def.editions.length === 0;
+
+/** CS-98r-2 (Lead 12 on #5845, option A; G5/P-248 "an online-only form"; P-171 (3)): a form the government publishes
+ *  no PDF of, filed only in its own online system (LMIA Online), added to the library by an author with its official
+ *  page, the page's own words and the date read (P-170). It has no edition: nothing is uploaded or captured (P-102's
+ *  online ingest stays parked). */
+export const OnlineOnlyBody = z.object({
+  formKey: code,
+  title: z.string().trim().min(3, "Give the form's title as its page names it (3 to 200 characters).").max(200, "Give the form's title as its page names it (3 to 200 characters)."),
+  account: z.enum(IRCC_ACCOUNTS).refine((a) => a !== "PAPER", "Name the online system the form is filed in."),
+  source: z.object({
+    page: z.string().trim().min(3).max(200),
+    url: z.string().trim().url("Paste the address of the form's official page."),
+    quote: z.string().trim().min(10, "Quote the page's own words (10 to 400 characters).").max(400, "Quote the page's own words (10 to 400 characters)."),
+    read: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "The date the page was read, YYYY-MM-DD."),
+  }),
+});
+
 /** P-319: what a form is to IRCC's rules, set per form in the library (gov_form_def.form_role; the database refuses any
  *  other value). family_information: [IRCC-F09] Guide 5256, "the Family Information form (IMM 5707 or IMM 5645)". */
 export const FORM_ROLES = ["family_information"] as const;
