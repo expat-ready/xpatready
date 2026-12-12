@@ -11,8 +11,8 @@
 // Out (git-ignored): studio/var/demo-capture/<stamp>/ video.webm, NN-<scene>.png, capture.json (per scene: PASS|FAIL, url,
 // chrome found, errors, notes; the main commit). Exit 0 only when every scene passes; 1 a scene failed; 2 usage; 3 the copy.
 //   from prototype/:  npx tsx --tsconfig studio/api/tsconfig.json studio/tests/demo/capture-demo.ts [name=pl6cap] [port=4486] [--keep]
-//   (it starts the copy, resets it with demo-golden.sh, films, then stops the copy unless --keep; an already running copy
-//   of that name and port is reused and reset)
+//   (it stops any copy of that name, starts a fresh one, resets it with demo-golden.sh, films, then stops the copy
+//   unless --keep)
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -80,7 +80,9 @@ const results: Result[] = [], setupNotes: string[] = [];
 let code = 0;
 
 try {
-  if (!(await up())) iso("start", ["--ttl", "90", "PLATFORM_IDENTITY=local", "AI_LIVE=off"]);
+  // Always a fresh copy: the reset keeps front-office rows already on file, so an earlier run's retainer would stay.
+  try { iso("stop"); } catch { /* none running */ }
+  iso("start", ["--ttl", "90", "PLATFORM_IDENTITY=local", "AI_LIVE=off"]);
   if (!(await until(up, 90_000))) { console.log(`FAIL  the copy ${NAME} on :${PORT} does not answer`); process.exit(3); }
   console.log("reset: tools/demo-golden.sh (a few minutes)…");
   try { const g = sh("bash", [join(STUDIO, "tools", "demo-golden.sh"), String(PORT)]); setupNotes.push(...g.trim().split("\n").slice(-5)); }
@@ -175,7 +177,8 @@ try {
       await p.getByRole("button", { name: "Send me a code" }).click();
       let otp = ""; await until(async () => { const m = (await inbox(CLIENT_EMAIL)).find((x) => /code/i.test(x.subject) && /\b\d{6}\b/.test(x.body)); otp = m?.body.match(/\b(\d{6})\b/)?.[1] ?? ""; return !!otp; }, 20_000);
       const box = p.getByLabel(/code/i).first(); await box.waitFor({ timeout: 15_000 }); await box.fill(otp); await hold(800);
-      await p.getByRole("button", { name: /verify|continue|check/i }).first().click(); await hold(3_000);
+      await p.getByRole("button", { name: "Confirm code" }).click();
+      await p.getByText(/Agree to sign electronically/).first().waitFor({ timeout: 15_000 }); await hold(3_500);   // step 2 shows: the film stops before the vendor's signing page
       return ["the client's branded signing link opened, the emailed code entered; signing with the vendor and paying the deposit are not filmed: a local copy has no signing vendor page and no connected payment account (the script's scene 5 fallback: the \"Signed\" status, R1.55)"];
     },
     6: async () => {
