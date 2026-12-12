@@ -17,8 +17,12 @@ mkdir "$work/bin"
 cat > "$work/bin/aws" <<'FAKE'
 #!/usr/bin/env bash
 # The fake AWS CLI: images by digest and by tag from $FAKE_IMAGES ("digest tag" lines), the stack's parameters from
-# $FAKE_PARAMS ("key value" lines); update-stack's arguments appended to $FAKE_LOG.
+# $FAKE_PARAMS ("key value" lines); update-stack's arguments appended to $FAKE_LOG. An image that is not there answers
+# as the real CLI does (ImageNotFoundException, exit 254); a call whose arguments hold $FAKE_THROTTLE is throttled.
 args="$*"
+nf() { echo "An error occurred (ImageNotFoundException) when calling the DescribeImages operation: The image requested does not exist" >&2; exit 254; }
+if [ -n "${FAKE_THROTTLE:-}" ] && printf '%s' "$args" | grep -qF -- "$FAKE_THROTTLE"; then
+  echo "An error occurred (ThrottlingException) when calling the DescribeImages operation: Rate exceeded" >&2; exit 254; fi
 case "$args" in
   *"cloudformation describe-stacks"*"ParameterKey'"*|*"cloudformation describe-stacks"*"Parameters[].ParameterKey"*)
     awk '{print $1}' "$FAKE_PARAMS" | tr '\n' '\t'; echo;;
@@ -27,11 +31,11 @@ case "$args" in
   *"cloudformation update-stack"*) echo "$args" >> "$FAKE_LOG";;
   *"cloudformation wait"*) exit 0;;
   *"ecr describe-images"*"imageDigest="*"imageTags"*)
-    d=$(printf '%s' "$args" | sed -E 's/.*imageDigest=(sha256:[a-f0-9]{64}).*/\1/'); t=$(awk -v d="$d" '$1==d{printf "%s\t", $2}' "$FAKE_IMAGES"); [ -n "$t" ] || exit 254; echo "$t";;
+    d=$(printf '%s' "$args" | sed -E 's/.*imageDigest=(sha256:[a-f0-9]{64}).*/\1/'); t=$(awk -v d="$d" '$1==d{printf "%s\t", $2}' "$FAKE_IMAGES"); [ -n "$t" ] || nf; echo "$t";;
   *"ecr describe-images"*"imageDigest="*)
-    d=$(printf '%s' "$args" | sed -E 's/.*imageDigest=(sha256:[a-f0-9]{64}).*/\1/'); grep -q "^$d " "$FAKE_IMAGES" || exit 254; echo "$d";;
+    d=$(printf '%s' "$args" | sed -E 's/.*imageDigest=(sha256:[a-f0-9]{64}).*/\1/'); grep -q "^$d " "$FAKE_IMAGES" || nf; echo "$d";;
   *"ecr describe-images"*"imageTag="*)
-    t=$(printf '%s' "$args" | sed -E 's/.*imageTag=([^ ]+).*/\1/'); d=$(awk -v t="$t" '$2==t{print $1}' "$FAKE_IMAGES"); [ -n "$d" ] || exit 254; echo "$d";;
+    t=$(printf '%s' "$args" | sed -E 's/.*imageTag=([^ ]+).*/\1/'); d=$(awk -v t="$t" '$2==t{print $1}' "$FAKE_IMAGES"); [ -n "$d" ] || nf; echo "$d";;
   *) echo "fake aws: unexpected call: $args" >&2; exit 3;;
 esac
 FAKE
@@ -79,6 +83,18 @@ ok "DD-3 fail: --migrate-digest that is not a digest is refused (exit 2), no upd
 
 run "$PAIR" "$D_NEW" --migrate-digest "sha256:$(printf '0%.0s' {1..64})"
 ok "DD-3 fail: --migrate-digest not in the stage's repository is refused (exit 1), no update" "$([ $code = 1 ] && [ -z "$log" ]; echo $?)" "$out"
+
+# Review round 5, Important 9: an ECR error is never read as "no -migrate image" (the migrate digest would stay old, silently).
+export FAKE_THROTTLE="imageTags"; run "$PAIR" "$D_NEW"
+ok "DD-3 fail: the tag lookup throttled: refused (exit 1), no update, the error named" "$([ $code = 1 ] && [ -z "$log" ] && printf '%s' "$out" | grep -q "ThrottlingException"; echo $?)" "$out"
+export FAKE_THROTTLE="imageTag=git-aaa-r1-1-migrate"; run "$PAIR" "$D_NEW"
+ok "DD-3 fail: the -migrate lookup throttled: refused (exit 1), no update" "$([ $code = 1 ] && [ -z "$log" ]; echo $?)" "$out"
+export FAKE_THROTTLE="imageTags"; run "OnCallEmail x
+AppImageDigestAD604B5A $D_NEW
+AppMigrateImageDigest1234ABCD $M_OLD
+BootstrapVersion 1" "$D_NEW"
+ok "DD-3 fail: a re-run whose lookup fails never says nothing to do (exit 1)" "$([ $code = 1 ] && ! printf '%s' "$out" | grep -q "nothing to do"; echo $?)" "$out"
+unset FAKE_THROTTLE
 
 run "$PAIR" --current
 ok "DD-3 pass: --current still prints the serving digest alone (deploy.yml reads it)" "$([ $code = 0 ] && [ "$out" = "$D_OLD" ]; echo $?)" "$out"

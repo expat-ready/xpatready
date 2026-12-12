@@ -13,7 +13,8 @@
 #      DD-3: a stack with a MigrateImageDigest parameter (the migration task definition runs the Dockerfile's migrate
 #      target) gets it moved in the same update, so the pair always comes from one build: to --migrate-digest when given,
 #      else to the digest of the serving image's own "<tag>-migrate" image in the same repository (deploy.yml pushes both);
-#      a serving image with no -migrate image (built before DD-3) keeps the migrate digest as it is, and says so;
+#      a serving image with no -migrate image (built before DD-3; ECR answers ImageNotFoundException) keeps the migrate
+#      digest as it is, and says so; any other ECR error (throttling, access, network) refuses, exit 1, nothing updated;
 #   4. waits for the update and prints the elapsed time; on failure, the stack's failure reasons, and exits 1.
 # No migration runs: migrations are additive, so an earlier image runs on the newer schema (a migration that is not
 # additive says so in its PR and carries its own back-out step: deploy/RUNBOOK-deploy.md).
@@ -32,13 +33,24 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -z "$CURRENT" ] || [ -z "$DIGEST$DRY" ] || { echo "--current takes no digest and no --dry-run" >&2; exit 2; }
-[ -n "$DIGEST" ] || [ -n "$CURRENT" ] || { echo "usage: rollback.sh <sha256:digest> [--stage production|staging] [--dry-run]" >&2; exit 2; }
+[ -n "$DIGEST" ] || [ -n "$CURRENT" ] || { echo "usage: rollback.sh <sha256:digest> [--stage production|staging] [--migrate-digest <sha256:digest>] [--dry-run]" >&2; exit 2; }
 [ -z "$MDIGEST" ] || printf '%s' "$MDIGEST" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "refused: --migrate-digest '$MDIGEST' is not a digest (sha256: and 64 lower-case hex)" >&2; exit 2; }
 [ -z "$CURRENT" ] || [ -z "$MDIGEST" ] || { echo "--current takes no --migrate-digest" >&2; exit 2; }
 [ -n "$CURRENT" ] || printf '%s' "$DIGEST" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "refused: '$DIGEST' is not a digest (sha256: and 64 lower-case hex); a tag is never deployed" >&2; exit 2; }
 case "$STAGE" in production|staging) ;; *) echo "refused: --stage must be production or staging, not '$STAGE'" >&2; exit 2;; esac
 STACK="xr-$STAGE"; REPO="xr-$STAGE-studio"
 aws_() { if [ -n "$DRY" ]; then echo "would run: aws --region $REGION $*" >&2; else aws --region "$REGION" "$@"; fi; }
+# An ECR call: its output on success; exit 3 when ECR answers ImageNotFoundException; any other failure prints the CLI's
+# error and exits 1 (review round 5: an error is never taken for "no image").
+ecr_() {
+  local err out code
+  err=$(mktemp); out=$(aws_ ecr "$@" 2>"$err"); code=$?
+  if [ "$code" != 0 ]; then
+    if grep -q 'ImageNotFoundException' "$err"; then rm -f "$err"; return 3; fi
+    cat "$err" >&2; rm -f "$err"; return 1
+  fi
+  rm -f "$err"; printf '%s' "$out"
+}
 [ -n "$DRY" ] || command -v aws >/dev/null || { echo "the AWS CLI is not installed (CloudShell has it)" >&2; exit 2; }
 
 # 1. the digest is in the stage's repository
@@ -74,11 +86,18 @@ if [ -n "$MKEY" ]; then
   elif [ -n "$DRY" ]; then
     aws_ ecr describe-images --repository-name "$REPO" --image-ids "imageDigest=$DIGEST" --query 'imageDetails[0].imageTags' --output text
     echo "would look up <tag>-migrate for each of $DIGEST's tags (aws ecr describe-images --image-ids imageTag=<tag>-migrate)" >&2
+    MDIGEST="sha256:<the digest of $DIGEST's <tag>-migrate image>"
   else
-    for t in $(aws_ ecr describe-images --repository-name "$REPO" --image-ids "imageDigest=$DIGEST" --query 'imageDetails[0].imageTags' --output text 2>/dev/null || true); do
+    # Review round 5 (Important 9): only ImageNotFoundException means "no such image"; any other error is never read as absence.
+    tags=$(ecr_ describe-images --repository-name "$REPO" --image-ids "imageDigest=$DIGEST" --query 'imageDetails[0].imageTags' --output text) \
+      || { echo "refused: could not read the tags of $DIGEST in $REPO (above); the migrate digest is never guessed: re-run, or name it with --migrate-digest. Nothing was updated" >&2; exit 1; }
+    for t in $tags; do
       case "$t" in *-migrate|None) continue;; esac
-      m=$(aws_ ecr describe-images --repository-name "$REPO" --image-ids "imageTag=$t-migrate" --query 'imageDetails[0].imageDigest' --output text 2>/dev/null || true)
-      if printf '%s' "$m" | grep -qE '^sha256:[a-f0-9]{64}$'; then MDIGEST="$m"; break; fi
+      m=$(ecr_ describe-images --repository-name "$REPO" --image-ids "imageTag=$t-migrate" --query 'imageDetails[0].imageDigest' --output text); rc=$?
+      [ "$rc" = 3 ] && continue
+      [ "$rc" = 0 ] || { echo "refused: could not look up $t-migrate in $REPO (above); re-run, or name the migrate digest with --migrate-digest. Nothing was updated" >&2; exit 1; }
+      printf '%s' "$m" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "refused: $t-migrate in $REPO reads '$m', not a digest. Nothing was updated" >&2; exit 1; }
+      MDIGEST="$m"; break
     done
     [ -n "$MDIGEST" ] || echo "note: $DIGEST has no -migrate image in $REPO (built before DD-3): the migrate digest stays $MNOW; name one with --migrate-digest"
   fi

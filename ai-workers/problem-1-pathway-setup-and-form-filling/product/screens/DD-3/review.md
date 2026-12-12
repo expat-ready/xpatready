@@ -429,3 +429,116 @@ Not applicable: an infrastructure row with no screen. The compiled server serves
   the second: with fix (b), the runbook has to say which migrate digest to pass, and keep passing it.
 
 Fresh reviewer: Changes 9475f8b643044880aae2e89036919eced44f4be7
+
+---
+# Round 5 (fresh reviewer, whole head 2ca41a33f6)
+Head `2ca41a33f67fcfcc64582fe9438f11eb837a70fe`, scope `git diff origin/main...2ca41a33f6` (25 files). A fresh reviewer
+context with no earlier round on this PR (REVIEW.md §6). Risky PR: deploy workflow and deploy paths (§5). I formed my
+view from the diff before reading rounds 1 to 4b.
+
+**Summary: 1 Important, 2 Nit, 0 Pre-existing**
+
+## Earlier findings
+* **1, 4 (Important), still fixed; no regression.** `docx.ts` names its worker of its own kind, and the service-image
+  tools are compiled and run with `node tools/<name>.js` (`check_dd3_compiled_paths.ts` 12/12).
+* **2, 3, 5, 6 (Nit), still fixed.**
+* **7 (Important): fixed at the root cause on a stack that has the parameter, but with a gap. Finding 9 below is that gap.**
+  `rollback.sh:63-92` moves `MigrateImageDigest` in the same update as `ImageDigest`. Effect 3 of finding 7 is the window
+  before the hand `cdk deploy`: the old template keeps the migration container on `ImageDigest`, so the first deploy
+  after the merge moves it to the compiled image. That window is still open. I accept it as resolved (§5) for one reason:
+  the one-off tasks then fail loudly (no prisma, no tsx), and nothing gives a wrong answer without a message. A Question
+  below asks for one line in the merge steps.
+* **8 (Pre-existing):** unchanged and still open; it is the Lead's question.
+
+## Findings
+
+### 9. Important: when the ECR tag lookup fails, rollback.sh reports "built before DD-3" and leaves the migrate digest stale
+* **Where:**
+  * `studio/tools/rollback.sh:78`: the tag list call ends in `2>/dev/null || true`, and so does the `<tag>-migrate`
+    lookup at `:80`. Any AWS error (throttling, AccessDenied, network) gives an empty list.
+  * `:83` then prints "has no -migrate image … (built before DD-3)", and `:91-92` keeps `MigrateImageDigest` with
+    `UsePreviousValue`. The script exits 0.
+  * `:87`: when `NOW` already equals `DIGEST` (a re-run), an empty `MDIGEST` counts as "nothing to do", so a stale migrate
+    digest is never brought in line.
+  * `.github/workflows/deploy.yml:246` and `:362`: the deploy has this run's `$MIGRATE_DIGEST` in its environment, but it
+    calls `rollback.sh "$DIGEST"` without `--migrate-digest`. So the tag lookup is the only path, and it fails silently.
+* **Bug class:** error swallowed as absence. The script says "the pair always comes from one build" (`:13-16`), and a
+  transient error breaks that with exit 0.
+* **Proof (run here, fake `aws` on PATH whose `imageTags` call exits 254 with ThrottlingException):**
+  * Stack on `D_OLD`/`M_OLD`, `rollback.sh D_NEW --stage staging`: exit 0, the note "built before DD-3", and
+    `update-stack` sent `ParameterKey=AppMigrateImageDigest1234ABCD,UsePreviousValue=true`.
+  * Stack already on `D_NEW`: "nothing to do", exit 0, and the migrate digest stays `M_OLD`.
+  * `check_dd3_rollback_pair.sh` has no case for a failed lookup, so it passes.
+* **Effect:** this is finding 7's stale migration task definition again, now with a log line that says it is expected.
+  `RUNBOOK-restore.md:42` (`migrate status`/`migrate diff`), the secrets live check's S6/S7
+  (`secrets-live-check.ts:143-146`) and `RUNBOOK-secrets.md:63` would run an older build's migrations and `STORES`, with
+  no message.
+* **Fix:** in `rollback.sh`, tell "the call failed" apart from "no such image":
+  * A non-zero exit from the `imageDigest=$DIGEST` tags call refuses with exit 1 before `update-stack`.
+  * In the `imageTag=$t-migrate` lookup, only `ImageNotFoundException` counts as absent. Any other error refuses.
+  * Add a fail case to `check_dd3_rollback_pair.sh`: the fake's `imageTags` call errors, and the test expects exit 1
+    with no update. Today it gets exit 0 plus an update.
+  * Optional, but it removes the dependency on tags: deploy.yml's two service steps pass
+    `--migrate-digest "$MIGRATE_DIGEST"`. The founder merges workflow files.
+* **Root cause or symptom:** the rollback.sh change fixes the root cause.
+
+### 10. Nit: the dry run prints a different update from the one a real run sends
+`rollback.sh:74-76` never sets `MDIGEST` in a dry run, so the printed `update-stack` (`:91-92`) shows
+`ParameterKey=AppMigrateImageDigest,UsePreviousValue=true`. A real run sends the new migrate digest. Bug class:
+dry run not faithful. Fix: in a dry run, put a placeholder `ParameterValue=sha256:<the -migrate image of each tag>` for
+`MKEY`, as `NOW` does at `:59`.
+
+### 11. Nit: the usage line leaves out the new option
+`rollback.sh:35`'s usage message omits `--migrate-digest`, which the header at `:4` lists. Bug class: stale usage text.
+Fix: add `[--migrate-digest <sha256:digest>]`.
+
+## Checked and fine (run here on the head checkout; no docker build, no port 4400; no tracked file changed)
+* **Tests:**
+  * `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_dd3_compiled_paths.ts` from prototype/: 12 passed,
+    0 failed.
+  * `bash studio/tests/check_dd3_rollback_pair.sh`: 11 passed, 0 failed.
+  * cdk `npm test`: 276 passed, 0 failed.
+  * `product/tools/check-deploy-trigger.sh`: 39 passed, 0 failed.
+* **Parameter keys.** `CfnParameter(this, "MigrateImageDigest")` inside the `App` construct gives
+  `AppMigrateImageDigest<8 hex>`. `:57`'s `^(App)?ImageDigest[A-F0-9]*$` cannot match it (the text after `App` is
+  `Migrate…`), and `:64`'s `^(App)?MigrateImageDigest…` cannot match `AppImageDigest…`. Exactly one serving key is
+  required (`:58`). More than one migrate key is refused (`:65`). A stack without the key is updated as before.
+* **ECR output.**
+  * Several tags: each `<tag>-migrate` is tried in turn and the first digest is taken.
+  * Tags ending `-migrate`, and the literal `None` (no tags), are skipped (`:79`).
+  * IAM: `deploy-access.ts:64-65` grants `ecr:DescribeImages` on the stage's repository to both roles.
+  * Tags are immutable (`service.ts:181`), and no ECR lifecycle rule expires the extra `-migrate` images.
+* **"Nothing to do."** It holds only when the serving digest matches and the migrate digest either matches or was not
+  found. The second half is finding 9.
+* **bash 3.2.**
+  * Array append `+=()` and `"${params[@]}"` (never empty) both work on 3.2.
+  * `tr -s '[:blank:]'`, `grep -c .` and `case` are all 3.2-safe.
+  * Nothing uses `mapfile`, `${x,,}` or associative arrays.
+* **deploy.yml.**
+  * The build pushes `<tag>-migrate` to the same repositories. It refuses a missing migrate digest, one equal to the
+    serving digest, and different migrate digests between staging and production.
+  * The migration copy runs `MIGRATE_DIGEST`, on the old and the new template alike.
+  * The smoke-failure rollback to `$PREVIOUS` (`:258`, `:373`) looks up `$PREVIOUS`'s own `-migrate` image. A pre-DD-3
+    `$PREVIOUS` keeps the new migrate digest. That is safe: migrations are additive and were already applied.
+  * A re-run (`PREVIOUS = DIGEST`) is still refused at `:256`.
+* **`--current`** is unchanged: it prints the serving digest alone and refuses `--migrate-digest`. So the callers at
+  `deploy.yml:187,297,303` and `load-sec3.yml:95,115` read what they read before.
+* **Users of the migration task definition.** With finding 9 fixed, `RUNBOOK-restore.md:42`,
+  `secrets-live-check.ts:82,143-146` and `RUNBOOK-secrets.md:63` all run the current build's migrate image.
+  * That image is the `build` stage, which holds tsx, the prisma CLI and the compiled `.js`.
+  * So S6 (the serving image's `Cmd`, `node deploy/container-entry.mjs` → `main.js`) and S7 (tsx with
+    `sealed-store-report.ts`) both run there.
+
+## Journey test
+Not applicable: an infrastructure row with no screen. The served `web/dist` is the same build, so I give no score.
+
+## Questions (left-out work, for the Lead)
+* Merge steps (`qa/reviews/claude-runtime-prodimage.pr-comments.md` step 5) say only "before the founder's next hand
+  `cdk deploy`". Add one line: do the hand `cdk deploy` with `MigrateImageDigest` soon after the merge, and before any
+  restore drill or secrets live check. Until then the stack's migration task definition runs the compiled image
+  (finding 7, effect 3).
+* Finding 8's row and the staging run id and image size are still to come, as rounds 4 and 4b say.
+
+Important open: 9.
+
+Fresh reviewer: Changes 2ca41a33f67fcfcc64582fe9438f11eb837a70fe

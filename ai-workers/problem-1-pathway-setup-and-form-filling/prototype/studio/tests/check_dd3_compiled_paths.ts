@@ -73,7 +73,7 @@ ok("DD-3 pass: a tool run on the migration task definition is not held to it", s
 // so the stack's migration task definition (the restore drill, the secrets live check) runs the same build as the service.
 // The cases live in tests/check_dd3_rollback_pair.sh (a fake aws on PATH, no AWS call); run here so pr-suites runs them.
 const pair = spawnSync("bash", [join(STUDIO, "tests", "check_dd3_rollback_pair.sh")], { encoding: "utf8" });
-ok("DD-3 pass: rollback.sh moves the migrate digest with the serving digest (check_dd3_rollback_pair.sh, 11 cases)", pair.status === 0 && /11 passed, 0 failed/.test(pair.stdout), pair.status === 0 ? undefined : pair.stdout.split("\n").filter((l) => l.startsWith("FAIL")));
+ok("DD-3 pass: rollback.sh moves the migrate digest with the serving digest (check_dd3_rollback_pair.sh, 14 cases)", pair.status === 0 && /14 passed, 0 failed/.test(pair.stdout), pair.status === 0 ? undefined : pair.stdout.split("\n").filter((l) => l.startsWith("FAIL")));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
