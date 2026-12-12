@@ -65,7 +65,7 @@ const { ClientGuard } = await import("../api/src/platform/client-identity/guard.
 const { PortalController, PortalSignInController } = await import("../api/src/platform/client-identity/routes.ts");
 const { ClientPasswordSignIn } = await import("../api/src/platform/client-identity/sign-in.ts");
 const { CLIENT_CREDENTIAL_PORT, CognitoClientCredentialNotSetUp, LocalClientCredential } = await import("../api/src/platform/client-identity/credential.ts");
-const { CHANGE_LIMIT, CURRENT_WRONG, FORGOT_LIMIT, FORGOT_SENT, PORTAL_PASSWORD_MESSAGES, RESET_DEAD, RESET_MINUTES, ClientPassword, PortalPasswordController, resetHashOf } = await import("../api/src/platform/client-identity/password.ts");
+const { CHANGE_LIMIT, CURRENT_WRONG, FORGOT_ACTOR, FORGOT_EMAIL_LIMIT, FORGOT_LIMIT, SAME_AS_CURRENT, FORGOT_SENT, PORTAL_PASSWORD_MESSAGES, RESET_DEAD, RESET_MINUTES, ClientPassword, PortalPasswordController, resetHashOf } = await import("../api/src/platform/client-identity/password.ts");
 const feature = (await import("../api/src/features/platform-client-password.ts")).default;
 
 const clock = new (class extends PlatformClock { t = Date.now(); override now() { return this.t; } })();
@@ -142,19 +142,24 @@ try {
   ok("CP1-PASSWORD pass: only the known ACTIVE account got an email (to its own address and person), with a /reset/ link of 43 characters", mail.sent.length === sentBefore + 1 && mail.sent.at(-1)!.address === emailOf(0)
     && JSON.stringify(mail.sent.at(-1)!.person) === JSON.stringify({ kind: "FO_PERSON", id: P[0] }) && !!tokenOfMail(0) && mail.sent.at(-1)!.text.includes(`${RESET_MINUTES} minutes`), mail.sent.at(-1));
   ok("CP1-PASSWORD pass: one password_reset_requested line for the known account; none for the others (no account named)", lines(0, "platform.client.password_reset_requested") === 1 && allLines() === before + 1 && lines(6, "platform.client.password_reset_requested") === 0 && lines(8, "platform.client.password_reset_requested") === 0);
+  ok("CP1-PASSWORD pass (breaker B6): the request's line names no client as its actor: anyone may ask (system:portal-forgot-password, SYSTEM)",
+    sql(`select actor_type::text || ' ' || actor from audit_event where entity_key = '${U[0]}' and action = 'platform.client.password_reset_requested'`) === `SYSTEM ${FORGOT_ACTOR}`);
   const t0a = tokenOfMail(0);
   ok("CP1-PASSWORD pass: only the link's SHA-256 is stored, 30 minutes from now", sql(`select count(*) from platform_client_password_reset where token_hash = '${resetHashOf(t0a)}' and expires_at = created_at + interval '${RESET_MINUTES} minutes'`) === "1"
     && sql(`select count(*) from platform_client_password_reset where token_hash = '${t0a}'`) === "0");
-  // A second request voids the first link.
+  // A second request keeps the first link live (breaker B5: emails can land out of order); a use voids every other (below).
   await forgot("sample-firm", emailOf(0), "10.0.0.3");
   const t0b = tokenOfMail(0);
-  ok("CP1-PASSWORD pass: a second request sends a new link and voids the first (2 links, 1 live)", t0b !== t0a && resets(0) === "2/1");
-  ok("CP1-PASSWORD fail: the first link after a second request → the one 404", (await reset("sample-firm", t0a, "chosen-password-0a")).status === 404);
+  ok("CP1-PASSWORD pass (breaker B5): a second request sends a new link and the first stays live (2 links, 2 live)", t0b !== t0a && resets(0) === "2/2" && (await call(A.base, "GET", `/api/portal/password/reset/sample-firm/${t0a}`)).status === 200);
   // Over the limit: the same answer, nothing sent, no line.
   const sentL = mail.sent.length, linesL = allLines();
   const burst = [];
   for (let k = 0; k < FORGOT_LIMIT + 1; k++) burst.push(await forgot("sample-firm", emailOf(1), "10.9.9.9"));
   ok(`CP1-PASSWORD fail: the ${FORGOT_LIMIT + 1}th request in 15 minutes from one address → the same 202 body, nothing sent, no line`, burst.every((r) => r.text === known.text) && mail.sent.length === sentL + FORGOT_LIMIT && allLines() === linesL + FORGOT_LIMIT, { sent: mail.sent.length - sentL });
+  // Breaker B4: the per-email limit holds whatever address asks.
+  const sentE = mail.sent.length;
+  for (let k = 0; k < FORGOT_EMAIL_LIMIT + 2; k++) await forgot("sample-firm", emailOf(7), `10.8.0.${k + 1}`);
+  ok(`CP1-PASSWORD fail (breaker B4): ${FORGOT_EMAIL_LIMIT + 2} requests for one email from ${FORGOT_EMAIL_LIMIT + 2} addresses → only ${FORGOT_EMAIL_LIMIT} emails`, mail.sent.length === sentE + FORGOT_EMAIL_LIMIT, mail.sent.length - sentE);
   // A refused send (a suppressed address): the same answer, no live link, a not_sent line.
   mail.refuse = true;
   const sup = await forgot("sample-firm", emailOf(2), "10.0.0.4");
@@ -171,9 +176,9 @@ try {
   // The password rules first: each a 422 naming password; the link stays live.
   for (const [what, value] of [["11 characters", "elevenchars"], ["the account's email", emailOf(0)], ["only spaces", " ".repeat(14)], ["missing", undefined]] as const) {
     const r = await reset("sample-firm", t0b, value);
-    ok(`CP1-PASSWORD fail: a new password that is ${what} → 422 naming password; the link still live`, r.status === 422 && Object.keys(r.body.fields ?? {}).includes("password") && resets(0) === "2/1", r.body);
+    ok(`CP1-PASSWORD fail: a new password that is ${what} → 422 naming password; the link still live`, r.status === 422 && Object.keys(r.body.fields ?? {}).includes("password") && resets(0) === "2/2", r.body);
   }
-  ok("CP1-PASSWORD fail: firm B's key with firm A's link → the one 404 (another firm's link is not found)", (await reset("sample-solo", t0b, "chosen-password-0b")).status === 404 && resets(0) === "2/1");
+  ok("CP1-PASSWORD fail: firm B's key with firm A's link → the one 404 (another firm's link is not found)", (await reset("sample-solo", t0b, "chosen-password-0b")).status === 404 && resets(0) === "2/2");
   clock.t += 1;
   const newPw0 = "chosen-password-0b"; secrets.push(newPw0);
   const r0 = await reset("sample-firm", t0b, newPw0);
@@ -186,6 +191,7 @@ try {
   ok("CP1-PASSWORD pass: the new password signs in, and that session reads /me", s0n.status === 200 && (await call(A.base, "GET", "/api/portal/me", { token: s0n.body.token })).status === 200, s0n.body);
   ok("CP1-PASSWORD pass: one password_reset line as the client (person:<id>, CLIENT), sessions_ended_at before and after", lines(0, "platform.client.password_reset") === 1
     && sql(`select actor_type::text || ' ' || actor from audit_event where entity_key = '${U[0]}' and action = 'platform.client.password_reset'`) === `CLIENT person:${P[0]}`);
+  ok("CP1-PASSWORD fail: the other live link after a reset → the one 404 (a use voids every other)", (await reset("sample-firm", t0a, "chosen-password-0a")).status === 404 && resets(0) === "2/0");
   const used = await reset("sample-firm", t0b, "chosen-password-0c");
   ok("CP1-PASSWORD fail: the same link again → the one 404 in the words, no second line", used.status === 404 && used.body.detail === RESET_DEAD && used.body.code === "RESET_LINK_DEAD" && lines(0, "platform.client.password_reset") === 1, used.body);
   // Expiry on the fake clock: 30 minutes and 1 second → 404; 29 minutes → passes.
@@ -225,6 +231,10 @@ try {
   ok("CP1-PASSWORD fail: without a session → 401 (the client guard)", (await change("", pwOf[5], "brand-new-password-5")).status === 401);
   const short = await change(s5b.body.token, pwOf[5], "short");
   ok("CP1-PASSWORD fail: a new password of 5 characters → 422 naming newPassword; the old password still works", short.status === 422 && Object.keys(short.body.fields ?? {}).includes("newPassword"), short.body);
+  const same = await change(s5b.body.token, pwOf[5], pwOf[5]);
+  ok("CP1-PASSWORD fail (breaker N1): the current password as the new one → 422 on newPassword", same.status === 422 && same.body.fields?.newPassword === SAME_AS_CURRENT, same.body);
+  await forgot("sample-firm", emailOf(5), "10.0.2.9");
+  const t5 = tokenOfMail(5);
   clock.t += 1;
   const np5 = "brand-new-password-5"; secrets.push(np5);
   const changed = await change(s5b.body.token, pwOf[5], np5);
@@ -234,6 +244,7 @@ try {
   const thisOld = await call(A.base, "GET", "/api/portal/me", { token: s5b.body.token });
   ok("CP1-PASSWORD fail: the other device's older session after a change → 401 SESSION_ENDED (and this device's old token too)", otherDevice.status === 401 && otherDevice.body.code === "SESSION_ENDED" && thisOld.status === 401, [otherDevice.body, thisOld.body]);
   const fresh = String(changed.body.token);
+  ok("CP1-PASSWORD fail (breaker B2): a link asked for before a change → the one 404 after it", !!t5 && (await reset("sample-firm", t5, "link-password-5x")).status === 404);
   ok("CP1-PASSWORD pass: this device's fresh session reads /me", (await call(A.base, "GET", "/api/portal/me", { token: fresh })).status === 200);
   ok("CP1-PASSWORD pass: one password_changed line; the new password signs in, the old one is refused", lines(5, "platform.client.password_changed") === 1
     && (await signIn("sample-firm", emailOf(5), np5, "10.0.2.3")).status === 200 && (await signIn("sample-firm", emailOf(5), pwOf[5], "10.0.2.4")).status === 401);
@@ -249,7 +260,25 @@ try {
   const d1 = await signIn("sample-firm", emailOf(1), pwOf[1], "10.0.4.1");
   clock.t += 1;
   const d2 = await signIn("sample-firm", emailOf(1), pwOf[1], "10.0.4.2");
+  await forgot("sample-firm", emailOf(1), "10.0.4.9");
+  const t1 = tokenOfMail(1);
+  clock.t += 1;
   const end = await call(A.base, "POST", "/api/portal/session/end", { token: d2.body.token });
+  ok("CP1-PASSWORD fail (breaker B2): a link asked for before Sign out of all devices → the one 404 after it", !!t1 && (await call(A.base, "GET", `/api/portal/password/reset/sample-firm/${t1}`)).status === 404);
+  // Breaker B3 and B1: as the firm's suspend and revoke write it (status and sessions_ended_at, staff/service.ts move), then back.
+  await forgot("sample-firm", emailOf(3), "10.0.4.8");
+  const t3c = tokenOfMail(3);
+  clock.t += 1;
+  sql(`update platform_client_account set status = 'SUSPENDED', sessions_ended_at = to_timestamp(${clock.now() / 1000}) where id = '${U[3]}'`);
+  sql(`update platform_client_account set status = 'ACTIVE' where id = '${U[3]}'`);
+  ok("CP1-PASSWORD fail (breaker B3): a link asked for before a suspend → still the one 404 after unsuspend", !!t3c && (await reset("sample-firm", t3c, "link-password-3x")).status === 404);
+  await forgot("sample-firm", emailOf(2), "10.0.4.7");
+  const t2r = tokenOfMail(2);
+  clock.t += 1;
+  sql(`update platform_client_account set status = 'REVOKED', sessions_ended_at = to_timestamp(${clock.now() / 1000}) where id = '${U[2]}'`);
+  clock.t += 1;
+  sql(`update platform_client_account set status = 'ACTIVE', email = 'pw.client.2.new@example.test' where id = '${U[2]}'; update platform_client_credential set set_at = to_timestamp(${clock.now() / 1000}) where account_id = '${U[2]}'`);
+  ok("CP1-PASSWORD fail (breaker B1): a link asked for before a revoke → still the one 404 after a re-invitation at a new address is activated", !!t2r && (await reset("sample-firm", t2r, "link-password-2x")).status === 404);
   ok("CP1-PASSWORD pass: Sign out of all devices from one device → 200 and both devices' sessions 401", end.status === 200
     && (await call(A.base, "GET", "/api/portal/me", { token: d1.body.token })).status === 401 && (await call(A.base, "GET", "/api/portal/me", { token: d2.body.token })).status === 401);
 

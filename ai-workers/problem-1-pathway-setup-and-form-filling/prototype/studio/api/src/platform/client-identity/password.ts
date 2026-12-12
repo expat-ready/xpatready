@@ -4,9 +4,11 @@
 //     account exists (OWASP Forgot Password cheat sheet: "Return a consistent message for both existent and non-existent
 //     accounts"; read 12 Dec 2026). Only for an ACTIVE account of a live person in an open firm: a link
 //     /portal/<firm key>/reset/<token> goes by email through MessagePort (32 random bytes, base64url; only its SHA-256 kept;
-//     30 minutes, Sample; once), the account's earlier live links are voided, one line `platform.client.password_reset_requested`.
-//     An unknown firm or email, a paused, closed or not-yet-active account and a try over the limit (Sample: 5 per email and
-//     address in 15 minutes, as the sign-in door's) send nothing and write no line. Never sooner than FORGOT_MIN_MS.
+//     30 minutes, Sample; once; earlier live links stay live until one is used), one line `platform.client.password_reset_requested`
+//     as `system:portal-forgot-password` (anyone may ask). An unknown firm or email, a paused, closed or not-yet-active account and
+//     a try over the limit (Sample: 5 per email and address, and 5 per email, in 15 minutes) send nothing and write no line.
+//     Never sooner than FORGOT_MIN_MS. A link dies with anything that happens to the account after it was made: a session
+//     ending (sign-out of all devices, the firm's End sessions, suspend, revoke) or a password set (change, reset, activation).
 //   GET  /api/portal/password/reset/:firmKey/:token (@PortalSignIn) → {firmKey, expiresAt} for a live link; else the one 404.
 //   POST /api/portal/password/reset/:firmKey/:token {password} (@PortalSignIn) → the new password (activation's rules), the link
 //     used, the account's other live links voided, EVERY session ended (sessions_ended_at), one line
@@ -45,13 +47,17 @@ type Tx = Prisma.TransactionClient;
 export const PORTAL_PASSWORD_MESSAGES = Symbol.for("platform.PortalPasswordMessages");
 /** Sample: a forgot-password link works for 30 minutes, once (OWASP: tokens should "expire after an appropriate period"). */
 export const RESET_MINUTES = 30;
-/** Sample, as the sign-in door's per email and address. */
-export const FORGOT_LIMIT = 5, CHANGE_LIMIT = 5;
+/** Sample, as the sign-in door's per email and address; and per email from any address (breaker B4: an address is easy to
+ *  change, and each email counts against the firm's daily cap). */
+export const FORGOT_LIMIT = 5, FORGOT_EMAIL_LIMIT = 5, CHANGE_LIMIT = 5;
+/** The actor of a forgot request's line: anyone may ask at the sign-in page, so never the client (breaker B6). */
+export const FORGOT_ACTOR = "system:portal-forgot-password";
 /** The least time the forgot door's answer takes (Sample), on the real clock, so a known email takes as long as an unknown one. */
 export const FORGOT_MIN_MS = 400;
 export const FORGOT_SENT = "If an account uses that email, we've sent it a link to choose a new password. The link works for 30 minutes. Check your inbox and spam folder.";
 export const RESET_DEAD = "This link no longer works. Ask for a new one from the sign-in page.";
 export const CURRENT_WRONG = "That isn't your current password.";
+export const SAME_AS_CURRENT = "Choose a password that is different from your current one.";
 export const TOO_MANY = "Too many tries. Wait 15 minutes and try again.";
 const FIRM_CLOSED = "This firm's portal is closed. Sign-in is no longer possible.";
 const NOT_SET_UP = () => problem(401, "Sign in again", "Client sign-in is not set up on this server yet.", { code: "SIGN_IN_NOT_SET_UP" });
@@ -74,6 +80,7 @@ type Live = { resetId: string; account: Account; expiresAt: Date };
 @Injectable()
 export class ClientPassword {
   private readonly forgotTries = new Tries(FORGOT_LIMIT, WINDOW_MS);
+  private readonly forgotEmailTries = new Tries(FORGOT_EMAIL_LIMIT, WINDOW_MS);
   private readonly changeTries = new Tries(CHANGE_LIMIT, WINDOW_MS);
   constructor(@Inject(Db) private readonly db: Db, @Inject(CLIENT_IDENTITY_PORT) private readonly port: IdentityPort,
     @Inject(CLIENT_CREDENTIAL_PORT) private readonly credential: ClientCredentialPort, @Inject(PlatformClock) private readonly clock: PlatformClock,
@@ -86,7 +93,8 @@ export class ClientPassword {
     if (!body.email.trim()) return problem(FIELD_ERROR_STATUS, "Check the details", "One field needs a change: email: Enter your email address.", { code: "INVALID", fields: { email: "Enter your email address." } });
     const email = clientEmailOf(body.email);
     // Counted before any await, so parallel tries cannot slip past it.
-    const allowed = this.forgotTries.take(`${email}\u0000${address}`, this.clock.now());
+    const now = this.clock.now();
+    const allowed = this.forgotTries.take(`${email}\u0000${address}`, now) && this.forgotEmailTries.take(email, now);
     let queued: { firmId: string; outboxId: string } | null = null;
     if (allowed && body.firmKey && this.credential.via === "local" && this.port instanceof ClientLocalIdentity) {
       const firmId = (await this.db.$queryRaw<{ f: string | null }[]>`select platform_firm_of_key(${body.firmKey}) as f`)[0]?.f;
@@ -107,20 +115,23 @@ export class ClientPassword {
     return this.db.$transaction(async (tx) => {
       // One writer per person, as PF-4pw's invitations: a suspend or revoke at the same moment waits.
       await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`portal-access:${firmId}:${a.personId}`}))`;
-      const [row] = await tx.$queryRaw<{ status: string }[]>`select status::text as status from platform_client_account where id = ${a.id}::uuid and firm_id = ${firmId}::uuid for update`;
+      const [row] = await tx.$queryRaw<{ status: string; ended: Date | null; set: Date | null }[]>`select a.status::text as status, a.sessions_ended_at as ended, c.set_at as set from platform_client_account a left join platform_client_credential c on c.account_id = a.id and c.firm_id = a.firm_id where a.id = ${a.id}::uuid and a.firm_id = ${firmId}::uuid for update of a`;
       const [person] = await tx.$queryRaw<{ live: boolean }[]>`select merged_into_id is null as live from fo_person where id = ${a.personId}::uuid and firm_id = ${firmId}::uuid for share`;
       if (row?.status !== "ACTIVE" || !person?.live) return null;
-      const token = randomBytes(32).toString("base64url"), resetId = randomUUID(), now = this.clock.now();
+      // Born after the account's last session ending and password set (which can sit a millisecond ahead of the clock), so a
+      // link is live only while nothing has happened to the account since (liveLink).
+      const token = randomBytes(32).toString("base64url"), resetId = randomUUID(), now = Math.max(this.clock.now(), (row.ended?.getTime() ?? 0) + 1, (row.set?.getTime() ?? 0) + 1);
       const link = `${publicBaseUrl().replace(/\/+$/, "")}/portal/${encodeURIComponent(firm.key)}/reset/${token}`;
       const sent = await this.messages.send(tx, { firmId, person: { kind: "FO_PERSON", id: a.personId }, channel: "EMAIL", class: "TRANSACTIONAL", address: a.email,
         content: words(Array.from(firm.operatingName ?? "your firm").slice(0, 90).join(""), link), idempotencyKey: `portal-password-reset:${resetId}` });
       if (!ACCEPTED.has(sent.state)) {
-        await this.line(tx, a, "platform.client.password_reset_not_sent", "a client's forgot-password link was not sent (the address cannot receive email now)", { outboxId: sent.outboxId, gate: sent.reason ?? sent.state }, null, null);
+        await this.line(tx, a, "platform.client.password_reset_not_sent", "a forgot-password link was asked for at the sign-in page and not sent (the address cannot receive email now)", { outboxId: sent.outboxId, gate: sent.reason ?? sent.state }, null, null, FORGOT_ACTOR);
         return null;
       }
-      const voided = await tx.platClientPasswordReset.updateMany({ where: firmScope(firmId, { accountId: a.id, usedAt: null, voidedAt: null }), data: { voidedAt: new Date(now) } });
+      // Earlier live links stay live (breaker B5: emails arrive out of order, so the first to land must still work); the
+      // per-email limit bounds them, and a use voids every other.
       await tx.platClientPasswordReset.create({ data: { id: resetId, firmId, accountId: a.id, tokenHash: resetHashOf(token), expiresAt: new Date(now + RESET_MINUTES * 60_000), createdAt: new Date(now) } });
-      await this.line(tx, a, "platform.client.password_reset_requested", "a client asked for a link to choose a new password; it was sent", { resetId, outboxId: sent.outboxId, otherLinksVoided: String(voided.count) }, null, null);
+      await this.line(tx, a, "platform.client.password_reset_requested", "a forgot-password link was asked for at the sign-in page and sent to the account's own email", { resetId, outboxId: sent.outboxId }, null, null, FORGOT_ACTOR);
       return sent.state === "QUEUED" ? { firmId, outboxId: sent.outboxId } : null;
     });
   }
@@ -176,6 +187,7 @@ export class ClientPassword {
       return problem(FIELD_ERROR_STATUS, "Check the details", `One field needs a change: currentPassword: ${CURRENT_WRONG} Nothing was saved.`, { code: "CURRENT_PASSWORD_WRONG", fields: { currentPassword: CURRENT_WRONG } });
     }
     this.changeTries.give(c.accountId);
+    if (body.newPassword.normalize("NFC") === body.currentPassword.normalize("NFC")) return problem(FIELD_ERROR_STATUS, "Check the details", `One field needs a change: newPassword: ${SAME_AS_CURRENT} Nothing was saved.`, { code: "INVALID", fields: { newPassword: SAME_AS_CURRENT } });
     if (loosePassword(body.newPassword) === loosePassword(c.email)) return problem(FIELD_ERROR_STATUS, "Check the details", "One field needs a change: newPassword: Choose a password that is not your email address. Nothing was saved.", { code: "INVALID", fields: { newPassword: "Choose a password that is not your email address." } });
     const prepared: Prepared | undefined = this.credential.prepare ? await this.credential.prepare(body.newPassword) : undefined;
     const out = await this.db.$transaction(async (tx) => {
@@ -187,6 +199,8 @@ export class ClientPassword {
       const ended = Math.max(now, c.authTime * 1000, acct.last?.getTime() ?? 0, acct.ended?.getTime() ?? 0), at = ended + 1;
       await this.credential.setPassword(tx, { firmId: c.firmId, accountId: c.accountId }, prepared ?? body.newPassword, new Date(now));
       await tx.platClientAccount.update({ where: { id: c.accountId }, data: { sessionsEndedAt: new Date(ended), lastSignInAt: new Date(at) } });
+      // Dead already by liveLink's rule (a session ending after them); voided too, so the table says so.
+      await tx.platClientPasswordReset.updateMany({ where: firmScope(c.firmId, { accountId: c.accountId, usedAt: null, voidedAt: null }), data: { voidedAt: new Date(now) } });
       await this.line(tx, a, "platform.client.password_changed", "a client changed their password; every other session was ended", {},
         { sessionsEndedAt: acct.ended?.toISOString() ?? null }, { sessionsEndedAt: new Date(ended).toISOString() });
       return { at };
@@ -210,15 +224,21 @@ export class ClientPassword {
 
   /** A link that still works: not used, not voided, not expired, its account ACTIVE, its person not merged away. */
   private async liveLink(db: Pick<Db, "platClientPasswordReset" | "foPerson">, firmId: string, hash: string): Promise<Live | null> {
-    const r = await db.platClientPasswordReset.findFirst({ where: firmScope(firmId, { tokenHash: hash }), select: { id: true, expiresAt: true, usedAt: true, voidedAt: true, account: { select: { id: true, firmId: true, status: true, personId: true, email: true } } } });
+    const r = await db.platClientPasswordReset.findFirst({ where: firmScope(firmId, { tokenHash: hash }), select: { id: true, createdAt: true, expiresAt: true, usedAt: true, voidedAt: true,
+      account: { select: { id: true, firmId: true, status: true, personId: true, email: true, sessionsEndedAt: true, credential: { select: { setAt: true } } } } } });
     if (!r || r.usedAt || r.voidedAt || r.expiresAt.getTime() <= this.clock.now() || r.account.status !== "ACTIVE") return null;
+    // Breaker B1-B3: anything that happened to the account after the link was made kills it: a session ending (sign-out of all
+    // devices, the firm's End sessions, suspend, revoke, a change or a reset) or a password set (a change, a reset, a
+    // re-invitation's activation). So a suspend then unsuspend, or a revoke then re-invite at a new address, never revives it.
+    const born = r.createdAt.getTime();
+    if ((r.account.sessionsEndedAt && r.account.sessionsEndedAt.getTime() >= born) || (r.account.credential && r.account.credential.setAt.getTime() >= born)) return null;
     const p = await db.foPerson.findFirst({ where: firmScope(firmId, { id: r.account.personId, mergedIntoId: null }), select: { id: true } });
     return p ? { resetId: r.id, expiresAt: r.expiresAt, account: { id: r.account.id, firmId: r.account.firmId, personId: r.account.personId, email: r.account.email } } : null;
   }
 
   /** One audit line about the account, as the client (person:<id>, CLIENT; AG-15-38); never a password, token or email. */
-  private line(tx: Tx, a: Account, action: string, summary: string, detail: Record<string, string | null>, before: Record<string, string | null> | null, after: Record<string, string | null> | null) {
-    return auditEvent.record(tx, { firmId: a.firmId, actor: clientActorWord(a.personId), action, entity: "platform_client_account", entityKey: a.id, summary, detail: { accountId: a.id, ...detail }, before, after });
+  private line(tx: Tx, a: Account, action: string, summary: string, detail: Record<string, string | null>, before: Record<string, string | null> | null, after: Record<string, string | null> | null, actor = clientActorWord(a.personId)) {
+    return auditEvent.record(tx, { firmId: a.firmId, actor, action, entity: "platform_client_account", entityKey: a.id, summary, detail: { accountId: a.id, ...detail }, before, after });
   }
 }
 
