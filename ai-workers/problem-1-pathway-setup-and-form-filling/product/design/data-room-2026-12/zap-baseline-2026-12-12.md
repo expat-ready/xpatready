@@ -13,13 +13,13 @@ Filed by the SEC-2 evidence lane, cloud, Opus 5.5 medium, US$0. The workflow is 
   * The run page's job summary prints the risk of each alert straight from the JSON report; check it there before quoting a risk outside this pack.
 
 ## Result
-**37 URLs. FAIL-NEW 0, WARN-NEW 11, INFO 0, IGNORE 0, PASS 57.** By risk: **High 0, Medium 2, Low 5, Informational 4.**
+**37 URLs** (the site root is counted with and without the trailing slash, so a 5-URL alert can list 4 paths). **FAIL-NEW 0, WARN-NEW 11, INFO 0, IGNORE 0, PASS 57.** By risk: **High 0, Medium 2, Low 5, Informational 4.**
 
 | Risk | Alert (ZAP rule id) | URLs | Where (paths) | Triage |
 |---|---|---|---|---|
 | **Medium** | Content Security Policy (CSP) Header Not Set (10038) | 5 | `/`, `/pricing`, `/robots.txt`, `/sitemap.xml` | **Row SEC-2a.** Fixed by DD-1a part (1) (CSP through helmet; no global CSP on main today). SEC-2a is the staging re-scan that proves it. |
 | **Medium** | Missing Anti-clickjacking Header (10020) | 5 | `/`, `/pricing`, `/robots.txt`, `/sitemap.xml` | **Row SEC-2b.** Fixed by DD-1a part (1) (`frame-ancestors` in the CSP). The edge also leaves out X-Frame-Options on purpose, because FO-2's web form is framed on a firm's site (`deploy/cdk/lib/edge.ts`). So the answer is a per-route `frame-ancestors`, not a blanket DENY. SEC-2b is the re-scan proof. |
-| Low | Strict-Transport-Security Header Not Set (10035) | 5 | `/`, an asset, `/robots.txt`, `/sitemap.xml` | Covered by DD-1a part (1) (HSTS on outside a local copy). The CloudFront headers policy also sets it in edge mode. No new row. |
+| Low | Strict-Transport-Security Header Not Set (10035) | 5 | `/`, `/assets/*.css`, favicon, `/robots.txt`, `/sitemap.xml` | Covered by DD-1a part (1) (HSTS on outside a local copy). The CloudFront headers policy also sets it in edge mode. No new row. |
 | Low | X-Content-Type-Options Header Missing (10021) | 5 | `/`, `/assets/*.css`, `/brand/favicon-dark.svg`, `/robots.txt`, `/sitemap.xml` | Helmet's defaults set `nosniff` (DD-1a); the edge policy sets it too. No new row. |
 | Low | Server Leaks Information via "X-Powered-By" (10037) | 5 | as above | Express's default header. Helmet's defaults remove it (DD-1a); the edge policy removes it too. No new row. |
 | Low | Permissions Policy Header Not Set (10063) | 5 | `/`, `/pricing`, `/robots.txt`, `/sitemap.xml` | Not in helmet's defaults. Noted for DD-1a's PR to decide; no row (Low). |
@@ -32,10 +32,10 @@ Filed by the SEC-2 evidence lane, cloud, Opus 5.5 medium, US$0. The workflow is 
 **Passed (57 rules):** among them, no cookie seen lacks Secure, HttpOnly or SameSite (the public pages may set none); there are no vulnerable JS libraries (Retire.js), no PII, private IP, debug error or source-code disclosure, no mixed content, no CSRF-token gap on forms seen, and no polyfill-domain script. The full list is in the artifact.
 
 ## Triage summary
-* **High:** none. **Medium:** two, each with a row, SEC-2a and SEC-2b (BACKLOG). Both are fixed by the open row DD-1a (helmet: CSP with `frame-ancestors`, HSTS, nosniff, no X-Powered-By). This scan is the staging evidence DD-1a's Done when calls for ("fails on today's main").
+* **High:** none. **Medium:** two, each with a row, SEC-2a and SEC-2b (BACKLOG). Both are fixed by the open row DD-1a (helmet: CSP with `frame-ancestors`, HSTS, nosniff, no X-Powered-By). This scan shows on staging, independently, what DD-1a's local header check will show on a fresh copy ("fails on today's main").
 * **Domain mode and edge mode:** staging runs in domain mode. In edge mode, CloudFront's response-headers policy (`deploy/cdk/lib/edge.ts`) adds HSTS and nosniff and removes X-Powered-By and Server. So three of the five Lows are already answered for an edge deploy. CSP and anti-clickjacking are deliberately left to the app there, so the two Mediums need DD-1a in either mode.
 * **Scope limit:** unauthenticated and passive. No staff, case or client-link page was seen, because they need sign-in. An authenticated scan (ZAP's auth header) or an active scan would be a new row and a new gate note, if the tech lead wants one.
 * **Carried nit (the next workflow change):** stamp the scan's start time before the open-deploy query, not after it. The fresh reviewer and Copilot both raised this on #6460, and the Lead read accepted leaving it. The window is a second or two, and it did not matter on this run.
 * **Re-run:** Actions → zap-baseline → Run workflow on main, once DD-1a is deployed to staging (rows SEC-2a and SEC-2b). Do not run it in the same minutes as SEC-3's k6 load test.
 
-Legal and compliance points: none here. The pack's PIA and SOC 2 pages cite this scan as evidence only (Unconfirmed: no counsel).
+Legal and compliance points: none here. The SOC 2 gap list's CC6.6 and CC7.1 point ahead to DD-1's ZAP baseline, and this page is that evidence. Linking it from CC7.1 is a later records edit. The PIA does not cite it (Unconfirmed: no counsel).

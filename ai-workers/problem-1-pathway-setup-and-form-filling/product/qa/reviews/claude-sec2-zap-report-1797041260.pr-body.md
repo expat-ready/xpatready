@@ -6,11 +6,11 @@ Title: records: SEC-2 — ZAP baseline of staging filed and triaged (0 High, 2 M
 * **Data-room README:** a new item 15.
 * **BACKLOG rows SEC-2a and SEC-2b:** one per Medium. Missing CSP is rule 10038; missing anti-clickjacking is rule 10020. Both are fixed by the open row DD-1a (helmet: CSP with per-route `frame-ancestors`, HSTS, nosniff, no X-Powered-By). Each new row is the staging re-scan that proves the fix. No duplicate code row.
 
-**Plan.** Records only: three .md files under `product/`.
+**Plan.** Records only: four .md files under `product/`, this body file included.
 
 **Checks and results:**
 * **Alert list:** read from the scan job's log (job 150447140206), because this lane's network cannot reach GitHub's artifact store.
-* **Risks:** read from each rule's source in zaproxy/zap-extensions at 035a75e2 (`setRisk` per rule). Two rules depend on the page: 10020 is Medium when there is no CSP, and 10038 is Medium when the header is missing.
+* **Risks:** read from each rule's source in zaproxy/zap-extensions at 035a75e2 (`setRisk` per rule). Two rules depend on the page: 10020 is Medium when no CSP `frame-ancestors` is present (with one, there is no alert at the default threshold), and 10038 is Medium when the header is missing.
 * **Full reports:** in the run's artifact `zap-baseline-48917211551-1`. The run page's job summary prints the risks from the JSON report.
 
 **Before and after:** nothing visible.
