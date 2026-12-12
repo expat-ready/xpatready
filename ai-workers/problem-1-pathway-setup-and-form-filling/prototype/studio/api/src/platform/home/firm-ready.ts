@@ -25,6 +25,9 @@ export const FIRM_READY_ITEMS: ReadonlyArray<{ key: FirmReadyKey; needs: string 
 
 export type FirmReady = { items: { key: FirmReadyKey; done: boolean }[]; done: number; total: number };
 
+/** Availability's audit actions that save a set's windows (availability.ts `createSet`, `updateSet`). */
+const HOURS_SAVED = ["availability.set_created", "availability.changed"] as const;
+
 /** The items this person may do: those with no key, or whose key they hold. */
 export const itemsFor = (keys: readonly string[]) => FIRM_READY_ITEMS.filter((i) => i.needs === null || keys.includes(i.needs));
 
@@ -47,12 +50,18 @@ export class FirmReadiness {
       // not yet accepted; sent counts, accepting is theirs). A deactivated colleague or a dead invitation does not (N-3).
       read("team", async () => (await this.db.platformStaff.count({ where: firmScope(f, { status: "ACTIVE" as const }) })) > 1
         || (await this.db.platformInvitation.count({ where: firmScope(f, { revokedAt: null, acceptedAt: null, expiresAt: { gt: new Date() } }) })) > 0),
-      // My weekly hours set: a set of mine with at least one window that was saved (past version 1) or is a second set. The
-      // first read of Availability makes "Normal hours" (version 1) from the firm's hours, which is not setting them; an
-      // empty week or an empty second set is not either (break m2).
+      // My weekly hours set: a set of mine with at least one window that someone saved through Availability's own routes,
+      // i.e. a set named by one of its "set added" or "changed" audit lines (the trail every hours write keeps). The first
+      // read of Availability makes "Normal hours" from the firm's hours and writes no line; making another set the default
+      // demotes it (its version rises) and writes no line for it either: neither is setting hours. An empty week or an
+      // empty second set has no window (break m2, R2-m1, follow-up review F-1). Never the version number.
       read("hours", async () => {
-        const sets = await this.db.foAvailabilitySet.findMany({ where: firmScope(f, { staffId }), select: { version: true, _count: { select: { windows: true } } } });
-        return sets.some((x) => x._count.windows > 0 && (x.version > 1 || sets.length > 1));
+        const sets = await this.db.foAvailabilitySet.findMany({ where: firmScope(f, { staffId }), select: { id: true, _count: { select: { windows: true } } } });
+        const filled = sets.filter((x) => x._count.windows > 0).map((x) => x.id);
+        if (!filled.length) return false;
+        const lines = await this.db.auditEvent.findMany({ where: firmScope(f, { entity: "fo_availability", entityKey: staffId, action: { in: [...HOURS_SAVED] } }), select: { detail: true } });
+        const saved = new Set(lines.map((l) => (l.detail as { setId?: unknown } | null)?.setId).filter((v): v is string => typeof v === "string"));
+        return filled.some((id) => saved.has(id));
       }),
       // The public enquiry form switched on.
       read("web-form", async () => (await this.db.foWebForm.count({ where: firmScope(f, { enabled: true }) })) > 0),
