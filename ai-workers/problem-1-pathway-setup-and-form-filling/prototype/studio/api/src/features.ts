@@ -13,7 +13,7 @@ import { MODULE_METADATA } from "@nestjs/common/constants.js";
 export type Feature = { controllers?: unknown[]; providers?: unknown[] };
 export const FEATURES_DIR = join(dirname(fileURLToPath(import.meta.url)), "features");
 /** DD-3: ".ts" when tsx runs the source, ".js" in the compiled production image (tsc output beside each source); the
- *  folders below are read for files of the kind this file itself was loaded as, so the image never needs the sources. */
+ *  folders below are read for files of the kind this file itself was loaded as, so the image runs only compiled files. */
 export const SRC_EXT = extname(fileURLToPath(import.meta.url));
 const OF_KIND = new RegExp(`\\${SRC_EXT}$`);
 
@@ -49,7 +49,9 @@ export async function featureSteps<S extends Step>(dir: string): Promise<(S & { 
   const where = (f: string) => { const r = relative(API_SRC, join(dir, f)); return r.startsWith("..") ? join(dir, f) : `api/src/${r}`; };
   const all = readdirSync(dir);
   // Break F2: code in another language or module kind is never skipped quietly, a helper (_*) included.
-  const other = all.filter((f) => /\.(ts|js|mjs|cjs|mts|cts|tsx|jsx)$/.test(f) && !OF_KIND.test(f) && !/\.d\.ts$/.test(f));
+  // DD-3: in the compiled image a step's .ts source sits beside its .js and is not another kind; a .ts with no .js is.
+  const source = (f: string) => SRC_EXT === ".js" && /\.ts$/.test(f) && all.includes(f.replace(/\.ts$/, ".js"));
+  const other = all.filter((f) => /\.(ts|js|mjs|cjs|mts|cts|tsx|jsx)$/.test(f) && !OF_KIND.test(f) && !/\.d\.ts$/.test(f) && !source(f));
   if (other.length) throw new Error(`${other.map(where).join(", ")}: a step folder holds .ts files only (NNN-<feature>.ts, _<name>.ts); this one would never run.`);
   const files = all.filter((f) => OF_KIND.test(f) && !/\.d\.ts$/.test(f) && !f.startsWith("_")).sort();
   const bad = files.filter((f) => !STEP_NAME.test(f));

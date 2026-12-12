@@ -180,7 +180,7 @@ export function defineBypassUse(name: string, entry: BypassEntry): BypassUse {
   // Only a <name>.bypass.ts file may declare (review M1): the calling file is read from the call stack, so an alias, a
   // namespace import or a call through a variable from any other file is refused at run time, not only by the check.
   const from = callerFile();
-  if (!from || !/\.bypass\.ts$/.test(from) || !from.startsWith(API_SRC)) throw new BypassRefused(`defineBypassUse: "${String(name)}" declared in ${from ?? "an unknown file"}; only a <name>.bypass.ts file under api/src may declare a bypass use`);
+  if (!from || !from.endsWith(`.bypass${KIND}`) || !from.startsWith(API_SRC)) throw new BypassRefused(`defineBypassUse: "${String(name)}" declared in ${from ?? "an unknown file"}; only a <name>.bypass.ts file under api/src may declare a bypass use`);
   if (closed) throw new BypassRefused(`defineBypassUse: "${name}" declared after start-up; the list closed when the API started (declare it in a <name>.bypass.ts file its module imports at load)`);
   if (typeof name !== "string" || !USE_NAME.test(name)) throw new BypassRefused(`defineBypassUse: "${String(name)}" is not a use name (area.what, or job:<queue>)`);
   if (Object.prototype.hasOwnProperty.call(BYPASS_USES, name) || declared.has(name)) throw new BypassRefused(`defineBypassUse: "${name}" is already a bypass use`);
@@ -223,6 +223,9 @@ function callerFile(): string | undefined {
   }
   return undefined;
 }
+/** DD-3: the kind this file was loaded as, ".ts" under tsx, ".js" in the compiled production image (tsc's output beside
+ *  each source): a use is declared, and loaded, only from <name>.bypass files of that same kind. */
+const KIND = fileURLToPath(import.meta.url).endsWith(".js") ? ".js" : ".ts";
 /** The folder whose <name>.bypass.ts files may declare: api/src, worked out from this file's own place (review round 2). */
 const API_SRC = dirname(dirname(fileURLToPath(import.meta.url))) + sep;
 /** The API's start-up loads every <name>.bypass.ts file under `root` (api/src) before it closes the list (review M2): a
@@ -230,9 +233,7 @@ const API_SRC = dirname(dirname(fileURLToPath(import.meta.url))) + sep;
 export async function loadBypassUseFiles(root: string): Promise<string[]> {
   const { readdirSync } = await import("node:fs"), { join } = await import("node:path"), { pathToFileURL } = await import("node:url");
   const files: string[] = [];
-  // DD-3: .bypass.ts under tsx, .bypass.js in the compiled production image (the kind this file was itself loaded as).
-  const kind = fileURLToPath(import.meta.url).endsWith(".js") ? ".js" : ".ts";
-  const walk = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) { if (e.name === "node_modules") continue; const p = join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(`.bypass${kind}`)) files.push(p); } };
+  const walk = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) { if (e.name === "node_modules") continue; const p = join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(`.bypass${KIND}`)) files.push(p); } };
   walk(root);
   for (const f of files.sort()) await import(pathToFileURL(f).href);
   return files;

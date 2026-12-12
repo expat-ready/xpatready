@@ -19,11 +19,12 @@
 #    AIW-D259), builds the web app (vite build), generates the Prisma client and compiles the API (tsc -p
 #    api/tsconfig.build.json: each .js beside its .ts, so paths the API works out from its own file stay the same);
 #    "migrate" is build as it is plus the command `prisma migrate deploy` (the cdk migration task and compose's migrate
-#    service run it); "prune" drops the dev packages (npm prune --omit=dev, keeping the generated client in
-#    node_modules/.prisma), each compiled .ts source, prisma.config.ts and the web app's sources but its .js; "run" copies the
+#    service run it); "prune" drops the dev packages (npm prune --omit=dev, then the lockfile's devOptional paths,
+#    keeping the generated client in node_modules/.prisma); "run" copies the
 #    result, owned by root and read-only for the app, with only var/ writable, and starts with plain node (DD-3).
-#  * The three folder loaders (features/, the checkpoint steps, the .bypass files) read files of the kind their own
-#    file was loaded as (.js here, .ts under tsx), so the compiled image needs no source (api/src/features.ts SRC_EXT).
+#  * The three folder loaders (features/, the checkpoint steps, the .bypass files) and the bypass caller check read files
+#    of the kind their own file was loaded as (.js here, .ts under tsx; api/src/features.ts SRC_EXT, firm-scope.ts KIND).
+#    The .ts sources stay in the image as files only (read as data, never run: no tsx or TypeScript is here).
 #  * Non-root: the base image's "node" user (uid 1000). No secret in any layer or in ENV: DATABASE_URL comes from the
 #    compose file or the deploy at run time (the smoke script checks docker history and the image's environment).
 #  * The API listens on 127.0.0.1 (api/src/main.ts); deploy/container-entry.mjs forwards 0.0.0.0:8080 to it in the same
@@ -53,8 +54,7 @@ COPY AGENTS.md ./
 RUN cd ${P}/prototype/studio \
  && ./node_modules/.bin/prisma generate \
  && (cd web && ../node_modules/.bin/vite build) \
- && ./node_modules/.bin/tsc -p api/tsconfig.build.json --listEmittedFiles | sed -n 's/^TSFILE: //p' > /tmp/emitted \
- && test "$(wc -l < /tmp/emitted)" -gt 100 \
+ && n=$(./node_modules/.bin/tsc -p api/tsconfig.build.json --listEmittedFiles | grep -c '^TSFILE: ') && test "$n" -gt 100 \
  && rm -rf var && mkdir var
 
 # DD-3: the migration image. The build stage keeps the prisma CLI (a dev package), prisma.config.ts and prisma/migrations;
@@ -65,19 +65,23 @@ WORKDIR /app/${P}/prototype/studio
 USER node
 CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
 
-# DD-3: production packages only, and build output only. npm prune can drop node_modules/.prisma (no package owns it), so
-# the generated client is set aside and put back. Each .ts that tsc compiled goes (its .js stays), then the web app's
-# sources but its plain .js files (the built web/dist stays; the API serves web/src/…/embed/form-embed.js itself,
-# front-office/sales/embed.ts) and prisma.config.ts (the CLI's file; the CLI is not here).
+# DD-3: production packages only, and build output only. npm prune --omit=dev keeps what the lockfile marks devOptional
+# (a dev package that is also an optional peer of a production one: the prisma CLI, as @prisma/client's, and TypeScript
+# and the CLI's own packages under it), so each devOptional path the lockfile names is removed too, and the bin links
+# left pointing at nothing; production's optional packages (the canvas binary pdfjs-dist uses) stay. npm prune can also
+# drop node_modules/.prisma (no package owns it), so the generated client is set aside and put back. The TypeScript
+# sources stay as plain files: the API reads some as data (p2/reconvert.ts and p2/pathcode.ts hash convert.ts and the
+# contracts, the demo's source fingerprint, demo.ts; the embed script under web/src), and nothing here can run them.
 FROM build AS prune
 ARG P=ai-workers/problem-1-pathway-setup-and-form-filling
 RUN cd ${P}/prototype/studio \
  && mv node_modules/.prisma /tmp/.prisma \
  && npm prune --omit=dev \
+ && node -e 'const fs = require("node:fs"); for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync("package-lock.json", "utf8")).packages)) if (k && v.devOptional) fs.rmSync(k, { recursive: true, force: true });' \
+ && find node_modules/.bin -xtype l -delete \
  && rm -rf node_modules/.prisma && mv /tmp/.prisma node_modules/.prisma \
- && sed 's/\.js$/.ts/' /tmp/emitted | xargs rm -f \
- && find web/src -type f ! -name '*.js' -delete && rm -f prisma.config.ts \
- && test ! -e node_modules/.bin/tsx && test ! -e node_modules/.bin/prisma && test ! -e node_modules/typescript
+ && npm ls --omit=dev >/dev/null \
+ && test ! -e node_modules/tsx && test ! -e node_modules/typescript && test ! -e node_modules/prisma
 
 FROM node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20 AS run
 ARG P=ai-workers/problem-1-pathway-setup-and-form-filling
