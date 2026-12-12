@@ -37,15 +37,16 @@ export const options = {
     stages: [{ duration: RAMP, target: load.vus }, { duration: STEADY, target: load.vus }, { duration: "30s", target: 0 }] } },
   thresholds: {
     server_errors: [{ threshold: "rate<0.05", abortOnFail: true, delayAbortEval: "1m" }],
-    "http_req_duration{route:case_list,expected_response:true}": ["p(95)<300"],
-    "http_req_duration{route:case_page,expected_response:true}": ["p(95)<300"],
-    "http_req_duration{route:form_fill_read,expected_response:true}": ["p(95)<300"],
-    "http_req_duration{route:save_answer,expected_response:true}": ["p(95)<600"],
+    "http_req_duration{route:case_list,expected_response:true}": ["p(95)<=300"],
+    "http_req_duration{route:case_page,expected_response:true}": ["p(95)<=300"],
+    "http_req_duration{route:form_fill_read,expected_response:true}": ["p(95)<=300"],
+    "http_req_duration{route:save_answer,expected_response:true}": ["p(95)<=600"],
+    // a route whose every answer was not 2xx has no real p95 (k6 reports 0 ms and passes the line above): cross a threshold
+    "http_req_failed{route:case_list}": ["rate<1"], "http_req_failed{route:case_page}": ["rate<1"],
+    "http_req_failed{route:form_fill_read}": ["rate<1"], "http_req_failed{route:save_answer}": ["rate<1"],
     "storm_stops": ["count<1"],
     "http_reqs{route:case_list}": ["count>=0"], "http_reqs{route:case_page}": ["count>=0"],
     "http_reqs{route:form_fill_read}": ["count>=0"], "http_reqs{route:save_answer}": ["count>=0"],
-    "http_req_failed{route:case_list}": ["rate>=0"], "http_req_failed{route:case_page}": ["rate>=0"],
-    "http_req_failed{route:form_fill_read}": ["rate>=0"], "http_req_failed{route:save_answer}": ["rate>=0"],
   },
   summaryTrendStats: ["med", "p(90)", "p(95)", "p(99)", "max"],
 };
@@ -107,9 +108,9 @@ export function teardown(s) {
 }
 
 export function handleSummary(data) {
-  const meta = { base: BASE, commit: __ENV.SEC3_COMMIT || "unknown", run: __ENV.SEC3_RUN || "local", started: data.setup_data?.started ?? "unknown",
+  const meta = { base: BASE, commit: __ENV.SEC3_COMMIT || "unknown", run: __ENV.SEC3_RUN || "local", started: data.setup_data?.started ?? "unknown", setupDone: Boolean(data.setup_data?.started),
     firmsToday: Number(__ENV.SEC3_FIRMS_TODAY ?? "1"), firms: load.firms, vus: load.vus, ramp: RAMP, steady: STEADY };
-  const { markdown, misses } = reportTable(data, meta);
+  const { markdown } = reportTable(data, meta);
   const out = __ENV.SEC3_OUT || ".";
-  return { stdout: markdown + `\nMisses: ${misses.length ? misses.join(", ") : "none"}\n`, [`${out}/sec3-report.md`]: markdown, [`${out}/sec3-summary.json`]: JSON.stringify(publicSummary(data), null, 1) };
+  return { stdout: markdown, [`${out}/sec3-report.md`]: markdown, [`${out}/sec3-summary.json`]: JSON.stringify(publicSummary(data), null, 1) };
 }
