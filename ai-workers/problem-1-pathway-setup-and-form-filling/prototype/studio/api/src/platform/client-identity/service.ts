@@ -18,6 +18,7 @@ import { logPort } from "../observability/log.ts";
 import { firmAllows } from "./firm-allows.ts";
 import { clientActorWord, type ClientContext } from "./keys.ts";
 import { CLIENT_LOCAL_TTL_SECONDS, ClientLocalIdentity } from "./local.ts";
+import { portalOn } from "./portal-switch.ts";
 
 type Tx = Prisma.TransactionClient;
 export const CLIENT_IDENTITY_PORT = Symbol("ClientIdentityPort");
@@ -145,7 +146,8 @@ export class ClientIdentity {
   async case(c: ClientContext, id: string) {
     if (!UUID.test(id)) return notInFirm("case");
     const [row] = await this.ownCases(c, id.toLowerCase());
-    return row ? view(row) : notInFirm("case");
+    // CP1-PORTAL-SWITCH: the case's portal switch (its own value, else the firm's default), for the portal's later reads.
+    return row ? { ...view(row), portalOn: await portalOn(this.db, c.firmId, row.id) } : notInFirm("case");
   }
 
   private async ownCases(c: ClientContext, caseId?: string) {
