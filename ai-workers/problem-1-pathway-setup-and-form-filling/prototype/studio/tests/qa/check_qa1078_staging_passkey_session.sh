@@ -22,12 +22,14 @@ pick() {
   return 1
 }
 if [ $# -ge 1 ]; then cands=("$1"); else cands=($(gh api "repos/$REPO/actions/workflows/staging-walk.yml/runs?branch=main&status=success&per_page=10" --jq '.workflow_runs[].id')); fi
-pick "${cands[@]}" || { echo "FAIL  QA-1078: no staging-walk run (${cands[*]:-none}) has a walk job that ran and printed walk lines"; exit 2; }
+{ [ ${#cands[@]} -gt 0 ] && pick "${cands[@]}"; } || { echo "FAIL  QA-1078: no staging-walk run (${cands[*]:-none}) has a walk job that ran and printed walk lines"; exit 2; }
 fail=0
 ok()  { echo "PASS  QA-1078: $1"; }
 bad() { echo "FAIL  QA-1078: $1"; fail=1; }
 echo "staging-walk run $run (job $job)"
-grep -q 'PASS  walk: email, then Sign in with a passkey: signed in' <<<"$log" && ok "a passkey signs in on staging (step 4)" || bad "step 4 (passkey sign-in) did not pass"
+# a broken passkey sign-in is another failure, not QA-1078 (review on #6509): exit 2 with its own line
+grep -q 'PASS  walk: email, then Sign in with a passkey: signed in' <<<"$log" || { echo "FAIL  step 4 (passkey sign-in) did not pass in run $run: not QA-1078, the sign-in itself (R1.5 c3)"; exit 2; }
+ok "a passkey signs in on staging (step 4)"
 if grep -q 'WARN  walk: stopped:' <<<"$log"; then bad "the walk stopped after the passkey sign-in: $(grep -m1 'WARN  walk: stopped:' <<<"$log" | cut -c1-160)"; else ok "the walk did not stop"; fi
 if grep -qE 'PASS  walk: removed the passkey this walk added \(Profile › Remove: "Passkey removed\."\): the list' <<<"$log"; then
   ok "the passkey-signed-in session removed its passkey after a page load"
