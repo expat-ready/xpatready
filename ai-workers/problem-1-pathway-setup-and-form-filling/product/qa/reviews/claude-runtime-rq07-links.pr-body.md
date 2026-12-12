@@ -64,6 +64,12 @@ On the demo: nothing visible yet (API only; the badge on the case page is part 2
 * Reviewer N3: the "link ended" audit line stores the other case's number, not its id.
 * After the fixes, on a fresh isolated copy: `check_case_rq07_case_links.ts` **23/23, exit 0**; `check_pf12_walls.ts` 111, `check_pf11x_p2_export_schema.ts` 16, `check_pf11x_case_firm_export.ts` 18, all exit 0.
 
+## Review round 2 (diff 885d972ecc..711847f269): reviewer Approve, breaker Approve, on 711847f269
+* Reviewer: 0 Important, 2 Nit. N4: DW3's line matches any "permission denied"; N5: M4 deletes the case as the table owner, not the app role (the reviewer's probe as xr_app cascades). Not changed, so the approved head stays: both are test tightenings, left for part 2's PR.
+* Breaker: nothing new. Every route to a DELETE as xr_app or xr_staff_bypass is refused (a temporary trigger, a pg_temp SECURITY DEFINER function, a CTE, a temporary view, TRUNCATE; a rule or disabling the trigger is "must be owner"). The demo reset's own call (demo.ts:672, `tx.case.deleteMany`) still takes a removed case's links.
+* The breaker also observed a risk, not a finding: pf12_firm_walls's default privileges give xr_data DELETE on new tables, so a later blanket `GRANT … ON ALL TABLES … TO xr_data` would bring DELETE back. PF-15b, PF-21b and PF-10a's kept tables share this risk. Recommendation: a guard row (a check that the kept tables hold no DELETE for xr_data), for the tech lead's register.
+* This commit adds only the two reports and this note (records only).
+
 ## Questions
 1. **`.mergify.yml` (the founder's gate file, one line):** `prisma/schema/case-links.prisma` is not on the `case-side` list; `api/src/case-links.ts` already matches `case-*.ts`. Recommendation: the tech lead adds the schema file to `case-side` and runs `migration-slots.py mergify --write` in a records batch so `case-links` gets its own `mig-` slot. Until then this migration is named `shared` (the strictest slot), as `migration-slots.py` prescribes for a new schema file.
 2. **Who ends a link (AG-07 D9 Q133):** built with `agent/case:edit`, the same key as linking. Recommendation: keep it; a manager-only key can come with Q133's answer.

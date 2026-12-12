@@ -70,3 +70,53 @@ below), so each fix is a few lines in the check.
 I ran `git checkout 885d972ecc` in the shared working tree to review that exact commit. The author's agent then committed `a5fd1511a2` ("PR body for the qa PR opener") on top of the detached HEAD. I put the branch back with `git checkout claude/runtime-rq07-links && git merge --ff-only a5fd1511a2`: a fast-forward, with no history rewritten. The branch now ends at `a5fd1511a2` locally and has not been pushed. That commit only adds the PR-body record, so it does not change the code reviewed here.
 
 Reviewer: Changes 885d972ecc45ec1e830f949149e1e771a91c89c8
+
+---
+
+# Review, round 2 (diff only): 885d972ecc..711847f269
+
+Scope (REVIEW.md §6): only `git diff 885d972ecc45ec1e830f949149e1e771a91c89c8..711847f269706aa5d706f6651e0901b791650b56`. I read the files in place on the branch, with no checkout this time. Nothing outside that diff is raised.
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+## What I ran (at 711847f269)
+* `check_case_rq07_case_links.ts` on a fresh isolated copy `rq07rv` :4741: **23/23 PASS**.
+* `check_pf12_walls.ts`: **111 passed, 0 failed**. The INSERT trigger added to `case_link_guard` still sorts after `0_pf12_firm_first`, and the function's ownership is unchanged. `check_pf11x_case_firm_export.ts`: **18 passed, 0 failed**, now reading `case-links.prisma`.
+* Probes on the copy, before stopping it:
+  - (a) Run as `xr_app`, the DW3 break line's sequence fails with `permission denied for table case_link`, raised at the trigger's DELETE: the right error.
+  - (b) **Mutation:** I granted DELETE back to `xr_data` and ran the same sequence. The link was deleted (rows 0). So the breaker's bypass (a DELETE from the caller's own trigger passes the depth test) was real, and the new `REVOKE` is what closes it. I revoked the grant again afterwards.
+  - (c) A case delete run as `xr_app` (the demo reset's role) still takes its link through the cascade (0 links left). The foreign key's cascade runs with the table owner's rights, as the migration comment says.
+
+## Round-1 findings
+| # | Status | Evidence in the diff |
+|---|---|---|
+| I1 | **Fixed** | A new DW4 pass line has `own` end an A1→A3 link from A1 and asserts 200, ENDED, `other.id === null`, `canOpen === false`, A3's number, and A3's id nowhere in the body. If `case-links.ts:99` returned the id, this line would fail. DW5 counts updated (4 created on A1, 1 ended on A1, 6 in total). |
+| I2 | **Fixed** (root cause: the allowed path was untested; the code was already right) | New line M4: a direct delete is refused (`never deleted`), deleting case c1 succeeds, and 0 links are left. The MUT insert moved from c1 to c2 because c1 is gone, which is correct. |
+| N1 | Fixed | `firm-sections.ts:87` now lists `"case-links"`. |
+| N2 | Fixed | `case-links.ts:74-76`: `for no key update`, and the comment now gives the real reason (neither case changes firm or goes away under the insert). |
+| N3 | Fixed | `case-links.ts:98`: the audit stores `otherCaseNumber`, never the id. |
+
+## The breaker's additions (in the diff), checked
+* `REVOKE DELETE, TRUNCATE ON "case_link" FROM xr_data` (`migration.sql:75`). The app role loses the right (probe a). The cascade still works for the app role (probe c). The comment names the matching kept-table precedents (PF-15b, PF-21b, PF-10a).
+* `case_link_guard` now fires on INSERT too (`migration.sql:41-60`). A new link must be ACTIVE and `created_at := now()`. On an end, `ended_at := now()`, reached only after the ACTIVE → ENDED and frozen-columns test. CHECK constraints run after BEFORE triggers, so `case_link_status_ok` still holds. The service's `endedAt: new Date()` is overwritten, and the response reads the stored value back. DW3's break line shows that writing a link as ENDED is refused, and that a back-dated create or end is stamped with the database clock.
+* `case_link_by_ok` now requires `^[A-Za-z0-9:._@-]{1,200}$` on `created_by` and, when set, `ended_by`. `staff:<uuid>` matches. A blank or tab value is refused (DW3 break line). `case_link_status_ok`'s ended_by test is now just NOT NULL, because the pattern covers blanks.
+
+## New findings in the diff
+### N4 (Nit): the via-trigger assertion matches any "permission denied"
+* **Where:** `tests/check_case_rq07_case_links.ts:136` (`/permission denied/.test(viaTrigger)`).
+* **Bug class:** loose assertion.
+* **The problem:** if `xr_app` ever lost the right to create a temp table or a temp function, the line would still pass without reaching the DELETE.
+* **Fix:** match `/permission denied for table case_link/`, which is the text it gives today (probe a).
+
+### N5 (Nit): M4 runs the case delete as the owner, not as the app role
+* **Where:** `tests/check_case_rq07_case_links.ts:201` (scratch copy, `xr_studio`).
+* **Bug class:** test runs as a stronger role.
+* **The problem:** the demo reset deletes cases as `xr_app`, which now has no DELETE on `case_link`. The cascade still passes because it runs with the table owner's rights (probe c), but no line proves that for the app's role.
+* **Fix (optional):** in DW3's `asApp` block, delete a spare fixture case that holds a link and assert its links are gone.
+
+## Questions
+Unchanged from round 1 (1 to 5). Nothing new is left out in this diff.
+
+Verdict: every round-1 Important is fixed, with a test that fails without the fix. The breaker's changes are sound and tested. No Important is open; the two Nits do not block. The tree is untouched: the branch is still `claude/runtime-rq07-links` at `711847f269`.
+
+Reviewer: Approve 711847f269706aa5d706f6651e0901b791650b56

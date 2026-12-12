@@ -79,3 +79,59 @@ affected: the service always writes `staff:<id>`.
   xr_wall_reader as SECURITY DEFINER, and grants as before.
   Two notes, not findings. With `psql -1`, the file's own COMMIT gives "WARNING: there is no transaction in progress", and
   the rollback silently drops every link row; there were 15 on this copy.
+
+## Round 2: 885d972..711847f (diff only)
+
+Fresh isolated copy `rq07bk2` on :4745, stopped afterwards. The author's check passed 23/23 first. Attacks ran as
+`set role xr_app` with `app.firm_id` set to firm A (script /tmp/claude-0/s/499199026858/scratchpad/r2.sql). The round 1
+service attacks were run again in this process (t/b2.ts).
+
+**M1 is fixed.** `has_table_privilege('xr_app','case_link','DELETE'|'TRUNCATE')` returns `f|f`, and the same holds for
+xr_staff_bypass. Each of these attempts as xr_app now fails with `ERROR: permission denied for table case_link`:
+- the round 1 pg_temp trigger delete;
+- a `SECURITY DEFINER` function in pg_temp (it runs as xr_app anyway);
+- a plain DELETE, a DELETE inside a CTE, and TRUNCATE;
+- the same after `set local role xr_staff_bypass`;
+- a DELETE through a temp view.
+
+`create rule … on case_link` and `alter table case_link disable trigger` fail with `must be owner of table case_link`.
+Prisma `caseLink.deleteMany` as xr_app fails (500). None of the SECURITY DEFINER functions xr_app may run contains a
+`DELETE FROM` (catalogue query on pg_proc). plat_firm_rows_left only reads (dynamic `SELECT EXISTS`).
+
+**A case's removal still cascades.**
+- As xr_app, `delete from runtime_case where id=A3` takes A3's 3 links (`3` → `0`), and A1 stays.
+- The demo reset's form (demo.ts:672, `tx.case.deleteMany({ where: { workspaceId, firmId, … } })` inside
+  `withFirm(FA, $transaction)`, through the real Db pool as xr_app) answers `{count:1}`. The links went from 12 to 7, and
+  the removed case has 0 links left.
+
+**m1 is fixed.**
+- Inserting `status='ENDED'` fails with `a link is made ACTIVE; it ends later`.
+- A NULL status fails NOT NULL, and an ACTIVE row with `ended_by` fails `case_link_status_ok`.
+- `created_at '1990-01-01'` is stamped `now()`, and ending with `ended_at '1900-01-01'` is stamped `now()`, so
+  `ended_at >= created_at` holds.
+- Changing `ended_by` alone, or `ended_at` on an ENDED row, is still refused by the guard.
+- `insert … on conflict do nothing` into an active pair inserts 0 rows.
+
+**m2 is fixed.** These are refused by `case_link_by_ok`, both as created_by and as ended_by where tried:
+- `E'sql\n'` (so `$` does not match before a trailing newline);
+- a tab, `'é'`, `''`, 201 characters, and `'a b'`.
+
+200 characters and `staff:abc` pass.
+
+**The other changes held.**
+- The lock is now `FOR NO KEY UPDATE`. Run again: 8 links at once gave one 200 and seven 409 LINK_EXISTS. 6 ends at once
+  gave one 200 and five 409 LINK_ENDED. A link and an end at once gave a clean 409 and a 200. 15 mixed links gave
+  9 × 200 and 6 × 409, with no deadlock and no 500. Audit lines still match rows: 12/12 made and 3/3 ended.
+- The end audit's detail now carries `otherCaseNumber`, not `otherCaseId`. A view.own end showed the number only, both in
+  the answer and in the detail.
+- The wrong firm in the context, a session firm that does not match, no view key, and firm B ending A's link all still
+  answer 404.
+- rollback.sql followed by `prisma migrate deploy` restores the revoke (`f|f`) and all four triggers.
+- The `CASE_AREA_FILES` entry "case-links" is a one-line list change; nothing to attack.
+
+**Observation, not a finding:** the fix depends on the grant staying revoked. pf12_firm_walls set
+`ALTER DEFAULT PRIVILEGES … GRANT … DELETE ON TABLES TO xr_data`, so a later blanket
+`GRANT … ON ALL TABLES … TO xr_data` would bring DELETE back. The trigger's depth test alone would then let the round 1
+bypass through again. The same is true for the kept tables of PF-15b, PF-21b and PF-10a.
+
+No new findings in round 2.
