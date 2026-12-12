@@ -118,3 +118,60 @@ Verdict: Request changes ef445c026a
    because CloudTrail ruled that cause out.
 3. Pre-existing, `prototype/studio/web/src/components/workspace.tsx:101-111` and `:264-276`: a full load trusts the stale
    "local" list for the active tab and for closed tabs. This goes to a later row; it is not fixed in this PR.
+
+---
+
+# r2: diff only, `ef445c026a..ee33cd2df7` (REVIEW.md §6 round 2)
+
+Head reviewed: `ee33cd2df7617839c6cd1ffb1e3927bb1a20286d`. I read only the diff. I raise nothing outside it.
+
+**0 Important, 1 Nit, 0 Pre-existing** (new in this round; round 1's Pre-existing 3 is unchanged and goes to a later row)
+
+## Round-1 findings
+1. **Important 1 (stale copy wins): fixed. This fixes the root cause of that finding.** See
+   `web/src/components/workspace.tsx:270-284`.
+   * The shown tab (`on`) keeps the address `load()` gave it.
+   * Every other tab whose id is in the person's list takes the person's copy (path and title, `nav + 1`). It does not
+     when that address is already held by another shown tab, so no item ends up in two tabs.
+   * The join then filters by address and id over the updated tabs.
+   * Can it make a repeated item? The person's own list holds each item once. The guard checks each new path against the
+     other tabs' original paths. So two updated tabs cannot meet on one item, and an updated tab cannot meet an
+     unchanged one. In the worst case a tab stays at its older address, which is safe.
+   * Ids: the update keeps ids as they are, and the join still refuses a shown id. So there is still no second `TabHost`
+     with the same key.
+   * Unmounted tabs (`mounted` is `new Set([active])` after a load) change off screen. If a person opened one before the
+     session came back, `nav + 1` simply moves it, as a Back would.
+   * The `setWs` condition now also fires when only paths changed. That is right.
+   * The new browser case kills the round-1 rule as a mutant (8/9, `bAt ["/account/licence"]`). I took this from the
+     builder's evidence; I did not re-run it, as you asked.
+2. **Nit 2 (stale comment): fixed.** `tests/check_qa1078_passkey_refresh.ts:13-14` now says `--cognito username` is
+   expected to fail, and that `fake` must pass.
+3. **Pre-existing 3, and the "report only" label in `staging-walk.yml`:** suggested as their own rows. Accepted; they are
+   not this PR's work.
+
+## New in this diff
+4. **Nit: the new browser case plants addresses the "local" list can never hold.**
+   * Where: `tests/check_qa1078_typed_address_tabs_browser.ts:120-124`.
+   * Bug class: test setup not reachable in real use.
+   * The case writes `/account` and `/account/licence` into `xr.workspace.v1:local`. The save effect never puts a staff
+     page there (`workspace.tsx:140`, the `STAFF` filter). So the planted "local" list is not a state the app can make.
+   * The rule under test is the same for any address, and the mutant is still killed, so this does not block.
+   * Fix (optional): plant a Studio address that is not a staff page for tab B's old address. That mirrors a real
+     background tab.
+
+## Checks this round
+* I linted the new `workspace.tsx` through stdin (`npx eslint --stdin`): 7 errors. The round-1 file gives the same 7 in the
+  same mode, all on lines this diff did not touch, so stdin picks up another config. The diff adds no lint finding. On the
+  real file the builder reports exit 0 for eslint, and I got exit 0 for it in round 1.
+* No personal names, secrets or values in the diff.
+* PR body: the round-1 evidence is updated (9/9 on runtime_qa1078e, mutant 8/9, PF-31 76/76, QA-1075 11/11).
+
+Risky PR (§5): round 1's one Important is fixed. Nothing is left open.
+
+Verdict: Approve ee33cd2df7
+1. Round-1 Important 1 (`web/src/components/workspace.tsx:270-284`): fixed. Only the shown tab beats its kept copy; other
+   tabs with a kept id take the person's copy.
+2. Round-1 Nit 2 (`tests/check_qa1078_passkey_refresh.ts:13-14`): fixed.
+3. Round-1 Pre-existing 3 and the `staging-walk.yml` label: left for their own rows (Lead to add).
+4. Nit, new (`tests/check_qa1078_typed_address_tabs_browser.ts:120-124`): the case plants staff addresses in the "local"
+   list, which the app never writes there. Optional: use a Studio address. Does not block.
