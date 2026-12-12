@@ -31,6 +31,7 @@ Mutation: the reset's `sessionsEndedAt` update removed in `password.ts` → `tes
 Duplicate check: searched BACKLOG*.md and `history/BACKLOG-done-*.md` (only CP1-PASSWORD names the client's reset; PF-4b's staff reset is the staff plane's Cognito code), open PRs (search "CP1-PASSWORD": records PRs only), `git log origin/main` (no CP1-PASSWORD commit), `qa/BUGS.md` and main's code (no reset door under `/api/portal`; concept R1.62 §6b lists password reset as Not built). Found: none.
 Docs read: none (no new library API: NestJS controllers, Prisma, zod, react-router and react-query as already used in this module).
 Cards: `api/src/platform/MODULE.rows/CP1-PASSWORD.md`, `web/src/MODULE.rows/CP1-PASSWORD.md`.
+Route sweep (gates, LR-074): the three new writes are on `tools/safety/route-sweep.ts` ALLOW with their reasons, for the tech lead's review: forgot (no session yet, one answer), reset (the one-time token is the only key), change (guarded by @PortalClient, which the sweep does not read, like session/end on the P7 baseline). Without them `gates` reports the three as unguarded (run 48939763449); with them the sweep and its self-test exit 0, eslint passes.
 
 On the demo: http://localhost:4400/portal/sample-firm/sign-in → Forgot your password? → the email; the link lands in the demo inbox (/inbox). Signed in: Home → Password and sign-in.
 Cost: US$0 (live AI off, no paid call). Context share: about 50%.
