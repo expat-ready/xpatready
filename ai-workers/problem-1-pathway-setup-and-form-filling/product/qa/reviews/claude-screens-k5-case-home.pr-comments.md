@@ -12,6 +12,8 @@ Fresh reviewer: Approve 9938854a912241071702fa5ef89b312a4ec7831f
 
 Fresh reviewer: Approve 646065fd3e5dcebdd459b457a7481f7989633ea5
 
+Fresh reviewer: Approve 9db57982bcbc218b884c2c701f30c7252d510ca1
+
 ## For the Lead
 * Head after 9938854a91: one records-only commit (this file and the fresh reviewer's one-line note in `screens/PL-22-K5/review.md`); no app, test or body change. If the gate needs an Approve on that exact head, a diff-only look or claude[bot]'s review (PIPE-GATE-BOT) covers it.
 * Then: `gh pr ready 6660` and the label `review: approved`.
@@ -20,3 +22,4 @@ Fresh reviewer: Approve 646065fd3e5dcebdd459b457a7481f7989633ea5
 * CI parts (7) on e58ea5882c was this PR's: three suites waited for the client line, now in Details. Fixed in the next commit (tests only), needs a diff-only review; parts (6) and (8) are main's (#6682), re-run after it merges.
 * After 646065fd3e (Approved, diff-only): one records-only commit (this file and the reviewer's one-line note in review.md). Then the label `review: approved` again (P-318), and the re-run of parts (6) and (8) once #6682 merges.
 * Merge queue left on shard (6): the demo smoke walk found the case page by the reference in the h1 (moved to Details by K5). Fixed in the next commit (`tools/demo-smoke.mjs`, one line; M4 13/13 on a fresh copy); needs a diff-only review, the label again and a re-queue.
+* After 9db57982bc (Approved, diff-only): one records-only commit (this file and the reviewer's note). Then the label `review: approved` again and a re-queue (the Mergify box on its queue comment).
