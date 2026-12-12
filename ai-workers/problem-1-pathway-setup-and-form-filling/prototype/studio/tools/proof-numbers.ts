@@ -1,0 +1,17 @@
+// PL-14 (R1.80; CR-831): prints the Trust page's "By the numbers" as one markdown line for the pitch. It asks the same
+// open read the strip shows (GET /api/public/coverage, IR-14: the published releases), so the line and the page never
+// differ; nothing here is typed by hand. Read-only, no person, US$0.
+//   tsx studio/tools/proof-numbers.ts [port]        (default 4400; exit 1 when the read fails)
+import { PROOF_KEYS, proofWord } from "../web/src/modules/platform/trust/proof-words.ts";
+
+const port = Number(process.argv[2] ?? 4400);
+const res = await fetch(`http://localhost:${port}/api/public/coverage`, { headers: { accept: "application/json" } }).catch((e: Error) => { console.error(`The coverage read could not be reached on :${port}: ${e.message}`); process.exit(1); });
+if (!res.ok) { console.error(`GET /api/public/coverage answered ${res.status}`); process.exit(1); }
+const body = (await res.json()) as Record<string, unknown>;
+const parts = PROOF_KEYS.map((k) => {
+  const n = body[k];
+  if (typeof n !== "number" || !Number.isInteger(n) || n < 0) { console.error(`The coverage read has no whole number for ${k}`); process.exit(1); }
+  return `**${n}** ${proofWord(k, n)}`;
+});
+const day = new Date().toLocaleDateString("en-CA", { day: "numeric", month: "short", year: "numeric" });
+console.log(`${parts.join(" · ")} (generated from the published configuration releases, ${day}; form editions are Sample until each carries an official source)`);

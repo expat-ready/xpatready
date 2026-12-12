@@ -6,7 +6,7 @@
 //      log and export links (BR-9 pass); fail: the Case Officer sees no names and neither link;
 //   C  the states, each answer stood in: the live read failing (the words, no numbers), a mismatch (Needs attention, from
 //      line n, no content), stopped at the deadline, too soon (the server's words, the button disabled);
-//   B  public /trust with no session: four cards, the banner, "As of", no request to /api (BR-8); fail: the same recorder
+//   B  public /trust with no session: four cards, the banner, "As of", no request to /api but PL-14's open coverage read (BR-8); fail: the same recorder
 //      catches a planted fetch; Pricing links to it;
 //   PL-5 (R1.80): the security card (the SOC 2 line, security.txt, the overview link), the subprocessors card from the one list,
 //   the printable overview page /trust/security (no /api request, the print button hidden in print), axe at 375, 1024, 1440;
@@ -167,7 +167,10 @@ try {
   ok("B: the public page needs no sign-in: the banner, four cards (no Your data), the counsel line on each, and the claims file's date",
     pubCards === 4 && (await q.locator('[data-trust-card="data"]').count()) === 0 && (await q.locator("[data-trust-counsel]").allTextContents()).every((c) => c.includes(COUNSEL))
       && ((await q.locator("[data-trust-asof]").textContent()) ?? "").includes(AS_OF) && (await q.locator("[data-trust-proof]").count()) === 0, pubCards);
-  ok("BR-8 pass: the public page sends no request to /api", calls.length === 0, calls);
+  // PL-14 (R1.80): the "By the numbers" strip makes the page's one read, IR-14's open coverage read of the published
+  // releases (no person, no firm or case data); any other /api request still fails BR-8 here.
+  const OPEN_READ = "/api/public/coverage";
+  ok("BR-8 pass: the public page sends no request to /api but PL-14's open coverage read", calls.every((c) => new URL(c).pathname === OPEN_READ), calls);
   await q.evaluate(() => fetch("/api/platform/trust/live").catch(() => undefined)); await q.waitForTimeout(300);
   ok("BR-8 fail: the same recorder catches a planted fetch to /api", calls.some((c) => c.includes("/api/platform/trust/live")), calls);
   await shot(q, "B-public-1440");
@@ -190,6 +193,8 @@ try {
       && ((await q.locator("[data-trust-subprocessors] [data-trust-counsel]").textContent()) ?? "").includes(COUNSEL), subs);
   ok("PL-5 fail: a list with one entry fewer would not match the page", JSON.stringify(subs) !== JSON.stringify(SUBPROCESSORS.slice(1).map((x) => x.id)));
   await shot(q, "PL5-public-1440");
+  // PL-14: the /trust strip's open coverage read is recorded above; the overview page is judged on its own requests.
+  await q.locator("[data-proof] [data-proof-value]").first().waitFor(); calls.length = 0;
   await q.locator("[data-trust-overview-link]").click(); await q.waitForURL(/\/trust\/security$/); await q.locator("[data-security-overview]").waitFor();
   await q.waitForTimeout(500);
   ok("PL-5: the overview page shows the banner, the SOC 2 line, the four public cards, the subprocessors and Print or save as PDF; no request to /api",
