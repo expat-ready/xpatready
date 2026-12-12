@@ -37,6 +37,9 @@ Reviewer: Changes (1 Important, 2 Nit; `screens/CP1-PORTAL-SWITCH/review.md`). B
 * Breaker F1 Major (two default clicks at once wrote a "saved unchanged" line): fixed: `pg_advisory_xact_lock` per firm before the read; fail test, and the mutation without the lock fails it.
 * Breaker F3 Minor (rollback leaves the stored default): the rollback note now says so; harmless (nothing reads it once the code is rolled back).
 
+## CI fix after round 2 (head 5370582, part 12)
+`pr-suites` part 12 failed `check_pf28_inputs.ts`: its sweep probes `PUT …/portal-switch` with an id no case has, and the route looked the case up (404) before reading the body, where PF-28 wants 422. Fixed: a malformed id is still the one 404 before the body; then the body (422); then the case (404). New fail case in `check_cp1_portal_switch.ts` (wrong body on an unknown id → 422; on a malformed id → 404): 33 passed. `check_pf28_inputs.ts` on a fresh isolated copy (`isolated.sh runtime_pf28sw 4433 … PLATFORM_IDENTITY=local`): exit 0, 52/52. `npm run typecheck`: no new errors. Part 9 (`check_csv1_inputs.ts`, main's `case-links.ts`) is main's: fix lane CSV1-RQ07-ZOD.
+
 ## Not built (said here)
 * A staff screen for the toggle and the default (the row says runtime; the routes are ready for a screens row).
 * The messaging and firm-produced-documents switches (later rows, as the row says).

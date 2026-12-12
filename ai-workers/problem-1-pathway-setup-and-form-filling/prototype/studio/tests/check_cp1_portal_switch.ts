@@ -170,6 +170,10 @@ try {
   // SW6: a wrong body
   const bad = await sw(tOwner, A1, "yes"), extra = await call(base, "PUT", `/api/platform/cases/${A1}/portal-switch`, { token: tOwner, body: { on: true, by: "x" } });
   ok("CP1-PORTAL-SWITCH SW6 fail: \"on\" not a true/false, or an unknown field → 422 naming the field, nothing changed", bad.status === 422 && !!bad.body.fields?.on && extra.status === 422 && rows().split(",").includes(`${A1}=false`), [bad.body, extra.body]);
+  // PF-28's order (its sweep probes with an id no case has): a bad body is 422 before the case is looked up; a malformed id
+  // is the one 404 before the body is read.
+  const unknownBad = await sw(tOwner, randomUUID(), "yes"), malformedBad = await sw(tOwner, "not-a-uuid", "yes");
+  ok("CP1-PORTAL-SWITCH SW6 fail: PF-28's order: a wrong body on an unknown case id → 422; on a malformed id → the one 404", unknownBad.status === 422 && !!unknownBad.body.fields?.on && malformedBad.status === 404, [unknownBad.body, malformedBad.body]);
 
   // SW4: one audit line per change
   const trail = sql(`select string_agg(action || ' ' || regexp_replace(actor, '[0-9a-f-]{36}', 'id') || ' ' || coalesce(detail->>'portalOn_before', '-') || ' ' || coalesce(detail->>'portalOn_after', '-'), ' | ' order by at, id)

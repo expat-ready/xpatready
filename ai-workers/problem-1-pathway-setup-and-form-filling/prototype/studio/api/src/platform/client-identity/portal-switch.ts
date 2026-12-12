@@ -63,8 +63,10 @@ export class PortalSwitch {
 
   /** PUT { on } (agent/portal:configure-visibility): staff set the case's switch; one audit line when it changes. */
   async set(ctx: StaffContext, caseId: string, input: unknown) {
-    const id = await withFirm(ctx.firmId, () => this.ownCase(this.db, ctx, caseId));
+    // PF-28's order: a malformed id is the one 404 before the body is read; then the body (422); then the case (404).
+    if (typeof caseId !== "string" || !UUID.test(caseId)) return notInFirm("case");
     const { on } = parseInput(Switch, input);
+    const id = await withFirm(ctx.firmId, () => this.ownCase(this.db, ctx, caseId));
     return withFirm(ctx.firmId, () => this.db.$transaction(async (tx) => {
       // One row per case (CP9-1's unique key): made first if missing (null: still the firm's default), then locked, so two
       // requests on the same case run one after the other and each change writes its one line.
