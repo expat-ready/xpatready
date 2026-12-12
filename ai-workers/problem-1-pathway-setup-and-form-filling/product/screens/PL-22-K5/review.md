@@ -65,3 +65,26 @@ Reviewer: Changes 7fa10e08a87a74c4373832b00fdbe623ccec171c
 
 **Verdict: Approve.**
 Reviewer: Approve 5c831837e2670cb72c07ea2bd79c13a0dfe91735
+
+## Fresh reviewer (whole head 60be249e94)
+**Reviewed:** the whole head `60be249e9464e2419c54f312fa7e74e5cbadab61` against origin/main 767d3bee7 (REVIEW §6), in a fresh context with no earlier round on this PR. I read the app diff (`case-overview.tsx`, `cases.tsx`), the K5 suite, the helper and all 26 edited suites. I also searched the suites the PR did not edit for the moved header items. I ran my own copy (`k5fresh`, port 4473, golden load PASS, now stopped): the K5 suite passed **26/26** (`JOURNEY_STRICT=1`), C9.5 ran **35/36**, and I walked the page at 1024 px. Journey: `journey-test-fresh-reviewer-2026-12-12.md`, **8/10, pass**. Risky PR (§5): no.
+
+**Summary: 1 Important, 1 Nit, 0 Pre-existing new** (round 1's Pre-existing 5 and 6 stand; I do not repeat them).
+
+**F1. Important: two live suites the PR did not update still read the moved items from the h1, so they fail** (bug class: stale suite after a move; "the case-page suites still pass" is not proved).
+* `tests/check_c95_release_update_browser.ts:116` checks `/Release \d+/` in `p.locator("h1").innerText()`. The release pill has moved from the h1 to Details (`cases.tsx:461-462`). Run on my copy: `FAIL  C9.5 BR-1: the case header now reads the new release`, 35/36.
+* `tests/runtime/check_runtime_r1c.cjs:89` waits for a visible level-1 heading named `R1C-<run>` (the reference, no longer in the h1, which now holds only the title from `caseTitle`) and a visible `[data-case-release]` (now hidden in closed Details). Run on my copy, it fails at this line. My visitor-visa setup was only partial, so the other R1c fails I saw are noise. This line fails on the code alone.
+* Neither suite is quarantined (`run-suites.sh:145`). Both are in run-suites (R1 group `:446-451`; C9.5 by name). The PR's run list and "Not re-run" list name neither. `pr-suites` was skipped on this head, so CI has not caught them either.
+* **Fix:** C9.5:116: open Details (`caseDetails.openCaseDetails(p)`) and read `[data-case-release]`. R1c:89: check the reference in `[data-case-own-reference]` after `openCaseDetails(o)`, keeping the release check. Then run both by their usage lines and list them with exit codes in the PR body.
+
+**F2. Nit: the closed Details body has `hidden`, so find-in-page cannot open it** (bug class: hidden content not findable). `case-overview.tsx:113` sets `hidden={!open}` on the body inside the native `<details>`. Chrome opens a closed `<details>` when Ctrl+F matches text inside it, but not text inside an element marked `hidden`. Before this PR the case number was in view. Now an officer who searches the page for it finds nothing. **Fix:** drop `hidden={!open}`. The `<details>` already hides its content, and the `toggle` handler keeps the saved state in step. Not tested by hand; this is read from the code and the HTML rule.
+
+**Checked and holding (no finding):**
+* The app: the `key={c.id}` fix (`cases.tsx:461`), no new request or endpoint, every old header hook inside Details once, and the hand-off unchanged. `peopleLine` is kept on purpose. The `[data-overview-people]` checks that expect 0 in x1, qa77 and w1 are on `/c/:id/overview`, a different page.
+* The 26 edited suites: none weakens an assertion. Selectors scoped to the h1 became page-wide (A24-2 "no reference" is now stricter). `textContent` reads the same values on closed Details. IR-6 now waits on notes without `.catch`, and asserts the people-card count `=== 4`. The `openCaseDetails` helper fails loudly if Details does not open.
+* The K5 suite fails without each rule it names (round 1's reading, re-checked on this head).
+
+**Questions for the tech lead:** round 1's four questions stand (clicks, min-height, V-numbers, the D3 cap). The S-D scores stand as in round 1.
+
+**Verdict: Block** until F1 is fixed (clear fix, no change to the app needed).
+Fresh reviewer: Changes 60be249e9464e2419c54f312fa7e74e5cbadab61
