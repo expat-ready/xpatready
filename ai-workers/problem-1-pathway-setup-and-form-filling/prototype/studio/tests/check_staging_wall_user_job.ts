@@ -14,7 +14,7 @@
 //   tsx studio/tests/check_staging_wall_user_job.ts
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +23,7 @@ import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
 const studio = join(import.meta.dirname, "..");
-const script = join(studio, "tools", "staging-wall-user.sh");
+const script = join(studio, "tools/staging-wall-user.sh");
 const work = mkdtempSync(join(tmpdir(), "wall-job-"));
 const POOL = "ca-central-1_Wall1234";
 const WALL = "wall-owner@sample-solo.example.com";
@@ -81,7 +81,7 @@ function fakeDoors(st: State, door: Door, pwFile: string) {
 const fakeBin = join(work, "bin"); mkdirSync(fakeBin);
 writeFileSync(join(fakeBin, "aws"), `#!/usr/bin/env bash
 echo "$*" >> "$FAKE_DIR/calls.log"
-for a in "$@"; do case "$a" in file://*) n=$(ls "$FAKE_DIR" | wc -l); cp "\${a#file://}" "$FAKE_DIR/in-$n.json";; esac; done
+for a in "$@"; do case "$a" in file://*) n=$(ls "$FAKE_DIR" | wc -l); cp "\${a#file://}" "$FAKE_DIR/in-$n.json"; echo "in-$n.json" >> "$FAKE_DIR/inputs.list";; esac; done
 case "$1 $2" in
   "secretsmanager get-secret-value") case "$*" in
       *AWSPREVIOUS*) [ -f "$FAKE_DIR/prev.json" ] && jq -n --rawfile s "$FAKE_DIR/prev.json" --arg v "$(cat "$FAKE_DIR/prev.ver")" '{VersionId: $v, SecretString: $s}';;
@@ -129,7 +129,7 @@ async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; sec
   return { ...r, calls, dir, st };
 }
 const secretOf = (r: Run) => JSON.parse(readFileSync(join(r.dir, "secret.json"), "utf8")) as Record<string, unknown> & { wall?: { email: string; password: string; totpKey: string } };
-const inputs = (r: Run) => readdirSync(r.dir).filter((f) => /^in-\d+\.json$/.test(f)).map((f) => JSON.parse(readFileSync(join(r.dir, f), "utf8")) as Record<string, unknown>);
+const inputs = (r: Run) => (existsSync(join(r.dir, "inputs.list")) ? readFileSync(join(r.dir, "inputs.list"), "utf8").split("\n").filter(Boolean) : []).map((f) => JSON.parse(readFileSync(join(r.dir, f), "utf8")) as Record<string, unknown>);
 const overridesOf = (r: Run) => (inputs(r).find((j) => j.containerOverrides) ?? null) as { containerOverrides: { name: string; command: string[] }[] } | null;
 const clean = (r: Run, extra: string[] = []) => [SMOKE.password, SMOKE.totpKey, ...(r.st.password ? [r.st.password] : []), ...r.st.keys32, ...r.st.tokens, ...extra].every((s) => !r.out.includes(s));
 const writes = (r: Run) => /admin-set-user-password|put-secret-value/.test(r.calls);

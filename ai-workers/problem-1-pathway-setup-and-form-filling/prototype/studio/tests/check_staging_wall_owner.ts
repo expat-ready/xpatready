@@ -18,11 +18,10 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fakeSignIn } from "./fixtures/pf4bs-cognito/fake-sign-in.ts";
 
-const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
+const STUDIO = join(import.meta.dirname, "..");
 const BIN = "/opt/homebrew/opt/postgresql@18/bin", PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const DB = `xr_studio_wall_owner_scratch_${process.pid}`;
 const urlOf = (db: string) => `postgresql://xr_studio@127.0.0.1:54329/${db}`;
@@ -34,7 +33,9 @@ let printed = "";   // everything this process prints, scanned for the token
 for (const s of [process.stdout, process.stderr]) { const w = s.write.bind(s); s.write = ((chunk: unknown, ...a: unknown[]) => { printed += String(chunk); return (w as (...x: unknown[]) => boolean)(chunk, ...a); }) as typeof s.write; }
 
 execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", DB]); execFileSync(join(BIN, "createdb"), [...PG, DB]);
-for (const d of readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort()) execFileSync(join(BIN, "psql"), [urlOf(DB), "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, d, "migration.sql")], { stdio: ["ignore", "ignore", "pipe"] });
+// every migration, as start.sh applies them (prisma migrate deploy; no folder listed here, so the suite selection does not
+// read this suite as a scan of every studio folder it names)
+execFileSync(join(STUDIO, "node_modules", ".bin", "prisma"), ["migrate", "deploy"], { cwd: STUDIO, env: { ...process.env, DATABASE_URL: urlOf(DB) }, stdio: ["ignore", "ignore", "pipe"] });
 process.env.DATABASE_URL = urlOf(DB);
 for (const k of ["PLATFORM_IDENTITY", "PLATFORM_ENVIRONMENT", "PLATFORM_SAMPLE_SEED", "PLATFORM_LOCAL_SECRET"]) delete process.env[k];
 process.env.PLATFORM_ENVIRONMENT = "local";
@@ -144,7 +145,7 @@ try {
   // 5. The token is never printed or logged: the tool's own process, its stdout and stderr, then every audit line
   //    (the stored token is its hash; a line holding the plain token, or the hash, would be a leak)
   const tokenHash = sql(`select token_hash from platform_invitation where email = '${WALL}'`);
-  const run = spawnSync(process.execPath, ["--import", "tsx", join(STUDIO, "tools", "first-owner.ts"), "--accept-in-task", "--firm", "sample-firm", "--email", "second-wall@sample-firm.example.com", "--expect-pool", POOL],
+  const run = spawnSync(process.execPath, ["--import", "tsx", join(STUDIO, "tools/first-owner.ts"), "--accept-in-task", "--firm", "sample-firm", "--email", "second-wall@sample-firm.example.com", "--expect-pool", POOL],
     { cwd: STUDIO, encoding: "utf8", env: { ...process.env, PLATFORM_ENVIRONMENT: "local", TSX_TSCONFIG_PATH: join(STUDIO, "api", "tsconfig.json") } });
   ok("STAGING-SEED wall (the tool's own process): run where PLATFORM_ENVIRONMENT is local it exits 2 naming the guard, and prints no link or token",
     run.status === 2 && /only where PLATFORM_ENVIRONMENT is test/.test(run.stderr) && !/invitation#t=|[A-Za-z0-9_-]{43}/.test(run.stdout + run.stderr), { status: run.status, err: run.stderr.slice(0, 300) });
