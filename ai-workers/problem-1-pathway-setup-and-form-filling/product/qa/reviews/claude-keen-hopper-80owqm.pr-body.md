@@ -47,6 +47,8 @@ Mutation: dropped one release row in `api/src/coverage.ts` (`rows.slice(1)` befo
 * *Expected path from the structure, not the published snapshot* (Important): kept, with a reason. The expectation must not come from the same snapshot the page reads, or the check would only compare the snapshot with itself (round 1, reviewer N5 and breaker F9). The check renames nothing, so structure and release agree. The page's SQL reads only `config_release` (`coverage.ts`), never the draft. A draft-rename case would be a good addition for the IR-14b follow-up.
 * Browser check on a fresh isolated copy (`screens_ir14c` :4614): **55/55, exit 0**. Web tsc: exit 0.
 
+**CI `fast` on 2e35c5682d (answered in c23aa321dc):** "check_pl20_new_tab_guard.ts … every _blank and window.open( in web/src names its reason" (PL-20, a rule new on main since #5635). The cited official-page link now uses the shared `NewTabLink` with reason "outside site: the form's official canada.ca page". `static-sweeps.mjs --base origin/main`: exit 0 (every sweep PASS). eslint on the five IR-14 files: exit 0. Browser check on a fresh isolated copy (`screens_ir14d`): **55/55, exit 0**. The link shows only for a cited form, and no seeded release has one yet (question 1), so the guard and tsc cover it, not the walk.
+
 **Checks on #5635 (its base, for the record)**
 * Round 1 head 88f561f582: `check_ir14_coverage_browser.ts` **42/42**. (First run 41/42: sideways scroll at 375, fixed with `min-w-0`.)
 * Round 2 head (below): **53/53, exit 0**. Mutation re-run on the SQL read: with ` AND c.retired_at IS NULL` removed, **52/53, exit 1** (CV2 retired line); restored, 53/53.

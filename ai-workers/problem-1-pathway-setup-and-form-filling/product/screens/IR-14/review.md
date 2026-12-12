@@ -201,3 +201,26 @@ root cause.
   matches the page.
 
 Reviewer: Approve a86cb54c5b75aa31e4e9c1cd3fca0c3ab39a4e98
+
+## Round 6 (PR #6511; diff only: `git diff 8b81144b2b..c23aa321dc -- …/prototype`; head `c23aa321dc1345ea7bf6872d834c25a6f2d7f3b7`)
+
+**0 Important, 0 Nit, 0 Pre-existing.** Journey score unchanged: **8.5/10, pass**. Nit R2-1 is still left for IR-14b.
+This is a fix for a CI failure (job `fast`, the new-tab guard for PL-20, P-993 (1), which is new on main), and it goes to
+the root cause.
+
+* **The fix.** `web/src/modules/front-door/coverage-page.tsx:37`: the cited official-page link no longer writes its own
+  `target="_blank" rel="noreferrer"`. It uses the shared `NewTabLink` (`components/new-tab-link.tsx:22`) with
+  `reason="outside site: the form's official canada.ca page"`. That is one of the three reasons the component lists, and
+  it is the right one: the link goes to an outside site.
+* **What the shared link adds.**
+  * It adds `rel="noopener noreferrer"`; the old link had `noreferrer` only.
+  * It adds the outside-link icon (`aria-hidden`) and the screen-reader words "(opens in a new tab)" (WCAG G201).
+  * It keeps the same `text-text-link underline` look.
+  * `data-cited` still passes through `...rest`, so the page's hooks are unchanged.
+  * Nothing else in the file changed.
+* **Not covered by the check (known, not new):** no seeded release carries a cited form yet (round-1 Question 1), so the
+  browser check never renders this link. Today's guarantee comes from the PL-20 guard (13/13) and tsc, not from a walk.
+* **Results (builder's):** PL-20 guard 13/13, `static-sweeps.mjs --base origin/main` exit 0, eslint exit 0, web tsc 0. The
+  browser check is re-running on a fresh copy. This Approve assumes it passes at 55/55; a failure reopens this round.
+
+Reviewer: Approve c23aa321dc1345ea7bf6872d834c25a6f2d7f3b7
