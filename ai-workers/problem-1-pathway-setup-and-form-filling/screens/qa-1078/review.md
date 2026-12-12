@@ -325,3 +325,53 @@ out of `workspace.tsx`. This verdict covers only the committed head `4327cf7a29`
 diff-only review.
 
 Fresh reviewer: Approve 4327cf7a29
+
+---
+
+# Fresh reviewer (r5, diff-only): `4327cf7a29..6723ba0e86` (REVIEW.md §6, P-293)
+
+I read only this diff and raise nothing outside it. The uncommitted changes noted in r4 were the builder's work in
+progress. They are now commits 06e6330c19 and 6723ba0e86.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round)
+
+## The move (06e6330c19)
+* `Tab`, `itemOf`, `TAB_CAP`, `onceEach` and `joinKept` now live in `web/src/components/workspace-tabs.ts`, which has no
+  React. `workspace.tsx` imports them and re-exports `itemOf`, `joinKept`, `TAB_CAP` and `Tab` as before.
+* `onceEach` was private before, and it is still not re-exported. This is a pure move: apart from the `held`
+  parameter (below), the logic is the same line for line. It fixes the root cause of CI `types` TS6142: the api project
+  typechecked a test that imported a `.tsx` file.
+
+## r4 findings
+1. **Nit 1 (mounted tabs): fixed, at the root.**
+   * `joinKept` now takes `held`, the shown tab plus every mounted tab (`workspace-tabs.ts:22-31`). The call passes
+     `new Set([...mountedNow.current, now.current.active])` (`workspace.tsx:267`).
+   * `mountedNow` is a ref, and an effect updates it whenever `mounted` changes (`:125-126`). The staff-change listener
+     runs later, outside render, so it reads the current set.
+   * Held tabs keep their address, and their addresses are claimed first. So no kept copy and no other tab can take a
+     mounted tab's address, and a held tab is never dropped. Only unmounted tabs move or go. The comment now says so.
+   * Two new cases in `check_qa1078_join_kept.ts`:
+     * a mounted B keeps `/platform/staff`, and a kept P at that address does not join (null);
+     * an unmounted C is dropped when B's newer copy takes its address.
+   * Under r4's rule (only the shown tab held), the mounted case moves B to `/home` and fails. So it is a real pass and
+     fail.
+2. **Nit 2 (fixture doc comment): fixed.** `fake-cognito-passkey.ts:194`: the comment is back above `signOut`.
+3. **Nit 3 (walk "Sign in first"): fixed.** `check_r15_staging_walk.ts:249-251`: `(refused ? stop : warn)`.
+   * `stop()` falls back to `warn()` outside the passkey session.
+   * A refused read with no "Sign in first", or a page elsewhere, stays QA-1075's own warning.
+
+## Also in this diff
+* `web/src/components/MODULE.rows/QA-1078.md`: the card row for the new file. It is accurate.
+* PR body: the "Card unchanged: api-platform" line and the updated join_kept counts (10 of 10). Both are accurate.
+
+## Checks this round (head 6723ba0e86, clean tree)
+* `npx tsx tests/check_qa1078_join_kept.ts`, with no tsconfig flag: 10 of 10 passed, exit 0.
+* eslint on the 5 touched code files: exit 0.
+* `tsc --noEmit -p web`: exit 0.
+* I did not re-run `typecheck.mjs` or the module-cards check; I rely on the builder's report for those. No browser,
+  copy or database was used.
+* No personal names, secrets or values in the diff.
+
+Risky PR (§5, sign-in path): no Important is open. r4's three Nits are fixed.
+
+Fresh reviewer: Approve 6723ba0e86
