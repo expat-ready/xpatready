@@ -52,7 +52,7 @@ export async function featureSteps<S extends Step>(dir: string): Promise<(S & { 
   // DD-3: in the compiled image a step's .ts source sits beside its .js and is not another kind; a .ts with no .js is.
   const source = (f: string) => SRC_EXT === ".js" && /\.ts$/.test(f) && all.includes(f.replace(/\.ts$/, ".js"));
   const other = all.filter((f) => /\.(ts|js|mjs|cjs|mts|cts|tsx|jsx)$/.test(f) && !OF_KIND.test(f) && !/\.d\.ts$/.test(f) && !source(f));
-  if (other.length) throw new Error(`${other.map(where).join(", ")}: a step folder holds .ts files only (NNN-<feature>.ts, _<name>.ts); this one would never run.`);
+  if (other.length) throw new Error(`${other.map(where).join(", ")}: a step folder holds ${SRC_EXT} files only (NNN-<feature>${SRC_EXT}, _<name>${SRC_EXT}); this one would never run.`);
   const files = all.filter((f) => OF_KIND.test(f) && !/\.d\.ts$/.test(f) && !f.startsWith("_")).sort();
   const bad = files.filter((f) => !STEP_NAME.test(f));
   if (bad.length) throw new Error(`${bad.map(where).join(", ")}: not a step; name a step NNN-<feature>.ts (NNN its place in the run) and a helper _<name>.ts.`);

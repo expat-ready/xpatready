@@ -24,7 +24,8 @@
 #    result, owned by root and read-only for the app, with only var/ writable, and starts with plain node (DD-3).
 #  * The three folder loaders (features/, the checkpoint steps, the .bypass files) and the bypass caller check read files
 #    of the kind their own file was loaded as (.js here, .ts under tsx; api/src/features.ts SRC_EXT, firm-scope.ts KIND).
-#    The .ts sources stay in the image as files only (read as data, never run: no tsx or TypeScript is here).
+#    The .ts sources stay in the image as files only (read as data). Node 24 would run a plain .ts file by stripping its
+#    types, so the run stage sets NODE_OPTIONS=--no-experimental-strip-types: a stray .ts load fails at once, loudly.
 #  * Non-root: the base image's "node" user (uid 1000). No secret in any layer or in ENV: DATABASE_URL comes from the
 #    compose file or the deploy at run time (the smoke script checks docker history and the image's environment).
 #  * The API listens on 127.0.0.1 (api/src/main.ts); deploy/container-entry.mjs forwards 0.0.0.0:8080 to it in the same
@@ -71,7 +72,7 @@ CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
 # left pointing at nothing; production's optional packages (the canvas binary pdfjs-dist uses) stay. npm prune can also
 # drop node_modules/.prisma (no package owns it), so the generated client is set aside and put back. The TypeScript
 # sources stay as plain files: the API reads some as data (p2/reconvert.ts and p2/pathcode.ts hash convert.ts and the
-# contracts, the demo's source fingerprint, demo.ts; the embed script under web/src), and nothing here can run them.
+# contracts, the demo's source fingerprint, demo.ts; the embed script under web/src); the run stage refuses to run them.
 FROM build AS prune
 ARG P=ai-workers/problem-1-pathway-setup-and-form-filling
 RUN cd ${P}/prototype/studio \
@@ -85,7 +86,7 @@ RUN cd ${P}/prototype/studio \
 
 FROM node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20 AS run
 ARG P=ai-workers/problem-1-pathway-setup-and-form-filling
-ENV STUDIO_PORT=4400 STUDIO_PUBLIC_PORT=8080 NPM_CONFIG_UPDATE_NOTIFIER=false
+ENV STUDIO_PORT=4400 STUDIO_PUBLIC_PORT=8080 NPM_CONFIG_UPDATE_NOTIFIER=false NODE_OPTIONS=--no-experimental-strip-types
 COPY --from=prune /app /app
 RUN chown node:node /app/${P}/prototype/studio/var
 WORKDIR /app/${P}/prototype/studio
