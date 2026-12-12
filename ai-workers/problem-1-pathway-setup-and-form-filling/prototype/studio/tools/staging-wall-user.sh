@@ -24,8 +24,9 @@
 #      through our own me/terms routes (the 428 gate would otherwise answer check 8's probes) and Home's read; a
 #      failure there leaves the wall saved (its key kept), and a rerun reports what is left (step 1).
 # Settings (environment): STAGING_URL (required), SMOKE_INSECURE=1 (no-domain staging's self-signed certificate),
-# WALL_DRY_RUN (1, the default, or 0), WALL_FIRM (default sample-solo), WALL_EMAIL (default
-# wall-owner@sample-solo.example.com: a Sample address; Cognito's own email is suppressed, so no mail goes to it),
+# WALL_DRY_RUN (1, the default, or 0), WALL_FIRM (default sample-demo: the seed's Demo firm (Sample), Internal (Sample)
+# plan, 20 seats, no staff; Lead 11, 12 Dec: sample-solo's one Solo seat is taken), WALL_EMAIL (default
+# wall-owner@sample-demo.example.com: a Sample address; Cognito's own email is suppressed, so no mail goes to it),
 # WALL_POLL_SECONDS (default 10). Prints no password, key, code, token or value of the secret (generated values are
 # masked in GitHub's log first). Exit 0 done or nothing to do, 1 a failure, 3 the firm is not on staging (ask).
 # bash 3.2 compatible. Needs aws, curl, jq, openssl. Never calls a model; US$0.
@@ -33,7 +34,7 @@ set -uo pipefail
 BASE="${STAGING_URL:-}"; BASE="${BASE%/}"
 [ -n "$BASE" ] || { echo "STAGING_URL is required" >&2; exit 2; }
 DRY="${WALL_DRY_RUN:-1}"; case "$DRY" in 0|1) ;; *) echo "WALL_DRY_RUN must be 1 or 0" >&2; exit 2;; esac
-FIRM="${WALL_FIRM:-sample-solo}"; EMAIL="${WALL_EMAIL:-wall-owner@sample-solo.example.com}"; POLL="${WALL_POLL_SECONDS:-10}"
+FIRM="${WALL_FIRM:-sample-demo}"; EMAIL="${WALL_EMAIL:-wall-owner@sample-demo.example.com}"; POLL="${WALL_POLL_SECONDS:-10}"
 printf '%s' "$FIRM" | grep -qE '^[a-z0-9-]{1,40}$' || { echo "WALL_FIRM must be a firm key (a-z, 0-9, -)" >&2; exit 2; }
 printf '%s' "$EMAIL" | grep -qE '^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,120}$' || { echo "WALL_EMAIL must be a plain email address" >&2; exit 2; }
 STACK="xr-staging"; FAMILY="xr-staging-wall-owner"   # deploy/cdk/lib/deploy-access.ts WALL_OWNER_FAMILY (the run grant)
