@@ -36,7 +36,7 @@ import { sampleFirmKeys, seedSampleFirms } from "./platform/seed-sample-firms.ts
 import { logPort } from "./platform/observability/log.ts";
 import { dbRuleOf } from "./platform/observability/redact.ts";
 import { addSampleConsultationTypeSafely } from "./front-office/booking-seed.ts";
-import { seedReleaseContent } from "./client-words-release.ts"; // PL-16c
+import { seedReleaseContent } from "./library-client-words-seed.ts"; // PL-16c
 import { readDemoFrontOffice, seedDemoFrontOfficeSafely } from "./demo-front-office.ts";
 import { Leads } from "./front-office/sales/leads.ts";
 import { Prospects } from "./front-office/sales/prospects.ts";

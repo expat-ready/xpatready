@@ -1,9 +1,10 @@
 // PL-16c (CR-363; P-473 (2): "wording is content (AI drafts, a person accepts, Sample until the expert confirms)"): before
-// release 1 (110), the library's client wording and IRCC's country lists are seeded (api/src/client-words-release.ts), and
+// release 1 (110), the library's client wording and IRCC's country lists are seeded (api/src/library-client-words.ts), and
 // the Sample author reads and accepts each drafted client wording through the library's own route, so release 1 and the
 // releases after it carry them and every case opened on them reads them from its release. The wordings stay Sample
 // (drafted in PL-16, not confirmed by the immigration expert). No model call (US$0).
-import { ClientWordsRelease, seedReleaseContent } from "../../client-words-release.ts";
+import { ClientWordsRelease } from "../../library-client-words.ts";
+import { seedReleaseContent } from "../../library-client-words-seed.ts";
 import type { CheckpointStep } from "./_context.ts";
 
 export default {
