@@ -1,0 +1,125 @@
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index b2b4a09585..bed9fab973 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -9,8 +9,10 @@
+ # commit, whose own copy of this file would run (product/tools/write-token.py).
+ #   gate        the run is this repository, a push to main or started by hand from main
+ #   build       builds the image once (studio/Dockerfile) and pushes it to both stages' ECR repositories (staging's only
+-#               while production is off); every later step names it by digest, never by tag
+-#   staging     the migration task (prisma migrate deploy) from the new image, then the service (tools/rollback.sh: the
++#               while production is off); every later step names it by digest, never by tag. DD-3: also the Dockerfile's
++#               "migrate" target (the serving image is compiled and has no prisma CLI), tag <tag>-migrate, same
++#               repositories; the migration task runs that digest
++#   staging     the migration task (prisma migrate deploy) from the new migrate image, then the service (tools/rollback.sh: the
+ #               stack's image digest parameter, ECS circuit breaker with rollback), then tools/deploy-smoke.sh; a failed
+ #               smoke test puts the earlier digest back
+ #   production  by hand only (never on a push); waits for the founder's approval (P-875), refuses a digest staging does not run now, then the same steps
+@@ -99,6 +101,7 @@ jobs:
+       PRODUCTION_ROLE: ${{ vars.AWS_PRODUCTION_DEPLOY_ROLE_ARN }}
+     outputs:
+       digest: ${{ steps.push.outputs.digest }}
++      migrate_digest: ${{ steps.push.outputs.migrate_digest }}
+     steps:
+       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+         with:
+@@ -128,14 +131,25 @@ jobs:
+           [ -z "$PRODUCTION_ROLE" ] || tags+=(-t "$reg/xr-production-studio:$tag")
+           docker buildx build --pull --provenance=false --platform linux/amd64 -f "$STUDIO/Dockerfile" \
+             "${tags[@]}" --push .   # the context is the repository root, as the Dockerfile's header says (run 47111325904 failed on "$STUDIO": its COPY paths start at the root)
+-          s=$(aws ecr describe-images --repository-name xr-staging-studio --image-ids "imageTag=$tag" --query 'imageDetails[0].imageDigest' --output text)
++          # DD-3: the migrate target, from the same build's cached stages (the serving image has no prisma CLI)
++          mtags=(-t "$reg/xr-staging-studio:$tag-migrate")
++          [ -z "$PRODUCTION_ROLE" ] || mtags+=(-t "$reg/xr-production-studio:$tag-migrate")
++          docker buildx build --provenance=false --platform linux/amd64 -f "$STUDIO/Dockerfile" --target migrate \
++            "${mtags[@]}" --push .
++          # digest_of <repository> <tag>
++          digest_of() { aws ecr describe-images --repository-name "$1" --image-ids "imageTag=$2" --query 'imageDetails[0].imageDigest' --output text; }
++          s=$(digest_of xr-staging-studio "$tag"); m=$(digest_of xr-staging-studio "$tag-migrate")
+           printf '%s' "$s" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "::error::no digest for $tag in xr-staging-studio"; exit 1; }
+-          p="$s"
+-          [ -z "$PRODUCTION_ROLE" ] || p=$(aws ecr describe-images --repository-name xr-production-studio --image-ids "imageTag=$tag" --query 'imageDetails[0].imageDigest' --output text)
++          printf '%s' "$m" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "::error::no digest for $tag-migrate in xr-staging-studio"; exit 1; }
++          [ "$s" != "$m" ] || { echo "::error::the serving and migrate images have one digest ($s): the migrate target was not built"; exit 1; }
++          p="$s"; pm="$m"
++          [ -z "$PRODUCTION_ROLE" ] || { p=$(digest_of xr-production-studio "$tag"); pm=$(digest_of xr-production-studio "$tag-migrate"); }
+           [ "$s" = "$p" ] || { echo "::error::the two repositories hold different digests ($s, $p): production would not run what staging tested"; exit 1; }
++          [ "$m" = "$pm" ] || { echo "::error::the two repositories hold different migrate digests ($m, $pm): production would not migrate with what staging tested"; exit 1; }
+           docker logout "$reg"
+           echo "digest=$s" >> "$GITHUB_OUTPUT"
+-          echo "### image $s (tag $tag)" >> "$GITHUB_STEP_SUMMARY"
++          echo "migrate_digest=$m" >> "$GITHUB_OUTPUT"
++          echo "### image $s (tag $tag); migrate image $m (tag $tag-migrate)" >> "$GITHUB_STEP_SUMMARY"
+ 
+   staging:
+     needs: [gate, build]
+@@ -148,6 +162,7 @@ jobs:
+     env:
+       STAGE: staging
+       DIGEST: ${{ needs.build.outputs.digest }}
++      MIGRATE_DIGEST: ${{ needs.build.outputs.migrate_digest }}
+       ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
+     steps:
+       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+@@ -172,7 +187,7 @@ jobs:
+           previous=$(bash "$STUDIO/tools/rollback.sh" --current --stage "$STAGE")
+           echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
+           echo "xr-$STAGE runs $previous now; deploying $DIGEST"
+-      - name: migration task (prisma migrate deploy) from the new image, before any task serves it
++      - name: migration task (prisma migrate deploy) from the new migrate image, before any task serves it
+         run: |
+           set -euo pipefail
+           stack="xr-$STAGE"; family="xr-$STAGE-migrate-deploy"
+@@ -187,12 +202,14 @@ jobs:
+           [ -n "$sg" ] || { echo "::error::$stack: no migration security group in its outputs"; exit 1; }
+           [ -n "$subnets" ] || { echo "::error::$stack: no app subnets in its outputs"; exit 1; }
+           # A copy of the stack's own migration task definition, only the image's digest changed (same repository,
+-          # roles, secrets, settings, logs); CloudFormation's own revision gets the digest in the service step
++          # roles, secrets, settings, logs), to this run's migrate image (DD-3: the Dockerfile's migrate target, which keeps
++          # the prisma CLI the serving image has not)
++          printf '%s' "$MIGRATE_DIGEST" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "::error::no migrate digest from the build"; exit 1; }
+           aws ecs describe-task-definition --task-definition "$td" --query taskDefinition > "$RUNNER_TEMP/td.json"
+-          jq --arg d "$DIGEST" --arg f "$family" '{family: $f, containerDefinitions: (.containerDefinitions | map(.image |= sub("@sha256:[a-f0-9]{64}$"; "@" + $d))),
++          jq --arg d "$MIGRATE_DIGEST" --arg f "$family" '{family: $f, containerDefinitions: (.containerDefinitions | map(.image |= sub("@sha256:[a-f0-9]{64}$"; "@" + $d))),
+               taskRoleArn, executionRoleArn, networkMode, requiresCompatibilities, cpu, memory, runtimePlatform} | with_entries(select(.value != null))' \
+             "$RUNNER_TEMP/td.json" > "$RUNNER_TEMP/copy.json"
+-          jq -e --arg d "$DIGEST" '.containerDefinitions | length == 1 and (.[0].image | endswith("@" + $d))' "$RUNNER_TEMP/copy.json" >/dev/null || { echo "::error::the migration's image is not by digest in its repository"; exit 1; }
++          jq -e --arg d "$MIGRATE_DIGEST" '.containerDefinitions | length == 1 and (.[0].image | endswith("@" + $d))' "$RUNNER_TEMP/copy.json" >/dev/null || { echo "::error::the migration's image is not by digest in its repository"; exit 1; }
+           copy=$(aws ecs register-task-definition --cli-input-json "file://$RUNNER_TEMP/copy.json" --query taskDefinition.taskDefinitionArn --output text)
+           task=$(aws ecs run-task --cluster "$cluster" --task-definition "$copy" --launch-type FARGATE --count 1 --started-by "deploy-$GITHUB_RUN_ID" \
+             --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}" --query 'tasks[0].taskArn' --output text)
+@@ -256,6 +273,7 @@ jobs:
+     env:
+       STAGE: production
+       DIGEST: ${{ needs.build.outputs.digest }}
++      MIGRATE_DIGEST: ${{ needs.build.outputs.migrate_digest }}
+       ROLE_ARN: ${{ vars.AWS_PRODUCTION_DEPLOY_ROLE_ARN }}
+     steps:
+       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+@@ -285,7 +303,7 @@ jobs:
+           previous=$(bash "$STUDIO/tools/rollback.sh" --current --stage "$STAGE")
+           echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
+           echo "xr-$STAGE runs $previous now; deploying $DIGEST"
+-      - name: migration task (prisma migrate deploy) from the new image, before any task serves it
++      - name: migration task (prisma migrate deploy) from the new migrate image, before any task serves it
+         run: |
+           set -euo pipefail
+           stack="xr-$STAGE"; family="xr-$STAGE-migrate-deploy"
+@@ -300,12 +318,14 @@ jobs:
+           [ -n "$sg" ] || { echo "::error::$stack: no migration security group in its outputs"; exit 1; }
+           [ -n "$subnets" ] || { echo "::error::$stack: no app subnets in its outputs"; exit 1; }
+           # A copy of the stack's own migration task definition, only the image's digest changed (same repository,
+-          # roles, secrets, settings, logs); CloudFormation's own revision gets the digest in the service step
++          # roles, secrets, settings, logs), to this run's migrate image (DD-3: the Dockerfile's migrate target, which keeps
++          # the prisma CLI the serving image has not)
++          printf '%s' "$MIGRATE_DIGEST" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "::error::no migrate digest from the build"; exit 1; }
+           aws ecs describe-task-definition --task-definition "$td" --query taskDefinition > "$RUNNER_TEMP/td.json"
+-          jq --arg d "$DIGEST" --arg f "$family" '{family: $f, containerDefinitions: (.containerDefinitions | map(.image |= sub("@sha256:[a-f0-9]{64}$"; "@" + $d))),
++          jq --arg d "$MIGRATE_DIGEST" --arg f "$family" '{family: $f, containerDefinitions: (.containerDefinitions | map(.image |= sub("@sha256:[a-f0-9]{64}$"; "@" + $d))),
+               taskRoleArn, executionRoleArn, networkMode, requiresCompatibilities, cpu, memory, runtimePlatform} | with_entries(select(.value != null))' \
+             "$RUNNER_TEMP/td.json" > "$RUNNER_TEMP/copy.json"
+-          jq -e --arg d "$DIGEST" '.containerDefinitions | length == 1 and (.[0].image | endswith("@" + $d))' "$RUNNER_TEMP/copy.json" >/dev/null || { echo "::error::the migration's image is not by digest in its repository"; exit 1; }
++          jq -e --arg d "$MIGRATE_DIGEST" '.containerDefinitions | length == 1 and (.[0].image | endswith("@" + $d))' "$RUNNER_TEMP/copy.json" >/dev/null || { echo "::error::the migration's image is not by digest in its repository"; exit 1; }
+           copy=$(aws ecs register-task-definition --cli-input-json "file://$RUNNER_TEMP/copy.json" --query taskDefinition.taskDefinitionArn --output text)
+           task=$(aws ecs run-task --cluster "$cluster" --task-definition "$copy" --launch-type FARGATE --count 1 --started-by "deploy-$GITHUB_RUN_ID" \
+             --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}" --query 'tasks[0].taskArn' --output text)
