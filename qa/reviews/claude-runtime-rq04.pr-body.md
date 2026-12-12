@@ -1,0 +1,45 @@
+Title: runtime: R1.3 RQ-04 — a case's client kind matches its pathway (migration 20261212060000_cases__rq04_client_kind_match)
+
+Migration: `20261212060000_cases__rq04_client_kind_match` adds one trigger, `case_client_kind_match`, and its function on `runtime_case` (insert, and update of `client_id` or `combination_id`). First it checks every existing case and stops in words if one would be refused. Additive: no table, column or row changes. It ships a `rollback.sql` that drops the trigger and the function. No shared contract changed.
+
+## Explainer
+What changed: a person can no longer be the client of a Corporate (employer) application. Opening one through the API answers 409 `CLIENT_KIND_MISMATCH`: "This client is a person; this application is for an employer. Open it for the employer's client. Nothing was opened." The database refuses the same thing when a row is written straight into the table or a case is moved to another combination. Separately, the case rule's data (`samples/case-rule.json`) now also knows the sample tree's `programs` keys (visitors, study_permits, work_permits, lmia → Temporary residence; provincial_nominees, family_sponsorship → Permanent residence; individual.citizenship → Citizenship), so a caller may pass either key.
+Why: RQ-04 (R1.3; AG-7-5 r1 and §7: the client type comes from the program's Pathway; P-493 (3); P-952 (7): the kind check is the case rule's only refusal in Release 1). Lead 62's answer on #5895 added the basket keys to this row.
+What could break: a database holding a person client's case on a Corporate combination stops the migration in words; the checkpoint and the demo data hold none (checked below). **Not built: the row's "and the reverse"** (a company client on an Individual combination). See the Question below: FO-98c (#5761, merged 7 Dec) opens exactly that case on purpose.
+
+## What and why
+BACKLOG row RQ-04 ("RQ-02 and RQ-04 are READY" table), built to `design/rq-rows-shape-2026-11-24.md` §3 "RQ-04" and the brief `night/briefs/2026-12-12-rq04.md` (branch `lead/2026-12-12`). Touch: the migration folder (case-side baton), `api/src/runtime.ts` (`createCase`, after the given client is resolved), `samples/case-rule.json` (data only), the new `tests/check_case_rq04_client_kind.ts`, the module card's row file `MODULE.cases.rows/RQ-04.md`, and this body file.
+Duplicate check: searched BACKLOG (the RQ-04 rows only), history/BACKLOG-done (none), qa/BUGS.md (none), open PRs (none for RQ-04), `git log origin/main --grep RQ-04` (records only: 0946a936eb, 18a0c2d1ff, 7fcef6b169), code for `case_client_kind_match` (none) and `caseRule(` (only RQ-02's engine and test); none.
+Docs read: none (no new library API).
+Card unchanged: the frozen lines stay; the row's lines are in `api/src/MODULE.cases.rows/RQ-04.md`.
+
+## Question for the tech lead (blocks the label)
+The row says "a person client on a Corporate combination is refused, **and the reverse**". FO-98c (#5761, merged 7 Dec, P-916 "employer and contacts carry onto the case"; `api/src/case-clients/prospect-won.ts:233-247`) opens a won **company's** case on its worker's **Individual** program, with a contact as principal applicant. It refuses Corporate programs for that door (`PROGRAM_NOT_OFFERED`), and `check_fo98c_company_case_browser.ts` C5 expects 201. The shape note (24 Nov) predates FO-98c. AG-7-5 r1 only says the client type comes from the Pathway; it names no refusal.
+Building the reverse would break FO-98c's door and its suite. Recommendation: keep the reverse allowed (FO-98c stands), and amend RQ-04's Done when to the person-on-Corporate half, which this PR builds. If you rule the reverse in, it is one condition each in the trigger and in `createCase`, plus a ruling on what FO-98c's door becomes. Default if unanswered: this PR stays a draft.
+
+## Plan
+1. Migration: check every existing case, then `case_client_kind_match()` (SECURITY INVOKER, search_path pinned) comparing `case_client.display_kind` with `case_client_kind_of(combination_id)`. A BEFORE trigger fires after `case_client_for_case` (name order), so a case written with no client gets one of the right kind and passes.
+2. `createCase`: given client PERSON and the combination's group corporate → 409 `CLIENT_KIND_MISMATCH`, inside the opening's transaction before any row (the offer door reaches it through `createCase` too).
+3. `case-rule.json`: the seven `programs` keys added to `programBasket`; the engine is unchanged.
+
+## Done when; stop after 3 tries on any one failing check
+Done when: `tests/check_case_rq04_client_kind.ts` passes on a fresh isolated copy (exit 0) and fails on today's main.
+* **B** one test per basket for the tree's `programs` keys (Temporary residence, Corporate lmia, Permanent residence, Citizenship), plus a fail between two baskets and an unknown key that stays PROGRAM_NOT_KNOWN.
+* **M** a scratch database holding a person client's case on a Corporate combination: the migration stops in words, naming the count and the case, with no trigger left. With matching cases, a company on an Individual combination (FO-98c's) included, it applies.
+* **A** API: a person client on a Corporate combination → 409 `CLIENT_KIND_MISMATCH`, no case and no client written; the same client on an Individual combination → 201; a company client on a Corporate combination → 201 twice.
+* **D** a direct insert, an update of `combination_id` and an update of `client_id` that leave a person client on a Corporate combination are each refused by `case_client_kind_match`; matching inserts pass, and so does one with no client.
+* Migrations from empty and on top of the demo data: the fresh copy runs `prisma migrate deploy` from empty and then loads the configured checkpoint. The demo database is not in this cloud copy, so the migration's own check (M) is the proof on existing data, and the checkpoint holds no mismatched case. Not done: the row's "and the reverse" (the Question above).
+
+Mutation: migration.sql trigger dropped (`--mutate`) -> the three D refusal lines fail (14/17, exit 1)
+Mutation: runtime.ts and case-rule.json as on origin/main, trigger dropped -> the B, A and D lines fail (8/17, exit 1)
+
+## Checks
+* `tsx studio/tests/check_case_rq04_client_kind.ts 4741 xr_studio_rq04` on a fresh isolated copy built from bfac1e9c3d: 17/17 passed (exit 0).
+* The same with `--mutate`: 14/17 (exit 1). With main's `runtime.ts` and `case-rule.json` plus `--mutate`: 8/17 (exit 1).
+* `tsx studio/tests/check_case_rq02_case_rule.ts`: 42/42 (exit 0) with the new keys.
+* `run-suites.sh --changed origin/main..HEAD` picks every suite (the migration is a shared file), so per the skill only the touched files' suites run here and the PR's checks run the rest: SUITES_PENDING.
+* No walk at 1440 px: this row has no screen (a 409 the existing opening screens already show as text).
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ln6TiRE18j7zDcNCP4VhK9
