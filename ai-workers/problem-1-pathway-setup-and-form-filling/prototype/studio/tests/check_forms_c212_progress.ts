@@ -87,7 +87,17 @@ const st = (p: ReturnType<typeof formProgress>, k: string) => p.steps.find((s) =
   ok("C2.12 BR-3 fail (review M3, API): after a stub pass the field map is still not drafted (step 2 the author's)", (await call("GET", path)).body.steps[1].state === "needs_you");
   const saved = (((await call("GET", `/attachments/${att.id}/draft-options`)).body.saved_runs ?? []) as { valid: boolean; file: string }[]).find((x) => x.valid)!;
   await call("POST", `/attachments/${att.id}/draft`, { mode: "replay", runFile: saved.file });
-  for (let i = 0; i < 150; i++) { r = await call("GET", path, undefined, "user-C"); if (r.body?.steps?.[1]?.state === "done") break; await new Promise((x) => setTimeout(x, 400)); }
+  // NIGHTLY-RED-1211: every read while the replay runs, not only the last, keeps the D3 rule (nightly/queue run 49001203925
+  // shard 17: one read gave step 2 "done" and step 3 "Nothing waits here" while 84 proposals waited). Polled fast so the
+  // read that lands as the draft finishes is among them; after step 2 is done, three more reads follow.
+  const torn: unknown[] = [];
+  for (let i = 0, after = 0; i < 600 && after < 4; i++) {
+    r = await call("GET", path, undefined, "user-C");
+    const s = r.body?.steps;
+    if (s?.[1]?.state === "done") { after++; if (s[2]?.state === "done") torn.push({ read: i, s2: s[1], s3: s[2] }); }
+    if (after < 4) await new Promise((x) => setTimeout(x, 100));
+  }
+  ok("C2.12 D3 fail (API, NIGHTLY-RED-1211): no read during the draft has step 2 done and step 3 \"Nothing waits here\" while its proposals wait", torn.length === 0, torn.slice(0, 2));
   const queue = (await call("GET", `/review-queue?filter=all&form=${encodeURIComponent("IMM 5257")}`, undefined, "user-C")).body.items as QueueItem[];
   const mine = queue.find((i) => i.state === "needs" && ["ai_proposals", "proposals", "form_fields"].includes(i.kind));
   const s3 = r.body.steps[2];
