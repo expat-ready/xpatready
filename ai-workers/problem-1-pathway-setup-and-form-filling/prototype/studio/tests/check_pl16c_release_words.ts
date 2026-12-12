@@ -22,6 +22,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { clientQuestion, COUNTRY_LIST_OF, countryOptions, DRAFTED } from "../engine/runtime/client-words.ts";
 import { optionsOf, releasedWords } from "../engine/runtime/case.ts";
 import { snapshotHash, type Snapshot } from "../engine/snapshot.ts";
+import { diff } from "../engine/validate.ts";
 import { clientWordsProblem, COUNTRY_LIST_SOURCE, countryListKey, seedReleaseContent } from "../api/src/library-client-words-seed.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
@@ -52,6 +53,10 @@ ok("PL-16c lists (fail case): a release with lists but none for this fact gives 
 const base = { contract_version: "combination-config/v0", combination: {}, mode: "published", canonical_fields: [], sections: [], placements: [], forms: [], field_maps: [], document_requirements: [], document_types: [], rules: [], derived_fields: [], checks: [], row_versions: {} } as unknown as Snapshot;
 ok("PL-16c fingerprint: the bookkeeping mark changes no release fingerprint (an older release does not read as changed)", snapshotHash(base) === snapshotHash({ ...base, client_words_from_release: true }));
 ok("PL-16c fingerprint (fail case): an accepted client wording does change it (it is release content)", snapshotHash({ ...base, placements: [{ fact: FACT }] }) !== snapshotHash({ ...base, placements: [{ fact: FACT, client_question: "Were {you} there?" }] }));
+const changes = (a: Snapshot, b: Snapshot) => diff(a, b).map((c) => `${c.kind}|${c.change}|${c.label}`);
+ok("PL-16c change list (review I1): a release made before PL-16c, against the same content with the mark, lists no change", changes(base, { ...base, client_words_from_release: true }).length === 0, changes(base, { ...base, client_words_from_release: true }));
+const worded = changes(base, { ...base, placements: [{ lineage: FACT, fact: FACT, client_question: "Were {you} there?" }], country_lists: [{ fact: CIT, key: "ircc_country.citizenship", version: 2, source: "IMM 5257 (09-2023), x", values: [{ key: "A", label: "A" }] }] } as unknown as Snapshot);
+ok("PL-16c change list (fail case; break M1, m8): an accepted wording and a country list are named in words for the expert (the words, the edition), never a raw key", worded.some((x) => x.startsWith("Client wording|added|") && x.includes('"Were {you} there?"')) && worded.some((x) => x.startsWith("Country list|added|") && x.includes("version 2 (1 entries), from IMM 5257 (09-2023)")) && !worded.some((x) => /country_lists changed|client_words_from_release/.test(x)), worded);
 ok("PL-16c accept check: a plain question with {you} passes", clientWordsProblem("Were {you} at {your} own wedding?") === null);
 ok("PL-16c accept check (fail cases): over 20 words, an unknown {slot}, a stray brace, empty", [`Were {you} ${"really ".repeat(20)}there?`, "Were {him} there?", "Were {you there?", "  "].every((t) => clientWordsProblem(t) !== null));
 const unseen = ["\u200b", "\u3164", "Were {you} \u202Ethere?", "Were {you}\tthere?", "Were {you}\nthere?", `Were${"\u200bvery".repeat(25)} there?`, "12345", "???", "Were {you} there"];

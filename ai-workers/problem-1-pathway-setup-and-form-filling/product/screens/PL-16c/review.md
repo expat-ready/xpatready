@@ -1,0 +1,81 @@
+# PL-16c review: client wording and IRCC's country lists as release content (CR-363)
+
+Head d57f237f0eaffcde6e7f9c3c1ff1bda92df41695, branch claude/compassionate-johnson-21chh9, round 1 (full). Risky PR (migration):
+REVIEW.md §5 applies. Reviewer did not build it. Journey test: `journey-test-reviewer-2026-12-12.md`, **8.5 / 10 (pass)**.
+
+**Summary: 1 Important, 2 Nit, 1 Pre-existing.** Verdict Changes: one clear fix in `engine/validate.ts`.
+
+## What I ran (isolated copy `rev_pl16c` on :4444, stopped after)
+* `tests/check_pl16c_release_words.ts 4444 xr_studio_rev_pl16c`: 33/33, exit 0.
+* PL-16's check, unchanged, on a fresh copy: `tests/check_pl16_client_words.ts`: 60/60, exit 0.
+* `tests/runtime/check_case_engine.ts`: 86/86, exit 0. `graph.mjs --check`: exit 0.
+* `diff()` probe (scratch tsx) and an older-release simulation on the copy (below, I1).
+
+## Findings
+**I1 (Important): older releases now always show a change; class "snapshot key not covered by the change list".**
+`engine/validate.ts:466`: `diff()`'s completeness guard lists every snapshot key it handles. The PR adds two top-level
+keys (`engine/snapshot.ts:293-295`, `:348`, `:359`) but not to `covered`. The fingerprint correctly ignores
+`client_words_from_release` (`snapshot.ts:109`, `:322`), but `diff()` does not, so any release made before PL-16c gives the
+line `{kind:"Configuration", key:"client_words_from_release", label:"client_words_from_release changed", needs_sme:true}`.
+* Probe: `diff(base, {...base, client_words_from_release:true})` returns that line; with `country_lists` added, also
+  "country_lists changed".
+* On the copy: I set one release's snapshot to the draft's own content minus the mark (same sha256). The combination
+  route then gives `matches_release: true` with **1 change**: the bogus line.
+* Effects: `api/src/programs.ts:213` counts `diff(...).length`, so every Live combination released before this deploy reads
+  as having draft changes (status, next step, the draft's problems judged, the shared draft list at `programs.ts:451`).
+  If something else changes, the line goes into the change summary the expert signs (`studio.ts:1069`). This breaks the
+  row's "older releases behave as before" and the PR's claim "no release reads as changed". The check only tests the
+  fingerprint (`check_pl16c_release_words.ts` "fingerprint" lines), not `diff()`.
+* Fix: add `"client_words_from_release"` to `covered`. Show `country_lists` as a worded change, e.g. "IRCC country list
+  for <field name>: version n (IMM 5257 (09-2023))", not under its raw key (rule 99, business language). Add a test where
+  `diff(oldRelease, sameContentWithMark)` is `[]` and fails without the fix.
+
+**N1 (Nit): seed writes without the field lock; class "lost update".** `api/src/library-client-words-seed.ts:30`
+updates the newest row by id, outside `lockItem(…"field"…)`. An accept running at the same moment (it locks and
+`revise` updates the same DRAFT row in place) can be put back to DRAFTED. Only Demo and the checkpoint run the seed, so the
+risk is small. Fix: run each update in a transaction under `lockItem(tx, ws, "field", [key])`, and read the row again first.
+
+**N2 (Nit): the PR body still has placeholders.** `qa/reviews/claude-compassionate-johnson-21chh9.pr-body.md` "Checks and
+results" says `RESULT_A` and `RESULT_B`. Fill in 33/33 and 60/60 with their exit codes.
+
+**P1 (Pre-existing): errors as a toast, not on the field; class "errors not on the field".** `web/src/lib/api.ts:108`
+`useAction` shows every refusal as a toast. The new panel (`client-words-panel.tsx:20`) inherits this. In the journey, the
+brace refusal covered the Accept button (EXPERIENCE.md §10 [M], BIC-13). This is library-wide; log it for a later row.
+
+## Looked at and holds
+* Fingerprint: `snapshotHash` and `assemble` leave out the mark the same way. An ACCEPTED wording is fingerprinted. A
+  DRAFTED one never reaches the snapshot (`snapshot.ts:338`). There is no other structural reader of snapshot keys apart
+  from validate.ts (grep `section_titles`).
+* Older releases: with no mark, `frozen` is false and there is no `client_question`, so the DRAFTED table is read as before;
+  with no `country_lists`, the engine's list is used (`case.ts:213-214`). Tested in the pure section.
+* Seed on PUBLISHED rows in place: it only touches columns the snapshot leaves out when DRAFTED, so no fingerprint moves.
+  There are no immutability triggers on `section_question`. `row_versions` holds version and status only.
+* Accept route: the author only (`need`), under the field lock, retired fields refused, `revise` makes one DRAFT. Two
+  accepts at once gave one v2 row. The lineage is picked by `updatedAt` while the page shows `placements[0]` by version
+  (`studio.ts:618`). These could differ only for a field with two lineages; every writer uses lineage = field key
+  (`studio.ts:702`, `engine/import.ts:63`), and I found none on the copy.
+* Migration: additive, nullable, CHECK constraints, IF NOT EXISTS, rollback in one transaction; the check runs it twice,
+  rolls back and runs it again. Rollback loses drafted and accepted wordings (stated in rollback.sql).
+
+## D1–D20 (library panel and engine read)
+D1 fit: met except I1 · D2 data: met (constraints, lock, one draft) · D3 reuse: met (lists as answer lists) · D4 rules: met
+· D5 recovery: met (reload, double accept) · D6 governance: met (by, at, audit line) · D7 AI trust: met (Sample, drafted
+marked) · D8 orientation: met (field page breadcrumb) · D9 flow: met · D10 words: Partly (raw keys in I1's line) · D11
+state: met · D12 visual: Partly (toast over button, P1) · D13 a11y: met (axe 0, 1024/400 px, keyboard) · D14 team look:
+met (house controls) · D15 speed: met (0.96 s) · D16 testability: Partly (`diff()` untested, I1) · D17: simulated only ·
+D18 provenance: met (IMM 5257 citation on the lists) · D19 closure: met (accept → release → case) · D20: simulated only.
+
+BIC-01–20 (EXPERIENCE §6): N/A. This is a set-up screen. The client views it feeds are unchanged (PL-16 check 60/60).
+
+## Questions (left-out work, for the Lead)
+* Only Load sample six and the checkpoint seed the country lists and drafted wordings. A workspace never seeded builds
+  releases with the mark but no lists, so its cases fall back to the engine's lists at render time (not frozen), and they
+  show the rule-made wording for all 43 drafted facts. Is a seed for every workspace (migration or start-up) a follow-up row?
+* An author can edit the `ircc_country.*` lists in Shared library › Answer lists. A new version would copy `source_note`
+  while its values no longer match the cited edition.
+
+## Not checked
+A real screen reader; 200 % zoom by hand (400 px width as a stand-in); an intended user's walk (D17, D20).
+
+Verdict: Changes d57f237f0eaffcde6e7f9c3c1ff1bda92df41695
+Reviewer: Changes d57f237f0eaffcde6e7f9c3c1ff1bda92df41695

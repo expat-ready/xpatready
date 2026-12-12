@@ -12,7 +12,7 @@ Today the client's drafted wording (`engine/runtime/client-words.ts` DRAFTED) an
 **Plan.** 1. Migration and schema. 2. Snapshot and case read. 3. Seed, accept route, checkpoint step. 4. Library panel. 5. Check with a pass and a fail per rule. 6. Reviewer and breaker on the exact head.
 
 **Checks and results** (each command and its exit code; head named in the comment lines):
-* `tsx studio/tests/check_pl16c_release_words.ts 4442 xr_studio_screens_pl16c` on a fresh isolated copy (configured checkpoint): 33/33, exit 0 (first run on a reused copy: 31/33, two faults in the check itself, fixed)
+* `tsx studio/tests/check_pl16c_release_words.ts 4442 xr_studio_screens_pl16c` on a fresh isolated copy (configured checkpoint): at d57f237f 33/33, exit 0; at a814cf16 (breaker fixes) 38/38, exit 0; at the final head: FINAL_RUN
 * PL-16's own check, unchanged: `tsx studio/tests/check_pl16_client_words.ts 4443 xr_studio_screens_pl16` on a fresh isolated copy: 60/60, exit 0
 * `tsx studio/tests/runtime/check_case_engine.ts`: 86/86, exit 0 (unchanged).
 * `tests/qa/qa_pl16_wording.ts`: 0/4, the same on origin/main (QA-1064, QA-1065: an open qa bug, not this change).
@@ -36,10 +36,19 @@ What changed: client wording and IRCC's country lists are stored in the library 
 Why: a seed change rewrote every open case at once (CR-363, Lead 62 on #5900 I1); now a case keeps what its release had.
 What could break: a combination released before this keeps the engine's tables until its next release; a drafted wording nobody accepted shows the plain rule-made question instead.
 
+**Review round 1 (d57f237f), each finding answered:**
+* Reviewer I1 (Important): the change list (`engine/validate.ts` `diff`) did not know `client_words_from_release`, so every release made before PL-16c read as changed. Fixed: the mark is covered (bookkeeping, never a change). `country_lists` and an accepted wording are now named in words for the expert ("Client wording: the client reads "…"", "Country list: IRCC's list, version N (M entries), from IMM 5257 (09-2023)"). Tests: "PL-16c change list (review I1) …" and its fail case.
+* Breaker M1 (Major), m1: a wording of invisible characters, or words joined by zero-width spaces, was accepted. Fixed: `clientWordsProblem` refuses control, format, private and unassigned characters, line separators, the Hangul fillers, any whitespace but a space, and double spaces. The database check refuses control, zero-width, direction and filler characters. Tests: "accept check (break M1, m1, m2)", "accept (break M1)", "migration (break m6, M1)".
+* m2: text that is not a question in words is refused (at least two words and a "?"). m3: an accept always carries the words the person saw. m4: it also carries the wording they read (`seen`); if that changed, the answer is 409 and nothing is saved. m5: every current placement of the field takes the wording. m6: each branch of the check is true or false, never NULL. m7: the preview wraps long words. Tests: "accept (break m3)", "(break m4)", "migration (break m6, M1)".
+* m8 (country list shown as a raw key): fixed with I1.
+* Reviewer N1 (seed runs outside the field lock): kept. Only Demo's load and the checkpoint run it, before anyone edits. N2 (placeholders in this body): fixed. P1 (refusals show as a toast, not on the field): pre-existing across the library, not changed here.
+
 **Questions** (each with my recommendation):
 1. Question for the tech lead: in the configured checkpoint the Sample author accepts all 43 drafted wordings (step 107), so PL-16's client views stay as they are. Recommendation: keep it. The wordings stay Sample (P-473 (2)), and the demo story shows a person accepting them.
+3. Question for the tech lead (from the reviewer): an author can edit an IRCC country list in the library, and the new version would keep the citation of the old one. Recommendation: a follow-up row, so that an edited `ircc_country.*` list has its source re-cited or marked Sample. It is not in this row's touch list.
 2. Question for the tech lead: the seed runs on Load sample six and in the checkpoint, not at API start, so a running copy gets the new content at its next load. Recommendation: keep it. A start-up seed would change every workspace's draft without anyone acting.
 
+Mutation: validate.ts `covered` without "client_words_from_release" -> "PL-16c change list (review I1): a release made before PL-16c … lists no change" fails (exit 1)
 Mutation: case.ts `releasedWords` returns `released: null` -> "PL-16c words: a release's accepted wording reaches the client" fails (exit 1)
 Mutation: case.ts `optionsOf` ignores `country_lists` -> "PL-16c lists: a release's country list is the case's pick list" and "(fail case) … gives no list" fail (exit 1)
 
