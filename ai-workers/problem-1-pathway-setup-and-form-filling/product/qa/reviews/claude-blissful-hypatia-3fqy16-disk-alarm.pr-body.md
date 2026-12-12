@@ -40,6 +40,13 @@ Cloud scratch folder only, never the Mac's main copy. Live AI off, US$0.
   * Nit 3: the push text is cut to 400 characters, the tmp_pack path shows as `~/…`, and the header comment names C14.
   * C14 has 24 self-test lines, all `ok`.
 
+* Round 2 (`94b360c`): **Approve**, with 4 optional nits kept as follow-ups (listed on the PR).
+* After Lead 17's comment on #6690 (the stray stamp), the next commit adds one self-test line, **"the self-test can never push"**:
+  * a copy of the script whose self-test dies at its first line runs with `git`, `gh` and `curl` on PATH logging every call;
+  * it must stop with exit 2 and call none of them;
+  * checked both ways: with the guard, `ok`; with the guard line removed, `FAILED … got '1|1|0|1'` (the live path ran and called `gh`).
+  * Round 3 reviews that diff.
+
 ## Risk
 * `du -skx` over the home folder runs only on a push run (at most twice per dip), for at most 60 s. Folders it cannot read, or does not reach in time, are left out.
 * "Free on /" replaces "free on the main copy's volume". On macOS both report the same APFS container's free space.

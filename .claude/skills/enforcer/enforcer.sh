@@ -627,6 +627,13 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   is "$(( $(date +%s) - t0 < 10 ))" "1" "C14: the hanging du did not hold the run (under 10 s with a 2 s limit)"; rm -f "$d/bin/du"
   wired=$(grep -c '^\[ -n "\$DISKPUSH" \] && PUSHTXT="\${DISKPUSH}' "$0")
   is "$wired" "1" "C14: the dip's push text goes on the PUSH line"
+  # The self-test can never push (Lead 17 on #6690, after the 00:26 IST stray stamp): a copy whose self-test dies at its
+  # first line, with git, gh and curl on PATH logging every call, must stop with exit 2 and call none of them.
+  mkdir -p "$d/nb"; for x in git gh curl; do printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\nexit 1\n' "$x" "$d/nb" > "$d/nb/$x"; chmod +x "$d/nb/$x"; done
+  sed 's|^  d=$(mktemp -d "${TMPDIR:-/tmp}/enf-selftest|  : $(( 1 + )); &|' "$0" > "$d/nb/broken.sh"
+  PATH="$d/nb:$PATH" ENFORCER_DIR="$d/nbe" bash "$d/nb/broken.sh" --self-test > "$d/nb/out" 2>&1; nrc=$?
+  is "$(grep -c '^  : \$(( 1 + )); ' "$d/nb/broken.sh")|$nrc|$(grep -c 'no live run' "$d/nb/out")|$(cat "$d/nb/calls" 2>/dev/null | grep -c .)" "1|2|1|0" \
+    "self-test: a shell error inside it stops with exit 2 and calls no git, gh or curl (it can never push a stamp)"
   pt=$(grep -vF 'portability guard' "$0" | grep -nE "sed [^|]*s/.*\\\\[tn][^a-z]*/" | head -1)   # portability guard: BSD sed writes \t and \n in a replacement as t and n
   [ -z "$pt" ] && echo "ok      portable: no sed replacement uses \\t or \\n" || { echo "FAILED  portable: a sed replacement uses \\t or \\n (BSD sed on the Mac): $pt"; bad=1; }   # portability guard
   hd=$(awk -v q="'" '   # here-doc guard: a here-doc body inside a command substitution needs an even count of q (bash 3.2)
