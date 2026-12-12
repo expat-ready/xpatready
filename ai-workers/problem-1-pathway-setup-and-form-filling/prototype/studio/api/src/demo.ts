@@ -576,7 +576,7 @@ export class Demo implements OnModuleInit {
     const sampleFirmIds = (await Promise.all(sampleFirmKeys().map((key) => firmIdByKey(this.db, key)))).filter((id): id is string => !!id);
     const signUpFirms = await this.signUpFirmsWithCases(workspaceId, sampleFirmIds);
     const [{ n: otherFirmCases }] = await this.db.$queryRaw<{ n: number }[]>`select case_lookup.case_other_firms_in_workspace(${workspaceId}::uuid, ${[...sampleFirmIds, ...signUpFirms.map((f) => f.id)]}::uuid[]) as n`;
-    if (otherFirmCases > 0) fail(`The demo workspace holds ${otherFirmCases} case${otherFirmCases === 1 ? "" : "s"} of a firm that is neither a Sample firm nor a firm made by the public sign-up. The reset deletes only those firms' cases, so it stopped before deleting anything: remove those cases first, then reset.`, HttpStatus.CONFLICT);
+    if (otherFirmCases > 0) fail(`The demo workspace holds ${otherFirmCases} case${otherFirmCases === 1 ? "" : "s"} of a firm that is not a Sample firm and was not made by the public sign-up. The reset deletes only those firms' cases, so it stopped before deleting anything: remove those cases first, then reset.`, HttpStatus.CONFLICT);
     if (this.story.state !== "running") this.story = { state: "idle" }; // C10.2: a reset forgets the last story's result
     this.ai.forgetQueue(); // queued AI steps of this workspace must not start; running ones find their rows gone and stop
     const before = { scope: await this.scope(workspaceId), preserved: this.preserved() };

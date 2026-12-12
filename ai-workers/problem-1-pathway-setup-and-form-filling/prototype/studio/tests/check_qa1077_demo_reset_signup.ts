@@ -115,7 +115,7 @@ rawSql(hide);
 const s1 = sampleCases(), a1 = casesOf(A), b1 = casesOf(B);
 const refused = await RESETS[0].go();
 ok("1: with a case of a firm that is neither a Sample firm nor made by sign-up, Demo › Reset still refuses (409), naming it",
-  refused.status === 409 && /neither a Sample firm nor a firm made by the public sign-up/.test(JSON.stringify(refused.body)), refused);
+  refused.status === 409 && /not a Sample firm and was not made by the public sign-up/.test(JSON.stringify(refused.body)), refused);
 ok("1: ... and deletes nothing (the Sample firms', the sign-up firm's and the other firm's cases all stay)", sampleCases() === s1 && casesOf(A) === a1 && casesOf(B) === b1 && a1 > 0 && b1 > 0, { s1, a1, b1, s: sampleCases(), a: casesOf(A), b: casesOf(B) });
 rawSql(`set session_replication_role = replica; insert into audit_event select * from qa1077_hidden; drop table qa1077_hidden`);
 
