@@ -21,8 +21,12 @@ Results:
 - `tests/check_pf21b_human_review.ts`: **22 PASS, 0 FAIL** (exit 0).
 - `tests/check_pf21b_requests.ts`: **27 PASS, 0 FAIL** (unchanged file).
 - `tests/check_pf21d_erasure.ts`: **41 PASS, 0 FAIL** (unchanged file).
-- Walk j_85: pending (next step, on an isolated copy).
-- Breaker (schema) and reviewer: pending.
+- Walk j_85 on an isolated copy (`isolated.sh hr1j85 4431 start --ttl 30 …`, stopped in the same command): **21 PASS, 0 FAIL** (exit 0), after one changed line (below).
+- Suites of the other files that read the register (run alone: `run-suites.sh --changed` selects every suite for a migration, so the PR's own check runs the rest): `check_pf21rs_r0` 24/24, `check_pf21d_fo_eraser` 85/85, `check_pf21d_switch` 20/20, `check_pf11c_purge` 73/73, `check_pf21rs_browser` 67/67 on an isolated copy (all exit 0).
+- Walk like a person at 1440 px on an isolated copy (`isolated.sh hr1walk 4433`): log a Human review (sent empty first: "Choose what is to be reviewed: …" and "Give a reference to the result, …", nothing written), open it, Start work, Mark completed without an outcome ("Say whether the result was kept or changed.", still In progress), then Changed: the page shows *To review*, *Outcome: Changed*, *What was done* and three steps; the list shows it as Human review, Completed; no page error. **8 PASS, 0 FAIL** (exit 0). Screenshots on the lane's copy for the reviewer.
+- `node product/tools/graph.mjs --check`: exit 0 (G1 0, G2 0, G4 0, G5 0). `count-any.mjs --against origin/main`: 413 = base 413.
+- Breaker (schema) and reviewer: running on b16197f427.
+- **j_85 changed by one line** (said, not silent): its W1 line asserted the type enum is exactly `ACCESS,CORRECTION,DELETION`; this row adds `HUMAN_REVIEW` by design, so "j_85 passes unchanged" cannot hold. The line now expects the four values (the three W1 names first); nothing else in the walk changed. See Questions.
 - Typecheck: no new errors (15 known on main, 0 new; web 0).
 - One deviation, said here rather than silently: the row says **400** for a field refusal; the register (like every field error in the app, `api/src/platform/http/input.ts` `FIELD_ERROR_STATUS`, Lead B rev 17.21) answers **422** with the words on the field. The test asserts 422 and the exact words. See Questions.
 
@@ -39,4 +43,5 @@ Docs read: none (no new library API; zod `z.enum`/`strictObject`/`refine` and Pr
 Cost: US$0 (live AI off). Context share: about 45%.
 
 **Questions**
+- Question for the tech lead: the row says j_85 "passes unchanged", but its W1 line checks the type enum is exactly the three old values, which this row must change. I changed that one line to expect the four values (recommended); the alternative is qa changing it in their own PR first. Say if you want it moved.
 - Question for the tech lead: the row says 400 for field refusals; the app's convention (`FIELD_ERROR_STATUS` = 422, Lead B rev 17.21) and the register's other refusals answer 422. I kept 422 (recommended: one status for field errors across the API). Say if the row's 400 should win.
