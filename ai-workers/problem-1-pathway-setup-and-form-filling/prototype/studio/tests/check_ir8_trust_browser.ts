@@ -23,6 +23,7 @@ import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/a
 import { AS_OF, CLAIMS, COUNSEL } from "../web/src/modules/platform/trust/claims.ts";
 import { SECURITY, SUBPROCESSORS, SUBPROCESSORS_AS_OF } from "../api/src/platform/trust/subprocessors.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { hubItem, openHub } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4498), process.argv[3] ?? "xr_studio_ir8"];
@@ -61,7 +62,8 @@ try {
   // ------------------------------------------------------------------------------------ A: the Owner
   const p = await staffPage(tR, "user-R");
   await p.goto(`${BASE}/home`);
-  const entry = p.locator('[data-account-section="/platform/trust"]').first();
+  await openHub(p);   // ADOPT-13: Trust is in the settings hub (Settings in the side menu)
+  const entry = hubItem(p, "/platform/trust");
   await entry.waitFor({ timeout: 20_000 });
   ok("BR-9: the Trust entry is in My account for everyone (no key), right after Security & your data",
     visibleSections(ACCOUNT_SECTIONS, []).some((s) => s.path === "/platform/trust") && ACCOUNT_SECTIONS.findIndex((s) => s.path === "/platform/trust") === ACCOUNT_SECTIONS.findIndex((s) => s.path === "/platform/your-data") + 1);
