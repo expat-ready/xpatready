@@ -33,3 +33,9 @@
 **Score: 8/10. No criterion at 0, so this passes at API level.** The fix that would raise the score most is to make journey 4 reachable (review finding 2).
 
 Not tested: a real screen reader, or an intended user's own walk (D17/D20 stay with the founder).
+
+## Round 2 (reviewer, 13 Dec, head 5e3d92e388, diff only)
+* **Task completed: ½ → 1.** Journey 4 now works on a real wp.family case. An end of intended work after the passport's end gives one "Sample:" warning, and an end before it gives none (the builder's 50/50 run).
+* Exception: on wp.lmia_inside the check never fires, because the table names the wrong fact (review finding 6).
+* **Trust and sources: 1 → ½.** The warning still says "Sample:". However, the compliance-trace and ASSUMPTIONS rows are now only proposed for the PR, and no PR is open for the branch yet.
+* **Score: 8/10.** No criterion is at 0, so the API-level pass stands.

@@ -90,3 +90,66 @@ First, `tests/check_sa1b_validity.ts` passed 42/42 on the copy, and `tests/check
 - **P-170:** the stay warning reads "Sample: …" while `citation` is null. compliance-trace row IRCC-P3-12 and ASSUMPTIONS C13 are present.
 
 Verdict: Changes
+
+## Round 2 (commit 5e3d92e388, 13 Dec 2026)
+- **Copy and tests:** this round ran on an isolated copy `break_valid2` on port 4437 (`--ttl 60`). The copy was stopped afterwards and its database dropped.
+- **Suite:** `tests/check_sa1b_validity.ts` passed 50/50 on it. Run it with `tsx --tsconfig api/tsconfig.json`; without that flag the decorators do not compile.
+
+### Round-1 Important findings
+- **I1 (the stay check could never fire): Fixed.**
+  - Live on a new wp.family case, I set the principal's passport to end in 200 days and their intended end of work (`person.intended_employment_end_date`) to 500 days. Readiness then gave exactly one line: "Sample: … ends on 2027-07-01, before the requested end of stay on 2028-04-26: a work permit is not normally given past the passport's expiry … Nothing is blocked."
+  - The line is a warning, not a block. The suite also covers the fail side (an end of work before the passport ends gives no warning).
+  - What remains is Nit R2-N3 below.
+- **I2 (a later save silently overwrites an earlier one): Fixed.**
+  - A stale `seen` (null after another session set 2027-01-22) returns 409 "Someone set … to 2027-01-22 after you read it". Nothing is written and no audit line is added.
+  - Race: 12 parallel POSTs, all with `seen:null`, gave 1×200 and 11×409, with one audit line. 8 parallel POSTs, all with the correct `seen`, gave 1×200 and 7×409.
+  - Leaving `seen` out returns 400 with plain words.
+  - Bad `seen` values all return 400: `""`, `"undefined"`, `2027-02-30`, an ISO date-time, 1999, a number, `false`, `[null]`, `{}`.
+  - Extra keys (`version`) and `__proto__` return 400.
+  - Sending the same value with the correct `seen` returns 200 and adds no audit line.
+- **I3 (an omitted `expiry_reference` cleared an approved reference day): Fixed** (`document-type-defaults.ts:107`).
+  - Changing only the age on Passport, with `expiry_reference` left out, stores `"expiry_reference":"END_OF_STAY"` and the label keeps "expiry checked against the requested end of stay".
+  - An explicit `null` clears it. `""`, lower-case and a number return 400.
+  - A second proposal while one waits returns 409, so an older proposal cannot quietly put a cleared reference back.
+- **I4 (no recorded rollback): Fixed.**
+  - On the copy, with 3 reference days and 2 target dates set, `psql -v ON_ERROR_STOP=1 -f rollback.sql` gave rc 0. Both columns, both checks and the `_prisma_migrations` row were gone.
+  - A second run is a no-op (rc 0, `IF EXISTS` notices).
+  - `prisma migrate deploy` then re-applied the migration cleanly, with both checks and both columns back.
+
+### Round-1 Nits
+- **N1 (a reference day allowed on a "no expiry date" type): Fixed** (`:109`).
+  - `has_expiry:false` with a reference returns 400.
+  - Leaving the reference out on a type that has one also returns 400, with words saying to send `expiry_reference: null`.
+  - `has_expiry:false, expiry_reference:null` is accepted (201).
+- **N2 (the target date could be written on an ended stage): Fixed, but by reading the code only.**
+  - `view()` now makes the date read-only when `stage.state !== "CURRENT"`.
+  - I could not exercise it live. wp.family has one stage only, and ending the stage by SQL tripped the case's release check (409 "pin … does not match"), not this route.
+  - The guarded update (`document-validity.ts:140`) still does not test the stage. That leaves only a same-moment race, which is harmless because readiness ignores ended stages.
+- **N3 (readiness and the submission record checked different people and answers): Fixed.** The record now uses the same `filingsOfCase` and `stayOf`, on answers filtered by `checkValue` exactly as readiness's `clean` (`case-prepare.ts:170`).
+- **N4–N7:** left by the builder with reasons and not re-tested. They were never Important.
+
+### New findings (all Nit)
+- **R2-N1: a wrong `seen` blames "someone" who did nothing** (`document-validity.ts:136`).
+  - Reproduce: on a filing with no date, POST with `seen:"2030-01-01"`.
+  - It returns 409 "Someone set this filing's target filing date to none after you read it". Nobody set anything; the caller sent a wrong value.
+- **R2-N2: a `seen` of the wrong type gets zod's bare "Invalid input"** (`:105`). This happens for a number, a boolean, an array or an object. `target_filing_on` gets plain words for the same input.
+- **R2-N3: the study-permit stay check is silent on the loaded fixture.**
+  - The table maps `sp.student` to `case.study_end_date`. After `/demo/load` there is no such canonical field (`select … where key like '%study%'` returns only `person.plans_to_study_in_canada`).
+  - It fires only where a pack asks it, as in the sp.outside test run. This is data, and the row allows "where it exists", so it is noted only.
+- **R2-N4: declared-only people are now checked** (from reading the code only).
+  - `filingsOfCase` (`document-validity.ts:70`) dropped round 1's `mode === "applying"` filter.
+  - Effect: a non-travelling family member declared on a family filing has their passport checked against that filing's date and the owner's end of stay, and the result is kept in the record. Not reproducible on the fixture, where a wp.family spouse marked not travelling gets no filing.
+- **R2-N5: a body with every value null and no `expiry_reference` is refused for the wrong reason.**
+  - On a type with a reference day, the old "clear everything" body now gets 400 "Each value set needs the official words". This happens because the reference is kept.
+  - The words do not say that `expiry_reference: null` is what is missing.
+
+### What held (round 2)
+- **Roles:**
+  - Client A, Client B, configuration author, approver and content reviewer: 403 on GET and POST.
+  - Another firm (user-S): 404 "No such filing".
+  - No actor, or an unknown one: 401.
+  - An upper-case filing id works for the firm's own officer.
+- **The submitted filing:** 409 read-only with a valid `seen` (suite).
+- **Out of scope:** no web caller of the route exists, which matches the concept's "Not built".
+
+Verdict: Approve (SHA 5e3d92e3885042a62cba983359d3554648fb87d2)

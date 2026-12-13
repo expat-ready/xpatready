@@ -66,3 +66,79 @@ Checked against: the backlog row SA1B-VALIDITY (document validity against the fi
 * The row line still reads "no migration expected ... S (0.5)", while the ruling accepted M and one migration. The backlog row should be brought in line with the ruling.
 
 Reviewer: Changes f35ca87ea213e6ddd7abfdbe9884adf8fb01622f
+
+---
+
+# SA1B-VALIDITY: review, round 2 (diff only)
+
+Commit reviewed: `5e3d92e3885042a62cba983359d3554648fb87d2`. I read only `git diff f35ca87ea2..5e3d92e388` (REVIEW.md round 2, P-277). This PR is still risky because of the migration (REVIEW.md §5, LR-133).
+
+**1 Important, 1 Nit, 0 Pre-existing** (new in this round; numbering continues from round 1)
+
+## What I ran
+* The builder's log at `5e3d92e388`: `tests/check_sa1b_validity.ts` passed **50/50** on a fresh isolated copy. It now includes the end-to-end stay pass and fail on wp.family, two filings for one person, the `seen` 409 and N1.
+* On the builder's isolated copy (:4436, db `xr_studio_runtime_valid`), I ran `/demo/reset` and then `/demo/load {"sample":"configured"}` (saved AI answers, US$0, 161 s). I then read which stay fact each combination's release carries:
+
+  | Combination | `person.intended_employment_end_date` | `case.intended_employment_end_date` | `case.study_end_date` |
+  |---|---|---|---|
+  | sp.outside v1, v2 | no | yes | yes |
+  | wp.lmia_inside v1 | **no** | **yes** | no |
+  | vv.single, fs.spouse, pnp.express_entry | no | no | no |
+
+  On the plain `/demo/load`, wp.family carries `person.intended_employment_end_date`. `tests/fixtures/bk16/other-combinations-main.json` (main's wp.lmia_inside release) agrees: its fact is `case.intended_employment_end_date`. The copy was left loaded with the configured checkpoint.
+
+## Round-1 findings
+| # | Round 1 | Now | Where |
+|---|---|---|---|
+| 1 | Important: the check ran per person, not per filing | **Fixed.** `filingsOfCase` is ordered and returns every filing with its people. Warnings are kept under `filingKey(filing, subject, type)`, and readiness reads each item's own `d.filing`. A two-filing pass and fail was added. | `api/src/document-validity.ts:69-74`, `api/src/case-document-flags.ts:106-113`, `api/src/case-prepare.ts:683-688`, `tests/check_sa1b_validity.ts` "review I1" |
+| 2 | Important: the stay warning (SA-1B-156) could not fire on a real case | **Fixed for wp.family and sp.outside**, proven end to end on wp.family. An end of intended work at +500 days gives one "Sample:" warning, and +300 days gives none. **Not fixed for wp.lmia_inside**: see new finding 6. | `samples/stay-validity.json`, `api/src/document-validity.ts:78-83`, test "SA-1B-156 pass (on the case)" |
+| 3 | Nit: the test's usage line could not be run | **Fixed.** It now uses port 4436 and the form `run-suites.sh` documents at line 39. The runner adds `--tsconfig` itself (line 159). | `tests/check_sa1b_validity.ts:8` |
+| 4 | Nit: omitting `expiry_reference` cleared it (break I3) | **Fixed.** An omitted key keeps the type's own value, and `null` still clears it. Tested after the release. | `api/src/document-type-defaults.ts:107` |
+| 5 | Nit: readiness and the record read different answer sets (break N3) | **Fixed.** Both use the answers that pass `checkValue` and the same `filingsOfCase`. | `api/src/submission.ts:170-175`, `api/src/case-prepare.ts:170` |
+| Break I2 | A stale save overwrote the target date in silence | **Fixed.** `seen` is required (400 without it), and a stale `seen` returns 409 naming the current date. The conditional update is kept. | `api/src/document-validity.ts:105`, `:136` |
+| Break I4 | The migration had no rollback | **Fixed.** It drops exactly the two checks and two columns `migration.sql` adds, plus the migration row, in one transaction. | `prisma/migrations/20261213160000_shared__sa1b_validity/rollback.sql` |
+| Break N1 | A reference day was allowed with `has_expiry=false` | **Fixed.** Refused with 400 (tested). | `api/src/document-type-defaults.ts:109` |
+| Break N2 | A target date could be written on an ended stage | **Fixed.** The filing is read-only when its stage is not CURRENT. | `api/src/document-validity.ts:123` |
+
+**Break N4–N7 left with reasons: accepted.**
+* N4: the document name shown twice is wording only, and there is no screen.
+* N5: a moved date is a new fact, so a new pass is expected.
+* N6: the row asks only that the result be "kept".
+* N7: reading documents outside the lock matches the submission's existing reads, and the entry never blocks.
+* All four are for the Lead to row if wanted.
+
+**The builder's deviation (pack facts instead of new Sample questions): accepted.** The row's own touch line says "a filing fact the pack already asks where it exists; else a Sample question". The ruling's Sample questions were only the fallback. The table is labelled Sample and the reading is marked for the expert. This holds only where the named fact really is in the pack (finding 6).
+
+**Removing the compliance-trace IRCC-P3-12 and ASSUMPTIONS C13 rows: accepted.**
+* ASSUMPTIONS.md says "Owner: the Lead".
+* P-314 applies only to STATE, RULES, DECISIONS and BACKLOG. Even so, routing rows through the Lead is the safer reading.
+* The warning still begins "Sample:", and the table's `status` says it is not cited (tested).
+* Condition: the PR body must carry both proposed rows under "Rows for the Lead". No PR is open for the branch yet, so I could not check this.
+
+## New findings
+
+**6. Important: the wp.lmia_inside stay check reads a fact its pack does not ask, so it never fires (bug class: wrong data key; a claim the tests do not prove).**
+* `samples/stay-validity.json:9-11` maps wp.lmia_inside to `person.intended_employment_end_date`. That combination's release asks `case.intended_employment_end_date`, once per case (live table above, and `tests/fixtures/bk16/other-combinations-main.json`).
+* `stayOf` (`api/src/document-validity.ts:78-83`) therefore reads the filing owner's `person.` answer. That answer cannot exist: `clean` drops an answer to a question that is not in the release.
+* So a wp.lmia_inside passport is never checked against the end of stay. Yet `qa/built/SA1B-VALIDITY.md` and the table say work permit filings are.
+* The test checks only wp.family end to end. Its data check asserts only the wp.family fact.
+* Root cause: the fact for each combination was copied from wp.family instead of being read from that combination's release.
+* **Fix:**
+  * Set wp.lmia_inside's fact to `case.intended_employment_end_date`. `stayOf` already reads a `case.` fact from the application.
+  * Add a check that every fact in the table is one its combination's release (or library pack) asks, on the configured checkpoint, so the next mismatch fails.
+  * `sp.student`, which has no forms on the plain load, should pass the same check or come out of the table.
+
+**7. Nit: the submission record now checks people who are only declared on a filing (bug class: widened filter).**
+* `filingsOfCase` (`api/src/document-validity.ts:71`) dropped round 1's `mode === "applying"` filter, so `subjects` includes `declared_only` applicants (C11.12: named, not accompanying).
+* Readiness never shows these warnings, because there is no document item for that person on that filing.
+* `submittedValidity` (`api/src/submission.ts:175`) does write them into the filing's `{ validity }` entry. A non-accompanying spouse's passport can then be recorded as a warning on the principal's filing, and readiness and the record differ again.
+* **Fix:** keep `owner` plus the `applying` applicants in `subjects`.
+
+## Journey test (reviewer, round 2)
+Still **8/10**. Journey 4 (passport against the end of stay) now works on a real wp.family case, which raises "Task completed" to 1. "Trust and sources" goes down to ½: the compliance-trace and ASSUMPTIONS rows are now only proposals, and the PR is not open. See the round-2 note in `journey-test-reviewer-2026-12-13.md`.
+
+## Verdict
+* Every round-1 Important (1, 2) and every break Important (I2, I3, I4) is fixed.
+* Finding 6 is open, so on this risky PR the verdict is Block. The builder fixes 6 (a one-line data change plus the data check); 7 is a Nit. If a round 3 is needed it requires the tech lead's `Lead allows round 3:` line. Otherwise the tech lead decides on 6.
+
+Verdict: Changes 5e3d92e3885042a62cba983359d3554648fb87d2
