@@ -54,3 +54,27 @@ Screen verdict (screen-review): **Ship after fixes**. Journey score (reviewer, t
 A real screen reader; an intended client's unaided walk (D17 and D20 stay with the founder); the pay-expired, NOTHING_TO_PAY and DECLINED pages through the real door (I checked them with route stand-ins, copy only); `run-suites.sh --changed` (the PR body says "running").
 
 Reviewer: Changes 03509b8dc15bfd83a8657a2ec915ddbd567124c6
+
+## Round 2 (diff only: `03509b8dc1..fff845e059`, app and test change in 46587be7d0)
+
+**0 Important, 1 Nit, 0 Pre-existing** (new in this diff; round 1's Pre-existing 1 is still open, as on main)
+
+What I ran: a scratch git worktree at `fff845e0596f352178599d2eacce2674b564cc53`, never this checkout, with web rebuilt there. Isolated copy `rev_qa1112` on :4581 with `PLATFORM_IDENTITY=local`, stopped afterwards.
+* `check_qa1112_dead_link_browser.ts`, 3 runs: **38/38, 38/38, 38/38**, exit 0 each. A fourth run after the mutation restore also gave 38/38.
+* Mutation, done in the worktree: the round 2 check against round 1's `contract.ts` gives **32/38, exit 1**. It fails the not-found next step (×3), the expired next step and both pay-expired (break M1) steps. That matches the builder's claim.
+
+Round 1 findings:
+* **Important 1 (flaky live-link step): fixed.** `check_…:169-172` now waits for "Send me a code" before reading the page, which removes the race's cause. I saw 4 clean runs out of 4.
+* **Nit 1 (pay-expired mismatch): fixed.** `contract.ts:121`: "To ask, reply to <firm>'s email." fits both door sentences. A pass and a fail step (`check_…:151-157`) use a real issued invoice through `InvoiceMoney.issue`, an honest stand-in that is said in the header. Both fail on round 1's wording.
+* **Nit 2 (repeated "nothing … on this link"): fixed.** `contract.ts:122`. The test does not pin it (the used step checks only the reply sentence), which is acceptable for a Nit.
+* **Nit 3 (SIGNED untested): fixed.** `check_…:160-165`. A signed link with no invoice must answer SIGNED: the payment settings now exist for the firm and the new person has no invoice, so `firstPayable` returns none.
+* **Pre-existing 1 (DECLINED says the reply line twice):** left for a later row, as agreed.
+
+New in this diff:
+* **Nit R2-1 (copy, mixed message): the not-found next step points back to the email that carried the broken link.** `contract.ts:113` says "Open the most recent email that sent you this link and use the link in it." The line above it says a newer email may have replaced this link; in that case the email that sent this link is the old one. Fix (keeps BR-7, no firm name): "Open the most recent email that sent you a signing link and use the link in it. …" Not blocking.
+
+Copy read through the door (check output): pay-expired is "This link has expired. Ask <firm> how to pay." followed by "What to do next: To ask, reply to <firm>'s email." Signed is "This agreement has been signed." followed by "If something looks wrong, reply to <firm>'s email." Neither repeats the reply line, and there is nothing to press on either page.
+
+Journey score unchanged at 8.5/10. Its plain-words half point now rests only on Nit R2-1.
+
+Reviewer: Approve fff845e0596f352178599d2eacce2674b564cc53
