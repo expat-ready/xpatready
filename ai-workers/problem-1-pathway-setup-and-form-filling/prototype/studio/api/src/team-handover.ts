@@ -20,7 +20,6 @@ type Tx = Prisma.TransactionClient;
 export const SKIPPED = "Deactivated: left unassigned";
 export const HANDED = "Deactivated: handed over";
 export const NEEDS_REPRESENTATIVE = "Needs a lead representative";
-const FIRST = 5;
 
 async function caseIdOf(tx: Tx, firmId: string, staffId: string): Promise<string | null> {
   const s = await tx.platformStaff.findFirst({ where: firmScope(firmId, { id: staffId }), select: { id: true, actorId: true } });
@@ -40,7 +39,7 @@ export const caseTeamWorkHandover: WorkHandoverPort = {
     const slots = who ? await slotsOf(tx, c.firmId, who, false) : [];
     const cases = [...new Set(slots.map((s) => s.case_number))];
     const reps = slots.filter((s) => s.role === "LEAD_REPRESENTATIVE").length;
-    return { kind: "cases", label: "Cases (their team slots)", count: cases.length, first: cases.slice(0, FIRST),
+    return { kind: "cases", label: "Cases (their team slots)", count: cases.length, first: [],   // counted, never named (review I2): the reader may not open every case
       notes: reps ? [`Lead representative on ${reps === 1 ? "1 case" : `${reps} cases`}: only a licensed person takes it, else the firm's default lead representative`] : [] };
   },
   async sharedCases(db, c) {

@@ -11,7 +11,7 @@ import { givable, moneyKeysAdded, moneyLine, Person, roleLabel, shownName, STATU
 import { RolePicker } from "./roles";
 import { ConfirmItsYou, staffChange, takeWaiting } from "./step-up";
 import { fillMoved, fillWork, hasMoved, hasWork } from "../tasks/contract";
-import { type Again, DeactivateDialog } from "../tasks/deactivate-dialog";
+import { type Again, DeactivateDialog, LeftWork } from "../tasks/deactivate-dialog";
 
 type Me = { staffId: string; roles: string[]; keys: string[] };
 type Act = { title: string; words: string; path: string; reason: boolean; done: string; button: string };
@@ -37,7 +37,7 @@ function StaffBody({ id, roles, me }: { id: string; roles: readonly Role[]; me: 
   const [chosen, setChosen] = React.useState<string[] | null>(null), [reason, setReason] = React.useState("");
   const [error, setError] = React.useState<string | null>(null), [busy, setBusy] = React.useState(false);
   const [act, setAct] = React.useState<Act | null>(null), [leaving, setLeaving] = React.useState(false), [again, setAgain] = React.useState<Again | null>(null);
-  const [ask, setAsk] = React.useState<React.ComponentProps<typeof ConfirmItsYou>["ask"]>(null);
+  const [ask, setAsk] = React.useState<React.ComponentProps<typeof ConfirmItsYou>["ask"]>(null), [handing, setHanding] = React.useState(false);
   const p = q.data;
   React.useEffect(() => { setChosen(null); }, [p?.roles.join()]);
   const refresh = () => qc.invalidateQueries({ queryKey: ["pf", "staff"] });
@@ -108,10 +108,14 @@ function StaffBody({ id, roles, me }: { id: string; roles: readonly Role[]; me: 
           </>)}
         </div>
       </section>
+      {/* Break F2 (AG1-LEAVER): what is still with a deactivated person, and the way to hand it over. */}
+      {p.status === "DEACTIVATED" && me.keys.includes("agent/staff:manage") ? <LeftWork leaver={{ id: p.id, name }} onHandOver={() => setHanding(true)} /> : null}
       {error && (!canRoles || own) ? <Notice tone="danger" title="Not done">{error}</Notice> : null}
       <ActDialog act={act} onClose={() => setAct(null)} run={run} />
       <DeactivateDialog leaver={leaving ? { id: p.id, name } : null} again={again} onClose={() => { setLeaving(false); setAgain(null); }}
         send={async (json, what) => { await send(`/platform/staff/${p.id}/deactivate`, json, "POST", what); setLeaving(false); setAgain(null); }} />
+      <DeactivateDialog later leaver={handing ? { id: p.id, name } : null} onClose={() => setHanding(false)}
+        send={async (json, what) => { await send(`/platform/staff/${p.id}/hand-over`, json, "POST", what); setHanding(false); }} />
       <ConfirmItsYou ask={ask} onClose={() => setAsk(null)} />
     </div>
   );

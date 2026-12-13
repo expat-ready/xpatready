@@ -18,7 +18,7 @@ import { z } from "zod";
 import { workHandovers, type HandoverResult, type OpenWork } from "../../../../ports/work-handover.ts";
 import { Db } from "../../core.ts";
 import { firmScope, notInFirm } from "../firm-scope.ts";
-import { FIELD_ERROR_STATUS, fieldsOf } from "../http/input.ts";
+import { FIELD_ERROR_STATUS } from "../http/input.ts";
 import { logPort } from "../observability/log.ts";
 import { actorWord } from "./audit.ts";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "./keys.ts";
@@ -93,7 +93,7 @@ async function suggest(db: DbLike, firmId: string, firmKey: string, leaver: { id
 export async function applyWork(tx: Tx, c: { firmId: string; firmKey: string; actor: string; leaverId: string; leaverName: string }, raw: unknown, keepLockOut: boolean): Promise<{ outcome: WorkOutcome; after: (() => Promise<void>)[] } | null> {
   if (raw === undefined) return null;
   const p = WorkChoice.safeParse(raw);
-  if (!p.success) refused("Choose who gets their open work, or skip.", Object.values(fieldsOf(p.error))[0] ?? "Choose a colleague, or \"skip\".");
+  if (!p.success) refused("Choose who gets their open work, or skip.", "Choose a colleague, or leave their work unassigned.");   // plain words, never zod's (break F8)
   const to = p.data === "skip" ? null : p.data!.to;
   let toName: string | null = null;
   if (to) {
@@ -144,7 +144,7 @@ export class WorkHandover {
       if (!t) return notInFirm("staff member");
       if (t.status !== "DEACTIVATED") problem(409, "Not deactivated", "Their work is handed over when they are deactivated.", { code: "NOT_DEACTIVATED" });
       if (body.work === undefined) refused("Choose who gets their open work, or skip.", "Choose a colleague, or skip.");
-      return applyWork(tx, { firmId: s.firmId, firmKey: s.firmKey, actor: actorWord(s.staffId), leaverId: t.id, leaverName: t.displayName }, body.work, false);
+      return applyWork(tx, { firmId: s.firmId, firmKey: s.firmKey, actor: actorWord(s.staffId), leaverId: t.id, leaverName: t.displayName }, body.work, true);   // a module's failure answers "Nothing was moved", never a 500 (break F4)
     });
     await afterWork(done!.after);
     return { staffId: leaverId, work: done!.outcome };

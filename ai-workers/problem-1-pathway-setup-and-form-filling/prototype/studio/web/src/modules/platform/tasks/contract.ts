@@ -150,12 +150,16 @@ export const OpenWork = z.object({
   suggested: z.object({ id: z.string(), name: z.string(), why: z.string() }).nullable(),
 });
 export type OpenWork = z.infer<typeof OpenWork>;
+/** The kinds worth showing: some open, or a note (a type they host alone, a rotation, a lead representative slot). */
+export const shownKinds = (kinds: OpenWork["kinds"]) => kinds.filter((k) => k.count > 0 || k.notes.length > 0);
 const WorkDone = z.object({ to: z.string().nullable(), moved: z.number().int().min(0), unassigned: z.number().int().min(0), needs: z.array(z.object({ kind: z.string(), id: z.string(), label: z.string(), why: z.string() })), failed: z.string().optional() });
 export const workWords = (n: number) => (n === 0 ? "No open work" : n === 1 ? "1 open item" : `${n} open items`);
 /** The deactivation's toast from the server's answer: what moved and where, what still needs a person, or that nothing
  *  moved (the person is deactivated all the same). An answer without `work` (or an odd one) falls back to the tasks words. */
 export const WORK_TOKEN = "{work}";
 export const workToast = (name: string, owner: string | null) => `${name} is deactivated. ${WORK_TOKEN}|${owner ?? ""}`;
+/** Break F2: a deactivated person's work handed over later, from their panel. */
+export const laterToast = (name: string, owner: string | null) => `${name}'s work: ${WORK_TOKEN}|${owner ?? ""}`;
 export const fillWork = (what: string, answer: unknown): { text: string; danger: boolean } => {
   if (what.includes(LATE_WORK)) { const f = WorkDone.safeParse((answer as { work?: unknown } | null)?.work); return { text: f.success && f.data.failed ? what.replace(LATE_WORK, ` ${f.data.failed}`) : fillLateWork(what, answer), danger: !!(f.success && f.data.failed) }; }
   const w = WorkDone.safeParse((answer as { work?: unknown } | null)?.work);

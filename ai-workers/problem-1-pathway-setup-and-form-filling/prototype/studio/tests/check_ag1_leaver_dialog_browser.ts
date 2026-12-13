@@ -10,10 +10,13 @@
 //   AG1D-3  AG-1-50 skip: "Deactivate and leave them unassigned" by keyboard → toast "… moved to the Unassigned lists.";
 //           Unassigned tasks, Unassigned cases and Unassigned leads show "From <name>"; fail: an item that was never the
 //           leaver's carries no tag.
+//   AG1D-5  break F2 / review I3: a deactivated person with a booking no one was free for → their panel says what is
+//           still with them, and "Hand over their work" (keyboard) moves it once the colleague is free; fail: before
+//           that it stays with them, never cancelled, and once handed over the panel no longer lists it.
 //   AG1D-4  access: axe 0 serious with the dialog open at 1440, 1024 and 375 px, no sideways scroll; no page error.
 // Usage (from prototype/):
-//   zsh studio/tools/isolated.sh ag1d 4812 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_ag1_leaver_dialog_browser.ts 4812 xr_studio_ag1d
-// (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh ag1d 4812 stop)
+//   zsh studio/tools/isolated.sh rt_ag1d 4436 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_ag1_leaver_dialog_browser.ts 4436 xr_studio_rt_ag1d
+// (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh rt_ag1d 4436 stop)
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { chromium, type Browser, type Page } from "playwright";
@@ -21,7 +24,7 @@ import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
-const [PORT, DBNAME] = [Number(process.argv[2] ?? 4812), process.argv[3] ?? "xr_studio_ag1d"];
+const [PORT, DBNAME] = [Number(process.argv[2] ?? 4436), process.argv[3] ?? "xr_studio_rt_ag1d"];
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`;
 const { ok, summary } = recorder();
@@ -79,6 +82,10 @@ const lBooking = booking(shared, L.id, 50);
 // AG1D-3: a second leaver skips; a lead nobody owned before stays untagged.
 const S = person("skipper", "CASE_OFFICER");
 const sTask = task(S.id, `Skipped work ${tag}`), sLead = lead(S.id), sCase = caseWith([[S.actor, "OFFICER"]]), never = lead(null);
+// AG1D-5: the colleague is busy at the booking's time when the person leaves.
+const M = person("later", "CASE_MANAGER");
+const shared2 = type(`ag1d-shared2-${tag}`, [M.id, C.id]);
+const mBooking = booking(shared2, M.id, 60), cBusy = booking(shared2, C.id, 60);
 const tR = await signIn("user-R");
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
@@ -163,6 +170,25 @@ try {
     reach3 && reach4 && !!said3 && said3.includes("moved to the Unassigned lists.") && statusOf(S.id) === "DEACTIVATED"
       && taskTag === from && caseTag === from && leadTag === from && neverTag === 0,
     { reach3, reach4, said3, taskTag, caseTag, leadTag, neverTag });
+
+  // ---------------------------------------------------------------- AG1D-5 what is still with them, handed over later
+  const dm = await fetch(`${BASE}/api/platform/staff/${M.id}/deactivate`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${tR}` }, body: JSON.stringify({ reason: "Leaving (Sample)", work: { to: C.id } }) });
+  const stayed = { status: dm.status, host: sql(`select staff_id::text || ':' || status from fo_booking where id = '${mBooking}'`) };
+  rawSql(`update fo_booking set status = 'CANCELLED', cancel_reason = 'Sample: freed for the check' where id = '${cBusy}'`);   // the colleague is free now
+  await p.goto(`${BASE}/platform/team?person=${M.id}`);
+  const left = await p.locator("[data-left-kind]").first().waitFor({ timeout: 30_000 }).then(() => p.locator("[data-left-kind]").allTextContents(), () => [] as string[]);
+  await p.locator("[data-left-handover]").focus({ timeout: 30_000 }).catch(() => undefined); await p.keyboard.press("Enter");
+  await p.locator("[data-handover-to]").waitFor({ timeout: 30_000 }).catch(() => undefined);
+  const title = (await p.getByRole("dialog", { name: `Hand over ${M.name}'s open work` }).count()) === 1 ? `Hand over ${M.name}'s open work` : null, reasonShown = await p.locator("[data-act-reason]").count();
+  await p.locator("[data-handover-to]").focus(); await p.keyboard.press("Tab").catch(() => undefined);
+  const reach5 = await tabTo(p, "data-handover-confirm"); await p.locator("[data-handover-to]").selectOption(C.id); await p.locator("[data-handover-confirm]").focus(); await p.keyboard.press("Enter");
+  const said5 = await toastText(p, `${M.name}'s work:`);
+  const moved5 = sql(`select staff_id::text from fo_booking where id = '${mBooking}'`);
+  const gone = await p.locator("[data-left-work]").waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false);
+  ok("AG1D-5 break F2 / review I3: the panel lists what is still with a deactivated person; \"Hand over their work\" (keyboard, no reason asked) moves the booking once the colleague is free; fail: before that it stayed with them, not cancelled, and afterwards the panel no longer lists it",
+    stayed.status === 200 && stayed.host.startsWith(`${M.id}:`) && !stayed.host.endsWith("CANCELLED") && left.some((x) => x.startsWith("Future bookings: 1"))
+      && title === `Hand over ${M.name}'s open work` && reasonShown === 0 && reach5 && !!said5 && said5.includes(`1 open item moved to ${C.name}.`) && moved5 === C.id && gone,
+    { stayed: { status: stayed.status, withLeaver: stayed.host.startsWith(`${M.id}:`) }, left, title, reasonShown, reach5, said5, movedToColleague: moved5 === C.id, gone });
 
   ok("AG1D-4 access: axe 0 serious with the hand-over dialog open at 1440, 1024 and 375 px, no sideways scroll", !bad.length && !wide.length, { bad, wide });
   ok("AG1D: no page error", !errs.length, errs);

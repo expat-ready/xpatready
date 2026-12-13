@@ -10,33 +10,49 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Dialog, Field, Input, Notice, Select } from "@/components/ui/controls";
 import { staffApi, StaffApiError } from "../session";
-import { noneWorkToast, OpenTasks, OpenWork, workToast } from "./contract";
+import { laterToast, noneWorkToast, OpenTasks, OpenWork, shownKinds, workToast } from "./contract";
 
 type Leaver = { id: string; name: string };
 /** Opened again after the request re-sent from "Confirm it's you" was refused (break p5b M2): the reason kept, the refusal shown. */
 export type Again = { reason: string; err: { to?: string; all?: string } };
 /** Sends the deactivation; `what` is the toast (its MOVED_TOKEN is filled from the answer). Throws the server's refusal. */
-export type Send = (json: { reason: string; work?: { to: string } | "skip" }, what: string) => Promise<void>;
+export type Send = (json: { reason?: string; work?: { to: string } | "skip" }, what: string) => Promise<void>;
 
 const words = (name: string) => `${name}'s sessions end at once and they cannot sign in. Their work stays, shown as "(Inactive) ${name}". Their seat is freed. They are not emailed.`;
 
 /** Drawn only while open, and fresh for each person (its state starts empty each time it opens). */
-export function DeactivateDialog({ leaver, onClose, send, again }: { leaver: Leaver | null; onClose: () => void; send: Send; again?: Again | null }) {
-  return leaver ? <Open key={leaver.id} leaver={leaver} onClose={onClose} send={send} again={again ?? null} /> : null;
+/** `later` (break F2): the person is already deactivated and some of their work is still with them: the same dialog
+ *  hands it over (POST …/hand-over), with no reason and no lock-out words. */
+export function DeactivateDialog({ leaver, onClose, send, again, later = false }: { leaver: Leaver | null; onClose: () => void; send: Send; again?: Again | null; later?: boolean }) {
+  return leaver ? <Open key={leaver.id} leaver={leaver} onClose={onClose} send={send} again={again ?? null} later={later} /> : null;
 }
 
-function Open({ leaver, onClose, send, again }: { leaver: Leaver; onClose: () => void; send: Send; again: Again | null }) {
-  const enc = encodeURIComponent(leaver.id);
-  const q = useQuery({ queryKey: ["pf", "staff", "open-work", leaver.id], retry: false, staleTime: 0, gcTime: 0,
-    queryFn: async () => {
-      const w = OpenWork.parse(await staffApi(`/platform/staff/${enc}/open-work`));
-      const tasks = w.kinds.some((k) => k.kind === "tasks") ? OpenTasks.parse(await staffApi(`/platform/staff/${enc}/open-tasks`)) : null;
-      return { ...w, tasks };
-    } });
+const openWorkOf = async (id: string) => {
+  const enc = encodeURIComponent(id), w = OpenWork.parse(await staffApi(`/platform/staff/${enc}/open-work`));
+  const tasks = w.kinds.some((k) => k.kind === "tasks" && k.count > 0) ? OpenTasks.parse(await staffApi(`/platform/staff/${enc}/open-tasks`)) : null;
+  return { ...w, tasks };
+};
+
+/** Break F2: on a deactivated person's panel, what is still with them (a booking no one was free for, a type they hosted
+ *  alone, a lead representative slot, a rotation, or all of it after a failed hand-over), and the way to hand it over. */
+export function LeftWork({ leaver, onHandOver }: { leaver: Leaver; onHandOver: () => void }) {
+  const q = useQuery({ queryKey: ["pf", "staff", "open-work", leaver.id, "left"], retry: false, queryFn: () => openWorkOf(leaver.id) });
+  const shown = q.data ? shownKinds(q.data.kinds) : [];
+  if (!shown.length) return null;
+  return (
+    <Notice tone="warn" title={`Still with ${leaver.name}`} action={<Button variant="outline" size="sm" onClick={onHandOver} data-left-handover>Hand over their work</Button>}>
+      <ul className="list-disc pl-5 text-sm [overflow-wrap:anywhere]" data-left-work>
+        {shown.map((k) => <li key={k.kind} data-left-kind={k.kind}>{k.count ? `${k.label}: ${k.count}` : k.label}{k.notes.length ? ` (${k.notes.join("; ")})` : ""}</li>)}
+      </ul>
+    </Notice>);
+}
+
+function Open({ leaver, onClose, send, again, later }: { leaver: Leaver; onClose: () => void; send: Send; again: Again | null; later: boolean }) {
+  const q = useQuery({ queryKey: ["pf", "staff", "open-work", leaver.id], retry: false, staleTime: 0, gcTime: 0, queryFn: () => openWorkOf(leaver.id) });
   const [reason, setReason] = React.useState(again?.reason ?? ""), [picked, setTo] = React.useState<string | null>(again?.err.to ? "" : null), [busy, setBusy] = React.useState<"go" | "unassign" | null>(null);
   const [err, setErr] = React.useState<{ to?: string; all?: string }>(again?.err ?? {});
   const reasonRef = React.useRef<HTMLInputElement>(null), toRef = React.useRef<HTMLSelectElement>(null);
-  const name = leaver.name, d = q.data, some = !!d && d.count > 0;
+  const name = leaver.name, d = q.data, shown = d ? shownKinds(d.kinds) : [], some = shown.length > 0;
   const to = picked ?? d?.suggested?.id ?? "";   // the server's suggestion until a person chooses
   // The cursor goes to the field in error once the busy button is enabled again (a disabled button drops the focus, and
   // the dialog's focus trap would take it back).
@@ -52,8 +68,9 @@ function Open({ leaver, onClose, send, again }: { leaver: Leaver; onClose: () =>
     const owner = d?.receivers.find((r) => r.id === to)?.name ?? null;
     setBusy(how);
     try {
-      await send({ reason, work: some && how === "go" ? { to } : "skip" },
-        some ? workToast(name, how === "go" ? owner : null) : noneWorkToast(name));
+      const work = some && how === "go" ? { to } : "skip" as const;
+      if (later) await send({ work }, laterToast(name, how === "go" ? owner : null));
+      else await send({ reason, work }, some ? workToast(name, how === "go" ? owner : null) : noneWorkToast(name));
     } catch (x) {
       const f = x instanceof StaffApiError ? x : null, msg = f ? f.message : "Could not save. Please try again.";
       const bad = f?.field("work") ?? f?.field("tasks");
@@ -69,21 +86,21 @@ function Open({ leaver, onClose, send, again }: { leaver: Leaver; onClose: () =>
   const t = d?.tasks, more = t ? t.count - t.first.length - t.hidden : 0;
   const n = (k: OpenWork["kinds"][number]) => `${k.label}: ${k.count}`;
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`Deactivate ${name}?`} description={words(name)}
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={later ? `Hand over ${name}'s open work` : `Deactivate ${name}?`} description={later ? `${name} is deactivated. Choose who gets what is still with them, or leave it unassigned.` : words(name)}
       footer={<>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
         {some ? <>
-          <Button variant="outline" busy={busy === "unassign"} disabled={!!busy} onClick={() => void go("unassign")} data-handover-unassign>Deactivate and leave them unassigned</Button>
-          <Button variant="destructive" busy={busy === "go"} disabled={!!busy} onClick={() => void go("go")} data-handover-confirm>Hand over and deactivate</Button>
+          <Button variant="outline" busy={busy === "unassign"} disabled={!!busy} onClick={() => void go("unassign")} data-handover-unassign>{later ? "Leave it unassigned" : "Deactivate and leave them unassigned"}</Button>
+          <Button variant="destructive" busy={busy === "go"} disabled={!!busy} onClick={() => void go("go")} data-handover-confirm>{later ? "Hand over" : "Hand over and deactivate"}</Button>
         </> : <Button variant="destructive" busy={busy === "go"} disabled={!d || !!busy} onClick={() => void go("go")} data-act-confirm>{`Deactivate ${name}`}</Button>}
       </>}>
       <div className="flex flex-col gap-3" data-handover>
         {q.isPending ? <p role="status" className="text-sm text-text-muted">Reading {name}'s open work…</p>
           : q.isError ? <Notice tone="danger" title={`Could not read ${name}'s open work`} action={<Button variant="link" size="sm" onClick={() => void q.refetch()}>Try again</Button>}>Nothing was changed. Try again before you deactivate.</Notice>
-          : some ? <>
-            <p className="text-sm font-medium" data-handover-count={d.count}>{name} has {d.count === 1 ? "1 open item" : `${d.count} open items`}.</p>
+          : some && d ? <>
+            <p className="text-sm font-medium" data-handover-count={d.count}>{d.count ? `${name} has ${d.count === 1 ? "1 open item" : `${d.count} open items`}.` : `Some of ${name}'s work still needs a person.`}</p>
             <ul className="flex flex-col gap-2 text-sm [overflow-wrap:anywhere]" aria-label={`${name}'s open work`} data-handover-kinds>
-              {d.kinds.map((k) => (
+              {shown.map((k) => (
                 <li key={k.kind} data-handover-kind={k.kind} data-count={k.count}>
                   <span className="font-medium">{n(k)}</span>
                   {k.kind === "tasks" && t ? (
@@ -104,7 +121,7 @@ function Open({ leaver, onClose, send, again }: { leaver: Leaver; onClose: () =>
             </Field>
             <p className="text-xs text-text-muted">Done and cancelled work keeps {name}'s name. Anything that cannot move is named after you confirm.</p>
           </> : null}
-        {d ? reasonField : null}
+        {d && !later ? reasonField : null}
         {err.all ? <Notice tone="danger" title="Not done"><span data-act-error>{err.all}</span></Notice> : null}
       </div>
     </Dialog>

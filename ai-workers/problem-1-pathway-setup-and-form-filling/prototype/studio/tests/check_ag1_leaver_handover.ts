@@ -8,7 +8,7 @@
 //   L3 an unlicensed colleague: the lead representative goes to the default, else "Needs a lead representative";
 //   L4 "skip": each item in Unassigned with "From <name>" (leads, tasks, cases), the booking "Needs a new host";
 //   L5 a sole-host type offers no slots until a host is chosen;
-//   L6 a round-robin rotation no longer includes the leaver;
+//   L6 a round-robin rotation no longer includes the leaver, and one of the leaver alone is never emptied (break F1);
 //   L7 a forced failure in one module moves nothing and the person is still deactivated; a refused choice changes nothing.
 // One scratch database (every migration, PF-3's Sample firms), dropped at the end; PF-0p's fake clock, jobs, mail and
 // arrival for the booking service. Sample people only; no browser, no model call (US$0).
@@ -56,7 +56,7 @@ const db = new Db();
 const sql = new pg.Pool({ connectionString: URL, max: 2 });   // the owner: sees every firm's rows (the checks' own reads)
 const q = async <T = Record<string, unknown>>(text: string, v: unknown[] = []) => (await sql.query(text, v)).rows as T[];
 let app: { close(): Promise<void> } | undefined;
-type Kind = { kind: string; count: number; notes: string[] };
+type Kind = { kind: string; count: number; first?: string[]; notes: string[] };
 type Work = { to: string | null; moved: number; unassigned: number; needs: { kind: string; id: string; label: string; why: string }[]; failed?: string };
 type Body = { kinds?: Kind[]; count?: number; receivers?: { id: string; name: string }[]; suggested?: { id: string; why: string } | null; status?: string | number; work?: Work;
   fields?: Record<string, string>; detail?: string; items?: { id: string; handedFrom?: string }[] };
@@ -148,6 +148,11 @@ try {
       && (await team(cases[0]!)).some((m) => m.user_id === cC && m.role === "LEAD_REPRESENTATIVE")
       && hosts1[0]!.staff_id === C && hosts1[1]!.staff_id === C && hosts1[2]!.staff_id === L1 && hosts1.every((h) => h.status === "SCHEDULED" || h.status === "RESCHEDULED")
       && (w1?.needs ?? []).some((x) => x.id === b1[2] && x.why.startsWith("Needs a new host")), { d1: d1.body, hosts1 });
+  // Review I2: the read and the answer name no record the reader may not open (leads and cases counted, never named;
+  // a booking that stays says why in neutral words, never another booking's label).
+  const why1 = (w1?.needs ?? []).find((x) => x.id === b1[2])?.why ?? "";
+  ok("L1 privacy (review I2): open-work names no lead or case (counts only); the booking that stays reads \"Needs a new host: they have another booking then\"",
+    (kinds.leads?.first ?? ["x"]).length === 0 && (kinds.cases?.first ?? ["x"]).length === 0 && why1 === "Needs a new host: they have another booking then", { leads: kinds.leads?.first, cases: kinds.cases?.first, why1 });
   ok("L1 fail: no case gets the colleague twice as officer, no booking is cancelled, and the sole-host type keeps its (inactive) host",
     (await Promise.all(cases.map(team))).every((t) => t.filter((m) => m.user_id === cC && m.role === "OFFICER").length === 1)
       && (await q("select 1 from fo_booking where id = any($1::uuid[]) and status = 'CANCELLED'", [b1])).length === 0
@@ -202,6 +207,13 @@ try {
   const otherLead = await lead(null);
   const leadsU2 = await call("GET", "/api/front-office/leads?view=unassigned", OWNER);
   ok("L4 fail: an unowned lead no leaver handed over is listed with no \"From\" tag", leadsU2.status === 200 && Array.isArray(leadsU2.body) && (leadsU2.body as unknown as { id: string }[]).some((l) => l.id === otherLead) && tag(leadsU2.body, otherLead) === undefined, leadsU2.status);
+  // Break F5: the tag lasts only while the hand-over is the task's latest change: given to someone and put back by hand, no tag.
+  const ver = async () => ((await call("GET", `/api/platform/tasks/${l4task}`, OWNER)).body as unknown as { version: number }).version;
+  const a1 = await call("POST", `/api/platform/tasks/${l4task}/assign`, OWNER, { version: await ver(), assigneeStaffId: U });
+  const a2 = await call("POST", `/api/platform/tasks/${l4task}/assign`, OWNER, { version: await ver(), assigneeStaffId: null });
+  const tasksU3 = await call("GET", "/api/platform/tasks/unassigned", OWNER);
+  ok("L4 fail (break F5): a skipped task given to someone and put back in Unassigned by hand carries no \"From\" tag", a1.status === 200 && a2.status === 200
+    && (tasksU3.body.items ?? []).some((i) => (i as { id: string }).id === l4task) && tag(tasksU3.body, l4task) === undefined, { a: [a1.status, a2.status], tag: tag(tasksU3.body, l4task) });
 
   // ---------------------------------------------------------------- L5 a sole-host type offers no slots until a host is chosen
   const slots = async () => (await fetch(`${base}/api/public/firms/sample-firm/book/alone-l1/slots?from=${encodeURIComponent(now.toISOString())}&to=${encodeURIComponent(new Date(now.getTime() + 7 * 24 * HOUR).toISOString())}`)).json() as Promise<{ slots?: unknown[] }>;
@@ -220,6 +232,16 @@ try {
   const after6 = (await q<{ e: string[] }>("select eligible_staff_ids::text[] as e from fo_assignment_rule where firm_id = $1 and criteria_key = 'ANY:ANY'", [FA]))[0]!.e;
   ok("L6 pass (AG-1-47): after the hand-over the rotation is the colleague only", d6.status === 200 && before6.includes(L6) && after6.join() === U, { before6, after6 });
   ok("L6 fail: the rotation's other person stays in it", after6.includes(U), after6);
+  // Break F1: a rotation of the leaver alone is never emptied (an empty list reads "every eligible person").
+  const solo = async (who: string) => q("insert into fo_assignment_rule (firm_id, criteria_key, door, strategy, eligible_staff_ids, created_by, updated_by) values ($1, 'WEB_FORM:ANY', 'WEB_FORM', 'ROUND_ROBIN', array[$2::uuid], 'seed:ag1l', 'seed:ag1l') on conflict (firm_id, criteria_key) do update set strategy = 'ROUND_ROBIN', eligible_staff_ids = excluded.eligible_staff_ids", [FA, who]);
+  const soloNow = async () => (await q<{ e: string[] }>("select eligible_staff_ids::text[] as e from fo_assignment_rule where firm_id = $1 and criteria_key = 'WEB_FORM:ANY'", [FA]))[0]!.e;
+  const L6s = await person("leaver6s", "CASE_OFFICER"), L6t = await person("leaver6t", "CASE_OFFICER");
+  await solo(L6s); const d6s = await deactivate(L6s, "skip"); const skipped6 = await soloNow();
+  await solo(L6t); const d6t = await deactivate(L6t, { to: U }); const handed6 = await soloNow();
+  const needs6 = ((d6s.body as { work?: { needs?: { why: string }[] } }).work?.needs ?? []).map((x) => x.why);
+  ok("L6 pass (break F1): a rotation of the leaver alone gets the new owner in their place", d6t.status === 200 && handed6.join() === U, { handed6 });
+  ok("L6 fail (break F1): skipped, it is never emptied (it keeps the inactive leaver, so it places no one) and is named as needing people",
+    d6s.status === 200 && skipped6.join() === L6s && needs6.includes("No one left in it: choose its people"), { skipped6, needs6 });
 
   // ---------------------------------------------------------------- L7 a forced failure in one module moves nothing
   const L7 = await person("leaver7", "CASE_OFFICER"), l7c = await caseId(L7);
@@ -232,6 +254,12 @@ try {
     d7.status === 200 && (await statusOf(L7)) === "DEACTIVATED" && /Nothing was moved/.test(d7.body.work?.failed ?? "") && broken.applied.length === 1, d7.body);
   ok("L7 fail (a refusal anywhere moves nothing): the lead and the case team are as before",
     (await ownersOf([l7lead]))[0] === L7 && (await team(case7)).some((m) => m.user_id === l7c), { lead: await ownersOf([l7lead]), team: await team(case7) });
+  // Break F4: the later hand-over failing in a module answers "Nothing was moved" (200), never a 500, and moves nothing.
+  registerWorkHandover(broken);
+  const laterBroken = await call("POST", `/api/platform/staff/${L7}/hand-over`, OWNER, { work: { to: U } });
+  unregisterWorkHandover("zz-broken");
+  ok("L7 fail (break F4): a later hand-over that fails in one module answers 200 \"Nothing was moved\" and moves nothing",
+    laterBroken.status === 200 && /Nothing was moved/.test(laterBroken.body.work?.failed ?? "") && (await ownersOf([l7lead]))[0] === L7, { status: laterBroken.status, body: laterBroken.body });
   const later = await call("POST", `/api/platform/staff/${L7}/hand-over`, OWNER, { work: { to: U } });
   ok("L7 pass (later): POST hand-over moves the deactivated person's work afterwards", later.status === 200 && (await ownersOf([l7lead]))[0] === U && (await team(case7)).some((m) => m.user_id === cU), later.body);
   const L8 = await person("leaver8", "CASE_OFFICER"), l8lead = await lead(L8);

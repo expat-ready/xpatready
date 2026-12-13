@@ -3,14 +3,15 @@
 // (owner_staff_id, front-office-sales.prisma). Handed to a person: each owner becomes that person. Skipped: each owner
 // becomes empty, so the lead is in the Unassigned leads list, tagged "From <name>" (platform/identity/handed-from.ts,
 // the audit line's `fromName`). Either way the leaver leaves every round-robin rotation (fo_assignment_rule.eligible_staff_ids): no new
-// lead is ever turned to them. One audit line per record; no notice (the new owner sees them in Mine).
+// lead is ever turned to them. A rotation of the leaver alone is never emptied (an empty list reads "every eligible person",
+// break F1): handed to a person, that person takes their place; skipped, the leaver stays in it, inactive, so it places
+// nobody (Unassigned, as before), and the hand-over names it as needing people. One audit line per record; no notice (the new owner sees them in Mine).
 import type { Prisma } from "@prisma/client";
 import { registerWorkHandover, type HandoverContext, type WorkHandoverPort } from "../../../../ports/work-handover.ts";
 import { auditEvent } from "../../platform/audit/audit-event.ts";
 import { firmScope } from "../../platform/firm-scope.ts";
 
 type Tx = Prisma.TransactionClient;
-const FIRST = 5;
 
 const leadsOf = (tx: Tx, firmId: string, leaverId: string) => tx.foLead.findMany({ where: firmScope(firmId, { ownerStaffId: leaverId, state: { not: "CLOSED" as const } }),
   orderBy: [{ arrivedAt: "asc" }, { id: "asc" }], select: { id: true, number: true } });
@@ -23,10 +24,12 @@ export const salesWorkHandover: WorkHandoverPort = {
   async open(db, c) {
     const tx = db as Tx;
     const [leads, prospects] = await Promise.all([leadsOf(tx, c.firmId, c.leaverId), prospectsOf(tx, c.firmId, c.leaverId)]);
-    const rotations = await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from fo_assignment_rule where firm_id = ${firmScope(c.firmId).firmId}::uuid and ${c.leaverId}::uuid = any(eligible_staff_ids)`;
-    const notes = rotations[0]?.n ? [`Taken out of ${rotations[0].n === 1 ? "1 lead-sharing rotation" : `${rotations[0].n} lead-sharing rotations`}`] : [];
+    const rotations = await tx.$queryRaw<{ n: number; alone: number }[]>`select count(*)::int as n, count(*) filter (where cardinality(eligible_staff_ids) = 1)::int as alone from fo_assignment_rule where firm_id = ${firmScope(c.firmId).firmId}::uuid and ${c.leaverId}::uuid = any(eligible_staff_ids)`;
+    const r = rotations[0] ?? { n: 0, alone: 0 }, shared = r.n - r.alone;
+    const notes = [...(shared ? [`Taken out of ${shared === 1 ? "1 lead-sharing rotation" : `${shared} lead-sharing rotations`}`] : []),
+      ...(r.alone ? [`Only person in ${r.alone === 1 ? "1 lead-sharing rotation" : `${r.alone} lead-sharing rotations`}: the new owner takes their place; skipped, it places no one`] : [])];
     return { kind: "leads", label: "Leads and prospects", count: leads.length + prospects.length,
-      first: [...leads.map((l) => l.number), ...prospects.map((p) => p.number)].slice(0, FIRST), notes };   // numbers only: who the person is stays on the lead (its own visibility)
+      first: [], notes };   // counted, never named (review I2): the reader may not see every lead (the firm's own-versus-all rule)
   },
   async apply(t, c: HandoverContext) {
     const tx = t as Tx, firmId = firmScope(c.firmId).firmId;
@@ -41,13 +44,22 @@ export const salesWorkHandover: WorkHandoverPort = {
       detail: { from: c.leaverId, fromName: c.leaverName, to: c.to }, before: { ownerStaffId: c.leaverId }, after: { ownerStaffId: c.to } });
     for (const l of leads) await line("fo_lead", l.id, `Lead ${l.number}`);
     for (const p of prospects) await line("fo_prospect", p.id, `Prospect ${p.number}`);
-    // Out of every rotation (AG-1-47 "never given work again"); a rotation left empty takes every eligible person, as before.
+    // Out of every rotation (AG-1-47 "never given work again"). Never emptied (break F1: an empty list reads "every
+    // eligible person"): a rotation of the leaver alone gets the new owner in their place, or, skipped, keeps the inactive
+    // leaver (it places no one: Unassigned, as before) and is named as needing people.
     const rules = await tx.$queryRaw<{ id: string; among: string[] }[]>`
       update fo_assignment_rule set eligible_staff_ids = array_remove(eligible_staff_ids, ${c.leaverId}::uuid), updated_by = ${c.actor}, updated_at = now()
-       where firm_id = ${firmId}::uuid and ${c.leaverId}::uuid = any(eligible_staff_ids) returning id::text, eligible_staff_ids::text[] as among`;
+       where firm_id = ${firmId}::uuid and ${c.leaverId}::uuid = any(eligible_staff_ids) and cardinality(eligible_staff_ids) > 1 returning id::text, eligible_staff_ids::text[] as among`;
     for (const r of rules) await auditEvent.record(tx, { firmId: c.firmId, actor: c.actor, action: "fo.assignment_rule.leaver_removed", entity: "fo_assignment_rule", entityKey: r.id,
       summary: `${c.leaverName} taken out of a lead-sharing rotation (deactivated)`, detail: { staffId: c.leaverId, left: r.among.length }, before: null, after: { eligible: r.among.length } });
-    return { kind: "leads", moved: c.to ? leads.length + prospects.length : 0, unassigned: c.to ? 0 : leads.length + prospects.length, needs: [] };
+    const alone = c.to
+      ? await tx.$queryRaw<{ id: string }[]>`update fo_assignment_rule set eligible_staff_ids = array[${c.to}::uuid], updated_by = ${c.actor}, updated_at = now()
+         where firm_id = ${firmId}::uuid and eligible_staff_ids = array[${c.leaverId}::uuid] returning id::text`
+      : await tx.$queryRaw<{ id: string }[]>`select id::text from fo_assignment_rule where firm_id = ${firmId}::uuid and eligible_staff_ids = array[${c.leaverId}::uuid] order by id`;
+    if (c.to) for (const r of alone) await auditEvent.record(tx, { firmId: c.firmId, actor: c.actor, action: "fo.assignment_rule.leaver_replaced", entity: "fo_assignment_rule", entityKey: r.id,
+      summary: `${c.toName} takes ${c.leaverName}'s place in a lead-sharing rotation (deactivated)`, detail: { from: c.leaverId, to: c.to }, before: null, after: { eligible: 1 } });
+    const needs = c.to ? [] : alone.map((r) => ({ id: r.id, label: "A lead-sharing rotation", why: "No one left in it: choose its people" }));
+    return { kind: "leads", moved: c.to ? leads.length + prospects.length : 0, unassigned: c.to ? 0 : leads.length + prospects.length, needs };
   },
 };
 

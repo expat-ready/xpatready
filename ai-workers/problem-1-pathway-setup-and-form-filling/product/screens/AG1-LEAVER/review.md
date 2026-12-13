@@ -1,0 +1,43 @@
+# AG1-LEAVER review, round 1 (reviewer, 13 Dec)
+
+Head reviewed: `d13f5fc27577c5e87b67a98d47e70b71c13bcf25` (branch `claude/runtime-ag1-leaver`, base 894427dfc8). Rules: root `REVIEW.md` (it wins on severity and rounds), `rules/review-judgement-rules.md`, screen-review skill.
+Risky PR (REVIEW.md §5: deactivation and permission keys, "permissions path" in the row): each Important needs a fix, or a one-line reason I accept.
+
+**3 Important, 3 Nit, 1 Pre-existing.** Verdict: Ship after fixes (Changes). Journey score 7/10 (`journey-test-reviewer-2026-12-13.md`).
+
+## What I ran
+* `tests/check_ag1_leaver_handover.ts`: run 1 **18 PASS, 1 FAIL** (L7 fail); then 17 more runs, 19/19 each (one of those in the repo, the rest a diagnostic copy in scratch).
+* `tests/check_ag1_leaver_dialog_browser.ts` on my own isolated copy :4436 (runtime range): 5/5.
+* A browser walk as the Owner (Elena Marchetti, Sample) at 1440, 1024 and 720 px (about 200 % zoom of 1440): no sideways scroll, no console error. `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0.
+
+## Findings
+1. **Important: test proves nothing / possible partial move.** The core claim "a refusal anywhere moves nothing" failed once: `tests/check_ag1_leaver_handover.ts:233` FAIL, `{"lead":["e15a…"],"team":[{"user_id":"ag1l-unlicensed","role":"OFFICER"}]}`. Case 7's officer slot had moved to the receiver (U), even though the answer said "Nothing was moved" and L7 pass held. The rollback is in `api/src/platform/identity/work-handover.ts:110-121` (`SAVEPOINT` / `ROLLBACK TO SAVEPOINT`). It failed on the first (cold) run and passed on 17 runs after. I did not find the root cause. A guess to check first: Prisma's 5 s interactive-transaction timeout on a slow run, or a statement that ran outside the transaction (the M1 class in `platform/firm-scope.ts:519`). Fix: find the cause with a test that fails on it, for example a module that throws after a real database write plus a slow transaction, before the claim is trusted.
+2. **Important: privacy, record named without the reader's access.** `GET …/open-work` names the leaver's lead and prospect numbers (`api/src/front-office/sales/work-handover.ts:33`) to anyone holding `agent/staff:manage`. Lead visibility is `prospect:view.all` **and** the firm setting "everyone sees all" (`sales/common.ts:66-70`; "no role sees all regardless", QA-477). So with that setting off, an Admin sees lead numbers they cannot open. The tasks port already counts such items as hidden (`tasks/handover.ts:86`). The same class shows up in the answer's `needs.why`: a booking not moved carries FO-3's OVERLAP label, which names the other booking's client (`booking/service.ts:949` → `booking/work-handover.ts:56` → the toast). Fix: name only what `visibilityOf`/`sees` lets the reader open and count the rest as hidden, as tasks do. Keep only the warning code or a neutral word ("Busy then") in `why`.
+3. **Important: no way to recover on screen.** On failure the toast says "They are deactivated; hand their work over again." (`identity/work-handover.ts:121`). No screen calls `POST …/:id/hand-over`: `git grep "/hand-over" -- web/src` finds nothing, and a deactivated person's panel offers no hand-over. Stranded cases also stay out of Unassigned cases, because the inactive officer's slot is still open (`case-queue.ts:44`). "Needs a new host" also appears only in the toast, which names at most 3 items (`web/src/modules/platform/tasks/contract.ts:167`), and nowhere that lasts. This breaks the row ("1 shows 'Needs a new host'") and P-33 (the step works only through the API). Fix: a "Hand over their open work" action on a deactivated person's panel, using the same dialog and posting to `/hand-over`. It shows the remaining needs, so the not-moved bookings and the sole-host types are listed there to act on.
+4. **Nit: plain words.** Booking times in the dialog and toast are in UTC ("2026-12-15 06:00 UTC", `booking/work-handover.ts:174`), not the firm's time zone as the booking screens show.
+5. **Nit: wording.** The note reads "Sample ag1d-shared-ada6: Only host: choose new host", with a double colon (`booking/work-handover.ts:37`). Suggest "<type>: only host, choose a new host".
+6. **Nit: house rule.** The browser test defaults to port 4812 and the PR body says "isolated copy :4812". That port is outside the runtime range 4430–4439 (`WAY-OF-WORKING.md:18`). Fix: default 4431.
+7. **Pre-existing: focus lost.** After Escape closes the Deactivate dialog, focus goes to `<body>` (still `pointer-events: none` under the open panel), not back to the Deactivate button (WCAG 2.4.3; same on every width). The dialog shell is unchanged by this diff. For a later row.
+
+Checked and fine:
+* The firm wall on every port query (`firmScope`).
+* Receivers chosen by key, never by role name (`workReceivers`, `DUTY_KEYS`). The receiver row is held `FOR SHARE`. Leads are locked before the move.
+* The lead representative goes only to a licensed person (`cannotRepresent`), else the default, else "Needs a lead representative".
+* Bookings move only to a host of the type who is free by FO-3's own check, and are never cancelled. Lock order matches the existing booking paths (booking, then hosts).
+* The failure log carries only the error's class name (`work_handover_failed`, no id or name).
+* A bad or unentitled `to` is a 422 before the savepoint, as PF-29e. `work` and `tasks` together are refused.
+* The dialog pre-selects the suggestion with the reason, and keyboard and axe pass.
+
+## Questions (left out or unclear; for the Lead's X-row)
+* A lead-sharing rotation whose only member was the leaver becomes "every eligible person" (`sales/work-handover.ts:52`). That quietly widens routing. Intended?
+* On "skip", the lead representative still moves to the firm's default representative (`team-handover.ts:69`). It does not go to Unassigned. Intended reading of AG-1-50?
+* A moved booking is a reschedule, so the client gets a "rescheduled" email for a host change (PR body). Does the founder accept that wording?
+
+## D1–D20 (staff screen; D17 and D20 simulated only)
+D1 concept fit 3/5 (row met except finding 3) · D2 flow 4 · D3 words 3 (findings 4-5) · D4 feedback 3 (toast only) · D5 errors and recovery 2 (finding 3) · D6 data correctness 3 (finding 1) · D7 permissions 3 (finding 2) · D8 privacy 3 (finding 2) · D9 accessibility 4 (axe 0 serious; finding 7 pre-existing) · D10 screen sizes 5 (1440/1024/720/375, no sideways scroll) · D11 speed 4 (not timed against budgets) · D12 visual 4 (screenshots) · D13 consistency 4 · D14 code quality 4 · D15 tests 3 (finding 1) · D16 concurrency 4 (locks) · D17 user-tested: simulated only · D18 audit 5 (one line per record) · D19 end-to-end 3 (finding 3) · D20 wow: simulated only.
+BIC-01–BIC-20 (EXPERIENCE.md §6): N/A, this is a platform staff dialog, not a case-side screen. The "From <name>" tag on Unassigned cases was seen in AG1D-3.
+
+## What I could not check
+A real screen reader. An intended user's unaided walk (D17/D20 stay with the founder). The root cause of finding 1. Main's dialog for finding 7 (inferred from the unchanged shell).
+
+Reviewer: Changes d13f5fc27577c5e87b67a98d47e70b71c13bcf25

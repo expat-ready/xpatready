@@ -910,7 +910,9 @@ export class BookingService {
     await lockHosts(tx, [to]);
     const cal = this.ports.calendar ? await this.ports.calendar.busyFor(this.db, firmId, [to], b.startsAt, b.endsAt, { ignoreBookingId: b.id }) : undefined;
     const busy = (await this.warningsFor(tx, firmId, type, to, b.startsAt, b.id, cal)).filter((w) => w.code === "OUTSIDE_HOURS" || w.code === "CALENDAR_BUSY" || w.code === "OVERLAP");
-    if (busy.length) return { moved: false, why: busy.map((w) => w.label).join("; ") };
+    // Neutral words (review I2): FO-3's own labels can name another booking's client, whom the reader may not see.
+    const said = { OUTSIDE_HOURS: "outside their hours", CALENDAR_BUSY: "their calendar is busy then", OVERLAP: "they have another booking then" } as Record<string, string>;
+    if (busy.length) return { moved: false, why: [...new Set(busy.map((w) => said[w.code]!))].join("; ") };
     const after = await tx.foBooking.update({ where: { id: b.id }, data: { staffId: to, status: "RESCHEDULED", overlapConfirmedByUserId: null } });   // the database: a new host is a reschedule
     await this.setVideo(tx, after, { word: actorWord });
     await this.ports.audit.record(tx, { firmId, actor: actorWord, action: "booking.host_handed_over", entity: "fo_booking", entityKey: b.id,

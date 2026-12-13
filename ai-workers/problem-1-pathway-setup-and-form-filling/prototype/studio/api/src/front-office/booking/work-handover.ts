@@ -34,7 +34,7 @@ export function bookingWorkHandover(svc: Pick<BookingService, "handOverHost">, n
       const [bookings, types] = await Promise.all([futureOf(tx, c.firmId, c.leaverId, now()), typesOf(tx, c.firmId, c.leaverId)]);
       const alone = types.filter((t) => t.hostStaffIds.length === 1);
       return { kind: "bookings", label: "Future bookings", count: bookings.length, first: bookings.slice(0, FIRST).map((b) => `${b.type.name}, ${when(b.startsAt)}`),
-        notes: [...alone.map((t) => `${t.name}: ${ONLY_HOST}`), ...(types.length > alone.length ? [`Taken off ${types.length - alone.length === 1 ? "1 shared booking type" : `${types.length - alone.length} shared booking types`}`] : [])] };
+        notes: [...alone.map((t) => `${t.name} (${ONLY_HOST})`), ...(types.length > alone.length ? [`Taken off ${types.length - alone.length === 1 ? "1 shared booking type" : `${types.length - alone.length} shared booking types`}`] : [])] };
     },
     async apply(t, c: HandoverContext): Promise<HandoverResult> {
       const tx = t as Tx;
