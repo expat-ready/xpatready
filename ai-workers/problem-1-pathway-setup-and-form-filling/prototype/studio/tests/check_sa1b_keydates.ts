@@ -11,7 +11,7 @@ import { RequestMethod } from "@nestjs/common";
 import { METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants.js";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { CaseDeadlines } from "../api/src/case-deadlines/reminders.ts";
@@ -27,10 +27,11 @@ import { EVENT } from "../ports/events.ts";
 import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
-const MIG = join(import.meta.dirname, "..", "prisma", "migrations");
+const MIG = join(import.meta.dirname, "..", "prisma", "migrations"), NEW = "20261213050000_cases__sa1b_keydates_decision";
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PGA = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"], SDB = `xr_studio_sa1bkd_${process.pid}`, URL_ = `postgresql://xr_studio@127.0.0.1:54329/${SDB}`;
 const sql = (q: string) => execFileSync(join(BIN, "psql"), [URL_, "-X", "-v", "ON_ERROR_STOP=1", "-q", "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const refusedSql = (q: string, re: RegExp) => { try { sql(q); return false; } catch (e) { return re.test(String((e as { stderr?: string }).stderr ?? e)); } };
 /** An HttpException's status and body, or null when the call passed. */
 const answer = async (p: Promise<unknown>): Promise<{ status: number; body: Record<string, unknown> } | null> => { try { await p; return null; } catch (e) { const x = e as { getStatus?: () => number; getResponse?: () => unknown }; return x.getStatus ? { status: x.getStatus(), body: x.getResponse!() as Record<string, unknown> } : { status: 500, body: { error: String(e) } }; } };
 
@@ -199,6 +200,30 @@ try {
     before10 === 4 && cancelled10 === 4 && mjobs(m10.id).length === 0, { before10, cancelled10, waiting: mjobs(m10.id).length });
   ok("SA1B K10 fail: none of them is left to fire: no reminder job of that step is waiting or ran", jobs.jobs.filter((j) => j.name === MILESTONE_JOB && j.payload.milestoneId === m10.id && j.status !== "cancelled").length === 0,
     jobs.jobs.filter((j) => j.payload.milestoneId === m10.id).map((j) => j.status));
+
+  // ---------------------------------------------------------------- K11 one status date per person, not per case (fresh review I1)
+  const c11 = newCase(), d11a = decide(c11, "APPROVED"), d11b = decide({ ...c11, filing: randomUUID() }, "APPROVED");   // two filings, one per person
+  const m11a = await se.record(A, c11.id, expiry(d11a, "2027-06-30")), m11b = await se.record(A, c11.id, expiry(d11b, "2027-09-15"));
+  ok("SA1B K11 pass: a family case with two approved filings keeps each person's status expiry: two open steps, each naming its own decision",
+    m11a.dueOn === "2027-06-30" && m11b.dueOn === "2027-09-15" && rows(c11.id) === 2
+      && sql(`select string_agg(decision_id::text, ',' order by due_on) from case_milestone where case_id = '${c11.id}' and cancelled_at is null`) === [d11a, d11b].join(), { m11a: m11a.id, m11b: m11b.id });
+  const d11c = decide(c11, "APPROVED", "2026-11-25", "2026-11-28T15:00:00Z");   // a corrected (re-recorded) approval on the first filing
+  const sameFiling = await answer(se.record(A, c11.id, expiry(d11c, "2027-07-31")));
+  ok("SA1B K11 fail: a second status expiry on the same filing (even from its newer decision row) is 409 STATUS_EXPIRY_EXISTS; still two steps",
+    sameFiling?.status === 409 && sameFiling.body.code === "STATUS_EXPIRY_EXISTS" && rows(c11.id) === 2, sameFiling);
+
+  // ---------------------------------------------------------------- K12 the migration: the database holds the decision too
+  const rb = readFileSync(join(MIG, NEW, "rollback.sql"), "utf8");
+  ok("SA1B K12 pass: the migration is in its own folder with a rollback that restores CS-DL3's two functions and drops the column, and names its folder",
+    existsSync(join(MIG, NEW, "migration.sql")) && /DROP COLUMN IF EXISTS "decision_id"/.test(rb) && /case_milestone_refuse_change\(\)/.test(rb) && /case_milestone_check_insert\(\)/.test(rb) && rb.includes(NEW)
+      && readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort().at(-1) === NEW);
+  const ins = (key: string, decision: string | null, caseId = c11.id) => `insert into case_milestone (id, firm_id, case_id, milestone_key, occurred_on, due_on, note, recorded_by, decision_id) values (gen_random_uuid(), '${FA}', '${caseId}', '${key}', '2026-11-25', '2027-12-31', 'x', 'x', ${decision ? `'${decision}'` : "null"})`;
+  const dRefused = decide(c11, "REFUSED", "2026-11-25", "2026-11-29T15:00:00Z");
+  ok("SA1B K12 fail: the database refuses a status expiry with no decision, a decision on another step, a refused or another case's decision, a second open one per decision, and a cancel that changes the decision",
+    refusedSql(ins("status_expiry", null), /case_milestone_decision_check/) && refusedSql(ins("other", d11a), /case_milestone_decision_check/)
+      && refusedSql(ins("status_expiry", dRefused), /not an approved decision/) && refusedSql(ins("status_expiry", d1), /not an approved decision/)
+      && refusedSql(ins("status_expiry", d11b), /case_milestone_status_expiry_open_key/)
+      && refusedSql(`update case_milestone set cancelled_at = now(), cancelled_by = 'x', cancel_reason = 'r', decision_id = '${d11a}' where id = '${m11b.id}'`, /recorded step never changes/));
 } finally {
   await db.$disconnect();
   execFileSync(join(BIN, "dropdb"), [...PGA, "--if-exists", SDB]);

@@ -27,7 +27,7 @@ const daysBefore = (date: string, n: number) => new Date(Date.parse(`${date}T00:
 /** Every reminder of a step's due date in the firm's calendar (plan.ts's offsets and time: Sample). A status expiry
  *  (SA1B-KEYDATES; SA-1B-233 rule 4 and its example) reminds 30, 15, 7 and 2 calendar days before, a closed day moving
  *  to the open day before (Sample); every other key keeps plan.ts's working-day offsets. */
-export function milestoneRemindersOf(milestoneId: string, due: string, round: number, cal: FirmCalendar, key?: string): Reminder[] {
+export function milestoneRemindersOf(milestoneId: string, due: string, round: number, cal: FirmCalendar, key: string): Reminder[] {
   const status = key === STATUS_EXPIRY_KEY;
   return (status ? STATUS_REMINDER_DAYS : REMINDER_OFFSETS).map((offset: number) => {
     const day = status ? countBack(daysBefore(due, offset), 0, cal) : countBack(due, offset, cal), at = zonedInstant(day, REMINDER_TIME, cal.zone);

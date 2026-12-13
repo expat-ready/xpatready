@@ -1,0 +1,59 @@
+# Fresh review: SA1B-KEYDATES, PR #6741 (REVIEW.md §6, fresh reviewer)
+
+Head reviewed: `98921e27c9eda476db7232158b05636791822c30`, the whole diff `git diff origin/main...98921e27c9` (13 files; code in `prototype/studio`: `contracts/milestones.ts`, `api/src/case-deadlines/milestones.ts`, `api/src/case-deadlines/reminders.ts`, `api/src/features/case-milestones.ts`, `api/src/features/case-status-expiry.ts`, `web/src/runtime/milestones.tsx`, `tests/check_sa1b_keydates.ts`, two MODULE row files). This is a fresh context with no earlier round on the PR. The earlier review's verdicts were not used.
+
+**1 Important, 2 Nit, 0 Pre-existing**
+
+## What I ran (13 Dec, from `prototype/`, Postgres 127.0.0.1:54329)
+* `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_sa1b_keydates.ts`: **22/22 passed, exit 0** (K0-K10, each with a pass and a fail line).
+* `... studio/tests/check_csdl3_milestones.ts`: **43/43 passed**.
+* `python3 -I product/tools/utc-day-check.py origin/main`: `ok utc-day ... (origin/main..HEAD)`, exit 0.
+* `git diff --stat origin/main...98921e27c9 -- '*check_csdl3*' '*j_77*'`: empty, so those files are unchanged. I did not rerun the browser suite or walk j_77. The PR body records 22/22 and 76/76 on isolated copies.
+* Requirement check: SA-01B v2.8 line 4232 (rule 5's example: 14 Jan 2027 gives 15 Dec, 30 Dec, 7 Jan and 12 Jan, and a closed day moves to the open day before) and line 4236 (rule 4: "Staff reminders for a `STATUS` date: 30, 15, 7 and 2 days before"). K1 and K3 match these. The offsets are labelled Sample with their source (`contracts/milestones.ts` STATUS_REMINDER_DAYS), so P-170 (values from official sources or labelled Sample) is met.
+
+## Done when, line by line
+| Line | Proved by | Holds |
+|---|---|---|
+| A date makes one milestone and its reminders | K1 pass/fail, K2 | yes |
+| Past date 422 | K4 (in the firm's zone, at 23:30 Toronto while UTC is the next day) | yes |
+| Refusal makes none | K5 (outcome check; a mutation is reported in the PR) | yes |
+| Other firm 404 | K6 (another firm's case, and another firm's decision named on the firm's own case) | yes |
+| check_csdl3_milestones*.ts and j_77 unchanged | diff --stat empty; 43/43 rerun | yes |
+
+## Findings
+
+### 1. Important: one status expiry per case blocks the second person's status date (wrong uniqueness scope; logic error)
+`api/src/features/case-status-expiry.ts:59-60`: the "already open" check looks for any open `status_expiry` step on the **case** and answers 409 `STATUS_EXPIRY_EXISTS`.
+
+A case holds **one filing per person**. Each filing has its own `subjectId` (`prisma/schema/filings.prisma:57`). The tests depend on this: `check_c82_filing_record_api.ts:34` ("one filing per person"), `check_bk13_zero_code_run.ts:207` (Work permit, Study permit and Visitor visa on one case) and `check_vv_prepare_store_api.ts:64`. Each filing gets its own decision (`case_decision.filing_id`). This route already reads the filing's latest decision per filing (line 51 and the `later` count). SA-1B-233 treats status dates as **person** dates. Its own example is "Client B's work permit expires Thu 14 Jan 2027" (SA-01B v2.8 line 4232), and rule 4 says "person `STATUS` dates only".
+
+This breaks on a family case. Client A's work permit and Client B's open work permit are both approved. Staff record Client A's expiry. Then Client B's expiry is refused with "Cancel it with a reason first". The only way forward is to cancel Client A's valid status date, which also cancels Client A's reminders (K8 shows a cancel stops them). So a person's status reminders can be lost through the route's own instructions. The step also records no decision, filing or person, so the panel cannot say whose status it is.
+
+No test covers two approved filings on one case, so 22/22 does not catch this.
+
+Fix: scope the one-open rule to the decision's filing (or its subject), not to the case. Store the filing or decision id on the step so the check, and the panel's words, can name the person. The PR's Question 3 already proposes storing the decision id. Add a K-line with two approved filings: the second filing's expiry is accepted, and a second expiry on the same filing is 409. If the tech lead keeps a case-wide limit for now, the PR should say so with a one-line reason and a follow-up row (REVIEW.md §5 lets a reason resolve this).
+
+### 2. Nit: the panel's intro still promises working-day reminders for every step (wording)
+`web/src/runtime/milestones.tsx:105` says "What IRCC asked for, with the due date on its letter. Reminders are planned 7 and 2 working days before, and on the last working day by the due date." A status expiry is now listed in the same panel with 30, 15, 7 and 2 calendar-day reminders, and it is not something IRCC asked for. Each row's own words are right (K9). Fix: one clause in the intro, for example "a status expiry reminds 30, 15, 7 and 2 days before", or take the timings out of the intro.
+
+### 3. Nit: the key parameter of `milestoneRemindersOf` is optional (an easy mistake for later callers)
+`api/src/case-deadlines/milestones.ts:30` declares `key?: string`. If a future caller leaves out the key, it plans working-day reminders for a status expiry. On the cancel paths (`reminders.ts:116`, `:134`), the job keys would then not match, so the real reminders would stay armed after a cancel or a close. All five current callers pass the key, and K8 and K10 prove the cancel paths. Fix: make `key` required.
+
+## Checked and found sound
+* The write runs in one transaction under the case's `FOR UPDATE` lock (`caseOf(..., true)`). The idempotency replay and the fingerprint (with a different key: 409) are checked under that lock. Two record requests at once cannot both pass the "already open" check.
+* Firm scope: the case is read by `firm_key`, and the decision by `caseId` plus `firmId`. Another firm gets 404 and nothing is written (K6).
+* The audit line and the event carry ids and codes only, never the letter's reference (K8 fail line, DW7).
+* The reminder sweep, the stale-job check, the cancel on close, and the cancel of a step all plan with the step's key. So a status expiry's jobs are found again by the same key (K2, K8, K10). Other steps keep CS-DL3's 7/2/0 working days (K9 fail line, CS-DL3 43/43).
+* `countBack(daysBefore(due, n), 0, cal)` moves a closed-day point earlier, never later (K3).
+* The new controller takes the same `@CaseRead()` and `@PermissionKeys("agent/case:edit")` as `CaseMilestonesController`. The generic record route still refuses `status_expiry` (K0 fail).
+* The LR-138 UTC-day rule: the `utc-day:` comment at `milestones.ts:25` is accurate. That line is arithmetic on a stored YYYY-MM-DD date, not today's date.
+* §9 judgement rules: nothing touched (no account or key, no founder-facing text beyond the PR body, organised folders).
+
+## Journey test (reviewer role)
+Score: **not applicable** for this head. The PR is API only: there is no screen to record a status expiry, and the demo shows nothing new. The only change people can see is the reminder words on the case's government-steps panel, which K9 covers and which the builder's `check_csdl3_milestones_browser.ts` (22/22) and walk j_77 (76/76) cover in the browser. A journey score belongs to the screens row that adds the Decision panel entry.
+
+## Questions (left-out work, P-582, for the tech lead's rows)
+1. The row's lane says "runtime + screens", but this PR is API only. The screen (recording the date from the case's Decision panel) needs its own row. The PR body names it but has no row id.
+2. The PR's Questions 1-4 (watching after close plus the 90-day point, Sample offsets, a correction after recording, an inactive filing) stay open as follow-up rows. Finding 1's fix overlaps with Question 3 (storing the decision id on the step).
+
+Fresh reviewer: Changes 98921e27c9eda476db7232158b05636791822c30
