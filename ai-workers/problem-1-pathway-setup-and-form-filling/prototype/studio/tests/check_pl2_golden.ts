@@ -51,12 +51,14 @@ const prep = (extra: { code: string; item?: string; words: string; severity?: st
   filings: [{ id: "f1", label: "Filing 1" }, { id: "f2", label: "Filing 2" }],
   figures: [{ filing: "f1", submitted: open < 2 }, { filing: "f2", submitted: false }], case_figure: { state_filing: "f2", score_filing: "f2" },
   readiness: [{ filing: "f1", blocks: [], warns: [] }, { filing: "f2", blocks: [{ code: "barcode_not_validated", item: "i1", words: "no validated copy" }],
-    warns: [{ code: "representative_review", words: "not reviewed", severity: "critical" }, { code: "missing_signature", item: "i1", words: "sign the validated copy", severity: "critical" }, { code: "hand_write", item: "i1", words: "write by hand", severity: "warning" }, ...extra] }] });
+    warns: [{ code: "representative_review", words: "not reviewed", severity: "critical" }, { code: "missing_signature", item: "i1", words: "IMM 5257 must be signed in pen by the person.", severity: "critical" }, { code: "hand_write", item: "i1", words: "write by hand", severity: "warning" }, ...extra] }] });
 const fine = familyReadiness(prep([]));
 ok("QA-1081 pass: one filing open, named by the header, waiting only for the representative's review and the validated copy", familyReads({ outOfDate: [], readiness: fine }) && fine.waitsFor.length === 2, fine);
 const extra = familyReadiness(prep([{ code: "missing_signature", item: "i9", words: "Filing 2: another form must be signed", severity: "critical" }]));
 ok("QA-1081 fail: any other Must fix is named and the case does not read finished", !familyReads({ outOfDate: [], readiness: extra }) && extra.mustFix.length === 1, extra);
 ok("QA-1081 fail: two filings open does not read finished", !familyReads({ outOfDate: [], readiness: familyReadiness(prep([], 2)) }));
+const unset = familyReadiness(prep([{ code: "missing_signature", item: "i1", words: "Filing 2: how IMM 5257 is signed is not set on the release's line", severity: "critical" }]));
+ok("QA-1081 fail: a signature line of the barcode form other than \"signed in pen\" stays a Must fix (review N2)", unset.mustFix.length === 1 && !familyReads({ outOfDate: [], readiness: unset }), unset);
 ok("QA-1081 fail: a copy out of date does not read finished", !familyReads({ outOfDate: ["IMM 5257 for Client A"], readiness: fine }));
 
 const none = golden(1);
@@ -124,7 +126,7 @@ try {
   const read = async <T,>(who: string, path: string) => { const r = await fetchOnce(`${BASE}/api${path}`, { method: "GET", headers: { "x-actor": who } }); return r.status < 300 ? await r.json() as T : null; };
   const thin = story?.cases?.thin as string | undefined;
   const thinReads = thin ? await readFamily(read, thin) : null;
-  ok("QA-1081 fail: the thin case (release 1, nothing submitted) does not read finished", !!thinReads && !familyReads(thinReads), thinReads);
+  ok("QA-1081 fail: the thin case (release 1, nothing submitted) does not read finished: more than one filing open", !!thinReads && thinReads.readiness.open.length > 1 && !familyReads(thinReads), thinReads);
 
   // ---- pass: a second run sweeps nothing and passes
   const again = golden();

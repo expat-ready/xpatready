@@ -1,0 +1,63 @@
+# Review: PR #6765, QA1081-FAMILY-READY (R1.80 forms filled, R1.82 readiness), round 1
+
+Head reviewed: 72c774bce6996f9f2dfb2856303b18a89b898419 (branch claude/runtime-qa1081-family-ready), against origin/main.
+Kind: a runtime fix to the demo story. It adds no screen, no schema change, no money and no permissions, so the PR is not risky under REVIEW.md §5. The screen skill's concept, D1–D20 and BIC parts do not apply (there is no `screens/NN/`). That is why this review lives here.
+
+**1 Important, 2 Nit, 0 Pre-existing**
+
+## What I checked
+* **Root cause, not symptom (for the forms half).** On release 1, the configured checkpoint copies every form. After the move, the "forms" stage made new copies only for the non-Online forms (`finished-story.ts:252`), so the newest copy of each Online IMM 5257 was still the release-1 copy. The new loop (`finished-story.ts:256-257`) makes the copy through the product's own generate route as the case officer, which is the same call "Generate a new copy" makes. The Online copy is "a copy, not for filing" (P-145). Generating it does not validate anything, and `needsValidate` applies only to the PDF_UPLOAD and PAPER channels (`engine/runtime/readiness.ts:228`). **Nothing simulates Validate (P-46, P-171): met.**
+* **The out-of-date read matches what Forms shows** (`web/src/runtime/forms.tsx:156-157,140-147`). Forms shows a pill for `latest = copies[0]` and for the newest locked copy. A form that no longer applies shows "Kept, never filed" ahead of "Out of date". `outOfDateCopies` (`demo-golden-check.ts:62-69`) reads only applying forms, their `copies[0].out_of_date`, and a locked copy when it is `stale`. That is stricter than the screen, because the screen shows "Stale" for a locked copy, not "Out of date". Copies are newest first (`fill-case.ts` `copies: mine.map(...)`, the same list the screen uses). I checked these by running the code (scratch tsx, `.mts`): a stale locked copy is named; a form with no copy is not named.
+* **`missing_signature` on the same barcode item belongs to the validated-copy line.** This is a fair reading. B132 orders the paper steps: `penRefusal` refuses "Printed" until the validated copy is read back, and refuses "Signed in pen" until the form is printed (`engine/runtime/sign-order.ts:31-37`). So the pen signature cannot be given before Validate. The exemption covers only a `missing_signature` whose `item` also has a `barcode_not_validated` block (`demo-golden-check.ts:85,88`). I ran it: a signature line on another item, or on an item without that block, is counted as Must fix. See Nit 1 for the remaining width.
+* **Calling its own routes from `demo-golden.ts` via `routesAt()` is safe.** `routesAt` reads `STUDIO_PORT` the same way `main.ts:240` listens, and the checkpoint features already call it from inside the server (`features/checkpoint/200-finished-story.ts:16`, `125-thin-case.ts:17`). The calls are GET only, on 127.0.0.1, with a 120 s timeout. The path is reachable only past `goldenRefusal` (local and the demo workspace). It fails closed in two ways. A refused read turns into "Forms could not be read" or "Ready to file could not be read", so `ok` is false. A network error rejects, so `finish` returns 5xx and `demo-golden.sh` prints FAIL and exits 1. `checkGolden` without `read` (unit use) keeps the old result; the server always passes `read`.
+* **Fail twins.** The unit twins (`check_pl2_golden.ts:47-60`) use the routes' own shapes: copies newest-first; readiness lines `{code, item, words, severity}` (`readiness.ts:129-131`); the case figure from `lowestOf`. Each twin would pass if its rule were removed. The builder's mutation (the Online loop removed, so `forms: out of date … FAIL`, exit 1) shows that read (1) fails on the wrong live state.
+* `check_c102_copy_values.ts:118` is loosened only to allow ONLINE IMM 5257 copies on the filed release. Every copy is still read back.
+* No personal names in the diff (tests use "Client A"; the PR body uses placeholders). AGENTS rule 4: no immigration values are added. §9 rule 12: `demo-golden.ts`, `demo-golden.sh` and `check_c102_copy_values.ts` are outside the row's Touch list, but each is needed by the row's own reads. Not a finding.
+
+## Findings
+
+1. **Important: the PR claims step (2) fails on main, but neither the tests nor main's state show that** (bug class: claim the tests do not prove). `product/qa/reviews/claude-runtime-qa1081-family-ready.pr-body.md:25` says "both FAIL on main's story (mutation above)" and "PASS 5 / FAIL 0". The mutation at `:16` shows only read (1) failing.
+   * Main's family case already reads the way step (2) wants. The rehearsal on main (`qa/reports/demo-rehearsal-20261212.md:28`, `qa/BUGS.md` QA-1081) lists:
+     * one open filing, the fourth;
+     * the `barcode_not_validated` block;
+     * "Must fix: the representative has not reviewed this filing".
+   * Under this PR's reading, all three are allowed. So the readiness step passes on main, and the row's "Both steps FAIL on main" cannot be met for (2). The PR body's own `:5` concedes this ("the story working as designed"). The live fail twin (`check_pl2_golden.ts:127`, the thin case) fails only because four filings are open. It does not exercise a stray Must fix on real data.
+   * **Fix (records only, no code):** in the PR body, mark Done-when (2)'s "FAIL on main" as **not met, by design**: the readiness half is the designed state, and Validate stays a person's step (P-46, P-171). Ask the tech lead to accept it, as Question 2 does for the pen line. Give the score as "PASS 4 / not met 1 (accepted?)" rather than 5/0. Do not deviate silently (CLAUDE.md).
+2. **Nit: the signature exemption does not check how the form is signed** (bug class: over-wide exemption). `api/src/demo-golden-check.ts:88` exempts any `missing_signature` on an unvalidated barcode item. That includes the "how it is signed is not set on the form line yet" line (`readiness.ts:210-212`), which staff must fix whether or not Validate happens. Fix: also require the line's words to name "signed in pen" (the line has no `how` field), or leave it as is with a comment.
+3. **Nit: the live fail twin proves little** (bug class: weak fail twin). `tests/check_pl2_golden.ts:127`: the thin case fails `familyReads` only on `open.length === 1`. The mutation that proves read (1) on real data is in the PR body, not in the suite. Fix (optional): assert `thinReads.readiness.open.length > 1` explicitly, so the step says why it fails.
+
+## Questions for the tech lead (left-out work, P-582)
+* **Earlier copies still show "Out of date".** Each release-1 copy, under the closed "Earlier copies (n)" fold, still shows an "Out of date" pill (`forms.tsx:146`, rendered in compact `CopyLine`). The PR reads "no form copy Out of date" as "no newest or locked copy". I think that is right, because copies are kept as they were (P-65). The Lead may want the row's wording to say so.
+* **The out-of-date banner is not checked.** The read does not look at the C9.2 "Out of date (n): changed after they were finished" banner on Forms (`out-of-date.tsx:21-46`, Prepare items with `state: "out_of_date"`). For the open filing, such an item would surface as an `out_of_date` CRITICAL and so as a Must fix. For the three submitted filings nothing would catch it. The row does not ask for this; if wanted, add an X-row.
+* **Demo script words (builder's Question 1).** The demo script (`product/design/demo-script-2026-12.md:37,39`) still says "after the move to Release 7, the forms marked out of date (QA-1081)". After this PR that is no longer what the screen shows. The rehearsal check passes on step success, not on the script's words (`check_demo_rehearsal_20261212.ts` verdict at its line ~253). So "pass on the script's first words" is also mechanical. The Lead re-words scenes 8 and 10 in a records PR.
+* **Pen line (builder's Question 2).** I agree: under B132 the pen signature follows the validated copy.
+
+## Journey test (reviewer role, `.claude/skills/journey-test/SKILL.md`)
+Not walked by me in a browser this round. The caller waived the 10-minute golden reset, and I started no isolated copy. The score below therefore rests on the builder's rehearsal capture (12 of 12 scenes on a fresh copy at 1440 px) and on this code read. Treat it as provisional.
+
+Journeys:
+1. **Main path.** Case officer: reset, then open the family case. Forms shows "Generated" on each Online IMM 5257, with the release-1 copy under Earlier copies.
+2. **Readiness.** Ready to file shows the fourth filing waiting for the validated copy and for the representative.
+3. **Error.** A reset whose story leaves a copy out of date prints `forms: out of date: …` and FAIL, and exits 1 (builder's mutation).
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| task completed | 1 | the golden reset exits 0 twice (PR body); 12/12 scenes |
+| next step obvious | ½ | the fourth filing names what it waits for; the script still says "forms marked out of date" (Questions) |
+| plain words | 1 | `forms: no copy out of date`, `readiness: open: …; waits for the validated copy and the representative's review` |
+| feedback and state | 1 | each failing read is named in the output, not a bare FAIL |
+| correct data | 1 | copies come from today's facts through the product's route; no Validate simulated |
+| error recovery | 1 | fails closed on a refused read or an unreachable port |
+| accessibility and screen sizes | ½ | not run by me (no axe, 400 or 1024 px, keyboard) |
+| speed | ½ | not measured by me; three more copies per reset |
+| visual quality | 1 | no screen change |
+| trust and sources | 1 | the "for checking, not for filing" copy is labelled (P-145) |
+
+**Score: 8.5/10, provisional.** No criterion is at 0. Not tested here: a browser walk, axe, widths, a screen reader, and an intended user's unaided walk (D17 and D20 stay with the founder).
+
+## Verdict
+Changes (REVIEW.md §4: an open Important with a clear fix; the approach is sound). Important 1 is open. It is a records fix with no code change: correct the Done-when (2) "FAIL on main" claim in the PR body and put it to the tech lead.
+
+Verdict: Changes 72c774bce6996f9f2dfb2856303b18a89b898419
+
+Reviewer: Changes 72c774bce6996f9f2dfb2856303b18a89b898419

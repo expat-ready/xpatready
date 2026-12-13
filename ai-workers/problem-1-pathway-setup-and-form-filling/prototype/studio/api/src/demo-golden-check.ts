@@ -71,8 +71,8 @@ export function outOfDateCopies(v: FormsRead): string[] {
 
 /** The case's readiness (/prepare): the filings not yet submitted, the filing(s) the case header names, and each "Must fix"
  *  (a block, or a CRITICAL line) other than the two the demo story leaves on purpose: the representative's review, and the
- *  validated-copy line of a barcode form (its block, and its signature in pen, which is given only on the printed validated
- *  copy: B132's order). */
+ *  validated-copy line of a barcode form (its block, and its "signed in pen" line, given only on the printed validated
+ *  copy: B132's order; any other signature line, such as how it is signed not being set, stays a Must fix: review N2). */
 export function familyReadiness(v: PrepareRead): FamilyReadiness {
   const label = (id: string) => v.filings.find((f) => f.id === id)?.label ?? id;
   const submitted = new Set((v.figures ?? []).filter((g) => g.submitted).map((g) => g.filing));
@@ -85,7 +85,7 @@ export function familyReadiness(v: PrepareRead): FamilyReadiness {
     const unvalidated = new Set(r.blocks.filter((b) => b.code === "barcode_not_validated").map((b) => b.item));
     for (const l of [...r.blocks.map((b) => ({ ...b, severity: "block" })), ...r.warns.filter((w) => w.severity === "critical")]) {
       if (l.code === "representative_review") { waitsFor.add("the representative's review"); continue; }
-      if (l.code === "barcode_not_validated" || (l.code === "missing_signature" && l.item && unvalidated.has(l.item))) { waitsFor.add("the validated copy"); continue; }
+      if (l.code === "barcode_not_validated" || (l.code === "missing_signature" && l.item && unvalidated.has(l.item) && /signed in pen/i.test(l.words))) { waitsFor.add("the validated copy"); continue; }
       mustFix.push(`${f.label}: ${l.words}`);
     }
   }

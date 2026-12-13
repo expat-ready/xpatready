@@ -22,7 +22,7 @@ Each on a fresh isolated copy built from this branch (started and stopped in the
 - `bash product/tools/run-suites.sh --changed origin/main..HEAD` selects ALL (1063 suites: `finished-story.ts` is shared), so per `/next` §4 only the suites of the touched files were run, above; the PR's GitHub check runs the rest.
 - `node product/tools/graph.mjs --check`: exit 0 (G1 0, G2 0, G4 0, G5 0). `count-any.mjs --against origin/main`: 413, the same as the base.
 
-Done when, line by line: (1) out-of-date read + pass/fail steps: PASS; (2) readiness read + pass/fail steps: PASS (see Question 2); both FAIL on main's story (mutation above); `demo-golden.sh` exits 0 twice: PASS; rehearsal scenes 6, 8, 10: PASS (the capture's own verdict; the script's words are Question 1). **PASS 5 / FAIL 0.**
+Done when, line by line: (1) out-of-date read with its pass and fail steps: PASS, and it FAILS on main's story (the mutation run above); (2) readiness read with its pass and fail steps: PASS, but it does **not** FAIL on main's story: on main the case already had one open filing waiting for the validated copy and the representative (the rehearsal report's scene 10), so the row's "Both steps FAIL on main" holds for (1) only. By design, not a fault: the readiness half of QA-1081 was the story working as the row allows ("or the validated-copy line above"); see Question 3. `demo-golden.sh` exits 0 twice: PASS; rehearsal scenes 6, 8, 10: PASS (the capture's own verdict; the script's words are Question 1). **PASS 4 / FAIL 0 / not met by design 1 (step (2) failing on main).**
 
 Mutation: finished-story.ts without the new Online copy loop -> tests/check_pl2_golden.ts fails "QA-1081 pass: no form copy of the family case is Out of date" (the IMM 5257 of the three Online applicants) and the golden command exits 1, as on main.
 
@@ -50,3 +50,10 @@ Duplicate check: searched BACKLOG*.md (only this row; PL-2, IR-2, SE-3 named in 
 **Questions for the tech lead** (each with a recommendation):
 1. The rehearsal scenes 8 and 10 say "after the move to Release 7, the forms marked out of date (QA-1081)" and "'Not ready · 77%' with the filing waiting for the representative". The script (`product/design/demo-script-2026-12.md`) is not in this row's Touch list. Recommendation: the Lead re-words scene 8 to "each form's newest copy made from today's facts" and scene 10 to "the fourth filing waits for its validated copy (Validate in Adobe, a person's step) and the representative" in a records PR.
 2. "Must fix: IMM 5257 must be signed in pen" is counted as part of the validated-copy line (the pen signature is given on the printed validated copy). Recommendation: accept; say if you read the row more strictly.
+3. Done when says both new steps FAIL on main 96c929c9b; step (2) passes on main, because main's story already leaves one filing open waiting only for the validated copy and the representative (review round 1, Important 1). Recommendation: accept step (2) as a guard that keeps it so (its unit fail twins prove it fails on any other Must fix, a second open filing, or a signature line other than "signed in pen").
+
+**Review round 1** (`qa/reviews/claude-runtime-qa1081-family-ready.review.md`, on 72c774bce6): Changes.
+- Important 1 (the body claimed step (2) fails on main): fixed in the body above (Done when line by line, Question 3).
+- Nit 2 (the exemption also covered a "how it is signed is not set" line): fixed; only a `missing_signature` line that says "signed in pen" on the unvalidated barcode item is excused, with a new fail twin.
+- Nit 3 (the thin-case twin did not say why): fixed; it asserts more than one filing open.
+- The reviewer's questions (earlier copies under the fold; the Forms "Out of date (n)" banner of submitted filings; the script's words) are for the tech lead; the first is the same reading as this PR (Forms' newest and locked copies, P-65 keeps earlier ones as they were).
