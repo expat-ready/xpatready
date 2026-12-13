@@ -21,3 +21,13 @@ Reviewer: Approve 1e1e573e3eeec1f79874297e50bac5699bcb15ea
   * GJ15, GJ6 and GJ4 pass, each exit 0.
   * axe 0/0 at 1440, 1024 and 375; no sideways scroll at 375.
 * Then: `gh pr ready 6683` and the label `review: approved`. My PR comment with the D3 question was blocked in this cloud session, so the question and your answer are in the PR body only.
+
+## After "Lead read a9de442b87" (13 Dec)
+CI `types` failed on a9de442b87 with "web/src/components/status.tsx(35): TS2322: Type 'RefObject<HTMLElement | null> | undefined' is not assignable to type 'Ref<HTMLButtonElement> | undefined'". The error was this PR's own.
+* Fixed in 41aa482a90: a one-line type change (the `keepOnPress` trigger ref is `useRef<HTMLButtonElement | null>`), with no runtime change.
+* Local `npm run typecheck`: tsc web 0 errors, "PASS no new type errors" (15 known), exit 0.
+* The same reviewer looked at the diff only and approved; the line to post:
+
+Reviewer: Approve 41aa482a90df0c803bb99f1ef74f642445319de5
+
+* The head after 41aa482a90 is this file only (records). If the gate needs a line on that exact head, a "Lead read <head>" covers it.
