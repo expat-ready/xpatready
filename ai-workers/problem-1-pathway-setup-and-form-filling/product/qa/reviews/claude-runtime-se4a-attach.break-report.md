@@ -58,3 +58,23 @@ the unbound user answers UNKNOWN_STAFF. But the job would set a password that op
   An error prints `e.name` only (`:192`).
 * Guard, end to end: after the bind, each person signs in at the fake pool. `signedInAtDoor` finds them by `identitySubject`, which gives user-R `OWNER+CASE_MANAGER`,
   user-T `CASE_MANAGER` and user-S `OWNER+CASE_MANAGER` on their own firms, with the right staff id. This matches `rolesOf`, except for the drifted row in M1.
+
+## Round 2: head `3262c087374887408ddec7bc4b663583fb1ff180`
+Diff checked: `git diff 94ced4ffdd..3262c08737`. In `tools/staging-member.ts`: the role check before the lock (`have` ≠ `roles` gives exit 2) and again under the lock;
+`SAMPLE_ADDRESS` anchored; the settings refusal names `--attach-in-task`. The test now has 27 cases; **27/27 pass**. The same breaker script was rerun on a
+fresh scratch DB, which was dropped afterwards (no `%se4a%` database is left).
+
+**Verdict: Breaker: Approve 3262c087374887408ddec7bc4b663583fb1ff180** (0 Blocker, 0 Major; m2 is still open, as the PR says).
+
+| Attempt | Expected | Actual |
+|---|---|---|
+| M1 repro: user-O gets an extra OWNER grant; dry run, then real run | exit 2, nothing bound | exit 2 both times, "the row now holds CASE_OFFICER + OWNER, not the file's roles"; user-O not bound. **Fixed** |
+| The extra grant is ended again, then the tool is rerun | binds | exit 0, and the guard gives user-O only `CASE_OFFICER` |
+| user-R loses CASE_MANAGER (a narrower role set) | exit 2 | exit 2, "now holds OWNER" |
+| user-R with every grant ended | exit 2 | exit 2 |
+| An already bound row whose roles drift (ADMIN added), then a rerun | not exit 4 with roles that are wrong | exit 2, so the job (SE-4b) will not log the file's roles for it. This is acceptable: it is a refusal, and the tech lead decides |
+| A role change while the tool waits for the firm lock | serialized | held by reading the code: `changeRoles` runs in `inFirm`, which takes the same `platform_firm … for no key update` row lock (`api/src/platform/identity/service.ts:287`) as `lockFirm`, and the tool re-reads the grants under that lock |
+| m1: `a@notexample.com`, `a@evil-example.com`, `@example.com`, `a b@example.com` | refused | all false; `x@example.com` and `x@sample-firm.example.com` pass. **Fixed** |
+| Round 1's held cases (suspended and deactivated rows, closed firms, wrong case, a sign-in bound to a deactivated row elsewhere, 6 parallel runs, R, R and S in parallel, guard end to end, no email in answers or audit) | as before | all held again: `[0,4,4,4,4,4]` with 1 audit line; the guard gives each person exactly the file's roles |
+
+Still open (Minor, accepted in the PR): **m2.** Exit 4 does not compare the bound `identitySubject` with the pool's `sub` for the file's address.

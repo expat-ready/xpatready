@@ -40,3 +40,28 @@ The concept (§3 b) says "Under the firm's lock it calls the app's own `admin.cr
 Not applicable, so no score out of 10. This part has no screen and no person-facing journey: it is a staging command-line task. The person's journey (sign in on staging, then Home shows that person's own roles, BR-6) is proved in SE-4d on staging, after SE-4b and SE-4c.
 
 Reviewer: Changes 94ced4ffdddc6e64a1f0409209733d34cb6e73e4
+
+## Round 2 (diff only: `git diff 94ced4ffdd..3262c087374887408ddec7bc4b663583fb1ff180`)
+
+**0 Important, 1 Nit, 0 Pre-existing** (new in this diff; round-1 findings referred to by number)
+
+Run here at 3262c08737: `check_se4a_attach_in_task.ts` → **27/27 passed**.
+
+### Round-1 findings
+* **I-1: fixed (root cause).** `SAMPLE_ADDRESS = /^[^@\s]+@(?:[a-z0-9-]+\.)*example\.com$/` (`tools/staging-member.ts:122`) is anchored at both ends and replaces the loose pattern (`:146`). It has a fail case through the `firms` parameter (`o@notexample.com` and `o@evil.com.badexample.com` → exit 2, nothing bound, no provider user) and a pass case on the pattern itself (`example.com` and its subdomains accepted; `a@example.com.evil.org` refused). Deleting the check now fails the new line.
+* **N-1: fixed.** The settings refusal names `--attach-in-task` (`:140`), and a test line checks it. The shared `inTaskSettingsRefusal` is left unchanged, so `first-owner.ts` and the leaver mode keep their words.
+* **N-2: fixed.** Two concurrent runs for `user-T` give exit codes {0, 4}, one binding and one audit line. I checked it with a mutant: removing the under-lock `if (row.identitySubject) return { code: 4 … }` (`:175`) turns that line FAIL (26/27), so the test proves the re-check under the lock.
+* **N-3: kept**, and the reason is now in the PR body (the provider call is made outside the lock; an unbound Cognito user opens nothing). Accepted.
+
+### Breaker M1 (live roles must equal the file's `rolesOf`), as checked in this diff
+* Before the lock (`:164-165`): the row's live grants, sorted, must equal the file's roles, or the answer is exit 2 naming the live roles. The fail test covers a widened row (an extra OWNER grant), dry and real, and a row whose grants are all ended. Both give exit 2, nothing bound, no audit line. Pass: the existing real-run and BR-3 lines.
+* Under the lock (`:174`): the same comparison is added to the row re-check.
+* The role check now comes before the "already bound" check. A person bound earlier whose roles were changed afterwards therefore answers exit 2, not 4. Under concept §3 (c) the job then sets no password and leaves that person to the tech lead. This is conservative and consistent with BR-6, so I raise no finding.
+
+### R2-N1 Nit: the under-lock role re-check is not exercised
+`tools/staging-member.ts:174`: removing `|| row.grants…join("+") !== roles.join("+")` from the under-lock re-check keeps the test at 27/27 (mutant run here). The check before the lock catches every case the test sets up, and the lock serializes role changes (`inFirm`), so the code is sound. Only the proof is missing. Bug class: untested race branch (as N-2). Fix, if wanted: give `attachInTask` an optional hook that runs after `createUser`, use it in a test to grant a role there, and expect exit 2 "changed meanwhile".
+
+### Journey test
+Still not applicable (no screen; see round 1).
+
+Reviewer: Approve 3262c087374887408ddec7bc4b663583fb1ff180
