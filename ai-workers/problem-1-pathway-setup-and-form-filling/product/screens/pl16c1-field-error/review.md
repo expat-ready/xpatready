@@ -32,3 +32,12 @@ A real screen reader (the `role="alert"` announcement is inferred from the marku
 **Verdict: Block.** Fix finding 1 (a toast selector that can fail, proven by the mutation), then round 2 is diff only.
 
 Reviewer: Changes 2536f067a88855cdb886b5b94c911990277d37dc
+
+## Round 2 (diff only: `git diff 2536f067a8..b64470105a`)
+**0 Important, 0 Nit, 0 Pre-existing.** I raise nothing new: the diff is the check file plus these review files.
+* **Finding 1: fixed.** `check_pl16c1_field_error.ts:30` now reads `[data-toaster] > *`, the Toaster's own children (`frame.tsx:173-176`), and each toast's `innerText` carries its message. Line 51 (`/20 words/`) and line 60 (`/in braces/`, part of the server's slot reason "… may be in braces …") can now fail. The builder reports that my mutation (a toast back in `onError`) fails 8/10 and that a clean build passes 10/10 on a fresh copy (:4466). The selector and the regexes agree with that result; I did not rerun it.
+* **Finding 2 (Nit): fixed.** The header now says main fails at the wait for the reason at the field.
+
+**Verdict: Approve.**
+
+Reviewer: Approve b64470105afc25bf97ebd08b4271d244a3849dc9
