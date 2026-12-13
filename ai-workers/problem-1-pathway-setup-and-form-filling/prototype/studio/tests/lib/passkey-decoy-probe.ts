@@ -29,12 +29,12 @@ export function realShape(o: unknown): string {
 }
 
 /** The comparison: every decoy looks as a real start does (BR-5), and answers in about the same time. */
-export function compareDecoys(real: Start[], decoys: Start[]): Finding[] {
+export function compareDecoys(real: Start[], decoys: Start[], least = MIN_DECOYS): Finding[] {
   const out: Finding[] = [];
   const r = real.find((s) => s.status === 200 && isObj(s.options));
   if (!r || !isObj(r.options)) return [{ ok: false, line: `no real start answered 200 with options (answers: ${real.map((s) => s.status).join(", ") || "none"}), so nothing to compare` }];
   const ro = r.options, rKeys = Object.keys(ro).join(","), rItems = itemKeys(ro).join(" | ");
-  out.push({ ok: decoys.length >= MIN_DECOYS, line: `${decoys.length} unknown email(s) asked (at least ${MIN_DECOYS})` });
+  out.push({ ok: decoys.length >= least, line: `${decoys.length} unknown email(s) asked (at least ${least})` });
   const bad: string[] = [];
   decoys.forEach((d, i) => {
     const n = `decoy ${i + 1}`;

@@ -165,20 +165,31 @@ async function pageState(q: Page): Promise<string> {
   return seen.join("; ");
 }
 
-/** QA-1059: the decoy probe (tests/lib/passkey-decoy-probe.ts), report only like the other steps. */
+/** QA-1059: the decoy probe (tests/lib/passkey-decoy-probe.ts), report only like the other steps. Review r1: decoys are
+ *  asked before the first real start too (a server task copies a real start's shape into later decoys, passkey-door.ts,
+ *  so only those show the port's own decoyOptions; on staging a deploy smoke test may already have started one there);
+ *  one untimed warm-up call first, so the connection's set-up counts against no answer; 3 real starts for a true median;
+ *  every call stops after 10 s, and the probe after 30 s or at the walk's budget, so step 3 onward and the clean-up keep
+ *  their time. */
 async function probeDecoys() {
+  const began = Date.now(), left = () => Date.now() - began < 30_000 && inBudget();
   const ask = async (email: string): Promise<Start> => {
     const t = performance.now();
-    const r = await fetch(`${BASE}/api/platform/session/passkey/start`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) });
+    const r = await fetch(`${BASE}/api/platform/session/passkey/start`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }), signal: AbortSignal.timeout(10_000) });
     const body = await r.json().catch(() => null) as { options?: unknown } | null;
     return { status: r.status, ms: performance.now() - t, options: body?.options ?? null };
   };
+  const unknown = () => `qa1059-decoy-${randomUUID().slice(0, 12)}@example.com`;
   try {
-    const real = [await ask(EMAIL)], decoys: Start[] = [];
-    for (let i = 0; i < MIN_DECOYS; i++) decoys.push(await ask(`qa1059-decoy-${randomUUID().slice(0, 12)}@example.com`));
-    real.push(await ask(EMAIL));
+    await fetch(`${BASE}/api/health/ready`, { signal: AbortSignal.timeout(10_000) }).then((r) => r.arrayBuffer()).catch(() => undefined);
+    const real: Start[] = [], decoys: Start[] = [];
+    for (const kind of ["decoy", "decoy", "real", "decoy", "decoy", "real", "real"] as const) {
+      if (!left()) { warn(`QA-1059 decoy on the pool: stopped after ${Math.round((Date.now() - began) / 1000)} s (30 s or the walk's budget), ${real.length} real and ${decoys.length} decoy answer(s): not compared`); return; }
+      if (kind === "real") real.push(await ask(EMAIL)); else decoys.push(await ask(unknown()));
+    }
     console.log(`INFO  walk: QA-1059 a real start's options on the pool: ${realShape(real.find((s) => s.status === 200)?.options ?? real[0].options)} (answers ${real.map((s) => s.status).join(", ")})`);
     for (const f of compareDecoys(real, decoys)) (f.ok ? pass : warn)(`QA-1059 decoy on the pool: ${f.line}`);
+    for (const f of compareDecoys(real, decoys.slice(0, 2), 2)) if (!f.line.startsWith("answer time")) (f.ok ? pass : warn)(`QA-1059 decoy before any real start in this walk: ${f.line}`);
   } catch (e) { warn(`QA-1059 decoy on the pool: the probe stopped: ${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160)}`); }
 }
 

@@ -1,9 +1,11 @@
 // QA-1059 (R1.5 passkeys, BR-5 on the real pool; PF-4bp part 4's staging proof): the staging walk's decoy probe
 // (tests/lib/passkey-decoy-probe.ts) tested before it runs against staging. (1) In process, the door on the recorded fake
 // Cognito (tests/fixtures/pf4bp-passkey) answers one real start and 4 unknown emails: the probe passes every line.
-// (2) Mutations, each one line FAIL: a decoy without rpId, with the stand-in's timeout 300000, with keys in another order,
-// with allowCredentials items missing a key a real start has (Cognito's transports), a repeated challenge, a decoy 400 ms
-// slower, fewer than 4 decoys, no real start. (3) The record line never holds the challenge or a credential id.
+// The walk's order: 2 decoys before the first real start (they show the port's own decoyOptions), then real, 2 decoys,
+// real, real. (2) Mutations, each one line FAIL (12): the port's decoyOptions with timeout 300000; a decoy without rpId,
+// with the stand-in's timeout, with keys in another order, with allowCredentials items missing a key a real start has
+// (Cognito's transports), empty, a challenge of another length, a repeated challenge, a decoy 400 ms slower, fewer than 4
+// decoys, a decoy answered 429, no real start. (3) The record line never holds the challenge or a credential id.
 // No database, no network, no model call, US$0.
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_qa1059_decoy_probe.ts
 import "reflect-metadata";
@@ -40,14 +42,23 @@ async function main() {
   await cognito.registerFinish(owner, softAuthenticator(ORIGIN).create(options));
   await cognito.mfa(owner, true);
   const person = { staffId, firmId: randomUUID(), firmKey: "sample-firm", active: true, locked: false };
-  const door = new PD.PasskeyDoor(cognito, box, null as never, clock, null as never, { person: async (e: string) => (e === email ? person : null) } as never, randomBytes(32));
-  let hop = 0;
-  const ask = async (e: string): Promise<Start> => { const t = performance.now(); const a = (await door.start({ email: e }, `198.51.100.${++hop}`)) as { options: Options }; return { status: 200, ms: performance.now() - t, options: a.options }; };
-  const real = [await ask(email)], decoys: Start[] = [];
-  for (let i = 0; i < 4; i++) decoys.push(await ask(`qa1059-decoy-${randomUUID().slice(0, 8)}@example.test`));
-  real.push(await ask(email));
-  const found = compareDecoys(real, decoys);
-  ok("QA-1059 (door on the recorded fake Cognito): one real start and 4 unknown emails, every probe line passes", found.length === 4 && found.every((f) => f.ok), found);
+  // The walk's order (review r1 I1): 2 decoys before the first real start, then real, 2 decoys, real, real; on a fresh door
+  // (a new server task), so the first two show the port's own decoyOptions, the rest a real start's copied shape.
+  const walkOrder = async (port: typeof cognito) => {
+    const door = new PD.PasskeyDoor(port, box, null as never, clock, null as never, { person: async (e: string) => (e === email ? person : null) } as never, randomBytes(32));
+    let hop = 0;
+    const ask = async (e: string): Promise<Start> => { const t = performance.now(); const a = (await door.start({ email: e }, `198.51.100.${++hop}`)) as { options: Options }; return { status: 200, ms: performance.now() - t, options: a.options }; };
+    const real: Start[] = [], decoys: Start[] = [];
+    for (const kind of ["decoy", "decoy", "real", "decoy", "decoy", "real", "real"]) if (kind === "real") real.push(await ask(email)); else decoys.push(await ask(`qa1059-decoy-${randomUUID().slice(0, 8)}@example.test`));
+    return { real, decoys, all: compareDecoys(real, decoys), cold: compareDecoys(real, decoys.slice(0, 2), 2).filter((f) => !f.line.startsWith("answer time")) };
+  };
+  const { real, all, cold } = await walkOrder(cognito);
+  ok("QA-1059 (door on the recorded fake Cognito, the walk's order): 4 unknown emails and 3 real starts, every probe line passes", all.length === 4 && all.every((f) => f.ok), all);
+  ok("QA-1059 (the walk's order): the 2 decoys asked before any real start pass their own lines", cold.length === 3 && cold.every((f) => f.ok), cold);
+  // Review r1 I1's mutation: the port's own decoyOptions with the stand-in's timeout (QA-1060's bug): the walk's order sees it.
+  const wrong = Object.assign(Object.create(Object.getPrototypeOf(cognito)), cognito, { decoyOptions: () => ({ ...cognito.decoyOptions(), timeout: 300000 }) }) as typeof cognito;
+  const m = await walkOrder(wrong);
+  ok("QA-1059 mutation: the port's decoyOptions with timeout 300000 (before any real start) → a failing line in the walk's order", [...m.all, ...m.cold].some((f) => !f.ok && /timeout 300000/.test(f.line)), [...m.all, ...m.cold]);
   const rec = realShape(real[0].options);
   ok("QA-1059: the record line names keys, rpId and timeout (180000) and holds no challenge and no credential id",
     rec.includes(`rpId "${RP}"`) && rec.includes("timeout 180000") && !rec.includes(String((real[0].options as Options).challenge))
