@@ -294,15 +294,38 @@ ok("PF-28 (b) pass: the PF/FO tables' row counts are unchanged after every probe
 {
   const r0 = await rows();
   sql(`insert into plat_system_integration (service, state, facts, checked_at, last_success_at) values ('qa928-job-tick', 'STAND_IN', '{}', now(), now()) on conflict (service) do update set checked_at = now()`);
-  const r1 = await rows(); sql(`delete from plat_system_integration where service = 'qa928-job-tick'`);
+  let r1: Record<string, string>;
+  try { r1 = await rows(); } finally { sql(`delete from plat_system_integration where service = 'qa928-job-tick'`); }   // review n1: cleaned up even if the count throws
   const tick = Object.keys({ ...r0, ...r1 }).filter((t) => r0[t] !== r1[t]).map((t) => `${t} ${r0[t]}→${r1[t]}`);
   ok("PF-28 QA-928 fail: the Integrations check job writing between the two counts (run 48124763998) does not read as a probe that stored", tick.length === 0, tick);
-  const src = (f: string) => readFileSync(join(API, f), "utf8");
-  const writers = tsFiles(API).filter((f) => /platSystemIntegration\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\b|plat_system_integration/.test(src(f)));
-  const callers = tsFiles(API).filter((f) => /integrations\.runAll\(\)/.test(src(f)));
-  const feature = readFileSync(join(API, "features/platform-integrations.ts"), "utf8");
-  ok("PF-28 QA-928 pass: plat_system_integration's one writer is Integrations.runAll, run only by its job's handler (no route stores it, so it is left out of the counts)",
-    writers.join() === "platform/integrations/checks.ts" && callers.join() === "features/platform-integrations.ts" && /jobs\.handle\(INTEGRATIONS_QUEUE, async \(\) => \{ await integrations\.runAll\(\); \}\)/.test(feature), { writers, callers });
+}
+{
+  const real = writerProof(API);
+  ok("PF-28 QA-928 pass: plat_system_integration's one writer is Integrations.runAll, run only by its job's handler (no route stores it, so it is left out of the counts)", real.length === 0, real);
+  // Review I1's mutations: a second method in checks.ts that writes the table (a route could call it), and a second runAll
+  // caller under another variable name, each fail the proof.
+  const same = (f: string) => readFileSync(join(API, f), "utf8"), files = ["platform/integrations/checks.ts", "platform/integrations/routes.ts", "features/platform-integrations.ts"];
+  const tree = (over: Record<string, string>) => planted(Object.fromEntries(files.map((f) => [f, over[f] ?? same(f)])));
+  const p1 = writerProof(tree({ "platform/integrations/checks.ts": same("platform/integrations/checks.ts").replace("\n  async list() {", "\n  async checkNow(service: string) { await this.d.db.platSystemIntegration.upsert({ where: { service }, create: { service, state: \"WORKING\", facts: {}, checkedAt: new Date() }, update: {} }); }\n  async list() {") }));
+  const p2 = writerProof(tree({ "platform/integrations/routes.ts": same("platform/integrations/routes.ts") + "\nexport const again = (svc: { runAll(): unknown }) => svc.runAll();\n" }));
+  const p3 = writerProof(tree({ "platform/integrations/routes.ts": same("platform/integrations/routes.ts") + "\nexport const drop = (db: { platSystemIntegration: { deleteMany(): unknown } }) => { const t = db.platSystemIntegration; return t.deleteMany(); };\n" }));
+  ok("PF-28 QA-928 fail (review I1): a second method in checks.ts that writes the table, a runAll caller under another name, or the delegate aliased in another file each fail the writer proof",
+    p1.some((x) => x.includes("outside runAll")) && p2.some((x) => x.startsWith("runAll callers")) && p3.some((x) => x.includes("names the table")), { p1, p2, p3 });
+}
+/** QA-928 (review I1): plat_system_integration is left out of the row counts only while its one writer is the job. Judged
+ *  per method, not per file: in checks.ts every write of the table (a Prisma write verb on its delegate, or its name in raw
+ *  SQL) lies inside Integrations.runAll's body; no other file names the table or its delegate at all (an alias or a
+ *  destructured delegate included); and the only `.runAll(` call in the tree is the job's handler. */
+export function writerProof(dir: string): string[] {
+  const src = (f: string) => readFileSync(join(dir, f), "utf8"), files = tsFiles(dir), bad: string[] = [];
+  const checks = src("platform/integrations/checks.ts"), start = checks.indexOf("\n  async runAll(");
+  const next = start < 0 ? -1 : checks.slice(start + 1).search(/\n {2}(?:async |private |public |static |get |set |[A-Za-z_]\w*\s*\()/), end = next < 0 ? -1 : start + 1 + next;
+  if (start < 0 || end < 0) bad.push("checks.ts: Integrations.runAll not found");
+  for (const m of checks.matchAll(/platSystemIntegration\s*\.\s*(create|createMany|update|updateMany|upsert|delete|deleteMany)\b|plat_system_integration/g)) if ((m.index ?? -1) < start || (m.index ?? -1) > end) bad.push(`checks.ts: a write outside runAll at ${m.index}`);
+  for (const f of files) if (f !== "platform/integrations/checks.ts" && /platSystemIntegration|plat_system_integration/.test(src(f))) bad.push(`${f}: names the table`);
+  const calls = files.flatMap((f) => src(f).split("\n").filter((l) => /\.runAll\s*\(/.test(l)).map((l) => `${f}: ${l.trim()}`));
+  if (calls.length !== 1 || calls[0] !== "features/platform-integrations.ts: await jobs.handle(INTEGRATIONS_QUEUE, async () => { await integrations.runAll(); });") bad.push(`runAll callers: ${calls.join(" | ")}`);
+  return bad;
 }
 
 // PF-28 part 5 (retainers): every retainer write door reads its fields through the one rule (an unknown field 422 named)
