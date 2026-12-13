@@ -26,7 +26,7 @@ Duplicate check: searched BACKLOG.md (the row itself), history/BACKLOG-done-*.md
 Docs read: none (no new library API)
 Card unchanged: api-forms (no entry point, invariant or table changed); the check is in `MODULE.forms.rows/FORM-RETIRE-RELEASED.md`.
 
-On the demo: Shared library › Forms: on a released form that a combination's draft still lists, the greyed Retire says what uses it, and its uses panel's Delete says to remove it there first, then retire it.
+On the demo: Shared library › Forms: on a released form that a combination's draft still lists, the row's greyed Retire says what uses it. The new Delete words show where a Delete is refused (the 409, and the re-check when a Delete change is approved), never in the drawer. Reviewer round 1 (fe8d556c): Approve, 0 Important, 3 Nit. Nit 3 (this line) is fixed here. Nits 1 (an approved+released+used line) and 2 ("remove it there first" on a latest release; the uses panel already says a later release must drop it) are left for a follow-up row, outside this row's one branch.
 Cost: US$0. Context share: about 40%.
 
 ## Done when; stop after 3 tries
