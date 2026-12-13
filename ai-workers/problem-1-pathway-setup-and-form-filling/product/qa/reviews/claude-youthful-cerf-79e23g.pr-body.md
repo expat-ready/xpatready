@@ -8,7 +8,7 @@ What could break: line wraps. 13 → 14 px makes secondary lines about 8 % wider
 ## What and why
 * 85 files in `web/src`: `text-[10px]`, `text-[11px]` and `text-[12px]` → `text-xs` (12 px; `text-[12px]` was already 12 px and was a one-off value). `text-[13px]` → `text-sm` (14). `text-xl` (20 px) → `text-2xl` (24) on 50 h1s and 2 stat values, and → `text-lg` (18) on the one h2 (`front-door-page.tsx:47`). 13 rounds up, not down: body text is 14 px, so these lines merge into body size rather than becoming 12 px fine print. That also gives fewer sizes per panel (BIC-19).
 * `modules/front-office/embed/form-embed.js` (the widget firms paste on their site, a shadow-DOM sheet in a string; found by the check after round 2): h2 1.25rem → 1.125rem (18 px, the h2 rule above), .9rem and .85rem → .875rem (14), .8rem → .75rem (12). The units stay rem.
-* `tools/type-scale.mjs` (new; `type-scale.d.mts` gives its types): it reads code only (literals and JSX text through the TypeScript parser, and CSS without comments), as `count-hex.mjs` does. It fails, naming file and line, on any of these:
+* `tools/type-scale.mjs` (new; `type-scale.d.mts` gives its types): it reads code only (string and template literals through the TypeScript parser, never JSX text a person reads; CSS without comments), as `count-hex.mjs` does. It fails, naming file and line, on any of these:
   * A Tailwind size off the scale (`text-xl`, `text-3xl`…), with any variant or `!`.
   * Any arbitrary `text-[…]`/`text-(…)` that is not a colour (px, rem, vw, pt, %, `calc()`, `clamp()`, keywords, `length:`).
   * CSS `font-size`, `font:` shorthand or `@apply` off the scale, in a sheet or in a code string.
@@ -26,7 +26,7 @@ What could break: line wraps. 13 → 14 px makes secondary lines about 8 % wider
 From the ask: a check fails on any off-scale size and passes here; the screenshots are in the PR; the reviewer approves. Stop after 3 tries.
 * `node studio/tools/type-scale.mjs`: **exit 0** on this branch. On main (e57e8e959a) it gives **FAIL, 362 type sizes off the scale** (231 × 13 px, 43 × 11 px, 33 × 12 px one-offs, 2 × 10 px, 53 × `text-xl`).
 * `check_pl10_tokens.ts`: **70 passed, 0 failed, exit 0** (57 before, plus 13 QA-1110 lines, each form the two review rounds raised has a fail case).
-* Screenshots: below. Reviewer: rounds 1 and 2 done (Changes, then Block, all findings fixed); fresh reviewer on the whole head next (REVIEW.md §6).
+* Screenshots: below. Reviewer: round 1 Changes, round 2 Block (all findings fixed), then the fresh reviewer's whole-head review: **Approve 92cb46b051**.
 
 Mutation 2: the JSX-attribute rule removed from `type-scale.mjs` → "QA-1110 6 fail case: a font size in code is found as a JSX attribute…" FAILS (67/1); restored.
 Mutation: one `text-sm` in `components/ui/controls.tsx` put back to `text-[13px]` → "QA-1110 6: type-scale.mjs passes…" FAILS ("web/src/components/ui/controls.tsx:43 text-[13px] (a one-off size, 13 px)"), exit 1; restored.
@@ -56,7 +56,7 @@ Before / after files: `product/screens/QA-1110/shots/{trust,terms,account,conten
 ## Checks and results
 * `run-suites.sh --changed origin/main..HEAD`: selects ALL (375 units; `components/ui/controls.tsx` is shared). Per the skill I ran the scored screens' own suites, each on a fresh isolated copy: `check_pl20_same_tab_browser` 48/48 exit 0 · `check_pl5_trust_extras` 29/0 exit 0 · `check_pl14_proof_numbers_browser` 31/31 exit 0 · `check_pl13_pay_sign_mobile_browser` 50/50 exit 0 · `check_fo4b_embed_browser` (the embed widget) 45/45 exit 0 · `check_pl1_case_page_speed_browser` 13/0 exit 0 at load 1.2. Its time budget (STANDARDS §9: "judged on a quiet machine") missed by 0.1-0.2 s twice at load 1.8-2.2 while a reviewer copy ran. Main failed the same budget at load 1.8 (2306 ms, 12/1), so the misses are from load, not from this change; its judged-everywhere lines passed every time.
 * `graph.mjs --check` exit 0; `count-any --against origin/main` 413 = 413; `tsc --noEmit` (web) exit 0; no existing test pins 11, 13 or 20 px, `text-[1Npx]` or `text-xl` (searched `tests/`, `acceptance/`).
-* Reviews: round 1 on 10286132ef **Changes**: the sweep was clean, with 2 Important findings on the check (Tailwind 4 arbitrary forms; JSX/style/font/@apply/@theme forms) and 2 Nits. All fixed in b0cc8eb4f4. Round 2 on b0cc8eb4f4 **Block**: 1 Important (a new `--text-*` size or a redefined `--er-font-size-*` passed) and 2 Nits, all fixed in 92cb46b051. The string-CSS fix found `form-embed.js`. Reviewer journey score 8.5/10. Fresh reviewer: owed on 92cb46b051.
+* Reviews: round 1 on 10286132ef **Changes**: the sweep was clean, with 2 Important findings on the check (Tailwind 4 arbitrary forms; JSX/style/font/@apply/@theme forms) and 2 Nits. All fixed in b0cc8eb4f4. Round 2 on b0cc8eb4f4 **Block**: 1 Important (a new `--text-*` size or a redefined `--er-font-size-*` passed) and 2 Nits, all fixed in 92cb46b051. The string-CSS fix found `form-embed.js`. Reviewer journey score 8.5/10. **Fresh reviewer (whole head 92cb46b051, REVIEW.md §6): Approve**, 0 Important, 2 Nit, 1 Pre-existing, journey score 9/10. Its check also passes on trial merges with #6833 and with main (`screens/QA-1110/review-fresh.md`). After 92cb46b051 only records files changed (this body, the review files, the comments file).
 
 Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md (no fix row for QA-1110/QA-1123; P-1012 assigns it to the PL-22b/c sweep, which has no row or open PR), open PRs (#6833 PL22-K5-PLAIN touches `runtime/checklist.tsx` and `runtime/release-update.tsx` too. Its hunks are at checklist 309-320 and release-update 52-60, and mine are at checklist 291 and release-update 69 and later, so no line overlaps and none of its changed lines carries a type size. No other open PR changes type sizes), qa/BUGS.md (QA-1110 and QA-1123 only; same bug, counted once), main's code (362 off-scale sizes); none.
 Docs read: none (no new library API; Tailwind 4's default named sizes as the existing classes use them, TypeScript's parser as `count-hex.mjs` uses it)
@@ -66,6 +66,11 @@ On the demo: open any case (Cases › SAMPLE-VV-FAMILY-1), Content, Terms or /tr
 Cost: US$0 (live AI off, no paid call).
 
 ## Questions for the tech lead
+0. The fresh reviewer's 2 Nits and 1 Pre-existing are left for a follow-up row, not this PR, because code changed now would need another review.
+   * Nit 1: the check misses `style["fontSize"] =`, `font-size="11"` inside a markup string, upper-case `FONT-SIZE` and a comma-joined class list. None is in web/src today.
+   * Pre-existing: a bare `<sup>` at `front-door-page.tsx:39` draws at 10.5 px (75 % from Tailwind's base styles), which a code-only check cannot see.
+   * Recommendation: one small screens row for both.
+   * Nit 2 (this body's wording) is fixed here.
 1. Rounding 13 px to 14 (not 12) is my call: it keeps those lines readable and lowers the sizes per panel. Recommendation: keep 14. If the founder wants 12 for dense tables, the check stays the same and only the classes change.
 2. QA-1110 and QA-1123 can close at merge, with qa's re-score of the six rows P-1012 names. Recommendation: one qa re-score pass on those rows.
 
