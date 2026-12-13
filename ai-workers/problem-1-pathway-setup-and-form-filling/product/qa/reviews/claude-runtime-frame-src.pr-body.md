@@ -11,7 +11,7 @@ Duplicate check: searched BACKLOG*.md on origin/main, history/BACKLOG-done-*.md,
 
 ## Status
 Taken over by a second runtime lane on the tech lead's ruling (Lead 7, 13 Dec 23:3x IST, comment on this PR). origin/main merged in at d1d5e13875 (clean; it touches none of this PR's files). Checks on d1d5e13875, on isolated copy `sec2c` port 4462, started and stopped in one command (never :4400), with PLATFORM_IDENTITY=local and `tsx --tsconfig api/tsconfig.json`:
-* `tests/check_dd1a_security_headers.ts 4462`: 43 passed, 0 failed, exit 0
+* `tests/check_dd1a_security_headers.ts 4462 4463`: 46 passed, 0 failed, exit 0 on af573172ef (the second copy started with BoldSign bound with Sample values; fresh review I1's wiring steps); 43/43 on d1d5e13875 before the fix
 * `tests/journeys/j_54.ts sec2c 4462` (stand-in rail): 22/22, exit 0
 * `tests/check_fo6v_bind.ts`: 30 passed, exit 0; `tests/check_fo6v_adapter.ts`: 54 passed, exit 0
 * `graph.mjs --check` exit 0; `count-any` 413 against 413 at the base

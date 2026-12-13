@@ -75,3 +75,27 @@
 * **Not yet run.** The row's post-deploy steps (zap-baseline on main showing no 10055, with 10038 and 10020 still PASS, and the data-room re-scan line) wait on the deploy and the Founder desk (P-911), as the row allows.
 
 Fresh reviewer: Changes d1d5e13875825736fc99262e969e28dca7bed327
+
+
+## Round 2 (diff only): `d1d5e13875..af573172ef`
+
+0 Important, 0 Nit, 0 Pre-existing (new in this diff)
+
+* Read only `git diff d1d5e13875825736fc99262e969e28dca7bed327..af573172ef3b134b0d6df7c673447e1330a5e845`.
+  * Code: `security-headers.ts` (comment) and `tests/check_dd1a_security_headers.ts`.
+  * Records: the PR body and this file.
+* **Finding 1 (Important, wiring untested): fixed, root cause.** Each link of the chain now has its own failing step:
+  * (a) A child process loads the real configuration loader through `features/front-office-signing.ts`. `signerFrameOrigin()` is BoldSign's page with both settings set, and null with the key only or with neither.
+    * I re-ran the probe by hand on af573172 (`env -i`, `PLATFORM_ENVIRONMENT=local`, the stand-in's Sample values). It printed `https://app-ca.boldsign.com`, `null` and `null`.
+  * (b) A source check that main.ts's `securityHeaders` call passes `signerOrigin: (await import("./features/front-office-signing.ts")).signerFrameOrigin()`. The string is present once in main.ts, and the regex's `[^}]*` spans the call's other arguments, which contain no `}`.
+  * (c) Optional: a copy started with BoldSign bound must serve `frame-src 'self' blob: https://app-ca.boldsign.com`.
+    * The caller reports 46/46 with (c) on port 4463, and that both mutations (drop `signerOrigin` from main.ts; make `signerFrameOrigin` return null) fail.
+    * I did not start copies myself.
+  * (a) and (b) run on every invocation, so the plain CI run covers the wiring without (c).
+* **Finding 2 (Nit, wrong comment): fixed.** `security-headers.ts:13-14` now says staging's in-memory fake opens no page.
+  * The test file's header (line 9, "staging's stand-in") keeps the old wording. That line sits outside this diff, so it is not raised (§6).
+* **Nothing new in the diff is wrong.**
+  * The probe's temp folder under the system temp directory is not removed after a run. It is a few bytes per run, within a check, and not worth a finding.
+  * The child's environment carries only PATH, HOME and the named settings. No real key is used: both values are the stand-in's made-up Sample strings.
+
+Fresh reviewer: Approve af573172ef3b134b0d6df7c673447e1330a5e845

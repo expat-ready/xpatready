@@ -11,3 +11,24 @@ Marking the PR ready and adding the label are the Lead's steps. The lane tried b
 * Mark #6832 ready and add the label `review: approved`.
 * After the merge and the staging deploy, run zap-baseline on main (a lane cannot start a workflow, P-911) and reply on #6832 with the run id. The lane then adds the no-10055 line and the data-room re-scan line.
 * A new row (left-out work, not a finding): narrow the BoldSign adapter's signLink check to `BOLDSIGN_SIGN_PAGE` and frame BoldSign's real page once in J-54's BoldSign route. Recommendation: one S row under FO-6v.
+
+## Takeover (second runtime lane, 13 Dec, on Lead 7's ruling)
+Gate lines staged for the tech lead (Lead 7's takeover ruling, 13 Dec 23:3x IST), head af573172ef3b134b0d6df7c673447e1330a5e845:
+
+* origin/main merged at d1d5e13875 (clean; none of this PR's files).
+* Fresh reviewer (REVIEW.md §6, rounds 1 and 2 of the first reviewer were used): round 1 on d1d5e13875 found **Changes**: I1 (Important), the signing origin's path from configuration into the header was untested; N1 (Nit), the staging wording. Both fixed in af573172ef: (a) a child process loads the real configuration and `signerFrameOrigin()` gives `https://app-ca.boldsign.com` with both BoldSign settings and none with only the key or neither; (b) main.ts's `securityHeaders` call is checked to pass `signerOrigin`; (c) an optional third argument checks the header served by a copy started with BoldSign bound. Round 2: **Approve** af573172ef, 0 Important, 0 Nit.
+* Checks on af573172ef, isolated copies `sec2c` :4462 (plain) and `sec2cbs` :4463 (BoldSign bound with Sample values), started and stopped in one command, never :4400, PLATFORM_IDENTITY=local, `tsx --tsconfig api/tsconfig.json`:
+  * `tests/check_dd1a_security_headers.ts 4462 4463`: 46 passed, 0 failed, exit 0 (the served step reads `frame-src 'self' blob: https://app-ca.boldsign.com` on :4463)
+  * `tests/journeys/j_54.ts sec2c 4462`: 22/22, exit 0 · `check_fo6v_bind`: 30 passed, exit 0 · `check_fo6v_adapter`: 54 passed, exit 0
+  * `graph.mjs --check` exit 0 · `count-any` 413 against 413
+* Mutations: `https:` planted in frameSources fails 2 SEC-2c steps; dropping `signerOrigin` from main.ts fails the wiring step (b); `signerFrameOrigin()` returning null fails step (a). All reverted.
+* The PR body file `qa/reviews/claude-runtime-frame-src.pr-body.md` (6984cf94) predates the I1 fix. Add to its Status: "dd1a 46/46 on two copies (the second with BoldSign bound); fresh reviewer Approve af573172ef".
+
+Asked of the tech lead (a lane cannot do these, P-911):
+1. Mark #6832 ready and add `review: approved` (the Approve line below names the head).
+2. After the merge and the staging deploy, run zap-baseline on main and reply here with the run id. The lane then adds the no-10055 line (10038 and 10020 still PASS) and the re-scan line on `design/data-room-2026-12/zap-baseline-2026-12-12.md`.
+3. Left-out work, already asked: one S row under FO-6v to narrow the BoldSign adapter's signLink check to `BOLDSIGN_SIGN_PAGE`.
+
+Gate line for the Lead to post (the head after this records-only commit differs from af573172ef only in this folder, product/qa/reviews/):
+`Fresh reviewer: Approve af573172ef3b134b0d6df7c673447e1330a5e845`
+
