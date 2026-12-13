@@ -9,6 +9,7 @@
 //   node studio/tests/runtime/check_c611_imm5476_browser.cjs 4431
 const { chromium } = require("../../node_modules/playwright");
 const AxeBuilder = require("../../node_modules/@axe-core/playwright").default;
+const { openCaseDetails } = require("../lib/case-details.cjs"); // PL-22-K5: the header's IDs and links are in Details
 
 const PORT = process.argv[2] ?? "4431", BASE = `http://localhost:${PORT}`;
 const results = [];
@@ -46,7 +47,7 @@ const ago = (y) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() -
     await dlg.getByLabel("Principal applicant's name").fill("Client A");
     await dlg.getByRole("button", { name: "Open case" }).click();
     await r.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
-    ok("C6.11: the case opens with the representative of record in its header", /CICC R000000/.test(await r.getByTestId("case-team").innerText()));
+    ok("C6.11: the case opens with the representative of record in its header", /CICC R000000/.test(await r.getByTestId("case-team").textContent() ?? ""));
 
     // A spouse and a child of 10, with the case page's own buttons.
     for (const [button, name] of [["Add spouse or partner", "Spouse A"], ["Add child", "Child A1"]]) {
@@ -100,6 +101,7 @@ const ago = (y) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() -
     await axe("Agent view with the representative's part from the firm record");
 
     // Change the representative of record in the Case team dialog; the Agent view follows.
+    await openCaseDetails(r);
     await r.getByTestId("case-team").getByRole("button", { name: "Case team" }).click();
     const td = r.getByRole("dialog");
     await td.getByRole("heading", { name: "History" }).waitFor(T);
