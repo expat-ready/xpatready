@@ -163,7 +163,7 @@ export function NotificationBell() {
     <>
       <Button ref={btn} variant="ghost" size="sm" className="relative" aria-label={name} title={name} onClick={() => setOpen(true)} data-notifications-bell data-unread-count={count}>
         <Bell aria-hidden className="size-4" />
-        {badge ? <span aria-hidden className="absolute -right-1 -top-1 min-w-[1.25rem] rounded-full bg-primary px-1 text-center text-[11px] font-semibold leading-5 text-primary-foreground" data-notifications-badge>{badge}</span> : null}
+        {badge ? <span aria-hidden className="absolute -right-1 -top-1 min-w-[1.25rem] rounded-full bg-primary px-1 text-center text-xs font-semibold leading-5 text-primary-foreground" data-notifications-badge>{badge}</span> : null}
       </Button>
       <span role="status" aria-live="polite" className="sr-only" data-notifications-live>{said}</span>
       <BellPanel open={open} onOpenChange={setOpen} returnFocus={() => btn.current} onOpen={() => void q.refetch()} />

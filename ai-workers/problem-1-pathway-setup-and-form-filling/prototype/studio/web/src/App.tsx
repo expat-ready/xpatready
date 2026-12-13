@@ -146,7 +146,7 @@ function Shell() {
           <p className="px-2 pb-1 pt-4 text-xs font-medium text-text-muted">History</p>
           {nav.slice(9).map((n) => <NavItem key={n.to} {...n} />)}
           <p className="px-2 pb-1 pt-4 text-xs font-medium text-text-muted">Elsewhere</p><NavItem to="/home" label="Staff home" icon={DoorOpen} />{/* DEMO-LINK, BK-384: the staff Home's left menu reaches every Release 1 screen */}
-          {demoChrome ? <div className="mt-auto rounded-lg border border-border bg-surface p-3 text-[11px] leading-relaxed text-text-muted" data-demo-footer>
+          {demoChrome ? <div className="mt-auto rounded-lg border border-border bg-surface p-3 text-xs leading-relaxed text-text-muted" data-demo-footer>
             Simulated people; local PostgreSQL demo database. AI drafting uses the guarded prototype route (synthetic or public official inputs only). Not production.
           </div> : null}
         </nav>
@@ -198,7 +198,7 @@ function DraftBar() {
   const x = d.data, rows = x.rows.length;
   // Short on purpose (early look item 6): what it is, how many, and the one way to release.
   return (
-    <div className={cn("flex flex-wrap items-center gap-3 border-b px-4 py-1.5 text-[13px] md:px-6", x.changes ? "border-warn/30 bg-warn/10 text-text" : "border-border bg-surface text-text-muted")} role="status">
+    <div className={cn("flex flex-wrap items-center gap-3 border-b px-4 py-1.5 text-sm md:px-6", x.changes ? "border-warn/30 bg-warn/10 text-text" : "border-border bg-surface text-text-muted")} role="status">
       {x.changes ? <span title={`One shared workspace draft across ${rows} combination${rows === 1 ? "" : "s"}. The release review lists each combination and its change count. Released content stays as approved until a new release.`}><b className="font-semibold">Draft</b> · <span data-draft-bar-words>{draftBarWords(x.changes, rows, x.library?.length ?? 0)}</span></span>
         : <span>No unreleased changes.{x.last ? ` Firms use Release ${x.last.version}.` : ""}</span>}
       <span className="flex-1" />
@@ -211,7 +211,7 @@ function NavItem({ to, label, icon: Icon, active, badge }: { to: string; label: 
   return (
     <NavLink to={to} end={to === "/content"} className={({ isActive }) => cn("flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-text-muted outline-none hover:bg-text/5 hover:text-text focus-visible:ring-[3px] focus-visible:ring-ring/50",(active ?? isActive) && "bg-primary/10 font-medium text-text-link")}>
       <Icon className="size-4" />{label}
-      {badge ? <span className="ml-auto rounded-md bg-[#7c3aed]/12 px-1.5 text-[11px] font-semibold tabular-nums text-[#6d28d9] dark:text-[#c4b5fd]" aria-label={`${badge} waiting for you`}>{badge}</span> : null}
+      {badge ? <span className="ml-auto rounded-md bg-[#7c3aed]/12 px-1.5 text-xs font-semibold tabular-nums text-[#6d28d9] dark:text-[#c4b5fd]" aria-label={`${badge} waiting for you`}>{badge}</span> : null}
     </NavLink>
   );
 }

@@ -40,7 +40,7 @@ export function OutOfDate({ caseId }: { caseId: string }) {
   return (
     <section aria-labelledby="ood-h" className="border-b border-border bg-surface px-4 py-3" data-out-of-date={items.length}>
       <h3 id="ood-h" tabIndex={-1} className="flex items-center gap-2 text-sm font-semibold text-text-warn outline-none"><AlertCircle className="size-4" aria-hidden />Out of date ({items.length}): changed after they were finished</h3>
-      <p className="text-[13px] text-text-muted">These were validated, signed or entered with earlier answers. They are kept exactly as they were. Prepare them again, or undo the change.</p>
+      <p className="text-sm text-text-muted">These were validated, signed or entered with earlier answers. They are kept exactly as they were. Prepare them again, or undo the change.</p>
       <ul className="mt-2 space-y-2">{items.map((i) => <OutOfDateItem key={i.id} caseId={caseId} item={i} undone={undone} />)}</ul>
     </section>
   );
@@ -62,7 +62,7 @@ function OutOfDateItem({ caseId, item, undone }: { caseId: string; item: Item; u
   return (
     <li className="rounded-lg border border-border border-l-4 border-l-warn bg-surface-raised px-3 py-2" data-out-of-date-item={item.form}>
       <p className="text-sm font-medium"><span className="mono">{item.form}</span> <span className="font-normal text-text-muted">for</span> <span className="[overflow-wrap:anywhere]">{item.person}</span></p>
-      <p className="text-[13px] text-text-muted [overflow-wrap:anywhere]">{item.reason}</p>
+      <p className="text-sm text-text-muted [overflow-wrap:anywhere]">{item.reason}</p>
       {undoable.length ? (
         <div className="mt-1 flex flex-wrap gap-2">
           {undoable.map((c) => {

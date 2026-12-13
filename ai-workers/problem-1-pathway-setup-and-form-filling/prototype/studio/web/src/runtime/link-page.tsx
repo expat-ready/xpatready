@@ -160,7 +160,7 @@ function LinkQuestionnaire({ stored, onEnded }: { stored: Stored; onEnded: (word
       {params.get("part") === null && shared.length ? (
         <section aria-labelledby="shared" className="mx-auto mt-6 max-w-xl">
           <h2 id="shared" className="text-base font-semibold">About the application</h2>
-          <p className="text-[13px] text-text-muted">Shared answers, read-only here. The person who started the application or the firm changes them.</p>
+          <p className="text-sm text-text-muted">Shared answers, read-only here. The person who started the application or the firm changes them.</p>
           <dl className="mt-2 divide-y divide-border rounded-xl border border-border bg-surface-raised">
             {shared.flatMap((s) => s.questions.filter((q) => !q.hidden && !q.group)).map((q) => (
               <div key={`${q.subjectId}|${q.fact}`} className="flex flex-wrap gap-x-3 px-4 py-2 text-sm"><dt className="min-w-0 flex-1 text-text-muted">{q.label}</dt><dd className="font-medium [overflow-wrap:anywhere]">{q.answer ? shown(q, q.answer.value) || "—" : "Not answered yet"}</dd></div>
@@ -201,7 +201,7 @@ function LinkDocuments({ stored, onEnded }: { stored: Stored; onEnded: (words: s
   return (
     <section aria-labelledby="my-documents" className="mx-auto mt-6 max-w-xl" data-link-documents>
       <h2 id="my-documents" className="text-base font-semibold">Your documents</h2>
-      <p className="text-[13px] text-text-muted">PDF, JPEG or PNG, up to 20 MB each. If your connection drops, the upload carries on when it is back.</p>
+      <p className="text-sm text-text-muted">PDF, JPEG or PNG, up to 20 MB each. If your connection drops, the upload carries on when it is back.</p>
       <ul className="mt-2 divide-y divide-border rounded-xl border border-border bg-surface-raised">
         {lines.map((l) => <LinkDocumentLine key={l.id} l={l} session={stored.session} />)}
       </ul>
@@ -234,8 +234,8 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
     <li className="px-4 py-3 text-sm" data-link-line={l.id}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3"><p className="font-medium [overflow-wrap:anywhere]">{l.label}</p><Pill tone={reopened ? "danger" : undefined}><span data-link-line-state>{reopened ? LINK_FILE_WORDS.again : l.state_words}</span></Pill></div>
       {/* AG9-REJECT (AG-9-10): a file staff rejected: still needed, with their reason. */}
-      {l.ask ? <p className="mt-1 text-[13px] font-medium text-text-danger [overflow-wrap:anywhere]" data-link-line-ask>{l.ask}</p> : null}
-      <div aria-live="polite" data-link-files>{l.files.map((f) => <p key={f.id} className={f.removed ? "mt-1 text-[13px] font-medium text-text-danger [overflow-wrap:anywhere]" : "mt-1 text-[13px] text-text-muted [overflow-wrap:anywhere]"} data-link-file={f.removed ? "removed" : f.checking ? "checking" : "sent"}>{f.file_name} · {f.words}</p>)}</div>
+      {l.ask ? <p className="mt-1 text-sm font-medium text-text-danger [overflow-wrap:anywhere]" data-link-line-ask>{l.ask}</p> : null}
+      <div aria-live="polite" data-link-files>{l.files.map((f) => <p key={f.id} className={f.removed ? "mt-1 text-sm font-medium text-text-danger [overflow-wrap:anywhere]" : "mt-1 text-sm text-text-muted [overflow-wrap:anywhere]"} data-link-file={f.removed ? "removed" : f.checking ? "checking" : "sent"}>{f.file_name} · {f.words}</p>)}</div>
       {l.takes_file ? <>
         <input ref={input} type="file" className="sr-only" tabIndex={-1} aria-hidden accept="application/pdf,image/jpeg,image/png" data-link-upload-input
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) start(f); }} />

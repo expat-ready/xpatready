@@ -23,8 +23,8 @@ const usedLinks = (u: Combo[], tab: string) => !u.length ? <span className="text
 const effectWord = (serious: boolean) => (serious ? "Serious warning" : "Warns");
 const ORIGINS: [string, string][] = [["AI_PROPOSAL", "AI-proposed"], ["HUMAN", "Edited by a person"], ["IMPORTED_RELEASE", "From the sample setup"]];
 const SourceLine = ({ r }: { r: { source: string | null; unsourced: boolean } }) => r.unsourced
-  ? <p data-source className="mt-1 text-[11px] text-text-warn">No source recorded</p>
-  : <p data-source className="mt-1 line-clamp-2 text-[11px] text-text-muted" title={r.source ?? ""}>Source: "{r.source}"</p>;
+  ? <p data-source className="mt-1 text-xs text-text-warn">No source recorded</p>
+  : <p data-source className="mt-1 line-clamp-2 text-xs text-text-muted" title={r.source ?? ""}>Source: "{r.source}"</p>;
 
 /** The filter bar both lists share: search, kind chips with counts, and the combination; all kept in the address. */
 function useFilters<T extends { kind: string; kind_word: string; used_in: Combo[]; origins: string[] }>(rows: T[] | undefined, text: (r: T) => string, always: [string, string, string?][] = []) {
@@ -69,13 +69,13 @@ export function ChecksPage() {
   const f = useFilters(rows, (r) => [r.key, r.kind_word, r.group_word, r.about, ...r.per_combination.flatMap((x) => [x.message, x.source]), ...r.reads.map((x) => x.name ?? fieldName(x.key))].join(" "), CHECK_KINDS_ALWAYS);
   return (
     <div className="mx-auto max-w-7xl space-y-4">
-      <div><h1 className="text-xl font-semibold">Checks</h1><p className="mt-1 text-sm text-text-muted">Every check across combinations: what it looks at, the fields it reads, where it is used and its source. Checks warn; only the form's own Validate stops a form. Read-only: checks are proposed on To review and change on their combination's Smart questionnaire (SQR) tab.</p><p className="mt-1 text-xs text-text-muted"><span className="font-medium">When it runs:</span> not built (no check records its stage yet).</p></div>
+      <div><h1 className="text-2xl font-semibold">Checks</h1><p className="mt-1 text-sm text-text-muted">Every check across combinations: what it looks at, the fields it reads, where it is used and its source. Checks warn; only the form's own Validate stops a form. Read-only: checks are proposed on To review and change on their combination's Smart questionnaire (SQR) tab.</p><p className="mt-1 text-xs text-text-muted"><span className="font-medium">When it runs:</span> not built (no check records its stage yet).</p></div>
       {list.isLoading ? <Spinner label="Loading checks" /> : !list.data?.length ? <EmptyState title="No checks yet" description="AI drafts checks from form limits, guides and checklists when a combination's sources are read; they appear on To review first." /> : <>
         {f.bar("check")}
         {f.note ? <p data-kind-note className="text-sm text-text-muted">{f.note}</p> : null}
         {!f.shown.length ? (f.note ? null : <EmptyState title="No check matches" description="Clear the search, or choose All for the kind, the combination and the origin." />) : (
           <Table head={["Check", "Kind", "Reads", "Effect and source by combination", "Status"]}>
-            {f.shown.map((r) => <tr key={r.key} data-check={r.key}><td className="max-w-md"><p className="font-medium">{r.about ?? r.key}</p>{r.differs ? <p className="text-xs font-medium text-text-warn">Differs by combination: see each one</p> : <><p className="text-xs">{r.message}</p><SourceLine r={{ source: r.source, unsourced: !!r.unsourced }} /></>}</td><td className="text-xs">{r.kind_word}<p className="text-[11px] text-text-muted">{r.group_word}</p></td><td className="max-w-40 text-xs">{readWords(r.reads)}</td>
+            {f.shown.map((r) => <tr key={r.key} data-check={r.key}><td className="max-w-md"><p className="font-medium">{r.about ?? r.key}</p>{r.differs ? <p className="text-xs font-medium text-text-warn">Differs by combination: see each one</p> : <><p className="text-xs">{r.message}</p><SourceLine r={{ source: r.source, unsourced: !!r.unsourced }} /></>}</td><td className="text-xs">{r.kind_word}<p className="text-xs text-text-muted">{r.group_word}</p></td><td className="max-w-40 text-xs">{readWords(r.reads)}</td>
               <td className="max-w-xs text-xs"><ul className="space-y-1.5">{r.per_combination.map((x) => <li key={x.combination.id} data-per-combination><Link className="inline-flex min-h-6 items-center text-text-link hover:underline" to={`/c/${x.combination.id}/questionnaires`}>{x.combination.label}</Link>: {effectWord(x.serious)}{r.differs ? <>{x.message ? <p className="text-text-muted">{x.message}</p> : null}<SourceLine r={x} /></> : null}</li>)}</ul></td>
               <td><div className="flex flex-wrap gap-1">{r.sample ? <Pill tone="warn" title="Illustrative: not from an official source">Sample</Pill> : null}{r.differs ? <Pill tone="warn">Differs</Pill> : <OriginPill origin={r.origin ?? undefined} status={r.status} />}</div></td></tr>)}
           </Table>
@@ -91,12 +91,12 @@ export function RulesPage() {
   const f = useFilters(rows, (r) => [r.when, r.then, r.kind_word, r.source, r.lives_on.section, ...r.reads.map((x) => x.name ?? fieldName(x.key))].join(" "));
   return (
     <div className="mx-auto max-w-7xl space-y-4">
-      <div><h1 className="text-xl font-semibold">Rules</h1><p className="mt-1 text-sm text-text-muted">Every rule in one place, as a sentence, with where it lives and its source. Read-only: change a rule where it lives.</p></div>
+      <div><h1 className="text-2xl font-semibold">Rules</h1><p className="mt-1 text-sm text-text-muted">Every rule in one place, as a sentence, with where it lives and its source. Read-only: change a rule where it lives.</p></div>
       {list.isLoading ? <Spinner label="Loading rules" /> : !list.data?.length ? <EmptyState title="No rules yet" description="Rules come with a combination's sources: its rules, and the conditions on its forms, documents and questions." /> : <>
         {f.bar("rule")}
         {!f.shown.length ? <EmptyState title="No rule matches" description="Clear the search, or choose All for the kind, the combination and the origin." /> : (
           <Table label="Table: Rule, Kind, Reads, Lives on, Status" headClass={[undefined, "hidden xl:table-cell"]} head={["Rule", "Kind", "Reads", "Lives on", "Status"]}>
-            {f.shown.map((r) => <tr key={r.id} data-rule={r.kind}><td className="max-w-md"><p className="text-sm font-medium">{r.then}</p>{r.when ? <p className="text-sm"><span className="text-text-muted">When: </span>{r.when}</p> : null}<p className="mt-1 text-[11px] text-text-muted xl:hidden">{r.kind_word}</p><SourceLine r={r} /></td><td className="hidden text-xs xl:table-cell">{r.kind_word}</td><td className="max-w-40 text-xs">{readWords(r.reads)}</td><td className="max-w-56 text-xs">{r.lives_on.combination ? <Link className="text-text-link hover:underline" to={`/c/${r.lives_on.combination.id}/${r.lives_on.tab}`}>{r.lives_on.combination.label} · {r.lives_on.tab_word}</Link> : <><p>Section {r.lives_on.section}, used by:</p>{usedLinks(r.used_in, r.lives_on.tab)}</>}</td><td><OriginPill origin={r.origin} status={r.status} /></td></tr>)}
+            {f.shown.map((r) => <tr key={r.id} data-rule={r.kind}><td className="max-w-md"><p className="text-sm font-medium">{r.then}</p>{r.when ? <p className="text-sm"><span className="text-text-muted">When: </span>{r.when}</p> : null}<p className="mt-1 text-xs text-text-muted xl:hidden">{r.kind_word}</p><SourceLine r={r} /></td><td className="hidden text-xs xl:table-cell">{r.kind_word}</td><td className="max-w-40 text-xs">{readWords(r.reads)}</td><td className="max-w-56 text-xs">{r.lives_on.combination ? <Link className="text-text-link hover:underline" to={`/c/${r.lives_on.combination.id}/${r.lives_on.tab}`}>{r.lives_on.combination.label} · {r.lives_on.tab_word}</Link> : <><p>Section {r.lives_on.section}, used by:</p>{usedLinks(r.used_in, r.lives_on.tab)}</>}</td><td><OriginPill origin={r.origin} status={r.status} /></td></tr>)}
           </Table>
         )}
       </>}

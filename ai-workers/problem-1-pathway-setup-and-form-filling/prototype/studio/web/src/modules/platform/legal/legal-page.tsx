@@ -26,7 +26,7 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
     <Frame area="outside" title={doc.title}>
       <Place label={doc.title} />
       <article aria-labelledby="legal-h" className="mx-auto mt-6 max-w-3xl" data-legal={kind}>
-        <h1 id="legal-h" className="text-xl font-semibold">{doc.title}</h1>
+        <h1 id="legal-h" className="text-2xl font-semibold">{doc.title}</h1>
         <p className="mt-1 text-sm text-text-muted [overflow-wrap:anywhere]" aria-live="polite" data-legal-version>
           {q.isPending ? "Reading the current version…"
             : !current ? "The current version could not be read just now."

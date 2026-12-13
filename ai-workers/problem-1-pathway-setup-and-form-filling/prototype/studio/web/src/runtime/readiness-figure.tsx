@@ -31,9 +31,9 @@ export function FigureRow({ g }: { g: Figure }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Pill tone={s.tone} title={s.title}>{s.words}</Pill>
         <span className="text-lg font-semibold tabular-nums" title="The share of counted items done, rounded down"><span className="sr-only">Readiness </span>{g.score}%</span>
-        <span className="text-[13px] text-text-muted" data-figure-count>{g.done} of {g.countable} done{g.passed ? ` · ${g.passed} passed with a reason` : ""}</span>
+        <span className="text-sm text-text-muted" data-figure-count>{g.done} of {g.countable} done{g.passed ? ` · ${g.passed} passed with a reason` : ""}</span>
       </div>
-      <FoldOut className="mt-1 text-[13px]" data-figure-how summaryClassName="flex min-h-6 items-center text-text-link" summary="How this is worked out">
+      <FoldOut className="mt-1 text-sm" data-figure-how summaryClassName="flex min-h-6 items-center text-text-link" summary="How this is worked out">
         <ul className="mt-1 space-y-0.5 pl-1">{g.items.map((i) => (
           <li key={i.key} className="flex items-start gap-2 [overflow-wrap:anywhere]" data-figure-item={i.kind} data-done={i.done ? "yes" : "no"}>
             <span className={i.done ? "text-text-ok" : "text-text-muted"} aria-hidden>{i.done ? "✓" : "○"}</span>
@@ -62,7 +62,7 @@ export function CaseReadinessPill({ caseId }: { caseId: string }) {
   const title = same ? `Lowest of ${plural(open, "filing")} not yet submitted: ${label(c.state_filing)}. ${s.title}.`
     : `Lowest state: ${s.words}, ${label(c.state_filing)}. Lowest figure: ${c.score}%, ${label(c.score_filing)}.`;
   return (
-    <Pill tone={s.tone} title={title} className="whitespace-normal text-[12px] [overflow-wrap:anywhere]">
+    <Pill tone={s.tone} title={title} className="whitespace-normal text-xs [overflow-wrap:anywhere]">
       <span data-case-figure data-figure-state={c.state} data-figure-score={c.score} data-state-filing={c.state_filing} data-score-filing={c.score_filing}>
         {same ? <>Readiness: {s.words} · {c.score}%<span className="font-normal"> (lowest: {label(c.state_filing)})</span></>
           : <>Readiness: {s.words}<span className="font-normal"> ({label(c.state_filing)})</span> · {c.score}%<span className="font-normal"> ({label(c.score_filing)})</span></>}

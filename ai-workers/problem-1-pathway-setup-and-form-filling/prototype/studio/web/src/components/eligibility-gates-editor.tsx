@@ -57,7 +57,7 @@ export function EligibilityGatesSection({ id }: { id: string }) {
   const fields = useLibraryFields();
   const [open, setOpen] = React.useState(false);
   const editRef = React.useRef<HTMLButtonElement>(null);
-  const head = <h2 id="eligibility-head" className="flex items-center gap-2 font-semibold">Eligibility rules (staff check) <Tip tip={TIP} focusable><span aria-label="About eligibility rules" role="img" className="inline-flex size-4 cursor-help items-center justify-center rounded-full border border-border-strong text-[10px] text-text-muted">i</span></Tip></h2>;
+  const head = <h2 id="eligibility-head" className="flex items-center gap-2 font-semibold">Eligibility rules (staff check) <Tip tip={TIP} focusable><span aria-label="About eligibility rules" role="img" className="inline-flex size-4 cursor-help items-center justify-center rounded-full border border-border-strong text-xs text-text-muted">i</span></Tip></h2>;
   const box = "space-y-3 rounded-xl border border-border bg-surface-raised p-5 shadow-sm";
   if (g.isLoading || o.isLoading) return <section aria-labelledby="eligibility-head" className={box} data-eligibility-gates="loading">{head}<div className="h-4 w-2/3 animate-pulse rounded bg-text/10" /><div className="h-4 w-1/2 animate-pulse rounded bg-text/10" /></section>;
   if (g.isError || !g.data) return <section aria-labelledby="eligibility-head" className={box} data-eligibility-gates="error">{head}<Notice tone="danger" title="The eligibility rules could not be loaded" action={<Button size="sm" variant="ghost" onClick={() => void g.refetch()}>Try again</Button>}>{(g.error as Error | null)?.message ?? "No answer from the studio."}</Notice></section>;

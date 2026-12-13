@@ -40,7 +40,7 @@ export function Gate({ pending, error, children }: { pending: boolean; error: un
   if (error) {
     const p = error as Problem;
     const text = p.status === 404 ? NOT_AVAILABLE : p.status === 429 ? TRY_LATER : "This page could not be loaded. Please try again.";
-    return <PublicFrame title={p.status === 404 ? NOT_AVAILABLE : "Book a meeting"}><h1 className="text-xl font-semibold" data-public-state={p.status === 404 ? "not-found" : "error"}>{text}</h1></PublicFrame>;
+    return <PublicFrame title={p.status === 404 ? NOT_AVAILABLE : "Book a meeting"}><h1 className="text-2xl font-semibold" data-public-state={p.status === 404 ? "not-found" : "error"}>{text}</h1></PublicFrame>;
   }
   return <>{children()}</>;
 }

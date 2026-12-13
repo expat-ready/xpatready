@@ -206,7 +206,7 @@ function Body() {
 export function BillingPage() {
   return (
     <PlatformFrame crumbs={[{ label: "Plan and billing" }]}>
-      <h1 className="mb-1 text-xl font-semibold">Plan and billing</h1>
+      <h1 className="mb-1 text-2xl font-semibold">Plan and billing</h1>
       <p className="mb-4 text-sm text-text-muted">Your firm's plan, trial and invoices. Prices are in CAD, plus applicable taxes.</p>
       <Body />
     </PlatformFrame>

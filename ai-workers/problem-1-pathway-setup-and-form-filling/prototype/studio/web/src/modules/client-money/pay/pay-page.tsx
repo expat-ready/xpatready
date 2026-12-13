@@ -78,8 +78,8 @@ export function PayPage({ go = (u: string) => window.location.assign(u) }: { /**
   // Review I2, break m7: back on the pay page (the cancel address, or Back, which may restore this page from the browser's
   // cache without running effects again: pageshow), nothing is waiting from the hosted page.
   React.useEffect(() => { clearStarted(); const shown = () => clearStarted(); window.addEventListener("pageshow", shown); return () => window.removeEventListener("pageshow", shown); }, [token]);
-  if (!PAY_TOKEN.test(token) || err?.status === 404) return <Frame title={NOT_VALID}><h1 className="text-xl font-semibold" data-pay-state="not-found">{NOT_VALID}</h1></Frame>;
-  if (err) return <Frame title="Pay an invoice"><h1 className="text-xl font-semibold" data-pay-state="error">{problemWords(err.status, err.detail)}</h1></Frame>;
+  if (!PAY_TOKEN.test(token) || err?.status === 404) return <Frame title={NOT_VALID}><h1 className="text-2xl font-semibold" data-pay-state="not-found">{NOT_VALID}</h1></Frame>;
+  if (err) return <Frame title="Pay an invoice"><h1 className="text-2xl font-semibold" data-pay-state="error">{problemWords(err.status, err.detail)}</h1></Frame>;
   if (!q.data) return <Frame title="Pay an invoice"><p role="status" className="text-sm text-text-muted" data-pay-state="loading">Loading the invoice…</p></Frame>;
   const a = q.data, offline = down ?? a.offline, card = a.card.offered && !down;
   const pay = async () => {
@@ -109,7 +109,7 @@ export function PayPage({ go = (u: string) => window.location.assign(u) }: { /**
 
 export function PayDonePage() {
   const { token = "" } = useParams(), q = useAnswer(token), err = q.error as unknown as Problem | null;
-  if (!PAY_TOKEN.test(token)) return <Frame title={NOT_VALID}><h1 className="text-xl font-semibold" data-pay-state="not-found">{NOT_VALID}</h1></Frame>;
+  if (!PAY_TOKEN.test(token)) return <Frame title={NOT_VALID}><h1 className="text-2xl font-semibold" data-pay-state="not-found">{NOT_VALID}</h1></Frame>;
   if (q.isPending) return <Frame title="Pay an invoice"><p role="status" className="text-sm text-text-muted" data-pay-state="loading">Checking the invoice…</p></Frame>;
   // Break M1 (round 1): this address can be typed, bookmarked or forwarded, so it claims a payment only in the tab that went
   // to the hosted page for this link (markStarted) and came straight back. Review I2 (round 2): that tab trusts the return,
@@ -120,9 +120,9 @@ export function PayDonePage() {
     <Frame title={RECEIVED}><h1 className="text-2xl font-semibold" data-pay-state="done">{RECEIVED}</h1>
       <p className="text-sm" data-pay-confirmed>{RECEIVED_CLOSED}</p></Frame>);
   if (err?.status === 404) return (
-    <Frame title={LINK_CLOSED}><h1 className="text-xl font-semibold" data-pay-state="closed">{LINK_CLOSED}</h1>
+    <Frame title={LINK_CLOSED}><h1 className="text-2xl font-semibold" data-pay-state="closed">{LINK_CLOSED}</h1>
       <p className="text-sm" data-pay-closed>{CLOSED_HELP}</p></Frame>);
-  if (err || !q.data) return <Frame title="Pay an invoice"><h1 className="text-xl font-semibold" data-pay-state="error">{problemWords(err?.status ?? 0, err?.detail)}</h1></Frame>;
+  if (err || !q.data) return <Frame title="Pay an invoice"><h1 className="text-2xl font-semibold" data-pay-state="error">{problemWords(err?.status ?? 0, err?.detail)}</h1></Frame>;
   const a = q.data;
   if (here) return (
     <Frame firm={a.firm.name} title={RECEIVED}>

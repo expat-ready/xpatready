@@ -39,7 +39,7 @@ export function OtherDocuments({ caseId, subject, label, docs, kinds, nameOf }: 
   // Review m7 / B9: the current one marked; earlier versions folded, each with when it was replaced.
   const current = docs.filter((d) => d.current), earlier = docs.filter((d) => !d.current);
   const row = (d: OtherDocument) => (
-    <li key={d.id} className="px-3 py-2 text-[13px] [overflow-wrap:anywhere]" data-other-document={d.id} data-current={d.current || undefined}>
+    <li key={d.id} className="px-3 py-2 text-sm [overflow-wrap:anywhere]" data-other-document={d.id} data-current={d.current || undefined}>
       <span className="font-medium">{d.document_name}</span> · {d.file_name} · {Math.max(1, Math.round(d.size_bytes / 1024))} KB · {when(d.uploaded_at)} by {nameOf(d.uploaded_by)}{d.current ? " · current" : ` · replaced ${d.superseded_at ? when(d.superseded_at) : ""}`}
     </li>);
   if (!kinds.length && !docs.length) return null;

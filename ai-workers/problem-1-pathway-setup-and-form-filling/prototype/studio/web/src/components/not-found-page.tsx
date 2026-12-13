@@ -16,7 +16,7 @@ export function NotFoundBody({ back }: { back?: { to: string; label: string } })
   const fill = buttonVariants({ variant: "default", size: "lg" }), out = buttonVariants({ variant: "outline", size: "lg" });
   return (
     <section aria-labelledby="nf-h" className="mx-auto my-12 max-w-xl px-6 text-center" data-not-found>
-      <h1 id="nf-h" className="text-xl font-semibold">Page not found</h1>
+      <h1 id="nf-h" className="text-2xl font-semibold">Page not found</h1>
       <p className="mt-2"><code className="break-all rounded bg-surface px-1.5 py-0.5 text-sm" data-not-found-address>{loc.pathname}</code></p>
       <p className="mt-2 text-sm text-text-muted">It may have moved, or the link may be old.</p>
       <div className="mt-5 flex flex-col justify-center gap-3 sm:flex-row">

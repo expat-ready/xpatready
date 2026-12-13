@@ -114,7 +114,7 @@ export function EligibilityCard({ caseId, people }: { caseId: string; people: Ca
         <h2 id="eligibility" className="text-base font-semibold">{CASE_CHECK} (staff only)</h2>
         <StandIn id="SI-1" today={STAND_IN_TODAY} later={STAND_IN_LATER} />
         <span className="flex-1" />
-        <Link to={`/cases/${caseId}/eligibility`} className="text-[13px] font-medium text-text-link hover:underline">Open {CASE_CHECK_SHORT}</Link>
+        <Link to={`/cases/${caseId}/eligibility`} className="text-sm font-medium text-text-link hover:underline">Open {CASE_CHECK_SHORT}</Link>
       </header>
       {q.isLoading ? <div className="px-4 py-3" aria-busy="true"><Skeleton className="h-5 w-1/2" /></div> : q.isError ? <p className="px-4 py-3 text-sm text-text-danger">{(q.error as Error).message}</p> : (
         <ul className="divide-y divide-border">

@@ -106,11 +106,11 @@ export function WebFormPage() {
   return (
     <div className="min-h-full bg-surface px-4 py-6 sm:py-10">
       <main className="mx-auto w-full max-w-lg rounded-xl border border-border bg-surface-raised p-5 shadow-sm sm:p-8">
-        {unavailable ? <><h1 className="text-xl font-semibold">Enquiry form</h1><p data-form-state="not-available" className="mt-2 text-sm text-text-muted">{NOT_AVAILABLE}</p></>
-          : sent !== null ? <><h1 className="text-xl font-semibold">{form.data?.name ?? "Thank you"}</h1><p data-form-state="thanks" role="status" className="mt-2 whitespace-pre-line text-sm">{sent}</p></>
+        {unavailable ? <><h1 className="text-2xl font-semibold">Enquiry form</h1><p data-form-state="not-available" className="mt-2 text-sm text-text-muted">{NOT_AVAILABLE}</p></>
+          : sent !== null ? <><h1 className="text-2xl font-semibold">{form.data?.name ?? "Thank you"}</h1><p data-form-state="thanks" role="status" className="mt-2 whitespace-pre-line text-sm">{sent}</p></>
             : form.isPending ? <Loading label="Loading the form" rows={5} />
-              : form.isError ? <><h1 className="text-xl font-semibold">Enquiry form</h1><p role="alert" className="mt-2 text-sm text-text-muted">{(form.error as unknown as Problem).detail ?? "The form could not be loaded. Please try again later."}</p></>
-                : <><h1 className="text-xl font-semibold [overflow-wrap:anywhere]">{form.data.name}</h1><TheForm token={token} form={form.data} drawnAt={form.dataUpdatedAt} onSent={setSent} onReload={() => form.refetch()} /></>}
+              : form.isError ? <><h1 className="text-2xl font-semibold">Enquiry form</h1><p role="alert" className="mt-2 text-sm text-text-muted">{(form.error as unknown as Problem).detail ?? "The form could not be loaded. Please try again later."}</p></>
+                : <><h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{form.data.name}</h1><TheForm token={token} form={form.data} drawnAt={form.dataUpdatedAt} onSent={setSent} onReload={() => form.refetch()} /></>}
       </main>
     </div>
   );

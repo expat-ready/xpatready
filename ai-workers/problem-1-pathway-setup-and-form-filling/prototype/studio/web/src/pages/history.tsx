@@ -15,7 +15,7 @@ export function ReleasesPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       {/* P-165 SI-11: our release side stands in for the team's content pack container (SA-1). */}
-      <div><h1 className="flex items-center gap-2 text-xl font-semibold">Releases <StandIn id="SI-11" today="our own draft, review, approve and release, and the release each case keeps using." later="the team's content pack container (SA-1) adds how firms adopt a release and roll one back." /></h1><p className="mt-1 text-sm text-text-muted">Frozen configuration versions. Case work only ever uses a released version.</p></div>
+      <div><h1 className="flex items-center gap-2 text-2xl font-semibold">Releases <StandIn id="SI-11" today="our own draft, review, approve and release, and the release each case keeps using." later="the team's content pack container (SA-1) adds how firms adopt a release and roll one back." /></h1><p className="mt-1 text-sm text-text-muted">Frozen configuration versions. Case work only ever uses a released version.</p></div>
       {/* QA-74: people by name, one date format; the fingerprint is in the version's tip, not a column. */}
       {/* C5.6 (P-240, G3): demo releases (Sample content) are never counted as real publishes. */}
       {r.data?.length ? <p className="text-sm text-text-muted" data-release-counts>{r.data.filter((x) => !x.demo).length} real release{r.data.filter((x) => !x.demo).length === 1 ? "" : "s"} · {r.data.filter((x) => x.demo).length} demo release{r.data.filter((x) => x.demo).length === 1 ? "" : "s"} (Sample content; not counted as published)</p> : null}
@@ -28,7 +28,7 @@ export function ActivityPage() {
   const a = useApi<any[]>(["activity"], "/activity", { refetchInterval: 5000 });
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <div><h1 className="text-xl font-semibold">Activity</h1><p className="mt-1 text-sm text-text-muted">Every create, change, AI step, decision, release, fill and reset in this demo workspace, newest first.</p></div>
+      <div><h1 className="text-2xl font-semibold">Activity</h1><p className="mt-1 text-sm text-text-muted">Every create, change, AI step, decision, release, fill and reset in this demo workspace, newest first.</p></div>
       {a.isError ? <Notice tone="danger" title="Activity could not be loaded">{(a.error as Error).message}</Notice> : null}
       {a.isLoading ? <Spinner label="Loading" /> : !a.data?.length ? <EmptyState title="No activity yet" /> : <Table dense head={["When", "Who", "What", "Item"]}>{a.data.map((x) => <tr key={x.id}><td className="whitespace-nowrap text-xs">{fmtWhen(x.at)}</td><td className="text-xs">{x.who}</td><td className="max-w-3xl text-sm">{x.summary}</td><td className="text-xs"><Pill>{ITEM_WORD[x.entity] ?? x.entity}</Pill></td></tr>)}</Table>}
     </div>

@@ -113,7 +113,7 @@ export function useCanAuthor() {
 
 /** The state a waiting or returned change puts on its row, or "Retired" (shown only under the Retired filter, BR-10). */
 export function ItemStatusNote({ r }: { r: Pick<ItemRow, "change" | "retired"> }) {
-  if (r.change?.action === "ADD") return <p data-item-change className="mt-1 text-[11px] text-text-warn">New: waiting for a second person{r.change.by ? ` · asked by ${r.change.by}` : ""}</p>;
-  if (r.change) return <p data-item-change className="mt-1 text-[11px] text-text-warn">{r.change.status === "RETURNED" ? RETURNED_LABEL[r.change.action as "DELETE"] : WAITING_LABEL[r.change.action as "DELETE"]}{r.change.by ? ` · asked by ${r.change.by}` : ""}</p>;
-  return r.retired ? <p data-item-retired className="mt-1 text-[11px] text-text-muted">Retired: hidden from pickers and AI; earlier releases and open cases keep it</p> : null;
+  if (r.change?.action === "ADD") return <p data-item-change className="mt-1 text-xs text-text-warn">New: waiting for a second person{r.change.by ? ` · asked by ${r.change.by}` : ""}</p>;
+  if (r.change) return <p data-item-change className="mt-1 text-xs text-text-warn">{r.change.status === "RETURNED" ? RETURNED_LABEL[r.change.action as "DELETE"] : WAITING_LABEL[r.change.action as "DELETE"]}{r.change.by ? ` · asked by ${r.change.by}` : ""}</p>;
+  return r.retired ? <p data-item-retired className="mt-1 text-xs text-text-muted">Retired: hidden from pickers and AI; earlier releases and open cases keep it</p> : null;
 }

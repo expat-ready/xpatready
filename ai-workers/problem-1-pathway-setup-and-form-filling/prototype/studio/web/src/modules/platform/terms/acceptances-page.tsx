@@ -48,7 +48,7 @@ function List() {
 export function TermsAcceptancesPage() {
   return (
     <PlatformFrame crumbs={[{ label: "Terms" }]}>
-      <h1 className="mb-1 text-xl font-semibold">Terms</h1>
+      <h1 className="mb-1 text-2xl font-semibold">Terms</h1>
       <p className="mb-4 text-sm text-text-muted">Who accepted which version of our terms, and when. An Owner accepts the terms of service and data processing terms for the firm; each person accepts the privacy notice as their own.</p>
       <List />
     </PlatformFrame>

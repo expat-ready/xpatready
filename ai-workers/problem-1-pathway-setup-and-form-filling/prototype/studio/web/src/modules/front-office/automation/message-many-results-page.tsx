@@ -19,7 +19,7 @@ const refused = (e: unknown) => e instanceof StaffApiError && e.status === 403;
 const failWords = (e: unknown, what: string) => refused(e) ? NO_KEY : e instanceof StaffApiError && e.status < 500 ? e.message : `Could not load ${what}. Please try again.`;
 
 function Total({ k, label, n }: { k: string; label: string; n: number }) {
-  return <div className="rounded-lg border border-border bg-surface px-3 py-2" data-mm-total={k}><p className="text-xs text-text-muted">{label}</p><p className="text-xl font-semibold" data-mm-count>{n}</p></div>;
+  return <div className="rounded-lg border border-border bg-surface px-3 py-2" data-mm-total={k}><p className="text-xs text-text-muted">{label}</p><p className="text-2xl font-semibold" data-mm-count>{n}</p></div>;
 }
 
 function ResultsBody({ id }: { id: string }) {

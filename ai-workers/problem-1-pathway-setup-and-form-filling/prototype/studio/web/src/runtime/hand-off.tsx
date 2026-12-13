@@ -44,7 +44,7 @@ export function HandOff({ to, go, done, next, line, label, className, data, hand
   const words = unSimulated(label ?? `Hand to ${who} (simulated)`, recording);
   const tip = recording ? `${p.name} takes over in this tab.` : `You act as ${p.name} (simulated) in this tab. Use the person picker to come back.`;
   return (
-    <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]", className)} data-handoff={data ?? ""} data-handoff-to={p.id}>
+    <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 text-sm", className)} data-handoff={data ?? ""} data-handoff-to={p.id}>
       {/* The words keep a readable width; on a narrow screen the button wraps under them (400 px check). */}
       <p className="min-w-[min(100%,16rem)] flex-1 [overflow-wrap:anywhere]">
         {done ? <span className="text-text-ok"><Check className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />{done}</span> : null}

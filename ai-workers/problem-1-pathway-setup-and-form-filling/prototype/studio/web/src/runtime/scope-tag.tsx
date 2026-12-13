@@ -14,7 +14,7 @@ export function ScopeTag({ q }: { q: ViewQuestion }) {
   if (!s.scope_tag) return null;
   const names = (s.read_for ?? []).map((r) => r.label);
   return (
-    <span data-scope-tag className="ml-2 inline-flex flex-wrap items-center gap-1 align-middle text-[12px] font-normal">
+    <span data-scope-tag className="ml-2 inline-flex flex-wrap items-center gap-1 align-middle text-xs font-normal">
       <span className="rounded-full border border-primary/40 bg-primary/5 px-2 py-0.5 text-primary">{s.scope_tag}</span>
       {names.length ? <span className="text-text-muted">Read for: {names.join(", ")}</span> : null}
     </span>
@@ -26,7 +26,7 @@ export function HouseholdReads({ view, subjectId, words, onChange }: { view: Que
   const qs = view.sections.flatMap((s) => s.questions as Scoped[]).filter((q) => q.scope_tag && q.subjectId !== subjectId && (q.read_for ?? []).some((r) => r.subjectId === subjectId));
   if (!qs.length) return null;
   return (
-    <div data-household-reads className="rounded-lg border border-border bg-surface px-3 py-2 text-[13px]">
+    <div data-household-reads className="rounded-lg border border-border bg-surface px-3 py-2 text-sm">
       <p className="font-medium">Answered once for everyone it concerns</p>
       <ul className="mt-1 space-y-1">
         {qs.map((q) => (

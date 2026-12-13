@@ -3,7 +3,8 @@
 // edit of either is caught; a colour whose components and hex disagree is refused; the type scale has at most 5 sizes;
 // the email layout reads its colours and sizes from the file (no raw hex or px in its code, and every value shows in a
 // rendered email); the raw hex count in web/src is recorded (tools/hex-baseline.json) and a rise fails; every text
-// colour is at least 4.5:1 on every surface in the light and the dark sheet. Each rule has a failing case. No server,
+// colour is at least 4.5:1 on every surface in the light and the dark sheet; no type size in web/src is off the scale
+// (QA-1110, tools/type-scale.mjs). Each rule has a failing case. No server,
 // no model call (US$0).
 //   tsx studio/tests/check_pl10_tokens.ts
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +14,7 @@ import { spawnSync } from "node:child_process";
 import ts from "typescript";
 import { build, PATHS, SCRIPT as TOKENS } from "../tools/tokens.mjs";
 import { baselineOf, countHex, SCRIPT as COUNT_HEX } from "../tools/count-hex.mjs";
+import { offScale, scaleOf, SCRIPT as TYPE_SCALE } from "../tools/type-scale.mjs";
 import { EMAIL_TOKENS } from "../api/src/platform/messages/layout/email-tokens.ts";
 import { emailLayout } from "../api/src/platform/messages/layout/email-layout.ts";
 import type { EmailBrand } from "../api/src/platform/branding/branding.ts";
@@ -105,6 +107,25 @@ for (const [mode, s] of [["light", light], ["dark", sheet("dark")]] as const) {
   for (const t of texts) for (const b of surfaces) { const r = ratio(s[t], s[b]); ok(`PL-10 5 ${mode}: --color-${t} on --color-${b} is at least 4.5:1`, r >= 4.5, `${s[t]} on ${s[b]}: ${r.toFixed(2)}:1`); }
 }
 ok("PL-10 5 fail case: the team's own neutral-600 on the light surface (about 4.43:1) is below 4.5:1 and refused", ratio(resolve("{erv2.neutral.600}"), light.surface) < 4.5, ratio(resolve("{erv2.neutral.600}"), light.surface).toFixed(2));
+
+// 6. QA-1110, QA-1123: every type size in web/src is on the token file's scale; any off-scale size fails, no baseline.
+const typed = node([TYPE_SCALE]);
+ok("QA-1110 6: type-scale.mjs passes: no type size in web/src is off the team scale", typed.status === 0, typed.stdout.trim().split("\n").slice(-3).join(" | "));
+ok("QA-1110 6: the scale it checks is the token file's (12, 14, 16, 18, 24 px)", scaleOf(STUDIO).join(",") === "12,14,16,18,24", scaleOf(STUDIO));
+const sc = scaleOf(STUDIO), found = (f: string, s: string) => offScale(f, s, sc).map((b: { found: string }) => b.found.split(" (")[0]);
+const mixed = found("x.tsx", `const a = <p className="text-[11px] md:text-[13px] text-[12px] text-[0.8rem]"><h1 className="text-xl">Hi</h1></p>;`).sort();
+ok("QA-1110 6 fail case: 11 px, 13 px, 12 px written as a one-off, a rem one-off and text-xl (20 px) are each found",
+  JSON.stringify(mixed) === JSON.stringify(["md:text-[13px]", "text-[0.8rem]", "text-[11px]", "text-[12px]", "text-xl"].sort()), mixed);
+ok("QA-1110 6 fail case: an inline fontSize of 13 and a CSS font-size of 13px are found; 14px and the --er-font-size token are not",
+  JSON.stringify(found("x.tsx", `const s = { fontSize: 13 }; const t = { fontSize: "14px" };`)) === JSON.stringify(["fontSize: 13"]) && JSON.stringify(found("x.css", `a { font-size: 13px; } b { font-size: 14px; } c { font-size: var(--er-font-size-sm); }`)) === JSON.stringify(["font-size: 13px"]));
+ok("QA-1110 6: on-scale classes, colour one-offs and comments are not counted (text-xs, sm:text-sm, text-2xl/7, text-[#abcdef], // text-[13px])",
+  found("x.tsx", `// text-[13px] in a comment\nconst a = <p className="text-xs sm:text-sm text-base text-lg text-2xl/7 text-[#abcdef] text-text-muted">x</p>;`).length === 0);
+const typeCopy = mkdtempSync(join(tmpdir(), "pl10-type-"));
+mkdirSync(join(typeCopy, "web", "src", "styles"), { recursive: true }); copyFileSync(PATHS.json, join(typeCopy, "web", "src", "styles", "tokens.tokens.json"));
+const typeRun = (cls: string) => { writeFileSync(join(typeCopy, "web", "src", "page.tsx"), `export const P = () => <p className="${cls}">x</p>;\n`); return spawnSync(process.execPath, [TYPE_SCALE], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, TYPE_ROOT: typeCopy } }); };
+const onScale = typeRun("text-sm"), offScaleRun = typeRun("text-[13px]");
+ok("QA-1110 6 fail case: on a copy, type-scale.mjs passes with text-sm and exits 1 with text-[13px], naming the file and line", onScale.status === 0 && offScaleRun.status === 1 && /web\/src\/page\.tsx:1 {2}text-\[13px\]/.test(offScaleRun.stdout), { onScale: onScale.status, off: offScaleRun.stdout.trim() });
+rmSync(typeCopy, { recursive: true, force: true });
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

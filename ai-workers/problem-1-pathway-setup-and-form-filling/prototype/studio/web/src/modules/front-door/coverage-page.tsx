@@ -41,7 +41,7 @@ function Place() { useWhere([{ label: "Coverage" }], null); return null; }
 
 function FormSource({ f }: { f: Row["forms"][number] }) {
   if (f.cited) return <NewTabLink href={f.cited.url} reason="outside site: the form's official canada.ca page" data-cited>Official page{f.cited.page ? `, p. ${f.cited.page}` : ""} · read {f.cited.date}</NewTabLink>;
-  return <Pill tone="warn" title="The release does not carry this form's official page and date" className="text-[12px]"><span data-sample-form>Sample</span></Pill>;
+  return <Pill tone="warn" title="The release does not carry this form's official page and date" className="text-xs"><span data-sample-form>Sample</span></Pill>;
 }
 
 function CombinationCard({ r, id }: { r: Row; id: string }) {
@@ -90,7 +90,7 @@ export function CoveragePage() {
     <Frame area="outside" title="Coverage">
       <Place />
       <section aria-labelledby="coverage-h" className="mx-auto mt-6 min-w-0 max-w-5xl" data-coverage>
-        <h1 id="coverage-h" className="text-xl font-semibold">What {APP_NAME} covers today</h1>
+        <h1 id="coverage-h" className="text-2xl font-semibold">What {APP_NAME} covers today</h1>
         <p className="mt-1 text-sm text-text-muted">Built from the published configuration releases: each program, category and form below is read from its newest release, never typed by hand. A program that is not published yet is not listed.</p>
         {q.isPending ? <div role="status" aria-label="Loading the coverage" className="mt-6 flex flex-col gap-3" data-loading>{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>   /* EXPERIENCE §4 (Copilot on #6511) */
           : q.isError ? <Notice tone="danger" title="Coverage could not be loaded" className="mt-6">{(q.error as Error).message}</Notice>

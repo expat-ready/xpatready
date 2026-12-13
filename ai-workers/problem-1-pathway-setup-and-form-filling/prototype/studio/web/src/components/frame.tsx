@@ -130,7 +130,7 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
         <span className="hidden h-6 w-px bg-border sm:block" />
         {logo ? <FirmLogo key={logo} src={logo} /> : null}
         {/* IR-3: a firm's name can be long; below 1280 px it gives way (cut, whole in its tip) so Find and its placeholder stay whole (PF-30s F12). */}
-        <div className="hidden min-w-0 max-w-28 shrink-0 leading-tight sm:block xl:max-w-xs"><p className="truncate text-sm font-semibold" title={title} data-area-name>{title}</p>{subtitle ? <p className="text-[11px] text-text-muted">{subtitle}</p> : null}</div>
+        <div className="hidden min-w-0 max-w-28 shrink-0 leading-tight sm:block xl:max-w-xs"><p className="truncate text-sm font-semibold" title={title} data-area-name>{title}</p>{subtitle ? <p className="text-xs text-text-muted">{subtitle}</p> : null}</div>
         {badge}
         <div className="ml-auto flex min-w-0 items-center gap-2">{controls}</div>
       </header>
@@ -213,7 +213,7 @@ export function PersonPicker({ area }: { area: "studio" | "cases" | "client" }) 
   if (!demoChrome) return null;
   return (
     <label className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-surface px-2 py-1" title="Simulated people for the prototype: no passwords, not part of the product" data-person-picker>
-      <span className="hidden whitespace-nowrap text-[11px] text-text-muted lg:inline">Acting as</span>
+      <span className="hidden whitespace-nowrap text-xs text-text-muted lg:inline">Acting as</span>
       <select className="min-h-6 min-w-0 max-w-[10rem] truncate bg-transparent text-xs font-medium sm:max-w-[22rem]" value={pending ?? (me ? id : "")} aria-label="Simulated person" aria-description="Choose a person, then press Enter"
         onKeyDown={(e) => { if (e.key === "Enter") { if (pending) { e.preventDefault(); pick(pending); } } else if (MOVES.test(e.key) && !e.altKey) keyed.current = true; }}
         onBlur={() => { keyed.current = false; setPending(null); }}
@@ -227,7 +227,7 @@ export function PersonPicker({ area }: { area: "studio" | "cases" | "client" }) 
         ))}
         <option value="sign-in">Sign-in page…</option>
       </select>
-      <span className="hidden rounded-md border border-border px-1.5 text-[11px] font-medium text-text-muted sm:inline" title={me ? `${me.role}. Duties: ${me.duties.join(", ")}` : undefined}>Simulated</span>
+      <span className="hidden rounded-md border border-border px-1.5 text-xs font-medium text-text-muted sm:inline" title={me ? `${me.role}. Duties: ${me.duties.join(", ")}` : undefined}>Simulated</span>
     </label>
   );
 }

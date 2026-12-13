@@ -35,7 +35,7 @@ export function PageHeading({ children, ...rest }: { children: React.ReactNode }
   const ref = React.useRef<HTMLHeadingElement>(null);
   const words = typeof children === "string" ? children : "";
   React.useEffect(() => { ref.current?.focus({ preventScroll: true }); }, [words]);
-  return <h1 ref={ref} tabIndex={-1} className="text-xl font-semibold outline-none [overflow-wrap:anywhere]" {...rest}>{children}</h1>;
+  return <h1 ref={ref} tabIndex={-1} className="text-2xl font-semibold outline-none [overflow-wrap:anywhere]" {...rest}>{children}</h1>;
 }
 
 /** ADOPT-03: a portal page that fails says so inside the portal's frame, with the way back to the client's own Home. */

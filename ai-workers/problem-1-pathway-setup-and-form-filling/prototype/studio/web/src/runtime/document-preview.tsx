@@ -152,7 +152,7 @@ export function DocumentPreview({ file, label, uploadedBy, close, returnFocus }:
         {shown.kind === "loading" ? <div className="space-y-2" role="status"><p className="text-sm text-text-muted">Opening the file…</p><Skeleton className="h-96 w-full" /></div> : null}
         {shown.kind === "refused" ? <Notice tone={shown.again ? "info" : "danger"} title={shown.title} action={shown.again ? <Button size="sm" variant="secondary" onClick={open}>Try again</Button> : undefined}><span data-preview-refused>{shown.text}</span></Notice> : null}
         {/* Break m4: the file's own facts (from its line) stay shown when it cannot be opened. */}
-        <p className="text-[13px] text-text-muted [overflow-wrap:anywhere]" data-preview-facts>{TYPES[file.media_type] ?? file.media_type} · {kb(file.size_bytes)} · Uploaded {day(file.uploaded_at)} by {uploadedBy}</p>
+        <p className="text-sm text-text-muted [overflow-wrap:anywhere]" data-preview-facts>{TYPES[file.media_type] ?? file.media_type} · {kb(file.size_bytes)} · Uploaded {day(file.uploaded_at)} by {uploadedBy}</p>
         {link ? <>
           {link.contains_scripts ? <Notice tone="warn" title="Contains scripts: opened only in the safe viewer"><span data-preview-scripts>The file is shown as pictures of its pages. Nothing in it runs.</span></Notice> : null}
           <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Page view">

@@ -55,7 +55,7 @@ export function FindingsPanel({ caseId, people, filings, title = "Review", openL
     const H = level;
     return (
       <section key={p.subject_id} aria-labelledby={`review-${level}-${rows[0].id}`} data-findings-person={p.label}>
-        <H id={`review-${level}-${rows[0].id}`} className="border-b border-border bg-surface px-4 py-2 text-[13px] font-semibold [overflow-wrap:anywhere]">{p.label}<span className="ml-2 font-normal text-text-muted">{p.role === "case" ? "the application's own facts, on the principal's filing" : `${rows.length} finding${rows.length === 1 ? "" : "s"}`}</span></H>
+        <H id={`review-${level}-${rows[0].id}`} className="border-b border-border bg-surface px-4 py-2 text-sm font-semibold [overflow-wrap:anywhere]">{p.label}<span className="ml-2 font-normal text-text-muted">{p.role === "case" ? "the application's own facts, on the principal's filing" : `${rows.length} finding${rows.length === 1 ? "" : "s"}`}</span></H>
         <ul>{rows.map((f) => <FindingRow key={f.id} f={f} mayWaive={q.data!.may_waive} onMove={(to, from) => { back.current = from; setMove({ f, to }); }} onShow={onShow} shown={shownId === f.id} />)}</ul>
       </section>);
   });
@@ -65,19 +65,19 @@ export function FindingsPanel({ caseId, people, filings, title = "Review", openL
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3">
         <h2 id="review-h" tabIndex={-1} className="text-base font-semibold outline-none">{title}</h2>
         <StandIn id="SI-6" today="rules checks on every form (US$0); the AI review reads any form the case's release names, with Sample severities." later="severities confirmed by the immigration expert (team AG-11 AI Doers)." />
-        <p className="min-w-0 flex-1 text-[13px] text-text-muted">Checks across the facts and forms. Each finding is a warning: decide it here, or pass it with a reason on Ready to file.</p>
-        {openLink ? <Link to={openLink} className="text-[13px] font-medium text-text-link hover:underline" data-open-review>Open Review</Link> : null}
+        <p className="min-w-0 flex-1 text-sm text-text-muted">Checks across the facts and forms. Each finding is a warning: decide it here, or pass it with a reason on Ready to file.</p>
+        {openLink ? <Link to={openLink} className="text-sm font-medium text-text-link hover:underline" data-open-review>Open Review</Link> : null}
         <Button size="sm" variant="secondary" onClick={(e) => { back.current = e.currentTarget; setAdding(true); }}><Plus aria-hidden />Add finding</Button>
       </header>
       {q.isLoading ? <div className="p-4"><Skeleton className="h-16 w-full" /></div>
         : q.isError ? <div className="p-4"><Notice tone="danger" title="The findings could not be loaded">{(q.error as Error).message}</Notice></div>
         : <>
-            <div className="flex flex-wrap items-center gap-2 px-4 pt-3 text-[13px] text-text-muted" aria-live="polite">
+            <div className="flex flex-wrap items-center gap-2 px-4 pt-3 text-sm text-text-muted" aria-live="polite">
               <span data-findings-counts>{c!.open} open · {c!.acknowledged} acknowledged · {c!.resolved} resolved{c!.waived ? ` · ${c!.waived} waived` : ""}{c!.dismissed ? ` · ${c!.dismissed} dismissed` : ""}</span>
               <span className="flex-1" />
               {fs.length > shown.length || all ? <Button size="sm" variant="ghost" aria-pressed={all} onClick={() => setAll(!all)}>{all ? "Show open and acknowledged only" : `Show all ${fs.length}`}</Button> : null}
             </div>
-            <p className="px-4 pt-1 text-[12px] text-text-muted">{q.data!.ai.words}</p>
+            <p className="px-4 pt-1 text-xs text-text-muted">{q.data!.ai.words}</p>
             {!shown.length ? <p className="px-4 py-3 text-sm text-text-muted">{fs.length ? "Nothing open: every finding is resolved, waived or dismissed." : "No findings: the facts and forms agree so far."}</p>
               : <TipProvider><div className="mt-2 border-t border-border">{byFiling ? byFiling.map((g) => (
                   <section key={g.key} aria-labelledby={`review-filing-${g.key}`} data-findings-filing={g.label}>
@@ -106,11 +106,11 @@ function FindingRow({ f, mayWaive, onMove, onShow, shown }: { f: Finding; mayWai
         {f.source === "ai" ? <>
           <p className="text-sm">{f.agreement === "low" ? "The two AI rounds disagree; a person decides:" : "Both AI rounds raised it, and the rules found its quote:"}</p>
           <ul className="mt-0.5 list-disc pl-5 text-sm" data-finding-reasons>{f.reasons.map((x, i) => <li key={i} className="[overflow-wrap:anywhere]">{x}</li>)}</ul>
-          <p className="mt-0.5 text-[13px] [overflow-wrap:anywhere]" data-finding-quote>The form says “{f.quote}”{onShow && f.form ? <Button size="sm" variant="ghost" className="ml-1 h-6 px-1.5" aria-pressed={!!shown} onClick={() => onShow(f)}>Show on the form</Button> : null}</p>
+          <p className="mt-0.5 text-sm [overflow-wrap:anywhere]" data-finding-quote>The form says “{f.quote}”{onShow && f.form ? <Button size="sm" variant="ghost" className="ml-1 h-6 px-1.5" aria-pressed={!!shown} onClick={() => onShow(f)}>Show on the form</Button> : null}</p>
         </> : <p className="text-sm [overflow-wrap:anywhere]">{f.quote}</p>}
-        <p className="mt-0.5 text-[12px] text-text-muted [overflow-wrap:anywhere]">{where || "\u00a0"}</p>
-        {f.state_reason && f.state_at ? <p className="mt-1 text-[12px] text-text-muted [overflow-wrap:anywhere]">{STATE_WORDS[f.state === "resolved" ? (f.severity === "CRITICAL" ? "waived" : "acknowledged") : f.state]} by {f.state_by_name} on {when(f.state_at)}: “{f.state_reason}”</p> : null}
-        {f.state === "resolved" && f.resolved_at ? <p className="mt-1 text-[12px] text-text-muted">Resolved by {f.resolved_by_name} on {when(f.resolved_at)}{f.resolved_by === "rules" ? ": the facts it quoted changed" : ""}</p> : null}
+        <p className="mt-0.5 text-xs text-text-muted [overflow-wrap:anywhere]">{where || "\u00a0"}</p>
+        {f.state_reason && f.state_at ? <p className="mt-1 text-xs text-text-muted [overflow-wrap:anywhere]">{STATE_WORDS[f.state === "resolved" ? (f.severity === "CRITICAL" ? "waived" : "acknowledged") : f.state]} by {f.state_by_name} on {when(f.state_at)}: “{f.state_reason}”</p> : null}
+        {f.state === "resolved" && f.resolved_at ? <p className="mt-1 text-xs text-text-muted">Resolved by {f.resolved_by_name} on {when(f.resolved_at)}{f.resolved_by === "rules" ? ": the facts it quoted changed" : ""}</p> : null}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <Pill tone={STATE_TONE[f.state]}>{STATE_WORDS[f.state]}</Pill>
@@ -120,7 +120,7 @@ function FindingRow({ f, mayWaive, onMove, onShow, shown }: { f: Finding; mayWai
             <Button size="sm" variant="ghost" onClick={(e) => onMove("dismiss", e.currentTarget)}>Dismiss…</Button>
           </>
           : mayWaive ? <Button size="sm" variant="secondary" onClick={(e) => onMove("waive", e.currentTarget)}>Waive…</Button>
-          : <span className="text-[12px] text-text-muted">Only the representative of record waives it</span>}
+          : <span className="text-xs text-text-muted">Only the representative of record waives it</span>}
       </div>
     </li>
   );

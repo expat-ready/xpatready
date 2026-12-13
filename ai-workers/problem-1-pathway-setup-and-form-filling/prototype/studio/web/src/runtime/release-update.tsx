@@ -66,13 +66,13 @@ function Rows<T>({ rows, render, name }: { rows: T[]; render: (r: T, i: number) 
   const shown = all ? rows : rows.slice(0, LONG);
   return (<>
     <ul className="divide-y divide-border rounded-lg border border-border">{shown.map(render)}</ul>
-    {rows.length > LONG ? <button type="button" className="mt-1 text-[13px] font-medium text-text-link hover:underline" onClick={() => setAll(!all)} aria-expanded={all}>{all ? `Show the first ${LONG}` : `Show all ${rows.length} ${name}`}</button> : null}
+    {rows.length > LONG ? <button type="button" className="mt-1 text-sm font-medium text-text-link hover:underline" onClick={() => setAll(!all)} aria-expanded={all}>{all ? `Show the first ${LONG}` : `Show all ${rows.length} ${name}`}</button> : null}
   </>);
 }
 
 function ChangeRow({ l }: { l: ReleaseChangeLine }) {
   return (
-    <li className="flex flex-col gap-0.5 px-3 py-2 text-[13px]" data-change-line>
+    <li className="flex flex-col gap-0.5 px-3 py-2 text-sm" data-change-line>
       <div className="flex flex-wrap items-center gap-2"><span className="min-w-0 font-medium [overflow-wrap:anywhere]">{l.what}</span><Pill>{l.kind}</Pill></div>
       {l.who.length ? <p className="text-text-muted">For {l.who.join(", ")}</p> : null}
       <p className="text-text-muted"><span>{l.before}</span> <span aria-hidden>→</span><span className="sr-only">becomes</span> <span className="text-text">{l.after}</span></p>
@@ -82,7 +82,7 @@ function ChangeRow({ l }: { l: ReleaseChangeLine }) {
 
 function EffectRow({ l, fill }: { l: ReleaseEffectLine; fill?: React.ReactNode }) {
   return (
-    <li className="flex items-start justify-between gap-3 px-3 py-2 text-[13px]" data-effect-line={l.id}>
+    <li className="flex items-start justify-between gap-3 px-3 py-2 text-sm" data-effect-line={l.id}>
       <div className="min-w-0"><p><span className="font-medium">{l.what}</span> · {l.who}</p><p className="text-text-muted">{l.why}</p></div>{fill}
     </li>
   );
@@ -97,16 +97,16 @@ export function EffectGroups({ effects, fill, empty }: { effects: Effects; fill?
         if (!rows.length && !empty) return null;
         return (
           <div key={g.key} data-effect-group={g.key} data-count={rows.length}>
-            <h4 className="mb-1 flex items-center gap-2 text-[13px] font-semibold">
+            <h4 className="mb-1 flex items-center gap-2 text-sm font-semibold">
               {g.title}
               <Tip focusable tip={g.tip}><span className="inline-flex rounded-md bg-text/8 px-1.5 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={`${rows.length} ${rows.length === 1 ? "item" : "items"}`}>{rows.length}</span></Tip>
             </h4>
             {rows.length ? <Rows rows={rows} name="items" render={(l) => <EffectRow key={`${g.key}|${l.id}`} l={l} fill={l.fillable ? fill?.(l) : undefined} />} />
-              : <p className="text-[13px] text-text-muted">None on this case.</p>}
+              : <p className="text-sm text-text-muted">None on this case.</p>}
           </div>
         );
       })}
-      {effects.unchanged.count ? <p className="text-[13px] text-text-muted" data-effect-group="unchanged" data-count={effects.unchanged.count}>No change: {effects.unchanged.words}</p> : null}
+      {effects.unchanged.count ? <p className="text-sm text-text-muted" data-effect-group="unchanged" data-count={effects.unchanged.count}>No change: {effects.unchanged.words}</p> : null}
     </div>
   );
 }
@@ -159,7 +159,7 @@ function ReleasePanel({ caseId, close, returnFocus }: { caseId: string; close: (
       <div className="flex items-center justify-between gap-2">
         <Button variant="ghost" onClick={close} data-release-later>Not now</Button>
         {v?.can_move ? <Button ref={moveRef} busy={busy} disabled={!v?.target || !!refused || problem?.kind === "conflict"} onClick={() => void move()} data-release-move>Move this case to {v?.target?.label ?? "the new release"}</Button>
-          : <p className="text-[13px] text-text-muted">Only case staff move a case.</p>}
+          : <p className="text-sm text-text-muted">Only case staff move a case.</p>}
       </div>
     </div>
   );
@@ -179,16 +179,16 @@ function ReleasePanel({ caseId, close, returnFocus }: { caseId: string; close: (
             <h3 id="ru-changes" className="text-sm font-semibold">What changes</h3>
             {CHANGE_GROUPS.map((g) => (
               <div key={g.key} data-change-group={g.key} data-count={v.changes[g.key].length}>
-                <h4 className="mb-1 text-[13px] font-semibold">{g.title} <span className="font-normal text-text-muted">· {v.changes[g.key].length} {v.changes[g.key].length === 1 ? "change" : "changes"}</span></h4>
+                <h4 className="mb-1 text-sm font-semibold">{g.title} <span className="font-normal text-text-muted">· {v.changes[g.key].length} {v.changes[g.key].length === 1 ? "change" : "changes"}</span></h4>
                 {v.changes[g.key].length ? <Rows rows={v.changes[g.key]} name={g.title.toLowerCase()} render={(l, i) => <ChangeRow key={`${g.key}|${i}`} l={l} />} />
-                  : <p className="text-[13px] text-text-muted">{g.none}</p>}
+                  : <p className="text-sm text-text-muted">{g.none}</p>}
               </div>
             ))}
-            <p className="text-[13px] text-text-muted" data-release-fees><span className="font-semibold text-text">Fees</span> · {v.fees}</p>
+            <p className="text-sm text-text-muted" data-release-fees><span className="font-semibold text-text">Fees</span> · {v.fees}</p>
           </section>
           <section aria-labelledby="ru-work" className="space-y-2">
             <h3 id="ru-work" className="text-sm font-semibold">What happens to work already done</h3>
-            <p className="text-[13px] text-text-muted">Counts are pieces of work (a copy, a signed scan, an entered form, an upload, a review). The move fills nothing: you press Fill on each form to fill again.</p>
+            <p className="text-sm text-text-muted">Counts are pieces of work (a copy, a signed scan, an entered form, an upload, a review). The move fills nothing: you press Fill on each form to fill again.</p>
             <EffectGroups effects={v.effects} empty />
           </section>
         </>}
@@ -220,7 +220,7 @@ export function MovedGroups({ caseId }: { caseId: string }) {
     <TipProvider>
       <section aria-labelledby="release-moved-h" className="border-b border-border bg-surface px-4 py-3" data-release-moved>
         <h3 id="release-moved-h" tabIndex={-1} className="text-sm font-semibold outline-none">Moved to {m.to.label} on {day(m.at)}</h3>
-        <p className="mb-2 text-[13px] text-text-muted">From {m.from.label}{m.reason ? ` · reason: ${m.reason}` : ""}. Nothing finished was changed. A form leaves this list once you make its copy on {m.to.label}; the other lines stay as the record of what the move did.</p>
+        <p className="mb-2 text-sm text-text-muted">From {m.from.label}{m.reason ? ` · reason: ${m.reason}` : ""}. Nothing finished was changed. A form leaves this list once you make its copy on {m.to.label}; the other lines stay as the record of what the move did.</p>
         <EffectGroups effects={m.effects} fill={(l) => l.form && l.subject ? <Button size="sm" variant="secondary" busy={busy === l.id} onClick={() => void fill(l)} data-release-fill={l.id} aria-label={`Fill ${l.form} for ${l.who} on ${m!.to.label}`}>Fill</Button> : null} />
       </section>
     </TipProvider>

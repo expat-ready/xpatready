@@ -146,7 +146,7 @@ export function FindBox() {
             onKeyDown={onKeyDown}
             className="h-9 w-full rounded-lg border border-border-strong bg-surface-raised pl-8 pr-3 text-sm lg:pr-8 text-text placeholder:text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 md:w-48 lg:w-64"
           />
-          <kbd aria-hidden className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-border px-1 text-[11px] text-text-muted lg:block">/</kbd>
+          <kbd aria-hidden className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-border px-1 text-xs text-text-muted lg:block">/</kbd>
         </div>
         <button type="button" onClick={close} aria-label="Close search" data-find-close className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-text-muted hover:bg-text/5 md:hidden"><X className="size-5" aria-hidden /></button>
         <p role="status" aria-live="polite" className="sr-only" data-find-live>{said}</p>

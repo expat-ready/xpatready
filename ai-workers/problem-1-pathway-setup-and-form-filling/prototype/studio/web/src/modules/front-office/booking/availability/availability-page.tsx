@@ -328,7 +328,7 @@ function AvailabilityBody() {
     <>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Availability</h1>
+          <h1 className="text-2xl font-semibold">Availability</h1>
           <p className="mt-1 text-sm text-text-muted">The hours you take bookings. Each booking type uses one of your sets.</p>
         </div>
         {may ? <Viewing staffId={staffId} onChange={choose} /> : null}

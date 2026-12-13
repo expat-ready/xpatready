@@ -131,7 +131,7 @@ function Mailboxes({ kind }: { kind: Kind }) {
 export function ConnectionsPage() {
   return (
     <PlatformFrame crumbs={[{ label: WORDS.connectionsTitle }]}>
-      <h1 className="mb-1 text-xl font-semibold">{WORDS.connectionsTitle}</h1>
+      <h1 className="mb-1 text-2xl font-semibold">{WORDS.connectionsTitle}</h1>
       <p className="mb-4 text-sm text-text-muted">{WORDS.connectionsIntro}</p>
       <Mailboxes kind="FIRM" />
     </PlatformFrame>
@@ -141,7 +141,7 @@ export function ConnectionsPage() {
 export function EmailPage() {
   return (
     <PlatformFrame crumbs={[{ label: WORDS.emailTitle }]}>
-      <h1 className="mb-1 text-xl font-semibold">{WORDS.emailTitle}</h1>
+      <h1 className="mb-1 text-2xl font-semibold">{WORDS.emailTitle}</h1>
       <p className="mb-4 text-sm text-text-muted">{WORDS.emailIntro}</p>
       <Mailboxes kind="PERSONAL" />
     </PlatformFrame>
