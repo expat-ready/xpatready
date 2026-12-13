@@ -25,9 +25,9 @@ Docs read: none (no new library API: zod `strictObject`/`enum`, react-router `us
 
 ## Checks and results
 Isolated copy `rt_rq07b` on :4741 (PLATFORM_IDENTITY=local, PROSPECT_WON_POLL_MS=500), never :4400:
-* `tsx studio/tests/check_case_rq07b_links_page.ts 4741 xr_studio_rt_rq07b`: **17/17 PASS, exit 0**.
-* `tsx studio/tests/check_case_rq07b_links_page_browser.ts 4741 xr_studio_rt_rq07b`: **21/21 PASS, exit 0** (the first run was 20/21: axe `label-content-name-mismatch` on the End button, whose name was "End the link to…"; it is now "End link to…").
-* SUITES_PLACEHOLDER
+* `tsx studio/tests/check_case_rq07b_links_page.ts 4741 xr_studio_rt_rq07b`: **18/18 PASS, exit 0** at 8f37369 (17/17 at round 1's 1ad35fdd; review round 1 added the I-1 line).
+* `tsx studio/tests/check_case_rq07b_links_page_browser.ts 4741 xr_studio_rt_rq07b`: **24/24 PASS, exit 0** at 8f37369 (21/21 at 1ad35fdd; round 1 added the I-2, F1 and N-3 lines. At round 1 the first run was 20/21: the first run was 20/21: axe `label-content-name-mismatch` on the End button, whose name was "End the link to…"; it is now "End link to…").
+* Unchanged suites, each on its own isolated copy by its usage line (`--tsconfig studio/api/tsconfig.json` where it loads Nest): `check_case_rq07_case_links.ts` **26/26, exit 0** (copy `rq07` :4737); `check_case_rq03_second_case.ts` **38/38, exit 0** (`rt_rq03` :4693; RQ03_RERUN); `check_csk1s_clients_browser.ts` **33/33, exit 0** (`csk1s_clients` :4643, the client page this PR touches); `check_csw3_firm_scope.ts` **165/165, exit 0** (`rt_csw3` :4496, the firm-scope census). The reviewer also ran part 1's 26/26 and RQ-03's 38/38 at 1ad35fdd.
 * `typecheck.mjs`: no new type errors (api 15 known, web 0). `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base. eslint on every touched file: clean.
 * `run-suites.sh --changed origin/main..HEAD` selects 929 suites, because `contracts/runtime.ts` is shared. As `/next` §4 says, I stopped it and ran the suites of the files I touched (above); the PR's GitHub check runs the rest.
 * `module-cards.py pr`: FAIL, pre-existing: `api/src/MODULE.cases.md` has 41 lines on origin/main too (this PR does not touch the card; its items are in `MODULE.cases.rows/RQ-07-P2.md`). `module-cards.py tree`: FAIL, pre-existing: `web/src/runtime/MODULE.rows/IR-6.md` names `styles/index.css`. See Questions.
@@ -40,16 +40,27 @@ Where each line is proved:
 * Preset: browser W1 on an open case ("Related") and on a withdrawn case ("Re-application of"). **"A case whose filing is decided"** is proved on the pure rule (`presetKind`, preset pass), not in the walk: deciding a filing needs a submitted filing, which this Sample copy's walk does not make. The withdrawn case takes the same branch of the rule. Create → one case, one ACTIVE link from new to source, one `case.opened` and one `case.link.created`: API D3 pass (×2); browser W1 pass.
 * Another firm's case 404, no case; WORKER_PERMIT 400, no case; create without edit 403, no case: API D4 (×4). No button for that user: browser W2 fail.
 * Rollback: API D5 fail (a trigger on `case_link`, on this copy only, makes the step throw: 500, no case, no link, no `case.opened`).
-* Part 1's and RQ-03's checks unchanged: above. axe at 1440: browser W4 (5 states). Breaker: see Review.
-* PASS/FAIL counts: API 17 PASS, 0 FAIL; browser 21 PASS, 0 FAIL.
+* Part 1's and RQ-03's checks unchanged: above. axe at 1440: browser W4 (5 states). Breaker (permissions): run on 1ad35fdd, **Approve**, no Blocker, no Major (`qa/reviews/claude-runtime-rq07-p2.break-report.md`; its three Minors are answered in round 1 below).
+* PASS/FAIL counts at 8f37369: API 18 PASS, 0 FAIL; browser 24 PASS, 0 FAIL.
 
-Mutation: run on the copy. `open-for-client.ts` was changed to open the case first and then write the link in a second transaction (`door.db.$transaction(tx => door.linkOpening(tx, …))` after `createCase`). The API check then ran **15/17**: D5's rollback line FAILED (the case stayed), and so did the stand-in line after it. The code was restored, and 17/17 again.
+Mutation: run on the copy at 1ad35fdd (round 1 left the transaction and the rollback line unchanged). `open-for-client.ts` was changed to open the case first and then write the link in a second transaction (`door.db.$transaction(tx => door.linkOpening(tx, …))` after `createCase`). The API check then ran **15/17**: D5's rollback line FAILED (the case stayed), and so did the stand-in line after it. The code was restored, and 17/17 again.
 
 Card: `api/src/MODULE.cases.rows/RQ-07-P2.md` and `web/src/runtime/MODULE.rows/RQ-07-P2.md`. The `MODULE.md` cards are unchanged (frozen lines; the row files carry the items).
 
 Walk (P-352), at 1440 as a person, by the browser check above, with screenshots in `product/screens/RQ-07-P2/screenshots/` (git-ignored, on this copy). The walk: the earlier case, "New case from this case", the client page's panel (Related), Cancel; the case withdrawn; again "Re-application of"; the program chosen; Open; the new case's page shows "Linked: <earlier> (re-application of)"; the earlier case's page shows "Linked: <new> (re-applied as)"; a user who may open only the new case sees the number as plain text; End link, Keep it, End it; Earlier links with "ended 13 Dec 2026". Next capability's first step: SA1B-KEYDATES (status expiry date), not built yet.
 
 On the demo: open a case at :4400 signed in as staff (Case officer), then "New case from this case" under the header; on the new case, "Linked: C-… (re-application of)". Cost: US$0, live AI off. Size: about 560 lines including the two checks.
+
+## Review round 1 (reviewer Changes, 2 Important, 3 Nit, 1 Pre-existing; breaker Approve, 3 Minor; both on 1ad35fddaa), answered in 8f37369
+Each fix has a fail line written first. On round 1's code (fixes stashed, the copy restarted) the I-1 line FAILED (`[201, 201]`), and the I-2 line timed out because the panel stayed open after Back.
+* **I-1 Important = break F3 (a retry with a different link answered the old case):** fixed in 8f37369. On a replay, `open-for-client.ts` compares the link the case was opened with (`CaseLinks.openingLinkOf`, read from `linkOpening`'s own audit line, `detail.opening`) with the retry's `linkFrom`. Another kind, another case, or link versus none is 409, in createCase's own words, and nothing is written. API line "D3 fail (review r1 I-1)".
+* **I-2 Important = break F2 (Back reopened a ready panel):** fixed in 8f37369. The client page drops `newCaseFrom` and `kind` from the address as soon as it reads them (replace), and the panel keeps them in its state. Browser line "W1 fail (review r1 I-2)": after Open and Back there is no panel, no preset in the address and no second case.
+* **Break F1 Minor (the panel named the case from the address):** fixed in 8f37369. The address carries no case number now: the panel and the toast read the earlier case's number from `GET /runtime/cases/:id/decisions`. Browser line "W1 fail (break F1)" with a made-up `fromNumber`.
+* **N-1 Nit (body placeholders):** fixed in this body.
+* **N-2 Nit (a failed links read looked like "no links"):** fixed in 8f37369. It now says "Linked cases could not be loaded." with Try again.
+* **N-3 Nit (focus fell to the page after End it or Keep it):** fixed in 8f37369. Keep it returns the focus to that link's End link; End it puts the focus on the "Linked cases" group. Two browser lines.
+* **P-1 Pre-existing (`GET /api/demo/status` 403 on the case page):** not this row's; left as it is.
+* Also: both checks now put the stand-in role's keys back even when sign-in is refused (found when the reviewer's RQ-03 run restarted :4741 in production).
 
 ## Questions
 1. **Question for the tech lead: the source case's client.** The API takes any case the person may open as `linkFrom.caseId`, even one of another client of the firm. This is the same reach as part 1's link route, so nothing new is exposed. The screen always sends the case's own client. Recommendation: keep it (P-492 (2)'s "related" can be a household member's case). If the tech lead wants "same client only", it is one check in `mayLinkFrom`.
