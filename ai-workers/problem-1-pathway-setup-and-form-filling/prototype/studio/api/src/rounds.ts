@@ -148,12 +148,12 @@ export class StepRunner {
       const runs = [...(own ? [own] : []), this.runs].flatMap((dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => mine.test(f) && (ctx.replayPair === undefined || pairOf(step, isCheck, f) === ctx.replayPair)
         && (!ctx.replayWindow || (runTime(f) > ctx.replayWindow.after && runTime(f) < ctx.replayWindow.before))).sort(newestFirst) : []).map((f) => { const r = readRun(f, dir); return r ? Object.assign(r, { dir }) : null; }));
       const usable = (x: SavedRun | null, p: { sha256: string; inputs?: number }): x is SavedRun => !!x && isSameSavedRun(x, { ...want, templateSha256: p.sha256, inputs: p.inputs === undefined ? want.inputs : want.inputs.slice(0, p.inputs) }) && (() => { try { return step.shapeOk(JSON.parse(String(x.raw_output))); } catch { return false; } })();
-      let r: SavedRun | undefined, label = "";
-      for (const p of prompts.filter((x) => ctx.replayPrompt === undefined || x.label === ctx.replayPrompt)) { r = runs.find((x): x is SavedRun => usable(x, p)); if (r) { label = promptOfRun(r, prompts) ?? ""; break; } }
+      let r: (SavedRun & { dir: string }) | undefined, label = "";
+      for (const p of prompts.filter((x) => ctx.replayPrompt === undefined || x.label === ctx.replayPrompt)) { r = runs.find((x): x is SavedRun & { dir: string } => usable(x, p)); if (r) { label = promptOfRun(r, prompts) ?? ""; break; } }
       if (!r) return { ok: false, costUsd: 0, reason: step.words.noSaved };
       const saved = JSON.parse(String(r.raw_output)) as T;
       if (!step.shapeOk(saved)) return { ok: false, costUsd: 0, reason: step.words.badSaved };
-      return { ok: true, output: saved, costUsd: 0, from: "replay", runFile: own && (r as SavedRun & { dir?: string }).dir === own ? relative(SOLUTION, join(own, r.file)) : `prototype/p2/runs/${r.file}`, ...(label ? { earlier: label } : {}) };
+      return { ok: true, output: saved, costUsd: 0, from: "replay", runFile: own && r.dir === own ? relative(SOLUTION, join(own, r.file)) : `prototype/p2/runs/${r.file}`, ...(label ? { earlier: label } : {}) };
     }
     const job = roundJob(step, isCheck, ctx);
     mkdirSync(JOBS, { recursive: true });

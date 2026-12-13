@@ -4,12 +4,12 @@
 // its boxes by their printed captions. Ready to file keeps one line per box (the tech lead's ruling on #1317: a pass
 // for one box never covers another); this is only the copy's list. Pure: tests/check_forms_minor_batch_f2.ts.
 
-export type ByHandBox = { label: string; why: string | null; caption?: string | null };
+export type ByHandBox<W extends string | null = string | null> = { label: string; why: W; caption?: string | null };
 
 /** One entry per question (label) and reason, in first-seen order; when a question has more than one box, the boxes'
  *  own captions follow its label ("…: its form fields Visitor, Student, Worker, Other"). */
-export function byHandLines(boxes: ByHandBox[]): { label: string; why: string | null }[] {
-  const groups = new Map<string, { label: string; why: string | null; captions: string[]; n: number }>();
+export function byHandLines<W extends string | null>(boxes: ByHandBox<W>[]): { label: string; why: W }[] {
+  const groups = new Map<string, { label: string; why: W; captions: string[]; n: number }>();
   for (const b of boxes) {
     const k = `${b.label}\u0000${b.why ?? ""}`;
     const g = groups.get(k) ?? { label: b.label, why: b.why, captions: [], n: 0 };

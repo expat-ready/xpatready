@@ -1,6 +1,6 @@
 Title: forms: C11.8, C11.14, C9.1, C4.11, C4.3, C7.7 — MINOR-BATCH-F2: QA-138, QA-202, QA-203, QA-267, QA-268, QA-269 fixed, QA-335 in part; QA-150, QA-173 closed as fixed on main
 
-No migration; no shared contract changed (`contracts/` untouched). `api/src/rounds.ts` (the one AI step runner) gains an extra folder it reads first on an isolated copy only (QA-202).
+No migration. One shared contract gains an optional field: `contracts/screen02.ts` `ImpactRow.name?` (QA-203's display name; nothing else reads it). `api/src/rounds.ts` (the one AI step runner) gains an extra folder it reads first on an isolated copy only (QA-202).
 
 ## What and why
 The tech lead's MINOR-BATCH-F2: the twelve forms Minors in `qa/BUGS.md`. Each was re-checked on main e57e8e959a first.
@@ -50,6 +50,7 @@ Round 1 (`Reviewer: Changes 37528f1ddd6487a886b8385dc18b5518a2eb5eb9`; record in
 * **n3: `/sign/` matched Assignment and Designation.** Fixed in ce6ebd3f6b: the pattern is now `^sign|signature`, with a check line.
 * **n4: `form-masters.ts:236` still reads only the shared `RUNS` for its replay window.** Left as is. On an isolated copy only that window's lookup misses a planted run, and no check plants runs for it; it goes with Pre-existing 2 below.
 * **CI `fast` on 045db8fc75 (after Approve):** the sweep `check_qa182_no_box_words.ts` (P-63, never "box") failed on "its boxes" in the copy's by-hand line. Fixed: the by-hand line says "its form fields", and `boxName` says "Unnamed form field" and "signature field". The sweep now passes 8/8 (it failed 7/8 on 045db8fc75); `check_forms_minor_batch_f2.ts` 30/0, `check_c91_impact_ai.ts` 29/29. Needs a new Approve on the new head.
+* **CI `types` and `gates` on 045db8fc75:** 4 new type errors and 2 eslint findings beyond the baseline. Fixed: `ImpactRow` in `contracts/screen02.ts` gets the optional `name`. `byHandLines` keeps its input's `why` type, so `fill-case.ts` still returns `why: string`. The step runner types its runs with their folder. QA-138's Live-off mode is now worked out from the state, not set in an effect (`react-hooks/set-state-in-effect`). After the fix, `typecheck.mjs` gives "PASS no new type errors (15 known, 0 fixed)" and eslint on the changed files is clean. The suites still pass: `check_forms_qa138_live_off_browser.cjs` 7/0, `check_cost_warning_browser.cjs` 33/0, `check_c91_impact_browser.cjs` all, `check_gcore_b4_field_map_check.ts` PASS, `check_forms_minor_batch_f2.ts` 30/0.
 * **Pre-existing 1** (the same approve-then-write race in `releaseFills`, `releaseFormFieldCondition`, `releaseSupplies` and the other releasers, rooted in `screen02.ts:135-137`) and **Pre-existing 2** (ten other checks still write into or move files out of the shared `p2/runs`, for example `check_forms_c34_ai.ts`): not in this batch's rows. Questions 4 and 5 below.
 
 ## Explainer

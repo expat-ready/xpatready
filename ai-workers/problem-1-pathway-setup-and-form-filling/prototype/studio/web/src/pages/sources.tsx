@@ -151,7 +151,7 @@ function DraftDialog({ a, onClose }: { a: Attachment; onClose: () => void }) {
   const elsewhere = here.data?.targets?.[0]?.elsewhere ? here.data.targets[0] : null;
   const settled = (opts.isSuccess || opts.isError) && (here.isSuccess || here.isError);
   const nothingToStart = (m: "live" | "replay") => !!elsewhere || (m === "live" && liveClosed) || (m === "replay" && !replayOpen);
-  const [mode, setMode] = React.useState<"live" | "replay">(liveClosed ? "replay" : "live");
+  const [chosen, setMode] = React.useState<"live" | "replay">(liveClosed ? "replay" : "live");
   const [runFile, setRunFile] = React.useState("");
   React.useEffect(() => { if (saved.length && !runFile) { setRunFile(saved[0].file); setMode("replay"); } else if (partsAll) setMode("replay"); }, [saved.length, partsAll]);
   const qc = useQueryClient();
@@ -163,7 +163,8 @@ function DraftDialog({ a, onClose }: { a: Attachment; onClose: () => void }) {
   // QA-138: the plan (no model call, US$0) is made when the dialog opens, so with AI switched off on this copy Live is
   // greyed with the reason before anyone chooses it, as the form finder's dialog does; the server still refuses it.
   const aiOff = !liveClosed && plan.data?.live?.on === false;
-  React.useEffect(() => { if (aiOff && mode === "live") setMode("replay"); }, [aiOff, mode]);
+  // QA-138: with AI switched off on this copy, Live is never the mode in use (derived, not set from an effect).
+  const mode: "live" | "replay" = aiOff && chosen === "live" ? "replay" : chosen;
   const cost = useCostGate();
   // One launch key per dialog: a retry after Continue (or a double click) returns the same run, never a second one.
   const [key] = React.useState(() => (globalThis.crypto?.randomUUID?.() ?? `k-${Date.now()}-${Math.random().toString(36).slice(2)}`));
