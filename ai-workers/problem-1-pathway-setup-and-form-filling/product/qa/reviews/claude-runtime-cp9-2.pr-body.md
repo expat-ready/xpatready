@@ -1,0 +1,61 @@
+Title: runtime: R1.98 CP9-2 — company contacts as portal users (primary seat, additional seats behind the plan extra, company revoke)
+
+No migration: writes CP9-1's `platform_client_seat` only. No shared contract changed. Shared file touched: `api/src/platform/client-identity/staff/service.ts` (PF-4pw's invite path) gets one eligibility rule (an optional seat hook); every existing caller is unchanged.
+
+## Explainer
+What changed: staff can now give an employer's people a login to the client portal. On a company client that has an LMIA file, staff invite the company's primary contact (they get an email link, as an individual client does). If the firm's owner has switched on the plan extra "Additional company seats", staff can also seat the company's other contacts. Staff can pause, restore and revoke a seat, or revoke the whole company at once: every seat ends; people whose only access was that company are signed out at once, while someone who is also the firm's individual client keeps their session and their own case.
+Why: BACKLOG CP9-2 (GJ7 Employer and LMIA, R1.98): AG-15-10 (primary contact as a portal user), AG-15-12 (additional seats, a plan extra, SA3-D20), AG-15-13 (revoking the company ends every seat); concept `screens/CP-9-employer-portal` BR-7, BR-10, BR-11 and §7 Q2 (Lead 68).
+What could break: nothing that runs today. The person route (`/api/platform/clients/:personId/portal/invite`) still invites principals only; nothing seats anyone by itself; there is no screen yet (CP9-5).
+
+## What and why
+* `api/src/platform/client-identity/staff/company-seats.ts` (new): `CompanySeats` and its controller under `/api/platform/client-identity/companies/:companyId/portal` (the concept §6 prefix):
+  * `POST seats/primary` (`agent/portal:invite`): the company's live PRIMARY contact (`fo_company_contact` role PRIMARY) gets the PRIMARY seat. No primary contact → 409 `NO_PRIMARY_CONTACT` ("Mark a primary contact on the prospect page first", BR-10); a live PRIMARY seat already → 409 `SEAT_EXISTS`.
+  * `POST seats { contactId }` (`agent/portal:invite`): an ADDITIONAL seat for another live contact, only with the extra on: else 403 `EXTRA_OFF` with `extra: "portal.corporate_seats_extra"` and the concept's words "Additional seats are a plan extra. Your firm's owner switches it on in Settings." (BR-11).
+  * Both: the company must be the client of an LMIA file (a firm case whose `case_client.fo_company_id` is the company; until CS-98b any case of that company client, as the row says) → else 422 `NO_LMIA_FILE`. A contact with no account (or a revoked one) is invited through PF-4pw's path (`ClientPortalAccess.inviteSeat`: MessagePort, TRANSACTIONAL, PENDING_ACTIVATION), the seat written in the same transaction, after an accepted send only; a contact who already holds an account (invited, active, paused: e.g. also an individual client) is seated without a new email.
+  * `POST seats/:seatId/suspend { reason }`, `…/unsuspend`, `…/revoke` (`agent/portal:manage`). Paused: the session is kept (BR-7 `SEAT_SUSPENDED`). Restoring an ADDITIONAL seat needs the extra.
+  * `POST revoke { reason? }` (`agent/portal:manage`): every live seat REVOKED (AG-15-13); sessions end, and live invitation links void, only for accounts with no other live access (not a case's principal client, no other live seat: Q2); one audit line on the company with the counts.
+  * `seatAccess(db, firmId, accountId, companyId)`: the read rule CP9-3's employer reads call: a revoked seat → 403 `SEAT_REVOKED` "Your access to <company>'s files has ended."; paused → 403 `SEAT_SUSPENDED`.
+  * The plan extra: setting `portal.corporate_seats_extra` (registry line, boolean, off by default; change key `agent/subscription:upgrade`, which only the Owner role holds in PF-3's seed: "the firm's owner switches it on").
+  * Locks: PF-4pw's per-person lock first, then one per company, in every writer (no lock-order inversion with the invite path).
+  * One audit line per action (`platform.client.seat_granted`, `seat_suspended`, `seat_unsuspended`, `seat_revoked`, `company_access_revoked`), no email on any.
+* `staff/service.ts`: `SeatHook` and `inviteSeat(ctx, personId, "invite" | "reinvite", seat)`; in `send`, with a hook the hook's company check replaces the principal rule (one rule), and the hook writes the seat once the account exists.
+* `features/platform-company-seats.ts`: registers the controller and service (PF-4pw's feature file is unchanged, so its provider count holds).
+* `MODULE.rows/CP9-2.md`: the card's entry points, table and test.
+
+## Plan
+1. Seat hook in PF-4pw's invite path (the one eligibility rule). 2. `company-seats.ts`: company rule, extra, primary and additional seats, seat moves, company revoke with Q2's session rule, `seatAccess`. 3. `tests/check_cp9_2_company_seats.ts`, each rule pass and fail. 4. PF-4p, PF-4pw, CP9-1 suites unchanged.
+
+## Done when; stop after 3 tries
+Done when (BACKLOG CP9-2, word for word): Per CP9-C BR-7 (M4) (Lead 68, 8 Dec 17:0x IST, on CP9-C §7 Q5): error codes as the concept names them (a revoked seat's read → 403 `SEAT_REVOKED`); revoke ends sessions only of accounts with no other live access, the person's own cases stay (CP9-C §7 Q2). `tests/check_cp9_2_company_seats.ts`: invite the primary contact → PENDING_ACTIVATION; an additional seat with the extra off → 403 naming the extra, with it on → invited; a contact of a company with no LMIA file → 422; revoke the company → every seat REVOKED and a live session refused at once; an individual principal's invite still passes (PF-4p suite unchanged)
+Stop after 3 tries on the same failing test, then "Question for the tech lead".
+* invite the primary contact → PENDING_ACTIVATION: **S1 pass** (account PENDING_ACTIVATION, one PRIMARY seat, link works); **S1 fail** again → 409, no primary contact → 409.
+* additional seat, extra off → 403 naming the extra; on → invited: **S2 fail** 403 `EXTRA_OFF`, `extra: portal.corporate_seats_extra`, nothing sent; **S2 pass** invited, ADDITIONAL seat.
+* no LMIA file → 422: **S3 fail** primary and additional, 422 `NO_LMIA_FILE`, nothing sent.
+* revoke the company → every seat REVOKED, a live session refused at once: **S4 pass** 4 seats REVOKED; the seat-only sessions → 401 `SESSION_ENDED`; **S4 fail (Q2)** the person who is also an individual client keeps the session and `/api/portal/cases` 200; a revoked seat's read → 403 `SEAT_REVOKED`.
+* an individual principal's invite still passes: **S6 pass** on the person route; `check_pf4p_client_identity.ts` and `check_pf4pw_portal_access.ts` unchanged and green (below).
+
+## Checks
+* `tsx … tests/check_cp9_2_company_seats.ts`: **43 passed, 0 failed** (exit 0), on 313c6712ea.
+* `run-suites.sh --changed origin/main..HEAD`: RESULTS_PENDING
+* `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now.
+* Walk at 1440 px: no screen in this row (staff panel CP9-5, portal pages CP9-4); API-only, walked by the suite's HTTP calls.
+
+Duplicate check: searched `BACKLOG.md` and `history/BACKLOG-done-*.md` (CP9-2 only as this row; CP1-EMPLOYER "Dropped as covered" by CP9-2..6), open PRs naming CP9-2 (#6716 is CP1-PORTAL-TODO's records PR, it names CP9-2 only as a related row), remote branches (none), `git log origin/main --grep CP9-2` (only SHAPE-GJ7's records commit), `qa/BUGS.md` (none), `main`'s code (`staff/service.ts` invites principals only; nothing writes `platform_client_seat`); none.
+Docs read: none (no new library API: NestJS decorators, Prisma client and zod as already used in `staff/service.ts` and `portal-switch.ts`).
+Card: `api/src/platform/MODULE.rows/CP9-2.md` (entry points, table, test).
+Mutation: not run (no mutation suite named for this area).
+
+On the demo: nothing to click yet (no screen until CP9-5). Through the API at :4400 as Owner: `POST /api/platform/client-identity/companies/<company id>/portal/seats/primary` on a company client with a case.
+Cost: US$0 (no model call, live AI off).
+Context share: about a third of one session.
+
+## Questions
+Question for the tech lead 1 (scope "Only these files", AG-15-12): CP9-1 made `platform_client_seat.scope` (ALL_ROSTER, LISTED) but no table holds a LISTED seat's files, so "scope" cannot be built without a migration, which this row rules out. Recommend: a small row CP9-2s (runtime, migration: one table `platform_client_seat_file (seat, case)` with CP9-1's wall and trigger, plus `PUT seats/:seatId/scope`), before CP9-3 reads scope. Built here: every seat is ALL_ROSTER; no scope route.
+Question for the tech lead 2 (BR-7, sign-in after a revoke): a seat-only account whose seats are all revoked keeps its ACTIVE account (Q2: never revoked as a person), so it can sign in again and would land on an empty Home; BR-7 wants 403 `SEAT_REVOKED` at sign-in. That is `client-identity/sign-in.ts`, not in this row's touch list. Recommend: CP9-4 adds it with its Home routing (it already touches `home-page.tsx` and the seat codes in `states.tsx`), using `seatAccess`.
+Question for the tech lead 3 (merge, `front-office/duplicates/merge/columns.ts:45` "whether a merge re-seats: CP9-2's question"): a seat's company never changes (CP9-1's trigger), and these routes refuse a merged-away company (404). Recommend: a merge does not re-seat; the merge row revokes the merged-away company's live seats in its transaction (same session rule) and staff seat contacts again at the survivor.
+Not silent, a choice: the row says additional seats are "grant, suspend, revoke, scope, only while the extra is on"; built: granting and restoring need the extra, but pausing and revoking a seat do not (taking access away never waits on a plan). Recommend keeping it; say so if the row means otherwise.
+The switch's own route (the owner turns the extra on in Settings) is the plan-extras row (DEV-HANDOVER: "Ask the product owner before building the plan-extras row"); the test writes the setting directly.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKotvF1uLwMvD52WwmDm
