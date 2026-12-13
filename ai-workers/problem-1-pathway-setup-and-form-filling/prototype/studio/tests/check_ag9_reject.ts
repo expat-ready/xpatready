@@ -146,7 +146,9 @@ try {
   const f = await tus("PATCH", `/api/link/files/uploads/${(c.headers.get("location") ?? "").split("/").pop()}`, { "upload-offset": "0", "content-type": "application/offset+octet-stream" }, bytes);
   const fileId = f.headers.get("upload-file-id") ?? "";
   const scanOf = () => sql(`select scan_state from plat_file where id = '${fileId}'`);
-  for (let i = 0; i < 120 && !["CLEAN", "QUARANTINED"].includes(scanOf()); i++) await new Promise((w) => setTimeout(w, 500));
+  // QA-1079: the wait is on the scan's own state and fails loudly with its own words when the scan has not finished.
+  for (let i = 0; i < 240 && !["CLEAN", "QUARANTINED"].includes(scanOf()); i++) await new Promise((w) => setTimeout(w, 500));
+  if (!["CLEAN", "QUARANTINED"].includes(scanOf())) throw new Error(`AG9-REJECT RJ5: the virus scan of the re-uploaded file did not finish in 120 s (scan_state ${scanOf() || "(none)"})`);
   const back = await lineOf(L.id), seen2 = await linkLine(L.id);
   const uploadedAfter = Number(sql(`select count(*) from audit_event where action = 'uploaded' and summary like '%case ${caseId.slice(0, 8)}%'`));
   ok("AG9-REJECT RJ5 pass: a new file through the person's own link brings the line back to Received (review); the reason is gone from their page; the old file is history; one uploaded audit line",
@@ -159,7 +161,7 @@ try {
   const scanned = scanOf(), scannedAt = sql(`select scanned_at from plat_file where id = '${fileId}'`);
   rawSql(`update plat_file set scan_state = 'SCANNING', scanned_at = null where id = '${fileId}'`);   // the table's check: only a finished scan has a time
   const early = await act(L.id, "accept", { version: back.version }), still6 = await lineOf(L.id);
-  rawSql(`update plat_file set scan_state = '${scanned}', scanned_at = '${scannedAt}' where id = '${fileId}'`);
+  rawSql(`update plat_file set scan_state = '${scanned}', scanned_at = ${scannedAt ? `'${scannedAt}'` : "null"} where id = '${fileId}'`);   // QA-1079: psql prints NULL as ""
   ok("AG9-REJECT RJ6 fail (review I-1): a file still being checked for viruses is not accepted yet (409, in words); the line stays Received, no audit line",
     scanned === "CLEAN" && early.status === 409 && /still being checked for viruses/.test(String(early.body?.detail ?? "")) && still6.state === "received" && audits(L.id) === a5, { scanned, status: early.status, detail: early.body?.detail, state: still6.state });
   const acc = await act(L.id, "accept", { version: back.version }), accepted = await lineOf(L.id);
