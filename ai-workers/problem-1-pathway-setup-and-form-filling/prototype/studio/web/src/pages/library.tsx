@@ -36,8 +36,8 @@ const CATEGORY_WORD: Record<string, string> = { client: "Client", employer: "Emp
 const Origin = ({ children }: { children: React.ReactNode }) => <p data-origin className="mt-1 text-sm text-text-muted"><span className="font-medium text-text">Where these come from:</span> {children}</p>;
 /** A list row's source (P-158 item 6): never blank; an item with none is flagged. */
 const SourceNote = ({ r }: { r: { source?: string | null; more_sources?: number; unsourced?: boolean } }) => r.unsourced
-  ? <p data-source className="mt-1 text-xs text-text-warn">No source recorded</p>
-  : <p data-source className="mt-1 text-xs text-text-muted">{r.source}{r.more_sources ? ` · ${r.more_sources} more` : ""}</p>;
+  ? <p data-source className="mt-1 text-xs text-text-warn [overflow-wrap:anywhere]">No source recorded</p>
+  : <p data-source className="mt-1 text-xs text-text-muted [overflow-wrap:anywhere]">{r.source}{r.more_sources ? ` · ${r.more_sources} more` : ""}</p>;
 /** P-162 (C3.1): a field's format in the list, from its form fields; never blank (why there is none is said). */
 type FormatLine = { text: string | null; state: "read" | "none_on_form" | "not_read" | "no_form" };
 const FORMAT_NONE: Record<Exclude<FormatLine["state"], "read">, string> = { none_on_form: "none on its forms", not_read: "not read yet", no_form: "on no form" };
