@@ -195,7 +195,7 @@ async function throughApi() {
   ok("IJ-4 fail (e, breaker M1): its run is not stopped by the audit trail (never \"audit line refused\", never FAILED)", !!state && !/^FAILED\|/.test(state) && !/audit line refused/.test(state), state);
   const finderBy = sql(`select coalesce(string_agg(distinct actor, ','), '') from audit_event where (combination_id = '${comb}' or summary like '%form finder%') and at >= '${t0}'::timestamptz and actor like 'user-%'`);
   ok("IJ-4 fail (e, breaker M1): no line of the author's run names a simulated person", finderBy === "", finderBy);
-  const corr = sql(`select count(*) filter (where correlation_id is null) || '|' || count(*) filter (where correlation_id = 'job:finder:${batch}') from audit_event where actor = '${author.id}' and at >= '${t0}'::timestamptz`);
+  const corr = sql(`select count(*) filter (where correlation_id is null) || '|' || count(*) filter (where correlation_id = 'job:finder:${batch}') from audit_event where actor = 'ourstaff:${author.id}' and at >= '${t0}'::timestamptz`);
   ok("IJ-4 pass (e, review finding 8): every line of the author's finder run has a correlation id; the run's own lines carry job:finder:<batch>", /^0\|[1-9]/.test(corr), corr);
   // e. breaker M2: the demo's actions are not the Studio door's (Local-only tooling; the story writes as its personas)
   const demo = await api("GET", "/demo/status", { ...S(support.token), "x-actor": "user-A" });
