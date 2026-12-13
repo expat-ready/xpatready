@@ -23,15 +23,17 @@
 // officer) of sample-firm through POST /api/platform/session/local (start the copy with PLATFORM_IDENTITY=local).
 // The fail check: R15C4_CONTROL=skip-deactivate (local only) skips step 2's POST, so step 3 must FAIL and exit 1.
 // Nothing printed holds an email, a password, a key, a code or a token. US$0, never calls a model.
-//   zsh studio/tools/isolated.sh rt_c4 4471 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local && \
-//     tsx --tsconfig studio/api/tsconfig.json studio/tests/check_r15c4_deactivation_walk.ts http://127.0.0.1:4471 --local
+// A local copy (the regression suite; a bare port means http://localhost:<port>):
+//   zsh studio/tools/isolated.sh rt_r15c4 4813 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_r15c4_deactivation_walk.ts 4813 --local
+//   (the fail check: R15C4_CONTROL=skip-deactivate before tsx, on the same copy: exit 1)
+// Staging (staging-walk.yml):
 //   aws secretsmanager get-secret-value --secret-id xr/staging/SMOKE_STAFF_TOTP --query SecretString --output text \
 //     | tsx studio/tests/check_r15c4_deactivation_walk.ts https://staging.lab.expatready.com
 import { createHmac } from "node:crypto";
 
 const args = process.argv.slice(2), local = args.includes("--local"), rest = args.filter((a) => a !== "--local");
-if (rest.length !== 1) { console.error("usage: check_r15c4_deactivation_walk.ts <url> [--local]   (staging: the secret's JSON on stdin)"); process.exit(2); }
-const base = new URL(rest[0]);
+if (rest.length !== 1) { console.error("usage: check_r15c4_deactivation_walk.ts <url | port> [--local]   (staging: the secret's JSON on stdin)"); process.exit(2); }
+const base = new URL(/^\d{2,5}$/.test(rest[0]) ? `http://localhost:${rest[0]}` : rest[0]);
 const loopback = ["localhost", "127.0.0.1"].includes(base.hostname);
 if (local && !loopback) { console.error("check_r15c4_deactivation_walk: --local is for a copy on this machine only"); process.exit(2); }
 if (!local && base.protocol !== "https:" && !loopback) { console.error("check_r15c4_deactivation_walk: the URL must be HTTPS"); process.exit(2); }
