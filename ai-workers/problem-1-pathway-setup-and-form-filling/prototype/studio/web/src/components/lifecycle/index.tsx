@@ -37,7 +37,7 @@ export function RowAction({ kind, why, tip, canEdit, name, tabIndex, reasonId, o
         <button type="button" tabIndex={tabIndex} aria-disabled={why ? true : undefined} {...(why ? { "aria-describedby": reasonId } : {})} onClick={() => { if (!why) onAction(); }} data-action={kind}
           className={cn("inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", why ? "cursor-not-allowed text-text-muted/60" : kind === "WITHDRAW" ? "text-text-warn hover:bg-text/5" : "text-text-muted hover:bg-text/5 hover:text-text-link")}>{ICON[kind]}{ACTION_LABEL[kind]}<span className="sr-only"> {name}</span></button>
       </Tip>
-      {own && onWhere ? <button type="button" tabIndex={tabIndex} onClick={onWhere} data-see-where className="inline-flex h-6 basis-full items-center justify-[inherit] whitespace-nowrap rounded-md px-2 text-xs font-medium text-text-link underline underline-offset-2 outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-ring/50">See where used<span className="sr-only"> for {name}</span></button> : null}
+      {own && onWhere ? <span className="flex basis-full" style={{ justifyContent: "inherit" }} data-see-where-line><button type="button" tabIndex={tabIndex} onClick={onWhere} data-see-where className="inline-flex h-6 w-fit items-center whitespace-nowrap rounded-md px-2 text-xs font-medium text-text-link underline underline-offset-2 outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-ring/50">See where used<span className="sr-only"> for {name}</span></button></span> : null}
       {own ? <span id={reasonId} hidden data-reason-text>{why}</span> : null}
     </div>
   );
