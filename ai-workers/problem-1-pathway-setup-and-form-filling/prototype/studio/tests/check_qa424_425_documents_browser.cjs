@@ -71,6 +71,18 @@ let failed = 0, passed = 0; const ok = (name, pass, detail) => { if (pass) passe
     let saidRemoved = true; try { await gone.waitFor({ timeout: 10000 }); } catch { saidRemoved = false; }
     const toasts = await p.locator("[data-toaster]").innerText().catch(() => "");
     ok("review I1: Remove says the line is removed, never saved", saidRemoved && !new RegExp(`"${name}" saved in`).test(toasts), toasts);
+    // Review I1 (round 2): a released line's answer reads DRAFT; Remove is said removed all the same, and keeps Find (N2).
+    await p.locator(`[data-doc-role-chip="${roles.find((r) => r.on).role}"]`).click();
+    const released = p.locator("main tbody tr").filter({ hasText: "Released" }).first(); await released.waitFor({ timeout: 15000 });
+    const relName = (await released.locator("button[aria-label^='Details of: ']").getAttribute("aria-label")).replace(/^Details of: /, "");
+    await p.getByLabel("Find a document").fill(relName);
+    await released.locator("button[aria-label^='Details of: ']").click();
+    await p.locator("[data-drawer-edit]").click();
+    await p.getByRole("dialog").filter({ has: p.getByRole("button", { name: "Remove" }) }).getByRole("button", { name: "Remove" }).click();
+    let relSaid = true; try { await p.locator("[data-toaster]").getByText(`"${relName}" removed from the draft`).waitFor({ timeout: 10000 }); } catch { relSaid = false; }
+    ok(`review I1 (round 2): removing the released line "${relName}" says removed, never saved`, relSaid, await p.locator("[data-toaster]").innerText().catch(() => ""));
+    ok("review N2: a Remove keeps the author's Find text", (await p.getByLabel("Find a document").inputValue()) === relName, await p.getByLabel("Find a document").inputValue());
+    await p.getByLabel("Find a document").fill("");
     // Break m3 (round 1): a typed name the server matches to a library type is named in the toast too.
     const opened = async () => { await p.locator("[data-add-document]").click(); const dd = p.getByRole("dialog"); await dd.getByLabel("Document type", { exact: true }).locator("option").nth(2).waitFor({ state: "attached", timeout: 20000 }); return dd; };
     let dd = await opened();

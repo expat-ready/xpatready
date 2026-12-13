@@ -39,8 +39,8 @@ Files kept clear of: the ones above. No file this PR edits is in another open PR
 Plan, as built:
 * `contracts/status-words.ts`: the library-only sentence.
 * `web/src/lib/document-lines.ts` (new, pure): `savedLineWords`, `personShowing`, `typeChoiceWords`.
-* `web/src/pages/configuration.tsx`: `RequirementDialog`'s success words (removed when the saved row is `RETIRED`; the name looked up by the saved row's `documentTypeKey`), the type and alternative options, and `onSaved` passes the saved row (its `lineageKey`).
-* `web/src/pages/workspace/documents.tsx`: after a save, clears When and Find, reads the checklist again, and moves to the person whose list holds the line.
+* `web/src/pages/configuration.tsx`: `RequirementDialog`'s success words (removed when the request was a Remove, never judged from the echoed row; the name looked up by the saved row's `documentTypeKey`), the type and alternative options, and `onSaved` passes the saved row (its `lineageKey`).
+* `web/src/pages/workspace/documents.tsx`: after an add or edit (not a Remove), clears When and Find, reads the checklist again, and moves to the person whose list holds the line.
 
 Card rows: `web/src/MODULE.rows/MINOR-BATCH-S4.md` and `web/src/pages/MODULE.rows/MINOR-BATCH-S4.md` (the new pure check).
 
@@ -69,10 +69,18 @@ Round 1, head 12d21bdda5be2b826533ddc5d1f0ec6b38faaa4f: reviewer **Changes** (1 
 
 Mutation for round 2: the browser check run on round 1's `configuration.tsx`, `documents.tsx` and `document-lines.ts` (copy rebuilt): 7 passed, 3 failed, exit 1. It failed "review I1", "break m3" (no named toast) and "break m2" (Find stays "qqq").
 
+Round 2, head 06f3c3b85bb0ca6cf83036a401794d9d438b4d9f: reviewer **Block** (1 Important, 1 Nit).
+* I1 (Important, still open in round 2): for a released line the server's answer reads `DRAFT` (`api/src/core.ts` line 253 writes the new version as DRAFT, and `api/src/studio.ts` line 841 returns the row from before it is retired). Round 2's `status === "RETIRED"` therefore missed every released line, and its check removed only a fresh draft line. Fixed in round 3: the dialog marks the answer `removed` from the request (`b.retire`), never from the echoed row. New browser line "review I1 (round 2)" removes a released line ("Fee payment receipt") and expects `"Fee payment receipt" removed from the draft`.
+* N2 (Nit): round 2 cleared Find and When on a Remove too. Fixed in round 3: a Remove keeps the author's filters. Browser line "review N2".
+
+Mutation for round 3: the browser check run on round 2's `configuration.tsx` and `documents.tsx` (copy rebuilt): 10 passed, 2 failed, exit 1. Both new lines fail: no "removed" toast for "Fee payment receipt", and Find emptied.
+
+A third round: no Lead session is reachable from this cloud lane, so per REVIEW.md §6 a fresh reviewer reviews the whole head and posts `Fresh reviewer: <verdict> <head>`.
+
 ## Checks and results
 * `tests/check_uxa3_words_rules.ts`: 6/6, exit 0.
 * `tests/check_qa424_425_document_lines.ts`: 12/12, exit 0 (round 2).
-* `tests/check_qa424_425_documents_browser.cjs` on a fresh isolated copy of round 2 (`screens_s4r2`, :4443): 10/10, exit 0. Round 1: 7/7.
+* `tests/check_qa424_425_documents_browser.cjs` on a fresh isolated copy of round 3 (`screens_s4r3`, :4443): 12/12, exit 0. Round 2: 10/10. Round 1: 7/7.
 * `tests/qa/check_qa421_release_submit_first.cjs` (the same dialog, fresh copy :4442): 12/12, exit 0.
 * `web` `tsc --noEmit`: exit 0. eslint on every touched file: clean.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base.

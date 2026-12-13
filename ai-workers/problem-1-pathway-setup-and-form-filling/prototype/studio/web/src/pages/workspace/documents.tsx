@@ -66,9 +66,9 @@ export function DocumentsTab({ id }: { id: string }) {
   const refresh = () => { for (const k of [["checklist", id], ["config", id], ["combination", id], ["combination-summary", id], ["fact-sources", id], ["preview"], ["draft"]]) void qc.invalidateQueries({ queryKey: k }); };
   // QA-424: after "Add a document" (or Edit) saves, the list shows the person whose list holds the line, with no filter
   // hiding it, once the checklist read again has it.
-  const saved = async (row?: { lineageKey?: string }) => {
+  const saved = async (row?: { lineageKey?: string; removed?: boolean }) => {
     refresh();
-    const lineage = row?.lineageKey; if (!lineage) return;
+    const lineage = row?.lineageKey; if (!lineage || row?.removed) return; // review N2: a Remove keeps the author's filters
     setWhen("all"); setFind(""); // break m2: cleared even when no person's list on this combination holds the line
     const roles = (await v.refetch()).data?.roles ?? [];
     if (!roles.some((r) => r.lines.some((l) => l.lineage === lineage))) return;

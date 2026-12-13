@@ -50,3 +50,15 @@ plain words and feedback to 1 each, 9.5); (2) return focus to "Add a document" a
 
 Could not test: a real screen reader; an intended user's unaided walk (D17, D20 stay with the founder); the library-only
 draft bar live.
+
+## Round 2, head 06f3c3b85bb0ca6cf83036a401794d9d438b4d9f (13 Dec 2026)
+Same copy (:4440, `xr_studio_screens_s4`), user-A, headless Chromium.
+1. Main add for the spouse with Find = "passport" set: named toast, moves to the spouse, Find cleared. Held.
+2. Typed name "  PASSPORT information page   COPY " for the spouse: toast `"Passport information page copy" added to
+   the draft for the spouse or partner`. Held (m3).
+3. Line for the sponsor (no list here) with Find = "qqq": Find cleared. Held (m2).
+4. Remove a line added in this session (DRAFT): toast `"…" removed from the draft`. Held.
+5. Remove a **published** line ("Adoption or guardianship papers" › Edit › Remove): toast `"Adoption or guardianship
+   papers" saved in the draft for each applicant`. The line is retired in the database. **Wrong words** (review I1, still open).
+
+Score: 8 / 10, the pass line. Plain words and feedback get half credit until journey 5 says "removed".
