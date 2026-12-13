@@ -58,3 +58,9 @@ Duplicate check: searched BACKLOG*.md (only this row; PL-2, IR-2, SE-3 named in 
 - Nit 2 (the exemption also covered a "how it is signed is not set" line): fixed; only a `missing_signature` line that says "signed in pen" on the unvalidated barcode item is excused, with a new fail twin.
 - Nit 3 (the thin-case twin did not say why): fixed in 84dc60d541; it reads the thin case the reset just loaded and asserts both routes answered and named its Must fix lines (the thin case has one filing, so the first fix's "more than one filing open" was wrong).
 - The reviewer's questions (earlier copies under the fold; the Forms "Out of date (n)" banner of submitted filings; the script's words) are for the tech lead; the first is the same reading as this PR (Forms' newest and locked copies, P-65 keeps earlier ones as they were).
+
+**Fresh reviewer (whole head, a1554dee24): Approve**, 0 Important, 3 Nits listed here as follow-ups (WAY-OF-WORKING step 4; none changes what the golden copy does today):
+- N1: `tests/check_c102_copy_values.ts:118` setup could also require `onRelease.some((c) => c.channel === "PDF_UPLOAD")`.
+- N2: `demo-golden-check.ts:87` could excuse the representative-review line only when `owes === "representative"` (the "representative left the firm" line is staff's; the story never raises it).
+- N3: `demo-golden.sh` prints a Must fix with the server's "CRITICAL: " prefix on FAIL; strip it for plain words.
+Recommendation: one small follow-up PR for the three, after this merges.

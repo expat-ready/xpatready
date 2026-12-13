@@ -91,3 +91,67 @@ Approve. No Important is open. Question 3 (Done-when (2) is not met on main, by 
 Verdict: Approve 8089b90bb4f6c1a95fc5a7f95a83de30e1ea21d7
 
 Reviewer: Approve 8089b90bb4f6c1a95fc5a7f95a83de30e1ea21d7
+
+# Fresh reviewer (whole head)
+
+Head reviewed: a1554dee24e3070b5b052e373c59369051865640 (branch claude/runtime-qa1081-family-ready). This is a whole-head review by a reviewer with no earlier round on this PR (REVIEW.md §6). It reads `git diff origin/main...a1554dee24`. I formed my view before reading rounds 1 and 2. The PR adds no screen, schema change, money or permissions, so it is not risky under §5. There is no `screens/NN/`, so the screen skill's concept and D-checks do not apply.
+
+**0 Important, 3 Nit, 0 Pre-existing**
+
+## What I checked
+* **The cause is right, and the fix is in the story, not the screen. It fixes the root cause.** The "forms" stage (`api/src/finished-story.ts:241`) made new copies only for items with `channel !== "ONLINE"` (`:252`). The newest copy of each Online IMM 5257 was therefore the release-1 copy from the checkpoint. Forms shows that copy `out_of_date` (`fill-case.ts:315`; copies are ordered `createdAt desc`, `:220`). The new loop (`:257`) calls `copyOf` (`:378`): the product's own `POST …/forms/:form/:subject/generate` as the case officer, which is what "Generate a new copy" calls. No screen file changes.
+* **Validate is not simulated (P-46, P-171: Validate in Adobe is a person's step, never simulated).** The new copies are Online "copies, not for filing" (P-145). `needsValidate` and its block apply only to PDF_UPLOAD and PAPER (`engine/runtime/readiness.ts:228`). The "paper" stage still reads back a validated copy only when a real file is found on the Mac (`finished-story.ts:227`), and otherwise ends "partial" with its words. Nothing in the diff calls `/validated` or the sign steps.
+* **Read (1) matches Forms.** Forms shows a pill on `copies[0]` and on the newest locked copy (`web/src/runtime/forms.tsx:156`). The pill order is Stale, then Locked, then "Kept, never filed" for a form that no longer applies, then Out of date (`:143-146`). `outOfDateCopies` (`api/src/demo-golden-check.ts:63`) reads the same two copies, for applying forms only. Naming a stale locked copy makes it slightly stricter than the screen, which is safe.
+* **Read (2) matches Ready to file and the header.** A "Must fix" is what `isMustFix` tags: `severity === "critical"` (`web/src/runtime/plain-words.ts:6`). A block shows "Blocks: fix it" (`readiness.tsx:50`). `familyReadiness` counts blocks, plus warns with `severity === "critical"`. Open filings are `figures[].submitted` falsy, which is how `CaseReadinessPill` counts them (`readiness-figure.tsx:61`). The filings it names are `case_figure.state_filing` and `score_filing`, labelled from `filings[]` (`:59`). Without `figures`, every filing counts as open, so the read fails closed.
+* **I ran it on the producer's real lines** (scratch `.mts`, `npx tsx --tsconfig api/tsconfig.json`, built with `engine/runtime/readiness.ts filingReadiness`). The input was a PAPER, PEN, barcode IMM 5257, not validated, not signed, not reviewed. It gives one `barcode_not_validated` block and two critical lines: `representative_review`, and `missing_signature` on the same item ("CRITICAL: IMM 5257 for … must be signed in pen."). The result was `mustFix: []`, `waitsFor: [validated copy, representative's review]`, and `familyReads` true. With signature `NONE`, the "how it is signed is not set" line is a Must fix, and `familyReads` is false. With `figures` missing, the result is false.
+* **The fail twins fail for the right reason.**
+  * The unit twins (`tests/check_pl2_golden.ts:47-62`) use the routes' own shapes, and each asserts what is named, not just false.
+  * The live thin-case twin (`:124-130`) reads the thin case from the load that the reset just made. It asserts that both routes answered, so a 404 can no longer pass it.
+  * The live pass steps read the server's own `golden.check` and the command's printed lines.
+  * The builder's mutation (Online loop removed) gives `forms: out of date … FAIL` and exit 1.
+  * Read (2) does not fail on main. This is by design and stated in the body (Question 3, round-1 Important 1). It is not raised again.
+* **Server reads its own routes.** `demo-golden.ts` uses `routesAt()`, the same mechanism the story stages use, so it works wherever the load works. The calls are GET only and run only after `goldenRefusal`. A refused read becomes "could not be read", so `ok` is false. A network error makes `finish` return 5xx, and the script prints FAIL.
+* **House rules.** No personal names: I grepped the added lines; the only placeholders are "Client A" and "Filing 1". The diff adds no immigration values. Rule 12 (every file in the diff belongs to the row): `demo-golden.ts`, `demo-golden.sh` and `check_c102_copy_values.ts` are outside the row's Touch list, but each is needed by the row's own reads or by the new copies. Not a finding.
+
+## Findings
+1. **Nit (bug class: weakened setup check).** `tests/check_c102_copy_values.ts:118`: `onRelease.length > 0 && onRelease.every(PDF_UPLOAD || ONLINE IMM 5257)`. Before this change, the step needed at least one PDF upload on the filed release. Now the Online copies for checking alone satisfy it. Fix: add `&& onRelease.some((c) => c.channel === "PDF_UPLOAD")`.
+2. **Nit (bug class: over-wide exemption).** `api/src/demo-golden-check.ts:87` excuses any `representative_review` line by its code. That includes the "representative of record has left the firm" line, which staff owe (`engine/runtime/readiness.ts:253`, `owes: "staff"`). That is not the representative's review the row allows. The story never raises it today. Fix: excuse the line only when its `owes === "representative"`; the route sends `owes`.
+3. **Nit (bug class: plain words, rule 99 "Business language").** On FAIL, `tools/demo-golden.sh:40` prints each Must fix as `<filing>: CRITICAL: <words>` (`demo-golden-check.ts:89` keeps the server's raw words). IR-9 shows these lines as "Must fix" plus a plain sentence, never "CRITICAL:". Fix: strip the `^CRITICAL: ` prefix when building `mustFix`, as `plainWords` does.
+
+## Questions for the tech lead (left-out work, P-582)
+I am not repeating these. They are the round-1 questions and they still stand:
+* the C9.2 "Out of date (n)" banner (Prepare items) is not read for submitted filings;
+* earlier copies under the fold still show "Out of date";
+* the demo script words for scenes 8 and 10 (builder's Question 1);
+* the pen line (builder's Question 2) and Done-when (2) failing on main (builder's Question 3).
+
+I agree with the builder's recommendations on all of them.
+
+## Journey test (reviewer role, `.claude/skills/journey-test/SKILL.md`)
+I did not walk it in a browser. This container has no running PostgreSQL, and the caller waived the 10-minute golden run. No isolated copy was started, and :4400 was not used. The score rests on:
+* the code read and the producer-backed unit run above;
+* the builder's results: `check_pl2_golden.ts` 32/32 at 84dc60d541, and rehearsal 12/12 scenes at 1440 px.
+
+Commits after 84dc60d541 are records only: I checked `git diff 84dc60d541..a1554dee24 --stat`, and it touches only the qa/reviews files.
+
+Journeys: (1) The case officer resets, then opens the family case. Forms shows "Generated" on each Online IMM 5257. (2) Ready to file shows three filings submitted and the fourth waiting for its validated copy and the representative. (3) Error: a story that leaves a copy out of date prints `forms: out of date: …` and FAIL, and exits 1.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| task completed | 1 | the reset exits 0 twice (PR body); the reads agree with the screens' own rules (above) |
+| next step obvious | ½ | the fourth filing names what it waits for; the script's scene 8 words are still old (Questions) |
+| plain words | ½ | PASS lines are plain; FAIL lines print "CRITICAL:" (Nit 3) |
+| feedback and state | 1 | each failing read is named in the output |
+| correct data | 1 | copies come from today's facts through the product's route; no Validate simulated |
+| error recovery | 1 | a refused or unreachable read fails closed |
+| accessibility and screen sizes | ½ | not run by me |
+| speed | ½ | not measured by me (three more copies per reset) |
+| visual quality | 1 | no screen change |
+| trust and sources | 1 | the Online copy is labelled "not for filing" (P-145) |
+
+**Score: 8/10, provisional.** No criterion is at 0. Not tested: a browser walk, axe, widths, a screen reader, and an intended user's unaided walk (D17 and D20 stay with the founder).
+
+## Verdict
+Approve. No Important is open. The three Nits and the round-1 questions do not block.
+
+Fresh reviewer: Approve a1554dee24e3070b5b052e373c59369051865640
