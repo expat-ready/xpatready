@@ -63,6 +63,9 @@ Report: `product/screens/AG1-LEAVER/review-fresh.md`.
 
 Fresh reviewer re-review (diff da35fc9..d21bd0f): Approve d21bd0f019fe6ce9c7f7242d6d8153df857af1fe (journey 9/10); both Important fixed, nit 4 fixed, nit 3's reason accepted. The commits after it add only the review records and this body (moved to product/qa/reviews/, where the PR opener reads it).
 
+## CI fix after ready (beb7ef2, check `fast`, run 49076180569)
+The static sweeps read each audit write's entity, before and after only as literals; `front-office/sales/work-handover.ts` passed them through a helper. `check_case_feed.ts` failed in CI on beb7ef2 ("entity is dynamic and not known to this check"), and `check_aud_values.ts` locally once that was fixed ("no before"). Each lead and prospect audit line is now written with its literal entity, before and after; same lines, same words. After: `node product/tools/static-sweeps.mjs --base <merge base>` exit 0 (21 sweeps); `tests/check_case_feed.ts` 42/42; `tests/check_ag1_leaver_handover.ts` 30 PASS, 0 FAIL; API tsc 0 errors.
+
 ## Questions
 Question for the tech lead 1: breaker F3: a refused receiver (e.g. suspended at that moment) refuses the whole deactivation (422 on the picker, person still active), so the person picks again; "never blocking the lock-out" is kept for module failures. Recommendation: keep (the choice is shown back at once).
 Question for the tech lead 2: breaker F6: a booking moves only if the receiver already hosts its type (the database rule). Recommendation: keep; adding hosts to types is a booking-settings choice, not the hand-over's.

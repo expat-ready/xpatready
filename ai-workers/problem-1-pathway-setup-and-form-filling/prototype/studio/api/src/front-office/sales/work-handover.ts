@@ -40,11 +40,13 @@ export const salesWorkHandover: WorkHandoverPort = {
     const [leads, prospects] = await Promise.all([leadsOf(tx, c.firmId, c.leaverId), prospectsOf(tx, c.firmId, c.leaverId)]);
     if (leads.length) await tx.foLead.updateMany({ where: firmScope(c.firmId, { id: { in: leads.map((l) => l.id) } }), data: { ownerStaffId: c.to } });
     if (prospects.length) await tx.foProspect.updateMany({ where: firmScope(c.firmId, { id: { in: prospects.map((p) => p.id) } }), data: { ownerStaffId: c.to } });
-    const line = (entity: "fo_lead" | "fo_prospect", id: string, what: string) => auditEvent.record(tx, { firmId: c.firmId, actor: c.actor, action: `${entity === "fo_lead" ? "fo.lead" : "fo.prospect"}.handover`, entity, entityKey: id,
-      summary: c.to ? `${what} handed over to ${c.toName} (its owner ${c.leaverName} was deactivated)` : `${what} put in Unassigned (its owner ${c.leaverName} was deactivated)`,
-      detail: { from: c.leaverId, fromName: c.leaverName, to: c.to }, before: { ownerStaffId: c.leaverId }, after: { ownerStaffId: c.to } });
-    for (const l of leads) await line("fo_lead", l.id, `Lead ${l.number}`);
-    for (const p of prospects) await line("fo_prospect", p.id, `Prospect ${p.number}`);
+    // Literal entities, one write each (the audit sweeps check_case_feed.ts and check_aud_values.ts read only literal entity, before and after).
+    const said = (what: string) => c.to ? `${what} handed over to ${c.toName} (its owner ${c.leaverName} was deactivated)` : `${what} put in Unassigned (its owner ${c.leaverName} was deactivated)`;
+    const detail = { from: c.leaverId, fromName: c.leaverName, to: c.to };
+    for (const l of leads) await auditEvent.record(tx, { firmId: c.firmId, actor: c.actor, action: "fo.lead.handover", entity: "fo_lead", entityKey: l.id, summary: said(`Lead ${l.number}`),
+      detail, before: { ownerStaffId: c.leaverId }, after: { ownerStaffId: c.to } });
+    for (const p of prospects) await auditEvent.record(tx, { firmId: c.firmId, actor: c.actor, action: "fo.prospect.handover", entity: "fo_prospect", entityKey: p.id, summary: said(`Prospect ${p.number}`),
+      detail, before: { ownerStaffId: c.leaverId }, after: { ownerStaffId: c.to } });
     // Out of every rotation (AG-1-47 "never given work again"). Never emptied (break F1: an empty list reads "every
     // eligible person"): a rotation of the leaver alone gets the new owner in their place, or, skipped, keeps the inactive
     // leaver (it places no one: Unassigned, as before) and is named as needing people.
