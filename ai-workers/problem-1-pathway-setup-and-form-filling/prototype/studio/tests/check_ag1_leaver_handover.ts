@@ -334,6 +334,24 @@ try {
       && (await team(other10)).some((m) => m.user_id === l10c) && !(await team(own10)).some((m) => m.user_id === l10c) && (await team(own10)).some((m) => m.user_id === c10c),
     { read: read10.body.kinds, other: await team(other10), own: await team(own10) });
 
+  // ---------------------------------------------------------------- L11 the sender re-checked under the firm's lock
+  // AG1-LEAVER-LOCK (#6764 break m2): the later hand-over takes the firm's lock and reads the sender again, as every staff
+  // change (inFirm). An Admin past the guard is deactivated before the transaction (in a module's prepare, which runs
+  // after the guard's read and before the lock): refused 401, nothing handed over, no module applied.
+  const A11 = await person("admin11", "ADMIN"), L11 = await person("leaver11", "CASE_OFFICER"), l11lead = await lead(L11);
+  const d11 = await deactivate(L11);   // no `work`: their lead stays theirs, to hand over later
+  const midway = Object.assign(fakeWorkHandover("zz-midway", { count: 1 }), {
+    async prepare() { await q("update platform_staff set status = 'DEACTIVATED', updated_at = now() where id = $1", [A11]); return null; } });
+  registerWorkHandover(midway);
+  const late11 = await call("POST", `/api/platform/staff/${L11}/hand-over`, A11, { work: { to: U } });
+  unregisterWorkHandover("zz-midway");
+  ok("L11 fail (AG1-LEAVER-LOCK): a sender deactivated between the guard's read and the hand-over is refused (401) and nothing is handed over",
+    d11.status === 200 && (await statusOf(A11)) === "DEACTIVATED" && [401, 403].includes(late11.status) && late11.body.code === "SESSION_REVOKED"
+      && (await ownersOf([l11lead]))[0] === L11 && midway.applied.length === 0,
+    { d11: d11.status, status: late11.status, body: late11.body, lead: await ownersOf([l11lead]), applied: midway.applied.length });
+  const B11 = await person("admin11b", "ADMIN"), ok11 = await call("POST", `/api/platform/staff/${L11}/hand-over`, B11, { work: { to: U } });
+  ok("L11 pass: an active Admin's hand-over of the same person then moves their lead", ok11.status === 200 && (await ownersOf([l11lead]))[0] === U, ok11.body);
+
   // ---------------------------------------------------------------- PF-0c: WorkHandoverPort's contract, every adapter
   // ports/contracts/work-handover-port.contract.ts, run by the fake, by each module's handler (by name) and by every
   // handler the registry holds. Each case seeds a fresh leaver with one item of the kind and a colleague who may take it.
