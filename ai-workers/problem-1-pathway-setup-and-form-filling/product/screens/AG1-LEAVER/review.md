@@ -126,3 +126,23 @@ Scope: `studio/tests/check_csw3_firm_scope.ts:1272,1289-1291`, `studio/tests/che
 - **Run on dff674f:** `tests/check_ag1_leaver_handover.ts`: 95 PASS, 0 FAIL, exit 0. The CS-W3 suite was not run here, as instructed (it needs an isolated copy). The PR body reports 165/165.
 
 Verdict: Approve dff674f75d964132288d0dd9284da9ba555fc7b5
+
+## Diff-only re-review b24e719 (diff 8d6d107..b24e719, REVIEW.md round after Approve, P-293)
+0 Important, 1 Nit, 0 Pre-existing.
+
+Scope: `studio/tests/check_pf6_staff_browser.ts:71-73`, `studio/tests/journeys/j_75.ts:148,152-153`, and the PR body file. Why it changed: pr-suites part 1 failed on f2620bc at PF-6 BR-6. This is a root-cause fix to the test, not a symptom fix. The dialog (`deactivate-dialog.tsx`) now shows `data-act-confirm` only for a person with no open work; otherwise it shows `data-handover-unassign` and `data-handover-confirm`. The Owner (R) has open work, so the old locator could never appear.
+- **`act` picks the right button in every call.** I read all five `act()` calls.
+  - `:115` (`sign-out-everywhere`), `:125` and `:205` (`reactivate`) open `person-panel.tsx:27`'s confirm dialog. It has only `data-act-confirm`, and the deactivate dialog is not open at the same time.
+  - `:119` (X, deactivate with an empty reason) and `:224` (R, BR-6) open the deactivate dialog. That dialog draws exactly one of the two buttons, never both (`some ? … : later ? null : …`), so `.first()` has only one match.
+  - **Loading race.** While the dialog is still reading, a disabled `data-act-confirm` is drawn. `act` fills `data-act-reason` first, and that field is drawn only once the read is done (`d && !later`), so the click always comes after the final button is shown. Playwright also re-resolves a locator whose element is detached.
+- **The check is not weaker.** "Deactivate and leave them unassigned" sends the same `reason` with `work: "skip"`. That is the plain deactivation for a person with work, and it gives no picker error on the client (`how === "unassign"`). The server's BR-6 refusal is shown in `data-act-error` (`err.all`, since it is not a `work`/`tasks` field error). The assertion is still the exact SA-6-44 words plus `status = ACTIVE`. `:119`'s empty-reason case gets the same server words on either button. `:121`'s direct `data-act-confirm` click on X (no work) is unchanged.
+- **J-75's new words match the code.**
+  - The dialog's count reads `${name} has ${d.count} open items.`.
+  - With a receiver chosen, `fillWork` gives `` `${workWords(n)} moved to ${owner}.` `` = "3 open items moved to <Case Manager>.". Here n = moved + unassigned, which is 3 for a leaver who holds only the 3 tasks, as the My Tasks check (`tHas === 3`) agrees.
+  - The new label's "Hand over and deactivate" is the button's text.
+  - The DB checks (`tHas`, `DEACTIVATED`) are unchanged.
+- **The PR body is accurate.** The "Fourth CI fix" section matches the diff and the dialog's rule. Browser suites were not run here, as instructed; the PR body reports PF-6 93/93, J-75 12/12, J-5 41/41 on isolated copies. `j_5.ts:93` still clicks `data-act-confirm`, which is consistent with "J-5 unchanged" if its person has no open work, and the reported 41/41 agrees.
+
+Nit 1 (stale comment, wording): `studio/tests/journeys/j_75.ts:13`, the header still says "… 3 open tasks moved to <Case Manager>", while W8 now checks "open items". Fix: change it to "3 open items moved to <Case Manager>" in a later touch. This does not block.
+
+Verdict: Approve b24e719462a30f90cd902908e3903b66743a2d45
