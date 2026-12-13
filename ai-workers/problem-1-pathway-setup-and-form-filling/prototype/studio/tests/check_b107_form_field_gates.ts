@@ -133,5 +133,20 @@ ok("B107-46 fail: and not beside English, French or Neither (the story's Paper p
 ok("B107-47 pass: before b) is answered the gate cannot tell, so c) stays asked and is not written", !!cGate && evaluate(cGate.gate, {}, []).result === "cannot_tell");
 ok("B107-48 fail: its source quotes the script that disables c) and the form's own enableField that empties it, read 10 Nov 2026, with no escaped quote", !!cGate && !cGate.cite.includes("\\") && /validateLanguageSection/.test(cGate.cite) && /oField\.rawValue = null/.test(cGate.cite) && /Read 10 Nov 2026\.$/.test(cGate.cite));
 
+// ---- QA-439 (QA439-DECIDERS-FIRST): IMM 1294 (06-2026)'s exit script on 6 a) empties and disables b) "Other" beside
+// Myself and Parents; IRM 0002 (03-2021)'s document choice completes its printed request sentence. Read from the data
+// (P-319): with these gates #1643's M2 rule asks "Who will pay" and the request before their details.
+const i1294 = data.editions.find((e) => e.form === "IMM 1294"), irm = data.editions.find((e) => e.form === "IRM 0002");
+const otherPays = i1294?.gates?.find((x) => x.box === "form1[0].Page3[0].Contacts_Row1[0].expensesPaid[0].Other[0]");
+const docOn = irm?.gates?.find((x) => x.box === "IRM_0002[0].Page1[0].existingDocument[0].document[0].documentSelection[0]");
+const pays = (v: unknown) => otherPays ? evaluate(otherPays.gate as PredicateNode, { "case.expenses_paid_by": v }, []).result : "no gate";
+ok("QA439-1 pass: IMM 1294 6 b) \"Other\" is written when the expenses are paid by Other", pays("Other") === true);
+ok("QA439-2 fail: and not beside Myself or Parents (the form's script empties it)", pays("Myself") === false && pays("Parents") === false);
+const req = (v: unknown) => docOn ? evaluate(docOn.gate as PredicateNode, { "case.requests_sex_identifier_change": v }, []).result : "no gate";
+ok("QA439-3 pass: IRM 0002's document choice is written when the request is ticked", req(true) === true);
+ok("QA439-4 fail: and not when it is not", req(false) === false);
+ok("QA439-5 pass: before the deciding answer both gates cannot tell, so the details stay asked", pays(undefined) === "cannot_tell" && req(undefined) === "cannot_tell");
+ok("QA439-6 fail: each source quotes the form (IMM 1294's own exit script; IRM 0002's printed sentence), read 13 Dec 2026, with no escaped quote", !!otherPays && !!docOn && [otherPays, docOn].every((x) => !x.cite.includes("\\") && /Read 13 Dec 2026\./.test(x.cite)) && /Other\.rawValue = null/.test(otherPays.cite) && /request a change in sex or gender identifier/.test(docOn.cite));
+
 console.log(failed ? `\n${failed} failed` : "\nall passed");
 process.exit(failed ? 1 : 0);
