@@ -1,0 +1,2 @@
+Entry points: `ContentStaffActor`, `isContentStaffActor`, `STUDIO_SIDE(path)`, `studioSessionRequest(headers, path)`, `SYSTEM_SESSION` (IJ-4, P-841): a configuration path (every /api path that is neither `CASE_SIDE` nor another guard's) carrying `x-system-session` (our staff's session) or `x-staff-session` (a firm's, refused there) is the Studio door's: ConfigReadGuard and `refuseActorHeader` leave it to `features/studio-staff-door.ts`; the door's marker in `x-actor` makes `actorOf` and `readerOf` give that staff member.
+Tests: `tests/check_ij4_studio_session.ts`
