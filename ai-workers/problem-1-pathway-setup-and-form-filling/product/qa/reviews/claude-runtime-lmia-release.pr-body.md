@@ -1,6 +1,6 @@
 Title: runtime: CS-98r-2 (R1.98) — release lm.high_wage: EMP5626 as an online-only form line (its system stored on the form), a Sample document line, the cited per-position fee
 
-Schema: one nullable column `gov_form_def.online_account` (migration 20261212170000_forms__cs98r2_online_account, rollback.sql beside it). Shared contract: engine/programs.ts and engine/channels.ts (the release check's form-line and field-map rules), engine/snapshot.ts, contracts/form-library.ts. CS-98r-2 (R1.98): release lm.high_wage so an LMIA file can open.
+Schema: one nullable column `gov_form_def.online_account` (migration 20261213050000_forms__cs98r2_online_account, rollback.sql beside it). Shared contract: engine/programs.ts and engine/channels.ts (the release check's form-line and field-map rules), engine/snapshot.ts, contracts/form-library.ts. CS-98r-2 (R1.98): release lm.high_wage so an LMIA file can open.
 
 **CS-98r-2 (Lead 12's row on `lead/2026-12-12`; the ruling "A" on #5845), runtime lane.** One additive migration (Lead 14's option A on #5845). Live AI off, US$0.
 
@@ -59,7 +59,7 @@ Fresh isolated copies built from this branch:
 
 Pure:
 * `check_r2_fee_table.ts` 86/86, `check_b164_no_engine_keys.ts` 68/68, `check_g1_source_register.ts` 53/53, `check_bk15_fees_by_role.ts` 38/38, `check_bk8_biometrics_ages.ts` 19/19, `check_cs98a_corporate_schema.ts` 33/33: each exit 0.
-* `npm run typecheck`: no new type errors (15 known, 0 new). `pr-migration-stamp.sh`: PASS (after main's newest 20261212160000). `migration-additive.py`: no, read first (the ADD CONSTRAINT CHECK, as in the 20261104100000_p319_form_role precedent). `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main`: 413, unchanged.
+* `npm run typecheck`: no new type errors (15 known, 0 new). `pr-migration-stamp.sh`: PASS (after main's newest 20261213010000). `migration-additive.py`: no, read first (the ADD CONSTRAINT CHECK, as in the 20261104100000_p319_form_role precedent). `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main`: 413, unchanged.
 
 Walk: none by screens. API and configuration only; no screen changes, and the Forms tab shows the line as any Online line.
 

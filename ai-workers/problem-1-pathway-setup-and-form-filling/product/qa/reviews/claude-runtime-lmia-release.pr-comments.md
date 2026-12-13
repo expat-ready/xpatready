@@ -13,7 +13,7 @@
 
 Reviewer: Approve <the PR's full head SHA>
 
-2. The migration 20261212170000_forms__cs98r2_online_account is read first: migration-additive.py says "no" because of its ADD CONSTRAINT CHECK, as in the 20261104100000_p319_form_role precedent. Lead 14 said the Lead's read follows on the head.
+2. The migration 20261213050000_forms__cs98r2_online_account is read first: migration-additive.py says "no" because of its ADD CONSTRAINT CHECK, as in the 20261104100000_p319_form_role precedent. Lead 14 said the Lead's read follows on the head.
 
 3. Then: ready, label `review: approved`.
 
@@ -22,3 +22,5 @@ Results on 3256e6ae5f and the commits before it:
 - typecheck: no new errors (15 known).
 - pr-migration-stamp.sh: PASS.
 - pr-body-check: PASS.
+
+4. Re-stamp (13 Dec): pr-rules failed on dbb965e772 with "FAIL  migration slots: 1 new migration(s) against main's newest 20261213010000 (20261212170000_forms__cs98r2_online_account)". The folder is renamed to 20261213050000_forms__cs98r2_online_account; the only change is the path written in its rollback.sql. migration.sql is byte-identical (a git rename at 100%). check_cs98r_lmia_rules.ts passed 102/102 on a fresh isolated copy after the rename. The reviewer's diff-only verdict on the new head is posted as a PR comment by the lane. Post the Approve line on the new head only if that verdict says Approve.
