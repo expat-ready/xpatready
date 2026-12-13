@@ -18,6 +18,7 @@
 // themselves come from Stripe's events, FO-7c). Sample firm only; US$0, no Stripe call, live AI off.
 // Screenshots (deviceScaleFactor 1) in product/screens/fo-7s-money/build/. Run from prototype/:
 //   zsh studio/tools/isolated.sh fo7s2 4762 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_fo7s2_card_browser.ts 4762 xr_studio_fo7s2
+// (CPU_THROTTLE=4 before tsx slows every tab's CPU 4x, as on a slow CI shard; QA-930.)
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -59,10 +60,17 @@ const audits = () => sql(`select count(*) from audit_event where firm_id = '${A}
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));   // LR-183: the shared launch order
 const errs: string[] = [];
+/** QA-930: waits (up to ms) until focus is inside the refusal's focusable box; false only on a timeout (any other error throws). */
+const focusedOnRefusal = (p: Page, ms = 10_000) =>
+  p.waitForFunction(() => !!document.activeElement?.closest("[tabindex='-1']")?.querySelector("[data-card-refused]"), undefined, { timeout: ms }).then(() => true, (e: Error) => { if (e.name === "TimeoutError") return false; throw e; });
+/** What has focus now, for a failed line's detail (review Nit). */
+const focusNow = (p: Page) => p.evaluate(() => (document.activeElement?.outerHTML ?? "none").split(">")[0] + ">");
 const tab = async (token: string, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((t) => { if (!sessionStorage.getItem("xr-staff-session")) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
+  // QA-930: CPU_THROTTLE=4 slows the page's CPU (Chromium's own throttling) to reproduce a slow CI shard.
+  if (Number(process.env.CPU_THROTTLE) > 1) await (await ctx.newCDPSession(p)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.CPU_THROTTLE) });
   return p;
 };
 const open = async (p: Page, q = "") => { await p.goto(`${BASE}/money/settings/getting-paid${q}`); await p.locator('[data-card-words], [data-card-error]').first().waitFor({ timeout: 60_000 }); };
@@ -109,7 +117,28 @@ try {
   await open(po); await po.locator("[data-card-step]").click();
   await po.locator("[data-card-refused]").waitFor({ timeout: 20_000 });
   ok("FO-7s2 S3 pass: on a server with no Stripe key, Connect says \"Card payments are not set up on this server yet. Nothing was changed.\"", (await po.locator("[data-card-refused]").innerText()) === "Card payments are not set up on this server yet. Nothing was changed.");
-  ok("FO-7s2 K pass: after the refusal, focus is on its words, never the page (review m2)", await po.evaluate(() => !!document.activeElement?.closest("[tabindex='-1']")?.querySelector("[data-card-refused]")));
+  // QA-930: the page moves focus in the next animation frame, so the check waits on the focus state, never reads it at once.
+  ok("FO-7s2 K pass: after the refusal, focus is on its words, never the page (review m2)", await focusedOnRefusal(po), await focusNow(po));
+  {
+    // QA-930 (review round 1, Important): the page itself sometimes left focus on the page (its frame ran before the refusal
+    // was drawn, about 1 in 20 by keyboard). Twenty refused Connects by keyboard, each must end with focus on the words.
+    const missed: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      await po.locator("[data-card-step]").focus(); await po.keyboard.press("Enter");
+      if (!(await focusedOnRefusal(po, 5_000))) missed.push(`#${i + 1}: ${await focusNow(po)}`);
+    }
+    ok("FO-7s2 K fail: in 20 refused Connects by keyboard, focus never stays on the page (QA-930)", missed.length === 0, missed);
+  }
+  {
+    // QA-930 fail step: the wait itself catches a refusal that never takes focus (and accepts one focused a frame later).
+    const pz = await browser.newPage();
+    await pz.setContent(`<button id="b">Connect</button><div tabindex="-1" id="n"><span data-card-refused>Refused.</span></div>`);
+    await pz.focus("#b");
+    ok("FO-7s2 K fail: a refusal that never takes focus is caught by the wait (QA-930)", !(await focusedOnRefusal(pz, 1_000)));
+    await pz.evaluate(() => requestAnimationFrame(() => (document.getElementById("n") as HTMLElement).focus()));
+    ok("FO-7s2 K pass: a refusal focused in the next frame is found by the wait (QA-930)", await focusedOnRefusal(pz, 1_000));
+    await pz.close();
+  }
   ok("FO-7s2 S3 fail: nothing was written (no account, no audit line) and the page stayed here", sql(`select status from money_payment_account where firm_id = '${A}'`) === "NOT_CONNECTED" && audits() === before && po.url().startsWith(BASE), { audits: [before, audits()], url: po.url() });
 
   // ---------------------------------------------------------------------------------------------- S4: step-up first, then Stripe
