@@ -1,0 +1,53 @@
+# Golden-journey scorecard, 13 Dec 2026 (3): GJ re-walk (R1.GJ; previous `golden-journeys-2026-12-13b.md`)
+
+**qa milestone golden journeys, lane "GJ re-walk"** (from Lead 7's full-power plan of 13 Dec; P-1009: a journey counts only when proven). The goal is to prove GJ2 and GJ9 now, and then GJ12, GJ8, GJ14, GJ3 and GJ13 as each one's fix merges. This file is updated one batch at a time, with one records PR per proven batch.
+
+The run used a cloud qa copy on main **1624c66b80** (#6660; main had not moved when the records were written, 08:32 UTC). Live AI was off, so the run cost US$0. Nothing in the app was changed. The one test change is qa's own check `tests/qa/check_qa_6409_ij1_after_merge.ts` (d), described under GJ9 below. Every walk and check ran on its own isolated copy, never on :4400, and headless, because a cloud copy has no display. The runners were the same as in 13b: `walk.mjs` for each walk, the pack's own run line for C9.5, `run-suites.sh --only` for the checks, and each qa check's own run line. Logs and recordings stay on the qa copy (`studio/var/walks/gj2-*`, `gj9-*`, `studio/var/suites/`).
+
+**CI on main:** the pr-suites push run on f573c2568 (the IJ-3 merge) is green, run 49084494476. The runs on efcaa44c6 and 1624c66b8 were still running when this was written.
+
+## Batch 1: GJ2 and GJ9 proven (GJ 5/15 in 13b → **7/15** here; 8/15 once qa's GJ11 pass, #6804, merges)
+
+| # | Journey | Result | Evidence on 1624c66b8 (walk or check · PASS/FAIL · exit) | Fix that closed it |
+|---|---|---|---|---|
+| GJ2 | **Sell and bill a firm** | **pass** | j_19 24/0. **j_20 66/0, 66/0, 66/0, three runs in a row** (196 s, 173 s, 163 s). j_21 17/0. j_22 12/0. check_sa4_taxnum 29/29. check_sa4_taxnum_browser 14/14. Every one exit 0. On GitHub: walks run [49087436915](https://github.com/expat-ready/xpatready/actions/runs/49087436915) on efcaa44c6 (the fix's merge), job "walk j_20": success. The keyed steps are unchanged from 13b: walks-stripe 49042630396, where j_91 and j_57 succeeded. | **QA-1085** fixed by QA1085-J20-RACE (#6753, merged efcaa44c6b, test only). The tech lead's bar on #6717 was "j_20 green twice in a row on main", and it is met: green 4 times in a row. **QA-1085 closed.** |
+| GJ9 | **Change and recovery** | **pass** | gate-b: C9.5 49/49 exit 0 (fixture, accept :4440). j_72 31/0. j_61 20/0. j_97 12/0. j_64 27/0. j_5 41/0. check_ij2_firm_from_platform 32/0. check_fo7b_invoices 108/0. check_fo7c2b_card_event 53/0. check_ag11_deact 13/0. **check_ij3_no_actor_header 39/0** (try 2; see below). **check_qa_6409_ij1_after_merge 31/31** (after its (d) update). Every one exit 0. | **QA-622** fixed by IJ-3 (#6564, merged f573c2568c). In the browser, the deactivated Case officer's next click gets 401 with "Your sign-in is no longer valid", and they never read the case again with their session. Off local, `x-actor` alone gets 401 on every case and Studio route (in the test and production boots). **QA-622 closed.** |
+
+### GJ9 step "staff removed": how it was proven (P-1009)
+
+1. **First run of qa's own check, unchanged: 29/31, exit 1.** The two (d) FAIL lines were the check's own assumptions, not the product. They were written before IJ-3, when a refused session fell back to the simulated person.
+   * *No reload:* the person's next requests are refused at the case list (`GET /api/runtime/cases 401`, `at-risk 401`), and the page says "Cases could not be loaded. Your sign-in is no longer valid…". So no case read ever happens, while the old line needed one to happen (`caseReads().length > 0`).
+   * *Reload:* the web no longer sends the ended session (`GET /api/runtime/cases 200 actor=user-O session=false`). On a **local** copy a request with no session still meets the simulated person's door (Known gap Q2). IJ-3 keeps that door on Local only, in its merged body: "Local copies with no session header are unchanged". The page then acts as the Studio's simulated Configuration author, not as the person.
+2. **The decision applies (P-70).** IJ-3's merged design puts the lock-out at "the next request with their session: 401 SESSION_ENDED, on every copy", plus "`x-actor` alone 401 off local". The (d) lines now test exactly that:
+   * no reload: every request after the deactivation is refused, at least one with 401, none answers 200, and the words are on the page;
+   * reload: the ended session is never sent again, and no read with a session answers 200. A note records the Local-only fallback.
+
+   With the pre-IJ-3 code, an ended session read as none, and the case reads answered 200, so the new lines fail there too. They still catch QA-622.
+3. **The off-local half:** check_ij3_no_actor_header boots one copy as local, then test, then production, and gave 39/0. Try 1 timed out at `POST /demo/load` while two other walks were using the machine; try 2 ran alone and passed.
+4. **Not walked:** staging, which a cloud lane cannot reach, so the off-local door is proven on isolated test and production boots. The deactivation walk on staging is R15-C4 (QA-1090, #6782 and #6788, open).
+
+## Still to prove in this lane (as each fix merges; read 13 Dec ~08:4x UTC)
+
+| # | Waits on | State |
+|---|---|---|
+| GJ12 | AG11-DOCCHASE, #6742 | open |
+| GJ8 | HUMAN-REVIEW-1 (QA-1073) | no PR found |
+| GJ14 | SA1B-KEYDATES #6741 (open) and RQ-07-P2 | RQ-07-P2: no PR found |
+| GJ3 | AG18-CASE, #6661 (QA-1069) | open |
+| GJ13 | IJ-3 (**merged**, this batch) and AG1-LEAVER (branch only; row AG1-LEAVER-LOCK in #6784) | waits on AG1-LEAVER |
+
+## Bugs
+
+* **Closed: QA-1085** (Bug · Minor, GJ2) and **QA-622** (Gap · Major, GJ9 and GJ13). Their rows moved word for word to `history/qa-bugs-closed-2026-12-13-gj-rewalk.md`.
+* **No new bug.**
+
+## Questions for the tech lead
+
+1. GJ9 (and QA-622) is proven on a local copy plus isolated test and production boots. On Local, after a reload, the signed-out person falls back to the Studio's simulated person, as IJ-3's body says. I updated qa's own check (d) to that design rather than leave it red. Do you agree that this closes QA-622, with staging left to R15-C4? I recommend yes, because the person's own session is refused at the next request on every copy.
+
+## Not tested, and why
+
+* **Headed walk:** not possible, because a cloud lane has no display. These are scripted person walks, headless.
+* **Shared demo (:4400) and staging:** not walked, because the demo is not served on this cloud copy and a cloud lane cannot reach staging.
+* **Keyed steps (Stripe):** the lane has no keys, so they are read from GitHub runs on main.
+* **Committed PNGs:** the walks rewrote six committed PNGs under `screens/CS-D1u/`. They were restored and not committed (the same as in 13b).
