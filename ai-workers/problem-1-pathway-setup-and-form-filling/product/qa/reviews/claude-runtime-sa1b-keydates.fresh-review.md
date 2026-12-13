@@ -105,3 +105,51 @@ Not a finding: the column without a foreign key (with its reason, CS-C1 DW7), th
 Round 1's findings are all fixed. R2-1 is a new Important inside this diff on a risky (migration) PR, and it is still open after round 2. Under REVIEW.md §6 that is a **Block**, and the tech lead decides: fix in a round 3 with `Lead allows round 3:`, or a fresh reviewer.
 
 Fresh reviewer: Block 2d1527721d6390d071e0abab71e2d85e4c5f528f
+
+---
+
+## Round 3 (diff 2d1527721d..03bb1e4e36)
+
+A fresh reviewer, diff only (REVIEW.md §6, P-277). I read only `git diff 2d1527721d6390d071e0abab71e2d85e4c5f528f 03bb1e4e36cea083874e1cea075e20f5e2f39fd5` (the code paths under `prototype/studio`). It is still a **risky PR** (a migration, REVIEW.md §5).
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+### What I ran (13 Dec, Postgres 127.0.0.1:54329, head 03bb1e4e36)
+* `check_sa1b_keydates.ts`: **28/28 passed**, exit 0. The new K4 fail line and the second K12 pass line are included.
+* `check_pf12_walls.ts`: **111 passed, 0 failed**, exit 0. At 2d1527721d it was 110 passed and 1 failed.
+* `check_csdl3_milestones.ts`: **43/43 passed**, exit 0.
+* My own scratch database with every migration applied. I listed the triggers on `case_milestone` in the order they fire, which is by name: `0_pf12_firm_first`, `case_cases_firm_fill`, `case_milestone_insert`, `case_milestone_no_delete`, `case_milestone_no_truncate`, `case_milestone_no_update`, `sa1b_status_expiry_decision_insert`, `sa1b_status_expiry_decision_update`.
+  * All four functions are `prosecdef = t`, owner `xr_wall_reader`, `search_path=pg_catalog, public, pg_temp`.
+  * CS-DL3's two functions keep CS-W4's ACL.
+
+### Earlier findings
+| # | Status | Evidence |
+|---|---|---|
+| R2-1 Important (CS-W4's walls stripped from CS-DL3's functions) | **Fixed, root cause** | The migration no longer touches `case_milestone_refuse_change` or `case_milestone_check_insert`; K12 asserts that neither name appears in `migration.sql`. The checks move to two new functions, which take PF-12 (firm walls) the way RQ-07 does (`20261212160000_shared__rq07_case_links/migration.sql:83-95`): `GRANT CREATE` while the owner changes, `SECURITY DEFINER`, pinned search_path, owner `xr_wall_reader`, then `REVOKE CREATE`. The rollback only drops the new objects. CS-DL3's functions are the same before the migration, after it, after the rollback and after it runs again (the K12 `walls()` comparison, and my catalogue read). `check_pf12_walls` is green. |
+| Breaker M1 Major (the migration cannot run again after a rollback that kept rows) | **Fixed, root cause** | The CHECK is now one-way, `decision_id IS NULL OR milestone_key = 'status_expiry'`. "A status expiry needs a decision" is enforced on new rows only, in `case_milestone_decision_check_insert`. Kept rows with a NULL decision therefore pass `ADD CONSTRAINT`. The second K12 pass line runs the rollback with status expiry steps kept, runs the migration again, and sees more than 0 kept NULL rows. One leftover from this is Nit 2. |
+| Breaker m3 Minor (no upper limit on the date) | Fixed | `case-status-expiry.ts:60-63`: dates more than 10 years after today (the firm's day) get 422 `DATE_TOO_FAR` at `expiresOn`. The limit is labelled Sample in the comment. On 29 Feb the limit string still compares correctly as text. K4 fail covers 2072 (refused) and exactly +10 years (accepted). |
+
+### Semantics checked (no finding)
+* **Insert of a status expiry with no decision:** refused by the new insert trigger with check_violation (K12 fail, `/names the decision whose letter gave it/`).
+* **Insert of another step that names a decision:** refused by `case_milestone_decision_check` (K12 fail).
+* **A refused decision, or another case's decision:** refused by the new insert trigger (K12 fail).
+* **Cancel that also changes `decision_id`:** CS-DL3's `case_milestone_no_update` fires first, because it sorts before `sa1b_…`. Its column list does not include `decision_id`, so it lets the cancel through and sets `cancelled_at`. `sa1b_status_expiry_decision_update` then refuses it with restrict_violation (K12 fail). Any other UPDATE or DELETE is still refused by CS-DL3 first. The new update trigger does not modify NEW, so the order costs nothing.
+* **Deleting the case:** the case's cascade still passes, because the new triggers are INSERT and UPDATE only.
+* **Trigger names:** kept outside `case_milestone%` (CS-DL3 M1's own list), as the migration says.
+* **Rollback:** `DROP FUNCTION` on functions owned by `xr_wall_reader` needs the same membership as RQ-07's rollback. This is not new.
+
+### Nits
+1. **Nit: a grant that does nothing; differs from the pattern (PF-12 wall pattern).** `prisma/migrations/20261213050000_cases__sa1b_keydates_decision/migration.sql:66-67`: `GRANT EXECUTE … TO current_user` runs while the migration role still owns the function, so it adds nothing. The next line hands ownership to `xr_wall_reader`, and the ACL ends as `{xr_wall_reader=X/xr_wall_reader}` (I read it from the catalogue). CS-W4 (`20261206094900_shared__csw4_case_walls/migration.sql:57-64`) changes the owner first and then grants, which leaves `xr_studio=X`. Either way the effect is safe (a trigger fires without EXECUTE), and it matches RQ-07's end state. Fix: move the `OWNER TO` line above the REVOKE and GRANT as CS-W4 does, or drop the GRANT line.
+2. **Nit: after rollback and running again, a kept status expiry is invisible to the per-filing rule (documentation gap; leftover of the M1 fix).**
+   * Where: `api/src/features/case-status-expiry.ts:67-68` counts open status expiries only through `decisionId IN (the filing's decisions)`. The rollback text is at `rollback.sql:1-3`.
+   * What goes wrong: a kept row, now with a NULL decision, is not counted, so the same filing can get a second open status expiry. Both rows' reminders would fire.
+   * Reach: only rows recorded before a rollback, and the rollback already says "export them first".
+   * Fix: in the rollback's header, say "after the migration runs again, cancel each kept status expiry and record it again from its decision". Or, if you want, count open `status_expiry` rows with a NULL decision on the case as blocking too.
+
+### Journey test (reviewer role)
+Score: **not applicable** (as in round 1). This diff is a migration, a service check and test lines, with no screen.
+
+### Verdict
+R2-1 is fixed at the root, and so are breaker M1 and m3. No new Important. The two Nits do not block. **Approve** for 03bb1e4e36.
+
+Fresh reviewer: Approve 03bb1e4e36cea083874e1cea075e20f5e2f39fd5
