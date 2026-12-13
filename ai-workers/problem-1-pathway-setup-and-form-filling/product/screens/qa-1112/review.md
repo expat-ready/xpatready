@@ -78,3 +78,4 @@ Copy read through the door (check output): pay-expired is "This link has expired
 Journey score unchanged at 8.5/10. Its plain-words half point now rests only on Nit R2-1.
 
 Reviewer: Approve fff845e0596f352178599d2eacce2674b564cc53
+Reviewer: Approve 08dd17786fbb194963d6aa52d06112261dcbef6a (records-only diff since fff845e059)
