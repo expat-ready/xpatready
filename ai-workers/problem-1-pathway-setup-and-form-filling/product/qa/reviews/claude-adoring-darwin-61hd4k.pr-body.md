@@ -24,7 +24,7 @@ Touch list: `api/src/platform/messages/templates/registry.ts`, `templates.ts`, `
 Docs read: none (no new library API; `Intl.DateTimeFormat`/`NumberFormat`, Nest, Prisma and zod as already used in these files).
 
 ## Checks and results
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_sa5_case_fields.ts`: **15/15 PASS, 0 FAIL, exit 0** (D1-D6, each a pass and a fail; the real send path on a scratch database with every migration, and the fake). It fails on today's main (its imports do not exist there).
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_sa5_case_fields.ts`: **23/23 PASS, 0 FAIL, exit 0** (D1-D6, each a pass and a fail, and R2: the review round 1 findings, below; the real send path on a scratch database with every migration, and the fake). It fails on today's main (its imports do not exist there).
 * Unchanged suites, still green: `check_pf19b_sending.ts` **42/42** (MessagePort's contract on Messages and fakeMessages), `check_pf19b_mail.ts` **29/29**, `check_pf120_templates.ts` **38/38**, `check_features_registry.ts` **27/27**, all exit 0.
 * `tsc -p api/tsconfig.json --noEmit`: exit 0; `tsc -p web/tsconfig.json --noEmit`: exit 0; eslint on the touched files: clean.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base. `module-cards.py`: exit 0.
@@ -38,7 +38,7 @@ Done when: `check_sa5_case_fields.ts` exits 0, with a pass and a fail each, for 
 * an unknown field in a case template is refused at publish;
 * plus the common conditions (fails on today's main, suites of touched files green, US$0).
 
-Stop after 3 tries. Tries used: 3 (try 1: fixture setup errors, no check ran; try 2: 14/15, D1 — the tz finding below; try 3: 15/15).
+Stop after 3 tries. Tries used on the row's test: 3 (try 1: fixture setup errors, no check ran; try 2: 14/15, D1 — the tz finding below; try 3: 15/15).
 
 Mutation: three wrong builds were run against the check, each caught, then restored:
 * the firm's zone ignored (UTC): D1 pass fails (14/15);
@@ -47,6 +47,15 @@ Mutation: three wrong builds were run against the check, each caught, then resto
 
 ## Challenge (never deviate silently)
 The row's test says "'today' at 07:30 UTC renders the previous day's date". This runtime's time-zone data (Node 22.23.5, IANA tz 2026e) has British Columbia on daylight time all year from November 2026: `new Date("2026-12-13T07:30:00Z").toLocaleString("en-US", { timeZone: "America/Vancouver", timeZoneName: "short" })` gives `12/13/2026, 12:30:00 AM PDT`, the same day. The test uses **06:30 UTC**, which is the previous day under either offset (22:30 PST, 23:30 PDT), so it holds whichever tz data a runner has; the rule it proves (the firm's zone moves the day) is the row's. Recommendation: the Lead corrects the row's "07:30" to "06:30".
+
+## Review
+* **Round 1** on `57e28ae8833c921d8fe5c4897b836b2c88b74875`: reviewer **Approve** (0 Important, 3 Nit, 1 Pre-existing; journey score 9.5/10; `screens/SA5-CASE-FIELDS/review.md`); breaker 1 Major, 7 Minor (`screens/SA5-CASE-FIELDS/break-report.md`). The worse of the two: **Changes**. Each answered, fixed in `52f27b3a855b2ae881e929471d256ab67bf4e561` with a line in the test (R2):
+  * Breaker B1 (Major), a list field accepted in the subject, which the send path refuses (a line break): fixed, refused at publish, named; fail test R2 B1.
+  * B2 the number matched as a substring: fixed, a whole token in any letter case (R2 B2). B3 a cut split one visible character: fixed, whole characters by `Intl.Segmenter` (R2 B3). B4 a case whose checklist cannot be read failed the whole preview: fixed, the documents read missing and the other values fill (R2 B4). B5 `%`/`_` as wildcards: fixed, escaped (R2 B5; the leads' search has the same pattern, Pre-existing, not touched). B6 duplicates: fixed, each item once (R2 B6). B7 "-0.00": fixed (R2 B7); "XYZ" stays accepted as a three-letter code (no currency list exists; Unconfirmed which to allow). B8 the browser test read every group's "whose": fixed, the lead group only.
+  * B4's other half (opening a preview materialises `checklist_line` rows through `CaseChecklists.stored`): that is the existing read's behaviour on every checklist read, not this row's; left as is.
+  * Reviewer Nit 1 (the real provider is stubbed in D3): the walk below runs the real provider and binding on a released case; R2 adds a check that the open states are checklist line states. Nit 2 (the case number parsed from the label, wrapping): fixed, the case list returns `number` and it is drawn `whitespace-nowrap`. Nit 3 (no fail test for email-only): fixed, R2 (WhatsApp unchanged; there is no SMS channel).
+  * Pre-existing: the golden copy's client has the whole name in given names ("Dear Priya Raman"): the front office's `nameParts` keeps a display-name-only person that way (`ports/fo-person.ts:109`). Not this row's.
+* **Walk at 1440 px** on `57e28ae8` (re-run on `52f27b3a`: pending, reported in a PR comment) (an isolated copy started and stopped in the same command, `demo-golden.sh` loaded): Owner → Templates → Case messages → Documents needed → the Sample case preview (today's date in words, two documents on two lines) → a real case, C-2026-00001, picked by number: its own outstanding document fills; no page error. `check_pf19s_templates_browser.ts` on the same copy: 30/30, exit 0.
 
 Card: `api/src/platform/MODULE.rows/SA5-CASE-FIELDS.md` and `api/src/MODULE.cases.rows/SA5-CASE-FIELDS.md` (entry points, test).
 
