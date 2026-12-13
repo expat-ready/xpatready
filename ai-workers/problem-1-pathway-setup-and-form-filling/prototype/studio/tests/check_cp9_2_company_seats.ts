@@ -267,17 +267,41 @@ try {
   ok("CP9-2 S1 pass (BR-10): once no live PRIMARY seat is left, the primary contact is seated again (a new seat; the account kept, no new email)", reprim.status === 200 && reprim.body.sent === false
     && seatsOf(CO).split(",").filter((x) => x === "PRIMARY:ACTIVE").length === 1 && (await seatRule(PP, CO)).ok?.status === "ACTIVE", reprim.body);
 
+  // Review N2: revoking one seat: a seat-only person is signed out at once; a person who is also an individual client is not.
+  const tPp2 = String((await clientSignIn("primary.co@example.test")).body.token);
+  const primSeat = reprim.body.seats.find((s) => s.kind === "PRIMARY" && s.status === "ACTIVE")!.seatId;
+  const revPrim = await co(tOwner, CO, `seats/${primSeat}/revoke`, { reason: "Changed role" });
+  const meP2 = await call(base, "GET", "/api/portal/me", { token: tPp2 });
+  ok("CP9-2 S4 pass (N2): revoking the seat-only primary contact's seat → REVOKED, their live session refused at once (401 SESSION_ENDED)", revPrim.status === 200
+    && revPrim.body.seats.find((s) => s.seatId === primSeat)?.status === "REVOKED" && meP2.status === 401 && meP2.body.code === "SESSION_ENDED", [revPrim.body, meP2.body]);
+  extra(true);
+  const hr2 = await co(tOwner, CO, "seats", { contactId: KH }), hrSeat = hr2.body.seats.find((s) => s.personId === PH && s.status === "ACTIVE")?.seatId ?? "";
+  const revHr = await co(tOwner, CO, `seats/${hrSeat}/revoke`);
+  ok("CP9-2 S4 fail (N2, Q2): revoking the seat of a person who is also an individual client keeps their session and their own case", hr2.status === 200 && revHr.status === 200
+    && (await call(base, "GET", "/api/portal/me", { token: tHh })).status === 200 && (await seatRule(PH, CO)).code === "SEAT_REVOKED", [hr2.body, revHr.body]);
+
+  // Review I2: re-seating a contact whose account staff revoked is PF-4pw's re-invite: agent/portal:manage, never invite alone.
+  const revO = await person(tOwner, PO, "revoke", { reason: "Left the company" });
+  const sentBefore = outbox(PO);
+  const coReinvite = await co(tOfficer, CO, "seats", { contactId: KO });
+  ok("CP9-2 S5 fail (I2): a Case Officer (invite, no manage) seating a contact whose account was revoked → 403, nothing sent, the account stays REVOKED",
+    revO.body.status === "REVOKED" && coReinvite.status === 403 && outbox(PO) === sentBefore && accountOf(PO) === "REVOKED", coReinvite.body);
+  const ownReinvite = await co(tOwner, CO, "seats", { contactId: KO });
+  ok("CP9-2 S5 pass (I2): an Owner (manage) re-seats them: a fresh invitation, the account PENDING_ACTIVATION, a new ADDITIONAL seat",
+    ownReinvite.status === 200 && ownReinvite.body.sent === true && accountOf(PO) === "PENDING_ACTIVATION" && ownReinvite.body.seats.filter((s) => s.personId === PO && s.status === "ACTIVE").length === 1, ownReinvite.body);
+  extra(false);
+
   // S6: an individual principal's invite still passes
   const ind = await person(tOwner, PI, "invite");
   ok("CP9-2 S6 pass: an individual principal's invite still passes on the person route (PENDING_ACTIVATION)", ind.status === 200 && ind.body.status === "PENDING_ACTIVATION" && accountOf(PI) === "PENDING_ACTIVATION", ind.body);
 
   // S5: audit
-  ok("CP9-2 S5 pass: each action wrote one line: 6 seats granted (firm A: primary, other, hr, late, primary again), 1 paused, 1 restored, 2 company revokes",
-    lines("platform.client.seat_granted") === 5 && lines("platform.client.seat_suspended") === 1 && lines("platform.client.seat_unsuspended") === 1 && lines("platform.client.company_access_revoked") === 2,
+  ok("CP9-2 S5 pass: each action wrote one line: 7 seats granted (firm A: primary, other, hr, late, primary again, hr again, other again), 1 paused, 1 restored, 2 seats revoked, 2 company revokes",
+    lines("platform.client.seat_granted") === 7 && lines("platform.client.seat_revoked") === 2 && lines("platform.client.seat_suspended") === 1 && lines("platform.client.seat_unsuspended") === 1 && lines("platform.client.company_access_revoked") === 2,
     ["seat_granted", "seat_suspended", "seat_unsuspended", "company_access_revoked"].map((a) => lines(`platform.client.${a}`)));
   ok("CP9-2 S5 pass: the company revoke line names the seats ended and the accounts signed out (3 seat-only: primary, other, late; hr kept)",
     sql(`select (detail->>'seats') || ' ' || (detail->>'sessionsEnded') || ' ' || (detail->>'reason') from audit_event where action = 'platform.client.company_access_revoked' and firm_id = '${FA}' order by seq limit 1`) === "4 3 Engagement ended");
-  ok("CP9-2 S5 fail: refused actions wrote no line and no seat or company line holds an email address", lines("platform.client.seat_revoked") === 0
+  ok("CP9-2 S5 fail: refused actions (403, 409) wrote no line and no seat or company line holds an email address", lines("platform.client.invitation_not_sent") === 0
     && sql(`select count(*) from audit_event where entity in ('platform_client_seat', 'fo_company') and action like 'platform.client.%' and (detail::text ~ '@' or summary ~ '@')`) === "0");
   const callers = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? callers(join(dir, e.name)) : /\.ts$/.test(e.name) && /\binviteSeat\b/.test(readFileSync(join(dir, e.name), "utf8")) ? [join(dir, e.name).slice(STUDIO.length + 1)] : []);
   ok("CP9-2 S5 fail: nothing seats by itself: only the staff seat routes call the seat invitation", callers(join(STUDIO, "api", "src")).sort().join() === ["api/src/platform/client-identity/staff/company-seats.ts", "api/src/platform/client-identity/staff/service.ts"].join(), callers(join(STUDIO, "api", "src")));

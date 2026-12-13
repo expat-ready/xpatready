@@ -138,6 +138,8 @@ export class CompanySeats {
       for (const p of people) await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`portal-access:${firm}:${p}`}))`;
       await lockCompany(tx, firm, companyId);
       const seats = await this.liveSeats(tx, firm, companyId);
+      // A seat granted between the first read and the locks: its person is not locked; answer "try again" rather than lock out of order.
+      if (seats.some((s) => !people.includes(s.personId))) problem(409, "Try again", "A seat was added to this company just now. Revoke the company's access again.", { code: "SEATS_CHANGED" });
       const now = this.clock.now();
       let ended = 0;
       for (const s of seats) {
@@ -169,6 +171,9 @@ export class CompanySeats {
       make: async (tx, accountId) => { await this.makeSeat(tx, firm, by, companyId, contact.id, accountId, contact.personId, kind, true); },
     };
     const existing = await withFirm(firm, () => this.db.platClientAccount.findFirst({ where: firmScope(firm, { personId: contact.personId }), select: { status: true } }));
+    // A revoked account's re-invite is PF-4pw's agent/portal:manage action (AG-15-8): agent/portal:invite alone never undoes a revoke.
+    if (existing?.status === "REVOKED" && !ctx.keys.includes(MANAGE_KEY))
+      problem(403, "Not allowed", "This contact's portal access was revoked. Re-inviting them needs the permission to manage portal access.", { code: "FORBIDDEN", missing: MANAGE_KEY });
     if (!existing || existing.status === "NOT_INVITED" || existing.status === "REVOKED") {
       const r = await this.access.inviteSeat(ctx, contact.personId, existing?.status === "REVOKED" ? "reinvite" : "invite", hook);
       return { sent: r.sent, message: r.message, ...(await this.view(ctx, companyId)) };
@@ -211,7 +216,7 @@ export class CompanySeats {
     const firm = ctx.firmId, by = actorWord(ctx.staffId);
     await withFirm(firm, () => this.db.$transaction(async (tx) => {
       await this.company(tx, firm, companyId);
-      const pre = await this.seatOf(tx, firm, companyId, seatId);
+      const pre = await this.seatOf(tx, firm, companyId, seatId, false);   // no row lock yet: person, company, then rows (revokeCompany's order)
       await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`portal-access:${firm}:${pre.personId}`}))`;
       await lockCompany(tx, firm, companyId);
       const s = await this.seatOf(tx, firm, companyId, seatId);
@@ -246,10 +251,15 @@ export class CompanySeats {
       where s.firm_id = ${firm}::uuid and s.fo_company_id = ${companyId}::uuid and s.status <> 'REVOKED' order by s.created_at, s.id for update of s`);
   }
 
-  private async seatOf(tx: Tx, firm: string, companyId: string, seatId: string): Promise<Seat> {
-    const [s] = await tx.$queryRaw<Seat[]>`select s.id::text as id, s.account_id::text as "accountId", a.person_id::text as "personId", s.kind::text as kind, s.status::text as status
+  private async seatOf(tx: Tx, firm: string, companyId: string, seatId: string, lock = true): Promise<Seat> {
+    const rows = lock
+      ? await tx.$queryRaw<Seat[]>`select s.id::text as id, s.account_id::text as "accountId", a.person_id::text as "personId", s.kind::text as kind, s.status::text as status
       from platform_client_seat s join platform_client_account a on a.id = s.account_id and a.firm_id = s.firm_id
-      where s.firm_id = ${firm}::uuid and s.fo_company_id = ${companyId}::uuid and s.id = ${seatId.toLowerCase()}::uuid for update of s`;
+      where s.firm_id = ${firm}::uuid and s.fo_company_id = ${companyId}::uuid and s.id = ${seatId.toLowerCase()}::uuid for update of s`
+      : await tx.$queryRaw<Seat[]>`select s.id::text as id, s.account_id::text as "accountId", a.person_id::text as "personId", s.kind::text as kind, s.status::text as status
+      from platform_client_seat s join platform_client_account a on a.id = s.account_id and a.firm_id = s.firm_id
+      where s.firm_id = ${firm}::uuid and s.fo_company_id = ${companyId}::uuid and s.id = ${seatId.toLowerCase()}::uuid`;
+    const s = rows[0];
     return s ?? notInFirm("seat");
   }
 
