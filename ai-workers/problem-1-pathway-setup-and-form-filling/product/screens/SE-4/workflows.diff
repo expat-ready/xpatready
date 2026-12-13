@@ -1,9 +1,12 @@
-24a25,29
-> # SE-4 (concept, screens/SE-4/concept.md; proposed, the founder merges): kind "estate" gives each Sample firm staff
+25c25,30
+< # Cost: GitHub minutes (public repository: US$0) and one Fargate task of a few minutes (Sample sizes).
+---
+> # SE-4c (concept: screens/SE-4/concept.md; the founder merges this file): kind "estate" gives each Sample firm staff
 > # member the seed made (samples/firms.json, sample-firm) a real sign-in, the same way and into the same secret: the task
 > # runs tools/staging-member.ts --attach-in-task (binds a staff-pool sign-in to the seeded row; never invites, never adds a
 > # person or a role), then steps 3-5 per person, merged as {"estate": {"<actor id>": {...}}}. Kinds "wall" and "leaver"
 > # are unchanged.
+> # Cost: GitHub minutes (public repository: US$0) and one Fargate task of a few minutes (Sample sizes; estate: one per person).
 36c41
 <         description: "wall: check 8's second-firm user (SEC-1); leaver: the staging walk's Case officer of the smoke firm (R15-C4)"
 ---
@@ -20,7 +23,6 @@
 <       - name: the wall user or the leaver (tools/staging-wall-user.sh, WALL_KIND; dry run unless dry_run is false)
 ---
 >       - name: the wall user, the leaver or the estate (tools/staging-wall-user.sh, WALL_KIND; dry run unless dry_run is false)
-98c103
-<           if grep -qE '^WARN  (wall|leaver):' "$log"; then echo "::warning::the $WALL_KIND user has pending terms: deploy-smoke check 8 or the deactivation walk meets the terms gate until a separate, named run accepts them (the tech lead)"; fi
----
->           if grep -qE '^WARN  (wall|leaver|estate):' "$log"; then echo "::warning::the $WALL_KIND user has pending terms: deploy-smoke check 8 or the deactivation walk meets the terms gate until a separate, named run accepts them (the tech lead)"; fi
+98a104,105
+>           # SE-4 (break m4 on SE-4b): the estate's lines name each person (WARN  estate-<actor id>: ...): missing on staging or pending terms
+>           if grep -qE '^WARN  estate-[A-Za-z0-9_-]+:' "$log"; then echo "::warning::$(grep -cE '^WARN  estate-[A-Za-z0-9_-]+:' "$log") estate person(s) are missing on staging or have pending terms: each WARN line above names the person and what is left (the tech lead)"; fi

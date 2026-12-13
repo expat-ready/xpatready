@@ -42,6 +42,14 @@ Docs read: none (no new library API)
 
 The challenge's question for the founder (Sample staging passwords in the secret the staging deploy role reads; recommended: yes, the smoke user is already there) is left for the Lead.
 
+**After approval: SE-4c's proposed file updated (for the Lead's workflow PR).** `screens/SE-4/staging-wall-user.yml.proposed` and `workflows.diff` now match main's workflow, which already has #6788's leaver kind, plus SE-4's lines. The update has one fix:
+* The job's estate WARN lines read `WARN  estate-<actor id>:` (SE-4b), which the earlier grep `^WARN  (wall|leaver|estate):` never matched (break m4 on SE-4b).
+* A separate line now matches `^WARN  estate-[A-Za-z0-9_-]+:` and prints one `::warning::` with the count.
+* I tried it on two sample logs: with two estate WARNs it warns once and names 2 people; with none, nothing. The earlier grep matched neither log.
+* `check-workflow-security.sh` passed 24/24 on it, and it parses as YAML.
+
+The runtime copy does not change workflow files (P-314), so the Lead's PR copies this file to `.github/workflows/staging-wall-user.yml` after SE-4a and SE-4b merge, and the founder merges it.
+
 **Questions for the tech lead** (concept §6, recommendation first)
 1. **Platform Owner on staging (d).** Recommend a new row, PF-4s-STG (runtime + deploy; Lead reads; breaker). It would wire our own staff's Cognito settings, prove the two-step and add an in-task first Platform Owner. The Platform Owner then leaves SE-4's Done when.
 2. **Seats on `sample-firm` on staging.** Likely 5 of 5 already: the smoke user, R15-C4's leaver, and the 3 seeded rows if they are there. SE-2's person would be a sixth. Recommend: read the number from SE-4a's dry run, then put design-page Question 2 to the founder again.
