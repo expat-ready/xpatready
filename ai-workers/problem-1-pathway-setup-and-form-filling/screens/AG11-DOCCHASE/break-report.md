@@ -67,3 +67,20 @@ Line numbers are at 260fca5a08 and refer to `prototype/studio/`.
   * The chain carries its cadence in the job payload.
 * **Who counts as the client:** staff never hold the `answer` duty (`identity/keys.ts:42-49`). The staff door passes the staff actor's id, and the client-link door only reaches the link's own line. So a staff upload is never counted as the client's.
 * **Message content:** only the line's name, its due date, and the firm's or the registry's wording. No other person's names and no internal state words (apart from finding 1).
+
+## Re-check (0d7cae0da56b8388d46e6c7c668958f22c1be125)
+Diff-only, `git diff 260fca5..0d7cae0`. Suite: `tsx tests/check_ag11_docchase.ts` on 54329 → **32/32 passed**. Not on port 4400.
+* **1 (draft names) fixed.** `names()` now calls the injected `typeName` (`chase.ts:188-194`), wired to `CaseChecklists.typeName` (pinned release, `features/case-document-chase.ts:35-36`); the live-library read is gone. Gap: the test injects a fake `PINNED` map (`check_ag11_docchase.ts:89`), so "no draft name" (`:143`) cannot fail; the real wiring has no test here.
+* **2 (partial set counted as asked) fixed** for the case reported: `met &&` plus a `document.requested` count for the line (`case-checklist.ts:660`); test `:209-215` (line set to Requested by SQL, `set: null`).
+* **3 (per-member acks) fixed in code** (`met` gate). No test runs a real set (`upload()` passes `set: null`, `:186`).
+* **4 (closed-case receipt) fixed:** `chase.ts:218`; test `:216-220`.
+* **5 (one bad event stalls all) fixed:** retry map, `seen` moves on (`chase.ts:123-145`); test `:270-281` (another firm's request queued in the same sweep). The drop after `EVENT_RETRIES` (30) and a ZodError on a retried event are not tested.
+* **6 (Off or closed ends the chase) fixed:** `more` is kept (`chase.ts:257`, `:270`); tests `:229-245`.
+
+### Attacks on the fixes
+* **New, Nit: a set line asked again after Rejected can lose its receipt.** A line Received from a client's upload that nobody asked for, then Rejected (reject writes no `document.requested`; the only writer is `case-checklist.ts:474`). The client uploads member 1 of an all-of set: `met` is false, so no event is written and the line moves to Requested. Member 2: the state is Requested, the request count is 0, so no event. Result: no acknowledgement and no review task for a file staff asked for again. Before the fix, member 1 wrote one. Found by reading `:646`/`:660`; not run.
+* **Nit:** the guard counts *any* `document.requested` the line ever had, so a request that was later withdrawn still counts as asked.
+* **Nit (cost):** `typeName` runs once per line, and each call does `reachByLink` plus a snapshot on `this.db`, outside the open chase transaction. So a 20-line chase holds one connection and does 20 case reads on another. A 404 from `reachByLink` would fail the whole job.
+* **Held:** the retry list (`again`) and new events (`fresh`) never overlap (seq ≤ `seen` vs > `seen`). A retried request keeps its first job key (`requestedAt`), so it still makes one chain. A closed case's kept chain ends at `reminders`. An Off row still makes the review task.
+
+**Verdict on 0d7cae0da56b8388d46e6c7c668958f22c1be125: approved with nits.** All 3 Important findings are fixed; the new finding is a Nit.

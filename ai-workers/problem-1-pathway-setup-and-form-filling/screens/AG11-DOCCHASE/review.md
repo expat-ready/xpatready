@@ -69,3 +69,45 @@ This is why the suite has to walk its FakeClock around the real time (`tests/che
 Changes requested: fix finding 1 with a failing check first. Findings 2 and 3 are optional.
 
 Reviewer: Changes e3aa70652fbf14782bc89d2a9f17a4b26aa54ec2
+
+# Round 2 (0d7cae0da56b8388d46e6c7c668958f22c1be125)
+
+Diff only (P-277): `git diff e3aa706..0d7cae0`. Ran `node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_ag11_docchase.ts` from `prototype/studio` (postgres on 54329, app not started): **32/32 passed**. Journey score: not applicable (no screen, as in round 1).
+
+**0 Important, 3 Nit, 0 Pre-existing.**
+
+## Earlier findings
+| Finding | Status | Evidence |
+|---|---|---|
+| Review 1 (Important): notice not gated on send | Fixed | `chase.ts` computes `sent` (not repeated, not SUPPRESSED/FAILED/BOUNCED) before `notify`, which runs only `if (sent && …)`. R1 checks: a SUPPRESSED stub gives 0 sends and 0 notices; the same job run twice gives 1 send and 1 notice (`calls` counts every `notify` call, not the fake's de-duplicated records). |
+| Review 2 (Nit): stale read | Fixed | Lines are re-read `FOR SHARE` inside the send's transaction; `storeOnLine`'s `updateMany` on the line waits for the commit. No check proves the race (acceptable for a Nit). |
+| Review 3 (Nit): sweep skips a failed event | Fixed | A failed seq goes into `retry` and is read again first on each later sweep, up to `EVENT_RETRIES` (30, Sample), then dropped with `document_chase_event_dropped`; a ZodError is dropped at once. R1 "review N2" check: read twice, queued once. |
+| Break I1: draft names | Fixed | `names()` now uses the injected `typeName` (`CaseChecklists.typeName`, the case's pinned release); `documentType` is no longer read. The library query is gone. See Nit 2. |
+| Break I2: partial set counted as asked | Fixed | `case-checklist.ts:660` now needs `met`, and for a Requested line at least one `document.requested` for that line. A1 "break I2" check: 0 events, 0 acks, 0 tasks. |
+| Break I3: one firm's event stalls all | Fixed | `seen` now always moves on; failures retry on the side. R1 "break I3" check: firm B's request is queued in the same sweep as firm A's failing one, and firm A's is queued once it stops failing. |
+| Break n4: per-member acks | Fixed | the `met` guard: an "all of" set writes `document.received` once, on the file that completes it. |
+| Break n5: closed-case receipt | Fixed | `onReceived` returns `case closed` when `status !== "OPEN"`; A1 "break n5" check. |
+| Break n6: Off/close ends chain | Fixed | Off and closed now return `more: p.n < reminders`. Two O1 "break n6" checks: On again, the day-12 reminder comes; reopened, the day-12 reminder comes. The behaviour now differs from the engine's `setOn` (which ends runs); the row text says so. That is the tech lead's call (round-1 question), not a finding. |
+
+## New findings in the diff
+
+### 1. Nit: FOR SHARE can deadlock with an upload whose file also meets another line of the same request
+`api/src/documents/chase.ts:265` with `api/src/case-checklist.ts:647` and `:679` (`recount`). **Bug class:** lock-order deadlock.
+The upload locks its own line, then `recount` updates any other line the same file meets. The chase share-locks every line of the request in one statement, in no set order. If the chase gets line B first and the upload holds line A, each waits on the other. Postgres aborts one side: either the chase job retries, or the client's upload fails with a 500. This is rare, because it needs one file to meet two lines of one request at the very moment the chase runs.
+**Fix:** take the share lock with `NOWAIT` and, on a lock error, end the job so it retries (or skip this reminder). Or lock only after reading `mine`, in `ORDER BY id`, and have `recount` lock its lines in the same order.
+
+### 2. Nit: the real name source is not exercised
+`tests/check_ag11_docchase.ts:89` stubs `typeName` with a map, and `features/case-document-chase.ts:36` wires it in. A wrong wiring (for example the type key, or the library's draft) would still pass. The "no draft name" check (C2 fail, break I1) only shows that the stub is used.
+**Fix:** in one check, pass `typeName` from a real `CaseChecklists` (or call `checklists.typeName` for a case whose library has a later DRAFT), and assert the published name.
+
+### 3. Nit: the new "was it asked" count reads `module_event` by `subject_id` with no index
+`api/src/case-checklist.ts:660`. **Bug class:** unindexed query on a hot path. It runs on every client upload to a Requested line. The only indexes are `(seq)` and `(firm_id, seq)` (`prisma/migrations/20261114015002_pf3_platform_tables/migration.sql:296-299`), so this scans the firm's whole outbox. The chase's `NOT EXISTS` uses the same shape.
+**Fix:** add an index on `(firm_id, type, subject_id)` in a later row, or use `findFirst`/`EXISTS` now so the scan stops at the first match.
+
+## Not code
+The PR body still has `CHECKS_PLACEHOLDER` (the mutation line is now filled). Fill it before the label is added.
+
+## Verdict
+**Verdict: Approve.** Every round-1 and breaker finding is fixed, with a named check for each Important. No Important is open; the three Nits are optional.
+
+Reviewer: Approve 0d7cae0da56b8388d46e6c7c668958f22c1be125
