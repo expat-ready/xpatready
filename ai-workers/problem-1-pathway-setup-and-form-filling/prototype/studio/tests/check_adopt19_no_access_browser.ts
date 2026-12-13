@@ -1,8 +1,10 @@
 // ADOPT-19 (CR-884; R1.80 anchor): one shared "no access" state and a feature-off banner, walked in a browser on an
 // isolated copy (its own database and port, never :4400). Each line a pass and a fail:
-//   N1 (one state) a Case Officer opening Trust, Booking types and Exports sees the same NoAccess state ([data-no-access],
-//      the same title) naming the missing permission in words ("Invoice: show", "Booking event type: list", "Billing: export")
-//      and "Ask your firm's Owner or Admin."; fail: an Owner opening the same three pages sees no NoAccess state;
+//   N1 (one state) a person without the page's key opening Trust (Read only), Booking types (Billing and finance) and Exports
+//      (Case Officer) sees the same NoAccess state ([data-no-access], the same title) naming the missing permission in words
+//      ("Invoice: show", "Booking event type: list", "Billing: export") and "Ask your firm's Owner or Admin."; fail: the Owner
+//      opening the same three pages sees no NoAccess state. (The row named a Case Officer for all three; a Case Officer holds
+//      Trust's and Booking types' keys on main, and no role's rule changes here: question for the tech lead on the PR.)
 //   N2 (never the raw key) no page text holds a raw key such as "agent/";
 //   N3 (one way home) "Go to your home" is reached by Tab and Enter leaves the refused page;
 //   G  (no own words left) a grep of the 12 page files finds no refusal sentence of their own; fail: the grep catches a planted one;
@@ -10,6 +12,8 @@
 // Sample firm only; re-runnable; US$0, no model call; live AI off. Run from prototype/:
 //   zsh studio/tools/isolated.sh adopt19 4447 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_adopt19_no_access_browser.ts 4447 xr_studio_adopt19
 import { readFileSync } from "node:fs";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
@@ -34,27 +38,40 @@ if (process.argv[2] === "--grep-only") process.exit(summary());
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4447), process.argv[3] ?? "xr_studio_adopt19"];
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`;
-const signIn = async (firmKey: string, actorId: string): Promise<string> => {
-  const r = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey, actorId, secondStep: true }) });
+const signIn = async (firmKey: string, who: { actorId: string } | { email: string }): Promise<string> => {
+  const r = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey, ...who, secondStep: true }) });
   const j = await r.json().catch(() => null) as { token?: string } | null;
   if (j?.token) return j.token;
-  console.error(`STOP  local sign-in refused for ${actorId} (start the copy with PLATFORM_IDENTITY=local)`); process.exit(2);
+  console.error(`STOP  local sign-in refused for ${JSON.stringify(who)} (start the copy with PLATFORM_IDENTITY=local)`); process.exit(2);
 };
 
 // ------------------------------------------------------------------------------------------------ setup (Sample)
 await fetch(`${BASE}/api/platform/me`).catch(() => null);   // the app seeds the Sample firms at start; this only waits for it
+// each refused page is opened by a role without its key (a new Sample person per run, as check_fo3st3_types_browser.ts does)
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}` }) });
+const firm = await db.platformFirm.findUniqueOrThrow({ where: { key: "sample-firm" } }), run = Date.now().toString(36).slice(-5);
+const person = async (role: string) => {
+  const s = await db.platformStaff.create({ data: { firmId: firm.id, email: `adopt19-${role.toLowerCase()}-${run}@sample-firm.example.com`, displayName: `Sample ${role.toLowerCase()} ${run}`, status: "ACTIVE" } });
+  await db.platformRoleGrant.create({ data: { firmId: firm.id, staffId: s.id, role: role as never, grantedBy: "test:adopt19" } });
+  const t = await signIn("sample-firm", { email: s.email });
+  const pending = await (await fetch(`${BASE}/api/platform/me/terms`, { headers: { authorization: `Bearer ${t}` } })).json().catch(() => ({})) as { pending?: { id?: string; versionId?: string }[] };
+  const ids = (pending.pending ?? []).map((x) => x.versionId ?? x.id).filter(Boolean);   // PF-5t: a new person accepts the privacy notice first
+  if (ids.length) await fetch(`${BASE}/api/platform/me/terms/accept`, { method: "POST", headers: { authorization: `Bearer ${t}`, "content-type": "application/json" }, body: JSON.stringify({ versionIds: ids }) });
+  return t;
+};
+const [TREAD, TBILL, TOFFICER] = [await person("READ_ONLY"), await person("BILLING_FINANCE"), await person("CASE_OFFICER")];
+await db.$disconnect();
+const TOWNER = await signIn("sample-firm", { actorId: "user-R" });
 const PAGESEEN = [
-  { name: "Trust", path: "/money/trust", key: "agent/invoice:show", words: "Invoice: show" },
-  { name: "Booking types", path: "/front-office/settings/booking-types", key: "agent/booking-event-type:list", words: "Booking event type: list" },
-  { name: "Exports", path: "/money/exports", key: "agent/billing:export", words: "Billing: export" },
+  { name: "Trust", who: "Read only", tok: TREAD, path: "/money/trust", key: "agent/invoice:show", words: "Invoice: show" },
+  { name: "Booking types", who: "Billing and finance", tok: TBILL, path: "/front-office/settings/booking-types", key: "agent/booking-event-type:list", words: "Booking event type: list" },
+  { name: "Exports", who: "Case Officer", tok: TOFFICER, path: "/money/exports", key: "agent/billing:export", words: "Billing: export" },
 ];
-const TOWNER = await signIn("sample-firm", "user-R"), TOFFICER = await signIn("sample-firm", "user-O");
 type Me = { roles?: string[]; keys?: string[] };
 const me = async (t: string) => (await (await fetch(`${BASE}/api/platform/me`, { headers: { authorization: `Bearer ${t}` } })).json().catch(() => ({}))) as Me;
-const [mo, mr] = [await me(TOFFICER), await me(TOWNER)];
-ok("ADOPT-19 setup: user-O is a Case Officer without the three pages' keys; user-R is the Owner with them",
-  !!mo.roles?.includes("CASE_OFFICER") && PAGESEEN.every((x) => !mo.keys?.includes(x.key)) && !!mr.roles?.includes("OWNER") && PAGESEEN.every((x) => mr.keys?.includes(x.key)),
-  { officer: mo.roles, owner: mr.roles });
+const mr = await me(TOWNER), lacks = await Promise.all(PAGESEEN.map(async (x) => !(await me(x.tok)).keys?.includes(x.key)));
+ok("ADOPT-19 setup: each page's person lacks its key; user-R is the Owner with all three",
+  lacks.every(Boolean) && !!mr.roles?.includes("OWNER") && PAGESEEN.every((x) => mr.keys?.includes(x.key)), { lacks, owner: mr.roles });
 
 // ------------------------------------------------------------------------------------------------ the browser
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
@@ -74,12 +91,12 @@ let failed = 0;
 try {
   const titles: string[] = [];
   for (const x of PAGESEEN) {
-    const p = await tab(TOFFICER);
+    const p = await tab(x.tok);
     await visit(p, x.path);
     await p.locator("main [data-no-access]").waitFor({ timeout: 30_000 });
     const state = p.locator("main [data-no-access]"), n = await state.count(), text = n ? await state.innerText() : "", main = await p.locator("main").innerText();
     titles.push(n ? await state.locator("[data-no-access-title]").innerText() : "");
-    ok(`ADOPT-19 N1 pass: a Case Officer at ${x.name} sees the NoAccess state naming "${x.words}" and "Ask your firm's Owner or Admin."`,
+    ok(`ADOPT-19 N1 pass: ${x.who} at ${x.name} sees the NoAccess state naming "${x.words}" and "Ask your firm's Owner or Admin."`,
       n === 1 && text.includes(`"${x.words}"`) && text.includes("Ask your firm's Owner or Admin."), { n, text });
     ok(`ADOPT-19 N2: ${x.name}'s page text holds no raw key (no "agent/")`, !main.includes("agent/") && !(await p.locator("body").innerText()).includes("agent/"));
     const axe = await serious(p);
