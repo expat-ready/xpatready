@@ -20,7 +20,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { follows, routes as codeRoutes } from "./lib/routes.ts";
-import { planted } from "./lib/ts-files.ts";
+import { planted, tsFiles } from "./lib/ts-files.ts";
 
 const PORT = Number(process.argv[2] ?? 4487), DB = process.argv[3] ?? "xr_studio_runtime_pf28", BASE = `http://localhost:${PORT}`;
 const STUDIO = join(import.meta.dirname, ".."), API = join(STUDIO, "api", "src"), LIST = join(import.meta.dirname, "pf28-allow-list.json");
@@ -200,8 +200,12 @@ const signIn = async (actorId: string, firmKey = "sample-firm") => (await call("
 const tR = await signIn("user-R"), keysR = new Set<string>(((await call("GET", "/api/platform/me", { token: tR })).body?.keys as string[]) ?? []);
 
 /** The PF/FO tables' row counts by table (exact counts, so a probe that stored anything shows). Left out: the session
- *  table (sign-in) and msg_firm, the key row the messages module inserts on first read (PF-19a, ON CONFLICT DO NOTHING). */
-const rows = async () => { return Object.fromEntries(sql(`select string_agg(relname || ':' || (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I', relname), false, true, '')))[1]::text, ',') from pg_stat_user_tables where (relname ~ '^(platform_|fo_|money_|msg_|plat_|auto_)' or relname in ('module_event', 'webhook_receipt')) and relname not in ('platform_session_revocation', 'msg_firm')`).split(",").map((x) => x.split(":"))); };
+ *  table (sign-in), msg_firm, the key row the messages module inserts on first read (PF-19a, ON CONFLICT DO NOTHING), and
+ *  plat_system_integration (QA-928): the copy's own Integrations check job (PF-119, every 5 minutes) writes one row per
+ *  service, so its first run after the copy starts landed between the two counts in pr-suites run 48124763998 (0→11) and
+ *  read as a probe that stored. No route writes it: the "PF-28 QA-928" steps below prove its one writer is that job. */
+export const NOT_COUNTED = ["platform_session_revocation", "msg_firm", "plat_system_integration"];
+const rows = async () => { return Object.fromEntries(sql(`select string_agg(relname || ':' || (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I', relname), false, true, '')))[1]::text, ',') from pg_stat_user_tables where (relname ~ '^(platform_|fo_|money_|msg_|plat_|auto_)' or relname in ('module_event', 'webhook_receipt')) and relname not in (${NOT_COUNTED.map((t) => `'${t}'`).join(", ")})`).split(",").map((x) => x.split(":"))); };
 const before = await rows();
 
 const MB = "a".repeat(1024 * 1024);
@@ -283,6 +287,46 @@ ok("PF-28 (b) pass: every probe answers as the rule says (unknown field 422 nami
 ok("PF-28 (b) pass: the probe list only shrinks (no entry answers well now or is gone)", jp.fixedButListed.length === 0, jp.fixedButListed.map((k) => `${k} → ${answers.get(k)?.status ?? "gone"}`));
 ok("PF-28 (b) pass: no probe answered 500", ![...answers.values()].some((a) => a.status >= 500), [...answers].filter(([, a]) => a.status >= 500).map(([k]) => k));
 ok("PF-28 (b) pass: the PF/FO tables' row counts are unchanged after every probe", changed.length === 0, changed);
+// QA-928 (pr-suites run 48124763998: "plat_system_integration 0→11" on the first try, green on the retry): the second
+// writer was the copy's own Integrations check job, whose first run after start fell between the two counts. Forced here:
+// the job's write (one upsert per service, as Integrations.runAll does) made between two counts must not read as a stored
+// probe. And the table it writes is written by that job alone, so leaving it out of the counts hides no probe.
+{
+  const r0 = await rows();
+  sql(`insert into plat_system_integration (service, state, facts, checked_at, last_success_at) values ('qa928-job-tick', 'STAND_IN', '{}', now(), now()) on conflict (service) do update set checked_at = now()`);
+  let r1: Record<string, string>;
+  try { r1 = await rows(); } finally { sql(`delete from plat_system_integration where service = 'qa928-job-tick'`); }   // review n1: cleaned up even if the count throws
+  const tick = Object.keys({ ...r0, ...r1 }).filter((t) => r0[t] !== r1[t]).map((t) => `${t} ${r0[t]}→${r1[t]}`);
+  ok("PF-28 QA-928 fail: the Integrations check job writing between the two counts (run 48124763998) does not read as a probe that stored", tick.length === 0, tick);
+}
+{
+  const real = writerProof(API);
+  ok("PF-28 QA-928 pass: plat_system_integration's one writer is Integrations.runAll, run only by its job's handler (no route stores it, so it is left out of the counts)", real.length === 0, real);
+  // Review I1's mutations: a second method in checks.ts that writes the table (a route could call it), and a second runAll
+  // caller under another variable name, each fail the proof.
+  const same = (f: string) => readFileSync(join(API, f), "utf8"), files = ["platform/integrations/checks.ts", "platform/integrations/routes.ts", "features/platform-integrations.ts"];
+  const tree = (over: Record<string, string>) => planted(Object.fromEntries(files.map((f) => [f, over[f] ?? same(f)])));
+  const p1 = writerProof(tree({ "platform/integrations/checks.ts": same("platform/integrations/checks.ts").replace("\n  async list() {", "\n  async checkNow(service: string) { await this.d.db.platSystemIntegration.upsert({ where: { service }, create: { service, state: \"WORKING\", facts: {}, checkedAt: new Date() }, update: {} }); }\n  async list() {") }));
+  const p2 = writerProof(tree({ "platform/integrations/routes.ts": same("platform/integrations/routes.ts") + "\nexport const again = (svc: { runAll(): unknown }) => svc.runAll();\n" }));
+  const p3 = writerProof(tree({ "platform/integrations/routes.ts": same("platform/integrations/routes.ts") + "\nexport const drop = (db: { platSystemIntegration: { deleteMany(): unknown } }) => { const t = db.platSystemIntegration; return t.deleteMany(); };\n" }));
+  ok("PF-28 QA-928 fail (review I1): a second method in checks.ts that writes the table, a runAll caller under another name, or the delegate aliased in another file each fail the writer proof",
+    p1.some((x) => x.includes("outside runAll")) && p2.some((x) => x.startsWith("runAll callers")) && p3.some((x) => x.includes("names the table")), { p1, p2, p3 });
+}
+/** QA-928 (review I1): plat_system_integration is left out of the row counts only while its one writer is the job. Judged
+ *  per method, not per file: in checks.ts every write of the table (a Prisma write verb on its delegate, or its name in raw
+ *  SQL) lies inside Integrations.runAll's body; no other file names the table or its delegate at all (an alias or a
+ *  destructured delegate included); and the only `.runAll(` call in the tree is the job's handler. */
+export function writerProof(dir: string): string[] {
+  const src = (f: string) => readFileSync(join(dir, f), "utf8"), files = tsFiles(dir), bad: string[] = [];
+  const checks = src("platform/integrations/checks.ts"), start = checks.indexOf("\n  async runAll(");
+  const next = start < 0 ? -1 : checks.slice(start + 1).search(/\n {2}(?:async |private |public |static |get |set |[A-Za-z_]\w*\s*\()/), end = next < 0 ? -1 : start + 1 + next;
+  if (start < 0 || end < 0) bad.push("checks.ts: Integrations.runAll not found");
+  for (const m of checks.matchAll(/platSystemIntegration\s*\.\s*(create|createMany|update|updateMany|upsert|delete|deleteMany)\b|plat_system_integration/g)) if ((m.index ?? -1) < start || (m.index ?? -1) > end) bad.push(`checks.ts: a write outside runAll at ${m.index}`);
+  for (const f of files) if (f !== "platform/integrations/checks.ts" && /platSystemIntegration|plat_system_integration/.test(src(f))) bad.push(`${f}: names the table`);
+  const calls = files.flatMap((f) => src(f).split("\n").filter((l) => /\.runAll\s*\(/.test(l)).map((l) => `${f}: ${l.trim()}`));
+  if (calls.length !== 1 || calls[0] !== "features/platform-integrations.ts: await jobs.handle(INTEGRATIONS_QUEUE, async () => { await integrations.runAll(); });") bad.push(`runAll callers: ${calls.join(" | ")}`);
+  return bad;
+}
 
 // PF-28 part 5 (retainers): every retainer write door reads its fields through the one rule (an unknown field 422 named)
 // before anything is looked up; a malformed id is the one not-found first; the fields' own rules and words are kept.
