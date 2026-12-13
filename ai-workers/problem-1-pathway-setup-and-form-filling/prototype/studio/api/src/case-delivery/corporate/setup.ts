@@ -234,7 +234,7 @@ export class CorporateSetup {
     const { job } = f;
     return {
       case: { id: f.case.id, caseNumber: f.case.caseNumber, status: f.case.status },
-      job: { ...job, hoursPerWeek: Number(job.hoursPerWeek), expectedStart: job.expectedStart.toISOString().slice(0, 10) },
+      job: { ...job, hoursPerWeek: Number(job.hoursPerWeek), expectedStart: job.expectedStart.toISOString().slice(0, 10) },   // utc-day: expected_start is a @db.Date column, which arrives as UTC midnight; its ISO date is the stored day
       positions: f.positions, warnings: f.warnings, currentStep: job.currentStep,
       placed: job.placedStep ? { step: job.placedStep, by: job.placedBy, at: job.placedAt } : null, submitted: f.submitted,
     };

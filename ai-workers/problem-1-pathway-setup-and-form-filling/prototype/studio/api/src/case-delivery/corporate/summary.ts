@@ -64,7 +64,7 @@ type ItemRead = { status: CorpItemStatus; due?: string | null; reason?: string |
 /** An item: the step it belongs to, its label, whose work it is, the record it reads, and how that record reads as a
  *  status. `each` lists one item per row of its record (an officer's contact, a position's renewal). */
 type Item = { step: Step; key: string; label: string; owner: Owner; reads: string; link: string } & ({ read: (f: Facts & object) => ItemRead } | { each: (f: Facts & object) => (ItemRead & { key: string; label: string })[] });
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);   // utc-day: only @db.Date columns (respond_by, renewal_due_on) arrive here, as UTC midnight; their ISO date is the stored day
 const POSITIONS_APPROVED = new Set(["APPROVED", "WORKER_ASSIGNED", "CASE_LINKED", "WORKING"]);
 
 export const ITEMS: readonly Item[] = [

@@ -10,7 +10,7 @@ const longText = (missing: string, max: number) => z.string({ message: missing }
 const uuid = (m: string) => z.string({ message: m }).uuid(m);
 const cents = (m: string) => z.number({ message: m }).int(m).positive(m).max(100_000_000, m);
 const day = z.string({ message: "Give a date (YYYY-MM-DD)." }).regex(/^\d{4}-\d{2}-\d{2}$/, "Give a date (YYYY-MM-DD).")
-  .refine((d) => { const t = new Date(`${d}T00:00:00Z`); return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d && d >= "1900-01-01"; }, "Give a real date (YYYY-MM-DD).");
+  .refine((d) => { const t = new Date(`${d}T00:00:00Z`); return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d && d >= "1900-01-01"; }, "Give a real date (YYYY-MM-DD).");   // utc-day: round-trips the typed YYYY-MM-DD through UTC midnight to reject dates like 2027-02-30; no clock is read
 /** A reason a person reads later: some letters or digits (CS-C1a's rule). The code REASON_REQUIRED marks a missing one. */
 type Ctx = { addIssue: (i: { code: "custom"; message: string; params?: Record<string, unknown> }) => void };
 export const corpReason = z.unknown().transform((v, ctx: Ctx) => {
