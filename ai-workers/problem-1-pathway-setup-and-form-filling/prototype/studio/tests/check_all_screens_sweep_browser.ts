@@ -3,8 +3,8 @@
 // our own staff (the Sample Platform Owner, console session), the firm's Case Officer (user-O), a portal client (Client A of
 // CP1's Sample family) and signed out. For each route it records:
 //   (a) axe-core violations of impact serious or critical (WCAG 2.0-2.2 A/AA tags), once per route, on the first role that
-//       may open it (owner, staff, client, officer, signed out); a violation is keyed by rule and element, so one frame
-//       fault shows once with every page it is on;
+//       may open it (owner, staff, client, officer, signed out); a violation is keyed by rule, page and element (React's
+//       useId ids made stable), so a known fault never hides the same fault on another page;
 //   (b) for each role, may it open the page (tests/sweep/route-access.ts: the page's plane and permission key, the key read
 //       from the role's own /api/platform/me or /api/system/me) against what it gets: the page (document 200, its content),
 //       a sign-in card, the not-allowed state, not found, or a page drawn while its data call answered 401/403 with no
@@ -106,6 +106,8 @@ const urlOf = (a: Access): { url: string | null; note?: string } => {
 // The not-allowed state: the shared NoAccess ([data-no-access]) or a page's own refusal mark (data-…-refused, data-…-no-access,
 // data-not-yours, data-…-forbidden, data-billing-no-view: each page names its own; tests/sweep/route-access.ts lists them).
 const refusalMark = (p: Page) => p.evaluate(() => [...document.querySelectorAll("body *")].some((e) => [...e.attributes].some((x) => /^data-([a-z-]*-)?(refused|no-access|not-yours|forbidden|no-view)$/.test(x.name))));
+/** React's useId ids (#_r_9_) change from build to build: the key keeps the element, not the id. */
+const stable = (t: string) => t.replace(/_r_[0-9a-z]+_/g, "_r_id_");
 async function look(browser: Browser, a: Access, url: string, role: Role, axe: boolean): Promise<{ seen: Seen; axe?: { id: string; impact: string; help: string; target: string }[] }> {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
   const store = STORE[role];
@@ -143,7 +145,7 @@ async function look(browser: Browser, a: Access, url: string, role: Role, axe: b
   if (axe && (got === "page" || got === "silent-refusal")) {
     const r = await new AxeBuilder({ page: p }).withTags(TAGS).analyze().catch((e: Error) => ({ violations: [{ id: "axe-failed", impact: "critical", help: e.message, nodes: [{ target: ["body"] }] }] }));
     found = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical")
-      .flatMap((v) => v.nodes.map((n) => ({ id: v.id, impact: String(v.impact), help: v.help, target: n.target.join(" ") })));
+      .flatMap((v) => v.nodes.map((n) => ({ id: v.id, impact: String(v.impact), help: v.help, target: stable(n.target.join(" ")) })));
   }
   const words = (await p.locator("main").first().innerText({ timeout: 2_000 }).catch(() => text)).replace(/\s+/g, " ").slice(0, 200);
   await ctx.close();
@@ -169,7 +171,7 @@ const one = async (a: Access) => {
   for (const o of out) {
     seen.push(o.seen);
     for (const v of o.axe ?? []) {
-      const id = `axe:${v.id}:${v.target}`;
+      const id = `axe:${v.id}:${a.path}:${v.target}`;   // per page: a known fault never hides the same fault on a new page
       const e = axeBy.get(id) ?? { rule: v.id, impact: v.impact, help: v.help, target: v.target, pages: [] };
       if (!e.pages.includes(a.path)) e.pages.push(a.path);
       axeBy.set(id, e);
