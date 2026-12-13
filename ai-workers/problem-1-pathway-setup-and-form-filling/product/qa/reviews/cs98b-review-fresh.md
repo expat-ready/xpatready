@@ -68,3 +68,27 @@ Already raised earlier and not repeated here: the reused idempotency key with a 
 This is a risky PR, and I1 is open with a clear fix. To fix: **I1** (`setup.ts:111-117` and the test fixture at `tests/check_cs98b_lmia_setup.ts:86`).
 
 Fresh reviewer: Changes a4fe967a311386c0bd9488faa70627630fc08bb0
+
+---
+
+# Round 2 (fresh reviewer, diff only): `a4fe967a..05fa9f891925ce6c7adf6001e609d38ec3d79487`
+
+I read only `git diff a4fe967a311386c0bd9488faa70627630fc08bb0 05fa9f891925ce6c7adf6001e609d38ec3d79487` (P-277). The code changes are in `setup.ts` (one block) and `tests/check_cs98b_lmia_setup.ts`. I re-ran the suite on the head: `check_cs98b_lmia_setup.ts` **47/47 PASS** (logs in `/tmp/fresh98b-r2`).
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+| Round 1 | Status |
+|---|---|
+| I1: city-area codes were refused, so REFUSAL_TO_PROCESS could never be raised | **Fixed (root cause).** `setup.ts:113-118` now accepts the current REGION codes plus every region named by the release's own current `wage_thresholds`, `prevailing_wages` and `restrictions` rows. That covers the 30 `cma.*` refusal rows in `samples/lmia-rules.json`. The fixture's REGION list is now provinces only, as in the shipped data (`tests:86-87`). The new check "fresh review I1 pass" proves the city-area location is added (201), stored, and a low-wage file there raises the CRITICAL. The round-1 M3 fail (`SP.toUpperCase()`, `cma.unknown` → 400) still holds. |
+| N1 to N3 | Answered in the PR body; Nits do not block. |
+
+### N4 (Nit): the province field now accepts a city-area code
+* **Bug class:** check too wide.
+* `setup.ts:119` checks `b.province` against the same widened set, so `province: "cma.halifax"` is accepted.
+* `thresholdOf` then finds no threshold row for that "province", so the proposal says it cannot propose. Staff choose the stream by hand, and the threshold is not checked.
+* Fix: check `province` against the REGION codes only, and use the widened set for `regionCodes`.
+
+## Verdict
+No Important finding is open. This is a risky PR (schema and permissions), and I1 is fixed with a test.
+
+Fresh reviewer: Approve 05fa9f891925ce6c7adf6001e609d38ec3d79487
