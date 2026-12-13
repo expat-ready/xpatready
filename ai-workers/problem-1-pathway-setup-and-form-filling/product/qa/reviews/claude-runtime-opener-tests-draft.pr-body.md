@@ -30,7 +30,7 @@ Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md ("P-915", "op
 Docs read: none (no new library API)
 
 On the demo: nothing changes on :4400 (a pipeline script).
-Cost: US$0. Context share: small.
+Cost: US$0. Context share: small. (Re-pushed 20:1x UTC: no PR 15 min after the 19:15Z push, P-1018.)
 
 ## Review
 * Round 1 (screen-reviewer; `qa/reviews/opener-tests-draft-review-r1.md`): **Approve aaad3bc62186cc2d8034f938d92a4ba0e56d1edd**, the commit holding the proposed tools change (the same change as aaa589a490). 0 Important, 2 Nit, 1 Pre-existing. The reviewer re-ran the tests on that commit: head 86/0; main's opener swapped in 85/1 (the new builder case); the literal ruling 85/1 (the existing hand-over case at `check-qa-pr-opener.sh:266-268`), which confirms the reason for the deviation.
