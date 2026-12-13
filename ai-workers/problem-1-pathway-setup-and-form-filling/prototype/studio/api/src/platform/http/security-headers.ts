@@ -10,8 +10,8 @@
 //  * Cross-Origin-Resource-Policy is not sent: the embed script /api/public/embed/form.js is loaded by firms' sites.
 //  * Referrer-Policy strict-origin-when-cross-origin, as the edge sends today; /link and /sign/ keep no-referrer.
 //  * SEC-2c (ZAP 10055 "CSP: Wildcard Directive", run 49089724668): frame-src is 'self' and blob: (the share dialog's PDF
-//    preview) plus the one configured signing provider's page origin, never `https:` or `*`. The stand-in signing page a
-//    local copy and staging use is same-origin, so they frame no outside host; BoldSign's page only when it is bound.
+//    preview) plus the one configured signing provider's page origin, never `https:` or `*`. A local copy's stand-in signing
+//    page is same-origin and staging's in-memory fake opens no page, so they frame no outside host; BoldSign's page only when it is bound.
 // Test: tests/check_dd1a_security_headers.ts.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";

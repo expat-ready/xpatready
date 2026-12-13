@@ -1,0 +1,77 @@
+# Fresh review: PR #6832 (runtime SEC-2c, ZAP 10055 "CSP: Wildcard Directive": frame-src narrowed)
+
+1 Important, 1 Nit, 0 Pre-existing
+
+* Reviewer: a fresh reviewer context (REVIEW.md §6: no earlier round on this PR), whole head `d1d5e13875825736fc99262e969e28dca7bed327`.
+* Scope: `git diff origin/main...HEAD -- …/prototype` (security-headers.ts, signing/choose.ts, adapters/boldsign.ts,
+  features/front-office-signing.ts, main.ts, tests/check_dd1a_security_headers.ts). The head's last commit is a clean
+  merge of main that touches none of these files.
+* Not a screen, so there is no screen walk and no journey score. The rail for this change is j_54 (stand-in signing),
+  which the caller ran at 22/22.
+* Not a risky PR under §5: no money, permission, schema, CI or merge-rule path.
+
+## What I checked
+
+1. **The BoldSign page origin.**
+   * `https://app-ca.boldsign.com` matches every observed sign link:
+     * the 6 Dec sandbox run (`qa/reports/2026-12-06-capability-r154-boldsign.md` W2, W7);
+     * the recorded stand-in vendor;
+     * the adapter's only API base, `api-ca`.
+   * Frames in `web/src`:
+     * the client door (`public-sign/sign-page.tsx:281`) and the firm signer (`retainers/firm-sign.tsx:118`) both frame the signing port's link;
+     * the share dialog (`share-dialog.tsx:116`) frames a `blob:` URL;
+     * `runtime/form-view.tsx:96` is `srcDoc` (sandboxed), which frame-src does not govern;
+     * the booking embed code is for firms' own sites.
+   * The hosted pay page is a top-level `location.assign`, not a frame.
+   * There is no Stripe, Zoom, Google or other third-party embed. No page needs a host that frame-src now refuses.
+2. **The import in main.ts.**
+   * `registerFeatures` (main.ts:242) has already loaded `features/front-office-signing.ts` by the same file URL under tsx (the Dockerfile CMD runs tsx too). So the dynamic import at main.ts:245 hits the module cache.
+   * `signerFrameOrigin()` only re-reads the already-loaded config. It prints no warning (the half-set note is in `signingFeatureFor`).
+   * No ordering or side-effect problem.
+3. **Routes that set their own CSP.**
+   * These routes replace the header outright with `default-src 'none'` or `sandbox` policies, so frame-src from helmet does not apply to them, as before: branding, billing stand-in, fake mailbox, case documents, fake pay page, stand-in signing page (`frame-ancestors 'self'`, unchanged), any-document, sales public (`frameAncestors`), identity, share, fake calendar, screen02.
+   * This PR changes none of them.
+4. **Do the fail steps fail on main?** Yes. I loaded main's `security-headers.ts` next to the head's and ran the same predicates:
+
+   ```
+   main ["'self'","blob:","https:"] wide: 1 exact: false
+   head ["'self'","blob:"]          wide: 0 exact: true
+   ```
+
+   * The running-header regex (`frame-src 'self' blob:(;|$)`) and the browser step (`https://frame-check.invalid/` must raise a frame-src violation) both fail on main, where `https:` lets the frame through.
+   * `frameSources` refuses a trailing slash, upper case, an explicit `:443`, `https:`, `*`, a wildcard host, http and a path.
+   * `""` gives `'self' blob:`. That is correct, because no signer is bound.
+5. **Rule 12 (files belong to the row).** The row's Touch list names only security-headers.ts and the test. The other four files are what "read from the signing configuration" needs, so they belong to the row.
+
+## Findings
+
+### 1. Important: the BoldSign-bound header is not proved through the running app (test proves only the parts)
+* **Where:** `api/src/main.ts:245` (`signerOrigin: (await import("./features/front-office-signing.ts")).signerFrameOrigin()`), with `tests/check_dd1a_security_headers.ts:42,46`.
+* **Bug class:** wiring untested; claim not proved.
+* **Problem:** the row's Done when says frame-src "adds exactly the one configured host when one is set".
+  * The test proves the parts separately: `helmetOptions({ signerOrigin: BOLDSIGN_SIGN_PAGE })` at line 42, and `signingFrameOrigin(signingChoiceOf(...))` at line 46.
+  * It never proves that the running process passes the configured origin into the middleware. `signerFrameOrigin()` and the `signerOrigin:` argument at main.ts:245 have no test.
+  * The running-copy steps (line 60 and the browser step at line 95) cover only the no-signer case.
+  * A mutation that drops `signerOrigin: …` from main.ts, or makes `signerFrameOrigin` return `null`, passes every listed check.
+* **Impact:** with BoldSign bound (the founder's sandbox on the Mac, and staging or production once the webhook secret is deployed), the client door and the firm signer's frame would then be refused by CSP. A client sees a blank signing frame on the retainer, and no check catches it.
+* **Fix:** add a running-copy pass step with BoldSign bound and check the served header. For example, start a second isolated copy with Sample settings: `tools/isolated.sh` passes extra `NAME=value` arguments to the app, so `PLATFORM_BOLDSIGN_API_KEY=Sample-… PLATFORM_BOLDSIGN_WEBHOOK_SECRET=Sample-…`. Then assert that `/` and `/sign/x` carry `frame-src 'self' blob: https://app-ca.boldsign.com`.
+  * Confirm that start-up makes no vendor call.
+  * A cheaper alternative, if a second copy is too slow: a unit step that calls `signerFrameOrigin()` under a loaded config with both secrets set, plus a source check that main.ts passes it.
+  * Either way, add the mutation line (drop `signerOrigin` from main.ts, and the step fails).
+
+### 2. Nit: the comment says staging uses the same-origin stand-in page; it uses the in-memory fake (wrong comment)
+* **Where:** `api/src/platform/http/security-headers.ts:13-14`. The row text says the same.
+* **Bug class:** inaccurate comment.
+* **Problem:** staging runs `PLATFORM_ENVIRONMENT=test` (`deploy/cdk/test/service.test.ts:233`) without the webhook secret.
+  * So `signingChoiceOf` picks `"fake"`, the in-memory fake, whose links are `https://signing.fake.invalid/…` (`signing/port.ts:154`). The FO-3c consultation agreement's own fake links there as well. These are not same-origin.
+  * The outcome is still right: those frames never loaded (`.invalid` does not resolve), and now CSP refuses them instead. No behaviour is lost.
+* **Fix:** reword to "a local copy frames its same-origin stand-in page; staging's in-memory fake links to `signing.fake.invalid`, which never loads; neither needs an outside host".
+
+## Questions (left-out work, P-582)
+* **The BoldSign adapter's link check is wider than frame-src.**
+  * `adapters/boldsign.ts:64` accepts any `*.boldsign.com` sign link.
+  * frame-src allows only `app-ca.boldsign.com`. If the vendor ever answers with another subdomain, the adapter passes it on and the browser refuses it.
+  * The builder already asks the Lead for this row: narrow `Link` to `BOLDSIGN_SIGN_PAGE`, and frame BoldSign's real page once in J-54's BoldSign route (pr-comments file). I agree; it is not a finding here.
+* **Not yet run.** The row's post-deploy steps (zap-baseline on main showing no 10055, with 10038 and 10020 still PASS, and the data-room re-scan line) wait on the deploy and the Founder desk (P-911), as the row allows.
+
+Fresh reviewer: Changes d1d5e13875825736fc99262e969e28dca7bed327

@@ -7,15 +7,23 @@
 //  (3) the pages draw in Chromium under the policy with no CSP violation (the inline theme line's hash matches the build).
 //  SEC-2c (ZAP 10055 "CSP: Wildcard Directive"): frame-src is exactly 'self' blob: with no signing page bound (a local copy,
 //      staging's stand-in), and adds exactly BoldSign's one page origin when BoldSign is bound; never `https:` or `*`
-//      (fails on main 00ed1d811, whose frame-src holds `https:`); the running copy's header says the same.
+//      (fails on main 00ed1d811, whose frame-src holds `https:`); the running copy's header says the same; the loaded
+//      configuration and main.ts carry the origin into the header (wiring); with a third argument, a copy started with
+//      Sample BoldSign settings serves it.
 // Fails on main before DD-1a (no CSP); a mutation removing the middleware from main.ts fails (1). No model call (US$0).
 //   zsh studio/tools/isolated.sh dd1a 4661 start && tsx studio/tests/check_dd1a_security_headers.ts 4661
+//   optional BoldSign-bound copy: start a second copy (port 4662) with BoldSign's two settings set to the stand-in's Sample
+//     values (tests/lib/boldsign-stand-in.ts), then tsx studio/tests/check_dd1a_security_headers.ts 4661 4662
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { frameAncestorsFor, frameSources, helmetOptions, inlineScriptHashes } from "../api/src/platform/http/security-headers.ts";
 import { BOLDSIGN_SIGN_PAGE } from "../api/src/front-office/signing/adapters/boldsign.ts";
 import { signingChoiceOf, signingFrameOrigin } from "../api/src/front-office/signing/choose.ts";
+import { HOOK_KEY, KEY } from "./lib/boldsign-stand-in.ts";
 
 const PORT = Number(process.argv[2] ?? 4661), BASE = `http://127.0.0.1:${PORT}`;
 const STUDIO = join(import.meta.dirname, "..");
@@ -44,6 +52,20 @@ const refused = (o: string) => { try { frameSources(o); return false; } catch { 
 ok("SEC-2c fail: a signing page that is not one exact https origin is refused (https:, *, a wildcard host, http, a path)", ["https:", "*", "https://*.boldsign.com", "http://app-ca.boldsign.com", "https://app-ca.boldsign.com/document"].every(refused));
 const bs = { apiKey: "k" as never, webhookSecret: "s" as never };
 ok("SEC-2c pass: the signing configuration decides it: stand-in (local) and in-memory fake → none; BoldSign bound → its page", signingFrameOrigin(signingChoiceOf("local", null)) === null && signingFrameOrigin(signingChoiceOf("test", null)) === null && signingFrameOrigin(signingChoiceOf("test", { apiKey: bs.apiKey, webhookSecret: null })) === null && signingFrameOrigin(signingChoiceOf("production", bs)) === BOLDSIGN_SIGN_PAGE);
+// Review (fresh reviewer, Important on d1d5e13875): the wiring, not only the pieces. (a) The process's own configuration
+// decides the origin: a child process loads the real loader with Sample BoldSign settings (local copy, values not real).
+const probe = join(mkdtempSync(join(tmpdir(), "sec2c-")), "signer-origin.mts");   // tsx -e prints nothing for a dynamic import
+writeFileSync(probe, `const m = await import(${JSON.stringify(join(STUDIO, "api/src/features/front-office-signing.ts"))});\nconsole.log("ORIGIN=" + m.signerFrameOrigin());\n`);
+const signerOf = (extra: Record<string, string>) => {
+  const r = spawnSync(join(STUDIO, "node_modules/.bin/tsx"), ["--tsconfig", join(STUDIO, "api/tsconfig.json"), probe],
+    { env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", PLATFORM_ENVIRONMENT: "local", ...extra }, encoding: "utf8", timeout: 120_000 });
+  return /ORIGIN=(\S+)/.exec(r.stdout ?? "")?.[1] ?? `no answer: ${(r.stderr ?? "").slice(-300)}`;
+};
+const [bound, half, none] = [signerOf({ PLATFORM_BOLDSIGN_API_KEY: KEY, PLATFORM_BOLDSIGN_WEBHOOK_SECRET: HOOK_KEY }), signerOf({ PLATFORM_BOLDSIGN_API_KEY: KEY }), signerOf({})];
+ok("SEC-2c pass (wiring): the loaded configuration with both BoldSign settings gives its page origin; half set or none gives none", bound === BOLDSIGN_SIGN_PAGE && half === "null" && none === "null", { bound, half, none });
+// (b) main.ts hands that origin to the headers (a mutation dropping `signerOrigin` from the call fails here).
+const mainTs = readFileSync(join(STUDIO, "api/src/main.ts"), "utf8");
+ok("SEC-2c fail (wiring): main.ts passes the bound signing page's origin to securityHeaders", /securityHeaders\(app, \{[^}]*\bsignerOrigin: \(await import\("\.\/features\/front-office-signing\.ts"\)\)\.signerFrameOrigin\(\)/.test(mainTs));
 
 // (1) the running copy
 const pages: [string, string, "self" | "any"][] = [
@@ -101,6 +123,14 @@ try {
     await page.close();
   } finally { await browser.close(); }
 } catch (e) { ok("DD-1a (3) Chromium opens the pages", false, String(e)); }
+
+// (c) optional: a second copy started with Sample BoldSign settings (the third argument, its port) serves the header with
+// BoldSign's page origin, the whole chain end to end (no vendor call: the copy calls BoldSign only when a document is sent).
+const BOUND_PORT = Number(process.argv[3] ?? 0);
+if (BOUND_PORT) {
+  const r = await fetch(`http://127.0.0.1:${BOUND_PORT}/`, { redirect: "manual" }).then(async (x) => { await x.arrayBuffer(); return x.headers.get("content-security-policy") ?? ""; }, (e: unknown) => `no answer: ${String(e)}`);
+  ok(`SEC-2c pass (wiring, served): a copy with BoldSign bound answers frame-src 'self' blob: ${BOLDSIGN_SIGN_PAGE}`, new RegExp(`(?:^|;)\\s*frame-src 'self' blob: ${BOLDSIGN_SIGN_PAGE.replace(/[.]/g, "\\.")}(?:;|$)`).test(r), r);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
