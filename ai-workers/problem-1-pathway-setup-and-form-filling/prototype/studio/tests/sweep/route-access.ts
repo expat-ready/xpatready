@@ -11,13 +11,13 @@
 //          own "link does not work" state), or one SQL line on the Sample data returning the address ($CASE: CP1's case);
 //          when it returns nothing, the fallback (the role the rules allow may then see not found: noted, not a finding).
 //   skip   a route not swept, with the reason (printed on every run).
-//   refusal  the page's own refusal words (a regular expression), where it does not use the shared not-allowed state
-//          ([data-no-access], a data-…-refused mark, "Your roles do not include…"): only these words then count as refused
-//          (a page that refuses one section, as Connections' firm mailboxes, opens with the rest).
+//   refused  the page's own page-level not-allowed state, where it does not use the shared one ([data-no-access]): a CSS
+//          selector ("[data-team-refused]") or, where the page has no mark, its refusal words (a regular expression). Only the
+//          page-level state counts: a section that refuses (Billing's plan details, Connections' firm mailboxes) does not.
 //   signIn the page is itself a sign-in page (its sign-in card is its content).
 export type Role = "owner" | "staff" | "officer" | "client" | "out";
 export type Plane = "public" | "studio" | "firm" | "system" | "portal";
-export type Access = { path: string; plane: Plane; key: string | string[] | null; why: string; url?: string; sample?: string; fallback?: string; skip?: string; refusal?: string; signIn?: true };
+export type Access = { path: string; plane: Plane; key: string | string[] | null; why: string; url?: string; sample?: string; fallback?: string; skip?: string; refused?: string; signIn?: true };
 
 const NO_ID = "00000000-0000-4000-8000-000000000000";
 const LINK = "sweep-no-such-link-token";
@@ -57,20 +57,31 @@ export const ACCESS: Access[] = [
   { path: "/ai/:batchId", plane: "studio", key: null, url: `/ai/${NO_ID}`, why: "App.tsx CONTENT_ADDRESS" },
   { path: "/releases", plane: "studio", key: null, why: "App.tsx CONTENT_ADDRESS" },
   { path: "/activity", plane: "studio", key: null, why: "App.tsx CONTENT_ADDRESS" },
+  // ---------------------------------------------------------------- nested routers (runtime/cases.tsx, runtime/clients.tsx; review r1 I4)
+  { path: "/cases/clients", plane: "studio", key: null, why: "web/src/runtime/cases.tsx:89 (to /cases)" },
+  { path: "/cases/clients/:clientKey", plane: "studio", key: null, url: "/cases/clients/user-P", why: "web/src/runtime/cases.tsx:90, :335 (a Sample client person)" },
+  { path: "/cases/:id", plane: "studio", key: null, sample: "select '/cases/$CASE'", why: "web/src/runtime/cases.tsx:91 (inside App.tsx's KnownPerson)" },
+  { path: "/cases/:id/questionnaire", plane: "studio", key: null, sample: "select '/cases/$CASE/questionnaire'", why: "web/src/runtime/cases.tsx:92" },
+  { path: "/cases/:id/eligibility", plane: "studio", key: null, sample: "select '/cases/$CASE/eligibility'", why: "web/src/runtime/cases.tsx:93" },
+  { path: "/cases/:id/review", plane: "studio", key: null, sample: "select '/cases/$CASE/review'", why: "web/src/runtime/cases.tsx:94" },
+  { path: "/cases/:id/representative-review", plane: "studio", key: null, sample: "select '/cases/$CASE/representative-review'", why: "web/src/runtime/cases.tsx:95" },
+  { path: "/cases/:id/representative-review/:round", plane: "studio", key: null, sample: "select '/cases/$CASE/representative-review/1'", why: "web/src/runtime/cases.tsx:96" },
+  { path: "/cases/:id/sheet/:itemId", plane: "studio", key: null, sample: `select '/cases/$CASE/sheet/${NO_ID}'`, why: "web/src/runtime/cases.tsx:97 (a made-up item: its own not-found words)" },
+  { path: "/clients/:id", plane: "firm", key: "agent/case:show", sample: "select '/clients/' || client_id from runtime_case where id = '$CASE'", why: "web/src/runtime/clients.tsx:87, :179 (GET /runtime/clients/:id)" },
   // ---------------------------------------------------------------- modules (web/src/modules/*/routes.tsx), paths relative to studio/
   { path: "/sign-in/callback", plane: "public", key: null, signIn: true, why: "web/src/modules/platform/callback-page.tsx:59 (code from the sign-in link)" },
   { path: "/home", plane: "firm", key: null, why: "api/src/platform/notifications/routes.ts:64 @AnyStaff" },
   { path: "/tasks", plane: "firm", key: "agent/task:view.own", why: "api/src/platform/tasks/routes.ts:16" },
-  { path: "/platform/reports", plane: "firm", key: ["agent/report:view.own", "agent/report:view.all", "agent/report:view-financial"], why: "web/src/modules/platform/reports/reports-page.tsx:173" },
+  { path: "/platform/reports", plane: "firm", key: ["agent/report:view.own", "agent/report:view.all", "agent/report:view-financial"], refused: "[data-report-no-access]", why: "web/src/modules/platform/reports/reports-page.tsx:173" },
   { path: "/account", plane: "firm", key: null, why: "api/src/platform/staff-read/routes.ts:23 @AnyStaff" },
   { path: "/platform/complaints", plane: "firm", key: null, why: "api/src/platform/complaints/routes.ts:45 @AnyStaff" },
   { path: "/platform/complaints/:id", plane: "firm", key: null, sample: "select '/platform/complaints/' || t.id from plat_complaint t join platform_firm f on f.id = t.firm_id where f.key = 'sample-firm' limit 1", fallback: `/platform/complaints/${NO_ID}`, why: "api/src/platform/complaints/routes.ts:52" },
-  { path: "/platform/team", plane: "firm", key: "agent/staff:manage", why: "api/src/platform/staff-read/routes.ts:15" },
+  { path: "/platform/team", plane: "firm", key: "agent/staff:manage", refused: "[data-team-refused]", why: "api/src/platform/staff-read/routes.ts:15" },
   { path: "/account/licence", plane: "firm", key: null, why: "api/src/platform/staff-read/routes.ts:23 @AnyStaff" },
-  { path: "/platform/licences", plane: "firm", key: "agent/firm-credential:manage", why: "api/src/platform/staff-read/routes.ts:21" },
-  { path: "/platform/security", plane: "firm", key: "agent/security-policy:manage", why: "api/src/platform/staff-read/routes.ts:27" },
+  { path: "/platform/licences", plane: "firm", key: "agent/firm-credential:manage", refused: "[data-licences-refused]", why: "api/src/platform/staff-read/routes.ts:21" },
+  { path: "/platform/security", plane: "firm", key: "agent/security-policy:manage", refused: "[data-security-refused]", why: "api/src/platform/staff-read/routes.ts:27" },
   { path: "/invitation", plane: "public", key: null, why: "web/src/modules/platform/staff/accept-page.tsx:31 (the invitation email's link)" },
-  { path: "/platform/terms", plane: "firm", key: "agent/settings:list", why: "api/src/platform/terms/routes.ts:22" },
+  { path: "/platform/terms", plane: "firm", key: "agent/settings:list", refused: "[data-terms-refused]", why: "api/src/platform/terms/routes.ts:22" },
   { path: "/pricing", plane: "public", key: null, why: "web/src/modules/platform/signup/pricing-page.tsx" },
   { path: "/platform/trust", plane: "firm", key: null, why: "api/src/platform/trust/routes.ts:12 @AnyStaff" },
   { path: "/trust", plane: "public", key: null, why: "web/src/modules/platform/trust/public-trust-page.tsx" },
@@ -85,28 +96,28 @@ export const ACCESS: Access[] = [
   { path: "/sign-up", plane: "public", key: null, why: "web/src/modules/platform/signup/signup-page.tsx" },
   { path: "/sign-up/verify", plane: "public", key: null, why: "web/src/modules/platform/signup/verify-page.tsx:19" },
   { path: "/sign-up/invited", plane: "public", key: null, why: "web/src/modules/platform/signup/invited-page.tsx" },
-  { path: "/settings/billing", plane: "firm", key: "agent/subscription:pay", why: "web/src/modules/platform/saas/billing-page.tsx:200" },
-  { path: "/platform/offices", plane: "firm", key: "agent/settings:edit", why: "web/src/modules/platform/settings/offices-page.tsx:52,67" },
-  { path: "/platform/offices/:id", plane: "firm", key: "agent/settings:edit", sample: "select '/platform/offices/' || t.id from platform_office t join platform_firm f on f.id = t.firm_id where f.key = 'sample-firm' limit 1", fallback: `/platform/offices/${NO_ID}`, why: "web/src/modules/platform/settings/offices-page.tsx:67" },
+  { path: "/settings/billing", plane: "firm", key: null, why: "web/src/modules/platform/saas/billing-page.tsx:200 (any staff opens it; its plan section needs agent/subscription:pay: a section, not the page)" },
+  { path: "/platform/offices", plane: "firm", key: "agent/settings:edit", refused: "[data-offices-refused]", why: "web/src/modules/platform/settings/offices-page.tsx:52,67" },
+  { path: "/platform/offices/:id", plane: "firm", key: "agent/settings:edit", sample: "select '/platform/offices/' || t.id from platform_office t join platform_firm f on f.id = t.firm_id where f.key = 'sample-firm' limit 1", fallback: `/platform/offices/${NO_ID}`, refused: "[data-offices-refused]", why: "web/src/modules/platform/settings/offices-page.tsx:67" },
   { path: "/platform/advanced", plane: "firm", key: null, why: "api/src/features/case-at-risk.ts:96 @AnyStaff (switches read-only without the key)" },
-  { path: "/platform/branding", plane: "firm", key: "agent/settings:edit", why: "web/src/modules/platform/branding/branding-page.tsx:63,88" },
-  { path: "/platform/firm-profile", plane: "firm", key: "agent/settings:list", why: "web/src/modules/platform/settings/firm-profile-page.tsx:43,77" },
-  { path: "/platform/support", plane: "firm", key: "agent/support-ticket:list", why: "web/src/modules/platform/settings/support-page.tsx:40,53" },
-  { path: "/platform/support/:id", plane: "firm", key: "agent/support-ticket:list", sample: "select '/platform/support/' || t.id from platform_support_ticket t join platform_firm f on f.id = t.firm_id where f.key = 'sample-firm' limit 1", fallback: `/platform/support/${NO_ID}`, why: "web/src/modules/platform/settings/support-page.tsx:105,113" },
+  { path: "/platform/branding", plane: "firm", key: "agent/settings:edit", refused: "[data-branding-refused]", why: "web/src/modules/platform/branding/branding-page.tsx:63,88" },
+  { path: "/platform/firm-profile", plane: "firm", key: "agent/settings:list", refused: "[data-profile-refused]", why: "web/src/modules/platform/settings/firm-profile-page.tsx:43,77" },
+  { path: "/platform/support", plane: "firm", key: "agent/support-ticket:list", refused: "[data-support-refused]", why: "web/src/modules/platform/settings/support-page.tsx:40,53" },
+  { path: "/platform/support/:id", plane: "firm", key: "agent/support-ticket:list", sample: "select '/platform/support/' || t.id from platform_support_ticket t join platform_firm f on f.id = t.firm_id where f.key = 'sample-firm' limit 1", fallback: `/platform/support/${NO_ID}`, refused: "[data-support-refused]", why: "web/src/modules/platform/settings/support-page.tsx:105,113" },
   { path: "/account/notifications", plane: "firm", key: "agent/notification:manage-preferences", why: "api/src/platform/settings/notifications/routes.ts:12" },
   { path: "/account/notifications/all", plane: "firm", key: null, why: "api/src/platform/notifications/routes.ts:36 @AnyStaff" },
-  { path: "/platform/activity-log", plane: "firm", key: "agent/audit:read", why: "web/src/modules/platform/audit/activity-log-page.tsx:309" },
-  { path: "/platform/your-data", plane: "firm", key: ["agent/firm-data-export:list", "agent/firm-data-export:request", "agent/audit:read"], why: "web/src/modules/platform/saas/export/export-page.tsx:156" },
-  { path: "/platform/your-data/export", plane: "firm", key: ["agent/firm-data-export:list", "agent/firm-data-export:request"], why: "web/src/modules/platform/saas/export/export-page.tsx:113" },
+  { path: "/platform/activity-log", plane: "firm", key: "agent/audit:read", refused: "[data-no-access], [data-audit-no-access]", why: "web/src/modules/platform/audit/activity-log-page.tsx:309" },
+  { path: "/platform/your-data", plane: "firm", key: ["agent/firm-data-export:list", "agent/firm-data-export:request", "agent/audit:read"], refused: "[data-your-data-no-access]", why: "web/src/modules/platform/saas/export/export-page.tsx:156" },
+  { path: "/platform/your-data/export", plane: "firm", key: ["agent/firm-data-export:list", "agent/firm-data-export:request"], refused: "[data-export-no-access]", why: "web/src/modules/platform/saas/export/export-page.tsx:113" },
   { path: "/platform/automatic-messages", plane: "firm", key: "agent/template:configure", why: "api/src/front-office/automation/recipes/routes.ts:26" },
   { path: "/platform/advanced/timings", plane: "firm", key: "agent/template:configure", why: "api/src/front-office/automation/recipes/routes.ts:26" },
-  { path: "/platform/templates", plane: "firm", key: "agent/template:list", why: "web/src/modules/platform/messages/templates/templates-page.tsx:22,26" },
-  { path: "/platform/templates/:key", plane: "firm", key: "agent/template:show", url: "/platform/templates/sales.lead.acknowledgement", why: "web/src/modules/platform/messages/templates/templates-page.tsx:111,127 (key: api platform/messages/templates/registry.ts:29)" },
+  { path: "/platform/templates", plane: "firm", key: "agent/template:list", refused: "[data-templates-refused]", why: "web/src/modules/platform/messages/templates/templates-page.tsx:22,26" },
+  { path: "/platform/templates/:key", plane: "firm", key: "agent/template:show", url: "/platform/templates/sales.lead.acknowledgement", refused: "[data-templates-refused]", why: "web/src/modules/platform/messages/templates/templates-page.tsx:111,127 (key: api platform/messages/templates/registry.ts:29)" },
   { path: "/platform/import", plane: "firm", key: "agent/import:view-report", why: "web/src/modules/platform/import/imports-page.tsx:34,37" },
   { path: "/platform/import/new", plane: "firm", key: "agent/import:run", why: "web/src/modules/platform/import/import-flow.tsx:475" },
   { path: "/platform/import/:id", plane: "firm", key: "agent/import:view-report", sample: "select '/platform/import/' || t.id from plat_import_batch t join platform_firm f on f.id = t.firm_id where f.key = 'sample-firm' limit 1", fallback: `/platform/import/${NO_ID}`, why: "web/src/modules/platform/import/import-flow.tsx:494" },
-  { path: "/platform/custom-fields", plane: "firm", key: "agent/custom-field:manage", why: "web/src/modules/platform/custom-fields/settings-page.tsx:23,57" },
-  { path: "/platform/connections", plane: "firm", key: null, refusal: "(?!)", why: "api/src/platform/messages/mailbox/routes.ts:50 @AnyStaff (firm mailboxes: their own key)" },
+  { path: "/platform/custom-fields", plane: "firm", key: "agent/custom-field:manage", refused: "[data-cf-refused]", why: "web/src/modules/platform/custom-fields/settings-page.tsx:23,57" },
+  { path: "/platform/connections", plane: "firm", key: null, why: "api/src/platform/messages/mailbox/routes.ts:50 @AnyStaff (firm mailboxes: their own key)" },
   { path: "/account/email", plane: "firm", key: null, why: "api/src/platform/messages/mailbox/routes.ts:50 @AnyStaff" },
   { path: "/platform/unmatched", plane: "firm", key: null, why: "api/src/platform/messages/mailbox/inbox-routes.ts:24" },
   { path: "/help", plane: "public", key: null, why: "web/src/modules/platform/help/help-page.tsx" },
@@ -118,11 +129,11 @@ export const ACCESS: Access[] = [
   { path: "/front-office/prospects/:id", plane: "firm", key: "agent/prospect:show", sample: "select '/front-office/prospects/' || t.id from fo_prospect t join platform_firm f on f.id = t.firm_id where f.key = 'sample-firm' limit 1", why: "api/src/front-office/sales/routes.ts:115" },
   { path: "/front-office/retainers/:id", plane: "firm", key: "agent/retainer:show", sample: "select '/front-office/retainers/' || t.id from fo_retainer t join platform_firm f on f.id = t.firm_id where f.key = 'sample-firm' limit 1", fallback: `/front-office/retainers/${NO_ID}`, why: "api/src/front-office/retainers/routes.ts:67" },
   { path: "/front-office/conflict-checks/:id", plane: "firm", key: "agent/conflict:check", sample: "select '/front-office/conflict-checks/' || t.id from fo_conflict_check t join platform_firm f on f.id = t.firm_id where f.key = 'sample-firm' limit 1", fallback: `/front-office/conflict-checks/${NO_ID}`, why: "api/src/front-office/compliance/conflict/routes.ts:33" },
-  { path: "/front-office/settings/retainer-templates", plane: "firm", key: "agent/retainer:configure-template", refusal: "Retainer templates are set by your firm's Owner or Admin", why: "web/src/modules/front-office/retainers/templates-page.tsx:20,69" },
-  { path: "/front-office/settings/web-form", plane: "firm", key: "agent/prospect:configure-form", refusal: "Only an Owner or an Admin of your firm can change the web form", why: "web/src/modules/front-office/sales/web-form-settings-page.tsx:175,182" },
-  { path: "/front-office/message-many", plane: "firm", key: "agent/communication:bulk-send", refusal: "Message many is for the people your firm lets send it", why: "api/src/front-office/automation/bulk/routes.ts:33" },
-  { path: "/front-office/message-many/:id", plane: "firm", key: "agent/communication:bulk-send", sample: "select '/front-office/message-many/' || t.id from auto_bulk_send t join platform_firm f on f.id = t.firm_id where f.key = 'sample-firm' limit 1", fallback: `/front-office/message-many/${NO_ID}`, refusal: "Message many is for the people your firm lets send it", why: "api/src/front-office/automation/bulk/routes.ts:36" },
-  { path: "/front-office/settings/assignment", plane: "firm", key: "agent/prospect:configure-source", refusal: "Lead assignment is set by your firm's Owner or Admin", why: "web/src/modules/front-office/automation/assignment-page.tsx:74,86" },
+  { path: "/front-office/settings/retainer-templates", plane: "firm", key: "agent/retainer:configure-template", refused: "Retainer templates are set by your firm's Owner or Admin", why: "web/src/modules/front-office/retainers/templates-page.tsx:20,69" },
+  { path: "/front-office/settings/web-form", plane: "firm", key: "agent/prospect:configure-form", refused: "Only an Owner or an Admin of your firm can change the web form", why: "web/src/modules/front-office/sales/web-form-settings-page.tsx:175,182" },
+  { path: "/front-office/message-many", plane: "firm", key: "agent/communication:bulk-send", refused: "Message many is for the people your firm lets send it", why: "api/src/front-office/automation/bulk/routes.ts:33" },
+  { path: "/front-office/message-many/:id", plane: "firm", key: "agent/communication:bulk-send", sample: "select '/front-office/message-many/' || t.id from auto_bulk_send t join platform_firm f on f.id = t.firm_id where f.key = 'sample-firm' limit 1", fallback: `/front-office/message-many/${NO_ID}`, refused: "Message many is for the people your firm lets send it", why: "api/src/front-office/automation/bulk/routes.ts:36" },
+  { path: "/front-office/settings/assignment", plane: "firm", key: "agent/prospect:configure-source", refused: "Lead assignment is set by your firm's Owner or Admin", why: "web/src/modules/front-office/automation/assignment-page.tsx:74,86" },
   { path: "/account/availability", plane: "firm", key: null, why: "api/src/front-office/booking/settings/availability.controller.ts:26 @AnyStaff" },
   { path: "/account/video", plane: "firm", key: null, why: "api/src/front-office/booking/video/controller.ts:24 @AnyStaff" },
   { path: "/account/calendar", plane: "firm", key: null, why: "api/src/front-office/calendar/routes.ts:136 @AnyStaff" },

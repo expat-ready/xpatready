@@ -50,7 +50,12 @@ const appRoutes = [...(modulesSrc.match(/export const APP_ROUTES = \[([\s\S]*?)\
 const routeFiles = readdirSync(join(WEB, "modules"), { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith("_"))
   .flatMap((d) => readdirSync(join(WEB, "modules", d.name), { recursive: true }).map(String).filter((f) => f.endsWith("routes.tsx")).map((f) => join(WEB, "modules", d.name, f)));
 const moduleRoutes = routeFiles.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/\bpath: "([^"]+)"/g)].map((m) => m[1]));
-const listed = [...new Set([...appRoutes, ...moduleRoutes])];
+// Review r1 I4: the two areas with their own router inside App.tsx's "/cases/*" and "/clients/*" (runtime/cases.tsx,
+// runtime/clients.tsx): each nested <Route path="x"> is "/cases/x" (the index is the "/*" row's own address; "*" is not found).
+const nested = (file: string, base: string) => [...readFileSync(join(WEB, "runtime", file), "utf8").matchAll(/<Route path="([^"]+)"/g)].map((m) => m[1]).filter((x) => x !== "*").map((x) => `${base}/${x}`);
+const nestedRoutes = [...nested("cases.tsx", "/cases"), ...nested("clients.tsx", "/clients")];
+ok(`router read: the nested routes of runtime/cases.tsx and runtime/clients.tsx (${nestedRoutes.length})`, nestedRoutes.length >= 9, nestedRoutes);
+const listed = [...new Set([...appRoutes, ...moduleRoutes, ...nestedRoutes])];
 ok(`router read: App.tsx's ${appRoutes.length} routes and ${moduleRoutes.length} module routes from ${routeFiles.length} routes.tsx files`, appRoutes.length > 20 && moduleRoutes.length > 100, { appRoutes: appRoutes.length, moduleRoutes: moduleRoutes.length });
 const inTable = new Set(ACCESS.map((a) => a.path));
 const missing = listed.filter((p) => !inTable.has(p)), extra = ACCESS.map((a) => a.path).filter((p) => !listed.includes(p));
@@ -94,7 +99,6 @@ function allowed(a: Access, role: Role, keys: Record<Role, Set<string>>): boolea
 // ------------------------------------------------------------------------------------------------ 3. one page as one role
 type Got = "page" | "sign-in" | "not-allowed" | "not-found" | "error" | "blank" | "silent-refusal";
 type Seen = { route: string; url: string; role: Role; may: boolean; got: Got; doc: number; final: string; h1: string; api: string[]; words: string };
-const REFUSED_WORDS = /You don't have access to this|Your roles do not include|don't have permission|You need the ".*" permission|^Not available$/m;
 const urlOf = (a: Access): { url: string | null; note?: string } => {
   if (a.sample) {
     let v = "", why = "no Sample row";
@@ -103,9 +107,14 @@ const urlOf = (a: Access): { url: string | null; note?: string } => {
   }
   return { url: a.url ?? a.path };
 };
-// The not-allowed state: the shared NoAccess ([data-no-access]) or a page's own refusal mark (data-…-refused, data-…-no-access,
-// data-not-yours, data-…-forbidden, data-billing-no-view: each page names its own; tests/sweep/route-access.ts lists them).
-const refusalMark = (p: Page) => p.evaluate(() => [...document.querySelectorAll("body *")].some((e) => [...e.attributes].some((x) => /^data-([a-z-]*-)?(refused|no-access|not-yours|forbidden|no-view)$/.test(x.name))));
+// The not-allowed state, page level only (review r1 I1: a mark or words on one section must never count the whole page as
+// refused): the shared NoAccess ([data-no-access]), or the row's own `refused` (a selector, or the page's refusal words).
+// A 401/403 an allowed role may see without it being a refusal (review r1 I2): calls a page makes beside its content.
+const SIDE_CALLS = /^(GET \/api\/demo\/status|GET \/api\/front-office\/people\/[^/]+\/exports\/allowed)$/;
+const isRefused = async (p: Page, a: Access, text: string) => {
+  if (!a.refused) return (await p.locator("[data-no-access]").count()) > 0;
+  return a.refused.startsWith("[") ? (await p.locator(a.refused).count()) > 0 : new RegExp(a.refused).test(text);
+};
 /** React's useId ids (#_r_9_) change from build to build: the key keeps the element, not the id. */
 const stable = (t: string) => t.replace(/_r_[0-9a-z]+_/g, "_r_id_");
 async function look(browser: Browser, a: Access, url: string, role: Role, axe: boolean): Promise<{ seen: Seen; axe?: { id: string; impact: string; help: string; target: string }[] }> {
@@ -132,14 +141,15 @@ async function look(browser: Browser, a: Access, url: string, role: Role, axe: b
   const text = await p.locator("body").innerText().catch(() => "");
   const h1 = (await p.locator("h1").allInnerTexts().catch(() => [] as string[])).join(" | ").slice(0, 120);
   let got: Got;
-  const own = a.refusal ? new RegExp(a.refusal) : null;
   if (await has("[data-route-error], [data-error-page]")) got = "error";
   else if (!drawn && !text.trim()) got = "blank";
-  else if (a.signIn) got = own?.test(text) ? "not-allowed" : "page";   // the page is itself a sign-in page
-  else if (await has("[data-sign-in-card], [data-system-sign-in]") || /^Sign in/.test(h1) || /\/sign-in(\/|$|\?)/.test(new URL(p.url()).pathname) && !/\/sign-in(\/|$)/.test(url)) got = "sign-in";
-  else if (own ? own.test(text) : (await refusalMark(p) || REFUSED_WORDS.test(text))) got = "not-allowed";
+  else if (a.signIn) got = "page";   // the page is itself a sign-in page
+  // Page level only (as the not-allowed state): the page's heading is the sign-in card's (a panel's own card inside a page
+  // that is drawn, as the case page's, is not the page refused), or the address moved to a sign-in page.
+  else if (/^Sign in/.test(h1) || /\/sign-in(\/|$|\?)/.test(new URL(p.url()).pathname) && !/\/sign-in(\/|$)/.test(url)) got = "sign-in";
+  else if (await isRefused(p, a, text)) got = "not-allowed";
   else if (await has("[data-not-found]")) got = "not-found";
-  else got = api.length ? "silent-refusal" : "page";
+  else got = api.some((c) => !SIDE_CALLS.test(c.replace(/^\d+ /, ""))) ? "silent-refusal" : "page";
   const may = allowed(a, role, KEYS);
   let found;
   if (axe && (got === "page" || got === "silent-refusal")) {
@@ -191,12 +201,13 @@ type Finding = { id: string; kind: string; detail: unknown };
 const findings: Finding[] = [];
 const noSample = new Set(notes.map((n) => n.split(": ")[0]));
 for (const s of seen) {
-  const pageLike = s.got === "page" || s.got === "silent-refusal";
   if (!s.may && s.got === "page") findings.push({ id: `access:open-to-wrong-role:${s.route}:${s.role}`, kind: "a role the rules refuse opens the page", detail: s });
   else if (!s.may && s.got === "silent-refusal") findings.push({ id: `access:no-not-allowed-state:${s.route}:${s.role}`, kind: "a refused role sees the page drawn with its data call refused, no not-allowed state", detail: s });
   // A route opened at its fallback address (no Sample row): the role the rules allow must get past the sign-in and the
   // not-allowed state; the address itself may be "not found" in the page's own words.
-  else if (s.may && !pageLike && !(noSample.has(s.route) && (s.got === "not-found" || s.got === "not-allowed"))) findings.push({ id: `access:refused-to-allowed-role:${s.route}:${s.role}`, kind: "a role the rules allow does not get the page", detail: s });
+  // Review r1 I2, I3: a role the rules allow gets the page with no refused call but the side calls above; at a fallback
+  // address (no Sample row) the page may say "not found" (or its own "no such …" notice), still with no refused call.
+  else if (s.may && !(s.got === "page" || (noSample.has(s.route) && (s.got === "not-found" || s.got === "not-allowed") && s.api.every((c) => SIDE_CALLS.test(c.replace(/^\d+ /, "")))))) findings.push({ id: `access:refused-to-allowed-role:${s.route}:${s.role}`, kind: "a role the rules allow does not get the page", detail: s });
   if (s.got === "error" || s.got === "blank") findings.push({ id: `page-error:${s.route}:${s.role}`, kind: s.got === "error" ? "the page failed (its error state)" : "nothing drawn in 15 s", detail: s });
 }
 for (const [id, v] of axeBy) findings.push({ id, kind: `axe ${v.impact}: ${v.help}`, detail: v });
