@@ -10,7 +10,7 @@
 //   tsx --tsconfig api/tsconfig.json tests/check_staging_reset_refusals.ts
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { resetArgsOf, roleOf, stagingReset, stagingResetRefusal, taskFacts, type ResetArgs, type ResetSteps, type TaskFacts } from "../tools/staging-reset.ts";
+import { readOnlySql, resetArgsOf, roleOf, stagingReset, stagingResetRefusal, taskFacts, type ResetArgs, type ResetSteps, type TaskFacts } from "../tools/staging-reset.ts";
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
@@ -56,6 +56,16 @@ ok("account or role not readable → refused", /Refused \(account\)/.test(stagin
   const out2 = await stagingReset(staging, args, () => ({ ...recorder().steps(), frontOffice: async () => { throw new Error("no such table"); } }));
   ok("a failed step stops the run (exit 1, named), the later steps do not run", out2.code === 1 && /FAIL front office/.test(out2.lines.at(-1) ?? ""), out2);
 }
+
+// review I1: a failure in step d is named, the lines of a-c are kept, and only the first line of its message is shown
+{
+  const out = await stagingReset(staging, args, () => ({ ...recorder().steps(), streams: async () => { throw new Error("the service's server stopped while starting (exit 1)\nCommand failed: node -e postgresql://u:SECRET@h/db"); } }));
+  ok("I1: a streams failure exits 1 with its own words, the earlier steps' lines kept", out.code === 1 && out.lines.length === 4 && /^FAIL provincial streams: the service's server stopped while starting/.test(out.lines[3]) && /^settings:/.test(out.lines[2]), out);
+  ok("I1: nothing after the message's first line (a command line, an address) is shown", !/SECRET|postgresql:/.test(JSON.stringify(out)), out);
+}
+// review N2: the read door takes one select only
+ok("N2: one select passes the read door", readOnlySql("select count(*) from config_release where status='RELEASED'") !== null);
+ok("N2: a second statement, or anything but a select, is refused", readOnlySql("select 1; delete from platform_firm") === null && readOnlySql("delete from platform_firm") === null && readOnlySql("with x as (delete from t returning 1) select 1") === null);
 
 // ---- arguments and the role ARN ----
 ok("args: both expectations required", typeof resetArgsOf(["--expect-account", STAGING]) === "string" && typeof resetArgsOf(["--expect-role", "r"]) === "string");

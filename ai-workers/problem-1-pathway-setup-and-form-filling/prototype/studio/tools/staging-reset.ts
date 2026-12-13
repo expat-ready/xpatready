@@ -18,7 +18,9 @@
 //   d. the five provincial streams through the app's own endpoints and people (loadStream, as tools/demo-provincial-
 //      streams.ts does on the Mac): the service's own server is started inside this task on 127.0.0.1 only (a free
 //      port; never reachable from outside the task), the streams are loaded, and it is stopped. A stream already
-//      released is left as it is.
+//      released is left as it is. That server is the whole service, so while it runs it also works staging's background
+//      jobs (its pg-boss worker and schedules), as a second service task would (review N1; unlike first-owner.ts, which
+//      runs no job worker).
 // Not done here (P-951 makes the Mac demo's reset an offline backup only; DEMO-OFF, Lead 43 on #5518): no configuration
 // is emptied and no case is deleted; the six are not reloaded. A stream that cannot load because staging has no
 // Provincial nominees program says so (exit 1) and nothing else is changed by that stream.
@@ -102,7 +104,11 @@ export async function stagingReset(facts: TaskFacts, a: ResetArgs, steps: () => 
     try { lines.push(`${name}: ${await step()}`); }
     catch (e) { lines.push(`FAIL ${name}: ${e instanceof Error ? e.message.slice(0, 300) : "error"} (the steps after it did not run)`); return { code: 1, lines }; }
   }
-  const st = await s.streams();
+  // Review I1: a failure in step d (its server, a read) is named here and the lines of a-c are kept; only the error's
+  // own message is shown, never a command line (syncSql's child reads DATABASE_URL from its environment, never argv).
+  let st: { lines: string[]; bad: number };
+  try { st = await s.streams(); }
+  catch (e) { lines.push(`FAIL provincial streams: ${e instanceof Error ? e.message.split("\n")[0].slice(0, 300) : "error"}`); return { code: 1, lines }; }
   lines.push(...st.lines, `provincial streams: ${st.bad ? `${st.bad} not loaded` : "all loaded"}`);
   return { code: st.bad ? 1 : 0, lines };
 }
@@ -110,12 +116,18 @@ export async function stagingReset(facts: TaskFacts, a: ResetArgs, steps: () => 
 // ---- the real steps (only in the task; the test gives its own) ----
 const STUDIO = join(import.meta.dirname, "..");
 
-/** A read whose answer loadStream needs at once (it reads like psql -At): one query in a child node process. */
+/** A read whose answer loadStream needs at once (it reads like psql -At): one query in a child node process, in a
+ *  read-only transaction (review N2). The database address reaches the child only through its environment (review I1:
+ *  an execFileSync error quotes its command line, which therefore holds no secret). */
+const READ_CHILD = `const { Client } = require("pg"); let i = ""; process.stdin.on("data", (d) => i += d).on("end", async () => { const c = new Client({ connectionString: process.env.DATABASE_URL }); await c.connect(); try { await c.query("begin transaction read only"); const r = await c.query({ text: i, rowMode: "array" }); await c.query("rollback"); process.stdout.write(r.rows.map((x) => x.join("|")).join("\\n")); } finally { await c.end(); } });`;
+export function readOnlySql(q: string): string | null {
+  return /^\s*select\b/i.test(q) && !q.includes(";") ? q : null;
+}
 function syncSql(url: string) {
-  const code = `const { Client } = require("pg"); let i = ""; process.stdin.on("data", (d) => i += d).on("end", async () => { const c = new Client({ connectionString: ${JSON.stringify(url)} }); await c.connect(); try { const r = await c.query({ text: i, rowMode: "array" }); process.stdout.write(r.rows.map((x) => x.join("|")).join("\\n")); } finally { await c.end(); } });`;
   return (q: string) => {
-    if (!/^\s*select\b/i.test(q)) throw new Error("the stream loader asked for a write through its read door");
-    return execFileSync(process.execPath, ["-e", code], { cwd: STUDIO, input: q, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
+    if (!readOnlySql(q)) throw new Error("the stream loader asked for something other than one select through its read door");
+    try { return execFileSync(process.execPath, ["-e", READ_CHILD], { cwd: STUDIO, input: q, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, DATABASE_URL: url } }).trim(); }
+    catch { throw new Error("a read for the stream loader failed (its database answer is in the task's log, not here)"); }
   };
 }
 
