@@ -342,7 +342,7 @@ export class Programs {
    *  from being startable (`startableMissing`; empty = startable). One read for the case dialog (Runtime.openable) and the
    *  staff "Open a case?" offer (Clients.offer), so both list the same programs. */
   async newestReleases(workspaceId: string) {
-    const rows = await this.db.configRelease.findMany({ where: { workspaceId, combination: { retiredAt: null } }, orderBy: { version: "desc" }, distinct: ["combinationId"], include: { combination: { select: { label: true, combinationKey: true } } } });
+    const rows = await this.db.configRelease.findMany({ where: { workspaceId, combination: { retiredAt: null } }, orderBy: { version: "desc" }, distinct: ["combinationId"], include: { combination: { select: { label: true, combinationKey: true } }, packVersion: { select: { version: true } } } });
     return Promise.all(rows.map(async (release) => ({ release, missing: await this.startableMissing(release.combinationId, release) })));
   }
 

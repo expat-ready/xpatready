@@ -379,7 +379,9 @@ export const ONLINE_LATER_WAVE = "Online (later wave)";
  *  read with the same startable check that opening a case runs (api/src/runtime.ts), so the dialog never offers a release
  *  the server then refuses. `why` is the case officer's plain sentence (no field keys, no author's steps); the items
  *  themselves are the authors' to fix in Immigration programs. */
-export type OpenableRelease = { combination_id: string; combination: string; version: number; startable: boolean; items: number; why: string | null;
+export type OpenableRelease = { combination_id: string; combination: string; version: number;
+  /** QA-140: "Release N", the studio's own words for this release (releaseLabel). QA-158: a Demo release (C5.5). */
+  label: string; demo: boolean; startable: boolean; items: number; why: string | null;
   /** C6.17 (BR-3): this combination is a later stage of a route: the route and its earlier stages, each with the key
    *  details it may record (Sample). Absent for a combination on no route or the first stage of one. */
   stage?: { route: string; route_label: string; key: string; name: string; earlier: { key: string; name: string; key_details: { field: string; label: string; type: "STRING" | "DATE"; same_every_stage: boolean }[] }[] } };

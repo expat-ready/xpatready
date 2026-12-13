@@ -354,6 +354,8 @@ function LineDrawer({ id, l, d, startChoices = false, onClose, onRemoved }: { id
   return (
     <Panel open onOpenChange={(o) => !o && onClose()} title={`${l.code} · ${l.title}`} description={l.edition ? `Edition ${l.edition} · ${l.boxes} form fields matched` : "No edition read yet"}
       badge={l.origin === "AI_PROPOSAL" ? <Pill tone="ai">Picked by AI · Sample</Pill> : null}
+      // QA-118: Enter in Copies, From age or the condition's words saves to the draft, as the Save to draft button does.
+      onEnter={() => { if (!busy && !confirming) void save(); }}
       footer={footer}>
       <div className="space-y-5">
         {l.quote ? <p className="rounded-lg bg-surface px-3 py-2 text-xs text-text-muted">IRCC's words: "{l.quote}"</p> : null}
