@@ -135,6 +135,18 @@ Merged origin/main in bb83a1127f (P-270, merge on conflict only). Only `tests/ch
 ## Second merge of main (17:27 UTC dequeue: conflict with main after #6764, AG1-LEAVER)
 Merged origin/main in 36d727b8d4 (P-270). Again only the census lines in `tests/check_csw3_firm_scope.ts` conflicted, and both rows are kept: 74 files, 61 PROVEN, 13 SETS_FIRM. `check_pf21b_human_review.ts` merged cleanly. After the merge, all exit 0: `check_csw3_firm_scope.ts` 166/166 (isolated copy), `check_sa1b_keydates.ts` 28/28, `check_csdl3_milestones.ts` 43/43, `check_pf12_walls.ts` 111/0, `check_csw4_walls.ts` 65/0, `check_pf21b_human_review.ts` 22/0. migration-slots: PASS (1 new migration after main's newest, 20261213140000).
 
+## Third merge of main (22:37 UTC: Mergify dequeued it for a conflict with main; #6918 fixes check_demo_script)
+The tech lead could not re-run pr-suites parts (22), so on their answer I merged origin/main in 2eeddf411b (P-270). The merge was clean and brings #6918 and #6945. After the merge, all exit 0:
+- `check_csw3_firm_scope.ts` 166/166 (isolated copy)
+- `check_sa1b_keydates.ts` 28/28
+- `check_csdl3_milestones.ts` 43/43
+- `check_pf12_walls.ts` 111/0
+- `check_csw4_walls.ts` 65/0
+- `check_pf21b_human_review.ts` 22/0
+- `check_demo_script.ts` 7/0
+
+migration-slots: PASS.
+
 ## Questions
 1. **Watch after close (SA-1B-233 rules 4 and 6, AG17-D63):** a status date is meant to keep reminding after the case closes, plus a 90-day point. Today CS-DL3 cancels a closed case's step reminders, and this row keeps that. Recommendation: a follow-up row (runtime), "status expiry watched after close", which changes the close sweep for `status_expiry` only.
 2. **Reminder offsets:** they come from the requirement (SA-1B-233 rule 4), not from canada.ca, and are labelled Sample. Recommendation: keep them Sample until the expert confirms (P-541).

@@ -17,3 +17,6 @@ The lane hook refuses a lane marking a PR ready, labelling it or posting a gate 
 2. The PR title on GitHub still says "(no migration)". The body file's title now names the migration; please update the PR's title and body from `claude-runtime-sa1b-keydates.pr-body.md`.
 3. Post line 6's gate line on the head, then: `ready` (it is already ready), then the `review: approved` label on that head.
 4. Questions 1-5 in the PR body (5 is new: breaker m2). Lead 3 took the recommendations; the after-close watch becomes a follow-up row.
+
+**Third merge of main (22:37 UTC, Lead's answer 7681802988):** origin/main merged cleanly in 2eeddf411b, bringing #6918 (check_demo_script's fix) and #6945. There were no conflicts.
+5. Staged for the founder's 09:00 run: `Reviewer: Approve <head after 2eeddf411b>`. The head is the commit that records this merge, named in the PR comment asking for the tail read.
