@@ -15,15 +15,10 @@ import { homePageHref, referenceOf } from "@/modules/front-door/root";
  *  never read as on, so a production build ignores it. */
 export const TEST_THROW_KEY = "xr-test-throw";
 
-/** A boundary inside another (the staff frame's, inside the shared Frame's) marks its outer one, so the switch fails the page in
- *  the innermost boundary only (the outer one's switch renders after its children, so it reads the mark already set). */
-type Nest = { inner: boolean };
-const NestCtx = React.createContext<Nest | null>(null);
-
-function TestThrow({ nest }: { nest: Nest }) {
+function TestThrow() {
   const { pathname } = useLocation();
   let asked = false;
-  try { asked = !nest.inner && sessionStorage.getItem(TEST_THROW_KEY) === pathname; } catch { /* no storage: never on */ }
+  try { asked = sessionStorage.getItem(TEST_THROW_KEY) === pathname; } catch { /* no storage: never on */ }
   // No x-actor: this component is drawn on portal and public pages too (MODULE.md: the portal never sends it), so a local copy
   // answers 401 here. Off one /api/demo is a 404 (DEMO-MENU); a failing API (5xx) or no answer is not local either (IR-12 break m5).
   const local = useQuery({ queryKey: ["adopt03-test-switch"], enabled: asked, staleTime: Infinity, retry: 0,
@@ -32,7 +27,7 @@ function TestThrow({ nest }: { nest: Nest }) {
   return null;
 }
 
-type Props = { at: string; home: { to: string; label: string } | null; nest: Nest; children: React.ReactNode };
+type Props = { at: string; home: { to: string; label: string } | null; probe: boolean; children: React.ReactNode };
 
 class Boundary extends React.Component<Props, { failed: boolean; round: number; when: string }> {
   state = { failed: false, round: 0, when: "" };
@@ -41,7 +36,7 @@ class Boundary extends React.Component<Props, { failed: boolean; round: number; 
   componentDidUpdate(prev: Props) { if (this.state.failed && prev.at !== this.props.at) this.setState({ failed: false }); }
   again = () => this.setState((s) => ({ failed: false, round: s.round + 1 }));
   render() {
-    if (!this.state.failed) return <React.Fragment key={this.state.round}><NestCtx.Provider value={this.props.nest}>{this.props.children}</NestCtx.Provider><TestThrow nest={this.props.nest} /></React.Fragment>;
+    if (!this.state.failed) return <React.Fragment key={this.state.round}>{this.props.probe ? <TestThrow /> : null}{this.props.children}</React.Fragment>;
     const { at } = this.props, home = this.props.home ?? { to: homePageHref(), label: "Go to the home page" };   // a frame with no home: the site's
     return (
       <ErrorState data-route-error titleLevel={1} className="mx-auto my-8 max-w-[36rem] border-border bg-surface-raised"
@@ -58,11 +53,10 @@ class Boundary extends React.Component<Props, { failed: boolean; round: number; 
   }
 }
 
-/** Wraps a frame's main column. `home`: the frame's own way home (its words); null when the frame has none (the site's home page). */
-export function RouteBoundary({ home, children }: { home: { to: string; label: string } | null; children: React.ReactNode }) {
-  const { pathname } = useLocation();
-  const outer = React.useContext(NestCtx);
-  if (outer) outer.inner = true;   // idempotent: only ever set, read by the outer boundary's switch
-  const [nest] = React.useState<Nest>(() => ({ inner: false }));
-  return <Boundary at={pathname} home={home} nest={nest}>{children}</Boundary>;
+/** Wraps a frame's main column. `home`: the frame's own way home (its words); null when the frame has none (the site's home page).
+ *  `probe`: this boundary holds the test switch; false where a page boundary sits inside it (the staff frame's, inside the shared
+ *  Frame), so the switch fails the page in the inner one, whenever that one is drawn (review I1: never a race on the status call). */
+export function RouteBoundary({ home, probe = true, children }: { home: { to: string; label: string } | null; probe?: boolean; children: React.ReactNode }) {
+  const { pathname, search } = useLocation();
+  return <Boundary at={pathname + search} home={home} probe={probe}>{children}</Boundary>;   // review N3: any move, query included, clears it
 }

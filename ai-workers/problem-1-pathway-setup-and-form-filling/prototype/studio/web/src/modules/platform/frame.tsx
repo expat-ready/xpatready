@@ -140,7 +140,7 @@ export function PlatformFrame({ crumbs = [], back = null, area, children }: { cr
   const firm = useHeaderFirm(token, who?.firmId);
   const refused = me.error instanceof StaffApiError ? me.error.message : me.error ? "Could not check who is signed in." : null;
   return (
-    <Frame area="outside" workspace={!!who} title={firmWords(who ? firm.data?.name : null, who?.firmKey ?? "")} logo={who ? logoPath(firm.data?.logo ?? null, window.location.origin) : null} home="/home"
+    <Frame area="outside" workspace={!!who} pageBoundary title={firmWords(who ? firm.data?.name : null, who?.firmKey ?? "")} logo={who ? logoPath(firm.data?.logo ?? null, window.location.origin) : null} home="/home"
       controls={who ? <>{pending.checked && !pending.terms ? <FindBox /> : null}{pending.checked && !pending.terms ? <NotificationBell /> : null}{pending.checked && !pending.terms && who.keys.includes(SUPPORT_CREATE_KEY) ? <HelpButton /> : null}<span className="min-w-0 max-w-[30%] truncate text-sm font-medium max-[359px]:hidden sm:max-w-none" data-staff-name>{personWords(who)}</span><Button variant="ghost" size="sm" busy={leaving} onClick={() => void signOut()}>Sign out</Button></> : null}
       menu={who ? (area ? area.menu(who) : <AccountMenu me={who} />) : null}>
       {who && pending.checked && !pending.terms ? <><PlatformBanner /><HoldBanner me={who} /><TrialBanner me={who} /></> : null}

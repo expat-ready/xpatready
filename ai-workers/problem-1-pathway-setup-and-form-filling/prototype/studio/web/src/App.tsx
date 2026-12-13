@@ -67,7 +67,7 @@ export const CONTENT_ADDRESS = /^\/(content|start|review|structure|c|library|rel
 function ContentOrNotFound() {
   const loc = useLocation();
   return CONTENT_ADDRESS.test(loc.pathname) ? <KnownPerson><Shell /></KnownPerson>
-    : STAFF_ADDRESS.test(loc.pathname) && !PUBLIC_UNDER_STAFF.test(loc.pathname) ? <PlatformFrame><NotFoundBody back={{ to: "/home", label: "Back to Home" }} /></PlatformFrame>
+    : STAFF_ADDRESS.test(loc.pathname) && !PUBLIC_UNDER_STAFF.test(loc.pathname) ? <PlatformFrame crumbs={[{ label: "Page not found" }]}><NotFoundBody back={{ to: "/home", label: "Back to Home" }} /></PlatformFrame>
       : <NotFoundPage />;
 }
 

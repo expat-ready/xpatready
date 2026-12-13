@@ -8,7 +8,8 @@
 //   not found: /platform/no-such-page signed in shows the not-found body inside the staff frame with its menus; a public address
 //         under a staff area (/money/pay/…/x) and /no-such-page stay the public not-found page;
 //   keyboard: Tab reaches "Try again" and Enter recovers; axe-core WCAG 2.2 A/AA on the error state, 0 violations.
-// Mutation (the PR body): the Frame's RouteBoundary removed → "/pricing fails inside the public frame" fails (the tab-wide page shows).
+// Mutations (the PR body): the Frame's RouteBoundary removed → "/pricing fails inside its own frame" fails (the tab-wide page shows);
+// PlatformFrame's RouteBoundary removed → the "Work › Tasks" and small-menu lines fail (review I1 on bd4bf68c).
 // Sample firms; live AI off, US$0, no model or vendor call.
 //   zsh studio/tools/isolated.sh screens_adopt03 4463 start PLATFORM_IDENTITY=local AI_LIVE=off && tsx studio/tests/check_adopt03_error_boundary_browser.ts 4463 xr_studio_screens_adopt03
 import "reflect-metadata";
@@ -79,6 +80,13 @@ for (const c of CASES) {
     ok(`ADOPT-03 pass (${width} px): ${c.name} fails inside its own frame, the tab-wide error page never shows`, inFrame && await p.locator("[data-route-error]").count() === 1 && await p.locator("[data-error-page]").count() === 0, { url: p.url(), text: text.slice(0, 120) });
     const chrome = await Promise.all(c.chrome.map(async (s) => (await p.locator(s).count()) > 0));
     ok(`ADOPT-03 pass (${width} px): ${c.name}'s frame stays drawn around it (${c.chrome.join("; ")})`, chrome.every(Boolean), chrome);
+    if (c.staff) {
+      // Review I1 on bd4bf68c: the staff frame's own boundary catches it (not the shared Frame's around it): its place line
+      // still names the page ("Work › Tasks") and, at 375 px, its small menu (drawn above the page) is still there with links.
+      const where = await p.locator("[data-where]").innerText().catch(() => "");
+      ok(`ADOPT-03 pass (${width} px): ${c.name}: the staff frame's own boundary holds it: the place line still reads "Work › Tasks"`, /Work/.test(where) && /Tasks/.test(where), where);
+      if (width < 768) ok(`ADOPT-03 pass (${width} px): ${c.name}: the small staff menu stays, its links there`, await p.locator("[data-staff-menu-small] a[data-account-section], [data-staff-menu-small] a[data-work-link]").count() > 0);
+    }
     if (width === 1440) {
       ok(`ADOPT-03 pass: ${c.name}: its words, Try again, the frame's way home (${c.home}) and a reference; no stack or code message`,
         text.includes("This page could not be shown") && await p.locator("[data-route-error-retry]").count() === 1 && await p.locator("[data-route-error-home]").getAttribute("href") === c.home
@@ -95,6 +103,17 @@ for (const c of CASES) {
       ok(`ADOPT-03 pass: ${c.name}: a link in the frame still moves (to ${c.menu.to}) and the error state goes`, new URL(p.url()).pathname === c.menu.to && await p.locator("[data-route-error]").count() === 0, p.url());
       await go(p, c.url);
       ok(`ADOPT-03 pass: ${c.name}: back at the page with the switch still on, it fails again (the switch, not chance)`, await shown(p, `${c.frame} [data-route-error]`));
+    }
+    if (width === 1440 && c.staff) {
+      // Review N3 on bd4bf68c: any move clears the error state, a query change too (the switch names the path, so it fails
+      // again at the new address while on: the state is drawn afresh, never kept from the last one).
+      await off(p);
+      await p.evaluate(() => { history.pushState(null, "", "/tasks?adopt03=1"); dispatchEvent(new PopStateEvent("popstate")); });
+      await p.waitForTimeout(300);
+      ok(`ADOPT-03 pass: ${c.name}: a query change (switch off) clears the error state`, await p.locator("[data-route-error]").count() === 0, p.url());
+      await p.evaluate((k) => sessionStorage.setItem(k, "/tasks"), KEY);
+      await go(p, c.url);
+      await shown(p, `${c.frame} [data-route-error]`);
     }
     await off(p);
     if (width === 1440) {
@@ -135,6 +154,7 @@ for (const width of [1440, 375]) {
   const menu = width === 1440 ? "[data-staff-menu]" : "[data-staff-menu-small]";
   ok(`ADOPT-03 pass (${width} px): signed in, /platform/no-such-page is the not-found body inside the staff shell, its menu there`, nf && await p.locator(`${menu} a[data-work-link]`).count() > 0 && await p.locator("[data-staff-name]").count() === 1 && await p.locator("[data-public-footer]").count() === 0);
   if (width === 1440) {
+    ok("ADOPT-03 pass (review N2): the place line names it \"Page not found\"", (await p.locator("[data-where]").innerText()).includes("Page not found"));
     ok("ADOPT-03 pass: the not-found body names the address and leads back to Home", (await p.locator("[data-not-found-address]").innerText()) === "/platform/no-such-page" && await p.locator("[data-not-found-back]").getAttribute("href") === "/home");
     const axe = await axeOn(p, "[data-not-found]");
     ok("ADOPT-03 pass: the not-found body in the shell has no axe-core violation", axe.length === 0, axe);
