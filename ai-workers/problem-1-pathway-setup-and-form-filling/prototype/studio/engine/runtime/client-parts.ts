@@ -190,7 +190,13 @@ export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap, s
   const first = (p: ViewSection) => Math.min(...p.questions.map((q) => at.get(`${p.subjectId}|${q.fact}`) ?? Number.MAX_SAFE_INTEGER));
   const sorted = out.map((p) => ({ ...p, questions: [...p.questions].sort((a, b) => (at.get(`${p.subjectId}|${a.fact}`) ?? 0) - (at.get(`${p.subjectId}|${b.fact}`) ?? 0)) }));
   sorted.forEach((p, i) => { const u = UNIT_TITLES.get(out[i]); if (u) UNIT_TITLES.set(p, u); });
-  const byFirst = sorted.map((p, i) => [p, first(p), i] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([p]) => p);
+  // QA-1127: a topic's pages keep their cut order. A deciding question is cut onto its section's first page (QA-439), so
+  // that page's first question can stand after the next page's in the view; each page is placed no later than the pages
+  // cut after it in its topic (ties keep the cut order).
+  const key = sorted.map(first), inTopic = new Map<string, number[]>();
+  sorted.forEach((p, i) => { const k = `${p.subjectId}|${p.topic ?? p.section}`; (inTopic.get(k) ?? inTopic.set(k, []).get(k)!).push(i); });
+  for (const at of inTopic.values()) for (let j = at.length - 2; j >= 0; j--) key[at[j]] = Math.min(key[at[j]], key[at[j + 1]]);
+  const byFirst = sorted.map((p, i) => [p, key[i], i] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([p]) => p);
   const sections = base?.order ? inBaseOrder(byFirst, base.order) : byFirst;
   const checks: ViewCheck[] = v.checks.map((c) => (c.fact && c.section !== null && partOfFact.has(`${c.subjectId}|${c.fact}`) ? { ...c, section: partOfFact.get(`${c.subjectId}|${c.fact}`)! } : c));
   return { ...v, sections, checks, summary: { ...v.summary, answered: sections.reduce((n, x) => n + x.answered, 0), confirmed: sections.reduce((n, x) => n + x.confirmed, 0), missing: sections.reduce((n, x) => n + x.missing.length, 0) } };

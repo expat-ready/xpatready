@@ -486,8 +486,9 @@ function topicState(pages: Section[], passed: Set<string>, checks: ViewCheck[]) 
   if (st.every((x) => x.done)) return { tone: "ok", text: "Done", done: true };
   const bad = st.find((x) => x.tone === "danger") ?? st.find((x) => x.text === "Check answers");
   if (bad) return bad;
-  const done = st.filter((x) => x.done).length, started = pages.some((s) => s.answered);
-  if (!done && !started) return st.length === 1 ? st[0] : { tone: "neutral", text: "Not started", done: false };
+  // Nothing answered yet: "Not started" (a page a rule hides counts done, but starts nothing), or the one open page's state.
+  const open = st.filter((x) => !x.done && x.text !== "Nothing to answer"), started = pages.some((s) => s.answered);
+  if (!started) return open.length === 1 ? open[0] : { tone: "neutral", text: open.every((x) => x.text === "Optional") ? "Optional" : "Not started", done: false };
   // Lead 7's condition (QA-1127): the client never reads a page count, so a topic part-way through says so in words.
   return { tone: "warn", text: st.length === 1 ? st[0].text : "In progress", done: false };
 }

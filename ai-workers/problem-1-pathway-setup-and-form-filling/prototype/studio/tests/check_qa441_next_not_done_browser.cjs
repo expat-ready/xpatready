@@ -64,12 +64,17 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const done = /(\d+) of (\d+) topics done/.exec(await p.locator("main").innerText());
   const topics = Number(done?.[2] ?? 0);
   step("(1) Client A comes back: every topic is answered (N of N topics done)", !!done && done[1] === done[2] && topics > 3 && await overview(p), done?.[0]);
+  // QA-1127: pages hold at most 5 boxes, so the funds question is on the application's page that holds it, found by its
+  // label (the walk's "part 1" below is that page, F).
   await openPart(p, fam, 1);
-  const first = await partOf(p), total = first?.of ?? 0; // the pages (the last page is page `total`)
+  const total = (await partOf(p))?.of ?? 0; // the pages (the last page is page `total`)
+  let F = 1;
+  for (let n = 1; n <= total; n++) { await openPart(p, fam, n); if (await funds(p).count()) { F = n; break; } }
+  const first = await partOf(p);
   const before = await funds(p).inputValue();
   const edited = String(Number(before || 0) + 500);
   await funds(p).fill(edited);
-  await saveAndContinue(p, 1);
+  await saveAndContinue(p, F);
   step("(1) QA-441: edit part 1, Save and continue → the overview, \"Every part is answered\" (not Part 2, already done)", await overview(p), await partOf(p));
   await p.screenshot({ path: path.join(SHOTS, "qa441-1-overview-after-part-1-1440.png"), fullPage: false });
   await axe(p, "(1) the overview after Save and continue");
@@ -91,10 +96,10 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // The part that needs fixing, by its place in the client's own order (the overview's "Continue where you left off").
   await p.getByRole("button", { name: /Continue where you left off/ }).click(); await p.locator("main [data-part]").waitFor({ timeout: 30000 });
   const target = await partOf(p);
-  step("(2) the part that needs fixing is Client A's Contact information, with done parts between part 1 and it", /^Contact information/.test(target?.title ?? "") && target.n > 2, target);
-  await openPart(p, fam, 1);
+  step("(2) the part that needs fixing is Client A's Contact information, with done parts between part 1 and it", /^Contact information/.test(target?.title ?? "") && target.n > F + 1, target);
+  await openPart(p, fam, F);
   await funds(p).fill(String(Number(edited) + 500));
-  await saveAndContinue(p, 1);
+  await saveAndContinue(p, F);
   const landed = await partOf(p);
   step(`(2) QA-441: edit part 1, Save and continue → the first part not done (Part ${target?.n}, Contact information), past ${(target?.n ?? 2) - 2} done parts`, !!landed && landed.n === target?.n && landed.title === target?.title, landed);
   await p.screenshot({ path: path.join(SHOTS, "qa441-2-next-not-done-1440.png"), fullPage: false });

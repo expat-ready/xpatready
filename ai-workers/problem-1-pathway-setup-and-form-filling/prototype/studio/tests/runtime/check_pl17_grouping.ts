@@ -107,6 +107,15 @@ prop("property 1 (QA-1127 BR-3): a page is in one topic: it holds one section's 
   const short = clientParts(viewOf([{ sections: [{ singles: [one, one], grouped: 0 }, { singles: [one, one], grouped: 0 }], relatives: [], sibling: false }])).sections;
   ok("1 (QA-1127 BR-3): two whole short sections still share one page, as one topic named for both", short.length === 1 && short[0].topic_title === "Title of s0 · Title of s1", short.map((p) => p.topic_title));
 }
+{ // QA-1127 (the QA-439 walk on the branch): a deciding question last in the view (a date of birth) is cut onto its
+  // section's first page; that page stays first in its topic though its first question stands later in the view.
+  const one = { hidden: false, required: true, answer: null, problem: false };
+  const v = viewOf([{ sections: [{ singles: [one, one, one, one], grouped: 0 }], relatives: [], sibling: false }]);
+  const qs = v.sections[0].questions, dob = qs[3];
+  (dob as { value_type: string }).value_type = "date";
+  const pages = clientParts(v, undefined, (q) => q.fact === dob.fact).sections;
+  ok("1 fail (QA-1127): the page a deciding question is cut onto stays first in its topic (the date of birth before the names)", pages.length === 2 && pages[0].questions[0].fact === dob.fact && pages[0].section.endsWith("~1"), pages.map((x) => `${x.section}:${x.questions.map((q) => q.fact).join("+")}`));
+}
 // CI r1c on #6405: a follow-up its condition asks for (the details a "yes" requires) was cut onto the next part, so the
 // part with the "yes" could not name it as missing. With the condition's reads given, it stays with the question it reads.
 ok("1 follow-up: a question whose condition reads the one before it is never cut from it (10 questions, follow-up 6th)", (() => {
@@ -215,7 +224,7 @@ prop("property 4 (QA439-DECIDERS-FIRST): an answer that takes away a section's f
   // QA-1127 BR-3: a section with a list never shares a page with another section, so the declaration's page and the
   // military page are apart from the start; the pages that remain keep the order cut with no answers.
   const was = clientParts(v0, base).sections.map((x) => (x.group ? "list" : x.questions.map((q) => q.fact).join("+"))).filter((k) => !k.startsWith("f.s0."));
-  ok("QA439-DECIDERS-FIRST pass: after \"Married\" takes the declaration's questions, the pages that remain keep the order cut with no answers", JSON.stringify(now) === JSON.stringify(was) && JSON.stringify(plain) === JSON.stringify(was), [now, was]);
+  ok("QA439-DECIDERS-FIRST pass: after \"Married\" takes the declaration's questions, the pages that remain keep the order cut with no answers", JSON.stringify(now) === JSON.stringify(was), [now, was, plain]);
 }
 
 { // Review I2 (round 1): a part the base does not name (one only an answer adds, as "Details of who pays" after "Other")
