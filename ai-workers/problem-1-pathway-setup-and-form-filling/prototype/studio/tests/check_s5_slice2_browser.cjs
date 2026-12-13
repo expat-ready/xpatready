@@ -176,7 +176,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await o.goto(BASE); await o.evaluate(() => { try { localStorage.setItem("xr-actor", "user-O"); } catch { /* ignore */ } });
   const label = async () => { await o.goto(`${BASE}/cases`); await o.getByRole("button", { name: "Open a case" }).click(); const d = o.getByRole("dialog"); await d.waitFor(); await o.waitForTimeout(300); return (await d.locator("select").first().locator("option").allInnerTexts()).find((x) => x.startsWith("With an LMIA")); };
   const l1 = await label(); await o.keyboard.press("Escape");
-  step("C6.1 QA-38 fail-guard: with one release the New case list names release 1", l1 === "With an LMIA · release 1", l1);
+  step("C6.1 QA-38 fail-guard: with one release the New case list names release 1", l1 === "With an LMIA · Release 1", l1);
   // Release 2: IMM 1295 filed Online (later wave), through the same submit, sign-off and second-person approval.
   await api(`/combinations/${C}/forms/${encodeURIComponent("IMM 1295")}/channel`, { method: "PATCH", data: { channel: "ONLINE", from: "PDF_UPLOAD" } });
   await sourceEveryNumber(BASE, C); // G1 (C5.4): the release's numbers need a source first
@@ -186,9 +186,9 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const ap2 = await api(`/combinations/${C}/approve`, { method: "POST", actor: "user-B" });
   step("setup: release 2 files IMM 1295 Online (a second person released it)", ap2.status === 201 && ap2.body?.version === 2, ap2.body?.detail ?? ap2.status);
   const l2 = await label();
-  step("C6.1 QA-38 pass: after release 2 the New case list names release 2, the one the case will use", l2 === "With an LMIA · release 2", l2);
+  step("C6.1 QA-38 pass: after release 2 the New case list names release 2, the one the case will use", l2 === "With an LMIA · Release 2", l2);
   const dlg = o.getByRole("dialog");
-  await dlg.locator("select").first().selectOption({ label: "With an LMIA · release 2" });
+  await dlg.locator("select").first().selectOption({ label: "With an LMIA · Release 2" });
   await dlg.getByLabel("Your own reference (optional)").fill("S5-QA38"); await dlg.getByLabel("Principal applicant's name").fill("Sample Applicant Q");
   await dlg.getByRole("button", { name: "Open case" }).click();
   await o.waitForURL(/\/cases\/[0-9a-f-]{36}$/, { timeout: 30000 }).catch(loud("the new case opens"));

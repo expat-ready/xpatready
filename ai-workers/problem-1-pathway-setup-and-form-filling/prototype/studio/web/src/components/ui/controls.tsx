@@ -85,7 +85,13 @@ function useOpener(open: boolean) {
     opener.current = el && el !== document.body ? el : null;
   }
   was.current = open;
-  return () => (opener.current?.isConnected ? opener.current : null);
+  // Only when focus is lost (on the page body or a node gone with the dialog): a page that moved focus itself on close
+  // (the Stages strip's heading after a start, C6.17 review M3) keeps it.
+  return () => {
+    const now = document.activeElement;
+    const lost = !now || now === document.body || !now.isConnected;
+    return lost && opener.current?.isConnected ? opener.current : null;
+  };
 }
 
 /** QA-118 (STANDARDS keyboard): Enter in a one-line field marked `data-enter-saves`, in a panel that names `onEnter`,
