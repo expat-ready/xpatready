@@ -338,6 +338,16 @@ c20() {   # $1 free GB, $2 sessions JSON, $3 now epoch
   else pass C20 disk-25 "$1 GB free (25 or more)$a"; fi
 }
 
+# C09's QUEUE-ONLY-MERGE part (founder top fix 3, 12 Dec): the suffix C09's line carries, from queue-only-merge.py's exit
+# code and output: "" when every merge in 24 h was Mergify's or a records/pipeline merge P-214 allows; else the flagged PRs.
+c09qs() {   # $1 the tool's exit code, $2 its output
+  case "$1" in
+    0) ;;
+    1) printf '; around the queue in 24 h: %s' "$(sed -nE 's/^FLAG  [0-9a-f]+ (#[0-9?]+): by hand, ([0-9]+ product files?),.*/\1 by hand (\2)/p' <<<"$2" | head -5 | paste -sd ',' - | sed 's/,/, /g')";;
+    *) printf '; queue-only-merge unreadable: %s' "$(tail -1 <<<"$2" | cut -c1-80)";;
+  esac
+}
+
 if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAILED line per case
   d=$(mktemp -d "${TMPDIR:-/tmp}/enf-selftest.XXXXXX") && mkdir -p "$d/.git" || exit 2; bad=0
   t() { local want=$1 prev=$2 got; got=$(c02 "$d" "$prev"); case "$got" in "$want"*) echo "ok      $3";; *) echo "FAILED  $3: got: $got"; bad=1;; esac; }
@@ -541,6 +551,15 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
     printf '## Start here\n| A5 | 30 Nov | x | waits on the founder |\n' > "$d/S1.md"
     c "FAIL C19 founder-pending: unreadable: no \"## Founder asks\" section" "C19: no Founder asks section: FAIL, not a silent PASS" c19 "$d/S1.md" "$R/cockpit-data.py" "$E"
   else echo "skip    C18, C19: no product tools at $R (run the self-test in the repository)"; fi
+  is "$(c09qs 0 'OK    abc #1: mergify')" "" "C09 queue-only-merge: nothing flagged: no suffix"
+  is "$(c09qs 1 "$(printf 'OK    aaa #1: mergify\nFLAG  bbb #2: by hand, 1 product file, e.g. x\nFLAG  ccc #3: by hand, 12 product files, e.g. y\nqueue-only-merge: 2 flagged of 3')")" \
+    "; around the queue in 24 h: #2 by hand (1 product file), #3 by hand (12 product files)" "C09 queue-only-merge: flagged merges named on C09's line"
+  is "$(c09qs 2 'queue-only-merge: unreadable: no .mergify.yml')" "; queue-only-merge unreadable: queue-only-merge: unreadable: no .mergify.yml" "C09 queue-only-merge: unreadable is said, never silent"
+  if [ -f "$R/queue-only-merge.py" ]; then   # C09's QUEUE-ONLY-MERGE part: the tool's own made-up history
+    qt=$(python3 -I "$R/queue-only-merge.py" --self-test 2>&1); qrc=$?
+    [ "$qrc" -eq 0 ] && echo "ok      C09 queue-only-merge: of a Mergify, a manual product, a records and a pipeline merge, only the manual product one is flagged" \
+      || { echo "FAILED  C09 queue-only-merge self-test (exit $qrc): $(grep -m1 FAILED <<<"$qt")"; bad=1; }
+  else echo "skip    C09 queue-only-merge: no product tools at $R"; fi
 
   ses "e1|Enforcer 2 Dec 07:59|false|false|7200" "e2|Enforcer 2 Dec 09:59|true|false|0" "e3|Enforcer 1 Dec|false|true|90000" "e4|Enforcer 2 Dec 09:29|false|false|1500" \
       "l1|screens A|false|false|7200" > "$d/se.json"
@@ -759,10 +778,15 @@ else row=$(jq -c --arg id "$DESK_ID" '[.[] | select(.sessionId == $id)][0] // em
 # C09 merge queue held by checks or red main (queue-blocked.py: main's guards, failed merge batches, dequeues in 2 h).
 qb=$(python3 -I "$T/queue-blocked.py" 2>&1); rc=$?
 # PIPE-MAIN-SMOKE: "ACT   main red: ..." (pr-suites on a push to main failed) comes first and asks for a plain revert.
-if grep -q '^ACT   main red' <<<"$qb"; then red C09 queue-held "$(grep -m1 '^ACT   main red' <<<"$qb" | sed 's/^ACT *//' | cut -c1-220) -> Lead: open a plain git revert of the merge that broke main now"
-elif grep -q '^ACT' <<<"$qb"; then red C09 queue-held "$(grep '^ACT' <<<"$qb" | head -2 | sed 's/^ACT *//' | cut -c1-140 | tr '\n' ' ') -> Lead: read and merge the check-only fix"
-elif grep -q '^checks .*not held' <<<"$qb"; then pass C09 queue-held "main's guards green, no failed batch or dequeue in 2 h"
-else fail C09 queue-held "unreadable (queue-blocked.py exit $rc): $(tail -1 <<<"$qb" | cut -c1-120) -> Lead: run queue-blocked.py"; fi
+# QUEUE-ONLY-MERGE (founder top fix 3, 12 Dec): a merge on main in the last 24 h that Mergify did not make and that is not
+# one P-214 allows by hand (Mergify's own "records" and "pipeline" queues: every file a record, or a pipeline path or a
+# record) is named on C09's line; a C09 that would pass is a FAIL for the Lead (queue-only-merge.py, also CI on main).
+qo=$(python3 -I "$T/queue-only-merge.py" --since-hours 24 --ref HEAD 2>&1); qs=$(c09qs "$?" "$qo")
+if grep -q '^ACT   main red' <<<"$qb"; then red C09 queue-held "$(grep -m1 '^ACT   main red' <<<"$qb" | sed 's/^ACT *//' | cut -c1-220)$qs -> Lead: open a plain git revert of the merge that broke main now"
+elif grep -q '^ACT' <<<"$qb"; then red C09 queue-held "$(grep '^ACT' <<<"$qb" | head -2 | sed 's/^ACT *//' | cut -c1-140 | tr '\n' ' ')$qs -> Lead: read and merge the check-only fix"
+elif grep -q '^checks .*not held' <<<"$qb" && [ -n "$qs" ]; then fail C09 queue-held "main's guards green, no failed batch or dequeue in 2 h$qs -> Lead: ask the founder why each was merged by hand, outside P-214, and record it"
+elif grep -q '^checks .*not held' <<<"$qb"; then pass C09 queue-held "main's guards green, no failed batch or dequeue in 2 h; every merge in 24 h by Mergify or P-214"
+else fail C09 queue-held "unreadable (queue-blocked.py exit $rc): $(tail -1 <<<"$qb" | cut -c1-120)$qs -> Lead: run queue-blocked.py"; fi
 
 # C10 a "Question for the tech lead" unanswered over 20 min (SLE Q, the age it prints).
 if [ "$SLE_OK" -eq 0 ]; then fail C10 question-20 "unreadable: sle-watch.py gave no dump -> Lead: run sle-watch.py"
