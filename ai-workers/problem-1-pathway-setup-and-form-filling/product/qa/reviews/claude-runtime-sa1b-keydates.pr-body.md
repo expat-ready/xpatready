@@ -64,7 +64,7 @@ On the demo: nothing visible yet (API only; a screen on the case's Decision pane
 * N1: K4 now runs at 23:30 on 15 Dec in Toronto, when UTC is already 16 Dec. Today's firm date is accepted, so a build using UTC's date fails the line (tried: K4's pass line throws 422).
 * N2: new K10 closes a case with an open status expiry; its four waiting reminders are cancelled. A build that drops the key in the close sweep fails K10 (tried: 20/22).
 * Reviewer questions, carried to Questions below: (a) a later correction to Refused leaves the status expiry (the step stores no decision id); (b) an approved decision on an inactive filing is accepted; (c) a passed status expiry on an open case gets an at-risk mark and sets the case's queue place (CS-DL3's behaviour for every dated step).
-* After the fixes: `check_csdl3_milestones.ts` 43/43, exit 0; `npm run typecheck` exit 0 (0 new). The browser suite and j_77 were run again on isolated copy `rt_kd2` :4782: ROUND1_ISO.
+* After the fixes: `check_csdl3_milestones.ts` 43/43, exit 0; `npm run typecheck` exit 0 (0 new). The browser suite and j_77 were run again on isolated copy `rt_kd2` :4782: `check_csdl3_milestones_browser.ts` **22/22, exit 0**; `j_77.ts` **76/76, exit 0**.
 
 ## Questions
 1. **Watch after close (SA-1B-233 rules 4 and 6, AG17-D63):** a status date is meant to keep reminding after the case closes, plus a 90-day point. Today CS-DL3 cancels a closed case's step reminders, and this row keeps that. Recommendation: a follow-up row (runtime), "status expiry watched after close", which changes the close sweep for `status_expiry` only.
