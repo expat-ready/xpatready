@@ -41,3 +41,33 @@ BIC-01–BIC-20 (EXPERIENCE.md §6): N/A, this is a platform staff dialog, not a
 A real screen reader. An intended user's unaided walk (D17/D20 stay with the founder). The root cause of finding 1. Main's dialog for finding 7 (inferred from the unchanged shell).
 
 Reviewer: Changes d13f5fc27577c5e87b67a98d47e70b71c13bcf25
+
+# Round 2 (diff only: `git diff d13f5fc275..d7c7618114`)
+
+**0 Important, 2 Nit, 0 Pre-existing** (new in this diff; round-1 items are referred to by number). Verdict: Ship (Approve).
+
+## What I ran at d7c7618
+* `check_ag1_leaver_handover.ts` twice: 24/24 both times. That includes L1 privacy, L4 (break F5), L6 (break F1) and L7 (break F4).
+* `check_ag1_leaver_dialog_browser.ts` on my isolated copy :4436 with `JOURNEY_STRICT=1`: 6/6, including AG1D-5 ("Still with <name>" and "Hand over their work").
+
+## Round-1 Important findings (risky PR: each fixed, or resolved with a reason)
+* **Finding 1: resolved, reason accepted.** The builder says the one failing run overlapped its own mutation run in this same working tree, with the savepoint rollback removed for about 2 minutes. Two things support that. The scratch folder I shared held the builder's `wh.bak` (a copy of work-handover.ts). The mutation gives exactly the result I saw. Since then I have had 19 passing runs in round 1 and 2 more here. Not a product cause.
+* **Finding 2: fixed, at the root cause.** Open-work now gives counts only for leads, prospects and cases (`sales/work-handover.ts`, `first: []`; `team-handover.ts`). A booking that stays now reads neutral words ("they have another booking then"), never FO-3's label that names a client (`booking/service.ts:913-915`). L1 privacy proves both.
+* **Finding 3: fixed.** A deactivated person's panel lists "Still with <name>" with "Hand over their work". That opens the same dialog in a `later` mode, posting to `POST …/hand-over` (`person-panel.tsx`, `deactivate-dialog.tsx` `LeftWork`). A later module failure now answers "Nothing was moved" instead of a 500 (`identity/work-handover.ts:147`, `keepLockOut` true). Bookings no one was free for stay listed on the panel until handed over (AG1D-5).
+* Nit 5 fixed ("<type> (Only host: choose new host)"). Nit 6 fixed (:4436). Nit 4 left as is, with a reason (UTC is said explicitly). Finding 7 stays Pre-existing.
+
+## New in this diff
+8. **Nit: missing key check on a rotation replacement** (`api/src/front-office/sales/work-handover.ts:56`). When the leaver is the only person in a rotation, the new owner takes their place. The new owner's lead keys are checked only if the leaver also had open leads (`neededKeys` counts only kinds with count > 0). So someone who cannot work leads can be written into a rotation, which the rule's own save path refuses ("Someone here cannot work leads", `assignment/rules.ts:55`). At placement it gives no one (`place.ts`, `eligible` filter), so the effect is the same as Unassigned, but the answer does not say so. Fix: replace only when `to` passes `eligible`; else keep the rotation as skipped and name it.
+9. **Nit: deactivation words in "later" mode** (`web/src/modules/platform/tasks/deactivate-dialog.tsx:95`, `:99`). If nothing is left by the time the dialog reads, the footer shows a "Deactivate <name>" button. The read-error notice also says "Try again before you deactivate." Fix: in `later`, say "Nothing is left with <name>" with Close, and "Try again." on error.
+
+## Questions (answered in the PR body; for the tech lead, not blocking)
+* Breaker F3: a refused receiver refuses the whole deactivation.
+* Breaker F6: a booking moves only to someone who already hosts its type.
+* Round-1 question 2: on skip, the lead representative goes to the default representative.
+* Round-1 question 3: a host change sends the client the "rescheduled" email.
+* Question 4: no index on `audit_event.entity_key` for "From <name>".
+The recommendations given are reasonable. They are product or tech-lead choices, not defects in this diff.
+
+Journey score, round 2: 8.5/10. Error recovery ½→1, feedback ½→1, correct data ½→1, plain words still ½ (UTC, nit 9), speed still ½ (not timed).
+
+Reviewer: Approve d7c7618114f580ec70a3b41e34ce4691a1dab076
