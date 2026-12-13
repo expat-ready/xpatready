@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_020b771c-bea6-4915-87ea-1be659a29f07 Lead 2 · 13 Dec 09:49 IST (took over from Lead 1 local_a04a65ad, which sat at a permission prompt at 68% context; on Founder desk 2's word under the founder's 13 Dec ~09:25 IST grant to manage Leads)
+current_lead: local_492ca26e-2083-4d57-819d-a5092510871b Lead 3 · 13 Dec 10:31 IST (took over from Lead 2 local_020b771c, past its 50% context line (P-565); Lead 2 confirmed "take over now" 10:29 IST; started by Founder desk 2 on Lead 2's request)
 
 updated: 2026-12-13 09:59 IST (Lead 2 takes over from Lead 1)
 
