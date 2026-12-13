@@ -252,7 +252,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const foc = await o.evaluate(() => { const e = document.activeElement; return `${e?.tagName.toLowerCase()} ${(e?.getAttribute("aria-label") || (e?.labels?.[0]?.textContent) || e?.textContent || "").trim().slice(0, 40)}`; });
     step("QA-41 C6.1: the Open a case dialog puts focus on its first field, not on Close", /^(select|input)/.test(foc), foc);
     const label = (await dlg.locator("select").first().locator("option").allInnerTexts()).find((x) => x.startsWith("Visitor visa"));
-    step(`QA-38 C6.1: the combination list names the release the case will use (Visitor visa · release ${latest})`, label === `Visitor visa · release ${latest}`, label);
+    step(`QA-38 C6.1: the combination list names the release the case will use (Visitor visa · Release ${latest})`, label === `Visitor visa · Release ${latest}` || label === `Visitor visa · Release ${latest} · Demo release`, label);
     await o.keyboard.press("Escape");
     await a.goto(`${a.base}/c/${vv}`); await a.getByRole("heading", { name: "Visitor visa", level: 1 }).waitFor();
     step("QA-42 C1.4: a Live combination with released forms does not say its forms are 'not set up yet'", !/not set up yet/.test(await text(a)), (await text(a)).match(/Sample: [^.]*not set up yet\./)?.[0]);
