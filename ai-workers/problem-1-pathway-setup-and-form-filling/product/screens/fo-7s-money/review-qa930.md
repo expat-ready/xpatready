@@ -44,3 +44,41 @@ The mutation rerun (I may not edit app files). A real screen reader. CI's own sh
 **Verdict: Changes.** Fix finding 1 (root cause in `section.tsx:68`, then the breaker reads it). Nits 2 and 3 are optional.
 
 Reviewer: Changes 3101c5e5845d922f0043af83958aa468da12afe9
+
+## Round 2
+
+**0 Important, 1 Nit, 0 Pre-existing** (new in this round; findings 4-5 stay open as Pre-existing, for a later row)
+
+Reviewer round 2, 13 Dec 2026, diff only: `git diff 3101c5e584..bd7cdeb0b6`. The diff touches two files. `section.tsx` gets +3 −1 (`:31` state, `:69` setter, `:72-73` layout effect). `check_fo7s2_card_browser.ts` gets +14 −2. The rest is records (PR body, break report, the round-1 review and journey report). Root cause or symptom: **root cause** now. Focus is moved in a `useLayoutEffect` after React commits the refusal box, not in a frame scheduled before it.
+
+### Round-1 findings
+| # | Was | Now | Evidence |
+|---|---|---|---|
+| 1 | Important: app focus race (`section.tsx:68` rAF before the commit) | **Fixed** | `section.tsx:69,73`: a `refocus` counter state is set in the same batch as `setError`, and `useLayoutEffect([refocus])` focuses `refused.current` (or the button) after the DOM is written and `disabled` is gone. My round-1 walk script, rerun on my copy :4933 at bd7cdeb0b6: keyboard 4x 40/40, keyboard 1x 40/40, click 4x 30/30 focused **at once** (round 1: 5/110 never focused). New fail-first check `check_fo7s2_card_browser.ts:121-131` (20 keyboard refusals). The builder showed it fails 2/2 on main's `section.tsx` at 4x CPU. The breaker read `section.tsx` (break-report-qa930.md, 0/0/0, attempts 1-13) |
+| 2 | Nit: any rejection became `false` | **Fixed** | `:65` returns false only on `TimeoutError` and rethrows anything else |
+| 3 | Nit: FAIL line had no detail | **Fixed** | `focusNow` (`:67`) is passed as the detail on `:121`. The 20-loop lists each miss with what held focus |
+| 4, 5 | Pre-existing | Unchanged, out of this diff | Still need a later row (round-1 Questions). The same rAF form remains at `section.tsx:53` (Check again) and `:84` (closeAsk). Those are finding 4's class, not new |
+
+### New code, checked for wrong-time firing
+* **First render:** `refocus.n` is 0, so the effect does nothing (`:73`). Nothing steals focus on opening.
+* **Step-up path (`:64`):** `return` in `catch` still runs `finally`, so `refocus` is set to "button" in the same commit that opens `ConfirmItsYou`. This is the same intent as the old rAF. The section's layout effect runs before the dialog's FocusScope mount effect, so the dialog records the button as its return target and then takes focus. The breaker's attempts 8-9 confirm this: focus is in the dialog, and after Cancel or Escape it is back on `[data-card-step]`.
+* **Remount after sign-in:** the new instance starts at `n: 0`, so the effect does not fire. The replayed Connect's refusal then focuses its words (breaker attempt 10). The `refocusAt` m8 path (`:82`) is untouched (builder check line "after a Cancel while the sign-in was slow…" passes).
+* **Leaving to Stripe (`left`):** no state set, no focus move (breaker attempt 7).
+* **The same words twice:** `n` changes each time, so focus moves again (breaker attempt 3).
+* **The test loop cannot pass falsely.** Pressing Enter clears the old box synchronously (`setError(null)` in the discrete event), and the focused button is not inside a `[tabindex='-1']` box, so each pass needs a new focus on a new refusal.
+
+### My runs at bd7cdeb0b6 (copy `qa930r` :4933, `AI_LIVE=off PLATFORM_IDENTITY=local`, stopped after)
+`check_fo7s2_card_browser.ts`: plain 3/3 exit 0 and `CPU_THROTTLE=4` 3/3 exit 0, each 56/56. The 20-refusal line passed with `[]` misses every time. The proxy refused `connect.fake-rail.example` 6 times. That is the check's own fake Stripe address, expected and harmless. I did not rerun the builder's mutation (I may not edit app files). I take its 54/56 exit 1 from the PR body. It fits the code: with `refused.current` → `null` the box never takes focus.
+
+### Findings (round 2)
+6. **Nit: the comment states the old timing (stale comment).** `check_fo7s2_card_browser.ts:120` still says "the page moves focus in the next animation frame". After this diff it moves focus in a layout effect after the refusal is drawn. Fix: "the page moves focus after it draws the refusal; the check still waits on the focus state, never reads it at once."
+
+### Done when (row QA930-CARD-FOCUS), updated
+The row outcome "focus is on the refusal's words every time" is now met (finding 1 closed). "If the fix touches `section.tsx`, the breaker reads it" is met by break-report-qa930.md at b2884a6e65, which has the same `section.tsx` as bd7cdeb0b6 (later commits are records only). The other clauses are as in round 1.
+
+### Journey score
+9.5 / 10 (pass, no 0). The accessibility ½ taken for finding 1 is restored: focus lands on the words at once in 110/110 walks. The visual-quality ½ carried over from round 1 stays, because there is no visual change. The report is unchanged, `journey-test-reviewer-qa930-2026-12-13.md` (round-1 scope).
+
+**Verdict: Approve.** 0 open Important. Nit 6 is optional. Findings 4-5 need a Lead row.
+
+Reviewer: Approve bd7cdeb0b6d53790c9396f220f3b0cd285357a90
