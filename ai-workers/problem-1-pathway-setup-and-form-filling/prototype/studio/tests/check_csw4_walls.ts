@@ -92,7 +92,7 @@ const SCOPED = [...csw3Keys("PROVEN"), ...csw3Keys("SETS_FIRM")];
 /** Case-side helpers on no CS-W3 list that query a forced table, each with its only callers (all PROVEN or SETS_FIRM;
  *  fresh review Important 1; each caller must itself be PROVEN or SETS_FIRM). A new reader outside the lists fails the list check until it is proven or named here. */
 const HELPERS: Record<string, { callers: string[] }> = {
-  "case-deadlines/milestones": { callers: ["case-stages", "case-deadlines/reminders", "features/case-at-risk", "features/case-milestones"] },
+  "case-deadlines/milestones": { callers: ["case-stages", "case-deadlines/reminders", "features/case-at-risk", "features/case-milestones", "features/case-status-expiry"] },   // SA1B-KEYDATES: isoDay, a scoped caller
 };
 /** Every case-side file in api/src (not platform/ or front-office/, PF-12's) with its text. */
 const caseSide = () => execFileSync("git", ["-C", STUDIO, "ls-files", "api/src"], { encoding: "utf8" }).split("\n")
