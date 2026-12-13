@@ -23,3 +23,16 @@ check_csw3_firm_scope 165/165 · check_pf11x_case_firm_export 18/0 · check_pf11
 Not run. This diff changes test lists and one export row only, with no screen or route behaviour. The journey score for CS-98b stands from the earlier round.
 
 **Verdict: Approve** 276eb0abaa92e15b11f2e7e4b554313415ac83f8
+
+## Confirm-only (scope line)
+Diff `113169b298db968f58400dd8024887d53e6e0437..9fcf989ec577681cbd27ad280fc470af0ee994c5`, asked for by the tech lead.
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+- The diff is one line in `.mergify.yml` (1 file, 1 insertion, 0 deletions): `.mergify.yml:88` adds `api/src/case-delivery/corporate/*.ts` under the `case-side` scope (line 77), next to the other api-cases card folders.
+- The glob matches the card: `api/src/MODULE.cases.md:4` `paths:` names `{…,case-delivery/corporate}/*.ts`. The folder holds exactly `checks.ts`, `routes.ts`, `setup.ts`, `step.ts` and `summary.ts`, with no subfolders, so `*.ts` covers all five.
+- Nothing else in the scope or the file changed.
+- `bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-mergify-scopes.sh` passes, exit 0 (`PASS mergify scopes: 348 checks`; `PASS queue rules: 149 passed, 0 failed`).
+- Journey test not run: a merge-scope config line only, no screen or route behaviour.
+
+**Verdict: Approve** 9fcf989ec577681cbd27ad280fc470af0ee994c5
