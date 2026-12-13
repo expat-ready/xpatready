@@ -112,3 +112,34 @@ Head reviewed: `c239dcfac097c579920b740e78557ab8f5a23e3b`. Per `REVIEW.md` §6, 
 This is round 2, so the verdict is Approve or Block (`REVIEW.md` §6). I-3 is still open on a risky PR, so it is a **Block**, and the tech lead decides. The only thing needed is the tech lead's written line on I-3: accept the PR body's reason, or ask SE-4a for a new exit code. With that line recorded on this head, nothing else stands in the way of Approve, and the diff needs no new round.
 
 Reviewer: Block c239dcfac097c579920b740e78557ab8f5a23e3b
+
+---
+
+# Round 3 (diff only: `git diff d3d811d327..f11b44749d`)
+
+0 Important, 0 Nit, 0 Pre-existing. I-3 is resolved. Nothing new is raised.
+
+**Head reviewed:** `f11b44749d4008e6bb5480c1bfd8b00693171915`. It came after round 2's Block, at the tech lead's request as relayed by the coordinator ("as Lead 7 asked").
+
+**Round permission (`REVIEW.md` §6):** I found no `Lead allows round 3:` line in this PR's records (`pr-body.md`, `pr-comments.md`). This verdict counts as round 3 only once Lead 7's line is on the PR. Until then it is recorded, not posted.
+
+**After this head:** the branch has since moved to `1c9f4e3bff`. That commit changes one line of `pr-body.md` only (Nit 1, now fixed in SE-4c's proposed file). It touches no code or test, so this verdict covers the code on it.
+
+## What I ran
+* The committed test at `f11b44749d`, taken with `git show` into a scratch copy of `studio/`: **63/63 pass**.
+* **Mutation:** both guards put back to line-by-line `printf | grep -qE "$RE"`. Only "SE-4b break r2-m1 fail …" fails (62/63), as the PR says.
+
+## The diff
+* **The guards (`tools/staging-wall-user.sh:252`, `:260-261`)** now read `[[ $actor =~ $ID_RE ]]` and `[[ $email =~ $ADDR_RE ]]`, with the patterns in variables.
+  * The right-hand side is unquoted, so it is a regular expression.
+  * Bash's `=~` matches the whole value: `^` and `$` do not stop at a line break.
+  * This is the documented bash 3.2-safe form; a literal pattern on the right-hand side behaves differently between 3.1 and 3.2.
+  * It fixes the root cause of the breaker's r2-m1: the check now covers the whole value, not each line.
+* **The test `estate-newline` (`tests/check_staging_wall_user_job.ts:469-475`)** gives user-R an actor id with a line break, one of whose lines passes the pattern. It gives user-O an address with a line break and a `"`. It asserts a FAIL for each, no task for either, and one task for user-T. The mutation above shows the test needs the fix.
+* **I-3 (exit 4 resets the password): resolved.** The PR body's "Known gaps" records Lead 7's acceptance as SE-4-EXIT4: scoped to staging-only Sample people, never a real person, never production, with a follow-up row. That is the one-line reason `REVIEW.md` §5 asks for, and I accept it. The wall and leaver behaviour stays the round-1 Pre-existing entry.
+* **The PR body:** the "Done when" line, the result count and the mutation line match what I ran.
+
+## Verdict
+Every round-1 Important finding is now fixed (I-1, I-2, I-4) or resolved with a recorded reason (I-3).
+
+Reviewer: Approve f11b44749d4008e6bb5480c1bfd8b00693171915
