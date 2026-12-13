@@ -5,7 +5,6 @@
 //   skeleton: a tab's first page with its chunk held back shows PageLoading (role=status, "Loading the page"), axe clean, then the page;
 //   move (review r1 I2): /home → Leads (a menu link: a new workspace tab) with the Leads chunk held back keeps the staff header and
 //         menus on screen (the skeleton inside the staff frame), then Leads draws;
-//   move in an area (review r2 R2-1): Pipeline → Leads with Leads held back keeps the Sales frame's own menus and place line;
 //   recovery (review r1 I3): a chunk that answers 404 once (an old file name after a deploy) reloads the page once and it draws;
 //   fail: a chunk that never loads reloads once only (no loop) and then shows the tab's error page.
 // US$0, no model.
@@ -86,30 +85,10 @@ const staffCtx = async () => {
   const before = { header: await p.locator("header").count(), links: await p.locator("a[data-work-link]").count() };
   await p.locator('a[data-work-link="/front-office/leads"]').first().click();
   await p.waitForTimeout(600);   // the chunk is held: what a person sees meanwhile
-  // Leads is a Sales page: while it loads, the Sales frame (header, Sales menu) with the skeleton, never a bare page (review r2 R2-1).
-  const during = { header: await p.locator("header").count(), menuLinks: await p.locator("nav a").count(), sales: await p.locator('nav a[href="/front-office/pipeline"]').count(), skeleton: await p.locator("[data-page-loading]").count() };
-  ok(`move: /home → Leads with its chunk held keeps a staff header and shows the Sales frame's menus around the skeleton (before ${JSON.stringify(before)}, during ${JSON.stringify(during)})`, before.header > 0 && before.links > 0 && during.header === before.header && during.menuLinks > 0 && during.sales > 0 && during.skeleton === 1);
+  const during = { header: await p.locator("header").count(), links: await p.locator("a[data-work-link]").count(), skeleton: await p.locator("[data-page-loading]").count() };
+  ok(`move: /home → Leads with its chunk held keeps the staff header and menus (before ${JSON.stringify(before)}, during ${JSON.stringify(during)})`, before.header > 0 && before.links > 0 && during.header === before.header && during.links === before.links);
   release(); await p.waitForURL(/\/front-office\/leads$/);
   ok("move: then Leads draws", await p.locator("h1", { hasText: /lead/i }).first().waitFor({ timeout: 15000 }).then(() => true, () => false));
-  await ctx.close();
-}
-// Move inside an area (review r2 R2-1): Pipeline → Leads keeps the Sales frame's own menu and place line while Leads loads.
-{
-  const ctx = await staffCtx(); const p = await ctx.newPage(); let release!: () => void; const gate = new Promise<void>((r) => { release = r; });
-  await p.goto(BASE + "/front-office/leads"); await p.locator("h1").first().waitFor({ timeout: 15000 });   // the staff frames' code arrives on this first wait
-  await p.goto(BASE + "/front-office/pipeline"); await p.locator("h1").first().waitFor({ timeout: 15000 });
-  await p.route(/assets\/leads-page-.*\.js$/, async (r) => { await gate; await r.continue(); });
-  // The visible menus' links, word for word (Suspense keeps the old page in the document, hidden; the place line's last crumb
-  // names the page itself, so it is not compared).
-  const menus = () => p.locator("nav a").evaluateAll((els) => els.filter((e) => e.checkVisibility()).map((e) => (e as HTMLElement).innerText.replace(/\s+/g, " ").trim()).join(" | "));
-  const before = await menus();
-  const link = p.locator('a[href="/front-office/leads"]').first();
-  await link.click();
-  await p.waitForTimeout(600);
-  const during = await menus();
-  ok(`move in Sales: Pipeline → Leads with its chunk held keeps the Sales menus and place line (no Work frame)`, before.length > 0 && during === before, { before: before.slice(0, 200), during: during.slice(0, 200) });
-  release();
-  ok("move in Sales: then Leads draws", await p.locator("h1", { hasText: /lead/i }).first().waitFor({ timeout: 15000 }).then(() => true, () => false));
   await ctx.close();
 }
 // Recovery (review r1 I3): a chunk that answers 404 once reloads the page once, and the page draws.

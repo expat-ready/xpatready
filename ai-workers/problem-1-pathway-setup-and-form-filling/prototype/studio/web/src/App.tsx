@@ -17,7 +17,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { FoldOut } from "@/components/fold-out";
 import { APP_NAME, appName, Frame, PersonNotice, PersonPicker, tabName } from "@/components/frame";
 import { personOf } from "@/lib/simulated-people";
-import { lazyPage, moduleRoutes, PageLoading, RouteFallback, RouteSuspense } from "@/modules";   // ADOPT-04: pages load on first use
+import { lazyPage, moduleRoutes, PageLoading } from "@/modules";   // ADOPT-04: pages load on first use
 import { useTabActive, WorkspaceRouter } from "@/components/workspace";   // PF-31: one router per workspace tab
 import { RootRoute } from "@/modules/front-door/root-route";   // IR-12 BR-1: the front door
 import { NotFoundBody, NotFoundPage } from "@/components/not-found-page";   // IR-12 BR-6
@@ -64,7 +64,7 @@ export default function App() {
   // BK-4a: the sign-in page (P-484 (3): a page, not a gate), one notice for every change of person, and a stored person
   // this workspace does not know goes to the sign-in page (BR-6) instead of a refusal on every screen.
   // PF-31: the notice sits outside the workspace router, so it is mounted once, not once per open tab.
-  return <><PersonNotice /><RouteFallback.Provider value={<RouteLoading />}><WorkspaceRouter><React.Suspense fallback={<RouteLoading />}><Routes><Route path="/sign-in" element={<RouteSuspense at="/sign-in"><SignInPage /></RouteSuspense>} /><Route path="/cases/*" element={<KnownPerson><RouteSuspense at="/cases/*"><RuntimeApp /></RouteSuspense></KnownPerson>} /><Route path="/clients/*" element={<KnownPerson><RouteSuspense at="/clients/*"><ClientsApp /></RouteSuspense></KnownPerson>} /><Route path="/link" element={<RouteSuspense at="/link"><LinkApp /></RouteSuspense>} /><Route path="/inbox" element={<RouteSuspense at="/inbox"><DemoInbox /></RouteSuspense>} /><Route path="/" element={<RootRoute />} /><Route path="/_throw" element={<ThrowRoute />} />{moduleRoutes}<Route path="*" element={<ContentOrNotFound />} /></Routes></React.Suspense></WorkspaceRouter></RouteFallback.Provider></>;
+  return <><PersonNotice /><WorkspaceRouter><React.Suspense fallback={<RouteLoading />}><Routes><Route path="/sign-in" element={<SignInPage />} /><Route path="/cases/*" element={<KnownPerson><RuntimeApp /></KnownPerson>} /><Route path="/clients/*" element={<KnownPerson><ClientsApp /></KnownPerson>} /><Route path="/link" element={<LinkApp />} /><Route path="/inbox" element={<DemoInbox />} /><Route path="/" element={<RootRoute />} /><Route path="/_throw" element={<ThrowRoute />} />{moduleRoutes}<Route path="*" element={<ContentOrNotFound />} /></Routes></React.Suspense></WorkspaceRouter></>;
 }
 
 /** BK-4a BR-6: a person chosen in this browser who is not one of the simulated people opens the sign-in page. A browser
@@ -82,7 +82,7 @@ export const CONTENT_ADDRESS = /^\/(content|start|review|structure|c|library|rel
 function ContentOrNotFound() {
   const loc = useLocation();
   return CONTENT_ADDRESS.test(loc.pathname) ? <KnownPerson><Shell /></KnownPerson>
-    : STAFF_ADDRESS.test(loc.pathname) && !PUBLIC_UNDER_STAFF.test(loc.pathname) ? <RouteSuspense at="*staff-not-found"><PlatformFrame crumbs={[{ label: "Page not found" }]}><NotFoundBody back={{ to: "/home", label: "Back to Home" }} /></PlatformFrame></RouteSuspense>
+    : STAFF_ADDRESS.test(loc.pathname) && !PUBLIC_UNDER_STAFF.test(loc.pathname) ? <PlatformFrame crumbs={[{ label: "Page not found" }]}><NotFoundBody back={{ to: "/home", label: "Back to Home" }} /></PlatformFrame>
       : <NotFoundPage />;
 }
 
@@ -92,27 +92,16 @@ function ContentOrNotFound() {
 export const STAFF_ADDRESS = /^\/(home|tasks|platform|front-office|money|account|settings)(\/|$)/i;   // break m3: the router ignores case
 const PUBLIC_UNDER_STAFF = /^\/(money\/pay|front-office\/web-form)(\/|$)/i;
 
-/** ADOPT-04 (review r1 I2, r2 R2-1): what a tab shows while its page's chunk loads. On a staff address, once the staff frames'
- *  code is here (fetched on the first staff wait), the skeleton sits inside that address's own frame (Sales, Bookings, Money or
- *  the Work frame), so its header and menus stay as they are (each route has its own Suspense, modules.tsx RouteSuspense, and
- *  a menu link opens a new workspace tab); anywhere else, or before that, the bare skeleton. */
-type Frames = { Platform: typeof import("@/modules/platform/frame").PlatformFrame; Sales: typeof import("@/modules/front-office/sales/sales-frame").SalesFrame;
-  money: typeof import("@/modules/client-money/area").MONEY_AREA; bookings: typeof import("@/modules/front-office/booking/area").BOOKINGS_AREA };
-let framesNow: Frames | null = null;
-const BOOKINGS_ADDRESS = /^\/front-office\/(bookings|settings\/booking-types|settings\/timings)(\/|$)/i;
+/** ADOPT-04 (review r1 I2): what a tab shows while its page's chunk loads. On a staff address, once the staff frame's code is
+ *  here (fetched on the first staff wait), the skeleton sits inside the staff frame, so its header and menus stay (a menu link
+ *  opens a new workspace tab, a new Suspense, which a transition cannot hold); anywhere else, or before that, the bare skeleton. */
+let staffFrameNow: typeof import("@/modules/platform/frame").PlatformFrame | null = null;
 function RouteLoading() {
   const { pathname } = useLocation();
   const staff = STAFF_ADDRESS.test(pathname) && !PUBLIC_UNDER_STAFF.test(pathname);
-  React.useEffect(() => {
-    if (staff && !framesNow) void Promise.all([import("@/modules/platform/frame"), import("@/modules/front-office/sales/sales-frame"), import("@/modules/client-money/area"), import("@/modules/front-office/booking/area")])
-      .then(([p, s, m, b]) => { framesNow = { Platform: p.PlatformFrame, Sales: s.SalesFrame, money: m.MONEY_AREA, bookings: b.BOOKINGS_AREA }; });
-  }, [staff]);
-  const f = staff ? framesNow : null, body = <PageLoading />;
-  if (!f) return body;
-  if (BOOKINGS_ADDRESS.test(pathname)) return <f.Platform area={f.bookings} crumbs={[]}>{body}</f.Platform>;
-  if (/^\/front-office(\/|$)/i.test(pathname)) return <f.Sales crumbs={[]}>{body}</f.Sales>;
-  if (/^\/money(\/|$)/i.test(pathname)) return <f.Platform area={f.money} crumbs={[]}>{body}</f.Platform>;
-  return <f.Platform>{body}</f.Platform>;
+  React.useEffect(() => { if (staff && !staffFrameNow) void import("@/modules/platform/frame").then((m) => { staffFrameNow = m.PlatformFrame; }); }, [staff]);
+  const StaffFrame = staff ? staffFrameNow : null;
+  return StaffFrame ? <StaffFrame><PageLoading /></StaffFrame> : <PageLoading />;
 }
 
 /** IR-12 BR-7 scaffolding (Lead 52, Q2): a Local-only page that fails on purpose, to prove the error page. Off a local copy

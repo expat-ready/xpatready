@@ -2,7 +2,7 @@
 // PF-1 (P-558, P-559): the web seam. Each module adds its own pages in web/src/modules/<module>/routes.tsx; this file
 // gathers them (Vite import.meta.glob, eager) into one block of routes that App.tsx renders ahead of its catch-all, so
 // a new module never edits App.tsx. How to add one: web/src/modules/README.md. Test: tests/check_pf1_module_routes.ts.
-import { type ComponentType, createContext, lazy, type ReactNode, Suspense, useContext } from "react";
+import { type ComponentType, lazy, type ReactNode } from "react";
 import { Route } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -121,14 +121,5 @@ export function PageLoading() {
   );
 }
 
-/** ADOPT-04 (review r2): what a route shows while its page's chunk loads; App.tsx gives the frame-aware one (RouteLoading). */
-export const RouteFallback = createContext<ReactNode>(<PageLoading />);
-/** ADOPT-04: one Suspense per route, keyed by the route's own path: a move to another page unmounts the last one (never kept
- *  hidden beside the loading frame: two frames, two find boxes, review r2), and a move within one page (another :id or query)
- *  keeps it. */
-export function RouteSuspense({ at, children }: { at: string; children: ReactNode }) {
-  return <Suspense key={at} fallback={useContext(RouteFallback)}>{children}</Suspense>;
-}
-
 /** Every module's routes, for App.tsx's <Routes> (a fragment of <Route> elements, as React Router reads them). */
-export const moduleRoutes = <>{Object.entries(modules).flatMap(([name, routes]) => routes.map((r) => <Route key={`${name} ${r.path}`} path={r.path} element={<RouteSuspense at={r.path}>{r.element}</RouteSuspense>} />))}</>;
+export const moduleRoutes = <>{Object.entries(modules).flatMap(([name, routes]) => routes.map((r) => <Route key={`${name} ${r.path}`} path={r.path} element={r.element} />))}</>;
