@@ -1,0 +1,138 @@
+// SE-2 (A629; design/sample-estate-2026-12.md §2a, §4 SE-2): the Sample firm's front office and accounts person — one Sample
+// staff member (`user-F`) with exactly ADMIN and BILLING_FINANCE, seeded like the other staff from samples/firms.json (duties
+// `front_office` → ADMIN, `billing` → BILLING_FINANCE, api/src/platform/seed-sample-firms.ts rolesOf), and one simulated
+// person on the Mac persona switch (api/src/core.ts RUNTIME_ACTORS). Each Done when line with a pass and a fail:
+//   S1 seed: on a scratch database migrated with every migration the seed adds the person once with exactly ADMIN and
+//      BILLING_FINANCE, no licence; a second run adds nothing; with the person removed, a run adds only them again;
+//   S2 seats: `sample-firm` uses 4 of its 5 seats by the app's own count (entitlements/limits.ts seatsUsed, seatLimitOf);
+//   S3 unchanged: the Owner (user-R) and the Case Officer (user-O) keep their roles, and a case opened with no officer
+//      named still gets user-O (engine/runtime/team.ts openingTeam over the firm the platform keeps, api/src/firms.ts);
+//   S4 `me` (on an isolated copy, local sign-in): the front-office (prospect, booking) and billing (invoice, payment) keys,
+//      no case-manager (sign-off) key and no Owner-only key;
+//   S5 role walls: as the simulated person the case door answers 403 (a case officer is let past it); signed in, the
+//      billing pages' reads answer 200 and an Owner-only read 403 (the Owner: 200).
+// Mutation: map `billing` to OWNER in rolesOf → S1's "exactly" line and S4/S5's "no Owner key" lines fail.
+// Sample people only; no browser, no model call (US$0).
+//   zsh studio/tools/isolated.sh runtime_se2 4461 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_se2_front_office_person.ts 4461 xr_studio_runtime_se2
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import pg from "pg";
+
+const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
+const BIN = "/opt/homebrew/opt/postgresql@18/bin", PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
+const DB = `xr_studio_se2_${process.pid}`, URL = `postgresql://xr_studio@127.0.0.1:54329/${DB}`;
+const PORT = Number(process.argv[2] ?? 0), COPY_DB = process.argv[3] ?? "";
+const FRONT = "user-F", OWNER = "user-R", OFFICER = "user-O";
+
+let pass = 0, fail = 0;
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
+
+// What the file says (the seed's only source).
+type FileUser = { id: string; name: string; email?: string; duties: string[]; licence: unknown };
+const FILE = (JSON.parse(readFileSync(join(STUDIO, "samples", "firms.json"), "utf8")) as { firms: { key: string; users: FileUser[] }[] }).firms;
+const fileFront = FILE.find((f) => f.key === "sample-firm")?.users.find((u) => u.id === FRONT);
+const RESIDUE = (JSON.parse(readFileSync(join(STUDIO, "samples", "demo-residue-names.json"), "utf8")) as { patterns: string[] }).patterns.map((p) => new RegExp(p, "i"));
+ok("SE-2 file pass: samples/firms.json has one front office and accounts person on sample-firm (duties front_office and billing, no licence, example.com e-mail)",
+  !!fileFront && JSON.stringify([...fileFront.duties].sort()) === JSON.stringify(["billing", "front_office"]) && fileFront.licence === null && /@sample-firm\.example\.com$/.test(fileFront.email ?? ""), fileFront);
+ok("SE-2 file fail (IR-2b): the person's name matches no residue pattern (a realistic Sample name, never a test word)", !!fileFront && !RESIDUE.some((r) => r.test(fileFront.name)), fileFront?.name);
+
+execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); execFileSync(join(BIN, "createdb"), [...PG, DB]);
+for (const d of readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort()) execFileSync(join(BIN, "psql"), [URL, "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, d, "migration.sql")], { stdio: ["ignore", "ignore", "pipe"] });
+process.env.DATABASE_URL = URL;   // read by core.ts at import: every app import below comes after it
+for (const k of ["PLATFORM_IDENTITY", "PLATFORM_ENVIRONMENT", "PLATFORM_SAMPLE_SEED"]) delete process.env[k];
+
+const { Db, RUNTIME_ACTORS } = await import("../api/src/core.ts");
+const { seedSampleFirms, rolesOf } = await import("../api/src/platform/seed-sample-firms.ts");
+const { seatsUsed, seatLimitOf } = await import("../api/src/platform/entitlements/limits.ts");
+const { firmByKey } = await import("../api/src/firms.ts");
+const { withFirm } = await import("../api/src/platform/firm-scope.ts");
+const { DUTY_KEYS } = await import("../api/src/platform/identity/keys.ts");
+const { openingTeam } = await import("../engine/runtime/team.ts");
+
+const db = new Db();
+const sql = new pg.Pool({ connectionString: URL, max: 2 });   // the owner: sees every firm's rows (the check's own reads)
+const q = async <T = Record<string, unknown>>(text: string, v: unknown[] = []) => (await sql.query(text, v)).rows as T[];
+const rolesHeld = async (actorId: string) => (await q<{ r: string }>("select g.role::text as r from platform_role_grant g join platform_staff s on s.id = g.staff_id where s.actor_id = $1 and g.ended_at is null order by 1", [actorId])).map((x) => x.r);
+const SIGN_OFF: readonly string[] = [...DUTY_KEYS.represent];
+let ownerOnly: string[] = [];
+
+try {
+  // ---------------------------------------------------------------- S1 the seed adds the person once
+  const first = await seedSampleFirms(db);
+  const row = (await q<{ id: string; firm: string; email: string; status: string; cred: string }>("select s.id::text as id, f.key as firm, s.email, s.status::text as status, (select count(*) from platform_staff_credential c where c.staff_id = s.id)::text as cred from platform_staff s join platform_firm f on f.id = s.firm_id where s.actor_id = $1", [FRONT]));
+  ok("SE-2 S1 pass: the seed adds the front office person once, on sample-firm, active, with no licence record", row.length === 1 && row[0]!.firm === "sample-firm" && row[0]!.status === "ACTIVE" && row[0]!.cred === "0" && row[0]!.email === fileFront?.email, { row, first });
+  ok("SE-2 S1 pass: their roles are exactly Admin and Billing and finance", JSON.stringify(await rolesHeld(FRONT)) === JSON.stringify(["ADMIN", "BILLING_FINANCE"]), await rolesHeld(FRONT));
+  ok("SE-2 S1 fail (rolesOf): front_office alone gives Admin only, billing alone Billing and finance only, and neither gives Owner, Case manager or Case officer",
+    JSON.stringify(rolesOf({ id: "x", name: "x", duties: ["front_office"], licence: null })) === JSON.stringify(["ADMIN"]) && JSON.stringify(rolesOf({ id: "x", name: "x", duties: ["billing"], licence: null })) === JSON.stringify(["BILLING_FINANCE"])
+      && !rolesOf({ id: "x", name: "x", duties: ["front_office", "billing"], licence: null }).some((r) => ["OWNER", "CASE_MANAGER", "CASE_OFFICER"].includes(r)));
+  const again = await seedSampleFirms(db);
+  ok("SE-2 S1 pass (idempotent): a second run adds nothing (no staff, grant, credential, firm or subscription)", again.staffAdded === 0 && again.grantsAdded === 0 && again.credentialsAdded === 0 && again.firmsAdded === 0 && again.subscriptionsAdded === 0, again);
+  // Acceptances are insert-only, so the person is taken out of the seed's sight (no actor id, another e-mail) and deactivated.
+  await q("update platform_staff set actor_id = null, email = 'gone.se2@sample-firm.example.com', status = 'DEACTIVATED' where id = $1::uuid", [row[0]!.id]);
+  await q("update platform_role_grant set ended_at = now(), ended_by = 'check:se2' where staff_id = $1::uuid and ended_at is null", [row[0]!.id]);
+  const missing = await seedSampleFirms(db);
+  ok("SE-2 S1 fail side (adds only a missing person): with the person gone, a run adds exactly them (1 staff, 2 grants) and nobody else", missing.staffAdded === 1 && missing.grantsAdded === 2 && missing.credentialsAdded === 0 && JSON.stringify(await rolesHeld(FRONT)) === JSON.stringify(["ADMIN", "BILLING_FINANCE"]), missing);
+
+  // ---------------------------------------------------------------- S2 seats by the app's own count
+  const firmId = (await q<{ id: string }>("select id::text as id from platform_firm where key = 'sample-firm'"))[0]!.id;
+  const used = await withFirm(firmId, () => seatsUsed(db, firmId)), limit = (await withFirm(firmId, () => seatLimitOf(db, firmId))).limit;
+  ok("SE-2 S2 pass: sample-firm uses 4 of its 5 seats (the Team (Sample) plan), by the app's own count", used === 4 && limit === 5, { used, limit });
+  ok("SE-2 S2 fail side: the solo firm's count is unchanged (1 person)", (await q<{ n: string }>("select count(*)::text as n from platform_staff s join platform_firm f on f.id = s.firm_id where f.key = 'sample-solo'"))[0]!.n === "1");
+
+  // ---------------------------------------------------------------- S3 the others are unchanged
+  ok("SE-2 S3 pass: the Owner keeps Owner + Case manager, the second representative Case manager, the Case Officer Case officer",
+    JSON.stringify(await rolesHeld(OWNER)) === JSON.stringify(["CASE_MANAGER", "OWNER"]) && JSON.stringify(await rolesHeld("user-T")) === JSON.stringify(["CASE_MANAGER"]) && JSON.stringify(await rolesHeld(OFFICER)) === JSON.stringify(["CASE_OFFICER"]));
+  const firm = await firmByKey(db, "sample-firm");
+  const team = firm ? openingTeam(firm, {}) : null;
+  ok("SE-2 S3 pass: a case opened with no officer named still gets the Case Officer (user-O) and the Owner as representative of record",
+    !!team && !("field" in team) && team.representative === OWNER && JSON.stringify(team.officers) === JSON.stringify([OFFICER]), { team, users: firm?.users.map((u) => [u.id, u.duties]) });
+  ok("SE-2 S3 fail side: the front office person may not be the representative of record (no licence, no sign-off keys)", !!firm && openingTeam(firm, { representative: FRONT }) !== null && "field" in openingTeam(firm, { representative: FRONT }));
+
+  // ---------------------------------------------------------------- the simulated person agrees with the file
+  const persona = RUNTIME_ACTORS.find((a) => a.id === FRONT);
+  ok("SE-2 persona pass: the Mac persona switch has the person, on sample-firm, with the file's duties (check_c611_team's rule)",
+    !!persona && (persona as { firmKey?: string }).firmKey === "sample-firm" && JSON.stringify([...persona.duties].sort()) === JSON.stringify([...(fileFront?.duties ?? [])].sort()), persona);
+  ok("SE-2 persona fail: the person holds no case, represent or answer duty as a simulated person", !!persona && !(persona.duties as readonly string[]).some((d) => ["case", "represent", "answer", "firm_admin"].includes(d)), persona?.duties);
+
+  ownerOnly = (await q<{ k: string }>("select permission_key as k from platform_role_permission o where role = 'OWNER' and not exists (select 1 from platform_role_permission x where x.role <> 'OWNER' and x.permission_key = o.permission_key) order by 1")).map((x) => x.k);
+} catch (e) {
+  fail++; console.log("FAIL  unexpected error —", e);
+} finally {
+  await db.$disconnect(); await sql.end();
+  execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]);
+}
+
+// ---------------------------------------------------------------- S4, S5 on an isolated copy (its start-up seed made the person)
+if (!PORT || !COPY_DB) {
+  fail++; console.log("FAIL  S4/S5 need an isolated copy: give its port and database (see the usage line)");
+} else {
+  const BASE = `http://127.0.0.1:${PORT}/api`;
+  const signIn = async (actorId: string) => {
+    const r = await fetch(`${BASE}/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId, secondStep: true }) });
+    return ((await r.json()) as { token?: string }).token ?? "";
+  };
+  const get = async (path: string, token: string) => { const r = await fetch(`${BASE}${path}`, { headers: { authorization: `Bearer ${token}` } }); return { status: r.status, body: (await r.json().catch(() => null)) as Record<string, unknown> | null }; };
+  try {
+    const front = await signIn(FRONT), owner = await signIn(OWNER);
+    const me = await get("/platform/me", front);
+    const keys = (me.body?.keys ?? []) as string[], roles = (me.body?.roles ?? []) as string[], duties = (me.body?.duties ?? []) as string[];
+    ok("SE-2 S4 pass: the person's me lists Admin and Billing and finance, with the front-office keys (prospects, bookings) and the billing keys (invoices, payments)",
+      me.status === 200 && JSON.stringify([...roles].sort()) === JSON.stringify(["ADMIN", "BILLING_FINANCE"]) && ["agent/prospect:create", "agent/prospect:view-dashboard", "agent/booking:create", "agent/invoice:create", "agent/invoice:issue", "agent/payment:record", "agent/billing-report:view"].every((k) => keys.includes(k)), { status: me.status, roles, n: keys.length });
+    ok("SE-2 S4 fail side: no case-manager (sign-off) key and no represent duty", !SIGN_OFF.some((k) => keys.includes(k)) && !duties.includes("represent"), { signOff: SIGN_OFF.filter((k) => keys.includes(k)), duties });
+    ok("SE-2 S4 fail side: no Owner-only key (the keys only the Owner role holds)", ownerOnly.length > 0 && !ownerOnly.some((k) => keys.includes(k)), { held: ownerOnly.filter((k) => keys.includes(k)), ownerOnly });
+
+    // S5 role walls.
+    const door = async (actor: string) => (await fetch(`${BASE}/runtime/checklist-lines/00000000-0000-0000-0000-000000000000/documents`, { method: "POST", headers: { "x-actor": actor } })).status;
+    const asFront = await door(FRONT), asOfficer = await door(OFFICER);
+    ok("SE-2 S5 fail (case wall): as the simulated person the case door answers 403; a case officer is let past it (not 403)", asFront === 403 && asOfficer !== 403, { asFront, asOfficer });
+    const inv = await get("/front-office/money/invoices", front), subs = await get("/platform/billing/invoices", front);
+    ok("SE-2 S5 pass (billing wall): signed in, the invoices list and the firm's subscription invoices answer 200", inv.status === 200 && subs.status === 200, { inv: inv.status, subs: subs.status });
+    const rail = await get("/front-office/money/payment-account", front), railOwner = await get("/front-office/money/payment-account", owner);
+    ok("SE-2 S5 fail (Owner wall): the card payment account (Owner only, agent/payment-rail:connect) answers 403 for them and 200 for the Owner", rail.status === 403 && railOwner.status === 200, { rail: rail.status, owner: railOwner.status });
+  } catch (e) {
+    fail++; console.log("FAIL  unexpected error on the copy —", e);
+  }
+}
+console.log(`\nSE-2: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

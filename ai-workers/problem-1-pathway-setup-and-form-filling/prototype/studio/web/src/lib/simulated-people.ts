@@ -1,4 +1,4 @@
-// BK-4a (P-447 (2), P-456 (3), P-484; screens/BK-4-sign-in-hand-offs/concept.md §3): the nine simulated people, in the
+// BK-4a (P-447 (2), P-456 (3), P-484; screens/BK-4-sign-in-hand-offs/concept.md §3): the ten simulated people, in the
 // team's three sign-in groups (SA-07 §3.0: ExpatReady staff, firm users, clients). One list for the sign-in page, the
 // header's person picker and the case area. It mirrors api/src/core.ts ACTORS + RUNTIME_ACTORS (tests/check_bk4a.ts
 // fails when they differ); the server still decides every right from x-actor. Scaffolding for the team's sign-in pages
@@ -16,6 +16,7 @@ export const PEOPLE: readonly Person[] = [
   { id: "user-O", name: "Case officer", role: "Firm staff · case officer", duties: ["case"], group: "firm", job: "Opens cases and prepares forms" },
   { id: "user-R", name: "Representative", role: "Firm staff · representative · firm admin", duties: ["case", "represent", "firm_admin"], group: "firm", job: "Reviews filings before they are filed" },
   { id: "user-T", name: "Second representative", role: "Firm staff · representative", duties: ["case", "represent"], group: "firm", job: "Reviews filings on the cases they represent" },
+  { id: "user-F", name: "Front office", role: "Firm staff · front office · accounts", duties: ["front_office", "billing"], group: "firm", job: "Runs leads, bookings and the firm's billing" },
   { id: "user-S", name: "Solo representative", role: "Solo firm · representative · case officer · firm admin", duties: ["case", "represent", "firm_admin"], group: "firm", job: "Runs a one-person firm's cases end to end" },
   { id: "user-P", name: "Client A", role: "Client · principal applicant", duties: ["answer"], group: "client", job: "Answers the questions on their application" },
   { id: "user-Q", name: "Client B", role: "Client · principal applicant", duties: ["answer"], group: "client", job: "Answers the questions on their application" },

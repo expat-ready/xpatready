@@ -121,8 +121,8 @@ try {
   const TEAM_NAME = sql(`select name from platform_plan where id = '${TEAM}'`), FIRM_NAME = sql(`select name from platform_plan where code = 'firm'`);
   const OWNER_ID = sql(`select s.id from platform_staff s join platform_role_grant g on g.staff_id = s.id and g.role = 'OWNER' and g.ended_at is null where s.firm_id = '${FIRM}' limit 1`);
   const OWNER_ACTOR = sql(`select actor_id from platform_staff where id = '${OWNER_ID}'`);
-  const ADMIN_ID = sql(`select s.id from platform_staff s where s.firm_id = '${FIRM}' and s.status = 'ACTIVE' and s.id <> '${OWNER_ID}' and not exists (select 1 from platform_role_grant g where g.staff_id = s.id and g.role = 'OWNER' and g.ended_at is null) limit 1`);
-  sql(`insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) values (gen_random_uuid(), '${FIRM}', '${ADMIN_ID}', 'ADMIN', 'seed:pf16e')`);
+  // SE-2: the Sample firm's own Admin (the front office and accounts person the seed gives ADMIN), so the Owner, the Admin and the billing email are the three recipients.
+  const ADMIN_ID = sql(`select s.id from platform_staff s join platform_role_grant g on g.staff_id = s.id and g.role = 'ADMIN' and g.ended_at is null where s.firm_id = '${FIRM}' and s.status = 'ACTIVE' and s.id <> '${OWNER_ID}' limit 1`);
   const ADMIN_ACTOR = sql(`select actor_id from platform_staff where id = '${ADMIN_ID}'`);
   sql(`update platform_firm set billing_email = 'accounts@sample-firm.example' where id = '${FIRM}'`);
   const used = Number(sql(`select ((select count(*) from platform_staff where firm_id = '${FIRM}' and status in ('ACTIVE','SUSPENDED')) + (select count(*) from platform_invitation where firm_id = '${FIRM}' and accepted_at is null and revoked_at is null and expires_at > now()))::int`));

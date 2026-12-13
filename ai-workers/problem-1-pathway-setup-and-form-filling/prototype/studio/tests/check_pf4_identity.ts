@@ -96,7 +96,10 @@ async function makeApp(port: unknown, extra: unknown[] = []) {
 const apps: { close(): Promise<void> }[] = [];
 try {
   const seeded = await seedSampleFirms(db);
-  ok("setup: PF-3's Sample seed in the scratch database (2 firms, 4 staff)", seeded.firmsAdded === 2 && seeded.staffAdded === 4, seeded);
+  ok("setup: PF-3's Sample seed in the scratch database (2 firms, 5 staff; SE-2 added the front office person)", seeded.firmsAdded === 2 && seeded.staffAdded === 5, seeded);
+  // SE-2: the seat steps below count the Sample firm as 4 seated people; the front office person (user-F) is deactivated here
+  // (a deactivated person holds no seat), so their 4-of-5 and 5-of-5 arithmetic is unchanged.
+  sql(DB, `update platform_staff set status = 'DEACTIVATED' where actor_id = 'user-F'`);
   const firm = async (key: string) => (await db.platformFirm.findUniqueOrThrow({ where: { key } })).id;
   const staffId = async (actorId: string) => (await db.platformStaff.findFirstOrThrow({ where: { actorId } })).id;
   const FIRM_A = await firm("sample-firm"), FIRM_B = await firm("sample-solo");
