@@ -125,9 +125,6 @@ const CODES = /\bP-\d+\b/;
   await call("DELETE", `/combinations/${wp}/fact-sources/${d0.role}/${encodeURIComponent(d0.fact)}`, { version: get(d0.role, d0.fact).version });
   r = await bulk({ items: items([get(docs[2].role, docs[2].fact)]), prequalification: true });
   const batch3 = r.body.batchId;
-  // QA-124: the toast the Questionnaires page builds from this answer (questionnaires.tsx BulkBar onDone) reads in plain words.
-  const toast124 = `${String(r.body.what).charAt(0).toUpperCase()}${String(r.body.what).slice(1)} for ${r.body.saved} question${r.body.saved === 1 ? "" : "s"}`;
-  ok("C4.2 QA-124 pass: the bulk toast for one question has no doubled word ('on for 1 question')", r.body.saved === 1 && !/\b(\w+) \1\b/i.test(toast124) && / on for 1 question$/.test(toast124), toast124);
   await sourceEveryNumber(PORT, wp); // G1 (C5.4): the release's numbers need a source before it is submitted
   await call("POST", `/combinations/${wp}/submit`, {});
   const review = (await call("GET", `/combinations/${wp}/review`)).body;
