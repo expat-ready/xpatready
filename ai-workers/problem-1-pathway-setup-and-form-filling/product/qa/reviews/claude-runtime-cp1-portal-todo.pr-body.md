@@ -112,6 +112,12 @@ The commit after 8901247 holds records only: this body and the review and break 
   * `check_cp1_portal_todo_browser.ts` on a fresh copy (`isolated.sh cp1tdc 4437 …`): 14/14.
 * The same job's `night/NIGHT-LIST.md` line (a brief's "Duplicate check:" time ahead of the clock) is main's records, not this PR's.
 
+## CI fix after the fresh review (head 37d0e10, `pr-suites` part 4)
+* Part 4 failed `check_cp1_portal_todo.ts`: "its usage line names isolated.sh but not as `isolated.sh <name> <port> start [KEY=V ...] && tsx studio/tests/…`". The line had `--ttl 60`, and the browser check's line ran from studio/ instead of prototype/.
+* Both lines now match the runner's form exactly (comments only, no code).
+* `run-suites.sh --only "check_cp1_portal_todo.ts check_cp1_portal_todo_browser.ts"`: exit 0, both PASS (20/20 in 173 s, 14/14 in 159 s).
+* `fast` on 37d0e10 fails only on main's `night/NIGHT-LIST.md`. The same check exits 1 on origin/main 7688d17c5d; that was said once on the PR.
+
 ## Not built (said here)
 * The questionnaire, signing and pay doors, and agreement and payment to-dos (the rows above).
 * Per case on Home:

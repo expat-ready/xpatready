@@ -12,7 +12,7 @@
 //   T5  the to-do opens its case's page: the same item is on that case's Still needed read (no new flow).
 //   T6  completing the item (an upload on the family link) takes it off the list at the next read.
 // Sample people and synthetic files only; US$0, live AI off. Run from prototype/:
-//   zsh studio/tools/isolated.sh cp1td 4434 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_cp1_portal_todo.ts 4434 xr_studio_cp1td
+//   zsh studio/tools/isolated.sh cp1td 4434 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_cp1_portal_todo.ts 4434 xr_studio_cp1td
 import { TODO_STATUS, todoOrder, type PortalTodo } from "../contracts/portal-todos.ts";
 import { recorder } from "./runtime/api.ts";
 import { CLIENT, cp1Family, OFFICER, REP, SENT_BACK } from "./runtime/cp1-family.ts";

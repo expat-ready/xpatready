@@ -7,8 +7,8 @@
 //       lists it.
 //   axe-core WCAG 2.2 A/AA on Home with to-dos at 375, 1024 and 1440 px, no sideways scroll; the first to-do reached by Tab.
 // Screenshots at 375 and 1440 (deviceScaleFactor 2) in product/screens/CP1-PORTAL-TODO/screenshots/. Sample people only;
-// US$0, live AI off. Run from studio/:
-//   zsh tools/isolated.sh cp1tdb 4435 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local && tsx tests/check_cp1_portal_todo_browser.ts 4435 xr_studio_cp1tdb
+// US$0, live AI off. Run from prototype/:
+//   zsh studio/tools/isolated.sh cp1tdb 4435 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_cp1_portal_todo_browser.ts 4435 xr_studio_cp1tdb
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
