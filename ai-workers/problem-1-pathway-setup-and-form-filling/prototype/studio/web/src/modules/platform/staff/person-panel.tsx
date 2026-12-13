@@ -10,7 +10,7 @@ import { staffApi, StaffApiError, useStaffToken } from "../session";
 import { givable, moneyKeysAdded, moneyLine, Person, roleLabel, shownName, STATUS_WORDS, type Invitation, type Role } from "./contract";
 import { RolePicker } from "./roles";
 import { ConfirmItsYou, staffChange, takeWaiting } from "./step-up";
-import { fillMoved, hasMoved } from "../tasks/contract";
+import { fillMoved, fillWork, hasMoved, hasWork } from "../tasks/contract";
 import { type Again, DeactivateDialog } from "../tasks/deactivate-dialog";
 
 type Me = { staffId: string; roles: string[]; keys: string[] };
@@ -44,14 +44,17 @@ function StaffBody({ id, roles, me }: { id: string; roles: readonly Role[]; me: 
   /** Sends a change; a step-up refusal opens "Confirm it's you" and the change is kept to send after it. */
   const send = async (path: string, json: unknown, method: string, what: string, need = "change an Owner's access") => {
     // PF-29f p5b (BR-13): a deactivation's toast says the number of open tasks the server moved (its answer's tasksMoved).
-    try { const r = await staffChange<{ changed?: boolean; tasksMoved?: number } | null>(path, json, method); await refresh(); toast.push({ tone: "ok", text: r?.changed === false ? "Nothing to save: the roles are as they were." : hasMoved(what) ? fillMoved(what, r?.tasksMoved) : what }); return true; }
+    // AG1-LEAVER: with the whole hand-over, the toast says what moved and where, and what still needs a person.
+    try { const r = await staffChange<{ changed?: boolean; tasksMoved?: number; work?: unknown } | null>(path, json, method); await refresh();
+      const w = hasWork(what) ? fillWork(what, r) : null;
+      toast.push(w ? { tone: w.danger ? "danger" : "ok", text: w.text } : { tone: "ok", text: r?.changed === false ? "Nothing to save: the roles are as they were." : hasMoved(what) ? fillMoved(what, r?.tasksMoved) : what }); return true; }
     catch (e) { if (e instanceof StaffApiError && e.problem.code === "STEP_UP_REQUIRED") { setAsk({ staffId: id, path, json, method, what, need, detail: e.message }); return false; } throw e; }
   };
   // Back from "Confirm it's you": the kept change is sent once more under the new sign-in.
   // A refused deactivation opens its dialog again with the reason and the refusal on its field (break p5b M2).
   React.useEffect(() => { const w = takeWaiting(id); if (w) void send(w.path, w.json, w.method, w.what, w.need).catch((e) => {
     if (!w.path.endsWith("/deactivate")) return setError(failed(e));
-    const tasks = e instanceof StaffApiError ? e.field("tasks") : undefined;
+    const tasks = e instanceof StaffApiError ? e.field("work") ?? e.field("tasks") : undefined;
     setAgain({ reason: String((w.json as { reason?: unknown })?.reason ?? ""), err: tasks ? { to: tasks } : { all: failed(e) } }); setLeaving(true);
   }); }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- once, on opening
   if (q.isError) return <Notice tone="danger" title="Could not open this person">{failed(q.error)}</Notice>;
@@ -100,7 +103,7 @@ function StaffBody({ id, roles, me }: { id: string; roles: readonly Role[]; me: 
             <Button variant="outline" size="sm" data-reactivate onClick={() => setAct({ title: `Reactivate ${name}?`, words: `${name} can sign in again with the roles they had. This uses a seat.`, path: `/platform/staff/${p.id}/reactivate`, reason: true, done: `${name} is active again.`, button: `Reactivate ${name}` })}>Reactivate</Button>
           ) : (<>
             <Button variant="outline" size="sm" data-sign-out-everywhere onClick={() => setAct({ title: `Sign ${name} out everywhere?`, words: `Every session of ${name} ends now. They can sign in again.`, path: `/platform/staff/${p.id}/sign-out-everywhere`, reason: false, done: `${name} was signed out everywhere.`, button: "Sign out everywhere" })}>Sign out everywhere</Button>
-            {/* PF-29f p5b (BR-13): Deactivate reads the person's open tasks first and offers the hand-over. */}
+            {/* PF-29f p5b (BR-13), AG1-LEAVER: Deactivate reads the person's open work first and offers the hand-over. */}
             <Button variant="outline" size="sm" data-deactivate onClick={() => setLeaving(true)}>Deactivate</Button>
           </>)}
         </div>

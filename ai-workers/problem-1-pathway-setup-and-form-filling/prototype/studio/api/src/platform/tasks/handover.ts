@@ -83,8 +83,8 @@ export const taskWorkHandover: WorkHandoverPort = {
   kind: "tasks",
   keys: [KEY.own],
   async open(db, c) {
-    const rows = await (db as Tx).platTask.findMany({ where: openOf(c.firmId, c.leaverId), orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { title: true } });
-    return { kind: "tasks", label: "Open tasks", count: rows.length, first: rows.slice(0, 5).map((r) => r.title), notes: [] };
+    // Titles are not named here: GET open-tasks names only those the reader may read (the rest counted as hidden).
+    return { kind: "tasks", label: "Open tasks", count: await (db as Tx).platTask.count({ where: openOf(c.firmId, c.leaverId) }), first: [], notes: [] };
   },
   async apply(tx, c) {
     const r = await handOverOnDeactivate(tx as Tx, { firmId: c.firmId, actor: c.actor, leaverId: c.leaverId, leaverName: c.leaverName }, c.to ? { to: c.to } : "unassign");

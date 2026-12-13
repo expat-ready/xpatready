@@ -11,10 +11,9 @@ import { firmScope } from "../../platform/firm-scope.ts";
 
 type Tx = Prisma.TransactionClient;
 const FIRST = 5;
-const nameOf = (p: { givenNames: string | null; familyName: string | null }) => [p.givenNames, p.familyName].filter(Boolean).join(" ") || "(no name)";
 
 const leadsOf = (tx: Tx, firmId: string, leaverId: string) => tx.foLead.findMany({ where: firmScope(firmId, { ownerStaffId: leaverId, state: { not: "CLOSED" as const } }),
-  orderBy: [{ arrivedAt: "asc" }, { id: "asc" }], select: { id: true, number: true, person: { select: { givenNames: true, familyName: true } } } });
+  orderBy: [{ arrivedAt: "asc" }, { id: "asc" }], select: { id: true, number: true } });
 const prospectsOf = (tx: Tx, firmId: string, leaverId: string) => tx.foProspect.findMany({ where: firmScope(firmId, { ownerStaffId: leaverId, stage: { kind: { in: ["ACTIVE", "NURTURE"] as ("ACTIVE" | "NURTURE")[] } } }),
   orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, number: true } });
 
@@ -27,7 +26,7 @@ export const salesWorkHandover: WorkHandoverPort = {
     const rotations = await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from fo_assignment_rule where firm_id = ${firmScope(c.firmId).firmId}::uuid and ${c.leaverId}::uuid = any(eligible_staff_ids)`;
     const notes = rotations[0]?.n ? [`Taken out of ${rotations[0].n === 1 ? "1 lead-sharing rotation" : `${rotations[0].n} lead-sharing rotations`}`] : [];
     return { kind: "leads", label: "Leads and prospects", count: leads.length + prospects.length,
-      first: [...leads.map((l) => `${l.number} ${nameOf(l.person)}`), ...prospects.map((p) => p.number)].slice(0, FIRST), notes };
+      first: [...leads.map((l) => l.number), ...prospects.map((p) => p.number)].slice(0, FIRST), notes };   // numbers only: who the person is stays on the lead (its own visibility)
   },
   async apply(t, c: HandoverContext) {
     const tx = t as Tx, firmId = firmScope(c.firmId).firmId;
