@@ -22,12 +22,7 @@
 # (tests/check_r15c4_deactivation_walk.ts) deactivates and reactivates it. Kind "wall" (the default) is unchanged.
 # Neither kind runs while a staging-walk run is open either (the leaver kind signs in as the smoke user, which ends the
 # walk's session).
-# SE-4c (concept: screens/SE-4/concept.md; the founder merges this file): kind "estate" gives each Sample firm staff
-# member the seed made (samples/firms.json, sample-firm) a real sign-in, the same way and into the same secret: the task
-# runs tools/staging-member.ts --attach-in-task (binds a staff-pool sign-in to the seeded row; never invites, never adds a
-# person or a role), then steps 3-5 per person, merged as {"estate": {"<actor id>": {...}}}. Kinds "wall" and "leaver"
-# are unchanged.
-# Cost: GitHub minutes (public repository: US$0) and one Fargate task of a few minutes (Sample sizes; estate: one per person).
+# Cost: GitHub minutes (public repository: US$0) and one Fargate task of a few minutes (Sample sizes).
 name: staging-wall-user
 on:
   workflow_dispatch:
@@ -38,9 +33,9 @@ on:
         required: true
         default: true
       kind:
-        description: "wall: check 8's second-firm user (SEC-1); leaver: the staging walk's Case officer of the smoke firm (R15-C4); estate: a sign-in for each seeded Sample firm staff member (SE-4)"
+        description: "wall: check 8's second-firm user (SEC-1); leaver: the staging walk's Case officer of the smoke firm (R15-C4)"
         type: choice
-        options: [wall, leaver, estate]
+        options: [wall, leaver]
         required: true
         default: wall
 permissions: {}
@@ -71,7 +66,7 @@ jobs:
       - name: no staging deploy or staging walk queued or running (break B8; their smoke and walk sign in as these users too)
         run: |
           set -euo pipefail
-          case "$WALL_KIND" in wall|leaver|estate) ;; *) echo "::error::kind must be wall, leaver or estate"; exit 1;; esac
+          case "$WALL_KIND" in wall|leaver) ;; *) echo "::error::kind must be wall or leaver"; exit 1;; esac
           for wf in deploy.yml staging-walk.yml; do
             busy=0
             for st in queued in_progress waiting pending requested; do
@@ -93,7 +88,7 @@ jobs:
             --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
           for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
           { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
-      - name: the wall user, the leaver or the estate (tools/staging-wall-user.sh, WALL_KIND; dry run unless dry_run is false)
+      - name: the wall user or the leaver (tools/staging-wall-user.sh, WALL_KIND; dry run unless dry_run is false)
         run: |
           set -uo pipefail
           log="$RUNNER_TEMP/wall-user.log"
@@ -101,8 +96,6 @@ jobs:
           code=${PIPESTATUS[0]}
           # R3-N1 (review round 3 on #6561): a rerun that finds pending terms exits 0; make it visible on the run page
           if grep -qE '^WARN  (wall|leaver):' "$log"; then echo "::warning::the $WALL_KIND user has pending terms: deploy-smoke check 8 or the deactivation walk meets the terms gate until a separate, named run accepts them (the tech lead)"; fi
-          # SE-4 (break m4 on SE-4b): the estate's lines name each person (WARN  estate-<actor id>: ...): missing on staging or pending terms
-          if grep -qE '^WARN  estate-[A-Za-z0-9_-]+:' "$log"; then echo "::warning::$(grep -cE '^WARN  estate-[A-Za-z0-9_-]+:' "$log") estate person(s) are missing on staging or have pending terms: each WARN line above names the person and what is left (the tech lead)"; fi
           case "$code" in
             0) ;;
             3) echo "::error::the firm is not on staging: stop and ask the tech lead on #6466 (Lead 6 (e)); nothing was written"; exit 3;;
