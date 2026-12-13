@@ -237,3 +237,113 @@ Round 2 is the last round (REVIEW.md §6). An Important still open after round 2
 fix finding 5 and have the diff reviewed under a `Lead allows round 3:` line, or by a fresh reviewer.
 
 Reviewer: Block 1303d515f8f3c960b5c3c66c4ad671b8e61a5d79
+
+---
+## Round 3 (fresh reviewer, whole head 82b98835e9)
+
+Fresh reviewer (REVIEW.md §6): I had no earlier round on this PR. I reviewed the whole diff
+`git diff origin/main...82b98835e90dbc858388df7a1b44be4c5843fb42` before reading rounds 1 and 2. This is a **risky PR**
+(permissions and sign-in, a migration, the shared audit contract), so every Important must be fixed before Approve (LR-133).
+
+**1 Important, 2 Nit, 0 Pre-existing**
+
+### What I checked
+* **Acceptance test:** `check_ij4_studio_session.ts` on isolated copy `rv_ij4` :4597, run with `AI_LIVE=off
+  PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`. Result: **50 passed, 0 failed**. The copy was stopped afterwards
+  and no tracked file changed.
+* **Permission bypasses. I found none.**
+  * **Firm session:** refused with 403 FIRM_SESSION_REFUSED as `x-staff-session` and as `x-system-session`, and with 403
+    as Authorization. The sweep covers all 172 configuration writes.
+  * **Support-only session:** 403 NOT_CONTENT_STAFF on every write and on a read. Each refusal writes one REFUSED line.
+  * **Made-up, empty or deactivated session:** 401. A deactivated person's session fails PF-4s `authenticate` itself.
+  * **`x-actor` beside a session:** the door always overwrites it with its server-made marker (`studio-staff-door.ts:223-224`),
+    so the who-am-I and edit probes with `x-actor: user-B` answer as the author.
+  * **Guard order:** `ConfigReadGuard` hands over to the door only after the Bearer refusal
+    (`core.ts:166-170`). The door is the next global guard. Every `CaseRead` controller is under `api/runtime`
+    (CASE_SIDE), so none falls to the door.
+  * **Body-supplied actors:** I checked the `actorOf(...)` calls that take one. A marker is a random UUID that lives only
+    while its request is open, so it cannot be guessed.
+* **Audit identity:**
+  * `recordCase` (`audit-event.ts:109-131`) refuses three things: an `ourstaff:` word in a firm's or a client's request,
+    another person's word in our staff's request, and an `ourstaff:` line on a case or a firm.
+  * It maps `system:*` to the request's own staff member.
+  * On the copy, the author's edit and finder lines all read `ourstaff:<id>|OUR_STAFF`.
+* **Background steps (last round's fix):**
+  * `requestScope.exit` does remove the request's audit identity. A step started from a `.finally` no longer runs as
+    another person.
+  * It does not touch firm-scope's own AsyncLocalStorage (`firm-scope.ts:74`: route, person). This leaves the simulated
+    people's path unchanged: on main the step already inherited that store, and no case route launches the AI queue or the
+    finder (callers: `form-library.ts:526`, `main.ts:150`, `demo.ts`, `form-redo.ts`, `start-setup.ts`, checkpoint 030).
+  * Firm id: Studio requests have no `req.platform`, so the request scope's `firmId()` was already undefined. Dropping it
+    loses nothing.
+  * The correlation id **is** lost. See finding 8.
+* **Migration** (`20261213200000_…ij4_content_roles`):
+  * It only adds rows. It swaps the check constraint for a wider one, and reuses PF-8b F7's RLS-lift shape.
+  * The DW4 test proves that a tenth role is refused (`plat_system_role_code_set`).
+  * `staff.ts` ROLES `max` follows `SYSTEM_ROLES`.
+  * Seeding is Local-only and goes through the existing `seedSampleOnStart` gate. PF-17 DS1 is updated.
+* **Done-when:** the test proves each rule with a pass and a fail through the API. The one exception is the AI-draft
+  half of breaker M1, which is proved only by an in-process simulation of the pump plus a source regex. See Questions.
+
+### Findings
+
+#### 8. Important: background step lines lose their correlation id (`apartFromRequest` drops the whole request scope)
+* **Bug class:** dropped context in background work. The round-3 change fixed the root cause of the identity leak
+  (finding 5), but it threw the correlation id away with it.
+* **Where:**
+  * `api/src/core.ts:122`: `requestScope.exit(fn)`, used at `ai.ts:426` and `finder.ts:291`.
+  * Read by `platform/audit/context.ts:27-38`, which returns `undefined` outside a scope. That writes
+    `correlation_id = null` at `audit-event.ts:138`.
+  * `log.ts:70-73` likewise drops `correlationId` from every log line the step writes.
+* **What happens:**
+  * Every audit line and log line written by a form finder run or an AI draft step now has no correlation id.
+  * On main these lines carried the launching request's id, because the run inherited the scope. That holds for the
+    simulated people too.
+  * On the copy, the content author's finder run wrote two lines with different results:
+    * `started|form finder`: has a correlation id (written in the request);
+    * `found|form finder`: `correlation_id IS NULL` (written in the run).
+  * This breaks SA-11-2 / AUD-1b ("each line has actor type, tenant id, correlation id") and PF-23's NFR5-14
+    (correlationId on every log line) for lines that had one before this PR. A failed finder run can no longer be traced
+    back to the request that started it.
+* **Fix:**
+  * Give the step a scope of its own instead of none, as `observeJob` does (`observability/jobs.ts:20`). For example,
+    `apartFromRequest(key, fn) = requestScope.run({ correlationId: "job:" + key, firmId: () => undefined }, fn)`, with
+    `key` the drafting-job id in `pump` and the batch id in `launch`.
+  * Without an `audit()` the context then has no actor and type SYSTEM, which `recordCase` already accepts for the
+    starter's `ourstaff:` word and for a simulated person's word. Finding 5's two-starter test still holds.
+  * Add a fail-first line to part (e): the finder's `found` line has a non-null `correlation_id`.
+* **Severity:** Important under REVIEW.md §3. It is a written requirement made worse by this change, on a risky PR.
+
+#### 9. Nit: finding 6 is still open on the AI draft path; a deactivated starter's queued draft step still runs
+* **Where:** `api/src/ai.ts:440`. `starterOf` gives the starter, but only the `reuse_map` branch (`sources.ts:953`) and the
+  read-first branch (`sources.ts:194`) call `need`.
+* **What happens:** for a form already READ or DRAFTED, `runDraftStep` runs with no duty check, LIVE (paid) steps included.
+  Steps resumed at start-up (`ai.ts:83`) are no exception. The comments at `core.ts:124-127` and `content-staff.ts:5-6`
+  still say such a step "is refused".
+* **Fix:** `need(actor, "author")` right after `starterOf` at `ai.ts:440`. The catch then marks the step FAILED in words.
+  Alternatively, narrow the comments to the finder.
+
+#### 10. Nit: the migration's rollback note leaves out dropping the new constraint
+* **Where:** `migration.sql:11`.
+* **Fix:** add "drop `plat_system_role_code_set`" before "put back `plat_system_role_code_six`".
+
+### Earlier findings
+* **I1 (round 1):** fixed. The automatic-line PASS lines hold on this head.
+* **Finding 5 (round 2):** fixed at the root cause for identity. `pump`'s `.finally` now starts the next step outside
+  every request scope, and the two-starter test is PASS, with a control that shows the refusal without it. Its side
+  effect is finding 8.
+* **Finding 6:** fixed for the finder (`finder.ts:340`). Still open for the AI draft (finding 9).
+* **Finding 7:** fixed. The `offLocal` import has its IJ-3 comment again (`core.ts:12`).
+* **Nits 2-4:** as round 2 recorded them.
+
+### Questions (left-out work, for the tech lead)
+* Round 1's four questions stand.
+* No through-the-API test runs an AI draft step as a content author, and none runs two content authors queued at once
+  (STUB mode on the copy). Finding 5's proof is in-process. This is a candidate X-row, or a line in IJ-6's test.
+
+### Screen review and journey test
+* **Not applicable (no screen).** The row is API only, and the web still sends `x-actor` until IJ-6.
+* **Journey score: n/a.** I give no score out of 10, because there is no user journey to walk. The API walk above
+  (50 PASS lines and the database probe) stands in for it.
+
+Fresh reviewer: Changes 82b98835e90dbc858388df7a1b44be4c5843fb42

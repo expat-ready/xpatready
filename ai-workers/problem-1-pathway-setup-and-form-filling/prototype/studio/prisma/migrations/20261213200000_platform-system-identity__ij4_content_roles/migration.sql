@@ -8,7 +8,8 @@
 -- Which role holds which key mirrors the three simulated configuration people the roles replace (core.ts ACTORS:
 -- author [author, review], content reviewer [review, sme], approver [review, approve]); Sample, no SA-07 Appendix A row.
 -- No other role gets these keys (a Platform Owner or Support member reads nothing in the Studio).
--- Rollback: delete these keys' rows and the three roles (no grant may hold them), then put back plat_system_role_code_six.
+-- Rollback: delete these keys' rows and the three roles (no grant may hold them), drop plat_system_role_code_set, then put
+-- back plat_system_role_code_six.
 ALTER TABLE "plat_system_role" DROP CONSTRAINT "plat_system_role_code_six";
 ALTER TABLE "plat_system_role" ADD CONSTRAINT "plat_system_role_code_set" CHECK ("code" IN ('platform-owner', 'platform-admin', 'platform-support', 'platform-billing-ops', 'platform-content-publisher', 'platform-auditor', 'platform-content-author', 'platform-content-reviewer', 'platform-content-approver'));
 

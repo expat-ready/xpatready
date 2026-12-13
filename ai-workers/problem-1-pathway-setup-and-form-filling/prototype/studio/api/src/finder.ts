@@ -288,7 +288,7 @@ export class Finder implements OnModuleInit {
       throw e;
     }
     await this.audit.log(workspaceId, actor.id, "started", "form finder", combinationId, `${actor.name} started the form finder for "${plan.combination.label}" (${b.mode === "live" ? `live AI, at most US$${plan.totals.worst_usd.toFixed(2)}` : b.mode === "replay" ? "saved AI answers, US$0" : "rules only, US$0"})${override ? `; continued past ${override.limits.join(", ")} (override ${override.id})` : ""}`, override ? { override_id: override.id, run_key: override.run_key } : undefined, combinationId);
-    void apartFromRequest(() => this.execute(batchId)).catch(async (e) => {
+    void apartFromRequest(`finder:${batchId}`, () => this.execute(batchId)).catch(async (e) => {
       await this.db.aiBatch.updateMany({ where: { id: batchId, status: { in: ["QUEUED", "RUNNING"] } }, data: { status: "FAILED", finishedAt: new Date(), message: `The form finder stopped: ${(e as Error).message.slice(0, 300)}` } });
     });
     return this.view(batchId);

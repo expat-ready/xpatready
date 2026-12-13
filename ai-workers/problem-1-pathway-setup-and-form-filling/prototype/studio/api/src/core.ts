@@ -119,7 +119,11 @@ export function actorOf(header: string | undefined): Actor {
 
 /** IJ-4 (review finding 5): a queued step or a background run starts on its own, never inside the request that happened
  *  to start it or the step that ended before it, so its lines are its starter's (starterOf), never another person's. */
-export function apartFromRequest<T>(fn: () => Promise<T>): Promise<T> { return requestScope.exit(fn); }
+/*  Review finding 8: it runs in a scope of its own, as observeJob's jobs do (correlation id `job:<key>`, no firm, no actor),
+ *  so its audit and log lines still carry a correlation id (SA-11-2, NFR5-14). */
+export function apartFromRequest<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  return requestScope.run({ correlationId: `job:${key}`, firmId: () => undefined }, fn);
+}
 
 /** IJ-4 (breaker M1 on #6888): the person a configuration step's stored starter id names (a form finder run's or an AI
  *  draft's `startedBy`), for a step that runs after the request that started it. A simulated person's id reads as

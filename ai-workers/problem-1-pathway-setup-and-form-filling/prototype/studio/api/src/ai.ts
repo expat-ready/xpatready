@@ -423,7 +423,7 @@ export class Ai implements OnModuleInit {
     while (this.active < MAX_PARALLEL && this.queue.length) {
       const id = this.queue.shift()!;
       this.active++;
-      void apartFromRequest(() => this.step(id)).catch(() => undefined).finally(() => { this.active--; this.pump(); });
+      void apartFromRequest(`ai-step:${id}`, () => this.step(id)).catch(() => undefined).finally(() => { this.active--; this.pump(); });
     }
   }
 
@@ -438,6 +438,7 @@ export class Ai implements OnModuleInit {
       const fault = process.env.STUDIO_FAULT_SOURCE; // induced test fault, only in an isolated test server started with this variable
       if (fault) { const a = await this.db.sourceAttachment.findUnique({ where: { id: j.attachmentId! } }); if (a && a.fileName === fault) throw new Error("Induced test fault: this form was stopped on purpose on this test copy. Retry the failed step; after three attempts it needs a person."); }
       const actor = await starterOf(this.db, j.startedBy);   // IJ-4 (breaker M1): our staff too, never user-A in their place
+      need(actor, "author");   // IJ-4 (review nit 9): a starter who lost the author duty since the launch stops here
       if (j.kind === "reuse_map") {
         const r = await this.sources.reuseForm(actor, j.attachmentId!, {});
         await this.db.draftingJob.updateMany({ where: { id, status: "RUNNING" }, data: { status: "APPLIED", costUsd: 0, finishedAt: new Date(), message: `Added ${r.form} from the library to the draft (reviewed field map; no AI call).` } });

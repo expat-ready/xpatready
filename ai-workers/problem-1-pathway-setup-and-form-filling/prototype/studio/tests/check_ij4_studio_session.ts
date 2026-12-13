@@ -92,20 +92,22 @@ async function decisions() {
     let out = "not run";
     await ourCtx(author.id, async () => {
       const next = () => adapter.record(fakeTx, line(reviewer.id)).then(() => "written", (e) => String((e as Error).message));
-      await Promise.resolve().finally(async () => { out = await (apart ? apartFromRequest(next) : next()); });
+      await Promise.resolve().finally(async () => { out = await (apart ? apartFromRequest("ai-step:test-y", next) : next()); });
     });
     return out;
   };
   ok("IJ-4 fail (review finding 5, control): a step started inside X's request cannot write Y's line", /our staff|OUR_STAFF|ourstaff/.test(await twoStarters(false)));
   const yLine = await twoStarters(true);
   ok("IJ-4 pass (review finding 5): a queued step started apart from X's request writes its own starter Y's line", yLine === "written" && written.at(-1)?.actor === reviewer.id, yLine);
+  ok("IJ-4 pass (review finding 8): that step's line keeps a correlation id of its own (job:<step>), never none and never X's", (written.at(-1) as { correlationId?: string } | undefined)?.correlationId === "job:ai-step:test-y", written.at(-1));
   // Review nit 6: a starter deactivated since the launch holds no duty, so the finder's need(actor, "author") stops the run.
   const fakeDb = (status: string) => ({ platSystemStaff: { findUnique: async () => ({ id: "aaaaaaaa-0000-4000-8000-000000000001", displayName: "Content author (Sample)", status, grants: [{ roleCode: "platform-content-author" }] }) }, platSystemRolePermission: { findMany: async () => keysOf("platform-content-author").map((permissionKey) => ({ permissionKey })) } }) as never;
   const live = await starterOf(fakeDb("ACTIVE"), author.id), gone = await starterOf(fakeDb("DEACTIVATED"), author.id);
   const stopped = (() => { try { need(gone, "author"); return "ran"; } catch (e) { return String((e as Error).message); } })();
   ok("IJ-4 fail (review nit 6): a starter deactivated since the launch has no duty, so the finder's author check stops the run", live.duties.join() === "author,review" && gone.duties.length === 0 && stopped !== "ran", { live: live.duties, gone: gone.duties, stopped });
   const src = (f: string) => readFileSync(join(STUDIO, "api", "src", f), "utf8");
-  ok("IJ-4 pass (review finding 5): the AI queue and the form finder start each step apart from the request", /apartFromRequest\(\(\) => this\.step\(id\)\)/.test(src("ai.ts")) && /apartFromRequest\(\(\) => this\.execute\(batchId\)\)/.test(src("finder.ts")));
+  ok("IJ-4 pass (review finding 5): the AI queue and the form finder start each step apart from the request", /apartFromRequest\(`ai-step:\$\{id\}`, \(\) => this\.step\(id\)\)/.test(src("ai.ts")) && /apartFromRequest\(`finder:\$\{batchId\}`, \(\) => this\.execute\(batchId\)\)/.test(src("finder.ts")));
+  ok("IJ-4 pass (review nits 6, 9): the finder run and the AI draft step both re-check their starter's author duty", [src("ai.ts"), src("finder.ts")].every((f) => /await starterOf\([^\n]*\n\s*need\(actor, "author"\)/.test(f)));
 
 }
 
@@ -193,6 +195,8 @@ async function throughApi() {
   ok("IJ-4 fail (e, breaker M1): its run is not stopped by the audit trail (never \"audit line refused\", never FAILED)", !!state && !/^FAILED\|/.test(state) && !/audit line refused/.test(state), state);
   const finderBy = sql(`select coalesce(string_agg(distinct actor, ','), '') from audit_event where (combination_id = '${comb}' or summary like '%form finder%') and at >= '${t0}'::timestamptz and actor like 'user-%'`);
   ok("IJ-4 fail (e, breaker M1): no line of the author's run names a simulated person", finderBy === "", finderBy);
+  const corr = sql(`select count(*) filter (where correlation_id is null) || '|' || count(*) filter (where correlation_id = 'job:finder:${batch}') from audit_event where actor = '${author.id}' and at >= '${t0}'::timestamptz`);
+  ok("IJ-4 pass (e, review finding 8): every line of the author's finder run has a correlation id; the run's own lines carry job:finder:<batch>", /^0\|[1-9]/.test(corr), corr);
   // e. breaker M2: the demo's actions are not the Studio door's (Local-only tooling; the story writes as its personas)
   const demo = await api("GET", "/demo/status", { ...S(support.token), "x-actor": "user-A" });
   ok("IJ-4 pass (e, breaker M2): /api/demo is not the Studio door's: a session header there is not read (x-actor decides on Local)", demo.status === 200, demo.status);
