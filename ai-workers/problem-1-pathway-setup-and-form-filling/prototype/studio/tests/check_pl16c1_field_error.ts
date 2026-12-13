@@ -1,7 +1,7 @@
 // PL16C1-FIELD-ERROR (QA-1124; EXPERIENCE §2.10 [M] "errors … on the field"; P-1012). Done when: on Shared library ›
 // Fields › <field>, a refused Accept of a client wording shows the server's reason under the box, the box has
-// aria-invalid="true" and is described by the message, focus is on the box, and no toast carries it (pass; FAILS on main
-// 7fa915cc9, where the reason is a toast only); typing clears it; a valid wording still saves; axe-core 0 violations of
+// aria-invalid="true" and is described by the message, focus is on the box, and no toast carries it (pass). On main
+// 7fa915cc9 (the reason a toast only) the check FAILS at the wait for the reason at the field; typing clears it; a valid wording still saves; axe-core 0 violations of
 // any impact in the panel at 1440, 1024 and 375 px. US$0, configured checkpoint, live AI off. Never the demo.
 //   zsh studio/tools/isolated.sh screens_pl16c1 4461 start && tsx studio/tests/check_pl16c1_field_error.ts 4461 xr_studio_screens_pl16c1
 import { createRequire } from "node:module";
@@ -27,7 +27,7 @@ const look = (page: Page) => page.evaluate(() => {
   const panel = document.querySelector("[data-client-words]")!;
   const box = panel.querySelector("input") as HTMLInputElement;
   const note = document.getElementById(box.getAttribute("aria-describedby") ?? "-");
-  const toasts = [...document.querySelectorAll("[data-toast], [role=status], [role=alert]")].filter((n) => !panel.contains(n)).map((n) => (n as HTMLElement).innerText);
+  const toasts = [...document.querySelectorAll("[data-toaster] > *")].map((n) => (n as HTMLElement).innerText);   // the Toaster (components/frame.tsx)
   return { invalid: box.getAttribute("aria-invalid"), note: note?.innerText ?? "", noteInPanel: !!note && panel.contains(note), focused: document.activeElement === box, below: !!note && note.getBoundingClientRect().top >= box.getBoundingClientRect().bottom, toasts, value: box.value };
 });
 
@@ -57,7 +57,7 @@ try {
   await accept.click();
   await panel.locator('[role="alert"]').waitFor({ timeout: 15_000 });
   const b = await look(page);
-  ok("PL16C1 unknown {slot}: its reason is under the box, the box invalid and focused, no toast with it", b.invalid === "true" && /\{/.test(b.note) && b.noteInPanel && b.focused && !b.toasts.some((t) => t && t === b.note), b);
+  ok("PL16C1 unknown {slot}: its reason is under the box, the box invalid and focused, no toast with it", b.invalid === "true" && /\{/.test(b.note) && b.noteInPanel && b.focused && !b.toasts.some((t) => /in braces/.test(t)), b);
   await page.screenshot({ path: "var/pl16c1-field-error-slot-1440.png" }).catch(() => undefined);
 
   for (const width of [1440, 1024, 375]) {
