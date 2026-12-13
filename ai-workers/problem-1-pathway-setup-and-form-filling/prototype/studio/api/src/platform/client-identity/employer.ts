@@ -5,12 +5,14 @@
 //   seats but none ACTIVE → the seat rule's 403 (SEAT_REVOKED / SEAT_SUSPENDED, CP9-2's seatAccess) for the newest one.
 // * GET /api/portal/employer/files/:caseId: one of those files; any other id (not on a roster of the account's companies,
 //   not listed for a scoped seat, another firm's, a worker's case, a malformed id) is the one 404; a paused or ended seat at
-//   the file's company → 403 by seatAccess.
+//   the file's company → 403 by seatAccess, only for a file that seat could read (break m1).
+// A roster row counts only for its company's own LMIA file (review I1).
 // Each answer is built field by field from §6's contract (BR-3): never a position row, worker, milestone, permit status,
 // candidate, change request or staff note. Counts come from the file's decision as recorded (corp_job.positions_approved,
 // which CS-98d writes; never today's position statuses, BR-6), and only once it is recorded. Read-only (founder question 1).
-// Not here, each written on the PR: the decision day (`decidedOn` null until CS-98d records one), WITHDRAWN (no withdrawal
-// marker before CS-98d), the employer's items (`itemsOwed` and `items` null until CS-98s3a's employer items exist).
+// A withdrawn file (runtime_case.close_outcome WITHDRAWN) reads WITHDRAWN (break m3). Not here, each written on the PR: the
+// decision day (`decidedOn` null until CS-98d records one) and the employer's items (`itemsOwed` and `items` null until
+// CS-98s3a's employer items exist).
 import { Inject, Injectable } from "@nestjs/common";
 import { Db } from "../../core.ts";
 import { firmScope, notInFirm } from "../firm-scope.ts";
@@ -27,7 +29,7 @@ export const STEP_LABEL: Record<string, string> = {
 type Counts = { requested: number; approved: number; notApproved: number };
 export type EmployerFile = {
   caseId: string; fileNumber: string; company: { id: string; name: string }; occupation: string | null; location: string | null; step: string | null;
-  status: "OPEN" | "DECIDED" | "CLOSED"; openedOn: string; decidedOn: null; closedOn: string | null; itemsOwed: null; counts: Counts | null;
+  status: "OPEN" | "DECIDED" | "WITHDRAWN" | "CLOSED"; openedOn: string; decidedOn: null; closedOn: string | null; itemsOwed: null; counts: Counts | null;
 };
 type Listed = { caseId: string; companyId: string };
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -44,23 +46,22 @@ export class EmployerRoster {
     if (!active.length) { await seatAccess(this.db, c.firmId, c.accountId, seats[0].foCompanyId); return []; }
     const listed = (await Promise.all(active.map((s) => this.readable(c.firmId, s)))).flat();
     const views = await this.views(c.firmId, listed);
-    return views.sort((a, b) => Number(a.status === "CLOSED") - Number(b.status === "CLOSED") || b.openedOn.localeCompare(a.openedOn) || a.caseId.localeCompare(b.caseId));
+    return views.sort((a, b) => Number(!!a.closedOn) - Number(!!b.closedOn) || b.openedOn.localeCompare(a.openedOn) || a.caseId.localeCompare(b.caseId));
   }
 
   /** GET employer/files/:caseId: one readable file, or the one 404; a paused or ended seat at its company → 403. */
   async file(c: ClientContext, caseId: string) {
     if (typeof caseId !== "string" || !UUID.test(caseId)) return notInFirm("file");
     caseId = caseId.toLowerCase();
-    const seats = await this.seats(c);
-    const companies = [...new Set(seats.map((s) => s.foCompanyId))];
-    if (!companies.length) return notInFirm("file");
-    const on = await this.db.platClientRosterFile.findMany({ where: firmScope(c.firmId, { caseId, foCompanyId: { in: companies } }), orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { foCompanyId: true } });
-    if (!on.length) return notInFirm("file");
-    // A file on two of the account's companies' rosters: read through an ACTIVE seat if there is one.
-    const company = on.find((r) => seats.some((s) => s.foCompanyId === r.foCompanyId && s.status === "ACTIVE"))?.foCompanyId ?? on[0].foCompanyId;
-    const seat = await seatAccess(this.db, c.firmId, c.accountId, company);
-    const mine = (await this.readable(c.firmId, { id: seat.id, scope: seat.scope, foCompanyId: company })).find((f) => f.caseId === caseId);
+    // Break M1, review I1: a file is read only through its own company (its case's client), never through another roster row.
+    const own = (await this.db.case.findFirst({ where: firmScope(c.firmId, { id: caseId }), select: { clientOfFirm: { select: { foCompanyId: true } } } }))?.clientOfFirm?.foCompanyId;
+    // The account's seat at that company as seatAccess picks it (a live one first, else the newest ended one).
+    const seat = own ? (await this.seats(c)).find((s) => s.foCompanyId === own) : undefined;
+    if (!own || !seat) return notInFirm("file");
+    // Break m1: the seat's state is said only for a file the seat could read (on the roster, and listed when scoped).
+    const mine = (await this.readable(c.firmId, { id: seat.id, scope: seat.scope, foCompanyId: own })).find((f) => f.caseId === caseId);
     if (!mine) return notInFirm("file");
+    await seatAccess(this.db, c.firmId, c.accountId, own);
     const [view] = await this.views(c.firmId, [mine]);
     return view ? { ...view, items: null } : notInFirm("file");
   }
@@ -84,21 +85,22 @@ export class EmployerRoster {
     if (!unique.length) return [];
     const ids = unique.map((l) => l.caseId), companyIds = [...new Set(unique.map((l) => l.companyId))];
     const [cases, jobs, companies] = await Promise.all([
-      this.db.case.findMany({ where: firmScope(firmId, { id: { in: ids } }), select: { id: true, caseNumber: true, createdAt: true, closedAt: true } }),
+      this.db.case.findMany({ where: firmScope(firmId, { id: { in: ids } }), select: { id: true, caseNumber: true, createdAt: true, closedAt: true, closeOutcome: true, clientOfFirm: { select: { foCompanyId: true } } } }),
       this.db.corpJob.findMany({ where: firmScope(firmId, { caseId: { in: ids } }),
         select: { caseId: true, occupationRef: true, positionsRequested: true, positionsApproved: true, currentStep: true, location: { select: { label: true } } } }),
       this.db.foCompany.findMany({ where: firmScope(firmId, { id: { in: companyIds } }), select: { id: true, operatingName: true } }),
     ]);
     const caseOf = new Map(cases.map((r) => [r.id, r])), jobOf = new Map(jobs.map((j) => [j.caseId, j])), nameOf = new Map(companies.map((r) => [r.id, r.operatingName]));
     return unique.flatMap((l): EmployerFile[] => {
-      const r = caseOf.get(l.caseId);
-      if (!r) return [];
-      const j = jobOf.get(l.caseId);
-      const decided = j?.positionsApproved != null;
+      const r = caseOf.get(l.caseId), j = jobOf.get(l.caseId);
+      // Review I1: a roster row counts only for the roster company's own LMIA file (its case's client is that company and the
+      // file has its job); a row naming a worker's case or another company's file is never shown (BR-1, BR-3).
+      if (!r || !j || r.clientOfFirm?.foCompanyId !== l.companyId) return [];
+      const decided = j.positionsApproved != null;
       const counts = decided ? { requested: j.positionsRequested, approved: j.positionsApproved as number, notApproved: j.positionsRequested - (j.positionsApproved as number) } : null;
       return [{
-        caseId: r.id, fileNumber: r.caseNumber, company: { id: l.companyId, name: nameOf.get(l.companyId) ?? "" }, occupation: j?.occupationRef ?? null, location: j?.location.label ?? null,
-        step: j ? STEP_LABEL[r.closedAt ? "CLOSED" : j.currentStep] ?? null : null, status: r.closedAt ? "CLOSED" : decided ? "DECIDED" : "OPEN",
+        caseId: r.id, fileNumber: r.caseNumber, company: { id: l.companyId, name: nameOf.get(l.companyId) ?? "" }, occupation: j.occupationRef, location: j.location.label,
+        step: STEP_LABEL[r.closedAt ? "CLOSED" : j.currentStep] ?? null, status: r.closedAt ? (r.closeOutcome === "WITHDRAWN" ? "WITHDRAWN" : "CLOSED") : decided ? "DECIDED" : "OPEN",
         openedOn: day(r.createdAt), decidedOn: null, closedOn: r.closedAt ? day(r.closedAt) : null, itemsOwed: null, counts,
       }];
     });

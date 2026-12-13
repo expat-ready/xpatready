@@ -112,7 +112,10 @@ export class ClientPasswordSignIn {
     if ("stale" in out) { await settle(since); return refused(); }   // the password changed while it was checked: as a wrong one
     if ("refused" in out && out.refused === "FIRM_CLOSED") return problem(401, "Portal closed", FIRM_CLOSED, { code: "FIRM_CLOSED" });
     // CP9-3 (BR-7, the Lead's ruling (1) on #6740): seatAccess says the ended seat in its own words, "Your access to <company>'s files has ended."
-    if ("refused" in out && out.refused === "SEAT_REVOKED") return seatAccess(this.db, firmId, a.id, (await newestSeatCompany(this.db, firmId, a.id)) ?? "");
+    if ("refused" in out && out.refused === "SEAT_REVOKED") {
+      await seatAccess(this.db, firmId, a.id, (await newestSeatCompany(this.db, firmId, a.id)) ?? "");
+      return refused();   // review N3: a seat granted since the refusal was decided: the one 401, the person signs in again
+    }
     if ("refused" in out) return out.refused === "MERGED" ? problem(401, "Account moved", MERGED, { code: "CLIENT_MERGED" }) : refuseClientStatus(out.refused);
     this.tries.give(pair);
     return { token: issuer.issue(a.id, { authTimeMs: out.at }), tokenType: "Bearer", expiresIn: CLIENT_LOCAL_TTL_SECONDS, firmKey: firm.key };

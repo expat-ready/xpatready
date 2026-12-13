@@ -87,13 +87,13 @@ try {
   // account here holds a seat. Worker: an individual client with their own case WK, named on FA1's position. Firm B: company
   // CB with a roster file FB1 and a seat for its own contact.
   const [CO, C2, CB] = [randomUUID(), randomUUID(), randomUUID()];
-  const [PP, PS, PU, PE, PW, PB, PH] = Array.from({ length: 7 }, () => randomUUID());
-  const [KP, KS, KU, KE, KB, KH] = Array.from({ length: 6 }, () => randomUUID());
-  const [AP, AS, AU, AE, AW, AB, AH] = Array.from({ length: 7 }, () => randomUUID());
-  const [SP, SS, SU, SE, SB, SH] = Array.from({ length: 6 }, () => randomUUID());
+  const [PP, PS, PU, PE, PW, PB, PH, PM] = Array.from({ length: 8 }, () => randomUUID());
+  const [KP, KS, KU, KE, KB, KH, KM1, KM2] = Array.from({ length: 8 }, () => randomUUID());
+  const [AP, AS, AU, AE, AW, AB, AH, AM] = Array.from({ length: 8 }, () => randomUUID());
+  const [SP, SS, SU, SE, SB, SH, SM1, SM2] = Array.from({ length: 8 }, () => randomUUID());
   const WORKER = "Canaryworkername";
   const people: [string, string, string, string][] = [[PP, FA, "Primary", "primary.co@example.test"], [PS, FA, "Scoped", "scoped.co@example.test"], [PU, FA, "Paused", "paused.co@example.test"],
-    [PE, FA, "Ended", "ended.co@example.test"], [PW, FA, WORKER, "worker@example.test"], [PB, FB, "B", "primary.b@example.test"], [PH, FA, "Hr", "hr.co@example.test"]];
+    [PE, FA, "Ended", "ended.co@example.test"], [PW, FA, WORKER, "worker@example.test"], [PB, FB, "B", "primary.b@example.test"], [PH, FA, "Hr", "hr.co@example.test"], [PM, FA, "Multi", "multi@example.test"]];
   let n = 0;
   const cases: Record<string, { id: string; client: string; firm: string; key: string }> = {};
   const caseOf = (name: string, firm: string, key: string, kind: "PERSON" | "COMPANY", subject: string) => {
@@ -118,16 +118,20 @@ try {
     insert into fo_company (id, firm_id, operating_name, normalised_name, created_by, updated_at) values ('${CO}', '${FA}', 'Sample Employer CO', 'sample employer co', 'seed:cp93', now()),
       ('${C2}', '${FA}', 'Sample Employer C2', 'sample employer c2', 'seed:cp93', now()), ('${CB}', '${FB}', 'Sample Employer B', 'sample employer b', 'seed:cp93', now());
     insert into fo_company_contact (id, firm_id, company_id, person_id, role, created_by) values ('${KP}', '${FA}', '${CO}', '${PP}', 'PRIMARY', 'seed:cp93'), ('${KS}', '${FA}', '${CO}', '${PS}', 'HR', 'seed:cp93'),
-      ('${KU}', '${FA}', '${CO}', '${PU}', 'OTHER', 'seed:cp93'), ('${KE}', '${FA}', '${CO}', '${PE}', 'OTHER', 'seed:cp93'), ('${KB}', '${FB}', '${CB}', '${PB}', 'PRIMARY', 'seed:cp93'), ('${KH}', '${FA}', '${CO}', '${PH}', 'HR', 'seed:cp93');
+      ('${KU}', '${FA}', '${CO}', '${PU}', 'OTHER', 'seed:cp93'), ('${KE}', '${FA}', '${CO}', '${PE}', 'OTHER', 'seed:cp93'), ('${KB}', '${FB}', '${CB}', '${PB}', 'PRIMARY', 'seed:cp93'), ('${KH}', '${FA}', '${CO}', '${PH}', 'HR', 'seed:cp93'),
+      ('${KM1}', '${FA}', '${CO}', '${PM}', 'OTHER', 'seed:cp93'), ('${KM2}', '${FA}', '${C2}', '${PM}', 'OTHER', 'seed:cp93');
     insert into combination (id, workspace_id, program_def_id, combination_key, label, participants, created_by) values ('${CMB}', '${W}', '${randomUUID()}', 'cp93', 'Sample LMIA', '[]', 'seed:cp93');
     ${seeds}
     ${jobOf("FA1", 4)} ${jobOf("FA2", 2)} ${jobOf("FA3", 1)} ${jobOf("FX", 1)} ${jobOf("FB1", 3)}
     insert into platform_client_account (id, firm_id, person_id, email, status) values ${[account(AP, FA, PP, "primary.co@example.test"), account(AS, FA, PS, "scoped.co@example.test"),
-      account(AU, FA, PU, "paused.co@example.test"), account(AE, FA, PE, "ended.co@example.test"), account(AW, FA, PW, "worker@example.test"), account(AB, FB, PB, "primary.b@example.test"), account(AH, FA, PH, "hr.co@example.test")].join(", ")};
+      account(AU, FA, PU, "paused.co@example.test"), account(AE, FA, PE, "ended.co@example.test"), account(AW, FA, PW, "worker@example.test"), account(AB, FB, PB, "primary.b@example.test"), account(AH, FA, PH, "hr.co@example.test"), account(AM, FA, PM, "multi@example.test")].join(", ")};
     insert into platform_client_seat (id, firm_id, account_id, fo_company_id, fo_company_contact_id, kind, status, scope, created_by) values ${[seat(SP, FA, AP, CO, KP, "PRIMARY", "ACTIVE", "ALL_ROSTER"),
       seat(SS, FA, AS, CO, KS, "ADDITIONAL", "ACTIVE", "LISTED"), seat(SU, FA, AU, CO, KU, "ADDITIONAL", "SUSPENDED", "ALL_ROSTER"), seat(SE, FA, AE, CO, KE, "ADDITIONAL", "REVOKED", "ALL_ROSTER"),
-      seat(SB, FB, AB, CB, KB, "PRIMARY", "ACTIVE", "ALL_ROSTER"), seat(SH, FA, AH, CO, KH, "ADDITIONAL", "REVOKED", "ALL_ROSTER")].join(", ")};
-    insert into platform_client_roster_file (id, firm_id, fo_company_id, case_id, created_by) values ${[roster(FA, CO, "FA1"), roster(FA, CO, "FA2"), roster(FA, C2, "FX"), roster(FB, CB, "FB1")].join(", ")};
+      seat(SB, FB, AB, CB, KB, "PRIMARY", "ACTIVE", "ALL_ROSTER"), seat(SH, FA, AH, CO, KH, "ADDITIONAL", "REVOKED", "ALL_ROSTER"),
+      seat(SM1, FA, AM, CO, KM1, "ADDITIONAL", "ACTIVE", "LISTED"), seat(SM2, FA, AM, C2, KM2, "ADDITIONAL", "ACTIVE", "ALL_ROSTER")].join(", ")};
+    insert into platform_client_roster_file (id, firm_id, fo_company_id, case_id, created_by) values ${[roster(FA, CO, "FA1"), roster(FA, CO, "FA2"), roster(FA, C2, "FX"), roster(FB, CB, "FB1"),
+      /* review I1: wrong rows a writer might make: CO's roster naming the worker's case and C2's file */ roster(FA, CO, "WK"), roster(FA, CO, "FX"),
+      /* break M1: CO's file FA1 also on C2's roster */ roster(FA, C2, "FA1")].join(", ")};
     insert into platform_client_seat_file (id, firm_id, seat_id, roster_file_id, created_by) select gen_random_uuid(), '${FA}', '${SS}', r.id, 'seed:cp93' from platform_client_roster_file r where r.case_id = '${cases.FA2.id}';
     set session_replication_role = origin;`);
   // FA1's four positions, the first with the worker's own permit case (WK): the canary (BR-3) that must never reach an employer answer.
@@ -144,6 +148,7 @@ try {
   const signIn = async (email: string, firmKey = "sample-firm") => (await call(base, "POST", "/api/portal/session/local", { body: { firmKey, email } })).body?.token as string;
   const [tP, tS, tU, tE, tW, tB] = [await signIn("primary.co@example.test"), await signIn("scoped.co@example.test"), await signIn("paused.co@example.test"), await signIn("ended.co@example.test"),
     await signIn("worker@example.test"), await signIn("primary.b@example.test", "sample-solo")];
+  const tM = await signIn("multi@example.test");
   ok("CP9-3 set-up: every seeded account signs in on the portal plane", [tP, tS, tU, tE, tW, tB].every((t) => typeof t === "string" && t.length > 20));
   const files = (t: string) => call(base, "GET", "/api/portal/employer/files", { token: t });
   const file = (t: string, id: string) => call(base, "GET", `/api/portal/employer/files/${id}`, { token: t });
@@ -158,6 +163,8 @@ try {
   ok("CP9-3 R1 pass: a seat sees its company's 2 roster files", roster1.status === 200 && JSON.stringify(ids(roster1)) === JSON.stringify([cases.FA1.id, cases.FA2.id].sort()), roster1.body);
   ok("CP9-3 R1 fail: the company's third file (not on the roster) is not listed, and opening it → 404", !(ids(roster1) as string[]).includes(cases.FA3.id) && (await file(tP, cases.FA3.id)).status === 404);
   ok("CP9-3 R1 fail: another company's roster file (no seat there) → not listed, 404", !(ids(roster1) as string[]).includes(cases.FX.id) && (await file(tP, cases.FX.id)).status === 404);
+  ok("CP9-3 R1 fail (review I1): a roster row naming the worker's case or another company's file is never shown as the seat's company's file (not listed, 404)",
+    !(ids(roster1) as string[]).includes(cases.WK.id) && !(ids(roster1) as string[]).includes(cases.FX.id) && (await file(tP, cases.WK.id)).status === 404 && (await file(tP, cases.FX.id)).status === 404, roster1.body);
   const one = keep(await file(tP, cases.FA1.id));
   ok("CP9-3 R1 pass: one roster file reads with its number, company, location and step label", one.status === 200 && one.body.caseId === cases.FA1.id && one.body.company.id === CO
     && one.body.company.name === "Sample Employer CO" && one.body.location === "Sample site FA1" && one.body.step === STEP_LABEL.SUBMITTED && one.body.step === "Submitted" && one.body.status === "OPEN", one.body);
@@ -173,6 +180,13 @@ try {
   ok("CP9-3 R2 pass: a position's later status never moves the counts (BR-6: the decision as recorded)", JSON.stringify((await file(tP, cases.FA1.id)).body.counts) === JSON.stringify({ requested: 4, approved: 3, notApproved: 1 }));
   ok("CP9-3 R2 fail: the undecided file still has no counts", (await file(tP, cases.FA2.id)).body.counts === null);
 
+  sql(`update runtime_case set status = 'CLOSED', closed_at = now(), closed_reason = 'Sample', close_outcome = 'WITHDRAWN', withdrawn_at = now(), withdraw_reason = 'Sample' where id = '${cases.FA2.id}'`);
+  const withdrawn = keep(await file(tP, cases.FA2.id)), afterW = keep(await files(tP));
+  ok("CP9-3 R2 pass (break m3): a withdrawn file reads WITHDRAWN with its closed day and no counts, listed after the open file", withdrawn.body.status === "WITHDRAWN" && typeof withdrawn.body.closedOn === "string"
+    && withdrawn.body.counts === null && JSON.stringify(ids(afterW)) !== "[]" && (afterW.body as { caseId: string }[])[1]?.caseId === cases.FA2.id, [withdrawn.body, afterW.body]);
+  ok("CP9-3 R2 fail (break m3): a file closed otherwise reads CLOSED, not WITHDRAWN", (sql(`update runtime_case set close_outcome = 'CLOSED_BY_STAFF', withdrawn_at = null, withdraw_reason = null where id = '${cases.FA2.id}'`), (await file(tP, cases.FA2.id)).body.status === "CLOSED"));
+  sql(`update runtime_case set status = 'OPEN', closed_at = null, closed_reason = null, close_outcome = null, withdrawn_at = null, withdraw_reason = null where id = '${cases.FA2.id}'`);
+
   // R4: a scoped seat
   const scoped = keep(await files(tS));
   ok("CP9-3 R4 pass: a scoped seat sees only its listed file", scoped.status === 200 && JSON.stringify(ids(scoped)) === JSON.stringify([cases.FA2.id]) && keep(await file(tS, cases.FA2.id)).status === 200, scoped.body);
@@ -181,6 +195,12 @@ try {
   const emptied = await files(tS);
   ok("CP9-3 R4 fail: its last listed file leaves the roster → an empty roster, never the other files (BR-12)", emptied.status === 200 && JSON.stringify(emptied.body) === "[]"
     && sql(`select count(*) from platform_client_seat_file where seat_id = '${SS}'`) === "0", emptied.body);
+
+  const multi = keep(await files(tM));
+  ok("CP9-3 R4 pass (break M1): seats at two companies (CO scoped with nothing listed, C2 all files) list only C2's own file", multi.status === 200 && JSON.stringify(ids(multi)) === JSON.stringify([cases.FX.id])
+    && keep(await file(tM, cases.FX.id)).status === 200, multi.body);
+  ok("CP9-3 R4 fail (break M1): CO's file on C2's roster too is neither listed nor opened for that account (list and file agree)", !(ids(multi) as string[]).includes(cases.FA1.id) && (await file(tM, cases.FA1.id)).status === 404);
+  ok("CP9-3 R1 pass (break M1): the CO seat still reads FA1 once, under its own company", (ids(await files(tP)) as string[]).filter((x) => x === cases.FA1.id).length === 1 && (await file(tP, cases.FA1.id)).body.company.id === CO);
 
   // R5: a worker and the employer never cross
   const wk = keep(await files(tW));
@@ -193,6 +213,7 @@ try {
   // R6: seat states, other firm, malformed ids
   const paused = await files(tU), pausedOne = await file(tU, cases.FA1.id);
   ok("CP9-3 R6 fail: a paused seat → 403 SEAT_SUSPENDED (list and file)", paused.status === 403 && paused.body.code === "SEAT_SUSPENDED" && pausedOne.status === 403 && pausedOne.body.code === "SEAT_SUSPENDED", [paused.body, pausedOne.body]);
+  ok("CP9-3 R6 fail (break m1): a paused seat asking for a file not on its roster gets the one 404, not its seat state", (await file(tU, cases.FA3.id)).status === 404 && (await file(tU, cases.WK.id)).status === 404);
   const ended = await files(tE), endedOne = await file(tE, cases.FA1.id);
   ok("CP9-3 R6 fail: an ended seat → 403 SEAT_REVOKED (list and file), the company named", ended.status === 403 && ended.body.code === "SEAT_REVOKED" && /Sample Employer CO/.test(ended.body.detail) && endedOne.status === 403 && endedOne.body.code === "SEAT_REVOKED", [ended.body, endedOne.body]);
   const fb = keep(await files(tB));
@@ -235,9 +256,9 @@ try {
   // R7: the new table's rule
   const db = new Db();
   const listOther = (() => { try { sql(`select set_config('app.firm_id', '${FA}', false); insert into platform_client_seat_file (id, firm_id, seat_id, roster_file_id, created_by)
-    select gen_random_uuid(), '${FA}', '${SP}', id, 'test:cp93' from platform_client_roster_file where case_id = '${cases.FX.id}'`); return "written"; } catch (e) { return String((e as { stderr?: string }).stderr ?? e); } })();
+    select gen_random_uuid(), '${FA}', '${SP}', id, 'test:cp93' from platform_client_roster_file where case_id = '${cases.FX.id}' and fo_company_id = '${C2}'`); return "written"; } catch (e) { return String((e as { stderr?: string }).stderr ?? e); } })();
   ok("CP9-3 R7 fail: listing another company's roster file on a seat is refused by the database", /platform_client_seat_file_roster_fkey/.test(listOther), listOther);
-  const listOwn = await withFirm(FA, async () => { try { await db.platClientSeatFile.create({ data: { firmId: FA, seatId: SP, rosterFileId: sql(`select id from platform_client_roster_file where case_id = '${cases.FA1.id}'`), createdBy: "test:cp93" } }); return "written"; } catch (e) { return String(e); } });
+  const listOwn = await withFirm(FA, async () => { try { await db.platClientSeatFile.create({ data: { firmId: FA, seatId: SP, rosterFileId: sql(`select id from platform_client_roster_file where case_id = '${cases.FA1.id}' and fo_company_id = '${CO}'`), createdBy: "test:cp93" } }); return "written"; } catch (e) { return String(e); } });
   ok("CP9-3 R7 pass: listing the seat's own company's roster file is written (as the firm, under PF-12's wall)", listOwn === "written", listOwn);
   const crossFirm = await withFirm(FB, async () => db.platClientSeatFile.count());
   ok("CP9-3 R7 fail: firm B reads none of firm A's listings (PF-12's policy)", crossFirm === 0, crossFirm);
