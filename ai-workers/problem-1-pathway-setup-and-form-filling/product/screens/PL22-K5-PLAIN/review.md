@@ -52,3 +52,44 @@ Nothing with a real screen reader (the double read in N-1 comes from the DOM). N
 QA-1122 (primary buttons under 44 px at 375 px), QA-1123 (type sizes off the team scale) and QA-1129 (phone chunking) are left out by the PR body. PE-1 and PE-2 above.
 
 Reviewer: Changes 5b04b5a55d7dc7a0d010624f2508c904c015baff
+
+---
+
+# Round 2 (diff only, P-277): 5b04b5a55d..c102306d21
+
+**Reviewed:** `git diff 5b04b5a55d7dc7a0d010624f2508c904c015baff..c102306d210c6a46c95313c8016dbbe6939cadb6` (8 files: 4 web, the check, 3 records), the builder's answers (PR comment 7671000070) and `break-report.md`. I ran my own copy `rv2_k5p` on port 4594 (AI_LIVE=off, PLATFORM_IDENTITY=local, configured checkpoint) and stopped it afterwards. `check_pl22_k5_plain_browser.ts 4594 xr_studio_rv2_k5p`: 17/17 passed (3 min 16 s, 24 icon-only controls). Probes: headless Playwright scripts in my scratchpad (not committed).
+
+**Summary: 2 Important, 1 Nit, 0 Pre-existing.** Risky PR: no. Both Importants are new, sit in this diff and are one-line fixes. Under REVIEW §6 an Important still open after round 2 means Block, and the tech lead decides.
+
+## Round-1 findings
+| Finding | Status | Evidence |
+|---|---|---|
+| I-1 Role ⓘ (bare title, 12×12) | **Fixed** | `filing-changes.tsx:84`: it now uses `Tip` with no `title`, `size-6`. It is 24×24 at 400, 1024 and 1440 px. Focus shows its tip (`aria-describedby` → role=tooltip). The check now selects `button, a[href], [tabindex='0']` and finds 24 controls (23 + the Details ⓘ). |
+| N-1 name read twice | Answered, accepted | The tip is meant to name the menu (QA-1121). The doubling is the same one the help "?" had before. |
+| N-2 loose tooltip assertion | **Fixed** | `tipOf` (check:77) reads only the tooltip named by the control's own `aria-describedby`. A bare `title` gives "" and fails. Radix sets that attribute only while the tip is open, so a stale tip from another button cannot pass. |
+| PE-1 "(G3)" | Fixed (words) | `release-update.tsx:55` no longer has the code. The bare `title` on the status pill stays out of this row, which is accepted (it is not an icon button). |
+| PE-2 codes in `/prepare` | Left for the Lead | As asked. |
+| Break M1 Details ⓘ 14×14 | **Fixed** | `employer.tsx:43` is `-my-1 size-6`: 24×24 at 375, 400, 1024 and 1440. The line keeps its 20 px height, the next line starts where it did, and it looks the same (`emp-375.png`). The check opens Details first. |
+| Break m5 tip over an open menu | Behaviour **fixed**, but its check is not a real test (R2-I1) | With z-[70], Priya's menu plus Meera's hover tip overlap by 3,030 px², and 0 tip pixels are on top. With the menu forced back to z-50 in the browser, 339 sampled pixels (2 of the 9 check points) are tip. |
+| Break m6 `data-state` | Answered, accepted | Nothing reads it, and `aria-expanded` is right. |
+| Break m4 Stand-in codes | Left for the Lead (P-165) | As asked. |
+
+## Layers (z-[70]), asked
+On the case home the layers are `Dialog` z-50 (`controls.tsx`), the drawer at 55, tooltips at 60 and the Toaster at z-[100] (`frame.tsx:173`). The menus at 70 now sit above tooltips and dialogs and below toasts. The z-[60] layers (the session warning, the terms gate, the max-age dialog) belong to the system frame and are not mounted on `/cases/:id`. `confirm-dialog` opens only from a menu item, and choosing an item closes the menu. The menus are non-modal, so a focus or pointer move into any dialog closes them (Radix DismissableLayer). I found no case where a menu draws over a dialog.
+
+## Findings (round 2)
+**R2-I1 Important: the new "open menu is never covered" fail-guard cannot fail.** Bug class: *vacuous test* (a claim the tests do not prove). `tests/check_pl22_k5_plain_browser.ts:101-103` opens `[data-person-menu]` nth(0) (Priya) and hovers nth(1) (Arjun). At 1440 px Priya's menu (y 528–588) covers Arjun's button, so the forced hover lands on the menu. **No tooltip opens** (I counted 0 tooltip elements, with z-70 and with z-50 alike), and `covered` is empty either way. I ran a mutation in the browser that set the menu and its wrapper to z-50: pair 0→1 still gave `[]`, while pair 0→2 (Meera, the break report's pair) gave `["tip","tip"]`. Fix: hover nth(2) (the next button the menu does not hide), and first assert that a `[data-slot=tooltip-content]` is attached and overlaps the menu's box. Then the line fails if `z-[70]` goes back to `z-50`.
+
+**R2-I2 Important: the Principal applicant ⓘ is 14×24 at 400 and 375 px (23.7×24 at 720 = 1440 at 200 %).** Bug class: *flex item shrinks below its size*. `filing-changes.tsx:84`: the `size-6` span sits in `inline-flex items-center gap-1` with the wrapping label "Principal applicant". It keeps `flex-shrink: 1`, so the narrow column squeezes it (measured `[14.19, 24, '1', 'auto']`). The PR answer says it "is also 24×24 now", and the row's bar is ≥ 24×24 at the widths the break report used. The check misses it because its icon pass runs only at 1440 (check:72-88), and axe allows it under the spacing exception. Fix: add `shrink-0` to both header ⓘ spans (and to the Details ⓘ button for safety). Then measure the icon pass at 375 px as well, or at least these two spans.
+
+**R2-N1 Nit: `z-[70]` is a magic number outside the team's z-index scale.** `checklist.tsx:317`, `filing-changes.tsx:130`. `styles/index.css:9-11` names `--z-drawer: 55` and `--z-tooltip: 60`. Add `--z-menu: 70` and `z-menu` there so the next menu uses the scale. Optional.
+
+## D1–D20, BIC (only what changed)
+D12 visual: the header row grows from about 33 to 41 px (48 px at 375 px, where the label wraps). It looks balanced (`thead-375.png`), and Details is unchanged. · D13 a11y: axe 0 at 1440, 1024 and 375 px; no sideways scroll at 375, 400, 1024 or 1440; R2-I2 at 375 and 400. · D16 testability: N-2 fixed, R2-I1 open. · BIC-14: **Met** (24 of 24 icon-only Tab stops show their own tip on hover and focus, and Escape closes them). The size half is Partly (R2-I2).
+
+## Could not check
+No real screen reader was used, and no intended user walked it (D17, D20). The mutations were done in the browser (inline z-index), not in the source.
+
+**Verdict: Block** (round 2 limit; tech lead decides). Fix list: R2-I1 (hover nth(2) and assert the tip exists), R2-I2 (`shrink-0` on the header ⓘ spans, and measure at 375 px).
+
+Reviewer: Block c102306d210c6a46c95313c8016dbbe6939cadb6

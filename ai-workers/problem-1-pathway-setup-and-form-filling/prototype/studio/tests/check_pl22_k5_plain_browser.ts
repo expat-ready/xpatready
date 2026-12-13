@@ -97,17 +97,29 @@ await p.keyboard.press("Enter"); await p.locator("[role=menu]").first().waitFor(
 ok("K5-PLAIN pass: Enter on the menu button still opens its menu", (await p.locator("[role=menu]").count()) >= 1);
 await p.keyboard.press("Escape");
 
-// Break report m5: a hover tip on the next row's menu button never draws over an open menu.
-const m0 = p.locator("[data-person-menu]").nth(0), m1 = p.locator("[data-person-menu]").nth(1);
-await away(); await m0.focus(); await p.keyboard.press("Enter"); const open = p.locator("[role=menu]").first(); await open.waitFor({ timeout: 5_000 });
-await m1.hover({ force: true }); await p.locator("[role=tooltip]").first().waitFor({ state: "attached", timeout: 3_000 }).catch(() => {});
-const covered = await p.evaluate(() => { const m = document.querySelector("[role=menu]"); if (!m) return ["no menu"]; const r = m.getBoundingClientRect(), out: string[] = [];
-  for (const fx of [0.1, 0.5, 0.9]) for (const fy of [0.1, 0.5, 0.9]) { const x = r.left + r.width * fx, y = r.top + r.height * fy, top = document.elementFromPoint(x, y); if (top && !m.contains(top)) out.push(`${Math.round(x)},${Math.round(y)}: ${top.closest("[data-slot=tooltip-content]") ? "a tooltip" : top.tagName}`); } return out; });
-ok("K5-PLAIN fail-guard (break m5): an open menu is never covered by another button's hover tip", covered.length === 0, covered);
+// Break report m5 (review R2-I1): another button's hover tip never draws over an open menu. Person 1's menu covers person
+// 2's button, so the hover goes to person 3's; the line first proves that tip opened and overlaps the menu's box (else it
+// could not fail), then samples the overlap: every point must hit the menu.
+const m0 = p.locator("[data-person-menu]").nth(0), m2 = p.locator("[data-person-menu]").nth(2);
+await away(); await m0.focus(); await p.keyboard.press("Enter"); await p.locator("[role=menu]").first().waitFor({ timeout: 5_000 });
+await m2.hover({ force: true }); await p.locator("[data-slot=tooltip-content]").first().waitFor({ state: "visible", timeout: 3_000 });
+const over = await p.evaluate(() => { const m = document.querySelector("[role=menu]"), t = document.querySelector("[data-slot=tooltip-content]"); if (!m || !t) return { overlap: false, hits: [m ? "no tip" : "no menu"] };
+  const a = m.getBoundingClientRect(), b = t.getBoundingClientRect(), l = Math.max(a.left, b.left), r = Math.min(a.right, b.right), tp = Math.max(a.top, b.top), bt = Math.min(a.bottom, b.bottom);
+  if (r - l < 2 || bt - tp < 2) return { overlap: false, hits: [] as string[] }; const hits: string[] = [];
+  for (const fx of [0.1, 0.5, 0.9]) for (const fy of [0.1, 0.5, 0.9]) { const x = l + (r - l) * fx, y = tp + (bt - tp) * fy, top = document.elementFromPoint(x, y); if (top && !m.contains(top)) hits.push(`${Math.round(x)},${Math.round(y)}: ${top.closest("[data-slot=tooltip-content]") ? "the tip" : top.tagName}`); }
+  return { overlap: true, hits }; });
+ok("K5-PLAIN setup (review R2-I1): with person 1's menu open, person 3's hover tip opens and overlaps the menu's box", over.overlap, over);
+ok("K5-PLAIN fail-guard (break m5): where they overlap, the open menu is on top (the tip never covers it)", over.overlap && over.hits.length === 0, over.hits);
 await p.keyboard.press("Escape"); await away();
 
 await axe(p, "1440 px");
-for (const [w, h] of [[1024, 800], [375, 800]] as const) { await p.setViewportSize({ width: w, height: h }); await p.goto(`${BASE}/cases/${id}`); await settle(p); await axe(p, `${w} px`); }
+for (const [w, h] of [[1024, 800], [375, 800]] as const) {
+  await p.setViewportSize({ width: w, height: h }); await p.goto(`${BASE}/cases/${id}`); await settle(p); await axe(p, `${w} px`);
+  // Review R2-I2: a size-6 icon in a wrapping flex header shrank to 14 px wide at 375; every icon-only control, every width.
+  if ((await p.locator("[data-case-details]").getAttribute("data-case-details")) !== "open") { await p.locator("[data-case-details] > summary").click(); await p.waitForTimeout(300); }
+  const tiny = await p.locator("main :is(button, a[href], [tabindex='0']):visible").filter({ hasNotText: /[\p{L}\p{N}]/u }).evaluateAll((xs) => xs.map((e) => { const r = e.getBoundingClientRect(); return { n: e.getAttribute("aria-label") ?? e.tagName, w: r.width, h: r.height }; }).filter((x) => x.w < 23.5 || x.h < 23.5).map((x) => `${x.n.slice(0, 50)} ${Math.round(x.w)}×${Math.round(x.h)}`));
+  ok(`K5-PLAIN fail-guard (review R2-I2): ${w} px: each icon-only control is at least 24×24 px`, tiny.length === 0, tiny);
+}
 ok("K5-PLAIN: no page error or console error during the walk", errs.length === 0, errs.slice(0, 3));
 await b.close();
 console.log(`\n${pass}/${pass + fail} passed`);

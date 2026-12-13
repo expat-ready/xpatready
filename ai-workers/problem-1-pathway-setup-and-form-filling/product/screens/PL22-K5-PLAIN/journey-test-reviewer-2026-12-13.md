@@ -40,3 +40,19 @@ Not walked: wrong role, failed AI and held file. This diff does not touch them; 
 
 ## Could not test
 No real screen reader was used: the name read twice (review N-1) comes from the DOM. No intended user walked it unaided (D17 and D20 stay with the founder). I did not use a visible browser, only headless Playwright with screenshots.
+
+---
+
+## Round 2 (c102306d21, diff only)
+**Build:** PR #6833 at c102306d210c6a46c95313c8016dbbe6939cadb6, on my own copy `rv2_k5p` on port 4594 (AI_LIVE=off, PLATFORM_IDENTITY=local, configured checkpoint), stopped afterwards. Persona: Case officer (user-O) on SAMPLE-VV-FAMILY-1. Headless Playwright, run with keys and pointer as a person would use them.
+
+| Journey | Result |
+|---|---|
+| 6 again: Tab to the Role ⓘ | **Held** at 400, 1024 and 1440: 21 Tabs, the tip shows on focus, Escape closes it. 24×24 |
+| 6b: Tab to Principal applicant ⓘ | The tip shows. **Size fails** at 400 and 375 (14×24), 23.7×24 at 720 (review R2-I2) |
+| 10: open Details, focus the employer ⓘ | **Held**: the tip shows, 24×24 at every width, and the line height and next line are unchanged |
+| 11: open Priya's ⋯ menu, rest the pointer on Meera's ⋯ | **Held**: the tip draws under the menu (0 tip pixels over it). Arjun's ⋯ sits under the menu, so it has no tip to test |
+| 8 again: reload | **Held**: the same state comes back, with no console or page error. Whole in 1.5–1.8 s |
+| 7 again: widths | No sideways scroll at 375, 400, 1024 or 1440. axe 0 (the check, at 3 widths) |
+
+**Score (QUALITY "Journey score"): 9/10, pass.** Task 1 · next step 1 · plain words 1 ("(G3)" gone) · feedback 1 · data 1 · recovery 1 · a11y and sizes ½ (the Principal applicant ⓘ is 14×24 on a phone, R2-I2) · speed 1 · visual 1 · trust 1. Raise it with `shrink-0` on the header ⓘ spans. Not tested: a real screen reader, an intended user's unaided walk (D17/D20).
