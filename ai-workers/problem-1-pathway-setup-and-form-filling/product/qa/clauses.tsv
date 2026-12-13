@@ -175,6 +175,7 @@ R1.61	2	it works once and expires	confirmed	qa/reports/2026-12-03-after-merge-qa
 R1.61	3	a used or forwarded-after-use link refused in words	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	3fb87f34e	2026-12-03
 R1.62	1	A client signs in and sees only their own cases and the progress stream with "last update"	confirmed	qa/reports/2026-12-07-capability-R1.62.md	00a09e69	2026-12-07
 R1.62	2	another client's case by URL refused	confirmed	qa/reports/2026-12-07-capability-R1.62.md	00a09e69	2026-12-07
+R1.62	3	a client resets a forgotten password from an emailed link, changes it on "Password and sign-in" and signs out of all devices (CP1-PASSWORD, Lead 18)	confirmed	qa/reports/after-merge-20261212-2108.md	be0aff85e	2026-12-12
 R1.63	1	As C6.4	confirmed	qa/reports/2026-12-11-after-merge-wave1.md	aaf689bc	2026-12-11
 R1.64	1	A dropped upload resumes where it stopped (tus)	confirmed	qa/reports/2026-12-05-capability-R1.64.md	aa36a1bca	2026-12-05
 R1.64	2	a finished file is stored once	confirmed	qa/reports/2026-12-05-capability-R1.64.md	aa36a1bca	2026-12-05
@@ -208,6 +209,7 @@ R1.80	2	judged on the checklist row's words	confirmed	qa/reports/2026-11-19-qa6-
 R1.82	1	As C7.6, C7.10, C8.3	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
 R1.83	1	As C4.4	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
 R1.84	1	As M2's rows (60/60 Works)	confirmed	qa/reports/2026-12-11-after-merge-wave1.md	aaf689bc	2026-12-11
+R1.84	2	client wording and IRCC's three country lists are release content: an accepted wording reaches clients only through a release, and a case keeps those of the release it is on (PL-16c, Lead 18)	confirmed	qa/reports/after-merge-20261212-2108.md	be0aff85e	2026-12-12
 R1.85	1	A privacy request is logged and worked to an outcome within its time	confirmed	qa/reports/2026-11-26-capability-R1.85-works-qa2.md	0c47ce72	2026-11-26
 R1.85	2	a legal hold stops deletion	confirmed	qa/reports/2026-11-26-capability-R1.85-works-qa2.md	0c47ce72	2026-11-26
 R1.86	1	A breach is recorded with its assessment and the firms notified, each with time and words	confirmed	qa/reports/2026-11-25-capability-R1.86-works-qa9.md	a9269080	2026-11-25
