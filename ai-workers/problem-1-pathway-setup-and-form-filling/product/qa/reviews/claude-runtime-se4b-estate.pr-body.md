@@ -64,6 +64,12 @@ Docs read: none (no new library API: bash, jq and the aws CLI calls the job alre
 * Nit 1 = break m4: the proposed SE-4c workflow greps `^WARN  (wall|leaver|estate):`, but this job prints `WARN  estate-<actor>:`. That grep is in `staging-wall-user.yml.proposed` (SE-4c, the founder's): it should read `^WARN  (wall|leaver|estate)[-:]`. Not changed here.
 * Pre-existing (review): `wall` and `leaver` also reset the password on any exit 4. Not changed.
 
+**Review round 2 (c239dcfac0): reviewer Block, only for I-3 (the question below; it accepts the reason given); breaker Approve.**
+* Breaker r2-m1 (Minor), listed and not fixed: the new id and address guards use `grep -qE '^…$'`, which checks line by line. So a value in `samples/firms.json` that holds a newline gets past them.
+  * On staging, SE-4a's whole-string checks refuse it first, and the file is ours.
+  * The fix is one line each: `[[ $actor =~ ^[A-Za-z0-9_-]{1,17}$ ]]`, which works in bash 3.2.
+  * I'll fold it into the next change to this branch (for example, if question 1 asks for one), so it doesn't need a review round of its own.
+
 **Questions for the tech lead:**
 1. Exit 4 (bound earlier, not in the secret) resets the password. Concept §3 (c), from challenge M2, allows that only if the person never signed in. SE-4a's exit 4 cannot tell, so I can't keep that rule here. Recommendation: accept it for the Sample estate (staging-only Sample people; the job never touches an entry that is in the secret, and `wall` does the same today), and record it as a gap. Otherwise SE-4a would need another exit code, which is a new SE-4a PR.
 

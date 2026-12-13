@@ -56,3 +56,33 @@ Method: the committed test passes, 58/58 (`tsx --tsconfig api/tsconfig.json test
 * **Nothing printed:** no password, key, token or email appears in any output (the `clean()` check in A1, A5k, A6; the mixed run).
 * **Real `me` shape:** GET me returns `roles` and `firmKey` (`api/src/platform/identity/service.ts:195`, `:278`), as the BR-6 check reads them.
 * **Wall and leaver unchanged:** all wall and leaver cases still pass after the `prepare_task`/`run_task` refactor, including race, late, late-read and put refused.
+
+## Round 2 — head `c239dcfac097c579920b740e78557ab8f5a23e3b`
+
+**Verdict: Approve** (0 Blocker, 0 Major, 1 new Minor; m1 and m4 are open with the tech lead and the founder, as stated).
+
+Method: the committed test passes, 62/62. I reran my harness against `tools/staging-wall-user.sh` from `c239dcfac0`, copied to `/tmp/claude-0/s/490147180751/scratchpad/r2/studio/`. The F and G cases used a copy beside a hostile `firms.json`. Harness: `/tmp/claude-0/s/490147180751/scratchpad/h/r2.mts` (`ONLY=<case>`).
+
+**Fixed and verified**
+* **M1 (`:261-264`):** A1, its rerun and A1s each give `FAIL … "estate".user-R is not {email, password, totpKey}; nothing changed`. No task runs for that person, AdminSetUserPassword is never called, no key is shown and the secret is unchanged. A dry run gives the same FAIL (A4).
+* **M2 (`:304-306`):** in A3 (a later write keeps this run's entry), user-R now counts as written. The fresh sign-in, the terms acceptance and the roles check run, and the job exits 0, matching the wall control A3w.
+* **m2, m3 (`:257-259`):** in F1 a path-traversal id, a spaced id and a 32-character id are each a per-person FAIL, with no task, no password and no write. In F2 a quote in the address gives "not a plain one", and nothing runs. In G3 the boundary holds: 17 characters pass, 18 fail, and an uppercase file address is lowercased and passes.
+* **Reruns still holding:**
+  * A2 behaves as in round 1 (m1, open).
+  * The garbage exits `abc`, `None` and empty are each a per-person FAIL (A5b), and a fresh exit 4 completes (A5k).
+  * The hostile map: `user-Z` is kept, and smoke credentials under `user-R` are refused before any sign-in (A6).
+  * F3: a duplicate firm key's second user goes to SE-4a; `other-firm` is never touched.
+  * Nothing printed: the `clean()` check passes in A1, A5k and A6.
+
+**New Minor**
+* **r2-m1. The new guards are line-based, so an embedded newline gets past both.**
+  * Cause: `grep -qE '^…$'` at `:258-259` passes when any one line matches.
+  * Repro (G1), from `firms.json`:
+    * Actor id `"user-A\nx y"` passes the 1-17 check, is merged as `estate["user-A\nx y"]` (fake task forced to exit 0), and splits the log line.
+    * Address `"b@sample-firm.example.com\n\"evil"` passes the plain-address check and reaches the hand-built `setpw.json`. That file is invalid JSON, so the CLI refuses it and the person FAILs.
+  * On staging, SE-4a refuses both first: its JS regexes have no `m` flag, so `$` stops at the end of the whole string (`staging-member.ts:131`, `:122` `\s`). ECS would also refuse a newline in `--started-by`, and `run_task` would then `die`, ending the whole job.
+  * A newline in an actor id also prints a free line into the GitHub log, which can carry a `::workflow-command::`.
+  * Fix direction (not done): `[[ $actor =~ ^[A-Za-z0-9_-]{1,17}$ ]]` (bash ERE anchors to the whole string; bash 3.2 has it), or `jq test`.
+* Noted, not a finding: an entry that is exactly `false` or `null` counts as absent (`// null`) and is replaced by a correct entry (G2). No credential is lost, because there was none.
+
+**Still open (not re-raised):** m1, the exit-4 password reset (a question in the PR body for the tech lead); m4, the SE-4c `WARN  estate:` grep (for the founder's workflow file).
