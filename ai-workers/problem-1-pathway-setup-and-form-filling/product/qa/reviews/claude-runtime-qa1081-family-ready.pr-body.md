@@ -13,6 +13,7 @@ Stop after 3 tries.
 **Checks and results** (live AI off, US$0):
 Each on a fresh isolated copy built from this branch (started and stopped in the same command), at 5e1f3d8980 unless named:
 - `tests/check_pl2_golden.ts 4431`: **31 passed, 0 failed**, exit 0 (at 75bb47b6d5; 10 new QA-1081 steps: 4 pass, 6 fail twins). `demo-golden.sh` ran twice in it, **exit 0 both times**; its output now reads `forms: no copy out of date` and `readiness: open: <the fourth filing>; waits for the validated copy and the representative's review`.
+- Re-run at 84dc60d541 after review round 1: `tests/check_pl2_golden.ts 4431` **32 passed, 0 failed**, exit 0. (At 8089b90bb4 it was 31/1: the thin-case twin, made explicit for review Nit 3, showed that it had read the thin case of the load before `demo-golden.sh` reset it, so both routes answered 404 and the twin had passed on "could not be read". Fixed in 84dc60d541: it reads the thin case of the reset it checks and asserts both routes answered; try 2 of 3 on that step.)
 - Mutation run (the new Online copy loop removed): `demo-golden.sh` prints `forms: out of date: IMM 5257 for <the three Online applicants>` and `FAIL`, **exit 1**: the step fails as on main 96c929c9b.
 - `tests/check_c102_copy_values.ts`: 19 passed, 0 failed, exit 0 (its setup line now also accepts the Online IMM 5257's copies for checking; their choice values are read like the rest).
 - `tests/check_c102_finished_story_refusals.ts`: 20 passed, 0 failed, exit 0.
@@ -55,5 +56,5 @@ Duplicate check: searched BACKLOG*.md (only this row; PL-2, IR-2, SE-3 named in 
 **Review round 1** (`qa/reviews/claude-runtime-qa1081-family-ready.review.md`, on 72c774bce6): Changes.
 - Important 1 (the body claimed step (2) fails on main): fixed in the body above (Done when line by line, Question 3).
 - Nit 2 (the exemption also covered a "how it is signed is not set" line): fixed; only a `missing_signature` line that says "signed in pen" on the unvalidated barcode item is excused, with a new fail twin.
-- Nit 3 (the thin-case twin did not say why): fixed; it asserts more than one filing open.
+- Nit 3 (the thin-case twin did not say why): fixed in 84dc60d541; it reads the thin case the reset just loaded and asserts both routes answered and named its Must fix lines (the thin case has one filing, so the first fix's "more than one filing open" was wrong).
 - The reviewer's questions (earlier copies under the fold; the Forms "Out of date (n)" banner of submitted filings; the script's words) are for the tech lead; the first is the same reading as this PR (Forms' newest and locked copies, P-65 keeps earlier ones as they were).
