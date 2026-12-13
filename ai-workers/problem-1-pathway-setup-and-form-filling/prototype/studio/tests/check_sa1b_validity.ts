@@ -5,7 +5,7 @@
 // by staff (audited; a client refused); readiness flags a document that will have ended by then and not one that will
 // not; no target date keeps today's rule; at submission the check runs again and its result is kept on the record.
 // Rules only, no AI (US$0). Values Sample until the immigration expert confirms (the stay rule is not cited: "Sample").
-//   zsh studio/tools/isolated.sh runtime_valid 4436 start && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_sa1b_validity.ts 4436 xr_studio_runtime_valid
+//   zsh studio/tools/isolated.sh runtime_valid 4436 start && tsx studio/tests/check_sa1b_validity.ts 4436 xr_studio_runtime_valid
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { textPdf } from "../acceptance/lib/fixtures.ts";
