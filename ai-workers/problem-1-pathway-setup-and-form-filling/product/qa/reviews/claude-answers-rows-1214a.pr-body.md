@@ -13,3 +13,4 @@ Records only: BACKLOG.md and this body. Docs check: OK.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 Opener nudge 14 Dec 00:4x IST: no PR 15 min after the last push (P-1018).
+* **MINOR-BATCH-S3** and **API-WORDS** (answers on https://github.com/expat-ready/xpatready/pull/6909, 14 Dec 01:1x IST).
