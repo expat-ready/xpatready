@@ -20,7 +20,7 @@ The row's own Done when, word for word: `tests/check_ag11_docchase.ts`, fixed cl
 
 Each line maps to the suite's checks: "AG11-DOCCHASE C1 pass/fail" (day 5 lists 3; nothing before day 5), "C2 pass/fail" (day 12 lists 2; the received one not listed), "C3 pass" (all received → none, nothing queued), "C4 pass/fail" (days 5, 12, 19, 26; no fifth), "C5 pass/fail" (3 and 6 for a request after the change; 5, 12, 19, 26 for requests before it, armed before or after; 0 days and 11 reminders refused in words), "A1 pass/fail" (one acknowledgement naming the line, one task for the officer, told; staff upload and a never-asked line: no event, no message, no task), "O1 pass/fail" (Off: nothing sent; the task still made), "F1 pass/fail" (another firm's id: nothing; its own firm: sent; firm B's request chased in firm B only).
 
-MUTATION_PLACEHOLDER
+Mutation (each on a separate worktree of e3aa70652f, reverted): (1) the chase lists every line not Not applicable instead of only Requested and Rejected (`chase.ts`, the lines' state filter) → `check_ag11_docchase.ts` 20/23, exit 1 ("AG11-DOCCHASE C2 pass: one uploaded on day 8 → the day-12 chase lists 2" FAIL, "C2 fail" FAIL, "C3 pass: all received → no further chase" FAIL: 4 sent); (2) the upload hook writes `document.received` for every upload (`case-checklist.ts`, the `clientUpload` and asked-line guard removed) → 22/23, exit 1 ("AG11-DOCCHASE A1 fail: an upload by staff, and a client's file on a line never asked for, write no event, send no acknowledgement and make no task" FAIL).
 
 ## Checks and results
 CHECKS_PLACEHOLDER
