@@ -44,4 +44,4 @@ Results on 3256e6ae5f and the commits before it:
 
 9. Gate lines for the Lead (13 Dec, 12:2x UTC). Under P-911 a lane does not post gate or queue lines.
    - `Batch failures covered: 49103990266: shard (15) check_c116_channels_browser.ts`. The full run passed all 24 shards and both regression jobs on ce78bf12df merged with main.
-   - Then queue again on head cd04bd49cdf028e91aa5bf37065e32b8112702c8 (the reviewer's Approve is posted on the PR, comment 7672046679).
+   - Then queue again on the PR's current head, once the reviewer's diff-only Approve on that head is posted on the PR.
