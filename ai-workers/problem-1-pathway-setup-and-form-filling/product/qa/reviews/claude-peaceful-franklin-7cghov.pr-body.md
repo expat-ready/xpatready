@@ -5,7 +5,7 @@ Shared contract changed: `contracts/status-words.ts`, the words of one sentence 
 ## Explainer
 What changed, in plain words:
 1. The Studio's draft bar (C5.1, QA-423). When only approved library changes wait, the bar now reads "73 approved library changes wait for a release on Review and release". It used to say "73 changes in the shared library, released with the next release", but a combination's own "Approve and release" leaves those changes out. They are released only from the shared Review and release page.
-2. A combination's Documents tab › Add a document (C4.9, QA-424). After Save, the toast names the line and whose it is: `"Marriage certificate copy" added to the draft for the spouse or partner`. The list then moves to the person whose list holds the new line (here Spouse or partner), with the When and Find filters cleared, so the new line is in sight. An Edit saved from the drawer does the same.
+2. A combination's Documents tab › Add a document (C4.9, QA-424). After Save, the toast names the line and whose it is: `"Marriage certificate copy" added to the draft for the spouse or partner`. The list then moves to the person whose list holds the new line (here Spouse or partner), with the When and Find filters cleared, so the new line is in sight. An Edit saved from the drawer does the same. Remove (from the Edit dialog) says `"Fee payment receipt" removed from the draft`. A typed new type name that the server matches to a library type is named the same way.
 3. The same dialog's Document type and Add an alternative choices (C4.9, QA-425). Each library type now says how many combinations use it, such as "Marriage certificate copy · used in 1 combination" or "Marriage certificate or licence (photocopy) · not used yet". This tells the near-twins apart. The count is the one the server already sends (`usedBy.combinations`, C3.13). Merging the twins stays with the forms lane and the immigration expert, as the row says.
 
 Why: twelve Minor rows in `qa/BUGS.md` assigned to screens. Nine are left open, each with its reason in the row (below).
@@ -39,8 +39,8 @@ Files kept clear of: the ones above. No file this PR edits is in another open PR
 Plan, as built:
 * `contracts/status-words.ts`: the library-only sentence.
 * `web/src/lib/document-lines.ts` (new, pure): `savedLineWords`, `personShowing`, `typeChoiceWords`.
-* `web/src/pages/configuration.tsx`: `RequirementDialog`'s success words, the type and alternative options, and `onSaved` passes the saved row (its `lineageKey`).
-* `web/src/pages/workspace/documents.tsx`: after a save, reads the checklist again, clears When and Find, and moves to the person whose list holds the line.
+* `web/src/pages/configuration.tsx`: `RequirementDialog`'s success words (removed when the saved row is `RETIRED`; the name looked up by the saved row's `documentTypeKey`), the type and alternative options, and `onSaved` passes the saved row (its `lineageKey`).
+* `web/src/pages/workspace/documents.tsx`: after a save, clears When and Find, reads the checklist again, and moves to the person whose list holds the line.
 
 Card rows: `web/src/MODULE.rows/MINOR-BATCH-S4.md` and `web/src/pages/MODULE.rows/MINOR-BATCH-S4.md` (the new pure check).
 
@@ -56,10 +56,23 @@ US$0, live AI off. Stop after 3 tries on the same failing test, then "Question f
 
 Mutation: the browser check was run on main's `configuration.tsx` and `documents.tsx` (checked out from origin/main, copy rebuilt): 1 passed, 3 failed, exit 1. The fails: the options are bare names ("Adoption or guardianship papers"), the alternatives are bare names, and no toast names the line. The QA-423 line fails on main's sentence ("1 change in the shared library, released with the next release").
 
+## Review rounds
+Round 1, head 12d21bdda5be2b826533ddc5d1f0ec6b38faaa4f: reviewer **Changes** (1 Important), breaker **Approve** (4 Minor). Reports: `qa/reviews/claude-peaceful-franklin-7cghov.review.md`, `.journey-test-reviewer-2026-12-13.md`, `.break.md`.
+* I1 (Important; the breaker's m1): after Remove in the Edit dialog the toast said `"…" saved in the draft for …`. Fixed in round 2: a `RETIRED` answer reads `"…" removed from the draft`. Checks: `check_qa424_425_document_lines.ts` lines I1 (pass and fail case) and the browser line "review I1".
+* N1 (Nit): no check set a filter before the save. Fixed in round 2: the browser check types a Find text first and checks it is cleared.
+* P1 (Pre-existing): focus lands on the page body after the dialog closes. The same on main; not this PR's change. Listed for a later row.
+* m2 (Minor): a line for a person with no list on this combination (the sponsor on Visitor visa) left Find hiding the list. Fixed in round 2: When and Find clear before the checklist is read. Browser line "break m2".
+* m3 (Minor): a typed name the server matched to an existing type got the generic toast. Fixed in round 2: the name comes from the saved row's `documentTypeKey`. Browser line "break m3".
+* m4 (Minor, not fixed): at 375 px the closed Document type select (140 px) cuts off the "· used in N" words, which show in the open list. A wider select in that two-column dialog is a layout change, left for a later row.
+* Pre-existing, listed by the breaker: the same type can be added twice for the same person with no warning; Remove has no Undo.
+* Reviewer's questions: QA-425's twin merge has no row of its own (put to the tech lead as Question 3). QA-613's zone may come from the source the tasks pages already use (`web/src/modules/platform/tasks`), added to Question 2.
+
+Mutation for round 2: the browser check run on round 1's `configuration.tsx`, `documents.tsx` and `document-lines.ts` (copy rebuilt): 7 passed, 3 failed, exit 1. It failed "review I1", "break m3" (no named toast) and "break m2" (Find stays "qqq").
+
 ## Checks and results
 * `tests/check_uxa3_words_rules.ts`: 6/6, exit 0.
-* `tests/check_qa424_425_document_lines.ts`: 10/10, exit 0.
-* `tests/check_qa424_425_documents_browser.cjs` on an isolated copy (`screens_s4`, :4440): 7/7, exit 0.
+* `tests/check_qa424_425_document_lines.ts`: 12/12, exit 0 (round 2).
+* `tests/check_qa424_425_documents_browser.cjs` on a fresh isolated copy of round 2 (`screens_s4r2`, :4443): 10/10, exit 0. Round 1: 7/7.
 * `tests/qa/check_qa421_release_submit_first.cjs` (the same dialog, fresh copy :4442): 12/12, exit 0.
 * `web` `tsc --noEmit`: exit 0. eslint on every touched file: clean.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base.
@@ -70,7 +83,8 @@ At :4400: Immigration programs › Visitor visa › Documents. With the list on 
 
 ## Questions
 1. Question for the tech lead (QA-438): should "Start next stage: Work permit" stay disabled until the study permit is recorded as submitted? QA's simplest fix is a disabled button with that reason. That changes when a firm may start the next stage, and the honest way is the engine's `cannot_start_why` (the server refusing too), not a UI-only greying. My recommendation: yes, with the reason "Record the study permit as submitted first", as a row for the runtime lane (`engine/runtime/stages.ts`), with the screens part after #6921 merges.
-2. Question for the tech lead (QA-613): the firm's time zone is not available to the front-office pages. `sales/time.ts` (`arrivedLabel`, used by 9 pages) and the retainer pages format in the browser's zone. My recommendation: a row of its own (S size). One `useFirmZone()` hook reads the firm's zone once, from a staff route the platform already has or a new one, and `arrivedLabel(iso, zone)` and the retainer pages use it. Built after #6796 and #6879 merge.
+2. Question for the tech lead (QA-613): the firm's time zone is not available to the front-office pages. `sales/time.ts` (`arrivedLabel`, used by 9 pages) and the retainer pages format in the browser's zone. My recommendation: a row of its own (S size). One `useFirmZone()` hook reads the firm's zone once, from a staff route the platform already has or a new one, and `arrivedLabel(iso, zone)` and the retainer pages use it. Built after #6796 and #6879 merge. The reviewer notes the tasks pages (`web/src/modules/platform/tasks`) already show times in an office zone: the hook should read it from there before adding a route.
+3. Question for the tech lead (QA-425): this PR fixes the hint only. Merging the near-twin document types (the forms lane with the immigration expert) has no row of its own, so it would be lost when qa closes QA-425. My recommendation: a forms row for the merge, named in QA-425's row before qa closes it.
 
 Cost: US$0. Context share: about 45%.
 

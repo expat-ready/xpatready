@@ -15,6 +15,11 @@ ok("QA-424 fail case: never the bare \"Document requirement added to the draft\"
 ok("QA-424 pass: an edit says saved, an unknown person adds nothing", savedLineWords(false, "Passport copy", "nobody") === "\"Passport copy\" saved in the draft", savedLineWords(false, "Passport copy", "nobody"));
 ok("QA-424 pass: no name (a new type waits) keeps the dialog's words", savedLineWords(true, null, "spouse_or_partner") === "Document requirement added to the draft");
 
+// Review I1 (round 1): Remove goes through the same dialog and save.
+const removed = savedLineWords(false, "Fee payment receipt", "principal_applicant", true);
+ok("I1 pass: a removed line is said removed", removed === "\"Fee payment receipt\" removed from the draft", removed);
+ok("I1 fail case: a removed line is never said saved, nor named for a person", !/saved|for the/.test(removed), removed);
+
 // QA-424: the person shown after the save.
 const roles = [{ role: "principal", lines: [{ lineage: "a" }] }, { role: "spouse", lines: [{ lineage: "a" }, { lineage: "new" }] }];
 ok("QA-424 fail case (the bug): a line added for the spouse while the principal is shown moves the list to the spouse", personShowing(roles, "principal", "new") === "spouse", personShowing(roles, "principal", "new"));

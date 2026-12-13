@@ -69,10 +69,10 @@ export function DocumentsTab({ id }: { id: string }) {
   const saved = async (row?: { lineageKey?: string }) => {
     refresh();
     const lineage = row?.lineageKey; if (!lineage) return;
+    setWhen("all"); setFind(""); // break m2: cleared even when no person's list on this combination holds the line
     const roles = (await v.refetch()).data?.roles ?? [];
     if (!roles.some((r) => r.lines.some((l) => l.lineage === lineage))) return;
     const now = (roles.find((r) => r.role === sp.get("role")) ?? roles[0])?.role, to = personShowing(roles, now, lineage);
-    setWhen("all"); setFind("");
     if (to && to !== now) { const n = new URLSearchParams(sp); n.set("role", to); setSp(n, { replace: true }); }
   };
   if (v.isPending) return <div className="h-40 animate-pulse rounded-xl border border-border bg-surface" aria-busy="true"><span className="sr-only" role="status">Loading each person's checklist</span></div>;

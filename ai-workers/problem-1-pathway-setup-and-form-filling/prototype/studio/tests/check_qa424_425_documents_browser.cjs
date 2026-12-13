@@ -3,7 +3,8 @@
 //   QA-425: "Add a document" offers each library document type with how many combinations use it ("· used in N
 //     combinations" or "· not used yet"), so near-twins such as "Marriage certificate copy" can be told apart;
 //   QA-424: saving a marriage certificate line for the spouse or partner shows a toast naming the line and the person,
-//     and the list moves to the spouse or partner, where the new line is in sight.
+//     and the list moves to the spouse or partner, where the new line is in sight (a Find text that hid it is cleared);
+//   review I1: removing that line from its Edit says it is removed, never saved.
 // Fails on main 9f1516ae9 (before MINOR-BATCH-S4): the options are bare names, the toast reads "Document requirement
 // added to the draft" and the list stays on the principal applicant. US$0, never :4400.
 //   zsh tools/isolated.sh screens_s4 4440 start && node tests/check_qa424_425_documents_browser.cjs 4440 xr_studio_screens_s4 [shots dir]
@@ -34,6 +35,8 @@ let failed = 0, passed = 0; const ok = (name, pass, detail) => { if (pass) passe
     const spouseRole = roles.find((r) => /spouse/i.test(r.text ?? ""))?.role;
     ok("setup: the list opens on the principal applicant, and a spouse or partner chip is there", /principal/i.test(roles.find((r) => r.on)?.text ?? "") && !!spouseRole, roles);
 
+    // Review N1: a Find text that hides the new line is cleared by the save.
+    await p.getByLabel("Find a document").fill("passport");
     await p.locator("[data-add-document]").click();
     const d = p.getByRole("dialog"); const type = d.getByLabel("Document type", { exact: true });
     await type.locator("option").nth(2).waitFor({ state: "attached", timeout: 20000 });
@@ -57,8 +60,36 @@ let failed = 0, passed = 0; const ok = (name, pass, detail) => { if (pass) passe
     ok("QA-424: the list moves to the spouse or partner", new URL(p.url()).searchParams.get("role") === spouseRole, p.url());
     const inList = p.locator("main").getByText(name, { exact: true }).first();
     await inList.waitFor({ timeout: 15000 });
-    ok("QA-424: the new line is in sight", await inList.isVisible());
+    ok("QA-424: the new line is in sight, the Find text cleared", await inList.isVisible() && (await p.getByLabel("Find a document").inputValue()) === "", await p.getByLabel("Find a document").inputValue());
     await shot("02-saved-on-spouse");
+    // Review I1 (round 1): Remove, from the line's Edit, is said removed, never "saved".
+    await inList.click();
+    const edit = p.locator("[data-drawer-edit]"); await edit.waitFor({ timeout: 15000 }); await edit.click();
+    const ed = p.getByRole("dialog").filter({ has: p.getByRole("button", { name: "Remove" }) });
+    await ed.getByRole("button", { name: "Remove" }).click();
+    const gone = p.locator("[data-toaster]").getByText(`"${name}" removed from the draft`);
+    let saidRemoved = true; try { await gone.waitFor({ timeout: 10000 }); } catch { saidRemoved = false; }
+    const toasts = await p.locator("[data-toaster]").innerText().catch(() => "");
+    ok("review I1: Remove says the line is removed, never saved", saidRemoved && !new RegExp(`"${name}" saved in`).test(toasts), toasts);
+    // Break m3 (round 1): a typed name the server matches to a library type is named in the toast too.
+    const opened = async () => { await p.locator("[data-add-document]").click(); const dd = p.getByRole("dialog"); await dd.getByLabel("Document type", { exact: true }).locator("option").nth(2).waitFor({ state: "attached", timeout: 20000 }); return dd; };
+    let dd = await opened();
+    await dd.getByLabel("Document type", { exact: true }).selectOption("");
+    await dd.getByLabel("New document type name").fill("  PASSPORT information page   COPY ");
+    await dd.getByLabel("Whose document", { exact: true }).selectOption("spouse_or_partner");
+    await dd.getByRole("button", { name: "Save to draft" }).click();
+    let typed = true; try { await p.locator("[data-toaster]").getByText('"Passport information page copy" added to the draft for the spouse or partner').waitFor({ timeout: 10000 }); } catch { typed = false; }
+    ok("break m3: a typed name matching a library type is named in the toast", typed, await p.locator("[data-toaster]").innerText().catch(() => ""));
+    await dd.waitFor({ state: "detached", timeout: 20000 });
+    // Break m2 (round 1): a line in no person's list here (the sponsor) still clears the Find text that would hide others.
+    await p.getByLabel("Find a document").fill("qqq");
+    dd = await opened();
+    await dd.getByLabel("Document type", { exact: true }).selectOption({ index: 1 });
+    await dd.getByLabel("Whose document", { exact: true }).selectOption("sponsor");
+    await dd.getByRole("button", { name: "Save to draft" }).click();
+    await dd.waitFor({ state: "detached", timeout: 20000 });
+    let cleared = true; try { await p.waitForFunction(() => (document.querySelector('input[aria-label="Find a document"]')?.value ?? "x") === "", null, { timeout: 10000 }); } catch { cleared = false; }
+    ok("break m2: a line for a person with no list here still clears Find", cleared, await p.getByLabel("Find a document").inputValue());
     ok("no page error", errs.length === 0, errs);
   } catch (e) { ok("the walk finished", false, String(e).slice(0, 400)); }
   await b.close();

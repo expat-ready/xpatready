@@ -5,7 +5,9 @@ import { WHO_WORDS } from "../../../contracts/lines-bulk";
 
 /** QA-424: the toast after a save names the line and whose it is: `"Marriage certificate copy" added to the draft for
  *  the spouse or partner`. Without a name (a new type waits instead), the dialog's own words stay. */
-export function savedLineWords(isNew: boolean, name: string | null | undefined, who: string | null | undefined): string {
+export function savedLineWords(isNew: boolean, name: string | null | undefined, who: string | null | undefined, removed = false): string {
+  // Review I1: Remove saves through the same dialog: a removed line is said removed, never "saved" (no person: it has none now).
+  if (removed) return name ? `"${name}" removed from the draft` : "Document requirement removed from the draft";
   if (!name) return isNew ? "Document requirement added to the draft" : "Document requirement saved to the draft";
   const whose = who && WHO_WORDS[who] ? ` for ${WHO_WORDS[who]}` : "";
   return `"${name}" ${isNew ? "added to" : "saved in"} the draft${whose}`;
