@@ -210,7 +210,10 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await p.locator("[data-page-note] [data-note-undo]").click();
   await row("Family sponsorship").waitFor();
   step("C11.9 P-116 amended pass: Undo brings the names back in place (same numbers)", await numOf("Family sponsorship") === "2.2" && await numOf("Spouse or common-law partner") === "2.2.1" && /Undone: "Family sponsorship" is back/.test(await p.locator("[data-page-note]").innerText()));
-  step("C11.9 QA-58 fail-guard: once used, the Undo is gone (no second Undo offered)", await p.locator("[data-note-undo], [data-undo]").count() === 0);
+  // QA-815: the page note says "Undone" a render before the used Undo button leaves it: wait on that state (bounded, its
+  // result counted), never read the count the moment the row is back. A second Undo that stays still fails here.
+  const undoGone = await p.locator("[data-note-undo], [data-undo]").first().waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
+  step("C11.9 QA-58 fail-guard: once used, the Undo is gone (no second Undo offered)", undoGone && await p.locator("[data-note-undo], [data-undo]").count() === 0);
   // Someone else's draft: it goes to a second person.
   sql(`update program_def set created_by = 'user-C' where label in ('Family sponsorship','Spouse or common-law partner')`);
   await open();
