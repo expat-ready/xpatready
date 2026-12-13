@@ -4,7 +4,9 @@
 // answer parses with §6's strict schema (no worker name, candidate or change request field) and carries no seeded worker's
 // name. R4 a scoped seat sees only its listed file. R5 a worker's account sees no employer file and the employer sees no
 // worker case. R6 a paused or ended seat → 403 SEAT_SUSPENDED / SEAT_REVOKED; another firm's file, a malformed id → 404.
-// R7 the new table's rule: a listing must be on the seat's own company's roster.
+// R7 the new table's rule: a listing must be on the seat's own company's roster. R8 (BR-7, the Lead's ruling (1) on #6740):
+// a seat-only account whose seats all ended is refused at the password door with 403 SEAT_REVOKED; a paused seat and a person
+// with their own case still sign in (the latter's employer reads answer 403 SEAT_REVOKED, their own case stays).
 // One process: a scratch database (every migration, PF-3's Sample seed) and a small Nest app of PF-4p's portal plane and this
 // row's controller. Seats, roster and LMIA files are seeded in SQL (CP9-2's routes write seats; CP9-2b's the roster; CS-98b's
 // the file). US$0, no model call.
@@ -62,6 +64,9 @@ const { ClientLocalIdentity } = await import("../api/src/platform/client-identit
 const { CLIENT_IDENTITY_PORT, ClientIdentity } = await import("../api/src/platform/client-identity/service.ts");
 const { ClientGuard } = await import("../api/src/platform/client-identity/guard.ts");
 const { PortalController, PortalEmployerController } = await import("../api/src/platform/client-identity/routes.ts");
+const { PortalSignInController } = await import("../api/src/platform/client-identity/routes.ts");
+const { ClientPasswordSignIn } = await import("../api/src/platform/client-identity/sign-in.ts");
+const { CLIENT_CREDENTIAL_PORT, LocalClientCredential } = await import("../api/src/platform/client-identity/credential.ts");
 const { EmployerRoster, STEP_LABEL } = await import("../api/src/platform/client-identity/employer.ts");
 const feature = (await import("../api/src/features/platform-client-identity.ts")).default;
 const { withFirm } = await import("../api/src/platform/firm-scope.ts");
@@ -82,13 +87,13 @@ try {
   // account here holds a seat. Worker: an individual client with their own case WK, named on FA1's position. Firm B: company
   // CB with a roster file FB1 and a seat for its own contact.
   const [CO, C2, CB] = [randomUUID(), randomUUID(), randomUUID()];
-  const [PP, PS, PU, PE, PW, PB] = Array.from({ length: 6 }, () => randomUUID());
-  const [KP, KS, KU, KE, KB] = Array.from({ length: 5 }, () => randomUUID());
-  const [AP, AS, AU, AE, AW, AB] = Array.from({ length: 6 }, () => randomUUID());
-  const [SP, SS, SU, SE, SB] = Array.from({ length: 5 }, () => randomUUID());
+  const [PP, PS, PU, PE, PW, PB, PH] = Array.from({ length: 7 }, () => randomUUID());
+  const [KP, KS, KU, KE, KB, KH] = Array.from({ length: 6 }, () => randomUUID());
+  const [AP, AS, AU, AE, AW, AB, AH] = Array.from({ length: 7 }, () => randomUUID());
+  const [SP, SS, SU, SE, SB, SH] = Array.from({ length: 6 }, () => randomUUID());
   const WORKER = "Canaryworkername";
   const people: [string, string, string, string][] = [[PP, FA, "Primary", "primary.co@example.test"], [PS, FA, "Scoped", "scoped.co@example.test"], [PU, FA, "Paused", "paused.co@example.test"],
-    [PE, FA, "Ended", "ended.co@example.test"], [PW, FA, WORKER, "worker@example.test"], [PB, FB, "B", "primary.b@example.test"]];
+    [PE, FA, "Ended", "ended.co@example.test"], [PW, FA, WORKER, "worker@example.test"], [PB, FB, "B", "primary.b@example.test"], [PH, FA, "Hr", "hr.co@example.test"]];
   let n = 0;
   const cases: Record<string, { id: string; client: string; firm: string; key: string }> = {};
   const caseOf = (name: string, firm: string, key: string, kind: "PERSON" | "COMPANY", subject: string) => {
@@ -107,30 +112,32 @@ try {
   const seat = (id: string, firm: string, acc: string, co: string, k: string, kind: string, status: string, scope: string) => `('${id}', '${firm}', '${acc}', '${co}', '${k}', '${kind}', '${status}', '${scope}', 'seed:cp93')`;
   const roster = (firm: string, co: string, name: string) => `('${randomUUID()}', '${firm}', '${co}', '${cases[name].id}', 'seed:cp93')`;
   const seeds = [caseOf("FA1", FA, "sample-firm", "COMPANY", CO), caseOf("FA2", FA, "sample-firm", "COMPANY", CO), caseOf("FA3", FA, "sample-firm", "COMPANY", CO),
-    caseOf("FX", FA, "sample-firm", "COMPANY", C2), caseOf("WK", FA, "sample-firm", "PERSON", PW), caseOf("FB1", FB, "sample-solo", "COMPANY", CB)].join("\n");
+    caseOf("FX", FA, "sample-firm", "COMPANY", C2), caseOf("WK", FA, "sample-firm", "PERSON", PW), caseOf("HC", FA, "sample-firm", "PERSON", PH), caseOf("FB1", FB, "sample-solo", "COMPANY", CB)].join("\n");
   sql(`set session_replication_role = replica;
     insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values ${people.map(([id, f, nm, e]) => `('${id}', '${f}', 'Contact', '${nm}', '${e}', 'seed:cp93', now())`).join(", ")};
     insert into fo_company (id, firm_id, operating_name, normalised_name, created_by, updated_at) values ('${CO}', '${FA}', 'Sample Employer CO', 'sample employer co', 'seed:cp93', now()),
       ('${C2}', '${FA}', 'Sample Employer C2', 'sample employer c2', 'seed:cp93', now()), ('${CB}', '${FB}', 'Sample Employer B', 'sample employer b', 'seed:cp93', now());
     insert into fo_company_contact (id, firm_id, company_id, person_id, role, created_by) values ('${KP}', '${FA}', '${CO}', '${PP}', 'PRIMARY', 'seed:cp93'), ('${KS}', '${FA}', '${CO}', '${PS}', 'HR', 'seed:cp93'),
-      ('${KU}', '${FA}', '${CO}', '${PU}', 'OTHER', 'seed:cp93'), ('${KE}', '${FA}', '${CO}', '${PE}', 'OTHER', 'seed:cp93'), ('${KB}', '${FB}', '${CB}', '${PB}', 'PRIMARY', 'seed:cp93');
+      ('${KU}', '${FA}', '${CO}', '${PU}', 'OTHER', 'seed:cp93'), ('${KE}', '${FA}', '${CO}', '${PE}', 'OTHER', 'seed:cp93'), ('${KB}', '${FB}', '${CB}', '${PB}', 'PRIMARY', 'seed:cp93'), ('${KH}', '${FA}', '${CO}', '${PH}', 'HR', 'seed:cp93');
     insert into combination (id, workspace_id, program_def_id, combination_key, label, participants, created_by) values ('${CMB}', '${W}', '${randomUUID()}', 'cp93', 'Sample LMIA', '[]', 'seed:cp93');
     ${seeds}
     ${jobOf("FA1", 4)} ${jobOf("FA2", 2)} ${jobOf("FA3", 1)} ${jobOf("FX", 1)} ${jobOf("FB1", 3)}
     insert into platform_client_account (id, firm_id, person_id, email, status) values ${[account(AP, FA, PP, "primary.co@example.test"), account(AS, FA, PS, "scoped.co@example.test"),
-      account(AU, FA, PU, "paused.co@example.test"), account(AE, FA, PE, "ended.co@example.test"), account(AW, FA, PW, "worker@example.test"), account(AB, FB, PB, "primary.b@example.test")].join(", ")};
+      account(AU, FA, PU, "paused.co@example.test"), account(AE, FA, PE, "ended.co@example.test"), account(AW, FA, PW, "worker@example.test"), account(AB, FB, PB, "primary.b@example.test"), account(AH, FA, PH, "hr.co@example.test")].join(", ")};
     insert into platform_client_seat (id, firm_id, account_id, fo_company_id, fo_company_contact_id, kind, status, scope, created_by) values ${[seat(SP, FA, AP, CO, KP, "PRIMARY", "ACTIVE", "ALL_ROSTER"),
       seat(SS, FA, AS, CO, KS, "ADDITIONAL", "ACTIVE", "LISTED"), seat(SU, FA, AU, CO, KU, "ADDITIONAL", "SUSPENDED", "ALL_ROSTER"), seat(SE, FA, AE, CO, KE, "ADDITIONAL", "REVOKED", "ALL_ROSTER"),
-      seat(SB, FB, AB, CB, KB, "PRIMARY", "ACTIVE", "ALL_ROSTER")].join(", ")};
+      seat(SB, FB, AB, CB, KB, "PRIMARY", "ACTIVE", "ALL_ROSTER"), seat(SH, FA, AH, CO, KH, "ADDITIONAL", "REVOKED", "ALL_ROSTER")].join(", ")};
     insert into platform_client_roster_file (id, firm_id, fo_company_id, case_id, created_by) values ${[roster(FA, CO, "FA1"), roster(FA, CO, "FA2"), roster(FA, C2, "FX"), roster(FB, CB, "FB1")].join(", ")};
     insert into platform_client_seat_file (id, firm_id, seat_id, roster_file_id, created_by) select gen_random_uuid(), '${FA}', '${SS}', r.id, 'seed:cp93' from platform_client_roster_file r where r.case_id = '${cases.FA2.id}';
     set session_replication_role = origin;`);
   // FA1's four positions, the first with the worker's own permit case (WK): the canary (BR-3) that must never reach an employer answer.
   sql(`set session_replication_role = replica; insert into corp_position (firm_id, case_id, sequence, status, linked_case_id) select '${FA}', '${cases.FA1.id}', g, 'REQUESTED', case when g = 1 then '${cases.WK.id}'::uuid end from generate_series(1, 4) g; set session_replication_role = origin;`);
+  const credential = new LocalClientCredential({ N: 2 ** 10, r: 8, p: 1, keyLen: 64, saltLen: 16 });   // small settings: a test only (credential.ts)
   const clientLocal = new ClientLocalIdentity(SIGNING, () => clock.now());
   const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: CLIENT_IDENTITY_PORT, useValue: clientLocal }, ClientIdentity, EmployerRoster,
+    { provide: CLIENT_CREDENTIAL_PORT, useValue: credential }, ClientPasswordSignIn,
     ClientGuard, { provide: APP_GUARD, useExisting: ClientGuard }, { provide: APP_INTERCEPTOR, useClass: FirmWallsInterceptor }];
-  @Module({ controllers: [PortalController, PortalEmployerController] as never[], providers: providers as never[] }) class TestApp {}
+  @Module({ controllers: [PortalController, PortalEmployerController, PortalSignInController] as never[], providers: providers as never[] }) class TestApp {}
   const app = await NestFactory.create(TestApp, { logger: false }); apps.push(app);
   await app.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${(app.getHttpServer().address() as { port: number }).port}`;
@@ -195,6 +202,28 @@ try {
   ok("CP9-3 R6 fail: a malformed or unknown id → the one 404, built from no part of the address", bad.every((r) => r.status === 404 && !/abc|00000000/.test(r.text)), bad.map((r) => [r.status, r.text]));
   ok("CP9-3 R6 fail: no session → 401", (await call(base, "GET", "/api/portal/employer/files")).status === 401);
   ok("CP9-3 read-only: the employer routes take no write (POST → 404)", (await call(base, "POST", "/api/portal/employer/files", { token: tP, body: {} })).status === 404);
+
+  // R8: the password door after every seat ended (BR-7)
+  const db8 = new Db();
+  for (const [acc, pw] of [[AE, "ended-pass-0001"], [AU, "paused-pass-0001"], [AH, "hr-pass-000001"], [AP, "primary-pass-01"]] as const)
+    await withFirm(FA, () => db8.$transaction((tx) => credential.setPassword(tx as never, { firmId: FA, accountId: acc }, pw)));
+  const door = (email: string, password: string) => call(base, "POST", "/api/portal/session/sign-in", { body: { firmKey: "sample-firm", email, password } });
+  const endedIn = await door("ended.co@example.test", "ended-pass-0001");
+  ok("CP9-3 R8 fail: a seat-only account whose seat ended, right password → 403 SEAT_REVOKED in seatAccess's words, no session, one refusal line",
+    endedIn.status === 403 && endedIn.body.code === "SEAT_REVOKED" && endedIn.body.detail === "Your access to Sample Employer CO's files has ended." && !endedIn.body.token
+      && sql(`select count(*) from audit_event where action = 'platform.client.sign_in_refused' and entity_key = '${AE}' and detail->>'status' = 'SEAT_REVOKED'`) === "1", endedIn.body);
+  const endedWrong = await door("ended.co@example.test", "wrong-pass-0001");
+  ok("CP9-3 R8 fail: the same account with a wrong password → the one 401 SIGN_IN_REFUSED (the seat is said only after the password matches)", endedWrong.status === 401 && endedWrong.body.code === "SIGN_IN_REFUSED", endedWrong.body);
+  const pausedIn = await door("paused.co@example.test", "paused-pass-0001");
+  ok("CP9-3 R8 pass: a paused seat still signs in (its reads say SEAT_SUSPENDED)", pausedIn.status === 200 && typeof pausedIn.body.token === "string"
+    && (await files(pausedIn.body.token)).body.code === "SEAT_SUSPENDED", pausedIn.body);
+  const hrIn = await door("hr.co@example.test", "hr-pass-000001");
+  const hrFiles = hrIn.status === 200 ? await files(hrIn.body.token) : null, hrCase = hrIn.status === 200 ? await call(base, "GET", `/api/portal/cases/${cases.HC.id}`, { token: hrIn.body.token }) : null;
+  ok("CP9-3 R8 pass: a person with an ended seat and their own case signs in; employer reads → 403 SEAT_REVOKED, their own case 200 (Q2)",
+    hrIn.status === 200 && hrFiles?.status === 403 && hrFiles.body.code === "SEAT_REVOKED" && hrCase?.status === 200, [hrIn.body, hrFiles?.body, hrCase?.status]);
+  const primIn = await door("primary.co@example.test", "primary-pass-01");
+  ok("CP9-3 R8 pass: an active seat signs in at the password door and reads its roster", primIn.status === 200 && (await files(primIn.body.token)).status === 200, primIn.body);
+  await db8.$disconnect?.();
 
   // R3: the contract, strict; and no worker's name anywhere
   const parsed = answers.filter((r) => r.status === 200).map((r) => (Array.isArray(r.body) ? Roster : FileDetail).safeParse(r.body));
