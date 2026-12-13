@@ -26,6 +26,7 @@ const { ok, summary } = recorder();
   const sorted = [t("a", null), t("b", "2027-02-01"), t("c", "2027-01-05", "C-2"), t("d", "2027-01-05", "C-1"), t("e", null)].sort((x, y) => todoOrder(x, y, listed)).map((x) => x.id).join("");
   ok("TD P1 pass: earliest due first, a tie by case number, undated last in the list's own order", sorted === "dcbae", sorted);
   ok("TD P1 fail: an undated to-do never sorts before a dated one", todoOrder(t("a", null), t("b", "2099-12-31"), listed) > 0);
+  ok("TD P1 pass: case numbers compare as numbers on the same due day (break F7)", todoOrder(t("a", "2027-01-01", "C-2026-99999"), t("b", "2027-01-01", "C-2026-100000"), listed) < 0);
 }
 
 // ------------------------------------------------------------------------------------------------ part 2: the copy

@@ -15,6 +15,7 @@ export const TODO_SEP = "~";
 /** Earliest due first, undated last; then case number; then the case list's own order (documents, then answers). */
 export function todoOrder(a: PortalTodo, b: PortalTodo, listed: ReadonlyMap<string, number>): number {
   if (a.dueOn !== b.dueOn) return a.dueOn === null ? 1 : b.dueOn === null ? -1 : a.dueOn < b.dueOn ? -1 : 1;
-  if (a.caseNumber !== b.caseNumber) return a.caseNumber < b.caseNumber ? -1 : 1;
+  // Break F7: numbers compared as numbers ("C-2026-100000" after "C-2026-99999").
+  if (a.caseNumber !== b.caseNumber) return a.caseNumber.localeCompare(b.caseNumber, "en", { numeric: true });
   return (listed.get(a.id) ?? 0) - (listed.get(b.id) ?? 0);
 }

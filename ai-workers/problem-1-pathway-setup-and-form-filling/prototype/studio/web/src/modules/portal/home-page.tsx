@@ -146,7 +146,7 @@ function TodoRow({ t, firmKey }: { t: PortalTodo; firmKey: string }) {
     <li className="flex flex-col gap-1 rounded-lg border border-border bg-surface-raised p-4" data-portal-todo={t.id} data-todo-status={t.status}>
       <Link to={`/portal/${encodeURIComponent(firmKey)}/cases/${encodeURIComponent(t.caseId)}`} aria-label={HOME.openTodo(t.title, t.person)}
         className="inline-flex min-h-11 items-center self-start text-base font-semibold text-text-link underline outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-primary" dir="auto" data-todo-title>{t.title}</Link>
-      <p className="text-sm text-text-muted"><span dir="auto">{t.person}</span> · <span className="whitespace-nowrap tabular-nums" data-todo-case>{t.caseNumber}</span> · <span dir="auto">{t.caseTitle}</span></p>
+      <p className="text-sm text-text-muted [overflow-wrap:anywhere]"><span dir="auto">{t.person}</span> · <span className="whitespace-nowrap tabular-nums" data-todo-case>{t.caseNumber}</span> · <span dir="auto">{t.caseTitle}</span></p>
       <p className="flex flex-wrap gap-2 text-sm">
         <span className="rounded-full border border-border px-2 py-0.5" data-todo-status-words>{t.statusWords}</span>
         {t.dueOn ? <time dateTime={t.dueOn} data-todo-due={t.dueOn}>{HOME.due(dayWords(t.dueOn))}</time> : <span data-todo-due="">{HOME.noDue}</span>}
