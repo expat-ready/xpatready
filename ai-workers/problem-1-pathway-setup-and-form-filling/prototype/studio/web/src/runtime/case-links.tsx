@@ -16,12 +16,13 @@ import { Button } from "@/components/ui/controls";
 import { FoldOut } from "@/components/fold-out";
 import { useToast } from "@/lib/api";
 import { staffApi, useMe, useStaffToken } from "@/modules/platform/session";
-import { CaseLinksView, type CaseDecisionsView, type LINK_FROM_KINDS } from "../../../contracts/runtime";
+import { CaseLinksView } from "../../../contracts/runtime";
 import { useCaseDecisions } from "./case-decision";
+import { presetKind, type LinkFromKind } from "./case-links-rule";
 
 const EDIT = "agent/case:edit", CREATE = "agent/case:create";
 type Line = CaseLinksView["links"][number];
-export type LinkFromKind = (typeof LINK_FROM_KINDS)[number];
+export type { LinkFromKind };
 /** The kind in words, read from this case: `from` is "this case is a <kind> of the other", `to` the other way round. */
 const FROM_WORDS: Record<Line["kind"], string> = { REAPPLICATION_OF: "re-application of", RELATED: "related", WORKER_PERMIT: "worker permit for", STREAM_CHANGED: "stream changed from" };
 const TO_WORDS: Record<Line["kind"], string> = { REAPPLICATION_OF: "re-applied as", RELATED: "related", WORKER_PERMIT: "its worker permit case", STREAM_CHANGED: "stream changed to" };
@@ -36,13 +37,6 @@ export function useCaseLinks(caseId: string) {
   const token = useStaffToken();
   return useQuery({ queryKey: ["pf", "case-links", caseId, token], enabled: !!token, retry: false,
     queryFn: async () => CaseLinksView.parse(await staffApi(`/runtime/cases/${encodeURIComponent(caseId)}/links`)) });
-}
-
-/** AG-7-1 r9(b), P-492 (2): "re-application of" when the earlier case is closed, withdrawn or one of its filings has a
- *  decision; else "related" (a new engagement while the first is still under way). Staff may change it. */
-export function presetKind(d: Pick<CaseDecisionsView, "case" | "filings"> | undefined): LinkFromKind {
-  if (!d) return "RELATED";
-  return d.case.status !== "OPEN" || !!d.case.withdrawnAt || d.filings.some((f) => !!f.latest) ? "REAPPLICATION_OF" : "RELATED";
 }
 
 function Other({ l }: { l: Line }) {
@@ -81,7 +75,7 @@ export function CaseLinksLine({ caseId }: { caseId: string }) {
       {active.map((l) => (
         <p key={l.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-text-muted" data-case-link={l.other.caseNumber} data-case-link-kind={l.kind}>
           <span>Linked: <Other l={l} /> ({wordsOf(l)})</span>
-          {canEnd && asking !== l.id ? <Button size="sm" variant="secondary" onClick={() => { setAsking(l.id); setRefusal(null); }} aria-label={`End the link to ${l.other.caseNumber}`} data-case-link-end>End link</Button> : null}
+          {canEnd && asking !== l.id ? <Button size="sm" variant="secondary" onClick={() => { setAsking(l.id); setRefusal(null); }} aria-label={`End link to ${l.other.caseNumber}`} data-case-link-end>End link</Button> : null}
           {canEnd && asking === l.id ? <span className="flex flex-wrap items-center gap-2" data-case-link-confirm>
             <span className="text-text">End this link? It stays on record.</span>
             <Button ref={confirmRef} size="sm" busy={busy} onClick={() => void end(l)} data-case-link-end-yes>End it</Button>
