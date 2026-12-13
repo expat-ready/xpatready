@@ -18,6 +18,7 @@ import { chromium, type Page } from "playwright";
 import { call, FAMILY, firms, openCase, PORT, sql, yearsAgo } from "../acceptance/lib/m3.ts";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import caseDetails from "./lib/case-details.cjs"; // PL-22-K5: the header's IDs and links are in Details
 
 const { ok, summary } = recorder();
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -64,7 +65,7 @@ await p.goto(BASE); await p.evaluate((a) => localStorage.setItem("xr-actor", a),
 
 /** What the screen says: the header's client name and link, and per person row the Principal applicant cell. */
 async function screenOf(page: Page, id: string, people: Person[], shot: string) {
-  await page.goto(`${BASE}/cases/${id}`);
+  await page.goto(`${BASE}/cases/${id}`); await caseDetails.openCaseDetails(page, 30_000);
   const name = page.locator("[data-case-client-name]");
   const shown = await name.waitFor({ timeout: 30_000 }).then(() => true, () => false);
   // The table reads GET …/prepare after the case: wait until every row's cell is there, failing loudly below on a timeout.
@@ -151,7 +152,7 @@ ok("A24-3 Spouse sponsorship fail (M1): the sponsor is never named a principal a
 
 // 7 · Phone width: the header and the table stay readable without the page scrolling sideways.
 await p.setViewportSize({ width: 375, height: 800 });
-await p.goto(`${BASE}/cases/${s2.id}`); await p.locator("[data-case-client-name]").waitFor({ timeout: 30_000 }).catch(() => undefined);
+await p.goto(`${BASE}/cases/${s2.id}`); await caseDetails.openCaseDetails(p, 30_000); await p.locator("[data-case-client-name]").waitFor({ timeout: 30_000 }).catch(() => undefined);
 await p.waitForFunction(() => document.querySelectorAll("[data-person-row] [data-filing-principal]").length > 0, undefined, { timeout: 30_000 }).catch(() => undefined);
 await p.screenshot({ path: join(SHOTS, "04-study-permit-375.png"), fullPage: false });
 const sideways = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
