@@ -20,7 +20,8 @@
 //   Q5 and Q8 call every one of the door's ten routes (review I1).
 //   Q9  an email answer (CodeQL js/polynomial-redos, Lead 7 on #6805): a 50,000-character "!@!.!.!.…" answer is refused in
 //       under 50 ms, before any pattern runs, and the old pattern is timed on it to show what this catches; through the
-//       portal too, nothing stored; a plain address still passes and a malformed one is refused in words.
+//       portal, the API's 4000-character cap refuses the 50,000 (400) and a 4000-character one reaches the check and is
+//       refused (422), nothing stored; a plain address still passes and a malformed one is refused in words.
 // Sample people and synthetic data only; US$0, live AI off. Run from prototype/:
 //   zsh studio/tools/isolated.sh cp1q 4436 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_cp1_portal_q.ts 4436 xr_studio_cp1q
 import type { PortalTodo } from "../contracts/portal-todos.ts";
@@ -200,10 +201,14 @@ try {
   const emailQ = (await portalView()).view?.sections.flatMap((x) => x.questions).find((x) => !x.hidden && !x.group && (x.value_type === "email" || /email/.test(x.fact)));
   if (emailQ) {
     const before9 = (await familyView()).sections.flatMap((x) => x.questions).find((x) => x.subjectId === emailQ.subjectId && x.fact === emailQ.fact)?.answer ?? null;
-    const t9 = performance.now(), put9 = await api(A.token, "PUT", `/portal/cases/${caseId}/answers/${emailQ.subjectId}/${emailQ.fact}`, { value: evil, expectedId: before9?.id ?? null }), ms9 = performance.now() - t9;
+    const big9 = await api(A.token, "PUT", `/portal/cases/${caseId}/answers/${emailQ.subjectId}/${emailQ.fact}`, { value: evil, expectedId: before9?.id ?? null });
+    // The API's own cap (4000 characters) refuses the 50,000 first; the longest answer that reaches the email check is 4000.
+    const at4k = "!@!." + "!.".repeat(1_998), t9 = performance.now(), put9 = await api(A.token, "PUT", `/portal/cases/${caseId}/answers/${emailQ.subjectId}/${emailQ.fact}`, { value: at4k, expectedId: before9?.id ?? null }), ms9 = performance.now() - t9;
+    const old4k = timed(() => OLD.test(at4k + " "));
     const after9 = (await familyView()).sections.flatMap((x) => x.questions).find((x) => x.subjectId === emailQ.subjectId && x.fact === emailQ.fact)?.answer ?? null;
-    ok(`Q9 fail: through the portal, the 50,000-character email answer is refused (422) in words and nothing is stored (${ms9.toFixed(0)} ms for the whole call)`,
-      put9.status === 422 && /Keep it to/.test(put9.text) && (after9?.id ?? null) === (before9?.id ?? null), { status: put9.status, text: put9.text.slice(0, 200), fact: emailQ.fact });
+    ok(`Q9 fail: through the portal, the 50,000-character email answer is refused by the API's cap (400), and a ${at4k.length}-character one, the longest that reaches the email check, is refused (422) in words in ${ms9.toFixed(0)} ms for the whole call (the old pattern took ${old4k.toFixed(1)} ms on it alone); nothing stored`,
+      big9.status === 400 && at4k.length === 4000 && put9.status === 422 && /Keep it to/.test(put9.text) && (after9?.id ?? null) === (before9?.id ?? null),
+      { big: big9.status, status: put9.status, text: put9.text.slice(0, 200), fact: emailQ.fact, old4k });
   } else ok("Q9 setup: the Sample family's questionnaire has an email question the portal can answer", false, "no email question found");
   // ----------------------------------------------------------------------------------------------------- Q8
   const off2 = await sw(false), r8 = await portalView(), s8 = q ? await api(A.token, "PUT", `/portal/cases/${caseId}/answers/${q.subjectId}/${q.fact}`, { value: "Sample off", expectedId: null }) : { status: 0 };
