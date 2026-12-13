@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compareBoxes, boxName } from "../api/src/impact-ai.ts";
+import { compareBoxes, boxName, componentsView } from "../api/src/impact-ai.ts";
 import { releaseCondition } from "../api/src/question-condition.ts";
 import { conditionConflicts } from "../engine/held-conditions.ts";
 import { kkey, render, type Known, type Person } from "../engine/render.ts";
@@ -32,25 +32,36 @@ const ok = (name: string, c: boolean, detail?: unknown) => { if (c) pass++; else
     [{ data_path: "F[0].Page1[0].SectionA[0].office[0]", caption: "Name of office where the application was submitted" }, { data_path: "F[0].Page3[0].Gone[0]", caption: "" }, { data_path: "F[0].Page2[0].name[0]", caption: "Family name" }],
     new Map());
   const named = (p: string) => rows.find((r) => r.dataPath === p)!;
-  ok("QA-203 pass: a new choice with no printed caption reads \"Unnamed choice on page 1\"", named("F[0].Page1[0].RadioButtonList[0]").caption === "Unnamed choice on page 1", rows);
-  ok("QA-203 pass: a box that lost its caption keeps the old edition's words, and says the new edition prints none", named("F[0].Page1[0].SectionA[0].office[0]").caption === "Name of office where the application was submitted (no printed name in this edition)", rows);
-  ok("QA-203 pass: a removed box with no caption is named in words too", named("F[0].Page3[0].Gone[0]").caption === "Unnamed box on page 3", rows);
-  ok("QA-203 fail: no row is named by its form-field path", rows.every((r) => !PATH.test(r.caption)), rows.map((r) => r.caption));
-  ok("QA-203 control: a printed caption is used as it is", named("F[0].Page2[0].name[0]").caption === "Family name" && boxName("x.CheckBox1[0]", "  Yes ") === "Yes" && boxName("x.CheckBox1[0]") === "Unnamed check box");
+  ok("QA-203 pass: a new choice with no printed caption reads \"Unnamed choice on page 1\"", named("F[0].Page1[0].RadioButtonList[0]").name === "Unnamed choice on page 1", rows);
+  ok("QA-203 pass: a box that lost its caption keeps the old edition's words, and says the new edition prints none", named("F[0].Page1[0].SectionA[0].office[0]").name === "Name of office where the application was submitted (no printed name in this edition)", rows);
+  ok("QA-203 pass: a removed box with no caption is named in words too", named("F[0].Page3[0].Gone[0]").name === "Unnamed box on page 3", rows);
+  ok("QA-203 fail: no row is named by its form-field path", rows.every((r) => !!r.name && !PATH.test(r.name)), rows.map((r) => r.name));
+  ok("QA-203 control: a printed caption is used as it is", named("F[0].Page2[0].name[0]").name === "Family name" && boxName("x.CheckBox1[0]", "  Yes ") === "Yes" && boxName("x.CheckBox1[0]") === "Unnamed check box");
+  ok("QA-203 review n3: a box whose name merely contains \"sign\" (Assignment, Designation) is not called a signature box", boxName("x.Page1[0].Assignment[0]") === "Unnamed box on page 1" && boxName("x.Page1[0].Designation[0]") === "Unnamed box on page 1" && boxName("x.Page2[0].Signature[0]") === "Unnamed signature box on page 2");
+  // Review round 1, I-2: the name is for people only; the stored caption stays the form's own words or the path, so the
+  // QA-231 wording ("with no caption of its own") still reads it, through compareBoxes → componentsView.
+  ok("QA-203 review I-2: the caption kept for storing is the printed words or the path, never a made-up name", named("F[0].Page1[0].RadioButtonList[0]").caption === "F[0].Page1[0].RadioButtonList[0]" && named("F[0].Page1[0].SectionA[0].office[0]").caption === "F[0].Page1[0].SectionA[0].office[0]" && named("F[0].Page2[0].name[0]").caption === "Family name", rows.map((r) => r.caption));
+  const comps = componentsView([{ kind: "section", key: "k", label: "L", field: "person.office", combinationId: "c", how: "asks" }] as never,
+    compareBoxes([{ data_path: "F[0].Page1[0].SectionA[0].office[0]", caption: "" }], [{ data_path: "F[0].Page1[0].SectionA[0].office[0]", caption: "Name of office" }], new Map([["F[0].Page1[0].SectionA[0].office[0]", { canonicalFieldKey: "person.office", outcome: "mapped" }]])),
+    new Map(), new Map(), "11-2025");
+  ok("QA-203 review I-2 (QA-231 kept): a reworded box that lost its caption still reads \"with no caption of its own\"", JSON.stringify(comps).includes("reworded in 11-2025 with no caption of its own") && !JSON.stringify(comps).includes("no printed name in this edition"), comps);
 
   // ───────────── QA-267: release only what the published question carries
   const before = { op: "eq", field: "person.a", value: true }, after = { op: "eq", field: "person.a", value: false };
-  const releaseWith = async (published: unknown, drafts = 0) => {
+  // `placed`: versions of the question; `since`: versions changed after the decision (its draft written, or edited by hand).
+  const releaseWith = async (published: unknown, drafts = 0, placed = 1, since = 0) => {
     const updated: unknown[] = [];
-    const tx = { libraryChange: { findMany: async () => [{ id: "c1", kind: "placement_condition", key: "person.q", label: "Q", action: "EDIT", status: "APPROVED", matches: { before, after } }], update: async (a: unknown) => { updated.push(a); return a; } },
-      sectionQuestion: { count: async () => drafts, findFirst: async () => (published === undefined ? null : { predicateJson: published }) } };
+    const tx = { libraryChange: { findMany: async () => [{ id: "c1", kind: "placement_condition", key: "person.q", label: "Q", action: "EDIT", status: "APPROVED", decidedAt: new Date("2026-12-13T10:00:00Z"), matches: { before, after } }], update: async (a: unknown) => { updated.push(a); return a; } },
+      sectionQuestion: { count: async (a: { where: { status?: string; updatedAt?: unknown } }) => (a.where.status === "DRAFT" ? drafts : a.where.updatedAt ? since : placed), findFirst: async () => (published === undefined ? null : { predicateJson: published }) } };
     const out = await releaseCondition(tx as never, "ws", 7);
     return { out, updated };
   };
   const race = await releaseWith(before);
   ok("QA-267 fail: approved but its draft not written yet (the question still holds the old condition): not released", race.out.length === 0 && race.updated.length === 0, race);
-  const none = await releaseWith(undefined);
-  ok("QA-267 fail: approved but no published question at all: not released", none.out.length === 0 && none.updated.length === 0, none);
+  const handEdit = await releaseWith(before, 0, 1, 1);
+  ok("QA-267 review I-1: approved, then the question changed by hand before the release: released (never left approved for good)", handEdit.out.length === 1 && JSON.stringify(handEdit.updated[0]).includes("\"RELEASED\""), handEdit);
+  const gone = await releaseWith(undefined, 0, 0, 0);
+  ok("QA-267 review I-1: approved, then the question was unplaced: released (nothing left to wait for)", gone.out.length === 1, gone);
   const done = await releaseWith(after);
   ok("QA-267 pass: the published question carries the approved condition: released in this pack", done.out.length === 1 && JSON.stringify(done.updated[0]).includes("\"RELEASED\""), done);
   const waiting = await releaseWith(after, 1);
