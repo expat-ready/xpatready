@@ -8,6 +8,7 @@
 const path = require("node:path"); const fs = require("node:fs");
 const { chromium } = require("../../node_modules/playwright");
 const AxeBuilder = require("../../node_modules/@axe-core/playwright").default;
+const { openCaseDetails } = require("../lib/case-details.cjs"); // PL-22-K5: the reference and the release are in the case's Details
 const { speed } = require("../speed_budget.cjs"); // P-184: speed budgets judged only when the Mac is not busy
 
 const PORT = process.argv[2] ?? "4430", BASE = `http://localhost:${PORT}`;
@@ -86,7 +87,8 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await o.getByRole("button", { name: "Open case" }).click(); await idle(o);
   await o.waitForURL(/\/cases\/[0-9a-f-]{36}$/);
   const caseId = o.url().split("/").pop();
-  step("officer pass: the case opens on the released visitor visa, pinned to its release", await shows(o.getByRole("heading", { level: 1, name: new RegExp(`R1C-${run}`) })) && await shows(o.locator("[data-case-release]").filter({ hasText: /^Release \d+\b/ }).first())); // BK-4a: the pill also names its person
+  await openCaseDetails(o);
+  step("officer pass: the case opens on the released visitor visa, pinned to its release", await shows(o.locator("[data-case-own-reference]").filter({ hasText: new RegExp(`R1C-${run}`) }).first()) && await shows(o.locator("[data-case-release]").filter({ hasText: /^Release \d+\b/ }).first())); // BK-4a: the pill also names its person
   await o.getByRole("button", { name: "Add spouse or partner" }).click(); await o.getByLabel("Name", { exact: true }).fill("Sample Spouse C"); await o.getByRole("button", { name: "Add", exact: true }).click(); await idle(o);
   await o.getByRole("button", { name: "Add child" }).click(); await o.getByLabel("Name", { exact: true }).fill("Sample Child C"); await o.getByRole("button", { name: "Add", exact: true }).click(); await idle(o);
   await o.getByRole("button", { name: "Add spouse or partner" }).click(); await o.getByLabel("Name", { exact: true }).fill("Sample Spouse D"); await o.getByRole("button", { name: "Add", exact: true }).click(); await idle(o);
