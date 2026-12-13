@@ -74,7 +74,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   step("BR-4: the hand-off lands on the client's questionnaire, carrying from=the Case officer", u1.pathname === `/cases/${family}/questionnaire` && u1.searchParams.get("from") === "user-O", p.url());
   step("BR-1: the person is now Client A, said once (Now: Client A (simulated))", await stored(p) === "user-P" && await said(p, /Now: Client A \(simulated\)/));
   await p.getByRole("heading", { level: 1, name: "Client questionnaire" }).waitFor({ timeout: 30000 });
-  step("BR-2 fail side: parts remain, so no hand back yet (the family case is part answered)", await p.locator("[data-handoff=back]").count() === 0 && /parts done/.test(await p.locator("main").innerText()));
+  step("BR-2 fail side: parts remain, so no hand back yet (the family case is part answered)", await p.locator("[data-handoff=back]").count() === 0 && /topics done/.test(await p.locator("main").innerText()));
   // Moving between parts keeps who hands back.
   await p.getByRole("button", { name: /Continue where you left off|Start/ }).first().click(); await p.waitForTimeout(800);
   const uPart = new URL(p.url());

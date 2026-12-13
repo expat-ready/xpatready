@@ -198,7 +198,7 @@ try {
       const byHandOff = (await hand.count()) > 0;   // read before the click: the click leaves the case page
       if (byHandOff) { await hand.scrollIntoViewIfNeeded(); await hold(1_000); await hand.click(); }
       else { await asActor("user-P"); await p.goto(`${BASE}/cases/${family}/questionnaire`); }
-      await p.waitForURL(/\/questionnaire/, { timeout: 30_000 }); await p.getByText(/parts done/).first().waitFor({ timeout: 60_000 }).catch(() => undefined); await hold(3_500);
+      await p.waitForURL(/\/questionnaire/, { timeout: 30_000 }); await p.getByText(/topics done/).first().waitFor({ timeout: 60_000 }).catch(() => undefined); await hold(3_500);
       return [byHandOff ? "reached by the officer's hand-off button" : "reached by address as the client (no hand-off button showed)"];
     },
     8: async () => {

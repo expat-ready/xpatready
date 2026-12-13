@@ -104,12 +104,12 @@ const run = Date.now().toString(36).slice(-5);
   await c.goto(`${BASE}/cases/${mine.id}/questionnaire`); await c.getByRole("heading", { name: "Your questionnaire" }).waitFor();
   await look(c, "client overview");
   await c.getByRole("button", { name: /^Start/ }).click();
-  await c.getByText(/^Part 1 of \d+/).waitFor();
+  await c.locator('main [data-part="1"]').waitFor();
   await look(c, "client part 1");
   // Move to a part with a date: save part 1 the way a person would.
   await c.getByRole("group", { name: /visitor visa or a transit visa/ }).getByLabel("Visitor visa").check();
   await c.getByRole("group", { name: /Official language/ }).getByRole("radio").first().check();
-  await c.getByRole("button", { name: /Save and continue/ }).click(); await c.getByText(/^Part 2 of \d+/).waitFor();
+  await c.getByRole("button", { name: /Save and continue/ }).click(); await c.locator('main [data-part="2"]').waitFor();
   const start = c.getByRole("group", { name: /When will the visit start/ });
   await start.getByLabel("Day").fill("31"); await start.getByLabel("Month").fill("2"); await start.getByLabel("Year").fill("2027");
   await c.getByRole("button", { name: "Back" }).first().click(); await c.waitForTimeout(1200);
@@ -118,14 +118,14 @@ const run = Date.now().toString(36).slice(-5);
   const storedDate = sql(`select coalesce(string_agg(a.value_json #>> '{}', ','), '') from client_canonical_answer a join case_participant p on p.subject_id=a.subject_id where p.case_id='${mine.id}' and a.canonical_field_key='case.intended_stay_from' and a.superseded_by_id is null`);
   // Lead decision (P-47, QA-36): Back and Save and continue leave a part the same way: the answer is saved and flagged, the part stays with the summary.
   const status = await text(c);
-  step("QA-36 Back with an impossible date typed (31 Feb): the part stays with the summary, the typing is kept, the status says it needs a fix (not '✓ Saved'); stored flagged", status.includes("Part 2 of") && summary && kept === "31" && /needs? a fix/.test(status) && !/✓ Saved/.test(status) && storedDate.includes("-02-31"), { kept, summary, part: /Part \d+ of \d+/.exec(status)?.[0], stored: storedDate, says: /Saved: [^.]*fix/.exec(status)?.[0] ?? "" });
+  step("QA-36 Back with an impossible date typed (31 Feb): the part stays with the summary, the typing is kept, the status says it needs a fix (not '✓ Saved'); stored flagged", (await c.locator('main [data-part="2"]').count()) > 0 && summary && kept === "31" && /needs? a fix/.test(status) && !/✓ Saved/.test(status) && storedDate.includes("-02-31"), { kept, summary, part: /Part \d+ of \d+/.exec(status)?.[0], stored: storedDate, says: /Saved: [^.]*fix/.exec(status)?.[0] ?? "" });
   await look(c, "client after Back");
-  if (!(await text(c)).includes("Part 2 of")) { await c.getByRole("button", { name: /Save and continue/ }).click(); await c.getByText(/^Part 2 of \d+/).waitFor(); }
+  if (!(await c.locator('main [data-part="2"]').count())) { await c.getByRole("button", { name: /Save and continue/ }).click(); await c.locator('main [data-part="2"]').waitFor(); }
   // Reload in the middle of a part: saved answers stay; what was typed and not saved is not silently counted as saved.
   await start.getByLabel("Day").fill("3"); await start.getByLabel("Month").fill("7");
   await c.reload(); await c.waitForLoadState("networkidle");
   const afterReload = await text(c);
-  step("reload in the middle of a part: the client is back in the questionnaire, nothing claims the unsaved part was saved", /questionnaire|Part \d+ of/i.test(afterReload) && !/2 of \d+ parts done/.test(afterReload), afterReload.slice(0, 200));
+  step("reload in the middle of a part: the client is back in the questionnaire, nothing claims the unsaved part was saved", (/questionnaire/i.test(afterReload) || (await c.locator("main [data-part]").count()) > 0) && !/2 of \d+ (parts|topics) done/.test(afterReload), afterReload.slice(0, 200));
   const savedP1 = sql(`select count(*) from client_canonical_answer a join case_participant p on p.subject_id=a.subject_id where p.case_id='${mine.id}' and a.superseded_by_id is null`);
   step("data: part 1's answers are stored underneath", Number(savedP1) > 0, savedP1);
   step("no page errors", !errors.length, errors.slice(0, 3));

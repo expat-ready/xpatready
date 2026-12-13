@@ -196,7 +196,8 @@ const flat = (s) => s.replace(/\s+/g, " ").trim();
     await shot("step4-client-questionnaire", { full: false });
     await p.getByRole("button", { name: "Start", exact: true }).click(); await p.waitForTimeout(800);
     let typed = 0; posts.length = 0;
-    const part = async () => (await p.locator("main").innerText()).match(/Part \d+ of \d+ · [^\n]+/)?.[0] ?? "";
+    // QA-1127: the page line shows whom and the topic, no page count; its data gives the page's place and own title.
+    const part = async () => p.evaluate(() => { const e = document.querySelector("main [data-part]"); return e ? `Part ${e.dataset.part} of ${e.dataset.parts} · ${e.dataset.title}` : ""; });
     const save = async () => { await p.getByRole("button", { name: "Save and continue" }).click(); await p.waitForTimeout(1500); };
     let where = await part();
     if (/Application details/.test(where)) { await p.locator("main input[type=radio]").nth(0).check({ force: true }); await p.locator("main input[type=radio]").nth(2).check({ force: true }); await shot("step4-client-part1-typed", { full: false }); await save(); typed++; }

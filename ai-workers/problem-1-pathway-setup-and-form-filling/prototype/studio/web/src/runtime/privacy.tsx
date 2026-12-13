@@ -30,9 +30,9 @@ function ProblemSummary({ error, focus }: { error: string | null; focus: () => v
   );
 }
 
-/** "4 of 7 parts done · last saved 9 Nov 14:10", counted on the server (challenge m3). */
+/** "4 of 7 topics done · last saved 9 Nov 14:10", counted on the server (challenge m3). */
 export function progressLine(p: ProgressOnly) {
-  return `${p.done} of ${p.asked} part${p.asked === 1 ? "" : "s"} done${p.optional ? ` (${p.optional} optional)` : ""}${p.saved_at ? ` · last saved ${when(p.saved_at)}` : ""}`;
+  return `${p.done} of ${p.asked} topic${p.asked === 1 ? "" : "s"} done${p.optional ? ` (${p.optional} optional)` : ""}${p.saved_at ? ` · last saved ${when(p.saved_at)}` : ""}`;
 }
 
 /** The progress card the principal reads for a person kept private from them (BR-7): never values. */

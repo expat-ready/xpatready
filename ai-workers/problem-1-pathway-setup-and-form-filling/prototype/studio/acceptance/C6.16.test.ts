@@ -116,7 +116,7 @@ await main("C6.16", "Adult privacy and Send to …", async () => {
   // ---- 4: Client A sees progress only; every write on Partner is refused; no body carries Partner's value.
   const v4 = await sqr(id);
   const pp = (v4?.private_people ?? []).find((x: { subject_id: string }) => x.subject_id === S);
-  ok("C6.16-4 pass: Client A's questionnaire shows Partner's progress only (parts done of parts asked, counted on the server)", !(v4?.sections ?? []).some((x: { subjectId: string }) => x.subjectId === S) && !!pp && pp.progress.asked > 0 && pp.progress.done >= 0 && !!pp.progress.saved_at, pp);
+  ok("C6.16-4 pass: Client A's questionnaire shows Partner's progress only (topics done of topics asked, counted on the server)", !(v4?.sections ?? []).some((x: { subjectId: string }) => x.subjectId === S) && !!pp && pp.progress.asked > 0 && pp.progress.done >= 0 && !!pp.progress.saved_at, pp);
   const lineP = await line(S);
   ok("C6.16-4 pass (review m1): the progress Client A's questionnaire shows and the privacy list's are the same count", !!lineP?.progress && !!pp && lineP.progress.done === pp.progress.done && lineP.progress.asked === pp.progress.asked, [lineP?.progress, pp?.progress]);
   ok("C6.16-4 fail: nothing Client A reads carries Partner's private answer (questionnaire, Prospect questionnaire, privacy list)", !JSON.stringify(v4).includes(SECRET) && !JSON.stringify((await call("GET", `/runtime/cases/${id}/questionnaire?mode=pqr`, undefined, CLIENT)).body).includes(SECRET) && !JSON.stringify((await privacy()).body).includes(SECRET) && !(v4?.checks ?? []).some((x: { subjectId: string }) => x.subjectId === S));

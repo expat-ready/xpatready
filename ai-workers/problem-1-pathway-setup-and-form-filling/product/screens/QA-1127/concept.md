@@ -1,7 +1,6 @@
 # QA-1127: the family questionnaire as topics, with short pages inside (concept)
 
-Bug: QA-1127 (UX · Major, qa milestone UI scoring lane 2, 13 Dec): "Part 1 of 106", part 1 shows 10 answer boxes; PL-17
-counted questions, not boxes. Rows: PL-17 (UX-12, `design/ux-2026-11-11/03-plan-to-9.md` line 58), BIC-19 ("client pages
+Bug: QA-1127 (UX · Major, qa lane 2, 13 Dec): "Part 1 of 106", part 1 shows 10 answer boxes (PL-17 counted questions). Rows: PL-17 (UX-12, `design/ux-2026-11-11/03-plan-to-9.md` line 58), BIC-19 ("client pages
 hold at most five inputs per page"), BIC-10 ("task list, not stepper"), QA-388 (the total never jumps). No board: the tech
 lead approves after the independent challenge (P-223 (4)); `challenge.md` is the fresh challenger's.
 
@@ -35,17 +34,16 @@ them, as tax interviews and GOV.UK task lists do: the client counts **topics**, 
 * BR-4 **Stable (QA-388, review I1 of PL-17; corrected per challenge M2):** topics and pages are cut once on the
   questionnaire with no answers given (`base`), as today; an answer never moves a question between pages or topics. A
   topic appears only when a form starts to apply, as parts do today (QA-388 stays open for that case; not fixed here).
-* BR-5 **Only what the answers need (BIC-02; corrected per challenge M3):** "page i of k" counts the topic's pages as
-  cut (k fixed, never jumps). A page whose questions a rule hides all is **done** in `partState`, skipped by Save and
-  continue and never offered by Continue; a topic of only such pages reads Done. The same rule in `progressOf`.
+* BR-5 **Only what the answers need (BIC-02; challenge M3):** a page whose questions a rule hides all is **done** in
+  `partState`, skipped by Save and continue, never offered by Continue; a topic of only such pages reads Done.
 * BR-6 **Same questions, same answers, same IRCC meaning;** official form order kept inside each person (the view's order;
   QA-439's deciders-first order, #6758, is kept). Staff views unchanged.
 
 ## 4. Layout (pattern: task list, EXPERIENCE §3)
 * Overview: per person (and their relatives under them), one row per **topic**: title, state pill (Not started · In
   progress · Done), chevron. Top: "x of N topics done" and Continue.
-* Page header (replaces "Part n of N · title"): `<Person> · <Topic> — page i of k` in the team's 14 px muted style (QA-1123:
-  no 13 px). "Save and continue" goes to the next page of the topic, then the next topic's first page.
+* Page header (replaces "Part n of N · title"): `<Person> · <Topic>` in the team's 14 px muted style (QA-1123: no 13
+  px). **No page count anywhere** (Lead 7, approval): the bar on a page shows topics done; a topic part-way reads "In progress". "Save and continue" goes to the next page of the topic, then the next topic's first page.
 * `?part=n` addresses stay (pages), so links, the QA-445 pin and "Continue where you left off" work unchanged.
 * Save and continue keeps the view's order (`nextNotDone`, as today; QA-439's interleaving can put a topic's pages apart,
   challenge m1); a topic is grouping on the overview, not a separate walk. The bar on a page shows the topic's pages.
@@ -53,12 +51,12 @@ them, as tax interviews and GOV.UK task lists do: the client counts **topics**, 
   "x of y topics done" (challenge M5: counts say what they count).
 * Pages passed as Optional on a device before the change read Optional again once (new page keys; challenge m5): accepted.
 
-## 4b-4c. Best in class; scorecard (changed lines only)
+## 4b-4c. Best in class; scorecard
 Tax interviews (topics, short pages) and GOV.UK task list (by person, "x of y completed"); beat them: no total moves (BR-4).
 BIC-02 Met (BR-5) · BIC-10 Met (topics are tasks) · BIC-19 Met on every non-list page (BR-2) · others as PL-17's walk.
 
 ## 5. Copy
-"12 of 69 topics done" · header "Client A · Personal details — page 2 of 6" · empty topic "Nothing to answer here".
+"12 of 69 topics done" · header "Client A · Personal details" · empty topic "Nothing to answer here".
 
 ## 6. Contract and tests
 * Engine `engine/runtime/client-parts.ts`: `boxesOf(q)` (BR-2); pieces cut by boxes; no cross-topic merge (BR-3); each
@@ -78,10 +76,10 @@ BIC-02 Met (BR-5) · BIC-10 Met (topics are tasks) · BIC-19 Met on every non-li
 ## Targets (the browser check's pass line)
 | Measure | Before | Target |
 |---|---|---|
-| Counted units the client sees (topics) | 107 parts | **≤ 70** topics, by person |
+| Counted units the client sees (topics) | 107 parts | **≤ 70** topics, by person (65 measured) |
 | Pages over 5 boxes (not a list; an address alone allowed at 7) | 26 + 6 relatives | **0** |
 | Boxes on the first page | 10 | **≤ 5** (or one address alone) |
-| Total pages (screens walked) | 107 | about 146-160 (**more**, measured on the real cut at build; Question 1) |
+| Total pages (screens walked) | 107 | 170 measured (**more**; never shown to the client: Lead 7) |
 | UX-12's own targets (pages ≤ 30, boxes ≤ 250, family of three) | not met | **still not met: this row does not claim them** |
 
 This row claims "≤ 5 boxes a page, topics counted", never "a shorter questionnaire": the boxes stay 693 (challenge M1).
@@ -93,6 +91,8 @@ UX-12's page and box targets stay open for the SAME-AS-PRINCIPAL follow-up.
    addresses = 154 boxes, contact details) and each adult answering on their own link. **Recommendation:** build this as
    the bug's fix; a follow-up row SAME-AS-PRINCIPAL for the shared facts.
 2. No conflict with official form order found: pages keep the view's order inside a topic (BR-6).
+
+**Lead 7 (13 Dec): approved with the trade-off; conditions: no page count shown; SAME-AS-PRINCIPAL row in the PR.**
 
 ## Definition of ready
 Acceptance test: `tests/check_qa1127_topics_browser.ts` (targets above) + the extended engine test; every existing

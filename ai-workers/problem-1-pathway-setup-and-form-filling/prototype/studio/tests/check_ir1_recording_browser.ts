@@ -156,7 +156,7 @@ try {
     const toast = (await p.locator("[data-toaster] p").allInnerTexts().catch(() => [])).join(" | ");
     {
       arrived = await p.waitForURL(/\/questionnaire/, { timeout: 30_000 }).then(() => true, () => false);
-      await p.getByText(/parts done/).first().waitFor({ timeout: 60_000 }).catch(() => undefined);
+      await p.getByText(/topics done/).first().waitFor({ timeout: 60_000 }).catch(() => undefined);
       questionnaire = chromeIn(await words(p));
       await p.screenshot({ path: join(SHOTS, `ir1-s9-questionnaire-${shot}-1440.png`) });
     }

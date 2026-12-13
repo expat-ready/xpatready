@@ -131,18 +131,23 @@ export function overLimit(k: { kind: "code_sent"; sentToAddress: number } | { ki
   return k.onServer > LINK_RULES.triesPerServer ? "Too many codes are being tried right now. Wait a minute, then try again." : null;
 }
 
-/** The parts of a questionnaire section progress reads (engine/runtime/case.ts caseView). */
-export type ProgressSection = { answered: number; missing: string[]; invalid: number; questions: { required: boolean; hidden: boolean; answer: { at: string } | null; rows: { answer: { at: string } | null }[] }[]; group: { required: boolean } | null };
-/** BR-7 (challenge m3): progress counted on the server, never per device: a part is done when nothing required is missing
- *  and no answer needs a fix; a part with nothing required counts as done and is counted as optional too. */
+/** The parts of a questionnaire section progress reads (engine/runtime/case.ts caseView). QA-1127: on the client's view
+ *  each page carries its topic (`subjectId` + `topic`); progress counts topics, as the client's own overview does. */
+export type ProgressSection = { subjectId?: string; section?: string; topic?: string; answered: number; missing: string[]; invalid: number; questions: { required: boolean; hidden: boolean; answer: { at: string } | null; rows: { answer: { at: string } | null }[] }[]; group: { required: boolean } | null };
+/** BR-7 (challenge m3): progress counted on the server, never per device: a topic is done when none of its pages misses
+ *  anything required or has an answer that needs a fix; a topic with nothing required counts as done and is counted as
+ *  optional too. A section without a topic is its own topic. */
 export function progressOf(sections: ProgressSection[]): ProgressOnly {
-  const optional = sections.filter((s) => !s.group?.required && !s.questions.some((q) => q.required && !q.hidden)).length;
-  const done = sections.filter((s) => s.missing.length === 0 && s.invalid === 0).length;
+  const topics = new Map<string, ProgressSection[]>();
+  sections.forEach((s, i) => { const k = s.topic !== undefined ? `${s.subjectId}|${s.topic}` : `#${i}`; (topics.get(k) ?? topics.set(k, []).get(k)!).push(s); });
+  const all = [...topics.values()];
+  const optional = all.filter((t) => t.every((s) => !s.group?.required && !s.questions.some((q) => q.required && !q.hidden))).length;
+  const done = all.filter((t) => t.every((s) => s.missing.length === 0 && s.invalid === 0)).length;
   const times = sections.flatMap((s) => s.questions.flatMap((q) => [q.answer?.at, ...q.rows.map((r) => r.answer?.at)])).filter((x): x is string => !!x).sort();
-  return { done, asked: sections.length, optional, saved_at: times.at(-1) ?? null };
+  return { done, asked: all.length, optional, saved_at: times.at(-1) ?? null };
 }
-/** The progress line the principal reads ("4 of 7 parts done (2 optional) · last saved 9 Nov"). */
-export const progressWords = (p: ProgressOnly) => `${p.done} of ${p.asked} part${p.asked === 1 ? "" : "s"} done${p.optional ? ` (${p.optional} optional)` : ""}${p.saved_at ? ` · last saved ${dayOf(new Date(p.saved_at))}` : ""}`;
+/** The progress line the principal reads ("4 of 7 topics done (2 optional) · last saved 9 Nov"). */
+export const progressWords = (p: ProgressOnly) => `${p.done} of ${p.asked} topic${p.asked === 1 ? "" : "s"} done${p.optional ? ` (${p.optional} optional)` : ""}${p.saved_at ? ` · last saved ${dayOf(new Date(p.saved_at))}` : ""}`;
 
 /** BR-3, layout §4: the officer's line for one adult, in words. */
 export function officerWords(i: { label: string; principal: string; adult: boolean; keepPrivate: boolean; privateAt: Date | null; link: (LinkRow & { masked: string; givenBy: string }) | null; acceptedOn: { masked: string; givenBy: string } | null; now: Date }): string {

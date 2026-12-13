@@ -51,9 +51,9 @@ const inList = (list, title) => list.some((n) => holds(n, title));
   await ctx.addInitScript(() => { try { localStorage.setItem("xr-actor", "user-P"); } catch { /* ignore */ } });
   const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
   const shot = (n) => SHOTS ? p.screenshot({ path: path.join(SHOTS, `qa439-${n}-${W}.png`), fullPage: false }) : null;
-  const overview = async (id) => { await p.goto(`${base}/cases/${id}/questionnaire`); await p.getByText(/parts done/).waitFor({ timeout: 60000 }); };
+  const overview = async (id) => { await p.goto(`${base}/cases/${id}/questionnaire`); await p.getByText(/topics done/).waitFor({ timeout: 60000 }); };
   const listOf = (sid) => p.locator(`main section[aria-labelledby='p-${sid}'] li button > span:first-child`).allInnerTexts();
-  const openPart = async (sid, title) => { await p.locator(`main section[aria-labelledby='p-${sid}'] li button`, { hasText: title }).first().click(); await p.locator("main").getByText(/^Part \d+ of \d+ · /).first().waitFor({ timeout: 20000 }); await p.waitForTimeout(400); return (await p.locator("main").innerText()); };
+  const openPart = async (sid, title) => { await p.locator(`main section[aria-labelledby='p-${sid}'] li button`, { hasText: title }).first().click(); await p.locator("main [data-part]").first().waitFor({ timeout: 20000 }); await p.waitForTimeout(400); return (await p.locator("main").innerText()); };
   const partOrder = async (id, sid, title, a, bb, label, n) => {
     await overview(id); const t = await openPart(sid, title); const r = before(t, a, bb);
     ok(`3 ${label}: in "${title}", "${String(a.source ?? a).slice(0, 50)}" comes before "${bb.slice(0, 60)}" (or the detail is not shown)`, r.ok, { gateAt: r.a, detailAt: r.b }); await shot(n);

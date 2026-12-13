@@ -108,17 +108,17 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   // ── 2. The client answers on a phone
   const c = await open("user-P", 390, 844);
   await c.goto(`${BASE}/cases/${caseId}/questionnaire`); await idle(c);
-  step("client: the overview says what to do and how saving works", await shows(c.getByRole("heading", { name: "Client questionnaire" })) && await shows(c.getByText(/0 of \d+ parts done/)));
+  step("client: the overview says what to do and how saving works", await shows(c.getByRole("heading", { name: "Client questionnaire" })) && await shows(c.getByText(/0 of \d+ topics done/)));
   await state(c, "client-overview", [390]);
   await c.getByRole("button", { name: /^Start/ }).click(); await idle(c);
   step("labels: answers read as the form's map labels them (\"Visitor visa\", not the code \"VisitorVisa\")", await shows(c.getByRole("group", { name: /visitor visa or a transit visa/ }).getByLabel("Visitor visa")) && await gone(c.getByText("VisitorVisa")));
-  step("client: part 1 is about the application, answered once", await shows(c.getByText("Answered once for the whole application.")) && await shows(c.getByText(/^Part 1 of \d+/)));
+  step("client: part 1 is about the application, answered once", await shows(c.getByText("Answered once for the whole application.")) && await shows(c.locator('main [data-part="1"]')));
   await c.getByRole("group", { name: /visitor visa or a transit visa/ }).getByLabel("Visitor visa").check();
   const lang = c.getByRole("group", { name: /Official language/ });
   await lang.getByRole("radio").first().check();
   await state(c, "client-part-radio", [390]);
   await saveAndContinue(c);
-  step("client pass: Save and continue saves and moves to the next part", await shows(c.getByText(/^Part 2 of \d+/)));
+  step("client pass: Save and continue saves and moves to the next part", await shows(c.locator('main [data-part="2"]')));
   // Your visit: dates, money, a select, a repeating group; a bad amount shows the summary and keeps the other answers
   await shows(c.getByRole("heading", { level: 1, name: "Your visit" }));
   const visit = await c.getByRole("heading", { level: 1 }).textContent();
@@ -143,14 +143,14 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await end.getByLabel("Day").fill("28"); await c.getByLabel(/How much money/).fill("0");
   await saveAndContinue(c);
   const checkBox = c.getByRole("alert").filter({ hasText: "Check these answers" });
-  step("checks fail-guard: a visit ending before it starts and an amount of 0 keep the part open with \"Check these answers\", linked to both fields", await shows(checkBox) && await shows(checkBox.getByRole("link", { name: /visit end.*ends before it starts/i })) && await shows(checkBox.getByRole("link", { name: /money.*is 0/i })) && await shows(c.getByText(/^Part 2 of \d+/)));
+  step("checks fail-guard: a visit ending before it starts and an amount of 0 keep the part open with \"Check these answers\", linked to both fields", await shows(checkBox) && await shows(checkBox.getByRole("link", { name: /visit end.*ends before it starts/i })) && await shows(checkBox.getByRole("link", { name: /money.*is 0/i })) && await shows(c.locator('main [data-part="2"]')));
   await state(c, "client-section-checks", [390]);
   v = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, undefined, "user-P")).body;
   step("checks: the answers behind the warnings are stored (warn, never block, P-71)", qOf(v, "The application", "case.intended_stay_to")?.answer?.value === "2027-02-28" && v.checks.length === 2, v.checks.map((x) => x.id));
   await end.getByLabel("Day").fill("31"); await end.getByLabel("Month").fill("7"); await c.getByLabel(/How much money/).fill("5000");
   // PL-17 (R1.80): a list's entries stay whole on a part of their own, so the people to visit come right after the visit.
   await saveAndContinue(c);
-  step("PL-17: the visit's questions save and the list of people to visit is the next part", await shows(c.getByText(/^Part 3 of \d+/)) && await shows(c.getByRole("heading", { level: 1, name: /^Your visit/ })));
+  step("PL-17: the visit's questions save and the list of people to visit is the next part", await shows(c.locator('main [data-part="3"]')) && await shows(c.getByRole("heading", { level: 1, name: /^Your visit/ })));
   step("groups (review M2): a repeating group says what an entry asks", await shows(c.getByRole("heading", { name: "Entries" })) && await shows(c.getByText(/Each entry asks: Name of a person or organisation you will visit; Their relationship to you; Their address in Canada/)));
   // Lead, break M3: an empty group offers an entry or "none apply"; the principal's own answer is Declared and needs no
   // officer confirmation (P-72, as P-242 words it: QA-301).
@@ -180,31 +180,31 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await c.getByRole("region", { name: "Entry 2" }).getByRole("button", { name: "Remove", exact: true }).last().click(); await idle(c);
   step("client: removing an entry asks first, then removes it (history kept)", await gone(c.getByRole("region", { name: "Entry 2" })) && await shows(c.getByText("Entry removed. Its answers are kept in the case history.")));
   await saveAndContinue(c);
-  step("client pass: the fixed part saves and moves on", await shows(c.getByText(/^Part 4 of \d+/)), await c.getByRole("alert").allTextContents());
+  step("client pass: the fixed part saves and moves on", await shows(c.locator('main [data-part="4"]')), await c.getByRole("alert").allTextContents());
   // PR 10 review (1): Back with a refused save stays on the part with the typing and the reason (two parts back: the list
   // part sits between, PL-17)
   await c.getByRole("button", { name: "Back", exact: true }).click();
-  await shows(c.getByText(/^Part 3 of \d+/));
+  await shows(c.locator('main [data-part="3"]'));
   await c.getByRole("button", { name: "Back", exact: true }).click();
-  await shows(c.getByText(/^Part 2 of \d+/));
+  await shows(c.locator('main [data-part="2"]'));
   await c.getByLabel(/How much money/).fill("");
   await c.getByRole("button", { name: "Back", exact: true }).click();
-  step("back fail-guard (PR 10 review): a refused save on Back keeps the client on the part, with what they typed and the reason, focused", await shows(c.getByRole("alert").filter({ hasText: "There is a problem" }).getByRole("link", { name: /money.*changed but not cleared/i })) && await shows(c.getByText(/^Part 2 of \d+/)) && (await c.getByLabel(/How much money/).inputValue()) === "" && await until(c, () => document.activeElement?.textContent?.startsWith("There is a problem") ?? false));
+  step("back fail-guard (PR 10 review): a refused save on Back keeps the client on the part, with what they typed and the reason, focused", await shows(c.getByRole("alert").filter({ hasText: "There is a problem" }).getByRole("link", { name: /money.*changed but not cleared/i })) && await shows(c.locator('main [data-part="2"]')) && (await c.getByLabel(/How much money/).inputValue()) === "" && await until(c, () => document.activeElement?.textContent?.startsWith("There is a problem") ?? false));
   await c.getByLabel(/How much money/).fill("5000");
   await saveAndContinue(c);
   // PL-17: the next part not done may be past the list part (QA-441), so "moves on" is any later part.
   step("back pass: once fixed, the part saves and moves on again", await shows(c.getByText(/^Part [34] of \d+/)));
   // qa QA-36 (Lead decision, P-47): Back and Save and continue leave a part the same way
-  for (let i = 0; i < 2 && !(await c.getByText(/^Part 2 of \d+/).isVisible()); i++) { await c.getByRole("button", { name: "Back", exact: true }).click(); await shows(c.getByText(/^Part [23] of \d+/)); }
-  await shows(c.getByText(/^Part 2 of \d+/));
+  for (let i = 0; i < 2 && !(await c.locator('main [data-part="2"]').isVisible()); i++) { await c.getByRole("button", { name: "Back", exact: true }).click(); await shows(c.locator('main [data-part="2"], main [data-part="3"]')); }
+  await shows(c.locator('main [data-part="2"]'));
   const start2 = c.getByRole("group", { name: /When will the visit start/ });
   await start2.getByLabel("Day").fill("31"); await start2.getByLabel("Month").fill("2");
   await c.getByRole("button", { name: "Back", exact: true }).click();
-  step("QA-36 fail-guard: Back with an impossible date saves it, flags it on the part and says it needs a fix (never a plain \"✓ Saved\")", await shows(c.getByText(/^Part 2 of \d+/)) && await shows(c.getByRole("alert").getByRole("link", { name: /visit start.*real date/i })) && await shows(c.getByText("Saved: 1 answer needs a fix")) && await gone(c.getByText("✓ Saved")));
+  step("QA-36 fail-guard: Back with an impossible date saves it, flags it on the part and says it needs a fix (never a plain \"✓ Saved\")", await shows(c.locator('main [data-part="2"]')) && await shows(c.getByRole("alert").getByRole("link", { name: /visit start.*real date/i })) && await shows(c.getByText("Saved: 1 answer needs a fix")) && await gone(c.getByText("✓ Saved")));
   v = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, undefined, "user-P")).body;
   step("QA-36 pass: the answer is stored (never lost) and flagged underneath", qOf(v, "The application", "case.intended_stay_from")?.answer?.value === "2027-02-31" && qOf(v, "The application", "case.intended_stay_from")?.answer?.problems.length === 1);
   await c.getByRole("button", { name: "leave them for now and go back" }).click();
-  step("QA-36 pass: the person may still leave in the direction they chose", await shows(c.getByText(/^Part 1 of \d+/)));
+  step("QA-36 pass: the person may still leave in the direction they chose", await shows(c.locator('main [data-part="1"]')));
   await saveAndContinue(c);
   await start2.getByLabel("Day").fill("3"); await start2.getByLabel("Month").fill("7");
   await saveAndContinue(c);
@@ -255,7 +255,7 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await c.getByRole("button", { name: "Save and come back later" }).click();
   await shows(c.getByRole("heading", { level: 1, name: "Client questionnaire" })); // the save finished and the overview opened
   await c.reload(); await idle(c);
-  step("client: after leaving and coming back, the overview counts what is done and offers to continue", await shows(c.getByRole("button", { name: /Continue where you left off/ })) && await shows(c.getByText(/[1-9]\d* of \d+ parts done/)), await c.locator("main").textContent().then((t) => t?.slice(0, 160)));
+  step("client: after leaving and coming back, the overview counts what is done and offers to continue", await shows(c.getByRole("button", { name: /Continue where you left off/ })) && await shows(c.getByText(/[1-9]\d* of \d+ topics done/)), await c.locator("main").textContent().then((t) => t?.slice(0, 160)));
   await state(c, "client-resume", [390]);
   // Roles in the browser
   await c.goto(`${BASE}/cases`); await idle(c);
@@ -521,7 +521,7 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
     inPage.push(await p.evaluate(() => (window.__tab0 === null ? null : Math.round(performance.now() - window.__tab0))));
   };
   const backToApplication = (p) => async () => { await p.getByRole("tab", { name: /^The application/ }).click(); await p.getByRole("heading", { name: "Application details" }).waitFor(); };
-  const clientPart = (p) => async () => { await p.goto(`${BASE}/cases/${caseId}/questionnaire?part=3`); await p.getByText(/^Part 3 of \d+/).waitFor(); };
+  const clientPart = (p) => async () => { await p.goto(`${BASE}/cases/${caseId}/questionnaire?part=3`); await p.locator('main [data-part="3"]').waitFor(); };
   const none = async () => {};
   const agent = await best(o, caseView(o), none), tab = await best(o, personTab(o), backToApplication(o)), part = await best(c, clientPart(c), none);
   // The warm-up is inPage[0]; the timed clicks are inPage[1..3], in the order of tab.all.

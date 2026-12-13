@@ -103,7 +103,10 @@ ok("C6.16 BR-6 fail: an own-link channel never confirms a fact the officer confi
 // BR-7 (challenge m3): progress counted on the server.
 const sec = (o: { missing?: string[]; invalid?: number; required?: boolean; at?: string | null; groupRequired?: boolean }) => ({ answered: o.at ? 1 : 0, missing: o.missing ?? [], invalid: o.invalid ?? 0, group: o.groupRequired === undefined ? null : { required: o.groupRequired }, questions: [{ required: o.required ?? true, hidden: false, answer: o.at ? { at: o.at } : null, rows: [] }] });
 const pr = progressOf([sec({ at: "2026-11-09T14:10:00Z" }), sec({ missing: ["Date of birth"] }), sec({ invalid: 1, at: "2026-11-08T10:00:00Z" }), sec({ required: false })]);
-ok("C6.16 BR-7 pass: a part is done with nothing required missing and nothing to fix; optional parts are counted; last saved is the newest answer", pr.done === 2 && pr.asked === 4 && pr.optional === 1 && pr.saved_at === "2026-11-09T14:10:00Z" && progressWords(pr) === "2 of 4 parts done (1 optional) · last saved 9 Nov", pr);
+ok("C6.16 BR-7 pass: a part is done with nothing required missing and nothing to fix; optional parts are counted; last saved is the newest answer", pr.done === 2 && pr.asked === 4 && pr.optional === 1 && pr.saved_at === "2026-11-09T14:10:00Z" && progressWords(pr) === "2 of 4 topics done (1 optional) · last saved 9 Nov", pr);
+// QA-1127: on the client's view each page carries its topic; progress counts topics, done when all their pages are.
+const pt = progressOf([{ ...sec({ at: "2026-11-09T14:10:00Z" }), subjectId: "s-S", topic: "personal" }, { ...sec({ missing: ["Date of birth"] }), subjectId: "s-S", topic: "personal" }, { ...sec({ at: "2026-11-09T14:10:00Z" }), subjectId: "s-S", topic: "contact" }]);
+ok("C6.16 BR-7 (QA-1127) pass: three pages in two topics count 2 topics, one done (a topic with a page still missing an answer is not done)", pt.asked === 2 && pt.done === 1 && progressWords(pt).startsWith("1 of 2 topics done"), pt);
 const pr0 = progressOf([sec({ missing: ["A"] }), sec({ invalid: 2, at: "2026-11-01T00:00:00Z" })]);
 ok("C6.16 BR-7 fail: a part with a missing answer or an answer to fix is not done", pr0.done === 0 && pr0.asked === 2 && pr0.optional === 0, pr0);
 ok("C6.16 BR-7 fail: progress words carry no value, no percentage and no follow-up", !/%|1987|\?/.test(progressWords(pr)));

@@ -28,9 +28,14 @@ const clientParts = async (caseId, passed) => {
   return [...v.sections].sort((a, b) => at(a.subjectId) - at(b.subjectId)).map((s) => {
     const invalid = s.questions.some((q) => (q.group ? q.rows.some((r) => r.answer?.problems.length) : q.answer?.problems.length));
     const k = `${s.subjectId}|${s.section}`;
-    return { key: k, title: s.title, done: !v.checks.some((c) => c.subjectId === s.subjectId && c.section === s.section) && !invalid && !s.missing.length && (s.answered > 0 || passed.has(k)) };
+    // QA-1127 BR-5: a page whose questions a rule hides all is done.
+    return { key: k, title: s.title, done: !v.checks.some((c) => c.subjectId === s.subjectId && c.section === s.section) && !invalid && (s.questions.every((q) => q.hidden) || (!s.missing.length && (s.answered > 0 || passed.has(k)))) };
   });
 };
+/** QA-1127: the page line no longer reads "Part k of N · title" (the client never reads a page count); the check rebuilds
+ *  that line from the page line's data (data-part, data-parts, data-title), in the page (window.__head). */
+const HEAD_SCRIPT = () => { window.__head = () => { const e = document.querySelector("main [data-part]"); return e ? `Part ${e.dataset.part} of ${e.dataset.parts} · ${e.dataset.title}` : ""; }; };
+const mainText = (p) => p.evaluate(() => `${document.querySelector("main")?.innerText ?? ""}\n${window.__head()}`);
 const SAMPLE = { yes_no: false, text: "SAMPLE", date: "2000-01-15", number: 1, country: "India", address: { street_number: "1", street_name: "SAMPLE ROAD", city: "NEW DELHI", country: "India" } };
 const answerPart = async (caseId, key) => {
   const v = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, "user-P")).body; const s = v.sections.find((x) => `${x.subjectId}|${x.section}` === key); if (!s) return;
@@ -56,7 +61,7 @@ const nextNotDone = (parts, from) => { for (let k = 1; k < parts.length; k++) { 
     const made = await call("POST", "/runtime/cases", "user-O", { combinationId: row.combination_id, reference: ref, clientActor: "user-P", principal: { displayName: "Sample Principal Q" }, idempotencyKey: ref });
     ok(`QA-445 ${fam} setup: a case opens`, made.status < 300 && !!made.body?.id, made); if (!made.body?.id) continue;
     const caseId = made.body?.id;
-    const ctx = await b.newContext({ viewport: { width: W, height: 1000 } });
+    const ctx = await b.newContext({ viewport: { width: W, height: 1000 } }); await ctx.addInitScript(HEAD_SCRIPT);
     await ctx.addInitScript(() => { try { if (!sessionStorage.getItem("qa445")) { localStorage.setItem("xr-actor", "user-O"); sessionStorage.setItem("qa445", "1"); } } catch {} });
     const p = await ctx.newPage(); await p.goto(`${base}/cases/${caseId}`); await p.waitForLoadState("networkidle");
     const shot = (n) => SHOTS ? p.screenshot({ path: path.join(SHOTS, `qa445-${fam === "Visitor visa" ? "vv" : "sp"}-${n}-${W}.png`) }) : null;
@@ -70,7 +75,7 @@ const nextNotDone = (parts, from) => { for (let k = 1; k < parts.length; k++) { 
       // QA439-DECIDERS-FIRST: the application's parts now come right after the principal's (as the engine orders them),
       // so the visit part is opened from the overview wherever it is, and only the answers it shows are typed.
       await m.locator("li button", { hasText: /^Details of visit to Canada/ }).first().click(); await p.waitForTimeout(1200);
-      const head = /Part (\d+) of \d+ · Details of visit to Canada/.exec(await m.innerText());
+      const head = /Part (\d+) of \d+ · Details of visit to Canada/.exec(await mainText(p));
       ok("QA-445 setup: the overview opens Details of visit to Canada", !!head);
       const before = new URL(p.url()).searchParams.get("part");
       const has = async (l) => (await l.count()) > 0;
@@ -81,7 +86,7 @@ const nextNotDone = (parts, from) => { for (let k = 1; k < parts.length; k++) { 
       for (const [lg, d, mo] of [["Planned first day", "14", "06"], ["Planned last day", "20", "07"]]) { const fsx = m.locator("fieldset", { hasText: lg }); if (!(await has(fsx))) continue; await fsx.getByLabel("Day").fill(d); await fsx.getByLabel("Month").fill(mo); await fsx.getByLabel("Year").fill("2027"); }
       await shot("01-part1-filled");
       await m.getByRole("button", { name: "Save and continue" }).click(); await p.waitForTimeout(2500);
-      const after = new URL(p.url()).searchParams.get("part"); const text = await m.innerText();
+      const after = new URL(p.url()).searchParams.get("part"); const text = await mainText(p);
       ok("QA-445 setup: the part saved", /✓ Saved|Part \d+ of|Client questionnaire/.test(text));
       ok("QA-445 fail today: Save and continue on the visit part opens another part (or the overview), not the same part again", after !== before, { part: after, was: before, head: text.slice(0, 160) });
       await shot("02-after-part1");
@@ -90,14 +95,14 @@ const nextNotDone = (parts, from) => { for (let k = 1; k < parts.length; k++) { 
     }
     // The row's words, press by press.
     const passedSet = () => p.evaluate((id) => { try { return JSON.parse(localStorage.getItem(`xr-passed-${id}`) ?? "[]"); } catch { return []; } }, caseId).then((x) => new Set(x));
-    const partOf = async () => { const t = await m.innerText(); const r = /Part (\d+) of (\d+) · ([^\n]*)/.exec(t); return r ? { n: Number(r[1]), of: Number(r[2]), title: r[3].trim(), whom: (/Answering for [^\n]*|Answered once for the whole application[^\n]*/.exec(t) ?? [""])[0] } : null; };
+    const partOf = async () => { const t = await mainText(p); const r = /Part (\d+) of (\d+) · ([^\n]*)/.exec(t); return r ? { n: Number(r[1]), of: Number(r[2]), title: r[3].trim(), whom: (/Answering for [^\n]*|Answered once for the whole application[^\n]*/.exec(t) ?? [""])[0] } : null; };
     let cur = await partOf(); let parts = await clientParts(caseId, await passedSet()); let curKey = cur ? parts[cur.n - 1]?.key : null;
     const stuck = [], wrong = []; let presses = 0;
     for (let i = 0; i < PRESSES && cur; i++) {
       await answerPart(caseId, curKey);
       const was = `${cur.title}|${cur.whom}`;
       await m.getByRole("button", { name: "Save and continue" }).click(); presses++;
-      const moved = await p.waitForFunction((w) => { const t = document.querySelector("main")?.innerText ?? ""; const r = /Part \d+ of \d+ · ([^\n]*)/.exec(t); const h = r ? `${r[1].trim()}|${(/Answering for [^\n]*|Answered once for the whole application[^\n]*/.exec(t) ?? [""])[0]}` : "overview"; return (h !== w && !document.querySelector("button[aria-busy]")) || /You can fix these now/.test(t); }, was, { timeout: 30000 }).then(() => true, () => false);
+      const moved = await p.waitForFunction((w) => { const t = `${document.querySelector("main")?.innerText ?? ""}\n${window.__head()}`; const r = /Part \d+ of \d+ · ([^\n]*)/.exec(t); const h = r ? `${r[1].trim()}|${(/Answering for [^\n]*|Answered once for the whole application[^\n]*/.exec(t) ?? [""])[0]}` : "overview"; return (h !== w && !document.querySelector("button[aria-busy]")) || /You can fix these now/.test(t); }, was, { timeout: 30000 }).then(() => true, () => false);
       if (moved && await m.getByRole("button", { name: "leave them for now and continue" }).isVisible().catch(() => false)) { await m.getByRole("button", { name: "leave them for now and continue" }).click(); await p.waitForTimeout(1500); }
       const now = await partOf(); parts = await clientParts(caseId, await passedSet());
       const at = parts.findIndex((x) => x.key === curKey), want = nextNotDone(parts, at);

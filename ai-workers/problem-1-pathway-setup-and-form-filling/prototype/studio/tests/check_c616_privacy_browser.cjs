@@ -117,7 +117,8 @@ const run = Date.now().toString(36), ADDRESS = `partner.${run}@example.com`;
     // B128: the parts about their own parents are theirs to answer (in their parts list), never in the read-only list.
     const stored = JSON.parse(await b.evaluate(() => sessionStorage.getItem("xr-link-session")) ?? "{}");
     const lv = await (await fetch(`${BASE}/api/link/cases/${id}/people/${S}/questionnaire`, { headers: { authorization: `Bearer ${stored.session}` } })).json();
-    const mineParts = (lv.sections ?? []).filter((x) => x.subjectId === S || x.subjectId.startsWith(`${S}/`)).length;
+    // QA-1127: the list has one row per topic (pages of one topic share one row).
+    const mineParts = new Set((lv.sections ?? []).filter((x) => x.subjectId === S || x.subjectId.startsWith(`${S}/`)).map((x) => `${x.subjectId}|${x.topic ?? x.section}`)).size;
     const listed = await b.locator("main section:not([data-link-documents]) ul li button").count();
     const readOnly = await b.locator("section[aria-labelledby=shared] dt").allInnerTexts();
     ok("C6.16 adult: every part of theirs, their parents' included, is in their parts list; the read-only list holds only the application's answers", mineParts > 0 && listed === mineParts && (lv.sections ?? []).some((x) => x.subjectId.startsWith(`${S}/`)) && new Set(readOnly).size === readOnly.length, { mineParts, listed, readOnly: readOnly.length });
@@ -136,7 +137,7 @@ const run = Date.now().toString(36), ADDRESS = `partner.${run}@example.com`;
     await a.reload();
     await about.locator("[data-private-progress]").waitFor(T);
     const prog = await about.innerText();
-    ok("C6.16 principal: Sample Partner shows progress only (parts done of parts asked), never the answers", /Sample Partner is answering on their own link/.test(prog) && /\d+ of \d+ parts? done/.test(prog) && /private to them and the firm/.test(prog) && !(await a.locator("main").innerText()).includes("SAMPLE-BY-CLIENT-A"), prog);
+    ok("C6.16 principal: Sample Partner shows progress only (topics done of topics asked), never the answers", /Sample Partner is answering on their own link/.test(prog) && /\d+ of \d+ topics? done/.test(prog) && /private to them and the firm/.test(prog) && !(await a.locator("main").innerText()).includes("SAMPLE-BY-CLIENT-A"), prog);
     await shot(a, "10-principal-progress-390"); await axe(a, "the principal's progress-only card");
 
     // ---- Case officer, 1440 px: Own links and privacy; take back with a reason.

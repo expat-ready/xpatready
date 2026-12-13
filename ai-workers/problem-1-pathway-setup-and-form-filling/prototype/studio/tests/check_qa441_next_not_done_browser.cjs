@@ -33,14 +33,16 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     return p;
   };
   // The part shown, or null on the overview (review m3: no wait when there is no part line).
-  const partOf = async (p) => { const l = p.getByText(/^Part \d+ of \d+/).first(); const t = (await l.count()) ? await l.innerText() : ""; const m = /^Part (\d+) of (\d+) · (.*)$/.exec(t.trim()); return m ? { n: Number(m[1]), of: Number(m[2]), title: m[3] } : null; };
-  const openPart = async (p, caseId, n) => { await p.goto(`${BASE}/cases/${caseId}/questionnaire?part=${n}`); await p.getByText(new RegExp(`^Part ${n} of \\d+`)).waitFor({ timeout: 30000 }); };
+  // QA-1127: the page line names whom, the topic and "page i of k"; its data-part, data-parts and data-title give the
+  // page's place among all pages and its own title.
+  const partOf = async (p) => { const l = p.locator("main [data-part]").first(); if (!(await l.count())) return null; return { n: Number(await l.getAttribute("data-part")), of: Number(await l.getAttribute("data-parts")), title: await l.getAttribute("data-title") }; };
+  const openPart = async (p, caseId, n) => { await p.goto(`${BASE}/cases/${caseId}/questionnaire?part=${n}`); await p.locator(`main [data-part="${n}"]`).waitFor({ timeout: 30000 }); };
   /** Press Save and continue and wait until the client has left part `from` (another part, or the overview), or the
    *  summary shows; a wait that times out is a failed step naming it (review m2), never silent. */
   const settled = (p, why) => p.waitForFunction(() => !document.querySelector("button[aria-busy]"), undefined, { timeout: 15000 }).then(() => true, () => { step(`${why}: the page settles (no busy button)`, false); return false; });
   const saveAndContinue = async (p, from) => {
     await p.getByRole("button", { name: "Save and continue" }).click();
-    const left = await p.waitForFunction((n) => { const t = document.querySelector("main")?.innerText ?? ""; return !new RegExp(`(^|\\n)Part ${n} of \\d+`).test(t) || /You can fix these now/.test(t); }, from, { timeout: 30000 }).then(() => true, () => false);
+    const left = await p.waitForFunction((n) => { const t = document.querySelector("main")?.innerText ?? ""; return !document.querySelector(`main [data-part="${n}"]`) || /You can fix these now/.test(t); }, from, { timeout: 30000 }).then(() => true, () => false);
     if (!left) step(`Save and continue on Part ${from}: the client leaves the part or sees the summary within 30 s`, false);
     await settled(p, `Save and continue on Part ${from}`);
   };
@@ -58,12 +60,12 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
 
   // (1) Every part done: Client A comes back, edits part 1, Save and continue → the overview.
   let p = await comeBack();
-  await p.goto(`${BASE}/cases/${fam}/questionnaire`); await p.getByText(/parts done/).waitFor({ timeout: 30000 });
-  const done = /(\d+) of (\d+) parts done/.exec(await p.locator("main").innerText());
-  const total = Number(done?.[2] ?? 0);
-  step("(1) Client A comes back: every part is answered (N of N parts done)", !!done && done[1] === done[2] && total > 3 && await overview(p), done?.[0]);
+  await p.goto(`${BASE}/cases/${fam}/questionnaire`); await p.getByText(/topics done/).waitFor({ timeout: 30000 });
+  const done = /(\d+) of (\d+) topics done/.exec(await p.locator("main").innerText());
+  const topics = Number(done?.[2] ?? 0);
+  step("(1) Client A comes back: every topic is answered (N of N topics done)", !!done && done[1] === done[2] && topics > 3 && await overview(p), done?.[0]);
   await openPart(p, fam, 1);
-  const first = await partOf(p);
+  const first = await partOf(p), total = first?.of ?? 0; // the pages (the last page is page `total`)
   const before = await funds(p).inputValue();
   const edited = String(Number(before || 0) + 500);
   await funds(p).fill(edited);
@@ -85,9 +87,9 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const put = await api(`/runtime/cases/${fam}/answers/${clientA}/person.email`, { method: "PUT", actor: "user-P", data: { value: "not-an-email", expectedId: email?.answer?.id ?? null } });
   step("(2) setup: Client A's email saved earlier, failing its check", put.status === 200 && (put.body?.answer?.problems ?? []).length > 0, { status: put.status });
   p = await comeBack();
-  await p.goto(`${BASE}/cases/${fam}/questionnaire`); await p.getByText(/parts done/).waitFor({ timeout: 30000 });
+  await p.goto(`${BASE}/cases/${fam}/questionnaire`); await p.getByText(/topics done/).waitFor({ timeout: 30000 });
   // The part that needs fixing, by its place in the client's own order (the overview's "Continue where you left off").
-  await p.getByRole("button", { name: /Continue where you left off/ }).click(); await p.getByText(/^Part \d+ of \d+/).waitFor({ timeout: 30000 });
+  await p.getByRole("button", { name: /Continue where you left off/ }).click(); await p.locator("main [data-part]").waitFor({ timeout: 30000 });
   const target = await partOf(p);
   step("(2) the part that needs fixing is Client A's Contact information, with done parts between part 1 and it", /^Contact information/.test(target?.title ?? "") && target.n > 2, target);
   await openPart(p, fam, 1);
@@ -109,10 +111,10 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const summary = p.getByRole("button", { name: "leave them for now and continue" });
   step("(4) the part that needs fixing keeps the client, with the summary (P-47, QA-36)", (await partOf(p))?.n === target?.n && await summary.isVisible().catch(() => false));
   await summary.click();
-  const left4 = await p.waitForFunction(() => !/(^|\n)Part \d+ of \d+/.test(document.querySelector("main")?.innerText ?? ""), undefined, { timeout: 15000 }).then(() => true, () => false);
+  const left4 = await p.waitForFunction(() => !document.querySelector("main [data-part]"), undefined, { timeout: 15000 }).then(() => true, () => false);
   if (!left4) step("(4) \"leave them for now and continue\": the client leaves the part within 15 s", false, await partOf(p));
   const main4 = await p.locator("main").innerText();
-  step("(4) QA-441: \"leave them for now and continue\" → the overview, as no other part is left (not the next part, done)", (await partOf(p)) === null && new RegExp(`${total - 1} of ${total} parts done`).test(main4), (await partOf(p)) ?? main4.slice(0, 200));
+  step("(4) QA-441: \"leave them for now and continue\" → the overview, as no other part is left (not the next part, done)", (await partOf(p)) === null && new RegExp(`${topics - 1} of ${topics} topics done`).test(main4), (await partOf(p)) ?? main4.slice(0, 200));
   await p.screenshot({ path: path.join(SHOTS, "qa441-4-overview-one-left-1440.png"), fullPage: false });
   await p.context().close();
 

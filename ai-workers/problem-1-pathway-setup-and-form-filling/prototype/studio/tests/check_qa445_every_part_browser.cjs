@@ -34,10 +34,17 @@ const clientParts = async (caseId, passed) => {
   return [...v.sections].sort((a, b) => at(a.subjectId) - at(b.subjectId)).map((s) => {
     const k = `${s.subjectId}|${s.section}`;
     const invalid = s.questions.some((q) => (q.group ? q.rows.some((r) => r.answer?.problems.length) : q.answer?.problems.length));
-    const done = !v.checks.some((c) => c.subjectId === s.subjectId && c.section === s.section) && !invalid && !s.missing.length && (s.answered > 0 || passed.has(k));
-    return { key: k, title: s.title, done };
+    // QA-1127 BR-5: a page whose questions a rule hides all is done.
+    const done = !v.checks.some((c) => c.subjectId === s.subjectId && c.section === s.section) && !invalid && (s.questions.every((q) => q.hidden) || (!s.missing.length && (s.answered > 0 || passed.has(k))));
+    return { key: k, title: s.title, topic: `${s.subjectId}|${s.topic ?? s.section}`, topicTitle: s.topic_title ?? s.title, done };
   });
 };
+/** QA-1127: the overview lists topics (each once, where its first page is), each done when all its pages are. */
+const topicsOf = (parts) => { const m = new Map(); for (const x of parts) { const t = m.get(x.topic) ?? m.set(x.topic, { title: x.topicTitle, done: true }).get(x.topic); t.done = t.done && x.done; } return [...m.values()]; };
+/** QA-1127: the page line no longer reads "Part k of N · title" (the client never reads a page count); the checks rebuild
+ *  that line from the page line's data (data-part, data-parts, data-title), in the page (window.__head) and here. */
+const HEAD_SCRIPT = () => { window.__head = () => { const e = document.querySelector("main [data-part]"); return e ? `Part ${e.dataset.part} of ${e.dataset.parts} · ${e.dataset.title}` : ""; }; };
+const mainText = (p) => p.evaluate(() => `${document.querySelector("main")?.innerText ?? ""}\n${window.__head()}`);
 /** Before a press, the client's required single questions on this part are answered through the client's own route
  *  (as if typed on another device): the press then saves nothing new, the part passes (done) and Save and continue must
  *  move on. A list of entries (a group) is left: that part keeps the client with its summary, the other path. */
@@ -71,24 +78,25 @@ const nextNotDone = (parts, from) => { for (let k = 1; k < parts.length; k++) { 
     for (const [role, name] of family) added.push((await call("POST", `/runtime/cases/${caseId}/people`, "user-O", { role, displayName: name })).status);
     ok(`C6.2 QA-445 ${label}: setup: a family case of ${family.length + 1} opens`, made.status < 300 && !!caseId && added.every((s) => s < 300), { made: made.status, added });
     if (!caseId) continue;
-    const ctx = await b.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
+    const ctx = await b.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" }); await ctx.addInitScript(HEAD_SCRIPT);
     await ctx.addInitScript(() => { try { if (!sessionStorage.getItem("qa445w")) { localStorage.setItem("xr-actor", "user-O"); sessionStorage.setItem("qa445w", "1"); } } catch { /* ignore */ } });
     const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
     // The officer's case page (its client card caches the client's view under the officer), then the hand-off, in-app.
     await p.goto(`${BASE}/cases/${caseId}`);
     await p.locator("[data-client-card-next], [data-handoff=client]").first().waitFor({ timeout: 60000 });
     await p.getByRole("button", { name: "Hand to Client A (simulated)" }).click();
-    await p.getByText(/parts done/).waitFor({ timeout: 30000 });
+    await p.getByText(/topics done/).waitFor({ timeout: 30000 });
     const main = p.locator("main");
     // The overview's parts, in its order (one list per person), and its count.
     const overview = await p.locator("main section[aria-labelledby^='p-'] li button > span:first-child").allInnerTexts();
-    const count = /(\d+) of (\d+) parts done/.exec(await main.innerText());
+    const count = /(\d+) of (\d+) topics done/.exec(await main.innerText());
     const passed = () => p.evaluate((id) => { try { return JSON.parse(localStorage.getItem(`xr-passed-${id}`) ?? "[]"); } catch { return []; } }, caseId).then((x) => new Set(x));
     const first = await clientParts(caseId, new Set());
-    ok(`C6.2 QA-445 ${label}: the overview lists the client's ${first.length} parts in the questionnaire's order, "0 of ${first.length} parts done"`, overview.length === first.length && overview.every((t, i) => t === first[i].title) && count?.[1] === "0" && Number(count?.[2]) === first.length, { overview: overview.length, parts: first.length, count: count?.[0] });
+    const firstTopics = topicsOf(first);
+    ok(`C6.2 QA-445 ${label}: the overview lists the client's ${firstTopics.length} topics (${first.length} pages) in the questionnaire's order, "${firstTopics.filter((t) => t.done).length} of ${firstTopics.length} topics done"`, overview.length === firstTopics.length && overview.every((t, i) => t === firstTopics[i].title) && Number(count?.[1]) === firstTopics.filter((t) => t.done).length && Number(count?.[2]) === firstTopics.length, { overview: overview.length, topics: firstTopics.length, count: count?.[0] });
     await p.getByRole("button", { name: "Start", exact: true }).click();
-    const partOf = async () => { const l = main.getByText(/^Part \d+ of \d+ · /).first(); if (!(await l.count())) return null; const m = /^Part (\d+) of (\d+) · (.*)$/.exec((await l.innerText()).trim()); return m ? { n: Number(m[1]), of: Number(m[2]), title: m[3] } : null; };
-    await main.getByText(/^Part 1 of \d+ · /).waitFor({ timeout: 15000 });
+    const partOf = async () => { const m = /^Part (\d+) of (\d+) · (.*)$/.exec(await p.evaluate(() => window.__head())); return m ? { n: Number(m[1]), of: Number(m[2]), title: m[3] } : null; };
+    await main.locator('[data-part="1"]').waitFor({ timeout: 15000 });
     // A part is known by its person and section (a save can add or drop parts: a "number" can name another part).
     let cur = await partOf(), presses = 0, summaries = 0, answered = 0;
     const stuck = [], wrong = [], counter = [];
@@ -102,9 +110,9 @@ const nextNotDone = (parts, from) => { for (let k = 1; k < parts.length; k++) { 
       answered += await answerPart(caseId, curKey);
       // The part's title and the line naming whom it is for: a new part, or the overview, changes it. Not its number or
       // the total: a save can add or drop parts before it while the client is still on it (the address is corrected).
-      const head = () => p.evaluate(() => { const t = document.querySelector("main")?.innerText ?? ""; const m = /Part (\d+) of \d+ · ([^\n]*)/.exec(t); return m ? `${m[2]} | ${(/Answering for [^\n]*|Answered once for the whole application[^\n]*/.exec(t) ?? [""])[0]}` : "overview"; });
+      const head = () => p.evaluate(() => { const t = `${document.querySelector("main")?.innerText ?? ""}\n${window.__head()}`; const m = /Part (\d+) of \d+ · ([^\n]*)/.exec(t); return m ? `${m[2]} | ${(/Answering for [^\n]*|Answered once for the whole application[^\n]*/.exec(t) ?? [""])[0]}` : "overview"; });
       const was = await head();
-      const left = (w, summaryToo) => p.waitForFunction(([w, x]) => { const t = document.querySelector("main")?.innerText ?? ""; const m = /Part (\d+) of \d+ · ([^\n]*)/.exec(t); const h = m ? `${m[2]} | ${(/Answering for [^\n]*|Answered once for the whole application[^\n]*/.exec(t) ?? [""])[0]}` : "overview"; return (h !== w && !document.querySelector("button[aria-busy]")) || (x && /You can fix these now/.test(t)); }, [w, summaryToo], { timeout: 30000 }).then(() => true, () => false);
+      const left = (w, summaryToo) => p.waitForFunction(([w, x]) => { const t = `${document.querySelector("main")?.innerText ?? ""}\n${window.__head()}`; const m = /Part (\d+) of \d+ · ([^\n]*)/.exec(t); const h = m ? `${m[2]} | ${(/Answering for [^\n]*|Answered once for the whole application[^\n]*/.exec(t) ?? [""])[0]}` : "overview"; return (h !== w && !document.querySelector("button[aria-busy]")) || (x && /You can fix these now/.test(t)); }, [w, summaryToo], { timeout: 30000 }).then(() => true, () => false);
       await main.getByRole("button", { name: "Save and continue" }).click(); presses++;
       let moved = await left(was, true), viaSummary = false;
       if (moved && await main.getByRole("button", { name: "leave them for now and continue" }).isVisible().catch(() => false)) {
@@ -128,10 +136,10 @@ const nextNotDone = (parts, from) => { for (let k = 1; k < parts.length; k++) { 
     ok(`C6.2 QA-445 ${label}: when the walk came back round, every part not done had been reached (${seen.size} parts met; ${parts.length} now)`, left.length === 0, left.slice(0, 3));
     ok(`C6.2 QA-445 ${label}: "Part k of N" names the k-th part of the client's view and N its count, before and after every press`, counter.length === 0, counter.slice(0, 3));
     // The overview, at the end, lists the same parts in the same order.
-    await p.goto(`${BASE}/cases/${caseId}/questionnaire`); await p.getByText(/parts done/).waitFor({ timeout: 30000 });
+    await p.goto(`${BASE}/cases/${caseId}/questionnaire`); await p.getByText(/topics done/).waitFor({ timeout: 30000 });
     const end = await p.locator("main section[aria-labelledby^='p-'] li button > span:first-child").allInnerTexts();
-    const endCount = /(\d+) of (\d+) parts done/.exec(await main.innerText());
-    ok(`C6.2 QA-445 ${label}: at the end the overview lists the client's ${parts.length} parts in the same order, with ${parts.filter((x) => x.done).length} done`, end.length === parts.length && end.every((t, i) => t === parts[i].title) && Number(endCount?.[2]) === parts.length && Number(endCount?.[1]) === parts.filter((x) => x.done).length, { overview: end.length, parts: parts.length, count: endCount?.[0] });
+    const endCount = /(\d+) of (\d+) topics done/.exec(await main.innerText()), endTopics = topicsOf(parts);
+    ok(`C6.2 QA-445 ${label}: at the end the overview lists the client's ${endTopics.length} topics in the same order, with ${endTopics.filter((x) => x.done).length} done`, end.length === endTopics.length && end.every((t, i) => t === endTopics[i].title) && Number(endCount?.[2]) === endTopics.length && Number(endCount?.[1]) === endTopics.filter((x) => x.done).length, { overview: end.length, topics: endTopics.length, count: endCount?.[0] });
     await ctx.close();
   }
   // Review M2 (#1671): a press that leaves directly (the part passes, no summary) while parts were added or dropped BEFORE
@@ -154,28 +162,31 @@ const nextNotDone = (parts, from) => { for (let k = 1; k < parts.length; k++) { 
       if ((await clientParts(caseId, new Set())).find((y) => y.key === x.key)?.done) { pick = x; break; }
     }
     ok(`C6.2 QA-445 shift (${way}): setup: a Visitor visa case of a principal and a child, with a child's part that ${way === "direct" ? "passes" : "is not done"}`, made.status < 300 && !!child && !!pick, { made: made.status, child, pick });
-    const ctx = await b.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
+    const ctx = await b.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" }); await ctx.addInitScript(HEAD_SCRIPT);
     await ctx.addInitScript(() => { try { if (!sessionStorage.getItem("qa445s")) { localStorage.setItem("xr-actor", "user-O"); sessionStorage.setItem("qa445s", "1"); } } catch { /* ignore */ } });
     const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
     await p.goto(`${BASE}/cases/${caseId}`);
     await p.locator("[data-client-card-next], [data-handoff=client]").first().waitFor({ timeout: 60000 });
     await p.getByRole("button", { name: "Hand to Client A (simulated)" }).click();
-    await p.getByText(/parts done/).waitFor({ timeout: 30000 });
-    await p.locator(`main section[aria-labelledby='p-${child}'] li button`, { hasText: pick?.title ?? "-" }).first().click();
-    const main = p.locator("main"); const line = main.getByText(/^Part \d+ of \d+ · /).first();
+    await p.getByText(/topics done/).waitFor({ timeout: 30000 });
+    // QA-1127: the overview opens a topic at its first page not done; the picked page is opened by its address (the
+    // hand-off's ?from= kept), as "Continue" and a link do.
+    const pickAt = (await clientParts(caseId, new Set())).findIndex((y) => y.key === pick?.key) + 1, u = new URL(p.url());
+    u.searchParams.set("part", String(pickAt)); await p.goto(u.toString());
+    const main = p.locator("main"); const line = main.locator("[data-part]").first();
     await line.waitFor({ timeout: 15000 });
-    const before = /^Part (\d+) of (\d+) · (.*)$/.exec((await line.innerText()).trim());
+    const before = /^Part (\d+) of (\d+) · (.*)$/.exec(await p.evaluate(() => window.__head()));
     // The principal's Personal details answered (as if on another device): marital status and the rest decide which of
     // the principal's parts are asked, and the principal's parts come before the child's.
     const principal = made.body?.people?.find?.((x) => x.role === "principal")?.subject_id ?? (await call("GET", `/runtime/cases/${caseId}`, "user-O")).body?.people?.find((x) => x.role === "principal")?.subject_id;
     const decided = await answerPart(caseId, `${principal}|personal_details`);
-    const was = await main.innerText();
+    const was = await mainText(p);
     await main.getByRole("button", { name: "Save and continue" }).click();
-    const left = await p.waitForFunction((w) => { const t = document.querySelector("main")?.innerText ?? ""; const m = /Part \d+ of \d+ · ([^\n]*)/.exec(t); const a = (/Answering for [^\n]*/.exec(t) ?? [""])[0]; const wm = /Part \d+ of \d+ · ([^\n]*)/.exec(w); const wa = (/Answering for [^\n]*/.exec(w) ?? [""])[0]; return !document.querySelector("button[aria-busy]") && (/You can fix these now/.test(t) || !m || m[1] !== wm?.[1] || a !== wa); }, was, { timeout: 30000 }).then(() => true, () => false);
+    const left = await p.waitForFunction((w) => { const t = `${document.querySelector("main")?.innerText ?? ""}\n${window.__head()}`; const m = /Part \d+ of \d+ · ([^\n]*)/.exec(t); const a = (/Answering for [^\n]*/.exec(t) ?? [""])[0]; const wm = /Part \d+ of \d+ · ([^\n]*)/.exec(w); const wa = (/Answering for [^\n]*/.exec(w) ?? [""])[0]; return !document.querySelector("button[aria-busy]") && (/You can fix these now/.test(t) || !m || m[1] !== wm?.[1] || a !== wa); }, was, { timeout: 30000 }).then(() => true, () => false);
     const viaSummary = /You can fix these now/.test(await main.innerText());
     const parts = await clientParts(caseId, await p.evaluate((id) => { try { return JSON.parse(localStorage.getItem(`xr-passed-${id}`) ?? "[]"); } catch { return []; } }, caseId).then((x) => new Set(x)));
     const at = parts.findIndex((x) => x.key === pick?.key), want = nextNotDone(parts, at);
-    const now = /^Part (\d+) of (\d+) · (.*)$/.exec(((await line.count()) ? await line.innerText() : "").trim());
+    const now = /^Part (\d+) of (\d+) · (.*)$/.exec(await p.evaluate(() => window.__head()));
     const landedKey = now ? parts[Number(now[1]) - 1]?.key : null;
     ok(`C6.2 QA-445 shift (${way}): the answers moved the open part's place in the list (parts added or dropped before it)`, decided > 0 && at >= 0 && at !== Number(before?.[1] ?? 0) - 1, { decided, before: before?.[1], now: at + 1 });
     if (way === "summary") {

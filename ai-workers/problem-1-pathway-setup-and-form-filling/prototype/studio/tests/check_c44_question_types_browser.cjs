@@ -77,7 +77,7 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
     const toPart = async (loc) => {
       for (let k = 1; k <= 60; k++) {
         await c.goto(`${BASE}/cases/${caseId}/questionnaire?part=${k}`);
-        await c.getByText(/^Part \d+ of \d+/).first().waitFor({ timeout: WAIT }).catch(() => {}); await idle(c);
+        await c.locator("[data-part]").first().waitFor({ timeout: WAIT }).catch(() => {}); await idle(c);
         if (await loc.count()) return true;
       }
       return false;

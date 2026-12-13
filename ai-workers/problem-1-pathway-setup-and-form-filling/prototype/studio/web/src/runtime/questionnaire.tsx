@@ -470,11 +470,46 @@ function nextNotDone(parts: Section[], from: number, after: number, passed: Set<
   return null;
 }
 const partKey = (s: Section) => `${s.subjectId}|${s.section}`;
+/** QA-1127: a page's topic (the client counts topics; pages are short steps inside one). A view without topics (an older
+ *  server) reads each page as its own topic. */
+const topicKey = (s: Section) => `${s.subjectId}|${s.topic ?? s.section}`;
+const topicTitle = (s: Section) => s.topic_title ?? s.title;
+/** The topics of a view in the order their first page shows, each with its pages (indexes into `parts`). */
+function topicsOf(parts: Section[]): { key: string; subjectId: string; title: string; pages: number[] }[] {
+  const out = new Map<string, { key: string; subjectId: string; title: string; pages: number[] }>();
+  parts.forEach((s, i) => { const k = topicKey(s); (out.get(k) ?? out.set(k, { key: k, subjectId: s.subjectId, title: topicTitle(s), pages: [] }).get(k)!).pages.push(i); });
+  return [...out.values()];
+}
+/** A topic's state from its pages' states: Done when every page is; a page to fix or check names the topic's state. */
+function topicState(pages: Section[], passed: Set<string>, checks: ViewCheck[]) {
+  const st = pages.map((s) => partState(s, passed, checks));
+  if (st.every((x) => x.done)) return { tone: "ok", text: "Done", done: true };
+  const bad = st.find((x) => x.tone === "danger") ?? st.find((x) => x.text === "Check answers");
+  if (bad) return bad;
+  const done = st.filter((x) => x.done).length, started = pages.some((s) => s.answered);
+  if (!done && !started) return st.length === 1 ? st[0] : { tone: "neutral", text: "Not started", done: false };
+  // Lead 7's condition (QA-1127): the client never reads a page count, so a topic part-way through says so in words.
+  return { tone: "warn", text: st.length === 1 ? st[0].text : "In progress", done: false };
+}
+
+/** QA-1127: "Client A · Personal details" (a relative's topic is named for them, so their name is said once). The client
+ *  never reads a page count (Lead 7's condition): pages are steps, topics are what is counted. */
+function pageLine(parts: Section[], index: number) {
+  const s = parts[index], t = topicTitle(s);
+  return t === s.about_label ? t : `${s.about_label} · ${t}`;
+}
+/** The topics done, for the bar on a page (the same count as the overview's line). */
+function topicsDone(parts: Section[], passed: Set<string>, checks: ViewCheck[]) {
+  const topics = topicsOf(parts);
+  return { done: topics.filter((t) => topicState(t.pages.map((i) => parts[i]), passed, checks).done).length, of: topics.length };
+}
 
 function partState(s: Section, passed: Set<string>, checks: ViewCheck[] = []) {
   if (checks.some((c) => c.subjectId === s.subjectId && c.section === s.section)) return { tone: "warn", text: "Check answers", done: false };
   const invalid = s.questions.some((q) => (q.group ? q.rows.some((r) => r.answer?.problems.length) : q.answer?.problems.length));
   if (invalid) return { tone: "danger", text: "Needs fixing", done: false };
+  // QA-1127 BR-5: a page whose questions a rule hides all asks nothing now: done, skipped by Save and continue.
+  if (s.questions.length && s.questions.every((q) => q.hidden)) return { tone: "ok", text: "Nothing to answer", done: true };
   if (s.missing.length) return { tone: s.answered ? "warn" : "neutral", text: s.answered ? `${s.missing.length} to answer` : "Not started", done: false };
   if (!s.answered && !passed.has(`${s.subjectId}|${s.section}`)) return { tone: "neutral", text: "Optional", done: false };
   return { tone: "ok", text: "Done", done: true };
@@ -513,7 +548,8 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
   const io = React.useContext(QuestionnaireIoContext), link = io.mode === "link";
   const [params] = useSearchParams(), from = params.get("from"); // BK-4c: who handed the questionnaire over
   const passed = passedParts(view.case.id);
-  const parts = view.sections, done = parts.filter((s) => partState(s, passed, view.checks).done).length;
+  const parts = view.sections, topics = topicsOf(parts);
+  const done = topics.filter((t) => topicState(t.pages.map((i) => parts[i]), passed, view.checks).done).length;
   const next = parts.findIndex((s) => !partState(s, passed, view.checks).done);
   // C6.16: a person kept private from the client has no parts here, only their progress; Send to … sits under each adult.
   const privacy = usePeoplePrivacy(link ? null : view.case.id);
@@ -529,8 +565,8 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
       </div>
       <RecordedForYou view={view} open={open} />
       <div className="rounded-xl border border-border bg-surface-raised p-4">
-        <p className="text-sm font-medium">{done} of {parts.length} parts done</p>
-        <div className="mt-2 h-2 rounded-full bg-text/10" role="progressbar" aria-valuemin={0} aria-valuemax={parts.length} aria-valuenow={done} aria-label="Parts done"><div className="h-2 rounded-full bg-primary" style={{ width: `${(100 * done) / Math.max(parts.length, 1)}%` }} /></div>
+        <p className="text-sm font-medium" data-topics={topics.length}>{done} of {topics.length} topics done</p>
+        <div className="mt-2 h-2 rounded-full bg-text/10" role="progressbar" aria-valuemin={0} aria-valuemax={topics.length} aria-valuenow={done} aria-label="Topics done"><div className="h-2 rounded-full bg-primary" style={{ width: `${(100 * done) / Math.max(topics.length, 1)}%` }} /></div>
         {next >= 0 ? <Button className="mt-4 h-11 w-full text-base" onClick={() => open(next)}>{done ? "Continue where you left off" : "Start"} <ChevronRight /></Button> : <Notice tone="ok" className="mt-4" title="Every part is answered">Your officer reviews your answers and may ask you about some of them.
           {/* BK-4c (BR-2, BR-4): back to whoever handed over (?from=, a firm person), on the case page; never on a person's own link. */}
           {/* Review m3: only to the person who handed it over in this tab (a hand-typed ?from= of anyone else shows nothing). */}
@@ -543,12 +579,14 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
           {!link && lineOf(id) ? <PrincipalPersonLine caseId={view.case.id} person={lineOf(id)!} /> : null}
           {priv.some((p) => p.subject_id === id) ? (lineOf(id) ? null : <PrivateProgress label={label} progress={priv.find((p) => p.subject_id === id)!.progress} />) : (
           <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-raised">
-            {parts.map((s, i) => [s, i] as const).filter(([s]) => s.subjectId === id).map(([s, i]) => {
-              const st = partState(s, passed, view.checks);
+            {topics.filter((t) => t.subjectId === id).map((t) => {
+              const pages = t.pages.map((i) => parts[i]), st = topicState(pages, passed, view.checks);
+              // Open the topic at its first page not done (its first page when all are).
+              const at = t.pages.find((i) => !partState(parts[i], passed, view.checks).done) ?? t.pages[0];
               return (
-                <li key={s.section}>
-                  <button className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-text/5 focus-visible:outline-2 focus-visible:outline-primary" onClick={() => open(i)}>
-                    <span className="flex-1">{s.title}</span>
+                <li key={t.key} data-topic={t.key}>
+                  <button className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-text/5 focus-visible:outline-2 focus-visible:outline-primary" onClick={() => open(at)}>
+                    <span className="flex-1">{t.title}</span>
                     <Pill tone={st.tone}>{st.tone === "ok" ? <Check className="size-3" aria-hidden /> : null}{st.text}</Pill>
                     <ChevronRight className="size-4 text-text-muted" aria-hidden />
                   </button>
@@ -676,8 +714,9 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
         <button className="flex min-h-11 items-center gap-1 font-medium text-text-link hover:underline" disabled={status === "saving"} onClick={() => void back()}><ArrowLeft className="size-4" aria-hidden />Back</button>
         <span role="status" className={cn("text-[13px]", status === "failed" || (needFix && !d.dirty.length) ? "text-text-danger" : "text-text-ok")}>{status === "saving" ? "Saving…" : status === "failed" ? "Some answers were not saved" : d.dirty.length ? "" : needFix ? `Saved: ${needFix} answer${needFix === 1 ? " needs" : "s need"} a fix` : status === "saved" || part.answered ? "✓ Saved" : ""}</span>
       </div>
-      <p className="text-[13px] text-text-muted">Part {index + 1} of {total} · {part.title}</p>
-      <div className="mb-4 mt-1.5 h-1.5 rounded-full bg-text/10" aria-hidden><div className="h-1.5 rounded-full bg-primary" style={{ width: `${(100 * (index + 1)) / total}%` }} /></div>
+      {/* QA-1127: whom it is about and the topic; the bar shows topics done, as the overview does (no page count). */}
+      <p className="text-sm text-text-muted" data-part={index + 1} data-parts={total} data-title={part.title}>{pageLine(view.sections, index)}</p>
+      <div className="mb-4 mt-1.5 h-1.5 rounded-full bg-text/10" aria-hidden>{(() => { const t = topicsDone(view.sections, passedParts(caseId), view.checks); return <div className="h-1.5 rounded-full bg-primary" style={{ width: `${(100 * t.done) / Math.max(t.of, 1)}%` }} />; })()}</div>
 
       {summary && (listed.length || groupOpen) ? (
         <div ref={summaryRef} tabIndex={-1} role="alert" aria-labelledby="problem-title" className={cn("mb-4 rounded-lg border-2 bg-surface-raised p-4 outline-none", errorsListed ? "border-danger" : "border-warn")}>

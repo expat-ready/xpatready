@@ -1,6 +1,6 @@
 // PL-17 (R1.80, UX-12, CR-360): the family's client questionnaire in a real browser, as the client, on the finished story.
 //  * API: every part that is not a repeating list or a relative holds at most 5 questions; each relative is one part.
-//  * 375 px (a phone): every part opens by its ?part= address, reads "Part n of N" with the same N throughout (QA-388),
+//  * 375 px (a phone): every part opens by its ?part= address, its page line keeps the same total N throughout (QA-388),
 //    shows at most 5 questions on a part that is not a list or a relative, never scrolls sideways; axe-core (WCAG 2.2 AA)
 //    finds nothing serious or critical on the first parts, a relative's part and a list's part.
 //  * 1024 and 1440 px: the first part and a relative's part, the same N, no sideways scroll, axe the same.
@@ -54,7 +54,7 @@ ok("PL17-B1 setup: the finished story is done and names its family case", story?
 if (!caseId) { await b.close(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(1); }
 
 // 2. The client's view, by the API.
-type Part = { subjectId: string; section: string; title: string; group: unknown; questions: { fact: string; hidden: boolean; group: string | null }[] };
+type Part = { subjectId: string; section: string; title: string; topic?: string; group: unknown; questions: { fact: string; hidden: boolean; group: string | null }[] };
 const view = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, undefined, CLIENT)).body as { sections: Part[]; case: { people: { subject_id: string; role: string }[] } } | null;
 // In the page's order (web/src/runtime/questionnaire.tsx byPerson, the client's: engine/runtime/person-rank.ts): person by
 // person, a relative right after their person, the application after the principal and theirs (QA439-DECIDERS-FIRST).
@@ -65,7 +65,8 @@ ok("PL17-A1 the client reads their questionnaire", parts.length > 0, parts.lengt
 const long = parts.filter((p) => !list(p) && !relative(p) && p.questions.length > BOXES);
 ok(`PL17-A2 every part that is not a repeating list or a relative holds at most ${BOXES} questions`, long.length === 0, long.map((p) => `${p.title}: ${p.questions.length}`));
 const rel = [...new Set(parts.filter(relative).map((p) => p.subjectId))];
-ok("PL17-A3 each relative is one part", rel.length > 0 && rel.every((id) => parts.filter((p) => p.subjectId === id).length === 1), rel.map((id) => parts.filter((p) => p.subjectId === id).length));
+// QA-1127: a relative is one topic (their pages hold at most 5 boxes each, check_qa1127_topics_browser.ts).
+ok("PL17-A3 each relative is one topic", rel.length > 0 && rel.every((id) => new Set(parts.filter((p) => p.subjectId === id).map((p) => p.topic)).size === 1), rel.map((id) => parts.filter((p) => p.subjectId === id).length));
 const over = parts.filter((p) => p.questions.length > BOXES).map((p) => `${list(p) ? "list" : "relative"} ${p.title}: ${p.questions.length}`);
 console.log(`      parts ${parts.length}; over ${BOXES} questions (lists and relatives, kept whole): ${over.length} — ${over.join("; ")}`);
 
@@ -73,8 +74,9 @@ console.log(`      parts ${parts.length}; over ${BOXES} questions (lists and rel
 const errors: string[] = [];
 async function open(p: Page, n: number) {
   await p.goto(`${BASE}/cases/${caseId}/questionnaire?part=${n}`);
-  await p.getByText(new RegExp(`^Part ${n} of \\d+`)).first().waitFor({ timeout: 20_000 });
-  const total = Number((await p.getByText(/^Part \d+ of \d+/).first().innerText()).match(/of (\d+)/)?.[1] ?? NaN);
+  // QA-1127: the page line names whom and the topic (no page count); its data gives the page's place and the total.
+  await p.locator(`main [data-part="${n}"]`).waitFor({ timeout: 20_000 });
+  const total = Number(await p.locator("main [data-part]").first().getAttribute("data-parts"));
   const boxes = await p.locator('form [id^="f-"]:not([id$="-note"]):not([id$="-countries"])').evaluateAll((xs) => xs.filter((x) => !x.closest("section[aria-label^='Entry']")).length);
   const sideways = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   return { total, boxes, sideways };
@@ -97,7 +99,7 @@ for (const [W, H] of [[375, 812], [1024, 768], [1440, 900]] as const) {
     if (r.sideways > 0) wide.push(n);
     if (n === 1 || n === firstRelative || (W === 375 && (n === 2 || n === 3 || n === firstList))) await axe(p, `PL17-W ${W}px part ${n} (${part.title})`);
   }
-  ok(`PL17-W ${W}px: "Part n of N" keeps N = ${parts.length} on every part opened (${walk.length})`, totals.size === 1 && totals.has(parts.length), [...totals]);
+  ok(`PL17-W ${W}px: the page total (the page line's data) keeps N = ${parts.length} on every part opened (${walk.length})`, totals.size === 1 && totals.has(parts.length), [...totals]);
   if (W === 375) ok(`PL17-W 375px: every part that is not a list or a relative shows at most ${BOXES} questions`, tooMany.length === 0, tooMany);
   ok(`PL17-W ${W}px: no part scrolls sideways`, wide.length === 0, wide);
   await ctx.close();
