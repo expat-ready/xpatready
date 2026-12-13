@@ -44,3 +44,37 @@ Journey score (reviewer, the one score for this check): **8.5/10**, pass. Report
 **Verdict: Block** (in REVIEW.md §4 terms these are open Important findings with clear fixes, not a wrong approach): fix findings 1, 2, 3 and 4 (each with a failing test first), then ask for round 2 (diff only from `10cd2f40ed`).
 
 Reviewer: Block 10cd2f40edec2a9e98b3b682d64137bfd8da171a
+
+## Round 2 (diff only: `git diff 10cd2f40ed..d373246f53`, 11 files)
+
+PR #6866 · head `d373246f53df371e9b395a6c10664bf40612ab96` · same reviewer context as round 1, 13 Dec. Per REVIEW.md §6 I read only the diff. Every finding below sits in it.
+
+**1 Important, 1 Nit, 0 Pre-existing** (new in this round. Round 1's finding 6, Pre-existing, stands as logged.)
+
+### What I ran (my own isolated copy `rev2_adopt04` on :4482, never :4400; stopped at the end, working tree clean)
+| Run | Result |
+|---|---|
+| `npx tsx tests/check_adopt04_chunks.ts` | exit 0. Rule 3 PASS, 5 self-tests PASS. Portal first load 716.7 kB (gzip 223.2 kB) |
+| **My r1 mutation again:** `App.tsx:45` `import { StructurePage } from "@/pages/structure";` | **exit 1**: `FAIL 3 the first load holds no page beyond routes.tsx and ENTRY_ALLOW` (portal first load 796.8 kB). Restored |
+| `tests/check_adopt04_split_browser.ts 4482 xr_studio_rev2_adopt04` | **59/59**, exit 0 (skeleton, move, recovery with 2 loads, fail with 2 loads then the error page) |
+| `tests/check_pf31_multitab_browser.ts` on a fresh copy (for the `startTransition` in `move()`) | **76/76**, exit 0 |
+| My probe: `/front-office/pipeline` (Sales area) → the Sales menu's "Leads" with the leads chunk held 700 ms | before: title "Sales", 7 Sales menu links. **During: title "Sample immigration firm", crumb "Work", tab "Work", the 37-link Work menu with "Leads" lit.** After: Sales again (finding R2-1) |
+
+### Round-1 findings
+* **1 (chunk check passes on an eager page): fixed, root cause.** Rule 3 (`check_adopt04_chunks.ts:56-67,158-161`) reads the entry chunk's own module list, so it does not matter how the page was imported. My StructurePage mutation now fails (above). The self-test is at `:135-136`, the import regex accepts any quote (`:79`), and `modules/README.md:7-11` teaches `lazyPage`. What is left: a new public page missing from the hand list `PUBLIC_PAGES` is still counted as staff. That page then only loads staff code into itself, never into the first load, so I accept it.
+* **2 (frame disappears while a page loads): partly fixed, root cause for the header.** There is now one `Suspense` per tab around `<Routes>` (`App.tsx:67`), `move()` uses `startTransition` (`workspace.tsx:188`; PF-31 76/76, so tab behaviour holds), and `RouteLoading` (`App.tsx:95-105`) draws the skeleton inside `PlatformFrame`. The header now stays. On a page in an area, though, the fallback draws the wrong frame. See R2-1.
+* **3 (stale chunk after deploy): fixed.** `lazyPage` (`modules.tsx:96-108`) reloads once, and a second failure within 60 s reaches `TabBoundary`. It cannot loop: one reload at most per 60 s per tab, and the "fail" probe counts exactly 2 loads. It does not hide a real bug for 60 s. A module that throws when it loads costs one extra reload and then shows the error page. The 60 s window only suppresses a second reload. The loaders only `import()` (portal `routes.tsx:13-28` included) and never fetch data, so an API error cannot trigger a reload. Vite's preload failures also reject the `import()`, so they are covered too. Edge case: see R2-2.
+* **4 (no committed browser check): fixed.** `tests/check_adopt04_split_browser.ts` is committed and listed in both `MODULE.rows/ADOPT-04.md`. It holds the skeleton, move, recovery and fail probes. Its move probe covers too little, see R2-1.
+* **5 (Nit, comment): fixed** (`modules/platform/routes.tsx:1`).
+
+### New findings (in the diff)
+R2-1. **Important: on a page in an area, the loading frame swaps the area's menu for the Work menu and then swaps back** (bug class: wrong fallback frame / layout flash; it follows from round-1 finding 2, so this is the symptom that is left, not a new cause). `App.tsx:99-104`: `RouteLoading` always draws `PlatformFrame` with no `area`. That frame shows `AccountMenu` (the Work menu) and the firm's name. The Sales pages draw `SalesFrame` (`front-office/sales/sales-frame.tsx:71`), and Money and Bookings pass `MONEY_AREA` or `BOOKINGS_AREA`. So a first click on a Sales, Money or Bookings menu link from inside that area goes Sales menu → Work menu with crumb "Work" → Sales menu (probe above). Main never did this. The browser check misses it: `check_adopt04_split_browser.ts:80-89` starts only from `/home`, whose frame is the same as the fallback, so "keeps the staff header and menus" passes without proving anything for the area pages. Fix: choose the fallback's frame from the address, using the same lazy-module-ref pattern (`/front-office/*` except `web-form` → `SalesFrame`; `/money/*` → `PlatformFrame area={MONEY_AREA}`; bookings → `BOOKINGS_AREA`; the rest → `PlatformFrame`). Add a move probe from `/front-office/pipeline` → Leads that compares the menu's link texts and the title before and during. It fails today.
+R2-2. **Nit: a reload the person cancels leaves the skeleton up for good** (bug class: never-settling promise). `modules.tsx:103-104` calls `reload()` and returns a promise that never settles. When any tab holds a draft, `workspace.tsx:233` asks "Leave site?". If the person chooses to stay, the tab shows "Loading the page" forever, and because the timestamp is already set, it will not retry within 60 s. Fix: after `reload()`, reject with `e` after a few seconds (`new Promise((_, no) => setTimeout(() => no(e), 5000))`), so the tab's error page shows if the page is still there. I found this by reading the code and did not run it.
+
+What I checked and found to hold: the `RouteLoading` module variable. It is set in an effect and never triggers a re-render, so the first staff wait in a session shows the bare skeleton for that whole wait. That wait is a cold load, where no staff frame is on screen yet (the frame's own chunk is not loaded), so I accept it. A move from a page that already draws the frame but never waited on a staff address (`/sign-in/callback` → `/home`) is a same-tab `move()`, and the transition keeps the old page on screen. No new library, `vite.config.ts` unchanged, US$0, no live AI.
+
+Journey score (reviewer, round 2): **9.5/10**, pass. Recovery goes from ½ to 1 and feedback from ½ to 1. Visual stays at ½ (R2-1). See the round-2 note in `journey-test-reviewer-2026-12-13.md`.
+
+**Verdict: Block** (REVIEW.md §6: an Important still open after round 2 is a Block, and the tech lead decides). To fix: R2-1, with its failing probe first. R2-2 is optional.
+
+Reviewer: Block d373246f53df371e9b395a6c10664bf40612ab96

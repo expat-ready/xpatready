@@ -44,3 +44,6 @@ Break-it pass (15 min): eager staff page mutations (one passes the chunk check: 
 Fixes that would raise the low scores, most valuable first: (a) one mounted `Suspense` above the routes plus `startTransition` navigation, so the frame stays during loads (feedback, visual); (b) reload once on `vite:preloadError`, so a stale chunk recovers without the error page (recovery).
 
 Not tested: a real screen reader, real CloudFront latency, and an intended user's unaided walk (D17 and D20 stay with the founder). `JOURNEY_STRICT=1` was not applied, because the walk is not committed (review finding 4).
+
+## Round 2 (head `d373246f53`, 13 Dec, isolated copy on :4482)
+Walked again with `check_adopt04_split_browser.ts` (59/59) and `check_pf31_multitab_browser.ts` (76/76), plus a probe from the Sales area's Pipeline → Leads with the chunk held. Changes from round 1: **Feedback and state 1** (the skeleton sits inside the staff frame, and the header stays) · **Error recovery 1** (a 404 chunk reloads once and the page draws; a chunk that never loads shows the tab's error page after one reload) · **Visual quality ½** (from inside an area, the menu flips to the Work menu and back while a chunk loads: review R2-1). **Total 9.5 / 10, Pass.**
