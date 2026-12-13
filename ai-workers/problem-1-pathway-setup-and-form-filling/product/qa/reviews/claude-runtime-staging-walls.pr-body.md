@@ -1,4 +1,4 @@
-Title: evidence: SEC-1 — the walls between firms on staging: the wall user is made (staging-wall-user runs) and the next staging deploy's walls lines
+Title: evidence: SEC-1 — the walls between firms on staging: 9 of 9 held on the first deploy with the wall user (deploy 49071571691)
 
 No migration; no shared contract changed (records only: this body file, and a qa/BUGS.md row only if a wall is open).
 
@@ -8,12 +8,12 @@ Why: SEC-1's Done when is "a recorded walk on staging where firm B's staff canno
 What could break: nothing. No code, workflow or staging data is changed by this branch.
 
 ## What and why
-Row SEC-1 (BACKLOG.md), brief W2-4 from the Lead, started by Founder desk 2 on 13 Dec. Touch: `qa/reviews/claude-runtime-staging-walls.pr-body.md` and, only if a wall is open, `product/qa/BUGS.md`.
+Row SEC-1 (BACKLOG.md), brief W2-4 from the Lead, started by Founder desk 2 on 13 Dec. Touch: `product/qa/reviews/claude-runtime-staging-walls.pr-body.md` only (no wall is open, so no `product/qa/BUGS.md` row).
 
 ## Plan
 1. Record the staging-wall-user dry run and real run (ids, exit codes, the `wall:` lines). Done below.
-2. Record the walls lines (check 8) of the first staging deploy that runs after the wall user exists. The last deploy (49063482581, 96c929c9b, 03:49 UTC) ran before it and skipped check 8. Waiting on a deploy: see Questions 1.
-3. Any line `WARN  walls: BREACH ...` or a wall shown as not held → one qa/BUGS.md row per wall, in this PR.
+2. Record the walls lines (check 8) of the first staging deploy after the wall user exists. Done below (49071571691).
+3. Any line `WARN  walls: BREACH ...` or a wall shown as not held → one qa/BUGS.md row per wall. None: 9 of 9 held, no BREACH line.
 
 ## Done when; stop after 3 tries
 Done when: the wall-user job's dry run output and the walls lines of the next staging deploy are in this body with run ids and exit codes; any wall that is open is a qa/BUGS.md row. Test: deploy-smoke.sh check 8's lines on the staging deploy run (report only: `PASS  walls: firm B ...: refused (404)` held; `WARN  walls: BREACH ...` open). Stop after 3 tries on the same step, then "Question for the tech lead" on this PR.
@@ -34,19 +34,35 @@ Mutation: none (records only; no code or test changed).
   * `PASS  wall: the "wall" field was written to xr/staging/SMOKE_STAFF_TOTP (the smoke user's fields kept)`
   * `PASS  wall: a fresh sign-in (password, then a code of a later step) passed, no terms are pending and Home's read answered 200; the next staging deploy's check 8 runs the walls`
 * Last staging deploy before the wall user, https://github.com/expat-ready/xpatready/actions/runs/49063482581 (main 96c929c9b, 13 Dec 03:49 UTC): success. Check 8: `SKIP  walls: xr/staging/SMOKE_STAFF_TOTP holds no second firm's staff user (its "wall" field: RUNBOOK-deploy.md §2, SEC-1)`.
-* Next staging deploy's walls lines: **waiting** (Questions 1). No deploy has run on main since 49063482581 (checked 13 Dec 05:05 UTC).
+* **The first staging deploy with the wall user**, https://github.com/expat-ready/xpatready/actions/runs/49071571691 (push to main 010f9a31e, #6699's merge, 13 Dec 05:25 UTC): success; jobs gate, build, staging success, production skipped; the smoke step exit 0 (`deploy-smoke: every check passed against https://app.staging.lab.expatready.com (environment test)`). Check 8's lines, word for word:
+  * `PASS  walls: two firms signed in: the smoke user (firm A) and the wall user (firm B), each through our own sign-in page`
+  * `PASS  walls: control: firm A reads its own probe lead and its timeline (200)`
+  * `PASS  walls: firm B reads firm A's lead (the lead page, GET /api/front-office/leads/<A's lead>): refused (404 NOT_FOUND), nothing of firm A's record`
+  * `PASS  walls: firm B reads firm A's lead timeline (GET /api/front-office/leads/<A's lead>/timeline): refused (404 NOT_FOUND), nothing of firm A's record`
+  * `PASS  walls: firm B reads firm A's person's activity (GET /api/front-office/people/<A's person>/engagement): refused (404), nothing of firm A's record`
+  * `PASS  walls: firm B takes firm A's lead (POST /api/front-office/leads/<A's lead>/take): refused (404 NOT_FOUND), nothing of firm A's record`
+  * `PASS  walls: firm B closes firm A's lead (POST /api/front-office/leads/<A's lead>/close): refused (404 NOT_FOUND), nothing of firm A's record`
+  * `PASS  walls: firm B adds a note to firm A's lead (POST /api/front-office/leads/<A's lead>/notes): refused (404 NOT_FOUND), nothing of firm A's record`
+  * `PASS  walls: firm B's lead list (GET /api/front-office/leads?view=all, 200) does not hold firm A's lead`
+  * `PASS  walls: firm B's lead list (GET /api/front-office/leads?view=closed, 200) does not hold firm A's lead`
+  * `WARN  walls: firm A has no case on staging (GET /api/runtime/cases answered 200), so the case wall was not shown live (report only, SEC-1)`
+  * `INFO  walls: firm B types firm A's /front-office/leads/<A's lead> address: answered 200, the bare web app, nothing of firm A's record (the screen's data is the API read above)`
+  * `INFO  walls: firm B types firm A's /front-office/prospects/<A's lead> address: answered 200, the bare web app, nothing of firm A's record (the screen's data is the API read above)`
+  * `PASS  walls: firm A's probe lead and its timeline read the same after firm B's writes`
+  * `PASS  walls: 9 of 9 walls held between firm A and firm B on https://app.staging.lab.expatready.com`
+* Result: no wall is open (no BREACH line), so no qa/BUGS.md row. One wall is **not shown**, not open: the case wall, because firm A has no case on staging (Questions 1).
 
 ## Deviations and interpretations (said, not silent)
 * The brief asks for a `WALL_FIRM=sample-solo` dry run. The workflow has no `WALL_FIRM` input (`staging-wall-user.yml` takes `dry_run` only), and the script's default moved to `sample-demo` on Lead 11's word (12 Dec: "sample-solo's one Solo seat is taken"). So the dry run on record is `sample-demo`'s, the firm the real run then used. A `sample-solo` dry run would need a workflow change on a pipeline file, and the script refuses a firm whose staff have signed in. Not done: see Questions 2.
 
 ## Questions
-1. Question for the tech lead: the walls lines need a staging deploy on main after 04:54 UTC 13 Dec. Staging deploys itself on the next merge to main that touches `prototype/studio/**` or `deploy.yml`. If none is due soon, the step for the Founder desk in the browser, word for word: "Actions → deploy → Run workflow → Branch: main → Run workflow", then post the run link on this PR. This cloud lane cannot dispatch `deploy.yml` (the lane REST guard, P-911; #6677 would allow only staging-wall-user, load-sec3 and zap-baseline, not deploy). Recommendation: wait for the next app merge if one lands within about 2 hours; else the dispatch.
+1. Question for the tech lead: SEC-1's Done when names firm A's records "each by URL and API"; the lead walls are shown, the case wall is not, because firm A (the smoke user's firm) has no case on staging. Recommendation: SEC-1 stays open for the case wall only, and it is shown by the first deploy after a Sample case reaches staging (SAMPLE-ESTATE's carrier, or SEC-3's Sample case: #6529); check 8 already probes a case when firm A has one, so no code change is needed. Or close SEC-1 on the 9 lead walls if the tech lead takes them as enough for R1.3/R1.4.
 2. Question for the tech lead: is the `WALL_FIRM=sample-solo` dry run still wanted now that the `sample-demo` real run is green? Recommendation: no; the sample-demo dry run (49067404390) and real run (49068944051) stand in for it.
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (SEC-1 open, STAGING-DEMO-FIRM merged as #6642), open PRs on 13 Dec 05:05 UTC (#6677 dispatch guard, #6529 SEC-3, #6117 staging domain, #6751 qa retest: none records SEC-1's walls), remote branches (claude/runtime-csw4-walls is CS-W4, walls in the case code, not staging), main's code at c3c1ea62d and product/qa/BUGS.md (no walls row); none.
 Docs read: none (no new library API).
-Cost: US$0 (no model call; live AI off; GitHub minutes on a public repository). Context share: about 10% of this session.
-On the demo: nothing changes; staging's sign-in now has a second firm's staff user (Sample).
+Cost: US$0 (no model call; live AI off; GitHub minutes on a public repository). Context share: about 15% of this session.
+On the demo: nothing changes; staging now has a second firm's staff user (Sample), and every staging deploy's smoke test probes the walls.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
