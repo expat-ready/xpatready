@@ -4,7 +4,7 @@ const STUDIO = require("path").resolve(__dirname, "../../..");
 const { chromium } = require(STUDIO + "/node_modules/playwright");
 const { default: AxeBuilder } = require(STUDIO + "/node_modules/@axe-core/playwright");
 const fs = require("fs");
-const [port, out, name, path, actor, staffActor, waitSel] = process.argv.slice(2);
+const [port, out, screenName, path, actor, staffActor, waitSel] = process.argv.slice(2);
 const BASE = `http://localhost:${port}`;
 fs.mkdirSync(out, { recursive: true }); fs.mkdirSync("/tmp/qa-ui-proven/full", { recursive: true });
 (async () => {
@@ -14,10 +14,10 @@ fs.mkdirSync(out, { recursive: true }); fs.mkdirSync("/tmp/qa-ui-proven/full", {
     token = (await r.json()).token;
   }
   const b = await chromium.launch(require(STUDIO + "/acceptance/lib/launch-options.cjs").launchOptions({ headless: true }));
-  const res = { name, path, widths: {} };
+  const res = { name: screenName, path, widths: {} };
   for (const w of [1440, 1024, 720, 375]) {
     const ctx = await b.newContext({ viewport: { width: w, height: w === 375 ? 812 : 900 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
-    if (actor && actor !== "-") await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch {} }, actor);
+    if (actor && actor !== "-") await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* storage blocked: ignore */ } }, actor);
     if (token) await ctx.addInitScript((t) => { if (!sessionStorage.getItem("xr-staff-session")) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3600000 })); }, token);
     const p = await ctx.newPage(); const errs = [];
     p.on("pageerror", (e) => errs.push("pageerror: " + e.message));
@@ -28,8 +28,8 @@ fs.mkdirSync(out, { recursive: true }); fs.mkdirSync("/tmp/qa-ui-proven/full", {
     await p.waitForLoadState("networkidle", { timeout: 30000 }).catch(() => {});
     const loadMs = Date.now() - t0;
     await p.waitForTimeout(800);
-    await p.screenshot({ path: `${out}/${name}-${w}.png` });
-    if (w === 375 || w === 1440) await p.screenshot({ path: `/tmp/qa-ui-proven/full/${name}-${w}-full.png`, fullPage: true });
+    await p.screenshot({ path: `${out}/${screenName}-${w}.png` });
+    if (w === 375 || w === 1440) await p.screenshot({ path: `/tmp/qa-ui-proven/full/${screenName}-${w}-full.png`, fullPage: true });
     const m = await p.evaluate(() => {
       const vis = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
       const main = document.querySelector("main") || document.body;
@@ -64,7 +64,7 @@ fs.mkdirSync(out, { recursive: true }); fs.mkdirSync("/tmp/qa-ui-proven/full", {
     await ctx.close();
   }
   await b.close();
-  fs.writeFileSync(`/tmp/qa-ui-proven/full/${name}.json`, JSON.stringify(res, null, 1));
+  fs.writeFileSync(`/tmp/qa-ui-proven/full/${screenName}.json`, JSON.stringify(res, null, 1));
   const s = (w) => res.widths[w];
-  console.log(JSON.stringify({ name, load: s(1440).loadMs, h1: s(1440).h1, filled1440: s(1440).filled, sideways: [1440, 1024, 720, 375].map((w) => s(w).sideways ? `${w}:${s(w).scrollW}` : null).filter(Boolean), axe1440: s(1440).axe.map((v) => `${v.id}/${v.impact}/${v.n}`), axe375: s(375).axe.map((v) => `${v.id}/${v.impact}/${v.n}`), small375: s(375).smallCount, filledSmall375: s(375).filledSmall, types: s(1440).typeSizes, uuids: s(1440).uuids, longIds: s(1440).longIds, blank: s(1440).blank, reds: s(1440).reds, errs: s(1440).errs, focusNoVis: (s(1440).focus || []).filter((f) => f && !f.vis).map((f) => f.t).slice(0, 6), words: s(1440).words }, null, 0));
+  console.log(JSON.stringify({ name: screenName, load: s(1440).loadMs, h1: s(1440).h1, filled1440: s(1440).filled, sideways: [1440, 1024, 720, 375].map((w) => s(w).sideways ? `${w}:${s(w).scrollW}` : null).filter(Boolean), axe1440: s(1440).axe.map((v) => `${v.id}/${v.impact}/${v.n}`), axe375: s(375).axe.map((v) => `${v.id}/${v.impact}/${v.n}`), small375: s(375).smallCount, filledSmall375: s(375).filledSmall, types: s(1440).typeSizes, uuids: s(1440).uuids, longIds: s(1440).longIds, blank: s(1440).blank, reds: s(1440).reds, errs: s(1440).errs, focusNoVis: (s(1440).focus || []).filter((f) => f && !f.vis).map((f) => f.t).slice(0, 6), words: s(1440).words }, null, 0));
 })().catch((e) => { console.error("AUDIT ERROR", e); process.exit(1); });

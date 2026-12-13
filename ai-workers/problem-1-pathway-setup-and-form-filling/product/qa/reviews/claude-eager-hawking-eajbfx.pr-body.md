@@ -1,5 +1,5 @@
 **What and why.** P-1009 (founder, 13 Dec): a UI screen counts for M3 only when proven. qa milestone M3-UI, lane 1, on main 1624c66b80. Desk 5 (for Lead 7) narrowed this lane to **PL-20, PL-16b, PL-1, PL-5, PL-13, PL-10, PL-14, PL-6**; the other eight rows go to the second scoring lane. None of the eight moved rows was fully scored here.
-Adds `product/qa/ui-proven-2026-12-13.md` (a summary table, then one section per screen covering EXPERIENCE §6 BIC-01..20 and §7 UXL-01..14, widths 1440/1024/720/375, axe, and the journey score), 11 rows in `qa/BUGS.md` (QA-1110..1120), and the replayable walks in `studio/tests/qa/ui-proven-1213/`.
+Adds `product/qa/ui-proven-2026-12-13.md` (a summary table, then one section per screen covering EXPERIENCE §6 BIC-01..20 and §7 UXL-01..14, widths 1440/1024/720/375, axe, and the journey score), 11 rows in `qa/BUGS.md` (QA-1110..1119, QA-1130), and the replayable walks in `studio/tests/qa/ui-proven-1213/`.
 
 **Plan.** Score each screen; log each Not met as a bug row; fix nothing.
 
@@ -21,7 +21,7 @@ Adds `product/qa/ui-proven-2026-12-13.md` (a summary table, then one section per
 | PL-6 | not scored | n/a | no |
 
 **Scored 7 of 8; 0 count.** If QA-1110 (off-scale type: 11 px chips, 13 px text, 20 px h1s, against the token scale 12/14/16/18/24) is fixed and nothing else changes, 5 would count: PL-20, PL-16b, PL-1, PL-5, PL-14. STATE "UI proven N/28": +0 from this lane.
-Bugs: 0 Blocker · 0 Critical · 2 Major (QA-1110, QA-1112) · 9 Minor (QA-1111, QA-1113..1120). QA-1092..1109 are left free for the second scoring lane.
+Bugs: 0 Blocker · 0 Critical · 2 Major (QA-1110, QA-1112) · 9 Minor (QA-1111, QA-1113..1119, QA-1130). QA-1092..1109 are left free for the second scoring lane.
 
 **Before and after:** nothing changed in the app. Screenshots are named per screen in the scorecard. PNGs under `product/qa/**` are git-ignored, so rerun `studio/tests/qa/ui-proven-1213/` (README) to regenerate them.
 

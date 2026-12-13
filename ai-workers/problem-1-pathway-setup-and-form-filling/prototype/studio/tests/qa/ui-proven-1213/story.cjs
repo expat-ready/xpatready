@@ -7,7 +7,7 @@ const { execSync } = require("child_process");
 const [port, db, out, run = "1"] = process.argv.slice(2);
 const BASE = `http://localhost:${port}`;
 let pass = 0, fail = 0;
-const step = (n, ok, d) => { ok ? pass++ : fail++; console.log(`${ok ? "PASS" : "FAIL"}  story ${n}${d !== undefined ? " — " + JSON.stringify(d).slice(0, 400) : ""}`); };
+const step = (n, ok, d) => { if (ok) pass++; else fail++; console.log(`${ok ? "PASS" : "FAIL"}  story ${n}${d !== undefined ? " — " + JSON.stringify(d).slice(0, 400) : ""}`); };
 const sql = (q) => execSync(`psql -h 127.0.0.1 -p 54329 -U xr_studio -d ${db} -XAtq -c "${q}"`).toString().trim();
 const shot = (p, n, w) => run === "1" ? p.screenshot({ path: `${out}/PL-16b-${n}${w ? "-" + w : ""}.png` }) : null;
 (async () => {

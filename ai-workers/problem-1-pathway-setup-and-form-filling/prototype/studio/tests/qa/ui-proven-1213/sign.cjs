@@ -6,7 +6,7 @@ const { default: AxeBuilder } = require(STUDIO + "/node_modules/@axe-core/playwr
 const [port, out, token, email, run = "1"] = process.argv.slice(2);
 const BASE = `http://localhost:${port}`;
 let pass = 0, fail = 0;
-const step = (n, ok, d) => { ok ? pass++ : fail++; console.log(`${ok ? "PASS" : "FAIL"}  sign ${n}${d !== undefined ? " — " + JSON.stringify(d).slice(0, 300) : ""}`); };
+const step = (n, ok, d) => { if (ok) pass++; else fail++; console.log(`${ok ? "PASS" : "FAIL"}  sign ${n}${d !== undefined ? " — " + JSON.stringify(d).slice(0, 300) : ""}`); };
 const inbox = async () => ((await (await fetch(`${BASE}/api/demo/platform-inbox?address=${encodeURIComponent(email)}`)).json().catch(() => ({}))).messages ?? []);
 const shot = (p, n) => run === "1" ? p.screenshot({ path: `${out}/PL-13-walk-${n}.png` }) : null;
 (async () => {

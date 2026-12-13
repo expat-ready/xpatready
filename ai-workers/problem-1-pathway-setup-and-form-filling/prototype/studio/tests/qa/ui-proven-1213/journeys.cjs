@@ -14,7 +14,7 @@ async function ctxFor(b, { width = 1440, actor, staff } = {}) {
   let token = null;
   if (staff) token = (await (await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId: staff, secondStep: true }) })).json()).token;
   const ctx = await b.newContext({ viewport: { width, height: width === 375 ? 812 : 900 }, deviceScaleFactor: 1, reducedMotion: "reduce", hasTouch: width === 375 });
-  if (actor) await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch {} }, actor);
+  if (actor) await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* storage blocked: ignore */ } }, actor);
   if (token) await ctx.addInitScript((t) => { if (!sessionStorage.getItem("xr-staff-session")) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3600000 })); }, token);
   const p = await ctx.newPage(); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message));
