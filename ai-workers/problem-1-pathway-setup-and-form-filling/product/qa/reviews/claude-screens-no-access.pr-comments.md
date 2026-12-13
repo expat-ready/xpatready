@@ -4,6 +4,8 @@ Reviewer: Changes e8780e1c1cf6a8f8463f253df3ee6d698d5efff3
 
 Reviewer: Block e32c8b0a6f04a10f73db1b6413a3dcc4a1dd398e
 
+Reviewer: Approve 43926cb7357bfb69aa82a25ee5f0db872b0ef838
+
 ## For the Lead
 * Round 1 (e8780e1c1c), the reviewer: Changes.
   * I1: the trust-off banner showed a trust word, against AG-6-59. Fixed in c65935f4f6 and c2da224180: an unnamed FeatureOff now says only "This page is not available for your firm.", and the check has F pass and fail lines.
@@ -19,3 +21,8 @@ Reviewer: Block e32c8b0a6f04a10f73db1b6413a3dcc4a1dd398e
   * On dfdd1f1e82: adopt19 23/23 and fo3st1 32/32. The only app change since c2da224180 is new-booking.tsx.
   * `npm run typecheck` PASS (no new errors). graph.mjs --check 0, count-any 0, pr-body-check PASS.
 * Not run here: `journeys/j_39.ts` (one assertion moved to `[data-no-access]`); item-proof runs it at merge.
+
+## Round 3 (Lead allows round 3, 13 Dec)
+* The same reviewer read only e32c8b0a6f..43926cb735: Approve 43926cb735. 0 Important, 0 Nit. I2 is fixed at the root cause, the breaker's R2 is fixed, and N3 is settled with the generic line.
+* Every commit after 43926cb735 holds records only: this file and review.md's Round 3 section.
+* Then: `gh pr ready 6812` and the label `review: approved` (a lane cannot, P-911).

@@ -9,7 +9,7 @@ Reviewer: a fresh context that did not build this row. Diff against origin/main 
 **1 Important (I1, fixed in c65935f4f6), 3 Nit, 2 Pre-existing.** Not a risky PR under REVIEW.md §5 (no server permission, schema or CI change:
 the pages' key checks and the API's 403s are as on main). Journey score **9 / 10** (`journey-test-reviewer-2026-12-13.md`).
 
-**Round 1 verdict: Approve c65935f4f6.** **Round 2 (below) verdict: Block e32c8b0a6:** I2 is open.
+**Round 1 verdict: Approve c65935f4f6.** **Round 2: Block e32c8b0a6** (I2). **Round 3 (below): Approve 43926cb73.**
 
 ## Findings
 
@@ -113,3 +113,15 @@ Run on e32c8b0a (my copy :4448, stopped afterwards): `check_adopt19_no_access_br
 the other suites; the builder reports 11 suites exit 0 on c2da2241, and the calendar suite fo3st1 32/32 on e32c8b0a.
 
 Reviewer: Block e32c8b0a6f04a10f73db1b6413a3dcc4a1dd398e
+
+## Round 3: diff `e32c8b0a6..43926cb7357bfb69aa82a25ee5f0db872b0ef838` only (tech lead's `Lead allows round 3:` comment on #6812, 13 Dec 10:25Z)
+**0 Important, 0 Nit, 0 Pre-existing** (new). App code: `new-booking.tsx` only; the rest is records.
+* **I2: fixed (root cause).** `useBookAnyway` (`new-booking.tsx:45`) serves both New booking and Reschedule, so it cannot know
+  which key was refused. It now uses the generic `noAccessLine()`, which is true for both. The unused `CREATE_KEY` import is gone.
+  With this, N3 ends as the builder's accepted reason: the generic line where no single key fits.
+* **Breaker R2:** a booking-types load failure other than a 403 now reads "Could not load the booking types. Close this and try
+  again in a moment.", a plain next step instead of the error's own text. The 403 path (NoAccess naming the types key) is unchanged.
+I did not rerun the suites for this 2-line change. The builder reports adopt19 23/23 and fo3st1 32/32 on dfdd1f1e82, which
+has the same app code as the head.
+
+Reviewer: Approve 43926cb7357bfb69aa82a25ee5f0db872b0ef838
