@@ -15,10 +15,14 @@
 //     client's one of its live contacts, never the company, and its program never a Corporate pathway's (FO-98c BR-1, BR-3).
 //   * `case.opened` with `prospect_id: null` and one front-office audit line naming the check relied on, in the
 //     opening's transaction.
+//   * RQ-07 part 2 ("New case from this case", AG-7-1 r9(b), P-492 (2)): `linkFrom` opens the case already linked to an
+//     earlier case of the firm, the link written last in the same transaction (door.linkOpening), so a refused link leaves
+//     no case. Its checks run first too (door.mayLinkFrom: agent/case:edit, else 403; the earlier case in the person's
+//     scope, else 404), before anything is written. A replay of the same key answers its case and links nothing again.
 import type { Prisma } from "@prisma/client";
 import type { AuditPort } from "../../../ports/audit.ts";
 import { CaseOpenedPayload, EVENT } from "../../../ports/events.ts";
-import { NewCase, type NewCaseForClient } from "../../../contracts/runtime.ts";
+import { NewCase, type NewCaseForClient, type NewCaseLinkFrom } from "../../../contracts/runtime.ts";
 import { clearanceOfParty, lockParty, type Party } from "../front-office/compliance/conflict/gate.ts";
 import { companyContactsOf } from "./company-contacts.ts";
 import { OFFER_REFUSED, offerOf, principalNameOf } from "./prospect-won.ts";
@@ -37,6 +41,12 @@ export type ClientDoor<A> = {
   clientTypeOf(tx: Tx, combinationId: string): Promise<"INDIVIDUAL" | "CORPORATE">;
   audit: AuditPort<Tx>;
   problem(status: number, title: string, detail: string, extra?: Record<string, unknown>): never;
+  /** RQ-07 part 2: may this person open a case linked from that one (403 or 404 otherwise; nothing written). */
+  mayLinkFrom(caseId: string): Promise<void>;
+  /** RQ-07 part 2: writes the link from the opened case, in the opening's transaction (case-links.ts linkOpening). */
+  linkOpening(tx: Tx, opened: { id: string; caseNumber: string }, linkFrom: NewCaseLinkFrom): Promise<void>;
+  /** RQ-07 part 2 (review r1 I-1): the link a case was opened with, or null (case-links.ts openingLinkOf). */
+  openingLinkOf(caseId: string): Promise<{ caseId: string; kind: string } | null>;
 };
 
 /** The front-office party a client stands for: its person, or its company (null while its link is pending). */
@@ -50,6 +60,8 @@ export async function openCaseForClient<A>(door: ClientDoor<A>, ctx: { staffId: 
   const firm = await door.db.platformFirm.findUnique({ where: { key: ctx.firmKey }, select: { id: true } }).catch(() => null);
   if (!firm || firm.id !== ctx.firmId) return notFound();
   const find = (q: Reader) => q.caseClient.findFirst({ where: { id, workspaceId: door.workspaceId, firmKey: ctx.firmKey } });
+  // RQ-07 part 2: the link's key first (403 whatever the client), so a person without it learns nothing more.
+  if (b.linkFrom) await door.mayLinkFrom(b.linkFrom.caseId);
   const client = (await find(door.db)) ?? notFound();
   // The client's won prospect decides first (review r1 I1): while its offer is OPEN the case opens from the offer; while
   // its Convert stands undone (WITHDRAWN) or it was won again as the other type and the client has not followed yet
@@ -63,10 +75,17 @@ export async function openCaseForClient<A>(door: ClientDoor<A>, ctx: { staffId: 
   // Break m1: a retry whose key already opened this client's case answers that case (createCase's replay), whatever has
   // changed since; the checks below are for a new opening.
   const replay = b.idempotencyKey ? await door.db.case.findFirst({ where: { workspaceId: door.workspaceId, firmKey: ctx.firmKey, clientId: client.id, idempotencyKey: b.idempotencyKey }, select: { id: true } }) : null;
+  // Review r1 I-1: a key is one request: its retry asks for the same link (or none) as the opening did, else 409 in
+  // createCase's own words, and nothing is written (the link is not part of createCase's fingerprint).
+  if (replay) {
+    const was = await door.openingLinkOf(replay.id);
+    const same = was && b.linkFrom ? was.caseId.toLowerCase() === b.linkFrom.caseId.toLowerCase() && was.kind === b.linkFrom.kind : !was && !b.linkFrom;
+    if (!same) door.problem(409, "Not possible now", "This idempotency key was already used for a different case request; nothing was created. Use a new key.", { code: "IDEMPOTENCY_KEY_REUSED" });
+  }
   if (!replay) await offerOpen(door.db);
   const staff = await door.db.platformStaff.findFirst({ where: { firmId: ctx.firmId, id: ctx.staffId }, select: { actorId: true } });
   const actor = door.actorOf(staff?.actorId ?? null) ?? door.problem(409, "Not possible now", "Your sign-in is not linked to a case user yet, so a case cannot be opened from here.", { code: "NO_CASE_USER" });
-  const { principalContactId, idempotencyKey, ...given } = b;
+  const { principalContactId, idempotencyKey, linkFrom, ...given } = b;
   const company = client.displayKind === "COMPANY";
   if (!company && principalContactId !== undefined)
     door.problem(422, "Not a company's case", "This client is a person, so the principal applicant is the client. Leave out the contact. Nothing was opened.", { code: "PRINCIPAL_CONTACT_NOT_HERE", fields: { principalContactId: "Only a company's case takes a contact as principal applicant." } });
@@ -119,5 +138,7 @@ export async function openCaseForClient<A>(door: ClientDoor<A>, ctx: { staffId: 
     else await door.audit.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: EVENT.CASE_OPENED, entity: "fo_person", entityKey: party!.id, caseId: opened.id, summary: "A case was opened for an existing client.", detail, before: null, after });
     await tx.moduleEvent.create({ data: { firmId: ctx.firmId, type: EVENT.CASE_OPENED, subjectId: opened.id,
       payload: CaseOpenedPayload.parse({ firm_id: ctx.firmId, prospect_id: null, client_id: client.id, case_id: opened.id, case_number: opened.caseNumber, client_type: clientType }) } });
+    // RQ-07 part 2: the link last, in this transaction: a refusal or failure here rolls the whole opening back.
+    if (linkFrom) await door.linkOpening(tx, opened, linkFrom);
   });
 }
