@@ -6,9 +6,8 @@ hold at most five inputs per page"), BIC-10 ("task list, not stepper"), QA-388 (
 lead approves after the independent challenge (P-223 (4)); `challenge.md` is the fresh challenger's.
 
 ## 1. Job and journey
-Client A answers for the whole family on a phone. Job: see a short list of what is left, by person, and answer one short
-page at a time. Persona: Client A (principal applicant answering for spouse and children). Screen: client questionnaire
-(`/cases/:id/questionnaire`, `web/src/runtime/questionnaire.tsx` SqrOverview and SqrPart). Activity C6.2, C4.9.
+Client A, answering for the family on a phone, sees what is left by person and answers one short page at a time.
+Screen: client questionnaire (`/cases/:id/questionnaire`, `questionnaire.tsx` SqrOverview, SqrPart). C6.2, C4.9.
 
 ## 2. Measured before (main e57e8e959, isolated copy, finished story family case, Client A, API + 375 px)
 | Measure | Before |
@@ -30,11 +29,15 @@ them, as tax interviews and GOV.UK task lists do: the client counts **topics**, 
   Source: BIC-10, qa's QA-1127 expectation ("sections done out of sections").
 * BR-2 **A page holds at most 5 answer boxes**, counted as in §2; one question with more than 5 (an address, 7) is alone
   on its page. A repeating list (entries) stays one page, whole (PL-17; an entry is never split). Source: BIC-19.
+  **The cap wins over the follow-up glue** (challenge M4): a follow-up that would take its gate's page over 5 boxes starts
+  the next page of the same topic (skipped while hidden, BR-5). Engine test: a yes/no + address chain.
 * BR-3 **A page never straddles two topics** (today "Background information (3 of 3) · Government positions" does).
-* BR-4 **Stable (QA-388, review I1 of PL-17):** topics and pages are cut once on the questionnaire with no answers given
-  (`base`), as today; an answer never moves a question between pages, and the topic total never moves.
-* BR-5 **Only what the answers need (BIC-02):** a page whose questions a rule hides is skipped by "Save and continue" and
-  is not shown in the topic's "page i of k"; a topic with nothing to ask reads "Nothing to answer" and counts done.
+* BR-4 **Stable (QA-388, review I1 of PL-17; corrected per challenge M2):** topics and pages are cut once on the
+  questionnaire with no answers given (`base`), as today; an answer never moves a question between pages or topics. A
+  topic appears only when a form starts to apply, as parts do today (QA-388 stays open for that case; not fixed here).
+* BR-5 **Only what the answers need (BIC-02; corrected per challenge M3):** "page i of k" counts the topic's pages as
+  cut (k fixed, never jumps). A page whose questions a rule hides all is **done** in `partState`, skipped by Save and
+  continue and never offered by Continue; a topic of only such pages reads Done. The same rule in `progressOf`.
 * BR-6 **Same questions, same answers, same IRCC meaning;** official form order kept inside each person (the view's order;
   QA-439's deciders-first order, #6758, is kept). Staff views unchanged.
 
@@ -44,17 +47,18 @@ them, as tax interviews and GOV.UK task lists do: the client counts **topics**, 
 * Page header (replaces "Part n of N · title"): `<Person> · <Topic> — page i of k` in the team's 14 px muted style (QA-1123:
   no 13 px). "Save and continue" goes to the next page of the topic, then the next topic's first page.
 * `?part=n` addresses stay (pages), so links, the QA-445 pin and "Continue where you left off" work unchanged.
+* Save and continue keeps the view's order (`nextNotDone`, as today; QA-439's interleaving can put a topic's pages apart,
+  challenge m1); a topic is grouping on the overview, not a separate walk. The bar on a page shows the topic's pages.
+* The adult's progress line (`person-link.ts` → `engine/runtime/privacy.ts` progressOf, `privacy.tsx`) counts topics,
+  "x of y topics done" (challenge M5: counts say what they count).
+* Pages passed as Optional on a device before the change read Optional again once (new page keys; challenge m5): accepted.
 
-## 4b. Best in class
-Tax interviews (topic list, short pages, progress by topic) and GOV.UK task list (sections by person, "x of y completed").
-Beat them on: never moving the total while answering (BR-4).
-
-## 4c. Scorecard (changed lines only)
-BIC-02 Met (BR-5) · BIC-10 Met (topics are tasks) · BIC-19 Met for every non-list page (BR-2) · BIC-20 unchanged (Tab order
-Back, boxes, Why we ask, Save). Others unchanged from PL-17's walk.
+## 4b-4c. Best in class; scorecard (changed lines only)
+Tax interviews (topics, short pages) and GOV.UK task list (by person, "x of y completed"); beat them: no total moves (BR-4).
+BIC-02 Met (BR-5) · BIC-10 Met (topics are tasks) · BIC-19 Met on every non-list page (BR-2) · others as PL-17's walk.
 
 ## 5. Copy
-"12 of 69 topics done" · header "Priya Raman · Personal details — page 2 of 6" · empty topic "Nothing to answer here".
+"12 of 69 topics done" · header "Client A · Personal details — page 2 of 6" · empty topic "Nothing to answer here".
 
 ## 6. Contract and tests
 * Engine `engine/runtime/client-parts.ts`: `boxesOf(q)` (BR-2); pieces cut by boxes; no cross-topic merge (BR-3); each
@@ -64,8 +68,12 @@ Back, boxes, Why we ask, Save). Others unchanged from PL-17's walk.
   BR-3, BR-4 (half-filled copy: same topics and pages), facts and answers equal before and after.
 * Browser check `tests/check_qa1127_topics_browser.ts` (new, 375/1024/1440, finished story): counts **topics** on the
   overview and **boxes on every page**; targets below; axe; no sideways scroll; the total equal on every page.
-* Existing questionnaire checks updated for the new header (they match "Part n of N" today): qa445, qa441, c44, r1c,
-  pl17 browser, golden_2, vv_answer_sheet, j_91; each must pass.
+* Existing checks that match "Part n of N" or "parts done" (17 files, challenge M6), each updated and green:
+  `check_pl17_grouping_browser`, `check_qa445_every_part_browser`, `check_qa441_next_not_done_browser`,
+  `check_c44_question_types_browser`, `check_vv_answer_sheet`, `check_bk4c_browser`, `check_c616_privacy` (+`_browser`),
+  `check_ir1_recording_browser`, `runtime/check_runtime_r1c`, `qa/check_qa445_save_and_continue`, `qa/check_qa_r1c_walk`,
+  `qa/check_qa439_deciders_first`, `qa/check_qa_golden_2`, `qa/check_demo_rehearsal_20261212`, `journeys/j_91`,
+  `demo/capture-demo` (the build re-greps; any further match joins the list).
 
 ## Targets (the browser check's pass line)
 | Measure | Before | Target |
@@ -73,7 +81,11 @@ Back, boxes, Why we ask, Save). Others unchanged from PL-17's walk.
 | Counted units the client sees (topics) | 107 parts | **≤ 70** topics, by person |
 | Pages over 5 boxes (not a list; an address alone allowed at 7) | 26 + 6 relatives | **0** |
 | Boxes on the first page | 10 | **≤ 5** (or one address alone) |
-| Total pages (screens walked) | 107 | about 146 (**more**, see Question 1) |
+| Total pages (screens walked) | 107 | about 146-160 (**more**, measured on the real cut at build; Question 1) |
+| UX-12's own targets (pages ≤ 30, boxes ≤ 250, family of three) | not met | **still not met: this row does not claim them** |
+
+This row claims "≤ 5 boxes a page, topics counted", never "a shorter questionnaire": the boxes stay 693 (challenge M1).
+UX-12's page and box targets stay open for the SAME-AS-PRINCIPAL follow-up.
 
 ## 7. Questions for the tech lead
 1. **Screens go up (107 → about 146) while counted topics go down (107 → 69).** No regrouping cuts both: the boxes are the
