@@ -3,3 +3,7 @@
 Comment 1 (review round 1, screen-reviewer on the whole head: 4 Important, all fixed in round 2's head):
 
 Reviewer: Changes 8e303edd4047aecd3cf6c51b31ba707cb0878a74
+
+Comment 2 (review round 2, screen-reviewer, diff-only 8e303edd4..9cbbbac9d: the 4 Important fixed, 0 open; its own run at 9cbbbac9d: 158 routes × 5 roles, 9/9, exit 0). A later commit on this branch adds only records: screens/ALL-SCREENS-SWEEP/review.md, journey-test-reviewer-2026-12-13.md and this file; no code or test changed after 9cbbbac9d:
+
+Reviewer: Approve 9cbbbac9debaeb37650ba546ee6da3748709deb0
