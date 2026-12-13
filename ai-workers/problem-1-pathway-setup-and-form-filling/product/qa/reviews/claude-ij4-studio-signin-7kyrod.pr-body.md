@@ -18,6 +18,8 @@ Until now every Studio (configuration) route took its person from the `x-actor` 
   * Why a header and not Authorization: a bearer token of our staff is walled to `/api/system` (PF-4s `SystemPlaneWall`, SA-7-1), and a bearer on Studio paths is a link's. This keeps both rules unchanged. IJ-1 made the same choice for `x-staff-session`.
 * **`core.ts`**: `ConfigReadGuard` and `refuseActorHeader` hand these requests to the door (`studioSessionRequest`). `need()` names a signed-in person without "(simulated)".
 * **Audit (AUD-3a kept)**: a Studio change by our staff is written as `ourstaff:<id>`, `OUR_STAFF` (the door sets `req.systemStaff`, so PF-23's scope carries it). `recordCase` now accepts that word **only** in that staff member's own request and **only** on a configuration line: a case entity, a case id or a firm on it is refused. The `ourstaff:` word outside our staff's request is refused, as before. The database trigger already maps `ourstaff:` (20261123030000).
+* **Background steps** (breaker M1): the form finder's and the AI draft's steps read their starter with `core.ts` `starterOf` (`system-identity/content-staff.ts` `contentActorById`: the staff member as they are now, so one deactivated meanwhile holds no duty), never `user-A` in their place. A configuration line under the starter's `ourstaff:` word may be written outside any signed-in request (such a step), and stays refused in a firm's or a client's request. An automatic `system:` line written inside our staff's request names that staff member (review I1).
+* **`/api/demo` is not the Studio door's** (breaker M2): Local-only developer tooling (404 off Local, DEMO-OFF) whose story writes each step as its own simulated person; it keeps `x-actor`.
 * Unchanged: with no session header, Local keeps the simulated people (IJ-3 already refuses `x-actor` off Local). IJ-6 retires the picker. IJ-5 does second-person rules on staff ids.
 
 Not done here, by the row: the web still sends `x-actor` (IJ-6 sends `x-system-session`), and the console's invite form still lists the six roles (`web/src/modules/system/staff-contract.ts`). The API accepts the new three (`staff.ts` `ROLES` max is now the role count).
@@ -27,10 +29,12 @@ Duplicate check: searched `BACKLOG*.md` and `history/BACKLOG-done-*.md` (IJ-4 on
 ## Done when
 Done when: `tests/check_ij4_studio_session.ts` passes (a content author's token edits a combination as that staff member; a firm Owner's token is refused (403) on every configuration write; a support-only token is refused on author steps) and the reviewer approves. Stop after 3 tries (1 used).
 
-`tests/check_ij4_studio_session.ts` on a fresh isolated copy (`isolated.sh rt_ij4 4593 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`): **37 passed, 0 failed, exit 0**. Part 2 sweeps the 172 configuration writes the code declares:
+`tests/check_ij4_studio_session.ts` on a fresh isolated copy (`isolated.sh rt_ij4 4593 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`): **46 passed, 0 failed, exit 0** at a2ab4897b5 (37 at round 1's 577b9c39d5). Part 2 sweeps the 172 configuration writes the code declares:
 * `PASS  IJ-4 pass (a): the content author's token edits the combination (200)` / `… written as that staff member (ourstaff:<id>, OUR_STAFF), with their name`
 * `PASS  IJ-4 fail (b): a firm Owner's token as x-staff-session is 403 FIRM_SESSION_REFUSED on every configuration write (172)`, and the same as `x-system-session` and as Authorization; nothing written
 * `PASS  IJ-4 fail (c): a support-only token is 403 NOT_CONTENT_STAFF on every configuration write (the author steps)`, and on a read; one REFUSED line per refusal
+* `PASS  IJ-4 pass (e, breaker M1): the content author starts the form finder (rules, no AI) as themselves` and its run is not stopped by the audit trail; no line of it names a simulated person (the breaker's run on 577b9c39d5 ended `FAILED … audit line refused`)
+* `PASS  IJ-4 pass (audit, review I1): in our staff's request an automatic system:studio or system:rules configuration line is written as that staff member` (2 FAIL before the fix, then PASS)
 * fail cases: the reviewer's and approver's tokens cannot edit (403); a made-up, empty or deactivated session is 401; the audit refusals (our staff's word outside their request, another staff member's word, a case line)
 
 Mutation: in `features/studio-staff-door.ts` drop the `if (!actor.duties.length)` refusal → Support's writes answer the routes' own 403 without `NOT_CONTENT_STAFF` and its read answers 200, so part (c) fails; drop the `req.headers["x-actor"] = marker` line → the author's edit answers as `user-B` / 401 and part (a) fails. (Results in Checks.)
@@ -38,7 +42,8 @@ Mutation: in `features/studio-staff-door.ts` drop the `if (!actor.duties.length)
 Explainer: not applicable (no screen change; API only, the web is IJ-6).
 
 ## Checks
-* `run-suites.sh --changed origin/main..HEAD` selects ALL (`core.ts` is shared), so per `/next` §4 I ran the touched code's suites by their usage lines (`--only`). Results below.
+* `run-suites.sh --changed origin/main..HEAD` selects ALL (`core.ts` is shared), so per `/next` §4 I ran the touched code's suites by their usage lines (`--only`) at 577b9c39d5: 15 of 16 PASS (`check_ij4_studio_session` 37/37, `check_pf4s_system_signin` 104/104, `check_pf17_demo_signin` 16/16, `check_ij1_session_actor` 45/45, `check_aud1b_adapter` 44/44, `check_aud1m_case_writes` 17/17, `check_aud3_access` 68/68, `check_aud3c_platform_line` 16/16, `check_case_feed` 42/42, `check_features_registry` 27/27, `check_pf117_invites` 38/38, `check_pf17_console` 50/50, `check_qa621_persona_door_production` 20/20, `check_csw3_firm_scope` 166/166, `check_s5_slice1` 61/61). **`check_ij3_no_actor_header` FAIL**: its setup's `POST /api/demo/load` (configured sample) passes its 120 s limit in this container (server log: 499 after 119 997 ms, no error). **The same suite on an untouched `origin/main` copy fails the same way**, so this is the container's speed, not this PR; the PR's GitHub check runs it on CI's runners.
+* `node tools/typecheck.mjs`: PASS, no new type errors (api 15 known, web 0).
 * `node product/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413 → 413; `tsc --noEmit -p api` clean.
 * `module-cards.py tree` FAILs only on pre-existing files this PR does not touch (`MODULE.cases.md` 41 lines, two web rows); fragments added: `MODULE.core.rows/IJ-4.md`, `features/MODULE.rows/IJ-4.md`, `platform/MODULE.rows/IJ-4.md`.
 * Walk: no screen changes (API only); IJ-6 brings the page.
@@ -47,9 +52,24 @@ On the demo: nothing visible yet. On Local, the three Sample content staff sign 
 
 Docs read: none (no new library API; NestJS guards as already used in `case-firm-door.ts`).
 
+## Review
+* Round 1 at 577b9c39d5 (fresh `screen-reviewer`, `qa/reviews/claude-ij4-studio-signin-7kyrod.review.md`): **Changes**, 1 Important, 3 Nit.
+  * I1 (an approval returned by its in-transaction re-check rolled back in our staff's request: its automatic `system:studio` line was refused): fixed in 370ae434b4, fail test first.
+  * N2 (the sweep left out `/api/demo`): resolved by breaker M2's fix: `/api/demo` is not the Studio side any more; part (e) checks it on its own.
+  * N3 (the audit rule's comment said more than its code): comment reworded in 370ae434b4 and a2ab4897b5.
+  * N4 (`readerOf`'s words say "(simulated)"): left; no content staff member reaches it.
+* Breaker round 1 at 577b9c39d5 (`qa/reviews/claude-ij4-studio-signin-7kyrod.break-report.md`): **Changes**, 2 Major, 1 Minor; the door itself held (path tricks, header mixes, roles mid-session, 272 routes each matched its simulated twin, 30+30 concurrent edits).
+  * M1 (the form finder fails for content staff; background steps fell back to `user-A`): fixed in a2ab4897b5 (`starterOf`), test part (e).
+  * M2 (Demo › Load the finished story breaks for content staff): fixed in a2ab4897b5 (`/api/demo` off the Studio door), test part (e).
+  * m1 (name helpers in ~20 Studio files read only the simulated people, so our staff show as "A person" or `ourstaff:<uuid>` in "by" fields): not fixed here; that is display, IJ-5's and IJ-6's ("older history keeps its simulated ids readable"). Question 5.
+
 ## Questions
 1. Question for the tech lead: the row's `waits on` says "the challenge" (Lead 9, P-841: one fresh challenge for IJ-4..6 and FD-11 before they are built). I found no challenge file for IJ-4 on main; the brief told me to build it. Recommendation: the breaker run on this PR (permissions) stands in for it, unless you want a separate challenge first.
 2. Question for the tech lead: which role holds `system/content:sme` is not in the row (four keys, three roles). I followed the simulated people's duties (reviewer = review + SME). Recommendation: keep; IJ-5's second-person rules read the same duties.
 3. Question for the tech lead: the row's touch list has no migration, but the roles table allows only SA7-D8's six (check constraint), so a migration is needed. It is in the `platform-system-identity` slot. Please read it (Lead-read path).
 
-Context share: about 45%. Cost: US$0.
+4. Question for the tech lead (review): `/api/releases` and `/api/activity` are case-side paths, so content staff cannot use them with their session; after IJ-6 drops `x-actor` they would get 401 there. Recommendation: IJ-6 (it moves the Studio pages onto the session).
+5. Question for the tech lead (review, breaker m1): the console's invite and role form (`web/src/modules/system/staff-contract.ts`) lists the six roles only, and the Studio's name helpers show our staff as "A person". Recommendation: the form to IJ-6 or a small screens row; the names to IJ-5.
+6. Question for the tech lead: with IJ-6, `/api/demo` needs a person when no `x-actor` is sent. Recommendation: keep it Local-only on `x-actor` (developer tooling), named in IJ-6.
+
+Context share: about 60%. Cost: US$0.
