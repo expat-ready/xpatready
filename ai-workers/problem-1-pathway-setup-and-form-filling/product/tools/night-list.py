@@ -62,6 +62,19 @@ class Source:
         except OSError:
             return None
 
+    def written(self, rel):
+        """Epoch of the last commit that changed the brief, or None (uncommitted or edited since: written now)."""
+        if self.ref:
+            p = os.path.normpath(os.path.join(self.dir, rel)).replace(os.sep, "/")
+            r = subprocess.run(["git", "log", "-1", "--format=%ct", self.ref, "--", p], capture_output=True, text=True)
+        else:
+            p = os.path.join(self.dir, rel); d, b = os.path.dirname(os.path.abspath(p)), os.path.basename(p)
+            s = subprocess.run(["git", "-C", d, "status", "--porcelain", "--", b], capture_output=True, text=True)
+            if s.returncode != 0 or s.stdout.strip():
+                return None
+            r = subprocess.run(["git", "-C", d, "log", "-1", "--format=%ct", "--", b], capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 and r.stdout.strip().isdigit() else None
+
     def brief(self, rel):
         return self.read(os.path.normpath(os.path.join(self.dir, rel)).replace(os.sep, "/") if self.ref
                          else os.path.join(self.dir, rel))
@@ -90,9 +103,12 @@ def parse(text):
     return night, rows, broken
 
 
-def brief_refusal(text):
+def brief_refusal(text, written=None):
+    # written: the brief's commit time, so brief-fresh.py judges its "Duplicate check:" time against the moment it was
+    # written, not today's clock (13 Dec: briefs of 12 Dec 17:22 IST refused from 05:22 IST, fast red on every PR)
+    env = dict(os.environ, **({"BRIEF_WRITTEN": written} if written else {}))
     p = subprocess.run(["bash", os.path.join(TOOLS, "brief-check.sh"), "--brief"], input=text,
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, env=env)
     if p.returncode == 0:
         return None
     out = (p.stdout + p.stderr).strip()
@@ -131,7 +147,7 @@ def check(src, night, rows, broken=()):
             bad.append("row %s: brief %s is missing or empty" % (n, b)); continue
         if k == "qa-poll" and pr and not (re.search(r"#%s\b" % pr.group(1), text) and re.search(r"\bpoll", text, re.I)):
             bad.append("row %s: the brief of a qa-poll row names its PR #%s and says it polls it" % (n, pr.group(1)))
-        why = brief_refusal(text)
+        why = brief_refusal(text, src.written(b))
         if why:
             bad.append("row %s: brief-check.sh --brief refuses %s: %s" % (n, b, why))
     if rows and sum(r["kind"] == "standby-lead" for r in rows) < 2:
