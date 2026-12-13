@@ -4,9 +4,13 @@
 // `client.created` line on the prospect each time, so the timeline grew with every reset. On an isolated copy (its own
 // database and port, never :4400), through the copy's own routes and poll, the database read underneath:
 //   T1 pass: a first win writes its one `client.created` line (the timeline shows it).
-//   T2 the fix: two resets in a row, each followed by the poll remaking the client (the same front-office person; its
-//      code may differ, as numbering starts again), leave the timeline the same length and one `client.created` line
-//      (FAILS on main 6e736dcb7: 2, then 3). `client.created` (the outbox event) is still sent for each remade client.
+//   T2 the fix: resets in a row, each followed by the poll remaking the client (the same front-office person, the same
+//      code), leave the timeline the same length (FAILS on main 6e736dcb7: one more line on every reset).
+//      `client.created` (the outbox event) is still sent for each remade client. The first reset of a copy may move
+//      the codes once (a code held by a client a reset does not remake); then T4 asks for one line naming the new code.
+//   T4 (review r1 I1): four prospects won in an order their ids do not follow: after each reset every prospect's newest
+//      `client.created` line names the code its client has now, never another prospect's client (FAILS with the
+//      catch-up in prospect-id order, main's, once the line is kept), and the clients keep their win order of codes.
 //   T3 fail: when the prospect's line names another front-office person, the remade client is not "the same", and its
 //      line is written.
 // Sample rows only; US$0, no model call; live AI off. Run from prototype/:
@@ -96,27 +100,67 @@ try {
   ok("DEMO-RESET-TIMELINE T1 pass: a first win makes the client and writes its one client.created line; the timeline (200) shows it",
     !!c0 && lines(ana) === 1 && events(ana) === 1 && t0.status === 200 && t0.length > 0 && t0.said === 1, [c0, lines(ana), events(ana), t0]);
 
-  // ------------------------------------------------------------------- T2: two resets in a row add no line
+  // Three more won after Ana, for T4: the catch-up must remake them in the order they were won, whatever their ids.
+  const more = [await won("Quin"), await won("Rex"), await won("Sol")];
+  for (const m of more) await clientNow(m);
+  const all = [ana, ...more];
+  /** Each prospect: does its newest client.created line name the code its client has now? */
+  const named = async () => {
+    const out: Record<string, string> = {};
+    for (const pid of all) {
+      const now = await clientNow(pid);
+      const said = sql(`select detail->>'clientNumber' from audit_event where entity = 'fo_prospect' and entity_key = '${pid}' and action = 'client.created' order by at desc, id limit 1`);
+      out[pid.slice(0, 8)] = `${said} / CL-${String(now?.number ?? 0).padStart(5, "0")}`;
+    }
+    return out;
+  };
+  const allTrue = (o: Record<string, string>) => Object.values(o).every((v) => v.split(" / ")[0] === v.split(" / ")[1]);
+  const n0 = await named();
+  ok("DEMO-RESET-TIMELINE T4 setup: four won prospects, each line naming its client's code", allTrue(n0), n0);
+  const lines0 = all.map((pid) => lines(pid));
+
+  // ------------------------------------------------- the first reset: a line only where the code really changed
+  // A reset starts the client numbers again and remakes only won prospects' clients, so a code held before by a client
+  // the reset does not remake (the copy's own sample clients) moves every later one down once: each such prospect gets
+  // one line naming its new code (I1: never the old code, now another client's), and a client whose code stays writes none.
   await reset();
   const c1 = await clientNow(ana, c0?.id);
-  const t1 = await timeline(ana);
-  ok("DEMO-RESET-TIMELINE T2 pass: after a reset the poll remakes the same client (the same front-office person), its client.created event is sent, and no second line is written: the timeline is the same length",
-    !!c1 && !!who && person(c1.id) === who && events(ana) === 2 && lines(ana) === 1 && t1.length === t0.length && t1.said === 1, [c1, events(ana), lines(ana), t1, t0]);
+  const n1 = await named(), lines1 = all.map((pid) => lines(pid)), t1 = await timeline(ana);
+  ok("DEMO-RESET-TIMELINE T4 pass (review r1 I1): after a reset every won prospect's newest line names the code its client has now; a prospect gains a line only if its code changed",
+    !!c1 && allTrue(n1) && all.every((pid, i) => lines1[i] === lines0[i] + (n0[pid.slice(0, 8)].split(" / ")[1] === n1[pid.slice(0, 8)].split(" / ")[1] ? 0 : 1)),
+    [n0, n1, lines0, lines1]);
+  const codes1 = all.map((pid) => Number(n1[pid.slice(0, 8)].split(" / ")[1].slice(3)));
+  ok("DEMO-RESET-TIMELINE T4 pass (review r1 P1): the reset remakes the clients in the order they were won (Ana, Quin, Rex, Sol), so their codes keep that order (a catch-up in prospect-id order breaks it 23 times in 24)",
+    codes1.every((c, i) => i === 0 || c > codes1[i - 1]), codes1);
+
+  // ------------------------------------------------------------------- T2: two resets in a row add no line
+  // client.created events: at least one more per reset (the remade client's). Not an exact count: the copy's poll (500 ms)
+  // can also make a client in the reset's old workspace while the reset runs, which the reset then deletes.
+  const e1 = events(ana);
   await reset();
   const c2 = await clientNow(ana, c1?.id);
-  const t2 = await timeline(ana);
-  ok("DEMO-RESET-TIMELINE T2 pass: a second reset in a row: the client is remade again and the timeline is still the same length, one client.created line",
-    !!c2 && person(c2.id) === who && events(ana) === 3 && lines(ana) === 1 && t2.length === t0.length && t2.said === 1, [c2, events(ana), lines(ana), t2]);
+  const t2 = await timeline(ana), n2 = await named();
+  ok("DEMO-RESET-TIMELINE T2 pass: the next reset remakes the same client (the same front-office person, the same code), sends its client.created event, and writes no line: Ana's timeline is the same length",
+    !!c2 && !!who && person(c2.id) === who && c2.number === c1?.number && events(ana) > e1 && lines(ana) === lines1[0] && t2.length === t1.length, [c2, c1, events(ana), lines(ana), t2, t1]);
+  ok("DEMO-RESET-TIMELINE T2 pass: and no won prospect's timeline gains a line; every newest line still names its client's code",
+    allTrue(n2) && all.every((pid, i) => lines(pid) === lines1[i]), [n2, lines1, all.map((pid) => lines(pid))]);
+  const e2 = events(ana);
+  await reset();
+  const c3 = await clientNow(ana, c2?.id);
+  const t3 = await timeline(ana);
+  ok("DEMO-RESET-TIMELINE T2 pass: a reset in a row again: the timeline is still the same length, the same code, no line on any of the four",
+    !!c3 && c3.number === c1?.number && events(ana) > e2 && t3.length === t1.length && all.every((pid, i) => lines(pid) === lines1[i]), [c3, events(ana), t3, t1, all.map((pid) => lines(pid))]);
 
   // ----------------------------------------------- T3: a line that names another client is no reason to say nothing
   // The trail is insert-only: the test alters its own stored line with the triggers off (as check_fo8_prospect_won.ts
   // alters an outbox row), so the prospect's newest line names a front-office person the remade client is not.
   sql(`set session_replication_role = replica; update audit_event set detail = jsonb_set(detail, '{foPersonId_after}', '"${randomUUID()}"') where entity = 'fo_prospect' and entity_key = '${ana}' and action = 'client.created'; select 1`);
+  const before3 = lines(ana);
   await reset();
-  const c3 = await clientNow(ana, c2?.id);
-  const t3 = await timeline(ana);
-  ok("DEMO-RESET-TIMELINE T3 fail: when the prospect's line names another front-office person, the remade client is not the same one, so its own line is written (2 lines, the timeline one longer)",
-    !!c3 && lines(ana) === 2 && t3.length === t0.length + 1 && t3.said === 2, [c3, lines(ana), t3]);
+  const c4 = await clientNow(ana, c3?.id);
+  const t4 = await timeline(ana);
+  ok("DEMO-RESET-TIMELINE T3 fail: when the prospect's line names another front-office person, the remade client is not the same one, so its own line is written (one more line, the timeline one longer)",
+    !!c4 && lines(ana) === before3 + 1 && t4.length === t3.length + 1, [c4, before3, lines(ana), t4, t3]);
 } catch (e) {
   ok("DEMO-RESET-TIMELINE ran to the end", false, String((e as Error)?.stack ?? e).slice(0, 600));
 } finally {
