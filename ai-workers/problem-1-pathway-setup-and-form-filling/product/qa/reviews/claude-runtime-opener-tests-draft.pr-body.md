@@ -1,0 +1,40 @@
+Title: pipeline: OPENER-TESTS-DRAFT — a builder branch of test files opens as a draft, so the reviewer comes before the queue (Lead 7 on #6886)
+
+Pipeline file: `product/tools/qa-pr-opener.sh` and its test `product/tools/check-qa-pr-opener.sh`, so the founder merges it. No app code. US$0.
+
+## Explainer
+What changed: the qa PR opener used to open a builder's branch **ready** when it changed only `studio/tests/` and `product/qa/` files, because the P-915 records rule counted test files as records. A ready PR joins the merge queue as soon as its checks are green, before the reviewer has read it. That is how https://github.com/expat-ready/xpatready/pull/6886 (TEST-FLAKES-17, 9 test files) was queued at 17:15Z, and its Approve came at 18:2xZ. Now a builder branch that holds a test file opens as a **draft**, and the ready-opener marks it ready once the reviewer's Approve names its head (P-917). qa's own PRs are unchanged.
+Why: Lead 7's ruling on #6886: "Test files change what a gate proves, so they need the reviewer first."
+What could break: a qa hand-over branch whose newest commit is not `qa:` and whose body Title is not `qa: …` would now open as a draft. Before, it opened ready.
+
+## Plan, and one deviation from the ruling (said, not silent)
+The ruling: drop `"$P/prototype/studio/tests/"*` from the P-915 records case (line 70) only, and keep it in the qa case (line 65). Taken literally, that breaks an existing self-test, "P-915: qa branch whose newest commit is not 'qa:' (a hand-over) -> opens ready from its body file". That branch holds `studio/tests/qa/j.ts`, and its only route to ready is P-915, so it would become a draft. That goes against the ruling's own aim, "qa's own test PRs stay ready". So test files still count as records for P-915 only when the PR's title (the body file's `Title:` line, else the commit subject) starts with `qa:`. Any other builder title (`runtime:`, `screens:` …) makes the branch a draft. The qa case on line 65 is unchanged. If the Lead prefers the literal version, it is a 2-line change: drop the `case "$title"` line and keep `testsf` as not-records always. The hand-over test would then need to expect a draft.
+
+## Done when; stop after 3 tries
+`bash product/tools/check-qa-pr-opener.sh` passes with 3 new cases:
+* a builder branch touching only `studio/tests/` and `product/qa/` opens as a **draft**;
+* a `qa:` branch with the same paths still opens ready;
+* a records-only builder branch still opens ready (P-915).
+
+The first case fails on main's script. Tries used: 1.
+
+## Checks and results
+* `check-qa-pr-opener.sh` on this branch: **86 passed, 0 failed** (83 before, plus 3 new).
+* The same test with main's `qa-pr-opener.sh`: **85 passed, 1 failed**. The failure is the new builder case: main's script opened it ready.
+* `run-suites.sh --changed origin/main..HEAD`: **exit 0** (smoke set: 6 PASS, check_screen01_api.ts quarantined by the automatic list).
+* shellcheck: not installed on this copy, so not run.
+
+Mutation: product/tools/qa-pr-opener.sh at origin/main (studio/tests counted as records for every branch) -> "OPENER-TESTS-DRAFT: builder branch of studio/tests ... -> a draft" FAILS (85 passed, 1 failed)
+Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md ("P-915", "opener", "draft"), open PRs (qa-pr-opener), qa/BUGS.md; none (the ruling is new: Lead 7's comment on #6886, 13 Dec 19:02Z)
+Docs read: none (no new library API)
+
+On the demo: nothing changes on :4400 (a pipeline script).
+Cost: US$0. Context share: small.
+
+## Questions
+1. **Title-based exception for qa hand-overs (see Plan).** Recommendation: keep it. It holds both halves of the ruling: builder test changes wait for the reviewer, and qa's test PRs stay ready.
+2. **The ruling has no decision number yet.** I named the rule OPENER-TESTS-DRAFT in the comments rather than invent a P- number. Recommendation: the Lead records it and replaces the name if one is given.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKowC3prFqzfzFiAvbwm
