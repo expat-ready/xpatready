@@ -24,3 +24,5 @@ Fresh reviewer: Approve 9db57982bcbc218b884c2c701f30c7252d510ca1
 * Merge queue left on shard (6): the demo smoke walk found the case page by the reference in the h1 (moved to Details by K5). Fixed in the next commit (`tools/demo-smoke.mjs`, one line; M4 13/13 on a fresh copy); needs a diff-only review, the label again and a re-queue.
 * After 9db57982bc (Approved, diff-only): one records-only commit (this file and the reviewer's note). Then the label `review: approved` again and a re-queue (the Mergify box on its queue comment).
 * Merge queue left on C6.5-24 (Lead 3, label removed): a count with no wait, racing the Agent view's draw under CI load (red then green on batch #6733's retry, same code). Fixed in the next commit (`acceptance/C6.5-screen.test.ts`, a wait before the count; 33/33 on the checkpoint, merged with main). It needs a diff-only review, then the label again and a re-queue.
+Fresh reviewer: Approve 5342bb3dc2fe3ff7443189e30d34bd0e34870566
+* After 5342bb3dc2 (Approved, diff-only: the C6.5-24 wait): one records-only commit (this file and the reviewer's note). Then the label `review: approved` again and a re-queue.
