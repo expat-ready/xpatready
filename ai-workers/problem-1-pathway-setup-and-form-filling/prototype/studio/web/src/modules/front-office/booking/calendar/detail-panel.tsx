@@ -15,6 +15,7 @@ const short = (s: string) => (s.length > 40 ? `${s.slice(0, 39)}…` : s);
 import { bookingWrite, TimeChooser, useBookAnyway } from "./new-booking";
 import { ConsultRecordSection } from "./consult-record";
 import { BookingAgreement } from "./agreement";
+import { noAccessLine } from "@/components/ui/no-access";
 
 /** "Attended" / "No-show": one click, by a person; it can be changed later (AG-4-39 rules 3-5). */
 export function AttendanceButtons({ booking }: { booking: FeedItem }) {
@@ -23,7 +24,7 @@ export function AttendanceButtons({ booking }: { booking: FeedItem }) {
   const answer = async (outcome: "COMPLETED" | "NO_SHOW") => {
     setBusy(outcome); setError(null);
     try { await staffApi(`/front-office/bookings/${booking.id}/attendance`, { method: "POST", json: { outcome } }); await qc.invalidateQueries({ queryKey: ["fo", "bookings"] }); }
-    catch (e) { setError(e instanceof StaffApiError && e.status === 403 ? "You do not have permission to do this. Ask an Owner or Admin." : e instanceof Error ? e.message : "Not saved. Please try again."); }
+    catch (e) { setError(e instanceof StaffApiError && e.status === 403 ? noAccessLine() : e instanceof Error ? e.message : "Not saved. Please try again."); }
     finally { setBusy(null); }
   };
   return (
