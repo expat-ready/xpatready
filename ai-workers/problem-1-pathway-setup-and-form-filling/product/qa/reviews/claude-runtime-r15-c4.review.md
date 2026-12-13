@@ -71,3 +71,32 @@ B. **Nit** (wrong diagnostic on cleanup), `prototype/studio/tests/check_r15c4_de
 * As in round 1: the staging proof waits for the founder to merge the two proposed workflow files, a deploy, the leaver seed run and one staging-walk run. Every deploy still writes one deactivate/reactivate audit pair and one STAFF_DEACTIVATED event for the leaver.
 
 Reviewer: Approve 9df2fa6a9ef8e0258e38708f4a910c6e5ac27689
+
+# Fresh review (whole head), REVIEW.md §6
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+Reviewed at cad3e001a1735b21e733104ddfa301a53de65883, the whole change (`git diff origin/main...cad3e001a1`: the walk, `staging-member.ts`, `staging-wall-user.sh`, both tests, the two proposed workflow files and `workflows.diff`). I had no earlier round on this PR. I formed my view before reading the round-1/round-2 review and the break pass. Journey score: not applicable. There is no screen; the clause is "at the next request", so the HTTP walk below is the user-level evidence (as in rounds 1 and 2).
+
+## Evidence (this reviewer, on cad3e001a1; port 4827; US$0, live AI off)
+* `tsx --tsconfig api/tsconfig.json tests/check_staging_leaver_member.ts`: **18/18, exit 0**.
+* Fresh isolated copy `fr_r15c4` on 4827 (`AI_LIVE=off PLATFORM_IDENTITY=local`), `check_r15c4_deactivation_walk.ts 4827 --local`: **7 PASS, 0 FAIL, 0 WARN, exit 0**. The kept token gave 401 STAFF_NOT_ACTIVE, the case list gave 401, and after reactivation the kept token gave 401 SESSION_REVOKED while a fresh sign-in read me 200. The copy is stopped and its database removed.
+* The same copy with `R15C4_CONTROL=skip-deactivate`: **1 PASS, 2 FAIL, exit 1** (me 200, case list 200). The 401 comes from the deactivation.
+* `tsx --tsconfig api/tsconfig.json tests/check_staging_wall_user_job.ts`: **45/45, exit 0**. Run without `--tsconfig`, it fails to load because the parameter decorators in `sign-in.ts` need the API tsconfig. That import is older than this PR, and the PR body and the earlier reviews run it with the flag.
+* `workflows.diff` is byte-identical to a fresh `diff -u` of current origin/main's `.github/workflows/staging-walk.yml` and `staging-wall-user.yml` against the two `.proposed` files, so the proposals still apply. `git diff origin/main...cad3e001a1 -- .github` is empty, which means no workflow is edited by the lane.
+
+## What holds
+* **Proof of the clause.** Step 3 runs only after deactivate answered 200 DEACTIVATED (walk:161-168). It needs exactly 401 STAFF_NOT_ACTIVE on me (:174), and a case read refused with any code but SIGNED_IN_ELSEWHERE (:179). The control run fails, and the post-reactivation SESSION_REVOKED check (:201) catches a deactivation that did not end the session.
+* **Never the wrong person.** The walk refuses a leaver who is the smoke user (email :80, staffId :146), on another firm (:143), or not exactly `["CASE_OFFICER"]` (:145). `staging-member.ts` gives only CASE_OFFICER, gives exit 4 only for exactly that role (:71), refuses a locked or closed firm (:65), refuses the inviter itself (:67), and checks the invite route's key `agent/staff:manage` (:79-80). The settings guard is first-owner's `inTaskSettingsRefusal` (:51). The tests cover each one, with pass and fail.
+* **Cleanup.** The deactivation is marked before the call (:160), and a definite 4xx other than 401 clears the mark (:165). The finally re-signs the manager once on a 401 and retries (:191-194). A 409 NOT_DEACTIVATED is a WARN.
+* **Secrets.** The walk prints only statuses and sanitised codes (:93), with ids shown as `<id>`. The secret merge adds only an absent field and keeps the smoke and wall fields (`staging-wall-user.sh` step 5). The proposed staging-walk masks the `leaver` fields. The invitation token stays in memory (tested against stdout, the return values and the audit rows).
+* **Shared smoke user.** The proposed staging-walk counts open deploy and staging-wall-user runs and fails closed (a non-numeric answer counts as 1). The proposed staging-wall-user waits for no open deploy or staging-walk run. Both jobs check each other, so the worst case is that both skip.
+
+## Findings
+1. **Nit** (untested branch / claim wider than proof): `tests/check_r15c4_deactivation_walk.ts:151-153, :176`. The single-case read before and after deactivation never runs, either locally or on staging. Locally, user-o's list holds no case ("no case of theirs to read"). On staging, the leaver is a newly invited Case officer with nothing assigned. The header (:9-10) and the PR body ("their case reads refused") therefore rest on the list read alone. The list read is enough for the clause, and the PASS line already says "the list is the case read", so this does not block. Fix: say in the header that the single-case read runs only when the leaver sees a case. Optionally, give the local copy's leaver one case so that the branch runs in the regression suite.
+
+## Questions (work left out, for the tech lead)
+* This PR proves R1.5 clause 4 only locally. The staging proof needs these steps first: the founder merges the two proposed workflow files, a deploy whose image holds `tools/staging-member.ts` goes out, the leaver seed run (kind `leaver`) runs, and then one staging-walk run follows. The proposed R15-C4 row covers this. I could not read the PR comments from here (`gh pr view` was refused), so I have not checked that the "Question for the tech lead" comment the Done-when names has been posted.
+* The leaver takes one seat on the smoke firm, and every walk writes one deactivate/reactivate audit pair and one STAFF_DEACTIVATED event (already named in round 1).
+
+Fresh reviewer: Approve cad3e001a1735b21e733104ddfa301a53de65883

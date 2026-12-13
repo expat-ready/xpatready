@@ -38,7 +38,7 @@ Done when: the walk exists with a pass and a fail check runnable locally against
 ## Review, round 2 (diff since e82697d953, on 9df2fa6a9e): Approve, 0 Important, 2 Nit; each fixed in the next commit
 * Nit A (the proposed walk's busy check fails open when `gh api` fails: an empty count reads as 0): fixed in `screens/R15-C4/staging-walk.yml.proposed`: a failed or non-numeric answer counts as one open run, so the step SKIPs.
 * Nit B (a definite refusal of the deactivation still triggered the finally's reactivation: a 403 for a lost key would print "the leaver stays deactivated" and exit 1; a 409 ALREADY_DEACTIVATED would reactivate someone another person deactivated): fixed: a 4xx other than 401 clears the mark, so nothing is undone; a 401, a 5xx or an odd 200 is still undone. Walk on a fresh copy after the fix: 7/0 exit 0; control 1/2 exit 1.
-* Round 3: a fresh reviewer's whole-head review (REVIEW.md §6), posted as `Fresh reviewer:`.
+* Round 3, a fresh reviewer's whole-head review (REVIEW.md §6) on cad3e001a1: Approve, 0 Important, 1 Nit. The Nit says the single-case read never runs (neither leaver sees a case). Answered with a reason: the case list read with the kept session is the case read, and the PASS line says "the list is the case read". Seed job 45/45, leaver tool 18/18, walk 7/0 exit 0, control 1/2 exit 1, all on that head.
 
 Mutation: staging-member.ts without the agent/staff:manage check -> check_staging_leaver_member "an inviter without agent/staff:manage … is refused" fails (exit 1)
 Mutation: staging-wall-user.sh without the smoke user's agent/staff:manage stop -> check_staging_wall_user_job "a smoke user without agent/staff:manage stops the job" fails (44/45, exit 1)
