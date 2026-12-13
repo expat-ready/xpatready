@@ -64,7 +64,10 @@ Cost: US$0.
 * The overview says "82 parts" while a part says "Part 30 of 76" (QA-388's total, Minor).
 
 ## Questions
-1. **Question for the tech lead: two "asked beside" moves touch QA-440's ground.** Moving "full name" into Personal details also ends the principal's lone common-law part after Married for that question (QA-440 lists it with the life-insurance question, which stays). **My recommendation:** keep it here (the row's Done-when needs it) and leave QA-440 open for its other questions.
+1. **Answered by the tech lead (Lead 5, 13 Dec):** keep both "asked beside" moves here (the row's Done-when needs them); QA-440 stays open for its other questions, the life-insurance question unchanged.
+
+## For qa: overlap with QA-440
+Retest QA-440 against the new order: "full name" is now asked in Personal details beside the given names, so after Married the principal no longer gets a lone common-law part for it; the Study permit child's "studies six months or more" is asked beside the date of birth. QA-440's other questions (life insurance) are not changed here.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
