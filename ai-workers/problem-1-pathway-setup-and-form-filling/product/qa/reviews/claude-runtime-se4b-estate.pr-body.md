@@ -39,7 +39,10 @@ Stop after 3 tries on the same test, then ask the tech lead.
 Mutation: drop the roles comparison after the fresh sign-in (`[ "$have" = "$want" ]`) → "SE-4b pass and fail in one run … user-T … FAIL on its roles (BR-6)" fails (57/58).
 Explainer: none (a staging job; nothing a person sees in the app)
 
-**Checks.** `run-suites.sh --changed origin/main..HEAD`: see the line below. `check_staging_wall_user_job.ts` 58/58. `graph.mjs --check` and `count-any --against origin/main` were run with it.
+**Checks.**
+* `run-suites.sh --changed origin/main..HEAD` exits 1, from one suite I did not change: `check_launch_options.ts` S4 (pre-existing on main). It names two qa scripts already on main, `tests/qa/check_qa_client_link_explore_1213.ts` and `tests/qa/qa_cl_stale.ts`, which write their own /opt/pw-browsers rule. Nothing in this diff mentions it.
+* Every other selected suite passes, including `check_staging_wall_user_job.ts` 58/58, `check_staging_wall_owner.ts` 23/23 and `check_sec1_walls_smoke.ts` 31/31.
+* `graph.mjs --check` exit 0. `count-any --against origin/main`: 413, the same as the base.
 **On the demo:** nothing. This is a staging job.
 **Cost:** US$0. Live AI off. On staging: one Fargate task per person of a few minutes (Sample sizes), plus GitHub minutes.
 **Breaker:** yes (sign-in, secrets). Its report is `qa/reviews/claude-runtime-se4b-estate.break-report.md`.
