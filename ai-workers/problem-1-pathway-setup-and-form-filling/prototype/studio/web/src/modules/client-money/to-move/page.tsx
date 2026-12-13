@@ -127,7 +127,7 @@ function Body() {
   if (q.isError && !q.data) {
     const e = q.error instanceof StaffApiError ? q.error : null;
     return <div className="flex flex-col gap-4">{header}{e?.status === 404
-      ? <FeatureOff feature="Trust" data-tomove-off />
+      ? <FeatureOff data-tomove-off />
       : <Notice tone="danger" title="Could not load this page"><span data-tomove-error>{e?.message ?? "Please reload the page."}</span></Notice>}</div>;
   }
   if (!q.data) return <div className="flex flex-col gap-4">{header}<Loading label="Loading the list" rows={3} /></div>;

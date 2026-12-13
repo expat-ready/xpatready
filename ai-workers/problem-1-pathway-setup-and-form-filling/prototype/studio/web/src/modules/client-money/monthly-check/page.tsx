@@ -180,7 +180,7 @@ function Body() {
   if (probe.isError) {
     const e = probe.error instanceof StaffApiError ? probe.error : null;
     return <div className="flex flex-col gap-4">{header}{e?.status === 404
-      ? <FeatureOff feature="Trust" data-monthly-off />
+      ? <FeatureOff data-monthly-off />
       : <Notice tone="danger" title="Could not load this page"><span>{e?.message ?? "Please reload the page."}</span></Notice>}</div>;
   }
   if (!probe.data) return <div className="flex flex-col gap-4">{header}<Loading label="Loading" rows={3} /></div>;
