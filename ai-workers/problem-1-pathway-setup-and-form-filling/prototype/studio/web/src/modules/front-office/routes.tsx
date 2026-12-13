@@ -3,29 +3,31 @@
 // r2): the public booking pages, in their own frame with no Studio shell. /book/:firmKey/manage is declared before
 // /book/:firmKey/:slug so "manage" is never read as a type (QA-496, Lead B rev 16.68; "manage" is a reserved slug, BR-19). FO-3st2: My account → Availability. FO-3v part 1b: My account → Video.
 // FO-3st1: the staff Bookings area (Calendar; a booking by its link), inside PF-6's PlatformFrame. FO-3st3: its Settings → Booking types; FO-3st3b: Timings.
-import type { ModuleRoute } from "@/modules";
-import { AvailabilityPage } from "./booking/availability/availability-page";
-import { VideoPage } from "./video/video-page";
-import { MyCalendarPage } from "./booking/my-calendar/my-calendar-page";
-import { BookingsPage } from "./booking/calendar/calendar-page";
-import { TimingsPage } from "./booking/settings/timings-page";
-import { BookingTypesPage } from "./booking/settings/types-page";
-import { BookingManagePage } from "./booking-public/manage-page";
-import { BookingTypePage } from "./booking-public/type-page";
-import { BookingEntry } from "./booking-public/site";
-import { LeadPage } from "./sales/lead-page";
-import { LeadsPage } from "./sales/leads-page";
-import { PipelinePage } from "./sales/pipeline-page";
-import { ProspectPage } from "./sales/prospect-page";
-import { RetainerPage } from "./retainers/retainer-page";
-import { RetainerTemplatesPage } from "./retainers/templates-page";
-import { ConflictConfirmPage } from "./compliance/conflict/confirm-page";
-import { WebFormSettingsPage } from "./sales/web-form-settings-page";
-import { WebFormPage } from "./sales/web-form-page";
-import { PeopleToMergePage } from "./duplicates/people-to-merge-page";
-import { SignPage } from "./public-sign/sign-page";
-import { MessageManyListPage, MessageManyResultsPage } from "./automation/message-many-results-page";
-import { AssignmentPage } from "./automation/assignment-page";
+import { lazyPage, type ModuleRoute } from "@/modules";
+
+const AvailabilityPage = lazyPage(() => import("./booking/availability/availability-page").then((m) => m.AvailabilityPage));
+const VideoPage = lazyPage(() => import("./video/video-page").then((m) => m.VideoPage));
+const MyCalendarPage = lazyPage(() => import("./booking/my-calendar/my-calendar-page").then((m) => m.MyCalendarPage));
+const BookingsPage = lazyPage(() => import("./booking/calendar/calendar-page").then((m) => m.BookingsPage));
+const TimingsPage = lazyPage(() => import("./booking/settings/timings-page").then((m) => m.TimingsPage));
+const BookingTypesPage = lazyPage(() => import("./booking/settings/types-page").then((m) => m.BookingTypesPage));
+const BookingManagePage = lazyPage(() => import("./booking-public/manage-page").then((m) => m.BookingManagePage));
+const BookingTypePage = lazyPage(() => import("./booking-public/type-page").then((m) => m.BookingTypePage));
+const BookingEntry = lazyPage(() => import("./booking-public/site").then((m) => m.BookingEntry));
+const LeadPage = lazyPage(() => import("./sales/lead-page").then((m) => m.LeadPage));
+const LeadsPage = lazyPage(() => import("./sales/leads-page").then((m) => m.LeadsPage));
+const PipelinePage = lazyPage(() => import("./sales/pipeline-page").then((m) => m.PipelinePage));
+const ProspectPage = lazyPage(() => import("./sales/prospect-page").then((m) => m.ProspectPage));
+const RetainerPage = lazyPage(() => import("./retainers/retainer-page").then((m) => m.RetainerPage));
+const RetainerTemplatesPage = lazyPage(() => import("./retainers/templates-page").then((m) => m.RetainerTemplatesPage));
+const ConflictConfirmPage = lazyPage(() => import("./compliance/conflict/confirm-page").then((m) => m.ConflictConfirmPage));
+const WebFormSettingsPage = lazyPage(() => import("./sales/web-form-settings-page").then((m) => m.WebFormSettingsPage));
+const WebFormPage = lazyPage(() => import("./sales/web-form-page").then((m) => m.WebFormPage));
+const PeopleToMergePage = lazyPage(() => import("./duplicates/people-to-merge-page").then((m) => m.PeopleToMergePage));
+const SignPage = lazyPage(() => import("./public-sign/sign-page").then((m) => m.SignPage));
+const MessageManyListPage = lazyPage(() => import("./automation/message-many-results-page").then((m) => m.MessageManyListPage));
+const MessageManyResultsPage = lazyPage(() => import("./automation/message-many-results-page").then((m) => m.MessageManyResultsPage));
+const AssignmentPage = lazyPage(() => import("./automation/assignment-page").then((m) => m.AssignmentPage));
 
 export const routes: ModuleRoute[] = [
   { path: "/front-office/web-form/:token", element: <WebFormPage /> },

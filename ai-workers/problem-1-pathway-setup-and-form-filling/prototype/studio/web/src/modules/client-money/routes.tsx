@@ -1,18 +1,20 @@
 // FO-7s1 part 1 (concept screens/fo-7s-money): the Money area's pages through PF-1's seam, under /money/*. Later money rows add one
 // line each here (FO-7s1 part 2 the builder, part 3 Getting paid; FO-7s2 to FO-7s5; FO-7m part 3); merge main on a conflict.
-import type { ModuleRoute } from "@/modules";
-import { InvoiceDetailPage } from "./invoices/detail";
-import { InvoiceListPage } from "./invoices/list";
-import { PaymentDetailPage } from "./payments/detail";
-import { PaymentListPage } from "./payments/list";
-import { GettingPaidPage } from "./settings/getting-paid";
-import { TrustHomePage } from "./trust/home";
-import { PartyMoneyPage } from "./trust/party";
-import { TrustRequestPage } from "./trust/requests/detail";
-import { ExportsPage } from "./exports/page";
-import { ToMovePage } from "./to-move/page";
-import { MonthlyCheckPage } from "./monthly-check/page";
-import { PayDonePage, PayPage } from "./pay/pay-page";
+import { lazyPage, type ModuleRoute } from "@/modules";
+
+const InvoiceDetailPage = lazyPage(() => import("./invoices/detail").then((m) => m.InvoiceDetailPage));
+const InvoiceListPage = lazyPage(() => import("./invoices/list").then((m) => m.InvoiceListPage));
+const PaymentDetailPage = lazyPage(() => import("./payments/detail").then((m) => m.PaymentDetailPage));
+const PaymentListPage = lazyPage(() => import("./payments/list").then((m) => m.PaymentListPage));
+const GettingPaidPage = lazyPage(() => import("./settings/getting-paid").then((m) => m.GettingPaidPage));
+const TrustHomePage = lazyPage(() => import("./trust/home").then((m) => m.TrustHomePage));
+const PartyMoneyPage = lazyPage(() => import("./trust/party").then((m) => m.PartyMoneyPage));
+const TrustRequestPage = lazyPage(() => import("./trust/requests/detail").then((m) => m.TrustRequestPage));
+const ExportsPage = lazyPage(() => import("./exports/page").then((m) => m.ExportsPage));
+const ToMovePage = lazyPage(() => import("./to-move/page").then((m) => m.ToMovePage));
+const MonthlyCheckPage = lazyPage(() => import("./monthly-check/page").then((m) => m.MonthlyCheckPage));
+const PayDonePage = lazyPage(() => import("./pay/pay-page").then((m) => m.PayDonePage));
+const PayPage = lazyPage(() => import("./pay/pay-page").then((m) => m.PayPage));
 
 export const routes: ModuleRoute[] = [
   { path: "/money/invoices", element: <InvoiceListPage /> },
