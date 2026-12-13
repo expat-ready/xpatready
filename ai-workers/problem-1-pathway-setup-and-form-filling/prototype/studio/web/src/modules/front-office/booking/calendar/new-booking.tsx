@@ -124,7 +124,7 @@ export function NewBookingDialog({ zone, hostNames, onClose }: { zone: string; h
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="New booking" guard
       footer={<><Button variant="outline" onClick={() => onClose()}>Close</Button><Button disabled={!ready || write.asking} busy={write.busy && !write.asking} onClick={() => void write.go(false)} data-book>Book</Button></>}>
       <div className="flex flex-col gap-3">
-        {types.isError ? (types.error instanceof StaffApiError && types.error.status === 403 ? <NoAccess need={TYPES_KEY} inline /> : <Notice tone="danger" title="Could not load the booking types.">{types.error.message}</Notice>) : null}
+        {types.isError ? (types.error instanceof StaffApiError && types.error.status === 403 ? <NoAccess need={TYPES_KEY} inline /> : <Notice tone="danger" title="Could not load the booking types.">Close this and try again in a moment.</Notice>) : null}
         <Field label="Person" hint="Search by name or lead number">
           <Input type="search" value={find} onChange={(e) => setFind(e.target.value)} data-person-find />
         </Field>

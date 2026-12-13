@@ -56,3 +56,22 @@ after the key check passes and the API answers 404, so the order (no access befo
 - POST /front-office/bookings answering 403 from the full New booking flow: the copy had no leads or booking types, so
   "Book" could not be enabled. It uses the same `useBookAnyway` branch as B3 (`new-booking.tsx:45`), read in code only.
 - The consult record's 403 (same `noAccessLine()`, read in code only).
+
+## Re-check (head e32c8b0a6f; ecd5ef4e28 read in code)
+I restarted my copy `adopt19b` on :4449 from e32c8b0 (a fresh database and rebuilt web/dist; never :4400 or :4447), with
+new Sample people (Owner, Admin, Billing and finance, Case Officer, Read only). I stopped it afterwards. Script: scratchpad `recheck.mts`.
+
+| # | Re-check | Result | Sev. |
+|---|---|---|---|
+| B1 | Trust, To move, Monthly check with trust Unanswered, as Owner, Admin, and Billing and finance, at 1440 and 375 px | **Held.** The banner is exactly "This page is not available for your firm.": no reason, no ask, no trust word, no sideways scroll | closed |
+| B4 | `role` on NoAccess and FeatureOff | **Held.** Neither has a `role` attribute. axe-core: 0 serious or critical on 4 NoAccess states at 375 px | closed |
+| B2 | New booking (Case Officer); booking-types load mocked as 403, 500 and a malformed answer | **Held for the rule.** 403 shows the inline NoAccess ("Booking event type: list"). 500 and malformed show "Could not load the booking types." with no NoAccess | closed |
+| R2 | Same dialog: the body text under "Could not load the booking types." | It shows `types.error.message` word for word. A 500 shows only "500". A malformed answer shows the raw zod JSON (`[ { "expected": "string", "code": "invalid_type", "path": [ "types", 0, "id" ] …`). This is developer text on a staff screen, not plain words. It is new in this PR (main showed a fixed sentence) | Minor (`new-booking.tsx:127`) |
+| B3/R1 | On e32c8b0: a 403 on **Reschedule** (Case Officer; booking panel → More → Reschedule → slot → Move, with POST …/reschedule mocked to 403) | **Broke on e32c8b0:** "Not moved. You need the "Booking: create" permission." The route needs `agent/booking:edit` (`staff.controller.ts:23`), because `useBookAnyway` (`new-booking.tsx:31`) serves both New booking and Reschedule (`detail-panel.tsx:104`). **Fixed in ecd5ef4 (code read, not re-walked):** the hook is back to the generic `noAccessLine()`, a one-line change. New booking's 403 is therefore generic again; attendance and consult stay generic as stated | Major on e32c8b0; fixed in ecd5ef4 |
+| B5 | `components/ui` importing from `modules/` | Kept, with the stated reason (one source for the Roles page's words). I accept it; no new finding | accepted |
+
+Also held on e32c8b0: no "agent/" in any page or dialog text (including the mocked 403 messages that carried keys). Each
+refusal is still the same key check, and the home link and its text are unchanged.
+
+**Re-check verdict: Approve with one Minor (R2)** at ecd5ef4. That head was read in code only: the only app change from
+e32c8b0 is the line in `new-booking.tsx:45`. At e32c8b0 alone the verdict would be Changes (R1).
