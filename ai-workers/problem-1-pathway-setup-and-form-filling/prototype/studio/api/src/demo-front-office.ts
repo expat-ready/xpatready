@@ -11,6 +11,7 @@
 // front-office rows (unchanged). A failure is logged and never stops a reset or a load.
 import { HttpException } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { STUDIO } from "./core.ts";
@@ -23,17 +24,33 @@ import type { ProspectEdit } from "./front-office/sales/prospect-edit.ts";
 import type { IdentityChecks } from "./front-office/compliance/identity/service.ts";
 import type { ConflictChecks } from "./front-office/compliance/conflict/service.ts";
 import type { Retainers } from "./front-office/retainers/service.ts";
+import { CONSENT_TEXT_VERSION, TOKEN_SHAPE, type SigningDoor } from "./front-office/signing/door.ts";
+import { firmSigningLink } from "./front-office/signing/firm-link.ts";
+import type { FakeSigningPageController } from "./front-office/signing/fake-page.ts";
 
 export const DEMO_FRONT_OFFICE = join(STUDIO, "samples", "demo-front-office.json");
 type IdentityIn = { requestId: string; method: string; methodDetail?: string; documentType?: string; issuingCountry?: string; documentNumberLast4?: string; documentExpiry?: string; details: string[] };
 type FeeIn = { label: string; amountMinor: number; when: string };
 /** QA1082-WON-PROSPECT: a lead whose prospect gets a retainer: its conflict check's fixed id and the fee rows. */
-type RetainerIn = { conflictCheckRequestId: string; fees: FeeIn[] };
+type RetainerIn = { conflictCheckRequestId: string; fees: FeeIn[]; signed?: boolean };
 type LeadIn = { requestId: string; givenNames: string; familyName: string; email: string; phone: string; source: string; service: string; note?: string; stage?: string; value?: string; identityCheck?: IdentityIn; retainer?: RetainerIn };
 export type DemoFrontOfficeFile = { firmKey: string; ownerActorId: string; retainerTemplate?: { name: string }; services: string[]; leads: LeadIn[] };
 /** `conflicts` and `retainers` are optional: without them (their feature not loaded) a lead with a retainer gets no retainer and no stage move, said in `why`. */
-export type DemoFrontOfficeServices = { leads: Leads; prospects: Prospects; edit: ProspectEdit; identity: IdentityChecks; conflicts?: ConflictChecks | null; retainers?: Retainers | null };
-export type DemoFrontOfficeResult = { firm: string; services: number; leads: number; skipped: number; prospects: number; identityChecks: number; templates: number; conflictChecks: number; retainersSent: number; why?: string };
+export type DemoFrontOfficeServices = { leads: Leads; prospects: Prospects; edit: ProspectEdit; identity: IdentityChecks; conflicts?: ConflictChecks | null; retainers?: Retainers | null;
+  /** QA1082 step 2, the e-signature: the client's public door, the demo inbox (SI-20) that holds the emailed link and code,
+   *  and the local stand-in signing page (FO-6 part 4c; registered on a `local` copy on the fake adapter only). */
+  door?: SigningDoor | null; inbox?: InboxRead | null; standIn?: FakeSigningPageController | null };
+/** The demo inbox's messages to one address, newest first. */
+export type InboxRead = (address: string) => Promise<{ id: string; subject: string; body: string }[]>;
+/** The demo inbox through its own route, GET /api/demo/platform-inbox, on this copy's loopback (as J-54 reads it, and as
+ *  the stand-in page POSTs to the webhook door): the inbox reads every demo firm's mail on its own bypass use, which is
+ *  bound to that route, so the reset never opens it in-process (firm-scope.ts BYPASS_USES). Demo workspace only (404 elsewhere). */
+export const loopbackInbox = (port = process.env.STUDIO_PORT ?? "4400"): InboxRead => async (address) => {
+  const r = await fetch(`http://127.0.0.1:${port}/api/demo/platform-inbox?address=${encodeURIComponent(address)}`);
+  if (!r.ok) return stop(`the demo inbox answered ${r.status}`);
+  return ((await r.json()) as { messages?: { id: string; subject: string; body: string }[] }).messages ?? [];
+};
+export type DemoFrontOfficeResult = { firm: string; services: number; leads: number; skipped: number; prospects: number; identityChecks: number; templates: number; conflictChecks: number; retainersSent: number; retainersSigned: number; why?: string };
 
 export const readDemoFrontOffice = (file = DEMO_FRONT_OFFICE): DemoFrontOfficeFile => JSON.parse(readFileSync(file, "utf8")) as DemoFrontOfficeFile;
 
@@ -50,7 +67,7 @@ export async function ownerContext(db: PrismaClient, firmId: string, actorId: st
 
 /** Writes the file's front office into its firm, once per lead (see the header). `firmId` is the firm of `file.firmKey`. */
 export async function seedDemoFrontOffice(db: PrismaClient, firmId: string, svc: DemoFrontOfficeServices, file: DemoFrontOfficeFile = readDemoFrontOffice()): Promise<DemoFrontOfficeResult> {
-  const out: DemoFrontOfficeResult = { firm: file.firmKey, services: 0, leads: 0, skipped: 0, prospects: 0, identityChecks: 0, templates: 0, conflictChecks: 0, retainersSent: 0 };
+  const out: DemoFrontOfficeResult = { firm: file.firmKey, services: 0, leads: 0, skipped: 0, prospects: 0, identityChecks: 0, templates: 0, conflictChecks: 0, retainersSent: 0, retainersSigned: 0 };
   return withFirm(firmId, async () => {
     if (!(await db.foSalesSetup.findFirst({ where: firmScope(firmId), select: { firmId: true } }))) return { ...out, why: "the firm has no front office yet (FO-1a's seed runs first)" };
     const ctx = await ownerContext(db, firmId, file.ownerActorId);
@@ -87,6 +104,10 @@ export async function seedDemoFrontOffice(db: PrismaClient, firmId: string, svc:
       if (!leadId) continue;   // a receipt with no lead (never for a hand-added lead): nothing to resume
       const lead = await db.foLead.findFirst({ where: firmScope(firmId, { id: leadId }), select: { personId: true } });
       if (!lead) continue;
+      // The identity check first (QA1082: before a retainer is sent, so Send carries no "no identity check" warning).
+      if (l.identityCheck && !(await db.foIdentityCheck.findFirst({ where: firmScope(firmId, { id: l.identityCheck.requestId }), select: { id: true } }))) {
+        await svc.identity.record(ctx, lead.personId, { ...l.identityCheck }, undefined); out.identityChecks++;
+      }
       if (l.stage) {
         let p = await db.foProspect.findFirst({ where: firmScope(firmId, { leadId }), orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, stageId: true, valueCents: true } });
         if (!p) { const e = await svc.prospects.engage(ctx, leadId) as { id: string; stage: { id: string } }; p = { id: e.id, stageId: e.stage.id, valueCents: null }; out.prospects++; }
@@ -97,25 +118,29 @@ export async function seedDemoFrontOffice(db: PrismaClient, firmId: string, svc:
         const to = stages.get(l.stage)!;
         const moves = await db.foStageMove.count({ where: firmScope(firmId, { prospectId: p.id }) });
         if (sent && moves === 1 && p.stageId !== to) await svc.prospects.move(ctx, p.id, { stageId: to, version: "1", cause: "PERSON" });
-      }
-      if (l.identityCheck && !(await db.foIdentityCheck.findFirst({ where: firmScope(firmId, { id: l.identityCheck.requestId }), select: { id: true } }))) {
-        await svc.identity.record(ctx, lead.personId, { ...l.identityCheck }, undefined); out.identityChecks++;
+        if (sent && l.retainer?.signed) await signRetainerOrSay(db, ctx, svc, p.id, l.email, out);   // QA1082 step 2: signed, which wins the prospect (E_SIGNED)
       }
     }
     return out;
   });
 }
 
+/** A retainer that will not be signed: a person withdrew it, it expired, or the client declined it. */
+const ENDED_RETAINER = ["WITHDRAWN", "EXPIRED", "DECLINED"];
 /** QA1082-WON-PROSPECT step 1: the prospect's retainer, sent, as a person sends it (FO-13c's conflict check first, then
  *  Draft and Send from the firm's retainer template). Each step resumes on its own record: the check by its fixed id; the
  *  template by its name (uploaded once from the product's starter; one a person switched off is left off, and no retainer
- *  is drafted); a draft only while the prospect has no retainer; Send only while that retainer is a draft. True when the
- *  prospect's retainer is past Draft (sent now or before, or a person took it further). A reason not to goes in `why`. */
+ *  is drafted); a draft only while the prospect has no retainer; Send only while its newest retainer is a draft. True when
+ *  that retainer is sent or further (now, before, or by a person); false when it ended (ENDED_RETAINER) or none could be
+ *  sent. A reason not to goes in `why`. */
 async function sendRetainer(db: PrismaClient, ctx: StaffContext, svc: DemoFrontOfficeServices, file: DemoFrontOfficeFile, prospectId: string, r: RetainerIn, out: DemoFrontOfficeResult): Promise<boolean> {
   const firmId = ctx.firmId;
   if (!svc.conflicts || !svc.retainers || !file.retainerTemplate) { out.why = "the retainer was not written: the conflict check or retainer services are not loaded, or the file names no retainer template"; return false; }
-  let ret = await db.foRetainer.findFirst({ where: firmScope(firmId, { prospectId, kind: "RETAINER" as const }), orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, status: true, currentVersion: true } });
-  if (ret && ret.status !== "DRAFT") return true;   // sent before, or a person took it further: never redone
+  // The prospect's newest retainer: sent or further (by the seed before, or by a person) is kept and counts as sent; one a
+  // person withdrew, or that expired or was declined, is left as it is: no new retainer, no move, no signature.
+  let ret = await db.foRetainer.findFirst({ where: firmScope(firmId, { prospectId, kind: "RETAINER" as const }), orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, status: true, currentVersion: true } });
+  if (ret && ENDED_RETAINER.includes(ret.status)) return false;
+  if (ret && ret.status !== "DRAFT") return true;
   if (!(await db.foConflictCheck.findFirst({ where: firmScope(firmId, { id: r.conflictCheckRequestId }), select: { id: true } }))) {
     await svc.conflicts.record(ctx, { requestId: r.conflictCheckRequestId, prospectId, result: "NO_CONFLICT" }); out.conflictChecks++;
   }
@@ -141,6 +166,82 @@ async function sendRetainerOrSay(...a: Parameters<typeof sendRetainer>): Promise
     const r = e.getResponse() as { code?: unknown; detail?: unknown };
     a[6].why = `the retainer was not sent: ${String(r?.code ?? e.getStatus())}: ${String(r?.detail ?? "refused").slice(0, 200)}`;
     return false;
+  }
+}
+
+const SIGN_LINK = /\/sign\/([0-9a-f]{32}\.[A-Za-z0-9_-]{43})/, STAND_IN_PATH = /\/api\/public\/sign-fake\/([^/?#]+)\/([^/?#]+)\/([^/?#]+)/;
+const MAIL_WAIT_MS = 20_000, MAIL_POLL_MS = 250;
+type Said = { said: string };
+const stop = (said: string): never => { throw { said } satisfies Said; };
+/** The newest message to `address` in the demo inbox that `pick` reads a value from, waiting up to MAIL_WAIT_MS (the
+ *  outbox sends after the commit). `after`: only messages listed before are skipped (a new code, never an old one). */
+async function fromInbox(inbox: InboxRead, address: string, pick: (m: { subject: string; body: string }) => string | null, after: Set<string> = new Set()): Promise<string> {
+  for (const end = Date.now() + MAIL_WAIT_MS; ;) {
+    for (const m of await inbox(address)) { if (after.has(m.id)) continue; const v = pick(m); if (v) return v; }
+    if (Date.now() > end) return stop(`no such email reached ${address} in the demo inbox`);
+    await new Promise((r) => setTimeout(r, MAIL_POLL_MS));
+  }
+}
+const inboxIds = async (inbox: InboxRead, address: string) => new Set((await inbox(address)).map((m) => m.id));
+/** Signs on the stand-in page as its Sign button does (its own controller: the fake's `signed` step, each webhook call
+ *  POSTed to this copy's own webhook door). A refusal there is said. */
+async function signOnStandIn(page: FakeSigningPageController, url: string, who: string) {
+  const m = STAND_IN_PATH.exec(url);
+  if (!m) stop(`the ${who}'s signing link is not the local stand-in page (the copy is not on the fake adapter)`);
+  let status = 200;
+  const body = String(await page.sign(decodeURIComponent(m![1]), decodeURIComponent(m![2]), decodeURIComponent(m![3]), { setHeader: () => undefined, status: (c: number) => { status = c; } }));
+  if (status !== 200 || !/Signed\./.test(body)) stop(`the stand-in page did not record the ${who}'s signature (${status})`);
+}
+
+/** QA1082-WON-PROSPECT step 2: the prospect's sent retainer signed electronically, as J-54 walks it (the map), on the
+ *  local stand-in rail: the client opens the "Please sign" email's link (the demo inbox), asks for the code and enters it
+ *  when the firm's code is on, agrees to sign electronically, opens the signing session and signs on the stand-in page;
+ *  then the representative (the firm's Owner here) takes the firm signer's link (consent) and signs last. The completion
+ *  stores the sealed copy and wins the prospect (E_SIGNED) through the signing webhook's own path (onSigningCompleted).
+ *  Each signer resumes on their own row (one who signed is never asked again); a retainer past CLIENT_SIGNED is left as it is. */
+async function signRetainer(db: PrismaClient, ctx: StaffContext, svc: DemoFrontOfficeServices, prospectId: string, email: string, out: DemoFrontOfficeResult) {
+  const firmId = ctx.firmId;
+  if (!svc.door || !svc.inbox) stop("the signing door or the demo inbox is not loaded");
+  if (!svc.standIn) stop("the stand-in signing page is not loaded (a local copy on the fake adapter only)");
+  const ret = await db.foRetainer.findFirst({ where: firmScope(firmId, { prospectId, kind: "RETAINER" as const }), orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, status: true, currentVersion: true, representativeStaffId: true } });
+  if (!ret || !["SENT", "VIEWED", "CLIENT_SIGNED"].includes(ret.status)) return;   // signed already, or a person took it elsewhere: never redone
+  const q = await db.foSignatureRequest.findFirst({ where: firmScope(firmId, { documentKind: "RETAINER" as const, documentId: ret.id, documentVersion: ret.currentVersion, status: { in: ["SENT", "VIEWED", "CLIENT_SIGNED"] as ("SENT" | "VIEWED" | "CLIENT_SIGNED")[] } }), select: { id: true, signers: { select: { role: true, signedAt: true, linkTokenSha256: true } } } });
+  if (!q) return stop("the sent retainer has no live signing request");
+  const client = q.signers.find((x) => x.role === "CLIENT" && !x.signedAt);
+  if (client) {
+    // This request's own email: the link whose token is this signer's (only its sha256 is kept), never an earlier one.
+    const token = await fromInbox(svc.inbox!, email, (m) => { const t = SIGN_LINK.exec(m.body)?.[1]; return t && createHash("sha256").update(t).digest("hex") === client.linkTokenSha256 ? t : null; });
+    if (!TOKEN_SHAPE.test(token)) stop("the emailed signing link is not a signing token");
+    const st = await svc.door!.state(token) as { state: string; codeRequired?: boolean; consentTextVersion?: string };
+    if (st.state !== "WAITING") stop(`the client's link reads ${st.state}`);
+    const cookies: string[] = [];
+    if (st.codeRequired) {
+      const seen = await inboxIds(svc.inbox!, email);
+      await svc.door!.code(token, {});
+      const code = await fromInbox(svc.inbox!, email, (m) => (/code/i.test(m.subject) ? /\b(\d{6})\b/.exec(m.body)?.[1] ?? null : null), seen);
+      const v = await svc.door!.verify(token, { code });
+      if (v.session) cookies.push(v.session);
+    }
+    const c = await svc.door!.consent(token, { consentTextVersion: st.consentTextVersion ?? CONSENT_TEXT_VERSION }, cookies);
+    if (c.session) cookies.push(c.session);
+    const session = await svc.door!.session(token, cookies) as { url: string };
+    await signOnStandIn(svc.standIn!, session.url, "client");
+  }
+  const now = await db.foRetainer.findFirstOrThrow({ where: firmScope(firmId, { id: ret.id }), select: { id: true, status: true, currentVersion: true, representativeStaffId: true } });
+  if (now.status !== "CLIENT_SIGNED") stop(`after the client's signature the retainer reads ${now.status}`);
+  if (now.representativeStaffId !== ctx.staffId) stop("the retainer's representative is not the firm's Owner: only the representative signs for the firm");
+  const link = await firmSigningLink(db, ctx, now, { consentTextVersion: CONSENT_TEXT_VERSION });
+  await signOnStandIn(svc.standIn!, link.url, "representative");
+  const done = await db.foRetainer.findFirstOrThrow({ where: firmScope(firmId, { id: ret.id }), select: { status: true } });
+  if (done.status !== "SIGNED") stop(`after both signatures the retainer reads ${done.status}`);
+  out.retainersSigned++;
+}
+/** signRetainer, with a refusal (an HTTP answer, or a step it could not take, in words) said in `why`. */
+async function signRetainerOrSay(...a: Parameters<typeof signRetainer>) {
+  try { await signRetainer(...a); } catch (e) {
+    if (e instanceof HttpException) { const r = e.getResponse() as { code?: unknown; detail?: unknown }; a[5].why = `the retainer was not signed: ${String(r?.code ?? e.getStatus())}: ${String(r?.detail ?? "refused").slice(0, 200)}`; return; }
+    if (e && typeof e === "object" && "said" in e) { a[5].why = `the retainer was not signed: ${(e as Said).said}`; return; }
+    throw e;
   }
 }
 

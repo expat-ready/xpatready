@@ -4,7 +4,9 @@
 //   pass: after the one command, the Owner's pipeline has values in >= 4 stages; the family case has >= 3 of its filings
 //         submitted; no open lead or prospect name matches samples/demo-residue-names.json; the walk residue written
 //         before is closed or lost (never deleted), each with one audit line; GET /api/demo/golden gives the
-//         "Last reset" time and the golden check; a second run sweeps nothing and passes again.
+//         "Last reset" time and the golden check; a second run sweeps nothing and passes again; QA1082-WON-PROSPECT: the
+//         board shows the seeded prospects, Retainer sent >= 1, and exactly one Won – client (E_SIGNED) whose retainer reads
+//         Signed (fails on main before it: 0 won).
 //   fail: the refusal: PLATFORM_ENVIRONMENT test, production or unset, or a non-demo workspace, refuses; the command
 //         against a port where no copy answers changes nothing (exit 3); before the sweep the check finds the residue
 //         (ok false; the sweep is what clears it); a finish without RESET is refused.
@@ -85,11 +87,15 @@ try {
   ok(`PL-2 pass: the pipeline has values in >= ${MIN_VALUED_STAGES} stages`, after.valuedStages.length >= MIN_VALUED_STAGES, after.valuedStages);
   ok(`PL-2 pass: the family case has >= ${MIN_SUBMITTED} of its filings submitted (${after.submitted} of ${after.filings})`, after.submitted >= MIN_SUBMITTED, after);
   ok("PL-2 pass: no open lead or prospect name matches the residue list", after.residueLeft.length === 0, after.residueLeft);
-  type Row = { name: string; stage: { key: string }; valueCents: number | null };
+  type Row = { id: string; name: string; stage: { key: string }; valueCents: number | null; wonVia: string | null };
   const board = (await fo<Row[]>("GET", "prospects")).body ?? [];
   const seededProspects = file.leads.filter((l) => l.stage).length;   // QA1082-WON-PROSPECT: from the file (6 with the retainer-sent prospect)
   ok(`PL-2 pass: the Owner's board (the screen's read) shows no residue name, and the ${seededProspects} seeded prospects`, board.every((r) => !residueHit(r.name, pats)) && board.length === seededProspects, board.map((r) => r.name));
   ok("PL-2 pass (QA1082-WON-PROSPECT step 1): the pipeline shows Retainer sent >= 1", board.filter((r) => r.stage.key === "RETAINER_SENT").length >= 1, board.map((r) => r.stage.key));
+  const won = board.filter((r) => r.stage.key === "RETAINER_SIGNED");
+  const signed = won.length === 1 ? (await fo<{ status: string }[]>("GET", `prospects/${won[0].id}/retainers`)).body ?? [] : [];
+  ok("PL-2 pass (QA1082-WON-PROSPECT step 2): the pipeline shows Won – client: exactly one prospect, won by its retainer signed online (E_SIGNED), whose retainer reads Signed",
+    won.length === 1 && won[0].wonVia === "E_SIGNED" && signed.some((r) => r.status === "SIGNED"), { won, signed });
   const kept = await db.foLead.findMany({ where: { firmId: firm.id, person: { familyName: { in: ["Walk (Sample)", "Test"] } } }, select: { state: true, prospects: { select: { stage: { select: { kind: true } } } } } });
   ok("PL-2 pass: the residue is closed or lost, never deleted", kept.length === 2 && kept.some((l) => l.state === "CLOSED") && kept.some((l) => l.prospects.some((p) => p.stage.kind === "LOST")), kept);
   const audits1 = await db.auditEvent.count({ where: { firmId: firm.id, action: { in: ["lead.closed", "prospect.lost"] } } });
