@@ -23,6 +23,13 @@ export const HUB_GROUPS: readonly HubGroup[] = [
  *  data (AUD-4s C5). Every other sub-address is found by its section's path prefix (/platform/offices/<id> is Offices). */
 const ALSO: Readonly<Record<string, string>> = { "/platform/activity-log": "/platform/your-data" };
 
+/** An address as the router matches it (break B3, B4): decoded, any case, no trailing slash. */
+export function normPath(pathname: string): string {
+  let p = pathname; try { p = decodeURI(p); } catch { /* keep it as given */ }
+  p = p.toLowerCase();
+  return p.length > 1 ? p.replace(/\/+$/, "") : p;
+}
+
 export const hubPaths = (groups: readonly HubGroup[] = HUB_GROUPS) => groups.flatMap((g) => g.paths);
 
 export type HubSectionGroup = { group: HubGroup; sections: AccountSection[] };
@@ -39,7 +46,7 @@ export function hubGroups(keys: readonly string[], groups: readonly HubGroup[] =
 /** The hub section an address belongs to (its own path, a path under it, or an ALSO address), or null. The hub page itself
  *  is no section. */
 export function hubSectionOf(pathname: string, groups: readonly HubGroup[] = HUB_GROUPS): string | null {
-  const p = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const p = normPath(pathname);
   const all = hubPaths(groups);
   if (all.includes(p)) return p;
   if (ALSO[p] && all.includes(ALSO[p])) return ALSO[p];
@@ -49,7 +56,7 @@ export function hubSectionOf(pathname: string, groups: readonly HubGroup[] = HUB
 /** A hub address the side menu's "Settings" entry stands for: the hub page, or a section whose ACCOUNT_SECTIONS entry is in
  *  the firm group (Notifications and Help & support stay My account's, concept Q4). */
 export function underSettings(pathname: string, sections: readonly AccountSection[] = ACCOUNT_SECTIONS): boolean {
-  if (pathname === SETTINGS_PATH) return true;
+  if (normPath(pathname) === SETTINGS_PATH) return true;
   const s = hubSectionOf(pathname);
   return !!s && sections.find((e) => e.path === s)?.group === "firm";
 }

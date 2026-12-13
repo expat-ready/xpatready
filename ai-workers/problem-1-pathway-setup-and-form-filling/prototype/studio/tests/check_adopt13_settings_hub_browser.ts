@@ -55,13 +55,16 @@ ok("ADOPT-13 DW1 fail (Node): a group whose every section needs a key the person
   JSON.stringify(hubGroups([], plantedGroups, planted).map((g) => g.group.id)) === '["a"]' && JSON.stringify(hubGroups(["agent/test:locked"], plantedGroups, planted).map((g) => g.group.id)) === '["a","b"]');
 const cases: [string, string | null][] = [["/platform/team", "/platform/team"], ["/platform/import/new", "/platform/import"], ["/platform/advanced/timings", "/platform/advanced"],
   ["/account/notifications/all", "/account/notifications"], ["/platform/activity-log", "/platform/your-data"], ["/platform/offices/abc", "/platform/offices"],
-  ["/platform/reports", null], ["/platform/teamx", null], ["/platform/settings", null], ["/account/licence", null]];
+  ["/platform/reports", null], ["/platform/teamx", null], ["/platform/settings", null], ["/account/licence", null],
+  // break B3, B4: the router matches any case, decoded, with a trailing slash; so does the hub.
+  ["/platform/TEAM", "/platform/team"], ["/platform/te%61m", "/platform/team"], ["/platform/team/", "/platform/team"]];
 const wrong = cases.filter(([p, want]) => hubSectionOf(p) !== want);
 ok("ADOPT-13 hubSectionOf (Node): an address belongs to its own section, a section above it, or the Activity log's; none else", wrong.length === 0, wrong.map(([p]) => `${p} → ${hubSectionOf(p)}`));
 ok("ADOPT-13 crumb (Node): a firm section starts \"Settings\" linking to the hub; the hub is \"Settings\" alone; Notifications keeps \"My account\"",
   JSON.stringify(placeCrumb("/platform/team")) === JSON.stringify({ label: "Settings", to: "/platform/settings" }) && JSON.stringify(placeCrumb("/platform/activity-log")) === JSON.stringify({ label: "Settings", to: "/platform/settings" })
   && JSON.stringify(placeCrumb("/platform/settings")) === JSON.stringify({ label: "Settings" }) && placeCrumb("/account/notifications").label === "My account"
-  && underSettings("/platform/team") && !underSettings("/account/notifications") && !underSettings("/home"));
+  && underSettings("/platform/team") && !underSettings("/account/notifications") && !underSettings("/home")
+  && JSON.stringify(placeCrumb("/platform/settings/")) === JSON.stringify({ label: "Settings" }) && placeCrumb("/platform/TEAM").label === "Settings" && underSettings("/platform/settings/"));
 const ownerSide = navSections(["agent/staff:manage", "agent/notification:manage-preferences", "agent/support-ticket:list"]).flatMap((s) => s.entries.map((e) => e.to));
 ok("ADOPT-13 BR-4 (Node): the side menu holds no firm hub entry; one \"Settings\" entry; Notifications and Help & support stay in My account",
   ownerSide.includes("/platform/settings") && !ownerSide.includes("/platform/team") && !ownerSide.includes("/platform/trust") && ownerSide.includes("/account/notifications") && ownerSide.includes("/platform/support"), ownerSide);
@@ -115,8 +118,8 @@ try {
           JSON.stringify([...shown].sort()) === JSON.stringify([...OFFICER_HUB].sort()) && JSON.stringify([...byKeys].sort()) === JSON.stringify([...OFFICER_HUB].sort())
           && hub.every(([label, s]) => s.length > 0 && JSON.stringify(s) === JSON.stringify(ROW.find(([l]) => l === label)![1].filter((x) => OFFICER_HUB.includes(x)))), { shown, byKeys });
       }
-      ok(`ADOPT-13 (${who}, ${width} px): one h1 "Settings", the trail is "Settings" alone, no hub menu column on the hub page`,
-        JSON.stringify(await p.locator("main h1").allInnerTexts()) === '["Settings"]' && JSON.stringify(await trail(p)) === '["Settings"]' && (await p.locator("[data-settings-menu]").count()) === 0, await trail(p));
+      ok(`ADOPT-13 (${who}, ${width} px): one h1 "Settings" with its one-line description, the trail is "Settings" alone, no hub menu column on the hub page`,
+        JSON.stringify(await p.locator("main h1").allInnerTexts()) === '["Settings"]' && (await p.locator("[data-settings-intro]").count()) === 1 && JSON.stringify(await trail(p)) === '["Settings"]' && (await p.locator("[data-settings-menu]").count()) === 0, await trail(p));
       if (width === 375) ok(`ADOPT-13 (${who}, 375 px): no sideways scroll`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
       const v = await serious(p);
       ok(`ADOPT-13 axe (${who}, hub, ${width} px): 0 serious or critical`, v.length === 0, v);
@@ -155,6 +158,10 @@ try {
   const sideHubEntries = await p.locator("[data-staff-menu] a").evaluateAll((as, hub) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname).filter((x) => (hub as string[]).includes(x)), ALL);
   ok("ADOPT-13 DW3 fail: the side menu holds no firm hub entry (only Notifications and Help & support, My account's own)", JSON.stringify(sideHubEntries.sort()) === JSON.stringify(["/account/notifications", "/platform/support"]), sideHubEntries);
   await p.screenshot({ path: join(SHOTS, "adopt13-owner-team@1440.png") });
+  const navNames = await p.locator("nav[aria-label]").evaluateAll((ns) => ns.filter((n) => (n as HTMLElement).offsetParent !== null).map((n) => n.getAttribute("aria-label")));
+  ok("ADOPT-13 (review I3, break B1): every navigation landmark shown on Team at 1440 px has its own name", new Set(navNames).size === navNames.length && navNames.includes("Settings sections"), navNames);
+  ok("ADOPT-13 (break B2): on a section page the page's h1 is the first heading in main (the hub's group names are not headings)",
+    await p.locator("main").evaluate((m) => m.querySelector("h1, h2, h3")?.tagName === "H1"));
   const v1440 = await serious(p);
   ok("ADOPT-13 axe (Owner, Team, 1440 px): 0 serious or critical", v1440.length === 0, v1440);
   for (const to of ["/home", "/account/licence"]) { await openAt(p, to, "main"); await p.waitForTimeout(300); ok(`ADOPT-13 DW3 fail: ${to} has no hub menu`, (await p.locator("[data-settings-menu]").count()) === 0); }
@@ -193,13 +200,18 @@ try {
     await openAt(q, "/platform/settings", "[data-settings-hub] [data-settings-section]");
     await q.locator('[data-settings-hub] [data-settings-section="/platform/team"]').click(); await q.waitForURL(`${BASE}/platform/team`); await q.locator("[data-settings-menu]").waitFor();
     await q.locator('[data-settings-menu] [data-settings-section="/platform/offices"]').click(); await q.waitForURL(`${BASE}/platform/offices`); await q.waitForTimeout(250);
-    const tabsAfter = await q.locator("[data-workspace-strip] [role=tab], [data-workspace-strip] [data-workspace-tab]").count();
+    const tabsAfter = await q.locator("[data-ws-tab]").count();   // review I2: the strip's tabs (none while one item is open)
     await q.goBack(); await q.waitForURL(`${BASE}/platform/team`, { timeout: 15_000 }); await q.locator("[data-settings-menu] [aria-current]").first().waitFor({ timeout: 15_000 }); await q.waitForTimeout(250);
     const backTeam = path(q), markTeam = await marked(q);
     await q.goBack(); await q.waitForURL(`${BASE}/platform/settings`, { timeout: 15_000 });
     ok("ADOPT-13 DW4 pass: hub → Team → Offices; Back returns to Team with Team marked, Back again to the hub",
       backTeam === "/platform/team" && JSON.stringify(markTeam) === '["/platform/team=page"]' && path(q) === "/platform/settings", { backTeam, markTeam, last: path(q) });
-    ok("ADOPT-13 DW4 (challenge M3): the hub's links move the one workspace tab; no second tab opened", tabsAfter <= 1, { tabsAfter });
+    ok("ADOPT-13 DW4 (challenge M3): the hub's links move the one workspace tab; no second tab opened", tabsAfter === 0, { tabsAfter });
+    await openAt(q, "/platform/team", "[data-settings-menu]");
+    await q.locator('[data-settings-menu] [data-settings-section="/platform/licences"]').click({ modifiers: ["Control"] });
+    await q.locator('[data-ws-tab][data-ws-path="/platform/licences"]').waitFor({ timeout: 15_000 });
+    ok("ADOPT-13 DW4 fail case (review I2): a Ctrl-click on a hub item opens a background tab, so the count above can see a second tab",
+      (await q.locator("[data-ws-tab]").count()) >= 2 && path(q) === "/platform/team", { tabs: await q.locator("[data-ws-tab]").count(), at: path(q) });
     await q.context().close();
   }
   ok("ADOPT-13: no page error in any tab", errs.length === 0, errs);

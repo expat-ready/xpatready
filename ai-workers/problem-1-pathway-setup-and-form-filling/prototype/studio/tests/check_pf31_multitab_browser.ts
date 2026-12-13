@@ -201,7 +201,8 @@ try {
   await p1.evaluate(() => { const k = Object.keys(sessionStorage).find((x) => x.startsWith("xr.workspace.v1:"))!, s = JSON.parse(sessionStorage.getItem(k)!); for (let i = s.tabs.length; i < 12; i++) s.tabs.push({ id: `cap${i}`, path: `/platform/x${i}`, title: `Item ${i}` }); sessionStorage.setItem(k, JSON.stringify(s)); });
   await p1.reload(); await p1.locator('[data-workspace]:visible [data-ws-strip]').waitFor({ timeout: 60_000 });
   await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/platform/offices"]`).click(); await officeRows(p1);
-  await shown(p1).locator('[data-staff-menu] a[href="/platform/reports"]').click({ modifiers: ["Control"] });   // ADOPT-13: a side-menu entry
+  // ADOPT-13 (review I1): Security is in the settings hub; Ctrl-click its item in the hub's menu beside Offices (1440 px).
+  await shown(p1).locator('[data-settings-menu] [data-settings-section="/platform/security"]').click({ modifiers: ["Control"] });
   ok("T7 at 12 open items a 13th is refused with a clear message", (await tabs(p1)).length === 12 && /12 items are open/.test(await p1.locator("[data-workspace]:visible [data-ws-notice]").innerText().catch(() => "")), await tabs(p1));
   await p1.setViewportSize({ width: 1024, height: 900 });
   ok("T7 at 1024 px a full strip scrolls inside itself; the page never scrolls sideways (break M3)", await until(async () => p1.evaluate(() => document.documentElement.scrollWidth <= 1024)), await p1.evaluate(() => document.documentElement.scrollWidth));

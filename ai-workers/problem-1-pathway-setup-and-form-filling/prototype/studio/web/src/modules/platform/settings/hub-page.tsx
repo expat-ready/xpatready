@@ -11,7 +11,7 @@ function HubBody() {
   const me = usePlatformStaff();
   return (
     <div className="max-w-3xl">
-      <PageScaffold title="Settings" />
+      <PageScaffold title="Settings" intro={<p className="mt-1 text-sm text-text-muted" data-settings-intro>Your firm's settings in one place. You see the ones your role can open.</p>} />
       <div className="mt-6 grid gap-6 sm:grid-cols-2" data-settings-hub>
         {hubGroups(me.keys).map(({ group, sections }) => (
           <section key={group.id} aria-labelledby={`hub-${group.id}`} className="rounded-xl border border-border bg-surface-raised p-4" data-settings-group={group.id}>

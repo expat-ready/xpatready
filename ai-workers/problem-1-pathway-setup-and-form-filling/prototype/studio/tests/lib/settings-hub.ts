@@ -32,7 +32,11 @@ export async function hubHas(p: Page, path: string): Promise<number> {
 
 /** On a hub section's own page: how many entries for this section the hub's menu holds for the signed-in person (0 or 1).
  *  The menu is in the page at every width (shown from 1280 px), so this reads the key rule without leaving the page. */
-export const sectionMenuHas = (p: Page, path: string): Promise<number> => p.locator(`[data-settings-menu] [data-settings-section="${path}"]`).count();
+export async function sectionMenuHas(p: Page, path: string): Promise<number> {
+  // Review N7: a 0 means "no entry", never "no menu": the hub's menu must be drawn on this page.
+  if (!(await p.locator("[data-settings-menu]").count())) throw new Error(`sectionMenuHas(${path}): no settings hub menu on ${p.url()}`);
+  return p.locator(`[data-settings-menu] [data-settings-section="${path}"]`).count();
+}
 
 /** Moves to another section by a menu, as a person does: the hub's menu beside the page when it is shown (1280 px and
  *  wider, on a hub section), else Settings in the side menu, then the section on the hub. */

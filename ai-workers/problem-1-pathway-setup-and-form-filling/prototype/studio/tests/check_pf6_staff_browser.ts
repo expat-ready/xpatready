@@ -325,7 +325,7 @@ await lp.goto(`${BASE}/platform/security`); await lp.locator("[data-security-ref
 const secRefused = await staffCall(oTok, "GET", "/platform/settings/two-step");
 ok("PF-6 DW7 fail: a Case Officer opening Security by URL sees the server's refusal (403); no Security or Licences in their menu", secRefused.status === 403 && (await lp.locator("[data-security-refused]").innerText()) === (await secRefused.json() as { detail: string }).detail && (await sectionMenuHas(lp, "/platform/security")) + (await sectionMenuHas(lp, "/platform/licences")) === 0);   // ADOPT-13: the hub's menu beside the page
 await rp.goto(`${BASE}/platform/security`); await rp.locator("[data-security-line]").waitFor({ timeout: 20_000 });
-ok("PF-6 DW7 pass: the Owner's Security shows only the line \"Two-step sign-in is required for everyone.\", no switch", (await rp.locator("[data-security-line]").innerText()) === "Two-step sign-in is required for everyone." && (await rp.locator("main input, main [role=switch]").count()) === 0 && (await rp.locator('[data-staff-menu] [data-account-section="/platform/security"]').count()) === 1);
+ok("PF-6 DW7 pass: the Owner's Security shows only the line \"Two-step sign-in is required for everyone.\", no switch", (await rp.locator("[data-security-line]").innerText()) === "Two-step sign-in is required for everyone." && (await rp.locator("main input, main [role=switch]").count()) === 0 && (await sectionMenuHas(rp, "/platform/security")) === 1);   // ADOPT-13: the hub's menu beside Security
 await axe("PF-6 DW8 Security (1440)", rp); await shot(rp, "security-1440");
 
 // DW6 (BR-8): everyone's licences for agent/firm-credential:manage; the number never in a toast, a log line or an email.

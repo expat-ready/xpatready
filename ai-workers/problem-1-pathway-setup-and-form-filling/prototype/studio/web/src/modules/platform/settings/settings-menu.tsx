@@ -4,7 +4,7 @@
 // (challenge M3). Its own file so frame.tsx imports it without importing the hub page (which imports frame.tsx).
 import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { hubGroups, hubSectionOf } from "./hub-sections";
+import { hubGroups, hubSectionOf, normPath } from "./hub-sections";
 
 export const itemClass = (current: boolean) => cn("flex min-h-9 items-center rounded-lg px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
   current ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
@@ -14,14 +14,14 @@ export function SettingsMenu({ keys }: { keys: readonly string[] }) {
   const { pathname } = useLocation();
   const here = hubSectionOf(pathname);
   return (
-    <nav aria-label="Settings" className="hidden w-52 shrink-0 xl:block" data-settings-menu>
+    <nav aria-label="Settings sections" className="hidden w-52 shrink-0 xl:block" data-settings-menu>
       {hubGroups(keys).map(({ group, sections }, i) => (
         <div key={group.id} className={i ? "mt-4" : undefined} data-settings-group={group.id}>
-          <h2 className="px-3 pb-2 text-xs font-medium text-text-muted">{group.label}</h2>
+          <p className="px-3 pb-2 text-xs font-medium text-text-muted">{group.label}</p>
           <ul>{sections.map((s) => {
             const current = here === s.path;
             return <li key={s.path}><Link to={s.path} className={itemClass(current)} data-settings-section={s.path}
-              aria-current={current ? (pathname === s.path ? "page" : "true") : undefined}>{s.label}</Link></li>;
+              aria-current={current ? (normPath(pathname) === s.path ? "page" : "true") : undefined}>{s.label}</Link></li>;
           })}</ul>
         </div>
       ))}

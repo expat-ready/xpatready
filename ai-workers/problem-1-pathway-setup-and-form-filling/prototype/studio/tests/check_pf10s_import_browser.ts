@@ -141,7 +141,7 @@ try {
   await o.goto(`${BASE}/platform/import`);
   ok("PF-10s BR-5 fail: the Case Officer sees no Import entry and /platform/import says no access", entry === 0 && await seen(o, "[data-no-access]"), { entry });
   // ADOPT-13 (the tech lead's Q1 (A)): the settings hub puts Templates under Messages and Import under Data.
-  const r = await signIn("user-R"); await hubHas(r, "/platform/import");
+  const r = await signIn("user-R"); await r.goto(`${BASE}/account`); await hubHas(r, "/platform/import");
   const groupOfItem = (x: string) => r.locator(`[data-settings-hub] [data-settings-group]:has([data-settings-section="${x}"])`).getAttribute("data-settings-group");
   ok("PF-10s BR-5 pass: the Owner sees Import in the settings hub's Data group, and Templates under Messages", await groupOfItem("/platform/import") === "data" && await groupOfItem("/platform/templates") === "messages");
   ok("PF-10s: no page error", errors.length === 0, errors.slice(0, 3));

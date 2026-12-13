@@ -5,7 +5,7 @@
 // Relative imports only, so a Node check reads it (tests/check_adopt05_nav_shell_browser.ts).
 import { ACCOUNT_SECTIONS, visibleSections, type AccountSection, type NavGroupId } from "./account-sections.ts";
 import { WORK_MENU, type WorkLink } from "./home/release-one-menu.ts";
-import { hubPaths, hubSectionOf, SETTINGS_PATH, underSettings } from "./settings/hub-sections.ts";   // ADOPT-13
+import { hubPaths, hubSectionOf, normPath, SETTINGS_PATH, underSettings } from "./settings/hub-sections.ts";   // ADOPT-13
 
 export type NavGroup = { id: NavGroupId; label: string;
   /** The group's own first page: the crumb trail's first crumb links here; null: plain words. */ home: string | null;
@@ -53,7 +53,7 @@ export function groupOf(pathname: string, account: readonly AccountSection[] = A
 export function placeCrumb(pathname: string): { label: string; to?: string } {
   // ADOPT-13 (challenge M4): the hub page's trail is "Settings" alone; a firm section of the hub, its sub-addresses and the
   // Activity log start "Settings", linking to the hub.
-  if (pathname === SETTINGS_PATH) return { label: "Settings" };
+  if (normPath(pathname) === SETTINGS_PATH) return { label: "Settings" };
   if (underSettings(pathname) && hubSectionOf(pathname)) return { label: "Settings", to: SETTINGS_PATH };
   const g = groupOf(pathname);
   if (!g) return { label: "My account", to: "/account" };

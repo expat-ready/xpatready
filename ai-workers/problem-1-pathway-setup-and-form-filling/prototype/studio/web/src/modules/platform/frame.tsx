@@ -11,7 +11,7 @@ import type { Me } from "@/modules/front-office/sales/contract";
 import { cn } from "@/lib/utils";
 import { DEMO_MENU } from "./home/release-one-menu";   // the Demo group (BK-384, review I2)
 import { navSections, placeCrumb, type NavEntry } from "./nav-config";   // ADOPT-05: the one nav config
-import { hubSectionOf, SETTINGS_PATH, underSettings } from "./settings/hub-sections";   // ADOPT-13: the settings hub
+import { hubSectionOf, normPath, SETTINGS_PATH, underSettings } from "./settings/hub-sections";   // ADOPT-13: the settings hub
 import { SettingsMenu } from "./settings/settings-menu";
 import { useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo group only where /api/demo is served
 import { useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1
@@ -84,7 +84,7 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   // ADOPT-13 (challenge M4): on a page inside the hub the "Settings" entry is marked too, with aria-current="true" (the
   // hub page itself, its own address, keeps NavLink's "page").
   const { pathname } = useLocation();
-  const inSettings = pathname !== SETTINGS_PATH && underSettings(pathname);
+  const inSettings = normPath(pathname) !== SETTINGS_PATH && underSettings(pathname);
   const link = (e: NavEntry) => e.to === SETTINGS_PATH && inSettings
     ? <Link key={e.to} to={e.to} aria-current="true" className={item({ isActive: true })} data-account-section={e.to}>{e.label}</Link>
     : e.source === "account"
