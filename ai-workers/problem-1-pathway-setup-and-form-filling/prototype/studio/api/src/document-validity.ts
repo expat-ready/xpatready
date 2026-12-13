@@ -64,11 +64,12 @@ export function validityWarnings(doc: { id: string; expiresOn: string | null; ty
 }
 
 export type ValidityFiling = { id: string; owner: string; subjects: string[]; target: string | null; combination: string };
-/** The case's active filings on its current stage, each with the people on it, its target filing date and combination
+/** The case's active filings on its current stage, each with its owner and applying people (review round 2, finding 7:
+ *  someone only declared on a filing is not checked), its target filing date and combination
  *  (review I1: a person on two filings is checked against each filing's own date, never one of them for both). */
 export async function filingsOfCase(db: Pick<Db, "filing">, caseId: string): Promise<ValidityFiling[]> {
-  const rows = await db.filing.findMany({ where: { caseId, active: true, stage: { state: "CURRENT" } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, subjectId: true, combinationKey: true, targetFilingOn: true, applicants: { select: { subjectId: true } } } });
-  return rows.map((f) => ({ id: f.id, owner: f.subjectId, subjects: [...new Set([f.subjectId, ...f.applicants.map((a) => a.subjectId)])], target: f.targetFilingOn ? day(f.targetFilingOn) : null, combination: f.combinationKey }));
+  const rows = await db.filing.findMany({ where: { caseId, active: true, stage: { state: "CURRENT" } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, subjectId: true, combinationKey: true, targetFilingOn: true, applicants: { select: { subjectId: true, mode: true } } } });
+  return rows.map((f) => ({ id: f.id, owner: f.subjectId, subjects: [...new Set([f.subjectId, ...f.applicants.filter((a) => a.mode === "applying").map((a) => a.subjectId)])], target: f.targetFilingOn ? day(f.targetFilingOn) : null, combination: f.combinationKey }));
 }
 /** The key a filing's own validity warnings are kept under in readiness (beside CS-D7's `<subject>|<type>`). */
 export const filingKey = (filing: string, subject: string, type: string) => `${filing}|${subject}|${type}`;

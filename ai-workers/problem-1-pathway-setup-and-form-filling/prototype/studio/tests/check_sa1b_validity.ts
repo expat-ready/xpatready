@@ -12,7 +12,7 @@ import { textPdf } from "../acceptance/lib/fixtures.ts";
 import { sourceEveryNumber } from "./fixtures/source-every-number.cjs";
 import { APPROVER, AUTHOR, CLIENT, PORT, REVIEWER, answer, call, fillEverything, firms, inDays, main, ok, openCase, prepare, readyToFile, sql, validateRoundTrip, yearsAgo } from "../acceptance/lib/m3.ts";
 import { flagWarnings, flagWarningsOf } from "../api/src/case-document-flags.ts";
-import { filingKey, STAY_RULE, stayOf, submittedValidity, validityWarnings, type ValidityAt } from "../api/src/document-validity.ts";
+import { filingKey, filingsOfCase, STAY_RULE, stayOf, submittedValidity, validityWarnings, type ValidityAt } from "../api/src/document-validity.ts";
 import type { SnapTypeDefaults } from "../engine/snapshot.ts";
 
 const words = (r: { body: any }) => String(r.body?.detail ?? r.body?.message ?? ""); // eslint-disable-line @typescript-eslint/no-explicit-any -- responses read loosely
@@ -76,6 +76,15 @@ await main("SA1B-VALIDITY", "document validity against the filing date and the s
   const table = JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "stay-validity.json"), "utf8")) as { status?: string };
   ok("P-170: the citation is present or the wording says Sample (the table's status says Sample and names the missing citation)", (STAY_RULE.citation !== null || (/^Sample/.test(table.status ?? "") && /not cited/.test(table.status ?? "") && /^Sample: /.test(validityWarnings(passport("2027-06-01"), "END_OF_STAY", at({ stayKind: "work permit", requestedEnd: "2027-09-01" }))[0]?.words ?? ""))));
 
+  // Review round 2, finding 6: each fact in the table is one its own pack asks (frozen release captures from main), so a
+  // fact copied from another combination fails here; the table's released combinations are checked on the copy below.
+  const CAPTURE: Record<string, string> = { "wp.family": "screen01-work-permit-release.json", "wp.lmia_inside": "bk16/other-combinations-main.json" };
+  const asked = Object.entries(CAPTURE).map(([k, file]) => [k, STAY_RULE.filings[k]?.fact ?? "", readFileSync(join(import.meta.dirname, "fixtures", file), "utf8")] as const);
+  ok("SA-1B-156 (data, review round 2 finding 6): each work permit filing's stay fact is the one its pack asks (wp.lmia_inside asks it once per case)", asked.every(([, fact, text]) => fact !== "" && text.includes(fact)) && STAY_RULE.filings["wp.lmia_inside"]?.fact === "case.intended_employment_end_date", asked.map(([k, fact, text]) => `${k} ${fact} ${text.includes(fact)}`));
+  // Review round 2, finding 7: a person only declared on a filing (not applying) is not checked.
+  const decl = await filingsOfCase({ filing: { findMany: async () => [{ id: "F1", subjectId: "S1", combinationKey: "wp.family", targetFilingOn: null, applicants: [{ subjectId: "S2", mode: "applying" }, { subjectId: "S3", mode: "declared_only" }] }] } } as never, "C");
+  ok("SA-1B-155 fail (review round 2 finding 7): the owner and applying people are checked; someone only declared on the filing is not", JSON.stringify(decl[0]?.subjects) === JSON.stringify(["S1", "S2"]), decl);
+
   // ---- Part 2: on an isolated copy ----
   await call("POST", "/demo/reset", { confirm: "RESET" }, AUTHOR);
   const l = await call("POST", "/demo/load", {}, AUTHOR);
@@ -113,6 +122,8 @@ await main("SA1B-VALIDITY", "document validity against the filing date and the s
   ok("setup: wp.family is released with the two reference days", r.status === 201, words(r) || r.status);
   const snap = sql(`select r.snapshot::text from config_release r where r.combination_id='${wp}' order by r.version desc limit 1`) ?? "";
   ok("SA-1B-22 pass: the case's pinned release carries each type's reference day", /"expiry_reference": ?"SUBMISSION"/.test(snap) && /"expiry_reference": ?"END_OF_STAY"/.test(snap), snap.length);
+  const released = Object.entries(STAY_RULE.filings).map(([k, r]) => [k, r.fact, sql(`select bool_or(r.snapshot::text like '%"${r.fact}"%') from config_release r join combination c on c.id = r.combination_id where c.combination_key = '${k}'`) ?? ""] as const).filter(([, , has]) => has !== "");
+  ok("SA-1B-156 (data, review round 2 finding 6): every combination of the table released on this copy asks the table's fact", released.length > 0 && released.every(([, , has]) => has === "t"), released);
   r = await call("POST", `/library/document-types/${OTHER}/defaults`, { ...base, max_age_days: 400, ...CITED, reason: "Test: only the age changes (SA1B-VALIDITY)." }, AUTHOR);
   ok("SA-1B-22 (review nit 4, after the release): a proposal that leaves expiry_reference out keeps the approved one (its stored after says SUBMISSION)", r.status === 201 && (r.body?.change?.values?.expiry_reference ?? null) === "SUBMISSION", r.body?.change?.values);
   if (r.body?.id) await call("POST", `/library/changes/${r.body.id}/withdraw`, { note: "Test: withdrawn (SA1B-VALIDITY)." }, AUTHOR);
