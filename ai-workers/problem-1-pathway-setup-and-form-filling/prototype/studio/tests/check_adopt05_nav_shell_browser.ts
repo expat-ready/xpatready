@@ -153,7 +153,7 @@ try {
     reached = (await p.evaluate(() => new URL((document.activeElement as HTMLAnchorElement | null)?.href ?? "x:/").pathname)) === "/platform/settings";
     if (!reached) await p.keyboard.press("Tab");
   }
-  if (reached) { await p.keyboard.press("Enter"); await p.waitForURL(`${BASE}/platform/settings`, { timeout: 15_000 }).catch(() => undefined); }
+  if (reached) { await p.keyboard.press("Enter"); await p.waitForURL(`${BASE}/platform/settings`, { timeout: 15_000 }); }
   ok("ADOPT-05 keyboard: Tab from the menu's first link reaches Settings (ADOPT-13's hub entry) and Enter opens it", reached && new URL(p.url()).pathname === "/platform/settings", p.url());
   await p.screenshot({ path: join(SHOTS, "adopt05-owner-team-keyboard@1440.png") });
   await p.context().close();

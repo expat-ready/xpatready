@@ -167,7 +167,7 @@ try {
   let onOffices = false;
   await p.locator('[data-settings-menu] a[data-settings-section="/platform/firm-profile"]').focus();
   for (let i = 0; i < 4 && !onOffices; i++) { await p.keyboard.press("Tab"); onOffices = (await p.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("data-settings-section"))) === "/platform/offices"; }
-  if (onOffices) { await p.keyboard.press("Enter"); await p.waitForURL(`${BASE}/platform/offices`, { timeout: 15_000 }).catch(() => undefined); }
+  if (onOffices) { await p.keyboard.press("Enter"); await p.waitForURL(`${BASE}/platform/offices`, { timeout: 15_000 }); }
   ok("ADOPT-13 keyboard: Tab walks the hub's menu in the row's order; Enter on Offices opens it", JSON.stringify(order) === JSON.stringify(ALL) && path(p) === "/platform/offices", { order, at: path(p) });
   await p.context().close();
 
@@ -194,9 +194,9 @@ try {
     await q.locator('[data-settings-hub] [data-settings-section="/platform/team"]').click(); await q.waitForURL(`${BASE}/platform/team`); await q.locator("[data-settings-menu]").waitFor();
     await q.locator('[data-settings-menu] [data-settings-section="/platform/offices"]').click(); await q.waitForURL(`${BASE}/platform/offices`); await q.waitForTimeout(250);
     const tabsAfter = await q.locator("[data-workspace-strip] [role=tab], [data-workspace-strip] [data-workspace-tab]").count();
-    await q.goBack(); await q.waitForURL(`${BASE}/platform/team`, { timeout: 15_000 }).catch(() => undefined); await q.locator("[data-settings-menu] [aria-current]").first().waitFor({ timeout: 15_000 }).catch(() => undefined); await q.waitForTimeout(250);
+    await q.goBack(); await q.waitForURL(`${BASE}/platform/team`, { timeout: 15_000 }); await q.locator("[data-settings-menu] [aria-current]").first().waitFor({ timeout: 15_000 }); await q.waitForTimeout(250);
     const backTeam = path(q), markTeam = await marked(q);
-    await q.goBack(); await q.waitForURL(`${BASE}/platform/settings`, { timeout: 15_000 }).catch(() => undefined);
+    await q.goBack(); await q.waitForURL(`${BASE}/platform/settings`, { timeout: 15_000 });
     ok("ADOPT-13 DW4 pass: hub → Team → Offices; Back returns to Team with Team marked, Back again to the hub",
       backTeam === "/platform/team" && JSON.stringify(markTeam) === '["/platform/team=page"]' && path(q) === "/platform/settings", { backTeam, markTeam, last: path(q) });
     ok("ADOPT-13 DW4 (challenge M3): the hub's links move the one workspace tab; no second tab opened", tabsAfter <= 1, { tabsAfter });
