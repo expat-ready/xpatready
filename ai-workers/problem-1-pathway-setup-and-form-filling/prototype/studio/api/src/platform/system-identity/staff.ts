@@ -39,7 +39,7 @@ type Tx = Prisma.TransactionClient;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OWNER = "platform-owner", MANAGE = "system/platform-user:manage";
 const ROLE = z.enum(Object.keys(SYSTEM_ROLES) as [keyof typeof SYSTEM_ROLES, ...(keyof typeof SYSTEM_ROLES)[]]);
-const ROLES = z.array(ROLE).max(6).transform((r) => [...new Set(r)].sort());
+const ROLES = z.array(ROLE).max(Object.keys(SYSTEM_ROLES).length).transform((r) => [...new Set(r)].sort());
 // The reason's length is the guard's (REASON_MAX, counted after cleaning: 422 REASON_TOO_LONG naming reason); here only its type.
 const REASON = z.string().max(REASON_MAX * 4).optional();
 /** A name a person can see: at least one letter or digit once invisible characters go (breaker n1). */

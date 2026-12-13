@@ -18,6 +18,7 @@ import { AuditEntry, CaseActor, CaseEntry, flattenValues, isCaseEntry, isOurStaf
 import { writeAuditWithAlarm } from "../observability/alerts.ts";
 import { actorTypeOfWord, auditContext } from "./context.ts";
 import { noteOurStaffLine } from "./access/tracker.ts";
+import { CASE_ENTITIES } from "../../case-feed.ts";   // IJ-4: a case entity is never our staff's line
 
 type Tx = Prisma.TransactionClient;
 export const PLATFORM_AUDIT_WORKSPACE = "platform-audit";
@@ -105,15 +106,23 @@ export class AuditEventAdapter implements AuditPort<Tx> {
       if (ctx?.firmId) ids.firmId = ctx.firmId;
       // An actor word with no type is refused in the insert trigger's own words (AUD-1a, BR-3: never inferred), naming it.
       const word = (entry as { actor?: unknown })?.actor;
-      if (!CaseActor.safeParse(word).success) throw new AuditRefused(`audit line refused: the actor word '${String(word).replace(/'/g, "''").slice(0, 200)}' has no actor type (staff:<id>, person:<id>, system:<door>, seed:<row> or a simulated person's id)`);
+      if (!CaseActor.safeParse(word).success) throw new AuditRefused(`audit line refused: the actor word '${String(word).replace(/'/g, "''").slice(0, 200)}' has no actor type (staff:<id>, ourstaff:<id>, person:<id>, system:<door>, seed:<row> or a simulated person's id)`);
       const e = CaseEntry.parse(entry);
-      // AUD-3a: a case-side line has no word for our staff (CaseActor), so our staff's request writes none there.
-      if (ctx?.actorType === "OUR_STAFF") throw new AuditRefused(`audit line refused: this request is our staff's (OUR_STAFF); our staff write no case-side line`);
+      // AUD-3a: our staff write no case-side line. IJ-4 (P-841): our content staff signed in to the Studio write the
+      // configuration's lines under their own word (ourstaff:<id>), only in their own request, and only a configuration
+      // line: no case named (by id or entity), no firm (checked below once the firm is resolved). Their word never
+      // appears outside such a request.
+      const ours = e.actor.startsWith("ourstaff:");
+      if ((ctx?.actorType === "OUR_STAFF") !== ours) throw new AuditRefused(ours
+        ? `audit line refused: ${e.actor} is our staff's word, written only in a request our staff make`
+        : `audit line refused: this request is our staff's (OUR_STAFF); our staff write no case-side line`);
+      if (ours && (e.caseId || CASE_ENTITIES.has(e.entity) || e.firmId)) throw new AuditRefused(`audit line refused: our staff (${e.actor}) write configuration lines only, never a case's or a firm's`);
       if (ctx?.actor && e.actor !== ctx.actor) throw new AuditRefused(`audit line refused: the line names ${e.actor}, but this request is ${ctx.actor}'s`);
       const caseFirm = e.caseId ? await caseFirmOf(tx, e.caseId) : undefined;
       const named = e.firmId?.toLowerCase(), scope = ctx?.firmId?.toLowerCase();
       if (caseFirm && scope && caseFirm !== scope) throw new AuditRefused(`audit line refused: case ${e.caseId} belongs to firm ${caseFirm}, but this request or job acts for firm ${scope} (a line never lands on another firm's trail)`);
       const firmId = caseFirm ?? scope ?? named ?? null;
+      if (ours && firmId) throw new AuditRefused(`audit line refused: our staff (${e.actor}) write configuration lines only, never a firm's (this one resolved to firm ${firmId})`);
       if (named && named !== firmId) throw new AuditRefused(`audit line refused: the line names firm ${named}, but its ${caseFirm ? "case's" : "request's or job's"} firm is ${firmId ?? "none"} (a line never lands on another firm's trail)`);
       if (firmId) ids.firmId = firmId;
       await tx.auditEvent.create({

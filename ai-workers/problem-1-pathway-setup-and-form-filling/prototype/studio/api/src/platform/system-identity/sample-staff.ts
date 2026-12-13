@@ -13,6 +13,10 @@ import type { PlatformConfig } from "../config/settings.ts";
 export const SAMPLE_SYSTEM_STAFF: readonly { email: string; displayName: string; role: string }[] = Object.freeze([
   { email: "ops.sample@expatready.example.com", displayName: "Platform Owner (Sample)", role: "platform-owner" },
   { email: "support.sample@expatready.example.com", displayName: "Support (Sample)", role: "platform-support" },
+  // IJ-4 (P-841): the Studio's three content staff, one per content role, so the configuration can be signed into on Local.
+  { email: "content.author.sample@expatready.example.com", displayName: "Content author (Sample)", role: "platform-content-author" },
+  { email: "content.reviewer.sample@expatready.example.com", displayName: "Content reviewer (Sample)", role: "platform-content-reviewer" },
+  { email: "content.approver.sample@expatready.example.com", displayName: "Content approver (Sample)", role: "platform-content-approver" },
 ]);
 
 export class SampleStaffRefused extends Error {}

@@ -70,15 +70,25 @@ export type StaffActor = {
   id: string; persona: "staff"; name: string; role: string; duties: readonly string[]; area: "runtime";
   staff: { staffId: string; firmId: string; firmKey: string; roles: readonly string[]; keys: readonly string[] };
 };
+/** IJ-4 (P-841 ruling 4): one of our own staff (PF-4s) signed in to the Studio, the person every configuration route
+ *  runs as (features/studio-staff-door.ts). `id` is their audit word, `ourstaff:<staff id>`, so a configuration line
+ *  names them as our staff (AUD-3a); `duties` come from their system/content:* keys only (system-identity/keys.ts
+ *  contentDutiesOf), never from a header. */
+export type ContentStaffActor = {
+  id: `ourstaff:${string}`; persona: "content-staff"; name: string; role: string; duties: readonly string[]; area: "studio";
+  systemStaff: { staffId: string; roles: readonly string[]; keys: readonly string[] };
+};
 export type SimulatedActor = (typeof ACTORS)[number] | (typeof RUNTIME_ACTORS)[number];
-export type Actor = SimulatedActor | StaffActor;
+export type Actor = SimulatedActor | StaffActor | ContentStaffActor;
 /** IJ-1: is this the signed-in staff member (not a simulated person)? */
 export const isStaffActor = (a: Actor): a is StaffActor => (a as { persona: string }).persona === "staff" && "staff" in a;
+/** IJ-4: is this one of our own staff signed in to the Studio? */
+export const isContentStaffActor = (a: Actor): a is ContentStaffActor => (a as { persona: string }).persona === "content-staff" && "systemStaff" in a;
 /** IJ-1: the case door's one-request markers, each the staff member of its request, while that request is open
  *  (forgotten when its response closes, and after 15 minutes at most). A marker is a random UUID the server made: never
- *  typed by a caller (a made-up one is an unknown name, 401). */
-const MARKER = "signed-in:", MARKED = new Map<string, StaffActor>(), MARK_MS = 15 * 60_000;
-export function markSignedIn(actor: StaffActor): string {
+ *  typed by a caller (a made-up one is an unknown name, 401). IJ-4: the Studio door marks our content staff the same way. */
+const MARKER = "signed-in:", MARKED = new Map<string, StaffActor | ContentStaffActor>(), MARK_MS = 15 * 60_000;
+export function markSignedIn(actor: StaffActor | ContentStaffActor): string {
   const m = `${MARKER}${randomUUID()}`;
   MARKED.set(m, actor);
   setTimeout(() => MARKED.delete(m), MARK_MS).unref();
@@ -138,6 +148,10 @@ export class ConfigReadGuard implements CanActivate {
     if (/^\/api\/portal(\/|$)/i.test(path)) return true;   // PF-4p (R1.62): clients' own paths, in any letter case, belong to the client guard (api/src/platform/client-identity/guard.ts)
     if (path.startsWith("/api/runtime/") && this.reflector.getAllAndOverride<PlatformAccess>(PLATFORM_ACCESS, [ctx.getHandler(), ctx.getClass()])?.kind === "keys") return true;   // CS-C1a (Lead 58's OK, #1818 comment 6892215478): a case route declaring permission keys (never AnyStaff or StaffSignIn) is the platform guard's; exact case only (PF-4 break M1)
     if (typeof auth === "string" && /^bearer\s/i.test(auth) && !path.startsWith("/api/link/")) throw new HttpException({ type: "https://expatready.local/problems/link-only", title: "Not for a link session", status: 403, detail: "A person's own link reaches only their own questions, never the firm's or the client's pages." }, HttpStatus.FORBIDDEN);
+    // IJ-4 (P-841): a configuration request that carries one of our staff's sessions (x-system-session), or a firm
+    // staff session (refused there), is the Studio door's (features/studio-staff-door.ts), which runs next: it reads the
+    // session, refuses what is not one of our content staff, and makes that person the request's own.
+    if (studioSessionRequest(req.headers, path)) return true;
     const scope = this.reflector.getAllAndOverride<string>(READ_SCOPE, [ctx.getHandler(), ctx.getClass()]);
     // IJ-3: before the open reads too: who-am-I (GET /api/session) answers as the person the header names.
     refuseActorHeader(req.headers, path);
@@ -154,6 +168,16 @@ export class ConfigReadGuard implements CanActivate {
   }
 }
 
+/** IJ-4 (P-841): the paths other guards own (the platform's, our staff console's, the client portal's, a link's) and the
+ *  health checks and webhooks. Every other /api path that is not on the case side (CASE_SIDE) is the Studio's: the configuration. */
+const NOT_STUDIO = /^\/api\/(platform|front-office|system|portal|link|health|public|hooks)(\/|$)/i;
+export const STUDIO_SIDE = (path: string) => /^\/api(\/|$)/i.test(path) && !NOT_STUDIO.test(path) && !CASE_SIDE.test(path);
+/** IJ-4: our staff's session header on a Studio request (never Authorization: a bearer token of our staff is walled to
+ *  /api/system, guard.ts SystemPlaneWall); a firm staff session header there is the door's too, to refuse. */
+export const SYSTEM_SESSION = "x-system-session", FIRM_SESSION = "x-staff-session";
+export const studioSessionRequest = (headers: Record<string, string | string[] | undefined>, path: string) =>
+  (headers[SYSTEM_SESSION] !== undefined || headers[FIRM_SESSION] !== undefined) && STUDIO_SIDE(path);
+
 /** IJ-3 (P-841; QA-622): the case paths where a signed-in staff member's session (x-staff-session) decides who the
  *  person is (features/case-firm-door.ts sessionPerson): every /api/runtime/* route, and the two case reads outside it
  *  (the releases Open a case lists, the activity feed). */
@@ -167,11 +191,12 @@ export const CASE_SIDE = /^\/api\/(runtime(\/|$)|releases\/?$|activity\/?$)/i;
 export function refuseActorHeader(headers: Record<string, string | string[] | undefined>, path: string): void {
   if (headers["x-actor"] === undefined || !offLocal() || /^\/api\/(link|health)(\/|$)/i.test(path)) return;
   if (CASE_SIDE.test(path) && headers["x-staff-session"] !== undefined) return;
+  if (studioSessionRequest(headers, path)) return;   // IJ-4: the Studio door's: the session decides, x-actor is replaced
   throw new HttpException({ type: "https://expatready.local/problems/actor-header-refused", title: "Sign in first", status: 401, code: "ACTOR_HEADER_REFUSED", detail: "Simulated people work only on a local copy. Sign in as yourself, then try again." }, HttpStatus.UNAUTHORIZED);
 }
 
 export function need(a: Actor, duty: string) {
-  if (!(a.duties as readonly string[]).includes(duty)) throw new HttpException(`${a.name}${isStaffActor(a) ? "" : " (simulated)"} does not hold the ${duty} duty`, HttpStatus.FORBIDDEN);
+  if (!(a.duties as readonly string[]).includes(duty)) throw new HttpException(`${a.name}${isStaffActor(a) || isContentStaffActor(a) ? "" : " (simulated)"} does not hold the ${duty} duty`, HttpStatus.FORBIDDEN);
 }
 export const fail = (msg: string, status = HttpStatus.BAD_REQUEST): never => { throw new HttpException(msg, status); };
 
