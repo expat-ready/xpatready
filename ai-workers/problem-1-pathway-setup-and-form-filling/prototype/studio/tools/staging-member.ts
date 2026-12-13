@@ -161,6 +161,8 @@ export async function attachInTask(d: MemberDeps, a: AttachArgs, firms = readSam
   const have = s.staff.grants.map((g) => String(g.role)).sort();
   if (String(s.staff.status) !== "ACTIVE") return { code: 2, words: `Refused: ${head}: the row is ${String(s.staff.status).toLowerCase()}; nothing changed.` };
   if (s.staff.email.toLowerCase() !== email) return { code: 2, words: `Refused: ${head}: the row's email is no longer the file's Sample address (a person changed it); nothing changed.` };
+  // break M1: the live roles must be the file's (BR-3), so the job's line never names roles the person does not hold
+  if (have.join("+") !== roles.join("+")) return { code: 2, words: `Refused: ${head}: the row now holds ${have.join(" + ") || "no role"}, not the file's roles (a person changed them); nothing changed.` };
   if (s.staff.identitySubject) return { code: 4, words: `${head}: signs in already (bound earlier); nothing changed.` };
   if (a.dryRun) return { code: 0, words: `Dry run: ${head}, holding ${have.join(" + ") || "no role"}: a real run would give it a staff-pool sign-in (message suppressed) and bind it; nothing was written.` };
   const { subject } = await d.admin.createUser(email);   // idempotent; a Cognito user with no binding opens nothing (the guard finds staff by subject)
@@ -168,8 +170,8 @@ export async function attachInTask(d: MemberDeps, a: AttachArgs, firms = readSam
     await lockFirm(tx, firmId);
     const firm = await tx.platformFirm.findFirst({ where: { id: firmId }, select: { status: true } });
     if (!firm || CLOSED.includes(String(firm.status))) return { code: 2 as const, words: `Refused: ${a.firm} was locked or closed meanwhile; nothing was bound.` };
-    const row = await tx.platformStaff.findFirst({ where: firmScope(firmId, { actorId: a.actor }), select: { id: true, status: true, email: true, identitySubject: true } });
-    if (!row || String(row.status) !== "ACTIVE" || row.email.toLowerCase() !== email) return { code: 2 as const, words: `Refused: ${head}: the row changed meanwhile; nothing was bound.` };
+    const row = await tx.platformStaff.findFirst({ where: firmScope(firmId, { actorId: a.actor }), select: { id: true, status: true, email: true, identitySubject: true, grants: { where: { endedAt: null }, select: { role: true } } } });
+    if (!row || String(row.status) !== "ACTIVE" || row.email.toLowerCase() !== email || row.grants.map((g) => String(g.role)).sort().join("+") !== roles.join("+")) return { code: 2 as const, words: `Refused: ${head}: the row changed meanwhile; nothing was bound.` };
     if (row.identitySubject) return { code: 4 as const, words: `${head}: bound meanwhile by another run; nothing changed.` };
     const taken = (await tx.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(null, ${subject}) as f`)[0]?.f ?? null;
     if (taken) return { code: 2 as const, words: `Refused: ${head}: that sign-in already belongs to another staff member; nothing was bound.` };

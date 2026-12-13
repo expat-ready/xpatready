@@ -44,6 +44,15 @@ Explainer: none (a staging tool; nothing a person sees in the app)
 **Breaker:** yes (sign-in). Its report is `qa/reviews/claude-runtime-se4a-attach.break-report.md`.
 Docs read: none (no new library API: the app's own IdentityAdminPort, Prisma and audit calls, as `memberInTask` uses them)
 
+**Review round 1** (the reviewer and the breaker on 94ced4ffdd; both said Changes):
+* **I-1 (reviewer), fixed in 85c095f6d4:** the Sample-address pattern accepted `notexample.com`. It is now anchored to example.com and its own subdomains, with a fail test.
+* **N-1, fixed in 85c095f6d4:** the settings refusal now names `--attach-in-task`.
+* **N-2, fixed in 85c095f6d4:** a test runs two at once for one person and gets exit 0 and 4, with one binding and one audit line.
+* **N-3, kept:** `createUser` runs before the firm lock, so no provider call is made while the lock is held. The concept said "under the firm's lock". The bind and every re-check are under the lock, and the extra provider user is harmless (the guard finds staff only by their bound subject).
+* **M1 (breaker), fixed in this round's commit:** a seeded row whose live roles changed was still bound, and the job's line named the file's roles. Now it gets exit 2 unless the live roles equal the file's `rolesOf`, checked before and under the lock, with a fail test. The mutation (the role check removed) gives 23/27.
+* **m1 (breaker):** the same as I-1, fixed.
+* **m2 (breaker), listed, not fixed:** exit 4 does not check that the bound subject is the pool user for the file's address. SE-4b's fresh sign-in would fail on such a row, and it gives no one access.
+
 **Questions for the tech lead**
 1. The audit action is the new word `platform.staff.sign_in_bound`. There is no catalogue to register it in. Keep it?
 

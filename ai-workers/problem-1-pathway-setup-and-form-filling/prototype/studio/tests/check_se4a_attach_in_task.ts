@@ -130,6 +130,16 @@ try {
   ok("SE-4a BR-2 fail: a provider sign-in already bound to another staff member is exit 2, nothing bound, no audit line",
     stolen.code === 2 && /already belongs to another staff member/.test(stolen.words) && bound() === 0 && lines() === 0, stolen);
 
+  // break M1 (BR-3): a seeded row whose live roles are no longer the file's is refused, dry or real; nothing bound
+  sql(`insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) select gen_random_uuid(), firm_id, id, 'OWNER', 'test' from platform_staff where actor_id = 'user-O'`);
+  const widened = [await T.attachInTask(deps(), args({ dryRun: true })), await T.attachInTask(deps(), args())];
+  sql(`update platform_role_grant set ended_at = now(), ended_by = 'test' where role = 'OWNER' and staff_id = (select id from platform_staff where actor_id = 'user-O')`);
+  sql(`update platform_role_grant set ended_at = now(), ended_by = 'test' where staff_id = (select id from platform_staff where actor_id = 'user-O') and ended_at is null`);
+  const roleless = await T.attachInTask(deps(), args());
+  sql(`insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) select gen_random_uuid(), firm_id, id, 'CASE_OFFICER', 'test' from platform_staff where actor_id = 'user-O'`);
+  ok("SE-4a BR-3 fail (break M1): a row given an extra role (Owner), or with every grant ended, is exit 2 naming its live roles, dry or real; nothing bound, no audit line",
+    widened.every((r) => r.code === 2 && /CASE_OFFICER \+ OWNER/.test(r.words)) && roleless.code === 2 && /no role/.test(roleless.words) && bound() === 0 && lines() === 0, { widened, roleless });
+
   // review I-1: only an anchored Sample address (example.com or its own subdomain), never one that merely ends in the letters
   const alien = (email: string) => [{ key: FIRM, name: "x", solo: false, users: [{ id: "user-O", name: "x", email, duties: ["case"], licence: null }] }] as never;
   const u1 = fake.users.size, sneaky = await T.attachInTask(deps(), args(), alien("o@notexample.com")), sneaky2 = await T.attachInTask(deps(), args(), alien("o@evil.com.badexample.com"));
