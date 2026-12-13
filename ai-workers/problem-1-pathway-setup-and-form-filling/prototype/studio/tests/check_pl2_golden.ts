@@ -124,9 +124,12 @@ try {
     !!g?.readiness && g.readiness.open.length === 1 && g.readiness.named.join() === g.readiness.open.join() && g.readiness.mustFix.length === 0 && (after.filings - after.submitted) === 1, g?.readiness);
   ok("QA-1081 pass: the script's words show in the command's output (read back, waiting)", /forms: no copy out of date/.test(run.stdout) && /readiness: open: .+; waits for /.test(run.stdout), run.stdout);
   const read = async <T,>(who: string, path: string) => { const r = await fetchOnce(`${BASE}/api${path}`, { method: "GET", headers: { "x-actor": who } }); return r.status < 300 ? await r.json() as T : null; };
-  const thin = story?.cases?.thin as string | undefined;
+  // The thin case of the story the command just loaded (each reset deletes the cases of the load before it).
+  const thin = (await demo("GET", "status")).body?.story?.cases?.thin as string | undefined;
   const thinReads = thin ? await readFamily(read, thin) : null;
-  ok("QA-1081 fail: the thin case (release 1, nothing submitted) does not read finished: more than one filing open", !!thinReads && thinReads.readiness.open.length > 1 && !familyReads(thinReads), thinReads);
+  ok("QA-1081 fail: the thin case (release 1, nothing answered or submitted) does not read finished: both routes answer and its Must fix lines are named",
+    !!thinReads && !thinReads.outOfDate.includes("Forms could not be read") && !thinReads.readiness.mustFix.includes("Ready to file could not be read")
+    && thinReads.readiness.open.length >= 1 && thinReads.readiness.mustFix.length > 0 && !familyReads(thinReads), thinReads);
 
   // ---- pass: a second run sweeps nothing and passes
   const again = golden();
