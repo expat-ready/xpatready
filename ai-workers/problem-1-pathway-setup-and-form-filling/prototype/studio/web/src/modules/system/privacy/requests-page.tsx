@@ -2,7 +2,8 @@
 // our console's register of requests made to ExpatReady, /system/privacy/requests. One table read from PF-21b part 3's
 // `GET /api/system/register/requests` in the API's order (newest first), with status chips; each target date with its
 // "in n days" / "n days late". The Platform Owner logs a request here ("Log a request"); without the key, the API's own
-// 403 words, never an empty table. A request's own page is request-page.tsx.
+// 403 words, never an empty table. A request's own page is request-page.tsx. HUMAN-REVIEW-1: the type Human review asks
+// what is to be reviewed (an assessment's result or an AI-read value) and a plain reference to it.
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,9 +14,9 @@ import { SystemFrame, useSystemStaff } from "../frame";
 import { systemApi, SystemApiError, useSystemToken } from "../session";
 import { firmWords } from "./contract";
 import { OneFirm, type Firm } from "./one-firm";
-import { dayWords, DSR_KEY, dueWords, isUuid, logBody, REQUEST_COPY as C, REQUEST_STATUS_WORDS, REQUEST_STATUSES, REQUEST_TYPES, requestFieldErrors, RequestList, torontoToday, TYPE_WORDS, type DataRequest, type LogDraft, type RequestStatus } from "./requests";
+import { dayWords, DSR_KEY, dueWords, isUuid, logBody, REQUEST_COPY as C, REQUEST_STATUS_WORDS, REQUEST_STATUSES, REQUEST_TYPES, requestFieldErrors, RequestList, REVIEW_KIND_WORDS, REVIEW_KINDS, torontoToday, TYPE_WORDS, type DataRequest, type LogDraft, type RequestStatus } from "./requests";
 
-const blank = (): LogDraft => ({ type: "ACCESS", requester: "", requesterEmail: "", receivedOn: torontoToday(), firmId: "", personId: "" });
+const blank = (): LogDraft => ({ type: "ACCESS", requester: "", requesterEmail: "", receivedOn: torontoToday(), firmId: "", personId: "", reviewKind: "", reviewRef: "" });
 const Logged = z.object({ id: z.string() });
 
 function LogRequest({ open, onOpenChange, onLogged, returnFocus }: { open: boolean; onOpenChange: (o: boolean) => void; onLogged: (id: string) => void; returnFocus: () => HTMLElement | null }) {
@@ -37,14 +38,21 @@ function LogRequest({ open, onOpenChange, onLogged, returnFocus }: { open: boole
     catch (x) { setErrors(x instanceof SystemApiError && x.problem.fields ? requestFieldErrors(x.problem.fields) : { other: x instanceof SystemApiError ? x.message : C.logFailed }); setRefused((n) => n + 1); }
     finally { setBusy(false); }
   };
-  const text = (k: "requester" | "requesterEmail" | "personId", label: string, type = "text") =>
-    <Field label={label} error={errors[k]}><Input type={type} value={d[k]} onChange={(e) => put(k, e.target.value)} aria-invalid={errors[k] ? true : undefined} data-field={k} /></Field>;
+  const text = (k: "requester" | "requesterEmail" | "personId" | "reviewRef", label: string, type = "text", hint?: string) =>
+    <Field label={label} hint={hint} error={errors[k]}><Input type={type} value={d[k] ?? ""} onChange={(e) => put(k, e.target.value)} aria-invalid={errors[k] ? true : undefined} data-field={k} /></Field>;
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={C.logTitle} description={C.logLead} guard returnFocus={returnFocus}
       footer={<><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button><Button type="submit" form="log-request" busy={busy} data-log-send>Log the request</Button></>}>
       <form id="log-request" ref={form} onSubmit={send} noValidate className="flex flex-col gap-4">
         <Field label="Type" error={errors.type}><Select value={d.type} onChange={(e) => put("type", e.target.value)} data-field="type">
           {REQUEST_TYPES.map((t) => <option key={t} value={t}>{TYPE_WORDS[t]}</option>)}</Select></Field>
+        {d.type === "HUMAN_REVIEW" ? <fieldset className="flex flex-col gap-3" data-review-fields>
+          <legend className="text-xs font-medium text-text">What is to be reviewed</legend>
+          <p className="text-xs text-text-muted">{C.reviewHint}</p>
+          <Field label="Result to review" error={errors.reviewKind}><Select value={d.reviewKind} onChange={(e) => put("reviewKind", e.target.value)} aria-invalid={errors.reviewKind ? true : undefined} data-field="reviewKind">
+            <option value="">Choose…</option>{REVIEW_KINDS.map((k) => <option key={k} value={k}>{REVIEW_KIND_WORDS[k]}</option>)}</Select></Field>
+          {text("reviewRef", "Reference", "text", C.reviewRefHint)}
+        </fieldset> : null}
         {text("requester", "Requester's name")}
         {text("requesterEmail", "Requester's email", "email")}
         <Field label="Received on" hint="The day it reached us (Toronto)." error={errors.receivedOn}>
