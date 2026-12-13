@@ -7,7 +7,7 @@
 // file → one platform_staff_credential. So user-R and user-S are Owner + Case Manager with a licence, user-T (the second
 // representative, BR-20) Case Manager with a licence, user-O Case Officer. SE-2 (A629, design/sample-estate-2026-12.md
 // §2a): front_office → ADMIN and billing → BILLING_FINANCE, so user-F (the front office and accounts person) is Admin +
-// Billing and finance, with no licence and no case-work role.
+// Billing and finance, with no licence (Admin's keys let them work cases and run the case team; never sign off, Lead 7 on #6896).
 // Idempotent: one transaction that only adds what is missing and never changes a row that is there, so a second run
 // changes nothing and a person's later changes are kept. Every value is Sample.
 // PF-5t (checklist row 100): a Sample person with no acceptance yet of the privacy notice accepts its current version, and
