@@ -24,7 +24,7 @@ export function Tip({ tip, children, focusable, label, keepOnPress }: { tip: Rea
   const onFocus = (e: React.FocusEvent) => { focused.current = { at: Date.now(), el: e.currentTarget }; el.props.onFocus?.(e); };
   const onKeyDown = (e: React.KeyboardEvent) => { if (e.key === "Escape") { focused.current = { at: 0, el: null }; setOpen(false); } el.props.onKeyDown?.(e); };
   const child = React.cloneElement(el, { onFocus, onKeyDown, ...(focusable !== undefined && focusable !== false ? { tabIndex: focusable === true ? 0 : focusable } : {}) });
-  const trigger = React.useRef<HTMLElement | null>(null);
+  const trigger = React.useRef<HTMLButtonElement | null>(null); // the trigger may be any element; only matches() and identity are used
   const change = (o: boolean) => {
     if (!o && Date.now() - focused.current.at < 600 && focused.current.el === document.activeElement) return;
     // Radix closes on the trigger's pointerdown and click; with keepOnPress that close is ignored while the trigger is
