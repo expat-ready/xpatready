@@ -53,8 +53,9 @@ Docs read: none (no new library API: the app's own IdentityAdminPort, Prisma and
 * **m1 (breaker):** the same as I-1, fixed.
 * **m2 (breaker), listed, not fixed:** exit 4 does not check that the bound subject is the pool user for the file's address. SE-4b's fresh sign-in would fail on such a row, and it gives no one access.
 
-**Questions for the tech lead**
-1. The audit action is the new word `platform.staff.sign_in_bound`. There is no catalogue to register it in. Keep it?
+**Audit lines written:** `platform.staff.sign_in_bound`, actor `system:staging-estate`, entity `platform_staff`. One line per sign-in made, holding the staff id and actor id (no email, no sign-in subject). It is a new action, kept by the Lead (Lead 7).
+
+**Questions for the tech lead:** none open.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
