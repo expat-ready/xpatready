@@ -61,7 +61,8 @@ await setWait("fo.no_show", 1, 60); await setWait("fo.no_show", 2, 2 * 1440); aw
 const START = await recipes();
 ok("PF-20s setup: the Owner reads the registered automatic messages (the front office's four), the three follow-ups off and every step AUTO",
   START.length >= 4 && ["fo.new_lead", "fo.no_show", "fo.going_cold", "fo.post_consult"].every((k) => START.some((r) => r.key === k))
-    && START.filter((r) => r.key !== "fo.new_lead").every((r) => !r.on && r.steps.every((s) => s.mode === "AUTO")), START.map((r) => `${r.key}:${r.on}`));
+    // AG11-DOCCHASE: the case side's two fixed document messages are on from the start; only the front office's follow-ups start off.
+    && START.filter((r) => r.module === "fo" && r.key !== "fo.new_lead").every((r) => !r.on && r.steps.every((s) => s.mode === "AUTO")), START.map((r) => `${r.key}:${r.on}`));
 
 // ------------------------------------------------------------------------------------------------ the browser
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 200 : 0 }));
