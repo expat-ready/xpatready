@@ -11,7 +11,9 @@
 
 No criterion is 0. axe-core WCAG 2.2 A/AA found 0 violations of any impact on every state at 1440, 1024 and 375 px. Nothing scrolls sideways at 1440, 1024, 720 (200 % zoom) or 375 px.
 
-**Counts line:** lane 1 (`qa/ui-proven-2026-12-13.md`) now reads **6 of 8 under P-1012 (1)**: PL-20, PL-16b, PL-1, PL-5, PL-14, PL-10 count (PL-10's type debt moved to PL-22b/c); PL-13 waits on QA-1112; PL-6 is not scored. That matches STATE's **14** (8 from lane 2 and 6 from lane 1). This round adds **4**, so **UI proven is 18/28**.
+**Counts line (M3 UI proven, P-1009 / P-1012):** **scored 20 of 28** (lane 2: 10 · lane 1: 7 of its 8, PL-6 not scored · this round: 3 new, ADOPT-03, ADOPT-28, ADOPT-19, plus PL-16c-1 re-scored) · **counting 18 of 28** (lane 2: 8 · lane 1: 6 under P-1012 (1), PL-20, PL-16b, PL-1, PL-5, PL-14, PL-10 · this round: 4, ADOPT-03, ADOPT-28, ADOPT-19, PL-16c-1) · **total 28**. Scored but not counting: PL-13 (waits on QA-1112), PL-22-K5 (waits on PL22-K5-PLAIN). Lane 1's file (`qa/ui-proven-2026-12-13.md`) now reads 6 of 8, matching STATE's 14 before this round.
+
+**Lead 7's answers (13 Dec, on this PR):** QA-1162 stays a Should. QA-1160 gets the fix row **QA1160-STEP-FRAME** (screens) in `BACKLOG.md` in this PR. The branch name and the ready PR are fine; no label is needed.
 
 ## Checks and results (isolated copy qa_m3 on :4471, live AI off)
 * `tsx studio/tests/check_adopt03_error_boundary_browser.ts 4471 xr_studio_qa_m3` → 88/88, exit 0 (×3 on fresh copies, plus 2 more runs)
@@ -26,7 +28,7 @@ No criterion is 0. axe-core WCAG 2.2 A/AA found 0 violations of any impact on ev
 
 **Not done in this round:** suites, c8 coverage and the graph were not rerun (the Lead's message named four rows). The shared demo :4400 is not walked: it does not run in this cloud container. Main has moved past e57e8e959 since the scoring; of the changed web files, only `modules/platform/frame.tsx` (the settings menu) touches a scored frame, and it was not re-walked.
 
-## Questions (each with my recommendation)
+## Questions (answered by Lead 7, above)
 1. QA-1162 is scored a Should, not a Must: the menus keep every way on, and AG-6-59 limits the words. **Recommend:** keep it a Should; fix it with QA-1161 in one small `components/ui` PR. If you read it as a Must, ADOPT-19 waits (17/28).
 2. QA-1160: ADOPT-28 claimed no behaviour change; I did not check the dialog before #6816. **Recommend:** a small screens row on the step frame (ignore a second click while the step changes).
 
