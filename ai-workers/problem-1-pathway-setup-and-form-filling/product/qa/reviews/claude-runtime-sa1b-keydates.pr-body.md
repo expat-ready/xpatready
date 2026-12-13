@@ -22,12 +22,12 @@ Duplicate check: searched `BACKLOG*.md` and `history/BACKLOG-done-*.md` for `SA1
 
 Plan: (1) the contract names; (2) `milestoneRemindersOf` by key, and the reminder sweep passing each step's key; (3) `api/src/features/case-status-expiry.ts` (service and route, PF-4's key). This is a feature of its own so that CS-DL3's controller keeps its exact route list (its DW2 line). (4) The card rows; (5) `tests/check_sa1b_keydates.ts`.
 
-Touch list: `contracts/milestones.ts`, `api/src/case-deadlines/milestones.ts`, `api/src/case-deadlines/reminders.ts` (the key passed to the plan in five places), `api/src/features/case-milestones.ts` (the key passed to the plan in the view; four helpers made shareable; `CaseHead` exported), new `api/src/features/case-status-expiry.ts`, new `api/src/MODULE.cases.rows/SA1B-KEYDATES.md`, new `api/src/features/MODULE.rows/SA1B-KEYDATES.md`, new `tests/check_sa1b_keydates.ts`.
+Touch list: `contracts/milestones.ts`, `api/src/case-deadlines/milestones.ts`, `api/src/case-deadlines/reminders.ts` (the key passed to the plan in five places), `api/src/features/case-milestones.ts` (the key passed to the plan in the view, the row's `reminderDays`; four helpers made shareable; `CaseHead` exported), `web/src/runtime/milestones.tsx` (the panel's reminder words come from the contract's `reminderWords`, in the row's unit), new `api/src/features/case-status-expiry.ts`, new `api/src/MODULE.cases.rows/SA1B-KEYDATES.md`, new `api/src/features/MODULE.rows/SA1B-KEYDATES.md`, new `tests/check_sa1b_keydates.ts`.
 
 Docs read: none (no new library API; Nest decorators, Prisma and zod as already used in `features/case-milestones.ts` and `contracts/milestones.ts`).
 
 ## Checks and results
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_sa1b_keydates.ts`: **18/18 PASS, 0 FAIL, exit 0** (K0-K8, each a pass and a fail). It runs on a scratch database with every migration applied.
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_sa1b_keydates.ts`: **22/22 PASS, 0 FAIL, exit 0** after review round 1 (K0-K10, each a pass and a fail; 18/18 at round 1's head). It runs on a scratch database with every migration applied.
   * K1: a date makes one step and four reminders at the requirement's own example days (expiry Thu 14 Jan 2027 → Tue 15 Dec, Wed 30 Dec, Thu 7 Jan, Tue 12 Jan).
   * K2: the 30-day reminder tells the lead representative and the officer on its day.
   * K3: a weekend point moves to the open day before.
@@ -59,9 +59,18 @@ Card: `api/src/MODULE.cases.rows/SA1B-KEYDATES.md` and `api/src/features/MODULE.
 
 On the demo: nothing visible yet (API only; a screen on the case's Decision panel is a later row). Cost: US$0, live AI off. Size: about 330 lines including the test.
 
+## Review round 1 (reviewer Changes on 1ed18a4a1e: 1 Important, 2 Nit), answered in e380f6205c
+* I1, Important: the case's panel said "N working days before" for every reminder, but a status expiry's offsets are calendar days. Fixed: each row of the view now says what its offsets count (`reminderDays`: `working`, or `calendar` for a status expiry). The panel's words come from one contract function, `reminderWords`, in that unit; a point moved off a closed day says "moved to the open day before". Test: K9 pass (the status expiry's words, no "working") and K9 fail (a biometrics step keeps CS-DL3's "7 working days before" words).
+* N1: K4 now runs at 23:30 on 15 Dec in Toronto, when UTC is already 16 Dec. Today's firm date is accepted, so a build using UTC's date fails the line (tried: K4's pass line throws 422).
+* N2: new K10 closes a case with an open status expiry; its four waiting reminders are cancelled. A build that drops the key in the close sweep fails K10 (tried: 20/22).
+* Reviewer questions, carried to Questions below: (a) a later correction to Refused leaves the status expiry (the step stores no decision id); (b) an approved decision on an inactive filing is accepted; (c) a passed status expiry on an open case gets an at-risk mark and sets the case's queue place (CS-DL3's behaviour for every dated step).
+* After the fixes: `check_csdl3_milestones.ts` 43/43, exit 0; `npm run typecheck` exit 0 (0 new). The browser suite and j_77 were run again on isolated copy `rt_kd2` :4782: ROUND1_ISO.
+
 ## Questions
 1. **Watch after close (SA-1B-233 rules 4 and 6, AG17-D63):** a status date is meant to keep reminding after the case closes, plus a 90-day point. Today CS-DL3 cancels a closed case's step reminders, and this row keeps that. Recommendation: a follow-up row (runtime), "status expiry watched after close", which changes the close sweep for `status_expiry` only.
 2. **Reminder offsets:** they come from the requirement (SA-1B-233 rule 4), not from canada.ca, and are labelled Sample. Recommendation: keep them Sample until the expert confirms (P-541).
+3. **A correction after the status expiry (reviewer a):** if the approval is later corrected to Refused, the status expiry stays until staff cancel it. Recommendation: the follow-up row of Question 1 also stores the decision id on the step and asks staff to cancel on a correction (warn, never block).
+4. **Inactive filing (reviewer b) and at-risk / queue (reviewer c):** accepted as built, as CS-DL3 treats every dated step. Recommendation: no change now; the screens row for the Decision panel offers only the active filing's latest approval.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
