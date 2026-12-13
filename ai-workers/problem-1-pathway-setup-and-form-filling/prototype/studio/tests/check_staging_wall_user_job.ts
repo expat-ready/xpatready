@@ -467,6 +467,13 @@ ok("SE-4b: the test's people are the file's sample-firm users (user-R, user-O, u
     r.code === 0 && !/key is lost/.test(r.out) && /PASS {2}estate-user-R: a fresh sign-in passed/.test(r.out) && sec.hand === "later" && Object.keys(sec.estate).sort().join() === "user-O,user-R,user-T", r.out);
 }
 {
+  // break r2-m1: a value holding a line break, one of whose lines matches the guard, is still refused (the whole value is checked)
+  const r = await run("estate-newline", { kind: "estate", dry: "1", secret: SMOKE, estate: estateOf(), exits: { "user-A\nx y": 0 },
+    firmsPatch: (f: any) => { const u = f.firms.find((x: any) => x.key === "sample-firm").users; u[0].id = "user-A\nx y"; u[1].email = "b@sample-firm.example.com\n\"evil"; } });
+  ok("SE-4b break r2-m1 fail: an actor id or an address holding a line break is a FAIL for that person (no task for either); the other still runs",
+    r.code === 1 && /FAIL {2}estate-user-A\nx y: its actor id is not 1-17/.test(r.out) && /its address is not a plain one/.test(r.out) && tasksOf(r).length === 1, r.out);
+}
+{
   // review I-4 (break B1 for estate): the secret write is proven before any change; refused, nothing is made
   const r = await run("estate-put-refused", { kind: "estate", dry: "0", secret: SMOKE, estate: estateOf(), putFails: true });
   ok("SE-4b review I-4 fail: a refused secret write stops the estate run before any change: exit 1, no task, no task definition copy, no password set",

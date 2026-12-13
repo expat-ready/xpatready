@@ -34,19 +34,20 @@ Waits on: SE-4a (the `--attach-in-task` it calls) merged, then deployed to stagi
   * **Another write lands just after a person's merge and keeps it:** counted as written; the fresh sign-in and the roles check still run; exit 0 (break M2, pass).
   * **The secret write is refused:** the estate run stops before any task, task definition copy or password (review I-4, fail).
   * **An actor id longer than 17 characters:** a FAIL for that person only, no task for it (break m2, fail).
+  * **An actor id or address holding a line break:** a FAIL for that person, no task for it (break r2-m1, fail).
   * **No secrets printed:** no password, key or token in the output.
   * **Stack:** every CloudFormation call names `xr-staging`.
-* Result: 62/62 pass, including every `wall` and `leaver` case.
+* Result: 63/63 pass, including every `wall` and `leaver` case.
 
 Stop after 3 tries on the same test, then ask the tech lead.
 
 Mutation: drop the roles comparison after the fresh sign-in (`[ "$have" = "$want" ]`) → "SE-4b pass and fail in one run … user-T … FAIL on its roles (BR-6)" fails (57/58).
-Mutations after round 1, each caught by its own test only (61/62): the malformed-entry refusal removed (break M1); the "landed and kept" check in the merge loop removed (break M2); the actor id check loosened (break m2).
+Mutations after round 1, each caught by its own test only (61/62): the malformed-entry refusal removed (break M1); the "landed and kept" check in the merge loop removed (break M2); the actor id check loosened (break m2). After round 2: the whole-value checks put back to line-by-line `grep` → the line-break test fails (62/63).
 Explainer: none (a staging job; nothing a person sees in the app)
 
 **Checks.**
 * `run-suites.sh --changed origin/main..HEAD` exits 1, from one suite I did not change: `check_launch_options.ts` S4 (pre-existing on main). It names two qa scripts already on main, `tests/qa/check_qa_client_link_explore_1213.ts` and `tests/qa/qa_cl_stale.ts`, which write their own /opt/pw-browsers rule. Nothing in this diff mentions it.
-* Every other selected suite passes, including `check_staging_wall_user_job.ts` 58/58 (62/62 after round 1), `check_staging_wall_owner.ts` 23/23 and `check_sec1_walls_smoke.ts` 31/31.
+* Every other selected suite passes, including `check_staging_wall_user_job.ts` 58/58 (62/62 after round 1, 63/63 after the r2-m1 fix), `check_staging_wall_owner.ts` 23/23 and `check_sec1_walls_smoke.ts` 31/31.
 * `graph.mjs --check` exit 0. `count-any --against origin/main`: 413, the same as the base.
 **On the demo:** nothing. This is a staging job.
 **Cost:** US$0. Live AI off. On staging: one Fargate task per person of a few minutes (Sample sizes), plus GitHub minutes.
@@ -65,13 +66,12 @@ Docs read: none (no new library API: bash, jq and the aws CLI calls the job alre
 * Pre-existing (review): `wall` and `leaver` also reset the password on any exit 4. Not changed.
 
 **Review round 2 (c239dcfac0): reviewer Block, only for I-3 (the question below; it accepts the reason given); breaker Approve.**
-* Breaker r2-m1 (Minor), listed and not fixed: the new id and address guards use `grep -qE '^…$'`, which checks line by line. So a value in `samples/firms.json` that holds a newline gets past them.
-  * On staging, SE-4a's whole-string checks refuse it first, and the file is ours.
-  * The fix is one line each: `[[ $actor =~ ^[A-Za-z0-9_-]{1,17}$ ]]`, which works in bash 3.2.
-  * I'll fold it into the next change to this branch (for example, if question 1 asks for one), so it doesn't need a review round of its own.
+* Breaker r2-m1 (Minor): fixed on this branch, as the tech lead asked. The id and address guards now use `[[ $value =~ $RE ]]`, which matches the whole value, in place of line-by-line `grep`. A test with a line break in both an actor id and an address was added.
 
-**Questions for the tech lead:**
-1. Exit 4 (bound earlier, not in the secret) resets the password. Concept §3 (c), from challenge M2, allows that only if the person never signed in. SE-4a's exit 4 cannot tell, so I can't keep that rule here. Recommendation: accept it for the Sample estate (staging-only Sample people; the job never touches an entry that is in the secret, and `wall` does the same today), and record it as a gap. Otherwise SE-4a would need another exit code, which is a new SE-4a PR.
+**Known gaps**
+* **SE-4-EXIT4:** exit 4 (bound earlier, not in the secret) resets that person's password, though concept §3 (c) allows that only for someone who never signed in. SE-4a's exit 4 cannot tell. The tech lead (Lead 7) accepted this as a recorded gap, scoped to staging-only Sample people: never a real person, never production. The follow-up row is SE-4-EXIT4. `wall` and `leaver` do the same today (pre-existing).
+
+**Questions for the tech lead:** none open. Answered (Lead 7): 1. Exit 4 (bound earlier, not in the secret) resets the password. Concept §3 (c), from challenge M2, allows that only if the person never signed in. SE-4a's exit 4 cannot tell, so I can't keep that rule here. Recommendation: accept it for the Sample estate (staging-only Sample people; the job never touches an entry that is in the secret, and `wall` does the same today), and record it as a gap. Otherwise SE-4a would need another exit code, which is a new SE-4a PR. **Answer:** accepted as the recorded gap SE-4-EXIT4 (above).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

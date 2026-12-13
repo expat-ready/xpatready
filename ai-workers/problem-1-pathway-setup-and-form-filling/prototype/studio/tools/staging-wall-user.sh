@@ -249,14 +249,16 @@ if [ "$KIND" = estate ]; then
     prepare_task; ready=yes
   }
   secret=""
+  ID_RE='^[A-Za-z0-9_-]{1,17}$'; ADDR_RE='^[a-z0-9._+-]+@[a-z0-9.-]+$'   # (in variables: bash 3.2 reads them the same)
   failed=0; made=0; done_=0; missing=0
   while IFS= read -r p <&3; do
     actor=$(printf '%s' "$p" | jq -r '.[0]'); email=$(printf '%s' "$p" | jq -r '.[1]'); want=$(printf '%s' "$p" | jq -c '.[2] | sort')
     STEP_TAG=".$actor"; FIELD="estate-$actor"   # (the log label and the task's started-by: no spaces)
     printf '%s' "$taken" | jq -e --arg e "$email" 'index($e) == null' >/dev/null || { echo "FAIL  estate-$actor: its address is the secret's smoke, wall or leaver user: never one of the estate"; failed=$((failed + 1)); continue; }
     # break m2/m3: the actor id fits the task's started-by (36 characters at most) and the address is a plain one
-    printf '%s' "$actor" | grep -qE '^[A-Za-z0-9_-]{1,17}$' || { echo "FAIL  estate-$actor: its actor id is not 1-17 letters, digits, - or _ (the task's started-by); nothing changed"; failed=$((failed + 1)); continue; }
-    printf '%s' "$email" | grep -qE '^[a-z0-9._+-]+@[a-z0-9.-]+$' || { echo "FAIL  estate-$actor: its address is not a plain one; nothing changed"; failed=$((failed + 1)); continue; }
+    # (break r2-m1: [[ =~ ]] matches the whole value; grep would pass a value whose one line matches)
+    [[ $actor =~ $ID_RE ]] || { echo "FAIL  estate-$actor: its actor id is not 1-17 letters, digits, - or _ (the task's started-by); nothing changed"; failed=$((failed + 1)); continue; }
+    [[ $email =~ $ADDR_RE ]] || { echo "FAIL  estate-$actor: its address is not a plain one; nothing changed"; failed=$((failed + 1)); continue; }
     read_secret >/dev/null || { echo "FAIL  estate-$actor: $SECRET_ID could not be read"; failed=$((failed + 1)); continue; }
     # break M1: an entry that is there but not {email, password, totpKey} is the tech lead's, never made again over it
     if jq -e --arg a "$actor" '(.estate[$a]? // null) != null and ((.estate[$a] | type) != "object" or ([.estate[$a] | .email, .password, .totpKey] | map(type == "string") | all | not))' "$TMP/cur.json" >/dev/null 2>&1; then
