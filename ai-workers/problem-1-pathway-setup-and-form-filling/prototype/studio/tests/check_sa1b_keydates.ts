@@ -225,7 +225,7 @@ try {
   ok("SA1B K12 pass: the migration is in its own folder (named in its rollback); CS-DL3's two functions and the two new ones are SECURITY DEFINER, owned by xr_wall_reader, search_path pinned (PF-12), unchanged by rollback and migration again",
     existsSync(join(MIG, NEW, "migration.sql")) && /DROP COLUMN IF EXISTS "decision_id"/.test(rb) && !/CREATE OR REPLACE/.test(rb) && rb.includes(NEW)
       && !/case_milestone_(refuse_change|check_insert)\(\)/.test(readFileSync(join(MIG, NEW, "migration.sql"), "utf8"))
-      && readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort().at(-1) === NEW
+      && readdirSync(MIG).filter((x) => /^\d{14}_/.test(x) && x.slice(0, 14) === NEW.slice(0, 14)).length === 1 && readdirSync(MIG).some((x) => x.startsWith("20261213140000_"))   // its own stamp, after HUMAN-REVIEW-1's; a later row may follow
       && CSDL3.test(after) && after.split("|").length === 4 && after.split("|").every((f) => /:true:xr_wall_reader:search_path=pg_catalog, public, pg_temp$/.test(f)),
     after);
   const ins = (key: string, decision: string | null, caseId = c11.id) => `insert into case_milestone (id, firm_id, case_id, milestone_key, occurred_on, due_on, note, recorded_by, decision_id) values (gen_random_uuid(), '${FA}', '${caseId}', '${key}', '2026-11-25', '2027-12-31', 'x', 'x', ${decision ? `'${decision}'` : "null"})`;

@@ -197,7 +197,8 @@ try {
 
   // ------------------------------------------------------------------------------------------------- the migration
   const prior = all.filter((d) => d < NEW);
-  ok(`HUMAN-REVIEW-1: the migration's stamp is its own and the newest (P-600; newest before: ${prior.at(-1)})`, all.at(-1) === NEW && all.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1);
+  // A later row's migration may follow this one (SA1B-KEYDATES, #6741): its own stamp, later than every one before it, as RQ-07's M1.
+  ok(`HUMAN-REVIEW-1: the migration's stamp is its own and later than every one before it (P-600; newest before: ${prior.at(-1)})`, all.includes(NEW) && all.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1 && (prior.at(-1) ?? "") >= "20261213010100");
   for (const d of prior) { psqlFile(EMPTY, join(MIG, d, "migration.sql")); psqlFile(DEMO, join(MIG, d, "migration.sql")); }
   const demo = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DEMO), options: "-c TimeZone=UTC" }) });
   try { await seedSampleFirms(demo); } finally { await demo.$disconnect(); }
