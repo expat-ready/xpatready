@@ -15,6 +15,6 @@ Records only, `BACKLOG.md`, on Lead 7's go (13 Dec 23:2x IST), shaped by the Ans
 * **RQ-07 and RQ-07-P2:** "Item: R1.3" becomes "Item: R1.72" (linked cases belong to the case item, not security).
 * **SA5-CASE-FIELDS:** "today at 07:30 UTC" becomes 06:30 UTC. The runtime's tz data has British Columbia on daylight time all year from November 2026 (the Challenge on https://github.com/expat-ready/xpatready/pull/6879).
 
-Each new row has a duplicate check, a touch list, a Done when with a fail step on main 9675287ce, and "stop after 3 tries". Rows with no release item say "no item", for the Lead to name one if it applies. There is no code and no migration, and it costs US$0.
+Each new row has a duplicate check, a touch list, a Done when with a fail step on main 9675287ce, and "stop after 3 tries". Release items are as Lead 7 named them; SECTION-ESLINT has none (tooling). There is no code and no migration, and it costs US$0.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
