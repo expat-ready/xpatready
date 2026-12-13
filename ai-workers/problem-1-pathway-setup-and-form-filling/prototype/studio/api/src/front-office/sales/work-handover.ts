@@ -10,6 +10,7 @@ import type { Prisma } from "@prisma/client";
 import { registerWorkHandover, type HandoverContext, type WorkHandoverPort } from "../../../../ports/work-handover.ts";
 import { auditEvent } from "../../platform/audit/audit-event.ts";
 import { firmScope } from "../../platform/firm-scope.ts";
+import { eligible } from "../assignment/place.ts";
 
 type Tx = Prisma.TransactionClient;
 
@@ -52,13 +53,16 @@ export const salesWorkHandover: WorkHandoverPort = {
        where firm_id = ${firmId}::uuid and ${c.leaverId}::uuid = any(eligible_staff_ids) and cardinality(eligible_staff_ids) > 1 returning id::text, eligible_staff_ids::text[] as among`;
     for (const r of rules) await auditEvent.record(tx, { firmId: c.firmId, actor: c.actor, action: "fo.assignment_rule.leaver_removed", entity: "fo_assignment_rule", entityKey: r.id,
       summary: `${c.leaverName} taken out of a lead-sharing rotation (deactivated)`, detail: { staffId: c.leaverId, left: r.among.length }, before: null, after: { eligible: r.among.length } });
-    const alone = c.to
+    // The new owner takes the place only if they can work leads (active, the sales key: the rule's own check; review
+    // nit 8, break R2-1); else the rotation is left as when skipped, and named.
+    const takes = c.to ? (await eligible(tx, c.firmId, [c.to])).length === 1 : false;
+    const alone = takes
       ? await tx.$queryRaw<{ id: string }[]>`update fo_assignment_rule set eligible_staff_ids = array[${c.to}::uuid], updated_by = ${c.actor}, updated_at = now()
          where firm_id = ${firmId}::uuid and eligible_staff_ids = array[${c.leaverId}::uuid] returning id::text`
       : await tx.$queryRaw<{ id: string }[]>`select id::text from fo_assignment_rule where firm_id = ${firmId}::uuid and eligible_staff_ids = array[${c.leaverId}::uuid] order by id`;
-    if (c.to) for (const r of alone) await auditEvent.record(tx, { firmId: c.firmId, actor: c.actor, action: "fo.assignment_rule.leaver_replaced", entity: "fo_assignment_rule", entityKey: r.id,
+    if (takes) for (const r of alone) await auditEvent.record(tx, { firmId: c.firmId, actor: c.actor, action: "fo.assignment_rule.leaver_replaced", entity: "fo_assignment_rule", entityKey: r.id,
       summary: `${c.toName} takes ${c.leaverName}'s place in a lead-sharing rotation (deactivated)`, detail: { from: c.leaverId, to: c.to }, before: null, after: { eligible: 1 } });
-    const needs = c.to ? [] : alone.map((r) => ({ id: r.id, label: "A lead-sharing rotation", why: "No one left in it: choose its people" }));
+    const needs = takes ? [] : alone.map((r) => ({ id: r.id, label: "A lead-sharing rotation", why: c.to ? `${c.toName} cannot work leads, so no one is left in it: choose its people` : "No one left in it: choose its people" }));
     return { kind: "leads", moved: c.to ? leads.length + prospects.length : 0, unassigned: c.to ? 0 : leads.length + prospects.length, needs };
   },
 };

@@ -137,6 +137,10 @@ export class WorkHandover {
   /** POST hand-over: a deactivated person's open work, later (after a failed hand-over, or none chosen). */
   async handOver(s: StaffContext, id: string, body: { work?: unknown }) {
     if (!UUID.test(id)) return notInFirm("staff member");
+    // A strict body (break R2-3): only `work`; another field is named and refused, nothing changed.
+    const extra = Object.keys(body).filter((k) => k !== "work");
+    if (extra.length) throw new HttpException({ type: "https://expatready.local/problems/work-handover-refused", title: "Nothing changed", status: FIELD_ERROR_STATUS, detail: "This request takes only work.", code: "INVALID",
+      fields: Object.fromEntries(extra.map((k) => [k, "Not a field of this request."])) }, FIELD_ERROR_STATUS);
     const leaverId = id.toLowerCase();
     const done = await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`select id from platform_firm where id = ${firmScope(s.firmId).firmId}::uuid for no key update`;   // as PF-6's staff changes

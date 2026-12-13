@@ -209,6 +209,10 @@ try {
   ok("L4 fail: an unowned lead no leaver handed over is listed with no \"From\" tag", leadsU2.status === 200 && Array.isArray(leadsU2.body) && (leadsU2.body as unknown as { id: string }[]).some((l) => l.id === otherLead) && tag(leadsU2.body, otherLead) === undefined, leadsU2.status);
   // Break F5: the tag lasts only while the hand-over is the task's latest change: given to someone and put back by hand, no tag.
   const ver = async () => ((await call("GET", `/api/platform/tasks/${l4task}`, OWNER)).body as unknown as { version: number }).version;
+  // Break R2-2: an edit that does not change who has it (a priority) keeps the tag.
+  const e1 = await call("PATCH", `/api/platform/tasks/${l4task}`, OWNER, { version: await ver(), priority: "HIGH" });
+  const tasksU4 = await call("GET", "/api/platform/tasks/unassigned", OWNER);
+  ok("L4 pass (break R2-2): a skipped task edited (priority) without a new owner keeps \"From <name>\"", e1.status === 200 && tag(tasksU4.body, l4task) === "Sample leaver4", { e: e1.status, tag: tag(tasksU4.body, l4task) });
   const a1 = await call("POST", `/api/platform/tasks/${l4task}/assign`, OWNER, { version: await ver(), assigneeStaffId: U });
   const a2 = await call("POST", `/api/platform/tasks/${l4task}/assign`, OWNER, { version: await ver(), assigneeStaffId: null });
   const tasksU3 = await call("GET", "/api/platform/tasks/unassigned", OWNER);
@@ -239,6 +243,12 @@ try {
   await solo(L6s); const d6s = await deactivate(L6s, "skip"); const skipped6 = await soloNow();
   await solo(L6t); const d6t = await deactivate(L6t, { to: U }); const handed6 = await soloNow();
   const needs6 = ((d6s.body as { work?: { needs?: { why: string }[] } }).work?.needs ?? []).map((x) => x.why);
+  // Review nit 8 / break R2-1: someone who cannot work leads never takes the place; the rotation is named instead.
+  const L6u = await person("leaver6u", "CASE_OFFICER");
+  await solo(L6u); const d6u = await deactivate(L6u, { to: BF }); const toBilling = await soloNow();
+  const needs6u = ((d6u.body as { work?: { needs?: { why: string }[] } }).work?.needs ?? []).map((x) => x.why);
+  ok("L6 fail (break R2-1): handed to someone who cannot work leads (Billing and finance), the rotation keeps the inactive leaver and is named",
+    d6u.status === 200 && toBilling.join() === L6u && needs6u.some((w) => w.includes("cannot work leads")), { toBilling, needs6u, status: d6u.status });
   ok("L6 pass (break F1): a rotation of the leaver alone gets the new owner in their place", d6t.status === 200 && handed6.join() === U, { handed6 });
   ok("L6 fail (break F1): skipped, it is never emptied (it keeps the inactive leaver, so it places no one) and is named as needing people",
     d6s.status === 200 && skipped6.join() === L6s && needs6.includes("No one left in it: choose its people"), { skipped6, needs6 });
@@ -260,6 +270,10 @@ try {
   unregisterWorkHandover("zz-broken");
   ok("L7 fail (break F4): a later hand-over that fails in one module answers 200 \"Nothing was moved\" and moves nothing",
     laterBroken.status === 200 && /Nothing was moved/.test(laterBroken.body.work?.failed ?? "") && (await ownersOf([l7lead]))[0] === L7, { status: laterBroken.status, body: laterBroken.body });
+  // Break R2-3: the later hand-over's body is strict.
+  const extra7 = await call("POST", `/api/platform/staff/${L7}/hand-over`, OWNER, { work: "skip", reason: "x" });
+  ok("L7 fail (break R2-3): a later hand-over with another field is refused 422 on that field, nothing moved",
+    extra7.status === 422 && !!extra7.body.fields?.reason && (await ownersOf([l7lead]))[0] === L7, { status: extra7.status, fields: extra7.body.fields });
   const later = await call("POST", `/api/platform/staff/${L7}/hand-over`, OWNER, { work: { to: U } });
   ok("L7 pass (later): POST hand-over moves the deactivated person's work afterwards", later.status === 200 && (await ownersOf([l7lead]))[0] === U && (await team(case7)).some((m) => m.user_id === cU), later.body);
   const L8 = await person("leaver8", "CASE_OFFICER"), l8lead = await lead(L8);

@@ -88,15 +88,15 @@ function Open({ leaver, onClose, send, again, later }: { leaver: Leaver; onClose
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={later ? `Hand over ${name}'s open work` : `Deactivate ${name}?`} description={later ? `${name} is deactivated. Choose who gets what is still with them, or leave it unassigned.` : words(name)}
       footer={<>
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button variant="ghost" onClick={onClose}>{later && d && !some ? "Close" : "Cancel"}</Button>
         {some ? <>
           <Button variant="outline" busy={busy === "unassign"} disabled={!!busy} onClick={() => void go("unassign")} data-handover-unassign>{later ? "Leave it unassigned" : "Deactivate and leave them unassigned"}</Button>
           <Button variant="destructive" busy={busy === "go"} disabled={!!busy} onClick={() => void go("go")} data-handover-confirm>{later ? "Hand over" : "Hand over and deactivate"}</Button>
-        </> : <Button variant="destructive" busy={busy === "go"} disabled={!d || !!busy} onClick={() => void go("go")} data-act-confirm>{`Deactivate ${name}`}</Button>}
+        </> : later ? null : <Button variant="destructive" busy={busy === "go"} disabled={!d || !!busy} onClick={() => void go("go")} data-act-confirm>{`Deactivate ${name}`}</Button>}
       </>}>
       <div className="flex flex-col gap-3" data-handover>
         {q.isPending ? <p role="status" className="text-sm text-text-muted">Reading {name}'s open work…</p>
-          : q.isError ? <Notice tone="danger" title={`Could not read ${name}'s open work`} action={<Button variant="link" size="sm" onClick={() => void q.refetch()}>Try again</Button>}>Nothing was changed. Try again before you deactivate.</Notice>
+          : q.isError ? <Notice tone="danger" title={`Could not read ${name}'s open work`} action={<Button variant="link" size="sm" onClick={() => void q.refetch()}>Try again</Button>}>{later ? "Nothing was changed. Try again." : "Nothing was changed. Try again before you deactivate."}</Notice>
           : some && d ? <>
             <p className="text-sm font-medium" data-handover-count={d.count}>{d.count ? `${name} has ${d.count === 1 ? "1 open item" : `${d.count} open items`}.` : `Some of ${name}'s work still needs a person.`}</p>
             <ul className="flex flex-col gap-2 text-sm [overflow-wrap:anywhere]" aria-label={`${name}'s open work`} data-handover-kinds>
@@ -120,7 +120,7 @@ function Open({ leaver, onClose, send, again, later }: { leaver: Leaver; onClose
               </Select>
             </Field>
             <p className="text-xs text-text-muted">Done and cancelled work keeps {name}'s name. Anything that cannot move is named after you confirm.</p>
-          </> : null}
+          </> : later && d ? <p className="text-sm" data-left-none>Nothing is left with {name}.</p> : null}
         {d && !later ? reasonField : null}
         {err.all ? <Notice tone="danger" title="Not done"><span data-act-error>{err.all}</span></Notice> : null}
       </div>

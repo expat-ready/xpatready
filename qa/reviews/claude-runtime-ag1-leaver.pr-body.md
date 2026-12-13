@@ -20,12 +20,12 @@ Mutation: platform/identity/work-handover.ts applyWork without the savepoint rol
 Mutation: web deactivate-dialog.tsx without the suggestion's pre-selection -> AG1D-1 and AG1D-2 fail (3/5, exit 1)
 
 ## Checks
-* `tests/check_ag1_leaver_handover.ts`: 24 PASS, 0 FAIL (exit 0). Fail-first with main's app code under the first 19 checks: 10 PASS, 9 FAIL (L5 "no slots" already held on main: FO-3a1d's slots read only active hosts); the 5 checks added for review round 1 each fail on d13f5fc's code by construction (an emptied rotation, a lead and case named in the read, FO-3's own label as the reason, a stale tag, a 500).
+* `tests/check_ag1_leaver_handover.ts`: 27 PASS, 0 FAIL (exit 0). Fail-first with main's app code under the first 19 checks: 10 PASS, 9 FAIL (L5 "no slots" already held on main: FO-3a1d's slots read only active hosts); the 5 checks added for review round 1 each fail on d13f5fc's code by construction (an emptied rotation, a lead and case named in the read, FO-3's own label as the reason, a stale tag, a 500), and the 3 added for round 2 on d7c7618's (a rotation given to someone who cannot work leads, a tag lost on a priority edit, an extra field accepted).
 * `tests/check_ag1_leaver_dialog_browser.ts` (isolated copy :4436, keyboard only, axe at 1440, 1024, 375 px): 6 PASS, 0 FAIL (exit 0). Fail-first with main's web: 2 PASS, 3 FAIL (AG1D-5, added in round 1, needs the panel's new hand-over).
 * `tests/check_tk8_deactivate_handover_browser.ts` (PF-29f's dialog, new words): 9 PASS, 0 FAIL (exit 0).
 * `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now (exit 0). Web `tsc --noEmit`: exit 0.
 * `module-cards.py pr`: refused on `api/src/MODULE.cases.md: 41 lines, over 40`, which is the same 41 lines on main (1ddfa8c570); this PR does not change that card (its row items are in `api/src/MODULE.cases.rows/AG1-LEAVER.md`).
-* Related suites on this branch (scratch databases, exit 0 each): TK5 hand-over 12/0, AG11-DEACT 13/0, CS-T1 queue 18/0, TK3 queues 32/0, FO-2 leads and prospects 119/0, FO-3 booking 133/0, FO-3sr routes 29/0 (PASS/FAIL).
+* Related suites on this branch (scratch databases, exit 0 each): TK5 hand-over 12/0, AG11-DEACT 13/0, CS-T1 queue 18/0, TK3 queues 32/0, FO-2 leads and prospects 119/0 (TK5, TK3 and FO-2 again after round 2: same counts), FO-3 booking 133/0, FO-3sr routes 29/0 (PASS/FAIL).
 * `run-suites.sh --changed origin/main..HEAD` selected every suite (a shared file is touched), so the suites of the touched files were run by their usage lines above; the PR's check runs the rest.
 
 ## Review round 1 (d13f5fc27577c5e87b67a98d47e70b71c13bcf25): reviewer Changes (3 Important), breaker Changes (2 Major); answered in the next commit
@@ -43,6 +43,13 @@ Reports: `product/screens/AG1-LEAVER/review.md`, `break-report.md`, `journey-tes
 * Breaker F3 (a refused receiver refuses the request, so the person stays active): kept on purpose: the dialog then puts the refusal on the picker (TK8-4, TK8-6); module failures never block. Question 1 below.
 * Breaker F9: `tasksMoved` stays the tasks field's (0 when `work` is sent; the toast reads `work`); 700 items in one request took 11.2 s and succeeded (no limit change). The case's own words for a missing lead representative are the case screen's (not changed here).
 * Reviewer Pre-existing 7 (focus after Escape): not changed by this PR (the dialog shell is PF-29f's).
+
+## Review round 2 (d7c7618114f580ec70a3b41e34ce4691a1dab076): reviewer Approve (2 Nits), breaker Approve with Minors; answered in the next commit
+* Reviewer nit 8 / breaker R2-1 (a rotation of the leaver alone given to someone who cannot work leads): fixed, the new owner takes the place only if they pass the rule's own check (`assignment/place.ts` `eligible`); else it stays as when skipped and is named "<name> cannot work leads, so no one is left in it: choose its people". Test: L6 (break R2-1).
+* Breaker R2-2 (the F5 fix dropped the tag on any edit): fixed, the tag ends only at a later owner change (tasks: assign, take; leads: taken or assigned). Test: L4 (break R2-2).
+* Breaker R2-3 (the later hand-over took extra fields): fixed, strict body, 422 on the field. Test: L7 (break R2-3).
+* Reviewer nit 9 (deactivation words in the later hand-over): fixed, "Nothing is left with <name>." with Close, and "Nothing was changed. Try again." on a read error.
+* `break-report.md` is 147 lines (rounds 1 and 2 together); kept whole (records keep their facts, P-188).
 
 ## Questions
 Question for the tech lead 1: breaker F3: a refused receiver (e.g. suspended at that moment) refuses the whole deactivation (422 on the picker, person still active), so the person picks again; "never blocking the lock-out" is kept for module failures. Recommendation: keep (the choice is shown back at once).

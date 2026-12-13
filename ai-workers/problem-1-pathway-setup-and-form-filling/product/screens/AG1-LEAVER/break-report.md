@@ -98,3 +98,50 @@ Verdict: **Changes requested.** I found 2 Majors and 7 Minors. Nothing breaks th
   - At 1024 px and at 200 % zoom there is no sideways scroll and no page errors.
   - A 50-character name and a long type name wrap.
 - **Leaks through open-work:** the callers with `agent/staff:manage` (Owner, Admin) already hold the view-all keys for cases, leads, tasks and bookings. Task titles are not named. Leads and cases are named only by number.
+
+# Round 2 (diff only: `d13f5fc275..d7c7618114`)
+
+Ran on a fresh isolated copy, `rt_brk2` on :4438 (never :4400), stopped at the end. Calls went through curl and psql; the panel was driven in Playwright at 200 % zoom (640 px at scale 2) and at 1024 px. Cost: US$0.
+Verdict on d7c7618114f580ec70a3b41e34ce4691a1dab076: **Approve with Minors.** F1, F2, F4, F5 and F8 are fixed. Two new Minors (R2-1, R2-2) and one Nit (R2-3) remain; none is a Blocker or Major.
+
+## New findings
+
+**R2-1 Minor: a rotation held only by the leaver can be given to someone who cannot work leads, and the answer stays silent.**
+- Steps: A3 has no leads and is alone in the `ANY:ANY` round robin. GET open-work offers Sample BF (Billing and finance; no sales key is needed, because the leads count is 0). Deactivate A3 with `work:{to:BF}`.
+- Actual: 200 with `needs: []`, and the rule becomes `{BF}`. `eligible()` drops BF, so the rotation places no one. The rules editor refuses that same list ("Someone here cannot work leads", `assignment/rules.ts:55`).
+- Cause: `sales/work-handover.ts` puts the receiver in place without checking the sales key, and `neededKeys` skips the sales keys when the leaver has no leads. The rotation is not widened, so F1's harm is gone.
+
+**R2-2 Minor: the F5 fix overshoots. Any later audit line removes "From <name>", even when the item is still unassigned.**
+- Steps: skip leaver L. Both tasks are in Unassigned, tagged "From Sample L". PATCH task B `{priority:"HIGH"}`. It is still unassigned.
+- Actual: its tag is gone. Audit lines: `plat.task.handover`, then `plat.task.edit`. `handed-from.ts` now ends the tag on the latest line of any kind. The same applies to a lead that gets any later audit line while it stays unowned.
+
+**R2-3 Nit: the POST `/hand-over` body is not strict.**
+- `{"work":"skip","reason":"x"}` and `{"work":"skip","tasks":"unassign"}` answer 200, and the extra fields are dropped silently. Deactivate refuses unknown fields and refuses `work` sent with `tasks`.
+
+## The fixes, re-attacked
+
+- **F1, rotations:**
+  - Alone and handed (A1 → C): the rule becomes `{C}`.
+  - Alone and skipped (A2): the rule keeps `{A2}` and places no one. The answer names "A lead-sharing rotation: No one left in it: choose its people".
+  - A later POST `/hand-over` A2 → C: the rule becomes `{C}`.
+  - No rule is ever left empty.
+- **F2, panel:**
+  - A deactivated L7 with 2 bookings no one was free for: the panel shows "Still with Sample L7 · Future bookings: 2".
+  - "Hand over their work" is reached by Tab and opens with Enter. The dialog has no reason field and no lock-out words.
+  - The toast names both bookings, and the notice stays after the toast goes.
+  - No sideways scroll at 640 px; axe finds 0 serious issues; no page errors.
+  - A person with nothing left (A1) shows no notice and no button.
+  - As user-O (Case officer), the panel shows neither. The API answers 403 on open-work and on hand-over.
+- **F4, forced failure** (a throw-away trigger): POST `/hand-over` answers 200 with `failed: "Nothing was moved…"`, and the lead stays with the leaver. Once the trigger was dropped, a retry moved 2 items.
+- **F8, wording:** `"SKIP"`, `[]` and `{}` answer 422 with plain words. `null` answers 400 (invalid JSON).
+- **Hand-over refusals:**
+  - The leaver themself: 422.
+  - Another deactivated person: 422 "Choose an active member".
+  - A person with nothing left: 200, moved 0, for both skip and `to`.
+- **I2 and F7, privacy and wording:**
+  - Open-work names no lead, case or task: `first: []`. It names bookings by type and time only.
+  - When the receiver had a booking for Secretclient Privatename at the same time, the reason read "Needs a new host: they have another booking then". Out-of-hours reads "outside their hours". No client name appears.
+- **F5:** a task assigned to C and then put back by the Owner no longer says "From …".
+
+## Kept as questions for the Lead (not re-tested as findings)
+- F3, F6 and F9 stand as round 1 described them. F6 still shows on the panel: the leftover dialog offers colleagues who do not host the type, so "Hand over" moved 0. The toast says "No open work moved to Daniel Osei. 2 items still need a person … does not host this consultation type".
