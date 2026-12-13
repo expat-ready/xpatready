@@ -90,8 +90,8 @@ const axeAll: string[] = [];
 let failed = 0;
 try {
   // ---------------------------------------------------------------------------------------------- FP1
-  const po = await tab(TOWNER); await po.goto(`${BASE}/account`); await po.locator('nav[aria-label="My account"]').waitFor({ timeout: 60_000 });
-  const entry = po.locator('nav[aria-label="My account"] [data-account-section="/platform/firm-profile"]');
+  const po = await tab(TOWNER); await po.goto(`${BASE}/account`); await po.locator('[data-staff-menu]').waitFor({ timeout: 60_000 });
+  const entry = po.locator('[data-staff-menu] [data-account-section="/platform/firm-profile"]');
   ok("PF-5s S5 FP1 pass: My account offers \"Firm profile\" to the Owner, and it opens the page", (await entry.innerText()).trim() === "Firm profile" && (await entry.click(), await po.locator("[data-profile-section=details]").waitFor({ timeout: 20_000 }).then(() => true, () => false)));
   ok("PF-5s S5 FP1 pass: the Owner's page has the six detail fields, the Owner's billing email field, a Save, and the firm's legal fields as text only",
     (await po.locator("[data-profile-field]").count()) === 7 && (await save(po).count()) === 1 && (await po.locator('[data-profile-value="legalName"], [data-profile-value="operatingName"], [data-profile-value="countryCode"], [data-profile-value="key"]').count()) === 4

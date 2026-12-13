@@ -1,0 +1,3 @@
+Entry points: AG9-REQUEST (R1.63; AG-9-6, AG-9-8, AG-9-9, AG-9-63): `POST /api/runtime/checklist-lines/:id/request` takes `due_on` (today or later, else 422; left out: 14 days on, Sample); `POST /api/runtime/cases/:id/checklist/request-missing` (Request all missing, one person or the case) and `POST /api/runtime/cases/:id/checklist/other` (an "Other" line named for one person); each line asked writes `document.requested` and one audit line in one transaction, then one email per person through MessagePort to their own link's address.
+Tables: AG9-REQUEST: checklistLine (dueOn, otherName), moduleEvent (`document.requested`), msgOutbox (through MessagePort), auditEvent.
+Tests: AG9-REQUEST: `tests/check_ag9_request.ts`, `tests/check_ag9_request_browser.ts`.
