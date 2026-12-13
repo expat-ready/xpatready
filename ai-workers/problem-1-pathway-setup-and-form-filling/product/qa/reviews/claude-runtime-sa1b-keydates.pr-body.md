@@ -1,6 +1,6 @@
 Title: runtime: SA1B-KEYDATES — a status expiry typed from an approved decision's letter becomes one government step with staff reminders (migration 20261213050000_cases__sa1b_keydates_decision)
 
-Migration (case side, additive, after main's newest 20261213010000): `prisma/migrations/20261213050000_cases__sa1b_keydates_decision/`, with its `rollback.sql`; the tech lead reads it before it queues (P-601). It adds one nullable column, `case_milestone.decision_id`. A check makes it set exactly when the key is `status_expiry`. A partial unique index allows one open status expiry per decision. CS-DL3's two trigger functions are replaced: the insert also checks an APPROVED DECISION of the same case and firm, and a cancel keeps `decision_id`. There is no foreign key into `case_decision`: one would change how CS-C1's DW7 refuses a TRUNCATE. No new table. The step is a CS-DL3 `case_milestone` line with a new key, `status_expiry`, and the key check already allows it. `prisma/schema/cases.prisma` gains the field. Changed shared contract: `contracts/milestones.ts` gains `STATUS_EXPIRY_KEY`, `STATUS_EXPIRY_WORDS`, `STATUS_REMINDER_DAYS` and `RecordStatusExpiryBody`. These are new names only. `MILESTONE_KEYS` and the record body stay the same.
+Migration (case side, additive, after main's newest 20261213010000): `prisma/migrations/20261213050000_cases__sa1b_keydates_decision/`, with its `rollback.sql`; the tech lead reads it before it queues (P-601). It adds one nullable column, `case_milestone.decision_id`. A check allows it only on a `status_expiry` step. A partial unique index allows one open status expiry per decision. Two new trigger functions (`case_milestone_decision_check_insert`, `case_milestone_decision_kept`; triggers `sa1b_status_expiry_decision_insert` and `_update`) require an APPROVED DECISION of the same case and firm on a new status expiry, and keep `decision_id` on a cancel. They are SECURITY DEFINER, owned by `xr_wall_reader`, with search_path pinned, as PF-12/CS-W4 requires. CS-DL3's own functions are not touched (fresh review R2-1). There is no foreign key into `case_decision`: one would change how CS-C1's DW7 refuses a TRUNCATE. No new table. The step is a CS-DL3 `case_milestone` line with a new key, `status_expiry`, and the key check already allows it. `prisma/schema/cases.prisma` gains the field. Changed shared contract: `contracts/milestones.ts` gains `STATUS_EXPIRY_KEY`, `STATUS_EXPIRY_WORDS`, `STATUS_REMINDER_DAYS` and `RecordStatusExpiryBody`. These are new names only. `MILESTONE_KEYS` and the record body stay the same.
 
 ## Explainer
 What changed: a decision letter that approves an application gives the person a new status end date. Staff can now type that date against the case's approved decision. It becomes one government step, "Status expiry (from the decision letter)", and the case's lead representative and officer get reminders 30, 15, 7 and 2 days before it. When a point falls on a closed day, the reminder moves to the open day before. API only, no screen yet: `POST /api/runtime/cases/:id/milestones/status-expiry` with `{ decisionId, expiresOn, reference?, idempotencyKey? }` (key `agent/case:edit`). The step is listed, cancelled and reminded like every other government step (CS-DL3).
@@ -96,14 +96,34 @@ On the demo: nothing visible yet (API only; a screen on the case's Decision pane
   * `check_features_registry.ts` 27
   * `check_csw4_walls.ts` 65
 * Also: `migration-slots.py check origin/main..HEAD` PASS, `utc-day-check.py` ok, `npm run typecheck` 0 new.
-* On isolated copies: ISO_ROUND3.
-* A breaker is now owed (schema): BREAKER_ROUND3.
+* On isolated copies (each started and stopped by `studio/tools/isolated.sh`), at 05bc85f0f7, all exit 0: `check_csw3_firm_scope.ts` 165/165, `check_csw2_cases_3b.ts` 27/27, `check_ag7_importcase.ts` 23/23, `check_csk1_client.ts` 65/65, `check_csdl3_milestones_browser.ts` 22/22, walk `j_77.ts` 77/77.
+* Breaker (schema), at 05bc85f0f7: Changes, 1 Major and 3 Minor (`claude-runtime-sa1b-keydates.break-report.md`). Answered below.
+
+## Fresh reviewer round 2 (2d1527721d): Block, R2-1 Important; breaker M1, m1-m3. Answered in 03bb1e4e36
+* R2-1, Important: `CREATE OR REPLACE` of CS-DL3's `case_milestone_refuse_change` and `case_milestone_check_insert` reset CS-W4's SECURITY DEFINER, owner and search_path (`check_pf12_walls.ts` 110/1). Fixed: the migration no longer touches CS-DL3's functions. Its own checks are two new functions with the walls pattern of the RQ-07 and CS-W4 migrations: GRANT CREATE to `xr_wall_reader` only while it takes them, SECURITY DEFINER, `search_path = pg_catalog, public, pg_temp`, EXECUTE revoked from PUBLIC. Their trigger names sit outside `case_milestone%`, because CS-DL3's M1 pins that table's own trigger list (as CS-W2's `case_cases_firm_fill`). The rollback drops only this migration's objects.
+* Breaker M1, Major: with status-expiry rows kept, the migration could not run again after a rollback. Fixed: the check now says only that a status expiry may name a decision, and the insert trigger requires one on every new status expiry, so the kept rows (decision lost) pass on re-apply.
+* Breaker m3: a far year (2072 for 2027) was accepted. Fixed: 422 `DATE_TOO_FAR` beyond 10 years after today (Sample limit, not from an official source).
+* Breaker m1 (a status expiry stays live after its approval is corrected to Refused) and m2 (one open per filing is the service's rule, under the case lock; not in the database): not changed here. Question 5 below.
+* Tests on scratch databases, all exit 0:
+  * `check_sa1b_keydates.ts` **28/28 PASS, 0 FAIL**. New lines:
+    * K4 fail: 2072 is 422 `DATE_TOO_FAR`; exactly 10 years is accepted.
+    * K12 pass: `prosecdef`, owner and `proconfig` of CS-DL3's two functions and the two new ones are SECURITY DEFINER, `xr_wall_reader`, pinned path.
+    * K12 pass: after rollback (with status-expiry rows kept), CS-DL3's two functions are unchanged; the migration runs again, with the same walls.
+  * `check_pf12_walls.ts` **111 passed, 0 failed**
+  * `check_csdl3_milestones.ts` 43/43
+  * `check_csc1_close.ts` 55
+  * `check_csw4_walls.ts` 65
+  * `migration-slots.py check` PASS, `utc-day-check.py origin/main..HEAD` ok, `npm run typecheck` 0 new.
+  * On isolated copies at 03bb1e4e36: ISO_ROUND4.
+* Mutation: with CS-DL3's functions replaced again (the round 2 migration), `check_pf12_walls.ts` is 110/1 (the reviewer's run), and here K12's walls line and K12's database refusals fail; the suite then stops at the rollback step (run, then restored).
+* Round 3 (REVIEW.md §6): FRESH_ROUND3.
 
 ## Questions
 1. **Watch after close (SA-1B-233 rules 4 and 6, AG17-D63):** a status date is meant to keep reminding after the case closes, plus a 90-day point. Today CS-DL3 cancels a closed case's step reminders, and this row keeps that. Recommendation: a follow-up row (runtime), "status expiry watched after close", which changes the close sweep for `status_expiry` only.
 2. **Reminder offsets:** they come from the requirement (SA-1B-233 rule 4), not from canada.ca, and are labelled Sample. Recommendation: keep them Sample until the expert confirms (P-541).
 3. **A correction after the status expiry (reviewer a):** if the approval is later corrected to Refused, the status expiry stays until staff cancel it. Recommendation: the follow-up row of Question 1 also stores the decision id on the step and asks staff to cancel on a correction (warn, never block).
 4. **Inactive filing (reviewer b) and at-risk / queue (reviewer c):** accepted as built, as CS-DL3 treats every dated step. Recommendation: no change now; the screens row for the Decision panel offers only the active filing's latest approval.
+5. **One open status expiry per filing in the database (breaker m2):** today it is the service's rule under the case row's lock; the database holds one per decision. Inserting straight into the table can add a second on a newer decision row of the same filing. Recommendation: accept for now (the app role writes only through the service); a later row could store the filing on the step and index it.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
