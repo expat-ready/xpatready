@@ -1,0 +1,62 @@
+No database change: no migration folder, no new table. Changed shared contract: `ports/messages.ts` gains an optional `caseNumber` on a firm's `MessageSend`, the `CaseNumber` schema and `withCaseNumber` (new names only; every existing send is unchanged without it).
+
+## Explainer
+What changed: a firm's message templates now know a second record type, the **case**. A case message's fields are typed: a date is written in words in the firm's own time zone ("today" included), an amount with its currency ("CAD 1,234.50"), and a list such as the outstanding documents gives every item, one per line. One Sample case starter, "Documents needed", is in the Templates list under a new "Case messages" heading; its preview fills from the Sample case or from a real case the person may open. Separately, any email sent naming a case ends its subject with " – <case number>", once: a reply that already holds the number keeps one, and a lead's or prospect's email gets none.
+Why: row SA5-CASE-FIELDS (CR-620). Requirements SA-5-12 (values formatted by type), SA-5-20 (dates such as "today" in the firm's time zone), SA-5-67 (list fields render every item) and SA-5-112 / AG12-D30 ("Every email sent from a case, automatic or staff-written, gets ' – <case number>' added to the end of the subject ... Leads and prospects get none").
+What could break: (1) every email send: the suffix runs only when the caller passes `caseNumber`, so no send on main changes (`check_pf19b_sending.ts` 42/42 with MessagePort's contract on the real adapter and the fake; `check_pf19b_mail.ts` 29/29). (2) The Templates page: lead messages are now under their own heading; the browser test's T1 counts the lead group's rows (still three). (3) The lead preview: values now pass through the same formatter (text kind: unchanged strings).
+
+## What and why
+* **Typed fields** (`registry.ts`): `FieldKind` = text · date · money · list; `FIELDS.case`: client's first and full name, case number, today (date), outstanding documents (list), firm name. Unknown fields in a case template are refused at publish, named, by the existing rule (each record type offers only its own fields).
+* **Formatting by kind** (`templates.ts` `formatValue`, `fillValues`): a date in words ("12 December 2026"), a moment read as its day in the firm's `platform.time_zone`, a calendar date never moved; money `CUR 1,234.50` (`en-CA` grouping, to the cent, never converted); a list every item, one per line; a wrong shape or an empty list is **missing** (marked in the preview, and the send path's existing rule never sends a blank).
+* **The case side registers the case record type** (`api/src/case-template-records.ts`, bound in `features/platform-templates.ts` like the leads'): cases in the person's scope (`case-access.ts` `caseScope`, the one rule), the case number, the client's names (its front-office person) and every checklist line still asked of the client (requested or sent back: the client's own Still needed rule, `OPEN_LINE_STATES`); a family's lines name whose each is. Outside the scope, another firm or a bad id: 404. `GET /api/platform/templates/records/cases` lists them; `POST …/:key/preview` takes `caseId` for a case message (a `leadId` there is 422 on its field, and the other way round).
+* **The subject suffix** (`ports/messages.ts` `withCaseNumber`, used by `Messages.send` and `fakeMessages` alike, EMAIL only): " – C-2026-00012" added at the end; a subject already holding the number is kept (a reply, a forward); a subject that would pass 200 characters is shortened before the number, so the number is always there. A send naming something that is not a case number is refused by the schema.
+* **Screen** (`templates-page.tsx`, the existing PF-19s page, no new part): the list is grouped "Lead messages" / "Case messages"; the preview's picker reads "Preview with a real case" for a case message, and a line says the subject ends with " – <case number>" when sent from a case.
+* Wording of the starter is **Sample** (P-170).
+
+Not built here (named, not silent): no case-side sender passes `caseNumber` yet (see Question 2); no money field is registered on a case (see Question 3).
+
+Duplicate check: searched `BACKLOG*.md` and `history/BACKLOG-done-*.md` for `SA5-CASE-FIELDS` (its own row only; AG12-STARTER adds record types for money kinds, not built, no open PR); open PRs (GitHub search `SA5-CASE-FIELDS`, open and closed: none; open PRs touching `platform/messages/` or `templates`: none); `main`'s code (`git grep SA5-CASE-FIELDS`: design records only; `registry.ts` has one record type; no subject suffix in `send/`); `qa/BUGS.md`: none. Result: none.
+
+Plan: (1) typed fields and the `case` record type with one Sample starter; (2) `formatValue`/`fillValues`, the case source and `caseId` in the preview; (3) `case-template-records.ts` and its binding; (4) `caseNumber` and `withCaseNumber` in the port, the real send path and the fake; (5) the Templates page grouped and its picker per record type; (6) card rows, `qa/built/SA5-CASE-FIELDS.md`, the test.
+
+Touch list: `api/src/platform/messages/templates/registry.ts`, `templates.ts`, `routes.ts`; new `api/src/case-template-records.ts`; `api/src/features/platform-templates.ts`; `api/src/platform/messages/send/messages.ts`; `ports/messages.ts`; `web/src/modules/platform/messages/templates/contract.ts`, `templates-page.tsx`; `tests/check_pf19s_templates_browser.ts` (T1 counts the lead group); new `tests/check_sa5_case_fields.ts`; new card rows `api/src/platform/MODULE.rows/SA5-CASE-FIELDS.md`, `api/src/MODULE.cases.rows/SA5-CASE-FIELDS.md`; new `product/qa/built/SA5-CASE-FIELDS.md`. The row's touch list names `registry.ts`, `templates.ts`, a case-side provider, `messages.ts` and the test; `ports/messages.ts`, `routes.ts`, the feature binding and the page are what those need (the send must carry the case; the preview with a real case needs its route and picker).
+
+Docs read: none (no new library API; `Intl.DateTimeFormat`/`NumberFormat`, Nest, Prisma and zod as already used in these files).
+
+## Checks and results
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_sa5_case_fields.ts`: **15/15 PASS, 0 FAIL, exit 0** (D1-D6, each a pass and a fail; the real send path on a scratch database with every migration, and the fake). It fails on today's main (its imports do not exist there).
+* Unchanged suites, still green: `check_pf19b_sending.ts` **42/42** (MessagePort's contract on Messages and fakeMessages), `check_pf19b_mail.ts` **29/29**, `check_pf120_templates.ts` **38/38**, `check_features_registry.ts` **27/27**, all exit 0.
+* `tsc -p api/tsconfig.json --noEmit`: exit 0; `tsc -p web/tsconfig.json --noEmit`: exit 0; eslint on the touched files: clean.
+* `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base. `module-cards.py`: exit 0.
+* `run-suites.sh --changed origin/main..HEAD` selects ALL (`ports/messages.ts` is a shared contract): I ran the suites of the files I touched (above); the PR's GitHub check runs the rest.
+
+Done when: `check_sa5_case_fields.ts` exits 0, with a pass and a fail each, for the row's lines:
+* fixed clock, a firm in America/Vancouver: "today" renders the previous day's date in words (06:30 UTC; see Challenge);
+* an amount 1234.5 CAD renders "CAD 1,234.50";
+* a case with 7 outstanding documents renders 7 lines;
+* a subject "Documents needed" from a case sends as "Documents needed – C-2026-00012", a reply keeps one number, a lead email gets none;
+* an unknown field in a case template is refused at publish;
+* plus the common conditions (fails on today's main, suites of touched files green, US$0).
+
+Stop after 3 tries. Tries used: 3 (try 1: fixture setup errors, no check ran; try 2: 14/15, D1 — the tz finding below; try 3: 15/15).
+
+Mutation: three wrong builds were run against the check, each caught, then restored:
+* the firm's zone ignored (UTC): D1 pass fails (14/15);
+* the "already holds the number" test removed: D4 pass fails for Messages and fakeMessages and the rule's line (12/15);
+* the open-states filter removed (every checklist line counted): D3 pass fails (14/15).
+
+## Challenge (never deviate silently)
+The row's test says "'today' at 07:30 UTC renders the previous day's date". This runtime's time-zone data (Node 22.23.5, IANA tz 2026e) has British Columbia on daylight time all year from November 2026: `new Date("2026-12-13T07:30:00Z").toLocaleString("en-US", { timeZone: "America/Vancouver", timeZoneName: "short" })` gives `12/13/2026, 12:30:00 AM PDT`, the same day. The test uses **06:30 UTC**, which is the previous day under either offset (22:30 PST, 23:30 PDT), so it holds whichever tz data a runner has; the rule it proves (the firm's zone moves the day) is the row's. Recommendation: the Lead corrects the row's "07:30" to "06:30".
+
+Card: `api/src/platform/MODULE.rows/SA5-CASE-FIELDS.md` and `api/src/MODULE.cases.rows/SA5-CASE-FIELDS.md` (entry points, test).
+
+On the demo: My account → Templates (Owner): a "Case messages" heading with "Documents needed"; open it, the preview shows the Sample case (today's date in words in the firm's zone, two outstanding documents on two lines); type a case number in "Preview with a real case" and pick it to see its own outstanding documents. Cost: US$0, live AI off.
+
+## Questions
+1. **Focus list:** R1.45 is not on `focus-list.md` (the batch PR's proposed line: `| R1.45 | SA5-SEND-GUARDS, SA5-CASE-FIELDS | <Lead> | message guards and case fields (S4 b3) |`). Recommendation: add it.
+2. **Which case senders pass `caseNumber`:** the row's touch list names the send path only, so no caller passes it yet. Case-side senders found on main: `case-checklist.ts` (the document request email), `documents/chase.ts` (AG11-DOCCHASE), `person-link.ts` (link and code emails), `documents/reupload-ask.ts`, `features/case-upload-doors.ts`. Recommendation: one small runtime row, "every case sender passes its case number", with a source scan in its test like AG11-TPLMSG's.
+3. **A money field on a case:** the money kind is built and proved, but no case amount is defined to fill it (an invoice balance? a deposit request?). Recommendation: AG12-MONEYMSG names its own money fields on the record types it needs; nothing is invented here.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKoxCjHKuNrRNJoBD1hP
