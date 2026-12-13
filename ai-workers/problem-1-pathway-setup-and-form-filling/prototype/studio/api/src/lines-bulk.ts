@@ -30,8 +30,10 @@ const fieldsOf = (c: unknown) => (c ? [...JSON.stringify(c).matchAll(/"field":"(
 /** QA-147: a line's "only if" in words. A condition typed in IRCC's words often starts with its own "if" ("if using an
  *  authorized representative"), "only if" or "when": that word is dropped, so the line never reads "only if if …". */
 export const onlyIfWords = (plain: string | null, missing: string) => {
-  const t = plain?.trim().replace(/^(?:only\s+if|if|when)\b[\s,:]*/i, "");
-  return `only if ${t || missing}`;
+  // Break m5: repeated lead words go too ("If if married"); a word only starting with "if" stays ("ifé", Unicode-aware);
+  // nothing left but punctuation ("when?") reads as the missing condition.
+  const t = plain?.trim().replace(/^(?:(?:only\s+if|if|when)(?![\p{L}\p{N}])[\s,:]*)+/iu, "");
+  return `only if ${t && /[\p{L}\p{N}]/u.test(t) ? t : missing}`;
 };
 
 /** Two "only if"s are the same when both are "always", or both read the same condition. */

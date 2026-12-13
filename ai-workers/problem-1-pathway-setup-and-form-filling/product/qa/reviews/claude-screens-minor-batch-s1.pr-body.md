@@ -10,7 +10,7 @@ What changed: seven small things a person meets in Content and on cases now work
 4. Open a case (C6.1): the release is named "Release 7", the Studio's number, as the case page already says. Before, the dialog said "release 2", the combination's own version (QA-140).
 5. Demo release (C5.6): a Demo release now carries its "Demo release" mark in Open a case (in the list and under the choice) and beside the release on the case page (QA-158).
 6. Every side panel and dialog (C4.2 and all): on close, focus goes back to the button that opened it. Before, panels opened without a Radix trigger dropped focus to the page body (QA-123; the same fix serves QA-110 and QA-437, which stay open for qa's own retest).
-7. Line drawer (C1.8): typing 3 in Copies and pressing Enter saves to the draft, as Save to draft does (QA-118). It is opt-in through `Panel onEnter`: only the line drawer uses it in this PR.
+7. Line drawer (C1.8): typing 3 in Copies and pressing Enter saves to the draft, as Save to draft does (QA-118). It is opt-in: the panel names `onEnter` and only fields marked `data-enter-saves` trigger it (Copies, From age, the condition's words). Enter in a panel opened over the drawer (its Sources), or in the rule builder's suggestion box, never saves the line.
 
 Why: eight Minor findings in `qa/BUGS.md` assigned to screens. QA-142 already worked on main and is closed with its proof instead of a code change.
 
@@ -36,7 +36,7 @@ Card unchanged: wording, focus and keyboard fixes inside existing screens; no mo
 Docs read: none (no new library API; Radix Dialog's `onCloseAutoFocus` and React refs are already used in `controls.tsx`).
 
 ## Done when
-`studio/tests/check_minor_batch_s1.ts` exits 0 on a fresh isolated copy (17 lines). It fails on main e57e8e959 (2/17: only the QA-142 proof line and the unchanged refusal pass):
+`studio/tests/check_minor_batch_s1.ts` exits 0 on a fresh isolated copy (19 lines). The 17 lines of round 1 fail on main e57e8e959 (2/17: only the QA-142 proof line and the unchanged refusal pass). The two lines added in round 2 fail on round 1's head 3bde7a7ff, as both reviewers reproduced:
 * QA-147: the preview reads "only if using an authorized representative" and never "only if if"; a "When …" condition reads "only if the client appoints …".
 * QA-141: the API's `draft.waiting_library` names the item; the approver sees `[data-waiting-library]` and Approve is disabled; the release is still refused in the same words.
 * QA-142 (proof): the To review row says "Approve or return the new document type".
@@ -45,12 +45,16 @@ Docs read: none (no new library API; Radix Dialog's `onCloseAutoFocus` and React
 * QA-158: openable `demo` true; the case's `release.demo` true; the dialog's `[data-open-case-demo]`; the case page's `[data-case-demo-release]`.
 * QA-123: Escape and Cancel on a Questionnaires details drawer, and Save on the line drawer, return focus to the opener.
 * QA-118: 3 then Enter in Copies saves copies = 3 to the draft and closes the drawer.
+* Review I-1: Enter in the Sources panel over the line drawer saves no new version of the line; both panels stay, and the typed address is kept.
+* Review I-2: a returned item's notice says "returned to the author" and nowhere "waits for a second person".
 US$0, live AI off. Stop after 3 tries on the same failing test, then "Question for the tech lead" here.
 
 Mutation: the whole check was run on main's code (stash, rebuild, fresh copy mb1): 2/17. Every fix line failed with main's words ("only if if …", "Decided 1 proposal …", "release 2", focus BODY, copies 1).
 
 ## Checks and results
-* `tests/check_minor_batch_s1.ts` on the branch (fresh copy, rebuilt web): 17/17 exit 0. On main's code: 2/17 exit 1.
+* `tests/check_minor_batch_s1.ts` on the branch (fresh copy, rebuilt web): 19/19 exit 0, then 19/19 again on the same copy. On main's code (round 1's 17 lines): 2/17 exit 1.
+* Round 2 found two races in the check's own setup, both fixed. (1) On a fresh copy, a refetch rebuilds the Questionnaires details drawer while it is open (its key holds the row's version), so it lost its opener. It now finds its row's Details button (`data-fact-details`). (2) The QA-147 step could edit the combination that QA-141 submits, because combination ids differ on each load.
+* Review round 1 (3bde7a7ff): reviewer Changes (I-1, I-2; N-1, N-2), breaker Changes (B1 = I-1, B2; m1–m6). Fixed: I-1/B1, I-2/m4, B2, m5, m6, N-1, N-2. Not changed: m1–m3. In each, focus is lost because the opener left the page (a ⋯ menu item, a removed row, Open case moving to the case page); main does the same. Records: `product/screens/MINOR-BATCH-S1/`.
 * `npm run typecheck`: PASS, no new type errors (15 known). `graph.mjs --check` exit 0. `count-any.mjs --against origin/main` exit 0 (413 = base).
 * `run-suites.sh --changed` selects ALL (shared contract and `controls.tsx`), so the suites of the touched screens were run by `--only`: results below. The PR's own check runs the rest.
 

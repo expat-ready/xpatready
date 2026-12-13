@@ -7,9 +7,12 @@
 //   QA-140 C6.1: Open a case names a release "Release N", the studio's words (as the case page does), not the combination's version.
 //   QA-158 C5.6: a Demo release is marked in Open a case (API and dialog) and on the case page.
 //   QA-123 C4.2: closing a Questionnaires details drawer (Escape, Cancel) returns focus to the button that opened it.
-//   QA-118 C1.8: Line drawer › Copies: typing 3 and pressing Enter saves it to the draft and closes the drawer.
+//   QA-118 C1.8: Line drawer › Copies: typing 3 and pressing Enter saves it to the draft and closes the drawer; Enter in
+//     the Sources panel opened over the drawer saves nothing (review I-1, break B1).
+//   Review I-2: a returned library item is named "returned", never "waits for a second person".
 // US$0, configured checkpoint, live AI off. Never the demo.
 //   zsh studio/tools/isolated.sh screens_mb1 4441 start && tsx studio/tests/check_minor_batch_s1.ts 4441 xr_studio_screens_mb1
+import { fileURLToPath } from "node:url";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
@@ -18,6 +21,8 @@ const PORT = Number(process.argv[2]), DB = process.argv[3] ?? "";
 if (!PORT || PORT === 4400 || !/^xr_studio_(?!demo)[a-z0-9_]+$/.test(DB)) { console.log("usage: <port of an isolated copy, never 4400> <its database, xr_studio_<name>>"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`, AUTHOR = "user-A", APPROVER = "user-B", OFFICER = "user-O";
 const { ok, summary } = recorder();
+// Review N-2: screenshots go to the studio's own var/, wherever the check is run from.
+const shot = (name: string) => fileURLToPath(new URL(`../var/${name}`, import.meta.url));
 const { call, sql } = client(PORT, DB);
 
 const has = sql(`select count(*) from config_release r join combination c on c.id=r.combination_id where c.combination_key='vv.single'`) !== "0";
@@ -25,7 +30,9 @@ const loaded = has ? { status: 200 } : await call("POST", "/demo/load", { sample
 if (loaded.status >= 300) { ok("the configured checkpoint loads", false, loaded); process.exit(summary() ? 1 : 0); }
 const idOf = (key: string) => sql(`select id from combination where combination_key='${key}'`);
 // Two released combinations that both file IMM 5476 only if a condition holds (the configured checkpoint).
-const both = sql(`select string_agg(combination_id::text, ',' order by combination_id) from (select distinct combination_id from combination_form where lineage_key='IMM 5476' and status='PUBLISHED' and attach_mode='ANSWER_CONDITIONAL' limit 2) x`).split(",");
+// Never the combination QA-141 submits below (its ids differ per load): a change there would need the expert's sign-off first.
+const ee = sql(`select combination_id from library_change where kind='document_type' and action='ADD' and key='provincial_nomination_certificate'`);
+const both = sql(`select string_agg(combination_id::text, ',' order by combination_id) from (select distinct combination_id from combination_form where lineage_key='IMM 5476' and status='PUBLISHED' and attach_mode='ANSWER_CONDITIONAL' and combination_id<>'${ee}' limit 2) x`).split(",");
 
 // ---------------------------------------------------------------- QA-147 (API)
 {
@@ -42,7 +49,6 @@ const both = sql(`select string_agg(combination_id::text, ',' order by combinati
 // ---------------------------------------------------------------- QA-141, QA-142 (API)
 // A new document type waiting for a second person: the checkpoint's accepted one, put back to waiting (as if its
 // second person had not decided yet), on a combination whose draft uses it.
-const ee = sql(`select combination_id from library_change where kind='document_type' and action='ADD' and key='provincial_nomination_certificate'`);
 sql(`update library_change set status='WAITING', decided_by=null, decided_at=null, released_in=null where kind='document_type' and action='ADD' and key='provincial_nomination_certificate'`);
 {
   const q = await call("GET", "/review-queue", undefined, APPROVER);
@@ -84,7 +90,13 @@ try {
   const note = page.locator("[data-waiting-library]");
   const shown = await note.waitFor({ timeout: 10_000 }).then(() => true, () => false);
   ok("QA-141 Review and release: the approver reads that release waits for a second person, before pressing Approve", shown && /Provincial nomination certificate/.test(await note.innerText()) && await approve.isDisabled(), { shown, disabled: await approve.isDisabled() });
-  await page.screenshot({ path: "var/mb1-qa141-review-1440.png", fullPage: true }).catch(() => undefined);
+  await page.screenshot({ path: shot("mb1-qa141-review-1440.png"), fullPage: true }).catch(() => undefined);
+  sql(`update library_change set status='RETURNED', decided_by='user-B', decision_note='QA-141 check' where kind='document_type' and action='ADD' and key='provincial_nomination_certificate'`);
+  await page.reload();
+  await note.waitFor({ timeout: 30_000 });
+  const ret = (await note.innerText()).replace(/\s+/g, " ");
+  ok("Review I-2: a returned item is named returned to the author, and nothing says it waits for a second person", /returned to the author/.test(ret) && !/wait(s|ing)? for a second person/.test(ret) && !/waits for a second person/.test(await approve.getAttribute("title") ?? ""), ret);
+  sql(`update library_change set status='WAITING', decided_by=null, decision_note=null where kind='document_type' and action='ADD' and key='provincial_nomination_certificate'`);
 
   // QA-136: Reject one proposal on To review › Proposals.
   await as(page, AUTHOR, "/review/proposals");
@@ -108,11 +120,14 @@ try {
   const demoMark = await page.locator("[data-open-case-demo]").count();
   ok("QA-140 Open a case: the release reads \"Release N\" (the studio's number), not the combination's version", option.includes(`Release ${pack}`) && !/release \d/.test(option), option);
   ok("QA-158 Open a case: the chosen Demo release carries the Demo release mark", demoMark === 1 && /Demo release/.test(option), { option, demoMark });
-  await page.screenshot({ path: "var/mb1-qa158-open-case-1440.png" }).catch(() => undefined);
+  await page.screenshot({ path: shot("mb1-qa158-open-case-1440.png") }).catch(() => undefined);
   await page.keyboard.press("Escape");
   await page.goto(`${BASE}/cases/${caseId}`);
   await page.locator("[data-case-release]").first().waitFor({ state: "attached", timeout: 30_000 });
-  ok("QA-158 the case page marks its Demo release beside the release", (await page.locator("[data-case-demo-release]").count()) >= 1, await page.locator("[data-case-release]").first().innerText());
+  // Review N-1: the release sits in the case's Details; opened, the mark is seen beside it.
+  if ((await page.locator("[data-case-details]").first().getAttribute("data-case-details")) !== "open") await page.locator("[data-case-details] summary").first().click();
+  const mark = page.locator("[data-case-demo-release]").first();
+  ok("QA-158 the case page marks its Demo release beside the release, visible in Details", await mark.isVisible().catch(() => false) && /Demo release/.test(await mark.innerText()), await page.locator("[data-case-release]").first().innerText());
 
   // QA-123: a Questionnaires details drawer gives focus back to its opener on Escape and on Cancel.
   await as(page, AUTHOR, `/c/${idOf("vv.single")}/questionnaires`);
@@ -148,6 +163,24 @@ try {
   ok("QA-118 typing 3 in Copies and pressing Enter saves it to the draft and closes the drawer", closed && stored === "3", { code, closed, stored });
   const afterSave = await focused(page);
   ok("QA-123 (same fix) after the save the focus is back on the line's Change button", afterSave === `Change ${code}`, afterSave);
+
+  // Review I-1 / break B1: Enter typed in the Sources panel opened over the line drawer never saves the line.
+  const aged = await call("PATCH", `/combinations/${vvId}/forms/${encodeURIComponent(code)}`, { minAge: 18 }, AUTHOR);
+  const versions = () => sql(`select count(*) from combination_form where combination_id='${vvId}' and lineage_key='${code}'`);
+  await page.reload();
+  await change.waitFor({ timeout: 30_000 }); await change.click();
+  const src = page.getByRole("dialog").getByRole("button", { name: /^Source of / }).first();
+  await src.waitFor({ timeout: 15_000 }); await src.click();
+  await page.waitForFunction(() => document.querySelectorAll('[role="dialog"]').length >= 2, undefined, { timeout: 15_000 });
+  const inner = page.getByRole("dialog").last().locator('input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]):not([disabled])').first();
+  await inner.waitFor({ timeout: 15_000 });
+  const before = versions();
+  await inner.fill("https://www.canada.ca/check"); await inner.press("Enter");
+  await page.waitForTimeout(1500);
+  // A modal over a modal hides the one below from the accessibility tree, so both are counted in the page itself.
+  const dialogs = await page.locator('[role="dialog"]').count();
+  const kept = await inner.inputValue().catch(() => "");
+  ok("Review I-1: Enter in the Sources panel over the line drawer sends no save of the line and keeps the line drawer open", aged.status < 300 && versions() === before && dialogs === 2 && kept === "https://www.canada.ca/check", { aged: aged.status, before, after: versions(), dialogs, kept });
   await ctx.close();
 } finally { await browser.close(); }
 process.exit(summary() ? 1 : 0);

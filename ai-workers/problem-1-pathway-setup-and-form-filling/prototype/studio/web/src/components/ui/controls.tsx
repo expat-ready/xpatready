@@ -88,14 +88,17 @@ function useOpener(open: boolean) {
   return () => (opener.current?.isConnected ? opener.current : null);
 }
 
-/** QA-118 (STANDARDS keyboard): Enter in a one-line field of a panel or dialog that names `onEnter` does what its
- *  primary button does (no panel is a <form>). Never in a text area, a button, a list or menu, nor while typing an accent. */
+/** QA-118 (STANDARDS keyboard): Enter in a one-line field marked `data-enter-saves`, in a panel that names `onEnter`,
+ *  does what its primary button does (no panel is a <form>). Only marked fields (break B2: Enter in a field with
+ *  suggestions picks one, never saves a half-built rule); never in a panel opened over this one (review I-1, break B1:
+ *  React passes a key up through portals), nor while typing an accent. */
 function enterKey(onEnter: (() => void) | undefined) {
   return onEnter ? (e: React.KeyboardEvent<HTMLElement>) => {
     const t = e.target as HTMLElement;
+    // Review I-1: React passes a key up through portals, so Enter in a panel opened over this one (its Sources) is not ours.
+    if (!e.currentTarget.contains(t)) return;
     if (e.key !== "Enter" || e.defaultPrevented || e.nativeEvent.isComposing || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (!(t instanceof HTMLInputElement) || ["checkbox", "radio", "button", "submit", "file", "reset"].includes(t.type)) return;
-    if (t.closest('[role="combobox"],[role="listbox"],[role="menu"]') || t.getAttribute("role") === "combobox") return;
+    if (!(t instanceof HTMLInputElement) || !t.hasAttribute("data-enter-saves")) return;
     e.preventDefault();
     onEnter();
   } : undefined;
