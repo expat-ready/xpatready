@@ -23,7 +23,7 @@ Row ADOPT-13 (CR-878, R1.92 firm profile and settings, PF-5s S5). The concept is
 * PASS, DW3: all 18 old addresses open with the hub's menu and their item alone marked `page`; 4 sub-addresses mark their section `true`; the side "Settings" entry is marked; the trail reads "Settings › Team". Fail cases: `/home` and `/account/licence` show no hub menu; at 1024 and 375 the menu is not shown and the page keeps today's width.
 * PASS, DW4: hub → Team → Offices, then Back → Team (still marked), then Back → the hub; no second workspace tab.
 * PASS, common ADOPT conditions: keyboard only (Tab walks the hub's menu in the row's order; Enter opens Offices); axe-core 0 serious or critical on the hub and on Team at 375, 1024 and 1440; no page error; US$0.
-* `check_adopt13_settings_hub_browser.ts`: 42/42 on the isolated copy `adopt13` (port 4443), exit 0. `check_adopt05_nav_shell_browser.ts`, re-pointed: 43/43, exit 0.
+* `check_adopt13_settings_hub_browser.ts`: 45/45 on a fresh copy (`run-suites.sh --only`), exit 0. `check_adopt05_nav_shell_browser.ts`, re-pointed: 43/43, exit 0.
 * Stop after 3 tries.
 
 ## Q1 (A): the existing checks, re-pointed
@@ -41,7 +41,12 @@ Edited: every file above except four. Plus `check_adopt05_nav_shell_browser.ts` 
 One helper, `tests/lib/settings-hub.ts`: `openHub`, `openFromHub`, `goSection`, `hubHas` and `sectionMenuHas`. A person-walk now goes Settings → the section, and a key check reads the hub's list. `check_pf10s_import_browser.ts` BR-5 now asserts Import under Data and Templates under Messages. `check_pf31_multitab_browser.ts` Ctrl-clicks Reports, a side entry that stays (challenge M3).
 
 ## Checks
-RESULTS_PENDING
+Each on a fresh copy (`run-suites.sh --only`), AI off, US$0:
+* Checks: adopt13 45/45, adopt05 43/43, pf31 76/76, pf6 93/93, pf10s 21/21, aud4s 63/63, pf20s 52/52, bk384 34/34, ir8 40/40, pf11s 32/32, pf13 40/40, pf18s 28/28, pf19s 30/30, pf5s 25/25, pf5t 35/35, pf6a 52/52.
+* Journeys: j_20 66/66, j_21 17/17, j_35 21/21, j_45 17/17, j_46 22/22, j_52 15/15, j_87 13/13, j_88 26/26, j_92 24/24, j_97 12/12, j_100 27/27.
+* qa walks: r1_121 44/44; r152 16/17, the re-pointed step passes; P8 ("no WhatsApp page") fails on main too: the not-found page prints the address (`web/src/components/not-found-page.tsx:20`), so the page text holds "whatsapp". Not this diff.
+* Typecheck: no new errors (web 0; api's 15 known). `graph.mjs --check` exit 0. `count-any` 413, same as main. `pr-body-check.py` PASS.
+* Review: screen-reviewer round 1 Changes (I1–I4, N5–N7), round 2 Approve 972cdb6a; screen-breaker B1–B5 Minor, all fixed but B5 (kept, below); journey score 9/10. Records: `product/screens/adopt-13-settings-hub/`.
 
 ## Size
 **M** (the tech lead, Q1): 39 files, about 525 lines added and 75 removed, most of them the re-pointed checks.
@@ -54,7 +59,9 @@ Docs read: none (no new library API: react-router-dom `Link`, `NavLink` and `use
 Card unchanged: web-shell card's frozen lines untouched; the row's items are in `web/src/MODULE.rows/ADOPT-13.md`.
 
 ## Questions
-None open. Q1–Q4 are answered in concept §9.
+None open. Q1–Q4 are answered in concept §9. For the tech lead's notice, not blocking:
+* B5 / review N6: the hub page lists the groups at every width, while §8 m2 drew them only below 1280 px (otherwise the side menu would repeat them). Kept because the page would be empty beside the menu; reason in `challenge.md`, "Build discoveries".
+* qa R1.52 P8 checks for the word "whatsapp" in page text, and the not-found page echoes the address: a false hit for the qa lane.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
