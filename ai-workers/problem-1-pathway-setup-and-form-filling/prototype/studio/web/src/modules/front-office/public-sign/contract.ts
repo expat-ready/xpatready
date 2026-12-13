@@ -108,3 +108,10 @@ export const NOT_WORK = "This link does not work.";
 export const NO_ANSWER = "This page could not be loaded. Please try again.";
 /** A step that got no answer (review I3): said on the field, with what was typed kept. */
 export const LOST = "No answer came back. Check your connection and try again.";
+
+/** CP1-PORTAL-SIGN: the return address a portal link carries (`?back=`), only when it is a portal path: /portal/<firm key>,
+ *  optionally one of its cases. Anything else (an outside address, a scheme, `//`, `..`, a query) is ignored (null). */
+export function portalBack(raw: string | null): string | null {
+  if (!raw) return null;
+  return /^\/portal\/[a-z0-9][a-z0-9-]{0,62}(?:\/cases\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$/.test(raw) ? raw : null;
+}

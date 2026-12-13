@@ -70,7 +70,7 @@ export const payTokenOf = (firmHex: string, token: string) => `${firmHex}.${crea
 export const USED_WORDS = "This link has been used: the agreement is signed and nothing is left to pay on its invoice.";
 
 type Found = {
-  firmId: string; firm: string; firmKey: string | null; payToken: string;
+  firmId: string; viaPortal: boolean; firm: string; firmKey: string | null; payToken: string;
   signer: { id: string; requestId: string; personId: string | null; viewedAt: Date | null; consentedAt: Date | null; signedAt: Date | null; declinedAt: Date | null; codeVerifiedAt: Date | null; sessionSha256: string | null; sessionExpiresAt: Date | null };
   request: { id: string; status: string; cancelReason: string | null; sentAt: Date; expiresAt: Date; documentKind: keyof typeof WHAT; documentId: string; documentVersionId: string; documentVersion: number; providerDocumentId: string };
 };
@@ -89,11 +89,13 @@ export class SigningDoor {
     if (!m) return notWork();
     const firmId = m.slice(1, 6).join("-");
     return withFirm(firmId, async () => {
-      const s = await this.db.foSigner.findFirst({ where: { firmId, linkTokenSha256: sha(token as string), role: "CLIENT" }, include: { request: true } });
+      // CP1-PORTAL-SIGN: the emailed link's hash, or the one the client's portal issued (./portal.ts); both open the same door.
+      const h = sha(token as string);
+      const s = await this.db.foSigner.findFirst({ where: { firmId, role: "CLIENT", OR: [{ linkTokenSha256: h }, { portalLinkSha256: h }] }, include: { request: true } });
       if (!s) return notWork();
       const firm = await this.db.platformFirm.findFirst({ where: { id: firmId }, select: { operatingName: true, key: true } });
-      const { request: r, ...signer } = s;
-      return fn({ firmId, firm: firm?.operatingName ?? "your firm", firmKey: firm?.key ?? null, payToken: payTokenOf(m.slice(1, 6).join(""), token as string), signer, request: { ...r, documentKind: r.documentKind as keyof typeof WHAT } });
+      const { request: r, portalLinkSha256, ...signer } = s;
+      return fn({ firmId, viaPortal: portalLinkSha256 === h, firm: firm?.operatingName ?? "your firm", firmKey: firm?.key ?? null, payToken: payTokenOf(m.slice(1, 6).join(""), token as string), signer, request: { ...r, documentKind: r.documentKind as keyof typeof WHAT } });
     });
   }
 
@@ -174,7 +176,8 @@ export class SigningDoor {
    *  same client is free for this one (`freeOf`; #4662 review I1). */
   private async payStep(f: Found, shown?: string) {
     // Review I1: only a request the client signed and nobody ended since (a decline, a withdrawal, an update) asks for money.
-    if (!this.o.pay || !f.signer.signedAt || !f.signer.personId || !(f.request.status === "CLIENT_SIGNED" || f.request.status === "SIGNED")) return null;
+    // CP1-PORTAL-SIGN: a portal link offers no pay step (the portal's payment door is CP1-PORTAL-PAY): it never binds an invoice.
+    if (!this.o.pay || f.viaPortal || !f.signer.signedAt || !f.signer.personId || !(f.request.status === "CLIENT_SIGNED" || f.request.status === "SIGNED")) return null;
     let p = await this.o.pay.signedStep(f.firmId, f.signer.personId, f.signer.id, f.payToken, this.freeOf);
     if (p?.state === "TO_PAY" && f.request.expiresAt.getTime() > this.now().getTime() && (shown === undefined || p.number === shown))
       p = await this.o.pay.bindSigned(f.firmId, f.signer.personId, f.signer.id, f.payToken, ACTOR, p.number, this.freeOf);
