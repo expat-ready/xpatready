@@ -129,7 +129,8 @@ try {
 const BOUND_PORT = Number(process.argv[3] ?? 0);
 if (BOUND_PORT) {
   const r = await fetch(`http://127.0.0.1:${BOUND_PORT}/`, { redirect: "manual" }).then(async (x) => { await x.arrayBuffer(); return x.headers.get("content-security-policy") ?? ""; }, (e: unknown) => `no answer: ${String(e)}`);
-  ok(`SEC-2c pass (wiring, served): a copy with BoldSign bound answers frame-src 'self' blob: ${BOLDSIGN_SIGN_PAGE}`, new RegExp(`(?:^|;)\\s*frame-src 'self' blob: ${BOLDSIGN_SIGN_PAGE.replace(/[.]/g, "\\.")}(?:;|$)`).test(r), r);
+  const served = r.split(";").map((d) => d.trim()).find((d) => d.startsWith("frame-src "));   // compared as a string, never a pattern built from the host (CodeQL)
+  ok(`SEC-2c pass (wiring, served): a copy with BoldSign bound answers frame-src 'self' blob: ${BOLDSIGN_SIGN_PAGE}`, served === `frame-src 'self' blob: ${BOLDSIGN_SIGN_PAGE}`, r);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

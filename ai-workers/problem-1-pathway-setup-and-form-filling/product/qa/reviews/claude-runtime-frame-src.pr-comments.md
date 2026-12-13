@@ -32,3 +32,8 @@ Asked of the tech lead (a lane cannot do these, P-911):
 Gate line for the Lead to post (the head after this records-only commit differs from af573172ef only in this folder, product/qa/reviews/):
 `Fresh reviewer: Approve af573172ef3b134b0d6df7c673447e1330a5e845`
 
+
+## CodeQL on af573172ef (2 high, both from the I1 test step)
+* `tests/check_dd1a_security_headers.ts:132` (incomplete string escaping) and `adapters/boldsign.ts:28` (BOLDSIGN_SIGN_PAGE used as an unescaped hostname pattern "here", i.e. at that test line): the served-header step built a RegExp from the host, escaping dots only. Root cause: a pattern built from data. Fix: the served `frame-src` directive is compared as an exact string; no RegExp from the host remains.
+* Checks on the fix: `check_dd1a_security_headers.ts 4462 4463` 46/46 exit 0 (copies started and stopped in one command); mutation, the plain copy given as the bound one (`4462 4462`), fails the served step.
+* This push follows the fresh reviewer's Approve on af573172ef, whose two rounds are used: a diff-only look at this 2-line test change needs the tech lead's `Lead allows round 3:` line (REVIEW.md §6), or a new fresh reviewer.
