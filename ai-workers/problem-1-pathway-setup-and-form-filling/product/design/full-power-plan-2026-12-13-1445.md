@@ -83,6 +83,6 @@ Running now, not to touch: CP1-PORTAL-Q (`api/src/portal-todos.ts`, `contracts/p
 ## 5. Lead 7 rulings (13 Dec ~15:0x IST)
 1. **M3 correction checked on main:** #6469 (PL-9 part 1), #6524 (PL-11) and #6514 (DD-1a) are merged, so the scoring lanes take 16 rows. The 28-row list is **not** settled yet: the plan names 16 merged plus 11 not merged, which is 27. The Answers Lead reconciles it against `design/shaped-ui-security-2026-12-11.md` and records the 28 in STATE once.
 2. **App-code lane cap raised from 5 to 8** until 03:00 IST 14 Dec, under the founder's full-power order. Start lanes 1, 2, 3, 4, 6 and 7 now. Lane 5 (CP1-PORTAL-SIGN) starts when #6805 merges. Lane 8 (ADOPT-13) starts after the Lead answers Q1-Q4.
-3. **Merge order:** M1, then M2, then M3. Migrations go one at a time: #6741, then #6767, then #6661.
+3. **Merge order:** M1, then M2, then M3. Migrations go one at a time: #6741, then #6767, then #6661. **Withdrawn 15:2x IST (Answers Lead: migration stamps are #6661 050000 < #6741 050200 < #6767 140000):** the queue order stands; a PR whose stamp falls behind main's newest is restamped by its lane at once (rename only), then gets a diff-only Lead read and an Approve on the new head.
 4. **Weekly plan:** the desk asks the founder now when he switches accounts, before the ~02:00 IST run-out.
 5. **Best case stands:** M1 110/110, M2 13/15, M3 ~21/28 (if every score is 8+), M4 5/5, each counted only when proven (P-1009). GJ7, GJ10 PAY, PL-4, PL-22b/c and PL-11b are out of the window.
