@@ -89,7 +89,7 @@ export class JobOffers {
   }
 
   /** The printed values from the file's job (null where the file holds none). */
-  private async values(c: CaseHead): Promise<{ values: Record<string, string | null>; hasJob: boolean }> {
+  private async values(c: CaseHead): Promise<{ values: Record<string, string | null>; hasJob: boolean; signerPersonId: string | null }> {
     const job = await this.db.corpJob.findFirst({ where: { caseId: c.id, firmId: c.firmId }, include: { location: true } });
     const emp = await this.employer(c), firm = await this.db.platformFirm.findUniqueOrThrow({ where: { id: c.firmId }, select: { operatingName: true } });
     let occupation: string | null = null;
@@ -102,7 +102,7 @@ export class JobOffers {
       occupation = row?.label ?? job.occupationRef;
     }
     const loc = job?.location;
-    return { hasJob: !!job, values: {
+    return { hasJob: !!job, signerPersonId: emp.signatory?.personId ?? null, values: {
       "job.title": occupation, "job.occupation": occupation,
       "job.wage_hourly": job ? wageWords(job.hourlyWageMinor, job.wageCurrency) : null,
       "job.hours_weekly": job ? plainNumber(job.hoursPerWeek) : null,
@@ -142,7 +142,7 @@ export class JobOffers {
   /** POST …/job-offers: Generate job offer. 201 with the new offer. */
   async generate(ctx: StaffContext, caseId: string, body: unknown): Promise<OfferView> {
     const c = await this.caseOf(ctx, caseId), b = parseInput(GenerateBody, body ?? {});   // an array or a scalar is a 422, as every route (break n8)
-    const { values, hasJob } = await this.values(c);
+    const { values, hasJob, signerPersonId } = await this.values(c);
     if (!hasJob) {
       const fields = Object.fromEntries(Object.entries(JOB_FIELDS).map(([k, w]) => [k, `${w} is missing.`]));
       refuse(`This file has no job details yet: ${Object.values(JOB_FIELDS).join(", ")}. Set up the job first.`, "NO_JOB_DETAILS", fields);
@@ -158,7 +158,7 @@ export class JobOffers {
     const pdf = made.pdf ? await this.files.put(c.firmId, `${base}.pdf`, made.pdf.bytes, "application/pdf") : null;
     const row = await this.db.$transaction(async (tx: Tx) => {
       const o = await tx.corpJobOffer.create({ data: { id, firmId: c.firmId, caseId: c.id, templateId: t.id, templateVersion: t.version, fileKey: word.key, sha256: word.sha256,
-        pdfKey: pdf?.key ?? null, pdfSha256: pdf?.sha256 ?? null, values: printed as Prisma.InputJsonValue, createdBy: `staff:${ctx.staffId}` } });
+        pdfKey: pdf?.key ?? null, pdfSha256: pdf?.sha256 ?? null, values: printed as Prisma.InputJsonValue, signerPersonId, createdBy: `staff:${ctx.staffId}` } });
       // Ids and codes only: never a printed value (DW7).
       await new Audit(tx as never).log(c.workspaceId, `staff:${ctx.staffId}`, "case.job_offer_generated", "case", c.id, `${c.caseNumber}: job offer generated (template version ${t.version}${pdf ? ", PDF made" : ", no PDF"})`,
         { offerId: id, templateId: t.id, templateVersion: t.version, sha256: word.sha256, pdfSha256: pdf?.sha256 ?? null, pdfFailure: made.failure, firmId: c.firmId } as Prisma.InputJsonValue);
@@ -178,12 +178,17 @@ export class JobOffers {
       if (!o.pdfKey) conflict("This job offer has no PDF, so it cannot be sent for signature here. Fix the job details' text or the template, then generate it again.", "NO_PDF");
       const emp = await this.employer(c);
       if (!emp.companyId) refuse("This file's client is not a company.", "NOT_A_COMPANY");
-      if (!emp.signatory) refuse(NO_SIGNATORY, "NO_SIGNATORY", { signerPersonId: NO_SIGNATORY });
+      if (!o.signerPersonId) refuse(NO_SIGNATORY, "NO_SIGNATORY", { signerPersonId: NO_SIGNATORY });
+      // The person printed as signatory at generate signs, never one picked again now (review I5, break M2, round 2): if
+      // they are no longer a live signatory of the company, the offer is out of date.
+      const now = new Date(), still = await this.db.foCompanyContact.findFirst({ where: { firmId: c.firmId, companyId: emp.companyId!, personId: o.signerPersonId!, role: "SIGNATORY",
+        validFrom: { lte: now }, OR: [{ validTo: null }, { validTo: { gt: now } }] }, select: { personId: true } });
+      if (!still) conflict("The signatory printed on this job offer is no longer a signatory of the company. Generate the offer again.", "SIGNATORY_CHANGED");
       const file = await this.files.get(c.firmId, o.pdfKey!);
       if (!file) return conflict("The job offer's file is missing. Generate it again.", "OFFER_FILE_MISSING");
       // The offer is marked sent inside the send's own transaction (review I2): if another process sent it first, the
       // guarded update finds no row, the whole send rolls back, its envelope is cancelled and no email goes.
-      const state = await this.docs.sendForCompany(ctx, { title: `Job offer, ${c.caseNumber}`, companyId: emp.companyId!, signerPersonIds: [emp.signatory!.personId], bytes: file.bytes,
+      const state = await this.docs.sendForCompany(ctx, { title: `Job offer, ${c.caseNumber}`, companyId: emp.companyId!, signerPersonIds: [o.signerPersonId!], bytes: file.bytes,
         inTx: async (tx, requestId) => {
           const n = await tx.corpJobOffer.updateMany({ where: { firmId: c.firmId, id: o.id, signatureRequestId: null }, data: { signatureRequestId: requestId, sentBy: `staff:${ctx.staffId}`, sentAt: new Date() } });
           if (n.count !== 1) conflict("This job offer is already sent for signature.", "ALREADY_SENT");
@@ -208,7 +213,7 @@ export class JobOffersController {
   @Post() @PermissionKeys("agent/case:edit")
   generate(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.generate(staffOf(r), idParam(id, "case"), b); }
 
-  @Post(":offerId/send") @HttpCode(201) @PermissionKeys("agent/case:edit", "agent/portal:request-work")
+  @Post(":offerId/send") @HttpCode(201) @PermissionKeys("agent/case:show", "agent/case:edit", "agent/portal:request-work")   // show: the answer is the request's state, read by that key (break nit, round 2)
   send(@Req() r: R, @Param("id") id: string, @Param("offerId") offerId: string) { return this.svc.send(staffOf(r), idParam(id, "case"), idParam(offerId, "job offer")); }
 }
 

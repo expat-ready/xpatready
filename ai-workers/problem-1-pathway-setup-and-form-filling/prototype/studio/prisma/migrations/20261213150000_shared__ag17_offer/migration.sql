@@ -10,10 +10,11 @@
 --   * firm_id fills itself from the session's firm (app.firm_id), NOT NULL (P-588 (4)); PF-12's forced wall, the
 --     firm-first gate and CS-98a's corp_firm_fixed() on the new table, as on the other corp_ tables.
 -- Rollback: rollback.sql in this folder (an enum value cannot be dropped: it stays, unused).
--- Stamp: 20261213140000, after main's newest (20261213010000, CP1 portal switch) and CS-98b's open 20261213120000.
+-- Stamp: 20261213150000, after main's newest (20261213010000, CP1 portal switch), CS-98b's open 20261213120000 and
+-- HUMAN-REVIEW-1's open 20261213140000 (#6767; re-stamped from 140000 on the tech lead's word on #6780).
 
 -- AlterEnum
-ALTER TYPE "FoRetainerKind" ADD VALUE 'JOB_OFFER';
+ALTER TYPE "FoRetainerKind" ADD VALUE IF NOT EXISTS 'JOB_OFFER';   -- IF NOT EXISTS: the rollback leaves it, so a re-apply runs (break m5, round 2)
 
 -- CreateTable
 CREATE TABLE "corp_job_offer" (
@@ -27,6 +28,7 @@ CREATE TABLE "corp_job_offer" (
     "pdf_key" TEXT,
     "pdf_sha256" TEXT,
     "values" JSONB NOT NULL,
+    "signer_person_id" UUID,
     "signature_request_id" UUID,
     "sent_by" TEXT,
     "sent_at" TIMESTAMPTZ,
@@ -38,6 +40,8 @@ CREATE TABLE "corp_job_offer" (
 
 -- CreateIndex
 CREATE INDEX "corp_job_offer_firm_id_case_id_idx" ON "corp_job_offer"("firm_id", "case_id");
+-- One offer per request (break m3, round 2): a request is never shared by two offers.
+CREATE UNIQUE INDEX "corp_job_offer_signature_request_id_key" ON "corp_job_offer"("signature_request_id");
 
 -- AddForeignKey
 ALTER TABLE "corp_job_offer" ADD CONSTRAINT "corp_job_offer_case_id_firm_id_fkey" FOREIGN KEY ("case_id", "firm_id") REFERENCES "corp_job"("case_id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;
@@ -54,13 +58,16 @@ ALTER TABLE "corp_job_offer" ADD CONSTRAINT "corp_job_offer_facts" CHECK (
   AND (("signature_request_id" IS NULL) = ("sent_by" IS NULL) AND ("signature_request_id" IS NULL) = ("sent_at" IS NULL)));
 
 -- Write-once: an update may only set the send's three columns, once (from null); a sent offer never changes and is never
--- deleted, by itself or through its job's cascade (break M2 on #6780; as case_milestone_no_delete). An unsent draft may go.
+-- deleted, by itself or through its job's cascade (break M2 on #6780); an unsent draft may go. Once its case is gone (the
+-- case's own delete, such as the demo reset, cascading through corp_job) the offer goes with it, as case_milestone_refuse_change
+-- (review I4, break M1, round 2). signer_person_id is the signatory printed at generate, the one the send goes to (review I5).
 CREATE FUNCTION corp_job_offer_write_once() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public, pg_temp AS $fn$
 BEGIN
+  IF TG_OP = 'DELETE' AND NOT EXISTS (SELECT 1 FROM public."runtime_case" c WHERE c.id = OLD."case_id") THEN RETURN OLD; END IF;
   IF OLD."signature_request_id" IS NOT NULL THEN RAISE EXCEPTION 'corp_job_offer: a sent offer never changes'; END IF;
   IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
-  IF (NEW."id", NEW."case_id", NEW."template_id", NEW."template_version", NEW."file_key", NEW."sha256", NEW."pdf_key", NEW."pdf_sha256", NEW."values", NEW."created_by", NEW."created_at")
-     IS DISTINCT FROM (OLD."id", OLD."case_id", OLD."template_id", OLD."template_version", OLD."file_key", OLD."sha256", OLD."pdf_key", OLD."pdf_sha256", OLD."values", OLD."created_by", OLD."created_at")
+  IF (NEW."id", NEW."case_id", NEW."template_id", NEW."template_version", NEW."file_key", NEW."sha256", NEW."pdf_key", NEW."pdf_sha256", NEW."values", NEW."signer_person_id", NEW."created_by", NEW."created_at")
+     IS DISTINCT FROM (OLD."id", OLD."case_id", OLD."template_id", OLD."template_version", OLD."file_key", OLD."sha256", OLD."pdf_key", OLD."pdf_sha256", OLD."values", OLD."signer_person_id", OLD."created_by", OLD."created_at")
   THEN RAISE EXCEPTION 'corp_job_offer: only the send is written after the insert'; END IF;
   RETURN NEW;
 END $fn$;

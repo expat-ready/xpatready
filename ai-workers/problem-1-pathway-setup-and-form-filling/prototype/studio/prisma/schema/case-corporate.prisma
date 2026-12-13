@@ -260,7 +260,10 @@ model CorpJobOffer {
   pdfKey             String?   @map("pdf_key")
   pdfSha256          String?   @map("pdf_sha256")
   values             Json
-  signatureRequestId String?   @map("signature_request_id") @db.Uuid
+  /// The signatory printed at generate: the send goes to this person (review I5, round 2).
+  signerPersonId     String?   @map("signer_person_id") @db.Uuid
+  /// One offer per request (round 2).
+  signatureRequestId String?   @unique @map("signature_request_id") @db.Uuid
   sentBy             String?   @map("sent_by")
   sentAt             DateTime? @map("sent_at") @db.Timestamptz
   createdBy          String    @map("created_by")

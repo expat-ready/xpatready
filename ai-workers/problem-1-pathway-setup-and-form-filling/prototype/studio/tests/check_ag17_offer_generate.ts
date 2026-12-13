@@ -50,7 +50,7 @@ const { fakeSigning } = await import("../api/src/front-office/signing/port.ts");
 const { useSigningMail, useSigningPort } = await import("../api/src/front-office/signing/handlers.ts");
 const { LocalFiles } = await import("../api/src/front-office/files.ts");
 const { buildDocx } = await import("../api/src/front-office/retainers/docx.ts");
-const { NO_SIGNATORY, STARTER_LINES, STARTER_NAME, seedJobOfferStarter, wageWords } = await import("../api/src/case-delivery/corporate/job-offer.ts");
+const { JOB_OFFER_FILES, JOB_OFFER_PDF, JobOffers, NO_SIGNATORY, STARTER_LINES, STARTER_NAME, seedJobOfferStarter, wageWords } = await import("../api/src/case-delivery/corporate/job-offer.ts");
 const retainers = (await import("../api/src/features/front-office-retainers.ts")).default;
 const anyDoc = (await import("../api/src/features/front-office-signing-any-document.ts")).default;
 const offers = (await import("../api/src/features/case-job-offer.ts")).default;
@@ -69,6 +69,13 @@ try {
     (() => { try { psql(["-f", join(MIG, NEW, "migration.sql")]); return false; } catch (e) { return /already exists/.test(String((e as { stderr?: string }).stderr)); } })()
       && /DROP TABLE IF EXISTS "corp_job_offer"/.test(readFileSync(join(MIG, NEW, "rollback.sql"), "utf8")) && readFileSync(join(MIG, NEW, "rollback.sql"), "utf8").includes(NEW)
       && /DELETE FROM "fo_retainer_template" WHERE "kind"::text = 'JOB_OFFER'/.test(readFileSync(join(MIG, NEW, "rollback.sql"), "utf8")));
+  // Round 2 (break m5): the rollback, run, then the migration again: it applies (its enum step is IF NOT EXISTS).
+  sql(`create table if not exists "_prisma_migrations" (migration_name text)`);
+  psql(["-f", join(MIG, NEW, "rollback.sql")]);
+  const gone = sql(`select to_regclass('corp_job_offer') is null`);
+  psql(["-f", join(MIG, NEW, "migration.sql")]);
+  ok("AG17-OFFER R2 pass (break m5): the rollback runs and drops the table; the migration then applies again",
+    gone === "t" && sql(`select to_regclass('corp_job_offer') is not null`) === "t");
   for (const d of all.filter((x) => x > NEW)) psql(["-f", join(MIG, d, "migration.sql")]);
   const db = new Db();
   await seedSampleFirms(db);
@@ -247,6 +254,8 @@ try {
     tplB.status === 201 && refusedSql(`update corp_job_offer set template_id = '${tplB.body.id}' where id = '${gk.body.id}'`, /foreign key|only the send/)
       && refusedSql(`insert into corp_job_offer (firm_id, case_id, template_id, template_version, file_key, sha256, values, created_by) values ('${A}', '${F1}', '${tplB.body.id}', 1, 'k', '${"a".repeat(64)}', '{}', 'test')`, /corp_job_offer_firm_id_template_id_fkey/)
       && refusedSql(`update corp_job_offer set signature_request_id = gen_random_uuid(), sent_by = 'staff:x', sent_at = now() where id = '${gk.body.id}'`, /corp_job_offer_firm_id_signature_request_id_fkey/), tplB.body);
+  ok("AG17-OFFER R2 fail (break m3, round 2): an unsent offer cannot take a request another offer already holds (one offer per request)",
+    refusedSql(`update corp_job_offer set signature_request_id = '${s.body.request.id}', sent_by = 'staff:x', sent_at = now() where id = '${gk.body.id}'`, /corp_job_offer_signature_request_id_key/));
   // Break m3: duty words like "/XFA" or "/Encrypt" are text, not the PDF's own names: the offer is sent.
   const F3 = lmiaFile(A, "sample-firm", CO, true);
   sql(`update corp_job set duties = 'Maintain the /XFA forms and /Encrypt keys of the office' where case_id = '${F3}'`);
@@ -268,9 +277,17 @@ try {
   contact(A, CO3, POLD, "SIGNATORY", "2020-01-01"); contact(A, CO3, PNEW, "SIGNATORY", "2021-01-01");
   const F5 = lmiaFile(A, "sample-firm", CO3, true);
   const g5 = await call("POST", `/api/runtime/cases/${F5}/job-offers`, R.token, {});
+  // Round 2 (review I5, break M2): the person printed signs, even when the older one gains an email after generate.
+  sql(`update fo_person set email = 'old.ag17offer@example.com' where id = '${POLD}'`);
   const s5 = g5.status === 201 ? await call("POST", `/api/runtime/cases/${F5}/job-offers/${g5.body.id}/send`, R.token) : g5;
-  ok("AG17-OFFER R1 pass (break m5): of two signatories the one with an email signs and is printed, though the other is older",
-    s5.status === 201 && s5.body.request.signers[0].personId === PNEW && g5.body.values["employer.signatory"] === "New Sample", [g5.body.values, s5.body]);
+  ok("AG17-OFFER R1 pass (break m5): of two signatories the one with an email is printed, though the other is older; R2 (review I5): that printed person signs, though the older one has an email by the send",
+    g5.body.values["employer.signatory"] === "New Sample" && s5.status === 201 && s5.body.request.signers[0].personId === PNEW, [g5.body.values, s5.body]);
+  const g5b = await call("POST", `/api/runtime/cases/${F5}/job-offers`, R.token, {});
+  sql(`update fo_company_contact set valid_to = now() where company_id = '${CO3}' and person_id = '${POLD}'`);
+  const [q5, e5] = [count("fo_signature_request", `firm_id = '${A}'`), sends()];
+  const s5b = await call("POST", `/api/runtime/cases/${F5}/job-offers/${g5b.body.id}/send`, R.token);
+  ok("AG17-OFFER R2 fail (review I5, break M2): when the printed signatory is no longer one, the send is 409 SIGNATORY_CHANGED and goes to no one else",
+    g5b.body.values["employer.signatory"] === "Old Sample" && s5b.status === 409 && s5b.body.code === "SIGNATORY_CHANGED" && count("fo_signature_request", `firm_id = '${A}'`) === q5 && sends() === e5, [g5b.body.values, s5b.body]);
   // Break n8 / n9: an array body is a 422; a contact who starts in the future is not a signer yet.
   const arr = await fetch(`${BASE}/api/runtime/cases/${F1}/job-offers`, { method: "POST", headers: { authorization: `Bearer ${R.token}`, "content-type": "application/json" }, body: "[]" });
   const PFUT = person(A, "Future", "future.ag17offer@example.com"); contact(A, CO, PFUT, "SIGNATORY", "2099-01-01");
@@ -278,6 +295,26 @@ try {
     .then(() => "sent", (e: { getResponse?: () => { code?: string } }) => e.getResponse?.().code);
   ok("AG17-OFFER R1 fail (break n8, n9): an array body on generate is 422; a contact who starts in the future cannot sign yet",
     arr.status === 422 && fut === "SIGNER_NOT_ON_COMPANY", [arr.status, fut]);
+
+  // ------------------------------------------------------------------------------- R2: round 2's review and break on #6780
+  // Review I6: a tab or a Windows line ending in the duties is no refusal (the PDF prints neither).
+  const F6 = lmiaFile(A, "sample-firm", CO, true);
+  sql(`update corp_job set duties = E'Line one\twith a tab\r\nand a Windows line end' where case_id = '${F6}'`);
+  const g6 = await call("POST", `/api/runtime/cases/${F6}/job-offers`, R.token, {});
+  ok("AG17-OFFER R2 pass (review I6): duties with a tab and a CRLF make a PDF (201, pdf true)", g6.status === 201 && g6.body.pdf === true, g6.body);
+  // Review N3: two processes (two services, each with its own in-process guard) send one offer at once: one request, one email.
+  const p1 = new JobOffers(db as never, app.get(JOB_OFFER_FILES), app.get(JOB_OFFER_PDF), docs), p2 = new JobOffers(db as never, app.get(JOB_OFFER_FILES), app.get(JOB_OFFER_PDF), docs);
+  const g7 = await call("POST", `/api/runtime/cases/${F6}/job-offers`, R.token, {});
+  const [q7, e7, c7, m7] = [count("fo_signature_request", `firm_id = '${A}'`), sends(), cancels(), mails()];
+  const c2 = ctx(["agent/case:show", "agent/case:edit", "agent/portal:request-work"]);
+  const two = await Promise.allSettled([withFirm(A, () => p1.send(c2, F6, g7.body.id)), withFirm(A, () => p2.send(c2, F6, g7.body.id))]);
+  ok("AG17-OFFER R2 fail (review N3): two processes sending one offer at once → one sent, one 409 ALREADY_SENT; one request, one email, any second envelope cancelled",
+    two.filter((r) => r.status === "fulfilled").length === 1 && two.some((r) => r.status === "rejected" && (r.reason as { getResponse?: () => { code?: string } }).getResponse?.().code === "ALREADY_SENT")
+      && count("fo_signature_request", `firm_id = '${A}'`) === q7 + 1 && mails() === m7 + 1 && (sends() - e7) - (cancels() - c7) === 1, [two.map((r) => r.status), sends() - e7, cancels() - c7]);
+  // Review I4, break M1: the case's own delete (as the demo reset) takes its sent offers with it; the job alone still cannot.
+  ok("AG17-OFFER R2 pass (review I4): deleting a case with a sent offer (the demo reset's delete) succeeds and takes its offers; deleting its job alone is still refused",
+    refusedSql(`delete from corp_job where case_id = '${F1}'`, /a sent offer never changes/) && sql(`delete from runtime_case where id = '${F1}' returning 1`) === "1"
+      && count("corp_job_offer", `case_id = '${F1}'`) === 0 && count("corp_job", `case_id = '${F1}'`) === 0);
 
   // ------------------------------------------------------------------------------- S: the Sample starter for the demo firm
   const before = count("fo_retainer_template", `firm_id = '${A}' and name = '${STARTER_NAME}'`);

@@ -133,11 +133,12 @@ export function docxTextPdf(opts: { timeoutMs?: number; delayMs?: number; refuse
       const convert = (async (): Promise<PdfResult> => {
         if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
         try {
-          const lines = docxParagraphs(docx);
+          const lines = docxParagraphs(docx).flatMap((l) => wrap(l));
           // AG17-OFFER (break m4 on #6780): a document that is signed must print what the Word file says; a character this
-          // font lacks (it would print "?") is no PDF, said so, rather than a different text.
+          // font lacks (it would print "?") is no PDF, said so, rather than a different text. Checked on the lines as printed
+          // (after wrap), so a tab or a line ending the PDF never prints is no refusal (review I6, round 2).
           if (opts.refuseUnprintable && lines.some((l) => asPrinted(l) !== l)) return { pdf: null, failure: "FAILED", detail: UNPRINTABLE };
-          return { pdf: { bytes: textPdf(lines.flatMap((l) => wrap(l))), contentType: PDF }, failure: null };
+          return { pdf: { bytes: textPdf(lines), contentType: PDF }, failure: null };
         }
         catch (e) { return { pdf: null, failure: "FAILED", detail: String(e).slice(0, 200) }; }
       })();
