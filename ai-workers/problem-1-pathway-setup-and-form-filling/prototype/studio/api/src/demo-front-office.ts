@@ -144,8 +144,7 @@ async function ownRetainer(db: PrismaClient, firmId: string, prospectId: string,
   const v = await db.foRetainerVersion.findFirst({ where: firmScope(firmId, { retainerId: all[0].id, n: 1 }), select: { fees: { select: { position: true, label: true, amountMinor: true, when: true }, orderBy: { position: "asc" as const } } } });
   const same = !!v && v.fees.length === r.fees.length && v.fees.every((f, i) => f.label === r.fees[i].label && f.amountMinor !== null && Number(f.amountMinor) === r.fees[i].amountMinor && f.when === r.fees[i].when);
   if (!same) return theirs("a person drafted it with their own fees");
-  const { templateId: _t, ...own } = all[0];
-  return own;
+  return { id: all[0].id, status: all[0].status, currentVersion: all[0].currentVersion, representativeStaffId: all[0].representativeStaffId };
 }
 /** One more reason in `why` (review round 1, Nit 4: every reason is kept, never only the last). */
 const say = (out: DemoFrontOfficeResult, why: string) => { out.why = out.why ? `${out.why}; ${why}` : why; };
