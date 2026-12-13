@@ -481,10 +481,19 @@ scopes:
 # Who can add it: anyone who can label, and agents and the founder share one GitHub login, so no condition here tells the
 # Lead from a lane (the PR that added this says why); the Enforcer's C09 is to list every urgent merge. Undo: delete
 # priority_rules and the queue "urgent".
+# Bug priority by settings (founder 13 Dec 21:5x IST, "Yes, automate it"; Lead 7's brief): a PR whose title carries the
+# tag /next writes for a fix of an open Major or Blocker, "[Major QA-NNN]" or "[Blocker QA-NNN]", counts as urgent with
+# no label: the title is read where the label is (title is a pull request attribute, docs.mergify.com/configuration/
+# conditions), so editing the tag away ends it. Not the label action's "toggle": Mergify marks that action Sunset,
+# "Don't start using it" (docs.mergify.com/workflow/actions/label). The Enforcer's C09 lists a tag that names no open
+# Major or Blocker in qa/BUGS.md, and an urgent-labelled merge with no tag (tools/urgent-tags.py). Undo: back to
+# "- label = urgent" in both places.
 priority_rules:
   - name: urgent
     conditions:
-      - label = urgent
+      - or:
+          - label = urgent
+          - "title ~= \\[(Major|Blocker) QA-[0-9]+\\]"
     priority: high
     allow_checks_interruption: false
 queue_rules:
@@ -501,7 +510,11 @@ queue_rules:
       - check-success = pr-rules
       - check-success = pr-suites
       - check-success = gates
-      - label = urgent
+      - or:
+          - label = urgent
+          - "title ~= \\[(Major|Blocker) QA-[0-9]+\\]"
+      # qa keeps its lane: a qa: PR, tagged or labelled, goes to verdicts (its test code would match the pattern below).
+      - "-title ~= ^qa:"
       # app code only (product's own pattern): an urgent pipeline or records PR keeps its own queue, ahead by priority.
       - files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
       - or:

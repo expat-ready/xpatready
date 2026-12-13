@@ -195,9 +195,22 @@ CASES = [  # what, files, a record by records-only.sh's definition?, the queue i
     case("a pipeline PR labelled urgent: pipeline", [".github/workflows/ci.yml"], False, "pipeline", labels=("urgent",)),
     case("records labelled urgent: records", [f"{R}/STATE.md"], True, "records", labels=("urgent",)),
     case("a qa verdict labelled urgent: verdicts", [f"{R}/qa/CAPABILITIES.md"], True, "verdicts", "qa: x", labels=("urgent",)),
+    case("a qa PR with test code labelled urgent: verdicts", [f"{P}/prototype/studio/tests/qa/check_qa_1.ts"], False, "verdicts", "qa: x", labels=("urgent",)),
     case("app code labelled urgent from a fork: no queue", [f"{A}/api/src/demo.ts"], False, None, repo="someone/xpatready", labels=("urgent",)),
+    # Bug priority by settings (founder 13 Dec 21:5x IST): the title tag /next writes does what the label does.
+    case("app code titled [Major QA-1059]: urgent", [f"{A}/api/src/demo.ts"], False, "urgent", "runtime: fix [Major QA-1059]"),
+    case("app code titled [Blocker QA-7]: urgent", [f"{A}/web/src/App.tsx"], False, "urgent", "screens: x [Blocker QA-7]"),
+    case("a tagged migration: urgent", [f"{A}/prisma/migrations/20261208000000_cases__x/migration.sql"], False, "urgent", "runtime: x [Major QA-1]"),
+    case("a tagged qa: PR stays in verdicts", [f"{R}/qa/CAPABILITIES.md", f"{P}/prototype/studio/tests/qa/check_qa_1.ts"], False, "verdicts", "qa: retest [Major QA-1059]"),
+    case("a tagged records PR stays in records", [f"{R}/STATE.md"], True, "records", "lead: records [Major QA-1059]"),
+    case("a tagged pipeline PR stays in pipeline", [".github/workflows/ci.yml"], False, "pipeline", "tooling: x [Blocker QA-2]"),
+    case("app code titled [Minor QA-5]: product", [f"{A}/api/src/demo.ts"], False, "product", "runtime: x [Minor QA-5]"),
+    case("app code titled Major QA-5 with no brackets: product", [f"{A}/api/src/demo.ts"], False, "product", "runtime: Major QA-5"),
+    case("a tagged app PR without gates: no queue", [f"{A}/api/src/demo.ts"], False, None, "runtime: x [Major QA-1]", checks=("ci", "pr-rules", "pr-suites", APPROVALS)),
+    case("a tagged draft: no queue", [f"{A}/api/src/demo.ts"], False, None, "runtime: x [Major QA-1]", draft=True),
 ]
-URGENT_PRIORITY = [{"name": "urgent", "conditions": ["label = urgent"], "priority": "high", "allow_checks_interruption": False}]
+URGENT_TAG = "title ~= \\[(Major|Blocker) QA-[0-9]+\\]"   # bug priority by settings (founder 13 Dec, "Yes, automate it")
+URGENT_PRIORITY = [{"name": "urgent", "conditions": [{"or": ["label = urgent", URGENT_TAG]}], "priority": "high", "allow_checks_interruption": False}]
 ORDER = ["urgent", "verdicts", "product", "product-alone", "pipeline", "records"]
 NEED = ("base=main", "-draft", f"head-repo-full-name={REPO}", "check-success=ci", "check-success=pr-rules", "check-success=pr-suites", f"check-success={APPROVALS}".replace(" ", ""))
 
@@ -319,7 +332,10 @@ def mutations(cfg):
         ("a priority rule added with no case", m(lambda qs, c: c.update(priority_rules=c["priority_rules"] + [{"name": "x", "conditions": ["body ~= ."], "priority": "high"}]))),
         ("the urgent priority rule interrupts running batches", m(lambda qs, c: c["priority_rules"][0].update(allow_checks_interruption=True))),
         ("no urgent priority rule", m(lambda qs, c: c.pop("priority_rules"))),
-        ("urgent takes any app code (its label condition gone)", drop("urgent", lambda x: x == "label=urgent")),
+        ("urgent takes any app code (its label-or-tag condition gone)", drop_or("urgent", "label = urgent")),
+        ("urgent takes a tagged qa: PR (its -title ~= ^qa: condition gone)", drop("urgent", lambda x: x == "-title~=^qa:")),
+        ("urgent ignores the title tag (bug priority by settings)", m(lambda qs, c: qs["urgent"].update(queue_conditions=[("label = urgent" if isinstance(x, dict) and "label = urgent" in str(x) else x) for x in qs["urgent"]["queue_conditions"]]))),
+        ("the priority rule ignores the title tag", m(lambda qs, c: c["priority_rules"][0].update(conditions=["label = urgent"]))),
         ("urgent batches two", m(lambda qs, c: qs["urgent"].update(batch_size=2))),
         ("urgent skips gates", drop("urgent", lambda x: x == "check-success=gates")),
         ("urgent takes pipeline-only PRs (its product-file pattern gone)", drop("urgent", lambda x: x.startswith("files~=^(?!("))),

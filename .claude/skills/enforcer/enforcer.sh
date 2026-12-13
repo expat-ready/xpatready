@@ -391,6 +391,16 @@ c09qs() {   # $1 the tool's exit code, $2 its output
   esac
 }
 
+# C09's bug-tag part (founder 13 Dec 21:5x IST, "Yes, automate it"): from urgent-tags.py's exit code and output, a title
+# tag that names no open Major or Blocker in qa/BUGS.md (WRONG) and an urgent-labelled merge with no tag (UNTAGGED).
+c09us() {   # $1 the tool's exit code, $2 its output
+  case "$1" in
+    0) ;;
+    1) printf '; bug tags: %s' "$(sed -nE 's/^(WRONG|UNTAGGED) +(#[0-9]+): (\[[^]]*\])?.*/\1 \2 \3/p' <<<"$2" | sed 's/ *$//' | head -5 | paste -sd ',' - | sed 's/,/, /g')";;
+    *) printf '; urgent-tags unreadable: %s' "$(tail -1 <<<"$2" | cut -c1-80)";;
+  esac
+}
+
 if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAILED line per case
   d=$(mktemp -d "${TMPDIR:-/tmp}/enf-selftest.XXXXXX") && mkdir -p "$d/.git" || exit 2; bad=0
   t() { local want=$1 prev=$2 got; got=$(c02 "$d" "$prev"); case "$got" in "$want"*) echo "ok      $3";; *) echo "FAILED  $3: got: $got"; bad=1;; esac; }
@@ -603,6 +613,15 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
     [ "$qrc" -eq 0 ] && echo "ok      C09 queue-only-merge: of a Mergify, a manual product, a records and a pipeline merge, only the manual product one is flagged" \
       || { echo "FAILED  C09 queue-only-merge self-test (exit $qrc): $(grep -m1 FAILED <<<"$qt")"; bad=1; }
   else echo "skip    C09 queue-only-merge: no product tools at $R"; fi
+  is "$(c09us 0 'urgent-tags: 0 flagged')" "" "C09 bug tags: nothing flagged: no suffix"
+  is "$(c09us 1 "$(printf 'WRONG     #7: [Major QA-2] is not an open Major or Blocker in qa/BUGS.md\nUNTAGGED  #8: merged with the label urgent and no [Major|Blocker QA-NNN] in its title\nurgent-tags: 2 flagged')")" \
+    "; bug tags: WRONG #7 [Major QA-2], UNTAGGED #8" "C09 bug tags: a wrong tag and an untagged urgent merge named on C09's line"
+  is "$(c09us 2 'urgent-tags: unreadable: no qa/BUGS.md')" "; urgent-tags unreadable: urgent-tags: unreadable: no qa/BUGS.md" "C09 bug tags: unreadable is said, never silent"
+  if [ -f "$R/urgent-tags.py" ]; then
+    ut=$(python3 -I "$R/urgent-tags.py" --self-test 2>&1); urc=$?
+    [ "$urc" -eq 0 ] && echo "ok      C09 bug tags: urgent-tags.py's made-up bugs and PRs" \
+      || { echo "FAILED  C09 urgent-tags self-test (exit $urc): $(grep -m1 FAILED <<<"$ut")"; bad=1; }
+  else echo "skip    C09 bug tags: no urgent-tags.py at $R"; fi
 
   ses "e1|Enforcer 2 Dec 07:59|false|false|7200" "e2|Enforcer 2 Dec 09:59|true|false|0" "e3|Enforcer 1 Dec|false|true|90000" "e4|Enforcer 2 Dec 09:29|false|false|1500" \
       "l1|screens A|false|false|7200" > "$d/se.json"
@@ -868,9 +887,11 @@ qb=$(python3 -I "$T/queue-blocked.py" 2>&1); rc=$?
 # one P-214 allows by hand (Mergify's own "records" and "pipeline" queues: every file a record, or a pipeline path or a
 # record) is named on C09's line; a C09 that would pass is a FAIL for the Lead (queue-only-merge.py, also CI on main).
 qo=$(python3 -I "$T/queue-only-merge.py" --since-hours 24 --ref HEAD 2>&1); qs=$(c09qs "$?" "$qo")
+# Bug tags (founder 13 Dec, "Yes, automate it"): read-only; a flag joins C09's line and makes a passing C09 a FAIL.
+uo=$(cd "$CLONE" && python3 -I "$T/urgent-tags.py" --since-hours 24 2>&1); qs="$qs$(c09us "$?" "$uo")"
 if grep -q '^ACT   main red' <<<"$qb"; then red C09 queue-held "$(grep -m1 '^ACT   main red' <<<"$qb" | sed 's/^ACT *//' | cut -c1-220)$qs -> Lead: open a plain git revert of the merge that broke main now"
 elif grep -q '^ACT' <<<"$qb"; then red C09 queue-held "$(grep '^ACT' <<<"$qb" | head -2 | sed 's/^ACT *//' | cut -c1-140 | tr '\n' ' ')$qs -> Lead: read and merge the check-only fix"
-elif grep -q '^checks .*not held' <<<"$qb" && [ -n "$qs" ]; then fail C09 queue-held "main's guards green, no failed batch or dequeue in 2 h$qs -> Lead: ask the founder why each was merged by hand, outside P-214, and record it"
+elif grep -q '^checks .*not held' <<<"$qb" && [ -n "$qs" ]; then fail C09 queue-held "main's guards green, no failed batch or dequeue in 2 h$qs -> Lead: ask the founder why each was merged by hand, outside P-214, and record it; correct each wrong bug tag"
 elif grep -q '^checks .*not held' <<<"$qb"; then pass C09 queue-held "main's guards green, no failed batch or dequeue in 2 h; every merge in 24 h by Mergify or P-214"
 else fail C09 queue-held "unreadable (queue-blocked.py exit $rc): $(tail -1 <<<"$qb" | cut -c1-120)$qs -> Lead: run queue-blocked.py"; fi
 
