@@ -41,3 +41,7 @@ Results on 3256e6ae5f and the commits before it:
    No code fix: this record is the only change (records only, no code). For the Lead: post the reviewer's diff-only verdict on the new head (the lane posts it as a PR comment), then queue #6665 again (tick Mergify's requeue box or `@mergifyio queue`). If check_c116 fails again in the queue, the lane will look into it as a real failure.
 
 8. Re-stamp (13 Dec, 12:15 UTC): `pr-rules` failed on the new head with "FAIL  migration slots: 1 new migration(s) against main's newest 20261213140000 (20261213050100_forms__cs98r2_online_account)". The folder is now 20261213140100_forms__cs98r2_online_account (no repository file names that stamp). Only the rollback.sql path and the stamp in the PR body changed; migration.sql is byte-identical (a 100% git rename). The full run (49103990266, comment-run by the Founder desk) passed shard (15) on the head before this re-stamp. The reviewer's diff-only verdict on the new head is posted as a PR comment by the lane.
+
+9. Gate lines for the Lead (13 Dec, 12:2x UTC). Under P-911 a lane does not post gate or queue lines.
+   - `Batch failures covered: 49103990266: shard (15) check_c116_channels_browser.ts`. The full run passed all 24 shards and both regression jobs on ce78bf12df merged with main.
+   - Then queue again on head cd04bd49cdf028e91aa5bf37065e32b8112702c8 (the reviewer's Approve is posted on the PR, comment 7672046679).
