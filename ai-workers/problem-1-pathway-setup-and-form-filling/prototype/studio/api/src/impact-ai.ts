@@ -35,7 +35,7 @@ const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex")
  *  old edition's caption when it had one (said so), else the kind of form field and its page ("Unnamed choice on page 1", "Unnamed form field on page 3"). */
 // Fresh review N2: the kind is read from the start of the path's last part only (UpdateReason is not a date, Adoption
 // not a choice), and a tick field is never called a box (P-63).
-const KIND_WORDS: [RegExp, string][] = [[/^(radio|choice|option)/i, "choice"], [/^check ?box/i, "tick field"], [/^date/i, "date"], [/^sign/i, "signature field"]];
+const KIND_WORDS: [RegExp, string][] = [[/^(radio|choice|option)/i, "choice"], [/^check ?box/i, "tick field"], [/^date/i, "date"], [/^sign(ature)?(\d|\[|_|$)/i, "signature field"]];
 export function boxName(path: string, caption?: string, older?: string): string {
   const own = (caption ?? "").trim(); if (own) return own;
   const was = (older ?? "").trim(); if (was) return `${was} (no printed name in this edition)`;

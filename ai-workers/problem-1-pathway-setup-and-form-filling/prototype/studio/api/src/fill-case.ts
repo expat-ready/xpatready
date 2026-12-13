@@ -40,7 +40,7 @@ import { ADDED_TAG, addedOn, dayWords, additionsOf, additionsOfStage, completedS
 import { Runtime, type Reached } from "./runtime.ts";
 import { logPort } from "./platform/observability/log.ts";
 import { withFirm } from "./platform/firm-scope.ts";
-import { byHandLines } from "./form-by-hand-lines.ts";
+import { copyByHand } from "./form-by-hand-lines.ts";
 
 type H = string | undefined;
 /** `channel` (C11.6, Devin on #1056): the person's channel when the copy was asked for, frozen with its facts. */
@@ -307,9 +307,8 @@ export class CaseForms implements OnModuleInit {
     const result = x.resultJson as { counts?: FormCopy["counts"]; intact?: boolean; person_steps?: string[]; boxes?: { box?: string; fact: string | null; about_label?: string; result: string; why: string | null }[] } | null;
     // Review m7 on #1620 (QA-415): a fact nobody is asked has no question label: the form's own caption names the box, as
     // Ready to file does (the copy's frozen rows hold it).
-    const captionOf = new Map((stored.boxes ?? []).map((b) => [b.box, (b.caption ?? "").trim()] as const));
     // QA-335: one line per question, naming its boxes (form-by-hand-lines.ts), not one per box of a check-box group.
-    const byHand = byHandLines((result?.boxes ?? []).filter((b) => b.result === "by hand").map((b) => ({ label: (b.fact && labels.get(b.fact)) || captionOf.get(b.box ?? "") || "A form field", why: plainWhy(b.why), caption: captionOf.get(b.box ?? "") ?? null })));
+    const byHand = copyByHand(result?.boxes ?? [], stored.boxes ?? [], (f) => labels.get(f), plainWhy);
     // B81 (challenge M1): apart from "by hand": the form has no such choice to write by hand; it names whose answer it is.
     const notOnForm = notOnFormLines(result?.boxes ?? [], (f) => labels.get(f));
     return { id: x.id, status: x.status as FormCopy["status"], created_at: x.createdAt.toISOString(), created_by: x.createdBy, finished_at: x.finishedAt?.toISOString() ?? null, error: x.error,

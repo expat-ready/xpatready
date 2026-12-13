@@ -20,3 +20,11 @@ export function byHandLines<W extends string | null>(boxes: ByHandBox<W>[]): { l
   }
   return [...groups.values()].map((g) => ({ label: g.n > 1 && g.captions.length > 1 ? `${g.label}: its form fields ${g.captions.join(", ")}` : g.label, why: g.why }));
 }
+
+/** The copy's "To write by hand" list from its filled result (fill-case.ts copyOf): each "by hand" form field under its
+ *  question's label (else its own caption, else "A form field"), one line per question and reason (fresh review I-1:
+ *  the call site itself is tested, tests/check_forms_minor_batch_f2.ts). */
+export function copyByHand(result: { box?: string; fact: string | null; result: string; why: string | null }[], stored: { box: string; caption?: string | null }[], labelOf: (fact: string) => string | undefined, plainWhy: (why: string | null) => string): { label: string; why: string }[] {
+  const captionOf = new Map(stored.map((b) => [b.box, (b.caption ?? "").trim()] as const));
+  return byHandLines(result.filter((b) => b.result === "by hand").map((b) => ({ label: (b.fact && labelOf(b.fact)) || captionOf.get(b.box ?? "") || "A form field", why: plainWhy(b.why), caption: captionOf.get(b.box ?? "") ?? null })));
+}

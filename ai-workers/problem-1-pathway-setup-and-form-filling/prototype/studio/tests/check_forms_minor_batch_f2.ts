@@ -11,7 +11,8 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { compareBoxes, boxName, componentsView } from "../api/src/impact-ai.ts";
 import { releaseCondition } from "../api/src/question-condition.ts";
 import { conditionConflicts } from "../engine/held-conditions.ts";
@@ -19,7 +20,8 @@ import { kkey, render, type Known, type Person } from "../engine/render.ts";
 import type { Snapshot } from "../engine/snapshot.ts";
 import { copyRunsDir, StepRunner, type AiStep } from "../api/src/rounds.ts";
 import { PROTOTYPE } from "../api/src/core.ts";
-import { byHandLines } from "../api/src/form-by-hand-lines.ts";
+import { byHandLines, copyByHand } from "../api/src/form-by-hand-lines.ts";
+const STUDIO = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
@@ -38,6 +40,7 @@ const ok = (name: string, c: boolean, detail?: unknown) => { if (c) pass++; else
   ok("QA-203 fail: no row is named by its form-field path", rows.every((r) => !!r.name && !PATH.test(r.name)), rows.map((r) => r.name));
   ok("QA-203 control: a printed caption is used as it is", named("F[0].Page2[0].name[0]").name === "Family name" && boxName("x.CheckBox1[0]", "  Yes ") === "Yes" && boxName("x.CheckBox1[0]") === "Unnamed tick field");
   ok("QA-203 fresh review N2: the kind is read from the start of the name only (UpdateReason is no date, Adoption no choice), and a tick field never says box", boxName("x.Page1[0].UpdateReason[0]") === "Unnamed form field on page 1" && boxName("x.Page1[0].Adoption[0]") === "Unnamed form field on page 1" && boxName("x.Page2[0].DateOfBirth[0]") === "Unnamed date on page 2" && !/box/i.test(boxName("x.Page1[0].CheckBox3[0]")));
+  ok("QA-203 fresh review N-1 (cda0fb8461): a name that only starts with \"sign\" (SignificantDate, SignedPlace) is no signature field; Signature1 and Sign[0] are", boxName("x.Page1[0].SignificantDate[0]") === "Unnamed form field on page 1" && boxName("x.Page1[0].SignedPlace[0]") === "Unnamed form field on page 1" && boxName("x.Page3[0].Signature1[0]") === "Unnamed signature field on page 3" && boxName("x.Page3[0].Sign[0]") === "Unnamed signature field on page 3");
   ok("QA-203 review n3: a box whose name merely contains \"sign\" (Assignment, Designation) is not called a signature box", boxName("x.Page1[0].Assignment[0]") === "Unnamed form field on page 1" && boxName("x.Page1[0].Designation[0]") === "Unnamed form field on page 1" && boxName("x.Page2[0].Signature[0]") === "Unnamed signature field on page 2");
   // Review round 1, I-2: the name is for people only; the stored caption stays the form's own words or the path, so the
   // QA-231 wording ("with no caption of its own") still reads it, through compareBoxes → componentsView.
@@ -131,6 +134,14 @@ const ok = (name: string, c: boolean, detail?: unknown) => { if (c) pass++; else
   ok("QA-335 fail: four boxes of one question give one line, not four", lines.filter((l) => l.label.startsWith(kind)).length === 1, lines);
   ok("QA-335 pass: the line names the group's boxes by their printed captions", lines[0]?.label === `${kind}: its form fields Visitor, Student, Worker, Other` && lines[0]?.why === why, lines[0]);
   ok("QA-335 control: a one-box question keeps its label as it was", lines[1]?.label === "Date signed" && lines.length === 2, lines);
+  // Fresh review I-1 (cda0fb8461): the call sites themselves. The copy's list is built by copyByHand, which fill-case.ts's
+  // copy view calls; New edition review's table shows the row's name. Each line fails if its call site goes back.
+  const res = ["Visitor", "Student", "Worker", "Other"].map((c, i) => ({ box: `F.Page1.Type${i}`, fact: "application.kind", result: "by hand", why: "no rule yet" }));
+  const fromCopy = copyByHand([...res, { box: "F.Page2.Sig", fact: null, result: "by hand", why: null }, { box: "F.Page1.Name", fact: "person.family_name", result: "written", why: null }], [...res.map((r, i) => ({ box: r.box, caption: ["Visitor", "Student", "Worker", "Other"][i] })), { box: "F.Page2.Sig", caption: "Signature" }], (f) => (f === "application.kind" ? kind : undefined), (w) => (w ? `(${w})` : ""));
+  ok("QA-335 fresh review I-1: the copy view's list (copyByHand) says the group's question once with its form fields, a caption-only field by its caption, and nothing written", fromCopy.length === 2 && fromCopy[0].label === `${kind}: its form fields Visitor, Student, Worker, Other` && fromCopy[1].label === "Signature", fromCopy);
+  const src = (f: string) => readFileSync(join(STUDIO, f), "utf8");
+  ok("QA-335 fresh review I-1: fill-case.ts's copy view builds its by_hand list with copyByHand (not one line per form field)", /const byHand = copyByHand\(/.test(src("api/src/fill-case.ts")) && /by_hand: byHand\b/.test(src("api/src/fill-case.ts")));
+  ok("QA-203 fresh review I-1: New edition review's comparison table shows the row's name (never the form-field path when a name is there)", /\{row\.name \?\? row\.caption\}/.test(src("web/src/pages/review-items.tsx")));
   ok("QA-335 control: the same question for two reasons stays two lines (each reason is said)", byHandLines([{ label: "A", why: "x", caption: "1" }, { label: "A", why: "y", caption: "2" }]).length === 2);
 
   console.log(`\n${pass} passed, ${fail} failed`);
