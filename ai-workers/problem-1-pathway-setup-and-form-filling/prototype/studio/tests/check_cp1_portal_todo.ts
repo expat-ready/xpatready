@@ -8,6 +8,7 @@
 //   T3  each to-do: its case, title, due date, status words; the sent-back one carries the firm's reason, the others none.
 //   T4  one to-do by id: the client's own is 200 and the same item; another client's session, a malformed id, an unknown
 //       item and a to-do on a case switched off again are the one 404; no session is 401.
+//   T4b a closed case (withdrawn through its own door) lists none, even with its portal on; its to-do id is the one 404.
 //   T5  the to-do opens its case's page: the same item is on that case's Still needed read (no new flow).
 //   T6  completing the item (an upload on the family link) takes it off the list at the next read.
 // Sample people and synthetic files only; US$0, live AI off. Run from prototype/:
@@ -91,6 +92,14 @@ try {
     asB.status === 404 && bad.every((r) => r.status === 404) && none.status === 401, { b: asB.status, bad: bad.map((r) => r.status), none: none.status });
   const off2 = await sw(case2, false), gone = await api(A.token, "GET", `/portal/todos/${encodeURIComponent(doc(L2?.id ?? "x", case2))}`), after = (await list()).todos;
   ok("TD T4 fail: a case switched off again: its to-do is the one 404 and leaves the list", off2.status === 200 && gone.status === 404 && after.every((t) => t.caseId !== case2), { off2: off2.status, gone: gone.status });
+
+  // A closed case (withdrawn through the case's own door, CS-C1): on again, then closed: none of its to-dos, its id the one 404.
+  const on3 = await sw(case2, true), back = (await list()).todos.some((t) => t.caseId === case2);
+  const wd = await api(staff, "POST", `/runtime/cases/${case2}/withdraw`, { reason: "Sample: the client withdrew", withdrawnOn: day(0) });
+  const closedOne = await api(A.token, "GET", `/portal/todos/${encodeURIComponent(doc(L2?.id ?? "x", case2))}`), closedList = (await list()).todos;
+  ok("TD T4b pass: the second case on again: its to-do is back", on3.status === 200 && back, { on3: on3.status, back });
+  ok("TD T4b fail: the case closed (withdrawn): its to-dos leave the list and its to-do id is the one 404, though its portal is on",
+    wd.status === 200 && closedList.every((t) => t.caseId !== case2) && closedOne.status === 404, { wd: wd.status, wdText: wd.text.slice(0, 160), closed: closedOne.status });
 
   // ----------------------------------------------------------------------------------------------------- T5
   const page = (await api(A.token, "GET", `/portal/cases/${caseId}/still-needed`)).body as { items?: { id: string }[] } | null;

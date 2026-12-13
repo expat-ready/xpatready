@@ -15,6 +15,8 @@ import { CaseChecklists } from "./case-checklist.ts";
 import { notInFirm } from "./platform/firm-scope.ts";
 import { PortalClient, clientOf, type ClientContext } from "./platform/client-identity/keys.ts";
 import { ClientIdentity } from "./platform/client-identity/service.ts";
+import { Db } from "./core.ts";
+import { portalOn } from "./platform/client-identity/portal-switch.ts";
 import { Runtime } from "./runtime.ts";
 import { StillNeededRead } from "./still-needed.ts";
 
@@ -23,13 +25,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Injectable()
 export class PortalTodos {
-  constructor(@Inject(ClientIdentity) private readonly id: ClientIdentity, @Inject(Runtime) private readonly r: Runtime,
+  constructor(@Inject(Db) private readonly db: Db, @Inject(ClientIdentity) private readonly id: ClientIdentity, @Inject(Runtime) private readonly r: Runtime,
     @Inject(StillNeededRead) private readonly read: StillNeededRead, @Inject(CaseChecklists) private readonly checklists: CaseChecklists) {}
 
   /** Every open to-do on the client's open cases whose portal is on, in due order. */
   async list(c: ClientContext): Promise<{ todos: PortalTodo[] }> {
+    // The cases list is already the client's own (review N2: no second read of each case); each one's switch is read once.
     const open = (await this.id.cases(c)).filter((k) => k.open);
-    const all = (await Promise.all(open.map((k) => this.ofCase(c, k.caseId)))).flat();
+    const all = (await Promise.all(open.map(async (k) => this.ofCase({ ...k, portalOn: await portalOn(this.db, c.firmId, k.caseId) })))).flat();
     const order = new Map(all.map((t, n) => [t.id, n]));
     return { todos: [...all].sort((a, b) => todoOrder(a, b, order)) };
   }
@@ -38,13 +41,13 @@ export class PortalTodos {
   async one(c: ClientContext, todoId: string): Promise<PortalTodo> {
     const at = todoId.indexOf(SEP), caseId = at > 0 ? todoId.slice(0, at) : "";
     if (!UUID.test(caseId)) return notInFirm("to-do");
-    const found = (await this.ofCase(c, caseId.toLowerCase())).find((t) => t.id === `${caseId.toLowerCase()}${todoId.slice(at)}`);
+    const found = (await this.ofCase(await this.id.case(c, caseId))).find((t) => t.id === `${caseId.toLowerCase()}${todoId.slice(at)}`);
     return found ?? notInFirm("to-do");
   }
 
-  /** One own case's to-dos; none while its portal is off or once it is closed. Another client's case is the one 404. */
-  private async ofCase(c: ClientContext, caseId: string): Promise<PortalTodo[]> {
-    const k = await this.id.case(c, caseId);
+  /** One own case's to-dos (the case already read as the client's own: another client's case is the one 404 there); none
+   *  while its portal is off or once it is closed. */
+  private async ofCase(k: { caseId: string; caseNumber: string; title: string; open: boolean; portalOn: boolean }): Promise<PortalTodo[]> {
     if (!k.portalOn || !k.open) return [];
     const reached = await this.r.reachByLink(k.caseId);
     const [needed, people] = await Promise.all([this.read.forReader(reached, null), this.checklists.peopleLines(reached)]);

@@ -66,7 +66,7 @@ export const HOME = {
   due: (d: string) => `Due ${d}`,
   noDue: "No due date",
   firmReason: "Your firm's reason:",
-  openTodo: (title: string) => `Open ${title}`,
+  openTodo: (title: string, person: string) => (person ? `Open ${title}, ${person}` : `Open ${title}`),
   showAllTodos: (n: number) => `Show all ${n}`,
 } as const;
 
@@ -144,8 +144,8 @@ export function UpdateList({ updates, showCase }: { updates: PortalStream["updat
 function TodoRow({ t, firmKey }: { t: PortalTodo; firmKey: string }) {
   return (
     <li className="flex flex-col gap-1 rounded-lg border border-border bg-surface-raised p-4" data-portal-todo={t.id} data-todo-status={t.status}>
-      <Link to={`/portal/${encodeURIComponent(firmKey)}/cases/${encodeURIComponent(t.caseId)}`} aria-label={HOME.openTodo(t.title)}
-        className="min-h-11 text-base font-semibold text-text-link underline outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-primary" dir="auto" data-todo-title>{t.title}</Link>
+      <Link to={`/portal/${encodeURIComponent(firmKey)}/cases/${encodeURIComponent(t.caseId)}`} aria-label={HOME.openTodo(t.title, t.person)}
+        className="inline-flex min-h-11 items-center self-start text-base font-semibold text-text-link underline outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-primary" dir="auto" data-todo-title>{t.title}</Link>
       <p className="text-sm text-text-muted"><span dir="auto">{t.person}</span> · <span className="whitespace-nowrap tabular-nums" data-todo-case>{t.caseNumber}</span> · <span dir="auto">{t.caseTitle}</span></p>
       <p className="flex flex-wrap gap-2 text-sm">
         <span className="rounded-full border border-border px-2 py-0.5" data-todo-status-words>{t.statusWords}</span>
@@ -157,7 +157,7 @@ function TodoRow({ t, firmKey }: { t: PortalTodo; firmKey: string }) {
 }
 
 /** The first TODO_FOLD to-dos (the soonest due), the rest behind "Show all n" (a fresh case misses many answers). */
-const TODO_FOLD = 10;
+const TODO_FOLD = 5;
 function TodoList({ todos, firmKey }: { todos: PortalTodo[]; firmKey: string }) {
   const [all, setAll] = React.useState(false);
   const shown = all ? todos : todos.slice(0, TODO_FOLD);

@@ -2,7 +2,7 @@
 // copy (its own database and port, never :4400), each case with a pass and a fail, on CP1-STILLNEEDED's Sample family:
 //   W1  the portal off on the case (the firm default): Home reads "Nothing to do right now." and no to-do.
 //   W2  a staff member turns it on; on a normal refresh Home lists the to-dos, soonest due first, undated last; the child's
-//       sent-back one shows "Sent back to you" and the firm's reason; at most 10 shown, the rest behind "Show all n".
+//       sent-back one shows "Sent back to you" and the firm's reason; at most 5 shown, the rest behind "Show all n".
 //   W3  a to-do opens its case's page, where the same item is on "Still needed" (no new flow); another client's Home never
 //       lists it.
 //   axe-core WCAG 2.2 A/AA on Home with to-dos at 375, 1024 and 1440 px, no sideways scroll; the first to-do reached by Tab.
@@ -63,13 +63,13 @@ try {
     sw.status === 200 && firstId === `${caseId}~document:${P1.id}` && dues.length > 0 && (firstUndated === -1 || dues.slice(firstUndated).every((d) => d === "")) && dues.filter(Boolean).every((d, i, xs) => i === 0 || xs[i - 1] <= d), { sw: sw.status, firstId, dues: dues.slice(0, 12) });
   const total = Number(await a.locator("[data-portal-todo-count]").getAttribute("data-portal-todo-count"));
   const shownBefore = await a.locator("[data-portal-todo]").count();
+  await a.locator("[data-todo-fold]").click().catch(() => undefined);
+  const shownAfter = await a.locator("[data-portal-todo]").count();
   const k = row(a, K1.id);
   const kText = (await k.textContent().catch(() => "")) ?? "";
   ok("TD W2 pass: the child's sent-back to-do shows \"Sent back to you\" and the firm's reason", kText.includes("Sent back to you") && kText.includes(SENT_BACK), kText.slice(0, 200));
   ok("TD W2 fail: a requested to-do shows no reason", (await row(a, P1.id).locator("[data-todo-reason]").count()) === 0);
-  await a.locator("[data-todo-fold]").click().catch(() => undefined);
-  const shownAfter = await a.locator("[data-portal-todo]").count();
-  ok("TD W2 pass: at most 10 shown at first, the rest behind \"Show all n\"", total > 10 && shownBefore === 10 && shownAfter === total, { total, shownBefore, shownAfter });
+  ok("TD W2 pass: at most 5 shown at first, the rest behind \"Show all n\"", total > 10 && shownBefore === 5 && shownAfter === total, { total, shownBefore, shownAfter });
 
   // --------------------------------------------------------------------------------------------------- axe, sizes, screenshots
   for (const w of [375, 1024, 1440]) {
@@ -86,6 +86,7 @@ try {
   ok("TD keyboard: the first to-do's link is reached by Tab", reached);
 
   // --------------------------------------------------------------------------------------------------- W3
+  if (!(await row(a, K1.id).count())) await a.locator("[data-todo-fold]").click();
   await row(a, K1.id).locator("[data-todo-title]").click();
   const onCase = await a.waitForURL(new RegExp(`/portal/sample-firm/cases/${caseId}$`), { timeout: 15_000 }).then(() => true, () => false);
   const same = await a.locator(`[data-still-needed-id="document:${K1.id}"]`).waitFor({ timeout: 30_000 }).then(() => true, () => false);
