@@ -95,11 +95,13 @@ await main("MINOR-BATCH-S3", "QA-347, QA-354, QA-356, QA-370, QA-371, QA-372, QA
     const dlg = p.locator("[role=dialog]").filter({ has: p.locator("[data-start-dialog]") });
     await dlg.getByText("This cannot be undone.").waitFor();
     await dlg.getByLabel(/valid until/i).first().fill("2027-05-31");
-    await dlg.locator("[data-typed-deadline]").waitFor(); // the server's answer for the typed date
+    // The server's answer for the typed date; not there in 15 s is this line's FAIL (main shows none), and the rest still runs.
+    const answered = async (v: string) => { try { await dlg.locator(`[data-typed-deadline="${v}"]`).waitFor({ timeout: 15_000 }); return true; } catch { return false; } };
+    const seen = await answered("2027-05-31");
     const line = (await dlg.locator("[data-stage-deadline]").first().innerText()).trim();
-    ok(`QA-370 C6.17: with "valid until" 31 May 2027 typed, the dialog's Deadline names that date as the case shows it, with its weekday (reads "${line}")`, /Mon 31 May 2027/.test(line) && !/Can't set/.test(line), { line });
+    ok(`QA-370 C6.17: with "valid until" 31 May 2027 typed, the dialog's Deadline names that date as the case shows it, with its weekday (reads "${line}")`, seen && /Mon 31 May 2027/.test(line) && !/Can't set/.test(line), { line });
     // Review I-3: the server works the typed date out as the case will show it: Missed when past, refused as the start refuses.
-    const typedLine = async (v: string) => { await dlg.getByLabel(/valid until/i).first().fill(v); await dlg.locator(`[data-typed-deadline="${v}"]`).waitFor(); return (await dlg.locator("[data-stage-deadline]").first().innerText()).replace(/\s+/g, " ").trim(); };
+    const typedLine = async (v: string) => { await dlg.getByLabel(/valid until/i).first().fill(v); if (!(await answered(v))) return "(no deadline worked out from the typed date)"; return (await dlg.locator("[data-stage-deadline]").first().innerText()).replace(/\s+/g, " ").trim(); };
     const past = await typedLine("2026-11-01"), wknd = await typedLine("2027-05-30"), bad = await typedLine("1800-01-01");
     ok(`QA-370 (review I-3): a past date reads Missed ("${past}"), a Sunday says so ("${wknd}"), a date the start refuses is not a deadline ("${bad}")`,
       /1 Nov 2026/.test(past) && /Missed/.test(past) && /Sun 30 May 2027 \(weekend\)/.test(wknd) && /Can't set from the date typed below: .*between 1950 and 2100/.test(bad), { past, wknd, bad });
