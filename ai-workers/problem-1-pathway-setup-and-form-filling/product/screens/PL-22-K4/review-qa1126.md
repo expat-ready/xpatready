@@ -56,3 +56,32 @@ Every file in the diff belongs to the row (rule 12, stage paths by name). No sch
 A real screen reader (names and descriptions read from the DOM only); an intended user's unaided walk (D17, D20 stay with the founder); browser zoom proper (simulated by a 512 px viewport and by CSS zoom).
 
 Reviewer: Approve 67153dceda15e7f9823f1d1d9ffdbef932062646
+
+---
+
+# Round 2 (diff only: `git diff 67153dceda..cad10ab58c`, head `cad10ab58c58c46b288f348f90961dc9d8154c80`, code head cb26a72380)
+
+**0 Important, 1 Nit, 0 Pre-existing** (new in this diff). Verdict: **Ship** (Approve). Round 1 had no Important; round 1 Nit 1 is fixed; Nit 2 is now Question 1 in the PR body for the tech lead (not reopened); Pre-existing 3 is unchanged and outside this diff.
+
+## How I checked
+Fresh isolated copies `rev_q1126` on :4471, stopped after; live AI off, US$0.
+* `check_w1_structure_browser.cjs` at head: **154/154**.
+* Fail-first: 67153dc's `lifecycle/index.tsx` with this head's check, fresh copy: the new step "QA-1126 break F1/F2 …" FAILS `{"fit1440":{"w":152,…},"fit375":{"w":239,"dx":0,"chipHit":1}}` (153/154). At head it passes with `w 108, dx 0, chipHit 0` at both widths. Restored; `git status` clean.
+* My walk on a seeded copy with "Study permits (students)" and "Study permit" retired through SQL (the breaker's F3 setup), Show retired on, as Configuration author: Tree at 1440, 1024, 512, 400 and 375, List at 1440 and 375. scrollWidth = viewport, axe (WCAG 2.2 A/AA) 0, no console error at each. No action button overlaps a name, number, Used by, location or state chip. Each "See where used" is 108 px wide: in the Tree its right edge lines up with the greyed Delete (dx 0); in the List at 375 its left edge lines up with Edit (`max-sm:justify-start` inherited through `justifyContent: inherit`).
+
+## Round 1 findings
+| # | Then | Now |
+|---|---|---|
+| 1 Nit, oversized hit target | open | **Fixed** in cb26a72 (`lifecycle/index.tsx:40`: a `basis-full` flex line with `justifyContent: inherit`, the button `w-fit`). Proved by the new step at 1440 and 375, which fails on 67153dc |
+| 2 Nit, vertical misalignment | open | Left on purpose. The builder's reason is that the 9.5rem column cannot hold three controls on one line at 1024; it is PR Question 1 for the tech lead. A Nit, so it does not block |
+| 3 Pre-existing, axe `region` with a tooltip open | logged | unchanged, outside this diff |
+
+Breaker F3 (`structure.tsx:414`, `onWhere` only for DELETE and RETIRE): **holds**. With a retired parent, "Study permit" shows a greyed Restore and **no** link, at every width above. The DELETE and RETIRE reasons come from `can.delete` and `can.retire` (`api/src/lifecycle.ts:137-138`), and both are about use, so the link now appears only where Where used holds the answer. This fixes the root cause: the condition was the cause.
+
+## New finding (in this diff)
+4. **Nit, missing regression step** · `structure.tsx:414` with `tests/check_w1_structure_browser.cjs`. No step guards F3: dropping the `a.kind` condition would pass all 154 steps. The PR body says so openly (the check's Sample tree has no retired parent). It is not a Done-when line, and my walk above confirms the behaviour. Fix (optional, a later row is fine): in the check's Show-retired section, retire a parent through `PATCH /structure/nodes/…` or SQL and assert `[data-see-where]` count 0 on the child's greyed Restore.
+
+## Journey score
+Re-scored on the round 2 walk: **9.5 / 10**, a pass (round 1: 9, `journey-test-reviewer-2026-12-13-qa1126.md`, not rewritten). The half point on "accessibility and screen sizes" is earned back (no chip overlap at 375 or 400), so that row is now 1. "Visual quality" stays ½ (Nit 2), and the F3 link is gone from rows where it did not help.
+
+Reviewer: Approve cad10ab58c58c46b288f348f90961dc9d8154c80
