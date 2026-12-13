@@ -22,4 +22,4 @@ Searched `BACKLOG*.md`, `history/BACKLOG-done-*.md`, `qa/BUGS.md`, the 44 open P
 3. **Baton on `api/src/finished-story.ts`:** proposed order QA1081-FAMILY-READY (#6765) → QA1080-GUARDRAIL-SEED → SE-1 → SE-3. Agree?
 4. **SE-5 design point:** settle it before 5c starts, or let 5c open as its own concept?
 
-Files: `product/BACKLOG.md`, this body. Records only: goes through the records queue by its files.
+Files: `product/BACKLOG.md`, this body. check-docs (P-756) passes on BACKLOG: SE-4's concept page is named by folder, not as a path to a file not yet written. Records only: goes through the records queue by its files.
