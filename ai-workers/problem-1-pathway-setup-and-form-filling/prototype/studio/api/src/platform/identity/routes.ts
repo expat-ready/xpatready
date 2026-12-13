@@ -25,7 +25,7 @@ export const IdentityInput = {
   resend: strict({ reason }),
   roles: strict({ roles, reason }),
   reason: strict({ reason: str(2000) }),
-  deactivate: strict({ reason: str(2000), tasks: z.unknown().optional() }),   // PF-29e: tasks checked by tasks/handover.ts
+  deactivate: strict({ reason: str(2000), tasks: z.unknown().optional(), work: z.unknown().optional() }),   // PF-29e: tasks checked by tasks/handover.ts; AG1-LEAVER: work by identity/work-handover.ts
   credential: strict({ representativeType: str(400), licensingBody: str(400), licenceNumber: str(400) }),
 };
 /** A staff or invitation id in the path: a uuid, or the one not-found, before the body is read (PF-28: a bad id is 404,
