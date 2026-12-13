@@ -74,3 +74,28 @@ Not tested: a visible-browser walk by a person, a real screen reader, a real ext
 **Verdict: Block** (screen-review word; in REVIEW.md §4 terms this is Changes: 2 open Important on a risky PR, each with a clear fix). Fix list: finding 1 (read the calendar fresh, before the transaction) and finding 2 (bulk reassign ends the tag), each with a failing test first.
 
 Fresh reviewer: Changes da35fc99798058359903874235f5aea0882168ef
+
+## Fresh reviewer, round 2: diff only (`git diff da35fc9979..d21bd0f019`)
+**0 Important, 0 Nit, 0 Pre-existing** (no new finding).
+
+### What I ran
+* `check_ag1_leaver_handover.ts` at d21bd0f: **30 PASS, 0 FAIL**. This includes L4 (fresh-review I2) and the L9 pass and fail checks.
+* `check_ag1_leaver_dialog_browser.ts` on an isolated copy at :4439: **6/6 PASS**. I stopped the copy afterwards.
+
+### The earlier findings
+* **Finding 1 (Important): fixed, at the root cause.**
+  * The port gains an optional `prepare` step (`ports/work-handover.ts:32`). `prepareWork` (`identity/work-handover.ts:95`) runs it before the transaction, both in `deactivate` (`identity/service.ts:387`) and in the later hand-over.
+  * `BookingService.handOverBusy` reads the new host's busy times fresh, with `fresh: true`. It reads over the leaver's future bookings and their gaps, in spans of at most 60 days. That is within `busyFor`'s 62-day cap, counting its one-day margin on each side.
+  * `handOverHost` no longer calls the calendar. It refuses to move a booking that falls outside what was read ("their calendar could not be read: try again"). A booking made after the read is still caught by FO-3's (the booking module's) overlap check inside the transaction.
+  * A failed read leaves the booking unmoved, which is the safe side.
+  * L9 proves both parts: a calendar block keeps that booking with the leaver while the free one moves, and every read is fresh. With the calendar call gone from `handOverHost`, no read can happen inside the transaction.
+* **Finding 2 (Important): fixed** (`tasks/queries.ts:161`). The fix adds `plat.task.bulk.reassign` to the actions that end the tag. The builder reports a fail-first run (29 PASS, 1 FAIL without the fix). The new L4 check repeats my reproduction.
+* **Nit 3:** kept, with a reason I accept. Every role that can manage staff sees all cases, and the admin needs to know which cases still need a person.
+* **Nit 4:** fixed. The panel now links to Settings → Booking types, a route that exists (`front-office/routes.tsx:49`).
+* **Firm-wall checks:** left with the tech lead as a possible qa row. The PR answer points to `check_pf12_walls.ts` and my probes in round 1 held. This is not blocking.
+
+**Journey score:** 9/10. Correct data rises to 1; next step obvious stays at ½, and speed and visual quality stay at ½. No criterion is at 0, so it passes.
+
+**Verdict: Approve.** No Important finding is open, and each earlier Important on this risky PR is fixed with a test.
+
+Fresh reviewer: Approve d21bd0f019fe6ce9c7f7242d6d8153df857af1fe
