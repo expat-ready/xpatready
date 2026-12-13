@@ -13,6 +13,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
 import { EmptyState } from "@/components/ui/empty-state";
+import { StepFrame } from "@/components/ui/step-frame";
 import { FoldOut } from "@/components/fold-out";
 import { Loading } from "@/modules/front-office/sales/loading";
 import { cn } from "@/lib/utils";
@@ -23,26 +24,13 @@ import { Attestation, Batch, consentMapped, COPY, doneWords, importWords, KEY, m
 
 const errorOf = (e: unknown, fallback: string) => (e instanceof StaffApiError ? e.message : fallback);
 const STEPS = ["File", "Columns", "Preview"] as const, PROGRAM_STEPS = ["File", "Columns", "Programs", "Preview"] as const;
-function Steps({ at, programs = false }: { at: number; programs?: boolean }) {
-  return (
-    <ol aria-label="Steps" className="flex flex-wrap gap-2 text-sm">
-      {(programs ? PROGRAM_STEPS : STEPS).map((s, i) => (
-        <li key={s} aria-current={i === at ? "step" : undefined} className={cn("rounded-full border px-3 py-1", i === at ? "border-primary bg-primary/10 font-medium text-text-link" : i < at ? "border-border text-text" : "border-border text-text-muted")}>
-          {i + 1}. {s}
-        </li>
-      ))}
-    </ol>
-  );
-}
+/** The step list, on the shared step frame (ADOPT-28). */
+const Steps = ({ at, programs = false }: { at: number; programs?: boolean }) => <StepFrame.List steps={programs ? PROGRAM_STEPS : STEPS} at={at} look="pills" />;
 function NoAccess() { return <EmptyState data-no-access title={COPY.noAccess} description={COPY.noAccessAsk} titleLevel={1} />; }
 
 /** After a step changes (Preview, Import, Back), focus goes to the page's heading, so a keyboard or screen-reader user
- *  hears where they are (break m4); not on the first view. */
-function FocusOnChange({ k }: { k: string }) {
-  const first = React.useRef(true);
-  React.useEffect(() => { if (first.current) { first.current = false; return; } document.querySelector<HTMLElement>("[data-step-heading]")?.focus(); }, [k]);
-  return null;
-}
+ *  hears where they are (break m4); not on the first view: the shared frame's StepFrame.Focus (ADOPT-28). */
+const FocusOnChange = StepFrame.Focus;
 
 // ------------------------------------------------------------------------------------------------ step 1: the file
 function FileStep() {

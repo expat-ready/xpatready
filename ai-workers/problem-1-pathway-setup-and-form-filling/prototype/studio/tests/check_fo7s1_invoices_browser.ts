@@ -174,8 +174,8 @@ try {
   await list(po, "?issuedFrom=2999-01-01");
   ok("FO-7s1 L1 fail: filters that match nothing say so in words, with Clear filters", (await po.locator("[data-empty]").innerText()) === "No invoices match these filters." && (await po.locator("[data-clear-filters]").count()) === 1);
   const pr = await tab(TRO); await list(pr);
-  ok("FO-7s1 L1 fail: a person without agent/invoice:list (Read only) sees \"You don't have access to invoices.\", no rows and no Money menu",
-    (await pr.locator("[data-invoices-refused]").innerText()) === "You don't have access to invoices." && (await pr.locator("[data-invoice-row]").count()) === 0 && (await pr.locator('nav[aria-label="Money"]').count()) === 0);
+  ok("FO-7s1 L1 fail: a person without agent/invoice:list (Read only) sees the shared no-access state naming \"Invoice: list\" (ADOPT-19), no rows and no Money menu",
+    (await pr.locator("[data-invoices-refused]").innerText()).includes("\"Invoice: list\" permission") && (await pr.locator("[data-invoice-row]").count()) === 0 && (await pr.locator('nav[aria-label="Money"]').count()) === 0);
 
   // ---------------------------------------------------------------------------------------------- DW3, DW1, DW6 on the detail
   await detail(po, cad);
