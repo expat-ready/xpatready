@@ -9,5 +9,5 @@ import { LocalFiles } from "../front-office/files.ts";
 
 export default {
   controllers: [JobOffersController],
-  providers: [{ provide: JOB_OFFER_PDF, useFactory: () => docxTextPdf() }, { provide: JOB_OFFER_FILES, useExisting: LocalFiles }, JobOffers],
+  providers: [{ provide: JOB_OFFER_PDF, useFactory: () => docxTextPdf({ refuseUnprintable: true }) }, { provide: JOB_OFFER_FILES, useExisting: LocalFiles }, JobOffers],
 } satisfies Feature;

@@ -86,6 +86,8 @@ model FoRetainerTemplate {
 
   firm      PlatformFirm @relation(fields: [firmId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   retainers FoRetainer[]
+  /// AG17-OFFER: the job offers made from a JOB_OFFER template.
+  jobOffers CorpJobOffer[]
 
   @@unique([firmId, name])
   /// The target of fo_retainer's (firm_id, template_id) key.

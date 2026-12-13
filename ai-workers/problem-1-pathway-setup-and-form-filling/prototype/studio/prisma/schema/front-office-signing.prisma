@@ -79,6 +79,8 @@ model FoSignatureRequest {
   signers  FoSigner[]
   evidence FoSigningEvidence?
   receipts FoSigningHookReceipt[]
+  /// AG17-OFFER: the job offer sent as this request (none for any other document).
+  jobOffers CorpJobOffer[]
 
   /// A version is sent once.
   @@unique([firmId, documentKind, documentVersionId])

@@ -12,7 +12,7 @@
 //   * The check that the offer matches the job (wage, hours, location) is CS-98c's (AG-17-32), not repeated here.
 //   * Audit lines carry ids and codes only, never the printed values (DW7). The two buttons ride AG17-12's action bar.
 // Every value printed by the seeded starter is Sample; legal points of an offer letter: Unconfirmed: no counsel.
-import { Body, Controller, Get, HttpCode, HttpException, Inject, Injectable, Param, Post, Req } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, Post, Req } from "@nestjs/common";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -75,13 +75,15 @@ export class JobOffers {
     return { id: c.id, workspaceId: c.workspaceId, caseNumber: c.caseNumber, firmId: firm.id, clientId: c.clientId };
   }
 
-  /** The employer: the case client's company (fo_company), its name and its live SIGNATORY contact (oldest first). */
+  /** The employer: the case client's company (fo_company), its name and its live SIGNATORY contact: the oldest one with
+   *  an email, else the oldest (break m5 on #6780: a signatory with no email is never picked over one who has one). */
   private async employer(c: CaseHead) {
     const client = await this.db.caseClient.findFirst({ where: { id: c.clientId, firmId: c.firmId }, select: { displayName: true, foCompanyId: true } });
     const company = client?.foCompanyId ? await this.db.foCompany.findFirst({ where: { firmId: c.firmId, id: client.foCompanyId }, select: { id: true, operatingName: true } }) : null;
     const now = new Date();
-    const sig = company ? await this.db.foCompanyContact.findFirst({ where: { firmId: c.firmId, companyId: company.id, role: "SIGNATORY", validFrom: { lte: now }, OR: [{ validTo: null }, { validTo: { gt: now } }] },
-      orderBy: [{ validFrom: "asc" }, { id: "asc" }], select: { person: { select: { id: true, givenNames: true, familyName: true } } } }) : null;
+    const sigs = company ? await this.db.foCompanyContact.findMany({ where: { firmId: c.firmId, companyId: company.id, role: "SIGNATORY", validFrom: { lte: now }, OR: [{ validTo: null }, { validTo: { gt: now } }] },
+      orderBy: [{ validFrom: "asc" }, { id: "asc" }], take: 50, select: { person: { select: { id: true, givenNames: true, familyName: true, email: true } } } }) : [];
+    const sig = sigs.find((x) => x.person.email?.trim()) ?? sigs[0] ?? null;
     const name = sig ? [sig.person.givenNames, sig.person.familyName].filter((x) => x && x.trim()).join(" ").trim() || null : null;
     return { companyId: company?.id ?? null, name: company?.operatingName ?? client?.displayName ?? null, signatory: sig ? { personId: sig.person.id, name } : null };
   }
@@ -139,7 +141,7 @@ export class JobOffers {
 
   /** POST …/job-offers: Generate job offer. 201 with the new offer. */
   async generate(ctx: StaffContext, caseId: string, body: unknown): Promise<OfferView> {
-    const c = await this.caseOf(ctx, caseId), b = parseInput(GenerateBody, (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>);
+    const c = await this.caseOf(ctx, caseId), b = parseInput(GenerateBody, body ?? {});   // an array or a scalar is a 422, as every route (break n8)
     const { values, hasJob } = await this.values(c);
     if (!hasJob) {
       const fields = Object.fromEntries(Object.entries(JOB_FIELDS).map(([k, w]) => [k, `${w} is missing.`]));
@@ -170,21 +172,24 @@ export class JobOffers {
     const c = await this.caseOf(ctx, caseId);
     const o = await this.db.corpJobOffer.findFirst({ where: { firmId: c.firmId, caseId: c.id, id: offerId } }) ?? notFound("job offer");
     if (o.signatureRequestId || this.sending.has(o.id)) conflict("This job offer is already sent for signature.", "ALREADY_SENT");
-    if (!o.pdfKey) conflict("This job offer has no PDF. Generate it again.", "NO_PDF");
-    const emp = await this.employer(c);
-    if (!emp.companyId) refuse("This file's client is not a company.", "NOT_A_COMPANY");
-    if (!emp.signatory) refuse(NO_SIGNATORY, "NO_SIGNATORY", { signerPersonId: NO_SIGNATORY });
-    const file = await this.files.get(c.firmId, o.pdfKey!);
-    if (!file) return conflict("The job offer's file is missing. Generate it again.", "OFFER_FILE_MISSING");
+    // Claimed before any await (break M1, review I1 on #6780): a second click in this process is ALREADY_SENT at once.
     this.sending.add(o.id);
     try {
-      const state = await this.docs.sendForCompany(ctx, { title: `Job offer, ${c.caseNumber}`, companyId: emp.companyId!, signerPersonIds: [emp.signatory!.personId], bytes: file.bytes });
-      await this.db.$transaction(async (tx: Tx) => {
-        const n = await tx.corpJobOffer.updateMany({ where: { firmId: c.firmId, id: o.id, signatureRequestId: null }, data: { signatureRequestId: state.id, sentBy: `staff:${ctx.staffId}`, sentAt: new Date() } });
-        if (n.count !== 1) conflict("This job offer is already sent for signature.", "ALREADY_SENT");
-        await new Audit(tx as never).log(c.workspaceId, `staff:${ctx.staffId}`, "case.job_offer_sent", "case", c.id, `${c.caseNumber}: job offer sent for signature`,
-          { offerId: o.id, requestId: state.id, firmId: c.firmId } as Prisma.InputJsonValue);
-      });
+      if (!o.pdfKey) conflict("This job offer has no PDF, so it cannot be sent for signature here. Fix the job details' text or the template, then generate it again.", "NO_PDF");
+      const emp = await this.employer(c);
+      if (!emp.companyId) refuse("This file's client is not a company.", "NOT_A_COMPANY");
+      if (!emp.signatory) refuse(NO_SIGNATORY, "NO_SIGNATORY", { signerPersonId: NO_SIGNATORY });
+      const file = await this.files.get(c.firmId, o.pdfKey!);
+      if (!file) return conflict("The job offer's file is missing. Generate it again.", "OFFER_FILE_MISSING");
+      // The offer is marked sent inside the send's own transaction (review I2): if another process sent it first, the
+      // guarded update finds no row, the whole send rolls back, its envelope is cancelled and no email goes.
+      const state = await this.docs.sendForCompany(ctx, { title: `Job offer, ${c.caseNumber}`, companyId: emp.companyId!, signerPersonIds: [emp.signatory!.personId], bytes: file.bytes,
+        inTx: async (tx, requestId) => {
+          const n = await tx.corpJobOffer.updateMany({ where: { firmId: c.firmId, id: o.id, signatureRequestId: null }, data: { signatureRequestId: requestId, sentBy: `staff:${ctx.staffId}`, sentAt: new Date() } });
+          if (n.count !== 1) conflict("This job offer is already sent for signature.", "ALREADY_SENT");
+          await new Audit(tx as never).log(c.workspaceId, `staff:${ctx.staffId}`, "case.job_offer_sent", "case", c.id, `${c.caseNumber}: job offer sent for signature`,
+            { offerId: o.id, requestId, firmId: c.firmId } as Prisma.InputJsonValue);
+        } });
       return { offerId: o.id, request: state };
     } finally { this.sending.delete(o.id); }
   }
@@ -237,5 +242,3 @@ export async function seedJobOfferStarter(db: PrismaClient, files: FilesPort, fi
     return true;
   });
 }
-
-export const isHttp = (e: unknown) => e instanceof HttpException;

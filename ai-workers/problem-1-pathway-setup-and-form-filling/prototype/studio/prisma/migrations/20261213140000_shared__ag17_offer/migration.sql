@@ -41,6 +41,10 @@ CREATE INDEX "corp_job_offer_firm_id_case_id_idx" ON "corp_job_offer"("firm_id",
 
 -- AddForeignKey
 ALTER TABLE "corp_job_offer" ADD CONSTRAINT "corp_job_offer_case_id_firm_id_fkey" FOREIGN KEY ("case_id", "firm_id") REFERENCES "corp_job"("case_id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;
+-- The template it was made from and the request it was sent as, each in the same firm (break m6 on #6780): never another
+-- firm's template, never a request that does not exist. RESTRICT: neither is deleted under an offer.
+ALTER TABLE "corp_job_offer" ADD CONSTRAINT "corp_job_offer_firm_id_template_id_fkey" FOREIGN KEY ("firm_id", "template_id") REFERENCES "fo_retainer_template"("firm_id", "id") ON DELETE RESTRICT ON UPDATE RESTRICT;
+ALTER TABLE "corp_job_offer" ADD CONSTRAINT "corp_job_offer_firm_id_signature_request_id_fkey" FOREIGN KEY ("firm_id", "signature_request_id") REFERENCES "fo_signature_request"("firm_id", "id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- The rules Prisma cannot say: the hashes' shape, the PDF's key and hash together, the send's three columns together,
 -- a version from 1, words not empty.
@@ -49,17 +53,19 @@ ALTER TABLE "corp_job_offer" ADD CONSTRAINT "corp_job_offer_facts" CHECK (
   AND (("pdf_key" IS NULL) = ("pdf_sha256" IS NULL)) AND ("pdf_sha256" IS NULL OR "pdf_sha256" ~ '^[0-9a-f]{64}$')
   AND (("signature_request_id" IS NULL) = ("sent_by" IS NULL) AND ("signature_request_id" IS NULL) = ("sent_at" IS NULL)));
 
--- Write-once: an update may only set the send's three columns, once (from null); a sent offer never changes.
+-- Write-once: an update may only set the send's three columns, once (from null); a sent offer never changes and is never
+-- deleted, by itself or through its job's cascade (break M2 on #6780; as case_milestone_no_delete). An unsent draft may go.
 CREATE FUNCTION corp_job_offer_write_once() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public, pg_temp AS $fn$
 BEGIN
   IF OLD."signature_request_id" IS NOT NULL THEN RAISE EXCEPTION 'corp_job_offer: a sent offer never changes'; END IF;
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
   IF (NEW."id", NEW."case_id", NEW."template_id", NEW."template_version", NEW."file_key", NEW."sha256", NEW."pdf_key", NEW."pdf_sha256", NEW."values", NEW."created_by", NEW."created_at")
      IS DISTINCT FROM (OLD."id", OLD."case_id", OLD."template_id", OLD."template_version", OLD."file_key", OLD."sha256", OLD."pdf_key", OLD."pdf_sha256", OLD."values", OLD."created_by", OLD."created_at")
   THEN RAISE EXCEPTION 'corp_job_offer: only the send is written after the insert'; END IF;
   RETURN NEW;
 END $fn$;
 REVOKE ALL ON FUNCTION corp_job_offer_write_once() FROM PUBLIC;
-CREATE TRIGGER "corp_job_offer_write_once" BEFORE UPDATE ON "corp_job_offer" FOR EACH ROW EXECUTE FUNCTION corp_job_offer_write_once();
+CREATE TRIGGER "corp_job_offer_write_once" BEFORE UPDATE OR DELETE ON "corp_job_offer" FOR EACH ROW EXECUTE FUNCTION corp_job_offer_write_once();
 
 -- fo_retainer shares the kind type: a retainer is never a JOB_OFFER (a job offer is generated on the file, never drafted
 -- from a prospect). Compared as text, so the check never uses the value added in this same transaction.

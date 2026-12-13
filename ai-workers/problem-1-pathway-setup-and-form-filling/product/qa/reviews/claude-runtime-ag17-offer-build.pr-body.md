@@ -18,10 +18,11 @@ Row AG17-OFFER (golden journey GJ7, a Must; AG-17-81; P-954, P-967), built on Le
 * The new table `corp_job_offer`:
   * keyed to `corp_job` by (case_id, firm_id), so it can never name another firm's file;
   * checks: the hash shapes, the PDF's key and hash together, the send's three columns together;
-  * a write-once trigger: only the send's columns are set, once, and a sent offer never changes;
+  * keyed to its template by (firm_id, template_id) → `fo_retainer_template` and to its request by (firm_id, signature_request_id) → `fo_signature_request`, both RESTRICT (round 1, break m6);
+  * a write-once trigger, BEFORE UPDATE OR DELETE: only the send's columns are set, once; a sent offer never changes and is never deleted, by itself or through its job's cascade; an unsent offer may be deleted (round 1, break M2);
   * PF-12's forced wall, the firm-first gate, and CS-98a's `corp_firm_fixed`.
 * A check on `fo_retainer`, `kind::text <> 'JOB_OFFER'`: a retainer is never a job offer, because `fo_retainer.kind` shares the enum.
-* `rollback.sql`: an enum value cannot be dropped, so it stays unused.
+* `rollback.sql`: drops the table, the function and the check, deletes the JOB_OFFER templates (round 1, review N1) and the migration's row; an enum value cannot be dropped, so it stays unused.
 * Read first, not additive-only: it adds a function, triggers and a check.
 
 Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md for AG17-OFFER, "job offer", "offer letter" and JOB_OFFER; the open PRs (title, branch, body); remote branches; main's api/src, prisma/schema and web/src; qa/BUGS.md. Found #6760 only, this row's own questions record (Lead 5: "that build PR is the row's one product PR").
@@ -29,7 +30,7 @@ Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md for AG17-OFFE
 ## Done when (the row's own column, word for word)
 `tests/check_ag17_offer_generate.ts`, each with a pass and a fail: a JOB_OFFER template with an unknown placeholder is refused at upload, named; generating on a file with job details stores one document whose text holds the wage, hours and location; a file with no job details → 422 naming the missing fields; Send for signature creates one signature request to the company's signatory, and none when the company has no signatory (the existing "no signatory" message); another firm's file → 404; `agent/case:edit` needed to generate. Stop after 3 tries.
 
-**PASS/FAIL: `tests/check_ag17_offer_generate.ts` 20 passed, 0 failed** (Done-when lines D1-D6, each with its passes and fails, plus the migration M and the seed S).
+**PASS/FAIL: `tests/check_ag17_offer_generate.ts` 29 passed, 0 failed** (Done-when lines D1-D6, each with its passes and fails, plus the migration M, the seed S and 9 checks R1 for round 1's review and break).
 
 | Done-when line | pass | fail |
 |---|---|---|
@@ -40,21 +41,39 @@ Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md for AG17-OFFE
 | D5 another firm's file → 404 | own file lists its offer | generate, send and list on another firm's file → 404; a malformed id → the same 404 |
 | D6 `agent/case:edit` to generate | user-R (Owner) → 201; read-only reads the list | read-only → 403, nothing stored |
 
-Tries: 1 run of the test past the fixtures (2 earlier runs stopped on my test fixtures before any check: a missing tsconfig include for the new folder, and a case number of the wrong shape).
+Tries: 2 runs of the test past the fixtures (the build, then round 1's fixes) (2 earlier runs stopped on my test fixtures before any check: a missing tsconfig include for the new folder, and a case number of the wrong shape).
 
 ## Plan
 1. Schema and migration (above). 2. Job placeholders, kind-aware check (`retainers/placeholders.ts`), upload and new version taking JOB_OFFER (`retainers/service.ts`); `agreementKind` narrows a retainer's kind where the shared enum widened it (`retainers/service.ts`, `signing/service.ts`), behaviour unchanged. 3. `AnyDocuments.sendForCompany` sharing `send`'s core (`dispatch`). 4. `api/src/case-delivery/corporate/job-offer.ts` + `features/case-job-offer.ts`. 5. Seed line in `platform/identity/sample-seed.ts`. 6. The test.
 
-Touch list (Lead 5's widened one): `front-office-retainers.prisma`, `case-corporate.prisma` (one back-relation line on CorpJob and the new model), the migration folder, `retainers/placeholders.ts`, new `case-delivery/corporate/job-offer.ts`, `signing/any-document/service.ts`, the seed line, the test. Also, from the type change: `retainers/service.ts` and `signing/service.ts` (`agreementKind` and the JOB_OFFER upload); `api/tsconfig.json` (`src/case-delivery/**/*.ts`, the same line CS-98b #6749 adds, so they merge cleanly); `features/case-job-offer.ts`; the module-card row files and `qa/built/AG17-OFFER.md`.
+Touch list (Lead 5's widened one): `front-office-retainers.prisma` (the enum value; round 1: one back-relation line), `front-office-signing.prisma` (round 1: one back-relation line), `case-corporate.prisma` (one back-relation line on CorpJob and the new model), the migration folder, `retainers/placeholders.ts`, new `case-delivery/corporate/job-offer.ts`, `signing/any-document/service.ts`, the seed line, the test. Also, from the type change: `retainers/service.ts` and `signing/service.ts` (`agreementKind` and the JOB_OFFER upload); `api/tsconfig.json` (`src/case-delivery/**/*.ts`, the same line CS-98b #6749 adds, so they merge cleanly); `features/case-job-offer.ts`; round 1: `assessment/client-copy-template.ts` (the "/" escape and the `refuseUnprintable` option); the module-card row files and `qa/built/AG17-OFFER.md`.
+
+## Round 1 (reviewer and breaker, both Changes on 938fcd10a8), each answered
+| Finding | Answer | Test (R1) |
+|---|---|---|
+| Break M1 / review I1: parallel sends made several requests and emails | The offer is claimed in the process before any await; the offer's record of the send now runs inside the send's own transaction, so a send that loses (another process) rolls back, its envelope is cancelled and no email goes | six parallel sends → one 201, five 409, one request, one envelope, one email |
+| Review I2: the post-send update was outside the send's transaction | `AnyDocuments.dispatch` takes an `inTx` hook run in its transaction; `sendForCompany` passes it | a forced failure in the hook → no request or document row, envelope cancelled, no email |
+| Review I3 / break m7: a request with no prospect skipped visibility | `state()` (and so the file and download-link routes) needs `agent/case:show` for a request with no prospect, else the one 404 | state and file without the key → 404, with it → read |
+| Break M2: a sent offer could be deleted, also through the job's cascade | The trigger is BEFORE UPDATE OR DELETE and refuses a sent offer; the cascade from `corp_job` meets it | deleting a sent offer, and its job, refused; an unsent offer deletes |
+| Break m3: "/XFA" or "/Encrypt" in the duties refused the send | The text PDF writes "/" as `\057` in its strings (one line in the shared `textPdf`), so printed text never reads as a PDF name; the checks still run on the file | such duties generate and send (201) |
+| Break m4: non-Latin text printed "?" in the signed PDF | The job offer's converter refuses a document with characters its font lacks (`docxTextPdf({ refuseUnprintable: true })`): the Word file is kept, no PDF, the audit says FAILED; the send is 409 `NO_PDF` with words saying why. Other users of the text PDF are unchanged | such duties → offer with no PDF, send 409, nothing sent |
+| Break m5: the oldest signatory was picked even with no email | The oldest signatory with an email is picked, else the oldest | two signatories, the older with no email → the newer signs and is printed |
+| Break m6: no keys to the template or the request | Two foreign keys (above) | another firm's template, and a request that does not exist, refused |
+| Break n8: an array body read as `{}` | The body goes to `parseInput` as sent | `[]` → 422 |
+| Break n9: `sendForCompany` did not check `valid_from` | Live means `valid_from <= now` too | a contact from 2099 → `SIGNER_NOT_ON_COMPANY` |
+| Review N1: the rollback kept JOB_OFFER templates | Deleted in the rollback | the M fail check reads the line |
+| Review N2: unused `isHttp` | Removed | — |
+| Review questions: the signed or declined outcome is not written back on the offer; deleting a job cascaded to sent offers | The second is answered by M2. The first: the offer links its request, whose status the signing path keeps (`fo_signature_request.status`), so the offer reads it through the link; a copy on the offer is not built. Raised for the tech lead below | — |
 
 ## Checks
-* `tests/check_ag17_offer_generate.ts` 20/0; `check_fo6d_any_document.ts` 42/0; `check_fo5_retainers.ts` 248/0 (exit 0 each).
+* `tests/check_ag17_offer_generate.ts` 29/0; `check_fo6d_any_document.ts` 42/0; `check_fo5_retainers.ts` 248/0 (exit 0 each).
 * Type check (`product/tools/typecheck.mjs`): no new type errors (15 known, 0 fixed), exit 0. eslint on the changed files: exit 0.
 * `node product/tools/graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 explicit `any`, 413 at the base, no rise.
 * `run-suites.sh --changed` selects ALL (`api/tsconfig.json` is shared), so per `/next` §4 the suites of the touched files ran here, every one exit 0; the PR's GitHub check runs the rest:
   * `check_cs98a_corporate_schema` 33/0; `check_pf12_walls` 111/0; `check_features_registry` 27/0.
   * Each on its own isolated copy, started and stopped in one command: `check_pf28_inputs` 52/52, `check_pf28_a5_case_ids` 10/10, and `check_pf4_identity` 121/121 (its copy runs the start-up Sample seed with the new seed line; no `job_offer_starter_failed`).
   * `check_fo3c_consultation_agreement` 51/0, `check_fo3c2_consultation_agreement` 66/0, `check_fo5b_retainer_checklist` 31/0, `check_fo5d_decline_withdraw` 41/0, `check_fo5f2_template_safety` 72/0, `check_fo5p_preview` 25/0.
+  * After round 1 (on the new head): `check_fo6d_any_document` 42/0, `check_fo5_retainers` 248/0, `check_pf12_walls` 111/0, `check_cs98a_corporate_schema` 33/0, `check_features_registry` 27/0; for the shared text PDF's "/" escape, `check_as2c_client_copy` 39/0, `check_c65_mrz_reader` 36/36, and on isolated copies `check_csd5_preview` 23/23, `check_file_problems` 18/18, `check_c64_storage_api` 48/48. Type check: no new errors (15 known); eslint exit 0; graph exit 0; `count-any` 413, no rise.
   * `check_fo6_signing_api` 71/0, `check_fo6_4d_signed_downloads` 25/0, `check_fo6v_bind` 30/0, `check_pf24w_environment` 28/0, `check_fo2w_won_event` 19/0.
 * **Two suites this row had broken, fixed in tests the runtime lane owns:**
   * `check_pf12_walls` named the new write-once trigger function. It is now on the allow-list beside `corp_firm_fixed`: an INVOKER function, `search_path` pinned, comparing the old and new row only and reading no table.
@@ -65,7 +84,7 @@ Touch list (Lead 5's widened one): `front-office-retainers.prisma`, `case-corpor
 After the merge, on :4400 as the Sample firm, try: `GET /api/front-office/retainer-templates` lists "LMIA job offer, Sample" (kind JOB_OFFER). On an LMIA file with a job, `POST /api/runtime/cases/<id>/job-offers` generates the offer, and `POST …/job-offers/<offerId>/send` sends it to the company's signatory. The buttons come with AG17-12.
 
 ## Questions
-None open. Lead 5 answered the three on #6760.
+Lead 5 answered the three on #6760. One from round 1's review, asked as a "Question for the tech lead" comment: should the signed or declined outcome be written onto the offer (today it is read through the linked request)?
 
 Card: rows `api/src/front-office/MODULE.rows/AG17-OFFER.md`, `api/src/MODULE.cases.rows/AG17-OFFER.md`.
 Cost: US$0 (live AI off; fake signing adapter, fake mail, the text PDF). Context share: about 45%.

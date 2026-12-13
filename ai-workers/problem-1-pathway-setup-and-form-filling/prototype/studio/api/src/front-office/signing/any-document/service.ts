@@ -125,22 +125,24 @@ export class AnyDocuments {
    *  offer to the company's signatory. The caller has checked its own record (the file, its firm, `agent/case:edit`);
    *  here the signers must be live contacts of that company with an email, the file passes the same PDF checks, and the
    *  same rows are written with no prospect (fo_signing_document.prospect_id null). Answers the new request's state. */
-  async sendForCompany(ctx: StaffContext, input: { title: string; companyId: string; signerPersonIds: string[]; bytes: Uint8Array }) {
+  async sendForCompany(ctx: StaffContext, input: { title: string; companyId: string; signerPersonIds: string[]; bytes: Uint8Array; inTx?: (tx: Tx, requestId: string) => Promise<void> }) {
     const firmId = ctx.firmId, ids = [...new Set(input.signerPersonIds.map((x) => x.toLowerCase()))];
     if (!ids.length) return refuse("Pick at least one person to sign.", "SIGNERS_REQUIRED", "signerPersonIds");
     if (ids.length > 9) return refuse("At most 9 people sign one document.", "TOO_MANY_SIGNERS", "signerPersonIds");
-    const now = this.now(), live = await this.db.foCompanyContact.findMany({ where: { firmId, companyId: input.companyId, personId: { in: ids }, OR: [{ validTo: null }, { validTo: { gt: now } }] }, select: { personId: true } });
+    const now = this.now(), live = await this.db.foCompanyContact.findMany({ where: { firmId, companyId: input.companyId, personId: { in: ids }, validFrom: { lte: now }, OR: [{ validTo: null }, { validTo: { gt: now } }] }, select: { personId: true } });   // break n9: live from today
     const on = new Set(live.map((c) => c.personId)), people = await this.db.foPerson.findMany({ where: { firmId, id: { in: ids } }, select: { id: true, givenNames: true, familyName: true, email: true } });
     if (people.length !== ids.length || ids.some((x) => !on.has(x))) return refuse("Each signer must be a contact of this company.", "SIGNER_NOT_ON_COMPANY", "signerPersonIds");
     const noEmail = people.filter((x) => !x.email?.trim());
     if (noEmail.length) return refuse(`${noEmail.map((x) => nameOf(x) || "A signer").join(", ")} has no email address. Add an email first.`, "SIGNER_NO_EMAIL", "signerPersonIds");
     const bytes = checkPdf({ bytes: input.bytes, size: input.bytes.length, name: "job-offer.pdf" }, input.title);
-    return this.dispatch(ctx, { title: input.title, prospectId: null, companyId: input.companyId, people, rep: null, bytes });
+    return this.dispatch(ctx, { title: input.title, prospectId: null, companyId: input.companyId, people, rep: null, bytes, inTx: input.inTx });
   }
 
   /** The send itself, once the signers and the file are checked: store, the adapter's envelope, the rows in one
-   *  transaction with one audit line (a failure cancels the envelope), then each client signer's link email. */
-  private async dispatch(ctx: StaffContext, a: { title: string; prospectId: string | null; companyId: string | null; people: { id: string; givenNames: string | null; familyName: string | null }[]; rep: { id: string; displayName: string } | null; bytes: Uint8Array }) {
+   *  transaction with one audit line (a failure cancels the envelope), then each client signer's link email. `inTx` (the
+   *  caller's own record of the send, review I2 on #6780) runs in that same transaction: if it throws, nothing is written,
+   *  the envelope is cancelled and no email goes. */
+  private async dispatch(ctx: StaffContext, a: { title: string; prospectId: string | null; companyId: string | null; people: { id: string; givenNames: string | null; familyName: string | null }[]; rep: { id: string; displayName: string } | null; bytes: Uint8Array; inTx?: (tx: Tx, requestId: string) => Promise<void> }) {
     const firmId = ctx.firmId, input = { title: a.title }, p = { id: a.prospectId }, people = a.people, rep = a.rep, bytes = a.bytes;
     const documentId = randomUUID(), requestId = randomUUID(), port = signingPort();
     const stored = await this.files.put(firmId, `signing/documents/${documentId}/original.pdf`, bytes, "application/pdf");
@@ -164,6 +166,7 @@ export class AnyDocuments {
           summary: `Sent for signing (document "${input.title}"): ${signers.length} ${signers.length === 1 ? "person" : "people"}${firmSigner ? ", then the firm" : ""}`,
           detail: { requestId, documentId, prospectId: p.id, ...(a.companyId ? { companyId: a.companyId } : {}), sha256: stored.sha256, signers: signers.length, firmSigner: !!firmSigner, provider: port.provider },
           before: null, after: { status: "SENT", documentKind: "OTHER", signers: signers.length + (firmSigner ? 1 : 0), expiresAt: expiresAt.toISOString() } });
+        if (a.inTx) await a.inTx(tx, requestId);
       });
     } catch (e) {
       try { await port.cancel(firmId, providerDocumentId); } catch (c) { if (!(c instanceof SigningEnded || c instanceof SigningNotFound)) console.error(`[fo-signing] cancel after a failed send did not finish: ${(c as Error)?.name ?? "error"}`); }
@@ -175,12 +178,15 @@ export class AnyDocuments {
     return this.state(ctx, requestId);
   }
 
-  /** One request of kind OTHER, if its prospect is visible: status, "1 of 2 signed", each signer, the evidence's hashes. */
+  /** One request of kind OTHER, if its prospect is visible: status, "1 of 2 signed", each signer, the evidence's hashes.
+   *  A request with no prospect (AG17-OFFER: a file's job offer) is a case's: it needs `agent/case:show` (review I3, break m7
+   *  on #6780), else the one not-found. */
   async state(ctx: StaffContext, requestId: string) {
     const q = await this.db.foSignatureRequest.findFirst({ where: { firmId: ctx.firmId, id: requestId, documentKind: "OTHER" }, include: { signers: { orderBy: [{ signOrder: "asc" }, { id: "asc" }] }, evidence: true } });
     const d = q ? await this.db.foSigningDocument.findFirst({ where: { firmId: ctx.firmId, id: q.documentId } }) : null;
     if (!q || !d) return notFound("signature request");
     if (d.prospectId) await this.prospect(ctx, d.prospectId);
+    else if (!ctx.keys.includes("agent/case:show")) return notFound("signature request");
     return (await this.shape(ctx.firmId, [{ q, d }]))[0];
   }
 

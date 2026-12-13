@@ -54,6 +54,8 @@ const { NO_SIGNATORY, STARTER_LINES, STARTER_NAME, seedJobOfferStarter, wageWord
 const retainers = (await import("../api/src/features/front-office-retainers.ts")).default;
 const anyDoc = (await import("../api/src/features/front-office-signing-any-document.ts")).default;
 const offers = (await import("../api/src/features/case-job-offer.ts")).default;
+const { AnyDocuments } = await import("../api/src/front-office/signing/any-document/service.ts");
+const { withFirm } = await import("../api/src/platform/firm-scope.ts");
 
 const apps: { close(): Promise<void> }[] = [];
 try {
@@ -65,7 +67,8 @@ try {
       && sql(`select relrowsecurity and relforcerowsecurity from pg_class where relname = 'corp_job_offer'`) === "t");
   ok("AG17-OFFER M fail: the migration does not apply twice, and its rollback drops the table and clears its own row (read, not run)",
     (() => { try { psql(["-f", join(MIG, NEW, "migration.sql")]); return false; } catch (e) { return /already exists/.test(String((e as { stderr?: string }).stderr)); } })()
-      && /DROP TABLE IF EXISTS "corp_job_offer"/.test(readFileSync(join(MIG, NEW, "rollback.sql"), "utf8")) && readFileSync(join(MIG, NEW, "rollback.sql"), "utf8").includes(NEW));
+      && /DROP TABLE IF EXISTS "corp_job_offer"/.test(readFileSync(join(MIG, NEW, "rollback.sql"), "utf8")) && readFileSync(join(MIG, NEW, "rollback.sql"), "utf8").includes(NEW)
+      && /DELETE FROM "fo_retainer_template" WHERE "kind"::text = 'JOB_OFFER'/.test(readFileSync(join(MIG, NEW, "rollback.sql"), "utf8")));
   for (const d of all.filter((x) => x > NEW)) psql(["-f", join(MIG, d, "migration.sql")]);
   const db = new Db();
   await seedSampleFirms(db);
@@ -104,7 +107,7 @@ try {
   const seed = (q: string) => sql(`set session_replication_role = replica; ${q}`);
   const person = (firm: string, given: string, email: string | null) => sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${firm}', '${given}', 'Sample', ${email ? `'${email}'` : "null"}, 'test', now()) returning id`);
   const company = (firm: string, name: string) => sql(`insert into fo_company (id, firm_id, operating_name, normalised_name, created_by, updated_at) values (gen_random_uuid(), '${firm}', '${name}', '${name.toLowerCase()}', 'test', now()) returning id`);
-  const contact = (firm: string, co: string, p: string, role: string) => sql(`insert into fo_company_contact (firm_id, company_id, person_id, role, created_by) values ('${firm}', '${co}', '${p}', '${role}', 'test')`);
+  const contact = (firm: string, co: string, p: string, role: string, from?: string) => sql(`insert into fo_company_contact (firm_id, company_id, person_id, role, created_by${from ? ", valid_from" : ""}) values ('${firm}', '${co}', '${p}', '${role}', 'test'${from ? `, '${from}'` : ""})`);
   let n = 9000;
   const lmiaFile = (firm: string, key: string, co: string, withJob: boolean) => {
     const client = randomUUID(), c = randomUUID();
@@ -203,6 +206,78 @@ try {
   const own = await call("GET", `/api/runtime/cases/${F1}/job-offers`, R.token), bad404 = await call("POST", `/api/runtime/cases/not-a-uuid/job-offers`, R.token, {});
   ok("AG17-OFFER D5 pass: the firm's own file lists its one offer; a malformed id is the same 404",
     own.status === 200 && own.body.offers.length === 1 && own.body.offers[0].id === g.body.id && bad404.status === 404, [own.body, bad404.body]);
+
+  // ------------------------------------------------------------------------------- R1: round 1's review and break on #6780
+  const sends = () => signing.calls.filter((c) => c.op === "send").length, cancels = () => signing.calls.filter((c) => c.op === "cancel").length;
+  const mails = () => mail.sent.length;
+  // Break M1 / review I1: six sends of one offer at once make one request, one envelope and one email.
+  const gp = await call("POST", `/api/runtime/cases/${F1}/job-offers`, R.token, {});
+  const [q0, e0, m0] = [count("fo_signature_request", `firm_id = '${A}'`), sends(), mails()];
+  const par = await Promise.all(Array.from({ length: 6 }, () => call("POST", `/api/runtime/cases/${F1}/job-offers/${gp.body.id}/send`, R.token)));
+  ok("AG17-OFFER R1 fail (break M1): six sends of one offer at once → one 201 and five 409 ALREADY_SENT; one request, one envelope, one email",
+    par.filter((r) => r.status === 201).length === 1 && par.filter((r) => r.status === 409 && r.body.code === "ALREADY_SENT").length === 5
+      && count("fo_signature_request", `firm_id = '${A}'`) === q0 + 1 && sends() === e0 + 1 && mails() === m0 + 1, par.map((r) => [r.status, r.body?.code]));
+  // Review I2: the offer's record of the send is in the send's own transaction: a failure there leaves no request, cancels
+  // the envelope and sends no email (as another process having sent it first).
+  const docs = app.get(AnyDocuments);
+  const ctx = (keys: string[]) => ({ staffId: R.id, firmId: A, firmKey: "sample-firm", roles: [], keys, duties: [], authTime: Date.now(), via: "local" as const });
+  const pdfBytes = (await files.get(A, sql(`select pdf_key from corp_job_offer where id = '${gp.body.id}'`)))!.bytes;
+  const [q1, e1, c1, m1] = [count("fo_signature_request", `firm_id = '${A}'`), sends(), cancels(), mails()];
+  const forced = await withFirm(A, () => docs.sendForCompany(ctx(["agent/case:show"]), { title: "Job offer, forced", companyId: CO, signerPersonIds: [PSIG], bytes: pdfBytes,
+    inTx: async () => { throw new Error("forced: already sent elsewhere"); } })).then(() => "sent", (e: Error) => e.message);
+  ok("AG17-OFFER R1 fail (review I2): a failure in the offer's own write rolls the send back: no request or document row, the envelope cancelled, no email",
+    forced === "forced: already sent elsewhere" && count("fo_signature_request", `firm_id = '${A}'`) === q1 && count("fo_signing_document", `title = 'Job offer, forced'`) === 0
+      && sends() === e1 + 1 && cancels() === c1 + 1 && mails() === m1, [forced, sends() - e1, cancels() - c1, mails() - m1]);
+  // Review I3 / break m7: a request with no prospect is a case's: without agent/case:show it is the one not-found.
+  const rid = s.body.request.id as string;
+  const seen = await withFirm(A, () => docs.state(ctx(["agent/case:show"]), rid)).then((x) => x.id, (e: { status?: number }) => e.status);
+  const hidden = await withFirm(A, () => docs.state(ctx(["agent/prospect:show", "agent/document:show"]), rid)).then(() => 200, (e: { getStatus?: () => number }) => e.getStatus?.());
+  const hiddenFile = await withFirm(A, () => docs.fileKey(ctx(["agent/prospect:show", "agent/document:show"]), rid, "original")).then(() => 200, (e: { getStatus?: () => number }) => e.getStatus?.());
+  ok("AG17-OFFER R1 fail (review I3): a job offer's request (no prospect) needs agent/case:show: its state and its file are 404 without it, read with it",
+    seen === rid && hidden === 404 && hiddenFile === 404, [seen, hidden, hiddenFile]);
+  // Break M2: a sent offer is never deleted, by itself or through its job; an unsent one may go.
+  const gu = await call("POST", `/api/runtime/cases/${F1}/job-offers`, R.token, {});
+  ok("AG17-OFFER R1 fail (break M2): a sent offer cannot be deleted, nor its job (the cascade is refused); an unsent offer can",
+    refusedSql(`delete from corp_job_offer where id = '${g.body.id}'`, /a sent offer never changes/) && refusedSql(`delete from corp_job where case_id = '${F1}'`, /a sent offer never changes/)
+      && count("corp_job", `case_id = '${F1}'`) === 1 && sql(`delete from corp_job_offer where id = '${gu.body.id}' returning 1`) === "1");
+  // Break m6: the template and the request are keys in the offer's firm.
+  const tplB = await upload(S.token, "Job offer (firm B)", "JOB_OFFER", [...STARTER_LINES]);
+  const gk = await call("POST", `/api/runtime/cases/${F1}/job-offers`, R.token, {});
+  ok("AG17-OFFER R1 fail (break m6): an offer naming another firm's template, or a request that does not exist, is refused by the database",
+    tplB.status === 201 && refusedSql(`update corp_job_offer set template_id = '${tplB.body.id}' where id = '${gk.body.id}'`, /foreign key|only the send/)
+      && refusedSql(`insert into corp_job_offer (firm_id, case_id, template_id, template_version, file_key, sha256, values, created_by) values ('${A}', '${F1}', '${tplB.body.id}', 1, 'k', '${"a".repeat(64)}', '{}', 'test')`, /corp_job_offer_firm_id_template_id_fkey/)
+      && refusedSql(`update corp_job_offer set signature_request_id = gen_random_uuid(), sent_by = 'staff:x', sent_at = now() where id = '${gk.body.id}'`, /corp_job_offer_firm_id_signature_request_id_fkey/), tplB.body);
+  // Break m3: duty words like "/XFA" or "/Encrypt" are text, not the PDF's own names: the offer is sent.
+  const F3 = lmiaFile(A, "sample-firm", CO, true);
+  sql(`update corp_job set duties = 'Maintain the /XFA forms and /Encrypt keys of the office' where case_id = '${F3}'`);
+  const g3x = await call("POST", `/api/runtime/cases/${F3}/job-offers`, R.token, {});
+  const s3x = g3x.status === 201 ? await call("POST", `/api/runtime/cases/${F3}/job-offers/${g3x.body.id}/send`, R.token) : g3x;
+  ok("AG17-OFFER R1 pass (break m3): duties naming \"/XFA\" and \"/Encrypt\" are generated and sent (201), not refused as a government or protected form",
+    g3x.status === 201 && g3x.body.pdf === true && s3x.status === 201, [g3x.body, s3x.body]);
+  // Break m4: text the PDF cannot print makes no PDF (said in the audit), so the send is refused, never a "?" copy signed.
+  const F4 = lmiaFile(A, "sample-firm", CO, true);
+  sql(`update corp_job set duties = 'Développeur — 開発者 — مطور' where case_id = '${F4}'`);
+  const q4 = count("fo_signature_request", `firm_id = '${A}'`);
+  const g4 = await call("POST", `/api/runtime/cases/${F4}/job-offers`, R.token, {});
+  const s4 = g4.status === 201 ? await call("POST", `/api/runtime/cases/${F4}/job-offers/${g4.body.id}/send`, R.token) : g4;
+  ok("AG17-OFFER R1 fail (break m4): duties the PDF cannot print → the Word file is kept with no PDF (audit says why); the send is 409 NO_PDF, nothing sent",
+    g4.status === 201 && g4.body.pdf === false && s4.status === 409 && s4.body.code === "NO_PDF" && count("fo_signature_request", `firm_id = '${A}'`) === q4
+      && sql(`select count(*) from audit_event where action = 'case.job_offer_generated' and detail->>'offerId' = '${g4.body.id}' and detail->>'pdfFailure' = 'FAILED'`) === "1", [g4.body, s4.body]);
+  // Break m5: of two live signatories, the one with an email is picked, even when the other is older.
+  const CO3 = company(A, "Sample Employer Two Signatories"), POLD = person(A, "Old", null), PNEW = person(A, "New", "new.ag17offer@example.com");
+  contact(A, CO3, POLD, "SIGNATORY", "2020-01-01"); contact(A, CO3, PNEW, "SIGNATORY", "2021-01-01");
+  const F5 = lmiaFile(A, "sample-firm", CO3, true);
+  const g5 = await call("POST", `/api/runtime/cases/${F5}/job-offers`, R.token, {});
+  const s5 = g5.status === 201 ? await call("POST", `/api/runtime/cases/${F5}/job-offers/${g5.body.id}/send`, R.token) : g5;
+  ok("AG17-OFFER R1 pass (break m5): of two signatories the one with an email signs and is printed, though the other is older",
+    s5.status === 201 && s5.body.request.signers[0].personId === PNEW && g5.body.values["employer.signatory"] === "New Sample", [g5.body.values, s5.body]);
+  // Break n8 / n9: an array body is a 422; a contact who starts in the future is not a signer yet.
+  const arr = await fetch(`${BASE}/api/runtime/cases/${F1}/job-offers`, { method: "POST", headers: { authorization: `Bearer ${R.token}`, "content-type": "application/json" }, body: "[]" });
+  const PFUT = person(A, "Future", "future.ag17offer@example.com"); contact(A, CO, PFUT, "SIGNATORY", "2099-01-01");
+  const fut = await withFirm(A, () => docs.sendForCompany(ctx(["agent/case:show"]), { title: "Job offer, future", companyId: CO, signerPersonIds: [PFUT], bytes: pdfBytes }))
+    .then(() => "sent", (e: { getResponse?: () => { code?: string } }) => e.getResponse?.().code);
+  ok("AG17-OFFER R1 fail (break n8, n9): an array body on generate is 422; a contact who starts in the future cannot sign yet",
+    arr.status === 422 && fut === "SIGNER_NOT_ON_COMPANY", [arr.status, fut]);
 
   // ------------------------------------------------------------------------------- S: the Sample starter for the demo firm
   const before = count("fo_retainer_template", `firm_id = '${A}' and name = '${STARTER_NAME}'`);

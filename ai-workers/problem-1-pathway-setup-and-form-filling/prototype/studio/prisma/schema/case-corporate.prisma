@@ -266,7 +266,10 @@ model CorpJobOffer {
   createdBy          String    @map("created_by")
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
-  job CorpJob @relation(fields: [caseId, firmId], references: [caseId, firmId], onDelete: Cascade, onUpdate: Restrict)
+  job      CorpJob             @relation(fields: [caseId, firmId], references: [caseId, firmId], onDelete: Cascade, onUpdate: Restrict)
+  /// Break m6 on #6780: the template and the request, each in the offer's firm.
+  template FoRetainerTemplate  @relation(fields: [firmId, templateId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+  request  FoSignatureRequest? @relation(fields: [firmId, signatureRequestId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([firmId, caseId])
   @@map("corp_job_offer")
