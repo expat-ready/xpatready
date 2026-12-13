@@ -77,3 +77,30 @@ I did no browser re-run on 52f27b3a. The builder says the walk on 52f27b3a is st
 **Verdict: Approve.** No open Important. The 2 Nits are optional and can be done in a later row.
 
 Reviewer: Approve 52f27b3a855b2ae881e929471d256ab67bf4e561
+
+---
+
+# SA5-CASE-FIELDS: review round 3 (diff only; the tech lead allowed round 3)
+
+Reviewed: `git diff 52f27b3a855b2ae881e929471d256ab67bf4e561 cb2234654ed6487ee67be5d5623be24835ac084a` only. Code: commit 4e5d1130, which fixes types only. Records: c3438bbc, 7306bf3e and cb223465 change the PR body, PR comments and this file. The round-2 Nits were left for later rows, as round 2 allowed. Round 2 had no Important, so no earlier Important needs checking.
+
+**0 Important, 1 Nit, 0 Pre-existing.**
+
+## No behaviour change (checked by reading every changed line)
+* `templates.ts:51` `fieldsOf` returns the same objects that `isObj` accepted (an object that is not null and not a list) and null for anything else.
+* `date` (`:59-62`): `o?.at instanceof Date` is false when `o` is null, which is what `isObj(raw) && …` gave. The same holds for `typeof o?.date === "string"`. The string fallback is unchanged.
+* `money` (`:65-68`): when `o` is null, `amount` is undefined, so `typeof amount !== "number"` returns null, which `!isObj(raw)` gave before. The currency check, the rounding and the output string are the same. The new `{ }` blocks only scope `o`.
+* Test helper `valueOf` (`tests/check_sa5_case_fields.ts:92`): `"field" in p && p.field === f` finds the same part as `p.field === f`, because a part with no `field` never matched before either. Only the types changed.
+
+## What I ran (HEAD cb2234654ed6487ee67be5d5623be24835ac084a)
+* `npx tsx --tsconfig api/tsconfig.json tests/check_sa5_case_fields.ts` from `prototype/studio`: **23 passed, 0 failed, exit 0**. I started only the local 54329 database cluster for this and stopped it afterwards. Nothing ran on :4400.
+* `npm run -s typecheck`: api 15 errors, all known; web 0. Result: **"PASS no new type errors (15 known, 0 fixed)"**, exit 0.
+
+## Findings
+1. **Nit (stale record; symptom)** `product/qa/reviews/claude-adoring-darwin-61hd4k.pr-body.md:58`. The round-2 line still ends "so this PR needs no round 3", but the type-only push needed one. Fix: add a "Round 3" line on cb223465 (diff-only, Approve, 23/23, typecheck no new errors), and either drop that clause or say why round 3 was needed.
+
+Journey score: still **9.5/10** from round 1. Nothing a user sees changed in this diff.
+
+**Verdict: Approve.** No open Important. The Nit is optional.
+
+Reviewer: Approve cb2234654ed6487ee67be5d5623be24835ac084a
