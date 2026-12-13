@@ -31,3 +31,8 @@ run but not the routes' guards.
 
 Duplicate check: searched BACKLOG*.md, open PRs (STAGING-RESET-STREAMS, IJ-4), main's code; none (L-PIPE11 #6763 merged the
 tool this row extends). Tries: 0 (stopped at Pick: not ready).
+
+## Ruling (Lead 7, 13 Dec)
+The challenge is upheld. STAGING-RESET-STREAMS is re-shaped to **wait on IJ-4, then IJ-5**, and loads the streams as
+**three Sample content staff** (author, reviewer, approver), as recommended. The one-off task that calls the services
+directly is **not taken**: it skips the routes' guards. The row's build is a later lane; Lead 7 starts IJ-4.
