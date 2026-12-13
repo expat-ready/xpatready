@@ -93,3 +93,71 @@ details", but the `<h1>` under it still shows `part.title`, and the engine build
   * Wrong role: `user-A` gets 403; `user-P` on another family's case gets 404.
   * Two sessions saving the same answer: the stale `expectedId` gets 409 "Changed by someone else".
 * **Words:** the overview text has no "Part n of N", no "parts done", and no page total.
+
+## Round 2 (commit e765346418)
+Isolated copy `brk1127b` on :4447 (web build of e765346418; stopped after), finished story loaded three times for clean
+states. Family case as `user-P`; thin case (C-2026-00002) as `user-Q`, officer `user-O`. An engine probe called
+`clientParts` directly for "added pages" (no live data reaches the `~new` path: Priya switched to common-law adds 3
+topics, all with their own base keys). Commit feb98b5522 (review round 2, N3 and N4) landed during the run; see R2-4.
+
+### Breaks
+**R2-1 Minor: B2 is half fixed. Answers on a page that is not finished still give "Start".**
+* Steps: fresh thin case, as `user-Q` answer only the marital status on page 1, and the family name, birth city and
+  passport number (pages 2, 7 and 10). Open the overview. It shows "0 of 17 topics done", the row "Personal details ·
+  In progress", and the button **"Start"**. Answering the last two questions on page 1 turns it into "Continue where you
+  left off" (round 1's B2 steps now pass).
+* Code: `questionnaire.tsx:557`: `begun` counts only pages that are done, but the row's "In progress" counts any answer
+  (`topicState`, `:490`).
+
+**R2-2 Minor: questions added to a section that is only a list still make a second topic with the same name.**
+* Engine probe (scratch `probe2/p.mts`): a person with "Personal details" and "Previous travel" (a list only). An answer
+  adds one ordinary question to "Previous travel". `clientParts` gives the topics `trav` "Previous travel" **and**
+  `trav~new` "Previous travel", so the overview lists "Previous travel" twice.
+* Code: `client-parts.ts:226`: `had` skips base parts that are lists (`!groupKeys.has(x.id)`), so the added questions fall to
+  `{ id: "<section>~new" }`. The new test (`check_pl17_grouping.ts`, round 1 question) covers only a section of single
+  questions. Not met in live data.
+
+**R2-3 Minor: a topic's added page can carry a different name from the topic's first page (fixed by feb98b5522).**
+* Probe: "Employment" and "Education" are short and share a page, which is one topic called "Employment · Education".
+  An answer then drops Employment and adds a question to Education. The first page is called "Education", and the added
+  page "Employment · Education", in the same topic. So the overview row and the first heading read "Education" while
+  the added page's heading reads "Employment · Education".
+* At e765346418: `client-parts.ts:235` (the base page is renamed, the added page keeps `had.topic.title`). On
+  feb98b5522 both read "Education" (N4). Not met in live data.
+
+**R2-4 Minor (on feb98b5522, by reading code and the case data; that web build was not run): a fresh case now reads
+"Continue where you left off".**
+* N3 changed `begun` to `parts.some((s) => s.answered > 0)`. A brand-new thin case already has an answer the officer
+  recorded: "The application · Personal details" has `answered: 1` (case.uses_representative = Yes) before the client
+  opens anything. With N3, the client's first visit says "Continue where you left off". Before N3 it said "Start".
+* With an officer's prefill the same happens on e765346418 too: `user-O` answers "US PR card" (one question) and the
+  client's first visit reads "1 of 19 topics done", "Continue where you left off" (`done > 0`). That button only opens
+  page 1, where the client has never been.
+* A suggested basis (not a fix): count the answers the client gave, or the pages the client passed, not every answer.
+
+**R2-5 Minor: a brothers-and-sisters page names the topic twice in its line, and its heading does not say whose it is.**
+* Family case, `?part=45`: the line reads "Priya Raman's brothers and sisters · Brothers and sisters" and the `<h1>` reads
+  "Brothers and sisters". The same happens on 95 and 170. A parent's page reads "Priya Raman's mother" once, as
+  intended.
+* Code: `questionnaire.tsx:501` (`pageLine` leaves out the person only when the topic equals `about_label`); the list
+  relative's topic title is `g.title` (`client-parts.ts:140`).
+
+### Held
+* **B1 heading:** all 170 family pages walked at 375 px. Each `<h1>` equals the API's `topic_title`. No "(i of k)",
+  "Part n of N" or "page n of N" anywhere in `main` or in the document title. Parents read "Priya Raman's mother" and
+  "…'s father" on all 4 of their pages. List pages read the topic ("Personal details", not "Personal details: list").
+  The API's 65 topics each have one name and no count. A topic row and Continue move focus to the `<h1>`.
+* **B2 steps:** with page 1 answered, the button reads "Continue where you left off" and opens `?part=2`. On a fresh
+  thin case it reads "Start", and the hidden pages 14 and 15 ("Nothing to answer") do not count as begun.
+* **B3:** the family overview says "Every topic is answered" under "65 of 65 topics done". Partner B (added by `user-O`,
+  date of birth given, made private) shows "0 of 19 topics done", and the bar's name is "Topics Partner B has done".
+* **B4:** no row on either case shows a number. "The application · Personal details" (1 answered, 3 missing) reads "In
+  progress".
+* **Added pages, live:** Priya switched from married to common-law gives 174 pages and 68 topics. There are no `~new`
+  parts and no topic name twice under any person. "Statutory declaration…" opens `?part=26` and "Other documentary
+  evidence" opens `?part=36`, its first page not done. Both of that topic's pages have the heading "Other documentary
+  evidence". Switched back, it returns to 65 topics.
+* **Probe, a split section with 7 questions added:** all 4 pages are in topic `pd` "Personal details".
+* **Keyboard and zoom:** at 1024 px and 200 % (512 px CSS), Continue is the 3rd Tab and Enter opens `?part=2` with
+  focus on `<h1>`. Nothing scrolls sideways. Back returns to the overview; Forward and reload keep `?part=2`.
+  No page errors.

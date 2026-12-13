@@ -138,7 +138,9 @@ export function clientParts<V extends QuestionnaireView>(v: V, base?: PartMap, s
       if (groups.length === 1) {
         const g = groups[0], units = run.map((s) => ({ id: s.section, title: s.title, from: s, questions: s.questions }));
         const id = g.section, title = run.length === 1 ? g.title : run[0].about_label;
-        push(partOf(id, title, units, g.group, { id, title }));
+        // Breaker R2-5: the topic is named for whom ("Client A's brothers and sisters"), as a parent's is, so the page's
+        // heading says whose it is and its line does not name the topic twice.
+        push(partOf(id, title, units, g.group, { id, title: run[0].about_label }));
       } else if (!groups.length) {
         // QA-1127: a relative is one topic; its pages hold at most PART_BOXES boxes each (a mother: 7 questions, 15 boxes).
         const topic = { id: run[0].section, title: run[0].about_label };
@@ -224,7 +226,9 @@ function byBase(run: ViewSection[], base: PartMap, groupKeys: Set<string>): View
     // so the overview never lists the same topic twice; a section with no pages yet is a new topic.
     else {
       const had = s.questions.map((x) => base.get(`${s.subjectId}|${x.fact}`)).find((x) => x && !groupKeys.has(x.id));
-      add(bucket(`${s.section}~new`, s.title, had ? had.topic ?? { id: had.id, title: had.title } : { id: `${s.section}~new`, title: s.title }, null, s), s, q);
+      // Breaker R2-2: a section that is only a list has no single question in the base; its list is the topic to join.
+      const topic = had ? had.topic ?? { id: had.id, title: had.title } : groupKeys.has(s.section) ? { id: s.section, title: s.title } : { id: `${s.section}~new`, title: s.title };
+      add(bucket(`${s.section}~new`, s.title, topic, null, s), s, q);
     }
   }
   // A topic that is one base page (short sections sharing it) is named for what it asks now: a section an answer took

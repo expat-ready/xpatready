@@ -474,6 +474,8 @@ const partKey = (s: Section) => `${s.subjectId}|${s.section}`;
  *  server) reads each page as its own topic. */
 const topicKey = (s: Section) => `${s.subjectId}|${s.topic ?? s.section}`;
 const topicTitle = (s: Section) => s.topic_title ?? s.title;
+/** The channels a client's own answer is saved on (the questionnaire, a person's own link, a client re-confirming staff's answer). */
+const CLIENT_CHANNELS = new Set(["questionnaire", "own_link", "client_reconfirm"]);
 /** The topics of a view in the order their first page shows, each with its pages (indexes into `parts`). */
 function topicsOf(parts: Section[]): { key: string; subjectId: string; title: string; pages: number[] }[] {
   const out = new Map<string, { key: string; subjectId: string; title: string; pages: number[] }>();
@@ -554,8 +556,9 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
   const done = topics.filter((t) => topicState(t.pages.map((i) => parts[i]), passed, view.checks).done).length;
   const next = parts.findIndex((s) => !partState(s, passed, view.checks).done);
   // Breaker B2 (QA-1127): a topic holds several pages, so answers given with no topic done yet still continue, not start.
-  // Review round 2 (N3): one answer on a page is begun too, the same test the topic row's "In progress" uses.
-  const begun = done > 0 || parts.some((s) => s.answered > 0);
+  // Review round 2 (N3) and breaker R2-1, R2-4: begun means the client (or the person on their own link) gave an answer,
+  // even on a page not finished; an officer's answer alone, or a topic done by staff, still reads Start.
+  const begun = parts.some((s) => s.questions.some((q) => [q.answer, ...q.rows.map((r) => r.answer)].some((a) => !!a && CLIENT_CHANNELS.has(a.channel))));
   // C6.16: a person kept private from the client has no parts here, only their progress; Send to … sits under each adult.
   const privacy = usePeoplePrivacy(link ? null : view.case.id);
   const priv = view.private_people ?? [];

@@ -146,6 +146,21 @@ prop("property 1 (QA-1127 BR-3): a page is in one topic: it holds one section's 
   const t = clientParts({ ...v, sections: [{ ...v.sections[0], questions: [] }, more] } as QuestionnaireView, base).sections;
   ok("1 fail (QA-1127 N4): a topic reads one way on every page: the added page takes the name its topic shows now", new Set(t.map((x) => x.topic)).size === 1 && t.length === 2 && t.every((x) => x.topic_title === "Title of s1"), t.map((x) => `${x.section}>${x.topic}:${x.topic_title}`));
 }
+{ // QA-1127 breaker R2-5: a list relative (brothers and sisters) is a topic named for whom, as a parent is.
+  const v = viewOf([{ sections: [{ singles: [{ hidden: false, required: true, answer: null, problem: false }], grouped: 0 }], relatives: [], sibling: true }]);
+  const sib = clientParts(v).sections.filter((x) => x.subjectId.endsWith("/sibling"));
+  ok("1 fail (QA-1127 R2-5): the brothers-and-sisters topic is named for whom (its about label), not the list's title", sib.length === 1 && sib[0].topic_title === sib[0].about_label, sib.map((x) => `${x.title}:${x.topic_title}`));
+}
+{ // QA-1127 breaker R2-2: questions an answer adds to a section that is only a list join the list's topic, so the
+  // overview never lists "Previous travel" twice.
+  const one = { hidden: false, required: true, answer: null, problem: false };
+  const v = viewOf([{ sections: [{ singles: [one, one], grouped: 0 }, { singles: [], grouped: 2 }], relatives: [], sibling: false }]);
+  const base = partMapOf(clientParts(v)), s1 = v.sections[1];
+  const more = { ...s1, questions: [...s1.questions, { ...v.sections[0].questions[0], section: s1.section, fact: "person.added_to_list" }] } as ViewSection;
+  const t = clientParts({ ...v, sections: [v.sections[0], more] } as QuestionnaireView, base).sections;
+  const titles = new Map<string, Set<string>>(); t.forEach((x) => (titles.get(x.topic_title ?? x.title) ?? titles.set(x.topic_title ?? x.title, new Set()).get(x.topic_title ?? x.title)!).add(x.topic ?? x.section));
+  ok("1 fail (QA-1127 R2-2): questions added to a section that is only a list join its topic (no topic named twice)", t.some((x) => x.section.includes("~new")) && [...titles.values()].every((k) => k.size === 1), t.map((x) => `${x.section}>${x.topic}:${x.topic_title}`));
+}
 // CI r1c on #6405: a follow-up its condition asks for (the details a "yes" requires) was cut onto the next part, so the
 // part with the "yes" could not name it as missing. With the condition's reads given, it stays with the question it reads.
 ok("1 follow-up: a question whose condition reads the one before it is never cut from it (10 questions, follow-up 6th)", (() => {
