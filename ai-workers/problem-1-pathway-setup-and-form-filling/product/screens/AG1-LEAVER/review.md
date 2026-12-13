@@ -82,3 +82,25 @@ Scope: `prototype/studio/api/src/front-office/sales/work-handover.ts:43-49` and 
 - The PR body's new "CI fix after ready" section matches the diff.
 
 Reviewer: Approve 0576c60710dba4e454bf319db386f4f77871e61c
+
+## Diff-only re-review 0f18b0a (diff 3a9a241..0f18b0a, REVIEW.md round after Approve, P-293)
+0 Important, 0 Nit, 0 Pre-existing.
+
+Scope: `studio/ports/contracts/work-handover-port.contract.ts` (new), `studio/ports/work-handover.ts:45-71`, `studio/tests/check_ag1_leaver_handover.ts:47-53,324-362`, and the PR body file. Why it changed: CI `fast` failed on 3a9a241 because PF-0c (one shared contract per port with a real adapter, `tools/check-port-contracts.mjs`) found no contract for WorkHandoverPort.
+- **The contract follows the port file and adds no new rule.** Each of the six cases comes from `ports/work-handover.ts`:
+  - kind and keys: `:21-24`.
+  - `open` returns a count, and 0 for someone with no work: `:25`.
+  - `apply` runs inside the caller's transaction, and a failure moves nothing: `:3-4`, `:27`.
+  - skip sends work to Unassigned: `:8`.
+  - `prepare` never throws: `:29-31`.
+  - The "to a person: none unassigned" case is the opposite of `:8`. The skip case allows `unassigned` 0 with the work left in `needs`, as `:16-18` allows. That fits bookings (`booking/work-handover.ts` header).
+- **It would catch a broken adapter.** The "to a person" case and the rollback case both require `moved >= 1`. So an adapter that moves nothing cannot pass either case by default. The rollback case checks that the count is back where it started after a thrown transaction. The `prepare` case returns early for adapters with no `prepare`, which the port allows ("when there is one"). Only bookings has a `prepare`, and it is exercised.
+- **The harness is honest.** Each real case seeds a fresh leaver and a fresh receiver. The bookings seed makes the receiver a co-host of a new type and gives them hours all week. Because the bookings "to a person" and rollback cases passed with `moved >= 1`, the booking really moved through `handOverHost`. The registry assertion pins `leads`, `tasks` and `cases` to the handlers named in the test. `bookings` is built by a factory, so it runs through the registry.
+- **The fake stays faithful.** Work is now counted per leaver. The move is held in `pendingTransaction` and happens only when the transaction commits. Any other `tx` (the real Prisma transaction in L7) moves at once, as before. L7's `fail` throws before any move, and `applied` is still recorded. L7's checks all pass. The fake and `pendingTransaction` are used only by this test (grep). For the fake, the harness's `nobody` empties a new id through the fake's own skip. That is honest, because `open` reads 0 only once that has been applied.
+- **Checks run on 0f18b0a:**
+  - `node tools/check-port-contracts.mjs`: exit 0, WorkHandoverPort ×6, 0 problems.
+  - `tests/check_ag1_leaver_handover.ts`: 94 PASS, 0 FAIL, exit 0.
+  - The two mutations in the PR body were checked by reading the code, not run: a fake that moves at once fails the rollback case (after 0 ≠ before 2), and a task handler that reports work as unassigned fails "none unassigned".
+- The PR body's "Second CI fix" section matches the diff.
+
+Reviewer: Approve 0f18b0a8532ff3f4f98c61ccebfe86c3e2ed81ed
