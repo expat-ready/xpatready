@@ -18,3 +18,16 @@ Rows still needed (from the reviews; not changed here):
 - each person's sex-identifier questions are asked before the application's "Is this a request…" (round 1, P2);
 - "About the application" starts with a part called "Personal details" that holds the application's own questions (fresh reviewer, F-P1);
 - `/api/demo/status` returns 403 on every client load (round 1, P1).
+
+## Comment 2 (13 Dec, after the full check's part 4 failure; posted by the Lead)
+
+The full check on 65dc08690a failed in part 4: `check_bk16_family_forms_api.ts` gave 21/30. The fix is a re-capture of the BK-16 fixture (PR body item 10). The fresh reviewer then read `git diff 65dc08690a..28a4272964` and found 0 Important:
+- each of the four releases has one moved placement (person.full_name into personal_details) and new hashes;
+- the check gives 30/30 on a fresh copy;
+- with the old fixture put back, it fails 21/30, as CI did.
+
+The P-911 hook refused this lane's own post of the line below.
+
+Reviewer: Approve 28a4272964673d311379febf943860c9d7d30442
+
+The commit after 28a4272964 adds only this section, which is a records file and no code.
