@@ -11,15 +11,21 @@ Built to the row word for word: one request, `work: { to: <staff id> } | "skip"`
 2. One handler per module: tasks (`platform/tasks/handover.ts`, PF-29e's move), leads and prospects with the rotations (`front-office/sales/work-handover.ts`), the case team (`team-handover.ts`, beside the engine's team rules), bookings and types (`front-office/booking/work-handover.ts`, with FO-3's own check in `BookingService.handOverHost`).
 3. `platform/identity/work-handover.ts`: the read (`GET /api/platform/staff/:id/open-work`), `applyWork` under a savepoint (a module's refusal or failure moves nothing and the lock-out stands), and `POST …/:id/hand-over` for a deactivated person's work later.
 4. "From <name>" on the Unassigned leads, tasks and cases lists, from the hand-over's own audit line (no migration).
-5. The dialog: "Hand all open work to ___" with the suggestion, the list per kind, "Skip: leave it all unassigned".
+5. The dialog: "Hand all open work to ___" with the suggestion and why, the list per kind with its notes, "Hand over and deactivate" or "Deactivate and leave them unassigned"; the toast says what moved, what still needs a person, or that nothing moved.
 
 ## Done when (this row); stop after 3 tries on any one failing check
 Done when: `tests/check_ag1_leaver_handover.ts` and `tests/check_ag1_leaver_dialog_browser.ts` pass on a fresh isolated copy, each business rule with a pass and a fail.
 
 Mutation: platform/identity/work-handover.ts applyWork without the savepoint rollback -> L7 pass "a module failing → the person is deactivated" fails (exit 1)
+Mutation: web deactivate-dialog.tsx without the suggestion's pre-selection -> AG1D-1 fails (exit 1)
 
 ## Checks
-In progress.
+* `tests/check_ag1_leaver_handover.ts`: 19 PASS, 0 FAIL (exit 0). Fail-first with main's app code under the new test: 10 PASS, 9 FAIL (L5 "no slots" already held on main: FO-3a1d's slots read only active hosts).
+* `tests/check_ag1_leaver_dialog_browser.ts` (isolated copy :4812, keyboard only, axe at 1440, 1024, 375 px): 5 PASS, 0 FAIL (exit 0). Fail-first with main's web: 2 PASS, 3 FAIL.
+* `tests/check_tk8_deactivate_handover_browser.ts` (PF-29f's dialog, new words): 9 PASS, 0 FAIL (exit 0).
+* `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now (exit 0). Web `tsc --noEmit`: exit 0.
+* `module-cards.py pr`: refused on `api/src/MODULE.cases.md: 41 lines, over 40`, which is the same 41 lines on main (1ddfa8c570); this PR does not change that card (its row items are in `api/src/MODULE.cases.rows/AG1-LEAVER.md`).
+* Related suites: in progress.
 
 ## Questions
 None yet.
