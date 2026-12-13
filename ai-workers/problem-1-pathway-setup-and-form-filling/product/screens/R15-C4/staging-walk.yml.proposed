@@ -142,13 +142,18 @@ jobs:
           cd "$STUDIO"
           printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_r15_staging_walk.ts "$URL" | tee "$RUNNER_TEMP/walk.txt"
           rc=${PIPESTATUS[1]}
-          # R15-C4: the deactivation walk, only while no deploy run is open (checked again: the browser walk took minutes)
-          open=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          # R15-C4: the deactivation walk, only while no deploy run and no staging-wall-user run is open (checked again: the
+          # browser walk took minutes; a leaver-kind seed run signs in as the smoke user and the leaver, review Nit 1, break M4)
+          open=0
+          for wf in deploy.yml staging-wall-user.yml; do
+            n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            open=$((open + n))
+          done
           if [ "$open" = 0 ]; then
             printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_r15c4_deactivation_walk.ts "$URL" | tee -a "$RUNNER_TEMP/walk.txt"
             rc2=${PIPESTATUS[1]}
           else
-            echo "SKIP  walk: deactivated: $open deploy run(s) opened during the walk, so the deactivation walk did not sign in (R15-C4)" | tee -a "$RUNNER_TEMP/walk.txt"
+            echo "SKIP  walk: deactivated: $open deploy or staging-wall-user run(s) open, so the deactivation walk did not sign in (R15-C4)" | tee -a "$RUNNER_TEMP/walk.txt"
             rc2=0
           fi
           [ "$rc" != 0 ] || rc=$rc2

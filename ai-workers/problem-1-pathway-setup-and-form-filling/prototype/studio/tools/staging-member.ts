@@ -56,16 +56,20 @@ export async function memberInTask(d: MemberDeps, a: MemberArgs): Promise<Member
   if (!firmId) return { code: 3, words: `Refused: no firm has the key ${a.firm} here, so no leaver can be made.` };
   const db = d.db as unknown as PrismaClient;
   const state = await withFirm(firmId, () => db.$transaction(async (tx) => ({
+    firm: await tx.platformFirm.findFirst({ where: { id: firmId }, select: { status: true } }),
     inviter: await tx.platformStaff.findFirst({ where: firmScope(firmId, { id: a.inviter }), select: { id: true, status: true, grants: { where: { endedAt: null }, select: { role: true } } } }),
     staff: await tx.platformStaff.findFirst({ where: firmScope(firmId, { email }), select: { id: true, status: true, grants: { where: { endedAt: null }, select: { role: true } } } }),
     open: (await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from platform_invitation where firm_id = ${firmId}::uuid and email = ${email} and accepted_at is null and revoked_at is null and expires_at > now()`)[0]?.n ?? 0,
   })));
+  // break M2: a firm whose staff cannot sign in (locked, closed) gets no invitation (it would hold a seat, its accept fail)
+  if (!state.firm || ["SECURITY_LOCK", "DELETED", "ABANDONED", "PROVISIONING"].includes(String(state.firm.status))) return { code: 2, words: `Refused: ${a.firm} is ${String(state.firm?.status ?? "missing").toLowerCase()}, so its staff cannot sign in; nothing was written.` };
   if (!state.inviter || String(state.inviter.status) !== "ACTIVE") return { code: 2, words: `Refused: the inviter is not an active staff member of ${a.firm} (the smoke user must be on this firm); nothing changed.` };
   if (state.inviter.id === state.staff?.id) return { code: 2, words: "Refused: the leaver is the inviter itself (the smoke user is never the leaver); nothing changed." };
   if (state.staff) {
     const roles = state.staff.grants.map((g) => String(g.role));
-    if (String(state.staff.status) === "ACTIVE" && roles.includes(LEAVER_ROLE) && !roles.includes("OWNER")) return { code: 4, words: `${a.firm}: that email is already its active Case officer (made earlier); nothing changed.` };
-    return { code: 2, words: `Refused: that email is on ${a.firm}'s staff, but not as an active Case officer (${String(state.staff.status).toLowerCase()}; a walk that stopped leaves them deactivated: reactivate them in Team); nothing changed (the tech lead decides).` };
+    // break M1: exit 4 only for exactly the leaver's role, never a Case officer who also holds Admin or another role
+    if (String(state.staff.status) === "ACTIVE" && roles.length === 1 && roles[0] === LEAVER_ROLE) return { code: 4, words: `${a.firm}: that email is already its active Case officer (made earlier); nothing changed.` };
+    return { code: 2, words: `Refused: that email is on ${a.firm}'s staff, but not as an active Case officer with no other role (${String(state.staff.status).toLowerCase()}, ${roles.join(", ") || "no role"}; a walk that stopped leaves them deactivated: reactivate them in Team); nothing changed (the tech lead decides).` };
   }
   if (state.open > 0) return { code: 2, words: `Refused: ${a.firm} has an open invitation for that email (an earlier run whose accept failed); nothing changed. Tell the tech lead: revoke it in Team, or wait for it to expire.` };
   // The inviter as the guard would see them: their roles and the firm keys those roles hold (service.ts authenticateIn).

@@ -8,6 +8,7 @@
 //   * --dry-run writes nothing; a real run invites one Case officer as the inviter and accepts it in the same process
 //     (one active staff member holding CASE_OFFICER only, one provider user, the invitation used); a second run changes
 //     nothing (exit 4); the same email deactivated (a walk that stopped) is exit 2 naming it, never exit 4;
+//   * break M1: a Case officer who also holds another role is never "made earlier"; break M2: a locked firm gets nothing;
 //   * the invitation's plain token, or its hash, is never printed, returned or in an audit line.
 // A scratch database, a random sealing key, no network, no AWS account, no model call, US$0.
 //   tsx --tsconfig api/tsconfig.json studio/tests/check_staging_leaver_member.ts
@@ -104,6 +105,21 @@ try {
   const again = await T.memberInTask(deps(), args());
   ok("R15-C4 leaver idempotent: a second run changes nothing (exit 4, one invitation, one staff member, no new provider user)",
     again.code === 4 && invites() === 1 && leaverRows() === 1 && fake.users.size === users + 1, again);
+  // break M1: the leaver's email holding Case officer AND another role (Admin) is never "made earlier" (exit 4)
+  sql(`insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) select gen_random_uuid(), firm_id, id, 'ADMIN', 'test' from platform_staff where email = '${LEAVER}'`);
+  const wider = await T.memberInTask(deps(), args());
+  ok("R15-C4 leaver (break M1) fail: a Case officer who also holds Admin is refused (exit 2, naming the roles), never exit 4", wider.code === 2 && /no other role/.test(wider.words) && /ADMIN/.test(wider.words), wider);
+  sql(`update platform_role_grant set ended_at = now(), ended_by = 'test' where role = 'ADMIN' and staff_id = (select id from platform_staff where email = '${LEAVER}')`);
+  const back = await T.memberInTask(deps(), args());
+  ok("R15-C4 leaver (break M1) pass: with only Case officer again it is exit 4", back.code === 4, back);
+  // break M2: a locked firm (its staff cannot sign in) gets no invitation, dry or real
+  const firmWas = sql(`select status from platform_firm where key = '${FIRM}'`);
+  sql(`update platform_firm set status = 'SECURITY_LOCK' where key = '${FIRM}'`);
+  const lockedReal = await T.memberInTask(deps(), args({ email: "locked-leaver@staging-walk.example.com" }));
+  const lockedDry = await T.memberInTask(deps(), args({ email: "locked-leaver@staging-walk.example.com", dryRun: true }));
+  sql(`update platform_firm set status = '${firmWas}' where key = '${FIRM}'`);
+  ok("R15-C4 leaver (break M2) fail: a firm under a security lock is refused (exit 2), dry or real, and no invitation is written",
+    lockedReal.code === 2 && lockedDry.code === 2 && /security_lock/.test(lockedReal.words) && count("select count(*) from platform_invitation where email = 'locked-leaver@staging-walk.example.com'") === 0, { lockedReal, lockedDry });
   const self = await T.memberInTask(deps(), args({ email: "representative@sample-firm.example.com" }));
   ok("R15-C4 leaver fail: the inviter's own email (the smoke user) is never the leaver: exit 2", self.code === 2 && /inviter itself/.test(self.words), self);
   sql(`update platform_staff set status = 'DEACTIVATED', deactivation_reason = 'a stopped walk' where email = '${LEAVER}'`);

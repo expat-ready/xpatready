@@ -1,7 +1,5 @@
-diff --git a/.github/workflows/staging-walk.yml b/.github/workflows/staging-walk.yml
-index a6b2462d3e..ff303d1d7c 100644
---- a/.github/workflows/staging-walk.yml
-+++ b/.github/workflows/staging-walk.yml
+--- a/.github/workflows/staging-walk.yml	2026-12-13 06:21:23.390070362 +0000
++++ b/.github/workflows/staging-walk.yml	2026-12-13 06:21:23.391509905 +0000
 @@ -21,6 +21,13 @@
  # the walk keeps every sign-in and sign-out within 4 minutes of its start (#6448 review finding 2; the walk's header).
  # One walk at a time (concurrency group staging-walk), so two walks never add and remove passkeys on the same user at once.
@@ -16,7 +14,7 @@ index a6b2462d3e..ff303d1d7c 100644
  # Cost: GitHub minutes (public repository: US$0); AWS: one secret read and a few Cognito calls per walk.
  name: staging-walk
  on:
-@@ -99,7 +106,7 @@ jobs:
+@@ -99,7 +106,7 @@
            set -euo pipefail
            npm ci --prefix "$STUDIO" --ignore-scripts --no-audit --no-fund
            cd "$STUDIO" && ./node_modules/.bin/playwright install chromium
@@ -25,7 +23,7 @@ index a6b2462d3e..ff303d1d7c 100644
          env:
            WALK_SHOTS: ${{ runner.temp }}/staging-walk
            GH_TOKEN: ${{ github.token }}
-@@ -130,10 +137,21 @@ jobs:
+@@ -130,10 +137,26 @@
            session=""
            # every field masked in this job's log before anything else runs (the walk prints none of them)
            for f in email password totpKey; do v=$(printf '%s' "$s" | jq -r --arg f "$f" '.[$f] // empty | strings'); [ -z "$v" ] || echo "::add-mask::$v"; done
@@ -34,23 +32,26 @@ index a6b2462d3e..ff303d1d7c 100644
            cd "$STUDIO"
            printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_r15_staging_walk.ts "$URL" | tee "$RUNNER_TEMP/walk.txt"
            rc=${PIPESTATUS[1]}
-+          # R15-C4: the deactivation walk, only while no deploy run is open (checked again: the browser walk took minutes)
-+          open=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
++          # R15-C4: the deactivation walk, only while no deploy run and no staging-wall-user run is open (checked again: the
++          # browser walk took minutes; a leaver-kind seed run signs in as the smoke user and the leaver, review Nit 1, break M4)
++          open=0
++          for wf in deploy.yml staging-wall-user.yml; do
++            n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
++            open=$((open + n))
++          done
 +          if [ "$open" = 0 ]; then
 +            printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_r15c4_deactivation_walk.ts "$URL" | tee -a "$RUNNER_TEMP/walk.txt"
 +            rc2=${PIPESTATUS[1]}
 +          else
-+            echo "SKIP  walk: deactivated: $open deploy run(s) opened during the walk, so the deactivation walk did not sign in (R15-C4)" | tee -a "$RUNNER_TEMP/walk.txt"
++            echo "SKIP  walk: deactivated: $open deploy or staging-wall-user run(s) open, so the deactivation walk did not sign in (R15-C4)" | tee -a "$RUNNER_TEMP/walk.txt"
 +            rc2=0
 +          fi
 +          [ "$rc" != 0 ] || rc=$rc2
            set -e
            s=""
            { echo "### Staging walk (R1.5-PROOF, report only)"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-diff --git a/.github/workflows/staging-wall-user.yml b/.github/workflows/staging-wall-user.yml
-index 4ced5c1628..5b98375676 100644
---- a/.github/workflows/staging-wall-user.yml
-+++ b/.github/workflows/staging-wall-user.yml
+--- a/.github/workflows/staging-wall-user.yml	2026-12-13 06:21:23.390101658 +0000
++++ b/.github/workflows/staging-wall-user.yml	2026-12-13 06:21:23.393024503 +0000
 @@ -15,6 +15,13 @@
  #     run per group, so a waiting job would cancel a waiting deploy).
  #   * Needs staging to run an image holding --accept-in-task (the merge of this file's PR, deployed to staging).
@@ -65,7 +66,7 @@ index 4ced5c1628..5b98375676 100644
  # Cost: GitHub minutes (public repository: US$0) and one Fargate task of a few minutes (Sample sizes).
  name: staging-wall-user
  on:
-@@ -25,6 +32,12 @@ on:
+@@ -25,6 +32,12 @@
          type: boolean
          required: true
          default: true
@@ -78,7 +79,7 @@ index 4ced5c1628..5b98375676 100644
  permissions: {}
  concurrency: { group: staging-wall-user, cancel-in-progress: false }
  env:
-@@ -41,6 +54,7 @@ jobs:
+@@ -41,6 +54,7 @@
        STAGING_URL: ${{ vars.STAGING_URL }}
        SMOKE_INSECURE: ${{ vars.STAGING_SELF_SIGNED }}
        WALL_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
@@ -86,7 +87,7 @@ index 4ced5c1628..5b98375676 100644
        GH_TOKEN: ${{ github.token }}
      steps:
        - name: main only, staging only
-@@ -49,15 +63,18 @@ jobs:
+@@ -49,15 +63,18 @@
            [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::staging-wall-user runs from main only (staging's role trusts main)"; exit 1; }
            [ -n "$STAGING_URL" ] || { echo "::error::the repository variable STAGING_URL is empty"; exit 1; }
            [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is empty"; exit 1; }
@@ -111,7 +112,7 @@ index 4ced5c1628..5b98375676 100644
        - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
          with:
            persist-credentials: false
-@@ -71,14 +88,14 @@ jobs:
+@@ -71,14 +88,14 @@
              --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
            for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
            { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"

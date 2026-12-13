@@ -10,9 +10,11 @@
 //      when the list shows one;
 //   2. the manager deactivates the leaver (POST /api/platform/staff/<id>/deactivate with a reason: 200);
 //   3. at the next request the leaver's kept token answers 401 on GET /api/platform/me, and their case reads with it are
-//      refused (401 or 403). One person holds one session at a time (a newer sign-in ends the older one, identity
-//      service.ts), so the kept token is the leaver's only live session: every device they used ends with it;
-//   4. the manager reactivates them (200); the kept token stays refused (401), and a fresh sign-in reads me again (200),
+//      refused (401 or 403), for the deactivation (STAFF_NOT_ACTIVE on me; never SIGNED_IN_ELSEWHERE). One person holds
+//      one session at a time (a newer sign-in ends the older one, identity service.ts), so the kept token is the leaver's
+//      only live session: the clause's "every device" rests on that rule (break M6), not on a second device tried here;
+//   4. the manager reactivates them (200; a lost manager session is signed in once more and tried again); the kept token
+//      stays refused (401 SESSION_REVOKED), and a fresh sign-in reads me again (200),
 //      so the next run starts the same way; then the leaver signs out. A finally reactivates them if a step stopped
 //      between 2 and 4.
 // A step after the deactivation that does not hold is a FAIL and the run exits 1 (the clause itself). A missing leaver, a
@@ -139,57 +141,61 @@ try {
   leaverId = typeof me1.body.staffId === "string" ? me1.body.staffId : "";
   if (me1.status !== 200 || !leaverId) { warn(`the leaver's GET /api/platform/me answered ${said(me1)}`); throw new Stop(); }
   if (me1.body.firmKey !== mMe.body.firmKey) { warn("the leaver is not on the manager's firm, so the manager cannot deactivate them"); throw new Stop(); }
-  if (Array.isArray(me1.body.roles) && (me1.body.roles as unknown[]).includes("OWNER")) { warn("the leaver is an Owner: refused, this walk deactivates only a non-Owner member"); throw new Stop(); }
+  // break M1: only a Case officer with no other role is the leaver (never an Owner, an Admin or anyone else)
+  if (JSON.stringify(me1.body.roles) !== JSON.stringify(["CASE_OFFICER"])) { warn("the leaver is not a Case officer with no other role: refused, this walk deactivates only that member"); throw new Stop(); }
   if (me1.body.staffId === mMe.body.staffId) { warn("the leaver is the manager: refused"); throw new Stop(); }
-  const devices = lTokens.length;
-  for (const [i, t] of lTokens.entries()) {
-    const a = await call("GET", "/api/platform/me", { bearer: t });
-    if (a.status !== 200) { warn(`before: the leaver's token ${i + 1} of ${devices} answered ${said(a)} on GET /api/platform/me, not 200`); throw new Stop(); }
-  }
+  const live = await call("GET", "/api/platform/me", { bearer: l1.token });
+  if (live.status !== 200) { warn(`before: the leaver's token answered ${said(live)} on GET /api/platform/me, not 200`); throw new Stop(); }
   const list = await call("GET", "/api/runtime/cases", { staffSession: l1.token });
   if (list.status !== 200) { warn(`before: the leaver's case list GET /api/runtime/cases answered ${said(list)}, not 200`); throw new Stop(); }
   const ids = JSON.stringify(list.body).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g) ?? [];
   let caseId = "";
   for (const id of ids.slice(0, 5)) { if ((await call("GET", `/api/runtime/cases/${id}`, { staffSession: l1.token })).status === 200) { caseId = id; break; } }
-  pass(`before: the leaver is signed in on ${devices} device(s): GET /api/platform/me 200 with each token, their case list 200${caseId ? " and one case read 200" : " (no case of theirs to read; the list is the case read)"}`);
+  pass(`before: the leaver's one live session (one person holds one session at a time) reads GET /api/platform/me 200 and their case list 200${caseId ? " and one case read 200" : " (no case of theirs to read; the list is the case read)"}`);
 
-  // 2. the manager deactivates them
+  // 2. the manager deactivates them. Marked before the call: a timeout after the server committed, or an odd answer,
+  //    still reaches the finally's reactivation (break M3; a reactivation of someone never deactivated answers 409).
   if (CONTROL === "skip-deactivate") console.log("INFO  walk: deactivated: CONTROL run (R15C4_CONTROL=skip-deactivate): the deactivation is skipped, so the next steps must FAIL");
   else {
+    deactivated = true;
     const d = await call("POST", `/api/platform/staff/${leaverId}/deactivate`, { bearer: mTok, body: { reason: "R15-C4 staging walk: a deactivated member is signed out at the next request (reactivated at once)" } });
     if (d.status !== 200 || d.body.status !== "DEACTIVATED") { warn(`the manager's POST /api/platform/staff/<id>/deactivate answered ${said(d)}, not 200`); throw new Stop(); }
-    deactivated = true;
     pass("the manager deactivated the leaver: POST /api/platform/staff/<id>/deactivate 200, status DEACTIVATED");
   }
 
-  // 3. the next request, every device
-  for (const [i, t] of lTokens.entries()) {
-    const a = await call("GET", "/api/platform/me", { bearer: t });
-    if (a.status === 401) pass(`the leaver's kept token (device ${i + 1} of ${devices}) answers 401 on GET /api/platform/me at the next request (${a.code || "no code"})`);
-    else fail(`the leaver's kept token (device ${i + 1} of ${devices}) answers ${said(a)} on GET /api/platform/me after the deactivation, not 401`);
-  }
+  // 3. the next request. Only the deactivation's own refusal counts (review Nit 2, break M5): 401 STAFF_NOT_ACTIVE on
+  //    me; a case read refused 401 or 403 with any code but SIGNED_IN_ELSEWHERE (a newer sign-in would end it too).
+  const a = await call("GET", "/api/platform/me", { bearer: l1.token });
+  if (a.status === 401 && a.code === "STAFF_NOT_ACTIVE") pass("the leaver's kept token answers 401 on GET /api/platform/me at the next request (STAFF_NOT_ACTIVE)");
+  else fail(`the leaver's kept token answers ${said(a)} on GET /api/platform/me after the deactivation, not 401 STAFF_NOT_ACTIVE`);
   for (const [path, what] of [["/api/runtime/cases", "case list"], ...(caseId ? [[`/api/runtime/cases/${caseId}`, "case read"]] : [])] as [string, string][]) {
-    for (const [i, t] of lTokens.entries()) {
-      const a = await call("GET", path, { staffSession: t });
-      if (refused(a)) pass(`the leaver's ${what} (GET ${path.replace(/[0-9a-f-]{36}/, "<id>")}, device ${i + 1}) with the kept session is refused at the next request: ${said(a)} (401 or 403)`);
-      else fail(`the leaver's ${what} (GET ${path.replace(/[0-9a-f-]{36}/, "<id>")}, device ${i + 1}) with the kept session answers ${said(a)} after the deactivation, not 401 or 403`);
-    }
+    const c = await call("GET", path, { staffSession: l1.token });
+    const shown = path.replace(/[0-9a-f-]{36}/, "<id>");
+    if (refused(c) && c.code !== "SIGNED_IN_ELSEWHERE") pass(`the leaver's ${what} (GET ${shown}) with the kept session is refused at the next request: ${said(c)} (401 or 403)`);
+    else fail(`the leaver's ${what} (GET ${shown}) with the kept session answers ${said(c)} after the deactivation, not 401 or 403 for the deactivation`);
   }
 } catch (e) {
   if (!(e instanceof Stop)) fail(`stopped: ${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160)}`);
 } finally {
-  // 4. reactivated (also when a step stopped after the deactivation), the kept token still refused, a fresh sign-in reads me
+  // 4. reactivated (also when a step stopped after the deactivation call), the kept token still refused, a fresh sign-in
+  //    reads me. A manager session lost meanwhile is signed in once more and the reactivation tried again (review Nit 3).
   if (deactivated) {
     try {
-      const r = await call("POST", `/api/platform/staff/${leaverId}/reactivate`, { bearer: mTok, body: { reason: "R15-C4 staging walk: reactivated after the check" } });
+      const reactivate = () => call("POST", `/api/platform/staff/${leaverId}/reactivate`, { bearer: mTok, body: { reason: "R15-C4 staging walk: reactivated after the check" } });
+      let r = await reactivate();
+      if (r.status === 401) {
+        const m2 = await signIn(manager, "manager");
+        if ("token" in m2) { mTok = m2.token; r = await reactivate(); }
+      }
       const reactivated = r.status === 200 && r.body.status === "ACTIVE";
       if (reactivated) pass("reactivated: POST /api/platform/staff/<id>/reactivate 200, status ACTIVE");
-      else fail(`reactivate answered ${said(r)}: the leaver stays deactivated (reactivate them in Team, or the next run warns at their sign-in)`);
+      else if (r.status === 409 && r.code === "NOT_DEACTIVATED") warn("reactivate: the leaver was not deactivated (the deactivation did not land); nothing to undo");
+      else fail(`reactivate answered ${said(r)}: the leaver stays deactivated (reactivate them in Team; until then the next run warns at their sign-in)`);
       if (reactivated) {
         const kept = await call("GET", "/api/platform/me", { bearer: lTokens[0] });
-        if (kept.status === 401) pass("after reactivation the kept token still answers 401 (the deactivation ended that session for good)");
-        else fail(`after reactivation the kept token answers ${said(kept)}, not 401: a reactivation brought an ended session back`);
-        await new Promise((r) => setTimeout(r, 2_200));   // a sign-in in the same second as the revocation is refused (service.ts)
+        if (kept.status === 401 && kept.code === "SESSION_REVOKED") pass("after reactivation the kept token still answers 401 (SESSION_REVOKED: the deactivation ended that session for good)");
+        else fail(`after reactivation the kept token answers ${said(kept)}, not 401 SESSION_REVOKED: a reactivation brought an ended session back`);
+        await new Promise((res) => setTimeout(res, 2_200));   // a sign-in in the same second as the revocation is refused (service.ts)
         const again = await signIn(leaver, "leaver");
         if ("refused" in again) warn(`after reactivation: ${again.refused}`);
         else {
