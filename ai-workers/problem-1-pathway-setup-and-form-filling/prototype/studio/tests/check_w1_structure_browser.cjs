@@ -189,6 +189,9 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await row("Visitors").evaluate((r) => r.scrollIntoView({ block: "center" })); await p.mouse.move(0, 0); await p.waitForTimeout(300);
   const seeLink = row("Visitors").locator("[data-see-where]");
   step("QA-1126: \"See where used\" is visible beside the greyed control with nothing hovered or focused", await p.locator("[data-control-reason]").count() === 0 && await seeLink.isVisible().catch(() => false) && /^See where used for Visitors$/.test((await seeLink.textContent().catch(() => "")).trim()), await seeLink.count());
+  // The link wraps under Edit and the greyed control inside the actions column; it never runs over "Used by" (walk, 1440 px).
+  const clash = await row("Visitor visa").evaluate((r) => { const own = [...r.querySelectorAll("[data-row-action] button")].map((x) => x.getBoundingClientRect()); return [...r.querySelectorAll("[data-used-by-line] > *, [data-loc] > *")].map((x) => x.getBoundingClientRect()).filter((b) => b.width && own.some((a) => b.right > a.left + 1 && b.left < a.right - 1 && b.bottom > a.top + 1 && b.top < a.bottom - 1)).length; });
+  step("QA-1126: on a greyed row the actions and \"See where used\" overlap no other column at 1440 px", clash === 0 && await row("Visitor visa").locator("[data-see-where]").isVisible(), clash);
   await row("Visitors").locator("[data-action]").hover(); await p.locator("[data-control-reason]").waitFor();
   const reasonTip = { text: (await p.locator("[data-control-reason]").innerText()).trim(), controls: await p.locator("[data-control-reason]").locator("a, button, [tabindex]").count() };
   step("QA-1126: hover on the greyed control shows the reason as text only (0 links or buttons in the tooltip)", reasonTip.controls === 0 && reasonTip.text === await reasonOf("Visitors"), JSON.stringify(reasonTip));
