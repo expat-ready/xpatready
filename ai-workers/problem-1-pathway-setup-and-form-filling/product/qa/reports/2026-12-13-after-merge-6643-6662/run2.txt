@@ -1,0 +1,43 @@
+PASS  setup: Visitor visa releasable on this copy
+PASS  setup: a case opens with user-T as representative of record
+PASS  setup A: two invited Case officers join (X to leave, Y stays)
+PASS  A0 pass (both active): a note mentioning X and Y is saved and tells both
+PASS  setup A1: the Owner deactivates X through the Deactivate dialog's route (200)
+PASS  A1 pass (AG-11-45): a note mentioning the deactivated X and active Y is saved; Y is told, X gets nothing
+PASS  A1 pass (AG-11-45): the skip is recorded in the copy's log: notification_skipped, reason deactivated, kind NOTE_MENTION, info level
+PASS  A1 fail (no person or item id): the skip line names neither X nor the client (the firm id and correlation id are every line's context, R1.13)
+NOTE  A1: X's row stays the one from A0 (not refreshed); Y's row was refreshed (one row per person, item and kind)  {"yAt1":"2026-12-12 20:41:45.073-05"}
+PASS  setup A2: the Owner reactivates X (200)
+PASS  A2 fail (read when it runs): reactivated, X is told again (the row comes back unread)
+PASS  A3 pass (AG-11-45): suspended, X gets nothing and the skip says suspended
+NOTE  A3: staff list sees X as  null
+PASS  A4 fail (BR-19 kept, AG-11-46's person path): a person giving a task to the deactivated X is refused 422 on the assignee, nothing written
+PASS  A4 pass: the same task for the active Y is created and Y is told (TASK_ASSIGNED)
+NOTE  A5: callers of the automation path (AG-11-46) in api/src besides tasks/service.ts  ["/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/MODULE.rows/AG11-DEACT.md"]
+PASS  B1 pass (AG-1-32): IMM 5476's licence on the case team is the licence record's number
+PASS  B1 pass (AG-1-32): the licence number changed through the licence record's own door shows on the next render, old number nowhere
+NOTE  B1: audit line for the licence change  "platform.staff.credential_saved {\"own\": false, \"firmId\": \"2147ec08-4d98-4025-96a3-6d34f53c3dee\", \"firmKey\": \"sample-firm\", \"staffId\": \"62ddd589-944c-47a1-91d1-bc19f1295cd6\", \"fieldsChanged\": [\"licenceNumber\"], \"licenceNumberChanged_after\": true}"
+PASS  setup B2: no left line while user-T is active
+PASS  setup B2: the Owner deactivates user-T through the Deactivate route (200)
+PASS  B2 pass (AG-1-51): IMM 5476's representative block is empty, the number nowhere
+PASS  B2 pass (AG-1-51): Ready to file shows the CRITICAL line in the row's words
+PASS  B2 pass (AG-1-51): a filing review is refused 409 in those words; nothing recorded
+PASS  B2 fail (Problem Details): the 409 has the Problem Details shape (type, title, status, detail)
+NOTE  B5: pass on the left line  {"pass":200,"body":"representative_review","leftStillShown":0,"review":409}
+PASS  B5 fail (AG-1-51 holds after a pass): whatever a pass does to the line, the review is still refused 409 and the block stays empty
+PASS  B2 fail (AG-1-58): the departed person cannot be named on a new case: refused in words about leaving
+PASS  B3 pass (next step): Change representative to user-R works; the left line is gone and the block carries user-R's licence
+PASS  B3 fail: choosing the departed user-T back is refused 422 on userId in words about leaving
+PASS  B4 fail (AG-1-58, AG-1-68): not an id, an unknown id, no field, an extra field, another firm's licensed person and a departed licensed person are each refused 4xx; nothing saved
+PASS  B4 fail (words): the departed person is refused 422 with a field message on staffId
+PASS  B4 pass (AG-1-68): a licensed active person is saved; saving the same again is fine (200 twice)
+NOTE  B4: audit lines for the setting  "platform.setting.change,platform.setting.change"
+NOTE  B4: two saves at once (same firm)  {"p1":200,"p2":200,"stored":"null"}
+PASS  B4 cleanup: the default is none again
+PASS  setup C: an invited Admin joins
+PASS  setup C: a second case whose representative user-T then leaves
+PASS  C pass (1440 px): the Admin sees "The representative of record has left the firm: choose a new one." on the case page, marked "Must fix", with no licence number of user-T
+PASS  C pass (1024 px): the Admin sees "The representative of record has left the firm: choose a new one." on the case page, marked "Must fix", with no licence number of user-T
+PASS  C pass (400 px): the Admin sees "The representative of record has left the firm: choose a new one." on the case page, marked "Must fix", with no licence number of user-T
+
+qa 6643+6662: 34 passed, 0 failed
