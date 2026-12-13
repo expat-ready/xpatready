@@ -2,7 +2,7 @@
 
 **qa milestone golden-journeys re-score, all 15 journeys.** Cloud qa copy, main **f49890085ff687b54d1e2ecd22d504d53ba928b4** (read 12 Dec 19:58 UTC, ~01:28 IST 13 Dec). Main's head after #6682 merged (19:13 UTC; #6682 = e4e0d42ab, then #6625). Started by the Founder desk for the current Lead, founder pre-approved (12 Dec 23:55 IST). Live AI off, US$0. Nothing in the app or its tests was changed. Method as in the baseline (P-606): a journey gets a verdict only when all its parts have merged. Every walk and check ran on its own isolated copy (never :4400), headless (a cloud copy has no display). The runners were the ones the walks job uses (`walk.mjs`, `run-gj.mjs`), `gate-b.mjs` for the acceptance packs, or the check's own run line with run-suites' `tsx --tsconfig studio/api/tsconfig.json`.
 
-**pr-suites on f49890085:** PR_SUITES_LINE
+**pr-suites on f49890085:** **green**: run [49019319926](https://github.com/expat-ready/xpatready/actions/runs/49019319926), 26/26 jobs success, completed 13 Dec 00:31 UTC. It sat queued about 4.5 hours behind GitHub's runner backlog. The local walks ran in that time on the same commit, and these verdicts are recorded only after the run went green.
 
 **Verdict, all 15 journeys: 5 pass · 4 part · 2 fail · 4 parts missing (GJ 5/15, unchanged in count).**
 * Pass: GJ1, GJ4, GJ5, GJ6, GJ15 (every step re-run green on f49890085).

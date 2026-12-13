@@ -1,6 +1,6 @@
 Title: qa: milestone golden-journeys re-score 13 Dec — 5 pass · 4 part · 2 fail · 4 parts missing (GJ 5/15) on main f49890085; QA-1066 closed, R1.91 hold lifted; new QA-1085 (j_20 race)
 
-Records only (R1.GJ). No app code, no tests, no tools. Live AI off, US$0. Started by the Founder desk for the current Lead (founder pre-approved, 12 Dec 23:55 IST). The re-score ran on main's head after #6682 merged.
+Records only (R1.GJ). No app code, no tests, no tools. Live AI off, US$0. Started by the Founder desk for the current Lead (founder pre-approved, 12 Dec 23:55 IST). The re-score ran on main's head after #6682 merged; pr-suites on that commit is green: run [49019319926](https://github.com/expat-ready/xpatready/actions/runs/49019319926), 26/26 jobs.
 * Files: `product/qa/golden-journeys-2026-12-13.md`, `qa/BUGS.md` (new QA-1085; QA-1069 narrowed to AG18-CASE), `qa/BUGS-CLOSED.md` (QA-1066), `qa/CAPABILITIES.md` (R1.91 hold lifted), `qa/REGRESSION-HELD.md` (R1.91's j_91 line removed, as its own text says: "Lifted when j_91 is green on main again"), and this body.
 
 ## What
