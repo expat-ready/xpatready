@@ -1,0 +1,64 @@
+Title: migration: runtime: CP1-ACTIVITY — every client act at our client doors leaves an activity event and a case-history line (R1.62)
+
+Migration: `20261213170000_front-office-activity__cp1_activity_view_document` adds one enum value, `FoPortalActivityKind.VIEW_DOCUMENT`. Additive: no table, row, check, trigger or function changes; the new value is not used in the migration's transaction. It ships a `rollback.sql` (stops in words if a VIEW_DOCUMENT event is kept, else puts back the seven-kind enum). Schema baton: written after #6780 (AG17-OFFER, the migration in flight) and marked ready only once it has merged. Shared contract touched: `ports/portal-activity.ts` (`PORTAL_ACTIVITY_KINDS` gains `VIEW_DOCUMENT`, additive), so the Lead reads the diff before merge (P-423).
+
+## Explainer
+What changed: when a client does something at one of our client doors, the firm now sees it twice. It is an entry on the client's activity stream (FO-14's stream, which staff read on the person's engagement) and a line in the case's history. The acts covered are: opening their case on the portal, saving questionnaire answers, opening their documents list, uploading a document, and paying an invoice by card through the pay link. Each act gives exactly one of each, written after the act has succeeded. The write is "fire-and-forget": it never slows down or fails the client's act, and if it fails, the server logs one warning.
+Why: backlog row CP1-ACTIVITY (CR-647, CP-1-89), in the reduced scope Lead 7 set on 13 Dec: portal case view = VIEW; the principal's link: questionnaire save = QUESTIONNAIRE_PROGRESS, upload after it finishes = UPLOAD, documents list = VIEW_DOCUMENT; pay-link webhook = PAID. Only the principal's link logs events; other people on the case get the history line only. The migration adds VIEW_DOCUMENT only.
+What could break: nothing a person does today. A refused act writes nothing. Staff using the same case routes write nothing new. A failed write is a warning, never an error the client sees.
+
+## What and why
+* `front-office/activity/client-acts.ts` (new): `logClientAct(db, act)` writes one event, through FO-14's `recordPortalActivity`, and one audit line in a transaction of their own. The line has action `client.<act>`, entity `fo_portal_activity_event`, the case named, and actor `person:<id>`. It runs in the act's firm and starts after the act's own work has committed. A door passes either the act itself or a lookup, which runs inside the deferred write. Helpers:
+  * `familyAct`: the family link's client login (only an actor whose duty is to answer, only on their own case; the event names the case's client record).
+  * `linkAct`: a person link (the client record only for the principal; history line only otherwise).
+  * `noteFinishedUpload` / `takeFinishedUploads`: the CLIENT_LINK door's onComplete notes a finished upload; its route logs it once the rail has answered, so only after the rail's transaction committed.
+* Doors wired:
+  * Portal `GET /api/portal/cases/:id` → VIEW. This route only: the portal's Still needed read also checks the case through `ClientIdentity.case`, and it is not a second view.
+  * Family link (`/api/runtime`, client login): the eight questionnaire writes (answers, relative answers, rows, none-apply) → QUESTIONNAIRE_PROGRESS. `GET cases/:id/still-needed` (the client's documents list) → VIEW_DOCUMENT. `POST checklist-lines/:id/documents` → UPLOAD.
+  * Person link (`/api/link`): questionnaire writes, `GET documents` and finished tus uploads → history line only (no client record).
+  * Card hook: a confirmed, newly recorded card payment → PAID, after the commit, with the invoice's person and case. A replayed event, a declined card and a payment that cannot be booked write nothing.
+* `ports/portal-activity.ts`, `prisma/schema/front-office-activity.prisma` and the migration: VIEW_DOCUMENT.
+
+## Plan
+1. Kind (port, schema, migration and rollback).
+2. The helper; wire the five doors (portal, family link ×3, pay hook) and the person link's three.
+3. `tests/check_cp1_activity.ts` on an isolated copy: each door, a pass and a fail; cross-firm denial.
+
+## Done when; stop after 3 tries
+Done when: `tests/check_cp1_activity.ts` passes (a Sample client does each act once on the portal and once on a link: exactly one event of the right kind and one audit line naming case and act; a failed act gives none; another firm's staff cannot read the events), and the reviewer agent approves. Stop after 3 tries.
+* On the portal, a case view: **A1 pass**: one VIEW event and one line naming the case, as `person:<client record>`. **A1 fail**: another client's view (the one 404) gives none, and the portal's Still needed read is no second view.
+* On the principal's link, a questionnaire save: **A2 pass**: one QUESTIONNAIRE_PROGRESS event and one line. **A2 fail**: a refused save (a question the case does not ask) gives none, and the case officer's save on the same route gives none.
+* Documents list: **A3 pass**: one VIEW_DOCUMENT event and one line. **A3 fail**: another client's login (refused) gives none.
+* Upload: **A4 pass**: one UPLOAD event and one line. **A4 fail**: a refused upload (the same seen version again, 409) gives none.
+* Pay link: **A5 pass**: a card payment the processor confirmed (the fake rail's "Pay (test card)", posted to the real hook) gives one PAID event and one line. **A5 fail**: a declined card gives none.
+* A person link (the spouse; no client record): **A6 pass**: a save, the documents list and a finished upload each give one history line and no event. **A6 fail**: before "Read this first" (403), and a refused upload (another person's line, 404), give nothing.
+* Cross-firm: **A7 pass**: Client A's firm reads VIEW, QUESTIONNAIRE_PROGRESS, VIEW_DOCUMENT, UPLOAD and PAID on the engagement. **A7 fail**: the other firm's staff get the one 404, and that firm's wall (`xr_app`, its `app.firm_id`) reads none of the events.
+
+Mutation: platform/client-identity/routes.ts case view without logClientAct -> A1 pass "exactly one VIEW event" fails (exit 1)
+Mutation: client-acts.ts familyAct without the client-duty check -> A2 fail "the case officer's save on the same route is no client act" fails (exit 1)
+Mutation: client-acts.ts writeClientAct without the audit line -> A1 to A6 "one line" passes fail (exit 1)
+
+## Checks
+* In progress: the row's test `check_cp1_activity` 22/22 on an isolated copy (try 3); the touched files' suites and the mutations follow before review.
+
+## Questions for the tech lead
+1. **"The principal's link" is the family link.** The case's client cannot have a person link: `POST /runtime/cases/:id/people/<principal>/link` answers 409, "…answers on their own family link (they are the client on this case)". So I wired the principal's acts on the family link (the client login on `/api/runtime`): its questionnaire writes, its Still needed read (the client's documents list there) and its checklist upload. The person link's three doors (`/api/link/…` save, `GET /api/link/documents`, a finished tus upload) are wired for the other adults on the case, history line only, as you set. **Recommendation:** keep this reading. Try 1 found it (the principal's person link was refused); tries 2 and 3 built and proved it.
+2. **The upload counter is per link, in the API's memory.** Two parallel requests on one person link can each take the other's finished upload. Each upload is still logged once, but possibly a moment before the other request's transaction commits. **Recommendation:** accept for now (history lines only on person links, never an event).
+
+## Left out: follow-up notes
+Each waits on a client door that ADOPT-02C does not allow yet:
+* **MESSAGE**: no client-to-firm message door exists on the portal or a link.
+* **A link SUBMIT**: neither the family link nor a person link has a submit route; a save is the only questionnaire act.
+* **The portal's document open**: the portal has no document door (Still needed is a list; ADOPT-02's Documents tab will be the door).
+* **The people with no client record** (a spouse, a dependant, a relative): their link acts write the case's history line only. An activity event needs a firm client record (`fo_person`), which they do not have until a client-record door for them exists.
+
+Duplicate check: searched BACKLOG*.md (CP1-ACTIVITY only as its own row and as named overlaps in ADOPT-02C and the S4 batch 4 shaping record), open PRs (GitHub search "CP1-ACTIVITY": only #6780, AG17-OFFER, a loose match touching other files), main's code at e57e8e959 (`ports/portal-activity.ts` with seven kinds; only sign-in and activation write events) and qa/BUGS.md (none); none.
+Docs read: none (no new library API: Prisma and NestJS calls as already used in these files).
+Cost: US$0 (no model call; live AI off; the fake card rail).
+On the demo: no screen shows it yet (no page reads the engagement; ADOPT-02 will). After a client opens their case on the portal (:4400 › portal), answers, opens Still needed, uploads and pays on the pay link, the API read `GET /api/front-office/people/<their id>/engagement` lists VIEW, QUESTIONNAIRE_PROGRESS, VIEW_DOCUMENT, UPLOAD and PAID, and the firm's activity log has one "The client … (case C-…)" line each.
+qa/built: none (R1.62 is not finished by this row).
+Card unchanged: api-platform, api-client-money, api-features (no entry point, invariant, table or test of theirs changes beyond the wired calls); front-office's row list `MODULE.rows/CP1-ACTIVITY.md` added.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKown5huwZ7t9bUWZ6Lc
