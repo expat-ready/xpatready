@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_b6111d73-38a0-4e6e-940e-c455a550ae28 Lead 18 · 13 Dec 01:58 IST (takes over from Lead 17 local_df824a1f at ~82% context, P-286/P-446; hand-over lead17-handover.md in notes folder local_63f4977a)
+current_lead: local_a04a65ad-69b1-4100-b1b0-a2d792082062 Lead 1 · 13 Dec 08:47 IST (new account series 13 Dec, started by Founder desk 29 after the account switch; Lead 18 local_b6111d73 is on the old account; audit desk29-takeover-audit-2026-12-13.md in notes folder local_492ca26e)
 
-updated: 2026-12-13 01:58 IST (Lead 17 hands over to Lead 18 at ~82% context)
+updated: 2026-12-13 08:47 IST (Lead 1, new account: takes over after the switch from Lead 18)
 
 🛑 **Production hold (Lead 98, 10 Dec):** no `cdk deploy xr-production` carries #6349 (USER_AUTH on the staff App client) before PF-4bp-lim merges; staging only. #6349 deploy lines (checked against code): `npx cdk diff xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1`, then deploy only on exactly the two UserPoolClient ExplicitAuthFlows changes.
 
@@ -30,8 +30,8 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
-▶️ **Lead 18** (local_b6111d73, from 01:58 IST on Lead 17's hand-over; standby Lead 19 local_556bf6c8): read lead17-handover.md (notes folder local_63f4977a). #6682 and #6625 merged; #6687 queued; #6642 round 3 allowed, then Lead read + label; then Desk 28 runs staging-wall-user for Works 110.
-🗂 Lead 17, 16, 15 and 14 ▶️ lines, and the pointers for Leads 11, 10, 9 and older,: word for word in `history/STATE-2026-12-12-2232-lead17-moved-lines.md`.
+▶️ **Lead 1, new account (13 Dec 08:47 IST):** the founder moved the desktop app to a new account at ~08:35 IST (old at 87% weekly; new 0%, Ultra). Every old Lead, desk and cloud lane is gone; Founder desk 29 (local_492ca26e) audited the hand-over (its take-over audit in notes folder local_492ca26e, gaps T1–T7) and started Lead 1 (local_a04a65ad). #6722 merged (b2c9f95f97). Lead 1's order: CURRENT-LEAD (this line + Desk 29), this PR green, check cron + event watch, re-run `fast` on red lane PRs and requeue #6660, wave list + briefs (RESUME §6 + audit B1/B2), day list 13 Dec and night list 13–14 Dec (18:00 IST), old worktrees. No cloud lane starts before the desk says "canary pushed" (claude.ai sign-in, GitHub re-link, canary owed). `switch.sh baseline` not run: the Terminal `claude` is still on the old account (T2, desk + founder).
+🗂 Lead 18's switch-prep ▶️ line: word for word in `history/STATE-2026-12-13-0850-lead1-moved-lines.md`. Lead 17, 16, 15 and 14 ▶️ lines, and the pointers for Leads 11, 10, 9 and older,: word for word in `history/STATE-2026-12-12-2232-lead17-moved-lines.md`.
 🔴 **Lane PRs (Lead 26, 12:5x IST 5 Dec): lanes never open a PR themselves; they push the branch with qa/reviews/<branch>.pr-body.md and the qa PR opener App opens it. ready-opener can mark only App-authored drafts ready (GraphQL refuses user-authored ones); user-authored drafts need the founder's Ready click. Every brief carries this line.**
 🎯🔴 **A517 (founder, 30 Nov 17:18, supersedes A440's order): EVERY founder report STARTS with the product line: `Release 1 Works N/110 (target 78 by 1 Dec 20:00 IST; gap G; +X today)` counted from qa/CAPABILITIES.md on origin/main, then the recovery or pipeline lines; the lab line comes after, never first.** 📊 The A440/A427 lab line is retired (P-928, founder 6 Dec): reports carry the product line and the stretch line `today N of 15 by midnight (P-929)`. Anything that needs the founder is a separate line starting 🔴.
 **P-788 (founder, 12:0x IST 22 Nov): everything on Opus 5.5 medium; any other model or higher effort only when needed, named to him with reason and place when used, never silently. After every cloud start read the model label in claude.ai/code and fix it; each check lists sessions not on Opus 5.5 medium.**
