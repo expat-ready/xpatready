@@ -29,16 +29,17 @@ const errOf = (f: () => unknown) => { try { f(); return ""; } catch (e) { return
 const refusedBySql = (q: string, like: RegExp) => like.test(errOf(() => sql(q)));
 
 let pass = 0, fail = 0;
-const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 700)}` : ""}`); };
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 700)}` : ""}`); };
 const DAY = 86_400_000;
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- answers read loosely, as the other register checks
 type Res = { status: number; body: any };
 const call = async (base: string, method: string, path: string, o: { token?: string; body?: unknown } = {}): Promise<Res> => {
   const headers: Record<string, string> = { "content-type": "application/json", "user-agent": "hr1-check/1" };
   if (o.token) headers.authorization = `Bearer ${o.token}`;
   const r = await fetch(`${base}${path}`, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
   const text = await r.text();
-  let body: any = text; try { body = JSON.parse(text); } catch { /* text */ }
+  let body: Res["body"] = text; try { body = JSON.parse(text); } catch { /* text */ }
   return { status: r.status, body };
 };
 
@@ -63,7 +64,7 @@ const { SystemLocalIdentity } = await import("../api/src/platform/system-identit
 const { SYSTEM_IDENTITY_PORT, SystemIdentity } = await import("../api/src/platform/system-identity/service.ts");
 const { SystemGuard, SystemPlaneWall } = await import("../api/src/platform/system-identity/guard.ts");
 const { SystemIdentityController } = await import("../api/src/platform/system-identity/routes.ts");
-const { DataRequests, DATA_REQUEST_ALERTS, DSR_KEY } = await import("../api/src/platform/register/requests/service.ts");
+const { DataRequests, DATA_REQUEST_ALERTS } = await import("../api/src/platform/register/requests/service.ts");
 const feature = (await import("../api/src/features/platform-register-requests.ts")).default;
 const web = await import("../web/src/modules/system/privacy/requests.ts");
 const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
@@ -105,7 +106,7 @@ try {
   const logged = await call(base, "POST", P, { token: ownerT, body: hr });
   const id = logged.body.id as string;
   const listed = await call(base, "GET", P, { token: ownerT });
-  const mine = listed.body.requests?.find((r: any) => r.id === id);
+  const mine = listed.body.requests?.find((r: { id: string }) => r.id === id);
   ok("HUMAN-REVIEW-1 pass: staff with system/compliance:dsr-manage log a Human review (kind ASSESSMENT_RESULT and a reference) → 201, PENDING, target = received + 30 days, one RECEIVED step; listed as \"Human review\"",
     logged.status === 201 && logged.body.type === "HUMAN_REVIEW" && logged.body.status === "PENDING" && logged.body.targetDate === dayOf(clock.t + 30 * DAY)
     && logged.body.review?.kind === "ASSESSMENT_RESULT" && logged.body.review?.ref === review.ref && logged.body.review?.outcome === null && kinds(id) === "RECEIVED"
