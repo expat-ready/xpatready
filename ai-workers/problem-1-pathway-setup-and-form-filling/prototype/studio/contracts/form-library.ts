@@ -64,7 +64,7 @@ export const OnlineOnlyBody = z.object({
       .refine(...plain("page's words")),
     // Breaker r1 m2: a real calendar date, not after today.
     read: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "The date the page was read, YYYY-MM-DD.")
-      .refine((d) => { const t = new Date(`${d}T00:00:00Z`); return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d && d <= new Date(Date.now() + 14 * 3600e3).toISOString().slice(0, 10); } /* review r2 Nit 2: today anywhere (UTC+14 at most) */, "The date the page was read: a real date, not after today."),
+      .refine((d) => { const t = new Date(`${d}T00:00:00Z`); return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d && d <= new Date(Date.now() + 14 * 3600e3).toISOString().slice(0, 10); } /* review r2 Nit 2: today anywhere (UTC+14 at most) */, "The date the page was read: a real date, not after today."), // utc-day: a source's read date belongs to no firm; it must only be today somewhere, so the bound is UTC+14
   }),
 });
 
