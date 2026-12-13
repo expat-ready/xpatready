@@ -69,6 +69,32 @@ export const CancelMilestoneBody = z.strictObject({
   }),
 }, notHere("a cancel"));
 
+/** SA1B-KEYDATES (GJ14; SA-1B-104, SA-1B-157, SA-1B-233): the status expiry typed from an approved decision's letter
+ *  becomes one government step with this key (never on the record list above: only POST …/milestones/status-expiry
+ *  writes it). The date is the letter's, typed by staff, never computed (P-170). */
+export const STATUS_EXPIRY_KEY = "status_expiry";
+export const STATUS_EXPIRY_WORDS = "Status expiry (from the decision letter)";
+/** Sample: staff reminders 30, 15, 7 and 2 calendar days before a status date, a closed day moving to the open day
+ *  before. Source: the team's requirement SA-1B-233 rule 4 and rule 5's example (SA-01B v2.8, 19 Nov 2026), not a
+ *  canada.ca page (none states reminder timings); Sample until the immigration expert confirms (P-170, P-541). */
+export const STATUS_REMINDER_DAYS = [30, 15, 7, 2] as const;
+
+/** POST …/milestones/status-expiry: the approved decision the letter belongs to, and the status expiry it states. */
+export const RecordStatusExpiryBody = z.strictObject({
+  idempotencyKey: z.unknown().transform((k, ctx: Ctx) => {
+    if (k == null) return null;
+    if (typeof k === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(k)) return k;
+    ctx.addIssue({ code: "custom", message: "1-100 letters, digits, . _ : -" }); return z.NEVER;
+  }).optional(),
+  decisionId: z.unknown().transform((v, ctx: Ctx) => {
+    if (typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) return v.toLowerCase();
+    ctx.addIssue({ code: "custom", message: "The decision's id." }); return z.NEVER;
+  }),
+  expiresOn: day,
+  reference: optText(MILESTONE_REFERENCE_MAX).optional(),
+}, notHere("a status expiry"));
+export type RecordStatusExpiryBody = z.infer<typeof RecordStatusExpiryBody>;
+
 /** A due date as the case shows it (as CS-DL1's stage deadline): never moved, its weekday, a weekend or closed-day mark,
  *  Missed once before today in the firm's zone, and the days left (negative: overdue). */
 export type MilestoneDue = { due: string; weekday: string | null; mark: "weekend" | "closed day" | null; shown: string | null; missed: boolean; daysLeft: number };
