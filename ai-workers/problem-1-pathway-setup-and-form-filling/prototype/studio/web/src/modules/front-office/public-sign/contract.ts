@@ -106,5 +106,19 @@ export const reasonCount = (s: string) => [...s.trim()].length;
 /** The page's own words when the door gave none: the one not-found (the door's own sentence, rule 3) and a lost network. */
 export const NOT_WORK = "This link does not work.";
 export const NO_ANSWER = "This page could not be loaded. Please try again.";
+/** QA-1112 (EXPERIENCE §2.10, BIC-13, BIC-18): a link that ends the page says what may have happened and what to do next,
+ *  never a dead end. The page's own words (Sample), under the door's sentence. Not found names no firm (BR-7), so its way
+ *  forward is the email the client came from. */
+export const NOT_WORK_WHY = "The link may be mistyped or cut short, or a newer email may have replaced it.";
+export const NOT_WORK_NEXT = "Open the most recent email about your agreement and use the link in it. If that link does not work either, reply to that email and ask for a new link.";
+/** The next step under an ended link's sentence, or null when the door's sentence already says what to do (updated,
+ *  declined, replaced: "use the latest email", "reply if that was a mistake"; withdrawn keeps the footer's reply line). */
+export function nextStep(state: string, firm: string): string | null {
+  switch (state.toUpperCase()) {
+    case "EXPIRED": return `To ask for a new link, reply to ${firm}'s email.`;
+    case "USED": case "SIGNED": return `There is nothing more to do on this link. If something looks wrong, reply to ${firm}'s email.`;
+    default: return null;
+  }
+}
 /** A step that got no answer (review I3): said on the field, with what was typed kept. */
 export const LOST = "No answer came back. Check your connection and try again.";
