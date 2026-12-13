@@ -12,7 +12,6 @@ type Choice = { scope: string; label: string; short: string; example: string; cu
 type ScopeView = { key: string; name: string; scope: string; published: boolean; merged_into?: string | null; choices: Choice[]; warning: string | null };
 
 /** The pill under a field's name: whom it is about, in words (C3.16; was "once per case" / "about a person"). */
-export const SCOPE_PILL: Record<string, string> = { CLIENT_LEVEL: "about each person", CASE_LEVEL: "once for the application", HOUSEHOLD: "once for the household", ORGANISATION: "once for the employer" };
 
 export function FieldScopePanel({ fieldKey, retired }: { fieldKey: string; retired: boolean }) {
   const canAuthor = useCanAuthor();
