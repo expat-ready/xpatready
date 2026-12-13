@@ -1,13 +1,21 @@
-**QA-1110 and QA-1123 (screens lane; one Major counted once app-wide under P-1012 (1) and its extension): every type size in the app is on the team scale, and a check fails on any size off it.** No migration, no shared contract, no schema, no money or permission change. Touches only type-size classes in `web/src`, plus the new check and its test.
+**QA-1110 and QA-1123 (screens lane; one Major counted once app-wide under P-1012 (1) and its extension): every type size in the app is on the team scale, and a check fails on any size off it.** No migration, no shared contract, no schema, no money or permission change. Touches only type sizes in `web/src` (Tailwind classes, and the embed widget's own sheet), plus the new check and its test.
 
 ## Explainer
-What changed: every text in the web app now draws at one of the team scale's five sizes (12, 14, 16, 18, 24 px; `web/src/styles/tokens.tokens.json` scale.font-size). Status chips were 11 px and are now 12 px (`text-xs`). Secondary lines were 13 px and are now 14 px (`text-sm`): the case page's overview and readiness lines, Programs' "✓ Live · Next release…", the questionnaire's "Part n of N" and "✓ Saved", and 987 texts on the case page. Page headings were 20 px and are now 24 px (`text-2xl`, the size 117 other h1s already use): Terms, Profile, the sign page and 47 others. Stat-tile values are also 24 px. A new check, `tools/type-scale.mjs`, reads the scale from the token file and fails on any size off it. It runs in the existing `check_pl10_tokens.ts`.
+What changed: every text in the web app now draws at one of the team scale's five sizes (12, 14, 16, 18, 24 px; `web/src/styles/tokens.tokens.json` scale.font-size). Status chips were 11 px and are now 12 px (`text-xs`). Secondary lines were 13 px and are now 14 px (`text-sm`): the case page's overview and readiness lines, Programs' "✓ Live · Next release…", the questionnaire's "Part n of N" and "✓ Saved", and 987 texts on the case page. Page headings were 20 px and are now 24 px (`text-2xl`, the size 117 other h1s already use): Terms, Profile, the sign page and 47 others. Stat-tile values are also 24 px. The embeddable sign-up form's own sheet (`form-embed.js`) is moved onto the scale too. A new check, `tools/type-scale.mjs`, reads the scale from the token file and fails on any size off it. It runs in the existing `check_pl10_tokens.ts`.
 Why: EXPERIENCE §1 [M] ("type scale … keep one look") and §6 BIC-19 ("at most three type sizes per panel, all from the team scale"). qa's QA-1110 (lane 1) and QA-1123 (lane 2) found 11, 13 and 20 px on every scored screen. Under P-1012 they count once, app-wide, so PL-20, PL-16b, PL-1, PL-5, PL-14 and PL-10 count once this merges.
 What could break: line wraps. 13 → 14 px makes secondary lines about 8 % wider, and 20 → 24 px headings are taller. At 1440 px the six screens qa named keep their layout (screenshots below). The 375 px layouts were not re-shot here; the reviewer walks them.
 
 ## What and why
 * 85 files in `web/src`: `text-[10px]`, `text-[11px]` and `text-[12px]` → `text-xs` (12 px; `text-[12px]` was already 12 px and was a one-off value). `text-[13px]` → `text-sm` (14). `text-xl` (20 px) → `text-2xl` (24) on 50 h1s and 2 stat values, and → `text-lg` (18) on the one h2 (`front-door-page.tsx:47`). 13 rounds up, not down: body text is 14 px, so these lines merge into body size rather than becoming 12 px fine print. That also gives fewer sizes per panel (BIC-19).
-* `tools/type-scale.mjs` (new; `type-scale.d.mts` gives its types): it reads code only (literals and JSX text through the TypeScript parser, and CSS without comments), as `count-hex.mjs` does. It fails, naming file and line, on: a Tailwind size off the scale (`text-xl`, `text-3xl`…), any arbitrary size (`text-[13px]`, `text-[0.8rem]`), a CSS `font-size` off the scale, and an inline `fontSize` off it. It has no baseline: zero is the only pass.
+* `modules/front-office/embed/form-embed.js` (the widget firms paste on their site, a shadow-DOM sheet in a string; found by the check after round 2): h2 1.25rem → 1.125rem (18 px, the h2 rule above), .9rem and .85rem → .875rem (14), .8rem → .75rem (12). The units stay rem.
+* `tools/type-scale.mjs` (new; `type-scale.d.mts` gives its types): it reads code only (literals and JSX text through the TypeScript parser, and CSS without comments), as `count-hex.mjs` does. It fails, naming file and line, on any of these:
+  * A Tailwind size off the scale (`text-xl`, `text-3xl`…), with any variant or `!`.
+  * Any arbitrary `text-[…]`/`text-(…)` that is not a colour (px, rem, vw, pt, %, `calc()`, `clamp()`, keywords, `length:`).
+  * CSS `font-size`, `font:` shorthand or `@apply` off the scale, in a sheet or in a code string.
+  * A sheet that defines a `--text-*` size, or `--er-font-size-*` outside the generated `tokens.css`.
+  * In code: a `fontSize` off the scale (object key, quoted or computed key, shorthand, default, JSX attribute, `style.fontSize =`, `setProperty`) or a `font` shorthand off it.
+
+  A size it cannot read (a variable) fails too. Scale tokens, `inherit` and `!important` on a scale size pass. It has no baseline: zero is the only pass.
 * `tests/check_pl10_tokens.ts` §6: the check passes on `web/src`. The scale it reads is the token file's. Fail cases cover 11, 13 and 12 px written as one-offs, a rem one-off, `text-xl`, an inline `fontSize: 13`, and a CSS `font-size: 13px`. On-scale classes, colour one-offs and comments are not counted. On a copy, the check passes with `text-sm` and exits 1 with `text-[13px]`, naming file and line.
 * `product/screens/QA-1110/`: before and after screenshots at 1440 px, plus `type-sizes.md` with the computed sizes per page. The screenshots are force-added, as `screens/PL-22a/design/early-look/` was.
 
@@ -17,9 +25,10 @@ What could break: line wraps. 13 → 14 px makes secondary lines about 8 % wider
 ## Done when; stop after 3 tries
 From the ask: a check fails on any off-scale size and passes here; the screenshots are in the PR; the reviewer approves. Stop after 3 tries.
 * `node studio/tools/type-scale.mjs`: **exit 0** on this branch. On main (e57e8e959a) it gives **FAIL, 362 type sizes off the scale** (231 × 13 px, 43 × 11 px, 33 × 12 px one-offs, 2 × 10 px, 53 × `text-xl`).
-* `check_pl10_tokens.ts`: **63 passed, 0 failed, exit 0** (57 before, plus 6 new QA-1110 lines).
-* Screenshots: below. Reviewer: owed (round 1).
+* `check_pl10_tokens.ts`: **70 passed, 0 failed, exit 0** (57 before, plus 13 QA-1110 lines, each form the two review rounds raised has a fail case).
+* Screenshots: below. Reviewer: rounds 1 and 2 done (Changes, then Block, all findings fixed); fresh reviewer on the whole head next (REVIEW.md §6).
 
+Mutation 2: the JSX-attribute rule removed from `type-scale.mjs` → "QA-1110 6 fail case: a font size in code is found as a JSX attribute…" FAILS (67/1); restored.
 Mutation: one `text-sm` in `components/ui/controls.tsx` put back to `text-[13px]` → "QA-1110 6: type-scale.mjs passes…" FAILS ("web/src/components/ui/controls.tsx:43 text-[13px] (a one-off size, 13 px)"), exit 1; restored.
 
 ## Screenshots (1440 px, 2x; isolated copy, configured checkpoint; main = the same copy with main's `web/src`)
@@ -36,10 +45,18 @@ Computed sizes of visible text, from `product/screens/QA-1110/type-sizes.md`:
 
 Before / after files: `product/screens/QA-1110/shots/{trust,terms,account,content,programs,case}-{before,after}-1440.png`.
 
+| main (before) | this branch (after) |
+|---|---|
+| ![case before](https://raw.githubusercontent.com/expat-ready/xpatready/92cb46b051de4fb673d547519c53e42b2aa50ab6/ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/QA-1110/shots/case-before-1440.png) | ![case after](https://raw.githubusercontent.com/expat-ready/xpatready/92cb46b051de4fb673d547519c53e42b2aa50ab6/ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/QA-1110/shots/case-after-1440.png) |
+| ![content before](https://raw.githubusercontent.com/expat-ready/xpatready/92cb46b051de4fb673d547519c53e42b2aa50ab6/ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/QA-1110/shots/content-before-1440.png) | ![content after](https://raw.githubusercontent.com/expat-ready/xpatready/92cb46b051de4fb673d547519c53e42b2aa50ab6/ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/QA-1110/shots/content-after-1440.png) |
+| ![terms before](https://raw.githubusercontent.com/expat-ready/xpatready/92cb46b051de4fb673d547519c53e42b2aa50ab6/ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/QA-1110/shots/terms-before-1440.png) | ![terms after](https://raw.githubusercontent.com/expat-ready/xpatready/92cb46b051de4fb673d547519c53e42b2aa50ab6/ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/QA-1110/shots/terms-after-1440.png) |
+| ![trust before](https://raw.githubusercontent.com/expat-ready/xpatready/92cb46b051de4fb673d547519c53e42b2aa50ab6/ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/QA-1110/shots/trust-before-1440.png) | ![trust after](https://raw.githubusercontent.com/expat-ready/xpatready/92cb46b051de4fb673d547519c53e42b2aa50ab6/ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/QA-1110/shots/trust-after-1440.png) |
+
+
 ## Checks and results
-* `run-suites.sh --changed origin/main..HEAD`: selects ALL (375 units; `components/ui/controls.tsx` is shared). Per the skill I ran the scored screens' own suites, each on a fresh isolated copy: SUITES_PENDING
+* `run-suites.sh --changed origin/main..HEAD`: selects ALL (375 units; `components/ui/controls.tsx` is shared). Per the skill I ran the scored screens' own suites, each on a fresh isolated copy: `check_pl20_same_tab_browser` 48/48 exit 0 · `check_pl5_trust_extras` 29/0 exit 0 · `check_pl14_proof_numbers_browser` 31/31 exit 0 · `check_pl13_pay_sign_mobile_browser` 50/50 exit 0 · `check_fo4b_embed_browser` (the embed widget) 45/45 exit 0 · `check_pl1_case_page_speed_browser` 13/0 exit 0 at load 1.2. Its time budget (STANDARDS §9: "judged on a quiet machine") missed by 0.1-0.2 s twice at load 1.8-2.2 while a reviewer copy ran. Main failed the same budget at load 1.8 (2306 ms, 12/1), so the misses are from load, not from this change; its judged-everywhere lines passed every time.
 * `graph.mjs --check` exit 0; `count-any --against origin/main` 413 = 413; `tsc --noEmit` (web) exit 0; no existing test pins 11, 13 or 20 px, `text-[1Npx]` or `text-xl` (searched `tests/`, `acceptance/`).
-* Reviews: round 1 owed.
+* Reviews: round 1 on 10286132ef **Changes**: the sweep was clean, with 2 Important findings on the check (Tailwind 4 arbitrary forms; JSX/style/font/@apply/@theme forms) and 2 Nits. All fixed in b0cc8eb4f4. Round 2 on b0cc8eb4f4 **Block**: 1 Important (a new `--text-*` size or a redefined `--er-font-size-*` passed) and 2 Nits, all fixed in 92cb46b051. The string-CSS fix found `form-embed.js`. Reviewer journey score 8.5/10. Fresh reviewer: owed on 92cb46b051.
 
 Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md (no fix row for QA-1110/QA-1123; P-1012 assigns it to the PL-22b/c sweep, which has no row or open PR), open PRs (#6833 PL22-K5-PLAIN touches `runtime/checklist.tsx` and `runtime/release-update.tsx` too. Its hunks are at checklist 309-320 and release-update 52-60, and mine are at checklist 291 and release-update 69 and later, so no line overlaps and none of its changed lines carries a type size. No other open PR changes type sizes), qa/BUGS.md (QA-1110 and QA-1123 only; same bug, counted once), main's code (362 off-scale sizes); none.
 Docs read: none (no new library API; Tailwind 4's default named sizes as the existing classes use them, TypeScript's parser as `count-hex.mjs` uses it)
