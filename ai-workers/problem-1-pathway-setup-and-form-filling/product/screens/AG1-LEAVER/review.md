@@ -170,3 +170,14 @@ Scope: `studio/api/src/platform/identity/work-handover.ts:21,32-33,179-185`, `st
 Nit 1 (inconsistent schema, plain words): `studio/api/src/platform/identity/work-handover.ts:33`. `HandOverBody`'s inner `z.string().regex(UUID)` has no message, while `WorkChoice` (`:31`) has "Choose a member of your firm". So `{work:{to:"nope"}}` answers on `fields["work.to"]` with the generic "This is not in the expected format." instead of a plain `work` refusal. That is not zod's default, and the dialog can never send it. Fix: build the body as `z.strictObject({ work: WorkChoice }, …)` with the F8 words on the union, or give the regex the same message. This does not block.
 
 Verdict: Approve 7dfd65f8174ee3fad437e54dd340925bd4f72de8
+
+## Diff-only re-review 92fa3a57fd (merge of origin/main into 0cb73ff, REVIEW.md round after Approve, P-293)
+0 Important, 0 Nit, 0 Pre-existing.
+
+Scope: the conflict resolution in `studio/tests/check_csw3_firm_scope.ts` only. I read `git diff 0cb73ff 92fa3a57fd` and `git diff 92fa3a57fd^2 92fa3a57fd` (main's side) for that file.
+- **Main's side (`92fa3a57fd^2..92fa3a57fd`)** adds only this PR's work: the `"team-handover"` PROVEN entry (`:1278`), with the same words as at 0cb73ff, and the two census checks (`:1295-1297`). Those checks now expect `now.length === 73`, `proven.length === 60` and `setsFirm.length === 13`, and their descriptions name both "72 with AG11-DOCCHASE's document chase, 73 with AG1-LEAVER's team-handover" and "13 SETS_FIRM with AG11-DOCCHASE's document chase, 60 PROVEN with AG1-LEAVER's team-handover". The sums add up: main had 72 = 59 PROVEN + 13 SETS_FIRM + 0 ALLOW, and this PR adds one PROVEN file.
+- **This PR's side (`0cb73ff..92fa3a57fd`)** brings in main's work unchanged: the `"documents/chase"` SETS_FIRM entry (AG11-DOCCHASE), and QA1076-DOOR's three lookups. Those are the `FNS` list, the DW8 count of nine with the owned-function string and the column SELECTs, and the new `kids` policy check. The resolution changes none of them.
+- **Nothing of main was reverted.** `git diff 92fa3a57fd^2 92fa3a57fd --stat` is byte-identical to the PR's own `git diff 92fa3a57fd^2...0cb73ff --stat`: the same 38 files, 2022 insertions and 79 deletions.
+- **Results.** The builder reports CS-W3 166/166 on an isolated copy, AG1 server test 95 PASS 0 FAIL, and static sweeps, port contracts and graph exit 0. I did not rerun them, as instructed. The arithmetic above matches a green CS-W3.
+
+Verdict: Approve 92fa3a57fdaea9fb32604e71bb6d7e2e2524570f
