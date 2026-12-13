@@ -22,6 +22,7 @@ import { FoldOut } from "@/components/fold-out";
 import { sheetPath, STATE_WORDS } from "./answer-sheet"; // C7.3 (QA-317): the Online line opens its answer sheet
 import { formStatus } from "./form-status"; // IR-10: one status per form, the evidence in its drawer
 import { FormView, useViewFormOn, ViewFormButton } from "./form-view"; // B170d-1: the copy's pages, read-only
+import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 const when = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const busy = (c: FormCopy) => c.status === "QUEUED" || c.status === "RUNNING";
@@ -40,7 +41,7 @@ export function FormsPanel({ caseId }: { caseId: string }) {
   return (<>
     <section aria-labelledby="forms-h" className="rounded-xl border border-border bg-surface-raised">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-3">
-        <h2 id="forms-h" tabIndex={-1} className="text-base font-semibold outline-none">Prepare application</h2>
+        <h2 id="forms-h" tabIndex={-1} className="text-base font-semibold outline-none">Prepare application</h2><HelpTip id="form-status" />
         <p className="text-[13px] text-text-muted">The forms to file, filled from declared and confirmed answers. A new copy is made only when you ask; a locked copy never changes.</p>
       </header>
       <MovedGroups caseId={caseId} />

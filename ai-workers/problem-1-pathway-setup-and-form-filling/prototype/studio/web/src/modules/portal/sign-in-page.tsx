@@ -3,17 +3,19 @@
 // only as the server says it once the password matched. After a refusal the password is cleared and the email kept. The
 // firm's brand comes from the page's own firm key (challenge m2: no firm name is known before sign-in).
 import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { Button, Input, Notice } from "@/components/ui/controls";
-import { isProblem, Session } from "./contract";
+import { isProblem, PASSWORD_MAX, PASSWORD_MIN, Session, type Problem } from "./contract";
 import { COPY } from "./copy";
 import { PageHeading, PasswordField, PortalFrame, useFrameBrand } from "./frame";
-import { portalApi, setPortalSession, usePortalEnded, usePortalToken } from "./session";
+import { endPortalSession, portalApi, setPortalSession, usePortalEnded, usePortalToken } from "./session";
+import { StateBody } from "./states";
 
 /** Why Sign in shows: signed out on purpose, or a session that ended by itself (BR-6). */
 function endedWords(code: string | undefined): string | null {
   if (!code) return null;
-  return code === "SIGNED_OUT" ? COPY.signedOut : code === "SIGNED_OUT_HERE" ? COPY.signedOutHere : COPY.signInAgain;
+  return code === "SIGNED_OUT" ? COPY.signedOut : code === "SIGNED_OUT_HERE" ? COPY.signedOutHere : code === "PASSWORD_RESET" ? COPY.passwordReset : COPY.signInAgain;
 }
 
 export function SignInPage() {
@@ -74,17 +76,115 @@ export function SignInPage() {
   );
 }
 
-/** No reset door on main (concept §6b, Not built): the client is told who can send a new link. */
+/** CP1-PASSWORD (GJ10): the email the client signs in with → the server's one sentence, the same whether or not an account
+ *  uses it (the page never says which). The email is kept after sending, so a typo can be seen and sent again. */
 export function ForgotPasswordPage() {
   const { firmKey = "" } = useParams();
   const drawn = useFrameBrand(firmKey);
+  const [email, setEmail] = React.useState("");
+  const [fieldError, setFieldError] = React.useState<string | null>(null);
+  const [sent, setSent] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const field = React.useRef<HTMLInputElement>(null), sending = React.useRef(false);
+  const id = React.useId();
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy || sending.current) return;
+    const who = email.trim();
+    setError(null); setFieldError(who ? null : COPY.emailNeeded);
+    if (!who) { field.current?.focus(); return; }
+    setBusy(true); sending.current = true;
+    try {
+      const r = await portalApi<{ message?: string }>("/password/forgot", { method: "POST", json: { firmKey, email: who } });
+      setSent(typeof r?.message === "string" ? r.message : COPY.odd);
+    } catch (x) {
+      setError(!isProblem(x) ? COPY.odd : x.status === 0 ? COPY.noAnswer : x.fields?.email ?? x.detail ?? COPY.loadFailed);
+    } finally { setBusy(false); sending.current = false; }
+  };
   return (
-    <PortalFrame title={COPY.forgotTitle} firmName={null} drawn={drawn}>
+    <PortalFrame title={sent ? COPY.forgotSentTitle : COPY.forgotTitle} firmName={null} drawn={drawn}>
       <section className="flex flex-col gap-4" data-portal-page="forgot-password">
-        <PageHeading>{COPY.forgotTitle}</PageHeading>
-        <p className="text-base [overflow-wrap:anywhere]">{COPY.forgotBody(drawn.brand?.name ?? null)}</p>
-        <Link to={`/portal/${encodeURIComponent(firmKey)}/sign-in`} className="inline-flex min-h-11 items-center self-start text-text-link underline">{COPY.backToSignIn}</Link>
+        <PageHeading>{sent ? COPY.forgotSentTitle : COPY.forgotTitle}</PageHeading>
+        {sent ? <Notice tone="info"><span data-portal-forgot-sent>{sent}</span></Notice> : (
+          <>
+            <p className="text-base [overflow-wrap:anywhere]">{COPY.forgotLead}</p>
+            <form className="flex flex-col gap-4" onSubmit={send} noValidate>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={id} className="text-sm font-medium">{COPY.email}</label>
+                <Input ref={field} id={id} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck={false} readOnly={busy}
+                  aria-invalid={fieldError ? true : undefined} aria-describedby={fieldError ? `${id}-note` : undefined} className="h-11 text-base" data-portal-email />
+                {fieldError ? <p id={`${id}-note`} role="alert" className="text-sm text-text-danger" data-field-error>{fieldError}</p> : null}
+              </div>
+              {error ? <Notice tone="danger" title="Not sent"><span data-portal-error>{error}</span></Notice> : null}
+              <Button type="submit" className="min-h-11 self-start" busy={busy} data-portal-submit>{COPY.forgotButton}</Button>
+            </form>
+          </>
+        )}
+        <Link to={`/portal/${encodeURIComponent(firmKey)}/sign-in`} className="inline-flex min-h-11 items-center self-start text-text-link underline" data-portal-back>{COPY.backToSignIn}</Link>
       </section>
+    </PortalFrame>
+  );
+}
+
+/** CP1-PASSWORD: the forgot-password email's link /portal/:firmKey/reset/:token. As Set up: no referrer, the one dead-link page
+ *  and no form for any dead link. On success every session has ended: Sign in says so, and the token leaves the history. */
+export function ResetPasswordPage() {
+  const { firmKey = "", token = "" } = useParams();
+  const navigate = useNavigate();
+  React.useEffect(() => {
+    const m = Object.assign(document.createElement("meta"), { name: "referrer", content: "no-referrer" });
+    document.head.prepend(m);
+    return () => m.remove();
+  }, []);
+  const drawn = useFrameBrand(firmKey);
+  const path = `/password/reset/${encodeURIComponent(firmKey)}/${encodeURIComponent(token)}`;
+  const link = useQuery({ queryKey: ["portal", firmKey, "reset", token], retry: false, refetchOnWindowFocus: false, queryFn: () => portalApi<{ firmKey: string; expiresAt: string }>(path) });
+  const [password, setPassword] = React.useState("");
+  const [fieldError, setFieldError] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [deadMidway, setDeadMidway] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const field = React.useRef<HTMLInputElement>(null), sending = React.useRef(false);
+  const problem = link.error as unknown as Problem | null;
+  const dead = deadMidway || problem?.status === 404;
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy || sending.current) return;
+    setError(null);
+    const local = password.length < PASSWORD_MIN ? COPY.tooShort : password.length > PASSWORD_MAX ? COPY.tooLong : null;
+    setFieldError(local);
+    if (local) { field.current?.focus(); return; }
+    setBusy(true); sending.current = true;
+    try {
+      await portalApi(path, { method: "POST", json: { password } });
+      endPortalSession("PASSWORD_RESET");
+      navigate(`/portal/${encodeURIComponent(firmKey)}/sign-in`, { replace: true });
+    } catch (x) {
+      setBusy(false); sending.current = false;
+      if (!isProblem(x)) { setError(COPY.odd); return; }
+      if (x.status === 404) { setDeadMidway(true); return; }
+      if (x.fields?.password) { setFieldError(x.fields.password); field.current?.focus(); return; }
+      setError(x.status === 0 ? COPY.noAnswer : x.detail ?? COPY.loadFailed);
+    }
+  };
+  const again = <Link to={`/portal/${encodeURIComponent(firmKey)}/forgot-password`} className="inline-flex min-h-11 items-center self-start text-text-link underline" data-portal-ask-again>{COPY.askNewLink}</Link>;
+  return (
+    <PortalFrame title={dead ? COPY.resetDeadTitle : COPY.resetTitle} firmName={null} drawn={link.isPending ? { brand: null, waiting: true } : drawn}>
+      {dead ? <StateBody state="link-dead" title={COPY.resetDeadTitle} words={COPY.resetDead} action={again} />
+        : link.isError ? <StateBody state="error" title={COPY.errorTitle} words={problem?.status === 0 ? COPY.noAnswer : problem?.detail ?? COPY.errorBody}
+            action={<Button type="button" className="min-h-11 self-start" onClick={() => void link.refetch()} data-portal-retry>{COPY.tryAgain}</Button>} />
+        : link.data ? (
+          <section className="flex flex-col gap-4" data-portal-page="reset-password">
+            <PageHeading>{COPY.resetTitle}</PageHeading>
+            <p className="text-base [overflow-wrap:anywhere]">{COPY.resetLead}</p>
+            <form className="flex flex-col gap-4" onSubmit={send} noValidate>
+              <PasswordField ref={field} label={COPY.newPassword} hint={COPY.passwordHint} error={fieldError} value={password} onChange={setPassword} autoComplete="new-password" readOnly={busy} />
+              {error ? <Notice tone="danger" title="Not saved"><span data-portal-error>{error}</span></Notice> : null}
+              <Button type="submit" className="min-h-11 self-start" busy={busy} data-portal-submit>{COPY.resetButton}</Button>
+            </form>
+          </section>
+        ) : null}
     </PortalFrame>
   );
 }

@@ -170,6 +170,7 @@ export function HomePage(s: SignedIn) {
               {stream.data.updates.length ? <UpdateList updates={stream.data.updates} showCase /> : <p className="text-base" data-portal-no-updates>{HOME.noUpdates(firm)}</p>}
             </>}
       </section>
+      <Link to={`/portal/${encodeURIComponent(firmKey)}/account`} className="inline-flex min-h-11 items-center self-start text-text-link underline" data-portal-account-link>{COPY.accountLink}</Link>
     </div>
   );
 }

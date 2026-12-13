@@ -189,3 +189,22 @@ test("PF-8a the CI job runs on pull requests that change deploy/cdk and on every
   assert.match(wf, /npm ci --ignore-scripts/); // no install script runs
   assert.doesNotMatch(wf, /\bcdk synth\b|npx[^\n]*\bcdk\b/); // no CLI (break 1)
 });
+
+// STAGING-SEED part 2 (deploy-access.ts WallUserPassword): the staging role's Cognito admin grant reaches a user pool only
+// by its xr:stage tag, so every user pool of each home stack must carry exactly its own stage's tag, and none another's.
+test("STAGING-SEED pools pass: every Cognito user pool carries xr:stage of its own stack's stage and xr:pool of its own name (deploy-access WallUserPassword reads both)", () => {
+  let pools = 0;
+  for (const s of real) {
+    const stage = /production/.test(s.name) ? "production" : "staging";
+    for (const [id, r] of Object.entries(s.template.Resources ?? {})) {
+      if (r.Type !== "AWS::Cognito::UserPool") continue;
+      pools++;
+      const tags = (r.Properties as { UserPoolTags?: Record<string, string> }).UserPoolTags ?? {};
+      assert.equal(tags["xr:stage"], stage, `${s.name}/${id}: UserPoolTags xr:stage`);
+      const name = String((r.Properties as { UserPoolName?: string }).UserPoolName ?? "").replace(/^xr-(staging|production)-/, "");
+      assert.ok(["staff", "own-staff", "clients"].includes(name), `${s.name}/${id}: pool name ${name}`);
+      assert.equal(tags["xr:pool"], name, `${s.name}/${id}: UserPoolTags xr:pool (review I1: only the staff pool is "staff")`);
+    }
+  }
+  assert.ok(pools >= 6, `three pools per stage, found ${pools}`);
+});

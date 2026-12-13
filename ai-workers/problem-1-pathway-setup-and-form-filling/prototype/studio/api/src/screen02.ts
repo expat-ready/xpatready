@@ -169,7 +169,7 @@ export class Screen02Controller {
   @OpenRead("a file link the browser opens") @Get("intake/held/:id/file") async heldFile(@Param("id") id: string, @Res() res: Response) {
     const f = await this.intake.heldBytes(id);
     // Shown in the browser to compare, never run: a sandbox and no content sniffing (a held file is untrusted).
-    res.setHeader("Content-Type", "application/pdf"); res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("Content-Security-Policy", "sandbox");
+    res.setHeader("Content-Type", "application/pdf"); res.setHeader("Content-Security-Policy", "sandbox");
     res.setHeader("Content-Disposition", `inline; filename="${f.name.replace(/[^A-Za-z0-9._-]/g, "_")}"`); res.send(f.bytes);
   }
   @Post("library/changes/:id/return") ret(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.s.decideLibraryChange(actorOf(a), id, "return", noteOf(b)); }

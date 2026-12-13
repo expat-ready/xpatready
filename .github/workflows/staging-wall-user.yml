@@ -1,0 +1,86 @@
+# STAGING-SEED part 2 (Lead 6 on #6466, (a)-(d)): makes staging's wall user, the second firm's staff member that
+# tools/deploy-smoke.sh check 8 (SEC-1) signs in as, and merges {"wall": {...}} into xr/staging/SMOKE_STAFF_TOTP. It
+# replaces the hand steps of RUNBOOK-deploy.md §2. The steps and their guards: the studio's tools/staging-wall-user.sh;
+# the task it runs: tools/first-owner.ts --accept-in-task (refuses unless the task's own PLATFORM_ENVIRONMENT is test and
+# its PLATFORM_COGNITO_USER_POOL_ID is the stack's staff pool; refuses a firm whose staff have signed in, so never the
+# smoke user's firm).
+#   * workflow_dispatch only, from main only: staging's AWS role trusts main alone (RUNBOOK-deploy.md), and the job
+#     refuses any other ref before it asks AWS for anything. Never on a push, a pull request or a schedule. Staging only:
+#     the production role holds none of the grants it needs (deploy-access.ts, staging only; its test proves it).
+#   * dry_run (default true): reports which steps a real run would take and whether the firm is on staging, and writes
+#     no app data and no secret (it registers the task definition copy and runs it once) (Lead 6 (e): the first dispatch is a dry run; if the firm is missing, stop and ask on #6466).
+#   * Idempotent: when the secret's wall user already signs in, the job says so and changes nothing (or finishes a run
+#     that stopped after saving the wall: its pending terms). It refuses to start while a staging deploy is queued or
+#     running (its smoke test signs in as the wall user too); it does not join deploy's group (GitHub keeps one waiting
+#     run per group, so a waiting job would cancel a waiting deploy).
+#   * Needs staging to run an image holding --accept-in-task (the merge of this file's PR, deployed to staging).
+#   * Prints no password, authenticator key, code, token or secret value (generated values are masked first).
+# Cost: GitHub minutes (public repository: US$0) and one Fargate task of a few minutes (Sample sizes).
+name: staging-wall-user
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: report the steps and whether the firm is on staging; write nothing"
+        type: boolean
+        required: true
+        default: true
+permissions: {}
+concurrency: { group: staging-wall-user, cancel-in-progress: false }
+env:
+  STUDIO: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+  AWS_REGION: ca-central-1
+  AWS_DEFAULT_REGION: ca-central-1
+jobs:
+  wall-user:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: read, id-token: write, actions: read }
+    env:
+      ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
+      STAGING_URL: ${{ vars.STAGING_URL }}
+      SMOKE_INSECURE: ${{ vars.STAGING_SELF_SIGNED }}
+      WALL_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: main only, staging only
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::staging-wall-user runs from main only (staging's role trusts main)"; exit 1; }
+          [ -n "$STAGING_URL" ] || { echo "::error::the repository variable STAGING_URL is empty"; exit 1; }
+          [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is empty"; exit 1; }
+      - name: no staging deploy queued or running (break B8; its smoke check 8 signs in as the wall user too)
+        run: |
+          set -euo pipefail
+          busy=0
+          for st in queued in_progress waiting pending requested; do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?status=$st&per_page=1" --jq '.total_count')
+            busy=$((busy + n))
+          done
+          [ "$busy" = 0 ] || { echo "::error::a deploy run is queued or running: start staging-wall-user again when it has finished"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: AWS credentials by OpenID Connect (one hour; masked)
+        run: |
+          set -euo pipefail
+          tok=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$tok"
+          read -r key secret session < <(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" \
+            --role-session-name "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-wall-user" --web-identity-token "$tok" --duration-seconds 3600 \
+            --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
+          for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
+          { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
+      - name: the wall user (tools/staging-wall-user.sh; dry run unless dry_run is false)
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/wall-user.log"
+          env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u GH_TOKEN bash "$STUDIO/tools/staging-wall-user.sh" 2>&1 | tee "$log"
+          code=${PIPESTATUS[0]}
+          # R3-N1 (review round 3 on #6561): a rerun that finds pending terms exits 0; make it visible on the run page
+          if grep -q '^WARN  wall:' "$log"; then echo "::warning::the wall user has pending terms: deploy-smoke check 8 meets the terms gate until a separate, named run accepts them (the tech lead)"; fi
+          case "$code" in
+            0) ;;
+            3) echo "::error::the firm is not on staging: stop and ask the tech lead on #6466 (Lead 6 (e)); nothing was written"; exit 3;;
+            *) echo "::error::the wall-user job failed (exit $code; its lines above say which step)"; exit "$code";;
+          esac

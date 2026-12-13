@@ -24,6 +24,7 @@ import { PrincipalPersonLine, PrivateProgress, usePeoplePrivacy } from "./privac
 import { HandOff, handName, handedFrom } from "./hand-off"; // BK-4c
 import { isFirmStaff } from "@/lib/simulated-people"; // BK-4c
 import { TRAVEL_DOCUMENT_LINE } from "../../../engine/runtime/country-lists"; // PL-16
+import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 /** PL-16 (review round 2 N2): a saved answer not on the pick list. A passport read's code ("ISR") is shown by its country's name; anything else is named as off the list, short enough for a phone. */
 function savedLabel(saved: string): string {
@@ -513,7 +514,7 @@ function SqrOverview({ view, open }: { view: View; open: (i: number) => void }) 
   return (
     <div className="mx-auto max-w-xl space-y-5">
       <div>
-        <h1 className="text-2xl font-semibold">{link ? "Your questions" : "Client questionnaire"}</h1>
+        <div className="flex items-center gap-1"><h1 className="text-2xl font-semibold">{link ? "Your questions" : "Client questionnaire"}</h1><HelpTip id={link ? "your-questions" : "questionnaire"} /></div>
         <p className="mt-1 text-sm text-text-muted">{link ? `Case ${caseWords(view.case)}. You answer your own questions. Each answer is saved when you press Save; to come back later, open your link again and ask for a new code.` : <>Case {caseWords(view.case)}. You answer for everyone travelling on this application{relativesWords(view)}. Each answer is saved when you press Save; you can stop and come back at any time.</>}</p>
       </div>
       <RecordedForYou view={view} open={open} />

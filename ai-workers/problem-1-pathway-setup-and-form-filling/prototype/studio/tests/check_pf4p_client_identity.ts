@@ -234,8 +234,8 @@ try {
   const FOLDER = readdirSync(MIG).find((x) => /^\d{14}_platform-client-identity__pf4p_client_identity$/.test(x)) ?? "", RB = join(MIG, FOLDER, "rollback.sql");
   const psqlFile = (f: string) => { try { execFileSync(join(BIN, "psql"), [urlOf(DB), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-1", "-f", f], { stdio: ["ignore", "ignore", "pipe"] }); return true; } catch { return false; } };
   sql(`create table if not exists "_prisma_migrations" (migration_name text); insert into "_prisma_migrations" (migration_name) values ('${FOLDER}')`);
-  // PF-4pa's and CP9-1's later migrations reference platform_client_account: rolled back first, newest first, as a real rollback runs.
-  const LATER = readdirSync(MIG).filter((x) => /^\d{14}_platform-client-identity__(pf4pa_client_credential|cp91_seats)$/.test(x)).sort().reverse();
+  // PF-4pa's, CP9-1's and CP1-PASSWORD's later migrations reference platform_client_account: rolled back first, newest first, as a real rollback runs.
+  const LATER = readdirSync(MIG).filter((x) => /^\d{14}_platform-client-identity__(pf4pa_client_credential|cp91_seats|cp1_password_reset)$/.test(x)).sort().reverse();
   for (const l of LATER) { sql(`insert into "_prisma_migrations" (migration_name) values ('${l}')`); psqlFile(join(MIG, l, "rollback.sql")); }
   const rolled = !!FOLDER && psqlFile(RB);
   const left = sql(`select (select count(*) from pg_class where relname in ('platform_client_account', 'platform_client_invitation')) + (select count(*) from pg_proc where proname in ('platform_client_account_firm', 'pf4p_client_person_ok', 'pf4p_client_account_kept')) + (select count(*) from pg_type where typname = 'PlatClientAccountStatus')`);

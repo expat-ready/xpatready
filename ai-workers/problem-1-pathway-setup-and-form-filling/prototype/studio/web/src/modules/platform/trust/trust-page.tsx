@@ -12,6 +12,7 @@ import { staffApi, StaffApiError } from "../session";
 import { CLAIMS, type ClaimCard } from "./claims";
 import { AUDIT_READ, EXPORT_LIST, Live, regionWords, time, Verify, WORDS } from "./contract";
 import { Banner, CardShell, Lines } from "./parts";
+import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 const Proof = ({ children, label }: { children: React.ReactNode; label: string }) => (
   <div className="mt-3 rounded-lg bg-surface p-3 text-sm" aria-label={label} role="group" data-trust-proof={label}>{children}</div>
@@ -89,7 +90,7 @@ function TrustBody() {
   const canLog = me.keys.includes(AUDIT_READ), canExport = me.keys.includes(EXPORT_LIST);
   return (
     <>
-      <h1 className="text-2xl font-semibold">{WORDS.title}</h1>
+      <div className="flex items-center gap-1"><h1 className="text-2xl font-semibold">{WORDS.title}</h1><HelpTip id="trust" /></div>
       <p className="mb-3 mt-1 text-sm text-text-muted">{WORDS.subtitle}</p>
       <Banner />
       <div className="grid gap-4 lg:grid-cols-2">

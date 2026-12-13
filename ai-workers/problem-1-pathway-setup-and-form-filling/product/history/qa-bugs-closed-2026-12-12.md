@@ -1,0 +1,9 @@
+# qa findings closed on 12 Dec 2026 (moved word for word from `qa/BUGS.md`, AGENTS.md rule 8)
+
+## QA-924 — closed 12 Dec 2026 after the after-merge retest
+
+Closed by the qa lane (scheduled after-merge round, `qa/reports/after-merge-20261212-0508.md`): #6515 (merged as 2e3f75685) draws the consent checkbox `size-6`. On main c1c5d42b0, isolated copy qa_pl13 :4473 at 375×812: `tests/qa/check_qa924_consent_checkbox_size.ts` 50/50 twice, exit 0 (it failed 49/50 with `{"width":20,"height":20}` when logged); `check_pl13_pay_sign_mobile_browser.ts` 50/50 twice, its S3 consent state measures the checkbox with no target under 24 × 24 px and no QA-924 NOTE. GitHub: walks 48934251813 and main-smoke 48934251895 success on c1c5d42b0.
+
+Row as it stood in `qa/BUGS.md`:
+
+| QA-924 | UX · Minor (qa capability PL-13, 8 Dec; `qa/reports/2026-12-08-capability-pl13.md`; logged on Lead 70's answer on #6024, comment 7518692022) | PL-13 (G13) · EXPERIENCE (WCAG 2.2 AA, SC 2.5.8 Target Size (Minimum)) · R1.61 (J-61 W3) · FO-6cs | main 61c5ced20 (isolated copy, 375×812) | **The consent checkbox on the client's signing page is 20 × 20 px.** Screen: `/sign/:token`, step 2 "Agree to sign electronically". Selector: `[data-sign-state] form input[type=checkbox]` (the one checkbox, "I agree to sign this agreement electronically."), drawn by `className="mt-0.5 size-5 …"` in `web/src/modules/front-office/public-sign/sign-page.tsx:235`. Steps: open a signing link at 375×812, Send me a code, confirm the code. Expected: every target ≥ 24 × 24 px (PL-13). Actual: 20 × 20 px; it meets WCAG 2.2 AA only by SC 2.5.8's spacing exception (its label is not counted as the target). Fix (the Lead shapes it as its own row; no screens code in the qa PR): 24 px (`size-6`). Check: `tests/qa/check_qa924_consent_checkbox_size.ts` (FAIL today, 49/50: `{"width":20,"height":20}`); PL-13's own check prints a NOTE for it and stays green. | screens | Open |

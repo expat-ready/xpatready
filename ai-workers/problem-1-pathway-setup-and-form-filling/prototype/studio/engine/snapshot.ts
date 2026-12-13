@@ -87,8 +87,14 @@ export type Snapshot = {
    *  (a draft reads the rule tables; the published view, the latest release's copy). Present only when there are any, so
    *  other configurations keep their fingerprint; read by the case side through corporateRulesOf (engine/corporate-rules.ts). */
   corporate_rules?: SnapRules[];
+  /** PL-16c (CR-363, P-170): IRCC's country lists for the facts asked, one version per form edition, with their source;
+   *  present only when there are any. A case's pick list for those facts comes from here (engine/runtime/case.ts optionsOf). */
+  country_lists?: CountryListSnap[];
+  /** PL-16c: set on every snapshot built since client wording became release content; never fingerprinted. */
+  client_words_from_release?: true;
   row_versions: Record<string, string>;
 };
+export type CountryListSnap = { fact: string; key: string; version: number; source: string | null; values: { key: string; label: string }[] };
 
 /** A source_entry row as the engine reads it (one shape for the snapshot, the gate and the API). */
 export const sourceEntryOf = (r: { itemKind: string; itemKey: string; valuePath: string; value: string; citationUrl: string | null; citationPage: string | null; citationQuote: string | null; citationDate: Date | null; nonePublished: boolean; nonePublishedReason: string | null; sample: boolean }): SourceEntry => ({
@@ -97,10 +103,17 @@ export const sourceEntryOf = (r: { itemKind: string; itemKey: string; valuePath:
   none_published: r.nonePublished ? { reason: r.nonePublishedReason ?? "" } : null, sample: r.sample,
 });
 
+/** What a release fingerprint covers: the snapshot without its bookkeeping (row versions, mode, held conditions) and
+ *  without PL-16c's client_words_from_release marker, so releases from before PL-16c keep their sha256. */
+function hashedPart(snapshot: Snapshot): Omit<Snapshot, "row_versions" | "mode" | "held_conditions" | "client_words_from_release"> {
+  const out: Partial<Snapshot> = { ...snapshot };
+  delete out.row_versions; delete out.mode; delete out.held_conditions; delete out.client_words_from_release;
+  return out as Omit<Snapshot, "row_versions" | "mode" | "held_conditions" | "client_words_from_release">;
+}
 /** The release fingerprint of a snapshot as stored: the same expression assemble() uses (C6.12 break B2: a route that
  *  stores what a release says re-checks the snapshot against its release's sha256, since a row can be edited underneath). */
 export function snapshotHash(snapshot: Snapshot): string {
-  const { row_versions: _rv, mode: _m, held_conditions: _h, ...hashed } = snapshot;
+  const hashed = hashedPart(snapshot);
   return sha256(canonical(content({ ...hashed, forms: hashed.forms.map(fingerprintLine) }) as Parameters<typeof canonical>[0]));
 }
 
@@ -143,7 +156,9 @@ export async function buildSnapshots(db: PrismaClient, workspaceId: string, comb
   const entriesOf = (editionId: string) => { let e = entryCache.get(editionId); if (!e) { e = effective(mapsByEdition.get(editionId) ?? [], (m: any) => m.dataPath, mode); entryCache.set(editionId, e); } return e; };
   // F1: answer lists by key (a field's values, for the option-map checks), newest effective version of each.
   const lists = new Map(effective(answerLists, (l) => l.answerListKey, mode).map((l) => [l.answerListKey, l.values.map((v) => ({ key: v.valueKey, label: v.label }))]));
-  const shared = { lists, entriesOf, effFields: effective(fields, (f) => f.canonicalFieldKey, mode), effSections: effective(sections, (x) => x.sectionKey, mode), effQuestions: effective(questions, (q) => q.lineageKey, mode), effTypes: effective(doctypes, (t) => t.documentTypeKey, mode) };
+  // PL-16c (CR-363): IRCC's country lists, one effective version per list (each version one form edition), by the fact each answers.
+  const countryLists = effective(answerLists.filter((l) => l.forFact), (l) => l.answerListKey, mode).map((l) => ({ fact: l.forFact as string, key: l.answerListKey, version: l.version, source: l.sourceNote ?? null, values: l.values.map((v) => ({ key: v.valueKey, label: v.label })) }));
+  const shared = { lists, countryLists, entriesOf, effFields: effective(fields, (f) => f.canonicalFieldKey, mode), effSections: effective(sections, (x) => x.sectionKey, mode), effQuestions: effective(questions, (q) => q.lineageKey, mode), effTypes: effective(doctypes, (t) => t.documentTypeKey, mode) };
   const group = <T extends { combinationId: string }>(rows: T[]) => { const m = new Map<string, T[]>(); for (const r of rows) m.set(r.combinationId, [...(m.get(r.combinationId) ?? []), r]); return m; };
   const gSel = group(allSel), gForms = group(allForms), gReq = group(allReq), gRules = group(allRules), gChecks = group(allChecks), gSources = group(allSources);
   const by = <T extends { combinationId: string }>(g: Map<string, T[]>, id: string) => g.get(id) ?? [];
@@ -221,7 +236,7 @@ export function releaseConditionFacts(conditions: unknown[], participants: unkno
   const lines = (Array.isArray(participants) ? participants : []) as ({ addsFiling?: { condition?: unknown } | null } | null)[];
   return new Set([...conditions, ...lines.map((p) => p?.addsFiling?.condition)].flatMap(fieldsOfCondition));
 }
-function assemble(comp: any, chain: any[], mode: Mode, rows: { fields: any[]; sections: any[]; questions: any[]; doctypes: any[]; derived: any[]; selections: any[]; cforms: any[]; requirements: any[]; rules: any[]; checks: any[]; sources?: any[]; entries?: SourceEntry[]; allMaps: any[]; shared: { lists: Map<string, { key: string; label: string }[]>; effFields: any[]; effSections: any[]; effQuestions: any[]; effTypes: any[]; entriesOf: (editionId: string) => any[] } }, held: Map<string, string[]> = new Map()): { snapshot: Snapshot; sha256: string } {
+function assemble(comp: any, chain: any[], mode: Mode, rows: { fields: any[]; sections: any[]; questions: any[]; doctypes: any[]; derived: any[]; selections: any[]; cforms: any[]; requirements: any[]; rules: any[]; checks: any[]; sources?: any[]; entries?: SourceEntry[]; allMaps: any[]; shared: { lists: Map<string, { key: string; label: string }[]>; countryLists?: CountryListSnap[]; effFields: any[]; effSections: any[]; effQuestions: any[]; effTypes: any[]; entriesOf: (editionId: string) => any[] } }, held: Map<string, string[]> = new Map()): { snapshot: Snapshot; sha256: string } {
   const { derived, selections, cforms, requirements, rules, checks, allMaps, shared } = rows;
   const effSources = effective(rows.sources ?? [], (r: any) => r.lineageKey, mode).filter((r: any) => r.status !== "RETIRED" && (r.source || r.prequalification));
   const rv: Record<string, string> = {};
@@ -279,7 +294,9 @@ function assemble(comp: any, chain: any[], mode: Mode, rows: { fields: any[]; se
     mode,
     canonical_fields: effFields.filter((f) => used.has(f.canonicalFieldKey)).sort((a, b) => a.canonicalFieldKey.localeCompare(b.canonicalFieldKey)).map((f) => { note("field", f.canonicalFieldKey, f); return snapField(f, shared.lists); }),
     sections: selections.map((s) => effSections.find((x) => x.sectionKey === s.sectionKey)).filter(Boolean).map((s) => { note("section", s!.sectionKey, s!); return { id: s!.sectionKey, title: s!.title, meaning: s!.meaning, item_version: s!.version, status: s!.status }; }),
-    placements: placements.sort((a, b) => a.sectionKey.localeCompare(b.sectionKey) || a.displayOrder - b.displayOrder || a.lineageKey.localeCompare(b.lineageKey)).map((q) => { note("placement", q.lineageKey, q); return { lineage: q.lineageKey, fact: q.canonicalFieldKey, section_id: q.sectionKey, order: q.displayOrder, question_text: q.questionText, help_text: q.helpText, repeats: q.repeats, tier: q.tier, collected_from: q.collectedFrom, client_visible: q.clientVisible, ...(held.has(q.lineageKey) ? { condition: null, condition_effect: null, condition_plain: null } : { condition: q.predicateJson, condition_effect: q.conditionEffect, condition_plain: q.conditionPlain }), rule_only: q.ruleOnly, ...(clientOnly.has(q.sectionKey) ? { client_only: true } : {}), ...markOf(effFields.find((f) => f.canonicalFieldKey === q.canonicalFieldKey)?.scope), item_version: q.version, status: q.status }; }),
+    placements: placements.sort((a, b) => a.sectionKey.localeCompare(b.sectionKey) || a.displayOrder - b.displayOrder || a.lineageKey.localeCompare(b.lineageKey)).map((q) => { note("placement", q.lineageKey, q); return { lineage: q.lineageKey, fact: q.canonicalFieldKey, section_id: q.sectionKey, order: q.displayOrder, question_text: q.questionText, help_text: q.helpText, repeats: q.repeats, tier: q.tier, collected_from: q.collectedFrom, client_visible: q.clientVisible, ...(held.has(q.lineageKey) ? { condition: null, condition_effect: null, condition_plain: null } : { condition: q.predicateJson, condition_effect: q.conditionEffect, condition_plain: q.conditionPlain }), rule_only: q.ruleOnly, ...(clientOnly.has(q.sectionKey) ? { client_only: true } : {}),
+      // PL-16c (CR-363, P-473 (2)): the client wording a person accepted travels with the release (only then, so a placement without one keeps its fingerprint); a DRAFTED one never does.
+      ...(q.clientWordsStatus === "ACCEPTED" && q.clientQuestionText ? { client_question: q.clientQuestionText } : {}), ...markOf(effFields.find((f) => f.canonicalFieldKey === q.canonicalFieldKey)?.scope), item_version: q.version, status: q.status }; }),
     // C11.9 (P-116): the combination's filing order when one is set (lineage keys); lines it does not name follow by key.
     forms: forms.sort(byFilingOrder(comp.formOrder)).map((f) => { note("form", f.lineageKey, f); return { form_number: f.form.formKey, title: f.form.displayName, form_kind: f.form.formKind, ...(f.form.formRole ? { form_role: f.form.formRole } : {}), who: f.who, status: f.attachMode === "COMBINATION_MANDATORY" ? "always" : "conditional", condition: f.predicateJson, condition_plain: f.conditionPlain, source_quote: f.sourceQuote, item_version: f.version, origin: f.origin, ...(f.channel && f.channel !== "PDF_UPLOAD" ? { channel: f.channel } : {}), ...(f.signature && f.signature !== "NONE" ? { signature: f.signature } : {}), ...formEditions(f, comp.portalKey),
       // S5: only when set, so a line that keeps the defaults keeps its fingerprint (no draft change appears).
@@ -293,6 +310,9 @@ function assemble(comp: any, chain: any[], mode: Mode, rows: { fields: any[]; se
     ...(effSources.length ? { fact_sources: effSources.sort((a: any, b: any) => a.lineageKey.localeCompare(b.lineageKey)).map((r: any) => { note("fact source", r.lineageKey, r); return { role: r.role, fact: r.canonicalFieldKey, source: r.source ?? null, document_type: r.documentTypeKey ?? null, prequalification: r.prequalification, reason: r.reason ?? null, ...(r.sourceReason ? { source_reason: r.sourceReason } : {}), origin: r.origin }; }) } : {}),
     ...(eligibility ? { eligibility } : {}),
     row_versions: rv,
+    // PL-16c: this release carries client wording itself (placements' client_question), so a case never reads the
+    // engine's drafted table for it. Bookkeeping, never fingerprinted (an older release lacks it and reads as before).
+    client_words_from_release: true,
   };
   // G1 BR-9: only entries that answer a number this snapshot publishes, and only when there are any.
   if (rows.entries?.length) { const frozen = frozenSources(publishedNumbers(snapshot), rows.entries); if (frozen.length) snapshot.sources = frozen; }
@@ -300,9 +320,13 @@ function assemble(comp: any, chain: any[], mode: Mode, rows: { fields: any[]; se
   const pulled = [...new Set(placements.map((q) => q.sectionKey).filter((k) => !selected.has(k)))].sort();
   const titled = pulled.map((k) => effSections.find((x) => x.sectionKey === k)).filter(Boolean).map((x) => ({ id: x!.sectionKey as string, title: x!.title as string }));
   if (titled.length) snapshot.section_titles = titled;
+  // PL-16c (CR-363, P-170): the country lists for the facts this combination asks, frozen with the release (present only
+  // when there are any, so other configurations keep their fingerprint); a case reads its own release's copy.
+  const lists = (shared.countryLists ?? []).filter((l) => used.has(l.fact)).sort((a, b) => a.fact.localeCompare(b.fact));
+  if (lists.length) snapshot.country_lists = lists;
   const heldRows = placements.filter((q) => held.has(q.lineageKey));
   if (heldRows.length) snapshot.held_conditions = heldRows.map((q) => ({ lineage: q.lineageKey, fact: q.canonicalFieldKey, condition: q.predicateJson, condition_effect: q.conditionEffect ?? null, condition_plain: q.conditionPlain ?? null, why: held.get(q.lineageKey)! }));
-  const { row_versions: _rv, mode: _m, held_conditions: _h, ...hashed } = snapshot;
+  const hashed = hashedPart(snapshot);
   // C-8 (W1-10 slice 1): a PDF upload signed by hand and scanned is fingerprinted in its old spelling, so a combination
   // released before the slice does not show "changed since release".
   return { snapshot, sha256: sha256(canonical(content({ ...hashed, forms: hashed.forms.map(fingerprintLine) }) as any)) };

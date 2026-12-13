@@ -19,7 +19,7 @@ export const homePageHref = () => "/";
 export const isFrontDoor = (path: string) => path === homePageHref();
 
 /** The addresses that carry a client's single-use token in the path (signing, paying, the web form, portal activation). */
-export const TOKEN_ADDRESSES: readonly RegExp[] = [/^(\/sign\/)[^/]+/, /^(\/money\/pay\/)[^/]+/, /^(\/front-office\/web-form\/)[^/]+/, /^(\/portal\/[^/]+\/activate\/)[^/]+/];
+export const TOKEN_ADDRESSES: readonly RegExp[] = [/^(\/sign\/)[^/]+/, /^(\/money\/pay\/)[^/]+/, /^(\/front-office\/web-form\/)[^/]+/, /^(\/portal\/[^/]+\/activate\/)[^/]+/, /^(\/portal\/[^/]+\/reset\/)[^/]+/];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** BR-7 (review Nit 2, round 2 I2): the error page's reference names the page, never a token or the query: the query and
  *  hash go, a token address's token is masked, and any other long segment that is not a record id is masked too. */

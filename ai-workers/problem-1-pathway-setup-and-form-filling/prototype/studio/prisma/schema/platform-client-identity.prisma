@@ -30,6 +30,7 @@ model PlatClientAccount {
   invitations PlatClientInvitation[]
   credential  PlatClientCredential?
   seats       PlatClientSeat[]
+  resets      PlatClientPasswordReset[]
 
   @@unique([firmId, id])
   @@unique([firmId, personId])
@@ -74,6 +75,24 @@ model PlatClientCredential {
 
   @@unique([firmId, accountId])
   @@map("platform_client_credential")
+}
+
+/// CP1-PASSWORD (GJ10; CR-644): a client's forgot-password link (its SHA-256 only), 30 minutes (Sample), used once; a used
+/// link voids the account's other live ones (a newer request leaves them live: emails can land out of order). Written only by client-identity/password.ts.
+model PlatClientPasswordReset {
+  id        String    @id @default(uuid()) @db.Uuid
+  firmId    String    @map("firm_id") @db.Uuid
+  accountId String    @map("account_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  usedAt    DateTime? @map("used_at") @db.Timestamptz
+  voidedAt  DateTime? @map("voided_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  account PlatClientAccount @relation(fields: [firmId, accountId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([firmId, accountId])
+  @@map("platform_client_password_reset")
 }
 
 // ---- CP9-1 (P-954; AG-15-10, -11, -12, AG-17-21): a company's portal seats, its roster of files and the file's portal switch.
@@ -139,13 +158,17 @@ model PlatClientRosterFile {
 }
 
 /// AG-17-21, AG-15-47 (PortalVisibilityConfig): one file's portal switches; "the employer does their items in the
-/// portal" is off until staff switch it on. No row reads as every switch off.
+/// portal" is off until staff switch it on. No row reads as every switch off, except portal_on (CP1-PORTAL-SWITCH):
+/// no row or null follows the firm's default.
 model PlatClientCaseVisibility {
   id              String   @id @default(uuid()) @db.Uuid
   firmId          String   @map("firm_id") @db.Uuid
   /// The firm's own case (runtime_case.id); one row per case.
   caseId          String   @map("case_id") @db.Uuid
   employerItemsOn Boolean  @default(false) @map("employer_items_on")
+  /// CP1-PORTAL-SWITCH (CP-1-30, CP-1-35, AG15-D9): the file's portal switch; null follows the firm's default
+  /// (portal.portal_on_default). Written only by api/src/platform/client-identity/portal-switch.ts.
+  portalOn        Boolean? @map("portal_on")
   updatedBy       String   @map("updated_by")
   updatedAt       DateTime @default(now()) @map("updated_at") @db.Timestamptz
 

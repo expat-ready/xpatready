@@ -2,7 +2,8 @@
 
 Every Claude account switch follows this page. It is kept current by the account-switch lane until the switch is done. The Lead or desk fills §6 (the lane manifest) at T-2h. The step list that `tools/switch.sh` enforces (AS-1 … AS-11) and the ledger of past switches are in `rules/account-switch.md`. This page adds the timing, the inventory and the founder's clicks. It does not repeat them. The 8 Dec manifest that stood here is in git history (`git log -p -- product/RESUME-ON-NEW-ACCOUNT.md`).
 
-**Next switch: TODAY Fri 11 Dec, T-0 ~09:40–10:10 IST at ~95%** (re-timed 06:1x IST: the meter read 81% at 06:08 IST, rising ~3–4%/h; it was planned for Sat under P-995). Resets Tue 15 Dec 10:30 IST. Compressed timing for today: **06:15** the T-24h round (every cloud lane gets the hand-over ask in its prompt box, lines due by **09:00**); **08:00** the desk exports the review doc, and the tracker if the founder agrees; **~09:00 (~92%)** T-2h steps 2, 3 and 5 (fill §6, record the hash, push the hand-over lines of quiet lanes); **at 94% (~09:25)** `switch.sh close-prep` (it refuses under 94%); **~09:40** T-0. Goal unchanged: everything running again within 10 minutes of the founder signing in.
+**Next switch (Lead 11, 12 Dec 17:5x IST; the founder's ruling via Desk 25): only if the weekly meter reaches 95% before Thu 17 Dec 04:30 IST (its reset); meter 57% at 17:5x IST 12 Dec.** Pace 8 lanes (founder "Pace to 8 lanes"); over 85% pace to 5 and tell him. At ~90% the T-2h steps (fill §6 manifest, hand-over lines from every cloud lane); at 94% `switch.sh close-prep`; at 95% stop starting rows, desk brings the T-0 founder clicks. Founder: "if it hits 95 before 10 a.m. tomorrow, we can stop the work at 95%, and we will be doing the account switch". 6 Dec lessons at minute 0: "Check repository status" for expat-ready/xpatready, the canary push proving `gh api user`, Opus 5.5 medium in the composer, cloud-setup.sh.
+Earlier Next-switch line (11 Dec, word for word): **Next switch: TODAY Fri 11 Dec, T-0 ~09:40–10:10 IST at ~95%** (re-timed 06:1x IST: the meter read 81% at 06:08 IST, rising ~3–4%/h; it was planned for Sat under P-995). Resets Tue 15 Dec 10:30 IST. Compressed timing for today: **06:15** the T-24h round (every cloud lane gets the hand-over ask in its prompt box, lines due by **09:00**); **08:00** the desk exports the review doc, and the tracker if the founder agrees; **~09:00 (~92%)** T-2h steps 2, 3 and 5 (fill §6, record the hash, push the hand-over lines of quiet lanes); **at 94% (~09:25)** `switch.sh close-prep` (it refuses under 94%); **~09:40** T-0. Goal unchanged: everything running again within 10 minutes of the founder signing in.
 
 **Proof that the new account is up:** `bash product/tools/check-account-switch.sh --old <hash> --since <T-0 ISO>` prints PASS or FAIL per item (see §3, T+10).
 
@@ -109,19 +110,35 @@ New Claude account. You are the Founder desk and you start the new Lead.
 
 ## 6. Lane manifest (filled at T-2h by the old Lead; empty until then)
 
-| Title | Branch | PR | Next step (from its Hand-over line) | Restart |
+Filled by Lead 18, 13 Dec 08:2x IST, for the early switch the founder asked for at the first logical cut (weekly 87%, P-909 precedent). Source: the open PRs on GitHub (API, 08:1x IST). The claude.ai sign-in in the pane was lost in the Mac restart, so no cloud lane's prompt box could be read and **no lane has posted a `Hand-over:` line** (only #6398 has one). The next step below is each PR's last Lead answer or lane comment. The 11 Dec manifest is in git history.
+
+**First, before any restart:** https://github.com/expat-ready/xpatready/pull/6722 (BRIEF-WRITTEN-TIME, Lead read a81db7670c) must merge; until then `fast` is red on every PR. Then re-run `fast` on every lane PR below that shows that red.
+
+| Title | Branch | PR | Next step | Restart |
 |---|---|---|---|---|
-| runtime: R1.5 passkey + QA-1075 (session_018BSQJpY1jhj45BUwJX7QgY) | see PRs | #6440 (QA-1075-FIX, Ready, Lead read 1a932e3e), #6442 (check 8), #6433 (check 7, Ready) | Build `.github/workflows/staging-walk.yml` (Playwright + CDP virtual authenticator on staging, staging role through OIDC on main, report-only; founder-merged); post check 7/8 and walk run links on #6350 and #6427. Works 110 = check 8 PASS + walk green (P-1003, founder "no compromise on quality"). | yes |
-| qa after-merge #6409 / R1.5 (session_018BSQJoJBztiwppawbQ5vie) | see PR | #6427 | Score R1.3 (d) and QA-1075 from staging check 7 and the walk; score R1.5 S1–S8 when both proofs are green. Note C2.12 `check_forms_c212_progress.ts` flaked on main ec9ab946 (run 48727255626), green on d0e001b4. | yes |
-| SA4-TAXNUM billing row (session_018BSQJr2nskJMSAteL3Jw9R) | see PR | #6423 (draft) | SA1 merged: merge main, cut the migration folder after 20261211053000, push, ask for the Lead's migration and money diff read; then the reviewer's delta. | yes |
-| AG7-IMPORTCASE / AG18-CLOSEDa (session_018BSQJq2UkQUsDvi8cTRmaa) | see PRs | #6424 (draft), #6425 (Ready, round 3 allowed e3ab774a) | Migration slot after SA4; then AG18-CASE. Follow-up row AG7-IMPORTCASE-UI owed. | yes |
-| PL-17 family questionnaire (session_018BSQJnj9QYLz1Vg3LJCewf) | see PR | #6405 | Fix LR-138 UTC DAY (noAnswerKey) and LR-151 sleep in check_pl17_grouping_browser.ts:33; fresh review of the new head. | yes |
-| CP1-STILLNEEDED part 2 (session_018BSQJpN4SnjpivnWraPpvg) | claude/runtime-cp1-stillneeded-2-179696939511114 | #6434 (draft) | Code done; run check_cp1_stillneeded_family_browser.ts, the part-1 pack, pf4ps portal and j_62 on a copy with a working database (its container lost PostgreSQL). | yes (fresh, with a DB) |
-| CP1-UPLOAD-STATE (session_018BSQJr2biZbnUri4umHyTz) | see PR | #6421 (Ready) | In checks; act only on a red check. | if red |
-| AG9-REJECT + PL-1 (session_018BSQJo6Cvqfkb6PQqzHYDv) | see PR | #6420 (Ready); PL-1 merged #6435, #6437 | Act only on a red check on #6420. | if red |
-| Trust page PL-5 (session_018BSQJnykjob41kqr2hypjv) | see PR | #6404 (Ready) | Act only on a red check. | if red |
-| qa records | see PRs | #6426, #6368 (Ready) | Records queue; nothing to do. | no |
-| Pipeline (front-door scope) | — | #5855 | After the switch: one founder-merged PR, FOLDERS "front-door":"platform" in check-mergify-scopes.sh + .mergify.yml; select-suites keeps qa/CAPABILITIES.md a record and check_ir12_claims.ts always-run. Also recreate the nightly routine with the repo attached. | new lane |
+| Pipeline fix: night brief time (desk) | desk/brief-written-time | #6722 | In the queue after green `fast`; Lead read posted at a81db7670c. | no |
+| runtime QA1076-DOOR | claude/runtime-qa1076-door | #6632 | Fresh reviewer Approve at 36f231f66a (0 Important). Lead read of the head 2bd6d99d03, then queue. | if red |
+| runtime STAGING-DEMO-FIRM | claude/runtime-staging-demo-firm | #6642 | Its `fast` red is #6722's; re-run after it merges. Round 3 was allowed; then Lead read and queue. Then Desk runs staging-wall-user for Works 110. | if red |
+| screens PL-22-K5 case home | claude/screens-k5-case-home | #6660 | Dropped from the queue twice by the night-list red (not K5's). Requeue after #6722. | if red |
+| runtime IJ-3 no x-actor outside Local | claude/runtime-ij3-no-actor-header | #6564 | `fast` red on the suite-selector limit, fixed by #6678 (founder merge). Re-run `fast` after #6678; no push. | no |
+| pipeline SELECT-FOLDER-EXACT | claude/lead-select-folder-exact | #6678 (#6640 is its draft twin, push nothing) | Claude Approvals blocks it (guard script): **founder merge**. | no |
+| lab ENF-SHALLOW-CLONE / DISK-ALARM / QUEUE-ONLY-MERGE | claude/blissful-hypatia-3fqy16 (+ -disk-alarm, -queue-only-merge) | #6690, #6691, #6693 | Red only from #6722's cause (answered 08:2x IST); re-run `fast` after it merges. | if red |
+| records CP1-PORTAL-TODO | claude/runtime-cp1-portal-todo | #6716 | Lead answered yes to both questions: add rows CP1-PORTAL-Q, -SIGN, -PAY; push; re-run `fast`. | yes |
+| runtime R1.35 AG18-CASE | claude/runtime-ag18-case | #6661 (draft) | Round 3 on 1bf51c8d: reviewer and breaker Approve; gate line staged in qa/reviews/claude-runtime-ag18-case.pr-comments.md for the Lead's migration read (P-911). | yes |
+| runtime CS-98r-2 LMIA release | claude/runtime-lmia-release | #6665 (draft) | Ready for the Lead: migration read first (database constraint); the Approve line and label are staged in qa/reviews/. | yes |
+| screens PL-22-K4 program structure | claude/wonderful-brahmagupta-fvfws9 | #6683 (draft) | Draft; check the lane's last push, then Ready (founder click for a user-authored draft). | yes |
+| runtime FORMS-LAUNCH-RACE | claude/runtime-launch-race | #6695 (draft) | Draft; check the lane's last push, then Ready. | yes |
+| runtime R1.1 DD-3 production image | claude/runtime-prodimage | #6527 (draft) | Keep 29cae0676c (deploy.yml with the image change); **founder merges both**. Quiet 22 h. | yes |
+| pipeline STAGING-DISPATCH-ALLOW | claude/runtime-dispatch-allow | #6677 (draft) | Waits on the founder's settings.json change (security settings); fails safe until then. | no |
+| evidence SEC-3 report | claude/dreamy-thompson-x5vo9f | #6529 (draft) | Waits on #6677 (the guard does not allow the load-sec3 dispatch yet). | no |
+| qa after-merge 12 Dec 21:08 | claude/qa-after-merge-20261212-2108 | #6699 (draft) | Lead answered (CP1-PASSWORD on R1.62, PL-16c clause); lane applies and finishes. | yes (qa first) |
+| qa after-merge #6643 / #6662 | claude/stoic-mccarthy-0kh8il | #6721 (draft) | AG11-DEACT PASS, AG1-LICENCE PASS (4 Minor); records: Ready and the records queue. | no |
+| qa after-merge 12 Dec 08:08 | claude/qa-after-merge-20261212-0808 | #6591 (draft) | Done (PL-16c PASS); Ready and the records queue. | no |
+| qa after-merge 10 Dec | claude/qa-after-merge-20261210-1608 | #6368 | Done, no finding; records queue. | no |
+| records LAB-CLEAN stage A | claude/brave-pascal-25of4b | #6398 (draft) | Hand-over line on the PR: after merge, PR 2 (15 paths) only after the Lead's P-877 decision row. | no |
+| deps npm minor/patch (68) | dependabot | #6578 | Claude Approvals passes; quiet 19 h: re-run `fast` after #6722 and let Mergify queue it. | no |
+| ci actions group (7) | dependabot | #6671 | Claude Approvals blocks it (gate files): **founder merge**. | no |
+| Older drafts, quiet since 7–10 Dec | various | #5568, #5635, #5681, #5685, #5694, #6103, #6117, #6328 | No lane; the new Lead closes or restarts each after reading it. | no |
 
 ## 7. Dry run on paper, Fri 11 Dec 05:3x IST (against the live state)
 

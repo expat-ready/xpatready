@@ -296,7 +296,7 @@ try {
     const personRow = { staffId: C.id, firmId: firm, firmKey: "sample-firm", active: true, locked: false };
     const refusals: string[] = [], signIns: string[] = [];
     const signInStub = { person: async () => personRow, personOf: async () => personRow, samePerson: async () => true, refusedLine: async (_: unknown, why: string) => { refusals.push(why); } };
-    const d = door(signInStub, { authenticate: async () => { signIns.push(C.id); return actorOf(C.id); } }), a = softAuthenticator(COG_ORIGIN);
+    const d = door(signInStub, { signedInAtDoor: async () => { signIns.push(C.id); return actorOf(C.id); } }), a = softAuthenticator(COG_ORIGIN);
     await cogAdd(d, C.id, u.token, a);
     clock.t += 1000;
     sql(`insert into platform_session_revocation (id, firm_id, staff_id, revoked_at, reason) values (gen_random_uuid(), '${firm}', '${C.id}', '${new Date(clock.now()).toISOString()}', 'two-step-reset')`);
@@ -315,7 +315,7 @@ try {
     // The door's finish on Cognito: the same-person check and authenticate are PF-4bs's (stubbed here; their own suites test them).
     const personRow = { staffId: C.id, firmId: firm, firmKey: "sample-firm", active: true, locked: false };
     const signInStub = { person: async () => personRow, personOf: async () => personRow, samePerson: async () => true, refusedLine: async () => {} };
-    const idStub = { authenticate: async () => actorOf(C.id) };
+    const idStub = { authenticate: async () => actorOf(C.id), signedInAtDoor: async () => actorOf(C.id) };
     const d = door(signInStub, idStub), a = softAuthenticator(COG_ORIGIN);
     // the person's own passkey: register a second one with this authenticator so it signs in
     await cogAdd(d, C.id, u.token, a);
@@ -332,7 +332,7 @@ try {
     let appRefreshes = 0;
     const appClient = Object.create(CognitoSignIn.prototype) as InstanceType<typeof CognitoSignIn>;
     Object.assign(appClient, { refresh: async () => { appRefreshes++; return { ok: true, token: `access.${u.sub}.app`, expiresIn: 3600 }; } });
-    const identity = { port: cogIdentity, authenticate: async () => actorOf(C.id) };
+    const identity = { port: cogIdentity, authenticate: async () => actorOf(C.id), signedInAtDoor: async () => actorOf(C.id) };
     const keep = (pk: unknown) => new RF.StaffRefresh(db as never, clock, identity as never, appClient as never, box, undefined, undefined, pk as never);
     const jar = () => { const set: string[] = []; return { set, res: { append: (_: string, v: string) => set.push(v) } }; };
     const cookieOf = (set: string[]) => set.map((c) => /^xr_staff_refresh=([^;]*)/.exec(c)?.[1]).filter((x): x is string => x !== undefined).pop() ?? null;

@@ -85,7 +85,7 @@ export function CaseIndex() {
           <li key={s.key} className="shrink-0">
             <a href={`#${s.target}`} onClick={go(s.key, s.target)} aria-current={current === s.key ? "location" : undefined} data-case-index-link={s.key}
               className={cn("inline-flex min-h-8 items-center whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-primary/40",
-                current === s.key ? "bg-primary/10 text-primary" : "text-text-muted")}>{s.label}</a>
+                current === s.key ? "bg-primary/10 text-text-link" : "text-text-muted")}>{s.label}</a>
           </li>
         ))}
       </ul>

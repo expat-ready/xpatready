@@ -29,6 +29,7 @@ import { DayInput, dayParam, rangeError, SourceFilter, useAddressSources } from 
 import { staffApi, StaffApiError } from "./session";
 import { arrivedLabel } from "./time";
 import { useSavedList, ViewsMenu } from "@/modules/platform/saved-views";
+import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 const LIST_WORDS = ["stage", "owner", "from", "to", "source"] as const;   // PF-22s part 5: what a saved view of the Pipeline keeps
 const PAGE = 200;
 const sourceQs = (sources: string[]) => sources.map((x) => `source=${encodeURIComponent(x)}`).join("&");
@@ -200,7 +201,7 @@ function PipelineBody() {
     <div className="mx-auto flex max-w-7xl flex-col gap-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-text">Pipeline</h1>
+          <div className="flex items-center gap-1"><h1 className="text-2xl font-semibold text-text">Pipeline</h1><HelpTip id="pipeline" /></div>
           <p className="mt-1 text-sm text-text-muted">{type === "CORPORATE" ? "Employers you are working, by stage." : "Prospects you are working, by stage."} Lost prospects are in the List, under Stage: Lost.</p>
         </div>
         <div className="flex flex-wrap gap-4">

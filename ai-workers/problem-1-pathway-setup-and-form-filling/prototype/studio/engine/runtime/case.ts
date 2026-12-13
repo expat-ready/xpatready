@@ -50,10 +50,14 @@ const CLIENT_SOURCES = new Set(["client_questionnaire", "profile_record"]);
 const CLIENT_KINDS = new Set(["PERSON", "RELATIONSHIP", "CASE"]);
 
 /** The parts of a released placement and field this engine reads (the snapshot keeps them as loose JSON). */
-type Placement = { fact: string; section_id: string; order?: number; repeats: string; collected_from: string; condition?: unknown; condition_effect?: string | null; scope?: string };
+type Placement = { fact: string; section_id: string; order?: number; repeats: string; collected_from: string; condition?: unknown; condition_effect?: string | null; scope?: string; client_question?: string };
 type FieldDef = { id: string; value_type?: string; meaning?: string; item_version?: number; answer_list?: { key: string; values: { key: string; label: string }[] } };
 const placementOf = (s: Snapshot, field: string): Placement | undefined => (s.placements as Placement[]).find((p) => p.fact === field);
 const fieldOf = (s: Snapshot, field: string): FieldDef | undefined => (s.canonical_fields as FieldDef[]).find((f) => f.id === field);
+/** PL-16c (CR-363): how the client's question for a fact is put, from the case's pinned release: the wording a person
+ *  accepted (the placement's client_question), and whether the release carries client wording at all (an older release
+ *  does not, and reads the engine's drafted table as before). */
+export const releasedWords = (s: Snapshot, field: string): { released: string | null; frozen: boolean } => ({ released: placementOf(s, field)?.client_question ?? null, frozen: !!s.client_words_from_release });
 export const isClientField = (s: Snapshot, field: string) => CLIENT_SOURCES.has(placementOf(s, field)?.collected_from ?? "") && CLIENT_KINDS.has(subjectKindOf(field));
 
 /** P-47 types (C4.4). Long text with no form box limit: a generous cap so a pasted document is not saved as an answer. */
@@ -198,8 +202,11 @@ export function optionsOf(s: Snapshot, field: string): { key: string; label: str
   const choices = shapeOf(s, field).choices;
   if (choices) return choices.map((c) => ({ key: c, label: labelOf(c) ?? words(c) }));
   // PL-16 (UX-11, P-170): a country of birth, citizenship or passport issue with no list of its own is picked from
-  // IRCC's own list for it (engine/runtime/country-lists.ts, cited there), never typed.
-  return fieldOf(s, field)?.value_type === "country" ? countryOptions(field) : null;
+  // IRCC's own list for it, never typed. PL-16c (CR-363): the list the case's pinned release carries (country_lists, one
+  // version per form edition); a release made before PL-16c carries none and reads the engine's list (country-lists.ts).
+  if (fieldOf(s, field)?.value_type !== "country") return null;
+  if (s.country_lists) return s.country_lists.find((l) => l.fact === field)?.values.slice().sort((a, b) => a.label.localeCompare(b.label)) ?? null;
+  return countryOptions(field);
 }
 
 /** Characters as a person counts them (an emoji is one), not UTF-16 units. */
@@ -458,7 +465,7 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
   const gateWords = (fact: string, subjectId: string) => (t: string) => {
     const read = [...new Set([...JSON.stringify(placementOf(s, fact)?.condition ?? null).matchAll(/"field":"([^"]+)"/g)].map((m) => m[1]))];
     const o = read.length === 1 ? officialOf.get(read[0]) : undefined;
-    return o && t.endsWith("?") ? clientQuestion(read[0], o.label, { self: youAre(subjectId), authored: o.asked }) : t;
+    return o && t.endsWith("?") ? clientQuestion(read[0], o.label, { self: youAre(subjectId), authored: o.asked, ...releasedWords(s, read[0]) }) : t;
   };
   const youAre = (subjectId: string) => subjectId === clientId || people.find((p) => p.subjectId === subjectId)?.role === "case";
   const needed = r.questions.filter((q) => asked(q) && !(q.fact === HAS_CHILDREN && derivedYes.has(q.about)) && !(q.fact === IS_PRINCIPAL && derivedPrincipal.has(q.about)) && q.fact !== APPLICATION_TYPE /* QA-415: never asked */ && (fills.has(`${q.about}|${q.fact}`) || q.decides.length > 0))
@@ -474,7 +481,7 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
     const k = `${subjectOf(q.about)}|${doc}`, e = fromDocuments.get(k) ?? { subjectId: subjectOf(q.about), document: doc, facts: [] };
     // PL-16-RELAND (CI on #6041, C3.16-5): the fact is named as its question reads in this view; the client's view
     // reads client words, so the document list does too (a staff view keeps the form's own words).
-    const label = mode === "sqr" ? clientQuestion(q.fact, q.label, { self: youAre(subjectOf(q.about)), authored: q.asked }) : q.label;
+    const label = mode === "sqr" ? clientQuestion(q.fact, q.label, { self: youAre(subjectOf(q.about)), authored: q.asked, ...releasedWords(s, q.fact) }) : q.label;
     if (!e.facts.includes(label)) e.facts.push(label);
     fromDocuments.set(k, e);
     return true;
@@ -502,7 +509,7 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
       // PL-16 (UX-10, P-170): the client reads the question in their own words (engine/runtime/client-words.ts) and why
       // it is asked; the official words stay as they are for staff (the Agent view, the representative's review) and
       // are offered to the client beside it. Staff views never change.
-      ...(mode === "sqr" ? { label: clientQuestion(q.fact, q.label, { self: youAre(subjectId), authored: q.asked }), official: q.label } : { label: q.label }), value_type: q.value_type, shape: shapeOf(s, q.fact), section: list ?? q.section, section_title: list ? listWords(list).title : q.section_title,
+      ...(mode === "sqr" ? { label: clientQuestion(q.fact, q.label, { self: youAre(subjectId), authored: q.asked, ...releasedWords(s, q.fact) }), official: q.label } : { label: q.label }), value_type: q.value_type, shape: shapeOf(s, q.fact), section: list ?? q.section, section_title: list ? listWords(list).title : q.section_title,
       collected_from: q.collected_from, required, hidden, why: mode === "sqr" ? clientWhy(q.why, gateWords(q.fact, subjectId)) : q.why, group, capacity: (list ? listRows.get(q.about) : q.rows.length) || null,
       answer: group ? null : one(current.find((a) => !a.rowKey)),
       rows: group ? live.map((x, i) => ({ row: x.rowKey, index: i, fits: fitsRow(i), answer: one(current.find((a) => a.rowKey === x.rowKey)) })) : [],

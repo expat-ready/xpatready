@@ -153,7 +153,10 @@ if (reached) {
   const c = await m3.openCase(m3.needVisitorVisa(), [{ role: "principal", name: "Sample Client V", dob: m3.yearsAgo(40) }], { representative: rep, caseOfficers: [officer] });
   const subject = c.subjects["Sample Client V"], fid = m3.filingOf((await m3.prepare(c.id, officer)).p, subject)?.id ?? "";
   ok("DW4 setup: a case with a filing", !!fid, { case: c.id, fid });
-  const rows = () => m3.sql("select (select count(*) from audit_event) || '/' || (select count(*) from filing_review) || '/' || (select count(*) from readiness_pass) || '/' || (select count(*) from filing_form_addition) || '/' || (select count(*) from filing_form_addition where removed_at is not null) || '/' || (select count(*) from form_instance) || '/' || (select count(*) from sign_step) || '/' || (select count(*) from signed_scan)");
+  // RETRY-FIX (R1.3): a scheduled job's own line (actor system:job:<queue>; the audit chain check writes its
+  // platform.bypass line at :00 and :30) is not something a refused request stored: counted, it moved this count when a
+  // refusal ran across :00 or :30 (merge batch of 11 Dec, 1st try at 14:31Z). A line the request writes names its person.
+  const rows = () => m3.sql("select (select count(*) from audit_event where actor not like 'system:job:%') || '/' || (select count(*) from filing_review) || '/' || (select count(*) from readiness_pass) || '/' || (select count(*) from filing_form_addition) || '/' || (select count(*) from filing_form_addition where removed_at is not null) || '/' || (select count(*) from form_instance) || '/' || (select count(*) from sign_step) || '/' || (select count(*) from signed_scan)");
   const named = (b: { errors?: { field?: string; message?: string }[]; detail?: string } | undefined, field: string) => (b?.errors ?? []).some((e) => e.field === field || (field === "body" && /Not part of|Not a filter/.test(e.message ?? "")));
   /** Each bad request answers 400 naming its field and changes no row; the good one is not refused by the schema. */
   const dw4 = async (file: string, method: string, path: (q: string) => string, actor: string, bad: { why: string; body?: unknown; q?: string; field: string }[], good: { body?: unknown; q?: string; expect: (s: number) => boolean }) => {

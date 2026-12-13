@@ -238,6 +238,12 @@ const withoutF3g = (t0: Template) => {
     for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::ECS::TaskDefinition")
       for (const c of r.Properties!.ContainerDefinitions as { Image?: unknown }[]) c.Image = JSON.parse(JSON.stringify(c.Image).replaceAll(`{"Ref":"${mig}"}`, `{"Ref":"${serve}"}`));
   }
+  // STAGING-SEED part 2 (review I1): each user pool's xr:pool tag is taken out (held by estate.test.ts "STAGING-SEED
+  // pools pass": exactly its own name); any other tag change still changes the hash
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::Cognito::UserPool") {
+    const tags = r.Properties!.UserPoolTags as Record<string, string> | undefined;
+    if (tags) delete tags["xr:pool"];
+  }
   return t;
 };
 const sha = (t: Template) => createHash("sha256").update(JSON.stringify(withoutF3g(t))).digest("hex");

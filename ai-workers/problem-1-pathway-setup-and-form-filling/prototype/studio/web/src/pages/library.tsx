@@ -27,6 +27,7 @@ const collectedWord = (k: string) => COLLECTED.find(([x]) => x === k)?.[1] ?? k.
 import { fieldName } from "@/lib/field-name";
 import { useWhere } from "@/components/frame";
 import { SuppliesPanel } from "@/pages/supplies-panel";
+import { ClientWordsPanel } from "@/pages/client-words-panel"; // PL-16c
 export { fieldName }; // QA-39, QA-71 (one copy in lib/field-name.ts)
 /** QA-71: lists show a draft or AI-proposed mark only; the version and "Imported release" are on the item's page. */
 const ListPill = ({ origin, status }: { origin?: string; status?: string }) => <OriginPill origin={origin === "IMPORTED_RELEASE" ? undefined : origin} status={status} />;
@@ -174,6 +175,7 @@ export function FieldPage() {
             {p.conditionEffect ? <><ConditionBuilder value={p.condition} onChange={(c) => setP({ ...p, condition: c })} fields={fields.list} /><Field label="In plain words"><Input value={p.conditionPlain} onChange={(e) => setP({ ...p, conditionPlain: e.target.value })} /></Field></> : null}
             <div className="flex justify-end"><Button onClick={() => savePlace.mutate(undefined)} busy={savePlace.isPending} disabled={retiredNow || !p.sectionKey}><Save /> Save placement as draft</Button></div>
           </> : null}
+          <ClientWordsPanel fieldKey={key} place={place} retired={retiredNow} nameOfActor={(id) => nameOf(session.data?.actors, id)} invalidate={inv} />
         </section>
       </div>
       <FieldScopePanel fieldKey={key} retired={retiredNow || !!cur.mergedIntoKey} />

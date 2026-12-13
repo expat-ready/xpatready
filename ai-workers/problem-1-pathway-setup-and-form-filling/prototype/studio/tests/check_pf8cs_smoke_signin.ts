@@ -9,6 +9,12 @@
 // x-staff-session) and as a fresh page load or new tab (x-actor alone), against a fake of the case door: off a local copy
 // (the door wants the session) it prints a WARN with 200 and 403 SIMULATED_PERSON_REFUSED and never counts a failure; a
 // door that answers both 200 PASSES; no case falls back to the list; no sign-in is a SKIP; no case id or token is printed.
+// STAGING-SEED (check 6b, report only, Lead 4 on #6466 option A1): with an empty case list the smoke user opens one Sample
+// case through POST /api/runtime/cases on the first released combination ready for cases, with the idempotency key
+// staging-seed-1-<combination>; a second run against the same fake opens nothing (the list holds the case; and the app's
+// replay answers the same key); no released combination is "WARN  seed: staging holds no released combination"; none ready,
+// the door's refusal, a list that holds a case, production and no sign-in each give their own line; it never FAILS and
+// prints no id.
 // No server, no database, no AWS call, no model call (US$0).
 //   tsx studio/tests/check_pf8cs_smoke_signin.ts
 import { execFileSync, spawn } from "node:child_process";
@@ -32,14 +38,20 @@ const PASSWORD = `Smoke-${randomBytes(9).toString("base64url")}!"\\x`;   // a qu
 const KEY = randomBytes(20), KEY32 = base32(KEY);
 const WRONG32 = base32(randomBytes(20));
 
-type Mode = { step?: "code" | "set-up"; /** QA-1075: "local" answers a case read without a session too; "none": no case */ door?: "local"; cases?: "none" };
+type Mode = { step?: "code" | "set-up"; /** QA-1075: "local" answers a case read without a session too; "none": no case */ door?: "local"; cases?: "none";
+  /** STAGING-SEED: what GET /api/runtime/openable lists (absent: the route 404s); "refuse": POST /api/runtime/cases answers 400 */ open?: "empty" | "notready" | "ready" | "refuse" | "nolicence";
+  /** Copilot on #6516: GET /api/platform/me answers 500 to a live token (Home fails after the sign-in) */ me?: 500 };
+const COMBO = `5eed0000-${randomBytes(2).toString("hex")}-4a5b-8c9d-${randomBytes(6).toString("hex")}`, COMBO_LATE = "5eed0000-0000-4000-8000-00000000000b";
 const CASE_ID = `c0ffee00-${randomBytes(4).toString("hex")}-4a5b-8c9d-${randomBytes(6).toString("hex")}`;
 /** A fake of our own doors, the shapes routes.ts and sign-in.ts answer (problem JSON with `detail` and `code`). */
-function fakeStudio(mode: Mode = {}) {
+/** STAGING-SEED: the fake's state outlives one run when given (a second deploy against the same staging). */
+type Store = { cases: { id: string }[]; keys: Map<string, string> };
+const newStore = (mode: Mode): Store => ({ cases: mode.cases === "none" ? [] : [{ id: CASE_ID }], keys: new Map() });
+function fakeStudio(mode: Mode = {}, store: Store = newStore(mode)) {
   const tokens = new Map<string, boolean>();   // token → still live
   const attempts = new Set<string>();
   let lastStep = -1;
-  const seen = { signInBodies: [] as unknown[], codeTries: 0, signOuts: 0, caseReads: [] as { url: string; actor?: string; session?: string; auth?: string; cookie?: string; live: boolean }[] };
+  const seen = { signInBodies: [] as unknown[], codeTries: 0, signOuts: 0, caseReads: [] as { url: string; actor?: string; session?: string; auth?: string; cookie?: string; live: boolean }[], opens: [] as { body: unknown; live: boolean; actor?: string; type?: string }[], openables: 0 };
   const send = (res: ServerResponse, status: number, body: unknown, type = "application/json") => { res.writeHead(status, { "content-type": type }); res.end(typeof body === "string" ? body : JSON.stringify(body)); };
   const problem = (res: ServerResponse, status: number, detail: string, code: string) => send(res, status, { type: `https://expatready.local/problems/${code.toLowerCase()}`, title: "Sign in again", status, detail, code });
   const bearer = (req: IncomingMessage) => /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ""))?.[1];
@@ -71,14 +83,37 @@ function fakeStudio(mode: Mode = {}) {
       }
       // QA-1075: the case door (case-firm-door.ts staffSessionRequired): off a local copy a /api/runtime/* call needs a valid
       // x-staff-session, else 403 SIMULATED_PERSON_REFUSED "Sign in first"; with mode.door "local" it answers without one.
-      if (m === "GET" && (url === "/api/runtime/cases" || url === `/api/runtime/cases/${CASE_ID}/questionnaire?mode=agent`)) {
+      // STAGING-SEED: the release list and the case door's open (runtime.ts openable, createCase: the key's replay)
+      if (m === "GET" && url === "/api/runtime/openable" && mode.open) {
+        seen.openables++;
+        const s = String(req.headers["x-staff-session"] ?? "");
+        if (!tokens.get(s)) return send(res, 403, { status: 403, code: "SIMULATED_PERSON_REFUSED" });
+        const row = (id: string, startable: boolean) => ({ combination_id: id, combination: "Sample combination", version: 1, startable, items: startable ? 0 : 2, why: startable ? null : "not ready" });
+        return send(res, 200, mode.open === "empty" ? [] : mode.open === "notready" ? [row(COMBO_LATE, false)] : [row(COMBO, true), row(COMBO_LATE, true)]);
+      }
+      if (m === "POST" && url === "/api/runtime/cases") {
+        let b: { combinationId?: string; idempotencyKey?: string };
+        try { b = JSON.parse(raw) as typeof b; } catch { return send(res, 400, { status: 400 }); }
+        const s = String(req.headers["x-staff-session"] ?? ""), live = tokens.get(s) === true;
+        seen.opens.push({ body: b, live, actor: req.headers["x-actor"] as string | undefined, type: req.headers["content-type"] as string | undefined });
+        if (!live) return send(res, 403, { status: 403, code: "SIMULATED_PERSON_REFUSED" });
+        // the app's own shapes: fail() → { statusCode, message } (runtime.ts, Nest's HttpException with a string); fieldError → problem with detail and errors[]
+        if (mode.open === "refuse") return send(res, 400, { type: "https://expatready.local/problems/validation", title: "Check the form", status: 400, detail: "Choose the representative of record.", errors: [{ field: "representative", message: "Choose the representative of record." }] });
+        if (mode.open === "nolicence") return send(res, 400, { statusCode: 400, message: "Your firm has no licensed representative, so a case cannot open yet." });
+        const again = b.idempotencyKey ? store.keys.get(b.idempotencyKey) : undefined;
+        if (again) return send(res, 200, { id: again, case_number: "S-2", created: false });
+        const id = `c0ffee01-${randomBytes(4).toString("hex")}-4a5b-8c9d-${randomBytes(6).toString("hex")}`;
+        store.cases.push({ id }); if (b.idempotencyKey) store.keys.set(b.idempotencyKey, id);
+        return send(res, 201, { id, case_number: "S-2" });
+      }
+      if (m === "GET" && (url === "/api/runtime/cases" || /^\/api\/runtime\/cases\/[0-9a-f-]{20,60}\/questionnaire\?mode=agent$/.test(url))) {
         const h = (k: string) => (req.headers[k] === undefined ? undefined : String(req.headers[k]));
         const session = h("x-staff-session"), live = !!session && tokens.get(session) === true;
         seen.caseReads.push({ url, actor: h("x-actor"), session, auth: h("authorization"), cookie: h("cookie"), live });
         if (!live && mode.door !== "local") return send(res, 403, { type: "https://expatready.local/problems/simulated-person-refused", title: "Sign in first", status: 403, code: "SIMULATED_PERSON_REFUSED", detail: "Case pages need a signed-in staff member here." });
-        return send(res, 200, url === "/api/runtime/cases" ? { cases: mode.cases === "none" ? [] : [{ id: CASE_ID, case_number: "S-1", reference: null, combination: "Sample", status: "open" }], next: null } : { case: { client: "Sample client" } });
+        return send(res, 200, url === "/api/runtime/cases" ? { cases: store.cases.map((c) => ({ id: c.id, case_number: "S-1", reference: null, combination: "Sample", status: "open" })), next: null } : { case: { client: "Sample client" } });
       }
-      if (m === "GET" && url === "/api/platform/me") { const t = bearer(req); return t && tokens.get(t) ? send(res, 200, { staffId: "s1", email: EMAIL }) : problem(res, 401, "Sign in again.", "NOT_SIGNED_IN"); }
+      if (m === "GET" && url === "/api/platform/me") { const t = bearer(req); if (t && tokens.get(t) && mode.me === 500) return problem(res, 500, "Something went wrong.", "INTERNAL"); return t && tokens.get(t) ? send(res, 200, { staffId: "s1", email: EMAIL }) : problem(res, 401, "Sign in again.", "NOT_SIGNED_IN"); }
       if (m === "POST" && url === "/api/platform/session/sign-out") { const t = bearer(req); if (!t || !tokens.get(t)) return problem(res, 401, "Sign in again.", "NOT_SIGNED_IN"); tokens.set(t, false); seen.signOuts++; return send(res, 200, { signedOut: true }); }
       send(res, 404, { status: 404 });
     });
@@ -116,8 +151,8 @@ for (const t of ["bash", "env", "curl", "openssl", "mktemp", "rm", "grep", "head
 }
 symlinkSync(join(fakeBin, "aws"), join(sixBin, "aws"));
 
-async function smoke(name: string, opts: { aws?: string; secret?: string; mode?: Mode; expect?: "test" | "production"; noAws?: boolean }) {
-  const fake = fakeStudio(opts.mode);
+async function smoke(name: string, opts: { aws?: string; secret?: string; mode?: Mode; expect?: "test" | "production"; noAws?: boolean; store?: Store }) {
+  const fake = fakeStudio(opts.mode, opts.store);
   await new Promise<void>((r) => fake.server.listen(0, "127.0.0.1", r));
   const port = (fake.server.address() as { port: number }).port;
   if (opts.secret !== undefined) writeFileSync(secretFile, opts.secret);
@@ -130,15 +165,15 @@ async function smoke(name: string, opts: { aws?: string; secret?: string; mode?:
     p.on("close", (status) => { clearTimeout(timer); resolve({ status, text }); });
   });
   await new Promise<void>((r) => fake.server.close(() => r()));
-  const lines = out.text.split("\n"), mine = lines.filter((l) => / {2}signed-in: /.test(l)), case7 = lines.filter((l) => / {2}case-read: /.test(l));
-  console.log(`--- ${name} (exit ${out.status})\n${[...mine, ...case7].map((l) => `    ${l}`).join("\n")}`);
-  return { ...out, lines, mine, case7, seen: fake.seen, tokens: fake.tokens, failed: Number(/^deploy-smoke: (\d+) check\(s\) failed/m.exec(out.text)?.[1] ?? 0) };
+  const lines = out.text.split("\n"), mine = lines.filter((l) => / {2}signed-in: /.test(l)), case7 = lines.filter((l) => / {2}case-read: /.test(l)), seed = lines.filter((l) => / {2}seed: /.test(l));
+  console.log(`--- ${name} (exit ${out.status})\n${[...mine, ...seed, ...case7].map((l) => `    ${l}`).join("\n")}`);
+  return { ...out, lines, mine, case7, seed, seen: fake.seen, tokens: fake.tokens, failed: Number(/^deploy-smoke: (\d+) check\(s\) failed/m.exec(out.text)?.[1] ?? 0) };
 }
 const secretOf = (key: string, extra: Record<string, unknown> = {}) => JSON.stringify({ email: EMAIL, password: PASSWORD, totpKey: key, ...extra });
 /** No line holds the password, either key, the token or a code of the steps around now (the code the script sent). */
 function leaks(text: string, tokens: Map<string, boolean>) {
   const at = Math.floor(Date.now() / 30_000);
-  const needles = [PASSWORD, KEY32, WRONG32, KEY.toString("hex"), CASE_ID, ...tokens.keys(), ...[-4, -3, -2, -1, 0, 1].map((d) => totp(KEY, at + d))];
+  const needles = [PASSWORD, KEY32, WRONG32, KEY.toString("hex"), CASE_ID, COMBO, COMBO_LATE, ...tokens.keys(), ...[-4, -3, -2, -1, 0, 1].map((d) => totp(KEY, at + d))];
   return needles.filter((n) => text.includes(n)).length;
 }
 const only = (r: { mine: string[] }, kind: string) => r.mine.length > 0 && r.mine.every((l) => l.startsWith(kind));
@@ -212,7 +247,8 @@ for (const [name, opts, words] of [
 {
   const offLocal = await smoke("check 7, off a local copy (the door wants the session)", { secret: secretOf(KEY32) });
   const local = await smoke("check 7, a door that answers both", { secret: secretOf(KEY32), mode: { door: "local" } });
-  const reads = offLocal.seen.caseReads, token = [...offLocal.tokens.keys()][0];
+  // [0] of caseReads is check 6b's own list read (STAGING-SEED)
+  const reads = offLocal.seen.caseReads.slice(1), token = [...offLocal.tokens.keys()][0];
   ok("QA-1075 check 7 WARN: off a local copy one case reads 200 after a click and 403 SIMULATED_PERSON_REFUSED as a fresh page load or new tab, both printed, as a WARN",
     offLocal.case7.length === 1 && offLocal.case7[0].startsWith("WARN  case-read: one case (the case page's read")
     && offLocal.case7[0].includes("after a click 200; as a fresh page load or new tab (no staff session header yet) 403 SIMULATED_PERSON_REFUSED") && offLocal.case7[0].includes("never fails the deploy"), offLocal.case7);
@@ -229,11 +265,54 @@ for (const [name, opts, words] of [
   const none = await smoke("check 7, no case to open", { secret: secretOf(KEY32), mode: { cases: "none" } });
   ok("QA-1075 check 7 with no case: the list itself is read both ways (200 after a click, 403 fresh), a WARN that says there was no case",
     none.case7.length === 1 && none.case7[0].startsWith("WARN  case-read: the case list (GET /api/runtime/cases answered 200, so no case was opened)") && none.case7[0].includes("after a click 200; as a fresh page load or new tab (no staff session header yet) 403 SIMULATED_PERSON_REFUSED")
-    && none.seen.caseReads.length === 2 && none.seen.caseReads.every((r) => r.url === "/api/runtime/cases"), none.case7);
+    && none.seen.caseReads.length === 3 && none.seen.caseReads.every((r) => r.url === "/api/runtime/cases"), none.case7);
   const wrong = await smoke("check 7, check 6 not signed in", { secret: secretOf(WRONG32) });
   const prod = await smoke("check 7, production", { expect: "production" });
   ok("QA-1075 check 7 SKIP: with no signed-in session (a wrong key; production) it is a SKIP naming check 6, never a PASS, and no case is read",
     [wrong, prod].every((r) => r.case7.length === 1 && r.case7[0] === "SKIP  case-read: needs check 6's signed-in session (QA-1075, report only)" && r.seen.caseReads.length === 0), [wrong.case7, prod.case7]);
+}
+
+// 5. STAGING-SEED: check 6b, one Sample case on the smoke firm (REPORT-ONLY)
+{
+  const store = newStore({ cases: "none" });
+  const first = await smoke("check 6b, empty list, a release ready", { secret: secretOf(KEY32), mode: { cases: "none", open: "ready" }, store });
+  const o = first.seen.opens[0] as { body: Record<string, unknown>; live: boolean; actor?: string; type?: string } | undefined;
+  ok("STAGING-SEED opens one Sample case: PASS, POST /api/runtime/cases once, the list then holds it",
+    first.seed.length === 1 && first.seed[0] === "PASS  seed: one Sample case opened on the smoke firm through POST /api/runtime/cases (201), and the case list now holds 1" && first.seen.opens.length === 1 && store.cases.length === 1, first.seed);
+  ok("STAGING-SEED sends what Open a case sends: JSON, the live session as x-staff-session, the first combination ready for cases, client login user-P, a Sample principal, the key staging-seed-1-<combination>",
+    !!o && o.live && o.actor === "user-A" && o.type === "application/json" && JSON.stringify(o.body) === JSON.stringify({ combinationId: COMBO, clientActor: "user-P", principal: { displayName: "Sample Seedcase" }, idempotencyKey: `staging-seed-1-${COMBO}` }), o);
+  ok("STAGING-SEED runs before check 7, which then reads the new case (its click read 200)", first.case7.length === 1 && first.case7[0].includes("one case (the case page's read") && first.case7[0].includes("after a click 200") && first.lines.findIndex((l) => / {2}seed: /.test(l)) < first.lines.findIndex((l) => / {2}case-read: /.test(l)), first.case7);
+  const second = await smoke("check 6b, the second deploy", { secret: secretOf(KEY32), mode: { cases: "none", open: "ready" }, store });
+  ok("STAGING-SEED idempotent: a second run against the same staging opens nothing (PASS: the firm holds a case), still one case",
+    second.seed.length === 1 && second.seed[0] === "PASS  seed: the smoke firm holds a case (GET /api/runtime/cases: 1 on its first page), so none was opened" && second.seen.opens.length === 0 && second.seen.openables === 0 && store.cases.length === 1, second.seed);
+  const replay = newStore({ cases: "none" }); replay.keys.set(`staging-seed-1-${COMBO}`, "c0ffee02-0000-4000-8000-000000000000");
+  const r = await smoke("check 6b, the key already used (the app's replay)", { secret: secretOf(KEY32), mode: { cases: "none", open: "ready" }, store: replay });
+  ok("STAGING-SEED replay: the same key answers the earlier case (200), no second case is made, and a list that still reads empty is a WARN, never a PASS",
+    replay.cases.length === 0 && r.seed.length === 1 && r.seed[0].startsWith("WARN  seed: POST /api/runtime/cases answered 200, but the case list then answered 200 with 0 case(s)"), r.seed);
+  const empty = await smoke("check 6b, no released combination", { secret: secretOf(KEY32), mode: { cases: "none", open: "empty" } });
+  ok("STAGING-SEED no release: \"WARN  seed: staging holds no released combination\", nothing opened, no failure counted",
+    empty.seed.length === 1 && empty.seed[0].startsWith("WARN  seed: staging holds no released combination") && empty.seen.opens.length === 0 && empty.failed === first.failed, empty.seed);
+  const late = await smoke("check 6b, none ready for cases", { secret: secretOf(KEY32), mode: { cases: "none", open: "notready" } });
+  ok("STAGING-SEED none ready: a WARN naming 1 released combination, 0 startable, nothing opened", late.seed.length === 1 && late.seed[0].startsWith("WARN  seed: staging holds 1 released combination(s), none ready for cases (0 startable)") && late.seen.opens.length === 0, late.seed);
+  const refuse = await smoke("check 6b, the door refuses", { secret: secretOf(KEY32), mode: { cases: "none", open: "refuse" } });
+  ok("STAGING-SEED refused: a WARN with the door's status and words (a problem's detail), never a FAIL", refuse.seed.length === 1 && refuse.seed[0].startsWith("WARN  seed: POST /api/runtime/cases answered 400: Choose the representative of record.") && !refuse.lines.some((l) => l.startsWith("FAIL  seed")) && refuse.failed === first.failed, refuse.seed);
+  const lic = await smoke("check 6b, no licensed representative (a plain fail(): message, not detail)", { secret: secretOf(KEY32), mode: { cases: "none", open: "nolicence" } });
+  ok("STAGING-SEED refused by fail(): the WARN carries the app's message words (review nit 1)", lic.seed.length === 1 && lic.seed[0].startsWith("WARN  seed: POST /api/runtime/cases answered 400: Your firm has no licensed representative, so a case cannot open yet.") && lic.failed === first.failed, lic.seed);
+  const meDown = await smoke("check 6b, GET me fails after the sign-in", { secret: secretOf(KEY32), mode: { cases: "none", open: "ready", me: 500 } });
+  ok("Copilot on #6516: when GET /api/platform/me fails after the sign-in, check 6 FAILs and checks 6b, 7 and 8 are SKIPs naming check 6: no case opened, none read",
+    meDown.mine.some((l) => l.startsWith("FAIL  signed-in: signed in, but GET /api/platform/me answered 500")) && meDown.seen.opens.length === 0 && meDown.seen.caseReads.length === 0
+      && meDown.seed.length === 1 && meDown.seed[0] === "SKIP  seed: needs check 6's signed-in session (STAGING-SEED, report only)"
+      && meDown.case7.length === 1 && meDown.case7[0] === "SKIP  case-read: needs check 6's signed-in session (QA-1075, report only)"
+      && meDown.lines.some((l) => l === "SKIP  walls: needs check 6's signed-in session (SEC-1, report only)"), [meDown.mine, meDown.seed, meDown.case7]);
+  const noRoute = await smoke("check 6b, no openable route", { secret: secretOf(KEY32), mode: { cases: "none" } });
+  ok("STAGING-SEED openable unreadable: a WARN with its status, nothing opened", noRoute.seed.length === 1 && noRoute.seed[0].startsWith("WARN  seed: the smoke firm has no case, and GET /api/runtime/openable answered 404") && noRoute.seen.opens.length === 0, noRoute.seed);
+  const has = await smoke("check 6b, the firm holds a case", { secret: secretOf(KEY32), mode: { open: "ready" } });
+  ok("STAGING-SEED a firm with a case: PASS, the release list not even read, nothing opened", has.seed.length === 1 && has.seed[0].startsWith("PASS  seed: the smoke firm holds a case") && has.seen.openables === 0 && has.seen.opens.length === 0, has.seed);
+  const wrong = await smoke("check 6b, check 6 not signed in", { secret: secretOf(WRONG32), mode: { cases: "none", open: "ready" } });
+  const prod = await smoke("check 6b, production", { expect: "production", mode: { cases: "none", open: "ready" } });
+  ok("STAGING-SEED SKIP: no signed-in session (a wrong key; production) is a SKIP naming check 6, and nothing is opened",
+    [wrong, prod].every((x) => x.seed.length === 1 && x.seed[0] === "SKIP  seed: needs check 6's signed-in session (STAGING-SEED, report only)" && x.seen.opens.length === 0), [wrong.seed, prod.seed]);
+  ok("STAGING-SEED prints no id: no case id (also the replayed one), combination id, token, password, key or code", [first, second, r, empty, late, refuse, lic, has].every((x) => leaks(x.text, x.tokens) === 0 && ![...store.cases.map((c) => c.id), ...replay.keys.values()].some((id) => x.text.includes(id))));
 }
 
 rmSync(work, { recursive: true, force: true });

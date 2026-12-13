@@ -104,10 +104,17 @@ jobs:
             || { echo "::error::the smoke staff user's secret could not be read (RUNBOOK-deploy.md §smoke staff user)"; exit 1; }
           for f in password totpKey; do v=$(printf '%s' "$staff" | jq -r ".$f // empty"); [ -n "$v" ] && echo "::add-mask::$v"; done; v=""
           insecure=0; [ "$STAGING_SELF_SIGNED" = 1 ] && insecure=1
+          # GitHub runs this step with bash -e: k6's own exit code must not end the step before the lines below read it
+          # (runs 48917824945 and 48917925791 ended here, with no summary and no VOID check). k6 gets no AWS keys, no
+          # GitHub token and no OpenID Connect request token: it needs none (review nit 3 on #6468). The SEC3_* values
+          # stay in the environment, never on env's command line (the secret would be readable in ps meanwhile).
+          code=0
           SEC3_STAFF="$staff" SEC3_BASE="${STAGING_URL%/}" SEC3_INSECURE="$insecure" SEC3_FIRMS_TODAY="$FIRMS_TODAY" \
             SEC3_COMMIT="$GITHUB_SHA" SEC3_RUN="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" SEC3_OUT="$RUNNER_TEMP/sec3" \
-            k6 run --no-usage-report --quiet tools/load/sec3.k6.js
-          code=$?; staff=""
+            env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN -u GH_TOKEN \
+            -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
+            k6 run --no-usage-report --quiet tools/load/sec3.k6.js || code=$?
+          staff=""
           echo "k6 exit $code (0 every budget met; 99 a threshold crossed: a budget miss, or the run-wide 5xx stop; 107/108 refused, or stopped by the script: a setup refusal or 10 bad answers in a row)"
           [ -f "$RUNNER_TEMP/sec3/sec3-report.md" ] || { echo "::error::no report was written"; exit 1; }
           cat "$RUNNER_TEMP/sec3/sec3-report.md" >> "$GITHUB_STEP_SUMMARY"
@@ -120,6 +127,7 @@ jobs:
           fi
           echo "staging ran $DIGEST_BEFORE throughout; no deploy run started during the load" >> "$GITHUB_STEP_SUMMARY"
           if grep -q "STOPPED at the 5xx storm" "$RUNNER_TEMP/sec3/sec3-report.md"; then echo "::error::stopped at the 5xx storm"; exit 1; fi
+          if grep -q "^Result: NOT MEASURED" "$RUNNER_TEMP/sec3/sec3-report.md"; then echo "::warning::a route made no request: the report says NOT MEASURED"; fi
           case "$code" in 0|99) exit 0;; *) echo "::error::k6 refused or stopped (exit $code)"; exit 1;; esac
       - name: report and k6 summary as the run's artifact
         if: always()

@@ -231,5 +231,17 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
     withoutMfa(on = true) { tokensWithoutMfa = on; },
     /** The next AdminInitiateAuth answers this challenge (e.g. NEW_PASSWORD_REQUIRED). */
     challengeNext(c: string) { nextChallenge = c; },
+    /** R1.5 PF-4bp-lim: a sign-in made at Cognito directly, around our doors, as anyone holding the public App client's id
+     *  can make one since PF-4bp-stg (#6349) allows ALLOW_USER_AUTH on it: InitiateAuth USER_AUTH (PREFERRED_CHALLENGE
+     *  PASSWORD), then RespondToAuthChallenge SOFTWARE_TOKEN_MFA. The pool still checks the password and the app code
+     *  (MFA required); the answer is the same access and refresh tokens a door's sign-in gets, or null when either is wrong.
+     *  Recorded as op "InitiateAuth" in `seen` (no door ever makes that call: our doors use the admin flow). */
+    direct(email: string, password: string, code: string) {
+      const u = users.get(email.toLowerCase());
+      seen.push({ op: "InitiateAuth", body: { AuthFlow: "USER_AUTH", ClientId: clientId }, headers: {}, raw: "" });
+      if (!u || u.status !== "CONFIRMED" || !u.enabled || u.password !== password || !u.secret || !codeOk(u, u.secret, code)) return null;
+      const auth = Math.floor(now() / 1000);
+      return { AccessToken: accessToken(u, auth), RefreshToken: newRefresh(u, auth), ExpiresIn: 3600 };
+    },
   };
 }

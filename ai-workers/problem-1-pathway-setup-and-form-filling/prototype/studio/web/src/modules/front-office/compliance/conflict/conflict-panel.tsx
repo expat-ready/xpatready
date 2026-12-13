@@ -20,6 +20,7 @@ import { Loading } from "../../sales/loading";
 import { arrivedLabel } from "../../sales/time";
 import { COMPANY_TERMS, CONFLICT_KEY, conflictKey, ConflictList, conflictPath, CHOOSE_RESULT, FIXED_BY_A_CHECK, MATCHED_ON, POTENTIAL_STATUS, Preview, RESULT_TIP, RESULTS, resultLabel, RUN_REASON, type ConflictCheck, type ConflictMatch } from "./contract";
 import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
+import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 /** The prospect's checks and the gate's verdict (one query, shared with the Convert dialog). */
 export function useConflictList(prospectId: string, fresh = false) {
@@ -174,7 +175,7 @@ export function ConflictCheckPanel({ prospectId, corporate }: { prospectId: stri
   return (
     <TooltipProvider delayDuration={250}><section id="fo-conflict" aria-labelledby="fo-conflict-title" data-conflict-panel tabIndex={-1} className="rounded-xl border border-border bg-surface-raised p-4 outline-none">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="fo-conflict-title" className="text-sm font-semibold">Conflict check</h2>
+        <div className="flex items-center gap-1"><h2 id="fo-conflict-title" className="text-sm font-semibold">Conflict check</h2><HelpTip id="conflict-check" /></div>
         {mayRun ? <Button size="sm" variant="outline" data-run-check onClick={() => panel(true)}>Run a check</Button> : null}
       </div>
       {list.isPending ? <div className="mt-2"><Loading label="Loading the conflict checks" rows={1} /></div>

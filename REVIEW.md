@@ -6,7 +6,8 @@ reviewer's own skill; this page wins where they differ on severity, rounds or st
 
 ## 1. What a review checks
 * **The diff, against what it claims.** The PR's "Done when" lines: is each proved by a named test that would fail
-  without the change? Logic errors, wrong data, missing authorisation, unsafe migrations, races, secrets, a weakened check.
+  without the change? Logic errors, wrong data, missing authorisation, unsafe migrations, races and stale reads (a value read, then
+  acted on after another request or job may have changed it; A622), secrets, a weakened check.
 * **The house rules** the diff touches (the repository's `AGENTS.md`, `CLAUDE.md` and the standards they point to).
 * **Evidence, not taste.** Every finding names `file:line` (or a command and its output) and the fix.
 * **Left-out work is named (P-582; judgement, Lead 19 on #4281).** Anything this PR leaves out is named under Questions,

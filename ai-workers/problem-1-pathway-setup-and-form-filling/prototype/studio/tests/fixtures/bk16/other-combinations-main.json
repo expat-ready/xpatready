@@ -1,9 +1,10 @@
 {
  "about": "BK-16 PR 2 (P-496 (1), (A3), tech lead on #1632): the four configured-checkpoint combinations other than the Study permit, captured from main 92507436d (12 Nov 2026) on a fresh isolated copy that loaded the configured checkpoint (saved AI answers, US$0). Per combination: release_fingerprint, its release's sha256 (engine/snapshot.ts snapshotHash; status is not in it); snapshot_sha256, the sha256 of the WHOLE release snapshot, canonical, with the status of the items in status_may_differ ignored (tests/lib/release-snapshot-compare.ts); status_may_differ, the 37 shared library items the Study permit's release now carries first (IMM 1295 reuses their questions), so they read PUBLISHED where main reads DRAFT; and the readable placements, sections and form lines, for a failure's words. tests/check_bk16_family_forms_api.ts compares the head's latest releases with it: any other difference fails. Re-capture from main only when a merged row changes these releases on purpose, and say why in that row.",
+ "recaptured_pl16c": "PL-16c (#6513, 12 Dec 2026): the four release_fingerprint and snapshot_sha256 values re-captured on a fresh isolated copy of the PR branch with the configured checkpoint, because those releases now carry the accepted client wording (placements[].client_question), IRCC's country lists (country_lists) and client_words_from_release. Proof kept in the PR: with those three removed, each release's snapshot_sha256 and fingerprint equal the 92507436d values exactly; placements, sections, forms and status_may_differ are unchanged.",
  "captured_from": "origin/main 92507436d",
  "vv.single": {
-  "release_fingerprint": "e308cc5186a91c888744b1d2c77b3835eca73b53ce92034f6ba2d09e6bf0631d",
-  "snapshot_sha256": "9380f2998cbcb0069c3aaa3c18d826f73139723ad53d04ab7ab2456f2dcb6d2d",
+  "release_fingerprint": "2003251c027bf9cf5478d9856168a33d0fbcf0609cfd7fde4867cf6f153679e1",
+  "snapshot_sha256": "f594a7feaac6c058a2269e679825a4b543304f8b9b1bfa5d699cf73c8afa1e04",
   "status_may_differ": [],
   "placements": [
    "applicant | person.present_occupation | client_questionnaire | per_person |  | ",
@@ -187,8 +188,8 @@
   ]
  },
  "wp.lmia_inside": {
-  "release_fingerprint": "a905d4dbd6432150775193853ef8ec3e7d04f150a6156f176a9f497e823f9d7b",
-  "snapshot_sha256": "c8024f5f33cd22917620d7874aa0c99de57f100fd6b227306b2aac991a71860e",
+  "release_fingerprint": "e4db3b34789d86c6af8e8b79ba20051d981b8054d6d3603de1061da7414417bc",
+  "snapshot_sha256": "8e61a422031d725eaf417eb517fcc0f22758c52f4128b2fe978622a52b2e7260",
   "status_may_differ": [
    "field:case.intended_employment_end_date",
    "field:case.intended_employment_start_date",
@@ -371,8 +372,8 @@
   ]
  },
  "pnp.express_entry": {
-  "release_fingerprint": "2ac2a1f93bb67e9971fc0b873d1d72e6e9f693d3a46c8b24b4f3b758997d9b47",
-  "snapshot_sha256": "2e74f6b71013e5eb99428fc2b083099ab3f2ab7fca858570ccf0030c0e133be4",
+  "release_fingerprint": "8ecc265e9553a6a4267e89b621641a023dab91cfba97add11a5eba979228e9a8",
+  "snapshot_sha256": "35d547a330c335e708da90c38fe6a289f6b678c715f4af68cc08248b789f16b5",
   "status_may_differ": [
    "field:person.education_end_date",
    "field:person.education_start_date",
@@ -577,8 +578,8 @@
   ]
  },
  "fs.spouse": {
-  "release_fingerprint": "222940162a140e962c1e5d4b526b74899b0a2befab8262f5e18fb0b86fb042ae",
-  "snapshot_sha256": "9ffb5ff636af271977512159250602793864920c3002681f836a2f8c07fbba05",
+  "release_fingerprint": "0bed820ce9641b284c41ff32e4c64c71cbd70f8ddcb9c148b0d1eda1454be5fe",
+  "snapshot_sha256": "24c18cc12bb69f401ebbcc64819014aac7833686426a4508c8d7047cf1ffd23e",
   "status_may_differ": [
    "field:relationship.relationship_start_date",
    "placement:relationship.relationship_start_date"

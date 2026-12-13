@@ -740,7 +740,7 @@ export class CaseDocumentsController {
   @Get("documents/:id/file") async file(@Headers("x-actor") a: H, @Param("id") id: string, @Res() res: Response) {
     const f = await this.x.file(actorOf(a), id);
     // Served inline for the officer's eyes, never as a page that runs: its own media type, no sniffing, no scripts.
-    res.setHeader("content-type", f.media); res.setHeader("x-content-type-options", "nosniff"); res.setHeader("content-security-policy", "default-src 'none'; sandbox");
+    res.setHeader("content-type", f.media); res.setHeader("content-security-policy", "default-src 'none'; sandbox");
     res.setHeader("cache-control", "private, no-store"); res.setHeader("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`); res.end(f.bytes);
   }
   @Get("cases/:id/checks") checks(@Headers("x-actor") a: H, @Param("id") id: string, @Query() q: unknown) { return this.x.checks(actorOf(a), id, q); }

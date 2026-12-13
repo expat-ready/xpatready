@@ -55,6 +55,7 @@ export const PLATFORM_TABLES: readonly TableSpec[] = [
  *  tests/check_pf11x_p2_export_schema.ts compares every firm table with the exported tables plus these). */
 export const PLATFORM_LEFT_OUT: Readonly<Record<string, string>> = Object.freeze({
   PlatClientCredential: "a client's portal password record (its hash, salt and hashing settings): a secret, never firm content",
+  PlatClientPasswordReset: "a client's forgot-password links (CP1-PASSWORD): a token's hash, live 30 minutes and used once, a secret, never firm content; each request and reset is on the audit trail",
   MsgSendCounter: "the day's count of messages sent, kept to hold the sending limit (plumbing; each message is in messages.csv)",
   WebhookReceipt: "the payment and mail providers' delivery receipts, kept so a repeated delivery is handled once (plumbing)",
   ModuleEvent: "the events one module passes to another; each copies data already in its own section (plumbing)",

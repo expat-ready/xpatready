@@ -24,6 +24,7 @@ export const CASE_ENTITIES: ReadonlySet<string> = new Set([
   "case client" /* CS-K1 the case side's client record, clients.ts */,
   "case note" /* CS-NT1 notes on a case, case-notes/service.ts: each line names its case */,
   "case search" /* CS-S1 a search over the firm's case people: who, which fields, the counts; search/party-search.ts */,
+  "imported value" /* AG7-IMPORTCASE an officer confirms an imported value, runtime.ts confirmImportedValue: each line names its case */,
 ]);
 /** The audit entities written by configuration work. "section" is a case entity too (a case's sections), so it is never
  *  read here without a case: the configuration "section" lines stay with the configuration people. */

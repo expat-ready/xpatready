@@ -62,6 +62,11 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
   // Review round 2: the first field in error is focused after it renders (an effect, not a frame that may run before it).
   const [focusErr, setFocusErr] = React.useState(0);
   React.useEffect(() => { if (focusErr) document.querySelector<HTMLElement>('#record-payment-form [aria-invalid="true"]')?.focus(); }, [focusErr]);
+  // RETRY-FIX (R1.3), break m4: Record anyway takes the focus once the warning has rendered and the button is no longer
+  // busy (a busy Button is disabled), in an effect: the frame used before could run before the warning existed, and the
+  // focus was then lost (merge batch 10 Dec; 1 in 20 runs on a fresh copy). Once per warning, never on a later re-render.
+  const askFocus = React.useRef(false), anywayBtn = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => { if (ask && !busy && askFocus.current) { askFocus.current = false; anywayBtn.current?.focus(); } }, [ask, busy]);
   React.useEffect(() => {
     if (!open) return;
     key.current = newKey();   // a new opening is a new payment (FO-7s3a DW4)
@@ -98,7 +103,7 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
       setDone(r); setUnsure(false); requestAnimationFrame(() => doneBox.current?.focus());
       await qc.invalidateQueries({ queryKey: ["fo", "money"] });
     } catch (x) {
-      if (x instanceof StaffApiError && x.status === 409 && x.problem.code && ASKS[x.problem.code]) { setAsk({ code: x.problem.code, words: x.message }); requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-pay-anyway]")?.focus()); }   // break m4
+      if (x instanceof StaffApiError && x.status === 409 && x.problem.code && ASKS[x.problem.code]) { askFocus.current = true; setAsk({ code: x.problem.code, words: x.message }); }   // break m4: focused by the effect above
       // Break m1 (part 2): after "No answer yet", the key already used means this opening's payment was most likely recorded:
       // never "Nothing was saved" with the fields unlocked; it stays held and says to check the invoice.
       else if (unsure && x instanceof StaffApiError && x.status === 409 && x.problem.code === "KEY_USED") {
@@ -163,7 +168,7 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
           {problem ? <Notice tone="danger" title="Not recorded"><span data-pay-problem>{problem}</span></Notice> : null}
           {read === "failed" && !unsure ? <Notice tone="danger" title="Not ready to record" action={<Button variant="outline" onClick={() => void readAnswer()} data-pay-settings-retry>Try again</Button>}><span data-pay-settings-error>This firm's payment settings could not be loaded, so this payment can't be recorded yet. Nothing was saved.</span></Notice> : null}
           {unsure ? <Notice tone="warn" title="No answer yet"><span data-pay-unsure>{maybeDone ? "This payment may already be recorded: the invoice shows it if it was. Close this panel and check the invoice before recording it again." : "No answer came back, so this payment may already be recorded. Press Record again: it is recorded once at most. The fields stay as they were sent."}</span></Notice> : null}
-          {ask ? <Notice tone="warn" title="Check before recording" action={<Button busy={busy} onClick={anyway} data-pay-anyway>Record anyway</Button>}><span data-pay-ask={ask.code}>{ask.words}</span></Notice> : null}
+          {ask ? <Notice tone="warn" title="Check before recording" action={<Button ref={anywayBtn} busy={busy} onClick={anyway} data-pay-anyway>Record anyway</Button>}><span data-pay-ask={ask.code}>{ask.words}</span></Notice> : null}
           <Field label="Method" error={errors.method}>
             <Select value={method} disabled={unsure} onChange={(e) => { const m = e.target.value as Method; setMethod(m); if (m === "CARD_TERMINAL") setInto((i) => (i === "TRUST" ? "" : i)); setErrors((x) => ({ ...x, method: undefined })); setAsk(null); }} data-pay-method>
               <option value="">Choose…</option>{METHODS.map((m) => <option key={m.code} value={m.code}>{m.word}</option>)}

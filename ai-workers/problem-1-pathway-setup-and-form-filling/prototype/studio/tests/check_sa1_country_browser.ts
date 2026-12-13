@@ -5,6 +5,7 @@
 //   B3  keyboard only: with a published release the Owner tabs to Activate, Enter, tabs to the dialog's Activate, Enter →
 //       "Canada is active", the page reads Active, the database says ACTIVE by our staff member;
 //   B4  Support (view only): the settings and "Only the Platform Owner can activate a country", no Activate button;
+//   B3  again with zero-delay timers 40 ms late and the read after activating 300 ms late (the R1.84 race): the focus still ends on the heading, not the body;
 //   A   axe-core WCAG 2.2 A/AA: 0 on the page (1440 and 1024), the dialog, and Support's page.
 // Sample staff only; US$0, no model call; live AI off. Canada is set back to Draft by the test (the row's own words) and a
 // released pack version (Sample) is added for B3, as check_sa1_country.ts does. Screenshots (deviceScaleFactor 1) in
@@ -54,15 +55,23 @@ if (sql("select count(*) from pack_version where released_at <= now()") !== "0")
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errors: string[] = [];
-const ctxAs = async (token: string, width = 1440, height = 900): Promise<BrowserContext> => {
+const ctxAs = async (token: string, width = 1440, height = 900, lateTimers = false): Promise<BrowserContext> => {
   const c = await browser.newContext({ viewport: { width, height }, colorScheme: "light", reducedMotion: "reduce", deviceScaleFactor: 1, timezoneId: "UTC", locale: "en-GB" });
   await c.addInitScript(([k, x]) => sessionStorage.setItem(k, JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })), [SESSION_KEY, token] as const);
+  // R1.84 race: zero-delay timers run 40 ms late, so the dialog's focus return (a setTimeout 0 after it unmounts) comes
+  // after the next frame, the order a busy CI runner gave (focus left on the body, merge batch #6482 part 3).
+  if (lateTimers) await c.addInitScript(() => { const st = window.setTimeout.bind(window); window.setTimeout = ((f: TimerHandler, d?: number, ...a: unknown[]) => st(f, d || 40, ...a)) as typeof window.setTimeout; });
   return c;
 };
 const pageIn = async (c: BrowserContext) => { const p = await c.newPage(); p.on("pageerror", (e) => errors.push(String(e))); return p; };
 const axe = async (p: Page) => (await p.waitForTimeout(300), await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`);
 const open = async (p: Page) => { await p.goto(`${BASE}/system/countries`); await p.locator("[data-countries-page]").waitFor({ timeout: 30_000 }); };
 const text = (p: Page, sel: string) => p.locator(sel).first().textContent({ timeout: 10_000 }).then((t) => (t ?? "").trim(), () => "");
+// Where the focus settles: waits up to 5 s for the element with this id, then names what holds the focus (id, else tag).
+const focusOn = async (p: Page, id: string) => {
+  await p.waitForFunction((x) => document.activeElement?.id === x, id, { timeout: 5_000 }).then(() => true, () => false);
+  return p.evaluate(() => document.activeElement?.id || document.activeElement?.tagName || "");
+};
 const tabTo = async (p: Page, sel: string) => { for (let i = 0; i < 80; i++) { await p.keyboard.press("Tab"); if (await p.evaluate((s) => document.activeElement?.matches(s) ?? false, sel)) return true; } return false; };
 
 try {
@@ -103,7 +112,7 @@ try {
   const shown = await po.locator('[data-country-status="ACTIVE"]').waitFor({ timeout: 10_000 }).then(() => true, () => false);
   ok("SA1 B3 pass: keyboard only, the Owner activates Canada: \"Canada is active\", the page reads Active, the database ACTIVE by our staff member", k1 && k2 && done && shown && /^ACTIVE\|staff:/.test(ca()), { k1, k2, done, shown, ca: ca() });
   ok("SA1 B3 fail: once Active there is no Activate button", (await po.locator("[data-country-activate]").count()) === 0);
-  const focusAt = await po.evaluate(() => document.activeElement?.id ?? document.activeElement?.tagName ?? "");
+  const focusAt = await focusOn(po, "countries-title");
   ok("SA1 B3 pass (break F6): after activating, the focus is on the page's heading, not lost to the body", focusAt === "countries-title", focusAt);
   const ax1440 = await axe(po);
   await po.screenshot({ path: join(SHOTS, "03-active-owner-1440.png"), fullPage: true });
@@ -124,6 +133,20 @@ try {
   await ps.screenshot({ path: join(SHOTS, "04-support-1440.png"), fullPage: true });
   ok("SA1 A pass: axe-core finds nothing on Support's page", axS.length === 0, axS);
   await cs.close();
+
+  // ------------------------------------------------------------------------------------------------ B3 again, the focus race
+  const cl = await ctxAs(tOwner, 1440, 900, true), pl = await pageIn(cl);
+  await open(pl);
+  // and the read after activating answers 300 ms late, so the Activate button is still there when that focus return runs
+  await pl.route((u) => u.pathname === "/api/system/countries", async (r) => { await new Promise((w) => setTimeout(w, 300)); await r.continue(); });
+  await pl.locator("[data-country-activate]").click();
+  await pl.locator("[data-country-confirm]").click();
+  const doneLate = await pl.waitForFunction((w) => document.querySelector("[data-done]")?.textContent === w, C.activated("Canada"), { timeout: 15_000 }).then(() => true, () => false);
+  const shownLate = await pl.locator('[data-country-status="ACTIVE"]').waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  await pl.waitForTimeout(500);   // the late focus return (40 ms) and the late read (300 ms) have run
+  const focusLate = await focusOn(pl, "countries-title");
+  ok("SA1 B3 fail (R1.84 race): with the dialog's focus return after the next frame, the focus still ends on the heading, not the body", doneLate && shownLate && focusLate === "countries-title", { doneLate, shownLate, focusLate });
+  await cl.close();
   sql("update plat_country set status = 'ACTIVE', activated_at = now(), activated_by = 'seed:sa1_country' where code = 'CA' returning code");   // as the migration left it
 
   ok("SA1 no page errors in the browser", errors.length === 0, errors.slice(0, 3));

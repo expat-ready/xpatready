@@ -226,22 +226,17 @@ ok "a Lead read by a non-member -> stays a draft" "$(none && echo 1)" "$out"
 comments "$(cm "Lead read the diff: $H")"; run
 ok "a Lead read with no Approve -> stays a draft" "$(none && echo 1)" "$out"
 
-# P-964 (reviewer-gate.py): no comment line; claude[bot]'s APPROVED review on the head + the line staged at the head.
-SP="$P/product/qa/reviews/claude-runtime-x.approve"
+# PIPE-GATE-BOT (reviewer-gate.py, founder 12 Dec option (b)): no comment line; claude[bot]'s APPROVED review on the
+# exact head passes alone; the .approve file is not read, whatever it holds.
 rv() { jq -n --arg h "$1" --arg s "${2:-APPROVED}" '[{user: {login: "claude[bot]", type: "Bot"}, state: $s, commit_id: $h, submitted_at: "2026-12-08T10:00:00Z"}]' > "$FX/reviews.json"; }
-cmt() { jq -n --arg f "${1:-x.ts}" --arg p "$OLD" '{parents: [{sha: $p}], files: [{status: "modified", filename: $f}]}' > "$FX/commit.json"; }
-pr; files "$APP"; comments; rv "$H"; cmt; printf 'Reviewer: Approve %s\n' "$H" > "$FX/staged.md"; run
-ok "P-964: claude[bot] APPROVED on the head + staged Approve of the head -> marked ready" "$(ready && said 'claude.bot. APPROVED' && echo 1)" "rc=$rc $out"
+pr; files "$APP"; comments; rv "$H"; rm -f "$FX/staged.md"; run
+ok "PIPE-GATE-BOT: claude[bot] APPROVED on the head, no .approve file -> marked ready" "$(ready && said 'claude.bot. APPROVED' && echo 1)" "rc=$rc $out"
+printf 'Fresh review done.\n\nReviewer: Changes %s\n' "$H" > "$FX/staged.md"; run
+ok "PIPE-GATE-BOT: a malformed .approve file is ignored -> marked ready" "$(ready && echo 1)" "rc=$rc $out"
 rv "$OLD"; run
-ok "P-964: claude[bot]'s approval on an older commit -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
-rv "$H"; rm -f "$FX/staged.md"; run
-ok "P-964: no staged line -> stays a draft" "$(none && said 'no staged file' && echo 1)" "rc=$rc $out"
-printf 'Fresh review done.\n\nReviewer: Approve %s\n' "$H" > "$FX/staged.md"; run
-ok "P-964: the .approve file holds more than the one line -> stays a draft" "$(none && said 'not exactly one line' && echo 1)" "rc=$rc $out"
-printf 'Reviewer: Approve %s\n' "$OLD" > "$FX/staged.md"; run
-ok "P-964: staged line names the parent, head commit changes more -> stays a draft" "$(none && said 'changes more than' && echo 1)" "rc=$rc $out"
-cmt "$SP"; run
-ok "P-964: staged line names the parent, head commit stages only that file -> marked ready" "$(ready && echo 1)" "rc=$rc $out"
+ok "PIPE-GATE-BOT: claude[bot]'s approval on an older commit -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
+rv "$H" CHANGES_REQUESTED; printf 'Reviewer: Approve %s\n' "$H" > "$FX/staged.md"; run
+ok "PIPE-GATE-BOT: claude[bot] requested changes on the head, a staged line does not help -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
 rm -f "$FX/reviews.json" "$FX/staged.md" "$FX/commit.json"
 
 # PIPE-247c (P-973 (c)): a head that only merges main into the approved parent keeps the parent's Approve.
@@ -296,6 +291,64 @@ rm -f "$FX/reviews.json" "$FX/r1"
 rm -f "$FX"/commit-*.json "$FX"/cmp-*.json
 pr; files "$APP"; comments "$(cm "Reviewer: Approve $PAR")"; jq -n --arg p "$PAR" '{parents: [{sha: $p}], files: []}' > "$FX/commit-$H.json"; run
 ok "PIPE-247c: a one-parent head with an Approve on its parent -> stays a draft (not a merge)" "$(none && said 'not a merge commit' && echo 1)" "rc=$rc $out"
+rm -f "$FX"/commit-*.json
+
+# READY-RECORDS-TAIL (founder via Desk 26, 12 Dec, "Yes, build it"): the newest writer Approve names A, and every commit
+# from A to the head changes only this branch's own product/qa/reviews/<branch>.* files -> judged at A.
+T1=$(printf '1a%.0s' {1..20}); OTHER=$(printf '9f%.0s' {1..20}); RV="$P/product/qa/reviews/claude-runtime-x"
+cmt() {   # cmt <sha> <parents, comma-separated> [file | old=>new]...
+  local s=$1 ps=$2; shift 2
+  printf '%s\n' "$@" | jq -R 'select(. != "") | if test("=>") then split("=>") | {filename: .[1], previous_filename: .[0], status: "renamed"} else {filename: ., status: "modified"} end' \
+    | jq -s --arg ps "$ps" '{parents: ($ps | split(",") | map(select(. != "") | {sha: .})), files: .}' > "$FX/commit-$s.json"; }
+tail2() { cmt "$H" "$T1" "$RV.pr-body.md" "$@"; cmt "$T1" "$PAR" "$RV.review.md" "$RV.pr-comments.md"; }
+pr; files "$APP" "$RV.pr-body.md" "$RV.review.md"; comments "$(cm "Reviewer: Approve $PAR")"; tail2; run
+ok "TAIL: two commits after A change only qa/reviews/<branch>.* -> marked ready, judged at A, log line" "$(ready && said "judged at $PAR via records tail (2 commits)" && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+tail2 "$APP"; run
+ok "TAIL: the same tail plus one code line -> stays a draft" "$(none && said 'more than this branch.s qa/reviews files' && echo 1)" "rc=$rc $out"
+cmt "$H" "$T1" "$RV.pr-body.md=>$RV.handover.md"; run
+ok "TAIL: a rename between two own records files counts" "$( [ "$(jq -r '.files[0].previous_filename' "$FX/commit-$H.json")" = "$RV.pr-body.md" ] && ready && echo 1)" "rc=$rc $out"
+cmt "$H" "$T1" "$APP=>$RV.pr-body.md"; run
+ok "TAIL: a rename out of a code file (old side not a records file) -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
+tail2; comments "$(cm "Reviewer: Approve $OTHER")"; prev=$PAR; for i in $(seq 1 18); do s="c$(printf '%02x' "$i")$(printf 'c%.0s' {1..37})"; cmt "$prev" "$s" "$RV.pr-body.md"; prev=$s; done; run
+ok "TAIL: an Approve on a SHA that is not an ancestor (records-only history) -> stays a draft, A never reached" "$(none && said "Approve on ${OTHER:0:12}" && said 'not within 20 records commits' && echo 1)" "rc=$rc $out"
+rm -f "$FX"/commit-*.json
+comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Reviewer: Changes $PAR")"; run
+ok "TAIL: a Changes verdict after A -> stays a draft" "$(none && said 'last writer verdict is not an Approve' && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Reviewer: Changes — round 3 open")"; run
+ok "TAIL: a Changes verdict naming no SHA after A -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Reviewer: Approve $PAR" NONE)"; tail2 "$P/product/qa/reviews/claude-runtime-y.pr-body.md"; run
+ok "TAIL: a tail touching another branch's review file -> stays a draft" "$(none && said 'claude-runtime-y' && echo 1)" "rc=$rc $out"
+tail2 "$RV.y.pr-body.md"; run
+ok "TAIL: a file of branch claude/runtime-x.y (<slug>.y.pr-body.md) is not this branch's -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
+tail2 "$RV.d/pr-body.md"; run
+ok "TAIL: a file in a folder under the branch prefix -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
+cmt "$H" "$T1" "$RV.pr-body.md"; cmt "$T1" "$PAR,$MC" "$RV.review.md"; run
+ok "TAIL: a merge commit in the tail -> stays a draft" "$(none && said 'has 2 parents' && echo 1)" "rc=$rc $out"
+pr; files "$APP" "$MIG" "$RV.pr-body.md"; tail2; comments "$(cm "Reviewer: Approve $PAR")"; run
+ok "TAIL: a Lead-read path with no Lead read -> stays a draft" "$(none && said 'Lead-read path' && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Lead read the diff: $PAR")"; run
+ok "TAIL: ... a Lead read naming A, not the head -> stays a draft (rule 4 needs its head line)" "$(none && said 'Lead-read path' && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Lead read the diff: $H")"; run
+ok "TAIL: ... a Lead read naming the head -> marked ready" "$(ready && said 'records tail' && echo 1)" "rc=$rc $out"
+pr; files "$APP"; tail2; comments "$(cm "Reviewer: Approve $PAR")"; rv "$H" CHANGES_REQUESTED; run
+ok "TAIL: claude[bot] requested changes on the head -> stays a draft" "$(none && said 'requested changes' && echo 1)" "rc=$rc $out"
+rm -f "$FX/reviews.json"
+comments "$(cm "Reviewer: Approve $PAR")" "$(cm "Reviewer: Changes $H")"; run
+ok "TAIL: a writer's verdict on the head itself that is not an Approve -> stays a draft" "$(none && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve $H")"; run
+ok "TAIL: a stale exact-head rule is unchanged: Approve on the head -> marked ready, no records tail" "$(ready && ! said 'records tail' && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve $OLD")"; rm -f "$FX"/commit-*.json; run
+ok "TAIL: ... an Approve on an older head with no records tail -> stays a draft as before" "$(none && echo 1)" "rc=$rc $out"
+cmt "$H" "$T1" "$RV.pr-body.md"; prev=$T1; for i in $(seq 1 20); do n=$(printf '%02x' "$i"); s="e$(printf "$n%.0s" {1..19})0"; cmt "$prev" "$s" "$RV.pr-body.md"; prev=$s; done
+comments "$(cm "Reviewer: Approve $prev")"; run
+ok "TAIL: an Approve more than 20 records commits back -> stays a draft" "$(none && said 'not within 20 records commits' && echo 1)" "rc=$rc $out"
+rm -f "$FX"/commit-*.json
+# Mutation: drop the path check in a copy of reviewer-gate.py -> the code-line case passes, so the test above must fail.
+M="$T/mut"; mkdir -p "$M"; cp "$TOOLS/ready-opener.sh" "$TOOLS/lead-read-paths.txt" "$M/"
+sed 's/if x and not tail_file(x, branch)\]/if x and False]/' "$TOOLS/reviewer-gate.py" > "$M/reviewer-gate.py"
+pr; files "$APP"; comments "$(cm "Reviewer: Approve $PAR")"; tail2 "$APP"
+: > "$FX/log"; rm -f "$FX/reads"; out=$(RUNNER_TEMP="$T" REPO=o/r PR=7 bash "$M/ready-opener.sh" 2>&1); rc=$?
+ok "TAIL mutation: without the path check the code-line case is marked ready (so the code-line test catches it)" "$( ! cmp -s "$TOOLS/reviewer-gate.py" "$M/reviewer-gate.py" && ready && echo 1)" "rc=$rc $out"
 rm -f "$FX"/commit-*.json
 
 pr; files "$APP"; comments "$(cm "Reviewer: Approve $H")"

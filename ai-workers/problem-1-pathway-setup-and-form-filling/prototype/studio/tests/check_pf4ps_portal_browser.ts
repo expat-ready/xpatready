@@ -183,7 +183,8 @@ const keys: string[] = [];
 for (let i = 0; i < 5; i++) { await s.keyboard.press("Tab"); keys.push(await s.evaluate(() => { const e = document.activeElement as HTMLElement; return e.dataset.portalEmail !== undefined ? "email" : e.dataset.passwordField !== undefined ? "password" : e.dataset.passwordShow !== undefined ? "show" : e.dataset.portalSubmit !== undefined ? "submit" : e.dataset.portalForgot !== undefined ? "forgot" : e.tagName; })); }
 ok("PF-4ps b2 keyboard: Sign in: Tab goes email → password → Show → Sign in → Forgot your password?", keys.join(",") === "email,password,show,submit,forgot", keys);
 await s.keyboard.press("Enter");
-ok("PF-4ps b2 keyboard: Enter on \"Forgot your password?\" opens the page: contact the firm", await heading(s, "Forgot your password?") && /Contact Sample/.test(await s.locator("main").textContent() ?? ""));
+// CP1-PASSWORD: the page is a form now (the email the client signs in with), no longer "Contact <firm>".
+ok("PF-4ps b2 keyboard: Enter on \"Forgot your password?\" opens the page: the email field to ask for a link", await heading(s, "Forgot your password?") && (await s.locator("main [data-portal-email]").count()) === 1);
 for (const w of [375, 1440]) { await s.setViewportSize({ width: w, height: 900 }); const v = await axe(s); ok(`PF-4ps b2 axe: Forgot password at ${w} px: no violation`, v.length === 0 && !(await sideways(s)), v); }
 await s.setViewportSize({ width: 1440, height: 900 });
 // review b2 I2: the brand is decoration: a held branding read never keeps Sign in from showing past the 3 s wait

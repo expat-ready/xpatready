@@ -125,13 +125,19 @@ try {
   await fits(owner, "the case list filtered to At risk", "list-at-risk");
   // W5: a search under the filter, by a client's name (the server's search rule), then a name of no at-risk case.
   const search = owner.locator("[data-case-search]");
-  await reach(owner, search); await owner.keyboard.type(`Sample Client PF121R-${run}`);
-  await owner.waitForFunction(() => new URL(location.href).searchParams.has("q") && (document.querySelectorAll("[data-at-risk-row]").length === 1 || document.body.innerText.includes("No at-risk case matches")), null, { timeout: 15_000 });   // the search applied (fails loudly)
+  const byNameQ = `Sample Client PF121R-${run}`;
+  await reach(owner, search); await owner.keyboard.type(byNameQ);
+  // RETRY-FIX (R1.3): wait on the page's own ready signal for THIS search, the answer's data-at-risk-for naming the
+  // whole name. The box writes ?q= 300 ms after typing stops, so a slow keystroke first applies a part of the name; the
+  // old wait (any ?q= and one row) passed on that part's answer, the whole name's skeleton followed, and the rows read
+  // [] (merge-batch first-try failures, 11 Dec). The address alone is not enough: it changes before the list redraws.
+  const answered = (p: Page, want: string) => p.waitForFunction((w) => [...document.querySelectorAll("[data-at-risk-for]")].some((e) => e.getAttribute("data-at-risk-for") === w), want, { timeout: 15_000 });
+  await answered(owner, byNameQ);   // the search applied (fails loudly)
   const byName = await owner.locator("[data-at-risk-row]").allInnerTexts();
   ok("PF-121 W5 pass: under the At-risk filter, a search by the client's name finds the at-risk case (the server's search: name, reference, number)",
     owner.url().includes("filter=at-risk") && byName.length === 1 && byName[0].includes(RISKY.case_number), byName);
   await search.fill(`Sample Client PF121C-${run}`);
-  await owner.getByText(`No at-risk case matches "Sample Client PF121C-${run}"`).waitFor({ timeout: 15_000 });
+  await answered(owner, `Sample Client PF121C-${run}`);
   ok("PF-121 W5 fail: the calm case's client's name finds no at-risk case", await owner.locator("[data-at-risk-row]").count() === 0 && await owner.getByText(`No at-risk case matches`).count() === 1);
   await search.fill(""); await owner.waitForTimeout(500);
   await press(owner, owner.locator("[data-case-filter-all]"));

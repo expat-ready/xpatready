@@ -27,6 +27,14 @@
 #        not readable) and on production (no smoke staff user there); never a silent PASS. Cognito takes a code once:
 #        run it again more than 30 seconds later. With SMOKE_INSECURE=1 (no-domain staging) the password and the code go
 #        over a certificate that is not checked (curl -k): the smoke user is a Sample staging user, nothing else.
+#    6b. (STAGING-SEED, staging only, REPORT-ONLY: WARN, never FAIL, like check 7) one Sample case on the smoke firm, while
+#        check 6's session is live and before check 7: when GET /api/runtime/cases answers an empty list, the smoke user
+#        opens ONE Sample case through the app's own door (POST /api/runtime/cases, the Open a case dialog's call: client
+#        login Client A (simulated), principal "Sample Seedcase") on the first released combination GET /api/runtime/openable
+#        names as ready for cases, with the idempotency key staging-seed-1-<combination>, so the app's own replay makes a
+#        second run change nothing (and a list that holds a case opens nothing). With no released combination it prints
+#        "WARN  seed: staging holds no released combination" (the tech lead's A2 then carries one, by the app's release
+#        path). No id is printed. load-sec3 and checks 7 and 8 need this case (Lead 4 on #6466). Needs check 6's sign-in.
 #     7. (QA-1075, staging only, REPORT-ONLY: WARN, never FAIL, so it can never roll staging back) a case read, while
 #        check 6's session is live: GET /api/runtime/cases picks the first case, then the case page's own read
 #        (GET /api/runtime/cases/<case>/questionnaire?mode=agent; the list itself when there is no case) is sent twice:
@@ -233,8 +241,12 @@ signed_in() {
   code=$(get "$BASE/api/platform/me" "$TMP/me6.json" -H @"$TMP/bearer.h")
   if [ "$code" = 200 ]; then signed6=yes; pass "signed-in: the smoke staff user signed in through our own sign-in page (password, then authenticator code) and GET /api/platform/me answers 200 (Home)"
   else fail "signed-in: signed in, but GET /api/platform/me answered $code, not 200$(why0 "$code")"; fi
-  case_read   # check 7, while the session is live (before the sign-out below)
-  walls       # check 8, the same
+  # checks 6b, 7 and 8 only on a session Home accepted (Copilot on #6516): a failed GET me opens no case, and their SKIPs stay
+  if [ "$signed6" = yes ]; then
+    case_seed   # check 6b (STAGING-SEED): one Sample case when the list is empty, before checks 7 and 8 read one
+    case_read   # check 7, while the session is live (before the sign-out below)
+    walls       # check 8, the same
+  fi
   rm -f "$TMP/staff.h"
   code=$(get "$BASE/api/platform/session/sign-out" "$TMP/out6.json" -X POST -H @"$TMP/bearer.h")
   if [ "$code" != 200 ]; then fail "signed-in: POST /api/platform/session/sign-out answered $code, not 200$(why0 "$code")"; rm -f "$TMP/bearer.h"; return; fi
@@ -242,6 +254,39 @@ signed_in() {
   rm -f "$TMP/bearer.h"
   if [ "$code" = 401 ]; then pass "signed-in: signed out: POST /api/platform/session/sign-out 200, and the same token then answers 401"
   else fail "signed-in: after sign-out the same token answered $code on GET /api/platform/me, not 401$(why0 "$code")"; fi
+}
+# 6b. one Sample case on the smoke firm (STAGING-SEED, Lead 4 on #6466 option A1; REPORT-ONLY: warn, never fail)
+seed6=no
+SEED_KEY="staging-seed-1-"   # + the combination id: the app's own idempotency replay, so a second run opens nothing
+SEED_PRINCIPAL="Sample Seedcase"
+# cases_on <file>: how many cases a case list holds on its first page, or nothing when it is not a case list
+cases_on() { jq -re '(.cases | arrays | length) // empty' "$1" 2>/dev/null; }
+case_seed() {
+  seed6=yes
+  local list n code all ready cid
+  list=$(get "$BASE/api/runtime/cases" "$TMP/seed-list.json" -H 'x-actor: user-A' -H @"$TMP/staff.h")
+  n=$(cases_on "$TMP/seed-list.json")
+  if [ "$list" != 200 ] || [ -z "$n" ]; then warn "seed: GET /api/runtime/cases answered $list$( [ "$list" = 200 ] && printf ' with no case list')$(problem_code "$TMP/seed-list.json" | sed 's/^./ &/'), so no Sample case was opened (report only, STAGING-SEED)"; return; fi
+  if [ "$n" -gt 0 ]; then pass "seed: the smoke firm holds a case (GET /api/runtime/cases: $n on its first page), so none was opened"; return; fi
+  code=$(get "$BASE/api/runtime/openable" "$TMP/seed-open.json" -H 'x-actor: user-A' -H @"$TMP/staff.h")
+  all=$(jq -re 'arrays | length' "$TMP/seed-open.json" 2>/dev/null)
+  if [ "$code" != 200 ] || [ -z "$all" ]; then warn "seed: the smoke firm has no case, and GET /api/runtime/openable answered $code$(problem_code "$TMP/seed-open.json" | sed 's/^./ &/'), so no Sample case was opened (report only, STAGING-SEED)"; return; fi
+  ready=$(jq -r '[.[] | select(.startable == true)] | length' "$TMP/seed-open.json" 2>/dev/null)
+  cid=$(jq -r '[.[] | select(.startable == true) | .combination_id | strings | select(test("^[0-9a-fA-F-]{36}$"))][0] // empty' "$TMP/seed-open.json" 2>/dev/null)
+  if [ "$all" = 0 ]; then warn "seed: staging holds no released combination, so the smoke firm's case list stays empty (a case opens only on a released configuration; A2 on #6466 carries one) (report only, STAGING-SEED)"; return; fi
+  if [ -z "$cid" ]; then warn "seed: staging holds $all released combination(s), none ready for cases (${ready:-0} startable), so no Sample case was opened (report only, STAGING-SEED)"; return; fi
+  jq -nc --arg c "$cid" --arg k "$SEED_KEY" --arg p "$SEED_PRINCIPAL" '{combinationId: $c, clientActor: "user-P", principal: {displayName: $p}, idempotencyKey: ($k + $c)}' >"$TMP/seed-case.json"
+  cid=""
+  code=$(get "$BASE/api/runtime/cases" "$TMP/seed-made.json" -X POST -H 'content-type: application/json' -H 'x-actor: user-A' -H @"$TMP/staff.h" --data-binary @"$TMP/seed-case.json")
+  rm -f "$TMP/seed-case.json"
+  case "$code" in
+    200|201) ;;
+    *) warn "seed: POST /api/runtime/cases answered $code$(problem_code "$TMP/seed-made.json" | sed 's/^./ &/')$(f=$(field detail "$TMP/seed-made.json"); [ -n "$f" ] || f=$(field message "$TMP/seed-made.json"); [ -n "$f" ] && printf ': %s' "$f"), so no Sample case was opened (report only, STAGING-SEED)"; return;;
+  esac
+  list=$(get "$BASE/api/runtime/cases" "$TMP/seed-list.json" -H 'x-actor: user-A' -H @"$TMP/staff.h")
+  n=$(cases_on "$TMP/seed-list.json")
+  if [ "$list" = 200 ] && [ -n "$n" ] && [ "$n" -gt 0 ]; then pass "seed: one Sample case opened on the smoke firm through POST /api/runtime/cases ($code), and the case list now holds $n"
+  else warn "seed: POST /api/runtime/cases answered $code, but the case list then answered $list with ${n:-no} case(s) (report only, STAGING-SEED)"; fi
 }
 # 7. a case read after a click and as a fresh page load (QA-1075; REPORT-ONLY: warn, never fail)
 case7=no
@@ -404,6 +449,7 @@ walls_out() {
   fi
 }
 signed_in
+[ "$seed6" = yes ] || skip "seed: needs check 6's signed-in session (STAGING-SEED, report only)"
 [ "$case7" = yes ] || skip "case-read: needs check 6's signed-in session (QA-1075, report only)"
 [ "$walls8" = yes ] || skip "walls: needs check 6's signed-in session (SEC-1, report only)"
 

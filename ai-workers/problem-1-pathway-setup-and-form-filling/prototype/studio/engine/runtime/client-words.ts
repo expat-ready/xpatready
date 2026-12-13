@@ -11,7 +11,10 @@ import { COUNTRY_LISTS, TRAVEL_DOCUMENT_LINE } from "./country-lists.ts";
 /** `self`: the question is put to the client ("you"), else to the person they answer for ("they").
  *  `authored` (fresh review I1): the release's placement carries an author's own question wording; it wins over the
  *  drafted table, so a wording a person wrote and the release published always reaches the client. */
-export type Asked = { self: boolean; authored?: boolean };
+/** PL-16c (CR-363): `released`, the client wording a person accepted and the case's pinned release carries (a template,
+ *  as DRAFTED); it wins over everything. `frozen`, the release carries client wording itself: the drafted table below is
+ *  then only the library's seed, never read for a case (a DRAFTED wording reaches no client until a person accepts it). */
+export type Asked = { self: boolean; authored?: boolean; released?: string | null; frozen?: boolean };
 export const MAX_CLIENT_WORDS = 20;
 export const wordCount = (x: string) => x.trim().split(/\s+/).filter(Boolean).length;
 
@@ -130,16 +133,19 @@ export const DRAFTED: Readonly<Record<string, string>> = {
   "case.csq_received": "Have you received a Certificat de sélection du Québec (CSQ)?",
   "person.gender": "What is {your} gender?",
 };
+/** PL-16c: the template words a client wording may use ({you} …), so a wording a person writes is checked before it is saved. */
+export const CLIENT_WORD_SLOTS = ["you", "them", "your", "yourself"] as const;
 function fromDraft(t: string, a: Asked): string {
   const words: Record<string, [string, string]> = { you: ["you", "they"], them: ["you", "them"], your: ["your", "their"], yourself: ["yourself", "themselves"] };
-  return cap(t.replace(/\{(\w+)\}/g, (_, k: string) => { const w = words[k.toLowerCase()][a.self ? 0 : 1]; return k[0] === k[0].toUpperCase() ? cap(w) : w; }));
+  return cap(t.replace(/\{(\w+)\}/g, (m, k: string) => { if (!words[k.toLowerCase()]) return m; const w = words[k.toLowerCase()][a.self ? 0 : 1]; return k[0] === k[0].toUpperCase() ? cap(w) : w; }));
 }
 
 /** The question as the client reads it: drafted words first, else the library's words put to the one asked, without the
  *  closing citation; a yes/no "Whether …" becomes a question; over 20 words, asides in brackets go (they stay in the
  *  official wording). Never more than the official words say. */
 export function clientQuestion(fact: string, official: string, a: Asked): string {
-  if (DRAFTED[fact] && !a.authored) return fromDraft(DRAFTED[fact], a);
+  if (a.released) return fromDraft(a.released, a);
+  if (DRAFTED[fact] && !a.authored && !a.frozen) return fromDraft(DRAFTED[fact], a);
   const plain = official.replace(CITATION, "").trim().replace(/\.$/, "").replace(/^Free-text /, "")
     // Fresh review N2: staff phrasing a client does not use. The answer is the client's own statement anyway, and the
     // repeating section ("Personal history") already says which period a row is.
