@@ -87,7 +87,7 @@ async function call(method: string, path: string, o: { bearer?: string; staffSes
   if (o.bearer) headers.authorization = `Bearer ${o.bearer}`;
   if (o.staffSession) headers["x-staff-session"] = o.staffSession;
   const r = await fetch(`${BASE}${path}`, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body), signal: AbortSignal.timeout(30_000) });
-  const body = await r.json().then((b) => (b && typeof b === "object" ? b as Record<string, unknown> : {}), () => ({}));
+  const body: Record<string, unknown> = await r.json().then((b) => (b && typeof b === "object" ? b as Record<string, unknown> : {}), () => ({}));
   return { status: r.status, code: typeof body.code === "string" ? body.code.replace(/[^A-Z_]/g, "").slice(0, 40) : "", body };
 }
 const said = (a: Answer) => `${a.status}${a.code ? ` ${a.code}` : ""}`;
