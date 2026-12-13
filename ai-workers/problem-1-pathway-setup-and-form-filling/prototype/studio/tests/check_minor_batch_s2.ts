@@ -62,6 +62,13 @@ try {
     const want = `${inRows} draft change${inRows === 1 ? "" : "s"} across ${d.rows.length} combination${d.rows.length === 1 ? "" : "s"} and ${libN} library change${libN === 1 ? "" : "s"}`;
     ok("QA-186 set-up: the checkpoint's draft has combination changes and library changes, and the server's total adds both", inRows > 0 && libN > 0 && d.changes === inRows + libN, { inRows, libN, changes: d.changes });
     ok(`QA-186 Review and release reads "${want}", the library changes counted once`, line.startsWith(want) && !line.startsWith(`${d.changes} draft change`), line);
+    // Break N2 (round 1): with only library changes, the sentence names them alone, never "0 draft changes across 0
+    // combinations". The checkpoint cannot reach that state, so the draft is answered in the browser with no rows.
+    await p.route("**/api/draft", async (r) => { const res = await r.fetch(); const j = await res.json(); await r.fulfill({ response: res, json: { ...j, rows: [], changes: libN } }); });
+    await p.reload(); await p.getByRole("heading", { name: "Review and release" }).waitFor(); await settle(p);
+    const only = (await p.locator("p[aria-live=polite]").filter({ hasText: "library change" }).first().innerText()).replace(/\s+/g, " ");
+    ok(`QA-186 (break N2) only library changes: the sentence starts "${libN} library changes", with no "0 draft changes"`, only.startsWith(`${libN} library change`) && !/\b0 draft change|0 combination/.test(only), only.slice(0, 160));
+    await p.unroute("**/api/draft");
     await p.context().close();
   });
 
@@ -129,6 +136,18 @@ try {
     const typed = await words.inputValue(), hint = (await card.innerText()).replace(/\s+/g, " ");
     ok("QA-177 the words field starts empty, not filled with a quote that does not state 18", typed === "", typed.slice(0, 120));
     ok("QA-177 the hint says to copy the page's words that state 18", hint.includes("Copy the words from the page that state 18."), hint.slice(0, 300));
+    // Pass case through the panel (review round 1, I1): the same line's quote made to state 18 (on this copy only) is filled
+    // in as it is, with the "Filled in from the item's own quote" hint (G1's review m6, kept).
+    const stating = "Test data, not an official quote: the representative must be at least 18 years old.";
+    sql(`update combination_form set source_quote='${stating}' where combination_id='${vv}' and lineage_key='IMM 5476'`);
+    const n2 = ((await call("GET", `/combinations/${vv}/sources`, undefined, AUTHOR)).body?.numbers ?? []).find((x: { key: string; address: string }) => x.key === n.key && x.address === n.address);
+    await p.keyboard.press("Escape"); await p.locator("[data-source-panel]").waitFor({ state: "detached" });
+    await p.reload(); await block.waitFor({ timeout: 60_000 }); await settle(p);
+    if (await more.count()) await more.click();
+    await block.locator(`[data-unsourced-item="${n.key}"] [data-unsourced-number="${n.address}"] button`).click(); await card.waitFor();
+    const filled = await words.inputValue(), hint2 = (await card.innerText()).replace(/\s+/g, " ");
+    ok("QA-177 pass set-up: the item's quote now states 18", n2?.state === "missing" && n2?.item_quote === stating, n2 && { state: n2.state, quote: n2.item_quote });
+    ok("QA-177 pass: a quote that states 18 starts filled in, with the \"Filled in from the item's own quote, which states 18\" hint", filled === stating && hint2.includes("Filled in from the item's own quote, which states 18."), { filled: filled.slice(0, 120), hint: hint2.slice(hint2.indexOf("The words"), hint2.indexOf("The words") + 200) });
     await p.context().close();
   });
 

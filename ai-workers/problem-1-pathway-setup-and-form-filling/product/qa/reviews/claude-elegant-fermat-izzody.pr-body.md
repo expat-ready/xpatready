@@ -20,7 +20,7 @@ Re-check on main e57e8e959 first (fresh isolated copy, configured checkpoint and
 * QA-186 still happens ("76 draft changes across 1 combination and 73 library changes").
 * QA-177 still happens (the IMM 5476 line's minimum age 18: the field is filled with "Use of a representative (IMM 5476) … (if using an authorized representative)").
 * QA-179 still happens ("Needs you 5" on Programs, "Needs you · 10" on To review, no unit).
-* QA-172 does **not** happen: no snake_case key on any combination's Questionnaires page, on the checkpoint or after Reset to the six. The golden journey 3 state of 88ed986a was not rebuilt.
+* QA-172 does **not** happen: it was fixed on main on 3 Nov (b0544c4e74, 0fab07310c) and never closed. Its own check `check_qa172_plain_titles_browser.cjs` covers both parts (the `intended_work` section's title, an unasked fact's short name): 10/10. No snake_case key on any Questionnaires page on the checkpoint or the six either.
 * QA-178 does **not** happen: after Approve and release the header reads "In Release 8 · draft matches the release" without a reload.
 * QA-204 **no longer** happens: Reset to the six took 17.0 s (main) and 19.6 s (branch). The dialog says about half a minute.
 * QA-304 **no longer** happens: focus lands on `DIV#a-<person>-person-passport_number`.
@@ -35,27 +35,41 @@ Card unchanged: wording inside existing pages and one panel; no module's paths, 
 Docs read: none (no new library API; `statesValue` is the repository's own engine function, already imported by the API).
 
 ## Done when
-`studio/tests/check_minor_batch_s2.ts` exits 0 on a fresh isolated copy (16 lines). It fails on main e57e8e959: 9/14 of its browser and API lines pass there and every fix line fails; its two QA-177 rule lines import `web/src/components/source-quote.ts`, which main does not have:
+`studio/tests/check_minor_batch_s2.ts` exits 0 on a fresh isolated copy (19 lines). It fails on main e57e8e959: 9/14 of its browser and API lines pass there and every fix line fails; its two QA-177 rule lines import `web/src/components/source-quote.ts`, which main does not have:
 * QA-186: Review and release reads "<rows' changes> draft changes across <n> combination(s) and <m> library changes", never the server's total.
 * QA-179: Programs' chip reads "Needs you <n> combination(s)"; each To review view reads "<view> · <n> item(s)".
 * QA-177: with the number missing a source and its item's quote not stating 18, the words field is empty and the hint says "Copy the words from the page that state 18." The rule itself (`itemQuoteFor`): a quote that states 18 is filled in as it is (pass), one that does not, or none, starts empty (fail case). Neither sample has a live number whose quote states it, so the pass side is read from the rule.
-* QA-172, QA-178, QA-204, QA-304 (proof, PASS on main too): as in the re-check above.
+* QA-186 (break N2): with only library changes (the draft answered in the browser with no rows) the sentence starts "73 library changes", never "0 draft changes across 0 combinations".
+* QA-177 pass case through the panel (review I1): the same line's quote made to state 18 starts filled in, with the hint "Filled in from the item's own quote, which states 18."
+* QA-172, QA-178, QA-204, QA-304 (proof, PASS on main too): as in the re-check above. QA-172 also: its 3 Nov fix's own check `tests/check_qa172_plain_titles_browser.cjs` 10/10 exit 0 here (both parts of the finding).
 US$0, live AI off. Stop after 3 tries on the same failing test, then "Question for the tech lead" here.
 
 Mutation: the whole check was run on main's code (fresh copy s2, main's web build): 9/14, exit 1. Every fix line failed with main's words ("76 draft changes …", "Needs you 5", "Needs you · 10", the field filled with the non-stating quote).
 
 ## Checks and results
-* `tests/check_minor_batch_s2.ts` on the branch (fresh copy, rebuilt web): 16/16 exit 0. On main's code (before the two rule lines were added): 9/14 exit 1.
+* `tests/check_minor_batch_s2.ts` on the branch (fresh copy, rebuilt web): 19/19 exit 0 (after round 1's fixes). On main's code (before the two rule lines were added): 9/14 exit 1.
 * `npm run typecheck`: PASS, no new type errors (15 known). `graph.mjs --check` exit 0. `count-any.mjs --against origin/main` exit 0 (413 = base).
-* `run-suites.sh --changed origin/main..HEAD` (158 suites chosen: the route-linked browser suites of the four changed pages, plus the smoke set): running on this copy; the result goes here before the label.
+* `run-suites.sh --changed origin/main..HEAD` (158 suites chosen: the route-linked browser suites of the four changed pages, plus the smoke set): 30 run here so far, 0 FAIL lines; the rest run in the PR's own check when it is marked ready (P-371).
 * The touched screens' own suites, each on a fresh copy: `check_g1_source_register_browser.cjs` 60/60 exit 0 (its review m6 line now reads QA-177's rule: filled only when the quote states the number); `check_w1_programs_r3.cjs` 26/26 exit 0; `check_uxa2_to_review_browser.cjs` 56/56 exit 0; `check_screen02_slice1.cjs` 63/63 exit 0; `check_setup_card_browser.cjs` 44/44 exit 0; `check_c1113_near_release_browser.cjs` 19/19 exit 0.
 
 On the demo: after merge, at :4400, Review and release (/release) as the approver reads "N draft changes across 1 combination and M library changes" with N the combinations' own. Programs reads "Needs you 5 combinations"; To review reads "Needs you · 10 items". On a combination's Review and release tab, open a number without a source whose item quote does not state it: the words start empty. Cost: US$0, live AI off. Context share: about 40%.
+
+## Review round 1 (04e043c549d79ecebd075da0e98c0efdc369511a): reviewer Changes, breaker Approve
+* Reviewer I1 (the "filled in" side not tested through the panel): fixed. A browser pass case on the IMM 5476 line, its quote set to state 18 on the copy; it fails if `itemQuoteFor` returns "" or the hint goes.
+* Reviewer I2 (QA-172's proof and record): fixed in the record. The row now cites b0544c4e74, 0fab07310c and their check (10/10 here).
+* Reviewer Nit 3 (G1's own regex for "states 5"): kept. G1 is a .cjs and cannot import the TypeScript engine; its one quote has no 5 in any form, and the rule is tested against the engine in `check_minor_batch_s2.ts`.
+* Reviewer Nit 4 and breaker N1 (a hint for a case that can no longer happen): fixed: "Filled in from the item's own quote, which states 18. Check it against the page."
+* Reviewer Nit 5 (QA-178 is a timing finding; one run is thin proof): left to qa's confirmation; the proof line runs in every run of this check.
+* Breaker N2 ("0 draft changes across 0 combinations and 1 library change"): fixed, with its check line (above).
+* Breaker N3 (the server's stale-release refusal and the draft bar's "Review and release (83)" still count library changes in): left as it is. That number counts everything to release, library included. Question below.
+* Pre-existing, not changed: the checkpoint's IMM 5476 quote holds "(opens in a new tab)" link text (forms import); the Programs chip reads "Needs you 0 combinations" while loading; `statesValue` counts digits inside dates and page numbers ("page 2" states 2), and a 600-character quote that "states" a number is filled into a 300-character field (no worse than before: every quote was filled in).
 
 ## Questions
 Question for the tech lead: QA-185 (the same combination's questions 272 / 195 / 165 / 77 / 153, forms 9 / 8 / 7). Which of these must be one number, and which only need their unit named, is a product choice (per role, applies or not, client or agent view). My recommendation: a short founder-agreed list of the unit per screen, then one screens row.
 
 Question for the tech lead: QA-187 (400 words with no field, "duty" in 403s, the body checked before the person). It spans about 30 write routes, the shared `problemFromZod` in `contracts/programs.ts`, the 403 words in `api/src/core.ts` (open in #6888) and 6 other API files. My recommendation: its own row (API-WORDS) with forms, after #6888 merges.
+
+Question for the tech lead: breaker N3. The draft bar's "Review and release (83)" and the stale-release refusal count library changes in, while the page's sentence now names them apart. My recommendation: keep the bar's one total (it is everything a release takes) and let qa say if it confuses.
 
 Question for the tech lead: the baton. QA-313 waits for #6833 (`filing-changes.tsx`), QA-319 for #6885 (`api/src/runtime.ts`, `questionnaire.tsx`), and QA-320 for #6883 (`runtime/forms.tsx`). My recommendation: a MINOR-BATCH-S3 once those three merge.
 

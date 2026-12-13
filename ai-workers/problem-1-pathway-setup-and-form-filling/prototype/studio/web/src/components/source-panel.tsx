@@ -179,7 +179,7 @@ function NumberCard({ id, n, canAuthor, urls, siblings, setDirty }: { id: string
                 <Field label="Page or section (optional, up to 200 characters)" error={errs["cited.page"]}><Input value={d.page} onChange={set("page")} maxLength={200} /></Field>
                 <Field label="Date read" error={errs["cited.date"]}><Input type="date" value={d.date} onChange={set("date")} max={today()} /></Field>
                 <Field label="The words that state the number (up to 300 characters)" error={errs["cited.quote"]}
-                  hint={n.item_quote && d.quote === n.item_quote ? `Filled in from the item's own quote. It must state ${n.value}; if it does not, copy the page's words that do.` : `Copy the words from the page that state ${n.value}.`}>
+                  hint={n.item_quote && d.quote === n.item_quote ? `Filled in from the item's own quote, which states ${n.value}. Check it against the page.` : `Copy the words from the page that state ${n.value}.`}>
                   <Textarea value={d.quote} onChange={set("quote")} className="min-h-20" />
                 </Field>
               </>
