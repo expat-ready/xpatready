@@ -114,7 +114,7 @@ On the demo: nothing visible yet (API only; a screen on the case's Decision pane
   * `check_csc1_close.ts` 55
   * `check_csw4_walls.ts` 65
   * `migration-slots.py check` PASS, `utc-day-check.py origin/main..HEAD` ok, `npm run typecheck` 0 new.
-  * On isolated copies at 03bb1e4e36: ISO_ROUND4.
+  * On isolated copies at 03bb1e4e36 (started and stopped by `isolated.sh`), both exit 0: `check_csdl3_milestones_browser.ts` 22/22 and walk `j_77.ts` 77/77.
 * Mutation: with CS-DL3's functions replaced again (the round 2 migration), `check_pf12_walls.ts` is 110/1 (the reviewer's run), and here K12's walls line and K12's database refusals fail; the suite then stops at the rollback step (run, then restored).
 * Round 3 (REVIEW.md §6, under "Lead allows round 3", diff 2d1527721d..03bb1e4e36): a fresh reviewer gave **Approve, 0 Important, 2 Nit** (`fresh-review.md`). It re-ran `check_sa1b_keydates` 28/28, `check_pf12_walls` 111/0 and `check_csdl3_milestones` 43/43, and checked the trigger order: CS-DL3's `case_milestone_*` triggers fire before `sa1b_*`, so a cancel that changes `decision_id` is refused by the new update trigger. Both Nits were left as they are, so the approved code stays unchanged:
   * N1: `GRANT EXECUTE … TO current_user` runs before `OWNER TO`, so it does nothing. The result `{xr_wall_reader=X}` is safe and matches RQ-07's.
