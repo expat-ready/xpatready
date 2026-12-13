@@ -3,7 +3,7 @@
 //   zsh studio/tools/isolated.sh qa_867 4479 start --ttl 15 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh qa_867 4479 stop' EXIT && node studio/tests/qa/check_qa867_legal_links.cjs 4479
 // Passes when fixed (3 passed); on a main before IR-13 each link lands on "Page not found".
 const { chromium } = require('playwright');
-(async () => { const port = process.argv[2]; const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1024, height: 800 } }); const p = await ctx.newPage(); let fail = 0, n = 0;
+(async () => { const port = process.argv[2]; const b = await chromium.launch(require("../../acceptance/lib/launch-options.cjs").chromiumOptions({ headless: true })); const ctx = await b.newContext({ viewport: { width: 1024, height: 800 } }); const p = await ctx.newPage(); let fail = 0, n = 0;
   await p.goto(`http://localhost:${port}/sign-up`, { waitUntil: 'networkidle' });
   for (const name of [/terms of service/i, /privacy/i, /data processing/i]) { n++;
     const link = p.getByRole('link', { name }).first();
