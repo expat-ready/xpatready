@@ -166,10 +166,12 @@ export class DocumentChase {
   }
 
   /** A line's name as the client reads it: the officer's "Other" name, else its document type's name in the case's
-   *  workspace, else the type's key. */
+   *  workspace (newest published version), else the type's key. */
   private async names(tx: Tx, workspaceId: string, lines: { documentType: string; otherName: string | null }[]): Promise<string[]> {
-    const types = await tx.documentType.findMany({ where: { workspaceId, documentTypeKey: { in: [...new Set(lines.map((l) => l.documentType))] } }, select: { documentTypeKey: true, name: true } });
-    const name = new Map(types.map((t) => [t.documentTypeKey, t.name]));
+    // A type is versioned: its newest published version's name, else its newest version's.
+    const types = await tx.documentType.findMany({ where: { workspaceId, documentTypeKey: { in: [...new Set(lines.map((l) => l.documentType))] } }, orderBy: { version: "desc" }, select: { documentTypeKey: true, name: true, status: true } });
+    const name = new Map<string, string>();
+    for (const t of [...types.filter((x) => x.status === "PUBLISHED"), ...types]) if (!name.has(t.documentTypeKey)) name.set(t.documentTypeKey, t.name);
     return lines.map((l) => l.otherName ?? name.get(l.documentType) ?? l.documentType);
   }
 
@@ -245,7 +247,9 @@ export class DocumentChase {
       const to = await this.addressOf(tx, c.id, p.subjectId);
       if (!to) return { sent: false, why: "no working link with an email address", lines: lines.length, more };
       const names = await this.names(tx, c.workspaceId, lines);
-      const list = lines.map((l, i) => `- ${names[i]}${l.dueOn ? ` (due ${l.dueOn.toISOString().slice(0, 10)})` : ""}`).join("\n");   // utc-day: due_on is a date column (no time)
+      // By name, so the client reads the same order each time.
+      const list = lines.map((l, i) => ({ name: names[i], due: l.dueOn })).sort((x, y) => x.name.localeCompare(y.name))
+        .map((l) => `- ${l.name}${l.due ? ` (due ${l.due.toISOString().slice(0, 10)})` : ""}`).join("\n");   // utc-day: due_on is a date column (no time)
       const r = await this.d.messages.send(tx, { firmId, person: { kind: "CASE_PARTY", id: p.subjectId }, channel: "EMAIL", class: "SERVICE", address: to,
         content: { subject: m.subject, text: `${m.body}\n\n${list}` }, idempotencyKey: chaseKey(p.subjectId, at, p.n) });
       if (!r.repeated) outbox = r.outboxId;
