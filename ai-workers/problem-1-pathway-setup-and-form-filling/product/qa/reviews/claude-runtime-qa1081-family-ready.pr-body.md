@@ -11,7 +11,18 @@ The readiness half is the story working as designed: three filings are recorded;
 Stop after 3 tries.
 
 **Checks and results** (live AI off, US$0):
-- In progress: `tests/check_pl2_golden.ts` on a fresh isolated copy from this branch (results follow in the next push).
+Each on a fresh isolated copy built from this branch (started and stopped in the same command), at 5e1f3d8980 unless named:
+- `tests/check_pl2_golden.ts 4431`: **31 passed, 0 failed**, exit 0 (at 75bb47b6d5; 10 new QA-1081 steps: 4 pass, 6 fail twins). `demo-golden.sh` ran twice in it, **exit 0 both times**; its output now reads `forms: no copy out of date` and `readiness: open: <the fourth filing>; waits for the validated copy and the representative's review`.
+- Mutation run (the new Online copy loop removed): `demo-golden.sh` prints `forms: out of date: IMM 5257 for <the three Online applicants>` and `FAIL`, **exit 1**: the step fails as on main 96c929c9b.
+- `tests/check_c102_copy_values.ts`: 19 passed, 0 failed, exit 0 (its setup line now also accepts the Online IMM 5257's copies for checking; their choice values are read like the rest).
+- `tests/check_c102_finished_story_refusals.ts`: 20 passed, 0 failed, exit 0.
+- `tests/check_m4_demo_smoke.ts`: 13/13, exit 0.
+- `tests/check_ir2d_finished_story_browser.ts`: 11 passed, 0 failed, exit 0.
+- `tests/qa/check_demo_rehearsal_20261212.ts rt_reh 4435` (1440 x 900, its own fresh copy, reset by `demo-golden.sh`): **12 of 12 scenes PASS**, exit 0 (no video: this container lacks Playwright's ffmpeg; screenshots kept on this copy). Scene 8's screenshot: each Online IMM 5257 shows "Generated · Copy of 13 Dec" (release 1's copy under "Earlier copies (1)"); scene 6: "Readiness: Not ready · 77% (lowest: the fourth filing)", "3 submitted · 1 not ready".
+- `bash product/tools/run-suites.sh --changed origin/main..HEAD` selects ALL (1063 suites: `finished-story.ts` is shared), so per `/next` §4 only the suites of the touched files were run, above; the PR's GitHub check runs the rest.
+- `node product/tools/graph.mjs --check`: exit 0 (G1 0, G2 0, G4 0, G5 0). `count-any.mjs --against origin/main`: 413, the same as the base.
+
+Done when, line by line: (1) out-of-date read + pass/fail steps: PASS; (2) readiness read + pass/fail steps: PASS (see Question 2); both FAIL on main's story (mutation above); `demo-golden.sh` exits 0 twice: PASS; rehearsal scenes 6, 8, 10: PASS (the capture's own verdict; the script's words are Question 1). **PASS 5 / FAIL 0.**
 
 Mutation: finished-story.ts without the new Online copy loop -> tests/check_pl2_golden.ts fails "QA-1081 pass: no form copy of the family case is Out of date" (the IMM 5257 of the three Online applicants) and the golden command exits 1, as on main.
 
