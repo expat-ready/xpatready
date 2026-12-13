@@ -51,7 +51,14 @@ Touch list (Lead 5's widened one): `front-office-retainers.prisma`, `case-corpor
 * `tests/check_ag17_offer_generate.ts` 20/0; `check_fo6d_any_document.ts` 42/0; `check_fo5_retainers.ts` 248/0 (exit 0 each).
 * Type check (`product/tools/typecheck.mjs`): no new type errors (15 known, 0 fixed), exit 0. eslint on the changed files: exit 0.
 * `node product/tools/graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 explicit `any`, 413 at the base, no rise.
-* `run-suites.sh --changed` selects ALL (`api/tsconfig.json` is shared), so per `/next` §4 the suites of the touched files ran here (SUITES-LINE); the PR's GitHub check runs the rest.
+* `run-suites.sh --changed` selects ALL (`api/tsconfig.json` is shared), so per `/next` §4 the suites of the touched files ran here, every one exit 0; the PR's GitHub check runs the rest:
+  * `check_cs98a_corporate_schema` 33/0; `check_pf12_walls` 111/0; `check_features_registry` 27/0.
+  * Each on its own isolated copy, started and stopped in one command: `check_pf28_inputs` 52/52, `check_pf28_a5_case_ids` 10/10, and `check_pf4_identity` 121/121 (its copy runs the start-up Sample seed with the new seed line; no `job_offer_starter_failed`).
+  * `check_fo3c_consultation_agreement` 51/0, `check_fo3c2_consultation_agreement` 66/0, `check_fo5b_retainer_checklist` 31/0, `check_fo5d_decline_withdraw` 41/0, `check_fo5f2_template_safety` 72/0, `check_fo5p_preview` 25/0.
+  * `check_fo6_signing_api` 71/0, `check_fo6_4d_signed_downloads` 25/0, `check_fo6v_bind` 30/0, `check_pf24w_environment` 28/0, `check_fo2w_won_event` 19/0.
+* **Two suites this row had broken, fixed in tests the runtime lane owns:**
+  * `check_pf12_walls` named the new write-once trigger function. It is now on the allow-list beside `corp_firm_fixed`: an INVOKER function, `search_path` pinned, comparing the old and new row only and reading no table.
+  * `check_cs98a_corporate_schema` DW6 applied every other migration before CS-98a's, so a later migration building on `corp_` tables (this one, and CS-98b's #6749) ran before `corp_job` existed. Later `corp_` migrations are now left out of that comparison, on both sides.
 * Walk at 1440 px: not applicable, no screen in this row (API only; the buttons are AG17-12's).
 
 ## On the demo
