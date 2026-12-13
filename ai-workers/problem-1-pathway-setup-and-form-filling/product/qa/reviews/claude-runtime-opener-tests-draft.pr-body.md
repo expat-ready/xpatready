@@ -32,6 +32,14 @@ Docs read: none (no new library API)
 On the demo: nothing changes on :4400 (a pipeline script).
 Cost: US$0. Context share: small.
 
+## Review
+* Round 1 (screen-reviewer; `qa/reviews/opener-tests-draft-review-r1.md`): **Approve aaad3bc62186cc2d8034f938d92a4ba0e56d1edd**, the commit holding the proposed tools change (the same change as aaa589a490). 0 Important, 2 Nit, 1 Pre-existing. The reviewer re-ran the tests on that commit: head 86/0; main's opener swapped in 85/1 (the new builder case); the literal ruling 85/1 (the existing hand-over case at `check-qa-pr-opener.sh:266-268`), which confirms the reason for the deviation.
+* Nits, for whoever applies the change:
+  * (1) the comments at `qa-pr-opener.sh:29-30` and `:69-70` should say that `studio/tests` counts as a record only under a `qa:` title;
+  * (2) the new "qa: branch" self-test never reaches the title line, so it should be renamed or made a builder-route case with `Title: qa: …`, and the records-only case repeats `:262-264`.
+* Pre-existing: whether a branch is qa's or a builder's is decided only by text its author writes (commit subject or body Title). The change neither causes nor fixes that. Suggested as a separate Lead row.
+* The head of this PR (body and review only) needs no code review: it holds no tools change.
+
 ## Questions
 0. **Who applies it (P-314).** Recommendation: the tech lead takes aaa589a490's two files as they are, after the reviewer's verdict on that commit. Either the row is re-labelled as the Lead's tooling, or a lane is given a P-314 exception for these two files.
 1. **Title-based exception for qa hand-overs (see Plan).** Recommendation: keep it. It holds both halves of the ruling: builder test changes wait for the reviewer, and qa's test PRs stay ready.
