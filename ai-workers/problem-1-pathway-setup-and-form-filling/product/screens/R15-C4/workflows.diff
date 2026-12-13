@@ -1,5 +1,5 @@
---- a/.github/workflows/staging-walk.yml	2026-12-13 06:21:23.390070362 +0000
-+++ b/.github/workflows/staging-walk.yml	2026-12-13 06:21:23.391509905 +0000
+--- a/.github/workflows/staging-walk.yml	2026-12-13 06:27:16.836885413 +0000
++++ b/.github/workflows/staging-walk.yml	2026-12-13 06:27:16.838377222 +0000
 @@ -21,6 +21,13 @@
  # the walk keeps every sign-in and sign-out within 4 minutes of its start (#6448 review finding 2; the walk's header).
  # One walk at a time (concurrency group staging-walk), so two walks never add and remove passkeys on the same user at once.
@@ -23,7 +23,7 @@
          env:
            WALK_SHOTS: ${{ runner.temp }}/staging-walk
            GH_TOKEN: ${{ github.token }}
-@@ -130,10 +137,26 @@
+@@ -130,10 +137,27 @@
            session=""
            # every field masked in this job's log before anything else runs (the walk prints none of them)
            for f in email password totpKey; do v=$(printf '%s' "$s" | jq -r --arg f "$f" '.[$f] // empty | strings'); [ -z "$v" ] || echo "::add-mask::$v"; done
@@ -36,7 +36,8 @@
 +          # browser walk took minutes; a leaver-kind seed run signs in as the smoke user and the leaver, review Nit 1, break M4)
 +          open=0
 +          for wf in deploy.yml staging-wall-user.yml; do
-+            n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
++            # a failed or odd answer counts as open (round 2 Nit A: the check fails closed, never open)
++            n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length') && [[ "$n" =~ ^[0-9]+$ ]] || n=1
 +            open=$((open + n))
 +          done
 +          if [ "$open" = 0 ]; then
@@ -50,8 +51,8 @@
            set -e
            s=""
            { echo "### Staging walk (R1.5-PROOF, report only)"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
---- a/.github/workflows/staging-wall-user.yml	2026-12-13 06:21:23.390101658 +0000
-+++ b/.github/workflows/staging-wall-user.yml	2026-12-13 06:21:23.393024503 +0000
+--- a/.github/workflows/staging-wall-user.yml	2026-12-13 06:27:16.836916157 +0000
++++ b/.github/workflows/staging-wall-user.yml	2026-12-13 06:27:16.839835165 +0000
 @@ -15,6 +15,13 @@
  #     run per group, so a waiting job would cancel a waiting deploy).
  #   * Needs staging to run an image holding --accept-in-task (the merge of this file's PR, deployed to staging).

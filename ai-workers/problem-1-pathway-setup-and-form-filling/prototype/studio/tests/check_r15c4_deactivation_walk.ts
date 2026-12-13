@@ -159,7 +159,12 @@ try {
   else {
     deactivated = true;
     const d = await call("POST", `/api/platform/staff/${leaverId}/deactivate`, { bearer: mTok, body: { reason: "R15-C4 staging walk: a deactivated member is signed out at the next request (reactivated at once)" } });
-    if (d.status !== 200 || d.body.status !== "DEACTIVATED") { warn(`the manager's POST /api/platform/staff/<id>/deactivate answered ${said(d)}, not 200`); throw new Stop(); }
+    if (d.status !== 200 || d.body.status !== "DEACTIVATED") {
+      // a definite refusal (a 4xx other than 401: no key, already deactivated by someone else) changed nothing of ours, so
+      // the finally undoes nothing (round 2 Nit B); a 401, a 5xx or an odd 200 may have landed, so it is still undone
+      if (d.status >= 400 && d.status < 500 && d.status !== 401) deactivated = false;
+      warn(`the manager's POST /api/platform/staff/<id>/deactivate answered ${said(d)}, not 200`); throw new Stop();
+    }
     pass("the manager deactivated the leaver: POST /api/platform/staff/<id>/deactivate 200, status DEACTIVATED");
   }
 

@@ -36,3 +36,38 @@ the user-level evidence. This PR gives no score out of 10.
 * Every deploy adds one audit pair, `platform.staff.deactivated` and `reactivated`, plus a STAFF_DEACTIVATED module event for the leaver on the smoke firm. No consumer of that event exists in `api/src` today. If one is added, it will fire on every deploy.
 
 Verdict: Approve e82697d9530bde46336edce3ce968741814808ae (also covers 8e199d4a7b40b3eb5ce7dca8bcf549b40acd17c1; the workflow content was reviewed as the proposed files)
+
+# Review, round 2: diff only (`git diff e82697d953..9df2fa6a9e`, P-277)
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+Reviewed at 9df2fa6a9ef8e0258e38708f4a910c6e5ac27689. I read only the diff since e82697d953: `tools/staging-member.ts`,
+`tests/check_staging_leaver_member.ts`, `tests/check_r15c4_deactivation_walk.ts`, `screens/R15-C4/staging-walk.yml.proposed`
+and `workflows.diff`, plus the records. `git diff origin/main -- .github` is still empty, so both workflow files remain
+proposals that the founder merges. Journey score: not applicable, as in round 1 (no screen; the HTTP walk is the user-level evidence).
+
+## Evidence (run by the reviewer on 9df2fa6a9e; port 4827)
+* `check_staging_leaver_member.ts`: **18/18, exit 0**. This includes the new M1 fail/pass pair and the M2 locked-firm check.
+* Fresh `rv2_r15c4` copy (`AI_LIVE=off PLATFORM_IDENTITY=local`) running `check_r15c4_deactivation_walk.ts 4827 --local`: **7 PASS, 0 FAIL, 0 WARN, exit 0**.
+  The kept token gives 401 STAFF_NOT_ACTIVE and the case list gives 401. After reactivation the kept token gives 401 SESSION_REVOKED.
+* The same copy with `R15C4_CONTROL=skip-deactivate`: **1 PASS, 2 FAIL, exit 1**. A third pass run on the same copy gives 7/0, exit 0, so the walk still leaves the leaver reactivated. The copy is stopped.
+
+## Round-1 findings: each checked
+* **Nit 1 = break M4 (staging-walk does not wait for staging-wall-user): fixed** (`staging-walk.yml.proposed:146-158`). The busy check now counts open `deploy.yml` and `staging-wall-user.yml` runs and prints SKIP when any is open. The two jobs check each other, so the worst case is that both skip; neither waits forever. See new Nit A for the case where `gh` fails.
+* **Nit 2 = break M5 (any 401 counts as proof): fixed** (walk:177-185, :197-198). `me` must answer 401 with STAFF_NOT_ACTIVE. A case read must be refused with any code except SIGNED_IN_ELSEWHERE. After reactivation the kept token must answer 401 SESSION_REVOKED, which matches the guard's order (`identity/service.ts:173`, then :188). The control run still FAILs.
+* **Nit 3 = break M3 (the leaver can be left deactivated): fixed** (walk:160, :189-195). `deactivated = true` is set before the POST, so a deactivation that commits but times out on the client is still undone. On a 401 from reactivate, the walk signs the manager in once more and retries. A 409 NOT_DEACTIVATED is a WARN (`service.ts:413`). This fixes the root cause: the finally block now always tries to reactivate. See new Nit B for a refusal that is reported as "stays deactivated".
+* **Break M1 (exit 4 for a Case officer who holds more roles): fixed** in both places. `staging-member.ts:70` gives exit 4 only when the roles are exactly `[CASE_OFFICER]`, and walk:145 refuses any leaver whose roles are not exactly `["CASE_OFFICER"]`. The new test adds an ADMIN grant and gets exit 2 with the roles named. It ends the grant again and gets exit 4. The old `includes` check would have returned 4, so the test catches the bug.
+* **Break M2 (a locked firm still gets an invitation): fixed** (`staging-member.ts:59, :65`). The firm's status is read inside the same transaction. SECURITY_LOCK, DELETED, ABANDONED and PROVISIONING are refused, dry run or real, before anything is written. TRIAL, ACTIVE and PAYMENT_HOLD go ahead (enum `prisma/schema/platform.prisma:16-24`). The test sets SECURITY_LOCK, gets exit 2 for both the real and the dry run, and finds no invitation row. Before this fix the invitation was written, so the test catches the bug.
+* **Break M6 ("every device" claimed from one token): fixed.** The PASS lines no longer say "device". The header (walk:13-15) says the clause's "every device" rests on the one-session rule and that no second device is tried here.
+
+## Findings (new, all inside the round-2 diff)
+A. **Nit** (check fails open), `product/screens/R15-C4/staging-walk.yml.proposed:149-150`. If `gh api` fails (a rate limit or a transient 5xx), `n` is empty and `$((open + n))` counts it as 0. The deactivation walk then runs without the busy check. I confirmed this in bash: `n=$(false); open=$((open + n))` gives `open=0`. The round-1 single check, `open=$(gh …)`, left `open` empty in the same case and printed SKIP, so this change turns a check that failed safe into one that does not. It stays a Nit because it needs a `gh` failure and an open run at the same moment, the earlier check at :119 runs under `set -e`, and the file is a proposal. Fix: `n=$(gh …) && [[ "$n" =~ ^[0-9]+$ ]] || n=1`.
+B. **Nit** (wrong diagnostic on cleanup), `prototype/studio/tests/check_r15c4_deactivation_walk.ts:160-162`. `deactivated` is now true even when the server answered a definite refusal that changed nothing. Two examples follow, both of which need a change in the middle of the walk, because :134 has already checked the key.
+  * A 403 because the manager lost `agent/staff:manage` (both routes need that key, `identity/routes.ts:68, :71`): reactivate also answers 403, and the walk prints FAIL "the leaver stays deactivated" and exits 1, although nobody was deactivated.
+  * A 409 ALREADY_DEACTIVATED: the walk reactivates someone that another person deactivated.
+  Fix: after the response, set `deactivated = false` before the `Stop` when the answer is a 4xx other than 401. Keep it true for 200, 401, 5xx and a thrown timeout.
+
+## Questions (work left out, for the tech lead)
+* As in round 1: the staging proof waits for the founder to merge the two proposed workflow files, a deploy, the leaver seed run and one staging-walk run. Every deploy still writes one deactivate/reactivate audit pair and one STAFF_DEACTIVATED event for the leaver.
+
+Reviewer: Approve 9df2fa6a9ef8e0258e38708f4a910c6e5ac27689

@@ -35,6 +35,11 @@ Done when: the walk exists with a pass and a fail check runnable locally against
 * Breaker M6 ("every device" claimed from one token): the PASS lines no longer say "device"; the header says the clause's "every device" rests on the one-session-per-person rule (`identity/service.ts`: a newer sign-in ends the older one; the breaker confirmed SIGNED_IN_ELSEWHERE on its copy), not on a second device tried here.
 * Reviewer's note for the tech lead: every staging walk now writes one deactivate and one reactivate audit pair and one STAFF_DEACTIVATED event for the leaver; nothing in `api/src` consumes that event today.
 
+## Review, round 2 (diff since e82697d953, on 9df2fa6a9e): Approve, 0 Important, 2 Nit; each fixed in the next commit
+* Nit A (the proposed walk's busy check fails open when `gh api` fails: an empty count reads as 0): fixed in `screens/R15-C4/staging-walk.yml.proposed`: a failed or non-numeric answer counts as one open run, so the step SKIPs.
+* Nit B (a definite refusal of the deactivation still triggered the finally's reactivation: a 403 for a lost key would print "the leaver stays deactivated" and exit 1; a 409 ALREADY_DEACTIVATED would reactivate someone another person deactivated): fixed: a 4xx other than 401 clears the mark, so nothing is undone; a 401, a 5xx or an odd 200 is still undone. Walk on a fresh copy after the fix: 7/0 exit 0; control 1/2 exit 1.
+* Round 3: a fresh reviewer's whole-head review (REVIEW.md §6), posted as `Fresh reviewer:`.
+
 Mutation: staging-member.ts without the agent/staff:manage check -> check_staging_leaver_member "an inviter without agent/staff:manage … is refused" fails (exit 1)
 Mutation: staging-wall-user.sh without the smoke user's agent/staff:manage stop -> check_staging_wall_user_job "a smoke user without agent/staff:manage stops the job" fails (44/45, exit 1)
 Mutation: the deactivation not made (R15C4_CONTROL=skip-deactivate, the walk's own fail check) -> check_r15c4_deactivation_walk "kept token answers 401" and "case list refused" fail (exit 1)

@@ -146,7 +146,8 @@ jobs:
           # browser walk took minutes; a leaver-kind seed run signs in as the smoke user and the leaver, review Nit 1, break M4)
           open=0
           for wf in deploy.yml staging-wall-user.yml; do
-            n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            # a failed or odd answer counts as open (round 2 Nit A: the check fails closed, never open)
+            n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=50" --jq '[.workflow_runs[] | select(.status != "completed")] | length') && [[ "$n" =~ ^[0-9]+$ ]] || n=1
             open=$((open + n))
           done
           if [ "$open" = 0 ]; then
