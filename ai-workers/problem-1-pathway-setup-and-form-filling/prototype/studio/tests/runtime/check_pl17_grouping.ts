@@ -116,6 +116,14 @@ prop("property 1 (QA-1127 BR-3): a page is in one topic: it holds one section's 
   const pages = clientParts(v, undefined, (q) => q.fact === dob.fact).sections;
   ok("1 fail (QA-1127): the page a deciding question is cut onto stays first in its topic (the date of birth before the names)", pages.length === 2 && pages[0].questions[0].fact === dob.fact && pages[0].section.endsWith("~1"), pages.map((x) => `${x.section}:${x.questions.map((q) => q.fact).join("+")}`));
 }
+{ // QA-1127 (the QA-439 walk on the branch): two short sections share a page, one topic named for both; an answer that
+  // takes one section's questions away (its form stops applying) leaves the topic named for the other only.
+  const one = { hidden: false, required: true, answer: null, problem: false };
+  const v = viewOf([{ sections: [{ singles: [one, one], grouped: 0 }, { singles: [one, one], grouped: 0 }], relatives: [], sibling: false }]);
+  const base = partMapOf(clientParts(v)), gone = { ...v, sections: [v.sections[0], { ...v.sections[1], questions: [] }] } as QuestionnaireView;
+  const t = clientParts(gone, base).sections;
+  ok("1 fail (QA-1127): a topic of one shared page drops the name of a section an answer took away", t.length === 1 && t[0].topic_title === "Title of s0" && t[0].title === "Title of s0", t.map((x) => x.topic_title));
+}
 // CI r1c on #6405: a follow-up its condition asks for (the details a "yes" requires) was cut onto the next part, so the
 // part with the "yes" could not name it as missing. With the condition's reads given, it stays with the question it reads.
 ok("1 follow-up: a question whose condition reads the one before it is never cut from it (10 questions, follow-up 6th)", (() => {

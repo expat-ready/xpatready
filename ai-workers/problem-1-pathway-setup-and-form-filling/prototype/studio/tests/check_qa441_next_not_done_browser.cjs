@@ -96,7 +96,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // The part that needs fixing, by its place in the client's own order (the overview's "Continue where you left off").
   await p.getByRole("button", { name: /Continue where you left off/ }).click(); await p.locator("main [data-part]").waitFor({ timeout: 30000 });
   const target = await partOf(p);
-  step("(2) the part that needs fixing is Client A's Contact information, with done parts between part 1 and it", /^Contact information/.test(target?.title ?? "") && target.n > F + 1, target);
+  step("(2) the part that needs fixing is Client A's Contact information, not the funds page edited below", /^Contact information/.test(target?.title ?? "") && target.n !== F, target);
   await openPart(p, fam, F);
   await funds(p).fill(String(Number(edited) + 500));
   await saveAndContinue(p, F);

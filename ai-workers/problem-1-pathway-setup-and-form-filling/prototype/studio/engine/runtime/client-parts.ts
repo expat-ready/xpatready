@@ -223,7 +223,12 @@ function byBase(run: ViewSection[], base: PartMap, groupKeys: Set<string>): View
     else add(bucket(`${s.section}~new`, s.title, { id: `${s.section}~new`, title: s.title }, null, s), s, q);
   }
   return order.flatMap((b) => {
-    if (!b.added) return [partOf(b.id, b.group ? b.title : [...new Set(b.units.map((u) => u.title))].join(" · "), b.units, b.group, b.topic)];
+    if (!b.added) {
+      const title = b.group ? b.title : [...new Set(b.units.map((u) => u.title))].join(" · ");
+      // A topic that is this one page (short sections sharing it) is named for what it asks now: a section an answer took
+      // away (a form that stopped applying) is not named on the overview.
+      return [partOf(b.id, title, b.units, b.group, !b.group && b.topic.id === b.id ? { id: b.topic.id, title } : b.topic)];
+    }
     // Questions only an answer added: their own section's new parts (one new topic), at most PART_BOXES boxes each.
     const qs = b.units.flatMap((u) => u.questions), cut = pieces(qs, PART_BOXES, undefined, boxesOf);
     return cut.map((piece, i) => partOf(cut.length === 1 ? b.id : `${b.id}${i + 1}`, cut.length > 1 ? `${b.title} (${i + 1} of ${cut.length})` : b.title, [{ id: b.id, title: b.title, from: b.added!, questions: piece }], null, b.topic));
