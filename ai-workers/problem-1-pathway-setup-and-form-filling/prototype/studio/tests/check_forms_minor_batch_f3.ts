@@ -24,6 +24,8 @@ const answers = [
   { subjectId: "subj-a", field: "person.family_name", channel: "document_read", origin: { channel: "questionnaire", actor: "client", at } },
   // A client's answer the officer confirmed: the client stays its source.
   { subjectId: "subj-a", field: "person.given_names", channel: "agent_view", origin: { channel: "questionnaire", actor: "client", at } },
+  // Review I1: the client's own value an officer checked against a document (case-documents.ts) stays the client's.
+  { subjectId: "subj-a", field: "person.date_of_birth", channel: "checked_against_document", origin: { channel: "questionnaire", actor: "client", at } },
   // QA-379: the funds for the stay, an application fact held on the case subject, read from a document.
   { subjectId: "subj-case", field: "case.funds_available_cad", channel: "document_read", origin: null },
   { subjectId: "subj-case", field: "case.visit_purpose", channel: "questionnaire", origin: null },
@@ -31,6 +33,7 @@ const answers = [
 const origin = originOf(answers, "subj-case");
 ok("C7.3 pass (QA-348): a person's value kept from the document after a check names Document, though the client typed the first answer", sourceOf(origin("subj-a", "person.family_name")) === "Document", origin("subj-a", "person.family_name"));
 ok("C7.3 fail (QA-348): an answer the client gave and the officer confirmed still names Client (its first channel)", sourceOf(origin("subj-a", "person.given_names")) === "Client");
+ok("C7.3 fail (review I1): a client's value checked against a document (not read from it) still names Client", sourceOf(origin("subj-a", "person.date_of_birth")) === "Client", origin("subj-a", "person.date_of_birth"));
 ok("C7.3 pass (QA-379): an application fact (box about \"case\") read from a document names Document, not Case officer", sourceOf(origin("case", "case.funds_available_cad")) === "Document", origin("case", "case.funds_available_cad"));
 ok("C7.3 pass (QA-379): an application fact the client answered names Client", sourceOf(origin("case", "case.visit_purpose")) === "Client");
 ok("C7.3 fail (QA-379): a fact with no answer gives no origin (the caller looks for the answer that vouches for it)", origin("case", "case.none") === undefined && origin("subj-b", "person.family_name") === undefined);
@@ -73,6 +76,8 @@ const release = optionsOf(snap([
   { fact: "person.release_choice", transform: "code_list:imm5475.RadioButtonList (4=authorize release, 6=withdraw authorization)" },
 ], [{ id: "person.release_choice", value_type: "choice" }]), "person.release_choice");
 ok("C6.2 pass (QA-442): \"Your declaration\" offers the form's own words for the same codes (written code first on the other list)", JSON.stringify(release) === JSON.stringify([{ key: "authorize", label: "Authorize release" }, { key: "withdraw", label: "Withdraw authorization" }]), release);
+const rep = optionsOf(snap([{ fact: "case.representative_action", transform: "code_list:imm5476.representative_action (1=appoint, 2=update contact information, 3=cancel)" }], [{ id: "case.representative_action", value_type: "choice" }]), "case.representative_action");
+ok("C6.2 pass (review I2): a list written code first offers the form's own words, even one lower-case word, capitalised; keys kept", JSON.stringify(rep) === JSON.stringify([{ key: "1", label: "Appoint" }, { key: "2", label: "Update contact information" }, { key: "3", label: "Cancel" }]), rep);
 ok("C6.2 fail (QA-442): no choice is shown as a stored code", ![...(custody ?? []), ...(release ?? [])].some((o) => /^[a-z_]+$/.test(o.label)));
 const named = optionsOf(snap([{ fact: "case.visa_type", transform: "code_list:imm5257.visa_type (VisitorVisa, Transit)" }, { fact: "person.marital", transform: "code_list:imm5707.marital_status (Common-law=1, Single=2)" }], [{ id: "case.visa_type", value_type: "choice" }]), "case.visa_type");
 ok("C6.2 pass: a list already in words is unchanged (\"VisitorVisa\" reads \"Visitor visa\")", JSON.stringify(named) === JSON.stringify([{ key: "VisitorVisa", label: "Visitor visa" }, { key: "Transit", label: "Transit" }]), named);

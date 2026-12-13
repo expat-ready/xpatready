@@ -195,18 +195,19 @@ export function optionsOf(s: Snapshot, field: string): { key: string; label: str
   // ("with_appointed_custodian=1", "authorize=4") is no label: another form's list with the same code may give its words.
   const lists = entries.map((e) => {
     const list = noteList(/^code_list:\S+ \(([^)]*)\)/.exec(e.transform ?? "")?.[1]); // QA-383: the lead-in is no label
-    const pairs = (list ?? "").split(";")[0].split(",").map((x) => x.trim()).filter(Boolean).map((x) => { const [l, c] = x.split("="); const a = l.trim(), b = (c ?? l).trim(); return /^\d+$/.test(a) && !/^\d+$/.test(b) ? { label: b, code: a } : { label: a, code: b }; });
+    const pairs = (list ?? "").split(";")[0].split(",").map((x) => x.trim()).filter(Boolean).map((x) => { const [l, c] = x.split("="); const a = l.trim(), b = (c ?? l).trim(); return /^\d+$/.test(a) && !/^\d+$/.test(b) ? { label: b, code: a, words: true } : { label: a, code: b, words: false }; });
     return { e, pairs };
   }).filter((x) => x.pairs.length);
-  const said = (l: string) => !/^\d+$/.test(l) && !CODE_LIKE.test(l);
+  // Review I2: the right side of a code-first pair ("1=appoint") is the form's own words, even one lower-case word.
+  const said = (p: { label: string; words: boolean }) => !/^\d+$/.test(p.label) && (p.words || !CODE_LIKE.test(p.label));
   const labelOf = (key: string) => {
     const codes = new Set<string>();
     for (const { e, pairs } of lists) { const code = e.option_map?.map?.[key] ?? key; for (const p of pairs) if (p.code === code || p.label === key) codes.add(p.code); }
     for (const { e, pairs } of lists) {
       const hit = pairs.find((p) => p.code === (e.option_map?.map?.[key] ?? key));
-      if (hit && said(hit.label)) return words(hit.label);
+      if (hit && said(hit)) return sentence(words(hit.label));
     }
-    const other = lists.flatMap((x) => x.pairs).find((p) => codes.has(p.code) && said(p.label)); // QA-442: the same code's words
+    const other = lists.flatMap((x) => x.pairs).find((p) => codes.has(p.code) && said(p)); // QA-442: the same code's words
     return other ? sentence(words(other.label)) : null;
   };
   const listed = fieldOf(s, field)?.answer_list?.values;

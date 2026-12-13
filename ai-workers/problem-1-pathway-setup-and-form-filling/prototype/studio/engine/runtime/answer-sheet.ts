@@ -77,7 +77,9 @@ export function originOf(answers: readonly { subjectId: string; field: string; c
     const who = subject === "case" ? filing ?? subject : subject;
     const a = answers.find((x) => x.subjectId === who && x.field === fact);
     if (!a) return undefined;
-    return /document/.test(a.channel) ? a.channel : a.origin?.channel ?? a.channel;
+    // Review I1 on MINOR-BATCH-F3: only a value read from the document ("document_read"), never the client's own value an
+    // officer checked against one ("checked_against_document"), which keeps its first channel.
+    return a.channel === "document_read" ? a.channel : a.origin?.channel ?? a.channel;
   };
 }
 /** A section's fingerprint over what it shows: changes when any answer's value changes. */
