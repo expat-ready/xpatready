@@ -1,6 +1,6 @@
 Title: runtime: CS-98r-2 (R1.98) — release lm.high_wage: EMP5626 as an online-only form line (its system stored on the form), a Sample document line, the cited per-position fee
 
-Schema: one nullable column `gov_form_def.online_account` (migration 20261213050000_forms__cs98r2_online_account, rollback.sql beside it). Shared contract: engine/programs.ts and engine/channels.ts (the release check's form-line and field-map rules), engine/snapshot.ts, contracts/form-library.ts. CS-98r-2 (R1.98): release lm.high_wage so an LMIA file can open.
+Schema: one nullable column `gov_form_def.online_account` (migration 20261213140100_forms__cs98r2_online_account, rollback.sql beside it). Shared contract: engine/programs.ts and engine/channels.ts (the release check's form-line and field-map rules), engine/snapshot.ts, contracts/form-library.ts. CS-98r-2 (R1.98): release lm.high_wage so an LMIA file can open.
 
 **CS-98r-2 (Lead 12's row on `lead/2026-12-12`; the ruling "A" on #5845), runtime lane.** One additive migration (Lead 14's option A on #5845). Live AI off, US$0.
 
