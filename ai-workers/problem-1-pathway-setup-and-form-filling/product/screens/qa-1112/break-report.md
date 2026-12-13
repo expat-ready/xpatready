@@ -71,3 +71,25 @@ and ran them again. Every result below comes from the PR's build.
   word, which is a not-found. I did not verify this; it is noted only so that someone looks at it.
 
 Verdict: Changes (M1: an expired link on the Pay step gives a next step that contradicts the door's own sentence).
+
+## Round 2: head fff845e059 (fix 46587be7d0)
+Run on a scratch git worktree at fff845e059 (web built there; the builder's checkout not touched), isolated `brk_qa1112` :4591
+(`PLATFORM_IDENTITY=local`), stopped afterwards. The builder's check passes 38/38.
+* **M1 fixed.** A signed link past expiry with an issued invoice due reads "This link has expired. Ask Sample immigration firm
+  how to pay. What to do next To ask, reply to Sample immigration firm's email." There is one ask and it agrees with the door;
+  no footer. An unsigned expired link reads "…to send the agreement again. What to do next To ask, reply to …'s email."
+* **The Pay-click path also holds.** I opened the expired, signed link with its GET answer rewritten in the browser to TO_PAY
+  with card on, so Pay calls the door, then clicked Pay. The real server answered `409 LINK_EXPIRED` ("…how to pay."). The page
+  turned into the same expired view with the same single next step, focus on the h1 and no footer.
+* **m1 fixed in substance; one wording nit remains.** "the most recent email that sent you this link" no longer says
+  "agreement". New Minor, m2: the sentence circles back. Read literally, the email that sent *this* link holds the same broken
+  link, while the why line's case "a newer email may have replaced it" needs the client to open a *newer* email. "If that link
+  does not work either, reply to that email" still gets the client to the firm, so it is no dead end. Minor
+  (`contract.ts`, `NOT_WORK_NEXT`).
+* **USED and SIGNED** now read "If something looks wrong, reply to <firm>'s email." under the door's sentence. They read well
+  after "has been used…" and after "has been signed. You can close this page." (the frame poll). Said once, no footer.
+* **Held again:** an RTL (Hebrew) firm name at 320 px on pay-expired, isolated by `<bdi>`; a 64-letter name at 320 px on used.
+  Not-found at 512 px with a real firm's ID in the token names no firm (BR-7) and has an empty header. Focus starts on the h1;
+  no sideways scroll; axe-core shows no serious or critical issue; no page errors.
+
+Verdict: Approve (M1 and m1 fixed; m2 is a Minor wording nit that does not block).
