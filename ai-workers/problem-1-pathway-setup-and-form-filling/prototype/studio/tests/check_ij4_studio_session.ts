@@ -117,7 +117,7 @@ async function throughApi() {
   ok("setup: the Sample firm's Owner signs in (firm local stand-in)", fr.status === 200 && !!firmOwner, fr.status);
 
   // A combination to edit: any on this copy; the Sample inputs loaded first when there is none.
-  const pick = async () => sql(`select coalesce((select id from combination order by created_at limit 1), '')`);
+  const pick = async () => sql(`select coalesce((select id::text from combination order by created_at limit 1), '')`);
   let comb = await pick();
   if (!comb) { await api("POST", "/demo/load", { "x-actor": "user-A" }, {}); comb = await pick(); }
   ok("setup: a combination exists on this copy", !!comb, comb);
@@ -125,7 +125,7 @@ async function throughApi() {
 
   // a. the content author edits as themselves, whatever x-actor names
   const who = await api("GET", "/session", { ...S(author.token), "x-actor": "user-B" });
-  ok("IJ-4 pass (a): who-am-I with the author's token answers the Sample content author, not the header's user-B", who.status === 200 && JSON.stringify(who.body).includes("Content author (Sample)") && !JSON.stringify(who.body).includes("user-B"), who);
+  ok("IJ-4 pass (a): who-am-I with the author's token answers the Sample content author, not the header's user-B", who.status === 200 && who.body?.actor?.name === "Content author (Sample)" && who.body?.actor?.id === `ourstaff:${author.id}`, who.body?.actor);
   const words = `IJ-4 description ${Date.now().toString(36)}`;
   const edit = await api("PATCH", `/combinations/${comb}`, { ...S(author.token), "x-actor": "user-B" }, { description: words });
   ok("IJ-4 pass (a): the content author's token edits the combination (200)", edit.status === 200 && edit.body?.description === words, edit);
@@ -142,9 +142,10 @@ async function throughApi() {
   ok("IJ-4 pass (a): the content reviewer reads the review page (200)", reviewerRead.status === 200, reviewerRead.status);
 
   // b. a firm Owner's token on every configuration write; c. a support-only token on every configuration write
-  const all = writes(), counts = () => sql("select (select count(*) from audit_event) || ':' || (select count(*) from combination) || ':' || (select coalesce(max(updated_at)::text, '') from combination)");
+  const all = writes(), counts = () => sql("select (select count(*) from audit_event) || ':' || (select count(*) from combination) || ':' || (select md5(coalesce(string_agg(id::text || coalesce(description, '') || participants_version, ',' order by id), '')) from combination)");
   ok("setup: the sweep found the configuration writes (at least 100; PATCH /combinations/:id in it)", all.length >= 100 && all.some((r) => r.method === "PATCH" && /^\/api\/combinations\/[0-9a-f-]{36}$/.test(r.path)), all.length);
   const before = counts();
+  const supportLines = () => Number(sql(`select count(*) from plat_system_audit where staff_id = '${support.id}' and outcome = 'REFUSED' and code = 'NOT_CONTENT_STAFF'`)), linesBefore = supportLines();
   const wrong: Record<string, string[]> = { firmHeader: [], firmAsOurs: [], firmBearer: [], support: [] };
   const target = (p: string) => p.replace(/^\/api/, "").replace(/^\/combinations\/[0-9a-f-]{36}/, `/combinations/${comb}`);
   for (const r of all) {
@@ -165,7 +166,7 @@ async function throughApi() {
   ok("IJ-4 fail (b, c): the refused writes wrote nothing (no audit line, no combination change)", counts() === before, { before, after: counts() });
   const supRead = await api("GET", `/combinations/${comb}`, S(support.token));
   ok("IJ-4 fail (c): a support-only token is refused a configuration read too (403 NOT_CONTENT_STAFF), in plain words", supRead.status === 403 && supRead.body?.code === "NOT_CONTENT_STAFF" && /content role/.test(supRead.body?.detail ?? ""), supRead);
-  const refusedLines = Number(sql(`select count(*) from plat_system_audit where staff_id = '${support.id}' and outcome = 'REFUSED' and code = 'NOT_CONTENT_STAFF'`));
+  const refusedLines = supportLines() - linesBefore;
   ok("IJ-4 pass (c): each refusal of Support is one REFUSED line naming them (SA-7-20)", refusedLines === all.length + 1, { refusedLines, expected: all.length + 1 });
 
   // d. sessions that are not valid
