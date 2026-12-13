@@ -38,14 +38,27 @@
 # task runs tools/staging-member.ts --accept-in-task (the app's own invite as the smoke user, Case officer only, and its
 # accept; exits 0 made, 2 refused, 3 no such firm, 4 already its active Case officer) in the same task family; steps 3-5
 # as for the wall. WALL_EMAIL defaults to leaver-r15c4@staging-walk.example.com (a Sample address; no mail goes to it).
+# SE-4b (R1.80, R1.5; concept product/screens/SE-4/concept.md §3 (a), (c); Lead approval 9f8ebb2a48): WALL_KIND=estate gives
+# each user of the Sample firm sample-firm in samples/firms.json (the seed's own file) a real sign-in, one person at a time:
+# a rerun check of the secret's "estate".<actor id> (signs in, GET me names sample-firm and exactly the file's roles: then
+# nothing changes), the task tools/staging-member.ts --attach-in-task --actor <id> (SE-4a: binds the staff pool's user to
+# the seeded row; 0 bound, 2 refused, 3 missing on staging, 4 bound earlier), then steps 3-5 for that person, merged as
+# {"estate": {"<actor id>": {email, password, totpKey}}} at once (a run that stops keeps the people already done; a rerun
+# finishes the rest). WALL_FIRM and WALL_EMAIL are refused. A person missing on staging is a WARN (the seed carrier adds
+# them, never a hand insert); a refusal is a FAIL for that person and the job goes on to the next, ending 1. The making run
+# accepts each person's pending terms, the Owner's firm-level terms included: Sample acceptances, "Unconfirmed: no
+# counsel". A rerun signs each person in, which ends the founder's open session as that person.
 # bash 3.2 compatible. Needs aws, curl, jq, openssl. Never calls a model; US$0.
 set -uo pipefail
 BASE="${STAGING_URL:-}"; BASE="${BASE%/}"
 [ -n "$BASE" ] || { echo "STAGING_URL is required" >&2; exit 2; }
 DRY="${WALL_DRY_RUN:-1}"; case "$DRY" in 0|1) ;; *) echo "WALL_DRY_RUN must be 1 or 0" >&2; exit 2;; esac
-KIND="${WALL_KIND:-wall}"; case "$KIND" in wall|leaver) ;; *) echo "WALL_KIND must be wall or leaver" >&2; exit 2;; esac
+KIND="${WALL_KIND:-wall}"; case "$KIND" in wall|leaver|estate) ;; *) echo "WALL_KIND must be wall, leaver or estate" >&2; exit 2;; esac
 FIELD="$KIND"   # the secret's field this job writes: "wall" (check 8's second firm) or "leaver" (R15-C4)
-if [ "$KIND" = leaver ]; then
+if [ "$KIND" = estate ]; then
+  [ -z "${WALL_FIRM:-}" ] && [ -z "${WALL_EMAIL:-}" ] || { echo "WALL_FIRM and WALL_EMAIL are not taken with WALL_KIND=estate: the firm is sample-firm and the people are its users in samples/firms.json" >&2; exit 2; }
+  FIRM="sample-firm"; EMAIL="estate@sample-firm.example.com"   # (EMAIL: a placeholder for the shared checks; each person's address comes from the file)
+elif [ "$KIND" = leaver ]; then
   [ -z "${WALL_FIRM:-}" ] || { echo "WALL_FIRM is not taken with WALL_KIND=leaver: the leaver's firm is the smoke user's own, read from GET /api/platform/me" >&2; exit 2; }
   FIRM="smoke-firm-unread"; EMAIL="${WALL_EMAIL:-leaver-r15c4@staging-walk.example.com}"
 else
@@ -94,9 +107,9 @@ totp() {
 # code_file <hex key> <attempt> <out>: {"attempt","code"} with a code of a 30-second step later than the last one used
 # (Cognito takes a code once) and at least 3 seconds left in it. The last step is kept in a file: sign_in runs in $( ).
 code_file() {
-  local now last; now=$(date +%s); last=$(cat "$TMP/last.step" 2>/dev/null || echo -1)
+  local now last; now=$(date +%s); last=$(cat "$TMP/last.step${STEP_TAG:-}" 2>/dev/null || echo -1)
   while [ $((now / 30)) -le "$last" ] || [ $((now % 30)) -ge 27 ]; do sleep 1; now=$(date +%s); done
-  echo $((now / 30)) >"$TMP/last.step"
+  echo $((now / 30)) >"$TMP/last.step${STEP_TAG:-}"   # (SE-4b: one file per person: Cognito takes a code once per user)
   printf '{"attempt":"%s","code":"%s"}' "$2" "$(totp "$1" $((now / 30)))" >"$3"
 }
 # sign_in <signin.json> <hex key or ""> <out bearer file>: both doors; prints the step the password door asked for
@@ -169,6 +182,139 @@ put_checked() {
   rm -f "$TMP/prev.json"; return 0
 }
 
+# The stack's own resources and the task definition copy (one per job run; every kind; SE-4b made these two functions)
+prepare_task() {
+  res=$(aws cloudformation list-stack-resources --stack-name "$STACK" --output text \
+    --query "StackResourceSummaries[?ResourceType=='AWS::ECS::Cluster' || ResourceType=='AWS::ECS::TaskDefinition' || ResourceType=='AWS::Cognito::UserPool'].[ResourceType,LogicalResourceId,PhysicalResourceId]") || die "the stack $STACK could not be read"
+  cluster=$(printf '%s\n' "$res" | awk '$1=="AWS::ECS::Cluster"{print $3}')
+  td=$(printf '%s\n' "$res" | awk '$1=="AWS::ECS::TaskDefinition" && $2 ~ /^AppTask[0-9A-F]{8}$/ {print $3}')
+  pool=$(printf '%s\n' "$res" | awk '$1=="AWS::Cognito::UserPool" && $2 ~ /^AppPoolstaff[0-9A-F]{8}$/ {print $3}')
+  [ "$(printf '%s' "$cluster" | grep -c .)" = 1 ] || die "$STACK: expected one cluster"
+  [ "$(printf '%s' "$td" | grep -c .)" = 1 ] || die "$STACK: expected one service task definition (AppTask…)"
+  [ "$(printf '%s' "$pool" | grep -c .)" = 1 ] && printf '%s' "$pool" | grep -qE '^ca-central-1_[A-Za-z0-9]{1,40}$' || die "$STACK: expected one staff user pool (AppPoolstaff…) in ca-central-1"
+  out() { aws cloudformation describe-stacks --stack-name "$STACK" --output text --query "Stacks[0].Outputs[?starts_with(OutputKey,'$1')].OutputValue"; }
+  sg=$(out AppMigrateSecurityGroup); subnets=$(out AppAppSubnets)
+  [ -n "$sg" ] && [ -n "$subnets" ] || die "$STACK: no migration security group or app subnets in its outputs"
+  aws ecs describe-task-definition --task-definition "$td" --query taskDefinition >"$TMP/td.json" || die "the service's task definition could not be read"
+  jq --arg f "$FAMILY" '{family: $f, containerDefinitions, taskRoleArn, executionRoleArn, networkMode, requiresCompatibilities, cpu, memory, runtimePlatform} | with_entries(select(.value != null))' "$TMP/td.json" >"$TMP/copy.json"
+  name=$(jq -r '.containerDefinitions | if length == 1 then .[0].name else empty end' "$TMP/copy.json")
+  [ -n "$name" ] || die "the service's task definition does not hold exactly one container"
+  COPY=$(aws ecs register-task-definition --cli-input-json "file://$TMP/copy.json" --query taskDefinition.taskDefinitionArn --output text) && [ -n "$COPY" ] || die "could not register the task definition copy under $FAMILY"
+  info "task definition copy ${COPY##*/} registered (it stays registered: no grant narrower than every task definition may deregister it)"
+}
+
+# run_task <command json>: one task of the copy, polled to its end; sets $code (its exit) and $logs (where its words are)
+run_task() {
+  local cmd="$1"
+  jq -nc --arg n "$name" --argjson c "$cmd" '{containerOverrides: [{name: $n, command: $c}]}' >"$TMP/overrides.json"
+  task=$(aws ecs run-task --cluster "$cluster" --task-definition "$COPY" --launch-type FARGATE --count 1 --started-by "$FIELD-${GITHUB_RUN_ID:-local}" \
+    --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}" --overrides "file://$TMP/overrides.json" --query 'tasks[0].taskArn' --output text)
+  [ "$task" != None ] || task=""
+  [ -n "$task" ] || die "the $( [ "$KIND" = wall ] && echo first-Owner || echo staging-member) task did not start"
+  status=""; fails=0
+  for _ in $(seq 1 90); do
+    if status=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].lastStatus' --output text); then fails=0
+    else fails=$((fails + 1)); status=""; [ "$fails" -lt 3 ] || die "cannot read the task (3 failed polls in a row)"; fi
+    [ "$status" = STOPPED ] && break
+    sleep "$POLL"
+  done
+  [ "$status" = STOPPED ] || die "the task still runs after 15 minutes; watch it in the ECS console"
+  code=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --output text --query 'tasks[0].containers[0].exitCode')
+  logs="CloudWatch /xr/staging/app, stream studio/$name/${task##*/}"
+}
+
+# SE-4b: WALL_KIND=estate (see the header). Every helper above is shared; wall and leaver never reach this block.
+if [ "$KIND" = estate ]; then
+  FILE="$(cd "$(dirname "$0")/.." && pwd)/samples/firms.json"
+  # the people: actor id, the seed's own address (seed-sample-firms.ts emailOf) and the file's roles (rolesOf), sorted
+  people=$(jq -r --arg f "$FIRM" 'def roles: [(if (.duties | index("firm_admin")) then "OWNER" else empty end), (if (.duties | index("represent")) then "CASE_MANAGER" else empty end)] as $r
+      | if ($r | length) == 0 and (.duties | index("case")) then ["CASE_OFFICER"] else $r end;
+    .firms[] | select(.key == $f) | .users[] | [.id, ((.email // "\(.id)@\($f).example.com") | ascii_downcase), roles] | @json' "$FILE" 2>/dev/null) || die "samples/firms.json could not be read"
+  [ -n "$people" ] || die "samples/firms.json has no users for $FIRM"
+  ver=$(read_secret) && [ -n "$ver" ] || die "$SECRET_ID could not be read ($(grep -oE '\(([A-Za-z]+Exception)\)' "$TMP/aws.err" | head -1)); nothing was changed"
+  secret=$(cat "$TMP/cur.json"); rm -f "$TMP/cur.json"
+  printf '%s' "$secret" | jq -e '(.email | type) == "string" and (.password | type) == "string" and (.totpKey | type) == "string" and ((.estate // {}) | type) == "object"' >/dev/null 2>&1 \
+    || { secret=""; die "$SECRET_ID is not the smoke user's object {email, password, totpKey} with an object \"estate\"; nothing was changed"; }
+  taken=$(printf '%s' "$secret" | jq -c '[.email, .wall.email?, .leaver.email?] | map(select(type == "string") | ascii_downcase)')
+  # Break B1 (as the wall's): before the first person who needs making, a real run proves it may write the secret (the same
+  # value written back) and registers the task definition copy; a run where everyone signs in already does neither.
+  ready=no
+  get_ready() {
+    [ "$ready" = yes ] && return 0
+    if [ "$DRY" = 0 ]; then
+      ver=$(read_secret) || die "$SECRET_ID could not be read again; nothing was changed"; mv "$TMP/cur.json" "$TMP/same.json"
+      put_checked "$TMP/same.json" "$ver"; pc=$?; rm -f "$TMP/same.json"
+      [ "$pc" = 0 ] || die "$SECRET_ID could not be written before any change (put_checked $pc; is the SmokeStaffWrite grant deployed?); nothing else changed: run again"
+    fi
+    prepare_task; ready=yes
+  }
+  secret=""
+  failed=0; made=0; done_=0; missing=0
+  while IFS= read -r p <&3; do
+    actor=$(printf '%s' "$p" | jq -r '.[0]'); email=$(printf '%s' "$p" | jq -r '.[1]'); want=$(printf '%s' "$p" | jq -c '.[2] | sort')
+    STEP_TAG=".$actor"; FIELD="estate-$actor"   # (the log label and the task's started-by: no spaces)
+    printf '%s' "$taken" | jq -e --arg e "$email" 'index($e) == null' >/dev/null || { echo "FAIL  estate-$actor: its address is the secret's smoke, wall or leaver user: never one of the estate"; failed=$((failed + 1)); continue; }
+    read_secret >/dev/null || { echo "FAIL  estate-$actor: $SECRET_ID could not be read"; failed=$((failed + 1)); continue; }
+    mine=$(jq -c --arg a "$actor" '.estate[$a]? // empty | {email, password, totpKey} | select((.email | type) == "string" and (.password | type) == "string" and (.totpKey | type) == "string")' "$TMP/cur.json" 2>/dev/null); rm -f "$TMP/cur.json"
+    if [ -n "$mine" ]; then
+      # the rerun check: signs in, GET me names sample-firm and exactly the file's roles; nothing changes
+      [ "$(printf '%s' "$mine" | jq -r '.email | ascii_downcase')" = "$email" ] || { mine=""; echo "FAIL  estate-$actor: the secret's entry is not the file's address; nothing changed (the tech lead looks)"; failed=$((failed + 1)); continue; }
+      printf '%s' "$mine" | jq -c '{email, password}' >"$TMP/e-signin.json"; k=$(b32hex "$(printf '%s' "$mine" | jq -r .totpKey)") || k=""; mine=""
+      got=$(sign_in "$TMP/e-signin.json" "$k" "$TMP/e.h"); k=""; rm -f "$TMP/e-signin.json"
+      [ "$got" = code ] || { echo "FAIL  estate-$actor: the secret holds a sign-in that does not pass the password door ($got); nothing changed (wait 30 seconds and rerun, else the tech lead)"; failed=$((failed + 1)); continue; }
+      mc=$(get "$BASE/api/platform/me" "$TMP/eme.json" -H @"$TMP/e.h"); have=$(jq -c '(.roles // []) | sort' "$TMP/eme.json" 2>/dev/null); fk=$(field firmKey "$TMP/eme.json"); rm -f "$TMP/eme.json"
+      tm=$(terms_and_me "$TMP/e.h" list); sign_out "$TMP/e.h"
+      if [ "$mc" = 200 ] && [ "$fk" = "$FIRM" ] && [ "$have" = "$want" ] && [ "$tm" = ok ]; then pass "signs in already; Home reads $FIRM and its own roles $want; nothing changed"; done_=$((done_ + 1))
+      elif [ "$tm" != "${tm#pending:}" ] && [ "$have" = "$want" ]; then echo "WARN  estate-$actor: signs in with its own roles, but has ${tm#pending:} pending terms version(s) (a separate, named run); nothing changed"; done_=$((done_ + 1))
+      else echo "FAIL  estate-$actor: signs in, but GET me answered $mc with firm ${fk:-none} and roles ${have:-none} (the file: $want); nothing changed: the tech lead looks"; failed=$((failed + 1)); fi
+      continue
+    fi
+    get_ready   # (first: the stack's pool is read there)
+    cmd=$(jq -nc --arg f "$FIRM" --arg a "$actor" --arg p "$pool" --argjson dry "$DRY" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/staging-member.ts","--attach-in-task","--firm",$f,"--actor",$a,"--expect-pool",$p] + (if $dry == 1 then ["--dry-run"] else [] end)')
+    run_task "$cmd"
+    case "$code" in
+      0) [ "$DRY" = 1 ] && { pass "DRY RUN: would get a sign-in on $FIRM with roles $want (a real run binds it in the task, sets its password, sets up its authenticator and writes \"estate\".$actor); nothing written"; made=$((made + 1)); continue; }
+         pass "its staff-pool sign-in was made and bound to the seeded row in the task (no email)";;
+      4) [ "$DRY" = 1 ] && { pass "DRY RUN: bound earlier but not in the secret: a real run sets its password and authenticator and writes \"estate\".$actor; nothing written"; made=$((made + 1)); continue; }
+         info "bound earlier but not in the secret (a run that stopped): going on with its password and authenticator";;
+      3) echo "WARN  estate-$actor: missing on staging (the seed carrier adds it, never a hand insert); nothing written"; missing=$((missing + 1)); continue;;
+      2) echo "FAIL  estate-$actor: the attach task refused (exit 2; its words: $logs); nothing written"; failed=$((failed + 1)); continue;;
+      *) echo "FAIL  estate-$actor: the attach task failed (exit ${code:-none}; $logs)"; failed=$((failed + 1)); continue;;
+    esac
+    # 3-5 for this person: password, authenticator, the nested merge at once, a fresh sign-in, terms and the roles
+    password="Estate-$(openssl rand -base64 18 | tr '+/' '-_' | tr -d '=\n')-a1A"; mask "$password"
+    printf '{"UserPoolId":"%s","Username":"%s","Password":"%s","Permanent":true}' "$pool" "$email" "$password" >"$TMP/setpw.json"
+    aws cognito-idp admin-set-user-password --region ca-central-1 --cli-input-json "file://$TMP/setpw.json" >/dev/null 2>"$TMP/aws.err" \
+      || { rm -f "$TMP/setpw.json"; password=""; echo "FAIL  estate-$actor: AdminSetUserPassword was refused"; failed=$((failed + 1)); continue; }
+    rm -f "$TMP/setpw.json"
+    printf '{"email":"%s","password":"%s"}' "$email" "$password" >"$TMP/signin.json"
+    got=$(sign_in "$TMP/signin.json" "" "$TMP/b.h")
+    [ "$got" = set-up ] || { rm -f "$TMP/setup.key" "$TMP/signin.json"; password=""; echo "FAIL  estate-$actor: our sign-in door answered '$got', not the authenticator set-up (the tech lead resets its two-step)"; failed=$((failed + 1)); continue; }
+    key32=$(cat "$TMP/setup.key"); rm -f "$TMP/setup.key"; mask "$key32"; sign_out "$TMP/b.h"
+    printf '{"email":"%s","password":"%s","totpKey":"%s"}' "$email" "$password" "$key32" >"$TMP/one.json"; password=""
+    written=no
+    for try in 1 2 3; do
+      if v=$(read_secret) && jq -ce --arg a "$actor" --slurpfile w "$TMP/one.json" 'select((.estate[$a]? // null) == null) | .estate = ((.estate // {}) + {($a): $w[0]}) | select((.email|type)=="string" and (.password|type)=="string")' "$TMP/cur.json" >"$TMP/merged.json" \
+        && put_checked "$TMP/merged.json" "$v"; then written=yes; rm -f "$TMP/cur.json"; break; fi
+      rm -f "$TMP/cur.json"; [ "$try" = 3 ] || sleep 5
+    done
+    rm -f "$TMP/one.json" "$TMP/merged.json"
+    [ "$written" = yes ] || { key32=""; rm -f "$TMP/signin.json"; echo "FAIL  estate-$actor: \"estate\".$actor could not be merged into $SECRET_ID; its authenticator key is lost with this run: the tech lead resets its two-step"; failed=$((failed + 1)); continue; }
+    pass "\"estate\".$actor was written to $SECRET_ID (the other fields and people kept)"
+    hex=$(b32hex "$key32"); key32=""
+    got=$(sign_in "$TMP/signin.json" "$hex" "$TMP/b2.h"); hex=""; rm -f "$TMP/signin.json"
+    [ "$got" = code ] || { echo "FAIL  estate-$actor: the fresh sign-in did not pass ($got); its entry is saved: a rerun reports it"; failed=$((failed + 1)); continue; }
+    mc=$(get "$BASE/api/platform/me" "$TMP/eme.json" -H @"$TMP/b2.h"); have=$(jq -c '(.roles // []) | sort' "$TMP/eme.json" 2>/dev/null); rm -f "$TMP/eme.json"
+    tm=$(terms_and_me "$TMP/b2.h" accept); sign_out "$TMP/b2.h"
+    if [ "$mc" = 200 ] && [ "$have" = "$want" ] && [ "$tm" = ok ]; then pass "a fresh sign-in passed; Home reads $FIRM and its own roles $want; no terms pending"; made=$((made + 1))
+    else echo "FAIL  estate-$actor: signed in again, but GET me gave roles ${have:-none} (the file: $want) or ${tm#fail:}; its entry is saved: the tech lead looks"; failed=$((failed + 1)); fi
+  done 3<<<"$people"
+  FIELD=estate
+  info "$made made$( [ "$DRY" = 1 ] && echo ' (dry: would make)'), $done_ already signing in, $missing missing on staging, $failed failed"
+  [ "$failed" = 0 ] || exit 1
+  exit 0
+fi
+
 # 1. the secret, and the wall user already there
 ver=$(read_secret) && [ -n "$ver" ] || die "$SECRET_ID could not be read ($(grep -oE '\(([A-Za-z]+Exception)\)' "$TMP/aws.err" | head -1)); nothing was changed"
 secret=$(cat "$TMP/cur.json"); rm -f "$TMP/cur.json"
@@ -222,43 +368,13 @@ secret=""
 info "$SECRET_ID holds no $FIELD user yet"
 
 # 2. the stack's own resources, then the first-Owner task
-res=$(aws cloudformation list-stack-resources --stack-name "$STACK" --output text \
-  --query "StackResourceSummaries[?ResourceType=='AWS::ECS::Cluster' || ResourceType=='AWS::ECS::TaskDefinition' || ResourceType=='AWS::Cognito::UserPool'].[ResourceType,LogicalResourceId,PhysicalResourceId]") || die "the stack $STACK could not be read"
-cluster=$(printf '%s\n' "$res" | awk '$1=="AWS::ECS::Cluster"{print $3}')
-td=$(printf '%s\n' "$res" | awk '$1=="AWS::ECS::TaskDefinition" && $2 ~ /^AppTask[0-9A-F]{8}$/ {print $3}')
-pool=$(printf '%s\n' "$res" | awk '$1=="AWS::Cognito::UserPool" && $2 ~ /^AppPoolstaff[0-9A-F]{8}$/ {print $3}')
-[ "$(printf '%s' "$cluster" | grep -c .)" = 1 ] || die "$STACK: expected one cluster"
-[ "$(printf '%s' "$td" | grep -c .)" = 1 ] || die "$STACK: expected one service task definition (AppTask…)"
-[ "$(printf '%s' "$pool" | grep -c .)" = 1 ] && printf '%s' "$pool" | grep -qE '^ca-central-1_[A-Za-z0-9]{1,40}$' || die "$STACK: expected one staff user pool (AppPoolstaff…) in ca-central-1"
-out() { aws cloudformation describe-stacks --stack-name "$STACK" --output text --query "Stacks[0].Outputs[?starts_with(OutputKey,'$1')].OutputValue"; }
-sg=$(out AppMigrateSecurityGroup); subnets=$(out AppAppSubnets)
-[ -n "$sg" ] && [ -n "$subnets" ] || die "$STACK: no migration security group or app subnets in its outputs"
-aws ecs describe-task-definition --task-definition "$td" --query taskDefinition >"$TMP/td.json" || die "the service's task definition could not be read"
-jq --arg f "$FAMILY" '{family: $f, containerDefinitions, taskRoleArn, executionRoleArn, networkMode, requiresCompatibilities, cpu, memory, runtimePlatform} | with_entries(select(.value != null))' "$TMP/td.json" >"$TMP/copy.json"
-name=$(jq -r '.containerDefinitions | if length == 1 then .[0].name else empty end' "$TMP/copy.json")
-[ -n "$name" ] || die "the service's task definition does not hold exactly one container"
-COPY=$(aws ecs register-task-definition --cli-input-json "file://$TMP/copy.json" --query taskDefinition.taskDefinitionArn --output text) && [ -n "$COPY" ] || die "could not register the task definition copy under $FAMILY"
-info "task definition copy ${COPY##*/} registered (it stays registered: no grant narrower than every task definition may deregister it)"
+prepare_task
 if [ "$KIND" = leaver ]; then
   cmd=$(jq -nc --arg f "$FIRM" --arg e "$EMAIL" --arg i "$INVITER" --arg p "$pool" --argjson dry "$DRY" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/staging-member.ts","--accept-in-task","--firm",$f,"--email",$e,"--inviter",$i,"--expect-pool",$p] + (if $dry == 1 then ["--dry-run"] else [] end)')
 else
   cmd=$(jq -nc --arg f "$FIRM" --arg e "$EMAIL" --arg p "$pool" --argjson dry "$DRY" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/first-owner.ts","--accept-in-task","--firm",$f,"--email",$e,"--name","Sample Wall Owner","--expect-pool",$p] + (if $dry == 1 then ["--dry-run"] else [] end)')
 fi
-jq -nc --arg n "$name" --argjson c "$cmd" '{containerOverrides: [{name: $n, command: $c}]}' >"$TMP/overrides.json"
-task=$(aws ecs run-task --cluster "$cluster" --task-definition "$COPY" --launch-type FARGATE --count 1 --started-by "$FIELD-${GITHUB_RUN_ID:-local}" \
-  --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}" --overrides "file://$TMP/overrides.json" --query 'tasks[0].taskArn' --output text)
-[ "$task" != None ] || task=""
-[ -n "$task" ] || die "the $( [ "$KIND" = leaver ] && echo staging-member || echo first-Owner) task did not start"
-status=""; fails=0
-for _ in $(seq 1 90); do
-  if status=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].lastStatus' --output text); then fails=0
-  else fails=$((fails + 1)); status=""; [ "$fails" -lt 3 ] || die "cannot read the task (3 failed polls in a row)"; fi
-  [ "$status" = STOPPED ] && break
-  sleep "$POLL"
-done
-[ "$status" = STOPPED ] || die "the task still runs after 15 minutes; watch it in the ECS console"
-code=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --output text --query 'tasks[0].containers[0].exitCode')
-logs="CloudWatch /xr/staging/app, stream studio/$name/${task##*/}"
+run_task "$cmd"
 if [ "$KIND" = leaver ]; then case "$code" in
   0) [ "$DRY" = 1 ] && { pass "DRY RUN: the smoke user's firm is on staging and the smoke user may invite there. A real run (dry_run false) would: invite one Case officer as the smoke user and accept it in the task (no email), set its password (Cognito admin, the staff pool), set up its authenticator and accept its pending terms (our own routes), prove a fresh sign-in, and write the \"leaver\" field. No app data and no secret were written (only the task definition copy and its one task)."; exit 0; }
      pass "the leaver was invited as the smoke user and accepted in the task (Case officer, no email)";;

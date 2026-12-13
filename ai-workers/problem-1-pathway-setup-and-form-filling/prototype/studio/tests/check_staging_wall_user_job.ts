@@ -16,7 +16,7 @@
 //   tsx studio/tests/check_staging_wall_user_job.ts
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -93,6 +93,44 @@ function fakeDoors(st: State, door: Door, pwFile: string) {
   return new Promise<{ port: number; close: () => void }>((r) => server.listen(0, "127.0.0.1", () => r({ port: (server.address() as { port: number }).port, close: () => server.close() })));
 }
 
+// SE-4b: a door for several people at once. Each person: the password the fake aws set (password.<email>), the key its
+// set-up showed, the last code step used, pending terms, and the roles GET me answers (wrongRoles: a door answering other roles).
+type Person = { key: Buffer | null; lastStep: number; terms: string[]; roles: string[] };
+type Estate = { people: Record<string, Person>; wrongRoles?: Record<string, string[]> };
+function fakeEstate(e: Estate, dir: string, st: State) {
+  const attempts = new Map<string, string>(), live = new Map<string, string>();
+  const send = (res: import("node:http").ServerResponse, status: number, body: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
+  const server = createServer((req, res) => {
+    let raw = ""; req.on("data", (c) => (raw += c)); req.on("end", () => {
+      const path = new URL(req.url ?? "/", "http://x").pathname, m = req.method;
+      if (m === "POST" && path === "/api/platform/session/sign-in") {
+        const b = JSON.parse(raw) as { email?: string; password?: string }, who = e.people[b.email ?? ""], pw = join(dir, `password.${b.email}`);
+        if (!who || !existsSync(pw) || readFileSync(pw, "utf8").trim() !== b.password) return send(res, 401, { status: 401, code: "SIGN_IN_REFUSED" });
+        const attempt = randomBytes(24).toString("base64url"); attempts.set(attempt, b.email!);
+        if (!who.key) { who.key = randomBytes(20); st.keys32.push(base32(who.key)); return send(res, 200, { step: "set-up", attempt, key: base32(who.key) }); }
+        return send(res, 200, { step: "code", attempt });
+      }
+      if (m === "POST" && path === "/api/platform/session/sign-in/code") {
+        const b = JSON.parse(raw) as { attempt?: string; code?: string }, email = attempts.get(b.attempt ?? ""), who = email ? e.people[email] : undefined;
+        if (!who?.key) return send(res, 401, { status: 401, code: "SIGN_IN_REFUSED" });
+        const at = Math.floor(Date.now() / 30_000), hit = [at - 1, at, at + 1].find((t) => t > who.lastStep && totp(who.key!, t) === b.code);
+        if (hit === undefined) return send(res, 401, { status: 401, code: "CODE_REFUSED" });
+        who.lastStep = hit; attempts.delete(b.attempt!);
+        const token = `eyJ.${randomBytes(18).toString("base64url")}.est`; live.set(token, email!); st.tokens.push(token);
+        return send(res, 200, { token, tokenType: "Bearer", expiresIn: 3600 });
+      }
+      const t = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ""))?.[1] ?? "", email = live.get(t), who = email ? e.people[email] : undefined;
+      if (!who) return send(res, 401, { status: 401, code: "NOT_SIGNED_IN" });
+      if (m === "POST" && path === "/api/platform/session/sign-out") { live.delete(t); return send(res, 200, { signedOut: true }); }
+      if (m === "GET" && path === "/api/platform/me") return send(res, 200, { email, firmKey: "sample-firm", roles: e.wrongRoles?.[email!] ?? who.roles });
+      if (m === "GET" && path === "/api/platform/me/terms") return send(res, 200, { pending: who.terms.map((id) => ({ id, kind: "terms", version: "1", url: "/terms", publishedAt: "2026-12-01" })) });
+      if (m === "POST" && path === "/api/platform/me/terms/accept") { const b = JSON.parse(raw) as { versionIds?: string[] }; who.terms = who.terms.filter((id) => !(b.versionIds ?? []).includes(id)); return send(res, 200, { pending: who.terms }); }
+      return send(res, 404, { status: 404 });
+    });
+  });
+  return new Promise<{ port: number; close: () => void }>((r) => server.listen(0, "127.0.0.1", () => r({ port: (server.address() as { port: number }).port, close: () => server.close() })));
+}
+
 // The fake aws: every call logged; file:// inputs copied beside the log; the secret, the password and the task's exit kept in files
 const fakeBin = join(work, "bin"); mkdirSync(fakeBin);
 writeFileSync(join(fakeBin, "aws"), `#!/usr/bin/env bash
@@ -119,19 +157,24 @@ case "$1 $2" in
   "cloudformation describe-stacks") case "$*" in *AppMigrateSecurityGroup*) echo sg-1;; *AppAppSubnets*) echo subnet-a,subnet-b;; esac;;
   "ecs describe-task-definition") echo '{"family":"xrstagingAppTask","containerDefinitions":[{"name":"studio","image":"x@sha256:1"}],"taskRoleArn":"arn:t","executionRoleArn":"arn:e","networkMode":"awsvpc","requiresCompatibilities":["FARGATE"],"cpu":"1024","memory":"2048","revision":7}';;
   "ecs register-task-definition") echo "arn:aws:ecs:ca-central-1:1:task-definition/xr-staging-wall-owner:1";;
-  "ecs run-task") echo "arn:aws:ecs:ca-central-1:1:task/xr-staging-AppCluster-abc/task123";;
-  "ecs describe-tasks") case "$*" in *lastStatus*) echo STOPPED;; *exitCode*) cat "$FAKE_DIR/exit";; esac;;
-  "cognito-idp admin-set-user-password") for a in "$@"; do case "$a" in file://*) jq -r .Password "\${a#file://}" > "$FAKE_DIR/password";; esac; done;;
+  "ecs run-task") act=""; for a in "$@"; do case "$a" in file://*) act=$(jq -r '.containerOverrides[0].command as $c | ($c | index("--actor")) as $i | if $i then $c[$i + 1] else empty end' "\${a#file://}");; esac; done
+    echo "arn:aws:ecs:ca-central-1:1:task/xr-staging-AppCluster-abc/task123\${act:+-$act}";;   # SE-4b: one task per estate person
+  "ecs describe-tasks") case "$*" in *lastStatus*) echo STOPPED;; *exitCode*) id=""; prev=""; for a in "$@"; do [ "$prev" = --tasks ] && id="\${a##*/}"; prev="$a"; done
+      if [ -f "$FAKE_DIR/exit.$id" ]; then cat "$FAKE_DIR/exit.$id"; else cat "$FAKE_DIR/exit"; fi;; esac;;
+  "cognito-idp admin-set-user-password") for a in "$@"; do case "$a" in file://*) jq -r .Password "\${a#file://}" > "$FAKE_DIR/password"; jq -r .Password "\${a#file://}" > "$FAKE_DIR/password.$(jq -r .Username "\${a#file://}")";; esac; done;;
   *) echo "fake aws: unexpected call: $*" >&2; exit 99;;
 esac
 `); chmodSync(join(fakeBin, "aws"), 0o755);
 
 type Run = { code: number | null; out: string; calls: string; dir: string; st: State };
-async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string; putFails?: boolean; race?: object; late?: number; lateRead?: boolean; kind?: "leaver"; firm?: string }): Promise<Run> {
+async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string; putFails?: boolean; race?: object; late?: number; lateRead?: boolean; kind?: "leaver" | "estate"; firm?: string; exits?: Record<string, number>; estate?: Estate; carry?: string }): Promise<Run> {
   const dir = join(work, name); mkdirSync(dir);
   writeFileSync(join(dir, "secret.json"), JSON.stringify(o.secret ?? SMOKE)); writeFileSync(join(dir, "exit"), String(o.exit ?? 0)); if (o.putFails) writeFileSync(join(dir, "put-fails"), ""); if (o.race) writeFileSync(join(dir, "race"), JSON.stringify(o.race)); if (o.late) writeFileSync(join(dir, "late"), String(o.late)); if (o.lateRead) writeFileSync(join(dir, "lateread"), "");
   const st: State = o.st ?? { password: null, key: null, lastStep: -1, terms: [randomUUID()], tokens: [], keys32: [] };
-  const doors = await fakeDoors(st, o.door ?? {}, join(dir, "password"));
+  // SE-4b: the passwords staging's pool already holds (an earlier run's AdminSetUserPassword), carried into a later run
+  if (o.carry) for (const f of readdirSync(o.carry).filter((n) => n.startsWith("password."))) writeFileSync(join(dir, f), readFileSync(join(o.carry, f)));
+  for (const [actor, code] of Object.entries(o.exits ?? {})) writeFileSync(join(dir, `exit.task123-${actor}`), String(code));
+  const doors = o.estate ? await fakeEstate(o.estate, dir, st) : await fakeDoors(st, o.door ?? {}, join(dir, "password"));
   const env: NodeJS.ProcessEnv = { PATH: `${fakeBin}:${process.env.PATH}`, HOME: work, FAKE_DIR: dir, STAGING_URL: `http://127.0.0.1:${doors.port}`, WALL_POLL_SECONDS: "0" };
   if (o.dry !== null) env.WALL_DRY_RUN = o.dry ?? "1";
   if (o.email) env.WALL_EMAIL = o.email;
@@ -150,6 +193,7 @@ const secretOf = (r: Run) => JSON.parse(readFileSync(join(r.dir, "secret.json"),
 const inputs = (r: Run) => (existsSync(join(r.dir, "inputs.list")) ? readFileSync(join(r.dir, "inputs.list"), "utf8").split("\n").filter(Boolean) : []).map((f) => JSON.parse(readFileSync(join(r.dir, f), "utf8")) as Record<string, unknown>);
 const overridesOf = (r: Run) => (inputs(r).find((j) => j.containerOverrides) ?? null) as { containerOverrides: { name: string; command: string[] }[] } | null;
 const clean = (r: Run, extra: string[] = []) => [SMOKE.password, SMOKE.totpKey, ...(r.st.password ? [r.st.password] : []), ...r.st.keys32, ...r.st.tokens, ...extra].every((s) => !r.out.includes(s));
+const st32 = (r: Run, key: string) => r.st.keys32.includes(key);
 const writes = (r: Run) => /admin-set-user-password|put-secret-value/.test(r.calls);
 
 // 1. the dry run (the default, no WALL_DRY_RUN at all)
@@ -316,7 +360,7 @@ const WALLED = { ...SMOKE, wall: { email: WALL, password: `W-${randomBytes(9).to
   const r = await run("leaver-firm", { kind: "leaver", firm: "sample-demo" });
   ok("R15-C4 leaver: WALL_FIRM is refused with WALL_KIND=leaver (exit 2; the firm is the smoke user's own), before any call", r.code === 2 && /WALL_FIRM is not taken/.test(r.out) && r.calls === "", r.out);
   const k = await run("leaver-kind", { kind: "bogus" as "leaver" });
-  ok("R15-C4: WALL_KIND other than wall or leaver is refused (exit 2) before any call", k.code === 2 && /WALL_KIND must be wall or leaver/.test(k.out) && k.calls === "", k.out);
+  ok("R15-C4: WALL_KIND other than wall, leaver or estate is refused (exit 2) before any call", k.code === 2 && /WALL_KIND must be wall, leaver or estate/.test(k.out) && k.calls === "", k.out);
   const same = await run("leaver-is-wall", { kind: "leaver", email: WALL, secret: WALLED, door: { smoke: { keys: MANAGE } } });
   ok("R15-C4 leaver fail: WALL_EMAIL the secret's wall user is refused (the wall and the leaver are two people), nothing written",
     same.code === 1 && /is the secret's wall user/.test(same.out) && !writes(same) && !/ecs run-task/.test(same.calls), same.out);
@@ -331,6 +375,72 @@ const WALLED = { ...SMOKE, wall: { email: WALL, password: `W-${randomBytes(9).to
       && /PASS {2}leaver: the "leaver" field was written/.test(r.out) && /the next staging-walk run's deactivation step \(R15-C4\) uses it/.test(r.out), r.out);
   ok("R15-C4 leaver pass: the task ran staging-member.ts without --dry-run, as the smoke user", cmd.includes("tools/staging-member.ts") && !cmd.includes("--dry-run") && cmd.includes(SMOKE_ID), cmd);
   ok("R15-C4 leaver pass: prints no password, key, token or smoke secret", clean(r, [WALLED.wall.password, WALLED.wall.totpKey]), r.out);
+}
+
+// 6. SE-4b (concept product/screens/SE-4/concept.md §3 (a), (c), §5): WALL_KIND=estate gives each user of sample-firm in
+//    samples/firms.json a sign-in through staging-member.ts --attach-in-task, merged as "estate".<actor id>
+const FILE_PEOPLE = (JSON.parse(readFileSync(join(studio, "samples/firms.json"), "utf8")) as { firms: { key: string; users: { id: string; email?: string; duties: string[] }[] }[] }).firms.find((f) => f.key === "sample-firm")!.users;
+const ROLES: Record<string, string[]> = { "user-R": ["CASE_MANAGER", "OWNER"], "user-O": ["CASE_OFFICER"], "user-T": ["CASE_MANAGER"] };
+const addr = (u: { id: string; email?: string }) => (u.email ?? `${u.id}@sample-firm.example.com`).toLowerCase();
+const estateOf = (): Estate => ({ people: Object.fromEntries(FILE_PEOPLE.map((u) => [addr(u), { key: null, lastStep: -1, terms: [randomUUID()], roles: ROLES[u.id]! }])) });
+const tasksOf = (r: Run) => inputs(r).filter((j) => j.containerOverrides).map((j) => (j as { containerOverrides: { command: string[] }[] }).containerOverrides[0].command);
+type Est = { email: string; password: string; totpKey: string };
+const estateIn = (r: Run) => ((secretOf(r) as { estate?: Record<string, Est> }).estate ?? {});
+ok("SE-4b: the test's people are the file's sample-firm users (user-R, user-O, user-T)", JSON.stringify(FILE_PEOPLE.map((u) => u.id)) === JSON.stringify(Object.keys(ROLES)), FILE_PEOPLE.map((u) => u.id));
+{
+  const r = await run("estate-dry", { kind: "estate", secret: WALLED, estate: estateOf() });
+  const cmds = tasksOf(r);
+  ok("SE-4b dry run pass: exit 0; one DRY RUN line per person naming its roles; one attach task per person with --dry-run, its actor and the stack's staff pool",
+    r.code === 0 && FILE_PEOPLE.every((u) => r.out.includes(`PASS  estate-${u.id}: DRY RUN: would get a sign-in on sample-firm with roles ${JSON.stringify([...ROLES[u.id]!].sort())}`))
+      && cmds.length === 3 && cmds.every((c, i) => c.includes("--attach-in-task") && c.includes("--dry-run") && c[c.indexOf("--actor") + 1] === FILE_PEOPLE[i]!.id && c[c.indexOf("--expect-pool") + 1] === POOL && c[c.indexOf("--firm") + 1] === "sample-firm"),
+    { out: r.out, cmds });
+  ok("SE-4b dry run: nothing written (no password, no secret write) and the secret unchanged; one task definition copy for the whole run",
+    !writes(r) && JSON.stringify(secretOf(r)) === JSON.stringify(WALLED) && (r.calls.match(/register-task-definition/g) ?? []).length === 1, r.calls);
+}
+{
+  const f = await run("estate-firm", { kind: "estate", firm: "sample-demo", estate: estateOf() });
+  const e = await run("estate-email", { kind: "estate", email: "x@sample-firm.example.com", estate: estateOf() });
+  ok("SE-4b fail: WALL_FIRM or WALL_EMAIL with WALL_KIND=estate is refused (exit 2) before any call", f.code === 2 && e.code === 2 && /not taken with WALL_KIND=estate/.test(f.out) && f.calls === "" && e.calls === "", { f: f.out, e: e.out });
+}
+{
+  // a mixed real run: user-R made; user-O missing on staging (task exit 3, a WARN); user-T made but its Home answers other roles (BR-6 fail)
+  const est = estateOf(); est.wrongRoles = { [addr(FILE_PEOPLE[2]!)]: ["OWNER"] };
+  const r = await run("estate-mixed", { kind: "estate", dry: "0", secret: WALLED, estate: est, exits: { "user-O": 3 } });
+  const e = estateIn(r), sec = secretOf(r);
+  ok("SE-4b pass and fail in one run: exit 1; user-R made and merged; user-O a WARN (missing on staging, nothing written for it); user-T merged but FAIL on its roles (BR-6)",
+    r.code === 1 && /PASS {2}estate-user-R: a fresh sign-in passed; Home reads sample-firm and its own roles \["CASE_MANAGER","OWNER"\]/.test(r.out)
+      && /WARN {2}estate-user-O: missing on staging/.test(r.out) && /FAIL {2}estate-user-T: signed in again, but GET me gave roles \["OWNER"\]/.test(r.out)
+      && Object.keys(e).sort().join() === "user-R,user-T" && !existsSync(join(r.dir, "password.user-o@sample-firm.example.com")), r.out);
+  ok("SE-4b: the nested merge keeps the smoke fields, the wall and every other person (two people in \"estate\")",
+    sec.email === SMOKE.email && sec.password === SMOKE.password && JSON.stringify(sec.wall) === JSON.stringify(WALLED.wall)
+      && e["user-R"]!.email === addr(FILE_PEOPLE[0]!) && e["user-R"]!.password === readFileSync(join(r.dir, `password.${addr(FILE_PEOPLE[0]!)}`), "utf8").trim() && st32(r, e["user-R"]!.totpKey), e);
+  ok("SE-4b: the making run accepted each made person's pending terms (Sample acceptances)", est.people[addr(FILE_PEOPLE[0]!)]!.terms.length === 0, est.people);
+  ok("SE-4b: prints no password, key or token", clean(r, [WALLED.wall.password, WALLED.wall.totpKey, ...Object.values(e).flatMap((x) => [x.password, x.totpKey])]), r.out);
+  // the rerun that finishes: user-O now on staging (exit 0); user-T's Home fixed; the door forgets the used steps (a later dispatch)
+  delete est.wrongRoles; for (const p of Object.values(est.people)) p.lastStep = -1;
+  const again = await run("estate-finish", { kind: "estate", dry: "0", secret: sec, estate: est, carry: r.dir });
+  const e2 = estateIn(again), tasks2 = tasksOf(again);
+  ok("SE-4b: a rerun finishes the rest: exit 0; user-R and user-T sign in already (no task for them); only user-O's attach task runs and it is merged",
+    again.code === 0 && /PASS {2}estate-user-R: signs in already/.test(again.out) && /PASS {2}estate-user-T: signs in already/.test(again.out)
+      && tasks2.length === 1 && tasks2[0]![tasks2[0]!.indexOf("--actor") + 1] === "user-O" && Object.keys(e2).sort().join() === "user-O,user-R,user-T"
+      && JSON.stringify(e2["user-R"]) === JSON.stringify(e["user-R"]) && JSON.stringify(e2["user-T"]) === JSON.stringify(e["user-T"]), again.out);
+  for (const p of Object.values(est.people)) p.lastStep = -1;
+  const third = await run("estate-rerun", { kind: "estate", dry: "0", secret: secretOf(again), estate: est, carry: again.dir });
+  ok("SE-4b BR-4 pass: a third run changes nothing: exit 0, every person signs in already with its own roles, no task, no password set, no secret write",
+    third.code === 0 && FILE_PEOPLE.every((u) => new RegExp(`PASS {2}estate-${u.id}: signs in already`).test(third.out)) && tasksOf(third).length === 0 && !/admin-set-user-password|put-secret-value|run-task/.test(third.calls)
+      && JSON.stringify(secretOf(third)) === JSON.stringify(secretOf(again)), third.out);
+  ok("SE-4b: every cloudformation call names the stack xr-staging only (no setting picks another stack)", [r, again, third].every((x) => x.calls.split("\n").filter((l) => l.startsWith("cloudformation")).every((l) => /--stack-name xr-staging( |$)/.test(l))), r.calls);
+}
+{
+  const r = await run("estate-refused", { kind: "estate", dry: "0", secret: SMOKE, estate: estateOf(), exits: { "user-R": 2, "user-O": 2, "user-T": 2 } });
+  ok("SE-4b fail: attach tasks that refuse (exit 2) are a FAIL each naming the CloudWatch stream; exit 1; no password set and no person written",
+    r.code === 1 && (r.out.match(/FAIL {2}estate-user-[ROT]: the attach task refused \(exit 2; its words: CloudWatch \/xr\/staging\/app, stream studio\/studio\/task123-user-[ROT]\)/g) ?? []).length === 3
+      && !/admin-set-user-password/.test(r.calls) && !("estate" in secretOf(r)), r.out);
+}
+{
+  const r = await run("estate-is-smoke", { kind: "estate", dry: "0", secret: { ...SMOKE, email: "representative@sample-firm.example.com" }, estate: estateOf() });
+  ok("SE-4b fail: a file person whose address is the secret's smoke user is never one of the estate (FAIL for it, no task for it, nothing written for it)",
+    r.code === 1 && /FAIL {2}estate-user-R: its address is the secret's smoke, wall or leaver user/.test(r.out) && !tasksOf(r).some((c) => c.includes("user-R")), r.out);
 }
 
 rmSync(work, { recursive: true, force: true });
