@@ -71,7 +71,7 @@ async function measure(p: Page, n: number) {
     const line = document.querySelector("[data-part]") as HTMLElement;
     const qs = [...document.querySelectorAll('form [id^="f-"]:not([id$="-note"]):not([id$="-countries"])')].filter((x) => !x.closest("section[aria-label^='Entry']"));
     const boxes = qs.map((q) => { const typed = q.querySelectorAll("input:not([type=radio]):not([type=checkbox]):not([type=hidden]), select, textarea").length + (q.matches("input:not([type=radio]):not([type=checkbox]), select, textarea") ? 1 : 0); return Math.max(1, typed); });
-    return { line: line.innerText, parts: Number(line.dataset.parts), boxes: boxes.reduce((a, x) => a + x, 0), questions: boxes.length, heavy: boxes.length === 1 && boxes[0] > 5,
+    return { line: line.innerText, key: line.dataset.key ?? "", parts: Number(line.dataset.parts), boxes: boxes.reduce((a, x) => a + x, 0), questions: boxes.length, heavy: boxes.length === 1 && boxes[0] > 5,
       sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
   });
 }
@@ -93,14 +93,18 @@ for (const [W, H] of [[375, 812], [1024, 768], [1440, 900]] as const) {
   ok(`QA1127-W ${W}px overview: "x of N topics done" with N = ${shown} ≤ ${TOPICS}, one row per topic (${rows})`, shown <= TOPICS && shown === apiTopics && rows === shown && /^\d+ of \d+ topics done$/.test(words), { shown, rows, words });
   ok(`QA1127-W ${W}px overview: topics only: no "parts done", no "Part n of N", no page count`, !/parts done|Part \d+ of \d+|pages? done|\d+ pages/i.test(await p.locator("main").innerText()));
   await axe(p, `QA1127-W ${W}px overview`);
-  const firstRelative = apiParts.findIndex((x) => x.subjectId.includes("/")) + 1;
+  // The page's own part by its key (the page orders parts person by person, not as the API lists them).
+  const byKey = new Map<string, Part>(apiParts.map((x) => [`${x.subjectId}|${x.section}`, x]));
+  const firstRelative = await (async () => { for (let n = 1; n <= apiParts.length; n++) { const r = await measure(p, n); if (r.key.includes("/")) return n; } return 1; })();
   const walk = W === 375 ? apiParts.map((_, i) => i + 1) : [1, firstRelative];
   const totals = new Set<number>(), wide: number[] = [], badLine: string[] = [];
   for (const n of walk) {
-    const r = await measure(p, n), part = apiParts[n - 1];
+    const r = await measure(p, n), part = byKey.get(r.key);
+    if (!part) { badLine.push(`${n}: no part for key ${r.key}`); continue; }
     totals.add(r.parts);
     if (r.sideways > 0) wide.push(n);
-    if (/Part \d+ of|page \d+|\d+ of \d+/i.test(r.line) || !r.line.includes(part.subjectId.includes("/") ? "" : " · ")) badLine.push(`${n}: ${r.line}`);
+    // Whom and the topic: "<person> · <topic>", or a relative's topic alone (named for them); never a page count.
+    if (/Part \d+ of|page \d+|\d+ of \d+/i.test(r.line) || (!part.subjectId.includes("/") && !r.line.includes(" · "))) badLine.push(`${n}: ${r.line}`);
     if (W === 375) {
       if (n === 1) firstPageBoxes = r.boxes;
       if (!part.group) maxBoxes = Math.max(maxBoxes, r.heavy ? 0 : r.boxes);

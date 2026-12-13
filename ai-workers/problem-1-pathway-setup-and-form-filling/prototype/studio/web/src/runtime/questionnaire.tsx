@@ -715,7 +715,7 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
         <span role="status" className={cn("text-[13px]", status === "failed" || (needFix && !d.dirty.length) ? "text-text-danger" : "text-text-ok")}>{status === "saving" ? "Saving…" : status === "failed" ? "Some answers were not saved" : d.dirty.length ? "" : needFix ? `Saved: ${needFix} answer${needFix === 1 ? " needs" : "s need"} a fix` : status === "saved" || part.answered ? "✓ Saved" : ""}</span>
       </div>
       {/* QA-1127: whom it is about and the topic; the bar shows topics done, as the overview does (no page count). */}
-      <p className="text-sm text-text-muted" data-part={index + 1} data-parts={total} data-title={part.title}>{pageLine(view.sections, index)}</p>
+      <p className="text-sm text-text-muted" data-part={index + 1} data-parts={total} data-title={part.title} data-key={partKey(part)}>{pageLine(view.sections, index)}</p>
       <div className="mb-4 mt-1.5 h-1.5 rounded-full bg-text/10" aria-hidden>{(() => { const t = topicsDone(view.sections, passedParts(caseId), view.checks); return <div className="h-1.5 rounded-full bg-primary" style={{ width: `${(100 * t.done) / Math.max(t.of, 1)}%` }} />; })()}</div>
 
       {summary && (listed.length || groupOpen) ? (
