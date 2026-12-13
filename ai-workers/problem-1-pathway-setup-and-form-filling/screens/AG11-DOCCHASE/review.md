@@ -113,3 +113,4 @@ The PR body still has `CHECKS_PLACEHOLDER` (the mutation line is now filled). Fi
 Reviewer: Approve 0d7cae0da56b8388d46e6c7c668958f22c1be125
 
 Round 2 confirm: Approve 54f8e707dc582a2700fcfd752905935a4c37e786 (diff since 0d7cae0 is the PR body and the review files only, no code; CHECKS_PLACEHOLDER and MUTATION_PLACEHOLDER are gone; the Checks section answers the 3 review Nits and the breaker's 3 Nits accurately, each left as a follow-up with a one-line reason).
+Round 2 confirm: Approve 68c81acaed867306cff048a7cdbf4742117609d5 (diff since 54f8e70 adds no app code. The new pf19r row for documents/chase.ts (messagePort 2, anySend 2) matches the two this.d.messages.send( calls at chase.ts:230 and :277. check_pf19r_every_sender.ts: 23 passed, 0 failed).
