@@ -1,4 +1,4 @@
-Title: runtime: R1.80 DEMO-RESET-TIMELINE — a demo reset no longer adds a line to the won prospect's timeline
+Title: runtime: DEMO-RESET-TIMELINE — a demo reset no longer adds a line to the won prospect's timeline
 
 Row: DEMO-RESET-TIMELINE (BACKLOG, Answers Lead rows 13 Dec; from the review of https://github.com/expat-ready/xpatready/pull/6799, Pre-existing 5). Item: R1.80. Lead 7 asked for the next ready runtime row on 14 Dec.
 
