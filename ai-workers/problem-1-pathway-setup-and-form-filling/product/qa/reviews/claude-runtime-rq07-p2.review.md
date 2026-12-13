@@ -46,3 +46,32 @@ Journey score (the reviewer's one score for this check): **8.5/10, pass**. Repor
 * I could not check: a real screen reader, true 200 % zoom (I used 400 px), and an intended user's unaided walk (D17 and D20 stay with the founder).
 
 Reviewer: Changes 1ad35fddaa389c1ecf8f372fc0cefbf75cae30c0
+
+## Round 2 (diff only: `git diff 1ad35fddaa..8f3736900a`, head `8f3736900a86f1667756511838d09dd8d06a206a`; P-277)
+
+**0 Important, 2 Nit, 0 Pre-existing** (new in this diff; P-1 from round 1 still stands, untouched)
+
+Each round-1 finding, checked against the diff and on :4741 running this head:
+* **I-1: fixed, at the root cause.** On a replay, `open-for-client.ts:80-84` compares the retry's `linkFrom` with the link the case was opened with (`case-links.ts:111` `openingLinkOf`, read from linkOpening's own `opening: true` audit line). Another case, another kind, or link versus none is refused with 409 before anything is written.
+  - Re-probed by hand with one key. The first request (RELATED) answered 201. The same key with REAPPLICATION_OF answered 409, and so did the same key with no `linkFrom`. The link stayed `RELATED|ACTIVE`.
+  - New API line "D3 fail (review r1 I-1)"; the builder reports it fails on round-1 code.
+* **I-2: fixed, at the root cause.** `clients.tsx:188` takes the preset out of the address (replace) as soon as it is read into state. Walked at 1024 px: Open, then Back, gives `/clients/<id>` with no panel (0 panels) and no second case. New browser line "W1 fail (review r1 I-2)".
+* **N-1:** the PR body is out of this diff's code; the coordinator says it is being completed. Not re-checked.
+* **N-2: fixed.** `case-links.tsx:68` shows "Linked cases could not be loaded." with Try again.
+* **N-3: fixed.** `case-links.tsx:57-65`: Keep it puts focus back on that link's End link, and End it puts it on the group labelled "Linked cases". Both have browser lines.
+* **Breaker F1** (the number came from the address): the panel and toast now read the number from the server (`clients.tsx:440-442`). A made-up `fromNumber` is ignored (browser line).
+
+Also re-checked on this head: axe clean and no sideways scroll at 400, 1024 and 1440 px on the case page with its links. The keyboard main path still works.
+
+New in this diff:
+* **N-4 Nit: the new 409 does not match createCase's 409.** Bug class: inconsistent problem shape.
+  - `open-for-client.ts:83` answers type `…/idempotency-key-reused`, title "Not possible now", code `IDEMPOTENCY_KEY_REUSED`. createCase's own refusal for the same case is type `…/409`, title "Conflict". The detail words are the same.
+  - Fix (optional): give both one code, so a client handles one shape.
+* **N-5 Nit: a retry that arrives while the first opening is still in its transaction skips the new comparison.** Bug class: check-then-act window.
+  - `open-for-client.ts:77` finds no replay yet. createCase's in-transaction REPLAYED path (`runtime.ts`, after the advisory lock) then answers the twin's case without comparing `linkFrom`.
+  - It needs a second request with the same key and a different link within the first one's transaction (milliseconds), so it is left as a Nit.
+  - Fix if wanted: repeat the comparison after createCase answers a replay (`created: false`).
+
+The journey score is unchanged at 8.5/10 (round 1 report); with I-1, I-2 and N-2 fixed it would now read 10/10 on the same criteria. This review does not re-score it (diff-only round).
+
+Verdict: Approve 8f3736900a86f1667756511838d09dd8d06a206a

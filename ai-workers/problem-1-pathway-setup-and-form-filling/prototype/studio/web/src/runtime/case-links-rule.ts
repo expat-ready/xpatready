@@ -1,5 +1,5 @@
 // RQ-07 part 2: the kind "New case from this case" presets, a pure rule (no React), so a node check reads it as it is.
-import type { CaseDecisionsView, LINK_FROM_KINDS } from "../../../contracts/runtime";
+import type { CaseDecisionsView, LINK_FROM_KINDS } from "../../../contracts/runtime.ts";
 
 export type LinkFromKind = (typeof LINK_FROM_KINDS)[number];
 
