@@ -116,5 +116,6 @@ export const REQUEST_COPY = {
   reviewRefHint: "A plain reference, such as a case number and the field or score: no other personal data (at most 200 characters).",
   reviewKindNeeded: "Choose what is to be reviewed: an assessment's result or a value an AI assist read.",
   reviewRefNeeded: "Give a reference to the result, such as a case number and the field or score.",
+  outcomeNeeded: "Say whether the result was kept or changed.",
   outcomeHint: "Was the automated result kept, or changed by the reviewer?",
 } as const;

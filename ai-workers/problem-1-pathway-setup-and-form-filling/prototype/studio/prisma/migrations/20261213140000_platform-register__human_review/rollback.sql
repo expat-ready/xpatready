@@ -1,7 +1,8 @@
 -- Rollback of 20261213140000_platform-register__human_review (HUMAN-REVIEW-1), in one transaction: stops in words if a
 -- Human review is logged (the register keeps every request; such a row cannot go back to three types); otherwise drops
 -- the three new definers, the trigger and its function, the check, the three columns and the two enums, and puts back
--- the three-type PlatDataRequestType (PF-21d's erase_on_set check put back on it). The old definers were never changed, so nothing else is restored.
+-- the three-type PlatDataRequestType (PF-21d's erase_on_set check put back on it), and deletes this folder's row from
+-- _prisma_migrations. The old definers were never changed, so nothing else is restored.
 BEGIN;
 -- The register is forced with no policy: a runner that is neither superuser nor BYPASSRLS lifts FORCE for this check
 -- only (PF-8b F7's shape) and puts it back.
@@ -37,4 +38,10 @@ ALTER TABLE "plat_data_request" ALTER COLUMN "type" TYPE "PlatDataRequestType" U
 DROP TYPE "PlatDataRequestType_before_human_review";
 ALTER TABLE "plat_data_request" ADD CONSTRAINT "plat_data_request_erase_on_set" CHECK (("erase_on" IS NULL OR ("type" = 'DELETION' AND "person_id" IS NOT NULL AND "erase_on" > "received_on"))
   AND ("erasing_since" IS NULL OR "erase_on" IS NOT NULL) AND ("status" <> 'COMPLETED' OR "erase_on" IS NULL));
+-- Break m6: this folder's row goes too, so a later deploy applies the migration again.
+DO $$ BEGIN
+  IF to_regclass('public._prisma_migrations') IS NOT NULL THEN
+    DELETE FROM "_prisma_migrations" WHERE migration_name = '20261213140000_platform-register__human_review';
+  END IF;
+END $$;
 COMMIT;

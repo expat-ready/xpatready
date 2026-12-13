@@ -67,7 +67,10 @@ const LogBody = z.strictObject({
   /** HUMAN-REVIEW-1: what the Human review is about: required on HUMAN_REVIEW, refused on the other types. */
   review: z.strictObject({
     kind: z.enum(REVIEW_KINDS, { error: "Choose what is to be reviewed: an assessment's result or a value an AI assist read." }),
-    ref: plain(200, "a reference to the result, such as a case number and field name"),
+    // Break m1-m3: one line of visible text (no line break or tab, not only invisible marks, no broken character).
+    ref: plain(200, "a reference to the result, such as a case number and field name")
+      .refine((r) => !/[\t\n\r]/.test(r), "Write the reference on one line.")
+      .refine((r) => /[^\s\p{Cf}]/u.test(r) && !/\p{Cs}/u.test(r), "Write the reference as ordinary text."),
   }).optional(),
   reason: z.string().optional(),
 }).refine((b) => (b.firmId === undefined) === (b.subject === undefined), { message: "Name the firm and its person together, or neither.", path: ["subject"] })

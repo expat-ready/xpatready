@@ -8,7 +8,8 @@
 -- Additive (P-600, read by the Lead first, P-601): one enum value, two enums, three nullable columns, one check, one
 -- row trigger, and three new definers beside the old ones (the 10-argument log, the 7-argument move, the reviews read);
 -- the old 8-argument log, 6-argument move and the list are kept as they are, so an earlier image runs on this schema
--- (it can log and work the three old types; the check refuses a Human review it would write without its facts).
+-- (it can log and work the three old types; the check refuses a Human review it would write without its facts; its
+-- console cannot list the register once a Human review exists, as its type list knows three values: review nit 3).
 -- The new enum value is never used in this transaction: the check and the definers read the type as text.
 -- Rollback: rollback.sql (stops in words if a Human review is logged).
 ALTER TYPE "PlatDataRequestType" ADD VALUE IF NOT EXISTS 'HUMAN_REVIEW';
@@ -22,7 +23,7 @@ ALTER TABLE "plat_data_request" ADD COLUMN "review_outcome" "PlatReviewOutcome";
 ALTER TABLE "plat_data_request" ADD CONSTRAINT "plat_data_request_review_set" CHECK (
   (("type"::text = 'HUMAN_REVIEW') = ("review_subject_kind" IS NOT NULL))
   AND (("type"::text = 'HUMAN_REVIEW') = ("review_subject_ref" IS NOT NULL))
-  AND ("review_subject_ref" IS NULL OR (btrim("review_subject_ref") <> '' AND char_length("review_subject_ref") <= 200))
+  AND ("review_subject_ref" IS NULL OR ("review_subject_ref" ~ '[^[:space:]]' AND "review_subject_ref" !~ '[[:cntrl:]]' AND char_length("review_subject_ref") <= 200))
   AND ("review_outcome" IS NULL OR "type"::text = 'HUMAN_REVIEW')
   AND ("type"::text <> 'HUMAN_REVIEW' OR (("status" = 'COMPLETED') = ("review_outcome" IS NOT NULL))));
 -- What a Human review is about is one of its facts: it never changes (plat_data_request_moved keeps the others).

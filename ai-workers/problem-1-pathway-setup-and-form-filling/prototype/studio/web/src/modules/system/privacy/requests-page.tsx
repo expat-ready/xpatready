@@ -34,6 +34,8 @@ function LogRequest({ open, onOpenChange, onLogged, returnFocus }: { open: boole
     if (pid && !firm) mine.firmId = C.firmNeeded;
     if (d.type === "HUMAN_REVIEW" && !d.reviewKind) mine.reviewKind = C.reviewKindNeeded;   // never "not one of the allowed choices" for an unchosen list
     if (d.type === "HUMAN_REVIEW" && !d.reviewRef?.trim()) mine.reviewRef = C.reviewRefNeeded;
+    // Break m5: refused here, the other blank fields are named at once too (the API's own words), not on a second try.
+    if (Object.keys(mine).length) for (const k of ["requester", "requesterEmail"] as const) if (!d[k].trim()) mine[k] = "This is required.";
     if (Object.keys(mine).length) { setErrors(mine); setRefused((n) => n + 1); return; }
     setBusy(true); setErrors({});
     try { onLogged(Logged.parse(await systemApi("/register/requests", { method: "POST", json: logBody({ ...d, firmId: firm?.id ?? "" }) })).id); }

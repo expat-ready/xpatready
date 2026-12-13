@@ -25,7 +25,10 @@ function MoveDialog({ id, from, review, move, onOpenChange, onMoved, onStale, re
   React.useEffect(() => { if (move) { setActions(""); setNote(""); setOutcome(""); setErrors({}); } }, [move]);
   React.useEffect(() => { if (Object.keys(errors).length) form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(); }, [errors]);
   const go = async (e: React.FormEvent) => {
-    e.preventDefault(); if (busy || !move) return; setBusy(true); setErrors({});
+    e.preventDefault(); if (busy || !move) return;
+    // Review nit 1: both missing are named at once (the API's own words), not one per try.
+    if (move === "COMPLETED" && review && !outcome) { setErrors({ outcome: C.outcomeNeeded, ...(actions.trim() ? {} : { actionsTaken: "Say what was done to complete it." }) }); return; }
+    setBusy(true); setErrors({});
     const body: Record<string, unknown> = { status: move };
     if (move === "COMPLETED") body.actionsTaken = actions;   // sent as typed: an empty one is the API's field error
     if (move === "COMPLETED" && review && outcome) body.outcome = outcome;   // none chosen: the API says "Say whether the result was kept or changed."

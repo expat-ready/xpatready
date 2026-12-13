@@ -114,8 +114,11 @@ try {
   const refused = await Promise.all([
     { ...base0, type: "HUMAN_REVIEW" }, { ...hr, review: { ref: review.ref } }, { ...hr, review: { kind: "ASSESSMENT_RESULT" } }, { ...hr, review: { kind: "ASSESSMENT_RESULT", ref: "   " } },
     { ...hr, review: { kind: "SOMETHING_ELSE", ref: "x" } }, { ...hr, review: { ...review, ref: "x".repeat(201) } },
+    // Breaker m1-m3: only invisible marks, a line break or tab, a broken character.
+    { ...hr, review: { ...review, ref: "\u200b" } }, { ...hr, review: { ...review, ref: "\u2060\ufeff" } }, { ...hr, review: { ...review, ref: "line1\nline2" } },
+    { ...hr, review: { ...review, ref: "a\tb" } }, { ...hr, review: { ...review, ref: "\ud83d\ud83d" } },
   ].map((b) => call(base, "POST", P, { token: ownerT, body: b })));
-  ok("HUMAN-REVIEW-1 fail: a Human review without the kind or the reference (none, kind only, reference only, a blank one, an unknown kind, over 200 characters) → 422 with words on the field, nothing written",
+  ok("HUMAN-REVIEW-1 fail: a Human review without the kind or the reference (none, kind only, reference only, a blank one, an unknown kind, over 200 characters, only invisible marks, a line break, a tab, a broken character) → 422 with words on the field, nothing written",
     refused.every((r) => r.status === 422 && r.body.code === "DATA_REQUEST_FIELDS" && Object.keys(r.body.fields ?? {}).some((k) => k.startsWith("review")) && Object.values(r.body.fields).every((w) => typeof w === "string" && (w as string).length > 5)) && count() === before,
     refused.map((r) => [r.status, r.body.fields]));
   const onAccess = await call(base, "POST", P, { token: ownerT, body: { ...base0, type: "ACCESS", review } });
@@ -172,10 +175,12 @@ try {
   // ------------------------------------------------------------------------------------------------- the database
   const ins = (cols: string, vals: string) => `insert into plat_data_request (id, type, requester_name, requester_email, received_on, target_date, recorded_by${cols}) values (gen_random_uuid(), ${vals}, 'S', 's@example.com', '2026-01-01', '2026-01-31', 'staff:x')`
     .replace(/values \(gen_random_uuid\(\), (.*?), 'S', 's@example.com', '2026-01-01', '2026-01-31', 'staff:x'\)/, (_m, v: string) => { const [t, ...rest] = v.split(" | "); return `values (gen_random_uuid(), ${t}, 'S', 's@example.com', '2026-01-01', '2026-01-31', 'staff:x'${rest.length ? `, ${rest.join(", ")}` : ""})`; });
-  ok("HUMAN-REVIEW-1 fail: straight into the table, a bad kind, a Human review with no kind or reference, and a kind on an ACCESS request are refused by the database",
+  ok("HUMAN-REVIEW-1 fail: straight into the table, a bad kind, a Human review with no kind or reference, a kind on an ACCESS request, a blank (tab-only) or two-line reference are refused by the database",
     refusedBySql(ins(", review_subject_kind, review_subject_ref", "'HUMAN_REVIEW' | 'SOMETHING' | 'r'"), /invalid input value for enum/)
     && refusedBySql(ins("", "'HUMAN_REVIEW'"), /plat_data_request_review_set/)
-    && refusedBySql(ins(", review_subject_kind, review_subject_ref", "'ACCESS' | 'ASSESSMENT_RESULT' | 'r'"), /plat_data_request_review_set/));
+    && refusedBySql(ins(", review_subject_kind, review_subject_ref", "'ACCESS' | 'ASSESSMENT_RESULT' | 'r'"), /plat_data_request_review_set/)
+    && refusedBySql(ins(", review_subject_kind, review_subject_ref", "'HUMAN_REVIEW' | 'ASSESSMENT_RESULT' | E' \\t '"), /plat_data_request_review_set/)
+    && refusedBySql(ins(", review_subject_kind, review_subject_ref", "'HUMAN_REVIEW' | 'ASSESSMENT_RESULT' | E'a\\nb'"), /plat_data_request_review_set/));
   ok("HUMAN-REVIEW-1 fail: a Human review COMPLETED with no outcome (the earlier 6-argument move, or an UPDATE) is refused by the database; an outcome on an open one too",
     refusedBySql(`select plat_data_request_move('${lid}', 'COMPLETED', 'Sample: done', null, 'staff:x', '2026-12-13')`, /plat_data_request_review_set/)
     && refusedBySql(`update plat_data_request set status = 'COMPLETED', completed_on = '2026-12-13', actions_taken = 'x' where id = '${lid}'`, /plat_data_request_review_set/)
@@ -202,11 +207,13 @@ try {
     typesOf(EMPTY) === "ACCESS,CORRECTION,DELETION,HUMAN_REVIEW" && typesOf(DEMO) === typesOf(EMPTY)
     && sqlOn(DEMO, `select count(*) from plat_data_request_list(null, null, null, 10)`) === "1"
     && sqlOn(EMPTY, `select count(*) from pg_proc p where p.proname in ('plat_data_request_log', 'plat_data_request_move', 'plat_data_request_reviews') and p.prosecdef and pg_get_userbyid(p.proowner) = 'xr_wall_reader'`) === "5");
+  sqlOn(EMPTY, `create table if not exists _prisma_migrations (migration_name text); insert into _prisma_migrations values ('${NEW}'), ('kept')`);   // Prisma's ledger, as a deploy leaves it
   psqlFile(EMPTY, join(MIG, NEW, "rollback.sql")); psqlFile(DEMO, join(MIG, NEW, "rollback.sql"));
-  ok("HUMAN-REVIEW-1 pass: rollback.sql restores the three-type enum and drops the columns and the new definers (empty and demo copies); the demo request kept",
+  ok("HUMAN-REVIEW-1 pass: rollback.sql restores the three-type enum and drops the columns and the new definers (empty and demo copies), and this folder's row of _prisma_migrations (breaker m6); the demo request kept",
     typesOf(EMPTY) === "ACCESS,CORRECTION,DELETION" && typesOf(DEMO) === typesOf(EMPTY) && sqlOn(DEMO, `select count(*) from plat_data_request_list(null, null, null, 10)`) === "1"
     && sqlOn(EMPTY, `select count(*) from information_schema.columns where table_name = 'plat_data_request' and column_name like 'review%'`) === "0"
-    && sqlOn(EMPTY, `select count(*) from pg_proc where proname = 'plat_data_request_reviews'`) === "0");
+    && sqlOn(EMPTY, `select count(*) from pg_proc where proname = 'plat_data_request_reviews'`) === "0"
+    && sqlOn(EMPTY, `select string_agg(migration_name, ',') from _prisma_migrations`) === "kept");
   psqlFile(EMPTY, join(MIG, NEW, "migration.sql"));
   const rb = errOf(() => psqlFile(DB, join(MIG, NEW, "rollback.sql")));
   ok("HUMAN-REVIEW-1 fail: rollback.sql stops in words where a Human review is logged, and changes nothing; the migration applies again after a rollback",
