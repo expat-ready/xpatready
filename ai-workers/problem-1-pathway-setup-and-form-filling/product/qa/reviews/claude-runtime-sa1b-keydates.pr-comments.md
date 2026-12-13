@@ -13,7 +13,7 @@ The lane hook refuses a lane marking a PR ready, labelling it or posting a gate 
 **Note on Lead 3's carry-over (05:07 UTC):** `Reviewer: Approve 98921e27c9…` was posted before the fresh reviewer's Changes on that head and before the fixes. Line 6 is now the verdict on the code; the migration changed after Lead 3's migration read of 2d1527721d (comment 7666697787).
 
 **Left for the Lead, in order:**
-1. The migration read again (P-601), at 03bb1e4e36 or later: `prisma/migrations/20261213050000_cases__sa1b_keydates_decision/migration.sql` and its `rollback.sql`. It is additive: one nullable column, a one-way check, a partial unique index, and two new trigger functions with the PF-12 walls. CS-DL3's functions are untouched. There is no foreign key, on purpose.
+1. The migration read again (P-601), at 03bb1e4e36 or later: `prisma/migrations/20261213050200_cases__sa1b_keydates_decision/migration.sql` and its `rollback.sql`. It is additive: one nullable column, a one-way check, a partial unique index, and two new trigger functions with the PF-12 walls. CS-DL3's functions are untouched. There is no foreign key, on purpose.
 2. The PR title on GitHub still says "(no migration)". The body file's title now names the migration; please update the PR's title and body from `claude-runtime-sa1b-keydates.pr-body.md`.
 3. Post line 6's gate line on the head, then: `ready` (it is already ready), then the `review: approved` label on that head.
 4. Questions 1-5 in the PR body (5 is new: breaker m2). Lead 3 took the recommendations; the after-close watch becomes a follow-up row.
