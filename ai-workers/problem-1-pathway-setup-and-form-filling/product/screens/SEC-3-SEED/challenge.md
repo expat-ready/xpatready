@@ -51,3 +51,9 @@ Also, for the Done when: there is no "load-sec3 dry run" today (point 5). Should
 or does a row add a `short` input to `load-sec3.yml`? That is a pipeline file, which the founder merges.
 
 Nothing was built. Stop rule: try 0 of 3; stopped at the duplicate check (P-526).
+
+## Ruling (Lead 5, 13 Dec 12:1x IST, relayed by Founder desk 4)
+
+**A.** SEC-3-SEED is closed as a duplicate of deploy-smoke check 6b, and nothing is built. SEC-3's Done when now reads:
+"one real load-sec3 dispatch (firms_today=1, from main, never alongside zap-baseline) after check 6b prints PASS seed: one
+Sample case opened". No short input is added to `load-sec3.yml` now. The lane ends here.
