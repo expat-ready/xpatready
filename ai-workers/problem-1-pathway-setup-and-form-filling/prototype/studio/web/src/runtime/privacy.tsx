@@ -42,7 +42,7 @@ export function PrivateProgress({ label, progress, children }: { label: string; 
     <div className="rounded-xl border border-border bg-surface-raised p-4" data-private-progress>
       <p className="flex items-center gap-2 text-sm font-medium"><Lock className="size-4 text-text-muted" aria-hidden />{label} is answering on their own link</p>
       <p className="mt-1 text-[13px] text-text-muted">{progressLine(progress)}</p>
-      <div className="mt-2 h-2 rounded-full bg-text/10" role="progressbar" aria-label={`Parts ${label} has done`} aria-valuemin={0} aria-valuemax={progress.asked} aria-valuenow={progress.done}><div className="h-2 rounded-full bg-primary" style={{ width: `${pct}%` }} /></div>
+      <div className="mt-2 h-2 rounded-full bg-text/10" role="progressbar" aria-label={`Topics ${label} has done`} aria-valuemin={0} aria-valuemax={progress.asked} aria-valuenow={progress.done}><div className="h-2 rounded-full bg-primary" style={{ width: `${pct}%` }} /></div>
       <p className="mt-2 text-[13px] text-text-muted">Their answers are private to them and the firm.</p>
       {children}
     </div>

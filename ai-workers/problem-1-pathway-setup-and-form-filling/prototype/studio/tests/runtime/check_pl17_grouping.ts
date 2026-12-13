@@ -124,6 +124,19 @@ prop("property 1 (QA-1127 BR-3): a page is in one topic: it holds one section's 
   const t = clientParts(gone, base).sections;
   ok("1 fail (QA-1127): a topic of one shared page drops the name of a section an answer took away", t.length === 1 && t[0].topic_title === "Title of s0" && t[0].title === "Title of s0", t.map((x) => x.topic_title));
 }
+{ // QA-1127 review (round 1, question): questions an answer adds to a section that already has pages join its topic, so
+  // the overview never lists "Personal details" twice; a section the base never held is a topic of its own.
+  const one = { hidden: false, required: true, answer: null, problem: false };
+  const v = viewOf([{ sections: [{ singles: [one, one, one, one, one, one, one], grouped: 0 }, { singles: [one], grouped: 0 }], relatives: [], sibling: false }]);
+  const base = partMapOf(clientParts(v)), s0 = v.sections[0];
+  const added = { ...s0, questions: [...s0.questions, { ...s0.questions[0], fact: "person.added_by_answer" }] } as ViewSection;
+  const t = clientParts({ ...v, sections: [added, v.sections[1]] } as QuestionnaireView, base).sections;
+  const topicsOfS0 = new Set(t.filter((x) => x.questions.some((q) => s0.questions.some((y) => y.fact === q.fact) || q.fact === "person.added_by_answer")).map((x) => x.topic));
+  ok("1 fail (QA-1127): questions an answer adds to a section with pages join its topic (one topic, named once)", topicsOfS0.size === 1 && t.some((x) => x.section.includes("~new")) && new Set(t.map((x) => x.topic_title)).size === new Set(t.map((x) => x.topic)).size, t.map((x) => `${x.section}>${x.topic}:${x.topic_title}`));
+  const fresh = { ...v.sections[1], section: "s9", title: "Title of s9", questions: [{ ...v.sections[1].questions[0], fact: "person.new_section" }] } as ViewSection;
+  const n = clientParts({ ...v, sections: [...v.sections, fresh] } as QuestionnaireView, base).sections.filter((x) => x.section.startsWith("s9"));
+  ok("1 (QA-1127): a section the base never held is its own topic", n.length === 1 && n[0].topic === "s9~new", n.map((x) => `${x.section}>${x.topic}`));
+}
 // CI r1c on #6405: a follow-up its condition asks for (the details a "yes" requires) was cut onto the next part, so the
 // part with the "yes" could not name it as missing. With the condition's reads given, it stays with the question it reads.
 ok("1 follow-up: a question whose condition reads the one before it is never cut from it (10 questions, follow-up 6th)", (() => {

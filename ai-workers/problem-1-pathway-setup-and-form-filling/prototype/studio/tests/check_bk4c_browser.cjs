@@ -8,7 +8,7 @@
 //   round (BR-2, BR-3); rights stay on the server (BR-5: the client reaches no officer page). axe (WCAG 2.2 AA) on each
 //   hand-off, 1440 and 400 px with no sideways scroll on the hand-off's page. The walk counts person changes made other
 //   than by a hand-off: 0. Screenshots into product/screens/BK-4-sign-in-hand-offs/screenshots/ (bk4c-*). US$0.
-//   "Every part is answered" needs a fully answered case: the configured checkpoint has none (the family case is part
+//   "Every topic is answered" needs a fully answered case: the configured checkpoint has none (the family case is part
 //   answered), so the hand back runs last, on the finished story (C10.2: its family case has every part answered).
 //   COPY_PREFIX=screens zsh studio/tools/isolated.sh screens_bk4c 4453 start && node studio/tests/check_bk4c_browser.cjs 4453
 const path = require("node:path"); const fs = require("node:fs");
@@ -176,7 +176,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const back = p.locator("[data-handoff=back]");
   await back.waitFor({ timeout: 30000 }).catch(() => {});
   const bt = await back.innerText().catch(() => "");
-  step("BR-2: every part answered → \"Next: the Case officer picks up from here.\" and \"Hand back to the Case officer (simulated)\"", /Every part is answered/.test(await p.locator("main").innerText()) && /Next: the Case officer picks up from here\./.test(bt) && /Hand back to the Case officer \(simulated\)/.test(bt) && (await back.getAttribute("data-handoff-to")) === "user-O", bt);
+  step("BR-2: every part answered → \"Next: the Case officer picks up from here.\" and \"Hand back to the Case officer (simulated)\"", /Every topic is answered/.test(await p.locator("main").innerText()) && /Next: the Case officer picks up from here\./.test(bt) && /Hand back to the Case officer \(simulated\)/.test(bt) && (await back.getAttribute("data-handoff-to")) === "user-O", bt);
   await axe(p, "the client's hand back", "[data-handoff=back]");
   await p.screenshot({ path: path.join(SHOTS, "bk4c-client-hand-back-1440.png") });
   await p.setViewportSize({ width: 400, height: 900 });
@@ -196,8 +196,8 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // Fail sides: no `from`, a Studio person, an unknown id: no hand back (today's words only).
   for (const [q, why] of [["", "no from"], ["?from=user-B", "from a Studio person (the Approver)"], ["?from=user-Z", "from an unknown id"], ["?from=user-P", "from a client"], ["?from=user-S", "a hand-typed firm person who did not hand it over (review m3)"], ["?from=user-O", "the case's officer typed by hand, no hand-off in this tab (review m3)"]]) {
     p = await fresh("user-P");
-    await p.goto(`${BASE}/cases/${fam2}/questionnaire${q}`); await p.getByText("Every part is answered").waitFor({ timeout: 30000 }).catch(() => {});
-    step(`BR-2 fail side: every part answered but ${why}: no hand back`, /Every part is answered/.test(await p.locator("main").innerText()) && await p.locator("[data-handoff=back]").count() === 0);
+    await p.goto(`${BASE}/cases/${fam2}/questionnaire${q}`); await p.getByText("Every topic is answered").waitFor({ timeout: 30000 }).catch(() => {});
+    step(`BR-2 fail side: every part answered but ${why}: no hand back`, /Every topic is answered/.test(await p.locator("main").innerText()) && await p.locator("[data-handoff=back]").count() === 0);
     await p.context().close();
   }
 

@@ -2,7 +2,7 @@
 // first later part that is not done, wrapping round, or to the overview when every other part is done; it never walks
 // through the parts already done. Walked in a real browser as Client A (user-P) at 1440 px on the finished story (C10.2:
 // its family case has every part answered), each "comes back" a fresh browser (nothing passed on this device):
-//   (1) every part done → edit part 1, Save and continue → the overview, "Every part is answered" (main: Part 2);
+//   (1) every part done → edit part 1, Save and continue → the overview, "Every topic is answered" (main: Part 2);
 //   (2) one later part needs a fix (an answer saved earlier that fails its check, put through the client's own route)
 //       → edit part 1, Save and continue → that part, past the done parts between (main: Part 2);
 //   (3) wrapping: from the last part, Save and continue → that same part (main: the overview);
@@ -33,7 +33,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     return p;
   };
   // The part shown, or null on the overview (review m3: no wait when there is no part line).
-  // QA-1127: the page line names whom, the topic and "page i of k"; its data-part, data-parts and data-title give the
+  // QA-1127: the page line names whom and the topic, never a page count (Lead 7); its data-part, data-parts and data-title give the
   // page's place among all pages and its own title.
   const partOf = async (p) => { const l = p.locator("main [data-part]").first(); if (!(await l.count())) return null; return { n: Number(await l.getAttribute("data-part")), of: Number(await l.getAttribute("data-parts")), title: await l.getAttribute("data-title") }; };
   const openPart = async (p, caseId, n) => { await p.goto(`${BASE}/cases/${caseId}/questionnaire?part=${n}`); await p.locator(`main [data-part="${n}"]`).waitFor({ timeout: 30000 }); };
@@ -46,7 +46,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     if (!left) step(`Save and continue on Part ${from}: the client leaves the part or sees the summary within 30 s`, false);
     await settled(p, `Save and continue on Part ${from}`);
   };
-  const overview = async (p) => /Every part is answered/.test(await p.locator("main").innerText()) && (await partOf(p)) === null;
+  const overview = async (p) => /Every topic is answered/.test(await p.locator("main").innerText()) && (await partOf(p)) === null;
   const axe = async (p, name) => { const r = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).include("main").analyze(); step(`axe: ${name} has no WCAG 2.2 AA violation`, r.violations.length === 0, r.violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`)); };
   const funds = (p) => p.getByLabel("Funds available for the stay, in Canadian dollars");
 
@@ -75,7 +75,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const edited = String(Number(before || 0) + 500);
   await funds(p).fill(edited);
   await saveAndContinue(p, F);
-  step("(1) QA-441: edit part 1, Save and continue → the overview, \"Every part is answered\" (not Part 2, already done)", await overview(p), await partOf(p));
+  step("(1) QA-441: edit part 1, Save and continue → the overview, \"Every topic is answered\" (not Part 2, already done)", await overview(p), await partOf(p));
   await p.screenshot({ path: path.join(SHOTS, "qa441-1-overview-after-part-1-1440.png"), fullPage: false });
   await axe(p, "(1) the overview after Save and continue");
   const sec1 = (await api(`/runtime/cases/${fam}/questionnaire`, { actor: "user-P" })).body?.sections ?? [];

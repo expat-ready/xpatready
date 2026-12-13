@@ -6,7 +6,7 @@
 // (2) BR-7 and build notes 4a: the hand-off is a button; a modified click (Ctrl, Cmd, Shift, Alt) changes nobody
 //     (plainClick, as the frame's links); it moves after the change (BR-4).
 // (3) Each hand-off of the concept is wired: the case page and the questionnaire address to the case's own client with
-//     ?from=; the client's "Every part is answered" back to `from` (a firm person only, never on a person's own link);
+//     ?from=; the client's "Every topic is answered" back to `from` (a firm person only, never on a person's own link);
 //     the readiness panel to the representative of record while a round waits, not on a solo firm.
 //   tsx --tsconfig api/tsconfig.json tests/check_bk4c.ts
 import { readFileSync, readdirSync } from "node:fs";

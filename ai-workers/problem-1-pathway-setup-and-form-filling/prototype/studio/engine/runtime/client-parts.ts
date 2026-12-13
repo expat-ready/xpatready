@@ -220,7 +220,12 @@ function byBase(run: ViewSection[], base: PartMap, groupKeys: Set<string>): View
     const at = base.get(`${s.subjectId}|${q.fact}`);
     // A base part key a repeating group now uses (never met) takes a suffix, so part keys stay unique.
     if (at) add(bucket(groupKeys.has(at.id) ? `${at.id}~s` : at.id, "", at.topic ?? { id: at.id, title: at.title }), s, q, at.title);
-    else add(bucket(`${s.section}~new`, s.title, { id: `${s.section}~new`, title: s.title }, null, s), s, q);
+    // Review question (QA-1127): questions an answer adds to a section that already has pages join that section's topic,
+    // so the overview never lists the same topic twice; a section with no pages yet is a new topic.
+    else {
+      const had = s.questions.map((x) => base.get(`${s.subjectId}|${x.fact}`)).find((x) => x && !groupKeys.has(x.id));
+      add(bucket(`${s.section}~new`, s.title, had ? had.topic ?? { id: had.id, title: had.title } : { id: `${s.section}~new`, title: s.title }, null, s), s, q);
+    }
   }
   return order.flatMap((b) => {
     if (!b.added) {

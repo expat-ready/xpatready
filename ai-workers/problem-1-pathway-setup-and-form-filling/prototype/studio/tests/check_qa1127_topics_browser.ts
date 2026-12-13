@@ -55,7 +55,7 @@ ok("QA1127-B1 setup: the finished story is done and names its family case", stor
 if (!caseId) { await b.close(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(1); }
 
 // 2. The client's view by the API: what each page is (list, one heavy question).
-type Part = { subjectId: string; section: string; title: string; topic?: string; group: unknown; questions: { fact: string; hidden: boolean; value_type: string }[] };
+type Part = { subjectId: string; section: string; title: string; topic?: string; topic_title?: string; group: unknown; questions: { fact: string; hidden: boolean; value_type: string }[] };
 const view = (await call("GET", `/runtime/cases/${caseId}/questionnaire`, undefined, CLIENT)).body as { sections: Part[] } | null;
 const apiParts = view?.sections ?? [];
 const apiTopics = new Set(apiParts.map((p) => `${p.subjectId}|${p.topic ?? p.section}`)).size;
@@ -64,6 +64,8 @@ ok(`QA1127-A1 the client's view gives every page a topic, and ${apiTopics} topic
 // 3. The browser.
 const errors: string[] = [];
 /** Boxes as drawn on the open page: every text box, list box and text area in a question; a set of choices counts one. */
+/** A page count in any form: "(1 of 11)", "Part 3 of 170", "page 2 of 4", "2 of 4 pages". */
+const PAGE_COUNT = /\(\d+ of \d+\)|\bparts? \d+ of \d+|\bpages? \d+ of \d+|\d+ of \d+ pages?\b/i;
 async function measure(p: Page, n: number) {
   await p.goto(`${BASE}/cases/${caseId}/questionnaire?part=${n}`);
   await p.locator(`[data-part="${n}"]`).waitFor({ timeout: 20_000 });
@@ -71,7 +73,7 @@ async function measure(p: Page, n: number) {
     const line = document.querySelector("[data-part]") as HTMLElement;
     const qs = [...document.querySelectorAll('form [id^="f-"]:not([id$="-note"]):not([id$="-countries"])')].filter((x) => !x.closest("section[aria-label^='Entry']"));
     const boxes = qs.map((q) => { const typed = q.querySelectorAll("input:not([type=radio]):not([type=checkbox]):not([type=hidden]), select, textarea").length + (q.matches("input:not([type=radio]):not([type=checkbox]), select, textarea") ? 1 : 0); return Math.max(1, typed); });
-    return { line: line.innerText, key: line.dataset.key ?? "", parts: Number(line.dataset.parts), boxes: boxes.reduce((a, x) => a + x, 0), questions: boxes.length, heavy: boxes.length === 1 && boxes[0] > 5,
+    return { line: line.innerText, heading: (document.querySelector("main h1") as HTMLElement | null)?.innerText ?? "", main: (document.querySelector("main") as HTMLElement).innerText, key: line.dataset.key ?? "", parts: Number(line.dataset.parts), boxes: boxes.reduce((a, x) => a + x, 0), questions: boxes.length, heavy: boxes.length === 1 && boxes[0] > 5,
       sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
   });
 }
@@ -92,12 +94,15 @@ for (const [W, H] of [[375, 812], [1024, 768], [1440, 900]] as const) {
   const shown = Number(await line.getAttribute("data-topics")), rows = await p.locator("main li[data-topic]").count(), words = await line.innerText();
   ok(`QA1127-W ${W}px overview: "x of N topics done" with N = ${shown} ≤ ${TOPICS}, one row per topic (${rows})`, shown <= TOPICS && shown === apiTopics && rows === shown && /^\d+ of \d+ topics done$/.test(words), { shown, rows, words });
   ok(`QA1127-W ${W}px overview: topics only: no "parts done", no "Part n of N", no page count`, !/parts done|Part \d+ of \d+|pages? done|\d+ pages/i.test(await p.locator("main").innerText()));
+  // Breaker B4 (round 1): a topic's state is words (Done, Not started, Optional, In progress, Check answers), never a count.
+  const states = await p.locator("main li[data-topic]").allInnerTexts(), counted = states.filter((x) => /\d+ to answer|\d+ of \d+/.test(x));
+  ok(`QA1127-W ${W}px overview: each topic's state is in words, never a count ("3 to answer")`, counted.length === 0, counted.slice(0, 3));
   await axe(p, `QA1127-W ${W}px overview`);
   // The page's own part by its key (the page orders parts person by person, not as the API lists them).
   const byKey = new Map<string, Part>(apiParts.map((x) => [`${x.subjectId}|${x.section}`, x]));
   const firstRelative = await (async () => { for (let n = 1; n <= apiParts.length; n++) { const r = await measure(p, n); if (r.key.includes("/")) return n; } return 1; })();
   const walk = W === 375 ? apiParts.map((_, i) => i + 1) : [1, firstRelative];
-  const totals = new Set<number>(), wide: number[] = [], badLine: string[] = [];
+  const totals = new Set<number>(), wide: number[] = [], badLine: string[] = [], badHead: string[] = [];
   for (const n of walk) {
     const r = await measure(p, n), part = byKey.get(r.key);
     if (!part) { badLine.push(`${n}: no part for key ${r.key}`); continue; }
@@ -105,6 +110,10 @@ for (const [W, H] of [[375, 812], [1024, 768], [1440, 900]] as const) {
     if (r.sideways > 0) wide.push(n);
     // Whom and the topic: "<person> · <topic>", or a relative's topic alone (named for them); never a page count.
     if (/Part \d+ of|page \d+|\d+ of \d+/i.test(r.line) || (!part.subjectId.includes("/") && !r.line.includes(" · "))) badLine.push(`${n}: ${r.line}`);
+    // Review I1 (round 1, 951783c33c): the heading said "Personal details (1 of 11)" under a line that left the count out;
+    // the heading is the topic, and nothing on the page shows a page count.
+    if (PAGE_COUNT.test(r.heading) || PAGE_COUNT.test(r.main)) badHead.push(`${n}: ${r.heading} | ${(r.main.match(PAGE_COUNT) ?? [""])[0]}`);
+    if (r.heading !== (part.topic_title ?? part.title)) badHead.push(`${n}: heading "${r.heading}" is not the topic "${part.topic_title}"`);
     if (W === 375) {
       if (n === 1) firstPageBoxes = r.boxes;
       if (!part.group) maxBoxes = Math.max(maxBoxes, r.heavy ? 0 : r.boxes);
@@ -113,6 +122,7 @@ for (const [W, H] of [[375, 812], [1024, 768], [1440, 900]] as const) {
     if (n === 1 || n === firstRelative) await axe(p, `QA1127-W ${W}px page ${n} (${r.line})`);
   }
   ok(`QA1127-W ${W}px: each page names whom and its topic, and never a page count (Lead 7: no "Part n of N", no "page i of k")`, badLine.length === 0, badLine.slice(0, 5));
+  ok(`QA1127-W ${W}px: each page's heading is its topic and nothing on the page shows a page count (review I1: no "(i of k)")`, badHead.length === 0, badHead.slice(0, 5));
   ok(`QA1127-W ${W}px: the page total stays ${apiParts.length} on every page opened (${walk.length})`, totals.size === 1 && totals.has(apiParts.length), [...totals]);
   ok(`QA1127-W ${W}px: no page scrolls sideways`, wide.length === 0, wide);
   if (W === 375) {

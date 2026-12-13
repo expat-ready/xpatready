@@ -46,7 +46,7 @@ them, as tax interviews and GOV.UK task lists do: the client counts **topics**, 
   px). **No page count anywhere** (Lead 7, approval): the bar on a page shows topics done; a topic part-way reads "In progress". "Save and continue" goes to the next page of the topic, then the next topic's first page.
 * `?part=n` addresses stay (pages), so links, the QA-445 pin and "Continue where you left off" work unchanged.
 * Save and continue keeps the view's order (`nextNotDone`, as today; QA-439's interleaving can put a topic's pages apart,
-  challenge m1); a topic is grouping on the overview, not a separate walk. The bar on a page shows the topic's pages.
+  challenge m1); a topic is grouping on the overview, not a separate walk. The bar on a page shows topics done, the overview's count (Lead 7: no page count; review round 1, breaker B5, settled it this way). The page heading is the topic's name, never "(i of k)" (review I1).
 * The adult's progress line (`person-link.ts` → `engine/runtime/privacy.ts` progressOf, `privacy.tsx`) counts topics,
   "x of y topics done" (challenge M5: counts say what they count).
 * Pages passed as Optional on a device before the change read Optional again once (new page keys; challenge m5): accepted.
