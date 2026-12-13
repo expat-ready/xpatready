@@ -42,7 +42,7 @@ What could break: checks or links that read "Part n of N" (all updated to the pa
 
 Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, open PRs (PL-17 #6405 merged; #6758 QA439-DECIDERS-FIRST and #6805 CP1-PORTAL-Q touch the same files: this branch waits for both to merge, baton), main's code and qa/BUGS.md (QA-1127, QA-388, QA-439, QA-1123) at 13 Dec 16:0x UTC; none duplicate.
 Docs read: none (no new library API)
-Card unchanged: web/src/runtime/MODULE.md entry points, invariants, tables and tests are unchanged (the client page's grouping only).
+Module card: `web/src/runtime/MODULE.rows/QA-1127.md` adds the new browser check (P-712); entry points, invariants and tables unchanged.
 
 On the demo: http://localhost:4400 → a family case → Client questionnaire as Client A: "x of N topics done", one row per topic by person; open a topic: "Client A · Personal details", at most 5 boxes, Save and continue.
 Cost: US$0 (no model call).
