@@ -87,13 +87,13 @@ try {
   // account here holds a seat. Worker: an individual client with their own case WK, named on FA1's position. Firm B: company
   // CB with a roster file FB1 and a seat for its own contact.
   const [CO, C2, CB] = [randomUUID(), randomUUID(), randomUUID()];
-  const [PP, PS, PU, PE, PW, PB, PH, PM] = Array.from({ length: 8 }, () => randomUUID());
-  const [KP, KS, KU, KE, KB, KH, KM1, KM2] = Array.from({ length: 8 }, () => randomUUID());
-  const [AP, AS, AU, AE, AW, AB, AH, AM] = Array.from({ length: 8 }, () => randomUUID());
-  const [SP, SS, SU, SE, SB, SH, SM1, SM2] = Array.from({ length: 8 }, () => randomUUID());
+  const [PP, PS, PU, PE, PW, PB, PH, PM, PN] = Array.from({ length: 9 }, () => randomUUID());
+  const [KP, KS, KU, KE, KB, KH, KM1, KM2, KN1, KN2] = Array.from({ length: 10 }, () => randomUUID());
+  const [AP, AS, AU, AE, AW, AB, AH, AM, AN] = Array.from({ length: 9 }, () => randomUUID());
+  const [SP, SS, SU, SE, SB, SH, SM1, SM2, SN1, SN2] = Array.from({ length: 10 }, () => randomUUID());
   const WORKER = "Canaryworkername";
   const people: [string, string, string, string][] = [[PP, FA, "Primary", "primary.co@example.test"], [PS, FA, "Scoped", "scoped.co@example.test"], [PU, FA, "Paused", "paused.co@example.test"],
-    [PE, FA, "Ended", "ended.co@example.test"], [PW, FA, WORKER, "worker@example.test"], [PB, FB, "B", "primary.b@example.test"], [PH, FA, "Hr", "hr.co@example.test"], [PM, FA, "Multi", "multi@example.test"]];
+    [PE, FA, "Ended", "ended.co@example.test"], [PW, FA, WORKER, "worker@example.test"], [PB, FB, "B", "primary.b@example.test"], [PH, FA, "Hr", "hr.co@example.test"], [PM, FA, "Multi", "multi@example.test"], [PN, FA, "Both", "both@example.test"]];
   let n = 0;
   const cases: Record<string, { id: string; client: string; firm: string; key: string }> = {};
   const caseOf = (name: string, firm: string, key: string, kind: "PERSON" | "COMPANY", subject: string) => {
@@ -119,16 +119,18 @@ try {
       ('${C2}', '${FA}', 'Sample Employer C2', 'sample employer c2', 'seed:cp93', now()), ('${CB}', '${FB}', 'Sample Employer B', 'sample employer b', 'seed:cp93', now());
     insert into fo_company_contact (id, firm_id, company_id, person_id, role, created_by) values ('${KP}', '${FA}', '${CO}', '${PP}', 'PRIMARY', 'seed:cp93'), ('${KS}', '${FA}', '${CO}', '${PS}', 'HR', 'seed:cp93'),
       ('${KU}', '${FA}', '${CO}', '${PU}', 'OTHER', 'seed:cp93'), ('${KE}', '${FA}', '${CO}', '${PE}', 'OTHER', 'seed:cp93'), ('${KB}', '${FB}', '${CB}', '${PB}', 'PRIMARY', 'seed:cp93'), ('${KH}', '${FA}', '${CO}', '${PH}', 'HR', 'seed:cp93'),
-      ('${KM1}', '${FA}', '${CO}', '${PM}', 'OTHER', 'seed:cp93'), ('${KM2}', '${FA}', '${C2}', '${PM}', 'OTHER', 'seed:cp93');
+      ('${KM1}', '${FA}', '${CO}', '${PM}', 'OTHER', 'seed:cp93'), ('${KM2}', '${FA}', '${C2}', '${PM}', 'OTHER', 'seed:cp93'),
+      ('${KN1}', '${FA}', '${CO}', '${PN}', 'OTHER', 'seed:cp93'), ('${KN2}', '${FA}', '${C2}', '${PN}', 'OTHER', 'seed:cp93');
     insert into combination (id, workspace_id, program_def_id, combination_key, label, participants, created_by) values ('${CMB}', '${W}', '${randomUUID()}', 'cp93', 'Sample LMIA', '[]', 'seed:cp93');
     ${seeds}
     ${jobOf("FA1", 4)} ${jobOf("FA2", 2)} ${jobOf("FA3", 1)} ${jobOf("FX", 1)} ${jobOf("FB1", 3)}
     insert into platform_client_account (id, firm_id, person_id, email, status) values ${[account(AP, FA, PP, "primary.co@example.test"), account(AS, FA, PS, "scoped.co@example.test"),
-      account(AU, FA, PU, "paused.co@example.test"), account(AE, FA, PE, "ended.co@example.test"), account(AW, FA, PW, "worker@example.test"), account(AB, FB, PB, "primary.b@example.test"), account(AH, FA, PH, "hr.co@example.test"), account(AM, FA, PM, "multi@example.test")].join(", ")};
+      account(AU, FA, PU, "paused.co@example.test"), account(AE, FA, PE, "ended.co@example.test"), account(AW, FA, PW, "worker@example.test"), account(AB, FB, PB, "primary.b@example.test"), account(AH, FA, PH, "hr.co@example.test"), account(AM, FA, PM, "multi@example.test"), account(AN, FA, PN, "both@example.test")].join(", ")};
     insert into platform_client_seat (id, firm_id, account_id, fo_company_id, fo_company_contact_id, kind, status, scope, created_by) values ${[seat(SP, FA, AP, CO, KP, "PRIMARY", "ACTIVE", "ALL_ROSTER"),
       seat(SS, FA, AS, CO, KS, "ADDITIONAL", "ACTIVE", "LISTED"), seat(SU, FA, AU, CO, KU, "ADDITIONAL", "SUSPENDED", "ALL_ROSTER"), seat(SE, FA, AE, CO, KE, "ADDITIONAL", "REVOKED", "ALL_ROSTER"),
       seat(SB, FB, AB, CB, KB, "PRIMARY", "ACTIVE", "ALL_ROSTER"), seat(SH, FA, AH, CO, KH, "ADDITIONAL", "REVOKED", "ALL_ROSTER"),
-      seat(SM1, FA, AM, CO, KM1, "ADDITIONAL", "ACTIVE", "LISTED"), seat(SM2, FA, AM, C2, KM2, "ADDITIONAL", "ACTIVE", "ALL_ROSTER")].join(", ")};
+      seat(SM1, FA, AM, CO, KM1, "ADDITIONAL", "ACTIVE", "LISTED"), seat(SM2, FA, AM, C2, KM2, "ADDITIONAL", "ACTIVE", "ALL_ROSTER"),
+      seat(SN1, FA, AN, CO, KN1, "ADDITIONAL", "ACTIVE", "ALL_ROSTER"), seat(SN2, FA, AN, C2, KN2, "ADDITIONAL", "ACTIVE", "ALL_ROSTER")].join(", ")};
     insert into platform_client_roster_file (id, firm_id, fo_company_id, case_id, created_by) values ${[roster(FA, CO, "FA1"), roster(FA, CO, "FA2"), roster(FA, C2, "FX"), roster(FB, CB, "FB1"),
       /* review I1: wrong rows a writer might make: CO's roster naming the worker's case and C2's file */ roster(FA, CO, "WK"), roster(FA, CO, "FX"),
       /* break M1: CO's file FA1 also on C2's roster */ roster(FA, C2, "FA1")].join(", ")};
@@ -149,6 +151,9 @@ try {
   const [tP, tS, tU, tE, tW, tB] = [await signIn("primary.co@example.test"), await signIn("scoped.co@example.test"), await signIn("paused.co@example.test"), await signIn("ended.co@example.test"),
     await signIn("worker@example.test"), await signIn("primary.b@example.test", "sample-solo")];
   const tM = await signIn("multi@example.test");
+  // Review r2 I4: the C2 seat newer than the CO seat (the seats query lists newest first).
+  sql(`set session_replication_role = replica; update platform_client_seat set created_at = now() + interval '1 hour' where id = '${SN2}'; set session_replication_role = origin;`);
+  const tN = await signIn("both@example.test");
   ok("CP9-3 set-up: every seeded account signs in on the portal plane", [tP, tS, tU, tE, tW, tB].every((t) => typeof t === "string" && t.length > 20));
   const files = (t: string) => call(base, "GET", "/api/portal/employer/files", { token: t });
   const file = (t: string, id: string) => call(base, "GET", `/api/portal/employer/files/${id}`, { token: t });
@@ -201,6 +206,13 @@ try {
     && keep(await file(tM, cases.FX.id)).status === 200, multi.body);
   ok("CP9-3 R4 fail (break M1): CO's file on C2's roster too is neither listed nor opened for that account (list and file agree)", !(ids(multi) as string[]).includes(cases.FA1.id) && (await file(tM, cases.FA1.id)).status === 404);
   ok("CP9-3 R1 pass (break M1): the CO seat still reads FA1 once, under its own company", (ids(await files(tP)) as string[]).filter((x) => x === cases.FA1.id).length === 1 && (await file(tP, cases.FA1.id)).body.company.id === CO);
+
+  const both = keep(await files(tN));
+  ok("CP9-3 R1 pass (review r2 I4): all-roster seats at CO and C2 (C2's newer), CO's file FA1 also on C2's roster: listed once, under CO, and opens",
+    both.status === 200 && (both.body as { caseId: string; company: { id: string } }[]).filter((f) => f.caseId === cases.FA1.id).map((f) => f.company.id).join() === CO
+      && (await file(tN, cases.FA1.id)).status === 200, both.body);
+  ok("CP9-3 R1 fail (review r2 I4): that account's list holds exactly CO's roster file and C2's own (FA1, FX; FA2 left the roster in R4), never a not-own row",
+    JSON.stringify(ids(both)) === JSON.stringify([cases.FA1.id, cases.FX.id].sort()), both.body);
 
   // R5: a worker and the employer never cross
   const wk = keep(await files(tW));

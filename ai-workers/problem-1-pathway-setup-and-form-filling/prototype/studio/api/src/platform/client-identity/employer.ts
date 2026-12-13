@@ -81,7 +81,8 @@ export class EmployerRoster {
 
   /** §6's fields for each listed file, nothing more (BR-3). */
   private async views(firmId: string, listed: Listed[]): Promise<EmployerFile[]> {
-    const seen = new Set<string>(), unique = listed.filter((l) => !seen.has(l.caseId) && seen.add(l.caseId));
+    // Once per file and company (review r2 I4): the not-own rows are dropped below, so the file's own company's row always stays.
+    const seen = new Set<string>(), unique = listed.filter((l) => !seen.has(`${l.caseId}:${l.companyId}`) && seen.add(`${l.caseId}:${l.companyId}`));
     if (!unique.length) return [];
     const ids = unique.map((l) => l.caseId), companyIds = [...new Set(unique.map((l) => l.companyId))];
     const [cases, jobs, companies] = await Promise.all([

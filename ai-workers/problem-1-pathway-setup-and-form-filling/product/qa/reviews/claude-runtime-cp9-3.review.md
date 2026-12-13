@@ -53,3 +53,35 @@ Judged against BACKLOG CP9-3 (its Done when column) and concept `screens/CP-9-em
 * The BACKLOG row still says "no migration", while the PR adds one on the Lead's ruling. The row's text is the Lead's to align.
 
 Verdict: Changes 2f11f85eac7dff397090473659e0f74a6877f762
+
+# Review round 2: diff only, `git diff 2f11f85eac..a1520a39b3` (P-277, REVIEW.md §6)
+
+1 Important, 0 Nit, 0 Pre-existing
+
+Scope: only the two commits since round 1 (ff36356674 runtime fix, a1520a39b3 records). Paths `api/src/platform/client-identity/` below. Risky PR (REVIEW.md §5: a migration, sign-in, permissions).
+
+## Checks run by the reviewer
+* `npx tsx --tsconfig api/tsconfig.json tests/check_cp9_3_employer_roster.ts`: **44 PASS, 0 FAIL** (PostgreSQL 127.0.0.1:54329, never :4400, US$0).
+* A probe made from a temporary copy of that suite, deleted after the run and never committed. Account AM's CO seat was set to ALL_ROSTER and its C2 seat made the newer of the two, with FA1 on both rosters as the suite seeds it. Result: `files(tM)` = `[FX]` only, while `file(tM, FA1)` = **200**. With the CO seat made the newer one instead, FA1 is listed. **1 FAIL** (finding 4).
+* Journey score: **not applicable**, as in round 1. The row is API only and has no screen; nothing is scored.
+
+## Round-1 findings, each checked
+* **1 (Important, I1 / break m2): fixed for the reads, with one gap (finding 4).** `views()` (`employer.ts:98`) now drops a row unless the case's client is the roster company and the file has a `corp_job`. `file()` reads the case's own company first (`employer.ts:58`). The fail test `R1 fail (review I1)` seeds `(CO, WK)` and `(CO, FX)` and asserts that neither is listed and both answer 404. Root cause, as the read can fix it; the writer is Question 3.
+* **2 (Nit, N2 / break M1): the detail read is fixed, but the list is not; see finding 4.** `file()` now reads a file only through its own company's seat, and the tests `R4 pass/fail (break M1)` cover the LISTED+ALL_ROSTER case. The PR's claim "list and file agree" is not true in general.
+* **3 (Nit, N3 / break m4): fixed.** `sign-in.ts:115-118`: `seatAccess` throws its 403 (`problem` is `never`, `identity/keys.ts:62`). If a seat was granted in the meantime it returns, and the door now answers `refused()` (the one 401), never a seat row. It has no test (a timing window); that is accepted.
+* **Break m1: fixed as stated.** `file()` checks `readable()` before `seatAccess` (`employer.ts:62-64`). The test `R6 fail (break m1)` sends a paused seat to FA3 and WK and gets the one 404 for each. Files added after a seat ended still answer 403 for that seat. That is the BR-7 reading the PR body names, and I accept it.
+* **Break m3: fixed.** `status` is WITHDRAWN when `close_outcome = 'WITHDRAWN'` (`employer.ts:103`). The sort now keys on `closedOn`, so a withdrawn file sorts after open ones. Tests `R2 pass/fail (break m3)` cover both the WITHDRAWN and the CLOSED outcome.
+* **Nothing new leaks.** The new `case.findFirst` and the widened `case.findMany` both go through firmScope. The added select (`closeOutcome`, `clientOfFirm.foCompanyId`) is used only to decide, and the answer is still built field by field (BR-3; the R3 strict parse and the canary still pass). Counts still come from `positions_approved` only (BR-6). Another firm's or another company's id is still the one 404.
+
+## Findings
+
+### 4. Important: a company's own file can drop out of its full-roster seat's list (BR-1); the list and the file still disagree
+* **Bug class:** list/detail mismatch. The change introduces it: the filter runs after the dedupe.
+* **Where:** `employer.ts:84` dedupes the listed rows by `caseId`, keeping the first, before `employer.ts:98` drops rows whose company does not own the case. `files()` gathers the rows in seat order (`employer.ts:47`; `seats()` sorts newest first).
+* **What happens:** an account has ACTIVE ALL_ROSTER seats at CO and at C2, the C2 seat is the newer one, and FA1 (CO's file) also sits on C2's roster (the suite's own seed row). The dedupe keeps the `(C2, FA1)` row, the I1 filter then drops it, and FA1 disappears from the list. `GET …/files/FA1` still answers 200 through CO. The result depends on which seat is newer. It fails closed, so nothing leaks, but BR-1 (a seat sees its company's roster files) breaks. This is the same click-a-row/ghost-row mismatch as break M1, the other way round. The M1 test does not catch it because its CO seat is LISTED with nothing listed.
+* **Fix (root cause):** apply the own-company check before the dedupe. One way is to look up each listed case's `clientOfFirm.foCompanyId` and filter `listed` to rows where it equals `l.companyId`, then dedupe. Another is to make `readable()` return only rows whose case's client is the roster company (`case: { clientOfFirm: { foCompanyId: s.foCompanyId } }` in its `where`), which also gives `file()` the same rule. Add the fail test: both seats ALL_ROSTER, the C2 seat newer, FA1 on both rosters; assert that FA1 is listed once under CO and that `file(tM, FA1)` is 200.
+
+## Summary
+The round-1 Important (I1) is fixed, and so are N3, m1 and m3. The fix for N2/M1 leaves a new, order-dependent list/file mismatch (finding 4). This is a risky PR, and finding 4 is open after round 2, so the verdict is Block; the tech lead decides (REVIEW.md §6). The fix is a few lines and one test.
+
+Verdict: Block a1520a39b30c51a032b7dbe289fb4e0e61b12a4c
