@@ -276,4 +276,11 @@ if [ -f "$PH/GLOSSARY.md" ]; then
   else printf '%s\n' "$gl" | grep '^GLOSSARY: ' >> "$out" || true; fi
 elif [ -f "$ROOT/.claude/skills/next/SKILL.md" ]; then echo "GLOSSARY: product/GLOSSARY.md is missing: ID codes have no plain names (LR-090)" >> "$out"
 fi
+# IR8-PIN-CHECK (CR-833, CR-834): the statuses check_ir8_trust_claims.ts pins agree with qa's capability list. A mismatch
+# only warns, so a qa verdict stays a records-only change; a broken check fails. Test: tools/test_trust_pin_check.py.
+if [ -f "$PH/tools/trust-pin-check.py" ]; then
+  tp=$(python3 -I "$PH/tools/trust-pin-check.py" 2>&1); tpc=$?
+  if [ "$tpc" = 1 ] && grep -q '^TRUST PIN: ' <<<"$tp"; then printf '%s\n' "$tp" | sed -n 's/^TRUST PIN: /WARN  trust pin: /p'
+  elif [ "$tpc" != 0 ]; then echo "TRUST PIN: trust-pin-check.py failed (exit $tpc): $(printf '%s' "$tp" | tail -1 | cut -c1-160)" >> "$out"; fi
+fi
 cat "$out"; [ -s "$out" ] && exit 1; echo "docs OK"; exit 0
