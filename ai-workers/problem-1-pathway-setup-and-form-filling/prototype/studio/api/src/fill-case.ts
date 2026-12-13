@@ -94,7 +94,8 @@ export function differing(boxes: { box: string; caption?: string | null; meaning
  *  yet" (North American number parts, QA-139 on IMM 5257) reads the same as "is not"; a fact key inside its sentence (QA-171:
  *  "person.us_green_card_number is recorded; whether it is still valid…") is named by its question (`nameOf`), else
  *  "the answer it names". */
-const FACT_KEY = /\b(?:person|case|relationship|representative|employer|application|organisation|sponsor|household)\.[a-z0-9_]+(?:\.[a-z0-9_]+)*/g;
+// Review N2: `document.` keys too (c1-v3); never part of an e-mail address or a domain a person typed ("info@employer.ca").
+const FACT_KEY = /(?<![@\w.-])(?:person|case|relationship|representative|employer|application|organisation|sponsor|household|document)\.[a-z0-9_]+(?:\.[a-z0-9_]+)*(?![\w@-])/g;
 export function plainWhy(why: string | null | undefined, nameOf?: (fact: string) => string | null | undefined): string {
   const w = (why ?? "").trim();
   if (/(?:is|are) not in the executable set/.test(w)) return "The product cannot work this form field out from the case's answers yet: write it by hand.";

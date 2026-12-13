@@ -35,8 +35,8 @@ Kept clear of open PRs' files: `item-channels.tsx` and `App.tsx` are also change
 ## Done when
 Done when: `check_minor_batch_r2_browser.ts` and `check_c82_record_browser.ts` pass on the branch, each fix's step fails on main's app code, and the reviewer approves. Stop after 3 tries (1 used).
 
-* `tsx tests/check_minor_batch_r2_browser.ts 4436 xr_studio_rt_mbr2` (new; isolated copy): **25/25, exit 0**
-* `tsx tests/check_c82_record_browser.ts 4437 xr_studio_rt_c82b` (new QA-294 step): **41/41, exit 0**
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_minor_batch_r2_browser.ts 4436 xr_studio_rt_mbr2` (new; isolated copy): **25/25, exit 0**
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_c82_record_browser.ts 4437 xr_studio_rt_c82b` (new QA-294 step): **41/41, exit 0**
 
 Mutation: the 7 app files put back to origin/main (tests kept), web rebuilt → `check_minor_batch_r2_browser` 12/19 exit 1 (FAIL QA-139 ×2, QA-171 ×2, QA-286 "inDialog empty", QA-328 "note selects it", then it stops); `check_c82_record_browser` 28/30 exit 1 (FAIL QA-294: `["Correct a number…", …]` twice). QA-297's steps come after the stop; it was reproduced by the walk on main before the fix (toast "Say why the representative changes (at least 5 characters). Say why …" left beside "Representative of record changed").
 
@@ -50,6 +50,14 @@ Explainer: not applicable (small wording and behaviour fixes on existing screens
 On the demo: as Case officer, Demo › Load the configured checkpoint… › Load: the dialog says "Not loaded: Case officer (simulated) does not hold the author duty". On a case: Change channel › click an option's description; Case team › Change representative with no reason (one message, under Reason).
 
 Docs read: none (no new library API; `useMutation`'s `reset()` is already used in this app)
+
+## Review
+* Round 1 at bffd867979 (whole head, fresh `screen-reviewer`): **Approve**, 0 Important, 3 Nit, 1 Pre-existing (`qa/reviews/claude-youthful-shannon-7wocfs.review.md`). It ran both checks on its own copies (25/25, 41/41).
+  * N1 (the new check's usage line lacked `--tsconfig studio/api/tsconfig.json`): fixed in the next commit.
+  * N2 (the key pattern missed `document.` keys and could rewrite part of a typed e-mail such as `info@employer.ca`): fixed in the next commit (`document.` added; never inside an address or a domain), with two new steps in the words part of the check.
+  * N3 (Ready to file has no caption fallback for a key no one is asked, where Prepare application has): not fixed; the reason still never shows the key ("the answer it names"). Left for a follow-up.
+  * Pre-existing P1: the author's Preview (`web/src/pages/preview.tsx:167`) prints the filler's raw reason; a screens-lane row.
+* C6.11's own browser check (`tests/runtime/check_c611_team_browser.cjs`, after `setup_visitor_visa.ts`): 22/22, exit 0.
 
 ## Questions
 * **QA-139 vs #6898:** #6898 closes QA-139 as Superseded, but on main e57e8e959 the principal's IMM 5257 copy still lists 3 phone lines with "North American number parts are not in the executable set yet" (the C7.7-17 check reads only IMM 5707's copy). Question for the tech lead: keep QA-139 open until this PR merges (my recommendation), or let #6898 close it and this PR stand as the fix.

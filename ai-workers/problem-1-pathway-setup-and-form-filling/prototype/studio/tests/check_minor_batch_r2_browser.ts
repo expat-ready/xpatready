@@ -10,7 +10,7 @@
 //   QA-328: in "Change how IMM 5257 is filed", a click on an option's note (not only its name or radio) selects it.
 //   QA-151, QA-166, QA-167 (closed without code): a body that is not JSON answers in our words; a child of 10 is never
 //     asked whether they have children; no section title on either questionnaire is a system key.
-//   zsh studio/tools/isolated.sh rt_mbr2 4436 start && tsx studio/tests/check_minor_batch_r2_browser.ts 4436 xr_studio_rt_mbr2
+//   zsh studio/tools/isolated.sh rt_mbr2 4436 start && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_minor_batch_r2_browser.ts 4436 xr_studio_rt_mbr2
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -45,7 +45,7 @@ try {
   const gc = "person.us_green_card_number is recorded; whether it is still valid (not expired) is checked by a person";
   ok("QA-171 pass: a fact key in the sentence is named by its question", plainWhy(gc, (f) => (f === "person.us_green_card_number" ? "US green card number" : null)) === "the answer to “US green card number” is recorded; whether it is still valid (not expired) is checked by a person", plainWhy(gc, () => "US green card number"));
   ok("QA-171 fail case: with no question for the key, it still never shows the key", !ENGINE.test(plainWhy(gc)) && /the answer it names is recorded/.test(plainWhy(gc)), plainWhy(gc));
-  ok("QA-171 pass: words without a key are kept as they are (a file name is not a key)", plainWhy("answered No, but a detail it vouches for is recorded: a person checks which is right") === "answered No, but a detail it vouches for is recorded: a person checks which is right" && plainWhy("see imm5257e.pdf") === "see imm5257e.pdf");
+  ok("QA-171 pass: words without a key are kept as they are (a file name is not a key)", plainWhy("answered No, but a detail it vouches for is recorded: a person checks which is right") === "answered No, but a detail it vouches for is recorded: a person checks which is right" && plainWhy("see imm5257e.pdf") === "see imm5257e.pdf" && plainWhy("the form says info@employer.ca, not the recorded one") === "the form says info@employer.ca, not the recorded one" && plainWhy("document.passport_number is recorded") === "the answer it names is recorded");
 
   // ───────── QA-286: a fresh copy, before any program: the Demo menu's configured load as the Case officer
   const o = await open(OFFICER);
