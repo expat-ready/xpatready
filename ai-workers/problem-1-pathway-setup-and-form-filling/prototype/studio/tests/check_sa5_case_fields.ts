@@ -89,7 +89,7 @@ try {
   const leadSource = { find: async () => [], values: async () => ({ label: "", language: null, values: {} }) };
   const svc = new TemplatesService(db, leadSource, records, clock);
   const KEY = "case.documents.needed", kind = kindOf(KEY)!;
-  const valueOf = (parts: { field?: string; value?: string | null }[], f: string) => parts.find((p) => p.field === f)?.value;
+  const valueOf = (parts: readonly object[], f: string) => (parts.find((p) => "field" in p && p.field === f) as { value?: string | null } | undefined)?.value;
 
   // ------------------------------------------------------------------------------------------- D1 today in the firm's zone
   const p1 = await svc.preview(owner, KEY, { subject: kind.starter.subject, body: "As of {{ today }}." });

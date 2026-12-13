@@ -47,7 +47,8 @@ export function dateWords(day: string): string | null {
 /** The day a moment falls on in a time zone, as YYYY-MM-DD (SA-5-20: the firm's day, never UTC's). */
 export const dayIn = (zone: string, at: Date): string => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
 const MONEY = new Intl.NumberFormat("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+/** The value as a plain object's fields, or null (a string, a list or nothing). */
+const fieldsOf = (v: unknown): Record<string, unknown> | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
 /** SA5-CASE-FIELDS (SA-5-12, -20, -67): one value written by its field's kind, or null (missing) when the record has
  *  none or holds the wrong shape. date: in words, a moment as its day in `zone`; money: "CAD 1,234.50" (the currency's
@@ -55,13 +56,17 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 export function formatValue(kind: FieldKind, raw: RawValue, zone: string): string | null {
   if (raw === null || raw === undefined) return null;
   switch (kind) {
-    case "date":
-      if (isObj(raw) && raw.at instanceof Date) return Number.isNaN(raw.at.getTime()) ? null : dateWords(dayIn(zone, raw.at));
-      if (isObj(raw) && typeof raw.date === "string") return dateWords(raw.date);
+    case "date": {
+      const o = fieldsOf(raw);
+      if (o?.at instanceof Date) return Number.isNaN(o.at.getTime()) ? null : dateWords(dayIn(zone, o.at));
+      if (typeof o?.date === "string") return dateWords(o.date);
       return typeof raw === "string" ? dateWords(raw) : null;
-    case "money":
-      if (!isObj(raw) || typeof raw.amount !== "number" || !Number.isFinite(raw.amount) || typeof raw.currency !== "string" || !/^[A-Z]{3}$/.test(raw.currency)) return null;
-      return `${raw.currency} ${MONEY.format(Math.round(raw.amount * 100) / 100 || 0)}`;   // never "-0.00" (break B7)
+    }
+    case "money": {
+      const o = fieldsOf(raw), amount = o?.amount, currency = o?.currency;
+      if (typeof amount !== "number" || !Number.isFinite(amount) || typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)) return null;
+      return `${currency} ${MONEY.format(Math.round(amount * 100) / 100 || 0)}`;   // never "-0.00" (break B7)
+    }
     case "list": {
       if (!Array.isArray(raw)) return null;
       const items = (raw as readonly unknown[]).filter((x): x is string => typeof x === "string").map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);

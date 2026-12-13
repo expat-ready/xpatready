@@ -26,7 +26,7 @@ Docs read: none (no new library API; `Intl.DateTimeFormat`/`NumberFormat`, Nest,
 ## Checks and results
 * `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_sa5_case_fields.ts`: **23/23 PASS, 0 FAIL, exit 0** (D1-D6, each a pass and a fail, and R2: the review round 1 findings, below; the real send path on a scratch database with every migration, and the fake). It fails on today's main (its imports do not exist there).
 * Unchanged suites, still green: `check_pf19b_sending.ts` **42/42** (MessagePort's contract on Messages and fakeMessages), `check_pf19b_mail.ts` **29/29**, `check_pf120_templates.ts` **38/38**, `check_features_registry.ts` **27/27**, all exit 0.
-* `tsc -p api/tsconfig.json --noEmit`: exit 0; `tsc -p web/tsconfig.json --noEmit`: exit 0; eslint on the touched files: clean.
+* `npm run typecheck` (the project's check, `typecheck.mjs`): **no new type errors (15 known, 0 fixed)**, web 0. An earlier plain `tsc` run here had claimed exit 0; the project's check found 15 new errors in `formatValue`'s narrowing and the test's helper type, fixed type-only after round 2 (no behaviour change; the row's test 23/23 again). eslint on the touched files: clean.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base. `module-cards.py`: exit 0.
 * `run-suites.sh --changed origin/main..HEAD` selects ALL (`ports/messages.ts` is a shared contract): I ran the suites of the files I touched (above); the PR's GitHub check runs the rest.
 
