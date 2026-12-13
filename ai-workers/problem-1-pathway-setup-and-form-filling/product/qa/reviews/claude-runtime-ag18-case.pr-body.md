@@ -1,6 +1,6 @@
 Title: runtime: R1.35 AG18-CASE — open cases import as real cases (migration; shared contract: ports/import-target.ts)
 
-Migration: `20261212173000_cases__ag18_case` adds four columns to `runtime_case` (`old_system_number`, `automation_state` default `ACTIVE`, `start_stage`, `submitted_on`), their checks and one partial index; nothing existing changes; it ships a `rollback.sql`. Changed shared contract: `ports/import-target.ts` gains the optional `resolve`, `ruleWords` and `lines` on a target and `ImportContext.rowNumber` (every existing target is unchanged; the engine calls them only where a target has them).
+Migration: `20261213050000_cases__ag18_case` (renamed from `20261212173000_…` after main gained `20261213010000`: pr-rules "migration slots"; the content is unchanged) adds four columns to `runtime_case` (`old_system_number`, `automation_state` default `ACTIVE`, `start_stage`, `submitted_on`), their checks and one partial index; nothing existing changes; it ships a `rollback.sql`. Changed shared contract: `ports/import-target.ts` gains the optional `resolve`, `ruleWords` and `lines` on a target and `ImportContext.rowNumber` (every existing target is unchanged; the engine calls them only where a target has them).
 
 **Moved by Lead 14 (answer on this row, 12 Dec):** finding the client by its **Old system number** (M-1043) is not in this PR. It needs the client field that AG18-PEOPLE creates, so that lookup joins AG18-PEOPLE's Done when. Here the client is found by **email inside the firm**, and Client B's test uses the email.
 
@@ -42,6 +42,7 @@ R1.35, row AG18-CASE (AG-18-23, AG-18-24, AG-18-95, AG-18-102; decisions P-967, 
 * `tests/check_pf10*` pass unchanged.
 
 ## Checks and results
+* After the migration's rename (no code change): `bash -c 'zsh tools/isolated.sh ag18_slot2 4751 start --ttl 60 && trap "… stop" EXIT && tsx --tsconfig api/tsconfig.json tests/check_ag18_case.ts 4751 xr_studio_ag18_slot2'`: **35/35 passed, exit 0**; `check-migration-additive.sh` 59 passed.
 * Round 3 code (`92007f92f7`), fresh copy started and stopped in one command: `zsh tools/isolated.sh ag18_r3b 4747 start --ttl 60 && trap '… stop' EXIT && tsx --tsconfig api/tsconfig.json tests/check_ag18_case.ts 4747 xr_studio_ag18_r3b`: **35/35 passed, exit 0** (round 2 head: 34/34; round 1 head: 25/25).
 * `tests/check_ag7_importcase.ts` on a copy of this branch: 23/23, exit 0. `tests/check_css1_search.ts` 62 passed, `tests/check_fo13c_conflict.ts` 46 passed (the search change), each exit 0.
 * `tests/check_pf10a_import_schema.ts` 82 passed, `tests/check_pf10b_import_engine.ts` 72 passed (re-run after each engine change, last at `92007f92f7`), `tests/check_pf10t_targets.ts` 38 passed, `tests/check_ag18_closeda_program_map.ts` 43 passed: each exit 0, 0 failed.
