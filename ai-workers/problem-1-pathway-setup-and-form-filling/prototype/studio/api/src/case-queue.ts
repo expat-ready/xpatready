@@ -11,6 +11,7 @@ import { caseScope, caseVisibleSql } from "./case-access.ts";
 import { Audit, Db } from "./core.ts";
 import { cannotBeOfficer } from "../../engine/runtime/team.ts";
 import { caseIdOfStaff, firmById } from "./firms.ts";
+import { SKIPPED } from "./team-handover.ts";
 import { firmScope, notInFirm } from "./platform/firm-scope.ts";
 import { forbidden, PermissionKeys, staffOf, type StaffContext } from "./platform/identity/keys.ts";
 
@@ -21,7 +22,7 @@ const conflict = (detail: string, extra: Record<string, unknown> = {}): never =>
   throw new HttpException({ type: "https://expatready.local/problems/case-conflict", title: "Case not changed", status: 409, detail, ...extra }, 409);
 };
 
-export type QueueItem = { id: string; caseNumber: string; client: string; deadline: string | null; openedAt: string };
+export type QueueItem = { id: string; caseNumber: string; client: string; deadline: string | null; openedAt: string; handedFrom?: string };
 
 @Injectable()
 export class CaseQueue {
@@ -31,17 +32,22 @@ export class CaseQueue {
   async unassigned(s: StaffContext): Promise<{ items: QueueItem[]; total: number }> {
     if (!s.keys.includes(EDIT) && !s.keys.includes(ASSIGN)) forbidden("Only people who can change or assign cases see unassigned cases.");
     const scope = await caseScope(this.db, s);
-    const rows = await this.db.$queryRaw<{ id: string; case_number: string; client: string | null; due: Date | null; created_at: Date; total: number }[]>`
-      select c.id::text, c.case_number, cl.display_name as client, d.due, c.created_at, (count(*) over ())::int as total
+    // AG1-LEAVER (AG-1-50): "From <name>" when the case's latest ended officer slot is one a leaver's hand-over skipped.
+    const rows = await this.db.$queryRaw<{ id: string; case_number: string; client: string | null; due: Date | null; created_at: Date; total: number; from_user: string | null }[]>`
+      select c.id::text, c.case_number, cl.display_name as client, d.due, c.created_at, (count(*) over ())::int as total, f.from_user
         from runtime_case c
         left join case_client cl on cl.id = c.client_id
+        left join lateral (select case when e.end_reason = ${SKIPPED} then e.user_id end as from_user from case_team_member e
+                            where e.case_id = c.id and e.role = 'OFFICER' and e.ended_at is not null order by e.ended_at desc, e.id desc limit 1) f on true
         left join lateral (select min(m.due_on) as due from case_milestone m where m.case_id = c.id and m.cancelled_at is null and m.due_on is not null) d on true
        where c.firm_id = ${scope.firmId}::uuid and c.status = 'OPEN' and ${caseVisibleSql(scope)}
          and not exists (select 1 from case_team_member t where t.case_id = c.id and t.ended_at is null and t.role = 'OFFICER')
        order by d.due asc nulls last, c.created_at asc, c.id
        limit ${CAP}`;
+    const names = new Map<string, string>();
+    for (const u of new Set(rows.map((r) => r.from_user).filter((x): x is string => !!x))) names.set(u, await this.nameOf(this.db as never, s.firmId, u));
     return { items: rows.map((r) => ({ id: r.id, caseNumber: r.case_number, client: r.client ?? "", deadline: r.due ? r.due.toISOString().slice(0, 10) : null,   // utc-day: due_on is a date column (no time), read back as UTC midnight of that date
-      openedAt: r.created_at.toISOString() })), total: rows[0]?.total ?? 0 };
+      openedAt: r.created_at.toISOString(), ...(r.from_user ? { handedFrom: names.get(r.from_user)! } : {}) })), total: rows[0]?.total ?? 0 };
   }
 
   /** The name a team row's user id stands for (a staff id or a staff member's actor id), else the id. */
