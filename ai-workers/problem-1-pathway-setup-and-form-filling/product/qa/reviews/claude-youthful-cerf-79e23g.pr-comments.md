@@ -14,3 +14,12 @@ Reviewer: Approve <the PR's full head SHA>
 2. Questions for the tech lead are in the body. Recommendations: keep 13 → 14 px; one qa re-score of the six rows P-1012 names; one small follow-up row for the fresh reviewer's Nit 1 and the bare `<sup>`.
 
 3. After the Lead's ready at 18:07 UTC, the full CI run showed parts 3 and 6 red from this PR: two library tables were 3-20 px too wide at 1024 px. Fixed in 9213717c9a, a layout-only change in `pages/library.tsx` and `pages/library-forms.tsx` with no size changed; the suites pass on fresh copies. That push needs a diff-only review (the fresh reviewer's count allows one more round, REVIEW.md §6). Then post `Reviewer: Approve <head>` again and add the label. Part 22 (`check_demo_script.ts`, R1.5 on scene 6) is red on main too, not this PR's.
+
+4. The diff-only review of the CI fix (`screens/QA-1110/review-fresh.md`, section "Round after fresh Approve (CI fix)") is **Approve ce8c5ef67e**: 0 Important, 2 Nit, 1 Pre-existing. c119 30/0, s6 37/0 and forms_s4 114/0 pass on its own copy. After ce8c5ef67e only records changed: this file and review-fresh.md. Post this line with the PR's full head SHA:
+
+Reviewer: Approve <the PR's full head SHA>
+
+   For TYPE-SCALE-NITS (Lead's row), from that review:
+   * Nit 4: the source note's wrap narrows the Meaning column at 1024 px (189 → 141 px); add a min width to that cell, or wrap only the quoted field id.
+   * Nit 5: the Forms status pill also wraps at 1440 px; use `whitespace-normal xl:whitespace-nowrap`.
+   * Pre-existing: the same cell's other pills ("Retire returned", "Deletion waiting") never wrap. With a returned retire request the Forms table is 791 px in its 750 px box at 1024 px (772 px with 11 px chips). Make them wrap too, and add a 1024 px check with a returned request.

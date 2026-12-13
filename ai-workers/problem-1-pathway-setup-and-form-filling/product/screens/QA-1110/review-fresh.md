@@ -73,3 +73,60 @@ All loaded with no page errors, no sideways scroll and no clipped text.
 **Score 9/10, pass** (no 0). Not tested: a real screen reader, 200 % zoom, the embed widget rendered, and an intended user's unaided walk (D17/D20 stay with the founder).
 
 Fresh reviewer: Approve 92cb46b051de4fb673d547519c53e42b2aa50ab6
+
+## Round after fresh Approve (CI fix)
+**0 Important, 2 Nit, 1 Pre-existing**
+
+Diff only (REVIEW.md §6, a push after Approve): `git diff 9cb58cb983..9213717c9a` (3 lines in 2 files). The later commit ce8c5ef67e changes only records (`qa/reviews/…pr-body.md`, `…pr-comments.md`), which I did not review.
+
+### What I checked
+* **(1) Minimal, and within the scope rule.** The change adds two utilities and changes no size. `web/src/pages/library.tsx:39-40` adds `[overflow-wrap:anywhere]` to both `SourceNote` branches. `web/src/pages/library-forms.tsx:176` adds `className="whitespace-normal"` to the row status Pill. `Pill` (`components/ui/controls.tsx:167`) merges with `cn()`, so `whitespace-normal` replaces the base `whitespace-nowrap`. Neither file is in #6833 (that PR touches `runtime/checklist.tsx` and `runtime/release-update.tsx`).
+* **(2) The three suites,** each on a fresh isolated copy `rv3` on :4496 (Postgres started with `cloud-setup.sh`; port 4400 not used):
+  * `check_c119_library_items_browser.cjs` gave **exit 0, 30 passed, 0 failed** ("Fields has no sideways scroll" at 1024).
+  * `check_s6_library_pages_browser.cjs` gave **exit 0, 37 PASS, 0 FAIL**.
+  * `check_forms_s4_library_browser.cjs` gave **exit 0, 114 passed, 0 failed** ("at 1024 px with every sample row, the table fits … 750,750").
+* **(3) Readability.** I loaded the sample (`/demo/load`) as user-A, with Playwright `launchOptions({headless:true})`, on /library/fields and /library/forms at 1024 and 1440. I compared the head with the same page after a style override that undoes the diff.
+  * Both tables are 750/750 at 1024 and 1166/1166 at 1440, with no page sideways scroll.
+  * Nothing clips. The only elements whose content is wider than their box are `sr-only`.
+  * The status Pill stays 12 px. "No file yet" is drawn on two lines (52×38 px) and is legible.
+  * The source-note prose wraps at words, with one mid-word break in the sample at 1024 ("…e/State/Terr|itory", a slash-joined token).
+  * The cost is width, in Nit 4 and Nit 5.
+* **(4) Other overflow at 1024 with longer data.** Each page has one table.
+  * Fields: a long PDF id in the source note no longer widens the table (I injected `form1[0].Page1[0]…Province_State_Territory[0]`: still 750). An unbroken token in the Field or Asked-in cell would still widen it (injected: 1144). Real labels are human words, so I raise no finding.
+  * Forms: real data overflows. See Pre-existing 6.
+
+### Findings (numbered on from the fresh review)
+4. **Nit (min-content collapse; bug class "wrap rule widens the blast").** At `web/src/pages/library.tsx:39-40`, `overflow-wrap:anywhere` also drops the note's min-content width. The auto table layout then takes width from Meaning on every row.
+   * At 1024 with the sample, the Meaning column goes from 189 to 141 px, and Forms and Asked in widen.
+   * The "Has held government position" row grows from about 310 to 470 px tall, with roughly 20 characters per line of Meaning prose.
+   * No standard sets a line length, the prose still wraps at words and nothing clips, so this is a Nit.
+   * Fix: give the Meaning cell a floor (for example `min-w-44`), or apply `anywhere` only to the quoted field id.
+5. **Nit (rule applied at every width).** At `web/src/pages/library-forms.tsx:176`, `whitespace-normal` also applies at 1440, where there is room. The Status column goes from 96 to 76 px, and "No file yet" splits over two lines.
+   * Fix: `whitespace-normal xl:whitespace-nowrap`.
+6. **Pre-existing (nowrap chip in a narrow column; bug class "test data narrower than real data").** This is on the same `library-forms.tsx:176` line. The sibling lifecycle Pills ("Retire returned", "Deletion waiting", "… approved") keep `whitespace-nowrap`, and that row's Withdraw action is wider.
+   * Real case on the copy: retire of Guide 5256 asked by user-A (201) gives a Forms table of 783 px in the 750 box at 1024. After user-B returns it (201), the table is **791 px**: Status 124 px, Actions 209 px, and the ⋯ is pushed out of view.
+   * With 11 px chips and nowrap restored, it is still 772. It predates this PR. The PR's 11→12 px step adds about 19 px.
+   * This round's fix addresses the symptom the CI data hit, not the root cause (nowrap chips in a narrow column).
+   * Log for a later row: `whitespace-normal` on the lifecycle Pills too, plus a 1024 px check with one returned-lifecycle row in `check_forms_s4_library_browser.cjs`.
+
+### Journey test (reviewer role; diff-scoped)
+Journey run: Configuration author (user-A) opens Shared library › Fields and › Forms at 1024 and 1440, reads a long-source field row and a no-file form row, then a form with a returned retire request.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | both lists render all rows (164 fields, 22 forms) |
+| Next step obvious | 1 | Edit / Retire / Withdraw visible on the rows walked |
+| Plain words | 1 | no wording changed |
+| Feedback and state | 1 | status pill legible at 12 px on two lines |
+| Correct data | 1 | classes only; no data path touched |
+| Error recovery | ½ | the returned request offers Withdraw; Send again not walked |
+| Accessibility and screen sizes | ½ | sample fits at 1024/1440; a returned-lifecycle row scrolls sideways at 1024 (item 6) |
+| Speed | ½ | not timed against §9 budgets |
+| Visual quality | ½ | narrower Meaning column at 1024, split pill at 1440 (items 4, 5) |
+| Trust and sources | 1 | source line never blank; "No source recorded" kept |
+
+**Score 8/10, pass** (no 0). Not tested: a screen reader, 200 % zoom, 375 px.
+
+Verdict: no open Important. Items 4 and 5 are optional, and item 6 goes to a later row.
+
+Reviewer: Approve ce8c5ef67e18560cbf0a235cbb132a85fdc43f13
