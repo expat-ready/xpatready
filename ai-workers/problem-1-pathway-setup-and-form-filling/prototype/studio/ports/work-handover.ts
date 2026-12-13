@@ -6,7 +6,9 @@
 // the registry is keyed by `kind`, so registering again replaces. This folder imports only zod and its own files.
 
 /** What the deactivation tells each module. `to` null: skip (each item to its module's Unassigned, "From <name>"). */
-export type HandoverContext = { firmId: string; firmKey: string; actor: string; leaverId: string; leaverName: string; to: string | null; toName: string | null };
+export type HandoverContext = { firmId: string; firmKey: string; actor: string; leaverId: string; leaverName: string; to: string | null; toName: string | null;
+  /** What each module's `prepare` read before the transaction, by kind (absent: not read, or nothing to read). */
+  prepared?: ReadonlyMap<string, unknown> };
 
 /** One line of the screen's list for this module (at most a few named; the rest counted). */
 export type OpenWork = { kind: string; label: string; count: number; first: string[]; notes: string[] };
@@ -24,6 +26,10 @@ export interface WorkHandoverPort {
   open(db: unknown, c: { firmId: string; firmKey: string; leaverId: string }): Promise<OpenWork>;
   /** Moves the leaver's open work of this kind as `c` says, in the caller's transaction `tx`. Throws to refuse or fail. */
   apply(tx: unknown, c: HandoverContext): Promise<HandoverResult>;
+  /** Optional: reads that must not run inside the transaction (an outside call, e.g. the new host's calendar, AG-4-26
+   *  rule 8), done fresh before it; the result reaches `apply` as `c.prepared.get(kind)`. Never throws (a failed read
+   *  answers what `apply` treats as unread). */
+  prepare?(db: unknown, c: { firmId: string; firmKey: string; leaverId: string; to: string }): Promise<unknown>;
   /** The case side only: how many of the leaver's open cases each colleague (staff id) is on (the smart suggestion). */
   sharedCases?(db: unknown, c: { firmId: string; firmKey: string; leaverId: string }): Promise<Map<string, number>>;
 }

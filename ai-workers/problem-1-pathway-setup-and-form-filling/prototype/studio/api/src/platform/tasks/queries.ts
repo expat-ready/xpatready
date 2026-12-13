@@ -158,7 +158,7 @@ export class TaskQueries {
     // PF-29f p4 review r1 I4: the makers by name (one read), so the task panel says who made it.
     const people = await this.tasks.people(this.deps.db, s.firmId, got.rows.map(maker));
     // AG1-LEAVER (AG-1-50): a task a leaver's hand-over left unassigned says "From <name>".
-    const from = await handedFrom(this.deps.db, s.firmId, "plat.task.handover", ["plat.task.assign", "plat.task.take"], got.rows.map((r) => r.id));
+    const from = await handedFrom(this.deps.db, s.firmId, "plat.task.handover", ["plat.task.assign", "plat.task.take", "plat.task.bulk.reassign"], got.rows.map((r) => r.id));
     return { items: got.rows.map((r) => { const m = maker(r); return { ...this.item({ ...this.tasks.view(r, got.hosts.get(r.id)!, null), createdByPerson: m ? people.get(m) ?? null : null }, e), ...(from.has(r.id) ? { handedFrom: from.get(r.id)! } : {}) }; }), total, ...(capped ? { totalCapped: true } : {}), next: got.next, zone };
   }
 

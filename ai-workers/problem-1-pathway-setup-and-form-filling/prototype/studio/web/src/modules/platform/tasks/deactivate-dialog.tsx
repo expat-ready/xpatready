@@ -8,6 +8,7 @@
 // what still needs a person, or that nothing moved. A refusal is said on its field, with the cursor there.
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { Button, Dialog, Field, Input, Notice, Select } from "@/components/ui/controls";
 import { staffApi, StaffApiError } from "../session";
 import { laterToast, noneWorkToast, OpenTasks, OpenWork, shownKinds, workToast } from "./contract";
@@ -44,6 +45,8 @@ export function LeftWork({ leaver, onHandOver }: { leaver: Leaver; onHandOver: (
       <ul className="list-disc pl-5 text-sm [overflow-wrap:anywhere]" data-left-work>
         {shown.map((k) => <li key={k.kind} data-left-kind={k.kind}>{k.count ? `${k.label}: ${k.count}` : k.label}{k.notes.length ? ` (${k.notes.join("; ")})` : ""}</li>)}
       </ul>
+      {/* Fresh-review nit 4: a type they hosted alone is not cleared by a hand-over: its new host is chosen in its settings. */}
+      {shown.some((k) => k.notes.some((x) => x.includes("Only host"))) ? <p className="mt-1 text-sm" data-left-only-host>A booking type they hosted alone gets its new host in <Link to="/front-office/settings/booking-types" className="text-text-link underline">Settings → Booking types</Link>.</p> : null}
     </Notice>);
 }
 

@@ -897,18 +897,38 @@ export class BookingService {
   /** The service's clock (AG1-LEAVER: which bookings are still to come). */
   clockNow(): Date { return this.ports.clock.now(); }
 
+  /** AG1-LEAVER (fresh-review I1; AG-4-26 rule 8, AG-4-25 rule 1): before the deactivation's transaction, the new host's
+   *  calendar busy blocks over the leaver's future bookings (each with its type's gaps), read fresh (no cache), in spans
+   *  of at most 60 days. `covered`: the spans read, so a booking made after this read (outside them) is not moved on an
+   *  unread calendar. Undefined without a calendar connection. */
+  async handOverBusy(firmId: string, leaverId: string, to: string): Promise<{ busy: CalendarBusy; covered: Range[] } | undefined> {
+    if (!this.ports.calendar) return undefined;
+    const rows = await this.db.foBooking.findMany({ where: firmScope(firmId, { staffId: leaverId, status: { in: ["SCHEDULED", "RESCHEDULED"] as ("SCHEDULED" | "RESCHEDULED")[] }, startsAt: { gt: new Date(this.clockNow().getTime()) } }),
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }], select: { startsAt: true, endsAt: true, typeId: true } });
+    const gaps = new Map<string, { gapBeforeMinutes: number; gapAfterMinutes: number }>();
+    for (const id of [...new Set(rows.map((r) => r.typeId))]) { const t = await withTimings(this.db, firmId, await this.db.foConsultationType.findFirst({ where: firmScope(firmId, { id }) })); if (t) gaps.set(id, t); }
+    const wins = rows.map((r) => { const g = gaps.get(r.typeId) ?? { gapBeforeMinutes: 0, gapAfterMinutes: 0 }; return { from: new Date(r.startsAt.getTime() - g.gapBeforeMinutes * MIN), to: new Date(r.endsAt.getTime() + g.gapAfterMinutes * MIN) }; });
+    const covered: Range[] = [], blocks: Range[] = [];
+    for (const w of wins) { const last = covered.at(-1); if (last && w.to.getTime() - last.from.getTime() <= 60 * DAY) { if (w.to > last.to) last.to = w.to; } else covered.push({ ...w }); }
+    for (const span of covered) blocks.push(...((await this.ports.calendar.busyFor(this.db, firmId, [to], span.from, span.to, { fresh: true })).get(to) ?? []));
+    return { busy: new Map([[to, blocks]]), covered };
+  }
+
   /** AG1-LEAVER (AG-4-54; AG01-29(5)): inside the deactivation's transaction, one future booking of a leaver to `to`,
    *  only if `to` hosts the booking's type and is free then by FO-3's own check (warningsFor: hours, time off, their
    *  calendar, their other bookings; the booker-side rules of notice and window are not the new host's). Never cancels:
    *  not moved → the reason, and the booking stays with the leaver ("Needs a new host"). Moved → the host's change,
    *  its video link, one audit line, the outbox row; `after` (the emails, reminders and calendar events, as a move's)
    *  runs once the deactivation commits. */
-  async handOverHost(tx: Tx, firmId: string, bookingId: string, to: string, actorWord: string): Promise<{ moved: true; after: () => Promise<void> } | { moved: false; why: string }> {
+  async handOverHost(tx: Tx, firmId: string, bookingId: string, to: string, actorWord: string, read?: { busy: CalendarBusy; covered: Range[] }): Promise<{ moved: true; after: () => Promise<void> } | { moved: false; why: string }> {
     const b = await this.lock(tx, firmId, bookingId);
     const type = await withTimings(tx, firmId, await tx.foConsultationType.findFirstOrThrow({ where: firmScope(firmId, { id: b.typeId }) }));
     if (!type.hostStaffIds.includes(to)) return { moved: false, why: "The new person does not host this consultation type" };
     await lockHosts(tx, [to]);
-    const cal = this.ports.calendar ? await this.ports.calendar.busyFor(this.db, firmId, [to], b.startsAt, b.endsAt, { ignoreBookingId: b.id }) : undefined;
+    // The calendar was read fresh before the transaction (handOverBusy); no outside call here (AG-4-26 rule 8). With a
+    // connection, a booking outside what was read is not moved on an unread calendar.
+    if (this.ports.calendar && !read?.covered.some((r) => r.from <= b.startsAt && r.to >= b.endsAt)) return { moved: false, why: "their calendar could not be read: try again" };
+    const cal = read?.busy;
     const busy = (await this.warningsFor(tx, firmId, type, to, b.startsAt, b.id, cal)).filter((w) => w.code === "OUTSIDE_HOURS" || w.code === "CALENDAR_BUSY" || w.code === "OVERLAP");
     // Neutral words (review I2): FO-3's own labels can name another booking's client, whom the reader may not see.
     const said = { OUTSIDE_HOURS: "outside their hours", CALENDAR_BUSY: "their calendar is busy then", OVERLAP: "they have another booking then" } as Record<string, string>;

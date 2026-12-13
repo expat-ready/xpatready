@@ -9,6 +9,7 @@
 //   L4 "skip": each item in Unassigned with "From <name>" (leads, tasks, cases), the booking "Needs a new host";
 //   L5 a sole-host type offers no slots until a host is chosen;
 //   L6 a round-robin rotation no longer includes the leaver, and one of the leaver alone is never emptied (break F1);
+//   L9 the new host's own calendar, read fresh before the transaction (fresh-review I1);
 //   L7 a forced failure in one module moves nothing and the person is still deactivated; a refused choice changes nothing.
 // One scratch database (every migration, PF-3's Sample firms), dropped at the end; PF-0p's fake clock, jobs, mail and
 // arrival for the booking service. Sample people only; no browser, no model call (US$0).
@@ -64,7 +65,14 @@ type Body = { kinds?: Kind[]; count?: number; receivers?: { id: string; name: st
 const HOUR = 3_600_000;
 const now = new Date(Math.ceil((Date.now() + 2 * HOUR) / HOUR) * HOUR);   // the booking service's clock, on the hour
 const clock = new FakeClock(now);
-const bookingPorts = { audit: fakeAudit() as never, clock, jobs: fakeJobs(clock), mail: fakeMail({ clock }), arrival: fakeArrival(), publicBaseUrl: "http://localhost:4431", limits: { bookPerIp: 1000, bookPerFirm: 1000, slotsPerIp: 1000, tokenPerIp: 1000 } };
+// Fresh-review I1: a stand-in calendar (busy blocks per staff id); every read is recorded with its `fresh` flag.
+const calBlocks: { staff: string; from: Date; to: Date }[] = [], calReads: { fresh: boolean }[] = [];
+const calendar = { d: {} as Record<string, unknown>,
+  async busyFor(_db: unknown, _firm: string, ids: string[], from: Date, to: Date, opts: { fresh?: boolean } = {}) {
+    calReads.push({ fresh: !!opts.fresh });
+    return new Map(ids.map((id) => [id, calBlocks.filter((b) => b.staff === id && b.from < to && b.to > from).map((b) => ({ from: b.from, to: b.to }))]));
+  } };
+const bookingPorts = { calendar: calendar as never, audit: fakeAudit() as never, clock, jobs: fakeJobs(clock), mail: fakeMail({ clock }), arrival: fakeArrival(), publicBaseUrl: "http://localhost:4431", limits: { bookPerIp: 1000, bookPerFirm: 1000, slotsPerIp: 1000, tokenPerIp: 1000 } };
 
 try {
   await seedSampleFirms(db);
@@ -218,6 +226,16 @@ try {
   const tasksU3 = await call("GET", "/api/platform/tasks/unassigned", OWNER);
   ok("L4 fail (break F5): a skipped task given to someone and put back in Unassigned by hand carries no \"From\" tag", a1.status === 200 && a2.status === 200
     && (tasksU3.body.items ?? []).some((i) => (i as { id: string }).id === l4task) && tag(tasksU3.body, l4task) === undefined, { a: [a1.status, a2.status], tag: tag(tasksU3.body, l4task) });
+  // Fresh-review I2: the same through the bulk bar (reassign to someone, then back to Unassigned).
+  const L4b = await person("leaver4b", "CASE_OFFICER"), l4btask = await task(L4b, "Bulk leaver task (Sample)");
+  const d4b = await deactivate(L4b, "skip");
+  const tagged4b = tag((await call("GET", "/api/platform/tasks/unassigned", OWNER)).body, l4btask);
+  const bk1 = await call("POST", "/api/platform/tasks/bulk", OWNER, { action: "reassign", ids: [l4btask], assigneeStaffId: U });
+  const bk2 = await call("POST", "/api/platform/tasks/bulk", OWNER, { action: "reassign", ids: [l4btask], assigneeStaffId: null });
+  const tasksU5 = await call("GET", "/api/platform/tasks/unassigned", OWNER);
+  ok("L4 fail (fresh-review I2): a skipped task reassigned through the bulk bar and put back carries no \"From\" tag",
+    d4b.status === 200 && tagged4b === "Sample leaver4b" && bk1.status === 200 && bk2.status === 200
+      && (tasksU5.body.items ?? []).some((i) => (i as { id: string }).id === l4btask) && tag(tasksU5.body, l4btask) === undefined, { tagged4b, bk: [bk1.status, bk2.status], tag: tag(tasksU5.body, l4btask) });
 
   // ---------------------------------------------------------------- L5 a sole-host type offers no slots until a host is chosen
   const slots = async () => (await fetch(`${base}/api/public/firms/sample-firm/book/alone-l1/slots?from=${encodeURIComponent(now.toISOString())}&to=${encodeURIComponent(new Date(now.getTime() + 7 * 24 * HOUR).toISOString())}`)).json() as Promise<{ slots?: unknown[] }>;
@@ -252,6 +270,22 @@ try {
   ok("L6 pass (break F1): a rotation of the leaver alone gets the new owner in their place", d6t.status === 200 && handed6.join() === U, { handed6 });
   ok("L6 fail (break F1): skipped, it is never emptied (it keeps the inactive leaver, so it places no one) and is named as needing people",
     d6s.status === 200 && skipped6.join() === L6s && needs6.includes("No one left in it: choose its people"), { skipped6, needs6 });
+
+  // ---------------------------------------------------------------- L9 the new host's own calendar (fresh-review I1)
+  const L9 = await person("leaver9", "CASE_MANAGER", true), C9 = await person("colleague9", "CASE_MANAGER", true);
+  await hoursAllWeek(C9);
+  const t9 = await type("shared-l9", [L9, C9]);
+  const at9a = new Date(now.getTime() + 70 * HOUR), at9b = new Date(now.getTime() + 73 * HOUR);
+  const b9 = [await booking(t9, L9, at9a), await booking(t9, L9, at9b)];
+  calBlocks.push({ staff: C9, from: at9a, to: new Date(at9a.getTime() + 30 * 60_000) });   // the colleague's own calendar is busy at the first
+  const reads9 = calReads.length;
+  const d9 = await deactivate(L9, { to: C9 });
+  const hosts9 = await hostsOf(b9), why9 = (d9.body.work?.needs ?? []).find((x) => x.id === b9[0])?.why ?? "";
+  const mine9 = calReads.slice(reads9);
+  ok("L9 pass (fresh-review I1): a booking at a time the new host's own calendar is busy stays (\"Needs a new host: their calendar is busy then\"); the free one moves",
+    d9.status === 200 && hosts9[0]!.staff_id === L9 && hosts9[1]!.staff_id === C9 && why9 === "Needs a new host: their calendar is busy then", { hosts9, why9 });
+  ok("L9 fail (fresh-review I1, AG-4-25 rule 1): every calendar read for the hand-over is fresh (no cache); none is made in the transaction (handOverHost takes the read)",
+    mine9.length > 0 && mine9.every((r) => r.fresh), { reads: mine9 });
 
   // ---------------------------------------------------------------- L7 a forced failure in one module moves nothing
   const L7 = await person("leaver7", "CASE_OFFICER"), l7c = await caseId(L7);

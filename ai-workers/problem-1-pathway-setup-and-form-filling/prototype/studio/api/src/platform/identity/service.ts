@@ -31,7 +31,7 @@ import { heldOf } from "../messages/send/mail.ts";
 import { HELD_DAILY_LIMIT } from "../../../../ports/messages.ts";
 import { logPort } from "../observability/log.ts";
 import { handOverOnDeactivate } from "../tasks/handover.ts";
-import { afterWork, applyWork, type WorkOutcome } from "./work-handover.ts";
+import { afterWork, applyWork, prepareWork, type WorkOutcome } from "./work-handover.ts";
 
 type Tx = Prisma.TransactionClient;
 export const IDENTITY_PORT = Symbol("IdentityPort");
@@ -383,6 +383,8 @@ export class PlatformIdentity implements OnModuleInit {
     // AG1-LEAVER: `work` covers every module, tasks included, so the two are never sent together.
     if (body.work !== undefined && body.tasks !== undefined) problem(FIELD_ERROR_STATUS, "Nothing changed", "Send work (all their open work) or tasks, not both.", { code: "INVALID", fields: { work: "Send work or tasks, not both." } });
     let refuse = false, after: (() => Promise<void>)[] = [];
+    // AG1-LEAVER (fresh-review I1): a module's outside reads (the new host's calendar) run fresh before the transaction.
+    const prepared = await prepareWork(this.db, { firmId: actor.firmId, firmKey: actor.firmKey, leaverId: id }, body.work);
     const out = await this.inFirm(actor, async (tx) => {
       const t = await this.target(tx, actor.firmId, id);
       if (t.status === "DEACTIVATED") return problem(409, "Already deactivated", "This person is already deactivated.", { code: "ALREADY_DEACTIVATED" });
@@ -403,7 +405,7 @@ export class PlatformIdentity implements OnModuleInit {
       const tasks = await handOverOnDeactivate(tx, { firmId: actor.firmId, actor: actorWord(actor.staffId), leaverId: t.id }, body.tasks);
       // AG1-LEAVER: "Hand all open work to ___" (or skip), every module in this transaction, never blocking the lock-out:
       // a module's refusal or failure moves nothing and the person is still deactivated (applyWork's savepoint).
-      const work = await applyWork(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId), leaverId: t.id, leaverName: t.displayName }, body.work, true);
+      const work = await applyWork(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId), leaverId: t.id, leaverName: t.displayName, prepared }, body.work, true);
       after = work?.after ?? [];
       await auditStaff(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId), action: "platform.staff.deactivated", entityKey: t.id, summary: "a staff member was deactivated; their sessions ended at once", detail: { staffId: t.id, from: t.status, reason }, before: { status: t.status, deactivationReason: t.deactivationReason }, after: { status: "DEACTIVATED", deactivationReason: reason } });
       await tx.moduleEvent.create({ data: { firmId: actor.firmId, type: EVENT.STAFF_DEACTIVATED, subjectId: t.id, payload: StaffEventPayload.parse({ staffId: t.id }) } });   // last (m8)

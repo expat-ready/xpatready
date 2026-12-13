@@ -25,7 +25,7 @@ const typesOf = (tx: Tx, firmId: string, leaverId: string) => tx.foConsultationT
 const when = (d: Date) => d.toISOString().slice(0, 16).replace("T", " ") + " UTC";
 
 /** The handler, over the app's one booking service (FO-3's availability check is its own). */
-export function bookingWorkHandover(svc: Pick<BookingService, "handOverHost">, now: () => Date): WorkHandoverPort {
+export function bookingWorkHandover(svc: Pick<BookingService, "handOverHost" | "handOverBusy">, now: () => Date): WorkHandoverPort {
   return {
     kind: "bookings",
     keys: ["agent/booking:edit"],
@@ -36,6 +36,7 @@ export function bookingWorkHandover(svc: Pick<BookingService, "handOverHost">, n
       return { kind: "bookings", label: "Future bookings", count: bookings.length, first: bookings.slice(0, FIRST).map((b) => `${b.type.name}, ${when(b.startsAt)}`),
         notes: [...alone.map((t) => `${t.name} (${ONLY_HOST})`), ...(types.length > alone.length ? [`Taken off ${types.length - alone.length === 1 ? "1 shared booking type" : `${types.length - alone.length} shared booking types`}`] : [])] };
     },
+    async prepare(_db, c) { return svc.handOverBusy(c.firmId, c.leaverId, c.to); },
     async apply(t, c: HandoverContext): Promise<HandoverResult> {
       const tx = t as Tx;
       const needs: HandoverResult["needs"] = [], after: (() => Promise<void>)[] = [];
@@ -52,7 +53,7 @@ export function bookingWorkHandover(svc: Pick<BookingService, "handOverHost">, n
       for (const b of await futureOf(tx, c.firmId, c.leaverId, now())) {
         const label = `${b.type.name}, ${when(b.startsAt)}`;
         if (!c.to) { needs.push({ id: b.id, label, why: NEEDS_NEW_HOST }); continue; }
-        const r = await svc.handOverHost(tx, c.firmId, b.id, c.to, c.actor);
+        const r = await svc.handOverHost(tx, c.firmId, b.id, c.to, c.actor, c.prepared?.get("bookings") as Parameters<typeof svc.handOverHost>[5]);
         if (r.moved) { moved++; after.push(r.after); } else needs.push({ id: b.id, label, why: `${NEEDS_NEW_HOST}: ${r.why}` });
       }
       return { kind: "bookings", moved, unassigned: 0, needs, after };
@@ -61,4 +62,4 @@ export function bookingWorkHandover(svc: Pick<BookingService, "handOverHost">, n
 }
 
 /** Joins the registry (the booking feature's service, at start-up). */
-export function registerBookingWorkHandover(svc: Pick<BookingService, "handOverHost">, now: () => Date): void { registerWorkHandover(bookingWorkHandover(svc, now)); }
+export function registerBookingWorkHandover(svc: Pick<BookingService, "handOverHost" | "handOverBusy">, now: () => Date): void { registerWorkHandover(bookingWorkHandover(svc, now)); }

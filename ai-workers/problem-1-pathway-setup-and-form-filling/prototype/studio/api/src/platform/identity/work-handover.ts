@@ -90,7 +90,19 @@ async function suggest(db: DbLike, firmId: string, firmKey: string, leaver: { id
  *  A chosen person who may not take it all → 422 on `work` (the whole request refused, nothing changed). With
  *  `keepLockOut`, a module's refusal or failure rolls every module back to the savepoint and is answered as `failed`;
  *  without it, it is thrown (the caller's transaction ends). Returns the outcome and the after-commit work. */
-export async function applyWork(tx: Tx, c: { firmId: string; firmKey: string; actor: string; leaverId: string; leaverName: string }, raw: unknown, keepLockOut: boolean): Promise<{ outcome: WorkOutcome; after: (() => Promise<void>)[] } | null> {
+/** Before the transaction (fresh-review I1): each module's outside reads for a hand-over to one person (the new host's
+ *  calendar); nothing for "skip", a bad choice (applyWork refuses it) or a bad id. Never throws. */
+export async function prepareWork(db: DbLike, c: { firmId: string; firmKey: string; leaverId: string }, raw: unknown): Promise<Map<string, unknown>> {
+  const out = new Map<string, unknown>(), p = WorkChoice.safeParse(raw);
+  if (!p.success || p.data === "skip" || !UUID.test(c.leaverId)) return out;
+  for (const h of workHandovers()) {
+    if (!h.prepare) continue;
+    try { out.set(h.kind, await h.prepare(db, { ...c, leaverId: c.leaverId.toLowerCase(), to: p.data.to })); } catch { /* unread: apply treats it so */ }
+  }
+  return out;
+}
+
+export async function applyWork(tx: Tx, c: { firmId: string; firmKey: string; actor: string; leaverId: string; leaverName: string; prepared?: ReadonlyMap<string, unknown> }, raw: unknown, keepLockOut: boolean): Promise<{ outcome: WorkOutcome; after: (() => Promise<void>)[] } | null> {
   if (raw === undefined) return null;
   const p = WorkChoice.safeParse(raw);
   if (!p.success) refused("Choose who gets their open work, or skip.", "Choose a colleague, or leave their work unassigned.");   // plain words, never zod's (break F8)
@@ -142,13 +154,14 @@ export class WorkHandover {
     if (extra.length) throw new HttpException({ type: "https://expatready.local/problems/work-handover-refused", title: "Nothing changed", status: FIELD_ERROR_STATUS, detail: "This request takes only work.", code: "INVALID",
       fields: Object.fromEntries(extra.map((k) => [k, "Not a field of this request."])) }, FIELD_ERROR_STATUS);
     const leaverId = id.toLowerCase();
+    const prepared = await prepareWork(this.db, { firmId: s.firmId, firmKey: s.firmKey, leaverId }, body.work);   // outside reads first (fresh-review I1)
     const done = await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`select id from platform_firm where id = ${firmScope(s.firmId).firmId}::uuid for no key update`;   // as PF-6's staff changes
       const t = await tx.platformStaff.findFirst({ where: firmScope(s.firmId, { id: leaverId }), select: { id: true, displayName: true, status: true } });
       if (!t) return notInFirm("staff member");
       if (t.status !== "DEACTIVATED") problem(409, "Not deactivated", "Their work is handed over when they are deactivated.", { code: "NOT_DEACTIVATED" });
       if (body.work === undefined) refused("Choose who gets their open work, or skip.", "Choose a colleague, or skip.");
-      return applyWork(tx, { firmId: s.firmId, firmKey: s.firmKey, actor: actorWord(s.staffId), leaverId: t.id, leaverName: t.displayName }, body.work, true);   // a module's failure answers "Nothing was moved", never a 500 (break F4)
+      return applyWork(tx, { firmId: s.firmId, firmKey: s.firmKey, actor: actorWord(s.staffId), leaverId: t.id, leaverName: t.displayName, prepared }, body.work, true);   // a module's failure answers "Nothing was moved", never a 500 (break F4)
     });
     await afterWork(done!.after);
     return { staffId: leaverId, work: done!.outcome };
