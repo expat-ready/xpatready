@@ -6,4 +6,4 @@ The Lead's hand-over (tools/handover.sh) rewrites this line and STATE.md's toget
 reports to both from here (never a hard-coded id); the Lead rewrites `current_desk:` when a new desk starts.
 
 current_lead: local_0be79908-a29f-4357-931d-c0894b9b6150 Lead 4 · 13 Dec 10:52 IST (took over from Lead 3 local_1d1b6069, past its 50% context line (P-565); Lead 3 confirmed "take over now" 10:59 IST; started by Founder desk 2 on Lead 3's request)
-current_desk: local_4a7afa2b-1535-4b22-a53d-ec9591045254 Founder desk 2 · 13 Dec 09:33 IST (desks number from 1 on this account; recorded by Lead 2 13 Dec 09:59 IST)
+current_desk: local_67590663-e926-40be-b7f1-4235197d98b0 Founder desk 3 · 13 Dec 11:06 IST (Opus 5.5 medium; founder 13 Dec ~10:55 IST: no session on Fable 5.2; took over from Founder desk 2 local_4a7afa2b; recorded by Lead 4)
