@@ -53,3 +53,15 @@ code reaches the server.
 **9/10, no 0: pass.** To reach 10, run the new check with `JOURNEY_STRICT=1` and record LCP and CLS.
 
 Could not test: a real screen reader, 200 % zoom by hand, or an unaided walk by an intended user (D17/D20 stay with the founder).
+
+---
+
+## Round 2 (head 1b72d67ea85bb6d987401edc3428f3e1d7653a5c, :4576, diff only)
+I walked the paths the diff touches again, keyboard only (probe 10/10, plus the PR check 19/19):
+* Merge: open is silent; held Enter goes to step 2 only, focused and announced; Back is focused and announced; a stale
+  refusal then Reload goes to step 1, focused and announced; reopening the same pair or another pair after a move is
+  silent, with focus on the dialog box; the first move after that is focused and announced.
+* Import: New import marks "1. File" current; after an upload, "2. Columns" is current and "1. File" no longer is (S6).
+* The round 1 Nit is closed by S6. Every other row is unchanged from round 1.
+
+**9/10, no 0: pass.** Speed stays ½: LCP and CLS were not measured (`JOURNEY_STRICT` was not run).

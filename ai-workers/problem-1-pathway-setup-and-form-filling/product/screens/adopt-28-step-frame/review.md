@@ -80,3 +80,51 @@ Journey test (reviewer): `journey-test-reviewer-2026-12-13.md`, **9/10, pass**.
 **Verdict: Approve** (no open Important; Nit 1 is optional).
 
 Reviewer: Approve 764bef3b9fe82f1f25c6a07bac59e5f785caec51
+
+---
+
+# Round 2 (diff only, P-277: reviewing only the diff since round 1)
+
+Head `1b72d67ea85bb6d987401edc3428f3e1d7653a5c`. Scope: `git diff 764bef3b9f..1b72d67ea8 -- …/prototype`, which is 2 files:
+`studio/web/src/components/ui/step-frame.tsx` (+5 −3) and `studio/tests/check_adopt28_step_frame_browser.ts` (+19). The
+other changed files are review records. Isolated copy :4576 (DB `xr_studio_screens_sf3`, PLATFORM_IDENTITY=local), never :4400.
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+## Earlier points
+* **Round 1 Nit 1 (no test of the import half): fixed.** `check_adopt28_step_frame_browser.ts:120-135` adds S6. The pass
+  line needs exactly one `li[aria-current=step]` on `/platform/import/new`, with the exact text "1. File". The fail line
+  waits for `[data-step="columns"]` after an upload and then needs exactly one current step, with the exact text
+  "2. Columns". The fail is a real fail: on the File page the same predicate is false ("1. File" ≠ "2. Columns"). If the
+  import list lost `aria-label="Steps"` or `aria-current`, the count would be 0, and if `aria-current` stayed on step 1,
+  the text would be wrong. If the page never advanced, `waitFor` would throw and the run would exit non-zero. The source
+  name is unique per run (`Step frame ${run}`), so S6 does not hit the saved-mapping reuse that stops a second pf10s run.
+* **Break m1 (the heading focused itself when first drawn after a move): fixed (root cause).** `step-frame.tsx:44-45`.
+  `shown` starts at the `at` value from mount. The effect returns while `shown.current === at`, so a mount never moves
+  focus. Focus moves only when `at` differs from the last value seen and `moved` is true. If `at` changes while `moved`
+  is false (the pair reset), `shown` is updated silently. React StrictMode's second run of the effect also sees
+  `shown === at`, so it stays silent too.
+* **Break m4 (step name as React key): fixed.** `step-frame.tsx:24` now uses ``key={`${i}-${s}`}``.
+
+## Main's behaviour kept (live on :4576, keyboard only, scratch probe `/tmp/claude-0/s/686712496706/scratchpad/probe.mts`, 10/10)
+* Open: step 1, live line "", focus on the dialog box (not the heading).
+* Held Enter on Next (three keydowns, one keyup): step 2 only, focus on "Step 2 of 3: What moves", live line the same.
+* Back: step 1, focused and announced "Step 1 of 3: Choose what to keep".
+* Stale refusal: I bumped `updated_at` on both people at step 3 and pressed Merge 2 people. The dialog said "One of these
+  records changed. Reload to see it." Reload went to step 1, with focus on the heading and the live line "Step 1 of 3:
+  Choose what to keep". The heading stays mounted through the reload, so `at` 2→0 fires the effect.
+* Reopen the same pair after a move (Escape on step 2): step 1, silent, focus on the dialog box.
+* Reopen for another pair after a move: step 1, silent, focus on the dialog box. The first Next in the new pair focuses and
+  announces "Step 2 of 3: What moves" again.
+* No page error.
+
+## Tests run (on :4576)
+`check_adopt28_step_frame_browser.ts`: 19/19 (S6 pass and fail both green). I did not rerun pf10s or fo9s: the diff does
+not touch their code, and the builder reports 21/21 (fresh DB) and 25/25.
+
+## Journey test (reviewer, round 2)
+`journey-test-reviewer-2026-12-13.md`, Round 2 section: **9/10, pass.** Speed stays ½ because LCP and CLS were not measured.
+
+**Verdict: Approve** (no open Important; round 1's Nit and break m1 and m4 are fixed).
+
+Reviewer: Approve 1b72d67ea85bb6d987401edc3428f3e1d7653a5c
