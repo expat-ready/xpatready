@@ -61,3 +61,14 @@
 * An intended user's unaided walk: D17 and D20 stay with the founder.
 * axe on the representative review page.
 * Two tabs starting the same stage. The stale-version guard is unchanged by this diff.
+
+## Round 2 re-score (head 077946cfc, scripted browser lines of `check_minor_batch_s3.ts` on rv3 :4443, 22/22)
+* Journeys 1-3 again:
+  * The dialog now says "2 forms: IMM 5476, IMM 5710; 3 more …", which is what the new stage lists.
+  * The UCI field opens empty.
+  * Each typed date reads as the case will show it: "Mon 31 May 2027", "Sun 1 Nov 2026 (weekend) Missed", "Sun 30 May 2027 (weekend)", and for 1800 "Can't set from the date typed below: … between 1950 and 2100".
+* Representative review page: "Ticked, but 0 of 3 …" and "Round 1, sent back · Round 2, under review".
+* Score changes:
+  * Plain words, feedback and state, correct data, and error recovery each rise to 1.
+  * Accessibility and screen sizes stays ½ (pre-existing CLS at 400 px and focus after Escape).
+* **Total: 9.5/10, a pass.** No criterion is at 0.

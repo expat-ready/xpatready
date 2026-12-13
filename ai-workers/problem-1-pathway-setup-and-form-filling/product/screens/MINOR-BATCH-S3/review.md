@@ -8,18 +8,10 @@ Isolated copy rv3 on :4443 (configured checkpoint, live AI off, US$0, no priced 
 Verdict: **Ship after fixes** (that is, Changes). Journey score 7.5/10 (`journey-test-reviewer-2026-12-13.md`).
 
 ## What I ran
-* `tests/check_minor_batch_s3.ts 4443 xr_studio_rv3`: **15/15, exit 0**. That is the builder's 14 plus the "configured checkpoint loads" setup line.
-* My own probes, written in the scratchpad and deleted afterwards:
-  * Add-a-form coverage against a real copy, for every addable "fills" form on a two-person Visitor visa case: 6/6 equal. IMM 0008 is 43 = 43, IMM 1295 is 50 = 50, IMM 5707 is 26 = 26.
-  * Start next stage through the API.
-  * The dialog in a browser at 1440, 1024 and 400 px, and by keyboard.
-* Mutation: I did not rerun the builder's stash run (5/12 on main). I read each line against its fix (see Important 4).
-* Left-open rows: their reasons hold. GitHub REST shows these PRs open and touching the named files:
-  * #6883: `readiness.tsx` and `questionnaire.tsx`.
-  * #6833: `filing-changes.tsx`.
-  * #6885: `contracts/runtime.ts`, `api/src/runtime.ts` and `questionnaire.tsx`.
-  * #6891: `person-link.ts`.
-  * QA-346 also needs the founder's reading of BR-5.
+* `tests/check_minor_batch_s3.ts 4443 xr_studio_rv3`: **15/15, exit 0** (the builder's 14 plus the checkpoint load).
+* My own probes (scratchpad, deleted): add-a-form coverage against a real copy for every "fills" form on a two-person Visitor visa case, 6/6 equal (IMM 0008 43 = 43, IMM 1295 50 = 50, IMM 5707 26 = 26); Start next stage through the API; the dialog at 1440, 1024 and 400 px and by keyboard.
+* Mutation: not rerun (builder: 5/12 on main); each line read against its fix (Important 4).
+* Left-open rows: reasons hold. Open PRs touch the named files: #6883 (`readiness.tsx`, `questionnaire.tsx`), #6833 (`filing-changes.tsx`), #6885 (`contracts/runtime.ts`, `api/src/runtime.ts`, `questionnaire.tsx`), #6891 (`person-link.ts`); QA-346 also needs the founder's reading of BR-5.
 
 ## Findings
 
@@ -67,13 +59,8 @@ QA-371 on the panel:
 * The NOT_STARTED and ended stages are unchanged.
 * The only fault is Important 2.
 
-## D1–D20 (only the ones this batch touches; the rest are unchanged by the diff)
-* D3 plain, true words: **not met** (Important 1, 2 and 3).
-* D5 correct data: **partly** (Important 2).
-* D9 states: **partly** (no Missed, Important 3).
-* D12 tests prove the rules: **partly** (Important 4, Nit 6).
-* D14 sizes: met (no sideways scroll at 400, 1024 or 1440 px).
-* D17 and D20: simulated only.
+## D1–D20 (only those this batch touches)
+D3 true words **not met** (Important 1-3) · D5 correct data **partly** (Important 2) · D9 states **partly** (Important 3) · D12 tests prove rules **partly** (Important 4, Nit 6) · D14 sizes met · D17, D20 simulated only. (Round 1; after round 2 all met.)
 
 ## BIC table (only those touched; others N/A to this batch)
 | BIC | Result | Evidence |
@@ -86,15 +73,26 @@ QA-371 on the panel:
 | BIC-20 Accessible and keyboard-complete | Partly | Pre-existing 7 and 8 |
 
 ## Could not check
-* A real screen reader.
-* axe on the review page: I did not build a review round in the browser.
-* The C6.17 and C7.8 acceptance packs: the builder's run was still pending.
-* Graph (P-86): not rerun; the builder reports `graph.mjs --check` exit 0.
+A real screen reader; axe on the review page; the C6.17 and C7.8 acceptance packs (builder's run pending); graph (P-86) not rerun (builder: `graph.mjs --check` exit 0).
 
 ## Questions (left-out work, P-582)
-* QA-346 (BR-5 reading) and QA-371's last-stage key detail both wait on the founder, as the PR says.
-* QA-358, QA-409 and QA-413 wait on open PRs.
+QA-346 (BR-5 reading) and QA-371's last-stage key detail wait on the founder; QA-358, QA-409 and QA-413 wait on open PRs.
 
-**Verdict: Block** until Important 1 to 4 are fixed (they have clear fixes, so the REVIEW.md verdict is Changes).
+Round 1 verdict: Changes 5c04b3e0c806f2c11e0faddfb9802881d401063f (Important 1 to 4 open).
 
-Reviewer: Changes 5c04b3e0c806f2c11e0faddfb9802881d401063f
+## Round 2 (diff only: `git diff 5c04b3e0c..077946cfc`, 13 Dec 2026)
+**0 Important, 0 Nit, 0 Pre-existing** new. Own copy rv3 on :4443: `check_minor_batch_s3.ts` **22/22, exit 0** (the builder's 21 plus the checkpoint load).
+* Important 1 (QA-372): **fixed at the root.** `case-stages.ts:204-207` hands the firm record's application answers to the next application, so IMM 5476 applies at once. The dialog reads "2 forms: IMM 5476, IMM 5710; 3 more if the answers call for them: IMM 5409, IMM 5475, IMM 5707", the same as the new stage's list. The check line now requires an exact match, so it fails without the fix.
+* Important 2: **fixed.** `case-stages.ts:188` pre-fills the dialog from stored values only, while the panel still shows "the client's answer now". The new check line "QA-371 (review I-2)" passes.
+* Important 3: **fixed at the root.** `?valid_until=` is read by a strict schema, then `checkKeyDetails`, then `showDeadline(deadlineOf(…))` (`case-stages.ts:231-245`). The browser's own arithmetic is gone (`stages.tsx:168-173, 195-198`). Read on the copy:
+  * "Mon 31 May 2027"
+  * "Sun 1 Nov 2026 (weekend) Missed"
+  * "Sun 30 May 2027 (weekend)"
+  * 1800-01-01: "Can't set from the date typed below: … between 1950 and 2100"
+* Important 4: **fixed.** A real round 2 is built and ticked by the representative, and the page is read. "Ticked, but 0 of 3 …" shows on the documents item. The history reads "Round 1, sent back · Round 2, under review". The line compares the shown words with the live state, so it fails if the wiring is removed.
+* Nit 5 (by-hand count in the panel): still open. Deferring it until #6883 lands is accepted, and a Nit does not block. Nit 6: the weekday is now asserted.
+* Also in the diff and read: breaker F5 (by hand follows the copy's own result, 22 = 22 on IMM 0008) and F6 (the added day shown in UTC, as the server records it). No new problem in either.
+
+**Verdict: Approve** (no open Important).
+
+Reviewer: Approve 077946cfc486a2e3fc1c8533e71f6d6bd4b6833d
