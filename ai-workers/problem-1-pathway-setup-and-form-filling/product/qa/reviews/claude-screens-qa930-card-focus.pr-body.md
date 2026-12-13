@@ -21,13 +21,13 @@ Row's Done when, word for word: "The suite waits on the focus state, with a fail
 * Fail step: "FO-7s2 K fail: a refusal that never takes focus is caught by the wait (QA-930)". PASS.
 * FAILS when the `ref` focus line is removed: see Mutation. PASS (54/55, exit 1).
 * 10 runs in a row exit 0: **10 PASS, 0 FAIL** (55/55 each).
-* With CPU throttled 4x exit 0: **CPU4X_RESULT**.
+* With CPU throttled 4x exit 0: **10 PASS, 0 FAIL** (55/55 each, `CPU_THROTTLE=4`).
 * `section.tsx` not touched by the fix (only reverted after the mutation), so no breaker (row: breaker only if it is touched).
 
 Mutation: section.tsx's refusal focus `(said ? refused.current : button.current)?.focus()` → `(said ? null : button.current)?.focus()` -> "FO-7s2 K pass: after the refusal, focus is on its words, never the page (review m2)" fails (54/55, exit 1, fresh copy rebuilt from the mutated code); restored.
 
 ## Checks and results
-* `tests/check_fo7s2_card_browser.ts` on an isolated copy (qa930, :4931, live AI off, PLATFORM_IDENTITY=local) at 3101c5e584: 55/55, exit 0; then 10 in a row exit 0; then 10 with `CPU_THROTTLE=4` (CPU4X_SUMMARY).
+* `tests/check_fo7s2_card_browser.ts` on an isolated copy (qa930, :4931, live AI off, PLATFORM_IDENTITY=local) at 3101c5e584: 55/55, exit 0; then 10 in a row exit 0; then 10 with `CPU_THROTTLE=4` (10 of 10 exit 0, 55/55 each).
 * `graph.mjs --check` exit 0; `count-any` 413 = 413.
 * Reviews: REVIEW_RESULT
 
