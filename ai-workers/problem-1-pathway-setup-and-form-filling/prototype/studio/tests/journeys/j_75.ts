@@ -9,8 +9,8 @@
 //   W5 the Case Manager adds a task with no owner on a prospect → the Tasks entry's count names unassigned tasks in words;
 //   W6 Unassigned tasks → the Case Officer takes it; the Case Manager's later Take it reads "<name> already has this task";
 //   W7 Unassigned cases → the Case Officer takes a case that has no officer and is its officer now;
-//   W8 the Owner opens a colleague with 3 open tasks → Deactivate → "Give their open tasks to" the Case Manager → Reassign
-//      and deactivate → the toast "… 3 open tasks moved to <Case Manager>" → the Case Manager's My Tasks lists the 3;
+//   W8 the Owner opens a colleague with 3 open tasks → Deactivate → "Hand all open work to" the Case Manager → Hand over
+//      and deactivate → the toast "… 3 open items moved to <Case Manager>" → the Case Manager's My Tasks lists the 3;
 //   W9 axe on My Tasks and the hand-over dialog; no page error; the walk ends at R1.76's first step: the Case Officer is
 //      on the same lead's page (its notes are R1.76's).
 // Sample people and records only (made for this walk, labelled Sample); US$0, no model call, live AI off.
