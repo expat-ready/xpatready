@@ -1,0 +1,15 @@
+// AG1-LEAVER (AG-1-50): "From <name>" on the Unassigned lists. A record a leaver's hand-over skipped carries the leaver's
+// name in its hand-over audit line (`detail.fromName`, `detail.to` null); the list reads the record's latest such line.
+// No column: the audit trail is the record (append-only), so no migration (the row's "no migration").
+import type { Prisma } from "@prisma/client";
+import { firmScope } from "../firm-scope.ts";
+
+/** For each id, the leaver's name when the record's latest `action` line put it in Unassigned. */
+export async function handedFrom(db: Pick<Prisma.TransactionClient, "$queryRaw">, firmId: string, action: string, ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const rows = await db.$queryRaw<{ key: string; name: string | null; to: string | null }[]>`
+    select distinct on (entity_key) entity_key as key, detail->>'fromName' as name, detail->>'to' as to from audit_event
+     where firm_id = ${firmScope(firmId).firmId}::uuid and action = ${action} and entity_key = any(${ids}::text[])
+     order by entity_key, at desc, id desc`;
+  return new Map(rows.filter((r) => r.to === null && r.name).map((r) => [r.key, r.name!]));
+}
