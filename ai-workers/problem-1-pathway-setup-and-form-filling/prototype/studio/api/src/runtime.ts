@@ -314,7 +314,8 @@ export class Runtime {
       clientTypeOf: async (tx, combinationId) => ((await groupOfCombination(tx, combinationId)) === "corporate" ? "CORPORATE" : "INDIVIDUAL"),
       // RQ-07 part 2: "New case from this case" links through part 1's own rules (case-links.ts).
       mayLinkFrom: (caseId) => new CaseLinks(this.db).mayLinkFrom(ctx, caseId),
-      linkOpening: (tx, opened, l) => new CaseLinks(this.db).linkOpening(tx, ctx, opened, l.caseId, l.kind) }, ctx, clientId, b);
+      linkOpening: (tx, opened, l) => new CaseLinks(this.db).linkOpening(tx, ctx, opened, l.caseId, l.kind),
+      openingLinkOf: (caseId) => new CaseLinks(this.db).openingLinkOf(ctx, caseId) }, ctx, clientId, b);
   }
 
   /** `inTx` (FO-8): a step run last inside the opening's transaction; a refusal there leaves nothing written. */

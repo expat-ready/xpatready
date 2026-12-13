@@ -68,11 +68,14 @@ const R = sql(`select id from platform_staff where actor_id = 'user-R'`);
 const signIn = async (firmKey: string, actorId: string): Promise<string> => {
   const r = await api(null, "POST", "/platform/session/local", { firmKey, actorId, secondStep: true });
   if (r.body?.token) return r.body.token as string;
-  console.error(`STOP  local sign-in refused for ${actorId} (start the copy with PLATFORM_IDENTITY=local): ${r.text.slice(0, 300)}`); process.exit(2);
+  console.error(`STOP  local sign-in refused for ${actorId} (start the copy with PLATFORM_IDENTITY=local): ${r.text.slice(0, 300)}`);
+  if (typeof putBack === "function") putBack();   // the stand-in role's keys, as they were
+  process.exit(2);
 };
 const ROLE = "BILLING_FINANCE";
 const roleKeys = () => sql(`select string_agg(permission_key, ',' order by permission_key) from platform_role_permission where role = '${ROLE}'`);
 const keysBefore = roleKeys();
+const putBack = () => sql(`delete from platform_role_permission where role = '${ROLE}'; insert into platform_role_permission (role, permission_key) select '${ROLE}', unnest(string_to_array('${keysBefore}', ','))`);
 sql(`delete from platform_role_permission where role = '${ROLE}' and permission_key = 'agent/case:view.all';
   insert into platform_role_permission (role, permission_key) values ('${ROLE}', 'agent/case:view.own'), ('${ROLE}', 'agent/case:create') on conflict do nothing`);
 const limitedStaff = await db.platformStaff.create({ data: { firmId: A, actorId: `rq07bw-limited-${run}`, email: `rq07bw-limited-${run}@sample.invalid`, displayName: "Sample limited" } });
@@ -115,6 +118,12 @@ try {
     page.url().includes(`/clients/${clientId}`) && (await page.locator("[data-new-case-link-kind]").inputValue()) === "RELATED" && (await page.locator("[data-new-case-panel]").innerText()).includes(`Linked to ${xNo}`), page.url());
   await page.locator("[data-new-case-cancel]").click();
   ok("RQ-07-P2 W1 pass: Cancel closes the panel and nothing is opened", (await page.locator("[data-new-case-panel]").count()) === 0 && casesOf() === 1 && linksOf(X) === 0);
+  // Break F1: a hand-made address naming another number shows the server's number for the case the link goes to.
+  await page.goto(`${BASE}/clients/${clientId}?newCaseFrom=${X}&kind=RELATED&fromNumber=C-9999-99999`);
+  const kindLabel = page.locator(`label:has-text("Linked to ${xNo}")`); await kindLabel.waitFor({ timeout: 60_000 });
+  ok("RQ-07-P2 W1 fail (break F1): an address with a made-up number still names the earlier case by its own number (read from the server), and the preset leaves the address",
+    (await page.locator("[data-new-case-panel]").innerText()).includes(`Linked to ${xNo}`) && !(await page.locator("[data-new-case-panel]").innerText()).includes("C-9999-99999") && !page.url().includes("newCaseFrom"), page.url());
+  await page.locator("[data-new-case-cancel]").click();
   // The source withdrawn → "re-application of".
   const wd = await api(TA, "POST", `/runtime/cases/${X}/withdraw`, { reason: "Client withdrew (Sample)", withdrawnOn: "2026-12-01" });
   ok("RQ-07-P2 setup: the source case is withdrawn (Sample)", wd.status < 300, [wd.status, wd.text.slice(0, 200)]);
@@ -130,6 +139,12 @@ try {
   const Y = page.url().split("/cases/")[1]?.slice(0, 36) ?? "", yNo = sql(`select case_number from runtime_case where id = '${Y}'`);
   ok("RQ-07-P2 W1 pass: Open makes one new case for the same client and one ACTIVE re-application link from it to the source; the page moves to it",
     casesOf() === 2 && sql(`select from_case_id || '|' || to_case_id || '|' || kind || '|' || status from case_link where from_case_id = '${Y}'`) === `${Y}|${X}|REAPPLICATION_OF|ACTIVE`, [casesOf(), Y]);
+  // Review r1 I-2: Back from the new case returns to the client page with no panel open (the preset left the address).
+  await page.goBack();
+  await page.locator("[data-client-page]").waitFor({ timeout: 60_000 });
+  await page.locator("[data-new-case]").waitFor({ timeout: 30_000 });
+  ok("RQ-07-P2 W1 fail (review r1 I-2): Back after Open shows the client page with no New case panel and no preset in the address; no second case",
+    (await page.locator("[data-new-case-panel]").count()) === 0 && !page.url().includes("newCaseFrom") && casesOf() === 2 && linksOf(X) === 1, page.url());
   // W2: the badge both ways.
   await openCase(page, Y);
   const onY = page.locator(`[data-case-link="${xNo}"]`); await onY.waitFor({ timeout: 30_000 });
@@ -158,10 +173,13 @@ try {
   await page.locator("[data-case-link-end-no]").waitFor({ timeout: 10_000 });
   await axe(page, "the End link confirm (1440)"); await shot(page, "end-confirm");
   await page.locator("[data-case-link-end-no]").click();
-  ok("RQ-07-P2 W3 fail: Keep it leaves the link ACTIVE and the badge as it was", sql(`select status from case_link where from_case_id = '${Y}'`) === "ACTIVE" && (await page.locator(`[data-case-link="${xNo}"]`).count()) === 1);
+  const backOnEnd = await page.evaluate(() => document.activeElement?.hasAttribute("data-case-link-end") ?? false);
+  ok("RQ-07-P2 W3 fail: Keep it leaves the link ACTIVE and the badge as it was, the focus back on End link (review r1 N-3)", backOnEnd && sql(`select status from case_link where from_case_id = '${Y}'`) === "ACTIVE" && (await page.locator(`[data-case-link="${xNo}"]`).count()) === 1);
   await page.locator(`[data-case-link="${xNo}"] [data-case-link-end]`).click();
   await page.locator("[data-case-link-end-yes]").click();
   const earlier = page.locator("[data-case-links-earlier]"); await earlier.waitFor({ timeout: 30_000 });
+  const onBox = await page.evaluate(() => document.activeElement?.hasAttribute("data-case-links") ?? false);
+  ok("RQ-07-P2 W3 pass (review r1 N-3): after End it the focus is on the linked cases, never on the page body", onBox);
   await earlier.locator("summary").click();
   const endedLine = page.locator(`[data-case-link-ended="${xNo}"]`); await endedLine.waitFor({ timeout: 10_000 });
   const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -172,7 +190,7 @@ try {
   ok("RQ-07-P2 W4 pass: no page error in the walk", errs.length === 0, errs);
 } finally {
   await browser.close();
-  sql(`delete from platform_role_permission where role = '${ROLE}'; insert into platform_role_permission (role, permission_key) select '${ROLE}', unnest(string_to_array('${keysBefore}', ','))`);
+  putBack();
   ok("RQ-07-P2 teardown: the stand-in role's keys are put back as they were", roleKeys() === keysBefore);
   await db.$disconnect();
 }

@@ -106,6 +106,15 @@ export class CaseLinks {
     await this.audit(tx, ctx, from, "case.link.created", `Opened as ${KIND_WORDS[kind]} ${to.caseNumber}`, { linkId: row.id, toCaseId: to.id, toCaseNumber: to.caseNumber, kind, opening: true });
   }
 
+  /** Review r1 I-1: the link a case was opened with (linkOpening's own audit line names it), or null; a retry of the
+   *  opening's create-request key must ask for the same one. */
+  async openingLinkOf(ctx: StaffContext, caseId: string): Promise<{ caseId: string; kind: string } | null> {
+    const [row] = await this.db.$queryRaw<{ to_case_id: string; kind: string }[]>`select l.to_case_id::text, l.kind::text from audit_event a
+      join case_link l on l.id = (a.detail->>'linkId')::uuid and l.firm_id = ${ctx.firmId}::uuid
+      where a.action = 'case.link.created' and a.entity = 'case' and a.entity_key = ${caseId} and a.detail->>'opening' = 'true' limit 1`;
+    return row ? { caseId: row.to_case_id, kind: row.kind } : null;
+  }
+
   /** POST cases/:id/links/:link/end: ends a link of this case, once; it stays on record (AG-7-53 rule 4). */
   async end(ctx: StaffContext, caseId: string, linkId: string): Promise<CaseLinksView["links"][number]> {
     const scope = await caseScope(this.db, ctx);

@@ -30,8 +30,6 @@ export const LINK_FROM_WORDS: Record<LinkFromKind, string> = { REAPPLICATION_OF:
 const wordsOf = (l: Line) => (l.direction === "from" ? FROM_WORDS : TO_WORDS)[l.kind];
 /** "9 May 2029" (P-407), never ISO. */
 const dayOf = (at: string) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-/** A case number as the app writes it; anything else is never shown (the panel reads it from the address). */
-export const CASE_NUMBER = /^C-\d{4}-\d{5}$/;
 
 export function useCaseLinks(caseId: string) {
   const token = useStaffToken();
@@ -56,30 +54,40 @@ export function CaseLinksLine({ caseId }: { caseId: string }) {
   const [busy, setBusy] = React.useState(false);
   const [refusal, setRefusal] = React.useState<string | null>(null);
   const confirmRef = React.useRef<HTMLButtonElement>(null);
-  React.useEffect(() => { if (asking) confirmRef.current?.focus(); }, [asking]);
-  if (!q.data) return null;   // no staff session, still loading, or refused: the header stays as it was
+  const boxRef = React.useRef<HTMLDivElement>(null);
+  /** Review r1 N-3: after Keep it the focus goes back to that link's End link; after End it, to the links' box. */
+  const backTo = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (asking) { confirmRef.current?.focus(); return; }
+    const to = backTo.current; backTo.current = null;
+    if (to === "box") boxRef.current?.focus();
+    else if (to) boxRef.current?.querySelector<HTMLButtonElement>(`[data-case-link-end="${to}"]`)?.focus();
+  }, [asking, q.data]);
+  // Review r1 N-2: a failed read says so, never looks like "no links".
+  if (q.isError) return <p className="mt-1 text-sm text-text-muted" data-case-links-error>Linked cases could not be loaded. <Button size="sm" variant="secondary" busy={q.isFetching} onClick={() => void q.refetch()}>Try again</Button></p>;
+  if (!q.data) return null;   // no staff session, or still loading: the header stays as it was
   const active = q.data.links.filter((l) => l.status === "ACTIVE"), ended = q.data.links.filter((l) => l.status === "ENDED");
   if (!active.length && !ended.length) return null;
   async function end(l: Line) {
     setBusy(true); setRefusal(null);
     try {
       await staffApi(`/runtime/cases/${encodeURIComponent(caseId)}/links/${encodeURIComponent(l.id)}/end`, { method: "POST" });
-      setAsking(null);
+      backTo.current = "box"; setAsking(null);
       toast.push({ tone: "ok", text: `The link to ${l.other.caseNumber} has ended. It stays under Earlier links.` });
       void qc.invalidateQueries({ queryKey: ["pf", "case-links"] });
     } catch (e) { setRefusal(e instanceof Error && e.message ? e.message : "The link could not be ended. Try again."); }
     setBusy(false);
   }
   return (
-    <div className="mt-1 space-y-1 text-sm" data-case-links>
+    <div ref={boxRef} tabIndex={-1} aria-label="Linked cases" role="group" className="mt-1 space-y-1 text-sm outline-none" data-case-links>
       {active.map((l) => (
         <p key={l.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-text-muted" data-case-link={l.other.caseNumber} data-case-link-kind={l.kind}>
           <span>Linked: <Other l={l} /> ({wordsOf(l)})</span>
-          {canEnd && asking !== l.id ? <Button size="sm" variant="secondary" onClick={() => { setAsking(l.id); setRefusal(null); }} aria-label={`End link to ${l.other.caseNumber}`} data-case-link-end>End link</Button> : null}
+          {canEnd && asking !== l.id ? <Button size="sm" variant="secondary" onClick={() => { setAsking(l.id); setRefusal(null); }} aria-label={`End link to ${l.other.caseNumber}`} data-case-link-end={l.id}>End link</Button> : null}
           {canEnd && asking === l.id ? <span className="flex flex-wrap items-center gap-2" data-case-link-confirm>
             <span className="text-text">End this link? It stays on record.</span>
             <Button ref={confirmRef} size="sm" busy={busy} onClick={() => void end(l)} data-case-link-end-yes>End it</Button>
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => { setAsking(null); setRefusal(null); }} data-case-link-end-no>Keep it</Button>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => { backTo.current = l.id; setAsking(null); setRefusal(null); }} data-case-link-end-no>Keep it</Button>
           </span> : null}
         </p>
       ))}
@@ -93,14 +101,14 @@ export function CaseLinksLine({ caseId }: { caseId: string }) {
 }
 
 /** "New case from this case": to the client's page, its New case panel open with this case's client and a preset kind. */
-export function NewCaseFromThisCase({ caseId, caseNumber, clientId }: { caseId: string; caseNumber: string; clientId: string | null }) {
+export function NewCaseFromThisCase({ caseId, clientId }: { caseId: string; clientId: string | null }) {
   const me = useMe();
   const nav = useNavigate();
   const decisions = useCaseDecisions(caseId);
   const keys = me.data?.keys ?? [];
   if (!clientId || !keys.includes(CREATE) || !keys.includes(EDIT)) return null;
   const go = () => {
-    const p = new URLSearchParams({ newCaseFrom: caseId, kind: presetKind(decisions.data), ...(CASE_NUMBER.test(caseNumber) ? { fromNumber: caseNumber } : {}) });
+    const p = new URLSearchParams({ newCaseFrom: caseId, kind: presetKind(decisions.data) });   // break F1: no number in the address
     nav(`/clients/${encodeURIComponent(clientId)}?${p.toString()}`);
   };
   return <div className="mt-1"><Button size="sm" variant="secondary" busy={decisions.isLoading} onClick={go} data-new-case-from-this-case>New case from this case</Button></div>;

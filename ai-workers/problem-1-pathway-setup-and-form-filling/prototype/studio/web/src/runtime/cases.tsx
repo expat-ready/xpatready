@@ -461,7 +461,7 @@ function CasePage() {
           <CaseEndLine caseId={c.id} />
           {/* RQ-07 part 2 (AG-7-53 r2): the case's links, both ways; "New case from this case" (AG-7-1 r9(b), P-492 (2)). */}
           <CaseLinksLine caseId={c.id} />
-          <NewCaseFromThisCase caseId={c.id} caseNumber={c.case_number} clientId={c.client_record?.id ?? null} />
+          <NewCaseFromThisCase caseId={c.id} clientId={c.client_record?.id ?? null} />
           {/* BK-3 PR 3 (P-447 (2)): the case names its client and opens their page; the person acting stays the same.
               A24-3 (P-492, CS-8): by the client person's name (one client per case), then a link to the simulated login's cases
               (review m2: it says where it goes; the person acting stays the same). */}

@@ -45,6 +45,8 @@ export type ClientDoor<A> = {
   mayLinkFrom(caseId: string): Promise<void>;
   /** RQ-07 part 2: writes the link from the opened case, in the opening's transaction (case-links.ts linkOpening). */
   linkOpening(tx: Tx, opened: { id: string; caseNumber: string }, linkFrom: NewCaseLinkFrom): Promise<void>;
+  /** RQ-07 part 2 (review r1 I-1): the link a case was opened with, or null (case-links.ts openingLinkOf). */
+  openingLinkOf(caseId: string): Promise<{ caseId: string; kind: string } | null>;
 };
 
 /** The front-office party a client stands for: its person, or its company (null while its link is pending). */
@@ -73,6 +75,13 @@ export async function openCaseForClient<A>(door: ClientDoor<A>, ctx: { staffId: 
   // Break m1: a retry whose key already opened this client's case answers that case (createCase's replay), whatever has
   // changed since; the checks below are for a new opening.
   const replay = b.idempotencyKey ? await door.db.case.findFirst({ where: { workspaceId: door.workspaceId, firmKey: ctx.firmKey, clientId: client.id, idempotencyKey: b.idempotencyKey }, select: { id: true } }) : null;
+  // Review r1 I-1: a key is one request: its retry asks for the same link (or none) as the opening did, else 409 in
+  // createCase's own words, and nothing is written (the link is not part of createCase's fingerprint).
+  if (replay) {
+    const was = await door.openingLinkOf(replay.id);
+    const same = was && b.linkFrom ? was.caseId.toLowerCase() === b.linkFrom.caseId.toLowerCase() && was.kind === b.linkFrom.kind : !was && !b.linkFrom;
+    if (!same) door.problem(409, "Not possible now", "This idempotency key was already used for a different case request; nothing was created. Use a new key.", { code: "IDEMPOTENCY_KEY_REUSED" });
+  }
   if (!replay) await offerOpen(door.db);
   const staff = await door.db.platformStaff.findFirst({ where: { firmId: ctx.firmId, id: ctx.staffId }, select: { actorId: true } });
   const actor = door.actorOf(staff?.actorId ?? null) ?? door.problem(409, "Not possible now", "Your sign-in is not linked to a case user yet, so a case cannot be opened from here.", { code: "NO_CASE_USER" });

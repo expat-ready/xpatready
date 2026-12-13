@@ -25,22 +25,22 @@ import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114
 import { SignInCard } from "@/modules/platform/frame";
 import { SignedInElsewhere } from "@/modules/platform/signed-in-elsewhere";
 import { ROLE_WORDS, type Me } from "@/modules/front-office/sales/contract";
-import { ClientOfferView, CompanyContact, INVISIBLE, LONE, NewCaseOptionsView } from "../../../contracts/runtime";
+import { CaseDecisionsView, ClientOfferView, CompanyContact, INVISIBLE, LONE, NewCaseOptionsView } from "../../../contracts/runtime";
 import { IdentityCheckPanel } from "@/modules/front-office/compliance/identity/identity-panel";
 import { ClientPortalAccessPanel } from "@/modules/platform/client-access/panel";   // PF-4ps (c), R1.62
 import { ExportLine, ExportMoreMenu, PersonExportScope } from "@/modules/front-office/person-export/export-menu";
 import { ClientNotesPanel, Timeline } from "./case-notes"; // CS-NT1t, CS-NT1n
 import { FoldOut } from "@/components/fold-out";
 import { NotFoundBody } from "@/components/not-found-page";   // IR-12 BR-6
-import { CASE_NUMBER, LINK_FROM_WORDS, type LinkFromKind } from "./case-links";   // RQ-07 part 2
+import { LINK_FROM_WORDS, type LinkFromKind } from "./case-links";   // RQ-07 part 2
 
 const SHOW = "agent/case:show", CREATE = "agent/case:create", EDIT = "agent/case:edit";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** RQ-07 part 2: the link "New case from this case" asks for (the case page writes it in the address); null when none. */
-type LinkPreset = { caseId: string; caseNumber: string | null; kind: LinkFromKind };
+type LinkPreset = { caseId: string; kind: LinkFromKind };
 const presetOf = (p: URLSearchParams): LinkPreset | null => {
-  const caseId = p.get("newCaseFrom") ?? "", kind = p.get("kind"), no = p.get("fromNumber") ?? "";
-  return UUID.test(caseId) ? { caseId, caseNumber: CASE_NUMBER.test(no) ? no : null, kind: kind === "REAPPLICATION_OF" ? "REAPPLICATION_OF" : "RELATED" } : null;
+  const caseId = p.get("newCaseFrom") ?? "", kind = p.get("kind");
+  return UUID.test(caseId) ? { caseId, kind: kind === "REAPPLICATION_OF" ? "REAPPLICATION_OF" : "RELATED" } : null;
 };
 /** The simulated client login that answers the questionnaire (the opening asks for one; the case dialog's default). */
 const QUESTIONNAIRE_LOGIN = "user-P";
@@ -183,6 +183,9 @@ function ClientPage() {
   const [params, setParams] = useSearchParams();
   const [link, setLink] = React.useState(() => presetOf(params));
   const [newCase, setNewCase] = React.useState(() => !!link);
+  // Review r1 I-2: the preset leaves the address once read (the panel keeps it), so Back after Open never reopens a
+  // ready-to-send panel with a fresh key.
+  React.useEffect(() => { if (params.has("newCaseFrom")) setParams({}, { replace: true }); }, [params, setParams]);
   const newCaseRef = React.useRef<HTMLButtonElement>(null);
   const backToButton = React.useRef(false);
   // Review r1 N1: once the panel has closed and New case is back on the page, the focus returns to it.
@@ -198,7 +201,7 @@ function ClientPage() {
   const mayOpen = !!o && !o.offer && (o.reason === "NO_OFFER" || o.reason === "USED") && me.keys.includes(CREATE);
   // A link needs agent/case:edit too (the server refuses it otherwise): without it the panel does not open by itself.
   const panel = newCase && mayOpen && (!link || me.keys.includes(EDIT));
-  const closePanel = () => { backToButton.current = true; setNewCase(false); if (link) { setLink(null); setParams({}, { replace: true }); } };
+  const closePanel = () => { backToButton.current = true; setNewCase(false); if (link) setLink(null); };
   return (
     <div className="mx-auto max-w-5xl space-y-5" data-client-page={c.number}>
       {/* PF-26s part 2 (R1.34): the client's (or past client's) person gets the lead's and prospect's More › Export personal data. */}
@@ -224,7 +227,7 @@ function ClientPage() {
         <div className="flex flex-wrap items-center gap-3">
           <h2 id="client-cases" className="text-lg font-semibold">Cases</h2>
           {/* RQ-03 (AG-7-78 r3): New case for a client the firm already has, once no "Open a case?" offer is waiting. */}
-          {mayOpen && !panel ? <Button ref={newCaseRef} size="sm" variant="secondary" onClick={() => { if (link) { setLink(null); setParams({}, { replace: true }); } setNewCase(true); }} data-new-case>New case</Button> : null}
+          {mayOpen && !panel ? <Button ref={newCaseRef} size="sm" variant="secondary" onClick={() => { if (link) setLink(null); setNewCase(true); }} data-new-case>New case</Button> : null}
         </div>
         {/* Review r1 N1: Cancel puts the focus back on New case, never on <body>. */}
         {panel ? <NewCasePanel clientId={c.id} clientName={c.display_name} viewer={c.viewer_actor_id} link={link} close={closePanel} /> : null}
@@ -432,6 +435,11 @@ function NewCasePanel({ clientId, clientName, viewer, link, close }: { clientId:
   const [contact, setContact] = React.useState("");
   const [principal, setPrincipal] = React.useState("");
   const [kind, setKind] = React.useState<LinkFromKind>(link?.kind ?? "RELATED");   // RQ-07 part 2: preset, staff may change it
+  // Break F1: the earlier case's number is read from the server (never from the address), so the panel and the toast
+  // name the case the link is made to; one the person may not open names none (the server refuses its link).
+  const source = useQuery({ queryKey: ["pf", "case-decisions", link?.caseId, token], enabled: !!token && !!link, retry: false,
+    queryFn: async () => CaseDecisionsView.parse(await staffApi(`/runtime/cases/${encodeURIComponent(link!.caseId)}/decisions`)) });
+  const fromNumber = link ? source.data?.case.caseNumber ?? null : null;
   const [fieldError, setFieldError] = React.useState<{ field: "program" | "contact" | "principal"; text: string } | null>(null);
   const [refusal, setRefusal] = React.useState<{ code: string | null; text: string } | null>(null);
   const ids = { program: React.useId(), contact: React.useId(), principal: React.useId(), kind: React.useId() };
@@ -457,7 +465,7 @@ function NewCasePanel({ clientId, clientName, viewer, link, close }: { clientId:
       const made = await staffApi<{ id: string; case_number: string }>(`/runtime/clients/${encodeURIComponent(clientId)}/cases`, { method: "POST", json: { combinationId: program, clientActor: QUESTIONNAIRE_LOGIN, idempotencyKey: key.current, ...(contacts ? { principalContactId: contact } : {}), ...(askName ? { principal: { displayName: name } } : {}), ...(link ? { linkFrom: { caseId: link.caseId, kind } } : {}) } });
       for (const queryKey of [["runtime"], ["pf", "clients"], ["pf", "client"], ["pf", "client-offer"]]) void qc.invalidateQueries({ queryKey });
       if (link) void qc.invalidateQueries({ queryKey: ["pf", "case-links"] });
-      toast.push({ tone: "ok", text: link ? `Case ${made.case_number} opened for ${clientName}, linked to ${link.caseNumber ?? "the earlier case"}.` : `Case ${made.case_number} opened for ${clientName}.` });
+      toast.push({ tone: "ok", text: link ? `Case ${made.case_number} opened for ${clientName}, linked to ${fromNumber ?? "the earlier case"}.` : `Case ${made.case_number} opened for ${clientName}.` });
       actAs(viewer);
       nav(`/cases/${made.id}`);
       return;
@@ -511,7 +519,7 @@ function NewCasePanel({ clientId, clientName, viewer, link, close }: { clientId:
           </> : <><dt className="text-text-muted">Principal applicant</dt><dd className="[overflow-wrap:anywhere]" data-new-case-principal>{o.principalName}</dd></>}
           {/* RQ-07 part 2: the link the new case opens with; the kind preset from the earlier case, either may be chosen. */}
           {link ? <>
-            <dt className="text-text-muted sm:pt-2"><label htmlFor={ids.kind}>Linked to {link.caseNumber ?? "the earlier case"}</label></dt>
+            <dt className="text-text-muted sm:pt-2"><label htmlFor={ids.kind}>Linked to {fromNumber ?? "the earlier case"}</label></dt>
             <dd className="min-w-0 space-y-1.5">
               <Select id={ids.kind} value={kind} disabled={busy} className="max-w-sm" aria-describedby={`${ids.kind}-hint`} onChange={(e) => { setKind(e.target.value === "REAPPLICATION_OF" ? "REAPPLICATION_OF" : "RELATED"); setRefusal(null); }} data-new-case-link-kind>
                 {(["REAPPLICATION_OF", "RELATED"] as const).map((k) => <option key={k} value={k}>{LINK_FROM_WORDS[k]}</option>)}

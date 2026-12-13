@@ -56,12 +56,15 @@ const R = sql(`select id from platform_staff where actor_id = 'user-R'`);
 const signIn = async (firmKey: string, actorId: string): Promise<string> => {
   const r = await api(null, "POST", "/platform/session/local", { firmKey, actorId, secondStep: true });
   if (r.body?.token) return r.body.token as string;
-  console.error(`STOP  local sign-in refused for ${actorId} (start the copy with PLATFORM_IDENTITY=local): ${r.text.slice(0, 300)}`); process.exit(2);
+  console.error(`STOP  local sign-in refused for ${actorId} (start the copy with PLATFORM_IDENTITY=local): ${r.text.slice(0, 300)}`);
+  if (typeof putBack === "function") putBack();   // the stand-in role's keys, as they were
+  process.exit(2);
 };
 // The stand-in role, on this copy only (put back in `finally`).
 const ROLE = "BILLING_FINANCE";
 const roleKeys = () => sql(`select string_agg(permission_key, ',' order by permission_key) from platform_role_permission where role = '${ROLE}'`);
 const keysBefore = roleKeys();
+const putBack = () => sql(`delete from platform_role_permission where role = '${ROLE}'; insert into platform_role_permission (role, permission_key) select '${ROLE}', unnest(string_to_array('${keysBefore}', ','))`);
 sql(`delete from platform_role_permission where role = '${ROLE}' and permission_key = 'agent/case:view.all';
   insert into platform_role_permission (role, permission_key) values ('${ROLE}', 'agent/case:view.own'), ('${ROLE}', 'agent/case:create') on conflict do nothing`);
 const limitedStaff = await db.platformStaff.create({ data: { firmId: A, actorId: `rq07b-limited-${run}`, email: `rq07b-limited-${run}@sample.invalid`, displayName: "Sample limited" } });
@@ -116,6 +119,12 @@ try {
   const again = await newCase(TA, rhea.id, body({ idempotencyKey: key, linkFrom: { caseId: X, kind: "REAPPLICATION_OF" } }));
   ok("RQ-07-P2 D3 fail: a retry with the same key answers the same case and writes no second case and no second link",
     again.status < 300 && again.body?.id === Y && allCases() === c0 + 1 && allLinks() === l0 + 1, [again.status, again.body?.code]);
+  // Review r1 I-1: the same key with another link (another kind, another case, or none) is refused 409, never answered.
+  const otherKind = await newCase(TA, rhea.id, body({ idempotencyKey: key, linkFrom: { caseId: X, kind: "RELATED" } }));
+  const noLink = await newCase(TA, rhea.id, body({ idempotencyKey: key }));
+  ok("RQ-07-P2 D3 fail (review r1 I-1): the same key with another kind, or with no link, is refused 409 (the key was used for another request); nothing written, the link stays re-application of",
+    otherKind.status === 409 && noLink.status === 409 && allCases() === c0 + 1 && allLinks() === l0 + 1 && sql(`select kind from case_link where from_case_id = '${Y}'`) === "REAPPLICATION_OF",
+    [otherKind.status, otherKind.body?.code, noLink.status, noLink.body?.code]);
   const fromX = await links(TA, X), fromY = await links(TA, Y);
   const lx = fromX.body?.links?.[0], ly = fromY.body?.links?.[0];
   ok("RQ-07-P2 D1 pass: the link shows from both cases, each naming the other's number and the kind (re-application of), the new case `from`, the source `to`",
@@ -176,7 +185,7 @@ try {
   const plain = await newCase(TA, rhea.id, body());
   ok("RQ-07-P2 D5 pass (stand-in): with the step back to normal a New case without linkFrom opens as RQ-03 does, with no link", plain.status === 201 && allLinks() === m1 && casesOf(rhea.id) === r1 + 1, plain.status);
 } finally {
-  sql(`delete from platform_role_permission where role = '${ROLE}'; insert into platform_role_permission (role, permission_key) select '${ROLE}', unnest(string_to_array('${keysBefore}', ','))`);
+  putBack();
   ok("RQ-07-P2 teardown: the stand-in role's keys are put back as they were", roleKeys() === keysBefore, [roleKeys(), keysBefore]);
   await db.$disconnect();
 }
