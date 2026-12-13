@@ -66,6 +66,10 @@ On the demo: nothing visible yet (API only; a screen on the case's Decision pane
 * Reviewer questions, carried to Questions below: (a) a later correction to Refused leaves the status expiry (the step stores no decision id); (b) an approved decision on an inactive filing is accepted; (c) a passed status expiry on an open case gets an at-risk mark and sets the case's queue place (CS-DL3's behaviour for every dated step).
 * After the fixes: `check_csdl3_milestones.ts` 43/43, exit 0; `npm run typecheck` exit 0 (0 new). The browser suite and j_77 were run again on isolated copy `rt_kd2` :4782: `check_csdl3_milestones_browser.ts` **22/22, exit 0**; `j_77.ts` **76/76, exit 0**.
 
+## CI fix after round 2 (2cf7f10b21)
+* `fast` failed on 5500a3f8d7 at the LR-138 UTC-day check: "UTC DAY (LR-138): 2 added line(s) cut a timestamp to a calendar day". Neither line reads today. Both are stored calendar dates: the reminder sweep's due date is now read through `isoDay` (the existing helper), and the status reminders' `daysBefore` arithmetic on a YYYY-MM-DD date carries `// utc-day: <why>`.
+* Before the fix, `utc-day-check.py origin/main` named the same 2 lines. After it: `ok ... (origin/main..HEAD)`, exit 0. `check_sa1b_keydates.ts` 22/22, `check_csdl3_milestones.ts` 43/43 and `check_csdl1_deadlines.ts` 64/64 still pass, all exit 0.
+
 ## Questions
 1. **Watch after close (SA-1B-233 rules 4 and 6, AG17-D63):** a status date is meant to keep reminding after the case closes, plus a 90-day point. Today CS-DL3 cancels a closed case's step reminders, and this row keeps that. Recommendation: a follow-up row (runtime), "status expiry watched after close", which changes the close sweep for `status_expiry` only.
 2. **Reminder offsets:** they come from the requirement (SA-1B-233 rule 4), not from canada.ca, and are labelled Sample. Recommendation: keep them Sample until the expert confirms (P-541).
