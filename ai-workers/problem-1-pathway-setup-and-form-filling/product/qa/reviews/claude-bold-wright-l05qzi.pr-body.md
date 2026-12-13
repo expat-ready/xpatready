@@ -16,6 +16,9 @@ What could break: a red main's re-test runs at 30 parts at once again, as every 
 * `actionlint .github/workflows/pr-suites.yml`: exit 0.
 * `bash product/tools/check-main-smoke.sh`: 16 passed, 0 failed (the `c09qs: command not found` lines are on origin/main too, not this change).
 
+## Review findings, each answered once
+* Fresh reviewer round 1 on 664c70f844: Approve. Minor 1 (the negative grep catches only `width=3;`): kept for the founder's read; a bare `width=3` would also have to drop the exact `width=30` line to pass. Nit 2 ("14 Dec" is IST; the runs started 13 Dec UTC), Nit 3 (one run is in progress with parts waiting, not queued), Nit 4 (no BACKLOG row named PIPE-MAIN-WIDTH-LATCH): kept, said here; the reviewer confirmed all three runs are main push runs of 13 Dec 18:40-21:15 UTC (14 Dec IST), unfinished or failed after about 5 h.
+
 ## Questions
 * None. The width-3 rule for a known-red main could return later as a cap that cannot latch (for example, only while a push run is already running at full width); not proposed here.
 
