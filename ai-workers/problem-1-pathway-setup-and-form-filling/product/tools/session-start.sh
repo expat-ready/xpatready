@@ -25,7 +25,7 @@ esac
 up=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null | sed -n 's#^origin/##p')
 TO=$(command -v timeout || command -v gtimeout || true)   # gtimeout on the Mac (Homebrew)
 # main alone decides "reachable"; the upstream is fetched apart and its failure ignored (a branch deleted on GitHub)
-if [ -n "$sync" ]; then :
+if [ -n "$sync" ]; then case "$sync" in WARN*) behind="NOTE: GitHub could not be reached at session start: this copy may be behind. Run git fetch and pull before working (P-82).";; esac
 elif ! ${TO:+"$TO" 15} git fetch -q origin main 2>/dev/null; then
   behind="NOTE: GitHub could not be reached at session start: this copy may be behind. Run git fetch and pull before working (P-82)."
 elif { [ -z "$up" ] || [ "$up" = main ] || ${TO:+"$TO" 15} git fetch -q origin "$up" 2>/dev/null; true; } && n=$(git rev-list --count HEAD..@{upstream} 2>/dev/null) && [ "$n" -gt 0 ]; then

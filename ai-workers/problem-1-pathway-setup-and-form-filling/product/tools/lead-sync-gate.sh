@@ -6,6 +6,15 @@
 # Any copy without the file (every builder, qa and cloud copy) is never blocked. Test: check-lead-sync.sh.
 input=$(cat 2>/dev/null); cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
 gd=$(git -C "${cwd:-.}" rev-parse --absolute-git-dir 2>/dev/null) || exit 0
+# A540 (5): a prompt of "unstick" always passes, and lifts the marker, so a chat can never be frozen by this gate.
+p=$(printf '%s' "$input" | jq -r '.prompt // empty' 2>/dev/null | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]./!')
+# A540 (6): standbys share this copy; their 10-min "run lead-watch gap" must run, since it is what pushes the founder.
+[ "$p" = runlead-watchgap ] && exit 0
+if [ "$p" = unstick ]; then
+  [ -e "$gd/lead-sync-refused" ] && mv -f "$gd/lead-sync-refused" "$gd/lead-sync-refused.lifted" 2>/dev/null
+  echo "unstick (A540): the E1 prompt gate is lifted for this copy. Bring it onto main now: bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh start (its last refusal, if any, is in .git/lead-sync-refused.lifted)."
+  exit 0
+fi
 [ -s "$gd/lead-sync-refused" ] || exit 0
 # Self-heal (1 Dec): a copy merged by hand (or by a later sync) that is now 0 behind its local origin/main, with no merge
 # in progress, is on main: the stale marker goes and the prompt passes. Before this, a marker outlived its cause.

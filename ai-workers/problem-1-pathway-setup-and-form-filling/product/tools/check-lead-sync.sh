@@ -16,6 +16,9 @@ TODAY=2026-11-29
 git init -q --bare -b main "$T/origin.git" 2>/dev/null || git init -q --bare "$T/origin.git"
 git clone -q "$T/origin.git" "$T/seed" 2>/dev/null; cd "$T/seed" || exit 2; git checkout -q -b main 2>/dev/null
 mkdir -p "$PRODREL/tools"; cp -R "$TOOLS/." "$PRODREL/tools/"; printf '# State\n' > "$PRODREL/STATE.md"; echo base > log.txt
+# A540: the real waves list, page and capabilities, so design/waves.md is a real generated file (tools/waves.py gen)
+mkdir -p "$PRODREL/design" "$PRODREL/qa"; cp "$TOOLS/../design/waves.tsv" "$TOOLS/../design/waves.md" "$PRODREL/design/"; cp "$TOOLS/../qa/CAPABILITIES.md" "$PRODREL/qa/"
+python3 -I "$PRODREL/tools/waves.py" gen >/dev/null
 git add -A; git commit -qm base; git push -q origin main
 copy() {  # $1 name, $2 branch: a Lead copy on lead/$2 at main's tip, pushed
   git clone -q "$T/origin.git" "$T/$1" 2>/dev/null; git -C "$T/$1" checkout -q -b "lead/$2" origin/main
@@ -105,4 +108,80 @@ ok "untracked files main adds no longer break the merge: identical removed, a di
 # (12) a stale marker lifts itself once the copy is on main (merged by hand in a terminal)
 (cd "$T/cfg" && echo "REFUSED (E1, Lead copy not on main): old" > .git/lead-sync-refused); gate cfg
 ok "a stale refusal marker on a copy that is now 0 behind origin/main lifts itself (no prompt blocked)" "$([ -z "$out" ] && [ ! -e "$T/cfg/.git/lead-sync-refused" ] && echo 1)" "$out"
+# ---- A540 (1 Dec): the three freezes of 1 Dec, each recovering without a person ----
+W="$PRODREL/design/waves.md"; WT="$PRODREL/design/waves.tsv"
+setwave() { awk -F'\t' -v OFS='\t' -v i="$2" -v w="$3" '$1==i{$2=w}1' "$1/$WT" > "$1/$WT.n" && mv "$1/$WT.n" "$1/$WT"; (cd "$1" && python3 -I "$PRODREL/tools/waves.py" gen >/dev/null); }
+records() {  # $1 copy, $2 count: that many records commits (STATE-like history files, as the Lead writes)
+  local i; for i in $(seq "${3:-1}" $(( ${3:-1} + $2 - 1 ))); do echo "record $i" > "$T/$1/$PRODREL/rec-$1-$i.md"; git -C "$T/$1" add -A; git -C "$T/$1" commit -qm "lead: record $i (records only)"; done; }
+wavesok() { (cd "$T/$1" && python3 -I "$PRODREL/tools/waves.py" check >/dev/null) && ! grep -qE '^(<<<<<<<|>>>>>>>)' "$T/$1/$W"; }
+# freeze 1 (fetch refused, 1 Dec ~00:5x): an unreachable GitHub with 196 commits ahead and the old marker present
+copy f1 2026-11-28; records f1 196; echo "REFUSED (E1, Lead copy not on main): old" > "$T/f1/.git/lead-sync-refused"
+git -C "$T/f1" remote set-url origin "$T/gone.git"; ss f1
+ok "FREEZE 1 (fetch refused): the session goes on with a WARN and no new marker is written" "$(jq -e '.continue != false' <<<"$out" >/dev/null && grep -q 'WARN (E1)' <<<"$ctx" && grep -q ': old$' "$T/f1/.git/lead-sync-refused" && echo 1)" "$ctx"
+out=$(jq -n --arg c "$T/f1" '{cwd:$c, prompt:"Unstick"}' | bash "$TOOLS/lead-sync-gate.sh")
+ok "... and a prompt of 'unstick' always passes the gate and lifts the old marker (A540 (5))" "$(! jq -e '.decision == "block"' <<<"$out" >/dev/null 2>&1 && grep -q '^unstick (A540)' <<<"$out" && [ ! -e "$T/f1/.git/lead-sync-refused" ] && [ -e "$T/f1/.git/lead-sync-refused.lifted" ] && echo 1)" "$out"
+out=$(jq -n --arg c "$T/f1" '{cwd:$c, prompt:"hello"}' | bash "$TOOLS/lead-sync-gate.sh"); ok "... after which ordinary prompts pass too" "$([ -z "$out" ] && echo 1)" "$out"
+# freeze 2 (settings.json conflict + identical untracked QA files, 1 Dec 08:08)
+copy f2 2026-11-28; records f2 30; (cd "$T/f2" && mkdir -p .claude && echo '{"lead":"A516 first"}' > .claude/settings.json && git add -A && git commit -qm "lead's A516")
+(cd "$T/seed" && git pull -q origin main && mkdir -p .claude qa-out && echo '{"main":"A516 as applied"}' > .claude/settings.json && echo report > qa-out/r187.md && git add -A && git commit -qm "A516 as applied + qa files" && git push -q origin main >/dev/null 2>&1)
+mkdir -p "$T/f2/qa-out"; echo report > "$T/f2/qa-out/r187.md"; ss f2; s2=$out; gate f2
+ok "FREEZE 2 (settings.json conflict + identical untracked files): recovered, main's settings, 0 behind, records kept, no block" "$(jq -e '.continue != false' <<<"$s2" >/dev/null && at_main f2 && grep -q 'A516 as applied' "$T/f2/.claude/settings.json" && git -C "$T/f2" log --format=%s | grep -q 'record 30' && [ -z "$out" ] && [ ! -e "$T/f2/.git/lead-sync-refused" ] && echo 1)" "$ctx"
+# freeze 3 (waves.md rebuilt on both sides, ~196 commits ahead, 1 Dec 10:30): merge path (nothing of the branch on main yet)
+(cd "$T/seed" && git pull -q origin main); copy f3 2026-11-28; records f3 195; setwave "$T/f3" R1.3 3; git -C "$T/f3" commit -qam "lead: R1.3 to wave 3, waves.py gen"
+setwave "$T/seed" R1.5 3; git -C "$T/seed" commit -qam "main: R1.5 to wave 3, waves.py gen"; git -C "$T/seed" push -q origin main >/dev/null 2>&1
+ss f3; gate f3
+ok "FREEZE 3 (waves.md both-sides rebuild, 196 ahead): recovered without a person, 0 behind, no block" "$(at_main f3 && [ -z "$out" ] && [ ! -e "$T/f3/.git/lead-sync-refused" ] && echo 1)" "$ctx"
+ok "... waves.md is rebuilt from the merged waves.tsv (waves.py check passes, both moves in, no conflict marks)" "$(wavesok f3 && awk -F'\t' '$1=="R1.3"&&$2==3' "$T/f3/$WT" | grep -q . && awk -F'\t' '$1=="R1.5"&&$2==3' "$T/f3/$WT" | grep -q . && echo 1)" "$(head -c 400 "$T/f3/$W" | tail -c 200)"
+ok "... and it says the branch carries too many commits of its own (A540 (1), over 5)" "$(grep -q 'WARN (A540): this Lead branch carries 196 commits' <<<"$ctx" && echo 1)" "$ctx"
+# freeze 3 again, after its records PR merged (a squash of 190 commits) while 6 newer ones (one a waves rebuild) wait: recut
+(cd "$T/seed" && git pull -q origin main); copy f3r 2026-11-28; records f3r 190; c190=$(git -C "$T/f3r" rev-parse HEAD)
+records f3r 5 191; setwave "$T/f3r" R1.3 4; git -C "$T/f3r" commit -qam "lead: R1.3 to wave 4, waves.py gen"; git -C "$T/f3r" push -q origin "$c190:refs/heads/f3r-pr" >/dev/null 2>&1
+(cd "$T/seed" && git fetch -q origin f3r-pr && git merge -q --squash FETCH_HEAD >/dev/null && git commit -qm "records PR (squash of 190)" && setwave "$T/seed" R1.5 4 && git commit -qam "main: R1.5 to wave 4" && git push -q origin main >/dev/null 2>&1)
+ss f3r; gate f3r
+ok "FREEZE 3 + merged records PR: the branch is recut as lead/$TODAY from origin/main, 6 commits replayed, 0 behind" "$(at_main f3r && [ "$(git -C "$T/f3r" branch --show-current)" = "lead/$TODAY" ] && [ "$(git -C "$T/f3r" rev-list --count --no-merges origin/main..HEAD)" = 6 ] && grep -q '190 commit(s) already on origin/main' <<<"$ctx" && echo 1)" "$ctx"
+ok "... waves.md rebuilt in the replay (check passes, both moves), old head kept under refs/lead-sync-backup, no block" "$(wavesok f3r && grep -qx "$(git -C "$T/f3r" rev-parse lead/2026-11-28)" <(git -C "$T/f3r" for-each-ref --format='%(objectname)' refs/lead-sync-backup) && [ -z "$out" ] && echo 1)" "$ctx"
+# (A540 (6)) the founder push: a refusal is one trip; the standby's 10-min `lead-watch gap` prints one PUSH line for it
+(cd "$T/seed" && git pull -q origin main); copy lm 2026-11-28; records lm 10 300; c10=$(git -C "$T/lm" rev-parse HEAD); git -C "$T/lm" push -q origin "$c10:refs/heads/lm-pr" >/dev/null 2>&1
+(cd "$T/lm" && git switch -q -c lane-x && echo lane > lane-x.txt && git add lane-x.txt && git commit -qm "lane work" && git switch -q lead/2026-11-28 && git merge -q --no-ff --no-edit lane-x)
+(cd "$T/seed" && git fetch -q origin lm-pr && git merge -q --squash FETCH_HEAD >/dev/null && git commit -qm "records PR lm (squash)" && git push -q origin main >/dev/null 2>&1); ss lm
+ok "a lane merged into the Lead branch after its merged records is never dropped: no recut, main merged in, lane work kept" "$(at_main lm && [ "$(git -C "$T/lm" branch --show-current)" = lead/2026-11-28 ] && [ -f "$T/lm/lane-x.txt" ] && echo 1)" "$ctx"
+# ---- review on #4497 (Lead 12): revert, same-day recut, replay-conflict restore, failing generated-file rebuild ----
+sqpr() {  # $1 copy, $2 commit: that commit squash-merged into main as its "records PR"
+  git -C "$T/$1" push -q origin "$2:refs/heads/$1-pr" >/dev/null 2>&1
+  (cd "$T/seed" && git pull -q origin main && git fetch -q origin "$1-pr" && git merge -q --squash FETCH_HEAD >/dev/null && git commit -qm "records PR $1 (squash)" && git push -q origin main >/dev/null 2>&1); }
+# (R1) a revert of a commit the squash took nets to nothing, yet main still has the change: it is replayed, never dropped
+(cd "$T/seed" && git pull -q origin main); copy rv 2026-11-28; records rv 5 400
+(cd "$T/rv" && echo x > x.txt && git add x.txt && git commit -qm "add x"); sqpr rv "$(git -C "$T/rv" rev-parse HEAD)"
+git -C "$T/rv" revert --no-edit HEAD >/dev/null; records rv 1 410; ss rv
+ok "REVIEW (1): a revert hidden by a squash-merged records PR is replayed, so x.txt stays removed (never dropped)" "$(at_main rv && [ ! -e "$T/rv/x.txt" ] && grep -q 'not really on main' <<<"$ctx" && git -C "$T/rv" log --format=%s origin/main..HEAD | grep -q '^Revert "add x"' && echo 1)" "$ctx"
+# (R2) same-day recut: the copy is on lead/<today>, already pushed: the recut takes a new name, and the next start is stable
+(cd "$T/seed" && git pull -q origin main); copy sd "$TODAY"; records sd 8 500; sqpr sd "$(git -C "$T/sd" rev-parse HEAD)"; old=$(git -C "$T/sd" rev-parse HEAD)
+records sd 2 510; old=$(git -C "$T/sd" rev-parse HEAD); ss sd; b1=$(git -C "$T/sd" branch --show-current)
+ok "REVIEW (2): a same-day recut never reuses lead/$TODAY (pushed): new name lead/$TODAY-r<HHMM>, 2 replayed, old branch untouched" "$(at_main sd && case "$b1" in "lead/$TODAY-r"*) true;; *) false;; esac && [ "$(git -C "$T/sd" rev-parse "lead/$TODAY")" = "$old" ] && [ "$(git -C "$T/sd" rev-list --count --no-merges origin/main..HEAD)" = 2 ] && echo 1)" "$b1 $ctx"
+ss sd; ok "... and the next start keeps it (no second recut, no loop)" "$([ "$(git -C "$T/sd" branch --show-current)" = "$b1" ] && [ "$(git -C "$T/sd" for-each-ref --format=x "refs/heads/lead/$TODAY-r*" | grep -c x)" = 1 ] && grep -q "already on origin/main ($b1)" <<<"$ctx" && echo 1)" "$ctx"
+# (R3) a replay that conflicts in a record: the recut is undone (old branch at its old head, nothing in progress), then refused
+(cd "$T/seed" && git pull -q origin main); copy rc 2026-11-28; records rc 6 600; sqpr rc "$(git -C "$T/rc" rev-parse HEAD)"
+(cd "$T/rc" && echo "lead line" >> "$PRODREL/BACKLOG.md" && git add -A && git commit -qm "lead backlog line"); old=$(git -C "$T/rc" rev-parse HEAD)
+(cd "$T/seed" && echo "main line" >> "$PRODREL/BACKLOG.md" && git add -A && git commit -qm "main backlog line" && git push -q origin main >/dev/null 2>&1); ss rc
+ok "REVIEW (3a): a replay conflict in a record restores the old branch at its old head, leaves nothing in progress, then refuses naming it" "$(jq -e '.continue == false and (.stopReason | test("BACKLOG.md") and test("recut was tried and undone"))' <<<"$out" >/dev/null && [ "$(git -C "$T/rc" branch --show-current)" = lead/2026-11-28 ] && [ "$(git -C "$T/rc" rev-parse HEAD)" = "$old" ] && [ ! -e "$T/rc/.git/CHERRY_PICK_HEAD" ] && [ ! -e "$T/rc/.git/MERGE_HEAD" ] && ! git -C "$T/rc" rev-parse -q --verify "refs/heads/lead/$TODAY" >/dev/null && echo 1)" "$out"
+# (R4) a generated file whose hand-written part conflicts cannot be rebuilt: refused, naming it, nothing in progress
+(cd "$T/seed" && git pull -q origin main); copy gf 2026-11-28
+(cd "$T/gf" && sed -i.b '1s/.*/# Release 1 waves (lead title)/' "$W" && rm -f "$W.b" && git commit -qam "lead retitles waves")
+(cd "$T/seed" && sed -i.b '1s/.*/# Release 1 waves (main title)/' "$W" && rm -f "$W.b" && git commit -qam "main retitles waves" && git push -q origin main >/dev/null 2>&1); ss gf
+ok "REVIEW (3b): a generated file that cannot be rebuilt (its hand-written title conflicts) refuses, naming it, nothing in progress" "$(jq -e '.continue == false and (.stopReason | test("waves.md") and test("could not be rebuilt"))' <<<"$out" >/dev/null && [ ! -e "$T/gf/.git/MERGE_HEAD" ] && echo 1)" "$out"
+copy rec 2026-11-28; (cd "$T/rec" && echo "lead row" >> "$PRODREL/DECISIONS.md" && git add -A && git commit -qm "lead row")
+(cd "$T/seed" && echo "main row" >> "$PRODREL/DECISIONS.md" && git add -A && git commit -qm "main row" && git push -q origin main >/dev/null 2>&1); ss rec
+ok "a conflict in a record (DECISIONS.md) still refuses, naming the file, and leaves no merge in progress" "$(jq -e '.continue == false and (.stopReason | test("DECISIONS.md"))' <<<"$out" >/dev/null && [ ! -e "$T/rec/.git/MERGE_HEAD" ] && echo 1)" "$out"
+mkdir -p "$T/lw"; echo "$NOW" > "$T/lw/last-check"
+gapr() { gout=$(LEAD_SYNC_GITDIR="$T/rec/.git" LEAD_WATCH_STATE_DIR="$T/lw" bash "$TOOLS/lead-watch.sh" gap 2>&1); gr=$?; }
+mt() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
+gapr; ok "PUSH (A540 (6)): the next gap check after a trip prints one PUSH line naming the gate and the fix, exit 1" "$([ $gr = 1 ] && [ "$(grep -c '^PUSH: 🔴 Prompt gate tripped' <<<"$gout")" = 1 ] && grep -q 'unstick' <<<"$gout" && echo 1)" "rc=$gr $gout"
+gapr; ok "... the same trip is not pushed twice (deduped by the marker's mtime), still an ACT" "$([ $gr = 1 ] && ! grep -q '^PUSH:' <<<"$gout" && grep -q '^ACT   prompt gate on' <<<"$gout" && echo 1)" "rc=$gr $gout"
+m1=$(mt "$T/rec/.git/lead-sync-refused"); sleep 1; (cd "$T/rec" && echo "lead row 2" >> "$PRODREL/STATE.md" && git add -A && git commit -qm "another record"); ss rec; gapr
+ok "... a new session refusing for the same reason keeps the trip (marker untouched): no second push" "$([ "$(mt "$T/rec/.git/lead-sync-refused")" = "$m1" ] && ! grep -q '^PUSH:' <<<"$gout" && echo 1)" "$gout"
+gate rec; ok "... the gate blocks ordinary prompts in that copy but lets the standby's 'run lead-watch gap' through" "$(jq -e '.decision == "block"' <<<"$out" >/dev/null && [ -z "$(jq -n --arg c "$T/rec" '{cwd:$c, prompt:"run lead-watch gap"}' | bash "$TOOLS/lead-sync-gate.sh")" ] && echo 1)" "$out"
+touch -t 203001011200 "$T/rec/.git/lead-sync-refused"; gapr
+ok "... a new trip (new marker time) is pushed again, once" "$([ "$(grep -c '^PUSH:' <<<"$gout")" = 1 ] && echo 1)" "$gout"
+out=$(jq -n --arg c "$T/rec" '{cwd:$c, prompt:"unstick"}' | bash "$TOOLS/lead-sync-gate.sh"); gapr
+ok "... after unstick the gap check is quiet again (exit 0, no PUSH, no gate ACT)" "$([ $gr = 0 ] && ! grep -qE '^PUSH:|prompt gate' <<<"$gout" && echo 1)" "rc=$gr $gout"
 finish
