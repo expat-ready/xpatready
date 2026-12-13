@@ -67,6 +67,7 @@ import { withFirm } from "../../api/src/platform/firm-scope.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { autoConfirm } from "../lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
+import { openFromHub, sectionMenuHas } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j20", Number(process.argv[3] ?? 4420)];
@@ -354,8 +355,7 @@ try {
   // QA-1085: the configured checkpoint's load opens the Sample family case in this firm (checkpoint step 120), so W9 counts
   // the firm's cases only once that load has answered: awaited here on its own response, never a fixed sleep.
   const cfg = await Promise.race([loading, wait(240_000).then(() => ({ status: 0, body: "timed out" }))]);
-  const billingLink = owner.locator('[data-account-section="/settings/billing"]:visible').first();
-  if (await billingLink.count()) await billingLink.click(); else await owner.goto(`${BASE}/settings/billing`);
+  await openFromHub(owner, "/settings/billing");   // ADOPT-13: Settings in the side menu, then Plan and billing on the hub
   await owner.locator("[data-billing-summary], [data-billing-refused]").first().waitFor({ timeout: 30_000 });
   await shot(owner, "W9-plan-and-billing-1440");
   console.log(`NOTE  W9 (screen): Plan and billing shows "${(await owner.locator("[data-billing-summary] h2").innerText().catch(() => "?")).trim()}"; there is no change of plan on our own screens yet (R1.91 / PF-16's screen, not built), so the refusal's list is not walked on a screen.`);
@@ -427,7 +427,7 @@ try {
   await officer.goto(`${BASE}/platform/team`);
   await officer.locator("[data-team-refused], [data-seat-line]").first().waitFor({ timeout: 30_000 });
   ok("J-20 W11: a Case Officer opening Team by URL sees the refusal, no Invite people", (await officer.locator("[data-team-refused]").count()) === 1 && (await officer.locator("[data-invite-open]").count()) === 0
-    && (await officer.locator('[data-account-section="/platform/team"]').count()) === 0);
+    && (await sectionMenuHas(officer, "/platform/team")) === 0);
   const tO = await pageToken(officer), tT = await localToken("sample-firm", T_EMAIL), W11P = mail("w5");
   const oBatch = await apiAs(tO, "POST", "/platform/staff/invitations/batch", { rows: [{ email: W11P, roles: ["READ_ONLY"] }] });
   const tBatch = await apiAs(tT, "POST", "/platform/staff/invitations/batch", { rows: [{ email: W11P, roles: ["READ_ONLY"] }] });
