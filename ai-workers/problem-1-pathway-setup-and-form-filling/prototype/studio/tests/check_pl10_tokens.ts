@@ -135,6 +135,13 @@ const cssMissed = Object.entries(CSS).filter(([, s]) => found("x.css", s).length
 ok("QA-1110 6 fail case: in CSS, @apply off the scale, a font shorthand, a redefined Tailwind size and a pt size are found", cssMissed.length === 0, cssMissed);
 const fine = [found("x.tsx", `const o = { fontSize: "var(--er-font-size-sm)", font: "600 14px/1.4 Inter" }; const t = <text fontSize={14}>Use text-xl for headings</text>;`), found("x.css", `a { font-size: var(--text-sm); } b { font-size: inherit; } c { font-family: Inter; --text-xs--line-height: 1rem; }`)].flat();
 ok("QA-1110 6: scale tokens, inherit, 14 px in code and a sentence naming text-xl are not counted", fine.length === 0, fine);
+// Round 2 review (#6883): a new theme size, a redefined scale token, CSS inside code strings and more key forms are found;
+// !important, a token with a fallback and named colours are not.
+const R2: Record<string, [string, string]> = { "@theme --text-2xs: 10px": ["x.css", `@theme { --text-2xs: 10px; }`], "--er-font-size-sm: 13px outside tokens.css": ["x.css", `:root { --er-font-size-sm: 13px; }`], "cssText": ["x.ts", `el.style.cssText = "font-size: 13px";`], "a template sheet": ["x.js", "const CSS = `h2{font-size:1.25rem}`;"], '"font-size" key': ["x.ts", `const o = { "font-size": 13 };`], '["fontSize"] key': ["x.ts", `const o = { ["fontSize"]: 13 };`], 'setProperty("font")': ["x.ts", `el.style.setProperty("font", "13px Inter");`], "{ fontSize = 13 } default": ["x.ts", `function f({ fontSize = 13 }) { return fontSize; }`] };
+const r2Missed = Object.entries(R2).filter(([, [f, s]]) => found(f, s).length !== 1).map(([k]) => k);
+ok("QA-1110 6 fail case: a new --text-* size, a scale token redefined outside tokens.css, CSS in a code string, quoted and computed keys, setProperty(\"font\") and a default are each found", r2Missed.length === 0, r2Missed);
+const r2Fine = [found("x.css", `a { font-size: 14px !important; } b { font-size: var(--er-font-size-sm, 14px); } c { --text-xs--line-height: 1rem; }`), found("x.tsx", `const a = "text-[red] text-[theme(colors.red.500)]";`)].flat();
+ok("QA-1110 6: !important on a scale size, a scale token with a fallback, a --text-*--line-height sub-key and named or theme() colours are not counted", r2Fine.length === 0, r2Fine);
 const typeCopy = mkdtempSync(join(tmpdir(), "pl10-type-"));
 mkdirSync(join(typeCopy, "web", "src", "styles"), { recursive: true }); copyFileSync(PATHS.json, join(typeCopy, "web", "src", "styles", "tokens.tokens.json"));
 const typeRun = (cls: string) => { writeFileSync(join(typeCopy, "web", "src", "page.tsx"), `export const P = () => <p className="${cls}">x</p>;\n`); return spawnSync(process.execPath, [TYPE_SCALE], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, TYPE_ROOT: typeCopy } }); };

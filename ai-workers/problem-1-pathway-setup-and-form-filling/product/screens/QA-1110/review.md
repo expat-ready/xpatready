@@ -37,3 +37,32 @@ D1 Requirement fit: met. EXPERIENCE §1 sizes hold on every page I loaded · D12
 1024 px at 200 % zoom (I checked 375 instead, which is the stricter width). A real screen reader. The sign page in a browser. The case page's LCP: the networkidle load was 2.8 s, which no class change can cause.
 
 Reviewer: Changes 10286132efefbdd326eca1fcea8fbb43937e9801
+
+---
+
+# Round 2 (diff only, REVIEW.md §6)
+
+Diff read: `git diff 10286132ef..b0cc8eb4f4 -- '*.mjs' '*.ts'` (`tools/type-scale.mjs`, `tests/check_pl10_tokens.ts`) and nothing else. web/src is unchanged since round 1, so the layout checks and the journey score (**8.5 / 10**, from round 1) still hold. I did not re-run them.
+
+**1 Important, 2 Nit, 0 Pre-existing**
+
+## Commands
+* `node tools/type-scale.mjs`: PASS (scale 12, 14, 16, 18, 24), **exit 0**.
+* `npx tsx tests/check_pl10_tokens.ts`: **68 passed, 0 failed, exit 0**. That is 5 new cases, and each would fail on the round-1 code.
+* Probes: I imported `offScale` and gave it about 60 inputs. I also compiled the questionable classes with the studio's Tailwind 4 `compile().build()` to see whether each one emits `color` or `font-size`.
+
+## Round-1 findings
+* **Important 1 (arbitrary forms): fixed.** `text-[1.5vw]`, `[10pt]`, `[50%]`, `[calc()]`, `[clamp()]`, `[larger]`, `text-(length:--x)`, `text-[length:var(--x)]`, `!text-xl`, `text-xl!` and arbitrary variants (`[&>p]:`, `data-[…]:`, `has-[>p]:`, `*:`, `[@media(…)]:`) are all found. Every colour form that Tailwind reads as `color` passes: `#…`, `rgb()`, `color:`, `var(--color-…)`, a bare `var()`/`(--x)`, `inherit`, `currentcolor`. This is the root-cause fix (default to "size unless colour").
+* **Important 2 (inline and CSS forms): fixed for every form I listed.** These are now found: JSX `fontSize={11}` / `fontSize="11"`, `{ fontSize }`, `el.style.fontSize =`, `{ font: "13px Inter" }`, `setProperty("font-size", …)`, `@apply text-[13px]` / `text-xl` / `!text-xl`, `font: 13px/1.4`, `font-size: 10pt`, and an override of `--text-xs` and the other built-in names. One related form is still open; see new finding 5.
+* **Nit 3 (tokens): fixed.** `var(--er-font-size-*)` passes inline and in CSS, as do `var(--text-sm)` and `inherit`.
+* **Nit 4 (JSX text): fixed.** A sentence naming `text-xl` is no longer counted.
+
+## New findings (all in the diff)
+5. **Important · false pass (new theme size) · `tools/type-scale.mjs:62` (and `:32`).** The `@theme` check matches only the built-in names (`xs|sm|base|lg|[2-9]?xl`). Round 1 asked it to fail on any `--text-*`. Adding a new size is still missed: with `@theme { --text-2xs: 10px; }` or `--text-tiny: 11px` in a sheet, Tailwind 4.3.1 emits `.text-2xs { font-size: var(--text-2xs) }`, and the check passes both the sheet and the class (`text-2xs` → `[]`, `--text-2xs` → `[]`). Redefining `--er-font-size-sm: 13px` outside the generated tokens.css is also missed. Adding a `--text-2xs` step is a common Tailwind habit, and it is exactly the off-scale size this check exists to stop. The header's "Fails on any size off it" (line 2) is therefore not yet true. This is the same cause as Important 2, which is not fully closed. **Fix:** at line 62, match any `--text-<name>:` that is not a `--…--line-height`/`--letter-spacing`/`--font-weight` sub-key (for example `/(?<![\w-])(--text-[a-z0-9]+)\s*:/`), and likewise `--er-font-size-*` in any sheet other than `GENERATED`. Add `--text-2xs: 10px` as a fail case.
+6. **Nit · false fail (CSS value parsing) · `tools/type-scale.mjs:41-43,58`.** Valid on-scale CSS fails: `font-size: 14px !important` and `font-size: var(--er-font-size-sm, 14px)`. Strip a trailing `!important` and accept a token with a fallback. Also at `:36`/`:54`: named colours and `theme()` (`text-[red]`, `text-[theme(colors.red.500)]`) are reported as "a one-off size". Tailwind emits `color` for both. These are rare here because of the hex/colour rules, so this is a Nit.
+7. **Nit · false pass (font size inside a code string) · `tools/type-scale.mjs:76-87`.** These are not read: `el.style.cssText = "font-size: 13px"`, a CSS template string (`` `.x { font-size: 13px }` `` for a `<style>`), a `"font-size"` key or a computed `["fontSize"]` key in a style object, `setProperty("font", …)`, and a destructuring default `{ fontSize = 13 }`. None is in web/src today. **Fix:** run the CSS `font-size`/`font:` regexes over string and template literals too, and accept the kebab and computed key names.
+
+## Verdict
+Round 1's four findings are fixed. One Important is open after round 2 (5). Under REVIEW.md §6 that is a Block, and the tech lead decides: either a one-line fix with a fail case, or accept it with a one-line reason. Not a risky PR (§5).
+
+Reviewer: Block b0cc8eb4f4911e92b6088b59af9449c125f0142a
